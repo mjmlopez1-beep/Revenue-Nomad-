@@ -146,6 +146,9 @@ async function main() {
 
   const home = await open("/");
   const homeT = await text(home);
+  // A new member's first Home (one onboarding, Dec 21, 2026) lists Your map under "More of Home opens as you go" until the
+  // network step is done; then the counts are on My Network and Warm Paths, checked below, and Home says none.
+  const mapWaits = /More of Home opens as you go[\s\S]*Your map/.test(homeT);
   const net = await open("/?p=network");
   const netT = await text(net);
   const people = await open("/?t=people");
@@ -160,7 +163,7 @@ async function main() {
 
   console.log("\n1. People you know");
   // Owner audit 2026-12-11: the map tile's layer line counts warm paths by who opens them ("N through someone you know"), so the people count is the glance card's.
-  check(`Home says the server's count (${K})`, m1(homeT, /([\d,]+)\s+(?:people|person) you already know\b/) === K, homeT.match(/.*you (already )?know.*/g));
+  check(`Home says the server's count (${K})`, mapWaits ? !/([\d,]+)\s+(?:people|person) you already know\b/.test(homeT) : m1(homeT, /([\d,]+)\s+(?:people|person) you already know\b/) === K, homeT.match(/.*you (already )?know.*/g));
   // My Network is part of Warm Paths (owner, 2026-12-11): /?p=network opens it, and its strip and People you know (N) say the count.
   const stripPeople = num(await net.locator('[data-net-strip] [data-n="people"]').first().innerText({ timeout: 3000 }).catch(() => null));
   check(`Warm Paths says it too, twice (its strip and People you know)`, stripPeople === K && m1(netT, /People you know\s+\(?([\d,]+)/) === K, { stripPeople, lines: netT.match(/.*eople you know.*/g) });
@@ -258,7 +261,7 @@ async function main() {
   // Home's Your map card (owner, Dec 16, 2026) states it as a fact: "You know 340 fractionals. 28 are on Merlin." (or the
   // card's set-up words before any source; with targets, "You know someone at 4 of your targets." and the line "340
   // fractionals you know. Invite these 5 to Merlin.", Dec 19, 2026); My Network keeps its count's label.
-  check("Home's map counts the fractionals you know and those on Merlin, in those words", (/You know [\d,]+ fractionals?\. (?:[\d,]+ (?:is|are) on Merlin|None are on Merlin yet)\./.test(homeT) || /You know someone at [\d,]+ of your targets\.[\s\S]*[\d,]+ fractionals? you know\. Invite (?:these [\d,]+|this one) to Merlin\./.test(homeT) || /Merlin hasn't seen your network yet\.|No fractionals in your sources yet\./.test(homeT)) && /fractionals? connected with you/.test(netT), homeT.match(/.*(?:fractional|network).*/g));
+  check("Home's map counts the fractionals you know and those on Merlin, in those words", (mapWaits || /You know [\d,]+ fractionals?\. (?:[\d,]+ (?:is|are) on Merlin|None are on Merlin yet)\./.test(homeT) || /You know someone at [\d,]+ of your targets\.[\s\S]*[\d,]+ fractionals? you know\. Invite (?:these [\d,]+|this one) to Merlin\./.test(homeT) || /Merlin hasn't seen your network yet\.|No fractionals in your sources yet\./.test(homeT)) && /fractionals? connected with you/.test(netT), homeT.match(/.*(?:fractional|network).*/g));
 
   console.log("\n3. Getting started");
   const doneOf = (t: string) => /(\d+) of (\d+) done/.exec(t)?.slice(1, 3).join("/") ?? null;

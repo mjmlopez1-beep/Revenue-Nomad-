@@ -138,7 +138,7 @@ export function InvitePanel({ fn, code, onSent }: { fn: string | null; code: str
         copied="Message copied. Paste it to a fractional you know."
         onSent={onSent ? () => onSent() : undefined}
       />
-      <p className="tp-invite-note">You both get {REFERRAL_BONUS} credits once they add their first fact.</p>
+      <p className="tp-invite-note">You both get {REFERRAL_BONUS} credits when they finish set-up.</p>
     </div>
   );
 }

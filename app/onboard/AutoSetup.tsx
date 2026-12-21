@@ -50,7 +50,14 @@ import { NAME_HIDDEN, TRIAL_RULE, REFERRAL_BONUS, trialWords } from "@/lib/table
 import { FOUNDING_TRIAL_DAYS, TRIAL_DAYS } from "@/lib/billing/rules";
 import { invitedParts } from "@/lib/notify/inviteWords";
 import { BEFORE_FULL_SAY, BEFORE_MAX, beforeOrder, tapBefore } from "./firstView";
-import { localCountry, type OnboardingProps } from "./Classic";
+import { localCountry, type OnboardingProps } from "./types";
+import { SetupBar } from "@/app/post/ui3/PathBar";
+import { PATH_OF } from "@/app/post/journey";
+import { AskPaste, CheckFoot, ChooseBuild, EMPTY_IDEAL, IdealForm, type IdealValue } from "./AskApp";
+import { pastedProfile, type PasteField } from "@/lib/icpPaste";
+import { targetFits } from "@/lib/marketFunnel";
+import { coFitFacts } from "@/app/post/model";
+import { SlackStep } from "./SlackStep";
 import { AccountMenu } from "./setupParts";
 import { RN_FOUND_LINE, RnSheet, rnFound, useRnLink } from "@/app/post/rnlink/RnLink";
 import {
@@ -59,8 +66,14 @@ import {
   type AuditInput,
 } from "./audit";
 
-/** "ai" is Build your ideal client's choice (by hand first, or Claude or ChatGPT); "connect" is the Claude or ChatGPT steps. */
-type Phase = "start" | "ai" | "connect" | "quick" | "review";
+/**
+ * One path, one counter (app/post/journey.ts, Step 1 of 11 to Step 4 of 11): "start" is step 1; "ai" (Build your ideal
+ * client's choice, C1), "ask" (copy the prompt and paste the answer, C2), "connect" (Connect Claude or ChatGPT), "manual"
+ * (Answer the questions myself, A1b) and "quick" (three questions) are step 2; "check" (C3) and "review" are step 3; "slack"
+ * (Connect Slack, S1 and S2) is step 4.
+ */
+type Phase = "start" | "ai" | "ask" | "connect" | "manual" | "quick" | "check" | "review" | "slack";
+const STEP_OF: Record<Phase, number> = { start: 1, ai: 2, ask: 2, connect: 2, manual: 2, quick: 2, check: 3, review: 3, slack: 4 };
 interface Kept {
   id: string;
   phase: Phase;
@@ -74,15 +87,37 @@ interface Kept {
   /** "Three quick questions": the companies picked, and the words still in each box, so a reload keeps them. */
   quick?: (CompanyValue | null)[];
   quickText?: string[];
+  /** Answer the questions myself, or the pasted answer: every field, and which ones the answer gave. */
+  ideal?: IdealValue;
+  found?: PasteField[] | null;
+  paste?: string;
+  /** The title the member gave on those screens. */
+  title?: string | null;
+  /** The ideal client came from Answer the questions myself: the review adds nothing to it. */
+  byHand?: boolean;
 }
 const KEY = "tp_auto";
 /** The set-up screen a history entry holds, and how many set-up entries sit above the start's. */
 const AS_PHASE = "asPhase";
 const AS_DEPTH = "asDepth";
-const PHASES: readonly unknown[] = ["start", "ai", "connect", "quick", "review"];
+const PHASES: readonly unknown[] = ["start", "ai", "ask", "connect", "manual", "quick", "check", "review", "slack"];
+/** Back from Slack (?setupSlack=connected, denied, failed or off), or Home's step 4 (?setup=slack): set-up opens on step 4. */
+function slackReturn(): string | null {
+  try {
+    const u = new URL(window.location.href);
+    const out = u.searchParams.get("setupSlack") ?? (u.searchParams.get("setup") === "slack" ? "open" : null);
+    if (!out) return null;
+    u.searchParams.delete("setupSlack");
+    if (u.searchParams.get("setup") === "slack") u.searchParams.delete("setup");
+    window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
+    return /^(connected|confirm|denied|failed|off|open)$/.test(out) ? out : "open";
+  } catch {
+    return null;
+  }
+}
 
 const asDepth = () => Math.max(0, Number(window.history.state?.[AS_DEPTH]) || 0);
-// Kept on this device (not just this tab), so Not now keeps where the member was for Finish setting up.
+// Kept on this device (not just this tab), so Not now keeps where the member was for Finish set-up.
 function readKept(id: string): Kept | null {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || sessionStorage.getItem(KEY) || "null");
@@ -107,10 +142,13 @@ const FIND_MAX = 8;
 export { LINK_SHAPE, LINK_NOT_LINKEDIN, LINK_NOT_RN, linkShaped, linkSay } from "./profileLink";
 import { linkSay } from "./profileLink";
 
-export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true, onManual, signOut }: OnboardingProps & { onManual: () => void }) {
+export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true, signOut, onHold }: OnboardingProps) {
   const me = view.me!;
   const first = (me.name || "").trim().split(/\s+/)[0] || "there";
+  /** Back from Slack's page, or Home's step 4: set-up opens there, the rest of set-up already saved. */
+  const [slackBack] = useState<string | null>(() => (typeof window === "undefined" ? null : slackReturn()));
   const [init] = useState<Kept | null>(() => {
+    if (slackBack) return { id: me.id, phase: "slack", roles: [], link: "", fn: null, country: null, picks: {}, hide: !!me.nameHidden };
     const kept = readKept(me.id);
     if (kept) return kept;
     // Nothing kept in this browser (another device, or its storage was cleared): what they told Merlin before Not now.
@@ -203,6 +241,13 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const [quickText, setQuickText] = useState<string[]>(() => [0, 1, 2].map((k) => (typeof init?.quickText?.[k] === "string" ? init.quickText[k] : "")));
   /** What the member's own AI app drafted (set_up_my_merlin): its ideal client and preferences, shown on the review. */
   const [drafted, setDrafted] = useState<AuditInput["drafted"]>(init?.drafted ?? null);
+  /** Answer the questions myself (A1b) and the pasted answer's check (C3): every field, nothing saved until Looks right. */
+  const [ideal, setIdeal] = useState<IdealValue>(init?.ideal ?? EMPTY_IDEAL);
+  const [found, setFound] = useState<PasteField[] | null>(init?.found ?? null);
+  const [paste, setPaste] = useState(init?.paste ?? "");
+  const [title, setTitle] = useState<string | null>(init?.title ?? null);
+  /** The member stated the whole ideal client by hand: the review adds nothing to it (audit.ts AuditInput.stated). */
+  const [byHand, setByHand] = useState(!!init?.byHand);
   /** Which app the member connects on the AI screen. */
   const [aiApp, setAiApp] = useState<App>("claude");
   /**
@@ -220,14 +265,23 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const known = useMemo(() => infos.filter((i) => !i.c.hidden && i.c.name).map((i) => ({ name: i.c.name, domain: i.domain })), [infos]);
   const ready = viewReady && view.companies.length > 0;
   const here = useMemo(() => localCountry(), []);
-  const input = useMemo(() => ({ fn, roles, named, link, country: country ?? here, drafted }), [fn, roles, named, link, country, here, drafted]);
+  const input = useMemo<AuditInput>(
+    () => ({ fn, roles, named, link, country: country ?? here, drafted, title, ...(byHand ? { stated: true, draftWhy: "You chose" } : {}) }),
+    [fn, roles, named, link, country, here, drafted, title, byHand],
+  );
+  /** "926 companies fit your ideal client" on A1b and C3: the funnel's own first number (lib/marketFunnel.ts). */
+  const idealFit = useMemo(() => {
+    if (!ready || (phase !== "manual" && phase !== "check")) return null;
+    const icp = pastedProfile(ideal).icp;
+    return infos.filter((i) => targetFits(icp, coFitFacts(i.c))).length;
+  }, [ready, phase, ideal, infos]);
   const pr = useMemo(() => auditProposal(infos, me, input, picks), [infos, me, input, picks]);
   const pv = useMemo(() => (ready && phase === "review" ? auditPreview(infos, me, pr, picks) : null), [ready, phase, infos, me, pr, picks]);
   const order = useMemo(() => beforeOrder(infos, pr.fn), [infos, pr.fn]);
 
   useEffect(() => {
-    writeKept({ id: me.id, phase, roles, link, fn, country, picks, hide, drafted, quick, quickText });
-  }, [me.id, phase, roles, link, fn, country, picks, hide, drafted, quick, quickText]);
+    writeKept({ id: me.id, phase, roles, link, fn, country, picks, hide, drafted, quick, quickText, ideal, found, paste, title, byHand });
+  }, [me.id, phase, roles, link, fn, country, picks, hide, drafted, quick, quickText, ideal, found, paste, title, byHand]);
   useEffect(() => {
     headRef.current?.focus({ preventScroll: true });
     window.scrollTo({ top: 0 });
@@ -258,14 +312,14 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   }, [ready, phase]);
 
   /**
-   * Not now, at any step: the app opens and set-up waits (Home's Finish setting up brings it back where they left it).
+   * Not now, at any step: the app opens and set-up waits (Home's Finish set-up brings it back where they left it).
    * Nothing is answered or assumed for them: what they gave so far stays here, on this device, until they finish.
    */
   const notNow = async () => {
     if (busy) return;
     setBusy("Opening Merlin");
     onSkip?.();
-    // What they gave so far goes to the server too, so Finish setting up shows it in any browser (this one keeps the whole screen).
+    // What they gave so far goes to the server too, so Finish set-up shows it in any browser (this one keeps the whole screen).
     const draft = startDraft({ fn, country, companies: [...quick.map((q, k) => q?.name ?? quickText[k] ?? ""), ...roles.map((r) => r.company)] });
     if (draft) await post({ action: { type: "onboardDraft", draft } });
     const done = await act({ type: "profile", setupLater: true }, { quiet: true });
@@ -497,12 +551,33 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const dropChip = (k: string) => setPicks((p) => ({ ...p, chipsOff: [...(p.chipsOff ?? []), k] }));
   const kept = pr.clients.filter((c) => clientOn(c, picks));
 
-  /** "Looks right": the seats by the rules they already have, the lists, then the profile, which ends set-up. */
-  const confirm = async () => {
-    if (busy || !pr.fn) return;
+  /** Answer the questions myself, then "Next: check and save": the review (step 3) with every answer, nothing added to it. */
+  const toReview = () => {
+    const p = pastedProfile(ideal);
+    setFn(p.function || null);
+    setTitle(p.title || null);
+    setDrafted({ icp: p.icp, clientCount: null, looking: null });
+    setPicks((x) => ({ ...x, before: p.before, chipsOff: [] }));
+    setByHand(true);
+    setPhase("review");
+  };
+  /** The pasted answer checked (C3): the same answers as the review would send, saved on "Looks right". */
+  const pastedInput = (): { input: AuditInput; picks: AuditPicks } => {
+    const p = pastedProfile(ideal);
+    return { input: { ...input, fn: p.function || null, title: p.title || null, drafted: { icp: p.icp, clientCount: null, looking: null }, stated: true, draftWhy: "From your answer" }, picks: { before: p.before } };
+  };
+
+  /**
+   * "Looks right": the seats by the rules they already have, the lists, then the profile, which ends set-up. Then step 4,
+   * Connect Slack, on the same counter (Root holds set-up on screen through onHold). `over`: the pasted answer's check (C3).
+   */
+  const confirm = async (over?: { input: AuditInput; picks: AuditPicks }) => {
+    const p0 = over ? auditProposal(infos, me, over.input, over.picks) : pr;
+    const pk = over?.picks ?? picks;
+    if (busy || !p0.fn) return;
     setErr(null);
     setBusy("Setting you up");
-    const plan = confirmPlan(infos, me, pr, picks);
+    const plan = confirmPlan(infos, me, p0, pk);
     const said: string[] = [];
     for (const a of plan.seats) {
       const r = await act(a as Parameters<Act>[0], { quiet: true, silentError: true });
@@ -512,6 +587,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     if (plan.like) await act(plan.like as Parameters<Act>[0], { quiet: true, silentError: true });
     const fv = plan.firstView ? await act(plan.firstView as Parameters<Act>[0], { quiet: true, silentError: true }) : null;
     onSkip?.();
+    // Step 4 is still set-up's screen: the member reads as onboarded once the profile is in, and set-up stays up (Root).
+    onHold?.();
     // Set-up finished: a Not now before it is over (Me.setupLater), and its kept answers go.
     const fvId = fv?.ok && fv.id ? fv.id : null;
     let done = await act({ ...plan.profile(fvId), setupLater: false } as Parameters<Act>[0], { quiet: true, silentError: true });
@@ -527,11 +604,17 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     }
     if (hide !== !!me.nameHidden) await act({ type: "settings", nameHidden: hide }, { quiet: true, silentError: true });
     await act({ type: "settings", stripOff: "whatsnew" }, { quiet: true, silentError: true });
-    writeKept(null);
-    if (!pr.chips.length)
+    if (!p0.chips.length)
       try {
         sessionStorage.setItem(ICP_SKIPPED, "1");
       } catch {}
+    setBusy(null);
+    setNotes(said);
+    setPhase("slack");
+  };
+  /** Step 4 done (Slack connected, the email chosen) or put off: set-up's entries come off history and Home opens. */
+  const finish = async () => {
+    writeKept(null);
     await rewind();
     await onDone();
   };
@@ -548,9 +631,12 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       <header className="as-top">
         <BrandMark height={28} />
         <span className="as-top-r">
-          <button type="button" className="as-later" onClick={() => void notNow()} disabled={!!busy} title="Look around first. Your answers so far are kept, and Home has Finish setting up.">
-            Not now
-          </button>
+          {/* Step 4 (Connect Slack) comes after set-up is saved: no Not now there, only Slack or the email (mockup S1). */}
+          {phase === "slack" ? null : (
+            <button type="button" className="as-later" onClick={() => void notNow()} disabled={!!busy} title="Look around first. Your answers so far are kept, and Home has Finish set-up.">
+              Not now
+            </button>
+          )}
           <AccountMenu name={me.name} email={me.email} signOut={signOut} id={me.id} pic={me.picture} />
         </span>
       </header>
@@ -559,7 +645,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
         <main className="as-start">
           <div className="as-hero">
             <div className="as-hero-t">
-              <Steps at={1} />
+              <SetupBar step={1} />
               <span className="m-eyebrow forest">Welcome, {first}</span>
               <h1 className="m-display as-h1" tabIndex={-1} ref={headRef}>
                 Let&apos;s set up your Merlin.
@@ -684,44 +770,76 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
           ) : null}
         </main>
       ) : phase === "ai" ? (
-        /* Fix 3 (owner, 2026-12-04): answering by hand is the main path; Claude or ChatGPT is the second choice. */
+        /* C1 (owner, Dec 21, 2026): Ask Claude or ChatGPT first, Connect Claude or ChatGPT second, by hand third. */
         <main className="as-ai as-step">
-          {/* Still picking a way (stress test, Dec 21, 2026): this read Step 2 of 3, then answering by hand began at Step 1 of 3. */}
-          <Steps at={1} />
+          <SetupBar step={STEP_OF.ai} />
           <span className="m-eyebrow forest">Build your ideal client</span>
           <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
             How do you want to build it?
           </h1>
           <p className="m-lede">You check every part before anything is saved.</p>
-          <button type="button" className="m-btn m-btn-primary as-go as-ai-main" onClick={onManual} disabled={!!busy}>
-            Answer the questions myself
-          </button>
-          <button type="button" className="as-way as-ai-alt" onClick={() => setPhase("connect")} disabled={!!busy}>
-            <span className="as-way-ic as-way-pair" aria-hidden>
-              <BrandLogo brand="claude" size={20} named />
-              <BrandLogo brand="chatgpt" size={20} named />
-            </span>
-            <span className="as-way-t">
-              <strong>Let Claude or ChatGPT draft it</strong>
-              <span>Drafted from what Claude or ChatGPT knows about your work.</span>
-            </span>
-            <Ic n="arrow" />
-          </button>
+          <ChooseBuild busy={!!busy} onAsk={() => setPhase("ask")} onConnect={() => setPhase("connect")} onManual={() => setPhase("manual")} onBack={() => setPhase("start")} />
           {busy ? (
             <p className="as-ai-wait" role="status" aria-live="polite">
               <span className="as-ai-dot" aria-hidden />
               {busy}
             </p>
           ) : null}
-          <div className="as-foot">
-            <button type="button" className="as-manual" onClick={() => setPhase("start")} disabled={!!busy}>
-              Back
-            </button>
-          </div>
         </main>
+      ) : phase === "ask" ? (
+        /* C2: copy the prompt, paste the answer. The answer is read on this device; nothing is sent or saved. */
+        <main className="as-ai as-step">
+          <SetupBar step={STEP_OF.ask} />
+          <span className="m-eyebrow forest">Build your ideal client</span>
+          <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
+            Ask Claude or ChatGPT
+          </h1>
+          <AskPaste
+            text={paste}
+            onText={setPaste}
+            onBack={() => setPhase("ai")}
+            onFill={(p) => {
+              const { found: f, ...v } = p;
+              setIdeal({ ...v, countries: v.countries.length || f.includes("countries") ? v.countries : here ? [here] : [] });
+              setFound(f);
+              setPhase("check");
+            }}
+          />
+        </main>
+      ) : phase === "check" || phase === "manual" ? (
+        /* C3 (the pasted answer, with its badges) and A1b (by hand): every field, each editable. */
+        <main className="as-ai as-step as-ideal">
+          <SetupBar step={STEP_OF[phase]} />
+          <span className="m-eyebrow forest">{phase === "check" ? "Check what Merlin found" : "Tell Merlin about your work"}</span>
+          <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
+            {phase === "check" ? "Check your ideal client" : "Who is your ideal client?"}
+          </h1>
+          <p className="m-lede">{phase === "check" ? "Change anything that is wrong. Nothing is saved yet." : "Pick the function you sell, then who you sell to."}</p>
+          <IdealForm value={ideal} onChange={setIdeal} found={phase === "check" ? (found ?? []) : undefined} full={phase === "check"} here={here} fit={idealFit} />
+          {err ? (
+            <p className="as-warn" role="alert">
+              {err}
+            </p>
+          ) : null}
+          {phase === "check" ? (
+            <CheckFoot can={!!ideal.fn && ready} busy={busy} onPasteAgain={() => setPhase("ask")} onLooksRight={() => void confirm(pastedInput())} />
+          ) : (
+            <div className="as-foot as-stick">
+              <button type="button" className="as-manual" onClick={() => setPhase("ai")} disabled={!!busy}>
+                Back
+              </button>
+              <button type="button" className="m-btn m-btn-primary" onClick={toReview} disabled={!ideal.fn || !!busy}>
+                Next: check and save
+              </button>
+            </div>
+          )}
+          {!ideal.fn ? <p className="m-small as-fine">Pick the function you sell to continue.</p> : null}
+        </main>
+      ) : phase === "slack" ? (
+        <SlackStep me={me} act={act} back={slackBack} headRef={headRef} onDone={() => void finish()} />
       ) : phase === "connect" ? (
         <main className="as-ai as-step">
-          <Steps at={2} />
+          <SetupBar step={STEP_OF.connect} />
           <span className="m-eyebrow forest">Build your ideal client</span>
           <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
             {conn?.connected ? `Ask ${conn.app ? appName(conn.app) : "Claude or ChatGPT"} for your draft.` : "Let Claude or ChatGPT draft it."}
@@ -807,14 +925,14 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
             <button type="button" className="as-manual" onClick={backToChoice} disabled={!!busy}>
               Back
             </button>
-            <button type="button" className="as-manual" onClick={onManual} disabled={!!busy}>
+            <button type="button" className="as-manual" onClick={() => setPhase("manual")} disabled={!!busy}>
               Answer the questions myself
             </button>
           </div>
         </main>
       ) : phase === "quick" ? (
         <main className="as-quick as-step">
-          <Steps at={2} />
+          <SetupBar step={STEP_OF.quick} />
           <span className="m-eyebrow forest">Three quick questions</span>
           <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
             Tell Merlin about your work.
@@ -884,8 +1002,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       ) : (
         <main className="as-review">
           <div className="as-rhead">
-            <Steps at={3} />
-            <span className="m-eyebrow forest">Your setup</span>
+            <SetupBar step={STEP_OF.review} />
+            <span className="m-eyebrow forest">Check what Merlin found</span>
             <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
               Here is what Merlin found, {first}.
             </h1>
@@ -1101,7 +1219,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                 ) : null}
               </section>
               {err ? (
-                <p className="as-warn" role="alert">
+                <p className="as-warn" role="alert" data-finish-error>
                   {err}
                 </p>
               ) : null}
@@ -1116,10 +1234,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                     {trialWords(plan?.founding ? FOUNDING_TRIAL_DAYS : TRIAL_DAYS)} starts when you confirm, no card. {TRIAL_RULE}
                   </p>
                 ) : null}
-                <p className="m-small">Next: Home. You can change any of this later in Settings.</p>
-                <button type="button" className="as-manual" onClick={onManual} disabled={!!busy}>
-                  Answer step by step instead
-                </button>
+                <p className="m-small">Next: your daily picks, step {STEP_OF.slack} of {PATH_OF}. Change any of this later in Settings.</p>
               </div>
               <div className="as-act">
                 <button type="button" className="m-btn m-btn-primary as-go" onClick={() => void confirm()} disabled={!!busy || !pr.fn || !ready} aria-busy={!!busy}>
@@ -1131,19 +1246,5 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
         </main>
       )}
     </div>
-  );
-}
-
-/** Where the member is in "Set it up for me": pick a way, answer, check it. Three bars and the words, the same on every screen. */
-function Steps({ at }: { at: 1 | 2 | 3 }) {
-  return (
-    <p className="as-steps">
-      <span className="as-steps-bars" aria-hidden>
-        {[1, 2, 3].map((i) => (
-          <span key={i} className={i <= at ? "on" : undefined} />
-        ))}
-      </span>
-      <span>Step {at} of 3</span>
-    </p>
   );
 }

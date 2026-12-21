@@ -412,6 +412,8 @@ async function joinByLink(t: string, name: string, email: string, ref: string | 
   const token = cookieOf(r);
   return { r, who: token ? new Who(token, ip) : null };
 }
+/** Set-up finished ("Looks right"): where the invite bonus pays, once per pair. */
+const finishSetup = (w: Who) => w.act({ type: "profile", function: "Marketing", goal: "friendly" });
 type Seat = { id: string; invite?: { path: string; at?: string }; cells: Record<string, { s: string; v?: string; member?: unknown }> };
 type Co = { id: string; name: string; engagements: Seat[] };
 const seatOf = (v: { companies: Co[] }, internal: string) => {
@@ -474,8 +476,11 @@ if (up) {
   const pj = await joinByLink(pellaTok, P.pella, "pella-pt@example.com", ivyCode);
   const pella = pj.who!;
   check("joining through the link claims the seat (the names match)", pj.r.status === 200 && pj.r.json?.claimed === true && !!pella, pj.r.json);
-  check("it says the conversation is open and both get the bonus", /conversation is open in Messages/.test(pj.r.json?.message ?? "") && /You and Ivy each get 10 credits/.test(pj.r.json?.message ?? ""), pj.r.json?.message);
-  check("the claim counts as the invitee's first fact: 25 + 10", (await pella.credits()) === 35);
+  check("it says the conversation is open; the bonus waits for set-up", /conversation is open in Messages/.test(pj.r.json?.message ?? "") && !/credits/.test(pj.r.json?.message ?? ""), pj.r.json?.message);
+  check("the claim alone pays nothing yet", (await pella.credits()) === 25 && (await ivy.credits()) === ivy0);
+  // The invite bonus pays when the invitee finishes set-up (owner, Dec 21, 2026), once per pair.
+  const fin = await finishSetup(pella);
+  check("finishing set-up pays the invitee: 25 + 10, and says the inviter got it too", (await pella.credits()) === 35 && /and so did Ivy/.test(fin.json?.message ?? ""), fin.json?.message);
   check("the inviter gets 10 too", (await ivy.credits()) === ivy0 + 10);
   check("the invite code was carried: the inviter has one invite", (await ivy.view()).me.invited === 1);
   const pm = await pella.messages();
@@ -524,10 +529,13 @@ if (up) {
   const larks: Who[] = [];
   for (let k = 0; k < LARKS.length; k++) {
     const j = await joinByLink(claimTok(`e_pt_lark${k}`), LARKS[k], `lark${k}-pt@example.com`, kitCode);
-    if (j.who) larks.push(j.who);
+    if (j.who) {
+      await finishSetup(j.who);
+      larks.push(j.who);
+    }
   }
   check("six invitees claimed their seats through the links", larks.length === 6);
-  check("each invitee gets the bonus", (await Promise.all(larks.map((w) => w.credits()))).every((c) => c === 35));
+  check("each invitee gets the bonus on finishing set-up", (await Promise.all(larks.map((w) => w.credits()))).every((c) => c === 35));
   const kv = (await kit.view()).me;
   // (The company was Kit's free company of the day, and the six seat holders were free to see.)
   check("the inviter is paid for 5 invitees in 30 days (REFERRAL_LIMIT), within the daily cap (the rest held)", kv.invitesPaid === 5 && kv.credits === 25 + 25 && kv.held === 25, { paid: kv.invitesPaid, credits: kv.credits, held: kv.held });
@@ -543,7 +551,8 @@ if (up) {
   const rc = claims.find((c: { company: string }) => c.company === "Bravo Partner Labs");
   r = await adm.act({ type: "names", op: "approve", engagementId: rc?.engagementId, memberId: rc?.memberId });
   check("an admin approves it: the invite connects them now", r.status === 200 && /came through Ivy's invite/.test(r.json?.message ?? "") && (await rb.who!.messages()).conversations.length === 1, r.json);
-  check("and the bonus goes to both", (await rb.who!.credits()) === 35 && (await ivy.credits()) === ivy1 + 10);
+  await finishSetup(rb.who!);
+  check("and finishing set-up pays the bonus to both", (await rb.who!.credits()) === 35 && (await ivy.credits()) === ivy1 + 10);
 
   /* a name taken off after the invite */
   await unlock(ivy, "e_pt_zed");

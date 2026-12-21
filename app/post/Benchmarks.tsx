@@ -237,7 +237,7 @@ export function ShareRate({ refresh, inline, onDone, idp: idpGiven, revenue: rev
         </button>
         <span className="tp-bm-earn">
           {capped ? `You've earned ${ui.me.earnCap} today, so this one earns no credit. You can earn again ${atTime(ui.me.earnResetsAt)}.` : "Earns 1 credit."}
-          {ui.me.invitePending && " Your invite bonus comes with your first fact on a record."}
+          {ui.me.invitePending && " Your invite bonus comes when you finish set-up."}
         </span>
       </div>
     </form>

@@ -220,8 +220,8 @@ async function main() {
   const pub = ["app/landing", "app/data", "app/privacy", "app/terms", "app/legal"].filter((d) => { try { return statSync(path.join(root, d)).isDirectory(); } catch { return false; } });
   const pubFiles = pub.flatMap((d) => readdirSync(path.join(root, d), { recursive: true }).map((f) => `${d}/${f}`).filter((f) => /\.tsx?$/.test(f)));
   check("no public page asks for LinkedIn's icon", pubFiles.length > 3 && pubFiles.every((f) => !/service=["{]?["']?linkedin|svc\/linkedin/.test(src(f))), pubFiles.filter((f) => /svc\/linkedin|service="linkedin"/.test(src(f))));
-  const uses = ["app/post/settings/Connections.tsx", "app/post/agent/AgentAccess.tsx", "app/post/alerts/Alerts.tsx", "app/landing/WorksWith.tsx", "app/post/GranolaSection.tsx", "app/post/network/Network.tsx", "app/post/network/WarmPaths.tsx", "app/onboard/SetupKnow.tsx", "app/post/Integrations.tsx"];
-  check("ServiceIcon is used where services are named: Connections, Agent access, Alerts, Works with, Granola, Google prompts, Warm paths, Who you know, Integrations", uses.every((f) => /<ServiceIcon\b/.test(src(f))), uses.filter((f) => !/<ServiceIcon\b/.test(src(f))));
+  const uses = ["app/post/settings/Connections.tsx", "app/post/agent/AgentAccess.tsx", "app/post/alerts/Alerts.tsx", "app/landing/WorksWith.tsx", "app/post/GranolaSection.tsx", "app/post/network/Network.tsx", "app/post/network/WarmPaths.tsx", "app/post/Integrations.tsx"];
+  check("ServiceIcon is used where services are named: Connections, Agent access, Alerts, Works with, Granola, Google prompts, Warm paths, Integrations", uses.every((f) => /<ServiceIcon\b/.test(src(f))), uses.filter((f) => !/<ServiceIcon\b/.test(src(f))));
   const al = code("app/post/alerts/Alerts.tsx");
   check("Alerts' destinations: only Slack has a brand icon (email, the bell and a webhook their glyphs)", /<Dest t="Email" svc="email"/.test(al) && /<Dest t="The bell" svc="bell"/.test(al) && (al.match(/svc="webhook"/g) ?? []).length === 2 && (al.match(/svc="slack"/g) ?? []).length === 3);
   const C = await import("../app/post/settings/Connections.tsx");
@@ -268,15 +268,10 @@ async function main() {
   // Warm paths and the set-up: the same removes, through the shared off switch.
   const sw = code("app/post/network/sourceSwitch.tsx");
   const wp = code("app/post/network/WarmPaths.tsx");
-  const sk = code("app/onboard/SetupKnow.tsx");
   check("the shared off switch asks first and runs runRemove for each of the source's own calls", /await runRemove\(call\)/.test(sw) && /<OffAsk /.test(sw));
   check(
     "Warm paths' sources: Google's OAuth, the pickers at once, and REMOVE's own calls to turn off",
     /startGoogle\(\)/.test(wp) && /removes: \[REMOVE\.google\]/.test(wp) && /removes: \[REMOVE\.linkedin\]/.test(wp) && /removes: \[REMOVE\.lix\]/.test(wp) && /removes: \[REMOVE\.csv\]/.test(wp) && /autoPick=\{pend === open\}/.test(wp) && /autoPick=\{pend === "export"\}/.test(wp),
-  );
-  check(
-    "the set-up's Who you know: Connect Google back to this step, the pickers at once, the LinkedIn card turning off the export and the file",
-    /startGoogle\("onboard"\)/.test(sk) && /\[REMOVE\.google\]/.test(sk) && /REMOVE\.lix/.test(sk) && /REMOVE\.linkedin/.test(sk) && /\[REMOVE\.csv\]/.test(sk) && /autoPick=\{pending\}/.test(sk),
   );
   const ag = code("app/post/agent/AgentAccess.tsx");
   check("Agent access: each agent on a switch; off asks, then revokes it as before; on shows the connect steps", /<ConnToggle/.test(ag) && /setAsking\(app\.id\)/.test(ag) && /send\("\/api\/oauth\/apps", \{ revoke: id \}\)/.test(ag) && /setPick\(def\.id\), setStepsOpen\(true\)/.test(ag));
@@ -315,7 +310,7 @@ async function main() {
   const lgNamed = draw(React.createElement(BL.BrandLogo, { brand: "gmail", size: 16, named: true }));
   check("a logo alone carries the brand's name; one beside its name is decorative", /alt="Google"/.test(lg) && /alt=""/.test(lgNamed) && /\/brands\/gmail\.png/.test(lgNamed));
   check("dark pages put every logo on a light tile", /\[data-theme="dark"\] \.brand-logo \{[^}]*background/.test(src("app/ui/brandLogo.css")));
-  const setup = code("app/onboard/AutoSetup.tsx");
+  const setup = code("app/onboard/AutoSetup.tsx") + code("app/onboard/AskApp.tsx"); // the C1 tiles live in AskApp.tsx (Dec 21, 2026)
   check("set-up's tiles show LinkedIn's, Revenue Nomad's, Claude's and ChatGPT's real logos, not a generic glyph", /<BrandLogo brand=\{w === "linkedin" \? "linkedin" : "revenue-nomad"\}/.test(setup) && (setup.match(/<BrandLogo brand="claude"/g) ?? []).length >= 2 && (setup.match(/<BrandLogo brand="chatgpt"/g) ?? []).length >= 2 && !/<Ic n=\{w === "linkedin" \? "link" : "user"\}/.test(setup));
   check("Settings' Fathom and Clay rows show their real logos, never initials", /icon=\{<BrandLogo brand="fathom"/.test(code("app/post/settings/FathomRow.tsx")) && /icon=\{<BrandLogo brand="clay"/.test(code("app/post/settings/ClayConnRow.tsx")) && !/icon="Fa"/.test(code("app/post/settings/FathomRow.tsx")));
   check("every Open in Gmail button shows Gmail's logo", ["app/post/MoveNote.tsx", "app/post/FollowUpSheet.tsx", "app/post/send/Send.tsx", "app/post/network/WarmPaths.tsx"].every((f) => /<BrandLogo brand="gmail"[^>]*\/>\s*Open in Gmail/.test(code(f))));

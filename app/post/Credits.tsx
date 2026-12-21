@@ -38,7 +38,7 @@ export function useCopy() {
 }
 
 /** What a shared invite says, before the link. */
-export const INVITE_TEXT = `Join me on Merlin. We both get ${REFERRAL_BONUS} credits when you add your first fact to a company or a seat.`;
+export const INVITE_TEXT = `Join me on Merlin. We both get ${REFERRAL_BONUS} credits when you finish set-up.`;
 /** The phone's share sheet exists (phones and some tablets). Copying is the fallback everywhere else. */
 export const canShare = () => typeof navigator !== "undefined" && typeof navigator.share === "function";
 
@@ -58,7 +58,7 @@ export function useShareInvite() {
         if (e instanceof DOMException && e.name === "AbortError") return;
       }
     }
-    await copy(link, `Invite link copied. You both get ${REFERRAL_BONUS} credits when they add their first fact to a company or a seat.`);
+    await copy(link, `Invite link copied. You both get ${REFERRAL_BONUS} credits when they finish set-up.`);
   };
 }
 
@@ -317,7 +317,7 @@ export function MyCredits({ view, refresh, onUseInClaude, onNotifications }: { v
     ["0", "flat", "Fellow fractionals are free: who held a seat and the role they held show once you can see the company, and the Fractionals directory never costs a credit."],
     ["+1", "plus", "You confirm a fact another member added: the first 3 members for a new fact, then 1 member every 12 months once it is verified. If a fact you confirmed is proven wrong within 90 days, that credit is taken back."],
     ["+1", "plus", "Two other members confirm a fact you added."],
-    [`+${REFERRAL_BONUS}`, "plus", `Someone you invited adds their first fact to a company already on Merlin. They get ${REFERRAL_BONUS} too.`],
+    [`+${REFERRAL_BONUS}`, "plus", `Someone you invited finishes set-up. They get ${REFERRAL_BONUS} too.`],
   ];
 
   const tiles = (
@@ -407,8 +407,8 @@ export function MyCredits({ view, refresh, onUseInClaude, onNotifications }: { v
   const inviteCard = (
     <LinkCard
       title="Invite a fractional"
-      note={`Send this link to a fractional you'd vouch for. You both get ${REFERRAL_BONUS} credits when they add their first fact to a company or a seat. Up to ${REFERRAL_LIMIT} invite bonuses every 30 days. Bonuses count toward the ${EARN_CAP} you can earn a day and wait if you are over. Someone who joins from your own network (the same internet connection) earns no bonus.${
-        me.invited ? ` ${plural(me.invited, "person has", "people have")} joined from your link so far${paid ? `, and ${paid} of them added a first fact` : ""}.` : ""
+      note={`Send this link to a fractional you'd vouch for. You both get ${REFERRAL_BONUS} credits when they finish set-up. Up to ${REFERRAL_LIMIT} invite bonuses every 30 days. Bonuses count toward the ${EARN_CAP} you can earn a day and wait if you are over. Someone who joins from your own network (the same internet connection) earns no bonus.${
+        me.invited ? ` ${plural(me.invited, "person has", "people have")} joined from your link so far${paid ? `, and ${paid} of them finished set-up` : ""}.` : ""
       }`}
       link={invite}
       actions={

@@ -87,7 +87,7 @@ async function pure() {
     const gsSrc = (await import("node:fs")).readFileSync("app/post/getStarted.ts", "utf8");
     check("the old six steps are gone from getStarted (no sixSteps, sixLine or EVIDENCE_ON)", !/export function sixSteps|export const sixLine|EVIDENCE_ON/.test(gsSrc));
     const jy = await import("../app/post/journey");
-    const j0 = jy.journeyCard(jy.journeySteps({ started: { note: false, network: false }, added: 0, invited: 0 } as never));
+    const j0 = jy.journeyCard(jy.journeySteps({ started: { note: false, network: false }, added: 0, invited: 0, setupLater: "2026-12-21T00:00:00Z" } as never));
     check("Getting started is the journey: none done, its next step first, the one count", j0.done === 0 && j0.next?.key === j0.steps[0].key && jy.journeyCount(j0) === `0 of ${j0.of} done`);
   }
   check("a list's alert switch reads once lists have one (F5)", !gs.alertOn({ email: true, alert: { on: false } }) && gs.alertOn({ email: false, alert: { on: true } }));
@@ -95,8 +95,7 @@ async function pure() {
   {
     const SMod = await import("../app/onboard/setupModel");
     const rootSrc = (await import("node:fs")).readFileSync("app/Root.tsx", "utf8");
-    const setupSrc = (await import("node:fs")).readFileSync("app/onboard/Setup.tsx", "utf8");
-    check("a reload on Your first company keeps set-up on screen (history says screen 6), and Setup opens on it", SMod.PROFILE_SCREEN === 6 && /Number\(window\.history\.state\?\.ob\) === 6\) setObHold\(true\)/.test(rootSrc) && /me\.onboarded && entryStep\(\) === PROFILE_SCREEN \? PROFILE_SCREEN :/.test(setupSrc));
+    check("a reload on Your first company keeps set-up on screen (history says screen 6)", SMod.PROFILE_SCREEN === 6 && /Number\(window\.history\.state\?\.ob\) === 6\) setObHold\(true\)/.test(rootSrc));
   }
   // First visits and their strips.
   const me = { added: 0, unlocked: 0, companiesUnlocked: 0, holdersUnlocked: 0, savedViews: [], started: { note: false, network: false }, benchRates: [], icp: null } as never;
@@ -167,7 +166,7 @@ async function pure() {
   check("What's new: plain words, no numbers, no exclamation marks, no dashes as punctuation", !/\d/.test(words) && !/!/.test(words) && !/ - |—|–/.test(words), words);
   check("What's new: each line opens its page", rn.WHATS_NEW.every((x) => ["find", "credits", "settings", "alerts"].includes(x.page) && !!x.go));
   check("What's new is not drawn on any page (owner, 2026-11-24: no members used the old look yet)", !["app/post/TradingPost.tsx", "app/post/Home2.tsx"].some((f) => /<WhatsNew\b/.test(readFileSync(f, "utf8"))));
-  check("a member who starts in the new look never gets it: the set-up closes it as it ends", /stripOff: "whatsnew"/.test(readFileSync("app/onboard/Setup.tsx", "utf8")));
+  check("a member who starts in the new look never gets it: the set-up closes it as it ends", /stripOff: "whatsnew"/.test(readFileSync("app/onboard/AutoSetup.tsx", "utf8")));
 }
 
 async function main() {

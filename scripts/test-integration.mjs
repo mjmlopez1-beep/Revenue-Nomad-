@@ -23,7 +23,7 @@
  *   owed     a refund to a member who owes credits pays off what is owed first
  *   bench    a removed rate leaves the benchmark counts, and a private rate that moves onto the
  *            record counts once
- *   invite   the invite bonus is paid when a private rate moves onto a record as the first fact
+ *   invite   the invite bonus is paid when the invitee finishes set-up, once per pair
  *   add      a seat title in another script is its own record
  *
  * Optional environment:
@@ -579,31 +579,31 @@ section("bench", async () => {
   check("everything a second member added is removed: the group is at 3 of 5", g3.n === 3 && g3.median === undefined, g3);
 });
 
-// The invite bonus waits for the invitee's first fact on a company that was on Merlin before they
-// joined. A rate shared for the benchmarks only is not one, and nor is their own new seat.
+// The invite bonus pays to both when the invitee finishes set-up (owner, Dec 21, 2026), once per pair.
+// A rate shared for the benchmarks, their own new seat and a company fact each earn their own credits, no second bonus.
 section("invite", async () => {
   const I = await member("Ivy Inviter");
   const code = (await I.view()).me.inviteCode;
   const J = await member("Jo Joined", { ref: code });
-  // A private rate is not a fact on a record, so the bonus waits.
+  const j0 = await J.view();
+  const i0 = await I.view();
+  check("finishing set-up pays the invite bonus to both", j0.me.credits === STARTER + 10 && j0.me.invitePending === false && i0.me.credits === STARTER + 10 && i0.me.invitesPaid === 1, { jo: j0.me.credits, ivy: i0.me.credits, paid: i0.me.invitesPaid });
   const priv = await J.act({ type: "benchRate", pricing: "Monthly retainer", rate: "$8k/mo", function: "Sales" });
   const j1 = await J.view();
-  check("a private rate earns its credit and leaves the bonus waiting", priv.status === 200 && !/invite bonus/i.test(priv.json?.message ?? "") && j1.me.credits === STARTER + 1 && j1.me.invitePending === true, { message: priv.json?.message, credits: j1.me.credits });
-  // Their own new seat earns its credits but is not it (FAKE-SEATS: a made-up client could pay it), even at a company on file.
+  check("a private rate earns its credit, no second bonus", priv.status === 200 && !/invite bonus/i.test(priv.json?.message ?? "") && j1.me.credits === STARTER + 10 + 1, { message: priv.json?.message, credits: j1.me.credits });
   const hostCo = await hostWithoutFound();
   const seat = await J.act({ type: "add", company: hostCo.name, newEngagement: true, operatorMemberId: "me", engagementFields: { operator: "Jo Joined", function: "Sales" } });
   const j2 = await J.view();
-  check("adding a seat they held earns, and leaves the bonus waiting", seat.status === 200 && !/invite bonus/i.test(seat.json?.message ?? "") && j2.me.credits === STARTER + 1 + 2 && j2.me.invitePending === true, { message: seat.json?.message, credits: j2.me.credits, pending: j2.me.invitePending });
-  // A fact on the company itself, which was on Merlin before they joined: that pays the bonus, to both.
+  check("adding a seat they held earns its credits, no second bonus", seat.status === 200 && !/invite bonus/i.test(seat.json?.message ?? "") && j2.me.credits === STARTER + 10 + 1 + 2, { message: seat.json?.message, credits: j2.me.credits });
   const jc = j2.companies.find((c) => c.name === hostCo.name);
   const field = ["hq", "website", "linkedin"].find((f) => jc?.cells[f]?.s === "empty");
-  if (!jc || !field) return skip("the invite bonus on a company fact", "the host company has no empty HQ, website or LinkedIn");
+  if (!jc || !field) return skip("a company fact after set-up", "the host company has no empty HQ, website or LinkedIn");
   const value = { hq: "Austin, TX", website: `qa-invite-${RUN}.example.com`, linkedin: `linkedin.com/company/qa-invite-${RUN}` }[field];
   const fact = await J.act({ type: "fill", entity: "company", id: jc.id, field, value });
   const j3 = await J.view();
-  check("a fact on a company already on Merlin pays the bonus", fact.status === 200 && /Your invite bonus added 10 more\./.test(fact.json?.message ?? "") && j3.me.credits === STARTER + 1 + 2 + 1 + 10 && j3.me.invitePending === false, { message: fact.json?.message, credits: j3.me.credits });
+  check("a fact on a company already on Merlin earns 1, no second bonus", fact.status === 200 && !/invite bonus/i.test(fact.json?.message ?? "") && j3.me.credits === STARTER + 10 + 1 + 2 + 1, { message: fact.json?.message, credits: j3.me.credits });
   const iv = await I.view();
-  check("the inviter is paid too", iv.me.credits === STARTER + 10 && iv.me.invitesPaid === 1, { credits: iv.me.credits, paid: iv.me.invitesPaid });
+  check("the inviter is paid once", iv.me.credits === STARTER + 10 && iv.me.invitesPaid === 1, { credits: iv.me.credits, paid: iv.me.invitesPaid });
 });
 
 // Seats are matched by title the way the scan matches them: in any script, and never on an empty key.

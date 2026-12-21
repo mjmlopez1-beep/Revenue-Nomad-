@@ -837,7 +837,7 @@ export interface JoinInvite {
  */
 export function joinNote(first: string, company: string | null, bonus = 10): string {
   const seat = flat(company ?? "") ? ` Your seat at ${flat(company ?? "")} is on it already.` : "";
-  return `Hi ${firstOf(first)}, I'd like to be able to send you work when one of my clients needs you, so I added you as a referral partner on Merlin.${seat} Join with my link and add your first fact, and we both get ${bonus} credits.`;
+  return `Hi ${firstOf(first)}, I'd like to be able to send you work when one of my clients needs you, so I added you as a referral partner on Merlin.${seat} Join with my link and finish set-up, and we both get ${bonus} credits.`;
 }
 
 /** The invite as it is copied: the note, then the link on its own line. */

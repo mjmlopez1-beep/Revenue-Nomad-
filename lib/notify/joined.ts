@@ -15,13 +15,13 @@ import { baseOf, deliver } from "./index";
 
 /**
  * To the inviter: "Sam joined Merlin from your invite". `both`: they both get REFERRAL_BONUS when
- * Sam adds a first fact (left out past REFERRAL_LIMIT). The button signs them in once and opens
+ * Sam finishes set-up (left out past REFERRAL_LIMIT). The button signs them in once and opens
  * Merlin, as a message email's does. Never an email address.
  */
 export function joinedEmail(o: { first: string; both: boolean; bonus: number; link: string; settingsUrl?: string }) {
   const first = oneLine(o.first).slice(0, 40) || "A fractional";
   const subject = joinedHeadline(first);
-  const lead = o.both ? `You both get ${o.bonus} credits when ${first} adds a first fact.` : `Thanks for bringing ${first} in.`;
+  const lead = o.both ? `You both get ${o.bonus} credits when ${first} finishes set-up.` : `Thanks for bringing ${first} in.`;
   const why = "Merlin tells you once for each fractional who joins from your invite. Turn these off with message emails in Notifications on Merlin.";
   const from = "Merlin is a data exchange for fractional operators, from Revenue Nomad.";
   const note = footerNote();

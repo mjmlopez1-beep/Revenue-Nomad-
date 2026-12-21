@@ -443,7 +443,7 @@ async function main() {
   check("the words: within 90 days, on the FAQ, credits page, Terms and connector", CONFIRM_CLAWBACK_DAYS === 90 && CONFIRM_WRONG_RULE === "If a fact you confirmed is proven wrong within 90 days, that credit is taken back." && ["app/post/Credits.tsx", "app/post/credits/CreditsUsage.tsx"].every((f) => read(f).includes(CONFIRM_WRONG_RULE)) && /CONFIRM_RULE/.test(read("app/landing/faq.ts")) && /CONFIRM_WRONG_RULE/.test(read("app/terms/Terms.tsx")) && /proven wrong within 90 days/.test(read("lib/mcp/server.ts")));
 
   // The words, the same everywhere.
-  const words = ["app/landing/faq.ts", "app/terms/Terms.tsx", "app/post/credits/creditsModel.ts", "app/post/Credits.tsx", "app/post/credits/CreditsUsage.tsx", "lib/mcp/server.ts", "lib/mcp/tools.ts", "app/onboard/Classic.tsx"];
+  const words = ["app/landing/faq.ts", "app/terms/Terms.tsx", "app/post/credits/creditsModel.ts", "app/post/Credits.tsx", "app/post/credits/CreditsUsage.tsx", "lib/mcp/server.ts", "lib/mcp/tools.ts"]; // the old classic set-up said it too; it is gone with the one set-up (Dec 21, 2026)
   for (const f of words) check(`${f} says confirming earns`, /CONFIRM_RULE|CONFIRM_FIRST|confirm a fact another member added|Confirming a fact another member added|confirm what other members added/i.test(read(f)));
   check("Companies' rows take their chips from rowGives", /rowGives\(c\.me/.test(read("app/post/ui3/Targets.tsx")) && /<GiveChips gives=\{gives\}/.test(read("app/post/ui3/Targets.tsx")));
   check("My Network's rows take their chips from personGives", /personGives\(me/.test(read("app/post/ui3/Network.tsx")));

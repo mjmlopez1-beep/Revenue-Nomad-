@@ -103,7 +103,7 @@ async function main() {
   check("one company outside the ideal client reads as a sentence", pvOne === "78 companies fit. None is hiring for Sales right now; Crystal Ball adds one the day it opens. 1 company outside your ideal client is hiring. It is in Hiring now.", pvOne);
   const pvView = A.previewLine({ match: 14, hiring: 0, view: { name: "x", n: 24 }, fn: "Marketing", outside: 0 }, 3);
   check("none anywhere: the nearest set is the first saved view", /None is hiring for Marketing right now/.test(pvView) && /Your first saved view lists 24 that may need Marketing next\./.test(pvView), pvView);
-  check("the onboarding preview reads the day-one count, never every function's hiring", /hiring: c\.roles\.yours/.test(src("app/onboard/audit.ts")) && /c\.roles\.yours/.test(src("app/onboard/Setup.tsx")));
+  check("the onboarding preview reads the day-one count, never every function's hiring", /hiring: c\.roles\.yours/.test(src("app/onboard/audit.ts")));
   check("Crystal Ball's ideal-client rule is the shared one (lib/idealClient.ts crystalFits)", /return crystalFits\(icp, factsOf\(co\)\)/.test(src("lib/radar/match.ts")));
   check("dayOneCounts: no function, nothing promised", JSON.stringify(IC.dayOneCounts(null, null, [{ facts: {}, openFns: ["Sales"] }])) === JSON.stringify({ yours: 0, otherFns: 0, yoursOutside: 0 }));
 

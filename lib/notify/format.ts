@@ -165,7 +165,7 @@ export function alertFor(items: AlertItem[], base: string): Alert | null {
     const ms = all.filter((m) => m.about !== "joined");
     if (!ms.length) {
       const j = joins[0];
-      if (joins.length === 1) return { kind, count: 1, headline: joinedHeadline(j.from), lines: j.bonus ? [`You both get ${j.bonus} credits when ${j.from} adds a first fact.`] : [], url: links.home(base) };
+      if (joins.length === 1) return { kind, count: 1, headline: joinedHeadline(j.from), lines: j.bonus ? [`You both get ${j.bonus} credits when ${j.from} finishes set-up.`] : [], url: links.home(base) };
       return { kind, count: joins.length, headline: `${plural(joins.length, "fractional")} joined Merlin from your invite`, lines: [joinedNow], url: links.home(base) };
     }
     if (ms.length === 1 && !joins.length) {

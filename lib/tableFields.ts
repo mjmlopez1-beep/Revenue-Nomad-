@@ -374,18 +374,19 @@ export const REVEAL_DAILY_PRO = 100;
 export const EARN_CAP = 25;
 /** Free keeps earning like every plan: up to EARN_CAP credits in any 24 hours, for as long as they are a member (no taper after the first days). */
 export const FREE_EARN_RULE = `On Free you keep earning up to ${EARN_CAP} credits in any 24 hours, for as long as you're a member.`;
-/** Credits for inviting a fellow fractional, paid to both once the new member adds their first fact. */
+/** Credits for inviting a fellow fractional, paid to both once the new member finishes set-up (lib/table.ts payInviteOnSetup). */
 export const REFERRAL_BONUS = 10;
 /** Paid invites per member per 30 days. */
 export const REFERRAL_LIMIT = 5;
 /**
- * The invite offer beside every invite action (owner review, simulated operators 5): the credits come
- * when the invitee contributes (lib/table.ts referralBonus: their first fact on a record, or claiming
- * their seat through the inviter's link), never when they only join, and never at once.
+ * The invite offer beside every invite action (owner 2026-12-21: pay on set-up): the credits come when the invitee
+ * finishes set-up ("Looks right"), never when they only join, once per pair.
  */
-export const INVITE_EARN = `Earn ${REFERRAL_BONUS} credits when they contribute`;
-/** What "contribute" means, in a line. */
-export const INVITE_EARN_RULE = `You both get ${REFERRAL_BONUS} credits once they add their first fact to a company already on Merlin or claim their seat. Joining alone earns nothing, and up to ${REFERRAL_LIMIT} invites a month pay.`;
+export const INVITE_EARN = `Earn ${REFERRAL_BONUS} credits when they finish set-up`;
+/** The rule, as the inviter reads it. */
+export const INVITE_EARN_RULE = `You both get ${REFERRAL_BONUS} credits when they finish set-up. Up to ${REFERRAL_LIMIT} invites a month pay.`;
+/** The rule, as the invited member reads it (set-up's first screen, owner copy). */
+export const INVITE_PAY_RULE = `You both get ${REFERRAL_BONUS} credits when you finish set-up.`;
 
 export interface FieldDef {
   key: string;

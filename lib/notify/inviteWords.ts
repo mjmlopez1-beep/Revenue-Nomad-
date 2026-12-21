@@ -16,26 +16,26 @@ export const joinedHeadline = (first: string) => `${cut(flat(first), 40) || "A f
 
 /**
  * The inviter's line when fractionals joined from their invite, in the app and in an alert. `both`:
- * they both get `bonus` credits when that one adds a first fact (else no bonus is promised).
- * "Sam joined Merlin from your invite. You both get 10 credits when Sam adds a first fact."
+ * they both get `bonus` credits when that one finishes set-up (else no bonus is promised).
+ * "Sam joined Merlin from your invite. You both get 10 credits when Sam finishes set-up."
  */
 export function joinedLine(joined: { first: string; both: boolean }[], bonus: number): string {
   const firsts = joined.map((j) => cut(flat(j.first), 40) || "A fractional");
   if (!firsts.length) return "";
-  if (firsts.length === 1) return `${joinedHeadline(firsts[0])}.${joined[0].both ? ` You both get ${bonus} credits when ${firsts[0]} adds a first fact.` : ""}`;
+  if (firsts.length === 1) return `${joinedHeadline(firsts[0])}.${joined[0].both ? ` You both get ${bonus} credits when ${firsts[0]} finishes set-up.` : ""}`;
   const names = firsts.length > 3 ? `${firsts.slice(0, 3).join(", ")} and ${plural(firsts.length - 3, "other")}` : listWords(firsts);
-  return `${names} joined Merlin from your invite.${joined.every((j) => j.both) ? ` Each time one of them adds a first fact, you both get ${bonus} credits.` : ""}`;
+  return `${names} joined Merlin from your invite.${joined.every((j) => j.both) ? ` Each time one of them finishes set-up, you both get ${bonus} credits.` : ""}`;
 }
 
 /**
  * The invitee's line on onboarding's first step: "Ivy invited you. You both get 10 credits when you
- * add your first fact." `both` false (the inviter is past REFERRAL_LIMIT): only the invitee's bonus.
+ * finish set-up." `both` false (the inviter is past REFERRAL_LIMIT): only the invitee's bonus.
  */
 export function invitedLine(first: string, both: boolean, bonus: number): string {
   return invitedParts(first, both, bonus).join(" ");
 }
 /** invitedLine in its two sentences, so the page can set the first one in bold. */
 export function invitedParts(first: string, both: boolean, bonus: number): [string, string] {
-  return [`${cut(flat(first), 40) || "A member"} invited you.`, `${both ? "You both get" : "You get"} ${bonus} credits when you add your first fact.`];
+  return [`${cut(flat(first), 40) || "A member"} invited you.`, `${both ? "You both get" : "You get"} ${bonus} credits when you finish set-up.`];
 }
 

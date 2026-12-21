@@ -171,7 +171,7 @@ export function InviteSheetBody() {
       <p className="jri-reward">
         <WIc n="spark" />
         <span>
-          When they join and add their first fact, you both get <b>{REFERRAL_BONUS} credits</b>.
+          When they join and finish set-up, you both get <b>{REFERRAL_BONUS} credits</b>.
         </span>
       </p>
       <div className="ivs-field">

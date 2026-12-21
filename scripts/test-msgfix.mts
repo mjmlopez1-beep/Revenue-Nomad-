@@ -86,12 +86,13 @@ console.log("\n3. One Getting started journey");
   const me = { started: { note: false, network: false }, added: 0, invited: 0 } as unknown as JourneyMe;
   const j = journeySteps(me);
   const keys = j.steps.map((s) => s.key);
-  const order = ["network", "invite", "explore", "pipeline", "unlock", "draft", "sent"];
-  check("the steps follow CLAUDE.md's order", keys.every((k, i) => i === 0 || order.indexOf(k) > order.indexOf(keys[i - 1])) && keys[0] === "network", keys);
+  // One path (owner, Dec 21, 2026): set-up's three, Connect Slack, then CLAUDE.md's seven in order.
+  const order = ["start", "work", "check", "slack", "network", "invite", "explore", "pipeline", "unlock", "draft", "sent"];
+  check("the steps follow CLAUDE.md's order, after set-up and Connect Slack", keys.every((k, i) => i === 0 || order.indexOf(k) > order.indexOf(keys[i - 1])) && keys[0] === "start" && keys[4] === "network", keys);
   const card = journeyCard(j);
   check("one list and one count: the card is the journey", card.steps.length === j.of && card.of === j.of && card.done === j.done && journeyCount(card) === `${j.done} of ${j.of} done`);
   check("enrich (beside the path) carries 'Earns credits', and invite its 10 credits", card.extras.find((s) => s.key === "enrich")?.pill === "Earns credits" && card.steps.find((s) => s.key === "invite")?.pill === "Earns 10 credits");
-  for (const f of ["app/post/Home2.tsx", "app/post/shell/GettingStarted.tsx", "app/post/shell/Rail.tsx", "app/post/settings/SettingsPage.tsx", "app/onboard/Setup.tsx"])
+  for (const f of ["app/post/Home2.tsx", "app/post/shell/GettingStarted.tsx", "app/post/shell/Rail.tsx", "app/post/settings/SettingsPage.tsx", "app/onboard/AutoSetup.tsx"])
     check(`${f} reads the journey, never the old six steps`, !/\bsixSteps\(/.test(src(f)) && !/\bsix steps\b/i.test(src(f)));
 }
 

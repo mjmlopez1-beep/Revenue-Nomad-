@@ -1212,15 +1212,14 @@ section("retract", async () => {
   const r7 = await back(R, seedFact);
   check("a fact from our records can't be taken back", r7.status === 400 && r7.json?.error === "There's nothing of yours here to take back.", r7.json);
 
-  // The fact that paid the invite bonus stays.
+  // The invite bonus pays on set-up (owner, Dec 21, 2026), never on a fact: the invitee's first fact can be taken back.
   const I = await member("Ivo Inviter");
   const code = (await I.view()).me.inviteCode;
   const J = await member("Jem Invitee", { ref: code });
-  // The bonus waits for a fact on a company that was on Merlin before they joined (a client they add is not one).
   const jf = await seedFill(J);
   const jadd = await J.act(jf);
   const r8 = await back(J, jf);
-  check("the fact that paid the invite bonus can't be taken back", /Your invite bonus added 10 more/.test(jadd.json?.message ?? "") && r8.status === 400 && r8.json?.error === "This fact paid your invite bonus, so it stays. You can still edit it.", [jadd.json?.message, r8.json]);
+  check("the invitee's first fact pays no invite bonus and can be taken back", jadd.status === 200 && !/invite bonus/i.test(jadd.json?.message ?? "") && r8.status === 200, [jadd.json?.message, r8.json]);
   const jf2 = await freeFill(J);
   await J.act(jf2);
   const r9 = await back(J, jf2);

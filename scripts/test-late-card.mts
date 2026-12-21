@@ -212,7 +212,7 @@ async function main() {
   // Positions in the page Home draws (from its PageShell on), not in the props set up above it.
   const at = (needle: string) => H.indexOf(needle, H.indexOf("<PageShell"));
   const lateAt = at("<LateMoves late={late}");
-  check("Home: the Late card is drawn first, above every other card", lateAt > 0 && ["<FinishSetup", "<FirstWinCard", "<DealMoves", "<FirstMove {...firstMoveProps}", "{firstInStep ? journey", "{firstInStep ? null : journey}", 'id="h-today"'].every((n) => at(n) > lateAt), ["<FinishSetup", "<DealMoves", "<FirstMove {...firstMoveProps}", 'id="h-today"'].map((n) => [n, at(n), lateAt]));
+  check("Home: the Late card is drawn first, above every other card", lateAt > 0 && ["<DealMoves", "<FirstMove {...firstMoveProps}", "{firstInStep ? journey", "{firstInStep ? null : journey}", 'id="h-today"'].every((n) => at(n) > lateAt) && at("<Picks ") > at("<LateMoves late={late}"), ["<DealMoves", "<FirstMove {...firstMoveProps}", 'id="h-today"'].map((n) => [n, at(n), lateAt]));
   check('Home: "Nothing is due today." only when nothing is late', /late\.length \? "Only your late follow-ups above need you today\." : "Nothing is due today\."/.test(H));
   check("Home: a late deal is never dropped for another card (no company filter on late)", !/dealCos\.has\(r\.company\)/.test(H) && /dealsAll\.filter\(\(d\) => !lateIds\.has\(d\.id\)\)/.test(H));
   check('Home: no "today\'s moves done" anywhere; the prospecting moves say so by name', !/today(?:&apos;|')s moves done/.test(HM) && !/today(?:&apos;|')s moves done/.test(H) && /Your prospecting moves are done\./.test(HM));

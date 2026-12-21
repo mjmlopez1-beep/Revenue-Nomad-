@@ -13,7 +13,8 @@
  *     with their one-time link goes out through the mailer, to them only; the link signs them in.
  *  2. The joiner is linked to the inviter (referredBy, inviteJoins, Me.invitedBy).
  *  3. The inviter's "joined from your invite" email goes out through the mailer, once.
- *  4. The bonus: REFERRAL_BONUS to each, once, on the invitee's first fact on a company on file.
+ *  4. The bonus: REFERRAL_BONUS to each, once per pair, when the invitee finishes set-up (Looks right; owner 2026-12-21),
+ *     never on a first fact, never on Not now, on Free and the trial alike.
  *     A second fact, a replayed notice, a double sign-up (same address, any case), and a self-invite
  *     (the inviter's own network, or the inviter's own address) pay nothing extra.
  *  5. REFERRAL_LIMIT: past it, the invitee is still paid and the inviter is not.
@@ -213,7 +214,7 @@ async function main() {
   const toIvy = mailsTo("ivy.inviter@example.com").slice(before3);
   check("the notice: Sam, and both earn", news?.inviterId === "mem_ivy" && news.first === "Sam" && news.both === true, news);
   check("one email to the inviter through the mailer: Sam joined Merlin from your invite", toIvy.length === 1 && toIvy[0].subject === "Sam joined Merlin from your invite", toIvy.map((m) => m.subject));
-  check("it promises the bonus on a first fact, never at once", (toIvy[0]?.text ?? "").includes(`You both get ${REFERRAL_BONUS} credits when Sam adds a first fact.`), toIvy[0]?.text);
+  check("it promises the bonus when Sam finishes set-up, never at once", (toIvy[0]?.text ?? "").includes(`You both get ${REFERRAL_BONUS} credits when Sam finishes set-up.`), toIvy[0]?.text);
   check("never the invitee's email or last name", !toIvy.some((m) => /sam\.seller|Seller/.test(m.text + m.html)));
   skew += 16 * 60 * 1000;
   check("a replayed notice tells nobody again", (await t.announceJoin(sam!.id)) === null);
@@ -223,12 +224,22 @@ async function main() {
   /* ---------- 4. the bonus, exactly once ---------- */
   console.log("\n4. The bonus, once");
   const fact1 = await t.perform(SAM, { type: "add", company: "Referwell Labs", companyFields: { hq: "Denver, CO" } }, ORIGIN);
-  check("the first fact on a company on file pays the invite bonus", /invite bonus/.test(fact1.message), fact1.message);
+  check("a first fact pays no invite bonus any more (set-up does)", !/invite bonus/.test(fact1.message) && (await referralCredits(sam!.id)) === 0 && (await referralCredits("mem_ivy")) === 0, fact1.message);
+  const later = await t.perform(SAM, { type: "profile", function: "Sales", setupLater: true }, ORIGIN);
+  check("Not now pays nothing", (await referralCredits(sam!.id)) === 0 && (await referralCredits("mem_ivy")) === 0 && !/credits/.test(later.message), later.message);
+  const done1 = await t.perform(SAM, { type: "profile", function: "Sales", setupLater: false }, ORIGIN);
+  check("Looks right (finishing set-up) pays the invite bonus and says so", done1.message === `Saved. You got ${REFERRAL_BONUS} credits for finishing set-up, and so did Ivy.`, done1.message);
   check(`the invitee gets ${REFERRAL_BONUS}, the inviter gets ${REFERRAL_BONUS}`, (await referralCredits(sam!.id)) === REFERRAL_BONUS && (await referralCredits("mem_ivy")) === REFERRAL_BONUS, { sam: await referralCredits(sam!.id), ivy: await referralCredits("mem_ivy") });
   s = await state();
   check("the invitee is marked paid", s.referralPaid.includes(sam!.id) && s.referralPaid.filter((x) => x === sam!.id).length === 1);
+  const samPlan0 = (await t.buildView(SAM)).me?.plan;
+  check("Free and trial alike: the inviter is on Free and the invitee on the trial (or Free), and both were paid", (await t.buildView(IVY)).me?.plan?.tier === "free" && !!samPlan0 && samPlan0.tier !== "pro", samPlan0);
+  const done2 = await t.perform(SAM, { type: "profile", function: "Sales", setupLater: false }, ORIGIN);
+  check("replay: Looks right again pays nothing more", done2.message === "Saved." && (await referralCredits(sam!.id)) === REFERRAL_BONUS && (await referralCredits("mem_ivy")) === REFERRAL_BONUS, done2.message);
   const fact2 = await t.perform(SAM, { type: "add", company: "Tidewater Tools", companyFields: { hq: "Portland, OR" } }, ORIGIN);
   check("replay: a second fact pays no more invite bonus", !/invite bonus/.test(fact2.message) && (await referralCredits(sam!.id)) === REFERRAL_BONUS && (await referralCredits("mem_ivy")) === REFERRAL_BONUS, fact2.message);
+  s = await state();
+  check("one ledger row per pair: Sam's from Ivy and Ivy's for Sam", s.ledger.filter((l) => l.reason === "referral" && l.memberId === sam!.id && l.ref === "mem_ivy.referral").length === 1 && s.ledger.filter((l) => l.reason === "referral" && l.memberId === "mem_ivy" && l.ref === `${sam!.id}.referral`).length === 1);
   skew += 16 * 60 * 1000;
   await t.announceJoin(sam!.id);
   await settle();
@@ -252,7 +263,8 @@ async function main() {
   const twinIn = await route({ signIn: `${ORIGIN}/?k=${linkIn(twinMail)}` }, { ip: "10.70.0.1" });
   const TWIN = twinIn.cookies.find((c) => c.startsWith("rn_table="))?.slice("rn_table=".length) ?? "";
   await t.perform(TWIN, { type: "add", company: "Referwell Labs", companyFields: { employees: "51–200" } }, ORIGIN).catch(() => null);
-  check("its first fact pays nobody an invite bonus", (await referralCredits(twin!.id)) === 0 && (await referralCredits("mem_ivy")) === REFERRAL_BONUS);
+  await t.perform(TWIN, { type: "profile", function: "Sales", setupLater: false }, ORIGIN).catch(() => null);
+  check("its fact and its finished set-up pay nobody an invite bonus", (await referralCredits(twin!.id)) === 0 && (await referralCredits("mem_ivy")) === REFERRAL_BONUS);
   const own = await route({ join: { name: "Ivy Inviter", email: "IVY.INVITER@example.com", ref: ivyCode } }, { ip: "10.70.9.9" });
   check("the inviter's own address with their own code: a sign-in email, nothing new", own.status === 200 && (await state()).members.every((m) => m.email !== "ivy.inviter@example.com") && (await referralCredits("mem_ivy")) === REFERRAL_BONUS, own.j);
 
@@ -270,8 +282,8 @@ async function main() {
     joiners.push(tok);
     // A new day for each, so the daily cap never hides a payment.
     skew += DAY + 60_000;
-    const f = await t.perform(tok, { type: "add", company: `${["Alder", "Birch", "Cedar", "Dogwood", "Elm", "Fir", "Gum"][i]} Analytics Co`, companyFields: { hq: "Boise, ID" } }, ORIGIN);
-    if (!/invite bonus/.test(f.message)) console.log(`  (joiner ${i}: ${f.message})`);
+    const f = await t.perform(tok, { type: "profile", function: "Marketing", setupLater: false }, ORIGIN);
+    if (!/credits for finishing set-up/.test(f.message)) console.log(`  (joiner ${i}: ${f.message})`);
   }
   s = await state();
   const coleRows = s.ledger.filter((l) => l.memberId === "mem_cole" && l.reason === "referral").length + s.held.filter((h) => h.memberId === "mem_cole" && h.reason === "referral").length;

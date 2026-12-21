@@ -12,7 +12,7 @@
  * company you have a warm way into and move it to the target pipeline, unlock its decision maker's email with a Merlin
  * credit, draft a note and send it. Sharing a seat is last for now: network, invite, pipeline, unlock, draft, email, enrich.
  *
- * This is the one source of every step number on screen: "Step 1 of 7" on Warm Paths, People's
+ * This is the one source of every step number on screen: "Step 5 of 11" on Warm Paths, People's
  * side panel, Settings and the banners that say a step is done all come from `stepOf` and
  * `stepDoneWord` below, so no two places can disagree.
  *
@@ -42,10 +42,21 @@ import { INVITE_BONUS, INVITE_BONUS_MIN } from "@/lib/day1";
  * note, and the email sent to the decision maker. "enrich" (share a seat you held) left the path: the feature and its credit
  * stay, under Getting started's extras (Journey.extras).
  */
-export type JourneyKey = "network" | "invite" | "explore" | "pipeline" | "unlock" | "draft" | "sent" | "enrich";
+export type JourneyKey = "start" | "work" | "check" | "slack" | "network" | "invite" | "explore" | "pipeline" | "unlock" | "draft" | "sent" | "enrich";
 
-/** The order CLAUDE.md asks for them in. A step whose tool is off is left out; the rest keep this order. */
-export const JOURNEY_ORDER: readonly JourneyKey[] = ["network", "invite", "explore", "pipeline", "unlock", "draft", "sent"];
+/**
+ * One path, one counter (owner, Dec 21, 2026, mockups A0 to A3 and S1): set-up's three screens are steps 1 to 3, Connect
+ * Slack is step 4 (daily picks from day one, "Think RB2B"), then the owner's seven Day 1 steps. "Step 2 of 11" in set-up and
+ * "Step 6 of 11" on Home are the same counter, and it never restarts.
+ */
+export const JOURNEY_SETUP: readonly JourneyKey[] = ["start", "work", "check"];
+/** Day 1: Connect Slack, then the owner's seven, in the order CLAUDE.md asks for them. */
+export const JOURNEY_DAY1: readonly JourneyKey[] = ["slack", "network", "invite", "explore", "pipeline", "unlock", "draft", "sent"];
+/** The whole path. A step whose tool is off is left out; the rest keep this order. */
+export const JOURNEY_ORDER: readonly JourneyKey[] = [...JOURNEY_SETUP, ...JOURNEY_DAY1];
+/** Set-up's screens on the counter: "Step 2 of 11" (set-up draws it before Me knows the rest of the path). */
+export const PATH_OF = JOURNEY_ORDER.length;
+export const isSetupKey = (k: JourneyKey) => JOURNEY_SETUP.includes(k);
 /** Steps kept beside the path, not on it: Getting started lists them under the seven. */
 export const JOURNEY_EXTRAS: readonly JourneyKey[] = ["enrich"];
 
@@ -54,6 +65,8 @@ export const JOURNEY_EXTRAS: readonly JourneyKey[] = ["enrich"];
  * for anything (owner beta notes 2026-12-04: "before step 1 the member doesn't know the goal").
  */
 export const journeyLine = (of: number) => `${of} steps to every warm way into companies that fit you.`;
+/** Set-up put off (Not now): the path's next step reads Finish set-up (mockup A3), on the same counter. */
+export const FINISH_SETUP = { label: "Finish set-up", why: "Pick your function so Merlin finds companies that fit you.", go: "Finish set-up" } as const;
 /** The line as it reads with all seven steps (tests and the copy suite). */
 export const JOURNEY_LINE = journeyLine(JOURNEY_ORDER.length);
 
@@ -90,12 +103,12 @@ export interface Journey {
   of: number;
   /** The first step not done (one waiting on LinkedIn's file is passed over while it waits), or null when every one is. */
   next: JourneyStep | null;
-  /** Steps beside the path (share a seat you held): listed under it, never counted in "N of 7". */
+  /** Steps beside the path (share a seat you held): listed under it, never counted in "N of 11". */
   extras?: JourneyStep[];
 }
 
 export type JourneyMe = Pick<Me, "started" | "added" | "invited"> &
-  Partial<Pick<Me, "unlocked" | "holdersUnlocked" | "companiesUnlocked" | "contactsUnlocked" | "openAll" | "crystal" | "plan" | "linkedinRequestedAt">>;
+  Partial<Pick<Me, "unlocked" | "holdersUnlocked" | "companiesUnlocked" | "contactsUnlocked" | "openAll" | "crystal" | "plan" | "linkedinRequestedAt" | "setupLater" | "draft">>;
 
 /** What the page knows beyond Me, read live so a step ticks the moment the member does it. */
 export interface JourneyLive {
@@ -157,7 +170,24 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
   const wait: JourneyStep["wait"] = Number.isFinite(asked) ? (nowMs - asked < LINKEDIN_WAIT_MS ? "waiting" : "due") : undefined;
   const sent = live.sent ?? 0;
   const opened = (me.holdersUnlocked ?? 0) + (me.companiesUnlocked ?? 0);
+  // Set-up is done once "Looks right" saved it; Not now (Me.setupLater) leaves it open. A draft on the server means the
+  // member picked a way in and answered something before Not now (step 1 done, mockup A3: "1 of 3 done").
+  const setupDone = !me.setupLater;
   const all: (Omit<JourneyStep, "n"> & { on: boolean })[] = [
+    { key: "start", on: true, gets: "A way in that fits how you work", label: "Pick how to start", why: FINISH_SETUP.why, go: FINISH_SETUP.go, done: setupDone || !!me.draft, result: "You picked how to start." },
+    { key: "work", on: true, gets: "The companies that fit you", label: "Tell Merlin about your work", why: FINISH_SETUP.why, go: FINISH_SETUP.go, done: setupDone, result: "Merlin knows your work." },
+    { key: "check", on: true, gets: "Your ideal client, saved", label: "Check what Merlin found", why: FINISH_SETUP.why, go: FINISH_SETUP.go, done: setupDone, result: "Your set-up is saved." },
+    {
+      key: "slack",
+      on: true,
+      gets: "Companies that fit you, every morning",
+      label: "Get your daily picks in Slack",
+      why: "Or by email. Only you see them.",
+      go: "Connect Slack",
+      // Slack connected (a direct message, or a channel they confirmed), or "Get them by email" (journeyMark slackEmail).
+      done: !!st.slack,
+      result: st.slack === "email" ? "Your daily picks come by email." : "Your daily picks post to your Slack.",
+    },
     {
       key: "network",
       on: !st.networkOff || !!st.filesOn,
@@ -258,7 +288,7 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
 }
 
 /**
- * The Getting started list folds into one line ("Step 7 of 7", Home only, dismissible) once all but one step is done
+ * The Getting started list folds into one line ("10 of 11 done", Home only, dismissible) once all but one step is done
  * (owner, production audit 2026-12-07: 6 of 7 done is no longer a list to read).
  */
 export const journeyFolded = (j: Pick<Journey, "done" | "of" | "next">) => !!j.next && j.of > 1 && j.done >= j.of - 1;
@@ -268,7 +298,7 @@ export function stepOf(j: Pick<Journey, "steps" | "of">, k: JourneyKey): { n: nu
   const s = j.steps.find((x) => x.key === k);
   return s ? { n: s.n, of: j.of } : null;
 }
-/** "Step 2 of 7", or "" when the step is left out. */
+/** "Step 2 of 11", or "" when the step is left out. */
 export function stepWords(j: Pick<Journey, "steps" | "of">, k: JourneyKey): string {
   const s = stepOf(j, k);
   return s ? `Step ${s.n} of ${s.of}` : "";
@@ -282,7 +312,7 @@ export function stepDoneWord(j: Pick<Journey, "steps" | "of">, k: JourneyKey): s
 /* ---------- the one Getting started list (Home, the rail card, More, Settings, set-up's last screen) ---------- */
 
 /** About how many minutes each step takes, for "about 12 minutes left". */
-export const JOURNEY_MIN: Record<JourneyKey, number> = { network: 3, invite: 1, explore: 1, pipeline: 1, unlock: 1, draft: 2, sent: 1, enrich: 5 };
+export const JOURNEY_MIN: Record<JourneyKey, number> = { start: 1, work: 1, check: 1, slack: 1, network: 3, invite: 1, explore: 1, pipeline: 1, unlock: 1, draft: 2, sent: 1, enrich: 5 };
 
 /** A step as the Getting started list draws it: what it takes, what it gets, the time and the button. */
 export interface StartStep {

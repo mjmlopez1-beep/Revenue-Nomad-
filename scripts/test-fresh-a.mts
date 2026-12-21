@@ -128,10 +128,9 @@ const fnFrom = (file: string, name: string) => {
   eq("the trial in set-up, without a plan's name", F.trialWords(14), "Your 14-day trial");
   const auto = read("app/onboard/AutoSetup.tsx");
   check("set-up's Your setup: no Close trial", /\{trialWords\((?:plan\?\.founding \? FOUNDING_TRIAL_DAYS : )?TRIAL_DAYS\)\} starts when you confirm, no card\. \{TRIAL_RULE\}/.test(auto) && !/TRIAL_LABEL/.test(auto));
-  check("the classic set-up too", /\$\{trialWords\((?:TRIAL_DAYS|trialDays)\)\} starts when you finish here/.test(read("app/onboard/Classic.tsx")));
   const gate = read("app/post/company/CompanyPage.tsx");
   check("the company gate in the trial names no other plan", /<strong>Free in your trial\.<\/strong> Your \{plural\(ui\.me\.credits/.test(gate) && !/Free in your trial,<\/strong> with everything on it/.test(gate) && !/as they are\. Pro opens everything\./.test(gate));
-  check("set-up's why-locked line in the trial names no other plan", !/each with everything on it\. Pro opens everything/.test(read("app/onboard/Setup.tsx")));
+  check("set-up's why-locked line in the trial names no other plan", !/each with everything on it\. Pro opens everything/.test(read("app/onboard/AutoSetup.tsx") + read("app/onboard/AskApp.tsx")));
 }
 
 /* ---------- 5. a named locked company ---------- */

@@ -14,7 +14,7 @@
  * No server and no network: lib/table.ts runs in process on a made-up seed in a temporary data folder,
  * removed at the end. Every person and company is made up.
  */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -67,13 +67,13 @@ async function main() {
   const HM = await import("../app/post/ui3/homeMovesModel");
   const J = await import("../app/post/journey");
   const PL = await import("../app/onboard/profileLink");
-  check("set-up's step count never goes back: choosing how to build is still step 1, before the step-by-step's Step 1 of 3", /<Steps at=\{1\} \/>\s*<span className="m-eyebrow forest">Build your ideal client<\/span>\s*<h1[^>]*>\s*How do you want to build it\?/.test(code("app/onboard/AutoSetup.tsx")));
+  // One counter (owner, Dec 21, 2026, mockup C1): choosing how to build is step 2 of 11 on the shared bar, and no inner stepper.
+  check("set-up's step count never goes back: choosing how to build is step 2 on the shared bar, with no inner stepper", /<SetupBar step=\{STEP_OF\.ai\} \/>/.test(code("app/onboard/AutoSetup.tsx")) && /\bai: 2\b/.test(code("app/onboard/AutoSetup.tsx")) && !/Step 1 of 3/.test(code("app/onboard/AutoSetup.tsx")));
   {
     // Stress test (Dec 21, 2026): "A first look" rows opened on the same facts and cut the evidence off behind them.
     const v = (x: string) => ({ s: "value", v: x });
     const row = SM.lookRow({ c: { id: "c1", name: "", hidden: true, cells: { industry: v("Fintech"), employees: v("51–200"), revenue: v("$5M–$20M") } }, fnState: { hired: ["Marketing", "Finance"] } } as never);
     check("A first look: the evidence leads, the company's few facts under it, no revenue", row.head === "Hired fractional Marketing and Finance" && row.sub === "Fintech · 51–200 people", row);
-    check("A first look draws lookRow's headline and line", /<strong>\{look\.head\}<\/strong>/.test(code("app/onboard/Setup.tsx")));
   }
   // Stress test (Dec 21, 2026): a website that is not LinkedIn, pasted in the LinkedIn step, advanced to an empty form.
   check("profile link: another site in the LinkedIn step is named as not LinkedIn, and stops there", PL.linkSay("linkedin", "acme.com/about") === PL.LINK_NOT_LINKEDIN && PL.linkSay("linkedin", "https://www.linkedin.com/company/acme") === PL.LINK_NOT_LINKEDIN && PL.linkSay("linkedin", "not a link") === PL.LINK_SHAPE);
@@ -165,7 +165,7 @@ async function main() {
     {
       const a = auto0();
       const f = code("app/ui/CompanyField.tsx");
-      check("7. the picked companies and the words still in each box are kept with the rest of set-up", /writeKept\(\{ id: me\.id, phase, roles, link, fn, country, picks, hide, drafted, quick, quickText \}\)/.test(a) && /init\?\.quick\?\.\[k\] \?\? null/.test(a) && /init\.quickText\[k\]/.test(a));
+      check("7. the picked companies and the words still in each box are kept with the rest of set-up", /writeKept\(\{ id: me\.id, phase, roles, link, fn, country, picks, hide, drafted, quick, quickText(, [^}]*)? \}\)/.test(a) && /init\?\.quick\?\.\[k\] \?\? null/.test(a) && /init\.quickText\[k\]/.test(a));
       check("7. each box starts with its kept words and tells set-up as they change", /draft=\{quickText\[k\]\}/.test(a) && /onDraft=\{/.test(a) && /useState\(draft \?\? ""\)/.test(f) && /tell\.current\?\.\(text\)/.test(f));
       check("7. Continue takes a box with words and no pick as typed, never drops it", /q \?\? typedCompany\(quickText\[k\] \?\? ""\)/.test(a));
       check("7. typed words read as the member meant them: a name, or the company at a website", JSON.stringify([CM.typedCompany("  Zzyzx Fabrication "), CM.typedCompany("www.zzyzx.example"), CM.typedCompany("z"), CM.typedCompany("")]) === JSON.stringify([{ name: "Zzyzx Fabrication", website: null }, { name: CM.typedCompany("zzyzx.example")!.name, website: "zzyzx.example" }, null, null]), [CM.typedCompany("www.zzyzx.example")]);
@@ -200,8 +200,8 @@ async function main() {
   check("2. the balance is the starting 25, nothing minted", view!.me!.credits === 25, view!.me!.credits);
   check('2. "You added N facts" counts none of them', view!.me!.added === 0, view!.me!.added);
   check("2. the earn line is honest: a typed name earns nothing, a seat earns once confirmed, within the daily limit", SM.SETUP_EARN_LINE === `Typing a company's name earns nothing. A seat you add earns once another member confirms it: then 1 credit for each new fact, up to ${TF.EARN_CAP} credits in any 24 hours.`, SM.SETUP_EARN_LINE);
-  check("2. Your seats in set-up reads that line, never 'each fact you add earns a credit'", /SETUP_EARN_LINE/.test(code("app/onboard/SetupSeats.tsx")) && !/each fact you add (to a seat )?earns a credit/i.test(code("app/onboard/SetupSeats.tsx")) && !/at a company already on Merlin earns one/.test(code("app/onboard/SetupSeats.tsx")));
-  check("2. set-up's side card never promises a credit per answer", !/Each answer you add earns 1 credit/.test(code("app/onboard/Setup.tsx")) && /SETUP_EARN_LINE/.test(code("app/onboard/Setup.tsx")));
+  // The old manual screens (SetupSeats, Setup) are gone (owner, Dec 21, 2026): no set-up screen promises a credit per answer.
+  check("2. set-up never promises a credit per answer or per fact", ["app/onboard/AutoSetup.tsx", "app/onboard/AskApp.tsx"].every((f) => !/Each answer you add earns 1 credit|each fact you add (to a seat )?earns a credit/i.test(code(f))));
 
   /* ---------- 3. the function pickers ---------- */
   const t1 = FV.tapBefore(["Sales", "Marketing", "RevOps"], "Growth");
@@ -210,13 +210,13 @@ async function main() {
   check("3. under the limit a tap adds it", !t2.full && t2.next.join() === "Sales,Marketing,Growth", t2);
   check("3. a tap on a pick takes it off, even at the limit", FV.tapBefore(["Sales", "Marketing", "RevOps"], "Sales").next.join() === "Marketing,RevOps");
   check('3. the limit in words: "Pick up to 3."', FV.BEFORE_FULL_SAY.startsWith(`Pick up to ${FV.BEFORE_MAX}.`) && FV.BEFORE_MAX === 3, FV.BEFORE_FULL_SAY);
-  for (const f of ["app/onboard/AutoSetup.tsx", "app/onboard/Setup.tsx", "app/onboard/Classic.tsx", "app/post/Hunt.tsx"]) {
+  for (const f of ["app/onboard/AutoSetup.tsx", "app/onboard/AskApp.tsx", "app/post/Hunt.tsx"]) {
     const t = code(f);
     check(`3. ${f}: a tap past the limit says it (BEFORE_FULL_SAY), never a silent no-op`, /tapBefore\(/.test(t) && /BEFORE_FULL_SAY/.test(t) && !/full \? undefined/.test(t) && !/>= BEFORE_MAX \? undefined/.test(t));
     check(`3. ${f}: every function shows, none hidden behind "Other functions"`, !/Other functions/.test(t));
   }
-  check("3. set-up's function you sell lists every function on the platform, Other included", /const fns = FUNCTIONS;/.test(auto) && /const fns = FUNCTIONS;/.test(code("app/onboard/Setup.tsx")) && TF.FUNCTIONS.includes("Other"));
-  check('3. the one-pick question says "Pick one."', /Pick one\./.test(src("app/onboard/AutoSetup.tsx")) && /Pick one\./.test(src("app/onboard/Setup.tsx")));
+  check("3. set-up's function you sell lists every function on the platform, Other included", /const fns = FUNCTIONS;/.test(auto) && /all=\{FUNCTIONS\}/.test(code("app/onboard/AskApp.tsx")) && TF.FUNCTIONS.includes("Other"));
+  check('3. the one-pick question says "Pick one."', /Pick one\./.test(src("app/onboard/AutoSetup.tsx")));
 
   /* ---------- 4. Home's first move ---------- */
   const st = await T.moveState(TOK, NOW);
@@ -248,10 +248,10 @@ async function main() {
   const jMe = { started: { note: false, network: false }, added: 0, invited: 0 } as never;
   const j = J.journeySteps(jMe);
   const card = J.journeyCard(j);
-  check("5. one list: the card is the journey, same steps, same count", card.of === j.of && card.steps.map((x) => x.key).join() === j.steps.map((x) => x.key).join() && J.journeyCount(card) === `0 of ${j.of} done`);
-  check("5. a page's step number reads the same total", J.stepWords(j, "network") === `Step 1 of ${j.of}`);
-  check("5. CLAUDE.md's order (owner 2026-12-19, Day 1): network, invite, explore, pipeline, unlock, draft, sent; the seat beside it", j.steps.map((x) => x.key).join() === "network,invite,explore,pipeline,unlock,draft,sent" && (j.extras ?? []).map((x) => x.key).join() === "enrich");
-  for (const f of ["app/post/settings/SettingsPage.tsx", "app/post/shell/GettingStarted.tsx", "app/post/Home2.tsx", "app/onboard/Setup.tsx", "app/post/network/WarmPaths.tsx", "app/post/seatsPage/YourSeats.tsx"])
+  check("5. one list: the card is the journey, same steps, same count", card.of === j.of && card.steps.map((x) => x.key).join() === j.steps.map((x) => x.key).join() && J.journeyCount(card) === `${j.done} of ${j.of} done` && j.done === 3);
+  check("5. a page's step number reads the same total", J.stepWords(j, "network") === `Step 5 of ${j.of}` && j.of === 11);
+  check("5. one path (owner, Dec 21, 2026): set-up's three, Connect Slack, then CLAUDE.md's Day 1 order; the seat beside it", j.steps.map((x) => x.key).join() === "start,work,check,slack,network,invite,explore,pipeline,unlock,draft,sent" && (j.extras ?? []).map((x) => x.key).join() === "enrich");
+  for (const f of ["app/post/settings/SettingsPage.tsx", "app/post/shell/GettingStarted.tsx", "app/post/Home2.tsx", "app/onboard/AutoSetup.tsx", "app/post/network/WarmPaths.tsx", "app/post/seatsPage/YourSeats.tsx"])
     check(`5. ${f} counts from the journey, never a number of its own`, !/\b(five|six|seven) steps\b/i.test(code(f)) && !/Step \d of \d/.test(code(f)));
   check("5. Explore opens Home's warm ways in, and Move to pipeline happens on Day 1's company", /if \(k === "explore"\) return ui3 \? openShellPage\("today"\)/.test(code("app/post/TradingPost.tsx")) && /Explore a company you have a warm way into/.test(src("app/post/journey.ts")) && /setCompanyIntent\(target, "day1"\)/.test(code("app/post/TradingPost.tsx")));
   const crystal = code("app/post/ui3/Crystal.tsx");
@@ -284,7 +284,8 @@ async function main() {
     }
     check("5. Crystal Ball's opened strip already offers the journey's network step", /runJourney\("network"\)/.test(src("app/post/crystal/CrystalBall.tsx")) && !/save a list with an alert/i.test(src("app/post/crystal/CrystalBall.tsx")));
   }
-  check("4. skipping the seats with nothing for lookalikes to match says it opens Home", /!linkStep && nextManual\(screen, \{ likeEmpty: !!like\.empty \}\) === "end" \? "Skip and open Home" : "Skip this step"/.test(src("app/onboard/Setup.tsx")));
+  // One onboarding (Dec 21, 2026): the by-hand route has no seats step to skip; its Next goes straight to the review.
+  check("4. by hand, no seats step to skip: Next: check and save goes to the review", !existsSync("app/onboard/Setup.tsx") && /Next: check and save/.test(src("app/onboard/AutoSetup.tsx")) && /onClick=\{toReview\}/.test(src("app/onboard/AutoSetup.tsx")));
   /* Speed: once set-up saves the ideal client, Home's first screen is worked out in the background (lib/warmHome.ts). */
   {
     const W = await import("../lib/warmHome");

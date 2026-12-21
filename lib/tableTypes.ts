@@ -419,6 +419,8 @@ export interface Me {
     explored?: boolean;
     /** Day 1's step 7: a note out to a company in their pipeline (a deal at Sent: Send from Gmail, or I sent it). */
     sent?: boolean;
+    /** Step 4 (Connect Slack): their daily picks post to Slack, or come by email in its place. */
+    slack?: "slack" | "email";
   };
   /**
    * Day 1 (lib/day1.ts), the member's own: the company they explored first (public id), their snapshot from when Day 1
@@ -487,20 +489,20 @@ export interface Me {
   inviteCode: string;
   /** Members who joined from my invite link. */
   invited: number;
-  /** Invites that paid out (the invitee added a first fact). */
+  /** Invites that paid out (the invitee finished set-up). */
   invitesPaid: number;
-  /** I joined from an invite and the bonus is still waiting for my first fact. */
+  /** I joined from an invite and the bonus is still waiting for me to finish set-up. */
   invitePending: boolean;
   /**
-   * The invite loop, for the invitee: who invited them, while their invite bonus waits for their
-   * first fact (onboarding's first step says so). `both`: the inviter gets REFERRAL_BONUS too (they
+   * The invite loop, for the invitee: who invited them, while their invite bonus waits for them to
+   * finish set-up (onboarding's first step says so). `both`: the inviter gets REFERRAL_BONUS too (they
    * are under REFERRAL_LIMIT), else only the invitee does. Left out otherwise.
    */
   invitedBy?: { first: string; both: boolean };
   /**
    * The invite loop, for the inviter: fractionals who joined from their invite and that the app
    * hasn't shown them yet (newest last, the last 30 days). `id` is the invitee's public id, for
-   * the joinedSeen action. `both`: they both get REFERRAL_BONUS when the invitee adds a first fact
+   * the joinedSeen action. `both`: they both get REFERRAL_BONUS when the invitee finishes set-up
    * (the invitee's bonus is still waiting and the inviter is under REFERRAL_LIMIT). A first name
    * only, never an email.
    */
@@ -627,7 +629,7 @@ export interface Me {
   firstView?: string | null;
   /** Onboarding answers so far, while the member hasn't finished it, so another tab or device picks up there. Null otherwise. */
   draft?: OnboardDraft | null;
-  /** They said Not now to set-up (and haven't finished it since): Home offers Finish setting up, where they left off. */
+  /** They said Not now to set-up (and haven't finished it since): Home offers Finish set-up, where they left off. */
   setupLater?: boolean;
   /** Onboarding's "How many clients do you have now?" (CLIENT_COUNTS), and "Are you looking for a new client?". Null when not answered. */
   clientCount?: string | null;
@@ -1548,7 +1550,7 @@ export type Action =
   | { type: "idealSuggest"; companyId: string; answer: "yes" | "no" }
   /**
    * `setupLater`: true is onboarding's Not now (the app opens, nothing else is answered or assumed, and the answers
-   * so far stay as the draft for Finish setting up); false is set-up finished.
+   * so far stay as the draft for Finish set-up); false is set-up finished.
    */
   | { type: "profile"; function?: string; goal?: string; title?: string; icp?: Icp | null; before?: string[]; firstView?: string | null; clientCount?: string | null; looking?: boolean | null; setupLater?: boolean }
   /** Onboarding's answers so far, after each step (null drops them). Nothing changes once the member is onboarded. */
@@ -1688,6 +1690,7 @@ export type Action =
   | { type: "journeyMark"; what: "podNo" }
   /** Day 1's step 6: the note to the decision maker drafted (the sheet opened with it). */
   | { type: "journeyMark"; what: "draft" }
+  | { type: "journeyMark"; what: "slackEmail" }
   /**
    * Your three moves today (lib/moves.ts): the member did the move at this company (it leaves the
    * list for DONE_DAYS and counts for the month), snoozed it (hidden for SNOOZE_DAYS), or took

@@ -328,8 +328,9 @@ async function main() {
     sm.connRows({ google: { configured: true, verified, link: null, gmail: null, claude: null, syncing: false, companies: 0 }, paths: { linkedin: null, csv: null }, integ: null, granola: null, apps: null, nowMs: t0 } as never).map((r) => r.key);
   check("Connections: while unverified, the LinkedIn file and a CSV come before Google", rowsOf(false).indexOf("linkedin") < rowsOf(false).indexOf("google") && rowsOf(false).indexOf("csv") < rowsOf(false).indexOf("google"), rowsOf(false));
   check("Connections: verified, Google first as before", rowsOf(true)[0] === "google", rowsOf(true));
-  const know = src("app/onboard/SetupKnow.tsx");
-  check("onboarding: the LinkedIn file first while unverified, the refusal notice with both files", /verified \? \["google", "linkedin", "csv"\] : \["linkedin", "csv", "google"\]/.test(know) && /Add your LinkedIn file/.test(know) && /Add a contacts CSV/.test(know) && /takeNotice\(\)/.test(know));
+  // One onboarding (owner, Dec 21, 2026): set-up no longer asks who you know. The one network ask is Day 1's step 5, where
+  // Connections lists the LinkedIn file and a CSV before Google while unverified (connRows above).
+  check("onboarding asks no network of its own: the old who-you-know screen is gone", !src("app/onboard/AutoSetup.tsx").includes("SetupKnow") && !src("app/onboard/Onboarding.tsx").includes("SetupKnow"));
   const started = (await t.buildView(JORDAN)).me?.started;
   check("Get started's who-you-know step is done by the LinkedIn file or a CSV alone (no Google needed)", /!!files\?\.linkedin \|\| !!files\?\.csv/.test(src("lib/table.ts")) && started?.network === false);
 

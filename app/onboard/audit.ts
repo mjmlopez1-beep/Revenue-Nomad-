@@ -270,6 +270,15 @@ export interface AuditInput {
   country?: string | null;
   /** A draft from the member's own AI app (lib/setupDraft.ts): its ideal client leads, said as "From your chats". */
   drafted?: Pick<SetupDraft, "icp" | "clientCount" | "looking"> | null;
+  /** The title the member gave (Answer the questions myself, Ask Claude or ChatGPT): the one saved. */
+  title?: string | null;
+  /**
+   * The member stated the whole ideal client (Answer the questions myself, Ask Claude or ChatGPT): nothing is added to it,
+   * not their country and not the usual industries. Anywhere stays Anywhere.
+   */
+  stated?: boolean;
+  /** Beside a drafted value on the review: "From your chats" (Connect Claude or ChatGPT), "You chose" (by hand). */
+  draftWhy?: string;
 }
 /** What the member changed on the review: clients ticked or not, values taken off, the function, who comes before. */
 export interface AuditPicks {
@@ -428,7 +437,8 @@ export function auditProposal(infos: CoInfo[], me: Me, a: AuditInput = {}, p: Au
   const clients = clientsOf(infos, me, a, fn, linkOk);
   const on = clients.filter((c) => clientOn(c, p));
   const now = on.filter((c) => c.current && /fractional|interim|chief|vp|head/i.test(c.role)).sort((x, y) => monthWord(y.start).localeCompare(monthWord(x.start)))[0];
-  const title = realTitle(me.title) || (now && readsAsClientWork(now.role) ? now.role.slice(0, 80) : "");
+  const given = (a.title ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+  const title = given || realTitle(me.title) || (now && readsAsClientWork(now.role) ? now.role.slice(0, 80) : "");
 
   // The ideal client: what the ticked clients' records say, each value with the clients it came from.
   const byId = new Map(infos.map((i) => [i.c.id, i]));
@@ -441,10 +451,10 @@ export function auditProposal(infos: CoInfo[], me: Me, a: AuditInput = {}, p: Au
   const learned = learnIcp(facts);
   const chips: IcpChip[] = [];
   // What the member's own AI app drafted comes first: they check it here like any other value.
-  for (const k of ICP_KEYS) for (const v of a.drafted?.icp?.[k] ?? []) if (!chips.some((c) => c.k === k && c.v.toLowerCase() === v.toLowerCase())) chips.push({ k, v, from: [], why: DRAFT_WHY });
+  for (const k of ICP_KEYS) for (const v of a.drafted?.icp?.[k] ?? []) if (!chips.some((c) => c.k === k && c.v.toLowerCase() === v.toLowerCase())) chips.push({ k, v, from: [], why: a.draftWhy ?? DRAFT_WHY });
   for (const k of ICP_KEYS) for (const v of (learned[k] ?? []).slice(0, k === "industries" || k === "sellsTo" || k === "countries" ? 4 : 3)) if (!chips.some((c) => c.k === k && c.v.toLowerCase() === v.v.toLowerCase())) chips.push({ k, v: v.v, from: v.from, why: fromWords(v.from) });
   // Defaults where the clients say nothing: the country, and the industries and sizes that most often hire the function.
-  const has = (k: IcpKey) => chips.some((c) => c.k === k);
+  const has = (k: IcpKey) => a.stated || chips.some((c) => c.k === k);
   if (!has("countries") && a.country) chips.push({ k: "countries", v: a.country, from: [], why: "Your country" });
   if (!has("industries") && fn) {
     const s = suggestIcp(infos, me, fn, { industries: [], employees: [], revenue: [], countries: [] });
@@ -630,7 +640,7 @@ export function quickRoles(clients: string[]): RoleRow[] {
   return cleanRoles(clients.map((c) => ({ company: c.trim(), title: "" })).filter((r) => r.company && !looksLikeSite(r.company))).slice(0, QUICK_CLIENTS);
 }
 
-/* ---------- Not now, then Finish setting up on another device ---------- */
+/* ---------- Not now, then Finish set-up on another device ---------- */
 
 /** What the first screens of set-up hold when the member says Not now: the function, the country, the companies typed. */
 export interface StartAnswers {

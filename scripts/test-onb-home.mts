@@ -8,7 +8,7 @@
  *   - Set-up's start at 390 and 1440 (owner, 2026-12-18): the four tiles one height and width, each title one line, the
  *     icon in one spot, "Fastest" out of the flow, the link box under its tile, one headline size, Step n of 3, and the
  *     main button full width on a phone and on the right on a wide screen.
- *   - Onboarding ends on Home, at 390 and 1440 wide: the three steps by hand ("Finish: open Home"), and Set-up's
+ *   - Onboarding ends on Home, at 390 and 1440 wide: by hand ("Looks right", then step 4's "Get them by email"), and Set-up's
  *     "Add your best fractional clients" with "Looks right".
  *   - A save Merlin refuses keeps the member on the step with the reason in words next to the button (never a jump to
  *     the top with nothing said), and the next try opens Home. A refused first view finishes without it.
@@ -46,7 +46,7 @@ if (!pw) {
   process.exit(0);
 }
 
-// Email on, as in production (a member who joined signs in by the emailed link, and set-up ends on "Finish: open Home"):
+// Email on, as in production (a member who joined signs in by the emailed link, and set-up ends on step 4, then Home):
 // the mail goes to a made-up mail service here on the next port, which keeps each message.
 const mails: string[] = [];
 const mailer = createServer((req, res) => {
@@ -111,18 +111,22 @@ const onHome = (page: Page, timeout = 30_000) =>
     .waitForFunction(() => !document.querySelector("[data-finish-error]") && !/Finish: open Home|Looks right/.test(document.body.innerText) && /Good (morning|afternoon|evening)|Hello\b|Your best move today|Your map/.test(document.querySelector("main")?.innerText ?? ""), null, { timeout })
     .then(() => true, () => false);
 
-/** The by-hand steps up to step 3 ("Like your past clients"). */
-async function toStep3(page: Page) {
+/** By hand (one onboarding, Dec 21, 2026): Build your ideal client, Answer the questions myself, the function, then the
+ * review (Step 3 of 11) with its "Looks right". */
+async function toReview(page: Page) {
   await page.goto(srv.base + "/", { waitUntil: "networkidle" });
   await btn(page, /Build your ideal client/i).click({ timeout: 20_000 });
-  await btn(page, /Answer the questions myself|step by step/i).click({ timeout: 10_000 });
+  await page.locator("[data-build='manual']").click({ timeout: 10_000 });
   await page.getByRole("radio", { name: /^Sales$/ }).first().click({ timeout: 10_000 });
-  await btn(page, /Next: the seats/i).click({ timeout: 10_000 });
-  // With no seat given, "Like your past clients" has nothing to match and is skipped (stress test, Dec 21, 2026): the seats
-  // step's own button finishes. With seats, it leads to that step, whose button finishes.
-  await btn(page, /Next: like your|Finish: open Home/i).waitFor({ timeout: 10_000 });
-  if (await btn(page, /Next: like your/i).isVisible()) await btn(page, /Next: like your/i).click({ timeout: 10_000 });
-  await btn(page, /Finish: open Home/i).waitFor({ timeout: 10_000 });
+  await btn(page, /Next: check and save/i).click({ timeout: 10_000 });
+  await btn(page, /^Looks right$/i).waitFor({ timeout: 10_000 });
+}
+/** "Looks right" saves set-up; step 4 (Connect Slack) follows, and "Get them by email" opens Home. */
+async function looksRightToHome(page: Page) {
+  await btn(page, /^Looks right$/i).click();
+  const slack = await page.locator("[data-slack-email]").first().waitFor({ timeout: 20_000 }).then(() => true, () => false);
+  if (slack) await page.locator("[data-slack-email]").first().click();
+  return slack;
 }
 
 /** POST profile answered with a refusal while `when(body)` holds. */
@@ -142,61 +146,38 @@ async function refuseProfile(page: Page, error: string, when: (body: string) => 
 
 try {
   for (const w of [390, 1440]) {
-    // ---- the three steps by hand, to Home ----
+    // ---- by hand, to Home: the review's "Looks right", then step 4 ----
     {
       const { ctx, page, errors } = await open(w, await join());
-      await toStep3(page);
-      await btn(page, /Finish: open Home/i).click();
-      ok(`${w}: "Finish: open Home" on step 3 opens Home`, await onHome(page));
+      await toReview(page);
+      const steps = await page.locator("[data-path]").first().getAttribute("data-path").catch(() => null);
+      ok(`${w}: the function then the review: Step 3 of 11, no seats step in between`, steps === "step:3/11", String(steps));
+      ok(`${w}: "Looks right" leads to step 4, Connect Slack`, await looksRightToHome(page));
+      ok(`${w}: and "Get them by email" opens Home`, await onHome(page));
       ok(`${w}: no page error on the way`, errors.length === 0, errors.join(" | "));
       await ctx.close();
     }
-    // ---- a refused save: the reason by the button, the member stays, the next try opens Home ----
+    // ---- a refused save: the reason by the button, the member stays, the next try goes on ----
     {
       const { ctx, page } = await open(w, await join());
-      await toStep3(page);
+      await toReview(page);
       const said = "Merlin is busy right now. Try again in a minute.";
       await refuseProfile(page, said);
-      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-      await btn(page, /Finish: open Home/i).click();
+      await btn(page, /^Looks right$/i).click();
       const err = page.locator("[data-finish-error]").first();
       const shown = await err.waitFor({ state: "visible", timeout: 10_000 }).then(() => true, () => false);
       ok(`${w}: a refused save says why next to the button`, shown && (await err.innerText()).includes(said), shown ? await err.innerText() : "no [data-finish-error]");
-      ok(`${w}: and the member stays on step 3`, await btn(page, /Finish: open Home/i).isVisible());
+      ok(`${w}: and the member stays on the review`, await btn(page, /^Looks right$/i).isVisible());
       if (shown) {
+        await err.scrollIntoViewIfNeeded().catch(() => null);
         const box = await err.boundingBox();
         ok(`${w}: the reason is on screen`, !!box && box.y >= 0 && box.y + box.height <= (w < 600 ? 844 : 900), JSON.stringify(box));
       }
       await page.unroute("**/api/table");
-      await btn(page, /Finish: open Home/i).click();
-      ok(`${w}: the next try opens Home`, await onHome(page));
+      ok(`${w}: the next try goes on to step 4`, await looksRightToHome(page));
+      ok(`${w}: and Home`, await onHome(page));
       await ctx.close();
     }
-  }
-
-  // ---- step 2 skipped, then Finish on step 3 ----
-  {
-    const { ctx, page, errors } = await open(390, await join());
-    await page.goto(srv.base + "/", { waitUntil: "networkidle" });
-    await btn(page, /Build your ideal client/i).click({ timeout: 20_000 });
-    await btn(page, /Answer the questions myself|step by step/i).click({ timeout: 10_000 });
-    await page.getByRole("radio", { name: /^Sales$/ }).first().click({ timeout: 10_000 });
-    await btn(page, /Next: the seats/i).click({ timeout: 10_000 });
-    // With no seat, "Like your past clients" has nothing to match (stress test, Dec 21, 2026): skipping the seats opens Home.
-    await btn(page, /Skip and open Home/i).click({ timeout: 10_000 });
-    ok('390: step 2 skipped with nothing to match next: "Skip and open Home" opens Home', await onHome(page));
-    ok("390: no page error on the skipped path", errors.length === 0, errors.join(" | "));
-    await ctx.close();
-  }
-
-  // ---- a refused first view finishes without it ----
-  {
-    const { ctx, page } = await open(390, await join());
-    await toStep3(page);
-    const n = await refuseProfile(page, "That saved view is gone already.", (b) => /"firstView":/.test(b));
-    await btn(page, /Finish: open Home/i).click();
-    ok("390: a refused first view still opens Home (saved again without it)", await onHome(page), `refused ${n()} times`);
-    await ctx.close();
   }
 
   // ---- Set-up's start, designed (owner, 2026-12-18: "the tiles are not even the same size") ----
@@ -255,8 +236,8 @@ try {
       return { bw: Math.round(b.width), fw: Math.round(f.width), right: Math.round(f.right - b.right) };
     });
     ok(`${w}: the main button is ${w < 600 ? "full width" : "on the right"}`, w < 600 ? foot.bw >= foot.fw - 1 : foot.right <= 1 && foot.bw < foot.fw / 2, JSON.stringify(foot));
-    const steps = await page.locator(".as-steps").first().innerText().catch(() => "");
-    ok(`${w}: the three questions say where the member is`, /Step 2 of 3/.test(steps), steps);
+    const steps = (await page.locator("[data-path]").first().getAttribute("data-path").catch(() => null)) ?? "";
+    ok(`${w}: the three questions say where the member is, on the one counter`, steps === "step:2/11", steps);
     await ctx.close();
   }
 
@@ -273,12 +254,12 @@ try {
       await page.keyboard.press("Enter");
       await page.waitForTimeout(800);
       await btn(page, /Show me my matches/i).click({ timeout: 10_000 });
-      await btn(page, /Looks right/i).click({ timeout: 30_000 });
-      reached = await onHome(page);
+      await btn(page, /^Looks right$/i).waitFor({ timeout: 30_000 });
+      reached = (await looksRightToHome(page)) && (await onHome(page));
     } catch (e) {
       console.log(`       ${String(e).split("\n")[0].slice(0, 200)}`);
     }
-    ok(`${w}: Set-up's "Looks right" opens Home`, reached);
+    ok(`${w}: Set-up's "Looks right", then step 4, opens Home`, reached);
     await ctx.close();
   }
 

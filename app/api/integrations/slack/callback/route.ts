@@ -24,7 +24,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
 import { publicOrigin } from "@/lib/mcp/http";
 import { finishSlackApp } from "@/lib/notify";
-import { STATE_COOKIE, STATE_COOKIE_PATH } from "@/lib/notify/slackApp";
+import { FROM_COOKIE, STATE_COOKIE, STATE_COOKIE_PATH } from "@/lib/notify/slackApp";
 
 export const dynamic = "force-dynamic";
 const COOKIE = "rn_table";
@@ -33,13 +33,18 @@ const noStore = { "cache-control": "no-store" };
 export const GET = guarded(async (req: NextRequest) => {
   const origin = publicOrigin(req);
   const q = req.nextUrl.searchParams;
+  // Started from set-up's step 4 (Connect Slack): back to that step, and the first post is the welcome with today's top pick.
+  const fromSetup = req.cookies.get(FROM_COOKIE)?.value === "setup";
   const outcome = await finishSlackApp(
     req.cookies.get(COOKIE)?.value ?? null,
     { state: q.get("state"), code: q.get("code"), error: q.get("error") },
     req.cookies.get(STATE_COOKIE)?.value ?? null,
     origin,
+    fromSetup,
   );
-  const res = NextResponse.redirect(`${origin}/?p=integrations&slack=${outcome}`, { status: 303, headers: { ...noStore, "referrer-policy": "no-referrer" } });
+  const back = fromSetup ? `${origin}/?setupSlack=${outcome}` : `${origin}/?p=integrations&slack=${outcome}`;
+  const res = NextResponse.redirect(back, { status: 303, headers: { ...noStore, "referrer-policy": "no-referrer" } });
   res.cookies.set(STATE_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: origin.startsWith("https://"), path: STATE_COOKIE_PATH, maxAge: 0 });
+  res.cookies.set(FROM_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: origin.startsWith("https://"), path: STATE_COOKIE_PATH, maxAge: 0 });
   return res;
 });

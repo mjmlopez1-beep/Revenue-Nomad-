@@ -363,20 +363,20 @@ async function inBrowser() {
         await page.goto(`${BASE}/`);
         // First run opens on the four ways in (owner, 2026-12-03): the chips are on the manual path, behind Build your ideal client.
         await page.getByRole("button", { name: /^Build your ideal client/ }).click({ timeout: 20_000 }).catch(() => {});
-        await page.getByRole("button", { name: "Answer the questions myself" }).click({ timeout: 20_000 }).catch(() => {});
-        await page.waitForSelector(".ob-chips[role='radiogroup']", { timeout: 20_000 }).catch(() => {});
-        const tabs = await page.evaluate(() => [...document.querySelectorAll(".ob-chips[aria-label='Your function'] [role='radio']")].map((b) => (b as HTMLElement).tabIndex));
+        await page.locator("[data-build='manual']").click({ timeout: 20_000 }).catch(() => {});
+        await page.waitForSelector("[role='radiogroup'][aria-label='The function you sell']", { timeout: 20_000 }).catch(() => {});
+        const tabs = await page.evaluate(() => [...document.querySelectorAll("[role='radiogroup'][aria-label='The function you sell'] [role='radio']")].map((b) => (b as HTMLElement).tabIndex));
         check("one Tab stop in the group (the first while none is chosen)", tabs.length > 3 && tabs.filter((x) => x === 0).length === 1 && tabs[0] === 0, tabs);
-        await page.locator(".ob-chips[aria-label='Your function'] [role='radio']").first().focus();
+        await page.locator("[role='radiogroup'][aria-label='The function you sell'] [role='radio']").first().focus();
         await page.keyboard.press("ArrowRight");
         await page.keyboard.press("ArrowRight");
         const st = await page.evaluate(() => {
-          const r = [...document.querySelectorAll(".ob-chips[aria-label='Your function'] [role='radio']")] as HTMLElement[];
+          const r = [...document.querySelectorAll("[role='radiogroup'][aria-label='The function you sell'] [role='radio']")] as HTMLElement[];
           return { focus: r.indexOf(document.activeElement as HTMLElement), checked: r.findIndex((x) => x.getAttribute("aria-checked") === "true"), tab: r.map((x) => x.tabIndex).indexOf(0) };
         });
         check("ArrowRight twice: the third chip is focused, chosen, and the one Tab stop", st.focus === 2 && st.checked === 2 && st.tab === 2, st);
         await page.keyboard.press("ArrowLeft");
-        check("ArrowLeft steps back", (await page.evaluate(() => [...document.querySelectorAll(".ob-chips[aria-label='Your function'] [role='radio']")].findIndex((x) => x.getAttribute("aria-checked") === "true"))) === 1);
+        check("ArrowLeft steps back", (await page.evaluate(() => [...document.querySelectorAll("[role='radiogroup'][aria-label='The function you sell'] [role='radio']")].findIndex((x) => x.getAttribute("aria-checked") === "true"))) === 1);
         await ctx.close();
       }
 

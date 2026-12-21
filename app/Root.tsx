@@ -24,7 +24,7 @@ import { startTransition, useCallback, useEffect, useRef, useState, useSyncExter
 import dynamic from "next/dynamic";
 import { ALREADY_OPEN, SIGNED_IN_LINK_USED, ToastProvider, alreadyOpen, calmRefusal, fetchFirst, fetchView, patchView, post, useToast, type Act, type ActPatch, type ActResult, type FirstResult, type View, type ViewResult } from "./ui/shared";
 import type { TradingPostProps } from "./post/TradingPost";
-import type { OnboardingProps } from "./onboard/Onboarding";
+import type { OnboardingProps } from "./onboard/types";
 import type { Me } from "@/lib/tableTypes";
 import { sigDayOf, yourFeature } from "@/lib/radar/types";
 import { Logo } from "./ui/Logo";
@@ -944,7 +944,8 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
    * companies there): the member reads as onboarded from then on, and onboarding stays on screen until
    * its own button (onDone). A reload from there opens the app.
    */
-  const [obHold, setObHold] = useState(false);
+  // Back from Slack's page to set-up's step 4 (?setupSlack=), or Home's step 4 (?setup=slack): set-up holds from the first draw.
+  const [obHold, setObHold] = useState(() => typeof window !== "undefined" && /[?&](setupSlack=|setup=slack(&|$))/.test(window.location.search));
   /**
    * A reload on set-up's "Your first company" (setupModel.ts PROFILE_SCREEN, 6, kept in this tab's
    * history): the profile is in, so the member reads as onboarded, but set-up isn't finished. It
@@ -958,7 +959,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
   }, [view]);
   const holdOnboarding = useCallback(() => setObHold(true), []);
   /**
-   * Home's Finish setting up (?setup=1) for a member who said Not now (Me.setupLater): set-up opens again where they
+   * Home's Finish set-up (?setup=1) for a member who said Not now (Me.setupLater): set-up opens again where they
    * left it. The address goes back to what it was.
    */
   const [resumeSetup, setResumeSetup] = useState(false);
@@ -968,6 +969,9 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
     resumeRead.current = true;
     try {
       const u = new URL(window.location.href);
+      // Step 4 (Connect Slack): back from Slack's page (?setupSlack=), or Home's step 4 (?setup=slack). Set-up opens on that
+      // step (AutoSetup reads the address and puts it back), though the member is set up already.
+      if (view.me.onboarded && (u.searchParams.has("setupSlack") || u.searchParams.get("setup") === "slack")) return setObHold(true);
       if (u.searchParams.get("setup") !== "1") return;
       u.searchParams.delete("setup");
       window.history.replaceState(window.history.state, "", u.pathname + (u.search ? u.search : "") + u.hash);
