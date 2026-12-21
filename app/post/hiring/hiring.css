@@ -16,6 +16,7 @@
 .hn2 .hn2-row.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .hn2 .hn2-select { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 48px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--m-bone, #ecefed); color: var(--m-ink, #0b1d18); font-size: var(--m-fs-14); cursor: pointer; text-align: left; }
 .hn2 .hn2-select-k { color: var(--m-muted, #5b6a64); flex: none; }
+@media (max-width: 420px) { .hn2 .hn2-row.two .hn2-select:has(select) .hn2-select-k { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
 .hn2 .hn2-select-v { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hn2 .hn2-select select { flex: 1; min-width: 0; appearance: none; -webkit-appearance: none; border: 0; background: transparent; font: inherit; font-weight: 600; color: inherit; padding: 12px 18px 12px 0; cursor: pointer; text-overflow: ellipsis; }
 .hn2 .hn2-select select:focus-visible { outline: none; }
