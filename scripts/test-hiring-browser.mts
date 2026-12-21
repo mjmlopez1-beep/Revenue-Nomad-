@@ -270,10 +270,34 @@ for (const width of [390, 1280]) {
         const note = await page.waitForSelector("[role=dialog]:not([data-hire-drawer])", { timeout: 10_000 }).then(() => true, () => false);
         const noteText = note ? await page.locator("[role=dialog]:not([data-hire-drawer])").last().innerText().catch(() => "") : "";
         check("pro 390: Draft outreach opens today's note sheet over the drawer", note && /\S/.test(noteText) && (await page.locator("[data-hire-drawer]").count()) === 1, noteText.slice(0, 200));
+        await sleep(700); // the sheet slides in
+        const onTop = await page.evaluate(() => {
+          const d = [...document.querySelectorAll("[role=dialog]:not([data-hire-drawer])")].pop() as HTMLElement | undefined;
+          if (!d) return false;
+          const r = d.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 120));
+          return !!hit && d.contains(hit);
+        });
+        check("pro 390: the note sheet is on top of the drawer, not under it", onTop);
         await shot(page, "03-draft-390");
         await page.keyboard.press("Escape");
         await sleep(400);
         check("pro 390: closing the note leaves the drawer where it was", (await page.locator("[data-hire-drawer]").count()) === 1);
+        await page.click("[data-hire-refer]");
+        const refer = await page.waitForSelector("[role=dialog]:not([data-hire-drawer])", { timeout: 10_000 }).then(() => true, () => false);
+        await sleep(700);
+        const referTop = refer && (await page.evaluate(() => {
+          const d = [...document.querySelectorAll("[role=dialog]:not([data-hire-drawer])")].pop() as HTMLElement | undefined;
+          if (!d) return false;
+          const r = d.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 120));
+          return !!hit && d.contains(hit);
+        }));
+        check("pro 390: Refer a peer opens its sheet on top of the drawer", referTop);
+        await shot(page, "03-refer-390");
+        await page.keyboard.press("Escape");
+        await sleep(400);
+        check("pro 390: closing Refer a peer leaves the drawer", (await page.locator("[data-hire-drawer]").count()) === 1);
         await page.keyboard.press("Escape");
         await page.waitForSelector("[data-hire-drawer]", { state: "detached", timeout: 3000 }).catch(() => {});
       } else {

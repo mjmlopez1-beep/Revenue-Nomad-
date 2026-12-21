@@ -127,6 +127,8 @@
 
 /* Sheets: the function picker and the drawer (a bottom sheet on a phone, a panel from the right on wider screens) */
 .ui3 .hn2-scrim { place-items: end center; padding: 0; z-index: 112; }
+/* A note or Refer a peer sheet opened from the drawer sits over it (as Companies does over its drawer, work.css). */
+body:has(.hn2-dscrim) .tp-sheet-wrap { z-index: 115; }
 .ui3 .hn2-sheet, .ui3 .hn2-drawer { width: 100%; max-width: 640px; border-radius: 22px 22px 0 0; padding: 20px 16px calc(16px + env(safe-area-inset-bottom)); max-height: 92vh; max-height: 92dvh; }
 .ui3 .hn2-sheet-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
 .ui3 .hn2-sheet-h .m-h3 { margin: 0; font-size: var(--m-fs-28); font-weight: 800; }

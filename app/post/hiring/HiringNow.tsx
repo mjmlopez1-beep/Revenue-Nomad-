@@ -19,7 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { RATES_PRO } from "@/lib/tableFields";
 import { cappedCount } from "@/lib/priceWords";
 import { proOpensUsed } from "../display";
-import { buildMove, moveSent } from "@/lib/moves";
+import { buildMove, moveSent, roleWay } from "@/lib/moves";
 import { unpackCompany } from "@/lib/viewWire";
 import type { CompanyRec, SavedViewRec } from "@/lib/tableTypes";
 import { CompanyLogo, useToast } from "../../ui/shared";
@@ -579,7 +579,11 @@ export function HiringNow() {
   const noteMove = useMemo(() => {
     if (!note) return null;
     const co = { ...note.rec, engagements: note.rec.engagements.filter((x) => !isOpenRole(x) || x.id === note.roleKey) };
-    const mv = buildMove(co, { id: note.rec.id, kinds: ["role"], lines: [] }, undefined, live);
+    const built = buildMove(co, { id: note.rec.id, kinds: ["role"], lines: [] }, undefined, live);
+    // The member picked this role: Merlin's best-move rule (a leader's opening in their own function, lib/roleLevel.ts) can
+    // pass it over, but Draft outreach still drafts to it, so the button never does nothing.
+    const role = co.engagements.find((x) => x.id === note.roleKey);
+    const mv = !built.open && role && !co.hidden ? { ...built, open: roleWay(role), hiring: true } : built;
     // The way in can be one with no note of its own (a seat holder not on Merlin): the role itself still has one.
     return NOTE_DOS.has(mv.do) || !mv.open ? mv : { ...mv, do: "reply" as const, title: "Reply to the open role" };
   }, [note, live]);
