@@ -43,8 +43,11 @@ console.log("Source");
   const as = src("app/onboard/AutoSetup.tsx");
   const choice = as.slice(as.indexOf(') : phase === "ai" ? ('), as.indexOf(') : phase === "connect" ? ('));
   const connect = as.slice(as.indexOf(') : phase === "connect" ? ('), as.indexOf(') : phase === "quick" ? ('));
-  check("the choice's one big button is Answer the questions myself, and it runs onManual", /<button[^>]*className="m-btn m-btn-primary[^"]*" onClick=\{onManual\}[^>]*>\s*Answer the questions myself\s*<\/button>/.test(choice) && (choice.match(/m-btn-primary/g) ?? []).length === 1);
-  check("under it, the second choice: Let Claude or ChatGPT draft it, to the connect steps", choice.indexOf("Answer the questions myself") < choice.indexOf("Let Claude or ChatGPT draft it") && /setPhase\("connect"\)/.test(choice));
+  // C1 (owner, Dec 21, 2026): Ask Claude or ChatGPT first (copy a prompt), Connect Claude or ChatGPT second, by hand third.
+  const ask = src("app/onboard/AskApp.tsx");
+  const build = ask.slice(ask.indexOf("export function ChooseBuild"), ask.indexOf("/* ---------- C2"));
+  check("the choice: Ask Claude or ChatGPT, then Connect Claude or ChatGPT, then Answer the questions myself", build.indexOf("Ask Claude or ChatGPT") < build.indexOf("Connect Claude or ChatGPT") && build.indexOf("Connect Claude or ChatGPT") < build.indexOf("Answer the questions myself") && !/m-btn-primary/.test(build));
+  check("Connect goes to the connect steps, by hand to the questions", /onConnect=\{\(\) => setPhase\("connect"\)\}/.test(choice) && /onManual=\{\(\) => setPhase\("manual"\)\}/.test(choice));
   check("the start's card says both, short", /<strong>Build your ideal client<\/strong>\s*<span>Answer a few questions, or let Claude or ChatGPT draft it\.<\/span>/.test(as));
   check("step one is one Copy and one Open, the how-to one line under them", /Copy address/.test(connect) && /href=\{CONNECT_PAGE\[aiApp\]\}/.test(connect) && (connect.match(/className="as-ai-how"/g) ?? []).length === 3);
   check("step two is one Copy for the prompt and Open a new chat", /copyIt\(DRAFT_PROMPT/.test(connect) && /Copy message/.test(connect) && /href=\{NEW_CHAT\[/.test(connect) && /Open a new chat/.test(connect));
@@ -155,7 +158,7 @@ try {
         const page = await ctx.newPage();
         await page.goto(`${BASE}/`);
         await page.getByRole("button", { name: /^Build your ideal client/ }).click({ timeout: 30_000 });
-        await page.waitForSelector(".as-ai-main", { timeout: 10_000 });
+        await page.waitForSelector("[data-build='ask']", { timeout: 10_000 });
         return { ctx, page };
       };
       const mainText = (page: import("playwright").Page) => page.evaluate(() => (document.querySelector("main") as HTMLElement)?.innerText ?? "");
@@ -163,16 +166,12 @@ try {
       console.log("\nThe choice");
       {
         const { ctx, page } = await open(members[0].token);
-        const first = await page.evaluate(() => {
-          const b = [...document.querySelectorAll("main button")] as HTMLElement[];
-          return { text: b[0]?.innerText.trim(), primary: b[0]?.classList.contains("m-btn-primary"), second: b[1]?.innerText ?? "" };
-        });
-        check("the first thing is the big primary button, Answer the questions myself", first.text === "Answer the questions myself" && !!first.primary, first);
-        check("then Let Claude or ChatGPT draft it", /^Let Claude or ChatGPT draft it/.test(first.second), first);
+        const first = await page.evaluate(() => ([...document.querySelectorAll("main [data-build]")] as HTMLElement[]).map((b) => b.getAttribute("data-build")));
+        check("three ways, in order: ask, connect, by hand", first.join() === "ask,connect,manual", first);
         check("its words follow the copy rules", copyOk(await mainText(page)), await mainText(page));
 
         console.log("\nNot connected");
-        await page.getByRole("button", { name: /^Let Claude or ChatGPT draft it/ }).click();
+        await page.locator("[data-build='connect']").click();
         await page.waitForSelector("[data-step='connect']", { timeout: 10_000 });
         const st = await page.evaluate(() => ({
           copy: !!document.querySelector("[data-copy='address']"),
@@ -203,18 +202,18 @@ try {
         check("step one is marked Connected, and the prompt step opens with Copy and Open a new chat", /Connected/.test(after.done) && !after.copyAddr && after.prompt && after.chat === "https://claude.ai/new", after);
         check("then it waits for the draft", /Waiting for your draft/.test(after.wait), after.wait);
         await page.getByRole("button", { name: "Back", exact: true }).click();
-        await page.waitForSelector(".as-ai-main", { timeout: 5000 }).catch(() => {});
-        check("Back returns to the choice", (await page.locator(".as-ai-main").count()) === 1);
+        await page.waitForSelector("[data-build='ask']", { timeout: 5000 }).catch(() => {});
+        check("Back returns to the choice", (await page.locator("[data-build]").count()) === 3);
         await page.getByRole("button", { name: "Back", exact: true }).click();
         await page.waitForSelector(".as-way-top", { timeout: 5000 }).catch(() => {});
-        check("and Back again to the start, still in Merlin", (await page.locator(".as-way-top").count()) === 1 && page.url().startsWith(BASE));
+        check("and Back again to the start, still in Merlin", (await page.locator("[data-build]").count()) === 0 && (await page.locator(".as-way-top").count()) === 1 && page.url().startsWith(BASE));
         await ctx.close();
       }
 
       console.log("\nAlready connected");
       {
         const { ctx, page } = await open(members[1].token);
-        await page.getByRole("button", { name: /^Let Claude or ChatGPT draft it/ }).click();
+        await page.locator("[data-build='connect']").click();
         await page.waitForSelector("[data-copy='prompt']", { timeout: 10_000 }).catch(() => {});
         const st = await page.evaluate(() => ({
           already: document.querySelector("[data-connected='already']")?.textContent ?? "",
@@ -238,7 +237,7 @@ try {
             small: ([...document.querySelectorAll("main button, main a")] as HTMLElement[]).filter((b) => b.offsetParent && b.getBoundingClientRect().height < 44).map((b) => b.innerText.trim() || b.className),
           }));
         const a = await measure();
-        await page.getByRole("button", { name: /^Let Claude or ChatGPT draft it/ }).click();
+        await page.locator("[data-build='connect']").click();
         await page.waitForSelector("[data-step='connect']", { timeout: 10_000 });
         const b = await measure();
         check(`at ${width}: no sideways scroll, every tap 44px tall`, a.wide <= 0 && b.wide <= 0 && !a.small.length && !b.small.length, { a, b });

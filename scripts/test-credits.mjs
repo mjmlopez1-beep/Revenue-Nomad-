@@ -101,10 +101,14 @@ async function join(name, ipAddr, { ref, email, headers } = {}) {
 
 /** A new member, onboarded, on their own network unless one is given. */
 async function member(name, opts = {}) {
+  return (await memberSaid(name, opts)).client;
+}
+/** A member who joined and finished set-up, with what finishing set-up said (the invite bonus pays there). */
+async function memberSaid(name, opts = {}) {
   const { r, client } = await join(name, opts.ip ?? nextIp(), opts);
   if (!client) throw new Error(`join ${name} failed: ${r.status} ${r.text.slice(0, 200)}`);
-  await client.act({ type: "profile", function: "Sales", goal: "friendly" });
-  return client;
+  const done = await client.act({ type: "profile", function: "Sales", goal: "friendly" });
+  return { client, said: done.json?.message ?? "" };
 }
 
 /* ---------- seed members (never printed) ---------- */
@@ -494,21 +498,19 @@ section("invites", async () => {
   const INV = await member("Ina Inviter");
   const iv = await INV.view();
   const code = iv.me.inviteCode;
-  // Each invitee's first fact: an HQ on a company already on Merlin, typed by its exact name (every company on file is locked for a new member).
-  // The bonus waits for a fact on a company that was on file before they joined: a client they add themselves is not one.
+  // The invite bonus pays when the invitee finishes set-up (owner, Dec 21, 2026), never on a fact.
   const firstFact = (who) => factOnFile(who);
   let last;
   const paidAfter = [];
   for (let i = 1; i <= 6; i++) {
-    const u = await member(`Guest Invitee${"abcdef"[i - 1]}`, { ref: code });
-    last = await firstFact(u);
+    last = (await memberSaid(`Guest Invitee${"abcdef"[i - 1]}`, { ref: code })).said;
     paidAfter.push((await INV.view()).me.invitesPaid);
   }
   const me6 = (await INV.view()).me;
   check("5 different invitees pay the inviter in 30 days, and the 6th does not", JSON.stringify(paidAfter) === "[1,2,3,4,5,5]" && me6.invited === 6, paidAfter);
   check("all 5 bonuses are paid or held: 25 under today's cap, 25 waiting", me6.credits === STARTER + 25 && me6.held === 25 && me6.earned24h === 25, { credits: me6.credits, held: me6.held });
-  check("the 6th invitee still gets their own bonus", /Your invite bonus added 10 more\./.test(last.json?.message ?? ""), last.json?.message);
-  check("the 6th invitee isn't told their inviter got 10 (they didn't)", !/got 10 too/.test(last.json?.message ?? ""), last.json?.message);
+  check("the 6th invitee still gets their own bonus for finishing set-up", /You got 10 credits for finishing set-up/.test(last), last);
+  check("the 6th invitee isn't told their inviter got 10 (they didn't)", !/and so did/.test(last), last);
 
   // The inviter's own bonus for having been invited is not one of their 5.
   const J = await member("Jo Joined", { ref: code });
@@ -521,17 +523,17 @@ section("invites", async () => {
   const jme = (await J.view()).me;
   check("an inviter who was invited themselves still gets 5", jme.invitesPaid === 5 && jme.credits + jme.held === STARTER + 1 + 10 + 50, { paid: jme.invitesPaid, credits: jme.credits, held: jme.held });
 
-  // ECON-8: a private rate is not a fact on a record, so the bonus waits for one.
+  // The bonus pays to both when the invitee finishes set-up; a private rate or a fact after it pays none.
   const K = await member("Kit Inviter");
   const kcode = (await K.view()).me.inviteCode;
-  const N = await member("Nia Newbie", { ref: kcode });
-  const bench = await N.act({ type: "benchRate", pricing: "Hourly", rate: "$160/hr", function: "Sales" });
-  const nv = await N.view();
-  check("a private rate as a first fact pays no invite bonus yet", bench.status === 200 && !/invite bonus/i.test(bench.json?.message ?? "") && bench.json?.me?.credits === STARTER + 1 && nv.me.invitePending === true && (await K.view()).me.invitesPaid === 0, bench.json);
-  const real = await firstFact(N);
+  const { client: N, said: nSaid } = await memberSaid("Nia Newbie", { ref: kcode });
   const kme = (await K.view()).me;
-  check("the first fact on a record pays it to both", /Your invite bonus added 10 more\./.test(real.json?.message ?? "") && real.json?.me?.credits === STARTER + 12 && kme.invitesPaid === 1 && kme.credits === STARTER + 10, { msg: real.json?.message, inviter: kme.credits });
-  check("the toast names the inviter who got the bonus too", /Your invite bonus added 10 more\. Kit got 10 too\./.test(real.json?.message ?? ""), real.json?.message);
+  check("finishing set-up pays the invite bonus to both", /You got 10 credits for finishing set-up/.test(nSaid) && (await N.view()).me.credits === STARTER + 10 && kme.invitesPaid === 1 && kme.credits === STARTER + 10, { said: nSaid, inviter: kme.credits });
+  check("the toast names the inviter who got the bonus too", /, and so did Kit\./.test(nSaid), nSaid);
+  const bench = await N.act({ type: "benchRate", pricing: "Hourly", rate: "$160/hr", function: "Sales" });
+  check("a private rate after set-up pays no second bonus", bench.status === 200 && !/invite bonus|finishing set-up/i.test(bench.json?.message ?? "") && bench.json?.me?.credits === STARTER + 11 && (await K.view()).me.invitesPaid === 1, bench.json);
+  const real = await firstFact(N);
+  check("nor does the first fact on a record", real.status === 200 && !/invite bonus/i.test(real.json?.message ?? "") && real.json?.me?.credits === STARTER + 12 && (await K.view()).me.credits === STARTER + 10, real.json?.message);
 
   // ECON-8: same network, by any network the inviter has used, not only the one they joined from.
   const moved = nextIp();
@@ -559,11 +561,10 @@ section("invites", async () => {
     await sleep(400);
     const X2 = await member("Xia Seednet", { ref: scode, ip: cafe });
     check("nor does one on a network the seed member only visited from", (await X2.view()).me.invitePending === false);
-    const X3 = await member("Xor Elsewhere", { ref: scode });
     const before = (await SI.view()).me;
-    const x3f = await firstFact(X3);
+    const { said: x3Said } = await memberSaid("Xor Elsewhere", { ref: scode });
     const after = (await SI.view()).me;
-    check("an invitee on another network still earns a seed member the bonus", /Your invite bonus added 10 more\./.test(x3f.json?.message ?? "") && before.invited === 1 && after.invitesPaid === 1 && after.credits + after.held === before.credits + before.held + 10, { invited: before.invited, paid: after.invitesPaid });
+    check("an invitee on another network still earns a seed member the bonus", /You got 10 credits for finishing set-up/.test(x3Said) && after.invited === 1 && after.invitesPaid === 1 && after.credits + after.held === before.credits + before.held + 10, { invited: before.invited, paid: after.invitesPaid });
   } else skip("seed member invite checks", "no seed file the server knows");
 
   // One Gmail inbox is one account.

@@ -255,7 +255,7 @@ try {
   // layout never changes kind. My Network: the map is there, above the folded people section (it took the four cards'
   // place, owner 2026-12-11), from the first draw, and that section never moves. Home: the tile's place (in bones, then the tile) is there from the first draw, at one height.
   {
-    type Frame = { t: number; drawn: boolean; kids: string; map: string | null; kpisTop: number | null; tile: string | null; tileH: number | null };
+    type Frame = { t: number; drawn: boolean; early: boolean; kids: string; map: string | null; kpisTop: number | null; tile: string | null; tileH: number | null };
     const PROBE = `(function () {
       var main = document.querySelector("main");
       if (!main) return null;
@@ -266,6 +266,7 @@ try {
       var gm = main.querySelector("[data-grow-map]"), kp = main.querySelector("[data-nw-fold]"), gt = main.querySelector("[data-grow-tile]");
       return {
         drawn: !!wrap && !wait,
+        early: !!main.querySelector("[data-home-shut]"),
         kids: kids,
         map: gm ? (gm.querySelector("svg.gm-svg") ? "drawn" : gm.getAttribute("data-grow-map") || "?") : null,
         kpisTop: kp ? Math.round(kp.getBoundingClientRect().top + window.scrollY) : null,
@@ -299,11 +300,17 @@ try {
     ok("one layout: Warm Paths (at ?p=network)'s people section never moves once drawn", tops.length > 0 && Math.max(...tops) - Math.min(...tops) <= 8, show(nw));
     ok("one layout: Your map, once drawn, stays drawn", nw.findIndex((f) => f.map === "drawn") >= 0 && nw.slice(nw.findIndex((f) => f.map === "drawn")).every((f) => f.map === "drawn"), show(nw));
 
-    const hm = await watch("/", /\/api\/table\?grow=tile/, (f) => f.tile === "ready");
+    const hm = await watch("/", /\/api\/table\?grow=tile/, (f) => f.tile === "ready" || f.early);
+    // A new member's first Home (one onboarding, Dec 21, 2026) holds the map tile back until step 5: "More of Home opens
+    // as you go" lists it. Then the check is that it never pops in.
+    if (hm.length && hm.every((f) => f.early)) {
+      ok("one layout: Home's first screen never draws the map tile (it opens after step 5)", hm.every((f) => f.tile === null), show(hm));
+    } else {
     ok("one layout: Home draws its map tile", hm.some((f) => f.tile === "ready"), show(hm));
     ok("one layout: Home's tile has its place from the first draw (in bones, then the tile)", hm.length > 0 && hm.every((f) => f.tile !== null), show(hm));
     const hs = hm.map((f) => f.tileH).filter((x): x is number => x !== null);
     ok("one layout: Home's tile keeps its height from bones to the tile", hs.length > 0 && Math.max(...hs) - Math.min(...hs) <= 8, show(hm));
+    }
   }
 
   ok("no script error on any page", errors.length === 0, errors.slice(0, 3).join(" | "));

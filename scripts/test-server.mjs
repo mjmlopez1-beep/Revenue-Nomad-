@@ -472,16 +472,16 @@ section("economy", async () => {
   const B = await member("Ben Tester", ip(32), { ref: meA.inviteCode });
   a = (await A.view()).me;
   let b = (await B.view()).me;
-  check("after B joins: A invited 1, invitesPaid 0", a.invited === 1 && a.invitesPaid === 0, a);
-  check("after B joins: B invitePending", b.invitePending === true, b);
+  // The invite bonus pays when the invited member finishes set-up (member() taps Looks right), once per pair (owner, Dec 21, 2026).
+  check("after B finishes set-up: A invited 1, invitesPaid 1", a.invited === 1 && a.invitesPaid === 1, a);
+  check("after B finishes set-up: B has the bonus and nothing pending", b.invitePending === false && b.credits === STARTER + 10, b);
   await ownCompanies(B, 3);
   const vB = await B.view();
   const bFills = pickEmpty(vB, 4);
-  // A fact on a client B added himself is not it: the bonus waits for a company that was on Merlin before B joined.
   const own = await B.act(fillAct(bFills[0]));
-  check("a fact on B's own new company pays no invite bonus", own.status === 200 && !/invite bonus/i.test(own.json?.message ?? "") && own.json?.me?.invitePending !== false, own.json);
+  check("B's first fact pays no second invite bonus", own.status === 200 && !/invite bonus/i.test(own.json?.message ?? ""), own.json);
   const first = await factOnFile(B);
-  check("B's first fact on a company already on Merlin pays the invite bonus", /Your invite bonus added 10 more\./.test(first.json?.message ?? ""), first.json);
+  check("a fact on a company already on Merlin pays none either", first.status === 200 && !/invite bonus/i.test(first.json?.message ?? ""), first.json);
   for (const t of bFills.slice(1)) await B.act(fillAct(t));
   const vA2 = await A.view();
   a = vA2.me;
@@ -491,7 +491,7 @@ section("economy", async () => {
   check("capped A's invite bonus is held, not paid", a.credits === STARTER + 25 && a.held === 10, { credits: a.credits, held: a.held });
   check("A stays at 25 of 25 earned", a.earned24h === 25, a.earned24h);
   check("A invitesPaid 1", a.invitesPaid === 1, a.invitesPaid);
-  check("B invitePending false after the first fact", b.invitePending === false, b);
+  check("B invitePending stays false", b.invitePending === false, b);
   check("after 5 fills plus an invite, B's meter reads 15 of 25", b.earned24h === 15 && b.credits === STARTER + 5 + 10 && b.held === 0, b);
   const bRef = vB2.ledger.find((l) => l.reason === "referral");
   check("A's ledger has no referral row while it is held", !vA2.ledger.some((l) => l.reason === "referral"), vA2.ledger.slice(0, 3));
@@ -1354,11 +1354,11 @@ section("benchrate", async () => {
   const refill = await M.act({ type: "benchRate", pricing: "Monthly retainer", rate: "$7k/mo" });
   check("after removing one there is room for another", refill.status === 200, refill.json);
 
-  // A private rate is not a fact on a record: the invite bonus waits for the first one that is.
+  // The invite bonus came with set-up: a private rate earns its own 1 credit and nothing more.
   const inviter = (await O.view()).me.inviteCode;
   const N = await member("Nia Newbie", ip(122), { ref: inviter });
   const nb = await N.act({ type: "benchRate", pricing: "Hourly", rate: "$160/hr" });
-  check("a private rate as a first fact leaves the invite bonus waiting", nb.status === 200 && !/invite bonus/i.test(nb.json?.message ?? "") && nb.json?.me?.credits === STARTER + 1 && (await N.view()).me.invitePending === true, nb.json);
+  check("a private rate after set-up pays no second invite bonus", nb.status === 200 && !/invite bonus/i.test(nb.json?.message ?? "") && nb.json?.me?.credits === STARTER + 10 + 1 && (await N.view()).me.invitePending === false, nb.json);
 });
 
 section("pilot", async () => {

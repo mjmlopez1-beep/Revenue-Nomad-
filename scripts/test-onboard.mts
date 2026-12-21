@@ -30,7 +30,7 @@ import {
 import { defaultSeeds } from "../app/post/find/lookalikes";
 import { alertPlanProblem } from "../lib/hunt";
 import { alertOf } from "../lib/mcp/alerts";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 let passed = 0;
 let failed = 0;
@@ -315,16 +315,15 @@ const none = likeStep(deriveAll([lockedLike, openLike, unlike]), ME2, defaultSee
 check("no seats: the step is skipped with an honest line, nothing ranked, nothing to save", none.empty === "noSeats" && none.ranked.length === 0 && none.seeds.length === 0);
 const bare = co("Bare Seat Co", [seat({ type: v("Fractional"), operator: v("Olive Onboard") }, { yours: true })]);
 check("a seat with nothing on file to match: said so, nothing ranked", likeStep(deriveAll([bare, openLike]), ME2, [bare.id]).empty === "noTraits");
-const setupSrc = ["Setup.tsx", "SetupSeats.tsx", "SetupKnow.tsx"].map((f) => readFileSync(`app/onboard/${f}`, "utf8")).join("\n");
+// One onboarding (owner, Dec 21, 2026): the old manual screens are gone; AutoSetup holds every route.
+check("the old set-up screens are gone: one onboarding", ["Setup.tsx", "SetupSeats.tsx", "SetupKnow.tsx", "Classic.tsx"].every((f) => !existsSync(`app/onboard/${f}`)));
 // fix3 #8: a member who picked their function and skipped the rest was told "Nothing is set up yet".
 {
   const SM = await import("../app/onboard/setupModel");
   const picked = SM.doneHead(0, 7, null, "Sales");
   check("the done screen names the function a member picked, though no step is done", picked.head === "Your function is set: Sales" && /^Merlin shows you Sales work first\. /.test(picked.sub) && !/Nothing is set up/.test(picked.head + picked.sub), picked);
   check("with no function either it still says nothing is set up; with steps done, You are set up", SM.doneHead(0, 7, null, null).head === "Nothing is set up yet, and that is fine" && SM.doneHead(0, 7, null, "Other").head === "Nothing is set up yet, and that is fine" && SM.doneHead(2, 7, null, "Sales").head === "You are set up" && SM.doneHead(2, 7, "Dotmark", "Sales").head === "You are set up, and Dotmark is open");
-  check("the done screen reads the head from the one function and lists the function with the steps", /const head = doneHead\(six\.done, six\.of, p\.opened, me\.function \?\? null\)/.test(setupSrc) && /<strong>Your function: \{me\.function\}<\/strong>/.test(setupSrc));
 }
-check("the set-up seeds lookalikes with the member's seats and saves the list with likeListAction", /likeStep\(infos, me, seedIds/.test(setupSrc) && /seats\.map\(\(s\) => s\.i\.c\.id\)/.test(setupSrc) && /likeListAction\(like\.tokens, alertOn\)/.test(setupSrc));
 check("the ideal client's count: what fits, inside the table's count", (() => {
   const c = idealCounts(likeInfos, ME2, { fn: "Sales", icp: { ...US, countries: [], industries: ["Software"] }, before: null, suggested: ["Marketing"] });
   return c.total === 5 && c.match === 4 && c.hiring === 0 && c.match <= c.total;
@@ -491,7 +490,6 @@ if (BASE) {
 {
   const AS = readFileSync("app/onboard/AutoSetup.tsx", "utf8");
   const SP = readFileSync("app/onboard/setupParts.tsx", "utf8");
-  const SU = readFileSync("app/onboard/Setup.tsx", "utf8");
   const RT = readFileSync("app/Root.tsx", "utf8");
   const shapeOk = ["", "example.com/in/ada-qa", "https://www.example.com/in/ada-qa/", "http://profile.example.org/u/ada?x=1"].every((t) => /^(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$/i.test(t.trim()) || !t.trim());
   const shapeBad = ["Ada Lovelace", "my profile", "ada@example.com", "linkedin"].every((t) => !/^(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$/i.test(t.trim()));
@@ -500,7 +498,7 @@ if (BASE) {
   check("the start offers four ways in and no file", /Add your best fractional clients/.test(AS) && /Your LinkedIn profile link/.test(AS) && /Your Revenue Nomad profile link/.test(AS) && /Build your ideal client</.test(AS) && !/type="file"|Choose your resume/.test(AS));
   // Phase 3b: Not now on every screen, nothing answered, set-up kept waiting (Me.setupLater) for Finish setting up.
   check("Not now on set-up's screens: done with nothing answered, the app opens", />\s*Not now\s*</.test(AS) && /const done = await act\(\{ type: "profile", setupLater: true \}, \{ quiet: true \}\);/.test(AS));
-  check("an account menu with Sign out in both set-up headers", /export function AccountMenu/.test(SP) && />\s*Sign out\s*</.test(SP) && /<AccountMenu name=\{me\.name\} email=\{me\.email\} signOut=\{signOut\}[^>]*\/>/.test(AS) && /<AccountMenu name=\{me\.name\} email=\{me\.email\} signOut=\{signOut\}[^>]*\/>/.test(SU) && /signOut=\{signOut\} \/>;/.test(RT));
+  check("an account menu with Sign out in the set-up header", /export function AccountMenu/.test(SP) && />\s*Sign out\s*</.test(SP) && /<AccountMenu name=\{me\.name\} email=\{me\.email\} signOut=\{signOut\}[^>]*\/>/.test(AS) && /signOut=\{signOut\} \/>;/.test(RT));
   check("a deep link that arrived during set-up opens once it is done (unless set-up chose a place)", /deepLink\.current = `\?\$\{keep\}`/.test(RT) && /if \(!PLACE_KEYS\.some\(\(k\) => u\.searchParams\.has\(k\)\)\)/.test(RT) && /const PLACE_KEYS = \["c", "p"/.test(RT));
   const M2 = readFileSync("app/post/messages/Messages2.tsx", "utf8");
   const M1 = readFileSync("app/post/Messages.tsx", "utf8");

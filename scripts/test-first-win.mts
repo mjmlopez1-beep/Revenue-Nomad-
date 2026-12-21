@@ -1,5 +1,5 @@
 /**
- * Checks of First win (PMF F1: lib/firstWin.ts, lib/firstWinView.ts, app/api/firstwin, app/post/ui3/FirstWin.tsx).
+ * Checks of First win (PMF F1: lib/firstWin.ts, lib/firstWinView.ts, app/api/firstwin; its count is the payoff line on the path's network step).
  *
  *   npx tsx scripts/test-first-win.mts                         in process on made-up companies (no server, no seed)
  *   BASE=http://localhost:PORT SEED_FILE=<made-up seed> ...    also over HTTP as the journey's made-up members, and in
@@ -12,7 +12,7 @@
  * locked company described, never named; the reveal running again on a new source; the reveal worked out fast; the copy
  * rules; the card at 390 px with nothing past the screen's edge. Every company and person is made up.
  */
-import { readFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import {
   firstWin,
@@ -380,17 +380,7 @@ check(
 
 /* ---------- where it lives ---------- */
 const src = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
-check("Home leads with the reveal, under Finish set-up", /<FinishSetup me=\{me\} \/>[\s\S]{0,400}<FirstWinCard \/>/.test(src("app/post/ui3/Home.tsx")));
-check(
-  "set-up: the function picker says its payoff before the rest is asked",
-  /data-fw-payoff="fn"/.test(src("app/onboard/Setup.tsx")) && /fnHired/.test(src("app/onboard/setupModel.ts")),
-);
-check(
-  "the card: working, rows filling in, Show my 3 best, How this works",
-  /fwWorking\(!!\(st\?\.google \|\| st\?\.linkedin \|\| st\?\.network\)\)/.test(src("app/post/ui3/FirstWin.tsx")) &&
-    /fw-row\$\{i < landed/.test(src("app/post/ui3/FirstWin.tsx")) &&
-    /<HowThis>/.test(src("app/post/ui3/FirstWin.tsx")),
-);
+check("First win is the payoff line on the network step, not a card: Home draws no FirstWinCard", !/FirstWinCard|FinishSetup/.test(src("app/post/ui3/Home.tsx")) && /network: networkPayoff\(/.test(src("app/post/ui3/Home.tsx")) && !existsSync(new URL("../app/post/ui3/FirstWin.tsx", import.meta.url)));
 check(
   "the trace goes only to an admin or a test server",
   /const traceOn = \(m: Member\) => isAdmin\(m\) \|\| process\.env\.RN_SCAN_TEST === "1"/.test(src("lib/firstWinView.ts")),
@@ -576,64 +566,18 @@ async function http() {
       await ctx.addCookies([{ name: "rn_table", value: tok[who], url: BASE }]);
       const page = await ctx.newPage();
       await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
-      const card = page.locator("[data-first-win]:not([data-first-win='working'])").first();
-      const ok = await card.waitFor({ timeout: 30000 }).then(
+      // One onboarding (owner, Dec 21, 2026): First win is no longer a card of its own. Its count is the payoff line on
+      // the path's network step (lib/marketFunnel.ts networkPayoff); Home draws no reveal.
+      const home = await page.locator(".u3-wrap").first().waitFor({ timeout: 30000 }).then(
         () => true,
         () => false,
       );
-      check(`browser ${who} ${vp}: the reveal leads Home`, ok);
-      if (!ok) {
-        await ctx.close();
-        continue;
-      }
-      const m = await page.evaluate(() => {
-        const el = document.querySelector("[data-first-win]") as HTMLElement;
-        const r = el.getBoundingClientRect();
-        const kids = [...el.querySelectorAll("*")].map((x) => (x as HTMLElement).getBoundingClientRect()).filter((b) => b.width > 0);
-        return {
-          left: r.left,
-          right: r.right,
-          vw: document.documentElement.clientWidth,
-          sw: document.documentElement.scrollWidth,
-          past: kids.filter((b) => b.right > document.documentElement.clientWidth + 1 || b.left < -1).length,
-          head: el.querySelector("h2")?.textContent ?? "",
-        };
-      });
-      check(`browser ${who} ${vp}: nothing past the screen's edge`, m.sw <= m.vw + 1 && m.past === 0 && m.right <= m.vw + 1, m);
-      check(`browser ${who} ${vp}: the headline is said`, m.head.length > 0, m.head);
-      // Every row filled in.
-      await page
-        .waitForFunction(() => document.querySelectorAll(".fw-row").length === document.querySelectorAll(".fw-row.in").length, null, { timeout: 10000 })
-        .catch(() => {});
-      await page.waitForTimeout(400);
-      const said = await page.evaluate(() => (document.querySelector("[data-first-win] h2")?.textContent ?? "").replace(/\s+/g, " "));
-      check(`browser ${who} ${vp}: the count is said once, in the headline`, !/^(\d[\d,]*)\s*\1\b/.test(said), said);
-      if (SHOTS)
-        await card.screenshot({
-          path: path.join(SHOTS, `f1-${who}-${vp}.png`),
-        });
-      const show = page.locator("[data-fw-show]");
-      if ((await show.count()) && vp === 390) {
-        await show.click();
-        const best = await page
-          .locator("[data-fw-best]")
-          .waitFor({ timeout: 20000 })
-          .then(
-            () => true,
-            () => false,
-          );
-        check(`browser ${who} ${vp}: Show my 3 best opens them`, best);
-        if (best) {
-          const sw = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-          check(`browser ${who} ${vp}: the three best fit the screen`, sw <= 1, sw);
-          if (SHOTS)
-            await page
-              .locator("[data-first-win]")
-              .first()
-              .screenshot({
-                path: path.join(SHOTS, `f1-${who}-${vp}-best.png`),
-              });
-        }
+      check(`browser ${who} ${vp}: Home draws`, home);
+      if (home) {
+        await page.waitForTimeout(600);
+        const m = await page.evaluate(() => ({ cards: document.querySelectorAll("[data-first-win]").length, sw: document.documentElement.scrollWidth, vw: document.documentElement.clientWidth }));
+        check(`browser ${who} ${vp}: no First win card, nothing past the screen's edge`, m.cards === 0 && m.sw <= m.vw + 1, m);
+        if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `f1-${who}-${vp}.png`) });
       }
       await ctx.close();
     }
