@@ -549,6 +549,7 @@ run burst env BURST_PORT="$PORT" npx tsx scripts/test-load-burst.mts
 run statewrite npx tsx scripts/test-state-write.mts
 # Crystal Ball days and Google companies kept across writes they never read (scripts/test-crystal-carry.mts, lib/radar/bucket.ts): they read no part named blind, a carried answer is byte-identical to one worked out anew after a follow, a credit, a visit or a sign-in, a profile or company fact works them out again, each member's window, and the seat index equals the scan. In process, made-up world.
 run crystalcarry npx tsx scripts/test-crystal-carry.mts
+run crystalcarryprod npx tsx scripts/test-crystal-carry-prod.mts
 # One table build per member at a time, latest wins (scripts/test-latest-wins.mts, lib/viewQueue.ts shared): ten asks on one state build once, asks across five writes during a build build twice (never side by side), each caller gets its state or newer, other keys run side by side, a failure blocks nothing. In process.
 run latestwins npx tsx scripts/test-latest-wins.mts
 # Cache headers and logos (scripts/test-static-cache.mts): public/ brand, brands, integrations, fonts and vendor files kept a day and served stale for a week, nothing set on /_next or /api, a busy logo asks again with 429 and any logo failure is the tile, never a 5xx. In process.

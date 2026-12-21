@@ -8,6 +8,7 @@
  *  1. Blind means blind: working out a member's Crystal Ball days reads no part of the state named in the blind set.
  *  2. After each kind of write the work never reads (a follow, a credit, a sign-in, a visit), the kept days are carried
  *     and are byte-identical to the days worked out anew on the new state at the same moment.
+ *     A person added or changed is carried too while people moves are off: the days read no person on file.
  *  3. After a write it reads (the member's ideal client, a fact on a company), nothing is carried and the days are new.
  *  4. The clock: the same member inside their window reads the kept days; after it, they are worked out again.
  */
@@ -44,6 +45,8 @@ const tokenOf = new Map(W.members.map((m) => [m.id, m.token]));
 const memberOf = (s: Awaited<ReturnType<typeof T.loadState>>, id: string) => T.memberByToken(seed, tokenOf.get(id)!, s)!;
 // One moment for both sides of every comparison, inside each member's window.
 const NOW = Date.now();
+// Companies' public ids, as the writer's table names them (read before the made-up rows below, which a table never holds).
+const pub = ((await T.buildView(tokenOf.get(W.WRITER.id)!, {})).companies as { id: string }[]).slice(0, 40).map((x) => x.id);
 
 /* ---------- 1. blind means blind ---------- */
 {
@@ -88,6 +91,51 @@ const sameAsFresh = async (label: string, expectCarry: boolean) => {
   await sameAsFresh("a sign-in address", true);
   for (let i = 0; i < 5; i++) await mutate((s) => void (s.follows = { ...obj(s, "follows"), [members[i]]: [W.companies[10 + i].id] }));
   await sameAsFresh("five follows in a row", true);
+
+  /* ---------- 2b. people on file (RN_PEOPLE_MOVES off): Crystal Ball reads no person, so a person added is carried ---------- */
+  {
+    const s = await T.loadState();
+    const keysRead = new Set<string>();
+    let valueScans = 0;
+    const vals = new Proxy(s.values as object, {
+      get: (t2, k, r) => (typeof k === "string" && keysRead.add(k), Reflect.get(t2, k, r)),
+      has: (t2, k) => (typeof k === "string" && keysRead.add(k), Reflect.has(t2, k)),
+      ownKeys: (t2) => (valueScans++, Reflect.ownKeys(t2)),
+    });
+    const spy = new Proxy(s as object, { get: (t2, k, r) => (k === "values" ? vals : Reflect.get(t2, k, r)) });
+    // The spy's own graph, built before the counting starts; then every read of its people is counted.
+    const c = T.tableInternals.graph(seed, spy as never).contacts;
+    const pids = new Set([...c.values()].map((p) => p.id));
+    let contactReads = 0;
+    const M = Map.prototype as unknown as Record<string | symbol, (...a: unknown[]) => unknown>;
+    const counted = c as unknown as Record<string | symbol, unknown>;
+    for (const k of ["get", "has", "values", "keys", "entries", "forEach", Symbol.iterator]) counted[k] = (...a: unknown[]) => (contactReads++, M[k].apply(c, a));
+    keysRead.clear();
+    valueScans = 0;
+    let rows = 0;
+    for (const id of members) rows += [...R.dayRowsFresh(seed, spy as never, memberOf(s, id), NOW).byDay.values()].flat().length;
+    for (const k of ["get", "has", "values", "keys", "entries", "forEach", Symbol.iterator]) delete counted[k];
+    const personKeys = [...keysRead].filter((k) => pids.has(k.slice(0, k.lastIndexOf("."))));
+    check("Crystal Ball days read no person on file (the graph's people)", rows > 0 && pids.size > 0 && contactReads === 0, { rows, people: pids.size, contactReads });
+    check("nor any fact on a person, and never every fact", personKeys.length === 0 && valueScans === 0, { personKeys: personKeys.slice(0, 5), valueScans });
+  }
+  check("the writer sees companies to add people at", pub.length >= 10, pub.length);
+  for (let i = 0; i < 3; i++) await T.perform(tokenOf.get(W.WRITER.id)!, { type: "addPerson", companyId: pub[i * 3], engagementId: null, person: { name: `Made Upperson${String.fromCharCode(97 + i)}`, title: "VP Sales" } } as never, "http://127.0.0.1:1");
+  await sameAsFresh("three people added (name and title)", true);
+  await T.perform(tokenOf.get(W.WRITER.id)!, { type: "addPerson", companyId: pub[12], engagementId: null, person: { name: "Made Upperson Second", title: "Chief Revenue Officer", email: "made.second@example.com" } } as never, "http://127.0.0.1:1");
+  await sameAsFresh("a person added with an email", true);
+  await mutate((s) => {
+    const p = arr(s, "contacts")[0];
+    s.values = { ...obj(s, "values"), [`${p.id}.title`]: { value: "CEO", status: "live", at: new Date(NOW).toISOString(), by: W.WRITER.id } };
+    s.contacts = [...arr(s, "contacts"), { id: "p_madeup_x", companyId: W.companies[7].id, engagementId: null, by: W.WRITER.id, at: new Date(NOW).toISOString() }];
+  });
+  await sameAsFresh("a person added and a person's title changed in one commit", true);
+  await mutate((s) => {
+    s.contacts = [...arr(s, "contacts"), { id: "p_madeup_y", companyId: W.companies[8].id, engagementId: null, by: W.WRITER.id, at: new Date(NOW).toISOString() }];
+    s.values = { ...obj(s, "values"), [`${W.companies[8].id}.industry`]: { value: "Fintech", status: "live", at: new Date(NOW).toISOString(), by: W.WRITER.id } };
+  });
+  await sameAsFresh("a person and a fact on a company in one commit", false);
+  // With people moves on (production), see scripts/test-crystal-carry-prod.mts.
 
   /* ---------- 3. writes it reads ---------- */
   await mutate((s) => {

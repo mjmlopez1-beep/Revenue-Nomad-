@@ -1373,16 +1373,104 @@ export const committedVersion = (s: State): number | null => (served(s) ? stateV
  * paths and a company's way in (lib/paths/ways.ts) are kept across a follow, a credit or a sign-in instead of worked out
  * again. False when unsure (a draft, a commit too old to be remembered, a commit made with a whole copy).
  */
-export function carriedAcross(from: number, s: State, blind: ReadonlySet<string>): boolean {
+export function carriedAcross(from: number, s: State, blind: ReadonlySet<string>, opts: { people?: boolean | ((companies: ReadonlySet<string>) => boolean) } = {}): boolean {
   const to = committedVersion(s);
   if (to === null || to < from) return false;
   if (to === from) return true;
   for (let v = from + 1; v <= to; v++) {
     const t = touchedBy.get(v);
     if (!t) return false;
-    for (const k of t) if (!blind.has(k)) return false;
+    let people = false;
+    for (const k of t) {
+      if (blind.has(k)) continue;
+      if (opts.people && (k === "contacts" || k === "values") && peopleAtBy.get(v)) {
+        people = true;
+        continue;
+      }
+      return false;
+    }
+    // `people`: the work reads no person on file, or (a function) none at the companies it is given: a commit that
+    // added, changed or took away only people (peopleAtBy) is carried. scripts/test-crystal-carry.mts checks it.
+    if (people && typeof opts.people === "function" && !opts.people(peopleAtBy.get(v)!)) return false;
   }
   return true;
+}
+/**
+ * Per commit that touched people on file (contacts): when every person it added, took away or changed (a record, or a
+ * fact in `values` whose key's record is a person before or after) is known, the companies those people are at; null
+ * otherwise (a fact on anything else, a person with no company). Remembered for the same commits as touchedBy, for
+ * carriedAcross with `people`.
+ */
+const peopleAtBy = new Map<number, ReadonlySet<string> | null>();
+/** For the checks: the companies of the people commit `v` changed (peopleAtBy), undefined when it touched no one. */
+export const peopleAtOf = (v: number): ReadonlySet<string> | null | undefined => peopleAtBy.get(v);
+const seedPersonAt = new WeakMap<Seed, Map<string, string | null>>();
+function peopleChangedAt(seed: Seed, a: State, b: State, touched: ReadonlySet<string>): ReadonlySet<string> | null {
+  let seedAt = seedPersonAt.get(seed);
+  if (!seedAt) {
+    seedAt = new Map();
+    const engCo = new Map(seed.engagements.map((e) => [e.id, e.companyId] as const));
+    for (const p of seed.contacts ?? []) seedAt.set(p.id, p.companyId ?? (p.engagementId ? (engCo.get(p.engagementId) ?? null) : null));
+    seedPersonAt.set(seed, seedAt);
+  }
+  const engAt = (s: State, eid: string | null | undefined): string | null => (eid ? (s.engagements.find((e) => e.id === eid)?.companyId ?? seedEngCompany(seed, eid)) : null);
+  const at = new Set<string>();
+  const ca = (a.contacts ?? []) as State["contacts"];
+  const cb = (b.contacts ?? []) as State["contacts"];
+  const byIdA = new Map(ca.map((p) => [p.id, p] as const));
+  const byIdB = new Map(cb.map((p) => [p.id, p] as const));
+  const companyOf = (p: State["contacts"][number], s: State) => p.companyId ?? engAt(s, p.engagementId);
+  if (ca !== cb) {
+    for (const p of cb) {
+      const was = byIdA.get(p.id);
+      if (was === p) continue;
+      const c = companyOf(p, b);
+      if (!c) return null;
+      at.add(c);
+      if (was) {
+        const w = companyOf(was, a);
+        if (!w) return null;
+        at.add(w);
+      }
+    }
+    for (const p of ca) {
+      if (byIdB.has(p.id)) continue;
+      const c = companyOf(p, a);
+      if (!c) return null;
+      at.add(c);
+    }
+  }
+  if (touched.has("values")) {
+    const xa = (a.values ?? {}) as Record<string, unknown>;
+    const ya = (b.values ?? {}) as Record<string, unknown>;
+    const personAt = (key: string): string | null => {
+      const dot = key.lastIndexOf(".");
+      if (dot <= 0) return null;
+      const id = key.slice(0, dot);
+      const p = byIdB.get(id) ?? byIdA.get(id);
+      if (p) return companyOf(p, byIdB.has(id) ? b : a);
+      return seedAt!.get(id) ?? null;
+    };
+    for (const key in ya) {
+      if (xa[key] === ya[key]) continue;
+      const c = personAt(key);
+      if (!c) return null;
+      at.add(c);
+    }
+    for (const key in xa) {
+      if (key in ya) continue;
+      const c = personAt(key);
+      if (!c) return null;
+      at.add(c);
+    }
+  }
+  return at;
+}
+const seedEngCo = new WeakMap<Seed, Map<string, string>>();
+function seedEngCompany(seed: Seed, eid: string): string | null {
+  let m = seedEngCo.get(seed);
+  if (!m) seedEngCo.set(seed, (m = new Map(seed.engagements.map((e) => [e.id, e.companyId] as const))));
+  return m.get(eid) ?? null;
 }
 /**
  * Every state the server has served, the one now and the ones before it. None of them is ever changed in place, so
@@ -2002,6 +2090,8 @@ async function flush(): Promise<void> {
         stateVersions.set(next, commits);
         touchedBy.set(commits, touched);
         touchedBy.delete(commits - 64);
+        peopleAtBy.set(commits, touched?.has("contacts") ? peopleChangedAt(seed, committed, next, touched) : null);
+        peopleAtBy.delete(commits - 64);
         noteFresh(committed, next, touched, commits);
         unsaved += done.length;
         warmShared();
