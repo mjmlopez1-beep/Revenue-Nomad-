@@ -81,7 +81,7 @@ const iso = (ms: number) => new Date(ms).toISOString();
   check("0.2 noteState: no facts, nothing drafted and no fix", !HM.noteState(null, me).drafted && HM.noteState(null, me).fix === null);
   const HMs = src("app/post/ui3/HomeMoves.tsx");
   check("0.2 Home's first move reads drafted from the drafter, never from the facts alone", /const drafts = ns\.drafted;/.test(HMs) && !/const drafts = !!nf;/.test(HMs) && /noteState\(nf, me\)/.test(HMs));
-  check("0.2 the email step only when a note is drafted", /const reach = drafts \? noteReach\(/.test(HMs));
+  check("0.2 the email step only when a note is drafted", /const reach = drafts \? noteReach\(/.test(HMs) || /const noEmail = drafts \? noEmailButton\(firstOf\(nf\?\.to\?\.name \?\? ""\), noteReach\(/.test(HMs)); // Dec 21: the words follow the sheet (noEmailButton)
   check("0.2 \"Your note is drafted\" and \"Review your note\" sit behind drafts", /drafts \? "Your note is drafted\."/.test(HMs) && /\) : drafts \? \(\s*<button[^>]*data-review-note/.test(HMs));
   check("0.2 a gate shows its one fix as the button", /ns\.fix && !m\.hidden \?/.test(HMs) && /\{ns\.fix\.label\}/.test(HMs));
   const HMM = src("app/post/ui3/homeMovesModel.ts");

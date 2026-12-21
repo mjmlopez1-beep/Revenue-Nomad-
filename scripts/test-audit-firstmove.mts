@@ -145,7 +145,7 @@ async function main() {
   // 2026-12-13 warm note: the one act allowed is the member's own free email finder on the record ({ type: "findEmail" }); it looks, it never sends.
   check("nothing is sent from it: no fetch, no act but the free find on the record", !/fetch\(/.test(ne) && (ne.match(/\.act\(/g) ?? []).length === (ne.match(/\.act\(\{ type: "findEmail", id: personId! \}\)/g) ?? []).length);
   const mn = src("app/post/MoveNote.tsx");
-  check("the drafted note offers both, the company only where it shows, the note as it reads now", /find=\{to\?\.name \? \{ name: to\.name, company: m\.hidden \? null : m\.name, note: body(, profile: way\.kind === "know" \? way\.person\.profile \?\? null : null)? \} : null\}/.test(mn) && /onUsed=\{record\}/.test(mn) && /addAt=\{buyer\?\.name && buyer\.email === null && !m\.hidden \? m\.id : null\}/.test(mn));
+  check("the drafted note offers both, the company only where it shows, the note as it reads now", /find=\{to\?\.name \? \{ name: to\.name, company: m\.hidden \? null : m\.name, note: body(, profile: way\.kind === "know" \? way\.person\.profile \?\? null : null)? \} : null\}/.test(mn) && /onUsed=\{record\}/.test(mn) && /addAt=\{ways\.addAt\}/.test(mn) && /emptyByMove = way\.kind === "buyer" && !!way\.name && way\.email === null/.test(src("app/post/recipient.ts"))); // Dec 21: through useEmailWays
   check("the person card offers it beside No email on file, a locked company never named", /<FindOnLinkedIn/.test(card) && /company: i && !i\.c\.hidden \? i\.c\.name : null/.test(card));
   check("No paid email lookup was added (an owner decision)", !/lookupEmail|emailFinder|findEmail\(/.test(ne + mn));
 
