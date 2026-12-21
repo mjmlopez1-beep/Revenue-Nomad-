@@ -59,7 +59,7 @@
  *    commit (one write per batch of actions) and snapshotted daily (lib/backup.ts).
  */
 import { stateWriter } from "./stateWrite";
-import { mirrorNote } from "./db/hook";
+import { mirrorLoaded, mirrorNote } from "./db/hook";
 import { siteDiff } from "./about/stack";
 import { companyStory as companyStoryOf } from "./outreachStory";
 import { photoShows, picFor } from "./pictureCore";
@@ -1832,7 +1832,7 @@ export async function loadState(): Promise<State> {
     }
     serve(s);
     // The Postgres mirror (phase A, lib/db/README.md): off unless RN_DB_MIRROR=1 and DATABASE_URL; never waits.
-    if (!inWorker()) mirrorNote(s);
+    if (!inWorker()) mirrorLoaded(s);
     // As loaded: on the disk already (a repair made on load goes out with the first change, as ever).
     persisted = s;
     stateDown = null;

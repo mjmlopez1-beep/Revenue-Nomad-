@@ -28,7 +28,11 @@ The mirror never runs in the worker process (`RN_ROLE=worker`) or during `next b
     place, `lib/cow.ts`). For the others, each row's hash is cached by object, so only new objects are serialized.
   - Failures: logged as a count and a code (never data), retried with backoff against the newest state. Behind past
     `RN_DB_RESYNC_AFTER_MS`: a full resync once Postgres answers.
-  - Start: a full sync. Empty tables mean a backfill (batches of about 5,000 rows a transaction, progress logged by count).
+  - Start: a full sync of the state as loaded from the JSON file (`mirrorLoaded`), then the changes committed since as an
+    ordinary diff. A change can commit before the start-up compare runs: on 2026-12-21 the alerts' watch pass, started by
+    the first page load after a restart, wrote a new key (`alertWatch`) first, and the compare of that newer state read
+    `(kv) (memory 6, Postgres 5)` as if Postgres had lost a row. So the start-up line is about the file alone.
+    Empty tables mean a backfill (batches of about 5,000 rows a transaction, progress logged by count).
     Otherwise each collection's count and set hash are compared and only the collections that differ are read back and fixed.
     The line names each collection that differs with both counts, and the done line what it wrote and removed per collection
     (counts only). Rows removed at a start are rows Postgres held and the loaded state does not: on 2026-12-21 that was a

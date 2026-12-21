@@ -8,8 +8,10 @@
  *    and writes the upserts and deletes in one transaction. Commits that land meanwhile coalesce into the next pass.
  *  - A failed pass is retried after a backoff that doubles (RN_DB_BACKOFF_MS .. RN_DB_BACKOFF_MAX_MS), against the
  *    newest state then. Failing for RN_DB_RESYNC_AFTER_MS: the next pass that gets through is a full resync.
- *  - At start: a full sync. Empty tables are a backfill (copied in batches, with a progress log); otherwise each
- *    collection's count and set hash are compared first and only the ones that differ are read back and fixed.
+ *  - At start: a full sync of the state as loaded from the JSON file (noteLoaded), never of a change committed after the
+ *    load, so its line says whether Postgres matched the file. Empty tables are a backfill (copied in batches, with a
+ *    progress log); otherwise each collection's count and set hash are compared first and only the ones that differ are
+ *    read back and fixed. Changes committed since the load follow as an ordinary diff pass.
  *  - The match check (every RN_DB_CHECK_MINUTES, or on demand from /api/admin/db-mirror) compares per collection the
  *    row count, an order-independent hash of (id, hash), and each document against the hash written with it.
  * Logs say counts and collection names only: never a record's id or contents.
@@ -59,6 +61,14 @@ export interface CheckResult {
 let latest: State | null = null;
 /** The state Postgres holds now (the last one written whole), and its rows by logical collection. */
 let mirrored: State | null = null;
+/**
+ * The state as loaded from the JSON file, until the start-up sync has copied it. Commits can land between the load and
+ * that sync (the module and the schema load first): on 2026-12-21 the alerts' watch pass, started by the first page
+ * load after a restart, wrote State.alertWatch before the start-up compare ran, and the compare took it for a row
+ * Postgres had lost ("(kv) (memory 6, Postgres 5)"). Comparing the loaded state and then diffing the commits keeps
+ * the start-up line about the file alone.
+ */
+let loaded: State | null = null;
 let snap = new Map<string, Snap>();
 let cache: HashCache = new WeakMap();
 let ready = false;
@@ -114,6 +124,12 @@ async function tick() {
 }
 
 /* ---------- entry points ---------- */
+
+/** The state lib/table.ts loaded from the JSON file (lib/db/hook.ts mirrorLoaded): the start-up sync compares this one. */
+export function noteLoaded(s: object): void {
+  if (!mirrored) loaded = s as State;
+  noteState(s);
+}
 
 export function noteState(s: object): void {
   latest = s as State;
@@ -202,7 +218,8 @@ async function run(): Promise<void> {
         ready = true;
       }
       if (latest && needFull) {
-        await fullSync(latest);
+        await fullSync(loaded ?? latest);
+        loaded = null;
         recovered();
         continue;
       }
