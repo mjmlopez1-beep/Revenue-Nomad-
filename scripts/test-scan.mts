@@ -1230,7 +1230,8 @@ console.log("\nSign-in email");
 
 const si = signInEmail("Maya Okafor", "https://table-pilot.up.railway.app/?k=abc123&x=<1>");
 eq("subject", si.subject, "Your Merlin sign-in link");
-check("greets by first name", si.text.startsWith("Hi Maya,") && si.html.includes("Hi Maya,"));
+// Owner, Dec 22, 2026: less text. The sheet opens with the headline; the text part still greets.
+check("the text part greets by first name, the sheet opens with the headline", si.text.startsWith("Hi Maya,") && !si.html.includes("Hi Maya,"));
 check("an empty name still gets a greeting", signInEmail("", "https://example.com/?k=a").text.startsWith("Hi there,"));
 check("text carries the link on its own line", si.text.split("\n").includes("https://table-pilot.up.railway.app/?k=abc123&x=<1>"));
 check("same frame as the weekly email: the name in text on the compact bar, no picture", WORDMARK.test(si.html) && NO_PICTURE(si.html) && si.html.includes("max-width:600px") && !si.html.includes("<img"), si.html.slice(0, 1600));

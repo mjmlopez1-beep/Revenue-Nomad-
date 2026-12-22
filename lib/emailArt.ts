@@ -198,6 +198,8 @@ ${dark("[data-ogsb] ")}
 .cb-sheet{border-radius:0!important;border-left:0!important;border-right:0!important}
 .cb-bar{border-radius:0!important}
 .cb-wide{display:none!important}
+.cb-btnw{width:100%!important}
+.cb-cta a,.cb-outline a{display:block!important;text-align:center!important}
 }
 </style>`;
 
@@ -301,13 +303,15 @@ export type ButtonTone = "pine" | "volt" | "outline";
  * which drops a link's padding, takes it from the cell (mso-padding-alt).
  */
 export function mailButton(href: string, label: string, style = "margin:8px 0 0", tone: ButtonTone = "pine"): string {
+  // "margin:0 auto" centres it, in Outlook too. Full width on a phone.
+  const mid = /\bauto\b/.test(style) ? ` align="center"` : "";
   if (tone === "outline")
-    return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="${style}"><tr>
+    return `<table role="presentation"${mid} class="cb-btnw" cellpadding="0" cellspacing="0" border="0" style="${style}"><tr>
 <td class="cb-outline" style="border:2px solid ${MAIL.pine};border-radius:10px;mso-padding-alt:12px 22px"><a href="${escHtml(href)}" style="display:inline-block;padding:12px 22px;font-family:${F};font-size:16px;line-height:20px;font-weight:700;color:${MAIL.pine};text-decoration:none;border-radius:10px">${escHtml(label)}</a></td>
 </tr></table>`;
   const bg = MAIL.volt;
   const ink = MAIL.pine;
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="${style}"><tr>
+  return `<table role="presentation"${mid} class="cb-btnw" cellpadding="0" cellspacing="0" border="0" style="${style}"><tr>
 <td bgcolor="${bg}" class="cb-cta" style="border-radius:10px;background-color:${bg};mso-padding-alt:14px 24px"><a href="${escHtml(href)}" style="display:inline-block;padding:14px 24px;font-family:${F};font-size:16px;line-height:20px;font-weight:700;color:${ink};text-decoration:none;border-radius:10px">${escHtml(label)}</a></td>
 </tr></table>`;
 }
@@ -322,7 +326,7 @@ export function mailCallout(body: string, tone: "mint" | "sand" | "page" = "mint
 /** What someone wrote (a message): their words on the page colour, with the gold rule at the left. */
 export function mailQuote(body: string, style = "margin:0 0 24px"): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="${style}"><tr>
-<td class="cb-callout" bgcolor="${MAIL.page}" style="padding:12px 16px;border-left:3px solid ${MAIL.ember};background-color:${MAIL.page};font-family:${F};font-size:15px;line-height:24px;color:${MAIL.ink}">${body}</td>
+<td class="cb-callout cb-quote" bgcolor="${MAIL.page}" style="padding:12px 16px;border-left:3px solid ${MAIL.ember};background-color:${MAIL.page};font-family:${F};font-size:15px;line-height:24px;color:${MAIL.ink}">${body}</td>
 </tr></table>`;
 }
 export type LabelTone = "sage" | "gold" | "pine";
@@ -413,6 +417,32 @@ export function mailChain(nodes: ChainNode[], style = "margin:0 0 16px", caption
   const cap = caption ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:10px 0 0"><tr><td align="center" class="cb-ink cb-line" style="padding:10px 8px 0;border-top:1px solid ${MAIL.line};font-family:${F};font-size:14px;line-height:20px;font-weight:600;color:${MAIL.ink}">${escHtml(oneLine(caption))}</td></tr></table>` : "";
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="${style}"><tr><td class="cb-callout" bgcolor="${MAIL.page}" style="padding:12px 8px;border-radius:12px;background-color:${MAIL.page}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${top}</tr><tr>${under}</tr></table>${cap}</td></tr></table>`;
 }
+/** One person, large and centred: who the email is from or about. The face, their name, one line. */
+export const mailFace = (p: MailPerson & { size?: number }) => bigFace(mailAvatar(p.name, p.size ?? 72), p.name, p.line);
+/** One company, large and centred: its tile, then `title` (a seat there) or its name, and one line. Only one the reader may see named. */
+export const mailPlace = (c: { name: string; title?: string | null; line?: string | null; logo?: string | null }) => bigFace(mailTile(c.name, { size: 72, logo: c.logo }), c.title || c.name, c.line);
+const bigFace = (face: string, title: string, line?: string | null) =>
+  `${face}<p class="cb-ink" style="margin:10px 0 0;text-align:center;font-family:${F};font-size:16px;line-height:22px;font-weight:700;color:${MAIL.ink}">${escHtml(oneLine(title))}</p>${line ? `<p class="cb-muted" style="margin:0;text-align:center;font-family:${F};font-size:14px;line-height:20px;color:${MAIL.muted}">${escHtml(oneLine(line))}</p>` : ""}`;
+
+/**
+ * An email about people, the whole sheet (owner, Dec 22, 2026: an easy read that draws the eye to one button): `top`
+ * (mailFace, mailPlace, mailChain), one headline, at most one line of 12 words, what a member wrote, the button, and at
+ * most one small line under it. Centred, full-width button on a phone. All but `top` is plain text. 35 words at most,
+ * a member's own words aside (scripts/test-mail-look.mts).
+ */
+export function mailAsk(o: { top: string; head: string; line?: string | null; quote?: string | null; href: string; button: string; under?: string | null }): string {
+  return [
+    o.top,
+    mailH(escHtml(o.head), `margin-top:20px;margin-bottom:${o.line ? 8 : 20}px;font-size:26px;line-height:32px;text-align:center;`),
+    o.line ? mailP(escHtml(o.line), "margin-bottom:20px;text-align:center;") : "",
+    o.quote ? mailQuote(escHtml(o.quote).replace(/\n/g, "<br>"), "margin:0 0 20px") : "",
+    mailButton(o.href, o.button, "margin:0 auto"),
+    o.under ? mailSmall(escHtml(o.under), "margin:16px 0 0;text-align:center;") : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
 /** A code to type (6 digits): large, spaced, figures lined up. */
 export const mailCode = (code: string, style = "margin:0 0 24px") =>
   `<p class="cb-ink" style="${style};font-family:${F};font-size:32px;line-height:40px;font-weight:800;letter-spacing:0.16em;font-variant-numeric:tabular-nums;color:${MAIL.ink}">${escHtml(code)}</p>`;

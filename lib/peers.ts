@@ -43,7 +43,7 @@ import { worldOf } from "./paths/world";
 import { linksOf } from "./paths/links";
 import { connectTie, type TieSignals } from "./connectCore";
 import { networkOn } from "./google/types";
-import { emailEnabled, escHtml, footerNote, mailButton, mailChain, mailFootLink, mailH, mailLabel, mailP, mailPerson, mailQuote, mailShell, mailSmall, oneLine, sendEmail } from "./email";
+import { emailEnabled, escHtml, footerNote, mailAsk, mailChain, mailFace, mailFootLink, mailShell, oneLine, sendEmail } from "./email";
 import { NOTIFICATIONS_PATH, emailLinker } from "./emailIn";
 import { settingsLink } from "./messages";
 import { STAGE_WORDS, emptyPipeline, entryAt, isOpen, openEntry, openLead } from "./pipeline";
@@ -1310,32 +1310,26 @@ function linkOut(x: Ctx, l: LeadLink, base: string): LinkOut {
   const f = leadFactsOf(x, l.companyId, l.roleId);
   const facts = [f.facts.length ? `${label.charAt(0).toUpperCase()}${label.slice(1)}: ${f.facts.join(", ")}.` : "", f.seat ? `${f.seat}.` : ""].filter(Boolean).join(" ");
   const stop = `${base}/api/grow/stop?${new URLSearchParams({ i: l.id })}`;
-  const mail = referEmail({ from: x.me.name, head: `${first} thinks ${label} fits you`, facts, why: l.why, link: `${base}/l/${l.key}`, stopUrl: stop });
+  const mail = referEmail({ from: x.me.name, head: `${first} thinks ${label} fits you`, facts, line: f.seat ? `${label.charAt(0).toUpperCase()}${label.slice(1)} is ${f.seat.charAt(0).toLowerCase()}${f.seat.slice(1)}.` : "", why: l.why, link: `${base}/l/${l.key}`, stopUrl: stop });
   return { id: l.id, to: l.email, at: l.sent!, stop, mail };
 }
 
 /** The email a person not on Merlin gets (page 3 mock, "A lead passed to you"). One email, no reminder. Never an address. */
-export function referEmail(o: { from: string; head: string; facts: string; why: string; link: string; stopUrl: string }) {
+export function referEmail(o: { from: string; head: string; facts: string; line?: string; why: string; link: string; stopUrl: string }) {
   const first = firstOf(o.from);
   const head = oneLine(o.head).slice(0, 160);
   const facts = oneLine(o.facts).slice(0, 300);
   const why = oneLine(o.why).slice(0, WHY_MAX);
   const link = oneLine(o.link);
   const stop = oneLine(o.stopUrl);
-  const small = `A private page, no account needed. Open for ${LINK_DAYS} days.`;
+  const small = "A private page, no account needed.";
+  const line = oneLine(o.line ?? "").slice(0, 140);
   const foot1 = `${first} asked Merlin to send you this. No reminder follows.`;
-  const foot2 = "Merlin is where fractionals refer work to each other and collaborate, from Revenue Nomad.";
+  const foot2 = "Merlin, where fractionals send each other work. From Revenue Nomad.";
   const foot = footerNote();
-  const text = [head, "", ...(facts ? [facts, ""] : []), ...(why ? [`"${why}" ${first}`, ""] : []), "See the lead:", link, "", small, "", "--", foot1, "Don't email me again:", stop, foot2, ...(foot ? [foot] : [])].join("\n");
-  const body = [
-    mailLabel("A lead for you"),
-    mailH(escHtml(head)),
-    ...(facts ? [mailP(escHtml(facts), "margin-bottom:24px;")] : []),
-    ...(why ? [mailPerson({ name: oneLine(o.from).slice(0, 60), line: "Why it fits you" }, "margin:0 0 4px"), mailQuote(escHtml(why))] : []),
-    mailButton(link, "See the lead", "margin:0 0 20px"),
-    mailSmall(escHtml(small), "margin:0;"),
-  ].join("\n");
-  const html = mailShell({ title: head, preheader: facts || head, body, link, footer: [escHtml(foot1), mailFootLink(stop, "Don't email me again"), escHtml(foot2), foot ? escHtml(foot) : ""] });
+  const text = [head, "", ...(line ? [line, ""] : []), ...(facts ? [facts, ""] : []), ...(why ? [`"${why}" ${first}`, ""] : []), "See the lead:", link, "", small, "", "--", foot1, "Don't email me again:", stop, foot2, ...(foot ? [foot] : [])].join("\n");
+  const body = mailAsk({ top: mailFace({ name: oneLine(o.from).slice(0, 60) }), head, line: line || facts || null, quote: why || null, href: link, button: "See the lead", under: small });
+  const html = mailShell({ title: head, preheader: why || facts || head, body, link, footer: [escHtml(foot1), mailFootLink(stop, "Don't email me again"), escHtml(foot2), foot ? escHtml(foot) : ""] });
   return { subject: head, text, html, fromName: `${oneLine(o.from).slice(0, 60)} via Merlin` };
 }
 
@@ -1450,7 +1444,7 @@ export async function settleLeadLinks(memberId: string): Promise<boolean> {
 /* ---------- the emails ---------- */
 
 const why = "You get these when a peer refers a company to you or asks you to team up. Turn them off in Notifications on Merlin.";
-const from = "Merlin is a data exchange for fractional operators, from Revenue Nomad.";
+const from = "Merlin, from Revenue Nomad.";
 
 /** "Ana referred Acme to you: open Sales role, posted $9k/mo", with her note and a link that signs the peer in. Never an email address. */
 export function leadEmail(o: { line: string; first: string; note: string; link: string; settingsUrl?: string }) {
@@ -1460,17 +1454,11 @@ export function leadEmail(o: { line: string; first: string; note: string; link: 
   const link = oneLine(o.link);
   const settings = oneLine(o.settingsUrl);
   const subject = line;
-  const lead = `${first} thought of you. The referral is free to open, no credits.`;
+  const lead = `${first} thought of you.`;
   const foot = footerNote();
   const text = [line, "", lead, ...(note ? ["", note] : []), "", "See it and take it into your pipeline with this link. It signs you in once and works for 7 days.", link, "", "--", why, ...(settings ? ["Notifications", settings] : []), from, ...(foot ? [foot] : [])].join("\n");
-  const body = [
-    mailLabel("A lead for you"),
-    mailH(escHtml(line)),
-    mailP(escHtml(lead), "margin-bottom:16px;"),
-    ...(note ? [mailPerson({ name: first, line: "Wrote you a note" }, "margin:0 0 4px"), mailQuote(escHtml(note))] : []),
-    mailButton(link, "See the referral", "margin:0 0 16px"),
-  ].join("\n");
-  const html = mailShell({ title: subject, preheader: lead, body, link, footer: [escHtml(why), settingsLink(settings), escHtml(from), foot ? escHtml(foot) : ""] });
+  const body = mailAsk({ top: mailFace({ name: first }), head: line, line: note ? null : lead, quote: note || null, href: link, button: "See the referral" });
+  const html = mailShell({ title: subject, preheader: note || lead, body, link, footer: [escHtml(why), settingsLink(settings), escHtml(from), foot ? escHtml(foot) : ""] });
   return { subject, text, html };
 }
 
@@ -1482,17 +1470,11 @@ export function teamEmail(o: { first: string; company: string; pair: string; not
   const link = oneLine(o.link);
   const settings = oneLine(o.settingsUrl);
   const subject = `${first} wants to team up on ${company}`;
-  const lead = `${o.pair} You'd share a thread, a note draft and the proposal.`;
+  const lead = oneLine(o.pair);
   const foot = footerNote();
   const text = [subject, "", lead, ...(note ? ["", note] : []), "", "Say yes or not now with this link. It signs you in once and works for 7 days.", link, "", "--", why, ...(settings ? ["Notifications", settings] : []), from, ...(foot ? [foot] : [])].join("\n");
-  const body = [
-    mailLabel("Team up"),
-    mailH(escHtml(subject)),
-    mailChain([{ name: "You", you: true }, { name: first }, /^an? /i.test(company) ? { name: company.charAt(0).toUpperCase() + company.slice(1), mark: "\u2605" } : { name: company, company: true }]),
-    mailP(escHtml(lead), "margin-bottom:16px;"),
-    ...(note ? [mailPerson({ name: first, line: "Wrote you a note" }, "margin:0 0 4px"), mailQuote(escHtml(note))] : []),
-    mailButton(link, "Open the team space", "margin:0 0 16px"),
-  ].join("\n");
+  const place = /^an? /i.test(company) ? { name: company.charAt(0).toUpperCase() + company.slice(1), mark: "\u2605" } : { name: company, company: true };
+  const body = mailAsk({ top: mailChain([{ name: "You", you: true }, { name: first }, place]), head: subject, line: o.pair, quote: note || null, href: link, button: "Open the team space" });
   const html = mailShell({ title: subject, preheader: lead, body, link, footer: [escHtml(why), settingsLink(settings), escHtml(from), foot ? escHtml(foot) : ""] });
   return { subject, text, html };
 }

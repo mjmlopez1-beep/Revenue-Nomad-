@@ -9,7 +9,6 @@ export function forgetEmail(link: string) {
   const text = ["Hi,", "", lead, "", link, "", "--", why, ...(note ? [note] : [])].join("\n");
   const body = [
     mailH("Confirm your request"),
-    mailP("Hi,"),
     mailP(escHtml(lead), "margin-bottom:24px;"),
     mailButton(link, "Remove my name", "margin:0 0 24px"),
     mailSmall("If the button doesn&#39;t work, paste this link into your browser."),

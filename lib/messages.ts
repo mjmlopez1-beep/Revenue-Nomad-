@@ -22,7 +22,7 @@ import { ActionError, AdminOnlyError, isAdmin, loadSeed, loadState, memberByToke
 import { ownTitle } from "./memberName";
 import { photoShows, picFor } from "./pictureCore";
 import { HIDDEN_COMPANY, functionOf } from "./tableFields";
-import { MAIL, emailEnabled, escHtml, footerNote, mailButton, mailH, mailLabel, mailP, mailPerson, mailQuote, mailShell, mailSmall, oneLine, sendEmail } from "./email";
+import { MAIL, emailEnabled, escHtml, footerNote, mailAsk, mailFace, mailShell, oneLine, sendEmail } from "./email";
 import { sideOf, unreadCount, unreadIn, type StoredConversation } from "./messageState";
 import { addSignIn } from "./signin";
 import { NOTIFICATIONS_PATH, emailLinker } from "./emailIn";
@@ -183,7 +183,7 @@ export function messageEmail(o: { from: string; company: string; holder: boolean
   const why = "You get at most one of these an hour for each conversation. Turn them off in Notifications on Merlin.";
   const settings = oneLine(o.settingsUrl);
   const noReply = "Replies to this email don't reach them. Reply on Merlin.";
-  const from = "Merlin is a data exchange for fractional operators, from Revenue Nomad.";
+  const from = "Merlin, from Revenue Nomad.";
   const note = footerNote();
   const text = [
     about ? `${first} wrote to you about ${about}.` : `${first} wrote to you on Merlin.`,
@@ -201,14 +201,7 @@ export function messageEmail(o: { from: string; company: string; holder: boolean
     from,
     ...(note ? [note] : []),
   ].join("\n");
-  const body = [
-    mailLabel("New message"),
-    mailH(`${escHtml(first)} wrote to you`),
-    mailPerson({ name: first, line: about ? `About ${about}` : null }, "margin:0 0 4px"),
-    mailQuote(escHtml(snippet)),
-    mailButton(link, "Read and reply", "margin:0 0 16px"),
-    mailSmall(escHtml(noReply), "margin:0;"),
-  ].join("\n");
+  const body = mailAsk({ top: mailFace({ name: first, line: about ? `About ${about}` : null }), head: `${first} wrote to you`, quote: snippet, href: link, button: "Read and reply", under: noReply });
   const html = mailShell({ title: subject, preheader: snippet.slice(0, 120), body, link, art: "letter", footer: [escHtml(why), settingsLink(settings), escHtml(from), note ? escHtml(note) : ""] });
   return { subject, text, html };
 }
@@ -222,9 +215,9 @@ export function connectEmail(o: { partner: string; company: string; link: string
   const first = oneLine(o.partner).slice(0, 40) || "A fractional";
   const company = oneLine(o.company).slice(0, 80) || "their company";
   const subject = `${first} claimed their seat at ${company} through your invite`;
-  const lead = `You're connected as referral partners on Merlin. Your note is the first message in your conversation, so say hello.`;
+  const lead = "You're connected now. Say hello.";
   const why = "You get at most one of these an hour for each conversation. Turn them off in Notifications on Merlin.";
-  const from = "Merlin is a data exchange for fractional operators, from Revenue Nomad.";
+  const from = "Merlin, from Revenue Nomad.";
   const note = footerNote();
   const link = oneLine(o.link);
   const settings = oneLine(o.settingsUrl);
@@ -242,13 +235,7 @@ export function connectEmail(o: { partner: string; company: string; link: string
     from,
     ...(note ? [note] : []),
   ].join("\n");
-  const body = [
-    mailLabel("Your invite"),
-    mailH(`${escHtml(first)} claimed their seat at ${escHtml(company)}`),
-    mailPerson({ name: first, line: "Joined through your invite" }),
-    mailP(escHtml(lead), "margin-bottom:24px;"),
-    mailButton(link, "Open the conversation", "margin:0"),
-  ].join("\n");
+  const body = mailAsk({ top: mailFace({ name: first }), head: `${first} claimed their seat at ${company}`, line: lead, href: link, button: "Open the conversation" });
   const html = mailShell({ title: subject, preheader: lead.slice(0, 120), body, link, art: "letter", footer: [escHtml(why), settingsLink(settings), escHtml(from), note ? escHtml(note) : ""] });
   return { subject, text, html };
 }

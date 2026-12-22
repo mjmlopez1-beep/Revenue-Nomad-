@@ -437,7 +437,7 @@ export function renderAlertEmail(d: AlertMailData): { subject: string; text: str
     `<tr><td style="padding:12px 0;border-top:1px solid ${MAIL.line};font-family:${MAIL.font};font-size:15px;line-height:22px">${
       l.url ? `<a href="${esc(l.url)}" class="cb-ink" style="color:${MAIL.ink};font-weight:700;text-decoration:underline">${esc(l.text)}</a>` : `<span class="cb-ink" style="color:${MAIL.ink};font-weight:700">${esc(l.text)}</span>`
     }${l.ask ? askHtml(l.ask) : ""}</td></tr>`;
-  // One alert: its link off sits under the buttons, never above them.
+  // One alert: its link off sits under the button, never above it.
   let offOne = "";
   const blocks = groups
     .map((g, k) => {
@@ -449,7 +449,7 @@ export function renderAlertEmail(d: AlertMailData): { subject: string; text: str
       const rows = lines.filter((l) => l.text).map(rowOf).join("\n");
       const asks = lines.filter((l) => !l.text && l.ask).map((l) => askHtml(l.ask)).join("");
       const more = g.lines.length > ALERT_MAIL_LINES ? mailP(esc(`And ${g.lines.length - ALERT_MAIL_LINES} more in Merlin.`)) : "";
-      const off = g.offUrl ? `<p style="margin:${groups.length === 1 ? "20px 0 0" : "0 0 24px"};font-family:${MAIL.font};font-size:13px;line-height:20px;color:${MAIL.muted}"><a href="${esc(g.offUrl)}" style="color:${MAIL.muted};text-decoration:underline">${offWords}</a></p>` : "";
+      const off = g.offUrl ? `<p style="margin:${groups.length === 1 ? "0" : "0 0 20px"};font-family:${MAIL.font};font-size:13px;line-height:20px;color:${MAIL.muted}"><a href="${esc(g.offUrl)}" style="color:${MAIL.muted};text-decoration:underline">${offWords}</a></p>` : "";
       if (groups.length === 1) offOne = off;
       const name = groups.length > 1 ? `<p class="cb-muted" style="margin:0 0 8px;font-family:${MAIL.font};font-size:13px;line-height:20px;font-weight:700;color:${MAIL.muted}">${esc(g.name)}</p>\n` : "";
       return `${asks ? mailP(asks) : ""}${name}${rows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 ${groups.length === 1 ? 16 : 8}px;border-bottom:1px solid ${MAIL.line}">\n${rows}\n</table>\n` : ""}${more}${groups.length > 1 ? off : ""}`;
@@ -457,8 +457,10 @@ export function renderAlertEmail(d: AlertMailData): { subject: string; text: str
     .join("\n");
   const pageWords = d.oneRun ? "Open Workflows" : "Open your alerts";
   const oneUrl = run || n === 1 ? top.url : "";
-  const buttons = [oneUrl ? mailButton(oneUrl, "See the details", "margin:8px 0 12px") : "", alertsUrl ? mailButton(alertsUrl, pageWords, "margin:0", oneUrl ? "outline" : "pine") : ""];
-  const body = [mailLabel(groups.length === 1 ? groups[0].name : "Your alerts"), mailH(esc(head)), mailP(`Hi ${esc(first)},`), blocks, ...buttons, offOne].filter(Boolean).join("\n");
+  // One lime button: the one alert, else the page. Past 4 lines it sits above them, so it is on a phone's first screen.
+  const button = oneUrl ? mailButton(oneUrl, "See the details", "margin:4px 0 16px") : alertsUrl ? mailButton(alertsUrl, pageWords, "margin:4px 0 16px") : "";
+  const above = n > 4;
+  const body = [groups.length === 1 ? mailLabel(groups[0].name) : "", mailH(esc(head)), above ? button : "", blocks, above ? "" : button, offOne].filter(Boolean).join("\n");
   const html = mailShell({
     title: subject,
     art: "week",

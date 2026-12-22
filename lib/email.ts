@@ -136,7 +136,7 @@ export const mailTag = (to: string) => createHash("sha256").update(`rn-log-mail:
  * Crystal Ball's). Re-exported here, where every email has always found them.
  */
 export { MAIL, escHtml, oneLine, footerNote, mailOrigin } from "./mailTokens";
-export { mailShell, mailP, mailH, mailSmall, mailLinkLine, mailButton, mailCallout, mailQuote, mailCode, mailList, mailFootLink, mailLabel, mailPerson, mailPeople, mailCompany, mailChain, mailAvatar, mailTile, type HeaderArt } from "./emailArt";
+export { mailShell, mailP, mailH, mailSmall, mailLinkLine, mailButton, mailCallout, mailQuote, mailCode, mailList, mailFootLink, mailLabel, mailPerson, mailPeople, mailCompany, mailChain, mailFace, mailPlace, mailAsk, mailAvatar, mailTile, type HeaderArt } from "./emailArt";
 import { createHash } from "crypto";
 import { escHtml, footerNote, oneLine } from "./mailTokens";
 import { mailButton, mailH, mailLinkLine, mailP, mailShell, mailSmall } from "./emailArt";
@@ -170,7 +170,6 @@ export function signInEmail(name: string, link: string) {
 
   const body = [
     mailH("Here&#39;s your sign-in link"),
-    mailP(`Hi ${escHtml(first)},`),
     mailP(escHtml(lead), "margin-bottom:24px;"),
     mailButton(url, "Sign in to Merlin", "margin:0 0 24px"),
     mailSmall("If the button doesn&#39;t work, paste this link into your browser."),
