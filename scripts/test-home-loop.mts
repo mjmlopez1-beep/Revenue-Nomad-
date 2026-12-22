@@ -233,6 +233,19 @@ async function inProcess() {
   check("signed by the client: it waits on the member, at the top", sign[0]?.kind === "sign" && sign[0].button === "Countersign it" && sign[0].act === "paper");
   check("never opened after a while: said as it is", rows({})[0]?.title === "Birchwood Tech has not opened your proposal", rows({})[0]);
 
+  /* ---------- the shared world is not worked out again for a tap ---------- */
+  console.log("\nA tap on Home costs its member's own work");
+  const WO = await import("../lib/paths/world");
+  const w1 = WO.worldOf(await T.loadSeed(), await T.loadState());
+  await act("CAL", { type: "pipeline.add", companyIds: [idOf("Mapleton Cloud")], from: "crystal" });
+  await act("CAL", { type: "pipeline.remove", id: (await PA.pipelineViewFor(TOK.CAL))!.entries.find((e) => e.company === idOf("Mapleton Cloud"))!.id });
+  check("adding a target and undoing it keep the world Warm Paths reads", WO.worldOf(await T.loadSeed(), await T.loadState()) === w1);
+  const touched = new Set<string>();
+  const live = await T.loadState();
+  const traced = new Proxy(live, { get: (o, k) => (typeof k === "string" && touched.add(k), Reflect.get(o, k)), ownKeys: (o) => (touched.add("*"), Reflect.ownKeys(o)) });
+  const w2 = WO.worldOf(await T.loadSeed(), traced);
+  check("and it reads none of what it is carried across", w2 !== w1 && w2.seats.size === w1.seats.size && touched.size > 0 && ![...touched].some((k) => k === "*" || WO.WORLD_BLIND.has(k)), [...touched]);
+
   /* ---------- Free, the trial, nothing ---------- */
   console.log("\nFree, the trial and an empty day");
   const f0 = await day("FREE");

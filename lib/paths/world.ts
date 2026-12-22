@@ -9,7 +9,7 @@
  * Shared facts only: nothing here comes from any member's own contacts, so no member's network
  * ever changes what another member's paths are built from.
  */
-import { fractionalInternals as F, tableInternals as T, type Seed, type State } from "../table";
+import { carriedAcross, committedVersion, fractionalInternals as F, tableInternals as T, type Seed, type State } from "../table";
 import { makeDirectory, type Directory } from "../google/compute";
 import { monthIdx, type WCompany, type WLeader, type WPerson, type WSeat, type World } from "./find";
 import { nameCo, personKey, slugOf } from "./match";
@@ -17,6 +17,14 @@ import { operatorsOf } from "./operators";
 import { californian } from "../california";
 
 const memo = new WeakMap<State, { month: number; w: World }>();
+/**
+ * Parts of the state the world never reads (it reads the graph, facts on file, members and their profiles): a member's own
+ * deals and moves above all, which change on every tap on Home (Add to targets, Undo, Not now, a note sent). A commit that
+ * touched only these keeps the world, instead of working every seat and leader out again for the next read.
+ * scripts/test-home-loop.mts reads what it reads and fails when one of these is.
+ */
+export const WORLD_BLIND: ReadonlySet<string> = new Set(["pipeline", "routes", "routeStats", "moves", "ledger", "follows", "signals", "inbox", "personDrafts", "companyNotes"]);
+let last: { seed: Seed; ver: number; month: number; w: World } | null = null;
 
 const nowMonth = (nowMs: number) => {
   const d = new Date(nowMs);
@@ -33,6 +41,11 @@ export function worldOf(seed: Seed, s: State, nowMs = Date.now()): World {
   const month = nowMonth(nowMs);
   const hit = memo.get(s);
   if (hit && hit.month === month) return hit.w;
+  const ver = committedVersion(s);
+  if (last && ver !== null && last.seed === seed && last.month === month && carriedAcross(last.ver, s, WORLD_BLIND)) {
+    memo.set(s, { month, w: last.w });
+    return last.w;
+  }
   const g = F.viewGraph(seed, s);
   const idx = F.personIndex(g, s);
   const ops = operatorsOf(seed, s);
@@ -121,6 +134,7 @@ export function worldOf(seed: Seed, s: State, nowMs = Date.now()): World {
 
   const w: World = { nowIdx: month, companies, seats, seatsAt, persons, personByNameCo, personOfMember, memberByEmail, memberBySlug, leadersAt, leadersBySlug, leaderByNameCo, caSlugs };
   memo.set(s, { month, w });
+  if (ver !== null && !(last && last.ver > ver)) last = { seed, ver, month, w };
   return w;
 }
 

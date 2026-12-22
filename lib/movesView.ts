@@ -18,6 +18,8 @@ import { radarView } from "./radar";
 import { networkView } from "./google";
 import { loadSeed, loadState, memberByToken, moveState, pinFreeMove, tableInternals as T, viewPatch } from "./table";
 import { companyInternalOf, warmPathAt } from "./paths/ways";
+import { foundFor } from "./paths";
+import { handBack } from "./radar/steps";
 import type { CompanyRec, Me } from "./tableTypes";
 import type { RadarRow, RadarView } from "./radar/types";
 import { MOVE_CANDIDATES, MOVES_LIVE_MAX, MOVES_MAX, buildMove, crystalList, freeFirst, hiringFirst, knowFrom, pickMoves, type KnowPerson, type Move, type MoveCandidate, type MoveWire, type MovesWire } from "./moves";
@@ -185,6 +187,10 @@ async function warmFor(token: string | null, pubs: string[], nowMs: number): Pro
     const m = memberByToken(seed, token, s);
     if (!m) return new Set();
     const ids = pubs.flatMap((p) => companyInternalOf(seed, s, p) ?? []);
+    // What Warm Paths keeps for this member (carried across saves it never reads), the thread given back around it.
+    await handBack();
+    foundFor(seed, s, m, nowMs);
+    await handBack();
     return new Set([...warmPathAt(seed, s, m, ids, nowMs)].map((id) => T.pubId(id)));
   } catch (e) {
     console.error("warm paths not read for today's picks", e);

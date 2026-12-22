@@ -216,9 +216,9 @@ if (pw && BUILT) {
             .filter((b) => b.getClientRects().length && !b.closest(".m-sheet, [role='dialog'], .sr-only") && getComputedStyle(b).backgroundColor === "rgb(201, 242, 77)")
             // Home's daily loop (the approved mockup, owner Dec 21, 2026): each company has its one lime action, Add to targets on
             // a pick and the way in on a target, one a row; nothing else on Home is lime beside them.
-            .filter((b) => { const row = b.closest("[data-pick], [data-target]"); return !row || [...row.querySelectorAll<HTMLElement>("button, a")].filter((x) => getComputedStyle(x).backgroundColor === "rgb(201, 242, 77)").length > 1; })
+            .filter((b) => { const row = b.closest(".dl [data-pick], [data-target]"); return !row || [...row.querySelectorAll<HTMLElement>("button, a")].filter((x) => getComputedStyle(x).backgroundColor === "rgb(201, 242, 77)").length > 1; })
             .map((b) => b.innerText.replace(/\s+/g, " ").trim().slice(0, 40));
-          return { sw: de.scrollWidth, cw: de.clientWidth, tpl: main?.dataset.template ?? null, off: off.slice(0, 4), tl, many, offers, lime, loop: !!document.querySelector("[data-pick], [data-target]"), strip: !!document.querySelector(".jr-strip") };
+          return { sw: de.scrollWidth, cw: de.clientWidth, tpl: main?.dataset.template ?? null, off: off.slice(0, 4), tl, many, offers, lime, loop: !!document.querySelector("[data-day-head]"), strip: !!document.querySelector(".jr-strip") };
         }, SIX);
         if (r.sw > r.cw) bad.scroll.push(`${k} ${r.sw}>${r.cw}`);
         if ((LISTS.has(k) && r.tpl !== "list") || (k === "today" && r.tpl !== "summary") || (k === "company" && r.tpl !== "record")) bad.template.push(`${k}:${r.tpl}`);
