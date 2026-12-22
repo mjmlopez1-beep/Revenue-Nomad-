@@ -593,7 +593,7 @@ async function main() {
     check("the story's words", C.COLD_LINE === "Stop cold pitching. A warm path through a fractional you know beats cold outreach.");
     check("the growth emails leave it out: one line and a button", [inv, rem, kn].every((m) => !/cold pitch/i.test(m.text)));
     // My Network's strongest warm paths say what they are and stop there (owner, 2026-12-11): the invite screen and Home's tile tell the story.
-    // Home's Your map card states a fact instead (owner, Dec 16, 2026): the story stays in the emails and the tile's words.
+    // Home's Your map card states a fact instead (owner, Dec 16, 2026): the story stays in the tile's words (the emails left it out on Dec 22, 2026).
     check("Home's card says what invites do, in one line, not the slogan", C.tileWords({ fractionals: 1, paths: 1, newWeek: 0 }).why === "Stop cold pitching. Go in warm through fractionals you know." && !/COLD_STOP|t\.words\.why/.test(read("app/post/ui3/GrowTile.tsx")) && C.mapCardWords({ known: 40, onMerlin: 3, offered: 20, targets: 0, sources: true }).line === "Invite these 5 to Merlin. Their clients become your warm paths.");
     const owner = ["The fractional world. Connected.", "Your next Fractional client is looking for you.", "More operators move into fractional work every year. Cut through noise and stand out.", "Real rates, shared."];
     const landing = ["app/landing/skin/SkinLanding.tsx"].map((p) => { try { return read(p); } catch { return ""; } }).join("\n");
