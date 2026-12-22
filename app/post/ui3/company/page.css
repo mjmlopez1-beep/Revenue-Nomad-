@@ -80,7 +80,9 @@
 .u3p .cop-row .cop-why-b { justify-self: start; border: 0; padding: 0; background: none; font-family: inherit; text-align: left; cursor: pointer; }
 .u3p .cop-row .cop-why-b:hover { text-decoration: underline; text-underline-offset: 3px; }
 .u3p .cop-row .cop-act :is(.m-btn, .btn) { min-height: 36px; font-size: var(--m-fs-14); padding: 0 16px; }
-.u3p .cop-row .cop-act { grid-column: 2; grid-row: 1 / 3; display: flex; justify-content: flex-end; }
+/* Above the name's tap area, which on a phone (ui3.css .pc-btn::after) reaches across the row: the button is always its own. */
+.u3p .cop-row button.cop-why { position: relative; z-index: 1; }
+.u3p .cop-row .cop-act { position: relative; z-index: 1; grid-column: 2; grid-row: 1 / 3; display: flex; justify-content: flex-end; }
 
 /* facts */
 .u3p .cop-facts > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 12px; align-items: center; min-height: 44px; padding: 5px 0; border-top: 1px solid var(--m-line); }

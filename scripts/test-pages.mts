@@ -243,6 +243,14 @@ async function pages() {
         return { cut, tops, under, high };
       });
       check(`${who} at ${w}: no face covers a name, the way in stands in one line, one button height`, !faces.cut.length && new Set(faces.tops).size <= 1 && faces.under && faces.high.length <= 1, faces);
+      const taps = await p.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-co-page] button, [data-co-page] a, .cop button, .cop a")].filter((b) => b.getClientRects().length && !b.closest(".sr-only")).filter((b) => {
+        b.scrollIntoView({ block: "center" });
+        const r = b.getBoundingClientRect();
+        const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return !h || !(b.contains(h) || h.contains(b));
+      }).map((b) => (b.textContent ?? "").trim().slice(0, 40)));
+      check(`${who} at ${w}: every button and link takes its own tap`, taps.length === 0, taps);
+      await p.evaluate(() => window.scrollTo(0, 0));
       check(`${who} at ${w}: no error on the page`, p.errs.length === 0, p.errs);
       if (who === "NONE") check(`NONE at ${w}: Add to targets, with the way in under it`, v.lime[0] === "Add to targets" && /Priya Ramanmade can introduce you/.test(v.text), v.lime);
       if (who === "TARGET") check(`TARGET at ${w}: the way in's own step`, v.lime[0] === "Ask Priya", v.lime);
