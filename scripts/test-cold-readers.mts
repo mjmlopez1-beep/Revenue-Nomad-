@@ -81,6 +81,14 @@ const readers: [string, () => Promise<unknown>][] = [
   ["the connector's member view", async () => (await import("../lib/mcp/view")).memberView(await me())],
   ["Act now", async () => (await import("../lib/signals")).actNowView(tok)],
   ["the jobs (POST /api/table/jobs)", async () => (await import("../lib/jobs")).schedulerTick(Date.now())],
+  // The jobs one by one (the tick above runs each at most so often): the mutual sweep, the people a member knows, a pod,
+  // and the emails. The four cadence emails and the monthly invites: scripts/test-cold-emails.mts (agent-emails).
+  ["grow's mutual sweep", async () => (await import("../lib/grow")).sweepMember((await me()).id, false, "https://post.example.com", Date.now())],
+  ["the people a member knows (growth emails)", async () => { const s = await T.loadState(); return (await import("../lib/growMine")).minePeople(seed, s, T.memberByToken(seed, tok, s)!, Date.now()); }],
+  ["a pod's share view", async () => (await import("../lib/pods")).shareView(tok)],
+  ["Build your first pod email", async () => (await import("../lib/grow")).podMails("https://post.example.com", Date.now())],
+  ["the weekly email", async () => T.sendDigests(new Date().toISOString(), "https://post.example.com")],
+  ["the Crystal Ball run (radar emails, Slack)", async () => R.runRadar({ now: new Date().toISOString(), origin: "https://post.example.com" })],
 ];
 // The control: on such a state a read that skipped its warm works the pass out at once (refused here).
 {
@@ -110,6 +118,101 @@ for (const [name, f] of readers) {
   }
   const coldErr = [err, ...errors].filter((x) => typeof x === "string" && x.includes("cold pass"));
   check(`${name}: warms first, no pass worked out at once`, Sg.passStats().cold === c0 && !coldErr.length, { cold: Sg.passStats().coldKeys.slice(-3), coldErr: coldErr.slice(0, 2) });
+}
+
+// A write that reads contacts: a pod intro ask (lib/pods podAct "ask") reads the pod-mate's contacts, which read their
+// Crystal Ball. The route warms them first (contactsReady) and the write reads what was warmed, never a pass inside it.
+{
+  Object.assign(process.env, { RN_PODS: "1", RN_POD_REACH: "1" });
+  const P = await import("../lib/pods");
+  const mate = W.ACTIVE[1];
+  const started = (await P.podAct(mate.token, { op: "start", name: "Made up pod" })) as { pod?: string };
+  const pod = started.pod!;
+  await P.podAct(mate.token, { op: "invite", pod, member: pub(W.ACTIVE[0].id) });
+  await P.podAct(tok, { op: "join", pod, share: true });
+  await P.podAct(mate.token, { op: "share", pod, on: true });
+  const s0 = await T.loadState();
+  const mateM = T.memberByToken(seed, mate.token, s0)!;
+  const { contactsOf, contactsReady } = await import("../lib/paths");
+  const shown = (await contactsReady(seed, s0, mateM)).contacts.find((c) => c.companyId && c.src.length);
+  /** Cold for contacts too: a privacy change (nothing served from before) and a change Google's lists read (not carried). */
+  const coldContacts = async () => {
+    await coldAgain();
+    await T.tableInternals.mutate((d) => {
+      const n = (d as { network?: Record<string, { notPeople?: string[] }> }).network![mate.id];
+      n.notPeople = n.notPeople?.length ? [] : ["nobody@made-up.example"];
+      const p = (d.profiles[W.ACTIVE[21].id] ??= {} as never) as { nameHidden?: boolean };
+      p.nameHidden = !p.nameHidden;
+    });
+    R.forgetLastBalls();
+  };
+  // The control: on a cold state the read the write used to do (contactsOf, synchronous) works the pass out (refused here).
+  // (Google's companies catch the refusal, so it shows in the count.)
+  await coldContacts();
+  const k0 = Sg.passStats().cold;
+  let err = "";
+  try {
+    contactsOf(seed, await T.loadState(), mateM);
+  } catch (e) {
+    err = e instanceof Error ? e.message : String(e);
+  }
+  check("the control: a pod-mate's contacts read inside a write on a cold state is refused", Sg.passStats().cold > k0 || err.includes("cold pass"), { err, cold: Sg.passStats().cold - k0 });
+  await coldContacts();
+  const c0 = Sg.passStats().cold;
+  let said: unknown = null;
+  try {
+    said = await P.podAct(tok, { op: "ask", pod, mate: pub(mate.id), key: shown?.key, company: pub(shown?.companyId ?? "") });
+  } catch (e) {
+    said = e instanceof Error ? e.message : e;
+  }
+  const ok = typeof said === "object" && said !== null && /Asked/.test(String((said as { message?: string }).message));
+  check("a pod intro ask on a cold state: warmed before the write, asked, no pass worked out at once", !!shown && ok && Sg.passStats().cold === c0, { shown: !!shown, said, cold: Sg.passStats().coldKeys.slice(-3) });
+  delete process.env.RN_PODS;
+  delete process.env.RN_POD_REACH;
+}
+
+// Writes that decide on Crystal Ball (lib/table.ts perform: a move, an unlock from Crystal Ball): the route warms and reads
+// it first; inside the write, the write's own state when its passes are in, else what was warmed (crystalIdsInWrite).
+{
+  const m = await me();
+  /** Cold for the member's days too: a privacy change and a change Crystal Ball reads (its days are not carried). */
+  let k = 30;
+  const coldBall = async () => {
+    await T.tableInternals.mutate((d) => {
+      (d.leaderDepartures ??= []).push({ companyId: W.companies[k++].id, fn: "Sales", at: new Date().toISOString(), seenAt: iso(20) } as never);
+      const p = (d.profiles[W.ACTIVE[22].id] ??= {} as never) as { nameHidden?: boolean };
+      p.nameHidden = !p.nameHidden;
+    });
+    R.forgetLastBalls();
+  };
+  await coldBall();
+  const c0 = Sg.passStats().cold;
+  let errW = "";
+  try {
+    await T.tableInternals.mutate((d, sd) => void R.crystalCompanyIds(sd, d, T.memberByToken(sd, tok, d)!, Date.now(), { decide: true }));
+  } catch (e) {
+    errW = e instanceof Error ? e.message : String(e);
+  }
+  check("the control: Crystal Ball read inside a write on a cold state is refused", Sg.passStats().cold > c0 && errW.includes("cold pass"), { errW });
+  // The state moved between the route's warm and the write: the write decides on what was warmed, never a pass.
+  const s1 = await T.loadState();
+  await R.warmCrystal(seed, s1, m, Date.now());
+  const warmed = R.crystalCompanyIds(seed, s1, m, Date.now(), { decide: true });
+  await coldBall();
+  const c1 = Sg.passStats().cold;
+  let got: Set<string> | null = null;
+  await T.tableInternals.mutate((d, sd) => void (got = R.crystalIdsInWrite(sd, d, T.memberByToken(sd, tok, d)!, Date.now(), warmed)));
+  check("a write after the state moved: decides on the Crystal Ball warmed before it, no pass worked out", got === warmed && warmed.size > 0 && Sg.passStats().cold === c1, { size: warmed.size, same: got === warmed });
+  // Through the route: a move at a company in the member's Crystal Ball, on a cold state.
+  await coldBall();
+  const c2 = Sg.passStats().cold;
+  let said: unknown = null;
+  try {
+    said = await T.perform(tok, { type: "move", id: pub([...warmed][0]), op: "snooze" } as never);
+  } catch (e) {
+    said = e instanceof Error ? e.message : e;
+  }
+  check("a move on a cold state: warmed before the write, done, no pass worked out at once", typeof said === "object" && Sg.passStats().cold === c2, { said, cold: Sg.passStats().coldKeys.slice(-3) });
 }
 
 // A cold start with real companies: never an empty ball, a zero or a missing way in while the passes are worked out.
