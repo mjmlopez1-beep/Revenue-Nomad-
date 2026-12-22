@@ -67,6 +67,11 @@ async function rules() {
     const undone = liveRecord(asked, { entries: [deal], intros: [] } as never, false, "2026-12-22");
     check("an intro asked, then undone, changes the step at once, before the server answers", asked.nextStep.label === "Nudge Dana" && undone.nextStep.label === "Ask Dana" && undone.status.ask === null, [asked.nextStep, undone.nextStep]);
   }
+  {
+    const R = (day: string | null, fn: string, dayKind = "posted") => ({ title: "VP", day, fn, dayKind });
+    const n = (r: ReturnType<typeof R>, won: string | null = "2026-12-10", fn: string | null = "Sales") => M.newOpenings([r], won, fn).length;
+    check("a client's new opening: posted after the win, in the member's function, with a real posting day", n(R("2026-12-18", "Sales")) === 1 && !n(R("2026-12-01", "Sales")) && !n(R("2026-12-18", "Finance")) && !n(R("2026-12-18", "Sales", "seen")) && !n(R(null, "Sales")) && !n(R("2026-12-18", "Sales"), null) && !n(R("2026-12-18", "Sales"), "2026-12-10", null));
+  }
   check("the way over a live deal is who it went to, never an intro nobody took", M.chainOf({ nodes: [way.nodes[0], way.nodes[1], { label: "Who decides", sub: null, role: "decides" }] }, st("proposal"), { name: "Mina Chomade", role: "CEO" } as never).map((n) => n.label).join() === "You,Mina Chomade");
 
   console.log("\nWhere an old tab or anchor lands");
@@ -254,6 +259,13 @@ async function pages() {
       check(`${who} at ${w}: no error on the page`, p.errs.length === 0, p.errs);
       if (who === "NONE") check(`NONE at ${w}: Add to targets, with the way in under it`, v.lime[0] === "Add to targets" && /Priya Ramanmade can introduce you/.test(v.text), v.lime);
       if (who === "TARGET") check(`TARGET at ${w}: the way in's own step`, v.lime[0] === "Ask Priya", v.lime);
+      if (who === "WON") {
+        check(`WON at ${w}: no signal from before the win reads as a prospect's; a role posted since, in their function, is a new opening`, !/Why now/.test(v.text) && /New opening/.test(v.text) && /posted a new role: Head of Sales\./.test(v.text), v.text.slice(0, 500));
+      }
+      if (w >= 1000) {
+        const pair = await p.evaluate(() => [...(document.querySelector(".cop-two.level")?.children ?? [])].map((e) => Math.round(e.getBoundingClientRect().height)));
+        check(`${who} at ${w}: Why now and the ideal client stand level`, new Set(pair).size <= 1, pair);
+      }
       if (who === "WON") check("WON: a client, never a target", /is your client\./.test(v.head) && !/In your targets|Add to targets/.test(v.text), v.head);
       if (who === "FREE") {
         check(`FREE at ${w}: the lime button is the unlock, with its price`, /3 credits/.test(v.lime[0] ?? ""), v.lime);
@@ -289,7 +301,7 @@ async function pages() {
     await settle(p, READY);
     await p.click(".cop-moreb");
     const menu = await p.evaluate(() => [...document.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent!.trim()));
-    for (const w of ["Draft a note", "See every way in", "Refer it to a fractional", "Bring in a partner", "Change the deal", "See what to charge", "Find companies like it", "Add what you know", "Watch it", "Copy link"]) check(`More: ${w}`, menu.some((m: string) => m.startsWith(w)), menu);
+    for (const w of ["Write a note", "See every way in", "Refer it to a fractional", "Bring in a partner", "Change the deal", "See what to charge", "Find companies like it", "Add what you know", "Watch it", "Copy link"]) check(`More: ${w}`, menu.some((m: string) => m.startsWith(w)), menu);
     await p.evaluate(() => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((e) => e.textContent!.startsWith("Change the deal"))!.click());
     check("the deal: every stage, the value and the seat pitched", (await p.waitForSelector("[data-co-deal]", { timeout: 10_000 }).then(() => true, () => false)) && (await p.evaluate(() => document.querySelectorAll("[data-co-deal] [data-move]").length === 8 && document.querySelectorAll("[data-co-deal] input").length === 2)));
     await p.keyboard.press("Escape");

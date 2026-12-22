@@ -48,6 +48,7 @@ import { CAPPED_SHORT, COMPANY_SAY, cappedCount } from "@/lib/priceWords";
 import { asAsk, markAsSent, pipelineAct, usePipeline } from "../pipelineStore";
 import { firstOf, ownOf } from "../firstVisit";
 import { PersonBubble, dayWords, shownPerson, srcLine, useKnownByRecord } from "../PersonBubble";
+import { PersonCard } from "../ui3/PersonCard";
 import { ConnectPanel, warmWord, type SourceKey } from "../network/ConnectPanel";
 import { useKnown, usePaths } from "../network/usePaths";
 import { openWay } from "../network/useWays";
@@ -448,7 +449,10 @@ export function PeoplePage() {
       : null);
 
   const bubble =
-    whoRow && who ? (
+    whoRow && who && c.me.ui3 && (whoRow.p || whoRow.k) ? (
+      // The new design: a name opens the one person card, as on every other page.
+      <PersonCard at={who.el} r={{ companyId: whoRow.i.c.id, recordId: whoRow.p?.id ?? whoRow.k?.record ?? null, knownKey: whoRow.k?.key ?? null, ...(whoRow.k && !whoRow.p ? { label: whoRow.k.name, named: true } : {}) }} onClose={() => setWho(null)} />
+    ) : whoRow && who ? (
       <PersonBubble
         anchor={who.el}
         i={whoRow.i}

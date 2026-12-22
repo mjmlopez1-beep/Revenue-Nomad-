@@ -88,12 +88,12 @@ check("steps are numbered from 1 after any are left out", off.steps.map((s) => s
 const words = [JOURNEY_LINE, ...j0.steps.map((s) => `${s.label} ${s.why} ${s.go}`)].join("\n");
 check("no em dashes, no colons in a step's title", !/—/.test(words) && !j0.steps.some((s) => s.label.includes(":")));
 check("finding emails never names the tool, and no AI words", !/\bclay\b|claude|anthropic|\bAI\b|\bagent\b|\bLLM\b/i.test(words));
-check("the target step moves it to the target pipeline, never \"Pick a company\"", step(j0, "pipeline").label === "Move it to your target pipeline" && !/Pick a company/.test(words));
+check("the target step moves it to the target pipeline, never \"Pick a company\"", step(j0, "pipeline").label === "Add it to your targets" && !/Pick a company/.test(words));
 check("the owner's words for the network step: Connect your network, never Connect Google, contacts or warm paths", step(j0, "network").label === "Connect your network" && step(j0, "network").go === "Connect your network" && !/Connect Google|Connect your contacts|warm path/i.test(words));
 check("the invite step invites fractionals from the network, never \"you trust\"", step(j0, "invite").label === "Invite fractionals from your network" && /Invite fractionals/.test(step(j0, "invite").go) && !/trust/.test(words));
 check("the sharing step (beside the path) says which company", /seat you held/.test(j0.extras![0].label) && /past client/.test(j0.extras![0].why) && !/Add one thing/.test(words));
 check("no \"Open something you want to know\"", !/Open something/.test(words));
-check("the note is to the decision maker, and step 7 is the email sent to them", step(j0, "draft").label === "Draft a note to the decision maker" && step(j0, "sent").label === "Email sent to the decision maker");
+check("the note is to the decision maker, and step 7 is the email sent to them", step(j0, "draft").label === "Write to the decision maker" && step(j0, "sent").label === "Email sent to the decision maker");
 check("every step has a short why and a button", j0.steps.every((s) => s.why.length > 10 && s.why.split(/\s+/).length <= 12 && s.go.length > 2));
 
 /* ---------- on screen ---------- */

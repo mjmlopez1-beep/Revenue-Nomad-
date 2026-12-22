@@ -43,7 +43,7 @@ import type { Fit } from "../model";
 import { openRolesOf, type SeatLine } from "../coIntel";
 import { seniorityOf } from "@/lib/seniority";
 import { leaderMarkers } from "../needTimeline";
-import { HISTORY_SHOWN, ROLES_SHOWN, factOrder, firstOf, historyDay, historyHead, logWords, mergeHistory, rateWords, sectionId, type HistoryItem } from "./pageModel";
+import { HISTORY_SHOWN, ROLES_SHOWN, factOrder, firstOf, historyDay, historyHead, logWords, mergeHistory, newOpenings, rateWords, sectionId, type HistoryItem } from "./pageModel";
 
 /* ---------- why now ---------- */
 
@@ -58,9 +58,12 @@ const roleDay = (r: RoleLine): string | null => (r.day ? `${r.dayKind === "poste
 export function whyRoles(i: CoInfo, fn: string | null): RoleLine[] {
   return rolesOf(i.c, fn);
 }
-export function WhyNow({ i, record, radar, roles, fn, onLocked }: { i: CoInfo; record: CompanyRecord | null; radar: RadarRow | null; roles: RoleLine[]; fn: string | null; onLocked: () => void }) {
+export function WhyNow({ i, record, radar: seen, roles: open, fn, onLocked }: { i: CoInfo; record: CompanyRecord | null; radar: RadarRow | null; roles: RoleLine[]; fn: string | null; onLocked: () => void }) {
   const [all, setAll] = useState(false);
-  const reason = record?.reason ?? null;
+  const won = record?.status.key === "won";
+  const roles = useMemo(() => (won ? newOpenings(open, record!.status.at, fn) : open), [won, open, record, fn]);
+  const radar = won ? null : seen;
+  const reason = won ? null : record?.reason ?? null;
   const lead = useMemo(() => leaderOfRec(i.c, fn), [i.c, fn]);
   // What else Crystal Ball sees there, past the one the headline says: each line once.
   const more = useMemo(() => {
@@ -75,7 +78,7 @@ export function WhyNow({ i, record, radar, roles, fn, onLocked }: { i: CoInfo; r
   if (!reason && !roles.length) return null;
   const name = i.c.hidden ? "This company" : i.c.name;
   const list = all ? roles : firstOf(roles, ROLES_SHOWN);
-  const head = reason?.line ?? `${name} is hiring ${/^[aeiou]/i.test(roles[0].title) ? "an" : "a"} ${roles[0].title}.`;
+  const head = won ? `${name} posted a new role: ${roles[0].title}.` : reason?.line ?? `${name} is hiring ${/^[aeiou]/i.test(roles[0].title) ? "an" : "a"} ${roles[0].title}.`;
   // One role the headline already names: its day and its link, never its title again.
   const single = roles.length === 1 && head.toLowerCase().includes(roles[0].title.toLowerCase());
   const see = (r: RoleLine) =>
@@ -90,12 +93,12 @@ export function WhyNow({ i, record, radar, roles, fn, onLocked }: { i: CoInfo; r
     ) : null;
   return (
     <section className="m-panel cop-card cop-whynow" id={sectionId("why")} aria-labelledby="co-why-h" data-co-why>
-      <p className="m-eyebrow cop-label gold">Why now</p>
+      <p className="m-eyebrow cop-label gold">{won ? "New opening" : "Why now"}</p>
       <h2 className="cop-h2" id="co-why-h">
         {head}
       </h2>
       <p className="cop-sub" data-co-signal>
-        {single ? roleSub(i, roles[0], true) ?? reason?.signal : reason?.signal ?? roleDay(roles[0])}
+        {[reason?.signal, single || !reason ? roleSub(i, roles[0], true) : null].filter(Boolean).join(". ")}
       </p>
       {single ? (
         see(roles[0])

@@ -279,11 +279,11 @@ async function main() {
     // My Network's next move is gone (owner, 2026-12-11: Home has it); it still never filters warm paths its own way.
     check("F7: app/post/ui3/Network.tsx never filters warm paths its own way (its next move is Home's)", !/rows\.filter\(isWarm\)|\.filter\(\(r\) => isWarm\(r\) && !r\.locked/.test(read("app/post/ui3/Network.tsx")) && !/function NextMove\(/.test(read("app/post/ui3/Network.tsx")));
     // F19: the person the member knows who decides is never asked for an intro to themself.
-    check("F19: someone in between: Request an intro", M.askOf({ direct: false, hiringNow: true, src: "google" }, "Tess").l === "Request an intro from Tess");
-    check("F19: the member knows who decides: Discuss opportunity when hiring, else Reconnect, never an intro", M.askOf({ direct: true, hiringNow: true, src: "linkedin" }).l === "Discuss opportunity" && M.askOf({ direct: true, hiringNow: false, src: "google" }).l === "Reconnect");
+    check("F19: someone in between: Ask Tess", M.askOf({ direct: false, hiringNow: true, src: "google" }, "Tess").l === "Ask Tess");
+    check("F19: the member knows who decides: Write to them, never an intro", M.askOf({ direct: true, hiringNow: true, src: "linkedin" }, "Ana").l === "Write to Ana" && M.askOf({ direct: true, hiringNow: false, src: "google" }).l === "Write a note");
     check("F19: a cold note is Write to them", M.askOf({ direct: true, hiringNow: true, src: "direct" }, "Dana").l === "Write to Dana");
     const net = read("app/post/ui3/Network.tsx");
-    check("F19: My Network's action for someone who decides is Discuss opportunity or Reconnect, and its menu never offers them an intro", /if \(x\.dm\) return x\.demand \? \{ k: "discuss"/.test(net) && /a\.k !== "intro" && x\.demand && !x\.dm/.test(net));
+    check("F19: My Network's action for someone who decides is Write to them, and its menu never offers them an intro", /if \(x\.dm\) return x\.demand \? \{ \.\.\.write, k: "discuss" \} : write;/.test(net) && /a\.k !== "intro" && x\.demand && !x\.dm/.test(net));
     // F6: Crystal Ball's purple feed has no posted role; a row with only a role is not in it.
     const rows = [
       { id: "r1", kinds: ["role"], lines: ["New open role: VP Sales"], sigs: [{ kind: "role", line: "New open role: VP Sales" }], h: [0, 1] },

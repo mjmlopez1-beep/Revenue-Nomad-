@@ -25,7 +25,7 @@ import { loadPipeline, pipelineAct, usePipeline } from "../pipelineStore";
 import { openPlans } from "../Billing";
 import { openItem } from "../Activity";
 import { openContract } from "../contracts/open";
-import { CoLogo, Av } from "./parts";
+import { CoLogo, Av, ownClick } from "./parts";
 import { Bone } from "../bones";
 import { Ic } from "./icons";
 import { ConnectButton, openConversation } from "../Messages";
@@ -570,9 +570,15 @@ function Network({ net, n }: { net: DayNetwork; n: number }) {
         <Head n={n} tab="Your Fractional Network" cls="moss" id="dl-net">
           {lead === "connect" ? networkHead(connect.length) : lead === "joins" ? joinsHead(joins) : podTitle(pod!)}
         </Head>
-        <button type="button" className="m-btn m-btn-secondary" data-net-invite onClick={() => c.start.runJourney("invite")}>
-          Invite someone you know
-        </button>
+        <div className="dl-net-go">
+          {/* Every fractional, messages and pods live in Community (navGroups.ts). */}
+          <a className="dl-link" href={c.hrefOf("fractionals")} data-net-community onClick={(e) => ownClick(e) && (e.preventDefault(), c.openPage("fractionals"))}>
+            See Community
+          </a>
+          <button type="button" className="m-btn m-btn-secondary" data-net-invite onClick={() => c.start.runJourney("invite")}>
+            Invite someone you know
+          </button>
+        </div>
       </div>
       {connect.length ? (
         <ul className="dl-people">

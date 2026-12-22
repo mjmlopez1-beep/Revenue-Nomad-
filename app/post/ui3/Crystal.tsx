@@ -50,6 +50,7 @@ import { PassButton } from "../PeerSheets";
 import { CO_ACT_WORDS } from "./coActs";
 import { dealWord, pastTarget, useDeal } from "./dealState";
 import { NextStepSheet, stepWords } from "./NextStep";
+import { reasonFor } from "./reasonFor";
 import { useRecord } from "./recordStore";
 import { useKnown } from "../network/usePaths";
 import { GROUP_HELP, GROUP_TONE, GROUP_WORD, STRENGTHS, STRENGTH_HELP, strengthHelp, type Strength as StrengthWord } from "./signalWords";
@@ -222,8 +223,8 @@ export function Ui3Crystal() {
           lede={
             // The owner's line (test-crystal-beta). Any company: the same, one line; the chip beside it sets the ideal client.
             anyCo
-              ? "Any company, where signals show it may be planning or ready for its next fractional hire."
-              : "Companies that fit your ideal client profile, where signals show they may be planning or ready for their next fractional hire."
+              ? "Any company that may need a fractional soon."
+              : "Your ideal clients who may need you soon."
           }
           // The terrace band: a door lit while there are signals.
           terrace={{ lit: rows.length > 0, arches: 4 }}
@@ -455,6 +456,8 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
   const first = sigs[0];
   // Who leads the member's function there, as the read says it: a leadership gap is claimed only after a real check.
   const lead = useMemo(() => leaderOfRec(i.c, fn), [i.c, fn]);
+  // The one why now (lib/company/record.ts), the sentence and the day Home and the company page say.
+  const reason = useMemo(() => reasonFor(i, row, c.me, today), [i, row, c.me, today]);
   const gapAsk = row.kinds[0] === "gap" && !i.c.hidden && gapWords(lead, fn).ask;
   const ui = useUi();
   // Free: Explore on today's first move opens it free, so its button says so (CrystalOpen's words).
@@ -492,8 +495,8 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
           </div>
         </button>
         <div className="op-opp">
-          <b data-gap-state={row.kinds[0] === "gap" ? (lead?.state ?? "unchecked") : undefined}>{oppTitle(row, fn, lead)}</b>
-          <span>{sigLine(sigShown(first, fn, lead), first.kind === "gap" && lead?.state !== "none" ? "" : sigWhen(first, today))}</span>
+          <b data-gap-state={row.kinds[0] === "gap" ? (lead?.state ?? "unchecked") : undefined}>{reason?.line ?? oppTitle(row, fn, lead)}</b>
+          <span data-signal-age>{reason?.signal ?? sigLine(sigShown(first, fn, lead), first.kind === "gap" && lead?.state !== "none" ? "" : sigWhen(first, today))}</span>
           {gapAsk && fn && (
             // The one-tap check: who leads it settles "not checked yet" and earns a credit (the read's own ask).
             <button type="button" className="m-link op-ask" data-who-leads onClick={() => ui.openAdd({ companyId: i.c.id, mode: "person" })}>

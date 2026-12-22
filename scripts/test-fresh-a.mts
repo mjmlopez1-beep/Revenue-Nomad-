@@ -198,7 +198,7 @@ const fnFrom = (file: string, name: string) => {
   {
     const co = read("app/post/ui3/Company.tsx");
     const M3 = await import("../app/post/ui3/model");
-    check("the main button says what it does", M3.RECONNECT_SAY === "Write a catch-up note" && /button: nextStep\.label/.test(read("app/post/ui3/company/pageModel.ts")) && !/"Reconnect"/.test(co));
+    check("the main button says what it does", M3.RECONNECT_SAY === "Write a note" && /button: nextStep\.label/.test(read("app/post/ui3/company/pageModel.ts")) && !/"Reconnect"/.test(co));
     check("the way in is one button, the page's own", /act: "way", button: nextStep\.label/.test(read("app/post/ui3/company/pageModel.ts")) && !/data-way-go/.test(co));
     check("with nobody known there, Connect your network is the real button (the picker opens here)", /knowsNobody \? <ConnectContacts className="cop-link" \/>/.test(read("app/post/ui3/company/People.tsx")));
   }

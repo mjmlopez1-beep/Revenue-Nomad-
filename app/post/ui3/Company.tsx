@@ -276,7 +276,7 @@ function OnePage({ i, crystal, focus }: { i: CoInfo; crystal: boolean; focus: st
           ) : (
             <TopCardView i={i} name={name} locked={locked} crystal={crystal} record={record} failed={failed} reload={reload} deal={deal} pipe={pipe} radar={radar} today={today} note={note} setNote={setNote} />
           )}
-          <div className="cop-two">
+          <div className="cop-two level">
             <WhyNow i={i} record={record} radar={radar} roles={roles} fn={fn} onLocked={onLocked} />
             <IdealClient i={i} fit={fit} name={name} like={like} />
           </div>

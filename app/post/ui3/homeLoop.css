@@ -11,6 +11,7 @@
 .ui3 .dl-top { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 28px; align-items: stretch; }
 .ui3 .dl-top.one { grid-template-columns: minmax(0, 1fr); }
 .ui3 .dl-line { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 20px; }
+.ui3 .dl-net-go { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .ui3 .dl-line .dl-head { flex: 1 1 260px; }
 
 .ui3 .dl-head { display: flex; flex-direction: column; gap: 12px; min-width: 0; }

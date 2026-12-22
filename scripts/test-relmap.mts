@@ -153,9 +153,9 @@ check("no plans read yet: no cooldown", M.cooldownOf(viaJordan, "c_north", null,
 /* ---------- 4. the one button ---------- */
 console.log("\nthe one button");
 check("while giving them room: Draft a check-in", M.primaryOf(viaJordan, cd).label === "Draft a check-in" && M.primaryOf(viaJordan, cd).kind === "checkin");
-check("an introducer: Ask Jordan for an intro", M.primaryOf(viaJordan, null).label === "Ask Jordan for an intro");
+check("an introducer: Ask Jordan", M.primaryOf(viaJordan, null).label === "Ask Jordan");
 check("a locked introducer: Ask for an intro, no name", M.primaryOf(lockedRoute, null).label === "Ask for an intro");
-check("nobody in between, the decider named: Draft a note to Dana", M.primaryOf(cold, null).label === "Draft a note to Dana");
+check("nobody in between, the decider named: Write to Dana", M.primaryOf(cold, null).label === "Write to Dana");
 const rm = src("app/post/ui3/RelMap.tsx");
 check("the panel has ONE primary button", (rm.slice(rm.indexOf("function ConnectorPanel"), rm.indexOf("/* ---------- other people to reach")).match(/m-btn-primary/g) ?? []).length === 1);
 check("it is wired to the warm note drafter (personNote, the same as lib/warmNote.ts through lib/moves.ts) and opens the note sheet", /personNote\(c\.me, i, null, k, null, \{ intro: act\.kind === "intro"/.test(rm) && /<DraftSheet draft=\{warm\}/.test(rm) && /intro=\{act\.kind === "intro"\}/.test(rm));

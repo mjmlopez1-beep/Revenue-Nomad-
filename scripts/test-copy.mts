@@ -295,6 +295,11 @@ check('search dates read "since May 2026", never "from 2026-05"', SM.startWords(
       if (/[A-Z]{2,}/.test(text) && text === text.toUpperCase() && /[A-Z]{3}/.test(text.replace(/\b(ICP|CRO|CFO|CEO|CMO|COO|CTO|URL|PDF|CSV|API|MCP|USD|UTC|HQ)\b/g, ""))) caps.push(`${f}: ${text}`);
     }
   }
+  // Rule 14 of the connection rules (owner's experience audit, Dec 22, 2026): one set of words for the same thing, in the new look.
+  const RETIRED = /["'`>]\s*(Save to targets|Move it to your target pipeline|Draft outreach|Write your note|Write a catch-up note|Request an intro|Discuss opportunity|Explore opportunity|Mark as pitched|Draft a note)\b/;
+  const say = (f: string) => readFileSync(path.join(ROOT, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+  const retired = files("app").filter((f) => /app\/post\/(ui3|hiring)\/|app\/post\/pipeline\/(DealDrawer|model)|app\/post\/journey\.ts/.test(f) && !/workflows\//.test(f)).flatMap((f) => say(f).split("\n").filter((l) => RETIRED.test(l)).map((l) => `${f}: ${l.trim().slice(0, 120)}`));
+  check("one set of words: Add to targets, Ask Dana, Write to Ana, Mark as sent; the retired ones are gone", retired.length === 0, retired.slice(0, 10));
   check("card tabs exist (Home's trial-ended card among them)", tabs.length >= 20 && tabs.some((t) => /AfterTrial\.tsx/.test(t)), tabs.length);
   check("every tab sits on a card that makes room for it (.m-tabbed)", orphan.length === 0, orphan);
   check("no label is written in capitals in the source", caps.length === 0, caps);

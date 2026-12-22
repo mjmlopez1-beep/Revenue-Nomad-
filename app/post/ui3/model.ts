@@ -378,9 +378,9 @@ export function routeLines(t: RouteText, company: string): { who: string; whoSub
   const decider = t.decider.company ? `No decision maker listed at ${company} yet.` : `${t.decider.label}${dSub ? `, ${dSub},` : ""} decides at ${company}.${opens ? " Their name opens on the record." : ""}`;
   const howLine = howWords(t.how) ?? "";
   if (t.through)
-    return { who: `Go through ${t.through.label}.`, whoSub: t.through.sub, how: howLine, decider, act: t.through.locked ? "Draft a note" : `Draft a note to ${first(t.through.label)}`, to: "through" };
+    return { who: `Go through ${t.through.label}.`, whoSub: t.through.sub, how: howLine, decider, act: t.through.locked ? "Ask for an intro" : `Ask ${first(t.through.label)}`, to: "through" };
   const named = !t.decider.locked && !t.decider.company;
-  return { who: t.cold || !named ? `Write to ${named ? t.decider.label : "whoever decides"} directly.` : `Write to ${t.decider.label} yourself.`, whoSub: null, how: howLine, decider, act: named ? `Draft a note to ${first(t.decider.label)}` : "Draft a note", to: "decider" };
+  return { who: t.cold || !named ? `Write to ${named ? t.decider.label : "whoever decides"} directly.` : `Write to ${t.decider.label} yourself.`, whoSub: null, how: howLine, decider, act: named ? `Write to ${first(t.decider.label)}` : "Write a note", to: "decider" };
 }
 
 /** Where Warm Paths' drawing is: on its way, slow (past Warm.tsx MAP_SLOW_MS), failed (Try again), off, or drawn. */
@@ -417,14 +417,13 @@ export function writeToWords(n: { label: string; locked?: boolean; company?: boo
 }
 
 /**
- * The ask on a way in, by who the first person is: someone in between gets "Request an intro"; the
- * person the member already knows who decides gets "Discuss opportunity" (they are hiring) or
- * "Reconnect", never an intro to themself; a cold note is "Write to" them.
+ * The ask on a way in, by who the first person is, in the one set of words (owner's experience audit, Dec 22, 2026): someone
+ * in between is "Ask Dana"; whoever decides is "Write to Ana", known or not, never an intro to themself.
  */
 export function askOf(w: Pick<WarmRow, "direct" | "hiringNow" | "src">, first?: string | null): { k: "intro" | "discuss" | "reconnect" | "write"; l: string } {
-  if (!w.direct) return { k: "intro", l: first ? `Request an intro from ${first}` : "Request an intro" };
+  if (!w.direct) return { k: "intro", l: first ? `Ask ${first}` : "Ask for an intro" };
   if (w.src === "direct") return { k: "write", l: first ? `Write to ${first}` : "Write to them" };
-  return w.hiringNow ? { k: "discuss", l: "Discuss opportunity" } : { k: "reconnect", l: "Reconnect" };
+  return { k: w.hiringNow ? "discuss" : "reconnect", l: first ? `Write to ${first}` : "Write a note" };
 }
 
 
@@ -463,4 +462,4 @@ export function oneRoutePerTarget<R extends { between: number; type?: string | n
 }
 
 /** A past client's page, where the person the member knows decides: what its main button does, in its own words (was "Reconnect"). */
-export const RECONNECT_SAY = "Write a catch-up note";
+export const RECONNECT_SAY = "Write a note";

@@ -106,7 +106,7 @@ html body:has(.tp-app.ui3) .tp-sheet-wrap:has(.ms-over) { z-index: 130 !importan
 .ui3 .u3-more-grid a { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; border-radius: 12px; background: var(--m-panel-2); border: 1px solid var(--m-line); color: var(--m-ink); text-decoration: none; font-size: var(--m-fs-14); font-weight: 500; }
 .ui3 .u3-more-grid a[aria-current="page"] { border-color: var(--m-forest); box-shadow: inset 0 0 0 1px var(--m-forest); }
 .ui3 .u3-more-grid a svg { width: 19px; height: 19px; flex: none; color: var(--m-ink-2); }
-.ui3 .u3-more-grid a span:first-of-type { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui3 .u3-more-grid a span:first-of-type { min-width: 0; line-height: 1.25; overflow-wrap: anywhere; }
 .ui3 .u3-more-grid .m-badge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; display: grid; place-items: center; background: var(--m-amethyst); color: #fff; font-size: var(--m-fs-12); font-weight: 600; }
 .ui3 .u3-more-grid .u3-pill { margin-left: auto; background: var(--m-bg-2); color: var(--m-muted); }
 

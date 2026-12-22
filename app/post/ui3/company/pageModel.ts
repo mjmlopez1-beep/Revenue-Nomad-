@@ -316,3 +316,15 @@ export const historyHead = (items: readonly HistoryItem[], today: string, name: 
   const d = historyDay(x.at, today);
   return `${x.text}${d === "Today" ? " today" : /\d{4}$/.test(d) ? ` in ${d}` : ` on ${d}`}.`;
 };
+
+/* ---------- a client's new opening ---------- */
+
+/**
+ * At a client, an old signal is not news: the member is in. Only a role posted after they won, in the member's own function,
+ * is a reason to talk again. With no posting day, or no function, nothing is claimed.
+ */
+export function newOpenings<R extends { day?: string | null; dayKind?: string; fn?: string | null }>(roles: readonly R[], wonAt: string | null, fn: string | null): R[] {
+  const won = wonAt?.slice(0, 10);
+  if (!won || !fn) return [];
+  return roles.filter((r) => r.dayKind === "posted" && !!r.day && /^\d{4}-\d{2}-\d{2}/.test(r.day) && r.day.slice(0, 10) > won && r.fn === fn);
+}

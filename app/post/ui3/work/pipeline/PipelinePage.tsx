@@ -26,7 +26,7 @@ import { GMAIL_PRO_LINE } from "@/lib/pipeline";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import dynamic from "next/dynamic";
 import { openConversation } from "../../../Messages";
-import { MOVE_STAGES, STAGE_WORDS, isMoveStage, shortDay, type IntroRec, type MoveStage, type PipelineRec } from "@/lib/pipeline";
+import { isOpen, MOVE_STAGES, STAGE_WORDS, isMoveStage, shortDay, type IntroRec, type MoveStage, type PipelineRec } from "@/lib/pipeline";
 import { COMPANY_PRICE } from "@/lib/tableFields";
 import { useToast } from "../../../../ui/shared";
 import { useLayer, useUi } from "../../../ui";
@@ -34,6 +34,8 @@ import { useApp } from "../../../shell/pages";
 import { unlockFreeWords } from "../../../display";
 import { loadPipeline, pipelineAct, usePipeline } from "../../../pipelineStore";
 import { usePlans } from "../../../network/useWays";
+import { stepTitle } from "../../dealState";
+import { RECORDS_MAX, useRecords } from "../../recordStore";
 import { COL_NONE, FILTERS, paperSoon, proposalsSoon, SORTS, colOf, dropStage, dueCounts, dueSummaryWords, lateFirst, memberToday, nextOf, passes, sortDeals, toWords, wayLine, wayOf, closedWords, type ColKey, type FilterKey, type RouteHint, type SortKey } from "../../../pipeline/model";
 import { DealDrawer } from "../../../pipeline/DealDrawer";
 import { AddDeal, AddFromList } from "../../../pipeline/AddDeal";
@@ -105,6 +107,9 @@ export function Ui3Pipeline() {
 
   // One "today" for the summary and every card: the member's own calendar day (lib/localDay.ts), never the server's UTC day.
   const today = memberToday();
+  // Every open deal's one next step, in the company record's words (lib/company/record.ts): the same as Home and the company page.
+  const recs = useRecords(useMemo(() => (view?.entries ?? []).filter((r) => isOpen(r.stage) && r.name !== null).map((r) => r.company).slice(0, RECORDS_MAX), [view]));
+  const nextUp = (r: PipelineRec) => ((n) => ({ ...n, title: stepTitle(r, recs.get(r.company), n.title) }))(nextOf(r, today));
   const deals = useMemo(() => view?.entries ?? [], [view]);
   const shown = useMemo(() => sortDeals(deals.filter((r) => passes(filter, r, today, routes.get(r.company))), sort), [deals, filter, sort, today, routes]);
   const cur = panel?.kind === "deal" ? deals.find((r) => r.id === panel.id) ?? null : null;
@@ -211,7 +216,7 @@ export function Ui3Pipeline() {
   const noMatch = mode !== "intros" && !first && filter !== "all" && !shown.length;
 
   const card = (r: PipelineRec) => {
-    const n = nextOf(r, today);
+    const n = nextUp(r);
     const lock = r.name === null;
     const i = c.byId.get(r.company);
     const closed = closedWords(r.stage);
@@ -399,7 +404,7 @@ export function Ui3Pipeline() {
           </span>
         </div>
         {shown.map((r) => {
-          const n = nextOf(r, today);
+          const n = nextUp(r);
           return (
             <div key={r.id} className="m-tr" role="row" onClick={() => setPanel({ kind: "deal", id: r.id })}>
               <span role="cell" onClick={(e) => e.stopPropagation()}>
@@ -568,7 +573,7 @@ export function Ui3Pipeline() {
       {hot.length > 0 && (
         <div className="pl-today" role="group" aria-label="Your next moves">
           {hot.slice(0, 3).map((r) => {
-            const n = nextOf(r, today);
+            const n = nextUp(r);
             return (
               <button key={r.id} type="button" className="pl-tmove" title={`${n.title}: ${r.name ?? "Locked company"}`} aria-label={`${n.title}: ${r.name ?? "the locked company"}${n.due ? `, ${n.due}` : ""}`} onClick={() => setPanel({ kind: "deal", id: r.id })}>
                 <CoMark i={c.byId.get(r.company) ?? null} name={r.name ?? "Locked company"} s={34} />

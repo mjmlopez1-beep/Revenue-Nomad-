@@ -118,13 +118,14 @@ const quiet = (x: Person) => x.tie === "Established" || x.tie === "Dormant";
 
 /**
  * One action a person, by the situation. Someone who decides there is never asked for an intro to
- * themself: Discuss opportunity where there is demand, else Reconnect (acceptance F19).
+ * themself. The one set of words: "Ask Dana" for an intro, "Write to Ana" for a note.
  */
 function actionOf(x: Person): Act {
-  if (x.dm) return x.demand ? { k: "discuss", l: "Discuss opportunity", ic: "cal" } : { k: "reconnect", l: "Reconnect", ic: "cal" };
-  if (quiet(x)) return { k: "reconnect", l: "Reconnect", ic: "cal" };
-  if (x.demand) return { k: "intro", l: "Request an intro", ic: "send" };
-  return { k: "reconnect", l: "Reconnect", ic: "cal" };
+  const who = x.p.name.trim().split(/\s+/)[0] || "them";
+  const write: Act = { k: "reconnect", l: `Write to ${who}`, ic: "send" };
+  if (x.dm) return x.demand ? { ...write, k: "discuss" } : write;
+  if (quiet(x)) return write;
+  return x.demand ? { k: "intro", l: `Ask ${who}`, ic: "send" } : write;
 }
 
 /**
@@ -567,8 +568,8 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
                                 label={`More for ${x.p.name}`}
                                 title={x.p.name}
                                 items={[
-                                  ...(a.k !== "reconnect" ? [{ icon: "cal" as IconName, label: "Reconnect", sub: "A drafted catch-up note", disabled: !x.i || x.i.c.hidden, onClick: () => act(x, { k: "reconnect", l: "Reconnect", ic: "cal" }) }] : []),
-                                  ...(a.k !== "intro" && x.demand && !x.dm ? [{ icon: "send" as IconName, label: "Request an intro", sub: "A drafted ask in your voice", disabled: !x.i || x.i.c.hidden, onClick: () => act(x, { k: "intro", l: "Request an intro", ic: "send" }) }] : []),
+                                  ...(a.k !== "reconnect" ? [{ icon: "cal" as IconName, label: `Write to ${x.p.name.trim().split(/\s+/)[0]}`, sub: "A drafted catch-up note", disabled: !x.i || x.i.c.hidden, onClick: () => act(x, { k: "reconnect", l: "Write", ic: "send" }) }] : []),
+                                  ...(a.k !== "intro" && x.demand && !x.dm ? [{ icon: "send" as IconName, label: `Ask ${x.p.name.trim().split(/\s+/)[0]}`, sub: "A drafted ask in your voice", disabled: !x.i || x.i.c.hidden, onClick: () => act(x, { k: "intro", l: "Ask", ic: "send" }) }] : []),
                                   ...(x.i ? [{ icon: "building" as IconName, label: "Open company", sub: "Fit, need, who you know", onClick: () => c.openCompany(x.i!.c.id) }] : []),
                                   ...(x.i && !x.i.c.hidden ? [{ icon: "route" as IconName, label: "Find my warmest introduction", sub: "Every way in there", onClick: () => (setWarmFocus(x.i!.c.id), c.openPage("warm")) }] : []),
                                   {
@@ -653,7 +654,7 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
                               {x.p.last && x.p.lastKind ? ` ${x.p.lastKind === "Meeting" ? "Last met" : x.p.lastKind === "Email" ? "Last emailed" : "Last message"} ${(agoWords(x.p.last) ?? "").toLowerCase()}.` : ""}
                             </span>
                           </p>
-                          <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => act(x, { k: "reconnect", l: "Reconnect", ic: "cal" })}>
+                          <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => act(x, { k: "reconnect", l: "Write", ic: "send" })}>
                             <Ic n="cal" />
                             Reconnect
                           </button>

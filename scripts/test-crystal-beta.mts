@@ -150,7 +150,7 @@ check("noPathSteps labels: Website and LinkedIn: their people", steps.site?.labe
 
 /* ---------- copy rules ---------- */
 console.log("\nCopy rules");
-const lede = /Companies that fit your ideal client profile, where signals show they may be planning or ready for their next fractional hire\./.test(crystal);
+const lede = /Your ideal clients who may need you soon\./.test(crystal);
 check("Crystal Ball's line under the header, as the owner asked", lede);
 const strings = (s: string) => [...s.matchAll(/>([^<>{}\n]{4,})</g)].map((m) => m[1]).concat([...s.matchAll(/"([^"\n]{12,})"/g)].map((m) => m[1]));
 const noComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "");

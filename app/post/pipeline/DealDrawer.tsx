@@ -95,7 +95,7 @@ export function DealDrawer({
     lock
       ? { t: `Open the company · ${ui.me.proOpens && ui.me.proOpens.left > 0 ? "free" : `${COMPANY_PRICE} credits`}`, go: onUnlock }
       : r.stage === "reach"
-        ? { t: (record ? stepWords(record, r) : dealStep(r)) ?? "Write your note", go: () => (i && !i.c.hidden ? setNoting(true) : (setCompanyIntent(r.company, "draft"), c.openCompany(r.company))) }
+        ? { t: (record ? stepWords(record, r) : dealStep(r)) ?? "Write a note", go: () => (i && !i.c.hidden ? setNoting(true) : (setCompanyIntent(r.company, "draft"), c.openCompany(r.company))) }
         : r.stage === "won"
           ? { t: r.seat ? "See the terms" : "Add the terms and your seat", go: onWin, volt: !r.seat }
           : r.paper?.tone === "you"
@@ -103,7 +103,7 @@ export function DealDrawer({
             : (r.stage === "meeting" || (soon && r.stage === "proposal")) && !r.paper && !noPaper
               ? { t: soon ? "Send your contract" : "Start a proposal", go: openPaper }
               : followable
-                ? { t: "Draft a follow-up", go: () => setDrafting(true) }
+                ? { t: (record ? stepWords(record, r) : dealStep(r)) ?? "Follow up", go: () => setDrafting(true) }
                 : null;
   return (
     <aside className="pl2-drawer" aria-label={lock ? "Locked company" : `The deal with ${label}`}>

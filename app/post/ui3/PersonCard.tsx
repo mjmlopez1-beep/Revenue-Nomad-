@@ -518,7 +518,7 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
         {note && (
           <button type="button" className={`m-btn m-btn-sm ${card.acts.message === "merlin" ? "m-btn-secondary" : "m-btn-primary"}`} onClick={live ? () => setStep(true) : draftIt} title="Opens a drafted note in your voice. Nothing goes out until you send it.">
             <Ic n="send" />
-            {(live && dealStep(deal)) || "Draft a note"}
+            {(live && dealStep(deal)) || (first ? `Write to ${first}` : "Write a note")}
           </button>
         )}
         {!live && (
@@ -648,8 +648,8 @@ export function DraftBtn({ r, className = "", children, open: shown, onClose }: 
         type="button"
         className={className}
         disabled={!n}
-        aria-label={n ? `Draft a note to ${card.label}` : "Draft a note"}
-        title={n ? `Draft a note to ${card.label} in your voice. Nothing goes out until you send it.` : "Nobody named here yet to write to. Open the company to see who decides."}
+        aria-label={n ? `Write to ${card.label}` : "Write a note"}
+        title={n ? `A note to ${card.label} in your voice. Nothing goes out until you send it.` : "Nobody named here yet to write to. Open the company to see who decides."}
         onClick={(e) => (e.stopPropagation(), setOpen(true))}
       >
         {children}

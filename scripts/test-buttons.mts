@@ -198,7 +198,7 @@ if (BROWSER) {
         const { ctx, page } = await open("m_pro", "/?t=people");
         await page.locator(".tp-pcard-open, .ppl-name, button.wb-name, td button").filter({ visible: true }).first().click();
         await settle(page);
-        const draft = btn(page, /^Draft a note/).first();
+        const draft = btn(page, /^(Write a note|Write to )/).first();
         const has = (await draft.count()) > 0;
         if (has) {
           await draft.click();

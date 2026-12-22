@@ -507,7 +507,7 @@ function TopMatch({ r, seed, of, off, cmp, setCmp, radar, fn, t, past = true }: 
           <p className="mv-t">{move}</p>
           <button type="button" className="m-btn m-btn-primary" onClick={() => (warm ? (setWarmFocus(i.c.id, true), c.openPage("warm")) : c.openCompany(i.c.id))}>
             <Ic n="send" />
-            {warm ? "Request an intro" : "Explore opportunity"}
+            {warm ? "Ask for an intro" : "See the company"}
             <Ic n="arrow" />
           </button>
         </aside>
