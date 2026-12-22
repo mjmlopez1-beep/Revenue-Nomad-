@@ -5,7 +5,7 @@
  *
  * One made-up state shaped like production and one web process. Everyone opens Companies for the first time since the start, then
  * pages, chips and searches, while another member follows a company every second and writes a fact every ten. Prints each ask's
- * p50 and p95, its size as an iPhone gets it (gzip), and the web thread's CPU. `--off`: RN_LIST_INDEX=off, the way before. `--no-ahead`: RN_LIST_AHEAD=off, lists worked out only when asked for.
+ * p50 and p95, its size as an iPhone gets it (gzip), and the web thread's CPU. `--off`: RN_LIST_INDEX=off, the way before.
  * `--cold`: nobody was here lately, so the start has nobody's lists ready.
  * `--trials`: the members on Free have never had a trial, so their first page starts it (lib/table.ts billingVisit): once in a member's life,
  *   never after a restart. Without it their trial is over, as it is for a member on Free who comes back.
@@ -39,7 +39,7 @@ for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(RN_
 }
 const p = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT), "-H", "127.0.0.1"], {
   cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], detached: true,
-  env: { ...env, ...W.env(BASE), RN_DATA_DIR: W.dataDir, NODE_ENV: "production", RN_LEADERS: "off", RN_ABOUT: "off", RN_SLOW_SECTION_MS: "150", NODE_OPTIONS: "--max-old-space-size=3072 --max-semi-space-size=64", ...(args.includes("--off") ? { RN_LIST_INDEX: "off" } : {}), ...(args.includes("--no-ahead") ? { RN_LIST_AHEAD: "off" } : {}) },
+  env: { ...env, ...W.env(BASE), RN_DATA_DIR: W.dataDir, NODE_ENV: "production", RN_LEADERS: "off", RN_ABOUT: "off", RN_SLOW_SECTION_MS: "150", NODE_OPTIONS: "--max-old-space-size=3072 --max-semi-space-size=64", ...(args.includes("--off") ? { RN_LIST_INDEX: "off" } : {}) },
 });
 let log = "";
 p.stdout?.on("data", (d) => (log += d));

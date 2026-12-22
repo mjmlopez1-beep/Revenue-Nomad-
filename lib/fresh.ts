@@ -23,9 +23,6 @@ let latest = 0;
 
 /** The last commit that changed something a page of someone else could show. */
 let loud = 0;
-/** Told of each such commit (lib/targetsPage.ts works recent members' lists out again before they ask). Must not throw or wait. */
-let told: (() => void) | null = null;
-export const onLoudCommit = (f: typeof told): void => void (told = f);
 /**
  * lib/table.ts: commit `version` landed now. `silent`: it changed nothing any member's page shows but the one who made it
  * (a visit counted, a job's own notes: lib/table.ts SILENT), so no kept answer is old for it. Whoever made it
@@ -35,7 +32,6 @@ export function noteCommit(version: number, at = Date.now(), silent = false): vo
   commitAt.set(version, at);
   latest = Math.max(latest, version);
   if (!silent) loud = Math.max(loud, version);
-  if (!silent) told?.();
   if (commitAt.size > KEEP_COMMITS) commitAt.delete(commitAt.keys().next().value!);
 }
 

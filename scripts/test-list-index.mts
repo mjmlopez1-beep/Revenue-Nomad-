@@ -380,18 +380,5 @@ async function change(): Promise<void> {
   check("and whoever asked last is among them", TP.targetsStats().made === s0);
   delete process.env.RN_LIST_MB;
 }
-/* ---------- worked out ahead ---------- */
-{
-  const all = TM.targetsAsk({ tab: "all" });
-  for (const m of W.ACTIVE) await TP.targetsPage(m.token, all);
-  await change(), await change(), await change();
-  // Up to 20 s here for a slow machine; what it takes on the built app is scripts/bench-lists.mts.
-  const made0 = TP.targetsStats().made;
-  for (let k = 0; k < 40 && TP.targetsStats().made < made0 + W.ACTIVE.length; k++) await new Promise((r) => setTimeout(r, 500));
-  const s0 = TP.targetsStats();
-  for (const m of W.ACTIVE) await TP.targetsPage(m.token, all);
-  const s1 = TP.targetsStats();
-  check("after somebody's change, everyone looking has new lists before they ask again", s1.made === s0.made && s1.kept - s0.kept >= 25, [s0, s1]);
-}
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

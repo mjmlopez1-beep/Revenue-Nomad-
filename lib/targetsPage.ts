@@ -24,7 +24,7 @@ import { packCompany, packedOwn } from "./viewWire";
 import type { CompanyRec, Me, View } from "./tableTypes";
 import type { WarmRow } from "./paths/types";
 import { heavyLoad, lastWrite } from "./readShare";
-import { onLoudCommit, forcedVersion, mayServe } from "./fresh";
+import {forcedVersion, mayServe } from "./fresh";
 import { listAsk, listBytes, memberList, waysBytes, rowAt, type ListInput, type MemberList } from "./list/targets";
 import { inTurn } from "./radar/steps";
 import { viewLoad } from "./viewQueue";
@@ -258,58 +258,26 @@ async function listsOf(token: string, member: string, nowMs: number): Promise<Li
 /** A member's ways in are worked out again behind the page at most this often: about a fifth of a second of the thread each. */
 const WAYS_AGAIN_MS = 60_000;
 /** The members whose lists are worked out again behind the page, one at a time, when no page is being drawn: whether their ways in are too. */
-const behind = new Map<string, { token: string; ways: boolean; soon?: boolean }>();
+const behind = new Map<string, { token: string; ways: boolean }>();
 let running = false;
 /** Who asked for a page of Companies last, newest at the end. */
 const asked = new Map<string, { token: string; at: number }>();
-/**
- * Somebody's change reaches everyone's lists, which may be served as they were for STALE_MS (lib/fresh.ts). The lists of those
- * looking at Companies now are worked out again within it, one after another, so that they do not all wait together after it.
- */
-const LOOKING_MS = 60_000;
-const LOOKING_MAX = 40;
-const SOON_MS = 250;
-/** Changes landing one after another share a round, and rounds start at most this often. */
-const ROUND_MS = 1_500;
-let round: ReturnType<typeof setTimeout> | null = null;
-/** By the clock that never steps (performance.now). */
-let roundAt = -ROUND_MS;
-onLoudCommit(() => {
-  if (round || !asked.size || !indexOn() || process.env.RN_LIST_AHEAD === "off") return;
-  round = setTimeout(() => {
-    round = null;
-    roundAt = performance.now();
-    const now = Date.now();
-    const looking = [...asked].filter(([, a]) => now - a.at < LOOKING_MS).reverse().slice(0, LOOKING_MAX);
-    for (const [member, a] of looking) {
-      const k = lists.get(member);
-      if (!k || k.version === stateVersion() || tableHolds(member, k.version)) continue;
-      behind.set(member, { token: a.token, ways: !!behind.get(member)?.ways, soon: true });
-    }
-    if (behind.size && !running) void runBehind();
-  }, Math.max(SOON_MS, roundAt + ROUND_MS - performance.now()));
-  round.unref?.();
-});
 function refreshLater(token: string, member: string, ways: boolean): void {
-  behind.set(member, { token, ways: ways || !!behind.get(member)?.ways, soon: behind.get(member)?.soon });
+  behind.set(member, { token, ways: ways || !!behind.get(member)?.ways });
   if (!running) void runBehind();
 }
 async function runBehind(): Promise<void> {
   running = true;
   try {
     for (;;) {
-      const soon = [...behind].find(([, b]) => b.soon);
-      const next = soon ?? behind.entries().next().value;
+      const next = behind.entries().next().value;
       if (!next) return;
       const [member, x] = next;
-      // Those looking now do not wait for a quiet moment, and their lists come before anyone's ways in.
-      for (let i = 0; i < 100 && !x.soon && ![...behind.values()].some((b) => b.soon) && heavyLoad() + viewLoad() > 0; i++) await new Promise((r) => setTimeout(r, 100));
-      if (!x.soon && [...behind.values()].some((b) => b.soon)) continue;
+      for (let i = 0; i < 100 && heavyLoad() + viewLoad() > 0; i++) await new Promise((r) => setTimeout(r, 100));
       behind.delete(member);
-      if (x.soon && x.ways) behind.set(member, { token: x.token, ways: true });
       try {
         const nowMs = Date.now();
-        if (x.ways && !x.soon) {
+        if (x.ways) {
           await waysNow(x.token, member, nowMs);
           // A deal their own email opened or moved (lib/pipelineActions.ts): read here, never in front of the page.
           if (lists.get(member)?.mail) await detectNow(member, nowMs);
