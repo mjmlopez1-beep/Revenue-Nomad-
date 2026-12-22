@@ -270,8 +270,9 @@ function LoopHome() {
             <ConfirmQueueCard />
           </Fold>
           {/* Your map (lib/grow.ts growTile): the fractionals the member knows, with Build your network, See your map and Find more. */}
-          <Fold name="map" title={mapHead ?? "Your map"} act={{ label: "See your map", go: () => c.openPage("warm") }}>
-            <GrowTile onHead={setMapHead} onlyNew />
+          {/* With no one in Your Fractional Network above, this row is where the member invites their first fractional. */}
+          <Fold name="map" title={mapHead ?? "Your map"} act={day && !day.network ? { label: "Invite a fractional", go: () => c.start.runJourney("invite") } : { label: "See your map", go: () => c.openPage("warm") }}>
+            <GrowTile onHead={setMapHead} onlyNew={!day || !!day.network} />
           </Fold>
           {hp.trialStarted && me.plan?.name === "trial" ? (
             <Fold name="trial-started" title={endLine(me.plan)}>
