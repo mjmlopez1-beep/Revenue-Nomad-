@@ -72,6 +72,23 @@ function ensureVersion(s: State): Version | null {
   return null;
 }
 
+/**
+ * After a start: whether the worker has built the answers of the members seen lately (a new build of the app reads none of
+ * the last one's). Asked by lib/warm.ts, which waits for it only so long.
+ */
+export async function builtOnce(): Promise<boolean> {
+  try {
+    const { loadSeed, loadState } = await import("../table");
+    const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+    if (!ensureVersion(s)) return false;
+    const { K, S } = await load();
+    const st = await withinTime(() => S.storeStats(K.schemaOf(seed)), 3_000);
+    return st.queued === 0 && st.kinds.some((k) => k.kind.startsWith("crystal."));
+  } catch {
+    return false;
+  }
+}
+
 /* ---------- asking for a build ---------- */
 const PRIORITY_NOW = 100;
 const PRIORITY_STALE = 50;
@@ -227,8 +244,22 @@ export function sameDays(a: DayRows, b: DayRows): "match" | "clock" | "mismatch"
  * What the alerts' watch reads of the whole-table pass (lib/notify/events.ts), worked out by the worker for exactly this
  * window and at least this state. Null: no worker took it in time, or anything failed; the pass runs here as before.
  */
-export async function watchFromView(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[]): Promise<RawSignal[] | null> {
-  if (!viewsServe()) return null;
+export const watchFromView = (seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[]): Promise<RawSignal[] | null> =>
+  viewsServe() ? askWatch(seed, s, sinceMs, nowMs, funding, "watch") : Promise.resolve(null);
+/** RN_VIEWS=shadow: the pass ran here and its signals are in use; the worker's answer for the same window is compared with them, afterwards. */
+export function shadowWatch(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[], live: readonly RawSignal[]): void {
+  if (!viewsShadow()) return;
+  void (async () => {
+    const got = await askWatch(seed, s, sinceMs, nowMs, funding, "watch.shadow.ask");
+    if (!got) return;
+    const { K } = await load();
+    // Built from a later commit (one landed in between), the worker may rightly hold more.
+    const mine = JSON.stringify(live.filter((x) => K.WATCHED.has(x.kind)));
+    const same = mine === JSON.stringify(got);
+    count(same ? "watch.shadow.match" : (await loadedNow()) === s ? "watch.shadow.mismatch" : "watch.shadow.newer");
+  })().catch(() => count("watch.shadow.down"));
+}
+async function askWatch(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[], name: string): Promise<RawSignal[] | null> {
   try {
     const want = ensureVersion(s);
     if (!want) return null;
@@ -251,10 +282,10 @@ export async function watchFromView(seed: Seed, s: State, sinceMs: number, nowMs
       if (!taken && Date.now() - t0 > t.askTakenMs) break;
     }
     void withinTime(() => S.dropAsk(id, K.WATCH, schema), 5_000).catch(() => undefined);
-    count(got ? "watch.hit" : "watch.miss.worker");
+    count(got ? `${name}.hit` : `${name}.miss.worker`);
     return got;
   } catch {
-    count("watch.miss.down");
+    count(`${name}.miss.down`);
     return null;
   }
 }

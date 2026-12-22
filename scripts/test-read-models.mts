@@ -24,7 +24,7 @@
  */
 import net from "node:net";
 import { spawn, type ChildProcess } from "node:child_process";
-import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import pg from "pg";
 
@@ -295,6 +295,11 @@ async function units() {
   for (let i = 0; i < 5; i++) await S_.enqueue([{ memberId: "a", kind: "unit", priority: 1, want: v1 }], schema);
   const [c1, c2] = await Promise.all([S_.claim("w1", 1, 60_000, schema), S_.claim("w2", 1, 60_000, schema)]);
   check("asked for six times: one row; two workers get different ones", c1.length === 1 && c2.length === 1 && c1[0].memberId !== c2[0].memberId && !(await S_.claim("w3", 5, 60_000, schema)).length);
+  await S_.enqueue([{ memberId: "s1", kind: "unit", priority: 1, want: v1, seen: "" }, { memberId: "s2", kind: "unit", priority: 1, want: v1, seen: "1:1:5" }, { memberId: "s3", kind: "unit", priority: 1, want: v1, seen: "1:1:5" }], schema);
+  for (const [memberId, forMs] of [["s1", 7], ["s2", 7], ["s3", 5]] as const) await S_.writeModel({ ...doc(1, 1, forMs), memberId, kind: "unit.x" }, schema);
+  const left = await S_.claim("w9", 5, 60_000, schema);
+  check("a look's ask that another worker answered since is done; one still as the look saw it is built", left.length === 1 && left[0].memberId === "s3", left.map((q) => q.memberId));
+  for (const id of ["s1", "s2", "s3"]) await S_.dropAsk(id, "unit", schema), await S_.dropAsk(id, "unit.x", schema);
   const qa = [c1[0], c2[0]].find((q) => q.memberId === "a")!;
   const wa = c1[0].memberId === "a" ? "w1" : "w2";
   await S_.enqueue([{ memberId: "a", kind: "unit", priority: 1, want: { line: 1, n: 5 } }], schema);
@@ -698,6 +703,21 @@ async function units() {
     const live = detectSignals(seed, s, at - 5 * DAY, at, funding).filter((x) => !x.reopen && !x.standing && kinds.has(x.kind));
     const got = await V.watchFromView(seed, s, at - 5 * DAY, at, funding);
     check(`the watch's signals from the worker are the pass's own (${live.length})`, live.length > 0 && JSON.stringify(got) === JSON.stringify(live), { got: got?.length });
+    {
+      // Shadow: the pass's own signals stay in use, and the worker's are compared with them.
+      process.env.RN_VIEWS = "shadow";
+      const c0 = M.metricsNow();
+      const at2 = Date.now();
+      const s2 = await T.loadState();
+      const live2 = detectSignals(seed, s2, at2 - 5 * DAY, at2, funding).filter((x) => !x.reopen && !x.standing);
+      check("shadow: the watch's signals are never taken from the worker", (await V.watchFromView(seed, s2, at2 - 5 * DAY, at2, funding)) === null);
+      V.shadowWatch(seed, s2, at2 - 5 * DAY, at2, funding, live2);
+      const n = (k: string) => (M.metricsNow()[k] ?? 0) - (c0[k] ?? 0);
+      check("shadow: the worker's signals compared, the same", (await until(() => n("watch.shadow.match") === 1, 20_000, 100)) && !n("watch.shadow.mismatch"), M.metricsNow());
+      V.shadowWatch(seed, s2, at2 - 5 * DAY, at2 + 1, funding, live2.slice(1));
+      check("and a difference is counted as one", await until(() => n("watch.shadow.mismatch") === 1, 20_000, 100), M.metricsNow());
+      process.env.RN_VIEWS = "1";
+    }
     // A failing build is tried again later, and never stops the others.
     await S_.enqueue([{ memberId: `${S_.SHARED}bad`, kind: K.WATCH, priority: 999, want: { line: 0, n: 0 }, args: null }], schema);
     await sleep(700);
@@ -855,6 +875,36 @@ async function http() {
     const list = free.rows ?? (free as { radar?: { rows: { id: string; name?: string }[] } }).radar?.rows ?? [];
     check("Free over HTTP: rows with no company named", list.length > 0 && !/Perfco \d+ Labs/.test(JSON.stringify(free)), list.length);
     check("the log lines carry counts only", /views worker: .*built \d+/.test(log) && /views web: .*hit \d+/.test(log) && !/views .*(mem_pf|c_pf|Perfco|@)/.test(log));
+    {
+      // The worker killed (kill -9) while members load: every page answers, from what was stored; it starts again and builds again.
+      const workerPid = () => {
+        for (const d of readdirSync("/proc")) {
+          if (!/^\d+$/.test(d)) continue;
+          try {
+            const e = readFileSync(`/proc/${d}/environ`, "utf8").split("\0");
+            if (e.includes("RN_ROLE=worker") && e.includes(`RN_WEB_PORT=${PORT}`) && readFileSync(`/proc/${d}/cmdline`, "utf8").startsWith("next-server")) return Number(d);
+          } catch {
+            /* gone */
+          }
+        }
+        return 0;
+      };
+      const pid = workerPid();
+      const ids = async (m: { token: string }) => (JSON.parse((await get(url, m.token)).body) as { rows?: { id: string }[] }).rows?.map((r) => r.id).join() ?? "";
+      const before = await ids(H.ACTIVE[2]);
+      if (pid) process.kill(pid, "SIGKILL");
+      const during = await Promise.all(H.ACTIVE.map((m) => get(url, m.token)));
+      check("the worker killed: every page answers", pid > 0 && during.every((r) => r.status === 200), { pid, statuses: during.map((r) => r.status) });
+      check("with the same companies as before", before.length > 0 && (await ids(H.ACTIVE[2])) === before);
+      const other = await until(() => ((p) => p > 0 && p !== pid)(workerPid()), 30_000, 200);
+      const built0 = [...log.matchAll(/views worker: .*?built (\d+)/g)].length;
+      const change = await fetch(`${base}/api/table`, { method: "POST", headers: { cookie: `rn_table=${H.ACTIVE[2].token}`, "content-type": "application/json", origin: base }, body: JSON.stringify({ action: { type: "addPerson", companyId: before.split(",")[0], engagementId: null, person: { name: "Made Afterkill", title: "VP Sales" } } }) });
+      const again = await until(async () => {
+        await get(url, H.ACTIVE[2].token);
+        return [...log.matchAll(/views worker: .*?built (\d+)/g)].length > built0;
+      }, 60_000, 500);
+      check("it starts again by itself, and builds again", other && change.status === 200 && again, { other, change: change.status, again });
+    }
     // The database dropped under both processes: pages answer as before.
     await admin.query(`DROP DATABASE IF EXISTS ${DBS[1]} WITH (FORCE)`);
     const all = await Promise.all(H.ACTIVE.map((m) => get(url, m.token)));

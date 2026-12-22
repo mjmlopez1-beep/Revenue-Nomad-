@@ -88,13 +88,12 @@ export interface ModelMeta {
   builtMs: number;
   readMs: number;
 }
+/** An answer as a look saw it. */
+export const seenOf = (m: Pick<ModelMeta, "version" | "forMs"> | null): string => (m ? `${m.version.line}:${m.version.n}:${m.forMs}` : "");
 /** Every stored answer of this schema, without its document: what the builder looks over for stale ones. */
-export async function modelMetas(schema: string): Promise<{ metas: ModelMeta[]; asOf: string }> {
-  const pool = await db();
-  // Postgres's own clock, before the look: a model stored after it was not seen by this look (enqueue `asOf`).
-  const asOf = (await pool.query<{ at: string }>(`SELECT now()::text AS at`)).rows[0].at;
-  const r = await pool.query(`SELECT member_id, kind, line, n, own, for_ms, built_at, read_at FROM read_models WHERE schema = $1 AND member_id NOT LIKE '~%'`, [schema]);
-  return { asOf, metas: r.rows.map((x) => ({ memberId: x.member_id, kind: x.kind, version: { line: Number(x.line), n: Number(x.n) }, own: x.own, forMs: Number(x.for_ms), builtMs: +x.built_at, readMs: x.read_at ? +x.read_at : 0 })) };
+export async function modelMetas(schema: string): Promise<ModelMeta[]> {
+  const r = await (await db()).query(`SELECT member_id, kind, line, n, own, for_ms, built_at, read_at FROM read_models WHERE schema = $1 AND member_id NOT LIKE '~%'`, [schema]);
+  return r.rows.map((x) => ({ memberId: x.member_id, kind: x.kind, version: { line: Number(x.line), n: Number(x.n) }, own: x.own, forMs: Number(x.for_ms), builtMs: +x.built_at, readMs: x.read_at ? +x.read_at : 0 }));
 }
 
 /** Members whose answers were read lately: they are on the site now, whichever web process answered them. */
@@ -104,32 +103,31 @@ export async function touchRead(memberIds: string[], schema: string): Promise<vo
 
 /**
  * Ask for an answer. Asked again before it is built: one row, the higher priority, the newer version (which alone means it
- * must be built again). `asOf` (a look's): an answer another worker stored since is left out, so two workers looking at
- * once never build one twice.
+ * must be built again). `seen` (a look's): the answer it judged (seenOf, "" for none). Once the store holds another, the
+ * ask is done (claim), so two workers looking at the same moment never build one twice, whenever each one's write lands.
  */
-export async function enqueue(rows: { memberId: string; kind: string; priority: number; want: Version; args?: unknown }[], schema: string, asOf: string | null = null): Promise<void> {
+export async function enqueue(rows: { memberId: string; kind: string; priority: number; want: Version; args?: unknown; seen?: string }[], schema: string): Promise<void> {
   if (!rows.length) return;
   await (await db()).query(
-    `INSERT INTO read_model_queue AS q (member_id, kind, schema, priority, line, n, args, asked_at)
-     SELECT u.m, u.k, $1, u.p, u.l, u.n, u.a::json, COALESCE($8::timestamptz, now()) FROM unnest($2::text[], $3::text[], $4::int[], $5::bigint[], $6::bigint[], $7::text[]) AS u(m, k, p, l, n, a)
-     WHERE $8::timestamptz IS NULL OR NOT EXISTS (SELECT 1 FROM read_models b WHERE b.schema = $1 AND b.member_id = u.m AND b.built_at >= $8::timestamptz)
+    `INSERT INTO read_model_queue AS q (member_id, kind, schema, priority, line, n, args, seen)
+     SELECT u.m, u.k, $1, u.p, u.l, u.n, u.a::json, u.s FROM unnest($2::text[], $3::text[], $4::int[], $5::bigint[], $6::bigint[], $7::text[], $8::text[]) AS u(m, k, p, l, n, a, s)
      ON CONFLICT (member_id, kind, schema) DO UPDATE
-       SET priority = GREATEST(q.priority, EXCLUDED.priority), asks = q.asks + CASE WHEN (EXCLUDED.line, EXCLUDED.n) > (q.line, q.n) THEN 1 ELSE 0 END,
+       SET priority = GREATEST(q.priority, EXCLUDED.priority), seen = CASE WHEN EXCLUDED.seen IS NULL THEN NULL ELSE q.seen END, asks = q.asks + CASE WHEN (EXCLUDED.line, EXCLUDED.n) > (q.line, q.n) THEN 1 ELSE 0 END,
            line = CASE WHEN (EXCLUDED.line, EXCLUDED.n) > (q.line, q.n) THEN EXCLUDED.line ELSE q.line END,
            n = CASE WHEN (EXCLUDED.line, EXCLUDED.n) > (q.line, q.n) THEN EXCLUDED.n ELSE q.n END,
            args = COALESCE(EXCLUDED.args, q.args)`,
-    [schema, rows.map((r) => r.memberId), rows.map((r) => r.kind), rows.map((r) => r.priority), rows.map((r) => r.want.line), rows.map((r) => r.want.n), rows.map((r) => (r.args === undefined ? null : JSON.stringify(r.args))), asOf],
+    [schema, rows.map((r) => r.memberId), rows.map((r) => r.kind), rows.map((r) => r.priority), rows.map((r) => r.want.line), rows.map((r) => r.want.n), rows.map((r) => (r.args === undefined ? null : JSON.stringify(r.args))), rows.map((r) => r.seen ?? null)],
   );
 }
 
 /** Take up to `limit` answers to build, highest priority first, then longest waiting. Another worker never gets the same one while the lease holds. */
 export async function claim(worker: string, limit: number, leaseMs: number, schema: string): Promise<QueueRow[]> {
   const pool = await db();
-  // Built since it was asked for, at the version it asked for (two workers that looked at the same moment): done already.
+  // Queued by a look that judged an answer the store has replaced since (two workers that looked at the same moment): done already.
   await pool.query(
     `DELETE FROM read_model_queue q USING read_models m
      WHERE q.schema = $1 AND q.lease_by IS NULL AND m.schema = q.schema AND m.member_id = q.member_id AND m.kind LIKE q.kind || '.%'
-       AND m.built_at >= q.asked_at AND (m.line, m.n) >= (q.line, q.n)`,
+       AND q.seen IS NOT NULL AND m.line || ':' || m.n || ':' || m.for_ms <> q.seen AND (m.line, m.n) >= (q.line, q.n)`,
     [schema],
   );
   const r = await pool.query(

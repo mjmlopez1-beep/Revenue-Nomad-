@@ -213,13 +213,28 @@ export async function fetchView(etag?: string | null): Promise<ViewResult> {
 }
 
 /**
+ * A read of a page's first data. A server that is busy or has just started answers 503 with Retry-After: the page keeps
+ * its loading screen and asks again, for up to a minute, instead of drawing an empty page. Any other answer comes back.
+ */
+export async function calmFetch(url: string, init: RequestInit = {}, forMs = 60_000): Promise<Response> {
+  const until = Date.now() + forMs;
+  for (;;) {
+    const r = await fetch(url, init);
+    const wait = Number(r.headers.get("retry-after"));
+    if (r.status !== 503 || !Number.isFinite(wait) || wait <= 0 || wait > 30 || Date.now() + wait * 1000 > until || init.signal?.aborted) return r;
+    // Spread out, so everyone told to come back does not come back at once.
+    await new Promise((go) => setTimeout(go, wait * 1000 * (0.75 + Math.random() / 2)));
+  }
+}
+
+/**
  * GET /api/table?today=1 (TodayView in lib/viewWire.ts): what Today draws before the full view,
  * its companies' empty cells put back. `since`: the previous visit (ISO), for the "Since Tuesday"
  * counts. Null on any answer without it (signed out, busy, offline): Today then waits for the view.
  */
 export async function fetchToday(since?: string | null): Promise<TodayView | null> {
   try {
-    const r = await fetch(`/api/table?today=1${since ? `&since=${encodeURIComponent(since)}` : ""}`, { cache: "no-store" });
+    const r = await calmFetch(`/api/table?today=1${since ? `&since=${encodeURIComponent(since)}` : ""}`, { cache: "no-store" });
     const j = (await r.json().catch(() => null)) as TodayView | null;
     if (!r.ok || !j?.me || !j.radar) return null;
     j.companies = (j.companies ?? []).map(unpackCompany);
@@ -253,7 +268,7 @@ export async function fetchFirst(search: string): Promise<FirstResult | null> {
       const since = localStorage.getItem("tp_last_visit");
       if (since) q.set("since", since);
     } catch {}
-    const r = await fetch(`/api/table?${q}`, { cache: "no-store" });
+    const r = await calmFetch(`/api/table?${q}`, { cache: "no-store" });
     const j = (await r.json().catch(() => null)) as { today?: TodayView; view?: View; first?: FirstList; stats?: View["stats"]; me?: null } | null;
     if (!r.ok || !j) return null;
     if (j.stats && j.me === null) {

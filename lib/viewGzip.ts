@@ -18,7 +18,7 @@
 import { createHash } from "crypto";
 import { promisify } from "util";
 import { constants as zc, crc32, deflateRaw } from "zlib";
-import type { View } from "./tableTypes";
+import type { CompanyRec, View } from "./tableTypes";
 import { keptOf, withoutVersion, type Kept } from "./viewBytes";
 import { packedViewEnds } from "./viewWire";
 
@@ -117,32 +117,7 @@ export async function packedViewGzip(v: View, wait: () => Promise<void> | void):
   const [before, after] = packedViewEnds(v);
   const version = v.version ?? "";
   const tag = createHash("sha1").update(withoutVersion(before, version), "utf8");
-  const out: Block[] = [];
-  let run: Kept[] = [];
-  let making: Promise<Block>[] = [];
-  const flush = async (all: boolean) => {
-    if (making.length < AT_ONCE && !all) return;
-    out.push(...(await Promise.all(making)));
-    making = [];
-  };
-  let n = 0;
-  let blocksSoFar = 0;
-  let t = performance.now();
-  for (const c of v.companies) {
-    const k = keptOf(c);
-    run.push(k);
-    if ((++n & 31) === 0 && performance.now() - t > 8) {
-      await wait();
-      t = performance.now();
-    }
-    if (k.hash[0] * 256 + k.hash[1] < 65536 / BLOCK_RECORDS || run.length >= BLOCK_MAX) {
-      making.push(blockOf(run, blocksSoFar++ === 0));
-      run = [];
-      await flush(false);
-    }
-  }
-  if (run.length) making.push(blockOf(run, blocksSoFar++ === 0));
-  await flush(true);
+  const out = await blocksOf(v.companies, wait);
   const [head, tail] = await Promise.all([compressed(Buffer.from(before, "utf8"), 6), compressed(Buffer.from(after, "utf8"), 6)]);
   let crc = head.crc;
   let length = head.length;
@@ -167,4 +142,35 @@ export async function packedViewGzip(v: View, wait: () => Promise<void> | void):
     at += x.length;
   }
   return { body, etag: `"z1-${tag.digest("base64url")}"`, length };
+}
+
+/** The blocks of these records in this order, compressed or found. Also called at start for the shared parts (lib/warm.ts). */
+export async function blocksOf(companies: readonly CompanyRec[], wait: () => Promise<void> | void): Promise<Block[]> {
+  const out: Block[] = [];
+  let run: Kept[] = [];
+  let making: Promise<Block>[] = [];
+  const flush = async (all: boolean) => {
+    if (making.length < AT_ONCE && !all) return;
+    out.push(...(await Promise.all(making)));
+    making = [];
+  };
+  let n = 0;
+  let blocksSoFar = 0;
+  let t = performance.now();
+  for (const c of companies) {
+    const k = keptOf(c);
+    run.push(k);
+    if ((++n & 31) === 0 && performance.now() - t > 8) {
+      await wait();
+      t = performance.now();
+    }
+    if (k.hash[0] * 256 + k.hash[1] < 65536 / BLOCK_RECORDS || run.length >= BLOCK_MAX) {
+      making.push(blockOf(run, blocksSoFar++ === 0));
+      run = [];
+      await flush(false);
+    }
+  }
+  if (run.length) making.push(blockOf(run, blocksSoFar++ === 0));
+  await flush(true);
+  return out;
 }

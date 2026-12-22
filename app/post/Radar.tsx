@@ -36,7 +36,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import type { Me } from "@/lib/tableTypes";
 import { FUNCTIONS, RN_INDUSTRIES } from "@/lib/tableFields";
 import { YOUR_FEATURE, FEATURE_NAME, freshCount, rangeLabel, yourFeature, type RadarRange, type RadarView } from "@/lib/radar/types";
-import { IconChevron, IconX, post, errorText } from "../ui/shared";
+import { IconChevron, IconX, calmFetch, post, errorText } from "../ui/shared";
 import { isOpenRole, type CoInfo, type Row } from "./model";
 import { useUi, SecondaryCtx } from "./ui";
 import { DataTable, type SignalRows } from "./Tables";
@@ -100,7 +100,7 @@ export function useRadarDay(active: boolean, day: string | null, range: RadarRan
   const load = useCallback(async () => {
     const n = ++want.current;
     try {
-      const r = await fetch(`/api/table?radar=1&range=${range ?? "auto"}${day ? `&day=${encodeURIComponent(day)}` : ""}`, { cache: "no-store" });
+      const r = await calmFetch(`/api/table?radar=1&range=${range ?? "auto"}${day ? `&day=${encodeURIComponent(day)}` : ""}`, { cache: "no-store" });
       const j = await r.json().catch(() => null);
       if (n !== want.current) return;
       if (!r.ok || !j) return setFailed(errorText(r.status, j?.error, `${YOUR_FEATURE} didn't load. Try again.`));

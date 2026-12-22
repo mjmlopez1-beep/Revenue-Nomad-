@@ -21,8 +21,8 @@ each with a production default, are in `lib/views/env.ts`.
 2. `RN_VIEWS=shadow`. Watch `views web:` lines for a day: `shadow.mismatch` must stay at 0.
 3. `RN_VIEWS=1`.
 
-To turn it off, remove `RN_VIEWS`. The tables can stay: a later start never uses an answer from before it. (Once on, the
-state keeps counting its commits with the switch off, a few bytes a commit, so that this holds.)
+To turn it off, remove `RN_VIEWS`. The first change after that takes the version out of the state, and nothing is counted
+or written any more. The tables can stay: turned on again, the state starts a new line, and no answer from before is used.
 
 ## What is stored
 
@@ -81,7 +81,7 @@ worker, answers age out in 25 minutes and the live path takes over. Nothing here
 
 One line a minute from each process: `views web: crystal.range.hit 120, crystal.range.stale 4, age p50 ...` and
 `views worker: built 50, passes p50 ..., build.crystal p50 ..., queue.length ...`. In shadow: `shadow.match`,
-`shadow.clock` (the same signals; only a score or an age in words moved between the two moments) and `shadow.mismatch`,
+`watch.shadow.match` for the watch's signals, `shadow.clock` (the same signals; only a score or an age in words moved between the two moments) and `shadow.mismatch`,
 which should stay at 0.
 
 Checks: `scripts/test-read-models.mts`. Timings: `scripts/bench-read-models.mts`.

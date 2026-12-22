@@ -3855,16 +3855,35 @@ const CLAIM_KEEP = 30 * DAY;
 /** Field keys any record can have (values under other keys are ignored). */
 const FIELD_KEYS = new Set(ALL_FIELDS.map((x) => x.f.key));
 
+/**
+ * The credit lines to look through for one member's: their own, in order, on a served state (sorted by member once per
+ * ledger, where each of a dozen questions about one member read every line of everyone's), else all of them. Callers
+ * still ask each line whose it is. Read only.
+ */
+const linesKept = new WeakMap<object, Map<string, LedgerEntry[]>>();
+function linesOf(s: State, memberId: string): readonly LedgerEntry[] {
+  if (!served(s)) return peek(s.ledger);
+  let m = linesKept.get(s.ledger);
+  if (!m) {
+    linesKept.set(s.ledger, (m = new Map()));
+    for (const l of s.ledger) {
+      const mine = m.get(l.memberId);
+      if (mine) mine.push(l);
+      else m.set(l.memberId, [l]);
+    }
+  }
+  return m.get(memberId) ?? [];
+}
 export function balance(s: State, memberId: string): number {
   let b = STARTER_CREDITS;
   // peek: inside a change, every line read through the draft would be a draft of its own (lib/cow.ts). Read only.
-  for (const e of peek(s.ledger)) if (e.memberId === memberId) b += e.delta;
+  for (const e of linesOf(s, memberId)) if (e.memberId === memberId) b += e.delta;
   return b;
 }
 
 /** Credits earned in the rolling 24 hours before `nowMs`, and when earning reopens if at the cap. */
 function earning(s: State, memberId: string, nowMs: number): { earned: number; resetsAt: string | null } {
-  const recent = peek(s.ledger)
+  const recent = linesOf(s, memberId)
     .filter((l) => l.memberId === memberId && l.delta > 0 && EARNING.has(l.reason) && !l.undone && nowMs - Date.parse(l.at) < DAY)
     .sort((a, b) => a.at.localeCompare(b.at));
   const earned = recent.reduce((n, l) => n + l.delta, 0);
@@ -3942,7 +3961,7 @@ function waitCosFor(s: State, memberId: string): string[] {
 
 function pendingFor(s: State, memberId: string): number {
   let n = 0;
-  for (const l of peek(s.ledger))
+  for (const l of linesOf(s, memberId))
     if (l.memberId === memberId && l.why === "pending" && !l.undone && s.values[l.ref]?.status === "live" && (l.reason === "fill" ? s.values[l.ref].by === memberId : l.reason === "verify" && (s.verifications[l.ref] ?? []).includes(memberId))) n++;
   return n;
 }
@@ -4236,7 +4255,7 @@ const refRecord = (ref: string) => ref.slice(0, Math.max(0, ref.lastIndexOf(".")
 
 /** A member's fills on records in the rolling 24 hours before `nowMs` (benchmark-only rates are not on a record). */
 const fillsToday = (s: State, memberId: string, nowMs: number) =>
-  peek(s.ledger).filter((l) => l.memberId === memberId && l.reason === "fill" && !l.ref.startsWith("bench.") && nowMs - Date.parse(l.at) < DAY);
+  linesOf(s, memberId).filter((l) => l.memberId === memberId && l.reason === "fill" && !l.ref.startsWith("bench.") && nowMs - Date.parse(l.at) < DAY);
 
 /** Company pick-list answers a member saved, and was paid for, in the rolling 24 hours before `nowMs`, leaving out companies `exempt` names. */
 function sellToday(s: State, memberId: string, nowMs: number, exempt: (companyId: string) => boolean = () => false): { saved: number; earned: number } {
@@ -4266,7 +4285,7 @@ function unlockRoom(s: State, memberId: string, nowMs: number): { left: number; 
   // Counted in credits: a company (COMPANY_PRICE) counts as that many unlocks, so day one's limit stays the starter credits.
   // The free company of the day counts the same as a paid one. A company opened free from Crystal Ball doesn't count (the member's own Crystal Ball bounds those),
   // and nor do the trial's opens (TRIAL_OPENS_DAILY bounds those), or the free opens Pro had before it opened everything.
-  for (const l of peek(s.ledger))
+  for (const l of linesOf(s, memberId))
     if (l.memberId === memberId && l.reason === "unlock" && nowMs - Date.parse(l.at) < DAY && !CRYSTAL_WHY.has(l.why ?? "") && l.why !== "plan" && !(l.why === "free" && planOpenAt(s, memberId, l.at)))
       used += l.why === "free" ? COMPANY_PRICE : Math.max(1, -l.delta);
   const joinedAt = s.members.find((m) => m.id === memberId)?.at;
@@ -4297,7 +4316,7 @@ function freeCompaniesLeft(s: State, memberId: string, nowMs: number): number {
   if (process.env.RN_SCAN_TEST === "1" && process.env.RN_FREE_COMPANY === "off") return 0;
   if (gated(planRec(s, memberId), nowMs)) return 0;
   const today = new Date(nowMs).toISOString().slice(0, 10);
-  const used = peek(s.ledger).filter((l) => l.memberId === memberId && l.reason === "unlock" && l.why === "free" && l.at.slice(0, 10) === today).length;
+  const used = linesOf(s, memberId).filter((l) => l.memberId === memberId && l.reason === "unlock" && l.why === "free" && l.at.slice(0, 10) === today).length;
   return Math.max(0, 1 - used);
 }
 /** For Health: companies the trial opened today (UTC), and members who used all of today's. Counts only. */
@@ -4506,7 +4525,7 @@ function day1Of(seed: Seed, s: State, me: Member & { at?: string }, nowMs: numbe
   const marks = s.profiles[me.id]?.journey;
   const n = s.network?.[me.id];
   const replyWatch = networkOn() && !!n?.gmail && n.gmail.status !== "reconnect" && !!n.gm;
-  const bonus = peek(s.ledger).some((l) => l.memberId === me.id && l.ref === inviteBonusRef(me.id) && !l.undone);
+  const bonus = linesOf(s, me.id).some((l) => l.memberId === me.id && l.ref === inviteBonusRef(me.id) && !l.undone);
   const invites = listInvites(s.grow?.invites ?? [], me.id);
   const pod = podFor(seed, s, me, nowMs);
   const out: NonNullable<Me["day1"]> = {
@@ -4539,7 +4558,7 @@ function crystalOf(s: State, memberId: string, nowMs: number): "all" | "one" | "
   if (hasPro(rec, nowMs)) return "all";
   if (!gated(rec, nowMs)) return null;
   const today = new Date(nowMs).toISOString().slice(0, 10);
-  return peek(s.ledger).some((l) => l.memberId === memberId && l.reason === "unlock" && l.why === "crystalFull" && l.at.slice(0, 10) === today) ? "used" : "one";
+  return linesOf(s, memberId).some((l) => l.memberId === memberId && l.reason === "unlock" && l.why === "crystalFull" && l.at.slice(0, 10) === today) ? "used" : "one";
 }
 /** Free: today's free move (MoveLog.free, a public id), Today's first move, while billing is live. Null otherwise. */
 function freeMoveOf(s: State, memberId: string, nowMs: number): string | null {
@@ -7051,6 +7070,15 @@ export function warmTables(): Promise<void> {
     )
     .catch(() => {});
 }
+/** The shared parts' records in a table's order, once warmTables has built them: what lib/warm.ts compresses before the first member asks. */
+export async function warmedRecords(): Promise<CompanyRec[][]> {
+  const out: CompanyRec[][] = [];
+  for (const st of [NOBODY_PARTS, OPEN_PARTS]) {
+    const part = await st.cur?.p.catch(() => null);
+    if (part) out.push(orderForMember(part, [...part.recs.values()]));
+  }
+  return out;
+}
 /**
  * What the open part hangs on besides the state's records: whether billing is live and the flags (viewerClass for
  * Open). Nobody's part has nothing more.
@@ -7277,7 +7305,7 @@ function ownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member, base: It
   for (const r of s.reportLog) if (r.memberId === me.id) add(nodeOfKey(r.ref));
   // A fix waiting for a second member reads differently for every member (its maker sees it, the rest can pick), never for Nobody.
   for (const k in s.fixes ?? {}) if (s.fixes![k].status === "open") add(nodeOfKey(k));
-  for (const l of peek(s.ledger)) if (l.memberId === me.id) add(nodeOfKey(l.ref));
+  for (const l of linesOf(s, me.id)) if (l.memberId === me.id) add(nodeOfKey(l.ref));
   for (const e of s.engagements) if (e.by === me.id) add(e.id);
   for (const c of s.companies) if (c.by === me.id) out.add(c.id);
   for (const b of s.benchRates) if (b.by === me.id) add(b.engagementId);
@@ -14977,7 +15005,7 @@ function buyCtxOf(s: State, memberId: string, nowMs: number): BuyCtx {
 /** Me.meter: the share of this period's credits left. */
 function meterFor(s: State, memberId: string, nowMs: number): CreditsMeter {
   const rec = planRec(s, memberId);
-  return creditsMeterOf({ rows: peek(s.ledger), memberId, balance: balance(s, memberId), nowMs, onPaidPlan: billingLive() && planOf(rec, nowMs) === "pro", plan: rec });
+  return creditsMeterOf({ rows: linesOf(s, memberId), memberId, balance: balance(s, memberId), nowMs, onPaidPlan: billingLive() && planOf(rec, nowMs) === "pro", plan: rec });
 }
 /** After a spend (inside the write): the bell's line at 80% used and at 0, each once a period. */
 function meterBellIn(s: State, memberId: string, nowMs: number): void {

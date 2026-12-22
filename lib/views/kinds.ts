@@ -33,6 +33,8 @@ export type CrystalKind = (typeof CRYSTAL_KINDS)[number];
 /** What is asked of the builder: one ask builds both of a member's Crystal Ball lists. */
 export const CRYSTAL = "crystal";
 export const WATCH = "watch";
+/** The kinds the watch and the workflows read (lib/notify/events.ts). */
+export const WATCHED: ReadonlySet<string> = new Set(["role", "adjacent", "seat", "arrival", "funding"]);
 export const kindOf = (v: CrystalVariant): CrystalKind => `crystal.${v}`;
 
 const sha = (x: string) => createHash("sha256").update(x).digest("base64url").slice(0, 16);

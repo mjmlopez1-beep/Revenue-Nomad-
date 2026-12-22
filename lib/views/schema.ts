@@ -10,7 +10,7 @@ export const readModelTables = (): string[] => [
   `CREATE TABLE IF NOT EXISTS read_model_queue (
      member_id text NOT NULL, kind text NOT NULL, schema text NOT NULL,
      priority int NOT NULL DEFAULT 0, line bigint NOT NULL, n bigint NOT NULL,
-     asks int NOT NULL DEFAULT 1, args json, asked_at timestamptz NOT NULL DEFAULT now(),
+     asks int NOT NULL DEFAULT 1, seen text, args json, asked_at timestamptz NOT NULL DEFAULT now(),
      not_before timestamptz NOT NULL DEFAULT now(), attempts int NOT NULL DEFAULT 0,
      lease_by text, lease_until timestamptz,
      PRIMARY KEY (member_id, kind, schema))`,

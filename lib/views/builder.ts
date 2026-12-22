@@ -16,9 +16,9 @@ import { detectSignalsSliced, type RawSignal } from "../radar/signals";
 import type { FundingEvent } from "../radar/sources/funding";
 import { functionFor } from "../notify";
 import { viewsBuilder, viewsTiming } from "./env";
-import { CRYSTAL, CRYSTAL_KINDS, WATCH, buildCrystal, needsBuild, ownOf, schemaOf, warmCrystalModel } from "./kinds";
+import { CRYSTAL, CRYSTAL_KINDS, WATCH, WATCHED, buildCrystal, needsBuild, ownOf, schemaOf, warmCrystalModel } from "./kinds";
 import { count, measure, startMetrics } from "./metrics";
-import { claim, enqueue, finish, giveBack, modelMetas, storeStats, sweep, sweepSchemas, type ModelMeta, type QueueRow } from "./store";
+import { claim, enqueue, finish, giveBack, modelMetas, seenOf, storeStats, sweep, sweepSchemas, type ModelMeta, type QueueRow } from "./store";
 import { compareVersions, versionOf, type Version } from "./version";
 
 const DAY = 86_400_000;
@@ -64,9 +64,8 @@ export async function look(seed: Seed, s: State, nowMs = Date.now()): Promise<nu
   if (!at) return 0;
   const t = viewsTiming();
   const schema = schemaOf(seed);
-  const { metas: list, asOf } = await modelMetas(schema);
   const metas = new Map<string, ModelMeta[]>();
-  for (const m of list) metas.set(m.memberId, [...(metas.get(m.memberId) ?? []), m]);
+  for (const m of await modelMetas(schema)) metas.set(m.memberId, [...(metas.get(m.memberId) ?? []), m]);
   const rows: Parameters<typeof enqueue>[0] = [];
   let i = 0;
   for (const m of members(seed, s)) {
@@ -77,7 +76,7 @@ export async function look(seed: Seed, s: State, nowMs = Date.now()): Promise<nu
     // Nobody is here for this one: the next time they ask builds it.
     if (!active && nowMs - Math.max(read, seenMs(s, m.id)) > t.idleDays * DAY) continue;
     if (mine.length < CRYSTAL_KINDS.length) {
-      if (functionFor(s, m)) rows.push({ memberId: m.id, kind: CRYSTAL, priority: active ? PRIORITY.active : PRIORITY.idle, want: at });
+      if (functionFor(s, m)) rows.push({ memberId: m.id, kind: CRYSTAL, priority: active ? PRIORITY.active : PRIORITY.idle, want: at, seen: "" });
       continue;
     }
     const oldest = mine.reduce((a, b) => (compareVersions(b.version, a.version) < 0 || b.forMs < a.forMs ? b : a));
@@ -92,9 +91,9 @@ export async function look(seed: Seed, s: State, nowMs = Date.now()): Promise<nu
     if (need === "no") continue;
     const gap = active ? t.activeGapMs : t.idleGapMs;
     if (need === "soon" && nowMs - Math.min(...mine.map((x) => x.builtMs)) < gap) continue;
-    rows.push({ memberId: m.id, kind: CRYSTAL, priority: (active ? PRIORITY.active : PRIORITY.idle) + (need === "now" ? 5 : 0), want: at });
+    rows.push({ memberId: m.id, kind: CRYSTAL, priority: (active ? PRIORITY.active : PRIORITY.idle) + (need === "now" ? 5 : 0), want: at, seen: seenOf(oldest) });
   }
-  await enqueue(rows, schema, asOf);
+  await enqueue(rows, schema);
   return rows.length;
 }
 
@@ -121,9 +120,6 @@ async function buildOne(q: QueueRow, seed: Seed, s: State, schema: string): Prom
   if (stored < models.length) count("built.older", models.length - stored);
   measure("build.crystal", performance.now() - t1);
 }
-/** The kinds the watch and the workflows read (lib/notify/events.ts). */
-const WATCHED: ReadonlySet<string> = new Set(["role", "adjacent", "seat", "arrival", "funding"]);
-
 /** Claim and build one batch. Returns how many it claimed. */
 export async function work(seed: Seed): Promise<number> {
   const t = viewsTiming();

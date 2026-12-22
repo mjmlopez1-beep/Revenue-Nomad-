@@ -84,6 +84,7 @@ const PAGES = [
   ["home", "/api/table?first=1&place="],
   ["today", "/api/table?today=1"],
   ["crystal", "/api/table?radar=1&range=30d"],
+  ["table", "/api/table?compact=2"],
 ] as const;
 
 async function one(mode: string, port: number) {
@@ -105,6 +106,8 @@ async function one(mode: string, port: number) {
     ...(mode === "off" ? {} : { DATABASE_URL: u.toString(), RN_VIEWS: mode === "on" ? "1" : "shadow", RN_VIEWS_LOG_MS: "10000", RN_VIEWS_SAMPLE: "1" }),
   });
   let log = "";
+  let coldBad = 0;
+  const startedAt = Date.now();
   const p = spawn(process.execPath, ["scripts/start.mjs"], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
   kids.push(p);
   p.stdout?.on("data", (d) => (log += d));
@@ -138,6 +141,22 @@ async function one(mode: string, port: number) {
       if (await fetch(`${BASE}/api/health`).then((r) => r.ok, () => false)) break;
       await sleep(500);
     }
+    const readyS = Math.round((Date.now() - startedAt) / 1000);
+    // The cold start: the server has just said ready, and all 25 arrive at once, at Home and then their table.
+    const cold: number[] = [];
+    let told = 0;
+    await Promise.all(
+      W.ACTIVE.map(async (m, i) => {
+        const t = performance.now();
+        for (const u of [PAGES[0][1], PAGES[3][1]]) {
+          let g = await get(u, m, i);
+          // Told to come back (503 with Retry-After), as the page does.
+          for (let k = 0; g.status === 503 && k < 60; k++) (told++, await sleep(2000)), (g = await get(u, m, i));
+          if (g.status !== 200) coldBad++;
+        }
+        cold.push(performance.now() - t);
+      }),
+    );
     await get("/api/table?today=1", W.WRITER, 200);
     for (const m of W.ACTIVE.slice(0, 5)) await post("/api/paths", { op: "import", csv: W.linkedIn(600, m.id) }, m);
     const table = await get("/api/table?compact=1", W.WRITER, 200);
@@ -161,20 +180,20 @@ async function one(mode: string, port: number) {
         await sleep(1000);
       }
     })();
-    const ms: Record<string, number[]> = { home: [], today: [], crystal: [] };
+    const ms: Record<string, number[]> = { home: [], today: [], crystal: [], table: [] };
     let bad = 0;
     for (let r = 0; r < ROUNDS; r++) {
-      await Promise.all(
-        W.ACTIVE.map(async (m, i) => {
-          for (const [k, url] of PAGES) {
+      // 25 members at once on each page in turn.
+      for (const [k, url] of PAGES)
+        await Promise.all(
+          W.ACTIVE.map(async (m, i) => {
             const g = await get(url, m, i);
             ms[k].push(g.ms);
             if (g.status !== 200) bad++;
-          }
-        }),
-      );
+          }),
+        );
       console.error(`${mode}: round ${r + 1} of ${ROUNDS}`);
-      await sleep(6000);
+      await sleep(3500);
     }
     const held = await loop();
     const heap = held?.mem ? `, heap ${held.mem.heapUsed} MB, resident ${held.mem.rss} MB at the peak` : "";
@@ -182,11 +201,12 @@ async function one(mode: string, port: number) {
     await writer;
     const all = Object.values(ms).flat();
     const mine = log.slice(from);
+    console.log(`\n== views ${mode}: ready ${readyS} s after the start; cold, 25 members at once, Home then their table: p50 ${pct(cold, 50)} ms, p95 ${pct(cold, 95)} ms, ${told} asked to come back, ${coldBad} failed`);
     const turns = readFileSync(path.join(W.dir, `probe-${mode}`), "utf8").trim().split("\n").map((l) => l.split(" ").map(Number)).filter((x) => x[0] > t0 + 1000);
     const cpuHold = Math.max(0, ...turns.map((x) => x[1]));
     const over = turns.reduce((a, x) => a + x[2], 0);
     const cpuSec = Math.round(turns.reduce((a, x) => a + x[3], 0) / 1000);
-    console.log(`\n== views ${mode}: longest hold by the thread's own CPU clock ${cpuHold} ms, ${over} over 200 ms, ${cpuSec} s of web-thread CPU for the same ${all.length} pages (machine load ${loadavg()[0].toFixed(0)} on ${cpus().length} cores)`);
+    console.log(`== views ${mode}: longest hold by the thread's own CPU clock ${cpuHold} ms, ${over} over 200 ms, ${cpuSec} s of web-thread CPU for the same ${all.length} pages (machine load ${loadavg()[0].toFixed(0)} on ${cpus().length} cores)`);
     console.log(`== views ${mode}: longest web-thread hold ${held?.maxMs ?? "?"} ms (p99 ${held?.p99Ms ?? "?"}), ${bad} not 200, ${facts} table writes${heap}`);
     for (const k of Object.keys(ms)) console.log(`   ${k.padEnd(8)} p50 ${pct(ms[k], 50)} ms, p95 ${pct(ms[k], 95)} ms, max ${pct(ms[k], 100)} ms`);
     console.log(`   all      p50 ${pct(all, 50)} ms, p95 ${pct(all, 95)} ms`);
