@@ -160,6 +160,8 @@ const an = (w: string) => (/^[aeiou]/i.test(w) && !/^(one|uni|use|eu)/i.test(w) 
 const flat = (v: string | null | undefined) => String(v ?? "").replace(/\s+/g, " ").trim();
 /** The end of a day (ms): a role first seen that day counts once, in the window holding the day's end. */
 const dayEnd = (d: string) => Date.parse(`${d.slice(0, 10)}T23:59:59Z`);
+/** A finding dated by a posting's day (dayEnd), not by the moment a record was written. */
+export const datedByDay = (ms: number) => ms % DAY === DAY - 1000;
 const noon = (d: string) => Date.parse(`${d.length === 7 ? `${d}-01` : d.slice(0, 10)}T12:00:00Z`);
 const hashOf = (v: string) => stableHash(v).toString(36);
 /** The one-way key a moved connection carries for a profile link (MovedRow.k). */
@@ -293,7 +295,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
 
     // 3b. A funded sales push: a raise of $1M or more in 90 days, and PUSH_SALES or more sales roles listed now.
     const sales = roles.filter((r) => r.f === "Sales").sort((a, b) => a.s.localeCompare(b.s));
-    const raise = (raisesOf.get(companyId) ?? []).filter((x) => (x.sold ?? 0) >= 1_000_000 && daysAgo(raiseDay(x), nowMs) <= CHANGE_DAYS && Date.parse(x.at) <= nowMs).sort((a, b) => b.at.localeCompare(a.at))[0];
+    const raise = (raisesOf.get(companyId) ?? []).filter((x) => (x.sold ?? 0) >= 1_000_000 && daysAgo(raiseDay(x), nowMs) <= CHANGE_DAYS && Date.parse(x.at) <= hiMs).sort((a, b) => b.at.localeCompare(a.at))[0];
     if (raise && sales.length >= PUSH_SALES) {
       const atMs = Math.max(Date.parse(raise.at), seenMs(sales[PUSH_SALES - 1]));
       const amt = aboutAmount(raise.sold ?? 0);
@@ -436,7 +438,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
     if (!hists.length) continue;
     const at = (h: { n: number; at: string }[], ms: number) => h.filter((x) => Date.parse(x.at) <= ms).pop()?.n ?? 0;
     const total = (ms: number) => hists.reduce((a, h) => a + at(h, ms), 0);
-    const times = [...new Set(hists.flatMap((h) => h.map((x) => Date.parse(x.at))))].filter((ms) => Number.isFinite(ms) && ms <= nowMs).sort((a, b) => a - b);
+    const times = [...new Set(hists.flatMap((h) => h.map((x) => Date.parse(x.at))))].filter((ms) => Number.isFinite(ms) && ms <= hiMs).sort((a, b) => a - b);
     for (const t of times) {
       if (nowMs - t > 30 * DAY) continue;
       const base = total(t - 30 * DAY);
@@ -451,7 +453,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
   // 7. A new CEO on the team page (fn Executive, lib/table.ts saveLeaders), and the arrival pairs Crystal Ball has no prior for.
   for (const x of s.leaderArrivals ?? []) { if ((++step & STEP_EVERY) === 0) yield;
     const atMs = Date.parse(x.at);
-    if (!Number.isFinite(atMs) || atMs > nowMs || nowMs - atMs > LEADER_CHANGE_DAYS * DAY || !g.companies.has(x.companyId)) continue;
+    if (!Number.isFinite(atMs) || atMs > hiMs || nowMs - atMs > LEADER_CHANGE_DAYS * DAY || !g.companies.has(x.companyId)) continue;
     const day = dayWords(x.at);
     const src = `From their team page, read ${day}`;
     if (x.fn === "Executive") {
@@ -482,7 +484,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
 
   // 8. A second raise in 18 months, or an amended Form D: $5M or more in all, no CFO on the team page.
   for (const companyId of raisesOf.keys()) { if ((++step & STEP_EVERY) === 0) yield;
-    const sr = secondRaise(raisesOf, companyId, nowMs);
+    const sr = secondRaise(raisesOf, companyId, nowMs, hiMs);
     if (!sr) continue;
     const fin = knowsLead(c.leadsOf(companyId), "Finance") === "none";
     add({
@@ -504,7 +506,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
     const readMs = Date.parse(readAt);
     const src = `From their website, read ${dayWords(readAt)}`;
     const lead = c.leadsOf(companyId);
-    if (text && Number.isFinite(readMs) && readMs <= nowMs) {
+    if (text && Number.isFinite(readMs) && readMs <= hiMs) {
       // 9. Regulated work, in its own words.
       const regime = REGIMES.find((x) => x.re.test(text));
       if (regime) {
@@ -516,8 +518,8 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
           },
         });
         // With a raise or a jump in size in 90 days: High for Legal when no general counsel is on the team page.
-        const r = (raisesOf.get(companyId) ?? []).filter((x) => Date.parse(x.at) <= nowMs && daysAgo(raiseDay(x), nowMs) <= CHANGE_DAYS).sort((a, b) => b.at.localeCompare(a.at))[0];
-        const h = (s.headcount?.[companyId] ?? []).filter((x, i, a) => i > 0 && SIZE_BANDS.indexOf(x.band) > SIZE_BANDS.indexOf(a[i - 1].band) && Date.parse(x.at) <= nowMs && nowMs - Date.parse(x.at) <= CHANGE_DAYS * DAY).pop();
+        const r = (raisesOf.get(companyId) ?? []).filter((x) => Date.parse(x.at) <= hiMs && daysAgo(raiseDay(x), nowMs) <= CHANGE_DAYS).sort((a, b) => b.at.localeCompare(a.at))[0];
+        const h = (s.headcount?.[companyId] ?? []).filter((x, i, a) => i > 0 && SIZE_BANDS.indexOf(x.band) > SIZE_BANDS.indexOf(a[i - 1].band) && Date.parse(x.at) <= hiMs && nowMs - Date.parse(x.at) <= CHANGE_DAYS * DAY).pop();
         const trig = r ? { at: r.at, day: raiseDay(r), say: `raised ${aboutAmount(r.sold ?? 0)}` } : h ? { at: h.at, day: h.at.slice(0, 10), say: `grew to ${h.band} people` } : null;
         if (trig) {
           const legal = knowsLead(lead, "Legal") === "none";
@@ -546,7 +548,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
     }
     // 11. Changed to product-led in 90 days (AboutStatus.motionWas), with a growth or lifecycle role posted: High for Growth.
     const mv = st.motionWas;
-    if (mv && /^PLG/.test(mv.to) && !/^PLG/.test(mv.from) && Date.parse(mv.at) <= nowMs && nowMs - Date.parse(mv.at) <= CHANGE_DAYS * DAY) {
+    if (mv && /^PLG/.test(mv.to) && !/^PLG/.test(mv.from) && Date.parse(mv.at) <= hiMs && nowMs - Date.parse(mv.at) <= CHANGE_DAYS * DAY) {
       const rec = careersOf(s, companyId, nowMs);
       const role = rec?.roles.find((r) => r.f === "Growth" || /\b(?:lifecycle|growth)\b/i.test(r.t));
       const growth = !!role && knowsLead(lead, "Growth") !== "full-time";
@@ -646,7 +648,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
   for (const [companyId, h] of Object.entries(s.deptHeadcount ?? {})) { if ((++step & STEP_EVERY) === 0) yield;
     const n = h.recentHiresByDept?.sales ?? 0;
     const atMs = Date.parse(h.readAt);
-    if (n < 3 || !Number.isFinite(atMs) || atMs > nowMs || nowMs - atMs > 30 * DAY) continue;
+    if (n < 3 || !Number.isFinite(atMs) || atMs > hiMs || nowMs - atMs > 30 * DAY) continue;
     const say = DEPT_SAY(h.readAt);
     add({
       key: `rapidsales:${pub(companyId)}:${h.readAt.slice(0, 7)}`, kind: "rapid-hiring", companyId, fn: "Sales", title: null, atMs, happened: h.readAt.slice(0, 10), until: atMs + 30 * DAY,
@@ -719,15 +721,15 @@ function raisesByCompany(s: State) {
 }
 
 /** A second raise in 18 months, or an amended one, $5M or more in all, the latest in the last 90 days. */
-function secondRaise(raisesOf: ReturnType<typeof raisesByCompany>, companyId: string, nowMs: number) {
-  const inWin = (raisesOf.get(companyId) ?? []).filter((r) => Date.parse(r.at) <= nowMs && daysAgo(raiseDay(r), nowMs) <= SECOND_RAISE_MONTHS * 30.44).sort((a, b) => raiseDay(a).localeCompare(raiseDay(b)));
+function secondRaise(raisesOf: ReturnType<typeof raisesByCompany>, companyId: string, nowMs: number, hiMs: number) {
+  const inWin = (raisesOf.get(companyId) ?? []).filter((r) => Date.parse(r.at) <= hiMs && daysAgo(raiseDay(r), nowMs) <= SECOND_RAISE_MONTHS * 30.44).sort((a, b) => raiseDay(a).localeCompare(raiseDay(b)));
   const amended = inWin.some((r) => r.accessions.length > 1 || (!!r.lastFiled && r.lastFiled !== r.filed));
   const sum = inWin.reduce((a, r) => a + (r.sold ?? 0), 0);
   if ((inWin.length < 2 && !amended) || sum < SECOND_RAISE_USD) return null;
   const last = inWin[inWin.length - 1];
   const day = last.lastFiled || raiseDay(last);
   if (daysAgo(day, nowMs) > CHANGE_DAYS) return null;
-  return { n: inWin.length, total: aboutAmount(sum), first: raiseDay(inWin[0]), day, atMs: Math.min(Date.parse(last.at), nowMs) };
+  return { n: inWin.length, total: aboutAmount(sum), first: raiseDay(inWin[0]), day, atMs: Math.min(Date.parse(last.at), hiMs) };
 }
 
 /** Rapid hiring's finding: People High when no People leader is on the team page; Operations, Finance and Enablement Medium. */
@@ -852,7 +854,7 @@ export function revopsSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesB
   const parts: { path: SeatPath; high: boolean; say: string; short: string; ms: number; src: string }[] = [];
   const careers = rec ? careersSrc(rec).replace(/^From /, "") : "";
   const team = teamAt ? `their team page, read ${dayWords(teamAt)}` : "";
-  const arrivals = arrivalsAt(s, companyId, history).filter((x) => Date.parse(x.at) <= nowMs);
+  const arrivals = arrivalsAt(s, companyId, history).filter((x) => Date.parse(x.at) <= hiMs);
   const own = s.values[`${companyId}.ownership`];
   const pe = s.pe?.[companyId];
   const peBacked = (own?.status === "live" && own.value === "PE-backed") || !!pe?.since || !!pe?.deals?.length;
@@ -860,7 +862,7 @@ export function revopsSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesB
   const stale = roles.map((r) => ({ r, st: staleOf(r, nowMs) })).find((x) => x.st);
 
   // High: a raise in 6 months, 4 or more GTM roles, no RevOps or sales ops leader listed.
-  const raise = (raisesOf.get(companyId) ?? []).filter((x) => Date.parse(x.at) <= nowMs && daysAgo(raiseDay(x), nowMs) <= REVOPS_RAISE_DAYS && (x.sold ?? 0) >= 1_000_000).sort((a, b) => b.at.localeCompare(a.at))[0];
+  const raise = (raisesOf.get(companyId) ?? []).filter((x) => Date.parse(x.at) <= hiMs && daysAgo(raiseDay(x), nowMs) <= REVOPS_RAISE_DAYS && (x.sold ?? 0) >= 1_000_000).sort((a, b) => b.at.localeCompare(a.at))[0];
   const gtm = roles.filter((r) => GTM_ROLE.test(r.t) && !r.l && fresh(r, 60));
   if (raise && gtm.length >= REVOPS_GTM_ROLES) {
     const latest = gtm.map((r) => dayBy(r.s)).sort((a, b) => a - b)[REVOPS_GTM_ROLES - 1];
@@ -927,15 +929,15 @@ export function revopsSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesB
   // Medium parts.
   const salesMgr = roles.filter((r) => /\bsales manager\b/i.test(r.t) && managerTitle(r.t));
   if (salesMgr.length && salesMgr.every((r) => fresh(r, FIRST_ROLE_DAYS))) parts.push({ path: "first-managers", high: false, say: "posted its first sales manager role", short: "First sales manager role posted", ms: dayBy(salesMgr[0].s), src: "" });
-  const gone = departuresAt(s, companyId, history).filter((x) => x.fn === "RevOps" && Date.parse(x.at) <= nowMs && nowMs - Date.parse(x.at) <= CHANGE_DAYS * DAY).pop();
+  const gone = departuresAt(s, companyId, history).filter((x) => x.fn === "RevOps" && Date.parse(x.at) <= hiMs && nowMs - Date.parse(x.at) <= CHANGE_DAYS * DAY).pop();
   if (gone) parts.push({ path: "revops-departure", high: false, say: `no longer lists its RevOps leader (${dayWords(gone.at)})`, short: `RevOps leader gone from their team page (${dayWords(gone.at)})`, ms: Date.parse(gone.at), src: `their team page, read ${dayWords(gone.at)}` });
   const partner = roles.find((r) => r.f === "Partnerships" && fresh(r, FIRST_ROLE_DAYS));
   const about = s.values[`${companyId}.about`];
   if (partner || (about?.status === "live" && PARTNER_WORDS.test(about.value)))
-    parts.push({ path: "partner-program", high: false, say: "is starting a partner program", short: "A partner program starting", ms: partner ? dayBy(partner.s) : Math.min(Date.parse(about!.at) || nowMs, nowMs), src: "" });
+    parts.push({ path: "partner-program", high: false, say: "is starting a partner program", short: "A partner program starting", ms: partner ? dayBy(partner.s) : Math.min(Date.parse(about!.at) || nowMs, hiMs), src: "" });
   if (own?.status === "live" && own.value === "PE-backed" && Date.parse(own.at) <= hiMs && nowMs - Date.parse(own.at) <= CHANGE_DAYS * DAY)
     parts.push({ path: "pe-add", high: false, say: `became PE-backed (${dayWords(own.at)})`, short: `Newly PE-backed (${dayWords(own.at)})`, ms: Date.parse(own.at), src: "" });
-  const sr = secondRaise(raisesOf, companyId, nowMs);
+  const sr = secondRaise(raisesOf, companyId, nowMs, hiMs);
   if (sr) parts.push({ path: "second-raise", high: false, say: `raised again, ${sr.total} in all`, short: `A second raise, ${sr.total} in all`, ms: sr.atMs, src: `SEC filings, ${dayWords(sr.day)}` });
   const tool = roles.find((r) => REVOPS_TOOLS.test(r.t) && fresh(r, POSTING_DAYS));
   if (tool) parts.push({ path: "tools", high: false, say: "named a CRM, CPQ or billing tool in a posting", short: "A CRM, CPQ or billing tool named in a posting", ms: dayBy(tool.s), src: "" });
@@ -1099,7 +1101,9 @@ const SELLER_ROLE = /\b(?:account executive|ae|sdr|bdr|sales development|busines
  * offer page, a price change, a tariff hit, an executive's background) never fire or suppress anything. Pure.
  */
 export function salesSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesByCompany(c.s), sellerOf: (s: State, id: string) => { n: number; say: string } | null = () => null, history?: Leadership): SalesSeatNeed {
-  const { s, nowMs, g } = c;
+  const { s, nowMs, hiMs, g } = c;
+  // A posting is known by its day: it counts from the end of that day, never past the pass's moment.
+  const dayBy = (d: string) => Math.min(dayEnd(d), nowMs);
   const day0 = new Date(nowMs).toISOString().slice(0, 10);
   const none: SalesSeatNeed = { band: null, paths: [], strong: [], suppressed: [], what: "", short: "", src: "", buyer: BUYERS.A, atMs: nowMs, day: day0 };
   const co = g.companies.get(companyId);
@@ -1126,10 +1130,10 @@ export function salesSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesBy
   const teamAt = lead.teamAt;
   const confirmed = !!teamAt && !!lr?.hashAt && lr.hashAt < teamAt && lr.ok !== false;
   const noLeader = !!teamAt && !salesLeader;
-  const arrivals = arrivalsAt(s, companyId, history).filter((x) => Date.parse(x.at) <= nowMs);
+  const arrivals = arrivalsAt(s, companyId, history).filter((x) => Date.parse(x.at) <= hiMs);
   const salesArr = arrivals.filter((x) => x.fn === "Sales");
   const bigSalesArr = (days: number) => salesArr.some((x) => (x.level === "C-level" || x.level === "VP") && ago(x.at) <= days);
-  const deps = departuresAt(s, companyId, history).filter((x) => x.fn === "Sales" && Date.parse(x.at) <= nowMs).sort((a, b) => a.at.localeCompare(b.at));
+  const deps = departuresAt(s, companyId, history).filter((x) => x.fn === "Sales" && Date.parse(x.at) <= hiMs).sort((a, b) => a.at.localeCompare(b.at));
   const lastDep = deps[deps.length - 1];
   const successor = !!lastDep && (salesArr.some((x) => x.at > lastDep.at) || salesLeader);
   const pe = s.pe?.[companyId];
@@ -1138,7 +1142,7 @@ export function salesSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesBy
   const deals = (pe?.deals ?? []).filter((d) => noon(d.on) <= nowMs);
   const dealCro = deals.some((d) => d.cro && daysAgo(d.on, nowMs) <= 365) || deals.some((d) => d.kind === "add-on" && d.platformCro && daysAgo(d.on, nowMs) <= 365);
   const distress = !!pe?.distress && daysAgo(pe.distress, nowMs) <= 365;
-  const raises = (raisesOf.get(companyId) ?? []).filter((x) => Date.parse(x.at) <= nowMs && (x.sold ?? 0) >= 1_000_000).sort((a, b) => b.at.localeCompare(a.at));
+  const raises = (raisesOf.get(companyId) ?? []).filter((x) => Date.parse(x.at) <= hiMs && (x.sold ?? 0) >= 1_000_000).sort((a, b) => b.at.localeCompare(a.at));
   const raiseIn = (days: number) => raises.find((x) => daysAgo(raiseDay(x), nowMs) <= days);
   const sinceYears = (l: { since?: string } | undefined) => (l?.since && /^\d{4}/.test(l.since) ? new Date(nowMs).getUTCFullYear() - Number(l.since.slice(0, 4)) : null);
 
@@ -1163,7 +1167,7 @@ export function salesSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesBy
   if (!parts.some((x) => x.path === "A")) {
     const stale = roles.find((r) => SENIOR_SALES.test(r.t) && daysAgo(r.s, nowMs) >= 45);
     if (stale && !successor && !distress && !dealCro && overlaps(emp, 20, 300))
-      parts.push({ path: "A", strong: false, needsSellers: false, say: `has had {at} role open since ${dayWords(stale.s)}`.replace("{at}", `${an(stale.t)} ${stale.t}`), short: `Sales leader role open since ${dayWords(stale.s)}`, ms: dayEnd(stale.s) });
+      parts.push({ path: "A", strong: false, needsSellers: false, say: `has had {at} role open since ${dayWords(stale.s)}`.replace("{at}", `${an(stale.t)} ${stale.t}`), short: `Sales leader role open since ${dayWords(stale.s)}`, ms: dayBy(stale.s) });
   }
   // B. The founder still sells.
   if (age !== null && age >= 8 && overlaps(emp, 10, 150) && noLeader) {
@@ -1213,7 +1217,7 @@ export function salesSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesBy
     }
   }
   // E. Succession at a mature owner-run company.
-  const hc = (s.headcount?.[companyId] ?? []).filter((x) => Date.parse(x.at) <= nowMs && ago(x.at) <= 730);
+  const hc = (s.headcount?.[companyId] ?? []).filter((x) => Date.parse(x.at) <= hiMs && ago(x.at) <= 730);
   const flat = hc.length >= 2 && ago(hc[0].at) >= 365 && hc.every((x) => x.band === hc[0].band);
   if (age !== null && age >= 15 && overlaps(REV_RANGE[rev], 5, 60) && flat) {
     if (deals.some((d) => d.strategic)) suppressed.push("E:strategic-sale");
@@ -1224,18 +1228,18 @@ export function salesSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesBy
       const topFam = fam(lr?.top?.name);
       const nextGen = !!topFam && Object.values(lr?.functions ?? {}).some((l) => fam(l.name) === topFam && l.name !== lr?.top?.name);
       const longVp = salesLeader && (sinceYears(salesFn) ?? 0) >= 10;
-      if (ceo || ceoSearch) parts.push({ path: "E", strong: true, needsSellers: false, say: `is ${age} years old with ${ceo ? `a new CEO (${dayWords(ceo.at)})` : "a CEO search posted"} and flat headcount`, short: `${age} years old, ${ceo ? "new CEO" : "CEO search"}, flat headcount`, ms: ceo ? Date.parse(ceo.at) : dayEnd(ceoSearch!.s) });
+      if (ceo || ceoSearch) parts.push({ path: "E", strong: true, needsSellers: false, say: `is ${age} years old with ${ceo ? `a new CEO (${dayWords(ceo.at)})` : "a CEO search posted"} and flat headcount`, short: `${age} years old, ${ceo ? "new CEO" : "CEO search"}, flat headcount`, ms: ceo ? Date.parse(ceo.at) : dayBy(ceoSearch!.s) });
       else if (nextGen || longVp) parts.push({ path: "E", strong: false, needsSellers: false, say: `is ${age} years old with ${nextGen ? "the next generation on its team page" : `a VP Sales in place since ${salesFn!.since!.slice(0, 4)}`} and flat headcount`, short: `${age} years old, ${nextGen ? "next generation in leadership" : "long-tenured VP Sales"}, flat headcount`, ms: nowMs });
     }
   }
   // F. A motion shift.
   const mv = (s.about?.companies?.[companyId] as { motionWas?: { from: string; to: string; at: string } } | undefined)?.motionWas;
-  if (mv && Date.parse(mv.at) <= nowMs && ago(mv.at) <= 365) {
+  if (mv && Date.parse(mv.at) <= hiMs && ago(mv.at) <= 365) {
     if (bigSalesArr(365)) suppressed.push("F:vp-hired");
     else {
       const gone = lastDep && ago(lastDep.at) <= 365 && !successor;
       const outbound = roles.find((r) => OUTBOUND.test(r.t) && fresh(r, 90));
-      if (gone || outbound) parts.push({ path: "F", strong: true, needsSellers: false, say: `changed how it sells on its website (${dayWords(mv.at)}) and ${gone ? "its sales leader left" : "posted enterprise or outbound sales roles"}`, short: `Sales motion changed ${dayWords(mv.at)}, ${gone ? "sales leader gone" : "outbound roles posted"}`, ms: Math.max(Date.parse(mv.at), outbound ? dayEnd(outbound.s) : 0) });
+      if (gone || outbound) parts.push({ path: "F", strong: true, needsSellers: false, say: `changed how it sells on its website (${dayWords(mv.at)}) and ${gone ? "its sales leader left" : "posted enterprise or outbound sales roles"}`, short: `Sales motion changed ${dayWords(mv.at)}, ${gone ? "sales leader gone" : "outbound roles posted"}`, ms: Math.max(Date.parse(mv.at), outbound ? dayBy(outbound.s) : 0) });
       else if (sellersIn(0, 5) !== "no") parts.push({ path: "F", strong: false, needsSellers: true, say: `changed how it sells on its website (${dayWords(mv.at)})${sellersSay ? ` with ${sellersSay}` : ""}`, short: `Sales motion changed ${dayWords(mv.at)}`, ms: Date.parse(mv.at) });
     }
   }
@@ -1249,7 +1253,7 @@ export function salesSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesBy
       const three = (sellers && sellers.n >= 3) || sellerPosts.length >= 3;
       const few = sellers ? sellers.n >= 1 && sellers.n <= 2 : sellerPosts.length >= 1 && sellerPosts.length <= 2;
       const n = sellers ? sellersSay : `${sellerPosts.length} sales roles posted`;
-      if (r12 && three && noLeader) parts.push({ path: "G", strong: true, needsSellers: false, say: `raised in ${monthOnly(raiseDay(r12))} and has ${n}, with no Head of Sales listed`, short: `Raised in ${monthOnly(raiseDay(r12))}, ${n.replace(/^about/, "about")}, no Head of Sales`, ms: Math.max(Date.parse(r12.at), ...sellerPosts.map((r) => dayEnd(r.s))) });
+      if (r12 && three && noLeader) parts.push({ path: "G", strong: true, needsSellers: false, say: `raised in ${monthOnly(raiseDay(r12))} and has ${n}, with no Head of Sales listed`, short: `Raised in ${monthOnly(raiseDay(r12))}, ${n.replace(/^about/, "about")}, no Head of Sales`, ms: Math.max(Date.parse(r12.at), ...sellerPosts.map((r) => dayBy(r.s))) });
       else if (few || (r12 && three)) parts.push({ path: "G", strong: false, needsSellers: false, say: `raised in ${monthOnly(raiseDay(r18))} and has ${n}`, short: `Raised in ${monthOnly(raiseDay(r18))}, ${n}`, ms: Date.parse(r18.at) });
     }
   }
@@ -1267,7 +1271,7 @@ export function salesSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesBy
   const band: SalesSeatNeed["band"] = strong.length ? "High" : "Medium";
   const order = [...parts].sort((a, b) => Number(b.strong) - Number(a.strong));
   const shown = stack ? stack.map((p) => parts.find((x) => x.path === p)!) : order.slice(0, 1);
-  const ms = Math.min(nowMs, Math.max(...shown.map((x) => x.ms)));
+  const ms = Math.min(hiMs, Math.max(...shown.map((x) => x.ms)));
   const srcs = [rec ? careersSrc(rec).replace(/^From /, "") : "", teamAt ? `their team page, read ${dayWords(teamAt)}` : "", sellers ? sellers.say : ""].filter(Boolean);
   const peBuyer = (p: SalesPath) => (p === "A" && peOwned ? "Often bought by the CEO, with the board." : BUYERS[p]);
   return {
@@ -1344,7 +1348,9 @@ export interface MarketingSeatNeed {
  * at Medium. Pure.
  */
 export function marketingSeatNeed(c: WaveCtx, companyId: string, sellerOf: (s: State, id: string) => { n: number; say: string } | null = () => null, history?: Leadership): MarketingSeatNeed {
-  const { s, nowMs, g } = c;
+  const { s, nowMs, hiMs, g } = c;
+  // A posting is known by its day: it counts from the end of that day, never past the pass's moment.
+  const dayBy = (d: string) => Math.min(dayEnd(d), nowMs);
   const none: MarketingSeatNeed = { band: null, paths: [], strong: [], tags: [], suppressed: [], what: "", short: "", src: "", buyer: M_BUYER["M-B"], atMs: nowMs, day: new Date(nowMs).toISOString().slice(0, 10) };
   const co = g.companies.get(companyId);
   if (!co) return none;
@@ -1358,15 +1364,15 @@ export function marketingSeatNeed(c: WaveCtx, companyId: string, sellerOf: (s: S
   const rev = REV_RANGE[T.live(co, s, "revenue") ?? ""];
   const st = s.about?.companies?.[companyId] as import("../about/types").AboutStatus | undefined;
   const tools = st?.stack && ago(st.stack.at) <= 180 ? st.stack.tools : null;
-  const diff = st?.diff && ago(st.diff.at) <= 180 && Date.parse(st.diff.at) <= nowMs ? st.diff : null;
+  const diff = st?.diff && ago(st.diff.at) <= 180 && Date.parse(st.diff.at) <= hiMs ? st.diff : null;
   const aboutV = s.values[`${companyId}.about`];
   const aboutText = aboutV?.status === "live" ? aboutV.value : "";
   const teamAt = lead.teamAt;
   const confirmed = !!teamAt && !!lr?.hashAt && lr.hashAt < teamAt && lr.ok !== false;
   const mkt = lr?.functions?.Marketing;
   const mktLeader = (!!mkt && MKT_LEADER_LEVELS.includes(mkt.level)) || !!lead.ft.Marketing;
-  const arrivals = arrivalsAt(s, companyId, history).filter((x) => Date.parse(x.at) <= nowMs);
-  const deps = departuresAt(s, companyId, history).filter((x) => Date.parse(x.at) <= nowMs);
+  const arrivals = arrivalsAt(s, companyId, history).filter((x) => Date.parse(x.at) <= hiMs);
+  const deps = departuresAt(s, companyId, history).filter((x) => Date.parse(x.at) <= hiMs);
   const pe = s.pe?.[companyId];
   const own = s.values[`${companyId}.ownership`];
   const peOwned = (own?.status === "live" && own.value === "PE-backed") || !!pe?.since || !!pe?.deals?.length;
@@ -1435,7 +1441,7 @@ export function marketingSeatNeed(c: WaveCtx, companyId: string, sellerOf: (s: S
     else {
       const out = roles.find((r) => HUNTER.test(r.t) && fresh(r, 90));
       const change = diff.moved ? "moved its website" : diff.newNames ? "renamed things on its website" : "added a contact sales button";
-      if (out) parts.push({ path: "M-D", strong: true, say: `${change} (${dayWords(diff.at)}) and posted outbound sales roles`, short: `Website changed ${dayWords(diff.at)}, outbound roles posted`, ms: Math.max(Date.parse(diff.at), dayEnd(out.s)) });
+      if (out) parts.push({ path: "M-D", strong: true, say: `${change} (${dayWords(diff.at)}) and posted outbound sales roles`, short: `Website changed ${dayWords(diff.at)}, outbound roles posted`, ms: Math.max(Date.parse(diff.at), dayBy(out.s)) });
       else if (!sellers || sellers.n <= 5) parts.push({ path: "M-D", strong: false, say: `${change} (${dayWords(diff.at)})`, short: `Website changed ${dayWords(diff.at)}`, ms: Date.parse(diff.at) });
     }
   }
@@ -1448,8 +1454,8 @@ export function marketingSeatNeed(c: WaveCtx, companyId: string, sellerOf: (s: S
     if (shift || stale) {
       if (titles.some((t) => /\b(?:abm|account[- ]based)\b/i.test(t))) suppressed.push("M-E:abm-team");
       else if (shift && !titles.some((t) => ABM_PMM.test(t)))
-        parts.push({ path: "M-E", strong: true, say: `${shift}, with no ABM or product marketing roles`, short: `${shift.charAt(0).toUpperCase()}${shift.slice(1)}, no ABM or product marketing`, ms: mv ? Date.parse(mv.at) : diff?.contactSales ? Date.parse(diff.at) : dayEnd(ent!.s) });
-      else if (stale) parts.push({ path: "M-E", strong: false, say: `has had a demand gen leader role open since ${dayWords(stale.s)}`, short: `Demand gen leader role open since ${dayWords(stale.s)}`, ms: dayEnd(stale.s) });
+        parts.push({ path: "M-E", strong: true, say: `${shift}, with no ABM or product marketing roles`, short: `${shift.charAt(0).toUpperCase()}${shift.slice(1)}, no ABM or product marketing`, ms: mv ? Date.parse(mv.at) : diff?.contactSales ? Date.parse(diff.at) : dayBy(ent!.s) });
+      else if (stale) parts.push({ path: "M-E", strong: false, say: `has had a demand gen leader role open since ${dayWords(stale.s)}`, short: `Demand gen leader role open since ${dayWords(stale.s)}`, ms: dayBy(stale.s) });
     }
   }
   // M-F. A marketing systems mandate.
@@ -1460,7 +1466,7 @@ export function marketingSeatNeed(c: WaveCtx, companyId: string, sellerOf: (s: S
     const peDeal = deals.find((d) => daysAgo(d.on, nowMs) <= 100);
     const aiFirst = /\bai[- ]first\b/i.test(aboutText);
     if (opsPost && migrate && (peDeal || aiFirst))
-      parts.push({ path: "M-F", strong: true, say: `posted a marketing ops role naming a systems move, ${peDeal ? `after a PE deal (${dayWords(peDeal.on)})` : "and its site leads with automation"}`, short: `Marketing ops role and a systems move${peDeal ? ", after a PE deal" : ""}`, ms: Math.max(dayEnd(opsPost.s), peDeal ? noon(peDeal.on) : 0) });
+      parts.push({ path: "M-F", strong: true, say: `posted a marketing ops role naming a systems move, ${peDeal ? `after a PE deal (${dayWords(peDeal.on)})` : "and its site leads with automation"}`, short: `Marketing ops role and a systems move${peDeal ? ", after a PE deal" : ""}`, ms: Math.max(dayBy(opsPost.s), peDeal ? noon(peDeal.on) : 0) });
     else {
       const stackHit = tools?.find((t) => t === "hubspot" || t === "marketo" || t === "segment");
       const gone = deps.find((x) => x.fn === "Marketing" && ago(x.at) <= 183);
@@ -1473,7 +1479,7 @@ export function marketingSeatNeed(c: WaveCtx, companyId: string, sellerOf: (s: S
   const order = [...parts].sort((a, b) => Number(b.strong) - Number(a.strong));
   const strong = order.filter((x) => x.strong);
   const shown = order.slice(0, 2);
-  const ms = Math.min(nowMs, Math.max(...shown.map((x) => x.ms)));
+  const ms = Math.min(hiMs, Math.max(...shown.map((x) => x.ms)));
   const tags = [...new Set(order.flatMap((x) => M_TAGS[x.path]))];
   const srcs = [rec ? careersSrc(rec).replace(/^From /, "") : "", teamAt ? `their team page, read ${dayWords(teamAt)}` : "", st?.stack ? `their homepage, read ${dayWords(st.stack.at)}` : "", dh ? DEPT_SAY(dh.readAt) : ""].filter(Boolean);
   return {

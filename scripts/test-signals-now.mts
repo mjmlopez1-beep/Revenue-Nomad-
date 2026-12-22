@@ -50,7 +50,23 @@ const MEMBER: Case[] = [
   { name: "a member says a company is PE-backed", kind: "seat-need", fn: "RevOps", build: (s, id, at) => ((s.leaders[id] = team()), (s.values[`${id}.ownership`] = live("PE-backed", at))) },
   { name: "a member heard a need", kind: "member-need", fn: "Finance", build: (s, id, at) => ((s.needReports ??= {})[id] = { Finance: [{ by: "m2", at }] }) },
 ];
-const CASES: Case[] = [...MEMBER];
+/** Written by Merlin's own reads. */
+const READ: Case[] = [
+  { name: "a new CEO on the team page", kind: "leader-change", fn: "Executive", build: (s, id, at) => push(s, "leaderArrivals", arrival(id, "Executive", "C-level", at)) },
+  { name: "a new sales leader on the team page", kind: "leader-change", fn: "Sales", build: (s, id, at) => push(s, "leaderArrivals", arrival(id, "Sales", "C-level", at)) },
+  { name: "the sales leader gone from the team page", kind: "seat-need", fn: "Sales", build: (s, id, at) => ((s.leaders[id] = team()), push(s, "leaderDepartures", { companyId: id, fn: "Sales", kind: "full-time", level: "VP", at, seenAt: ago(60) })) },
+  { name: "the RevOps leader gone from the team page", kind: "seat-need", fn: "RevOps", build: (s, id, at) => ((s.leaders[id] = team()), push(s, "leaderDepartures", { companyId: id, fn: "RevOps", kind: "full-time", level: "VP", at, seenAt: ago(60) })) },
+  { name: "open roles up fast on the careers page", kind: "rapid-hiring", build: (s, id, at) => ((s.salesBuild ??= {})[id] = { n: 30, at, hist: [{ n: 2, at: ago(40) }, { n: 30, at }] }) },
+  { name: "a raise with sales roles already posted", kind: "rapid-hiring", build: (s, id, at) => (((s.careerRoles ??= {})[id] = { at: ago(1), roles: [1, 2, 3, 4, 5, 6].map((i) => ({ t: `Account Executive ${i}`, u: `https://jobs.example/${id}/${i}`, s: dago(5), f: "Sales" })) }), push((s.funding ??= {}), "raises", raise(id, 6, 6_000_000, at))) },
+  { name: "sales hiring fast in the headcount read", kind: "rapid-hiring", fn: "Sales", build: (s, id, at) => ((s.deptHeadcount ??= {})[id] = { dept: { sales: 12 }, total: 300, recentHiresByDept: { sales: 4 }, readAt: at, source: "headcount provider" }) },
+  { name: "a second raise", kind: "second-raise", build: (s, id, at) => (push((s.funding ??= {}), "raises", raise(id, 300, 3_000_000, ago(298))), push(s.funding, "raises", raise(id, 5, 4_000_000, at))) },
+  { name: "a website changed to product-led", kind: "plg", build: (s, id, at) => (about("Quillon builds scheduling.", (x) => ({ at: ago(10), motionWas: { from: "Inside sales", to: "PLG", at: x } }))(s, id, at)) },
+  { name: "a size jump at a regulated company", kind: "regulated", build: (s, id, at) => (about("Quillon builds HIPAA compliant scheduling for clinics.")(s, id, ago(10)), ((s.headcount ??= {})[id] = [{ band: "51–200", at: ago(200) }, { band: "201–500", at }])) },
+  { name: "regulated work named on the website", kind: "regulated", state: true, build: about("Quillon builds HIPAA compliant scheduling for clinics.") },
+  { name: "a security claim on the website", kind: "trust", state: true, build: about("Quillon is SOC 2 Type II certified.") },
+  { name: "a partner program on the website", kind: "partner-program", state: true, build: about("Quillon runs a partner program for resellers.") },
+];
+const CASES: Case[] = [...MEMBER, ...READ];
 
 const cases = CASES.map((c, i) => ({ ...c, id: `c_now${i}` }));
 const seedFile = {
@@ -106,6 +122,22 @@ for (const c of cases) {
   const [h2, m2] = c.state ? [of(st2, c), []] : [of(a2, c), of(b2, c)];
   check(`  dated in the next hour, it waits for it`, h2.length === 0 && m2.length === 0, { h2, m2 });
 }
+
+
+// A leadership gap reads the day its leader left from a departure written this hour, and a finding dated by a posting's day keeps its rule.
+{
+  const id = cases[0].id;
+  const s = world(iso(WRITTEN)) as Any;
+  s.leaders[id] = { ...team(), hashAt: ago(4) };
+  s.leaderDepartures = [...(s.leaderDepartures ?? []), { companyId: id, fn: "Finance", kind: "full-time", level: "C-level", at: iso(WRITTEN), seenAt: ago(60) }];
+  s.careerRoles = { ...(s.careerRoles ?? {}), [cases[1].id]: { at: ago(0), roles: [{ t: "VP Sales", u: "https://jobs.example/vp", s: iso(HOUR).slice(0, 10), f: "Sales", l: 1 }] } };
+  const gap = (rows: Row[]) => rows.filter((x) => x.kind === "gap" && x.companyId === id && x.fn === "Finance").map((x) => x.happened ?? "ongoing");
+  const today = iso(WRITTEN).slice(0, 10);
+  check("a gap is dated by the day its leader left, written this hour (news and state)", gap(news(s as never)).join() === today && gap(states(s as never)).join() === today, [gap(news(s as never)), gap(states(s as never))]);
+  const seat = states(s as never).filter((x) => x.companyId === cases[1].id && x.kind === "leader-seat");
+  check("a role first seen today is no state before its day is over, as before", seat.length === 0 && news(s as never).some((x) => x.companyId === cases[1].id && x.kind === "leader-seat"), seat);
+}
+check("the hour's pass and the pass at that very moment hold the same news", JSON.stringify(a.filter((x) => x.atMs <= NOW).map((x) => [x.key, x.atMs]).sort()) === JSON.stringify(b.map((x) => [x.key, x.atMs]).sort()), { hour: a.length, moment: b.length });
 
 console.log(`\nsignals-now: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

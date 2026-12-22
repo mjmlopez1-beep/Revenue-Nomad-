@@ -60,7 +60,7 @@ import {
   type SeatPoint, type TransitionCounts,
 } from "./predict";
 import { fnKnow, leaderDepartureOk, teamReadAt } from "../leaders/types";
-import { leadershipByCompany, waveFindings, waveFindingsSteps, type WaveFinding, type WaveInfo } from "./wave1";
+import { datedByDay, leadershipByCompany, waveFindings, waveFindingsSteps, type WaveFinding, type WaveInfo } from "./wave1";
 import { STEP_EVERY, runSliced, runSync, stepAt } from "./steps";
 import { timed } from "../slow";
 import { isNewHolding, newsDay } from "../investors/types";
@@ -1043,9 +1043,8 @@ const DETECT_WIDE_DAYS = 100;
  * The shared passes are worked out as of the hour (owner decision, 2026-12-22): their time rules (window edges, posting
  * age, team-page freshness, year windows, tenure marks, reopen days) read the hour's start, so one pass serves the whole
  * hour; signals are shown by day, and an hour's start is always on the same UTC day as now. A record written after the
- * hour's start shows at once for a seat, a role, a departure, an arrival, a gap, sales and team hiring, a size band and an
- * investor's company, and for what a member wrote themselves (`hiMs`, hourEnd). A finding made from Merlin's own reads
- * (leader-change, most seat-needs, rapid-hiring, second-raise, plg, regulated, a website's states) waits for the next hour.
+ * hour's start shows at once all the same, in every kind (owner decision, 2026-12-22): ages are counted from the hour's
+ * start, while a record's own date only has to be inside the hour (`hiMs`, hourEnd), so one dated in a later hour waits for it.
  */
 export const HOUR_MS = 3_600_000;
 export const asOfOf = (nowMs: number) => Math.floor(nowMs / HOUR_MS) * HOUR_MS;
@@ -1355,7 +1354,7 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
     const seats = (r.byCompanyOf(companyId) ?? []).filter((e) => T.fnOf(e, s) === "Sales");
     if (seats.some((e) => T.isOpenRole(e, s, tracks) && !T.belowLead(T.live(e, s, "role")))) return "open";
     const year = nowMs - 365 * 86_400_000;
-    if ((r.history.departures.get(companyId) ?? []).some((x) => x.fn === "Sales" && leaderDepartureOk(x) && Date.parse(x.at) >= year && Date.parse(x.at) <= nowMs)) return "left";
+    if ((r.history.departures.get(companyId) ?? []).some((x) => x.fn === "Sales" && leaderDepartureOk(x) && Date.parse(x.at) >= year && Date.parse(x.at) <= byMs)) return "left";
     if (seats.some((e) => {
       const x = endedSeat(e, s, tracks, nowMs);
       return !!x && x.span.to >= monthOfMs(year);
@@ -1389,7 +1388,7 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
       const at = Date.parse(x.at);
       if (!inRec(at)) continue;
       // A gap is a state: dated by the day its leader left where Merlin saw that, else "Ongoing" (never the day the page was read).
-      push({ key: x.key, kind: "gap", at: new Date(at).toISOString(), atMs: at, ...gapDate(r.history, companyId, x.fn, nowMs), companyId, engagementId: null, fn: x.fn, title: null });
+      push({ key: x.key, kind: "gap", at: new Date(at).toISOString(), atMs: at, ...gapDate(r.history, companyId, x.fn, byMs), companyId, engagementId: null, fn: x.fn, title: null });
     }
   }
 
@@ -1498,7 +1497,8 @@ export function standingSignalsSliced(seed: Seed, s: State, nowMs: number): Prom
 }
 function* standingSteps(seed: Seed, s: State, nowMs: number): Generator<void, RawSignal[]> {
   let step = 0;
-  const r = yield* readTableSteps(seed, s, nowMs, hourEnd(nowMs));
+  const byMs = hourEnd(nowMs);
+  const r = yield* readTableSteps(seed, s, nowMs, byMs);
   stepAt("standing-seats");
   const { g, tracks, push, out, addedOf } = r;
   const at = new Date(nowMs).toISOString();
@@ -1532,13 +1532,14 @@ function* standingSteps(seed: Seed, s: State, nowMs: number): Generator<void, Ra
   stepAt("standing-gaps");
   for (const companyId of Object.keys(s.leaders ?? {})) {
     if ((++step & STEP_EVERY) === 0) yield;
-    for (const x of gapsAt(r, s, companyId, nowMs)) push({ key: `still:${x.key}`, sameAs: [x.key], standing: true, kind: "gap", at, atMs: nowMs, ...gapDate(r.history, companyId, x.fn, nowMs), companyId, engagementId: null, fn: x.fn, title: null });
+    for (const x of gapsAt(r, s, companyId, nowMs)) push({ key: `still:${x.key}`, sameAs: [x.key], standing: true, kind: "gap", at, atMs: nowMs, ...gapDate(r.history, companyId, x.fn, byMs), companyId, engagementId: null, fn: x.fn, title: null });
   }
   // The first wave's states still true today: a finding inside its threshold window (listed: it still meets the doc's
   // High threshold, so Crystal Ball may count it as high intent), or a state read from the company's own website.
   for (const f of r.waveOf()) {
     if ((++step & STEP_EVERY) === 0) yield;
-    if (f.atMs > nowMs || nowMs > f.until) continue;
+    // Written later in this hour: it counts now. Dated by a posting's day: not before that day is over, as before.
+    if ((f.atMs > nowMs && (f.atMs > byMs || datedByDay(f.atMs))) || nowMs > f.until) continue;
     const listed = !f.stateOnly && Object.values(f.w.per).some((x) => x.high);
     push({ key: `still:${f.key}`, sameAs: [f.key], standing: true, ...(listed ? { listed: true as const } : {}), kind: f.kind, at, atMs: nowMs, happened: f.happened, companyId: f.companyId, engagementId: null, fn: f.fn, title: f.title, w: f.w, ...(f.onlyFor ? { onlyFor: f.onlyFor } : {}), ...(f.notFor ? { notFor: f.notFor } : {}) });
   }
