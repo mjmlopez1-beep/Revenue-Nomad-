@@ -540,10 +540,8 @@ async function main() {
   check("an admin sees neither record's email before the finder ran", !(await twoAt("c_p22")) && !(await twoAt("c_p26")));
   await lay("finds", { m_adm: { p_own_e_p22: { at: when, email: "two@twoseats.example" } } });
   check("and at both companies once it ran at one", (await twoAt("c_p22")) && (await twoAt("c_p26")));
-  await parity("after an email found at one of a person's two companies", Object.values(TOK).filter((x) => x !== TOK.adm));
-  const [kept, whole] = await pair(TOK.adm);
-  check("and the admin's own table is the one built whole", JSON.stringify(kept) === JSON.stringify(whole));
-  // Seeing it as a member, the kept table is the stricter of the two: a locked company never shows an email found elsewhere.
+  await parity("after an email found at one of a person's two companies");
+  // Seen as a member, a locked company never shows an email found elsewhere (scripts/test-whosees.mts asks it of everyone).
   check("seen as a member, the locked company shows no email", (await t.buildView(TOK.adm, { asMember: true })).companies.find((c) => c.id === pub("c_p26"))!.hidden && !(await twoAt("c_p26", true)));
   await mutate((s) => void (s.finds = {}));
   await parity("with the finds taken back");
