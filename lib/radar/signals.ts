@@ -698,18 +698,89 @@ export function waveCtxFor(seed: Seed, s: State, nowMs: number) {
   return { s, nowMs, g: r.g, leadsOf: r.leadsOf, hiredFns: r.hiredFns, firms: r.firms };
 }
 
-export function detectSignals(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[] = []): RawSignal[] {
-  return funding.length ? runSync(detectSteps(seed, s, sinceMs, nowMs, funding)) : passKept(seed, s, nowMs, `detect:${sinceMs}`, () => runSync(detectSteps(seed, s, sinceMs, nowMs, funding)));
+export function detectSignals(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[] = [], opts: DetectOpts = {}): RawSignal[] {
+  if (funding.length) return runSync(detectSteps(seed, s, sinceMs, nowMs, funding));
+  const lo = wideFrom(nowMs);
+  if (sinceMs < lo || opts.own) return passKept(seed, s, nowMs, `detect:${sinceMs}`, () => runSync(detectSteps(seed, s, sinceMs, nowMs, funding)));
+  // Every window of the minute from one pass (the widest), each window's answer kept beside it.
+  const entries = passKept(seed, s, nowMs, "detect", () => runSync(detectEntriesSteps(seed, s, lo, nowMs, [])));
+  return windowOf(seed, s, nowMs, entries, sinceMs);
+}
+/**
+ * The widest window the shared pass covers: DETECT_WIDE_DAYS before the start of the minute the passes are kept for, so
+ * every caller of the minute reads one pass. A window reaching further back gets a pass of its own.
+ */
+const DETECT_WIDE_DAYS = 100;
+/**
+ * `own`: the window's own pass, worked out at the caller's moment, never the minute's shared one. For a run that picks up
+ * where its last run stopped (the watch, the radar's runs): a signal between the shared pass's moment and the caller's
+ * would fall between two runs.
+ */
+export interface DetectOpts {
+  own?: boolean;
+}
+const wideFrom = (nowMs: number) => Math.floor(nowMs / 60_000) * 60_000 - DETECT_WIDE_DAYS * 86_400_000;
+/** For the checks: one window worked out on its own, and from the widest pass of the minute (they must be equal). */
+export const detectCheck = {
+  own: (seed: Seed, s: State, sinceMs: number, nowMs: number) => runSync(detectSteps(seed, s, sinceMs, nowMs, [])),
+  shared: (seed: Seed, s: State, sinceMs: number, nowMs: number) => resolveDetect(runSync(detectEntriesSteps(seed, s, wideFrom(nowMs), nowMs, [])), sinceMs),
+  wideFrom,
+};
+/** One window's signals from the shared pass, kept with the minute's passes (on a served state). */
+function windowOf(seed: Seed, s: State, nowMs: number, entries: DetectEntry[], sinceMs: number): RawSignal[] {
+  if (!isCommittedState(s)) return resolveDetect(entries, sinceMs);
+  const by = passesOf(seed, s, nowMs);
+  const k = `detect:${sinceMs}`;
+  const hit = by.get(k) as { entries: DetectEntry[]; out: RawSignal[] } | undefined;
+  if (hit && hit.entries === entries) return hit.out;
+  const out = resolveDetect(entries, sinceMs);
+  by.set(k, { entries, out });
+  return out;
 }
 /** detectSignals in steps (lib/radar/steps.ts): the same answer, kept the same way, giving the thread back as it goes. */
-export function detectSignalsSliced(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[] = []): Promise<RawSignal[]> {
-  return funding.length ? runSliced(detectSteps(seed, s, sinceMs, nowMs, funding), "detect") : passKeptSliced(seed, s, nowMs, `detect:${sinceMs}`, () => detectSteps(seed, s, sinceMs, nowMs, funding));
+export function detectSignalsSliced(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[] = [], opts: DetectOpts = {}): Promise<RawSignal[]> {
+  if (funding.length) return runSliced(detectSteps(seed, s, sinceMs, nowMs, funding), "detect");
+  const lo = wideFrom(nowMs);
+  if (sinceMs < lo || opts.own) return passKeptSliced(seed, s, nowMs, `detect:${sinceMs}`, () => detectSteps(seed, s, sinceMs, nowMs, funding));
+  return passKeptSliced(seed, s, nowMs, "detect", () => detectEntriesSteps(seed, s, lo, nowMs, [])).then((entries) => windowOf(seed, s, nowMs, entries, sinceMs));
 }
 function* detectSteps(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[]): Generator<void, RawSignal[]> {
+  return resolveDetect(yield* detectEntriesSteps(seed, s, sinceMs, nowMs, funding), sinceMs);
+}
+/**
+ * One found signal of the pass, for every window from the pass's own (`lo`) on: a signal whose only tie to the window is
+ * its moment (most), or a pick that works out the window's own answer (a seat that ended, an adjacent hire's window that
+ * opens: their moment or reopen depend on the window). resolveDetect(entries of lo, since) for any since >= lo is exactly
+ * the pass worked out for since, in the same order.
+ */
+type DetectEntry = RawSignal | { pick: (since: number) => RawSignal | null };
+function resolveDetect(entries: DetectEntry[], sinceMs: number): RawSignal[] {
+  const out: RawSignal[] = [];
+  for (const e of entries) {
+    if ("pick" in e) {
+      const x = e.pick(sinceMs);
+      if (x) out.push(x);
+    } else if (e.atMs > sinceMs) out.push(e);
+  }
+  return out.sort((a, b) => b.atMs - a.atMs);
+}
+function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[]): Generator<void, DetectEntry[]> {
   let step = 0;
   const r = yield* readTableSteps(seed, s, nowMs);
-  stepAt("standing-seats");
-  const { g, tracks, push, out, addedOf } = r;
+  stepAt("detect");
+  const { g, tracks, addedOf } = r;
+  const entries: DetectEntry[] = [];
+  const one: RawSignal[] = [];
+  // The signal as the table's reading makes it (r.pushInto), or none (a firm kept for review, no company on file).
+  const make = (x: Parameters<typeof r.pushInto>[1]): RawSignal | null => {
+    one.length = 0;
+    r.pushInto(one, x);
+    return one[0] ?? null;
+  };
+  const push = (x: Parameters<typeof r.pushInto>[1]) => {
+    const y = make(x);
+    if (y) entries.push(y);
+  };
   const inWindow = (ms: number) => Number.isFinite(ms) && ms > sinceMs && ms <= nowMs;
 
   stepAt("adjacent");
@@ -734,16 +805,25 @@ function* detectSteps(seed: Seed, s: State, sinceMs: number, nowMs: number, fund
   for (const e of g.engagements.values()) {
     if ((++step & STEP_EVERY) === 0) yield;
     const at = addedOf(e);
-    if (at === undefined || !Number.isFinite(at) || at > sinceMs) continue;
+    // A seat that came in after a window's start is no reopen in that window: the pick says so per window.
+    if (at === undefined || !Number.isFinite(at)) continue;
     const ym = hireMonth(T.live(e, s, "start"));
     if (!ym || monthsAgo(ym, nowMs) > HIRE_FRESH_MONTHS || monthsAgo(ym, nowMs) < 0) continue;
-    const opens = GAP_STARTS.map((a) => windowOpensMs(ym, a, e.id)).filter((ms) => inWindow(ms) && ms > at);
-    if (!opens.length) continue;
+    const opensLo = GAP_STARTS.map((a) => windowOpensMs(ym, a, e.id)).filter((ms) => inWindow(ms) && ms > at);
+    if (!opensLo.length) continue;
     const fn = named(T.fnOf(e, s));
     if (!fn || !isLeaderRaw(e, s, tracks)) continue;
     const key = `hire:${T.pubId(e.id)}`;
-    const first = Math.min(...opens);
-    push({ key: `${key}:open`, of: key, kind: "adjacent", at: new Date(first).toISOString(), atMs: first, happened: monthDay(ym, nowMs), companyId: e.companyId, engagementId: e.id, fn, title: null, ym, addedMs: at, reopen: { from: sinceMs, to: nowMs } });
+    const happened = monthDay(ym, nowMs);
+    entries.push({
+      pick: (since) => {
+        if (at > since) return null;
+        const opens = opensLo.filter((ms) => ms > since);
+        if (!opens.length) return null;
+        const first = Math.min(...opens);
+        return make({ key: `${key}:open`, of: key, kind: "adjacent", at: new Date(first).toISOString(), atMs: first, happened, companyId: e.companyId, engagementId: e.id, fn, title: null, ym, addedMs: at, reopen: { from: since, to: nowMs } });
+      },
+    });
   }
 
   stepAt("roles");
@@ -777,15 +857,19 @@ function* detectSteps(seed: Seed, s: State, sinceMs: number, nowMs: number, fund
     const status = s.values[`${e.id}.status`];
     const endAt = end && end.status === "live" && hireMonth(end.value) ? Date.parse(end.at) : NaN;
     const statusAt = status && status.status === "live" && status.value === "Ended" ? Date.parse(status.at) : NaN;
-    const at = inWindow(endAt) ? endAt : inWindow(statusAt) ? statusAt : NaN;
-    if (!Number.isFinite(at)) continue;
+    if (!inWindow(endAt) && !inWindow(statusAt)) continue;
     if (T.live(e, s, "status") === "Active" || T.live(e, s, "end") === "Ongoing") continue;
     const ym = hireMonth(T.live(e, s, "end"));
     // Ended with no month on file: the status change is the news. With a month, it ended lately.
     if (ym && monthsAgo(ym, nowMs) > END_FRESH_MONTHS) continue;
     const fn = named(T.fnOf(e, s));
     if (!fn || !isLeaderRaw(e, s, tracks)) continue;
-    push({ key: `end:${T.pubId(e.id)}`, kind: "seat", at: new Date(at).toISOString(), atMs: at, ...(ym ? { happened: monthDay(ym, nowMs) } : {}), companyId: e.companyId, engagementId: e.id, fn, title: null, endReason: T.live(e, s, "endReason") });
+    // Dated by the end's own write when that is in the window, else by the status's: which one depends on the window.
+    const endReason = T.live(e, s, "endReason");
+    const sig = (at: number) => make({ key: `end:${T.pubId(e.id)}`, kind: "seat", at: new Date(at).toISOString(), atMs: at, ...(ym ? { happened: monthDay(ym, nowMs) } : {}), companyId: e.companyId, engagementId: e.id, fn, title: null, endReason });
+    const byEnd = inWindow(endAt) ? sig(endAt) : null;
+    const byStatus = inWindow(statusAt) ? sig(statusAt) : null;
+    entries.push({ pick: (since) => (byEnd && endAt > since ? byEnd : byStatus && statusAt > since ? byStatus : null) });
   }
 
   stepAt("funding");
@@ -950,8 +1034,7 @@ function* detectSteps(seed: Seed, s: State, sinceMs: number, nowMs: number, fund
       push({ key: f.key, kind: "people-move", at: new Date(f.atMs).toISOString(), atMs: f.atMs, happened: f.happened, companyId: f.companyId, engagementId: null, fn: null, title: f.title, w: f.w, onlyFor: f.onlyFor });
     }
 
-  stepAt("sort");
-  return out.sort((a, b) => b.atMs - a.atMs);
+  return entries;
 }
 
 /** An open role's title without the company's name or site in it (the posting's, else "Fractional <function> role"). */

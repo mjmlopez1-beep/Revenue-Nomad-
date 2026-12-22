@@ -31,6 +31,20 @@ Object.assign(process.env, W.env("http://127.0.0.1:1"), { RN_SLOW: "off", RN_PEO
   const at = new Date(now - 86_400_000).toISOString();
   st.leaders = Object.fromEntries(W.companies.map((c, i) => [c.id, { team: true, teamAt: at, checkedAt: at, readAt: at, status: "found", ok: true, v: 4, functions: i % 3 ? {} : { [FNS[i % FNS.length]]: { kind: i % 2 ? "full-time" : "fractional", name: `Lead ${i}`, title: "VP" } } }]));
   st.leaderDepartures = W.companies.slice(0, 300).map((c, i) => ({ companyId: c.id, fn: FNS[i % FNS.length], at: new Date(now - (i % 40) * 86_400_000).toISOString(), seenAt: new Date(now - 45 * 86_400_000).toISOString() }));
+  // Seats whose end and status were written at different moments (which one dates the end depends on the window), and
+  // seats whose start puts an adjacent hire's window opening in the last weeks (a reopen, its window's own).
+  const { GAP_STARTS } = await import("../lib/radar/predict");
+  const ym = (monthsBack: number) => new Date(Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth() - monthsBack, 1)).toISOString().slice(0, 7);
+  const DAY = 86_400_000;
+  st.values ??= {};
+  const by = W.WRITER.id;
+  for (let i = 0; i < 240; i++) {
+    const id = `e_pf${i * 3 + 1}`;
+    if (i < 120) {
+      st.values[`${id}.end`] = { value: ym(1), status: "live", at: new Date(now - (5 + (i % 60)) * DAY).toISOString(), by };
+      st.values[`${id}.status`] = { value: "Ended", status: "live", at: new Date(now - (1 + (i % 9)) * DAY - i * 3_600_000).toISOString(), by };
+    } else st.values[`${id}.start`] = { value: ym(GAP_STARTS[0] + (i % 7)), status: "live", at: new Date(now - 200 * DAY).toISOString(), by };
+  }
   writeFileSync(f, JSON.stringify(st));
 }
 globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
@@ -95,6 +109,26 @@ await tryRead("an unlock from Crystal Ball", async () => {
   await Promise.all(W.ACTIVE.slice(0, 6).map((a) => R.warmCrystal(seed, s3, T.memberByToken(seed, a.token, s3)!, t)));
   const built = Sg.passStats().builds - b0;
   check("six members warming at once run each pass once", built <= 6, { built });
+}
+
+// 4. One pass for every window: each window read from the minute's widest pass is exactly its own pass, in the same order.
+{
+  const s4 = await T.loadState();
+  const t = Date.now();
+  const lo = Sg.detectCheck.wideFrom(t);
+  const DAY = 86_400_000;
+  const wins = [lo, lo + 1, t - 31 * DAY, t - 30 * DAY, t - 8 * DAY, t - 7 * DAY + 12345, t - DAY, t - 3_600_000, t - 60_000, t - 1, Math.floor(t / DAY) * DAY - 13 * DAY];
+  const bad: number[] = [];
+  let n = 0;
+  for (const since of wins) {
+    const a = JSON.stringify(Sg.detectCheck.own(seed, s4, since, t));
+    const b = JSON.stringify(Sg.detectCheck.shared(seed, s4, since, t));
+    n += a.length;
+    if (a !== b) bad.push(Math.round((t - since) / 3_600_000));
+  }
+  check("every window from the shared pass equals its own pass", !bad.length && n > 1000, { hoursBack: bad, bytes: n });
+  const kinds = new Set([...Sg.detectCheck.own(seed, s4, lo, t), ...Sg.detectCheck.own(seed, s4, t - 8 * DAY, t)].map((x) => (x.reopen ? "open" : x.kind)));
+  check("the windows compared hold reopened hires and ended seats", kinds.has("open") && kinds.has("seat"), [...kinds]);
 }
 
 console.log(`cold-passes: ${passed} passed, ${failed} failed`);

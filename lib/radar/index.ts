@@ -965,7 +965,7 @@ async function run(opts: { now?: string; force?: boolean; origin?: string; fundi
   // what was sent is left out per member below, so an event goes at most once.
   // The whole-table passes in steps (lib/radar/steps.ts), giving the thread back as they go; the same answers, kept the same way.
   await T.prepare(seed, s0);
-  const all = await detectSignalsSliced(seed, s0, Math.min(sinceMs, nowMs - RADAR_CARRY_DAYS * DAY), nowMs, funding);
+  const all = await detectSignalsSliced(seed, s0, Math.min(sinceMs, nowMs - RADAR_CARRY_DAYS * DAY), nowMs, funding, { own: true });
   await standingSignalsSliced(seed, s0, nowMs);
   await observedTransitionsSliced(seed, s0);
   const fresh = all.filter((x) => x.atMs > sinceMs).length;
@@ -1150,7 +1150,7 @@ export async function radarInstant(nowIso?: string): Promise<number> {
   const base = (publicBase() || s.integrations?.origin || "").replace(/\/+$/, "");
   if (!pros.length || !base) return 0;
   // In steps, as the morning run (the same answer, kept the same way).
-  const all: RawSignal[] = await detectSignalsSliced(seed, s, since, nowMs);
+  const all: RawSignal[] = await detectSignalsSliced(seed, s, since, nowMs, [], { own: true });
   if (!all.length) return 0;
   await observedTransitionsSliced(seed, s);
   const counts = observedTransitions(seed, s);
