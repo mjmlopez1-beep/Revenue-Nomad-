@@ -14,11 +14,11 @@ import { errorText } from "../../ui/shared";
 
 const n0 = (n: number) => n.toLocaleString("en-US");
 
-const KINDS: { key: SchedKind; name: string }[] = [
-  { key: "crystal", name: "Crystal Ball" },
-  { key: "weekly", name: "Weekly email" },
-  { key: "podpicks", name: "A pod that fits" },
-  { key: "toinvite", name: "Fractionals to invite" },
+const KINDS: { key: SchedKind; name: string; test: string }[] = [
+  { key: "crystal", name: "Crystal Ball", test: "Test Crystal Ball" },
+  { key: "weekly", name: "Weekly email", test: "Test weekly email" },
+  { key: "podpicks", name: "A pod that fits", test: "Test pod email" },
+  { key: "toinvite", name: "Fractionals to invite", test: "Test invites email" },
 ];
 type CardOf = (p: { tag?: string; title?: ReactNode; line?: ReactNode; children?: ReactNode; data?: string }) => ReactNode;
 type RowsOf = (p: { items: [ReactNode, ReactNode][] }) => ReactNode;
@@ -45,12 +45,12 @@ export function ScheduledCard({ Card, Rows, counts }: { Card: CardOf; Rows: Rows
     setBusy(null);
   };
   return (
-    <Card tag={on ? "On" : "Off for members"} title="Scheduled emails" line={on ? "Each goes in the member's own time zone." : "Send each to yourself first. Members get them once RN_EMAIL_CADENCE is on."} data="scheduled-emails">
+    <Card tag={on ? "On" : "Off for members"} title="Scheduled emails" line={on ? "Each goes in the member's own time zone. A test comes to your email only." : "A test comes to your email only. Members get them once RN_EMAIL_CADENCE is on."} data="scheduled-emails">
       {counts ? <Rows items={[["Crystal Ball sent", n0(counts.crystal)], ["Weekly emails sent", n0(counts.weekly)], ["Pod emails sent", n0(counts.podpicks)]]} /> : null}
       <div style={ROW}>
         {KINDS.map((k) => (
           <button key={k.key} type="button" className="ap-btn ghost" disabled={!!busy} onClick={() => void ask(k.key, { op: "test", kind: k.key })} data-sched-test={k.key}>
-            {busy === k.key ? "Sending…" : `Send me ${k.name}`}
+            {busy === k.key ? "Sending…" : k.test}
           </button>
         ))}
         <button type="button" className="ap-btn" disabled={!!busy} onClick={() => void ask("plan", { op: "plan" })} data-sched-plan>
