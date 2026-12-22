@@ -58,7 +58,7 @@
  *  - intel.json (runtime, on the data volume): everything members do. Written by a group
  *    commit (one write per batch of actions) and snapshotted daily (lib/backup.ts).
  */
-import { amendLine, appendOn, dropLines, ledgerOf, onlyAdded, payLine, type LineOf } from "./ledger";
+import { amendLine, appendOn, dropLines, foldLedger, foldOn, ledgerOf, onlyAdded, payLine, type LineOf } from "./ledger";
 import { stateWriter } from "./stateWrite";
 import { changedParts, checkLoaded, noteWriter, stampCommit, type Rev } from "./views/version";
 import { mirrorKeys, mirrorLoaded, mirrorNote } from "./db/hook";
@@ -1894,6 +1894,15 @@ export async function loadState(): Promise<State> {
     serve(s);
     // The Postgres mirror (phase A, lib/db/README.md): off unless RN_DB_MIRROR=1 and DATABASE_URL; never waits.
     if (!inWorker()) mirrorLoaded(s, stateFrom?.origin);
+    // The way back from RN_LEDGER_APPEND, before an older release runs on this file. Said once it is on the disk.
+    if (foldOn() && !inWorker())
+      setImmediate(() => {
+        let n = 0;
+        void mutate((d) => void (n = foldLedger(d)), { durable: true }).then(
+          () => console.log(`ledger: folded (${n} lines fewer). An older release can run on this state now.`),
+          () => console.error("ledger: NOT folded. Do not go back to an older release; restart to try again."),
+        );
+      });
     if (process.env.RN_DB_BALANCES && !inWorker()) void import("./db/balances").then((b) => b.startBalances());
     if (writesOn() && !inWorker())
       void import("./db/writes").then((w) => {

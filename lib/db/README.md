@@ -23,6 +23,7 @@ the source of truth. Reads come from memory unless `RN_DB_READS` says otherwise 
 | `RN_DB_CLAIMS` | What Postgres decides happens once (below): unset for none, `money`, `codes`, `leases`, `limits`, a list, or `all`. |
 | `RN_DB_WRITES` | Which of a member's documents are written to Postgres first ("Writes" below): unset for none, `follows`, `profile`, `pipeline`, `notifications`, a list, or `all`. Needs the mirror; turns the feed on by itself. |
 | `RN_LEDGER_APPEND=1` | The credit ledger only ever gets lines added ("The ledger" below). Works without Postgres. |
+| `RN_LEDGER_APPEND=fold` | The way back: the lines as they stand are written as a plain list at the start, before an older release runs. |
 | `RN_DB_BALANCES=shadow` | Every member's balance worked out by Postgres too and compared, counts only ("The ledger" below). Needs `RN_DB_FEED=1` or anything that turns it on. |
 | `RN_DB_BALANCES_MINUTES` | Minutes between those comparisons (10). |
 | `RN_DB_READ_POOL` | Connections for reads (4), apart from the mirror's 5. |
@@ -238,8 +239,10 @@ applied: the same list as before, so balances, limits, counts and members' credi
 it; `state.ledger` itself is for adding. The plain sum of every line's `delta` is always the balance.
 
 - Lines from before stay as they are. The one exception is an account deleted for good: its lines go.
-- Switched off later, a state that holds such lines goes on adding them. **A release from before this one** would show them as
-  lines of their own (balances still right, an undone unlock visible with its credit back): do not roll back past it once on.
+- Switched off later, a state that holds such lines goes on adding them. **Once on, never run a release from before this one on
+  the state**: it reads such lines as lines of their own. Balances start right and then go wrong: a refund can count an undone
+  unlock as still paid, and a waiting credit can be paid twice. `RN_LEDGER_APPEND=fold` is the way back, one restart first:
+  the steps are in `docs/RESTORE-RUNBOOK.md`, "Going back to an older release".
 - Every commit is checked to have only added; the log says `ledger: a committed line was changed` should one not have.
 - **Shadow balances** (`RN_DB_BALANCES=shadow`, `lib/db/balances.ts`): all balances summed by Postgres and compared with the
   app's at the same version, every 10 minutes. `balances` in `GET /api/admin/db-mirror`: `cleanRuns`, `mismatches`, `unpaired`.

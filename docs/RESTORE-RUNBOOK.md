@@ -84,6 +84,27 @@ restart does not apply it again), holds off-site uploads for the day, and logs
 `STATE RESTORED from intel.restore.json`. A file that is not a Merlin state is renamed to
 `intel.restore.json.bad-<time>` and changes nothing.
 
+## Going back to an older release (once `RN_LEDGER_APPEND=1` has ever been on)
+
+**Never deploy a release from before the append-only ledger straight onto this state.** Undo, refunds and repairs are lines of
+their own now, and an older release does not understand them. Members' balances start right, then go wrong: a refund can count an
+undone unlock as still paid, and a waiting credit can be paid twice. Setting the switch to nothing is not enough: the
+lines are still there.
+
+If you have to go back:
+
+1. On the release running now, set `RN_LEDGER_APPEND=fold` and restart. Members keep working; nothing is lost.
+2. Wait for the log line `ledger: folded (N lines fewer). An older release can run on this state now.` If it says
+   `ledger: NOT folded`, do not go on: restart to try again.
+3. Deploy the older release. Leave the variable as it is: the older release does not read it.
+
+If the release running now cannot start, so step 1 is not possible, deploy the oldest release that has the append-only ledger
+and do step 1 there. Restoring a backup from before the switch was turned on also works, and loses everything since.
+
+If an older release already ran on the state: go forward again to a release with the ledger at once. Then compare the credits it
+gave in that time (`refund`, `fill`, `verify` lines dated in it) by hand; Merlin does not find those on its own.
+A backup made while the switch was on holds such lines too: restore it only on a release with the append-only ledger.
+
 ## A. Roll back to one of the daily backups on the volume
 
 Use this after a bad deploy or a bad change, when the volume is fine.

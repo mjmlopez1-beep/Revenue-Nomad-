@@ -6,11 +6,13 @@
  *  1. 300 made-up ledgers, 200 random steps each (lines added, credits undone, facts taken back, waiting credits paid, records
  *     merged, an account deleted), once changing lines in place as before and once only adding: after every step the lines as
  *     they stand are the same list, the plain sum is every balance, and no earlier line was changed.
- *  2. Old lines stay as they are, on, off again and after a trip through the file; what off does to a state that has amendments.
+ *  2. Old lines stay as they are, on, off again and after a trip through the file; what off does to a state that has amendments;
+ *     RN_LEDGER_APPEND=fold, the way back to an older release: a real start leaves the plain list on the disk.
  *  3. Balances worked out by Postgres beside the app's: none differ over 600 changes; one line changed behind its back is counted.
  * Counts only. Without the database the third part skips, except in CI (CI=true), where it fails.
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import pg from "pg";
@@ -111,6 +113,30 @@ try {
   const f: Any = { ledger: JSON.parse(JSON.stringify(OLD)) };
   L.dropLines(f as never, [L.ledgerOf(f)[4]] as never, "x");
   check("off and never on: in place, as it always was", f.ledger.length === 29 && !f.ledger.some((l: Any) => l.of));
+  {
+    // The way back: amendments of every kind on the disk, then a start with RN_LEDGER_APPEND=fold, in a process of its own.
+    process.env.RN_LEDGER_APPEND = "1";
+    let g: Any = { ledger: JSON.parse(JSON.stringify(OLD)) };
+    for (let i = 0; i < 200; i++) {
+      const d = draftOf(g);
+      step(d.root, rng(i * 3 + 5), i);
+      g = d.finish();
+    }
+    const dir = mkdtempSync(path.join(tmpdir(), "rn-ledger-fold-"));
+    writeFileSync(path.join(dir, "intel-seed.json"), readFileSync(path.join(DIR, "intel-seed.json")));
+    writeFileSync(path.join(dir, "intel.json"), JSON.stringify({ ledger: g.ledger, values: {}, seen: {}, follows: {}, profiles: {} }));
+    const run = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `const t = await import(${JSON.stringify(path.resolve("lib/table.ts"))}); await t.loadState(); await new Promise((r) => setTimeout(r, 1500)); process.exit(0);`], { env: { ...process.env, RN_DATA_DIR: dir, RN_LEDGER_APPEND: "fold" }, encoding: "utf8", timeout: 60_000 });
+    const after = JSON.parse(readFileSync(path.join(dir, "intel.json"), "utf8")).ledger as Any[];
+    const added = after.slice(L.ledgerOf(g).length);
+    const kept = after.slice(0, L.ledgerOf(g).length);
+    check("RN_LEDGER_APPEND=fold: a start leaves the plain list on the disk, the same lines, no amendment", /ledger: folded \(\d+ lines fewer\)/.test(run.stdout) && g.ledger.some((l: Any) => l.of) && !after.some((l) => l.of || l.reason === "amend") && plain(kept) === plain(L.ledgerOf(g)) && sums(kept) === sums(g.ledger) && added.every((l) => l.ref === "starter.floor"), { out: run.stdout.slice(-300), err: run.stderr.slice(-300), after: after.length, view: L.ledgerOf(g).length });
+    process.env.RN_LEDGER_APPEND = "fold";
+    const x: Any = { ledger: after };
+    const was = after.length;
+    L.dropLines(x as never, [L.ledgerOf(x)[4]] as never, "x");
+    check("folded: lines change in place again", !x.ledger.some((l: Any) => l.of) && x.ledger.length === was - 1 && L.foldLedger(x as never) === 0, x.ledger.length);
+    rmSync(dir, { recursive: true, force: true });
+  }
   const big: Any = { ledger: Array.from({ length: 60_000 }, (_, i) => ({ ...OLD[i % 30], ref: `c_${i}.x` })) };
   process.env.RN_LEDGER_APPEND = "1";
   L.amendLine(big as never, L.ledgerOf(big)[59_000] as never, { undone: true }, "2026-02-01T00:00:00.000Z");

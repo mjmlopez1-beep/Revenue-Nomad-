@@ -12,7 +12,8 @@
  *
  * The one exception is an account deleted for good: its lines go, amendments included.
  * Lines from before stay exactly as they are. Off, and never on for this state: lines change in place, as they always did. Once
- * a state holds an amendment it goes on adding, whatever the flag says: one way for one ledger.
+ * a state holds an amendment it goes on adding, whatever the flag says: one way for one ledger. RN_LEDGER_APPEND=fold is the
+ * way back, needed before an older release runs on the state (docs/RESTORE-RUNBOOK.md): foldLedger, once at the start.
  */
 import { peek } from "./cow";
 import type { LedgerEntry } from "./table";
@@ -103,6 +104,16 @@ export function ledgerOf<L extends Line>(s: { ledger?: L[] }): readonly L[] {
 }
 /** This state's lines are only added to. */
 const adding = (s: Holder): boolean => appendOn() || foldOf(peek(s.ledger)).slots !== null;
+
+/** RN_LEDGER_APPEND=fold: the lines as they stand become the list itself, with no amendment left. Returns how many lines went (0: nothing to do). */
+export const foldOn = (env: Record<string, string | undefined> = process.env): boolean => env.RN_LEDGER_APPEND === "fold";
+export function foldLedger(s: Holder): number {
+  const raw = peek(s.ledger);
+  if (!foldOf(raw).slots) return 0;
+  const lines = ledgerOf(s).map(({ of: _of, ...l }) => l);
+  s.ledger = lines;
+  return raw.length - lines.length;
+}
 
 /** Where a line of ledgerOf(s) is in the raw list. */
 function placeOf(s: Holder, line: LedgerEntry): number {
