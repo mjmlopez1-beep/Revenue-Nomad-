@@ -3339,7 +3339,7 @@ function viewGraph(seed: Seed, s: State): Graph {
  * The top-level parts of the state the graph reads (graphSteps, and what it calls), with a margin: scripts/test-viewparts.mts
  * checks that a graph built on its state reads nothing else.
  */
-const GRAPH_READS = new Set(["companies", "contacts", "engagements", "leaders", "members", "ownEmails", "seatClaims", "starterPeople", "starterSeats", "values", "names", "firmReview", "flags", "notMine", "profiles", "closures", "seed"]);
+const GRAPH_READS = new Set(["companies", "contacts", "engagements", "leaders", "members", "ownEmails", "seatClaims", "starterPeople", "starterSeats", "values", "names", "firmReview", "flags", "notMine", "profiles", "closures", "seed", "scan"]);
 /** Parts a change may touch and keep the graph: credits, unlocks, confirmations, follows and the rest no graph reads. */
 let graphBlind: Set<string> | null = null;
 const graphBlindSet = () =>
@@ -6783,6 +6783,13 @@ const NOBODY_BLIND = new Set([
   // The committed state's own version (lib/views/version.ts): it moves with every commit, and no record reads it.
   "rev",
   "ledger", "held", "unlocks", "follows", "referralPaid", "reportLog", "signals", "lockedViews", "digest", "connector", "integrations", "radar", "inviteJoins",
+  // Size bands as they were seen (recordHeadcount), and what the jobs count of a sales team, a team and its departments: Crystal Ball's
+  // passes (lib/radar) alone read them. The day's first write, seconds after a
+  // start, had the whole shared table built again for every plan (2026-12-22).
+  "headcount", "salesBuild", "teamBuild", "deptHeadcount", "deptHeadcountRun",
+  // What each member opened in the trial and ran the email finder at, by their own id: Nobody did neither. Each open had every plan's
+  // shared table built again for everyone (2026-12-22). Their own companies hold both (seenCompanies, ownMarked, openOwn).
+  "planOpens", "finds",
   "billing", "found", "findMisses", "seatInvites", "seatPrivate", "benchRates", "n", "at", "firstAt", "hist",
   // A fix waiting for a second member shows to its maker alone (signed out, nobody sees it); one agreed changes values.
   "fixes", "fixLog",
@@ -7511,6 +7518,11 @@ function ownMarked(g: Graph, s: State, idx: MemberIndex, me: Member, marks?: Mar
   for (const id in s.finds?.[me.id] ?? {}) {
     const c = coOf(id);
     if (c) out.add(c);
+    // The same person's other records, which show what the finder found too (cellOf).
+    for (const q of g.contacts.get(id)?.own?.peers ?? []) {
+      const cq = coOf(q);
+      if (cq) out.add(cq);
+    }
   }
   for (const p of s.pendingSeats ?? []) if (p.memberId === me.id && g.companies.has(p.companyId)) out.add(p.companyId);
   return out;
