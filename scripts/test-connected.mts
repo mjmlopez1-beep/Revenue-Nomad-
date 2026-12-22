@@ -257,6 +257,24 @@ async function inBrowser() {
       await pg.waitForTimeout(800);
       check("Undo: Target again", (await at(CO)).stage === "reach");
 
+      // The same on the ask sheet, which sits higher than a note's: the question is above it, where a tap reaches it.
+      const calHome = (await (await realFetch(`${BASE}/api/table?pipeline=1`, { headers: { cookie: `rn_table=${TOK.CAL}` } })).json()) as PipelineView;
+      const ctx2 = await br.newContext({ viewport: { width: w, height: h }, timezoneId: "UTC", ...(ph ? { isMobile: true, hasTouch: true } : {}) });
+      await ctx2.grantPermissions(["clipboard-read", "clipboard-write"], { origin: BASE });
+      await ctx2.addCookies([{ name: "rn_table", value: TOK.CAL, url: BASE }]);
+      await ctx2.route((u) => !u.href.startsWith(BASE) && !u.href.startsWith("data:") && !u.href.startsWith("blob:"), (r) => r.abort());
+      const p2 = await ctx2.newPage();
+      p2.setDefaultTimeout(30_000);
+      await p2.goto(`${BASE}/?c=${calHome.entries.find((e) => e.name === ASKED)!.company}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await p2.locator(".cv-acts [data-next-step]", { hasText: "Ask Dana" }).waitFor();
+      await p2.locator(".cv-acts [data-next-step]").click();
+      await p2.locator(".wp-ask").getByRole("button", { name: "Copy note" }).click();
+      check("the ask sheet: Mark as sent can be tapped", await p2.locator(".toast-btn", { hasText: "Mark as sent" }).click({ timeout: 8000 }).then(() => true, () => false));
+      check("...and the ask sheet closes, never turning into a nudge", await p2.locator(".mn-sheet, .wp-ask").first().waitFor({ state: "detached", timeout: 15_000 }).then(() => true, () => false));
+      await p2.locator(".toast-btn", { hasText: "Undo" }).click();
+      check("...and Undo there brings Ask Dana back", await p2.locator(".cv-acts [data-next-step]", { hasText: "Ask Dana" }).waitFor({ timeout: 15_000 }).then(() => true, () => false));
+      await ctx2.close();
+
       // Rule 9: an ask is "Asked Dana" on every page, and is never drafted again.
       const h0 = await at(ASKED);
       await go(`/?c=${h0.company}`);
@@ -266,6 +284,7 @@ async function inBrowser() {
       await sees(".toast", "Did you send it?");
       check("the ask copied: still not asked", (await at(ASKED)).intro?.status !== "asked");
       await pg.locator(".toast-btn", { hasText: "Mark as sent" }).click();
+      check("...and the sheet closes, never turning into a nudge", await pg.locator(".mn-sheet, .wp-ask").first().waitFor({ state: "detached", timeout: 15_000 }).then(() => true, () => false), await said(".mn-sheet, .wp-ask"));
       check("the ask sent: Asked Dana, on the company page at once", await sees('.cv-acts [data-co-act="pipeline"]', "Asked Dana"), [await said(".cv-acts"), await said(".toast")]);
       const h1 = await at(ASKED);
       check("...at Target, never Sent, with a nudge day", h1.stage === "reach" && h1.intro?.status === "asked" && !!h1.due, h1);
