@@ -739,6 +739,18 @@ export function crystalCompanyIds(seed: Seed, s: State, m: Member, nowMs: number
 }
 
 /**
+ * Crystal Ball's companies for a decision inside a write (T.mutate: an unlock from Crystal Ball, a move), which must never
+ * work a pass out. The route warms and reads them first (`warmed`, from the state it started on); inside the write they
+ * are read from the write's own state when that state's passes are in, else the ones warmed (the state moved between the
+ * two), else the member's last answer. Only with neither, worked out (a route that skipped its warm; said as a cold pass).
+ */
+export function crystalIdsInWrite(seed: Seed, s: State, m: Member, nowMs: number, warmed: Set<string> | null): Set<string> {
+  const b = crystalState(s);
+  if (isCommittedState(b) && passesReady(seed, b, nowMs)) return crystalCompanyIds(seed, b, m, nowMs, { decide: true });
+  return warmed ?? lastBall.get(m.id)?.ids ?? crystalCompanyIds(seed, s, m, nowMs, { decide: true });
+}
+
+/**
  * The member's Crystal Ball rows by company (internal id): the latest day's row for each, with its
  * band and line, for the specific ask for an introduction (lib/paths/index.ts). The same companies
  * as crystalCompanyIds.
