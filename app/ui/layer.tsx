@@ -64,6 +64,8 @@ interface BackEntry {
   id: string;
   /** Its entry is on the history now. */
   pushed: boolean;
+  /** The address its entry was put on. */
+  at: string;
   /** Back took its entry: close it. */
   back: () => void;
 }
@@ -127,12 +129,13 @@ export const backEntryIds = () => backEntries.filter((x) => x.pushed).map((x) =>
  */
 export function openBackEntry(onBack: () => void | (() => void)): () => void {
   if (typeof window === "undefined") return () => {};
-  const entry: BackEntry = { id: `${backTag}.${++backSeq}`, pushed: false, back: () => {} };
+  const entry: BackEntry = { id: `${backTag}.${++backSeq}`, pushed: false, at: "", back: () => {} };
   let alive = true;
   const push = () => {
     try {
       window.history.pushState({ ...((window.history.state as object | null) ?? {}), tpSheet: entry.id }, "", window.location.href);
       entry.pushed = true;
+      entry.at = window.location.href;
     } catch {}
   };
   entry.back = () => {
@@ -154,7 +157,16 @@ export function openBackEntry(onBack: () => void | (() => void)): () => void {
     if (k >= 0) backEntries.splice(k, 1);
     if (!entry.pushed) return;
     // Closed by its own button: take its entry off, once the app has done its own history work for the same change.
-    setTimeout(() => (stateSheet() === entry.id ? goBack(entry.id) : leftBehind.add(entry.id)), 0);
+    setTimeout(() => {
+      if (stateSheet() === entry.id && window.location.href === entry.at) return goBack(entry.id);
+      leftBehind.add(entry.id);
+      // A page that carries the state along to its new address (Pods) carries this mark too: that entry is the page's, so Back never undoes it.
+      if (stateSheet() !== entry.id) return;
+      try {
+        const { tpSheet: _, ...own } = window.history.state as Record<string, unknown>;
+        window.history.replaceState(own, "", window.location.href);
+      } catch {}
+    }, 0);
   };
 }
 

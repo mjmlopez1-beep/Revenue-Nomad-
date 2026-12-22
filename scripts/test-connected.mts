@@ -211,6 +211,8 @@ async function inBrowser() {
     check("the server is up on made-up data", up);
     for (const [w, h] of [[1280, 900], [390, 844]] as const) {
       const ph = w < 500;
+      // Merlin counts a member's reads by the minute (lib/usageGuard.ts), and this walk opens pages far faster than a person: the second width starts on a fresh minute.
+      if (ph) await new Promise((f) => setTimeout(f, 61_000));
       console.log(`\nThe pages at ${w}`);
       const ctx = await br.newContext({ viewport: { width: w, height: h }, timezoneId: "UTC", ...(ph ? { isMobile: true, hasTouch: true } : {}) });
       await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: BASE });
@@ -244,6 +246,13 @@ async function inBrowser() {
       await toStage("reach");
 
       // Rule 8: copy, and the stage stays; one tap marks it sent; Undo takes it back.
+      // With the route refused (a busy minute): the note still opens, to the same person.
+      await pg.route("**/api/paths?way=*", (r) => r.fulfill({ status: 429, contentType: "application/json", body: '{"error":"Give it a minute."}' }));
+      await go(`/?c=${cid}`);
+      await sees(".cv-acts", STEP.reach!);
+      await pg.locator(".cv-acts [data-next-step]").click();
+      check("the way in didn't load: the note still opens, to the person named", await sees(".mn-sheet", "A note to Lena"), [await said(".mn-sheet"), await said(".toast")]);
+      await pg.unroute("**/api/paths?way=*");
       await go(`/?c=${cid}`);
       await sees(".cv-acts", STEP.reach!);
       await pg.locator(".cv-acts [data-next-step]").click();
