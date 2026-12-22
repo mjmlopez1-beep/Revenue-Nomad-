@@ -363,7 +363,8 @@ export function favorWords(o: FavorIn) {
   // who they work with over the button, the ask under it, and who they are beside their name.
   const is = title ? `${who} is ${an(title)} ${title}.` : `${who} is a fractional leader on Merlin.`;
   const works = clients ? `${first} works with ${clients}.` : null;
-  const ask = `${first} wants to be able to send you work ${when}.`;
+  // On its own line in the email, so it names whose clients.
+  const ask = `${first} wants to be able to send you work when one of ${first}'s clients ${needs}.`;
   const lead = `${is} ${clients ? `${first} works with ${clients} and wants to be able to send you work ${when}.` : ask}`;
   const reason = !o.reason ? null : o.reason.k === "seat" ? `You both held seats at companies like ${o.reason.co}.` : o.reason.k === "client" ? `You both work with ${o.reason.ind} companies.` : `${first} works with ${o.reason.clients}.`;
   const foot = `Your invite is open for ${INVITE_OPEN_DAYS} days. You both get ${o.bonus} credits when you add your first fact.`;
