@@ -6,7 +6,7 @@
  * thread for zstd (2026-12-22, 24,000 companies). Here the bytes are handed over (not copied), compressed one after
  * another on each of THREADS threads, and handed back, so the server's heap holds only the answers.
  *
- * The threads start with the first block and never keep the process up. One that fails is replaced, and its work is
+ * The threads start with the first block, go when idle, and never keep the process up. One that fails is replaced, and its work is
  * done in the server's own thread pool instead, as before: an answer never depends on them.
  */
 import { promisify } from "node:util";
@@ -21,15 +21,24 @@ const Z = zlib as unknown as { zstdCompress?: unknown; constants: Record<string,
 /** This Node compresses with zstd (22.15 on). */
 export const hasZstd = !!Z.zstdCompress;
 
-/** Kept as text: the thread needs nothing of the app, so nothing has to be found on the disk once it is built. */
+/**
+ * Node frees a zstd compression's working space (14 MB at level 9) only when its handle is collected, and a thread that
+ * does nothing else seldom collects: 24 blocks held 335 MB. So the thread collects before each block (a few milliseconds
+ * of its own time): at most one block's space each.
+ *
+ * Kept as text: the thread needs nothing of the app, so nothing has to be found on the disk once it is built.
+ */
 const CODE = `
 const { parentPort } = require("node:worker_threads");
 const z = require("node:zlib");
+require("node:v8").setFlagsFromString("--expose-gc");
+const collect = require("node:vm").runInNewContext("gc");
 parentPort.on("message", ({ id, bytes, codec, level }) => {
   try {
+    if (codec === "zstd") collect();
     const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const out = codec === "zstd"
-      ? z.zstdCompressSync(b, { params: { [z.constants.ZSTD_c_compressionLevel]: level } })
+      ? z.zstdCompressSync(b, { chunkSize: Math.max(65536, b.length), params: { [z.constants.ZSTD_c_compressionLevel]: level } })
       : z.deflateRawSync(b, { level, finishFlush: z.constants.Z_FULL_FLUSH });
     const own = new Uint8Array(out);
     parentPort.postMessage({ id, z: own, crc: codec === "gzip" ? z.crc32(b) : 0 }, [own.buffer]);
@@ -40,7 +49,9 @@ parentPort.on("message", ({ id, bytes, codec, level }) => {
 `;
 
 type Waiting = { done: (x: Squeezed) => void; failed: () => void };
-type Hand = { w: Worker; busy: Map<number, Waiting> };
+type Hand = { w: Worker; busy: Map<number, Waiting>; idle: ReturnType<typeof setTimeout> | null };
+/** A thread with nothing to do for this long goes, and its memory (zstd's working space, its own heap) with it. */
+const IDLE_MS = 15_000;
 const hands: (Hand | null)[] = Array.from({ length: THREADS }, () => null);
 let next = 0;
 /** Threads that stopped, lately: after a few the server's own pool is used for good. */
@@ -50,12 +61,20 @@ function hand(i: number): Hand {
   const had = hands[i];
   if (had) return had;
   const w = new Worker(CODE, { eval: true, execArgv: [], env: {}, stdout: false, stderr: false });
-  const h: Hand = { w, busy: new Map() };
+  const h: Hand = { w, busy: new Map(), idle: null };
   w.unref();
   w.on("message", (m: { id: number; z?: Uint8Array; crc?: number }) => {
     const x = h.busy.get(m.id);
     h.busy.delete(m.id);
-    if (!h.busy.size) w.unref();
+    if (!h.busy.size) {
+      w.unref();
+      h.idle = setTimeout(() => {
+        if (h.busy.size || hands[i] !== h) return;
+        hands[i] = null;
+        void w.terminate();
+      }, IDLE_MS);
+      h.idle.unref?.();
+    }
     if (m.z) x?.done({ z: m.z, crc: m.crc ?? 0 });
     else x?.failed();
   });
@@ -91,6 +110,8 @@ export async function squeeze(make: () => Uint8Array<ArrayBuffer>, codec: Codec,
         const i = hands.reduce((a, x, k) => ((x?.busy.size ?? 0) < (hands[a]?.busy.size ?? 0) ? k : a), 0);
         const h = hand(i);
         const id = ++next;
+        if (h.idle) clearTimeout(h.idle);
+        h.idle = null;
         h.busy.set(id, { done: go, failed: () => go(null) });
         h.w.ref();
         const bytes = make();

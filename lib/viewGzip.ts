@@ -38,7 +38,7 @@ const AT_ONCE = 8;
 export type { Codec };
 const CODECS: Record<Codec, { records: number; fast: number; hard: number }> = {
   gzip: { records: 64, fast: 6, hard: 9 },
-  zstd: { records: 1024, fast: 6, hard: 12 },
+  zstd: { records: 1024, fast: 6, hard: 9 },
 };
 /**
  * zstd only where frames end to end are known to be read as one: Chromium's browsers (Chrome, Edge, Android's; tried
