@@ -160,7 +160,12 @@ async function feed() {
   const one = async (sql: string, args: unknown[] = []) => (await db.query(sql, args)).rows[0];
 
   let x = 11;
-  const rnd = (n: number) => ((x = (x * 1103515245 + 12345) % 2 ** 31), Math.floor((x / 2 ** 31) * n));
+  const rnd = (n: number) => {
+    x = (x + 0x6d2b79f5) | 0;
+    let t = Math.imul(x ^ (x >>> 15), 1 | x);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return Math.floor((((t ^ (t >>> 14)) >>> 0) / 2 ** 32) * n);
+  };
   const M = Array.from({ length: 12 }, (_, i) => `mem_f${i}`);
   const at = (i: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString();
   let tick = 0;
@@ -206,7 +211,7 @@ async function feed() {
       const b = M[(M.indexOf(m) + 1) % M.length];
       return { next: { ...s, conversations: [...s.conversations, { id: `v_${n}`, a: m, b, messages: [], readAt: {} }] }, who: [m, b], in: "conversations" };
     }
-    if (k === 15) return { next: { ...s, inbox: { ...s.inbox, [m]: [{ at: at(n) }] } }, who: [m], in: KV };
+    if (k === 15) return { next: { ...s, inbox: { ...s.inbox, [m]: [{ at: at(n) }] } }, who: [m], in: "inbox" };
     if (k === 16) return { next: { ...s, seen: { ...s.seen, [m]: at(n) } }, who: [m], in: "seen" };
     return { next: { ...s, proposals: [...s.proposals, { id: `p_${n}`, memberId: m }] }, who: [m], in: "proposals" };
   };
@@ -343,6 +348,17 @@ async function feed() {
   await restart(behind, [{ ...behind, seen: { ...behind.seen, mem_f9: "after" } }]);
   f = (await F.changesSince(before))!;
   check("a restart from an older file (a crash lost a change): the row put back is named, and the change after the load too", !!f.changed.get("follows") && f.changed.get("seen")?.ids?.join() === "mem_f9" && (await mirror.checkNow()).match, [...f.changed.keys()]);
+
+  // The volume lost: the server starts empty, and Postgres is made to match. What it held is kept.
+  const full = s;
+  const heldRows = Number((await one("SELECT (SELECT count(*) FROM facts) + (SELECT count(*) FROM ledger) + (SELECT count(*) FROM follows) AS n")).n);
+  before = await top();
+  await restart({ ledger: [], values: {} });
+  const keptRows = Number((await one("SELECT count(*) AS n FROM replaced_rows WHERE version > $1 AND collection IN ('values', 'ledger', 'follows')", [before])).n);
+  const oneKept = (await one("SELECT doc FROM replaced_rows WHERE version > $1 AND collection = 'follows' AND id = $2", [before, Object.keys(full.follows)[0]]))?.doc;
+  check("a start on an empty volume: every row Postgres held is kept aside as it was", heldRows > 50 && keptRows === heldRows && JSON.stringify(oneKept) === JSON.stringify(Object.values(full.follows)[0]) && (await one("SELECT count(*)::int AS n FROM ledger")).n === 0, { heldRows, keptRows });
+  await restart(full);
+  check("and the state put back is mirrored whole again", (await mirror.checkNow()).match);
 
   // Another process, and a release without the feed, write to the tables.
   before = await top();

@@ -31,7 +31,7 @@ export const NAMED_ROWS = 2000;
 const BY_MEMBER = new Set([
   "profiles", "follows", "pipeline", "moves", "ips", "notMine", "firstOpen", "visitDays", "seen", "planOpens", "finds",
   "found", "findMisses", "voice", "setupDrafts", "betaWaitlist", "testMarks", "memberSignatures", "myTemplates",
-  "aiDrafts", "aiUsage", "evidenceAi", "auditAi", "blocks", "tokens", "messageAi",
+  "aiDrafts", "aiUsage", "evidenceAi", "auditAi", "blocks", "tokens", "messageAi", "inbox",
 ]);
 /** Collections whose row is a list of member ids. */
 const MEMBER_LISTS = new Set(["unlocks", "verifications"]);
@@ -45,7 +45,7 @@ const KV_MEMBERS: Record<string, { under: string; quiet?: string[] }> = {
   radar: { under: "members", quiet: ["stats", "lastRunAt", "lastRunDay", "instantAt"] },
   digest: { under: "members", quiet: ["lastSentAt", "sent"] },
   network: { under: "" }, paths: { under: "" }, companyNotes: { under: "" }, personDrafts: { under: "" }, p3lib: { under: "" }, closures: { under: "" },
-  inbox: { under: "" }, alertLog: { under: "" }, alertPrefs: { under: "" }, reputation: { under: "" }, rnlink: { under: "" },
+  alertLog: { under: "" }, alertPrefs: { under: "" }, reputation: { under: "" }, rnlink: { under: "" },
 };
 
 type Obj = Record<string, unknown>;

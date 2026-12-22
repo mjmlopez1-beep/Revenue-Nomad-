@@ -59,7 +59,8 @@
  *    commit (one write per batch of actions) and snapshotted daily (lib/backup.ts).
  */
 import { stateWriter } from "./stateWrite";
-import { mirrorLoaded, mirrorNote } from "./db/hook";
+import { mirrorKeys, mirrorLoaded, mirrorNote } from "./db/hook";
+import { ask, shadow } from "./data/ask";
 import { siteDiff } from "./about/stack";
 import { companyStory as companyStoryOf } from "./outreachStory";
 import { photoShows, picFor } from "./pictureCore";
@@ -2115,6 +2116,7 @@ async function flush(): Promise<void> {
       } catch (e) {
         console.error(`Fractional firm check skipped on a save (${e instanceof Error ? e.name : "error"})`);
       }
+      const wrote = mirrorKeys(run);
       const next = run.finish();
       const outs = done.map((d) => run.settle(d.out));
       taken = null;
@@ -2134,7 +2136,7 @@ async function flush(): Promise<void> {
         unsaved += done.length;
         warmShared();
         persist();
-        mirrorNote(next);
+        mirrorNote(next, committed, wrote);
         // Quiet (no table or heavy read waiting): the change is on the disk before its caller hears back, as every save
         // used to be. Under load the next batch is not held up: this batch's callers hear back once the change is on
         // the disk or after DURABLE_WAIT_MS, whichever is first (persist is already writing it), so an answered change
@@ -7453,6 +7455,7 @@ export async function companyNotesFor(token: string | null, companyPubId: string
   const g = viewGraph(seed, s);
   const cid = companyIndex(g).get(String(companyPubId ?? ""));
   if (!cid || !g.companies.has(cid) || pubId(cid) !== companyPubId) return undefined;
+  shadow("company", { memberId: me.id, companyId: cid });
   return { notes: notesOf(s.companyNotes, me.id, cid) };
 }
 
@@ -7741,8 +7744,7 @@ export async function setupDraftFor(token: string | null): Promise<{ draft: Setu
 }
 /** Whether the member finished set-up (their profile says onboarded and nothing is put off). */
 export async function setupDone(memberId: string): Promise<boolean> {
-  const s = await loadState();
-  const p = s.profiles?.[memberId];
+  const p = await ask("profile", { memberId }, await loadState());
   return !!p?.onboarded && !p.setupLater;
 }
 /** A member's saved voice, or null. Only ever asked for the member themself. */

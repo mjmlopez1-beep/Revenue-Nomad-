@@ -5,7 +5,7 @@
  * Add a migration at the end of MIGRATIONS; never edit one that has shipped.
  */
 import type { Pool } from "pg";
-import { schemaV1 } from "./collections";
+import { schemaReads, schemaV1 } from "./collections";
 import { feedOn } from "./env";
 import { feedSchema } from "./affects";
 
@@ -13,6 +13,7 @@ export const MIGRATIONS: { version: number; name: string; sql: () => string[]; w
   { version: 1, name: "phase A: mirror tables", sql: schemaV1 },
   // Only once the feed is on (RN_DB_FEED or RN_DB_READS): with both off the schema stays phase A's.
   { version: 2, name: "commit versions and the change feed", sql: feedSchema, when: () => feedOn() },
+  { version: 3, name: "reads: a balance from its index", sql: schemaReads, when: () => feedOn() },
 ];
 
 export async function migrate(pool: Pool): Promise<{ applied: number[] }> {

@@ -1,7 +1,8 @@
 /**
  * The Postgres mirror (phase A, lib/db/README.md), admins only. Counts and collection names only: never a record.
  *
- * GET                     the mirror's state: on or off, caught up or not, rows, failures, write and diff times, the last match check
+ * GET                     the mirror's state: on or off, caught up or not, rows, failures, write and diff times, the last match check;
+ *                         with RN_DB_FEED the commit version and the one Postgres holds; with RN_DB_READS each question's counts (lib/data/ask.ts)
  * POST { op: "check" }    run the match check now (after the mirror has caught up) and answer with its result
  * POST { op: "resync" }   a full resync now, then the match check
  *
@@ -12,6 +13,7 @@ import { guarded } from "@/lib/apiGuard";
 import { limited } from "@/lib/rateLimit";
 import { isAdmin, memberForToken } from "@/lib/table";
 import { mirrorModule } from "@/lib/db/hook";
+import { readsStatus } from "@/lib/data/ask";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -36,7 +38,8 @@ export const GET = guarded(async (req: NextRequest) => {
   if (a instanceof Response) return a;
   if (limited(`dbmirror:${a.token}`, 240, 60 * 60_000)) return fail("That's 240 in an hour, which is the limit. Try again later.", 429);
   const m = await mirrorModule();
-  return NextResponse.json(m ? m.mirrorStatus() : { on: false }, { headers: NO_STORE });
+  const reads = readsStatus();
+  return NextResponse.json(m ? { ...m.mirrorStatus(), ...(reads.on ? { reads } : {}) } : { on: false }, { headers: NO_STORE });
 });
 
 export const POST = guarded(async (req: NextRequest) => {

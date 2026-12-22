@@ -5,6 +5,25 @@
  */
 import { feedOn, mirrorOn } from "./env";
 import { numberState } from "./version";
+import { keysChanged, noteCommit, type ChangedKeys } from "../data/own";
+import { readsOn } from "../data/mode";
+import type { State } from "../table";
+
+type Run = Parameters<typeof keysChanged>[0];
+/** What a change wrote, for reads that must see a member's own changes (lib/data/own.ts). Before the draft is finished; null with the reads off. */
+export function mirrorKeys(run: Run): ChangedKeys {
+  try {
+    return readsOn() ? keysChanged(run) : null;
+  } catch {
+    return null;
+  }
+}
+/** Number a committed state with the feed on, and remember what it changed with the reads on. */
+function number(state: object, was?: object, keys?: ChangedKeys): void {
+  if (!feedOn()) return;
+  const v = numberState(state);
+  if (readsOn()) noteCommit(state as State, v, was as State | undefined, keys);
+}
 
 type MirrorModule = typeof import("./mirror");
 let mod: MirrorModule | null = null;
@@ -39,7 +58,7 @@ function load(): Promise<MirrorModule | null> {
 export function mirrorLoaded(state: object): void {
   try {
     if (!mirrorOn()) return;
-    if (feedOn()) numberState(state);
+    number(state);
     if (mod) return mod.noteLoaded(state);
     loadedPending = state;
     pending = state;
@@ -49,11 +68,11 @@ export function mirrorLoaded(state: object): void {
   }
 }
 
-/** A state committed. The mirror catches up with the newest one in the background. */
-export function mirrorNote(state: object): void {
+/** A state committed (`was` the one before it, `keys` from mirrorKeys). The mirror catches up with the newest one in the background. */
+export function mirrorNote(state: object, was?: object, keys?: ChangedKeys): void {
   try {
     if (!mirrorOn()) return;
-    if (feedOn()) numberState(state);
+    number(state, was, keys);
     if (mod) return mod.noteState(state);
     pending = state;
     void load();

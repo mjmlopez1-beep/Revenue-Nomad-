@@ -22,6 +22,7 @@ import { migrate } from "./migrate";
 import { feedOn, mirrorTiming } from "./env";
 import { EVERYTHING, NAMED_ROWS, touchedOf, type Touched } from "./affects";
 import { numberState, raiseVersion, versionOf } from "./version";
+import { renumbered } from "../data/own";
 import {
   KV, KV_TABLE, SET_HASH_SQL, SHARED_TABLE, TARGETS, fits, kvRows, rowsOf, setHash, storable,
   type HashCache, type RowVal, type Target,
@@ -353,7 +354,7 @@ async function diffSync(s: State): Promise<void> {
   stats.passes++;
   const feed = feedOn();
   // `s` is the newest state here (nothing was awaited since the loop read it), so a new number for it is the largest there is.
-  if (feed && (versionOf(s) ?? 0) <= held) numberState(s);
+  if (feed && (versionOf(s) ?? 0) <= held) renumbered(s, numberState(s));
   const version = versionOf(s) ?? 0;
   const touched: Touched[] = [];
   const client = await (await getPool()).connect();
@@ -479,6 +480,19 @@ async function readHeld(client: PoolClient): Promise<{ version: number; top: num
   return x ? { version: Number(x.version), top: Number(x.top), gap: x.said !== x.version } : null;
 }
 
+/**
+ * The rows a start's full sync is about to delete or write over, kept for REPLACED_DAYS as they were. A start whose file
+ * is empty or older than Postgres (the volume lost, a backup put back) makes Postgres match the file: without this it
+ * would erase the newest copy there is.
+ */
+const REPLACED_DAYS = 30;
+async function keepReplaced(client: PoolClient, ch: Change, version: number): Promise<void> {
+  const ids = [...ch.deletes, ...ch.upserts.map((u) => u[0])];
+  if (!ids.length) return;
+  const name = ch.collection ?? TARGETS.find((t) => t.table === ch.table)?.key ?? KV;
+  await client.query(`INSERT INTO replaced_rows (version, collection, id, doc) SELECT $1, $2, id, doc FROM ${ch.table} WHERE id = ANY($3::text[])${ch.collection ? " AND collection = $2" : ""}`, [version, name, ids]);
+}
+
 /** Forget versions older than RN_DB_FEED_KEEP_HOURS, at most once an hour. */
 async function prune(): Promise<void> {
   if (Date.now() - prunedAt < 60 * 60_000) return;
@@ -493,6 +507,7 @@ export async function pruneFeed(keepHours = mirrorTiming().feedKeepHours): Promi
      DELETE FROM commits USING h WHERE commits.version <= h.v`,
     [keepHours],
   );
+  await (await getPool()).query(`DELETE FROM replaced_rows WHERE at < now() - make_interval(days => $1)`, [REPLACED_DAYS]);
 }
 
 async function writeMeta(client: PoolClient, s: Map<string, Snap>, version = 0) {
@@ -607,7 +622,7 @@ async function fullSync(from: State): Promise<void> {
     if ((versionOf(s) ?? 0) <= (was?.top ?? 0)) {
       raiseVersion(was?.top ?? 0);
       s = latest ?? from;
-      numberState(s);
+      renumbered(s, numberState(s));
     }
   }
   const version = versionOf(s) ?? 0;
@@ -659,6 +674,7 @@ async function fullSync(from: State): Promise<void> {
       }
       for (let i = 0; i < Math.max(ch.upserts.length, ch.deletes.length); i += 1000) {
         const part: Change = { ...ch, upserts: ch.upserts.slice(i, i + 1000), deletes: ch.deletes.slice(i, i + 1000) };
+        if (feed && why === "start" && !backfill) await keepReplaced(client, part, version);
         await apply(client, part);
         const n = part.upserts.length + part.deletes.length;
         done += n;

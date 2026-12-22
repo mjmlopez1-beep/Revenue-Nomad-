@@ -274,7 +274,9 @@ export async function inboxFor(token: string | null): Promise<InboxView | null> 
   const { loadSeed, loadState, memberByToken } = await import("./table");
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const m = memberByToken(seed, token, s);
-  return m ? inboxOf(s, m.id) : null;
+  if (!m) return null;
+  const { ask } = await import("./data/ask");
+  return inboxOf({ inbox: { [m.id]: await ask("notifications", { memberId: m.id }, s) } }, m.id);
 }
 
 /** GET /api/table?alerts=1&since=ISO. Null when signed out. */
