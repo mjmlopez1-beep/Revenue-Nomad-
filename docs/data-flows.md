@@ -218,6 +218,7 @@ Not called: no AI model provider (except Anthropic's API for Merlin drafting or 
 | `RN_FUNDING=1` | off unless set | SEC Form D reads. | `lib/funding/types.ts` |
 | `RN_SCAN=1` | off unless set | The weekly scan on its own timer. A cron call with `RN_CRON_SECRET` can still run it. | `lib/table.ts` `maybeScan`, `lib/schedule.ts` |
 | `RN_DIGEST=0` | on while email is set up | The weekly email. | `lib/table.ts` `digestOn` |
+| `RN_INVITE_MONTHLY=1` | off unless set | "Fractionals to invite", the monthly email to a member about fractionals in their own contacts who aren't on Merlin. It names only people from files the member uploaded or people Merlin's public record already names to them; anyone known only from Google is described, never named. It never holds an address. State keeps the month and one-way ids of who it showed (`GrowState.monthly`), deleted with the account. | `lib/inviteMonthlyCore.ts` `monthlyOn` |
 | `RN_RADAR=0` | on | Crystal Ball's daily run. | `lib/radar/index.ts`, `lib/schedule.ts` |
 | `RN_LOGO_LOOKUP=off` | on | Reading icons from company websites. Icons already kept still show; the rest are lettered tiles. | `lib/logo.ts` |
 | `RN_BILLING=1` | off unless set | Payments, trials, Stripe calls. | `lib/plan.ts` |

@@ -591,7 +591,7 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
       gr === "note"
         ? await g.growNote(token, { who: q.get("who"), email: q.get("email"), name: q.get("name"), cand: q.get("cand"), kc: q.get("kc") })
         : gr === "known"
-          ? await g.knownInvite(token, Date.now(), { q: q.get("q"), limit: q.get("limit") ? Number(q.get("limit")) : null })
+          ? await g.knownInvite(token, Date.now(), { q: q.get("q"), limit: q.get("limit") ? Number(q.get("limit")) : null, pick: q.get("pick"), monthly: q.get("via") === "monthly" })
           : gr === "offer"
             ? await g.growOffer(token)
             : gr === "tile"

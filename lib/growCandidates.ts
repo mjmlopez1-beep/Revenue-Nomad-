@@ -41,6 +41,8 @@ export interface SourcePerson {
   meetTitles?: string[];
   /** Known to be in California or outside the United States. */
   away?: boolean;
+  /** A row of a file the member uploaded (their connections or contacts file): what the monthly email may name them by. */
+  file?: true;
   /** Filled by the server: Merlin's record of them as a fractional ("r:<record id>"), and the reason in words. */
   record?: { key: string; why: string; away?: boolean } | null;
   /** Filled by the server: the member they are. */
@@ -77,6 +79,8 @@ export interface Merged extends Omit<Candidate, "id" | "initials"> {
   away: boolean;
   /** The key the exclusions and the id read: the record key, else the address, else the profile, else the name. */
   key: string;
+  /** As a file the member uploaded has them (its own words, never Google's), or null when no file does. */
+  file: { name: string; title: string; company: string; email: string | null } | null;
 }
 
 const flat = (v: unknown) =>
@@ -220,6 +224,8 @@ export function mergePeople(people: readonly SourcePerson[], o: { firmDomains?: 
     const src = new Set(g.map((p) => p.src));
     const meetings = Math.max(0, ...g.map((p) => Math.floor(Number(p.meetings) || 0)));
     const mails = Math.max(0, ...g.map((p) => Math.floor(Number(p.emails) || 0)));
+    // The file row whose title says the most.
+    const row = g.filter((p) => p.file && p.name).sort((a, b) => (titleSignals(b.title, b.company)[0]?.w ?? 0) - (titleSignals(a.title, a.company)[0]?.w ?? 0))[0];
     const days = g.map((p) => dayOf(p.last)).filter((x): x is string => !!x).sort();
     const last = days[days.length - 1] ?? null;
     const first = days[0] ?? null;
@@ -249,6 +255,7 @@ export function mergePeople(people: readonly SourcePerson[], o: { firmDomains?: 
       last,
       email,
       slug,
+      file: row ? { name: flat(row.name), title: flat(row.title), company: flat(row.company), email: cleanMail(row.email) } : null,
       member: g.find((p) => p.member)?.member ?? null,
       away: g.some((p) => p.away) || !!rec?.away || emails.some(abroadByEmail),
     });
@@ -277,7 +284,7 @@ export function rankCandidates(
       skipped[why]++;
       continue;
     }
-    const { email: _e, slug: _s, member: _m, away: _a, key, ...c } = m; // eslint-disable-line @typescript-eslint/no-unused-vars
+    const { email: _e, slug: _s, member: _m, away: _a, file: _f, key, ...c } = m; // eslint-disable-line @typescript-eslint/no-unused-vars
     people.push({ id: o.idOf(key), initials: initialsOf(m.name), ...c });
   }
   people.sort((a, b) => b.score - a.score || (b.last ?? "").localeCompare(a.last ?? "") || a.name.localeCompare(b.name));

@@ -106,13 +106,14 @@ export function Notifications({ view, onIntegrations }: { view: View; onIntegrat
   const me = ui.me;
   const plan = me.plan;
   // What the member just picked, shown until the server's answer arrives (put back if it fails).
-  const [picked, setPicked] = useState<Partial<{ radarEmail: RadarEmail; radarSlack: boolean; digest: boolean; messageEmail: boolean; peerEmail: boolean }>>({});
+  const [picked, setPicked] = useState<Partial<{ radarEmail: RadarEmail; radarSlack: boolean; digest: boolean; messageEmail: boolean; peerEmail: boolean; inviteMonthly: boolean }>>({});
   const radarEmail = picked.radarEmail ?? me.radarEmail ?? "daily";
   const radarSlack = picked.radarSlack ?? me.radarSlack !== false;
   const digest = picked.digest ?? me.digest;
   const messageEmail = picked.messageEmail ?? me.messageEmail !== false;
   const peerEmail = picked.peerEmail ?? me.peerEmail !== false;
-  useEffect(() => setPicked({}), [me.radarEmail, me.radarSlack, me.digest, me.messageEmail, me.peerEmail]);
+  const inviteMonthly = picked.inviteMonthly ?? me.inviteMonthly !== false;
+  useEffect(() => setPicked({}), [me.radarEmail, me.radarSlack, me.digest, me.messageEmail, me.peerEmail, me.inviteMonthly]);
   const save = async (k: keyof typeof picked, v: RadarEmail | boolean) => {
     setPicked((p) => ({ ...p, [k]: v }));
     const r = await ui.act({ type: "settings", [k]: v });
@@ -184,6 +185,11 @@ export function Notifications({ view, onIntegrations }: { view: View; onIntegrat
               <Row id="nt-peer" title="From your peers" desc="When a peer refers a company to you or asks you to team up. One email each, never with your email address in it.">
                 <Switch id="nt-peer" on={peerEmail} onChange={(on) => void save("peerEmail", on)} />
               </Row>
+              {me.inviteMonthly !== undefined && (
+                <Row id="nt-toinvite" title="Fractionals to invite, once a month" desc={peerEmail ? "Fractionals you know who aren't on Merlin yet. Nothing is sent to them." : "Off with your peer emails. Turn on From your peers first."}>
+                  {peerEmail ? <Switch id="nt-toinvite" on={inviteMonthly} onChange={(on) => void save("inviteMonthly", on)} /> : <span className="nt-row-d">Off</span>}
+                </Row>
+              )}
             </ul>
           </section>
         ) : (

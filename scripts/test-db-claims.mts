@@ -100,6 +100,7 @@ if (process.env.CLAIMS_CHILD) {
     note: async ({ key }) => ((await t.loadState()) as Any).outbox.mem_jordan.items.find((i: Any) => i.key === key)?.status,
     scan: async () => t.applyScan({ roles: [{ key: "k1", company: "Acme Robotics", domain: null, title: "Fractional VP Sales", function: "Sales", type: "Fractional", url: "https://jobs.example.com/1", source: "board", postedAt: null, rate: null, hoursPerWeek: null }], sources: [{ source: "board", fetched: 1, matched: 1 }] } as never),
     digest: async () => t.sendDigests(undefined, "https://post.example.com"),
+    monthly: async ({ at }) => (await import("../lib/inviteMonthly.ts")).monthlyInvites("https://post.example.com", at),
     status: async () => C.claimsStatus(),
     saved: async () => t.saved(),
   };
@@ -187,12 +188,12 @@ const members = [{ id: "mem_jordan", name: "Jordan Avery", email: "jordan@exampl
 writeFileSync(path.join(base, "intel-seed.json"), JSON.stringify({ builtAt: "2026-01-01T00:00:00.000Z", members, companies: [], engagements: [], contacts: [] }));
 const DAY = 86_400_000;
 const iso = (n: number) => new Date(Date.now() + n * DAY).toISOString();
-writeFileSync(path.join(base, "intel.json"), JSON.stringify({ ledger: [], values: {}, seen: { mem_jordan: iso(0), mem_mo: iso(0) }, profiles: Object.fromEntries(members.map((m) => [m.id, { onboarded: true, function: "Sales" }])), billing: { members: { mem_jordan: { customerId: "cus_j", trialStartedAt: iso(-40), trialEndsAt: iso(-26) } }, events: [], payments: [], ended: [] } }));
+writeFileSync(path.join(base, "intel.json"), JSON.stringify({ ledger: [], values: {}, seen: { mem_jordan: iso(0), mem_mo: iso(0) }, profiles: Object.fromEntries(members.map((m) => [m.id, { onboarded: true, function: "Sales" }])), paths: Object.fromEntries(members.map((m) => [m.id, { linkedin: { at: iso(-9), skipped: 0, rows: [{ f: "Quite", l: "Eligible", p: "Fractional CFO", e: "quite.eligible@outside-mail.co" }] } }])), billing: { members: { mem_jordan: { customerId: "cus_j", trialStartedAt: iso(-40), trialEndsAt: iso(-26) } }, events: [], payments: [], ended: [] } }));
 const clean: Record<string, string> = {};
 for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(RN_|DATABASE_URL|GOOGLE_|RESEND_|STRIPE_)/.test(k)) clean[k] = v;
 const env = {
   ...clean, CLAIMS_CHILD: "1", DATABASE_URL: dbUrl.toString(), RN_SCAN_TEST: "1", RN_SEND: "1", RN_ID_SECRET: "claims-made-up", GOOGLE_CLIENT_ID: "x", GOOGLE_CLIENT_SECRET: "y", RN_GOOGLE_API_TEST: FAKE, RESEND_API_KEY: "k",
-  RN_EMAIL_FROM: "Merlin <post@example.com>", RN_EMAIL_API_URL: `${FAKE}/mail`, RN_DIGEST_ALL: "1", RN_PUBLIC_URL: "https://post.example.com", RN_LOGO_LOOKUP: "off", RN_MCP_TEST: "1", RN_BILLING: "1", STRIPE_SECRET_KEY: "sk_test_made_up",
+  RN_EMAIL_FROM: "Merlin <post@example.com>", RN_EMAIL_API_URL: `${FAKE}/mail`, RN_DIGEST_ALL: "1", RN_INVITE_MONTHLY: "1", RN_PUBLIC_URL: "https://post.example.com", RN_LOGO_LOOKUP: "off", RN_MCP_TEST: "1", RN_BILLING: "1", STRIPE_SECRET_KEY: "sk_test_made_up",
   STRIPE_WEBHOOK_SECRET: WHSEC, STRIPE_PRICE_MONTH: "price_m", STRIPE_PRICE_YEAR: "price_y", STRIPE_PRICE_TOPUP: "price_t", STRIPE_PRICE_CLOSE_MONTH: "price_cm", STRIPE_PRICE_CLOSE_YEAR: "price_cy", STRIPE_API_URL: FAKE,
 };
 let log = "";
@@ -368,6 +369,11 @@ try {
   check("a note claimed by a process that died: its member is asked, it is not sent", went("c") === 0 && (await k1.ask("note", { key: "c" })) === "unsure", await k1.ask("note", { key: "c" }));
   const d2 = await Promise.all([k1.ask("digest"), k2.ask("digest")]);
   check("the weekly email run in two at once: one email each", mails.length === 2 && new Set(mails).size === 2 && d2[0] + d2[1] === 2, { d2, mails: mails.length });
+  // "Fractionals to invite" (lib/inviteMonthly.ts), the third Wednesday of January 2027: a key a member a month.
+  const wed = { at: Date.parse("2027-01-20T14:00:00Z") };
+  mails.length = 0;
+  const mo = await Promise.all([k1.ask("monthly", wed), k2.ask("monthly", wed)]);
+  check("the monthly email run in two at once: one email each", mails.length === 2 && new Set(mails).size === 2 && mo[0] + mo[1] === 2, { mo, mails: mails.length });
   check("(a lease held)", (await k1.ask("leaseShort")) === true && (await k2.ask("leaseShort")) === false);
   await sleep(1500);
   check("held past its time while its process lives", (await k2.ask("leaseShort")) === false);

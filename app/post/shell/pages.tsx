@@ -370,10 +370,11 @@ export const takeOpenedWith = (): string => {
 };
 /**
  * Your map (lib/grow.ts): the app opened from a "you already know each other" email (?p=network&hi=<id> or &seats=<id>),
- * or with Invite the fractionals you know (?invite=known). Each is read once.
+ * or with Invite the fractionals you know (?invite=known; from the monthly email with
+ * &pick=<ids> and &via=monthly, lib/inviteMonthly.ts). Each is read once.
  */
 const growTaken = new Set<string>();
-export const takeOpenedGrow = (k: "hi" | "seats" | "invite"): string | null => {
+export const takeOpenedGrow = (k: "hi" | "seats" | "invite" | "pick" | "via"): string | null => {
   if (growTaken.has(k)) return null;
   growTaken.add(k);
   return new URLSearchParams(openedWith).get(k);

@@ -529,6 +529,8 @@ export interface Me {
   messageEmail?: boolean;
   /** An email when a peer passes them a lead or asks them to team up (on unless they turned it off). */
   peerEmail?: boolean;
+  /** "Fractionals to invite, once a month" (on unless they turned it off). Absent while Merlin doesn't send it. */
+  inviteMonthly?: boolean;
   /** Listed for other members in Referral partners (on unless they turned it off in Your profile). */
   partners?: boolean;
   /**
@@ -1656,7 +1658,7 @@ export type Action =
    * (false), only while RN_UI2 is optin; `stripOff` dismisses a page's "what this page is for"
    * strip and `stripOn` brings it back (Profile.stripsOff).
    */
-  | { type: "settings"; digest?: boolean; messageEmail?: boolean; peerEmail?: boolean; partners?: boolean; fractionals?: boolean; nameHidden?: boolean; sightShare?: boolean; headline?: string; city?: string; leads?: boolean; sentWith?: boolean; radar?: boolean; radarEmail?: "daily" | "twice" | "weekly" | "off"; radarSlack?: boolean; ui2?: boolean; stripOff?: string; stripOn?: string; ui3?: boolean; ui3Save?: { id: string; on: boolean }; ui3Hide?: { id: string; on: boolean }; keepsakeSeen?: string[]; rnProfile?: string }
+  | { type: "settings"; digest?: boolean; messageEmail?: boolean; peerEmail?: boolean; inviteMonthly?: boolean; partners?: boolean; fractionals?: boolean; nameHidden?: boolean; sightShare?: boolean; headline?: string; city?: string; leads?: boolean; sentWith?: boolean; radar?: boolean; radarEmail?: "daily" | "twice" | "weekly" | "off"; radarSlack?: boolean; ui2?: boolean; stripOff?: string; stripOn?: string; ui3?: boolean; ui3Save?: { id: string; on: boolean }; ui3Hide?: { id: string; on: boolean }; keepsakeSeen?: string[]; rnProfile?: string }
   /**
    * Fractionals: "Unlock · 1 credit" on a fractional not on Merlin yet (FractionalRec.id). The same
    * purchase as who held one of their seats: every seat of theirs then shows who held it, with the role.
@@ -1798,8 +1800,8 @@ export type Action =
    *    circlePost (this month's thread), circleRead.
    *  - seen: From your peers on Home was seen.
    */
-  | { type: "grow.invite"; who?: string; email?: string; name?: string; how?: "send" | "copy" | "linkedin" | "gmail"; note?: string }
-  | { type: "grow.inviteMany"; ids: string[] | "all" }
+  | { type: "grow.invite"; who?: string; email?: string; name?: string; how?: "send" | "copy" | "linkedin" | "gmail"; note?: string; monthly?: boolean }
+  | { type: "grow.inviteMany"; ids: string[] | "all"; monthly?: boolean }
   | { type: "grow.offerSeen" }
   | { type: "peer.pass"; companyId: string; memberId: string; note?: string; /** PMF F4: share the member's way in. */ way?: boolean; roleId?: string | null; from?: "crystal" | "role" | "record" | "deal" | "connector" }
   | { type: "peer.answer"; id: string; take: boolean; /** "Not for me": the reason picked (lib/peersCore.ts DECLINE_WHYS). */ why?: string }

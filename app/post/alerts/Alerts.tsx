@@ -195,6 +195,8 @@ export function AlertsPage() {
         return void act({ type: "settings", messageEmail: on });
       case "peer":
         return void act({ type: "settings", peerEmail: on });
+      case "toinvite":
+        return void act({ type: "settings", inviteMonthly: on });
       case "seat":
         return void integOp({ op: "alerts", seat: on });
       case "proposal":
@@ -223,6 +225,8 @@ export function AlertsPage() {
         return void (ch.key === "email" ? act({ type: "settings", messageEmail: on }) : integOp({ op: "alerts", message: on }));
       case "peer":
         return void act({ type: "settings", peerEmail: on });
+      case "toinvite":
+        return void act({ type: "settings", inviteMonthly: on });
       case "seat":
         return void integOp({ op: "alerts", seat: on });
       case "proposal":

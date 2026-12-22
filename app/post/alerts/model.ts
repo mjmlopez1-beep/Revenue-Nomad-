@@ -11,6 +11,7 @@
  *   Companies you follow, Someone you know changed jobs   lib/inbox.ts alerts.fixed
  *   New messages      Me.messageEmail and Slack's alerts.message
  *   From your peers   Me.peerEmail
+ *   Fractionals to invite, once a month   Me.inviteMonthly (absent while Merlin doesn't send it: no row)
  *   Someone engages your seat   Slack's alerts.seat (Pro), and the bell
  *   Proposal alerts   Close's switches (lib/close, /api/activity op pref), by email, Slack and in Merlin (the bell)
  * Every switch members have today is here; nothing new is stored for a row that had a home already.
@@ -35,7 +36,7 @@ export interface Chip {
   /** Said on hover and to a screen reader. */
   note: string;
 }
-export type RowKind = "list" | "starter" | "radar" | "digest" | "follows" | "known" | "message" | "peer" | "seat" | "proposal";
+export type RowKind = "list" | "starter" | "radar" | "digest" | "follows" | "known" | "message" | "peer" | "toinvite" | "seat" | "proposal";
 export interface Row {
   id: string;
   group: "lists" | "proposals" | "you";
@@ -320,6 +321,26 @@ export function alertGroups(x: Inputs): Group[] {
     logKey: "peer",
     held: null,
   };
+  // "Fractionals to invite" (lib/inviteMonthly.ts) goes with the peer emails: with those off it is off, and says so.
+  const peersOff = me.peerEmail === false;
+  const toinvite: Row = {
+    id: "toinvite",
+    group: "you",
+    kind: "toinvite",
+    name: "Fractionals to invite, once a month",
+    watch: "Your own contacts",
+    tag: "New",
+    trig: "Fractionals you know aren't on Merlin",
+    det: "nothing is sent to them",
+    triggers: null,
+    chips: [peersOff ? chip("email", false, "none", "Off with your peer emails. Turn on From your peers first") : emailChip(me.inviteMonthly !== false), chip("slack", false, "none", "Not sent to Slack"), chip("bell", false, "none", "Not in the bell")],
+    every: { value: "monthly", label: "Once a month", options: null },
+    on: !peersOff && me.inviteMonthly !== false,
+    canSwitch: !peersOff,
+    last: last("toinvite"),
+    logKey: "toinvite",
+    held: peersOff ? "Off with your peer emails" : null,
+  };
   const seatSlack = integ?.alerts.seat !== false;
   const seat: Row = {
     id: "seat",
@@ -381,7 +402,7 @@ export function alertGroups(x: Inputs): Group[] {
   return [
     mk("lists", "Your lists", starterRows.length && !listRows.length ? "Your starter lists are here. Turn one on." : "", [...listRows, ...starterRows, radar, ...(digest ? [digest] : []), follows]),
     ...(proposalsSoon ? [] : [mk("proposals", "Proposals and contracts", closeOpen ? "" : `Part of ${planWord}. They start with your first proposal.`, proposalRows)]),
-    mk("you", "You and your network", "", [known, message, peer, seat]),
+    mk("you", "You and your network", "", [known, message, peer, ...(me.inviteMonthly === undefined ? [] : [toinvite]), seat]),
   ];
 }
 

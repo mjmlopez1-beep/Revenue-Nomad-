@@ -441,6 +441,8 @@ interface Profile {
   messageEmailOff?: boolean;
   /** Turned off the email when a peer passes them a lead or asks them to team up (lib/peers.ts). */
   peerEmailOff?: boolean;
+  /** Turned off "Fractionals to invite, once a month" (Settings, or the email's own link; lib/inviteMonthly.ts). */
+  inviteMonthlyOff?: boolean;
   /** Asked to hear about Pro. */
   proInterest?: boolean;
   /** When they last said they asked LinkedIn for their data download (Connections, "I asked for it"): ISO. Home reminds them while the file isn't in. */
@@ -8538,6 +8540,8 @@ async function fullView(
       unread: unreadCount(s, me.id, conversationShown(seed, s, me.id)),
       messageEmail: !prof.messageEmailOff,
       peerEmail: !prof.peerEmailOff,
+      // Its switch shows once the email is on for Merlin, and to an admin before that (they can send it to themselves).
+      ...(process.env.RN_INVITE_MONTHLY === "1" || admin ? { inviteMonthly: !prof.inviteMonthlyOff } : {}),
       partners: !prof.partnersOff,
       // Fractionals: "Show me in the Fractionals directory" (null: not chosen yet). Referral partners' old switch off reads as out.
       fractionals: prof.fractionals ?? (prof.partnersOff ? false : null),
@@ -12419,6 +12423,13 @@ export async function perform(
             else p.peerEmailOff = true;
             s.profiles[me.id] = p;
             return { message: a.peerEmail ? "Merlin emails you when a peer refers a company to you or asks you to team up." : "Peer emails are off. Referrals and team-ups still show on Home and in Peers." };
+          }
+          if (typeof a.inviteMonthly === "boolean") {
+            const p = { ...(s.profiles[me.id] ?? {}) };
+            if (a.inviteMonthly) delete p.inviteMonthlyOff;
+            else p.inviteMonthlyOff = true;
+            s.profiles[me.id] = p;
+            return { message: a.inviteMonthly ? "On. It comes once a month, when fractionals you know aren't on Merlin." : "Off. Merlin won't send Fractionals to invite again." };
           }
           if (typeof a.messageEmail === "boolean") {
             const p = { ...(s.profiles[me.id] ?? {}) };
