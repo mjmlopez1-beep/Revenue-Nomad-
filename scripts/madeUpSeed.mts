@@ -3,14 +3,12 @@
  * (scripts/bench-views.mts, scripts/perf-measure.mts, scripts/test-loading.mts). Every name, company and token in it
  * is invented. Nothing here reads real data.
  */
+import { dice } from "./dice.mjs";
 import { writeFileSync, statSync } from "node:fs";
 import path from "node:path";
 
 export const MADE_UP_ADMIN = "bench-admin@example.com";
-const rnd = (() => {
-  let x = 11;
-  return () => (x = (x * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
-})();
+const rnd = dice(11);
 const pick = <T,>(xs: readonly T[]) => xs[Math.floor(rnd() * xs.length)];
 export const DAY = 86_400_000;
 const monthAgo = (n: number) => {

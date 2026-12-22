@@ -12,6 +12,7 @@
  *     JSON.stringify of a draft give what it reads.
  *  4. The save in lib/table.ts uses it: a change's answer and the state in memory are what a deep copy gave.
  */
+import { dice } from "./dice.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { draftOf, isDraft, peek, readOf } from "../lib/cow";
 
@@ -23,8 +24,7 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || detail === undefined ? "" : `: ${JSON.stringify(detail).slice(0, 800)}`}`);
 };
 
-let x = 3;
-const rnd = () => (x = (x * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+const rnd = dice(3);
 const int = (n: number) => Math.floor(rnd() * n);
 type J = Record<string, unknown> | unknown[];
 

@@ -25,6 +25,7 @@
  * Prints p50 and p95 of each, in milliseconds, and the first payload's size. --json prints one
  * JSON line instead (scripts/test-warmfix.mts reads it).
  */
+import { dice } from "./dice.mjs";
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -44,10 +45,7 @@ const dataDir = path.join(dir, "data");
 mkdirSync(dataDir);
 
 /* ---------- a made-up seed the size of the real one ---------- */
-const rnd = (() => {
-  let x = 7;
-  return () => (x = (x * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
-})();
+const rnd = dice(7);
 const pick = <T,>(xs: readonly T[]) => xs[Math.floor(rnd() * xs.length)];
 const DAY = 86_400_000;
 const monthAgo = (n: number) => {

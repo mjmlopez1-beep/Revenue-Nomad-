@@ -10,6 +10,7 @@
  *
  *   npx tsx scripts/test-cold-passes.mts
  */
+import { dice } from "./dice.mjs";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { FNS, makeWorld } from "./perf-world.mts";
@@ -151,7 +152,7 @@ const settled = async () => {
 };
 {
   const DAY = 86_400_000;
-  const rnd = ((x) => () => ((x = (x * 1103515245 + 12345) % 2 ** 31), x / 2 ** 31))(7);
+  const rnd = dice(7);
   const pick = <X,>(xs: X[]) => xs[Math.floor(rnd() * xs.length)];
   const ids = W.companies.map((c) => c.id);
   const bad: string[] = [];

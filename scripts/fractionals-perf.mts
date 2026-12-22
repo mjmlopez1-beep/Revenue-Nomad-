@@ -9,15 +9,13 @@
  * Prints the first build for a member (the shared groups and the member's records), then the median
  * of 10 more for other members, and how many records and how large the answer is.
  */
+import { dice } from "./dice.mjs";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 const dir = mkdtempSync(path.join(tmpdir(), "rn-fr-perf-"));
-const rnd = (() => {
-  let x = 42;
-  return () => ((x = (x * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
-})();
+const rnd = dice(42);
 const pick = <T,>(xs: T[]) => xs[Math.floor(rnd() * xs.length)];
 const IND = ["SaaS", "Fintech", "Health Care", "Insurance", "E-commerce", "Education", "Manufacturing", "Marketing"];
 const EMP = ["1–10", "11–50", "51–200", "201–500", "501–1,000"];

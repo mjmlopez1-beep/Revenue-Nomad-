@@ -5,6 +5,7 @@
  * owner is a seed member and an admin; a few accounts are test accounts (made as tests, .invalid, the team), so the
  * test-account rule always has something to leave out, as it does in production. Every name, address and token is made up.
  */
+import { dice } from "./dice.mjs";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -17,8 +18,7 @@ export function makeAdminWorld(o: { companies?: number; people?: number; seedMem
   const dir = mkdtempSync(path.join(tmpdir(), "rn-adminperf-"));
   const dataDir = path.join(dir, "data");
   mkdirSync(dataDir);
-  let x = 11;
-  const rnd = () => (x = (x * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+  const rnd = dice(11);
   const int = (n: number) => Math.floor(rnd() * n);
   const pick = <T,>(xs: readonly T[]) => xs[int(xs.length)];
   const DAY = 86_400_000;

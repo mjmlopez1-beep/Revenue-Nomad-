@@ -7,6 +7,7 @@
  *  - a state with history, so a save is as big as production's (several MB): about 12,000 facts members added,
  *    15,000 unlocks, 4,000 confirmations and 30,000 credit lines (PERF_HISTORY=0 leaves it out).
  */
+import { dice } from "./dice.mjs";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -25,8 +26,7 @@ export function makeWorld(opts: { companies?: number; history?: boolean } = {}) 
   const dir = mkdtempSync(path.join(tmpdir(), "rn-perf-"));
   const dataDir = path.join(dir, "data");
   mkdirSync(dataDir);
-  let x = 7;
-  const rnd = () => (x = (x * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+  const rnd = dice(7);
   const pick = <T,>(xs: readonly T[]) => xs[Math.floor(rnd() * xs.length)];
   const monthAgo = (n: number) => {
     const d = new Date();

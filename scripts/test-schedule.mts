@@ -8,6 +8,7 @@
  *
  *   npx tsx scripts/test-schedule.mts      exits 1 on any failure
  */
+import { dice } from "./dice.mjs";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -133,8 +134,7 @@ async function main() {
   // Every next run is due at that moment and at no half hour before it.
   {
     let bad: unknown = null;
-    let rnd = 7;
-    const r = () => (rnd = (rnd * 48271) % 2147483647) / 2147483647;
+    const r = dice(7);
     for (let k = 0; k < 400 && !bad; k++) {
       const st = { every: (["daily", "twice-weekly", "weekly"] as const)[k % 3], hourUtc: Math.floor(r() * 24) };
       const now = utc("2026-11-01T00:00") + Math.floor(r() * 60 * DAY);
