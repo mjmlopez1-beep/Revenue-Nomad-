@@ -53,6 +53,8 @@ export interface DayPick {
   can: PickCan;
   /** The deal it became (added, moved). */
   entry?: string;
+  /** "You did this at Halden Robotics.": from the member's own seats (lib/dayPast.ts, RN_RN_ONE). Never says more of a locked company than its card. */
+  past?: string;
 }
 
 /** One person on the way in, as the member may see them. */

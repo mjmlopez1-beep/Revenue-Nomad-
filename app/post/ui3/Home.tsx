@@ -272,8 +272,8 @@ function LoopHome() {
           <Fold name="confirm" title="Confirm facts, earn credits">
             <ConfirmQueueCard />
           </Fold>
-          {/* Revenue Nomad truly has no profile for them (Me.rnOne.none, RN_RN_ONE): one row to create one, in a new tab. Not now puts it away for good; Settings keeps it. */}
-          {me.rnOne?.none && !rnOff ? (
+          {/* Revenue Nomad truly has no profile for them (Me.rnOne.none, RN_RN_ONE): one closed row to create one, in a new tab, once they have a target. Not now puts it away for good; Settings keeps it. */}
+          {me.rnOne?.none && !rnOff && (hasTarget(c.start.journey) || !!pipe?.entries.length) ? (
             <Fold name="rn" title={RN_ONE.noneHead}>
               <div className="rnl">
                 <RnCreate row extra={{ label: RN_ONE.dismiss, go: () => (setRnOff(true), void rnCall({ op: "later", who: me.id })) }} />

@@ -20,7 +20,7 @@ import { movesFor, ledBy, warmFor, type MovesAnswer } from "./movesView";
 import { buildMove, moveFacts } from "./moves";
 import { radarView } from "./radar";
 import { sigAgeDays } from "./radar/types";
-import { loadSeed, loadState, memberByToken } from "./table";
+import { loadSeed, loadState, memberByToken, tableInternals as T, type Seed, type State } from "./table";
 import type { Me } from "./tableTypes";
 import { pipelineViewFor } from "./pipelineActions";
 import { FOLLOW_UP_BUSINESS_DAYS, LINE, dayOf, isOpen, monthlyValue, shortDay, wonActive, type PipelineEntry, type PipelineRec, type PipelineView, type Stage } from "./pipeline";
@@ -34,6 +34,8 @@ import { localDay } from "./localDay";
 import { movesIn as caseReads } from "./caseShare/store";
 import { moveHead, moveLine } from "./caseShare/types";
 import { soonFor } from "./soon";
+import { pastLine, type PastSeat } from "./dayPast";
+import { rnOneOn } from "./rnlink/client";
 import { isLate, nextOf } from "../app/post/pipeline/model";
 import { AWAY_DAYS, TARGETS_SHOWN, addedWords, type DayAway, type DayCo, type DayDeal, type DayFollow, type DayPick, type DayPipeline, type DayTarget, type HomeDay } from "./dayTypes";
 
@@ -104,7 +106,7 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
   const day: HomeDay = {
     day: today,
     ready: mv.radar.ready,
-    picks: picksOf(mv, pipe, nowMs),
+    picks: picksOf(mv, pipe, nowMs, rnOneOn() ? pastSeats(seed, s, m.id) : []),
     more: mv.wire.more ?? 0,
     targets,
     follow: followOf(pipe, raw, today, nowMs, { off: new Set(Object.keys(log?.off ?? {})), cases: soonFor("evidence", m.email) ? [] : caseReads(s, m.id, nowMs), tz, answers }),
@@ -130,7 +132,23 @@ export function awayOf(pipe: Pick<PipelineView, "entries">, days: readonly { day
 
 /* ---------- 1. the picks ---------- */
 
-function picksOf(mv: MovesAnswer, pipe: PipelineView, nowMs: number): DayPick[] {
+/** The member's own seats, latest first, each with its client as the record has it: what a pick's own-past line is made of. */
+function pastSeats(seed: Seed, s: State, memberId: string): PastSeat[] {
+  const g = T.graph(seed, s);
+  return T.memberSeatIds(g, s, memberId)
+    .flatMap((id) => {
+      const e = g.engagements.get(id);
+      const c = e ? g.companies.get(e.companyId) : undefined;
+      if (!e || !c) return [];
+      const end = T.live(e, s, "end") ?? "";
+      const now = T.live(e, s, "status") === "Active" && !/\d{4}/.test(end);
+      return [{ at: T.live(e, s, "start") ?? "", seat: { name: c.name, fn: T.fnOf(e, s), industry: T.live(c, s, "industry"), employees: T.live(e, s, "employees") ?? T.live(c, s, "employees"), now } }];
+    })
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .map((x) => x.seat);
+}
+
+function picksOf(mv: MovesAnswer, pipe: PipelineView, nowMs: number, own: readonly PastSeat[]): DayPick[] {
   const me: Me = mv.me;
   const recs = new Map(mv.recs.map((c) => [c.id, c] as const));
   const free = me.crystal === "one" || me.crystal === "used";
@@ -145,6 +163,9 @@ function picksOf(mv: MovesAnswer, pipe: PipelineView, nowMs: number): DayPick[] 
     // Free's day is its one free move. Once that is opened, another company still locked is Crystal Ball's to describe.
     if (free && !added && hidden && me.freeMove !== w.id) return [];
     const move = rec ? buildMove(rec, w.row, w.know, me) : null;
+    // Only what the member's own view of the company shows (its cells): a locked one gives no more than its described card.
+    const seen = (k: string) => ((x) => (x?.s === "value" ? x.v : null))(rec?.cells[k] as { s: string; v?: string } | undefined) ?? null;
+    const past = own.length && !added ? pastLine({ industry: seen("industry"), employees: seen("employees"), openFn: move?.open?.fn ?? null }, own) : null;
     const can: DayPick["can"] = !hidden ? "add" : free ? "open-free" : me.crystal === "all" ? (capped ? "capped" : "open-add") : "open-page";
     return [
       {
@@ -158,6 +179,7 @@ function picksOf(mv: MovesAnswer, pipe: PipelineView, nowMs: number): DayPick[] 
         ...(deal && (deal.stage === "reach" || deal.stage === "sent") && deal.intro?.status === "asked" ? { asked: true as const } : {}),
         can,
         ...(deal ? { entry: deal.id } : {}),
+        ...(past ? { past } : {}),
       },
     ];
   });

@@ -52,10 +52,16 @@ madeUp(own, path.join(own, "seed.json"), 2000);
     state.scan.roles[`new${i}`] = { engagementId: id, companyId: c.id, firstSeen: at(2), lastSeen: at(0), closedAt: null, url: `https://jobs.example/${id}`, source: "board", postedAt: at(2) };
   });
   // The member who has no Revenue Nomad profile: past the path's first steps, so Home is the daily loop.
+  // Two members whose trial is behind them, set-up still to do: what Free sees after one tap, a width each.
+  state.billing ??= { members: {}, events: [], payments: [], ended: [] };
+  for (const w of [390, 1280]) {
+    seed.members.push({ id: `mem_free${w}`, name: "Frankie Fields", email: `qa+rnfull-free${w}@example.com`, title: "", token: `tok-rnone-free-${w}` });
+    state.billing.members[`mem_free${w}`] = { trialStartedAt: at(40), trialEndsAt: at(26), notices: { trialEndedSeen: at(20) } };
+  }
   writeFileSync(path.join(own, "seed.json"), JSON.stringify(seed));
   writeFileSync(path.join(own, "intel.json"), JSON.stringify(state));
 }
-const srv = await startMadeUp(PORT, 2000, { RN_DATA_DIR: own, RN_INTEL_SEED: path.join(own, "seed.json"), ...flags, RN_SOON: "", RN_UI2: "on", RN_UI3: "on", RN_PLATFORM: "1", RN_RN_ONE: "1", REVENUE_NOMAD_API_KEY: "0123456789abcdef".repeat(4), RN_PLATFORM_BASE: `http://127.0.0.1:${PORT + 1}`, RESEND_API_KEY: "re_made_up", RN_EMAIL_FROM: "post@example.com", RN_EMAIL_API_URL: `http://127.0.0.1:${PORT + 1}/emails`, RN_PUBLIC_URL: `http://127.0.0.1:${PORT}`, STRIPE_SECRET_KEY: "", SLACK_CLIENT_ID: "1234.5678", SLACK_CLIENT_SECRET: "made-up-not-a-secret" });
+const srv = await startMadeUp(PORT, 2000, { RN_DATA_DIR: own, RN_INTEL_SEED: path.join(own, "seed.json"), ...flags, RN_SOON: "", RN_UI2: "on", RN_UI3: "on", RN_PLATFORM: "1", RN_RN_ONE: "1", REVENUE_NOMAD_API_KEY: "0123456789abcdef".repeat(4), RN_PLATFORM_BASE: `http://127.0.0.1:${PORT + 1}`, RESEND_API_KEY: "re_made_up", RN_EMAIL_FROM: "post@example.com", RN_EMAIL_API_URL: `http://127.0.0.1:${PORT + 1}/emails`, RN_PUBLIC_URL: `http://127.0.0.1:${PORT}`, RN_BILLING: "1", STRIPE_SECRET_KEY: "sk_test_made_up", STRIPE_WEBHOOK_SECRET: "whsec_made_up", STRIPE_PRICE_MONTH: "price_month_made_up", STRIPE_PRICE_YEAR: "price_year_made_up", SLACK_CLIENT_ID: "1234.5678", SLACK_CLIENT_SECRET: "made-up-not-a-secret" });
 console.log("server up", srv.base);
 // A step that throws never leaves the server running: the next walk would be served by an old build.
 for (const ev of ["uncaughtException", "unhandledRejection"] as const) process.on(ev, (e) => (console.log("Error:", String(e).slice(0, 600)), void srv.stop().finally(() => process.exit(1))));
@@ -112,7 +118,8 @@ for (const [w, hgt] of ([[390, 844], [1280, 860]] as const).filter(([x]) => !pro
   await p.waitForTimeout(6000);
   await snap("3-home", p);
   await snap("3-home-full", p, true);
-  check(`${w} Home: the day-one companies`, (await p.locator("[data-pick]").count()) > 0, (await p.locator("main").innerText()).slice(0, 400));
+  const main1 = await p.locator("main").innerText();
+  check(`${w} trial Home: 3 companies to target today, named, with their own past and Add to targets`, /3 companies to target today\./.test(main1) && !/This company|Picked from your answers/.test(main1) && (await p.locator("[data-pick-past]").count()) === 3 && (await p.locator("[data-pick-add]").count()) === 3 && !/Create your Revenue Nomad profile/.test(main1), main1.slice(0, 700));
   await p.goto(`${srv.base}/?p=settings&sec=profile`, { waitUntil: "domcontentloaded" });
   await p.locator(".rnl").waitFor({ timeout: 40_000 });
   await p.locator(".rnl").scrollIntoViewIfNeeded();
@@ -126,6 +133,22 @@ for (const [w, hgt] of ([[390, 844], [1280, 860]] as const).filter(([x]) => !pro
   await p.locator(".st-card .rn-badge").waitFor({ timeout: 8000 });
   await p.locator(".rnl .how-this-b").click();
   await p.locator(".rnl").screenshot({ path: path.join(OUT, `4-settings-linked-card${TAG}-${w}.png`) });
+  // Free after one tap: one described pick, and the line from their own past.
+  {
+    const fc = await browser.newContext({ viewport: { width: w, height: hgt }, isMobile: w < 500, hasTouch: w < 500 });
+    await fc.addCookies([{ name: "rn_table", value: `tok-rnone-free-${w}`, url: srv.base }]);
+    const f = await open(srv.base, fc);
+    await f.p.locator("[data-rn-one=hello]").waitFor({ timeout: 60_000 });
+    await btn(f.p, /^Use my profile$/).click();
+    await f.p.locator("[data-rn-one=ready]").waitFor({ timeout: 60_000 });
+    await btn(f.p, /^Show me companies$/).click();
+    await f.p.waitForTimeout(7000);
+    await snap("3-home-free", f.p);
+    await snap("3-home-free-full", f.p, true);
+    const t = await f.p.locator("main").innerText();
+    check(`${w} Free Home: one described pick, its line, Open it free, and no name`, /1 company to target today\./.test(t) && /This company/.test(t) && (await f.p.locator("[data-pick-past]").count()) === 1 && (await f.p.locator("[data-pick-open]").count()) === 1 && !/Viewco/.test(await f.p.locator("[data-day-picks]").innerText()), t.slice(0, 700));
+    await fc.close();
+  }
   // Two members in one browser: the second signs in over the first in the same window.
   const link2 = await join("rnnone", "Nia Newcomer");
   const two = await open(link2, c);

@@ -569,6 +569,8 @@ run rnlink npx tsx scripts/test-rnlink.mts
 # partly empty, none, an error, a host not ready, limited and slow; Use my profile in one tap, never a seat twice; results as Evidence Bank
 # drafts; the badge with its score only on the member's say; the prompt to create a profile; two members in one browser. In process.
 run rnone npx tsx scripts/test-rnone.mts
+# The line from the member's own past on Home's picks (scripts/test-rnone-past.mts, lib/dayPast.ts, RN_RN_ONE): their own seats only; on Free the pick stays described and the line names no locked company. In process, made-up world.
+run rnone-past npx tsx scripts/test-rnone-past.mts
 # Every outside connection against local fakes (scripts/test-connections.mts): Google connect and the contacts import, Gmail send only after the tap and never reading a message, Slack connect, document signing through the mailer, connecting Claude or ChatGPT, and Stripe's signed webhook (bad signatures refused, Pro once, replays change nothing). In process.
 run connections npx tsx scripts/test-connections.mts
 run robust env ROBUST_PORT="$PORT" npx tsx scripts/test-robust.mts

@@ -277,6 +277,7 @@ function PickRow({ p }: { p: DayPick }) {
           <Check>{p.signal}</Check>
           {p.warm ? <Check>Warm path</Check> : <li className="dl-chip off">{NO_WARM}</li>}
         </ul>
+        {p.past && p.state === "open" ? <span className="dl-past" data-pick-past>{p.past}</span> : null}
       </div>
       <div className="dl-acts">
         {p.state === "added" ? (
