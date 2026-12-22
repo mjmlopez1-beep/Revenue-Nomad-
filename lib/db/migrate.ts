@@ -8,12 +8,14 @@ import type { Pool } from "pg";
 import { schemaReads, schemaV1 } from "./collections";
 import { feedOn } from "./env";
 import { feedSchema } from "./affects";
+import { schemaExact } from "./exact";
 
 export const MIGRATIONS: { version: number; name: string; sql: () => string[]; when?: () => boolean }[] = [
   { version: 1, name: "phase A: mirror tables", sql: schemaV1 },
   // Only once the feed is on (RN_DB_FEED or RN_DB_READS): with both off the schema stays phase A's.
   { version: 2, name: "commit versions and the change feed", sql: feedSchema, when: () => feedOn() },
   { version: 3, name: "reads: a balance from its index", sql: schemaReads, when: () => feedOn() },
+  { version: 4, name: "each record's text and place, for the restore", sql: schemaExact, when: () => feedOn() },
 ];
 
 export async function migrate(pool: Pool): Promise<{ applied: number[] }> {

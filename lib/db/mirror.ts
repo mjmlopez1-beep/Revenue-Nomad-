@@ -16,11 +16,13 @@
  *    row count, an order-independent hash of (id, hash), and each document against the hash written with it.
  * Logs say counts and collection names only: never a record's id or contents.
  */
+import { createHash } from "node:crypto";
 import type { PoolClient } from "pg";
 import { getPool } from "./pool";
 import { migrate } from "./migrate";
 import { feedOn, mirrorTiming } from "./env";
 import { EVERYTHING, NAMED_ROWS, touchedOf, type Touched } from "./affects";
+import { layoutOf, places } from "./exact";
 import { commitHold, holdLine, lostIn, startHold, type Hold, type Lost, type Origin } from "./guard";
 import { numberState, raiseVersion, versionOf } from "./version";
 import { renumbered } from "../data/own";
@@ -36,6 +38,8 @@ interface Snap {
   rows: Rows;
   /** Each row's value, kept with the feed on only: whose records a change touched is read from the value before it too. */
   vals?: Map<string, unknown>;
+  /** With the feed on: each row's place (lib/db/exact.ts). */
+  pos?: Map<string, number>;
 }
 export interface Change {
   table: string;
@@ -43,6 +47,9 @@ export interface Change {
   collection: string | null;
   upserts: [id: string, json: string, hash: string][];
   deletes: string[];
+  /** With the feed on: the place of each row written, and of rows only moved. */
+  pos?: Map<string, number>;
+  moved?: string[];
 }
 export interface Mismatch {
   collection: string;
@@ -53,6 +60,8 @@ export interface Mismatch {
   altered: number;
   /** Same count, different rows or hashes. */
   hashDiffers: boolean;
+  /** Same rows, another order (with the feed on). */
+  order?: boolean;
 }
 export interface CheckResult {
   match: boolean;
@@ -399,6 +408,15 @@ async function refuse(client: PoolClient, h: Hold): Promise<void> {
   sayHold();
   await client.query(`INSERT INTO mirror_meta (key, value) VALUES ('hold', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, [JSON.stringify(h)]);
 }
+/** A collection's places after a change, and what the change must write for them (a change is made for a pure move). */
+function placed(ch: Change | null, at: { table: string; collection: string | null }, rows: Map<string, RowVal>, prev: Snap | undefined): { ch: Change | null; pos?: Map<string, number> } {
+  if (!feedOn()) return { ch };
+  const { pos, moved } = places([...rows.keys()], prev?.pos);
+  const written = new Set(ch?.upserts.map((u) => u[0]));
+  const only = moved.filter((id) => !written.has(id));
+  if (!ch && !only.length) return { ch, pos };
+  return { ch: { ...(ch ?? { ...at, upserts: [], deletes: [] }), pos, moved: only }, pos };
+}
 const where = (t: Target) => ({ table: t.table, collection: t.shared ? t.key : null });
 
 /** The newest state against the rows Postgres holds: only what changed, written in one transaction. */
@@ -429,15 +447,17 @@ async function diffSync(s: State): Promise<boolean> {
         t0 = performance.now();
       }) : null) ?? new Map<string, RowVal>();
       const ch = delta(where(t), prev?.rows, rows);
-      if (ch) changes.push(ch);
+      const at = placed(ch, where(t), rows, prev);
+      if (at.ch) changes.push(at.ch);
       if (ch && feed) touched.push(touchedOf(ch, t.key, false, (id) => prev?.vals?.get(id), (id) => rows.get(id)?.v));
-      nextSnap.set(t.key, { src: v, rows: hashes(rows), ...valsOf(rows) });
+      nextSnap.set(t.key, { src: v, rows: hashes(rows), ...valsOf(rows), pos: at.pos });
     }
     const kv = await kvRows(s, mismatched, cache);
     const kch = delta({ table: KV_TABLE, collection: null }, snap.get(KV)?.rows, kv);
-    if (kch) changes.push(kch);
+    const kat = placed(kch, { table: KV_TABLE, collection: null }, kv, snap.get(KV));
+    if (kat.ch) changes.push(kat.ch);
     if (kch && feed) touched.push(touchedOf(kch, KV, true, (id) => snap.get(KV)?.vals?.get(id), (id) => kv.get(id)?.v));
-    nextSnap.set(KV, { src: null, rows: hashes(kv), ...valsOf(kv) });
+    nextSnap.set(KV, { src: null, rows: hashes(kv), ...valsOf(kv), pos: kat.pos });
     thread += performance.now() - t0;
     ring(stats.diffMs, thread);
     if (changes.some((ch) => ch.deletes.length >= 50)) {
@@ -454,7 +474,7 @@ async function diffSync(s: State): Promise<boolean> {
       await client.query("BEGIN");
       for (const ch of changes) await apply(client, ch);
       await forgetReplaced(client, changes, goneMembers(mirrored, s));
-      await writeMeta(client, nextSnap, version);
+      await writeMeta(client, nextSnap, version, s);
       if (feed) await writeCommit(client, version, touched);
       await client.query("COMMIT");
       ring(stats.writeMs, performance.now() - w0);
@@ -486,17 +506,24 @@ async function apply(client: PoolClient, ch: Change): Promise<void> {
     else await client.query(`DELETE FROM ${ch.table} WHERE id = ANY($1::text[])`, [ids]);
     stats.deleted += ids.length;
   }
+  const feed = feedOn();
+  // `body`: the record's JSON as the state has it (the document itself unless jsonb needed it wrapped); `pos`: its place.
+  const [more, take, set] = feed ? [", body, pos", ", coalesce(x.b, x.doc), x.p", ", body = EXCLUDED.body, pos = EXCLUDED.pos"] : ["", "", ""];
+  const cols = feed ? ", u.doc, u.b, u.p" : "";
+  const from = (n: number) => (feed ? `unnest($1::text[], $2::text[], $3::text[], $${n}::text[], $${n + 1}::float8[]) AS u(id, doc, h, b, p)` : `unnest($1::text[], $2::text[], $3::text[]) AS u(id, doc, h)`);
   const sql = ch.collection
-    ? `INSERT INTO ${SHARED_TABLE} (collection, id, doc, hash, doc_md5) SELECT $4, x.id, x.d, x.h, md5(x.d::text) FROM (SELECT u.id, u.doc::jsonb AS d, u.h FROM unnest($1::text[], $2::text[], $3::text[]) AS u(id, doc, h)) x
-       ON CONFLICT (collection, id) DO UPDATE SET doc = EXCLUDED.doc, hash = EXCLUDED.hash, doc_md5 = EXCLUDED.doc_md5, updated_at = now()`
-    : `INSERT INTO ${ch.table} (id, doc, hash, doc_md5) SELECT x.id, x.d, x.h, md5(x.d::text) FROM (SELECT u.id, u.doc::jsonb AS d, u.h FROM unnest($1::text[], $2::text[], $3::text[]) AS u(id, doc, h)) x
-       ON CONFLICT (id) DO UPDATE SET doc = EXCLUDED.doc, hash = EXCLUDED.hash, doc_md5 = EXCLUDED.doc_md5, updated_at = now()`;
+    ? `INSERT INTO ${SHARED_TABLE} (collection, id, doc, hash, doc_md5${more}) SELECT $4, x.id, x.d, x.h, md5(x.d::text)${take} FROM (SELECT u.id, u.doc::jsonb AS d, u.h${cols} FROM ${from(5)}) x
+       ON CONFLICT (collection, id) DO UPDATE SET doc = EXCLUDED.doc, hash = EXCLUDED.hash, doc_md5 = EXCLUDED.doc_md5, updated_at = now()${set}`
+    : `INSERT INTO ${ch.table} (id, doc, hash, doc_md5${more}) SELECT x.id, x.d, x.h, md5(x.d::text)${take} FROM (SELECT u.id, u.doc::jsonb AS d, u.h${cols} FROM ${from(4)}) x
+       ON CONFLICT (id) DO UPDATE SET doc = EXCLUDED.doc, hash = EXCLUDED.hash, doc_md5 = EXCLUDED.doc_md5, updated_at = now()${set}`;
   let i = 0;
   while (i < ch.upserts.length) {
     // A statement takes up to batchRows rows and about 4 MB of documents.
     const ids: string[] = [];
     const docs: string[] = [];
     const hs: string[] = [];
+    const bodies: (string | null)[] = [];
+    const ps: (number | null)[] = [];
     let bytes = 0;
     while (i < ch.upserts.length && ids.length < batchRows && (bytes < 4_000_000 || !ids.length)) {
       const [id, json, h] = ch.upserts[i++];
@@ -504,10 +531,19 @@ async function apply(client: PoolClient, ch: Change): Promise<void> {
       ids.push(id);
       docs.push(doc);
       hs.push(h);
+      if (feed) {
+        bodies.push(doc === json ? null : json);
+        ps.push(ch.pos?.get(id) ?? null);
+      }
       bytes += doc.length;
     }
-    await client.query(sql, ch.collection ? [ids, docs, hs, ch.collection] : [ids, docs, hs]);
+    await client.query(sql, [ids, docs, hs, ...(ch.collection ? [ch.collection] : []), ...(feed ? [bodies, ps] : [])]);
     stats.upserted += ids.length;
+  }
+  const moved = ch.moved ?? [];
+  for (let k = 0; k < moved.length; k += 5000) {
+    const ids = moved.slice(k, k + 5000);
+    await client.query(`UPDATE ${ch.table} t SET pos = u.p FROM unnest($1::text[], $2::float8[]) AS u(id, p) WHERE t.id = u.id${ch.collection ? " AND t.collection = $3" : ""}`, [ids, ids.map((id) => ch.pos!.get(id)!), ...(ch.collection ? [ch.collection] : [])]);
   }
 }
 
@@ -554,7 +590,7 @@ async function keepReplaced(client: PoolClient, ch: Change, version: number): Pr
   if (!ids.length) return;
   // What an admin confirms, and what a start takes away.
   const name = ch.collection ?? TARGETS.find((t) => t.table === ch.table)?.key ?? KV;
-  await client.query(`INSERT INTO replaced_rows (version, collection, id, doc) SELECT $1, $2, id, doc FROM ${ch.table} WHERE id = ANY($3::text[])${ch.collection ? " AND collection = $2" : ""}`, [version, name, ids]);
+  await client.query(`INSERT INTO replaced_rows (version, collection, id, doc${feedOn() ? ", body, pos" : ""}) SELECT $1, $2, id, doc${feedOn() ? ", body, pos" : ""} FROM ${ch.table} WHERE id = ANY($3::text[])${ch.collection ? " AND collection = $2" : ""}`, [version, name, ids]);
 }
 
 let replacedPrunedAt = 0;
@@ -596,7 +632,7 @@ async function forgetReplaced(client: PoolClient, changes: Change[], members: st
   // The id or address on its own, never as part of a longer one.
   const re = `(^|[^A-Za-z0-9_-])(${[...members, ...mail].map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})($|[^A-Za-z0-9_-])`;
   await client.query(
-    `UPDATE replaced_rows SET doc = coalesce((SELECT jsonb_object_agg(k, CASE jsonb_typeof(v)
+    `UPDATE replaced_rows SET body = NULL, doc = coalesce((SELECT jsonb_object_agg(k, CASE jsonb_typeof(v)
          WHEN 'object' THEN v - $1::text[]
          WHEN 'array' THEN coalesce((SELECT jsonb_agg(x) FROM jsonb_array_elements(v) x WHERE x::text !~* $2), '[]')
          ELSE v END) FROM jsonb_each(doc - $1::text[]) AS e(k, v)), '{}')
@@ -631,10 +667,10 @@ export async function pruneFeed(keepHours = mirrorTiming().feedKeepHours): Promi
   );
 }
 
-async function writeMeta(client: PoolClient, s: Map<string, Snap>, version = 0) {
+async function writeMeta(client: PoolClient, s: Map<string, Snap>, version: number, state: State) {
   let rows = 0;
   for (const v of s.values()) rows += v.rows.size;
-  await client.query(`INSERT INTO mirror_meta (key, value) VALUES ('mirror', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, [JSON.stringify({ rows, at: new Date().toISOString(), ...(feedOn() ? { v: String(version) } : {}) })]);
+  await client.query(`INSERT INTO mirror_meta (key, value) VALUES ('mirror', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, [JSON.stringify({ rows, at: new Date().toISOString(), ...(feedOn() ? { v: String(version), layout: layoutOf(state) } : {}) })]);
 }
 
 /* ---------- whole-state passes: the full sync and the match check ---------- */
@@ -678,6 +714,47 @@ async function dbAggs(client: PoolClient): Promise<{ own: Map<string, Agg>; shar
   return { own, shared };
 }
 
+/**
+ * With the feed on, after a full sync's writes: every row has its text and its place (rows from before migration 4 get them
+ * here, once), and `next` knows the places.
+ */
+async function tidy(client: PoolClient, all: Logical[], next: Map<string, Snap>): Promise<void> {
+  for (const l of all) {
+    const at = l.collection ? "WHERE collection = $1" : "";
+    const had = (await client.query<{ id: string; pos: number | null; bare: boolean }>(`SELECT id, pos, body IS NULL AS bare FROM ${l.table} ${at}`, l.collection ? [l.collection] : [])).rows;
+    const { pos, moved } = places([...l.rows.keys()], new Map(had.flatMap((r) => (r.pos === null ? [] : [[r.id, r.pos] as [string, number]]))));
+    next.get(l.name)!.pos = pos;
+    if (moved.length) await apply(client, { table: l.table, collection: l.collection, upserts: [], deletes: [], pos, moved });
+    const bare = had.filter((r) => r.bare).map((r) => r.id);
+    for (let i = 0; i < bare.length; ) {
+      const ids: string[] = [];
+      const bodies: string[] = [];
+      for (let bytes = 0; i < bare.length && ids.length < 1000 && bytes < 4_000_000; i++) {
+        const r = l.rows.get(bare[i]);
+        if (!r) continue;
+        ids.push(bare[i]);
+        bodies.push(r.json ?? JSON.stringify(r.v));
+        bytes += bodies.at(-1)!.length;
+      }
+      if (ids.length) await client.query(`UPDATE ${l.table} t SET body = u.b FROM unnest($1::text[], $2::text[]) AS u(id, b) WHERE t.id = u.id${l.collection ? " AND t.collection = $3" : ""}`, [ids, bodies, ...(l.collection ? [l.collection] : [])]);
+      await tick();
+    }
+  }
+}
+/** Collections whose rows stand in another order in Postgres, or have no text kept: the match check says so (with the feed on). */
+async function untidy(client: PoolClient, all: Logical[]): Promise<Mismatch[]> {
+  const out: Mismatch[] = [];
+  const sql = `md5(coalesce(string_agg(id, ',' ORDER BY pos), '')) AS o, (count(*) FILTER (WHERE body IS NULL OR pos IS NULL))::int AS bare`;
+  const shared = new Map((await client.query<{ collection: string; o: string; bare: number }>(`SELECT collection, ${sql} FROM ${SHARED_TABLE} GROUP BY collection`)).rows.map((r) => [r.collection, r]));
+  for (const l of all) {
+    const r = l.collection ? shared.get(l.collection) : (await client.query<{ o: string; bare: number }>(`SELECT ${sql} FROM ${l.table}`)).rows[0];
+    if (!r) continue;
+    const o = createHash("md5").update([...l.rows.keys()].join(",")).digest("hex");
+    if (r.o !== o || r.bare) out.push({ collection: l.name, table: l.table, memory: l.rows.size, db: l.rows.size, altered: r.bare, hashDiffers: false, order: r.o !== o });
+  }
+  return out;
+}
+
 /** Where memory and Postgres differ, per collection (counts and names only). */
 function compare(all: Logical[], db: { own: Map<string, Agg>; shared: Map<string, Agg> }): Mismatch[] {
   const out: Mismatch[] = [];
@@ -696,7 +773,7 @@ function compare(all: Logical[], db: { own: Map<string, Agg>; shared: Map<string
 /** The collections that differ, for the log: names and counts only, never an id or a value. */
 export function offList(off: Mismatch[]): string {
   return off
-    .map((m) => `${m.collection} (memory ${m.memory}, Postgres ${m.db}${m.altered ? `, ${m.altered} altered` : ""}${m.memory === m.db && m.hashDiffers ? ", same count, rows differ" : ""})`)
+    .map((m) => `${m.collection} (memory ${m.memory}, Postgres ${m.db}${m.altered ? `, ${m.altered} altered` : ""}${m.memory === m.db && m.hashDiffers ? ", same count, rows differ" : ""}${m.order ? ", order differs" : ""})`)
     .join(", ");
 }
 /**
@@ -796,6 +873,7 @@ async function fullSync(from: State): Promise<boolean> {
     let lastLog = 0;
     const nextSnap = new Map<string, Snap>(all.map((l) => [l.name, { src: l.src, rows: hashes(l.rows), ...valsOf(l.rows) }]));
     const w0 = performance.now();
+    const startedAt = Date.now();
     await client.query("BEGIN");
     // Written in parts: until the last one Postgres holds no version whole, and each collection's part of the feed goes in with its first rows.
     if (feed && toWrite) await client.query(`INSERT INTO mirror_version (id, version, syncing) VALUES (1, 0, true) ON CONFLICT (id) DO UPDATE SET syncing = true`);
@@ -808,7 +886,8 @@ async function fullSync(from: State): Promise<boolean> {
       }
       for (let i = 0; i < Math.max(ch.upserts.length, ch.deletes.length); i += 1000) {
         const part: Change = { ...ch, upserts: ch.upserts.slice(i, i + 1000), deletes: ch.deletes.slice(i, i + 1000) };
-        if (keep) await keepReplaced(client, part, version);
+        // Without versions (the feed off) the time names the batch, for the restore's --undo.
+        if (keep) await keepReplaced(client, part, version || startedAt);
         await apply(client, part);
         const n = part.upserts.length + part.deletes.length;
         done += n;
@@ -825,8 +904,9 @@ async function fullSync(from: State): Promise<boolean> {
         await tick();
       }
     }
+    if (feed) await tidy(client, all, nextSnap);
     await forgetReplaced(client, [], purgedMembers(s));
-    await writeMeta(client, nextSnap, version);
+    await writeMeta(client, nextSnap, version, s);
     if (heldBefore) await client.query(`DELETE FROM mirror_meta WHERE key = 'hold'`);
     if (feed) {
       const prev = was?.version ?? 0;
@@ -876,6 +956,7 @@ async function check(): Promise<CheckResult> {
   let broken = false;
   try {
     const off = compare(all, await dbAggs(client));
+    if (feedOn() && !off.length) off.push(...(await untidy(client, all)));
     const rows = all.reduce((n, l) => n + l.rows.size, 0);
     const res: CheckResult = { match: !off.length, at: new Date().toISOString(), ms: Math.round(performance.now() - t0), collections: all.length, rows, mismatched: off };
     lastCheck = res;

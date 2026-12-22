@@ -128,6 +128,9 @@ file is written and migration 2 (the tables below) never runs. `RN_DB_READS` tur
   names them all.
 - `members: null` means not known (a singleton such as `scan`): take it as any member. `members` says whose records
   changed, not who can see them: a reader of companies goes by the ids.
+- **The exact text** (`lib/db/exact.ts`): each row keeps the record's own JSON (`body`) and its place in its array or record
+  (`pos`), and `mirror_meta` the state's keys in order, so `scripts/restore-from-postgres.mjs` rebuilds `intel.json` byte for
+  byte (docs/RESTORE-RUNBOOK.md, E). The match check covers both. Rows from before get theirs at the first start.
 - `replaced_rows`: what a start's full sync deletes or writes over, as it was, for 30 days. A start on a lost volume (an
   empty state) or an older backup makes Postgres match it; these rows are then the newest copy there is.
 - A write by another process, or by a release without the feed, is noticed (`mirror_version` or `mirror_meta` moved):
