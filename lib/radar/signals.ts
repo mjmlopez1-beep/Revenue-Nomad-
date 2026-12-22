@@ -608,17 +608,17 @@ let quiet: (() => Promise<void>) | null = null;
 export const useQuiet = (f: typeof quiet): void => void (quiet = f);
 /** The passes every member's days read, as plain data: the found signals, the standing states, the seats filled and the observed moves. */
 export interface KeptPasses {
-  detect: unknown;
-  standing: unknown;
-  fills: unknown;
-  counts: unknown;
+  detect: DetectEntry[];
+  standing: RawSignal[];
+  fills: Map<string, { fn: string; ym: string }[]>;
+  counts: TransitionCounts;
 }
 /** The hour's passes for this state, or null until all of them are worked out. */
 export function passesKept(seed: Seed, s: State, hour: number): KeptPasses | null {
   if (!isCommittedState(s)) return null;
   const by = passesOf(seed, s, hour * HOUR_MS);
   const counts = countsMemo.get(s);
-  return by.has("detect") && by.has("standing") && by.has("fills") && counts ? { detect: by.get("detect"), standing: by.get("standing"), fills: by.get("fills"), counts } : null;
+  return by.has("detect") && by.has("standing") && by.has("fills") && counts ? ({ detect: by.get("detect"), standing: by.get("standing"), fills: by.get("fills"), counts } as KeptPasses) : null;
 }
 /**
  * Passes read from the disk for this state. `own`: this hour's, as if worked out here. Else they are kept as the hour
@@ -629,7 +629,7 @@ export function putPasses(seed: Seed, s: State, hour: number, p: KeptPasses, own
   const at = own ? hour : hour - 1;
   const by = passesOf(seed, s, at * HOUR_MS);
   for (const k of ["detect", "standing", "fills"] as const) if (!by.has(k)) keepPass(seed, s, by, k, p[k]);
-  if (own && !countsMemo.has(s)) keepCounts(seed, s, p.counts as TransitionCounts);
+  if (own && !countsMemo.has(s)) keepCounts(seed, s, p.counts);
 }
 
 const countsMemo = new WeakMap<State, TransitionCounts>();
