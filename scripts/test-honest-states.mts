@@ -61,10 +61,10 @@ try {
     const tp = read("app/post/TradingPost.tsx");
     check("search: the top bar passes the table's failure (with its retry) and its wait", /down=\{fullFailed\}/.test(tp) && /waiting=\{!!partial && !fullFailed\}/.test(tp));
 
-    const hm = read("app/post/ui3/HomeMoves.tsx");
-    const home = read("app/post/ui3/Home.tsx");
-    check("Home: moves that failed say so, with Try again, before the empty card (b5)", /export const MOVES_FAILED = "Your moves didn't load\.";/.test(hm) && hm.indexOf("if (!lead && failed)") > 0 && hm.indexOf("if (!lead && failed)") < hm.indexOf("if (!lead) return null;") && /data-moves-failed/.test(hm) && /onClick=\{failed\}>\s*Try again/.test(hm));
-    check("Home: a failed load is not loading, and Try again loads the table again (else the page)", /const movesFailed = \(!data && hp\.failed\) \|\| \(!!c\.fullFailed && !built\.length\);/.test(home) && /const leadLoading = !movesFailed && /.test(home) && /failed: movesFailed \? \(c\.fullFailed \?\? \(\(\) => window\.location\.reload\(\)\)\) : null/.test(home));
+    // Changed (the daily loop, owner Dec 21, 2026): the day failing is one line with Try again; loading is bones, never a failure and never an empty day.
+    const loop = read("app/post/ui3/HomeLoop.tsx");
+    check("Home: a day that failed says so, with Try again (b5)", /export const DAY_FAILED = "Your day didn't load\.";/.test(loop) && /data-day-failed/.test(loop) && /onClick=\{\(\) => void loadDay\(\)\}>\s*Try again/.test(loop));
+    check("Home: a failed load is not loading, and a later failure never blanks a day already there", /return failed \? \(/.test(loop) && /<DayBones \/>/.test(loop) && /failed = !base;/.test(read("app/post/ui3/homeDayStore.ts")));
 
     const un = read("app/post/network/useNetwork.ts");
     const conn = read("app/post/settings/Connections.tsx");

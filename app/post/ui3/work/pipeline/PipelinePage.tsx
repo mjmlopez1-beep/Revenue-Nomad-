@@ -83,10 +83,10 @@ export function Ui3Pipeline() {
   const { view, failed } = usePipeline();
   const plans = usePlans();
   const routes = useMemo(() => new Map<string, RouteHint>((plans ?? []).filter((p) => !p.done).map((p) => [p.company, { via: p.via }])), [plans]);
-  const [mode, setMode] = useState<View>(() => keep.get() ?? "board");
+  const [mode, setMode] = useState<View>(() => (peekPipelineFilter() === "intros" ? "intros" : (keep.get() ?? "board")));
   useEffect(() => keep.set(mode), [mode]);
   // Home's Late card "Review all" opens the board filtered to its late deals (isLate, the count Home showed).
-  const [filter, setFilter] = useState<FilterKey>(() => peekPipelineFilter() ?? "all");
+  const [filter, setFilter] = useState<FilterKey>(() => ((k) => (k && k !== "intros" ? k : "all"))(peekPipelineFilter()));
   // Used up once the board is in (the shell can mount the page twice while it settles, as with peekDealFocus).
   useEffect(() => {
     if (view) donePipelineFilter();

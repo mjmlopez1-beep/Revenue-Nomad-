@@ -61,7 +61,7 @@ console.log("1. The trial at its daily cap: one answer, one rule");
   const pc = planPrice(capped, "company");
   check("at the cap a company carries no price and is not free", pc.capped && pc.credits === 0 && !pc.free && !/credit|free/i.test(pc.tag), pc);
   const surfaces: [string, string][] = [
-    ["Home's first move", "app/post/ui3/HomeMoves.tsx"],
+    ["Home's picks", "app/post/ui3/HomeLoop.tsx"],
     ["Companies (row)", "app/post/ui3/Targets.tsx"],
     ["Companies (first visit)", "app/post/workbench/CompaniesWorkbench.tsx"],
     ["Crystal Ball", "app/post/ui3/Crystal.tsx"],
@@ -76,7 +76,7 @@ console.log("1. The trial at its daily cap: one answer, one rule");
   for (const [what, f] of surfaces) check(`${what} says the cap with the one sentence (cappedCount)`, /cappedCount\(/.test(code(f)), f);
   check("the company record's open button and line read the shared words", /trialUsed \? CAPPED_SHORT/.test(code("app/post/company/sections/Unlock.tsx")) && /\{TRIAL_OPENS_USED\}/.test(code("app/post/company/sections/Unlock.tsx")));
   for (const f of ["app/post/ui3/Crystal.tsx", "app/post/ui3/ActNow.tsx"]) check(`${f}: no older "described until tomorrow" wording`, !/described until tomorrow/.test(code(f)));
-  for (const f of ["app/post/hiring/HiringNow.tsx", "app/post/ui3/Warm.tsx", "app/post/ui3/HomeMoves.tsx", "app/post/workbench/StatusLine.tsx", "app/post/crystal/CrystalBall.tsx"])
+  for (const f of ["app/post/hiring/HiringNow.tsx", "app/post/ui3/Warm.tsx", "app/post/ui3/HomeLoop.tsx", "app/post/workbench/StatusLine.tsx", "app/post/crystal/CrystalBall.tsx"])
     check(`${f}: no "Trial: 40 opened today" second wording`, !/Trial: \$\{cappedCount|Trial: \{cappedCount|opened today\. More open tomorrow, nothing is spent/.test(code(f)));
   check("no \"Opens tomorrow\" button beside \"More open tomorrow\"", !/"Opens tomorrow"|> Opens tomorrow</.test(code("app/post/company/sections/Unlock.tsx") + code("app/post/workbench/CompaniesWorkbench.tsx")));
   const tg = code("app/post/ui3/Targets.tsx");

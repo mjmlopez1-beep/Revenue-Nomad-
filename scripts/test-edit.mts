@@ -53,7 +53,7 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
     ["All seats", "app/post/seatsPage/SeatsData.tsx"],
     ["the seat cards", "app/post/Seats.tsx"],
     ["the seat editor", "app/post/seatsPage/SeatEditor.tsx"],
-    ["Home", "app/post/ui3/Home.tsx"],
+    ["Home", "app/post/ui3/HomeLoop.tsx"],
     ["Home's moves", "app/post/ui3/HomeMoves.tsx"],
     ["Warm Paths", "app/post/ui3/Warm.tsx"],
     ["the pipeline", "app/post/ui3/work/pipeline/PipelinePage.tsx"],

@@ -67,7 +67,7 @@ import { timed } from "../slow";
 import { crystalBucket } from "./bucket";
 import { inTurn } from "./steps";
 import { createHmac, timingSafeEqual } from "crypto";
-import { carriedAcross, committedVersion, isCommittedState, loadSeed, loadState, memberByToken, peopleCarry, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { carriedAcross, committedVersion, isCommittedState, loadSeed, loadState, memberByToken, peopleCarry, servedBaseBlind, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { publicBase } from "../links";
 import { siteKey } from "../tableFields";
 import { emailEnabled } from "../email";
@@ -75,7 +75,7 @@ import { billingLive, gated, hasPro, upgradeUrl, type PlanRecord } from "../plan
 import { deliver, functionFor } from "../notify";
 import { logAlert, pushInbox } from "../inbox";
 import { radarAlert } from "./format";
-import { companyFacts, detectSignals, fundingCompanies, observedTransitions, recentFills, recordHeadcount, signalDates, standingSignals, warmPasses, type RawSignal } from "./signals";
+import { companyFacts, detectSignals, detectSignalsSliced, fundingCompanies, observedTransitions, observedTransitionsSliced, recentFills, recordHeadcount, signalDates, standingSignals, standingSignalsSliced, warmPasses, type RawSignal } from "./signals";
 import { deliverable, icpMisses, inIcp, matchWhy, pickDaily, profileOf, signalsFor, icpIsEmpty, type RadarProfile, type Scored } from "./match";
 import { isOut, type RadarOutRow } from "./out";
 import { isTuned } from "./tune";
@@ -457,12 +457,16 @@ async function warmDayRows(c: Ctx, m: Member, wanted: string[], opts: { standing
   const memo = dayRowsMemoOf(c);
   const hit = memo.by.get(`${m.id}\u0000${opts.standing ? 1 : 0}\u0000${wanted.join(",")}`);
   if (hit && hit.b === crystalBucket(m.id, c.nowMs)) return;
+  // The member's profile reads the state's members, fractionals and facts by record: worked out in steps first (kept).
+  await T.prepare(c.seed, c.s);
   if (!profileOf(c.seed, c.s, m.id, functionFor(c.s, m)).fn) return;
   await warmPasses(c.seed, c.s, Math.min(...wanted.map(dayStart)), c.nowMs);
   await inTurn();
 }
 /** The same for the companies in a member's Crystal Ball (crystalCompanyIds, crystalRowsOf): call it, then read them, at the same moment. */
 export async function warmCrystal(seed: Seed, s: State, m: Member, nowMs: number): Promise<void> {
+  // ctxOf reads the graph, members and tracks: worked out in steps first when this state's are not kept yet.
+  if (isCommittedState(s)) await T.prepare(seed, s);
   await warmDayRows(ctxOf(seed, s, nowMs), m, keptDays(nowMs), { standing: true });
 }
 /** Worked out anew, never from the memo: for the checks (scripts/test-crystal-carry.mts). */
@@ -610,7 +614,14 @@ function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boole
  * a company opens free from Crystal Ball (lib/table.ts, the unlock with from "crystal"): a client
  * can't claim one. Pure on the seed and state it is given, so an action reads it from its own draft.
  */
+/**
+ * A draft inside a change (an unlock from Crystal Ball, a move) that has changed only parts Crystal Ball never reads
+ * (radarBlind: credits so far, say): the served state it was made from, whose days are kept (and were warmed before the
+ * change). Read on the draft, every pass was worked out again at once, holding the thread.
+ */
+const crystalState = (s: State): State => (isCommittedState(s) || !radarBlind ? s : servedBaseBlind(s, radarBlind) ?? s);
 export function crystalCompanyIds(seed: Seed, s: State, m: Member, nowMs: number): Set<string> {
+  s = crystalState(s);
   const { byDay } = dayRows(ctxOf(seed, s, nowMs), m, keptDays(nowMs), { standing: true });
   return new Set([...byDay.values()].flatMap((rows) => rows.map((x) => x.c)));
 }
@@ -621,6 +632,7 @@ export function crystalCompanyIds(seed: Seed, s: State, m: Member, nowMs: number
  * as crystalCompanyIds.
  */
 export function crystalRowsOf(seed: Seed, s: State, m: Member, nowMs: number): Map<string, RadarSentRow> {
+  s = crystalState(s);
   const { byDay } = dayRows(ctxOf(seed, s, nowMs), m, keptDays(nowMs), { standing: true });
   const out = new Map<string, RadarSentRow>();
   for (const d of [...byDay.keys()].sort().reverse()) for (const x of byDay.get(d) ?? []) if (!out.has(x.c)) out.set(x.c, x);
@@ -950,7 +962,11 @@ async function run(opts: { now?: string; force?: boolean; origin?: string; fundi
   if (rounds.length) await T.mutate((d) => void inferVcBacked(d, rounds, nowIso));
   // The events since the last run, and the ones before it (up to RADAR_CARRY_DAYS) that the day's cap held back:
   // what was sent is left out per member below, so an event goes at most once.
-  const all = detectSignals(seed, s0, Math.min(sinceMs, nowMs - RADAR_CARRY_DAYS * DAY), nowMs, funding);
+  // The whole-table passes in steps (lib/radar/steps.ts), giving the thread back as they go; the same answers, kept the same way.
+  await T.prepare(seed, s0);
+  const all = await detectSignalsSliced(seed, s0, Math.min(sinceMs, nowMs - RADAR_CARRY_DAYS * DAY), nowMs, funding);
+  await standingSignalsSliced(seed, s0, nowMs);
+  await observedTransitionsSliced(seed, s0);
   const fresh = all.filter((x) => x.atMs > sinceMs).length;
   // What is still true today (a window open, a gap still there): only for a member's day with few fresh events.
   const standing = standingSignals(seed, s0, nowMs);
@@ -1120,6 +1136,7 @@ export async function radarInstant(nowIso?: string): Promise<number> {
   const now = new Date(Date.parse(nowIso ?? "") || Date.now()).toISOString();
   const nowMs = Date.parse(now);
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  await T.prepare(seed, s);
   const c = ctxOf(seed, s, nowMs);
   const pros = c.idx.all.filter((m) => isPro(s, m.id, nowMs) && signedIn(c, m.id));
   const slackOn = (id: string) => hasDest(s, id) && radarPrefs(s.profiles[id]).slack;
@@ -1131,8 +1148,10 @@ export async function radarInstant(nowIso?: string): Promise<number> {
   });
   const base = (publicBase() || s.integrations?.origin || "").replace(/\/+$/, "");
   if (!pros.length || !base) return 0;
-  const all: RawSignal[] = detectSignals(seed, s, since, nowMs);
+  // In steps, as the morning run (the same answer, kept the same way).
+  const all: RawSignal[] = await detectSignalsSliced(seed, s, since, nowMs);
   if (!all.length) return 0;
+  await observedTransitionsSliced(seed, s);
   const counts = observedTransitions(seed, s);
   let n = 0;
   for (const m of pros) {

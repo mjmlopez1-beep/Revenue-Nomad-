@@ -20,8 +20,6 @@ import { PageShell } from "./frames";
 import { Count } from "../loadState";
 import { BallArt } from "../ball";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { leadWithMoves } from "@/lib/moves";
-import { useTodayMoves } from "./marketData";
 import { crystalView, onCrystalView, setCrystalView, type CrystalView } from "./crystalView";
 import dynamic from "next/dynamic";
 import { NO_SIGNALS_TODAY, RADAR_RANGES, freeCapWords, RANGE_RULE, STRENGTH_LEGEND, sigIsNew, type RadarRange, type RadarRow, type RadarSigView } from "@/lib/radar/types";
@@ -96,11 +94,9 @@ export function Ui3Crystal() {
   const today = view?.today ?? new Date().toISOString().slice(0, 10);
   // Every company with a signal, open roles included: an open fractional role in the member's function is the strongest
   // signal there is (lib/radar/match.ts ROLE_P), so it counts here and in What Merlin watches, first.
-  // Today's moves, the one list Home and Your market read (marketData.ts useTodayMoves), on top in their order and
-  // labelled from it; the server's own list only until the day is here (owner retest: four "Today's move" labels while Home had none).
-  const tm = useTodayMoves();
-  const moveIds = useMemo(() => (tm.ready ? tm.ids : (view?.todayMoves ?? [])), [tm.ready, tm.ids, view?.todayMoves]);
-  const feed = useMemo(() => leadWithMoves(view?.rows ?? [], moveIds.filter((id) => (view?.rows ?? []).some((r) => r.id === id))), [view, moveIds]);
+  // Led by Today's moves in the server's order (lib/movesView.ts crystalPage), the order Home's picks have, and labelled from it.
+  const moveIds = useMemo(() => view?.todayMoves ?? [], [view?.todayMoves]);
+  const feed = useMemo(() => view?.rows ?? [], [view]);
   const all: CRow[] = useMemo(
     () =>
       feed

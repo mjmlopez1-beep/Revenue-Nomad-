@@ -367,7 +367,7 @@ export function ContractsPage() {
       const u = new URL(window.location.href);
       u.searchParams.set("p", "contracts");
       u.searchParams.set("dc", id);
-      window.history.pushState({ ...(window.history.state ?? {}), tpSheet: undefined, ctDoc: true }, "", u.pathname + u.search);
+      window.history.pushState({ ...(window.history.state ?? {}), ctDoc: true, tpSheet: undefined }, "", u.pathname + u.search);
     } catch {}
   };
   const closeFull = () => {

@@ -370,15 +370,15 @@ async function main() {
   console.log("\nwhich three");
   check("signed out: no moves", (await movesFor(null)) === null && (await movesFor("not-a-token")) === null);
   const mor = await homeMoves(MOR);
-  // Hiring now highest (owner, Dec 16, 2026): the two companies with an open role in her function lead (the one where she
-  // knows someone first), then the High company she knows someone at.
-  check("Morgan (Trial, Google connected): hiring now first, then the High company she knows someone at", same(mor.moves.map((m) => m.id), [P.harb, P.tall, P.corv]), mor.moves.map((m) => nameOf(m.id)));
+  // Changed (the daily loop, owner Dec 21, 2026: fit, a signal and a warm path is the perfect pick, then walk back): the
+  // companies she knows someone at lead, hiring now first among them, then High before Medium; hiring now without a path waits.
+  check("Morgan (Trial, Google connected): a warm path first, hiring now leading them, then the higher band", same(mor.moves.map((m) => m.id), [P.harb, P.corv, P.lark]), mor.moves.map((m) => nameOf(m.id)));
   check("three different companies", new Set(mor.moves.map((m) => m.id)).size === 3);
-  check("the two hiring now lead, then someone she knows", same(mor.moves.map((m) => m.hiring), [true, true, false]) && same(mor.moves.map((m) => m.way.kind), ["know", "role", "know"]), mor.moves.map((m) => [m.hiring, m.way.kind]));
-  check("hiring now ranks above a company she knows someone at with the same band", !mor.moves.some((m) => m.id === P.lark));
+  check("all three through someone she knows, hiring now first", same(mor.moves.map((m) => m.hiring), [true, false, false]) && same(mor.moves.map((m) => m.way.kind), ["know", "know", "know"]) && mor.today.moves!.list.every((w) => w.warm === true), mor.moves.map((m) => [m.hiring, m.way.kind]));
+  check("a warm path ranks above hiring now with none", !mor.moves.some((m) => m.id === P.tall));
   check("and Crystal Ball's own order would have led with neither of the hiring ones first", same((await radar.radarView(MOR))!.rows.slice(0, 3).map((r) => r.id), [P.nort, P.tall, P.salt]));
-  const [mHarb, , mCorv] = mor.moves;
-  // Larkfield (Medium, Dana decides there) is no move today: read as movesFor would build it.
+  const [mHarb, mCorv] = mor.moves;
+  // Larkfield (Medium, Dana decides there), read as movesFor builds it.
   const larkAt = await moveAt(MOR, P.lark);
   const mLark = larkAt.move;
   check("a decision maker she knows: Message Dana", mLark.do === "message" && mLark.title === "Message Dana" && mLark.way.kind === "know" && mLark.way.person.dm && mLark.way.person.title === "CEO", mLark);
@@ -412,7 +412,7 @@ async function main() {
   const few = await homeMoves(FEW);
   // Changed (first three, owner Dec 21, 2026): the moves read his Crystal Ball's range too, so the two leader openings in his
   // function lead; Northwind, with no way in and nothing strong but its fit, clears no floor and is left out, never padded in.
-  check("fewer good ones: what clears the floor, never padded", same(few.moves.map((m) => m.id), [P.harb, P.tall, P.salt]) && !few.moves.some((m) => m.id === P.nort), few.moves.map((m) => [nameOf(m.id), m.way.kind]));
+  check("fewer good ones: what clears the floor, never padded, the one he knows someone at first", same(few.moves.map((m) => m.id), [P.salt, P.harb, P.tall]) && !few.moves.some((m) => m.id === P.nort), few.moves.map((m) => [nameOf(m.id), m.way.kind]));
   const han = (await todayView("tok-han-moves"))!;
   // Phase 3 (a first move on Home, always): nothing on the latest day, but her Crystal Ball still holds companies in its own
   // range (Home's "holds 2 companies"): those are her moves, each with its record, so Home is never empty while one fits.
@@ -603,7 +603,7 @@ async function main() {
   delete process.env.GOOGLE_CLIENT_ID;
   check("connector on with no Google client set up: nothing to connect to, no mention", (await homeMoves(TES)).today.moves!.google === "off");
   process.env.GOOGLE_CLIENT_ID = "client-test";
-  check("and back on: Morgan's three again", same((await homeMoves(MOR)).moves.map((m) => m.id), [P.harb, P.tall, P.corv]));
+  check("and back on: Morgan's three again", same((await homeMoves(MOR)).moves.map((m) => m.id), [P.harb, P.corv, P.lark]));
 
   /* ================= Done and Snooze ================= */
   console.log("\ndone and snooze");
@@ -614,7 +614,7 @@ async function main() {
   let r = await act(MOR, { type: "move", id: P.corv, op: "done" });
   check("Mark as done says it was marked, and counts", /^Marked as done\. That's your first move this month\.$/.test(r.message), r.message);
   let m2 = await homeMoves(MOR);
-  check("the done company is gone and the next best takes its place", same(m2.moves.map((m) => m.id), [P.harb, P.tall, P.lark]) && m2.today.moves!.month === 1, m2.moves.map((m) => nameOf(m.id)));
+  check("the done company is gone and the next best takes its place", same(m2.moves.map((m) => m.id), [P.harb, P.lark, P.tall]) && m2.today.moves!.month === 1, m2.moves.map((m) => nameOf(m.id)));
   check("Crystal Ball itself is unchanged", JSON.stringify((await radar.radarView(MOR))!.rows) === ball0);
   r = await act(MOR, { type: "move", id: P.lark, op: "snooze" });
   check("Snooze says for how long", r.message === "Snoozed for 7 days.", r.message);

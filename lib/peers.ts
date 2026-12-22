@@ -32,9 +32,9 @@ import { ownTitle } from "./memberName";
 import { publicBase } from "./links";
 import { referRefusal, sendToAddress, takeAddress } from "./grow";
 import { withJoinEmail } from "./growCore";
-import { ActionError, inviteCode, fractionalInternals as F, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, normName, tableInternals as T, type Member, type Seed, type State } from "./table";
+import { ActionError, inviteCode, fractionalInternals as F, isAdmin, carriedAcross, committedVersion, isCommittedState, loadSeed, loadState, memberByToken, normName, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { HIDDEN_COMPANY, REFERRAL_BONUS, functionOf } from "./tableFields";
-import { fractionalRecords } from "./fractionals";
+import { fractionalRecords, memberRecords } from "./fractionals";
 import { directoryCount } from "@/app/post/fractionalsModel";
 import { crystalCompanyIds, warmCrystal } from "./radar";
 import { contactsOf } from "./paths";
@@ -48,6 +48,10 @@ import { NOTIFICATIONS_PATH, emailLinker } from "./emailIn";
 import { settingsLink } from "./messages";
 import { STAGE_WORDS, emptyPipeline, entryAt, isOpen, openEntry, openLead } from "./pipeline";
 import type { StoredConversation } from "./messageState";
+import { CONNECT_SHOWN, type DayJoin, type DayNetwork, type DayPerson, type DayPod } from "./dayTypes";
+import { localDay } from "./localDay";
+import { sigAgeDays } from "./radar/types";
+import { shortDay } from "./pipeline";
 import { isTestRecordName } from "./scan/clean";
 import { starterPersonId } from "./starter/types";
 import type { Action, ActionResult, FractionalRecFull as FractionalRec } from "./tableTypes";
@@ -429,6 +433,13 @@ function offerFor(x: Ctx): CircleOffer {
   }
   const shape = mine.shape ?? { industries: [], employees: [] };
   return { id: null, name: circleName(shape), members: [], size: 0, why: "No circle fits yet. Start one, and Merlin suggests it to fractionals in other functions who serve the same clients." };
+}
+
+/** The member a contact of the viewer's is, matched as Fractionals you already know matches them (viewOf). */
+function memberOfContact(seed: Seed, s: State, c: ReturnType<typeof contactsOf>["contacts"][number], nowMs: number): string | null {
+  if (c.member) return c.member;
+  const person = personOfContact(worldOf(seed, s, nowMs), c);
+  return (person ? F.personIndex(F.viewGraph(seed, s), s).groups[Number(person.slice(1))]?.member : null) ?? null;
 }
 
 /* ---------- the views ---------- */
@@ -1878,3 +1889,127 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
 /** What the connector says about a lead (lib/mcp/peers.ts): never a locked company's name, never anyone's contacts. */
 export const lockedCompanyWords = (rec: { name: string | null; kind: string | null }) => rec.name ?? (rec.kind ? `a locked ${rec.kind}` : HIDDEN_COMPANY);
 export { agoWords, KNOWN_WORDS };
+
+/* ---------- Home's Your Fractional Network ---------- */
+
+const JOIN_DAYS = 30;
+interface Ties {
+  people: { id: string; pub: string; r: FractionalRec | undefined; seats: { co: string; name: string; now: boolean }[]; fits: boolean }[];
+  known: Set<string>;
+  talked: (id: string) => boolean;
+  myFn: string | null;
+}
+/**
+ * Parts of the state these ties do not turn on: the member's own deals and moves, which change on every tap on Home. A commit
+ * that touched only these keeps the answer. scripts/test-home-loop.mts checks a kept answer against one worked out again.
+ */
+export const TIES_BLIND: ReadonlySet<string> = new Set(["pipeline", "routes", "routeStats", "moves", "personDrafts", "inbox"]);
+export const forgetTies = () => tiesKept.clear();
+const tiesKept = new Map<string, { seed: Seed; ver: number; day: string; v: Ties }>();
+function homeTies(x: Ctx, seed: Seed, s: State, nowMs: number): Ties {
+  const day = new Date(nowMs).toISOString().slice(0, 10);
+  const ver = committedVersion(s);
+  const was = tiesKept.get(x.me.id);
+  if (was && ver !== null && was.seed === seed && was.day === day && carriedAcross(was.ver, s, TIES_BLIND)) return was.v;
+  const v = workTies(x, seed, s, nowMs);
+  if (ver !== null) {
+    if (tiesKept.size > 500) tiesKept.clear();
+    tiesKept.set(x.me.id, { seed, ver, day, v });
+  }
+  return v;
+}
+function workTies(x: Ctx, seed: Seed, s: State, nowMs: number): Ties {
+  const me = x.me;
+  const recs = new Map(memberRecords(seed, s, me, nowMs).filter((r) => r.memberId && !r.locked && !r.you).map((r) => [r.memberId!, r] as const));
+  // In the directory, signed in, never blocked or muted.
+  const shows = (id: string) => !!id && x.peerOk(id) && !x.hidden(id) && !x.mutedBy(me.id, id);
+  // Every member the directory shows, with their record when they have a seat on file. "Serves your kind of client" is the
+  // directory's own test: their record's, else the kinds of client both name on their cards (overlapOf).
+  const shape = x.shapeOf(me.id);
+  const myFn = x.fnOfMember(me.id);
+  // The companies the viewer sees by name, for each one's listed seats.
+  const seatsOf = (r: FractionalRec | undefined) => (r?.seats ?? []).flatMap((st) => ((n) => (n ? [{ co: st.co, name: n, now: st.now }] : []))(x.companyName(x.pubCompany.get(st.co) ?? "")));
+
+  const people = x.idx.all.filter((m) => shows(m.id)).map((m) => ((r) => ({ id: m.id, pub: T.pubId(m.id), r, seats: seatsOf(r), fits: r?.fits || overlapOf(shape, x.shapeOf(m.id)) > 0 }))(recs.get(T.pubId(m.id))));
+
+  // Who the viewer knows already: a conversation, a connection, or their own contacts (the Fractionals page's own list).
+  const talkedTo = new Set(x.convWith.keys());
+  const known = new Set(people.filter((p) => p.r?.connected || talkedTo.has(p.id) || (s.inviteJoins ?? []).some((j) => j.by === me.id && j.invitee === p.id && !j.skip)).map((p) => p.id));
+  for (const c of contactsOf(seed, s, me, nowMs).contacts) ((id) => id && known.add(id))(memberOfContact(seed, s, c, nowMs));
+  return { people, known, talked: (id) => talkedTo.has(id), myFn };
+}
+
+/**
+ * Home's section 4 (lib/dayTypes.ts DayNetwork), from the same directory, ties and pods the Fractionals page reads: who to
+ * connect with and one true reason each, who joined from the member's invite or wrote to connect, and one pod that would
+ * fit. `cos`: the member's targets and today's picks with no warm path (public ids).
+ *
+ * Every reason is something the person already shows other members: a seat the directory lists for this viewer at a company
+ * the viewer sees by name, the clients on their card, Open to leads. Who the viewer knows comes from the viewer's own
+ * contacts and conversations. Nobody else's contacts, targets or pipeline are read. First names, never he or she.
+ */
+export async function homeNetwork(token: string | null, o: { cos: { id: string; target: boolean }[]; /** Names already asked above on the page. */ skip?: readonly string[]; tz: string; nowMs: number }): Promise<DayNetwork | null> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  if (!me) return null;
+  const { nowMs } = o;
+  const x = ctxOf(seed, s, me, nowMs);
+  if (x.testish(me.id)) return null;
+  const { people, known, talked, myFn } = homeTies(x, seed, s, nowMs);
+
+  const skip = new Set((o.skip ?? []).map((n) => normName(n)));
+  const want = new Map(o.cos.map((c) => [c.id, c.target] as const));
+  const knownAt = new Map<string, string>();
+  for (const p of people) if (known.has(p.id)) for (const st of p.seats) if (!knownAt.has(st.co)) knownAt.set(st.co, p.id);
+  const cards = people
+    .filter((p) => !known.has(p.id) && !skip.has(normName(x.nameOf(p.id))))
+    .flatMap((p): { rank: number; fit: number; card: DayPerson }[] => {
+      const name = x.nameOf(p.id);
+      const first = firstOf(name);
+      const fn = x.fnOfMember(p.id) ?? p.r?.fn ?? null;
+      const mine = p.seats;
+      const card = (rank: number, head: string, sub: string | null) => [{ rank, fit: (p.fits ? 2 : 0) + (complements(myFn, fn) ? 1 : 0), card: { id: p.pub, name, first, title: x.titleOf(p.id) || p.r?.title || (fn ? `Fractional ${fn}` : "Fractional"), head, sub, shared: (p.r?.ball?.names ?? []).slice(0, 3) } }];
+      const at = mine.filter((st) => want.has(st.co)).sort((a, b) => Number(b.now) - Number(a.now) || Number(want.get(b.co)) - Number(want.get(a.co)))[0];
+      if (at) return card(at.now ? 0 : 1, at.now ? `${first} works with ${at.name} now.` : `${first} worked at ${at.name}.`, want.get(at.co) ? `${at.name} is one of your targets.` : "You have no warm path there yet.");
+      const both = mine.find((st) => knownAt.has(st.co));
+      if (both) {
+        const mate = firstOf(x.nameOf(knownAt.get(both.co)!));
+        return card(2, `${first} and ${mate} both worked at ${both.name}.`, `You know ${mate}.`);
+      }
+      if (p.fits && myFn && fn && complements(myFn, fn)) return card(3, `${first} serves the same buyers as you.`, `${first} covers ${fn}. You cover ${myFn}.`);
+      if (p.r?.leads === "open" && complements(myFn, fn)) return card(4, `${first} is open to referrals.`, p.r.clients?.line ? `Works with ${p.r.clients.line}.` : null);
+      return [];
+    })
+    .sort((a, b) => a.rank - b.rank || b.fit - a.fit || a.card.name.localeCompare(b.card.name) || a.card.id.localeCompare(b.card.id));
+
+  const today = localDay(nowMs, o.tz);
+  const when = (iso: string) => ((d) => ((n) => (n === 0 ? "Today" : n === 1 ? "Yesterday" : shortDay(d)))(sigAgeDays(d, today) ?? 99))(localDay(Date.parse(iso), o.tz));
+  const fresh = (iso: string) => nowMs - Date.parse(iso) < JOIN_DAYS * DAY;
+  const row = (kind: DayJoin["kind"], id: string, at: string): DayJoin & { at: string } => ({ key: `${kind}:${T.pubId(id)}`, id: T.pubId(id), name: x.nameOf(id), first: firstOf(x.nameOf(id)), kind, sub: [x.titleOf(id) || (x.fnOfMember(id) ? `Fractional ${x.fnOfMember(id)}` : ""), when(at)].filter(Boolean).join(" \u00b7 "), at });
+  const wrote = (id: string) => (s.conversations ?? []).some((c) => (c.a === me.id || c.b === me.id) && (c.a === id || c.b === id) && c.messages.some((m) => m.by === me.id));
+  const joined = (s.inviteJoins ?? []).filter((j) => j.by === me.id && !j.skip && fresh(j.at) && x.peerOk(j.invitee) && !wrote(j.invitee)).map((j) => row("accepted", j.invitee, j.at));
+  const asks = (s.conversations ?? [])
+    .filter((c) => c.kind === "partners" && c.b === me.id && c.status === "open" && x.peerOk(c.a) && !wrote(c.a) && !!c.messages.length && fresh(x.lastAt(c)) && !joined.some((j) => j.id === T.pubId(c.a)))
+    .map((c) => row("asks", c.a, x.lastAt(c)));
+  const newest = (a: { at: string }, b: { at: string }) => b.at.localeCompare(a.at);
+  const joins = [...joined.sort(newest), ...asks.sort(newest)].map(({ at: _at, ...j }): DayJoin => j); // eslint-disable-line @typescript-eslint/no-unused-vars
+
+  // One pod: two people the viewer already knows, each in a function neither of the other two has. Only for someone in no pod.
+  let pod: DayPod | null = null;
+  if (podsOn() && myFn && !(s.pods?.list ?? []).some((p) => p.members.some((m) => m.id === me.id) || p.invites.some((i) => i.to === me.id)) && !s.profiles[me.id]?.journey?.podNo) {
+    const mates = people
+      .filter((p) => known.has(p.id))
+      .map((p) => ({ ...p, fn: x.fnOfMember(p.id) }))
+      .filter((p) => p.fn && complements(myFn, p.fn))
+      .sort((a, b) => Number(b.fits) - Number(a.fits) || Number(talked(b.id)) - Number(talked(a.id)) || x.nameOf(a.id).localeCompare(x.nameOf(b.id)));
+    const two = mates.flatMap((a, k) => mates.slice(k + 1).filter((b) => complements(a.fn, b.fn)).map((b) => [a, b]))[0];
+    if (two)
+      pod = {
+        fn: myFn,
+        who: two.map((p) => ({ id: p.pub, name: x.nameOf(p.id), first: firstOf(x.nameOf(p.id)), fn: p.fn! })),
+        line: two.every((p) => p.fits) ? "You serve the same kind of company in different functions." : "You cover three different functions.",
+      };
+  }
+  const connect = cards.slice(0, CONNECT_SHOWN).map((c) => c.card);
+  return connect.length || joins.length || pod ? { connect, joins, pod } : null;
+}

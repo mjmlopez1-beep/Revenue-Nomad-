@@ -491,12 +491,13 @@ async function personaFree(r, device) {
   if (promised.hiring > 0 && roleRows !== promised.hiring)
     r.promise(`onboarding says ${promised.hiring} companies are hiring in the member's function, then Crystal Ball lists ${roleRows} on day one`, { crystalRows: radar?.rows?.length ?? null, roleRows, home: /Nothing new this week/.test(home) ? "Home: Nothing new this week" : null });
   else if (!Number.isNaN(promised.hiring)) r.step(`Crystal Ball on day one lists ${roleRows} open ${roleRows === 1 ? "role" : "roles"} in the member's function, as promised`);
-  // Phase 3: the minute onboarding ends, Home leads with one company and one next tap (app/post/ui3/HomeMoves.tsx FirstMove).
-  const firstMove = (await p.locator(".h-first").first().innerText({ timeout: 5000 }).catch(() => "")).replace(/\s+/g, " ").trim();
+  // Changed (the daily loop, owner Dec 21, 2026): the minute onboarding ends, Home leads with the picks or the path, and from
+  // the pipeline step on with who to target today (app/post/ui3/HomeLoop.tsx).
+  const firstMove = (await p.locator("[data-day-picks], .fp-picks, .pk, [data-journey]").first().innerText({ timeout: 5000 }).catch(() => "")).replace(/\s+/g, " ").trim();
   const ranged = (radar?.rows ?? []).length;
   // With no move there is no card (owner, Dec 21, 2026): a broken promise only while Crystal Ball lists companies.
   if (!firstMove && ranged > 0) r.promise("Home doesn't lead with a first move after onboarding", { crystalRows: ranged });
-  else if (!firstMove) r.step("No move today, so Home draws no best-move card");
+  else if (!firstMove) r.step("No move today, so Home draws no pick");
   else if (/No company fits/.test(firstMove) && ranged > 0) r.promise(`Home says no company fits while Crystal Ball lists ${ranged}`, firstMove);
   else r.step(`Home leads with a first move: "${firstMove.slice(0, 160)}"`);
   // Find a target company and open it (the trial opens it in full, free).
@@ -553,6 +554,7 @@ async function personaFree(r, device) {
   // The eyebrows ("Free plan", "You're on Free") are set in capitals by CSS, and innerText reads them that way.
   if (!/\bFree\b|\byou.re on free\b|\bfree plan\b/i.test(fhome)) free.promise("Home on Free never says the member is on Free or what Free opens");
   // Phase 3: Free's banner says what is open today from the member's own numbers, with one button.
+  await q.locator('[data-fold="free"] [data-fold-more]').click({ timeout: 4000 }).catch(() => {});
   const fbar = (await q.locator(".h-freeday").first().innerText({ timeout: 4000 }).catch(() => "")).replace(/\s+/g, " ").trim();
   const credNow = await creditsOf(free.token);
   if (!fbar) free.promise("Home on Free has no banner saying what is open today");
@@ -895,7 +897,7 @@ async function personaPro(r, device) {
   const sinceText = (await since.count()) ? (await since.first().innerText().catch(() => "")).replace(/\s+/g, " ") : "";
   const newCos = [k1, k2].filter((k) => home.includes(seedCo(k).name)).length;
   if (sinceText) r.step(`Home: "${sinceText.slice(0, 120)}"`);
-  else r.note("Home has no since-your-last-visit strip after a week away", newCos ? `the new roles show in Needs you today (${newCos} of 2)` : null);
+  else r.note("Home has no since-your-last-visit strip after a week away", newCos ? `the new roles show in the day's picks (${newCos} of 2)` : null);
   if (!sinceText && !newCos) r.promise("Home doesn't say what changed since the last visit a week ago");
   else if (newCos) r.step(`Home names ${newCos} of the 2 companies whose RevOps roles opened while away`);
   const head = /(\w+) compan(?:y|ies) may need you soon/i.exec(home)?.[0];

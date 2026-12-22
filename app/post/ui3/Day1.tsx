@@ -219,11 +219,11 @@ export function Day1Done({ to, company, onHome }: { to: string | null; company: 
 
 /* ---------- Day 3: your first pod ---------- */
 
-export function PodCard() {
+export function PodCard({ unless = false }: { unless?: boolean } = {}) {
   const c = useApp();
   const pod = c.me.day1?.pod;
   const [gone, setGone] = useState(false);
-  if (!pod || gone) return null;
+  if (!pod || gone || unless) return null;
   const faces = pod.joined.length ? pod.joined : pod.shared;
   const no = () => {
     setGone(true);

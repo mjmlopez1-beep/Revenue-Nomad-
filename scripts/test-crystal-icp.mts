@@ -261,7 +261,7 @@ async function main() {
   );
   // Every surface that shows a company draws it with the one logo component (CompanyLogo, or CoLogo / CoMark / TileLogo over it).
   const surfaces: [string, string][] = [
-    ["Home", "app/post/ui3/Home.tsx"],
+    ["Home", "app/post/ui3/HomeLoop.tsx"], // the daily loop (Dec 21, 2026)
     ["Crystal Ball", "app/post/ui3/Crystal.tsx"],
     ["Act now", "app/post/ui3/ActNow.tsx"],
     ["Companies and Hiring now", "app/post/ui3/Targets.tsx"],

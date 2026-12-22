@@ -107,9 +107,10 @@ async function main() {
 
   console.log("\n2. Labels name their concept: never two numbers under one label");
   check("the three labels differ", new Set([CR.hiringLabel({ fn: "Sales", icp: true }), CR.idealFitLine?.(3) ?? "fit your ideal client", "with a warm way in"]).size === 3);
-  check("Home's hiring tile and Companies use the one wording (hiringLine)", /hiringLine\(/.test(src("app/post/ui3/Home.tsx")) && /hiringLine\(/.test(src("app/post/ui3/Targets.tsx")) && /hiringLine\(/.test(src("app/onboard/audit.ts")));
+  // Changed (the daily loop, owner Dec 21, 2026): Home's number tiles are gone; the surfaces that count companies hiring keep the one wording, and Home has no count of its own.
+  check("Companies and onboarding use the one wording (hiringLine), Home adds none", !/hiring now in|hiringOf\(/.test(src("app/post/ui3/HomeLoop.tsx") + src("lib/dayTypes.ts")) && /hiringLine\(/.test(src("app/post/ui3/Targets.tsx")) && /hiringLine\(/.test(src("app/onboard/audit.ts")));
   check("onboarding reads Home's function (hiringOf), never a second rule", /hiringOf\(/.test(src("app/onboard/setupModel.ts")));
-  check("Home's warm tile says what it counts", /warm way in/.test(src("app/post/ui3/Home.tsx")));
+  check("Home's warm path chip says what it is", /Warm path/.test(src("app/post/ui3/HomeLoop.tsx")) && /No warm path yet/.test(src("lib/dayTypes.ts")));
 
   console.log("\n3. Crystal Ball: the badge and the trial card count only what is new this week");
   const today = "2026-12-12";

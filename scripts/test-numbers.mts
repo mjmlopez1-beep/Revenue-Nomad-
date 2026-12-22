@@ -145,6 +145,8 @@ async function main() {
   const W = warm?.companies ?? -1;
 
   const home = await open("/");
+  // The cards under the loop wait as one row each (Dec 22, 2026): the map's opens in place.
+  await home.locator('[data-fold="map"] [data-fold-more]').evaluate((b: HTMLElement) => b.click(), null, { timeout: 8_000 }).catch(() => {});
   const homeT = await text(home);
   // A new member's first Home (one onboarding, Dec 21, 2026) lists Your map under "More of Home opens as you go" until the
   // network step is done; then the counts are on My Network and Warm Paths, checked below, and Home says none.
@@ -163,7 +165,9 @@ async function main() {
 
   console.log("\n1. People you know");
   // Owner audit 2026-12-11: the map tile's layer line counts warm paths by who opens them ("N through someone you know"), so the people count is the glance card's.
-  check(`Home says the server's count (${K})`, mapWaits ? !/([\d,]+)\s+(?:people|person) you already know\b/.test(homeT) : m1(homeT, /([\d,]+)\s+(?:people|person) you already know\b/) === K, homeT.match(/.*you (already )?know.*/g));
+  // Changed (the daily loop, owner Dec 21, 2026): Home has no glance card, so it says none; My Network and Warm Paths hold the count, checked below.
+  const loop = (await home.locator("[data-day-head]").count()) > 0;
+  check(`Home says the server's count (${K}), or none`, mapWaits || loop ? !/([\d,]+)\s+(?:people|person) you already know\b/.test(homeT) : m1(homeT, /([\d,]+)\s+(?:people|person) you already know\b/) === K, homeT.match(/.*you (already )?know.*/g));
   // My Network is part of Warm Paths (owner, 2026-12-11): /?p=network opens it, and its strip and People you know (N) say the count.
   const stripPeople = num(await net.locator('[data-net-strip] [data-n="people"]').first().innerText({ timeout: 3000 }).catch(() => null));
   check(`Warm Paths says it too, twice (its strip and People you know)`, stripPeople === K && m1(netT, /People you know\s+\(?([\d,]+)/) === K, { stripPeople, lines: netT.match(/.*eople you know.*/g) });

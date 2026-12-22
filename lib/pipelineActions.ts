@@ -374,6 +374,7 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
       status: i.status,
       askedAt: i.askedAt,
       ...(i.madeAt ? { madeAt: i.madeAt } : {}),
+      ...(i.madeAt && i.markedBy === "introducer" ? { byThem: true as const } : {}),
       ...(i.declinedAt ? { declinedAt: i.declinedAt } : {}),
       ...(i.conversationId ? { conversation: i.conversationId } : {}),
       ...(i.repliedAt ? { repliedAt: i.repliedAt } : {}),
@@ -500,7 +501,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
   const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
   const me0 = memberByToken(seed0, token, s0);
   if (!me0) throw new ActionError(SIGNED_OUT);
-  const crystal = a.type === "pipeline.sent" ? await crystalOf(seed0, s0, me0, nowMs) : new Set<string>();
+  const crystal = a.type === "pipeline.sent" || (a.type === "pipeline.add" && a.from === "crystal") ? await crystalOf(seed0, s0, me0, nowMs) : new Set<string>();
   // Read from the committed state, whose graph is built once and shared: the records an action here points at don't change in it.
   const g = T.graph(seed0, s0);
   const idx = T.memberIndex(seed0, s0);
@@ -572,7 +573,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
             locked++;
             continue;
           }
-          if (P.addEntry(log, { id: newId(), companyId: cid, nowMs, source: "record" }).created) added++;
+          if (P.addEntry(log, { id: newId(), companyId: cid, nowMs, source: a.from === "crystal" && crystal.has(cid) ? "crystal" : "record" }).created) added++;
           else had++;
         }
         const parts = [
@@ -648,6 +649,13 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         }
         if (a.undo) return es.length === 1 ? "It's back." : "They're back.";
         return es.length === 1 ? "Hidden until its next move changes." : "Late moves hidden.";
+      }
+      case "pipeline.hideRow": {
+        // Home's Follow up: a row about an event (a proposal opened, an intro ask, a case study read) taken off, or back. The member's own.
+        const key = String(a.key ?? "");
+        if (!/^[a-z]+:[\w:.|-]{1,160}$/i.test(key)) throw new ActionError("That row isn't there anymore.");
+        P.hideRow(log, key, !!a.undo, nowMs);
+        return a.undo ? "It's back." : "Hidden.";
       }
       case "pipeline.done": {
         const e = entry(a.id);

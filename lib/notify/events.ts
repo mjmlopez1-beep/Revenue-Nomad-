@@ -477,6 +477,8 @@ async function watchPass(nowMs: number, origin?: string): Promise<{ looked: bool
     // between its heavy steps: with nobody on the site it is the first to read after its own last save, and it used to
     // build the graph, the indexes and the signals and then save, all in one turn of the loop.
     await breathe();
+    // The graph and the indexes in steps first (2026-12-22: the graph alone held the thread 551 ms here at once).
+    await timed("watch.prep:all", () => T.prepare(seed, s));
     const g = timed("watch.graph", () => T.graph(seed, s));
     await breathe();
     const idx = timed("watch.index", () => T.memberIndex(seed, s));

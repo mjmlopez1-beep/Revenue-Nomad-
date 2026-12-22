@@ -57,6 +57,8 @@ async function main() {
   if (gs) graphs = () => gs().builds;
   await block("load", async () => Promise.all([t.loadSeed(), t.loadState()]));
   // The repairs a first load makes are saved over the next moments: wait for the state to settle, so "again" reads one state.
+  // The one-time test-records cleanup (lib/testCleanup.ts) runs through actions that wait their turn: finished first.
+  await (await import("../lib/testCleanup")).runTestCleanup();
   for (let k = 0, s0 = await t.loadState(); k < 60; k++) {
     await new Promise((r) => setTimeout(r, 1000));
     const s1 = await t.loadState();

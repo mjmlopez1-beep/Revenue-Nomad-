@@ -95,7 +95,8 @@ async function homeLine() {
   // Both Homes draw it from the member's own pipeline, styled in the page's own text font.
   const home2 = src("app/post/Home2.tsx");
   const ui3 = src("app/post/ui3/Home.tsx");
-  check("Home (the current look) and the new design both draw the line", [home2, ui3].every((x) => x.includes("resultsLine(resultsOf(pipe.entries.map(resultsRec)))") && x.includes("data-results")));
+  // Changed (owner, Dec 22, 2026): under the daily loop the line shows only when it adds to the stages above it, and never the Won count again.
+  check("Home (the current look) and the new design both draw the line", home2.includes("resultsLine(resultsOf(pipe.entries.map(resultsRec)))") && [home2, ui3].every((x) => x.includes("data-results")) && /got = resultsOf\(pipe\.entries\.map\(resultsRec\)\)/.test(ui3) && /got\.conversations > pipe\.counts\.replied \|\| got\.meetings > pipe\.counts\.meeting \? resultsLine\(\{ \.\.\.got, clients: 0 \}\) : null/.test(ui3));
   const css = [src("app/post/home2.css").split("\n").find((l) => l.startsWith(".h2-results")) ?? "", src("app/post/ui3/pages.css").split("\n").find((l) => l.startsWith(".u3p .h-results")) ?? ""];
   check("its styles exist and use no monospace font", css.every((l) => l.length > 0 && !/mono/i.test(l)), css);
 }

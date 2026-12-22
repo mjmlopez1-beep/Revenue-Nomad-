@@ -161,8 +161,8 @@ async function rules() {
   const gone = CM.moveOf({ kinds: ["seat"], band: "High" }, { paths: 0, knows: false, holder: "Rowan Hale", held: true, open: true, buyer: "Karen" } as never);
   check("a fractional who held a seat and left never comes before who decides", /Write to Karen/.test(gone.move), gone);
   check('with no named holder, both say to write to the decision maker (never "ask the seat holder" on one and "nobody yet" on the other)', /Write to Karen/.test(b.move) && CI.companyWayKind({ between: 0, src: "direct" }, 1) === "buyer", b);
-  const HM = await import("../app/post/ui3/homeMovesModel");
-  check("Home's button for a contact with no email says so", HM.findEmailWords("Karen", "none").label === "Find Karen's email" && HM.findEmailWords("Karen", "locked").label === "See Karen's email" && /data-find-email/.test(src("app/post/ui3/HomeMoves.tsx")), HM.findEmailWords("Karen", "none"));
+  // Changed (the daily loop, owner Dec 21, 2026): Home's button names the person ("Ask Dana") and opens their note; with no email the note's sheet says so with the ways to get it.
+  check("a contact with no email is said in the note Home opens, with the honest next step", /No email yet for \$\{first\}/.test(src("app/post/MoveNote.tsx")) && /<NoEmail/.test(src("app/post/MoveNote.tsx")) && /<NextStepSheet/.test(src("app/post/ui3/HomeLoop.tsx")) && /<DraftSheet/.test(src("app/post/ui3/NextStepSheet.tsx")));
 
   console.log("\nFUNC-4: warm, known, cold");
   const R = await import("../lib/paths/rank");
@@ -273,7 +273,7 @@ async function rules() {
   console.log("\nFUNC-8, FUNC-11, FUNC-12: wiring");
   const DF = await import("../app/post/ui3/dealFocus");
   DF.setDealFocus("pl_1", 1000);
-  check("Follow up on Home names its deal, and Pipeline opens that drawer", DF.peekDealFocus(2000) === "pl_1" && DF.peekDealFocus(20_000) === null && /setDealFocus\(d\.id\)/.test(src("app/post/ui3/Home.tsx")) && /peekDealFocus\(\)/.test(src("app/post/ui3/work/pipeline/PipelinePage.tsx")));
+  check("Follow up on Home names its deal, and Pipeline opens that drawer", DF.peekDealFocus(2000) === "pl_1" && DF.peekDealFocus(20_000) === null && /setDealFocus\(f\.entry\)/.test(src("app/post/ui3/HomeLoop.tsx")) && /peekDealFocus\(\)/.test(src("app/post/ui3/work/pipeline/PipelinePage.tsx")));
   const FX = await import("../app/post/fractionalsModel");
   FX.openFractionalFor("m_1", 1000);
   check("FUNC-10: Profile in a message thread asks for that member's card, and the new look's Fractionals page opens it", FX.peekWantMember(2000) === "m_1" && /peekWantMember\(\)/.test(src("app/post/ui3/work/community/CommunityPage.tsx")) && /setOpen\(r\.id\)/.test(src("app/post/ui3/work/community/CommunityPage.tsx")) && /openFractionalFor\(wp\.id\)/.test(src("app/post/messages/Messages2.tsx")));

@@ -10,7 +10,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
 import { loadSeed, loadState, memberByToken, tableInternals as T, type Seed, type State } from "@/lib/table";
-import { companyHistoryOf, historyViewOf } from "@/lib/history/view";
+import { companyHistoryOf, historyViewOf, warmHistory } from "@/lib/history/view";
 import { investorHistoryEnabled } from "@/lib/investors/graph";
 import { peopleMovesEnabled } from "@/lib/people/moves";
 import { limited } from "@/lib/rateLimit";
@@ -28,13 +28,15 @@ export const GET = guarded(async (req: NextRequest) => {
   const me = memberByToken(seed, req.cookies.get(COOKIE)?.value ?? null, s);
   if (!me) return fail("You're signed out. Sign in again.", 401);
   if (limited(`history:${me.id}`, 120, 60_000)) return fail("That's a lot of reads in a minute. Give it a moment.", 429);
+  const nowMs = Date.now();
+  await warmHistory(seed, s, nowMs);
   const co = req.nextUrl.searchParams.get("co");
   if (co !== null) {
     const id = /^[a-z]_[\w-]{1,40}$/i.test(co) ? companyIdOfPub(seed, s, co) : null;
-    const one = id ? companyHistoryOf(seed, s, me, id) : null;
+    const one = id ? companyHistoryOf(seed, s, me, id, nowMs) : null;
     return NextResponse.json({ on, way: one?.way ?? null, backers: one?.backers ?? null }, { headers: noStore });
   }
-  return NextResponse.json(historyViewOf(seed, s, me), { headers: noStore });
+  return NextResponse.json(historyViewOf(seed, s, me, nowMs), { headers: noStore });
 });
 
 const byPub = new WeakMap<State, Map<string, string>>();

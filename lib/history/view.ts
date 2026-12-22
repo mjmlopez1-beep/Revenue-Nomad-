@@ -12,8 +12,8 @@
  *  - A company locked for the member is "this company", with no logo and no name anywhere in the answer.
  *  - A person a page marks as in California is never named (lib/people/moves.ts).
  */
-import { tableInternals as T, type Member, type Seed, type State } from "../table";
-import { companyFacts, detectSignals } from "../radar/signals";
+import { isCommittedState, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { companyFacts, detectSignals, detectSignalsSliced } from "../radar/signals";
 import { inIcp } from "../radar/match";
 import { backersOf, dealHeadline, historyWords, investorHistoryEnabled } from "../investors/graph";
 import { shortFirm } from "../investors/types";
@@ -134,6 +134,17 @@ function ctxOf(seed: Seed, s: State, me: Member): Ctx {
 }
 const coWords = (c: HistoryCo) => c.name ?? HISTORY_WORDS.thisCompany;
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+/**
+ * The hour's signal pass the history reads (investorNews), worked out in steps first on a served state (lib/radar/steps.ts):
+ * read at once it held the server's thread seconds on production's table. Call it, then read the history at the same `nowMs`.
+ */
+export async function warmHistory(seed: Seed, s: State, nowMs: number): Promise<void> {
+  if (!investorHistoryEnabled() || !isCommittedState(s)) return;
+  await T.prepare(seed, s);
+  const hour = Math.floor(nowMs / 3_600_000) * 3_600_000;
+  await detectSignalsSliced(seed, s, hour - HISTORY_DAYS * DAY, hour);
+}
 
 /** A history firm's new companies for the member (internal ids), newest first. */
 function investorNews(x: Ctx, nowMs: number) {

@@ -59,8 +59,9 @@ console.log("1. The trial at its daily cap");
   check("unlock and unlockMany stop at the cap and tell it before any spend dialog", (tp.match(/!companyOpensNow\(me\)\) return \(await tellCapped\(\), false\)/g) ?? []).length >= 2);
   const ui = src("app/post/ui.tsx");
   check("the cap dialog never quotes a price", /export const tellCapped = \(\) => askSpend\(\{ cost: 0/.test(ui));
-  const home = src("app/post/ui3/HomeMoves.tsx");
-  check("Home's first move at the cap: 'More open tomorrow', never 'Open it free'", /m\.hidden && capped \?/.test(home) && /\{CAPPED_SHORT\}/.test(home));
+  // Changed (the daily loop, owner Dec 21, 2026): the cap is said on the pick itself.
+  const home = src("app/post/ui3/HomeLoop.tsx");
+  check("Home's pick at the cap says the cap, never 'Open it free'", /p\.can === "capped" \?[\s\S]{0,160}disabled/.test(home) && /\{CAPPED_SHORT\}/.test(home) && /capped \? "capped"/.test(src("lib/dayList.ts")));
 }
 
 console.log("\n2. One plan-aware price");

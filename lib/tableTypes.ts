@@ -1737,7 +1737,7 @@ export type Action =
   | { type: "pipeline.intro"; conversationId: string }
   | { type: "pipeline.introMark"; id: string; status: "made" | "declined" | "asked" }
   /** Add companies from a list (the workbench's "Add to pipeline"): each one the member can see waits at Target. Up to PIPELINE_ADD_MAX. */
-  | { type: "pipeline.add"; companyIds: string[] }
+  | { type: "pipeline.add"; companyIds: string[]; /** Home's "Add to targets" on one of today's picks: it is kept as from Crystal Ball, and holds its place there today. */ from?: "crystal" }
   /**
    * Your writing voice (lib/voice.ts): save the style conclusions the member typed in Your profile
    * (every field one value from its list, checked on the server), or remove the profile. Never text

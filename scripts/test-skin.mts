@@ -413,7 +413,8 @@ async function main() {
   check("terraces: lit means exactly one door in gold-light, unlit none; 4 arches and 3 as asked", gold(onB) === 1 && gold(onW) === 0 && (onB.match(/class="m-terrace-arch( lit)?"/g) ?? []).length === 4 && (onW.match(/class="m-terrace-arch"/g) ?? []).length === 3 && /m-terrace-arch lit/.test(onB) && !/ lit"/.test(onW));
   check("terraces: the brand's colours only (the quiet band, line, paper, gold-light), flat planes, no outlines or gradients", [onB, onW].every((h) => (h.match(/#[0-9a-f]{6}/gi) ?? []).every((x) => ["#ecefed", "#dde2df", "#fbf9f4", "#f8d584"].includes(x.toLowerCase()))) && !/Gradient|stroke="#0b1d18"/.test(onB + onW) && TR.T_BAND === "#ecefed" && TR.T_GOLD_LIGHT === "#f8d584");
   // Where: the four pages, lit by the rule (Home while it shows companies, Crystal Ball while it has signals).
-  check("terraces: Home's header, lit while Crystal Ball shows companies there", /<SummaryBand art="titleHome"[^\n]*terrace=\{\{ lit: ball\.length > 0, arches: 3 \}\}/.test(read("app/post/ui3/Home.tsx")));
+  // Changed (the daily loop, owner Dec 21, 2026): the loop has no banner. The first screens keep the terrace, its door closed.
+  check("terraces: Home's first screens keep the header's terrace, unlit; the loop leads with its headline", /<SummaryBand art="titleHome"[^\n]*terrace=\{\{ lit: false, arches: 3 \}\}/.test(read("app/post/ui3/Home.tsx")) && /<h1 className="dl-h1" data-day-head>/.test(read("app/post/ui3/HomeLoop.tsx")));
   check("terraces: Crystal Ball's header, lit while there are signals", /terrace=\{\{ lit: rows\.length > 0, arches: 4 \}\}/.test(cb));
   const warmSrc = read("app/post/ui3/Warm.tsx");
   check("terraces: Warm Paths heads with the list head (no terrace)", /<Band title="Warm Paths"/.test(warmSrc) && !/terrace=\{TERRACE\}/.test(warmSrc));
@@ -435,7 +436,7 @@ async function main() {
   // Changed 2026-12-04 (owner): any prompt to bring in who the member knows is "Connect your network".
   check("Getting started: the button says \"Connect your network\" (not \"Bring them in\")", six.steps.find((x) => x.key === "network")?.go === "Connect your network" && !/Bring them in/.test(read("app/post/getStarted.ts") + read("app/post/journey.ts")));
   // Changed 2026-12-04 (owner): the journey's one network step ("Connect your network") opens the picker of where it is in the new design.
-  check("Getting started: in the new design it opens the contact import (Settings / Connections, at Google or the LinkedIn file)", /if \(k === "network"\) \{[^}]*if \(ui3\) return openSettings\(openShellPage, "conn", me\.started\?\.networkOff \? "linkedin" : "google"\);/.test(tpSrc) && /<JourneyPanel( first=\{[^\n]*\})? \/>/.test(read("app/post/ui3/Home.tsx")) && /if \(k === "network"\) return ui3 \? setNetworkOpen\(true\) : openSettings\(openShellPage, "conn", me\.started\?\.networkOff \? "linkedin" : "google"\);/.test(tpSrc));
+  check("Getting started: in the new design it opens the contact import (Settings / Connections, at Google or the LinkedIn file)", /if \(k === "network"\) \{[^}]*if \(ui3\) return openSettings\(openShellPage, "conn", me\.started\?\.networkOff \? "linkedin" : "google"\);/.test(tpSrc) && /<JourneyPanel why=/.test(read("app/post/ui3/Home.tsx")) && /<PathRow empty=/.test(read("app/post/ui3/Home.tsx")) && /if \(k === "network"\) return ui3 \? setNetworkOpen\(true\) : openSettings\(openShellPage, "conn", me\.started\?\.networkOff \? "linkedin" : "google"\);/.test(tpSrc));
   check("the work pages load with the same loader", /export const Skel = [^\n]*<Wait /.test(read("app/post/ui3/work/parts.tsx")));
 
   /* ---------- 10. email headers degrade cleanly (with the switch off too) ---------- */

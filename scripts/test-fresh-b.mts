@@ -77,8 +77,8 @@ check("4. industry, HQ, size and revenue each open their fact sheet, in Company 
 check("4. the Full record's ⋯ is always there and pressable on the company page", /\.co-page \.tp-frow \.tp-meta-acts \{[^}]*position: static;[^}]*opacity: 1;[^}]*pointer-events: auto;/.test(coCss));
 check("4. a fix waiting on the HQ is marked on the Headquarters row itself", /k === "hq" \? "Headquarters"/.test(facts3) && /const chip = fixChip\(cell, of\);/.test(tap));
 check("4. the HQ's placeholder and question", /placeholder: "City and state, like Denver, CO"/.test(fields) && /What's the right \$\{factWord\(label\)\}\?/.test(facts));
-check("5. Home: while step 1 is next and a first company is there, the first move is step 1's own action", /JourneyPanel first=\{firstInStep \? <FirstMove \{\.\.\.firstMoveProps\} \/> : null\}/.test(home) && /\{firstInStep \? journey : bestTop \? <FirstMove \{\.\.\.firstMoveProps\} \/> : null\}/.test(home) && /data-journey-first/.test(jr));
-check("5. Home: today's other moves wait while step 1 is open", /\(firstInStep \? \[\] : moves\)/.test(home) && /const listedN = \(firstInStep \? 0 : moves\.length\) \+ due\.length/.test(home));
+// Changed (the daily loop, owner Dec 21, 2026): from the pipeline step on Home is the loop, one next action a company, so the path no longer holds a first move.
+check("5. Home: before the pipeline step the path is the one next step; after it, the loop leads and the path is quiet under it", /<HomeLoop since=/.test(home) && !/firstInStep|<FirstMove/.test(home) && !/data-journey-first/.test(jr) && /\.dl-under :is\(\.m-btn-primary/.test(src("app/post/ui3/homeLoop.css")));
 check("6. every join button keeps the owner's Find your way in (owner audit 2026-12-03)", /JOIN_CTA = "Find your way in"/.test(sl) && !/JOIN_FORM_CTA/.test(sl));
 check("6. after the join form: one minute of set-up, then the first company", /LAND_LINE = "New to Merlin\? One minute of set-up, then your first company\."/.test(jf));
 check("7. the journey has no Hide (owner: a skipped step comes back)", !/data-strip-hide|tp_jstrip_hide_/.test(jr));
@@ -215,7 +215,9 @@ async function browser() {
 
     /* 3. the invite sheet */
     await go("");
-    const invBtn = pg.getByRole("button", { name: /Invite (a fractional|fractionals)/ }).first();
+    // Changed (owner, Dec 22, 2026): on the daily loop the button is Your Fractional Network's "Invite someone you know", or the invite step under "See all steps" while there is nobody to show.
+    if (!(await pg.getByRole("button", { name: /^Invite (a fractional|fractionals|someone you know)/ }).count())) await pg.locator('[data-fold="path"] [data-fold-more]').click();
+    const invBtn = pg.getByRole("button", { name: /^Invite (a fractional|fractionals|someone you know)/ }).first();
     await invBtn.scrollIntoViewIfNeeded().catch(() => null);
     await invBtn.click();
     await pg.waitForTimeout(800);
