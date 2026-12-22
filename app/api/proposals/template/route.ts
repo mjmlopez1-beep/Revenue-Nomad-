@@ -7,6 +7,7 @@ import { MineProblem, uploadTemplate } from "@/lib/proposals/mine";
 import { TEMPLATE_MAX_BYTES, TOO_BIG } from "@/lib/proposals/templateParse";
 import { LEARN_MAX_BYTES, learnTemplate } from "@/lib/proposals/learn";
 import { proposals2On } from "@/lib/proposals/flag";
+import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -34,7 +35,7 @@ export const POST = guarded(async (req: NextRequest) => {
     if (Number(req.headers.get("content-length") ?? 0) > LEARN_MAX_BYTES * 2.8) return err("Those files are over 20 MB each. Upload smaller copies.", 413);
     let b: { files?: { name?: unknown; data?: unknown }[]; agree?: unknown };
     try {
-      b = JSON.parse(await req.text());
+      b = parseOwn(await req.text());
     } catch {
       return err("That didn't go through. Try again.");
     }

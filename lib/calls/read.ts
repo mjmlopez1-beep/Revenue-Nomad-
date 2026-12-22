@@ -20,6 +20,7 @@ import { budgetOf, chargeIn } from "../proposals/aiUsage";
 import { agreedAt } from "../proposals/draft";
 import type { CallKind, Slide } from "./types";
 import type { Deliverable } from "../workflows/types";
+import { parseOwn } from "../ownKeys";
 
 /** Merlin may read this member's call now: on, Close, agreed, AI usage left. */
 export function aiReadOpen(s: State, memberId: string, nowMs = Date.now()): boolean {
@@ -110,7 +111,7 @@ export async function readWithAi(memberId: string, transcript: string, o: { me: 
     .replace(/^```(?:json)?\s*|\s*```$/g, "");
   let r: z.infer<typeof Reading>;
   try {
-    const p = Reading.safeParse(JSON.parse(text));
+    const p = Reading.safeParse(parseOwn(text));
     if (!p.success) return null;
     r = p.data;
   } catch {

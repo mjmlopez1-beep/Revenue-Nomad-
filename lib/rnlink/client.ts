@@ -12,6 +12,7 @@
  * revenuenomad.com. Any other value is ignored, so the key never goes anywhere else.
  */
 import { readLookup, type RnData } from "./model";
+import { ownKeys } from "../ownKeys";
 
 export const RN_BASE = "https://api.revenuenomad.com";
 export const RN_PATH = "/api/v1/integrations/operators/lookup";
@@ -127,7 +128,7 @@ export async function lookupEmail(
       say("error");
       return { outcome: "error" };
     }
-    const data = readLookup(await res.json().catch(() => null));
+    const data = readLookup(ownKeys(await res.json().catch(() => null)));
     if (!data) {
       say("none");
       return { outcome: "none" };

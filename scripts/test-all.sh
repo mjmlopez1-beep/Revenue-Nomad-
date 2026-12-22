@@ -585,6 +585,8 @@ run statewrite npx tsx scripts/test-state-write.mts
 run crystalcarry npx tsx scripts/test-crystal-carry.mts
 run crystalcarryprod npx tsx scripts/test-crystal-carry-prod.mts
 # No whole-table pass worked out at once on a served state (scripts/test-cold-passes.mts, RN_STRICT_PASSES=1): every Crystal Ball reader warms first; a minute's passes survive the next minute's; one pass however many callers. In process, made-up world.
+# What the jobs count of a company's size and teams shows as a signal in the next answer, the kept passes notwithstanding: Crystal Ball and Home.
+run rises-now npx tsx scripts/test-rises-now.mts
 run coldpasses npx tsx scripts/test-cold-passes.mts
 # Crystal Ball's shared passes from before while the newest state's are worked out (scripts/test-stale-passes.mts): under commits nobody waits on a pass; once commits stop every reader equals a fresh answer; a closure, a firm in review, a name taken down, an opt-out, a privacy setting, a company removed or merged never served from before; a member's own acts from the current state on the next read. In process, made-up world.
 run stalepasses npx tsx scripts/test-stale-passes.mts
@@ -887,6 +889,12 @@ run db-feed npx tsx scripts/test-db-feed.mts
 run db-reads env READS_PORT="$PORT" npx tsx scripts/test-db-reads.mts
 
 run load env LOAD_PORT="$PORT" LOAD_MEMBERS=20 LOAD_SECONDS=20 LOAD_BUDGET=1 node scripts/test-load.mjs
+
+# Own keys only (lib/ownKeys.ts): requests, other services' answers and the saved state hold no key that is no name of ours; every door reads that way, and
+# the suites that stand in for Google, Slack, Stripe, Revenue Nomad and account closing pass whole with such keys added. A change's draft (lib/cow.ts) is a deep copy in all it does.
+run cow npx tsx scripts/test-cow.mts
+run own-keys npx tsx scripts/test-own-keys.mts
+run own-keys-doors npx tsx scripts/test-own-keys-doors.mts
 
 # CI's jobs together run every suite above exactly once (scripts/test-ci-shards.mjs, scripts/ci-shards.mjs, .github/workflows/ci.yml): no
 # suite dropped or run twice, and the job "test" fails when one is missing, skipped, failed or never reported.

@@ -3,6 +3,7 @@ import { notNow } from "@/lib/apiGuard";
 import { clientIp, limited } from "@/lib/rateLimit";
 import { json, oauthError, preflight, readText } from "@/lib/mcp/http";
 import { OAuthFail, registerClient } from "@/lib/mcp/oauth";
+import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +12,7 @@ export async function POST(req: Request) {
   const text = await readText(req, 16 * 1024);
   let meta: unknown;
   try {
-    meta = text ? JSON.parse(text) : null;
+    meta = text ? parseOwn(text) : null;
   } catch {
     meta = null;
   }

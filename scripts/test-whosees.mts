@@ -143,6 +143,7 @@ async function main() {
   const T1 = await import("../lib/targetsPage");
   const TA = await import("../app/post/ui3/targetsModel");
   const H = await import("../lib/hiringNow");
+  const { NO_ASK } = await import("../app/post/hiring/hireList");
   const F = await import("../lib/fractionals");
   const FP = await import("../lib/firstPage");
   const FW = await import("../lib/firstWinView");
@@ -160,7 +161,10 @@ async function main() {
   const inbox = await import("../lib/inbox");
   const grow = await import("../lib/grow");
   // A refusal is an answer too: its words are searched with the rest.
-  const some = <X,>(xs: X[], f: (x: X) => Promise<unknown>) => Promise.all(xs.map((x) => f(x).catch((e) => ({ refused: String((e as Error).message ?? e) }))));
+  /** What failed as a program does, not as a refusal in words: a way asked wrongly shows nothing, and would pass. */
+  const broke = new Set<string>();
+  const some = <X,>(xs: X[], f: (x: X) => Promise<unknown>) =>
+    Promise.all(xs.map((x) => f(x).catch((e) => (e instanceof TypeError || e instanceof ReferenceError || e instanceof RangeError ? broke.add(String(e.stack).slice(0, 300)) : 0, { refused: String((e as Error).message ?? e) }))));
   const ways: Record<string, (v: Viewer) => Promise<unknown>> = {
     "table, kept": (v) => t.buildView(v.w && tok(v.w), { asMember: v.asMember }),
     "table, whole": (v) => t.buildView(v.w && tok(v.w), { asMember: v.asMember, fresh: true }),
@@ -168,7 +172,7 @@ async function main() {
     "companies list": async (v) => (v.w ? some([undefined, "canary", "found"], (q) => T1.targetsPage(tok(v.w!), TA.targetsAsk({ tab: null, tile: null, q: q ?? null, qf: null } as never), 0, 200)) : null),
     "first screen": async (v) => (v.w ? some(["?p=home", "?p=companies", "?p=people", "?p=hiring", "?p=seats"], (p) => FP.firstPage(tok(v.w!), p, { asMember: v.asMember, off: null, since: null, from: 0 } as never)) : null),
     "company page": async (v) => (v.w ? [await R.companyRecords(tok(v.w), ids.slice(0, 50), { tz: null }).then((m) => [...m.values()]), await t.aboutCells(tok(v.w), ids, { asMember: v.asMember, found: true }), await some(ids, (id) => H.hiringCompany(tok(v.w!), id, { asMember: v.asMember })), await some(ids, (id) => P.companyPaths(tok(v.w!), id)), await some(ids, (id) => PW.wayIn(tok(v.w!), id))] : null),
-    "hiring now": async (v) => (v.w ? H.hiringPage(tok(v.w), {} as never, 0, 100, { asMember: v.asMember }).catch((e) => String(e)) : null),
+    "hiring now": async (v) => (v.w ? some(["", "canary", "found"], (q) => H.hiringPage(tok(v.w!), { ...NO_ASK, q }, 0, 100, { asMember: v.asMember })) : null),
     "home": async (v) => (v.w ? some([() => Today.todayView(tok(v.w!)), () => MV.movesFor(tok(v.w!)), () => MV.crystalPage(tok(v.w!)), () => FW.firstWinView(tok(v.w!)), () => Pipe.pipelineViewFor(tok(v.w!)), () => inbox.inboxFor(tok(v.w!))] as (() => Promise<unknown>)[], (f) => f()) : null),
     "fractionals and peers": async (v) => (v.w ? [await F.fractionalsView(tok(v.w)), await F.fractionalsHome(tok(v.w)), ...(await some(ids, (id) => peers.peerPicks(tok(v.w!), id, null, false)))] : null),
     "ways in": async (v) => (v.w ? some([() => P.pathsView(tok(v.w!)), () => P.knownView(tok(v.w!)), () => PW.warmView(tok(v.w!)), () => PW.getInView(tok(v.w!)), () => grow.growMap(tok(v.w!)), () => grow.growTile(tok(v.w!)), () => grow.knownInvite(tok(v.w!))] as (() => Promise<unknown>)[], (f) => f()) : null),
@@ -300,6 +304,8 @@ async function main() {
   const out = await t.exportState();
   // The export is the admins' copy of the state: the addresses on file are in it, and who ran the finder is said by record id with the day alone.
   check("the admins' export says no found address beside who found it", !carries((out as { finds?: unknown }).finds).length && !carries((out as { unlocks?: unknown }).unlocks).length);
+
+  check("every way was asked as the app asks it: none broke", broke.size === 0, [...broke]);
 
   console.log(`\n${passes} passed, ${failures} failed`);
 }

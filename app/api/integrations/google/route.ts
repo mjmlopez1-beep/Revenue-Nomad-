@@ -22,6 +22,7 @@ import { memberForToken } from "@/lib/table";
 import { shareReadPacked, sharedResponse } from "@/lib/readShare";
 import { encodingOf } from "@/lib/compress";
 import { disconnectAll, dropGmail, forgetClaude, markNetwork, networkCounts, networkView, notASeat, refreshDue, sawFound, syncNow } from "@/lib/google";
+import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 const COOKIE = "rn_table";
@@ -62,7 +63,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (raw.length > 1024) return fail("That's too much to send.", 413);
   let body: { op?: unknown; company?: unknown; person?: unknown; as?: unknown } | null = null;
   try {
-    body = JSON.parse(raw) as { op?: unknown; company?: unknown; person?: unknown; as?: unknown };
+    body = parseOwn(raw) as { op?: unknown; company?: unknown; person?: unknown; as?: unknown };
   } catch {
     body = null;
   }

@@ -5,6 +5,7 @@ import { memberForToken } from "@/lib/table";
 import { shareRead, sharedResponse } from "@/lib/readShare";
 import { ProposalProblem } from "@/lib/proposals/store";
 import { activityView, inboxView, markRead, setPref, setReminders, setRenewal, startRenewal } from "@/lib/close/server";
+import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 
@@ -64,7 +65,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (text.length > 8 * 1024) return err("That's too much to send at once.", 413);
   let b: Record<string, unknown>;
   try {
-    b = JSON.parse(text);
+    b = parseOwn(text);
   } catch {
     return err("That didn't go through. Refresh the page and try again.");
   }

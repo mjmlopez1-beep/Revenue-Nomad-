@@ -15,6 +15,7 @@ import { homeFor } from "@/lib/proposals/recent";
 import { draftAgreement, quickProposal, retemplate } from "@/lib/proposals/quick";
 import { learnTemplate, saveLearned } from "@/lib/proposals/learn";
 import { SOON_STATUS, soonFor, soonRefusal } from "@/lib/soon";
+import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 
@@ -124,7 +125,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (text.length > MAX_DRAFT_BODY) return err(TOO_MUCH(opOf(text)), 413);
   let b: Record<string, unknown>;
   try {
-    b = JSON.parse(text);
+    b = parseOwn(text);
   } catch {
     return err("That didn't go through. Refresh the page and try again.");
   }

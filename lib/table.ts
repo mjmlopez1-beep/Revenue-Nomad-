@@ -164,6 +164,7 @@ import { MAX_ACTIVE, inSlot, viewLoad } from "./viewQueue";
 import { sized, timed, took } from "./slow";
 import { forceFresh, noteCommit } from "./fresh";
 import { breathe, cloneSliced, giveWay, stringifySliced } from "./stateCopy";
+import { parseOwn } from "./ownKeys";
 import { baseWhile, draftOf, peek, readOf } from "./cow";
 import { isDue, settingOf, type ScheduleState } from "./schedule";
 // [google network] companies a member knows someone at are named for them free (lib/google/types.ts).
@@ -1201,7 +1202,7 @@ const SEED_CANDIDATES = [
 
 async function readJson<T>(file: string): Promise<T | null> {
   try {
-    return JSON.parse(await fs.readFile(file, "utf8")) as T;
+    return parseOwn(await fs.readFile(file, "utf8")) as T;
   } catch {
     return null;
   }
@@ -1280,7 +1281,7 @@ async function readSeed(): Promise<Seed> {
     const at = fpOf(p, text);
     if (same(at)) return seedCache!.seed;
     try {
-      seed = JSON.parse(text) as Seed;
+      seed = parseOwn(text) as Seed;
     } catch {
       seed = null;
     }
@@ -1301,7 +1302,7 @@ async function readSeed(): Promise<Seed> {
       const decipher = createDecipheriv("aes-256-gcm", Buffer.from(process.env.RN_INTEL_SEED_KEY, "base64"), raw.subarray(0, 12));
       decipher.setAuthTag(raw.subarray(12, 28));
       const plain = Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]);
-      const s = JSON.parse(gunzipSync(plain).toString("utf8")) as Seed;
+      const s = parseOwn(gunzipSync(plain).toString("utf8")) as Seed;
       if (Array.isArray(s.members) && Array.isArray(s.engagements)) {
         seed = s;
         fp = at;
@@ -1316,7 +1317,7 @@ async function readSeed(): Promise<Seed> {
     const at = fpOf("b64", b64);
     if (same(at)) return seedCache!.seed;
     try {
-      const s = JSON.parse(gunzipSync(Buffer.from(b64, "base64")).toString("utf8")) as Seed;
+      const s = parseOwn(gunzipSync(Buffer.from(b64, "base64")).toString("utf8")) as Seed;
       if (Array.isArray(s.members) && Array.isArray(s.engagements)) {
         seed = s;
         fp = at;
@@ -1565,7 +1566,7 @@ async function readState(file: string): Promise<StateRead> {
     return { kind: "damaged", why: `could not be read (${errCode(e)})`, unread: true };
   }
   try {
-    const x: unknown = JSON.parse(text);
+    const x: unknown = parseOwn(text);
     return isState(x) ? { kind: "ok", state: x } : { kind: "damaged", why: "does not hold a Merlin state" };
   } catch {
     return { kind: "damaged", why: `is not valid JSON (${text.length} characters, it may be cut short)` };
@@ -11390,6 +11391,7 @@ export async function perform(
           // The seat holder goes in first: the seat's other facts are theirs to add (see setValue).
           const engFields = pick("engagement", a.engagementFields).sort(([x], [y]) => Number(y === "operator") - Number(x === "operator"));
           const seatPick = engFields.some(([k]) => k === "operator") ? pickedMember(a.operatorMemberId) : null;
+          if (a.people != null && !(Array.isArray(a.people) && a.people.every((p) => p !== null && typeof p === "object" && !Array.isArray(p)))) throw new ActionError("People has to be a list, one entry for each person.");
           const people = (a.people ?? []).slice(0, 10).map((p) => pick("contact", p)).filter((p) => p.length);
           for (const p of people) if (!p.some(([k]) => k === "name")) throw new ActionError("Each person needs a name.");
           const wantEng = a.engagementId ? inId("engagement", a.engagementId) : null;

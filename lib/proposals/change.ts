@@ -35,6 +35,7 @@ export { withChange, type ChangeProposal, type SectionChange };
 import type { ProposalBlock, ProposalRec, ProposalVersion, StoredProposal } from "./types";
 import { sectionsSoFar } from "./streamParse";
 import type { Progress } from "./live";
+import { parseOwn } from "../ownKeys";
 
 export const CHANGE_OFF = "Asking Merlin to change it isn't switched on yet. You can edit any section directly.";
 export const CHANGE_PLAN = `Changing a proposal by asking is on Ultra: $${PRICES.closeMonth} a month. You can edit any section directly.`;
@@ -202,7 +203,7 @@ export async function proposeChange(token: string | null, id: string, a: { instr
       .replace(/^```(?:json)?\s*|\s*```$/g, "");
     let parsed: z.infer<typeof Answer>;
     try {
-      const r = Answer.safeParse(JSON.parse(text));
+      const r = Answer.safeParse(parseOwn(text));
       if (!r.success) throw new Error("shape");
       parsed = r.data;
     } catch {

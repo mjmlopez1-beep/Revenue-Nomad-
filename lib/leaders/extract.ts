@@ -14,6 +14,7 @@ import { DIRECTOR_PLUS, seniorityOf, type Seniority } from "../seniority";
 import { functionOf, PERSON_NAME_RE } from "../tableFields";
 import { neverAName } from "../nameWords";
 import { LEADER_LEVELS, type LeaderHow, type LeaderKind, type LeaderLevel } from "./types";
+import { parseOwn } from "../ownKeys";
 
 /**
  * One function's leader read on a page. `date`: the press release's day ("2024-11-05") or month, to
@@ -269,7 +270,7 @@ function jsonLd(html: string): unknown[] {
   const re = /<script\b[^>]*type\s*=\s*["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi;
   for (let m: RegExpExecArray | null; (m = re.exec(html)); ) {
     try {
-      out.push(JSON.parse(m[1].trim().replace(/^<!\[CDATA\[|\]\]>$/g, "")));
+      out.push(parseOwn(m[1].trim().replace(/^<!\[CDATA\[|\]\]>$/g, "")));
     } catch {
       /* not JSON */
     }

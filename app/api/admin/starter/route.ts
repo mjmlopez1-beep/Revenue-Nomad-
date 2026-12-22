@@ -17,6 +17,7 @@ import { guarded } from "@/lib/apiGuard";
 import { limited } from "@/lib/rateLimit";
 import { isAdmin, memberForToken } from "@/lib/table";
 import { publicOrigin } from "@/lib/mcp/http";
+import { bodyOf } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -63,7 +64,7 @@ export const POST = guarded(async (req: NextRequest) => {
     const result = await importResults(parsed.data);
     return NextResponse.json({ result, status: await status() }, { headers: NO_STORE });
   }
-  const body = (await req.json().catch(() => null)) as { op?: unknown; mode?: unknown; maxCredits?: unknown; companies?: unknown; fractionals?: unknown; profiles?: unknown; searches?: unknown; target?: unknown; n?: unknown; keys?: unknown } | null;
+  const body = (await bodyOf(req).catch(() => null)) as { op?: unknown; mode?: unknown; maxCredits?: unknown; companies?: unknown; fractionals?: unknown; profiles?: unknown; searches?: unknown; target?: unknown; n?: unknown; keys?: unknown } | null;
   // The "Claim your seat" pilot: a preview first (sends nothing), then the admin's tap sends exactly what it showed.
   if (body?.op === "claim-preview") {
     const { claimPreview } = await import("@/lib/claimPilot");

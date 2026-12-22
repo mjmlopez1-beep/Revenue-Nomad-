@@ -9,6 +9,7 @@
  * 5xx is retried once after a short wait. Nothing here logs a token, a name or an answer.
  */
 import { ClayError } from "./oauth";
+import { parseOwn } from "../ownKeys";
 
 const PROTOCOL = "2025-06-18";
 const TIMEOUT_MS = 25_000;
@@ -40,7 +41,7 @@ function fromStream(raw: string, id: number): Record<string, unknown> | null {
       .join("\n");
     if (!data) continue;
     try {
-      const j = JSON.parse(data) as Record<string, unknown> | Record<string, unknown>[];
+      const j = parseOwn(data) as Record<string, unknown> | Record<string, unknown>[];
       for (const m of Array.isArray(j) ? j : [j]) if (m && m.id === id && ("result" in m || "error" in m)) return m;
     } catch {}
   }
@@ -138,7 +139,7 @@ export class ClayMcp {
       if (/text\/event-stream/i.test(r.headers.get("content-type") ?? "")) j = fromStream(raw, msg.id!);
       else
         try {
-          const x = JSON.parse(raw) as Record<string, unknown> | Record<string, unknown>[];
+          const x = parseOwn(raw) as Record<string, unknown> | Record<string, unknown>[];
           j = (Array.isArray(x) ? x.find((m) => m?.id === msg.id) : x) ?? null;
         } catch {}
       if (!j) throw new ClayError("bad_answer", r.status);
@@ -191,7 +192,7 @@ export class ClayMcp {
     let data: unknown = res?.structuredContent && typeof res.structuredContent === "object" ? res.structuredContent : null;
     if (data === null && /^\s*[[{]/.test(text))
       try {
-        data = JSON.parse(text);
+        data = parseOwn(text);
       } catch {}
     return { text, data, isError: res?.isError === true };
   }

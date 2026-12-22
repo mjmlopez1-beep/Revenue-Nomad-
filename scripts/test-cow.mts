@@ -147,6 +147,43 @@ const hasDraft = (v: unknown, seen: Set<unknown>): boolean => {
   check("a change that only reads gives back the state itself", d2.finish() === big && d2.touched().size === 0);
 }
 
+/* ---------- what every object and list can do works on a draft as on the plain thing ---------- */
+{
+  const plain = () => ({ list: [3, 1, 2, 1], rows: [{ id: "a", n: 1 }, { id: "b", n: 2 }], rec: { x: 1, y: { z: 2 }, toString: undefined as unknown }, when: new Date(86_400_000) });
+  type P = ReturnType<typeof plain>;
+  const uses: Record<string, (s: P) => unknown> = {};
+  for (const m of Object.getOwnPropertyNames(Array.prototype)) {
+    if (m === "constructor" || m === "length") continue;
+    const arg = new Map<string, unknown[]>(Object.entries({ at: [1], concat: [[9]], copyWithin: [0, 2], fill: [7, 1, 2], includes: [1], indexOf: [1], lastIndexOf: [1], join: ["-"], push: [5, 6], slice: [1, 3], splice: [1, 1, 8, 9], unshift: [0], with: [0, 5], toSpliced: [1, 1], flat: [] }));
+    const fn: Record<string, unknown> = { __proto__: null, reduce: (a: number, b: number) => a + b, reduceRight: (a: number, b: number) => a - b, sort: (a: number, b: number) => a - b, toSorted: (a: number, b: number) => b - a };
+    uses[`list.${m}`] = (s) => {
+      const f = (s.list as unknown as Record<string, (...a: unknown[]) => unknown>)[m];
+      const r = f.call(s.list, ...(arg.get(m) ?? (["pop", "shift", "reverse", "keys", "values", "entries", "toString", "toLocaleString", "toReversed"].includes(m) ? [] : [fn[m] ?? ((x: number) => x > 1)])));
+      return r !== null && typeof r === "object" && typeof (r as Iterator<unknown>).next === "function" ? [...(r as Iterable<unknown>)] : r;
+    };
+  }
+  Object.assign(uses, {
+    "rows.find then write": (s: P) => ((s.rows.find((r) => r.id === "b")!.n = 5), s.rows.map((r) => r.n)),
+    "spread and for...of": (s: P) => [[...s.list], { ...s.rec.y }, s.rows.flatMap((r) => [r.id])],
+    "Array.isArray, from, length": (s: P) => [Array.isArray(s.list), Array.isArray(s.rec), Array.from(s.list), s.list.length],
+    "Object.keys, values, entries, assign, fromEntries": (s: P) => [Object.keys(s.rec), Object.values(s.rec.y), Object.entries(s.rec.y), Object.assign({}, s.rec.y), Object.fromEntries(Object.entries(s.rec.y))],
+    "hasOwnProperty, Object.hasOwn, in": (s: P) => [s.rec.hasOwnProperty("x"), s.rec.hasOwnProperty("q"), Object.hasOwn(s.rec, "y"), "x" in s.rec, "q" in s.rec, s.rec.y.propertyIsEnumerable("z"), s.list.hasOwnProperty(1)],
+    "toString, valueOf, String()": (s: P) => [s.rec.y.toString(), String(s.rec.y), String(s.list), `${s.list}`, s.rec.y.toLocaleString(), s.rec.y.valueOf() === s.rec.y, Object.prototype.toString.call(s.list)],
+    "prototype and instanceof": (s: P) => [Object.getPrototypeOf(s.rec) === Object.prototype, Object.getPrototypeOf(s.list) === Array.prototype, (s.list as unknown) instanceof Array, (s.rec as unknown) instanceof Object, s.list.constructor === Array],
+    "a Date": (s: P) => [s.when instanceof Date, s.when.getTime(), s.when.toISOString(), JSON.stringify(s.when), ((s.rec as Record<string, unknown>).on = new Date(5)), ((s.rec as Record<string, unknown>).on as Date).toISOString()],
+    "delete, then read": (s: P) => [delete (s.rec as Record<string, unknown>).x, s.rec.x, Object.keys(s.rec)],
+    "JSON and structuredClone": (s: P) => [JSON.stringify(s.rows), structuredClone(s.rec.y)],
+  });
+  const bad = Object.entries(uses).filter(([, f]) => {
+    const p = plain();
+    const base = plain();
+    const d = draftOf(base);
+    const [want, got] = [structuredClone(f(p)), structuredClone(f(d.root as P))];
+    return !isDeepStrictEqual(got, want) || !isDeepStrictEqual(d.finish(), p) || !isDeepStrictEqual(base, plain());
+  });
+  check(`every method of a list, and what any object can do, gives the same answer and the same result on a draft (${Object.keys(uses).length} uses)`, Object.keys(uses).length > 45 && !bad.length, bad.map(([k]) => k));
+}
+
 /* ---------- 3. answers, writes after, structuredClone ---------- */
 {
   const base = { members: [{ id: "m1", name: "Ari" }, { id: "m2", name: "Bea" }], n: 1 };
