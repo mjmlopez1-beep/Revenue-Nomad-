@@ -131,5 +131,65 @@ await tryRead("an unlock from Crystal Ball", async () => {
   check("the windows compared hold reopened hires and ended seats", kinds.has("open") && kinds.has("seat"), [...kinds]);
 }
 
+// 5. As of the hour: the app's pass equals a fresh pass worked out as of the same hour, after many commits carried
+// forward (facts, departures, arrivals, a company's leaders, a sign-in), and a fact written after the hour's start
+// shows at once.
+{
+  const DAY = 86_400_000;
+  const rnd = ((x) => () => ((x = (x * 1103515245 + 12345) % 2 ** 31), x / 2 ** 31))(7);
+  const pick = <X,>(xs: X[]) => xs[Math.floor(rnd() * xs.length)];
+  const ids = W.companies.map((c) => c.id);
+  const bad: string[] = [];
+  let shown = 0;
+  for (let i = 0; i < 24; i++) {
+    const kind = pick(["fact", "departure", "arrival", "leaders", "seen", "end"]);
+    const at = new Date().toISOString();
+    await T.tableInternals.mutate((d) => {
+      const co = pick(ids);
+      if (kind === "fact") d.values[`${co}.industry`] = { value: pick(["Fintech", "SaaS", "Healthcare"]), status: "live", at, by: W.WRITER.id } as never;
+      else if (kind === "departure") (d.leaderDepartures ??= []).push({ companyId: co, fn: pick(FNS), at, seenAt: new Date(Date.now() - 20 * DAY).toISOString() } as never);
+      else if (kind === "arrival") (d.leaderArrivals ??= []).push({ companyId: co, fn: pick(FNS), at, level: "VP", kind: "full-time" } as never);
+      else if (kind === "leaders") (d.leaders ??= {})[co] = { team: true, teamAt: at, checkedAt: at, readAt: at, status: "found", ok: true, v: 4, functions: {} } as never;
+      else if (kind === "end") {
+        const e = `e_pf${Math.floor(rnd() * 2000) * 3 + 1}`;
+        d.values[`${e}.status`] = { value: "Ended", status: "live", at, by: W.WRITER.id } as never;
+      } else (d.seen ??= {})[W.ACTIVE[i % W.ACTIVE.length].id] = at;
+    });
+    const si = await T.loadState();
+    const t = Date.now();
+    for (const since of [t - 31 * DAY, t - 7 * DAY, Math.floor(t / DAY) * DAY]) {
+      const app = JSON.stringify(await Sg.detectSignalsSliced(seed, si, since, t));
+      const fresh = JSON.stringify(Sg.detectCheck.asOf(seed, si, since, t));
+      if (app !== fresh) bad.push(`${kind}@${Math.round((t - since) / DAY)}d`);
+    }
+    if (kind === "departure" && (await Sg.detectSignalsSliced(seed, si, t - DAY, t)).some((x) => x.kind === "departure" && x.at === at)) shown++;
+  }
+  check("24 commits carried forward: the app's pass equals a fresh pass as of the same hour", !bad.length, bad);
+  check("a departure written after the hour's start shows at once", shown > 0, { shown });
+}
+
+// 6. The runs that pick up where they stopped (the watch, the radar's runs: own: true) are gap-free: a run to t1 and a
+// run from t1 to t2 hold every record signal of the window to t2 once, with a departure written between them.
+{
+  const DAY = 86_400_000;
+  const t0 = Date.now() - 2 * DAY;
+  const t1 = Date.now();
+  const r1 = await Sg.detectSignalsSliced(seed, await T.loadState(), t0, t1, [], { own: true });
+  await new Promise((r) => setTimeout(r, 5));
+  const at = new Date().toISOString();
+  await T.tableInternals.mutate((d) => void (d.leaderDepartures ??= []).push({ companyId: W.companies[7].id, fn: "Sales", at, seenAt: new Date(Date.now() - 20 * DAY).toISOString() } as never));
+  await new Promise((r) => setTimeout(r, 5));
+  const t2 = Date.now();
+  const s6 = await T.loadState();
+  const r2 = await Sg.detectSignalsSliced(seed, s6, t1, t2, [], { own: true });
+  const RECORD = new Set(["adjacent", "role", "seat", "departure", "arrival", "sales-build", "team-build", "headcount", "gap"]);
+  const k1 = new Set(r1.filter((x) => RECORD.has(x.kind) && !x.reopen).map((x) => x.key));
+  const k2 = new Set(r2.filter((x) => RECORD.has(x.kind) && !x.reopen).map((x) => x.key));
+  const both = [...k1].filter((k) => k2.has(k));
+  const all = (await Sg.detectSignalsSliced(seed, s6, t0, t2, [], { own: true })).filter((x) => RECORD.has(x.kind) && !x.reopen).map((x) => x.key);
+  const missed = all.filter((k) => !k1.has(k) && !k2.has(k));
+  check("two runs back to back: no record signal twice, none missed, the new departure in the second", !both.length && !missed.length && r2.some((x) => x.kind === "departure" && x.at === at), { both: both.length, missed: missed.length });
+}
+
 console.log(`cold-passes: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

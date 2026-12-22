@@ -329,7 +329,7 @@ function* seatPointsSteps(seed: Seed, s: State): Generator<void, SeatPoint[]> {
  * passes, so the read worked the whole pass out at once on the thread, and four warms ran the same pass side by side).
  */
 const passMemo = new WeakMap<State, { seed: Seed; byMinute: Map<number, Map<string, unknown>> }>();
-const MINUTES_KEPT = 3;
+const MINUTES_KEPT = 3; // hours kept, each hour's passes apart (the name stays from when a pass was per minute)
 let passBuilds = 0;
 let coldBuilds = 0;
 const coldKeys: string[] = [];
@@ -339,7 +339,7 @@ export const passStats = () => ({ builds: passBuilds, cold: coldBuilds, coldKeys
 let lastPass: { s: State; seed: Seed; byMinute: Map<number, Map<string, unknown>> } | null = null;
 /** The minute's passes kept for this served state (carried from the one before when its records read the same). */
 function passesOf(seed: Seed, s: State, nowMs: number): Map<string, unknown> {
-  const minute = Math.floor(nowMs / 60_000);
+  const minute = Math.floor(nowMs / HOUR_MS);
   let m = passMemo.get(s);
   if (!m || m.seed !== seed) passMemo.set(s, (m = { seed, byMinute: new Map() }));
   let by = m.byMinute.get(minute);
@@ -366,11 +366,37 @@ function coldPass(key: string) {
   if (coldKeys.length < 50) coldKeys.push(name);
   if (process.env.RN_STRICT_PASSES === "1") throw new Error(`cold pass ${name}: warm first (warmPasses)`);
 }
+/**
+ * At the turn of the hour, the hour before's answer for the same records, while the new hour's is worked out in steps
+ * in the background (owner decision, 2026-12-22): nobody waits on the hourly pass. Only the shared passes (as of the hour).
+ */
+const HOURLY = new Set(["detect", "standing", "fills", "dates", "read"]);
+let refreshing: { s: State; hour: number } | null = null;
+function hourBefore(s: State, nowMs: number, key: string): unknown {
+  if (!HOURLY.has(key) || nowMs !== asOfOf(nowMs)) return undefined;
+  const prev = passMemo.get(s)?.byMinute.get(Math.floor(nowMs / HOUR_MS) - 1);
+  return prev?.get(key);
+}
+function lastHours(seed: Seed, s: State, nowMs: number, key: string): unknown {
+  const before = hourBefore(s, nowMs, key);
+  if (before === undefined) return undefined;
+  const hour = Math.floor(nowMs / HOUR_MS);
+  if (refresh && !(refreshing?.s === s && refreshing.hour === hour)) {
+    refreshing = { s, hour };
+    const go = refresh;
+    setImmediate(() => void go(seed, s, nowMs).catch(() => undefined).finally(() => refreshing?.s === s && refreshing.hour === hour && (refreshing = null)));
+  }
+  return before;
+}
+/** The background refresh of the hour's passes (warmPasses, in steps): set below, once warmPasses exists. */
+let refresh: ((seed: Seed, s: State, nowMs: number) => Promise<void>) | null = null;
 function passKept<X>(seed: Seed, s: State, nowMs: number, key: string, f: () => X): X {
   if (!isCommittedState(s)) return f();
   const by = passesOf(seed, s, nowMs);
   if (by.has(key)) return by.get(key) as X;
-  if (key !== "read") coldPass(key);
+  const before = lastHours(seed, s, nowMs, key);
+  if (before !== undefined) return before as X;
+  if (!key.startsWith("read")) coldPass(key);
   if (by.size > 64) by.clear();
   passBuilds++;
   const t0 = performance.now();
@@ -393,7 +419,9 @@ async function passKeptSliced<X>(seed: Seed, s: State, nowMs: number, key: strin
   let under = passesUnderWay.get(by);
   if (!under) passesUnderWay.set(by, (under = new Map()));
   const going = under.get(key);
-  if (going) return going as Promise<X>;
+  // The hour's pass under way at the turn of the hour: the hour before's answer meanwhile (nobody waits on it).
+  const before = hourBefore(s, nowMs, key);
+  if (going) return before !== undefined ? (before as X) : (going as Promise<X>);
   const run = runSliced(steps(), key.replace(/:.*$/, "")).then(
     (x) => {
       under.delete(key);
@@ -409,6 +437,10 @@ async function passKeptSliced<X>(seed: Seed, s: State, nowMs: number, key: strin
     },
   );
   under.set(key, run);
+  if (before !== undefined) {
+    run.catch(() => undefined);
+    return before as X;
+  }
   return run;
 }
 
@@ -434,12 +466,13 @@ export async function observedTransitionsSliced(seed: Seed, s: State): Promise<T
  * as the sync readers keep them, so the days that follow read them from the memo instead of holding the thread for
  * seconds (production, 2026-12-21: 7 to 15 seconds a pass). A pass already kept costs nothing; on a draft, nothing runs.
  */
+refresh = (seed, s, nowMs) => warmPasses(seed, s, asOfOf(nowMs) - 31 * 86_400_000, nowMs);
 export async function warmPasses(seed: Seed, s: State, sinceMs: number, nowMs: number): Promise<void> {
   if (!isCommittedState(s)) return;
   // Timed, waits included ("…:all"): the log says how long a warm took beside the longest stretch of each pass in it.
   await timed("warm.detect:all", () => detectSignalsSliced(seed, s, sinceMs, nowMs));
   await timed("warm.standing:all", () => standingSignalsSliced(seed, s, nowMs));
-  await timed("warm.fills:all", () => passKeptSliced(seed, s, nowMs, "fills", () => recentFillsSteps(seed, s, nowMs)));
+  await timed("warm.fills:all", () => recentFillsSliced(seed, s, nowMs));
   await timed("warm.transitions:all", () => observedTransitionsSliced(seed, s));
   await timed("warm.dates:all", () => signalDatesSliced(seed, s, nowMs));
 }
@@ -466,7 +499,7 @@ function seatEnded(e: EngNode, s: State, nowMs: number): boolean {
  * table pushes some 200,000 signals a minute; 2026-12-21 a pass held the thread 7 to 15 seconds).
  */
 function readTable(seed: Seed, s: State, nowMs: number) {
-  const r = passKept(seed, s, nowMs, "read", () => readShared(seed, s, nowMs));
+  const r = passKept(seed, s, nowMs, nowMs === asOfOf(nowMs) ? "read" : `read:${nowMs}`, () => readShared(seed, s, nowMs));
   const out: RawSignal[] = [];
   const push = (x: Omit<RawSignal, "co" | "hiredFns" | "atMs"> & { atMs?: number }) => r.pushInto(out, x);
   return { ...r, out, push };
@@ -710,16 +743,27 @@ export function waveCtxFor(seed: Seed, s: State, nowMs: number) {
 export function detectSignals(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[] = [], opts: DetectOpts = {}): RawSignal[] {
   if (funding.length) return runSync(detectSteps(seed, s, sinceMs, nowMs, funding));
   const lo = wideFrom(nowMs);
-  if (sinceMs < lo || opts.own) return passKept(seed, s, nowMs, `detect:${sinceMs}`, () => runSync(detectSteps(seed, s, sinceMs, nowMs, funding)));
-  // Every window of the minute from one pass (the widest), each window's answer kept beside it.
-  const entries = passKept(seed, s, nowMs, "detect", () => runSync(detectEntriesSteps(seed, s, lo, nowMs, [])));
-  return windowOf(seed, s, nowMs, entries, sinceMs);
+  if (sinceMs < lo || opts.own || pastHour(nowMs)) return passKept(seed, s, nowMs, `detect:${sinceMs}`, () => runSync(detectSteps(seed, s, sinceMs, nowMs, funding)));
+  // Every window of the hour from one pass (the widest, as of the hour), each window's answer kept beside it.
+  const asOf = asOfOf(nowMs);
+  const entries = passKept(seed, s, asOf, "detect", () => runSync(detectEntriesSteps(seed, s, lo, asOf, [], Infinity)));
+  return windowOf(seed, s, asOf, entries, sinceMs);
 }
 /**
  * The widest window the shared pass covers: DETECT_WIDE_DAYS before the start of the minute the passes are kept for, so
  * every caller of the minute reads one pass. A window reaching further back gets a pass of its own.
  */
 const DETECT_WIDE_DAYS = 100;
+/**
+ * The shared passes are worked out as of the hour (owner decision, 2026-12-22): their time rules (window edges, posting
+ * age, team-page freshness, year windows, tenure marks, reopen days) read the hour's start, so one pass serves the whole
+ * hour; signals are shown by day, and an hour's start is always on the same UTC day as now. A fact written after the
+ * hour's start shows at once all the same (detectEntriesSteps `hiMs`).
+ */
+export const HOUR_MS = 3_600_000;
+export const asOfOf = (nowMs: number) => Math.floor(nowMs / HOUR_MS) * HOUR_MS;
+/** A moment asked for in an hour gone by (a check, a backfill): its own pass at that moment, bounded by it. */
+const pastHour = (nowMs: number) => asOfOf(nowMs) < asOfOf(Date.now());
 /**
  * `own`: the window's own pass, worked out at the caller's moment, never the minute's shared one. For a run that picks up
  * where its last run stopped (the watch, the radar's runs): a signal between the shared pass's moment and the caller's
@@ -728,30 +772,39 @@ const DETECT_WIDE_DAYS = 100;
 export interface DetectOpts {
   own?: boolean;
 }
-const wideFrom = (nowMs: number) => Math.floor(nowMs / 60_000) * 60_000 - DETECT_WIDE_DAYS * 86_400_000;
+const wideFrom = (nowMs: number) => asOfOf(nowMs) - DETECT_WIDE_DAYS * 86_400_000;
 /** For the checks: one window worked out on its own, and from the widest pass of the minute (they must be equal). */
 export const detectCheck = {
   own: (seed: Seed, s: State, sinceMs: number, nowMs: number) => runSync(detectSteps(seed, s, sinceMs, nowMs, [])),
-  shared: (seed: Seed, s: State, sinceMs: number, nowMs: number) => resolveDetect(runSync(detectEntriesSteps(seed, s, wideFrom(nowMs), nowMs, [])), sinceMs),
+  shared: (seed: Seed, s: State, sinceMs: number, nowMs: number) => resolveDetect(runSync(detectEntriesSteps(seed, s, wideFrom(nowMs), nowMs, [], nowMs)), sinceMs),
+  /** The shared pass as the app reads it: as of the hour, every committed record. */
+  asOf: (seed: Seed, s: State, sinceMs: number, nowMs: number) => resolveDetect(runSync(detectEntriesSteps(seed, s, wideFrom(nowMs), asOfOf(nowMs), [], Infinity)), sinceMs),
+  asOfOf,
   wideFrom,
 };
-/** One window's signals from the shared pass, kept with the minute's passes (on a served state). */
-function windowOf(seed: Seed, s: State, nowMs: number, entries: DetectEntry[], sinceMs: number): RawSignal[] {
+/**
+ * One window's signals from the shared pass, kept with the pass (the last few windows asked for: a window's start can be
+ * any moment, so they are never kept with the passes themselves, whose map is cleared past 64 keys).
+ */
+const windowsKept = new WeakMap<DetectEntry[], Map<number, RawSignal[]>>();
+function windowOf(_seed: Seed, s: State, _nowMs: number, entries: DetectEntry[], sinceMs: number): RawSignal[] {
   if (!isCommittedState(s)) return resolveDetect(entries, sinceMs);
-  const by = passesOf(seed, s, nowMs);
-  const k = `detect:${sinceMs}`;
-  const hit = by.get(k) as { entries: DetectEntry[]; out: RawSignal[] } | undefined;
-  if (hit && hit.entries === entries) return hit.out;
-  const out = resolveDetect(entries, sinceMs);
-  by.set(k, { entries, out });
+  let m = windowsKept.get(entries);
+  if (!m) windowsKept.set(entries, (m = new Map()));
+  let out = m.get(sinceMs);
+  if (!out) {
+    if (m.size >= 16) m.delete(m.keys().next().value as number);
+    m.set(sinceMs, (out = resolveDetect(entries, sinceMs)));
+  }
   return out;
 }
 /** detectSignals in steps (lib/radar/steps.ts): the same answer, kept the same way, giving the thread back as it goes. */
 export function detectSignalsSliced(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[] = [], opts: DetectOpts = {}): Promise<RawSignal[]> {
   if (funding.length) return runSliced(detectSteps(seed, s, sinceMs, nowMs, funding), "detect");
   const lo = wideFrom(nowMs);
-  if (sinceMs < lo || opts.own) return passKeptSliced(seed, s, nowMs, `detect:${sinceMs}`, () => detectSteps(seed, s, sinceMs, nowMs, funding));
-  return passKeptSliced(seed, s, nowMs, "detect", () => detectEntriesSteps(seed, s, lo, nowMs, [])).then((entries) => windowOf(seed, s, nowMs, entries, sinceMs));
+  if (sinceMs < lo || opts.own || pastHour(nowMs)) return passKeptSliced(seed, s, nowMs, `detect:${sinceMs}`, () => detectSteps(seed, s, sinceMs, nowMs, funding));
+  const asOf = asOfOf(nowMs);
+  return passKeptSliced(seed, s, asOf, "detect", () => detectEntriesSteps(seed, s, lo, asOf, [], Infinity)).then((entries) => windowOf(seed, s, asOf, entries, sinceMs));
 }
 function* detectSteps(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[]): Generator<void, RawSignal[]> {
   return resolveDetect(yield* detectEntriesSteps(seed, s, sinceMs, nowMs, funding), sinceMs);
@@ -773,7 +826,7 @@ function resolveDetect(entries: DetectEntry[], sinceMs: number): RawSignal[] {
   }
   return out.sort((a, b) => b.atMs - a.atMs);
 }
-function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[]): Generator<void, DetectEntry[]> {
+function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[], hiMs = nowMs): Generator<void, DetectEntry[]> {
   let step = 0;
   const r = yield* readTableSteps(seed, s, nowMs);
   stepAt("detect");
@@ -790,7 +843,11 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
     const y = make(x);
     if (y) entries.push(y);
   };
+  // A moment the time rules work out (a window opening, a tenure mark, a rehire day): by the pass's moment (`nowMs`, the
+  // as-of hour on the shared pass). A moment a record carries (a seat added, a posting seen, a page read, a write): by
+  // `hiMs`, everything committed on the shared pass, so a fact written after the as-of moment shows at once.
   const inWindow = (ms: number) => Number.isFinite(ms) && ms > sinceMs && ms <= nowMs;
+  const inRec = (ms: number) => Number.isFinite(ms) && ms > sinceMs && ms <= hiMs;
 
   stepAt("adjacent");
   // 1. Adjacent hires: leadership seats that came into the table in the window.
@@ -798,7 +855,7 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
   for (const e of g.engagements.values()) {
     if ((++step & STEP_EVERY) === 0) yield;
     const at = added.get(T.pubId(e.id));
-    if (at === undefined || !inWindow(at)) continue;
+    if (at === undefined || !inRec(at)) continue;
     const fn = named(T.fnOf(e, s));
     if (!fn || !isLeaderRaw(e, s, tracks)) continue;
     const ym = hireMonth(T.live(e, s, "start"));
@@ -840,7 +897,7 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
   for (const t of tracks.values()) {
     if ((++step & STEP_EVERY) === 0) yield;
     const at = Date.parse(t.firstSeen);
-    if (t.closedAt || !inWindow(at) || T.isUnseen(t)) continue;
+    if (t.closedAt || !inRec(at) || T.isUnseen(t)) continue;
     const posted = Date.parse(t.postedAt ?? "");
     if (Number.isFinite(posted) && nowMs - posted > POSTED_WITHIN_MS) continue;
     const e = g.engagements.get(t.engagementId);
@@ -866,7 +923,7 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
     const status = s.values[`${e.id}.status`];
     const endAt = end && end.status === "live" && hireMonth(end.value) ? Date.parse(end.at) : NaN;
     const statusAt = status && status.status === "live" && status.value === "Ended" ? Date.parse(status.at) : NaN;
-    if (!inWindow(endAt) && !inWindow(statusAt)) continue;
+    if (!inRec(endAt) && !inRec(statusAt)) continue;
     if (T.live(e, s, "status") === "Active" || T.live(e, s, "end") === "Ongoing") continue;
     const ym = hireMonth(T.live(e, s, "end"));
     // Ended with no month on file: the status change is the news. With a month, it ended lately.
@@ -876,8 +933,8 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
     // Dated by the end's own write when that is in the window, else by the status's: which one depends on the window.
     const endReason = T.live(e, s, "endReason");
     const sig = (at: number) => make({ key: `end:${T.pubId(e.id)}`, kind: "seat", at: new Date(at).toISOString(), atMs: at, ...(ym ? { happened: monthDay(ym, nowMs) } : {}), companyId: e.companyId, engagementId: e.id, fn, title: null, endReason });
-    const byEnd = inWindow(endAt) ? sig(endAt) : null;
-    const byStatus = inWindow(statusAt) ? sig(statusAt) : null;
+    const byEnd = inRec(endAt) ? sig(endAt) : null;
+    const byStatus = inRec(statusAt) ? sig(statusAt) : null;
     entries.push({ pick: (since) => (byEnd && endAt > since ? byEnd : byStatus && statusAt > since ? byStatus : null) });
   }
 
@@ -886,7 +943,7 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
   for (const f of funding) {
     if ((++step & STEP_EVERY) === 0) yield;
     const at = Date.parse(f.at);
-    if (!inWindow(at) || !g.companies.has(f.companyId)) continue;
+    if (!inRec(at) || !g.companies.has(f.companyId)) continue;
     // A raise under FUNDING_SIGNAL_MIN_USD is no growth signal (owner audit 2026-12-03): it stays a fact on the record.
     if (!raiseSignals(f.amount)) continue;
     // Dated by the day the raise happened (its first sale, else its filing) where the source says, else the day it was reported.
@@ -901,7 +958,7 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
     if (!g.companies.has(companyId)) continue;
     for (const x of rec.rises ?? []) {
       const at = Date.parse(x.at);
-      if (!inWindow(at)) continue;
+      if (!inRec(at)) continue;
       push({ key: `build:${T.pubId(companyId)}:${x.at.slice(0, 10)}`, kind: "sales-build", at: new Date(at).toISOString(), atMs: at, happened: x.at.slice(0, 10), companyId, engagementId: null, fn: null, title: null, build: { from: x.from, to: x.to } });
     }
   }
@@ -912,7 +969,7 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
   for (const x of s.leaderDepartures ?? []) {
     if ((++step & STEP_EVERY) === 0) yield;
     const at = Date.parse(x.at);
-    if (!inWindow(at) || !g.companies.has(x.companyId) || !leaderDepartureOk(x)) continue;
+    if (!inRec(at) || !g.companies.has(x.companyId) || !leaderDepartureOk(x)) continue;
     push({ key: `gone:${T.pubId(x.companyId)}:${x.fn}:${x.at.slice(0, 10)}`, kind: "departure", at: new Date(at).toISOString(), atMs: at, happened: x.at.slice(0, 10), companyId: x.companyId, engagementId: null, fn: x.fn, title: null, gone: { kind: x.kind, level: x.level, seenAt: x.seenAt!.slice(0, 10) } });
   }
 
@@ -952,7 +1009,7 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
     if ((++step & STEP_EVERY) === 0) yield;
     const at = Date.parse(x.at);
     // A new CEO (function Executive) is the first wave's leader-change, never an arrival.
-    if (!inWindow(at) || !g.companies.has(x.companyId) || x.fn === "Executive") continue;
+    if (!inRec(at) || !g.companies.has(x.companyId) || x.fn === "Executive") continue;
     push({ key: `arrive:${T.pubId(x.companyId)}:${x.fn}:${x.at.slice(0, 10)}`, kind: "arrival", at: new Date(at).toISOString(), atMs: at, happened: sinceDay(x.since, nowMs) ?? x.at.slice(0, 10), companyId: x.companyId, engagementId: null, fn: x.fn, title: null, arrived: { kind: x.kind, level: x.level, ...(x.since ? { since: x.since } : {}) } });
   }
 
@@ -964,7 +1021,7 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
     for (const [fn, rec] of Object.entries(byFn))
       for (const x of rec.rises ?? []) {
         const at = Date.parse(x.at);
-        if (!inWindow(at)) continue;
+        if (!inRec(at)) continue;
         push({ key: `team:${T.pubId(companyId)}:${fn}:${x.at.slice(0, 10)}`, kind: "team-build", at: new Date(at).toISOString(), atMs: at, happened: x.at.slice(0, 10), companyId, engagementId: null, fn, title: null, team: { from: x.from, to: x.to } });
       }
   }
@@ -977,7 +1034,7 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
     for (let i = 1; i < h.length; i++) {
       const at = Date.parse(h[i].at);
       const [from, to] = [h[i - 1].band, h[i].band];
-      if (!inWindow(at) || !HEADCOUNT_PRIORS[to] || SIZE_BANDS.indexOf(from) < 0 || SIZE_BANDS.indexOf(to) <= SIZE_BANDS.indexOf(from)) continue;
+      if (!inRec(at) || !HEADCOUNT_PRIORS[to] || SIZE_BANDS.indexOf(from) < 0 || SIZE_BANDS.indexOf(to) <= SIZE_BANDS.indexOf(from)) continue;
       push({ key: `size:${T.pubId(companyId)}:${to}:${h[i].at.slice(0, 10)}`, kind: "headcount", at: new Date(at).toISOString(), atMs: at, happened: h[i].at.slice(0, 10), companyId, engagementId: null, fn: null, title: null, size: { from, to } });
     }
   }
@@ -1009,7 +1066,7 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
       // Counted per portfolio company too: a firm lists hundreds, each read with the company's sales seats.
       if ((++step & STEP_EVERY) === 0) yield;
       const at = Date.parse(c.firstSeen);
-      if (!inWindow(at) || !isNewHolding(c, nowMs) || !g.companies.has(c.companyId)) continue;
+      if (!inRec(at) || !isNewHolding(c, nowMs) || !g.companies.has(c.companyId)) continue;
       const day = newsDay(c);
       const sales = salesNow(c.companyId);
       const base = { firmId: f.id, firm: f.name, day, ...(c.deal ? { deal: c.deal } : {}), ...(c.stake ? { stake: c.stake } : {}) };
@@ -1028,7 +1085,7 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
     if ((++step & STEP_EVERY) === 0) yield;
     for (const x of gapsAt(r, s, companyId, nowMs)) {
       const at = Date.parse(x.at);
-      if (!inWindow(at)) continue;
+      if (!inRec(at)) continue;
       // A gap is a state: dated by the day its leader left where Merlin saw that, else "Ongoing" (never the day the page was read).
       push({ key: x.key, kind: "gap", at: new Date(at).toISOString(), atMs: at, ...gapDate(r.history, companyId, x.fn, nowMs), companyId, engagementId: null, fn: x.fn, title: null });
     }
@@ -1038,7 +1095,7 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
   // 13. The first wave (lib/radar/wave1.ts): each finding once, in the window Merlin first saw it.
   for (const f of r.waveOf()) {
     if ((++step & STEP_EVERY) === 0) yield;
-    if (f.stateOnly || !inWindow(f.atMs)) continue;
+    if (f.stateOnly || !inRec(f.atMs)) continue;
     push({ key: f.key, kind: f.kind, at: new Date(f.atMs).toISOString(), atMs: f.atMs, happened: f.happened, companyId: f.companyId, engagementId: null, fn: f.fn, title: f.title, w: f.w, ...(f.onlyFor ? { onlyFor: f.onlyFor } : {}), ...(f.notFor ? { notFor: f.notFor } : {}) });
   }
 
@@ -1046,7 +1103,7 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
   // 14. People moves (RN_PEOPLE_MOVES=1, lib/people/moves.ts): someone the member worked with at a seat is at a new company. Theirs alone.
   if (peopleMovesEnabled())
     for (const f of yield* peopleMoveFindingsSteps(seed, s, nowMs, r.firms)) {
-      if (!inWindow(f.atMs)) continue;
+      if (!inRec(f.atMs)) continue;
       push({ key: f.key, kind: "people-move", at: new Date(f.atMs).toISOString(), atMs: f.atMs, happened: f.happened, companyId: f.companyId, engagementId: null, fn: null, title: f.title, w: f.w, onlyFor: f.onlyFor });
     }
 
@@ -1094,8 +1151,13 @@ function* openRolesSteps(r: TableRead, s: State, nowMs: number): Generator<void,
  * in a function whose seat there was just filled (lib/radar dayRows, for rows kept before).
  */
 export function recentFills(seed: Seed, s: State, nowMs: number): Map<string, { fn: string; ym: string }[]> {
-  return passKept(seed, s, nowMs, "fills", () => runSync(recentFillsSteps(seed, s, nowMs)));
+  const asOf = asOfOf(nowMs);
+  return passKept(seed, s, asOf, "fills", () => runSync(recentFillsSteps(seed, s, asOf)));
 }
+const recentFillsSliced = (seed: Seed, s: State, nowMs: number) => {
+  const asOf = asOfOf(nowMs);
+  return passKeptSliced(seed, s, asOf, "fills", () => recentFillsSteps(seed, s, asOf));
+};
 function* recentFillsSteps(seed: Seed, s: State, nowMs: number): Generator<void, Map<string, { fn: string; ym: string }[]>> {
   let step = 0;
   stepAt("read");
@@ -1124,11 +1186,13 @@ function* recentFillsSteps(seed: Seed, s: State, nowMs: number): Generator<void,
  * gap): never "new this week" for being true today.
  */
 export function standingSignals(seed: Seed, s: State, nowMs: number): RawSignal[] {
-  return passKept(seed, s, nowMs, "standing", () => runSync(standingSteps(seed, s, nowMs)));
+  const asOf = asOfOf(nowMs);
+  return passKept(seed, s, asOf, "standing", () => runSync(standingSteps(seed, s, asOf)));
 }
-/** standingSignals in steps (lib/radar/steps.ts). */
+/** standingSignals in steps (lib/radar/steps.ts). As of the hour (asOfOf), as the shared events pass. */
 export function standingSignalsSliced(seed: Seed, s: State, nowMs: number): Promise<RawSignal[]> {
-  return passKeptSliced(seed, s, nowMs, "standing", () => standingSteps(seed, s, nowMs));
+  const asOf = asOfOf(nowMs);
+  return passKeptSliced(seed, s, asOf, "standing", () => standingSteps(seed, s, asOf));
 }
 function* standingSteps(seed: Seed, s: State, nowMs: number): Generator<void, RawSignal[]> {
   let step = 0;
@@ -1218,10 +1282,14 @@ export function recordHeadcount(d: State, seed: Seed, nowIso: string): number {
  * own day in the key and on the row; an unknown key keeps its row's date).
  */
 export function signalDates(seed: Seed, s: State, nowMs: number): (key: string) => { a?: string; o?: 1 } | null {
-  return passKept(seed, s, nowMs, "dates", () => runSync(signalDatesSteps(seed, s, nowMs)));
+  const asOf = asOfOf(nowMs);
+  return passKept(seed, s, asOf, "dates", () => runSync(signalDatesSteps(seed, s, asOf)));
 }
 /** signalDates kept in steps first (warmPasses): Crystal Ball's days read it. */
-const signalDatesSliced = (seed: Seed, s: State, nowMs: number) => passKeptSliced(seed, s, nowMs, "dates", () => signalDatesSteps(seed, s, nowMs));
+const signalDatesSliced = (seed: Seed, s: State, nowMs: number) => {
+  const asOf = asOfOf(nowMs);
+  return passKeptSliced(seed, s, asOf, "dates", () => signalDatesSteps(seed, s, asOf));
+};
 function* signalDatesSteps(seed: Seed, s: State, nowMs: number): Generator<void, (key: string) => { a?: string; o?: 1 } | null> {
   let step = 0;
   stepAt("dates");
