@@ -15,6 +15,7 @@
 #   SKIP_SUITES=<list>   suites not to run, one "name|reason" a line: each is listed as skipped with its reason
 #   ONLY_SUITES=<names>  run only these suites (space or comma separated); every other one is listed as skipped,
 #                        with ONLY_WHY as its reason
+#   LIST_SUITES=1        print every suite's name, in order, and run nothing (scripts/ci-shards.mjs deals them out to CI's jobs)
 #   MOCK_BASE=<port>     the journeys', personas' and first-run walks' fakes listen on MOCK_BASE, +1 and +2
 #                        (default PORT+50), so a run can keep every port in a narrow range
 #   SUITE_TIMEOUT=<secs> stop a suite that runs longer (it fails)
@@ -35,17 +36,19 @@ export RN_ULTRA="${RN_ULTRA-on}" RN_PROPOSALS="${RN_PROPOSALS-on}" RN_CONTRACTS_
 # The servers are started with these as RN_SUPPORT_EMAIL and RN_INTRO_EMAIL, and the checks expect them in View.contact.
 SUPPORT_EMAIL="support-qa@example.com"
 INTRO_EMAIL="intro-qa@example.com"
-if [ -n "${LOG_DIR:-}" ]; then
+if [ -n "${LIST_SUITES:-}" ]; then
+  TMP=/dev/null
+elif [ -n "${LOG_DIR:-}" ]; then
   TMP="$LOG_DIR"
   mkdir -p "$TMP"
 else
   TMP="$(mktemp -d)"
 fi
-: > "$TMP/results.tsv"
+[ -n "${LIST_SUITES:-}" ] || : > "$TMP/results.tsv"
 fails=0
 T0=$(date +%s%N)
 
-if [ ! -f .next/BUILD_ID ]; then
+if [ -z "${LIST_SUITES:-}" ] && [ ! -f .next/BUILD_ID ]; then
   echo "Build first: npm run build"
   exit 1
 fi
@@ -122,6 +125,14 @@ serve() {
   wait "$pid" 2> /dev/null
   rm -rf "$TMP/data-$name"
 }
+
+# LIST_SUITES: each suite says its name; the lines below that make their files do nothing.
+if [ -n "${LIST_SUITES:-}" ]; then
+  run() { printf '%s\n' "$1"; }
+  serve() { printf '%s\n' "$1"; }
+  node() { :; }
+  cp() { :; }
+fi
 
 # The critical paths first, so a broken core path fails the run fast (scripts/test-critical.mts): sign up, connect Google, open a company on Free, the trial and Pro, find an email (Clay and Google), draft and mark sent, pay and change plan, fix a fact, through the real API on its own server with fake Stripe, Google and Clay on 127.0.0.1; then Home and a company page in Chromium at 1440 and as an iPhone 13, with no console error and no 5xx.
 run critical env CRIT_PORT="$PORT" npx tsx scripts/test-critical.mts
@@ -578,6 +589,8 @@ run robust env ROBUST_PORT="$PORT" npx tsx scripts/test-robust.mts
 run burst env BURST_PORT="$PORT" npx tsx scripts/test-load-burst.mts
 # Batched state writes (lib/stateWrite.ts): partial and failed writev, a changed piece re-encoded, a UTF-8 split boundary, and a durable save read back by a new process. In process, made-up world.
 run statewrite npx tsx scripts/test-state-write.mts
+# Warm paths hold no more the longer the server runs (scripts/test-warm-memory.mts, lib/nearMemo.ts): 100 saves with the same 20 members reading, the old states still held a handful and the heap level. In process, made-up world.
+run warm-memory npx tsx scripts/test-warm-memory.mts
 # Crystal Ball days and Google companies kept across writes they never read (scripts/test-crystal-carry.mts, lib/radar/bucket.ts): they read no part named blind, a carried answer is byte-identical to one worked out anew after a follow, a credit, a visit or a sign-in, a profile or company fact works them out again, each member's window, and the seat index equals the scan. In process, made-up world.
 run crystalcarry npx tsx scripts/test-crystal-carry.mts
 run crystalcarryprod npx tsx scripts/test-crystal-carry-prod.mts
@@ -887,6 +900,11 @@ run db-reads env READS_PORT="$PORT" npx tsx scripts/test-db-reads.mts
 
 run load env LOAD_PORT="$PORT" LOAD_MEMBERS=20 LOAD_SECONDS=20 LOAD_BUDGET=1 node scripts/test-load.mjs
 
+# CI's jobs together run every suite above exactly once (scripts/test-ci-shards.mjs, scripts/ci-shards.mjs, .github/workflows/ci.yml): no
+# suite dropped or run twice, and the job "test" fails when one is missing, skipped, failed or never reported.
+run ci-shards node scripts/test-ci-shards.mjs
+
+[ -n "${LIST_SUITES:-}" ] && exit 0
 echo
 SECS=$((($(date +%s%N) - T0) / 1000000000))
 SUMMARY="$(node scripts/test-summary.mjs "$TMP" "$SECS" 2> /dev/null || echo '{"error":"scripts/test-summary.mjs failed"}')"
