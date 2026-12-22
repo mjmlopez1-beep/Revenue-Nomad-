@@ -62,6 +62,13 @@ export interface MemberList {
   warmBy: ReadonlyMap<string, WarmRow>;
   lists: Record<TabK, Uint32Array>;
   hiddenN: number;
+  /** What the marks read beside the records, as given: the next list of the same asks only about the records that changed. */
+  saved: readonly string[];
+  hidden: readonly string[];
+  own: ReadonlySet<string>;
+  /** Raised lately and new here, for the quick filters: a bit each, worked out when first asked. */
+  late?: Uint8Array;
+  lateAt?: number;
   /** Each company's words, in this order, once somebody searched. */
   words?: string[];
 }
@@ -119,15 +126,82 @@ function roleOf(i: CoInfo, fn: string | null, hour: number): Role {
 /* ---------- a member's marks and lists ---------- */
 const sorted = (xs: number[], by: (a: number, b: number) => number): Uint32Array => Uint32Array.from(xs.sort((a, b) => by(a, b) || a - b));
 
+const sameIds = (a: readonly string[], b: readonly string[]) => a === b || (a.length === b.length && a.every((x, i) => x === b[i]));
+const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a === b || (a.size === b.size && [...a].every((x) => b.has(x)));
+/** More changed records than this are asked about with all the others. */
+const FEW = 400;
+
 /** The member's lists on this view of theirs. `was`: the ones before, whose unchanged companies are not asked again. */
 export function memberList(companies: readonly CompanyRec[], me: Me, x: ListInput, was: MemberList | null, nowMs = Date.now()): MemberList {
   const n = companies.length;
   const key = practiceKey(me);
   const hour = Math.floor(nowMs / 3_600_000);
+  const saved = me.ui3Saved ?? [];
+  const hidden = me.ui3Hidden ?? [];
+  const same = was && was.key === key && was.hour === hour ? was : null;
+  const fits = fitsOf(me);
+  const fn = me.function ?? null;
+  const counted = countedFn(fn);
+  const clients = new Set((me.clients ?? []).map((c) => c.id));
+  const hasIcp = !icpEmpty(me.icp);
+  /** The order, and what a record says to this member (FROM_RECORD). */
+  const read = (c: CompanyRec, i: CoInfo): [order: number, marks: number] => {
+    let m = 0;
+    const f = factId(c);
+    let p = fits.get(f);
+    if (!p) {
+      const pf = practiceFit(me.icp, coFitFacts(c));
+      fits.set(f, (p = { order: fitOrder(pf), good: isGoodFit({ band: pf.band, client: null }), match: hasIcp && icpMatch(me.icp, c) === "match", hiring: hiringFit(me.icp, coFitFacts(c)) === "fit" }));
+    }
+    const client = clients.has(c.id);
+    if (client) m |= CLIENT;
+    else if (p.good) m |= GOOD;
+    if (p.match && !isFirm(c)) m |= FITS;
+    const r = roleOf(i, fn, hour);
+    if (r.mine !== null) {
+      m |= ROLE;
+      // The one test of "hiring for the member" (lib/countRules.ts hiringNowTest), in its two parts: the role's only where there is one to ask about.
+      if (p.hiring && (!counted || r.mine) && !isFirm(c) && hiringRole(i, me)) m |= HIRE;
+    }
+    return [client ? -1 : p.order, m];
+  };
+
+  // Only some records are others, each in its place, and all else is as it was: those are asked about alone.
+  if (same && same.companies.length === n && same.x.counts === x.counts && same.x.warm === x.warm && same.x.lockedAt === x.lockedAt && sameSet(same.x.inPipe, x.inPipe) && sameSet(same.x.open, x.open) && sameIds(same.saved, saved) && sameIds(same.hidden, hidden)) {
+    const moved: number[] = [];
+    let few = true;
+    for (let k = 0; k < n && few; k++) if (companies[k] !== same.companies[k]) few = moved.push(k) <= FEW && companies[k].id === same.companies[k].id;
+    if (few) {
+      const infos = deriveAll(moved.map((k) => companies[k]));
+      const before = deriveAll(moved.map((k) => same.companies[k]));
+      const order = same.order.slice();
+      const marks = same.marks.slice();
+      let stands = true;
+      for (let j = 0; j < moved.length && stands; j++) {
+        const k = moved[j];
+        const c = companies[k];
+        const [o, r] = read(c, infos[j]);
+        let m = (marks[k] & ~(FROM_RECORD | FOLLOWED | LOCKED_WAY)) | r;
+        if (c.following) m |= FOLLOWED;
+        if (x.lockedAt && c.hidden && x.lockedAt.includes(c.id)) m |= LOCKED_WAY;
+        // One that would move in a list, or a seat of the member's own that came or went: every list is made again below.
+        stands = o === order[k] && m === marks[k] && c.name === same.companies[k].name && isYours(infos[j]) === isYours(before[j]);
+      }
+      if (stands) {
+        const next: MemberList = { ...same, companies, x, saved, hidden, order, marks, words: undefined };
+        // The days' bits of the others hold for a minute more; past it they are read again with the clock.
+        if (same.late && nowMs - (same.lateAt ?? 0) < LATE_MS && nowMs >= (same.lateAt ?? 0)) {
+          next.late = same.late.slice();
+          moved.forEach((k, j) => (next.late![k] = lateBits(companies[k], infos[j], marks[k], fn, hour, nowMs)));
+        } else next.late = undefined;
+        return next;
+      }
+    }
+  }
+
   const order = new Int32Array(n);
   const marks = new Uint16Array(n);
   const infos = deriveAll(companies as CompanyRec[]);
-  const same = was && was.key === key && was.hour === hour ? was : null;
   /** Where each record was before, worked out only when some moved. */
   let at: Map<CompanyRec, number> | null = null;
   const before = (k: number): number => {
@@ -136,14 +210,9 @@ export function memberList(companies: readonly CompanyRec[], me: Me, x: ListInpu
     at ??= new Map(same.companies.map((c, j) => [c, j]));
     return at.get(companies[k]) ?? -1;
   };
-  const fits = fitsOf(me);
-  const fn = me.function ?? null;
-  const counted = countedFn(fn);
-  const clients = new Set((me.clients ?? []).map((c) => c.id));
   const own = ownCompanyIds({ clients: me.clients, yours: yoursOf(infos) });
-  const hasIcp = !icpEmpty(me.icp);
-  const saved = new Set(me.ui3Saved ?? []);
-  const hidden = new Set(me.ui3Hidden ?? []);
+  const savedSet = new Set(saved);
+  const hiddenSet = new Set(hidden);
   const warmBy = new Map((x.warm ?? []).map((r) => [r.id, r]));
   const lockedAt = new Set(x.lockedAt ?? []);
   let hiddenN = 0;
@@ -156,34 +225,15 @@ export function memberList(companies: readonly CompanyRec[], me: Me, x: ListInpu
     if (j >= 0) {
       order[k] = same!.order[j];
       m = same!.marks[j] & FROM_RECORD;
-    } else {
-      m = 0;
-      const f = factId(c);
-      let p = fits.get(f);
-      if (!p) {
-        const pf = practiceFit(me.icp, coFitFacts(c));
-        fits.set(f, (p = { order: fitOrder(pf), good: isGoodFit({ band: pf.band, client: null }), match: hasIcp && icpMatch(me.icp, c) === "match", hiring: hiringFit(me.icp, coFitFacts(c)) === "fit" }));
-      }
-      const client = clients.has(c.id);
-      order[k] = client ? -1 : p.order;
-      if (client) m |= CLIENT;
-      else if (p.good) m |= GOOD;
-      if (p.match && !isFirm(c)) m |= FITS;
-      const r = roleOf(infos[k], fn, hour);
-      if (r.mine !== null) {
-        m |= ROLE;
-        // The one test of "hiring for the member" (lib/countRules.ts hiringNowTest), in its two parts: the role's only where there is one to ask about.
-        if (p.hiring && (!counted || r.mine) && !isFirm(c) && hiringRole(infos[k], me)) m |= HIRE;
-      }
-    }
+    } else [order[k], m] = read(c, infos[k]);
     const id = c.id;
     if (own.has(id)) m |= OWN;
     if (c.following) m |= FOLLOWED;
-    if (hidden.has(id)) {
+    if (hiddenSet.has(id)) {
       m |= HIDDEN;
       hiddenN++;
     }
-    if (saved.has(id)) m |= SAVED;
+    if (savedSet.has(id)) m |= SAVED;
     if (x.open.has(id)) m |= OPEN;
     if (x.counts && x.counts[id]?.n) m |= WAYS;
     if (warmBy.size && isWarm(warmBy.get(id))) m |= WARM;
@@ -191,7 +241,7 @@ export function memberList(companies: readonly CompanyRec[], me: Me, x: ListInpu
     marks[k] = m;
     if (unmoved && (m !== same!.marks[k] || order[k] !== same!.order[k] || (c !== same!.companies[k] && c.name !== same!.companies[k].name))) unmoved = false;
   }
-  if (unmoved) return { key, hour, companies, order, marks, x, warmBy, hiddenN, lists: same!.lists };
+  if (unmoved) return { key, hour, companies, order, marks, x, warmBy, hiddenN, saved, hidden, own, lists: same!.lists };
   const rank = rankOf(companies);
   const all: number[] = [];
   const opps: number[] = [];
@@ -206,7 +256,7 @@ export function memberList(companies: readonly CompanyRec[], me: Me, x: ListInpu
   }
   const ways = (k: number) => (marks[k] & WAYS ? x.counts![companies[k].id].n : 0);
   return {
-    key, hour, companies, order, marks, x, warmBy, hiddenN,
+    key, hour, companies, order, marks, x, warmBy, hiddenN, saved, hidden, own,
     lists: {
       all: sorted(all, (a, b) => order[b] - order[a] || (marks[b] & ROLE) - (marks[a] & ROLE) || rank[a] - rank[b]),
       opps: sorted(opps, (a, b) => order[b] - order[a] || (marks[b] & HIRE) - (marks[a] & HIRE) || ways(b) - ways(a) || rank[a] - rank[b]),
@@ -217,24 +267,44 @@ export function memberList(companies: readonly CompanyRec[], me: Me, x: ListInpu
 }
 /** The companies with a seat of the member's own on them, kept with the record's info. */
 const yours = new WeakMap<CoInfo, boolean>();
-function yoursOf(infos: readonly CoInfo[]): string[] {
-  const out: string[] = [];
-  for (const i of infos) {
-    let y = yours.get(i);
-    if (y === undefined) yours.set(i, (y = i.engs.some((e) => e.yours)));
-    if (y) out.push(i.c.id);
-  }
-  return out;
+function isYours(i: CoInfo): boolean {
+  let y = yours.get(i);
+  if (y === undefined) yours.set(i, (y = i.engs.some((e) => e.yours)));
+  return y;
 }
+const yoursOf = (infos: readonly CoInfo[]): string[] => infos.filter(isYours).map((i) => i.c.id);
 /** Hiring for the member's expertise, never at a company of their own (targetsModel baseRows): HIRE alone is the record's. */
 const hires = (m: number) => !!(m & HIRE) && !(m & OWN);
 /** targetsModel.ts TAB_HAS, on the marks. */
 const isOpp = (m: number) => !(m & (HIDDEN | CLIENT | OWN)) && (!!(m & HIRE) || (!!(m & GOOD) && !!(m & (WAYS | WARM | LOCKED_WAY))));
 const isSaved = (m: number) => !!(m & OPEN) || (!!(m & SAVED) && !(m & OWN));
 
+const NEW = 1;
+const RAISED12 = 2;
+const RAISED36 = 4;
+const LATE_MS = 60_000;
+/** What the quick filters read of a record's days (they move with the clock). */
+function lateBits(c: CompanyRec, i: CoInfo, m: number, fn: string | null, hour: number, nowMs: number): number {
+  let b = 0;
+  if (m & HIRE) {
+    const r = roleOf(i, fn, hour);
+    if (r.mine !== null && freshIso(r.since, nowMs)) b |= NEW;
+  }
+  if (c.funding) {
+    if (raisedWithin(c.funding, 12, nowMs)) b |= RAISED12;
+    if (raisedWithin(c.funding, 36, nowMs)) b |= RAISED36;
+  }
+  return b;
+}
+/** Every record's, once a list, on its first ask. */
+function lateOf(l: MemberList, fn: string | null, nowMs: number): Uint8Array {
+  if (l.late) return l.late;
+  const infos = deriveAll(l.companies as CompanyRec[]);
+  l.lateAt = nowMs;
+  return (l.late = Uint8Array.from(l.companies, (c, k) => lateBits(c, infos[k], l.marks[k], fn, l.hour, nowMs)));
+}
 /** targetsModel.ts QF_TESTS, on the marks. */
-function passes(l: MemberList, fn: string | null, k: number, qf: QF, nowMs: number): boolean {
-  const m = l.marks[k];
+function passes(m: number, late: number, qf: QF): boolean {
   switch (qf) {
     case "fit":
       return !!(m & GOOD);
@@ -242,15 +312,12 @@ function passes(l: MemberList, fn: string | null, k: number, qf: QF, nowMs: numb
       return hires(m);
     case "warm":
       return !!(m & (WARM | LOCKED_WAY));
-    case "new": {
-      if (!hires(m)) return false;
-      const r = roleOf(deriveAll([l.companies[k]])[0], fn, l.hour);
-      return r.mine !== null && freshIso(r.since, nowMs);
-    }
+    case "new":
+      return hires(m) && !!(late & NEW);
     case "raised12":
-      return raisedWithin(l.companies[k].funding, 12, nowMs);
+      return !!(late & RAISED12);
     case "raised36":
-      return raisedWithin(l.companies[k].funding, 36, nowMs);
+      return !!(late & RAISED36);
   }
 }
 const CHIPS: readonly QF[] = ["fit", "hiring", "warm", "new", "raised12", "raised36"];
@@ -274,9 +341,10 @@ export function listAsk(l: MemberList, me: Me, a: TargetsAsk, nowMs = Date.now()
     const text = (l.words ??= deriveAll(companies as CompanyRec[]).map(wordsOf));
     base = base.filter((k) => text[k].includes(a.q));
   }
-  const rows = a.qf ? base.filter((k) => passes(l, fn, k, a.qf!, nowMs)) : base;
+  const late = lateOf(l, fn, nowMs);
+  const rows = a.qf ? base.filter((k) => passes(marks[k], late[k], a.qf!)) : base;
   const qf = Object.fromEntries(CHIPS.map((c) => [c, 0])) as Record<QF, number>;
-  for (const k of base) for (const c of CHIPS) if (passes(l, fn, k, c, nowMs)) qf[c]++;
+  for (const c of CHIPS) for (const k of base) if (passes(marks[k], late[k], c)) qf[c]++;
   let ideal = 0;
   let fit = 0;
   let hiring = 0;

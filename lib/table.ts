@@ -3377,6 +3377,27 @@ export const quietParts = (): string[] => [...QUIET].sort();
 const quietWho = new Map<number, ReadonlySet<string> | null>();
 /** Quiet parts that no member's page reads whatever is in them: when jobs ran, what a sweep noted. Every other one is keyed by member. */
 const NOT_BY_MEMBER: ReadonlySet<string> = new Set(["rev", "alertWatch", "digest", "schedule", "signins", "signinWaits", "emailGrants", "jobRuns", "spend", "leadersRun", "leadersDaily", "ownSitesJob", "starterJob"]);
+/**
+ * A visit by somebody who has been here before (touch): when they were last seen, their networks and days here. Whether a member
+ * has ever signed in is all the graph, the indexes and any table read of `seen` and `ips` (signedIn, signedInSet), and nothing
+ * there reads `visitDays`, so all of them stand. A first visit changes that answer and is a change like any other.
+ * 2026-12-22: each member's first page in six hours had the whole table's passes worked out again, half a second each, and 25
+ * members back after a restart waited for all of them. scripts/test-viewparts.mts builds every table whole on both sides.
+ */
+const VISIT: ReadonlySet<string> = new Set(["seen", "ips", "visitDays"]);
+export const visitParts = (): string[] => [...VISIT].sort();
+function sameVisitors(a: State, b: State): boolean {
+  if (a.seen !== b.seen) {
+    for (const id in b.seen) if (!a.seen?.[id] !== !b.seen[id]) return false;
+    for (const id in a.seen) if (!a.seen[id] !== !b.seen?.[id]) return false;
+  }
+  if (a.ips !== b.ips) {
+    const was = a.ips ?? {};
+    const now = b.ips ?? {};
+    for (const id of new Set([...Object.keys(was), ...Object.keys(now)])) if (was[id] !== now[id] && !was[id]?.length !== !now[id]?.length && !(a.seen?.[id] && b.seen?.[id])) return false;
+  }
+  return true;
+}
 /** Quiet parts kept as one entry a member, under their id (State's types). Any other quiet part that changes counts as a change for everyone. */
 const BY_MEMBER_ID: ReadonlySet<string> = new Set(["follows", "visitDays", "firstOpen", "moves", "inbox", "alertLog"]);
 function noteQuiet(a: State, b: State, touched: ReadonlySet<string> | null, v: number): void {
@@ -3384,6 +3405,7 @@ function noteQuiet(a: State, b: State, touched: ReadonlySet<string> | null, v: n
   for (const k of touched ?? []) {
     if (!who) break;
     if (NOT_BY_MEMBER.has(k)) continue;
+    if (VISIT.has(k) && sameVisitors(a, b)) continue;
     const x = (a as unknown as Record<string, unknown>)[k] ?? {};
     const y = (b as unknown as Record<string, unknown>)[k] ?? {};
     if (!QUIET.has(k) || !BY_MEMBER_ID.has(k) || typeof x !== "object" || typeof y !== "object" || Array.isArray(x) || Array.isArray(y)) {
@@ -3413,7 +3435,7 @@ export function tableHolds(memberId: string, version: number): boolean {
 }
 function carryQuiet(seed: Seed, a: State, b: State, touched: ReadonlySet<string> | null): void {
   if (!touched || !touched.size) return;
-  for (const k of touched) if (!QUIET.has(k)) return;
+  for (const k of touched) if (!QUIET.has(k) && !(VISIT.has(k) && sameVisitors(a, b))) return;
   const hit = viewGraphs.get(b);
   if (!hit || hit.seed !== seed) return;
   const maps = [basicsKept, recordIndexes, memberIndexes, trustKept, tracksKept, exactSeats, marksKept, heldKept, scanCounts] as unknown as WeakMap<State, unknown>[];

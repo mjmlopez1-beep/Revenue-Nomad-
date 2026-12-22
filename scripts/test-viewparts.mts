@@ -538,6 +538,37 @@ async function main() {
     check(`after ${name} a kept table holds, and it is the table built anew`, t.stateVersion() > v && t.tableHolds(A, v) && (await text()) === was);
     check(`and so are Home, Today and Crystal Ball`, page.length > 200 && (await pages()) === page);
   }
+  {
+    // A visit by someone who has been here (lib/table.ts sameVisitors): every table, whole, is the one before, the visitor's own too.
+    const later = new Date(Date.now() + 5000).toISOString();
+    const visit = (who: string) => (s: S) => {
+      s.seen = { ...obj(s, "seen"), [who]: later };
+      s.ips = { ...obj(s, "ips"), [who]: ["aaaa000011112222"] };
+      s.visitDays = { ...obj(s, "visitDays"), [who]: { n: 12, last: later.slice(0, 10) } };
+    };
+    const members = [tokB, TOK.pro2, TOK.fre, TOK.hol];
+    const all = async () => JSON.stringify(await Promise.all(members.map(async (k) => ({ ...(await t.buildView(k, { fresh: true })), version: null }))));
+    const was = await all();
+    for (const [name, who] of [["somebody else's", B], ["the member's own", A]] as const) {
+      const v = t.stateVersion();
+      await mutate(visit(who));
+      check(`after ${name} visit again a kept table holds`, t.stateVersion() > v && t.tableHolds(A, v));
+      check(`and every member's table built whole is the one before it`, (await all()) === was);
+      await parity(`after ${name} visit again`, Object.values(TOK));
+    }
+    const v = t.stateVersion();
+    await mutate((s) => void (s.seen = { ...obj(s, "seen"), m_never: later }));
+    check("after somebody's first visit it does not", t.stateVersion() > v && !t.tableHolds(A, v));
+    const v2 = t.stateVersion();
+    await mutate((s) => void (s.ips = { ...obj(s, "ips"), m_never2: ["bbbb000011112222"] }));
+    check("nor after a first network with no visit on file", !t.tableHolds(A, v2));
+    const v3 = t.stateVersion();
+    await mutate((s) => void (s.seen = Object.fromEntries(Object.entries(obj(s, "seen")).filter(([k]) => k !== "m_never"))));
+    check("nor after a visit is taken off file", !t.tableHolds(A, v3));
+    const v4 = t.stateVersion();
+    await mutate((s) => (visit(B)(s), void (s.values = { ...obj(s, "values"), [`${co}.employees`]: { value: "51–200", by: B, at: later, status: "live" } })));
+    check("nor after a visit saved together with a fact", !t.tableHolds(A, v4));
+  }
   const loud: [string, (s: S) => void][] = [
     ["the member's own follow", (s) => void (s.follows = { ...obj(s, "follows"), [A]: [co] })],
     ["the member's own inbox", (s) => void (s.inbox = { ...obj(s, "inbox"), [A]: [] })],

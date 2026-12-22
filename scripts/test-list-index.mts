@@ -139,6 +139,38 @@ async function change(): Promise<void> {
   check(`${n} random asks over a changing table: the same rows in the same order, and the same counts`, !wrong.length, wrong.slice(0, 3));
 }
 
+/* ---------- a few records changed, one after another ---------- */
+{
+  // The index asks about the changed records alone when all else is as it was (memberList): the same as made from nothing.
+  const wrong: unknown[] = [];
+  let quick = 0;
+  let n = 0;
+  for (const m of W.ACTIVE.slice(0, 5)) {
+    let v = await T.buildView(m.token);
+    const me = someone(v.me!, v.companies);
+    const x = ways(v.companies);
+    let list = L.memberList(v.companies, me, x, null, now);
+    L.listAsk(list, me, TM.targetsAsk({ tab: "all" }), now);
+    for (let r = 0; r < 10; r++) {
+      await change();
+      v = await T.buildView(m.token);
+      // Its own record of a change too: a follow, a name nobody else has, funding.
+      const k = int(v.companies.length);
+      const companies = v.companies.map((c, j) => (j === k ? ({ ...c, ...pick([{ following: !c.following }, { hidden: !c.hidden }, { funding: undefined }, { name: "Aaa Moved" }, { engagements: [] }]) } as CompanyRec) : c));
+      const next = L.memberList(companies, me, { ...x, inPipe: new Set(x.inPipe), open: new Set(x.open) }, list, now);
+      if (next.lists === list.lists) quick++;
+      list = next;
+      const old = oldLists(PM.deriveAll(companies), me, x);
+      for (let a = 0; a < 6; a++) {
+        n++;
+        const d = differ(list, old, PM.deriveAll(companies), me, asks(), now);
+        if (d) wrong.push({ member: m.id, round: r, ...d });
+      }
+    }
+  }
+  check(`${n} asks as records change a few at a time (${quick} of 50 lists stood): the same as from nothing`, !wrong.length && quick > 5, wrong.slice(0, 3));
+}
+
 /* ---------- every field there is ---------- */
 {
   const m = W.ACTIVE[2];
@@ -279,7 +311,8 @@ async function change(): Promise<void> {
   // The ways in kept two minutes ago, and a change by somebody else since: a person who decides, at a company.
   TP.forgetTargets(m.id);
   await TP.targetsPage(m.token, all, 0, 50, Date.now());
-  for (let k = 0; k < 6; k++) await change();
+  const co = W.companies[7].id;
+  await tables.mutate((s) => void (s.values[`${co}.industry`] = { value: "Fintech", by: W.WRITER.id, at: new Date().toISOString(), status: "live" } as never));
   off = 120_000;
   const visit = Date.now();
   const first = (await TP.targetsPage(m.token, all, 0, 50, Date.now()))!;
