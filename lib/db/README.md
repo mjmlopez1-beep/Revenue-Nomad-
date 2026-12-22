@@ -54,6 +54,26 @@ The mirror never runs in the worker process (`RN_ROLE=worker`) or during `next b
 - `/api/health` is untouched and never waits on Postgres.
 - Migrations (`lib/db/migrate.ts`): `schema_migrations`, applied once under an advisory lock, every statement idempotent.
 
+## The guard (`lib/db/guard.ts`)
+
+A start makes Postgres match the JSON file, so a lost volume, half a file or an older backup would delete the newer copy.
+The mirror refuses such a pass whole, whatever flags are on: nothing is deleted or written, one line says so with counts, `GET
+/api/admin/db-mirror` shows `refusing`, and a restart keeps refusing (`mirror_meta.hold`). Requests and the JSON file go on.
+
+| Refused | When |
+| --- | --- |
+| The state came from a backup, or began with no file | Postgres holds any row it does not |
+| A key collection (companies, seats, people, members, facts, unlocks, ledger, profiles, pipeline, ...) | over 5% and over 10 rows missing, or all of 3 or more |
+| Members with a plan | more than 2 gone, deleted accounts aside |
+| A key singleton (billing, closures, connections, ...) | gone |
+| Everything together | over 2% and over 100 rows missing |
+| A running process's commit | half of everything, or a key collection of 100 rows emptied |
+
+The most a start ever removed on purpose was 5 rows of 58,545, so these are far from normal and still catch half a file.
+It ends when a start finds a file that has the rows, or an admin sends `{ "op": "confirm", "rows": N }` with the very count
+`refusing` names. A confirmed loss goes to `replaced_rows` for 30 days. A row a later commit removes, a fact taken down and
+every trace of a deleted account leave `replaced_rows` in the same transaction.
+
 ## Rows
 
 Every table has `id text`, `doc jsonb` (the record as JSON), `hash` (sha1 of the record's JSON, the diff key),

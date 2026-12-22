@@ -257,8 +257,15 @@ export function schemaReads(): string[] {
     `ALTER TABLE ledger ADD COLUMN IF NOT EXISTS delta numeric GENERATED ALWAYS AS (CASE WHEN jsonb_typeof(doc->'delta') = 'number' THEN (doc->>'delta')::numeric END) STORED`,
     `CREATE INDEX IF NOT EXISTS ledger_balance_idx ON ledger (member_id) INCLUDE (delta) WHERE member_id IS NOT NULL`,
     ...["unlocks", "verifications"].flatMap((t) => [`ALTER INDEX ${t}_doc_gin SET (fastupdate = off)`, `SELECT gin_clean_pending_list('${t}_doc_gin')`]),
+    ...replacedSchema(),
+    ...["companies", "seats", "people", "facts", "ledger", "conversations"].map((t) => `UPDATE ${t} SET hash = '' WHERE doc ? '$json' AND NOT doc ?| array['a', 'by', 'memberId']`),
+  ];
+}
+
+/** What a start or a confirmed loss takes away, as it was (lib/db/mirror.ts keepReplaced). */
+export function replacedSchema(): string[] {
+  return [
     `CREATE TABLE IF NOT EXISTS replaced_rows (seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, version bigint NOT NULL, collection text NOT NULL, id text NOT NULL, doc jsonb NOT NULL, at timestamptz NOT NULL DEFAULT now())`,
     `CREATE INDEX IF NOT EXISTS replaced_rows_at_idx ON replaced_rows (at)`,
-    ...["companies", "seats", "people", "facts", "ledger", "conversations"].map((t) => `UPDATE ${t} SET hash = '' WHERE doc ? '$json' AND NOT doc ?| array['a', 'by', 'memberId']`),
   ];
 }

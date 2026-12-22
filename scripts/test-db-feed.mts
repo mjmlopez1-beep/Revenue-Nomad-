@@ -349,11 +349,17 @@ async function feed() {
   f = (await F.changesSince(before))!;
   check("a restart from an older file (a crash lost a change): the row put back is named, and the change after the load too", !!f.changed.get("follows") && f.changed.get("seen")?.ids?.join() === "mem_f9" && (await mirror.checkNow()).match, [...f.changed.keys()]);
 
-  // The volume lost: the server starts empty, and Postgres is made to match. What it held is kept.
+  // The volume lost: the server starts empty. The guard refuses (scripts/test-db-guard.mts); once confirmed, what Postgres held is kept.
   const full = s;
   const heldRows = Number((await one("SELECT (SELECT count(*) FROM facts) + (SELECT count(*) FROM ledger) + (SELECT count(*) FROM follows) AS n")).n);
   before = await top();
-  await restart({ ledger: [], values: {} });
+  mirror = (await import(`../lib/db/mirror.ts?boot=${process.pid}-${++boots}`)) as typeof mirror0;
+  V.forgetVersions();
+  s = { ledger: [], values: {} };
+  V.numberState(s);
+  mirror.noteLoaded(s, "new");
+  await until(() => !!mirror.mirrorStatus().refusing, 20_000);
+  await mirror.confirmHold(mirror.mirrorStatus().refusing!.missing);
   const keptRows = Number((await one("SELECT count(*) AS n FROM replaced_rows WHERE version > $1 AND collection IN ('values', 'ledger', 'follows')", [before])).n);
   const oneKept = (await one("SELECT doc FROM replaced_rows WHERE version > $1 AND collection = 'follows' AND id = $2", [before, Object.keys(full.follows)[0]]))?.doc;
   check("a start on an empty volume: every row Postgres held is kept aside as it was", heldRows > 50 && keptRows === heldRows && JSON.stringify(oneKept) === JSON.stringify(Object.values(full.follows)[0]) && (await one("SELECT count(*)::int AS n FROM ledger")).n === 0, { heldRows, keptRows });
@@ -382,7 +388,7 @@ async function feed() {
 
   // A full resync cut off half way: its rows stay, no version is held, and the next one still names them.
   before = await top();
-  const many = { ...s, ledger: Array.from({ length: 12_000 }, (_, i) => ({ memberId: M[i % 12], delta: 1, reason: "fill", ref: `big${i}`, at: at(i) })) };
+  const many = { ...s, ledger: [...s.ledger, ...Array.from({ length: 12_000 }, (_, i) => ({ memberId: M[i % 12], delta: 1, reason: "fill", ref: `big${i}`, at: at(i) }))] };
   const lock = new pg.Client({ connectionString: urlOf(DBS[0]) });
   await lock.connect();
   await lock.query("BEGIN");

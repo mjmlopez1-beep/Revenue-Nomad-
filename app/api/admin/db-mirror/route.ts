@@ -6,6 +6,8 @@
  * POST { op: "check" }    run the match check now (after the mirror has caught up) and answer with its result
  * POST { op: "resync" }   a full resync now, then the match check
  *
+ * POST { op: "confirm", rows: N }   the guard refuses to delete N rows (GET `refusing`, lib/db/guard.ts): delete them, on purpose
+ *
  * With the mirror off (RN_DB_MIRROR unset or no DATABASE_URL) it answers { on: false } and touches nothing.
  */
 import { NextRequest, NextResponse } from "next/server";
@@ -46,15 +48,16 @@ export const POST = guarded(async (req: NextRequest) => {
   const a = await admin(req);
   if (a instanceof Response) return a;
   if (limited(`dbmirror-run:${a.token}`, 60, 60 * 60_000)) return fail("That's 60 in an hour, which is the limit. Try again later.", 429);
-  const body = (await req.json().catch(() => null)) as { op?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { op?: unknown; rows?: unknown } | null;
   const op = body?.op;
-  if (op !== "check" && op !== "resync") return fail('Send { "op": "check" } or { "op": "resync" }.');
+  if (op !== "check" && op !== "resync" && op !== "confirm") return fail('Send { "op": "check" }, { "op": "resync" } or { "op": "confirm", "rows": N }.');
   const m = await mirrorModule();
   if (!m) return NextResponse.json({ on: false }, { headers: NO_STORE });
   try {
-    const result = op === "check" ? await m.checkNow() : await m.resyncNow();
+    const result = op === "check" ? await m.checkNow() : op === "confirm" ? await m.confirmHold(body?.rows) : await m.resyncNow();
     return NextResponse.json({ on: true, result, status: m.mirrorStatus() }, { headers: NO_STORE });
   } catch (e) {
+    if (e instanceof m.Held) return NextResponse.json({ on: true, error: e.message, status: m.mirrorStatus() }, { status: 409, headers: NO_STORE });
     return NextResponse.json({ on: true, error: e instanceof Error && e.message.startsWith("The mirror") ? e.message : "The check could not run: Postgres did not answer.", status: m.mirrorStatus() }, { status: 503, headers: NO_STORE });
   }
 });

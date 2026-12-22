@@ -21,10 +21,11 @@ import { getPool } from "./pool";
 import { migrate } from "./migrate";
 import { feedOn, mirrorTiming } from "./env";
 import { EVERYTHING, NAMED_ROWS, touchedOf, type Touched } from "./affects";
+import { commitHold, holdLine, lostIn, startHold, type Hold, type Lost, type Origin } from "./guard";
 import { numberState, raiseVersion, versionOf } from "./version";
 import { renumbered } from "../data/own";
 import {
-  KV, KV_TABLE, SET_HASH_SQL, SHARED_TABLE, TARGETS, fits, kvRows, rowsOf, setHash, storable,
+  KV, KV_TABLE, SET_HASH_SQL, replacedSchema, SHARED_TABLE, TARGETS, fits, kvRows, rowsOf, setHash, storable,
   type HashCache, type RowVal, type Target,
 } from "./collections";
 
@@ -83,7 +84,12 @@ let snap = new Map<string, Snap>();
 let cache: HashCache = new WeakMap();
 let ready = false;
 let needFull = true;
-let fullWhy: "start" | "behind" | "repair" | "asked" | "another writer" = "start";
+/** The guard refused to delete (lib/db/guard.ts): nothing is written until an admin confirms (confirmHold) or a start finds the right file. */
+let hold: Hold | null = null;
+let holdSaidAt = 0;
+let confirmed = false;
+let origin: Origin = "file";
+let fullWhy: "start" | "behind" | "repair" | "asked" | "another writer" | "confirmed" = "start";
 let running = false;
 let waitTimer: ReturnType<typeof setTimeout> | null = null;
 let started = false;
@@ -93,7 +99,7 @@ let loggedFailAt = 0;
 let lastError = "";
 let backoff = 0;
 let lastCheck: CheckResult | null = null;
-type Task = { kind: "check" | "resync"; resolve: (v: CheckResult) => void; reject: (e: unknown) => void };
+type Task = { kind: "check" | "resync" | "confirm"; resolve: (v: CheckResult) => void; reject: (e: unknown) => void };
 const tasks: Task[] = [];
 const stats = {
   noted: 0,
@@ -136,8 +142,11 @@ async function tick() {
 /* ---------- entry points ---------- */
 
 /** The state lib/table.ts loaded from the JSON file (lib/db/hook.ts mirrorLoaded): the start-up sync compares this one. */
-export function noteLoaded(s: object): void {
-  if (!mirrored) loaded = s as State;
+export function noteLoaded(s: object, from: Origin = "file"): void {
+  if (!mirrored) {
+    loaded = s as State;
+    origin = from;
+  }
   noteState(s);
 }
 
@@ -179,6 +188,18 @@ export function checkNow(timeoutMs = 60_000): Promise<CheckResult> {
 export function resyncNow(timeoutMs = 120_000): Promise<CheckResult> {
   return withTimeout(queue("resync"), timeoutMs);
 }
+/** Held for an admin to confirm. */
+export class Held extends Error {}
+/**
+ * An admin confirms the loss the guard is holding: Postgres is made to match the state, and what it held goes to
+ * replaced_rows for 30 days. `rows` must be the number of rows the hold names, so nobody confirms another loss than the one
+ * they read.
+ */
+export function confirmHold(rows: unknown, timeoutMs = 120_000): Promise<CheckResult> {
+  if (!hold) return Promise.reject(new Held("The mirror is not holding anything back."));
+  if (rows !== hold.missing) return Promise.reject(new Held(`Send the number of rows this deletes from Postgres: ${hold.missing}.`));
+  return withTimeout(queue("confirm"), timeoutMs);
+}
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([p, new Promise<T>((_, rej) => (timer = setTimeout(() => rej(new Error("The mirror did not answer in time (Postgres unreachable, or a backfill under way).")), ms)))]).finally(() => clearTimeout(timer));
@@ -189,7 +210,8 @@ export const heldVersion = () => held;
 /** True once Postgres holds `version` or a later one; false when it has not within `ms`. */
 export function whenHeld(version: number, ms: number): Promise<boolean> {
   if (held >= version) return Promise.resolve(true);
-  if (!(ms > 0)) return Promise.resolve(false);
+  // The guard is holding: no version comes until an admin confirms.
+  if (!(ms > 0) || hold) return Promise.resolve(false);
   return new Promise((resolve) => {
     const w = {
       version,
@@ -231,6 +253,7 @@ export function mirrorStatus() {
   return {
     on: true,
     ready,
+    ...(hold ? { refusing: { why: hold.why, since: hold.at, missing: hold.missing, held: hold.held, lost: hold.lost } } : {}),
     caughtUp: !!latest && latest === mirrored && !needFull,
     fullSyncPending: needFull,
     rows,
@@ -264,15 +287,34 @@ async function run(): Promise<void> {
         if (applied.length) console.log(`db mirror: schema migrations applied: ${applied.join(", ")}`);
         ready = true;
       }
+      if (hold && !confirmed) {
+        current = tasks.shift() ?? null;
+        if (!current) break;
+        if (current.kind !== "confirm") {
+          // The timer's checks keep saying it, at most once a quarter of an hour.
+          if (Date.now() - holdSaidAt >= 14 * 60_000) sayHold();
+          current.reject(new Held("The mirror is holding back: the state is missing rows Postgres holds. See `refusing`."));
+          continue;
+        }
+        confirmed = true;
+        needFull = true;
+        fullWhy = "confirmed";
+        tasks.unshift({ ...current, kind: "check" });
+        current = null;
+      }
       if (latest && needFull) {
-        await fullSync(loaded ?? latest);
-        loaded = null;
+        const done = await fullSync(loaded ?? latest);
         recovered();
+        if (!done) continue;
+        loaded = null;
+        await pruneReplaced();
         continue;
       }
       if (latest && latest !== mirrored) {
-        await diffSync(latest);
+        const done = await diffSync(latest);
         recovered();
+        if (!done) continue;
+        await pruneReplaced();
         if (feedOn()) await prune();
         continue;
       }
@@ -347,10 +389,20 @@ class OtherWriter extends Error {
   code = "another writer";
 }
 const valsOf = (rows: Map<string, RowVal>): { vals?: Map<string, unknown> } => (feedOn() ? { vals: new Map([...rows].map(([id, r]) => [id, r.v])) } : {});
+function sayHold() {
+  holdSaidAt = Date.now();
+  console.error(holdLine(hold!));
+}
+/** Refuse a pass: kept in Postgres too, so a restart keeps refusing. */
+async function refuse(client: PoolClient, h: Hold): Promise<void> {
+  hold = h;
+  sayHold();
+  await client.query(`INSERT INTO mirror_meta (key, value) VALUES ('hold', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, [JSON.stringify(h)]);
+}
 const where = (t: Target) => ({ table: t.table, collection: t.shared ? t.key : null });
 
 /** The newest state against the rows Postgres holds: only what changed, written in one transaction. */
-async function diffSync(s: State): Promise<void> {
+async function diffSync(s: State): Promise<boolean> {
   stats.passes++;
   const feed = feedOn();
   // `s` is the newest state here (nothing was awaited since the loop read it), so a new number for it is the largest there is.
@@ -388,10 +440,20 @@ async function diffSync(s: State): Promise<void> {
     nextSnap.set(KV, { src: null, rows: hashes(kv), ...valsOf(kv) });
     thread += performance.now() - t0;
     ring(stats.diffMs, thread);
+    if (changes.some((ch) => ch.deletes.length >= 50)) {
+      let total = 0;
+      for (const v of snap.values()) total += v.rows.size;
+      const h = commitHold(lostIn(changes, (name) => snap.get(name)?.rows.size ?? 0, s).lost, total);
+      if (h) {
+        await refuse(client, h);
+        return false;
+      }
+    }
     if (changes.length || feed) {
       const w0 = performance.now();
       await client.query("BEGIN");
       for (const ch of changes) await apply(client, ch);
+      await forgetReplaced(client, changes, goneMembers(mirrored, s));
       await writeMeta(client, nextSnap, version);
       if (feed) await writeCommit(client, version, touched);
       await client.query("COMMIT");
@@ -402,6 +464,7 @@ async function diffSync(s: State): Promise<void> {
     snap = nextSnap;
     mirrored = s;
     if (feed) nowHeld(version);
+    return true;
   } catch (e) {
     broken = true;
     await client.query("ROLLBACK").catch(() => {});
@@ -489,8 +552,67 @@ const REPLACED_DAYS = 30;
 async function keepReplaced(client: PoolClient, ch: Change, version: number): Promise<void> {
   const ids = [...ch.deletes, ...ch.upserts.map((u) => u[0])];
   if (!ids.length) return;
+  // What an admin confirms, and what a start takes away.
   const name = ch.collection ?? TARGETS.find((t) => t.table === ch.table)?.key ?? KV;
   await client.query(`INSERT INTO replaced_rows (version, collection, id, doc) SELECT $1, $2, id, doc FROM ${ch.table} WHERE id = ANY($3::text[])${ch.collection ? " AND collection = $2" : ""}`, [version, name, ids]);
+}
+
+let replacedPrunedAt = 0;
+let replacedThere: boolean | null = null;
+const hasReplaced = async (client: { query: PoolClient["query"] }): Promise<boolean> => replacedThere === true || (replacedThere = (await client.query<{ t: string | null }>("SELECT to_regclass('replaced_rows')::text AS t")).rows[0].t !== null);
+/** Kept rows past their days go, whatever flags are on: at the first pass, then once an hour. */
+async function pruneReplaced(): Promise<void> {
+  if (Date.now() - replacedPrunedAt < 60 * 60_000) return;
+  replacedPrunedAt = Date.now();
+  const pool = await getPool();
+  if (await hasReplaced(pool as unknown as PoolClient)) await pool.query(`DELETE FROM replaced_rows WHERE at < now() - make_interval(days => $1)`, [REPLACED_DAYS]);
+}
+
+type Closed = Record<string, { purgedAt?: string }>;
+/** Members whose personal data was deleted (lib/table.ts purgeMember). */
+const purgedMembers = (s: State): string[] => Object.entries((s.closures ?? {}) as Closed).flatMap(([id, c]) => (c?.purgedAt ? [id] : []));
+/** Members a change took away: deleted accounts, and purges marked since. */
+function goneMembers(was: State | null, now: State): string[] {
+  if (!was || (was.members === now.members && was.closures === now.closures)) return [];
+  const left = new Set(((now.members ?? []) as { id: string }[]).map((m) => m?.id));
+  const before = new Set(purgedMembers(was));
+  return [...new Set([...((was.members ?? []) as { id: string }[]).map((m) => m?.id).filter((id) => id && !left.has(id)), ...purgedMembers(now).filter((id) => !before.has(id))])];
+}
+/**
+ * Deleted means deleted from the kept rows too, in the same transaction: a row a commit removes (or a fact taken down, its
+ * status "removed": Remove my name), and every trace of a member whose account was deleted. A singleton holds many
+ * members: only theirs is cut out of it, and it goes whole if their id is still in it after.
+ */
+async function forgetReplaced(client: PoolClient, changes: Change[], members: string[]): Promise<void> {
+  const rows = changes.flatMap((ch) => {
+    const name = ch.collection ?? TARGETS.find((t) => t.table === ch.table)?.key ?? KV;
+    if (name === KV) return [];
+    return [...ch.deletes, ...ch.upserts.filter((u) => name === "values" && u[1].includes('"status":"removed"')).map((u) => u[0])].map((id) => [name, id]);
+  });
+  if ((!rows.length && !members.length) || !(await hasReplaced(client))) return;
+  if (rows.length) await client.query(`DELETE FROM replaced_rows r USING unnest($1::text[], $2::text[]) AS g(collection, id) WHERE r.collection = g.collection AND r.id = g.id`, [rows.map((r) => r[0]), rows.map((r) => r[1])]);
+  if (!members.length) return;
+  const mail = (await client.query<{ e: string }>(`SELECT DISTINCT doc->>'email' AS e FROM replaced_rows WHERE collection = 'members' AND id = ANY($1::text[]) AND doc->>'email' <> ''`, [members])).rows.map((r) => r.e);
+  // The id or address on its own, never as part of a longer one.
+  const re = `(^|[^A-Za-z0-9_-])(${[...members, ...mail].map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})($|[^A-Za-z0-9_-])`;
+  await client.query(
+    `UPDATE replaced_rows SET doc = coalesce((SELECT jsonb_object_agg(k, CASE jsonb_typeof(v)
+         WHEN 'object' THEN v - $1::text[]
+         WHEN 'array' THEN coalesce((SELECT jsonb_agg(x) FROM jsonb_array_elements(v) x WHERE x::text !~* $2), '[]')
+         ELSE v END) FROM jsonb_each(doc - $1::text[]) AS e(k, v)), '{}')
+     WHERE collection = $3 AND jsonb_typeof(doc) = 'object' AND doc::text ~* $2`,
+    [members, re, KV],
+  );
+  await client.query(`DELETE FROM replaced_rows WHERE id = ANY($1::text[]) OR doc::text ~* $2 OR (collection <> $3 AND id ~* $2)`, [members, re, KV]);
+}
+
+/** Members with a plan that Postgres holds and the state does not: they are inside one row (billing), so no row says it. */
+async function paidLost(client: PoolClient, s: State): Promise<Lost | null> {
+  const r = await client.query<{ k: string }>(`SELECT jsonb_object_keys(CASE WHEN jsonb_typeof(doc->'members') = 'object' THEN doc->'members' ELSE '{}' END) AS k FROM ${KV_TABLE} WHERE id = 'billing'`);
+  const now = ((s.billing as { members?: Record<string, unknown> } | undefined)?.members ?? {}) as Record<string, unknown>;
+  const purged = new Set(purgedMembers(s));
+  const missing = r.rows.filter((x) => !(x.k in now) && !purged.has(x.k)).length;
+  return r.rows.length ? { collection: "billing members", missing, held: r.rows.length } : null;
 }
 
 /** Forget versions older than RN_DB_FEED_KEEP_HOURS, at most once an hour. */
@@ -507,7 +629,6 @@ export async function pruneFeed(keepHours = mirrorTiming().feedKeepHours): Promi
      DELETE FROM commits USING h WHERE commits.version <= h.v`,
     [keepHours],
   );
-  await (await getPool()).query(`DELETE FROM replaced_rows WHERE at < now() - make_interval(days => $1)`, [REPLACED_DAYS]);
 }
 
 async function writeMeta(client: PoolClient, s: Map<string, Snap>, version = 0) {
@@ -599,7 +720,7 @@ export function writtenList(changes: Change[], all: { name: string; table: strin
  * Make Postgres hold exactly `s`: compare each collection first, read back only the ones that differ, and write what is
  * missing, changed or altered and delete what is extra, in transactions of about 5,000 rows (progress logged).
  */
-async function fullSync(from: State): Promise<void> {
+async function fullSync(from: State): Promise<boolean> {
   stats.passes++;
   const why = fullWhy;
   const pool = await getPool();
@@ -655,6 +776,19 @@ async function fullSync(from: State): Promise<void> {
       await tick();
     }
     for (const m of off) if (m.table === SHARED_TABLE && !all.some((l) => l.collection === m.collection)) changes.push({ table: SHARED_TABLE, collection: m.collection, upserts: [], deletes: (await client.query<{ id: string }>(`SELECT id FROM ${SHARED_TABLE} WHERE collection = $1`, [m.collection])).rows.map((r) => r.id) });
+    // The guard: a state that lost what Postgres holds never deletes it (lib/db/guard.ts).
+    const heldBefore = (await client.query<{ value: Hold }>(`SELECT value FROM mirror_meta WHERE key = 'hold'`)).rows[0]?.value ?? null;
+    if (!confirmed) {
+      const names = new Map(all.map((l) => [l.name, l.collection ? db.shared.get(l.collection)?.n : db.own.get(l.table)?.n]));
+      const h = startHold({ ...lostIn(changes, (name) => names.get(name) ?? db.shared.get(name)?.n ?? 0, s), total: dbRows, origin, before: heldBefore, paid: await paidLost(client, s) });
+      if (h) {
+        await refuse(client, h);
+        return false;
+      }
+    }
+    // What a start or a confirmed loss takes away is kept for 30 days (replaced_rows).
+    const keep = !backfill && (confirmed || (feed && why === "start"));
+    if (keep) for (const q of replacedSchema()) await client.query(q);
     // In transactions of about 5,000 rows: a long copy keeps what it wrote if it is cut off (and starts over from the compare).
     const toWrite = changes.reduce((n, ch) => n + ch.upserts.length + ch.deletes.length, 0);
     let done = 0;
@@ -674,7 +808,7 @@ async function fullSync(from: State): Promise<void> {
       }
       for (let i = 0; i < Math.max(ch.upserts.length, ch.deletes.length); i += 1000) {
         const part: Change = { ...ch, upserts: ch.upserts.slice(i, i + 1000), deletes: ch.deletes.slice(i, i + 1000) };
-        if (feed && why === "start" && !backfill) await keepReplaced(client, part, version);
+        if (keep) await keepReplaced(client, part, version);
         await apply(client, part);
         const n = part.upserts.length + part.deletes.length;
         done += n;
@@ -691,7 +825,9 @@ async function fullSync(from: State): Promise<void> {
         await tick();
       }
     }
+    await forgetReplaced(client, [], purgedMembers(s));
     await writeMeta(client, nextSnap, version);
+    if (heldBefore) await client.query(`DELETE FROM mirror_meta WHERE key = 'hold'`);
     if (feed) {
       const prev = was?.version ?? 0;
       if (!was || was.gap) await client.query(`INSERT INTO changes (version, collection, whole) VALUES ($1, $2, true)`, [version, EVERYTHING]);
@@ -715,7 +851,13 @@ async function fullSync(from: State): Promise<void> {
     mirrored = s;
     needFull = false;
     fullWhy = "start";
+    origin = "file";
+    if (hold) console.log(`db mirror: the loss of ${hold.missing} rows was confirmed; what Postgres held is kept aside for ${REPLACED_DAYS} days (replaced_rows)`);
+    else if (heldBefore) console.log("db mirror: the state holds what Postgres holds again; copying goes on");
+    hold = null;
+    confirmed = false;
     if (feed) nowHeld(version);
+    return true;
   } catch (e) {
     broken = true;
     await client.query("ROLLBACK").catch(() => {});

@@ -1833,7 +1833,7 @@ export async function loadState(): Promise<State> {
     }
     serve(s);
     // The Postgres mirror (phase A, lib/db/README.md): off unless RN_DB_MIRROR=1 and DATABASE_URL; never waits.
-    if (!inWorker()) mirrorLoaded(s);
+    if (!inWorker()) mirrorLoaded(s, stateFrom?.origin);
     // As loaded: on the disk already (a repair made on load goes out with the first change, as ever).
     persisted = s;
     stateDown = null;
