@@ -171,7 +171,7 @@ import type { ClaimPilotState } from "./claimMail";
 // Your three moves today, and the voice its notes are written in: each member's own (lib/moves.ts, lib/voice.ts).
 import { SNOOZE_DAYS, emptyMoveLog, logMove, movesHidden, movesThisMonth, type MoveLog } from "./moves";
 // Your pipeline (lib/pipeline.ts): each member's own deals, moved by what Merlin sees. A move's note used opens its entry.
-import { OPEN_STAGES, addIntro, cleanTo, emptyPipeline, entryAt, isChannel, migrateLeadsToReach, openEntry, pipelineHidden, type PipelineLog } from "./pipeline";
+import { OPEN_STAGES, askIntro, cleanTo, emptyPipeline, entryAt, isChannel, migrateLeadsToReach, openEntry, pipelineHidden, shortDay, type PipelineLog } from "./pipeline";
 import { VoiceProblem, cleanVoice, type VoiceProfile } from "./voice";
 // Your private notes on a company (the company page): each member's own (lib/companyNotes.ts).
 import { forgetMergeMember, mergeDupesOn, mergeDuplicateCompanies, type CompanyMergeRecord } from "./companyMerge";
@@ -12552,18 +12552,19 @@ export async function perform(
           if (op === "sent" && a.op === "sent") {
             const channel = a.intro ? "intro" : isChannel(a.channel) ? a.channel : "email";
             const to = cleanTo(a.to);
-            // "Ask Dana for an intro": the ask is recorded as an intro too, and a win from it is credited to it.
-            const introId = a.intro
-              ? addIntro(pl, { id: `pl${randomBytes(8).toString("hex")}`, companyId: co.id, introducer: { name: to.name ?? null, role: to.role ?? null, ...(to.google ? { google: true } : {}) }, nowMs }).intro.id
-              : undefined;
-            const { entry } = openEntry(pl, { id: `pl${randomBytes(8).toString("hex")}`, companyId: co.id, channel, to, source: "move", via: "note", nowMs, introId });
-            if (introId) pl.intros.find((x) => x.id === introId)!.entryId ??= entry.id;
+            const plId = () => `pl${randomBytes(8).toString("hex")}`;
+            // "Ask Dana for an intro": nothing went to the company, so it waits at Target with who was asked and a day to nudge them (askIntro).
+            if (a.intro) {
+              const { entry } = askIntro(pl, { introId: plId(), entryId: plId(), companyId: co.id, introducer: { name: to.name ?? null, role: to.role ?? null, ...(to.google ? { google: true } : {}) }, source: "move", nowMs });
+              return { message: `Logged. You asked ${to.name ? firstName(to.name) : "them"}${entry.stage === "reach" && entry.due ? `, and Merlin reminds you on ${shortDay(entry.due)}` : ""}.` };
+            }
+            openEntry(pl, { id: plId(), companyId: co.id, channel, to, source: "move", via: "note", nowMs });
             return { message: "In your pipeline. Merlin moves it when they reply, and nudges you to follow up in 3 business days." };
           }
           // Undo of a send just made: the entry it opened goes too, while nothing else happened to it.
           if (op === "undo") {
             const e = entryAt(pl, co.id);
-            if (e && e.source === "move" && e.stage === "sent" && !e.follow && !e.notes.length && nowMs - Date.parse(e.createdAt) < 24 * 3_600_000) {
+            if (e && e.source === "move" && (e.stage === "sent" || (e.stage === "reach" && !!e.introId)) && !e.follow && !e.notes.length && nowMs - Date.parse(e.createdAt) < 24 * 3_600_000) {
               pl.entries.splice(pl.entries.indexOf(e), 1);
               pl.intros = pl.intros.filter((x) => !(x.entryId === e.id && x.status === "asked"));
             }
@@ -12882,18 +12883,7 @@ export async function perform(
           if (cur) {
             if (note && !cur.claimedBy) cur.note = note;
           } else s.seatInvites.push({ by: me.id, engagementId: e.id, at: now, ...(note ? { note } : {}) });
-          // An invite went out: the company is in their pipeline at Sent (lib/pipeline.ts), with the seat holder it went to.
-          const holderName = live(e, s, "operator");
-          const holderRole = live(e, s, "role");
-          openEntry(((s.pipeline ??= {})[me.id] ??= emptyPipeline()), {
-            id: `pl${randomBytes(8).toString("hex")}`,
-            companyId: e.companyId,
-            channel: "email",
-            to: { seatId: e.id, ...(holderRole ? { role: String(holderRole) } : {}), ...(holderName ? { name: String(holderName) } : {}) },
-            source: "record",
-            via: "note",
-            nowMs,
-          });
+          // The note was copied or opened: the company's stage never changes on that. The member's "Mark as sent" records the ask.
           return { message: "", id: pubId(e.id) };
         }
         default:

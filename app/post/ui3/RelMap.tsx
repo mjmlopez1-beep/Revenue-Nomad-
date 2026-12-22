@@ -18,6 +18,9 @@
  * read, no new data. A locked person shows as what they are, never a name. Nothing is sent from here: every button
  * opens a draft the member sends themself.
  */
+import { askedOf, pastTarget, useDeal } from "./dealState";
+import { NextStepSheet, stepWords } from "./NextStep";
+import { useRecord } from "./recordStore";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { RouteNode, RouteView, WarmRow, WayInView } from "@/lib/paths/types";
 import type { CoInfo } from "../model";
@@ -336,6 +339,10 @@ function ConnectorPanel({ route, way, companyId, i, onAsk, compact, signal, onSi
   const st = strengthOf(route);
   const lines = useMemo(() => evidenceLines(route, named ? k : null), [route, named, k]);
   const cool = cooldownOf(route, companyId, plans);
+  const deal = useDeal(companyId);
+  const live = (pastTarget(deal) && !["lost", "notnow"].includes(deal!.stage)) || !!askedOf(deal);
+  const record = useRecord(live ? companyId : null);
+  const [step, setStep] = useState(false);
   const act = primaryOf(route, cool);
   const why = compact ? null : whyNowOf(way, signal);
   const [draft, setDraft] = useState<null | "warm" | "direct">(null);
@@ -343,6 +350,8 @@ function ConnectorPanel({ route, way, companyId, i, onAsk, compact, signal, onSi
   // an ask for an intro or a check-in. With nobody of theirs to write to, the route's own drafted ask.
   const warm = useMemo(() => (k && i && !i.c.hidden ? personNote(c.me, i, null, k, null, { intro: act.kind === "intro", recent: knownRecent, signal: null }) : null), [k, i, c.me, act.kind, knownRecent]);
   const go = () => {
+    // Something went out already, or this intro was asked for: the deal's next step, never the same ask again.
+    if (live) return setStep(true);
     if ((act.kind === "intro" || act.kind === "checkin") && warm) return setDraft("warm");
     if (act.kind === "direct") return setDraft("direct");
     onAsk(route);
@@ -395,7 +404,7 @@ function ConnectorPanel({ route, way, companyId, i, onAsk, compact, signal, onSi
         </div>
       )}
       <button type="button" className="m-btn m-btn-primary rm-go" onClick={go} data-rm-act={act.kind}>
-        {act.label}
+        {(live && stepWords(record, deal)) || act.label}
         <Ic size={20} n="arrow" />
       </button>
       <p className="rm-private">
@@ -416,6 +425,7 @@ function ConnectorPanel({ route, way, companyId, i, onAsk, compact, signal, onSi
           )}
         </div>
       )}
+      {step && <NextStepSheet id={companyId} rec={record} onClose={() => setStep(false)} />}
       {draft === "warm" && warm && k && <DraftSheet draft={warm} to={{ name: k.name, role: k.title }} hideWarmth={!relOfWarmth(k.warmth)} intro={act.kind === "intro"} onClose={() => setDraft(null)} onAgent={() => (setDraft(null), c.openPage("agent"))} />}
       {draft === "direct" && tgt && <PersonDraftSheet r={{ companyId, label: tgt.label, named: true, sub: tgt.sub, how: [route.chain] }} onClose={() => setDraft(null)} onNone={() => (setDraft(null), onAsk(route))} />}
     </div>

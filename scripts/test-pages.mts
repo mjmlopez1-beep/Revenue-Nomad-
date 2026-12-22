@@ -150,10 +150,10 @@ async function pages() {
   };
 
   console.log("\nThe record on the wire");
-  const rec = async (who: Who, id = NORTH) => JSON.parse((await get(who, `/api/company?id=${id}&tz=UTC`)).text).record;
+  const rec = async (who: Who, id = NORTH) => JSON.parse((await get(who, `/api/table?record=${id}&tz=UTC`)).text).records[0];
   for (const [who, stage] of Object.entries(STAGED) as [Who, string][]) check(`${who}: its status is the deal's`, (await rec(who)).status.key === stage);
-  check("nobody signed in: refused", (await fetch(`${BASE}/api/company?id=${NORTH}`)).status === 401);
-  check("a bad id: refused", (await get("NONE", "/api/company?id=../../etc")).status === 400);
+  check("nobody signed in: refused", (await fetch(`${BASE}/api/table?record=${NORTH}`)).status === 401);
+  check("a bad id: nothing comes back", JSON.parse((await get("NONE", "/api/table?record=../../etc")).text).records.length === 0);
 
   const browser = await pw.chromium.launch();
   type Page = Record<string, any>;

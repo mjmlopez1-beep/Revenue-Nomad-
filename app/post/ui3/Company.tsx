@@ -44,10 +44,11 @@ import { Facts, IdealClient, NotesCard, WhyNow, historyOf, whyRoles } from "./co
 import { PeopleCard } from "./company/People";
 import { SECTIONS, sectionFor, sectionId, type SectionKey } from "./company/pageModel";
 import { TopCardView, type NoteAsk } from "./company/Top";
-import { dealOf, liveRecord, useCompanyRecord } from "./company/useRecord";
+import { liveRecord, useCompanyRecord } from "./company/useRecord";
 import { Day1Done, day1DoneFor } from "./Day1";
 import { isWarm, setWarmFocus, useCoActs, useTargets } from "./data";
 import { PageShell } from "./frames";
+import { dealOf } from "./dealState";
 import { useUi3Head } from "./head";
 import { Ic } from "./icons";
 import { setLikeSeed } from "./crystalView";
@@ -118,7 +119,7 @@ function OnePage({ i, crystal, focus }: { i: CoInfo; crystal: boolean; focus: st
   const fn = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
   const pipe = usePipeline(true).view;
   const adding = useAddingTargets().has(id);
-  const deal = useMemo(() => dealOf(pipe, id), [pipe, id]);
+  const deal = useMemo(() => dealOf(pipe?.entries, id), [pipe, id]);
   const today = useMemo(() => localDay(), []);
   // Read again when the deal, its asks or the member's record of the company changes.
   const sig = `${c.view?.version ?? ""}|${locked ? 1 : 0}|${deal ? `${deal.stage}.${deal.updatedAt}.${deal.follow}` : ""}|${(pipe?.intros ?? []).filter((x) => x.company === id).map((x) => `${x.id}.${x.status}`).join(",")}`;
@@ -273,7 +274,7 @@ function OnePage({ i, crystal, focus }: { i: CoInfo; crystal: boolean; focus: st
               <Day1Done to={done.to} company={i.c.name} onHome={() => (done.seen(), c.openPage("today"))} />
             </div>
           ) : (
-            <TopCardView i={i} name={name} locked={locked} crystal={crystal} record={record} failed={failed} reload={reload} deal={deal} pipe={pipe} routes={routes} radar={radar} today={today} note={note} setNote={setNote} />
+            <TopCardView i={i} name={name} locked={locked} crystal={crystal} record={record} failed={failed} reload={reload} deal={deal} pipe={pipe} radar={radar} today={today} note={note} setNote={setNote} />
           )}
           <div className="cop-two">
             <WhyNow i={i} record={record} radar={radar} roles={roles} fn={fn} onLocked={onLocked} />

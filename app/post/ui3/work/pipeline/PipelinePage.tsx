@@ -25,7 +25,8 @@
 import { GMAIL_PRO_LINE } from "@/lib/pipeline";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import dynamic from "next/dynamic";
-import { MOVE_STAGES, STAGE_WORDS, isMoveStage, type IntroRec, type MoveStage, type PipelineRec } from "@/lib/pipeline";
+import { openConversation } from "../../../Messages";
+import { MOVE_STAGES, STAGE_WORDS, isMoveStage, shortDay, type IntroRec, type MoveStage, type PipelineRec } from "@/lib/pipeline";
 import { COMPANY_PRICE } from "@/lib/tableFields";
 import { useToast } from "../../../../ui/shared";
 import { useLayer, useUi } from "../../../ui";
@@ -33,13 +34,13 @@ import { useApp } from "../../../shell/pages";
 import { unlockFreeWords } from "../../../display";
 import { loadPipeline, pipelineAct, usePipeline } from "../../../pipelineStore";
 import { usePlans } from "../../../network/useWays";
-import { COL_NONE, FILTERS, proposalsSoon, SORTS, colOf, dropStage, dueCounts, dueSummaryWords, lateFirst, memberToday, nextOf, passes, sortDeals, toWords, wayLine, wayOf, closedWords, type ColKey, type FilterKey, type RouteHint, type SortKey } from "../../../pipeline/model";
+import { COL_NONE, FILTERS, paperSoon, proposalsSoon, SORTS, colOf, dropStage, dueCounts, dueSummaryWords, lateFirst, memberToday, nextOf, passes, sortDeals, toWords, wayLine, wayOf, closedWords, type ColKey, type FilterKey, type RouteHint, type SortKey } from "../../../pipeline/model";
 import { DealDrawer } from "../../../pipeline/DealDrawer";
 import { AddDeal, AddFromList } from "../../../pipeline/AddDeal";
 import { Band, Chips, CoMark, Failed, MatchCount, More, NoMatch, Skel, St, Tabs, WorkMain, money, type MenuItem, type Tone } from "../parts";
 import { kMoney, moneyHead, moneyOf } from "./money";
 import { WIc } from "../icons";
-import { doneDealFocus, donePipelineFilter, peekDealFocus, peekPipelineFilter } from "../../dealFocus";
+import { DEAL_FOCUS_EVENT, doneDealFocus, donePipelineFilter, peekDealFocus, peekPipelineFilter } from "../../dealFocus";
 import { TerraceSteps } from "../../terrace";
 import "../../../workbench/workbench.css";
 import "../../../pipeline/board.css";
@@ -116,11 +117,17 @@ export function Ui3Pipeline() {
     if (r) (pendingOpen.current = null), setPanel({ kind: "deal", id: r.id });
   }, [view, panel]);
   // FUNC-11: a deal asked for by name (Home's "Follow up"): its drawer opens once the pipeline is in.
-  const [wantDeal] = useState(() => peekDealFocus());
+  const [wantDeal, setWantDeal] = useState(() => peekDealFocus());
+  useEffect(() => {
+    const on = () => setWantDeal(peekDealFocus());
+    window.addEventListener(DEAL_FOCUS_EVENT, on);
+    return () => window.removeEventListener(DEAL_FOCUS_EVENT, on);
+  }, []);
   useEffect(() => {
     if (!wantDeal || !view) return;
     doneDealFocus();
     if (view.entries.some((x) => x.id === wantDeal)) setPanel({ kind: "deal", id: wantDeal });
+    setWantDeal(null);
   }, [wantDeal, view]);
   // The phone's stage chips start on the first stage that has a deal.
   useEffect(() => {
@@ -526,7 +533,7 @@ export function Ui3Pipeline() {
           </p>
         </>
       ) : (
-      <div className="pl-metrics" aria-label="Money in your pipeline">
+      <div className={`pl-metrics${paperSoon() ? " two" : ""}`} aria-label="Money in your pipeline">
         <div className="pl-metric">
           <span className="w-kicker">Open pipeline</span>
           <b data-unknown={openHead.unknown || undefined}>{openHead.big}</b>
@@ -535,14 +542,15 @@ export function Ui3Pipeline() {
           </small>
           {!openHead.unknown && openHead.left && <em>{openHead.left}</em>}
         </div>
-        <div className="pl-metric sub">
+        {/* No signature is out while Contracts and Proposals are not open to the member: the count is not shown at all. */}
+        {!paperSoon() && <div className="pl-metric sub">
           <span className="w-kicker">{proposalsSoon() ? "Out for signature" : "Proposals out"}</span>
           <b data-unknown={propsHead.unknown || undefined}>{propsHead.big}</b>
           <small>
             {propsHead.unknown ? propsHead.left : `Monthly revenue ${proposalsSoon() ? "in contracts out" : "proposed"} · ${m.propsN} ${m.propsN === 1 ? "opportunity" : "opportunities"}`}
           </small>
           <em>Part of the open pipeline</em>
-        </div>
+        </div>}
         <div className="pl-metric won">
           <span className="w-kicker">Won</span>
           <b>{kMoney(m.won)}</b>
@@ -693,7 +701,7 @@ function IntroRow({ x }: { x: IntroRec }) {
         <div style={{ minWidth: 0 }}>
           <b style={{ fontSize: 16 }}>{x.side === "asked" ? `You asked ${x.who} for an intro at ${where}` : `${x.who} asked you for an intro at ${where}`}</b>
           <div className="m-small">
-            {x.status === "made" ? `Made ${day(x.madeAt ?? x.askedAt)}` : x.status === "declined" ? "Declined" : `Asked ${day(x.askedAt)}`}
+            {x.status === "made" ? `Made ${day(x.madeAt ?? x.askedAt)}` : x.status === "declined" ? "Declined" : `Asked ${day(x.askedAt)}${x.repliedAt ? `. Wrote back ${day(x.repliedAt)}` : x.nudge ? `. Nudge them ${shortDay(x.nudge)}` : ""}`}
             {x.won ? " · Led to a win" : ""}
           </div>
         </div>
@@ -705,7 +713,11 @@ function IntroRow({ x }: { x: IntroRec }) {
           <St tone="">Declined</St>
         ) : (
           <>
-            {x.side === "asked" && <St tone="co">Waiting</St>}
+            {x.side === "asked" && (x.repliedAt && x.conversation ? (
+              <button type="button" className="m-btn m-btn-sm m-btn-primary" onClick={() => openConversation(c.openPage, x.conversation!)}>
+                Read the answer
+              </button>
+            ) : <St tone="co">Waiting</St>)}
             <button type="button" className={`m-btn m-btn-sm ${x.side === "asked" ? "m-btn-secondary" : "m-btn-primary"}`} disabled={busy} onClick={() => void mark("made")}>
               {x.side === "asked" ? "Mark made" : "Made the intro"}
             </button>

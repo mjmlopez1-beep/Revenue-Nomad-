@@ -8,7 +8,6 @@
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import type { CompanyRecord } from "@/lib/company/record";
-import type { RouteView } from "@/lib/paths/types";
 import type { PipelineRec, PipelineView } from "@/lib/pipeline";
 import { sigAgeDays } from "@/lib/radar/types";
 import { useToast } from "../../../ui/shared";
@@ -23,10 +22,10 @@ import { useCoActs } from "../data";
 import { Ic } from "../icons";
 import { Av } from "../parts";
 import { PersonBtn } from "../PersonCard";
+import { NextStepSheet } from "../NextStep";
 import { UnlockCoButton } from "../UnlockCoButton";
 import { CompanyNoteSheet } from "../CompanyPeople";
 import { chainOf, sectionId, stagesOf, topOf } from "./pageModel";
-import { WaySheet } from "./WaySheet";
 import type { RadarRow } from "@/lib/radar/types";
 
 const FollowUpSheet = dynamic(() => import("../../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false });
@@ -35,7 +34,7 @@ const WonSheet = dynamic(() => import("../../WonSheet").then((m) => m.WonSheet),
 /** The page's one note: the way in's, a row's own route, or none open. */
 export type NoteAsk = { route: string | null } | null;
 
-export function TopCardView({ i, name, locked, crystal, record, failed, reload, deal, pipe, routes, radar, today, note, setNote }: {
+export function TopCardView({ i, name, locked, crystal, record, failed, reload, deal, pipe, radar, today, note, setNote }: {
   i: CoInfo;
   /** The name the member may see, or null. */
   name: string | null;
@@ -46,7 +45,6 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
   reload: () => void;
   deal: PipelineRec | null;
   pipe: PipelineView | null;
-  routes: readonly RouteView[];
   radar: RadarRow | null;
   today: string;
   note: NoteAsk;
@@ -204,14 +202,7 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
         ) : null}
       </div>
       {note && (
-        <WaySheet
-          i={i}
-          way={rec.wayIn}
-          routes={routes}
-          routeId={note.route}
-          onClose={() => setNote(null)}
-          onNone={() => (setNote(null), setPlain(true))}
-        />
+        <NextStepSheet key={note.route ?? "own"} id={i.c.id} rec={record} route={note.route} onClose={() => setNote(null)} onNone={() => (setNote(null), setPlain(true))} />
       )}
       {plain && <CompanyNoteSheet i={i} radar={radar} onClose={() => setPlain(false)} />}
       {follow && deal && <FollowUpSheet f={pipe?.due.find((f) => f.id === deal.id) ?? null} rec={deal} me={ui.me} onClose={() => setFollow(false)} />}

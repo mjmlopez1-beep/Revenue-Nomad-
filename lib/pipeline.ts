@@ -243,7 +243,7 @@ export interface PipelineEntry {
    * The member's last "Mark as sent" (pipeline.sent with `mark`), for its Undo (pipeline.unsent): when, and the
    * deal as it was just before (JSON), or null when the tap created it. Kept for MARK_UNDO_MS, never shown.
    */
-  markUndo?: { at: string; prev: string | null };
+  markUndo?: { at: string; prev: string | null; /** The intro ask the tap recorded: it goes with the undo. */ introId?: string };
   /**
    * Home's Late card, "Hide this" (pipeline.hideLate): the next move the member hid, as lateSig had it. Hidden while
    * the deal's next move is still that one (same stage, same due day); a new move shows again.
@@ -274,6 +274,8 @@ export interface IntroRecord {
   conversationId?: string;
   /** The pipeline entry it opened or joined. */
   entryId?: string;
+  /** When the introducer wrote back on Merlin after the ask (who and when, never what they said). */
+  repliedAt?: string;
 }
 
 export interface PipelineLog {
@@ -582,7 +584,8 @@ function moveTo(e: PipelineEntry, stage: Stage, via: Via, atMs: number, nowMs: n
 export function followedUp(e: PipelineEntry, via: Via, atMs: number, nowMs: number) {
   e.follow++;
   e.lastOut = iso(atMs);
-  e.due = nextDue(e.stage, atMs);
+  // At Target the only thing to follow up is an intro ask: the next nudge is as far on as any other.
+  e.due = e.stage === "reach" ? addBusinessDays(atMs, FOLLOW_UP_BUSINESS_DAYS) : nextDue(e.stage, atMs);
   logLine(e, `Followed up${via === "gmail" ? " (your Gmail)" : ""}`, nowMs);
 }
 
@@ -965,13 +968,17 @@ export const askWords = (channel: Channel) => `No reply seen. Did they reply ${c
  * booked ahead) is Meeting. Proposal, Won, Lost and Not now are never changed here. With nothing new
  * for QUIET_DAYS, or past the last follow-up, an entry at Sent goes quiet. Returns whether it changed.
  */
-export function detectEntry(e: PipelineEntry, sig: CompanySignals | undefined, nowMs: number, o: { gmail?: boolean } = {}): boolean {
+export function detectEntry(e: PipelineEntry, sig: CompanySignals | undefined, nowMs: number, o: { gmail?: boolean; /** When the member asked for an intro there (the ask is still open). */ askedAt?: string } = {}): boolean {
   let changed = false;
   const sentAt = e.dates.sent ?? e.createdAt;
   const after = (t: string | undefined, seen: string | undefined, floor: string) => !!t && t > floor && (!seen || t > seen);
   if (sig && e.stage === "reach") {
     // A peer's lead: an email out to the company after it was passed is the member reaching out. Sent, as a new deal lands.
-    if (sig.outAt && after(sig.outAt, e.seen.out, e.createdAt)) {
+    // The member's own ask for an intro, to someone who works there, is an email out to the company too: it is the ask, not a first note.
+    if (sig.outAt && o.askedAt && Math.abs(Date.parse(sig.outAt) - Date.parse(o.askedAt)) < DAY && after(sig.outAt, e.seen.out, e.createdAt)) {
+      e.seen.out = sig.outAt;
+      changed = true;
+    } else if (sig.outAt && after(sig.outAt, e.seen.out, e.createdAt)) {
       e.seen.out = sig.outAt;
       moveTo(e, "sent", "gmail", Date.parse(sig.outAt), nowMs);
       e.lastOut = sig.outAt;
@@ -1047,6 +1054,8 @@ export interface DetectInput {
   signals: Map<string, CompanySignals>;
   /** Conversation id -> the latest message from the other side (ISO), for replies on Merlin. */
   replies?: Map<string, string>;
+  /** "member id|company id" -> the latest message from that member in a conversation about that company (ISO): an introducer writing back. */
+  peers?: Map<string, string>;
   /** Companies a new email out may open an entry at (the member's Crystal Ball). Internal ids. */
   newAt?: Set<string>;
   /** Makes an id for an entry Gmail opens. */
@@ -1066,7 +1075,19 @@ export function detectAll(log: PipelineLog, x: DetectInput, nowMs: number): numb
     const base = x.signals.get(e.companyId);
     const msgAt = e.conversationId ? x.replies?.get(e.conversationId) : undefined;
     const sig = msgAt ? { ...(base ?? {}), msgAt } : base;
-    if (detectEntry(e, sig, nowMs, { gmail: x.gmail })) n++;
+    if (detectEntry(e, sig, nowMs, { gmail: x.gmail, askedAt: openAsk(log, e)?.askedAt })) n++;
+  }
+  // Someone the member asked for an intro wrote back on Merlin: the ask says so, and the deal's next move is due now.
+  for (const i of log.intros) {
+    if (i.status !== "asked") continue;
+    const at = [i.conversationId ? x.replies?.get(i.conversationId) : undefined, i.introducer.memberId && i.companyId ? x.peers?.get(`${i.introducer.memberId}|${i.companyId}`) : undefined].filter((v): v is string => !!v && v > i.askedAt).sort().pop();
+    if (!at || (i.repliedAt && at <= i.repliedAt)) continue;
+    const first = !i.repliedAt;
+    i.repliedAt = at;
+    const e = log.entries.find((y) => y.id === i.entryId && y.introId === i.id);
+    if (e && e.stage === "reach") e.due = dayOf(nowMs);
+    if (e && first) logLine(e, "The person you asked for an intro wrote back", nowMs);
+    n++;
   }
   if (x.newAt && x.newId) {
     for (const id of x.newAt) {
@@ -1127,12 +1148,53 @@ export function addIntro(
     i.companyId === o.companyId &&
     (o.conversationId ? i.conversationId === o.conversationId : o.introducer.memberId ? i.introducer.memberId === o.introducer.memberId : !i.introducer.memberId && (i.introducer.name ?? "") === (o.introducer.name ?? ""));
   const had = log.intros.find(same);
+  if (had && o.introducer.google) had.introducer.google = true;
   if (had) return { intro: had, created: false };
   const intro: IntroRecord = { id: o.id, companyId: o.companyId, introducer: o.introducer, status: "asked", askedAt: iso(o.nowMs), ...(o.conversationId ? { conversationId: o.conversationId } : {}) };
   log.intros.push(intro);
   if (log.intros.length > PIPELINE_LIMITS.intros) log.intros.splice(0, log.intros.length - PIPELINE_LIMITS.intros);
   return { intro, created: true };
 }
+
+/**
+ * An intro ask that went out (the member said so, or the message went on Merlin): its own state, never "Sent" (owner
+ * audit, Dec 22, 2026). The ask is kept with who was asked and when, the company waits at Target (added there when it
+ * is not in the pipeline yet) with a day to nudge them, and a deal already past Target keeps its stage and its own date.
+ */
+export function askIntro(
+  log: PipelineLog,
+  o: { introId: string; entryId: string; companyId: string; introducer: IntroRecord["introducer"]; source?: Source; nowMs: number; conversationId?: string },
+): { intro: IntroRecord; entry: PipelineEntry; created: boolean; again: boolean } {
+  const { intro, created: fresh } = addIntro(log, { id: o.introId, companyId: o.companyId, introducer: o.introducer, nowMs: o.nowMs, conversationId: o.conversationId });
+  const { entry, created } = addEntry(log, { id: o.entryId, companyId: o.companyId, nowMs: o.nowMs, source: o.source ?? "intro" });
+  if (o.source && MERLIN_SOURCES.includes(o.source) && !MERLIN_SOURCES.includes(entry.source)) entry.source = o.source;
+  intro.entryId = entry.id;
+  // The message on Merlin that asked for the intro opened the deal at Sent (lib/messages.ts), or its answer moved it to
+  // Replied: it was the ask, to a fellow fractional. Nothing reached the company yet, so the deal waits at Target.
+  if (o.conversationId && entry.conversationId === o.conversationId && (entry.stage === "sent" || entry.stage === "replied") && entry.via[entry.stage] === "message" && entry.via.sent === "message") {
+    for (const st of ["sent", "replied"] as const) {
+      delete entry.dates[st];
+      delete entry.via[st];
+    }
+    entry.stage = "reach";
+    entry.dates.reach ??= iso(o.nowMs);
+    entry.via.reach ??= "you";
+    entry.to = {};
+  }
+  if (entry.stage === "reach" || !entry.introId) entry.introId = intro.id;
+  if (entry.stage === "reach") {
+    entry.channel = o.introducer.memberId ? "merlin" : "intro";
+    entry.due = addBusinessDays(o.nowMs, FOLLOW_UP_BUSINESS_DAYS);
+    entry.lastOut = iso(o.nowMs);
+  }
+  // Never who: the log goes to the connector too, and the person asked is named on the member's own screens alone.
+  if (fresh) logLine(entry, "Asked for an intro", o.nowMs);
+  return { intro, entry, created, again: !fresh };
+}
+
+/** The ask a company waits on at Target: the deal's own intro, still asked. */
+export const openAsk = (log: PipelineLog | undefined, e: Pick<PipelineEntry, "stage" | "introId">): IntroRecord | null =>
+  e.stage === "reach" && e.introId ? log?.intros.find((i) => i.id === e.introId && i.status === "asked") ?? null : null;
 
 export function markIntro(i: IntroRecord, status: IntroStatus, by: "asker" | "introducer", nowMs: number) {
   i.status = status;
@@ -1276,6 +1338,8 @@ export interface FollowUpItem {
   days: number;
   stageDays: number;
   follow: number;
+  /** An intro ask waiting on the person asked: when they were asked, and when they wrote back on Merlin. */
+  ask?: { at: string; repliedAt?: string };
 }
 
 /**
@@ -1295,7 +1359,10 @@ export function dueFollowUps(state: { pipeline?: Record<string, PipelineLog> }, 
     .map((e) => {
       const sentAt = e.lastOut ?? e.dates.sent ?? e.createdAt;
       const stageAt = e.dates[e.stage] ?? sentAt;
-      return { entryId: e.id, companyId: e.companyId, stage: e.stage, channel: e.channel, to: e.to, sentAt, stageAt, due: e.due!, days: daysBetween(sentAt, nowMs), stageDays: daysBetween(stageAt, nowMs), follow: e.follow };
+      // Waiting on an intro: who to nudge is the person asked, not whoever the deal is for.
+      const ask = openAsk(log, e);
+      const to: PipelineTo = ask ? { ...(ask.introducer.name ? { name: ask.introducer.name } : {}), ...(ask.introducer.role ? { role: ask.introducer.role } : {}), ...(ask.introducer.google ? { google: true } : {}), ...(ask.introducer.memberId ? { memberId: ask.introducer.memberId } : {}) } : e.to;
+      return { entryId: e.id, companyId: e.companyId, stage: e.stage, channel: e.channel, to, ...(ask ? { ask: { at: ask.askedAt, ...(ask.repliedAt ? { repliedAt: ask.repliedAt } : {}) } } : {}), sentAt, stageAt, due: e.due!, days: daysBetween(sentAt, nowMs), stageDays: daysBetween(stageAt, nowMs), follow: e.follow };
     })
     .sort((a, b) => a.due.localeCompare(b.due) || a.sentAt.localeCompare(b.sentAt));
 }
@@ -1325,12 +1392,17 @@ const ago = (n: number) => (n === 0 ? "today" : n === 1 ? "yesterday" : `${n} da
  * A follow-up in words: "Follow up with the CEO at Larkfield Robotics" and "Sent 3 days ago by
  * email." `company`: its name as the member may see it, else null ("a company in your pipeline").
  */
-export function followUpWords(f: Pick<FollowUpItem, "stage" | "channel" | "to" | "days" | "stageDays" | "follow">, company: string | null, names: "all" | "merlin" = "all"): { title: string; line: string } {
+export function followUpWords(f: Pick<FollowUpItem, "stage" | "channel" | "to" | "days" | "stageDays" | "follow" | "ask">, company: string | null, names: "all" | "merlin" = "all"): { title: string; line: string } {
   const who = whoWords(f.to, f.channel, names);
   const at = company ?? "a company in your pipeline";
   // Nobody known by name or role: "Follow up at nTop", never "Follow up with them at nTop".
   const withWho = who === "them" ? "" : ` with ${who}`;
   const followed = f.follow ? ` You followed up ${f.follow === 1 ? "once" : `${f.follow} times`}.` : "";
+  if (f.ask) {
+    // Outside the member's own screens only a fellow member is named.
+    const asked = who === "them" || who === "your intro" || (names === "merlin" && !f.to.memberId) ? "the person you asked" : who;
+    return f.ask.repliedAt ? { title: `Read what ${asked} wrote about ${at}`, line: `You asked for an intro ${ago(f.days)}. They wrote back.` } : { title: `Nudge ${asked} about your intro at ${at}`, line: `You asked ${ago(f.days)}.${followed}` };
+  }
   switch (f.stage) {
     case "replied":
       return { title: `Book a meeting${withWho} at ${at}`, line: `They replied ${ago(f.stageDays)}.` };
@@ -1344,7 +1416,9 @@ export function followUpWords(f: Pick<FollowUpItem, "stage" | "channel" | "to" |
 }
 
 /** The next step on an entry, in a few words ("Follow up Nov 24", "Book a meeting", "Add it as your seat"), or null when there is none. */
-export function nextStep(e: Pick<PipelineEntry, "stage" | "due" | "seatId"> & Partial<Pick<PipelineEntry, "route">>, nowMs: number): string | null {
+export function nextStep(e: Pick<PipelineEntry, "stage" | "due" | "seatId"> & Partial<Pick<PipelineEntry, "route">>, nowMs: number, ask?: Pick<IntroRecord, "repliedAt"> | null): string | null {
+  // An intro asked for and not made yet (the words name nobody: the connector reads them too).
+  if (ask && e.stage === "reach") return ask.repliedAt ? "Read what your introducer wrote" : e.due && e.due > dayOf(nowMs) ? `Nudge your introducer ${shortDay(e.due)}` : "Nudge your introducer";
   // A route chosen and not acted on yet (it waits at Target): its first step (the words name nobody, so the connector can read them too).
   if (e.route && e.stage === "reach") return "Take the first step of your route";
   const today = dayOf(nowMs);
@@ -1515,7 +1589,7 @@ export function doneMove(e: PipelineEntry, nowMs: number): string | null {
   if (!isOpen(e.stage)) return null;
   if (e.stage === "replied") return moveEntry(e, "meeting", nowMs) ? "Moved to Meeting." : null;
   if (e.stage === "meeting") return moveEntry(e, "proposal", nowMs) ? "Moved to Proposal." : null;
-  if (e.stage === "sent" || e.stage === "proposal") {
+  if (e.stage === "sent" || e.stage === "proposal" || (e.stage === "reach" && !!e.due)) {
     followedUp(e, "note", nowMs, nowMs);
     return `Done. Merlin nudges you again on ${shortDay(e.due ?? dayOf(nowMs))}.`;
   }
@@ -1552,7 +1626,7 @@ export interface PipelineRec {
   /** The member's seat it became (public id). */
   seat?: string;
   /** The intro it came through: who made it, and its status. */
-  intro?: { id: string; by: string; status: IntroStatus };
+  intro?: { id: string; by: string; status: IntroStatus; /** The introducer is a fellow member (named outside the member's own screens too). */ member?: boolean; /** When they were asked, when they wrote back on Merlin, and the conversation. */ askedAt?: string; repliedAt?: string; conversation?: string };
   /** A company a peer referred: who referred it ("Referred to you by Ana"). */
   lead?: { id: string; by: string };
   /** A team at this company (lib/peers.ts): "Teamed with Ana". */
@@ -1611,6 +1685,10 @@ export interface IntroRec {
   madeAt?: string;
   declinedAt?: string;
   conversation?: string;
+  /** The day Merlin reminds the member to nudge them, while the ask waits at Target (side asked). */
+  nudge?: string;
+  /** When the introducer wrote back on Merlin. */
+  repliedAt?: string;
   /** The deal it led to was won. */
   won?: boolean;
   /** The asker's pipeline entry (side asked only). */

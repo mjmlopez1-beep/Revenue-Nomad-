@@ -311,8 +311,8 @@ export interface SeatWay {
  * The company page's way in, by the one decision every page shares (lib/wayIn.ts): the best route found for the member
  * (someone they know who decides, an introduction, or a note straight to who decides) and the fractionals who held seats.
  */
-export function companyWayKind(best: { between: number; src?: string } | null | undefined, seatWaysN: number, namedHolder = false): WayInKind {
-  return wayInKind({ know: !!best && best.between === 0 && best.src !== "direct", intro: !!best && best.between > 0, buyer: !!best && best.between === 0 && best.src === "direct", holder: seatWaysN > 0, warmHolder: namedHolder });
+export function companyWayKind(best: { between: number; src?: string } | null | undefined, seatWaysN: number, thereNow = false): WayInKind {
+  return wayInKind({ know: !!best && best.between === 0 && best.src !== "direct", intro: !!best && best.between > 0, buyer: !!best && best.between === 0 && best.src === "direct", holder: seatWaysN > 0, thereNow });
 }
 
 /**

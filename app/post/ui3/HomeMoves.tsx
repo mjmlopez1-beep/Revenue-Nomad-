@@ -28,7 +28,7 @@ import { nextOf } from "../pipeline/model";
 import { setDealFocus, setPipelineFilter } from "./dealFocus";
 import { useToast } from "../../ui/shared";
 import { useUi } from "../ui";
-import { loadPipeline, pipelineAct } from "../pipelineStore";
+import { asAsk, loadPipeline, pipelineAct } from "../pipelineStore";
 import { openPlans } from "../Billing";
 import { freeToday } from "../display";
 import { Num } from "../../ui/Num";
@@ -114,7 +114,6 @@ export function FirstMove({ lead, loading, failed = null, first, onWire, wire, o
   const me = c.me;
   const [note, setNote] = useState(false);
   const [busy, setBusy] = useState(false);
-  const used = useRef(false);
   const wireRef = useRef(wire);
   wireRef.current = wire;
   const fn = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
@@ -178,11 +177,11 @@ export function FirstMove({ lead, loading, failed = null, first, onWire, wire, o
   // Mark as sent, or the note used: the move is done and the company goes into the pipeline at Sent (lib/table.ts "move").
   // A company that left today's moves since (a new day's Crystal Ball) still goes in, as any drafted note does (pipeline.sent):
   // the pipeline never stays at zero after a note went out (owner audit 2026-12-03).
-  const log = async (op: "sent", mv: Move) => {
-    const r = await ui.act({ type: "move", id: mv.id, op, ...moveSent(mv) }, { quiet: true, silentError: true });
+  const log = async (op: "sent", mv: Move, help?: boolean) => {
+    const r = await ui.act({ type: "move", id: mv.id, op, ...moveSent(mv), ...asAsk(help) }, { quiet: true, silentError: true });
     if (!r.ok) {
       if (mv.hidden) return;
-      const p = await pipelineAct({ type: "pipeline.sent", companyId: mv.id, from: "record", ...moveSent(mv) });
+      const p = await pipelineAct({ type: "pipeline.sent", companyId: mv.id, from: "record", ...moveSent(mv), ...asAsk(help) });
       toast(p.message || (p.ok ? "In your pipeline." : "That didn't go through. Try again."), !p.ok);
       return;
     }
@@ -209,13 +208,13 @@ export function FirstMove({ lead, loading, failed = null, first, onWire, wire, o
       className="m-btn m-btn-primary"
       data-find-email={reach}
       data-email-finds={reach === "none" ? (ways.finds ? "1" : "0") : undefined}
-      onClick={() => (reach === "locked" && m.way.kind === "buyer" ? void ui.unlock({ entity: "contact", id: m.way.personId, field: "email" }) : ((used.current = false), setNote(true)))}
+      onClick={() => (reach === "locked" && m.way.kind === "buyer" ? void ui.unlock({ entity: "contact", id: m.way.personId, field: "email" }) : setNote(true))}
     >
       <Ic n={noEmail.label === "Copy your note" ? "copy" : "search"} />
       {noEmail.label}
     </button>
   ) : drafts ? (
-    <button type="button" className="m-btn m-btn-primary" data-review-note onClick={() => ((used.current = false), setNote(true))}>
+    <button type="button" className="m-btn m-btn-primary" data-review-note onClick={() => setNote(true)}>
       <Ic n="send" />
       Review your note
     </button>
@@ -324,10 +323,7 @@ export function FirstMove({ lead, loading, failed = null, first, onWire, wire, o
           me={me}
           onClose={() => {
             setNote(false);
-            if (used.current) void log("sent", m);
-            used.current = false;
           }}
-          onUsed={() => (used.current = true)}
           sendAs={{
             effect: { type: "move", id: m.id, op: "sent", ...moveSent(m), channel: m.do === "intro" ? "intro" : "email" },
             kind: "move",
@@ -337,10 +333,9 @@ export function FirstMove({ lead, loading, failed = null, first, onWire, wire, o
               void loadPipeline(true);
             },
           }}
-          onSent={(channel) => {
-            used.current = false;
+          onSent={(channel, help) => {
             setNote(false);
-            void log("sent", channel === "merlin" ? { ...m, do: "holderMessage" } : m);
+            void log("sent", channel === "merlin" ? { ...m, do: "holderMessage" } : m, help);
           }}
           onClaude={() => {
             setNote(false);

@@ -982,8 +982,11 @@ function rankedRoutes(cx: Cx, companyId: string, fit: number, summary: boolean, 
     seen.add(b.view.id);
     all.push(b);
   }
-  // FUNC-4: the strongest level first (warm, then known, then cold), then the ranking inside a level.
-  all.sort((a, b) => compareLevels(routeLevel(a.view), routeLevel(b.view)) || compareRoutes({ raw: a.raw, handoffs: a.view.between, decides: a.view.decides, tie: a.tie }, { raw: b.raw, handoffs: b.view.between, decides: b.view.decides, tie: b.tie }));
+  // A fellow fractional who held a seat there and left comes last (the one order, lib/company/record.ts): never ahead of
+  // someone who decides or can introduce the member. Then FUNC-4: the strongest level first (warm, then known, then cold),
+  // then the ranking inside a level.
+  const left = (b: Built) => Number(b.src === "fellow" && b.view.between > 0 && /^Held /.test(b.view.nodes[1]?.sub ?? ""));
+  all.sort((a, b) => left(a) - left(b) || compareLevels(routeLevel(a.view), routeLevel(b.view)) || compareRoutes({ raw: a.raw, handoffs: a.view.between, decides: a.view.decides, tie: a.tie }, { raw: b.raw, handoffs: b.view.between, decides: b.view.decides, tie: b.tie }));
   if (!summary) becauseOf(all);
   return { all, sig };
 }
@@ -1242,6 +1245,8 @@ function coresOf(cx: Cx, L: Lists, warm: Iterable<string> = [], deferCold = fals
   const cold = deferCold ? new Map<number, ColdRank>() : undefined;
   const own = ownSeatTest(cx.seed, cx.s, cx.m);
   const held = new Set([...cx.g.engagements.values()].filter(own).map((e) => e.companyId));
+  // A company they won is their client: it leaves Warm Paths the moment the deal is won.
+  for (const id of T.memberOwnCompanyIds(cx.seed, cx.s, cx.m.id)) held.add(id);
   const fits = new Map<string, { ball: boolean; view: string | null; profile: boolean }>();
   for (const id of cx.g.companies.keys()) {
     if (held.has(id) || cx.f.me.clients.has(id)) continue;
@@ -1767,7 +1772,11 @@ export async function wayAct(token: string | null, pub: unknown, op: WayOp, nowM
       const src = r.srcs[0] ?? [];
       const person = r.view.nodes[1];
       const channel: P.Channel = r.act.kind === "message" || r.act.kind === "invite" ? "merlin" : r.view.between === 0 ? "email" : "intro";
-      P.openEntry(log, { id: `pl${randomBytes(8).toString("hex")}`, companyId: id, channel, to: person.locked || person.company ? {} : { name: person.label, ...(src.includes("google") ? { google: true } : {}) }, source: "record", via: r.act.kind === "note" ? "note" : "message", nowMs });
+      const to = person.locked || person.company ? {} : { name: person.label, ...(src.includes("google") ? { google: true } : {}) };
+      const plId = () => `pl${randomBytes(8).toString("hex")}`;
+      // Someone in between was asked for an intro: its own state on the deal, never Sent to the company (lib/pipeline.ts askIntro).
+      if (r.view.between > 0) P.askIntro(log, { introId: plId(), entryId: plId(), companyId: id, introducer: to, source: "record", nowMs });
+      else P.openEntry(log, { id: plId(), companyId: id, channel, to, source: "record", via: r.act.kind === "note" ? "note" : "message", nowMs });
     }
     if (res.planB) {
       const b = had.planB ? byId.get(had.planB) ?? null : next([had.route]);

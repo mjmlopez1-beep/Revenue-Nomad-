@@ -181,7 +181,7 @@ export type Way =
       invite: { path: string; at?: string; n?: number; connected?: true } | null;
       /** Their address, only when a person on file there has their name and the member unlocked the email. */
       email: string | null;
-      /** Someone who decides is on file too (a cold note after this warm way in, lib/wayIn.ts warmHolder). */
+      /** Someone who decides is on file too (lib/wayIn.ts: after a fractional who works there now). */
       buyerOnFile?: true;
     }
   | {
@@ -367,7 +367,8 @@ function holderSeat(c: CompanyRec, me: MoveMe): EngagementRec | null {
     const op = e.cells.operator as { s: string; member?: unknown };
     // Someone they can write to today, then a name, then a lock.
     const reach = op.s === "value" ? (op.member ? 0 : e.invite ? 1 : 2) : 3;
-    return reach * 2 + (before.has(cellV(e.cells.function) ?? "") ? 0 : 1);
+    // Someone who works there now, by name, leads (lib/wayIn.ts thereNow).
+    return (op.s === "value" && seatIsCurrent(e) ? -10 : 0) + reach * 2 + (before.has(cellV(e.cells.function) ?? "") ? 0 : 1);
   };
   return held
     .map((e, k) => ({ e, k }))
@@ -427,6 +428,16 @@ export function buyersOf(c: Pick<CompanyRec, "people" | "engagements">, opts: { 
   for (const p of c.people) push(p, null);
   for (const e of c.engagements) if (!(opts.others && e.yours)) for (const p of e.people) push(p, e);
   return out;
+}
+
+/** The buyer's way in for someone on the record by name (a follow-up's email, at its normal price), or null when they are not on it. */
+export function buyerAt(c: CompanyRec, name: string | null | undefined): Extract<Way, { kind: "buyer" }> | null {
+  const k = flat(name).toLowerCase();
+  if (!k || c.hidden) return null;
+  const b = buyersOf(c, { others: true }).find((x) => flat(cellV(x.p.cells.name)).toLowerCase() === k);
+  if (b) return buyerWay(b, c, { function: null } as MoveMe);
+  const p = c.people.find((x) => flat(cellV(x.cells.name)).toLowerCase() === k);
+  return p ? buyerWay({ p, e: null, rel: null }, c, { function: null } as MoveMe) : null;
 }
 
 /** The buyer to reach first: one the member can see by name, then who hired the seat, then a seat in the member's function, then a title that decides. */
@@ -586,15 +597,19 @@ export function findBuyer(c: CompanyRec, me: Pick<MoveMe, "function">): FindBuye
   };
 }
 
-/** The best way in at this company for this member. `decidesFirst`: who decides leads a fractional who held a seat there (lib/company/record.ts). */
+/**
+ * The best way in at this company for this member, in the one order (lib/wayIn.ts). `decidesFirst`: the caller read
+ * the routes first (lib/company/record.ts), which name a fractional who works there now; the record alone then puts who
+ * decides ahead of anyone who held a seat.
+ */
 export function wayIn(c: CompanyRec, row: RadarRow, know: KnowPerson | undefined, me: MoveMe, decidesFirst = false): Way {
   const buyer = bestBuyer(c, me.function);
   const seat = holderSeat(c, me);
   const role = openRole(c, row, me);
-  // The one decision every page shares (lib/wayIn.ts): someone they know, then a fractional who held a seat there by name
-  // (warm), then who decides (a cold note), then a seat holder not named yet, then the open role.
+  // The one decision every page shares (lib/wayIn.ts): someone they know, then a fractional who works there now, by name,
+  // then who decides, then a fractional who held a seat there, then the open role.
   const seatOp = seat?.cells.operator as { s: string; v?: string } | undefined;
-  const kind = wayInKind({ know: !!know && !c.hidden, buyer: !!buyer, holder: !!seat, warmHolder: !decidesFirst && !c.hidden && seatOp?.s === "value" && !!flat(seatOp.v), role: !!role });
+  const kind = wayInKind({ know: !!know && !c.hidden, buyer: !!buyer, holder: !!seat, thereNow: !decidesFirst && !c.hidden && !!seat && seatIsCurrent(seat) && seatOp?.s === "value" && !!flat(seatOp.v), role: !!role });
   if (kind === "know") return { kind: "know", person: know! };
   if (kind === "buyer") return buyerWay(buyer!, c, me);
   if (kind === "holder" && seat) {

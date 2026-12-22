@@ -81,7 +81,7 @@ console.log("1. The source, one check per fix");
   const d1 = src("app/post/ui3/Day1.tsx");
   check("#17 Day 1: out of credits at the open step shows Get credits", /card\.off && step === "unlock" && \(\s*<button[^\n]*openPage\("credits"\)\} data-day1-credits>\s*Get credits/.test(d1));
   // The one onboarding (agent-onboard) kept the rule in its own words: the email and the note each say they copied, or what to do.
-  check("#18 Day 1: Copy says it copied, or says what to do", /toast\("Email copied\."\)/.test(d1) && /toast\("Select the email and copy it\.", true\)/.test(d1) && /toast\("Your note is copied\."\)/.test(d1) && /setSaid\("Select the note and copy it\."\)/.test(d1));
+  check("#18 Day 1: Copy says it copied, or says what to do", /toast\("Email copied\."\)/.test(d1) && /toast\("Select the email and copy it\.", true\)/.test(d1) && /askSent\(toast, \(\) => sentIt\(\), "Your note is copied\."\)/.test(d1) && /setSaid\("Select the note and copy it\."\)/.test(d1));
 
   const tg = src("app/post/ui3/Targets.tsx");
   check("#20 Quick filters: a filter with none says so at the tap", /None of these companies \$\{QF_WORDS\[x\.k\]\.are\} yet\./.test(tg));
@@ -98,7 +98,7 @@ console.log("1. The source, one check per fix");
   check("#32 Person bubble: the profile link names what it opens", /Their LinkedIn profile/.test(src("app/post/PersonBubble.tsx")));
   check("#34 Add: a step that cannot be gone back to is not a button", /data-step-text/.test(src("app/post/AddModal.tsx")));
   check("#36 Invite by email: an empty email says why", /Add their email first\./.test(src("app/post/ui3/InviteKnown.tsx")));
-  check("#37 Note: marking a contact says so once", /Marked as contacted in your pipeline\./.test(src("app/post/MoveNote.tsx")));
+  check("#37 Note: copying marks nothing and asks Did you send it? (owner audit, Dec 22, 2026)", !/Marked as contacted/.test(src("app/post/MoveNote.tsx")) && /askSent\(toast, \(\) => onSent\(undefined, help\), before\)/.test(src("app/post/MoveNote.tsx")));
   check("#39 Fit with no ideal client says what to do", /NO_FIT_SAY = "Set your ideal client to see fit"/.test(src("app/post/ui3/parts.tsx")));
   check("#40 Journey: See the email", /See the email/.test(src("app/post/journey.ts")));
 

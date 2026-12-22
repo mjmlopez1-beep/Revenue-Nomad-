@@ -324,18 +324,20 @@ export const warmRoutesOf = <R extends Pick<RouteView, "between" | "src" | "type
 /** A fractional who worked there, as the card leads with them: their first name where the member may see it. */
 export interface HolderLead {
   first: string | null;
+  /** They work there now. */
+  now?: boolean;
 }
 
 export type WayLead = "route" | "holder" | "cold" | "locked" | "none";
 
 /**
  * What leads the company page's How you get in, strongest first: a warm route (someone the member knows, or an
- * introduction), then a fractional who worked there by name, then a cold note to who decides, then a fractional not named
- * yet, then nothing. The same order as lib/wayIn.ts wayInKind.
+ * introduction), then a fractional who works there now, by name, then a note to who decides, then a fractional who held a
+ * seat there, then nothing. The same order as lib/wayIn.ts wayInKind.
  */
 export function wayLeadOf(o: { routes: readonly Pick<RouteView, "between" | "src" | "type" | "links">[]; holders: readonly HolderLead[]; hidden?: boolean }): WayLead {
   if (warmRoutesOf(o.routes).length) return "route";
-  if (o.holders.some((h) => !!h.first)) return "holder";
+  if (o.holders.some((h) => !!h.first && h.now)) return "holder";
   if (o.routes.length) return "cold";
   if (o.holders.length) return "holder";
   return o.hidden ? "locked" : "none";
@@ -361,7 +363,8 @@ export function wayHead(o: { routes: readonly RouteView[]; holders: readonly Hol
     return best.between === 1 ? "One introduction gets you in" : `${nw(best.between)} introductions get you in`;
   }
   if (lead === "holder") {
-    const named = o.holders.filter((h) => !!h.first);
+    const there = o.holders.filter((h) => !!h.first && h.now);
+    const named = there.length ? there : o.holders.filter((h) => !!h.first);
     if (named.length === 1) return `${named[0].first} is your warm way in`;
     if (named.length > 1) return `${nw(named.length)} fractionals who worked there know the way in`;
     return o.holders.length === 1 ? "A fractional who worked there is your way in" : "Fractionals who worked there are your way in";

@@ -7,6 +7,8 @@
  * proposal or contract and what happened to it, the way in, private notes and the log, then Mark
  * won, Lost and Refer it to a fractional. The Example drawer says what an example is and takes the examples away.
  */
+import { askedOf, dealStep, stepWords } from "../ui3/dealState";
+import { useRecord } from "../ui3/recordStore";
 import { GMAIL_PRO_LINE } from "@/lib/pipeline";
 import { CoLink } from "../CoLink";
 import { setCompanyIntent } from "../ui3/companyIntent";
@@ -32,7 +34,7 @@ import { proposalFor } from "../WriteProposal";
 
 const FollowUpSheet = dynamic(() => import("../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false });
 // The first note, drafted in place over the board (features audit F29): the same sheet as the company page's note to whoever decides.
-const CompanyNoteSheet = dynamic(() => import("../ui3/CompanyPeople").then((m) => m.CompanyNoteSheet), { ssr: false });
+const NextStepSheet = dynamic(() => import("../ui3/NextStepSheet").then((m) => m.NextStepSheet), { ssr: false });
 
 export function DealDrawer({
   r,
@@ -70,7 +72,10 @@ export function DealDrawer({
   const at = LINE.indexOf(r.stage);
   const open = isOpen(r.stage);
   const way = wayOf(r, route);
-  const best = useWayIn(!lock && !way ? r.company : null);
+  // Merlin's suggestion is for a company nobody has written to yet: never cold-call advice on a live deal.
+  const first = r.stage === "reach" && !askedOf(r);
+  const best = useWayIn(!lock && !way && first ? r.company : null);
+  const record = useRecord(!lock && r.stage === "reach" ? r.company : null);
   const run = async (a: Parameters<typeof pipelineAct>[0]) => {
     if (busy) return;
     setBusy(true);
@@ -78,7 +83,7 @@ export function DealDrawer({
     setBusy(false);
     toast(res.message, !res.ok);
   };
-  const followable = open && r.stage !== "reach";
+  const followable = open && (r.stage !== "reach" || !!askedOf(r));
   // The deal's proposal opens in the editor, its contract on Contracts (both at that one), else Proposals to start one.
   // Proposals "Coming soon" (lib/soon.ts): with nothing yet, the deal's paper is a contract, sent from Contracts.
   const soon = proposalsSoon();
@@ -90,7 +95,7 @@ export function DealDrawer({
     lock
       ? { t: `Open the company · ${ui.me.proOpens && ui.me.proOpens.left > 0 ? "free" : `${COMPANY_PRICE} credits`}`, go: onUnlock }
       : r.stage === "reach"
-        ? { t: "Write your note", go: () => (i && !i.c.hidden ? setNoting(true) : (setCompanyIntent(r.company, "draft"), c.openCompany(r.company))) }
+        ? { t: (record ? stepWords(record, r) : dealStep(r)) ?? "Write your note", go: () => (i && !i.c.hidden ? setNoting(true) : (setCompanyIntent(r.company, "draft"), c.openCompany(r.company))) }
         : r.stage === "won"
           ? { t: r.seat ? "See the terms" : "Add the terms and your seat", go: onWin, volt: !r.seat }
           : r.paper?.tone === "you"
@@ -216,7 +221,7 @@ export function DealDrawer({
             {/* The same line as the table's Way in (model.ts wayLine); Merlin's suggestion is said apart, never as the deal's own. */}
             {wayLine(r, route)}.
           </span>
-          {!way && !lock && best.data?.routes[0] && (
+          {!way && !lock && first && best.data?.routes[0] && (
             <span className="pl2-small pl2-suggest">
               Merlin suggests: {best.data.routes[0].title}. {best.data.routes[0].why}
             </span>
@@ -252,7 +257,7 @@ export function DealDrawer({
         </div>
       </div>
       {drafting && <FollowUpSheet f={due} rec={r} me={ui.me} onClose={() => setDrafting(false)} />}
-      {noting && i && <CompanyNoteSheet i={i} radar={c.shell.radar.data?.rows.find((x) => x.id === r.company) ?? null} onClose={() => setNoting(false)} />}
+      {noting && i && <NextStepSheet id={r.company} rec={record} onClose={() => setNoting(false)} />}
     </aside>
   );
 }

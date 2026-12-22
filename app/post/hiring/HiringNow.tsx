@@ -15,6 +15,9 @@
  *   Waiting   placeholder rows. A read that failed is a short card with Try again.
  *   Back      the page comes back as it was (rows, ask, scroll) from what this tab kept (hireClient.ts), then refreshes.
  */
+import { askedOf, dealWord, pastTarget, stepWords, useDeal } from "../ui3/dealState";
+import { NextStepSheet } from "../ui3/NextStep";
+import { useRecord } from "../ui3/recordStore";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { RATES_PRO } from "@/lib/tableFields";
 import { cappedCount } from "@/lib/priceWords";
@@ -28,9 +31,9 @@ import { PassSheet } from "../PeerSheets";
 import { openPlans } from "../Billing";
 import { useMedia } from "../hooks";
 import { isOpenRole, namedFn } from "../model";
-import { pipelineAct, useTargetIds } from "../pipelineStore";
+import { asAsk, markAsSent, pipelineAct, useTargetIds } from "../pipelineStore";
 import { useCoActs } from "../ui3/data";
-import { CO_ACT_WORDS, IN_PIPELINE } from "../ui3/coActs";
+import { CO_ACT_WORDS } from "../ui3/coActs";
 import { useUi } from "../ui";
 import { useApp } from "../shell/pages";
 import { PageShell } from "../ui3/frames";
@@ -100,6 +103,7 @@ function Fresh({ on }: { on: boolean }) {
 /** Add to targets on a role's row, or that its company is one already. A locked company opens first: its drawer says how. */
 function TargetBtn({ r }: { r: HireRow }) {
   const inPipe = useTargetIds().has(r.co.id);
+  const deal = useDeal(r.co.id);
   const acts = useCoActs();
   const toast = useToast();
   if (r.co.locked) return null;
@@ -107,7 +111,7 @@ function TargetBtn({ r }: { r: HireRow }) {
     return (
       <span className="m-btn m-btn-done m-btn-sm" data-in-pipe data-co-act="pipeline">
         <Ic n="check" />
-        {IN_PIPELINE}
+        {dealWord(deal)}
       </span>
     );
   return (
@@ -311,6 +315,7 @@ function Drawer({
   member,
   free,
   capped,
+  draftWords,
   onClose,
   onDraft,
   onRefer,
@@ -321,6 +326,8 @@ function Drawer({
   free: boolean;
   /** The trial's daily opens are used: a locked company says so where its Open button is. */
   capped: boolean;
+  /** The one next step's own words ("Ask Priya", "Write to Ivo", "Follow up"). */
+  draftWords: string;
   onClose: () => void;
   onDraft: (rec: CompanyRec, roleKey: string) => void;
   onRefer: (pub: string, roleKey: string) => void;
@@ -468,7 +475,7 @@ function Drawer({
           {row.co.locked && capped && <p className="hn2-d-cap">{cappedCount()}</p>}
           {!row.co.locked && (
             <button type="button" className="m-btn m-btn-primary hn2-wide" disabled={!rec} onClick={() => rec && onDraft(rec, row.key)} data-hire-draft>
-              Draft outreach
+              {draftWords}
             </button>
           )}
           <button type="button" className={`m-btn ${row.co.locked ? "m-btn-primary hn2-wide" : "m-btn-secondary"}`} onClick={() => onOpenCompany(row.co.id, row.key)} data-hire-open>
@@ -546,6 +553,9 @@ export function HiringNow({ embedded = false, onAnswer }: { embedded?: boolean; 
   const [sheet, setSheet] = useState<"fn" | "alert" | null>(null);
   const [open, setOpen] = useState<HireRow | null>(null);
   const [note, setNote] = useState<{ rec: CompanyRec; roleKey: string } | null>(null);
+  const [step, setStep] = useState<string | null>(null);
+  const openRec = useRecord(open && !open.co.locked ? open.co.id : null);
+  const openDeal = useDeal(open?.co.id);
   const [pass, setPass] = useState<{ pub: string; roleKey: string } | null>(null);
   const [alertDone, setAlertDone] = useState(false);
   const restored = useRef<number | null>(keptFor(member, ask)?.scroll ?? null);
@@ -893,12 +903,15 @@ export function HiringNow({ embedded = false, onAnswer }: { embedded?: boolean; 
           member={member}
           free={free}
           capped={proOpensUsed(me)}
-          onClose={() => (note || pass ? undefined : setOpen(null))}
-          onDraft={(rec, roleKey) => setNote({ rec, roleKey })}
+          draftWords={stepWords(openRec, openDeal) ?? "Draft outreach"}
+          onClose={() => (note || step || pass ? undefined : setOpen(null))}
+          // Someone the member knows, an introducer, or a deal under way: the same step every page opens. Else the note about this role.
+          onDraft={(rec, roleKey) => (openRec && (pastTarget(openDeal) || askedOf(openDeal) || ["know", "intro"].includes(openRec.wayIn.kind)) ? setStep(rec.id) : setNote({ rec, roleKey }))}
           onRefer={(pub, roleKey) => setPass({ pub, roleKey })}
           onOpenCompany={(pub, roleKey) => (setOpen(null), c.openCompany(pub, roleKey))}
         />
       )}
+      {step && <NextStepSheet key={`step:${step}`} id={step} rec={openRec} onClose={() => setStep(null)} />}
       {note && noteMove && (
         <NoteSheet
           key={`note:${note.roleKey}`}
@@ -906,15 +919,13 @@ export function HiringNow({ embedded = false, onAnswer }: { embedded?: boolean; 
           row={{ id: note.rec.id, kinds: ["role"], lines: [] }}
           me={live}
           onClose={() => setNote(null)}
-          onUsed={() => void pipelineAct({ type: "pipeline.sent", companyId: note.rec.id, from: "record", ...moveSent(noteMove) })}
-          onSent={() => {
-            void pipelineAct({ type: "pipeline.sent", companyId: note.rec.id, from: "record", ...moveSent(noteMove) });
-            toast("Pitched today. It is in your pipeline as Sent.");
+          onSent={(ch, help) => {
+            if (ch !== "merlin") void markAsSent(toast, { type: "pipeline.sent", companyId: note.rec.id, from: "record", ...moveSent(noteMove), ...asAsk(help) });
             setNote(null);
             setOpen(null);
           }}
           onClaude={() => setNote(null)}
-          sentLabel="Mark as pitched"
+          sentLabel="Mark as sent"
         />
       )}
       {pass && <PassSheet key={`pass:${pass.roleKey}`} company={pass.pub} role={pass.roleKey} from="role" infos={c.infos} onClose={() => setPass(null)} />}
