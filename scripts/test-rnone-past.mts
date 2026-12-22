@@ -27,13 +27,16 @@ for (const k of WORLD_UNSET) delete process.env[k];
 Object.assign(process.env, worldEnv(dir), { RN_PLATFORM: "1", REVENUE_NOMAD_API_KEY: "0123456789abcdef".repeat(4) });
 delete process.env.RN_RN_ONE;
 
-const { pastLine } = await import("../lib/dayPast");
+const { pastLines } = await import("../lib/dayPast");
+type P = Parameters<typeof pastLines>;
+const pastLine = (p: P[0][number], seats: P[1]) => pastLines([p], seats)[0];
 const S = (name: string, x: object = {}) => ({ name, fn: "Sales", industry: "SaaS", employees: "51\u2013200", now: false, ...x });
 const pick = { industry: "SaaS", employees: "51\u2013200", openFn: "Sales" };
 check("the same work: said plainly, the closest client leads", pastLine(pick, [S("Far", { industry: "Health" }), S("Near")]) === "You did this at Near.");
 check("a client now reads as now", pastLine(pick, [S("Near", { now: true })]) === "You do this at Near.");
 check("no open role: never \"you did this\", only what both cards show", pastLine({ ...pick, openFn: null }, [S("Near")]) === "Same industry as Near, your past client.");
 check("another function's role is not their work", pastLine({ ...pick, openFn: "Finance", industry: "Health" }, [S("Near")]) === null);
+check("three picks, two clients: each is said once, the third pick has no line", JSON.stringify(pastLines([pick, pick, pick], [S("Near"), S("Far", { industry: "Health" })])) === JSON.stringify(["You did this at Near.", "You did this at Far.", null]));
 check("nothing in common, or no seats: no line", pastLine({ ...pick, openFn: null, industry: null }, [S("Near", { industry: null })]) === null && pastLine(pick, []) === null);
 
 const { homeDay } = await import("../lib/dayList");
@@ -47,7 +50,7 @@ await day(TOK.TRIAL, false, 0);
 const t0 = await day(TOK.TRIAL, false, 1);
 const t1 = await day(TOK.TRIAL, true, 2);
 check("off: Home's day is what it was", !JSON.stringify(t0).includes("past"), t0.picks);
-check("trial: companies named, hiring what, and what they did before", t1.picks.length === 3 && t1.picks.every((p) => !!p.co.name && p.past === `You did this at ${CLIENT}.`), t1.picks);
+check("trial: companies named, hiring what, and what they did before", t1.picks.length === 3 && t1.picks.every((p) => !!p.co.name) && t1.picks[0].past === `You did this at ${CLIENT}.` && t1.picks.filter((p) => p.past).length === 1, t1.picks);
 await day(TOK.FREE, false, 3);
 const f0 = await day(TOK.FREE, false, 4);
 const f1 = await day(TOK.FREE, true, 5);

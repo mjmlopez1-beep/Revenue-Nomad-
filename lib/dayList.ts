@@ -34,7 +34,7 @@ import { localDay } from "./localDay";
 import { movesIn as caseReads } from "./caseShare/store";
 import { moveHead, moveLine } from "./caseShare/types";
 import { soonFor } from "./soon";
-import { pastLine, type PastSeat } from "./dayPast";
+import { pastLines, type PastPick, type PastSeat } from "./dayPast";
 import { rnOneOn } from "./rnlink/client";
 import { isLate, nextOf } from "../app/post/pipeline/model";
 import { AWAY_DAYS, TARGETS_SHOWN, addedWords, type DayAway, type DayCo, type DayDeal, type DayFollow, type DayPick, type DayPipeline, type DayTarget, type HomeDay } from "./dayTypes";
@@ -154,7 +154,8 @@ function picksOf(mv: MovesAnswer, pipe: PipelineView, nowMs: number, own: readon
   const free = me.crystal === "one" || me.crystal === "used";
   const capped = !!me.proOpens && me.proOpens.left <= 0;
   const utc = dayOf(nowMs);
-  return mv.picks.flatMap(({ wire: w, added }): DayPick[] => {
+  const seenOf: (PastPick | null)[] = [];
+  const out = mv.picks.flatMap(({ wire: w, added }): DayPick[] => {
     const rec = recs.get(w.id) ?? null;
     const deal = added ? pipe.entries.find((e) => e.company === w.id && e.source === "crystal") ?? null : null;
     if (added && !deal) return [];
@@ -165,7 +166,7 @@ function picksOf(mv: MovesAnswer, pipe: PipelineView, nowMs: number, own: readon
     const move = rec ? buildMove(rec, w.row, w.know, me) : null;
     // Only what the member's own view of the company shows (its cells): a locked one gives no more than its described card.
     const seen = (k: string) => ((x) => (x?.s === "value" ? x.v : null))(rec?.cells[k] as { s: string; v?: string } | undefined) ?? null;
-    const past = own.length && !added ? pastLine({ industry: seen("industry"), employees: seen("employees"), openFn: move?.open?.fn ?? null }, own) : null;
+    seenOf.push(added ? null : { industry: seen("industry"), employees: seen("employees"), openFn: move?.open?.fn ?? null });
     const can: DayPick["can"] = !hidden ? "add" : free ? "open-free" : me.crystal === "all" ? (capped ? "capped" : "open-add") : "open-page";
     return [
       {
@@ -179,10 +180,11 @@ function picksOf(mv: MovesAnswer, pipe: PipelineView, nowMs: number, own: readon
         ...(deal && (deal.stage === "reach" || deal.stage === "sent") && deal.intro?.status === "asked" ? { asked: true as const } : {}),
         can,
         ...(deal ? { entry: deal.id } : {}),
-        ...(past ? { past } : {}),
       },
     ];
   });
+  const past = own.length ? pastLines(seenOf, own) : [];
+  return out.map((p, k) => (past[k] ? { ...p, past: past[k]! } : p));
 }
 
 /* ---------- 2. the targets ---------- */

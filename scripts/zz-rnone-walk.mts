@@ -119,7 +119,7 @@ for (const [w, hgt] of ([[390, 844], [1280, 860]] as const).filter(([x]) => !pro
   await snap("3-home", p);
   await snap("3-home-full", p, true);
   const main1 = await p.locator("main").innerText();
-  check(`${w} trial Home: 3 companies to target today, named, with their own past and Add to targets`, /3 companies to target today\./.test(main1) && !/This company|Picked from your answers/.test(main1) && (await p.locator("[data-pick-past]").count()) === 3 && (await p.locator("[data-pick-add]").count()) === 3 && !/Create your Revenue Nomad profile/.test(main1), main1.slice(0, 700));
+  check(`${w} trial Home: 3 companies to target today, named, with their own past and Add to targets`, /3 companies to target today\./.test(main1) && !/This company|Picked from your answers/.test(main1) && ((x: string[]) => x.length > 0 && new Set(x).size === x.length)(await p.locator("[data-pick-past]").allInnerTexts()) && (await p.locator("[data-pick-add]").count()) === 3 && !/Create your Revenue Nomad profile/.test(main1), main1.slice(0, 700));
   await p.goto(`${srv.base}/?p=settings&sec=profile`, { waitUntil: "domcontentloaded" });
   await p.locator(".rnl").waitFor({ timeout: 40_000 });
   await p.locator(".rnl").scrollIntoViewIfNeeded();
