@@ -3,7 +3,7 @@
  * alone, made once from the shared records, then each member's order, marks and lists from those arrays. The same lists as
  * lib/list/targets.ts memberList, checked for every member timed. Every member has another ideal client, never asked before.
  *
- *   npx tsx scripts/bench-list-base.mts [--companies 24000] [--members 200]
+ *   npx tsx scripts/bench-list-base.mts [--companies 24000] [--members 200] [--kinds 10000]
  */
 import { rmSync } from "node:fs";
 import { loadavg } from "node:os";
@@ -26,13 +26,20 @@ const PM = await import("../app/post/model");
 const UM = await import("../app/post/ui3/model");
 const CR = await import("../lib/countRules");
 const IC = await import("../lib/idealClient");
+const K = await import("../lib/list/kinds");
 const { roleGeoOk } = await import("../lib/roleLevel");
 const { FUNCTIONS } = await import("../lib/tableFields");
 type Me = import("../lib/tableTypes").Me;
 type CompanyRec = import("../lib/tableTypes").CompanyRec;
 
 let r0 = 7;
-const rnd = () => (r0 = (r0 * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+const rnd = () => {
+  // Whole 32-bit steps (mulberry32): a product past 2^53 loses its last digits, and the numbers soon go round in a short ring.
+  let t = (r0 = (r0 + 0x6d2b79f5) | 0);
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
+};
 const int = (n: number) => Math.floor(rnd() * n);
 const pick = <X,>(xs: readonly X[]) => xs[int(xs.length)];
 const some = <X,>(xs: readonly X[], n: number) => Array.from({ length: int(n + 1) }, () => pick(xs));
@@ -64,17 +71,11 @@ function baseOf(cs: readonly CompanyRec[]): Base {
     if (n === undefined) tAt.set(x, (n = titles.push(x) - 1));
     return n;
   }));
-  // A world of few kinds would flatter the time: each kind again under numbers of its own, KINDS in all.
-  const kinds = facts.length;
-  if (KINDS > kinds) {
-    for (let f = kinds; f < KINDS; f++) facts.push(facts[f % kinds]);
-    fact.forEach((f, k) => (fact[k] = f + kinds * (k % Math.floor(KINDS / kinds))));
-  }
   return { title, titles, ids: cs.map((c) => c.id), facts, fact, firm: cs.map((c) => (PM.isFirm(c) ? 1 : 0)), role };
 }
 /* ---------- a member's lists from it ---------- */
 const [GOOD, HIRE, OWN, CLIENT, ROLE, FITS, FOLLOWED, HIDDEN, SAVED, OPEN, WAYS, WARM, LOCKED_WAY] = Array.from({ length: 13 }, (_, i) => 1 << i);
-type Typed = { fact: Int32Array; firm: Uint8Array; role: Uint8Array[]; title: Int32Array[]; at: Map<string, number>; rank: Float64Array };
+type Typed = { kinds: import("../lib/list/kinds").Kinds; fact: Int32Array; firm: Uint8Array; role: Uint8Array[]; title: Int32Array[]; at: Map<string, number>; rank: Float64Array };
 function lists(b: Base, t: Typed, me: Me, own: Set<string>, x: import("../lib/list/targets").ListInput, followed: Set<string>, locked: Uint8Array) {
   const n = b.ids.length;
   const order = new Int32Array(n);
@@ -84,25 +85,16 @@ function lists(b: Base, t: Typed, me: Me, own: Set<string>, x: import("../lib/li
   const role = t.role[fnAt];
   const title = t.title[fnAt];
   const geo = b.titles.map((x) => roleGeoOk(x || null, me.icp?.countries));
-  const hasIcp = !PM.icpEmpty(me.icp);
-  const nf = b.facts.length;
-  const fOrder = new Int32Array(nf);
-  const fBits = new Uint8Array(nf);
-  for (let f = 0; f < nf; f++) {
-    const pf = IC.practiceFit(me.icp, b.facts[f]);
-    fOrder[f] = IC.fitOrder(pf);
-    // Every criterion there is, met (icpMatch), and what the hiring rule asks of the facts (hiringFit).
-    fBits[f] = (UM.isGoodFit({ band: pf.band, client: null }) ? 1 : 0) | (hasIcp && matchOf(me, f) ? 2 : 0) | (CR.hiringFit(me.icp, b.facts[f]) === "fit" ? 4 : 0);
-  }
+  const { order: fOrder, marks: fBits } = K.kindAnswers(t.kinds, me.icp);
   for (let k = 0; k < n; k++) {
     const f = t.fact[k];
     const r = role[k];
     const p = fBits[f];
-    let m = p & 1 ? GOOD : 0;
-    if (p & 2 && !t.firm[k]) m |= FITS;
+    let m = p & K.GOOD_KIND ? GOOD : 0;
+    if (p & K.MATCH_KIND && !t.firm[k]) m |= FITS;
     if (r) {
       m |= ROLE;
-      if (p & 4 && (!counted || (r & 3) === 2) && !t.firm[k] && r & 4 && geo[title[k]]) m |= HIRE;
+      if (p & K.HIRING_KIND && (!counted || (r & 3) === 2) && !t.firm[k] && r & 4 && geo[title[k]]) m |= HIRE;
     }
     order[k] = fOrder[f];
     marks[k] = m;
@@ -150,9 +142,10 @@ function lists(b: Base, t: Typed, me: Me, own: Set<string>, x: import("../lib/li
     },
   };
 }
-let sample: CompanyRec[] = [];
-const matchOf = (me: Me, f: number) => PM.icpMatch(me.icp, sample[f]) === "match";
 
+const FACT_KEYS = IC.ICP_KEYS.filter((k) => k !== "countries");
+/** A company's fact as the table has it: one value of the pick list, a few for who it sells to, or not on file. */
+const factCell = (k: (typeof FACT_KEYS)[number]) => (rnd() < 0.15 ? { s: "empty" } : { s: "value", ver: 0, v: k === "sellsTo" ? [pick(IC.ICP_OPTIONS[k]!), ...some(IC.ICP_OPTIONS[k]!, 2)].join("; ") : pick(IC.ICP_OPTIONS[k]!) });
 const plans: [string, string][] = [];
 const st = await T.loadState();
 for (const m of W.ACTIVE) {
@@ -164,21 +157,18 @@ for (const m of W.ACTIVE) {
 console.log(`${N} companies, ${MEMBERS} members a plan, load ${loadavg()[0].toFixed(1)}, node ${process.version}, writes ${st ? "ok" : ""}`);
 for (const [plan, token] of plans) {
   const v = await T.buildView(token);
-  const cs = v.companies;
+  // A world of few kinds would flatter the time: KINDS different sets of facts dealt out, on copies of the records, so today's rules read them too.
+  const pool = Array.from({ length: KINDS }, () => Object.fromEntries(FACT_KEYS.map((k) => [IC.ICP_FACT[k], factCell(k)])));
+  const cs = KINDS ? v.companies.map((c, k) => ({ ...c, cells: { ...c.cells, ...pool[k % KINDS] } }) as CompanyRec) : v.companies;
   const infos = PM.deriveAll(cs);
   const own = new Set<string>([...infos.filter((i) => i.engs.some((e) => e.yours)).map((i) => i.c.id)]);
   const c0 = cpu();
   const b = baseOf(cs);
   const made = cpuMs(c0);
-  sample = [];
-  b.fact.forEach((f, k) => (sample[f] ??= cs[k]));
-  // A copy each for the kinds made up above, so no answer kept with a record is shared between them.
-  const real = sample.filter(Boolean);
-  for (let f = 0; f < b.facts.length; f++) sample[f] ??= { ...real[f % real.length] };
   const text = JSON.stringify(b);
   const c1 = cpu();
   const back = JSON.parse(text) as Base;
-  const t: Typed = { fact: Int32Array.from(back.fact), firm: Uint8Array.from(back.firm), role: back.role.map((x) => Uint8Array.from(x)), title: back.title.map((x) => Int32Array.from(x)), at: new Map(back.ids.map((id, k) => [id, k])), rank: rankOf(cs) };
+  const t: Typed = { kinds: K.kindsOf(back.facts), fact: Int32Array.from(back.fact), firm: Uint8Array.from(back.firm), role: back.role.map((x) => Uint8Array.from(x)), title: back.title.map((x) => Int32Array.from(x)), at: new Map(back.ids.map((id, k) => [id, k])), rank: rankOf(cs) };
   const read = cpuMs(c1);
   console.log(`== ${plan}: made ${made.toFixed(0)} ms, ${(text.length / 1e6).toFixed(2)} MB (${(gzipSync(text).length / 1e6).toFixed(2)} gzip), read back and ranked ${read.toFixed(0)} ms, ${b.facts.length} kinds of facts, ${cs.filter((c) => c.hidden).length} locked`);
   const followed = new Set(cs.filter((c) => c.following).map((c) => c.id));
@@ -188,7 +178,7 @@ for (const [plan, token] of plans) {
   let wrong = 0;
   for (let i = 0; i < MEMBERS; i++) {
     const o = (k: keyof typeof IC.ICP_OPTIONS) => some((IC.ICP_OPTIONS[k] ?? []) as string[], 4);
-    const icp = { industries: o("industries"), employees: o("employees"), revenue: o("revenue"), countries: some(["United States", "Canada"], 2) } as unknown as Me["icp"];
+    const icp = { ...Object.fromEntries(FACT_KEYS.map((k) => [k, o(k)])), countries: some(["United States", "Canada"], 2) } as unknown as Me["icp"];
     const ids = b.ids;
     const me: Me = { ...v.me!, function: pick(FUNCTIONS as readonly string[]), icp, ui3Saved: some(ids, 20), ui3Hidden: some(ids, 20), clients: some(ids, 5).map((id) => ({ ...(v.me!.clients?.[0] ?? {}), id })) } as Me;
     const inPipe = new Set(some(ids, 30));

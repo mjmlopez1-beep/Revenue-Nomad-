@@ -23,7 +23,13 @@ const args = process.argv.slice(2);
 const ROUNDS = Number(args[args.indexOf("--rounds") + 1]) || 40;
 const SEED = Number(process.env.LIST_SEED ?? Date.now() % 1_000_000);
 let r0 = SEED;
-const rnd = () => (r0 = (r0 * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+const rnd = () => {
+  // Whole 32-bit steps (mulberry32): a product past 2^53 loses its last digits, and the numbers soon go round in a short ring.
+  let t = (r0 = (r0 + 0x6d2b79f5) | 0);
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
+};
 const int = (n: number) => Math.floor(rnd() * n);
 const pick = <T,>(xs: readonly T[]) => xs[int(xs.length)];
 const some = <T,>(xs: readonly T[], n: number) => Array.from({ length: int(n + 1) }, () => pick(xs));

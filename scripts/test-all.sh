@@ -469,6 +469,9 @@ run warmfix npx tsx scripts/test-warmfix.mts
 # Companies' lists from the index (scripts/test-list-index.mts, lib/list/targets.ts): the same companies, order and counts as the rules worked
 # out from every row, over random members, asks and changes; every field of a member and a company from the types, one at a time; the page byte for byte.
 run list-index npx tsx scripts/test-list-index.mts
+# An ideal client asked of a whole table's different facts at once (scripts/test-list-kinds.mts, lib/list/kinds.ts): the order and marks today's rules
+# give each company alone, for random ideal clients and facts, every value of every pick list, blanks and values on no list; and it fails when a rule was never met.
+run list-kinds npx tsx scripts/test-list-kinds.mts
 # What a kept pass can hold (scripts/test-pack.mts, lib/radar/pack.ts): every field of every type in it, generated from the types themselves,
 # written and read back exactly; a field added later of a type the packer can't hold fails here; what can't be held is said by field names, never a value.
 run pack npx tsx scripts/test-pack.mts
