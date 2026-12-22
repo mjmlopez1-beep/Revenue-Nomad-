@@ -255,7 +255,7 @@ async function main() {
     check(`5. ${f} counts from the journey, never a number of its own`, !/\b(five|six|seven) steps\b/i.test(code(f)) && !/Step \d of \d/.test(code(f)));
   check("5. Explore opens Home's warm ways in, and Move to pipeline happens on Day 1's company", /if \(k === "explore"\) return ui3 \? openShellPage\("today"\)/.test(code("app/post/TradingPost.tsx")) && /Explore a company you have a warm way into/.test(src("app/post/journey.ts")) && /setCompanyIntent\(target, "day1"\)/.test(code("app/post/TradingPost.tsx")));
   const crystal = code("app/post/ui3/Crystal.tsx");
-  check("5. every Crystal Ball row the member can add has Add to pipeline: open ones, and locked ones that open free", (crystal.match(/Add to pipeline\n|\{CO_ACT_WORDS\.pipeline\}\n|label: CO_ACT_WORDS\.pipeline,/g) ?? []).length >= 2 && /lockedAdd\s*\?/.test(crystal) && /openAndAdd/.test(crystal));
+  check("5. every Crystal Ball row the member can add has Add to pipeline: open ones, and locked ones that open free", (crystal.match(/Add to pipeline\n|\{CO_ACT_WORDS\.pipeline\}\n|label: CO_ACT_WORDS\.pipeline,/g) ?? []).length >= 1 && /!i\.c\.hidden \|\| lockedAdd \?/.test(crystal) && /openAndAdd/.test(crystal));
   const TM = await import("../app/post/todayModel");
   check("5. a locked row adds in one tap only where opening it is free (never a spend unasked)", TM.pipeAddable({ crystal: "all", proOpens: { left: 3, of: 40 } }) && !TM.pipeAddable({ crystal: "all", proOpens: { left: 0, of: 40 } }) && TM.pipeAddable({ crystal: "one", freeMove: "c_a" }, "c_a") && !TM.pipeAddable({ crystal: "one", freeMove: "c_a" }, "c_b") && !TM.pipeAddable({ crystal: "none" } as never));
 

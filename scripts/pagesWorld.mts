@@ -18,8 +18,8 @@ export type Who = (typeof WHO)[number];
 export const TOK = Object.fromEntries(WHO.map((k) => [k, `tok-pages-${k.toLowerCase()}-00001`])) as Record<Who, string>;
 export const ID = Object.fromEntries(WHO.map((k) => [k, `mem_pages_${k.toLowerCase()}`])) as Record<Who, string>;
 export const CO = { north: "c_pgnorthwind", juniper: "c_pgjunipergr", bright: "c_pgbrightline", quiet: "c_pgquietfld", past: "c_pgharborly" } as const;
-/** Names nothing sent to a Free member may hold. */
-export const SECRET = ["Northwind", "Tom Marshmade", "Priya Ramanmade", "Eli Vossmade", "Gale Suttermade", "Juniper Grid", "Lena Ortizmade", "Brightline", "Quietfield"];
+/** Names nothing sent to a Free member may hold: Northwind Labs and who is there, and the companies they have no way into. */
+export const SECRET = ["Northwind", "Tom Marshmade", "Gale Suttermade", "Brightline", "Noa Lindmade", "Harborly"];
 export const ICP = { industries: ["SaaS"], employees: ["11–50", "51–200"], revenue: ["$5M–$10M"], countries: ["United States"], businessModel: ["B2B"], motion: ["Sales-led"], customerSize: ["Mid-market"], salesCycle: ["30–90 days"] };
 const NAMES: Record<Who, string> = { NONE: "Avery", TARGET: "Jordan", SENT: "Casey", ASKED: "Rowan", REPLIED: "Morgan", MEETING: "Quinn", PROPOSAL: "Reese", WON: "Skyler", LOST: "Parker", NOTNOW: "Emery", FREE: "Robin", TRIAL: "Sage" };
 

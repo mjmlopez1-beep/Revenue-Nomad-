@@ -176,8 +176,8 @@ console.log("\nWhy they matter, and warm and direct paths in");
   const people = src("app/post/ui3/CompanyPeople.tsx");
   // Owner beta 2026-12-03: the panel is "Who decides here": the likely hiring manager, decision makers, people the member knows,
   // fellow fractionals who held seats, then others on file.
-  check("the page groups them under Who decides here: Likely hiring manager, Decision makers, People you know here, Fractionals who held seats here, with Others on file after", /<p className="m-eyebrow tab forest">Who hires here<\/p>/.test(people) && /<p className="m-eyebrow forest">Likely hiring manager<\/p>/.test(people) && /<p className="m-eyebrow forest">Decision makers<\/p>/.test(people) && /<p className="m-eyebrow cobalt">People you know here<\/p>/.test(people) && /Fractionals who held seats here/.test(people) && /Others on file/.test(people) && /pathsIn\(list, line, ways, fn\)/.test(people));
-  check("a group with nobody says so honestly, never a guess, and ends in its button", /Nobody you know is here yet\./.test(people) && /data-connect-contacts[\s\S]{0,80}?<Ic n="plus" \/>\s*Connect your network\s*</.test(people) && /No leader listed here yet/.test(people) && /Merlin doesn't know who hires/.test(people) && /earnMark\(plus, "Add the leader you know"\)/.test(people));
+  check("one list, in order: who decides, who can introduce them, who the member knows, fractionals now and before, then the rest (owner, Dec 22, 2026)", ((m) => m.indexOf("if (x.decides) put") < m.indexOf("// Who can introduce them") && m.indexOf("// Who can introduce them") < m.indexOf("// Someone the member knows there") && m.indexOf("// Someone the member knows there") < m.indexOf("// Fractionals there now, then before"))(src("app/post/ui3/company/pageModel.ts")));
+  check("nobody on file says so honestly, never a guess, and ends in its buttons", /Nobody is on file at \$\{at\} yet\./.test(src("app/post/ui3/company/pageModel.ts")) && /data-connect-contacts[\s\S]{0,80}?<Ic n="plus" \/>\s*Connect your network\s*</.test(people) && /earnMark\(plus, "Add a person"\)/.test(src("app/post/ui3/company/People.tsx")));
 }
 
 /* ---------- 4. every Open in Gmail ---------- */
@@ -234,10 +234,10 @@ console.log("\nThe company page");
   const company = src("app/post/ui3/Company.tsx");
   const page = src("app/post/company/CompanyPage.tsx");
   const people = src("app/post/ui3/CompanyPeople.tsx");
-  check("Intelligence: People to target right after the summary", /<PeoplePanel i=\{i\} list=\{ordered\} line=\{report\} fn=\{fn\} ways=\{seatWays\(seats\)\} onRecord=\{onRecord\} \/>/.test(company));
-  check("Full record (the new design): the same People to target on its People tab", /\{ui3Head && <RecordPeople i=\{i\}/.test(page) && /export function RecordPeople/.test(people) && /<PeoplePanel i=\{i\} list=\{ordered\} line=\{line\} fn=\{fn\} ways=\{ways\}/.test(people));
+  check("the company page: People after why now and the ideal client", company.indexOf("<PeopleCard ") > company.indexOf("<IdealClient ") && company.indexOf("<WhyNow ") > 0);
+  check("one people list only: the old look's is never drawn on the new page", !/RecordPeople|PeoplePanel/.test(page + people + company));
   check("Full record: a name in its People table opens the same person view (PersonCard), not the old bubble", /ui3 \? \(\s*<PersonCard at=\{o\.anchor\}/.test(page));
-  check("every name is a button that opens the person view: people (PersonBtn), fellow fractionals (HolderBtn)", /<PersonBtn r=\{r\} className="m-person"/.test(people) && /<HolderBtn i=\{i\} w=\{w\}/.test(people) && /<HolderCard /.test(people));
+  check("every name is a button that opens the person view: people (PersonBtn), fellow fractionals (HolderBtn)", /<PersonBtn r=\{ref\} className="cop-who">/.test(src("app/post/ui3/company/People.tsx")) && /<HolderBtn i=\{i\} w=\{way\}/.test(src("app/post/ui3/company/People.tsx")) && /<HolderCard /.test(people));
   check("a fellow fractional's view: who, how long (the seat's dates), why, and on Merlin, their email, or no email with the one way there is", /On Merlin: message them/.test(people) && /You have their email/.test(people) && /noEmailWords\(firstName\)/.test(people) && /<HolderAct /.test(people));
   const card = src("app/post/ui3/PersonCard.tsx");
   check("the person view: What they do, How long, Why they matter, How to reach them", /<dt>What they do<\/dt>/.test(card) && /Why they matter/.test(card) && /How to reach them/.test(card) && /<ContactBlock s=\{emailS\}/.test(card) && /<ContactBlock s=\{phoneS\}/.test(card));

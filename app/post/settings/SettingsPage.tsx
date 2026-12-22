@@ -95,6 +95,7 @@ const DOOR_ICON = {
   evidence: "M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5",
   alerts: "M6 5h5v5H6zM13 14h5v5h-5zM8.500 10v3a3 3 0 0 0 3 3H13",
   agent: "M13 3L5 14h6l-1 7 8-11h-6z",
+  billing: "M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16zM12 8v8M9.5 10.5h4a1.5 1.5 0 0 1 0 3h-3",
 } as const;
 const Ico = ({ d, on }: { d: string; on?: boolean }) => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={on ? "#073F2F" : "#28322D"} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>

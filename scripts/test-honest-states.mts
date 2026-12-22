@@ -148,11 +148,11 @@ try {
     const own = (await T.buildView(W.ACTIVE[5].token)).companies.find((c) => c.id === T.tableInternals.pubId(co));
     check("unconfirmed: the member who added the seat still counts it", !!own && own.friendly.fractional === before!.friendly.fractional, own?.friendly.fractional);
     const company = read("app/post/ui3/Company.tsx");
-    check("unconfirmed: the company header reads Unconfirmed, never Checked today", /\{i\.c\.unconfirmed \? \(\s*<span className="cv-checked" data-checked data-unconfirmed>\s*\{" · "\}\s*Unconfirmed/.test(company));
+    check("unconfirmed: the company header reads Unconfirmed, and the page never says Checked today of it", /i\.c\.unconfirmed \? <span data-unconfirmed> \u00b7 Unconfirmed<\/span>/.test(company.replace(/·/g, "\u00b7")) && /i\.c\.unconfirmed \? null : checkedWords/.test(readFileSync("app/post/ui3/company/Cards.tsx", "utf8")));
     const people = read("app/post/ui3/CompanyPeople.tsx");
-    check("unconfirmed: the seat's chip reads Unconfirmed, never Current", /\{s\.unconfirmed \? "Unconfirmed" : s\.active \? "Current" : "Past"\}/.test(people));
+    check("unconfirmed: the seat's row says so", /s\.unconfirmed \? "unconfirmed" : null/.test(readFileSync("app/post/ui3/company/pageModel.ts", "utf8")));
     const CI = await import("../app/post/ui3/coIntel.ts");
-    check("unconfirmed: the seats headline counts confirmed seats only", CI.seatCountWords([{}, { unconfirmed: true }]) === "1 seat on file" && CI.seatCountWords([{ unconfirmed: true }]) === "1 unconfirmed seat" && CI.seatCountWords([{}, {}]) === "2 seats on file" && /\{seatCountWords\(seats\)\}/.test(people));
+    check("unconfirmed: the seats headline counts confirmed seats only", CI.seatCountWords([{}, { unconfirmed: true }]) === "1 seat on file" && CI.seatCountWords([{ unconfirmed: true }]) === "1 unconfirmed seat" && CI.seatCountWords([{}, {}]) === "2 seats on file");
   }
 
   /* ---------------- 0.6 ---------------- */

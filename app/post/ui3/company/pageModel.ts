@@ -16,7 +16,6 @@ import type { DayNode, DayWay } from "@/lib/dayTypes";
 import type { RouteView } from "@/lib/paths/types";
 import { LINE, STAGE_WORDS, shortDay, type PipelineRec, type Stage } from "@/lib/pipeline";
 import type { Cell } from "@/lib/tableTypes";
-import { withCommas } from "@/lib/withCommas";
 import { nameKey, seatDates, type CoPerson, type SeatLine } from "../coIntel";
 
 /** Rows a list shows before "See all N". */
@@ -141,10 +140,12 @@ export interface PageRow {
 }
 const first = (n: string) => n.trim().split(/\s+/)[0] || n;
 const shortDates = (s: SeatLine) => (s.active ? "there now" : seatDates(s) ?? "before");
+/** "$9500" as "$9,500 a month"; anything typed in words stays as it is. */
+export const rateWords = (v: string): string => (/^\$?[\d,]+$/.test(v) ? `$${Number(v.replace(/[$,]/g, "")).toLocaleString("en-US")} a month` : v);
 /** "Fractional VP Sales, Mar 2025 to Nov 2026, $9,500 a month": the seat facts on the row, the rate only where the plan shows it. */
 export function seatLineWords(s: SeatLine, more: number, named = true): string {
   const rate = s.e.cells.rate;
-  const r = rate?.s === "value" && rate.v ? (/^[\d,.]+$/.test(rate.v) ? `$${withCommas(rate.v.replace(/,/g, ""))} a month` : rate.v) : null;
+  const r = rate?.s === "value" && rate.v ? rateWords(rate.v) : null;
   // A row that is called by the seat ("Their former Fractional CFO") does not say the seat again.
   return [named ? (s.role || s.fn ? s.what : "Fractional seat") : null, shortDates(s), r, s.unconfirmed ? "unconfirmed" : null, more ? `${more} more ${more === 1 ? "seat" : "seats"}` : null].filter(Boolean).join(", ");
 }

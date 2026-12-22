@@ -70,9 +70,9 @@ console.log("\n2. The menu and the breadcrumbs");
   const g = N.UI3_GROUP_KEYS as Record<string, readonly string[]>;
   check("Find is retired: not in the menu (owner, 2026-12-15)", !Object.values(g).some((x) => x.includes("find")));
   check("Contracts is in the main menu (Work)", g.work.includes("contracts") && !g.more.includes("contracts"));
-  check("the gear holds account items only", g.more.every((k) => ["settings", "billing", "credits", "agent", "metrics"].includes(k)), g.more);
-  const mc = N.menuCrumbs("people", [{ label: "Explore" }, { label: "People" }], "All people", (k: string) => N.UI3_LABEL[k] ?? k);
-  check("breadcrumbs follow the menu: Explore > People > the view", mc.crumbs.map((x: { label: string }) => x.label).join(">") === "Explore>People" && mc.title === "All people", mc);
+  check("the gear holds account items only", g.more.every((k) => ["plan", "settings", "metrics"].includes(k)), g.more);
+  const mc = N.menuCrumbs("people", [{ label: "People" }], "All people", (k: string) => N.UI3_LABEL[k] ?? k);
+  check("breadcrumbs follow the menu: Companies > People > the view", mc.crumbs.map((x: { label: string }) => x.label).join(">") === "Companies>People" && mc.title === "All people", mc);
   check("the top bar applies the menu's breadcrumbs", /menuCrumbs\(/.test(read("app/post/ui3/Frame.tsx")));
 }
 

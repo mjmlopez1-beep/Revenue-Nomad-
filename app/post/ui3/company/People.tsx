@@ -19,7 +19,7 @@ import { Sheet, useUi } from "../../ui";
 import { ENRICH_EMAIL } from "../../clay/Clay";
 import { useAddThem } from "../AddConfirm";
 import { ConnectContacts, HolderAct, HolderBtn, refOf } from "../CompanyPeople";
-import { hiringManager, hireFnOf, linkedInPeople, openRolesOf, seatWays, type CoPerson, type SeatLine, type SeatWay } from "../coIntel";
+import { hiringManager, hireFnOf, linkedInPeople, openRolesOf, seatWays, webLink, type CoPerson, type SeatLine, type SeatWay } from "../coIntel";
 import { Ic } from "../icons";
 import { Av } from "../parts";
 import { DraftBtn, PersonBtn, addInOf, cardCo, useEmailState, type PersonRef } from "../PersonCard";
@@ -59,6 +59,8 @@ export function PeopleCard({ i, name, record, routes, all, seats, fn, focus, onA
   const own = cardCo(i).own;
   const plus = hidden ? null : earnAmt(earnOf(c.me, { entity: "contact", field: "name", companyId: i.c.id, own }));
   const find = !hm.person && !hidden ? linkedInPeople(shown(i.c.cells.linkedin), hireFn && hireFn !== "Executive" ? hireFn : null) : null;
+  // With no LinkedIn page on file, their website's front page (never a deep page that may have moved).
+  const site = !hm.person && !hidden && !find ? webLink(shown(i.c.cells.website)) : null;
   if (hidden && !rows.length) return null;
   const knowsNobody = !hidden && !rows.some((r) => r.kind === "via" || r.x?.k);
   return (
@@ -101,6 +103,11 @@ export function PeopleCard({ i, name, record, routes, all, seats, fn, focus, onA
           {find ? (
             <a className="cop-link" href={find} target="_blank" rel="noopener noreferrer" data-co-find>
               Find who decides on LinkedIn
+            </a>
+          ) : null}
+          {site ? (
+            <a className="cop-link" href={site} target="_blank" rel="noopener noreferrer">
+              Look on their website
             </a>
           ) : null}
           {knowsNobody ? <ConnectContacts className="cop-link" /> : null}

@@ -315,7 +315,7 @@ async function main() {
   check("the connect prompts say it (the picker and the panel)", /WARM_OPENS\.line/.test(src("app/post/ui3/ImportPicker.tsx")) && /src === "google" \? WARM_OPENS\.google : WARM_OPENS\.file/.test(src("app/post/network/ConnectPanel.tsx")));
   // Day 1's invite screen (owner, 2026-12-19: minimal text) says only the credit rule; the one-person invite still says it.
   check("the invite prompts say it", !/WARM_OPENS\.invite/.test(src("app/post/ui3/InviteKnown.tsx")) && /WARM_OPENS\.invite/.test(src("app/post/ui3/JourneyInvite.tsx")));
-  check("a company opened this way says why on its page", /!i\.c\.hidden && i\.c\.warm && \([\s\S]{0,120}WARM_OPEN_WORDS\[i\.c\.warm\]/.test(src("app/post/ui3/Company.tsx")));
+  check("a company opened this way says why on its page", /!hidden && i\.c\.warm \? \([\s\S]{0,120}WARM_OPEN_WORDS\[i\.c\.warm\]/.test(src("app/post/ui3/company/Cards.tsx")));
 }
 
 main()

@@ -104,11 +104,11 @@ check("only a homepage-declared icon may use it (manifests stay on the site)", /
 
 /* ---------- 4. warm paths empty ---------- */
 console.log("\n4. An empty warm-paths state shows the connect button");
-check("the words, as the owner wrote them", /Nobody you know is here yet\./.test(people) && /data-connect-contacts[\s\S]{0,80}?<Ic n="plus" \/>\s*Connect your network\s*</.test(people));
-check("PeoplePanel's People you know here: the empty state is NobodyKnown, with the button", /\) : \(\s*<NobodyKnown \/>\s*\)\}/.test(people) && /export function NobodyKnown\(\)[\s\S]{0,300}<ConnectContacts \/>/.test(people));
+check("the button, as the owner wrote it", /data-connect-contacts[\s\S]{0,80}?<Ic n="plus" \/>\s*Connect your network\s*</.test(people));
+check("the company page: with nobody the member knows there, Connect your network", /const knowsNobody = [^\n]*r\.kind === "via" \|\| r\.x\?\.k/.test(readFileSync("app/post/ui3/company/People.tsx", "utf8")) && /knowsNobody \? <ConnectContacts/.test(readFileSync("app/post/ui3/company/People.tsx", "utf8")));
 check("the button opens the existing import picker, with the member's own Claude or ChatGPT", /<ImportPicker assistant title="Connect your network"/.test(people) && /data-connect-contacts/.test(people));
 check("the picker: Google, the LinkedIn file and a contacts file (as before), plus Agent access when asked", /IMPORT_SOURCES\.map/.test(picker) && /\{assistant && \(/.test(picker) && /c\.openPage\("agent"\)/.test(picker) && /Your Claude or ChatGPT/.test(picker));
-check("Who you know on the Intelligence view: its empty state is the same button (a locked company says what opens it)", /data-warm-empty>\s*\{i\.c\.hidden \? <span className="m-sub">Who you know here shows once the company is open\.<\/span> : <ConnectContacts( className="[^"]*")? \/>\}/.test(company));
+check("  never on a locked company", /const knowsNobody = !hidden/.test(readFileSync("app/post/ui3/company/People.tsx", "utf8")));
 check("no empty state on the record is words alone: Bring in your contacts (no button) is gone", !/Bring in your contacts to see who you know here\./.test(company) && !/Nobody you know is on file here yet/.test(people));
 
 /* ---------- 5. who decides here ---------- */
@@ -122,27 +122,27 @@ check("the head of the function the signals point to, at a bigger company", CI.h
 check("the CEO first at a small company", CI.hiringManager([ceo, vpm], "Marketing", "11–50", true).person === ceo);
 const none = CI.hiringManager([], "Marketing", "201–500", true);
 check("nobody on file: no person, and the role in words, never a name", none.person === null && none.role === "the head of Marketing, or the CEO" && none.why === "Their open roles are in Marketing.", none);
-check("the panel says Merlin doesn't know when nobody is on file, and never invents a name", /Merlin doesn't know who hires/.test(people) && /hiringManager\(list, hireFn/.test(people));
-check("with nobody on file: one Find on LinkedIn (their people, by function), Website when there is no LinkedIn page, and Add the leader you know with its +1 credit coin", /data-find-leader/.test(people) && /Find their head of \$\{hireFn\} on LinkedIn/.test(people) && /earnMark\(plus, "Add the leader you know"\)/.test(people));
+check("the page says when nobody is on file, and never invents a name", /Nobody is on file at/.test(readFileSync("app/post/ui3/company/pageModel.ts", "utf8")) && /hiringManager\(all, hireFn/.test(readFileSync("app/post/ui3/company/People.tsx", "utf8")));
+check("with nobody who decides on file: one Find on LinkedIn (their people, by function), their website when there is no LinkedIn page, and Add a person with its +1 credit coin", /Find who decides on LinkedIn/.test(readFileSync("app/post/ui3/company/People.tsx", "utf8")) && /linkedInPeople\(shown\(i\.c\.cells\.linkedin\), hireFn/.test(readFileSync("app/post/ui3/company/People.tsx", "utf8")) && /earnMark\(plus, "Add a person"\)/.test(readFileSync("app/post/ui3/company/People.tsx", "utf8")));
 check("no role-based Clay finder is claimed (Clay only finds a named person's email)", !/Find with Clay[^"]*decides|Clay.*hiring manager/i.test(people));
-check("the panel's sections: Likely hiring manager, Decision makers, People you know here, Fractionals who held seats here", ["Likely hiring manager", "Decision makers", "People you know here", "Fractionals who held seats here"].every((w) => people.includes(`>${w}</p>`)));
+check("one list says why each person matters: decides on this hire, you know them, their seat", /decides on this hire/.test(readFileSync("app/post/ui3/company/pageModel.ts", "utf8")) && /you know them/.test(readFileSync("app/post/ui3/company/pageModel.ts", "utf8")) && /seatLineWords/.test(readFileSync("app/post/ui3/company/pageModel.ts", "utf8")));
 check("no instruction about things that aren't there (Tap a name)", !/Tap a name/.test(people));
 check("linkedInPeople: the company page's people, narrowed by function; never from a person's page", CI.linkedInPeople("https://www.linkedin.com/company/acme/about/", "Marketing") === "https://www.linkedin.com/company/acme/people/?keywords=marketing" && CI.linkedInPeople("https://www.linkedin.com/in/someone") === null && CI.linkedInPeople("") === null);
 check("hireFnOf: the function the open roles are in", CI.hireFnOf({ engs: [] } as never, "Sales") === "Sales");
 
 /* ---------- 6. open roles ---------- */
 console.log("\n6. Open roles behind the signal");
-check("each open role: its title, posted date, function, seniority and its stored posting", /function OpenRoles/.test(company) && /openRolesOf\(i\)/.test(company) && /seniorityOf\(r\.title\)/.test(company) && /data-posting/.test(company) && /\$\{r\.boardDay \? "Posted" : "Seen"\}/.test(company));
-check("the Need over time panel lists them", /<OpenRoles i=\{i\} \/>/.test(company));
+check("each open role: its title, posted date, function, seniority and its stored posting", ((s) => /openRolesOf\(i\)/.test(s) && /seniorityOf\(r\.title\)/.test(s) && /data-posting/.test(s) && /\? "Posted" : "Seen"\}/.test(s))(readFileSync("app/post/ui3/company/Cards.tsx", "utf8")));
+check("Why now lists them", /<WhyNow i=\{i\}[^\n]*roles=\{roles\}/.test(company));
 check("a posting link is only ever a checked web address", /href: webLink\(val\(e\.cells\.posting\)\)/.test(src("app/post/ui3/coIntel.ts")));
-check("timeline labels never sit on each other: a label goes where there is room, or the dot keeps its hint", /const sorted = \[\.\.\.events\]/.test(company) && /const placed = sorted/.test(company) && /spreadX\(/.test(company) && /cx - last\[pref\] >= GAP/.test(company) && /\{label && \(/.test(company));
+check("the signals over time are one list of dated lines, newest first (no drawing to crowd)", !/<svg/.test(company) && /mergeHistory\(/.test(readFileSync("app/post/ui3/company/Cards.tsx", "utf8")));
 
 /* ---------- 7. no 404, and links labelled as what they are ---------- */
 console.log("\n7. No 404 on the record");
 const LD = await import("../app/post/company/sections/Leads.tsx");
 check("Why it fits: the source link is the site's front page, never the deep leaders page", LD.siteRoot("https://acme.com/about/leadership-team?x=1") === "https://acme.com/" && LD.siteRoot("javascript:alert(1)") === null && LD.siteRoot(null) === null && /siteRoot\(leads\.fns/.test(leads));
-check("Who decides here: no deep team page link (its front page instead)", !/Team page/.test(people) && /webLink\(shown\(i\.c\.cells\.website\)\)/.test(people));
-check("How you get in: only links that are really there (LinkedIn people, Website)", /const looks = \[steps\.page, steps\.site\]/.test(people) && /\{looks\.length > 0 && \(/.test(people));
+check("Who decides here: no deep team page link (its front page instead)", !/Team page/.test(readFileSync("app/post/ui3/company/People.tsx", "utf8")) && /webLink\(shown\(i\.c\.cells\.website\)\)/.test(readFileSync("app/post/ui3/company/People.tsx", "utf8")));
+check("only links that are really there (LinkedIn people, website)", /\{find \? \(/.test(readFileSync("app/post/ui3/company/People.tsx", "utf8")) && /\{site \? \(/.test(readFileSync("app/post/ui3/company/People.tsx", "utf8")));
 check("the record's links say what they are: Website and LinkedIn (no Public company page)", /data-link="website">\s*Website/.test(page) && /data-link="linkedin">\s*LinkedIn/.test(page) && !/Public company page/.test(page));
 check("a seat holder's search link is named LinkedIn (was Their public profile): Find <name> on LinkedIn, with the ask drafted (IntroAsk)", /<IntroAsk ui3/.test(people) && /Find \{first\} on LinkedIn/.test(src("app/post/IntroAsk.tsx")) && !/>\s*Their public profile\s*</.test(people));
 const steps = CI.noPathSteps({ c: { cells: { website: { s: "value", v: "acme.com" }, linkedin: { s: "value", v: "https://www.linkedin.com/company/acme" } }, leads: null }, engs: [], people: [] } as never, null);

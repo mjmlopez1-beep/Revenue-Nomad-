@@ -34,10 +34,11 @@ import { noteOpened } from "../opened";
 import { PassButton, TeamSheet } from "../PeerSheets";
 import { openRole as roleOpen } from "../company/sections/env";
 import { useAddingTargets, usePipeline } from "../pipelineStore";
-import { openLookalikes, useApp } from "../shell/pages";
+import { openLookalikes, takeOpenedHash, useApp } from "../shell/pages";
 import { useUi } from "../ui";
 import { proposalFor } from "../WriteProposal";
 import { coPeople, leadersFirst, seatsOf } from "./coIntel";
+import { CO_ACT_WORDS } from "./coActs";
 import { takeCompanyIntent } from "./companyIntent";
 import { Facts, IdealClient, NotesCard, WhyNow, historyOf, whyRoles } from "./company/Cards";
 import { PeopleCard } from "./company/People";
@@ -167,7 +168,7 @@ function OnePage({ i, crystal, focus }: { i: CoInfo; crystal: boolean; focus: st
     landed.current = true;
     const intent = takeCompanyIntent(id);
     const next = c.start.journey.next?.key ?? null;
-    const hash = sectionFor(window.location.hash);
+    const hash = sectionFor(takeOpenedHash() || window.location.hash);
     if (!locked && (intent === "draft" || (intent === "day1" && (next === "draft" || next === "sent")))) return setNote({ route: null });
     // Back from connecting Clay with a Clay tap waiting: the people, where that button is.
     const to: SectionKey | null = clayTapWaiting() || intent === "email" || (intent === "day1" && next === "unlock") ? "people" : intent === "evidence" ? "why" : focus ? (roles.length && i.engs.some((e) => e.id === focus && roleOpen(e)) ? "why" : "people") : hash;
@@ -211,8 +212,8 @@ function OnePage({ i, crystal, focus }: { i: CoInfo; crystal: boolean; focus: st
     locked: !!i.c.hidden,
   });
   const menu: MenuItem[] = [
-    ...(!locked ? [{ icon: "mail" as const, label: "Write a note", act: "draft", onClick: () => setNote({ route: null }) }, { icon: "route" as const, label: "See every way in", onClick: () => (setWarmFocus(id), c.openPage("warm")) }] : []),
-    { icon: "send" as const, label: "Refer to a fractional", sub: offer?.kind === "outside" ? offer.head : undefined, act: "refer", onClick: () => setSheet("refer") },
+    ...(!locked ? [{ icon: "mail" as const, label: CO_ACT_WORDS.draft, act: "draft", onClick: () => setNote({ route: null }) }, { icon: "route" as const, label: "See every way in", onClick: () => (setWarmFocus(id), c.openPage("warm")) }] : []),
+    { icon: "send" as const, label: "Refer it to a fractional", sub: offer?.kind === "outside" ? offer.head : undefined, act: "refer", onClick: () => setSheet("refer") },
     ...(!locked ? [{ icon: "team" as const, label: "Bring in a partner", sub: offer?.kind === "partner" ? offer.head : undefined, onClick: () => setSheet("team") }] : []),
     ...(!locked && deal ? [{ icon: "pipe" as const, label: "Change the deal", sub: "Stage, value and the seat you pitch", onClick: () => setSheet("deal") }] : []),
     ...(!locked ? [{ icon: "trend" as const, label: "See what to charge", onClick: () => setSheet("charge") }] : []),
@@ -261,6 +262,7 @@ function OnePage({ i, crystal, focus }: { i: CoInfo; crystal: boolean; focus: st
                     </a>
                   </>
                 ) : null}
+                {i.c.unconfirmed ? <span data-unconfirmed> · Unconfirmed</span> : null}
               </p>
             </div>
             <RowMenu label={`More for ${coName(i)}`} title={coName(i)} className="cop-moreb" items={menu} />

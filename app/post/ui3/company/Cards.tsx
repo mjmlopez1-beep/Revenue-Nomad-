@@ -40,12 +40,18 @@ import { Ic } from "../icons";
 import { earnAmt, earnMark, earnOf } from "../personModel";
 import { cardCo } from "../PersonCard";
 import type { Fit } from "../model";
-import type { SeatLine } from "../coIntel";
+import { openRolesOf, type SeatLine } from "../coIntel";
+import { seniorityOf } from "@/lib/seniority";
 import { leaderMarkers } from "../needTimeline";
-import { HISTORY_SHOWN, ROLES_SHOWN, factOrder, firstOf, historyDay, historyHead, logWords, mergeHistory, sectionId, type HistoryItem } from "./pageModel";
+import { HISTORY_SHOWN, ROLES_SHOWN, factOrder, firstOf, historyDay, historyHead, logWords, mergeHistory, rateWords, sectionId, type HistoryItem } from "./pageModel";
 
 /* ---------- why now ---------- */
 
+/** "Posted Dec 18, Sales, Director, $9,000 a month": what is known of an open role past its title, the rate only where the plan shows it. */
+const roleSub = (i: CoInfo, r: RoleLine, alone: boolean): string | null => {
+  const rate = openRolesOf(i).find((o) => o.title === r.title)?.rate;
+  return [roleDay(r), alone ? null : r.fn, alone ? null : seniorityOf(r.title), rate ? rateWords(rate) : null].filter(Boolean).join(", ") || null;
+};
 const roleDay = (r: RoleLine): string | null => (r.day ? `${r.dayKind === "posted" ? "Posted" : "Seen"} ${/^\d{4}-\d{2}-\d{2}/.test(r.day) ? shortDay(r.day.slice(0, 10)) : r.day}` : null);
 
 /** Why now: absent when there is no signal and no open role on file. */
@@ -89,7 +95,7 @@ export function WhyNow({ i, record, radar, roles, fn, onLocked }: { i: CoInfo; r
         {head}
       </h2>
       <p className="cop-sub" data-co-signal>
-        {single ? roleDay(roles[0]) ?? reason?.signal : reason?.signal ?? roleDay(roles[0])}
+        {single ? roleSub(i, roles[0], true) ?? reason?.signal : reason?.signal ?? roleDay(roles[0])}
       </p>
       {single ? (
         see(roles[0])
@@ -99,7 +105,7 @@ export function WhyNow({ i, record, radar, roles, fn, onLocked }: { i: CoInfo; r
             <li key={r.title}>
               <span>
                 <b>{r.title}</b>
-                {roleDay(r) ? <small>{roleDay(r)}</small> : null}
+                {roleSub(i, r, false) ? <small>{roleSub(i, r, false)}</small> : null}
               </span>
               {see(r)}
             </li>
@@ -210,7 +216,7 @@ export function Facts({ i, name, fn }: { i: CoInfo; name: string | null; fn: str
   if (!rows.all.length) return null;
   const list = open ? rows.all : rows.first;
   const src = sourcesOf(i);
-  const foot = [i.c.unconfirmed ? "Unconfirmed" : checkedWords(i.c.checkedAt), src.length ? `From ${listOf(src)}` : null].filter(Boolean).join(". ");
+  const foot = [i.c.unconfirmed ? null : checkedWords(i.c.checkedAt), src.length ? `From ${listOf(src)}` : null].filter(Boolean).join(". ");
   const more = !hidden || rows.all.length > rows.first.length;
   return (
     <section className="m-panel cop-card" id={sectionId("facts")} aria-labelledby="co-facts-h" data-co-facts={rows.all.length}>
@@ -271,13 +277,13 @@ export function Facts({ i, name, fn }: { i: CoInfo; name: string | null; fn: str
           ) : null}
           {!hidden && <HistoryBackers coId={i.c.id} name={name} />}
           {!hidden && plan.items.length ? <UnlockAll plan={plan} /> : null}
-          {!hidden && i.c.warm ? (
-            <p className="cop-sub" data-warm-open={i.c.warm}>
-              {WARM_OPEN_WORDS[i.c.warm]}
-            </p>
-          ) : null}
           {foot ? <p className="cop-sub">{foot}</p> : null}
         </div>
+      ) : null}
+      {!hidden && i.c.warm ? (
+        <p className="cop-sub" data-warm-open={i.c.warm}>
+          {WARM_OPEN_WORDS[i.c.warm]}
+        </p>
       ) : null}
       {more ? (
         <button type="button" className="cop-all" aria-expanded={open} onClick={() => setOpen((v) => !v)} data-co-all="facts">

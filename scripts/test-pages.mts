@@ -94,7 +94,7 @@ async function rules() {
   ];
   for (const [a, want] of addr) check(`${a || "/"} is ${want}`, at(a) === want, at(a));
   check("Notifications is Settings, at its switches (it once opened Workflows)", P.settingsSecOf("?p=notifications") === "notif");
-  check("Settings lists the pages that live there, by plain names", ["Your seats", "Your case studies", "Your own alerts", "Claude and ChatGPT"].every((n) => read("app/post/settings/model.ts").includes(`name: "${n}"`)));
+  check("Settings lists the pages that live there, by plain names", ["Your seats", "Your case studies", "Your own alerts", "Your agents", "Plan"].every((n) => read("app/post/settings/model.ts").includes(`name: "${n}"`)));
 
   console.log("\nThe source");
   const co = ["app/post/ui3/Company.tsx", ...["Top", "Cards", "People", "DealSheet"].map((f) => `app/post/ui3/company/${f}.tsx`)].map(read).join("\n");
@@ -160,6 +160,8 @@ async function pages() {
   const open = async (who: Who, url: string, w = 1280, h = 900): Promise<Page> => {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, ...(w < 700 ? { isMobile: true, hasTouch: true } : {}) });
     await ctx.addCookies([{ name: "rn_table", value: TOK[who], url: BASE }]);
+    // tsx names the functions it hands the page (__name): the page has none of its own.
+    await ctx.addInitScript("globalThis.__name = (f) => f");
     const p = await ctx.newPage();
     p.wire = [] as string[];
     p.errs = [] as string[];
@@ -221,6 +223,7 @@ async function pages() {
       if (who === "WON") check("WON: a client, never a target", /is your client\./.test(v.head) && !/In your targets|Add to targets/.test(v.text), v.head);
       if (who === "FREE") {
         check(`FREE at ${w}: the lime button is the unlock, with its price`, /3 credits/.test(v.lime[0] ?? ""), v.lime);
+        // Juniper Grid is one the member has a warm way into (theirs to see), and Eli shows in Fractionals: Northwind and its people never do.
         const bad = SECRET.filter((s) => p.wire.some((x: string) => x.includes(s)) || v.text.includes(s));
         check(`FREE at ${w}: no locked name on the page or in anything sent to it`, bad.length === 0, bad.map((s) => [s, p.wire.find((x: string) => x.includes(s))?.slice(0, 120)]));
       }
@@ -252,7 +255,7 @@ async function pages() {
     await settle(p, READY);
     await p.click(".cop-moreb");
     const menu = await p.evaluate(() => [...document.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent!.trim()));
-    for (const w of ["Write a note", "See every way in", "Refer to a fractional", "Bring in a partner", "Change the deal", "See what to charge", "Find companies like it", "Add what you know", "Watch it", "Copy link"]) check(`More: ${w}`, menu.some((m: string) => m.startsWith(w)), menu);
+    for (const w of ["Draft a note", "See every way in", "Refer it to a fractional", "Bring in a partner", "Change the deal", "See what to charge", "Find companies like it", "Add what you know", "Watch it", "Copy link"]) check(`More: ${w}`, menu.some((m: string) => m.startsWith(w)), menu);
     await p.evaluate(() => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((e) => e.textContent!.startsWith("Change the deal"))!.click());
     check("the deal: every stage, the value and the seat pitched", (await p.waitForSelector("[data-co-deal]", { timeout: 10_000 }).then(() => true, () => false)) && (await p.evaluate(() => document.querySelectorAll("[data-co-deal] [data-move]").length === 8 && document.querySelectorAll("[data-co-deal] input").length === 2)));
     await p.keyboard.press("Escape");
@@ -377,6 +380,7 @@ async function pages() {
     check(`at ${w}: no company twice, and All counts the list`, new Set(v.ids).size === v.ids.length && v.all === v.ids.length && !v.top, v);
     await p.evaluate(() => ([...document.querySelectorAll<HTMLElement>(".cb-tabs .m-tab")].find((e) => e.textContent!.startsWith("Role posted"))!).click());
     const ok = await p.waitForSelector("[data-role-posted] [data-hire-row]", { timeout: 20_000 }).then(() => true, () => false);
+    await p.waitForFunction(() => /v=hiring/.test(location.search), null, { timeout: 10_000 }).catch(() => {});
     const r = await p.evaluate(() => ({ rows: document.querySelectorAll("[data-hire-row]").length + document.querySelectorAll("[data-hire-also]").length, n: Number([...document.querySelectorAll(".cb-tabs .m-tab")].find((e) => e.textContent!.startsWith("Role posted"))?.querySelector(".m-tc")?.textContent ?? NaN), add: document.querySelectorAll('[data-role-posted] [data-co-act="pipeline"]').length, cos: document.querySelectorAll("[data-hire-row]").length, url: location.search }));
     check(`at ${w}: Role posted lists its count, each with Add to targets, at Hiring now's address`, ok && r.rows === r.n && r.add === r.cos && /v=hiring/.test(r.url), r);
     if (SHOTS) await shot(p, "crystal-role-posted", w);

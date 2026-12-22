@@ -196,7 +196,7 @@ console.log("\nthe pages");
 const warm = src("app/post/ui3/Warm.tsx");
 const company = src("app/post/ui3/Company.tsx");
 check("Warm Paths draws the relationship map, after the route in words and its wait", warm.indexOf("<TextRoute") > 0 && warm.indexOf("<TextRoute") < warm.indexOf("<MapWait") && warm.indexOf("<MapWait") < warm.indexOf("<RelMap"));
-check("the company page's How you get in uses the same map, compact", /<RelMap[\s\S]{0,400}compact/.test(src("app/post/ui3/WayIn.tsx")) && /<WayInCard/.test(company) && !/<Graph routes/.test(company));
+check("the company page says the way in as three names (owner, Dec 22, 2026); the map is on Warm Paths, one tap away", /cop-chain/.test(src("app/post/ui3/company/Top.tsx")) && /See every way in/.test(company) && !/<Graph routes/.test(company));
 check("Warm Paths has search first (Who do you want to reach?) and Requests", /<ReachSheet/.test(warm) && /<RequestsView/.test(warm) && /Who do you want to reach\?/.test(rm));
 check("Map and Compare, Top path only and Show all", /Map\n/.test(rm) && /Compare\n/.test(rm) && /"Show all" : "Top path only"/.test(rm) && /Compare introductions/.test(rm));
 check("the best path wears Best path; the selected one solid, others dashed; a legend says both", /Best path/.test(rm) && /data-rm-line=\{cold \? "none" : on \? "solid" : "dashed"\}/.test(rm) && /Selected path/.test(rm) && /Other paths/.test(rm));

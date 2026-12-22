@@ -24,7 +24,7 @@
 import { readFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { emptyMemory, landing, remember, readMemory, screenFromQuery, screenToQuery } from "../app/post/pods/live";
-import { phoneTabKeys } from "../app/post/ui3/navGroups";
+import { PHONE_TABS, viewsFor } from "../app/post/ui3/navGroups";
 import { BOARD_COLUMNS } from "../lib/pods/core";
 
 const BASE = process.env.BASE ?? "";
@@ -78,8 +78,8 @@ function pure() {
   check("memory reads back", JSON.stringify(readMemory(JSON.stringify(m))) === JSON.stringify(m));
   check("memory survives junk", JSON.stringify(readMemory("{nope")) === JSON.stringify(emptyMemory()));
   check("a left pod is not landed on", landing(pods([["b", "2026-12-01T00:00:00Z"]]), m).k === "pod" && (landing(pods([["b", "2026-12-01T00:00:00Z"]]), m) as { id: string }).id === "b");
-  check("phone bar: Pods replaces Paths", JSON.stringify(phoneTabKeys(true)) === JSON.stringify(["today", "radar", "companies", "pods"]));
-  check("phone bar without pods keeps Paths", phoneTabKeys(false).includes("warm") && !phoneTabKeys(false).includes("pods"));
+  check("phone bar: Pipeline has Pods' place (owner, Dec 22, 2026)", PHONE_TABS.join() === "today,radar,companies,pipeline");
+  check("Pods is a tab of Community, only for a member who has it", viewsFor("messages", () => true).some((v) => v.key === "pods") && !viewsFor("messages", (k) => k !== "pods").some((v) => v.key === "pods"));
   const back = (s: Parameters<typeof screenToQuery>[0]) => screenFromQuery(new URLSearchParams(qs(s)));
   for (const s of [{ k: "pod", id: "p1", tab: "overview" }, { k: "pod", id: "p1", tab: "companies" }, { k: "pod", id: "p1", tab: "board" }, { k: "pod", id: "p1", tab: "talk" }, { k: "list" }, { k: "plan", id: "p1", co: "c1" }, { k: "settings", id: "p1" }] as const)
     check(`address round trip ${JSON.stringify(s)}`, JSON.stringify(back(s as never)) === JSON.stringify(s), back(s as never));

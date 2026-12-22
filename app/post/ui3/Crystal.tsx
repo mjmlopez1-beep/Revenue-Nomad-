@@ -24,7 +24,7 @@ import { leadWithMoves } from "@/lib/moves";
 import { useTodayMoves } from "./marketData";
 import { crystalView, onCrystalView, setCrystalView, type CrystalView } from "./crystalView";
 import dynamic from "next/dynamic";
-import { NO_SIGNALS_TODAY, RADAR_RANGES, freeCapWords, RANGE_RULE, sigIsNew, type RadarRange, type RadarRow, type RadarSigView } from "@/lib/radar/types";
+import { NO_SIGNALS_TODAY, RADAR_RANGES, freeCapWords, RANGE_RULE, STRENGTH_LEGEND, sigIsNew, type RadarRange, type RadarRow, type RadarSigView } from "@/lib/radar/types";
 import { TUNE_GROUPS, tuneGroupOf, type TuneGroup } from "@/lib/radar/tune";
 import { takeOpenedActNow, useApp } from "../shell/pages";
 import { useCrystalClick } from "../CrystalOpen";
@@ -480,6 +480,11 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
           <div>
             <span className="m-name">
               <span>{name}</span>
+              {r.fresh && (
+                <span className="cb-new" data-new-tag>
+                  New
+                </span>
+              )}
             </span>
             <small>{i.c.hidden && !row.name ? coFacts(i) || coLine(i) : coLine(i)}</small>
           </div>
@@ -699,6 +704,7 @@ function SignalKey({ groups }: { groups: TuneGroup[] }) {
         <Ic n="info" />
         What the signals mean
       </summary>
+      <p className="m-small cbs-key-l">{STRENGTH_LEGEND}</p>
       <div className="cbs-key-b">
         <ul>
           {STRENGTHS.map((w: StrengthWord) => (

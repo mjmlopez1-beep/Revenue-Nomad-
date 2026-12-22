@@ -39,15 +39,15 @@ export const SECTIONS: { key: SecKey; name: string }[] = [
 /**
  * The list on the left, in groups by plain names (owner, Dec 22, 2026): the sections here, and the pages that live in
  * Settings now (`page`: it opens on its own page, with the way back here). `sub`: the page's own name, where the plain
- * name differs. Plan is under Plan and credits; ?sec=plan and ?sec=agents still open here.
+ * name differs. ?sec=plan and ?sec=agents still open here.
  */
-export type SetDoor = { sec: SecKey } | { page: "seats" | "evidence" | "alerts" | "agent"; name: string; sub: string };
+export type SetDoor = { sec: SecKey } | { page: "seats" | "evidence" | "alerts" | "agent" | "billing"; name: string; sub: string };
 export const SET_LIST: { title: string; items: SetDoor[] }[] = [
   { title: "You", items: [{ sec: "profile" }, { sec: "ideal" }, { sec: "voice" }, { sec: "sig" }] },
   { title: "Your work", items: [{ page: "seats", name: "Your seats", sub: "The companies you worked with" }, { page: "evidence", name: "Your case studies", sub: "Evidence Bank" }] },
   { title: "Alerts", items: [{ sec: "notif" }, { page: "alerts", name: "Your own alerts", sub: "Workflows" }] },
-  { title: "Connections", items: [{ sec: "conn" }, { page: "agent", name: "Claude and ChatGPT", sub: "Agent access" }] },
-  { title: "Account", items: [{ sec: "priv" }, { sec: "data" }] },
+  { title: "Connections", items: [{ sec: "conn" }, { page: "agent", name: "Your agents", sub: "Agent access" }] },
+  { title: "Account", items: [{ page: "billing", name: "Plan", sub: "Plan and credits" }, { sec: "priv" }, { sec: "data" }] },
 ];
 /** A section's lead as the member reads it: while Proposals is coming soon (lib/soon.ts) the signature goes on a contract. */
 export const secLead = (k: SecKey, proposalsSoon: boolean) => (proposalsSoon && k === "sig" ? SEC_LEAD.sig.replace("send a proposal signed", "send a contract signed") : SEC_LEAD[k]);

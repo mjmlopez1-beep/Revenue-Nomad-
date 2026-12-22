@@ -148,7 +148,7 @@ async function main() {
     } catch {
       continue;
     }
-    check(`one verb: ${f} offers the next step after an add`, /pipeAddedToast\(/.test(t));
+    check(`one verb: ${f} offers the next step after an add`, f === "Company.tsx" ? /The card itself moves on to the next step/.test(src("app/post/ui3/company/Top.tsx")) : /pipeAddedToast\(/.test(t));
   }
 
   /* ---------- 22: the plan table lists what ships ---------- */

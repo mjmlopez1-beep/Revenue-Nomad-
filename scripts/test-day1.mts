@@ -113,7 +113,7 @@ async function main() {
   // Production audit (Dec 21, 2026): Day 1's count came from a typed 7 and its own step numbers; "finding" beside a warm count.
   {
     const d1 = read("app/post/ui3/Day1.tsx");
-    check("Day 1's step and count come from the journey (stepOf), never typed in", !/DAY1_STEPS|STEP_N/.test(d1) && /const at = stepOf\(c\.start\.journey, "explore"\)/.test(d1) && /stepWords\(c\.start\.journey, step\)/.test(d1) && /Day 1 · Step \{n\} of \{of\}/.test(d1));
+    check("Day 1's step and count come from the journey (stepOf), never typed in", !/DAY1_STEPS|STEP_N/.test(d1) && /const at = stepOf\(c\.start\.journey, "explore"\)/.test(d1) && /Day 1 · Step \{n\} of \{of\}/.test(d1));
     check("step 3 never says Merlin is finding warm ways in while the page counts some", D.day1WarmHead(0, 4) === "You have warm ways into 4 companies that fit" && D.day1WarmHead(2, 4) === "You have warm ways into 2 companies that fit" && D.day1WarmHead(0, 0) === "Merlin is finding your warm ways in" && /day1WarmHead\(n, warmTotal\(warm\)\)/.test(d1));
   }
 
@@ -239,17 +239,17 @@ async function main() {
       const ik = code("app/post/ui3/InviteKnown.tsx");
       check("the invite rows use personLine, and the consent footer is gone (minimal text)", (ik.match(/personLine\(p\.title, p\.why\[0\]\)/g) ?? []).length === 2 && !/INVITE_CONSENT|data-consent/.test(ik));
       const co = code("app/post/ui3/Company.tsx");
-      check("during Day 1 steps 4 to 7 the header's main button is grey and adding to the pipeline makes no toast", /const day1On = day1Here && isDay1Step\(journeyNext\)/.test(co) && /day1On \? "m-btn m-btn-secondary" : "m-btn m-btn-primary"/.test(co) && /if \(!day1On \|\| !res\.ok\) pipeAddedToast/.test(co));
-      check("Day 1's unlock is quiet: the card shows the credit used", /\{ asked: true, quiet: true \}/.test(code("app/post/ui3/Day1.tsx")) && /if \(opts\?\.quiet\)/.test(code("app/post/TradingPost.tsx")));
+      check("Day 1's steps on the company page are its own next step: one card, one lime button (owner, Dec 22, 2026)", !/<Day1Company|day1On/.test(co) && /what: "draft"/.test(code("app/post/ui3/company/Top.tsx")));
+      check("Day 1's email step opens the page at its people, where the email says its price", /intent === "day1" && next === "unlock"[^\n]*\? "people"/.test(co) && /See email, \{creditsWord/.test(code("app/post/ui3/company/People.tsx")));
       check("the avatars on the Day 1 cards keep their round size", /\.d1-who \.m-av \{ flex: none; \}/.test(code("app/post/ui3/day1.css")) && !/\.d1-who > span \{/.test(code("app/post/ui3/day1.css")));
     }
-    check("the sheet drafts from day1Note and the tie Merlin sees", /day1Note\(\{/.test(code("app/post/ui3/Day1.tsx")) && /tieOf\(warm\)/.test(code("app/post/ui3/Day1.tsx")));
+    check("the note is Merlin's one note for that way in (WaySheet), the same as Home's", /<WaySheet/.test(code("app/post/ui3/company/Top.tsx")) && !/day1Note\(\{/.test(code("app/post/ui3/Day1.tsx")));
 
     // Step 7: I sent it.
     await t.perform("tok-mem_alex", { type: "pipeline.sent", companyId: T.pubId("c_nw"), from: "record", channel: "email", to: { name: "Ari Patel", role: "CEO" }, mark: true } as never);
     const v7 = await t.buildView("tok-mem_alex");
     check("I sent it: step 7 ticks and the company moves to Reached out", v7.me.started?.sent === true);
-    check("Send from Gmail sends with the same effect (pipeline.sent), on the member's tap", /effect: \{ type: "pipeline\.sent", companyId: i\.c\.id/.test(code("app/post/ui3/Day1.tsx")) && /data-day1-gmail/.test(read("app/post/ui3/Day1.tsx")) && /<BrandLogo brand="gmail"/.test(read("app/post/ui3/Day1.tsx")));
+    check("sending it moves the deal the same way (pipeline.sent), on the member's tap", /effect: \{ type: "pipeline\.sent", companyId: draft\.m\.id/.test(code("app/post/ui3/PersonCard.tsx")));
     const j = J.journeySteps(v7.me as never);
     check("Alex's Day 1 is done: all seven ticked from real actions", J.JOURNEY_DAY1.filter((k) => k !== "slack").every((k) => j.steps.find((s) => s.key === k)?.done), j.steps.filter((s) => !s.done).map((s) => s.key));
   }
@@ -331,7 +331,7 @@ async function main() {
     check("the words: 23 fractionals in your network, Invite 20 fractionals, 20 of 23 ticked, the tag", D.networkHead(23) === "23 fractionals in your network" && D.inviteManyButton(20) === "Invite 20 fractionals" && D.tickedWords(20, 23) === "20 of 23 ticked" && D.INVITE_BONUS_TAG === "Invite 5 or more, earn 10 credits");
     check("after the send: +10 credits and the balance now", /\+\{done\.bonus\} credits/.test(ik) && /creditsNowWords\(done\.credits\)/.test(ik) && D.creditsNowWords(35) === "You have 35 credits now.");
     check("no open How this works and no data-source lines on Day 1's screens", !/<HowThis/.test(day1) && !/<HowThis/.test(ik) && !/WARM_OPENS|data-warm-opens|Only you see|private to you/i.test(day1 + ik));
-    check("each step card: the step, one headline, at most one line, one button", /d1-step-n/.test(day1) && /d1-step-h/.test(day1) && /card\.line && <p className="d1-step-l">/.test(day1));
+    check("no step card on the company page: the top card is the step", !/d1-step-l/.test(day1) && !/data-day1-card/.test(day1));
     const btns = ["Move to pipeline", "Open email · 1 credit", "Draft a note", "Open your note", "Add who decides", "Send from Gmail", "I sent it", "Copy note", "Go to Home", "Build your pod", "Not now", "Explore", "See warm ways in"];
     check("every button 2 to 4 words (Explore is the mock's one word)", btns.every((b) => b === "Explore" || (b.replace(" · ", " ").split(/\s+/).length >= 2 && b.replace(" · ", " ").split(/\s+/).length <= 4)), btns);
     const words = [day1, ik, read("lib/day1.ts"), read("app/post/journey.ts")].join("\n");
@@ -339,7 +339,7 @@ async function main() {
     check("no AI or tool words on these screens", !/\b(AI|LLM|GPT|machine learning)\b/.test(day1 + ik));
     check("LinkedIn is never named as a source on Day 1's pages", !/LinkedIn/.test(day1));
     check("Home leads with step 3 and the pod card", /<Day1Warm \/>/.test(read("app/post/ui3/Home.tsx")) && /<PodCard \/>/.test(read("app/post/ui3/Home.tsx")));
-    check("the company page carries steps 4 to 7", /<Day1Company /.test(read("app/post/ui3/Company.tsx")));
+    check("the company page carries steps 4 to 7, then says what changed on Day 1", /day1DoneFor\(c, id, deal\)/.test(read("app/post/ui3/Company.tsx")) && /<Day1Done /.test(read("app/post/ui3/Company.tsx")));
     check("headlines name the subject (never a bare It or This)", !/[>"`]\s*(It|This) (is|has|needs)\b/.test(day1));
   }
 

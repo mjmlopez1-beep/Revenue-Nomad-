@@ -22,6 +22,7 @@ import { useUi } from "../../ui";
 import { useCoActs } from "../data";
 import { Ic } from "../icons";
 import { Av } from "../parts";
+import { PersonBtn } from "../PersonCard";
 import { UnlockCoButton } from "../UnlockCoButton";
 import { CompanyNoteSheet } from "../CompanyPeople";
 import { chainOf, sectionId, stagesOf, topOf } from "./pageModel";
@@ -177,8 +178,23 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
             <ol className="cop-chain" aria-label={`Your way into ${name ?? "this company"}`}>
               {chain.map((n, k) => (
                 <li key={k} className={n.role}>
-                  {n.role === "you" ? <span className="cop-you">You</span> : <Av name={n.label} s={40} hid={/^(Who decides|Their )/.test(n.label)} />}
-                  <b>{n.label}</b>
+                  {n.role === "you" ? (
+                    <>
+                      <span className="cop-you">You</span>
+                      <b>You</b>
+                    </>
+                  ) : /^(Who decides|Whoever|Their )/.test(n.label) ? (
+                    <>
+                      <Av name="" s={40} hid />
+                      <b>{n.label}</b>
+                    </>
+                  ) : (
+                    // A name opens the same card as everywhere.
+                    <PersonBtn r={{ companyId: i.c.id, label: n.label, named: true, sub: n.sub }} className="cop-node">
+                      <Av name={n.label} s={40} />
+                      <b>{n.label}</b>
+                    </PersonBtn>
+                  )}
                   {n.sub ? <small>{n.sub}</small> : null}
                 </li>
               ))}

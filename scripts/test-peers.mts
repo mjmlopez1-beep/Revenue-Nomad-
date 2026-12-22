@@ -584,24 +584,23 @@ async function main() {
     // With a peer on the new design's company view (owner 2026-12-04): Team up without drilling into the Full record.
     const co3 = said("app/post/ui3/Company.tsx");
     // PMF F4 (owner approved the placement): the card is the Refer offer, one at most, in the same slot, on a locked company too.
-    const peerAt = co3.indexOf("<PeerSection\n          i={i}\n          card\n          offer={{");
+
     const rec = said("app/post/company/sections/Record.tsx");
     check(
-      "The Refer offer sits on the company page's Intelligence view: the Full record's own PeerSection, once, after How you get in, before the seats",
-      /import \{ PeerSection \} from "\.\.\/company\/sections\/Record";/.test(co3) &&
-        co3.split("<PeerSection").length === 2 &&
-        peerAt > co3.indexOf("How you get in</p>", co3.indexOf('className="cv-grid"')) &&
-        peerAt < co3.indexOf("<SeatsPanel ") &&
-        /if \(card\) return <ReferOfferCard i=\{i\} o=\{offer \?\? null\} \/>;\s*if \(i\.c\.hidden\) return null;/.test(rec) &&
-        /className="m-panel m-tabbed cv-peer"[^>]*data-peer-card/.test(rec) &&
+      "Refer it and Bring in a partner are in the company page's More menu, once each, on a locked company too for Refer it (owner, Dec 22, 2026)",
+      co3.split('label: "Refer it to a fractional"').length === 2 &&
+        co3.split('label: "Bring in a partner"').length === 2 &&
+        /<TeamSheet company=\{id\}/.test(co3) &&
+        /<PassButton company=\{id\} from="record" open/.test(co3) &&
+        !/<PeerSection/.test(co3) &&
         /With a peer/.test(rec) &&
         /Refer it to a fractional/.test(sheets) &&
         /Team up/.test(sheets),
     );
     check(
-      // layout3 (one company page): the record is drawn once, under what Merlin knows, never as a second tab or copy.
-      "never twice on one screen: one company page, the full record drawn once under what Merlin knows",
-      /<Intel i=\{i\} onRecord=\{(toRecord|onRecord)\}(?: crystal=\{[^}]+\})?>[\s\S]*?<Record embedded( gate=\{[^}]+\})? \/>[\s\S]*?<\/Intel>/.test(co3) && (co3.match(/<Record\b/g) ?? []).length === 1 && !/setTab\("record"\)/.test(co3) && /<PeerSection i=\{i\} crystal=\{crystal\} \/>/.test(said("app/post/company/CompanyPage.tsx")),
+      // One scroll (owner, Dec 22, 2026): the old look's record is never drawn on it.
+      "never twice on one screen: one company page, the old look's record not on it",
+      !/CompanyPage|<Record\b/.test(co3) && /<PeerSection i=\{i\} crystal=\{crystal\} \/>/.test(said("app/post/company/CompanyPage.tsx")),
     );
   }
 

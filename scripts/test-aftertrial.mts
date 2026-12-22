@@ -326,7 +326,7 @@ async function main() {
   // Stress test (Dec 21, 2026): on the trial the company is named already; the button says what opening adds, never "Unlock".
   const ubTrial = unlockBtn({ ...(freeMe as object), proOpens: { left: 39, of: 40 } });
   check("the trial's button says what opening adds, with today's opens left, and never Unlock", /See (posting|seats) and people · 39 left today/.test(ubTrial) && !/Unlock/.test(ubTrial), ubTrial);
-  check("the company page: one Unlock button in the head, no second spend under the name", !/<LockedPair /.test(src("app/post/ui3/Company.tsx")) && /<UnlockCoButton i=\{i\}/.test(src("app/post/ui3/Company.tsx")));
+  check("the company page: one Unlock button, on the top card, no second spend under the name", !/<LockedPair /.test(src("app/post/ui3/Company.tsx")) && (src("app/post/ui3/company/Top.tsx").match(/<UnlockCoButton i=\{i\}/g) ?? []).length === 1 && !/<UnlockCoButton /.test(src("app/post/ui3/Company.tsx")));
   check("Target companies and the first-visit table use the pair too", /<LockedPairCell id=\{i\.c\.id\}/.test(src("app/post/ui3/Targets.tsx")) && /<LockedPair id=\{heroRow\.i\.c\.id\}/.test(src("app/post/workbench/CompaniesWorkbench.tsx")));
   check("search results open the record, whose unlock is the pair", /onClick=\{\(\) => onOpen\(x\.i\.c\.id\)\}/.test(src("app/post/search/SearchResults.tsx")));
   check("Pro goes to the existing plans flow", /openPlans\("locked"\)/.test(code("app/post/LockedPair.tsx")) && /locked: "Every company open"/.test(src("app/post/Billing.tsx")));

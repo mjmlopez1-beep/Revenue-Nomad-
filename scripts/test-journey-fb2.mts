@@ -162,9 +162,9 @@ check("Pro: an email bought ticks it, and says what changed", step(J.journeyStep
 {
   const co = read("app/post/ui3/Company.tsx");
   const cp = read("app/post/ui3/CompanyPeople.tsx");
-  check("the top Draft a note opens the draft here, never another page", /openDraft/.test(co) && /<CompanyNoteSheet/.test(co) && /<PersonDraftSheet/.test(co));
-  check("the Draft a note under no warm path opens the same draft", /onDraft/.test(cp) && /data-draft-note/.test(cp) && /onDraft=\{/.test(co));
-  check("Home's draft and email steps land on the company with what to do", /takeCompanyIntent/.test(co) && /setCompanyIntent\(/.test(read("app/post/TradingPost.tsx")) && /cv-people-anchor/.test(co));
+  check("the top button opens the note here, never another page", /<WaySheet/.test(read("app/post/ui3/company/Top.tsx")) && /<CompanyNoteSheet/.test(read("app/post/ui3/company/Top.tsx")) && /<PersonDraftSheet/.test(read("app/post/ui3/company/WaySheet.tsx")));
+  check("Draft a note in the More menu opens the same note", /label: CO_ACT_WORDS\.draft, act: "draft", onClick: \(\) => setNote\(\{ route: null \}\)/.test(co));
+  check("Home's draft and email steps land on the company with what to do", /takeCompanyIntent/.test(co) && /setCompanyIntent\(/.test(read("app/post/TradingPost.tsx")) && /intent === "email"[^\n]*\? "people"/.test(co));
 }
 
 /* ---------- 8. the strip at the page's width ---------- */
