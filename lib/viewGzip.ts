@@ -26,8 +26,13 @@ import { packedViewEnds } from "./viewWire";
 const deflate = promisify(deflateRaw);
 const BLOCK_RECORDS = 64;
 const BLOCK_MAX = 256;
-/** Compressed once for many members, so harder than a one-off answer would be. */
-const LEVEL = 9;
+/**
+ * A block is made at the fastest level: about one in eight of a member's holds a record of their own and is never used
+ * again. The second time one is found it is shared, and is made again at the hardest, once, in the background: the same
+ * bytes when read, a third smaller, for everyone after.
+ */
+const FAST = 1;
+const HARD = 9;
 const AT_ONCE = 8;
 
 interface Block {
@@ -39,6 +44,8 @@ interface Block {
   /** x^(8 * length) mod the CRC's polynomial: what moves a checksum past this block. */
   shift: number;
   hash: Buffer;
+  level: number;
+  uses: number;
 }
 /** The blocks that begin with a record, kept as long as the record is. */
 const blocks = new WeakMap<Kept, Promise<Block>[]>();
@@ -79,25 +86,42 @@ async function compressed(bytes: Buffer, level: number): Promise<{ z: Uint8Array
   return { z: await deflate(bytes, { level, finishFlush: zc.Z_FULL_FLUSH }), crc: crc32(bytes), length: bytes.length, shift: shiftOf(bytes.length) };
 }
 
-function blockOf(recs: Kept[], first: boolean): Promise<Block> {
+const bytesOf = (recs: Kept[], first: boolean): Buffer => {
+  const parts: Buffer[] = [];
+  for (let i = 0; i < recs.length; i++) {
+    if (i || !first) parts.push(COMMA);
+    parts.push(recs[i].bytes);
+  }
+  return Buffer.concat(parts);
+};
+let hardening = 0;
+/** One at a time: it runs beside members' own compressions in the same four threads. */
+function found(b: Block): Block {
+  if (++b.uses >= 2 && b.level !== HARD && !hardening) {
+    hardening++;
+    b.level = HARD;
+    void deflate(bytesOf(b.recs, b.first), { level: HARD, finishFlush: zc.Z_FULL_FLUSH })
+      .then((z) => void (b.z = z))
+      .catch(() => undefined)
+      .finally(() => hardening--);
+  }
+  return b;
+}
+
+function blockOf(recs: Kept[], first: boolean, level: number): Promise<Block> {
   const list = blocks.get(recs[0]) ?? [];
   for (const p of list) {
     const x = settled.get(p)!;
     // The very same records, each one: never by a hash alone.
     if ((p as Promise<Block> & { first?: boolean }).first === first && x.length === recs.length && x.every((r, i) => r === recs[i])) {
       reused++;
-      return p;
+      return p.then(found);
     }
   }
   made++;
-  const parts: Buffer[] = [];
   const h = createHash("sha1");
-  for (let i = 0; i < recs.length; i++) {
-    if (i || !first) parts.push(COMMA);
-    parts.push(recs[i].bytes);
-    h.update(recs[i].hash);
-  }
-  const p = compressed(Buffer.concat(parts), LEVEL).then((z): Block => ({ recs, first, hash: h.digest(), ...z })) as Promise<Block> & { first?: boolean };
+  for (const r of recs) h.update(r.hash);
+  const p = compressed(bytesOf(recs, first), level).then((z): Block => ({ recs, first, hash: h.digest(), level, uses: 0, ...z })) as Promise<Block> & { first?: boolean };
   p.first = first;
   settled.set(p, recs);
   // A few versions of what follows the same record (members' own records in different places): the latest ones.
@@ -118,7 +142,7 @@ export async function packedViewGzip(v: View): Promise<{ body: Uint8Array<ArrayB
   const [before, after] = packedViewEnds(v);
   const version = v.version ?? "";
   const tag = createHash("sha1").update(withoutVersion(before, version), "utf8");
-  const out = await blocksOf(v.companies);
+  const out = await blocksOf(v.companies, FAST);
   const [head, tail] = await Promise.all([compressed(Buffer.from(before, "utf8"), 6), compressed(Buffer.from(after, "utf8"), 6)]);
   let crc = head.crc;
   let length = head.length;
@@ -146,7 +170,7 @@ export async function packedViewGzip(v: View): Promise<{ body: Uint8Array<ArrayB
 }
 
 /** The blocks of these records in this order, compressed or found. Also called at start for the shared parts (lib/warm.ts). */
-export async function blocksOf(companies: readonly CompanyRec[]): Promise<Block[]> {
+export async function blocksOf(companies: readonly CompanyRec[], level = HARD): Promise<Block[]> {
   const out: Block[] = [];
   let run: Kept[] = [];
   let making: Promise<Block>[] = [];
@@ -166,12 +190,12 @@ export async function blocksOf(companies: readonly CompanyRec[]): Promise<Block[
       t = performance.now();
     }
     if (k.hash[0] * 256 + k.hash[1] < 65536 / BLOCK_RECORDS || run.length >= BLOCK_MAX) {
-      making.push(blockOf(run, blocksSoFar++ === 0));
+      making.push(blockOf(run, blocksSoFar++ === 0, level));
       run = [];
       await flush(false);
     }
   }
-  if (run.length) making.push(blockOf(run, blocksSoFar++ === 0));
+  if (run.length) making.push(blockOf(run, blocksSoFar++ === 0, level));
   await flush(true);
   return out;
 }

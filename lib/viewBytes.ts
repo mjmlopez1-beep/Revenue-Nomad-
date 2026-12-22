@@ -36,6 +36,9 @@ export function keptOf(c: CompanyRec): Kept {
   return k;
 }
 
+/** Two records read the same on the page. */
+export const sameBytes = (a: CompanyRec, b: CompanyRec): boolean => a === b || (keptOf(a).hash.equals(keptOf(b).hash) && keptOf(a).bytes.equals(keptOf(b).bytes));
+
 const marker = (version: string) => `"version":${JSON.stringify(version)}`;
 export const withoutVersion = (text: string, version: string) => (version ? text.split(marker(version)).join("") : text);
 

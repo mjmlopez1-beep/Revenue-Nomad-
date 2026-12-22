@@ -464,6 +464,17 @@ async function main() {
       const want = unpackView(JSON.parse(b.body.toString("utf8")));
       if (JSON.stringify({ ...got, version: null }) === JSON.stringify({ ...want, version: null })) read++;
     }
+    // A whole rebuild of the shared parts (every few minutes) keeps each record that reads the same, and with it its bytes and blocks.
+    const one = Object.values(TOK)[0];
+    const v0 = await t.buildView(one, { sharedCodes: true });
+    await packedViewGzip(v0);
+    const m0 = blockStats().made;
+    const b0 = t.sharedViewStats().builds + t.openViewStats().builds;
+    await t.rebuildParts();
+    const v1 = await t.buildView(one, { sharedCodes: true });
+    const kept = v1.companies.filter((c) => new Set(v0.companies).has(c)).length;
+    await packedViewGzip(v1);
+    check("the shared parts built whole again: records that read the same are the ones kept, and few blocks are made again", t.sharedViewStats().builds + t.openViewStats().builds > b0 && kept > 0 && blockStats().made - m0 <= 3, { kept, of: v1.companies.length, made: blockStats().made - m0 });
     const st = blockStats();
     check(`the stitched gzip is the same bytes as the table written whole, for ${n} members`, n >= 4 && same === n, same);
     check("and read by the page it is the same table, each invite link with the member's own code", read === n, read);

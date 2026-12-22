@@ -220,6 +220,7 @@ import { displayCompanyName } from "./companyDisplayName";
 import { isTestConversation, madeUpMembers } from "./testRecords";
 import { cleanupLine, cleanupOff, cleanupTargets, noCounts, planCleanup, planEmpty, type CleanupMark, type CleanupPart } from "./testCleanupCore";
 import { heavyLoad, useStateHolds, useStateVersion } from "./readShare";
+import { sameBytes } from "./viewBytes";
 import { deriveRec } from "./viewWire";
 import { keepsakesOn, ownShelf, seeKeepsakes, type KeepsakesState, type RepRec } from "./keepsakes/compute";
 import { parseOperatorId, repSyncOn } from "./keepsakes/reputation";
@@ -6677,6 +6678,8 @@ interface PartStore {
   label: string;
   cur: SharedEntry | null;
   whole: SharedEntry | null;
+  /** The records of the part last in use (never the part: it names its state), kept where a whole build reads the same. */
+  last?: Promise<ReadonlyMap<string, CompanyRec>>;
   refreshing: boolean;
   builds: number;
   patches: number;
@@ -7139,12 +7142,24 @@ export function warmTables(): Promise<void> {
     )
     .catch(() => {});
 }
+/** For the checks: the shared parts built whole now, as the refresh every few minutes does. */
+export async function rebuildParts(): Promise<void> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  for (const st of [NOBODY_PARTS, OPEN_PARTS]) if (st.cur) st.cur = await sharedPart(seed, s, true, st).then(() => st.whole);
+}
 /** The shared parts' records in a table's order, once warmTables has built them: what lib/warm.ts compresses before the first member asks. */
 export async function warmedRecords(): Promise<CompanyRec[][]> {
   const out: CompanyRec[][] = [];
   for (const st of [NOBODY_PARTS, OPEN_PARTS]) {
     const part = await st.cur?.p.catch(() => null);
-    if (part) out.push(orderForMember(part, [...part.recs.values()]));
+    if (!part) continue;
+    out.push(orderForMember(part, [...part.recs.values()]));
+    if (st !== NOBODY_PARTS || !billingLive()) continue;
+    // The trial's: the same records with a locked company's name (memberView).
+    const g = viewGraph(part.seed, part.s);
+    const named: CompanyRec[] = [];
+    for (const [id, rec] of part.recs) named.push(rec.hidden ? withShownName(rec, g.companies.get(id)?.name) : rec);
+    out.push(orderForMember(part, named));
   }
   return out;
 }
@@ -7206,9 +7221,16 @@ function sharedPart(seed: Seed, s: State, whole = false, st: PartStore = NOBODY_
     const v = await timed(`table.${st.label}:all`, () => (st === NOBODY_PARTS ? fullView(seed, s, who, false, null, false) : fullView(seed, s, who, false, null, false, false, null, "none")));
     const byPub = new Map(v.companies.map((c) => [c.id, c]));
     const recs = new Map<string, CompanyRec>();
+    // The part in use before, whose records are kept where they read the same: what was made from each (its bytes, its
+    // compressed block, its copy with a name for the trial) stays good, where a rebuild every few minutes made it all again.
+    const last = await st.last?.catch(() => null);
+    let k = 0;
     for (const id of g.companies.keys()) {
       const rec = byPub.get(pubId(id));
-      if (rec) recs.set(id, rec);
+      if (!rec) continue;
+      const was = last?.get(id);
+      recs.set(id, was && sameBytes(was, rec) ? was : rec);
+      if ((++k & 63) === 0) await pauseFor(s)?.();
     }
     return { seed, s, at: nowMs, day, recs, stats: v.stats };
   })();
@@ -7217,6 +7239,7 @@ function sharedPart(seed: Seed, s: State, whole = false, st: PartStore = NOBODY_
     // Built from the one before, it is as old as that one was (SharedPart.at) once it is done.
     const entry: SharedEntry = { seed, s, at: before ? before.at : nowMs, day, p, ready: false, cls };
     // Built whole in the background while the one in use is still fresh: the tables go on with that one until this is done.
+    if (st.cur?.ready) st.last = st.cur.p.then((x) => x.recs);
     if (!whole || !fresh(st.cur)) st.cur = entry;
     if (!before) st.whole = entry;
     p.then(
