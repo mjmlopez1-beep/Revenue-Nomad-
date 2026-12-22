@@ -7,6 +7,8 @@
  * pages, chips and searches, while another member follows a company every second and writes a fact every ten. Prints each ask's
  * p50 and p95, its size as an iPhone gets it (gzip), and the web thread's CPU. `--off`: RN_LIST_INDEX=off, the way before. `--no-ahead`: RN_LIST_AHEAD=off, lists worked out only when asked for.
  * `--cold`: nobody was here lately, so the start has nobody's lists ready.
+ * `--trials`: the members on Free have never had a trial, so their first page starts it (lib/table.ts billingVisit): once in a member's life,
+ *   never after a restart. Without it their trial is over, as it is for a member on Free who comes back.
  * `--at-once`: everyone opens Companies the moment the server says it is up, as after a deploy.
  */
 import { spawn } from "node:child_process";
@@ -27,9 +29,13 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const pct = (x: number[], q: number) => Math.round([...x].sort((a, b) => a - b)[Math.min(x.length - 1, Math.ceil(q * x.length) - 1)] ?? 0);
 const env: Record<string, string> = {};
 for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(RN_|NODE_OPTIONS|DATABASE_URL|STRIPE_|GOOGLE_|ANTHROPIC_)/.test(k)) env[k] = v;
-if (args.includes("--cold")) {
+{
   const file = path.join(W.dataDir, "intel.json");
-  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), seen: {} }));
+  const st = JSON.parse(readFileSync(file, "utf8"));
+  if (args.includes("--cold")) st.seen = {};
+  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
+  if (!args.includes("--trials")) for (const m of W.ACTIVE) st.billing.members[m.id] ??= { trialStartedAt: day(-40), trialEndsAt: day(-26) };
+  writeFileSync(file, JSON.stringify(st));
 }
 const p = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT), "-H", "127.0.0.1"], {
   cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], detached: true,
@@ -72,13 +78,16 @@ for (let i = 0; i < 300 && !(await fetch(`${BASE}/api/health`).then((r) => r.ok,
 if (!args.includes("--at-once")) for (let i = 0; i < 300 && !/^warm: /m.test(log); i++) await sleep(300);
 if (!args.includes("--at-once")) console.log(log.match(/^warm: .*$/m)?.[0]);
 const every: number[] = [];
+let under = 0;
+let rounds = 0;
 let logAt = 0;
 const all = async (name: string, url: (k: number) => string) => {
   const c0 = cpuS();
   const r = await Promise.all(W.ACTIVE.map((m, i) => get(url(i), m, i)));
-  if (!name.startsWith("first")) every.push(...r.map((x) => x.ms));
+  if (!name.startsWith("first")) every.push(...r.map((x) => x.ms)), rounds++, (under += Number(pct(r.map((x) => x.ms), 0.95) < 300));
   const bad = r.filter((x) => x.s !== 200).length;
   if (args.includes("--log")) console.log([...new Set(log.slice(logAt).split("\n").filter((l) => /slow/.test(l)))].map((l) => `   | ${l.slice(0, 700)}`).join("\n"));
+  if (args.includes("--log")) console.log(r.map((x, i) => `${W.ACTIVE[i].id}:${Math.round(x.ms)}`).join(" "));
   logAt = log.length;
   console.log(`${name.padEnd(26)} p50 ${pct(r.map((x) => x.ms), 0.5)} ms, p95 ${pct(r.map((x) => x.ms), 0.95)} ms, ${(pct(r.map((x) => x.n), 0.95) / 1000).toFixed(0)} KB, thread ${(cpuS() - c0).toFixed(1)} s${bad ? `, ${bad} FAILED` : ""}`);
 };
@@ -108,5 +117,6 @@ for (let r = 0; r < Number(opt("--rounds", "3")); r++) {
 churn = false;
 await writer;
 console.log(`every ask after the first: p50 ${pct(every, 0.5)} ms, p95 ${pct(every, 0.95)} ms, p99 ${pct(every, 0.99)} ms (${every.length})`);
+console.log(`asks of all 25 whose p95 was under 300 ms: ${under} of ${rounds}`);
 console.log(`machine load ${loadavg()[0].toFixed(0)} on ${cpus().length} cores`);
 process.exit(0);
