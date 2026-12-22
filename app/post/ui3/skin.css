@@ -660,9 +660,8 @@ html[data-skin="merlin"] :is(.logo.logo-locked, .ui3 .m-logo.locked, .wp-tile.lo
 /* ----- One lime button per view (owner screenshot audit 2026-12-11). The page's main action keeps lime; every other
    primary on the same view takes the flat secondary. Each page names its owner; scripts/test-layout.mts counts lime
    buttons per page at 1440 and 390. ----- */
-/* Home: the best move owns lime; with no best move, the journey's next step does. Sheets and dialogs keep their own. */
-.ui3[data-skin="merlin"] .lt-summary:has(.h-first:not(.empty) .m-btn-primary) :is(.m-btn-primary, .btn-pine, .btn-volt):not(.h-first *, .m-sheet *, [role="dialog"] *),
-.ui3[data-skin="merlin"] .lt-summary:not(:has(.h-first:not(.empty) .m-btn-primary)):has(.jr-step .m-btn-primary) :is(.m-btn-primary, .btn-pine, .btn-volt):not(.jr-step *, .m-sheet *, [role="dialog"] *),
+/* Home: the daily loop owns lime (homeLoop.css); while the path leads, its next step does. Sheets and dialogs keep their own. */
+.ui3[data-skin="merlin"] .lt-summary:not(:has(.dl)):has(.jr-step .m-btn-primary) :is(.m-btn-primary, .btn-pine, .btn-volt):not(.jr-step *, .m-sheet *, [role="dialog"] *),
 /* A company page: the record head's action (Draft a note) owns lime. */
 .ui3[data-skin="merlin"] main:has(.cv-h .m-btn-primary) :is(.m-btn-primary, .btn-pine, .btn-volt):not(.cv-h *, .m-sheet *, [role="dialog"] *),
 /* My Network with nothing connected yet: Connect your network owns lime, the map's Invite waits. */

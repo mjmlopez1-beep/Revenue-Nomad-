@@ -37,7 +37,7 @@ import { BrandLogo } from "../ui/BrandLogo";
 /** Free: drafted follow-ups are Pro's (owner, Dec 16, 2026). Said in the sheet, where the draft would be. */
 export const FOLLOW_UP_PRO = "Pro drafts your follow-ups. Write yours below.";
 
-export function FollowUpSheet({ f, rec, me, onClose, paper }: { f: FollowUpRec | null; rec: PipelineRec; me: Me; onClose: () => void; /** Home's next move on a deal: the note is about this proposal or contract. */ paper?: "proposal" | "contract" }) {
+export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied }: { f: FollowUpRec | null; rec: PipelineRec; me: Me; onClose: () => void; /** Merlin can't see a reply on this deal (PipelineRec.ask): the member says it came, and the deal moves to Replied. */ onReplied?: () => void; /** Home's next move on a deal: the note is about this proposal or contract. */ paper?: "proposal" | "contract" }) {
   const toast = useToast();
   const company = rec.name ?? "the company";
   const fn = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
@@ -167,6 +167,11 @@ export function FollowUpSheet({ f, rec, me, onClose, paper }: { f: FollowUpRec |
                 }
               />
             </p>
+            {onReplied ? (
+              <button type="button" className="btn mn-done" data-they-replied onClick={onReplied}>
+                They replied
+              </button>
+            ) : null}
             <button type="button" className={`btn${done ? " btn-pine" : ""} mn-done`} onClick={() => void used(true)}>
               Mark as sent
             </button>

@@ -16,7 +16,8 @@
  */
 import { radarView } from "./radar";
 import { networkView } from "./google";
-import { moveState, pinFreeMove, viewPatch } from "./table";
+import { loadSeed, loadState, memberByToken, moveState, pinFreeMove, tableInternals as T, viewPatch } from "./table";
+import { companyInternalOf, warmPathAt } from "./paths/ways";
 import type { CompanyRec, Me } from "./tableTypes";
 import type { RadarRow, RadarView } from "./radar/types";
 import { MOVE_CANDIDATES, MOVES_LIVE_MAX, MOVES_MAX, buildMove, crystalList, freeFirst, hiringFirst, knowFrom, pickMoves, type KnowPerson, type Move, type MoveCandidate, type MoveWire, type MovesWire } from "./moves";
@@ -37,6 +38,13 @@ export interface MovesAnswer {
   radar: RadarView;
   /** The first three (lib/firstThree.ts), best first, before Free keeps only its first: First win's three best. */
   best: string[];
+  /**
+   * Home's picks of the day, best first (lib/dayList.ts): the first of the moves above, and the ones the member already
+   * added to their targets today, each in its own place in the one ranking. `added`: it is in their targets.
+   */
+  picks: { wire: MoveWire; added: boolean }[];
+  /** The member's own record of every company looked at today, the picks among them. */
+  recs: CompanyRec[];
 }
 
 /**
@@ -55,17 +63,19 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
   if (!st) return null;
   // The day's companies in Crystal Ball's order, without the ones done or snoozed, a few more than are shown so the best ways in can lead.
   // Hiring now highest (owner, Dec 16, 2026): a company with an open role in the member's function is always a candidate.
-  const open = hiringFirst(rv.rows.filter((r) => !st.hidden.has(r.id)));
+  // A pick the member added to their targets today is still ranked, so Home can show it in its place; it is never a move.
+  const seen = (r: { id: string }) => !st.hidden.has(r.id) || st.picked.has(r.id);
+  const open = hiringFirst(rv.rows.filter(seen));
   let rows = open.filter((r) => !r.live).slice(0, MOVE_CANDIDATES);
   // Pro and the trial: what arrived during the day, a new move after the first three (Free gets it in tomorrow's list).
   let liveRows = st.crystal === "all" ? open.filter((r) => r.live).slice(0, MOVE_CANDIDATES) : [];
   // The first three (lib/firstThree.ts, owner Dec 21, 2026) read the latest day and then what Crystal Ball holds in its
   // own range (the list its page and onboarding show), so a leader's opening posted last week is not lost to an Account
   // Executive posting that arrived today. A day whose moves are all done stays done.
-  if (rv.ready && !(rv.rows.length && !open.length)) {
+  if (rv.ready && !(rv.rows.length && !open.some((r) => !st.picked.has(r.id)) && !st.picked.size)) {
     const ranged = await radarView(token, null, new Date(nowMs).toISOString(), "auto").catch(() => null);
     const have = new Set([...rows, ...liveRows].map((r) => r.id));
-    const more = hiringFirst((ranged?.rows ?? []).filter((r) => !st.hidden.has(r.id) && !have.has(r.id))).slice(0, MOVE_CANDIDATES);
+    const more = hiringFirst((ranged?.rows ?? []).filter((r) => seen(r) && !have.has(r.id))).slice(0, MOVE_CANDIDATES);
     // A day's row carries no signal days; the range's row of the same company does, so its Timing reads the same as on
     // Crystal Ball's page and the evidence card.
     const dated = new Map((ranged?.rows ?? []).map((r) => [r.id, r] as const));
@@ -88,20 +98,25 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
       if (p) know.set(c.id, p);
     }
   const byId = new Map((patch.companies ?? []).map((c) => [c.id, c]));
+  const warm = await warmFor(token, [...byId.keys()], nowMs);
   const candsOf = (rs: RadarRow[]) =>
     rs.flatMap((row) => {
       const rec = byId.get(row.id);
-      return rec ? [{ row, rec, know: know.get(row.id) }] : [];
+      return rec ? [{ row, rec, know: know.get(row.id), warm: warm.has(row.id) || know.has(row.id) }] : [];
     });
-  const cands = candsOf(rows);
-  let picked = rankedMoves(cands, patch.me, nowMs);
+  // One ranking for the picks still open and the ones added today; each added one keeps its place, so the day's list is
+  // MOVES_MAX long in all: adding a company never slides a fourth in (Not now does).
+  const ranked = rankedMoves(candsOf(rows), patch.me, nowMs, MOVES_MAX + st.picked.size);
+  const slots = Math.max(0, MOVES_MAX - st.picked.size);
+  const cands = candsOf(rows.filter((r) => !st.picked.has(r.id)));
+  let picked = ranked.filter((x) => !st.picked.has(x.wire.id)).slice(0, slots);
   // Free: today's free move leads. Pinned the first time today's moves are worked out; handed to the new first move when
   // the pinned one left the moves before it opened (done, snoozed, into the pipeline). Once opened it stays first.
   let free = st.crystal === "one" || st.crystal === "used" ? st.free : null;
   if (free && !picked.some((x) => x.wire.id === free)) {
     // Still one of the day's companies (a new warm path moved others up): it keeps its place at the top.
     const c = cands.find((x) => x.rec.id === free);
-    if (c) picked = [...pickMoves([c], patch.me, 1), ...picked].slice(0, picked.length || 1);
+    if (c) picked = [...pickMoves([c], patch.me, 1), ...picked].slice(0, picked.length || Math.min(1, slots));
     else if (st.crystal === "one") free = null;
   }
   if (st.crystal === "one" && !free && picked.length) {
@@ -120,17 +135,31 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
   // The member as the moves read them: on Free, which company is today's free move (a locked one's line says so).
   const me: Me = st.crystal === "one" && free ? { ...patch.me, freeMove: free } : patch.me;
   const firstIds = new Set(picked.map((x) => x.wire.id));
-  const live = liveRows.length ? rankedMoves(candsOf(liveRows.filter((r) => !firstIds.has(r.id))), me, nowMs, MOVES_LIVE_MAX) : [];
+  const live = liveRows.length ? rankedMoves(candsOf(liveRows.filter((r) => !firstIds.has(r.id) && !st.picked.has(r.id))), me, nowMs, MOVES_LIVE_MAX) : [];
   // Free gets one move (owner, Dec 16, 2026): today's free move alone, open in full, never a preview of the others. Home,
   // the morning email and Slack, Crystal Ball's "Today's move" tags and todays_moves all read this list.
   const freePlan = st.crystal === "one" || st.crystal === "used";
   const more = freePlan ? Math.max(0, picked.length - 1) : 0;
-  if (freePlan) picked = picked.slice(0, 1);
+  if (freePlan) picked = picked.slice(0, st.picked.size ? 0 : 1);
   // Built again with the member as they are now (today's free move decided), in the day's order.
   const all = [...picked, ...live].map((x) => ({ wire: x.wire, move: buildMove(byId.get(x.wire.id)!, x.wire.row, x.wire.know, me) }));
+  // Home's picks: these moves (the live ones fill a day with fewer than three), and today's added ones in their places. One
+  // that no longer ranks (its signal went) is still in the member's targets, so it stays, last.
+  const list = all.map((x) => x.wire);
+  const place = new Map(ranked.map((x, k) => [x.wire.id, k] as const));
+  const added: MoveWire[] = [...st.picked].map((id) => ranked.find((x) => x.wire.id === id)?.wire ?? { id, row: [...rows, ...liveRows].find((r) => r.id === id) ?? { id, kinds: [], lines: [] } });
+  const opens = list.slice(0, freePlan ? 1 : slots);
+  const picks = opens.map((wire) => ({ wire, added: false }));
+  for (const w of added.slice(0, MOVES_MAX)) {
+    const at = place.get(w.id) ?? Infinity;
+    const k = picks.findIndex((x) => (place.get(x.wire.id) ?? Infinity) > at);
+    picks.splice(k < 0 ? picks.length : k, 0, { wire: w, added: true });
+  }
   return {
+    picks,
+    recs: [...byId.values()],
     wire: {
-      list: all.map((x) => x.wire),
+      list,
       month: st.month,
       // Off for everyone, or on with nothing to connect to (no Google client set up): no mention on Home.
       google: !net || !net.on ? "off" : net.google ? "on" : net.configured ? "connect" : "off",
@@ -148,6 +177,20 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
   };
 }
 
+/** The companies among these (public ids) with a warm path in (lib/paths/ways.ts warmPathAt). None when it can't be read: the picks then rank by fit and signal. */
+async function warmFor(token: string | null, pubs: string[], nowMs: number): Promise<Set<string>> {
+  try {
+    const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+    const m = memberByToken(seed, token, s);
+    if (!m) return new Set();
+    const ids = pubs.flatMap((p) => companyInternalOf(seed, s, p) ?? []);
+    return new Set([...warmPathAt(seed, s, m, ids, nowMs)].map((id) => T.pubId(id)));
+  } catch (e) {
+    console.error("warm paths not read for today's picks", e);
+    return new Set();
+  }
+}
+
 /**
  * The day's candidates through the first three's gates and order (lib/firstThree.ts): every one built as a move, read as
  * opportunity evidence (lib/opportunity.ts, the five parts Home's card shows), kept only when it clears the gates, best
@@ -160,8 +203,8 @@ export function rankedMoves(cands: MoveCandidate[], me: Me, nowMs: number, max =
     const way = wayOfMove(move, me);
     const facts = coFitFacts(c.rec);
     const opp = opportunity({ c: c.rec, facts, row: c.row, way, me: { function: me.function ?? null, icp: me.icp ?? null, proof: me.proof ?? null, clients: me.clients ?? null }, name: c.rec.hidden ? c.row.name ?? c.rec.shownName ?? null : c.rec.name, now: nowMs });
-    const wire = { id: c.rec.id, row: c.row, ...(c.know && !c.rec.hidden ? { know: c.know } : {}) } as MoveWire;
-    ins.push({ id: c.rec.id, rec: c.rec, facts, row: c.row, way, opp, k, x: { move, wire } });
+    const wire = { id: c.rec.id, row: c.row, ...(c.know && !c.rec.hidden ? { know: c.know } : {}), ...(c.warm ? { warm: true } : {}) } as MoveWire;
+    ins.push({ id: c.rec.id, rec: c.rec, facts, row: c.row, way, opp, k, ...(c.warm ? { warm: true } : {}), x: { move, wire } });
   });
   const r = rankFirstThree(ins, me.icp ?? null, max);
   return r.list.map((e) => e.x!);
@@ -177,5 +220,10 @@ export async function crystalPage(token: string | null, dayAsked?: string | null
   if (!r) return null;
   const lead = r.range != null || !dayAsked || r.day === r.today || !!r.expired;
   const mv = lead && r.ready ? await movesFor(token, { nowMs }).catch(() => null) : null;
-  return crystalList(r, mv ? mv.wire.list.map((w) => w.id) : [], mv ? mv.wire.list.map((w) => w.row) : []);
+  return ledBy(r, mv);
+}
+/** A Crystal Ball list led by today's moves. A shorter range than the default lists only what happened in it: a move from before leads only where the range holds it. */
+export function ledBy(r: RadarView, mv: Pick<MovesAnswer, "wire"> | null): ReturnType<typeof crystalList<RadarView>> {
+  const short = r.range === "7d" || r.range === "today";
+  return crystalList(r, mv ? mv.wire.list.map((w) => w.id) : [], mv && !short ? mv.wire.list.map((w) => w.row) : []);
 }

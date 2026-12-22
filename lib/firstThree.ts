@@ -15,7 +15,9 @@
  *             of 5" is never the best move)
  * Fewer than three pass: fewer show. Nothing pads the list with weaker ones.
  *
- * Order: a leadership opening, then a leadership need, then the rest; inside each, a dated signal (Timing), someone
+ * Order (owner, Dec 21, 2026, the daily loop: "ICP fit, a signal and a warm path is the perfect pick, then walk back"):
+ * every company here fits and shows a signal (the gates), so one with a warm path too comes first (F3In.warm), then one
+ * without. Inside each: a leadership opening, then a leadership need, then the rest; inside those, a dated signal (Timing), someone
  * the member knows before another path before none, Crystal Ball's band, the warmer way in, the member's own experience (Why you), the count of Strong parts, then the fit, then
  * Crystal Ball's own order.
  * A fractional who held a seat in a function far from the member's (lib/opportunity.ts holderUnrelated) ranks as no path.
@@ -42,6 +44,8 @@ export interface F3In<X = unknown> {
   opp: Opportunity;
   /** The candidate's place in Crystal Ball's own order (lower first). */
   k: number;
+  /** A warm path in: someone the member knows, from any of their own sources (lib/movesView.ts). Fit and a signal are the gates; this is the third check. */
+  warm?: boolean;
   /** Anything the caller carries along (the move it builds). */
   x?: X;
 }
@@ -104,7 +108,7 @@ function wayScore(w: OppWay): number {
 /** The order key, more is better. */
 export function f3Order(x: F3In, icp: Icp | null | undefined, kind: F3Verdict["kind"]): number[] {
   const p = practiceFit(icp, x.facts);
-  return [kind ? KIND_RANK[kind] : 0, lv(x.opp, "timing"), wayTier(x.way), BAND_RANK[x.row?.band ?? ""] ?? 0, wayScore(x.way), lv(x.opp, "why"), x.opp.strong, p.matched, -x.k];
+  return [x.warm ? 1 : 0, kind ? KIND_RANK[kind] : 0, lv(x.opp, "timing"), wayTier(x.way), BAND_RANK[x.row?.band ?? ""] ?? 0, wayScore(x.way), lv(x.opp, "why"), x.opp.strong, p.matched, -x.k];
 }
 
 /**

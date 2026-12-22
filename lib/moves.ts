@@ -88,6 +88,8 @@ export interface MoveWire {
   id: string;
   row: RadarRow;
   know?: KnowPerson;
+  /** A warm path in: someone the member knows there or who can introduce them, from any of their own sources. */
+  warm?: true;
 }
 
 /** GET ?today=1's `moves`, and the answer to the "move" action. */
@@ -862,6 +864,8 @@ export interface MoveCandidate {
   row: RadarRow;
   rec: CompanyRec;
   know?: KnowPerson;
+  /** A warm path in (MoveWire.warm). */
+  warm?: boolean;
 }
 
 /**
@@ -876,7 +880,7 @@ export function pickMoves(cands: MoveCandidate[], me: MoveMe, max = MOVES_MAX): 
     // their own seat reads as Merlin not knowing them (features audit F14).
     .filter((x) => !(x.rec.engagements ?? []).some((e) => e.yours))
     .filter((x) => (seen.has(x.rec.id) ? false : (seen.add(x.rec.id), true)))
-    .map((x, k) => ({ k, move: buildMove(x.rec, x.row, x.know, me), wire: { id: x.rec.id, row: x.row, ...(x.know && !x.rec.hidden ? { know: x.know } : {}) } as MoveWire }));
+    .map((x, k) => ({ k, move: buildMove(x.rec, x.row, x.know, me), wire: { id: x.rec.id, row: x.row, ...(x.know && !x.rec.hidden ? { know: x.know } : {}), ...(x.warm ? { warm: true } : {}) } as MoveWire }));
   // Hiring now highest (owner, Dec 16, 2026): an open role in the member's function leads, then the way in, then the band.
   built.sort((a, b) => Number(b.move.hiring) - Number(a.move.hiring) || wayRank(a.move.way) - wayRank(b.move.way) || BAND_RANK[a.move.band ?? "Low"] - BAND_RANK[b.move.band ?? "Low"] || a.k - b.k);
   return built.slice(0, max).map(({ move, wire }) => ({ move, wire }));

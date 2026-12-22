@@ -12,8 +12,8 @@ export const doneDealFocus = () => void (dealFocus = null);
 
 /* ---------- the filter Pipeline opens on ---------- */
 
-let filterFocus: { key: "late"; at: number } | null = null;
-/** Home's Late card "Review all": Pipeline opens filtered to its late deals (the same 15 seconds, read without using it up). */
-export const setPipelineFilter = (key: "late", nowMs = Date.now()) => void (filterFocus = { key, at: nowMs });
-export const peekPipelineFilter = (nowMs = Date.now()): "late" | null => (filterFocus && nowMs - filterFocus.at < 15_000 ? filterFocus.key : null);
+let filterFocus: { key: "late" | "intros"; at: number } | null = null;
+/** Home's Late card "Review all": Pipeline opens filtered to its late deals; Home's intro ask with no deal: its Intros tab (the same 15 seconds, read without using it up). */
+export const setPipelineFilter = (key: "late" | "intros", nowMs = Date.now()) => void (filterFocus = { key, at: nowMs });
+export const peekPipelineFilter = (nowMs = Date.now()): "late" | "intros" | null => (filterFocus && nowMs - filterFocus.at < 15_000 ? filterFocus.key : null);
 export const donePipelineFilter = () => void (filterFocus = null);

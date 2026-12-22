@@ -279,6 +279,30 @@ export interface IntroRecord {
 export interface PipelineLog {
   entries: PipelineEntry[];
   intros: IntroRecord[];
+  /**
+   * Home's Follow up, "Hide" on a row that is not a deal's own next move (pipeline.hideRow): the row's key (a proposal that
+   * was opened, an intro ask, a case study read, lib/dayTypes.ts) -> when it was hidden (ISO). A new event has a new key.
+   */
+  off?: Record<string, string>;
+}
+/** Hidden rows are forgotten after this long: the event behind each is long past by then. */
+export const ROW_OFF_KEEP_DAYS = 120;
+/** Hide a Follow up row by its key, or bring it back. Old ones are forgotten. */
+export function hideRow(log: PipelineLog, key: string, undo: boolean, nowMs: number): void {
+  const off = (log.off ??= {});
+  for (const [k, at] of Object.entries(off)) if (!(nowMs - Date.parse(at) < ROW_OFF_KEEP_DAYS * 86_400_000)) delete off[k];
+  if (undo) delete off[key];
+  else off[key] = new Date(nowMs).toISOString();
+}
+
+/**
+ * Today's picks the member added to their targets (Home's "Add to targets", source "crystal"): public or internal ids are
+ * the caller's. Each keeps its place among the day's picks until the UTC day ends (the day Crystal Ball turns on), so the
+ * member sees where it went and can undo it. A company added from anywhere else is no pick of the day.
+ */
+export function pickedToday(log: PipelineLog | undefined, nowMs: number): PipelineEntry[] {
+  const day = new Date(nowMs).toISOString().slice(0, 10);
+  return (log?.entries ?? []).filter((e) => e.source === "crystal" && e.via.reach === "you" && e.createdAt.slice(0, 10) === day && (isOpen(e.stage) || e.stage === "won"));
 }
 
 export const emptyPipeline = (): PipelineLog => ({ entries: [], intros: [] });
@@ -547,7 +571,7 @@ export function addEntry(log: PipelineLog, o: { id: string; companyId: string; n
     createdAt: at,
     updatedAt: at,
   };
-  logLine(entry, "Target: you added it from a list", o.nowMs);
+  logLine(entry, o.source === "crystal" ? "Target: you added it from your Crystal Ball" : "Target: you added it from a list", o.nowMs);
   log.entries.push(entry);
   if (log.entries.length > PIPELINE_LIMITS.entries) {
     const closed = log.entries.filter((e) => !isOpen(e.stage) && e.stage !== "won").sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
@@ -882,7 +906,9 @@ export type PipelineDealAction =
   /** Change what a deal is worth a month, or the seat pitched (null takes it off; left out keeps it). */
   | { type: "pipeline.value"; id: string; value?: number | string | null; pitch?: string | null }
   /** Undo the member's "Mark as sent" (a few minutes): the deal goes back as it was, or out when the tap created it. */
-  | { type: "pipeline.unsent"; id: string };
+  | { type: "pipeline.unsent"; id: string }
+  /** Home's Follow up: hide a row that is not a deal's own next move, by its key (lib/dayTypes.ts), or bring it back. */
+  | { type: "pipeline.hideRow"; key: string; undo?: boolean };
 
 /** "$71,500 a month in play" for Home's funnel and the board's line, or null with no value typed on an open deal. */
 export function openValueWords(v: Pick<PipelineView, "openMonthly">): string | null {
