@@ -143,15 +143,19 @@ export function dueSummaryWords(c: { today: number; late: number }): string | nu
   return null;
 }
 
+/** Waiting on an intro: who was asked, and the day to nudge them. They wrote back: read it, today. */
+const asked = (x: NonNullable<PipelineRec["intro"]>, d: ReturnType<typeof dueWords>) =>
+  x.repliedAt ? { title: `Read what ${first(x.by)} wrote`, due: d.text, hot: d.hot } : { title: `Nudge ${first(x.by)}${x.askedAt ? `, asked ${shortDay(x.askedAt.slice(0, 10))}` : ""}`, due: d.text || "Waiting to hear back", hot: d.hot };
+
 function nextOfRaw(r: PipelineRec, today: string): { title: string; due: string; hot: boolean } {
   const d = dueWords(r.due, today);
   switch (r.stage) {
     case "reach":
-      // Waiting on an intro: who was asked, and the day to nudge them. They wrote back: read it, today.
-      if (r.intro?.status === "asked")
-        return r.intro.repliedAt ? { title: `Read what ${first(r.intro.by)} wrote`, due: d.text, hot: d.hot } : { title: `Nudge ${first(r.intro.by)}${r.intro.askedAt ? `, asked ${shortDay(r.intro.askedAt.slice(0, 10))}` : ""}`, due: d.text || "Waiting to hear back", hot: d.hot };
+      if (r.intro?.status === "asked") return asked(r.intro, d);
       return { title: r.route ? "Take the first step of your route" : r.name ? `Write your note${r.to.name ? ` to ${first(r.to.name)}` : ""}` : "Open the company, then write your note", due: "Nothing sent yet", hot: false };
     case "sent":
+      // An ask logged before Dec 22, 2026 kept its deal at Sent: still the person asked, never "Did they reply?" of the company.
+      if (r.intro?.status === "asked" && r.channel === "intro") return asked(r.intro, d);
       return { title: r.ask ? "No reply seen. Did they reply?" : `Follow up${withWho(r)}`, due: d.text || "Waiting to hear back", hot: d.hot };
     case "replied":
       return { title: `Book a meeting${withWho(r)}`, due: d.text, hot: d.hot };
