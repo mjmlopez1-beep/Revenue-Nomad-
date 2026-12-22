@@ -19,7 +19,7 @@
 import { isCommittedState, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { nameKey } from "../personName";
 import { hireMonth, monthsAgo } from "../hired";
-import { HIRE_FRESH_MONTHS, END_FRESH_MONTHS, companyFacts, isLeaderRaw, observedTransitions, ownershipOf, stageOf } from "../radar/signals";
+import { HIRE_FRESH_MONTHS, END_FRESH_MONTHS, companyFacts, isLeaderRaw, observedTransitionsShown, ownershipOf, stageOf } from "../radar/signals";
 import { bandOf, hireWhyNow, isStage, likelihood, ownerOf, timing, windowGone, agoWords } from "../radar/predict";
 import { FIT_BASE, ROLE_P, SEAT_P, UNKNOWN_CAP, fitOf, inIcp } from "../radar/match";
 import type { Icp } from "../tableTypes";
@@ -88,7 +88,8 @@ export function oddsFor(seed: Seed, s: State, ids: Iterable<string>, fn: string 
   const g = T.graph(seed, s);
   const tracks = T.tracksOf(seed, s);
   const by = seatsByCompany(g, s);
-  const counts = observedTransitions(seed, s);
+  // Shown, never decided by: the last counts while this state's are worked out in steps (lib/radar/signals.ts).
+  const counts = observedTransitionsShown(seed, s);
   const own = ownSeatTest(seed, s, m);
   for (const id of ids) {
     // The member's own seats there (held now or before) say nothing about the company hiring them.

@@ -3,10 +3,10 @@
  *
  * A WeakMap by state looks as if it lets go of an old state with all kept for it. It does not when what is kept holds a
  * state (a closure over it, a field): an answer built on one state and read on the next holds the first, whose map holds
- * answers from the one before, and so on, so every state since the start stays (2026-12-22: megabytes for each member who opened
- * Warm paths, never given back). Here only the newest NEAR states have a map at all: an older one leads nowhere.
+ * answers from the one before, and so on, so every state since the start stays (2026-12-22: 5 MB for each member who opened
+ * Home, until the server ran out). Here only the newest NEAR states have a map at all: an older one leads nowhere.
  *
- * `max`: answers a state, at most; the ones asked for longest ago go first. scripts/test-warm-memory.mts counts the states held.
+ * `max`: answers a state, at most; the ones asked for longest ago go first. scripts/test-day-memory.mts counts the states held.
  */
 const NEAR = 2;
 export class NearMemo<S extends object, V> {

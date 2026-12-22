@@ -26,6 +26,8 @@ export interface MemberView {
 }
 
 const KEEP_MS = 15_000;
+/** Members whose table is kept at once. */
+const KEEP_MEMBERS = 30;
 const kept = new Map<string, { version: number; at: number; mv: MemberView }>();
 const flights = new Map<string, { p: Promise<MemberView>; started: number | null }>();
 
@@ -53,7 +55,9 @@ export async function memberView(member: Member, opts: { asSeen?: boolean } = {}
     const ball = view.me?.crystal === "all" ? await (await import("../radar")).crystalPublicIds(member.token) : new Set<string>();
     const mv = { view, infos, byId, bySeat, byPerson, ball };
     kept.set(key, { version, at: Date.now(), mv });
-    if (kept.size > 200) kept.delete(kept.keys().next().value!);
+    // Each is a member's whole table (over a megabyte): one past its 15 seconds, or of a state before, is never read again.
+    for (const [k, x] of kept) if (x.version !== stateVersion() || Date.now() - x.at >= KEEP_MS) kept.delete(k);
+    while (kept.size > KEEP_MEMBERS) kept.delete(kept.keys().next().value!);
     return mv;
   });
 }

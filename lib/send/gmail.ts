@@ -14,6 +14,7 @@
  */
 import { bases } from "../google/config";
 import { GoogleError } from "../google/api";
+import { ownKeys } from "../ownKeys";
 
 const TIMEOUT_MS = 20_000;
 
@@ -30,7 +31,7 @@ async function call(url: string, access: string, init: RequestInit = {}): Promis
   } catch (e) {
     throw new GoogleError((e as { name?: string })?.name === "TimeoutError" ? "timeout" : "unreachable");
   }
-  const j = (await r.json().catch(() => null)) as { error?: unknown } | null;
+  const j = (ownKeys(await r.json().catch(() => null))) as { error?: unknown } | null;
   if (!r.ok) {
     const err = typeof j?.error === "string" ? j.error : typeof (j?.error as { status?: unknown })?.status === "string" ? String((j!.error as { status: string }).status) : "";
     throw new GoogleError(/^[A-Za-z_]{2,40}$/.test(err) ? err : `http_${r.status}`, r.status);

@@ -91,7 +91,7 @@ function world(d: string, change?: (seed: any, st: any) => void) {
   st.unlocks = { ...st.unlocks, "c_lpquarryan.identity": [DANA] };
   st.paths = { ...st.paths, [DANA]: { linkedin: { at: iso(-9), skipped: 0, rows: [{ f: "Fritz", l: "Filemade", c: "Quarry Analytics", p: "CEO", d: "2023-01-01", u: "fritz-made-up" }] } } };
   st.network = { ...st.network, [DANA]: { con: { at: iso(-9), unmatched: 0, real: 1, companies: { c_lpjunipergr: { people: [{ key: "gia@junipergrid.example", email: "gia@junipergrid.example", name: "Gia Gmailmade", src: ["contacts"], both: true, emails: 9 }], contacts: 1, emails: 9 } } } } };
-  st.grow.pairs = [...(st.grow.pairs ?? []), { a: DANA, b: "mem_loop_leah", at: iso(-20) }];
+  st.grow.pairs = [...(st.grow.pairs ?? []), { a: DANA, b: "mem_loop_leah", at: iso(-20), files: true }];
   st.peers.links = [{ id: "ll_madeup", key: LEAD, by: DANA, companyId: "c_lpfernhill", name: "Lee Novemade", email: "lee.new@example.com", why: "They need a sales lead this quarter.", way: "know", at: iso(-1), exp: iso(6), sent: iso(-1) }];
   change?.(seed, st);
   writeFileSync(sf, JSON.stringify(seed));
@@ -166,7 +166,7 @@ async function rules() {
   {
     const st = await loadState();
     const leah = await layers("mem_loop_leah");
-    check("(Dana shares a line of sight, has a LinkedIn file and Google contacts, and is connected with Leah, who sees that line)", st.profiles[DANA].sightShare === true && !!st.paths[DANA].linkedin && !!st.network[DANA] && ["c_lpquarryan", "c_lpjunipergr"].every((x) => leah.cos.has(x)), [...leah.cos.keys()]);
+    check("(Dana shares a line of sight, has a LinkedIn file and Google contacts, and is connected with Leah, who sees that line: the file's company, never the Google one)", st.profiles[DANA].sightShare === true && !!st.paths[DANA].linkedin && !!st.network[DANA] && leah.cos.has("c_lpquarryan") && !leah.cos.has("c_lpjunipergr"), [...leah.cos.keys()]);
     const w = await layers(taylor.id);
     check("the new member: ways in at Dana's own seats only", [...w.cos.keys()].sort().join() === "c_lpcedarrow,c_lphalcyon" && [...w.links.keys()].join() === DANA && !w.sightFrom.length, { cos: [...w.cos.keys()], links: [...w.links.keys()], sight: w.sightFrom });
     const vt = await buildView(taylor.token);

@@ -17,6 +17,7 @@ import { CORS, SCOPE, mcpUrl, plansInfoOnly, preflight, publicOrigin, readText, 
 import { checkAccess, isOpenAIClient } from "@/lib/mcp/oauth";
 import { makeServer } from "@/lib/mcp/server";
 import { forgetReads } from "@/lib/readShare";
+import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -67,7 +68,7 @@ async function handle(req: NextRequest): Promise<Response> {
     if (text === null) return rpcError(413, "That request is too large.");
     let body: unknown;
     try {
-      body = JSON.parse(text);
+      body = parseOwn(text);
     } catch {
       return NextResponse.json({ jsonrpc: "2.0", error: { code: -32700, message: "Parse error" }, id: null }, { status: 400, headers: CORS });
     }

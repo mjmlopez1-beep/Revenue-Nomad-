@@ -209,7 +209,7 @@ export function Home2(p: Home2Props) {
             {rest && <FollowUps me={me} byId={byId} openCompany={p.openCompany} />}
             {rest && <CloseOnHome />}
             {rest && <RouteMove />}
-            {/* Someone you know changed jobs: from the member's own LinkedIn file and contacts CSV (never Google). */}
+            {/* Someone you know changed jobs: from the member's own LinkedIn file and contacts CSV. */}
             {rest && <KnownMoves where="home" openCompany={p.openCompany} />}
             <MovesSection
               me={me}

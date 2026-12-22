@@ -111,7 +111,7 @@ check("the one-line step can be closed for now, the list itself has no Hide", /d
 check("the list folds into the one line at all but one step done", /journeyFolded\(/.test(ui));
 // Short cards (owner, Dec 21, 2026): the panel's tab, one headline and the one counter (PathBar), no goal line under it.
 check("the panel draws the one counter for the whole path", /<PathBar done=\{new Set\(j\.steps/.test(ui) && /Your path to your next client/.test(ui));
-check("every step not done has the same button, one size and width; only the next step's is the lime primary (one primary per panel)", /className=\{`m-btn \$\{now && lime \? "m-btn-primary" : "m-btn-secondary"\} m-btn-sm jr-go`\}/.test(ui) && /\.jr \.jr-go \{[^}]*width: 100%/.test(css) && /grid-template-columns: 36px minmax\(0, 1fr\) 232px/.test(css));
+check("every step not done has the same button, one size and width; only the next step's is the lime primary (one primary per panel)", /className=\{`m-btn \$\{now \? "m-btn-primary" : "m-btn-secondary"\} m-btn-sm jr-go`\}/.test(ui) && /\.jr \.jr-go \{[^}]*width: 100%/.test(css) && /grid-template-columns: 36px minmax\(0, 1fr\) 232px/.test(css));
 check("a done step says Done with a check, a step to do shows its number in a ring (never a solid block)", /jr-done/.test(ui) && /Done/.test(ui) && /\.jr-step\.now \.jr-mark \{[^}]*border-color/.test(css) && !/\.jr-step\.now \.jr-mark \{[^}]*background: var\(--m-forest\)/.test(css));
 check("the panel keeps its distance from the card under it", /\.ui3 \.jr \{[^}]*margin-bottom: 16px/.test(css));
 check("steps 4 to 7 open Day 1's company, where each step's one button is", /const day1 = me\.day1\?\.company/.test(tp) && /setCompanyIntent\(target, "day1"\)/.test(tp));

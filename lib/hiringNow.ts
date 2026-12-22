@@ -244,6 +244,8 @@ async function keptFor(token: string, asMember: boolean): Promise<Kept | null> {
   if (!got) return null;
   kept.delete(key);
   kept.set(key, got);
+  // One of a state before is never read again, and holds that state.
+  for (const [k, x] of kept) if (x.version !== stateVersion()) kept.delete(k);
   while (kept.size > KEEP_MEMBERS) kept.delete(kept.keys().next().value!);
   return got;
 }

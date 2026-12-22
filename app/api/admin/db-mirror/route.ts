@@ -22,6 +22,7 @@ import { mirrorModule } from "@/lib/db/hook";
 import { readsStatus } from "@/lib/data/ask";
 import { claimsOn, claimsStatus, forgetMoney, moneyBehind } from "@/lib/db/claims";
 import { moneyInState } from "@/lib/billing/server";
+import { bodyOf } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -56,7 +57,7 @@ export const POST = guarded(async (req: NextRequest) => {
   const a = await admin(req);
   if (a instanceof Response) return a;
   if (limited(`dbmirror-run:${a.token}`, 60, 60 * 60_000)) return fail("That's 60 in an hour, which is the limit. Try again later.", 429);
-  const body = (await req.json().catch(() => null)) as { op?: unknown; rows?: unknown; keys?: unknown } | null;
+  const body = (await bodyOf(req).catch(() => null)) as { op?: unknown; rows?: unknown; keys?: unknown } | null;
   const op = body?.op;
   if (op === "forget-money") {
     if (!claimsOn("money")) return NextResponse.json({ on: false }, { headers: NO_STORE });

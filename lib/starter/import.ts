@@ -37,6 +37,7 @@ import { siteKey } from "../tableFields";
 import { tableInternals as T, type State } from "../table";
 import { personKey, searchKey, seatRank } from "./store";
 import { STARTER_BY, acceptEmail, acceptProfileEmail, emptyStarter, isFreeMail, profileLink, starterPersonId, type RejectWhy } from "./types";
+import { parseOwn } from "../ownKeys";
 
 /** The largest results file an admin may import (characters of JSON). */
 export const IMPORT_MAX_CHARS = 5 * 1024 * 1024;
@@ -93,7 +94,7 @@ export function parseResults(text: string): { ok: true; data: Record<string, unk
   if (text.length > IMPORT_MAX_CHARS) return { ok: false, error: "That file is over 5 MB. Split it and import each part." };
   let data: unknown;
   try {
-    data = JSON.parse(text);
+    data = parseOwn(text);
   } catch {
     return { ok: false, error: "That file isn't JSON. Pick the results file the email run wrote." };
   }

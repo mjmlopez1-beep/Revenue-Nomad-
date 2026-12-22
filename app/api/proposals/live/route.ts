@@ -10,6 +10,7 @@ import { writeSections } from "@/lib/proposals/quick";
 import { p3For } from "@/lib/proposals/p3/flag";
 import { build3, start3 } from "@/lib/proposals/p3/server";
 import { cancelJob, eventsAfter, follow, jobOf, startJob, type LiveEvent } from "@/lib/proposals/live";
+import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -59,7 +60,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (text.length > MAX_BODY) return err("That's too much to send at once. Paste the part of the call about their business.", 413);
   let b: Record<string, unknown>;
   try {
-    b = JSON.parse(text);
+    b = parseOwn(text);
   } catch {
     return err("That didn't go through. Refresh the page and try again.");
   }

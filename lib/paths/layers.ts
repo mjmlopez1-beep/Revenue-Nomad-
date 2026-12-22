@@ -11,7 +11,8 @@
  *                          name match). When a contact joins and links, their companies move from 1 to 2.
  *   3 Their line of sight  a company where a fractional the member is connected with has a 1st degree way in from
  *                          THEIR sources, only when that fractional turned it on (Profile.sightShare, off by default).
- *                          Only the company and that a way exists: never who, never a name, title or address.
+ *                          Only the company and that a way exists: never who, never a name, title or address, and
+ *                          never anything that rests on that fractional's Google account.
  *
  * Each company counts once, at its strongest layer (2, then 1, then 3). Companies still locked whose ways in from the
  * member's own files wait until opened (foundFor lockedWays) are counted with layer 1 as `held`, never listed.
@@ -21,10 +22,14 @@
  * reusing foundFor's own per-member cache. A read never waits longer than the budget for it (sightBudget): what is not
  * worked out by then is worked out after the answer has gone, and the answer says `partial`.
  */
+import { networkOn } from "../google/types";
+import { passesFresh } from "../radar/signals";
+import { noOf, Room } from "../room";
+import { carriedAcross, committedVersion } from "../table";
 import { tableInternals as T, type Member, type Seed, type State } from "../table";
-import { foundFor } from "./index";
+import { foundFor, hasSources, wonKey } from "./index";
 import { linksOf, type Links } from "./links";
-import { NO_LAYERS, type WarmLayer, type WarmLayerCounts } from "./types";
+import { NO_LAYERS, lockedMatchesHidden, type WarmLayer, type WarmLayerCounts } from "./types";
 
 /** Connections whose line of sight is read, at most. */
 export const SIGHT_LINKS_MAX = 25;
@@ -63,23 +68,23 @@ const DAY = 86_400_000;
 
 /* ---------- layer 3: one connection's line of sight, kept ---------- */
 
-/** What a member's sources are now: a new file or a Google sync changes it. */
+/** What a member's uploaded files are now: a new file changes it. */
 function sourcesStamp(s: State, id: string): string {
-  const net = (s as { network?: Record<string, { con?: { at?: string }; cal?: { at?: string }; gm?: { at?: string } }> }).network?.[id];
   const p = (s as { paths?: Record<string, { linkedin?: { at?: string }; csv?: { at?: string }; lix?: { at?: string }; away?: string[] }> }).paths?.[id];
-  return [net?.con?.at, net?.cal?.at, net?.gm?.at, p?.linkedin?.at, p?.csv?.at, p?.lix?.at, p?.away?.length].map((x) => x ?? "").join("|");
+  return [p?.linkedin?.at, p?.csv?.at, p?.lix?.at, p?.away?.length].map((x) => x ?? "").join("|");
 }
 
 /** Company id -> who their 1st degree way in there goes through: member ids, "" for someone not on Merlin. */
 type Sight = Map<string, Set<string>>;
-const sightKept = new Map<string, { key: string; at: number; cos: Sight }>();
+const sightKept = new Room<{ key: string; at: number; cos: Sight }>("a connection's line of sight", 2000, 12);
 const warming = new Set<string>();
 
 function sightNow(seed: Seed, s: State, id: string, nowMs: number): Sight {
   const m = T.memberIndex(seed, s).byId.get(id);
   const out: Sight = new Map();
   if (!m) return out;
-  const f = foundFor(seed, s, m, nowMs);
+  // Without their Google account: another member reads this.
+  const f = foundFor(seed, s, m, nowMs, false);
   for (const [key, list] of f.byContact) {
     const via = f.contacts.get(key)?.member ?? "";
     for (const t of list) {
@@ -104,7 +109,6 @@ function sightOf(seed: Seed, s: State, id: string, nowMs: number, deadline: numb
     return kept && kept.key === key ? kept.cos : null;
   }
   const cos = sightNow(seed, s, id, nowMs);
-  if (sightKept.size > 5000) sightKept.clear();
   sightKept.set(id, { key, at: nowMs, cos });
   return cos;
 }
@@ -131,7 +135,7 @@ export const forgetSights = () => sightKept.clear();
 
 /* ---------- the layers ---------- */
 
-const memo = new WeakMap<State, Map<string, WarmLayers>>();
+const memo = new WeakMap<State, Room<WarmLayers>>();
 
 /** Connections who show the member their line of sight: they turned it on, linked both ways by more than an invite email (Links own), at most SIGHT_LINKS_MAX (longest connected first). */
 export function sightFromOf(s: State, links: Links): string[] {
@@ -142,13 +146,51 @@ export function sightFromOf(s: State, links: Links): string[] {
     .map(([id]) => id);
 }
 
+/**
+ * Each member's last layers, facts alone, carried to a newer state when no commit between touched a part they read (the parts
+ * Warm paths never reads: lib/paths/ways.ts WARM_BLIND, which are worked out from these). Home asks on every read which of
+ * its picks has a warm path; worked out again after anyone's save it was 45 ms of each (2026-12-22).
+ * scripts/test-fresh.mts checks a carried answer is the one worked out anew.
+ */
+const layersCarry = new Room<{ ver: number; seed: number; at: number; v: WarmLayers; deals: string }>("warm paths by layer", 1000, 12);
+let layersBlind: ReadonlySet<string> | null = null;
+export function useLayersBlind(blind: ReadonlySet<string>): void {
+  layersBlind = blind;
+}
+let layersCarried = 0;
+export const layersCarriedCount = () => layersCarried;
+/** The member's layers if they are kept (for this state, or carried to it): null means the next read works them out. */
+export function warmLayersKept(seed: Seed, s: State, m: Member, nowMs: number): WarmLayers | null {
+  const day = `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}`;
+  const hit = memo.get(s)?.get(day);
+  if (hit) return hit;
+  const was = layersBlind && committedVersion(s) !== null ? layersCarry.get(carryKey(day)) : undefined;
+  if (!was || was.seed !== noOf(seed) || nowMs - was.at >= SIGHT_TTL_MS || nowMs < was.at || !carriedAcross(was.ver, s, layersBlind!, { came: true }) || was.deals !== dealsKey(seed, s, m)) return null;
+  layersCarried++;
+  let per = memo.get(s);
+  if (!per) memo.set(s, (per = new Room(null, 500, 8)));
+  per.set(day, was.v);
+  return was.v;
+}
+/** A member with no source of their own and no connection on Merlin has no warm path to anyone. */
+export const noWarmPath = (seed: Seed, s: State, m: Member): boolean => !hasSources(s, m.id) && !linksOf(seed, s, m).size;
+/** All the layers take from a member's deals: the companies they won (wonKey) and the ones that are their own, left out of every layer. */
+const dealsKey = (seed: Seed, s: State, m: Member): string => `${wonKey(s, m.id)}|${[...T.memberOwnCompanyIds(seed, s, m.id)].sort().join()}`;
+const carryKey = (day: string) => `${day}:${lockedMatchesHidden() ? "h" : "s"}:${networkOn() ? "g" : "-"}`;
+
 /** The member's warm paths in layers, once per state and day (a partial answer is not kept). */
 export function warmLayersOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): WarmLayers {
-  let per = memo.get(s);
-  if (!per) memo.set(s, (per = new Map()));
-  const mk = `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}`;
-  const hit = per.get(mk);
+  const hit = warmLayersKept(seed, s, m, nowMs);
   if (hit) return hit;
+  let per = memo.get(s);
+  if (!per) memo.set(s, (per = new Room(null, 500, 8)));
+  const mk = `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}`;
+  // Nobody of their own and no connection: no warm path, known without their ways in.
+  if (noWarmPath(seed, s, m)) {
+    const none: WarmLayers = { cos: new Map(), counts: { ...NO_LAYERS }, links: new Map(), sightFrom: [], partial: false };
+    per.set(mk, none);
+    return none;
+  }
   const deadline = performance.now() + sightBudget();
   const f = foundFor(seed, s, m, nowMs);
   const g = T.graph(seed, s);
@@ -227,8 +269,10 @@ export function warmLayersOf(seed: Seed, s: State, m: Member, nowMs = Date.now()
   counts.paths = counts.known + counts.linked + counts.sight + counts.held;
   const out: WarmLayers = { cos, counts, links, sightFrom, partial };
   if (!partial) {
-    if (per.size > 2000) per.clear();
     per.set(mk, out);
+    const ver = committedVersion(s);
+    // Read from a Crystal Ball pass from before (lib/radar/signals.ts passesFresh): never carried on.
+    if (ver !== null && passesFresh(s)) layersCarry.set(carryKey(mk), { ver, seed: noOf(seed), at: nowMs, v: out, deals: dealsKey(seed, s, m) });
   }
   return out;
 }

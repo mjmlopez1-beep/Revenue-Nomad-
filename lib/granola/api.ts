@@ -10,6 +10,7 @@
  */
 import { createHash } from "crypto";
 import { granolaBase } from "./types";
+import { ownKeys } from "../ownKeys";
 
 const TIMEOUT_MS = 15_000;
 const RETRIES = 3;
@@ -115,11 +116,11 @@ async function call<T>(key: string, path: string, init: { method?: "GET" | "POST
       throw new GranolaError(timeout ? "timeout" : "unreachable");
     }
     if (r.ok) {
-      const j = (await r.json().catch(() => null)) as T | null;
+      const j = (ownKeys(await r.json().catch(() => null))) as T | null;
       if (j === null || typeof j !== "object") throw new GranolaError("bad_answer", r.status);
       return j;
     }
-    const j = (await r.json().catch(() => null)) as { code?: unknown } | null;
+    const j = (ownKeys(await r.json().catch(() => null))) as { code?: unknown } | null;
     const code = codeOf(r.status, typeof j?.code === "string" ? j.code : "");
     // Too many requests: wait (Retry-After, else doubling with a little jitter) and try again. A server error: once more.
     if ((code === "busy" && attempt < RETRIES) || (code === "server" && attempt < 1)) {

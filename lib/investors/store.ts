@@ -58,7 +58,7 @@ export function firmAction(s: Pick<State, "investors" | "profiles">, memberId: s
   }
   const rel = relOf(a.rel);
   if (!rel) throw new FirmError(`Pick how you know them: ${INVESTOR_RELS.map((r) => INVESTOR_REL_WORDS[r]).join(", ")}.`);
-  let f: InvestorRec | undefined = a.firmId ? st.firms[String(a.firmId)] : undefined;
+  let f: InvestorRec | undefined = a.firmId && Object.hasOwn(st.firms, String(a.firmId)) ? st.firms[String(a.firmId)] : undefined;
   if (!f) {
     const typed = cleanFirmInput({ name: a.name, website: a.website });
     if (!typed) throw new FirmError("Type the firm's name or its website.");

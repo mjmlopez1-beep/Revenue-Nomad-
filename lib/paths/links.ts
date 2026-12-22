@@ -2,7 +2,7 @@
  * Who a member is connected with on Merlin (rel20, layer 2 of warm paths): fractionals on Merlin linked to the
  * member both ways, by one of three reasons (lib/growCore.ts KnowWhy):
  *
- *   mutual   each has the other in their own contacts or connections (the sweep, lib/grow.ts sweepMember)
+ *   mutual   each has the other in the files they uploaded, never by their Google (the sweep, lib/grow.ts sweepMember)
  *   invited  joined from the member's invite (or the member joined from theirs)
  *   partner  a lead passed or a team-up asked, either way
  *
@@ -10,9 +10,10 @@
  * linked. Read by the map (lib/grow.ts), the paths engine (lib/paths/index.ts meOf: a path through a linked member
  * ranks above a plain contact) and warm paths' layers (lib/paths/layers.ts). Reads only.
  */
+import { Room } from "../room";
 import { tableInternals as T, type Member, type Seed, type State } from "../table";
 import { looksLikeTestAccount } from "../peersCore";
-import type { KnowWhy } from "../growCore";
+import { pairsOf, type KnowWhy } from "../growCore";
 import { landingOn } from "../landing";
 
 /** The checks' made-up seeds: every member with an address is at example.com, so example.com is no sign of a test account there. */
@@ -36,12 +37,12 @@ export const pairOk = (seed: Seed, s: State, a: string, b: string) => {
 
 /** `own`: the member joined from their invite email and nothing else ties them, so they see that fractional's own seats and never their line of sight (layers.ts sightFromOf). */
 export type Links = Map<string, { why: KnowWhy; since: string; own?: true }>;
-const memo = new WeakMap<State, Map<string, Links>>();
+const memo = new WeakMap<State, Room<Links>>();
 
 /** Fractionals the member is connected with on Merlin, why, and since when (the earliest reason wins). Once per state. */
 export function linksOf(seed: Seed, s: State, me: Pick<Member, "id">): Links {
   let per = memo.get(s);
-  if (!per) memo.set(s, (per = new Map()));
+  if (!per) memo.set(s, (per = new Room(null, 2000, 6)));
   const hit = per.get(me.id);
   if (hit) return hit;
   const out: Links = new Map();
@@ -51,7 +52,7 @@ export function linksOf(seed: Seed, s: State, me: Pick<Member, "id">): Links {
     if (!had || since < had.since) out.set(id, { why: had && since >= had.since ? had.why : why, since, ...(own && (!had || had.own) ? { own: true as const } : {}) });
     else if (!own) delete had.own;
   };
-  for (const p of s.grow?.pairs ?? []) if (p.a === me.id || p.b === me.id) put(p.a === me.id ? p.b : p.a, "mutual", p.at);
+  for (const p of pairsOf(s.grow)) if (p.a === me.id || p.b === me.id) put(p.a === me.id ? p.b : p.a, "mutual", p.at);
   // The member's own row, read only while an invite email's join connects both ways (RN_LANDING).
   const self = landingOn() ? s.members.find((m) => m.id === me.id) : undefined;
   for (const i of s.grow?.invites ?? []) {
@@ -70,7 +71,6 @@ export function linksOf(seed: Seed, s: State, me: Pick<Member, "id">): Links {
     const ok = pairOk(seed, s, me.id, id) || (out.get(id)!.why === "partner" && T.memberIndex(seed, s).byId.has(id) && !s.closures?.[id] && !isTest(seed, s, id));
     if (!ok) out.delete(id);
   }
-  if (per.size > 2000) per.clear();
   per.set(me.id, out);
   return out;
 }

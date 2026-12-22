@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
 import { limited } from "@/lib/rateLimit";
 import { ActionError, memberForToken, shareCompany } from "@/lib/table";
+import { bodyOf } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -22,7 +23,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!me) return err("You're signed out. Sign in again.", 401);
   if (limited(`share:${me.id}`, 30, 60_000)) return err("That's a lot in one minute. Give it a moment, then try again.", 429);
   if (Number(req.headers.get("content-length") ?? 0) > 4096) return err("That's too much to send at once.", 413);
-  const body = (await req.json().catch(() => null)) as { company?: unknown } | null;
+  const body = (await bodyOf(req).catch(() => null)) as { company?: unknown } | null;
   try {
     return NextResponse.json(await shareCompany(token, body?.company), { headers: NO_STORE });
   } catch (e) {

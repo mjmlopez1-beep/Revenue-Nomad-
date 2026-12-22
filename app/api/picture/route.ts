@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { forgetMemberReads, guarded } from "@/lib/apiGuard";
 import { clientIp, limited } from "@/lib/rateLimit";
 import { PHOTO_MAX_BYTES, PIC_WORDS, PictureProblem, getMyPicture, pickAvatar, removeMyPicture, uploadHeadshot, useCompanyLogo } from "@/lib/picture";
+import { bodyOf } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -75,7 +76,7 @@ export const POST = guarded(async (req: NextRequest) => {
 
 export const PUT = guarded(async (req: NextRequest) => {
   if (!(req.headers.get("content-type") ?? "").includes("application/json")) return err("Send it as JSON.", 415);
-  const a = (await req.json().catch(() => null)) as { avatar?: unknown; logo?: unknown } | null;
+  const a = (await bodyOf(req).catch(() => null)) as { avatar?: unknown; logo?: unknown } | null;
   if (!a || typeof a !== "object") return err("Pick an avatar, or a company's logo.");
   if ("logo" in a) return run(req, (t) => useCompanyLogo(t, String(a.logo ?? "").slice(0, 80)));
   if ("avatar" in a) return run(req, (t) => pickAvatar(t, a.avatar === null ? null : typeof a.avatar === "number" ? a.avatar : -1));

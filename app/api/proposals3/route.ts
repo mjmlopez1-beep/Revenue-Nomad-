@@ -6,6 +6,7 @@ import { memberForToken } from "@/lib/table";
 import { ProposalProblem } from "@/lib/proposals/store";
 import { p3For } from "@/lib/proposals/p3/flag";
 import { P3_OFF, activity3, amend3, archive3, ask3, blank3, deals3, delete3, dropSaved3, duplicate3, edit3, get3, insertSaved3, library3, list3, mark3, patch3, peek3, publish3, readFile3, saveBlock3, saveTemplate3 } from "@/lib/proposals/p3/server";
+import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -85,7 +86,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (text.length > MAX_BODY) return err("That's too much to send at once.", 413);
   let b: Record<string, unknown>;
   try {
-    b = JSON.parse(text);
+    b = parseOwn(text);
   } catch {
     return err("That didn't go through. Refresh the page and try again.");
   }

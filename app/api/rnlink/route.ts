@@ -17,6 +17,7 @@ import { limited } from "@/lib/rateLimit";
 import { memberForToken } from "@/lib/table";
 import { rnDismiss, rnImport, rnLinkFor, rnLinkOn } from "@/lib/rnlink";
 import { doneLine } from "@/lib/rnlink/model";
+import { bodyOf } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 const COOKIE = "rn_table";
@@ -48,7 +49,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!token || !(await memberForToken(token))) return fail(SIGNED_OUT, 401);
   if (!rnLinkOn())
     return NextResponse.json({ rnlink: { on: false } }, { headers: noStore });
-  const body = (await req.json().catch(() => null)) as {
+  const body = (await bodyOf(req).catch(() => null)) as {
     op?: unknown;
     seats?: unknown;
     facts?: unknown;

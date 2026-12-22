@@ -4,6 +4,7 @@ import { limited } from "@/lib/rateLimit";
 import { memberForToken } from "@/lib/table";
 import { signalsFor, SIGNALS_OFF } from "@/lib/signals/flag";
 import { SignalsProblem, actNowView, bringBack, draftFor, hideCompany, saveSignals } from "@/lib/signals";
+import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -52,7 +53,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (text.length > MAX_BODY) return err("That's too much to send at once.", 413);
   let b: Record<string, unknown>;
   try {
-    b = JSON.parse(text);
+    b = parseOwn(text);
   } catch {
     return err("That didn't go through. Refresh the page and try again.");
   }

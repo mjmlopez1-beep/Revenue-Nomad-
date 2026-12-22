@@ -18,6 +18,7 @@ import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
 import { exportView, importExport, removeExport, removeProof, seatOfferDone } from "@/lib/linkedin";
 import { LIX_LIMITS } from "@/lib/linkedin/types";
+import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 const COOKIE = "rn_table";
@@ -42,7 +43,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (raw.length > LIX_LIMITS.bodyBytes) return fail(TOO_BIG, 413);
   let body: { op?: unknown; payload?: unknown; key?: unknown; do?: unknown; id?: unknown } | null = null;
   try {
-    body = JSON.parse(raw);
+    body = parseOwn(raw);
   } catch {
     body = null;
   }

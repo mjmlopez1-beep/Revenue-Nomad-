@@ -1,3 +1,4 @@
+import { parseOwn } from "../ownKeys";
 /**
  * The posting check: after each scan, the scan fetches the postings of the open roles it follows
  * and closes a role at once when every posting of it is clearly closed (checkOpenPostings in
@@ -129,7 +130,7 @@ export function classifyPage(asked: string, res: Fetched, readWords = true): Che
 type Obj = Record<string, unknown>;
 const json = (t: string): Obj | unknown[] | null => {
   try {
-    const x = JSON.parse(t);
+    const x = parseOwn(t);
     return x && typeof x === "object" ? x : null;
   } catch {
     return null;

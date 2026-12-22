@@ -117,7 +117,7 @@ const state = {
     { memberId: "mem_owner", name: "wall", where: "company", at: ago(HOUR) },
   ],
   grow: {
-    cap: {}, pairs: [{ a: "mem_j1", b: "mem_jmark", at: ago(DAY) }, { a: "mem_owner", b: "mem_j1", at: ago(DAY) }], noMail: [], noInvite: [], offer: {}, swept: {}, mapSeen: {},
+    cap: {}, pairs: [{ a: "mem_j1", b: "mem_jmark", at: ago(DAY), files: true }, { a: "mem_owner", b: "mem_j1", at: ago(DAY), files: true }], noMail: [], noInvite: [], offer: {}, swept: {}, mapSeen: {},
     invites: [invite("i1", "mem_j1", "mem_jmark"), invite("i2", "mem_j1"), invite("i3", "mem_jmark"), invite("i4", "mem_owner"), invite("i5", "mem_owner", "mem_j3")],
   },
   reportLog: [{ memberId: "mem_ana", ref: "co_x.industry", at: ago(DAY) }, { memberId: "mem_owner", ref: "co_x.hq", at: ago(DAY) }],

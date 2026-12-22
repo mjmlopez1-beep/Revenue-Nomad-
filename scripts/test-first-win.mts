@@ -380,7 +380,7 @@ check(
 
 /* ---------- where it lives ---------- */
 const src = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
-check("First win is the payoff line on the network step, not a card: Home draws no FirstWinCard", !/FirstWinCard|FinishSetup/.test(src("app/post/ui3/Home.tsx")) && /network: networkPayoff\(/.test(src("app/post/ui3/Home.tsx")) && !existsSync(new URL("../app/post/ui3/FirstWin.tsx", import.meta.url)));
+check("First win is the payoff line on the network step, not a card: Home draws no FirstWinCard", !/FirstWinCard|FinishSetup/.test(src("app/post/ui3/Home.tsx")) && /network: networkPayoff\(/.test(src("app/post/ui3/Journey.tsx")) && !existsSync(new URL("../app/post/ui3/FirstWin.tsx", import.meta.url)));
 check(
   "the trace goes only to an admin or a test server",
   /const traceOn = \(m: Member\) => isAdmin\(m\) \|\| process\.env\.RN_SCAN_TEST === "1"/.test(src("lib/firstWinView.ts")),

@@ -19,6 +19,7 @@ import { ActionError } from "@/lib/table";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
 import { answerUnsure, approve, cancel, dismiss, sendOn, sendView, stopSending } from "@/lib/send";
+import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 const COOKIE = "rn_table";
@@ -53,7 +54,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (raw.length > 16_384) return fail("That note is too long to send.", 413);
   let body: { op?: unknown; id?: unknown; draft?: unknown; went?: unknown } | null = null;
   try {
-    body = JSON.parse(raw) as { op?: unknown; id?: unknown; draft?: unknown; went?: unknown };
+    body = parseOwn(raw) as { op?: unknown; id?: unknown; draft?: unknown; went?: unknown };
   } catch {
     body = null;
   }

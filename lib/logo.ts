@@ -56,6 +56,7 @@ import { fetchHomepage, fetchImageAt, fetchJsonAt, fetchRobotsTxt, registrable, 
 import { decodeEntities } from "./about/extract";
 import { clientIp, limited } from "./rateLimit";
 import { DATA_DIR, logoDomain } from "./table";
+import { parseOwn } from "./ownKeys";
 
 /** The landing page's logo ids start with this (lib/preview.ts PREVIEW_LOGO_PREFIX, kept here so the route needn't load the preview to tell). */
 const PREVIEW_LOGO_PREFIX = "lp_";
@@ -307,7 +308,7 @@ export function ldLogos(html: string, pageUrl: string): IconCandidate[] {
   };
   for (const m of page.matchAll(/<script\b[^>]*type\s*=\s*["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi)) {
     try {
-      walk(JSON.parse(m[1].trim()), 0);
+      walk(parseOwn(m[1].trim()), 0);
     } catch {
       /* a broken block is no logo */
     }
@@ -626,7 +627,7 @@ function remember(domain: string, kept: Kept) {
 
 async function readDisk(domain: string): Promise<Kept | null> {
   try {
-    const j = JSON.parse(await fs.readFile(fileOf(domain), "utf8")) as { domain?: string; at?: string; type?: string; b64?: string; rules?: number };
+    const j = parseOwn(await fs.readFile(fileOf(domain), "utf8")) as { domain?: string; at?: string; type?: string; b64?: string; rules?: number };
     if (j.domain !== domain || !j.at) return null;
     const at = Date.parse(j.at);
     if (!Number.isFinite(at)) return null;

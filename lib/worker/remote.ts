@@ -26,6 +26,7 @@ import { randomBytes } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { inWorker } from "./role";
+import { ownKeys } from "../ownKeys";
 
 /** The header that carries the key both processes were given (RN_WORKER_SECRET). */
 export const WORKER_HEADER = "x-merlin-worker";
@@ -71,7 +72,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function postOnce(body: string, timeoutMs = 120_000): Promise<OpAnswer | null> {
   try {
     const res = await fetch(webUrl(), { method: "POST", headers: { "content-type": "application/json", [WORKER_HEADER]: key() }, body, signal: AbortSignal.timeout(timeoutMs) });
-    if (res.status === 200) return (await res.json()) as OpAnswer;
+    if (res.status === 200) return (ownKeys(await res.json())) as OpAnswer;
     // 503 (state down, busy), 5xx, 404 (the route not up yet): try again.
     return null;
   } catch {
@@ -157,7 +158,7 @@ export async function callWorker(cmd: string, payload: Record<string, unknown> =
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) return null;
-    return (await res.json()) as Record<string, unknown>;
+    return (ownKeys(await res.json())) as Record<string, unknown>;
   } catch {
     return null;
   }

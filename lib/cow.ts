@@ -21,6 +21,8 @@
  * wrapped once to do that, since the built-in refuses a Proxy.
  */
 
+import { sharedWord } from "./ownKeys";
+
 type Obj = Record<string | symbol, unknown>;
 interface Draft {
   base: Obj;
@@ -82,7 +84,7 @@ export function peek<T>(x: T): T {
   for (const [k, kid] of kidsOf(d)) {
     if (!kid.copy && !kid.final) continue;
     out ??= shallow(src);
-    out[k] = kid.final ?? kid.proxy;
+    setKey(out, k, kid.final ?? kid.proxy);
   }
   return (out ?? src) as T;
 }
@@ -179,9 +181,12 @@ function read(d: Draft, k: string | symbol): unknown {
 const HANDLER: ProxyHandler<Obj> = {
   get(t, k) {
     const d = dOf(t);
-    if (k === "__proto__") return Object.getPrototypeOf(d.base);
-    // Array methods and the like come from the prototype, as on the real thing.
-    if (!Object.prototype.hasOwnProperty.call(latest(d), k)) return Reflect.get(latest(d), k, d.proxy);
+    if (!Object.prototype.hasOwnProperty.call(latest(d), k)) {
+      // Own keys only (lib/ownKeys.ts): such a word that is no key of this record reads as nothing there.
+      if (typeof k === "string" && sharedWord(k) && (k === "__proto__" || !Array.isArray(d.base))) return undefined;
+      // Array methods and the like come from the prototype, as on the real thing.
+      return Reflect.get(latest(d), k, d.proxy);
+    }
     return read(d, k);
   },
   set(t, k, v) {

@@ -9,6 +9,7 @@ import { tidy } from "@/lib/tableFields";
 import { isClaimToken } from "@/lib/claimToken";
 import { practiceEmailAtSignIn } from "@/lib/practiceEmail";
 import { claimPromise } from "@/lib/claimPilot";
+import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 
@@ -108,7 +109,7 @@ export const POST = guarded(async (req: NextRequest) => {
   try {
     const text = await req.text();
     if (text.length > 8 * 1024) return err("That's too much to send at once.", 413);
-    body = JSON.parse(text);
+    body = parseOwn(text);
   } catch {
     body = null;
   }

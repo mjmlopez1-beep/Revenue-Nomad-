@@ -20,6 +20,7 @@
 import { CALL_DEFAULT, REMIND_DAYS, STEP_ORDER, TRIGGERS, WF_CAP_MAX, cleanCall, oneLineWf, sortSteps, type CallOptions, type StepPrices, type WfScope, type WfScopeKind, type WfStep, type WfStepKey, type WfTrigger, type Workflow } from "./types";
 import { DESK_INFO, DESK_N, deskN, isDesk } from "./desk";
 import { planShow } from "../soon";
+import { freeId, ownOf } from "../ownKeys";
 
 export const WFV2_ENV = "RN_WORKFLOWS_V2";
 
@@ -282,6 +283,8 @@ export interface GraphRun {
   status: RunStatus;
   /** The trigger, as the member sees Merlin: a locked company described, never named. */
   line: string;
+  /** Told in the app only (run.ts WfEvent.inApp). A run kept before it was named that holds `lineOut`. */
+  inApp?: true;
   lineOut?: string;
   href: string;
   /** The event, enough to carry on after a restart (never a transcript). */
@@ -499,7 +502,7 @@ export function cleanVersion(raw: unknown, v: number, at: string): GraphVersion 
     const n = (x ?? {}) as Record<string, unknown>;
     if (!isNodeType(n.type)) throw new GraphProblem("One of the steps isn't one Merlin knows. Remove it and add it again from the list.");
     const id = String(n.id ?? "");
-    if (!ID.test(id) || ids.has(id)) throw new GraphProblem("Two steps share a name inside. Refresh the page and try again.");
+    if (!ID.test(id) || !freeId(id) || ids.has(id)) throw new GraphProblem("Two steps share a name inside. Refresh the page and try again.");
     ids.add(id);
     const p = (n.pos ?? {}) as Record<string, unknown>;
     nodes.push({
@@ -723,7 +726,7 @@ const numOf = (v: unknown) => {
 /** "yes" and "no" read as a field that is true or false (In my Crystal Ball is yes). */
 const yesNo = (v: string): boolean | null => (/^(yes|true|on)$/i.test(v.trim()) ? true : /^(no|false|off)$/i.test(v.trim()) ? false : null);
 export function holds1(c: Condition, f: Fields): boolean {
-  const v = f[c.field];
+  const v = ownOf(f, c.field);
   const s = v === null || v === undefined ? "" : String(v);
   const b = typeof v === "boolean" || v === null || v === undefined ? yesNo(c.value) : null;
   switch (c.op) {
@@ -792,7 +795,7 @@ export function matchAll(settings: Record<string, unknown>, f: Fields): boolean 
 }
 
 /** "{Company} is hiring" with the item's fields. A field that isn't there reads as nothing. */
-export const fill = (tpl: string, f: Fields) => tpl.replace(/\{([A-Za-z0-9 _-]{1,40})\}/g, (_, k: string) => (f[k.trim()] === null || f[k.trim()] === undefined ? "" : String(f[k.trim()])));
+export const fill = (tpl: string, f: Fields) => tpl.replace(/\{([A-Za-z0-9 _-]{1,40})\}/g, (_, k: string) => String(ownOf(f, k.trim()) ?? ""));
 
 /* ---------- words ---------- */
 

@@ -25,6 +25,7 @@ import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
 import { ClayProblem, backPath, backWith, clayStatus, disconnectClay, findForToken, finishSignIn, resultForToken, startSignIn } from "@/lib/clay";
 import { OAUTH_COOKIE, OAUTH_COOKIE_PATH } from "@/lib/clay/oauth";
+import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -90,7 +91,7 @@ export const POST = guarded(async (req: NextRequest, ctx: Ctx) => {
   if (raw.length > 1024) return fail("That's too much to send.", 413);
   let body: Record<string, unknown> = {};
   try {
-    body = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    body = raw ? (parseOwn(raw) as Record<string, unknown>) : {};
   } catch {
     return fail("That didn't go through. Refresh the page and try again.");
   }

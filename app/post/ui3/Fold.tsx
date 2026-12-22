@@ -7,7 +7,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Ic } from "./icons";
 
-export function Fold({ title, act = null, more = "See more", name, children }: { title: ReactNode; act?: { label: string; go: () => void } | null; /** The button that opens it: "See all steps". */ more?: string; /** For the checks: what is folded. */ name: string; children: ReactNode }) {
+export function Fold({ title, act = null, more = "See more", name, onOpen, children }: { title: ReactNode; act?: { label: string; go: () => void } | null; /** The button that opens it: "See all steps". */ more?: string; /** For the checks: what is folded. */ name: string; /** Told as it opens: what costs work is worked out then. */ onOpen?: () => void; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [has, setHas] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -30,7 +30,7 @@ export function Fold({ title, act = null, more = "See more", name, children }: {
             {act.label}
           </button>
         ) : null}
-        <button type="button" className="dl-link" aria-expanded={open} aria-controls={id} data-fold-more onClick={() => setOpen((x) => !x)}>
+        <button type="button" className="dl-link" aria-expanded={open} aria-controls={id} data-fold-more onClick={() => (open || onOpen?.(), setOpen(!open))}>
           {open ? "Hide" : more}
           <Ic n="down" />
         </button>

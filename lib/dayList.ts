@@ -15,12 +15,13 @@
  * named, since this goes to that member alone. Kept a minute per member and served state, so a reload or a second tab
  * works it out once; any save makes a new state, and the next read is worked out again. Server side only.
  */
+import { Room } from "./room";
 import { took } from "./slow";
 import { movesFor, ledBy, warmFor, type MovesAnswer } from "./movesView";
 import { buildMove, moveFacts } from "./moves";
 import { radarView } from "./radar";
 import { sigAgeDays } from "./radar/types";
-import { loadSeed, loadState, memberByToken } from "./table";
+import { committedVersion, loadSeed, loadState, memberByToken } from "./table";
 import type { Me } from "./tableTypes";
 import { pipelineViewFor } from "./pipelineActions";
 import { FOLLOW_UP_BUSINESS_DAYS, LINE, dayOf, isOpen, monthlyValue, shortDay, wonActive, type PipelineEntry, type PipelineRec, type PipelineView, type Stage } from "./pipeline";
@@ -43,22 +44,27 @@ const WAYS_MAX = TARGETS_SHOWN + 3;
 const TIES_MAX = 30;
 const KEEP_MS = 60_000;
 
-const kept = new WeakMap<object, Map<string, { at: number; v: Promise<HomeDay | null> }>>();
+/** Each member's day for the commit it was worked out on, and the ones being worked out now. */
+const kept = new Room<{ at: number; v: HomeDay | null }>("Home: the day", 300, 12);
+const flights = new Map<string, { at: number; v: Promise<HomeDay | null> }>();
 
 /** The member's day. Null when the token is nobody's. */
 export async function homeDay(token: string | null, tz: string | null = null, nowMs = Date.now(), since: string | null = null): Promise<HomeDay | null> {
   if (!token) return null;
   const s = await loadState();
-  let per = kept.get(s);
-  if (!per) kept.set(s, (per = new Map()));
-  const k = `${token}|${tz ?? ""}|${since ?? ""}`;
-  const hit = per.get(k);
+  const k = `${committedVersion(s)}|${token}|${tz ?? ""}|${since ?? ""}`;
+  const hit = flights.get(k) ?? kept.get(k);
   if (hit && Math.abs(nowMs - hit.at) < KEEP_MS && localDay(nowMs, tz ?? "UTC") === localDay(hit.at, tz ?? "UTC") && dayOf(nowMs) === dayOf(hit.at)) return hit.v;
   const v = build(token, tz ?? "UTC", nowMs, since);
-  if (per.size > 500) per.clear();
-  per.set(k, { at: nowMs, v });
-  v.catch(() => per.delete(k));
-  return v;
+  const f = { at: nowMs, v };
+  flights.set(k, f);
+  try {
+    const day = await v;
+    kept.set(k, { at: nowMs, v: day });
+    return day;
+  } finally {
+    if (flights.get(k) === f) flights.delete(k);
+  }
 }
 
 async function build(token: string, tz: string, nowMs: number, since: string | null): Promise<HomeDay | null> {
@@ -85,7 +91,7 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
   // The one answer a company (lib/company/record.ts): the person, why, and the button. Worked out for the ones shown and a few behind.
   const recs = await companyRecords(token, waiting.slice(0, WAYS_MAX).map((t) => t.co.id), { tz, nowMs, pipe, rows: new Map(mv.picks.map((x) => [x.wire.id, x.wire.row] as const)) });
   lap("ways in");
-  const targets = waiting.map((t) => ({ ...t, way: recs.get(t.co.id)?.wayIn ?? null }));
+  const targets = waiting.map((t) => ({ ...t, way: recs.get(t.co.id)?.wayIn ?? null, why: recs.get(t.co.id)?.reason?.line ?? null }));
   const answers = askAnswers(seed, s, m.id, pipe.intros);
   // Fractionals: a target or a pick the member has no warm path into, by name.
   const open = [...waiting.slice(0, TIES_MAX).map((t) => ({ id: t.co.id, target: true })), ...mv.picks.map((x) => ({ id: x.wire.id, target: false }))];
@@ -112,6 +118,7 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
     market: { week: listed ? listed.total ?? listed.rows.length : 0, listed: listed ? listed.rows.length : 0 },
     network,
     away: awayOf(pipe, mv.radar.days, since, nowMs),
+    ...(pipe.entries.some((e) => !LINE.includes(e.stage)) ? { closed: true as const } : {}),
   };
   lap("lists");
   return day;

@@ -19,6 +19,7 @@ import { closeHiddenFor, soonFor } from "../soon";
 import { peek } from "../cow";
 import { alone, beginMoney, claimsOn, type CreditKey, type Money } from "../db/claims";
 import { FOUNDING_ENDED, foundingOn, isFounding } from "./founding";
+import { parseOwn } from "../ownKeys";
 
 const DAY = 86_400_000;
 /** "November 18", with the year when it isn't this one. */
@@ -303,7 +304,7 @@ export async function handleWebhook(raw: string, signature: string | null, origi
   if (check !== "ok") return { status: 400, body: { received: false, error: `Signature ${check}.` } };
   let ev: StripeEvent;
   try {
-    ev = JSON.parse(raw) as StripeEvent;
+    ev = parseOwn(raw) as StripeEvent;
   } catch {
     return { status: 400, body: { received: false, error: "Not JSON." } };
   }

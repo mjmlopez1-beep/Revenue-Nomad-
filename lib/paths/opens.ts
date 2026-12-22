@@ -12,8 +12,8 @@
  *      on file AT that company, matched the way the path finder matches people (lib/paths/find.ts: precisely, never a
  *      name alone): the same LinkedIn profile as a person record there, or the same name at the same company as
  *      exactly one person record or one named seat holder there.
- *   2. A fractional on Merlin the member is connected with, both ways (lib/paths/links.ts: each has the other in their
- *      contacts, or one joined from the member's invite, or a lead one of them referred was taken, or they are on a
+ *   2. A fractional on Merlin the member is connected with, both ways (lib/paths/links.ts: each has the other in the
+ *      file they uploaded, or one joined from the member's invite, or a lead one of them referred was taken, or they are on a
  *      team together), who holds or held a seat there: their own seats, never a name match.
  *   3. Someone they know there from their connected Google account (lib/google/types.ts networkKnown, which
  *      knownCompanies already read before this).
@@ -27,8 +27,10 @@
  *     ("someone you know can introduce you"), a connection's line of sight, and "you could invite someone".
  *   - a fractional who keeps out of view (hid their name or said no to the directory): their seats open nothing.
  */
+import { Room } from "../room";
 import { fractionalInternals as F, isCommittedState, tableInternals as T, type Member, type Seed, type State } from "../table";
 import type { World, WLeader } from "./find";
+import { pairsOf } from "../growCore";
 import { linksOf, pairOk } from "./links";
 import { nameCo, personKey } from "./match";
 import { ownDomains, pathsOn, placeConnection, placeContact } from "./place";
@@ -66,7 +68,7 @@ export function personOpens(w: World, p: { nameKey: string | null; companyId: st
 /** The two members took part, each of them: not a lead only one side referred or a team-up only one side asked for. */
 export function bothWays(s: State, a: string, b: string): boolean {
   const pair = (x: string, y: string) => (x === a && y === b) || (x === b && y === a);
-  if ((s.grow?.pairs ?? []).some((p) => pair(p.a, p.b))) return true;
+  if (pairsOf(s.grow).some((p) => pair(p.a, p.b))) return true;
   if ((s.grow?.invites ?? []).some((i) => !!i.joined && pair(i.by, i.joined))) return true;
   if ((s.peers?.invites ?? []).some((i) => !!i.joined && pair(i.by, i.joined))) return true;
   if (s.members.some((m) => !!m.referredBy && pair(m.referredBy, m.id))) return true;
@@ -110,7 +112,7 @@ function filesOf(seed: Seed, s: State, m: Member, nowMs: number): { open: Set<st
  * person newly on Merlin's record opens their company within this time.
  */
 const ttl = () => Math.max(0, Number(process.env.RN_WARM_OPEN_TTL_MS ?? 600_000) || 0);
-const fileKept = new Map<string, { key: string; at: number; open: Set<string>; nameOnly: Set<string> }>();
+const fileKept = new Room<{ key: string; at: number; open: Set<string>; nameOnly: Set<string> }>("companies a member's file opens", 5000, 16);
 /** What the member's file answer hangs on that is theirs: the files as uploaded, who they set aside, who they are. */
 function fileStamp(seed: Seed, s: State, m: Pick<Member, "id" | "name" | "email">): string {
   const p = pathsOf(s, m.id);
@@ -128,7 +130,6 @@ function filesKept(seed: Seed, s: State, m: Member, nowMs: number): { open: Set<
   const hit = fileKept.get(m.id);
   if (hit && hit.key === key && nowMs - hit.at < ttl() && nowMs >= hit.at) return hit;
   const f = filesOf(seed, s, m, nowMs);
-  if (fileKept.size > 5000) fileKept.clear();
   const kept = { key, at: nowMs, ...f };
   fileKept.set(m.id, kept);
   return kept;
@@ -154,7 +155,7 @@ function linksNow(seed: Seed, s: State, m: Member): Map<string, string[]> {
   return out;
 }
 
-const memo = new WeakMap<State, Map<string, WarmOpens>>();
+const memo = new WeakMap<State, Room<WarmOpens>>();
 /** While a member's answer is worked out, a question about the same member from inside it reads as "none" (never a loop). */
 const busy = new Set<string>();
 
@@ -167,7 +168,7 @@ export function warmOpensOf(seed: Seed, s: State, m: Pick<Member, "id" | "name" 
   if (!pathsOn()) return NONE;
   const from = isCommittedState(s) ? s : (F.stateNow() ?? s);
   let per = memo.get(from);
-  if (!per) memo.set(from, (per = new Map()));
+  if (!per) memo.set(from, (per = new Room(null, 1000, 8)));
   const hit = per.get(m.id);
   if (hit) return hit;
   if (busy.has(m.id)) return NONE;
@@ -179,7 +180,6 @@ export function warmOpensOf(seed: Seed, s: State, m: Pick<Member, "id" | "name" 
     const g = T.graph(seed, from);
     const here = (ids: Set<string>, not?: Map<string, string[]>) => new Set([...ids].filter((id) => g.companies.has(id) && !not?.has(id)));
     const out: WarmOpens = { files: here(f.open), links, nameOnly: here(f.nameOnly, links) };
-    if (per.size > 5000) per.clear();
     per.set(m.id, out);
     return out;
   } finally {
