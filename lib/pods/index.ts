@@ -23,7 +23,7 @@
 import { createHash, randomBytes } from "crypto";
 import { ActionError, loadSeed, loadState, memberByToken, stateVersion, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { giveWay } from "../stateCopy";
-import { contactsOf } from "../paths";
+import { contactsOf, contactsReady } from "../paths";
 import { contactEvidence, tieLabelOf, tieRank, type TieLabel } from "../paths/tieLabel";
 import { neverWhy } from "../clay/rules";
 import { crystalFits } from "../idealClient";
@@ -123,7 +123,7 @@ async function buildRaw(seed: Seed, s: State, p: StoredPod, key: string, nowMs: 
     const raw: RawMate = { id: m.id, seats: seatsOf(g, s, m.id), byCo: new Map(), twoBy: new Map() };
     let contacts: ReturnType<typeof contactsOf>["contacts"] = [];
     try {
-      contacts = contactsOf(seed, s, m, nowMs).contacts;
+      contacts = (await contactsReady(seed, s, m, nowMs)).contacts;
     } catch (e) {
       if (process.env.PODS_DEBUG) console.error("pods: contacts failed", e);
       contacts = [];
@@ -1029,7 +1029,7 @@ export async function shareView(token: string | null) {
   const sh = shareOf(x.s.pods, x.me.id);
   let contacts: ReturnType<typeof contactsOf>["contacts"] = [];
   try {
-    contacts = contactsOf(x.seed, x.s, x.me, x.nowMs).contacts;
+    contacts = (await contactsReady(x.seed, x.s, x.me, x.nowMs)).contacts;
   } catch {
     contacts = [];
   }
