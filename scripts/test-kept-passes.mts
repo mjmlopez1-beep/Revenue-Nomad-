@@ -64,6 +64,25 @@ if (step) {
     await keep();
     out.again = existsSync(file);
   }
+  if (step === "fails") {
+    // A value no file can hold gets into a pass: said once, by names alone, and not tried again for an hour.
+    const said: string[] = [];
+    const err = console.error;
+    console.error = (...a: unknown[]) => void said.push(a.join(" "));
+    const at = () => Sg.passesKept(seed, s, Math.floor(Date.now() / 3_600_000))!.standing[0] as unknown as Record<string, unknown>;
+    const was = at().w;
+    at().w = { what: "Acme Robotics hired Dana Kestrel", per: { Sales: () => 1 } };
+    const from = Date.now();
+    const file = path.join(process.env.RN_DATA_DIR!, "kept", "passes.bin");
+    // The clock of the look alone moves (the passes stay this hour's).
+    for (let m = 0; m < 30; m++) await F.keepPasses(() => true, from + m);
+    out.said = [...said];
+    at().w = was;
+    await F.keepPasses(() => true, from + 60_000);
+    out.waits = !existsSync(file);
+    out.why = [F.whyNot(Object.assign(new Error("/data/secret name"), { code: "ENOSPC", syscall: "write" })), F.whyNot(new RangeError("Acme")), F.whyNot("Acme"), F.whyNot(null)];
+    console.error = err;
+  }
   if (step === "room") {
     const K = await import("../lib/keptDir");
     const { promises: fsp } = await import("node:fs");
@@ -151,7 +170,7 @@ const start = (step: string, env: Record<string, string> = {}): Out => {
   const r = spawnSync(process.execPath, ["--import", "tsx", new URL(import.meta.url).pathname], { env: { ...base, KEPT_STEP: step, ...env }, encoding: "utf8", maxBuffer: 1 << 26 });
   const line = /^OUT (.*)$/m.exec(r.stdout ?? "");
   if (!line) throw new Error(`${step}: ${(r.stderr || r.stdout || "").slice(-1500)}`);
-  return JSON.parse(line[1]);
+  return { ...JSON.parse(line[1]), log: (r.stdout.match(/^kept passes: .*$/gm) ?? []).join("\n") };
 };
 // The passes are as of the hour: a run over its turn would see two hours.
 const left = 3_600_000 - (Date.now() % 3_600_000);
@@ -166,6 +185,7 @@ const second = start("start");
 // The one pass worked out is the dates, a small index that is a function, never kept.
 check("a start on the same records has them, and works none of the kept ones out", second.found === "warm" && second.built <= 1, second);
 check("and every page's answer is the same", second.answer === first.answer);
+check("a start says whether the passes were read, and why not", /^kept passes: not read: there is no file, \d+ ms$/m.test(String(first.log)) && /^kept passes: read, this hour's, \d+ ms$/m.test(String(second.log)), [first.log, second.log]);
 const kept = path.join(kits, "kept.bin");
 copyFileSync(file, kept);
 const put = () => copyFileSync(kept, file);
@@ -190,7 +210,7 @@ for (const [name, f] of RECORDS) {
   rmSync(file, { force: true });
   const anew = start("start");
   undo();
-  check(`${name}: not used`, r.found === "other" && r.built > 0, r);
+  check(`${name}: not used, and the log says why`, r.found === "other" && r.built > 0 && /not read: made from something else \(records changed\)/.test(String(r.log)), r);
   check(`${name}: the answer is the one worked out`, r.answer === anew.answer);
 }
 put();
@@ -203,8 +223,12 @@ put();
   undo();
   check("a follow and a visit since: still used", r.found === "warm" && r.built <= 1, r);
 }
-check("a switch that differs: not used", start("start", { RN_PEOPLE_MOVES: "1" }).found === "other");
-check("the code of the passes differs: not used", start("start", { RN_CODE_RADAR: "radar-b" }).found === "other");
+{
+  const a = start("start", { RN_PEOPLE_MOVES: "1" });
+  check("a switch that differs: not used", a.found === "other" && /\(switches changed\)/.test(String(a.log)), a);
+  const b = start("start", { RN_CODE_RADAR: "radar-b" });
+  check("the code of the passes differs: not used", b.found === "other" && /\(code changed\)/.test(String(b.log)), b);
+}
 {
   const r = start("stand-in", { RN_CODE_LIB: "lib-b", RN_PASS_STALE_MIN_MS: "0" });
   check("other server code: they stand in", r.found === "stand-in" && r.fresh0 === false, r);
@@ -234,6 +258,13 @@ check("RN_KEEP_PASSES=off reads nothing", start("start", { RN_KEEP_PASSES: "off"
   const r = start("own");
   check("a connections file deleted while running: the kept file leaves the disk at once, busy or not", r.before === true && r.gone === true, r);
   check("and is made again from the records as they are", r.again === true, r);
+}
+{
+  rmSync(file, { force: true });
+  const r = start("fails") as Out & { said: string[]; why: string[] };
+  check("a pass that can't be written: said once, by type and field names alone", r.said.length === 1 && r.said[0] === "kept passes: not written (NotPlain: function at standing.[].w.per.*); trying again in an hour", r.said);
+  check("and not tried again a minute later", r.waits === true, r);
+  check("any other failure: its class and code, never its message", JSON.stringify(r.why) === JSON.stringify(["Error ENOSPC write", "RangeError", "not an error", "not an error"]), r.why);
 }
 {
   const r = start("room");

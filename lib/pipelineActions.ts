@@ -124,10 +124,12 @@ function peersFor(s: State, meId: string): Map<string, string> {
   return out;
 }
 
+/** Whether an email out can open an entry by itself for this member: the only thing here that reads their Crystal Ball. */
+const mailOpens = (s: State, me: Member): boolean => ((n) => !!n?.gmail && !!n.gm && gmailOnPlan(s, me))(s.network?.[me.id]);
 /** Companies a new email out may open an entry at: their Crystal Ball, with Gmail connected, and not one they set aside. */
 function newAtFor(s: State, me: Member, crystal: Set<string>): Set<string> | undefined {
-  const n = s.network?.[me.id];
-  if (!n?.gmail || !n.gm || !gmailOnPlan(s, me)) return undefined;
+  if (!mailOpens(s, me)) return undefined;
+  const n = s.network![me.id];
   const aside = new Set([...Object.keys(n.notRel ?? {}), ...Object.keys(n.auto ?? {})]);
   return new Set([...crystal].filter((id) => !aside.has(id)));
 }
@@ -174,7 +176,8 @@ export async function detectNow(memberId: string, nowMs = Date.now()): Promise<n
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = T.memberIndex(seed, s).byId.get(memberId);
   if (!me) return 0;
-  const see = seeFor(seed, s, me, await crystalOf(seed, s, me, nowMs));
+  // Their Crystal Ball (a tenth of a second or more of the thread after any change) only where it is read.
+  const see = seeFor(seed, s, me, mailOpens(s, me) ? await crystalOf(seed, s, me, nowMs) : new Set());
   const copy = { pipeline: s.pipeline?.[memberId] ? { [memberId]: structuredClone(s.pipeline[memberId]) } : {} } as State;
   if (!detectIn(copy, memberId, see, nowMs)) return 0;
   return T.mutate((d) => detectIn(d, memberId, see, nowMs));
@@ -426,6 +429,21 @@ export async function pipelineViewFor(token: string | null, nowMs = Date.now()):
     return pipelineViewOf(seed2, s2, me, nowMs);
   }
   return pipelineViewOf(seed, s, me, nowMs);
+}
+
+/**
+ * Where each deal of the member's pipeline stands, by company (public id), brought up to date first: what Companies' lists read
+ * (lib/targetsPage.ts), without the words and papers the pipeline's own page shows. `later`: a member whose email can open a
+ * deal is not brought up to date here (it reads their whole Crystal Ball): the caller does that behind the page (detectNow).
+ */
+export async function pipelineStagesFor(memberId: string, nowMs = Date.now()): Promise<{ entries: { company: string; stage: P.Stage }[]; later: boolean }> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = T.memberIndex(seed, s).byId.get(memberId);
+  if (!me) return { entries: [], later: false };
+  const later = mailOpens(s, me);
+  const now = !later && (await detectNow(me.id, nowMs)) ? await loadState() : s;
+  const g = T.graph(seed, now);
+  return { entries: (now.pipeline?.[me.id]?.entries ?? []).filter((e) => g.companies.has(e.companyId)).map((e) => ({ company: T.pubId(e.companyId), stage: e.stage })), later };
 }
 
 /* ---------- the hooks ---------- */

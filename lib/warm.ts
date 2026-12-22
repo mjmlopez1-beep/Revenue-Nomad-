@@ -15,7 +15,7 @@
  */
 import { setTimeout as sleep } from "node:timers/promises";
 import { heavyLoad } from "./readShare";
-import { loadSeed, loadState, tableInternals, warmTables, warmedRecords } from "./table";
+import { accessesOf, loadSeed, loadState, tableInternals, warmTables, warmedRecords } from "./table";
 import { viewsServe } from "./views/web";
 import { viewLoad } from "./viewQueue";
 import { inWorker } from "./worker/role";
@@ -23,6 +23,8 @@ import { inWorker } from "./worker/role";
 const QUIET_MS = 15_000;
 /** How many of the members seen in the last day have their days ready before they ask. */
 const RECENT = 12;
+/** And how many have their Companies lists ready (RN_WARM_LISTS). */
+const RECENT_LISTS = () => ((n) => (process.env.RN_WARM_LISTS && Number.isFinite(n) && n >= 0 ? n : 40))(Number(process.env.RN_WARM_LISTS));
 const g = globalThis as { __merlinWarm?: { run: Promise<void> | null; done: boolean } };
 const warm = (g.__merlinWarm ??= { run: null, done: false });
 
@@ -56,7 +58,8 @@ async function run(): Promise<void> {
     said.push(`passes ${at()} (${file.restored ?? "worked out"})`);
     // Those here last come first: they are the ones most likely waiting.
     const day = new Date(Date.now() - 86_400_000).toISOString();
-    const last = Object.entries(s.seen ?? {}).filter(([, v]) => typeof v === "string" && v > day).sort((a, b) => (a[1] < b[1] ? 1 : -1)).slice(0, RECENT);
+    const lately = Object.entries(s.seen ?? {}).filter(([, v]) => typeof v === "string" && v > day).sort((a, b) => (a[1] < b[1] ? 1 : -1)).slice(0, Math.max(RECENT, RECENT_LISTS()));
+    const last = lately.slice(0, RECENT);
     for (const [id] of last) {
       // A page in line goes first, and works the same thing out for itself.
       if (pagesNow()) break;
@@ -64,10 +67,21 @@ async function run(): Promise<void> {
     }
     said.push(`days ${at()}`);
     await quiet();
-    await warmTables();
+    // For the plans of those here lately alone: each plan's records are a whole table's worth of memory.
+    const plans = lately.length ? new Set(await accessesOf(lately.map(([id]) => id))) : undefined;
+    await warmTables(plans);
     const { blocksOf, codecs } = await import("./viewGzip");
-    for (const recs of await warmedRecords()) for (const c of codecs()) await blocksOf(recs, c);
+    for (const recs of await warmedRecords(plans)) for (const c of codecs()) await blocksOf(recs, c);
     said.push(`tables ${at()}`);
+    // Companies' lists (lib/list/targets.ts) of those here last, behind any page.
+    const [{ targetsPage }, { targetsAsk }] = await Promise.all([import("./targetsPage"), import("@/app/post/ui3/targetsModel")]);
+    const now = await loadState();
+    const people = lately.slice(0, RECENT_LISTS()).map(([id]) => tableInternals.memberIndex(seed, now).byId.get(id)).filter((m) => !!m);
+    for (const m of people) {
+      await quiet(2_000);
+      await targetsPage(m.token, targetsAsk({ tab: "all" })).catch(() => null);
+    }
+    said.push(`lists ${at()}`);
     file.startKeeping(() => !pagesNow());
   } catch (e) {
     said.push(`stopped by ${e instanceof Error ? e.name : "an error"}`);

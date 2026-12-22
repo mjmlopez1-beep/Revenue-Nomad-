@@ -4461,6 +4461,8 @@ function accessFor(s: State, memberId: string, nowMs = Date.now()): Access {
 }
 /** Pro or Close now, with billing live: everything opens but email and phone. */
 export const openPlan = (s: State, memberId: string, nowMs = Date.now()) => accessFor(s, memberId, nowMs) === "open";
+/** What each of these members' plans opens now (lib/warm.ts). */
+export const accessesOf = async (ids: readonly string[]): Promise<Access[]> => ((s) => ids.map((id) => accessFor(s, id)))(await loadState());
 /** The member opened this company in the trial (State.planOpens). It counts only while the trial lasts (accessFor "trial"). */
 const trialOpened = (s: State, memberId: string, companyId: string) => !!s.planOpens?.[memberId]?.[companyId];
 /** Companies the member opened in the trial on the UTC day of `nowMs`. */
@@ -6638,7 +6640,7 @@ export const contactInfo = (): NonNullable<View["contact"]> => ({ support: addre
  * metrics. It changes nothing for anyone who is not an admin. Actions still run as the admin.
  * Company About texts are left out (ABOUT_LATER): aboutCells reads them, a few companies at a time.
  */
-export async function buildView(token: string | null, opts: { asMember?: boolean; fresh?: boolean; /** The records shared by members on Pro keep the shared invite code, and View.codes says which one to read as the member's (GET ?compact=2). */ sharedCodes?: boolean } = {}): Promise<View> {
+export async function buildView(token: string | null, opts: { asMember?: boolean; fresh?: boolean; /** The records shared by members on Pro keep the shared invite code, and View.codes says which one to read as the member's (GET ?compact=2). */ sharedCodes?: boolean; /** Only the companies and Me are read (lib/targetsPage.ts): the rate benchmarks are left out. */ lists?: boolean } = {}): Promise<View> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   // A member's table from the shared part and their own companies (memberView). An admin's, and a member's whose plan opens
@@ -6647,9 +6649,9 @@ export async function buildView(token: string | null, opts: { asMember?: boolean
   if (me && !opts.fresh) {
     await prepare(seed, s);
     const asMember = !!opts.asMember && isAdmin(me);
-    if (!isAdmin(me) && accessFor(s, me.id) === "open" && openPartsOn()) return timed("table.open:all", () => openView(seed, s, me, !!opts.sharedCodes));
+    if (!isAdmin(me) && accessFor(s, me.id) === "open" && openPartsOn()) return timed("table.open:all", () => openView(seed, s, me, !!opts.sharedCodes, !opts.lists));
     if ((isAdmin(me) && !asMember) || accessFor(s, me.id) === "open") return timed("table.viewer:all", () => viewerView(seed, s, me, asMember));
-    return timed("table.member:all", () => memberView(seed, s, me, asMember));
+    return timed("table.member:all", () => memberView(seed, s, me, asMember, !opts.lists));
   }
   if (me) return timed("table.full:all", () => fullView(seed, s, me, !!opts.asMember && isAdmin(me)));
   if (statsCache && statsCache.seed === seed && Date.now() - statsCache.at < ANON_FRESH)
@@ -7186,10 +7188,11 @@ function refreshShared(nowMs: number, st: PartStore) {
  * test servers ask for before anything else), so the first members' tables after a restart don't wait for it (Dec 11
  * release review: 25 members arriving at once on a fresh server, the first tables waited for the shared part before
  * anything else). Once per process, in the view queue, written in slices like any table. RN_WARM_TABLE=off leaves it
- * to the first table asked for. Never throws. With billing live, the open part (openView) is built next.
+ * to the first table asked for. Never throws. With billing live, the open part (openView) is built next. `uses`: the plans of the
+ * members seen lately (lib/warm.ts), so nothing is built and held for a plan nobody here is on.
  */
 let tablesWarmed = false;
-export function warmTables(): Promise<void> {
+export function warmTables(uses?: ReadonlySet<Access>): Promise<void> {
   if (tablesWarmed || process.env.RN_WARM_TABLE === "off") return Promise.resolve();
   tablesWarmed = true;
   return inSlot(async () => {
@@ -7198,7 +7201,7 @@ export function warmTables(): Promise<void> {
     await sharedPart(seed, s);
   })
     .then(() =>
-      openPartsOn()
+      openPartsOn() && (!uses || uses.has("open"))
         ? inSlot(async () => {
             const [seed, s] = await Promise.all([loadSeed(), loadState()]);
             await sharedPart(seed, s, false, OPEN_PARTS);
@@ -7213,13 +7216,13 @@ export async function rebuildParts(): Promise<void> {
   for (const st of [NOBODY_PARTS, OPEN_PARTS]) if (st.cur) st.cur = await sharedPart(seed, s, true, st).then(() => st.whole);
 }
 /** The shared parts' records in a table's order, once warmTables has built them: what lib/warm.ts compresses before the first member asks. */
-export async function warmedRecords(): Promise<CompanyRec[][]> {
+export async function warmedRecords(uses?: ReadonlySet<Access>): Promise<CompanyRec[][]> {
   const out: CompanyRec[][] = [];
   for (const st of [NOBODY_PARTS, OPEN_PARTS]) {
     const part = await st.cur?.p.catch(() => null);
     if (!part) continue;
-    out.push(orderForMember(part, [...part.recs.values()]));
-    if (st !== NOBODY_PARTS || !billingLive()) continue;
+    if (!uses || uses.has(st === NOBODY_PARTS ? "credits" : "open")) out.push(orderForMember(part, [...part.recs.values()]));
+    if (st !== NOBODY_PARTS || !billingLive() || (uses && !uses.has("trial"))) continue;
     // The trial's: the same records with a locked company's name (memberView).
     const g = viewGraph(part.seed, part.s);
     const named: CompanyRec[] = [];
@@ -7575,14 +7578,14 @@ function orderForMember(part: SharedPart, rows: CompanyRec[]): CompanyRec[] {
   return sorted;
 }
 
-async function memberView(seed: Seed, s: State, me: Member, asMember = false): Promise<View> {
+async function memberView(seed: Seed, s: State, me: Member, asMember = false, bench = true): Promise<View> {
   sharedAskedAt = Date.now();
   const part = await sharedPart(seed, s);
   const g = viewGraph(seed, s);
   await pauseFor(s)?.();
   const marks = await marksOf(g, s);
   const own = timed("table.own", () => ownCompanies(g, s, memberIndex(seed, s), me, undefined, marks));
-  const v = await fullView(seed, s, me, asMember, own);
+  const v = await fullView(seed, s, me, asMember, own, bench);
   await pauseFor(s)?.();
   const mine = new Map(v.companies.map((c) => [c.id, c]));
   const companies: CompanyRec[] = [];
@@ -7867,15 +7870,15 @@ function withCode(rec: CompanyRec, from: string, to: string): CompanyRec {
  * history, benchmarks and scan summary, in the table's order. The same view fullView builds whole:
  * scripts/test-viewparts.mts compares the two.
  */
-async function openView(seed: Seed, s: State, me: Member, sharedCodes = false): Promise<View> {
+async function openView(seed: Seed, s: State, me: Member, sharedCodes = false, bench = true): Promise<View> {
   openAskedAt = Date.now();
   const part = await sharedPart(seed, s, false, OPEN_PARTS);
   const g = viewGraph(seed, s);
   await pauseFor(s)?.();
   const [marks, held] = await Promise.all([marksOf(g, s), heldOf(seed, g, s)]);
-  await benchAhead(seed, g, s);
+  if (bench) await benchAhead(seed, g, s);
   const own = timed("table.own", () => openOwn(g, s, memberIndex(seed, s), me, marks, held));
-  const v = await fullView(seed, s, me, false, own, true, false, null, "whole");
+  const v = await fullView(seed, s, me, false, own, bench, false, null, "whole");
   await pauseFor(s)?.();
   const mine = new Map(v.companies.map((c) => [c.id, c]));
   const from = inviteCode(OPEN_VIEWER.id);
