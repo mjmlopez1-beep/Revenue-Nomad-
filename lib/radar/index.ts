@@ -63,7 +63,7 @@
  * link in the email or Slack, through /api/radar/go), radar_off (the email turned off: Notifications,
  * Your profile's old switch, or the email's unsubscribe link).
  */
-import { cadenceOn } from "../cadence/core";
+import { cadenceLive } from "../policy/core";
 import { timed } from "../slow";
 import { crystalFromView, shadowCrystal, viewsServe, viewsShadow } from "../views/web";
 import { crystalBucket } from "./bucket";
@@ -1175,18 +1175,18 @@ async function runDay(opts: { now?: string; force?: boolean; origin?: string; fu
   const c = ctxOf(seed, s0, nowMs);
   const counts = observedTransitions(seed, s0);
   const mailOn = emailEnabled();
+  const apart = cadenceLive(s0, nowMs);
   for (const m of c.idx.all) {
     try {
       if (!signedIn(c, m.id)) continue;
       // Notifications: how often the email comes (daily, twice a week, weekly or off), and Crystal Ball in Slack on or off, apart.
-      const prefs = radarPrefs(s0.profiles[m.id]);
+      const prefs = radarPrefs(s0.profiles[m.id], apart);
       const mem = s0.radar?.members?.[m.id];
       const emailOn = mailOn && EMAIL_RE.test(m.email) && prefs.email !== "off";
       const every = prefs.email === "off" ? "daily" : prefs.email;
       // A twice-a-week or weekly email waits for its day; what moved meanwhile stays unsent, so the next one rolls it up.
       // RN_EMAIL_CADENCE: the email goes apart, in the member's own time zone (lib/cadence/run.ts), from Home's own picks. This run
       // still keeps the day for their page as the daily email did, and Slack posts as before.
-      const apart = cadenceOn();
       const email = !apart && emailOn && radarEmailDue(every, mem?.lastMailAt, nowMs);
       const slack = hasDest(s0, m.id) && prefs.slack;
       const page = apart && emailOn && !slack;
@@ -1421,7 +1421,8 @@ export const unsubscribeRadar = (m: unknown, sig: unknown) => setRadarEmail(m, s
 export async function radarLinkMember(m: unknown, sig: unknown): Promise<{ email: RadarEmail } | null> {
   const member = await memberOfPub(m);
   if (!member || !sigOk(member.id, sig)) return null;
-  return { email: radarPrefs((await loadState()).profiles[member.id]).email };
+  const s = await loadState();
+  return { email: radarPrefs(s.profiles[member.id], cadenceLive(s, Date.now())).email };
 }
 
 /** The email was opened (its pixel loaded): radar_opened, once a member a day. */

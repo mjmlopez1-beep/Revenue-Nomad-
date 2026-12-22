@@ -82,7 +82,7 @@ import { renderDigest } from "./digest";
 import { MAX_ROLES, collectOpenRoles, scanSources, type ScanSource } from "./scan/collect";
 import { removeScreenedOut } from "./scan/remove";
 import { isBelowLead, isEntryLevel, keepsNonGtm } from "./seniority";
-import { cadenceOn } from "./cadence/core";
+import { cadenceLive, policyComing, policyLive } from "./policy/core";
 import { bestPosting, companyKey, companyNameFlag, isPlaceholderCompany, isTestRecordName, postingRank, sameRoleTitle, textKey, titleWithout, type CompanyNameFlag } from "./scan/clean";
 import { checkPostings, fetchPosting, type PostingFetch } from "./scan/posting";
 import { atsSources, discover, fetchFeed, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
@@ -8924,10 +8924,11 @@ async function fullView(
       unread: unreadCount(s, me.id, conversationShown(seed, s, me.id)),
       messageEmail: !prof.messageEmailOff,
       peerEmail: !prof.peerEmailOff,
-      // Its switch shows once the email is on for Merlin, and to an admin before that (they can send it to themselves).
-      ...(process.env.RN_INVITE_MONTHLY === "1" || cadenceOn() || admin ? { inviteMonthly: !prof.inviteMonthlyOff } : {}),
-      ...(cadenceOn() || admin ? { podPicks: !prof.podPicksOff } : {}),
-      ...(cadenceOn() ? { cadence: true as const } : {}),
+      // Its switch shows once the email is on for Merlin, and to an admin before that (they can send it to themselves). The notice
+      // that the policy changes (lib/policy) says these can be turned off in Settings, so they show that week too.
+      ...((process.env.RN_INVITE_MONTHLY === "1" && policyLive(s.grow, nowMs)) || cadenceLive(s, nowMs) || policyComing(s.grow, nowMs) || admin ? { inviteMonthly: !prof.inviteMonthlyOff } : {}),
+      ...(cadenceLive(s, nowMs) || policyComing(s.grow, nowMs) || admin ? { podPicks: !prof.podPicksOff } : {}),
+      ...(cadenceLive(s, nowMs) ? { cadence: true as const } : {}),
       partners: !prof.partnersOff,
       // Fractionals: "Show me in the Fractionals directory" (null: not chosen yet). Referral partners' old switch off reads as out.
       fractionals: prof.fractionals ?? (prof.partnersOff ? false : null),
@@ -8974,7 +8975,7 @@ async function fullView(
       sentWith: sentWithShown(s, me.id, nowMs),
       radar: ((x) => x.email !== "off" || x.slack)(radarPrefs(prof)),
       // Notifications: how often the Crystal Ball email comes, and whether it posts to Slack.
-      radarEmail: radarPrefs(prof).email,
+      radarEmail: radarPrefs(prof, cadenceLive(s, nowMs)).email,
       radarSlack: radarPrefs(prof).slack,
       proInterest: !!prof.proInterest,
       ...(prof.linkedinRequestedAt ? { linkedinRequestedAt: prof.linkedinRequestedAt } : {}),
@@ -12879,7 +12880,7 @@ export async function perform(
               message:
                 choice === "off"
                   ? `The ${FEATURE_NAME} email is off. ${FEATURE_NAME} in the app still lists what's new.`
-                  : `The ${FEATURE_NAME} email comes ${choice === "daily" ? `on mornings when something moved${cadenceOn() ? ", up to 3 emails a week in all" : ""}` : choice === "twice" ? "twice a week, Monday and Thursday" : "once a week, on Mondays"}.`,
+                  : `The ${FEATURE_NAME} email comes ${choice === "daily" ? `on mornings when something moved${cadenceLive(s, Date.now()) ? ", up to 3 emails a week in all" : ""}` : choice === "twice" ? "twice a week, Monday and Thursday" : "once a week, on Mondays"}.`,
             };
           }
           if (typeof a.radar === "boolean") {
@@ -16630,7 +16631,7 @@ export async function digestList(nowIso: string | undefined, base: string): Prom
  */
 export async function sendDigests(nowIso?: string, origin?: string): Promise<number> {
   // RN_EMAIL_CADENCE: the weekly email goes Sundays instead, in each member's own time zone (lib/cadence/run.ts).
-  if (!digestOn() || cadenceOn() || digestRunning) return 0;
+  if (!digestOn() || cadenceLive(await loadState(), nowIso ? Date.parse(nowIso) : Date.now()) || digestRunning) return 0;
   const base = (publicBase() || origin || "").replace(/\/$/, "");
   if (!base) {
     console.error("weekly email not sent: set RN_PUBLIC_URL so it can link back");

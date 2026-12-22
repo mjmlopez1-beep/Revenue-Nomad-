@@ -28,7 +28,7 @@ import { PageHead } from "../../ui/system";
 import { HowThis } from "../HowThis";
 import { CopyCsv, Freshness, HTable, RetentionSignalsCard, ServerErrors, Storage, toCsv } from "../AdminHealth";
 import { Funnel, pctOf } from "./Funnel";
-import { MonthlyInviteCard, ScheduledCard } from "./MonthlyInvite";
+import { MonthlyInviteCard, PolicyNoticeCard, ScheduledCard } from "./MonthlyInvite";
 import "./admin2.css";
 
 export type SectionKey = "story" | "growth" | "members" | "data" | "health" | "tools";
@@ -769,6 +769,7 @@ function Growth({ r, a, slots }: { r: PortalReport; a: Admin; slots: Slots }) {
           />
         </Card>
       ) : null}
+      <PolicyNoticeCard Card={Card} Rows={Rows} counts={h?.policy ?? null} />
       <ScheduledCard Card={Card} Rows={Rows} counts={h?.scheduled ?? null} />
       <MonthlyInviteCard Card={Card} Rows={Rows} counts={h?.monthlyInvite ?? null} />
       <Card title="Does the network make Merlin better?" line="Each line names exactly who it counts." data="network-better">

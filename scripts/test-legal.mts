@@ -18,7 +18,8 @@ import { SENDER_DUTY } from "../lib/proposals/types";
 import { MAIN_SCOPES, SCOPE_GMAIL } from "../lib/google/config";
 import { GOOGLE_POLICY_URL, LIMITED_USE } from "../app/privacy/Privacy";
 import { DISPUTE_COURTS, GOVERNING_LAW, PRO_LEAVES_OUT_SAY, SIGN_LINK_DAYS } from "../app/terms/Terms";
-import { LEGAL_EFFECTIVE, LEGAL_EFFECTIVE_WORDS, PRIVACY_VERSION, TERMS_VERSION } from "../app/legal/LegalShell";
+import { LEGAL_EFFECTIVE, LEGAL_EFFECTIVE_WORDS, PRIVACY_BEFORE, PRIVACY_VERSION, TERMS_VERSION } from "../app/legal/LegalShell";
+import { POLICY, dayWords, policyDay } from "../lib/policy/core";
 
 const BASE = (process.env.BASE || "http://localhost:4600").replace(/\/+$/, "");
 const SUPPORT = process.env.SUPPORT_EMAIL || "";
@@ -64,7 +65,22 @@ async function main() {
   const pt = textOf(p.html);
   check("/privacy answers 200", p.status === 200, p.status);
   check("its title and heading", /<title>Privacy Policy · Merlin<\/title>/.test(p.html) && pt.includes("Privacy Policy"));
-  check("the effective date and version", pb.includes(`dateTime="${LEGAL_EFFECTIVE}"`) && pt.includes(`Effective ${LEGAL_EFFECTIVE_WORDS}`) && pt.includes(`Version ${PRIVACY_VERSION}`) && LEGAL_EFFECTIVE === "2026-12-22");
+  check("the effective date and version", pb.includes(`dateTime="${LEGAL_EFFECTIVE}"`) && pt.includes(`Effective ${LEGAL_EFFECTIVE_WORDS}`) && pt.includes(`Version ${PRIVACY_BEFORE}`) && PRIVACY_BEFORE === "1.7" && LEGAL_EFFECTIVE === "2026-12-15" && LEGAL_EFFECTIVE_WORDS === "December 15, 2026");
+  // Privacy 1.8 starts January 4, 2027 at the earliest, 7 days after members were told (lib/policy). Nobody was told on this server: 1.7 shows, with one line to 1.8.
+  const n8 = await get(`/privacy?v=${PRIVACY_VERSION}`);
+  const nb = bodyOf(n8.html);
+  const nt = textOf(n8.html);
+  const day = policyDay(undefined, Date.now(), false);
+  check("Privacy 1.8 is to start January 4, 2027, and the notice goes a week before, Monday, December 28, 2026, 9 AM Eastern", PRIVACY_VERSION === "1.8" && POLICY.version === "1.8" && POLICY.before.version === PRIVACY_BEFORE && POLICY.before.effective === LEGAL_EFFECTIVE && POLICY.starts === "2027-01-04" && new Date(POLICY.noticeAt).toISOString() === "2026-12-28T14:00:00.000Z");
+  check("until then the page is today's policy, with one line to the coming version", !pt.includes("three exceptions") && pt.includes("with two exceptions you control") && !pt.includes("time zone your browser") && !pt.includes("including names from your own contacts") && pt.includes(day ? `A new version starts ${dayWords(day, true)}. Read what's changing.` : "A new version is coming. Read what's changing.") && pb.includes('href="/privacy?v=1.8#changing"'), pt.slice(0, 400));
+  check("the coming version says it isn't in effect, when it starts, and links today's", n8.status === 200 && nt.includes("This version isn't in effect yet. Read today's policy.") && nt.includes("Version 1.8") && nt.includes(day ? `Starts ${dayWords(day, true)}` : "Starts 7 days after members are told") && !nt.includes(`Effective ${LEGAL_EFFECTIVE_WORDS}`), nt.slice(0, 400));
+  check(
+    "it lists what changes first: Google names in emails to the member alone, that Resend gets them, the time zone",
+    /<section[^>]*id="changing"/.test(nb) &&
+      ["What's changing", "If you connect Google, Merlin's emails to you can name people in your own contacts, such as fractionals you could invite. Those emails go only to you and never include a contact's email address. You can turn them off in Settings.", "Resend, which delivers Merlin's emails, receives those emails, so it receives those names.", "Merlin keeps the time zone your browser is in, so emails reach you at the right hour."].every((x) => nt.includes(x)) &&
+      !pt.includes("receives those names"),
+  );
+  check("both versions carry the Limited Use sentence, and no em dash", nt.includes(LIMITED_USE) && !nt.includes("\u2014"));
   check(
     "Google's Limited Use sentence, word for word",
     LIMITED_USE === "Merlin's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements." && pt.includes(LIMITED_USE),
@@ -147,10 +163,10 @@ async function main() {
   check(
     "names from the member's own Google contacts, in emails to that member alone: the third exception, Resend's line, how Merlin uses it, and the data page",
     Number(PRIVACY_VERSION) >= 1.8 &&
-      pt.includes("Merlin transfers Google data to no one, with three exceptions you control.") &&
-      pt.includes("And if you connect Google, Merlin's emails to you can name people in your own contacts, such as fractionals you could invite. Those emails go only to you, through Resend, Merlin's email provider. They never include a contact's email address. You can turn them off in Settings.") &&
-      pt.includes("including names from your own contacts, in emails sent only to you") &&
-      ["Including names from your own contacts, in emails sent only to you", "on Merlin and in Merlin&apos;s emails to that member alone"].every((x) => src("app/data/DataFlows.tsx").replace(/\s+/g, " ").includes(x)) &&
+      nt.includes("Merlin transfers Google data to no one, with three exceptions you control.") &&
+      nt.includes("And if you connect Google, Merlin's emails to you can name people in your own contacts, such as fractionals you could invite. Those emails go only to you, through Resend, Merlin's email provider. They never include a contact's email address. You can turn them off in Settings.") &&
+      nt.includes("including names from your own contacts, in emails sent only to you") &&
+      ["Including names from your own contacts, in emails sent only to you", "on Merlin and in Merlin's emails to that member alone"].every((x) => src("app/data/DataFlows.tsx").replace(/\s+/g, " ").includes(x)) &&
       ["docs/data-flows.md", "docs/google-verification.md"].every((x) => src(x).includes("Merlin's emails to that member alone")),
   );
   check("not for under 18", pt.includes("not for anyone under 18"));
@@ -170,8 +186,8 @@ async function main() {
   // Both documents share one effective date: Privacy 1.4 (Clay) moved it to November 25, 2026; the Terms stay 1.2.
   // Terms 1.3 (December 3, 2026): agent access is on Pro and Close (none on Free), and Close counts new proposals (15 a month, 3 in a trial, a pack of 10 for $15).
   // Privacy 1.7 moved the shared effective date to December 15, 2026; the Terms stay 1.3.
-  // Privacy 1.8 (names from the member's own Google contacts, in emails to that member alone) moved it to December 22, 2026.
-  check("the Terms are 1.3, effective with Privacy 1.8 on December 22, 2026", TERMS_VERSION === "1.3" && LEGAL_EFFECTIVE === "2026-12-22" && LEGAL_EFFECTIVE_WORDS === "December 22, 2026" && tt.includes("Version 1.3") && !tt.includes("Version 1.2"));
+  // Privacy 1.8 (names from the member's own Google contacts, in emails to that member alone) starts on its own day (above): the Terms keep December 15.
+  check("the Terms are 1.3, effective December 15, 2026", TERMS_VERSION === "1.3" && LEGAL_EFFECTIVE === "2026-12-15" && LEGAL_EFFECTIVE_WORDS === "December 15, 2026" && tt.includes("Version 1.3") && !tt.includes("Version 1.2"));
   check(
     ULTRA
       ? "Terms 1.3: agent access is not on Free, and the proposal count and pack are stated"

@@ -31,6 +31,7 @@ import { DETECTED_REPLY } from "./results";
 import { LEAVING_CLASS, isLeavingReason, type LeavingReason } from "./leaving";
 import { growHealth } from "./growCore";
 import { cadenceOn, schedCounts } from "./cadence/core";
+import { cadenceLive, noticeCounts, policyLive } from "./policy/core";
 import { monthlyHealth, monthlyOn } from "./inviteMonthlyCore";
 import { sentHealth } from "./sentWith";
 
@@ -77,7 +78,9 @@ export interface HealthStats {
   /** "Fractionals to invite", once a month (lib/inviteMonthly.ts): whether it is on, emails sent, buttons opened, invites sent from it and joins. Counts only. */
   monthlyInvite: ReturnType<typeof monthlyHealth> & { on: boolean };
   /** The other scheduled emails (lib/cadence): whether they are on, and how many of each went. Counts only. */
-  scheduled: ReturnType<typeof schedCounts> & { on: boolean };
+  scheduled: ReturnType<typeof schedCounts> & { on: boolean; /** Its switch is on, and it waits for the new Privacy Policy to start. */ waits: boolean };
+  /** The notice that the Privacy Policy changes (lib/policy). Counts only. */
+  policy: ReturnType<typeof noticeCounts>;
   /** "Sent with Merlin" on what members send clients (lib/sentWith.ts): visits through the line and sign-ups from it, by where it was. Counts only. */
   sentLinks: ReturnType<typeof sentHealth>;
   /** `beta`: members who joined through the beta link (lib/billing/rules.ts), and of those, how many have paid for a plan. */
@@ -354,8 +357,9 @@ function* healthSteps(o: HealthInput): Generator<void, HealthStats, void> {
     credits,
     invites,
     favorInvites: growHealth(s.grow),
-    monthlyInvite: { ...monthlyHealth(s.grow), on: monthlyOn() || cadenceOn() },
-    scheduled: { ...schedCounts(s.grow), on: cadenceOn() },
+    monthlyInvite: { ...monthlyHealth(s.grow), on: (monthlyOn() || cadenceOn()) && policyLive(s.grow, nowMs) },
+    scheduled: { ...schedCounts(s.grow), on: cadenceLive(s, nowMs), waits: cadenceOn() && !policyLive(s.grow, nowMs) },
+    policy: noticeCounts(s.grow, nowMs),
     sentLinks: sentHealth(s.sentLinks),
     plans: { billing: o.billing, trialsEnded, trialsPaid, paidNow, beta: betaCounts(s), lanes: laneCounts(s, nowMs, o.isMember) },
     outcomes: [...outcomeRows(outcomeStats(s, nowMs)), ...sendRows(s, nowMs)],

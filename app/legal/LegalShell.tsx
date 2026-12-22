@@ -8,10 +8,14 @@
 import type { ReactNode } from "react";
 import { Brand } from "../ui/shared";
 
-/** The day both documents took effect (ISO) and how it reads. Bump the versions with any change. */
-export const LEGAL_EFFECTIVE = "2026-12-22";
-export const LEGAL_EFFECTIVE_WORDS = "December 22, 2026";
+/**
+ * The day both documents took effect (ISO) and how it reads. Bump the versions with any change. A Privacy Policy members are
+ * told of first (lib/policy: version PRIVACY_VERSION) starts on its own day, and the page shows PRIVACY_BEFORE until then.
+ */
+export const LEGAL_EFFECTIVE = "2026-12-15";
+export const LEGAL_EFFECTIVE_WORDS = "December 15, 2026";
 export const PRIVACY_VERSION = "1.8";
+export const PRIVACY_BEFORE = "1.7";
 export const TERMS_VERSION = "1.3";
 
 /** Where people write to Revenue Nomad: RN_SUPPORT_EMAIL, read when the page is served. Null when it isn't set. */
@@ -35,7 +39,12 @@ export function ContactLine({ support, subject }: { support: string | null; subj
 
 export type Part = { id: string; title: string; body: ReactNode };
 
-export function LegalShell({ title, version, intro, parts, other }: { title: string; version: string; intro: ReactNode; parts: Part[]; other: { href: string; label: string } }) {
+/** When this version starts, if not on LEGAL_EFFECTIVE. No day: it isn't settled yet. */
+export type Starts = { day: string | null; words: string | null; live: boolean };
+
+export function LegalShell({ title, version, starts, note, intro, parts, other }: { title: string; version: string; starts?: Starts; /** One line under the date. */ note?: ReactNode; intro: ReactNode; parts: Part[]; other: { href: string; label: string } }) {
+  const day = starts ? starts.day : LEGAL_EFFECTIVE;
+  const words = starts ? starts.words : LEGAL_EFFECTIVE_WORDS;
   return (
     <div className="cl">
       <header className="cl-top">
@@ -47,8 +56,9 @@ export function LegalShell({ title, version, intro, parts, other }: { title: str
         <article className="cl-card df-card lg-card">
           <h1 className="cl-h">{title}</h1>
           <p className="lg-meta">
-            Effective <time dateTime={LEGAL_EFFECTIVE}>{LEGAL_EFFECTIVE_WORDS}</time> · Version {version}
+            {starts && !starts.live ? "Starts" : "Effective"} {day ? <time dateTime={day}>{words}</time> : "7 days after members are told"} · Version {version}
           </p>
+          {note ? <p className="cl-p lg-note">{note}</p> : null}
           {intro}
           <nav className="lg-toc" aria-label="On this page">
             <ol>

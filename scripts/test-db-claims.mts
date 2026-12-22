@@ -24,6 +24,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import pg from "pg";
+import { POLICY_ON } from "./policyOn.mts";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const WHSEC = "whsec_claims_made_up";
@@ -101,6 +102,14 @@ if (process.env.CLAIMS_CHILD) {
     scan: async () => t.applyScan({ roles: [{ key: "k1", company: "Acme Robotics", domain: null, title: "Fractional VP Sales", function: "Sales", type: "Fractional", url: "https://jobs.example.com/1", source: "board", postedAt: null, rate: null, hoursPerWeek: null }], sources: [{ source: "board", fetched: 1, matched: 1 }] } as never),
     digest: async () => t.sendDigests(undefined, "https://post.example.com"),
     monthly: async ({ at }) => (await import("../lib/inviteMonthly.ts")).monthlyInvites("https://post.example.com", at),
+    /** The new Privacy Policy already in effect (lib/policy): the monthly email waits for it. */
+    policyOn: async () => t.tableInternals.mutate((d: Any) => void ((d.grow ??= {}).policy = structuredClone(POLICY_ON))),
+    policyOff: async () => t.tableInternals.mutate((d: Any) => void delete d.grow?.policy),
+    notice: async ({ at }) => {
+      process.env.RN_POLICY_NOTICE = "1";
+      return (await import("../lib/policy/notice.ts")).policyNotice("https://post.example.com", at, 0);
+    },
+    told: async () => Object.values(((await t.loadState()) as Any).grow?.policy?.to ?? {}).map((x: Any) => x.s),
     status: async () => C.claimsStatus(),
     saved: async () => t.saved(),
   };
@@ -372,8 +381,22 @@ try {
   // "Fractionals to invite" (lib/inviteMonthly.ts), the third Wednesday of January 2027: a key a member a month.
   const wed = { at: Date.parse("2027-01-20T14:00:00Z") };
   mails.length = 0;
+  await k1.ask("policyOn");
   const mo = await Promise.all([k1.ask("monthly", wed), k2.ask("monthly", wed)]);
   check("the monthly email run in two at once: one email each", mails.length === 2 && new Set(mails).size === 2 && mo[0] + mo[1] === 2, { mo, mails: mails.length });
+  // The notice that the Privacy Policy changes (lib/policy): each member once, whichever process gets there.
+  await k1.ask("policyOff");
+  mails.length = 0;
+  const nAt = { at: Date.parse("2026-12-28T14:05:00Z") };
+  const nn = await Promise.all([k1.ask("notice", nAt), k2.ask("notice", nAt)]);
+  const told = (await k1.ask("told")) as string[];
+  check("the policy notice run in two at once: one email each, both agree", mails.length >= 2 && new Set(mails).size === mails.length && nn[0] + nn[1] === mails.length && told.length === mails.length, { nn, told, mails: mails.length });
+  // Its process ended with the key taken: asked again under the same key at the mailer inside its 24 hours, never after.
+  const went1 = mails.length;
+  const old = async (by: string) => (await k1.ask("policyOff"), await db.query(`UPDATE once_keys SET at = now() - interval '${by}' WHERE kind = 'policy'`), k1.ask("notice", nAt));
+  check("a notice whose key was just taken waits", (await old("1 minute")) === 0 && mails.length === went1);
+  check("a day later it is marked and never sent", (await old("25 hours")) === 0 && mails.length === went1 && ((await k1.ask("told")) as string[]).every((x) => x === "going"));
+  check("minutes later it is asked again, under the same key", (await old("20 minutes")) === told.length && mails.length === went1 + told.length && ((await k1.ask("told")) as string[]).every((x) => x === "sent"));
   check("(a lease held)", (await k1.ask("leaseShort")) === true && (await k2.ask("leaseShort")) === false);
   await sleep(1500);
   check("held past its time while its process lives", (await k2.ask("leaseShort")) === false);

@@ -36,6 +36,7 @@ import { emailLinker } from "./emailIn";
 import { monthlyInviteEmail, type MonthlyRow } from "./growMail";
 import { logAlert } from "./inbox";
 import { publicBase } from "./links";
+import { policyLive } from "./policy/core";
 import { warmCrystal } from "./radar";
 import { contactsConnected, networkOn, type MemberNetwork } from "./google/types";
 import { PERSON_NAME_RE } from "./tableFields";
@@ -78,8 +79,8 @@ const plainName = (v: string) => {
 const netOf = (s: State, id: string) => (s as { network?: Record<string, MemberNetwork> }).network?.[id];
 /** The member's own address, proven: on file from the start, or the link that finished joining went to it. */
 export const provenAddress = (seed: Seed, s: State, id: string) => seed.members.some((m) => m.id === id) || !!s.members.find((m) => m.id === id)?.proven;
-/** May this email name the member's own saved Google contacts, now? */
-export const mayNameGoogle = (seed: Seed, s: State, id: string) => contactsConnected(netOf(s, id)) && provenAddress(seed, s, id);
+/** May this email name the member's own saved Google contacts, now? Not before the policy that says so is in effect (lib/policy). */
+export const mayNameGoogle = (seed: Seed, s: State, id: string, nowMs: number) => policyLive(s.grow, nowMs) && contactsConnected(netOf(s, id)) && provenAddress(seed, s, id);
 
 /** A company from the member's own row, as it may be printed: a plain name, never an address, a site or LinkedIn. */
 const plainCompany = (v: string) => (v.length >= 2 && v.length <= 40 && !/[@/<>]|linked ?in|https?|www\.|\d{4,}/i.test(v) ? v : null);
@@ -98,7 +99,7 @@ export async function planFor(seed: Seed, s: State, me: Member, nowMs: number, o
   const noMail = new Set([...(s.grow?.noMail ?? []), ...(s.claimPilot?.stopped ?? [])]);
   const past = monthsOf(s.grow, me.id).filter((x) => x.s !== "again");
   const invitedAt = lastInvited(s, me);
-  const google = mayNameGoogle(seed, s, me.id);
+  const google = mayNameGoogle(seed, s, me.id, nowMs);
   // Companies on Merlin still locked to this member: never named, even from their own contact's card.
   let locked: Set<string> | null = null;
   const lockedName = (co: string) => (locked ??= new Set([...g.companies.values()].filter((c) => T.identityHidden(g, s, idx, tracks, me, c.id)).map((c) => normName(c.name)))).has(normName(co));
@@ -202,7 +203,7 @@ let unread = 0;
 export const monthlyUnread = () => unread;
 /**
  * This month's email to every member due one (lib/grow.ts growTick asks hourly on its mornings). Nothing unless
- * RN_INVITE_MONTHLY=1, email is on and it is one of those mornings. One member failing never stops the rest. Returns how many went.
+ * RN_INVITE_MONTHLY=1, email is on, it is one of those mornings and the policy that says so is in effect (lib/policy). One member failing never stops the rest. Returns how many went.
  */
 export async function monthlyInvites(base: string, nowMs = Date.now()): Promise<number> {
   const month = monthlyDue(nowMs);
@@ -211,7 +212,9 @@ export async function monthlyInvites(base: string, nowMs = Date.now()): Promise<
   unread = 0;
   let sent = 0;
   try {
-    for (const id of sourced(await loadState())) {
+    const s0 = await loadState();
+    if (!policyLive(s0.grow, nowMs)) return 0;
+    for (const id of sourced(s0)) {
       try {
         if (await sendOne(id, month, base, nowMs)) sent++;
       } catch (e) {
@@ -269,7 +272,7 @@ export async function sendOne(id: string, month: string, base: string, nowMs: nu
       }
     },
     // Someone from their Google contacts is named: only while Google is connected, asked as it is kept and right before it goes.
-    ...(plan.list.some((p) => p.google) ? { still: (sd: Seed, d: State) => mayNameGoogle(sd, d, id) } : {}),
+    ...(plan.list.some((p) => p.google) ? { still: (sd: Seed, d: State) => mayNameGoogle(sd, d, id, nowMs) } : {}),
   });
 }
 

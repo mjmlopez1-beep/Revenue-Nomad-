@@ -865,6 +865,8 @@ run db-restart env RESTART_PORT="$PORT" npx tsx scripts/test-db-restart.mts
 run invite-monthly npx tsx scripts/test-invite-monthly.mts
 # The scheduled emails on the member's own clock (scripts/test-email-cadence.mts, lib/cadence, RN_EMAIL_CADENCE): Crystal Ball Mondays with Home's own picks, the weekly email Sundays, a pod that fits and fractionals to invite once a month; time zones and clock changes, the order under 3 in 7 days, the changeover, never twice, one tap to stop each, off by default, the admin's tests and 4-week count. In process, every email caught.
 run email-cadence npx tsx scripts/test-email-cadence.mts
+# The notice that the Privacy Policy changes (scripts/test-policy-notice.mts, lib/policy, RN_POLICY_NOTICE): every active member once, a refusal retried for that member alone, outside the cap; 1.8 starts 7 days after the last one and never before January 4, 2027, and until then no scheduled email goes, no email names a Google contact and /privacy shows 1.7
+run policy-notice npx tsx scripts/test-policy-notice.mts
 # The read models (scripts/test-read-models.mts, lib/views/README.md): members' Crystal Ball answers worked out by the worker and kept in
 # Postgres. Over 90 rounds of random changes a fresh answer is the live one byte for byte; a plan ending, an account closed, a company
 # taken out or renamed and a file deleted take effect on the very next answer, and Free never gets a locked company's name; a member's

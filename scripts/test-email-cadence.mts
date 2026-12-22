@@ -20,6 +20,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { POLICY_ON } from "./policyOn.mts";
 import { ID, PICKABLE, TOK, WORLD_UNSET, worldEnv, writeWorld, type Who } from "./homeLoopWorld.mts";
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -66,6 +67,8 @@ async function main() {
   const t = await import("../lib/table.ts");
   const G = await import("../lib/grow.ts");
   const { homeDay } = await import("../lib/dayList.ts");
+  const { cadenceLive } = await import("../lib/policy/core.ts");
+  const { growOf } = await import("../lib/growCore.ts");
   const { radarPrefs } = await import("../lib/radar/types.ts");
   const T = t.tableInternals;
   const S = async () => (await t.loadState()) as unknown as Any;
@@ -158,10 +161,12 @@ async function main() {
     check("off: Crystal Ball's default stays every morning, as today", radarPrefs({}).email === "daily" && radarPrefs({ radarEmail: "weekly" }).email === "weekly");
     const me = (await t.buildView(TOK.NEW)).me!;
     check("off: no new switch and no new words for a member", me.cadence === undefined && me.podPicks === undefined && me.inviteMonthly === undefined && me.radarEmail === "daily");
-    check("off: the old weekly email still runs", /if \(!digestOn\(\) \|\| cadenceOn\(\) \|\| digestRunning\) return 0/.test(read("lib/table.ts")) && /const email = !apart && emailOn && radarEmailDue/.test(read("lib/radar/index.ts")));
+    check("off: the old weekly email still runs", /if \(!digestOn\(\) \|\| cadenceLive\(await loadState\(\), [^;]*\) \|\| digestRunning\) return 0/.test(read("lib/table.ts")) && /const email = !apart && emailOn && radarEmailDue/.test(read("lib/radar/index.ts")));
   }
 
   process.env.RN_EMAIL_CADENCE = "1";
+  // The policy that says so has started (scripts/test-policy-notice.mts has what happens before).
+  await mutate((s) => void (growOf(s).policy = structuredClone(POLICY_ON)));
   /* ---------- 4. Crystal Ball ---------- */
   console.log("\n4. Crystal Ball");
   {
@@ -310,10 +315,12 @@ async function main() {
     // Every morning is the one choice the old Settings kept nothing for.
     await t.perform(TOK.DAY1, { type: "settings", radarEmail: "daily" } as never);
     await t.perform(TOK.NEW, { type: "settings", radarSlack: false } as never);
-    const p = (await S()).profiles;
-    check("picking every morning is kept now; turning Slack off alone picks nothing", radarPrefs(p[ID.DAY1]).email === "daily" && p[ID.DAY1].radarPicked === true && radarPrefs(p[ID.NEW]).email === "weekly" && !p[ID.NEW].radarPicked && !p[ID.NEW].radarEmail, [p[ID.DAY1], p[ID.NEW]]);
+    const st = await S();
+    const p = st.profiles;
+    const prefs = (id: string) => radarPrefs(p[id], cadenceLive(st as never, now));
+    check("picking every morning is kept now; turning Slack off alone picks nothing", prefs(ID.DAY1).email === "daily" && p[ID.DAY1].radarPicked === true && prefs(ID.NEW).email === "weekly" && !p[ID.NEW].radarPicked && !p[ID.NEW].radarEmail, [p[ID.DAY1], p[ID.NEW]]);
     delete process.env.RN_EMAIL_CADENCE;
-    check("and switched back off, both read every morning, as today", radarPrefs(p[ID.DAY1]).email === "daily" && radarPrefs(p[ID.NEW]).email === "daily");
+    check("and switched back off, both read every morning, as today", prefs(ID.DAY1).email === "daily" && prefs(ID.NEW).email === "daily");
     process.env.RN_EMAIL_CADENCE = "1";
   }
 
@@ -420,7 +427,7 @@ async function main() {
     const mondays = d.days.filter((x) => new Date(`${x.day}T00:00:00Z`).getUTCDay() === 1);
     check("the next 4 weeks, by day: counts only, nothing sent", plan.status === 200 && mails.length === 1 && d.looked > 3 && mondays.length >= 3 && mondays.every((x) => x.crystal > 0) && !/Loopmade|made|example|mem_/.test(raw), raw.slice(0, 700));
     check("it says how many members would meet the cap", typeof d.members.capped === "number" && d.days.every((x) => typeof x.capped === "number"));
-    check("a closed account's part goes with it", /g\.monthly, g\.sched, g\.tz\]/.test(read("lib/growCore.ts")));
+    check("a closed account's part goes with it", /g\.monthly, g\.sched, g\.tz, g\.policy\?\.to\]/.test(read("lib/growCore.ts")));
   }
 }
 

@@ -36,7 +36,6 @@
  * Every link opens that day's companies in the app (radarPath), each one a click from unlocked.
  */
 
-import { cadenceOn } from "../cadence/core";
 import type { RadarOutEntry, RadarOutRow } from "./out";
 import type { RadarTune } from "./tune";
 
@@ -226,10 +225,10 @@ export interface RadarPrefsStored {
   /** They picked how often the email comes, daily included (daily keeps no radarEmail). */
   radarPicked?: true;
 }
-/** The email's choice and whether Crystal Ball posts to Slack, as the profile says. */
-export function radarPrefs(p: RadarPrefsStored | undefined): { email: RadarEmail; slack: boolean } {
+/** The email's choice and whether Crystal Ball posts to Slack, as the profile says. `mondays`: the scheduled emails are live (lib/policy cadenceLive), so it is weekly until the member picks. */
+export function radarPrefs(p: RadarPrefsStored | undefined, mondays = false): { email: RadarEmail; slack: boolean } {
   if (p?.radarOff) return { email: "off", slack: false };
-  const email = p?.radarEmail && (RADAR_EVERY as readonly string[]).includes(p.radarEmail) ? p.radarEmail : p?.radarEmail === "off" ? "off" : cadenceOn() && !p?.radarPicked ? "weekly" : "daily";
+  const email = p?.radarEmail && (RADAR_EVERY as readonly string[]).includes(p.radarEmail) ? p.radarEmail : p?.radarEmail === "off" ? "off" : mondays && !p?.radarPicked ? "weekly" : "daily";
   return { email, slack: !p?.radarSlackOff };
 }
 

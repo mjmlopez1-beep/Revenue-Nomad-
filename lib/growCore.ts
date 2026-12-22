@@ -26,6 +26,7 @@
  *  member is connected with (buildMap). Real counts only.
  */
 
+import type { PolicyRun } from "./policy/core";
 import { mergePeople, rankCandidates, type Candidate, type SourcePerson } from "./growCandidates";
 import { LAYER_WORDS, type WarmLayer } from "./paths/types";
 import { isFresh, tieRank, type TieLabel } from "./paths/tieLabel";
@@ -171,6 +172,8 @@ export interface GrowState {
   sched?: Record<string, Sched[]>;
   /** Member id -> the time zone their browser last opened Merlin in, so the scheduled emails come in their own morning. Only while RN_EMAIL_CADENCE is on. */
   tz?: Record<string, string>;
+  /** The notice that the Privacy Policy changes (lib/policy, RN_POLICY_NOTICE): who was told, and the day the new version starts. */
+  policy?: PolicyRun;
 }
 export const emptyGrow = (): GrowState => ({ cap: {}, invites: [], pairs: [], noMail: [], noInvite: [], offer: {}, swept: {}, mapSeen: {} });
 export const growOf = (s: { grow?: GrowState }): GrowState => {
@@ -192,7 +195,7 @@ export function purgeGrow(g: GrowState | undefined, id: string): void {
   g.invites = (g.invites ?? []).filter((x) => x.by !== id);
   for (const x of g.invites) if (x.joined === id) delete x.joined;
   g.pairs = (g.pairs ?? []).filter((x) => x.a !== id && x.b !== id);
-  for (const r of [g.cap, g.offer, g.swept, g.mapSeen, g.monthly, g.sched, g.tz]) if (r) delete r[id];
+  for (const r of [g.cap, g.offer, g.swept, g.mapSeen, g.monthly, g.sched, g.tz, g.policy?.to]) if (r) delete r[id];
 }
 
 /* ---------- the cap ---------- */

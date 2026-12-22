@@ -43,6 +43,7 @@ import { emailEnabled, sendEmail } from "../email";
 import { emailLinker } from "../emailIn";
 import { logAlert, pushInbox } from "../inbox";
 import { publicBase } from "../links";
+import { policyLive } from "../policy/core";
 import type { MemberNetwork } from "../google/types";
 import { mailFor, mayNameGoogle, planFor, provenAddress, sendOne } from "../inviteMonthly";
 import { monthsOf } from "../inviteMonthlyCore";
@@ -59,19 +60,19 @@ const CAP_OF: Record<SchedKind, CapKind> = { crystal: "radar", weekly: "digest",
 
 /* ---------- the member's time zone ---------- */
 
-/** The time zone the member's browser says, kept when it changed. Nothing while the switch is off. */
-export async function keepTz(token: string | null, tz: string | null): Promise<void> {
+/** The time zone the member's browser says, kept when it changed. Nothing while the switch is off, or before the policy that says so is in effect. */
+export async function keepTz(token: string | null, tz: string | null, nowMs = Date.now()): Promise<void> {
   if (!cadenceOn() || !tzOk(tz)) return;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
-  if (!me || s.grow?.tz?.[me.id] === tz) return;
+  if (!me || !policyLive(s.grow, nowMs) || s.grow?.tz?.[me.id] === tz) return;
   await T.mutate((d) => void ((growOf(d).tz ??= {})[me.id] = tz));
 }
 const tzOf = (s: State, id: string) => (tzOk(s.grow?.tz?.[id]) ? s.grow!.tz![id] : DEFAULT_TZ);
 
 /* ---------- what a member gets ---------- */
 
-const everyOf = (s: State, id: string): Every | null => ((e) => (e === "off" ? null : e))(radarPrefs(s.profiles[id]).email);
+const everyOf = (s: State, id: string): Every | null => ((e) => (e === "off" ? null : e))(radarPrefs(s.profiles[id], true).email);
 /** They have been in a pod, now or before: the pod email is over for good. */
 export const podded = (s: State, id: string): boolean => (s.pods?.list ?? []).some((p) => p.members.some((m) => m.id === id) || (p.log ?? []).some((e) => e.who === id && (e.kind === "joined" || e.kind === "left" || e.kind === "removed")));
 /** The emails that are on for this member. */
@@ -153,7 +154,7 @@ export async function makeCrystal(seed: Seed, s: State, m: Member, base: string,
   };
   const ways = await companyRecords(token, day.picks.filter((p) => !p.co.locked).map((p) => p.co.id), { tz, nowMs, rows });
   const names = googleNames(s, m.id);
-  const may = mayNameGoogle(seed, s, m.id);
+  const may = mayNameGoogle(seed, s, m.id, nowMs);
   let google = false;
   /** The way in, as the company's page says it (lib/company/record.ts), without a name this email may not carry. */
   const wayLine = (w: DayWay | null | undefined): string | null => {
@@ -259,13 +260,14 @@ const empty = new Map<string, number>();
 let running = false;
 const breathe = () => new Promise<void>((r) => setImmediate(r));
 
-/** Every scheduled email due now, in each member's own time zone. Nothing unless RN_EMAIL_CADENCE=1. Returns how many went. */
+/** Every scheduled email due now, in each member's own time zone. Nothing unless RN_EMAIL_CADENCE=1 and the policy is in effect (lib/policy). Returns how many went. */
 export async function scheduledEmails(base: string, nowMs = Date.now()): Promise<number> {
   if (!cadenceOn() || !base || !emailEnabled() || running) return 0;
   running = true;
   let sent = 0;
   try {
     const [seed, s0] = await Promise.all([loadSeed(), loadState()]);
+    if (!policyLive(s0.grow, nowMs)) return 0;
     const idx = T.memberIndex(seed, s0);
     let lists: Lists | null = null;
     for (const m of idx.all) {
@@ -360,7 +362,7 @@ async function one(id: string, kind: SchedKind, slot: string, tz: string, base: 
       x.s = how;
       if (how === "sent") noted(d, id, kind, at, made.mail.subject, nowMs);
     },
-    ...(made.google ? { still: (sd: Seed, d: State) => mayNameGoogle(sd, d, id) } : {}),
+    ...(made.google ? { still: (sd: Seed, d: State) => mayNameGoogle(sd, d, id, nowMs) } : {}),
   });
   return ok ? "sent" : "not";
 }

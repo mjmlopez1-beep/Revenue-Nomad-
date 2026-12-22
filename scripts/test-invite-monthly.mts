@@ -21,6 +21,7 @@
  * 10. One tap stops it; the switch in Settings.
  * 11. The admin's own test and the dry run.
  */
+import { POLICY_ON } from "./policyOn.mts";
 import { spawn } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
@@ -231,6 +232,7 @@ async function main() {
   await mutate((s) => {
     const inv = (id: string, name: string, by: string, days: number, x: Any = {}) => ({ id, by, to: key(mailOf(name)), src: "contacts", at: new Date(WED - days * DAY).toISOString(), sent: at, path: "/", ...x });
     s.grow = {
+      policy: structuredClone(POLICY_ON), // members were told, and the policy that allows this email has started (lib/policy)
       cap: {}, pairs: [], noMail: [key(mailOf("Nora Nomail"))], noInvite: [], offer: {}, swept: {}, mapSeen: {},
       invites: [
         inv("i1", "Iris Invited", "mem_ivy", 80, { closed: at }), // 80 days ago, by this member
@@ -348,7 +350,7 @@ async function main() {
       await I.monthlyInvites(BASE, WED + 2 * DAY);
       const last = to("goo").at(-1)!;
       check("the next look describes them instead", mails.length === n + 1 && last.text.includes("fractional CFOs in your contacts") && !/Aldo|Zephyr/.test(last.raw), mails.length - n);
-      check("asked twice: when it is kept, and right before it goes", /still: \(sd: Seed, d: State\) => mayNameGoogle\(sd, d, id\)/.test(read("lib/inviteMonthly.ts")) && /if \(o\.still && !o\.still\(seed, d\)\) return "no"/.test(read("lib/cadence/send.ts")) && /const ok = !o\.still \|\| o\.still\(await loadSeed\(\), await loadState\(\)\)/.test(read("lib/cadence/send.ts")));
+      check("asked twice: when it is kept, and right before it goes", /still: \(sd: Seed, d: State\) => mayNameGoogle\(sd, d, id, nowMs\)/.test(read("lib/inviteMonthly.ts")) && /if \(o\.still && !o\.still\(seed, d\)\) return "no"/.test(read("lib/cadence/send.ts")) && /const ok = !o\.still \|\| o\.still\(await loadSeed\(\), await loadState\(\)\)/.test(read("lib/cadence/send.ts")));
       await mutate((s) => void (s.members.push({ id: "mem_raw", name: "Rory Rawmail", email: "rory@merlin-people.co", token: "tok-raw", at }), (s.network.mem_raw = google({ ...state0.network.mem_goo.con.loose[1] }))));
       check("never to an address nobody proved: described there", (await planOf("mem_raw")).list.every((x) => x.name === null) && (await planOf("mem_raw")).n === 1);
       await mutate((s) => void ((s.members = s.members.filter((m: Any) => m.id !== "mem_raw")), delete s.network.mem_raw));
@@ -514,7 +516,8 @@ async function main() {
     const held = rowOf({ ...mine, peerEmail: false })!;
     check("with all peer emails off it is off too, and says why", !held.on && !held.canSwitch && held.held === "Off with your peer emails");
     delete process.env.RN_INVITE_MONTHLY;
-    await mutate((s) => void (s.profiles.mem_one.goal = "x"));
+    // Nor in the week the policy notice points at it (lib/policy).
+    await mutate((s) => void ((s.profiles.mem_one.goal = "x"), delete s.grow.policy));
     check("while Merlin doesn't send it, a member sees no switch; an admin does", (await me("one")).inviteMonthly === undefined && !rowOf(await me("one")) && (await me("adm")).inviteMonthly === true);
   }
 

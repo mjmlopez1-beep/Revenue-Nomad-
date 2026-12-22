@@ -6,7 +6,7 @@
  * kit (docs/google-verification.md) quotes it. What the owner or a lawyer still has to check is in
  * that kit, never on this page. Plain words, short sentences.
  */
-import { ContactLine, LegalShell, PRIVACY_VERSION, type Part } from "../legal/LegalShell";
+import { ContactLine, LegalShell, PRIVACY_BEFORE, PRIVACY_VERSION, type Part, type Starts } from "../legal/LegalShell";
 import { NAME_HIDDEN, seatNameWho } from "@/lib/tableFields";
 
 /** Google's required sentence. Checked word for word by scripts/test-legal.mts. */
@@ -16,12 +16,13 @@ const LU_AFTER = ", including the Limited Use requirements.";
 export const LIMITED_USE = LU_BEFORE + LU_LINK + LU_AFTER;
 export const GOOGLE_POLICY_URL = "https://developers.google.com/terms/api-services-user-data-policy";
 
-const PROCESSORS: { who: string; gets: string }[] = [
+const PROCESSORS: { who: string; gets: string; /** How it ends from version 1.8 on. */ next?: string }[] = [
   { who: "Railway (hosting)", gets: "Runs Merlin's server and stores its data." },
   { who: "Backup storage", gets: "Copies of Merlin's data and of the files members upload, such as signed proposals, kept in a storage bucket Revenue Nomad controls, so Merlin can be restored if its server's disk is lost." },
   {
     who: "Resend (email)",
-    gets: "Each email Merlin sends: the address, the subject and the text. That covers sign-in links and codes, message notices, the weekly email, Crystal Ball emails, plan notices, proposal emails with the signed PDF attached, the reminders Merlin sends to the person who signs, and the alerts it sends the member who sent it, including names from your own contacts, in emails sent only to you.",
+    gets: "Each email Merlin sends: the address, the subject and the text. That covers sign-in links and codes, message notices, the weekly email, Crystal Ball emails, plan notices, proposal emails with the signed PDF attached, the reminders Merlin sends to the person who signs, and the alerts it sends the member who sent it.",
+    next: ", including names from your own contacts, in emails sent only to you.",
   },
   {
     who: "Stripe (payments)",
@@ -50,8 +51,32 @@ const PROCESSORS: { who: string; gets: string }[] = [
   },
 ];
 
-export function PrivacyView({ support, send = false }: { support: string | null; /** Approve and send is on (lib/send sendOn): the extra Google permission is listed. */ send?: boolean }) {
+/** What version 1.8 changes, in short: the page the notice's button opens (lib/policy/notice.ts). */
+const CHANGES = [
+  "If you connect Google, Merlin's emails to you can name people in your own contacts, such as fractionals you could invite. Those emails go only to you and never include a contact's email address. You can turn them off in Settings.",
+  "Resend, which delivers Merlin's emails, receives those emails, so it receives those names.",
+  "Merlin keeps the time zone your browser is in, so emails reach you at the right hour.",
+];
+
+/** `next`: version 1.8 (else 1.7). `live`: 1.8 is in effect. `starts`, `startsWords`: the day it starts, null while that isn't settled. */
+export function PrivacyView({ support, send = false, next = false, live = false, starts = null, startsWords = null, changes = false }: { support: string | null; /** Approve and send is on (lib/send sendOn): the extra Google permission is listed. */ send?: boolean; next?: boolean; live?: boolean; starts?: string | null; startsWords?: string | null; /** List what 1.8 changes, first. */ changes?: boolean }) {
+  const when: Starts = { day: starts, words: startsWords, live };
   const parts: Part[] = [
+    ...(next && changes
+      ? [
+          {
+            id: "changing",
+            title: live ? "What changed" : "What's changing",
+            body: (
+              <ul className="df-bullets">
+                {CHANGES.map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+              </ul>
+            ),
+          },
+        ]
+      : []),
     {
       id: "who",
       title: "Who we are",
@@ -76,7 +101,7 @@ export function PrivacyView({ support, send = false }: { support: string | null;
           <h3 className="df-h3">From you, when you are a member</h3>
           <ul className="df-bullets">
             <li>Your account: your email address, your name, and the sign-in links and codes Merlin emails you.</li>
-            <li>Your profile: your title, your function, your goal, the clients you serve and the kind of client you look for, your choices on emails and alerts, and the time zone your browser is in, so emails reach you at the right hour.</li>
+            <li>Your profile: your title, your function, your goal, the clients you serve and the kind of client you look for, {next ? "your choices on emails and alerts, and the time zone your browser is in, so emails reach you at the right hour" : "and your choices on emails and alerts"}.</li>
             <li>What you add to the exchange: facts about companies, seats, people and rates. These are your contributions. See &quot;What other members see&quot; below.</li>
             <li>Your messages to other members, and the reports you make about a message.</li>
             <li>Your pipeline: the companies you reached out to, its stages, your notes and follow-ups.</li>
@@ -283,7 +308,7 @@ export function PrivacyView({ support, send = false }: { support: string | null;
           <h3 className="df-h3">How Merlin uses it</h3>
           <p className="cl-p">
             Google data is used only to show you your own warm paths, meetings and pipeline: who you know at companies on Merlin, how recently you were in touch, meetings that
-            move your own pipeline, seats your calendar suggests you held (nothing is added unless you confirm it), and Crystal Ball ranked by the people you really know. Merlin&apos;s emails to you can name people in your own contacts too, such as fractionals you could invite.
+            move your own pipeline, seats your calendar suggests you held (nothing is added unless you confirm it), and Crystal Ball ranked by the people you really know.{next ? " Merlin's emails to you can name people in your own contacts too, such as fractionals you could invite." : ""}
           </p>
           <p className="cl-p">
             If you add Gmail, Merlin uses who each email was between and when for two things. Your pipeline: an email out to someone at a company moves that deal to Sent, a
@@ -329,12 +354,13 @@ export function PrivacyView({ support, send = false }: { support: string | null;
           </ul>
           <h3 className="df-h3">Transfers</h3>
           <p className="cl-p">
-            Merlin transfers Google data to no one, with three exceptions you control. The people you pick on Invite the fractionals you know get your invite by email
+            Merlin transfers Google data to no one, with {next ? "three" : "two"} exceptions you control. The people you pick on Invite the fractionals you know get your invite by email
             (see above). And if you add Merlin&apos;s connector to your own AI assistant and ask it about your
             network, Merlin answers with the companies you know people at, how warm each is and when you were last in touch. It never sends your contacts&apos; names or email
-            addresses that way. See <a href="#assistant">Your own AI assistant</a>. And if you connect Google, Merlin&apos;s emails to you can name people in your own contacts,
-            such as fractionals you could invite. Those emails go only to you, through Resend, Merlin&apos;s email provider. They never include a contact&apos;s email address. You
-            can turn them off in Settings.
+            addresses that way. See <a href="#assistant">Your own AI assistant</a>.
+            {next
+              ? " And if you connect Google, Merlin's emails to you can name people in your own contacts, such as fractionals you could invite. Those emails go only to you, through Resend, Merlin's email provider. They never include a contact's email address. You can turn them off in Settings."
+              : ""}
           </p>
           <h3 className="df-h3">Disconnecting</h3>
           <p className="cl-p">
@@ -381,7 +407,7 @@ export function PrivacyView({ support, send = false }: { support: string | null;
             {PROCESSORS.map((p) => (
               <li key={p.who}>
                 <h3 className="df-h3">{p.who}</h3>
-                <p>{p.gets}</p>
+                <p>{next && p.next ? p.gets.replace(/\.$/, "") + p.next : p.gets}</p>
               </li>
             ))}
           </ul>
@@ -508,7 +534,19 @@ export function PrivacyView({ support, send = false }: { support: string | null;
   return (
     <LegalShell
       title="Privacy Policy"
-      version={PRIVACY_VERSION}
+      version={next ? PRIVACY_VERSION : PRIVACY_BEFORE}
+      starts={next ? when : undefined}
+      note={
+        live ? null : next ? (
+          <>
+            This version isn&apos;t in effect yet. <a href="/privacy">Read today&apos;s policy</a>.
+          </>
+        ) : (
+          <>
+            {startsWords ? `A new version starts ${startsWords}.` : "A new version is coming."} <a href={`/privacy?v=${PRIVACY_VERSION}#changing`}>Read what&apos;s changing</a>.
+          </>
+        )
+      }
       intro={
         <p className="cl-p">
           The short version: Merlin never sells personal data, never uses data to train AI models, and never shows your Google data, your network or your pipeline to anyone
