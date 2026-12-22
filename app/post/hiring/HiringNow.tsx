@@ -797,7 +797,8 @@ export function HiringNow() {
           member={member}
           free={free}
           capped={proOpensUsed(me)}
-          draftWords={stepWords(openRec, openDeal) ?? "Draft outreach"}
+          // Named on the trial but not opened yet: the note about this role, never a second "Open the company".
+          draftWords={(openRec?.wayIn.kind === "locked" ? null : stepWords(openRec, openDeal)) ?? "Draft outreach"}
           onClose={() => (note || step || pass ? undefined : setOpen(null))}
           // Someone the member knows, an introducer, or a deal under way: the same step every page opens. Else the note about this role.
           onDraft={(rec, roleKey) => (openRec && (pastTarget(openDeal) || askedOf(openDeal) || ["know", "intro"].includes(openRec.wayIn.kind)) ? setStep(rec.id) : setNote({ rec, roleKey }))}

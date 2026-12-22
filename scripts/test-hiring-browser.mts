@@ -261,8 +261,9 @@ for (const width of [390, 1280]) {
       const dtext = await page.locator("[data-hire-drawer]").innerText();
       check(`${plan} ${tag}: the drawer's details arrive`, /Your ways in/.test(dtext) && /Hiring history/.test(dtext) && /Who decides/.test(dtext) && (await page.locator("[data-hire-drawer] .hn2-bonerows").count()) === 0);
       check(`${plan} ${tag}: the drawer never names LinkedIn`, !/linkedin/i.test(dtext));
+      // Changed (owner's experience audit, Dec 22, 2026): the first button is the one next step, naming who ("Write to Ivo").
       const btns = await page.locator("[data-hire-drawer] .hn2-d-acts button").allInnerTexts();
-      check(`${plan} ${tag}: the drawer's buttons`, wire?.co.locked ? JSON.stringify(btns) === JSON.stringify(["Open company", "Refer a peer"]) : JSON.stringify(btns) === JSON.stringify(["Draft outreach", "Open company", "Refer a peer"]), btns);
+      check(`${plan} ${tag}: the drawer's buttons`, wire?.co.locked ? JSON.stringify(btns) === JSON.stringify(["Open company", "Refer a peer"]) : /^(Draft outreach|(Write to|Ask) \S+)$/.test(btns[0] ?? "") && JSON.stringify(btns.slice(1)) === JSON.stringify(["Open company", "Refer a peer"]), btns);
       await noBanned(page, `${plan} ${tag} drawer`);
       await shot(page, `03-drawer-${plan}-${tag}`);
       if (plan === "pro" && width < 600) {
