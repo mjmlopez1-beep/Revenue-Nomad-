@@ -38,7 +38,7 @@ check("past set-up and step 4, a member starts Day 1 at Connect your network, st
 const newJ = journeySteps({ ...(base as object), started: { note: false, network: false, filesOn: true, emailOn: true } } as never);
 check("straight after Looks right, step 4 (Connect Slack) is next, 3 of 11 done", newJ.next?.key === "slack" && newJ.next.n === 4 && newJ.done === 3 && newJ.of === 11);
 check("the network step's payoff: the easiest warm ways into companies that fit, with their signals", /easiest warm ways into companies that fit you, with their signals/.test(step(j0, "network").gets));
-check("explore a company with a warm way in, move it to the pipeline, unlock its decision maker's email", /warm way into/.test(step(j0, "explore").label) && /target pipeline/.test(step(j0, "pipeline").label) && /decision maker's email/.test(step(did({ plan: { tier: "pro" } }), "unlock").label));
+check("explore a company with a warm way in, move it to the pipeline, unlock its decision maker's email", /warm way into/.test(step(j0, "explore").label) && /to your targets/.test(step(j0, "pipeline").label) && /decision maker's email/.test(step(did({ plan: { tier: "pro" } }), "unlock").label));
 check("no ideal client step and no stage eyebrows (set-up and Crystal Ball ask for the ideal client)", !j0.steps.some((s) => (s.key as string) === "icp" || "stage" in s));
 const paidJ = did({ plan: { tier: "pro" } });
 const freeJ = did({ plan: { tier: "free" } });
