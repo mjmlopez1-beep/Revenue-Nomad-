@@ -15,7 +15,8 @@
  * it runs and stops when it would spend more than it was quoted (app/post/workbench/run.ts), so a
  * run never spends more than the member agreed to.
  */
-import { ActionError, balance, loadState, memberForToken, perform, type Action } from "./table";
+import { ActionError, loadState, memberForToken, perform, type Action } from "./table";
+import { ask } from "./data/ask";
 import type { Entity } from "./tableFields";
 import type { UnlockQuote } from "./tableTypes";
 import { UNLOCK_BATCH, UNLOCK_QUOTE_MAX, batchesOf } from "./unlockBatch";
@@ -61,7 +62,7 @@ export async function quoteUnlock(token: string | null, raw: unknown, opts: { as
   const member = await memberForToken(token);
   if (!member) return null;
   const items = cleanItems(raw);
-  const credits = Math.max(0, balance(await loadState(), member.id));
+  const credits = Math.max(0, (await ask("credits", { memberId: member.id }, await loadState())).balance);
   const batches: { n: number; cost: number }[] = [];
   let fits = 0;
   let cost = 0;

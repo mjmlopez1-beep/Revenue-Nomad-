@@ -1,9 +1,12 @@
 /**
  * The Postgres mirror (phase A, lib/db/README.md), admins only. Counts and collection names only: never a record.
  *
- * GET                     the mirror's state: on or off, caught up or not, rows, failures, write and diff times, the last match check
+ * GET                     the mirror's state: on or off, caught up or not, rows, failures, write and diff times, the last match check;
+ *                         with RN_DB_FEED the commit version and the one Postgres holds; with RN_DB_READS each question's counts (lib/data/ask.ts)
  * POST { op: "check" }    run the match check now (after the mirror has caught up) and answer with its result
  * POST { op: "resync" }   a full resync now, then the match check
+ *
+ * POST { op: "confirm", rows: N }   the guard refuses to delete N rows (GET `refusing`, lib/db/guard.ts): delete them, on purpose
  *
  * With the mirror off (RN_DB_MIRROR unset or no DATABASE_URL) it answers { on: false } and touches nothing.
  */
@@ -12,6 +15,7 @@ import { guarded } from "@/lib/apiGuard";
 import { limited } from "@/lib/rateLimit";
 import { isAdmin, memberForToken } from "@/lib/table";
 import { mirrorModule } from "@/lib/db/hook";
+import { readsStatus } from "@/lib/data/ask";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -36,22 +40,24 @@ export const GET = guarded(async (req: NextRequest) => {
   if (a instanceof Response) return a;
   if (limited(`dbmirror:${a.token}`, 240, 60 * 60_000)) return fail("That's 240 in an hour, which is the limit. Try again later.", 429);
   const m = await mirrorModule();
-  return NextResponse.json(m ? m.mirrorStatus() : { on: false }, { headers: NO_STORE });
+  const reads = readsStatus();
+  return NextResponse.json(m ? { ...m.mirrorStatus(), ...(reads.on ? { reads } : {}) } : { on: false }, { headers: NO_STORE });
 });
 
 export const POST = guarded(async (req: NextRequest) => {
   const a = await admin(req);
   if (a instanceof Response) return a;
   if (limited(`dbmirror-run:${a.token}`, 60, 60 * 60_000)) return fail("That's 60 in an hour, which is the limit. Try again later.", 429);
-  const body = (await req.json().catch(() => null)) as { op?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { op?: unknown; rows?: unknown } | null;
   const op = body?.op;
-  if (op !== "check" && op !== "resync") return fail('Send { "op": "check" } or { "op": "resync" }.');
+  if (op !== "check" && op !== "resync" && op !== "confirm") return fail('Send { "op": "check" }, { "op": "resync" } or { "op": "confirm", "rows": N }.');
   const m = await mirrorModule();
   if (!m) return NextResponse.json({ on: false }, { headers: NO_STORE });
   try {
-    const result = op === "check" ? await m.checkNow() : await m.resyncNow();
+    const result = op === "check" ? await m.checkNow() : op === "confirm" ? await m.confirmHold(body?.rows) : await m.resyncNow();
     return NextResponse.json({ on: true, result, status: m.mirrorStatus() }, { headers: NO_STORE });
   } catch (e) {
+    if (e instanceof m.Held) return NextResponse.json({ on: true, error: e.message, status: m.mirrorStatus() }, { status: 409, headers: NO_STORE });
     return NextResponse.json({ on: true, error: e instanceof Error && e.message.startsWith("The mirror") ? e.message : "The check could not run: Postgres did not answer.", status: m.mirrorStatus() }, { status: 503, headers: NO_STORE });
   }
 });
