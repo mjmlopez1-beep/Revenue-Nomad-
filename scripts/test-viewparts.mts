@@ -381,8 +381,10 @@ async function main() {
     const tok = toks[rnd(toks.length)];
     const at = rnd(N);
     const kind = rnd(10);
-    // A fact (1, 5) or a person (8) of the admin's own at c_p26 would open it to them, by rule, and a check below needs it locked. All else goes there too.
-    const c = `c_p${at === 26 && tok === TOK.adm && [1, 5, 8].includes(kind) ? 27 : at}`;
+    // A fact (1, 5) or a person (8) of the admin's own at c_p26, or a seat there they paid to see (6), opens it to them, by rule, and a check
+    // below needs it locked. All else they do goes there too.
+    const spare = (n: number) => (n === 26 && tok === TOK.adm && [1, 5, 6, 8].includes(kind) ? 27 : n);
+    const c = `c_p${spare(at)}`;
     const ok =
       kind === 0 ? await tried(tok, { type: "unlock", entity: "company", id: pub(c), field: "identity" })
       : kind === 1 ? await tried(tok, { type: "fill", entity: "company", id: pub(c), field: "ownership", value: OWN[rnd(3)] })
@@ -390,7 +392,7 @@ async function main() {
       : kind === 3 ? await tried(tok, { type: "verify", entity: "company", id: pub(c), field: rnd(2) ? "industry" : "ownership" })
       : kind === 4 ? await tried(tok, { type: "report", entity: "company", id: pub(c), field: rnd(2) ? "industry" : "ownership" })
       : kind === 5 ? await tried(tok, { type: "fill", entity: "company", id: pub(c), field: "employees", value: "51–200" })
-      : kind === 6 ? await tried(tok, { type: "unlock", entity: "engagement", id: pub(`e_p${rnd(N)}`), field: rnd(2) ? "rate" : "operator" })
+      : kind === 6 ? await tried(tok, { type: "unlock", entity: "engagement", id: pub(`e_p${spare(rnd(N))}`), field: rnd(2) ? "rate" : "operator" })
       : kind === 7 ? (await saveAbout([rnd(N), rnd(N)], i), true)
       : kind === 8 ? await tried(tok, { type: "addPerson", companyId: pub(c), person: { name: `Ann Partsq${String.fromCharCode(97 + (i % 26))}`, title: "VP Sales" } })
       : (await mutate((s) => void (((s.schedule ??= {}) as Record<string, unknown>).partsNote = i)), true);
