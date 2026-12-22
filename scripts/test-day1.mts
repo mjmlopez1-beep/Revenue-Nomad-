@@ -339,7 +339,7 @@ async function main() {
     check("no AI or tool words on these screens", !/\b(AI|LLM|GPT|machine learning)\b/.test(day1 + ik));
     check("LinkedIn is never named as a source on Day 1's pages", !/LinkedIn/.test(day1));
     // Changed (the daily loop, owner Dec 21, 2026): step 3 is the path's own step on the first screens (homePlan.ts); the pod card waits under the loop.
-    check("Home keeps the pod card, and the path holds step 3", /<PodCard unless=/.test(read("app/post/ui3/Home.tsx")) && /<JourneyPanel why=/.test(read("app/post/ui3/Home.tsx")));
+    check("Home keeps the pod card, and the path holds step 3", /<PodCard unless=/.test(read("app/post/ui3/Home.tsx")) && /<JourneyPanel \/>/.test(read("app/post/ui3/Home.tsx")) && /<JourneyPanel all why=/.test(read("app/post/ui3/Journey.tsx")));
     check("the company page carries steps 4 to 7, then says what changed on Day 1", /day1DoneFor\(c, id, deal\)/.test(read("app/post/ui3/Company.tsx")) && /<Day1Done /.test(read("app/post/ui3/Company.tsx")));
     check("headlines name the subject (never a bare It or This)", !/[>"`]\s*(It|This) (is|has|needs)\b/.test(day1));
   }
