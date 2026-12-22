@@ -480,6 +480,26 @@ export function auditProposal(infos: CoInfo[], me: Me, a: AuditInput = {}, p: Au
   return { fn, fnFrom, title, clients, chips: kept, before, linkOk, empty: !clients.length, prefs };
 }
 
+/**
+ * Use my profile (lib/rnlink, RN_RN_ONE): the same proposal with no review screen. The ideal client is what the member set
+ * themselves, then what their Revenue Nomad profile states; only a part neither gives is learned from their clients or the
+ * usual one, as the review would propose it. Only their own seats count as clients: a seat under their name they haven't
+ * answered for stays asked on Home.
+ */
+export function oneProposal(infos: CoInfo[], me: Me, given: { fn: string | null; country: string | null; icp: Partial<Record<IcpKey, string[]>> }): { pr: Proposal; picks: AuditPicks } {
+  const icp: Icp = { industries: [], employees: [], revenue: [], countries: [] };
+  for (const k of ICP_KEYS) {
+    const v = me.icp?.[k]?.length ? me.icp[k]! : (given.icp[k] ?? []);
+    if (v.length) icp[k] = [...v];
+  }
+  const input: AuditInput = { fn: given.fn, roles: [], named: [], country: given.country, drafted: { icp, clientCount: null, looking: null }, draftWhy: "From Revenue Nomad" };
+  const sel = Object.fromEntries(auditProposal(infos, me, input).clients.filter((c) => c.kind !== "yours").map((c) => [c.key, false]));
+  const all = auditProposal(infos, me, input, { sel });
+  const chipsOff = all.chips.filter((c) => icp[c.k]?.length && !icp[c.k]!.includes(c.v)).map(chipKey);
+  const picks: AuditPicks = { sel, chipsOff };
+  return { pr: auditProposal(infos, me, input, picks), picks };
+}
+
 /** The ideal client the chips spell: what fit and the first view read. Null when there are none. */
 export function icpOfChips(chips: IcpChip[]): Icp | null {
   const icp: Icp = { industries: [], employees: [], revenue: [], countries: [] };

@@ -2,16 +2,18 @@
  * The Revenue Nomad link (lib/rnlink): what Merlin keeps from a member's own Revenue Nomad operator profile, and the review
  * a member taps through before anything is saved. Pure and shared by the server and the page (no Node imports, no key).
  *
- *   readLookup     the Operator Lookup API's 200 answer, cut down to what the review uses (never the name, the location,
- *                  fit tags, results, work samples, portfolio or reviews), with null fields and empty arrays handled.
+ *   readLookup     the Operator Lookup API's 200 answer, cut down to what Merlin uses (never the name, the location, the
+ *                  availability, fit tags, work samples, portfolio or reviews), with null fields and empty arrays handled.
+ *                  With `one` (RN_RN_ONE, the one-tap set-up) it also keeps each engagement's results and the ideal client.
  *   planReview     the rows of the review: each engagement as a seat of the member's own (an anonymous one skipped and
  *                  counted; one the member already has, same company and overlapping months, never added twice), then
- *                  the function, the industries, the hourly rate, the availability, the one line and the badge. Every row
+ *                  the function, the industries, the hourly rate, the one line and the badge. Every row
  *                  is on by default except one that is ambiguous (a guess, or one that would replace what they wrote).
  *
  * Words a member reads live here too (RN_WORDS), so the copy checks read them.
  */
-import { FUNCTIONS, functionOf } from "../tableFields";
+import { badgeOf, type RnBadgeOf } from "./badge";
+import { FUNCTIONS, RN_EMPLOYEES, RN_REVENUE, functionOf } from "../tableFields";
 import { industryOf } from "../industryMap";
 
 /** One engagement as Merlin keeps it: the client, the title, months (YYYY-MM), current, and whether the company was withheld. */
@@ -22,21 +24,27 @@ export interface RnEngagement {
   end: string | null;
   current: boolean;
   anon: boolean;
+  /** What changed there, in their words (the one-tap set-up only): their own drafts in Evidence Bank. */
+  results?: string[];
+}
+/** The ideal client Revenue Nomad states, as Merlin's own pick lists say it. Only the parts Merlin has. */
+export interface RnIcp {
+  industries: string[];
+  employees: string[];
+  revenue: string[];
+  motion: string[];
 }
 export interface RnData {
   roleCategory: string | null;
   headline: string | null;
   industries: string[];
   rate: { amount: number; currency: string } | null;
-  availability: {
-    status: string | null;
-    from: string | null;
-    hours: number | null;
-  } | null;
   /** Score and badge together, as Revenue Nomad returns them; null when either is null. */
   reputation: { score: number; badge: string } | null;
   profileUrl: string | null;
   engagements: RnEngagement[];
+  /** The one-tap set-up only (RN_RN_ONE). */
+  icp?: RnIcp;
 }
 
 const str = (v: unknown, max = 200): string | null => {
@@ -71,8 +79,65 @@ export const rnProfileUrl = (v: unknown): string | null => {
   }
 };
 
+/* ---------- the ideal client: Revenue Nomad's stored codes as Merlin's lists ---------- */
+
+const words = (v: unknown): string[] =>
+  (Array.isArray(v) ? v : [])
+    .slice(0, 40)
+    .map((x) => str(typeof x === "string" ? x : (x as { slug?: unknown; name?: unknown })?.slug ?? (x as { name?: unknown })?.name, 60))
+    .filter((x): x is string => !!x)
+    .map((x) => x.toLowerCase().replace(/[$,]/g, "").replace(/[\s\u2013-]+/g, "_"));
+/** "51_200", "5m_20m", "1000_plus", "under_1m": the range a code names, or null. */
+function rangeOf(code: string): [number, number] | null {
+  const num = (d: string, u = "") => Number(d) * (u === "b" ? 1e9 : u === "m" ? 1e6 : u === "k" ? 1e3 : 1);
+  let m = /^(?:under|less_than|lt|up_to|below)_(\d+(?:\.\d+)?)([kmb])?$/.exec(code);
+  if (m) return [0, num(m[1], m[2])];
+  m = /^(?:over|more_than|gt|above)_(\d+(?:\.\d+)?)([kmb])?$/.exec(code) ?? /^(\d+(?:\.\d+)?)([kmb])?(?:_plus|_?\+|_and_up|_or_more)$/.exec(code);
+  if (m) return [num(m[1], m[2]), Infinity];
+  m = /^(\d+(?:\.\d+)?)([kmb])?(?:_to)?_(\d+(?:\.\d+)?)([kmb])?$/.exec(code);
+  if (!m) return null;
+  const a = num(m[1], m[2] ?? m[4]);
+  const b = num(m[3], m[4]);
+  return b > a ? [a, b] : null;
+}
+const EMPLOYEE_BANDS: [number, number][] = [[1, 10], [11, 50], [51, 200], [201, 500], [501, 1000], [1001, Infinity]];
+const REVENUE_BANDS: [number, number][] = [[0, 0], [0, 1e6], [1e6, 5e6], [5e6, 20e6], [20e6, 50e6], [50e6, Infinity]];
+/** Every band of Merlin's the range covers part of (a shared edge alone is not a part). */
+const bandsIn = (list: readonly string[], bands: [number, number][], r: [number, number]) =>
+  list.filter((_, i) => Math.max(bands[i][0], r[0]) < Math.min(bands[i][1], r[1]));
+/** How they sell, where Merlin has the same thing (lib/tableFields.ts RN_MOTIONS and "Sales-led"). Anything else is dropped. */
+const MOTION_OF: Record<string, string> = {
+  sales_led: "Sales-led",
+  product_led: "PLG",
+  product_led_growth: "PLG",
+  plg: "PLG",
+  product_led_sales: "PLG to sales",
+  inside_sales: "Inside sales",
+  enterprise_sales: "Enterprise sales",
+  channel: "Channel",
+  channel_led: "Channel",
+  channel_partner: "Channel",
+  partner_led: "Channel",
+};
+/** The ideal client a profile states. A code Merlin has no value for is left out, never guessed. */
+export function icpOfProfile(p: Record<string, unknown>, industries: string[]): RnIcp {
+  const uniq = (x: string[]) => [...new Set(x)];
+  return {
+    industries: uniq(industries.map((x) => industryOf(x)).filter((x): x is string => !!x)).slice(0, 10),
+    employees: uniq(words(p.employee_count_ranges).flatMap((c) => ((r) => (r ? bandsIn(RN_EMPLOYEES, EMPLOYEE_BANDS, r) : []))(rangeOf(c)))),
+    revenue: uniq(words(p.revenue_size_ranges).flatMap((c) => (/^pre_?revenue$/.test(c) ? [RN_REVENUE[0]] : ((r) => (r ? bandsIn(RN_REVENUE, REVENUE_BANDS, r) : []))(rangeOf(c))))),
+    motion: uniq(words(p.go_to_market_types).map((c) => MOTION_OF[c]).filter((x): x is string => !!x)),
+  };
+}
+/** Results an engagement names, as short plain lines. */
+const resultsOf = (v: unknown): string[] =>
+  (Array.isArray(v) ? v : [])
+    .map((x) => str(typeof x === "string" ? x : (x as { text?: unknown })?.text, 300))
+    .filter((x): x is string => !!x)
+    .slice(0, 10);
+
 /** The lookup's 200 answer as Merlin keeps it, or null when it isn't a found operator. */
-export function readLookup(raw: unknown): RnData | null {
+export function readLookup(raw: unknown, one = false): RnData | null {
   if (!raw || typeof raw !== "object") return null;
   const j = raw as Record<string, unknown>;
   if (j.found !== true) return null;
@@ -84,10 +149,6 @@ export function readLookup(raw: unknown): RnData | null {
     | null
     | undefined;
   const amount = Number(rate?.amount);
-  const av = p.availability as
-    | { status?: unknown; available_from?: unknown; hours_per_week?: unknown }
-    | null
-    | undefined;
   const rep = p.reputation_index as
     | { score?: unknown; badge?: unknown }
     | null
@@ -97,36 +158,21 @@ export function readLookup(raw: unknown): RnData | null {
       ? rep.score
       : null;
   const badge = str(rep?.badge, 40);
-  const hours = Number(av?.hours_per_week);
   const engs = Array.isArray(j.engagements) ? j.engagements : [];
+  const industries = (Array.isArray(p.industries) ? p.industries : [])
+    .map((x) => str((x as { name?: unknown })?.name, 80))
+    .filter((x): x is string => !!x)
+    .slice(0, 20);
   return {
     roleCategory: str(p.role_category, 60),
     headline: str(p.headline, 300),
-    industries: (Array.isArray(p.industries) ? p.industries : [])
-      .map((x) => str((x as { name?: unknown })?.name, 80))
-      .filter((x): x is string => !!x)
-      .slice(0, 20),
+    industries,
+    ...(one ? { icp: icpOfProfile(p, industries) } : {}),
     rate:
       rate && Number.isFinite(amount) && amount > 0 && amount < 100_000
         ? {
             amount: Math.round(amount),
             currency: str(rate.currency, 6)?.toUpperCase() ?? "USD",
-          }
-        : null,
-    availability:
-      av &&
-      (str(av.status) ||
-        month(av.available_from) ||
-        (Number.isFinite(hours) && hours > 0))
-        ? {
-            status: str(av.status, 40),
-            from: /^\d{4}-\d{2}-\d{2}/.test(String(av.available_from ?? ""))
-              ? String(av.available_from).slice(0, 10)
-              : null,
-            hours:
-              Number.isFinite(hours) && hours > 0 && hours <= 80
-                ? Math.round(hours)
-                : null,
           }
         : null,
     reputation: score !== null && badge ? { score, badge } : null,
@@ -138,7 +184,9 @@ export function readLookup(raw: unknown): RnData | null {
       >;
       const company = str(x.company, 120);
       const current = x.is_current === true;
+      const results = one ? resultsOf(x.results) : [];
       return {
+        ...(results.length && company && !WITHHELD.test(company) ? { results } : {}),
         company: company && !WITHHELD.test(company) ? company : null,
         role: str(x.role, 120),
         start: month(x.start_date),
@@ -221,24 +269,6 @@ export function monthsOverlap(
   return a.start <= bEnd && b.start <= aEnd;
 }
 
-export const AVAILABILITY_WORDS: Record<string, string> = {
-  available_now: "Available now",
-  available_soon: "Available soon",
-  open_to_offers: "Open to offers",
-  limited: "Limited availability",
-  not_available: "Not available",
-  unavailable: "Not available",
-};
-export function availabilityWords(a: RnData["availability"]): string | null {
-  if (!a) return null;
-  const st = a.status
-    ? (AVAILABILITY_WORDS[a.status] ??
-      a.status.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()))
-    : null;
-  const from = a.from ? `from ${monthName(a.from.slice(0, 7))}` : null;
-  const hrs = a.hours ? `${a.hours} hours a week` : null;
-  return [st, from, hrs].filter(Boolean).join(", ") || null;
-}
 const MONTHS = [
   "Jan",
   "Feb",
@@ -284,7 +314,6 @@ export interface HaveNow {
   headline: string | null;
   /** What linking kept before (the words the review shows), so a row already added never asks again. */
   rate?: string | null;
-  availability?: string | null;
   badge?: string | null;
 }
 
@@ -292,7 +321,6 @@ export type RowKey =
   | "fn"
   | "industries"
   | "rate"
-  | "availability"
   | "headline"
   | "badge";
 export interface SeatRow {
@@ -394,14 +422,6 @@ export function planReview(
       value: rw,
       on: true,
     });
-  const aw = availabilityWords(d.availability);
-  if (aw && aw !== have.availability)
-    facts.push({
-      key: "availability",
-      label: "Your availability",
-      value: aw,
-      on: true,
-    });
   const line =
     d.headline && !headlineRefused(d.headline)
       ? d.headline.slice(0, 120)
@@ -437,6 +457,8 @@ export const headlineRefused = (v: string) =>
 
 /** State.rnlink[memberId]: the member's last lookup (kept 7 days, not found too) and what they added from it. */
 export interface RnLinkRec {
+  /** 2: looked up with the one-tap set-up on (its results and ideal client kept, and "none" only from a true not found). */
+  v?: 2;
   /** When Merlin last looked their email up (ISO). */
   at: string;
   found: boolean;
@@ -451,11 +473,26 @@ export interface RnLinkRec {
   /** What they chose to keep for themselves alone: the words, the badge and its link. */
   kept?: {
     rate?: string;
-    availability?: string;
     badge?: string;
     score?: number;
     url?: string | null;
   };
+  /** Use my profile (the one-tap set-up): when, and what it added in all, for the summary. */
+  one?: { at: string; clients: number; results: number };
+  /**
+   * Their badge shows on their card, to other members. Set only by Use my profile (its summary says "Shows on your card")
+   * or by the member in Settings. Absent for everyone who linked before it: they were told only they see it.
+   */
+  cardBadge?: boolean;
+}
+
+/** What Use my profile would bring in, for "Welcome, Sam." and the set-up behind it. The member's own only. */
+export interface RnOne {
+  clients: number;
+  rate: string | null;
+  /** Their badge, level and score together: said before the tap, for the tap puts it on their card. */
+  badge: RnBadgeOf | null;
+  icp: RnIcp;
 }
 
 /** What the page reads from GET /api/rnlink. Only ever the signed-in member's own. */
@@ -474,8 +511,15 @@ export interface RnLinkWire {
   badge?: { badge: string; url: string | null } | null;
   /** The review, while there is something new to add. */
   review?: Review | null;
-  /** What linking kept for them alone (shown behind How this works): their rate and availability. */
-  kept?: { rate: string | null; availability: string | null } | null;
+  /** What linking kept for them alone (shown behind How this works): their rate. */
+  kept?: { rate: string | null } | null;
+  /** The one-tap set-up (RN_RN_ONE): what the profile holds, while found. */
+  one?: RnOne | null;
+  /** Whose answer this is (Me.id): a page open as another member never shows it. */
+  who?: string;
+  /** Their badge, level and score (RN_RN_ONE), and whether it shows on their card. Absent with no badge: nothing to turn on. */
+  seal?: RnBadgeOf;
+  cardBadge?: boolean;
 }
 
 /**
@@ -502,7 +546,7 @@ export const RN_WORDS = {
   about: "About you",
   dupe: "Already in your seats",
   nothing: "Your Revenue Nomad profile is all on Merlin.",
-  how: "Merlin looks up your sign-in email on Revenue Nomad. Nothing is saved until you tap Add to Merlin. Your rate, availability and badge show only to you.",
+  how: "Merlin looks up your sign-in email on Revenue Nomad. Nothing is saved until you tap Add to Merlin. Your rate and badge show only to you.",
 } as const;
 
 /** "4 past engagements are ready to add." The card's one line, 12 words or fewer. The badge is never named here. */
@@ -523,4 +567,82 @@ export function doneLine(seats: number, facts: number): string {
   return a || b
     ? `Added ${[a, b].filter(Boolean).join(" and ")} from Revenue Nomad.`
     : "Nothing new to add from Revenue Nomad.";
+}
+
+/* ---------- one system with Revenue Nomad (RN_RN_ONE) ---------- */
+
+/** Where a member creates a Revenue Nomad profile, in a new tab (owner, 2026-12-22). A new profile answers the lookup only once it is verified, published and searchable, under the same email. */
+export const RN_CREATE_URL = "https://www.revenuenomad.com/signup";
+/** The industries, sizes, revenue and motion of an ideal client, any of them set. */
+export const rnIcpAny = (x: RnIcp | null | undefined) => !!x && [x.industries, x.employees, x.revenue, x.motion].some((l) => l.length);
+
+export const RN_ONE = {
+  use: "Use my profile",
+  using: "Setting you up",
+  hand: "Set up by hand",
+  tile: "Merlin found your profile. One tap sets you up.",
+  ask: "What do you do as a fractional?",
+  ready: "Your Merlin is ready.",
+  change: "Change something",
+  go: "Show me companies",
+  clients: "Each one opens warm paths",
+  ideal: "Your ideal client",
+  rate: "Only you see your rate",
+  badgeSub: "Shows on your card",
+  fn: "Your function",
+  results: "Drafts in your Evidence Bank",
+  how: "Merlin adds your past clients, results, ideal client, one line and hourly rate from Revenue Nomad. Only you see your rate and results. Your past clients and one line show on your card.",
+  privateHow: "Merlin looks up your sign-in email on Revenue Nomad. Nothing is saved until you tap Add to Merlin. Your rate shows only to you. Your badge and its score show on your card only while the switch is on.",
+  open: "Open my profile",
+  switch: "Show my badge and score on my card",
+  noneHead: "Create your Revenue Nomad profile",
+  noneLine: "Merlin found no Revenue Nomad profile for your email.",
+  noneGo: "Create my profile",
+  noneHow: "Sign up with the same email you use on Merlin. Once your profile is verified, published and searchable on Revenue Nomad, Check again in Settings finds it. That can take time.",
+  stillNone: "Merlin found no Revenue Nomad profile yet.",
+  dismiss: "Not now",
+} as const;
+export const helloWords = (first: string) => `Welcome, ${first}. Your Revenue Nomad profile is here.`;
+export const clientsWords = (n: number) => `${n} past ${n === 1 ? "client" : "clients"}`;
+export const resultsWords = (n: number) => `${n} ${n === 1 ? "result" : "results"}`;
+/** Behind How this works on the first screen, only while there is a badge: what the tap shows to others, before the tap. */
+export const badgeHow = (b: RnBadgeOf) => `Your ${b.level} badge and its score, ${b.score}, show there too. Settings turns them off.`;
+export const badgeWords = (b: RnBadgeOf) => `Your ${b.level} badge, ${b.score}`;
+/** "4 past clients, your rate, ideal client and Elite badge, 85": only what the profile really holds. Null when it holds none of them. */
+export function helloLine(o: RnOne): string | null {
+  const own = [o.rate ? "rate" : "", rnIcpAny(o.icp) ? "ideal client" : "", o.badge ? `${o.badge.level} badge, ${o.badge.score}` : ""].filter(Boolean);
+  if (own.length) own[0] = `your ${own[0]}`;
+  const parts = [o.clients ? `${o.clients} past ${o.clients === 1 ? "client" : "clients"}` : "", ...own].filter(Boolean);
+  if (!parts.length) return null;
+  const t = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+  return t.replace(/^./, (c) => c.toUpperCase());
+}
+
+const DAY_MS = 86_400_000;
+/** Me.rnOne: `fast` they came in by Use my profile; `none` a true "no profile", for the one prompt to create one: never on day one, during set-up, or after they closed it. */
+export function rnOneMe(rec: RnLinkRec | undefined, joinedAt: string | null | undefined, setUp: boolean, nowMs: number): { fast?: true; none?: true } {
+  const day2 = !!joinedAt && nowMs - Date.parse(joinedAt) >= DAY_MS;
+  return {
+    ...(rec?.one ? { fast: true as const } : {}),
+    ...(setUp && day2 && rec?.v === 2 && !rec.found && !rec.imported && !rec.dismissed ? { none: true as const } : {}),
+  };
+}
+/** The badge on their card, as other members see it: linked, still found on Revenue Nomad, and switched on by them. */
+export const cardBadgeOf = (rec: RnLinkRec | undefined): RnBadgeOf | null => (rec?.found && rec.imported && rec.cardBadge === true ? badgeOf(rec.kept?.badge, rec.kept?.score) : null);
+
+/** The answer to Use my profile (lib/rnlink rnUse). */
+export interface UseResult {
+  ok: boolean;
+  /** Seats added now: the page waits for its table to hold them. */
+  ids: string[];
+  notes: string[];
+  /** What the tap added in all (a second tap after a dropped connection keeps the first one's count). */
+  clients: number;
+  rate: string | null;
+  /** The badge, only when it now shows on their card. */
+  badge: RnBadgeOf | null;
+  icp: RnOne["icp"];
+  /** Their function after the tap, and whether their one line went on their card with it. */
+  fn: string | null;
+  line: boolean;
 }

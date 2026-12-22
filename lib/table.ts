@@ -226,7 +226,8 @@ import { sameBytes } from "./viewBytes";
 import { deriveRec } from "./viewWire";
 import { keepsakesOn, ownShelf, seeKeepsakes, type KeepsakesState, type RepRec } from "./keepsakes/compute";
 import { parseOperatorId, repSyncOn } from "./keepsakes/reputation";
-import { rnLinkOn } from "./rnlink/client";
+import { rnLinkOn, rnOneOn } from "./rnlink/client";
+import { rnOneMe } from "./rnlink/model";
 setPipelineHook(proposalToPipeline);
 export type { Action, ActionResult, View } from "./tableTypes";
 
@@ -8958,6 +8959,8 @@ async function fullView(
       ...(keepsakesOn() ? { keepsakes: ownShelf(s.keepsakes?.m[me.id], repSyncOn() ? s.reputation?.[me.id] : undefined, { since: s.keepsakes?.since, rnOperator: repSyncOn() ? (prof.rnOperator ?? null) : null, link: repSyncOn() }) } : {}),
       // The Revenue Nomad link is on (lib/rnlink, RN_PLATFORM and the key): the set-up and Settings cards ask for it.
       ...(rnLinkOn() ? { rnLink: true as const } : {}),
+      // One system with Revenue Nomad (RN_RN_ONE): always sent while it is on, so a change clears it.
+      ...(rnOneOn() ? { rnOne: rnOneMe(s.rnlink?.[me.id], joinedMe ? joinedMe.at : "2000-01-01", !!prof.onboarded && !prof.setupLater, nowMs) } : {}),
       leads: !prof.leadsOff,
       // "Sent with Merlin" on what they send clients: on unless a Close member turned it off (sentWithShown).
       sentWith: sentWithShown(s, me.id, nowMs),
@@ -12542,7 +12545,9 @@ export async function perform(
           // the rest stay asked for tomorrow. The ones left unticked, or all of them on No, are "This
           // isn't me", so the record shows again as someone else.
           if (a.answer !== "mine" && a.answer !== "notMine") throw new ActionError(UNKNOWN_ACTION);
-          const list = foundSeatsOf(seed, s, g, me.id);
+          // `only` (Use my profile, lib/rnlink): an answer for the seats it names. The others stay asked.
+          const only = Array.isArray(a.only) ? new Set(a.only.slice(0, 200).map((x) => String(x))) : null;
+          const list = foundSeatsOf(seed, s, g, me.id).filter((e) => !only || only.has(pubId(e.id)));
           if (!list.length) throw new ActionError("No seats are waiting for your answer. Open Your seats again.");
           const skip = new Set((Array.isArray(a.skip) ? a.skip : []).slice(0, 200).map((x) => String(x)));
           const yes = a.answer === "mine" ? list.filter((e) => !skip.has(pubId(e.id))) : [];

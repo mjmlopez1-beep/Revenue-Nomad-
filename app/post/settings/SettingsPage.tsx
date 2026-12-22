@@ -68,6 +68,8 @@ import { withCommas } from "@/lib/withCommas";
 import { SIGHT_SETTING } from "@/lib/paths/types";
 import { Shelf } from "../keepsakes/Shelf";
 import { RnLinkCard } from "../rnlink/RnLink";
+import { RnBadge } from "../rnlink/RnBadge";
+import type { RnBadgeOf } from "@/lib/rnlink/badge";
 
 type Flash = { t: string; err?: boolean } | null;
 const SLACK_WORDS = {
@@ -489,7 +491,7 @@ function SaveBar({ text, note, dirty, busy, onSave, alt }: { text: string; note:
 }
 
 /** The card other members see in Fractionals, as it reads now. */
-function CardPreview({ draft, draftName }: { draft?: ProfileDraft; draftName?: string }) {
+function CardPreview({ draft, draftName, seal }: { draft?: ProfileDraft; draftName?: string; seal?: RnBadgeOf | null }) {
   const c = useApp();
   const me = c.me;
   const out = me.nameHidden || me.fractionals === false;
@@ -517,6 +519,7 @@ function CardPreview({ draft, draftName }: { draft?: ProfileDraft; draftName?: s
           <span>{title && title !== "Member" ? title : me.function ?? ""}</span>
         </span>
       </span>
+      {seal ? <RnBadge badge={seal.level} score={seal.score} words /> : null}
       <span className="st-card-head">{head || "Your one line shows here."}</span>
       <span className="st-card-seats">{seats.length ? seats.map((s) => <span key={s}>{s}</span>) : <span>The seats you add show here</span>}</span>
       <span className="st-card-msg" aria-hidden>
@@ -536,6 +539,8 @@ function ProfileSec({ draft, setDraft, say, onPrivacy }: { draft?: ProfileDraft;
   const base = profileOf(me);
   const d = draft ?? base;
   const dirty = !same(d, base);
+  /** Their Revenue Nomad badge while it shows on their card (RnLinkCard). */
+  const [seal, setSeal] = useState<RnBadgeOf | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof ProfileDraft, v: string) => setDraft({ ...d, [k]: v });
   const nameNow = tidyDisplayName(d.name);
@@ -611,11 +616,11 @@ function ProfileSec({ draft, setDraft, say, onPrivacy }: { draft?: ProfileDraft;
         </div>
         <SaveBar text="Save profile" dirty={dirty} busy={busy} onSave={() => void save()} note={dirty ? "You have changes that are not saved yet." : me.headline ? "Nothing to save." : "Add one line about you, then save."} />
         <InvestorsCard investors={me.investors} act={c.act} />
-        <RnLinkCard on={!!me.rnLink} where="settings" />
+        <RnLinkCard on={!!me.rnLink} one={!!me.rnOne} who={me.id} where="settings" onSeal={setSeal} />
         {me.keepsakes && (me.keepsakes.items.length > 0 || me.keepsakes.link) && <KeepsakesSec shelf={me.keepsakes} say={say} />}
       </div>
       <Side kicker="YOUR CARD IN FRACTIONALS" label="Your card" foot="Other members see this card. Clients never do. Choose who sees it in Privacy.">
-        <CardPreview draft={d} draftName={nameErr ? undefined : nameNow || undefined} />
+        <CardPreview seal={seal} draft={d} draftName={nameErr ? undefined : nameNow || undefined} />
         <SideLines
           lines={[
             { k: "Fractionals", v: "See your card in the directory", go: () => c.openPage("fractionals") },

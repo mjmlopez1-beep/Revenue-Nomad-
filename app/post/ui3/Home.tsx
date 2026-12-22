@@ -42,6 +42,8 @@ import { Picks, type HomePick } from "./Picks";
 import { hasTarget, homePlan } from "./homePlan";
 import { stepOf } from "../journey";
 import { useMarket } from "./marketData";
+import { RnCreate, call as rnCall } from "../rnlink/RnLink";
+import { RN_ONE } from "@/lib/rnlink/model";
 import { networkPayoff } from "@/lib/marketFunnel";
 import type { CoInfo } from "../model";
 import { InviteJoins } from "../HomePeers";
@@ -158,7 +160,7 @@ function EarlyHome() {
         };
       });
   }, [open, wire, data, fn, freePlan, me.proof]);
-  const plan = homePlan({ next: jNext, picks: picks.length, afterTrial: !!me.plan?.afterTrial });
+  const plan = homePlan({ next: jNext, picks: picks.length, afterTrial: !!me.plan?.afterTrial, fast: !!me.rnOne?.fast });
   const savedIds = useMemo(() => new Set((pipe?.entries ?? []).map((e) => e.company)), [pipe]);
   // What is late or moved on a deal still shows first. The count is every late deal, as Pipeline's cards say; a hidden one leaves the rows.
   const localToday = memberToday();
@@ -232,6 +234,7 @@ function LoopHome() {
   const day = useDay(false).day;
   const network = day?.network ?? null;
   const [mapHead, setMapHead] = useState<string | null>(null);
+  const [rnOff, setRnOff] = useState(false);
   // From the pipeline step on, Home is the daily loop (HomeLoop.tsx): one list from the server, drawn as it came. What
   // else Home holds waits under it, quietly: the path until it is walked, plan cards, firsts, the map.
   return (
@@ -269,6 +272,14 @@ function LoopHome() {
           <Fold name="confirm" title="Confirm facts, earn credits">
             <ConfirmQueueCard />
           </Fold>
+          {/* Revenue Nomad truly has no profile for them (Me.rnOne.none, RN_RN_ONE): one row to create one, in a new tab. Not now puts it away for good; Settings keeps it. */}
+          {me.rnOne?.none && !rnOff ? (
+            <Fold name="rn" title={RN_ONE.noneHead}>
+              <div className="rnl">
+                <RnCreate row extra={{ label: RN_ONE.dismiss, go: () => (setRnOff(true), void rnCall({ op: "later", who: me.id })) }} />
+              </div>
+            </Fold>
+          ) : null}
           {/* Your map (lib/grow.ts growTile): the fractionals the member knows, with Build your network, See your map and Find more. */}
           {/* With no one in Your Fractional Network above, this row is where the member invites their first fractional. */}
           <Fold name="map" title={mapHead ?? "Your map"} act={day && !day.network ? { label: "Invite a fractional", go: () => c.start.runJourney("invite") } : { label: "See your map", go: () => c.openPage("warm") }}>

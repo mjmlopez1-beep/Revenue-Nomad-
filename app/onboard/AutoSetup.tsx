@@ -12,6 +12,9 @@
  *            engagements already on file; once the Revenue Nomad link found the member, lib/rnlink, that
  *            tile opens the review sheet itself, with nothing to paste), and "Build your ideal client by hand" (the manual path:
  *            Setup.tsx or Classic.tsx, as before).
+ *   Use my profile  with RN_RN_ONE on (Me.rnOne) and their Revenue Nomad profile found: one screen before the four ways,
+ *            one tap, then "Your Merlin is ready." (RnOne.tsx, useMine below). The lookup never holds the four ways up: a
+ *            slow one, an error or a limit leaves them as they are.
  *   quick    only when nothing is on file for them and their file named no role: three questions
  *            (the function, one to three past clients by name or website, the country).
  *   review   their function, their past and current clients (each one tap to take off, a missing
@@ -59,9 +62,12 @@ import { targetFits } from "@/lib/marketFunnel";
 import { coFitFacts } from "@/app/post/model";
 import { SlackStep } from "./SlackStep";
 import { AccountMenu } from "./setupParts";
-import { RN_FOUND_LINE, RnSheet, rnFound, useRnLink } from "@/app/post/rnlink/RnLink";
+import { RN_FOUND_LINE, RnSheet, call, rnFound, useRnLink } from "@/app/post/rnlink/RnLink";
+import { RN_ONE } from "@/lib/rnlink/model";
+import { RnAsk, RnHello, RnReady, type RnAdded } from "./RnOne";
 import {
   NAME_RULE, QUICK_CLIENTS, signsWords, startDraft, startFromDraft, auditPreview, previewLine, icpParts, icpOfChips, auditProposal, chipKey, cleanRoles, clientOn, coKey, confirmPlan, linkName, looksLikeSite, shownTitle, whenWords,
+  oneProposal, type Proposal,
   type AuditPicks, type ClientPick, type RoleRow,
   type AuditInput,
 } from "./audit";
@@ -72,8 +78,8 @@ import {
  * (Answer the questions myself, A1b) and "quick" (three questions) are step 2; "check" (C3) and "review" are step 3; "slack"
  * (Connect Slack, S1 and S2) is step 4.
  */
-type Phase = "start" | "ai" | "ask" | "connect" | "manual" | "quick" | "check" | "review" | "slack";
-const STEP_OF: Record<Phase, number> = { start: 1, ai: 2, ask: 2, connect: 2, manual: 2, quick: 2, check: 3, review: 3, slack: 4 };
+type Phase = "start" | "ai" | "ask" | "connect" | "manual" | "quick" | "check" | "review" | "slack" | "rnask" | "rnready";
+const STEP_OF: Record<Phase, number> = { start: 1, ai: 2, ask: 2, connect: 2, manual: 2, quick: 2, check: 3, review: 3, slack: 4, rnask: 3, rnready: 3 };
 interface Kept {
   id: string;
   phase: Phase;
@@ -95,12 +101,18 @@ interface Kept {
   title?: string | null;
   /** The ideal client came from Answer the questions myself: the review adds nothing to it. */
   byHand?: boolean;
+  /** Set up by hand was tapped on "Your Revenue Nomad profile is here": a reload doesn't ask again (its tile still opens it). */
+  rnNo?: boolean;
 }
+/** A profile found within this long of set-up opening takes the first screen; a later one only changes its tile, never the page under a member's finger. */
+const RN_HELLO_MS = 6000;
+/** How long Use my profile waits for the table to hold the seats it added, before going on without them. */
+const RN_TABLE_MS = 12_000;
 const KEY = "tp_auto";
 /** The set-up screen a history entry holds, and how many set-up entries sit above the start's. */
 const AS_PHASE = "asPhase";
 const AS_DEPTH = "asDepth";
-const PHASES: readonly unknown[] = ["start", "ai", "ask", "connect", "manual", "quick", "check", "review", "slack"];
+const PHASES: readonly unknown[] = ["start", "ai", "ask", "connect", "manual", "quick", "check", "review", "slack", "rnask"];
 /** Back from Slack (?setupSlack=connected, denied, failed or off), or Home's step 4 (?setup=slack): set-up opens on step 4. */
 function slackReturn(): string | null {
   try {
@@ -218,10 +230,16 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const [way, setWay] = useState<"linkedin" | "rn" | null>(null);
   // The Revenue Nomad link (lib/rnlink, owner 2026-12-19): once it found the member, the "Use your Revenue Nomad profile"
   // tile opens the review sheet directly. No request at all while the link is off (Me.rnLink absent).
-  const [rnw, setRnw] = useRnLink(!!me.rnLink);
+  const [rnw, setRnw] = useRnLink(!!me.rnLink, me.id);
   const [rnOpen, setRnOpen] = useState(false);
   const [rnSaid, setRnSaid] = useState<string | null>(null);
   const rnHere = rnFound(rnw);
+  // One system with Revenue Nomad (Me.rnOne): the found profile takes the first screen, unless the member has begun.
+  const one = me.rnOne && rnw?.status === "found" ? (rnw.one ?? null) : null;
+  const [opened] = useState(() => Date.now());
+  const [hi, setHi] = useState<boolean | null>(init?.rnNo ? false : null);
+  const hello = phase === "start" && !!one && hi === true;
+  const [added, setAdded] = useState<RnAdded | null>(null);
   /** The link field was left (or Set it up was asked) with a link that isn't a web address: said under it. */
   const [linkChecked, setLinkChecked] = useState(false);
   const linkProblem = linkSay(way, link);
@@ -280,12 +298,16 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const order = useMemo(() => beforeOrder(infos, pr.fn), [infos, pr.fn]);
 
   useEffect(() => {
-    writeKept({ id: me.id, phase, roles, link, fn, country, picks, hide, drafted, quick, quickText, ideal, found, paste, title, byHand });
-  }, [me.id, phase, roles, link, fn, country, picks, hide, drafted, quick, quickText, ideal, found, paste, title, byHand]);
+    writeKept({ id: me.id, phase: phase === "rnask" || phase === "rnready" ? "start" : phase, rnNo: hi === false && !!one ? true : init?.rnNo && hi !== true, roles, link, fn, country, picks, hide, drafted, quick, quickText, ideal, found, paste, title, byHand });
+  }, [me.id, phase, roles, link, fn, country, picks, hide, drafted, quick, quickText, ideal, found, paste, title, byHand, hi, one, init]);
   useEffect(() => {
     headRef.current?.focus({ preventScroll: true });
     window.scrollTo({ top: 0 });
-  }, [phase]);
+  }, [phase, hello]);
+  useEffect(() => {
+    if (one && hi === null) setHi(phase === "start" && !way && !busy && Date.now() - opened < RN_HELLO_MS);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!one, hi]);
 
   /** The companies the roles name that the table doesn't name for them yet: found by exact name, for this page only. */
   const resolve = async (rs: RoleRow[]): Promise<CompanyRec[]> => {
@@ -571,15 +593,17 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
    * "Looks right": the seats by the rules they already have, the lists, then the profile, which ends set-up. Then step 4,
    * Connect Slack, on the same counter (Root holds set-up on screen through onHold). `over`: the pasted answer's check (C3).
    */
-  const confirm = async (over?: { input: AuditInput; picks: AuditPicks }) => {
-    const p0 = over ? auditProposal(infos, me, over.input, over.picks) : pr;
+  const confirm = async (over?: { input: AuditInput; picks: AuditPicks } | { one: Proposal; picks: AuditPicks; infos: typeof infos; me: typeof me }) => {
+    // Use my profile (`one`): the proposal is worked out on the table as it is after the tap, and its seats are in already.
+    const viaOne = !!over && "one" in over;
+    const p0 = over ? (viaOne ? over.one : auditProposal(infos, me, over.input, over.picks)) : pr;
     const pk = over?.picks ?? picks;
-    if (busy || !p0.fn) return;
+    if (busy || !p0.fn) return false;
     setErr(null);
-    setBusy("Setting you up");
-    const plan = confirmPlan(infos, me, p0, pk);
+    setBusy(RN_ONE.using);
+    const plan = viaOne ? confirmPlan(over.infos, over.me, p0, pk) : confirmPlan(infos, me, p0, pk);
     const said: string[] = [];
-    for (const a of plan.seats) {
+    for (const a of viaOne ? [] : plan.seats) {
       const r = await act(a as Parameters<Act>[0], { quiet: true, silentError: true });
       if (!r.ok && r.message) said.push(r.message);
       else if (a.type === "claimSeat" && /check|wait|confirm/i.test(r.message ?? "")) said.push(r.message!);
@@ -600,7 +624,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       setNotes(said);
       // Said where the member is looking: the words sit just above Looks right.
       requestAnimationFrame(() => document.querySelector(".as-warn")?.scrollIntoView({ block: "center" }));
-      return;
+      return false;
     }
     if (hide !== !!me.nameHidden) await act({ type: "settings", nameHidden: hide }, { quiet: true, silentError: true });
     await act({ type: "settings", stripOff: "whatsnew" }, { quiet: true, silentError: true });
@@ -608,14 +632,64 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       try {
         sessionStorage.setItem(ICP_SKIPPED, "1");
       } catch {}
+    if (viaOne) return true;
     setBusy(null);
     setNotes(said);
     setPhase("slack");
+    return true;
+  };
+  /** The table and the member as they are now, for the steps of one tap (a re-render lands between them). */
+  const live = useRef({ infos, me, ready });
+  live.current = { infos, me, ready };
+  /** What the tap brought in, kept for a second try after a dropped connection. */
+  const used = useRef<{ r: NonNullable<NonNullable<Awaited<ReturnType<typeof call>>>["used"]>; had: string | null } | null>(null);
+  /**
+   * Use my profile: the seats, the function, the line, the rate and the badge on the server (lib/rnlink rnUse), then the rest
+   * of set-up by its own steps (the ideal client, the first view, the profile, which starts the trial), then the results as
+   * drafts in Evidence Bank. Only the function is ever asked for, and only when nothing says it.
+   */
+  const useMine = async (picked?: string) => {
+    if (busy) return;
+    setErr(null);
+    setBusy(RN_ONE.using);
+    if (!used.current) {
+      const had = me.function ?? null;
+      const j = await call({ op: "use", who: me.id });
+      if (!j?.used) {
+        setBusy(null);
+        return setErr(j?.error ?? "That didn't go through. Try again.");
+      }
+      used.current = { r: j.used, had };
+      const want = j.used.ids;
+      const t0 = Date.now();
+      for (let asked = 0; Date.now() - t0 < RN_TABLE_MS; ) {
+        const have = new Set(live.current.infos.flatMap((i) => i.c.engagements.filter((e) => e.yours).map((e) => e.id)));
+        if (live.current.ready && want.every((id) => have.has(id))) break;
+        if (Date.now() - asked > 4000) {
+          asked = Date.now();
+          window.dispatchEvent(new Event("merlin:table-owed"));
+        }
+        await new Promise((r) => setTimeout(r, 150));
+      }
+    }
+    const { r, had } = used.current;
+    const now = live.current;
+    const { pr: p, picks: pk } = oneProposal(now.infos, now.me, { fn: picked ?? r.fn, country: here, icp: r.icp });
+    if (!p.fn) {
+      setBusy(null);
+      return setPhase("rnask");
+    }
+    if (!(await confirm({ one: p, picks: pk, infos: now.infos, me: now.me }))) return;
+    const res = await call({ op: "results", who: me.id });
+    setAdded({ clients: r.clients, icp: icpOfChips(p.chips), rate: r.rate, badge: r.badge, results: res?.results ?? 0, fn: had ? null : p.fn, line: r.line, notes: r.notes });
+    setBusy(null);
+    setScreen("rnready");
   };
   /** Step 4 done (Slack connected, the email chosen) or put off: set-up's entries come off history and Home opens. */
-  const finish = async () => {
+  const finish = async (to?: string) => {
     writeKept(null);
     await rewind();
+    if (to) window.history.replaceState(window.history.state, "", to);
     await onDone();
   };
 
@@ -632,7 +706,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
         <BrandMark height={28} />
         <span className="as-top-r">
           {/* Step 4 (Connect Slack) comes after set-up is saved: no Not now there, only Slack or the email (mockup S1). */}
-          {phase === "slack" ? null : (
+          {phase === "slack" || phase === "rnready" || hello ? null : (
             <button type="button" className="as-later" onClick={() => void notNow()} disabled={!!busy} title="Look around first. Your answers so far are kept, and Home has Finish set-up.">
               Not now
             </button>
@@ -641,7 +715,23 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
         </span>
       </header>
 
-      {phase === "start" ? (
+      {hello ? (
+        <RnHello
+          first={first}
+          name={me.name}
+          one={one!}
+          trial={trialAhead ? `${trialWords(plan?.founding ? FOUNDING_TRIAL_DAYS : TRIAL_DAYS)} starts when you tap Use my profile, no card. ${TRIAL_RULE}` : null}
+          busy={busy}
+          err={err}
+          headRef={headRef}
+          onUse={() => void useMine()}
+          onHand={() => (setErr(null), setHi(false))}
+        />
+      ) : phase === "rnask" ? (
+        <RnAsk busy={busy} err={err} headRef={headRef} onPick={(f) => void useMine(f)} onBack={() => setPhase("start")} />
+      ) : phase === "rnready" && added ? (
+        <RnReady added={added} busy={!!busy} headRef={headRef} onGo={() => void finish()} onChange={() => void finish("/?p=settings&sec=profile")} />
+      ) : phase === "start" || phase === "rnready" ? (
         <main className="as-start">
           <div className="as-hero">
             <div className="as-hero-t">
@@ -683,12 +773,12 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                 <button
                   type="button"
                   className={`as-way${way === w ? " on" : ""}`}
-                  aria-expanded={w === "rn" && rnHere ? undefined : way === w}
-                  aria-haspopup={w === "rn" && rnHere ? "dialog" : undefined}
-                  data-rn-found={w === "rn" && rnHere ? "" : undefined}
+                  aria-expanded={w === "rn" && (rnHere || one) ? undefined : way === w}
+                  aria-haspopup={w === "rn" && rnHere && !one ? "dialog" : undefined}
+                  data-rn-found={w === "rn" && (rnHere || one) ? "" : undefined}
                   aria-controls={way === w ? "as-way-panel" : undefined}
                   // The Revenue Nomad link found them: the tile opens the review sheet, no link to paste (rnFound).
-                  onClick={() => (w === "rn" && rnHere ? (setWay(null), setRnSaid(null), setRnOpen(true)) : (setWay(way === w ? null : w), setLink(""), setLinkChecked(false)))}
+                  onClick={() => (w === "rn" && one ? (setWay(null), setHi(true)) : w === "rn" && rnHere ? (setWay(null), setRnSaid(null), setRnOpen(true)) : (setWay(way === w ? null : w), setLink(""), setLinkChecked(false)))}
                   disabled={!!busy}
                 >
                   <span className="as-way-ic" aria-hidden>
@@ -696,7 +786,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   </span>
                   <span className="as-way-t">
                     <strong>{w === "linkedin" ? "Use your LinkedIn profile" : "Use your Revenue Nomad profile"}</strong>
-                    <span>{w === "linkedin" ? "Paste your LinkedIn profile link. Merlin finds your seats on file." : rnHere ? RN_FOUND_LINE : "Paste your Revenue Nomad profile link. Merlin matches your seats."}</span>
+                    <span>{w === "linkedin" ? "Paste your LinkedIn profile link. Merlin finds your seats on file." : one ? RN_ONE.tile : rnHere ? RN_FOUND_LINE : "Paste your Revenue Nomad profile link. Merlin matches your seats."}</span>
                   </span>
                 </button>
                 {way === w ? (

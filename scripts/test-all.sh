@@ -565,6 +565,10 @@ run keepsakes npx tsx scripts/test-keepsakes.mts
 # member's tap, by the same Add as every seat, never a seat twice; the badge only to its owner; the portal's counts; the logs; the key never
 # in the browser's code. In process.
 run rnlink npx tsx scripts/test-rnlink.mts
+# One system with Revenue Nomad (scripts/test-rnone.mts, RN_RN_ONE, app/onboard/RnOne.tsx; owner, Dec 22, 2026): the same local mock: found,
+# partly empty, none, an error, a host not ready, limited and slow; Use my profile in one tap, never a seat twice; results as Evidence Bank
+# drafts; the badge with its score only on the member's say; the prompt to create a profile; two members in one browser. In process.
+run rnone npx tsx scripts/test-rnone.mts
 # Every outside connection against local fakes (scripts/test-connections.mts): Google connect and the contacts import, Gmail send only after the tap and never reading a message, Slack connect, document signing through the mailer, connecting Claude or ChatGPT, and Stripe's signed webhook (bad signatures refused, Pro once, replays change nothing). In process.
 run connections npx tsx scripts/test-connections.mts
 run robust env ROBUST_PORT="$PORT" npx tsx scripts/test-robust.mts

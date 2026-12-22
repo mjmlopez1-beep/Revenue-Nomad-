@@ -29,6 +29,8 @@
 import { cardCases } from "./evidenceWire";
 import { keepsakesOn, publicShelf } from "./keepsakes/compute";
 import { repSyncOn } from "./keepsakes/reputation";
+import { rnOneOn } from "./rnlink/client";
+import { cardBadgeOf } from "./rnlink/model";
 import { initials } from "./initials";
 import { picFor } from "./pictureCore";
 import { fractionalInternals as F, isAdmin, loadSeed, normName, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
@@ -242,6 +244,7 @@ function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now(), member
   const ownCard = new Set(base.filter((b) => b.member).map((b) => b.member!.id));
   const out: FractionalRecFull[] = [];
   const keep = keepsakesOn();
+  const rnOne = rnOneOn();
   // The Reputation Index seal shows only once the Revenue Nomad integration is on (RN_REPUTATION_SYNC).
   const seal = repSyncOn();
   for (const b0 of base) {
@@ -327,6 +330,12 @@ function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now(), member
     if (b.member && (you || optedIn)) {
       if (prof?.headline) rec.headline = prof.headline;
       if (prof?.city) rec.city = prof.city;
+    }
+    // Their Revenue Nomad badge (lib/rnlink, RN_RN_ONE): the level and score, only after they put it on their card themselves.
+    // On a new member's shorter card too (they haven't chosen about the directory yet): the tap said it shows there.
+    if (rnOne && b.member && (you || optedIn || short)) {
+      const badge = cardBadgeOf(s.rnlink?.[b.member.id]);
+      if (badge) rec.rnBadge = badge;
     }
     // Their keepsakes (lib/keepsakes, RN_KEEPSAKES): only what they earned, as the tick stored it, while they are in the
     // directory. Never on a short or locked record. Keepsakes always show: there is no switch to hide them.

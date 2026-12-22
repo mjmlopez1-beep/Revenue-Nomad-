@@ -80,7 +80,7 @@ const OP_DATA = {
 const read = M.readLookup(OP_DATA)!;
 check("read: a found operator, only what the review uses (no name, location, fit tags, results, samples, portfolio or reviews)", !!read && !/Olive|Somewhere|fit|results|portfolio|average_rating/.test(JSON.stringify(read)), read);
 check("read: months from dates, current, an anonymous company withheld", read.engagements[0].start === "2025-01" && read.engagements[0].current && read.engagements[2].end === "2023-05" && read.engagements[3].anon && read.engagements[3].company === null);
-check("read: rate, availability, reputation and the profile link", read.rate?.amount === 150 && read.availability?.hours === 20 && read.reputation?.badge === "Elite" && read.profileUrl === "https://revenuenomad.com/operators/olive-operator-made-up");
+check("read: rate, reputation and the profile link; never availability (owner, 2026-12-22)", read.rate?.amount === 150 && !/vailab|hours/.test(JSON.stringify(read)) && read.reputation?.badge === "Elite" && read.profileUrl === "https://revenuenomad.com/operators/olive-operator-made-up");
 check("read: null fields and empty arrays are fine", !!M.readLookup({ found: true, profile: { role_category: null, headline: null, industries: [], hourly_rate: null, availability: null, reputation_index: { score: null, badge: null, version: "reputation-v4" }, profile_url: null }, engagements: [], review_summary: null }));
 check("read: a null score means no badge (never derived)", M.readLookup({ found: true, profile: { reputation_index: { score: null, badge: "Elite" } }, engagements: [] })!.reputation === null);
 check("read: not found, or not an object, is nothing", M.readLookup({ message: "not found" }) === null && M.readLookup(null) === null && M.readLookup("x") === null);
@@ -93,7 +93,7 @@ const plan = M.planReview(read, [{ company: "Kitebright Inc.", start: "2024-06",
 check("review: a seat they have (same company, overlapping months) is a dupe, shown and off", plan.seats[0].dupe && !plan.seats[0].on);
 check("review: the others are on, with the function from the title", plan.seats[1].on && plan.seats[1].fn === "RevOps" && plan.seats[2].on && plan.seats[2].end === "2023-05");
 check("review: the anonymous engagement is skipped and counted", plan.seats.length === 3 && plan.skipped === 1 && M.skippedLine(plan.skipped) === "Skipped 1 engagement with a hidden company.");
-check("review: function, industries (mapped, an unknown dropped), rate, availability, line and badge", JSON.stringify(plan.facts.map((f) => [f.key, f.on])) === JSON.stringify([["fn", true], ["industries", true], ["rate", true], ["availability", true], ["headline", true], ["badge", true]]) && plan.industries.join() === "SaaS", plan.facts);
+check("review: function, industries (mapped, an unknown dropped), rate, line and badge, never availability", JSON.stringify(plan.facts.map((f) => [f.key, f.on])) === JSON.stringify([["fn", true], ["industries", true], ["rate", true], ["headline", true], ["badge", true]]) && plan.industries.join() === "SaaS", plan.facts);
 const amb = M.planReview(read, [], { fn: "Sales", industries: ["SaaS"], headline: "My own line" }, NM);
 check("review: ambiguous rows start off (a function or line that would replace theirs)", amb.facts.find((f) => f.key === "fn")?.on === false && amb.facts.find((f) => f.key === "headline")?.on === false && !amb.facts.some((f) => f.key === "industries"));
 check("review: the same company at months that don't overlap is not a dupe", !M.planReview(read, [{ company: "Northwind Pilot Made Up", start: "2019-01", end: "2020-01" }], { fn: null, industries: [], headline: null }, NM).seats[2].dupe);
@@ -107,7 +107,7 @@ check("card words: never open with a bare It or This, no AI words", Object.value
   check("set-up tile: its line names the subject, 12 words or fewer, no em dash", M.RN_FOUND_LINE === "Merlin found your profile. Review and add." && M.RN_FOUND_LINE.split(/\s+/).length <= 12 && !M.RN_FOUND_LINE.includes("\u2014"));
   const as = src("app/onboard/AutoSetup.tsx").replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
   check("set-up: no separate Revenue Nomad card above the tiles", !/<RnLinkCard\b/.test(as) && !/RnLinkCard/.test(as));
-  check("set-up: the Revenue Nomad tile opens the review sheet when found, and otherwise asks for the link as before", /w === "rn" && rnHere \? \(setWay\(null\), setRnSaid\(null\), setRnOpen\(true\)\)/.test(as) && /rnHere \? RN_FOUND_LINE : "Paste your Revenue Nomad profile link\. Merlin matches your seats\."/.test(as) && /<RnSheet\b/.test(as) && /useRnLink\(!!me\.rnLink\)/.test(as));
+  check("set-up: the Revenue Nomad tile opens the review sheet when found, and otherwise asks for the link as before", /w === "rn" && one \? \(setWay\(null\), setHi\(true\)\) : w === "rn" && rnHere \? \(setWay\(null\), setRnSaid\(null\), setRnOpen\(true\)\)/.test(as) && /rnHere \? RN_FOUND_LINE : "Paste your Revenue Nomad profile link\. Merlin matches your seats\."/.test(as) && /<RnSheet\b/.test(as) && /useRnLink\(!!me\.rnLink, me\.id\)/.test(as));
   check("set-up: the four tiles stay one size (the found tile is the same button, no panel under it)", (as.match(/className=\{`as-way\$\{way === w \? " on" : ""\}`\}/g) ?? []).length === 1 && !/as-way-rn-found/.test(as));
   check("Settings, Your profile keeps its card", /<RnLinkCard[^>]*where="settings"/.test(src("app/post/settings/SettingsPage.tsx")));
 }
@@ -193,7 +193,7 @@ Object.assign(process.env, {
   RN_DIGEST: "0",
   RN_ID_SECRET: "rnlink-id-secret-made-up",
 });
-for (const k of ["RN_PLATFORM", "REVENUE_NOMAD_API_KEY", "RN_PLATFORM_BASE", "RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_RADAR", "RESEND_API_KEY", "RN_FREE_COMPANY", "RN_GOOGLE", "RN_BILLING", "RN_KEEPSAKES", "RN_REPUTATION_SYNC"]) delete process.env[k];
+for (const k of ["RN_PLATFORM", "REVENUE_NOMAD_API_KEY", "RN_PLATFORM_BASE", "RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_RADAR", "RESEND_API_KEY", "RN_FREE_COMPANY", "RN_GOOGLE", "RN_BILLING", "RN_KEEPSAKES", "RN_REPUTATION_SYNC", "RN_RN_ONE"]) delete process.env[k];
 const realFetch = globalThis.fetch;
 const strays: string[] = [];
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -308,8 +308,8 @@ const me1 = await meOf("mem_op");
 const myRows = (await t.buildView("tok-mem_op")).companies.flatMap((c) => c.engagements.filter((e) => (e as { yours?: boolean }).yours).map((e) => ({ co: c.name, start: (e.cells.start as { v?: string })?.v, end: (e.cells.end as { v?: string })?.v, status: (e.cells.status as { v?: string })?.v, fn: (e.cells.function as { v?: string })?.v })));
 check("add: each a seat of their own, months and status as Revenue Nomad says", myRows.some((r) => r.co === "Lumen Harbor Made Up" && r.start === "2024-02" && r.end === "Ongoing" && r.status === "Active" && r.fn === "RevOps") && myRows.some((r) => r.co === "Northwind Pilot Made Up" && r.start === "2022-03" && r.end === "2023-05" && r.status === "Ended"), myRows);
 check("add: function, industries and the one line on their profile", s1.profiles.mem_op.function === "RevOps" && (s1.profiles.mem_op.icp?.industries ?? []).includes("SaaS") && s1.profiles.mem_op.headline === "Fractional RevOps leader for growing software teams" && me1.function === "RevOps");
-check("add: rate, availability and badge kept for them alone", s1.rnlink?.mem_op?.kept?.rate === "$150 an hour" && s1.rnlink.mem_op.kept.availability === "Available now, 20 hours a week" && s1.rnlink.mem_op.kept.badge === "Elite", s1.rnlink?.mem_op?.kept);
-check("add: said once, plainly", add.j.message === "Added 2 seats and 6 details from Revenue Nomad.", add.j.message);
+check("add: rate and badge kept for them alone, never availability", !("availability" in (s1.rnlink?.mem_op?.kept ?? {})) && s1.rnlink?.mem_op?.kept?.rate === "$150 an hour" && s1.rnlink.mem_op.kept.badge === "Elite", s1.rnlink?.mem_op?.kept);
+check("add: said once, plainly", add.j.message === "Added 2 seats and 5 details from Revenue Nomad.", add.j.message);
 const after = add.j.rnlink!;
 check("linked: Linked, the badge with its link, and nothing new to review", after.linked === true && after.badge?.badge === "Elite" && after.badge.url === "https://revenuenomad.com/operators/olive-operator-made-up" && !after.review, after);
 const again = await route("mem_op", "POST", { op: "add", seats: keys, facts: ["fn", "industries", "rate", "availability", "headline", "badge"] });

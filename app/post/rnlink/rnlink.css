@@ -7,6 +7,10 @@
 .rnl .rnl-badge { color: var(--m-forest-ink, #0b5b43); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .rnl .rnl-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .rnl .rnl-acts .m-btn { min-height: 48px; }
+.rnl .rnl-own { display: grid; gap: 14px; justify-items: start; }
+.rnl .rnl-own .rnl-sw { width: 100%; padding: 0; justify-content: space-between; gap: 16px; font-size: var(--m-fs-16); }
+.rnl .rnl-sw { min-height: 44px; text-align: left; }
+.rnl .rnl-sw .st-sw-track { flex: none; }
 .rnl .how-this { margin-top: 2px; }
 .rnl-setup { margin: 8px 0 4px; }
 .rnl-settings { margin: 8px 0 20px; }

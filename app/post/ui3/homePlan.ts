@@ -25,6 +25,8 @@ export interface HomePlanIn {
   afterTrial?: boolean;
   /** A company is in their pipeline: the next step is that company, never "after step 8". */
   target?: boolean;
+  /** They came in by Use my profile (Me.rnOne.fast): "Show me companies" lands on the picks, with Connect Slack the path's next step. */
+  fast?: boolean;
 }
 export type HomeLime = "pick-net" | "path" | "none";
 export interface HomePlan {
@@ -45,9 +47,9 @@ const at = (k: JourneyKey | null) => (k ? JOURNEY_ORDER.indexOf(k) : JOURNEY_ORD
 /** The pipeline step is done: the member has, or had, a company in their pipeline. */
 export const hasTarget = (j: Pick<Journey, "steps">): boolean => j.steps.some((s) => s.key === "pipeline" && s.done);
 
-export function homePlan({ next, picks, afterTrial, target }: HomePlanIn): HomePlan {
+export function homePlan({ next, picks, afterTrial, target, fast }: HomePlanIn): HomePlan {
   const early = !afterTrial && !target && !!next && at(next) < at("pipeline");
-  const picksOn = early && picks > 0 && !isSetupKey(next!) && next !== "slack";
+  const picksOn = early && picks > 0 && !isSetupKey(next!) && (next !== "slack" || !!fast);
   const netOnPick = picksOn && next === "network";
   const mapOn = early && at(next) > at("network");
   // Only what still waits: a thing whose step is behind the member is on the page, not in the list.

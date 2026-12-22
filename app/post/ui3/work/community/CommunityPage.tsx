@@ -43,6 +43,7 @@ import { InviteConnect } from "../../../Invite";
 import { ConnectWrite } from "../../../ConnectInvite";
 import { connectStage } from "@/lib/connectCore";
 import { InviteSheetBody } from "./InviteSheet";
+import { RnBadge } from "../../../rnlink/RnBadge";
 import { CardPanel, MutedList, PassButtonFor, RowAction, Teams, YourCard } from "../../../fractionals/FractionalsPage";
 import { FX_CHIPS, FX_VIEWS, doneWantMember, peekWantMember, commonWords, fxAny, fxChipCounts, fxDropPart, fxFlip, fxMerge, fxNone, fxRows, fxSearch, fxStateWords, fxFind, fxViewCounts, keyOf, leadTitle, leadsWord, directoryRecords, markSelf, seatsLine, type FxChip, type FxCtx, type FxFilters, type FxPart, type FxView } from "../../../fractionalsModel";
 import { plural } from "../../../hooks";
@@ -566,6 +567,8 @@ function FrCard({ r, myFn, know, muted, onOpen, reload, find }: { r: FractionalR
           <small>{leadTitle(r)}</small>
           {status ? <span className={`cm3-avail${lw === "Open" && !muted ? " on" : ""}`}>{status}</span> : <span className="cm3-avail" aria-hidden />}
         </div>
+        {/* Their Revenue Nomad seal, the level and score, once they put it on their card (lib/rnlink). */}
+        {r.rnBadge ? <span className="cm-rn"><RnBadge badge={r.rnBadge.level} score={r.rnBadge.score} px={40} /></span> : null}
       </div>
       <div className="w3-tags cm-card-tags">
         {expertise.map((t) => (

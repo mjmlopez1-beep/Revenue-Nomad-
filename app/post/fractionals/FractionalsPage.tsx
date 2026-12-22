@@ -38,6 +38,7 @@ import { KNOWN_WORDS, standingWords, type LeadRec, type PeerRec, type TeamRec } 
 import { contactsViewLine } from "@/lib/growCore";
 import { countryShort, icpSourceWords } from "../model";
 import { IconCheck, IconChevron, IconSearch, IconUsers, IconX, fmtMonth, timeAgo, useToast } from "../../ui/shared";
+import { RnBadge } from "../rnlink/RnBadge";
 import { useApp } from "../shell/pages";
 import { ShellHeader } from "../shell/Header";
 import { useLayer, useUi } from "../ui";
@@ -1131,6 +1132,7 @@ export function CardPanel({
             <span className="fy-sub">{[levelLine(r), r.seats.length ? `${r.now} now, ${r.past} past` : ""].filter(Boolean).join(" · ")}</span>
           </div>
         </div>
+        {r.rnBadge ? <RnBadge badge={r.rnBadge.level} score={r.rnBadge.score} words /> : null}
         {(r.headline || r.city) && (
           <p className="fy-headline-own">
             {r.headline && <span>{r.headline}</span>}
@@ -1323,6 +1325,7 @@ export function YourCard({ me, mine, first, peers, onClose, onKnow, phone }: { m
               </span>
             </div>
           </div>
+          {mine?.rnBadge ? <RnBadge badge={mine.rnBadge.level} score={mine.rnBadge.score} words /> : null}
           {(me.headline || me.city) && (
             <p className="fy-headline-own">
               {me.headline && <span>{me.headline}</span>}

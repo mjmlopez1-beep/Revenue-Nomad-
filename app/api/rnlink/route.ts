@@ -7,6 +7,11 @@
  * POST { op: "check" }         Check again (at most once a day).
  * POST { op: "later" }         Not now on the set-up card.
  * POST { op: "add", seats, facts }   Add to Merlin: only the rows the member left on.
+ * One system with Revenue Nomad (RN_RN_ONE; refused while it is off):
+ * POST { op: "use" }           Set-up's Use my profile: everything the review would tick, in one tap.
+ * POST { op: "results" }       After set-up is saved: their results as their own drafts in Evidence Bank.
+ * POST { op: "badge", on }     Settings: their badge on their card.
+ * A `who` sent with any of them must be the member signed in, so a page left open as someone else changes nothing.
  *
  * Errors from Revenue Nomad are never shown: the member sees nothing, or the card as it was.
  */
@@ -15,7 +20,7 @@ import { guarded } from "@/lib/apiGuard";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
 import { memberForToken } from "@/lib/table";
-import { rnDismiss, rnImport, rnLinkFor, rnLinkOn } from "@/lib/rnlink";
+import { rnCardBadge, rnDismiss, rnImport, rnLinkFor, rnLinkOn, rnOneOn, rnResults, rnUse } from "@/lib/rnlink";
 import { doneLine } from "@/lib/rnlink/model";
 
 export const dynamic = "force-dynamic";
@@ -45,19 +50,38 @@ export const POST = guarded(async (req: NextRequest) => {
       403,
     );
   const token = req.cookies.get(COOKIE)?.value ?? null;
-  if (!token || !(await memberForToken(token))) return fail(SIGNED_OUT, 401);
+  const me = token ? await memberForToken(token) : null;
+  if (!token || !me) return fail(SIGNED_OUT, 401);
   if (!rnLinkOn())
     return NextResponse.json({ rnlink: { on: false } }, { headers: noStore });
   const body = (await req.json().catch(() => null)) as {
     op?: unknown;
     seats?: unknown;
     facts?: unknown;
+    on?: unknown;
+    who?: unknown;
   } | null;
   const op = body?.op;
-  if (op !== "check" && op !== "later" && op !== "add")
+  const one = op === "use" || op === "results" || op === "badge";
+  if (op !== "check" && op !== "later" && op !== "add" && !(one && rnOneOn()))
     return fail("That didn't go through. Refresh the page and try again.");
   if (limited(`rnlink:post:${token.slice(-16)}`, 30, 60 * 60_000))
     return fail("That's a lot at once. Give it a few minutes.", 429);
+  if (typeof body?.who === "string" && body.who !== me.id)
+    return fail("Someone else is signed in here now. Reload the page.", 409);
+  if (op === "use") {
+    const used = await rnUse(token, origin ?? req.nextUrl.origin);
+    if (!used) return fail(SIGNED_OUT, 401);
+    if (!used.ok) return fail("That didn't go through. Try again.");
+    return NextResponse.json({ used }, { headers: noStore });
+  }
+  if (op === "results")
+    return NextResponse.json(
+      { results: await rnResults(token, origin ?? req.nextUrl.origin) },
+      { headers: noStore },
+    );
+  if (op === "badge" && !(await rnCardBadge(token, body?.on === true)))
+    return fail("That didn't go through. Try again.");
   if (op === "later") await rnDismiss(token);
   let message: string | undefined;
   if (op === "add") {

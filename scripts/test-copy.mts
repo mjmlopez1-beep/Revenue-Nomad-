@@ -178,8 +178,9 @@ console.log('\n4. "Merlin" speaks in the app, not "Revenue Nomad" or "we"');
 // a new member did not know "fractional directory profile"; 4 of 5 said "my Revenue Nomad profile").
 // The Revenue Nomad link (lib/rnlink, owner 2026-12-18) names the network as the source of what a member brings in: its card's
 // tab, "Linked to Revenue Nomad", the member's own badge ("Revenue Nomad Elite"), what came "from Revenue Nomad", and the
-// admin tile "Revenue Nomad link". Merlin still speaks.
-const RN_OK = /Merlin from Revenue Nomad|Revenue Nomad member|Revenue Nomad profile|^Revenue Nomad$|Linked to Revenue Nomad|^Revenue Nomad \$\{|(?:from|on) Revenue Nomad\b|Revenue Nomad link/;
+// admin tile "Revenue Nomad link". Use my profile (owner, 2026-12-22) adds an ideal client value's source,
+// "From Revenue Nomad". Merlin still speaks.
+const RN_OK = /Merlin from Revenue Nomad|Revenue Nomad member|Revenue Nomad profile|^Revenue Nomad$|Linked to Revenue Nomad|^Revenue Nomad \$\{|(?:from|on) Revenue Nomad\b|Revenue Nomad link|^From Revenue Nomad$/;
 const rn = scan([...APP, ...RNLINK], /Revenue Nomad/, (w) => RN_OK.test(w));
 check('"Revenue Nomad" in the app only as a source or the network members published on', rn.length === 0, rn);
 // Merlin's own system lines never say "we": "We couldn't reach Merlin", "We'll email you", "Tell us".

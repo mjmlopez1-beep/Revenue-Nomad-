@@ -5,7 +5,8 @@
  *   on        RN_PLATFORM=1 and the key set. Otherwise nothing here runs and nothing is fetched.
  *   limits    60 requests a minute and 10,000 a UTC day across this process, the integration's shared limits; a 429
  *             pauses every lookup for its Retry-After. Past a limit a lookup answers "limited" without a request.
- *   answers   200 found, 404 none; 401, 403, 503 and anything else "error" (never shown to a member).
+ *   answers   200 found; 404 with the API's own body, {"message":"not found"}, none; 401, 403, 503, a 404 from anything
+ *             else (a service starting up) and an answer that can't be read "error" (never shown to a member).
  *   logs      one line a lookup, `rnlink outcome=<found|none|error|limited>`: never the email, the key or the answer.
  *
  * Tests only: RN_PLATFORM_BASE points it at a local mock (http on 127.0.0.1 or localhost), or another https host of
@@ -29,6 +30,10 @@ const key = (env: Env = process.env) => {
 /** The link is on: the flag and the key. */
 export const rnLinkOn = (env: Env = process.env): boolean =>
   /^(1|on|true)$/i.test(env.RN_PLATFORM ?? "") && !!key(env);
+
+/** One system with Revenue Nomad (RN_RN_ONE, off by default, only while the link is on): Use my profile in set-up, the badge on the card, the prompt for a member with no profile. */
+export const rnOneOn = (env: Env = process.env): boolean =>
+  /^(1|on|true)$/i.test(env.RN_RN_ONE ?? "") && rnLinkOn(env);
 
 /** Where lookups go: the API, or a test base that can't send the key anywhere else. */
 export function rnBase(env: Env = process.env): string {
@@ -112,9 +117,11 @@ export async function lookupEmail(
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (res.status === 404) {
-      await res.body?.cancel().catch(() => {});
-      say("none");
-      return { outcome: "none" };
+      // Only the API's own "not found" is a no: a host that isn't ready answers 404 too, and must never read as no profile.
+      const j = (await res.json().catch(() => null)) as { message?: unknown } | null;
+      const none = typeof j?.message === "string" && /^not found$/i.test(j.message.trim());
+      say(none ? "none" : "error");
+      return { outcome: none ? "none" : "error" };
     }
     if (res.status === 429) {
       pausedUntil = Date.now() + retryAfterMs(res.headers.get("Retry-After"));
@@ -127,10 +134,12 @@ export async function lookupEmail(
       say("error");
       return { outcome: "error" };
     }
-    const data = readLookup(await res.json().catch(() => null));
+    const j = (await res.json().catch(() => null)) as { found?: unknown } | null;
+    const data = readLookup(j, rnOneOn());
     if (!data) {
-      say("none");
-      return { outcome: "none" };
+      const none = !!j && typeof j === "object" && j.found === false;
+      say(none ? "none" : "error");
+      return { outcome: none ? "none" : "error" };
     }
     say("found");
     return { outcome: "found", data };

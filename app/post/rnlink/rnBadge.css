@@ -1,0 +1,110 @@
+/* Revenue Nomad's reputation seal (RnBadge.tsx): the colors, type and sheen of their public profile page, for both modes.
+   Dark follows the page's own theme, as theirs does; Merlin's pages are light, so a dark device alone never changes it. */
+@font-face {
+  font-family: "RN Red Hat Display";
+  src: url("./fonts/red-hat-display-latin.woff2") format("woff2");
+  font-weight: 300 900;
+  font-display: swap;
+}
+.rn-badge {
+  --tb-emg-fill: #e6eedf;
+  --tb-emg-line: #0b7352;
+  --tb-emg-ink: #0b3d2c;
+  --tb-prv-fill: #095d42;
+  --tb-prv-edge: #095d42;
+  --tb-prv-ink: #ffffff;
+  --tb-tru-1: #0e7c57;
+  --tb-tru-2: #0b3d2c;
+  --tb-tru-ring: #c2e7b0;
+  --tb-tru-ink: #ffffff;
+  --tb-au-1: #fff0bf;
+  --tb-au-2: #f2d688;
+  --tb-au-3: #e2be62;
+  --tb-au-4: #c49a3a;
+  --tb-au-5: #a07620;
+  --tb-au-6: #7e5a0b;
+  --tb-au-edge: #6b4c08;
+  --tb-eli-face-1: #f7e2a0;
+  --tb-eli-face-2: #e6c56e;
+  --tb-eli-face-3: #d2a847;
+  --tb-eli-ink: #3a2802;
+  --tb-apx-1: #26332c;
+  --tb-apx-2: #070b09;
+  --tb-apx-ink: #f6e09a;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  vertical-align: middle;
+  font-family: "RN Red Hat Display", system-ui, sans-serif;
+}
+[data-theme="dark"] .rn-badge {
+  --tb-emg-fill: #16271f;
+  --tb-emg-line: #6ba85f;
+  --tb-emg-ink: #c2e7b0;
+  --tb-prv-fill: #0f7a55;
+  --tb-prv-edge: #3fa57e;
+  --tb-tru-1: #16956a;
+  --tb-tru-2: #0a4733;
+  --tb-au-edge: #8a6512;
+  --tb-apx-1: #22302a;
+  --tb-apx-2: #040705;
+}
+.rn-seal {
+  display: inline-block;
+  vertical-align: middle;
+  flex: none;
+  overflow: visible;
+}
+.rn-seal text {
+  font-family: "RN Red Hat Display", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: -0.02em;
+}
+.rn-seal[data-level="Trusted"]:is([data-size="l"], [data-size="m"]) {
+  filter: drop-shadow(0 1px 1px rgba(11, 61, 44, 0.22));
+}
+.rn-seal-sheen {
+  transform: translateX(-60px);
+  opacity: 0;
+}
+.rn-seal[data-level="Apex"]:is([data-size="l"], [data-size="m"]) .rn-seal-sheen {
+  animation: rn-sheen-in 1.2s ease-in-out 0.8s 1 both;
+}
+.rn-badge:hover .rn-seal:is([data-level="Apex"], [data-level="Elite"]) .rn-seal-sheen {
+  animation: rn-sheen-hover 1.1s ease-in-out 1 both;
+}
+/* Two names for one move, so a hover starts it again after it ran on its own. */
+@keyframes rn-sheen-in {
+  0% { transform: translateX(-60px); opacity: 0; }
+  12%, 88% { opacity: 1; }
+  to { transform: translateX(160px); opacity: 0; }
+}
+@keyframes rn-sheen-hover {
+  0% { transform: translateX(-60px); opacity: 0; }
+  12%, 88% { opacity: 1; }
+  to { transform: translateX(160px); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rn-seal .rn-seal-sheen {
+    animation: none !important;
+    opacity: 0 !important;
+  }
+}
+.rn-badge-t {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  margin-left: 12px;
+  line-height: 1.15;
+  color: inherit;
+}
+.rn-badge-t strong {
+  font-size: 18px;
+  font-weight: 800;
+}
+.rn-badge-t small {
+  font-size: 12px;
+  font-weight: 400;
+  opacity: 0.75;
+}

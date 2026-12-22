@@ -559,6 +559,8 @@ export interface Me {
   keepsakes?: import("./keepsakes/catalog").OwnShelf;
   /** The Revenue Nomad link is on (lib/rnlink): set-up and Settings ask GET /api/rnlink for the member's own profile. Absent while off. */
   rnLink?: true;
+  /** One system with Revenue Nomad (RN_RN_ONE, lib/rnlink): set-up's Use my profile is on. `fast`: they came in by it. `none`: Revenue Nomad has no profile for them, for the one prompt to create one. */
+  rnOne?: { fast?: true; none?: true };
   /** Their card in Fractionals: one line about them and where they are based (Profile.headline, city). */
   headline?: string;
   city?: string;
@@ -1566,7 +1568,7 @@ export type Action =
    * "Are these yours?" (Me.foundSeats): `mine` claims them (`skip`: the public ids of the ones that
    * aren't, said "This isn't me" on), `notMine` says "This isn't me" on every one.
    */
-  | { type: "foundSeats"; answer: "mine" | "notMine"; skip?: string[] }
+  | { type: "foundSeats"; answer: "mine" | "notMine"; skip?: string[]; only?: string[] }
   /**
    * Saved views, in the same store as the connector's alerts. save: `place` and `criteria` from
    * the table, `name` (else one made from the criteria), `email` (on unless false). A view the
@@ -2050,6 +2052,8 @@ export interface FractionalRec {
   cases?: { title: string; outcome?: string }[];
   /** Their keepsakes, as other members see them (lib/keepsakes, RN_KEEPSAKES): members in the directory who show their shelf. */
   keepsakes?: import("./keepsakes/catalog").PublicShelf;
+  /** Their Revenue Nomad badge, level and score (lib/rnlink, RN_RN_ONE): only when they put it on their card. */
+  rnBadge?: { level: string; score: number };
   /** Their one line about themselves and where they are based (Profile.headline, city): members in the directory, and the viewer's own record. */
   headline?: string;
   city?: string;
