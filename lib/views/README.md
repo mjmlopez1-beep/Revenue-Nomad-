@@ -77,11 +77,47 @@ without counting, starts a new line, and no answer from an older line is ever us
 A read waits at most 400 ms for Postgres. One failure sends every request down the live path for 15 seconds. With no
 worker, answers age out in 25 minutes and the live path takes over. Nothing here can fail a request.
 
+## Around it: what every page shares
+
+- **Two lines for heavy work** (`lib/readShare.ts`). Home, Today and Crystal Ball wait in a line of their own, two at a
+  time, each on its own turn of the loop. A page that would wait over 8 s is told to come back (503 with Retry-After), and
+  the browser keeps its loading screen and asks again. It never draws an empty list.
+- **The full table is compressed once** (`lib/viewGzip.ts`, `?compact=2`). Records that are the same bytes for every member
+  are compressed in blocks once and joined into one ordinary gzip answer for each. A block is shared only between tables
+  that hold the very same records, compared one by one.
+- **Small writes change little** (`QUIET` in `lib/table.ts`). A follow, a visit or a job's own note keeps the graph, the
+  indexes and the shared table. A new top-level part of the state is loud until it is listed, and
+  `scripts/test-read-models.mts` fails if a small write builds the shared table whole with any setting.
+- **Ready means warm** (`lib/warm.ts`). After a start, `GET /api/health` answers 503 with `warming` until the shared tables,
+  their compressed blocks, the detect pass and (with `RN_VIEWS=1`) the worker's first round are done, for at most
+  `RN_WARM_READY_MS` (75 s). `RN_WARM_TABLE=off` turns it off.
+
 ## The log
 
 One line a minute from each process: `views web: crystal.range.hit 120, crystal.range.stale 4, age p50 ...` and
 `views worker: built 50, passes p50 ..., build.crystal p50 ..., queue.length ...`. In shadow: `shadow.match`,
 `watch.shadow.match` for the watch's signals, `shadow.clock` (the same signals; only a score or an age in words moved between the two moments) and `shadow.mismatch`,
 which should stay at 0.
+
+## Timings (2026-12-22)
+
+`scripts/bench-read-models.mts --companies 24000 --rounds 3`, `--max-semi-space-size=64`, 25 members at once on each page in
+turn, another member writing all through. Made-up data, on a shared machine at a load of 7 to 9 on 4 cores, so the page times
+are worse than on a machine of its own. The thread's own CPU clock is the number to compare.
+
+| | Off | Shadow (every request compared) | On |
+| --- | --- | --- | --- |
+| Web-thread CPU for 300 pages | 65 s | 71 s | 15 s |
+| Longest hold, CPU clock | 912 ms | 1,050 ms | 343 ms |
+| Holds over 200 ms | 89 | 88 | 1 |
+| Home p50 / p95 | 3,242 / 7,840 ms | 3,500 / 7,158 ms | 556 / 1,727 ms |
+| Today p50 / p95 | 4,304 / 7,617 ms | 5,544 / 11,217 ms | 377 / 1,348 ms |
+| Crystal Ball p50 / p95 | 3,148 / 12,481 ms | 3,991 / 18,170 ms | 62 / 1,950 ms |
+| Full table p50 / p95 | 4,217 / 8,080 ms | 6,931 / 20,236 ms | 1,114 / 4,587 ms |
+| Cold: Home then table, p50 / p95 | 29.8 / 33.4 s | 41.3 / 49.6 s | 11.5 / 14.4 s |
+| Resident peak, web / worker | 3.4 / 0.5 GB | 3.5 / 1.6 GB | 3.1 / 1.5 GB |
+
+**Every shadow and on figure reported before this for 8ab06c1d and earlier is wrong.** They were measured with a bug that
+built the shared table whole on every write while the read models were on (`State.rev` was not in `QUIET`).
 
 Checks: `scripts/test-read-models.mts`. Timings: `scripts/bench-read-models.mts`.
