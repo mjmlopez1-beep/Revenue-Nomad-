@@ -251,6 +251,12 @@ async function main() {
     check("trial end: the same moment is tomorrow for a member on UTC", utc.days === 1 && utc.when === "tomorrow" && utc.ends === "ends tomorrow" && utc.left === "1 day left" && utc.day === "December 10", utc);
     const far = TE.endOn("2026-12-15T07:30:00Z", now, LA)!;
     check("trial end: further out, the day and the days left agree", far.days === 5 && far.when === "on December 14" && far.ends === "ends in 5 days" && far.left === "5 days left", far);
+    // CI, Dec 22, 2026: from ten days before the new year the year showed, and the plan card's line ran past 12 words.
+    const dec = Date.parse("2026-12-22T20:00:00Z");
+    const jan = TE.endOn("2027-01-01T20:00:00Z", dec, LA)!;
+    check("trial end: days away across the new year, the day is said without the year", jan.days === 10 && jan.when === "on January 1", jan);
+    const next = TE.endOn("2027-12-22T20:00:00Z", dec, LA)!;
+    check("trial end: a day a year away keeps its year", next.when === "on December 22, 2027", next);
     check("trial end: off the trial there is none; without an end's time the server's count stands", TE.trialEnd({ name: "pro", trialEndsAt: end }, now, LA) === null && TE.trialEnd({ name: "trial", trialEndsAt: null, trialDaysLeft: 9 }, now, LA)?.left === "9 days left" && TE.trialEnd({ name: "trial", trialEndsAt: end, trialDaysLeft: 1 }, now, LA)?.ends === "ends today");
     const sites = ["app/post/Billing.tsx", "app/post/nudges.ts", "app/post/navModel.ts", "app/post/todayModel.ts", "app/post/credits/CreditsUsage.tsx", "app/post/settings/SettingsPage.tsx", "app/post/contracts/ContractsPage.tsx", "app/post/proposalsPage/ProposalsHome.tsx", "app/post/proposalsPage/EditorFrame.tsx"];
     const own = sites.filter((f) => /trialDaysLeft (===|<=) 1 \?/.test(rd(f)) || !/trialEnd(Line)?\(/.test(rd(f)));
