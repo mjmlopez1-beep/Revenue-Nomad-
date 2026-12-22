@@ -41,11 +41,11 @@ for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(RN_
 }
 const ACTIVE = W.ACTIVE.slice(0, Number(opt("--members", "25")));
 // The heap can only be read from inside: the server says its own once a second (a second late when its thread is busy).
-const meter = path.join(W.dir, "meter.cjs");
-writeFileSync(meter, 'const m = () => { const x = process.memoryUsage(), M = 1048576; process.stderr.write(`METER ${process.pid} heap ${Math.round(x.heapUsed / M)} of ${Math.round(x.heapTotal / M)} external ${Math.round((x.external) / M)}\\n`); }; setInterval(m, 1000).unref();');
+const meter = path.join(ROOT, "scripts/bench-meter.cjs");
+const HEAP = opt("--heap", "3072");
 const p = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT), "-H", "127.0.0.1"], {
   cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], detached: true,
-  env: { ...env, ...W.env(BASE), RN_DATA_DIR: W.dataDir, NODE_ENV: "production", RN_LEADERS: "off", RN_ABOUT: "off", RN_SLOW_SECTION_MS: "150", NODE_OPTIONS: `--max-old-space-size=3072 --max-semi-space-size=64 --require ${meter}`, ...(args.includes("--off") ? { RN_LIST_INDEX: "off" } : {}) },
+  env: { ...env, ...W.env(BASE), RN_DATA_DIR: W.dataDir, NODE_ENV: "production", METER_AT: opt("--profile-at", ""), RN_LEADERS: "off", RN_ABOUT: "off", RN_SLOW_SECTION_MS: "150", NODE_OPTIONS: `--max-old-space-size=${HEAP} --max-semi-space-size=64 --require ${meter}`, ...(args.includes("--off") ? { RN_LIST_INDEX: "off" } : {}) },
 });
 let log = "";
 p.stdout?.on("data", (d) => (log += d));
@@ -63,14 +63,15 @@ const meters: string[] = [];
 let doing = "starting";
 let peakRss = 0;
 let peakHeap = 0;
+const most = (k: string) => Math.max(0, ...[...log.matchAll(new RegExp(`METER ${p.pid} heap .* ${k} (\\d+)`, "g"))].map((m) => Number(m[1])));
 const watch = setInterval(() => {
-  const heap = log.match(/METER \d+ heap (\d+) of (\d+) external (\d+)/g)?.filter((l) => l.startsWith(`METER ${p.pid} `)).at(-1) ?? "";
+  const heap = log.match(/METER \d+ heap (\d+) of (\d+) external (\d+) gc (\d+) hold (\d+) gcall (\d+)/g)?.filter((l) => l.startsWith(`METER ${p.pid} `)).at(-1) ?? "";
   const r = rss(p.pid!);
   peakRss = Math.max(peakRss, r);
   peakHeap = Math.max(peakHeap, Number(heap.match(/heap (\d+)/)?.[1] ?? 0));
   meters.push(`${secs()} s: resident ${r} MB, ${heap.replace(/^METER \d+ /, "")} MB (${doing})`);
 }, 1000);
-const memory = () => console.log(`memory: resident at most ${peakRss} MB, heap at most ${peakHeap} MB, over ${meters.length} s\n  ${meters.join("\n  ")}`);
+const memory = () => console.log(`heap limit ${HEAP} MB; longest collection ${most("gc")} ms, collections ${(most("gcall") / 1000).toFixed(0)} s in all, longest hold of the thread ${most("hold")} ms`) || console.log((log.match(/PROFILE[^]*?END PROFILE/g) ?? []).join("\n")) || console.log(`memory: resident at most ${peakRss} MB, heap at most ${peakHeap} MB, over ${meters.length} s\n  ${meters.join("\n  ")}`);
 let over = false;
 p.on("exit", (code, signal) => {
   if (over) return;
