@@ -185,7 +185,7 @@ async function main() {
   // The Revenue Nomad link (owner's coordinator, Dec 22, 2026): the lookup runs before any tap, and the policy says so, what is kept and for how long.
   check(
     "Revenue Nomad: the lookup by sign-in email alone, before any tap, the copy and how long it stays, on what's changing and in the policy; the data page and its doc agree",
-    ["The lookup happens before you tap anything, and sends only that email address, to Revenue Nomad's own service.", "The copy is kept as long as you have an account, and deleted with it.", "Nothing from your Revenue Nomad profile goes on your Merlin profile until you tap to add it."].every((x) => nt.split(x).length === 3) &&
+    ["The lookup happens before you tap anything, and sends only that email address, to Revenue Nomad's own service.", "If you add nothing from it, Merlin deletes the copy 30 days after the last lookup. If you do, the copy stays until you delete your account.", "Nothing from your Revenue Nomad profile goes on your Merlin profile until you tap to add it."].every((x) => nt.split(x).length === 3) &&
       nt.includes("That includes whether you added your Revenue Nomad profile, and your badge level if you did.") &&
       nt.split("The address of a Google account you connect is never sent to Revenue Nomad.").length === 3 &&
       src("app/data/DataFlows.tsx").includes("The email address the member signs in with, and nothing else.") &&

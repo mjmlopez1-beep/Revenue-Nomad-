@@ -94,7 +94,7 @@ const SEND_WHY = " And to send the notes that member approves, from their own Gm
 /** The Revenue Nomad link (lib/rnlink, RN_PLATFORM): listed while it is on. */
 const RN_SERVICE: Service = {
   who: "Revenue Nomad's profile service",
-  gets: "The email address the member signs in with, and nothing else. Merlin keeps a copy of what it uses from the answer: past clients with role and dates, function, one line, industries, hourly rate, badge and score, and the link to the profile page. The copy is replaced at the next lookup and deleted with the account.",
+  gets: "The email address the member signs in with, and nothing else. Merlin keeps a copy of what it uses from the answer: past clients with role and dates, function, one line, industries, hourly rate, badge and score, and the link to the profile page. The copy is replaced at the next lookup, and deleted 30 days after the last one if the member adds nothing from it, or else with the account.",
   why: "To find the member's own Revenue Nomad profile, so they can add it to Merlin.",
   when: "During set-up and on later visits, before the member taps anything, at most about once a week unless they ask sooner.",
 };

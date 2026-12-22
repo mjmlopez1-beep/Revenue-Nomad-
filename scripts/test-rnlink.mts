@@ -412,7 +412,31 @@ if (existsSync(staticDir)) {
 check("network: nothing fetched but the mock", strays.length === 0, strays);
 check("network: every request went to the lookup path with the key", hits.every((h) => h.path === "/api/v1/integrations/operators/lookup" && h.key === KEY));
 check("network: only the members' sign-in emails were ever looked up, never a connected Google address", hits.every((h) => EMAILS.includes(h.email) && !SECOND.includes(h.email)));
-check("network: nothing in lib/rnlink reads a connection", ["index.ts", "client.ts", "model.ts", "signin.ts"].every((f) => !/\.network\b|\.google\b/.test(src(`lib/rnlink/${f}`))));
+check("network: nothing in lib/rnlink reads a connection", ["index.ts", "client.ts", "model.ts", "signin.ts", "expire.ts"].every((f) => !/\.network\b|\.google\b/.test(src(`lib/rnlink/${f}`))));
+
+/* ---------- the copy of a member who added nothing goes after 30 days ---------- */
+{
+  const E = await import("../lib/rnlink/expire");
+  const J = await import("../lib/jobs");
+  const at = Date.now() + 100 * 86_400_000;
+  const ago = (d: number) => new Date(at - d * 86_400_000).toISOString();
+  const data = { made: "up" } as never;
+  const recs = {
+    old: { at: ago(30), found: true, data },
+    none: { at: ago(31), found: false },
+    fresh: { at: ago(29), found: true, data },
+    linked: { at: ago(400), found: true, data, imported: { at: ago(400), seats: 1, facts: 0 } },
+    notNow: { at: ago(45), found: true, data, dismissed: ago(44), manualAt: ago(45) },
+  };
+  await t.tableInternals.mutate((s) => void (s.rnlink = structuredClone(recs)));
+  const asked = hits.length;
+  await J.schedulerTick(at);
+  const left = (await t.loadState()).rnlink!;
+  check("30 days: the jobs' look deletes an answer nothing was added from, found or none", !left.old && !left.none, Object.keys(left));
+  check("30 days: a day younger stays, and so does one the member added from, however old", JSON.stringify([left.fresh, left.linked]) === JSON.stringify([recs.fresh, recs.linked]), left);
+  check("30 days: Not now and the last Check again stay, the copy goes", JSON.stringify(left.notNow) === JSON.stringify({ at: "", found: false, dismissed: recs.notNow.dismissed, manualAt: recs.notNow.manualAt }), left.notNow);
+  check("30 days: nobody is asked about again for it, and with none due nothing is written", hits.length === asked && (await E.expireUnlinked(at)) === 0);
+}
 
 mock.close();
 console.log(`\n${passes} passed, ${failures} failed`);

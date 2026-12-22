@@ -70,7 +70,9 @@ export async function runDueJobs(origin?: string, nowMs = Date.now()): Promise<R
 async function dueTicks(origin: string | undefined, nowMs: number): Promise<void> {
   // Not a job of its own: Google access removed 30 days ago means Merlin deletes what it read from it (lib/google expireRevoked).
   await expireGoogle(nowMs);
+  // Nor this: a Revenue Nomad answer the member added nothing from goes 30 days after the lookup (lib/rnlink/expire.ts).
   // Nor this: an account closed 30 days ago loses its personal data (lib/account.ts purgeDue). Cheap when nothing is due.
+  await import("./rnlink/expire").then((m) => m.expireUnlinked(nowMs)).catch((e) => console.error("Revenue Nomad expiry check failed", e instanceof Error ? e.message : "error"));
   await import("./account").then((m) => m.purgeDue(nowMs)).catch((e) => console.error("account purge check failed", e instanceof Error ? e.message : "error"));
   // Nor this: after a proposal or document went out, the reminders to the signer, the timed alerts and the renewal reminders (lib/close). Cheap when nothing is due.
   await import("./close/server").then((m) => m.closeTick(origin, nowMs)).catch((e) => console.error("proposal follow-ups check failed", e instanceof Error ? e.message : "error"));
