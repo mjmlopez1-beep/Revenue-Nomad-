@@ -7715,6 +7715,8 @@ function viewerPart(seed: Seed, s: State, me: Member, asMember: boolean): Promis
     const entry = { seed, s, at: before ? before.at : nowMs, day, p };
     viewerParts.delete(key);
     viewerParts.set(key, entry);
+    // One past its time is never read again, and holds its table and its state.
+    for (const [k, x] of viewerParts) if (nowMs - x.at >= SHARED_KEEP_MS) viewerParts.delete(k);
     while (viewerParts.size > VIEWER_PARTS_KEPT()) viewerParts.delete(viewerParts.keys().next().value!);
     p.then((part) => viewerParts.get(key) === entry && (entry.at = part.at), () => viewerParts.get(key) === entry && viewerParts.delete(key));
   }

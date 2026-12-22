@@ -16,8 +16,10 @@
  *  3. Bursts of the table (the full table, its first screen, Workflows, the pipeline), the activity and logos.
  *  4. The server's memory (the resident size of its processes) stays under RSS_MAX_MB, it never crashed, and it
  *     still answers.
- *     Then 120 members open Home and ten companies' records, a save every tenth: every one answered, the server still up
- *     (2026-12-22: what was kept for each of them held an old copy of the state, and the server died in seconds).
+ *     What it holds after a full collection grows no more than GROWN_MAX_MB over the bursts.
+ *     Then 120 members open Home and ten companies' records, a save every tenth, three rounds of the same members: every one
+ *     answered, the server still up, and what it holds levels off (2026-12-22: what was kept for each of them held an old copy
+ *     of the state, and the server died in seconds).
  *  5. In process: a logo look-up at sites that never answer holds at most FETCH_AT_ONCE connections, gives up within
  *     LOOKUP_MS, and is not asked again (a passing miss is kept); the page's guard (app/ui/netGuard.ts): one read of
  *     an address at a time, given up after 30 seconds, at most 3 retries with a doubling wait, a tap asks at once.
@@ -39,6 +41,9 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const HEAP_CAP_MB = 640;
 const RSS_MAX_MB = 900;
 const SLOW_MS = 3000;
+/** Growth is what a leak looks like: what the server holds after the bursts against before them, and round 3 against round 1. */
+const GROWN_MAX_MB = 60;
+const ROUND_MAX_MB = 25;
 
 let passed = 0;
 let failed = 0;
@@ -267,6 +272,36 @@ const seedFile = path.join(dir, "seed.json");
 writeFileSync(seedFile, JSON.stringify({ builtAt: new Date(Date.now() - 30 * 86_400_000).toISOString(), members, companies, engagements, contacts }));
 
 /* ---------- the server, its heap capped ---------- */
+// The server's heap, from inside it: its size each second, and on SIGUSR2 what it holds after a full collection. Only ever asked
+// between the parts, so no read is answered by a server that was collected for it.
+const heapHook = path.join(dir, "heap.cjs");
+const heapNow = path.join(dir, "heap-now");
+const heapHeld = path.join(dir, "heap-held");
+writeFileSync(
+  heapHook,
+  `const fs=require("fs"),v8=require("v8"),vm=require("vm");const mb=()=>Math.round(process.memoryUsage().heapUsed/1048576);
+setInterval(()=>{try{fs.appendFileSync(${JSON.stringify(heapNow)},process.pid+" "+mb()+"\\n")}catch{}},1000).unref();
+process.on("SIGUSR2",()=>{v8.setFlagsFromString("--expose-gc");const gc=vm.runInNewContext("gc");gc();setTimeout(()=>{gc();fs.writeFileSync(${JSON.stringify(heapHeld)},String(mb()))},200)});
+`,
+);
+/** What the server holds after a full collection, in MB (0: it is gone). */
+async function heldMb(): Promise<number> {
+  rmSync(heapHeld, { force: true });
+  if (exited !== null || !server.kill("SIGUSR2")) return 0;
+  for (let i = 0; i < 300 && exited === null; i++) {
+    await sleep(100);
+    if (existsSync(heapHeld)) return Number(readFileSync(heapHeld, "utf8")) || 0;
+  }
+  return 0;
+}
+/** The most its heap has been since the last time this was asked. */
+let heapRead = 0;
+function peakHeapMb(): number {
+  const all = existsSync(heapNow) ? readFileSync(heapNow, "utf8").trim().split("\n").filter((l) => l.startsWith(`${server.pid} `)).map((l) => Number(l.split(" ")[1])) : [];
+  const since = all.slice(heapRead);
+  heapRead = all.length;
+  return Math.max(0, ...since);
+}
 const env: Record<string, string> = {};
 for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(RN_|STRIPE_|GOOGLE_|CLAY_|RESEND_|ANTHROPIC_|NODE_OPTIONS)/.test(k)) env[k] = v;
 Object.assign(env, {
@@ -283,7 +318,7 @@ Object.assign(env, {
   RN_UI3: "on",
   RN_WORKFLOWS: "on",
   NODE_ENV: "production",
-  NODE_OPTIONS: `--max-old-space-size=${HEAP_CAP_MB}`,
+  NODE_OPTIONS: `--max-old-space-size=${HEAP_CAP_MB} --require ${heapHook}`,
   ...(process.env.BURST_LOG === "1" ? { RN_SLOW_SECTION_MS: "200", RN_SLOW_PAUSE_MS: "200" } : {}),
 });
 let serverLog = "";
@@ -402,6 +437,8 @@ console.log(`  Home's download, compressed: ${(homeWire / 1024).toFixed(0)} KB`)
 check("Home's download, compressed, is under 1.5 MB", homeWire < 1.5 * 1024 * 1024, Math.round(homeWire / 1024));
 check("Warm paths found ways in through the member's file", !!wayId);
 
+const heldBefore = await heldMb();
+
 /* ---------- 2. 30 at once of each /api/paths read, while another member keeps changing the state ---------- */
 console.log("\n2. 30 at once of each ways-in read, while another member writes");
 let churn = true;
@@ -474,25 +511,38 @@ check("the other member's writes went on meanwhile (each one saved)", writes >= 
 /* ---------- 4. memory ---------- */
 clearInterval(sampler);
 peakRss = Math.max(peakRss, treeRssMb(server.pid!));
-console.log(`\n4. The server's memory: peak resident size ${peakRss} MB (heap capped at ${HEAP_CAP_MB} MB)`);
+const heldAfter = await heldMb();
+console.log(`\n4. The server's memory: peak resident size ${peakRss} MB, peak heap ${peakHeapMb()} MB of ${HEAP_CAP_MB}; held after a full collection ${heldBefore} MB before the bursts, ${heldAfter} MB after`);
 check(`the server never ran out of heap (capped at ${HEAP_CAP_MB} MB) and is still up`, exited === null && !/heap out of memory|Allocation failed/i.test(serverLog) && (await fetch(`${BASE}/api/health`).then((r) => r.ok, () => false)), serverLog.slice(-800));
 check(`the server's resident size stayed under ${RSS_MAX_MB} MB`, peakRss > 0 && peakRss < RSS_MAX_MB, peakRss);
+check(`the bursts leave no more than ${GROWN_MAX_MB} MB held that was not before them`, heldBefore > 0 && heldAfter > 0 && heldAfter - heldBefore <= GROWN_MAX_MB, { heldBefore, heldAfter });
 
 /* ---------- 4b. many members open Home and a company, a save between: what is kept for one member never adds up ---------- */
 {
-  console.log("\n4b. 120 members open Home's day and ten companies' records, while another member writes");
-  const t0 = performance.now();
+  const ROUNDS = 3;
+  console.log(`\n4b. 120 members open Home's day and ten companies' records, ${ROUNDS} times over, while another member writes`);
   const not200: number[] = [];
-  for (let i = 0; i < 120 && exited === null; i++) {
-    const who = members[1 + (i % (members.length - 1))];
-    for (const p of ["/api/table?home=1&tz=UTC", `/api/table?record=${pubIds.slice(i % 20, (i % 20) + 10).join(",")}`]) {
-      const g = await get(p, who, { enc: true });
-      if (g.status !== 200) not200.push(g.status);
+  const held: number[] = [];
+  let n = 0;
+  for (let round = 1; round <= ROUNDS && exited === null; round++) {
+    const t0 = performance.now();
+    const homes: number[] = [];
+    for (let i = 0; i < 120 && exited === null; i++, n++) {
+      const who = members[1 + (i % (members.length - 1))];
+      for (const p of ["/api/table?home=1&tz=UTC", `/api/table?record=${pubIds.slice(i % 20, (i % 20) + 10).join(",")}`]) {
+        const g = await get(p, who, { enc: true });
+        if (g.status !== 200) not200.push(g.status);
+        if (p.includes("home=1")) homes.push(g.ms);
+      }
+      if (i % 10 === 0 && exited === null) await post("/api/table", { action: { type: "follow", companyId: pubIds[n % pubIds.length], on: Math.floor(n / pubIds.length) % 2 === 0 } }, OTHER).catch(() => {});
     }
-    if (i % 10 === 0 && exited === null) await post("/api/table", { action: { type: "follow", companyId: pubIds[i % pubIds.length], on: i % 20 === 0 } }, OTHER).catch(() => {});
+    const peak = peakHeapMb();
+    held.push(await heldMb());
+    homes.sort((a, b) => a - b);
+    console.log(`  round ${round}: ${Math.round((performance.now() - t0) / 1000)} s, Home ${Math.round(homes[Math.floor(homes.length / 2)] ?? 0)} ms at the middle, ${Math.round(homes.at(-1) ?? 0)} ms at most; peak heap ${peak} MB of ${HEAP_CAP_MB}, held after a full collection ${held.at(-1)} MB, resident ${exited === null ? treeRssMb(server.pid!) : 0} MB`);
   }
-  console.log(`  ${Math.round((performance.now() - t0) / 1000)} s, resident ${treeRssMb(server.pid!)} MB`);
-  check("120 members' Home and company records: every one answered, and the server is still up on its capped heap", !not200.length && exited === null && !/heap out of memory|Allocation failed/i.test(serverLog), { exited, not200: not200.slice(0, 5) });
+  check("120 members' Home and company records, three times over: every one answered, and the server is still up on its capped heap", !not200.length && exited === null && !/heap out of memory|Allocation failed/i.test(serverLog), { exited, not200: not200.slice(0, 5) });
+  check(`the same members back again: round 3 holds no more than ${ROUND_MAX_MB} MB above round 1`, held.length === ROUNDS && held.every((x) => x > 0) && held[ROUNDS - 1] - held[0] <= ROUND_MAX_MB, held);
 }
 
 stop();

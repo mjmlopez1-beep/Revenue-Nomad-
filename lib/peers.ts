@@ -25,6 +25,7 @@
  * are never read for anyone else. The one thing a peer can open for another is the lead they pass:
  * that company (and its open roles' postings) opens for the member it went to, free (giftCompany).
  */
+import { noOf, Room } from "./room";
 import { podsOn } from "./pods/core";
 import { randomBytes } from "crypto";
 import { initials } from "./initials";
@@ -82,6 +83,8 @@ type Ctx = ReturnType<typeof ctxBuild>;
  * count of each company a list opens (thirty at once), and each built every company's and seat's public id again.
  * Its closures read the state and the viewer only; `nowMs` is the field, set per call.
  */
+/** Members whose context and records are kept for one state (functions, and records of the state itself: counted, not weighed). */
+const PER_STATE = 60;
 const ctxMemo = new WeakMap<State, Map<string, Ctx>>();
 function ctxOf(seed: Seed, s: State, me: Member, nowMs: number): Ctx {
   if (!isCommittedState(s)) return ctxBuild(seed, s, me, nowMs);
@@ -90,7 +93,7 @@ function ctxOf(seed: Seed, s: State, me: Member, nowMs: number): Ctx {
   const hit = per.get(me.id);
   if (hit && hit.seed === seed && hit.me.id === me.id) return hit.nowMs === nowMs ? hit : { ...hit, nowMs };
   const x = ctxBuild(seed, s, me, nowMs);
-  if (per.size > 200) per.clear();
+  if (per.size >= PER_STATE) per.clear();
   per.set(me.id, x);
   return x;
 }
@@ -102,7 +105,7 @@ function recsOf(seed: Seed, s: State, me: Member, nowMs: number): ReturnType<typ
   const k = `${me.id}:${Math.floor(nowMs / 60_000)}`;
   let r = per.get(k);
   if (!r) {
-    if (per.size > 200) per.clear();
+    if (per.size >= PER_STATE) per.clear();
     per.set(k, (r = fractionalRecords(seed, s, me, nowMs)));
   }
   return r;
@@ -795,10 +798,10 @@ function findOf(seed: Seed, s: State, me: Member, companyPub: string, rolePub: s
  * mail and calendar (counts, never a word), Merlin's links and conversations. Once per member and state; by a member's
  * internal id, and by a fractional record's id for someone not on Merlin yet.
  */
-const tieMemo = new WeakMap<State, Map<string, { byMember: Map<string, TieSignals>; byRid: Map<string, TieSignals> }>>();
+const tieMemo = new WeakMap<State, Room<{ byMember: Map<string, TieSignals>; byRid: Map<string, TieSignals> }>>();
 function tiesOf(seed: Seed, s: State, me: Member, nowMs: number) {
   let per = tieMemo.get(s);
-  if (!per) tieMemo.set(s, (per = new Map()));
+  if (!per) tieMemo.set(s, (per = new Room(null, 300, 8)));
   const had = per.get(me.id);
   if (had) return had;
   const byMember = new Map<string, TieSignals>();
@@ -839,7 +842,6 @@ function tiesOf(seed: Seed, s: State, me: Member, nowMs: number) {
     }
   }
   const out = { byMember, byRid };
-  if (per.size > 500) per.clear();
   per.set(me.id, out);
   return out;
 }
@@ -1904,26 +1906,20 @@ interface Ties {
   talked: Set<string>;
   myFn: string | null;
 }
-/** Members whose ties are kept, the latest to ask. */
-const TIES_KEPT = 100;
 /**
  * Parts of the state these ties do not turn on: the member's own deals and moves, which change on every tap on Home. A commit
  * that touched only these keeps the answer. scripts/test-home-loop.mts checks a kept answer against one worked out again.
  */
 export const TIES_BLIND: ReadonlySet<string> = new Set(["pipeline", "routes", "routeStats", "moves", "personDrafts", "inbox"]);
 export const forgetTies = () => tiesKept.clear();
-const tiesKept = new Map<string, { seed: Seed; ver: number; day: string; v: Ties }>();
+const tiesKept = new Room<{ ver: number; day: string; built: number; v: Ties }>("Home: fractional ties", 200, 8);
 function homeTies(x: Ctx, seed: Seed, s: State, nowMs: number): Ties {
   const day = new Date(nowMs).toISOString().slice(0, 10);
   const ver = committedVersion(s);
   const was = tiesKept.get(x.me.id);
-  if (was && ver !== null && was.seed === seed && was.day === day && carriedAcross(was.ver, s, TIES_BLIND)) return was.v;
+  if (was && ver !== null && was.built === noOf(seed) && was.day === day && carriedAcross(was.ver, s, TIES_BLIND)) return was.v;
   const v = workTies(x, seed, s, nowMs);
-  if (ver !== null) {
-    tiesKept.delete(x.me.id);
-    tiesKept.set(x.me.id, { seed, ver, day, v });
-    while (tiesKept.size > TIES_KEPT) tiesKept.delete(tiesKept.keys().next().value!);
-  }
+  if (ver !== null) tiesKept.set(x.me.id, { built: noOf(seed), ver, day, v });
   return v;
 }
 function workTies(x: Ctx, seed: Seed, s: State, nowMs: number): Ties {

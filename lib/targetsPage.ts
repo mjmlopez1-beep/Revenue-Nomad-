@@ -96,6 +96,8 @@ async function listsFor(token: string, member: string, nowMs: number): Promise<K
   const got = await f;
   kept.delete(member);
   kept.set(member, got);
+  // One of a state before, or past its time, is never read again.
+  for (const [k, x] of kept) if (x.version !== stateVersion() || Date.now() - x.at >= TARGETS_KEEP_MS) kept.delete(k);
   while (kept.size > KEEP_MEMBERS) kept.delete(kept.keys().next().value!);
   return got;
 }

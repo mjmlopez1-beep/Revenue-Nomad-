@@ -21,6 +21,7 @@
  * reusing foundFor's own per-member cache. A read never waits longer than the budget for it (sightBudget): what is not
  * worked out by then is worked out after the answer has gone, and the answer says `partial`.
  */
+import { Room } from "../room";
 import { tableInternals as T, type Member, type Seed, type State } from "../table";
 import { foundFor } from "./index";
 import { linksOf, type Links } from "./links";
@@ -72,7 +73,7 @@ function sourcesStamp(s: State, id: string): string {
 
 /** Company id -> who their 1st degree way in there goes through: member ids, "" for someone not on Merlin. */
 type Sight = Map<string, Set<string>>;
-const sightKept = new Map<string, { key: string; at: number; cos: Sight }>();
+const sightKept = new Room<{ key: string; at: number; cos: Sight }>("a connection's line of sight", 2000, 12);
 const warming = new Set<string>();
 
 function sightNow(seed: Seed, s: State, id: string, nowMs: number): Sight {
@@ -104,7 +105,6 @@ function sightOf(seed: Seed, s: State, id: string, nowMs: number, deadline: numb
     return kept && kept.key === key ? kept.cos : null;
   }
   const cos = sightNow(seed, s, id, nowMs);
-  if (sightKept.size > 5000) sightKept.clear();
   sightKept.set(id, { key, at: nowMs, cos });
   return cos;
 }
@@ -131,7 +131,7 @@ export const forgetSights = () => sightKept.clear();
 
 /* ---------- the layers ---------- */
 
-const memo = new WeakMap<State, Map<string, WarmLayers>>();
+const memo = new WeakMap<State, Room<WarmLayers>>();
 
 /** Connections who show the member their line of sight: they turned it on, linked both ways, at most SIGHT_LINKS_MAX (longest connected first). */
 export function sightFromOf(s: State, links: Links): string[] {
@@ -145,7 +145,7 @@ export function sightFromOf(s: State, links: Links): string[] {
 /** The member's warm paths in layers, once per state and day (a partial answer is not kept). */
 export function warmLayersOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): WarmLayers {
   let per = memo.get(s);
-  if (!per) memo.set(s, (per = new Map()));
+  if (!per) memo.set(s, (per = new Room(null, 500, 8)));
   const mk = `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}`;
   const hit = per.get(mk);
   if (hit) return hit;
@@ -227,7 +227,6 @@ export function warmLayersOf(seed: Seed, s: State, m: Member, nowMs = Date.now()
   counts.paths = counts.known + counts.linked + counts.sight + counts.held;
   const out: WarmLayers = { cos, counts, links, sightFrom, partial };
   if (!partial) {
-    if (per.size > 2000) per.clear();
     per.set(mk, out);
   }
   return out;

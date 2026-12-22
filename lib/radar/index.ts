@@ -63,6 +63,7 @@
  * link in the email or Slack, through /api/radar/go), radar_off (the email turned off: Notifications,
  * Your profile's old switch, or the email's unsubscribe link).
  */
+import { Room } from "../room";
 import { timed } from "../slow";
 import { crystalFromView, shadowCrystal, viewsServe, viewsShadow } from "../views/web";
 import { crystalBucket } from "./bucket";
@@ -416,7 +417,7 @@ export type DayRows = { p: RadarProfile; ready: boolean; byDay: Map<string, Rada
  * follow, a sign-in) or a new minute worked every member's days out again. Read it, never change it.
  */
 /** `until`: rows from a stale read model (lib/views): looked up again after this moment, when a request can wait for it. */
-type DayRowsMemo = { seed: Seed; by: Map<string, { b: number; token: object; rows: DayRows; until?: number }> };
+type DayRowsMemo = { seed: Seed; by: Room<{ b: number; token: object; rows: DayRows; until?: number }> };
 let dayRowsMemo = new WeakMap<State, DayRowsMemo>();
 let dayRowsLast: { ver: number; memo: DayRowsMemo } | null = null;
 let radarBlind: ReadonlySet<string> | null = null;
@@ -440,7 +441,7 @@ function dayRowsMemoOf(c: Ctx): DayRowsMemo {
   if (last && last.memo.seed === c.seed && radarBlind && carriedAcross(last.ver, c.s, radarBlind, { people: peopleCarry(c.seed, c.s) })) {
     memo = last.memo;
     dayRowsCarried++;
-  } else memo = { seed: c.seed, by: new Map() };
+  } else memo = { seed: c.seed, by: new Room(null, 400, 32) };
   dayRowsMemo.set(c.s, memo);
   const ver = committedVersion(c.s);
   if (ver !== null && !(last && last.ver > ver)) dayRowsLast = { ver, memo };
@@ -456,7 +457,6 @@ function dayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean
   // until the state's own passes are in.
   const token = passToken(c.s);
   if (!hit || hit.b !== b || hit.token !== token) {
-    if (memo.by.size > 400) memo.by.clear();
     memo.by.set(k, (hit = { b, token, rows: timed("crystal", () => dayRowsOf(c, m, wanted, opts)) }));
     // Passes from before (a refresh is under way) are not what the worker made its answer from: nothing to compare.
     if (viewsShadow() && passesFresh(c.s)) {
@@ -485,7 +485,6 @@ async function warmDayRows(c: Ctx, m: Member, wanted: string[], opts: { standing
   if (v) {
     const got = await crystalFromView(c.seed, c.s, m, v, wanted, c.nowMs);
     if (got) {
-      if (memo.by.size > 400) memo.by.clear();
       memo.by.set(k, { b, token: passToken(c.s), rows: got.rows, ...(got.until ? { until: got.until } : {}) });
       return;
     }
@@ -697,7 +696,7 @@ const crystalState = (s: State): State => (isCommittedState(s) || !radarBlind ? 
  * this is a later state's read; with no answer of the member's yet it is worked out. A read that decides something
  * (an unlock from Crystal Ball, a move: `decide`) warms first and works it out.
  */
-const lastBall = new Map<string, { ids: Set<string>; rows: Map<string, RadarSentRow> }>();
+const lastBall = new Room<{ ids: Set<string>; rows: Map<string, RadarSentRow> }>("a member's last Crystal Ball", 2000, 24);
 let notReadyReads = 0;
 /** For the checks: synchronous reads answered with the member's last Crystal Ball while its passes were warmed. */
 export const notReadyStats = () => ({ reads: notReadyReads });
@@ -718,7 +717,6 @@ function readyOrLast(seed: Seed, s: State, m: Member, nowMs: number): { ids: Set
   return last;
 }
 function keepBall(m: Member, ids: Set<string>, rows: Map<string, RadarSentRow>) {
-  if (lastBall.size > 5000) lastBall.clear();
   lastBall.set(m.id, { ids, rows });
 }
 function rowsByCompany(byDay: Map<string, RadarSentRow[]>): Map<string, RadarSentRow> {

@@ -12,6 +12,9 @@
  *   1. What the ties kept for every member hold, by letting go of them.
  *   2. The heap once every member has read Home twice, saves between, against the heap once half of them had read it.
  *   3. The same for company records; for both, the old states still held.
+ *   4. Many members on one state, the first to the last: the heap levels off, and does not grow by the member.
+ *   5. Every list kept by the member has a room with a count and a size (lib/room.ts), none past it, and its measure is
+ *      never less than the heap says.
  */
 import v8 from "node:v8";
 import vm from "node:vm";
@@ -41,6 +44,7 @@ const T = await import("../lib/table");
 const { homeDay } = await import("../lib/dayList");
 const { forgetTies } = await import("../lib/peers");
 const { companyRecords } = await import("../lib/company/records");
+const { Room, rooms, roughBytes } = await import("../lib/room");
 const pub = Array.from({ length: 60 }, (_, k) => T.tableInternals.pubId(`c_pf${700 + k}`));
 const members = W.ACTIVE.slice(1);
 const save = (k: number) => T.perform(W.ACTIVE[0].token, { type: "follow", companyId: pub[k % 20], on: k % 2 === 0 } as never, "https://test.example.com");
@@ -90,6 +94,39 @@ for (const [name, read] of [
   console.log(`  ${name}: ${half} members ${at.toFixed(0)} MB, ${n} members read twice ${end.toFixed(0)} MB, ${alive} old states held of ${Math.ceil(read3 / 3)}`);
   check(`${name}: twice the members, no more than ${MB} MB more held`, end - at < MB, { at, end });
   check(`${name}: the states left behind are let go (8 at most, lib/paths/ways.ts CARRY_PINNED)`, alive <= 10, { alive });
+}
+// 4. 200 members, one state: 2026-12-22 each left 5 MB that nothing gave back (a carried answer written into the next state's
+// memo held the state before it, and so on back to the start).
+{
+  const some = W.members.slice(0, 200);
+  await save(0);
+  for (const m of some.slice(0, 100)) await homeDay(m.token, "UTC");
+  const at = heap();
+  for (const m of some.slice(100)) await homeDay(m.token, "UTC");
+  const end = heap();
+  console.log(`  Home, one state: 100 members ${at.toFixed(0)} MB, 200 members ${end.toFixed(0)} MB`);
+  check("Home on one state: 100 more members, no more than 25 MB more held", end - at < 25, { at, end });
+}
+// 5. The rooms.
+{
+  const all = rooms();
+  for (const x of all) console.log(`  ${x.name}: ${x.n} of ${x.max}, ${x.mb} of ${x.maxMb} MB`);
+  check("every room is within its count and its size", all.length >= 7 && all.every((x) => x.n <= x.max && x.mb <= x.maxMb), all);
+  const before = heap();
+  const made = Array.from({ length: 20_000 }, (_, i) => ({ id: `id_${i}`, words: `A line about company ${i}`, n: i + 0.5, on: i % 2 === 0, tags: [`t${i}`, `u${i}`], seen: new Set([`s${i}`]) }));
+  const held = heap() - before;
+  const said = roughBytes(made) / 1_048_576;
+  console.log(`  the measure: ${said.toFixed(1)} MB said, ${held.toFixed(1)} MB held`);
+  check("the measure is near what the heap holds (0.6 to 2 times)", said > held * 0.6 && said < held * 2, { said, held });
+  const room = new Room<string[]>(null, 3, 1);
+  const half = () => Array.from({ length: 5000 }, (_, i) => `${"x".repeat(60)}${i}`);
+  room.set("a", half());
+  room.set("b", half());
+  room.get("a");
+  room.set("c", half());
+  check("a room past its size lets go of the one asked for longest ago", !room.get("b") && !!room.get("a") && !!room.get("c") && room.bytes <= 1_048_576, { size: room.size, bytes: room.bytes });
+  room.set("big", Array.from({ length: 40_000 }, (_, i) => `${"x".repeat(60)}${i}`));
+  check("one bigger than the room is not kept, and pushes nothing out", !room.get("big") && room.size === 2, room.size);
 }
 console.log(`day-memory: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
