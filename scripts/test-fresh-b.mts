@@ -214,7 +214,8 @@ async function browser() {
 
     /* 3. the invite sheet */
     await go("");
-    const invBtn = pg.getByRole("button", { name: /Invite (a fractional|fractionals)/ }).first();
+    // Changed (owner, Dec 22, 2026): on the daily loop the button is Your Fractional Network's "Invite someone you know".
+    const invBtn = pg.getByRole("button", { name: /^Invite (a fractional|fractionals|someone you know)/ }).first();
     await invBtn.scrollIntoViewIfNeeded().catch(() => null);
     await invBtn.click();
     await pg.waitForTimeout(800);

@@ -216,7 +216,8 @@ if (pw && BUILT) {
     await pg.keyboard.press("Escape");
 
     /* 7. search: Add it to Merlin, then Add your seat */
-    await pg.goto(`${BASE}/`, { waitUntil: "networkidle" });
+    // The alert sheet closing can be a navigation of its own and abort this one: once more (as test-fresh-b's go).
+    await pg.goto(`${BASE}/`, { waitUntil: "networkidle" }).catch(() => pg.goto(`${BASE}/`, { waitUntil: "networkidle" }));
     await settle();
     const openSearch = async () => {
       const btn = pg.locator(".u3-msbtn");
