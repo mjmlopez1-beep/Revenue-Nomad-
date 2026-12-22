@@ -231,8 +231,9 @@ async function inBrowser() {
       for (const s of (ph ? ["sent", "won"] : ["reach", "sent", "replied", "meeting", "proposal", "won"]) as Stage[]) {
         await toStage(s);
         await go(`/?c=${cid}`);
-        const page = (await sees('.cv-acts [data-co-act="pipeline"]', WORD[s]!)) && (await sees(".cv-acts", STEP[s]!));
-        check(`${WORD[s]}: the company page prints it, with "${STEP[s]}"`, page, await said(".cv-acts"));
+        // The one top card (owner, Dec 22, 2026): the stage it stands at, and its one button. Its bar says Target; Won's step is the terms.
+        const page = (await sees('.cop-top .cop-stages [aria-current="step"]', s === "reach" ? "Target" : WORD[s]!)) && (await sees(".cop-top [data-co-go]", s === "won" ? "Add the terms" : STEP[s]!));
+        check(`${WORD[s]}: the company page prints it, with its one next step`, page, await said(".cop-top"));
         await go("/?p=table");
         await pg.locator('[data-tab="saved"]').click();
         if (s === "won") check("Won: not in Your pipeline on Companies", (await sees("[data-row]", ASKED)) && !(await pg.locator(`[data-row="${cid}"]`).count()));
@@ -245,8 +246,8 @@ async function inBrowser() {
 
       // Rule 8: copy, and the stage stays; one tap marks it sent; Undo takes it back.
       await go(`/?c=${cid}`);
-      await sees(".cv-acts", STEP.reach!);
-      await pg.locator(".cv-acts [data-next-step]").click();
+      await sees(".cop-top", STEP.reach!);
+      await pg.locator(".cop-top [data-co-go]").click();
       const copyBtn = pg.locator(".mn-sheet, .wp-ask").getByRole("button", { name: "Copy note" }).first();
       await copyBtn.click();
       check("copying asks Did you send it?", await sees(".toast", "Did you send it?"), await said(".toast"));
@@ -260,13 +261,13 @@ async function inBrowser() {
       // Rule 9: an ask is "Asked Dana" on every page, and is never drafted again.
       const h0 = await at(ASKED);
       await go(`/?c=${h0.company}`);
-      await sees(".cv-acts", "Ask Dana");
-      await pg.locator(".cv-acts [data-next-step]").click();
+      await sees(".cop-top", "Ask Dana");
+      await pg.locator(".cop-top [data-co-go]").click();
       await pg.locator(".mn-sheet, .wp-ask").getByRole("button", { name: "Copy note" }).first().click();
       await sees(".toast", "Did you send it?");
       check("the ask copied: still not asked", (await at(ASKED)).intro?.status !== "asked");
       await pg.locator(".toast-btn", { hasText: "Mark as sent" }).click();
-      check("the ask sent: Asked Dana, on the company page at once", await sees('.cv-acts [data-co-act="pipeline"]', "Asked Dana"), [await said(".cv-acts"), await said(".toast")]);
+      check("the ask sent: Asked Dana, on the company page at once", await sees(".cop-top", "You asked Dana"), [await said(".cop-top"), await said(".toast")]);
       const h1 = await at(ASKED);
       check("...at Target, never Sent, with a nudge day", h1.stage === "reach" && h1.intro?.status === "asked" && !!h1.due, h1);
       await pg.keyboard.press("Escape");
