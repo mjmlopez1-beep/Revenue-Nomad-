@@ -13,6 +13,7 @@
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { cpSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpus, loadavg } from "node:os";
 import path from "node:path";
 import pg from "pg";
 import { FNS, makeWorld } from "./perf-world.mts";
@@ -53,6 +54,27 @@ const base = path.join(W.dir, "base");
 cpSync(W.dataDir, base, { recursive: true });
 process.once("exit", () => rmSync(W.dir, { recursive: true, force: true }));
 
+/**
+ * The web thread's holds as its own CPU time: loaded into the web process (node --import), it reads the thread's CPU
+ * clock every few milliseconds, so what the thread burned between two turns of the loop is what it held, whatever else
+ * the machine was doing (time the system gave to other processes is not counted).
+ */
+const probe = path.join(W.dir, "probe.mjs");
+writeFileSync(
+  probe,
+  `import { appendFileSync } from "node:fs";
+if (process.env.RN_ROLE === "web") {
+  const cpu = () => { const u = process.threadCpuUsage(); return (u.user + u.system) / 1000; };
+  let last = cpu(), max = 0, over = 0, sum = 0, at = Date.now();
+  setInterval(() => {
+    const n = cpu(), d = n - last; last = n; sum += d;
+    if (d > max) max = d;
+    if (d > 200) over++;
+    if (Date.now() - at > 1000) { appendFileSync(process.env.BENCH_PROBE, Date.now() + " " + max.toFixed(0) + " " + over + " " + sum.toFixed(0) + "\\n"); at = Date.now(); max = over = sum = 0; }
+  }, 5).unref();
+}
+`,
+);
 const admin = new pg.Client({ connectionString: ADMIN_URL });
 await admin.connect();
 const kids: ChildProcess[] = [];
@@ -78,7 +100,7 @@ async function one(mode: string, port: number) {
   Object.assign(env, W.env(BASE), {
     RN_DATA_DIR: dataDir, NODE_ENV: "production", PORT: String(port), HOSTNAME: "127.0.0.1",
     RN_WORKER: "1", RN_WORKER_PORT: String(port + 1), RN_WORKER_NODE_OPTIONS: "--max-old-space-size=2048",
-    RN_SERVER_CMD: `node node_modules/next/dist/bin/next start -H 127.0.0.1`, NODE_OPTIONS: `--max-old-space-size=${HEAP}`,
+    RN_SERVER_CMD: `node node_modules/next/dist/bin/next start -H 127.0.0.1`, NODE_OPTIONS: `--max-old-space-size=${HEAP} --import ${probe}`, BENCH_PROBE: path.join(W.dir, `probe-${mode}`),
     RN_LOOP_PROBE: "1", RN_SLOW_SECTION_MS: "300", RN_SLOW_PAUSE_MS: "300", RN_WORKER_FIRST_MS: "1000", RN_LEADERS: "off", RN_ABOUT: "off",
     ...(mode === "off" ? {} : { DATABASE_URL: u.toString(), RN_VIEWS: mode === "on" ? "1" : "shadow", RN_VIEWS_LOG_MS: "10000", RN_VIEWS_SAMPLE: "1" }),
   });
@@ -127,6 +149,7 @@ async function one(mode: string, port: number) {
     const loop = async () => (await fetch(`${BASE}/api/health?loop=1`).then((r) => r.json(), () => null))?.loop ?? null;
     console.error(`${mode}: ready`, JSON.stringify(await loop()));
     const from = log.length;
+    const t0 = Date.now();
     let churn = true;
     let facts = 0;
     const writer = (async () => {
@@ -159,7 +182,12 @@ async function one(mode: string, port: number) {
     await writer;
     const all = Object.values(ms).flat();
     const mine = log.slice(from);
-    console.log(`\n== views ${mode}: longest web-thread hold ${held?.maxMs ?? "?"} ms (p99 ${held?.p99Ms ?? "?"}), ${bad} not 200, ${facts} table writes${heap}`);
+    const turns = readFileSync(path.join(W.dir, `probe-${mode}`), "utf8").trim().split("\n").map((l) => l.split(" ").map(Number)).filter((x) => x[0] > t0 + 1000);
+    const cpuHold = Math.max(0, ...turns.map((x) => x[1]));
+    const over = turns.reduce((a, x) => a + x[2], 0);
+    const cpuSec = Math.round(turns.reduce((a, x) => a + x[3], 0) / 1000);
+    console.log(`\n== views ${mode}: longest hold by the thread's own CPU clock ${cpuHold} ms, ${over} over 200 ms, ${cpuSec} s of web-thread CPU for the same ${all.length} pages (machine load ${loadavg()[0].toFixed(0)} on ${cpus().length} cores)`);
+    console.log(`== views ${mode}: longest web-thread hold ${held?.maxMs ?? "?"} ms (p99 ${held?.p99Ms ?? "?"}), ${bad} not 200, ${facts} table writes${heap}`);
     for (const k of Object.keys(ms)) console.log(`   ${k.padEnd(8)} p50 ${pct(ms[k], 50)} ms, p95 ${pct(ms[k], 95)} ms, max ${pct(ms[k], 100)} ms`);
     console.log(`   all      p50 ${pct(all, 50)} ms, p95 ${pct(all, 95)} ms`);
     const built = [...log.matchAll(/build\.crystal p50 (\d+) p95 (\d+) max (\d+)/g)].map((m) => m.slice(1).map(Number));
@@ -170,7 +198,7 @@ async function one(mode: string, port: number) {
     console.log([...new Set(mine.split("\n").filter((l) => /slow|views/.test(l)))].slice(-Number(opt("--log", "14"))).map((l) => `   | ${l.slice(0, 260)}`).join("\n"));
     if (process.env.BENCH_LOG) writeFileSync(`${process.env.BENCH_LOG}-${mode}.log`, log);
     if (/out of memory|worker stopped/.test(log)) console.log("   ! a process stopped:", log.match(/.*(out of memory|worker stopped).*/)?.[0]);
-    return { mode, holdMs: held?.maxMs, p50: pct(all, 50), p95: pct(all, 95), crystalP95: pct(ms.crystal, 95), homeP95: pct(ms.home, 95) };
+    return { mode, cpuHoldMs: cpuHold, over200: over, cpuSec, holdMs: held?.maxMs, p50: pct(all, 50), p95: pct(all, 95), crystalP95: pct(ms.crystal, 95), homeP95: pct(ms.home, 95) };
   } finally {
     clearInterval(sampler);
     try {

@@ -59,4 +59,8 @@ The web process is the only process that writes `intel.json`.
 To turn it off, remove `RN_WORKER` and redeploy. Calls left in `worker-outbox/` are sent the next time the worker
 runs.
 
+With the read models on (`RN_VIEWS`, `lib/views/README.md`) the worker also works out members' Crystal Ball answers. It
+then holds the whole table in memory: set `RN_WORKER_NODE_OPTIONS=--max-old-space-size=2048`, and give the service the
+memory for it.
+
 Tests: `scripts/test-worker.mts`.

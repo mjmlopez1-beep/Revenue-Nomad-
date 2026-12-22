@@ -15,6 +15,15 @@ It needs `DATABASE_URL` (the same Postgres as the mirror) and the worker (`RN_WO
 mirror itself (`RN_DB_MIRROR`) is not needed. `RN_DB_FEED=1` makes the commit numbers the change feed's own. Tunables,
 each with a production default, are in `lib/views/env.ts`.
 
+## Turning it on
+
+1. `RN_WORKER=1` is on already. Set `RN_WORKER_NODE_OPTIONS=--max-old-space-size=2048`: the builder reads the whole table.
+2. `RN_VIEWS=shadow`. Watch `views web:` lines for a day: `shadow.mismatch` must stay at 0.
+3. `RN_VIEWS=1`.
+
+To turn it off, remove `RN_VIEWS`. The tables can stay: a later start never uses an answer from before it. (Once on, the
+state keeps counting its commits with the switch off, a few bytes a commit, so that this holds.)
+
 ## What is stored
 
 | Kind | Holds | Read by |
