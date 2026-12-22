@@ -48,7 +48,7 @@ async function crystalOf(seed: Seed, s: State, me: Member, nowMs: number): Promi
   try {
     const radar = await import("./radar");
     await radar.warmCrystal(seed, s, me, nowMs);
-    return radar.crystalCompanyIds(seed, s, me, nowMs);
+    return radar.crystalCompanyIds(seed, s, me, nowMs, { decide: true });
   } catch {
     return new Set();
   }

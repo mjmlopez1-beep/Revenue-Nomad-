@@ -109,7 +109,7 @@ serve() {
   mkdir -p "$TMP/data-$name"
   # SERVE_STATE=<file>: the server starts on that state (its intel.json) instead of an empty one.
   if [ -n "${SERVE_STATE:-}" ]; then cp "$SERVE_STATE" "$TMP/data-$name/intel.json"; fi
-  env ${seed_env[@]+"${seed_env[@]}"} RN_DATA_DIR="$TMP/data-$name" RN_STARTER_CREDITS=25 RN_ADMIN_EMAILS=admin-qa@example.com RN_SCAN_TEST=1 RN_CRON_SECRET=qa-cron RN_LOGO_LOOKUP=off RN_FREE_COMPANY="${FREE_COMPANY:-off}" \
+  env ${seed_env[@]+"${seed_env[@]}"} RN_STRICT_PASSES=log RN_DATA_DIR="$TMP/data-$name" RN_STARTER_CREDITS=25 RN_ADMIN_EMAILS=admin-qa@example.com RN_SCAN_TEST=1 RN_CRON_SECRET=qa-cron RN_LOGO_LOOKUP=off RN_FREE_COMPANY="${FREE_COMPANY:-off}" \
     RN_SUPPORT_EMAIL="$SUPPORT_EMAIL" RN_INTRO_EMAIL="$INTRO_EMAIL" \
     node node_modules/next/dist/bin/next start -p "$PORT" > "$TMP/$name.server.log" 2>&1 &
   local pid=$!
@@ -120,6 +120,13 @@ serve() {
   KIND=serve run "$name" env ${check_env[@]+"${check_env[@]}"} BASE="http://localhost:$PORT" STARTER=25 SUPPORT_EMAIL="$SUPPORT_EMAIL" INTRO_EMAIL="$INTRO_EMAIL" FREE_COMPANY="${FREE_COMPANY:-off}" "$@"
   kill "$pid" 2> /dev/null
   wait "$pid" 2> /dev/null
+  # No whole Crystal Ball pass worked out at once on the server's thread (RN_STRICT_PASSES=log, lib/radar/signals.ts
+  # coldPass): every reader warms first or answers from what it has. One said in the server's log fails the suite.
+  if grep -q '^COLD PASS ' "$TMP/$name.server.log" 2> /dev/null; then
+    fails=$((fails + 1))
+    printf 'FAILED  %-12s %s\n' "$name-cold" "a pass worked out at once on the server: $(grep -c '^COLD PASS ' "$TMP/$name.server.log")x $(grep '^COLD PASS ' "$TMP/$name.server.log" | sort | uniq -c | tr -s ' ' | tr '\n' ';' | cut -c1-200)"
+    printf '%s\t%s\t%s\t%s\t%s\n' "$name-cold" serve failed 0 "cold pass on the server" >> "$TMP/results.tsv"
+  fi
   rm -rf "$TMP/data-$name"
 }
 
@@ -573,6 +580,8 @@ run crystalcarry npx tsx scripts/test-crystal-carry.mts
 run crystalcarryprod npx tsx scripts/test-crystal-carry-prod.mts
 # No whole-table pass worked out at once on a served state (scripts/test-cold-passes.mts, RN_STRICT_PASSES=1): every Crystal Ball reader warms first; a minute's passes survive the next minute's; one pass however many callers. In process, made-up world.
 run coldpasses npx tsx scripts/test-cold-passes.mts
+# On a cold start no scheduled job and no synchronous reader of a member's Crystal Ball works a whole pass out at once (scripts/test-cold-jobs.mts, RN_STRICT_PASSES=1): Google's companies, contacts, ways in, Crystal Ball's companies and rows, every job of POST /api/table/jobs. In process, made-up world.
+run coldjobs npx tsx scripts/test-cold-jobs.mts
 # Crystal Ball's shared passes from before while the newest state's are worked out (scripts/test-stale-passes.mts): under commits nobody waits on a pass; once commits stop every reader equals a fresh answer; a closure, a firm in review, a name taken down, an opt-out, a privacy setting, a company removed or merged never served from before; a member's own acts from the current state on the next read. In process, made-up world.
 run stalepasses npx tsx scripts/test-stale-passes.mts
 # No stretch of the thread over 200 ms in Crystal Ball's passes in steps on a world shaped like production's table (scripts/test-stretch.mts, scripts/bench-stretch.mts), under the Dockerfile's heap cap; the slow log names a long stretch by pass and step and counts the collector. In process, made-up world.

@@ -23,7 +23,7 @@ const check = (name: string, ok: unknown, more?: unknown) => {
 };
 
 const W = makeWorld({ companies: 3000, history: true });
-Object.assign(process.env, W.env("http://127.0.0.1:1"), { RN_SLOW: "off", RN_PEOPLE_MOVES: "1", RN_STRICT_PASSES: "1", RN_PASS_REFRESH_GAP_MS: "0" });
+Object.assign(process.env, W.env("http://127.0.0.1:1"), { RN_SLOW: "off", RN_PEOPLE_MOVES: "1", RN_STRICT_PASSES: "1", RN_PASS_REFRESH_GAP_MS: "0", RN_PASS_STALE_MIN_MS: "0" });
 {
   const f = path.join(W.dataDir, "intel.json");
   const st = JSON.parse(readFileSync(f, "utf8"));
