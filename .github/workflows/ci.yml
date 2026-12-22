@@ -11,14 +11,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: "leakfix 6144 returning", code: ec5417b0, args: "--heap 6144" }
-          - { name: "leakfix 6144 restart", code: ec5417b0, args: "--heap 6144 --at-once" }
-          - { name: "release 6144 returning", code: ea56e99f, args: "--heap 6144" }
-          - { name: "new 3072 returning", code: c682c648, args: "" }
-          - { name: "new 3072 restart", code: c682c648, args: "--at-once" }
-          - { name: "leakfix filling returning", code: ec5417b0, args: "--profile-at 2450", flags: "--no-mangling" }
-          - { name: "leakfix filling restart", code: ec5417b0, args: "--profile-at 2450 --at-once", flags: "--no-mangling" }
-          - { name: "new filling returning", code: c682c648, args: "--profile-at 1200", flags: "--no-mangling" }
+          - { name: "new 3072 returning long", code: c682c648, args: "--rounds 80" }
+          - { name: "new 3072 restart long", code: c682c648, args: "--rounds 80 --at-once" }
+          - { name: "new 6144 returning long", code: c682c648, args: "--rounds 80 --heap 6144" }
     env:
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
@@ -33,4 +28,4 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci --no-audit --no-fund
       - run: npm run build -- ${{ matrix.flags }}
-      - run: npx tsx scripts/bench-lists.mts --rounds 8 ${{ matrix.args }}
+      - run: npx tsx scripts/bench-lists.mts ${{ matrix.args }}
