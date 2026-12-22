@@ -62,17 +62,14 @@
 .ui3 .dl-card > .dl-chain { grid-row: 2; align-self: start; }
 .ui3 .dl-card > .dl-h3 { grid-row: 3; }
 .ui3 .dl-card > .dl-moves { grid-row: 4; }
-.ui3 .dl-card > .dl-sent { grid-row: 4 / span 2; }
 .ui3 .dl-card > .dl-card-go { grid-row: 5; }
 /* One target takes the row: the way in on the left, what to do beside it. */
 @media (min-width: 761px) {
   .ui3 .dl-cards[data-n="1"] .dl-card { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-row: auto; grid-template-rows: auto auto auto 1fr; column-gap: 28px; }
   .ui3 .dl-cards[data-n="1"] .dl-card-h { grid-column: 1 / -1; }
   .ui3 .dl-cards[data-n="1"] .dl-chain { grid-row: 2 / span 3; }
-  .ui3 .dl-cards[data-n="1"] :is(.dl-card > .dl-h3, .dl-card > .dl-moves, .dl-card > .dl-sent, .dl-card > .dl-card-go) { grid-column: 2; }
   .ui3 .dl-cards[data-n="1"] .dl-card > .dl-h3 { grid-row: 2; }
   .ui3 .dl-cards[data-n="1"] .dl-card > .dl-moves { grid-row: 3; }
-  .ui3 .dl-cards[data-n="1"] .dl-card > .dl-sent { grid-row: 3 / span 2; }
   .ui3 .dl-cards[data-n="1"] .dl-card > .dl-card-go { grid-row: 4; align-self: end; }
 }
 .ui3 .dl-card-h { display: flex; align-items: center; justify-content: space-between; gap: 6px 10px; }
@@ -100,9 +97,6 @@
 .ui3 .dl-moves { margin: 0; font: 500 var(--m-fs-14)/1.4 var(--m-f-text); color: var(--m-muted); }
 .ui3 .dl-moves b { font-weight: 700; color: #2f6149; white-space: nowrap; }
 .ui3 .dl-moves svg { width: 13px; height: 13px; margin-right: 5px; vertical-align: -2px; }
-.ui3 .dl-sent { display: flex; flex-direction: column; gap: 6px; font: 700 var(--m-fs-14)/1.35 var(--m-f-text); color: var(--m-ink); }
-.ui3 .dl-sent > span { display: flex; align-items: center; gap: 6px; }
-.ui3 .dl-card-go[hidden] { display: none; }
 .ui3 .dl-card-go { display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; }
 .ui3 .dl-card-go .m-btn { width: 100%; padding: 0 12px; }
 

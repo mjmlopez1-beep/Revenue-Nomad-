@@ -12,14 +12,14 @@
  *
  * Short cards (CLAUDE.md): a tab, one headline, at most one short line, then buttons. Minimal text: nothing on how it works.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { day1Note, day1Order, day1Rows, day1WarmHead, emailOnFile, podHead, replyLine, tieLine, tieOf, type Tie } from "@/lib/day1";
 import { stepOf, stepWords } from "../journey";
 import type { WarmRow } from "@/lib/paths/types";
 import { useApp } from "../shell/pages";
 import { useToast } from "../../ui/shared";
 import { useUi } from "../ui";
-import { askSent, pipelineAct, usePipeline } from "../pipelineStore";
+import { pipelineAct, usePipeline } from "../pipelineStore";
 import { useApprove, useSendOn, draftKey } from "../send/Send";
 import { BrandLogo } from "../../ui/BrandLogo";
 import { NoEmail } from "../NoEmail";
@@ -28,6 +28,7 @@ import { useTargets, warmList, warmTotal, useWarmShared } from "./data";
 import { Av, Chip } from "./parts";
 import { Ic } from "./icons";
 import { useDialog } from "./work/parts";
+import { SentButtons, SentCard, sentHead, useSentAsk } from "../SentAsk";
 import type { CoInfo } from "../model";
 import "./day1.css";
 
@@ -337,8 +338,9 @@ function keepD1(k: string, v: { subject: string; body: string } | null) {
 
 export function Day1Draft({ i, to, tie, hiring, onClose, onSent }: { i: CoInfo; to: { name: string; title: string | null; email: string | null; personId?: string | null; locked?: boolean }; tie: Tie | null; hiring: string | null; onClose: () => void; onSent: () => void }) {
   const c = useApp();
-  const toast = useToast();
-  const ref = useDialog(onClose);
+  // Escape, Back and the space around it close the sheet; with the question open, the bar asks it instead (SentAsk.tsx).
+  const askClose = useRef(onClose);
+  const ref = useDialog(() => askClose.current());
   const sendOn = useSendOn();
   const approve = useApprove();
   const fn = c.me.function && c.me.function !== "Other" ? c.me.function : null;
@@ -370,10 +372,12 @@ export function Day1Draft({ i, to, tie, hiring, onClose, onSent }: { i: CoInfo; 
     if (!r.ok) return setSaid(r.message);
     sentDone();
   };
+  const sentAsk = useSentAsk(() => sentIt(), onClose);
+  askClose.current = sentAsk.close;
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(`${subject}\n\n${body}`);
-      askSent(toast, () => sentIt(), "Your note is copied.");
+      sentAsk.ask("Note copied");
     } catch {
       setSaid("Select the note and copy it.");
     }
@@ -382,8 +386,20 @@ export function Day1Draft({ i, to, tie, hiring, onClose, onSent }: { i: CoInfo; 
   // address the email finder's ways show (NoEmail: find it, add it, their profile).
   const canSend = sendOn && !!to.email;
   return (
-    <div className="m-scrim ui3 u3 d1-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="m-scrim ui3 u3 d1-scrim" onMouseDown={(e) => e.target === e.currentTarget && askClose.current()}>
       <div ref={ref} className="m-sheet d1-sheet" role="dialog" aria-modal="true" aria-labelledby="d1-note-h" data-day1-note>
+        {sentAsk.open ? (
+          <div className="sa-m">
+            <p className="m-small">{i.c.name}</p>
+            <h2 className="m-h2" id="d1-note-h">
+              {sentHead(first(to.name))}
+            </h2>
+            <SentCard name={to.name} sub={to.title} body={body} said={sentAsk.said} />
+            {(said || approve.err) && <p className="d1-line" role="status">{approve.err ?? said}</p>}
+            <SentButtons look="m" busy={busy} onYes={sentAsk.yes} onNotYet={sentAsk.notYet} />
+          </div>
+        ) : (
+        <>
         <div className="d1-sheet-h">
           <h2 className="m-h3" id="d1-note-h">
             Your note to {to.name}
@@ -449,6 +465,8 @@ export function Day1Draft({ i, to, tie, hiring, onClose, onSent }: { i: CoInfo; 
             </button>
           ) : null}
         </div>
+        </>
+        )}
       </div>
     </div>
   );

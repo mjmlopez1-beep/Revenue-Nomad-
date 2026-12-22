@@ -41,7 +41,7 @@ import { moveSent } from "@/lib/moves";
 import type { SendEffect, SendItemView, SendKind } from "@/lib/send/types";
 import { SendIcon, SendPromise, ToInput, draftKey, useApprove } from "./send/Send";
 import { useSend, whenSent } from "./send/sendStore";
-import { asAsk, askSent, loadPipeline } from "./pipelineStore";
+import { asAsk, loadPipeline } from "./pipelineStore";
 import { clearPersonDraft, flushPersonDraft, keepPersonDraft, usePersonDraft } from "./personDraftStore";
 import { RECIPIENT_WORDS, useEmailWays, useRecipientEmail } from "./recipient";
 import { NoEmail, lockedEmailWords } from "./NoEmail";
@@ -49,6 +49,7 @@ import { noEmailWhy } from "@/lib/warmNote";
 import { useKnown } from "./network/usePaths";
 import { useAppMaybe } from "./shell/pages";
 import { Avatar } from "../ui/Avatar";
+import { SentButtons, SentCard, SubjectBox, sentHead, useSentAsk } from "./SentAsk";
 import "./movenote.css";
 import { BrandLogo } from "../ui/BrandLogo";
 
@@ -179,7 +180,6 @@ export function NoteSheet({
     drafted.current = { subject: draft.subject, body: draft.body };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft]);
-  const [used, setUsed] = useState(false);
   const send = useSend();
   const approve = useApprove();
   // The member's own address for this person when the note doesn't carry one (app/post/recipient.ts, the one lookup every note
@@ -214,6 +214,7 @@ export function NoteSheet({
     t.style.height = "auto";
     t.style.height = `${t.scrollHeight + 2}px`;
   }, [body]);
+  const sentAsk = useSentAsk(() => onSent(undefined, !!facts && noteAsks(facts)), onClose);
   if (!facts || !draft) return null;
   // Not enough to make this relevant yet: what is missing and the fixes, never a weak note (the member's own words, kept, still open).
   if (draft.gate && !kept.draft)
@@ -247,9 +248,9 @@ export function NoteSheet({
   // Copied, or opened in their mail: nothing went out yet, so no stage changes. Merlin asks, and one tap says it went
   // (owner audit, Dec 22, 2026). An invite to connect keeps the note as it reads now: it opens the conversation when they claim the seat.
   const record = (before = "") => {
-    setUsed(true);
+    // The page asks it itself (Home), else the question takes the sheet.
     if (onUsed) (before && toast(before), onUsed());
-    else askSent(toast, () => onSent(undefined, help), before);
+    else sentAsk.ask(before);
     if (invite) void ui.act({ type: "invite", engagementId: invite.seatId, note: body }, { quiet: true, silentError: true });
   };
   const copy = async () => {
@@ -304,6 +305,12 @@ export function NoteSheet({
   // An open role's note says "I've applied": the posting comes first, then the note.
   const posting = m.do === "reply" && m.open?.posting && m.open.posting !== "locked" ? webLink(m.open.posting) : null;
   const len = [...body].length;
+  if (sentAsk.open)
+    return (
+      <Sheet title={sentHead(first)} onClose={sentAsk.close} dialog className="mn-sheet" footer={<SentButtons onYes={sentAsk.yes} onNotYet={sentAsk.notYet} />}>
+        <SentCard name={to?.name ?? null} sub={m.hidden ? null : m.name} body={body} said={sentAsk.said} />
+      </Sheet>
+    );
   return (
     <Sheet
       title={title}
@@ -382,7 +389,7 @@ export function NoteSheet({
               }
             />
           </p>
-            <button type="button" className={`btn${used ? " btn-pine" : ""} mn-done`} onClick={() => onSent(undefined, help)}>
+            <button type="button" className="btn mn-done" onClick={() => onSent(undefined, help)}>
               {sentLabel}
             </button>
           </div>
@@ -463,7 +470,7 @@ export function NoteSheet({
             <label className="mn-k" htmlFor="mn-subject">
               Subject
             </label>
-            <input id="mn-subject" className="mn-subject" value={subject} maxLength={160} onChange={(e) => change(e.target.value, body)} />
+            <SubjectBox id="mn-subject" className="mn-subject" value={subject} onChange={(v) => change(v, body)} />
           </div>
           <label className="sr-only" htmlFor="mn-body">
             Your note

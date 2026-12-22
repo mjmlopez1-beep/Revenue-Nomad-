@@ -22,11 +22,12 @@ import { useToast } from "../ui/shared";
 import { copyText } from "./hooks";
 import { Sheet } from "./ui";
 import { askedOf } from "./ui3/dealState";
-import { askSent, loadPipeline, markFollowed } from "./pipelineStore";
+import { loadPipeline, markFollowed } from "./pipelineStore";
 import { SendIcon, SendPromise, ToInput, WhenPick, draftKey, useApprove, whenAt, type When } from "./send/Send";
 import { useSend, whenSent } from "./send/sendStore";
 import { NoEmail } from "./NoEmail";
 import { useEmailWays, useRecipientEmail } from "./recipient";
+import { SentButtons, SentCard, SubjectBox, sentHead, useSentAsk } from "./SentAsk";
 import { buyerAt } from "@/lib/moves";
 import { companyStory } from "@/lib/outreachStory";
 import { useAppMaybe } from "./shell/pages";
@@ -60,7 +61,6 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
   const freePlan = planKind(me) === "free";
   const [subject, setSubject] = useState(draft.subject);
   const [body, setBody] = useState(freePlan ? "" : draft.body);
-  const [done, setDone] = useState(false);
   const send = useSend();
   const approve = useApprove();
   // The last note Merlin sent to this company: the same person, and the follow-up in its thread.
@@ -89,7 +89,6 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
         at: whenAt(when),
       },
       (it) => {
-        setDone(true);
         whenSent(it.id, () => void loadPipeline(true));
         onClose();
       },
@@ -105,15 +104,21 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
   }, [body]);
   // Copied, or opened in their mail: nothing is counted until the member says it went (owner audit, Dec 22, 2026).
   const sent = () => void markFollowed(toast, rec.id);
+  const sentAsk = useSentAsk(() => (sent(), onClose()), onClose);
   const used = (before = "") => {
-    setDone(true);
     if (onMaybe) (before && toast(before), onMaybe());
-    else askSent(toast, sent, before);
+    else sentAsk.ask(before);
   };
   const copy = async () => {
     if (await copyText(body)) used("Follow-up copied.");
     else toast("That didn't copy. Select the note and copy it yourself.", true);
   };
+  if (sentAsk.open)
+    return (
+      <Sheet title={sentHead(toFirst)} onClose={sentAsk.close} dialog className="mn-sheet" footer={<SentButtons onYes={sentAsk.yes} onNotYet={sentAsk.notYet} />}>
+        <SentCard name={to0} sub={rec.name} body={body} said={sentAsk.said} />
+      </Sheet>
+    );
   if (draft.gate && !freePlan)
     return (
       <Sheet
@@ -194,7 +199,7 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
                 They replied
               </button>
             ) : null}
-            <button type="button" className={`btn${done ? " btn-pine" : ""} mn-done`} onClick={() => (sent(), onClose())}>
+            <button type="button" className="btn mn-done" onClick={() => (sent(), onClose())}>
               Mark as sent
             </button>
           </div>
@@ -222,7 +227,7 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
             <label className="mn-k" htmlFor="fu-subject">
               Subject
             </label>
-            <input id="fu-subject" className="mn-subject" value={send.on ? subjectOut : subject} maxLength={160} onChange={(e) => setSubject(e.target.value)} />
+            <SubjectBox id="fu-subject" className="mn-subject" value={send.on ? subjectOut : subject} onChange={setSubject} />
           </div>
           <label className="sr-only" htmlFor="fu-body">
             Your follow-up

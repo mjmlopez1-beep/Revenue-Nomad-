@@ -1,0 +1,12 @@
+/* "Did you send the note to Dana?" (SentAsk.tsx), and the wrapping subject line. The same in every note sheet, on a phone and a desk. */
+.sa-card { display: grid; gap: 14px; padding: 16px; border: 1px solid var(--line, #e4e1d8); border-radius: 16px; background: var(--surface, #fff); min-width: 0; }
+.sa-who { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.sa-who-t { display: grid; min-width: 0; font-size: var(--m-fs-14); line-height: 20px; color: var(--muted); }
+.sa-who-t b { font-size: var(--m-fs-16); line-height: 22px; color: var(--ink); }
+.sa-note { margin: 0; padding: 14px 16px; border-radius: 12px; background: var(--pine-8, #f4f2ec); font-size: var(--m-fs-16); line-height: 24px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 38vh; overflow-y: auto; }
+.sa-said { margin: 0; font-size: var(--m-fs-14); color: var(--muted); }
+.sa-btns { display: grid; gap: 12px; }
+.sa-btns > button { width: 100%; min-height: 44px; justify-content: center; }
+.sa-m { display: grid; gap: 16px; }
+.sa-m > .m-h2 { margin: 0; text-wrap: balance; }
+textarea.sa-subject, .ui3 .m-sheet textarea.sa-subject { display: block; resize: none; overflow: hidden; min-height: 0; overflow-wrap: anywhere; font-weight: 600; }

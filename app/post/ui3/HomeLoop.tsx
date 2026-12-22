@@ -13,7 +13,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { FOLLOW_SHOWN, JOINS_SHOWN, LOGOS_SHOWN, NOTHING_TODAY, NO_WARM, PHONE_FOLLOW, PHONE_LOGOS, PHONE_SHOWN, TARGETS_SHOWN, awayWords, dayHead, emptyDay, emptyWords, followHead, hasPipeline, joinsHead, landsNext, landsWords, networkHead, pipelineHead, podTitle, signalsButton, stageMoney, targetMoves, targetsHead, unvalued, unvaluedLine, wonWords, type DayCo, type DayFollow, type DayNetwork, type DayPick, type DayTarget, type DayWay, type HomeDay } from "@/lib/dayTypes";
 import { STAGE_WORDS, type PipelineView } from "@/lib/pipeline";
-import { MORE_MOVES_LINE, buildMove } from "@/lib/moves";
+import { MORE_MOVES_LINE } from "@/lib/moves";
 import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
 import { followUpHref } from "@/lib/caseShare/types";
 import type { CoInfo } from "../model";
@@ -25,16 +25,13 @@ import { loadPipeline, pipelineAct, usePipeline } from "../pipelineStore";
 import { openPlans } from "../Billing";
 import { openItem } from "../Activity";
 import { openContract } from "../contracts/open";
-import { useKnown } from "../network/usePaths";
-import { useWayIn } from "../network/useWays";
-import { relOfWarmth } from "./model";
 import { CoLogo, Av } from "./parts";
 import { Bone } from "../bones";
 import { Ic } from "./icons";
-import { DraftSheet, PersonDraftSheet, personNote, useResolved, type SentAct } from "./PersonCard";
 import { ConnectButton, openConversation } from "../Messages";
 import { act as podAct } from "../pods/api";
 import { askedOf } from "./dealState";
+import { NextStepSheet } from "./NextStep";
 import { icpIsBlank } from "@/lib/idealClient";
 import { useMedia } from "../hooks";
 import { openMarket } from "./Market";
@@ -47,7 +44,6 @@ import * as shareApi from "./work/evidence/share/api";
 import "./homeLoop.css";
 
 const FollowUpSheet = dynamic(() => import("../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false });
-const AskSheet = dynamic(() => import("./Warm").then((m) => m.AskSheet), { ssr: false });
 
 /** The day didn't load: one line, with Try again. */
 export const DAY_FAILED = "Your day didn't load.";
@@ -70,8 +66,8 @@ export function HomeLoop({ since = null }: { /** The member's last visit before 
     if (!before || before === pipe) return;
     for (const t of dayRef.current?.targets ?? []) {
       const e = pipe.entries.find((x) => x.id === t.entry);
-      if (e?.stage === "sent") sawDay({ t: "sent", entry: t.entry });
-      else if (askedOf(e)) sawDay({ t: "asked", entry: t.entry });
+      if (askedOf(e)) sawDay({ t: "asked", entry: t.entry });
+      else if (e?.stage === "sent") sawDay({ t: "sent", entry: t.entry });
     }
     void loadDay();
   }, [pipe]);
@@ -372,7 +368,6 @@ function TargetCard({ t }: { t: DayTarget }) {
   const toast = useToast();
   const ui = useUi();
   const [ask, setAsk] = useState(false);
-  const { maybe, setMaybe, clear } = useMaybe(t.entry);
   const name = t.co.name ?? "This company";
   const w = t.way;
   const moves = targetMoves(t.co.name, w);
@@ -407,18 +402,7 @@ function TargetCard({ t }: { t: DayTarget }) {
         </ol>
       ) : null}
       <h3 className="dl-h3 sm">{w ? w.head : "Finding your best way in."}</h3>
-      {maybe ? (
-        <DidSend
-          who={w?.button.replace(/^(Ask|Write to) /, "") ?? null}
-          onYes={async () => {
-            const r = await pipelineAct({ ...maybe, mark: true } as SentAct);
-            toast(r.message, !r.ok);
-            if (r.ok) (clear(), sawDay({ t: "intro" in maybe && maybe.intro ? "asked" : "sent", entry: t.entry }), void loadDay());
-          }}
-          onNo={clear}
-        />
-      ) : null}
-      {moves && !maybe ? (
+      {moves ? (
         <p className="dl-moves">
           <b>
             <Ic n="check" />
@@ -427,7 +411,7 @@ function TargetCard({ t }: { t: DayTarget }) {
           {moves}
         </p>
       ) : null}
-      <div className="dl-card-go" hidden={!!maybe}>
+      <div className="dl-card-go">
         {!w ? (
           <button type="button" className="m-btn m-btn-secondary" onClick={see}>
             Open the company
@@ -451,89 +435,9 @@ function TargetCard({ t }: { t: DayTarget }) {
           </button>
         )}
       </div>
-      {ask && w?.route ? <WaySheet co={t.co} route={w.route} onClose={() => setAsk(false)} onMaybe={setMaybe} /> : null}
-      {ask && w?.record ? <RecordSheet co={t.co} way={w} onClose={() => setAsk(false)} onMaybe={setMaybe} /> : null}
+      {/* The one next step every page opens (NextStepSheet.tsx): the same person, note and "Did you send the note to Dana?". */}
+      {ask ? <NextStepSheet id={t.co.id} rec={null} onClose={() => setAsk(false)} /> : null}
     </li>
-  );
-}
-
-/**
- * A note copied or opened in the member's own mail is not a note sent: the page asks, and only a yes moves the deal. What a
- * yes saves is kept while they are away in their mail (this visit only).
- */
-const maybes = new Map<string, SentAct>();
-function useMaybe(key: string) {
-  const [maybe, set] = useState<SentAct | null>(() => maybes.get(key) ?? null);
-  return { maybe, setMaybe: (a: SentAct) => (maybes.set(key, a), set(a)), clear: () => (maybes.delete(key), set(null)) };
-}
-function DidSend({ who, onYes, onNo }: { who: string | null; onYes: () => Promise<void>; onNo: () => void }) {
-  const [busy, setBusy] = useState(false);
-  return (
-    <div className="dl-sent" data-did-send role="group" aria-label="Did you send it?">
-      <b>Did you send your note{who ? ` to ${who}` : ""}?</b>
-      <span>
-        <button type="button" className="m-btn m-btn-secondary" data-did-send-yes disabled={busy} onClick={() => (setBusy(true), void onYes().finally(() => setBusy(false)))}>
-          Yes, sent
-        </button>
-        <button type="button" className="dl-link" data-did-send-no onClick={onNo}>
-          Not yet
-        </button>
-      </span>
-    </div>
-  );
-}
-
-/** The note written from the company's own record: to who decides, or to a fractional who held a seat there (lib/company/record.ts). */
-function RecordSheet({ co, way, onClose, onMaybe }: { co: DayCo; way: DayWay; onClose: () => void; onMaybe: (a: SentAct) => void }) {
-  const c = useApp();
-  const i = c.byId.get(co.id) ?? null;
-  const draft = useMemo(() => {
-    const row = { id: co.id, kinds: [], lines: [] };
-    return i && !i.c.hidden ? { m: buildMove(i.c, row, undefined, c.me, true), row } : null;
-  }, [i, co.id, c.me]);
-  const w = draft?.m.way;
-  const to = w && (w.kind === "holder" || w.kind === "buyer") && w.name ? { name: w.name, role: w.kind === "holder" ? w.role : w.title } : null;
-  return draft && to && way.button.endsWith(firstOf(to.name)) ? <DraftSheet draft={draft} to={to} hideWarmth intro={way.kind === "held"} onMaybe={onMaybe} onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} /> : null;
-}
-
-/**
- * The drafted note for a target's way in: Merlin's own sheets, the same note the company's page and Warm Paths open for
- * that person. Using it (sent from Merlin, opened in their mail, copied, or Mark as sent) is what moves the deal to Sent;
- * opening and closing it moves nothing.
- */
-function WaySheet({ co, route: id, onClose, onMaybe }: { co: DayCo; route: string; onClose: () => void; onMaybe: (a: SentAct) => void }) {
-  const c = useApp();
-  const toast = useToast();
-  const { data, failed, off } = useWayIn(co.id);
-  const route = data?.routes.find((r) => r.id === id) ?? data?.routes[0] ?? null;
-  const known = useKnown().known;
-  const via = route && route.between > 0 ? route.nodes[1] : null;
-  const last = route ? route.nodes[route.nodes.length - 1] : null;
-  const { k } = useResolved({ companyId: null, label: via?.label ?? null, named: !!via && !via.locked && !via.company });
-  const i = c.byId.get(co.id) ?? null;
-  // An introduction from someone they know: the warm ask (lib/warmNote.ts), as Warm Paths writes it.
-  const warm = useMemo(() => (via && k && i && !i.c.hidden ? personNote(c.me, i, null, k, null, { intro: true, recent: known?.recent ?? null, signal: null }) : null), [via, k, i, c.me, known?.recent]);
-  const [plain, setPlain] = useState(false);
-  useEffect(() => {
-    if (!failed && !off && !(data && !route)) return;
-    toast("Your way in didn't load. Try again.", true);
-    onClose();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [failed, off, data, route]);
-  if (!route || !last) return null;
-  if (warm && k) return <DraftSheet draft={warm} to={{ name: k.name, role: k.title }} hideWarmth={!relOfWarmth(k.warmth)} intro onMaybe={onMaybe} onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
-  if (!via && !plain && i && !last.locked && !last.company) return <PersonDraftSheet r={{ companyId: co.id, label: last.label, named: true, sub: last.sub, how: [route.chain] }} onMaybe={onMaybe} onClose={onClose} onNone={() => setPlain(true)} />;
-  const who = via ?? last;
-  // Someone from the member's own Google account stays on their own screens (lib/pipeline.ts PipelineTo.google).
-  const google = !!via && /google|calendar|gmail/i.test(route.links[0]?.from ?? "");
-  return (
-    <AskSheet
-      route={route}
-      company={co.name ?? "this company"}
-      companyId={co.id}
-      onClose={onClose}
-      onUsed={() => onMaybe({ type: "pipeline.sent", companyId: co.id, from: "network", intro: !!via, to: { name: who.locked || who.company ? null : who.label, role: who.sub, ...(google ? { google: true } : {}) } })}
-    />
   );
 }
 
@@ -569,7 +473,6 @@ function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState(false);
-  const { maybe, setMaybe, clear } = useMaybe(f.key);
   const later = async () => {
     if (busy || !f.entry) return;
     setNote(false);
@@ -635,20 +538,8 @@ function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
           {f.button}
         </button>
       </div>
-      {maybe && f.entry ? (
-        <DidSend
-          who={rec?.to.name ? firstOf(rec.to.name) : null}
-          onYes={async () => {
-            const ok = await tapDay({ t: "followed", key: f.key }, async () => ((r) => (toast(r.message, !r.ok), r.ok))(await pipelineAct(maybe)));
-            if (ok) clear();
-          }}
-          onNo={clear}
-        />
-      ) : null}
       {note && rec ? (
         <FollowUpSheet
-          nudge
-          onMaybe={() => setMaybe({ type: "pipeline.followed", id: rec.id })}
           onLater={f.hide === "later" ? () => void later() : undefined}
           f={pipe?.due.find((x) => x.id === rec.id) ?? null}
           rec={rec}

@@ -158,7 +158,8 @@ async function inProcess() {
   check("the draft is written from the route the card shows", v.routes.some((r) => r.id === d4.targets.find((t) => t.co.id === p1.co.id)?.way?.route));
   check("reading the way in and its draft moves nothing", (await PA.pipelineViewFor(TOK.NEW))!.entries.find((e) => e.company === p1.co.id)!.stage === "reach" && before.stage === "reach");
   const go = way.slice(way.indexOf("const go = () => {"), way.indexOf("return (", way.indexOf("const go = () => {")));
-  check("opening the sheet saves nothing, and neither does copying the note or opening mail: only Mark as sent or a yes does", /setAsk\(true\)/.test(go) && !/pipeline/.test(go) && !/onUsed=\{\(\) =>\s*void pipelineAct/.test(way) && /onUsed=\{\(\) => onMaybe\(\{ type: "pipeline\.sent"/.test(way) && (way.match(/onMaybe=\{onMaybe\}/g) ?? []).length === 3 && /onYes=[\s\S]{0,120}pipelineAct\(\{ \.\.\.maybe, mark: true \}/.test(way), go);
+  const NS = src("app/post/ui3/NextStepSheet.tsx");
+  check("opening the sheet saves nothing: Home opens the one next step every page opens, which asks before it records anything", /setAsk\(true\)/.test(go) && !/pipeline/.test(go) && /<NextStepSheet id=\{t\.co\.id\}/.test(way) && !/pipeline\.sent/.test(way) && /<DraftSheet/.test(NS) && /onSent=\{\(\) => void markRoute/.test(NS), go);
   check("each target says where it is and what moves it, on the send and never on the tap", D.targetMoves("Halcyon Freight", { button: "Ask Priya" } as never) === "Halcyon Freight moves to Sent once you ask." && D.targetMoves("Halcyon Freight", { button: "Write to Lena" } as never) === "Halcyon Freight moves to Sent once you send it." && D.targetMoves("Halcyon Freight", { button: "Find who decides" } as never) === null);
   await act("NEW", { type: "pipeline.sent", companyId: p1.co.id, from: "network", intro: true, to: { name: "Priya Raman", role: "Account Manager" }, mark: true });
   const d5 = await day("NEW");
@@ -260,7 +261,7 @@ async function inProcess() {
   const nudged = F({ nudge: true });
   check("a late follow-up always has a draft, short and claiming nothing new", !nudged.gate && nudged.body.startsWith("Hi Marisol,") && /following up on my note about Alder Systems/.test(nudged.body) && nudged.body.length < 260 && !/[\u2014\u2013]/.test(nudged.body) && !!F({}).gate, nudged.body);
   check("and one for an ask", /following up on my ask about Alder Systems/.test(F({ nudge: true, channel: "intro" }).body));
-  check("Home's sheet asks for it, with Not now beside it", /<FollowUpSheet\s+nudge/.test(way) && /onLater=\{f\.hide === "later"/.test(way) && /Not now/.test(src("app/post/FollowUpSheet.tsx")));
+  check("Home's sheet asks for it, with Not now beside it", /<FollowUpSheet/.test(way) && /nudge = true/.test(src("app/post/FollowUpSheet.tsx")) && /onLater=\{f\.hide === "later"/.test(way) && /Not now/.test(src("app/post/FollowUpSheet.tsx")));
   const late2 = (await day("CAL")).follow.find((f) => f.kind === "late")!;
   await act("CAL", { type: "pipeline.snooze", id: late2.entry! });
   check("Not now: the row goes until its new day, on Pipeline too", !(await day("CAL")).follow.some((f) => f.entry === late2.entry) && !M.lateShown((await PA.pipelineViewFor(TOK.CAL))!.entries, l0.day).some((r) => r.id === late2.entry));
@@ -560,13 +561,15 @@ async function inBrowser() {
       await p.click(`[data-target="${id}"] [data-target-go]`);
       await p.waitForSelector('[role="dialog"]', { timeout: 15_000 });
       await p.locator('[role="dialog"] button', { hasText: "Copy note" }).first().click();
-      await p.waitForTimeout(500);
-      await p.keyboard.press("Escape");
-      const asked = await p.waitForSelector(`[data-target="${id}"] [data-did-send]`, { timeout: 8_000 }).then(() => true, () => false);
+      const asked = await p.waitForSelector('[role="dialog"] [data-sent-ask]', { timeout: 8_000 }).then(() => true, () => false);
       const c2 = await read(p);
-      check(`${tag}: a copied note is not a sent one: the page asks`, asked && c2.stages.sent === c1.stages.sent && !/Marked as contacted|Moved to Sent/.test(c2.text), [asked, c2.stages]);
+      check(`${tag}: a copied note is not a sent one: the sheet asks`, asked && c2.stages.sent === c1.stages.sent && c2.targets === c1.targets && !/Marked as contacted|Moved to Sent/.test(c2.text), [asked, c2.stages]);
       if (k === "NEW") await shot(p, `2-did-you-send-${tag}`);
-      await p.click(`[data-target="${id}"] [data-did-send-no]`).catch(() => {});
+      await p.click('[role="dialog"] [data-sent-notyet]');
+      await p.waitForTimeout(300);
+      await p.keyboard.press("Escape");
+      await p.waitForSelector('[role="dialog"]', { state: "detached", timeout: 5_000 }).catch(() => {});
+      check(`${tag}: Not yet leaves it where it was`, (await read(p)).stages.sent === c1.stages.sent);
       // Mark as sent: the deal moves stage and place.
       await p.click(`[data-target="${id}"] [data-target-go]`);
       await p.waitForSelector('[role="dialog"]', { timeout: 15_000 });

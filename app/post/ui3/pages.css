@@ -656,10 +656,14 @@
 .u3p .wp-co { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .u3p .wp-ask { width: min(640px, 100%); }
 .u3p .wp-subj { width: 100%; margin-top: 16px; padding: 10px 16px; border: 1px solid var(--m-line); border-radius: 12px; background: var(--m-panel-2); font: 600 var(--m-fs-16) var(--m-f-text); color: var(--m-ink); }
-.u3p .wp-ask .m-acts { flex-wrap: wrap; }
+.ui3 .wp-ask .wp-acts { flex-wrap: wrap; flex-direction: row-reverse; justify-content: flex-start; }
+.ui3 .wp-ask .wp-ask-ne { margin-top: 12px; }
+.ui3 .wp-ask .wp-ask-ne .ne { width: 100%; }
 .u3p .wp-ask a.m-btn { text-decoration: none; }
 .u3p .gr-panel .gr-wrap { padding-top: 16px; }
-@media (max-width: 760px) { .u3p .wp-menu { position: fixed !important; } .u3p .wp-ask .m-acts .m-btn { flex: 1; } }
+@media (max-width: 760px) { .u3p .wp-menu { position: fixed !important; } }
+/* The approved phone design (owner, Dec 22, 2026): one lime button across the sheet, the others stacked below it. */
+@media (max-width: 760px) { .ui3 .wp-ask .wp-acts { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; gap: 8px; } .ui3 .wp-ask .wp-acts .m-btn { width: 100%; min-height: 44px; justify-content: center; } }
 @media (max-width: 1360px) and (min-width: 761px) {
   .u3p .wp-bar { grid-template-columns: auto minmax(0, 1fr); }
   .u3p .wp-bar .m-toolbar { grid-column: 1 / -1; }

@@ -397,6 +397,15 @@ export function openEntry(
       had.lastOut = at;
       return { entry: had, created: false };
     }
+    // Sent as an intro ask, with nobody at the company written to yet: this is the first note there, and who the deal is with now.
+    if (had.stage === "sent" && had.introId && !had.to.name && !had.to.role && !had.to.memberId && (o.to?.name || o.to?.role)) {
+      had.to = o.to;
+      had.channel = o.channel;
+      had.lastOut = iso(Math.max(atMs, Date.parse(had.lastOut) + 1));
+      had.due = nextDue("sent", atMs);
+      logLine(had, `Sent ${CHANNEL_HOW[o.channel]}`, o.nowMs);
+      return { entry: had, created: false };
+    }
     if (atMs - Date.parse(had.lastOut) < SAME_SEND_MS) return { entry: had, created: false };
     if (had.stage === "quiet") {
       moveTo(had, "sent", o.via, atMs, o.nowMs);
@@ -994,14 +1003,16 @@ export const askWords = (channel: Channel) => `No reply seen. Did they reply ${c
  * booked ahead) is Meeting. Proposal, Won, Lost and Not now are never changed here. With nothing new
  * for QUIET_DAYS, or past the last follow-up, an entry at Sent goes quiet. Returns whether it changed.
  */
-export function detectEntry(e: PipelineEntry, sig: CompanySignals | undefined, nowMs: number, o: { gmail?: boolean; /** When the member asked for an intro there (the ask is still open). */ askedAt?: string } = {}): boolean {
+export function detectEntry(e: PipelineEntry, sig: CompanySignals | undefined, nowMs: number, o: { gmail?: boolean; /** An intro ask is open there: when it went, that the one asked answered, and whether they are the person Merlin sees email with at the company. */ asked?: { at: string; answered: boolean; there: boolean } } = {}): boolean {
   let changed = false;
   const sentAt = e.dates.sent ?? e.createdAt;
   const after = (t: string | undefined, seen: string | undefined, floor: string) => !!t && t > floor && (!seen || t > seen);
+  /** An email out within a day of the ask is the ask itself, to someone who works there. */
+  const theAsk = (t: string | undefined) => !!t && !!o.asked && Math.abs(Date.parse(t) - Date.parse(o.asked.at)) < DAY;
   if (sig && e.stage === "reach") {
     // A peer's lead: an email out to the company after it was passed is the member reaching out. Sent, as a new deal lands.
     // The member's own ask for an intro, to someone who works there, is an email out to the company too: it is the ask, not a first note.
-    if (sig.outAt && o.askedAt && Math.abs(Date.parse(sig.outAt) - Date.parse(o.askedAt)) < DAY && after(sig.outAt, e.seen.out, e.createdAt)) {
+    if (theAsk(sig.outAt) && after(sig.outAt, e.seen.out, e.createdAt)) {
       e.seen.out = sig.outAt;
       changed = true;
     } else if (sig.outAt && after(sig.outAt, e.seen.out, e.createdAt)) {
@@ -1013,7 +1024,10 @@ export function detectEntry(e: PipelineEntry, sig: CompanySignals | undefined, n
   }
   if (sig && e.stage !== "reach") {
     // An email out, well after the last send: a follow-up (or, after it went quiet, a new try).
-    if ((e.stage === "sent" || e.stage === "quiet") && sig.outAt && Date.parse(sig.outAt) - Date.parse(e.lastOut) > FOLLOW_GAP_MS && after(sig.outAt, e.seen.out, e.lastOut)) {
+    if (e.stage === "sent" && theAsk(sig.outAt) && after(sig.outAt, e.seen.out, e.createdAt)) {
+      e.seen.out = sig.outAt;
+      changed = true;
+    } else if ((e.stage === "sent" || e.stage === "quiet") && sig.outAt && Date.parse(sig.outAt) - Date.parse(e.lastOut) > FOLLOW_GAP_MS && after(sig.outAt, e.seen.out, e.lastOut)) {
       e.seen.out = sig.outAt;
       if (e.stage === "quiet") {
         moveTo(e, "sent", "gmail", Date.parse(sig.outAt), nowMs);
@@ -1022,7 +1036,8 @@ export function detectEntry(e: PipelineEntry, sig: CompanySignals | undefined, n
       changed = true;
     }
     const canReply = e.stage === "sent" || e.stage === "quiet";
-    if (canReply && after(sig.inAt, e.seen.in, sentAt)) {
+    // The one asked for the intro works there and wrote back: that is their answer (detectAll), never the company's reply.
+    if (canReply && !o.asked?.there && after(sig.inAt, e.seen.in, sentAt)) {
       e.seen.in = sig.inAt;
       moveTo(e, "replied", "gmail", Date.parse(sig.inAt!), nowMs);
       changed = true;
@@ -1064,7 +1079,8 @@ export function detectEntry(e: PipelineEntry, sig: CompanySignals | undefined, n
     }
   }
   // Went quiet only where a reply could have been seen: without one an email deal stays at Sent and asks (askReply).
-  if (e.stage === "sent" && hasInbound(e, o.gmail ?? true)) {
+  // Never while the one asked for an intro has answered: the next move is the member's.
+  if (e.stage === "sent" && hasInbound(e, o.gmail ?? true) && !o.asked?.answered) {
     const quietDays = (nowMs - Date.parse(e.lastOut)) / DAY;
     const pastLast = e.follow >= QUIET_AFTER_FOLLOW_UPS && !!e.due && e.due <= dayOf(nowMs);
     if (pastLast || quietDays >= QUIET_DAYS) {
@@ -1090,6 +1106,10 @@ export interface DetectInput {
   gmail?: boolean;
 }
 
+/** An open ask, as detectEntry reads it. `there`: the person Merlin sees email with at the company is the one who was asked. */
+const askedAt = (i: IntroRecord | null, sig: CompanySignals | undefined) =>
+  i ? { at: i.askedAt, answered: !!i.repliedAt, there: !!i.introducer.name && !!sig?.person?.name && i.introducer.name.trim().toLowerCase() === sig.person.name.trim().toLowerCase() } : undefined;
+
 /**
  * Move every entry of one member's pipeline by what Merlin sees, and open an entry at a Crystal
  * Ball company their Gmail shows a new email out to (the first email with them, in the last
@@ -1099,19 +1119,22 @@ export function detectAll(log: PipelineLog, x: DetectInput, nowMs: number): numb
   let n = 0;
   for (const e of log.entries) {
     const base = x.signals.get(e.companyId);
-    const msgAt = e.conversationId ? x.replies?.get(e.conversationId) : undefined;
+    // The conversation an intro was asked in: what comes back there is the introducer's answer, never the company's reply.
+    const asks = e.conversationId ? log.intros.some((i) => i.conversationId === e.conversationId && i.entryId === e.id) : false;
+    const msgAt = e.conversationId && !asks ? x.replies?.get(e.conversationId) : undefined;
     const sig = msgAt ? { ...(base ?? {}), msgAt } : base;
-    if (detectEntry(e, sig, nowMs, { gmail: x.gmail, askedAt: openAsk(log, e)?.askedAt })) n++;
+    if (detectEntry(e, sig, nowMs, { gmail: x.gmail, asked: askedAt(openAsk(log, e), base) })) n++;
   }
   // Someone the member asked for an intro wrote back on Merlin: the ask says so, and the deal's next move is due now.
   for (const i of log.intros) {
     if (i.status !== "asked") continue;
-    const at = [i.conversationId ? x.replies?.get(i.conversationId) : undefined, i.introducer.memberId && i.companyId ? x.peers?.get(`${i.introducer.memberId}|${i.companyId}`) : undefined].filter((v): v is string => !!v && v > i.askedAt).sort().pop();
+    const own = i.companyId ? x.signals.get(i.companyId) : undefined;
+    const at = [askedAt(i, own)?.there ? own?.inAt : undefined, i.conversationId ? x.replies?.get(i.conversationId) : undefined, i.introducer.memberId && i.companyId ? x.peers?.get(`${i.introducer.memberId}|${i.companyId}`) : undefined].filter((v): v is string => !!v && v > i.askedAt).sort().pop();
     if (!at || (i.repliedAt && at <= i.repliedAt)) continue;
     const first = !i.repliedAt;
     i.repliedAt = at;
     const e = log.entries.find((y) => y.id === i.entryId && y.introId === i.id);
-    if (e && e.stage === "reach") e.due = dayOf(nowMs);
+    if (e && (e.stage === "reach" || e.stage === "sent")) e.due = dayOf(nowMs);
     if (e && first) logLine(e, "The person you asked for an intro wrote back", nowMs);
     n++;
   }
@@ -1183,9 +1206,10 @@ export function addIntro(
 }
 
 /**
- * An intro ask that went out (the member said so, or the message went on Merlin): its own state, never "Sent" (owner
- * audit, Dec 22, 2026). The ask is kept with who was asked and when, the company waits at Target (added there when it
- * is not in the pipeline yet) with a day to nudge them, and a deal already past Target keeps its stage and its own date.
+ * An intro ask that went out (the member said so, or the message went on Merlin): the deal moves on to Sent (owner,
+ * Dec 22, 2026: "they've requested the intro now, I'm going to move it to a different stage"), and says who it waits on:
+ * who was asked, when, and a day to nudge them. Nobody at the company was written to, so the deal names no one there
+ * yet. A deal past Sent keeps its stage and its own date. Copying or opening the note never comes here.
  */
 export function askIntro(
   log: PipelineLog,
@@ -1195,21 +1219,22 @@ export function askIntro(
   const { entry, created } = addEntry(log, { id: o.entryId, companyId: o.companyId, nowMs: o.nowMs, source: o.source ?? "intro" });
   if (o.source && MERLIN_SOURCES.includes(o.source) && !MERLIN_SOURCES.includes(entry.source)) entry.source = o.source;
   intro.entryId = entry.id;
-  // The message on Merlin that asked for the intro opened the deal at Sent (lib/messages.ts), or its answer moved it to
-  // Replied: it was the ask, to a fellow fractional. Nothing reached the company yet, so the deal waits at Target.
+  // The message on Merlin that asked for the intro opened the deal at Sent (lib/messages.ts), and an answer to it moved it
+  // to Replied: that was the fellow fractional's answer, not the company's, so the deal is at Sent, with nobody there written to.
   if (o.conversationId && entry.conversationId === o.conversationId && (entry.stage === "sent" || entry.stage === "replied") && entry.via[entry.stage] === "message" && entry.via.sent === "message") {
-    for (const st of ["sent", "replied"] as const) {
-      delete entry.dates[st];
-      delete entry.via[st];
-    }
-    entry.stage = "reach";
-    entry.dates.reach ??= iso(o.nowMs);
-    entry.via.reach ??= "you";
+    delete entry.dates.replied;
+    delete entry.via.replied;
+    entry.stage = "sent";
     entry.to = {};
   }
-  if (entry.stage === "reach" || !entry.introId) entry.introId = intro.id;
   if (entry.stage === "reach") {
-    entry.channel = o.introducer.memberId ? "merlin" : "intro";
+    entry.to = {};
+    moveTo(entry, "sent", o.introducer.memberId && o.conversationId ? "message" : "note", o.nowMs, o.nowMs);
+  }
+  if (entry.stage === "sent" || !entry.introId) entry.introId = intro.id;
+  // Asked again (the same ask): the day to nudge them is not pushed out.
+  if (entry.stage === "sent" && (fresh || !entry.due)) {
+    if (!entry.to.name && !entry.to.role) entry.channel = o.introducer.memberId ? "merlin" : "intro";
     entry.due = addBusinessDays(o.nowMs, FOLLOW_UP_BUSINESS_DAYS);
     entry.lastOut = iso(o.nowMs);
   }
@@ -1218,9 +1243,41 @@ export function askIntro(
   return { intro, entry, created, again: !fresh };
 }
 
-/** The ask a company waits on at Target: the deal's own intro, still asked. */
+/**
+ * The intro ask a deal waits on: its own, still asked, at Sent. At Target too: an ask kept there before Dec 22, 2026 says
+ * "Asked Dana" where it is, and is never moved by itself; the member's next action on it moves it.
+ */
 export const openAsk = (log: PipelineLog | undefined, e: Pick<PipelineEntry, "stage" | "introId">): IntroRecord | null =>
-  e.stage === "reach" && e.introId ? log?.intros.find((i) => i.id === e.introId && i.status === "asked") ?? null : null;
+  (e.stage === "sent" || e.stage === "reach") && e.introId ? log?.intros.find((i) => i.id === e.introId && i.status === "asked") ?? null : null;
+
+/**
+ * What the introducer's answer does to the deal that waits on them. Yes: it stays at Sent (or goes there, an ask kept at
+ * Target), due today: "Dana said yes". No: nothing ever reached the company, so it goes back to Target for another way in.
+ */
+export function introAnswered(e: PipelineEntry, status: IntroStatus, nowMs: number): void {
+  if (e.stage !== "sent" && e.stage !== "reach") return;
+  const nobody = !e.to.name && !e.to.role;
+  if (status === "made") {
+    if (e.stage === "reach") moveTo(e, "sent", "note", nowMs, nowMs);
+    if (nobody) e.channel = "intro";
+    e.due = dayOf(nowMs);
+    e.lastOut = iso(nowMs);
+    logLine(e, "The intro was made", nowMs);
+  } else if (status === "declined") {
+    if (e.stage === "sent" && nobody) {
+      delete e.dates.sent;
+      delete e.via.sent;
+      e.stage = "reach";
+      e.dates.reach ??= iso(nowMs);
+      e.via.reach ??= "you";
+    }
+    if (e.stage === "reach") e.due = null;
+    logLine(e, "The intro didn't happen", nowMs);
+  }
+  e.updatedAt = iso(nowMs);
+}
+/** The intro was made and the member hasn't written since: "Dana said yes" is the deal's next move. */
+export const saidYes = (e: Pick<PipelineEntry, "stage" | "lastOut">, i: Pick<IntroRecord, "status" | "madeAt"> | null | undefined): boolean => e.stage === "sent" && i?.status === "made" && !!i.madeAt && e.lastOut <= i.madeAt;
 
 export function markIntro(i: IntroRecord, status: IntroStatus, by: "asker" | "introducer", nowMs: number) {
   i.status = status;
@@ -1381,7 +1438,7 @@ export function dueFollowUps(state: { pipeline?: Record<string, PipelineLog> }, 
   if (see) detectAll(log, see, nowMs);
   const today = dayOf(nowMs);
   return log.entries
-    .filter((e) => isOpen(e.stage) && !!e.due && e.due <= today && !(e.stage === "sent" && quietBy(e, nowMs)) && !lateHidden(e))
+    .filter((e) => isOpen(e.stage) && !!e.due && e.due <= today && !(e.stage === "sent" && quietBy(e, nowMs) && !openAsk(log, e)?.repliedAt) && !lateHidden(e))
     .map((e) => {
       const sentAt = e.lastOut ?? e.dates.sent ?? e.createdAt;
       const stageAt = e.dates[e.stage] ?? sentAt;
@@ -1444,7 +1501,7 @@ export function followUpWords(f: Pick<FollowUpItem, "stage" | "channel" | "to" |
 /** The next step on an entry, in a few words ("Follow up Nov 24", "Book a meeting", "Add it as your seat"), or null when there is none. */
 export function nextStep(e: Pick<PipelineEntry, "stage" | "due" | "seatId"> & Partial<Pick<PipelineEntry, "route">>, nowMs: number, ask?: Pick<IntroRecord, "repliedAt"> | null): string | null {
   // An intro asked for and not made yet (the words name nobody: the connector reads them too).
-  if (ask && e.stage === "reach") return ask.repliedAt ? "Read what your introducer wrote" : e.due && e.due > dayOf(nowMs) ? `Nudge your introducer ${shortDay(e.due)}` : "Nudge your introducer";
+  if (ask && (e.stage === "sent" || e.stage === "reach")) return ask.repliedAt ? "Read what your introducer wrote" : e.due && e.due > dayOf(nowMs) ? `Nudge your introducer ${shortDay(e.due)}` : "Nudge your introducer";
   // A route chosen and not acted on yet (it waits at Target): its first step (the words name nobody, so the connector can read them too).
   if (e.route && e.stage === "reach") return "Take the first step of your route";
   const today = dayOf(nowMs);
@@ -1652,7 +1709,7 @@ export interface PipelineRec {
   /** The member's seat it became (public id). */
   seat?: string;
   /** The intro it came through: who made it, and its status. */
-  intro?: { id: string; by: string; status: IntroStatus; /** The introducer is a fellow member (named outside the member's own screens too). */ member?: boolean; /** When they were asked, when they wrote back on Merlin, and the conversation. */ askedAt?: string; repliedAt?: string; conversation?: string };
+  intro?: { id: string; by: string; status: IntroStatus; /** The introducer is a fellow member (named outside the member's own screens too). */ member?: boolean; /** When they were asked, when they wrote back on Merlin, and the conversation. */ askedAt?: string; repliedAt?: string; conversation?: string; /** They made it, and the member hasn't written since. */ yes?: true };
   /** A company a peer referred: who referred it ("Referred to you by Ana"). */
   lead?: { id: string; by: string };
   /** A team at this company (lib/peers.ts): "Teamed with Ana". */

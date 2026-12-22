@@ -310,7 +310,8 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
     if (e.stage === "won" && e.via.won && e.via.won !== "you") fix.push("notWon");
     if (P.isOpen(e.stage)) fix.push("lost", "notnow");
     if (e.stage === "lost" || e.stage === "notnow" || e.stage === "quiet" || e.stage === "won") fix.push("reopen");
-    const ask = P.askReply(e, gmail, nowMs);
+    // Never "Did they reply by email?" of a deal waiting on an introducer: nobody at the company was written to.
+    const ask = !P.openAsk(log, e) && !P.saidYes(e, e.introId ? introById.get(e.introId) : null) && P.askReply(e, gmail, nowMs);
     if (e.stage !== "won") fix.push("remove");
     const intro = e.introId ? introById.get(e.introId) : undefined;
     view.entries.push({
@@ -336,7 +337,7 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
       log: e.log.slice(-30),
       ...(e.won ? { won: { ...e.won, monthly: P.monthlyValue(e.won) } } : {}),
       ...(e.seatId ? { seat: T.pubId(e.seatId) } : {}),
-      ...(intro ? { intro: { id: intro.id, by: introWho(intro), status: intro.status, ...(intro.introducer.memberId ? { member: true } : {}), askedAt: intro.askedAt, ...(intro.repliedAt ? { repliedAt: intro.repliedAt } : {}), ...(intro.conversationId ? { conversation: intro.conversationId } : {}) } } : {}),
+      ...(intro ? { intro: { id: intro.id, by: introWho(intro), status: intro.status, ...(intro.introducer.memberId ? { member: true } : {}), askedAt: intro.askedAt, ...(intro.repliedAt ? { repliedAt: intro.repliedAt } : {}), ...(intro.conversationId ? { conversation: intro.conversationId } : {}), ...(P.saidYes(e, intro) ? { yes: true as const } : {}) } } : {}),
       ...(e.lead ? { lead: { id: e.lead.passId, by: T.memberNameById(seed, s, e.lead.by, me.id) } } : {}),
       ...(teamAt.has(e.companyId) ? { team: teamAt.get(e.companyId)! } : {}),
       ...(e.route ? { route: true } : {}),
@@ -377,7 +378,7 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
       ...(i.declinedAt ? { declinedAt: i.declinedAt } : {}),
       ...(i.conversationId ? { conversation: i.conversationId } : {}),
       ...(i.repliedAt ? { repliedAt: i.repliedAt } : {}),
-      ...((e) => (i.status === "asked" && e?.stage === "reach" && e.introId === i.id && e.due ? { nudge: e.due } : {}))(log.entries.find((x) => x.id === i.entryId)),
+      ...((e) => (i.status === "asked" && (e?.stage === "sent" || e?.stage === "reach") && e.introId === i.id && e.due ? { nudge: e.due } : {}))(log.entries.find((x) => x.id === i.entryId)),
       ...(wonEntry.has(i.id) ? { won: true } : {}),
       ...(i.entryId ? { entry: i.entryId } : {}),
     });
@@ -534,17 +535,17 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         const source: P.Source = crystal.has(cid) ? "crystal" : a.from === "network" ? "network" : "record";
         const before = log.entries.find((x) => x.companyId === cid && (P.isOpen(x.stage) || x.stage === "quiet"));
         const prev = before ? JSON.stringify({ ...before, markUndo: undefined }) : null;
+        const stageWas = before?.stage ?? null;
         if (asks) {
-          // An ask for an intro, or a note to a fractional who held a seat there: nothing went to the company, so it is
-          // never Sent. Who was asked and when, and a day to nudge them (lib/pipeline.ts askIntro).
+          // An ask for an intro, or a note to a fractional who held a seat there: the deal is Sent and waits on them, with
+          // who was asked and when, and a day to nudge them (lib/pipeline.ts askIntro).
           const peer = peerAt(seed, s, me.id, cid, to.name);
           const introducer = peer ? { memberId: peer.memberId } : { name: to.name ?? null, role: to.role ?? null, ...(to.google ? { google: true } : {}) };
           const { intro, entry: e, created, again } = P.askIntro(log, { introId: newId(), entryId: newId(), companyId: cid, introducer, source, nowMs, conversationId: peer?.conversationId });
           const who = to.name ? T.firstName(to.name) : "them";
           if (a.mark) e.markUndo = { at: new Date(nowMs).toISOString(), prev: created ? null : prev, ...(again ? {} : { introId: intro.id }) };
-          return `Logged. You asked ${who}${e.stage === "reach" && e.due ? `, and Merlin reminds you on ${P.shortDay(e.due)}` : ""}.`;
+          return `${stageWas !== e.stage ? "Moved to Sent." : "Logged."} You asked ${who}${e.stage === "sent" && e.due ? `, and Merlin reminds you on ${P.shortDay(e.due)}` : ""}.`;
         }
-        const stageWas = before?.stage ?? null;
         const { entry: e, created } = P.openEntry(log, { id: newId(), companyId: cid, channel, to, source, via: "note", nowMs });
         if (a.mark) {
           // The member's own "Mark as sent": kept a few minutes for Undo, and said as what happened to the deal.
@@ -753,11 +754,10 @@ export async function performPipeline(token: string | null, raw: Action): Promis
           }
         if (!intro) throw new ActionError("That intro isn't there anymore.");
         P.markIntro(intro, status, by, nowMs);
-        // Declined: nothing to nudge any more, and the company waits at Target for another way in.
-        if (status !== "asked")
-          for (const x of s.pipeline[askerId]?.entries ?? []) if (x.introId === intro.id && x.stage === "reach" && status === "declined") (x.due = null), (x.updatedAt = new Date(nowMs).toISOString());
+        const waits = (s.pipeline[askerId]?.entries ?? []).find((x) => x.introId === intro!.id && (x.stage === "sent" || x.stage === "reach"));
+        if (waits) P.introAnswered(waits, status, nowMs);
         // Made, to a company: the asker's pipeline has it at Sent, through the intro.
-        if (status === "made" && intro.companyId && g.companies.has(intro.companyId)) {
+        if (!waits && status === "made" && intro.companyId && g.companies.has(intro.companyId)) {
           const alog = (s.pipeline[askerId] ??= P.emptyPipeline());
           const { entry: e } = P.openEntry(alog, { id: newId(), companyId: intro.companyId, channel: "intro", to: {}, source: "intro", via: by === "introducer" ? "message" : "you", nowMs, introId: intro.id });
           e.introId ??= intro.id;

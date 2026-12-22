@@ -1796,7 +1796,7 @@ export async function wayAct(token: string | null, pub: unknown, op: WayOp, nowM
       const channel: P.Channel = r.act.kind === "message" || r.act.kind === "invite" ? "merlin" : r.view.between === 0 ? "email" : "intro";
       const to = person.locked || person.company ? {} : { name: person.label, ...(src.includes("google") ? { google: true } : {}) };
       const plId = () => `pl${randomBytes(8).toString("hex")}`;
-      // Someone in between was asked for an intro: its own state on the deal, never Sent to the company (lib/pipeline.ts askIntro).
+      // Someone in between was asked for an intro: the deal is Sent and waits on them, with nobody at the company written to (lib/pipeline.ts askIntro).
       if (r.view.between > 0) P.askIntro(log, { introId: plId(), entryId: plId(), companyId: id, introducer: to, source: "record", nowMs });
       else P.openEntry(log, { id: plId(), companyId: id, channel, to, source: "record", via: r.act.kind === "note" ? "note" : "message", nowMs });
     }

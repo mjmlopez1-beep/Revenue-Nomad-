@@ -162,7 +162,7 @@ async function rules() {
   check("a fractional who held a seat and left never comes before who decides", /Write to Karen/.test(gone.move), gone);
   check('with no named holder, both say to write to the decision maker (never "ask the seat holder" on one and "nobody yet" on the other)', /Write to Karen/.test(b.move) && CI.companyWayKind({ between: 0, src: "direct" }, 1) === "buyer", b);
   // Changed (the daily loop, owner Dec 21, 2026): Home's button names the person ("Ask Dana") and opens their note; with no email the note's sheet says so with the ways to get it.
-  check("a contact with no email is said in the note Home opens, with the honest next step", /No email yet for \$\{first\}/.test(src("app/post/MoveNote.tsx")) && /<NoEmail/.test(src("app/post/MoveNote.tsx")) && /<AskSheet|<DraftSheet/.test(src("app/post/ui3/HomeLoop.tsx")));
+  check("a contact with no email is said in the note Home opens, with the honest next step", /No email yet for \$\{first\}/.test(src("app/post/MoveNote.tsx")) && /<NoEmail/.test(src("app/post/MoveNote.tsx")) && /<NextStepSheet/.test(src("app/post/ui3/HomeLoop.tsx")) && /<DraftSheet/.test(src("app/post/ui3/NextStepSheet.tsx")));
 
   console.log("\nFUNC-4: warm, known, cold");
   const R = await import("../lib/paths/rank");
