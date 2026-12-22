@@ -39,8 +39,8 @@ function foot(lines: string[], stopUrl?: string, settingsUrl?: string, stopWords
  * How the work reaches them, drawn: You, the member who invites, the people who hire at that member's clients. The words
  * under it say the same (favorWords, remindWords): it names no client and counts nothing.
  */
-const inviteChain = (inviter: string, title?: string | null) =>
-  mailChain([{ name: "You", you: true }, { name: oneLine(inviter).slice(0, 60) || "A fractional", line: title ?? null }, { name: `${firstOf(inviter)}'s clients`, line: "Decision makers", mark: "\u2605" }]);
+const inviteChain = (inviter: string, title?: string | null, reason?: string | null) =>
+  mailChain([{ name: "You", you: true }, { name: oneLine(inviter).slice(0, 60) || "A fractional", line: title ?? null }, { name: `${firstOf(inviter)}'s clients`, line: "Decision makers", mark: "\u2605" }], undefined, reason);
 
 /** The stop link in a Connect email: honored for every member and every way of inviting. */
 export const NO_INVITE_WORDS = "Don't invite me again";
@@ -63,13 +63,17 @@ export function connectEmail(o: { inviter: string; note: string; reason: string 
   const f = foot([`${first} asked Merlin to send you this. Merlin never shares your email, and never sends more than ${CONNECT_MAX} from ${first}.`], o.stopUrl, undefined, NO_INVITE_WORDS);
   const cta = acceptWords(o.inviter);
   const text = [subject, "", ...paras.flatMap((p) => [p, ""]), ...(reason ? [reason, ""] : []), `${cta}: ${link}`, "", ...f.text].join("\n");
+  // About how many lines the note takes on a phone: past 10, the button goes above it, so it is on the first screen either way.
+  const lines = paras.flatMap((p) => p.split("\n")).reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 36)), Math.max(0, paras.length - 1));
+  const button = mailButton(link, cta, "margin:0 0 20px");
   const body = [
     mailLabel("Referral invite"),
     mailH(escHtml(subject)),
+    lines > 10 ? button : "",
     mailPerson({ name: oneLine(o.inviter).slice(0, 60) || "A fractional", line: "Sent you this note" }, "margin:0 0 4px"),
     paras.length ? mailQuote(paras.map((p) => escHtml(p).replace(/\n/g, "<br>")).join("<br><br>"), "margin:0 0 16px") : "",
-    reason ? mailCallout(escHtml(reason)) : "",
-    mailButton(link, cta, "margin:8px 0 20px"),
+    lines > 10 ? "" : button,
+    reason ? mailP(escHtml(reason), "margin-bottom:0;") : "",
   ].join("\n");
   const html = mailShell({ title: subject, preheader: (reason || paras[0] || "").slice(0, 120), body, link, art: "letter", footer: f.html });
   return { subject, text, html, fromName: `${oneLine(o.inviter).slice(0, 60)} via Merlin` };
@@ -82,15 +86,15 @@ export function inviteEmail(o: FavorIn & { link: string; stopUrl: string }) {
   const why = `${firstOf(o.inviter)} asked Merlin to send you this. Merlin sends one reminder at most, then stops.`;
   const f = foot([why], o.stopUrl);
   const cta = acceptWords(o.inviter);
-  const text = [w.head, "", w.lead, ...(w.reason ? ["", w.reason] : []), "", w.story, "", `${cta}: ${link}`, "", w.foot, "", ...f.text].join("\n");
+  const text = [w.head, "", w.is, ...(w.works ? [w.works] : []), w.ask, ...(w.reason ? ["", w.reason] : []), "", w.story, "", `${cta}: ${link}`, "", w.foot, "", ...f.text].join("\n");
   const body = [
     mailLabel("Referral invite"),
     mailH(escHtml(w.head)),
-    mailP(escHtml(w.ask)),
-    inviteChain(o.inviter, o.title),
-    w.reason ? mailCallout(escHtml(w.reason)) : "",
-    mailButton(link, cta, "margin:4px 0 20px"),
-    mailP(escHtml(w.story)),
+    // Headline, picture, button, all on a phone's first screen; the rest under it.
+    mailP(escHtml(w.works ?? w.ask), "margin-bottom:12px;"),
+    inviteChain(o.inviter, o.title, w.reason),
+    mailButton(link, cta, "margin:0 0 20px"),
+    mailP(escHtml(w.works ? `${w.ask} ${w.story}` : w.story)),
     mailSmall(escHtml(w.foot), "margin:0;"),
   ].join("\n");
   const html = mailShell({ title: w.subject, preheader: w.reason ?? w.lead.slice(0, 120), body, link, art: "letter", footer: f.html });
@@ -118,10 +122,9 @@ export function knownEmail(o: { name: string; title: string | null; justJoined: 
   const body = [
     mailLabel("Someone you know"),
     mailH(escHtml(w.head)),
-    mailP(escHtml(`${oneLine(o.name)} ${o.justJoined ? "just joined Merlin" : "is on Merlin"}.`)),
-    mailChain([{ name: "You", you: true }, { name: oneLine(o.name), line: o.title }]),
-    mailCallout(escHtml(w.reason)),
-    mailButton(o.hiUrl, w.hi, "margin:4px 0 12px"),
+    mailP(escHtml(`${oneLine(o.name)} ${o.justJoined ? "just joined Merlin" : "is on Merlin"}.`), "margin-bottom:12px;"),
+    mailChain([{ name: "You", you: true }, { name: oneLine(o.name), line: o.title }], undefined, w.reason),
+    mailButton(o.hiUrl, w.hi, "margin:0 0 12px"),
     mailButton(o.seatsUrl, w.seats, "margin:0 0 20px", "outline"),
     mailP(escHtml(w.story), "margin-bottom:0;"),
   ].join("\n");
