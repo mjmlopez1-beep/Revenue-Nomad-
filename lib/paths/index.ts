@@ -213,6 +213,15 @@ function messageWarmth(lastIso: string, nowMs: number): Warmth {
   return days <= 60 ? "Hot" : days <= 270 ? "Warm" : "Fading";
 }
 
+/**
+ * contactsOf for an async caller (a scheduled job, a page): the member's Crystal Ball, which it reads, warmed in steps first,
+ * so it is never worked out at once on the thread (2026-12-22: growTick's mutual sweep did, through Google's companies).
+ */
+export async function contactsReady(seed: Seed, s: State, m: Member, nowMs = Date.now()): Promise<ReturnType<typeof contactsOf>> {
+  await warmCrystal(seed, s, m, nowMs).catch(() => undefined);
+  return contactsOf(seed, s, m, nowMs);
+}
+
 /** LinkedIn connections and Google contacts at companies on Merlin, plus the members the member has messaged. One entry a person. */
 export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): { contacts: Contact[]; matched: number; csvMatched: number; byLink: number } {
   const w = worldOf(seed, s, nowMs);

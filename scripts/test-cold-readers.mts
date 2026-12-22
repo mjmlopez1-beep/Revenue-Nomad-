@@ -81,6 +81,14 @@ const readers: [string, () => Promise<unknown>][] = [
   ["the connector's member view", async () => (await import("../lib/mcp/view")).memberView(await me())],
   ["Act now", async () => (await import("../lib/signals")).actNowView(tok)],
   ["the jobs (POST /api/table/jobs)", async () => (await import("../lib/jobs")).schedulerTick(Date.now())],
+  // The jobs one by one (the tick above runs each at most so often): the mutual sweep, the people a member knows, a pod,
+  // and the emails. The four cadence emails and the monthly invites: scripts/test-cold-emails.mts (agent-emails).
+  ["grow's mutual sweep", async () => (await import("../lib/grow")).sweepMember((await me()).id, false, "https://post.example.com", Date.now())],
+  ["the people a member knows (growth emails)", async () => { const s = await T.loadState(); return (await import("../lib/growMine")).minePeople(seed, s, T.memberByToken(seed, tok, s)!, Date.now()); }],
+  ["a pod's share view", async () => (await import("../lib/pods")).shareView(tok)],
+  ["Build your first pod email", async () => (await import("../lib/grow")).podMails("https://post.example.com", Date.now())],
+  ["the weekly email", async () => T.sendDigests(new Date().toISOString(), "https://post.example.com")],
+  ["the Crystal Ball run (radar emails, Slack)", async () => R.runRadar({ now: new Date().toISOString(), origin: "https://post.example.com" })],
 ];
 // The control: on such a state a read that skipped its warm works the pass out at once (refused here).
 {

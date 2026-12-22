@@ -60,27 +60,20 @@ const s = await T.loadState();
 const m = T.memberByToken(seed, W.ACTIVE[0].token, s)!;
 const cold = () => Sg.passStats();
 
-// 1. Synchronous readers on the cold start: each answers at once from what it has, never a pass at once.
-const sync: [string, () => unknown][] = [
-  ["Google's companies for a member", async () => (await import("../lib/google")).companiesOf(seed, s, s.network?.[m.id] as never, Date.now(), m)],
-  ["a member's contacts (Warm paths, peers, grow)", async () => (await import("../lib/paths")).contactsOf(seed, s, m)],
-  ["Crystal Ball's companies", () => R.crystalCompanyIds(seed, s, m, Date.now())],
-  ["Crystal Ball's rows", () => R.crystalRowsOf(seed, s, m, Date.now())],
-  ["ways in found for a member", async () => (await import("../lib/paths")).foundFor(seed, s, m, Date.now())],
-];
-for (const [name, f] of sync) {
+// 1. On the cold start a synchronous read that skipped its warm is refused (the check bites); one through the async route
+//    (contactsReady: warm in steps, then read) works nothing out at once, and the synchronous readers after it neither.
+{
   const c0 = cold().cold;
   let err: unknown = null;
   try {
-    await f();
+    R.crystalCompanyIds(seed, s, m, Date.now());
   } catch (e) {
     err = e instanceof Error ? e.message : e;
   }
-  check(`cold start, ${name}: no pass worked out at once`, cold().cold === c0 && !err, { err, keys: cold().coldKeys });
+  check("cold start, an unwarmed synchronous read of Crystal Ball: refused", cold().cold > c0 && String(err).includes("cold pass"), { err, cold: cold().cold - c0 });
 }
-check("cold start: the readers answered from what they had while the passes warmed", R.notReadyStats().reads > 0, R.notReadyStats());
-
-// 2. Every scheduled job and the due work beside them, on a new state (a commit), as POST /api/table/jobs runs them.
+// 2. Every scheduled job and the due work beside them, on a new state (a commit) with nothing warmed before it, as
+//    POST /api/table/jobs runs them on a start.
 {
   await T.tableInternals.mutate((d) => void (d.leaderDepartures ??= []).push({ companyId: W.companies[5].id, fn: "Sales", at: new Date().toISOString(), seenAt: iso(20) } as never));
   const c0 = cold().cold;
@@ -96,6 +89,35 @@ check("cold start: the readers answered from what they had while the passes warm
   }
   const coldErrors = errors.filter((e) => e.includes("cold pass"));
   check("every scheduled job and the due work: no pass worked out at once", cold().cold === c0 && !coldErrors.length, { cold: cold().coldKeys, coldErrors });
+}
+
+// The async route and the synchronous readers after it.
+{
+  const c0 = cold().cold;
+  let err: unknown = null;
+  try {
+    await (await import("../lib/paths")).contactsReady(seed, s, m);
+  } catch (e) {
+    err = e instanceof Error ? e.message : e;
+  }
+  check("a state never warmed, a member's contacts through contactsReady (grow, pods): no pass worked out at once", cold().cold === c0 && !err, { err, keys: cold().coldKeys });
+}
+const sync: [string, () => unknown][] = [
+  ["Google's companies for a member", async () => (await import("../lib/google")).companiesOf(seed, s, s.network?.[m.id] as never, Date.now(), m)],
+  ["a member's contacts (Warm paths, peers, grow)", async () => (await import("../lib/paths")).contactsOf(seed, s, m)],
+  ["Crystal Ball's companies", () => R.crystalCompanyIds(seed, s, m, Date.now())],
+  ["Crystal Ball's rows", () => R.crystalRowsOf(seed, s, m, Date.now())],
+  ["ways in found for a member", async () => (await import("../lib/paths")).foundFor(seed, s, m, Date.now())],
+];
+for (const [name, f] of sync) {
+  const c0 = cold().cold;
+  let err: unknown = null;
+  try {
+    await f();
+  } catch (e) {
+    err = e instanceof Error ? e.message : e;
+  }
+  check(`warmed, ${name}: no pass worked out at once`, cold().cold === c0 && !err, { err, keys: cold().coldKeys });
 }
 
 // 3. Once warmed, the same reads give the member's real Crystal Ball (the answer from before is never kept).

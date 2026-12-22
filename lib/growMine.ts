@@ -15,7 +15,7 @@
  * member's own data, read for that member alone; nothing here is kept or shown to anyone else.
  */
 import { fractionalInternals as F, tableInternals as T, type Member, type Seed, type State } from "./table";
-import { contactsOf } from "./paths";
+import { contactsReady } from "./paths";
 import { personOfContact } from "./paths/find";
 import { worldOf } from "./paths/world";
 import { slugOf } from "./paths/match";
@@ -214,7 +214,7 @@ export async function minePeople(
 
   // 4. Their contacts placed at companies on Merlin (lib/paths contactsOf): a seat holder matched there by name and company.
   try {
-    for (const c of contactsOf(seed, s, me, nowMs).contacts) {
+    for (const c of (await contactsReady(seed, s, me, nowMs)).contacts) {
       if (c.src.includes("messages")) continue;
       const p = personOfContact(w, c);
       if (!p && !c.member) continue;
