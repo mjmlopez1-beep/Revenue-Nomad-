@@ -63,6 +63,7 @@
  * link in the email or Slack, through /api/radar/go), radar_off (the email turned off: Notifications,
  * Your profile's old switch, or the email's unsubscribe link).
  */
+import { cadenceOn } from "../cadence/core";
 import { timed } from "../slow";
 import { crystalFromView, shadowCrystal, viewsServe, viewsShadow } from "../views/web";
 import { crystalBucket } from "./bucket";
@@ -1120,9 +1121,13 @@ async function run(opts: { now?: string; force?: boolean; origin?: string; fundi
       const emailOn = mailOn && EMAIL_RE.test(m.email) && prefs.email !== "off";
       const every = prefs.email === "off" ? "daily" : prefs.email;
       // A twice-a-week or weekly email waits for its day; what moved meanwhile stays unsent, so the next one rolls it up.
-      const email = emailOn && radarEmailDue(every, mem?.lastMailAt, nowMs);
+      // RN_EMAIL_CADENCE: the email goes apart, in the member's own time zone (lib/cadence/run.ts), from Home's own picks. This run
+      // still keeps the day for their page as the daily email did, and Slack posts as before.
+      const apart = cadenceOn();
+      const email = !apart && emailOn && radarEmailDue(every, mem?.lastMailAt, nowMs);
       const slack = hasDest(s0, m.id) && prefs.slack;
-      if (!email && !slack) continue;
+      const page = apart && emailOn && !slack;
+      if (!email && !slack && !page) continue;
       // Follow-ups due in Your pipeline: the email's alone (never Slack). Those that came due since the last email
       // went out are a reason to send one even with no new company; one already listed doesn't send another.
       const ups = email ? emailFollowUps(c, m) : [];
@@ -1156,6 +1161,10 @@ async function run(opts: { now?: string; force?: boolean; origin?: string; fundi
       if (upsOnly) {
         if (rows.length) await T.mutate((d) => keepForView(d, m.id, rows, nowIso));
         if (!upsNew) continue;
+      }
+      if (page) {
+        await T.mutate((d) => markSent(d, m.id, out_, nowIso, "page", rows));
+        continue;
       }
       // Today's moves lead the morning (owner, Dec 16, 2026): one message, Today on top, then the rest of the list. The day
       // is kept first, so the moves are worked out from the very list this email carries (lib/movesView.ts).
@@ -1336,6 +1345,7 @@ export async function setRadarEmail(m: unknown, sig: unknown, choice: RadarEmail
     if (!was.slack) p.radarSlackOff = true;
     if (choice === "off" && was.email !== "off") T.addSignal(d, member.id, "radar_off", where, new Date().toISOString());
     p.radarEmail = choice;
+    p.radarPicked = true;
     d.profiles[member.id] = p;
   });
   return true;

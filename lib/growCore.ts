@@ -31,6 +31,7 @@ import { LAYER_WORDS, type WarmLayer } from "./paths/types";
 import { isFresh, tieRank, type TieLabel } from "./paths/tieLabel";
 import { initials } from "./initials";
 import type { MonthSent } from "./inviteMonthlyCore";
+import type { Sched } from "./cadence/core";
 
 /* ---------- the story ---------- */
 
@@ -65,8 +66,8 @@ const DAY = 86_400_000;
 /* ---------- what is kept (State.grow) ---------- */
 
 /** Which of Merlin's own emails a send is. Every one of them counts toward the cap. */
-export type CapKind = "digest" | "alert" | "radar" | "signals" | "joined" | "known" | "invite" | "remind" | "pod" | "toinvite";
-export const CAP_KINDS: readonly CapKind[] = ["digest", "alert", "radar", "signals", "joined", "known", "invite", "remind", "pod", "toinvite"];
+export type CapKind = "digest" | "alert" | "radar" | "signals" | "joined" | "known" | "invite" | "remind" | "pod" | "toinvite" | "podpicks";
+export const CAP_KINDS: readonly CapKind[] = ["digest", "alert", "radar", "signals", "joined", "known", "invite", "remind", "pod", "toinvite", "podpicks"];
 /** Emails that never count and are never stopped by the cap. Said here so nobody routes one through it. */
 export const CAP_EXEMPT = ["sign-in", "receipts and billing", "proposals and documents to sign", "messages members write to each other"] as const;
 
@@ -166,6 +167,10 @@ export interface GrowState {
   mapSeen: Record<string, { at: string; cos: string[]; frs: string[] }>;
   /** Member id -> their "Fractionals to invite" emails, oldest first (lib/inviteMonthly.ts): the month, and who each showed. */
   monthly?: Record<string, MonthSent[]>;
+  /** Member id -> their other scheduled emails (lib/cadence, RN_EMAIL_CADENCE), oldest first: which, its slot, how it went. */
+  sched?: Record<string, Sched[]>;
+  /** Member id -> the time zone their browser last opened Merlin in, so the scheduled emails come in their own morning. Only while RN_EMAIL_CADENCE is on. */
+  tz?: Record<string, string>;
 }
 export const emptyGrow = (): GrowState => ({ cap: {}, invites: [], pairs: [], noMail: [], noInvite: [], offer: {}, swept: {}, mapSeen: {} });
 export const growOf = (s: { grow?: GrowState }): GrowState => {
@@ -187,7 +192,7 @@ export function purgeGrow(g: GrowState | undefined, id: string): void {
   g.invites = (g.invites ?? []).filter((x) => x.by !== id);
   for (const x of g.invites) if (x.joined === id) delete x.joined;
   g.pairs = (g.pairs ?? []).filter((x) => x.a !== id && x.b !== id);
-  for (const r of [g.cap, g.offer, g.swept, g.mapSeen, g.monthly]) if (r) delete r[id];
+  for (const r of [g.cap, g.offer, g.swept, g.mapSeen, g.monthly, g.sched, g.tz]) if (r) delete r[id];
 }
 
 /* ---------- the cap ---------- */

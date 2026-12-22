@@ -52,6 +52,7 @@ import {
   type CapKind, type FindSource, type GateStop, type GrowMap, type GrowState, type InviteReason, type KnownSide, type MailInvite, type MapCoIn, type MapFrIn, type MapNudge,
   withJoinEmail, connectSends,
 } from "./growCore";
+import { cadenceOn } from "./cadence/core";
 import { monthlyDue, monthlyFrom, monthlyOn, monthsOf } from "./inviteMonthlyCore";
 
 const DAY = 86_400_000;
@@ -93,7 +94,7 @@ const baseUrl = (origin?: string) => (publicBase() || origin || "").replace(/\/+
 /** The member's own switch for this email. Alerts, Crystal Ball and signals check their own switches before they get here. */
 const offFor = (s: State, id: string, kind: CapKind) => {
   const p = s.profiles[id] ?? {};
-  return kind === "digest" ? !!p.digestOff : kind === "joined" ? !!p.messageEmailOff : kind === "known" || kind === "pod" ? !!p.peerEmailOff : kind === "toinvite" ? !!p.peerEmailOff || !!p.inviteMonthlyOff : false;
+  return kind === "digest" ? !!p.digestOff : kind === "joined" ? !!p.messageEmailOff : kind === "known" || kind === "pod" ? !!p.peerEmailOff : kind === "toinvite" ? !!p.peerEmailOff || !!p.inviteMonthlyOff : kind === "podpicks" ? !!p.peerEmailOff || !!p.podPicksOff : false;
 };
 /** Why this member gets no capped email of this kind now, or null. Reads only. */
 export function gateOf(seed: Seed, s: State, memberId: string, kind: CapKind, nowMs: number): GateStop | "cap" | null {
@@ -488,8 +489,10 @@ export interface KnownInvite {
   skipped: Record<Skip, number>;
   /** People offered in all (before `q` and `limit`). */
   total: number;
-  /** Opened from the monthly email: the people it showed who can still be invited. They are first in `people`, none ticked. */
+  /** Opened from the monthly email: the people it showed who can still be invited, in its order. They are first in `people`, none ticked. */
   first?: string[];
+  /** What the email said beside each of them, by id. */
+  said?: Record<string, string>;
 }
 
 /** `pick`: the ids the monthly email's button carries (lib/inviteMonthly.ts), put first. `monthly`: count the button as opened. */
@@ -501,7 +504,9 @@ export async function knownInvite(token: string | null, nowMs = Date.now(), q: {
   const text = String(q.q ?? "").slice(0, 80);
   const limit = Math.max(1, Math.min(500, Math.floor(Number(q.limit) || 500)));
   const pick = q.pick ? new Set(String(q.pick).slice(0, 200).split(".").filter(Boolean)) : null;
-  const ahead = pick ? c.list.filter((x) => candIds(me, x).some((id) => pick.has(id))) : [];
+  // The email's people in the email's order, each once.
+  const ahead = pick ? [...new Set([...pick].flatMap((id) => c.list.find((x) => candIds(me, x).includes(id)) ?? []))] : [];
+  const said = pick ? Object.fromEntries(await (await import("./inviteMonthly")).monthlyLines(seed, s, me, pick, nowMs)) : {};
   const people = [...ahead, ...c.list.filter((x) => !ahead.includes(x))]
     .filter((x) => matchesQuery(x, x.email, text))
     .slice(0, limit)
@@ -509,7 +514,7 @@ export async function knownInvite(token: string | null, nowMs = Date.now(), q: {
   const room = Math.max(0, MANY_DAILY - madeToday(s.grow?.invites ?? [], me.id, "contacts", nowMs));
   if (q.monthly) await monthlyOpened(me.id, s, nowMs);
   const members = text ? c.members.filter((m) => matchesQuery({ name: m.name, title: m.title, why: [] }, null, text)) : c.members;
-  return { people, room, onMerlin: linksOf(seed, s, me).size, sources: !!stampOf(s, me.id), canSend: emailEnabled(), members, have: c.have, found: c.found, skipped: c.skipped, total: c.list.length, ...(pick ? { first: ahead.map((x) => x.id) } : {}) };
+  return { people, room, onMerlin: linksOf(seed, s, me).size, sources: !!stampOf(s, me.id), canSend: emailEnabled(), members, have: c.have, found: c.found, skipped: c.skipped, total: c.list.length, ...(pick ? { first: ahead.map((x) => x.id), said } : {}) };
 }
 
 /** The monthly email's button was opened: once for each email. */
@@ -1335,10 +1340,12 @@ export async function growTick(nowMs = Date.now(), origin?: string): Promise<{ j
       out.sent += await podMails(base, nowMs);
     }
     // "Fractionals to invite", once a month (lib/inviteMonthly.ts, RN_INVITE_MONTHLY=1): hourly on its mornings only.
-    if (monthlyOn() && monthlyDue(nowMs) && nowMs - lastMonthlyLook >= 60 * 60_000) {
+    if (!cadenceOn() && monthlyOn() && monthlyDue(nowMs) && nowMs - lastMonthlyLook >= 60 * 60_000) {
       lastMonthlyLook = nowMs;
       out.sent += await (await import("./inviteMonthly")).monthlyInvites(base, nowMs);
     }
+    // The scheduled emails, each in the member's own time zone (lib/cadence, RN_EMAIL_CADENCE=1). Every look: each member's hours are their own.
+    if (cadenceOn()) out.sent += await (await import("./cadence/run")).scheduledEmails(base, nowMs);
     // The map's bell: someone the member knows joined or added a seat, and new warm paths opened. Hourly, and at once after a join.
     if (joinedNow.length || nowMs - lastMapLook >= 60 * 60_000) {
       lastMapLook = nowMs;

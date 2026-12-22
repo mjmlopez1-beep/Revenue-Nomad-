@@ -17,6 +17,7 @@
  * ?p=integrations is Connections, Google's return (?p=network&google=…) is Connections at Google.
  * On a phone the page opens on its list, and a section has a way back to it.
  */
+import { CAP_WORDS } from "@/lib/cadence/core";
 import { InvestorsCard } from "../InvestorsCard";
 import { trialEnd } from "@/lib/trialEnd";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -1026,7 +1027,7 @@ function NotifSec({ integ, setInteg, say, onSlack }: { integ: IntegrationsView |
       <div className="st-col">
         <Chips
           label="Crystal Ball email"
-          hint="Never on a day with nothing new"
+          hint={me.cadence ? CAP_WORDS.replace(/\.$/, "") : "Never on a day with nothing new"}
           options={RADAR_FREQ.map((f) => [f.key, f.label] as const)}
           on={(v) => radarEmail === v}
           pick={(v) => void run("freq", { via: "act", action: { type: "settings", radarEmail: v } })}

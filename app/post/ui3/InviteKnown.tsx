@@ -243,7 +243,7 @@ export function InviteKnown({ onClose, preload, ticked, mail }: { onClose: () =>
                       <Av name={p.name} s={40} />
                       <span className="gw-person-t">
                         <b>{p.name}</b>
-                        <span>{personLine(p.title, p.why[0])}</span>
+                        <span>{data.said?.[p.id] ?? personLine(p.title, p.why[0])}</span>
                       </span>
                     </label>
                   ) : (
@@ -251,7 +251,7 @@ export function InviteKnown({ onClose, preload, ticked, mail }: { onClose: () =>
                       <Av name={p.name} s={40} />
                       <span className="gw-person-t">
                         <b>{p.name}</b>
-                        <span>{personLine(p.title, p.why[0])}</span>
+                        <span>{data.said?.[p.id] ?? personLine(p.title, p.why[0])}</span>
                       </span>
                       {p.reach === "linkedin" && (
                         p.linkedin ? (

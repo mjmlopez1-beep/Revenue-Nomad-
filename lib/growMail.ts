@@ -14,10 +14,9 @@
  * Every invite email says why it came, that Merlin sends one reminder at most, and has a one-tap
  * "Don't email me again" (List-Unsubscribe too). Never anyone's email address in the words.
  */
-import { MAIL, escHtml, footerNote, mailButton, mailCallout, mailFootLink, mailH, mailP, mailShell, mailSmall, oneLine } from "./email";
+import { MAIL, escHtml, footerNote, mailAvatar, mailButton, mailCallout, mailFootLink, mailH, mailLabel, mailP, mailShell, mailSmall, oneLine } from "./email";
 import { favorWords, firstOf, knownWords, remindWords, type FavorIn } from "./growCore";
 import { CONNECT_MAX, connectSubject } from "./connectCore";
-import { initials } from "./initials";
 
 /** Every button that starts joining says this (the site's own buttons). */
 export const JOIN_WORDS = "Find your way in";
@@ -153,11 +152,13 @@ export function monthlyInviteEmail(o: { n: number; rows: MonthlyRow[]; more: num
   const link = oneLine(o.url);
   const f = foot(["You get this once a month. Only you see your contacts."], o.stopUrl, o.settingsUrl, "Stop this email", "Change your email settings");
   const text = [subject, "", lead, "", ...o.rows.map((r) => `- ${oneLine(r.name)}${r.line ? `, ${oneLine(r.line)}` : ""}`), ...(more ? [`  ${more}`] : []), "", `${cta}: ${link}`, "", note, "", ...f.text].join("\n");
-  const row = (r: MonthlyRow) => `<tr><td class="cb-line" style="padding:12px 0;border-bottom:1px solid ${MAIL.line}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-<td width="48" valign="middle" style="width:48px"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td class="cb-callout" width="36" height="36" align="center" valign="middle" bgcolor="${MAIL.voltSoft}" style="width:36px;height:36px;border-radius:18px;background-color:${MAIL.voltSoft};font-family:${MAIL.font};font-size:${(r.mark ?? "").length > 2 ? 11 : 13}px;line-height:36px;font-weight:700;color:${MAIL.ink}">${escHtml(r.mark ?? initials(r.name))}</td></tr></table></td>
-<td valign="middle"><p class="cb-ink" style="margin:0;font-family:${MAIL.font};font-size:15px;line-height:20px;font-weight:700;color:${MAIL.ink}">${escHtml(oneLine(r.name))}</p>${r.line ? `<p class="cb-muted" style="margin:2px 0 0;font-family:${MAIL.font};font-size:14px;line-height:20px;color:${MAIL.muted}">${escHtml(oneLine(r.line))}</p>` : ""}</td>
-</tr></table></td></tr>`;
+  const face = (r: MonthlyRow) =>
+    r.mark === undefined
+      ? mailAvatar(r.name)
+      : `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td class="cb-callout" width="44" height="44" align="center" valign="middle" bgcolor="${MAIL.voltSoft}" style="width:44px;height:44px;border-radius:22px;background-color:${MAIL.voltSoft};font-family:${MAIL.font};font-size:${r.mark.length > 2 ? 13 : 15}px;line-height:18px;font-weight:800;color:${MAIL.ink}">${escHtml(r.mark)}</td></tr></table>`;
+  const row = (r: MonthlyRow) => `<tr><td class="cb-line" width="44" valign="middle" style="width:44px;padding:12px 0;border-bottom:1px solid ${MAIL.line}">${face(r)}</td><td class="cb-line" valign="middle" style="padding:12px 0 12px 14px;border-bottom:1px solid ${MAIL.line};font-family:${MAIL.font}"><span class="cb-ink" style="font-size:16px;line-height:22px;font-weight:700;color:${MAIL.ink}">${escHtml(oneLine(r.name))}</span>${r.line ? `<br><span class="cb-muted" style="font-size:14px;line-height:20px;color:${MAIL.muted}">${escHtml(oneLine(r.line))}</span>` : ""}</td></tr>`;
   const body = [
+    mailLabel("Your contacts"),
     mailH(escHtml(subject)),
     mailP(escHtml(lead), "margin-bottom:8px;"),
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 ${more ? 12 : 16}px">${o.rows.map(row).join("\n")}</table>`,

@@ -84,7 +84,7 @@ export const mayNameGoogle = (seed: Seed, s: State, id: string) => contactsConne
 /** A company from the member's own row, as it may be printed: a plain name, never an address, a site or LinkedIn. */
 const plainCompany = (v: string) => (v.length >= 2 && v.length <= 40 && !/[@/<>]|linked ?in|https?|www\.|\d{4,}/i.test(v) ? v : null);
 
-export async function planFor(seed: Seed, s: State, me: Member, nowMs: number): Promise<MonthlyPlan> {
+export async function planFor(seed: Seed, s: State, me: Member, nowMs: number, only?: ReadonlySet<string>): Promise<MonthlyPlan> {
   const { inviteeFor } = await import("./peers");
   const g = T.graph(seed, s);
   const idx = T.memberIndex(seed, s);
@@ -104,6 +104,8 @@ export async function planFor(seed: Seed, s: State, me: Member, nowMs: number): 
   const lockedName = (co: string) => (locked ??= new Set([...g.companies.values()].filter((c) => T.identityHidden(g, s, idx, tracks, me, c.id)).map((c) => normName(c.name)))).has(normName(co));
   const out: Person[] = [];
   for (const c of (await candidatesOf(seed, s, me, nowMs)).list) {
+    const ids = candIds(me, c);
+    if (only && !ids.some((id) => only.has(id))) continue;
     if (c.grade !== "strong") continue;
     const hit = c.who ? inviteeFor(seed, s, me, c.who, nowMs) : null;
     // On Merlin's record and not to be invited through it (their name taken off, a rule of the directory's): left out.
@@ -112,13 +114,12 @@ export async function planFor(seed: Seed, s: State, me: Member, nowMs: number): 
     if (held && noMail.has(held)) continue;
     if (hit ? !c.email && !held : c.reach === "none") continue;
     if (askedNames.has(normName(hit?.name ?? c.name)) || hit?.seats.some((x) => askedSeats.has(x))) continue;
-    const ids = candIds(me, c);
     const since = invitedAt(c);
     const shown = past.filter((x) => Date.parse(x.at) > since && x.p.some((id) => ids.includes(id))).length;
-    if (shown >= MONTHLY_SHOWS) continue;
+    if (shown >= MONTHLY_SHOWS && !only) continue;
     out.push({ id: c.id, ids, shown, ...sayOf(c, hit) });
   }
-  return { n: out.length, list: monthlyPick(out) };
+  return { n: out.length, list: only ? out : monthlyPick(out) };
 
   /** What the email says of one person: named with a true reason, or described. */
   function sayOf(c: HeldCandidate, hit: { name: string; seatCos: string[]; seatId: string; fn: string | null } | null): Omit<Person, "id" | "ids" | "shown"> {
@@ -140,8 +141,15 @@ export async function planFor(seed: Seed, s: State, me: Member, nowMs: number): 
     if (!name) return { name: null, role: roleOf(c.title), reason: null, company: null, tier: 1 };
     const buyers = buyersIn(f!.title, industries);
     const at = plainCompany(f!.company);
-    return { name, role: roleOf(f!.title), ...(at && !lockedName(at) ? { at } : {}), reason: buyers ? `Works with ${buyers} companies, like you` : "In your contacts", company: null, tier: buyers ? 2 : 1, ...(mine ? {} : { google: true as const }) };
+    return { name, role: roleOf(f!.title), ...(at && !lockedName(at) ? { at } : {}), reason: buyers ? `Works with ${buyers} companies, like you` : null, company: null, tier: buyers ? 2 : 1, ...(mine ? {} : { google: true as const }) };
   }
+}
+
+/** The line beside someone: "Fractional COO · Held a seat at Halden Robotics, on your target list". */
+const lineOf = (p: Person) => [`${roleWords(p.role)}${p.at ? ` at ${p.at}` : ""}`, p.reason].filter(Boolean).join(" · ");
+/** For the invite screen opened from the email: the same line it said of each of these people, by their id on the screen. */
+export async function monthlyLines(seed: Seed, s: State, me: Member, pick: ReadonlySet<string>, nowMs: number): Promise<Map<string, string>> {
+  return new Map((await planFor(seed, s, me, nowMs, pick)).list.map((p) => [p.id, lineOf(p)] as const));
 }
 
 /* ---------- the email ---------- */
@@ -155,7 +163,7 @@ export function mailFor(seed: Seed, s: State, me: Member, plan: MonthlyPlan, bas
   const alike = new Map<string, { role: Role; n: number; row: MonthlyRow }>();
   for (const p of plan.list) {
     if (p.name) {
-      rows.push({ name: p.name, line: [`${roleWords(p.role)}${p.at ? ` at ${p.at}` : ""}`, p.reason].filter(Boolean).join(" · ") });
+      rows.push({ name: p.name, line: lineOf(p) });
       continue;
     }
     // People the email doesn't name and says the same of are one line with their number.

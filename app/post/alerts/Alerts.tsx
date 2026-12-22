@@ -197,6 +197,8 @@ export function AlertsPage() {
         return void act({ type: "settings", peerEmail: on });
       case "toinvite":
         return void act({ type: "settings", inviteMonthly: on });
+      case "podpicks":
+        return void act({ type: "settings", podPicks: on });
       case "seat":
         return void integOp({ op: "alerts", seat: on });
       case "proposal":
@@ -227,6 +229,8 @@ export function AlertsPage() {
         return void act({ type: "settings", peerEmail: on });
       case "toinvite":
         return void act({ type: "settings", inviteMonthly: on });
+      case "podpicks":
+        return void act({ type: "settings", podPicks: on });
       case "seat":
         return void integOp({ op: "alerts", seat: on });
       case "proposal":

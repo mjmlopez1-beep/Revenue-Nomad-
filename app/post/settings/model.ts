@@ -504,6 +504,8 @@ export function chipCall(r: Row, key: ChanKey, on: boolean): NotifCall | null {
       return key === "email" ? { via: "act", action: { type: "settings", messageEmail: on } } : key === "slack" ? { via: "integrations", body: { op: "alerts", message: on } } : null;
     case "peer":
       return key === "email" ? { via: "act", action: { type: "settings", peerEmail: on } } : null;
+    case "podpicks":
+      return key === "email" ? { via: "act", action: { type: "settings", podPicks: on } } : null;
     case "toinvite":
       return key === "email" ? { via: "act", action: { type: "settings", inviteMonthly: on } } : null;
     case "seat":

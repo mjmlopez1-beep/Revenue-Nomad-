@@ -778,6 +778,7 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     const tz = req.nextUrl.searchParams.get("tz");
     const since = req.nextUrl.searchParams.get("since");
     const d = await homeDay(token, tz && /^[A-Za-z0-9_+\-/]{1,64}$/.test(tz) ? tz : null, Date.now(), /^\d{4}-\d\d-\d\dT[\d:.]{5,12}Z$/.test(since ?? "") ? since : null);
+    if (d) void import("@/lib/cadence/run").then((m) => m.keepTz(token, tz)).catch(() => {});
     return d ? sendJson(req, d, { "cache-control": "no-store" }) : err("You're signed out. Sign in again to see your day.", 401);
   }
   // ?compact=2 (the page asks for it): put together from blocks compressed once for everyone, as gzip. Anyone who can't take gzip gets ?compact=1's.

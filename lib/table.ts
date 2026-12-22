@@ -82,6 +82,7 @@ import { renderDigest } from "./digest";
 import { MAX_ROLES, collectOpenRoles, scanSources, type ScanSource } from "./scan/collect";
 import { removeScreenedOut } from "./scan/remove";
 import { isBelowLead, isEntryLevel, keepsNonGtm } from "./seniority";
+import { cadenceOn } from "./cadence/core";
 import { bestPosting, companyKey, companyNameFlag, isPlaceholderCompany, isTestRecordName, postingRank, sameRoleTitle, textKey, titleWithout, type CompanyNameFlag } from "./scan/clean";
 import { checkPostings, fetchPosting, type PostingFetch } from "./scan/posting";
 import { atsSources, discover, fetchFeed, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
@@ -446,6 +447,10 @@ interface Profile {
   peerEmailOff?: boolean;
   /** Turned off "Fractionals to invite, once a month" (Settings, or the email's own link; lib/inviteMonthly.ts). */
   inviteMonthlyOff?: boolean;
+  /** Turned off "A pod that fits, once a month" (lib/cadence). */
+  podPicksOff?: boolean;
+  /** Crystal Ball's email: the member picked how often it comes themselves, daily included (daily keeps no radarEmail). RN_EMAIL_CADENCE moves only those who never did. */
+  radarPicked?: true;
   /** Asked to hear about Pro. */
   proInterest?: boolean;
   /** When they last said they asked LinkedIn for their data download (Connections, "I asked for it"): ISO. Home reminds them while the file isn't in. */
@@ -8920,7 +8925,9 @@ async function fullView(
       messageEmail: !prof.messageEmailOff,
       peerEmail: !prof.peerEmailOff,
       // Its switch shows once the email is on for Merlin, and to an admin before that (they can send it to themselves).
-      ...(process.env.RN_INVITE_MONTHLY === "1" || admin ? { inviteMonthly: !prof.inviteMonthlyOff } : {}),
+      ...(process.env.RN_INVITE_MONTHLY === "1" || cadenceOn() || admin ? { inviteMonthly: !prof.inviteMonthlyOff } : {}),
+      ...(cadenceOn() || admin ? { podPicks: !prof.podPicksOff } : {}),
+      ...(cadenceOn() ? { cadence: true as const } : {}),
       partners: !prof.partnersOff,
       // Fractionals: "Show me in the Fractionals directory" (null: not chosen yet). Referral partners' old switch off reads as out.
       fractionals: prof.fractionals ?? (prof.partnersOff ? false : null),
@@ -12822,6 +12829,13 @@ export async function perform(
             s.profiles[me.id] = p;
             return { message: a.peerEmail ? "Merlin emails you when a peer refers a company to you or asks you to team up." : "Peer emails are off. Referrals and team-ups still show on Home and in Peers." };
           }
+          if (typeof a.podPicks === "boolean") {
+            const p = { ...(s.profiles[me.id] ?? {}) };
+            if (a.podPicks) delete p.podPicksOff;
+            else p.podPicksOff = true;
+            s.profiles[me.id] = p;
+            return { message: a.podPicks ? "On. It comes once a month until you join your first pod." : "Off. Merlin won't email you about pods that fit again." };
+          }
           if (typeof a.inviteMonthly === "boolean") {
             const p = { ...(s.profiles[me.id] ?? {}) };
             if (a.inviteMonthly) delete p.inviteMonthlyOff;
@@ -12843,12 +12857,15 @@ export async function perform(
             const p = { ...(s.profiles[me.id] ?? {}) };
             const was = radarPrefs(p);
             // The switch before Notifications turned both off: each part keeps what it was.
+            const both = !!p.radarOff;
             delete p.radarOff;
-            p.radarEmail = was.email;
+            // Slack alone changed: the email keeps what the member picked, or that they never did.
+            if (both) p.radarEmail = "off";
             if (!was.slack) p.radarSlackOff = true;
             if (choice) {
               if (choice === "off" && was.email !== "off") addSignal(s, me.id, "radar_off", "notifications", now);
               p.radarEmail = choice as RadarEmail;
+              p.radarPicked = true;
             }
             if (typeof a.radarSlack === "boolean") {
               if (a.radarSlack) delete p.radarSlackOff;
@@ -12862,7 +12879,7 @@ export async function perform(
               message:
                 choice === "off"
                   ? `The ${FEATURE_NAME} email is off. ${FEATURE_NAME} in the app still lists what's new.`
-                  : `The ${FEATURE_NAME} email comes ${choice === "daily" ? "on mornings when something moved" : choice === "twice" ? "twice a week, Monday and Thursday" : "once a week, on Mondays"}.`,
+                  : `The ${FEATURE_NAME} email comes ${choice === "daily" ? `on mornings when something moved${cadenceOn() ? ", up to 3 emails a week in all" : ""}` : choice === "twice" ? "twice a week, Monday and Thursday" : "once a week, on Mondays"}.`,
             };
           }
           if (typeof a.radar === "boolean") {
@@ -16611,7 +16628,8 @@ export async function digestList(nowIso: string | undefined, base: string): Prom
  * Returns how many were sent.
  */
 export async function sendDigests(nowIso?: string, origin?: string): Promise<number> {
-  if (!digestOn() || digestRunning) return 0;
+  // RN_EMAIL_CADENCE: the weekly email goes Sundays instead, in each member's own time zone (lib/cadence/run.ts).
+  if (!digestOn() || cadenceOn() || digestRunning) return 0;
   const base = (publicBase() || origin || "").replace(/\/$/, "");
   if (!base) {
     console.error("weekly email not sent: set RN_PUBLIC_URL so it can link back");
