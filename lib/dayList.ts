@@ -143,7 +143,7 @@ function picksOf(mv: MovesAnswer, pipe: PipelineView, nowMs: number): DayPick[] 
         signal: signalWords(w.row, move?.open ?? null, utc),
         warm: !!w.warm,
         state: !added ? "open" : deal!.stage === "reach" && deal!.intro?.status !== "asked" ? "added" : "moved",
-        ...(deal?.stage === "reach" && deal.intro?.status === "asked" ? { asked: true as const } : {}),
+        ...(deal && (deal.stage === "reach" || deal.stage === "sent") && deal.intro?.status === "asked" ? { asked: true as const } : {}),
         can,
         ...(deal ? { entry: deal.id } : {}),
       },

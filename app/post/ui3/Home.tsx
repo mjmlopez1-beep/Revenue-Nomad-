@@ -15,7 +15,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { DealMoves, Firsts, FreeToday, LateMoves, useDealMoves } from "./HomeMoves";
 import { HomeLoop } from "./HomeLoop";
 import { useDay } from "./homeDayStore";
-import { awayWords } from "@/lib/dayTypes";
+import { awayWords, emptyDay } from "@/lib/dayTypes";
 import { FEATURE_NAME } from "@/lib/radar/types";
 import { planKind } from "../display";
 import type { RadarRow } from "@/lib/radar/types";
@@ -217,11 +217,18 @@ function LoopHome() {
   const me = c.me;
   const pipe = usePipeline(true).view;
   // What Merlin got the member this year, real events only (lib/results.ts): no line while everything is zero.
-  const results = useMemo(() => (pipe ? resultsLine(resultsOf(pipe.entries.map(resultsRec))) : null), [pipe]);
+  // Only what the stages above don't already say: replies and meetings since moved on. Clients are the Won stage's own count.
+  const results = useMemo(() => {
+    if (!pipe) return null;
+    const got = resultsOf(pipe.entries.map(resultsRec));
+    return got.conversations > pipe.counts.replied || got.meetings > pipe.counts.meeting ? resultsLine({ ...got, clients: 0 }) : null;
+  }, [pipe]);
   // The trial card's count is the nav's badge: Crystal Ball's companies new this week, and what it holds from before (crystalFresh).
   const { fresh: newN, held: heldN } = crystalFresh(hp.data);
   const nfn = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
   const since = useSinceStrip(hp, nfn, { href: c.hrefOf("notifications"), go: () => c.openPage("notifications") });
+  // The roles, Crystal Ball's new companies, alerts and messages are above it or on the menu's own badges.
+  const followed = since.filter((x) => x.key === "follows");
   const day = useDay(false).day;
   const network = day?.network ?? null;
   const [mapHead, setMapHead] = useState<string | null>(null);
@@ -243,11 +250,13 @@ function LoopHome() {
           {/* The activation journey (CLAUDE.md): the actions that make Merlin part of the member's week, until each is done.
               The trial ended into Free: the card for the member's lane takes its place (AfterTrial.tsx). */}
           {me.plan?.afterTrial ? (
-            <Fold name="after-trial" title="Your trial ended" act={{ label: "See Pro", go: () => openPlans("trial") }}>
+            // One row for both: the trial ended, and what is open on Free now.
+            <Fold name="free" title="Your trial ended. You're on Free." act={{ label: "See Pro", go: () => openPlans("trial") }}>
               <AfterTrialCard after={me.plan.afterTrial} />
+              <FreeToday me={me} />
             </Fold>
           ) : (
-            <PathRow />
+            <PathRow empty={!!day && emptyDay(day)} />
           )}
           {/* Day 3: the fractionals who joined from the member's invites, Build your pod (Day1.tsx PodCard). */}
           {/* The pod Home suggests above (Your Fractional Network) takes its place: one pod card at a time. */}
@@ -262,7 +271,7 @@ function LoopHome() {
           </Fold>
           {/* Your map (lib/grow.ts growTile): the fractionals the member knows, with Build your network, See your map and Find more. */}
           <Fold name="map" title={mapHead ?? "Your map"} act={{ label: "See your map", go: () => c.openPage("warm") }}>
-            <GrowTile onHead={setMapHead} />
+            <GrowTile onHead={setMapHead} onlyNew />
           </Fold>
           {hp.trialStarted && me.plan?.name === "trial" ? (
             <Fold name="trial-started" title={endLine(me.plan)}>
@@ -275,16 +284,18 @@ function LoopHome() {
             </Fold>
           ) : null}
           {/* Free: what is open to them today from their own numbers, and what the trial or Pro opens (HomeMoves.tsx FreeToday). */}
-          <Fold name="free" title="You're on Free" act={me.plan?.afterTrial ? null : { label: "See Pro", go: () => openPlans("locked") }}>
-            <FreeToday me={me} />
-          </Fold>
+          {me.plan?.afterTrial ? null : (
+            <Fold name="free" title="You're on Free" act={{ label: "See Pro", go: () => openPlans("locked") }}>
+              <FreeToday me={me} />
+            </Fold>
+          )}
           {/* Since your last visit: real counts only, each opening its place; hidden when all are zero, and while the page opens with
               "While you were away" (HomeLoop.tsx), which says it once. */}
-          {since.length && !awayWords(day?.away ?? null) ? (
+          {followed.length && !awayWords(day?.away ?? null) ? (
             <nav className="h-since" aria-label="Since your last visit">
               <span className="m-eyebrow">{hp.sinceAt ? sinceWords(hp.sinceAt) : "Since your last visit"}</span>
               <ul>
-                {since.map((x) => (
+                {followed.map((x) => (
                   <li key={x.key}>
                     <a className="m-btn m-btn-ghost m-btn-sm" href={x.href} onClick={(e) => ownClick(e) && (e.preventDefault(), x.go())} aria-label={`${fullCount(x.n)} ${x.text}`}>
                       <Num n={x.n} className="m-num" /> {x.text}

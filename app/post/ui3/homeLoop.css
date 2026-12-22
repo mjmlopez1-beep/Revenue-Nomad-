@@ -146,6 +146,7 @@
 .ui3 .dl-stage-t b { font: 700 var(--m-fs-14)/1.2 var(--m-f-text); }
 .ui3 .dl-stage-t span { font: 800 var(--m-fs-20)/1 var(--m-f-display); font-variant-numeric: tabular-nums; }
 .ui3 .dl-stage-t:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.ui3 .dl-stage-m i { font-style: normal; }
 .ui3 .dl-logos { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 5px; min-height: 30px; }
 .ui3 .dl-plus { display: grid; place-items: center; min-width: 30px; height: 30px; padding: 0 4px; border-radius: 8px; background: var(--m-bone); font: 700 var(--m-fs-12)/1 var(--m-f-text); color: var(--m-ink-2); }
 .ui3 .dl-next { display: inline-flex; align-items: center; min-height: 30px; padding: 4px 8px; border: 2px dashed #b9c0b4; border-radius: 10px; font: 600 var(--m-fs-12)/1.25 var(--m-f-text); color: var(--m-muted); overflow-wrap: anywhere; }
@@ -185,20 +186,52 @@
   .ui3 .dl-stages { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
-  .ui3 .dl-line .dl-link { margin: -6px 0 -6px -10px; }
+  .ui3 .dl { gap: 18px; }
+  /* The link beside its tab, never a line of its own. */
+  .ui3 .dl-cb .dl-line { position: relative; }
+  .ui3 .dl-cb .dl-line .dl-link { position: absolute; top: -7px; right: -10px; }
+  .ui3 .dl-pick { gap: 10px; padding: 14px 0; }
+  .ui3 .dl-pick-t { display: contents; }
+  .ui3 .dl-pick .dl-logo { grid-row: 1; grid-column: 1; }
+  .ui3 .dl-pick .dl-h3 { grid-row: 1; grid-column: 2; }
+  .ui3 .dl-pick :is(.dl-mut, .dl-chips) { grid-column: 1 / -1; }
+  .ui3 .dl-chips { gap: 4px; }
+  .ui3 .dl-chip { padding: 0 8px; gap: 3px; }
+  .ui3 .dl-card { row-gap: 10px; padding: 14px; }
+  .ui3 .dl-card .dl-chain { padding: 10px 4px; }
+  .ui3 .dl-moves b { display: none; }
+  .ui3 .dl-joins li { gap: 10px; padding: 8px 0; }
+  .ui3 .dl-joins li .m-btn { padding: 0 12px; font-size: var(--m-fs-14); }
+  .ui3 .dl-next { display: none; }
   .ui3 .dl-q-r { padding-left: 14px; }
   .ui3 .dl-q .dl-link { padding: 0 6px; }
   .ui3 .dl-q[data-fold="path"] .dl-q-t { flex-basis: 100%; }
   .ui3 .dl-h1 { font-size: var(--m-fs-28); }
   .ui3 .dl-h2, .ui3 .dl-top > .dl-box .dl-h2 { font-size: var(--m-fs-20); line-height: 1.25; }
-  .ui3 .dl-cb, .ui3 .dl-box { padding: 18px; }
+  .ui3 .dl-cb, .ui3 .dl-box { padding: 16px; gap: 10px; }
+  .ui3 .dl-sec, .ui3 .dl-cards { gap: 10px; }
+  .ui3 .dl-f { padding: 6px 0; gap: 0; }
+  .ui3 .dl-pod { padding: 14px; gap: 10px; }
+  .ui3 .dl-net-b { gap: 14px; }
+  .ui3 .dl-under .h-firsts { padding: 10px 14px; }
+  .ui3 .dl-under .h-firsts .m-sub { display: none; }
   .ui3 .dl-pick { grid-template-columns: 44px minmax(0, 1fr); align-items: start; }
   .ui3 .dl-acts { grid-column: 1 / -1; justify-content: flex-start; }
   .ui3 .dl-acts .m-btn { flex: 1; padding: 0 12px; }
   .ui3 .dl-in { flex: 1; justify-content: center; }
   .ui3 .dl-cards:is([data-n]) { grid-template-columns: minmax(0, 1fr); }
   .ui3 .dl-people > li { max-width: none; }
-  .ui3 .dl-stages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* The six stages, a line each: the name and count, the logos, the money. */
+  .ui3 .dl-stages { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .ui3 .dl-stages > li { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 48px; padding: 2px 0; border-radius: 0; background: none; border-top: 1px solid var(--m-line); }
+  .ui3 .dl-stage-t { align-items: center; padding: 0; }
+  .ui3 .dl-stage-m { max-width: 92px; text-align: right; font-size: var(--m-fs-12); }
+  .ui3 .dl-stage-m i { display: none; }
+  .ui3 .dl-logos { flex-wrap: nowrap; min-height: 0; padding: 6px 0; }
+  .ui3 .dl-people > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 14px; }
+  .ui3 .dl-people > li > :is(.dl-h3, .dl-mut) { grid-column: 1 / -1; }
+  .ui3 .dl-people > li > .m-btn { grid-column: 2; grid-row: 1; width: auto; margin: 0; padding: 0 16px; }
+  .ui3 .dl-people > li > .dl-h3 { margin-top: 6px; }
   .ui3 .dl-logos .dl-logo { min-width: 0; min-height: 0; }
 }
 /* A wide screen: the side column grows with it, and the page keeps one measure. */

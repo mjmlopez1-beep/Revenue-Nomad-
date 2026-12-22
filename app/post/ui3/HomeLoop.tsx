@@ -11,7 +11,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
-import { FOLLOW_SHOWN, JOINS_SHOWN, LOGOS_SHOWN, NO_WARM, TARGETS_SHOWN, awayWords, dayHead, followHead, hasPipeline, joinsHead, landsNext, landsWords, networkHead, pipelineHead, podTitle, signalsButton, stageMoney, targetMoves, targetsHead, unvalued, unvaluedLine, wonWords, type DayCo, type DayFollow, type DayNetwork, type DayPick, type DayTarget, type DayWay, type HomeDay } from "@/lib/dayTypes";
+import { FOLLOW_SHOWN, JOINS_SHOWN, LOGOS_SHOWN, NOTHING_TODAY, NO_WARM, PHONE_FOLLOW, PHONE_LOGOS, PHONE_SHOWN, TARGETS_SHOWN, awayWords, dayHead, emptyDay, emptyWords, followHead, hasPipeline, joinsHead, landsNext, landsWords, networkHead, pipelineHead, podTitle, signalsButton, stageMoney, targetMoves, targetsHead, unvalued, unvaluedLine, wonWords, type DayCo, type DayFollow, type DayNetwork, type DayPick, type DayTarget, type DayWay, type HomeDay } from "@/lib/dayTypes";
 import { STAGE_WORDS, type PipelineView } from "@/lib/pipeline";
 import { MORE_MOVES_LINE, buildMove } from "@/lib/moves";
 import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
@@ -35,6 +35,10 @@ import { DraftSheet, PersonDraftSheet, personNote, useResolved, type SentAct } f
 import { ConnectButton, openConversation } from "../Messages";
 import { act as podAct } from "../pods/api";
 import { askedOf } from "./dealState";
+import { icpIsBlank } from "@/lib/idealClient";
+import { useMedia } from "../hooks";
+import { openMarket } from "./Market";
+import { useMarket } from "./marketData";
 import { setCrystalView } from "./crystalView";
 import { setDealFocus, setPipelineFilter } from "./dealFocus";
 import { useOncePerSession } from "./HomeMoves";
@@ -97,9 +101,13 @@ export function HomeLoop({ since = null }: { /** The member's last visit before 
             {away}
           </p>
         ) : null}
-        <h1 className="dl-h1" data-day-head>
-          {dayHead(day)}
-        </h1>
+        {emptyDay(day) ? (
+          <EmptyDay />
+        ) : (
+          <h1 className="dl-h1" data-day-head>
+            {dayHead(day)}
+          </h1>
+        )}
       </div>
       {!day.ready ? (
         <button type="button" className="m-btn m-btn-primary dl-start" onClick={c.openProfile}>
@@ -117,6 +125,34 @@ export function HomeLoop({ since = null }: { /** The member's last visit before 
       {net ? <Network net={net} n={no(3)} /> : null}
       {nums[4] ? <Pipeline day={day} n={no(4)} /> : null}
     </div>
+  );
+}
+
+/** Nothing to target, write to or follow up: the true reason, from the member's own data, and the one thing to do about it. */
+function EmptyDay() {
+  const c = useApp();
+  const { funnel, failed } = useMarket();
+  const icp = c.me.icp ?? null;
+  if (!funnel && !failed) return <Bone w={300} h={40} />;
+  const w = emptyWords(icpIsBlank(icp) ? null : (funnel?.target.length ?? 0));
+  // The companies didn't load: no reason is claimed.
+  if (!funnel)
+    return (
+      <h1 className="dl-h1" data-day-head>
+        {NOTHING_TODAY}
+      </h1>
+    );
+  return (
+    <>
+      <h1 className="dl-h1" data-day-head>
+        {w.head}
+      </h1>
+      {w.line ? <p className="dl-away">{w.line}</p> : null}
+      <button type="button" className="m-btn m-btn-primary dl-start" data-empty-go={w.go} data-empty-n={w.go === "fit" ? funnel.target.length : undefined} onClick={() => (w.go === "fit" ? openMarket(c, { at: "target", why: null }) : c.openProfile())}>
+        {w.button}
+        <Ic n="arrow" />
+      </button>
+    </>
   );
 }
 
@@ -299,25 +335,32 @@ const Check = ({ children }: { children: ReactNode }) => (
   </li>
 );
 
+/** One column, a thumb's width (homeLoop.css). */
+const PHONE = "(max-width: 640px)";
+
 /* ---------- 3. Your targets ---------- */
 
 function Targets({ day, n }: { day: HomeDay; n: number }) {
   const c = useApp();
+  const small = useMedia(PHONE);
+  const [all, setAll] = useState(false);
   const xs = day.targets;
+  const shown = small ? (all ? xs.length : PHONE_SHOWN) : TARGETS_SHOWN;
   return (
     <section className="dl-sec" aria-labelledby="dl-targets" data-day-targets={xs.length}>
       <Head n={n} tab="Your targets" id="dl-targets">
         {targetsHead(xs.length)}
       </Head>
       <ul className="dl-cards" data-n={Math.min(xs.length, TARGETS_SHOWN)}>
-        {xs.slice(0, TARGETS_SHOWN).map((t) => (
+        {xs.slice(0, shown).map((t) => (
           <TargetCard key={t.co.id} t={t} />
         ))}
       </ul>
-      {xs.length > TARGETS_SHOWN ? (
-        <button type="button" className="m-btn m-btn-ghost dl-all" data-targets-all onClick={() => c.openPage("pipeline")}>
+      {xs.length > shown ? (
+        // On a phone the rest open in place; beside three cards, on Pipeline.
+        <button type="button" className="m-btn m-btn-ghost dl-all" data-targets-all onClick={() => (small ? setAll(true) : c.openPage("pipeline"))}>
           See all {xs.length} targets
-          <Ic n="arrow" />
+          <Ic n={small ? "down" : "arrow"} />
         </button>
       ) : null}
     </section>
@@ -499,7 +542,8 @@ function WaySheet({ co, route: id, onClose, onMaybe }: { co: DayCo; route: strin
 function Follow({ day, pipe, n }: { day: HomeDay; pipe: PipelineView | null; n: number }) {
   const [all, setAll] = useState(false);
   const xs = day.follow;
-  const shown = all ? xs : xs.slice(0, FOLLOW_SHOWN);
+  const small = useMedia(PHONE);
+  const shown = all ? xs : xs.slice(0, small ? PHONE_FOLLOW : FOLLOW_SHOWN);
   return (
     <section className="m-panel dl-box" aria-labelledby="dl-follow" data-day-follow={xs.length}>
       <Head n={n} tab="Follow up" cls="rust" id="dl-follow">
@@ -625,7 +669,10 @@ function Network({ net, n }: { net: DayNetwork; n: number }) {
   const [all, setAll] = useState(false);
   const { connect, joins, pod } = net;
   const lead = connect.length ? "connect" : joins.length ? "joins" : "pod";
-  const shown = all ? joins : joins.slice(0, JOINS_SHOWN);
+  const small = useMedia(PHONE);
+  const [more, setMore] = useState(false);
+  const people = small && !more ? connect.slice(0, PHONE_SHOWN) : connect;
+  const shown = all ? joins : joins.slice(0, small ? PHONE_SHOWN : JOINS_SHOWN);
   return (
     <section className="m-panel dl-box dl-net" aria-labelledby="dl-net" data-day-network={connect.length}>
       <div className="dl-line">
@@ -638,7 +685,7 @@ function Network({ net, n }: { net: DayNetwork; n: number }) {
       </div>
       {connect.length ? (
         <ul className="dl-people">
-          {connect.map((p) => (
+          {people.map((p) => (
             <li key={p.id} data-connect={p.id}>
               <span className="dl-who">
                 <Av name={p.name} s={38} />
@@ -653,6 +700,12 @@ function Network({ net, n }: { net: DayNetwork; n: number }) {
             </li>
           ))}
         </ul>
+      ) : null}
+      {connect.length > people.length ? (
+        <button type="button" className="m-btn m-btn-ghost dl-all" data-connect-all onClick={() => setMore(true)}>
+          See all {connect.length} fractionals
+          <Ic n="down" />
+        </button>
       ) : null}
       {joins.length || pod ? (
         <div className="dl-net-b">
@@ -744,6 +797,7 @@ function Pipeline({ day, n }: { day: HomeDay; n: number }) {
   const next = landsNext(p);
   const none = unvalued(p).filter((x) => !!x.name);
   const won = wonWords(p);
+  const logos = useMedia(PHONE) ? PHONE_LOGOS : LOGOS_SHOWN;
   const [adding, setAdding] = useState(false);
   return (
     <section className="m-panel dl-box dl-pipe" aria-labelledby="dl-pipe" data-day-pipeline>
@@ -763,15 +817,20 @@ function Pipeline({ day, n }: { day: HomeDay; n: number }) {
                 <span>{s.deals.length}</span>
               </button>
               <div className="dl-logos">
-                {s.deals.slice(0, s.deals.length > LOGOS_SHOWN ? LOGOS_SHOWN - 1 : LOGOS_SHOWN).map((d) => (
+                {s.deals.slice(0, s.deals.length > logos ? logos - 1 : logos).map((d) => (
                   <CoLink key={d.entry} id={d.id} className="dl-logo" label={`Open ${d.name ?? "this company"}`}>
                     <DayLogo co={d} s={30} />
                   </CoLink>
                 ))}
-                {s.deals.length > LOGOS_SHOWN ? <span className="dl-plus">+{s.deals.length - LOGOS_SHOWN + 1}</span> : null}
+                {s.deals.length > logos ? <span className="dl-plus">+{s.deals.length - logos + 1}</span> : null}
                 {next?.stage === s.key ? <span className="dl-next">{landsWords(next.name)}</span> : null}
               </div>
-              {money ? <span className="dl-mut">{money}</span> : null}
+              {money ? (
+                <span className="dl-mut dl-stage-m">
+                  {money.split(", ")[0]}
+                  {money.includes(", ") ? <i>, {money.split(", ")[1]}</i> : null}
+                </span>
+              ) : null}
             </li>
           );
         })}

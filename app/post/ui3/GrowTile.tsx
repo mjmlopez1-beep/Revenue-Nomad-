@@ -22,7 +22,7 @@ import "./grow.css";
 
 type Tile = Exclude<Awaited<ReturnType<typeof loadGrowTile>>, { error: string }>;
 
-export function GrowTile({ preload, onHead }: { preload?: Tile; /** Folded under the daily loop (Fold.tsx): the row says the card's own headline. */ onHead?: (head: string) => void }) {
+export function GrowTile({ preload, onHead, onlyNew = false }: { preload?: Tile; /** Under the daily loop: no card that only says no fractional was found yet. */ onlyNew?: boolean; /** Folded under the daily loop (Fold.tsx): the row says the card's own headline. */ onHead?: (head: string) => void }) {
   const c = useApp();
   const [t, setT] = useState<Tile | null>(preload ?? null);
   const [failed, setFailed] = useState(false);
@@ -60,6 +60,7 @@ export function GrowTile({ preload, onHead }: { preload?: Tile; /** Folded under
   // Nothing to show is no card (owner, Dec 21, 2026): no fractional, no target with a warm path and no one to invite, so
   // no "No fractionals in your sources yet". The path's network step asks for the network instead.
   if (!faces.length && !k.targets.length && !k.invite && !t.counts.fractionals) return null;
+  if (onlyNew && /^(No fractionals in|Merlin hasn't seen)/.test(k.head)) return null;
   return (
     <section className="m-panel m-tabbed gt" aria-labelledby="gt-h" data-grow-tile data-paths={t.counts.paths}>
       <p className="m-eyebrow tab" id="gt-tab">

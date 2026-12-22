@@ -214,20 +214,22 @@ function closedStep(id: string): string | null {
 }
 
 /** Under the daily loop: the path as one quiet row, "9 of 11 done", the next step and its button. See all steps opens the list in place. */
-export function PathRow() {
+export function PathRow({ empty = false }: { /** Nothing to add today: a step that needs a company names no next. */ empty?: boolean }) {
   const c = useApp();
   const j = c.start.journey;
   if (!j.next) return null;
   const k = j.next.key;
+  // Nothing is in the pipeline and nothing stands out: "move it" has no company to move, so the row keeps the count alone.
+  const next = k === "pipeline" && empty ? null : k === "pipeline" ? "add your first target" : j.next.label.replace(/^./, (x) => x.toLowerCase());
   return (
     <Fold
       name="path"
       more="See all steps"
-      act={{ label: j.next.go, go: () => c.start.runJourney(k) }}
+      act={next && k !== "pipeline" ? { label: j.next.go, go: () => c.start.runJourney(k) } : null}
       title={
         <>
           <b data-journey-count={`${j.done}/${j.of}`}>{journeyCount(j)}</b>
-          <span>Next: {j.next.label.replace(/^./, (x) => x.toLowerCase())}</span>
+          {next ? <span>Next: {next}</span> : null}
         </>
       }
     >

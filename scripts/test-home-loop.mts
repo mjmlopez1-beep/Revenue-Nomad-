@@ -51,8 +51,7 @@ async function counted(name: string, d: HomeDay, k: Who = "NEW") {
   const n = (s: string) => Number(/^[\d,]+/.exec(s)?.[0].replace(/,/g, "") ?? NaN);
   if (d.picks.some((p) => p.state === "open") && !/ next\.$/.test(D.dayHead(d)) && n(D.dayHead(d)) !== d.picks.length) bad.push("headline");
   if (n(D.targetsHead(d.targets.length)) !== d.targets.length) bad.push("targets");
-  const asked = (await (await import("../lib/pipelineActions")).pipelineViewFor(TOK[k]))!.entries.filter((e) => e.stage === "reach" && e.intro?.status === "asked").length;
-  if (d.targets.length + asked !== d.pipeline.find((s) => s.key === "reach")!.deals.length) bad.push("targets are the Target stage, but for the ones asked about");
+  if (d.targets.length !== d.pipeline.find((x) => x.key === "reach")!.deals.length) bad.push("targets are the Target stage");
   if (n(D.followHead(d.follow)) !== d.follow.length) bad.push("follow up");
   const play = d.pipeline.filter((s) => s.key !== "won").reduce((k, s) => k + s.deals.length, 0);
   if (play && n(D.pipelineHead(d.pipeline)) !== play) bad.push("in play");
@@ -160,10 +159,14 @@ async function inProcess() {
   check("reading the way in and its draft moves nothing", (await PA.pipelineViewFor(TOK.NEW))!.entries.find((e) => e.company === p1.co.id)!.stage === "reach" && before.stage === "reach");
   const go = way.slice(way.indexOf("const go = () => {"), way.indexOf("return (", way.indexOf("const go = () => {")));
   check("opening the sheet saves nothing, and neither does copying the note or opening mail: only Mark as sent or a yes does", /setAsk\(true\)/.test(go) && !/pipeline/.test(go) && !/onUsed=\{\(\) =>\s*void pipelineAct/.test(way) && /onUsed=\{\(\) => onMaybe\(\{ type: "pipeline\.sent"/.test(way) && (way.match(/onMaybe=\{onMaybe\}/g) ?? []).length === 3 && /onYes=[\s\S]{0,120}pipelineAct\(\{ \.\.\.maybe, mark: true \}/.test(way), go);
-  check("each target says where it is and what moves it, on the send and never on the tap", D.targetMoves("Halcyon Freight", { button: "Ask Priya" } as never) === "Once you ask, Halcyon Freight waits on Priya." && D.targetMoves("Halcyon Freight", { button: "Write to Lena" } as never) === "Halcyon Freight moves to Sent once you send it." && D.targetMoves("Halcyon Freight", { button: "Find who decides" } as never) === null);
+  check("each target says where it is and what moves it, on the send and never on the tap", D.targetMoves("Halcyon Freight", { button: "Ask Priya" } as never) === "Halcyon Freight moves to Sent once you ask." && D.targetMoves("Halcyon Freight", { button: "Write to Lena" } as never) === "Halcyon Freight moves to Sent once you send it." && D.targetMoves("Halcyon Freight", { button: "Find who decides" } as never) === null);
   await act("NEW", { type: "pipeline.sent", companyId: p1.co.id, from: "network", intro: true, to: { name: "Priya Raman", role: "Account Manager" }, mark: true });
   const d5 = await day("NEW");
-  check("an ask marked sent: out of Your targets, never at Sent (nothing went to the company), and the pick says so", !d5.targets.some((t) => t.co.id === p1.co.id) && at(d5, "reach").includes(p1.co.name) && !at(d5, "sent").includes(p1.co.name) && ((x) => x?.state === "moved" && !!x.asked)(d5.picks.find((p) => p.co.id === p1.co.id)) && !d5.follow.length, [d5.targets.map((t) => t.co.name), d5.follow]);
+  check("an ask marked sent: out of Your targets, into Sent, and the pick says it was asked", !d5.targets.some((t) => t.co.id === p1.co.id) && at(d5, "sent").includes(p1.co.name) && ((x) => x?.state === "moved" && !!x.asked)(d5.picks.find((p) => p.co.id === p1.co.id)) && !d5.follow.length, [at(d5, "sent"), at(d5, "reach"), d5.follow]);
+  check("and the page shows the same the moment they say so", (() => {
+    const o = D.after(d4, { t: "asked", entry: d4.targets.find((t) => t.co.id === p1.co.id)!.entry });
+    return same(at(o, "sent"), at(d5, "sent")) && same(names(o.targets), names(d5.targets));
+  })());
   {
     // Three business days on, the ask is a row to nudge, on the day Merlin named.
     const later = Date.now() + 6 * 86_400_000;
@@ -334,7 +337,7 @@ async function inProcess() {
   const t0 = await day("TRIAL");
   check("the trial names its picks and opens each as it is added", t0.picks.length === 3 && t0.picks.every((p: DayPick) => p.can === "open-add" && !!p.co.name && p.co.locked));
   const e0 = await day("CALM");
-  check("nothing to do: every section is empty and the headline is still true", !e0.picks.length && !e0.targets.length && !e0.follow.length && !D.hasPipeline(e0.pipeline) && e0.market.week === 0 && e0.network === null && D.dayHead(e0) === "Nothing needs you today.", [D.dayHead(e0), e0.market]);
+  check("nothing to do: every section is empty and the headline is still true", !e0.picks.length && !e0.targets.length && !e0.follow.length && !D.hasPipeline(e0.pipeline) && e0.market.week === 0 && e0.network === null && D.dayHead(e0) === "No company stands out today." && D.emptyDay(e0) && !D.emptyDay(l0), [D.dayHead(e0), e0.market]);
   const s0 = await day("DAY1");
   DAY1_CO = idOf("Brightline Health");
   await act("DAY1", { type: "pipeline.add", companyIds: [idOf("Brightline Health")], from: "crystal" });
@@ -359,7 +362,8 @@ async function inProcess() {
   check("loading is bones, with no words and no number", ((b) => !/\{?day\.|\d+ (companies|targets|things)|Nothing/.test(b) && /data-day-loading/.test(b))(loop.slice(loop.indexOf("function DayBones"))));
   check("a day that failed is one line with Try again", /DAY_FAILED = "Your day didn't load\."/.test(loop) && /Try again/.test(loop));
   check("the old Home is gone: no best move, no Needs you today, no funnel, no practice, no Warm Paths card, no skip card", !/FirstMove|Needs you today|MarketCard|h-glance|cbprev|nextmove|SkipCard|h-today/.test(home));
-  check("under the loop every card is one quiet row that opens in place", /<PathRow \/>/.test(home) && ["trial", "after-trial", "pod", "confirm", "map", "trial-started", "pro", "free"].every((n) => home.includes(`<Fold name="${n}"`)) && /See all steps/.test(src("app/post/ui3/Journey.tsx")));
+  check("an empty day says why from the member's own data, with one real action", D.emptyWords(0).button === "Widen ideal client" && D.emptyWords(null).go === "ideal" && D.emptyWords(12).line === "12 companies match most of your ideal client." && D.emptyWords(12).button === "See all 12" && [0, null, 1, 12].every((n) => ((w) => w >= 2 && w <= 4)(D.emptyWords(n).button.split(" ").length)));
+  check("under the loop every card is one quiet row that opens in place", /<PathRow empty=/.test(home) && ["trial", "pod", "confirm", "map", "trial-started", "pro", "free"].every((n) => home.includes(`<Fold name="${n}"`)) && /See all steps/.test(src("app/post/ui3/Journey.tsx")));
   void P;
 }
 
@@ -479,9 +483,16 @@ async function inBrowser() {
         check(`${w}: the three target cards sit on one row`, new Set(g.cards).size === 1, g.cards);
       }
       const net = await read(p);
-      check(`${w}: the network's count is its cards`, net.netHead === `${net.people} fractionals to connect with this week.` && net.people === 4, [net.netHead, net.people]);
+      check(`${w}: the network's count is its cards`, net.netHead === "4 fractionals to connect with this week." && net.people === (w === 390 ? 2 : 4), [net.netHead, net.people]);
+      if (w === 390) {
+        const at390 = await p.evaluate(() => ({ h: document.querySelector("[data-home-loop]")!.getBoundingClientRect().height, targets: document.querySelectorAll("[data-target]").length, people: document.querySelectorAll("[data-connect]").length }));
+        check("390: a long-time member's page is under 4,000 px, two targets and two fractionals first", at390.h < 4000 && at390.targets === 2 && at390.people === 2, at390);
+        await shot(p, "3-long-time-phone");
+        await p.click("[data-targets-all]");
+        await p.click("[data-connect-all]");
+        check("390: See all opens the rest in place", (await p.locator("[data-target]").count()) === 4 && (await p.locator("[data-connect]").count()) === 4 && p.url().replace(/[?#].*/, "") === `${BASE}/`);
+      }
       if (w < 500) check(`${w}: every tap is 44px`, !g.small.length, g.small);
-      if (w === 390) await shot(p, "3-long-time-phone");
       if (w === 820) await shot(p, "3-long-time-820");
       if (w === 1280) await shot(p, "3-long-time-desktop");
       if (w === 1800) await shot(p, "3-long-time-1800");
@@ -507,7 +518,7 @@ async function inBrowser() {
         const one = await p.evaluate(() => ({ card: document.querySelector("[data-target]")!.getBoundingClientRect().width, list: document.querySelector(".dl-cards")!.getBoundingClientRect().width, chain: document.querySelector("[data-target] .dl-chain")!.getBoundingClientRect(), head: document.querySelector("[data-target] .dl-h3")!.getBoundingClientRect() }));
         check("one target takes the whole row, its way in beside what to do", Math.abs(one.card - one.list) < 2 && one.head.left > one.chain.right && Math.abs(one.head.top - one.chain.top) < 20, one);
       }
-      check(`${tag}: the page says what it shows`, a.head === `${a.picks.length} companies to target today.` && a.targetsHead.startsWith(`${a.targets} `) && a.cards.length === Math.min(3, a.targets) && a.targets === a.stages.reach, a);
+      check(`${tag}: the page says what it shows`, a.head === `${a.picks.length} companies to target today.` && a.targetsHead.startsWith(`${a.targets} `) && a.cards.length === Math.min(w < 500 ? 2 : 3, a.targets) && a.targets === a.stages.reach, a);
       const id = a.picks[0][0];
       await p.click(`[data-pick="${id}"] [data-pick-add]`);
       const at1 = await p.waitForFunction((x: string) => document.querySelector(`[data-pick="${x}"]`)?.getAttribute("data-pick-state") === "added" && document.querySelector("[data-target]")?.getAttribute("data-target") === x, id, { timeout: 2_000 }).then(() => true, () => false);
@@ -563,7 +574,7 @@ async function inBrowser() {
       const gone = await p.waitForFunction((x: string) => !document.querySelector(`[data-target="${x}"]`) && document.querySelector(`[data-pick="${x}"]`)?.getAttribute("data-pick-state") === "moved", id, { timeout: 10_000 }).then(() => true, () => false);
       await p.waitForTimeout(1500);
       const c3 = await read(p);
-      check(`${tag}: an ask marked sent leaves Your targets, says Intro asked, and never counts as Sent`, gone && c3.stages.sent === c1.stages.sent && c3.stages.reach === c1.stages.reach && c3.targets === c1.targets - 1 && /Intro asked/.test(c3.text), [c3.cards, c3.stages, c3.picks]);
+      check(`${tag}: an ask marked sent leaves Your targets, says Intro asked, and moves to Sent`, gone && c3.stages.sent === c1.stages.sent + 1 && c3.stages.reach === c1.stages.reach - 1 && c3.targets === c1.targets - 1 && /Intro asked/.test(c3.text), [c3.cards, c3.stages, c3.picks]);
       await ctx.close();
     };
     await loop("NEW", 1280, "desktop");
@@ -651,8 +662,12 @@ async function inBrowser() {
       await ready(e.p);
       await e.p.waitForLoadState("networkidle").catch(() => {});
       const x = await read(e.p);
-      check(`an empty day ${tag}: the headline alone, no empty sections and no zeros`, x.head === "Nothing needs you today." && !x.picks.length && x.targetsHead === null && x.followHead === null && x.pipeHead === null && !x.market && !/\b0 (companies|targets|things)|\$0/.test(x.text), [x.head, x.text.slice(0, 200)]);
+      check(`an empty day ${tag}: the headline alone, no empty sections and no zeros`, x.head === "No company stands out today." && ((n) => n > 0 && x.text.includes(`${n} companies match most of your ideal client.`) && x.text.includes(`See all ${n}`))(Number(await e.p.locator("[data-empty-go='fit']").getAttribute("data-empty-n"))) && !/move it to|Move to pipeline/i.test(x.text) && !x.picks.length && x.targetsHead === null && x.followHead === null && x.pipeHead === null && !x.market && !/\b0 (companies|targets|things)|\$0/.test(x.text), [x.head, x.text.slice(0, 200)]);
       await shot(e.p, `5-empty-${tag}`);
+      const fits = Number(await e.p.locator("[data-empty-go='fit']").getAttribute("data-empty-n"));
+      await e.p.click("[data-empty-go='fit']");
+      const opened = await e.p.waitForSelector(`[data-market-list="target"] [data-list-n="${fits}"]`, { timeout: 20_000 }).then(() => true, () => false);
+      check(`an empty day ${tag}: See all ${fits} opens exactly those ${fits}`, opened);
       await e.ctx.close();
     }
     {
