@@ -88,9 +88,14 @@ worker, answers age out in 25 minutes and the live path takes over. Nothing here
 - **Small writes change little** (`QUIET` in `lib/table.ts`). A follow, a visit or a job's own note keeps the graph, the
   indexes and the shared table. A new top-level part of the state is loud until it is listed, and
   `scripts/test-read-models.mts` fails if a small write builds the shared table whole with any setting.
-- **Ready means warm** (`lib/warm.ts`). After a start, `GET /api/health` answers 503 with `warming` until the shared tables,
-  their compressed blocks, the detect pass and (with `RN_VIEWS=1`) the worker's first round are done, for at most
-  `RN_WARM_READY_MS` (75 s). `RN_WARM_TABLE=off` turns it off.
+- **A start is warm soon, and never waited for** (`lib/warm.ts`). A deploy stops the old server before the new one starts
+  (the volume belongs to one at a time), so `GET /api/health` says ok as soon as the state is loaded and the warm-up runs
+  behind the pages: what Home reads first, then the days of the members seen last, then the shared tables and their blocks.
+- **What a restart keeps** (`lib/radar/passFile.ts`, `kept/` in the data folder). Crystal Ball's whole-table passes, sealed
+  with a key made from the seed's: they hold no plan, lock or permission, and are used only for the very same records, seed, switches
+  and pass code. They hold what members' own files showed, so the file goes when one of those changes. The stored answers of
+  the read models are kept too when the server's code is the same (`lib/codeKey.ts`). Tables and their compressed blocks are
+  not: they are cut to a plan. `RN_KEEP_PASSES=off`, `RN_CODE_CACHE=off` and `RN_WARM_TABLE=off` turn each off.
 
 ## The log
 

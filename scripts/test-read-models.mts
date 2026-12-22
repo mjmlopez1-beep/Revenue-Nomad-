@@ -858,7 +858,10 @@ async function http() {
     return { status: r.status, body: await r.text() };
   };
   try {
-    check("web and worker up", await until(() => fetch(`${base}/api/health`).then((r) => r.ok, () => false), 90_000, 300), log.slice(-500));
+    // The server before this one has stopped by now: the first answer health gives is ok, whatever is still being worked out.
+    const said = new Set<number>();
+    check("web and worker up", await until(() => fetch(`${base}/api/health`).then((r) => (said.add(r.status), r.ok), () => false), 90_000, 100), log.slice(-500));
+    check("ready never waits for the warm-up", [...said].join() === "200", [...said]);
     const url = "/api/table?radar=1&range=30d";
     const first = await get(url, H.ACTIVE[0].token);
     check("the first page, before anything is built: 200", first.status === 200, first.status);

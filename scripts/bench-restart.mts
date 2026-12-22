@@ -11,7 +11,7 @@
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import http from "node:http";
-import { cpSync, rmSync } from "node:fs";
+import { cpSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { cpus, loadavg } from "node:os";
 import path from "node:path";
 import pg from "pg";
@@ -89,12 +89,28 @@ for (const [n, mode] of MODES.entries()) {
         await sleep(r.retry ? r.retry * 1000 * (0.75 + Math.random() / 2) : 100);
       }
     };
+    /** The web process's one thread, in CPU time since it started: what a wait would be with nothing else on the machine. */
+    const threadS = (): number => {
+      for (const d of readdirSync("/proc")) {
+        if (!/^\d+$/.test(d)) continue;
+        try {
+          if (!readFileSync(`/proc/${d}/cmdline`, "utf8").startsWith("next-server")) continue;
+          const e = readFileSync(`/proc/${d}/environ`, "utf8").split("\0");
+          if (e.includes(`RN_WEB_PORT=${port}`) && e.includes("RN_ROLE=web")) return Number(readFileSync(`/proc/${d}/task/${d}/schedstat`, "utf8").split(" ")[0]) / 1e9;
+        } catch {
+          /* gone */
+        }
+      }
+      return NaN;
+    };
+    let firstCpu = NaN;
     const healthy = until("/api/health", { token: "" }, 250);
-    const homes = await Promise.all(W.ACTIVE.map((m, i) => until("/api/table?first=1&place=", m, i)));
+    const homes = await Promise.all(W.ACTIVE.map((m, i) => until("/api/table?first=1&place=", m, i).then((ms) => (Number.isNaN(firstCpu) && (firstCpu = threadS()), ms))));
+    const allCpu = threadS();
     const ok = await healthy;
     const table = await until("/api/table?compact=2", W.ACTIVE[0], 0);
     console.log(
-      `== views ${mode}, ${run ? `restart ${run} (same build, same folder)` : "first start (nothing kept)"}: health ok ${s1(ok)} s; Home, counted from the start: first member ${s1(Math.min(...homes))} s, p50 ${s1(pct(homes, 50))} s, p95 ${s1(pct(homes, 95))} s; one whole table after them ${s1(table)} s; told to come back ${told}; load ${loadavg()[0].toFixed(0)} on ${cpus().length} cores`,
+      `== views ${mode}, ${run ? `restart ${run} (same build, same folder)` : "first start (nothing kept)"}: health ok ${s1(ok)} s; Home, counted from the start: first member ${s1(Math.min(...homes))} s (${firstCpu.toFixed(1)} s of the web thread's CPU), p50 ${s1(pct(homes, 50))} s, p95 ${s1(pct(homes, 95))} s (${allCpu.toFixed(1)} s CPU); one whole table after them ${s1(table)} s; told to come back ${told}; load ${loadavg()[0].toFixed(0)} on ${cpus().length} cores`,
     );
     // Members use it a while: pages, a follow, a fact, and what is kept gets written.
     for (const m of W.ACTIVE.slice(0, 5)) await get("/api/table?radar=1&range=30d", m, 1);

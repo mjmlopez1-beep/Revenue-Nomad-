@@ -983,8 +983,7 @@ async function startServer(dataDir: string, seedFile: string) {
   server.stdout?.on("data", (b) => (serverLog += b));
   server.stderr?.on("data", (b) => (serverLog += b));
   for (let i = 0; i < 150; i++) {
-    // Up once it answers and has built what every table shares: until then its 503 says `warming` (lib/warm.ts).
-    const up = await fetch(`${BASE}/api/health`).then(async (r) => r.status !== 503 || !((await r.json().catch(() => null)) as { warming?: boolean } | null)?.warming, () => false);
+    const up = await fetch(`${BASE}/api/health`).then((r) => r.status, () => 0);
     if (up) return true;
     if (server.exitCode !== null) break;
     await new Promise((r) => setTimeout(r, 200));
