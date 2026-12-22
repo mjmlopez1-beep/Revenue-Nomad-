@@ -23,6 +23,7 @@ import { migrate } from "./migrate";
 import { feedOn, mirrorTiming } from "./env";
 import { EVERYTHING, NAMED_ROWS, touchedOf, type Touched } from "./affects";
 import { layoutOf, places } from "./exact";
+import { owned, verify, writesOn } from "./writes";
 import { commitHold, holdLine, lostIn, startHold, type Hold, type Lost, type Origin } from "./guard";
 import { numberState, raiseVersion, versionOf } from "./version";
 import { renumbered } from "../data/own";
@@ -435,6 +436,8 @@ async function diffSync(s: State): Promise<boolean> {
     sliceAt = t0;
     const nextSnap = new Map(snap);
     const changes: Change[] = [];
+    /** Written by lib/db/writes.ts already: named in the feed, not copied. */
+    const theirs: Change[] = [];
     const mismatched = new Set<string>();
     for (const t of TARGETS) {
       const v = s[t.key];
@@ -448,7 +451,7 @@ async function diffSync(s: State): Promise<boolean> {
       }) : null) ?? new Map<string, RowVal>();
       const ch = delta(where(t), prev?.rows, rows);
       const at = placed(ch, where(t), rows, prev);
-      if (at.ch) changes.push(at.ch);
+      if (at.ch) (owned(t.key) ? theirs : changes).push(at.ch);
       if (ch && feed) touched.push(touchedOf(ch, t.key, false, (id) => prev?.vals?.get(id), (id) => rows.get(id)?.v));
       nextSnap.set(t.key, { src: v, rows: hashes(rows), ...valsOf(rows), pos: at.pos });
     }
@@ -456,7 +459,7 @@ async function diffSync(s: State): Promise<boolean> {
     const kch = delta({ table: KV_TABLE, collection: null }, snap.get(KV)?.rows, kv);
     const kat = placed(kch, { table: KV_TABLE, collection: null }, kv, snap.get(KV));
     if (kat.ch) changes.push(kat.ch);
-    if (kch && feed) touched.push(touchedOf(kch, KV, true, (id) => snap.get(KV)?.vals?.get(id), (id) => kv.get(id)?.v));
+    if (kch && feed && !(kch.upserts.every((u) => u[0] === "writes") && !kch.deletes.length)) touched.push(touchedOf(kch, KV, true, (id) => snap.get(KV)?.vals?.get(id), (id) => kv.get(id)?.v));
     nextSnap.set(KV, { src: null, rows: hashes(kv), ...valsOf(kv), pos: kat.pos });
     thread += performance.now() - t0;
     ring(stats.diffMs, thread);
@@ -473,7 +476,7 @@ async function diffSync(s: State): Promise<boolean> {
       const w0 = performance.now();
       await client.query("BEGIN");
       for (const ch of changes) await apply(client, ch);
-      await forgetReplaced(client, changes, goneMembers(mirrored, s));
+      await forgetReplaced(client, [...changes, ...theirs], goneMembers(mirrored, s));
       await writeMeta(client, nextSnap, version, s);
       if (feed) await writeCommit(client, version, touched);
       await client.query("COMMIT");
@@ -720,6 +723,7 @@ async function dbAggs(client: PoolClient): Promise<{ own: Map<string, Agg>; shar
  */
 async function tidy(client: PoolClient, all: Logical[], next: Map<string, Snap>): Promise<void> {
   for (const l of all) {
+    if (owned(l.name)) continue;
     const at = l.collection ? "WHERE collection = $1" : "";
     const had = (await client.query<{ id: string; pos: number | null; bare: boolean }>(`SELECT id, pos, body IS NULL AS bare FROM ${l.table} ${at}`, l.collection ? [l.collection] : [])).rows;
     const { pos, moved } = places([...l.rows.keys()], new Map(had.flatMap((r) => (r.pos === null ? [] : [[r.id, r.pos] as [string, number]]))));
@@ -747,6 +751,7 @@ async function untidy(client: PoolClient, all: Logical[]): Promise<Mismatch[]> {
   const sql = `md5(coalesce(string_agg(id, ',' ORDER BY pos), '')) AS o, (count(*) FILTER (WHERE body IS NULL OR pos IS NULL))::int AS bare`;
   const shared = new Map((await client.query<{ collection: string; o: string; bare: number }>(`SELECT collection, ${sql} FROM ${SHARED_TABLE} GROUP BY collection`)).rows.map((r) => [r.collection, r]));
   for (const l of all) {
+    if (owned(l.name)) continue;
     const r = l.collection ? shared.get(l.collection) : (await client.query<{ o: string; bare: number }>(`SELECT ${sql} FROM ${l.table}`)).rows[0];
     if (!r) continue;
     const o = createHash("md5").update([...l.rows.keys()].join(",")).digest("hex");
@@ -834,7 +839,7 @@ async function fullSync(from: State): Promise<boolean> {
     let dbRows = 0;
     for (const a of db.own.values()) dbRows += a.n;
     for (const a of db.shared.values()) dbRows += a.n;
-    const off = compare(all, db);
+    const off = compare(all, db).filter((m) => !owned(m.collection));
     const offNames = new Set(off.map((m) => m.collection));
     const backfill = dbRows === 0;
     if (!off.length) console.log(`db mirror: Postgres already matches the state (${total} rows); nothing to copy`);
@@ -875,6 +880,8 @@ async function fullSync(from: State): Promise<boolean> {
     const w0 = performance.now();
     const startedAt = Date.now();
     await client.query("BEGIN");
+    // RN_DB_WRITES off again: the file is right for every collection from here, and the next time it is on starts from the file.
+    if (!writesOn() && (await client.query<{ t: string | null }>("SELECT to_regclass('doc_truth')::text AS t")).rows[0].t) await client.query("UPDATE doc_truth SET state = 'off', at = now() WHERE state <> 'off'");
     // Written in parts: until the last one Postgres holds no version whole, and each collection's part of the feed goes in with its first rows.
     if (feed && toWrite) await client.query(`INSERT INTO mirror_version (id, version, syncing) VALUES (1, 0, true) ON CONFLICT (id) DO UPDATE SET syncing = true`);
     for (const ch of changes) {
@@ -955,13 +962,16 @@ async function check(): Promise<CheckResult> {
   const client = await (await getPool()).connect();
   let broken = false;
   try {
-    const off = compare(all, await dbAggs(client));
+    const off = compare(all, await dbAggs(client)).filter((m) => !owned(m.collection));
+    // The documents Postgres is written first (lib/db/writes.ts): never repaired from here, only said.
+    const docs = (await verify(() => latest!)).map((d) => ({ collection: d.key, table: "", memory: d.memory, db: d.db, altered: d.differ, hashDiffers: true }));
+    if (docs.length) console.error(`db writes: ${offList(docs)} differ between memory and Postgres`);
     if (feedOn() && !off.length) off.push(...(await untidy(client, all)));
     const rows = all.reduce((n, l) => n + l.rows.size, 0);
-    const res: CheckResult = { match: !off.length, at: new Date().toISOString(), ms: Math.round(performance.now() - t0), collections: all.length, rows, mismatched: off };
+    const res: CheckResult = { match: !off.length && !docs.length, at: new Date().toISOString(), ms: Math.round(performance.now() - t0), collections: all.length, rows, mismatched: [...off, ...docs] };
     lastCheck = res;
     if (res.match) console.log(`db mirror: match (${rows} rows in ${all.length} collections, ${res.ms} ms)`);
-    else {
+    else if (off.length) {
       console.error(`db mirror: MISMATCH in ${off.length} collection(s): ${offList(off)}`);
       if (mirrorTiming().repair) {
         needFull = true;

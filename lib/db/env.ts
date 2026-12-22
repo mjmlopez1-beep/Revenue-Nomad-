@@ -20,8 +20,10 @@ export function mirrorOn(env: Env = process.env): boolean {
  * each version (lib/db/feed.ts). On by itself when RN_DB_READS asks for reads, which need the versions.
  */
 export function feedOn(env: Env = process.env): boolean {
-  return mirrorOn(env) && (env.RN_DB_FEED === "1" || readsAsked(env));
+  return mirrorOn(env) && (env.RN_DB_FEED === "1" || readsAsked(env) || writesAsked(env));
 }
+/** RN_DB_WRITES names something (lib/db/writes.ts reads it whole): its rows need their text and versions. */
+export const writesAsked = (env: Env = process.env): boolean => !/^\s*(off|0|none)?\s*$/i.test(env.RN_DB_WRITES ?? "");
 /** RN_DB_READS says anything but nothing: "shadow", or the questions Postgres answers (lib/data/mode.ts reads it whole). */
 export const readsAsked = (env: Env = process.env): boolean => !/^\s*(off|0|none)?\s*$/i.test(env.RN_DB_READS ?? "");
 

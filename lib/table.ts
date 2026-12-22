@@ -60,6 +60,7 @@
  */
 import { stateWriter } from "./stateWrite";
 import { mirrorKeys, mirrorLoaded, mirrorNote } from "./db/hook";
+import { atExit, markOff, writesOn, type WState, type WritesMark } from "./db/writes";
 import { ask, shadow } from "./data/ask";
 import { claimsOn, once, unclaim } from "./db/claims";
 import { siteDiff } from "./about/stack";
@@ -1039,6 +1040,8 @@ export interface State extends MessagingState {
    * the SHA-256 of the restore link's key and `mail` of their inbox key (no address is kept here).
    */
   closures?: Record<string, AccountClosure>;
+  /** Where this file stands against Postgres (lib/db/writes.ts, RN_DB_WRITES). Absent when that was never on. */
+  writes?: WritesMark;
   /**
    * The bell, v2 (lib/inbox.ts): each member's inbox (newest first, at most 200), the log of alerts
    * sent (90 days, counts and the alert's key only), the switches of the alerts that are no list,
@@ -1710,7 +1713,9 @@ export async function loadState(): Promise<State> {
   }
   if (stateDown && Date.now() < stateDown.until) throw stateDown.error;
   stateLoading ??= (async () => {
-    const s: State = { ...EMPTY_STATE(), ...(await readStateOrRecover()) };
+    const read = await readStateOrRecover();
+    // RN_DB_WRITES (lib/db/writes.ts): the changes this file had not reached, and each member's documents as Postgres has them.
+    const s: State = { ...EMPTY_STATE(), ...((writesOn() && !inWorker() ? await (await import("./db/writes")).boot(read as WState) : read) as Partial<State>) };
     // One-time repair, safe to leave in place (it only touches 0 rows): a capped invite or
     // confirmation bonus used to be recorded as 0 and never paid. Hold it instead, so it is
     // paid as the member's daily room opens.
@@ -1835,6 +1840,11 @@ export async function loadState(): Promise<State> {
     serve(s);
     // The Postgres mirror (phase A, lib/db/README.md): off unless RN_DB_MIRROR=1 and DATABASE_URL; never waits.
     if (!inWorker()) mirrorLoaded(s, stateFrom?.origin);
+    if (writesOn() && !inWorker())
+      void import("./db/writes").then((w) => {
+        w.setKick(() => void mutate(() => {}).catch(() => {}));
+        void mutate(() => {}).catch(() => {});
+      });
     // As loaded: on the disk already (a repair made on load goes out with the first change, as ever).
     persisted = s;
     stateDown = null;
@@ -2045,6 +2055,24 @@ async function prepareForChange(): Promise<void> {
   }
 }
 
+/** `next` takes the place of `from`, the state served: kept answers carried or dropped, the file, the mirror. */
+function land(seed: Seed, from: State, next: State, touched: ReadonlySet<string> | null, wrote: ReturnType<typeof mirrorKeys>, jobs: number): void {
+  serve(next);
+  carryGraph(seed, from, next, touched);
+  commits++;
+  lastCommitAt = Date.now();
+  stateVersions.set(next, commits);
+  touchedBy.set(commits, touched);
+  touchedBy.delete(commits - 64);
+  peopleAtBy.set(commits, touched?.has("contacts") ? peopleChangedAt(seed, from, next, touched) : null);
+  peopleAtBy.delete(commits - 64);
+  noteFresh(from, next, touched, commits);
+  unsaved += jobs;
+  warmShared();
+  persist();
+  mirrorNote(next, from, wrote);
+}
+
 async function flush(): Promise<void> {
   flushing = true;
   /** The batch before was cut short (a change after it reads the graph it changed): the rest goes on at once. */
@@ -2072,6 +2100,19 @@ async function flush(): Promise<void> {
         continue;
       }
       const cow = cowOn();
+      // RN_DB_WRITES (lib/db/writes.ts): each member's documents go to Postgres first. Off: nothing here runs.
+      const W = writesOn() ? await import("./db/writes") : null;
+      if (W) {
+        const r = await W.ready(committed as unknown as WState);
+        if (r) {
+          const at = committed;
+          committed = r.state as unknown as State;
+          land(seed, at, committed, r.touched, null, 0);
+          await saved().then(W.settled, () => {});
+        }
+      }
+      /** The state served. `committed` moves on from it when documents are read again (a conflict below). */
+      const stands = committed;
       // A draft that copies what changes (cow), else a whole copy. The committed state is never changed in place and only
       // this loop replaces it, so it can be copied over several turns.
       type Run = { root: State; finish: () => State; settle: <V>(v: V) => V; touched: () => ReadonlySet<string> | null; changed: (key: string) => ReadonlySet<string> | null };
@@ -2150,27 +2191,54 @@ async function flush(): Promise<void> {
       } catch (e) {
         console.error(`Fractional firm check skipped on a save (${e instanceof Error ? e.name : "error"})`);
       }
-      const wrote = mirrorKeys(run);
-      const next = run.finish();
-      const outs = done.map((d) => run.settle(d.out));
+      let wrote = mirrorKeys(run);
+      let next = run.finish();
+      let outs = done.map((d) => run.settle(d.out));
+      let touched = run.touched();
+      if (!W) {
+        // Written with it on before, off now: the file says it is the right one again.
+        if (next !== stands) next = markOff(next as unknown as WState) as unknown as State;
+      } else if (next !== stands) {
+        const again = new Set<string>();
+        let gaveUp = false;
+        for (let i = 0; ; i++) {
+          const r = await W.commit(stands as unknown as WState, committed as unknown as WState, next as unknown as WState, touched && new Set([...touched, ...again]));
+          if (r.kind === "ok") {
+            next = r.state as unknown as State;
+            break;
+          }
+          // Another process changed a document this batch wants to change: read again, and the batch runs on what it is now.
+          if ((gaveUp = i >= 20)) break;
+          if (i > 2) await new Promise((x) => setTimeout(x, Math.random() * 20 * i));
+          committed = r.base as unknown as State;
+          for (const k of r.keys) again.add(k);
+          try {
+            ({ run, done } = await replay(done.map((d) => d.job)));
+            taken = done.map((d) => d.job);
+            timed("state.firms", () => firmsWritten(run, seed));
+          } catch (e) {
+            done.forEach((d) => d.job.reject(e));
+            done = [];
+          }
+          next = done.length ? run.finish() : committed;
+          outs = done.map((d) => run.settle(d.out));
+          touched = done.length ? run.touched() : new Set();
+        }
+        if (gaveUp) {
+          taken = null;
+          for (const d of done) d.job.reject(Object.assign(new Error("Others are changing the same thing right now. Try again in a moment."), { busy: true }));
+          continue;
+        }
+        if (again.size) {
+          wrote = null;
+          touched = touched && new Set([...touched, ...again]);
+        }
+      }
+      committed = stands;
       taken = null;
       // Nothing changed (every change only read, or wrote what was there): the state served stays the one it was.
       if (next !== committed) {
-        const touched = run.touched();
-        serve(next);
-        carryGraph(seed, committed, next, touched);
-        commits++;
-        lastCommitAt = Date.now();
-        stateVersions.set(next, commits);
-        touchedBy.set(commits, touched);
-        touchedBy.delete(commits - 64);
-        peopleAtBy.set(commits, touched?.has("contacts") ? peopleChangedAt(seed, committed, next, touched) : null);
-        peopleAtBy.delete(commits - 64);
-        noteFresh(committed, next, touched, commits);
-        unsaved += done.length;
-        warmShared();
-        persist();
-        mirrorNote(next, committed, wrote);
+        land(seed, committed, next, touched, wrote, done.length);
         // Quiet (no table or heavy read waiting): the change is on the disk before its caller hears back, as every save
         // used to be. Under load the next batch is not held up: this batch's callers hear back once the change is on
         // the disk or after DURABLE_WAIT_MS, whichever is first (persist is already writing it), so an answered change
@@ -2181,6 +2249,12 @@ async function flush(): Promise<void> {
           const answer = () => done.forEach((d, i) => d.job.resolve(outs[i]));
           const refuse = (e: unknown) => done.forEach((d) => d.job.reject(e));
           void saved().then(answer, refuse);
+          continue;
+        }
+        // Postgres has it whole (its journal); answered once the file does too, so switching RN_DB_WRITES off loses nothing.
+        if (W) {
+          const answer = () => done.forEach((d, i) => d.job.resolve(outs[i]));
+          void saved().then(answer, answer);
           continue;
         }
         if (viewLoad() + heavyLoad() === 0) await saved().catch(() => {});
@@ -2322,6 +2396,7 @@ function persist(): void {
           await fs.rename(tmp, STATE_PATH);
         });
         persisted = s;
+        if (writesOn()) void import("./db/writes").then((w) => w.onDisk(s as unknown as WState));
         unsaved = Math.max(0, unsaved - n);
         wait = PERSIST_RETRY_MS;
         const ready = persistWaiters.filter((w) => w.s === s || !servedStates.has(w.s) || stateVersions.get(w.s)! <= stateVersions.get(s)!);
@@ -2508,6 +2583,8 @@ function flushAtExit(): void {
       }
     }
     if (!jobs.length && !behind) return;
+    // These changes never reached Postgres: marked, so the next start sends them.
+    if (jobs.length) atExit(committed as unknown as WState, draft as unknown as WState);
     const tmp = STATE_PATH + ".exit.tmp";
     const fd = openSync(tmp, "w");
     try {
@@ -13109,7 +13186,7 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
   // A member's outbox (lib/send: who they wrote to, the sealed permission to send) is theirs alone as well.
   // A member's My signals and Act now marks (lib/signals) are theirs alone too.
   // Remove my name requests (the name and email someone typed, the confirmation links) are worked in Pilot metrics and never leave.
-  const { signins: _signins, signinWaits: _signinWaits, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, personDrafts: _personDrafts, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, caseShare: _caseShare, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, forgets: _forgets, pods: _pods, ...rest } = s as State & { paths?: unknown; granola?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const { signins: _signins, signinWaits: _signinWaits, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, personDrafts: _personDrafts, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, caseShare: _caseShare, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, forgets: _forgets, pods: _pods, writes: _writes, ...rest } = s as State & { paths?: unknown; granola?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
   // Peers: who passed what to whom, teams and circles stay; what members wrote in them (a pass's note, a team's draft, a circle post) does not.
   const peers = s.peers && {
     ...s.peers,

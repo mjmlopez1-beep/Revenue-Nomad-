@@ -15,6 +15,7 @@
  * back to memory until the next start.
  */
 import { versionOf } from "../db/version";
+import { owned } from "../db/writes";
 import type { State } from "../table";
 import { QUESTION_NAMES, readMode, readTiming, readsOn, unknownWords, type QuestionName } from "./mode";
 import { mustHold, newest, stateAt } from "./own";
@@ -218,6 +219,8 @@ export async function compareNow<K extends QuestionName>(name: K, args: Args<K>)
   const q = QUESTIONS[name] as unknown as Question<K>;
   const c = count(name);
   if (Date.now() < st.restUntil) return c.skipped++, "skipped";
+  // Written to Postgres first (lib/db/writes.ts): its row is ahead of the mirror's version, and the match check compares it.
+  if (owned(({ follows: "follows", profile: "profiles", pipeline: "pipeline", notifications: "inbox" } as Record<string, string>)[name] ?? "")) return c.skipped++, "skipped";
   for (let i = 0; i < 3; i++) {
     const top = newest();
     if (!top) break;

@@ -18,6 +18,7 @@ import { isAdmin, memberForToken } from "@/lib/table";
 import { mirrorModule } from "@/lib/db/hook";
 import { readsStatus } from "@/lib/data/ask";
 import { claimsStatus } from "@/lib/db/claims";
+import { writesStatus } from "@/lib/db/writes";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -44,7 +45,8 @@ export const GET = guarded(async (req: NextRequest) => {
   const m = await mirrorModule();
   const reads = readsStatus();
   const claims = claimsStatus();
-  return NextResponse.json(m ? { ...m.mirrorStatus(), ...(reads.on ? { reads } : {}), ...(claims ? { claims } : {}) } : { on: false, ...(claims ? { claims } : {}) }, { headers: NO_STORE });
+  const writes = writesStatus();
+  return NextResponse.json(m ? { ...m.mirrorStatus(), ...(reads.on ? { reads } : {}), ...(claims ? { claims } : {}), ...(writes ? { writes } : {}) } : { on: false, ...(claims ? { claims } : {}) }, { headers: NO_STORE });
 });
 
 export const POST = guarded(async (req: NextRequest) => {

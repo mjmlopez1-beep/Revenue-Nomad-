@@ -105,7 +105,8 @@ export function touchedOf(ch: Change, name: string, kv: boolean, was: (id: strin
   if (ch.upserts.length + ch.deletes.length > NAMED_ROWS) return { collection: name, ids: null, deleted: null, members: null, whole: true };
   const members = new Set<string>();
   let known = true;
-  const ids = ch.upserts.map((u) => u[0]);
+  // `writes` says where the file stands (lib/db/writes.ts): it moves with every change and is nobody's.
+  const ids = ch.upserts.map((u) => u[0]).filter((id) => !(kv && id === "writes"));
   for (const id of ids.concat(ch.deletes)) {
     const m = membersOf(name, kv, id, was(id), now(id));
     if (!m) known = false;

@@ -18,6 +18,9 @@ let readsUrl = "";
 /** The claims' (lib/db/claims.ts): sign-ins and payments wait on these, so never behind a resync or a slow read. */
 let claims: Pool | null = null;
 let claimsUrl = "";
+/** The documents' (lib/db/writes.ts): one batch of changes at a time, so one connection writes and one reads. */
+let writes: Pool | null = null;
+let writesUrl = "";
 
 export function sslFor(url: string, mode = process.env.RN_DB_SSL ?? ""): PoolConfig["ssl"] {
   let host = "";
@@ -79,7 +82,7 @@ export async function getPool(): Promise<Pool> {
 /**
  * The reads' pool. Each question is one short statement on indexes (a few ms), so RN_DB_READ_POOL (4) connections answer
  * hundreds a second; more would only queue inside Postgres instead of here. Postgres's own limit (100 by default) is
- * shared: count instances x (5 mirror + these + 3 claims + 1 LISTEN) and leave room for a deploy's two at once.
+ * shared: count instances x (5 mirror + these + 3 claims + 2 writes + 1 LISTEN) and leave room for a deploy's two at once.
  */
 export async function getReadPool(): Promise<Pool> {
   const url = process.env.DATABASE_URL ?? "";
@@ -99,6 +102,19 @@ export async function getReadPool(): Promise<Pool> {
   }
   reads = p;
   readsUrl = url;
+  return p;
+}
+
+export async function getWritePool(): Promise<Pool> {
+  const url = process.env.DATABASE_URL ?? "";
+  if (writes && writesUrl === url) return writes;
+  const p = await makePool(url, { max: 2, connectionTimeoutMillis: 2_000, statement_timeout: 5_000, query_timeout: 6_000, application_name: "merlin-writes" });
+  if (writes && writesUrl === url) {
+    void p.end().catch(() => {});
+    return writes;
+  }
+  writes = p;
+  writesUrl = url;
   return p;
 }
 
@@ -125,9 +141,10 @@ export async function bareClient(name: string): Promise<Client> {
 
 /** Stop the pool (tests). */
 export async function closePool(): Promise<void> {
-  const ps = [pool, reads, claims];
+  const ps = [pool, reads, claims, writes];
   pool = null;
   reads = null;
   claims = null;
+  writes = null;
   for (const p of ps) await p?.end().catch(() => {});
 }

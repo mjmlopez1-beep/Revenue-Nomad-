@@ -9,6 +9,7 @@ import { schemaReads, schemaV1 } from "./collections";
 import { feedOn } from "./env";
 import { feedSchema } from "./affects";
 import { schemaExact } from "./exact";
+import { schemaWrites, writesOn } from "./writes";
 import { anyClaims, schemaClaims } from "./claims";
 
 export const MIGRATIONS: { version: number; name: string; sql: () => string[]; when?: () => boolean }[] = [
@@ -18,6 +19,7 @@ export const MIGRATIONS: { version: number; name: string; sql: () => string[]; w
   { version: 3, name: "reads: a balance from its index", sql: schemaReads, when: () => feedOn() },
   { version: 4, name: "each record's text and place, for the restore", sql: schemaExact, when: () => feedOn() },
   { version: 5, name: "claims: what happens once, and leases", sql: schemaClaims, when: () => anyClaims() },
+  { version: 6, name: "each member's documents written here first", sql: schemaWrites, when: () => writesOn() },
 ];
 
 export async function migrate(pool: Pool): Promise<{ applied: number[] }> {
