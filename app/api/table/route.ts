@@ -13,7 +13,7 @@ const publicBenchLive = async () => {
 import { NextRequest, NextResponse } from "next/server";
 import { MIN_COMPRESS, compressText, encodingOf, takesGzip, type Enc as CompressEnc } from "@/lib/compress";
 import {
-  ABOUT_MAX, ActionError, AdminOnlyError, aboutCells, billingVisit, companyNotesFor, confirmQueueFor, personDraftsFor, setupDraftFor, buildView, exportState, inviterName, isAdmin, joinMember, memberByEmail, memberForToken, partnersView, perform, searchMembers, touch, viewPatch, viewVersion, type Action,
+  ABOUT_MAX, ActionError, AdminOnlyError, aboutCells, billingVisit, companyNotesFor, confirmQueueFor, personDraftsFor, setupDraftFor, buildView, exportState, inviterName, isAdmin, joinMember, memberByEmail, memberForToken, partnersView, perform, searchMembers, tableHolds, touch, viewPatch, viewVersion, type Action,
 } from "@/lib/table";
 import { stateVersion, memberClientIds, sealStats } from "@/lib/table";
 import type { ActionResult } from "@/lib/tableTypes";
@@ -358,7 +358,7 @@ function keptView(key: string, enc: Enc | null, member: string | undefined, ifNo
   const now = Date.now();
   if (!k || !enc || k.enc !== enc || now - k.at > VIEW_KEEP_MS || Math.floor(now / 86_400_000) !== Math.floor(k.startedAt / 86_400_000)) return null;
   // No member (an admin: they review and moderate, so they always see the state as it is): only a current view.
-  const may = k.version === viewVersion() ? { ok: true, stale: false, refresh: false } : member ? mayServe(member, k.ver, k.startedAt, lastWrite(member), now) : null;
+  const may = k.version === viewVersion() || (member && tableHolds(member, k.ver)) ? { ok: true, stale: false, refresh: false } : member ? mayServe(member, k.ver, k.startedAt, lastWrite(member), now) : null;
   if (!may) return null;
   if (!may.ok) return null;
   if (may.refresh) refresh();

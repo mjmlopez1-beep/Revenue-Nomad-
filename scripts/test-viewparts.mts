@@ -470,6 +470,59 @@ async function main() {
     check("its tag tells members' tables apart, and blocks were found again", tags.size === n && st.reused > 0, { tags: tags.size, ...st });
   }
 
+{
+  // A kept table that is still the same table (lib/table.ts tableHolds): served as it is after a commit that cannot change it.
+  type S = Record<string, unknown>;
+  const mutate = (f: (s: S) => void) => t.tableInternals.mutate(f as never);
+  const obj = (s: S, k: string) => ((s[k] as Record<string, unknown> | undefined) ?? {}) as Record<string, unknown>;
+  const [tokA, tokB] = Object.values(TOK);
+  const A = (await t.memberForToken(tokA))!.id;
+  const B = (await t.memberForToken(tokB))!.id;
+  const [co] = [...t.tableInternals.graph(await t.loadSeed(), await t.loadState()).companies.keys()];
+  const text = async () => JSON.stringify({ ...(await t.buildView(tokA)), version: null });
+  const at = new Date().toISOString();
+  // The pages kept by the same rule (lib/readShare.ts, the "page" line): Home, Today and Crystal Ball, at one moment.
+  const { todayView } = await import("../lib/today.ts");
+  const { crystalPage } = await import("../lib/movesView.ts");
+  const { forgetDayRows } = await import("../lib/radar/index.ts");
+  const pages = async () => {
+    forgetDayRows();
+    return JSON.stringify([await todayView(tokA), await crystalPage(tokA, null, "30d")], (k, v) => (k === "version" ? null : v));
+  };
+  const quiet: [string, (s: S) => void][] = [
+    ["somebody else's follow", (s) => void (s.follows = { ...obj(s, "follows"), [B]: [co] })],
+    ["somebody else's visit", (s) => void (s.visitDays = { ...obj(s, "visitDays"), [B]: { n: 9, last: at.slice(0, 10) } })],
+    ["somebody else's inbox", (s) => void (s.inbox = { ...obj(s, "inbox"), [B]: [] })],
+    ["a job's own notes", (s) => void (s.schedule = { ...obj(s, "schedule"), zz: at })],
+  ];
+  for (const [name, f] of quiet) {
+    await pages();
+    const was = await text();
+    const page = await pages();
+    const v = t.stateVersion();
+    await mutate(f);
+    check(`after ${name} a kept table holds, and it is the table built anew`, t.stateVersion() > v && t.tableHolds(A, v) && (await text()) === was);
+    check(`and so are Home, Today and Crystal Ball`, page.length > 200 && (await pages()) === page);
+  }
+  const loud: [string, (s: S) => void][] = [
+    ["the member's own follow", (s) => void (s.follows = { ...obj(s, "follows"), [A]: [co] })],
+    ["the member's own inbox", (s) => void (s.inbox = { ...obj(s, "inbox"), [A]: [] })],
+    ["a fact", (s) => void (s.values = { ...obj(s, "values"), [`${co}.industry`]: { value: "Fintech", by: B, at, status: "live" } })],
+    ["somebody else's plan", (s) => void (s.billing = { ...obj(s, "billing"), zz: at })],
+    ["an account closed", (s) => void (s.closures = { ...obj(s, "closures"), [B]: { at } })],
+    ["a part nobody named", (s) => void (s.zzFresh = { at })],
+    ["workflows (not kept by member)", (s) => void (s.workflows = { ...obj(s, "workflows"), zz: at })],
+  ];
+  for (const [name, f] of loud) {
+    const v = t.stateVersion();
+    await mutate(f);
+    check(`after ${name} it does not`, t.stateVersion() > v && !t.tableHolds(A, v));
+  }
+  await mutate((s) => {
+    s.closures = Object.fromEntries(Object.entries(obj(s, "closures")).filter(([k]) => k !== B));
+  });
+}
+
   // Each member's own companies, read from the passes done once for the state, are the ones found member by member.
   const oc = await t.ownCheck();
   check("every member's own companies are the same read from the state's one pass as found for them alone", oc.members >= 6 && oc.differ.length === 0 && oc.builds > 0, oc);

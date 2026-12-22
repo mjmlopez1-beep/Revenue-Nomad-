@@ -63,6 +63,12 @@ export function useStateVersion(fn: () => number | string): void {
   versionOf = fn;
 }
 
+/** Whether an answer of a member's own page, worked out on a commit, is still the one the state now would give (lib/table.ts tableHolds registers it). */
+let holdsOf: (member: string, version: number) => boolean = () => false;
+export function useStateHolds(fn: (member: string, version: number) => boolean): void {
+  holdsOf = fn;
+}
+
 /**
  * The lines heavy work waits in. "read": what works over the whole table (Warm paths, activity, peers...). "page": what a
  * member sees first (Home, Today, Crystal Ball), short now that its heavy part is made in the worker (lib/views), so it
@@ -149,6 +155,8 @@ function shareWork(member: string, what: string, work: () => Promise<Shared>, no
   const lk = lastKey.get(fk);
   const last = lk !== undefined ? entries.get(lk) : undefined;
   if (last?.done && last.ver < ver && nowMs - last.at < STALE_KEEP_MS && utcDay(last.startedAt) === utcDay(nowMs)) {
+    // Nothing the member's page reads changed since (somebody else's follow, a visit, a job's notes): the same answer, not a late one.
+    if (lane === "page" && lastWrite(member) < last.startedAt && holdsOf(member, last.ver)) return shared(last);
     const may = serves(last);
     if (may.ok) {
       stale++;

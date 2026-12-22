@@ -144,10 +144,12 @@ async function one(mode: string, port: number) {
   const post = async (url: string, body: unknown, who: { token: string }) =>
     fetch(`${BASE}${url}`, { method: "POST", headers: { cookie: `rn_table=${who.token}`, "content-type": "application/json", origin: BASE, "x-forwarded-for": "10.79.1.1" }, body: JSON.stringify(body) }).then((r) => r.status, () => 0);
   try {
-    for (let i = 0; i < 240; i++) {
-      if (await fetch(`${BASE}/api/health`).then((r) => r.ok, () => false)) break;
-      await sleep(500);
+    let up = false;
+    for (let i = 0; i < 360 && !up; i++) {
+      up = await fetch(`${BASE}/api/health`).then((r) => r.ok, () => false);
+      if (!up) await sleep(500);
     }
+    if (!up) throw new Error(`the server never came up:\n${log.slice(-1500)}`);
     const readyS = Math.round((Date.now() - startedAt) / 1000);
     // The cold start: the server has just said ready, and all 25 arrive at once, at Home and then their table.
     const cold: number[] = [];

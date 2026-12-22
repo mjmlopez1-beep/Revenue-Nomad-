@@ -219,7 +219,7 @@ import { CONFIRM_CLAWBACK_DAYS, CONFIRM_SYSTEM_SAY, CONTACT_SEEN_SAY, PROVE_LIMI
 import { displayCompanyName } from "./companyDisplayName";
 import { isTestConversation, madeUpMembers } from "./testRecords";
 import { cleanupLine, cleanupOff, cleanupTargets, noCounts, planCleanup, planEmpty, type CleanupMark, type CleanupPart } from "./testCleanupCore";
-import { heavyLoad, useStateVersion } from "./readShare";
+import { heavyLoad, useStateHolds, useStateVersion } from "./readShare";
 import { deriveRec } from "./viewWire";
 import { keepsakesOn, ownShelf, seeKeepsakes, type KeepsakesState, type RepRec } from "./keepsakes/compute";
 import { parseOperatorId, repSyncOn } from "./keepsakes/reputation";
@@ -1380,6 +1380,7 @@ let commits = 0;
 export const stateVersion = () => commits;
 // A kept read (lib/readShare.ts) is shared only while no write has landed since it began.
 useStateVersion(stateVersion);
+useStateHolds((member, version) => tableHolds(member, version));
 /**
  * The state the server serves now (never a draft an action is changing): only work read from it may be kept and
  * shared between requests, since it is never changed in place (a change is a new state).
@@ -2236,6 +2237,7 @@ async function flush(): Promise<void> {
         touchedBy.delete(commits - 64);
         peopleAtBy.set(commits, touched?.has("contacts") ? peopleChangedAt(seed, committed, next, touched) : null);
         peopleAtBy.delete(commits - 64);
+        noteQuiet(committed, next, touched, commits);
         noteFresh(committed, next, touched, commits);
         unsaved += done.length;
         warmShared();
@@ -3340,6 +3342,44 @@ const QUIET: ReadonlySet<string> = new Set([
   "emailGrants", "jobRuns", "spend", "leadersRun", "leadersDaily", "ownSitesJob", "starterJob", "personDrafts", "companyNotes", "aiDrafts", "aiUsage", "setupDrafts", "sentLinks", "lockedViews",
 ]);
 export const quietParts = (): string[] => [...QUIET].sort();
+/** Per commit: the members whose own entry of a quiet part it changed; null when it touched any other part. */
+const quietWho = new Map<number, ReadonlySet<string> | null>();
+/** Quiet parts that no member's page reads whatever is in them: when jobs ran, what a sweep noted. Every other one is keyed by member. */
+const NOT_BY_MEMBER: ReadonlySet<string> = new Set(["rev", "alertWatch", "digest", "schedule", "signins", "signinWaits", "emailGrants", "jobRuns", "spend", "leadersRun", "leadersDaily", "ownSitesJob", "starterJob"]);
+/** Quiet parts kept as one entry a member, under their id (State's types). Any other quiet part that changes counts as a change for everyone. */
+const BY_MEMBER_ID: ReadonlySet<string> = new Set(["follows", "visitDays", "firstOpen", "moves", "inbox", "alertLog"]);
+function noteQuiet(a: State, b: State, touched: ReadonlySet<string> | null, v: number): void {
+  let who: Set<string> | null = touched ? new Set<string>() : null;
+  for (const k of touched ?? []) {
+    if (!who) break;
+    if (NOT_BY_MEMBER.has(k)) continue;
+    const x = (a as unknown as Record<string, unknown>)[k] ?? {};
+    const y = (b as unknown as Record<string, unknown>)[k] ?? {};
+    if (!QUIET.has(k) || !BY_MEMBER_ID.has(k) || typeof x !== "object" || typeof y !== "object" || Array.isArray(x) || Array.isArray(y)) {
+      who = null;
+      break;
+    }
+    const xs = x as Record<string, unknown>;
+    const ys = y as Record<string, unknown>;
+    for (const id in ys) if (xs[id] !== ys[id]) who.add(id);
+    for (const id in xs) if (!(id in ys)) who.add(id);
+  }
+  quietWho.set(v, who);
+  quietWho.delete(v - 512);
+}
+/**
+ * The member's table built on commit `version` is the table the state now would build for them: every commit since touched
+ * quiet parts alone, and in none of them the member's own entry. Not an old table served late: the same one. A table reads
+ * a quiet part by its viewer's own id only (scripts/test-viewparts.mts).
+ */
+export function tableHolds(memberId: string, version: number): boolean {
+  if (version > commits) return false;
+  for (let v = version + 1; v <= commits; v++) {
+    const who = quietWho.get(v);
+    if (!who || who.has(memberId)) return false;
+  }
+  return true;
+}
 function carryQuiet(seed: Seed, a: State, b: State, touched: ReadonlySet<string> | null): void {
   if (!touched || !touched.size) return;
   for (const k of touched) if (!QUIET.has(k)) return;
