@@ -8,11 +8,11 @@
  *
  *   know     someone the member knows there (met, messaged, or in their own files)
  *   intro    someone the member knows can introduce them
- *   holder   a fractional who holds or held a seat there, by name (warmHolder): someone the member can write to
- *            who knows who decides. A warm way in leads a cold note (owner, Dec 16, 2026: "a cold contact is not a
- *            warm way in")
+ *   holder   a fractional who works there now, by name (thereNow): a warm way in, who knows who decides
  *   buyer    a person who decides is on file: a note to them directly ("Write to them directly"), never met
- *   holder   a fractional who holds or held a seat there, not named yet (a lock): after the note to who decides
+ *   holder   a fractional who held a seat there and left, or one not named yet (a lock): never first while someone who
+ *            decides or can introduce the member is on file (owner's experience audit, Dec 22, 2026). The same order as
+ *            the one company record (lib/company/record.ts).
  *   role     an open role in their function to reply to
  *   none     nothing on file yet
  *
@@ -26,8 +26,8 @@ export interface WayInFacts {
   intro?: boolean;
   buyer?: boolean;
   holder?: boolean;
-  /** The fractional who held a seat there is named to the member (they can write to them): a warm way in, ahead of a cold note. */
-  warmHolder?: boolean;
+  /** A fractional who works there now is named to the member (they can write to them): a warm way in, ahead of a cold note. */
+  thereNow?: boolean;
   role?: boolean;
 }
 
@@ -38,7 +38,7 @@ export const WAY_IN_ORDER: readonly Exclude<WayInKind, "none">[] = ["know", "int
 export function wayInKind(f: WayInFacts): WayInKind {
   if (f.know) return "know";
   if (f.intro) return "intro";
-  if (f.warmHolder) return "holder";
+  if (f.thereNow) return "holder";
   for (const k of WAY_IN_ORDER) if (f[k]) return k;
   return "none";
 }

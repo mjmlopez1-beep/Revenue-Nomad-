@@ -28,7 +28,7 @@ import { nextOf } from "../pipeline/model";
 import { setDealFocus, setPipelineFilter } from "./dealFocus";
 import { useToast } from "../../ui/shared";
 import { useUi } from "../ui";
-import { loadPipeline, pipelineAct } from "../pipelineStore";
+import { asAsk, loadPipeline, pipelineAct } from "../pipelineStore";
 import { openPlans } from "../Billing";
 import { freeToday } from "../display";
 import { Num } from "../../ui/Num";
@@ -85,10 +85,10 @@ export interface HomeMove {
   i: CoInfo;
 }
 
-/** Home's best move when today's moves failed to load (audit b5): an error, never "No company fits". */
+/** Home's best move when today's moves failed to load (audit b5): an error, never an empty answer. */
 export const MOVES_FAILED = "Your moves didn't load.";
 
-export function FirstMove({ lead, loading, failed = null, first, done, onWire, wire, onClaude, talkN = 0, opp = null, onEvidence }: {
+export function FirstMove({ lead, loading, failed = null, first, onWire, wire, onClaude, opp = null, onEvidence }: {
   /** The lead's evidence (lib/opportunity.ts): the five marks, "Strong on 4 of 5" and the weaker parts, under the why. */
   opp?: Opportunity | null;
   /** See the evidence: the company's page, at its evidence. */
@@ -114,7 +114,6 @@ export function FirstMove({ lead, loading, failed = null, first, done, onWire, w
   const me = c.me;
   const [note, setNote] = useState(false);
   const [busy, setBusy] = useState(false);
-  const used = useRef(false);
   const wireRef = useRef(wire);
   wireRef.current = wire;
   const fn = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
@@ -157,39 +156,9 @@ export function FirstMove({ lead, loading, failed = null, first, done, onWire, w
       </section>
     );
 
-  if (!lead) {
-    if (done)
-      return (
-        <section className="m-panel m-tabbed h-first empty" aria-labelledby="h-first">
-          <p className="m-eyebrow tab">Your best move today</p>
-          <h2 className="m-h3" id="h-first">
-            Your prospecting moves are done.
-          </h2>
-          <p className="m-sub">Tomorrow&apos;s arrive with the morning&apos;s {FEATURE_NAME}.</p>
-        </section>
-      );
-    const a = emptyAction(c.start.hidden ? null : c.start.card.next);
-    return (
-      <section className="m-panel m-tabbed h-first empty" aria-labelledby="h-first">
-        <p className="m-eyebrow tab">{first ? "Your first move" : "Your best move today"}</p>
-        <h2 className="m-h3" id="h-first">
-          {/* Owner audit 2026-12-11: never "no company fits" beside Home's own count of companies to talk to. */}
-          {talkN > 0 ? `Nothing new at your ${talkN} ${talkN === 1 ? "company" : "companies"} to talk to today.` : `No company fits your ideal client${fn ? ` and ${fn}` : ""} today.`}
-        </h2>
-        {a ? (
-          <>
-            {a.line ? <p className="m-sub">{a.line}</p> : null}
-            <div className="nm-acts">
-              <button type="button" className="m-btn m-btn-primary" onClick={() => c.start.runJourney(a.key)}>
-                {a.label}
-                <Ic n="arrow" />
-              </button>
-            </div>
-          </>
-        ) : null}
-      </section>
-    );
-  }
+  // Nothing to show is no card at all (owner, Dec 21, 2026): with no move there is no "done" or "none fits" card.
+  // Loading and a failed read keep their cards above.
+  if (!lead) return null;
 
   const { m, w, i } = lead;
   const name = m.name ?? coTitle(i);
@@ -208,11 +177,11 @@ export function FirstMove({ lead, loading, failed = null, first, done, onWire, w
   // Mark as sent, or the note used: the move is done and the company goes into the pipeline at Sent (lib/table.ts "move").
   // A company that left today's moves since (a new day's Crystal Ball) still goes in, as any drafted note does (pipeline.sent):
   // the pipeline never stays at zero after a note went out (owner audit 2026-12-03).
-  const log = async (op: "sent", mv: Move) => {
-    const r = await ui.act({ type: "move", id: mv.id, op, ...moveSent(mv) }, { quiet: true, silentError: true });
+  const log = async (op: "sent", mv: Move, help?: boolean) => {
+    const r = await ui.act({ type: "move", id: mv.id, op, ...moveSent(mv), ...asAsk(help) }, { quiet: true, silentError: true });
     if (!r.ok) {
       if (mv.hidden) return;
-      const p = await pipelineAct({ type: "pipeline.sent", companyId: mv.id, from: "record", ...moveSent(mv) });
+      const p = await pipelineAct({ type: "pipeline.sent", companyId: mv.id, from: "record", ...moveSent(mv), ...asAsk(help) });
       toast(p.message || (p.ok ? "In your pipeline." : "That didn't go through. Try again."), !p.ok);
       return;
     }
@@ -239,13 +208,13 @@ export function FirstMove({ lead, loading, failed = null, first, done, onWire, w
       className="m-btn m-btn-primary"
       data-find-email={reach}
       data-email-finds={reach === "none" ? (ways.finds ? "1" : "0") : undefined}
-      onClick={() => (reach === "locked" && m.way.kind === "buyer" ? void ui.unlock({ entity: "contact", id: m.way.personId, field: "email" }) : ((used.current = false), setNote(true)))}
+      onClick={() => (reach === "locked" && m.way.kind === "buyer" ? void ui.unlock({ entity: "contact", id: m.way.personId, field: "email" }) : setNote(true))}
     >
       <Ic n={noEmail.label === "Copy your note" ? "copy" : "search"} />
       {noEmail.label}
     </button>
   ) : drafts ? (
-    <button type="button" className="m-btn m-btn-primary" data-review-note onClick={() => ((used.current = false), setNote(true))}>
+    <button type="button" className="m-btn m-btn-primary" data-review-note onClick={() => setNote(true)}>
       <Ic n="send" />
       Review your note
     </button>
@@ -354,10 +323,7 @@ export function FirstMove({ lead, loading, failed = null, first, done, onWire, w
           me={me}
           onClose={() => {
             setNote(false);
-            if (used.current) void log("sent", m);
-            used.current = false;
           }}
-          onUsed={() => (used.current = true)}
           sendAs={{
             effect: { type: "move", id: m.id, op: "sent", ...moveSent(m), channel: m.do === "intro" ? "intro" : "email" },
             kind: "move",
@@ -367,10 +333,9 @@ export function FirstMove({ lead, loading, failed = null, first, done, onWire, w
               void loadPipeline(true);
             },
           }}
-          onSent={(channel) => {
-            used.current = false;
+          onSent={(channel, help) => {
             setNote(false);
-            void log("sent", channel === "merlin" ? { ...m, do: "holderMessage" } : m);
+            void log("sent", channel === "merlin" ? { ...m, do: "holderMessage" } : m, help);
           }}
           onClaude={() => {
             setNote(false);
@@ -448,13 +413,16 @@ export function DealMoves({ moves, pipe }: { moves: DealMove[]; pipe: PipelineVi
  * per deal and move (pipeline.hideLate): a new next move shows again. Undo puts them back. Review all opens Pipeline
  * filtered to Late.
  */
-export function LateMoves({ late, today, pipe }: { late: readonly PipelineRec[]; today: string; pipe: PipelineView | null }) {
+export function LateMoves({ late, total = late.length, today, pipe }: { late: readonly PipelineRec[]; /** Every late deal, the ones hidden here too: Pipeline's late count (isLate). */ total?: number; today: string; pipe: PipelineView | null }) {
   const c = useApp();
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   if (!late.length) return null;
-  const { shown, more } = lateRows(late, LATE_MOVES_MAX);
+  // The headline says every late follow-up, the count Pipeline's cards show; the rows hidden here read "and N more".
+  const { shown } = lateRows(late, LATE_MOVES_MAX);
+  const all = Math.max(total, late.length);
+  const more = all - shown.length;
   const run = async (key: string, a: Parameters<typeof pipelineAct>[0], undo?: string[]) => {
     if (busy) return;
     setBusy(key);
@@ -466,10 +434,10 @@ export function LateMoves({ late, today, pipe }: { late: readonly PipelineRec[];
   const followUp = (r: PipelineRec) => (pipe?.due.some((x) => x.id === r.id) ? setOpen(r.id) : (setDealFocus(r.id), c.openPage("pipeline")));
   const rec = open ? late.find((x) => x.id === open) ?? null : null;
   return (
-    <section className="m-panel m-tabbed h-deals h-late" aria-labelledby="h-late" data-late-moves data-late-count={late.length}>
+    <section className="m-panel m-tabbed h-deals h-late" aria-labelledby="h-late" data-late-moves data-late-count={all}>
       <p className="m-eyebrow tab">Late</p>
       <h2 className="m-h3" id="h-late">
-        {lateHeadline(late.length)}
+        {lateHeadline(all)}
       </h2>
       <ul className="moves">
         {shown.map((r) => {
@@ -522,7 +490,7 @@ export function LateMoves({ late, today, pipe }: { late: readonly PipelineRec[];
       ) : null}
       <div className="hl-foot">
         <button type="button" className="m-btn m-btn-secondary m-btn-sm" data-late-act="review" onClick={() => (setPipelineFilter("late"), c.openPage("pipeline"))}>
-          {lateReviewLabel(late.length)}
+          {lateReviewLabel(all)}
         </button>
         <button type="button" className="hl-open" data-late-act="clear" disabled={busy !== null} onClick={() => void run("all", { type: "pipeline.hideLate", ids: late.map((r) => r.id) }, late.map((r) => r.id))}>
           Clear all

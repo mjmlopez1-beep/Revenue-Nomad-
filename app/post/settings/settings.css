@@ -450,6 +450,12 @@
   gap: 6px;
   cursor: pointer;
 }
+/* A thumb's size on a phone (docs/QUALITY-BAR.md). */
+@media (max-width: 767px) {
+  .st-chip {
+    min-height: 44px;
+  }
+}
 .st-chip.on {
   border-color: var(--pine);
   background: #e7ede8;

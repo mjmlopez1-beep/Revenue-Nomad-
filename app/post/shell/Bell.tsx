@@ -21,6 +21,8 @@ import type { CloseInboxView } from "@/lib/close/types";
 import type { InboxView } from "@/lib/inbox";
 import { errorText, timeAgo, useToast } from "../../ui/shared";
 import { openItem } from "../Activity";
+import { openConversation } from "../messages/data";
+import { setDealFocus } from "../ui3/dealFocus";
 import { Anchored, UiCtx } from "../ui";
 import { plural } from "../hooks";
 import "./shell.css";
@@ -85,6 +87,8 @@ export interface BellLine {
   go: () => void;
   /** A proposal notification: marked read on the server when opened. */
   inbox?: boolean;
+  /** A reply, a meeting or an introducer's answer: its one button. These lines come first. */
+  act?: string;
   /** A workflow's run waiting for the member's yes (lib/workflows). */
   ask?: { run: string; credits: number };
 }
@@ -230,8 +234,12 @@ export function Bell({
       sub: [timeAgo(x.at), x.sub].filter(Boolean).join(" · "),
       fresh: !x.read,
       ...(x.ask && !x.ask.answer ? { ask: { run: x.ask.run, credits: x.ask.credits } } : {}),
+      ...(x.deal && x.act ? { act: x.act } : {}),
       go: () => {
         if (!x.read) readMine([x.id]);
+        // A reply, a meeting or an answer opens its own deal, or the conversation.
+        if (x.conversation && ui) return openConversation(ui.openPage as never, x.conversation);
+        if (x.deal && ui) return setDealFocus(x.deal), ui.openPage("pipeline" as never);
         goHref(x.href, ui as never, go);
       },
     });
@@ -250,6 +258,11 @@ export function Bell({
       },
     });
   lines.push(...dated.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 20));
+  // Someone waits on the member: a new reply, meeting or answer is above everything else.
+  const first = (l: BellLine) => (l.act && l.fresh ? 0 : 1);
+  lines.sort((a, b) => first(a) - first(b));
+  // One strong button in the bell: the first of them.
+  const firstAct = lines.find((l) => l.act)?.id ?? null;
   const nNow = lines.filter((l) => l.fresh).length;
   // One number, worked out once the table and both inboxes are in; until then the one last shown (or none).
   const settled = ready && vIn && mineIn;
@@ -313,6 +326,13 @@ export function Bell({
                       {l.sub && <span className="ws-bell-sub">{l.sub}</span>}
                     </span>
                   </button>
+                  {l.act && (
+                    <span className="ws-bell-ask">
+                      <button type="button" className={`btn btn-sm ${l.id === firstAct ? "btn-pine" : "btn-outline"}`} data-bell-act onClick={() => (close(), l.go())}>
+                        {l.act}
+                      </button>
+                    </span>
+                  )}
                   {l.ask && (
                     <span className="ws-bell-ask">
                       <button

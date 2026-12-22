@@ -130,19 +130,20 @@ check("the map's count is warm routes only, and none says nothing", /wayCount\(s
 check("a cold note is drawn as no tie (dotted), never the solid green of a relationship", /rm-line\.cold/.test(src("app/post/ui3/relmap.css")) && /data-rm-line=\{cold \? "none"/.test(rm));
 
 /* ---------- 4. warm first ---------- */
-console.log("\n4. A fractional who worked there leads a cold note");
-const joshua = [{ first: "Joshua" }];
-check("lead: a warm route, then a named fractional, then a cold note, then one not named", M.wayLeadOf({ routes: [intro, cold], holders: joshua }) === "route" && M.wayLeadOf({ routes: [cold], holders: joshua }) === "holder" && M.wayLeadOf({ routes: [cold], holders: [{ first: null }] }) === "cold" && M.wayLeadOf({ routes: [], holders: [{ first: null }] }) === "holder" && M.wayLeadOf({ routes: [], holders: [] }) === "none" && M.wayLeadOf({ routes: [], holders: [], hidden: true }) === "locked");
+console.log("\n4. A fractional who works there now leads a note to who decides; one who left never does (owner audit, Dec 22, 2026)");
+const joshua = [{ first: "Joshua", now: true }];
+const left = [{ first: "Joshua" }];
+check("lead: a warm route, then a fractional there now by name, then a cold note, then one who left or is not named", M.wayLeadOf({ routes: [cold], holders: left }) === "cold" && M.wayLeadOf({ routes: [], holders: left }) === "holder" && M.wayLeadOf({ routes: [intro, cold], holders: joshua }) === "route" && M.wayLeadOf({ routes: [cold], holders: joshua }) === "holder" && M.wayLeadOf({ routes: [cold], holders: [{ first: null }] }) === "cold" && M.wayLeadOf({ routes: [], holders: [{ first: null }] }) === "holder" && M.wayLeadOf({ routes: [], holders: [] }) === "none" && M.wayLeadOf({ routes: [], holders: [], hidden: true }) === "locked");
 const warmHead = M.wayHead({ routes: [cold], holders: joshua });
 check('the warm case\'s headline names who: "Joshua is your warm way in"', warmHead === "Joshua is your warm way in", warmHead);
-check("two named: counted, never a bare them", M.wayHead({ routes: [cold], holders: [{ first: "Joshua" }, { first: "Mara" }], numWord: (n) => String(n) }) === "2 fractionals who worked there know the way in");
+check("two named: counted, never a bare them", M.wayHead({ routes: [cold], holders: [{ first: "Joshua", now: true }, { first: "Mara", now: true }], numWord: (n) => String(n) }) === "2 fractionals who worked there know the way in");
 check("a warm route keeps its headline", M.wayHead({ routes: [intro, cold], holders: joshua }) === "One introduction gets you in");
-check("the one decision (lib/wayIn.ts): a named seat holder before who decides, a locked one after", W.wayInKind({ buyer: true, holder: true, warmHolder: true }) === "holder" && W.wayInKind({ buyer: true, holder: true }) === "buyer" && W.wayInKind({ know: true, warmHolder: true }) === "know" && W.wayInKind({ intro: true, warmHolder: true }) === "intro");
-check("the company page's evidence: a named holder leads a cold note to who decides", OV.wayOfRoute(cold, { name: "Joshua Quillqa", member: false }, null).kind === "holder" && OV.wayOfRoute(cold, null, null).kind === "buyer" && OV.wayOfRoute(intro, { name: "Joshua Quillqa" }, null).kind === "intro");
+check("the one decision (lib/wayIn.ts): a fractional there now before who decides, one who left or is locked after", W.wayInKind({ buyer: true, holder: true, thereNow: true }) === "holder" && W.wayInKind({ buyer: true, holder: true }) === "buyer" && W.wayInKind({ know: true, thereNow: true }) === "know" && W.wayInKind({ intro: true, thereNow: true }) === "intro");
+check("the company page's evidence: a holder there now leads a cold note to who decides, one who left does not", OV.wayOfRoute(cold, { name: "Joshua Quillqa", member: false, now: true }, null).kind === "holder" && OV.wayOfRoute(cold, { name: "Joshua Quillqa" }, null).kind === "buyer" && OV.wayOfRoute(cold, null, null).kind === "buyer" && OV.wayOfRoute(intro, { name: "Joshua Quillqa" }, null).kind === "intro");
 check("the company page's summary reads the same decision", CI.companyWayKind({ between: 0, src: "direct" }, 1, true) === "holder" && CI.companyWayKind({ between: 0, src: "direct" }, 1, false) === "buyer");
 const wayin = src("app/post/ui3/WayIn.tsx");
 const company = src("app/post/ui3/Company.tsx");
-check("the company page draws the card from WayIn.tsx, with the named-holder decision", /<WayInCard/.test(company) && /companyWayKind\(best, sways\.length, sways\.some\(\(w\) => !!w\.s\.name\)\)/.test(company));
+check("the company page draws the card from WayIn.tsx, with the there-now decision", /<WayInCard/.test(company) && /companyWayKind\(best, sways\.length, sways\.some\(\(w\) => !!w\.s\.name && w\.s\.active\)\)/.test(company));
 check("the card: the map gets warm routes only; the cold note is its own row after the warm ways", /<RelMap routes=\{warm\}/.test(wayin) && /lead === "holder" \? \([\s\S]{0,600}<SeatWayList[\s\S]{0,600}<ColdRow[^>]*lead=\{false\}/.test(wayin));
 check("Full path only when there is a path to show", /lead === "route" && \(\s*<button[^>]*onClick=\{onFull\}/.test(wayin));
 check("buttons say 2 to 4 words", [...wayin.matchAll(/<button[^>]*>\s*(?:<Ic[^>]*\/>\s*)?([A-Z][^<{]*?)\s*(?:<Ic[^>]*\/>\s*)?<\/button>/g)].every((m) => words(m[1]) >= 2 && words(m[1]) <= 4), [...wayin.matchAll(/<button[^>]*>\s*(?:<Ic[^>]*\/>\s*)?([A-Z][^<{]*?)\s*(?:<Ic[^>]*\/>\s*)?<\/button>/g)].map((m) => m[1]));

@@ -63,9 +63,9 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
   const tplRef = useRef<HTMLDivElement>(null);
   const sureRef = useRef<HTMLDivElement>(null);
   useLayer(topRef, { on: more || readyOpen, id: more ? "more" : "ready", onEscape: () => (setMore(false), setReadyOpen(false)), tab: "free" });
-  useLayer(presentRef, { on: present, onEscape: () => setPresent(false), tab: "trap" });
-  useLayer(tplRef, { on: tplName !== null, onEscape: () => setTplName(null), tab: "trap", first: (root) => root.querySelector<HTMLElement>("input") });
-  useLayer(sureRef, { on: !!sure, onEscape: () => setSure(null), tab: "trap", first: (root) => root.querySelector<HTMLElement>(".ps-btn.solid") });
+  useLayer(presentRef, { back: false, on: present, onEscape: () => setPresent(false), tab: "trap" });
+  useLayer(tplRef, { back: false, on: tplName !== null, onEscape: () => setTplName(null), tab: "trap", first: (root) => root.querySelector<HTMLElement>("input") });
+  useLayer(sureRef, { back: false, on: !!sure, onEscape: () => setSure(null), tab: "trap", first: (root) => root.querySelector<HTMLElement>(".ps-btn.solid") });
   useEffect(() => {
     if (!more && !readyOpen) return;
     const off = (e: MouseEvent) => !(e.target as HTMLElement).closest(".pe-topmenu, .pe-top") && (setMore(false), setReadyOpen(false));

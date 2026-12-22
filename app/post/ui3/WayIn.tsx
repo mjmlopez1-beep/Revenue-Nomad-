@@ -64,7 +64,7 @@ export interface WayInCardProps {
 
 export function WayInCard({ i, companyId, company, routes, way, waiting, sel, onSel, sways, steps, report, fn, onDraft, onAsk, onFull, onRecord, readPath, readTitle }: WayInCardProps) {
   const hidden = !!i.c.hidden;
-  const holders = sways.map((w) => ({ first: w.s.name ? w.s.name.trim().split(/\s+/)[0] : null }));
+  const holders = sways.map((w) => ({ first: w.s.name ? w.s.name.trim().split(/\s+/)[0] : null, now: w.s.active }));
   const warm = warmRoutesOf(routes);
   const cold = routes.find(isColdRoute) ?? null;
   const lead = wayLeadOf({ routes, holders, hidden });

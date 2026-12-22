@@ -88,3 +88,5 @@
 .ui3 .mkt-chip.on { background: #14302a; border-color: #14302a; color: #fff; }
 .ui3 .mkt-chip small { margin-left: 6px; opacity: 0.75; font-variant-numeric: tabular-nums; }
 @media (max-width: 520px) { .ui3 .mkt { padding: 20px 18px; } .ui3 .mkt-num { width: 64px; font-size: var(--m-fs-20); } }
+/* Your market while the table or the day is on its way: the rows' shape, never a zero (Market.tsx). */
+.mkt-r.mkt-wait { cursor: default; }

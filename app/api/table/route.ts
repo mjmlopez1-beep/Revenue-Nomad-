@@ -678,6 +678,16 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     const p = await pipelineViewFor(token);
     return p ? sendJson(req, p) : err("You're signed out. Sign in again to see your pipeline.", 401);
   }
+  // The one company record (lib/company/records.ts): status, reason, way in and next step, for the companies a page draws.
+  const record = req.nextUrl.searchParams.get("record");
+  if (record !== null) {
+    if (!token) return err("You're signed out. Sign in again to see this company.", 401);
+    const ids = record.split(",").map((x) => x.trim()).filter((x) => /^[A-Za-z0-9_-]{1,80}$/.test(x)).slice(0, 50);
+    const tz = req.nextUrl.searchParams.get("tz");
+    const { companyRecords } = await import("@/lib/company/records");
+    const m = await companyRecords(token, ids, { tz: tz && /^[A-Za-z0-9_+\-/]{1,64}$/.test(tz) ? tz : null });
+    return sendJson(req, { records: [...m.values()] }, { "cache-control": "no-store" });
+  }
   if (req.nextUrl.searchParams.get("partners") !== null) {
     const p = await partnersView(token);
     return p ? sendJson(req, p) : err("You're signed out. Sign in again to see your referral partners.", 401);

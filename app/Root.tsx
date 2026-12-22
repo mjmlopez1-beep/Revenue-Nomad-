@@ -34,6 +34,7 @@ import { keepBeta } from "./landing/beta";
 import { sentFromUrl } from "@/lib/sentWith";
 import { keepSent } from "./landing/sent";
 import { Problem } from "./ui/Problem";
+import { claimTab, leaveSignedOut } from "./ui/whoseTab";
 import { Loading } from "./post/states";
 import { addressWait } from "./post/boneOf";
 import type { RootLook, RootStart } from "@/lib/rootStart";
@@ -569,6 +570,8 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
     if (firstScreen) {
       // With the app's code, so it draws the moment the answer is set (not behind the dynamic wrapper's loading frame).
       const [f] = await Promise.all([firstScreen.catch(() => null), tradingPostNow ?? loadTradingPost()]);
+      // Another member than the one this page is, or whose things are in this browser: it loads again, and nothing is drawn.
+      if (f?.view.me && !claimTab(f.view.me.id)) return new Promise<void>(() => {});
       if (f?.view.me && g === gen.current && !loaded.current) {
         loaded.current = true;
         writeHint(true);
@@ -647,6 +650,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
       }
       return;
     }
+    if (!claimTab(r.view.me?.id ?? null)) return new Promise<void>(() => {});
     toldBusy.current = false;
     loaded.current = true;
     lastLoad.current = Date.now();
@@ -727,6 +731,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
    */
   const joined = useCallback(
     async (me?: Me) => {
+      if (me && !claimTab(me.id)) return;
       if (!me || me.onboarded) return refresh();
       if (!onboardingNow) onboardingNow = (await import("./onboard/Onboarding").catch(() => null))?.default ?? null;
       waitingView.current = true;
@@ -907,13 +912,13 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
   );
 
   const signOut = useCallback(async () => {
-    await post({ signOut: true });
-    // The app's place (?c=, ?p= and the rest) is the member's. The landing page starts clean.
-    try {
-      window.history.replaceState(null, "", window.location.pathname);
-    } catch {}
-    await refresh();
-  }, [refresh]);
+    const r = await post({ signOut: true });
+    // Not signed out (a dropped connection): say so, never a front page that looks signed out.
+    if (r.error) return toast(r.error, true);
+    // The page loads again at the front page: what it held in memory is the member's, and so is its address.
+    writeHint(false);
+    leaveSignedOut();
+  }, [toast]);
 
   /** Skipped onboarding ("Skip to the table"): the app opens on the table, even with seats on file. */
   const skipped = useRef(false);

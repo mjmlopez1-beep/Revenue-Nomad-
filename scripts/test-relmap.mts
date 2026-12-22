@@ -162,7 +162,7 @@ check("it is wired to the warm note drafter (personNote, the same as lib/warmNot
 check("with nobody of the member's own to write to: the route's own drafted ask (onAsk), or the decider's note", /onAsk\(route\)/.test(rm) && /<PersonDraftSheet r=\{\{ companyId, label: tgt\.label/.test(rm));
 check("nothing is sent from the map: no fetch, no post, every button opens a draft", !/\bfetch\(|wayPost|pipelineAct|markAsSent/.test(rm));
 const pc = src("app/post/ui3/PersonCard.tsx");
-check("the note sheet logs an intro ask as one in the pipeline", /intro = false \}: \{/.test(pc) && /from: "network", intro, channel: "email"/.test(pc));
+check("the note sheet logs an intro ask as one in the pipeline", /intro = false, onMaybe \}: \{/.test(pc) && /from: "network", intro, channel: "email"/.test(pc));
 
 /* ---------- 5. other people, search, requests ---------- */
 console.log("\nother people, who do you want to reach, requests");

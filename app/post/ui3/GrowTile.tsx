@@ -56,6 +56,9 @@ export function GrowTile({ preload }: { preload?: Tile }) {
     );
   const k = t.card;
   const faces = k.faces;
+  // Nothing to show is no card (owner, Dec 21, 2026): no fractional, no target with a warm path and no one to invite, so
+  // no "No fractionals in your sources yet". The path's network step asks for the network instead.
+  if (!faces.length && !k.targets.length && !k.invite && !t.counts.fractionals) return null;
   return (
     <section className="m-panel m-tabbed gt" aria-labelledby="gt-h" data-grow-tile data-paths={t.counts.paths}>
       <p className="m-eyebrow tab" id="gt-tab">
