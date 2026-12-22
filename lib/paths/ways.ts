@@ -1444,8 +1444,14 @@ export const WAY_BLIND: ReadonlySet<string> = new Set([
   "starterJob", "claimPilot", "sentLinks", "myTemplates", "memberSignatures", "n", "at", "firstAt", "hist", "rises", "jobRuns", "spend",
 ]);
 export const WARM_BLIND: ReadonlySet<string> = new Set([...WAY_BLIND, "follows"]);
-useFoundBlind(WARM_BLIND);
-useLayersBlind(WARM_BLIND);
+/**
+ * Who a member can reach, and their warm paths in layers, read no plan, and of the member's deals only which are won or their own (index.ts
+ * wonKey, layers.ts dealsKey, asked beside this; a way in reads both: its page shows the plan):
+ * Add to targets, a stage moved or a note sent on Home keeps them for the read that follows. scripts/test-fresh.mts reads what they read.
+ */
+export const FOUND_BLIND: ReadonlySet<string> = new Set([...WARM_BLIND, "pipeline", "routes", "routeStats"]);
+useFoundBlind(FOUND_BLIND);
+useLayersBlind(FOUND_BLIND);
 useFactsBlind(WARM_BLIND);
 // Crystal Ball days read none of these either (scripts/test-crystal-carry.mts).
 useRadarBlind(WARM_BLIND);

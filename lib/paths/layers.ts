@@ -26,7 +26,7 @@ import { passesFresh } from "../radar/signals";
 import { noOf, Room } from "../room";
 import { carriedAcross, committedVersion } from "../table";
 import { tableInternals as T, type Member, type Seed, type State } from "../table";
-import { foundFor, hasSources } from "./index";
+import { foundFor, hasSources, wonKey } from "./index";
 import { linksOf, type Links } from "./links";
 import { NO_LAYERS, lockedMatchesHidden, type WarmLayer, type WarmLayerCounts } from "./types";
 
@@ -151,7 +151,7 @@ export function sightFromOf(s: State, links: Links): string[] {
  * its picks has a warm path; worked out again after anyone's save it was 45 ms of each (2026-12-22).
  * scripts/test-fresh.mts checks a carried answer is the one worked out anew.
  */
-const layersCarry = new Room<{ ver: number; seed: number; at: number; v: WarmLayers }>("warm paths by layer", 1000, 12);
+const layersCarry = new Room<{ ver: number; seed: number; at: number; v: WarmLayers; deals: string }>("warm paths by layer", 1000, 12);
 let layersBlind: ReadonlySet<string> | null = null;
 export function useLayersBlind(blind: ReadonlySet<string>): void {
   layersBlind = blind;
@@ -164,7 +164,7 @@ export function warmLayersKept(seed: Seed, s: State, m: Member, nowMs: number): 
   const hit = memo.get(s)?.get(day);
   if (hit) return hit;
   const was = layersBlind && committedVersion(s) !== null ? layersCarry.get(carryKey(day)) : undefined;
-  if (!was || was.seed !== noOf(seed) || nowMs - was.at >= SIGHT_TTL_MS || nowMs < was.at || !carriedAcross(was.ver, s, layersBlind!, { came: true })) return null;
+  if (!was || was.seed !== noOf(seed) || nowMs - was.at >= SIGHT_TTL_MS || nowMs < was.at || !carriedAcross(was.ver, s, layersBlind!, { came: true }) || was.deals !== dealsKey(seed, s, m)) return null;
   layersCarried++;
   let per = memo.get(s);
   if (!per) memo.set(s, (per = new Room(null, 500, 8)));
@@ -173,6 +173,8 @@ export function warmLayersKept(seed: Seed, s: State, m: Member, nowMs: number): 
 }
 /** A member with no source of their own and no connection on Merlin has no warm path to anyone. */
 export const noWarmPath = (seed: Seed, s: State, m: Member): boolean => !hasSources(s, m.id) && !linksOf(seed, s, m).size;
+/** All the layers take from a member's deals: the companies they won (wonKey) and the ones that are their own, left out of every layer. */
+const dealsKey = (seed: Seed, s: State, m: Member): string => `${wonKey(s, m.id)}|${[...T.memberOwnCompanyIds(seed, s, m.id)].sort().join()}`;
 const carryKey = (day: string) => `${day}:${lockedMatchesHidden() ? "h" : "s"}:${networkOn() ? "g" : "-"}`;
 
 /** The member's warm paths in layers, once per state and day (a partial answer is not kept). */
@@ -269,7 +271,7 @@ export function warmLayersOf(seed: Seed, s: State, m: Member, nowMs = Date.now()
     per.set(mk, out);
     const ver = committedVersion(s);
     // Read from a Crystal Ball pass from before (lib/radar/signals.ts passesFresh): never carried on.
-    if (ver !== null && passesFresh(s)) layersCarry.set(carryKey(mk), { ver, seed: noOf(seed), at: nowMs, v: out });
+    if (ver !== null && passesFresh(s)) layersCarry.set(carryKey(mk), { ver, seed: noOf(seed), at: nowMs, v: out, deals: dealsKey(seed, s, m) });
   }
   return out;
 }

@@ -17,7 +17,7 @@ import { peopleMovesEnabled } from "../people/moves";
 import { ownTitle } from "../memberName";
 import { NearMemo } from "../nearMemo";
 import { Room } from "../room";
-import { ActionError, carriedAcross, committedVersion, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { ActionError, carriedAcross, committedVersion, loadSeed, loadState, memberByToken, tableInternals as T, wonCompanyIds, type Member, type Seed, type State } from "../table";
 import { companiesOf, selfTest } from "../google";
 import { ownSeatTest } from "../google/odds";
 import { googleConfigured } from "../google/config";
@@ -523,7 +523,7 @@ const found = new NearMemo<State, Found>(FOUND_KEPT);
  * (FOUND_BLIND, as Warm paths are carried: lib/paths/ways.ts WARM_BLIND). scripts/test-fresh.mts checks foundFor reads
  * none of these and that a carried answer is the one worked out anew.
  */
-const foundCarry = new Map<string, { seed: Seed; ver: number; hit: Found; /** The state it was built on, which it holds. */ on: State }>();
+const foundCarry = new Map<string, { seed: Seed; ver: number; hit: Found; /** The state it was built on, which it holds. */ on: State; won: string }>();
 /** Carried answers that hold the state they were built on (a Found, lib/paths/ways.ts Cx), at most. */
 export const CARRY_PINNED = 8;
 /**
@@ -574,6 +574,9 @@ function meOf(seed: Seed, s: State, m: Member, nowMs: number): Me {
   };
 }
 
+/** Of a member's deals, what they can reach depends on one thing: the companies they won, which stay open to them (lib/table.ts wonCompanyIds). */
+export const wonKey = (s: State, memberId: string): string => [...wonCompanyIds(s, memberId)].sort().join();
+
 /** The member's ways in, once per state and day. */
 export function foundFor(seed: Seed, s: State, m: Member, nowMs: number): Found {
   // Google's part comes and goes with Your network (RN_GOOGLE): the answer is kept per switch too.
@@ -582,7 +585,7 @@ export function foundFor(seed: Seed, s: State, m: Member, nowMs: number): Found 
   let hit = found.get(s, k);
   if (!hit) {
     const was = foundCarry.get(k);
-    if (was && foundBlind && was.seed === seed && carriedAcross(was.ver, s, foundBlind, { came: true })) {
+    if (was && foundBlind && was.seed === seed && carriedAcross(was.ver, s, foundBlind, { came: true }) && was.won === wonKey(s, m.id)) {
       foundCarried++;
       // Not written into this state's own memo: it holds the state it was built on. Asked for last, dropped last.
       foundCarry.delete(k);
@@ -624,7 +627,7 @@ export function foundFor(seed: Seed, s: State, m: Member, nowMs: number): Found 
     found.set(s, k, hit);
     if (ver !== null) {
       foundCarry.delete(k);
-      foundCarry.set(k, { seed, ver, hit, on: s });
+      foundCarry.set(k, { seed, ver, hit, on: s, won: wonKey(s, m.id) });
       // A Found holds the state it was worked out on (its `me`): only the last few members' are carried (lib/paths/ways.ts CARRY_PINNED).
       dropPinned(foundCarry, (x) => x.on);
     }
