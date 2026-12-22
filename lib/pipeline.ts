@@ -45,8 +45,9 @@
  *
  * Private: State.pipeline[memberId] is that member's alone. Never in another member's view, the
  * shared table, the export or anyone else's connector. A person from the member's own Google
- * account may be named on the member's own screens (as their moves name them) and nowhere else:
- * the connector and whoWords(..., "merlin") leave those names out. Admins see counts and sums only
+ * account may be named on the member's own screens (as their moves name them) and in Merlin's scheduled
+ * emails to that member alone while Google is connected (owner, Dec 22, 2026; Privacy 1.8,
+ * lib/inviteMonthly.ts), and nowhere else: never Slack, a webhook, a log or another member. The connector and whoWords(..., "merlin") leave those names out. Admins see counts and sums only
  * (outcomeStats), never a name, a company or a note. When the member's Google data is deleted
  * (lib/google), forgetGoogle takes out what came from it: Google-only entries, and the names,
  * titles and Gmail and calendar details on the rest.
@@ -134,7 +135,7 @@ export const NEVER_AGAIN_STAGES: readonly Stage[] = ["lost", "notnow"];
 /**
  * Who it went to. `role` is a title ("CEO"), `name` the name the member saw when they wrote (their
  * own network, a seat holder they can see, a member). `google`: the person came from the member's
- * Google account, so their name never leaves the member's own screens. `seatId` (internal) when a
+ * Google account, so their name is on the member's own screens and in Merlin's scheduled emails to them, nowhere else. `seatId` (internal) when a
  * seat on file is who it went to, `memberId` when a member is.
  */
 export interface PipelineTo {
@@ -1432,10 +1433,10 @@ const theRole = (role: string) => (/^(the|a|an)\s/i.test(role) ? role : `the ${r
 /**
  * Who it went to, in words. `names`: "all" (the member's own screens), or "merlin" (a name from
  * Merlin's own records, never one from the member's Google account: the connector, and anything
- * that leaves the app).
+ * that leaves the app, but Merlin's scheduled emails to the member alone).
  */
 export function whoWords(to: PipelineTo, channel: Channel, names: "all" | "merlin" = "all"): string {
-  // Someone from the member's Google account stays on the member's own screens: no name or title elsewhere.
+  // Someone from the member's Google account: no name or title in the connector, Slack, webhooks or logs.
   if (names === "merlin" && to.google) return "the person you know there";
   const nameOk = !!to.name && (names === "all" || !to.google);
   if (nameOk) return firstOf(to.name!);

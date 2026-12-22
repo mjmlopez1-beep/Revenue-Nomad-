@@ -186,7 +186,7 @@ export function Notifications({ view, onIntegrations }: { view: View; onIntegrat
                 <Switch id="nt-peer" on={peerEmail} onChange={(on) => void save("peerEmail", on)} />
               </Row>
               {me.inviteMonthly !== undefined && (
-                <Row id="nt-toinvite" title="Fractionals to invite, once a month" desc={peerEmail ? "Fractionals you know who aren't on Merlin yet. Nothing is sent to them." : "Off with your peer emails. Turn on From your peers first."}>
+                <Row id="nt-toinvite" title="Fractionals to invite, once a month" desc={peerEmail ? "Fractionals you know who aren't on Merlin yet. It can name people from your contacts." : "Off with your peer emails. Turn on From your peers first."}>
                   {peerEmail ? <Switch id="nt-toinvite" on={inviteMonthly} onChange={(on) => void save("inviteMonthly", on)} /> : <span className="nt-row-d">Off</span>}
                 </Row>
               )}

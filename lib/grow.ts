@@ -393,7 +393,7 @@ function stampOf(s: State, id: string): string {
 const candId = (memberId: string, key: string) => createHash("sha256").update(`rn-grow-cand:${memberId}:${key}`).digest("base64url").slice(0, 16);
 
 /** A candidate as the server keeps them: the address (the member's own, else none) and their record key stay here. */
-export type HeldCandidate = Candidate & { email: string | null; key: string; slug: string | null; file: Merged["file"] };
+export type HeldCandidate = Candidate & { email: string | null; key: string; slug: string | null; file: Merged["file"]; saved: Merged["saved"] };
 
 /**
  * Whether any member invited this person in the last REINVITE_DAYS (or an older invite is still open). The member's own
@@ -464,7 +464,7 @@ export async function candidatesOf(
   });
   // Members found in their sources are offered as "On Merlin, connect" (mined.members), counted with the fractionals they know.
   const found = merged.filter((m) => !m.member).length + mined.members.length;
-  return { list: r.people.map((c) => ({ ...c, email: byId.get(c.id)?.email ?? null, key: byId.get(c.id)?.key ?? c.id, slug: byId.get(c.id)?.slug ?? null, file: byId.get(c.id)?.file ?? null })), found, skipped: r.skipped, members: mined.members, have: mined.have };
+  return { list: r.people.map((c) => ({ ...c, email: byId.get(c.id)?.email ?? null, key: byId.get(c.id)?.key ?? c.id, slug: byId.get(c.id)?.slug ?? null, file: byId.get(c.id)?.file ?? null, saved: byId.get(c.id)?.saved ?? null })), found, skipped: r.skipped, members: mined.members, have: mined.have };
 }
 
 /** GET ?grow=known: Invite the fractionals you know. */
@@ -505,7 +505,7 @@ export async function knownInvite(token: string | null, nowMs = Date.now(), q: {
   const people = [...ahead, ...c.list.filter((x) => !ahead.includes(x))]
     .filter((x) => matchesQuery(x, x.email, text))
     .slice(0, limit)
-    .map(({ email: _e, key: _k, slug: _s, file: _f, ...x }) => x); // eslint-disable-line @typescript-eslint/no-unused-vars
+    .map(({ email: _e, key: _k, slug: _s, file: _f, saved: _v, ...x }) => x); // eslint-disable-line @typescript-eslint/no-unused-vars
   const room = Math.max(0, MANY_DAILY - madeToday(s.grow?.invites ?? [], me.id, "contacts", nowMs));
   if (q.monthly) await monthlyOpened(me.id, s, nowMs);
   const members = text ? c.members.filter((m) => matchesQuery({ name: m.name, title: m.title, why: [] }, null, text)) : c.members;

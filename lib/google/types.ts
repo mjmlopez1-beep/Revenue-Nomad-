@@ -27,7 +27,8 @@
  * member didn't connect again (lib/google forgetIn, expireRevoked).
  *
  * Google API Services User Data Policy, Limited Use: this data is used only to show this member
- * their own network inside Merlin. It is never shown to another member or an admin, never added to
+ * their own network: inside Merlin, and in Merlin's scheduled emails to this member alone (their own
+ * saved contacts by name, never an address; owner, Dec 22, 2026). It is never shown to another member or an admin, never added to
  * shared counts or the radar's model, and never used to train anything.
  */
 
@@ -182,6 +183,9 @@ export type NotRelWhy = (typeof NOT_REL)[number];
 export const NOT_REL_WORDS: Record<NotRelWhy, string> = { vendor: "A vendor selling to me", recruiter: "A recruiter", oneoff: "A one-off meeting", own: "My own firm", other: "Not a relationship" };
 /** What Merlin sets aside by itself: someone selling to the member, a recruiter, an investor (who goes to People who can introduce you). */
 export type SetKind = "vendor" | "recruiter" | "investor";
+
+/** Google is connected now with the member's contacts read: what an email to them may name comes from there. Removed at Google, or disconnected: no. */
+export const contactsConnected = (net: MemberNetwork | undefined): boolean => networkOn() && !!net?.google && net.google.status !== "reconnect" && !net.google.goneAt && !!net.con;
 
 /** State.network: member id -> their network. Nobody else's view ever reads another member's entry. */
 export type NetworkState = Record<string, MemberNetwork>;

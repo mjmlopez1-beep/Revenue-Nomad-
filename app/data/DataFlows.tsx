@@ -53,7 +53,7 @@ const SERVICES: Service[] = [
   },
   {
     who: "Resend (email)",
-    gets: "Each email Merlin sends: the address, the subject and the text. Sign-in links and codes, a note that a member wrote to you with the first 200 characters of their message, a lead or a team-up a fellow fractional sent you through Peers with their note, the weekly email, Crystal Ball emails, plan notices, proposals and their reminders to the person who signs, and proposal alerts to the member who sent it.",
+    gets: "Each email Merlin sends: the address, the subject and the text. Sign-in links and codes, a note that a member wrote to you with the first 200 characters of their message, a lead or a team-up a fellow fractional sent you through Peers with their note, the weekly email, Crystal Ball emails, plan notices, proposals and their reminders to the person who signs, and proposal alerts to the member who sent it. Including names from your own contacts, in emails sent only to you.",
     why: "Sending Merlin's email.",
   },
   {
@@ -142,7 +142,8 @@ export function DataFlows({ send = false }: { /** Approve and send is on (lib/se
             <p className="cl-p">No. Text Merlin sends to Anthropic&apos;s API for a draft is not used to train its models, and Merlin sends nothing to any other model provider.</p>
             <p className="cl-p">
               Google user data is used under the Google API Services User Data Policy, including its Limited Use requirements. It is never sold, never used for ads and
-              never used to train AI models. It is used only to show a member their own network, and is never shown to another member or an admin. Merlin never reads
+              never used to train AI models. It is used only to show a member their own network, on Merlin and in Merlin&apos;s emails to that member alone, and is
+              never shown to another member or an admin. Merlin never reads
               an email&apos;s text or subject, or a meeting&apos;s title.
             </p>
           </section>
@@ -305,7 +306,7 @@ export function DataFlows({ send = false }: { /** Approve and send is on (lib/se
             </p>
             <p className="cl-p">
               Nothing is ever sent to a client or a contact: a note is a draft in Messages, for you to copy. A run&apos;s line describes a company you
-              haven&apos;t opened, never names it, and never names someone in California. A name from your Google account stays on your own screens. Only you
+              haven&apos;t opened, never names it, and never names someone in California. In a workflow, a name from your Google account stays on your own screens. Only you
               see your workflows and their runs; Revenue Nomad&apos;s copy for admins keeps the workflows themselves and none of their runs or drafts. They are
               deleted with your personal data when you close your account.
             </p>

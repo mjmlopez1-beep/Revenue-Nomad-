@@ -331,7 +331,7 @@ export function alertGroups(x: Inputs): Group[] {
     watch: "Your own contacts",
     tag: "New",
     trig: "Fractionals you know aren't on Merlin",
-    det: "nothing is sent to them",
+    det: "it can name people from your contacts",
     triggers: null,
     chips: [peersOff ? chip("email", false, "none", "Off with your peer emails. Turn on From your peers first") : emailChip(me.inviteMonthly !== false), chip("slack", false, "none", "Not sent to Slack"), chip("bell", false, "none", "Not in the bell")],
     every: { value: "monthly", label: "Once a month", options: null },

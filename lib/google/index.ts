@@ -4,7 +4,10 @@
  *
  * Every read here is for the signed-in member's own entry in State.network. Nothing in this file
  * builds anything for another member, an admin (Pilot metrics get counts only, networkCounts), the
- * radar's shared model or the weekly email.
+ * radar's shared model or the weekly email. One thing leaves the app: Merlin's scheduled emails to the
+ * member alone may name people from their own saved contacts, only while Google is connected
+ * (contactsConnected, lib/inviteMonthly.ts; owner, Dec 22, 2026, Privacy 1.8). Never an address, never
+ * anything from Gmail headers or a meeting, and never Slack, a webhook, the connector or a log.
  */
 import { timed } from "../slow";
 import { crystalBucket } from "../radar/bucket";

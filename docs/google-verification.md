@@ -192,6 +192,7 @@ These are not on the public pages, or are phrased there conservatively, until so
 - **Terms:** the contributions licence (worldwide, non-exclusive, royalty-free, lasting, survives leaving), credits having no cash value and ending with the account, no refunds except where law requires, the liability cap (12 months' fees or $100), the indemnity, and the "not for employment, credit, insurance or housing decisions" line (FCRA). Also whether taxes need a line.
 - **E-signature consent:** the signer's consent text (`lib/proposals/types.ts` `consentText`, version `CONSENT_VERSION`) needs its own review before launch, as its comment says.
 - **The connector and Google data:** `my_network` sends company-level conclusions from Google to the member's own assistant on request. Confirm the owner is content to describe this to Google as a user-directed transfer (see "If Google asks").
+- **Names in emails:** a member who connected Google can be named people from their own saved contacts in Merlin's emails to that member alone (Privacy 1.8, `lib/inviteMonthly.ts`), sent through Resend. Never a contact's address or phone, nothing from Gmail headers or meetings. Confirm the owner is content to describe this to Google as part of showing the member their own network, before the emails are switched on.
 - **A narrower calendar scope:** check whether `calendar.events.owned.readonly` is available to the project (see "If Google asks").
 
 ## Where things are

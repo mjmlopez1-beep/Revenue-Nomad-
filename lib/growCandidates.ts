@@ -43,6 +43,8 @@ export interface SourcePerson {
   away?: boolean;
   /** A row of a file the member uploaded (their connections or contacts file): what the monthly email may name them by. */
   file?: true;
+  /** One of the member's own saved Google contacts: what an email to that member alone may name them by, while Google is connected. */
+  saved?: true;
   /** Filled by the server: Merlin's record of them as a fractional ("r:<record id>"), and the reason in words. */
   record?: { key: string; why: string; away?: boolean } | null;
   /** Filled by the server: the member they are. */
@@ -71,6 +73,14 @@ export interface Candidate {
   last: string | null;
 }
 
+/** One row of the member's own that says who someone is. */
+export interface OwnRow {
+  name: string;
+  title: string;
+  company: string;
+  email: string | null;
+}
+
 /** A person merged across sources, as the ranking reads them (the address kept for the server only). */
 export interface Merged extends Omit<Candidate, "id" | "initials"> {
   email: string | null;
@@ -80,7 +90,9 @@ export interface Merged extends Omit<Candidate, "id" | "initials"> {
   /** The key the exclusions and the id read: the record key, else the address, else the profile, else the name. */
   key: string;
   /** As a file the member uploaded has them (its own words, never Google's), or null when no file does. */
-  file: { name: string; title: string; company: string; email: string | null } | null;
+  file: OwnRow | null;
+  /** As the member's own saved Google contacts have them, or null. For their own screens and emails to them alone. */
+  saved: OwnRow | null;
 }
 
 const flat = (v: unknown) =>
@@ -224,8 +236,11 @@ export function mergePeople(people: readonly SourcePerson[], o: { firmDomains?: 
     const src = new Set(g.map((p) => p.src));
     const meetings = Math.max(0, ...g.map((p) => Math.floor(Number(p.meetings) || 0)));
     const mails = Math.max(0, ...g.map((p) => Math.floor(Number(p.emails) || 0)));
-    // The file row whose title says the most.
-    const row = g.filter((p) => p.file && p.name).sort((a, b) => (titleSignals(b.title, b.company)[0]?.w ?? 0) - (titleSignals(a.title, a.company)[0]?.w ?? 0))[0];
+    // The member's own row whose title says the most, in their files and in their saved contacts.
+    const rowOf = (is: (p: SourcePerson) => unknown): OwnRow | null => {
+      const r = g.filter((p) => is(p) && p.name).sort((a, b) => (titleSignals(b.title, b.company)[0]?.w ?? 0) - (titleSignals(a.title, a.company)[0]?.w ?? 0))[0];
+      return r ? { name: flat(r.name), title: flat(r.title), company: flat(r.company), email: cleanMail(r.email) } : null;
+    };
     const days = g.map((p) => dayOf(p.last)).filter((x): x is string => !!x).sort();
     const last = days[days.length - 1] ?? null;
     const first = days[0] ?? null;
@@ -255,7 +270,8 @@ export function mergePeople(people: readonly SourcePerson[], o: { firmDomains?: 
       last,
       email,
       slug,
-      file: row ? { name: flat(row.name), title: flat(row.title), company: flat(row.company), email: cleanMail(row.email) } : null,
+      file: rowOf((p) => p.file),
+      saved: rowOf((p) => p.saved),
       member: g.find((p) => p.member)?.member ?? null,
       away: g.some((p) => p.away) || !!rec?.away || emails.some(abroadByEmail),
     });
@@ -284,7 +300,7 @@ export function rankCandidates(
       skipped[why]++;
       continue;
     }
-    const { email: _e, slug: _s, member: _m, away: _a, file: _f, key, ...c } = m; // eslint-disable-line @typescript-eslint/no-unused-vars
+    const { email: _e, slug: _s, member: _m, away: _a, file: _f, saved: _v, key, ...c } = m; // eslint-disable-line @typescript-eslint/no-unused-vars
     people.push({ id: o.idOf(key), initials: initialsOf(m.name), ...c });
   }
   people.sort((a, b) => b.score - a.score || (b.last ?? "").localeCompare(a.last ?? "") || a.name.localeCompare(b.name));

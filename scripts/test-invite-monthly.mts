@@ -9,8 +9,10 @@
  *  1. When: the third Wednesday across months, years and time zones, its hours, the Thursday and Friday after.
  *  2. The words: a role in Merlin's own words, never as typed; the headline, singular; every version of the email.
  *  3. Who is listed: every exclusion, the reasons and their order, 5 at most and the rest counted, the true number.
- *  4. Who is named: only from an uploaded file or Merlin's public record; no Google-only name, no address, no LinkedIn and no
- *     source in the subject, the preheader, the HTML, the text or the headers; California; a locked company on Free.
+ *  4. Who is named: from an uploaded file, Merlin's public record, or the member's own saved Google contacts (owner, Dec 22,
+ *     2026) while Google is connected, to that member alone and never after disconnecting, asked again right before it goes;
+ *     nobody known only from a calendar, a Gmail header or an assistant; no address, no LinkedIn and no source in the subject,
+ *     the preheader, the HTML, the text or the headers; not in the logs, Slack or the connector; California; a locked company.
  *  5. Off by default; who gets none; empty means no email.
  *  6. Once a month: two runs at once, the process killed with the email at the mailer, a refusal, no answer.
  *  7. The cap of 3 in 7 days, tried again on the Thursday and the Friday, then skipped.
@@ -71,6 +73,17 @@ const mailer = createServer(async (req, res) => {
 await new Promise<void>((r) => mailer.listen(0, "127.0.0.1", () => r()));
 const MAILER = `http://127.0.0.1:${(mailer.address() as AddressInfo).port}/mail`;
 
+/** What the server says in its log, kept to check no name reaches it. */
+let said = "";
+for (const k of ["log", "error", "warn"] as const) {
+  const was = console[k].bind(console);
+  console[k] = (...a: unknown[]) => {
+    const line = a.map(String).join(" ");
+    if (!/^(PASS|FAIL|\n)/.test(line)) said += `${line}\n`;
+    was(...a);
+  };
+}
+
 /* ---------- the made-up world ---------- */
 const DIR = mkdtempSync(path.join(tmpdir(), "rn-monthly-"));
 const FIRM = "outside-mail.co";
@@ -80,7 +93,7 @@ const member = (id: string, name: string, title = "Fractional CRO") => ({ id: `m
 const members = [
   member("ivy", "Ivy Marlow"), member("goo", "Gus Onlygoogle"), member("one", "Ola Oneperson"), member("lock", "Lou Lockedout"), member("ann", "Ann Onmerlin"),
   member("off", "Otto Optout"), member("peer", "Pia Peersoff"), member("hid", "Hana Hidden"), member("tst", "Test Person"), member("shut", "Cy Closed"),
-  member("cap", "Cap Counter"), member("none", "Nia Nobody"), member("adm", "Ada Adminson"), member("many", "Mel Manyknown"),
+  member("cap", "Cap Counter"), member("none", "Nia Nobody"), member("adm", "Ada Adminson"), member("many", "Mel Manyknown"), member("asst", "Asa Assistant"), member("gone", "Gia Goneaway"),
 ];
 const co = (id: string, name: string, x: Any = {}) => ({ id, fields: { name, website: `${slug(name)}.example`, industry: "SaaS", employees: "51–200", hq: "Austin, Texas, United States", ...x } });
 const companies = [co("c_target", "Halden Robotics"), co("c_pipe", "Fernwick Health"), co("c_seat", "Quillon Labs"), co("c_secret", "Zephyrine Secrets"), co("c_ca", "Sunside Pacific", { hq: "San Diego, California, United States" })];
@@ -102,7 +115,9 @@ const li = (name: string, p?: string, x: Any = {}) => ({ f: name.split(" ")[0], 
 const file = (...rows: Any[]) => ({ linkedin: { at, skipped: 0, rows } });
 /** Someone in the member's Google contacts. */
 const goo = (name: string, title: string, x: Any = {}) => ({ key: mailOf(name), email: mailOf(name), name, title, saved: true, src: ["contacts"], ...x });
-const google = (...loose: Any[]) => ({ con: { at, companies: {}, unmatched: loose.length, real: loose.length, loose } });
+const google = (...loose: Any[]) => ({ google: { token: "sealed", email: "own@merlin-people.co", scopes: [], connectedAt: at }, con: { at, companies: {}, unmatched: loose.length, real: loose.length, loose } });
+/** People the member's own assistant saved: never named in an email. */
+const aided = [["Aldo Sagebrook", "Fractional CFO"], ["Anso Sagebrook", "Fractional CFO"], ["Wade Wistful", "Interim CTO"], ["Vera Vandal", "Fractional VP Sales"], ["Xena Xyloph", "Fractional CMO"], ["Xio Tarnish", "Fractional CRO"], ["Yul Umbra", "Fractional RevOps"]].map(([name, title]) => ({ name, title, email: mailOf(name) }));
 const manyNames = ["Abel Ashdown", "Bea Birchall", "Cato Coldwell", "Dora Dunmore", "Evan Elmsley", "Faye Farrow", "Gil Garnet", "Hope Harwick"];
 const state0: Any = {
   ledger: [], values: {}, unlocks: { "c_target.identity": ["mem_ivy"], "c_pipe.identity": ["mem_ivy"], "c_seat.identity": ["mem_ivy"] },
@@ -132,8 +147,10 @@ const state0: Any = {
     mem_many: file(...manyNames.map((n, i) => li(n, i % 2 ? "Fractional CMO" : "Interim COO"))),
   },
   network: {
-    mem_ivy: google(goo("Greta Googleton", "Fractional CTO"), goo("Hugo Hushborn", "Interim CFO")),
-    mem_goo: google(goo("Aldo Zephyr", "Fractional CFO at LinkedIn alumni"), goo("Anso Yarrow", "Fractional CFO"), goo("Xena Xylo", "Fractional CMO"), goo("Wade Wistful", "Interim CTO"), goo("Vera Vandal", "Fractional VP Sales"), goo("Yul Umber", "Fractional RevOps"), goo("Xio Tarn", "Fractional CRO")),
+    mem_ivy: google(goo("Greta Googleton", "Fractional CTO"), goo("Hugo Hushborn", "Interim CFO", { org: "Northbeam Advisory" })),
+    mem_gone: { ...google(goo("Rhea Revoked", "Fractional CFO"), goo("Omar Offline", "Fractional CMO")), google: { token: "sealed", email: "own@merlin-people.co", scopes: [], connectedAt: at, status: "reconnect", goneAt: at } },
+    mem_asst: { claude: { at, companies: {}, unmatched: 0, real: 0, saves: [], named: [], fractionals: aided } },
+    mem_goo: google(goo("Aldo Zephyr", "Fractional CFO at LinkedIn alumni", { org: "Zephyrine Secrets" }), goo("Anso Yarrow", "Fractional CFO", { org: "Yarrow Finance" }), goo("Bibi Offbook", "Fractional CFO", { saved: false }), goo("Xena Xylo", "Fractional CMO"), goo("Wade Wistful", "Interim CTO"), goo("Vera Vandal", "Fractional VP Sales"), goo("Yul Umber", "Fractional RevOps"), goo("Xio Tarn", "Fractional CRO")),
   },
 };
 writeFileSync(path.join(DIR, "intel.json"), JSON.stringify(state0));
@@ -267,7 +284,7 @@ async function main() {
   {
     const both = await Promise.all([I.monthlyInvites(BASE, WED), I.monthlyInvites(BASE, WED)]);
     const got = mails.map((m) => m.to.split("@")[0]).sort().join();
-    check("6 members with someone to invite get one each, two runs at once", sum(both) === 6 && got === "adm,goo,ivy,lock,many,one", { both, got });
+    check("8 members with someone to invite get one each, two runs at once", sum(both) === 8 && got === "adm,asst,gone,goo,ivy,lock,many,one", { both, got });
     check("none to a member who turned it off, one with all peer emails off, a hidden, test or closed account, or one whose cap is full", ["off", "peer", "hid", "tst", "shut", "cap"].every((x) => !to(x).length));
     check("nobody eligible: no email", !to("none").length && !(await grow()).monthly.mem_none);
     const n = mails.length;
@@ -279,16 +296,28 @@ async function main() {
   const [gus] = to("goo");
   const [ola] = to("one");
   const [lou] = to("lock");
+  const [asa] = to("asst");
+  const [gia] = to("gone");
   {
     check("the subject is the headline, with the true number", ivy.subject === "7 fractionals you know aren't on Merlin yet" && ivy.html.includes("7 fractionals you know aren&#39;t on Merlin yet</h1>") && ivy.text.startsWith(ivy.subject), ivy.subject);
     for (const w of ["Fractional COO · Held a seat at Halden Robotics, on your target list", "Fractional CFO · Held a seat at Fernwick Health, in your pipeline", "Fractional CMO · Held a seat at Quillon Labs", "Fractional CFO · Works with Health Care companies, like you", "Fractional RevOps leader · In your contacts", "and 2 more in your contacts", "Each one who joins adds their seats to your map as warm paths."])
       check(`it reads: ${w}`, ivy.html.includes(w) && ivy.text.includes(w), ivy.text);
     check("the preheader: the first one's reason", /^(Marco Silvano held a seat at Halden Robotics|Petra Pipewell held a seat at Fernwick Health)\.$/.test(pre(ivy)), pre(ivy));
-    check("Google only: nobody named, described and counted, the button there", gus.subject === "7 fractionals you know aren't on Merlin yet" && ["2 fractional CFOs in your contacts", "A fractional CMO in your contacts", "An interim CTO in your contacts", "A fractional VP Sales in your contacts", "and 2 more in your contacts", "The button opens the invite screen in Merlin, with their names. Nothing is sent from this email."].every((w) => gus.html.includes(w) && gus.text.includes(w)) && hrefOf(gus, "Pick who to invite").includes("/api/go?"), gus.text);
+    check("a member who connected Google: their own saved contacts by name, with the role, the company and the reason", gus.subject === "8 fractionals you know aren't on Merlin yet" && ["Aldo Zephyr", "Fractional CFO at Yarrow Finance · In your contacts", "Anso Yarrow", "and 3 more in your contacts", "The button opens the invite screen in Merlin. Nothing is sent from this email."].every((w) => gus.html.includes(w) && gus.text.includes(w)), gus.text);
+    check("a contact's company that is locked to them on Merlin is left out", !mails.some((m) => m.to !== "ivy@merlin-people.co" && m.raw.includes("Zephyrine")));
+    check("someone Google only keeps as an other contact (emailed, never saved) is never named", !mails.some((m) => m.raw.includes("Offbook")));
+    check("Google removed: nobody from it is named any more, only described", gia.subject.startsWith("2 ") && !/Rhea|Revoked|Omar|Offline/.test(gia.raw) && gia.text.includes("A fractional CFO in your contacts"), gia.text);
+    check("known only to their own assistant: nobody named, described and counted, the button there", asa.subject === "7 fractionals you know aren't on Merlin yet" && ["2 fractional CFOs in your contacts", "A fractional CMO in your contacts", "An interim CTO in your contacts", "A fractional VP Sales in your contacts", "and 2 more in your contacts", "The button opens the invite screen in Merlin, with their names. Nothing is sent from this email."].every((w) => asa.html.includes(w) && asa.text.includes(w)) && hrefOf(asa, "Pick who to invite").includes("/api/go?"), asa.text);
     check("one person: singular throughout", ola.subject === "1 fractional you know isn't on Merlin yet" && ola.text.includes("When they join, their seats go on your map as warm paths.") && ola.text.includes("- Solo Persona, Fractional Head of People · In your contacts") && !/ more in your contacts/.test(ola.text), ola.text);
-    const secret = [...state0.network.mem_goo.con.loose, ...state0.network.mem_ivy.con.loose].flatMap((p: Any) => [p.name, ...p.name.split(" ")]);
-    const leaks = mails.flatMap((m) => secret.filter((n) => m.raw.includes(n)));
-    check("no name known only from Google in any subject, preheader, HTML, text or header", !leaks.length, leaks);
+    const owners: [string, string[]][] = [["goo", state0.network.mem_goo.con.loose], ["ivy", state0.network.mem_ivy.con.loose]].map(([id, l]) => [`${id}@merlin-people.co`, (l as Any[]).map((p) => p.name)]);
+    const leaks = mails.flatMap((m) => owners.filter(([to]) => to !== m.to).flatMap(([, ns]) => ns.filter((n) => m.raw.includes(n))));
+    const hidden = [...aided.flatMap((p) => p.name.split(" ")).filter((n) => asa.raw.includes(n)), ...mails.filter((m) => m !== gus).flatMap((m) => aided.map((p) => p.name).filter((n) => m.raw.includes(n)))];
+    check("a Google contact is named to their own member and to nobody else", !leaks.length, leaks);
+    check("no name from a calendar, a Gmail header or an assistant, in any part of any email", !hidden.length, hidden);
+    const kept = JSON.stringify([(await grow()).monthly, (await t.loadState()).alertLog, (await t.loadState()).inbox]);
+    check("no name in what is kept, the bell, the alert log or the server's log", !owners.some(([, ns]) => ns.some((n) => kept.includes(n) || said.includes(n))) && !said.includes(FIRM), said.slice(-300));
+    const mcp = (n: string) => read(n);
+    check("the code that makes Slack posts, webhooks and the connector never reads this email's people", ["lib/notify/index.ts", "lib/notify/format.ts", "lib/notify/events.ts", "lib/mcp/server.ts"].every((f) => !/inviteMonthly|\.saved\b.*contact/.test(mcp(f))) && !/deliver\(|notify|webhook/i.test(read("lib/inviteMonthly.ts").replace(/\/\*[\s\S]*?\*\//g, "")));
     const own = members.map((m) => m.email);
     const strip = (x: string) => own.reduce((a, b) => a.split(b).join(""), x);
     check("no email address in any of them", mails.every((m) => ![m.subject, m.text, m.html, JSON.stringify(m.headers), m.key].some((x) => /@[a-z0-9-]+\.[a-z]/i.test(x.replace(/@media/g, "")))) && mails.every((m) => !strip(m.raw.replace("post@example.com", "")).includes(FIRM)));
@@ -299,17 +328,40 @@ async function main() {
     // On Pro the same company is open: named.
     await mutate((s) => void ((s.unlocks["c_secret.identity"] ??= []).push("mem_lock")));
     check("once it is open to them, it is named", (await planOf("mem_lock")).list.some((x) => x.reason === "Held a seat at Zephyrine Secrets"));
+    // Disconnected between the email being made and it going: no name from Google goes out.
+    {
+      const goo = async () => { const s = await t.loadState(); const seed = await t.loadSeed(); return I.planFor(seed, s, T.memberIndex(seed, s).byId.get("mem_goo")!, WED); };
+      const before = (await goo()).list.filter((x) => x.google).length;
+      await mutate((s) => (delete s.grow.monthly.mem_goo, void delete s.grow.cap.mem_goo));
+      const n = mails.length;
+      const make = I.mailFor;
+      check("(their list is named while Google is connected)", before > 0 && typeof make === "function");
+      // The disconnect lands while the run is under way: queued before the run's own change, so it is what the run finds.
+      const run = I.monthlyInvites(BASE, WED + DAY);
+      await mutate((s) => void (s.network.mem_goo.google.status = "reconnect"));
+      await run;
+      const late = mails.slice(n);
+      check("disconnected while the email was being made: nothing from Google goes out", late.every((m) => !/Aldo|Zephyr|Anso|Yarrow|Xena|Xylo/.test(m.raw)), late.map((m) => m.text));
+      await I.monthlyInvites(BASE, WED + 2 * DAY);
+      const last = to("goo").at(-1)!;
+      check("the next look describes them instead", mails.length === n + 1 && last.text.includes("fractional CFOs in your contacts") && !/Aldo|Zephyr/.test(last.raw), mails.length - n);
+      check("asked twice: when it is kept, and right before it goes", /\(named && !mayNameGoogle\(seedD, d, id\)\)/.test(read("lib/inviteMonthly.ts")) && /named && !mayNameGoogle\(await loadSeed\(\), await loadState\(\), id\) \? \("gone" as const\) : await sendCapped/.test(read("lib/inviteMonthly.ts")));
+      await mutate((s) => void (s.members.push({ id: "mem_raw", name: "Rory Rawmail", email: "rory@merlin-people.co", token: "tok-raw", at }), (s.network.mem_raw = google({ ...state0.network.mem_goo.con.loose[1] }))));
+      check("never to an address nobody proved: described there", (await planOf("mem_raw")).list.every((x) => x.name === null) && (await planOf("mem_raw")).n === 1);
+      await mutate((s) => void ((s.members = s.members.filter((m: Any) => m.id !== "mem_raw")), delete s.network.mem_raw));
+      mails.splice(n);
+    }
     // Google has a title for someone whose file row has only a name: not named.
     await mutate((s) => ((s.paths.mem_none = file(li("Hal Halfknown"))), void (s.network.mem_none = google(goo("Hal Halfknown", "Fractional CFO")))));
     const half = await planOf("mem_none");
-    check("in the file, but only Google says they are a fractional: described, not named", half.n === 1 && half.list[0].name === null, half);
+    check("in the file by name, and Google says they are a fractional: named by the contact", half.n === 1 && half.list[0].name === "Hal Halfknown" && half.list[0].google === true, half);
     await mutate((s) => void (delete s.network.mem_none, (s.paths.mem_none = file())));
     check("the same look as every Merlin email: the wordmark bar, one lime button, dark mode, 600 wide", /class="cb-gut cb-bar"/.test(ivy.html) && (ivy.html.match(/class="cb-cta"/g) ?? []).length === 1 && /prefers-color-scheme:dark/.test(ivy.html) && /max-width:600px/.test(ivy.html) && !/<img/.test(ivy.html));
     check("the footer", ["You get this once a month. Only you see your contacts.", "Stop this email", "Change your email settings"].every((w) => ivy.html.includes(w) && ivy.text.includes(w)) && pathOf(hrefOf(ivy, "Change your email settings")) === "/?p=settings&sec=notif");
     check("a stop link for the mail app's own button", /^<https:\/\/post\.example\.com\/api\/table\/unsubscribe\?m=[^>]+&r=toinvite>$/.test(ivy.headers["List-Unsubscribe"]) && ivy.headers["List-Unsubscribe-Post"] === "List-Unsubscribe=One-Click");
     if (process.env.SHOTS) {
       mkdirSync(process.env.SHOTS, { recursive: true });
-      for (const [n, m] of [["named", ivy], ["google-only", gus], ["one-person", ola], ["locked", lou]] as const) writeFileSync(path.join(process.env.SHOTS, `${n}.html`), m.html);
+      for (const [n, m] of [["named", ivy], ["google", gus], ["described", asa], ["one-person", ola], ["locked", lou]] as const) writeFileSync(path.join(process.env.SHOTS, `${n}.html`), m.html);
     }
   }
 
@@ -324,8 +376,8 @@ async function main() {
     const rest = await child(COPY, WED + 3600_000);
     const all = mails.slice(before).map((m) => m.to);
     // The full cap was set after the copy was made: that member gets theirs here.
-    check("the next process emails the others, and nobody twice", rest === 6 && all.length === 7 && new Set(all).size === 7, { rest, all });
-    check("nor the day after", (await child(COPY, WED + DAY)) === 0 && mails.length === before + 7);
+    check("the next process emails the others, and nobody twice", rest === 8 && all.length === 9 && new Set(all).size === 9, { rest, all });
+    check("nor the day after", (await child(COPY, WED + DAY)) === 0 && mails.length === before + 9);
     mails.splice(before);
 
     const fresh = async (id: string) => mutate((s) => (delete s.grow.monthly[`mem_${id}`], void delete s.grow.cap[`mem_${id}`]));

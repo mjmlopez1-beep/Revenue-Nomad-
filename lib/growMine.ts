@@ -193,6 +193,7 @@ export async function minePeople(
         if (notRel) return;
         add({
           src: GOOGLE_SRC[k],
+          ...(k === "con" && p.saved ? { saved: true as const } : {}),
           name: p.name ?? null,
           email: p.email ?? null,
           title: p.title ?? null,

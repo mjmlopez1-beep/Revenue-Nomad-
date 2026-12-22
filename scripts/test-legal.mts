@@ -64,7 +64,7 @@ async function main() {
   const pt = textOf(p.html);
   check("/privacy answers 200", p.status === 200, p.status);
   check("its title and heading", /<title>Privacy Policy · Merlin<\/title>/.test(p.html) && pt.includes("Privacy Policy"));
-  check("the effective date and version", pb.includes(`dateTime="${LEGAL_EFFECTIVE}"`) && pt.includes(`Effective ${LEGAL_EFFECTIVE_WORDS}`) && pt.includes(`Version ${PRIVACY_VERSION}`) && LEGAL_EFFECTIVE === "2026-12-15");
+  check("the effective date and version", pb.includes(`dateTime="${LEGAL_EFFECTIVE}"`) && pt.includes(`Effective ${LEGAL_EFFECTIVE_WORDS}`) && pt.includes(`Version ${PRIVACY_VERSION}`) && LEGAL_EFFECTIVE === "2026-12-22");
   check(
     "Google's Limited Use sentence, word for word",
     LIMITED_USE === "Merlin's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements." && pt.includes(LIMITED_USE),
@@ -143,6 +143,16 @@ async function main() {
     !/stay until you remove them, with the contact|stays on Your network until you choose|keeps what it already worked out/.test(pt) && !/keeps what it already worked out until/.test(src("docs/google-verification.md")),
   );
   check("the verification kit and the data page say the 30-day rule", /30 days/.test(src("docs/google-verification.md")) && /30 days later unless you reconnect/.test(src("app/data/DataFlows.tsx")) && /30 days/.test(src("docs/data-flows.md")));
+  // Privacy 1.8 (owner, Dec 22, 2026): a member who connected Google may be emailed about their own contacts by name.
+  check(
+    "names from the member's own Google contacts, in emails to that member alone: the third exception, Resend's line, how Merlin uses it, and the data page",
+    Number(PRIVACY_VERSION) >= 1.8 &&
+      pt.includes("Merlin transfers Google data to no one, with three exceptions you control.") &&
+      pt.includes("And if you connect Google, Merlin's emails to you can name people in your own contacts, such as fractionals you could invite. Those emails go only to you, through Resend, Merlin's email provider. They never include a contact's email address. You can turn them off in Settings.") &&
+      pt.includes("including names from your own contacts, in emails sent only to you") &&
+      ["Including names from your own contacts, in emails sent only to you", "on Merlin and in Merlin&apos;s emails to that member alone"].every((x) => src("app/data/DataFlows.tsx").replace(/\s+/g, " ").includes(x)) &&
+      ["docs/data-flows.md", "docs/google-verification.md"].every((x) => src(x).includes("Merlin's emails to that member alone")),
+  );
   check("not for under 18", pt.includes("not for anyone under 18"));
   check(SUPPORT ? `the support address (${SUPPORT}) from RN_SUPPORT_EMAIL` : "no support address set: it says revenuenomad.com", SUPPORT ? pb.includes(`mailto:${SUPPORT}`) : pt.includes("Write to us from revenuenomad.com"));
   check("no owner notes and no em dashes", !/To confirm|—/.test(pt), (pt.match(/.{30}(To confirm|—).{30}/) ?? [])[0]);
@@ -160,7 +170,8 @@ async function main() {
   // Both documents share one effective date: Privacy 1.4 (Clay) moved it to November 25, 2026; the Terms stay 1.2.
   // Terms 1.3 (December 3, 2026): agent access is on Pro and Close (none on Free), and Close counts new proposals (15 a month, 3 in a trial, a pack of 10 for $15).
   // Privacy 1.7 moved the shared effective date to December 15, 2026; the Terms stay 1.3.
-  check("the Terms are 1.3, effective with Privacy 1.7 on December 15, 2026", TERMS_VERSION === "1.3" && LEGAL_EFFECTIVE === "2026-12-15" && LEGAL_EFFECTIVE_WORDS === "December 15, 2026" && tt.includes("Version 1.3") && !tt.includes("Version 1.2"));
+  // Privacy 1.8 (names from the member's own Google contacts, in emails to that member alone) moved it to December 22, 2026.
+  check("the Terms are 1.3, effective with Privacy 1.8 on December 22, 2026", TERMS_VERSION === "1.3" && LEGAL_EFFECTIVE === "2026-12-22" && LEGAL_EFFECTIVE_WORDS === "December 22, 2026" && tt.includes("Version 1.3") && !tt.includes("Version 1.2"));
   check(
     ULTRA
       ? "Terms 1.3: agent access is not on Free, and the proposal count and pack are stated"

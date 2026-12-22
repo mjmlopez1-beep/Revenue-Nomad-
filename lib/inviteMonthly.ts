@@ -12,10 +12,13 @@
  *  hint at fractional work (the screen shows them, the email's headline must be true of each); anyone this member asked to
  *  connect in 90 days another way; anyone the screen has no way to invite; and anyone shown MONTHLY_SHOWS times with no invite.
  *
- *  Who is named. Someone in a file the member uploaded whose own row says they are a fractional, or someone Merlin's public
+ *  Who is named. Someone in a file the member uploaded whose own row says they are a fractional; someone Merlin's public
  *  record already names to this member (lib/peers.ts inviteeFor: the directory's rules, California and Remove my name
- *  included). Everyone else, a Google contact above all, is described and counted, never named: "A fractional CFO in your
- *  contacts". A company still locked to the member reads "a company on Merlin". No address and no source is ever in it.
+ *  included); and one of the member's own saved Google contacts, by what that contact says, only while Google is connected
+ *  and only at an address the member proved (owner, Dec 22, 2026; Privacy 1.8). Google is asked about when the email is made
+ *  and again right before it goes. Everyone else (a calendar guest, a Gmail header, a call, their own assistant) is described
+ *  and counted, never named: "A fractional CFO in your contacts". A company still locked to the member is never named. No
+ *  address, no phone and no source is ever in it, and none of it goes to Slack, a webhook, the connector or a log.
  *
  *  Once. The month is kept on the member before the email goes, and only once that is on the disk; RN_DB_CLAIMS=leases also
  *  takes a key in Postgres, so two processes send one. A process that ends in between leaves that month unsent. Only a send
@@ -33,7 +36,7 @@ import { emailLinker } from "./emailIn";
 import { monthlyInviteEmail, type MonthlyRow } from "./growMail";
 import { logAlert } from "./inbox";
 import { publicBase } from "./links";
-import { networkOn } from "./google/types";
+import { contactsConnected, networkOn, type MemberNetwork } from "./google/types";
 import { PERSON_NAME_RE } from "./tableFields";
 import { claimsOn, once, unclaim } from "./db/claims";
 import { MONTHLY_KEEP, MONTHLY_PEOPLE, MONTHLY_SHOWS, buyersIn, monthOf, monthlyDue, monthlyOn, monthlyPick, monthsOf, roleOf, roleWords, unnamedWords, type Role, type Tier } from "./inviteMonthlyCore";
@@ -49,11 +52,15 @@ interface Person {
   ids: string[];
   name: string | null;
   role: Role;
+  /** Where they work, as the member's own row says it. */
+  at?: string;
   reason: string | null;
   /** The seat's company, when it is the reason and the member sees its name. */
   company: string | null;
   tier: Tier;
   shown: number;
+  /** Named by the member's own saved Google contact: only while Google is connected. */
+  google?: true;
 }
 export interface MonthlyPlan {
   /** Everyone eligible: the headline's number. */
@@ -67,6 +74,15 @@ const plainName = (v: string) => {
   const n = v.replace(/\([^)]*\)/g, " ").replace(/,.*$/, "").replace(/\s+/g, " ").trim();
   return PERSON_NAME_RE.test(n) && !/linked ?in/i.test(n) ? n : null;
 };
+
+const netOf = (s: State, id: string) => (s as { network?: Record<string, MemberNetwork> }).network?.[id];
+/** The member's own address, proven: on file from the start, or the link that finished joining went to it. */
+const provenAddress = (seed: Seed, s: State, id: string) => seed.members.some((m) => m.id === id) || !!s.members.find((m) => m.id === id)?.proven;
+/** May this email name the member's own saved Google contacts, now? */
+const mayNameGoogle = (seed: Seed, s: State, id: string) => contactsConnected(netOf(s, id)) && provenAddress(seed, s, id);
+
+/** A company from the member's own row, as it may be printed: a plain name, never an address, a site or LinkedIn. */
+const plainCompany = (v: string) => (v.length >= 2 && v.length <= 40 && !/[@/<>]|linked ?in|https?|www\.|\d{4,}/i.test(v) ? v : null);
 
 export async function planFor(seed: Seed, s: State, me: Member, nowMs: number): Promise<MonthlyPlan> {
   const { inviteeFor } = await import("./peers");
@@ -82,6 +98,10 @@ export async function planFor(seed: Seed, s: State, me: Member, nowMs: number): 
   const noMail = new Set([...(s.grow?.noMail ?? []), ...(s.claimPilot?.stopped ?? [])]);
   const past = monthsOf(s.grow, me.id).filter((x) => x.s !== "again");
   const invitedAt = lastInvited(s, me);
+  const google = mayNameGoogle(seed, s, me.id);
+  // Companies on Merlin still locked to this member: never named, even from their own contact's card.
+  let locked: Set<string> | null = null;
+  const lockedName = (co: string) => (locked ??= new Set([...g.companies.values()].filter((c) => T.identityHidden(g, s, idx, tracks, me, c.id)).map((c) => normName(c.name)))).has(normName(co));
   const out: Person[] = [];
   for (const c of (await candidatesOf(seed, s, me, nowMs)).list) {
     if (c.grade !== "strong") continue;
@@ -101,7 +121,7 @@ export async function planFor(seed: Seed, s: State, me: Member, nowMs: number): 
   return { n: out.length, list: monthlyPick(out) };
 
   /** What the email says of one person: named with a true reason, or described. */
-  function sayOf(c: HeldCandidate, hit: { name: string; seatCos: string[]; seatId: string; fn: string | null } | null): Pick<Person, "name" | "role" | "reason" | "company" | "tier"> {
+  function sayOf(c: HeldCandidate, hit: { name: string; seatCos: string[]; seatId: string; fn: string | null } | null): Omit<Person, "id" | "ids" | "shown"> {
     if (hit) {
       const seen = hit.seatCos.filter((id) => !T.identityHidden(g, s, idx, tracks, me, id) && g.companies.get(id)?.name);
       const target = seen.find((id) => targets.has(id) || targets.has(T.pubId(id)));
@@ -112,13 +132,15 @@ export async function planFor(seed: Seed, s: State, me: Member, nowMs: number): 
       const where = target ? ((s.pipeline?.[me.id]?.entries ?? []).some((e) => e.stage !== "lost" && (e.companyId === target || e.companyId === T.pubId(target))) ? ", in your pipeline" : ", on your target list") : "";
       return { name: plainName(hit.name), role: own.one ? own : roleOf(seat ? T.live(seat, s, "role") : null, hit.fn), reason: company ? `Held a seat at ${company}${where}` : "Held a seat at a company on Merlin", company, tier: target ? 4 : 3 };
     }
-    const f = c.file;
-    // Every word about someone named comes from the file: their row alone must say they are a fractional.
-    const says = !!f && (titleSignals(f.title, f.company)[0]?.kind === "title" || !!domainSignal(f.email));
-    const name = says ? plainName(f.name) : null;
+    // Every word about someone named comes from one row of the member's own, and that row alone must say they are a fractional.
+    const says = (r: HeldCandidate["file"]) => (r && (titleSignals(r.title, r.company)[0]?.kind === "title" || domainSignal(r.email)) && plainName(r.name) ? r : null);
+    const mine = says(c.file);
+    const f = mine ?? (google ? says(c.saved) : null);
+    const name = f ? plainName(f.name) : null;
     if (!name) return { name: null, role: roleOf(c.title), reason: null, company: null, tier: 1 };
     const buyers = buyersIn(f!.title, industries);
-    return { name, role: roleOf(f!.title), reason: buyers ? `Works with ${buyers} companies, like you` : "In your contacts", company: null, tier: buyers ? 2 : 1 };
+    const at = plainCompany(f!.company);
+    return { name, role: roleOf(f!.title), ...(at && !lockedName(at) ? { at } : {}), reason: buyers ? `Works with ${buyers} companies, like you` : "In your contacts", company: null, tier: buyers ? 2 : 1, ...(mine ? {} : { google: true as const }) };
   }
 }
 
@@ -133,7 +155,7 @@ export function mailFor(seed: Seed, s: State, me: Member, plan: MonthlyPlan, bas
   const alike = new Map<string, { role: Role; n: number; row: MonthlyRow }>();
   for (const p of plan.list) {
     if (p.name) {
-      rows.push({ name: p.name, line: [roleWords(p.role), p.reason].filter(Boolean).join(" · ") });
+      rows.push({ name: p.name, line: [`${roleWords(p.role)}${p.at ? ` at ${p.at}` : ""}`, p.reason].filter(Boolean).join(" · ") });
       continue;
     }
     // People the email doesn't name and says the same of are one line with their number.
@@ -215,18 +237,24 @@ async function sendOne(id: string, month: string, base: string, nowMs: number): 
     if (mine !== "down" && !mine.first) return false;
   }
   const at = new Date(nowMs).toISOString();
+  const named = plan.list.some((p) => p.google);
   const marked = await T.mutate(
-    (d) => {
-      if (!free(d)) return false;
+    (d, seedD) => {
+      if (!free(d) || (named && !mayNameGoogle(seedD, d, id))) return false;
       const all = (growOf(d).monthly ??= {});
       all[id] = [...(all[id] ?? []).filter((x) => x.m !== month), { m: month, at, s: "going" as const, p: plan.list.map((p) => p.id) }].slice(-MONTHLY_KEEP);
       return true;
     },
     { durable: true },
   );
-  if (!marked) return false;
+  if (!marked) {
+    // Google was disconnected since the email was made: the next look makes one without those names.
+    if (named && claimsOn("leases") && !mayNameGoogle(await loadSeed(), await loadState(), id)) await unclaim("leases", "toinvite", key);
+    return false;
+  }
   let silent = false;
-  const how = await sendCapped(id, "toinvite", mail, { unsubscribeUrl: stopUrl, onceKey: `toinvite:${key}`, tell: (r) => (silent = r.outcome === "error") }, nowMs);
+  // Asked once more right before it goes: a member who just disconnected Google gets no name from it.
+  const how = named && !mayNameGoogle(await loadSeed(), await loadState(), id) ? ("gone" as const) : await sendCapped(id, "toinvite", mail, { unsubscribeUrl: stopUrl, onceKey: `toinvite:${key}`, tell: (r) => (silent = r.outcome === "error") }, nowMs);
   // The mailer never answered: it may have gone, so the month stays marked and it never goes again.
   if (how === "failed" && silent) return false;
   if (how !== "sent" && claimsOn("leases")) await unclaim("leases", "toinvite", key);
@@ -282,7 +310,7 @@ async function adminOf(token: string | null) {
 export async function sendMonthlyTest(token: string | null, origin?: string, nowMs = Date.now()): Promise<{ message: string }> {
   const { seed, s, me } = await adminOf(token);
   if (!emailEnabled()) throw new ActionError("Merlin can't send email right now. Email isn't set up on this server.");
-  if (!seed.members.some((m) => m.id === me.id) && !s.members.find((m) => m.id === me.id)?.proven) throw new ActionError("Your address isn't proven yet. Sign in once with the link Merlin emails you, then try again.");
+  if (!provenAddress(seed, s, me.id)) throw new ActionError("Your address isn't proven yet. Sign in once with the link Merlin emails you, then try again.");
   const base = (publicBase() || origin || "").replace(/\/+$/, "");
   if (!base) throw new ActionError("Set RN_PUBLIC_URL first, so the email's button has somewhere to go.");
   const plan = await planFor(seed, s, me, nowMs);
