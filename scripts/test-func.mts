@@ -159,8 +159,8 @@ async function rules() {
   const b = CM.moveOf({ kinds: ["seat"], band: "High" }, { paths: 0, knows: false, holder: null, held: true, open: true, buyer: "Karen" } as never);
   check('a named seat holder (warm) leads on Crystal Ball and on the company page alike, before the decision maker (a cold note)', /Rowan/.test(a.move) && CI.companyWayKind({ between: 0, src: "direct" }, 1, true) === "holder", a);
   check('with no named holder, both say to write to the decision maker (never "ask the seat holder" on one and "nobody yet" on the other)', /Write to Karen/.test(b.move) && CI.companyWayKind({ between: 0, src: "direct" }, 1) === "buyer", b);
-  const HM = await import("../app/post/ui3/homeMovesModel");
-  check("Home's button for a contact with no email says so", HM.findEmailWords("Karen", "none").label === "Find Karen's email" && HM.findEmailWords("Karen", "locked").label === "See Karen's email" && /data-find-email/.test(src("app/post/ui3/HomeMoves.tsx")), HM.findEmailWords("Karen", "none"));
+  // Changed (the daily loop, owner Dec 21, 2026): Home's button names the person ("Ask Dana") and opens their note; with no email the note's sheet says so with the ways to get it.
+  check("a contact with no email is said in the note Home opens, with the honest next step", /No email yet for \$\{first\}/.test(src("app/post/MoveNote.tsx")) && /<NoEmail/.test(src("app/post/MoveNote.tsx")) && /<AskSheet|<DraftSheet/.test(src("app/post/ui3/HomeLoop.tsx")));
 
   console.log("\nFUNC-4: warm, known, cold");
   const R = await import("../lib/paths/rank");

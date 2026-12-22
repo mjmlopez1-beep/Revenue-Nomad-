@@ -11,22 +11,8 @@
 .u3p .m-crumb span { white-space: nowrap; }
 
 /* Home */
-.u3p .h-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 16px; margin-top: 6px; }
-.u3p .h-grid.two { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); margin-top: 16px; }
 /* A card with nothing to show is not drawn (owner, Dec 21, 2026): the one left takes the row, no empty cell beside it */
-.u3p .h-grid > :only-child { grid-column: 1 / -1; }
-.u3p .h-cols > .h-grid.two:first-child { margin-top: 6px; }
-.u3p .cbprev { background: linear-gradient(180deg, var(--m-am-wash), var(--m-panel) 70%); border-color: color-mix(in srgb, var(--m-amethyst) 18%, var(--m-line)); }
-.u3p .cbp-rows { padding: 0 12px 12px; }
-.u3p .cbp-t .m-chip { display: inline-flex; margin-top: 7px; }
-.u3p .h-grid .nextmove { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-.u3p .h-grid .nextmove .nm-art { aspect-ratio: auto; height: 170px; }
-.u3p .h-grid .nextmove .nm-art svg { height: 100%; }
 .u3p .nm-acts { flex-wrap: nowrap; }
-.u3p .cbp-row { width: 100%; display: grid; grid-template-columns: 44px minmax(0, 1fr) 50px 20px; gap: 16px; align-items: center; padding: 12px; border-radius: 12px; text-align: left; transition: background .12s; }
-.u3p .cbp-row:hover { background: var(--m-panel); box-shadow: var(--m-sh-1); }
-.u3p .cbp-t b { display: block; font-size: var(--m-fs-16); font-weight: 650; letter-spacing: -0.01em; }
-.u3p .cbp-t span { display: block; font-size: var(--m-fs-14); color: var(--m-ink-2); }
 .u3p .nextmove { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 24px; padding: 16px; align-items: stretch; }
 .u3p .nm-art { border-radius: 14px; overflow: hidden; background: var(--m-am-wash); align-self: center; aspect-ratio: 240 / 280; width: 100%; }
 .u3p .nm-art svg { width: 100%; height: 100%; display: block; }
@@ -40,16 +26,6 @@
 .u3p .moves small { display: block; font-size: var(--m-fs-14); color: var(--m-muted); }
 .u3p .pipe { display: flex; align-items: baseline; gap: 12px; }
 .u3p .pipe .m-bignum { font-size: var(--m-fs-40); }
-.u3p .pipe-bar { display: flex; gap: 4px; height: 12px; margin: 16px 0 12px; }
-.u3p .pipe-bar span { border-radius: 99px; }
-.u3p .pipe-leg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; font-size: var(--m-fs-14); color: var(--m-muted); }
-.u3p .pipe-leg li { display: flex; flex-direction: column; gap: 2px; }
-.u3p .pipe-leg i { width: 10px; height: 10px; border-radius: 99px; display: inline-block; margin-right: 6px; }
-.u3p .pipe-leg b { font-size: var(--m-fs-20); font-weight: 600; color: var(--m-ink); order: -1; }
-.u3p .findx { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--m-line); }
-.u3p .findx button { display: flex; flex-direction: column; gap: 4px; min-width: 0; text-align: left; font-size: var(--m-fs-14); line-height: 1.3; color: var(--m-ink-2); }
-.u3p .findx .m-bignum { font-size: var(--m-fs-40); white-space: nowrap; }
-.u3p .findx button:hover span:last-child { text-decoration: underline; text-underline-offset: 3px; }
 
 /* Crystal Ball */
 .u3p .cb-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 6px; font-size: var(--m-fs-16); color: var(--m-ink-2); }
@@ -307,7 +283,7 @@
   .u3p .tm-body { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 1100px) {
-  .u3p .h-grid, .u3p .h-grid.two, .u3p .nw-grid, .u3p .cv-grid { grid-template-columns: minmax(0, 1fr); }
+  .u3p .nw-grid, .u3p .cv-grid { grid-template-columns: minmax(0, 1fr); }
   .u3p .lk-grid { grid-template-columns: minmax(0, 1fr); }
   .u3p .cv-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .u3p .cv-cell:nth-child(3) { border-left: 0; }
@@ -320,10 +296,6 @@
   .u3p .ph-only { display: block; }
   .u3p .m-panel-h { padding: 16px 16px 10px; }
   .u3p .m-panel-b { padding: 0 16px 16px; }
-  .u3p .cbp-rows { padding: 0 6px 6px; }
-  .u3p .cbp-row { grid-template-columns: 40px minmax(0, 1fr) 46px; gap: 12px; padding: 10px; }
-  .u3p .cbp-row .m-row-go { display: none; }
-  .u3p .cbp-row .m-fit { width: 44px; height: 44px; font-size: var(--m-fs-14); }
   .u3p .nextmove, .u3p .nextmove.sm { grid-template-columns: minmax(0, 1fr); padding: 16px; }
   .u3p .nm-art { aspect-ratio: auto; height: 190px; }
   .u3p .nm-acts .m-btn-primary { flex: 1; }
@@ -331,8 +303,6 @@
   .u3p .moves li { grid-template-columns: 36px minmax(0, 1fr); }
   .u3p .moves li > :last-child { grid-column: 2; justify-self: start; }
   /* Three tiles side by side on a 390 phone: the number on one line (1.2K past 999), a short label under it. */
-  .u3p .findx { gap: 8px; }
-  .u3p .findx .m-bignum { font-size: var(--m-fs-28); }
   .u3p .cb-meta .m-bignum { font-size: var(--m-fs-40); }
   .u3p .rv { padding: 0 6px 10px; }
   .u3p .cb-tabs { flex-direction: column; align-items: stretch; margin: 24px 0 12px; }
@@ -585,7 +555,6 @@
 .u3p .m-menu { z-index: 96; }
 .u3p .h-start { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 24px; margin: 0 0 16px; }
 .u3p .h-start-t { font-size: var(--m-fs-16); font-weight: 600; margin-top: 6px; }
-.u3p .pipe-leg li > span { display: flex; align-items: center; }
 .u3p .moves li > span:first-child:empty { width: 40px; }
 /* the current look's one-time cards inside the new design keep their own styles, spaced */
 .u3p .u3-wrap > :is(.td-trial, .td-card, .bl-sum, .hm-trial) { margin-bottom: 16px; }
@@ -715,17 +684,7 @@
    text keeps a comfortable measure inside its card. */
 @media (min-width: 1800px) {
   /* Home: Crystal Ball, the next move and the practice side by side; today's moves under them, in three columns */
-  .u3p .h-cols { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "cb nm kp" "mv mv mv"; gap: 16px; margin-top: 6px; }
-  .u3p .h-cols > .h-grid { display: contents; }
-  .u3p .h-cols .cbprev { grid-area: cb; }
-  .u3p .h-cols .nextmove { grid-area: nm; }
-  .u3p .h-cols .kpis { grid-area: kp; }
-  .u3p .h-cols .today { grid-area: mv; }
   /* Fewer than four cards: the ones there share the row (--top: Crystal Ball, Warm Paths, the practice), today's moves under them */
-  .u3p .h-cols.part { grid-template-areas: none; grid-template-columns: repeat(var(--top), minmax(0, 1fr)); }
-  .u3p .h-cols.part > .h-grid > * { grid-area: auto; grid-column: auto; }
-  .u3p .h-cols.part .today { grid-column: 1 / -1; order: 1; }
-  .u3p .h-cols .moves { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 32px; }
   /* Company: Why it fits over Who you know, then Need over time and How you get in, each its own column */
   .u3p .cv-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1.1fr); grid-template-rows: auto 1fr; }
   .u3p .cv-grid > :nth-child(1) { grid-column: 1; grid-row: 1; }
@@ -741,13 +700,6 @@
   .u3p .others li:nth-last-child(2):nth-child(odd) .ot-row { border-bottom: 0; }
   /* Reading text keeps its measure on a wide card */
   .u3p .op-wt, .u3p .mv-t, .u3p .m-panel .m-sub, .u3p .nw-next .m-sub { max-width: 72ch; }
-}
-@media (min-width: 2200px) {
-  /* Home on the widest screens: all four panels in one row */
-  .u3p .h-cols { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "cb mv nm kp"; }
-  .u3p .h-cols .moves { display: block; }
-  .u3p .h-cols.part { grid-template-areas: none; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
-  .u3p .h-cols.part .today { grid-column: auto; order: 0; }
 }
 
 /* company: fit split in two. Criteria of the ideal client (a fact not on file is listed, not counted), then the buying signals apart */
@@ -771,7 +723,6 @@
 .u3p .fitsig-h { display: flex; width: 100%; }
 .u3p .tg .m-chip.m-client { white-space: normal; min-height: 0; padding: 4px 8px; border-radius: 10px; font-size: var(--m-fs-12); line-height: 1.25; gap: 5px; text-align: left; }
 .u3p .tg .m-chip.m-client svg { width: 12px; height: 12px; flex: none; }
-.u3p .cbp-row .m-chip.m-client { flex: none; }
 
 /* Crystal Ball, Act now and My signals (RN_SIGNALS, ActNow.tsx): the opportunity rows' grid with the fresh signals as chips, and the settings sheet */
 .u3p .an-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 12px; }
@@ -1059,15 +1010,6 @@ html:has(.tp-app.ui3):has(.pc.u3) .tp-sheet-wrap { z-index: 80; }
 @keyframes u3-row-flash { 0%, 35% { background: var(--m-gold-soft); } 100% { background: var(--m-gold-wash); } }
 
 /* Home: the first move (HomeMoves.tsx FirstMove), the next moves on open deals, Free's day, a first's moment. */
-.u3p .h-first { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 24px 24px; margin: 0 0 16px; border-left: 4px solid var(--m-forest-3); }
-.u3p .h-first .hf-co { display: flex; gap: 16px; align-items: center; }
-.u3p .h-first .hf-co .m-h2 { margin: 0; font-size: var(--m-fs-20); }
-.u3p .h-first .hf-co .hf-facts { display: block; margin-top: 4px; }
-.u3p .h-first .hf-why { margin: 0; font-size: var(--m-fs-16); color: var(--m-ink-2); }
-.u3p .h-first .hf-do { margin: 0; font-size: var(--m-fs-16); }
-.u3p .h-first .hf-do b { font-weight: 650; }
-.u3p .h-first .nm-acts { flex-wrap: wrap; gap: 8px; }
-.u3p .h-first.empty { border-left-color: var(--m-line); }
 .u3p .h-deals { margin: 0 0 16px; }
 .u3p .h-deals .moves li { grid-template-columns: 40px minmax(0, 1fr) auto; }
 .u3p .h-deals .hd-ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--m-gold-wash); color: var(--m-gold-ink); }
@@ -1110,8 +1052,6 @@ html:has(.tp-app.ui3):has(.pc.u3) .tp-sheet-wrap { z-index: 80; }
   .u3p .h-freeday .hfd-acts .m-btn-primary { flex: 1 1 100%; }
   .u3p .h-firsts { grid-template-columns: 40px minmax(0, 1fr); padding: 16px 16px; }
   .u3p .h-firsts .hfs-acts { grid-column: 1 / -1; justify-content: flex-end; }
-  .u3p .h-first { padding: 16px; }
-  .u3p .h-first .nm-acts .m-btn { flex: 1 1 auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .u3p .m-tr.row-flash { animation: none; background: var(--m-gold-soft); }

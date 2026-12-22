@@ -159,8 +159,6 @@ async function main() {
     const connected = !!c.clay.connected;
     const w = RM.emailWaysOf(c.ways);
     const finds = RM.findsEmail(w, connected);
-    const btn = HM.noEmailButton(c.first, c.reach, { locked: w.locked, finds }, "find");
-    check("Home's button words", !!btn && c.want.label.test(btn.label), btn);
     const html = renderToStaticMarkup(
       React.createElement(
         UiCtx.Provider,
@@ -179,9 +177,10 @@ async function main() {
       ),
     );
     const opts = [...html.matchAll(/data-ne-opt="([a-z-]+)"/g)].map((x) => x[1]);
-    check("the sheet offers what the button promises", c.want.opts.every((o) => opts.includes(o)) && c.want.not.every((o) => !opts.includes(o)), opts);
+    check("the sheet offers what it can really do", c.want.opts.every((o) => opts.includes(o)) && c.want.not.every((o) => !opts.includes(o)), opts);
     const looks = opts.includes("find") || opts.includes("clay");
-    check("\"Find <first>'s email\" exactly when the sheet can look for it", /email$/.test(btn?.label ?? "") === (looks || opts.includes("see")), { label: btn?.label, opts });
+    // Changed (the daily loop, owner Dec 21, 2026): Home's button names the person, so the sheet alone says whether their email can be found.
+    check("a find is offered exactly when the sheet can look for it", finds === looks, { finds, opts });
     if (c.want.line) check("the one line saying Merlin never sends them to Clay, and no Clay button", text(html).includes(c.want.line) && !/data-clay="email"/.test(html), text(html));
     const strong = (html.match(/ne-primary/g) ?? []).length;
     check("one strong button at most", strong <= 1, strong);
@@ -191,13 +190,9 @@ async function main() {
   /* ---------- the code paths ---------- */
   console.log("\nEvery note sheet and Home read the same answer");
   const mn = src("app/post/MoveNote.tsx");
-  const hm = src("app/post/ui3/HomeMoves.tsx");
   check("the note sheet (every caller: Home, Warm paths, the company page, Crystal Ball, pipeline) takes its ways from useEmailWays", /const ways = useEmailWays\(m, facts\?\.to\?\.name \?\? null\);/.test(mn) && /findFree=\{ways\.findFree\}/.test(mn) && /addAt=\{ways\.addAt\}/.test(mn) && /clayAt=\{clayAt\}/.test(mn));
-  check("Home's first move reads the same hook and builds its words with noEmailButton", /useEmailWays\(lead\?\.m \?\? null, nf\?\.to\?\.name \?\? null\)/.test(hm) && /noEmailButton\(/.test(hm));
+  check("Home opens the same sheets (the drafted note, or the route's ask), never one of its own", /import \{ DraftSheet, PersonDraftSheet, personNote, useResolved \} from "\.\/PersonCard"/.test(src("app/post/ui3/HomeLoop.tsx")) && /m\.AskSheet/.test(src("app/post/ui3/HomeLoop.tsx")) && !/<textarea/.test(src("app/post/ui3/HomeLoop.tsx")));
   check("a seat holder not on Merlin is looked up by the seat (never a member on Merlin)", /way\.kind === "holder" && !!way\.name && !way\.member/.test(src("app/post/recipient.ts")));
-  check("words: no em dash in the new labels", !/—/.test(HM.findEmailWords("Ana", "none", { finds: false, linkedin: null }).label + HM.findEmailWords("Ana", "none", { finds: false, linkedin: "open" }).label));
-  check("no name to search: Copy your note", HM.findEmailWords("", "none", { finds: false, linkedin: null }).label === "Copy your note");
-  check("a known LinkedIn profile: Open <first>'s LinkedIn, as the sheet's button reads", HM.findEmailWords("Ana", "none", { finds: false, linkedin: "open" }).label === "Open Ana's LinkedIn");
 
   await browserPass();
   console.log(`\n${passed} passed, ${failed} failed`);

@@ -75,17 +75,9 @@ const iso = (ms: number) => new Date(ms).toISOString();
   check("0.1 only a locked company is gated, with its one fix", !!locked.gate && !locked.body && locked.gate.fixes.length === 1 && locked.gate.fixes[0].key === "unlock", locked.gate);
 
   // Home's words follow the drafter (audit a2, b2).
-  check("0.2 noteState: drafted only when the drafter returns a body", HM.noteState(facts(base), me).drafted && !HM.noteState(facts(base), me).fix);
-  const ls = HM.noteState(facts({ ...base, name: null, locked: true }), me);
-  check("0.2 noteState: a gate is not drafted, and carries its one fix", !ls.drafted && ls.fix?.key === "unlock", ls);
-  check("0.2 noteState: no facts, nothing drafted and no fix", !HM.noteState(null, me).drafted && HM.noteState(null, me).fix === null);
+  // Changed (the daily loop, owner Dec 21, 2026): the best-move card is gone; a target's button names the person and opens their note, so nothing on Home claims a draft.
+  check("0.2 Home never says a note is drafted; the sheet draws the drafter's words, or its gate with the one fix", !/note is drafted|Review your note/i.test(src("app/post/ui3/HomeLoop.tsx") + src("lib/dayTypes.ts") + src("lib/dayList.ts")) && /if \(draft\.gate && !kept\.draft\)/.test(src("app/post/MoveNote.tsx")));
   const HMs = src("app/post/ui3/HomeMoves.tsx");
-  check("0.2 Home's first move reads drafted from the drafter, never from the facts alone", /const drafts = ns\.drafted;/.test(HMs) && !/const drafts = !!nf;/.test(HMs) && /noteState\(nf, me\)/.test(HMs));
-  check("0.2 the email step only when a note is drafted", /const reach = drafts \? noteReach\(/.test(HMs) || /const noEmail = drafts \? noEmailButton\(firstOf\(nf\?\.to\?\.name \?\? ""\), noteReach\(/.test(HMs)); // Dec 21: the words follow the sheet (noEmailButton)
-  check("0.2 \"Your note is drafted\" and \"Review your note\" sit behind drafts", /drafts \? "Your note is drafted\."/.test(HMs) && /\) : drafts \? \(\s*<button[^>]*data-review-note/.test(HMs));
-  check("0.2 a gate shows its one fix as the button", /ns\.fix && !m\.hidden \?/.test(HMs) && /\{ns\.fix\.label\}/.test(HMs));
-  const HMM = src("app/post/ui3/homeMovesModel.ts");
-  check("0.2 the lead move prefers a note the drafter actually wrote", /noteState\(f, me\)\.drafted/.test(HMM));
 
   // The sheet: no Coming soon page as a fix; Add a past seat opens the add-a-seat form.
   const MS = src("app/post/MoveNote.tsx");
@@ -118,7 +110,7 @@ const iso = (ms: number) => new Date(ms).toISOString();
   const PP = src("app/post/ui3/work/pipeline/PipelinePage.tsx");
   check("0.3 Pipeline's strip reads lateFirst before it takes three", /const hot = lateFirst\(/.test(PP) && /hot\.slice\(0, 3\)/.test(PP));
   const HOME = src("app/post/ui3/Home.tsx");
-  check("0.3 Home's late card comes before any first move", HOME.indexOf("<LateMoves") > HOME.indexOf("return (") && HOME.indexOf("<LateMoves") < HOME.indexOf("{firstInStep ? journey : bestTop ? <FirstMove"), HOME.indexOf("<LateMoves"));
+  check("0.3 Home's late card comes first on the first screens, and late leads the loop's Follow up", HOME.indexOf("<LateMoves") > 0 && HOME.indexOf("<LateMoves") < HOME.indexOf("<Picks ") && /a\.rank - b\.rank \|\| b\.late - a\.late/.test(src("lib/dayList.ts")));
   check("0.3 Home's late card reads the same order, late only, and leaves Needs you today", /lateDeals\(pipe\.entries, localToday\)/.test(HOME) && /return lateFirst\(deals, today\)\.filter\(\(r\) => isLate\(r, today\)\)/.test(src("app/post/pipeline/model.ts")) && /!lateIds\.has\(d\.id\)/.test(HOME));
   check("0.3 the late card names at most LATE_MOVES_MAX, a registered limit", DM.LATE_MOVES_MAX === 5 && /lateRows\(late, LATE_MOVES_MAX\)/.test(src("app/post/ui3/HomeMoves.tsx")) && /"LATE_MOVES_MAX", "lib\/dealMoves\.ts"/.test(src("scripts/test-limits.mts")));
 }

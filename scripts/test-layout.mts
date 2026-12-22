@@ -214,8 +214,11 @@ if (pw && BUILT) {
           // One lime (main) button per view: count the lime-filled buttons and links on the page, outside sheets and dialogs.
           const lime = [...(main ?? document.body).querySelectorAll<HTMLElement>("button, a")]
             .filter((b) => b.getClientRects().length && !b.closest(".m-sheet, [role='dialog'], .sr-only") && getComputedStyle(b).backgroundColor === "rgb(201, 242, 77)")
+            // Home's daily loop (the approved mockup, owner Dec 21, 2026): each company has its one lime action, Add to targets on
+            // a pick and the way in on a target, one a row; nothing else on Home is lime beside them.
+            .filter((b) => { const row = b.closest("[data-pick], [data-target]"); return !row || [...row.querySelectorAll<HTMLElement>("button, a")].filter((x) => getComputedStyle(x).backgroundColor === "rgb(201, 242, 77)").length > 1; })
             .map((b) => b.innerText.replace(/\s+/g, " ").trim().slice(0, 40));
-          return { sw: de.scrollWidth, cw: de.clientWidth, tpl: main?.dataset.template ?? null, off: off.slice(0, 4), tl, many, offers, lime, strip: !!document.querySelector(".jr-strip") };
+          return { sw: de.scrollWidth, cw: de.clientWidth, tpl: main?.dataset.template ?? null, off: off.slice(0, 4), tl, many, offers, lime, loop: !!document.querySelector("[data-pick], [data-target]"), strip: !!document.querySelector(".jr-strip") };
         }, SIX);
         if (r.sw > r.cw) bad.scroll.push(`${k} ${r.sw}>${r.cw}`);
         if ((LISTS.has(k) && r.tpl !== "list") || (k === "today" && r.tpl !== "summary") || (k === "company" && r.tpl !== "record")) bad.template.push(`${k}:${r.tpl}`);
@@ -223,7 +226,7 @@ if (pw && BUILT) {
         if (w > 500 && r.tl > 1.5) bad.heads.push(`${k} ${r.tl.toFixed(2)}`);
         if (r.many.length) bad.rows.push(`${k}: ${r.many[0]}`);
         if (r.offers.length) bad.credits.push(`${k}: ${r.offers[0]}`);
-        if (r.lime.length > 1) bad.lime.push(`${k}: ${r.lime.join(" | ")}`);
+        if (r.lime.length > (r.loop ? 0 : 1)) bad.lime.push(`${k}: ${r.lime.join(" | ")}`);
         if (k !== "today" && r.strip) bad.strip.push(k);
       }
       check(`${w}: no page scrolls sideways`, !bad.scroll.length, bad.scroll);

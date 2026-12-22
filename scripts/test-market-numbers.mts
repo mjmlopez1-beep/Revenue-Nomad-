@@ -14,10 +14,10 @@
  *   6. Compact counts round to the nearest (1,659 is 1.7K).
  *   7. One order: a company opened from a drill-down steps through that list ("N of M" is its place there).
  *   8. Nothing adds to a member's pipeline on a read: reading Home's data, Companies and the pipeline leaves it alone.
- *   9. Nothing to show, no section (owner, Dec 21, 2026): Home draws no card that has nothing in it (best move, Needs you
- *      today, Crystal Ball, Warm Paths, the practice, Your map, Your market's rows and drill-down), and loading is never nothing.
+ *   9. Nothing to show, no section (owner, Dec 21, 2026): Home draws no section that has nothing in it (the daily loop's,
+ *      Your map), nor Your market's rows and drill-down, and loading is never nothing.
  *  10. In Chromium, on a build (skipped without one): Home for several made-up members at 390, 1440, 1920 and 2300 wide
- *      shows no empty card, and every row of cards fills the width, with each card taken away in turn as Home does.
+ *      shows no empty card (its layout: scripts/test-home-loop.mts).
  *
  * Every company, person and member is made up.   npx tsx scripts/test-market-numbers.mts   exits 1 on any failure
  */
@@ -134,9 +134,9 @@ async function main() {
   check("the list is the lead, then the rest, no repeats", MD.todayMoveIds({ lead, rest: [...rest, lead] }).join() === "c_lead,c_two,c_three");
   check("no lead and nothing else: no moves", MD.todayMoveIds({ lead: null, rest: [] }).length === 0);
   const H = src("app/post/ui3/Home.tsx");
-  check("Home reads the one list (Your market, the lede, Needs you today's rows)", /const market = useMarket\(\);/.test(H) && /const todoN = market\.moves\.ids\.length;/.test(H) && /of rest\)/.test(H) && /<MarketCard f=\{funnel\}/.test(H));
-  check("Needs you today's count is the rows it lists", /const listedN = \(firstInStep \? 0 : moves\.length\) \+ due\.length;/.test(H) && /data-today-n=\{listedN\}/.test(H) && /\{\(firstInStep \? \[\] : moves\)\.map/.test(H) && /\{due\.map/.test(H));
-  check("Crystal Ball labels the same list", /const tm = useTodayMoves\(\);/.test(src("app/post/ui3/Crystal.tsx")) && /move: moveIds\.indexOf\(row\.id\) \+ 1/.test(src("app/post/ui3/Crystal.tsx")));
+  // Changed (the daily loop, owner Dec 21, 2026): Home is the server's day list (scripts/test-home-loop.mts); the first screen's picks read today's one list.
+  check("Home reads the one list, in the server's order", /const \{ funnel, moves \} = useMarket\(\);/.test(H) && /const \{ open, wire, freePlan \} = moves;/.test(H) && !/oppRank|\.sort\(/.test(H + src("app/post/ui3/marketData.ts")));
+  check("Crystal Ball labels the same list, as the server ordered it (lib/movesView.ts crystalPage)", /const moveIds = useMemo\(\(\) => view\?\.todayMoves \?\? \[\]/.test(src("app/post/ui3/Crystal.tsx")) && /move: moveIds\.indexOf\(row\.id\) \+ 1/.test(src("app/post/ui3/Crystal.tsx")));
   check("a number at 0 is not offered: no row, no drill-down, never 0 of 0", /counts\[i\] === 0 \? null : \(/.test(MK) && !/data-market-empty|0 of 0/.test(MK) && /if \(openN === 0\) setOpen\(null\)/.test(MK));
 
   console.log("\n4. Late follow-ups: the count is the cards that say late");
@@ -165,7 +165,7 @@ async function main() {
   check("Home's Late card headline counts them all; the hidden ones read and N more", /<LateMoves late=\{late\} total=\{lateAll\.length\}/.test(H) && /lateHeadline\(all\)/.test(src("app/post/ui3/HomeMoves.tsx")) && /const more = all - shown\.length/.test(src("app/post/ui3/HomeMoves.tsx")));
 
   console.log("\n5. Loading is never zeros");
-  check("Your market is null while the table or the day is on its way", /const loading = c\.waiting \|\| \(!hp\.data && !hp\.failed\);/.test(src("app/post/ui3/marketData.ts")) && /loading \? null : marketFunnel/.test(src("app/post/ui3/marketData.ts")) && /const funnel = market\.funnel;/.test(H));
+  check("Your market is null while the table or the day is on its way", /const loading = c\.waiting \|\| \(!hp\.data && !hp\.failed\);/.test(src("app/post/ui3/marketData.ts")) && /loading \? null : marketFunnel/.test(src("app/post/ui3/marketData.ts")));
   const card = MK.slice(MK.indexOf("export function MarketCard"), MK.indexOf("const counts = FUNNEL_KEYS"));
   check("the loading card draws the rows' shape, no number and no empty line", /if \(!f\)/.test(card) && /data-market-loading/.test(card) && /<Bone /.test(card) && !/funnelHead|\{n\(|No companies/.test(card));
   check('"No companies match" only for a loaded answer with nothing in it', F.funnelHead({ target: [], moves: [] }) === "No companies match your ideal client yet" && !F.funnelHead({ target: ["a"], moves: [] }).startsWith("No"));
@@ -189,24 +189,15 @@ async function main() {
 
   console.log("\n9. Nothing to show, no section (owner, Dec 21, 2026)");
   const HM = src("app/post/ui3/HomeMoves.tsx");
-  const CSS = src("app/post/ui3/pages.css");
-  // Your best move today: loading and a failed read keep their cards; with no move there is no card.
   const fm = HM.slice(HM.indexOf("export function FirstMove"), HM.indexOf("const { m, w, i } = lead;"));
-  check("Your best move today: no move, no card (loading and failed keep theirs, in that order)", fm.indexOf("if (loading)") > 0 && fm.indexOf("if (loading)") < fm.indexOf("if (!lead && failed)") && fm.indexOf("if (!lead && failed)") < fm.indexOf("if (!lead) return null;") && !/prospecting moves are done|No company fits|Nothing new at your/.test(HM));
-  check("Needs you today: drawn for rows, while loading, or for Free's limit line; never an empty card", /const todayOn = listedN > 0 \|\| dayLoading \|\| \(moreMoves && !firstInStep\);/.test(H) && /\{todayOn \? \(/.test(H) && !/Nothing is due today|Start with step|Only your late follow-ups/.test(H) && /\) : dayLoading \? \(\s*<div className="m-panel-b" data-today-loading>/.test(H));
-  check("Crystal Ball: drawn for rows or while reading, never \"Nothing new\"", /const cbOn = ball\.length > 0 \|\| cbLoading;/.test(H) && /\{cbOn \? \(/.test(H) && !/Nothing new this week|No early signals/.test(H));
-  check("Warm Paths: drawn for a path or while the list loads, never an empty ask", /const warmOn = !!next \|\| warmLoading;/.test(H) && /\{warmOn \? \(/.test(H) && !/Turn your network into opportunity/.test(H) && /const warmLoading = !warm && !warmSnap\.off && !warmSnap\.failed;/.test(H));
-  check("Your practice at a glance: drawn for a pipeline, a tile above 0, or while loading", /const pipeOn = !pipe \|\| pipeN > 0;/.test(H) && /const kpOn = pipeOn \|\| tiles\.some\(Boolean\);/.test(H) && /\{kpOn \? \(/.test(H) && /tiles\[0\] \? <button/.test(H) && /tiles\[1\] \? <button/.test(H) && /tiles\[2\] \? <button/.test(H));
+  // Changed (the daily loop, owner Dec 21, 2026): each of the loop's sections is drawn only with something in it.
+  const LP = src("app/post/ui3/HomeLoop.tsx");
+  check("Home: every section of the loop only with something in it, bones while loading", ["nums[0] ? <Picks", "nums[1] ? <Targets", "nums[2] ? <Follow", "nums[3] ? <Pipeline", "day.market.week ? <Market"].every((x) => LP.includes(x)) && /<DayBones \/>/.test(LP) && !/Nothing is due today|No early signals|Turn your network into opportunity|prospecting moves are done/.test(H + LP + HM));
   check("Your market: every number 0 once loaded draws no card; loading keeps its card", /if \(counts\.every\(\(x\) => x === 0\)\) return null;/.test(MK) && MK.indexOf("if (!f)") < MK.indexOf("if (counts.every"));
   check("Your market's drill-down: no ladder row, reason or way in at 0", /FUNNEL_KEYS\.filter\(\(k\) => f\[k\]\.length > 0\)/.test(MK) && /k === "all" \|\| count > 0/.test(MK) && /more\.known === 0 \? null/.test(MK) && /more\.warm === 0 \? null/.test(MK) && /more\.talk === 0 \? null/.test(MK));
-  check("the lede names Your market only while its card is drawn", /const marketOn = !funnel \|\| funnel\.target\.length \+ funnel\.likely\.length \+ funnel\.active\.length \+ funnel\.moves\.length > 0;/.test(H) && /: marketOn\s*\? "Your market and your moves are below\."/.test(H));
   check("Your map: no fractional, no target with a path and no one to invite, no card (its bones keep the place while loading)", /if \(!faces\.length && !k\.targets\.length && !k\.invite && !t\.counts\.fractionals\) return null;/.test(src("app/post/ui3/GrowTile.tsx")) && /data-grow-tile="loading"/.test(src("app/post/ui3/GrowTile.tsx")));
   check("See today's moves only with moves to see", /\{f\.moves\.length \? \(\s*<button[^>]*mkt-go/.test(MK));
   check("the headline never says 0", !F.funnelHead({ target: ["a", "b"], moves: [] }).includes("0") && F.funnelHead({ target: ["a", "b"], moves: [] }) === "2 companies match most of your ideal client" && F.funnelHead({ target: [], moves: ["a"] }) === "1 move today" && F.funnelHead({ target: ["a"], moves: ["a"] }) === "1 move today, from 1 company that matches most of your ideal client");
-  // The grid closes up: no wrapper drawn empty, the one card left takes the row, and on wide screens the named areas give way.
-  check("no grid drawn empty: the panels' wrappers only with a card in them", /\{panelsN \? \(/.test(H) && /\{cbOn \|\| warmOn \? \(/.test(H) && /\{todayOn \|\| kpOn \? \(/.test(H));
-  check("phone and laptop: the one card left in a row takes the row", /\.u3p \.h-grid > :only-child \{ grid-column: 1 \/ -1; \}/.test(CSS));
-  check("wide screens: fewer than four cards share the row, no empty named area", /h-cols\$\{panelsN < 4 \? " part" : ""\}/.test(H) && /\.u3p \.h-cols\.part \{ grid-template-areas: none; grid-template-columns: repeat\(var\(--top\), minmax\(0, 1fr\)\); \}/.test(CSS) && /\.u3p \.h-cols\.part \{ grid-template-areas: none; grid-template-columns: repeat\(var\(--n\), minmax\(0, 1fr\)\); \}/.test(CSS) && /\.u3p \.h-cols \.today \{ grid-area: mv; \}/.test(CSS) && !/h-grid\.two > :first-child/.test(CSS));
 
   console.log("\n10. In Chromium: no empty card, and the rows close up (made-up members)");
   let pw: typeof import("playwright") | null = null;
@@ -234,54 +225,6 @@ async function main() {
     }
     check("the server is up on made-up data", up);
     const EMPTY = /No fractionals in your sources yet|hasn't seen your network yet|prospecting moves are done|Nothing is due today|Turn your network into opportunity|Nothing new this week|No early signals this week|No companies match your ideal client|No company fits your ideal client|Start with step \d+ above|0 of 0/;
-    // Each row of cards (same top) fills the panels' width: no empty cell beside a card.
-    const rowsFill = () =>
-      document.querySelectorAll(".h-cols").length === 0 ||
-      [...document.querySelectorAll<HTMLElement>(".h-cols")].every((box) => {
-        const W = box.getBoundingClientRect().width;
-        const cards = [...box.querySelectorAll<HTMLElement>(":scope > .h-grid > section")].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
-        const rows = new Map<number, DOMRect[]>();
-        for (const r of cards) {
-          const k = [...rows.keys()].find((t) => Math.abs(t - r.top) < 3) ?? r.top;
-          rows.set(k, [...(rows.get(k) ?? []), r]);
-        }
-        return [...rows.values()].every((rs) => Math.abs(Math.max(...rs.map((r) => r.right)) - Math.min(...rs.map((r) => r.left)) - W) < 3);
-      });
-    // Take each card away as Home does (its wrapper too when emptied, the count on .h-cols), then measure again. On made-up
-    // data a member may have none of the four cards: then the four are drawn as Home draws them, with a line each.
-    const dropEach = () => {
-      let box = document.querySelector<HTMLElement>(".h-cols");
-      if (!box) {
-        const wrap = document.querySelector<HTMLElement>(".u3-wrap");
-        if (!wrap) return [] as boolean[];
-        box = document.createElement("div");
-        box.className = "h-cols";
-        box.innerHTML = '<div class="h-grid"><section class="m-panel cbprev"><p class="m-sub">Made-up card.</p></section><section class="m-panel nextmove"><p class="m-sub">Made-up card.</p></section></div><div class="h-grid two"><section class="m-panel today"><p class="m-sub">Made-up card.</p></section><section class="m-panel kpis"><p class="m-sub">Made-up card.</p></section></div>';
-        wrap.append(box);
-      }
-      const html = box.innerHTML;
-      const names = [".cbprev", ".nextmove", ".today", ".kpis"].filter((q) => box.querySelector(q));
-      const out: boolean[] = [];
-      for (const q of names) {
-        box.innerHTML = html;
-        box.querySelector(q)?.remove();
-        box.querySelectorAll(":scope > .h-grid").forEach((g) => g.children.length || g.remove());
-        const left = [".cbprev", ".nextmove", ".today", ".kpis"].filter((x) => box.querySelector(x));
-        box.classList.toggle("part", left.length < 4);
-        box.style.setProperty("--n", String(left.length));
-        box.style.setProperty("--top", String(left.filter((x) => x !== ".today").length || 1));
-        const W = box.getBoundingClientRect().width;
-        const cards = [...box.querySelectorAll<HTMLElement>(":scope > .h-grid > section")].map((e) => e.getBoundingClientRect());
-        const rows = new Map<number, DOMRect[]>();
-        for (const r of cards) {
-          const k = [...rows.keys()].find((t) => Math.abs(t - r.top) < 3) ?? r.top;
-          rows.set(k, [...(rows.get(k) ?? []), r]);
-        }
-        out.push([...rows.values()].every((rs) => Math.abs(Math.max(...rs.map((r) => r.right)) - Math.min(...rs.map((r) => r.left)) - W) < 3));
-      }
-      box.innerHTML = html;
-      return out;
-    };
     const who = [81, 82, 84, 85].map((k) => seed.members[k]).filter(Boolean) as { token: string }[];
     // Past the path's first steps (daily picks by email, network in, an invite, a company opened), so Home is the full page.
     for (const m of who) {
@@ -296,10 +239,7 @@ async function main() {
     for (const [w, h] of [[390, 844], [1440, 900], [1920, 1080], [2300, 1200]] as const) {
       const ctx = await br.newContext({ viewport: { width: w, height: h }, ...(w < 500 ? { isMobile: true, hasTouch: true } : {}) });
       let empty: string[] = [];
-      let gaps = 0;
-      let dropped = 0;
-      let dropGaps = 0;
-      let zeroRows = 0;
+      let loop = 0;
       let early = 0;
       for (const [k, m] of who.entries()) {
         await ctx.clearCookies();
@@ -311,16 +251,10 @@ async function main() {
         const text = (await pg.locator("main").innerText().catch(() => "")).replace(/\s+/g, " ");
         const hit = EMPTY.exec(text);
         if (hit) empty.push(`member ${k}: ${hit[0]}`);
-        zeroRows += await pg.locator('[data-funnel][data-count="0"]').count();
-        if (!(await pg.evaluate(rowsFill))) gaps++;
-        const d = await pg.evaluate(dropEach);
-        dropped += d.length;
-        dropGaps += d.filter((x) => !x).length;
+        loop += await pg.locator("[data-day-head]").count();
         await pg.close();
       }
-      check(`${w} wide: the full Home for every member, no card that has nothing in it, and no Your market row at 0`, early === 0 && !empty.length && zeroRows === 0, { early, empty, zeroRows });
-      check(`${w} wide: every row of cards fills the width`, gaps === 0, { gaps });
-      check(`${w} wide: with each card taken away in turn (${dropped} layouts), the rest close up`, dropped > 0 && dropGaps === 0, { dropped, dropGaps });
+      check(`${w} wide: the full Home for every member, no card that has nothing in it`, early === 0 && !empty.length && loop === who.length, { early, empty, loop });
       await ctx.close();
     }
   } finally {

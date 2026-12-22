@@ -601,15 +601,6 @@
 }
 
 /* Home's first move drawn inside step 1 (Journey.tsx StepRow `first`): the step's one action, across the row's width. */
-.ui3 .jr-first {
-  grid-column: 1 / -1;
-  margin-top: 10px;
-  min-width: 0;
-}
-.ui3 .jr-first > .h-first {
-  margin: 0;
-  box-shadow: none;
-}
 
 /* Flow 1: the note Merlin would send, read before Send (JourneyInvite FavorCard). */
 .ui3 .jri-favor {

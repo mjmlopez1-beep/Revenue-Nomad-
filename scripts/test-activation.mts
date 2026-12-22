@@ -101,7 +101,8 @@ const frame = readFileSync("app/post/ui3/Frame.tsx", "utf8");
 const ui = readFileSync("app/post/ui3/Journey.tsx", "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
 const css = readFileSync("app/post/ui3/journey.css", "utf8");
 const tp = readFileSync("app/post/TradingPost.tsx", "utf8");
-check("Home leads with the journey", home.indexOf("<JourneyPanel") > 0 && home.indexOf("<JourneyPanel") < home.indexOf("<FirstMove"));
+// Changed (the daily loop, owner Dec 21, 2026): the path leads Home until its pipeline step, then waits under the loop.
+check("Home leads with the journey, and the daily loop from the pipeline step on, the path under it", ((e, l) => e.includes("<JourneyPanel") && !e.includes("<HomeLoop") && l.indexOf("<HomeLoop />") > 0 && l.indexOf("<HomeLoop />") < l.indexOf("<JourneyPanel"))(home.slice(home.indexOf("function EarlyHome"), home.indexOf("function LoopHome")), home.slice(home.indexOf("function LoopHome"))));
 // Changed 2026-12-07 (production audit): the one-line "Step N of 7" shows on Home only, once the list folds (all but one done),
 // and the member can close it for now. The full list on Home has no Hide.
 check("the one-line step shows on Home only", /p\.page === "home" && <StripInPage \/>/.test(frame) && /<JourneyStrip \/>/.test(frame) && !/p\.page !== "home" && <StripInPage/.test(frame));
