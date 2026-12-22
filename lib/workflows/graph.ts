@@ -282,6 +282,8 @@ export interface GraphRun {
   status: RunStatus;
   /** The trigger, as the member sees Merlin: a locked company described, never named. */
   line: string;
+  /** Told in the app only (run.ts WfEvent.inApp). A run kept before it was named that holds `lineOut`. */
+  inApp?: true;
   lineOut?: string;
   href: string;
   /** The event, enough to carry on after a restart (never a transcript). */

@@ -21,9 +21,8 @@ import { baseOf, deliver, functionFor, postWatch, track } from "./index";
 import { shadowWatch, watchFromView } from "../views/web";
 import { detectSignalsSliced, fundingCompanies } from "../radar/signals";
 import { fundingSource } from "../radar/sources/funding";
-import { personKey } from "../paths/match";
-import { knownLine, knownMoves } from "./known";
-import { companyByName, hasKnownSources, knownPeopleOf, lockedWords, newLeadersIn } from "./knownView";
+import { knownLine } from "./known";
+import { hasKnownSources, lockedWords, movesToTell, newLeadersIn } from "./knownView";
 import { emptyWatch, fixedPref, logAlert, pushInbox, WATCH_KEYS, type FixedPref, type InboxEntry, type QueuedLine } from "../inbox";
 import { renderAlertEmail } from "../digest";
 import { agentAsk, askAboutLine } from "../agentAsk";
@@ -605,13 +604,11 @@ async function watchPass(nowMs: number, origin?: string): Promise<{ looked: bool
         }
       }
       if (w.known.on && leaders.length) {
-        const people = knownPeopleOf(s, m, g);
-        const self = personKey(m.name);
-        for (const mv of knownMoves(people, leaders, self, companyByName(g))) {
+        for (const mv of movesToTell(s, m, g, leaders)) {
           const name = named(mv.leader.companyId);
           lines.push({
             id: `known:${mv.leader.key}`, alert: "known", name: "Someone you know changed jobs", at: mv.leader.at, kind: "known", trigger: "known",
-            line: knownLine(mv, name, name ? null : lockedWords(g, s, mv.leader.companyId)), sub: "From your own contacts", href: href(mv.leader.companyId), email: w.known.email, slack: w.known.slack, bell: w.known.bell, every: "instant",
+            line: knownLine(mv, name, name ? null : lockedWords(g, s, mv.leader.companyId)), sub: "From your own contacts", href: href(mv.leader.companyId), email: w.known.email && !mv.inApp, slack: w.known.slack && !mv.inApp, bell: w.known.bell, every: "instant",
           });
         }
       }

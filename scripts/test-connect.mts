@@ -476,7 +476,7 @@ async function main() {
     // Linked both ways (each in the other's contacts): Connected, in the directory and in the search alike.
     await T.mutate((s) => {
       ((s.grow ??= { invites: [] } as never) as { pairs?: { a: string; b: string; at: string }[] }).pairs ??= [];
-      (s.grow as unknown as { pairs: { a: string; b: string; at: string }[] }).pairs.push({ a: "mem_robin", b: "mem_mo", at: new Date().toISOString() });
+      (s.grow as unknown as { pairs: { a: string; b: string; at: string }[] }).pairs.push({ a: "mem_robin", b: "mem_mo", at: new Date().toISOString(), files: true } as never);
     });
     const [sd, st] = await Promise.all([t.loadSeed(), t.loadState()]);
     const linked = L.linksOf(sd, st, { id: "mem_robin" }).has("mem_mo");

@@ -825,8 +825,7 @@ export function Share({ go, run }: { go: Go; run: Run }) {
           <section className="pd-card">
             <Tag>Sources</Tag>
             <div className="pd-switchrow">
-              <span className="pd-grow"><b>Google contacts</b><span className="pd-muted">{`${count(d.counts.google, "person", "people")} at companies on Merlin`}</span></span>
-              <Switch on={d.google} label="Google contacts" onChange={(on) => again({ op: "source", source: "google", on })} />
+              <span className="pd-grow"><b>Google contacts</b><span className="pd-muted">Only you see these</span></span>
             </div>
             <div className="pd-switchrow">
               <span className="pd-grow"><b>Your connections file</b><span className="pd-muted">{`${count(d.counts.file, "person", "people")} at companies on Merlin`}</span></span>

@@ -285,6 +285,7 @@ export function DataFlows({ send = false }: { /** Approve and send is on (lib/se
               new leader on a company&apos;s website, a fact, or a raise as its SEC filing says it, Merlin tells you by email, in Slack or in the bell, as you
               set it. The bell keeps your newest 200 lines: what happened, when, and where it opens. A company you haven&apos;t opened is described, never
               named. Someone you know changed jobs reads only your own contacts and matches a whole name and a new company, never a guess.
+              Someone only your Google account knows is told in the bell and in Merlin, never by email or in Slack.
             </p>
             <p className="cl-p">
               Merlin also counts the alerts it sends, by channel and number, for 90 days, so the page can say how many went since your last visit. The count
