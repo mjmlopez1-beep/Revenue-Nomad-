@@ -12,7 +12,7 @@ jobs:
       max-parallel: 4
       matrix:
         code: [ea56e99f, ec5417b0]
-        members: [25]
+        members: [5, 10, 15]
         case:
           - { name: returning, args: "" }
           - { name: restart, args: "--at-once" }
