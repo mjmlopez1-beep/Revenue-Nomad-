@@ -310,7 +310,8 @@ export function targetsCounts(l: TargetLists, base: TRow[], n: number, infos: re
     tabs: { opps: l.opps.length, all: l.all.length, saved: l.saved.length, watching: l.watching.length },
     qf,
     ideal: l.all.filter((r) => isGoodFit(r.fit) && !r.own).length,
-    fit: icpFitCount(infos as CoInfo[], me.icp),
+    // Of the ones the tile counts: a company of the member's own, or one they hid, is in neither, so "fit every part" is never above "match most".
+    fit: icpFitCount(l.all.filter((r) => isGoodFit(r.fit) && !r.own).map((r) => r.i), me.icp),
     hiring: hiringOf(infos, me).companies,
     hiddenN: l.hiddenN,
     n,

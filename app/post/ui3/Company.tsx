@@ -514,7 +514,7 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
                 </span>
                 {live || record ? (
                   // The one next step (lib/company/record.ts): the same person and words as every page.
-                  <button type="button" className={leadBtn} onClick={() => setStepOpen(true)} data-next-step={record?.nextStep.key ?? "deal"}>
+                  <button type="button" className={leadBtn} onClick={() => setStepOpen(true)} data-next-step={record?.nextStep.key ?? "deal"} data-draft-note>
                     <Ic n="send" />
                     {stepWords(record, deal) ?? "Open the deal"}
                   </button>

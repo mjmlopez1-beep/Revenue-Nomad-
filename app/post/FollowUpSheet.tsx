@@ -21,6 +21,7 @@ import { firstOf } from "@/lib/partners";
 import { useToast } from "../ui/shared";
 import { copyText } from "./hooks";
 import { Sheet } from "./ui";
+import { askedOf } from "./ui3/dealState";
 import { askSent, loadPipeline, markFollowed } from "./pipelineStore";
 import { SendIcon, SendPromise, ToInput, WhenPick, draftKey, useApprove, whenAt, type When } from "./send/Send";
 import { useSend, whenSent } from "./send/sendStore";
@@ -42,7 +43,7 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
   const toast = useToast();
   const company = rec.name ?? "the company";
   // Waiting on an intro: the nudge goes to the person asked, whoever the deal is for.
-  const ask = rec.stage === "reach" && rec.intro?.status === "asked" ? rec.intro : null;
+  const ask = askedOf(rec);
   const to0 = ask ? ask.by : rec.to.name;
   const toFirst = to0 ? firstOf(to0) : null;
   const fn = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;

@@ -19,8 +19,8 @@ export function dealOf(entries: readonly PipelineRec[] | null | undefined, compa
 }
 /** Something went out to this company already, or it is won or closed: no page offers a first note there again. */
 export const pastTarget = (d: Pick<PipelineRec, "stage"> | null | undefined): boolean => !!d && d.stage !== "reach";
-/** An intro ask waiting at Target. */
-export const askedOf = (d: Pick<PipelineRec, "stage" | "intro"> | null | undefined) => (d && d.stage === "reach" && d.intro?.status === "asked" ? d.intro : null);
+/** An intro ask waiting on the person asked (at Target; asks logged before Dec 22, 2026 stayed at Sent). */
+export const askedOf = (d: Pick<PipelineRec, "stage" | "intro"> | null | undefined) => (d && (d.stage === "reach" || d.stage === "sent") && d.intro?.status === "asked" ? d.intro : null);
 /** What a page prints where "Add to targets" was: "In your targets" only at Target, else the deal's own stage. */
 export const stageLabel = (s: Stage | null | undefined): string => (!s || s === "reach" ? IN_PIPELINE : STAGE_WORDS[s]);
 export function dealWord(d: Pick<PipelineRec, "stage" | "intro"> | null | undefined): string {

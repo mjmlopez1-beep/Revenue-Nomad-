@@ -23,6 +23,8 @@
  * one confirm, from Crystal Ball so its plan rules apply), Add to pipeline, Follow, Draft notes, Not
  * now and Clear. "+" adds any Companies column.
  */
+import { NextStepSheet } from "../ui3/NextStep";
+import { useRecord } from "../ui3/recordStore";
 import { untilTrialEnds } from "@/lib/trialEnd";
 import { STRENGTH_WORD } from "@/lib/radar/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -52,8 +54,8 @@ import { CRYSTAL_PRO_LINK, rangesWorthShowing } from "../todayModel";
 import { LeaderReport } from "../LeaderReport";
 import { PassButton } from "../PeerSheets";
 import { NoteSheet } from "../MoveNote";
-import { bestBuyer, buyerNoteMove, moveSent, seatIsCurrent } from "@/lib/moves";
-import { addTargets, asAsk, markAsSent, useAddingTargets, usePipeline } from "../pipelineStore";
+import { bestBuyer, seatIsCurrent } from "@/lib/moves";
+import { addTargets, useAddingTargets, usePipeline } from "../pipelineStore";
 import { ProRow, openPlans } from "../Billing";
 import { radarDelivery } from "../PartnersSwitch";
 import { useNetwork } from "../network/useNetwork"; // [google network]
@@ -130,6 +132,7 @@ export function CrystalBallPage() {
   const [extra, setExtra] = useState<string[]>([]);
   const [pickCols, setPickCols] = useState<HTMLElement | null>(null);
   const [notes, setNotes] = useState<CoInfo[]>([]);
+  const noteRec = useRecord(notes[0]?.c.id);
 
   useEffect(() => {
     if (!openedSent) (openedSent = true), signal("radar_opened", "app");
@@ -748,28 +751,8 @@ export function CrystalBallPage() {
           onClose={() => setPickCols(null)}
         />
       )}
-      {notes[0] &&
-        (() => {
-          const i = notes[0];
-          const b = bestBuyer(i.c, me.function)!;
-          const move = buyerNoteMove(i.c, b, me);
-          const next = () => setNotes((n) => n.slice(1));
-          const sent = (help?: boolean) => void markAsSent(toast, { type: "pipeline.sent", companyId: i.c.id, from: "record", ...moveSent(move), ...asAsk(help) });
-          const rr = byRow.get(i.c.id);
-          return (
-            <NoteSheet
-              key={i.c.id}
-              m={move}
-              row={rr ? { id: rr.id, kinds: rr.kinds, lines: rr.lines } : { id: i.c.id, kinds: [], lines: [] }}
-              me={me}
-              onClose={next}
-             
-              onSent={(_ch, help) => (sent(help), next())}
-              onClaude={next}
-              sentLabel={notes.length > 1 ? `Mark as sent, next of ${notes.length}` : "Mark as sent"}
-            />
-          );
-        })()}
+      {/* The one way in and next step, the same as every page (lib/company/record.ts): one company at a time. */}
+      {notes[0] && <NextStepSheet key={notes[0].c.id} id={notes[0].c.id} rec={noteRec} onClose={() => setNotes((n) => n.slice(1))} />}
     </div>
   );
 }

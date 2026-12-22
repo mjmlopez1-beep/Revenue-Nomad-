@@ -13,11 +13,13 @@
  * Runs (rate, end month, a holder out of the directory, companies) are the workbench's: one quote,
  * one confirm, one button.
  */
+import { NextStepSheet } from "../ui3/NextStep";
+import { useRecord } from "../ui3/recordStore";
 import { chipCount } from "@/lib/countRules";
 import { Loading } from "../states";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { AskVocab } from "@/lib/ask";
-import { bestBuyer, buyerNoteMove, moveSent } from "@/lib/moves";
+import { bestBuyer } from "@/lib/moves";
 import { HIRED_DEFAULT_WINDOW } from "@/lib/hired";
 import { useToast } from "../../ui/shared";
 import { AskBar } from "../AskBar";
@@ -28,7 +30,7 @@ import { PassSheet } from "../PeerSheets";
 import { store } from "../hooks";
 import { absolutePlace, activeCount, criteriaOf, rowsFor, hiredOn, icpEmpty, icpSourceWords, isOpenRole, namedFn, suggestHiredFn, withIcpSpelled, type CoInfo, type Row, type SortKey, type Tab } from "../model";
 import { SidePanel, useUi } from "../ui";
-import { asAsk, markAsSent, pipelineAct } from "../pipelineStore";
+import { pipelineAct } from "../pipelineStore";
 import { askGo, useApp } from "../shell/pages";
 import { VerifyHost, VerifyPanel, type VerifyTarget } from "../Verify";
 import { seatCell } from "../workbench/cells";
@@ -86,6 +88,7 @@ export function SeatsData({ tab, bottom }: { tab: Exclude<SeatTab, "mine">; bott
   const [verify, setVerify] = useState<{ t: VerifyTarget; r: Row } | null>(null);
   const [saveOpen, setSaveOpen] = useState(false);
   const [notes, setNotes] = useState<CoInfo[]>([]);
+  const noteRec = useRecord(notes[0]?.c.id);
   const [passes, setPasses] = useState<CoInfo[]>([]);
   const [alerted, setAlerted] = useState(false);
 
@@ -414,15 +417,8 @@ export function SeatsData({ tab, bottom }: { tab: Exclude<SeatTab, "mine">; bott
       </div>
       {bottom(<StatusLine me={live} run={runStatus} />)}
       {saveOpen && <SaveViewSheet defaultName={listName} emailOn={c.view.email} existing={savedHere} onSave={saveList} onClose={() => setSaveOpen(false)} />}
-      {notes[0] &&
-        (() => {
-          const i = notes[0];
-          const b = bestBuyer(i.c, me.function)!;
-          const move = buyerNoteMove(i.c, b, live);
-          const next = () => setNotes((n) => n.slice(1));
-          const sent = (help?: boolean) => void markAsSent(toast, { type: "pipeline.sent", companyId: i.c.id, from: "record", ...moveSent(move), ...asAsk(help) });
-          return <NoteSheet key={i.c.id} m={move} row={{ id: i.c.id, kinds: [], lines: [] }} me={live} onClose={next} onSent={(_ch, help) => (sent(help), next())} onClaude={next} sentLabel={notes.length > 1 ? `Mark as sent, next of ${notes.length}` : "Mark as sent"} />;
-        })()}
+      {/* The one way in and next step, the same as every page (lib/company/record.ts): one company at a time. */}
+      {notes[0] && <NextStepSheet key={notes[0].c.id} id={notes[0].c.id} rec={noteRec} onClose={() => setNotes((n) => n.slice(1))} />}
       {passes[0] && <PassSheet key={passes[0].c.id} company={passes[0].c.id} from="record" infos={c.infos} onClose={() => setPasses((p) => p.slice(1))} />}
     </VerifyHost>
   );

@@ -24,14 +24,23 @@ import { relOfWarmth } from "./model";
 import { CompanyNoteSheet } from "./CompanyPeople";
 import { DraftSheet, PersonDraftSheet, personNote, useResolved } from "./PersonCard";
 import { askedOf, dealOf } from "./dealState";
+import { useRecord } from "./recordStore";
 import { askRoute } from "./askRoute";
 import { setDealFocus } from "./dealFocus";
 
 const FollowUpSheet = dynamic(() => import("../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false });
 const AskSheet = dynamic(() => import("./Warm").then((m) => m.AskSheet), { ssr: false });
 
-export function NextStepSheet({ id, rec, onClose }: { id: string; rec: CompanyRecord | null; onClose: () => void }) {
+export function NextStepSheet({ id, rec: given, onClose }: { id: string; rec: CompanyRecord | null; onClose: () => void }) {
   const c = useApp();
+  // Tapped before the page had the company's record: it is on its way, and the note waits for the person it names.
+  const own = useRecord(id);
+  const rec = given ?? own;
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setLate(true), RECORD_WAIT_MS);
+    return () => clearTimeout(t);
+  }, []);
   const deal = dealOf(usePipeline(false).view?.entries, id);
   const due = usePipeline(false).view?.due.find((x) => x.id === deal?.id) ?? null;
   const i = c.byId.get(id) ?? null;
@@ -51,8 +60,12 @@ export function NextStepSheet({ id, rec, onClose }: { id: string; rec: CompanyRe
   if (deal && isOpen(deal.stage) && (deal.stage !== "reach" || asked)) return <FollowUpSheet f={due} rec={deal} me={c.me} onClose={onClose} />;
   if (rec?.wayIn.route) return <WaySheet id={id} name={rec.name} route={rec.wayIn.route} onClose={onClose} />;
   if (rec?.wayIn.record) return <RecordSheet id={id} way={rec.wayIn} onClose={onClose} />;
+  if (!rec && !late) return null;
   return i ? <CompanyNoteSheet i={i} radar={null} onClose={onClose} /> : null;
 }
+
+/** How long a tapped step waits for the record before it opens the note to whoever decides. */
+const RECORD_WAIT_MS = 6000;
 
 /** The note from the company's own record: to who decides, or to a fractional who held a seat there. */
 function RecordSheet({ id, way, onClose }: { id: string; way: DayWay; onClose: () => void }) {

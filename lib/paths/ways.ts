@@ -1245,6 +1245,8 @@ function coresOf(cx: Cx, L: Lists, warm: Iterable<string> = [], deferCold = fals
   const cold = deferCold ? new Map<number, ColdRank>() : undefined;
   const own = ownSeatTest(cx.seed, cx.s, cx.m);
   const held = new Set([...cx.g.engagements.values()].filter(own).map((e) => e.companyId));
+  // A company they won is their client: it leaves Warm Paths the moment the deal is won.
+  for (const id of T.memberOwnCompanyIds(cx.seed, cx.s, cx.m.id)) held.add(id);
   const fits = new Map<string, { ball: boolean; view: string | null; profile: boolean }>();
   for (const id of cx.g.companies.keys()) {
     if (held.has(id) || cx.f.me.clients.has(id)) continue;

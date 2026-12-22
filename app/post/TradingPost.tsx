@@ -937,7 +937,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   // A record open anywhere reads Crystal Ball's companies once too, so its Need says what Crystal Ball says (owner audit
   // 2026-12-03: Strong there, Quiet here). Once loaded it stays; the page itself reads them again when it opens.
   const [radarSeen, setRadarSeen] = useState(false);
-  const radar = useRadarDay(onScreen === "radar" || drawer?.returnTo === "radar" || (!!drawer && !radarSeen), sigDay, radarRange, [me.function, me.icp, me.before]);
+  // Companies reads it too: its rows say "Strong on N of 5" from the same dated signals as the company's own page (owner audit, Dec 22, 2026).
+  const radar = useRadarDay(onScreen === "radar" || (ui3 && onScreen === "table") || drawer?.returnTo === "radar" || (!!drawer && !radarSeen), sigDay, radarRange, [me.function, me.icp, me.before]);
   useEffect(() => {
     if (radar.stale && !radarSeen) setRadarSeen(true);
   }, [radar.stale, radarSeen]);

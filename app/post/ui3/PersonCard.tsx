@@ -63,7 +63,9 @@ import { isLeaderTitle, nameKey } from "./coIntel";
 import { useAddThem, type AddThemIn } from "./AddConfirm";
 import { addedWords } from "./addConfirmModel";
 import { CO_ACT_WORDS } from "./coActs";
-import { dealOf, dealWord } from "./dealState";
+import { askedOf, dealOf, dealStep, dealWord, pastTarget } from "./dealState";
+import { NextStepSheet } from "./NextStep";
+import { isOpen } from "@/lib/pipeline";
 
 const NoteSheet = dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false });
 
@@ -350,6 +352,11 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
   const setDraft = (v: null) => setDrafting(!!v);
   const [say, setSay] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // A note went to this person already, or they were asked for an intro: their card opens the deal's next step, never a first note again.
+  const deal = i ? dealOf(pipe?.entries, i.c.id) : null;
+  const sentTo = askedOf(deal)?.by ?? (pastTarget(deal) && isOpen(deal!.stage) ? deal!.to.name : null);
+  const live = !!sentTo && card.named && nameKey(sentTo) === nameKey(card.label);
+  const [step, setStep] = useState(false);
   const first = card.named ? card.label.split(/\s+/)[0] : null;
   const fact = (field: string) => ({ entity: "contact" as const, id: p!.id, field });
   const addPipe = async () => {
@@ -395,7 +402,7 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
       label={card.label}
       onClose={onClose}
       dep={`${card.label}|${emailS.k}|${phoneS.k}|${say !== null}`}
-      after={draft && <DraftSheet draft={draft} to={{ name: card.label, role: card.title }} hideWarmth={!band} onClose={() => setDraft(null)} onAgent={() => (setDraft(null), onClose(), c.openPage("agent"))} />}
+      after={step && i ? <NextStepSheet id={i.c.id} rec={null} onClose={() => setStep(false)} /> : draft && <DraftSheet draft={draft} to={{ name: card.label, role: card.title }} hideWarmth={!band} onClose={() => setDraft(null)} onAgent={() => (setDraft(null), onClose(), c.openPage("agent"))} />}
     >
       <PcHead name={card.label} named={card.named} title={card.title} co={card.co} onClose={onClose} />
 
@@ -498,12 +505,12 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
           </button>
         )}
         {note && (
-          <button type="button" className={`m-btn m-btn-sm ${card.acts.message === "merlin" ? "m-btn-secondary" : "m-btn-primary"}`} onClick={draftIt} title="Opens a drafted note in your voice. Nothing goes out until you send it.">
+          <button type="button" className={`m-btn m-btn-sm ${card.acts.message === "merlin" ? "m-btn-secondary" : "m-btn-primary"}`} onClick={live ? () => setStep(true) : draftIt} title="Opens a drafted note in your voice. Nothing goes out until you send it.">
             <Ic n="send" />
-            Draft a note
+            {(live && dealStep(deal)) || "Draft a note"}
           </button>
         )}
-        {gmail ? (
+        {live ? null : gmail ? (
           <a className="m-btn m-btn-secondary m-btn-sm" href={gmail} target="_blank" rel="noopener noreferrer" data-gmail onClick={() => used()} title="Opens Gmail with their email, the subject and your note filled in. Nothing is sent until you send it.">
             <Ic n="mail" />
             Open in Gmail
@@ -525,7 +532,7 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
             )}
           </>
         ) : null}
-        {note && text && (
+        {note && text && !live && (
           <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => void copyNote()}>
             <Ic n="copy" />
             Copy note
