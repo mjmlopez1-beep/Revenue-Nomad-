@@ -859,6 +859,9 @@ run db-restore npx tsx scripts/test-db-restore.mts
 # caught up with each other, and processes killed half way: Stripe events and credit lines, sign-in and connector codes, jobs, notes and the
 # weekly email. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
 run db-claims npx tsx scripts/test-db-claims.mts
+# Money given once with the order of steps forced (scripts/test-db-money.mts, lib/db/claims.ts beginMoney): one process stopped, or killed, at each
+# step while the other asks for the same credits; a slow and a cut-off holder; an older file put back.
+run db-money npx tsx scripts/test-db-money.mts
 # Commit versions and the change feed (scripts/test-db-feed.mts, lib/db/version.ts, lib/db/feed.ts): versions larger across
 # killed processes, a clock set back and a lost volume; a reader that follows the feed alone ends with the state exactly over
 # 400 random commits; restarts, outages, another writer, a full resync cut off half way, NOTIFY and pruning; and with the

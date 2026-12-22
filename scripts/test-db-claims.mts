@@ -7,8 +7,8 @@
  * for two web instances whose memory has not caught up with each other: the worst case the keys are there for.
  *  1. Off: no connection, no table, and money, codes and jobs work by the state alone.
  *  2. Money: 8 deliveries of one Stripe event at once give its credits once; two processes at once, one; a process killed
- *     after the claim or after the write is taken over and the credits are there once; an older state put back gets a
- *     resent event's credits again; the yearly plan's month once; Postgres away: Stripe hears 503 and nothing changes.
+ *     after the claim or after the write is taken over by its next start and the credits are there once; an older state put back
+ *     gets nothing by itself (scripts/test-db-money.mts has every order of steps, forced); the yearly plan's month once; Postgres away: Stripe hears 503 and nothing changes.
  *  3. Codes: a sign-in link and a code used in two processes at once sign in once; 5 wrong tries counted across both; the
  *     connector's code used in another process, after a restart, twice (the grant ends); Postgres away: sign-in still works.
  *  4. Leases: two processes, one runs; a killed holder's lease frees itself; a note due in both goes out once; a note claimed
@@ -275,10 +275,10 @@ try {
     check(`sent again at once: told to wait; once the claim runs out: the credits are there, once`, soon.status === 503 && late.status === 200 && c === 1, { soon: soon.status, late, c });
     await p.stop();
   }
-  // An older state put back: Postgres remembers what it does not hold.
+  // An older state put back: Postgres remembers what it does not hold, and only an admin has it forgotten (scripts/test-db-money.mts).
   let p = start(copy());
   const re = await p.ask("hook", topup(2));
-  check("an older state put back: Stripe's event sent again gives its credits again", re.status === 200 && !re.body.why && (await p.ask("credits")).length === 1 && /credit line\(s\) Postgres knew are not in the state/.test(log), re);
+  check("an older state put back: nothing is given by itself, and Stripe is told to send it again", re.status === 503 && (await p.ask("credits")).length === 0 && /is not in the state/.test(log), re);
   await p.stop();
   // The yearly plan's month: due in two processes at once.
   const st = JSON.parse(readFileSync(path.join(base, "intel.json"), "utf8"));
