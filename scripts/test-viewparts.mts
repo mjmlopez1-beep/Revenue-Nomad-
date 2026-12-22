@@ -380,9 +380,9 @@ async function main() {
   for (let i = 0; i < STEPS; i++) {
     const tok = toks[rnd(toks.length)];
     const at = rnd(N);
-    // The admin never adds to c_p26 here: a fact or a person of their own would open it to them, and a check below needs it locked.
-    const c = `c_p${at === 26 && tok === TOK.adm ? 27 : at}`;
     const kind = rnd(10);
+    // A fact (1, 5) or a person (8) of the admin's own at c_p26 would open it to them, by rule, and a check below needs it locked. All else goes there too.
+    const c = `c_p${at === 26 && tok === TOK.adm && [1, 5, 8].includes(kind) ? 27 : at}`;
     const ok =
       kind === 0 ? await tried(tok, { type: "unlock", entity: "company", id: pub(c), field: "identity" })
       : kind === 1 ? await tried(tok, { type: "fill", entity: "company", id: pub(c), field: "ownership", value: OWN[rnd(3)] })
