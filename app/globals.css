@@ -828,7 +828,8 @@ span.locked-site {
  */
 .toasts {
   position: fixed;
-  z-index: 100;
+  /* Above every sheet and its scrim (up to 130): a toast's one button ("Mark as sent", "Undo") is always there to tap. */
+  z-index: 140;
   left: 50%;
   bottom: 24px;
   transform: translateX(-50%);
