@@ -39,10 +39,10 @@ export type Ui2Page = (typeof UI2_PAGES)[number];
 /**
  * Under the new look an old address opens the page that is its new home (BUILD_PLAN part 2):
  * Where you can get in is Warm paths, Integrations is Settings, the old "Use it in Claude" link
- * (?p=claude) is Agent access, Notifications is Alerts and workflows. The rest keep their page,
+ * (?p=claude) is Agent access, Notifications is Settings, at its switches. The rest keep their page,
  * and the nav marks their new item (navModel.ts currentKey2).
  */
-export const UI2_FROM_OLD: Partial<Record<string, Ui2Page>> = { getin: "warm", integrations: "settings", claude: "agent", notifications: "alerts", network: "warm" };
+export const UI2_FROM_OLD: Partial<Record<string, Ui2Page>> = { getin: "warm", integrations: "settings", claude: "agent", notifications: "settings", network: "warm" };
 /** The page an old page key opens with the new look on (itself when it has no new home). */
 export const ui2PageOf = <T extends string>(p: T): T | Ui2Page => UI2_FROM_OLD[p] ?? p;
 
@@ -56,13 +56,13 @@ export const ui2PageOf = <T extends string>(p: T): T | Ui2Page => UI2_FROM_OLD[p
 export const SETTINGS_SECTIONS = ["profile", "ideal", "voice", "conn", "notif", "sig", "priv", "agents", "plan", "data"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 /** The ?p= keys (besides settings) that open Settings at a section in the new look. */
-export const SETTINGS_PAGE_OF: Record<string, SettingsSection> = { profile: "profile", voice: "voice", connections: "conn", signature: "sig", privacy: "priv", account: "data" };
+export const SETTINGS_PAGE_OF: Record<string, SettingsSection> = { profile: "profile", voice: "voice", connections: "conn", signature: "sig", privacy: "priv", account: "data", notifications: "notif" };
 /** A section by its own key or a plain word (sec=connections, sec=notifications). */
 const SEC_WORDS: Record<string, SettingsSection> = {
   ...Object.fromEntries(SETTINGS_SECTIONS.map((k) => [k, k])),
   ...SETTINGS_PAGE_OF,
   card: "profile", icp: "ideal", client: "ideal", integrations: "conn", google: "conn", slack: "conn", granola: "conn", network: "conn",
-  notifications: "notif", alerts: "notif", agent: "agents", plans: "plan", billing: "plan", data: "data",
+  alerts: "notif", agent: "agents", plans: "plan", billing: "plan", data: "data",
 };
 /** A key of a word table, never one of Object's own ("constructor"). */
 const ownKey = <T,>(o: Record<string, T>, k: string | null): T | null => (k && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null);
@@ -166,7 +166,9 @@ export function parsePlace(me: Me, search: string, off: Set<string>, from?: stri
   // A day still to come, or one that is no date (?sig=2099-12-31, 2026-13-45), is no day of the radar: a future day reads as today.
   const sig = sigDayOf(q.get("sig"));
   // Workflows' address is ?p=workflows (its one name, owner audit 2026-12-03); the old ?p=alerts, in emails and Slack, opens it too.
-  const raw = q.get("p") === "workflows" ? "alerts" : q.get("p");
+  // The menu's own places have an address too: ?p=community opens Messages, ?p=plan the plan.
+  const raw0 = q.get("p");
+  const raw = raw0 === "workflows" ? "alerts" : ui2 && raw0 === "community" ? "messages" : ui2 && raw0 === "plan" ? "billing" : raw0;
   // Proposals' old Contracts screen (?p=proposals&ct=1) is the page Contracts in the new look, and so is a contract
   // an old link names there (?p=proposals&dc=<id>, the alerts' and emails' links): Contracts opens it (contracts/ContractsPage.tsx).
   // Google's return from connecting (?p=network&google=connected) and the short addresses (?p=voice) are Settings in the new look (settingsSecOf).

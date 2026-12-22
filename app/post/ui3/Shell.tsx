@@ -5,12 +5,9 @@
  * and tablets the forest top bar, the tab bar and More. TradingPost draws these in place of the new
  * look's rail, header and tab bar while Me.ui3 is on; every page and address works as before.
  *
- *   Ui3Nav      Home and Crystal Ball, then the Explore group (Companies, Warm Paths, which
- *               holds who the member knows too, People, Seats, Hiring now, Rate benchmarks), Work (Pipeline, Your seats,
- *               Workflows, Proposals, Contracts, Evidence Bank) and Community (Fractionals, Messages),
- *               each with a count from real data. The foot is a landscape behind the account row (the
- *               account menu) and its gear (the account only: Settings, Plan and billing, Credits and
- *               usage, Agent access, Pilot metrics).
+ *   Ui3Nav      the six places (navGroups.ts): Home, Crystal Ball, Companies, Warm Paths, Pipeline and Community, each
+ *               with a count from real data, and Proposals and Contracts once the member can use them. The foot is a
+ *               landscape behind the account row (the account menu) and its gear (Plan and credits, Settings).
  *   Ui3Top      the breadcrumb, the search, the bell, credits and Add what you know.
  *   Ui3MobileTop, Ui3TabBar, Ui3More   phones and tablets.
  */
@@ -31,7 +28,7 @@ import { useTargets, useWarmShared } from "./data";
 import { usePipeline } from "../pipelineStore";
 import { Avatar } from "../../ui/Avatar";
 import { compactCount, fullCount } from "@/lib/compactCount";
-import { SYNTH_PAGE, UI3_GROUP_KEYS, UI3_LABEL, crumbParents, holdCount, phoneTabKeys, showCrumb } from "./navGroups";
+import { PHONE_MORE, PHONE_TABS, SYNTH_PAGE, UI3_GROUP_KEYS, UI3_LABEL, crumbParents, holdCount, menuKeyOf, showCrumb, splitSoon } from "./navGroups";
 export { UI3_GROUP_KEYS, UI3_LABEL } from "./navGroups";
 import "./fonts";
 import "./shell.css";
@@ -70,20 +67,21 @@ export interface U3Item {
   nav: NavItem2;
 }
 export interface U3Groups {
-  top: U3Item[];
-  find: U3Item[];
+  /** The six places. */
+  main: U3Item[];
+  /** Proposals and Contracts, once the member can use them. */
   work: U3Item[];
-  community: U3Item[];
-  /** Behind the gear (and in More on phones): the account's own pages. */
+  /** Behind the gear: the account's own pages. */
   more: U3Item[];
-  /** Pages marked Coming soon (Proposals, Evidence Bank): one "Coming soon" line at the foot of the nav, not slots in Work. */
-  soon: U3Item[];
+  /** Every page the member has, by its key: the phone's More and the view bar draw from it. */
+  all: Map<string, U3Item>;
 }
 
 const ICON: Record<string, IconName> = {
   today: "home", radar: "sparkle", network: "network", companies: "building", warm: "route", pipeline: "pipe", alerts: "flow", proposals: "doc",
   contracts: "contract", evidence: "vault", fractionals: "team", messages: "chat", people: "person", engagements: "seat", hiring: "brief",
   agent: "bolt", rates: "trend", credits: "coin", settings: "gear", metrics: "trend", yourseats: "pin", billing: "diamond", pods: "team",
+  community: "chat", plan: "coin",
 };
 const LABEL = UI3_LABEL;
 
@@ -155,43 +153,29 @@ export function useUi3Groups(nav2: NavItem2[], current: string | null, hrefOf: (
   return useMemo(() => {
     const by = new Map(nav2.map((n) => [n.key, n]));
     const synth = (key: string, page: string): NavItem2 => ({ key, label: LABEL[key] ?? key, group: "top", icon: "home", href: hrefOf(page), page: page as NavItem2["page"], current: false });
-    const mk = (key: string, extra: Partial<U3Item> = {}): U3Item | null => {
-      // Plan and billing is listed only while billing is live (Credits and usage is, either way).
-      if (key === "billing" && !billing) return null;
-      const n = by.get(key) ?? (SYNTH_PAGE[key] ? synth(key, SYNTH_PAGE[key]) : null);
-      if (!n) return null;
-      return { key, label: LABEL[key] ?? n.label, icon: ICON[key] ?? "home", href: n.href, count: n.count ?? null, pill: n.pill?.kind === "plan" || n.pill?.text === "Coming soon" ? n.pill.text : null, current: current === key, nav: n, ...extra };
-    };
-    const list = (xs: (U3Item | null)[]) => xs.filter((x): x is U3Item => !!x);
-    // Each item's count where the sidebar shows one (null: none drawn), from real data.
+    // Each item's count where the menu shows one, from real data. Nothing else has a number.
     const extra: Record<string, Partial<U3Item>> = {
-      today: { count: null },
-      radar: { count: null, badge: radarBadge },
+      radar: { badge: radarBadge },
       companies: { count: counts.companies },
       warm: { count: counts.warm },
-      people: { count: null },
-      engagements: { count: null },
-      hiring: { pill: null },
-      alerts: { count: null },
-      contracts: { count: null },
-      evidence: { count: null },
-      fractionals: { count: null },
-      messages: { count: null, badge: msgBadge },
-      pods: { count: null },
-      settings: { count: null },
-      billing: { count: null },
+      pipeline: { count: by.get("pipeline")?.count ?? null },
+      // A new message shows on Community, and on Messages inside it.
+      community: { badge: msgBadge },
+      messages: { badge: msgBadge },
     };
-    const group = (keys: readonly string[]) => list(keys.map((k) => mk(k, extra[k])));
-    // Coming soon pages stay in their group, by name, with a small "Coming soon" tag (owner, 2026-12-12: "Proposals in the
-    // nav shows a small Coming soon tag"; this replaces the one line at the foot, owner audit 2026-12-03 fix 15).
-    return {
-      top: group(UI3_GROUP_KEYS.top),
-      find: group(UI3_GROUP_KEYS.find),
-      work: group(UI3_GROUP_KEYS.work),
-      community: group(UI3_GROUP_KEYS.community),
-      more: group(UI3_GROUP_KEYS.more),
-      soon: [] as U3Item[],
+    const on = menuKeyOf(current);
+    const mk = (key: string): U3Item | null => {
+      // The plan is listed only while billing is live; Plan and credits then opens on Credits and usage.
+      if (key === "billing" && !billing) return null;
+      const page = key === "plan" && !billing ? "credits" : SYNTH_PAGE[key];
+      const n = by.get(key) ?? (page ? synth(key, page) : null);
+      if (!n) return null;
+      return { key, label: LABEL[key] ?? n.label, icon: ICON[key] ?? "home", href: n.href, count: null, pill: n.pill?.kind === "plan" || n.pill?.text === "Coming soon" ? n.pill.text : null, current: current === key || on === key, nav: n, ...extra[key] };
     };
+    // Coming soon pages are not in the menu at all (owner, Dec 22, 2026): each comes back the day the member can use it.
+    const group = (keys: readonly string[]) => splitSoon(keys.map(mk).filter((x): x is U3Item => !!x)).live;
+    const all = new Map(group([...new Set([...Object.keys(LABEL), ...nav2.map((n) => n.key)])]).map((x) => [x.key, x]));
+    return { main: group(UI3_GROUP_KEYS.main), work: group(UI3_GROUP_KEYS.work), more: group(UI3_GROUP_KEYS.more), all };
   }, [nav2, current, hrefOf, billing, counts.companies, counts.warm, radarBadge, msgBadge]);
 }
 
@@ -211,7 +195,7 @@ function NavLink({ it, onNav, cls }: { it: U3Item; onNav: (n: NavItem2) => void;
     >
       <Ic n={it.icon} />
       <span className="u3-nl">{it.label}</span>
-      {it.badge ? <span className="m-badge" aria-label={`${fullCount(it.badge)} new`} title={fullCount(it.badge)}>{compactCount(it.badge)}</span> : it.pill ? <span className={it.pill === SOON_LINE ? "u3-pill u3-soon-tag" : "u3-pill"} data-soon-tag={it.pill === SOON_LINE ? "" : undefined}>{it.pill}</span> : it.count != null && it.count > 0 ? <span className="m-count" title={fullCount(it.count)}>{compactCount(it.count)}</span> : null}
+      {it.badge ? <span className="m-badge" aria-label={`${fullCount(it.badge)} new`} title={fullCount(it.badge)}>{compactCount(it.badge)}</span> : it.pill ? <span className="u3-pill">{it.pill}</span> : it.count != null && it.count > 0 ? <span className="m-count" title={fullCount(it.count)}>{compactCount(it.count)}</span> : null}
     </a>
   );
 }
@@ -240,15 +224,6 @@ export function Ui3Nav({
   /** Folded to its icons for now, whatever the member's own choice: inside a pod, the pod rail sits beside it. */
   folded?: boolean;
 }) {
-  const sec = (title: string, items: U3Item[]) =>
-    items.length ? (
-      <>
-        <div className="m-nav-sec">{title}</div>
-        {items.map((it) => (
-          <NavLink key={it.key} it={it} onNav={onNav} cls="m-nav-item" />
-        ))}
-      </>
-    ) : null;
   const sub = me.title || (me.function ? `Fractional ${me.function}` : "Member");
   // The sidebar folds to a 72px icon rail only when the member folds it (kept in this browser). It is the same on every
   // page: it never folds by itself on Pipeline (owner audit 2026-12-03, fix 14).
@@ -257,12 +232,7 @@ export function Ui3Nav({
     setPref(store.get(RAIL_KEY));
   }, []);
   const rail = pref === "rail" || folded;
-  const soonOn = groups.soon.some((x) => x.current);
-  const [soonOpen, setSoonOpen] = useState(soonOn);
-  useEffect(() => {
-    if (soonOn) setSoonOpen(true);
-  }, [soonOn]);
-  // The list scrolls on a short screen (its bar is hidden): opening Coming soon brings its pages into view, and a fade at
+  // The list scrolls on a short screen (its bar is hidden): a fade at
   // the foot says there is more below, so nothing sits clipped under the account row (audit 2026-12-04).
   const listRef = useRef<HTMLElement>(null);
   const [below, setBelow] = useState(false);
@@ -275,16 +245,7 @@ export function Ui3Nav({
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(look);
     ro?.observe(el);
     return () => (el.removeEventListener("scroll", look), ro?.disconnect());
-  }, [soonOpen, groups.soon.length]);
-  const soonOpened = useRef(false);
-  useEffect(() => {
-    if (!soonOpen) return void (soonOpened.current = false);
-    if (soonOpened.current) return;
-    soonOpened.current = true;
-    // Coming soon is the list's foot: the list scrolls to its end, so its last page shows whole and the fade goes.
-    const el = listRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [soonOpen]);
+  }, [groups.main.length, groups.work.length]);
   useEffect(() => {
     document.documentElement.classList.toggle("u3-railed", rail);
     return () => document.documentElement.classList.remove("u3-railed");
@@ -316,22 +277,9 @@ export function Ui3Nav({
         </button>
       )}
       <nav className={`u3-navlist${below ? " u3-below" : ""}`} aria-label="Pages" ref={listRef}>
-        {groups.top.map((it) => (
+        {[...groups.main, ...groups.work].map((it) => (
           <NavLink key={it.key} it={it} onNav={onNav} cls="m-nav-item" />
         ))}
-        {sec("Explore", groups.find)}
-        {sec("Work", groups.work)}
-        {sec("Community", groups.community)}
-        {groups.soon.length > 0 && (
-          <>
-            <button type="button" className="m-nav-item u3-soon" aria-expanded={soonOpen} onClick={() => setSoonOpen((x) => !x)} title={SOON_LINE}>
-              <Ic n="sprout" />
-              <span className="u3-nl">{SOON_LINE}</span>
-              <span className="m-count">{groups.soon.length}</span>
-            </button>
-            {soonOpen && groups.soon.map((it) => <NavLink key={it.key} it={{ ...it, pill: null }} onNav={onNav} cls="m-nav-item u3-soon-item" />)}
-          </>
-        )}
       </nav>
       <div className="m-nav-foot m-account">
         <button type="button" className="m-user" ref={accountRef} onClick={onAccount} aria-haspopup="menu" aria-label={`Your account: ${me.name || "you"}${sub ? ` ${sub}` : ""}`}>
@@ -348,9 +296,6 @@ export function Ui3Nav({
     </aside>
   );
 }
-
-/** The one line Coming soon pages sit under, at the foot of the nav and in More. */
-const SOON_LINE = "Coming soon";
 
 /* ---------- the gear's menu: the rest of Merlin ---------- */
 
@@ -523,14 +468,11 @@ export function Ui3MobileTop({ onHome, search, actions, onAccount, accountRef, h
   );
 }
 
-const TAB_LABEL: Record<string, string> = { today: "Home", radar: "Crystal Ball", companies: "Companies", warm: "Paths", pods: "Pods" };
-/** The phone's tab bar keys for these groups (navGroups.ts phoneTabKeys): Pods takes Paths' place when the member has Pods. */
-const tabKeys = (groups: U3Groups) => phoneTabKeys([...groups.top, ...groups.find].some((x) => x.key === "pods"));
-
 export function Ui3TabBar({ groups, onNav, onMore, moreOpen, moreRef }: { groups: U3Groups; onNav: (n: NavItem2) => void; onMore: () => void; moreOpen: boolean; moreRef: RefObject<HTMLButtonElement | null> }) {
-  const all = [...groups.top, ...groups.find];
-  const tabs = tabKeys(groups).map((k) => all.find((x) => x.key === k)).filter((x): x is U3Item => !!x);
+  const tabs = PHONE_TABS.map((k) => groups.main.find((x) => x.key === k)).filter((x): x is U3Item => !!x);
   const onTab = tabs.some((t) => t.current);
+  // What waits behind More shows on it (an unread message), so it is never missed on a phone.
+  const waits = groups.main.filter((x) => !PHONE_TABS.includes(x.key)).reduce((n, x) => n + (x.badge ?? 0), 0);
   return (
     <nav className="m-tabbar u3" aria-label="Main">
       {tabs.map((t) => (
@@ -548,68 +490,57 @@ export function Ui3TabBar({ groups, onNav, onMore, moreOpen, moreRef }: { groups
           <span className="ti">
             <Ic n={t.icon} />
           </span>
-          {TAB_LABEL[t.key]}
+          {t.label}
           {t.badge ? <span className="bd" aria-label={`${fullCount(t.badge)} new`} title={fullCount(t.badge)}>{compactCount(t.badge)}</span> : null}
         </a>
       ))}
-      <button type="button" ref={moreRef} aria-expanded={moreOpen} aria-current={!onTab && !moreOpen ? "page" : undefined} onClick={onMore}>
+      <button type="button" ref={moreRef} aria-expanded={moreOpen} aria-current={!onTab && !moreOpen ? "page" : undefined} onClick={onMore} data-nav="more">
         <span className="ti">
           <Ic n="grid" />
         </span>
         More
+        {waits ? <span className="bd" aria-label={`${fullCount(waits)} new`} title={fullCount(waits)}>{compactCount(waits)}</span> : null}
       </button>
     </nav>
   );
 }
 
+/** Everything the bar does not hold, by name, so no page is more than two taps away. */
 export function Ui3More({ groups, onNav, onClose }: { groups: U3Groups; onNav: (n: NavItem2) => void; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   // On the one overlay system: focus on its first page, Tab stays inside, Escape closes it, focus back on More.
   useLayer(ref, { onEscape: onClose, tab: "trap", first: (root) => root.querySelector<HTMLElement>("a,button") });
-  const sec = (title: string, items: U3Item[]) =>
-    items.length ? (
-      <section className="u3-more-sec">
-        <h2 className="m-nav-sec">{title}</h2>
-        <div className="u3-more-grid">
-          {items.map((it) => (
-            <a
-              key={it.key}
-              href={it.href}
-              aria-current={it.current ? "page" : undefined}
-              onClick={(e) => {
-                if (!ownClick(e)) return;
-                e.preventDefault();
-                onClose();
-                onNav(it.nav);
-              }}
-            >
-              <Ic n={it.icon} />
-              {it.pill === SOON_LINE && !it.badge ? (
-                // A Coming soon page: its name whole, the small tag under it (never cut to "Prop...").
-                <span className="u3-more-soon">
-                  <span>{it.label}</span>
-                  <span className="u3-pill u3-soon-tag" data-soon-tag="">{it.pill}</span>
-                </span>
-              ) : (
-                <span>{it.label}</span>
-              )}
-              {it.badge ? <span className="m-badge" aria-label={`${fullCount(it.badge)} new`} title={fullCount(it.badge)}>{compactCount(it.badge)}</span> : it.pill && it.pill !== SOON_LINE ? <span className="u3-pill">{it.pill}</span> : null}
-            </a>
-          ))}
-        </div>
-      </section>
-    ) : null;
-  // Everything the tab bar doesn't hold: with Pods in the bar, Paths (Warm Paths) is here.
-  const inBar = tabKeys(groups) as readonly string[];
-  const find = [...groups.top, ...groups.find].filter((x) => !inBar.includes(x.key));
   return (
     <div className="m-scrim u3" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="m-sheet u3-more" role="dialog" aria-modal="true" aria-label="More" ref={ref}>
-        {sec("Explore", find)}
-        {sec("Work", groups.work)}
-        {sec("Community", groups.community)}
-        {sec("Account", groups.more)}
-        {sec(SOON_LINE, groups.soon.map((it) => ({ ...it, pill: null })))}
+        {PHONE_MORE.map((g) => {
+          const items = g.keys.map((k) => groups.all.get(k)).filter((x): x is U3Item => !!x);
+          return items.length ? (
+            <section key={g.title} className="u3-more-sec">
+              <h2 className="m-nav-sec">{g.title}</h2>
+              <div className="u3-more-grid">
+                {items.map((it) => (
+                  <a
+                    key={it.key}
+                    href={it.href}
+                    aria-current={it.current ? "page" : undefined}
+                    data-nav={it.key}
+                    onClick={(e) => {
+                      if (!ownClick(e)) return;
+                      e.preventDefault();
+                      onClose();
+                      onNav(it.nav);
+                    }}
+                  >
+                    <Ic n={it.icon} />
+                    <span>{it.label}</span>
+                    {it.badge ? <span className="m-badge" aria-label={`${fullCount(it.badge)} new`} title={fullCount(it.badge)}>{compactCount(it.badge)}</span> : it.pill ? <span className="u3-pill">{it.pill}</span> : null}
+                  </a>
+                ))}
+              </div>
+            </section>
+          ) : null;
+        })}
       </div>
     </div>
   );

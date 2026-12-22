@@ -782,6 +782,8 @@ run ask npx tsx scripts/test-ask.mts
 # Plain-language company search (scripts/test-smart-search.mts, owner 2026-12-16): 40 sentences to filters (industries from the platform's list with synonyms, an agency the subject and never a Marketing filter, revenue and size in any phrasing, places, ownership, signals), the chips in the member's words, the range as asked through a link and Save as alert, the owner's sentence end to end (only agency rows whose band overlaps $4M to $10M, no-revenue companies left out and counted), confirmed versus possible (a band inside the range is a match, one that only overlaps it is possible, tagged and listed after the matches; $4M to $10M, $4-10m, $4M to $5M, $2B to $3B on a small fixture), and search_companies and find_clients reading the same sentence. In process, made-up companies.
 run smart-search npx tsx scripts/test-smart-search.mts
 run company-page npx tsx scripts/test-company-page.mts
+# The company page on one scroll and the menu of six places (owner, Dec 22, 2026; scripts/test-pages.mts): no tabs and one lime button at every stage and plan, everyone and the way in said once, every old ability reachable, no locked name in anything sent to a Free member, every old address landing in its place, counts equal to lists; in Chromium at 390, 820 and 1280 on a made-up world (scripts/pagesWorld.mts) on a server of its own.
+run pages env PAGES_PORT="$PORT" npx tsx scripts/test-pages.mts
 run lookalikes npx tsx scripts/test-lookalikes.mts
 # The owner's data accuracy report (app/api/admin/accuracy, lib/table.ts accuracyReport): admins only, counts only (no name, website or About), each count on a made-up seed, and 40 random company ids, ids only. In process.
 run accuracy npx tsx scripts/test-accuracy.mts

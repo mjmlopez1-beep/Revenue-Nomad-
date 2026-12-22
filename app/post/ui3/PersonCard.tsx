@@ -84,6 +84,8 @@ export interface PersonRef {
   why?: WhyIn | null;
   /** The page's tags for them (the company page: decides, top, hiring), for Add them's relationship. */
   tags?: readonly string[];
+  /** The page has every detail of theirs to fix, confirm or report: the card's own way there. */
+  onDetails?: () => void;
 }
 
 /** Who Add them adds, from the card: the same input opens the sheet, words its button and the Clay box's one tap. */
@@ -548,6 +550,11 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
             <Ic n="arrow" />
           </button>
         )}
+        {p && r.onDetails && (
+          <button type="button" className="m-btn m-btn-ghost m-btn-sm" data-person-details onClick={() => (onClose(), r.onDetails!())}>
+            Fix or report a detail
+          </button>
+        )}
       </div>
       <p className="m-small pc-note">{card.co?.locked ? "This company is locked: its people open with it. Nothing is spent until you say yes." : "Only you see how you know someone. Merlin never sends anything for you."}</p>
     </PopCard>
@@ -989,6 +996,23 @@ function ContactRow({ label, field, v, card, p, who }: { label: string; field: "
       </dd>
     </div>
   );
+}
+
+/** Their email as one state (personModel.ts contactState), for a row that has room for one button only. */
+export function useEmailState(r: PersonRef): { s: ContactState; card: Card; p: PersonRec | null; openName: () => void } {
+  const c = useApp();
+  const ui = useUi();
+  const clay = useClay();
+  const { i, p, k } = useResolved(r);
+  const card = useMemo(() => cardOf({ me: c.me, co: i ? cardCo(i) : null, p, known: k, label: r.label, named: r.named, sub: r.sub, clay: clay.status ? { on: !!clay.status.on } : null }), [c.me, i, p, k, r.label, r.named, r.sub, clay.status]);
+  return {
+    s: stateOf(card, "email", clay, i, p),
+    card,
+    p,
+    openName: () => {
+      if (p) void ui.unlock({ entity: "contact", id: p.id, field: (["name", "title"] as const).find((f) => p.cells[f]?.s === "locked") ?? "name" });
+    },
+  };
 }
 
 /** A person's email and phone as lines of their own (the company page's people, No warm path's first step): the same three states and actions as the person view. */

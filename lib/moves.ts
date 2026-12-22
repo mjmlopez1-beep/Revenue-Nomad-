@@ -88,6 +88,8 @@ export interface MoveWire {
   id: string;
   row: RadarRow;
   know?: KnowPerson;
+  /** A warm path in: someone the member knows there or who can introduce them, from any of their own sources. */
+  warm?: true;
 }
 
 /** GET ?today=1's `moves`, and the answer to the "move" action. */
@@ -584,15 +586,15 @@ export function findBuyer(c: CompanyRec, me: Pick<MoveMe, "function">): FindBuye
   };
 }
 
-/** The best way in at this company for this member. */
-export function wayIn(c: CompanyRec, row: RadarRow, know: KnowPerson | undefined, me: MoveMe): Way {
+/** The best way in at this company for this member. `decidesFirst`: who decides leads a fractional who held a seat there (lib/company/record.ts). */
+export function wayIn(c: CompanyRec, row: RadarRow, know: KnowPerson | undefined, me: MoveMe, decidesFirst = false): Way {
   const buyer = bestBuyer(c, me.function);
   const seat = holderSeat(c, me);
   const role = openRole(c, row, me);
   // The one decision every page shares (lib/wayIn.ts): someone they know, then a fractional who held a seat there by name
   // (warm), then who decides (a cold note), then a seat holder not named yet, then the open role.
   const seatOp = seat?.cells.operator as { s: string; v?: string } | undefined;
-  const kind = wayInKind({ know: !!know && !c.hidden, buyer: !!buyer, holder: !!seat, warmHolder: !c.hidden && seatOp?.s === "value" && !!flat(seatOp.v), role: !!role });
+  const kind = wayInKind({ know: !!know && !c.hidden, buyer: !!buyer, holder: !!seat, warmHolder: !decidesFirst && !c.hidden && seatOp?.s === "value" && !!flat(seatOp.v), role: !!role });
   if (kind === "know") return { kind: "know", person: know! };
   if (kind === "buyer") return buyerWay(buyer!, c, me);
   if (kind === "holder" && seat) {
@@ -656,8 +658,8 @@ const BAND_RANK: Record<RadarBand, number> = { High: 0, Medium: 1, Low: 2 };
  * One move, from the member's own record of the company, its Crystal Ball row and who they know
  * there. Every name in it is one the record or the row shows this member.
  */
-export function buildMove(c: CompanyRec, row: RadarRow, know: KnowPerson | undefined, me: MoveMe): Move {
-  const way = wayIn(c, row, know, me);
+export function buildMove(c: CompanyRec, row: RadarRow, know: KnowPerson | undefined, me: MoveMe, decidesFirst = false): Move {
+  const way = wayIn(c, row, know, me, decidesFirst);
   const role = openRole(c, row, me);
   const hiring = !!role;
   const find = way.kind === "know" || way.kind === "buyer" ? null : findBuyer(c, me);
@@ -862,6 +864,8 @@ export interface MoveCandidate {
   row: RadarRow;
   rec: CompanyRec;
   know?: KnowPerson;
+  /** A warm path in (MoveWire.warm). */
+  warm?: boolean;
 }
 
 /**
@@ -876,7 +880,7 @@ export function pickMoves(cands: MoveCandidate[], me: MoveMe, max = MOVES_MAX): 
     // their own seat reads as Merlin not knowing them (features audit F14).
     .filter((x) => !(x.rec.engagements ?? []).some((e) => e.yours))
     .filter((x) => (seen.has(x.rec.id) ? false : (seen.add(x.rec.id), true)))
-    .map((x, k) => ({ k, move: buildMove(x.rec, x.row, x.know, me), wire: { id: x.rec.id, row: x.row, ...(x.know && !x.rec.hidden ? { know: x.know } : {}) } as MoveWire }));
+    .map((x, k) => ({ k, move: buildMove(x.rec, x.row, x.know, me), wire: { id: x.rec.id, row: x.row, ...(x.know && !x.rec.hidden ? { know: x.know } : {}), ...(x.warm ? { warm: true } : {}) } as MoveWire }));
   // Hiring now highest (owner, Dec 16, 2026): an open role in the member's function leads, then the way in, then the band.
   built.sort((a, b) => Number(b.move.hiring) - Number(a.move.hiring) || wayRank(a.move.way) - wayRank(b.move.way) || BAND_RANK[a.move.band ?? "Low"] - BAND_RANK[b.move.band ?? "Low"] || a.k - b.k);
   return built.slice(0, max).map(({ move, wire }) => ({ move, wire }));

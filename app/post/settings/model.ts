@@ -36,6 +36,19 @@ export const SECTIONS: { key: SecKey; name: string }[] = [
   { key: "plan", name: "Plan" },
   { key: "data", name: "Your account" },
 ];
+/**
+ * The list on the left, in groups by plain names (owner, Dec 22, 2026): the sections here, and the pages that live in
+ * Settings now (`page`: it opens on its own page, with the way back here). `sub`: the page's own name, where the plain
+ * name differs. Plan is under Plan and credits; ?sec=plan and ?sec=agents still open here.
+ */
+export type SetDoor = { sec: SecKey } | { page: "seats" | "evidence" | "alerts" | "agent"; name: string; sub: string };
+export const SET_LIST: { title: string; items: SetDoor[] }[] = [
+  { title: "You", items: [{ sec: "profile" }, { sec: "ideal" }, { sec: "voice" }, { sec: "sig" }] },
+  { title: "Your work", items: [{ page: "seats", name: "Your seats", sub: "The companies you worked with" }, { page: "evidence", name: "Your case studies", sub: "Evidence Bank" }] },
+  { title: "Alerts", items: [{ sec: "notif" }, { page: "alerts", name: "Your own alerts", sub: "Workflows" }] },
+  { title: "Connections", items: [{ sec: "conn" }, { page: "agent", name: "Claude and ChatGPT", sub: "Agent access" }] },
+  { title: "Account", items: [{ sec: "priv" }, { sec: "data" }] },
+];
 /** A section's lead as the member reads it: while Proposals is coming soon (lib/soon.ts) the signature goes on a contract. */
 export const secLead = (k: SecKey, proposalsSoon: boolean) => (proposalsSoon && k === "sig" ? SEC_LEAD.sig.replace("send a proposal signed", "send a contract signed") : SEC_LEAD[k]);
 export const secName = (k: SecKey) => SECTIONS.find((s) => s.key === k)?.name ?? "Settings";
@@ -43,7 +56,7 @@ export const secName = (k: SecKey) => SECTIONS.find((s) => s.key === k)?.name ??
 /** Each section's lead under its title. */
 export const SEC_LEAD: Record<SecKey, string> = {
   profile: "Who you are in Merlin, and the card other members see in Fractionals.",
-  ideal: "The companies you want as clients. Find, Crystal Ball, Hiring now and your lists start from this.",
+  ideal: "The companies you want as clients. Crystal Ball, Companies and your lists start from this.",
   voice: "How Merlin writes as you. Style only, never the text of a message. Only you see it.",
   conn: "What Merlin is allowed to read, and where it can post. Each row says what it reads and what it never does.",
   notif: "What Merlin sends you by email, in Slack and on the bell, event by event. The same switches as Alerts and workflows.",

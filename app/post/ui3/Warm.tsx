@@ -662,7 +662,7 @@ export function MapWait({ state, hasText, onRetry }: { state: "loading" | "slow"
 }
 
 /** The drafted ask (the route's first step), editable, opened in the member's own mail or copied. Never sent from here. */
-function AskSheet({ route, company, companyId, onClose, onUsed }: { route: RouteView; company: string; companyId: string; onClose: () => void; onUsed: () => void }) {
+export function AskSheet({ route, company, companyId, onClose, onUsed }: { route: RouteView; company: string; companyId: string; onClose: () => void; onUsed: () => void }) {
   const step = route.steps.find((s) => s.note) ?? route.steps[0];
   const routeNote = step?.note ?? null;
   // Their address: the route's own, else the member's own for them from any source (app/post/recipient.ts).

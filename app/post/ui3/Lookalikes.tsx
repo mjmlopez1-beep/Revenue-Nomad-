@@ -26,6 +26,7 @@ import { kindLabel, sigShown } from "../crystal/crystalModel";
 import { leaderOfRec } from "@/lib/read/leaderStatus";
 import { tuneGroupOf } from "@/lib/radar/tune";
 import { useUi3Head } from "./head";
+import { takeLikeSeed } from "./crystalView";
 import { isWarm, pipeAddedToast, setWarmFocus, useCoActs, useTargets } from "./data";
 import { Art } from "./illustrations";
 import { Ic, type IconName } from "./icons";
@@ -59,7 +60,7 @@ export function Ui3Lookalikes({ onBack, head, crumbs }: { onBack: () => void; /*
   const acts = useCoActs();
   const t = useTargets();
   const seeds = useMemo(() => defaultSeeds(c.infos, me).map((id) => c.byId.get(id)).filter((i): i is CoInfo => !!i && !i.c.hidden), [c.infos, c.byId, me]);
-  const [seedId, setSeedId] = useState<string | null>(null);
+  const [seedId, setSeedId] = useState<string | null>(takeLikeSeed);
   // A past client by default; any company the member picks in the box (LikeSearch) once they pick one.
   const seed = seeds.find((s) => s.c.id === seedId) ?? (seedId ? c.byId.get(seedId) ?? null : null) ?? seeds[0] ?? null;
   const past = !!seed && seeds.includes(seed);

@@ -531,7 +531,7 @@ export function previewLine(pv: Pick<AuditPreview, "match" | "hiring" | "view"> 
   if (pv.hiring > 0) return `${hiringLine({ companies: pv.hiring, fn: pv.fn ?? null, icp: parts > 0 })}. Crystal Ball lists ${pv.hiring === 1 ? "it" : "them"} today.`;
   if (pv.match > 0) {
     const near = pv.outside
-      ? ` ${pv.outside === 1 ? "1 company outside your ideal client is hiring. It is" : `${n(pv.outside)} companies outside your ideal client are hiring. They are`} in Hiring now.`
+      ? ` ${pv.outside === 1 ? "1 company outside your ideal client is hiring. It is" : `${n(pv.outside)} companies outside your ideal client are hiring. They are`} in Crystal Ball, under Role posted.`
       : pv.view?.n
         ? ` Your first saved view lists ${n(pv.view.n)} that may need ${pv.fn ?? "you"} next.`
         : "";

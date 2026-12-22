@@ -56,7 +56,7 @@ import { planLine } from "../navModel";
 import { CARD_LINE_MAX, CARD_CITY_MAX } from "../fractionalsModel";
 import { alertGroups, type ChanKey, type Row } from "../alerts/model";
 import { onSettingsAt, takeSettingsAt, takeSlackNotice, atOf, type ConnKey } from "./at";
-import { RADAR_FREQ, SECTIONS, secLead, chipCall, connRows, listsLine, notifRows, sampleNote, secName, type SecKey, type NotifCall } from "./model";
+import { RADAR_FREQ, SET_LIST, secLead, chipCall, connRows, listsLine, notifRows, sampleNote, secName, type SecKey, type NotifCall } from "./model";
 import { Connections, googleNoticeWords, type ConnData } from "./Connections";
 import { useClay } from "../clayClient";
 import { closePref, send } from "./calls";
@@ -90,6 +90,12 @@ const ICON: Record<SecKey, string> = {
   plan: "M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16zM12 8v8M9.5 10.5h4a1.5 1.5 0 0 1 0 3h-3",
   data: "M5 7c0-1.7 3.1-3 7-3s7 1.3 7 3-3.1 3-7 3-7-1.3-7-3zM5 7v10c0 1.7 3.1 3 7 3s7-1.3 7-3V7M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3",
 };
+const DOOR_ICON = {
+  seats: "M5 21v-7a7 7 0 0 1 14 0v7M5 17h14M9 11h6",
+  evidence: "M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5",
+  alerts: "M6 5h5v5H6zM13 14h5v5h-5zM8.500 10v3a3 3 0 0 0 3 3H13",
+  agent: "M13 3L5 14h6l-1 7 8-11h-6z",
+} as const;
 const Ico = ({ d, on }: { d: string; on?: boolean }) => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={on ? "#073F2F" : "#28322D"} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
     <path d={d} />
@@ -273,20 +279,50 @@ export function SettingsPage() {
   const nav = (
     <nav className="st-nav" aria-label="Settings sections">
       <div className="st-secs">
-        {/* Proposals and Contracts both coming soon (lib/soon.ts, owner 2026-12-15): the signature has nothing to sign, so its section is left out. */}
-        {SECTIONS.filter((s) => s.key !== "sig" || !(me.soon?.keys.includes("proposals") && me.soon?.keys.includes("contracts"))).map((s) => {
-          const on = s.key === sec;
-          return (
-            <button key={s.key} type="button" className={`st-sec${on ? " on" : ""}`} aria-current={on ? "page" : undefined} onClick={() => go(s.key)}>
-              <Ico d={ICON[s.key]} on={on} />
-              <span className="st-two">
-                <span className="st-sec-n">{s.name}</span>
-                <span className="st-sec-s">{dirty[s.key] ? "Changes not saved yet" : subOf(s.key)}</span>
-              </span>
-              {c.phone && <IconChevron dir="right" size={14} />}
-            </button>
-          );
-        })}
+        {SET_LIST.map((g) => (
+          <div key={g.title} className="st-grp" role="group" aria-label={g.title}>
+            <span className="st-grp-t">{g.title}</span>
+            {g.items.map((d) => {
+              if ("page" in d) {
+                // A page still coming soon is not listed (its address opens its Coming soon page).
+                if (d.page === "evidence" && me.soon?.keys.includes("evidence")) return null;
+                return (
+                  <a
+                    key={d.page}
+                    className="st-sec"
+                    href={c.hrefOf(d.page)}
+                    data-set-page={d.page}
+                    onClick={(e) => {
+                      if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                      e.preventDefault();
+                      c.openPage(d.page);
+                    }}
+                  >
+                    <Ico d={DOOR_ICON[d.page]} on={false} />
+                    <span className="st-two">
+                      <span className="st-sec-n">{d.name}</span>
+                      <span className="st-sec-s">{d.sub}</span>
+                    </span>
+                    <IconChevron dir="right" size={14} />
+                  </a>
+                );
+              }
+              // Proposals and Contracts both coming soon (lib/soon.ts, owner 2026-12-15): the signature has nothing to sign, so its section is left out.
+              if (d.sec === "sig" && me.soon?.keys.includes("proposals") && me.soon?.keys.includes("contracts")) return null;
+              const on = d.sec === sec;
+              return (
+                <button key={d.sec} type="button" className={`st-sec${on ? " on" : ""}`} aria-current={on ? "page" : undefined} onClick={() => go(d.sec)}>
+                  <Ico d={ICON[d.sec]} on={on} />
+                  <span className="st-two">
+                    <span className="st-sec-n">{secName(d.sec)}</span>
+                    <span className="st-sec-s">{dirty[d.sec] ? "Changes not saved yet" : subOf(d.sec)}</span>
+                  </span>
+                  {c.phone && <IconChevron dir="right" size={14} />}
+                </button>
+              );
+            })}
+          </div>
+        ))}
       </div>
       <span className="st-legal">
         <a href="/privacy">Privacy Policy</a>

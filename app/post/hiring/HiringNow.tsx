@@ -28,7 +28,9 @@ import { PassSheet } from "../PeerSheets";
 import { openPlans } from "../Billing";
 import { useMedia } from "../hooks";
 import { isOpenRole, namedFn } from "../model";
-import { pipelineAct } from "../pipelineStore";
+import { pipelineAct, useTargetIds } from "../pipelineStore";
+import { useCoActs } from "../ui3/data";
+import { CO_ACT_WORDS, IN_PIPELINE } from "../ui3/coActs";
 import { useUi } from "../ui";
 import { useApp } from "../shell/pages";
 import { PageShell } from "../ui3/frames";
@@ -95,10 +97,50 @@ function Fresh({ on }: { on: boolean }) {
   return on ? <span className="hn2-new" role="img" aria-label="New this week" /> : null;
 }
 
-function Card({ r, free, onOpen }: { r: HireRow; free: boolean; onOpen: () => void }) {
+/** Add to targets on a role's row, or that its company is one already. A locked company opens first: its drawer says how. */
+function TargetBtn({ r }: { r: HireRow }) {
+  const inPipe = useTargetIds().has(r.co.id);
+  const acts = useCoActs();
+  const toast = useToast();
+  if (r.co.locked) return null;
+  if (inPipe)
+    return (
+      <span className="m-btn m-btn-done m-btn-sm" data-in-pipe data-co-act="pipeline">
+        <Ic n="check" />
+        {IN_PIPELINE}
+      </span>
+    );
+  return (
+    <button
+      type="button"
+      className="m-btn m-btn-secondary m-btn-sm"
+      data-co-act="pipeline"
+      disabled={acts.busy === r.co.id}
+      onClick={(e) => (e.stopPropagation(), void acts.addPipe(r.co.id).then((a) => toast(a.message || "Added to your targets.", !a.ok)))}
+    >
+      <Ic n="plus" />
+      {CO_ACT_WORDS.pipeline}
+    </button>
+  );
+}
+/** The company's other open roles, each its own way into the same drawer. */
+function MoreRoles({ xs, onOpen }: { xs: HireRow[]; onOpen: (r: HireRow) => void }) {
+  return xs.length ? (
+    <span className="hn2-more-r">
+      {xs.map((x) => (
+        <button key={x.key} type="button" data-hire-also={x.key} onClick={(e) => (e.stopPropagation(), onOpen(x))}>
+          Also {x.title}
+        </button>
+      ))}
+    </span>
+  ) : null;
+}
+
+type RowProps = { r: HireRow; more: HireRow[]; free: boolean; /** Add to targets on the row. */ target: boolean; onOpen: (r?: HireRow) => void };
+function Card({ r, more, free, target, onOpen }: RowProps) {
   return (
     <li className="hn2-card" data-hire-row={r.key} data-locked={r.co.locked || undefined}>
-      <button type="button" className="hn2-card-b" onClick={onOpen} aria-label={`${r.title}, ${r.co.said}. Open details`}>
+      <button type="button" className="hn2-card-b" onClick={() => onOpen()} aria-label={`${r.title}, ${r.co.said}. Open details`}>
         <span className="hn2-card-top">
           <Logo r={r} />
           <span className="hn2-card-t">
@@ -121,13 +163,19 @@ function Card({ r, free, onOpen }: { r: HireRow; free: boolean; onOpen: () => vo
           <Warm n={r.warm} />
         </span>
       </button>
+      {target && (
+        <span className="hn2-card-t2">
+          <MoreRoles xs={more} onOpen={onOpen} />
+          <TargetBtn r={r} />
+        </span>
+      )}
     </li>
   );
 }
 
-function TableRow({ r, free, onOpen }: { r: HireRow; free: boolean; onOpen: () => void }) {
+function TableRow({ r, more, free, target, onOpen }: RowProps) {
   return (
-    <tr className="hn2-tr" data-hire-row={r.key} data-locked={r.co.locked || undefined} onClick={onOpen}>
+    <tr className="hn2-tr" data-hire-row={r.key} data-locked={r.co.locked || undefined} onClick={() => onOpen()}>
       <td>
         <span className="hn2-cell-role">
           <Logo r={r} />
@@ -140,6 +188,7 @@ function TableRow({ r, free, onOpen }: { r: HireRow; free: boolean; onOpen: () =
               {r.co.said}
               {r.posted ? ` \u00b7 ${r.posted}` : ""}
             </span>
+            {target && <MoreRoles xs={more} onOpen={onOpen} />}
           </span>
         </span>
       </td>
@@ -151,6 +200,11 @@ function TableRow({ r, free, onOpen }: { r: HireRow; free: boolean; onOpen: () =
       <td>
         <Warm n={r.warm} />
       </td>
+      {target && (
+        <td className="hn2-t-act">
+          <TargetBtn r={r} />
+        </td>
+      )}
     </tr>
   );
 }
@@ -431,7 +485,42 @@ function Drawer({
 
 /* ---------- the page ---------- */
 
-export function HiringNow() {
+/** What the list opens on: the member's last ask here, the address's functions, else their own function. */
+function openingAsk(c: ReturnType<typeof useApp>): { ask: HireAsk; byDefault: boolean } {
+  const last = lastAskOf(c.me.id);
+  if (last) return { ask: last, byDefault: false };
+  const fromTable = (c.table?.filters?.fn ?? []).filter((f) => HIRE_FUNCTIONS.includes(f));
+  if (fromTable.length) return { ask: { ...NO_ASK, fns: fromTable }, byDefault: false };
+  // The first visit opens on the member's own function (as Hiring now always has), unless the address asks for every
+  // function (af=1, a saved list of every function).
+  const mine = namedFn(c.me.function);
+  if (!mine || !HIRE_FUNCTIONS.includes(mine) || c.table?.allFns) return { ask: NO_ASK, byDefault: false };
+  return { ask: { ...NO_ASK, fns: [mine] }, byDefault: true };
+}
+/** How many roles the list opens on, before it is open: the tab's number is the list's own. Null while it is not known. */
+export function useRoleCount(): number | null {
+  const c = useApp();
+  const [n, setN] = useState<number | null>(null);
+  useEffect(() => {
+    let still = true;
+    const { ask, byDefault } = openingAsk(c);
+    void (async () => {
+      let a = await fetchHiring(ask, 0, 1, () => still);
+      if (a && byDefault && a.total === 0) a = await fetchHiring(NO_ASK, 0, 1, () => still);
+      if (still && a) setN(a.total);
+    })();
+    return () => void (still = false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [c.me.function]);
+  return n;
+}
+
+/**
+ * `embedded`: Crystal Ball's Role posted (owner, Dec 22, 2026): the same list, search, functions, alerts and drawer inside
+ * that page, each company once with its other roles under it, and Add to targets on each. `onAnswer`: the list as the
+ * server gave it, so the tab's count is the list's own.
+ */
+export function HiringNow({ embedded = false, onAnswer }: { embedded?: boolean; onAnswer?: (a: HireAnswer) => void } = {}) {
   const c = useApp();
   const ui = useUi();
   const toast = useToast();
@@ -443,16 +532,9 @@ export function HiringNow() {
   /** The page opened on the member's own function by itself (not by their pick): an empty one gives way to every function. */
   const byDefault = useRef(false);
   const [ask, setAskRaw] = useState<HireAsk>(() => {
-    const last = lastAskOf(member);
-    if (last) return last;
-    const fromTable = (c.table?.filters?.fn ?? []).filter((f) => HIRE_FUNCTIONS.includes(f));
-    if (fromTable.length) return { ...NO_ASK, fns: fromTable };
-    // The first visit opens on the member's own function (as Hiring now always has), unless the address asks for every
-    // function (af=1, a saved list of every function).
-    const mine = namedFn(me.function);
-    if (!mine || !HIRE_FUNCTIONS.includes(mine) || c.table?.allFns) return NO_ASK;
-    byDefault.current = true;
-    return { ...NO_ASK, fns: [mine] };
+    const a = openingAsk(c);
+    byDefault.current = a.byDefault;
+    return a.ask;
   });
   const [typed, setTyped] = useState(ask.q);
   const [load, setLoad] = useState<Load>(() => {
@@ -596,6 +678,16 @@ export function HiringNow() {
   const ans = load.k === "ok" ? load.ans : null;
   const rows = load.k === "ok" ? load.rows : [];
   const free = !!ans?.free;
+  useEffect(() => {
+    if (ans) onAnswer?.(ans);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ans]);
+  // Each company once: its first role leads, its others are under it.
+  const cos = useMemo(() => {
+    const by = new Map<string, HireRow[]>();
+    for (const r of rows) by.set(r.co.id, [...(by.get(r.co.id) ?? []), r]);
+    return embedded ? [...by.values()] : rows.map((r) => [r]);
+  }, [rows, embedded]);
   const every = ans?.every ?? null;
   const byFn = ans?.byFn ?? {};
   const pickFn = (f: string | null) => setAsk({ fns: f === null ? [] : ask.fns.includes(f) ? ask.fns.filter((x) => x !== f) : [...ask.fns, f] });
@@ -628,15 +720,23 @@ export function HiringNow() {
     </div>
   );
 
-  return (
-    <PageShell template="list" className="hn2">
-      <div className="hn2-wrap">
+  const body = (
+    <>
+      <div className={`hn2-wrap${embedded ? " hn2-in" : ""}`}>
         <header className="hn2-head">
           <div>
-            <p className="hn2-eyebrow">Hiring now</p>
-            <h1 className="hn2-h1" tabIndex={-1} data-hire-count={every ?? undefined}>
-              {every === null ? <span className="hn2-bone xl" aria-label="Open roles" /> : rolesWords(every)}
-            </h1>
+            {embedded ? (
+              <h2 className="hn2-h1" data-hire-count={every ?? undefined}>
+                {every === null ? <span className="hn2-bone xl" aria-label="Open roles" /> : rolesWords(every)}
+              </h2>
+            ) : (
+              <>
+                <p className="hn2-eyebrow">Hiring now</p>
+                <h1 className="hn2-h1" tabIndex={-1} data-hire-count={every ?? undefined}>
+                  {every === null ? <span className="hn2-bone xl" aria-label="Open roles" /> : rolesWords(every)}
+                </h1>
+              </>
+            )}
           </div>
           <label className="hn2-search">
             <Ic n="search" />
@@ -699,9 +799,9 @@ export function HiringNow() {
           <HireBones />
         ) : load.k === "fail" ? (
           <section className="m-panel m-tabbed hn2-msg" aria-labelledby="hn2-err-h" data-hire-error>
-            <p className="m-eyebrow tab">Hiring now</p>
+            <p className="m-eyebrow tab">Role posted</p>
             <h2 className="m-h3" id="hn2-err-h">
-              Hiring now did not load
+              Open roles did not load
             </h2>
             <button type="button" className="m-btn m-btn-primary hn2-wide" onClick={() => (setLoad({ k: "wait" }), setTries((x) => x + 1))}>
               Try again
@@ -729,19 +829,24 @@ export function HiringNow() {
                   <th scope="col">Hours</th>
                   <th scope="col">Posted rate</th>
                   <th scope="col">Your best way in</th>
+                  {embedded && (
+                    <th scope="col">
+                      <span className="sr-only">Add to targets</span>
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
-                  <TableRow key={r.key} r={r} free={free} onOpen={() => setOpen(r)} />
+                {cos.map(([r, ...more]) => (
+                  <TableRow key={r.key} r={r} more={more} free={free} target={embedded} onOpen={(x) => setOpen(x ?? r)} />
                 ))}
               </tbody>
             </table>
           </div>
         ) : (
           <ul className="hn2-list" aria-label="Open roles">
-            {rows.map((r) => (
-              <Card key={r.key} r={r} free={free} onOpen={() => setOpen(r)} />
+            {cos.map(([r, ...more]) => (
+              <Card key={r.key} r={r} more={more} free={free} target={embedded} onOpen={(x) => setOpen(x ?? r)} />
             ))}
           </ul>
         )}
@@ -813,6 +918,15 @@ export function HiringNow() {
         />
       )}
       {pass && <PassSheet key={`pass:${pass.roleKey}`} company={pass.pub} role={pass.roleKey} from="role" infos={c.infos} onClose={() => setPass(null)} />}
+    </>
+  );
+  return embedded ? (
+    <div className="hn2" data-role-posted>
+      {body}
+    </div>
+  ) : (
+    <PageShell template="list" className="hn2">
+      {body}
     </PageShell>
   );
 }

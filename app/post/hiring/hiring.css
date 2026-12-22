@@ -334,3 +334,11 @@ body:has(.hn2-dscrim) .tp-sheet-wrap { z-index: 115; }
   text-overflow: ellipsis;
   max-width: 190px;
 }.ui3 .hn2-ascrim .hn2-abox { display: contents; }
+
+/* Crystal Ball's Role posted: the list inside that page, each company once, with Add to targets on each. */
+.hn2-in.hn2-wrap { padding: 0; margin: 0; max-width: none; }
+.hn2-in .hn2-h1 { font-size: 24px; }
+.hn2-more-r { display: grid; justify-items: start; gap: 2px; }
+.hn2-more-r button { border: 0; padding: 2px 0; background: none; font: inherit; font-size: 14px; color: var(--m-muted); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; text-align: left; }
+.hn2-t-act { text-align: right; white-space: nowrap; }
+.hn2-card-t2 { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 0 16px 14px; }

@@ -4,9 +4,7 @@
  *
  *   Day1Warm     Home, step 3: the warm ways into companies that fit, the first one opening for the member with the decision
  *                maker's email on file ("Email ready"). Explore opens its page.
- *   Day1Company  the company page, steps 4 to 7: the warm way in, who decides, and one dark card with the step's one button
- *                (Move to pipeline, Open email · 1 credit, Draft a note, Send the note).
- *   Day1Draft    the note: To, Subject, the body naming the real tie (owner call c), Send from Gmail, I sent it, Copy note.
+ *   Steps 4 to 7 are the company page's own next step and its people (company/Top.tsx, company/People.tsx).
  *   Day1Done     after the note goes: what changed on Day 1, from real counts, and what comes tomorrow (owner call b).
  *   PodCard      Day 3 on Home: the fractionals who joined from the member's invites, Build your pod or Not now.
  *
@@ -143,6 +141,11 @@ function WarmCo({ w, role, mail, lead }: { w: WarmRow; role: string | null; mail
 
 /* ---------- steps 4 to 7, on the company page ---------- */
 
+/*
+ * Steps 4 to 7 (move it to the pipeline, open the email, draft the note, send it) are the company page's own next step
+ * now (company/Top.tsx) and its people (company/People.tsx): the page never shows a second card with a second button. Once
+ * the first note is out, what changed on Day 1 takes the top card's place until the member has read it.
+ */
 export type Day1Step = "pipeline" | "unlock" | "draft" | "sent";
 export const isDay1Step = (k: string | null | undefined): k is Day1Step => k === "pipeline" || k === "unlock" || k === "draft" || k === "sent";
 
@@ -155,303 +158,17 @@ function doneSeen(id: string): boolean {
   }
 }
 
-/**
- * Day 1 on the company the member explored first: the warm way in, who decides, and the step's one dark card. `open` asks
- * for the note at once (the journey's Draft a note button on Home sent the member here).
- */
-export function Day1Company({ i, warm, role, onPipe, open }: { i: CoInfo; warm: WarmRow | null; role: string | null; onPipe: () => Promise<void> | void; open?: boolean }) {
-  const c = useApp();
-  const ui = useUi();
-  const toast = useToast();
-  const me = c.me;
-  const id = i.c.id;
-  const next = c.start.journey.next?.key ?? null;
-  const fn = me.function && me.function !== "Other" ? me.function : null;
-  const dm = useMemo(() => deciderOf(i, fn, me.title ?? null), [i, fn, me.title]);
-  const mail = emailOf(dm);
-  const tie = warm ? tieOf(warm) : null;
-  const [busy, setBusy] = useState(false);
-  const [spent, setSpent] = useState<{ from: number; to: number } | null>(null);
-  const [noteOpen, setNoteOpen] = useState(false);
-  const [justSent, setJustSent] = useState(false);
-  const [seen, setSeen] = useState(true);
-  useEffect(() => setSeen(doneSeen(me.id)), [me.id]);
-  // The email open already (unlocked before): the step is the note.
-  const step: Day1Step | null = isDay1Step(next) ? (next === "unlock" && mail.open ? "draft" : next) : null;
-  useEffect(() => {
-    if (open && (step === "draft" || step === "sent") && dm) setNoteOpen(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
-  const allDone = !c.start.journey.next;
-  if (allDone || justSent) return (justSent || !seen) && me.day1?.company === id ? <Day1Done to={dm?.name ?? null} company={i.c.name} onHome={() => markSeen(me.id, () => c.openPage("today"))} /> : null;
-  if (!step) return null;
-
-  const unlock = async () => {
-    if (!dm?.p) return;
-    setBusy(true);
-    const from = me.credits;
-    const ok = await ui.unlock({ entity: "contact", id: dm.p.id, field: "email" }, { asked: true, quiet: true });
-    setBusy(false);
-    if (ok) setSpent({ from, to: Math.max(0, from - 1) });
+/** Day 1 is done at this company and not read yet: who the note went to, and marking it read. Null otherwise. */
+export function day1DoneFor(c: ReturnType<typeof useApp>, companyId: string, deal: { stage: string; to: { name: string | null } } | null): { to: string | null; seen: () => void } | null {
+  if (c.start.journey.next || c.me.day1?.company !== companyId || deal?.stage !== "sent" || typeof window === "undefined" || doneSeen(c.me.id)) return null;
+  return {
+    to: deal.to.name,
+    seen: () => {
+      try {
+        localStorage.setItem(DONE_SEEN(c.me.id), "1");
+      } catch {}
+    },
   };
-  const pipe = async () => {
-    setBusy(true);
-    await onPipe();
-    setBusy(false);
-  };
-  const draft = () => {
-    setNoteOpen(true);
-    void c.act({ type: "journeyMark", what: "draft" }, { quiet: true, silentError: true });
-  };
-  const dmName = dm?.name ?? null;
-  // A copy the member tapped is confirmed (button audit #18): a short toast.
-  const copyMail = async (v: string) => {
-    try {
-      await navigator.clipboard.writeText(v);
-      toast("Email copied.");
-    } catch {
-      toast("Select the email and copy it.", true);
-    }
-  };
-  let card: { h: string; line?: string | null; btn: string; go: () => void; off?: boolean } | null = null;
-  if (step === "pipeline") card = { h: `Move ${i.c.name} to your target pipeline`, btn: "Move to pipeline", go: () => void pipe() };
-  else if (step === "unlock")
-    card = dm?.p && mail.ready
-      ? { h: `Open ${dmName}'s email`, line: `You have ${me.credits} ${me.credits === 1 ? "credit" : "credits"}. This uses 1.`, btn: "Open email · 1 credit", go: () => void unlock(), off: me.credits < 1 }
-      : { h: `Add who decides at ${i.c.name}`, line: "Their email opens for 1 credit.", btn: "Add who decides", go: () => ui.openAdd({ companyId: id, mode: "person" }) };
-  else if (step === "draft") card = dmName ? { h: `Draft a note to ${dmName}`, line: tie ? `Merlin starts it with ${tie.name}, your warm way in.` : null, btn: "Draft a note", go: draft } : null;
-  else card = dmName ? { h: `Send your note to ${dmName}`, btn: "Open your note", go: () => setNoteOpen(true) } : null;
-
-  return (
-    <section className="d1-co-wrap" aria-label="Day 1" data-day1={step}>
-      {(step === "pipeline" || step === "unlock") && (tie || dm) ? (
-        <div className="d1-facts">
-          {tie && warm?.person ? (
-            <div className="m-panel m-tabbed d1-fact" data-day1-tie>
-              <p className="m-eyebrow tab forest">Warm way in</p>
-              <div className="d1-who">
-                <Av name={warm.person.name} s={40} />
-                <span className="d1-who-t">
-                  <b>{warm.person.name}</b>
-                  {warm.person.sub && <small>{warm.person.sub}</small>}
-                </span>
-              </div>
-            </div>
-          ) : null}
-          {dm ? (
-            <div className="m-panel m-tabbed d1-fact" data-day1-dm>
-              <p className="m-eyebrow tab">Decision maker</p>
-              <div className="d1-who">
-                <Av name={dm.name!} s={40} />
-                <span className="d1-who-t">
-                  <b>{dm.name}</b>
-                  {dm.title && <small>{dm.title}</small>}
-                </span>
-                {mail.ready && (
-                  <Chip kind="forest" sm>
-                    Email ready
-                  </Chip>
-                )}
-              </div>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-      {step === "draft" && mail.open ? (
-        <div className="m-panel m-tabbed d1-fact" data-day1-email>
-          <p className="m-eyebrow tab forest">Email open</p>
-          <h3 className="d1-co-h">{dmName}&apos;s email is open</h3>
-          <div className="d1-mail">
-            <span>{mail.open}</span>
-            <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void copyMail(mail.open!)}>
-              Copy
-            </button>
-          </div>
-          {spent && (
-            <p className="d1-line" data-day1-spent>
-              1 credit used · {spent.from} → {spent.to} credits
-            </p>
-          )}
-        </div>
-      ) : null}
-      {card && (
-        <div className="d1-step" data-day1-card={step}>
-          {stepWords(c.start.journey, step) && <span className="d1-step-n">{stepWords(c.start.journey, step)}</span>}
-          <h3 className="d1-step-h">{card.h}</h3>
-          {card.line && <p className="d1-step-l">{card.line}</p>}
-          <button type="button" className="m-btn m-btn-primary d1-wide" disabled={busy || card.off} onClick={card.go} data-day1-go={step}>
-            {card.btn}
-          </button>
-          {/* Short of credits: the way to more, at the button (button audit #17). Never a dead button with no way on. */}
-          {card.off && step === "unlock" && (
-            <button type="button" className="m-btn m-btn-ghost d1-wide" onClick={() => c.openPage("credits")} data-day1-credits>
-              Get credits
-            </button>
-          )}
-        </div>
-      )}
-      {noteOpen && dmName && (
-        <Day1Draft
-          i={i}
-          to={{ name: dmName, title: dm?.title ?? null, email: mail.open, personId: dm?.p?.id ?? null, locked: !!dm?.p && !mail.open && mail.ready }}
-          tie={tie}
-          hiring={seatOf(role)}
-          onClose={() => setNoteOpen(false)}
-          onSent={() => {
-            setNoteOpen(false);
-            setJustSent(true);
-            setSeen(false);
-            void c.refresh();
-          }}
-        />
-      )}
-    </section>
-  );
-}
-
-function markSeen(memberId: string, then: () => void) {
-  try {
-    localStorage.setItem(DONE_SEEN(memberId), "1");
-  } catch {}
-  then();
-}
-
-/* ---------- step 6 and 7: the note ---------- */
-
-/** The note as the member edited it, kept on this device until it is sent (button audit #7: closing lost the edits). */
-const D1_DRAFT = (k: string) => `tp_d1_note_${k}`;
-function readD1(k: string): { subject: string; body: string } | null {
-  try {
-    const v = JSON.parse(localStorage.getItem(D1_DRAFT(k)) || "null");
-    return v && typeof v.subject === "string" && typeof v.body === "string" ? v : null;
-  } catch {
-    return null;
-  }
-}
-function keepD1(k: string, v: { subject: string; body: string } | null) {
-  try {
-    if (v) localStorage.setItem(D1_DRAFT(k), JSON.stringify(v));
-    else localStorage.removeItem(D1_DRAFT(k));
-  } catch {}
-}
-
-export function Day1Draft({ i, to, tie, hiring, onClose, onSent }: { i: CoInfo; to: { name: string; title: string | null; email: string | null; personId?: string | null; locked?: boolean }; tie: Tie | null; hiring: string | null; onClose: () => void; onSent: () => void }) {
-  const c = useApp();
-  const toast = useToast();
-  const ref = useDialog(onClose);
-  const sendOn = useSendOn();
-  const approve = useApprove();
-  const fn = c.me.function && c.me.function !== "Other" ? c.me.function : null;
-  const note = useMemo(() => day1Note({ to: to.name, company: i.c.name, hiring, tie, me: c.me.name, fn }), [to.name, i.c.name, hiring, tie, c.me.name, fn]);
-  const dk = draftKey("day1", i.c.id, to.name);
-  const [kept] = useState(() => readD1(dk));
-  const [subject, setSubject] = useState(kept?.subject ?? note.subject);
-  const [body, setBody] = useState(kept?.body ?? note.body);
-  useEffect(() => {
-    // Only an edit is kept: the note as Merlin drafted it comes back on its own.
-    keepD1(dk, subject === note.subject && body === note.body ? null : { subject, body });
-  }, [dk, subject, body, note.subject, note.body]);
-  const sentDone = () => {
-    keepD1(dk, null);
-    onSent();
-  };
-  const [said, setSaid] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const toWho = { name: to.name, role: to.title };
-  const gmail = () =>
-    void approve.go(
-      { key: draftKey("day1", i.c.id, to.name), to: to.email ?? "", toName: to.name, subject, body, kind: "record", company: i.c.id, effect: { type: "pipeline.sent", companyId: i.c.id, from: "record", channel: "email", to: toWho } },
-      () => sentDone(),
-    );
-  const sentIt = async () => {
-    setBusy(true);
-    const r = await pipelineAct({ type: "pipeline.sent", companyId: i.c.id, from: "record", channel: "email", to: toWho, mark: true });
-    setBusy(false);
-    if (!r.ok) return setSaid(r.message);
-    sentDone();
-  };
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(`${subject}\n\n${body}`);
-      toast("Your note is copied.");
-    } catch {
-      setSaid("Select the note and copy it.");
-    }
-  };
-  // Send from Gmail needs Gmail connected and their address. Without both, Copy note is the way to send it (lime), and with no
-  // address the email finder's ways show (NoEmail: find it, add it, their profile).
-  const canSend = sendOn && !!to.email;
-  return (
-    <div className="m-scrim ui3 u3 d1-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={ref} className="m-sheet d1-sheet" role="dialog" aria-modal="true" aria-labelledby="d1-note-h" data-day1-note>
-        <div className="d1-sheet-h">
-          <h2 className="m-h3" id="d1-note-h">
-            Your note to {to.name}
-          </h2>
-          <button type="button" className="m-iconbtn sm plain" aria-label="Close" onClick={onClose}>
-            <Ic n="x" />
-          </button>
-        </div>
-        <label className="d1-field">
-          <span>To</span>
-          <input type="email" value={to.email ?? ""} readOnly placeholder={`${first(to.name)}'s email`} />
-        </label>
-        <label className="d1-field">
-          <span>Subject</span>
-          <input type="text" value={subject} onChange={(e) => setSubject(e.target.value)} />
-        </label>
-        {note.tie && (
-          <span className="d1-tags" data-day1-tie-tag>
-            <Chip kind="forest" sm>
-              Names your warm way in
-            </Chip>
-          </span>
-        )}
-        <label className="d1-field">
-          <span className="m-sr">Your note</span>
-          <textarea rows={9} value={body} onChange={(e) => setBody(e.target.value)} data-day1-body />
-        </label>
-        {(said || approve.err) && (
-          <p className={approve.err ? "jri-err" : "d1-line"} role={approve.err ? "alert" : "status"}>
-            {approve.err ?? said}
-          </p>
-        )}
-        {!to.email ? (
-          <NoEmail
-            first={first(to.name)}
-            look="ui3"
-            personId={to.personId ?? null}
-            locked={!!to.locked}
-            clay={!!to.personId && !i.c.hidden}
-            addAt={to.personId && !to.locked ? i.c.id : null}
-            find={{ name: to.name, company: i.c.hidden ? null : i.c.name, note: `${subject}\n\n${body}` }}
-          />
-        ) : null}
-        <div className="d1-acts">
-          {canSend ? (
-            <button type="button" className="m-btn m-btn-primary d1-wide" disabled={approve.busy || busy} onClick={gmail} data-day1-gmail>
-              <BrandLogo brand="gmail" size={16} named />
-              Send from Gmail
-            </button>
-          ) : null}
-          {canSend ? null : (
-            <button type="button" className="m-btn m-btn-primary d1-wide" onClick={() => void copy()} data-day1-copy>
-              <Ic n="copy" />
-              Copy note
-            </button>
-          )}
-          <button type="button" className="m-btn m-btn-secondary d1-wide" disabled={busy} onClick={() => void sentIt()} data-day1-sent>
-            I sent it
-          </button>
-          {canSend ? (
-            <button type="button" className="m-btn m-btn-ghost d1-wide" onClick={() => void copy()} data-day1-copy>
-              Copy note
-            </button>
-          ) : null}
-        </div>
-      </div>
-    </div>
-  );
 }
 
 /* ---------- Day 1 done ---------- */

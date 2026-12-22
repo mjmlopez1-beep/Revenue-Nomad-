@@ -310,6 +310,9 @@ function ValueBox({ r, i }: { r: PipelineRec; i: CoInfo | undefined }) {
           <button ref={linkRef} type="button" className="pl2-link" onClick={() => setEdit(true)}>
             {r.value || r.pitch ? "Change the value or the seat" : "Add the value and the seat"}
           </button>
+          <button type="button" className="pl2-link" data-deal-rates onClick={() => c.openPage("rates")}>
+            See what to charge
+          </button>
         </>
       ) : (
         <form
