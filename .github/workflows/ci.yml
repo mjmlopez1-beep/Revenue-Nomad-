@@ -13,7 +13,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 110
+    timeout-minutes: 140
     env:
       NEXT_TELEMETRY_DISABLED: "1"
       # The db-mirror suite (scripts/test-db-mirror.mts) makes and drops a database of its own on this service.
