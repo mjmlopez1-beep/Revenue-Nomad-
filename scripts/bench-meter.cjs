@@ -32,3 +32,18 @@ setInterval(() => {
   gc = 0; loop.reset();
   if (session && done < 2 && used >= at * (done ? 1.08 : 1)) { done++; profile(`at ${used} MB`); }
 }, 1000).unref();
+
+/* METER_VERSIONS=1: once a minute, a full collection, the heap after it, and which versions of the state are still alive (numbers only). SIGUSR2: a heap snapshot. */
+if (process.env.METER_VERSIONS) {
+  const { Session } = require("node:inspector");
+  const g = new Session();
+  g.connect();
+  const count = (why) => g.post("HeapProfiler.collectGarbage", () => {
+    const l = globalThis.__versions || [];
+    const alive = l.filter(([, r]) => r.deref()).map(([n]) => n);
+    globalThis.__versions = l.filter(([, r]) => r.deref());
+    say(`VERSIONS ${why}: heap ${Math.round(process.memoryUsage().heapUsed / M)} MB after a full collection, made so far ${globalThis.__made || 0}, alive ${alive.length}: ${alive.slice(-40).join(" ")}`);
+  });
+  setInterval(() => count("each minute"), 60000).unref();
+  process.on("SIGUSR2", () => { count("at the end"); setTimeout(() => { const t = Date.now(); for (const [n, r] of globalThis.__versions || []) globalThis[`__v_${n}`] = r; require("node:v8").writeHeapSnapshot(process.env.METER_SNAP); say(`SNAPSHOT written in ${Date.now() - t} ms`); }, 1500); });
+}

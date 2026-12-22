@@ -45,7 +45,7 @@ const meter = path.join(ROOT, "scripts/bench-meter.cjs");
 const HEAP = opt("--heap", "3072");
 const p = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT), "-H", "127.0.0.1"], {
   cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], detached: true,
-  env: { ...env, ...W.env(BASE), RN_DATA_DIR: W.dataDir, NODE_ENV: "production", METER_AT: opt("--profile-at", ""), RN_LEADERS: "off", RN_ABOUT: "off", RN_SLOW_SECTION_MS: "150", NODE_OPTIONS: `--max-old-space-size=${HEAP} --max-semi-space-size=64 --require ${meter}`, ...(args.includes("--off") ? { RN_LIST_INDEX: "off" } : {}) },
+  env: { ...env, ...W.env(BASE), RN_DATA_DIR: W.dataDir, NODE_ENV: "production", METER_AT: opt("--profile-at", ""), ...(args.includes("--versions") ? { METER_VERSIONS: "1", METER_SNAP: path.join(W.dataDir, "end.heapsnapshot") } : {}), RN_LEADERS: "off", RN_ABOUT: "off", RN_SLOW_SECTION_MS: "150", NODE_OPTIONS: `--max-old-space-size=${HEAP} --max-semi-space-size=64 --require ${meter}`, ...(args.includes("--off") ? { RN_LIST_INDEX: "off" } : {}) },
 });
 let log = "";
 p.stdout?.on("data", (d) => (log += d));
@@ -157,6 +157,14 @@ await writer;
 over = true;
 clearInterval(watch);
 memory();
+if (args.includes("--versions")) {
+  process.kill(p.pid!, "SIGUSR2");
+  for (let i = 0; i < 1800 && !/SNAPSHOT written/.test(log); i++) await sleep(500);
+  console.log(log.split("\n").filter((l) => /METER \d+ (VERSIONS|SNAPSHOT)/.test(l)).join("\n"));
+  const { spawnSync } = await import("node:child_process");
+  const r = spawnSync(process.execPath, ["--max-old-space-size=8000", "scripts/heap-held.mjs", path.join(W.dataDir, "end.heapsnapshot")], { encoding: "utf8", maxBuffer: 1 << 26, env: { PATH: process.env.PATH } });
+  console.log(r.stdout, r.stderr.slice(-2000));
+}
 console.log(`the server stood: ${ACTIVE.length} members at once`);
 console.log(`every ask after the first: p50 ${pct(every, 0.5)} ms, p95 ${pct(every, 0.95)} ms, p99 ${pct(every, 0.99)} ms (${every.length})`);
 console.log(`asks of all 25 whose p95 was under 300 ms: ${under} of ${rounds}`);

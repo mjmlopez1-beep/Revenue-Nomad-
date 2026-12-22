@@ -1,4 +1,4 @@
-name: Bench crash (throwaway branch)
+name: Bench versions held (throwaway branch)
 on: push
 permissions:
   contents: read
@@ -11,19 +11,22 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: "new 3072 returning long", code: c682c648, args: "--rounds 80" }
-          - { name: "new 3072 restart long", code: c682c648, args: "--rounds 80 --at-once" }
-          - { name: "new 6144 returning long", code: c682c648, args: "--rounds 80 --heap 6144" }
+          - { name: "versions small", code: c682c648, args: "--versions --companies 3000 --members 5 --rounds 3" }
+          - { name: "versions new returning", code: c682c648, args: "--versions --rounds 60 --heap 4096" }
+          - { name: "versions new restart", code: c682c648, args: "--versions --rounds 60 --heap 4096 --at-once" }
+          - { name: "versions release returning", code: ec5417b0, args: "--versions --rounds 4 --heap 6144" }
     env:
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - run: |
-          cp scripts/bench-lists.mts scripts/perf-world.mts scripts/bench-meter.cjs "$RUNNER_TEMP/"
+          cp scripts/bench-lists.mts scripts/perf-world.mts scripts/bench-meter.cjs scripts/heap-held.mjs "$RUNNER_TEMP/"
           git checkout -q --detach ${{ matrix.code }}
-          cp "$RUNNER_TEMP/bench-lists.mts" "$RUNNER_TEMP/perf-world.mts" "$RUNNER_TEMP/bench-meter.cjs" scripts/
-          free -m; nproc
+          cp "$RUNNER_TEMP/bench-lists.mts" "$RUNNER_TEMP/perf-world.mts" "$RUNNER_TEMP/bench-meter.cjs" "$RUNNER_TEMP/heap-held.mjs" scripts/
+          sed -i -E 's/^( *)stateVersions\.set\((s|next), .*$/&\n\1{ const g = globalThis as unknown as { __versions?: [number, WeakRef<object>][]; __made?: number }; (g.__versions ??= []).push([commits, new WeakRef(\2)]); g.__made = commits; }/' lib/table.ts
+          grep -c "__versions ??=" lib/table.ts
+          free -m; nproc; df -h . | tail -1
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci --no-audit --no-fund
