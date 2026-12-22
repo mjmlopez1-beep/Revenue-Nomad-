@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { ActionError, activateByToken, claimByToken, claimPage, forgetAsk, forgetConfirm, joinMember, memberByEmail, memberForToken, nameOffByToken, nameOffSeat, seatNameForJoin } from "@/lib/table";
 import { clientIp, limited } from "@/lib/rateLimit";
 import { guarded } from "@/lib/apiGuard";
-import { emailEnabled, escHtml, footerNote, mailButton, mailLinkLine, mailP, mailH, mailShell, mailSmall, mailTag, sendEmailResult } from "@/lib/email";
+import { emailEnabled, mailTag, sendEmailResult } from "@/lib/email";
+import { forgetEmail } from "@/lib/forgetMail";
 import { createSignIn, oneTimeEmail } from "@/lib/signin";
 import { tidy } from "@/lib/tableFields";
 import { isClaimToken } from "@/lib/claimToken";
@@ -48,24 +49,6 @@ const FORGET_ANSWER =
 /** A confirmation link opened: the same whatever came off. */
 const FORGET_DONE = "Done. If your name was on Merlin at that company, on a seat or read from the company's website, it's off now and stays off. Anyone who paid to see it got their credit back.";
 const FORGET_STALE = "That link has expired or was used already. Ask again from the Remove my name page and Merlin sends a new one.";
-
-/** The email that confirms a Remove my name request: one button, nothing about what is on file. */
-function forgetEmail(link: string) {
-  const subject = "Confirm: remove your name from Merlin";
-  const lead = "Someone asked us to take your name off Merlin at a company. If it was you, confirm and it comes off at once.";
-  const why = "You got this because this address was given on Merlin's Remove my name page. If it wasn't you, ignore this email and nothing changes. The link works for 7 days.";
-  const note = footerNote();
-  const text = ["Hi,", "", lead, "", link, "", "--", why, ...(note ? [note] : [])].join("\n");
-  const body = [
-    mailP("Hi,"),
-    mailH("Confirm your request"),
-    mailP(escHtml(lead), "margin-bottom:24px;"),
-    mailButton(link, "Remove my name", "margin:0 0 24px"),
-    mailSmall("If the button doesn&#39;t work, paste this link into your browser."),
-    mailLinkLine(link, "margin:0"),
-  ].join("\n");
-  return { subject, text, html: mailShell({ title: subject, preheader: lead, body, link, footer: [escHtml(why), note ? escHtml(note) : ""] }) };
-}
 
 const origin = (req: NextRequest) =>
   process.env.RN_PUBLIC_URL?.replace(/\/$/, "") ||

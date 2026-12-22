@@ -43,7 +43,7 @@ import { worldOf } from "./paths/world";
 import { linksOf } from "./paths/links";
 import { connectTie, type TieSignals } from "./connectCore";
 import { networkOn } from "./google/types";
-import { MAIL, emailEnabled, escHtml, footerNote, mailButton, mailH, mailP, mailShell, oneLine, sendEmail } from "./email";
+import { emailEnabled, escHtml, footerNote, mailButton, mailChain, mailFootLink, mailH, mailLabel, mailP, mailPerson, mailQuote, mailShell, mailSmall, oneLine, sendEmail } from "./email";
 import { NOTIFICATIONS_PATH, emailLinker } from "./emailIn";
 import { settingsLink } from "./messages";
 import { STAGE_WORDS, emptyPipeline, entryAt, isOpen, openEntry, openLead } from "./pipeline";
@@ -1328,13 +1328,14 @@ export function referEmail(o: { from: string; head: string; facts: string; why: 
   const foot = footerNote();
   const text = [head, "", ...(facts ? [facts, ""] : []), ...(why ? [`"${why}" ${first}`, ""] : []), "See the lead:", link, "", small, "", "--", foot1, "Don't email me again:", stop, foot2, ...(foot ? [foot] : [])].join("\n");
   const body = [
+    mailLabel("A lead for you"),
     mailH(escHtml(head)),
     ...(facts ? [mailP(escHtml(facts), "margin-bottom:24px;")] : []),
-    ...(why ? [`<p style="margin:0 0 24px;padding:12px 16px;border-left:3px solid ${MAIL.ember};background:${MAIL.page};font-family:${MAIL.font};font-size:16px;line-height:24px;color:${MAIL.ink}">&ldquo;${escHtml(why)}&rdquo; ${escHtml(first)}</p>`] : []),
-    mailButton(link, "See the lead", "margin:0 0 16px"),
-    mailP(escHtml(small)),
+    ...(why ? [mailPerson({ name: oneLine(o.from).slice(0, 60), line: "Why it fits you" }, "margin:0 0 4px"), mailQuote(escHtml(why))] : []),
+    mailButton(link, "See the lead", "margin:0 0 20px"),
+    mailSmall(escHtml(small), "margin:0;"),
   ].join("\n");
-  const html = mailShell({ title: head, preheader: facts || head, body, link, footer: [escHtml(foot1), `<a href="${escHtml(stop)}">Don't email me again</a>`, escHtml(foot2), foot ? escHtml(foot) : ""] });
+  const html = mailShell({ title: head, preheader: facts || head, body, link, footer: [escHtml(foot1), mailFootLink(stop, "Don't email me again"), escHtml(foot2), foot ? escHtml(foot) : ""] });
   return { subject: head, text, html, fromName: `${oneLine(o.from).slice(0, 60)} via Merlin` };
 }
 
@@ -1459,13 +1460,14 @@ export function leadEmail(o: { line: string; first: string; note: string; link: 
   const link = oneLine(o.link);
   const settings = oneLine(o.settingsUrl);
   const subject = line;
-  const lead = `${first} thought of you. It's free to open, a gift from a peer: no credits.`;
+  const lead = `${first} thought of you. The referral is free to open, no credits.`;
   const foot = footerNote();
   const text = [line, "", lead, ...(note ? ["", note] : []), "", "See it and take it into your pipeline with this link. It signs you in once and works for 7 days.", link, "", "--", why, ...(settings ? ["Notifications", settings] : []), from, ...(foot ? [foot] : [])].join("\n");
   const body = [
+    mailLabel("A lead for you"),
     mailH(escHtml(line)),
-    mailP(escHtml(lead), "margin-bottom:24px;"),
-    ...(note ? [`<p style="margin:0 0 24px;padding:12px 16px;border-left:3px solid ${MAIL.ember};background:${MAIL.page};font-family:${MAIL.font};font-size:16px;line-height:24px;color:${MAIL.ink}">${escHtml(note)}</p>`] : []),
+    mailP(escHtml(lead), "margin-bottom:16px;"),
+    ...(note ? [mailPerson({ name: first, line: "Wrote you a note" }, "margin:0 0 4px"), mailQuote(escHtml(note))] : []),
     mailButton(link, "See the referral", "margin:0 0 16px"),
   ].join("\n");
   const html = mailShell({ title: subject, preheader: lead, body, link, footer: [escHtml(why), settingsLink(settings), escHtml(from), foot ? escHtml(foot) : ""] });
@@ -1484,9 +1486,11 @@ export function teamEmail(o: { first: string; company: string; pair: string; not
   const foot = footerNote();
   const text = [subject, "", lead, ...(note ? ["", note] : []), "", "Say yes or not now with this link. It signs you in once and works for 7 days.", link, "", "--", why, ...(settings ? ["Notifications", settings] : []), from, ...(foot ? [foot] : [])].join("\n");
   const body = [
+    mailLabel("Team up"),
     mailH(escHtml(subject)),
-    mailP(escHtml(lead), "margin-bottom:24px;"),
-    ...(note ? [`<p style="margin:0 0 24px;padding:12px 16px;border-left:3px solid ${MAIL.ember};background:${MAIL.page};font-family:${MAIL.font};font-size:16px;line-height:24px;color:${MAIL.ink}">${escHtml(note)}</p>`] : []),
+    mailChain([{ name: "You", you: true }, { name: first }, /^an? /i.test(company) ? { name: company.charAt(0).toUpperCase() + company.slice(1), mark: "\u2605" } : { name: company, company: true }]),
+    mailP(escHtml(lead), "margin-bottom:16px;"),
+    ...(note ? [mailPerson({ name: first, line: "Wrote you a note" }, "margin:0 0 4px"), mailQuote(escHtml(note))] : []),
     mailButton(link, "Open the team space", "margin:0 0 16px"),
   ].join("\n");
   const html = mailShell({ title: subject, preheader: lead, body, link, footer: [escHtml(why), settingsLink(settings), escHtml(from), foot ? escHtml(foot) : ""] });

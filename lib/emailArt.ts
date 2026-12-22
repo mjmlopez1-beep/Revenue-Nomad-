@@ -379,8 +379,8 @@ const rows = (r: string, style: string) => `<table role="presentation" width="10
 export const mailPeople = (list: MailPerson[], style = "margin:0 0 16px") => (list.length ? rows(list.map((p, i) => row(mailAvatar(p.name), p.name, p.line, i === list.length - 1)).join("\n"), style) : "");
 /** One person: who the email is from or about. */
 export const mailPerson = (p: MailPerson, style = "margin:0 0 12px") => mailPeople([p], style);
-/** One company: its tile, its name, one line. Only one the reader may see named. */
-export const mailCompany = (c: { name: string; line?: string | null; logo?: string | null }, style = "margin:0 0 12px") => rows(row(mailTile(c.name, { logo: c.logo }), c.name, c.line, true), style);
+/** One company: its tile, its name, one line. Only one the reader may see named. `title`: what leads in place of its name (a seat there). */
+export const mailCompany = (c: { name: string; title?: string | null; line?: string | null; logo?: string | null }, style = "margin:0 0 12px") => rows(row(mailTile(c.name, { logo: c.logo }), c.title || c.name, c.line, true), style);
 
 export interface ChainNode {
   /** What shows under the circle. */
@@ -390,6 +390,8 @@ export interface ChainNode {
   you?: boolean;
   /** Not one named person: a mark ("\u2605") in place of initials. */
   mark?: string;
+  /** A company the reader may see named: its lettered tile. */
+  company?: boolean;
 }
 /**
  * How a warm path runs, left to right: You, the person who can open the door, the decision maker. Two or three nodes
@@ -401,7 +403,7 @@ export function mailChain(nodes: ChainNode[], style = "margin:4px 0 20px"): stri
   if (list.length < 2) return "";
   const w = list.length === 3 ? 28 : 40;
   const join = list.length === 3 ? 8 : 20;
-  const face = (n: ChainNode) => (n.mark ? badge(n.mark, { size: 44, bg: MAIL.ember, ink: MAIL.pine, round: true, cls: "cb-av" }) : mailAvatar(n.name, 44, n.you));
+  const face = (n: ChainNode) => (n.mark ? badge(n.mark, { size: 44, bg: MAIL.ember, ink: MAIL.pine, round: true, cls: "cb-av" }) : n.company ? mailTile(n.name) : mailAvatar(n.name, 44, n.you));
   const line = `<td width="${join}%" valign="middle" style="width:${join}%"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="cb-link" style="border-top:2px solid ${MAIL.ember};font-size:0;line-height:0">&nbsp;</td></tr></table></td>`;
   const top = list.map((n) => `<td width="${w}%" align="center" valign="middle" style="width:${w}%">${face(n)}</td>`).join(line);
   const under = list

@@ -4,7 +4,7 @@
  *   inviteEmail   Flow 1: "Dana wants to be able to send you work", sent as "Dana Whitlock via Merlin"
  *                 after the member read it and tapped Send. One button, "Find your way in".
  *   remindEmail   its one reminder, on day 5 when they haven't joined.
- *   connectEmail  Connect: "<Member> would like to refer you fractional business on Merlin", the member's own note
+ *   connectEmail  Connect: "<Member> would like to refer you business", the member's own note
  *                 and why they'd connect, sent on their tap, with "Find your way in" and "Don't invite me again".
  *   knownEmail    Flow 2: "You and Marcus already know each other", to both members of a mutual pair,
  *                 with the real reason. Say hi opens a message on Merlin; it sends nothing by itself.
@@ -12,7 +12,7 @@
  * Every invite email says why it came, that Merlin sends one reminder at most, and has a one-tap
  * "Don't email me again" (List-Unsubscribe too). Never anyone's email address in the words.
  */
-import { escHtml, footerNote, mailButton, mailCallout, mailFootLink, mailH, mailP, mailShell, mailSmall, oneLine } from "./email";
+import { escHtml, footerNote, mailButton, mailCallout, mailChain, mailFootLink, mailH, mailLabel, mailP, mailPeople, mailPerson, mailQuote, mailShell, mailSmall, oneLine } from "./email";
 import { favorWords, firstOf, knownWords, remindWords, type FavorIn } from "./growCore";
 import { CONNECT_MAX, connectSubject } from "./connectCore";
 
@@ -32,6 +32,13 @@ function foot(lines: string[], stopUrl?: string, settingsUrl?: string, stopWords
     html: [...lines.map(escHtml), stopUrl ? mailFootLink(stopUrl, stopWords) : "", settingsUrl ? mailFootLink(settingsUrl, "Notifications") : "", escHtml(FROM), note ? escHtml(note) : ""].filter(Boolean),
   };
 }
+
+/**
+ * How the work reaches them, drawn: You, the member who invites, the people who hire at that member's clients. The words
+ * under it say the same (favorWords, remindWords): it names no client and counts nothing.
+ */
+const inviteChain = (inviter: string, title?: string | null) =>
+  mailChain([{ name: "You", you: true }, { name: oneLine(inviter).slice(0, 60) || "A fractional", line: title ?? null }, { name: `${firstOf(inviter)}'s clients`, line: "Decision makers", mark: "\u2605" }]);
 
 /** The stop link in a Connect email: honored for every member and every way of inviting. */
 export const NO_INVITE_WORDS = "Don't invite me again";
@@ -55,8 +62,10 @@ export function connectEmail(o: { inviter: string; note: string; reason: string 
   const cta = acceptWords(o.inviter);
   const text = [subject, "", ...paras.flatMap((p) => [p, ""]), ...(reason ? [reason, ""] : []), `${cta}: ${link}`, "", ...f.text].join("\n");
   const body = [
+    mailLabel("Referral invite"),
     mailH(escHtml(subject)),
-    ...paras.map((p) => mailP(escHtml(p).replace(/\n/g, "<br>"))),
+    mailPerson({ name: oneLine(o.inviter).slice(0, 60) || "A fractional", line: "Sent you this note" }, "margin:0 0 4px"),
+    paras.length ? mailQuote(paras.map((p) => escHtml(p).replace(/\n/g, "<br>")).join("<br><br>"), "margin:0 0 16px") : "",
     reason ? mailCallout(escHtml(reason)) : "",
     mailButton(link, cta, "margin:8px 0 20px"),
   ].join("\n");
@@ -73,11 +82,13 @@ export function inviteEmail(o: FavorIn & { link: string; stopUrl: string }) {
   const cta = acceptWords(o.inviter);
   const text = [w.head, "", w.lead, ...(w.reason ? ["", w.reason] : []), "", w.story, "", `${cta}: ${link}`, "", w.foot, "", ...f.text].join("\n");
   const body = [
+    mailLabel("Referral invite"),
     mailH(escHtml(w.head)),
-    mailP(escHtml(w.lead)),
+    mailP(escHtml(w.ask)),
+    inviteChain(o.inviter, o.title),
     w.reason ? mailCallout(escHtml(w.reason)) : "",
+    mailButton(link, cta, "margin:4px 0 20px"),
     mailP(escHtml(w.story)),
-    mailButton(link, cta, "margin:8px 0 20px"),
     mailSmall(escHtml(w.foot), "margin:0;"),
   ].join("\n");
   const html = mailShell({ title: w.subject, preheader: w.reason ?? w.lead.slice(0, 120), body, link, art: "letter", footer: f.html });
@@ -90,9 +101,9 @@ export function remindEmail(o: { inviter: string; daysLeft: number; link: string
   const link = oneLine(o.link);
   const f = foot([`${firstOf(o.inviter)} asked Merlin to send you an invite.`], o.stopUrl);
   const cta = acceptWords(o.inviter);
-  const text = [w.head, "", w.lead, "", w.story, "", `${cta}: ${link}`, "", w.foot, "", ...f.text].join("\n");
-  const body = [mailH(escHtml(w.head)), mailP(escHtml(w.lead)), mailP(escHtml(w.story)), mailButton(link, cta, "margin:8px 0 20px"), mailSmall(escHtml(w.foot), "margin:0;")].join("\n");
-  const html = mailShell({ title: w.subject, preheader: w.lead.slice(0, 120), body, link, art: "letter", footer: f.html });
+  const text = [w.head, "", w.lead, `${w.left}.`, "", w.story, "", `${cta}: ${link}`, "", w.foot, "", ...f.text].join("\n");
+  const body = [mailLabel(w.left, "gold"), mailH(escHtml(w.head)), mailP(escHtml(w.lead)), inviteChain(o.inviter), mailButton(link, cta, "margin:4px 0 20px"), mailP(escHtml(w.story)), mailSmall(escHtml(w.foot), "margin:0;")].join("\n");
+  const html = mailShell({ title: w.subject, preheader: w.story.slice(0, 120), body, link, art: "letter", footer: f.html });
   return { subject: w.subject, text, html, fromName: `${oneLine(o.inviter).slice(0, 60)} via Merlin` };
 }
 
@@ -103,29 +114,45 @@ export function knownEmail(o: { name: string; title: string | null; justJoined: 
   const f = foot([why], undefined, o.settingsUrl);
   const text = [w.head, "", w.lead, "", w.reason, "", w.story, "", `${w.hi}: ${oneLine(o.hiUrl)}`, `${w.seats}: ${oneLine(o.seatsUrl)}`, "", ...f.text].join("\n");
   const body = [
+    mailLabel("Someone you know"),
     mailH(escHtml(w.head)),
-    mailP(escHtml(w.lead)),
+    mailP(escHtml(`${oneLine(o.name)} ${o.justJoined ? "just joined Merlin" : "is on Merlin"}.`)),
+    mailChain([{ name: "You", you: true }, { name: oneLine(o.name), line: o.title }]),
     mailCallout(escHtml(w.reason)),
-    mailP(escHtml(w.story)),
-    mailButton(o.hiUrl, w.hi, "margin:8px 0 12px"),
-    mailButton(o.seatsUrl, w.seats, "margin:0 0 8px", "outline"),
+    mailButton(o.hiUrl, w.hi, "margin:4px 0 12px"),
+    mailButton(o.seatsUrl, w.seats, "margin:0 0 20px", "outline"),
+    mailP(escHtml(w.story), "margin-bottom:0;"),
   ].join("\n");
   const html = mailShell({ title: w.subject, preheader: w.reason.slice(0, 120), body, link: o.hiUrl, art: "letter", footer: f.html });
   return { subject: w.subject, text, html };
 }
 
+/** What a pod is, in one line. */
+export const POD_LINE = "A pod is a small group of fractionals who pass each other leads and intros.";
+
 /**
- * Day 3 (lib/day1.ts podNudge): "Build your first pod", once, to a member whose invites brought fractionals in. Through the
+ * Day 3 (lib/day1.ts podNudge): "Build your first pod with Marcus", once, to a member whose invites brought fractionals in. Through the
  * capped sender (lib/grow.ts sendCapped "pod"): their switch, then 3 a week. Names only fractionals who joined from their invites.
  */
 export function podEmail(o: { head: string; joined: { name: string; title?: string | null }[]; shared: number; url: string; settingsUrl: string }) {
-  const subject = "Build your first pod";
-  const lead = `${o.head}.${o.shared ? ` ${o.shared} ${o.shared === 1 ? "shares" : "share"} your targets.` : ""}`;
-  const people = o.joined.slice(0, 5).map((p) => `${p.name}${p.title ? `, ${p.title}` : ""}`);
+  const n = o.joined.length;
+  const subject = n === 1 ? `Build your first pod with ${firstOf(o.joined[0].name)}` : n ? `Build your first pod with ${n} fractionals` : "Build your first pod";
+  const head = oneLine(o.head);
+  const targets = o.shared ? `${o.shared} ${o.shared === 1 ? "fractional shares" : "fractionals share"} your targets.` : "";
+  const shown = o.joined.slice(0, 5);
+  const more = n > shown.length ? `And ${n - shown.length} more.` : "";
   const link = oneLine(o.url);
   const f = foot(["You get this because fractionals joined from your invites."], o.settingsUrl);
-  const text = [subject, "", lead, "", ...people, "", `Build your pod: ${link}`, "", ...f.text].join("\n");
-  const body = [mailH(escHtml(subject)), mailP(escHtml(lead)), people.length ? mailP(people.map(escHtml).join("<br>")) : "", mailButton(link, "Build your pod", "margin:8px 0 20px")].join("\n");
-  const html = mailShell({ title: subject, preheader: lead.slice(0, 120), body, link, art: "letter", footer: f.html });
+  const text = [subject, "", `${head}.`, "", ...shown.map((p) => `${oneLine(p.name)}${p.title ? `, ${oneLine(p.title)}` : ""}`), ...(more ? [more] : []), "", POD_LINE, ...(targets ? [targets] : []), "", `Build your pod: ${link}`, "", ...f.text].join("\n");
+  const body = [
+    mailLabel("Your first pod"),
+    mailH(escHtml(head)),
+    mailP(escHtml(POD_LINE), "margin-bottom:8px;"),
+    mailPeople(shown.map((p) => ({ name: p.name, line: p.title }))),
+    more ? mailSmall(escHtml(more), "margin-bottom:16px;") : "",
+    targets ? mailCallout(escHtml(targets)) : "",
+    mailButton(link, "Build your pod", "margin:8px 0 0"),
+  ].join("\n");
+  const html = mailShell({ title: subject, preheader: `${head}.${targets ? ` ${targets}` : ""}`.slice(0, 120), body, link, art: "letter", footer: f.html });
   return { subject, text, html };
 }

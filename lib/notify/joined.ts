@@ -7,7 +7,7 @@
  */
 import { loadState, tableInternals as T, type JoinNews } from "../table";
 import { REFERRAL_BONUS } from "../tableFields";
-import { emailEnabled, escHtml, footerNote, mailButton, mailFootLink, mailH, mailP, mailShell, oneLine } from "../email";
+import { emailEnabled, escHtml, footerNote, mailButton, mailChain, mailFootLink, mailH, mailLabel, mailP, mailShell, oneLine } from "../email";
 import { addSignIn } from "../signin";
 import { NOTIFICATIONS_PATH, emailLinker } from "../emailIn";
 import { joinedHeadline } from "./format";
@@ -29,10 +29,11 @@ export function joinedEmail(o: { first: string; both: boolean; bonus: number; li
   const settings = oneLine(o.settingsUrl);
   const text = [`${subject}.`, "", lead, "", "Open Merlin with this link. It signs you in once and works for 7 days.", link, "", "--", why, ...(settings ? ["Notifications", settings] : []), from, ...(note ? [note] : [])].join("\n");
   const body = [
-    mailH(`${escHtml(first)} is on Merlin`),
-    mailP(`${escHtml(first)} joined from your invite.`, "margin-bottom:16px;"),
+    mailLabel("Your invite"),
+    mailH(`${escHtml(first)} joined from your invite`),
+    mailChain([{ name: "You", you: true }, { name: first, line: "New on Merlin" }]),
     mailP(escHtml(lead), "margin-bottom:24px;"),
-    mailButton(link, "Open Merlin", "margin:0 0 16px"),
+    mailButton(link, "Open Merlin", "margin:0"),
   ].join("\n");
   const html = mailShell({ title: subject, preheader: lead.slice(0, 120), body, link, art: "letter", footer: [escHtml(why), /^https?:\/\//i.test(settings) ? mailFootLink(settings, "Notifications") : "", escHtml(from), note ? escHtml(note) : ""] });
   return { subject, text, html };

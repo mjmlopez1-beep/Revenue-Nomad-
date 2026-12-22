@@ -15,7 +15,7 @@ import { COMPANY_SAY } from "./priceWords";
 import { roleDateWords } from "./roleDates";
 import { webLink } from "./links";
 import type { DigestData, DigestHireRow, DigestHires, DigestRole } from "./scanTypes";
-import { MAIL, escHtml as esc, footerNote as footerLine, mailButton, mailCallout, mailFootLink, mailP, mailShell, oneLine } from "./email";
+import { MAIL, escHtml as esc, footerNote as footerLine, mailButton, mailCallout, mailFootLink, mailH, mailLabel, mailP, mailShell, oneLine } from "./email";
 import { hiresLine, startWords } from "./hired";
 import { askAbout, askLinks, askRole } from "./agentAsk";
 import { withCommas } from "./withCommas";
@@ -427,32 +427,44 @@ export function renderAlertEmail(d: AlertMailData): { subject: string; text: str
     ...(alertsUrl ? [pageName, alertsUrl] : []),
     ...(footerNote ? [footerNote] : []),
   ].join("\n");
+  // The headline: the one line itself, what the workflow's run did, or how many there are. What it says is not said again
+  // under it, and the button opens that line; several alerts share one button, to their page.
+  const top = groups[0].lines[0];
+  const run = !!runSubject;
+  const clause = run ? top.text.split(/[:.](?:\s|$)/)[0].trim() : "";
+  const head = n === 1 && !run ? top.text : run ? clause : `${n} alerts ${when}`;
+  const rowOf = (l: { text: string; url: string; ask: string }) =>
+    `<tr><td style="padding:12px 0;border-top:1px solid ${MAIL.line};font-family:${MAIL.font};font-size:15px;line-height:22px">${
+      l.url ? `<a href="${esc(l.url)}" class="cb-ink" style="color:${MAIL.ink};font-weight:700;text-decoration:underline">${esc(l.text)}</a>` : `<span class="cb-ink" style="color:${MAIL.ink};font-weight:700">${esc(l.text)}</span>`
+    }${l.ask ? askHtml(l.ask) : ""}</td></tr>`;
+  // One alert: its link off sits under the buttons, never above them.
+  let offOne = "";
   const blocks = groups
-    .map((g) => {
-      const rows = g.lines
-        .slice(0, ALERT_MAIL_LINES)
-        .map(
-          (l) =>
-            `<tr><td style="padding:12px 0;border-top:1px solid ${MAIL.line};font-family:${MAIL.font};font-size:15px;line-height:22px">${
-              l.url ? `<a href="${esc(l.url)}" class="cb-ink" style="color:${MAIL.ink};font-weight:700;text-decoration:underline">${esc(l.text)}</a>` : `<span class="cb-ink" style="color:${MAIL.ink};font-weight:700">${esc(l.text)}</span>`
-            }${l.ask ? askHtml(l.ask) : ""}</td></tr>`,
-        )
-        .join("\n");
+    .map((g, k) => {
+      const lines = g.lines.slice(0, ALERT_MAIL_LINES).map((l, q) => {
+        if (k || q || (n > 1 && !run)) return l;
+        const rest = run ? l.text.slice(clause.length).replace(/^[:.\s]+/, "") : "";
+        return { ...l, text: rest ? rest.charAt(0).toUpperCase() + rest.slice(1) : "" };
+      });
+      const rows = lines.filter((l) => l.text).map(rowOf).join("\n");
+      const asks = lines.filter((l) => !l.text && l.ask).map((l) => askHtml(l.ask)).join("");
       const more = g.lines.length > ALERT_MAIL_LINES ? mailP(esc(`And ${g.lines.length - ALERT_MAIL_LINES} more in Merlin.`)) : "";
-      const off = g.offUrl ? `<p style="margin:0 0 24px;font-family:${MAIL.font};font-size:13px;line-height:20px;color:${MAIL.muted}"><a href="${esc(g.offUrl)}" style="color:${MAIL.muted};text-decoration:underline">${offWords}</a></p>` : "";
-      return `<p class="cb-muted" style="margin:0 0 8px;font-family:${MAIL.font};font-size:13px;line-height:20px;font-weight:700;color:${MAIL.muted}">${esc(g.name)}</p>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px;border-bottom:1px solid ${MAIL.line}">
-${rows}
-</table>
-${more}${off}`;
+      const off = g.offUrl ? `<p style="margin:${groups.length === 1 ? "20px 0 0" : "0 0 24px"};font-family:${MAIL.font};font-size:13px;line-height:20px;color:${MAIL.muted}"><a href="${esc(g.offUrl)}" style="color:${MAIL.muted};text-decoration:underline">${offWords}</a></p>` : "";
+      if (groups.length === 1) offOne = off;
+      const name = groups.length > 1 ? `<p class="cb-muted" style="margin:0 0 8px;font-family:${MAIL.font};font-size:13px;line-height:20px;font-weight:700;color:${MAIL.muted}">${esc(g.name)}</p>\n` : "";
+      return `${asks ? mailP(asks) : ""}${name}${rows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 ${groups.length === 1 ? 16 : 8}px;border-bottom:1px solid ${MAIL.line}">\n${rows}\n</table>\n` : ""}${more}${groups.length > 1 ? off : ""}`;
     })
     .join("\n");
-  const body = [mailP(`Hi ${esc(first)},`), blocks, alertsUrl ? mailButton(alertsUrl, d.oneRun ? "Open Workflows" : "Open your alerts", "margin:8px 0 0", "outline") : ""].filter(Boolean).join("\n");
+  const pageWords = d.oneRun ? "Open Workflows" : "Open your alerts";
+  const oneUrl = run || n === 1 ? top.url : "";
+  const buttons = [oneUrl ? mailButton(oneUrl, "See the details", "margin:8px 0 12px") : "", alertsUrl ? mailButton(alertsUrl, pageWords, "margin:0", oneUrl ? "outline" : "pine") : ""];
+  const body = [mailLabel(groups.length === 1 ? groups[0].name : "Your alerts"), mailH(esc(head)), mailP(`Hi ${esc(first)},`), blocks, ...buttons, offOne].filter(Boolean).join("\n");
   const html = mailShell({
     title: subject,
     art: "week",
     link: d.appUrl || alertsUrl,
-    preheader: oneLine(groups.map((g) => `${g.name}: ${g.lines[0]?.text ?? ""}`).join(" · ")).slice(0, 180),
+    // What the subject doesn't say: the alert it came from, or what else the run did.
+    preheader: oneLine(n === 1 && !run ? `From your alert ${groups[0].name}, ${when}.` : run ? groups[0].lines.map((l, k) => (k ? l.text : l.text.slice(clause.length).replace(/^[:.\s]+/, ""))).filter(Boolean).join(". ") || `Your workflow ${groups[0].name} ran.` : groups.map((g) => `${g.name}: ${g.lines[0]?.text ?? ""}`).join(" · ")).slice(0, 180),
     body,
     footer: [esc(why), [alertsUrl ? mailFootLink(alertsUrl, pageName) : "", unsubscribeUrl ? mailFootLink(unsubscribeUrl, "Unsubscribe") : ""].filter(Boolean).join(" · "), footerNote ? esc(footerNote) : ""],
   });
