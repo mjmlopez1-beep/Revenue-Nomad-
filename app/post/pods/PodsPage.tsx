@@ -44,7 +44,7 @@ function writeScreen(s: Screen, how: "push" | "replace") {
   try {
     const next = `${window.location.pathname}${searchFor(window.location.search, s)}${window.location.hash}`;
     if (next === `${window.location.pathname}${window.location.search}${window.location.hash}`) return;
-    if (how === "push") window.history.pushState({ ...window.history.state, tpd: depthHere() }, "", next);
+    if (how === "push") window.history.pushState({ ...window.history.state, tpd: depthHere(), tpSheet: undefined }, "", next);
     else window.history.replaceState(window.history.state, "", next);
   } catch {
     /* an address that can't be written leaves the screen in the page alone */
