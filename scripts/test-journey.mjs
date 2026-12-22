@@ -1210,6 +1210,11 @@ let rot = 0;
 async function openPage(page, url, rotate = false) {
   await page.setExtraHTTPHeaders({ "x-forwarded-for": freshIp() });
   // The per-member read limits are for a person: a run through every page signs in as the next persona each time.
+  // Each persona is a fresh browser: a page open as one member leaves by itself when another signs in (app/ui/whoseTab.ts, checked in test-connected).
+  if (rotate) {
+    if (page.url().startsWith(BASE)) await page.evaluate(() => (localStorage.clear(), sessionStorage.clear())).catch(() => {});
+    await page.goto("about:blank");
+  }
   if (rotate) await page.context().addCookies([{ name: "rn_table", value: WHO[ROTATE[rot++ % ROTATE.length]].token, url: BASE }]);
   await page.goto(url);
   await settle(page);
