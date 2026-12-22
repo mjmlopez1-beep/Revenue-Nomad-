@@ -249,17 +249,46 @@ it; `state.ledger` itself is for adding. The plain sum of every line's `delta` i
   Counts only; nothing is served from it, nothing is locked.
 - `scripts/test-ledger.mts` holds both to this.
 
-## Phase B (what is left)
+## Phase B: retiring the mirror (design)
 
-Reads move to Postgres one screen at a time, each behind its own flag, with the JSON file still written and the mirror
-still checked:
+Goal: more than one web process. Today each would copy its own memory over Postgres. A lease on the mirror would only choose whose
+memory wins; so the mirror is retired one collection at a time, the way `writes.ts` already took four away: each document has a
+`rev`, a change is written only over the version it read, every process hears of it, and the mirror leaves the collection alone.
+A change that touches several collections is one transaction, moved ones and all, and the whole change goes to `journal`.
 
-1. A screen's questions move from shadow to served only after a week with no mismatch.
-2. Order: the member's own small reads first (credits balance from `ledger.member_id`, follows, pipeline, profile),
-   then company records (`facts.entity_id`, `seats.company_id`, `people.company_id`, unlocks by GIN), then the table
-   build's shared part last (it reads nearly everything; it moves to precomputed per-member rows, not live queries).
-3. Writes flip last: Postgres becomes the source of truth inside the same transaction as the change, the JSON file
-   becomes the backup export, and `mutate()` turns into per-row transactions.
+**0. One shared version, first.** Every change takes its number from one row in Postgres, in its own transaction, so numbers have no
+gaps and follow commit order in every process. `State.rev.n`, the feed, ETags, read models and the stored company lists all carry
+that number; the per-process counters and the renumbering at a start go. The cost is that changes queue on that row, for the
+length of one write. With Postgres away the number stands still and each process serves live answers, storing none. A restored
+backup starts a new line, as now.
+
+| Step | Moves to Postgres first | Needs |
+| --- | --- | --- |
+| 0 | The version, and a line for each change | nothing |
+| 1 | Follows, profiles, pipeline, bell: built, off (`RN_DB_WRITES`) | nothing; before 0 it is fine with one process |
+| 2 | Small records one member owns: seen, visits, moves, voice, drafts, templates, alert choices, notes, usage | 0 |
+| 3 | Money, as one: ledger, unlocks, confirms, verifications, billing, referrals | 0, `RN_LEDGER_APPEND`, `RN_DB_CLAIMS` |
+| 4 | Company records, as one: companies, seats, people, facts, names, merges, leaders, claims, scan | 0, 3 (a fact and its credit are one change) |
+| 5 | Accounts: members, tokens, sign-ins, closures, hidden names, forgets | 0, and 2 to 4 (a deletion reaches them all) |
+| 6 | Messages, peers, pods, connections, network, paths | 0 |
+| 7 | Proposals, documents, signatures, evidence, workflows, sent links, integrations, radar, digest | 0 |
+| 8 | What is left (flags, job runs, counters). The mirror is deleted; the file becomes a nightly export | all of them |
+
+- **Ships without another:** 0 and 1 any time; 2, 6 and 7 in any order after 0. 3, then 4, then 5, in that order. Each has its own
+  word in `RN_DB_WRITES`, off by default. Singletons that hold a record by member (billing, radar, network, ...) become a row each
+  in the step that moves them.
+- **Before each is on:** a week of shadow, the change made both ways and compared, with no difference; and its suite with two
+  processes, one killed in the middle.
+- **Rolled back, 1 to 7:** take the word away and restart. The file is still written before the member is answered, so nothing is
+  lost: `doc_truth` turns the collection over to the file and the mirror copies it again. With several web processes running, go
+  back to one first. 3 also keeps the ledger's rule (`RN_LEDGER_APPEND=fold` before an older release); take 4 back before 3.
+- **Rolled back, 0:** its flag off and a restart: a new line, stored answers are built again. Not while 2 to 7 are on.
+- **Rolled back, 8:** the one step without a switch. The file is made from Postgres (`scripts/restore-from-postgres.mjs`) and put
+  in place. So it comes last, after a month with 1 to 7 on.
+- **A second web process** needs 0 to 7, uploads off the volume, and one owner for each scheduled job. Until then, one.
+
+What it gives on the way: from 3 on, credits are safe on their own row locks; after 4 the lists can be read from Postgres and
+memory stops growing with the data; from 1 on, a lost volume loses less and less.
 
 Redis: not a source of truth. It fits as (a) the cache of per-member built tables and Crystal Ball answers, keyed by
 the state version so a commit invalidates them, shared by the web process and the worker; (b) rate limits and the
