@@ -190,7 +190,7 @@ function EarlyHome() {
         {hp.trialEnded ? <TrialEnded onSeePro={hp.onSeePro} onSeen={hp.onTrialSeen} /> : null}
         {plan.picksOn ? <Picks picks={picks} saved={savedIds} netAsk={plan.netOnPick} free={freePlan} /> : null}
         <JourneyPanel why={{ network: networkPayoff(funnel?.target.length ?? 0) }} mode={plan.pathMode} />
-        <NameAsk at="home" />
+        <NameAsk at="home" c={c} />
         {/* Your map opens once the network step is done (it was on the list below until then). */}
         {plan.mapOn ? <GrowTile /> : null}
         {plan.shut.length ? (
@@ -244,7 +244,7 @@ function LoopHome() {
           {/* Fractionals the member invited from a Team up or Refer it sheet who joined: the team-up or referral waiting for them. */}
           <InviteJoins />
           {/* Google is connected: may the emails name people they know? Asked once (NameAsk.tsx). */}
-          <NameAsk at="home" />
+          <NameAsk at="home" c={c} />
           {/* The trial's end is a limit at the moment it applies. */}
           {hp.trialEnded ? <TrialEnded onSeePro={hp.onSeePro} onSeen={hp.onTrialSeen} /> : null}
           {/* Every other card waits as one quiet row and opens in place (Fold.tsx, owner Dec 22, 2026): the loop has the page. */}

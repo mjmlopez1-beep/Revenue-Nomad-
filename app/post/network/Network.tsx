@@ -276,7 +276,7 @@ export function NetworkPage({
       {/* "Google is connected" is the moment's own first line. */}
       <Notice n={inMoment && notice === "connected" ? null : notice} onClose={() => setNotice(null)} />
       {/* Google is connected: may the emails name people they know? (NameAsk.tsx). Under the moment, which has the payoff. */}
-      {connected && !inMoment ? <NameAsk at="connect" /> : null}
+      {connected && !inMoment ? <NameAsk at="connect" c={ui} /> : null}
       {!view ? (
         failed ? (
           <p className="cr-note" role="status">
@@ -408,7 +408,7 @@ export function NetworkPage({
           </section>
         </>
       )}
-      {connected && inMoment ? <NameAsk at="connect" /> : null}
+      {connected && inMoment ? <NameAsk at="connect" c={ui} /> : null}
     </div>
   );
 }

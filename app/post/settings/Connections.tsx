@@ -197,7 +197,7 @@ export function Connections({ rows, open, setOpen, data, onNotif, flash, newGoog
             </div>
           </div>
         )}
-        {r.key === "google" && r.on ? newGoogle && c.me.names?.ask ? <NameAsk at="connect" /> : <NameSwitch say={flash} /> : null}
+        {r.key === "google" && r.on ? newGoogle && c.me.names?.ask ? <NameAsk at="connect" c={c} /> : <NameSwitch c={c} say={flash} /> : null}
         {op && (
           <div className="st-conn-detail">
             <Detail k={r.key} row={r} data={data} onNotif={onNotif} flash={flash} pick={waiting} onStop={stop(r.key)} onDone={() => setPending((p) => (p === r.key ? null : p))} />

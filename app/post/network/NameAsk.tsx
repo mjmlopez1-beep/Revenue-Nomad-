@@ -6,14 +6,16 @@
  * both kept, so it is asked once for each connection. Its switch stands under Google in Settings › Connections.
  */
 import { useState } from "react";
-import { useUi } from "../ui";
+import type { Ui } from "../ui";
 import { ConnToggle } from "../../ui/ConnToggle";
 import "./nameAsk.css";
 
+/** The member and how a change is saved: what the page that shows it already has (useApp or useUi). */
+type Mine = Pick<Ui, "me" | "act">;
+
 export const NAME_ASK = { tab: "Your emails", head: "Can Merlin's emails name people you know?", line: "Only you get those emails.", yes: "Yes, name them", no: "Not now", set: "Emails name people you know" } as const;
 
-export function NameAsk({ at }: { at: "home" | "connect" }) {
-  const c = useUi();
+export function NameAsk({ at, c }: { at: "home" | "connect"; c: Mine }) {
   const [busy, setBusy] = useState(false);
   if (!c.me.names?.ask) return null;
   const say = async (names: boolean) => {
@@ -43,8 +45,7 @@ export function NameAsk({ at }: { at: "home" | "connect" }) {
 }
 
 /** Settings › Connections, under Google: off until they say yes, and off works at once. */
-export function NameSwitch({ say }: { say: (t: string, err?: boolean) => void }) {
-  const c = useUi();
+export function NameSwitch({ c, say }: { c: Mine; say: (t: string, err?: boolean) => void }) {
   const [busy, setBusy] = useState(false);
   const n = c.me.names;
   if (!n) return null;
