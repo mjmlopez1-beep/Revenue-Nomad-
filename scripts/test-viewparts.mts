@@ -505,6 +505,29 @@ async function main() {
   }
 
 {
+  // One member's trial opens and finds, and what the jobs count for Crystal Ball, leave the shared parts as they are, and every table right.
+  const when = new Date().toISOString();
+  const lay = (k: string, add: Record<string, unknown>) => mutate((s) => void (s[k] = { ...((s[k] as object) ?? {}), ...add }));
+  await parity("before the opens and finds");
+  const s0 = t.sharedViewStats();
+  const o0 = t.openViewStats();
+  const cases: [string, () => Promise<unknown>][] = [
+    ["a company opened in the trial", () => lay("planOpens", { m_tri: { c_p31: when, c_p32: when } })],
+    ["an email found by a member on Pro", () => lay("finds", { m_pro: { p_p33: { at: when, email: "found33@example.com" } } })],
+    ["and one found by an admin", () => lay("finds", { m_adm: { p_p34: { at: when, email: "found34@example.com" } } })],
+    ["the trial's opens taken back", () => mutate((s) => void (s.planOpens = {}))],
+    ["the jobs' size bands", () => lay("headcount", { c_p35: [{ band: "11–50", at: when }, { band: "51–200", at: when }] })],
+    ["the jobs' sales team", () => lay("salesBuild", { c_p35: { n: 3, at: when, hist: [] } })],
+    ["the jobs' team", () => lay("teamBuild", { c_p35: { Sales: { n: 3, at: when, hist: [] } } })],
+  ];
+  for (const [name, f] of cases) {
+    await f();
+    await parity(`after ${name}`);
+  }
+  check("and none of them had a shared part built whole again", t.sharedViewStats().builds === s0.builds && t.openViewStats().builds === o0.builds, [s0, t.sharedViewStats(), o0, t.openViewStats()]);
+}
+
+{
   // A kept table that is still the same table (lib/table.ts tableHolds): served as it is after a commit that cannot change it.
   type S = Record<string, unknown>;
   const mutate = (f: (s: S) => void) => t.tableInternals.mutate(f as never);
