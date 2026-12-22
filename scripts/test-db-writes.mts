@@ -229,6 +229,11 @@ const M = Array.from({ length: 12 }, (_, i) => `mem_w${i}`);
 writeFileSync(path.join(base, "intel-seed.json"), JSON.stringify({ builtAt: "2026-01-01T00:00:00.000Z", members: M.map((id) => ({ id, name: `${id} Made`, email: `${id}@example.com`, title: "Fractional CRO", token: `tok-${id}-0001` })), companies: [], engagements: [], contacts: [] }));
 // Profiles in an older shape, so the load itself changes some documents.
 writeFileSync(path.join(base, "intel.json"), JSON.stringify({ ledger: [], values: {}, seen: {}, follows: Object.fromEntries(M.map((m) => [m, ["c_old"]])), profiles: Object.fromEntries(M.map((m) => [m, { onboarded: true, keepsakesOff: true, at: "x", icp: { industries: ["SaaS"], employees: [], revenue: ["< $1M"], countries: [] } }])), pipeline: Object.fromEntries(M.map((m) => [m, { entries: [], intros: [] }])) }));
+/** The same with a ledger of a real length, for two processes at once: each mirror still copies its own memory (README, "Phase B"), and
+ *  on a ledger of a few lines the other's one or two read as nearly all of it lost, which the guard rightly refuses. */
+const longer = path.join(DIR, "longer");
+cpSync(base, longer, { recursive: true });
+writeFileSync(path.join(longer, "intel.json"), JSON.stringify({ ...JSON.parse(readFileSync(path.join(base, "intel.json"), "utf8")), ledger: Array.from({ length: 12_000 }, (_, i) => ({ memberId: M[11], delta: 1, reason: "fill", ref: `old${i}`, at: "2026-01-01T00:00:00.000Z" })) }));
 const clean: Record<string, string> = {};
 for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(RN_|DATABASE_URL)/.test(k)) clean[k] = v;
 let log = "";
@@ -422,7 +427,7 @@ try {
   console.log("\n4. Two processes, the same member");
   {
     const db = await newDb();
-    const da = copy();
+    const da = copy(longer);
     let a = start(da, db);
     await a.ask("settle");
     await a.ask("saved");
@@ -514,7 +519,7 @@ try {
   console.log("\n5b. Two live processes, current");
   {
     const db = await newDb();
-    const da = copy();
+    const da = copy(longer);
     const a = start(da, db);
     await a.ask("settle");
     await a.ask("saved");
@@ -551,7 +556,7 @@ try {
     const both = await Promise.all([a.ask("row", { from: 4000, count: 60, m: M[8] }), b.ask("row", { from: 5000, count: 60, m: M[8] })]);
     await sleep(1000);
     const [xa, xb] = [await a.ask("look"), await b.ask("look")];
-    check("both editing one member while hearing each other: all 120 there, the same at both", both.join() === "60,60" && xa.follows[M[8]].length === 121 && srt(xa.follows) === srt(xb.follows), { a: xa.follows[M[8]].length, b: xb.follows[M[8]].length });
+    check("both editing one member while hearing each other: all 120 there, the same at both", both.join() === "60,60" && xa.follows[M[8]].length === 121 && srt(xa.follows) === srt(xb.follows), { both, a: xa.follows[M[8]].length, b: xb.follows[M[8]].length });
     const s1 = await a.ask("status");
     await sleep(700);
     const s2 = await a.ask("status");
@@ -582,6 +587,25 @@ try {
     await sleep(500);
     const q = await inPg(db);
     check("a file with a member document type gone: Postgres's are not deleted, and members go on", Object.keys(q.follows).length === M.length && ["refused", "down"].includes((await p.ask("status")).mode), { n: Object.keys(q.follows).length, st: await p.ask("status") });
+    await p.kill();
+    // A backup of a time it was off, put in place: until the mirror has judged it, nothing Postgres holds is taken away for it.
+    const db2 = await newDb();
+    const dir2 = copy();
+    p = start(dir2, db2);
+    await p.ask("settle");
+    await p.ask("one", { n: 30, m: M[3] });
+    await p.stop();
+    const file2 = path.join(dir2, "intel.json");
+    const old = JSON.parse(readFileSync(file2, "utf8"));
+    delete old.follows[M[3]];
+    old.writes = { off: true };
+    writeFileSync(file2, JSON.stringify(old));
+    writeFileSync(path.join(dir2, "intel.origin.json"), JSON.stringify({ from: "backup", at: "x" }));
+    p = start(dir2, db2);
+    const answered = await p.ask("one", { n: 31, m: M[2] });
+    await sleep(4000);
+    const q2 = await inPg(db2);
+    check("a backup put in place: Postgres keeps the document it lacks, and members go on", answered === "ok" && numbersIn(q2.follows, M[3]).has("n30"), { answered, has: Object.keys(q2.follows).length });
     await p.kill();
   }
   check("no member id or text in the log", !/mem_w|\bline \d|"n\d/.test(log), log.match(/.*(mem_w|\bline \d|"n\d).*/)?.[0]);

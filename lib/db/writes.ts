@@ -27,6 +27,7 @@ import { randomBytes } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { sha, storable } from "./collections";
 import { feedOn } from "./env";
+import { unsettled } from "./origin";
 
 type Env = Record<string, string | undefined>;
 type Obj = Record<string, unknown>;
@@ -327,8 +328,11 @@ async function settle(s: WState): Promise<{ state: WState; touched: Set<string> 
     news.length = 0;
     revs.clear();
     await c.query("SELECT pg_advisory_xact_lock(hashtext('merlin-doc-truth'))");
-    // The mirror is holding back: what Postgres has may be the only newer copy (lib/db/guard.ts).
-    if ((await c.query("SELECT 1 FROM mirror_meta WHERE key = 'hold'")).rows.length) throw Object.assign(new Error("held"), { code: "the mirror is refusing to delete" });
+    // At a start only. The mirror is holding back, or has not judged a backup or an empty start yet: what Postgres has may be
+    // the only newer copy (lib/db/guard.ts). Once settled in this run every document goes by its own version, so a hold (over
+    // another process's rows, say) no longer says anything about them.
+    if (!st.run && (await unsettled())) throw Object.assign(new Error("held"), { code: "the mirror has not judged this state yet" });
+    if (!st.run && (await c.query("SELECT 1 FROM mirror_meta WHERE key = 'hold'")).rows.length) throw Object.assign(new Error("held"), { code: "the mirror is refusing to delete" });
     const truth = await truths(c);
     // Entries of the file's own run past what it holds: a change of ours whose answer never came. The file has it too, or a newer one.
     const ours = new Set<string>();

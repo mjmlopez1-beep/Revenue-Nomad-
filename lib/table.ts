@@ -2336,6 +2336,7 @@ async function flush(): Promise<void> {
         if (next !== stands) next = markOff(next as unknown as WState) as unknown as State;
       } else if (next !== stands) {
         const again = new Set<string>();
+        const began = Date.now();
         for (let i = 0; ; i++) {
           const r = await W.commit(stands as unknown as WState, committed as unknown as WState, next as unknown as WState, touched && new Set([...touched, ...again]));
           if (r.kind === "ok") {
@@ -2343,11 +2344,12 @@ async function flush(): Promise<void> {
             break;
           }
           // Another process changed a document this batch wants to change: read again, and the batch runs on what it is now.
-          if (i > 2) await new Promise((x) => setTimeout(x, Math.random() * 20 * i));
+          if (i > 2) await new Promise((x) => setTimeout(x, Math.random() * Math.min(60, 20 * i)));
           committed = r.base as unknown as State;
           for (const k of r.keys) again.add(k);
           // Given up on: the documents as read are served all the same, since their versions are the ones this process now knows.
-          if (i >= 20) {
+          // Not on the count alone: on a busy machine another process's burst beats twenty quick tries, and is over in a moment.
+          if (i >= 20 && Date.now() - began > 4_000) {
             for (const d of done) d.job.reject(Object.assign(new Error("Others are changing the same thing right now. Try again in a moment."), { busy: true }));
             done = [];
           } else try {

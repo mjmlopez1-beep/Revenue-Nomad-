@@ -46,6 +46,9 @@ export async function originOf(dir: string, from: Origin): Promise<Origin> {
   }
 }
 
+/** A backup or an empty start this process loaded (or an earlier one did) that Postgres and the mirror have not settled yet. */
+export const unsettled = async (): Promise<boolean> => !!marked && (await originOf(marked, "file")) !== "file";
+
 /** Postgres and the state agree. Left behind by a failure here, the mark only makes the next start more careful. */
 export async function settleOrigin(): Promise<void> {
   if (marked) await rm(fileIn(marked), { force: true }).catch(() => console.error("db mirror: intel.origin.json could not be removed"));
