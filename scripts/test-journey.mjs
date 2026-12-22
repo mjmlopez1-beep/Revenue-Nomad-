@@ -585,10 +585,10 @@ async function journeyC() {
   check("a sent note can't be cancelled (it says it went)", c3.status === 400 && /went already/.test(c3.json?.error ?? ""), c3.json);
   const noTap = await req("POST", "/api/send", { as: "trial", body: { op: "approve", draft: { ...draft, key: "journey:notap" } } });
   check("an approve without the app's tap (another site, a script) is refused", noTap.status === 403, noTap.status);
-  // The pipeline follows the sent intro ask: still a target (nobody there was written to), waiting on the person asked, with a day to nudge.
+  // The pipeline follows the sent intro ask: at Sent, waiting on the person asked, with a day to nudge.
   const pl = (await req("GET", "/api/table?pipeline=1", { as: "trial" })).json;
   const deal = (pl?.entries ?? []).find((e) => e.company === co(INTRO_K).id);
-  check("the sent intro puts the company in the pipeline, once", (pl?.entries ?? []).filter((e) => e.company === co(INTRO_K).id).length === 1 && deal?.stage === "reach" && deal?.intro?.status === "asked" && !!deal?.due, pl?.entries?.map((e) => [e.name, e.stage, e.intro]));
+  check("the sent intro puts the company in the pipeline, once", (pl?.entries ?? []).filter((e) => e.company === co(INTRO_K).id).length === 1 && deal?.stage === "sent" && deal?.intro?.status === "asked" && !!deal?.due, pl?.entries?.map((e) => [e.name, e.stage, e.intro]));
   check("…recorded as asked of Tatum, the person chosen", /Tatum/.test(deal?.intro?.by ?? ""), deal?.intro);
   await page.goto(`${BASE}/?p=pipeline`);
   await settle(page);
@@ -1210,6 +1210,11 @@ let rot = 0;
 async function openPage(page, url, rotate = false) {
   await page.setExtraHTTPHeaders({ "x-forwarded-for": freshIp() });
   // The per-member read limits are for a person: a run through every page signs in as the next persona each time.
+  // Each persona is a fresh browser: a page open as one member leaves by itself when another signs in (app/ui/whoseTab.ts, checked in test-connected).
+  if (rotate) {
+    if (page.url().startsWith(BASE)) await page.evaluate(() => (localStorage.clear(), sessionStorage.clear())).catch(() => {});
+    await page.goto("about:blank");
+  }
   if (rotate) await page.context().addCookies([{ name: "rn_table", value: WHO[ROTATE[rot++ % ROTATE.length]].token, url: BASE }]);
   await page.goto(url);
   await settle(page);

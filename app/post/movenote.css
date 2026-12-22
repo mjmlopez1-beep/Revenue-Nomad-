@@ -212,38 +212,60 @@
   }
 }
 @media (max-width: 767px) {
-  /* A phone's footer stays short so the note has the screen: the ways to send in a row, then the other mail app and Mark as sent, then the promise in a line. */
+  /* The approved phone design (owner, Dec 22, 2026): one lime button across the sheet, the other choices stacked below it, a thumb's size each, nothing beside anything. */
   .mn-foot {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
     gap: 8px;
   }
   .mn-acts,
-  .mn-last {
-    display: contents;
+  .mn-last,
+  .mn-foot .ne-sheet .ne-a {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
   }
-  .mn-acts .mn-go {
-    flex: 1 1 auto;
-    padding: 0 10px;
+  .mn-acts .mn-go,
+  .mn-foot .mn-done,
+  .mn-foot .ne-sheet .ne-btn,
+  .mn-foot .ne-sheet .cy-btn {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+    font-size: var(--m-fs-16);
+  }
+  .mn-foot .ne.ne-sheet {
+    padding: 0;
+    border: 0;
+    background: none;
+    gap: 8px;
+  }
+  .mn-foot .ne-sheet .ne-t {
     font-size: var(--m-fs-14);
-    white-space: nowrap;
   }
-  .mn-acts .mn-go svg {
-    display: none;
+  /* No way to send is lime yet: the first way to reach them is. */
+  .mn-foot:not(:has(.btn-pine)) .ne-btn.ne-primary {
+    background: var(--m-gold, #c9f24d);
+    border-color: transparent;
+    color: #0b1d18;
+  }
+  /* One strong button: beside a lime one, the ways to their email read as the other choices. */
+  .mn-foot:has(.btn-pine) .ne-btn.ne-primary {
+    background: transparent;
+    border-color: var(--line-input);
+    color: var(--ink);
   }
   .mn-other {
-    order: 2;
-    flex: 1 1 40%;
-  }
-  .mn-done {
-    order: 3;
-    min-height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
   }
   .mn-last .mn-promise {
-    order: 4;
-    flex: 1 1 100%;
+    order: 2;
     font-size: var(--m-fs-12);
+    line-height: 16px;
+  }
+  .mn-shield {
+    display: none;
   }
   /* The promise in a line; the rest of it is the same on every note. */
   .mn-promise-more {

@@ -52,6 +52,7 @@ import { clayContactId, type ClayKind } from "@/lib/clay/types";
 import { copyText } from "../hooks";
 import { usePersonDraft } from "../personDraftStore";
 import { FindOnLinkedIn, noEmailWords } from "../NoEmail";
+import { SentButtons, sentHead, useSentAsk } from "../SentAsk";
 import { useRecipientEmail } from "../recipient";
 import { shown, type CoInfo } from "../model";
 import { Ic } from "./icons";
@@ -378,8 +379,10 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
   // Open in Gmail: To, the subject and the note as it reads now; only with their email on file for the member.
   const gmail = email && text ? gmailLink(email, text.subject, text.body) : null;
   // The note used from the card (copied, or copied for LinkedIn): nothing is recorded until the member says it went.
+  // The question takes the card's foot; closed with it open, the bar asks (SentAsk.tsx).
+  const sentAsk = useSentAsk(() => i && note && markAsSent(toast, { type: "pipeline.sent", companyId: i.c.id, from: "network", intro: !!text?.help, to: { name: card.label, role: card.title, google: note.m.way.kind === "know" && note.m.way.person.google } }), onClose);
   const used = (before = "") => {
-    if (i && !i.c.hidden && note) askSent(toast, () => markAsSent(toast, { type: "pipeline.sent", companyId: i.c.id, from: "network", intro: !!text?.help, to: { name: card.label, role: card.title, google: note.m.way.kind === "know" && note.m.way.person.google } }), before);
+    if (i && !i.c.hidden && note) sentAsk.ask(before);
   };
   const copyNote = async () => {
     if (!text) return;
@@ -402,11 +405,11 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
     <PopCard
       at={at}
       label={card.label}
-      onClose={onClose}
-      dep={`${card.label}|${emailS.k}|${phoneS.k}|${say !== null}`}
+      onClose={sentAsk.close}
+      dep={`${card.label}|${emailS.k}|${phoneS.k}|${say !== null}|${sentAsk.open}`}
       after={step && i ? <NextStepSheet id={i.c.id} rec={null} onClose={() => setStep(false)} /> : draft && <DraftSheet draft={draft} to={{ name: card.label, role: card.title }} hideWarmth={!band} onClose={() => setDraft(null)} onAgent={() => (setDraft(null), onClose(), c.openPage("agent"))} />}
     >
-      <PcHead name={card.label} named={card.named} title={card.title} co={card.co} onClose={onClose} />
+      <PcHead name={card.label} named={card.named} title={card.title} co={card.co} onClose={sentAsk.close} />
 
       {(card.rel || band || card.member) && (
         <div className="pc-chips">
@@ -499,6 +502,12 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
         </div>
       )}
 
+      {sentAsk.open ? (
+        <div className="pc-foot sa-m" data-sent-ask>
+          <h3 className="m-h3">{sentHead(first)}</h3>
+          <SentButtons look="m" onYes={sentAsk.yes} onNotYet={sentAsk.notYet} />
+        </div>
+      ) : (
       <div className="pc-acts pc-foot">
         {card.acts.message === "merlin" && say === null && (
           <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={() => setSay("")}>
@@ -568,6 +577,7 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
           </button>
         )}
       </div>
+      )}
       <p className="m-small pc-note">{card.co?.locked ? "This company is locked: its people open with it. Nothing is spent until you say yes." : "Only you see how you know someone. Merlin never sends anything for you."}</p>
     </PopCard>
   );

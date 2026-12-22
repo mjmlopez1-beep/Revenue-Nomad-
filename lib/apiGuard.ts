@@ -29,7 +29,10 @@ export function notNow(e: unknown): NextResponse | null {
 function writerToken(req: unknown): string | null {
   const r = req as { method?: string; headers?: { get?: (k: string) => string | null } } | null;
   if (!r || typeof r.method !== "string" || r.method === "GET" || r.method === "HEAD" || typeof r.headers?.get !== "function") return null;
-  const m = /(?:^|;\s*)rn_table=([^;]+)/.exec(r.headers.get("cookie") ?? "");
+  return cookieToken(r.headers.get("cookie"));
+}
+function cookieToken(cookie: string | null | undefined): string | null {
+  const m = /(?:^|;\s*)rn_table=([^;]+)/.exec(cookie ?? "");
   if (!m) return null;
   try {
     return decodeURIComponent(m[1]);
@@ -65,6 +68,24 @@ function said(req: unknown, ms: number, status: number): void {
 }
 
 /**
+ * A page that belongs to another member than the one signed in here now (app/ui/whoseTab.ts sends whose page it is): its
+ * reads would draw this member's things in the other's page, and its writes would land on the wrong account. 409, nothing
+ * read and nothing changed; the page loads again. Signed out is the route's own 401, as before.
+ */
+async function otherMembersPage(req: unknown): Promise<Response | null> {
+  const h = (req as { headers?: { get?: (k: string) => string | null } } | null)?.headers;
+  if (typeof h?.get !== "function") return null;
+  const page = h.get("x-rn-tab");
+  if (!page) return null;
+  const token = cookieToken(h.get("cookie"));
+  if (!token) return null;
+  const { memberForToken } = await import("./table");
+  const m = await memberForToken(token);
+  if (!m || m.id === page) return null;
+  return NextResponse.json({ error: "Someone else is signed in to Merlin here now." }, { status: 409, headers: { "x-rn-switched": "1", "cache-control": "no-store" } });
+}
+
+/**
  * A route handler that answers 503 instead of throwing when Merlin cannot serve. A request that may change something
  * forgets what was kept for its member, before it runs (a read joining a stale answer meanwhile) and after.
  */
@@ -75,6 +96,11 @@ export function guarded<A extends unknown[]>(handler: (...args: A) => Promise<Re
     const t0 = performance.now();
     let status = 500;
     try {
+      const other = await otherMembersPage(args[0]);
+      if (other) {
+        status = other.status;
+        return other;
+      }
       const r = await handler(...args);
       status = r.status;
       return r;
