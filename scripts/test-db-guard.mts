@@ -172,7 +172,11 @@ async function unit() {
   }
   // A backup refused, then a restart that reads the same state from the file it wrote meanwhile.
   await start(older, "backup");
-  check("a restart keeps refusing a backup nobody confirmed", !(await start({ ...older }, "file")) && (await print()) === before && said.some((l) => /came from a backup/.test(l)));
+  check("a refusal that is said is written in Postgres already", (await n("SELECT count(*) AS n FROM mirror_meta WHERE key = 'hold'")) === 1);
+  const again = await start({ ...older }, "file");
+  check("a restart keeps refusing a backup nobody confirmed", !again, { status: M!.mirrorStatus(), said: said.map((l) => l.slice(0, 200)) });
+  check("...nothing in Postgres touched", (await print()) === before);
+  check("...and says it came from a backup", said.some((l) => /came from a backup/.test(l)), said.map((l) => l.slice(0, 200)));
   const missing = M!.mirrorStatus().refusing!.missing;
   check("a confirm without the count, or with another one, changes nothing", (await M!.confirmHold(undefined).then(() => false, (e) => e instanceof M.Held)) && (await M!.confirmHold(missing + 1).then(() => false, (e) => e instanceof M.Held)) && (await print()) === before);
   const done = await M!.confirmHold(missing);
@@ -308,9 +312,11 @@ async function servers() {
   await settled();
   g = await get();
   check("an older backup put back on purpose: refused until confirmed, though only 40 credit lines short", g.refusing?.why === "backup" && (await ledger()) === rows && g.refusing.missing >= 40 && g.refusing.missing < 200, g.refusing);
+  check("...and the volume says so too", existsSync(path.join(dir, "intel.origin.json")));
   const wrong = await post("/api/admin/db-mirror", { op: "confirm" });
   check("the endpoint asks for the count", wrong.status === 409 && wrong.json.error.includes(String(g.refusing?.missing)) && (await ledger()) === rows, wrong);
   const yes = await post("/api/admin/db-mirror", { op: "confirm", rows: g.refusing?.missing });
+  check("...and the volume no longer says it came from one", !existsSync(path.join(dir, "intel.origin.json")));
   check("confirmed: Postgres matches the backup", yes.status === 200 && yes.json.result?.match === true && (await ledger()) === rows - 40 && yes.json.status?.refusing === undefined, yes.json.error ?? yes.json.result);
   await down();
   await up();

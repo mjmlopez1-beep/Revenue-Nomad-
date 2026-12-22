@@ -61,6 +61,7 @@
 import { stateWriter } from "./stateWrite";
 import { changedParts, checkLoaded, noteWriter, stampCommit, type Rev } from "./views/version";
 import { mirrorKeys, mirrorLoaded, mirrorNote } from "./db/hook";
+import { markOrigin, originOf } from "./db/origin";
 import { ask, shadow } from "./data/ask";
 import { claimsOn, once, unclaim } from "./db/claims";
 import { siteDiff } from "./about/stack";
@@ -1592,6 +1593,8 @@ async function takeRestoreFile(): Promise<Partial<State> | null> {
     return null;
   }
   try {
+    // First, so no later start takes this backup for the file Postgres was copied from (lib/db/origin.ts).
+    await markOrigin(DATA_DIR, "backup");
     const old = await fs.stat(STATE_PATH).then(() => true, () => false);
     if (old) await fs.rename(STATE_PATH, `${STATE_PATH}.replaced-${stamp}`);
     // Written as plain JSON, whether the restore file was plain or gzipped.
@@ -1632,6 +1635,8 @@ async function readStateOrRecover(): Promise<Partial<State>> {
   const backups = (await fs.readdir(BACKUP_DIR).catch(() => [] as string[])).filter((f) => BACKUP_FILE.test(f)).sort().reverse();
   if (r.kind === "missing" && !backups.length) {
     stateFrom = { origin: "new" };
+    // A folder that takes no mark takes no state file either: the next start is then a first one again.
+    await markOrigin(DATA_DIR, "new").catch(() => console.error("intel.origin.json could not be written."));
     holdUploads(); // an empty start (a volume that is not mounted looks the same) never replaces today's off-site copy
     return {};
   }
@@ -1643,6 +1648,10 @@ async function readStateOrRecover(): Promise<Partial<State>> {
       if (!stateDown) console.error(`backups/${f} ${b.kind === "damaged" ? b.why : "is gone"}. Trying an older one.`);
       continue;
     }
+    // First, so no later start takes this backup for the file Postgres was copied from (lib/db/origin.ts).
+    await markOrigin(DATA_DIR, "backup").catch((e) => {
+      throw new Unavailable("state", `${what} and intel.origin.json could not be written (${errCode(e)}). Nothing was changed.`);
+    });
     // The damaged file steps aside only now that a backup takes its place. While nothing can, it
     // stays where it is, so a restart finds it again and never mistakes this for a first start.
     if (r.kind === "damaged") {
@@ -1880,9 +1889,10 @@ export async function loadState(): Promise<State> {
     // The read models' version (lib/views/version.ts): kept from the file it was counted in, never from a backup.
     if (!inWorker()) checkLoaded(s, { fromFile: stateFrom?.origin === "file", writtenMs: await fs.stat(STATE_PATH).then((x) => x.mtimeMs, () => null) });
     else workerCarry(s, seedNow);
+    const from = inWorker() ? "file" : await originOf(DATA_DIR, stateFrom?.origin ?? "file");
     serve(s);
     // The Postgres mirror (phase A, lib/db/README.md): off unless RN_DB_MIRROR=1 and DATABASE_URL; never waits.
-    if (!inWorker()) mirrorLoaded(s, stateFrom?.origin);
+    if (!inWorker()) mirrorLoaded(s, from);
     // As loaded: on the disk already (a repair made on load goes out with the first change, as ever).
     persisted = s;
     stateDown = null;

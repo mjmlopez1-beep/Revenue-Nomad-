@@ -864,6 +864,10 @@ run send-once npx tsx scripts/test-send-once.mts
 # deletes nothing from Postgres until an admin confirms the count; normal removals pass; a deleted account leaves the kept rows
 # too. With the feed off and on, and on built servers. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
 run db-guard env GUARD_PORT="$PORT" npx tsx scripts/test-db-guard.mts
+# The guard's refusal is never lost (scripts/test-db-hold.mts, lib/db/origin.ts): processes killed before Postgres took it, Postgres
+# refusing it, away or slow, forced each time: the next start is refused too. An ordinary start goes through, and what it removes
+# is kept aside first. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
+run db-hold npx tsx scripts/test-db-hold.mts
 # Rebuilding intel.json from Postgres (scripts/test-db-restore.mts, scripts/restore-from-postgres.mjs, docs/RESTORE-RUNBOOK.md E): a
 # production-sized state after 300 random commits comes back byte for byte, Merlin starts on it and the mirror goes on; what the
 # script refuses; a loss confirmed by mistake undone; and a copy made without the feed. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
