@@ -103,7 +103,7 @@ async function buildOne(q: QueueRow, seed: Seed, s: State, schema: string): Prom
   const t0 = performance.now();
   if (q.kind === WATCH) {
     const a = q.args as { sinceMs: number; nowMs: number; funding: FundingEvent[] };
-    const found: RawSignal[] = (await detectSignalsSliced(seed, s, a.sinceMs, a.nowMs, a.funding ?? [])).filter((x) => !x.reopen && !x.standing && WATCHED.has(x.kind));
+    const found: RawSignal[] = (await detectSignalsSliced(seed, s, a.sinceMs, a.nowMs, a.funding ?? [], { own: true })).filter((x) => !x.reopen && !x.standing && WATCHED.has(x.kind));
     await finish(workerName, q, [{ memberId: q.memberId, kind: WATCH, version: v, own: "", forMs: a.nowMs, buildMs: performance.now() - t0, doc: found }], v, schema);
     measure("build.watch", performance.now() - t0);
     return;

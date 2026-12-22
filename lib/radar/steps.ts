@@ -41,7 +41,20 @@ const STRETCH_SAY_MS = () => {
 /** The step a pass is in (a fixed name), set by the pass as it goes: the log says where a long stretch was. */
 let stepName = "";
 export const stepAt = (name: string): void => {
+  if (stepClock) {
+    const now = performance.now();
+    if (stepClock.at) stepClock.ms.set(stepClock.at, (stepClock.ms.get(stepClock.at) ?? 0) + now - stepClock.t);
+    stepClock.at = name;
+    stepClock.t = now;
+  }
   stepName = name;
+};
+/** For the benches: time spent in each step (between one stepAt and the next), while on. */
+let stepClock: { at: string; t: number; ms: Map<string, number> } | null = null;
+export const stepTimes = (on: boolean): Record<string, number> => {
+  const out = stepClock ? Object.fromEntries([...stepClock.ms].map(([k, v]) => [k, Math.round(v)])) : {};
+  stepClock = on ? { at: "", t: performance.now(), ms: new Map() } : null;
+  return out;
 };
 type StretchTally = { n: number; max: number; at: string };
 const stretches = new Map<string, StretchTally>();

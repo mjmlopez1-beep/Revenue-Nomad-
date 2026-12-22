@@ -28,6 +28,12 @@ for (const k of ["RN_INTEL_SEED_KEY", "RN_BILLING", "RN_SCAN", "RN_RADAR", "RESE
 globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
 process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
 
+// --at-hour: the clock held at the start of the current hour (the shared passes are worked out as of the hour, so a
+// digest at the hour's start compares with a build before that rule).
+if (process.argv.includes("--at-hour")) {
+  const held = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+  Date.now = () => held;
+}
 const T = await import("../lib/table");
 const R = await import("../lib/radar/index");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

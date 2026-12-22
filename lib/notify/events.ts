@@ -519,7 +519,7 @@ async function watchPass(nowMs: number, origin?: string): Promise<{ looked: bool
     if (wantSignals) await breathe();
     // In steps (lib/radar/steps.ts): the pass gives the thread back as it goes (2026-12-21: it held it 5 to 7 seconds).
     // With the read models on, the worker works it out (lib/views/web.ts watchFromView); no worker in time: here, as before.
-    const found = wantSignals ? ((await watchFromView(seed, s, sinceMs, nowMs, funding)) ?? (await timed("watch.signals:all", () => detectSignalsSliced(seed, s, sinceMs, nowMs, funding)))).filter((x) => !x.reopen && !x.standing) : [];
+    const found = wantSignals ? ((await watchFromView(seed, s, sinceMs, nowMs, funding)) ?? (await timed("watch.signals:all", () => detectSignalsSliced(seed, s, sinceMs, nowMs, funding, { own: true })))).filter((x) => !x.reopen && !x.standing) : [];
     if (wantSignals) shadowWatch(seed, s, sinceMs, nowMs, funding, found);
     await breathe();
     const signals = found.filter((x) => x.kind === "seat" || x.kind === "arrival" || x.kind === "funding");
