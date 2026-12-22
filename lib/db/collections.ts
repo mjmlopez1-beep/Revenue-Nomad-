@@ -12,6 +12,7 @@
  * array takes "#2", "#3"... in order. Array order is not kept (readers sort by `at`); phase B decides where it matters.
  */
 import { createHash } from "node:crypto";
+import { feedOn } from "./env";
 
 export type Kind = "array" | "record";
 export interface Target {
@@ -53,6 +54,9 @@ const SHARED_RECORDS = [
   "teamBuild", "careerRoles", "pe", "needReports", "sellers", "deptHeadcount", "headcount", "voice", "setupDrafts",
   "betaWaitlist", "testMarks", "memberSignatures", "myTemplates", "aiDrafts", "aiUsage", "evidenceAi", "auditAi",
   "blocks", "tokens", "emailGrants", "messageAi",
+  // Each member's bell, read by member (lib/data/questions.ts): rows of its own once the feed is on, else one state_kv row as in
+  // phase A. Switching either way is fixed by the start's full sync.
+  ...(feedOn() ? ["inbox"] : []),
 ];
 
 export const KV_TABLE = "state_kv";
@@ -99,7 +103,20 @@ export function rowVal(v: unknown, cache: HashCache | null): RowVal | null {
 
 /** jsonb holds neither NUL nor a lone surrogate: such a document is stored wrapped, as {"$json": "<the text>"}. */
 export function storable(json: string): string {
-  return /\\u0000|\\ud[89a-f]/i.test(json) ? JSON.stringify({ $json: json }) : json;
+  if (!/\\u0000|\\ud[89a-f]/i.test(json)) return json;
+  return JSON.stringify({ $json: json, ...(feedOn() ? keysIn(json) : {}) });
+}
+/** With the feed on, the keys the generated columns read are kept beside the text, so a wrapped row is still found by its member and company. */
+const ROW_KEYS = ["memberId", "by", "a", "b", "companyId", "engagementId", "at", "status", "source", "delta"];
+function keysIn(json: string): Record<string, string | number> {
+  const v = JSON.parse(json) as Record<string, unknown> | null;
+  const out: Record<string, string | number> = {};
+  if (!v || typeof v !== "object" || Array.isArray(v)) return out;
+  for (const k of ROW_KEYS) {
+    const x = v[k];
+    if (typeof x === "number" || (typeof x === "string" && !/\\u0000|\\ud[89a-f]/i.test(JSON.stringify(x)))) out[k] = x;
+  }
+  return out;
 }
 
 /**
@@ -225,4 +242,30 @@ export function schemaV1(): string[] {
     `CREATE TABLE IF NOT EXISTS mirror_meta (key text PRIMARY KEY, value jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())`,
   );
   return out;
+}
+
+/**
+ * Migration 3, for reads (lib/data/questions.ts): a credit line's amount beside its member, so a balance is read from the
+ * index alone; an unlock's index with no list of rows still to be filed (read from end to end at each search, it made the
+ * planner read the whole table instead after a backfill); what a start's full sync takes away or writes over
+ * (replaced_rows: after a lost or older volume the state is empty or behind, and making Postgres match it would erase the
+ * only newer copy there is); and documents wrapped before their keys were kept beside them are marked to be written again (a start's
+ * compare sees the hash).
+ */
+export function schemaReads(): string[] {
+  return [
+    `ALTER TABLE ledger ADD COLUMN IF NOT EXISTS delta numeric GENERATED ALWAYS AS (CASE WHEN jsonb_typeof(doc->'delta') = 'number' THEN (doc->>'delta')::numeric END) STORED`,
+    `CREATE INDEX IF NOT EXISTS ledger_balance_idx ON ledger (member_id) INCLUDE (delta) WHERE member_id IS NOT NULL`,
+    ...["unlocks", "verifications"].flatMap((t) => [`ALTER INDEX ${t}_doc_gin SET (fastupdate = off)`, `SELECT gin_clean_pending_list('${t}_doc_gin')`]),
+    ...replacedSchema(),
+    ...["companies", "seats", "people", "facts", "ledger", "conversations"].map((t) => `UPDATE ${t} SET hash = '' WHERE doc ? '$json' AND NOT doc ?| array['a', 'by', 'memberId']`),
+  ];
+}
+
+/** What a start or a confirmed loss takes away, as it was (lib/db/mirror.ts keepReplaced). */
+export function replacedSchema(): string[] {
+  return [
+    `CREATE TABLE IF NOT EXISTS replaced_rows (seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, version bigint NOT NULL, collection text NOT NULL, id text NOT NULL, doc jsonb NOT NULL, at timestamptz NOT NULL DEFAULT now())`,
+    `CREATE INDEX IF NOT EXISTS replaced_rows_at_idx ON replaced_rows (at)`,
+  ];
 }

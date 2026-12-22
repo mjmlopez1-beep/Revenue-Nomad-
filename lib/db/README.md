@@ -1,8 +1,8 @@
-# Postgres (phase A: the mirror)
+# Postgres (the mirror, the change feed and the first reads)
 
 Merlin's state is one JSON document (`RN_DATA_DIR/intel.json`), held in memory and changed through `mutate()` in
 `lib/table.ts`. Phase A copies every committed state to Postgres as rows, **alongside** the file. The JSON file stays
-the source of truth. Nothing reads from Postgres yet.
+the source of truth. Reads come from memory unless `RN_DB_READS` says otherwise ("Reads" below).
 
 ## Switches
 
@@ -15,6 +15,12 @@ the source of truth. Nothing reads from Postgres yet.
 | `RN_DB_BACKOFF_MS`, `RN_DB_BACKOFF_MAX_MS` | First retry after a failed write (1 s), doubling up to the cap (60 s). |
 | `RN_DB_RESYNC_AFTER_MS` | Failing this long in a row means the next write that gets through is a full resync (5 min). |
 | `RN_DB_REPAIR=0` | A mismatch found by the match check is only reported (default: repaired with a full resync). |
+| `RN_DB_FEED=1` | Commit versions and the change feed (below). Off: none of it, as phase A. |
+| `RN_DB_FEED_KEEP_HOURS` | Hours the feed is kept (72). |
+| `RN_DB_READS` | Which questions Postgres answers (below): unset for none, `shadow`, a list, or `all`. Turns the feed on by itself. |
+| `RN_DB_SHADOW_SAMPLE` | The share of reads compared with Postgres, 0 to 1 (0.1). |
+| `RN_DB_OWN_WAIT_MS`, `RN_DB_READ_TIMEOUT_MS` | How long a read waits for the member's own last change (150), and for Postgres's answer (250), before memory answers. |
+| `RN_DB_READ_POOL` | Connections for reads (4), apart from the mirror's 5. |
 
 The mirror never runs in the worker process (`RN_ROLE=worker`) or during `next build`.
 
@@ -47,6 +53,26 @@ The mirror never runs in the worker process (`RN_ROLE=worker`) or during `next b
   `GET/POST /api/admin/db-mirror` (admins only: `{ "op": "check" }` or `{ "op": "resync" }`).
 - `/api/health` is untouched and never waits on Postgres.
 - Migrations (`lib/db/migrate.ts`): `schema_migrations`, applied once under an advisory lock, every statement idempotent.
+
+## The guard (`lib/db/guard.ts`)
+
+A start makes Postgres match the JSON file, so a lost volume, half a file or an older backup would delete the newer copy.
+The mirror refuses such a pass whole, whatever flags are on: nothing is deleted or written, one line says so with counts, `GET
+/api/admin/db-mirror` shows `refusing`, and a restart keeps refusing (`mirror_meta.hold`). Requests and the JSON file go on.
+
+| Refused | When |
+| --- | --- |
+| The state came from a backup, or began with no file | Postgres holds any row it does not |
+| A key collection (companies, seats, people, members, facts, unlocks, ledger, profiles, pipeline, ...) | over 5% and over 10 rows missing, or all of 3 or more |
+| Members with a plan | more than 2 gone, deleted accounts aside |
+| A key singleton (billing, closures, connections, ...) | gone |
+| Everything together | over 2% and over 100 rows missing |
+| A running process's commit | half of everything, or a key collection of 100 rows emptied |
+
+The most a start ever removed on purpose was 5 rows of 58,545, so these are far from normal and still catch half a file.
+It ends when a start finds a file that has the rows, or an admin sends `{ "op": "confirm", "rows": N }` with the very count
+`refusing` names. A confirmed loss goes to `replaced_rows` for 30 days. A row a later commit removes, a fact taken down and
+every trace of a deleted account leave `replaced_rows` in the same transaction.
 
 ## Rows
 
@@ -102,16 +128,49 @@ file is written and migration 2 (the tables below) never runs. `RN_DB_READS` tur
   names them all.
 - `members: null` means not known (a singleton such as `scan`): take it as any member. `members` says whose records
   changed, not who can see them: a reader of companies goes by the ids.
+- `replaced_rows`: what a start's full sync deletes or writes over, as it was, for 30 days. A start on a lost volume (an
+  empty state) or an older backup makes Postgres match it; these rows are then the newest copy there is.
 - A write by another process, or by a release without the feed, is noticed (`mirror_version` or `mirror_meta` moved):
   a full resync, or `*` in the feed at the next start.
 
-## Phase B (sketch)
+## Reads (`RN_DB_READS`)
+
+`lib/data` is the typed way to ask the state a question. Each question (`lib/data/questions.ts`) has two answers that must
+agree: from memory, as the code reads today, and from Postgres, one statement on indexes. `ask(name, args, state)`
+(`lib/data/ask.ts`) picks which; `RN_DB_READS` (`lib/data/mode.ts`) decides.
+
+| Question | Asked with | Postgres reads | Asked by |
+| --- | --- | --- | --- |
+| `credits` | member | `ledger` by member, from the index alone | the unlock quote |
+| `follows` | member | `follows` by key | sampled on each table load |
+| `profile` | member | `profiles` by key | the connector's set-up check |
+| `pipeline` | member | `pipeline` by key | sampled on each table load |
+| `notifications` | member | `state_rows` (`inbox`) by key | the bell |
+| `conversations` | member | `conversations` by either side | the unread count |
+| `unlocks` | member | `unlocks` by GIN | sampled on each table load |
+| `company` | member, company | `companies`, `seats`, `people`, `facts`, `unlocks`, `verifications` | sampled when a company's notes load |
+
+- **Scope**: the member who asks is in every WHERE. A company's fact comes without its value unless the query finds they
+  added it, unlocked it or their plan opens it, and a plan never opens an email, a phone, who held a seat or their role: a
+  caller that forgets a check gets less, never another member's rows. The seed's own seats and facts are not in Postgres:
+  the caller names them (`seedSeats`, `seedPeople`) and adds what the seed holds.
+- **Shadow** (`RN_DB_READS=shadow`): memory answers. A sample is asked of Postgres after the answer, one at a time, and
+  compared at the same version, so a mirror a few ms behind is not a mismatch.
+- **Served** (`RN_DB_READS=credits,notifications` or `all`; `shadow,credits` shadows the rest): Postgres answers. A read
+  waits for the last commit that changed the member's own records (`lib/data/own.ts`), then for the answer. Late, slow,
+  down or part way through a resync: memory answers, counted by reason. Three failures in a row: Postgres is left alone
+  for 5 seconds. One mismatch in the sample gives the question back to memory until the next start.
+- **Counts**: `reads` in `GET /api/admin/db-mirror`, and a `db reads:` log line every 15 minutes. Never an id or a value.
+- **Off**: unset `RN_DB_READS` (and `RN_DB_FEED`) and restart. The tables stay; nothing reads or fills the feed's.
+- `scripts/test-db-reads.mts` holds each question to this (equality, isolation, own writes, outages, no scan of a large
+  table); `scripts/bench-db-reads.mts` times them.
+
+## Phase B (what is left)
 
 Reads move to Postgres one screen at a time, each behind its own flag, with the JSON file still written and the mirror
 still checked:
 
-1. Shadow reads: the screen's read runs against both, answers from memory, and compares (counts, ids and a hash of the
-   answer); mismatches are counted per screen in the admin endpoint. A screen moves only after a week with none.
+1. A screen's questions move from shadow to served only after a week with no mismatch.
 2. Order: the member's own small reads first (credits balance from `ledger.member_id`, follows, pipeline, profile),
    then company records (`facts.entity_id`, `seats.company_id`, `people.company_id`, unlocks by GIN), then the table
    build's shared part last (it reads nearly everything; it moves to precomputed per-member rows, not live queries).

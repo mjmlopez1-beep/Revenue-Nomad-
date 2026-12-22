@@ -831,11 +831,20 @@ run db-restart env RESTART_PORT="$PORT" npx tsx scripts/test-db-restart.mts
 # taken out or renamed and a file deleted take effect on the very next answer, and Free never gets a locked company's name; a member's
 # own change shows at once; a restart, a restored backup, builds out of order, two workers, Postgres and the worker away; shadow; HTTP.
 run read-models env VIEWS_PORT="$PORT" npx tsx scripts/test-read-models.mts
+# The guard on the mirror (scripts/test-db-guard.mts, lib/db/guard.ts): a start on an empty volume, half a file or an older backup
+# deletes nothing from Postgres until an admin confirms the count; normal removals pass; a deleted account leaves the kept rows
+# too. With the feed off and on, and on built servers. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
+run db-guard env GUARD_PORT="$PORT" npx tsx scripts/test-db-guard.mts
 # Commit versions and the change feed (scripts/test-db-feed.mts, lib/db/version.ts, lib/db/feed.ts): versions larger across
 # killed processes, a clock set back and a lost volume; a reader that follows the feed alone ends with the state exactly over
 # 400 random commits; restarts, outages, another writer, a full resync cut off half way, NOTIFY and pruning; and with the
 # feed off, none of it. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
 run db-feed npx tsx scripts/test-db-feed.mts
+# Reads from Postgres (scripts/test-db-reads.mts, lib/data): off opens no connection; every question equal from memory and from
+# Postgres over 250 random commits; no member's rows reach another; a member always reads their own change; Postgres slow, down,
+# part way through a resync or wrong; no question scans a large table; and a built server in shadow and served from Postgres.
+# Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
+run db-reads env READS_PORT="$PORT" npx tsx scripts/test-db-reads.mts
 
 run load env LOAD_PORT="$PORT" LOAD_MEMBERS=20 LOAD_SECONDS=20 LOAD_BUDGET=1 node scripts/test-load.mjs
 

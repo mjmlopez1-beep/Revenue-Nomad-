@@ -1,7 +1,7 @@
 /**
- * The one Postgres pool (phase A: only the mirror uses it). Small, with timeouts on every statement, so a Postgres that
- * hangs or goes away can only slow the mirror, never a request. `pg` is loaded here, on first use, and only ever from
- * lib/db/mirror.ts, which loads only when the mirror is on (lib/db/env.ts).
+ * The Postgres pools (the mirror's, and one for reads: lib/data). Small, with timeouts on every statement, so a Postgres that
+ * hangs or goes away can only slow the mirror, never a request. `pg` is loaded here, on first use, only when the
+ * mirror is on (lib/db/env.ts), and the reads' pool only when RN_DB_READS asks for reads.
  *
  * TLS: Railway's private network (*.railway.internal) is plain TCP inside the project; its public proxy speaks TLS with
  * a self-signed certificate. So: no TLS for a private or local host, TLS without verifying the chain otherwise, unless
@@ -12,6 +12,9 @@ import type { Client, Pool, PoolConfig } from "pg";
 
 let pool: Pool | null = null;
 let poolUrl = "";
+/** The pool reads are answered from (lib/data): apart from the mirror's, so a long resync never holds a member's read up. */
+let reads: Pool | null = null;
+let readsUrl = "";
 
 export function sslFor(url: string, mode = process.env.RN_DB_SSL ?? ""): PoolConfig["ssl"] {
   let host = "";
@@ -41,31 +44,58 @@ function bareUrl(url: string): string {
   }
 }
 
-export async function getPool(): Promise<Pool> {
-  const url = process.env.DATABASE_URL ?? "";
-  if (pool && poolUrl === url) return pool;
-  if (pool) void pool.end().catch(() => {});
+async function makePool(url: string, config: PoolConfig): Promise<Pool> {
   const pg = await import("pg");
   const PoolCtor = (pg.default?.Pool ?? (pg as unknown as { Pool: typeof Pool }).Pool) as typeof Pool;
-  const p = new PoolCtor({
-    connectionString: bareUrl(url),
-    ssl: sslFor(url),
-    max: 5,
-    idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 5_000,
-    // Server side: no statement runs past this. Client side: a connection that stops answering is given up on.
-    statement_timeout: 30_000,
-    query_timeout: 35_000,
-    keepAlive: true,
-    application_name: "merlin-mirror",
-  });
+  const p = new PoolCtor({ connectionString: bareUrl(url), ssl: sslFor(url), idleTimeoutMillis: 30_000, keepAlive: true, ...config });
   // An idle connection that drops (Postgres restarted, the network blinked) emits here; unhandled, it would end the process.
   p.on("error", () => {});
   // A connection that drops while checked out emits on the client itself: without a listener that would end the process
   // too. Its queries still reject, so the mirror sees the failure and retries.
   p.on("connect", (client) => client.on("error", () => {}));
+  return p;
+}
+
+export async function getPool(): Promise<Pool> {
+  const url = process.env.DATABASE_URL ?? "";
+  if (pool && poolUrl === url) return pool;
+  if (pool) void pool.end().catch(() => {});
+  const p = await makePool(url, {
+    max: 5,
+    connectionTimeoutMillis: 5_000,
+    // Server side: no statement runs past this. Client side: a connection that stops answering is given up on.
+    statement_timeout: 30_000,
+    query_timeout: 35_000,
+    application_name: "merlin-mirror",
+  });
   pool = p;
   poolUrl = url;
+  return p;
+}
+
+/**
+ * The reads' pool. Each question is one short statement on indexes (a few ms), so RN_DB_READ_POOL (4) connections answer
+ * hundreds a second; more would only queue inside Postgres instead of here. Postgres's own limit (100 by default) is
+ * shared: count instances x (5 mirror + these + 1 LISTEN) and leave room for a deploy's two at once.
+ */
+export async function getReadPool(): Promise<Pool> {
+  const url = process.env.DATABASE_URL ?? "";
+  if (reads && readsUrl === url) return reads;
+  if (reads) void reads.end().catch(() => {});
+  const max = Math.floor(Number(process.env.RN_DB_READ_POOL));
+  const p = await makePool(url, {
+    max: max >= 1 && max <= 50 ? max : 4,
+    connectionTimeoutMillis: 2_000,
+    statement_timeout: 2_000,
+    query_timeout: 2_500,
+    application_name: "merlin-reads",
+  });
+  if (reads && readsUrl === url) {
+    void p.end().catch(() => {});
+    return reads;
+  }
+  reads = p;
+  readsUrl = url;
   return p;
 }
 
@@ -79,7 +109,8 @@ export async function bareClient(name: string): Promise<Client> {
 
 /** Stop the pool (tests). */
 export async function closePool(): Promise<void> {
-  const p = pool;
+  const ps = [pool, reads];
   pool = null;
-  if (p) await p.end().catch(() => {});
+  reads = null;
+  for (const p of ps) await p?.end().catch(() => {});
 }
