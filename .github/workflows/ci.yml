@@ -14,9 +14,9 @@ jobs:
           - { name: "full new returning", code: c682c648, args: "--versions --no-snap --rounds 50 --heap 8192" }
           - { name: "full new restart", code: c682c648, args: "--versions --no-snap --rounds 50 --heap 8192 --at-once" }
           - { name: "full release returning", code: 925d8046, args: "--versions --no-snap --rounds 6 --heap 8192" }
-          - { name: "third new returning", code: c682c648, args: "--versions --companies 8000 --rounds 30 --heap 4096" }
-          - { name: "third new restart", code: c682c648, args: "--versions --companies 8000 --rounds 30 --heap 4096 --at-once" }
-          - { name: "third release returning", code: 925d8046, args: "--versions --companies 8000 --rounds 8 --heap 4096" }
+          - { name: "third new returning", code: c682c648, args: "--versions --companies 8000 --rounds 30 --heap 4096", flags: "--no-mangling" }
+          - { name: "third new restart", code: c682c648, args: "--versions --companies 8000 --rounds 30 --heap 4096 --at-once", flags: "--no-mangling" }
+          - { name: "third release returning", code: 925d8046, args: "--versions --companies 8000 --rounds 8 --heap 4096", flags: "--no-mangling" }
     env:
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
