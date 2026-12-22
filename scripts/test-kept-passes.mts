@@ -39,6 +39,10 @@ if (step) {
     ]);
   };
   out.answer = await read();
+  // Seats that ended with one of the two dates on file (the end, or the status Ended): the other is NaN in the pass.
+  type Ended = { pick: string; endAt: number; statusAt: number };
+  const ended = (Sg.passesKept(seed, await T.loadState(), Math.floor(now / 3_600_000))?.detect as unknown as Ended[] | undefined)?.filter((x) => x.pick === "end") ?? [];
+  out.nan = [ended.filter((x) => Number.isNaN(x.endAt)).length, ended.filter((x) => Number.isNaN(x.statusAt)).length];
   if (step === "stand-in") {
     // Answered from the kept ones, and this hour's worked out behind it.
     out.fresh0 = Sg.passesFresh(s);
@@ -163,6 +167,15 @@ const file = path.join(dir, "kept", "passes.bin");
 const m = W.ACTIVE[0];
 const st0 = JSON.parse(readFileSync(stateFile, "utf8"));
 st0.paths = { ...(st0.paths ?? {}), [m.id]: { at: new Date().toISOString(), rows: [], companies: {} } };
+// Seats a member said ended this week: some with the status alone, some with the end month alone. Production has both (2026-12-22).
+{
+  const at = new Date(Date.now() - 2 * DAY).toISOString();
+  const month = at.slice(0, 7);
+  const seats = (JSON.parse(readFileSync(W.seedFile, "utf8")).engagements as { id: string; fields: Record<string, string> }[]).filter((e) => e.fields.status !== "Open role" && !st0.values[`${e.id}.end`] && !st0.values[`${e.id}.status`]).slice(0, 80);
+  seats.forEach((e, i) => {
+    st0.values[`${e.id}.${i % 2 ? "status" : "end"}`] = { value: i % 2 ? "Ended" : month, by: m.id, at, status: "live" };
+  });
+}
 writeFileSync(stateFile, JSON.stringify(st0));
 const base = { ...process.env, ...W.env("http://127.0.0.1:1"), RN_DATA_DIR: dir, RN_SLOW: "off", KEPT_TOKEN: m.token, KEPT_MEMBER: m.id, RN_CODE_LIB: "lib-a", RN_CODE_RADAR: "radar-a" };
 type Out = { found: string; built: number; answer: string; [k: string]: unknown };
@@ -180,11 +193,14 @@ const first = start("start", { KEPT_SAVE: "1" });
 if (first.wrote !== true) throw new Error("the first start wrote no state");
 check("a first start finds nothing kept and works the passes out", first.found === "none" && first.built > 0, first);
 check("the file is written", existsSync(file));
+const nan = first.nan as number[];
+check("the passes hold seats that ended with one of the two dates missing (NaN), of both kinds", nan[0] > 0 && nan[1] > 0, nan);
 // The state on the disk is the one the first start wrote or left: the same records.
 const second = start("start");
 // The one pass worked out is the dates, a small index that is a function, never kept.
 check("a start on the same records has them, and works none of the kept ones out", second.found === "warm" && second.built <= 1, second);
 check("and every page's answer is the same", second.answer === first.answer);
+check("and the missing dates are read back as they were", JSON.stringify(second.nan) === JSON.stringify(nan), [second.nan, nan]);
 check("a start says whether the passes were read, and why not", /^kept passes: not read: there is no file, \d+ ms$/m.test(String(first.log)) && /^kept passes: read, this hour's, \d+ ms$/m.test(String(second.log)), [first.log, second.log]);
 const kept = path.join(kits, "kept.bin");
 copyFileSync(file, kept);
