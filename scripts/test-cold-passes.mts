@@ -152,6 +152,10 @@ const settled = async () => {
   const bad: string[] = [];
   let shown = 0;
   for (let i = 0; i < 24; i++) {
+    // Never across the turn of an hour: there the app rightly serves the hour before's answer until the refresh is in,
+    // and the fresh pass beside it would be the new hour's.
+    const left = 3_600_000 - (Date.now() % 3_600_000);
+    if (left < 30_000) await new Promise((r) => setTimeout(r, left + 1_000));
     const kind = pick(["fact", "departure", "arrival", "leaders", "seen", "end"]);
     const at = new Date().toISOString();
     await T.tableInternals.mutate((d) => {
