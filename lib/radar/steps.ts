@@ -7,7 +7,11 @@
  * the end on the one state it was given (a served state never changes in place).
  *
  * Pure: nothing from lib/table.ts.
+ *
+ * Each run is named, and the longest stretch between two hand-backs is measured: one over STRETCH_SAY_MS is said in the
+ * log by the pass's name and the step it was in ("slow stretch detect 4210ms at fills"), never a member or a company.
  */
+import { took } from "../slow";
 
 /** Yield after this many items (a power of two less one, for `(++n & STEP_EVERY) === 0`). */
 export const STEP_EVERY = 127;
@@ -29,17 +33,56 @@ export function runSync<T>(g: Generator<void, T>): T {
 /** The thread back to everything waiting (a timer, a request, the save), then on. */
 export const handBack = (): Promise<void> => new Promise((r) => setImmediate(r));
 
-/** Run the steps to the end, giving the thread back every SLICE_MS. */
-export async function runSliced<T>(g: Generator<void, T>): Promise<T> {
+/** A stretch this long or longer is said in the log. */
+const STRETCH_SAY_MS = () => {
+  const n = Number(process.env.RN_STRETCH_SAY_MS);
+  return Number.isFinite(n) && n > 0 ? n : 200;
+};
+/** The step a pass is in (a fixed name), set by the pass as it goes: the log says where a long stretch was. */
+let stepName = "";
+export const stepAt = (name: string): void => {
+  stepName = name;
+};
+type StretchTally = { n: number; max: number; at: string };
+const stretches = new Map<string, StretchTally>();
+/** For the checks and the benches: per pass, how many stretches and the longest, with the step it ended in. */
+export const stretchStats = (): Record<string, StretchTally> => Object.fromEntries([...stretches].map(([k, t]) => [k, { ...t, max: Math.round(t.max) }]));
+export const stretchReset = (): void => stretches.clear();
+function stretchDone(name: string, t0: number, from: string) {
+  const ms = performance.now() - t0;
+  const t = stretches.get(name) ?? { n: 0, max: 0, at: "" };
+  t.n++;
+  if (ms > t.max) {
+    t.max = ms;
+    t.at = from === stepName ? stepName : `${from}..${stepName}`;
+  }
+  stretches.set(name, t);
+  if (ms >= STRETCH_SAY_MS()) {
+    took(`stretch.${name}`, t0);
+    if (process.env.RN_SLOW !== "off") console.log(`slow stretch ${name} ${Math.round(ms)}ms at ${from === stepName ? stepName || "start" : `${from || "start"}..${stepName}`}`);
+  }
+}
+
+/** Run the steps to the end, giving the thread back every SLICE_MS. `name`: the pass, for the log (a fixed name). */
+export async function runSliced<T>(g: Generator<void, T>, name = "pass"): Promise<T> {
   const slice = SLICE_MS();
+  stepName = "";
   let t0 = performance.now();
+  let from = stepName;
   for (;;) {
+    stepName = from;
     const r = g.next();
-    if (r.done) return r.value;
+    const step = stepName;
+    if (r.done) {
+      stretchDone(name, t0, from);
+      return r.value;
+    }
     if (performance.now() - t0 >= slice) {
+      stretchDone(name, t0, from);
+      from = step;
       await handBack();
       t0 = performance.now();
-    }
+    } else from = step;
   }
 }
 
