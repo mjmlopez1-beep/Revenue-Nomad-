@@ -439,6 +439,37 @@ async function main() {
     check("the full view written in slices is the text JSON.stringify gives", (await C.stringifySliced(full, 0.0001)) === text && text.length > 1000);
   }
 
+  {
+    // GET ?compact=2: the gzip put together from shared blocks is ?compact=1's bytes for every kind of member, and shares no block between different records.
+    const { gunzipSync } = await import("node:zlib");
+    const { packedViewGzip, blockStats } = await import("../lib/viewGzip.ts");
+    const { packedViewBytes: whole } = await import("../lib/viewBytes.ts");
+    const { unpackView } = await import("../lib/viewWire.ts");
+    let same = 0;
+    let read = 0;
+    let n = 0;
+    const tags = new Set<string>();
+    for (const token of Object.values(TOK).slice(0, 8)) {
+      const v = await t.buildView(token);
+      if (!v.me) continue;
+      n++;
+      const z = await packedViewGzip(v);
+      const b = await whole(v, () => {});
+      if (gunzipSync(z.body).equals(b.body)) same++;
+      tags.add(z.etag);
+      if ((await packedViewGzip(v)).etag !== z.etag) same = -100;
+      // As the page reads it, with the shared invite code swapped for the member's own.
+      const c = await t.buildView(token, { sharedCodes: true });
+      const got = unpackView(JSON.parse(gunzipSync((await packedViewGzip(c)).body).toString("utf8")));
+      const want = unpackView(JSON.parse(b.body.toString("utf8")));
+      if (JSON.stringify({ ...got, version: null }) === JSON.stringify({ ...want, version: null })) read++;
+    }
+    const st = blockStats();
+    check(`the stitched gzip is the same bytes as the table written whole, for ${n} members`, n >= 4 && same === n, same);
+    check("and read by the page it is the same table, each invite link with the member's own code", read === n, read);
+    check("its tag tells members' tables apart, and blocks were found again", tags.size === n && st.reused > 0, { tags: tags.size, ...st });
+  }
+
   // Each member's own companies, read from the passes done once for the state, are the ones found member by member.
   const oc = await t.ownCheck();
   check("every member's own companies are the same read from the state's one pass as found for them alone", oc.members >= 6 && oc.differ.length === 0 && oc.builds > 0, oc);

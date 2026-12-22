@@ -293,7 +293,7 @@ async function builtView(token: string | null, enc: Enc | null, asMember = false
       // The blocks every member's table shares are compressed once (lib/viewGzip.ts): nothing left to compress here.
       const view = sealStats(await buildView(token, { asMember, sharedCodes: true }));
       const t1 = performance.now();
-      const z = await packedViewGzip(view, () => giveWay());
+      const z = await packedViewGzip(view);
       return { stitched, body: z.body, packed: new Map([["gzip" as Enc, Promise.resolve(z.body)]]), version: view.version ?? "", ver: commitOf(view.version ?? ""), startedAt, etag: z.etag, timing: { queue: t0 - asked, assembly: t1 - t0, serialize: performance.now() - t1, compress: 0 } };
     }
     // Never the sizes of the whole of Merlin to a member (sealStats, owner decision 2026-12-13).

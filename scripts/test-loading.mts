@@ -58,7 +58,7 @@ try {
   const api = await watchApi(page, cdp);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
-  const isView = (u: string) => u.startsWith("/api/table?compact=1");
+  const isView = (u: string) => u.startsWith("/api/table?compact=2");
 
   // ---- PERF-2: one read per address, the whole table once ----
   for (const p of PAGES) {
@@ -109,7 +109,7 @@ try {
 
   // ---- PERF-1 and UX-5: Crystal Ball's full load ----
   {
-    const free = await hold(/\/api\/table\?compact=1/, 4000);
+    const free = await hold(/\/api\/table\?compact=2/, 4000);
     await page.goto(srv.base + "/?p=radar", { waitUntil: "commit" });
     const looks = new Set<string>();
     let drawnAt = -1;
@@ -168,7 +168,7 @@ try {
     const tiles = await page.evaluate(() => ({ all: document.querySelectorAll("main .m-logo:not(.locked)").length, named: document.querySelectorAll("main .m-logo[data-initials]").length }));
     ok("UX-5 logo tiles of named companies carry their initials, so the tile is never blank", tiles.all > 0 && tiles.named === tiles.all, JSON.stringify(tiles));
     if (settled) {
-      const free = await hold(/\/api\/table\?(radar|compact)=1/, 3000);
+      const free = await hold(/\/api\/table\?(radar=1|compact=2)/, 3000);
       await page.reload({ waitUntil: "commit" });
       await page.waitForSelector('[data-nav="radar"]', { timeout: 20_000 });
       await page.waitForTimeout(600);

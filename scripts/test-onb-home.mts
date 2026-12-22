@@ -415,7 +415,7 @@ try {
     ok("sign-in: the email holds a 6-digit code", !!code);
     if (code) {
       // Hold the whole table so the time between the code and Home is long enough to see what is on screen.
-      await page.route("**/api/table?compact=1*", async (route) => {
+      await page.route("**/api/table?compact=2*", async (route) => {
         await new Promise((r) => setTimeout(r, 2500));
         await route.continue().catch(() => null);
       });
@@ -442,7 +442,7 @@ try {
     const { ctx, page } = await open(390, srv.cookie);
     let release: () => void = () => {};
     const held = new Promise<void>((r) => (release = r));
-    await page.route("**/api/table?compact=1*", async (route) => {
+    await page.route("**/api/table?compact=2*", async (route) => {
       await held;
       await route.continue();
     });

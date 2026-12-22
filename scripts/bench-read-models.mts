@@ -12,6 +12,7 @@
  * its own, dropped at the end.
  */
 import { spawn, type ChildProcess } from "node:child_process";
+import http from "node:http";
 import { cpSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { cpus, loadavg } from "node:os";
 import path from "node:path";
@@ -101,7 +102,7 @@ async function one(mode: string, port: number) {
   Object.assign(env, W.env(BASE), {
     RN_DATA_DIR: dataDir, NODE_ENV: "production", PORT: String(port), HOSTNAME: "127.0.0.1",
     RN_WORKER: "1", RN_WORKER_PORT: String(port + 1), RN_WORKER_NODE_OPTIONS: "--max-old-space-size=2048",
-    RN_SERVER_CMD: `node node_modules/next/dist/bin/next start -H 127.0.0.1`, NODE_OPTIONS: `--max-old-space-size=${HEAP} --import ${probe}`, BENCH_PROBE: path.join(W.dir, `probe-${mode}`),
+    RN_SERVER_CMD: `node node_modules/next/dist/bin/next start -H 127.0.0.1`, NODE_OPTIONS: `--max-old-space-size=${HEAP} ${process.env.BENCH_NODE ?? ""} --import ${probe}`, BENCH_PROBE: path.join(W.dir, `probe-${mode}`),
     RN_LOOP_PROBE: "1", RN_SLOW_SECTION_MS: "300", RN_SLOW_PAUSE_MS: "300", RN_WORKER_FIRST_MS: "1000", RN_LEADERS: "off", RN_ABOUT: "off",
     ...(mode === "off" ? {} : { DATABASE_URL: u.toString(), RN_VIEWS: mode === "on" ? "1" : "shadow", RN_VIEWS_LOG_MS: "10000", RN_VIEWS_SAMPLE: "1" }),
   });
@@ -128,12 +129,18 @@ async function one(mode: string, port: number) {
       }
     }
   }, 1000);
-  const get = async (url: string, who: { token: string }, i: number) => {
-    const t0 = performance.now();
-    const r = await fetch(`${BASE}${url}`, { headers: { cookie: `rn_table=${who.token}`, "x-forwarded-for": `10.79.0.${i}` } }).catch(() => null);
-    const body = r ? await r.text() : "";
-    return { ms: performance.now() - t0, status: r?.status ?? 0, body };
-  };
+  /** As a browser asks, compressed; the bytes are counted and left packed unless `read` (unpacking 25 tables is this process's work, not the server's). */
+  const get = (url: string, who: { token: string }, i: number, read = false) =>
+    new Promise<{ ms: number; status: number; body: string }>((done) => {
+      const t0 = performance.now();
+      const req = http.get(`${BASE}${url}`, { agent: false, headers: { cookie: `rn_table=${who.token}`, "x-forwarded-for": `10.79.0.${i}`, "accept-encoding": read ? "identity" : "br, gzip" } }, (res) => {
+        const parts: Buffer[] = [];
+        res.on("data", (d: Buffer) => read && parts.push(d));
+        res.on("end", () => done({ ms: performance.now() - t0, status: res.statusCode ?? 0, body: read ? Buffer.concat(parts).toString("utf8") : "" }));
+        res.on("error", () => done({ ms: performance.now() - t0, status: 0, body: "" }));
+      });
+      req.on("error", () => done({ ms: performance.now() - t0, status: 0, body: "" }));
+    });
   const post = async (url: string, body: unknown, who: { token: string }) =>
     fetch(`${BASE}${url}`, { method: "POST", headers: { cookie: `rn_table=${who.token}`, "content-type": "application/json", origin: BASE, "x-forwarded-for": "10.79.1.1" }, body: JSON.stringify(body) }).then((r) => r.status, () => 0);
   try {
@@ -159,12 +166,12 @@ async function one(mode: string, port: number) {
     );
     await get("/api/table?today=1", W.WRITER, 200);
     for (const m of W.ACTIVE.slice(0, 5)) await post("/api/paths", { op: "import", csv: W.linkedIn(600, m.id) }, m);
-    const table = await get("/api/table?compact=1", W.WRITER, 200);
-    const pub: string[] = ((JSON.parse(table.body || "{}").companies ?? []) as { id: string }[]).slice(0, 200).map((c) => c.id);
+    const table = await get("/api/table?targets=1&n=200", W.WRITER, 200, true);
+    const pub: string[] = [...new Set([...table.body.matchAll(/"id":"(c_[\w-]{12})"/g)].map((m) => m[1]))].slice(0, 200);
     // The first ask of each, one after another, then a while in which an idle server settles (and, with views, the worker builds).
     for (const [i, m] of W.ACTIVE.entries()) await get(PAGES[2][1], m, i);
     // The same quiet time for each mode: with views, the worker builds in it.
-    await sleep(30_000);
+    await sleep(12_000);
     const loop = async () => (await fetch(`${BASE}/api/health?loop=1`).then((r) => r.json(), () => null))?.loop ?? null;
     console.error(`${mode}: ready`, JSON.stringify(await loop()));
     const from = log.length;
@@ -182,6 +189,7 @@ async function one(mode: string, port: number) {
     })();
     const ms: Record<string, number[]> = { home: [], today: [], crystal: [], table: [] };
     let bad = 0;
+    let back = 0;
     for (let r = 0; r < ROUNDS; r++) {
       // 25 members at once on each page in turn.
       for (const [k, url] of PAGES)
@@ -189,7 +197,8 @@ async function one(mode: string, port: number) {
           W.ACTIVE.map(async (m, i) => {
             const g = await get(url, m, i);
             ms[k].push(g.ms);
-            if (g.status !== 200) bad++;
+            if (g.status === 503) back++;
+            else if (g.status !== 200) bad++;
           }),
         );
       console.error(`${mode}: round ${r + 1} of ${ROUNDS}`);
@@ -207,7 +216,7 @@ async function one(mode: string, port: number) {
     const over = turns.reduce((a, x) => a + x[2], 0);
     const cpuSec = Math.round(turns.reduce((a, x) => a + x[3], 0) / 1000);
     console.log(`== views ${mode}: longest hold by the thread's own CPU clock ${cpuHold} ms, ${over} over 200 ms, ${cpuSec} s of web-thread CPU for the same ${all.length} pages (machine load ${loadavg()[0].toFixed(0)} on ${cpus().length} cores)`);
-    console.log(`== views ${mode}: longest web-thread hold ${held?.maxMs ?? "?"} ms (p99 ${held?.p99Ms ?? "?"}), ${bad} not 200, ${facts} table writes${heap}`);
+    console.log(`== views ${mode}: longest web-thread hold ${held?.maxMs ?? "?"} ms (p99 ${held?.p99Ms ?? "?"}), ${bad} failed, ${back} asked to come back, ${facts} table writes${heap}`);
     for (const k of Object.keys(ms)) console.log(`   ${k.padEnd(8)} p50 ${pct(ms[k], 50)} ms, p95 ${pct(ms[k], 95)} ms, max ${pct(ms[k], 100)} ms`);
     console.log(`   all      p50 ${pct(all, 50)} ms, p95 ${pct(all, 95)} ms`);
     const built = [...log.matchAll(/build\.crystal p50 (\d+) p95 (\d+) max (\d+)/g)].map((m) => m.slice(1).map(Number));

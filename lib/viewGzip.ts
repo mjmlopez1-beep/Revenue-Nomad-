@@ -18,6 +18,7 @@
 import { createHash } from "crypto";
 import { promisify } from "util";
 import { constants as zc, crc32, deflateRaw } from "zlib";
+import { breathe } from "./stateCopy";
 import type { CompanyRec, View } from "./tableTypes";
 import { keptOf, withoutVersion, type Kept } from "./viewBytes";
 import { packedViewEnds } from "./viewWire";
@@ -110,14 +111,14 @@ const HEADER = Buffer.from([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 255]);
 const END = Buffer.from([3, 0]);
 
 /**
- * The packed view as gzip, and its ETag. Uncompressed it is packedViewBytes' body, byte for byte. `wait` hands the thread
- * to other requests between runs of records whose bytes or block are not made yet.
+ * The packed view as gzip, and its ETag. Uncompressed it is packedViewBytes' body, byte for byte. The thread is
+ * handed on every few milliseconds.
  */
-export async function packedViewGzip(v: View, wait: () => Promise<void> | void): Promise<{ body: Uint8Array<ArrayBuffer>; etag: string; length: number }> {
+export async function packedViewGzip(v: View): Promise<{ body: Uint8Array<ArrayBuffer>; etag: string; length: number }> {
   const [before, after] = packedViewEnds(v);
   const version = v.version ?? "";
   const tag = createHash("sha1").update(withoutVersion(before, version), "utf8");
-  const out = await blocksOf(v.companies, wait);
+  const out = await blocksOf(v.companies);
   const [head, tail] = await Promise.all([compressed(Buffer.from(before, "utf8"), 6), compressed(Buffer.from(after, "utf8"), 6)]);
   let crc = head.crc;
   let length = head.length;
@@ -145,7 +146,7 @@ export async function packedViewGzip(v: View, wait: () => Promise<void> | void):
 }
 
 /** The blocks of these records in this order, compressed or found. Also called at start for the shared parts (lib/warm.ts). */
-export async function blocksOf(companies: readonly CompanyRec[], wait: () => Promise<void> | void): Promise<Block[]> {
+export async function blocksOf(companies: readonly CompanyRec[]): Promise<Block[]> {
   const out: Block[] = [];
   let run: Kept[] = [];
   let making: Promise<Block>[] = [];
@@ -160,8 +161,8 @@ export async function blocksOf(companies: readonly CompanyRec[], wait: () => Pro
   for (const c of companies) {
     const k = keptOf(c);
     run.push(k);
-    if ((++n & 31) === 0 && performance.now() - t > 8) {
-      await wait();
+    if ((++n & 7) === 0 && performance.now() - t > 8) {
+      await breathe();
       t = performance.now();
     }
     if (k.hash[0] * 256 + k.hash[1] < 65536 / BLOCK_RECORDS || run.length >= BLOCK_MAX) {
