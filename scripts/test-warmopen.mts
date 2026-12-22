@@ -92,7 +92,7 @@ const state = {
   connector: { alerts: {}, grants: [] },
   conversations: [],
   // Jordan and Rita have each other in their contacts (the sweep's pair); Jordan and Hugo too, but Hugo keeps out of view.
-  grow: { cap: {}, invites: [], pairs: [{ a: "mem_jo", b: "mem_rita", at: ago(5) }, { a: "mem_hugo", b: "mem_jo", at: ago(5) }], noMail: [], offer: {}, swept: {}, mapSeen: {} },
+  grow: { cap: {}, invites: [], pairs: [{ a: "mem_jo", b: "mem_rita", at: ago(5), files: true }, { a: "mem_hugo", b: "mem_jo", at: ago(5), files: true }], noMail: [], offer: {}, swept: {}, mapSeen: {} },
   // Jordan referred Redwood (open to them) to Nell, who hasn't answered: one-sided.
   peers: { passes: [{ id: "ps_1", by: "mem_jo", to: "mem_nell", companyId: REDWOOD, from: "record", note: "", at: ago(2), status: "new" }], teams: [], invites: [], circles: [], mutes: {}, seen: {} },
   billing: {

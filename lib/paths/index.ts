@@ -214,8 +214,35 @@ function messageWarmth(lastIso: string, nowMs: number): Warmth {
   return days <= 60 ? "Hot" : days <= 270 ? "Warm" : "Fading";
 }
 
+/** What contactsOf reads: everything the member brought in, or less of it. */
+export interface ContactSources {
+  /** False: nothing from their Google account (whatever another member may see of them). */
+  google?: boolean;
+  /** False: nobody they only messaged on Merlin. */
+  messages?: boolean;
+}
+
+/**
+ * The member's people without their Google account: the only list anything another member sees may be made from, but
+ * for a pod the member said yes to with its Google switch on (lib/pods; scripts/test-own-names.mts). Someone the member set aside or hid keeps every key they had in the full list.
+ */
+export function filesContactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): Contact[] {
+  const { contacts } = contactsOf(seed, s, m, nowMs, { google: false });
+  if (!networkOn() || !(s as WithPaths).network?.[m.id]) return contacts;
+  const keysOf = new Map<string, string[]>();
+  for (const c of contactsOf(seed, s, m, nowMs).contacts) {
+    const keys = [c.key, ...(c.aliases ?? [])];
+    for (const k of keys) keysOf.set(k, keys);
+  }
+  for (const c of contacts) {
+    const more = [c.key, ...(c.aliases ?? [])].flatMap((k) => keysOf.get(k) ?? [k]).filter((k) => k !== c.key);
+    if (more.length) c.aliases = [...new Set(more)];
+  }
+  return contacts;
+}
+
 /** LinkedIn connections and Google contacts at companies on Merlin, plus the members the member has messaged. One entry a person. */
-export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): { contacts: Contact[]; matched: number; csvMatched: number; byLink: number } {
+export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now(), from: ContactSources = {}): { contacts: Contact[]; matched: number; csvMatched: number; byLink: number } {
   const w = worldOf(seed, s, nowMs);
   const dir = directoryOf(seed, s);
   const own = ownDomains(m.email);
@@ -268,7 +295,7 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now()):
   };
 
   // Members the member has written to on Merlin, or who wrote to them (both ways, not blocked).
-  for (const cv of s.conversations ?? []) {
+  for (const cv of from.messages === false ? [] : (s.conversations ?? [])) {
     if (cv.a !== m.id && cv.b !== m.id) continue;
     if (cv.blockedBy || !cv.messages.some((x) => !x.removed)) continue;
     const other = cv.a === m.id ? cv.b : cv.a;
@@ -295,7 +322,7 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now()):
   const self = selfTest(m, n);
   const g0 = T.graph(seed, s);
   const seatIdOf = (companyId: string, pub: string) => [...g0.engagements.values()].find((e) => e.companyId === companyId && T.pubId(e.id) === pub)?.id ?? null;
-  if (networkOn() && n)
+  if (networkOn() && n && from.google !== false)
     // With the member: their own contacts who hold a seat they can see by name are placed at those companies ("You know this person").
     for (const co of companiesOf(seed, s, n, nowMs, m)) {
       if (co.set) continue;
@@ -501,7 +528,7 @@ export function useFoundBlind(blind: ReadonlySet<string>): void {
   foundBlind = blind;
 }
 
-function meOf(seed: Seed, s: State, m: Member, nowMs: number): Me {
+function meOf(seed: Seed, s: State, m: Member, nowMs: number, google = true): Me {
   const w = worldOf(seed, s, nowMs);
   const g = T.graph(seed, s);
   const idx = T.memberIndex(seed, s);
@@ -522,7 +549,7 @@ function meOf(seed: Seed, s: State, m: Member, nowMs: number): Me {
     clients,
     visible: (id) => {
       let v = seen.get(id);
-      if (v === undefined) seen.set(id, (v = !T.identityHidden(g, s, idx, tracks, m, id)));
+      if (v === undefined) seen.set(id, (v = !T.identityHidden(g, s, idx, tracks, m, id) && (google || !T.googleOpened(g, s, idx, m, id))));
       return v;
     },
     words: { name: m.name, as: myWords(ownTitle(prof), prof.function), clients: clientKinds(prof.icp), fn },
@@ -533,11 +560,11 @@ function meOf(seed: Seed, s: State, m: Member, nowMs: number): Me {
   };
 }
 
-/** The member's ways in, once per state and day. */
-export function foundFor(seed: Seed, s: State, m: Member, nowMs: number): Found {
+/** The member's ways in, once per state and day. `google` false: as they would be had the member never connected Google (what another member may see). */
+export function foundFor(seed: Seed, s: State, m: Member, nowMs: number, google = true): Found {
   // Google's part comes and goes with Your network (RN_GOOGLE): the answer is kept per switch too.
   const hide = lockedMatchesHidden();
-  const k = `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}:${networkOn() ? "g" : "-"}:${hide ? "h" : "s"}`;
+  const k = `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}:${networkOn() ? (google ? "g" : "n") : "-"}:${hide ? "h" : "s"}`;
   let hit = found.get(s, k);
   if (!hit) {
     const was = foundCarry.get(k);
@@ -550,11 +577,11 @@ export function foundFor(seed: Seed, s: State, m: Member, nowMs: number): Found 
     }
   }
   if (!hit) {
-    const got = contactsOf(seed, s, m, nowMs);
+    const got = google ? contactsOf(seed, s, m, nowMs) : { contacts: filesContactsOf(seed, s, m, nowMs), matched: 0, csvMatched: 0, byLink: 0 };
     // Someone the member said is not a relationship is no way in.
     const away = awayOf(s, m.id);
     const contacts = got.contacts.filter((c) => !isAway(c, away));
-    const me = meOf(seed, s, m, nowMs);
+    const me = meOf(seed, s, m, nowMs, google);
     const world = worldOf(seed, s, nowMs);
     const all = findAll(world, me, contacts);
     // A locked company keeps only the ways in that come from Google, messages or the directory; those

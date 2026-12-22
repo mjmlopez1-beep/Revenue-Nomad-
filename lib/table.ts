@@ -6344,6 +6344,14 @@ function warmOpenFor(g: Graph, s: State, idx: MemberIndex, me: Member | null, co
   if (!knownCompanies(g, s, idx, me).has(companyId)) return null;
   return warmWhyKept.get(s)?.get(me.id)?.get(companyId) ?? null;
 }
+/** Open to the member only because of someone in their Google account: nothing another member sees may rest on it (lib/paths foundFor). */
+function googleOpened(g: Graph, s: State, idx: MemberIndex, me: Member, companyId: string): boolean {
+  if (!networkKnown(s, me.id).has(companyId) || warmOpenFor(g, s, idx, me, companyId) !== "know") return false;
+  if (accessFor(s, me.id) === "trial" && trialOpened(s, me.id, companyId)) return false;
+  const seedOf = graphSeeds.get(g);
+  const o = seedOf ? warmOpensOf(seedOf, s, me) : null;
+  return !o?.files.has(companyId) && !o?.links.has(companyId);
+}
 /**
  * The member's own way in at a company, whatever their plan (PMF F4, "Your way in" in the Refer sheet): "know" when
  * someone they know is there, "fellow" when a fractional they are connected with held a seat there, else null.
@@ -14178,6 +14186,7 @@ function conversationShown(seed: Seed, s: State, meId: string): (c: StoredConver
 
 export const tableInternals = {
   wayInFor,
+  googleOpened,
   // The committed state's graph is built once and shared, as the views share it (viewGraph); a draft's is its own. Read it, never change it.
   mutate, graph: viewGraph, memberIndex, seatHolder,
   // Facts by record, then field, on a served state (byRecord): read it, never change it.

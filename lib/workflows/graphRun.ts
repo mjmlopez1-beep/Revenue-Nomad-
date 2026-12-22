@@ -39,7 +39,7 @@ import { emailEnabled, sendEmail } from "../email";
 import { pushInbox, settleAsk } from "../inbox";
 import { CALL_STEPS, WF_LIMITS, creditWords, doneWords, monthOf, oneLineWf, type MemberWorkflows, type RunStep, type WfRun, type WfStepKey, type WfTrigger, type Workflow } from "./types";
 import { companyOpen, deciderContact, deciderName, newWfId, paidPlan, quotePaid, reconnectDraft, spendPaid, stepDraft, stepEvidence, stepPipe, stepWay } from "./steps";
-import { capWorkflows, matches, monthSpent, planFor, wfIn, type WfEvent } from "./run";
+import { capWorkflows, matches, monthSpent, planFor, wfIn, IN_APP_ONLY, type WfEvent } from "./run";
 import * as G from "./graph";
 import { emailsFrom, v2Any, v2Mode, v2Of } from "./v2mode";
 import { withCommas } from "../withCommas";
@@ -264,7 +264,7 @@ export async function startRun(ev: V2Event, g: G.GraphWorkflow, ver: G.GraphVers
     test: !!o.test,
     status: "running",
     line: oneLineWf(ev.line, WF_LIMITS.line),
-    ...(ev.lineOut ? { lineOut: oneLineWf(ev.lineOut, WF_LIMITS.line) } : {}),
+    ...(ev.inApp ? { inApp: true as const } : {}),
     href: ev.href,
     event: { key: ev.key, trigger: ev.trigger, company: pub, fn: ev.fn ?? null, lists: ev.lists ?? [], radar: !!ev.radar, follows: !!ev.follows, title: ev.title ?? null },
     item: await fieldsFor(seed, s, m, ev, trig.name),
@@ -489,7 +489,7 @@ function defer(cx: Cx, paid: G.GNode[], toBuy: { key: WfStepKey }[], q: { total:
     put(cx, n, "waiting", `Waits for your yes: ${creditWords(q.per[x.key] ?? 0)}. ${why}`, q.per[x.key] ?? 0);
     run.deferred.push(n.id);
   }
-  cx.bells.push({ id: `wf-ask:${run.id}`, at, kind: "workflow", line: `A workflow waits for your yes · ${creditWords(q.total)}`, sub: `${oneLineWf(cx.ev.lineOut ?? cx.ev.line, 100)} · ${sub}`, href: "/?p=alerts", alert: `wf:${g.id}`, ask: { run: run.id, credits: q.total } });
+  cx.bells.push({ id: `wf-ask:${run.id}`, at, kind: "workflow", line: `A workflow waits for your yes · ${creditWords(q.total)}`, sub: `${oneLineWf(cx.ev.line, 100)} · ${sub}`, href: "/?p=alerts", alert: `wf:${g.id}`, ask: { run: run.id, credits: q.total } });
 }
 
 /** The steps after the paid ones, in order: today's (a note, the pipeline, ways in, Evidence Bank, a reminder, Tell me) and the new ones. */
@@ -611,7 +611,7 @@ async function freeNodes(cx: Cx, S: G.GNode[], waiting: boolean, again?: Set<str
         continue;
       }
       if (k === "tell") {
-        put(cx, n, "done", cx.test ? "Test: would tell you in the bell, and where your alerts go. Nothing was sent." : "Told you in the bell, and where your alerts go.", 0, { output: { Line: run.line } });
+        put(cx, n, "done", cx.test ? "Test: would tell you in the bell, and where your alerts go. Nothing was sent." : ev.inApp ? IN_APP_ONLY : "Told you in the bell, and where your alerts go.", 0, { output: { Line: run.line } });
         tells.push(n);
         continue;
       }
@@ -646,12 +646,16 @@ async function freeNodes(cx: Cx, S: G.GNode[], waiting: boolean, again?: Set<str
   return "ok";
 }
 
+/** An email, Slack or webhook step of a run that stays in the app (run.ts WfEvent.inApp). */
+const IN_APP_SKIP = "Not sent. Merlin knows this person from your Google account, which stays in the app.";
+
 /** Tell me: the bell always; Slack and email where the member's alerts go (Slack on Pro and Close). As today. */
 async function tell(cx: Cx): Promise<void> {
   const { m, g, ev, run } = cx;
   const did = doneWords(legacySteps(cx));
   cx.bells.push({ id: `wf:${run.id}`, at: run.at, kind: "workflow", line: run.line, sub: `${did} · ${g.name}`, href: ev.href, alert: `wf:${g.id}` });
-  const out = oneLineWf(ev.lineOut ?? ev.line, WF_LIMITS.line);
+  if (ev.inApp) return;
+  const out = oneLineWf(ev.line, WF_LIMITS.line);
   const s = await loadState();
   const n = await import("../notify/index");
   const base = n.baseOf(s) || (cx.origin ?? "").replace(/\/+$/, "");
@@ -969,8 +973,9 @@ async function newNode(cx: Cx, n: G.GNode): Promise<void> {
       return void put(cx, n, "done", "A line in your bell.", 0, { output: { Line: line } });
     }
     case "notify.email": {
-      const line = oneLineWf(G.fill(String(s0.text || ""), { ...run.item, Line: run.lineOut ?? run.line }) || run.lineOut || run.line, 240);
+      const line = oneLineWf(G.fill(String(s0.text || ""), { ...run.item, Line: run.line }) || run.line, 240);
       if (cx.test) return void put(cx, n, "done", "Test: would email you. Nothing was sent.", 0, { output: { Line: line } });
+      if (ev.inApp) return void put(cx, n, "skipped", IN_APP_SKIP);
       const s = await loadState();
       const nn = await import("../notify/index");
       const base = nn.baseOf(s) || (cx.origin ?? "").replace(/\/+$/, "");
@@ -985,8 +990,9 @@ async function newNode(cx: Cx, n: G.GNode): Promise<void> {
     case "notify.slack":
     case "notify.webhook": {
       const kind = n.type === "notify.slack" ? "slack" : "webhook";
-      const line = oneLineWf(G.fill(String(s0.text || ""), { ...run.item, Line: run.lineOut ?? run.line }) || run.lineOut || run.line, 240);
+      const line = oneLineWf(G.fill(String(s0.text || ""), { ...run.item, Line: run.line }) || run.line, 240);
       if (cx.test) return void put(cx, n, "done", `Test: would post to your ${kind === "slack" ? "Slack" : "webhook"}. Nothing was sent.`, 0, { output: { Line: line } });
+      if (ev.inApp) return void put(cx, n, "skipped", IN_APP_SKIP);
       const nn = await import("../notify/index");
       const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
       const base = nn.baseOf(await loadState()) || (cx.origin ?? "").replace(/\/+$/, "");
@@ -1089,7 +1095,7 @@ async function boundary(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
       const q = oneLineWf(G.fill(String(s0.question ?? "Carry on?"), run.item), 160);
       const days = Number(s0.days ?? G.V2_LIMITS.tapDefaultDays);
       put(cx, n, "waiting", `Asks you: ${q}`, 0, { output: { Question: q } });
-      if (!cx.test) cx.bells.push({ id: `wf-ask:${run.id}:${n.id}:${run.visits[n.id]}`, at: iso(cx.nowMs), kind: "workflow", line: `A workflow asks you: ${q}`, sub: `${oneLineWf(run.lineOut ?? run.line, 100)} · ${cx.g.name}`, href: "/?p=alerts", alert: `wf:${cx.g.id}`, ask: { run: run.id, credits: 0 } });
+      if (!cx.test) cx.bells.push({ id: `wf-ask:${run.id}:${n.id}:${run.visits[n.id]}`, at: iso(cx.nowMs), kind: "workflow", line: `A workflow asks you: ${q}`, sub: `${oneLineWf(run.line, 100)} · ${cx.g.name}`, href: "/?p=alerts", alert: `wf:${cx.g.id}`, ask: { run: run.id, credits: 0 } });
       return pause(cx, { kind: "ask", node: n.id, expires: iso(cx.nowMs + days * DAY) });
     }
     case "ai.decide":
@@ -1225,7 +1231,7 @@ async function sendNode(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
     await notifyOnce(
       cx,
       `draft:${visitKey}`,
-      { id: `wf2-draft:${visitKey}`, at: iso(cx.nowMs), kind: "workflow", line: "A note Merlin drafted waits in Messages", sub: `${oneLineWf(run.lineOut ?? run.line, 100)} · ${cx.g.name}`, href: "/?p=messages", alert: `wf:${cx.g.id}` },
+      { id: `wf2-draft:${visitKey}`, at: iso(cx.nowMs), kind: "workflow", line: "A note Merlin drafted waits in Messages", sub: `${oneLineWf(run.line, 100)} · ${cx.g.name}`, href: "/?p=messages", alert: `wf:${cx.g.id}` },
       s0.email === true ? { line: "A note Merlin drafted waits in Messages. Nothing was sent.", href: "/?p=messages" } : null,
     );
     return ["skipped"];
@@ -1255,7 +1261,7 @@ async function sendNode(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
   await notifyOnce(
     cx,
     `send:${visitKey}`,
-    { id: `wf2-send:${visitKey}`, at: iso(cx.nowMs), kind: "workflow", line: toKept ? "A note waits for your tap: Approve and send" : "A note waits for you: add who it is to, then Approve and send", sub: `${oneLineWf(run.lineOut ?? run.line, 100)} · ${cx.g.name}`, href: "/?p=messages", alert: `wf:${cx.g.id}` },
+    { id: `wf2-send:${visitKey}`, at: iso(cx.nowMs), kind: "workflow", line: toKept ? "A note waits for your tap: Approve and send" : "A note waits for you: add who it is to, then Approve and send", sub: `${oneLineWf(run.line, 100)} · ${cx.g.name}`, href: "/?p=messages", alert: `wf:${cx.g.id}` },
     s0.email === true ? { line: `A note waits for your tap: Approve and send. It is skipped if you don't answer in ${days === 1 ? "1 day" : `${days} days`}.`, href: "/?p=messages" } : null,
   );
   return "pause";
@@ -1286,7 +1292,7 @@ async function notifyOnce(cx: Cx, key: string, bell: Bell, email: { line: string
  */
 async function askByEmail(cx: Cx, line: string, href: string): Promise<void> {
   const { m, g } = cx;
-  if (cx.test || !emailEnabled() || !/@/.test(m.email ?? "")) return;
+  if (cx.test || cx.ev.inApp || !emailEnabled() || !/@/.test(m.email ?? "")) return;
   try {
     const s = await loadState();
     const nn = await import("../notify/index");
@@ -1295,7 +1301,7 @@ async function askByEmail(cx: Cx, line: string, href: string): Promise<void> {
     const [{ renderAlertEmail }, { emailLinker }, { alertOffUrl }, seed] = await Promise.all([import("../digest"), import("../emailIn"), import("../notify/events"), loadSeed()]);
     const linker = emailLinker(seed, s, m.id, base, cx.nowMs);
     const off = alertOffUrl(base, m.id, [`wf:${g.id}`]);
-    const out = oneLineWf(cx.run.lineOut ?? cx.run.line, 160);
+    const out = oneLineWf(cx.run.line, 160);
     const mail = renderAlertEmail({ name: m.name, every: "instant", groups: [{ name: g.name, lines: [{ text: line, url: linker(href) }, { text: out, url: linker(cx.run.href) }], offUrl: off }], alertsUrl: linker("/?p=alerts"), appUrl: base, unsubscribeUrl: off, oneRun: true });
     await sendEmail(m.email, mail.subject, mail.text, mail.html, { unsubscribeUrl: off });
   } catch (e) {
@@ -1417,7 +1423,7 @@ async function contextOf(memberId: string, runId: string, origin: string | undef
   const pl = planFor(s, m.id, nowMs, m.email);
   const g = T.graph(seed, s);
   const companyId = run.event.company ? ([...g.companies.keys()].find((id) => T.pubId(id) === run.event.company) ?? null) : null;
-  const ev: V2Event = { memberId, key: run.event.key, trigger: run.event.trigger, at: run.at, companyId, line: run.line, ...(run.lineOut ? { lineOut: run.lineOut } : {}), href: run.href, fn: run.event.fn, lists: run.event.lists, radar: run.event.radar, follows: run.event.follows, ...(run.event.title ? { title: run.event.title } : {}) };
+  const ev: V2Event = { memberId, key: run.event.key, trigger: run.event.trigger, at: run.at, companyId, line: run.line, ...(run.inApp || run.lineOut ? { inApp: true as const } : {}), href: run.href, fn: run.event.fn, lists: run.event.lists, radar: run.event.radar, follows: run.event.follows, ...(run.event.title ? { title: run.event.title } : {}) };
   const loops = Math.max(0, ...ver.nodes.filter((n) => n.type === "logic.waitreply").map((n) => Number(n.settings.loops ?? 0)));
   const cx: Cx = {
     m, g: entry.g, stored: entry.stored, ver, run, ev, byId: new Map(ver.nodes.map((n) => [n.id, n])), plan: { tier: pl.tier, paid: pl.paid, proposals: pl.proposals, evidence: pl.evidence, ...(pl.soon ? { soon: pl.soon } : {}) }, origin, nowMs, test: run.test, bells: [], warned: null,
