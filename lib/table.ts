@@ -60,6 +60,7 @@
  */
 import { stateWriter } from "./stateWrite";
 import { mirrorLoaded, mirrorNote } from "./db/hook";
+import { changedParts, checkLoaded, noteWriter, stampCommit, type Rev } from "./views/version";
 import { siteDiff } from "./about/stack";
 import { companyStory as companyStoryOf } from "./outreachStory";
 import { photoShows, picFor } from "./pictureCore";
@@ -641,6 +642,8 @@ interface StoredBenchRate {
 }
 /** Messages between members, one-time sign-in links and rotated tokens: see lib/messageState.ts. */
 export interface State extends MessagingState {
+  /** The committed state's version and what each commit changed (lib/views/version.ts). Only once the read models have been on. */
+  rev?: Rev;
   /** Members who hide their name on their seats (Profile.nameHidden), kept apart so reading a cell costs nothing when nobody does. */
   namesHidden?: string[];
   /** `by` is a member id, or "scan" for a company the weekly scan added. */
@@ -1658,6 +1661,31 @@ async function readStateOrRecover(): Promise<Partial<State>> {
  */
 let workerFile: { mtimeMs: number; size: number } | null = null;
 let workerLookedAt = 0;
+/** The worker's copy before the file it is reading now (workerCarry). */
+let workerWas: State | null = null;
+/**
+ * The state the worker just read, tied to the one it read before by the state's own record of what the commits between
+ * changed (State.rev, lib/views/version.ts): a part none of them touched stays the very object it was, so the graph and
+ * every pass kept for it are carried over as they are in the web process. Without that record (or after a restore) it is
+ * a state of its own, and nothing worked out on the one before is carried onto it (carriedAcross).
+ */
+function workerCarry(s: State, seed: Seed | null): void {
+  const was = workerWas;
+  workerWas = null;
+  const touched = was ? changedParts(was, s) : null;
+  if (was && touched) {
+    const a = was as unknown as Record<string, unknown>;
+    const b = s as unknown as Record<string, unknown>;
+    for (const k of Object.keys(b)) if (!touched.has(k) && k in a) b[k] = a[k];
+  }
+  stateVersions.set(s, ++commits);
+  touchedBy.set(commits, touched);
+  touchedBy.delete(commits - 64);
+  if (was && touched && seed) {
+    servedStates.add(s);
+    carryGraph(seed, was, s, touched);
+  }
+}
 const WORKER_RELOAD_MS = () => {
   const n = Number(process.env.RN_WORKER_RELOAD_MS);
   return Number.isFinite(n) && n >= 0 ? n : 15_000;
@@ -1703,6 +1731,7 @@ export async function loadState(): Promise<State> {
   if (stateCache) {
     if (!inWorker() || !workerStale()) return stateCache;
     // The worker's copy is older than the file: read it again (the web process wrote since).
+    workerWas = stateCache;
     stateCache = null;
     stateLoading = null;
   }
@@ -1830,6 +1859,9 @@ export async function loadState(): Promise<State> {
         if (!seedNow.demo && !madeUpMembers(seedNow.members)) console.log(cleanupLine(s.flags.testCleanup.counts));
       } else cleanupDue = true;
     }
+    // The read models' version (lib/views/version.ts): kept from the file it was counted in, never from a backup.
+    if (!inWorker()) checkLoaded(s, { fromFile: stateFrom?.origin === "file", writtenMs: await fs.stat(STATE_PATH).then((x) => x.mtimeMs, () => null) });
+    else workerCarry(s, seedNow);
     serve(s);
     // The Postgres mirror (phase A, lib/db/README.md): off unless RN_DB_MIRROR=1 and DATABASE_URL; never waits.
     if (!inWorker()) mirrorLoaded(s);
@@ -2121,6 +2153,7 @@ async function flush(): Promise<void> {
       // Nothing changed (every change only read, or wrote what was there): the state served stays the one it was.
       if (next !== committed) {
         const touched = run.touched();
+        stampCommit(committed, next, touched);
         serve(next);
         carryGraph(seed, committed, next, touched);
         commits++;
@@ -3167,7 +3200,7 @@ const GRAPH_READS = new Set(["companies", "contacts", "engagements", "leaders", 
 let graphBlind: Set<string> | null = null;
 const graphBlindSet = () =>
   (graphBlind ??= new Set(
-    [...NOBODY_BLIND, "unlocks", "verifications", "confirms", "proves", "follows", "ledger", "held", "referralPaid", "reportLog", "signals", "seen", "ips", "radar", "lockedViews"].filter((k) => !GRAPH_READS.has(k)),
+    ["rev", ...NOBODY_BLIND, "unlocks", "verifications", "confirms", "proves", "follows", "ledger", "held", "referralPaid", "reportLog", "signals", "seen", "ips", "radar", "lockedViews"].filter((k) => !GRAPH_READS.has(k)),
   ));
 /**
  * A change that touched only parts no graph reads (a follow, an unlock, a confirmation, credits) keeps the graph of the
@@ -3444,6 +3477,8 @@ const firmsInReview = (seed: Seed, s: State) => new Set([...(seed.firmReview ?? 
  */
 export const memberByToken = (seed: Seed, token: string | null | undefined, s?: State): Member | null => {
   const m = memberByTokenRaw(seed, token, s);
+  // Read inside a change: it is this member's own, and must show for them at once (lib/views/version.ts rev.by).
+  if (m && s && !served(s)) noteWriter(m.id);
   // A closed account (State.closures) is signed out everywhere at once, until it is restored.
   return m && s?.closures?.[m.id] ? null : m && withDisplayName(m, s);
 };

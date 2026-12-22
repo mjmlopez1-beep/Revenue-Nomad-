@@ -6,10 +6,18 @@
  */
 import type { Pool } from "pg";
 import { schemaV1 } from "./collections";
+import { readModelTables } from "../views/schema";
 
-export const MIGRATIONS: { version: number; name: string; sql: () => string[] }[] = [{ version: 1, name: "phase A: mirror tables", sql: schemaV1 }];
+export interface Migration {
+  version: number;
+  name: string;
+  sql: () => string[];
+}
+export const MIGRATIONS: Migration[] = [{ version: 1, name: "phase A: mirror tables", sql: schemaV1 }];
+/** The read models' own (lib/views), run only when they are on. Numbered from 1000, apart from the mirror's. */
+export const READ_MODEL_MIGRATIONS: Migration[] = [{ version: 1000, name: "read models", sql: readModelTables }];
 
-export async function migrate(pool: Pool): Promise<{ applied: number[] }> {
+export async function migrate(pool: Pool, list: Migration[] = MIGRATIONS): Promise<{ applied: number[] }> {
   const client = await pool.connect();
   let broken = false;
   try {
@@ -18,7 +26,7 @@ export async function migrate(pool: Pool): Promise<{ applied: number[] }> {
     await client.query(`CREATE TABLE IF NOT EXISTS schema_migrations (version int PRIMARY KEY, name text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())`);
     const done = new Set((await client.query<{ version: number }>("SELECT version FROM schema_migrations")).rows.map((r) => r.version));
     const applied: number[] = [];
-    for (const m of MIGRATIONS) {
+    for (const m of list) {
       if (done.has(m.version)) continue;
       for (const stmt of m.sql()) await client.query(stmt);
       await client.query("INSERT INTO schema_migrations (version, name) VALUES ($1, $2)", [m.version, m.name]);

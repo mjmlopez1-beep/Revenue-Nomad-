@@ -64,6 +64,7 @@
  * Your profile's old switch, or the email's unsubscribe link).
  */
 import { timed } from "../slow";
+import { crystalFromView, shadowCrystal, viewsServe, viewsShadow } from "../views/web";
 import { crystalBucket } from "./bucket";
 import { inTurn } from "./steps";
 import { createHmac, timingSafeEqual } from "crypto";
@@ -77,7 +78,7 @@ import { logAlert, pushInbox } from "../inbox";
 import { radarAlert } from "./format";
 import { companyFacts, detectSignals, fundingCompanies, observedTransitions, recentFills, recordHeadcount, signalDates, standingSignals, warmPasses, type RawSignal } from "./signals";
 import { deliverable, icpMisses, inIcp, matchWhy, pickDaily, profileOf, signalsFor, icpIsEmpty, type RadarProfile, type Scored } from "./match";
-import { isOut, type RadarOutRow } from "./out";
+import { OUT_MAX, isOut, type RadarOutRow } from "./out";
 import { isTuned } from "./tune";
 import { bandOf, noWindow } from "./predict";
 import { isCalendar } from "./signals";
@@ -91,7 +92,7 @@ import { FUNDING_HISTORY_MAX, raiseSignals } from "../funding/types";
 import { isDue, settingOf } from "../schedule";
 import {
   FEATURE_NAME, RADAR_CARRY_DAYS, RADAR_COMPANY_QUIET_DAYS, RADAR_DAY_MAX, RADAR_DEFAULT_RANGE, RADAR_HOUR_UTC, RADAR_KEEP_DAYS, RADAR_KEEP_VIEW_DAYS, RADAR_MAX_WINDOW_DAYS, RADAR_RANGES, RADAR_ROLLUP_MAX, RADAR_VIEW_DAYS, SIGNAL_EARLY_DAYS, SIG_DAY_RE, bandByAge, emptyRadar, rankAge, seenKey, sigInRange, radarEmailDue, radarOpenPath, radarPath, radarPrefs, radarRangeOf,
-  type RadarDay, type RadarEmail, type RadarRange, type RadarSentRow, type RadarState, type RadarView,
+  type RadarBand, type RadarDay, type RadarEmail, type RadarRange, type RadarSentRow, type RadarState, type RadarView,
 } from "./types";
 import { NOTIFICATIONS_PATH, emailLinker, grantQuery, safePath } from "../emailIn";
 import { withCommas } from "../withCommas";
@@ -402,7 +403,7 @@ const keptDays = (nowMs: number) => Array.from({ length: RADAR_KEEP_VIEW_DAYS + 
  * went out lists exactly what went out (kept with the delivery); any other day lists the signals
  * that happened that day and never went out. Only companies still on file.
  */
-type DayRows = { p: RadarProfile; ready: boolean; byDay: Map<string, RadarSentRow[]>; raw: RawSignal[] };
+export type DayRows = { p: RadarProfile; ready: boolean; byDay: Map<string, RadarSentRow[]>; raw: RawSignal[]; icpOut?: IcpOut[] };
 /**
  * A member's Crystal Ball days, kept for the served state and the seed: Home's first screen, Warm paths, a company's way
  * in, the pipeline and the full table each read them on one load, and each used to work them out again over the whole
@@ -411,12 +412,18 @@ type DayRows = { p: RadarProfile; ready: boolean; byDay: Map<string, RadarSentRo
  * worked out anew), and for a member's CRYSTAL_KEEP_MS window (lib/radar/bucket.ts): before, any write by anyone (a
  * follow, a sign-in) or a new minute worked every member's days out again. Read it, never change it.
  */
-type DayRowsMemo = { seed: Seed; by: Map<string, { b: number; rows: DayRows }> };
-const dayRowsMemo = new WeakMap<State, DayRowsMemo>();
+/** `until`: rows from a stale read model (lib/views): looked up again after this moment, when a request can wait for it. */
+type DayRowsMemo = { seed: Seed; by: Map<string, { b: number; rows: DayRows; until?: number }> };
+let dayRowsMemo = new WeakMap<State, DayRowsMemo>();
 let dayRowsLast: { ver: number; memo: DayRowsMemo } | null = null;
 let radarBlind: ReadonlySet<string> | null = null;
 export function useRadarBlind(blind: ReadonlySet<string>): void {
   radarBlind = blind;
+}
+/** For the checks: nothing kept (the next read works the days out, or reads their read model, again). */
+export function forgetDayRows(): void {
+  dayRowsMemo = new WeakMap();
+  dayRowsLast = null;
 }
 let dayRowsBuilds = 0;
 let dayRowsCarried = 0;
@@ -444,6 +451,10 @@ function dayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean
   if (!hit || hit.b !== b) {
     if (memo.by.size > 400) memo.by.clear();
     memo.by.set(k, (hit = { b, rows: timed("crystal", () => dayRowsOf(c, m, wanted, opts)) }));
+    if (viewsShadow()) {
+      const v = variantOf(wanted, opts, c.nowMs);
+      if (v) shadowCrystal(c.seed, c.s, m, v, hit.rows, c.nowMs);
+    }
   }
   return hit.rows;
 }
@@ -455,8 +466,21 @@ function dayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean
 async function warmDayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean } = {}): Promise<void> {
   if (!isCommittedState(c.s) || !wanted.length) return;
   const memo = dayRowsMemoOf(c);
-  const hit = memo.by.get(`${m.id}\u0000${opts.standing ? 1 : 0}\u0000${wanted.join(",")}`);
-  if (hit && hit.b === crystalBucket(m.id, c.nowMs)) return;
+  const k = `${m.id}\u0000${opts.standing ? 1 : 0}\u0000${wanted.join(",")}`;
+  const b = crystalBucket(m.id, c.nowMs);
+  const hit = memo.by.get(k);
+  if (hit && hit.b === b && !(hit.until && Date.now() >= hit.until)) return;
+  // Worked out already by the worker (lib/views): the finished rows, with nothing of the whole table read here.
+  const v = viewsServe() ? variantOf(wanted, opts, c.nowMs) : null;
+  if (v) {
+    const got = await crystalFromView(c.seed, c.s, m, v, wanted, c.nowMs);
+    if (got) {
+      if (memo.by.size > 400) memo.by.clear();
+      memo.by.set(k, { b, rows: got.rows, ...(got.until ? { until: got.until } : {}) });
+      return;
+    }
+    if (hit && hit.b === b) memo.by.delete(k);
+  }
   if (!profileOf(c.seed, c.s, m.id, functionFor(c.s, m)).fn) return;
   await warmPasses(c.seed, c.s, Math.min(...wanted.map(dayStart)), c.nowMs);
   await inTurn();
@@ -465,6 +489,32 @@ async function warmDayRows(c: Ctx, m: Member, wanted: string[], opts: { standing
 export async function warmCrystal(seed: Seed, s: State, m: Member, nowMs: number): Promise<void> {
   await warmDayRows(ctxOf(seed, s, nowMs), m, keptDays(nowMs), { standing: true });
 }
+/* ---------- the read model of these days (lib/views) ---------- */
+/** The two lists of days the app reads: "range" (Crystal Ball's page, and every reader of its companies) and "latest" (Home, Today). */
+export type CrystalVariant = "range" | "latest";
+const latestDays = (nowMs: number) => Array.from({ length: RADAR_VIEW_DAYS }, (_, i) => dayOfMs(nowMs - i * DAY));
+export const crystalWanted = (v: CrystalVariant, nowMs: number) => (v === "range" ? keptDays(nowMs) : latestDays(nowMs));
+/** Which one this ask is, or null (a day an old email links to): that one is worked out here. */
+function variantOf(wanted: string[], opts: { standing?: boolean }, nowMs: number): CrystalVariant | null {
+  const v: CrystalVariant = opts.standing ? "range" : "latest";
+  return wanted.join() === crystalWanted(v, nowMs).join() ? v : null;
+}
+/** The builder's (in the worker): the whole-table passes these days read, in steps, shared by every member at this moment. */
+export async function warmCrystalModel(seed: Seed, s: State, nowMs: number): Promise<void> {
+  for (const v of ["range", "latest"] as const) await warmPasses(seed, s, Math.min(...crystalWanted(v, nowMs).map(dayStart)), nowMs);
+}
+/** One member's days, worked out as the app does, with what "Why not" reads of the whole pass cut to what it can show. */
+export function crystalModel(seed: Seed, s: State, m: Member, v: CrystalVariant, nowMs: number): DayRows & { icpOut: IcpOut[] } {
+  const d = dayRowsOf(ctxOf(seed, s, nowMs), m, crystalWanted(v, nowMs), { standing: v === "range" });
+  return { ...d, icpOut: v === "range" ? [...icpOutOf(d.p, d.raw, nowMs)] : [] };
+}
+/** What the days read of the member alone, as it is on this state. */
+export function crystalInputs(seed: Seed, s: State, m: Member): { p: RadarProfile; days: Record<string, RadarSentRow[]> } {
+  return { p: { ...profileOf(seed, s, m.id, functionFor(s, m)), any: true }, days: s.radar?.members?.[m.id]?.days ?? {} };
+}
+/** The company as the state has it now, or null when it is not on file any more. */
+export const crystalCompany = (seed: Seed, s: State, id: string): { name: string } | null => T.graph(seed, s).companies.get(id) ?? null;
+
 /** Worked out anew, never from the memo: for the checks (scripts/test-crystal-carry.mts). */
 export function dayRowsFresh(seed: Seed, s: State, m: Member, nowMs: number): DayRows {
   return dayRowsOf(ctxOf(seed, s, nowMs), m, keptDays(nowMs), { standing: true });
@@ -689,7 +739,7 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
   // for by its link (an email's, Slack's) lists what it listed, and the latest day Home reads is the deliveries' and events'.
   const wanted = ranged ? kept : inKeep && !list.includes(asked!) ? [...list, asked!] : list;
   await warmDayRows(c, m, wanted, { standing: ranged });
-  const { p, ready, byDay, raw } = dayRows(c, m, wanted, { standing: ranged });
+  const { p, ready, byDay, raw, icpOut } = dayRows(c, m, wanted, { standing: ranged });
   // How recent a signal must be (types.ts sigInRange, bandByAge; owner audit 2026-12-03): every row reads the strength its
   // age allows, and the page's ranges and the latest day Home reads list only signals that happened in the last 30 days (or
   // are true today: an open role, a gap). A raise under FUNDING_SIGNAL_MIN_USD kept before that rule is no signal either.
@@ -773,7 +823,7 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
       const y = rank.get(b.co)!;
       return bandOrder(a.band) - bandOrder(b.band) || x.fresh - y.fresh || proofRank(a) - proofRank(b) || (tuned ? (score.get(b.co) ?? 0) - (score.get(a.co) ?? 0) : 0) || x.age - y.age;
     });
-  const out = range ? outRows(c, m, p, byDay, raw, outs, kept, proName) : [];
+  const out = range ? outRows(c, m, p, byDay, raw, outs, kept, proName, icpOut) : [];
   return {
     on: ((x) => x.email !== "off" || x.slack)(radarPrefs(s.profiles[m.id])),
     ready,
@@ -817,6 +867,7 @@ function outRows(
   outs: Record<string, { r: string; at: string }>,
   kept: string[],
   proName: (co: string) => { name?: string },
+  icpOut?: IcpOut[],
 ): RadarOutRow[] {
   const { s, nowMs } = c;
   const known = (co: string) => (knownTo(c, m, co) ? {} : proName(co));
@@ -851,19 +902,37 @@ function outRows(
     }
   }
   // Outside the ideal client: the strongest this week, each with the part that doesn't match.
-  if (!icpIsEmpty(p.icp) && p.fn) {
-    const anyP: RadarProfile = { ...p, icp: null, any: true };
-    const weekMs = nowMs - 7 * DAY;
-    const seen = new Set<string>();
-    for (const x of signalsFor(raw.filter((y) => y.atMs >= weekMs && !inIcp(p.icp, y.co)), anyP, { nowMs })) {
-      if (seen.size >= OUT_ICP_MAX) break;
-      if (x.band !== "High" || seen.has(x.companyId) || listed.has(x.companyId) || !c.g.companies.has(x.companyId)) continue;
-      seen.add(x.companyId);
-      const miss = icpMisses(p.icp!, x.co);
-      rows.push({ id: T.pubId(x.companyId), by: "merlin", r: "icp", at: x.at, band: bandOf(x.score), line: miss.join(", "), ...known(x.companyId) } as RadarOutRow);
-    }
+  let n = 0;
+  for (const x of icpOut ?? icpOutOf(p, raw, nowMs)) {
+    if (n >= OUT_ICP_MAX) break;
+    if (listed.has(x.c) || !c.g.companies.has(x.c)) continue;
+    n++;
+    rows.push({ id: T.pubId(x.c), by: "merlin", r: "icp", at: x.at, band: x.band, line: x.line, ...known(x.c) } as RadarOutRow);
   }
   return rows;
+}
+
+/** A company outside the ideal client with a High event this week: its strongest one, and the parts that don't match. */
+export interface IcpOut {
+  c: string;
+  at: string;
+  band: RadarBand;
+  line: string;
+}
+/** At most this many: more than "Why not" can ever pass over (OUT_MAX left out by the member, OUT_HELD_MAX held) before its OUT_ICP_MAX. */
+const ICP_OUT_KEEP = OUT_MAX + OUT_HELD_MAX + 90;
+/** Each once, strongest first. */
+function* icpOutOf(p: RadarProfile, raw: RawSignal[], nowMs: number): Generator<IcpOut> {
+  if (icpIsEmpty(p.icp) || !p.fn) return;
+  const anyP: RadarProfile = { ...p, icp: null, any: true };
+  const weekMs = nowMs - 7 * DAY;
+  const seen = new Set<string>();
+  for (const x of signalsFor(raw.filter((y) => y.atMs >= weekMs && !inIcp(p.icp, y.co)), anyP, { nowMs })) {
+    if (seen.size >= ICP_OUT_KEEP) return;
+    if (x.band !== "High" || seen.has(x.companyId)) continue;
+    seen.add(x.companyId);
+    yield { c: x.companyId, at: x.at, band: bandOf(x.score), line: icpMisses(p.icp!, x.co).join(", ") };
+  }
 }
 
 /* ---------- the morning run ---------- */
