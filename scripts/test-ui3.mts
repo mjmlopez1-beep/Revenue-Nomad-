@@ -385,7 +385,7 @@ async function main() {
     const rt = await import("../lib/radar/types");
     const cm = await import("../app/post/crystal/crystalModel");
     // The messaging audit (2026-12-06, item 4): the one scale is "Likely: High / Medium / Low".
-    check("P2.5 the legend, word for word", rt.STRENGTH_LEGEND === "Likely: High, soon. Medium, signs adding up. Low, one sign so far." && read("app/post/ui3/Crystal.tsx").includes("{STRENGTH_LEGEND}</p>"));
+    check("P2.5 the legend, word for word", rt.STRENGTH_LEGEND === "Likely: High, soon. Medium, signs adding up. Low, one sign so far." && read("app/post/ui3/Crystal.tsx").includes("{STRENGTH_LEGEND}</span>"));
     check("P2.5 one scale: High, Medium, Low, said \"Likely: High\"", rt.STRENGTH_WORD.High === "High" && rt.STRENGTH_WORD.Medium === "Medium" && rt.STRENGTH_WORD.Low === "Low" && rt.likelyWord("Medium") === "Likely: Medium" && cm.strengthOf({ band: "Medium", sigs: [] }, "2026-12-02").word === "Medium");
     check("P2.5 the chip and the old table say the one scale, never likelihood", /\{LIKELIHOOD_WORD\[band\]\}/.test(read("app/ui/system.tsx")) && !/\$\{band\} likelihood/.test(read("app/ui/system.tsx")) && /You get an email when a High or Medium company moves\./.test(read("app/post/crystal/CrystalBall.tsx")) && !/Hiring odds/.test(read("app/post/network/Ways.tsx")));
     check("P2.5 emails too: no 'likelihood', the scale's word", !/likelihood</.test(read("lib/radar/format.ts")) && /likelyWord\(c\.band\)/.test(read("lib/radar/format.ts")));

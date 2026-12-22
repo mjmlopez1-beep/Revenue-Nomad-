@@ -73,19 +73,19 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
   const sd = src("app/post/seatsPage/SeatsData.tsx");
   check("1. All seats: the member's own seat opens its seat view, any other its company", /r\.yours[\s\S]{0,80}openSeatView\(c\.openSeats/.test(sd) || /openSeatView\(c\.openSeats/.test(sd));
   check("1. the company record's seats: your seat has Edit your seat", /openSeatView\(ui\.openSeats, e\.id\)/.test(src("app/post/company/sections/Seats.tsx")));
-  check("1. the company page's seats: your seat has Edit seat", /openSeatView\(/.test(src("app/post/ui3/CompanyPeople.tsx")) && /data-edit-seat/.test(src("app/post/ui3/CompanyPeople.tsx")));
+  check("1. the company page's seats: See the seats in full opens the seats, where your seat has Edit your seat", /<SeatsSection/.test(src("app/post/ui3/company/People.tsx")) || /<SeatsSection/.test(src("app/post/ui3/Company.tsx")));
   const se = src("app/post/seatsPage/SeatEditor.tsx");
   const seKeys = src("app/post/seatsPage/seatEdit.ts");
   for (const k of ["role", "function", "type", "status", "start", "end", "hours", "rate", "reason"]) check(`1. the seat editor lists ${k}`, new RegExp(`key: "${k}"`).test(seKeys) && /EDIT_FIELDS\.map/.test(se));
   check("1. the seat editor removes a seat with the existing notMine, behind a confirm", /type: "notMine"/.test(se) && /data-seat-remove/.test(se) && /setConfirm\("remove"\)/.test(se));
   const company = src("app/post/ui3/Company.tsx");
-  check("1. Key facts sit right under the company header, not on a locked company", /<\/header>[\s\S]{0,400}\{!tileLocked && <KeyFacts /.test(company));
-  const kf = src("app/post/ui3/KeyFacts.tsx");
-  check("1. Key facts: industry, size, revenue and HQ first", /\["industry", "employees", "revenue", "hq"/.test(kf));
-  check("1. Key facts: a fact in review shows its value with Verify", /cell\.review && <ReviewMark/.test(kf));
+  check("1. Company facts are on the page once, and a locked company's are never taps", (company.match(/<Facts /g) ?? []).length === 1 && /v !== null && !hidden \? \(/.test(src("app/post/ui3/company/Cards.tsx")));
+  const kf = src("app/post/ui3/company/Cards.tsx");
+  check("1. Key facts: industry, size, revenue and HQ first", /\["industry", "hq", "employees", "revenue"/.test(kf));
+  check("1. Key facts: a fact in review shows its value with Verify", /cell\.review \? <ReviewMark/.test(kf));
   const ui = src("app/post/ui.tsx");
   check("1. no fact cell says Under review with no value beside it", !/>\s*Under review\s*<\/span>\s*\)\s*;\s*\n\s*\}\s*\n\s*\}\s*\n\}/.test(ui) && /data-review="hidden"/.test(ui));
-  for (const f of ["app/post/CoLink.tsx", "app/post/seatsPage/SeatEditor.tsx", "app/post/seatsPage/seatEdit.ts", "app/post/ui3/KeyFacts.tsx"]) check(`1. no em dash in ${f}`, !src(f).includes("—"));
+  for (const f of ["app/post/CoLink.tsx", "app/post/seatsPage/SeatEditor.tsx", "app/post/seatsPage/seatEdit.ts", "app/post/ui3/company/Cards.tsx"]) check(`1. no em dash in ${f}`, !src(f).includes("—"));
   // The editor's buttons are 2 to 4 words.
   const SeatEd = await import("../app/post/seatsPage/seatEdit.ts").catch((e) => (console.log(String(e)), null));
   if (SeatEd) {
@@ -303,7 +303,7 @@ else {
           await top.click();
           await p.waitForTimeout(1200);
           const url = new URL(p.url());
-          check(`3. ${w}: tapping it opens that company's page`, url.searchParams.get("c") === co || (await p.locator(`[data-key-facts], .cv-h`).count()) > 0, url.search);
+          check(`3. ${w}: tapping it opens that company's page`, url.searchParams.get("c") === co || (await p.locator(`[data-co-facts], .cv-h`).count()) > 0, url.search);
         } else check(`3. ${w}: Lookalikes opens from Companies`, false);
         check(`3. ${w}: no page errors on Lookalikes`, errors.length === 0, errors);
         await ctx.close();
@@ -354,16 +354,12 @@ else {
       if (verifyCo) {
         const { p, ctx, errors } = await page(w);
         await p.goto(`${BASE}/?c=${encodeURIComponent(verifyCo)}`, { waitUntil: "networkidle" });
-        const kf = p.locator("[data-key-facts]").first();
+        const kf = p.locator("[data-co-facts]").first();
         await kf.waitFor({ timeout: 15_000 }).catch(() => {});
         check(`3. ${w}: the company page has Key facts`, (await kf.count()) > 0);
-        const order = await p.evaluate(() => {
-          const k = document.querySelector("[data-key-facts]");
-          const all = document.getElementById("co-record-h");
-          return !!k && !!all && !!(k.compareDocumentPosition(all) & Node.DOCUMENT_POSITION_FOLLOWING);
-        });
-        check(`3. ${w}: Key facts come before Everything on file`, order);
-        const ind = kf.locator('[data-key-fact="industry"]');
+        const order = await p.evaluate(() => [...document.querySelectorAll("[data-co-fact]")].map((x) => x.getAttribute("data-co-fact")));
+        check(`3. ${w}: each fact once, the industry first`, order[0] === "industry" && new Set(order).size === order.length, order);
+        const ind = kf.locator('[data-co-fact="industry"]');
         const text = ((await ind.textContent().catch(() => "")) ?? "").replace(/\s+/g, " ");
         check(`3. ${w}: the reported industry shows its value with Verify, never Under review alone`, !!verifyV && text.includes(verifyV) && /Verify/.test(text) && !/Under review/.test(text), { text, verifyV });
         await kf.scrollIntoViewIfNeeded().catch(() => {});
@@ -376,9 +372,9 @@ else {
         if (w === 1280) {
           const before = (await api(PRO)).json?.me?.credits;
           await ind.locator('[data-review="verify"]').click();
-          await p.locator('[data-key-fact="industry"] [data-review="verified"]').waitFor({ timeout: 10_000 }).catch(() => {});
+          await p.locator('[data-co-fact="industry"] [data-review="verified"]').waitFor({ timeout: 10_000 }).catch(() => {});
           const after = (await api(PRO)).json?.me?.credits;
-          check("3. Verify confirms it and earns 1 credit", (await p.locator('[data-key-fact="industry"] [data-review="verified"]').count()) > 0 && after === before + 1, { before, after });
+          check("3. Verify confirms it and earns 1 credit", (await p.locator('[data-co-fact="industry"] [data-review="verified"]').count()) > 0 && after === before + 1, { before, after });
         }
         check(`3. ${w}: no page errors on the company page`, errors.length === 0, errors);
         await ctx.close();

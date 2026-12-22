@@ -710,8 +710,8 @@ function SignalKey({ groups }: { groups: TuneGroup[] }) {
         <Ic n="info" />
         What the signals mean
       </summary>
-      <p className="m-small cbs-key-l">{STRENGTH_LEGEND}</p>
       <div className="cbs-key-b">
+        <span className="cbs-key-l">{STRENGTH_LEGEND}</span>
         <ul>
           {STRENGTHS.map((w: StrengthWord) => (
             <li key={w}>

@@ -65,7 +65,7 @@ export function PeopleCard({ i, name, record, routes, all, seats, fn, focus, onA
   const knowsNobody = !hidden && !rows.some((r) => r.kind === "via" || r.x?.k);
   return (
     <section className="m-panel cop-card" id={sectionId("people")} aria-labelledby="co-people-h" data-co-people={rows.length}>
-      <p className="cop-tab">People</p>
+      <p className="m-eyebrow cop-tab">People</p>
       <h2 className="cop-h2" id="co-people-h">
         {peopleHead(rows.length, name, hidden)}
       </h2>

@@ -121,4 +121,7 @@
    sat under the footer, and the page had a second scrollbar that moved it 8px. */
 @media (min-width: 861px) {
   .tp-app.ui3.tp-desktop .wb { height: calc(100vh - 64px); height: calc(100dvh - 64px); }
+  /* Under the views or the way back (ViewBar.tsx: 60px with views, 52px with the way back), it fills what is left. */
+  .tp-app.ui3.tp-desktop main:has(> .u3-views) .wb { height: calc(100vh - 116px); height: calc(100dvh - 116px); }
+  .tp-app.ui3.tp-desktop main:has(> .u3-views .u3-view) .wb { height: calc(100vh - 124px); height: calc(100dvh - 124px); }
 }

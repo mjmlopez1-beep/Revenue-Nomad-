@@ -239,12 +239,12 @@ html body:has(.tp-app.ui3) .tp-sheet-wrap:has(.ms-over) { z-index: 130 !importan
 .ui3 .u3-more-grid .u3-pill.u3-soon-tag { background: #7c3aed; color: #fff; font-weight: 700; }
 
 /* The top of a page inside one of the menu's places (ViewBar.tsx): its views side by side, or the way back. */
-.ui3 .u3-views { padding: 8px 0 4px; }
-.ui3 .u3-views-l { display: inline-flex; gap: 4px; max-width: 100%; padding: 4px; border-radius: 12px; background: var(--m-bone); overflow-x: auto; }
-.ui3 .u3-view { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 16px; border-radius: 9px; color: var(--m-muted); font-size: var(--m-fs-14); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.ui3 .u3-views { padding: 4px 0; }
+.ui3 .u3-views-l { display: inline-flex; gap: 4px; max-width: 100%; padding: 4px; border-radius: 16px; background: var(--m-bone); overflow-x: auto; }
+.ui3 .u3-view { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 12px; color: var(--m-muted); font-size: var(--m-fs-14); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .ui3 .u3-view:hover { color: var(--m-ink); }
 .ui3 .u3-view[aria-current="page"] { background: var(--m-panel); color: var(--m-ink); box-shadow: var(--m-sh-1); }
-.ui3 .u3-views-back { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; color: var(--m-muted); font-size: var(--m-fs-14); font-weight: 600; text-decoration: none; }
+.ui3 .u3-views-back { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--m-muted); font-size: var(--m-fs-14); font-weight: 600; text-decoration: none; }
 .ui3 .u3-views-back:hover { color: var(--m-ink); }
 .ui3 .u3-views-back svg { width: 16px; height: 16px; }
-@media (max-width: 760px) { .ui3 .u3-view { min-height: 44px; padding: 0 14px; } }
+@media (max-width: 760px) { .ui3 .u3-view { padding: 0 14px; } }

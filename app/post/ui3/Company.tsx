@@ -199,7 +199,7 @@ function OnePage({ i, crystal, focus }: { i: CoInfo; crystal: boolean; focus: st
   const env = useMemo(() => recordEnv(i, { touch, phone, contact: c.view.contact ?? null }), [i, touch, phone, c.view.contact]);
   /** A move that needs the company open says so at that moment, then goes up to its button. */
   const onLocked = () => (toast("Open the company first. Then its people and links show."), toUnlockButton());
-  const share = useShareCompany(id);
+  const shareLink = useShareCompany(id);
   const canPropose = !locked && (!me.plan || me.plan.canClose) && !proposalsSoonNow();
   // Why to refer it, or to bring someone in, when its open roles say so (company/referOffer.ts): the reason sits under the item.
   const offer = referOfferFor({
@@ -221,7 +221,7 @@ function OnePage({ i, crystal, focus }: { i: CoInfo; crystal: boolean; focus: st
     ...(canPropose ? [{ icon: "doc" as const, label: "Write a proposal", onClick: () => proposalFor(ui, id) }] : []),
     ...(!locked ? [{ icon: "layers" as const, label: "Find companies like it", onClick: () => (setLikeSeed(id), openLookalikes(c)) }, { icon: "plus" as const, label: "Add what you know", onClick: () => ui.openAdd({ companyId: id }) }] : []),
     { icon: i.c.following ? "check" : "bell", label: i.c.following ? "Stop watching" : "Watch it", sub: i.c.following ? undefined : "Merlin tells you when it moves", onClick: () => void acts.follow(id, !i.c.following) },
-    { icon: "link", label: "Copy link", sub: "It describes the company, never names it", disabled: share.busy, onClick: () => void share.share() },
+    { icon: "link", label: "Copy link", sub: "It describes the company, never names it", disabled: shareLink.busy, onClick: () => void shareLink.share() },
   ];
 
   const site = (() => {

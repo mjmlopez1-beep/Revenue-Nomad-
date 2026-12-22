@@ -302,7 +302,7 @@ export function SettingsPage() {
                     <Ico d={DOOR_ICON[d.page]} on={false} />
                     <span className="st-two">
                       <span className="st-sec-n">{d.name}</span>
-                      <span className="st-sec-s">{d.sub}</span>
+                      <span className="st-sec-s">{d.page === "billing" ? planLine(me.plan) ?? d.sub : d.sub}</span>
                     </span>
                     <IconChevron dir="right" size={14} />
                   </a>
