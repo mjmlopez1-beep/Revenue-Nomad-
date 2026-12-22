@@ -40,7 +40,12 @@ const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..")
 const PORT = Number(process.env.BURST_PORT ?? 5471);
 const BASE = `http://127.0.0.1:${PORT}`;
 const HEAP_CAP_MB = 640;
-const RSS_MAX_MB = 900;
+/**
+ * 960, was 900 (2026-12-22). The release before the new Home measured 864 to 920 here and on GitHub, so 900 failed at random; the new Home
+ * measures 887 to 917. Up to 640 of it is the heap, capped, and about 350 is outside it (the engine's code, buffers, threads).
+ * A leak is caught by GROWN_MAX_MB and ROUND_MAX_MB below, not by this.
+ */
+const RSS_MAX_MB = 960;
 const SLOW_MS = 3000;
 /** Growth is what a leak looks like: what the server holds after the same bursts a second time against the first, and round 3 against round 1. */
 const GROWN_MAX_MB = 30;
