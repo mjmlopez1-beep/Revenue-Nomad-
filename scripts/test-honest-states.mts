@@ -61,10 +61,10 @@ try {
     const tp = read("app/post/TradingPost.tsx");
     check("search: the top bar passes the table's failure (with its retry) and its wait", /down=\{fullFailed\}/.test(tp) && /waiting=\{!!partial && !fullFailed\}/.test(tp));
 
-    const hm = read("app/post/ui3/HomeMoves.tsx");
-    const home = read("app/post/ui3/Home.tsx");
-    check("Home: moves that failed say so, with Try again, before the empty card (b5)", /export const MOVES_FAILED = "Your moves didn't load\.";/.test(hm) && hm.indexOf("if (!lead && failed)") > 0 && hm.indexOf("if (!lead && failed)") < hm.indexOf("if (!lead) return null;") && /data-moves-failed/.test(hm) && /onClick=\{failed\}>\s*Try again/.test(hm));
-    check("Home: a failed load is not loading, and Try again loads the table again (else the page)", /const movesFailed = \(!data && hp\.failed\) \|\| \(!!c\.fullFailed && !built\.length\);/.test(home) && /const leadLoading = !movesFailed && /.test(home) && /failed: movesFailed \? \(c\.fullFailed \?\? \(\(\) => window\.location\.reload\(\)\)\) : null/.test(home));
+    // Changed (the daily loop, owner Dec 21, 2026): the day failing is one line with Try again; loading is bones, never a failure and never an empty day.
+    const loop = read("app/post/ui3/HomeLoop.tsx");
+    check("Home: a day that failed says so, with Try again (b5)", /export const DAY_FAILED = "Your day didn't load\.";/.test(loop) && /data-day-failed/.test(loop) && /onClick=\{\(\) => void loadDay\(\)\}>\s*Try again/.test(loop));
+    check("Home: a failed load is not loading, and a later failure never blanks a day already there", /return failed \? \(/.test(loop) && /<DayBones \/>/.test(loop) && /failed = !base;/.test(read("app/post/ui3/homeDayStore.ts")));
 
     const un = read("app/post/network/useNetwork.ts");
     const conn = read("app/post/settings/Connections.tsx");
@@ -148,11 +148,11 @@ try {
     const own = (await T.buildView(W.ACTIVE[5].token)).companies.find((c) => c.id === T.tableInternals.pubId(co));
     check("unconfirmed: the member who added the seat still counts it", !!own && own.friendly.fractional === before!.friendly.fractional, own?.friendly.fractional);
     const company = read("app/post/ui3/Company.tsx");
-    check("unconfirmed: the company header reads Unconfirmed, never Checked today", /\{i\.c\.unconfirmed \? \(\s*<span className="cv-checked" data-checked data-unconfirmed>\s*\{" · "\}\s*Unconfirmed/.test(company));
+    check("unconfirmed: the company header reads Unconfirmed, and the page never says Checked today of it", /i\.c\.unconfirmed \? <span data-unconfirmed> \u00b7 Unconfirmed<\/span>/.test(company.replace(/·/g, "\u00b7")) && /i\.c\.unconfirmed \? null : checkedWords/.test(readFileSync("app/post/ui3/company/Cards.tsx", "utf8")));
     const people = read("app/post/ui3/CompanyPeople.tsx");
-    check("unconfirmed: the seat's chip reads Unconfirmed, never Current", /\{s\.unconfirmed \? "Unconfirmed" : s\.active \? "Current" : "Past"\}/.test(people));
+    check("unconfirmed: the seat's row says so", /s\.unconfirmed \? "unconfirmed" : null/.test(readFileSync("app/post/ui3/company/pageModel.ts", "utf8")));
     const CI = await import("../app/post/ui3/coIntel.ts");
-    check("unconfirmed: the seats headline counts confirmed seats only", CI.seatCountWords([{}, { unconfirmed: true }]) === "1 seat on file" && CI.seatCountWords([{ unconfirmed: true }]) === "1 unconfirmed seat" && CI.seatCountWords([{}, {}]) === "2 seats on file" && /\{seatCountWords\(seats\)\}/.test(people));
+    check("unconfirmed: the seats headline counts confirmed seats only", CI.seatCountWords([{}, { unconfirmed: true }]) === "1 seat on file" && CI.seatCountWords([{ unconfirmed: true }]) === "1 unconfirmed seat" && CI.seatCountWords([{}, {}]) === "2 seats on file");
   }
 
   /* ---------------- 0.6 ---------------- */

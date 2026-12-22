@@ -9,6 +9,7 @@
  */
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { parseOwn } from "./ownKeys";
 
 export interface VisitCounts {
   /** UTC day (YYYY-MM-DD) to the number of public page views that day. */
@@ -31,7 +32,7 @@ const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 /** What the file holds, cleaned: only days and whole counts. Empty when there is no file yet. */
 export async function readVisits(): Promise<VisitCounts> {
   try {
-    const raw = JSON.parse(await fs.readFile(visitsPath(), "utf8")) as { days?: Record<string, unknown> };
+    const raw = parseOwn(await fs.readFile(visitsPath(), "utf8")) as { days?: Record<string, unknown> };
     const days: Record<string, number> = {};
     for (const [k, v] of Object.entries(raw?.days ?? {})) if (DAY_RE.test(k) && Number.isInteger(v) && (v as number) > 0) days[k] = v as number;
     return { days };

@@ -102,10 +102,10 @@ writeFileSync(
       invites: [],
       // Ann and Fay are each linked with Bob and Cal. Nobody is linked with Dot, or (yet) with Quin.
       pairs: [
-        { a: "mem_ann", b: "mem_bob", at: ago(3 * DAY) },
-        { a: "mem_ann", b: "mem_cal", at: ago(30 * DAY) },
-        { a: "mem_fay", b: "mem_bob", at: ago(3 * DAY) },
-        { a: "mem_fay", b: "mem_cal", at: ago(30 * DAY) },
+        { a: "mem_ann", b: "mem_bob", at: ago(3 * DAY), files: true },
+        { a: "mem_ann", b: "mem_cal", at: ago(30 * DAY), files: true },
+        { a: "mem_fay", b: "mem_bob", at: ago(3 * DAY), files: true },
+        { a: "mem_fay", b: "mem_cal", at: ago(30 * DAY), files: true },
       ],
       noMail: [],
       offer: {},
@@ -196,7 +196,7 @@ async function main() {
     const before = await G.growMap("tok-mem_ann");
     const rank = (m: typeof before, id: string) => m!.cos.findIndex((c) => c.id === pub(id));
     // Quin and Ann find each other: a pair, as the mutual sweep keeps it.
-    await T.mutate((s) => void (s.grow!.pairs.push({ a: "mem_ann", b: "mem_quin", at: new Date(now()).toISOString() } as never)));
+    await T.mutate((s) => void (s.grow!.pairs.push({ a: "mem_ann", b: "mem_quin", at: new Date(now()).toISOString(), files: true } as never)));
     check("Quin linked: Quinward moves up to layer 2", (await layerAt("mem_ann", "c_quin")) === 2);
     const after = await G.growMap("tok-mem_ann");
     const q = after!.cos.find((c) => c.id === pub("c_quin"));

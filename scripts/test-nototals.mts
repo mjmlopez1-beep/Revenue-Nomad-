@@ -217,7 +217,8 @@ async function main() {
     );
     const tp = rd("app/post/TradingPost.tsx");
     check("the table's Hiring now tab and nav count wait on hiringScoped, Repeat hirers on chipCount", /!hiringScoped\(me\) \? null/.test(tp) && /waiting \|\| !hiringScoped\(me\) \? null/.test(tp) && /chipCount\(facets\.tabs\.repeat/.test(tp));
-    check("Home's lede names no hiring count without a function or an ideal client", /hiringN = hiringScoped\(me\)/.test(rd("app/post/ui3/Home.tsx")));
+    // Changed (the daily loop, owner Dec 21, 2026): Home counts nothing until there is a function or an ideal client: the day isn't ready, so no picks and no week's count.
+    check("Home names no count without a function or an ideal client", /const week = mv\.radar\.ready \? /.test(rd("lib/dayList.ts")) && /week: listed \? [^:]+: 0/.test(rd("lib/dayList.ts")) && /if \(!d\.ready\) return "Tell Merlin your function/.test(rd("lib/dayTypes.ts")) && /rv\.ready && /.test(rd("lib/movesView.ts")));
     const wb = rd("app/post/workbench/CompaniesWorkbench.tsx");
     check("the Companies views: presets narrow only, Hiring now scoped", /chipCount\(k, total, filtered\)/.test(wb) && /hiringScoped\(me\)/.test(wb));
     const sd = rd("app/post/seatsPage/SeatsData.tsx");

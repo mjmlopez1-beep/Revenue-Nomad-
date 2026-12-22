@@ -124,7 +124,8 @@ async function main() {
   check("10. one count for warm paths and one for people known, in the model", /export const warmTotal = /.test(model) && /export const knownCount = /.test(model));
   const home = src("app/post/ui3/Home.tsx");
   const shell = src("app/post/ui3/Shell.tsx");
-  check("10. Home reads them", /warmTotal\(warm\)/.test(home) && /knownCount\(known\)/.test(home));
+  // Changed (the daily loop, owner Dec 21, 2026): people known are counted on My Network only.
+  check("10. Home and My Network read them", /warmTotal\(warm\)/.test(home) && /knownCount\(k\.known\)/.test(src("app/post/ui3/Network.tsx")));
   // Changed (owner, 2026-12-11): My Network is part of Warm Paths, so the sidebar has no people count of its own; the people
   // count is on Warm Paths' strip (Network.tsx NetStrip, knownCount) and Home.
   check("10. the sidebar reads them (warm paths: the one layered number, rel21), and the people count is on Warm Paths' strip", /warmPathsTotal\(paths\.view\)/.test(shell) && !/network: \{ count:/.test(shell) && /people=\{peopleN\}/.test(src("app/post/ui3/Network.tsx")) && /const peopleN = knownCount\(k\.known\)/.test(src("app/post/ui3/Network.tsx")));
@@ -138,7 +139,7 @@ async function main() {
   const saves = app.filter((f) => /aria-label="Save for later"|>\s*Save for later\s*</.test(readFileSync(f, "utf8")));
   check("one verb: no second Save beside Add to pipeline", saves.length === 0, saves.map((f) => path.relative(process.cwd(), f)));
   const data = src("app/post/ui3/data.ts");
-  check("one verb: an add offers the next step (Draft a note)", /export function pipeAddedToast/.test(data) && /Next: draft a note\./.test(data) && /"Draft a note"/.test(data));
+  check("one verb: an add offers the next step (Write a note)", /export function pipeAddedToast/.test(data) && /Next: write to them\./.test(data) && /"Write a note"/.test(data));
   check("one verb: a company saved before shows in the pipeline tab (Saved folded in, nothing removed)", /r\.open \|\| \(r\.saved && !r\.own\)/.test(data + src("app/post/ui3/targetsModel.ts")));
   for (const f of ["Targets.tsx", "Lookalikes.tsx", "ActNow.tsx", "Company.tsx"]) {
     const p = path.join("app/post/ui3", f);
@@ -148,7 +149,7 @@ async function main() {
     } catch {
       continue;
     }
-    check(`one verb: ${f} offers the next step after an add`, /pipeAddedToast\(/.test(t));
+    check(`one verb: ${f} offers the next step after an add`, f === "Company.tsx" ? /The card itself moves on to the next step/.test(src("app/post/ui3/company/Top.tsx")) : /pipeAddedToast\(/.test(t));
   }
 
   /* ---------- 22: the plan table lists what ships ---------- */

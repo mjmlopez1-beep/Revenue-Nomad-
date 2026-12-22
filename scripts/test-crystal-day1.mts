@@ -155,7 +155,7 @@ async function main() {
   console.log("\nOpen roles count, first");
   check("each row is a posted role, High", (v1?.rows ?? []).every((r) => r.kinds.includes("role") && r.band === "High"), v1?.rows.map((r) => [r.kinds, r.band]));
   const cs = src("app/post/ui3/Crystal.tsx");
-  check("the page lists open roles (no longer stripped to Hiring now), so What Merlin watches counts them", !/predicted\(view\?\.rows/.test(cs) && /const feed = useMemo\(\(\) => leadWithMoves\(view\?\.rows \?\? \[\], /.test(cs));
+  check("the page lists open roles (no longer stripped to Hiring now), so What Merlin watches counts them", !/predicted\(view\?\.rows/.test(cs) && /const feed = useMemo\(\(\) => view\?\.rows \?\? \[\], \[view\]\)/.test(cs));
   check("a company with an open role counts under Role posted, first", /group: row\.kinds\.includes\("role"\) \? "role"/.test(cs));
   const TU = await import("../lib/radar/tune");
   check("Role posted is the first kind Merlin watches", TU.TUNE_GROUPS[0].key === "role");

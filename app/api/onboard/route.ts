@@ -3,6 +3,7 @@ import { guarded } from "@/lib/apiGuard";
 import { limited } from "@/lib/rateLimit";
 import { memberForToken } from "@/lib/table";
 import { AuditProblem, auditAiState, extractRoles } from "@/lib/onboardAudit";
+import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +47,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (text.length > MAX_BODY) return err("That file has too much text to read at once. Try a shorter one.", 413);
   let b: Record<string, unknown>;
   try {
-    b = JSON.parse(text);
+    b = parseOwn(text);
   } catch {
     return err("That didn't go through. Refresh the page and try again.");
   }

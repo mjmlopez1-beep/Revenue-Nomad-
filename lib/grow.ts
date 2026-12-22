@@ -51,6 +51,7 @@ import {
   MAP_FACES, MAP_FACE_POOL, MAP_FRESH_DAYS, MAP_TARGET_CHIPS, buildMap, mapRotate, mapWindow, capGive, mapCardWords, capRoom, capTake, cleanEmail, closeDue, expOf, favorWords, fnWords, growOf, initialsOf, inviteReason, inviteStage, knownReason, knownWords, lockedAbout, madeToday, mapBellLine, memberGate, remindDue, sentToday, tileWords,
   type CapKind, type FindSource, type GateStop, type GrowMap, type GrowState, type InviteReason, type KnownSide, type MailInvite, type MapCoIn, type MapFrIn, type MapNudge,
   withJoinEmail, connectSends,
+  pairsOf,
 } from "./growCore";
 
 const DAY = 86_400_000;
@@ -388,6 +389,14 @@ function stampOf(s: State, id: string): string {
   const parts = [networkOn() ? net?.con?.at ?? "" : "", networkOn() ? net?.cal?.at ?? "" : "", paths?.linkedin?.at ?? "", paths?.csv?.at ?? ""];
   return parts.some(Boolean) ? parts.join("|") : "";
 }
+
+/** The member's uploaded files now, for the sweep: a Google sync never changes it. In stampOf's shape, which State.grow.swept has always held. */
+function filesStampOf(s: State, id: string): string {
+  const own = stampOf(s, id).split("|").slice(2);
+  return own.some(Boolean) ? ["", "", ...own].join("|") : "";
+}
+/** The files' part of a kept stamp. */
+const filesPart = (stamp: string | undefined) => (stamp ? stamp.split("|").slice(2).join("|") : "").replace(/^\|$/, "");
 
 const candId = (memberId: string, key: string) => createHash("sha256").update(`rn-grow-cand:${memberId}:${key}`).digest("base64url").slice(0, 16);
 
@@ -827,12 +836,12 @@ export async function stopMail(id: string): Promise<boolean> {
 
 /* ---------- Flow 2: you already know each other ---------- */
 
-/** Members in this member's own contacts or connections (Google, LinkedIn file, contacts file), never from messages alone. */
+/** Members in the files this member uploaded (LinkedIn connections, contacts), and nowhere else: another member learns from it. */
 async function membersInContacts(seed: Seed, s: State, m: Member, nowMs: number): Promise<Set<string>> {
-  const { contactsOf } = await import("./paths");
+  const { contactsReady } = await import("./paths");
   const out = new Set<string>();
   try {
-    for (const c of contactsOf(seed, s, m, nowMs).contacts) if (c.member && c.member !== m.id && c.src.some((x) => x !== "messages")) out.add(c.member);
+    for (const c of (await contactsReady(seed, s, m, nowMs, { google: false, messages: false })).contacts) if (c.member && c.member !== m.id) out.add(c.member);
   } catch {
     /* unreadable: nobody */
   }
@@ -848,12 +857,12 @@ function sideOf(seed: Seed, s: State, id: string, viewer: string): KnownSide {
   const prof = s.profiles[id] ?? {};
   const fn = prof.function ?? functionOf(prof.title || idx.byId.get(id)?.title);
   const seats = [...seatCosOf(seed, s, id)].map((co) => ({ id: co, name: T.identityHidden(g, s, idx, tracks, v, co) && !seatCosOf(seed, s, viewer).has(co) ? null : g.companies.get(co)?.name ?? null }));
-  const targets = [...new Set([...(s.pipeline?.[id]?.entries ?? []).map((e) => e.companyId), ...(s.follows?.[id] ?? [])])];
+  const targets = [...new Set([...(s.pipeline?.[id]?.entries ?? []).filter((e) => e.source !== "gmail").map((e) => e.companyId), ...(s.follows?.[id] ?? [])])];
   return { first: T.memberNameById(seed, s, id, viewer).split(" ")[0] || "They", fn: fn && fn !== "Other" ? fn : null, seats, industries: prof.icp?.industries ?? [], targets };
 }
 
 /**
- * The sweep for one member whose sources changed: every member in their contacts who has them in
+ * The sweep for one member whose files changed: every member in their files who has them in
  * theirs too is a pair (kept for the map); a pair that is no longer mutual is dropped. A new pair is
  * told, both ways, only when both sides have a real reason and only when `tell` (a fresh join or new
  * contacts, never the first look at old ones). One-way: nothing kept, nothing said.
@@ -870,7 +879,7 @@ export async function sweepMember(memberId: string, tell: boolean, base: string,
     if (!them || !pairOk(seed, s, memberId, other)) continue;
     if ((await membersInContacts(seed, s, them, nowMs)).has(memberId)) mutual.push(other);
   }
-  const stamp = stampOf(s, memberId);
+  const stamp = filesStampOf(s, memberId);
   const told = await T.mutate((d, sd) => {
     const g = growOf(d);
     g.swept[memberId] = stamp;
@@ -881,6 +890,7 @@ export async function sweepMember(memberId: string, tell: boolean, base: string,
     for (const other of mutual) {
       let p = g.pairs.find((x) => (x.a === memberId && x.b === other) || (x.b === memberId && x.a === other));
       if (!p) g.pairs.push((p = { a: memberId, b: other, at: now }));
+      p.files = true;
       if (p.told || !tell) continue;
       const r1 = knownReason(sideOf(sd, d, memberId, memberId), sideOf(sd, d, other, memberId));
       const r2 = knownReason(sideOf(sd, d, other, other), sideOf(sd, d, memberId, other));
@@ -1275,22 +1285,35 @@ export async function growTick(nowMs = Date.now(), origin?: string): Promise<{ j
         if (await deliver({ inv: x.inv.id, to: x.inv.email!, mail, stop })) out.sent++;
       }
     }
-    // The mutual sweep, at most every 5 minutes: members whose sources changed since the last look.
+    // The mutual sweep, at most every 5 minutes: members whose files changed since the last look.
     if (nowMs - lastSweep >= 5 * 60_000) {
       lastSweep = nowMs;
       const s1 = await loadState();
       const seed1 = await loadSeed();
       const g = s1.grow;
-      const ids = new Set<string>([...Object.keys((s1 as { network?: object }).network ?? {}), ...Object.keys((s1 as { paths?: object }).paths ?? {})]);
+      // Pairs kept before pairs were made from files alone: looked at once, quietly, and counted in one log line.
+      const old = (g?.pairs ?? []).filter((p) => !p.files);
+      const check = new Set(old.flatMap((p) => [p.a, p.b]));
+      const ids = new Set<string>([...Object.keys((s1 as { paths?: object }).paths ?? {}), ...(g?.pairs ?? []).flatMap((p) => [p.a, p.b])]);
       for (const id of ids) {
-        const stamp = stampOf(s1, id);
-        if (!stamp || g?.swept[id] === stamp) continue;
+        const stamp = filesStampOf(s1, id);
+        const changed = filesPart(stamp) !== filesPart(g?.swept[id]);
+        if (!changed && !check.has(id)) continue;
         // Told only on a change (swept before), a fresh join, or contacts brought in lately: the first look at old contacts is kept quiet.
         if (isTest(seed1, s1, id)) continue;
         const joinedAt = s1.members.find((m) => m.id === id)?.at;
         const newest = Math.max(0, ...stamp.split("|").filter(Boolean).map((t) => Date.parse(t)).filter(Number.isFinite));
-        const tell = !!g?.swept[id] || (!!joinedAt && nowMs - Date.parse(joinedAt) < 30 * DAY) || nowMs - newest < 2 * DAY;
+        const tell = changed && !!stamp && (!!g?.swept[id] || (!!joinedAt && nowMs - Date.parse(joinedAt) < 30 * DAY) || nowMs - newest < 2 * DAY);
         out.told += await sweepMember(id, tell, base, nowMs);
+      }
+      if (old.length) {
+        const left = await T.mutate((d) => {
+          const gg = growOf(d);
+          gg.pairs = gg.pairs.filter((p) => p.files);
+          return new Set(gg.pairs.map((p) => `${p.a}|${p.b}`));
+        });
+        const gone = old.filter((p) => !left.has(`${p.a}|${p.b}`));
+        console.log(`grow: ${old.length} earlier pairs checked, ${old.length - gone.length} kept, ${gone.length} dropped (${gone.filter((p) => p.told).length} of those were told)`);
       }
     }
     // Day 3's "Build your first pod" email (lib/day1.ts podNudge), once per member, hourly at most.
@@ -1324,7 +1347,7 @@ export async function mapBells(nowMs = Date.now()): Promise<number> {
   const idx = T.memberIndex(seed, s);
   // Only members who know someone: the rest have no layer 2 to change.
   const who = new Set<string>();
-  for (const p of s.grow?.pairs ?? []) (who.add(p.a), who.add(p.b));
+  for (const p of pairsOf(s.grow)) (who.add(p.a), who.add(p.b));
   for (const i of s.grow?.invites ?? []) if (i.joined) who.add(i.by);
   for (const i of s.peers?.invites ?? []) if (i.joined) who.add(i.by);
   for (const m of s.members) if (m.referredBy) who.add(m.referredBy);

@@ -102,7 +102,7 @@ export function GatePanel({ gate, companyId, onDone }: { gate: Gate; companyId: 
 }
 
 export function NoteSheet({
-  m, row, me, onClose, onSent, onClaude, facts: given, sentLabel = "Mark as sent", onUsed, intro, sendAs, hideWarmth, personKey = null,
+  m, row, me, onClose, onSent, onClaude, facts: given, sentLabel = "Mark as sent", onUsed, asks = false, intro, sendAs, hideWarmth, personKey = null,
 }: {
   m: Move;
   row: RadarRow;

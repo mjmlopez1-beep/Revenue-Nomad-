@@ -23,6 +23,7 @@
 import { fetchWithTimeout } from "../../crawler/fetch";
 import { cleanCompany, plain, squeeze } from "../clean";
 import type { ScanRawJob, ScanSource } from "../collect";
+import { parseOwn } from "../../ownKeys";
 
 export type AtsKind = "greenhouse" | "lever" | "ashby" | "workable" | "smartrecruiters" | "recruitee" | "personio" | "breezy" | "teamtailor";
 export const ATS_KINDS: AtsKind[] = ["greenhouse", "lever", "ashby", "workable", "smartrecruiters", "recruitee", "personio", "breezy", "teamtailor"];
@@ -98,7 +99,7 @@ export async function pool<T, R>(items: T[], n: number, work: (x: T) => Promise<
 
 const json = (text: string): unknown => {
   try {
-    return JSON.parse(text);
+    return parseOwn(text);
   } catch {
     return null;
   }

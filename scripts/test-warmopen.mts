@@ -92,7 +92,7 @@ const state = {
   connector: { alerts: {}, grants: [] },
   conversations: [],
   // Jordan and Rita have each other in their contacts (the sweep's pair); Jordan and Hugo too, but Hugo keeps out of view.
-  grow: { cap: {}, invites: [], pairs: [{ a: "mem_jo", b: "mem_rita", at: ago(5) }, { a: "mem_hugo", b: "mem_jo", at: ago(5) }], noMail: [], offer: {}, swept: {}, mapSeen: {} },
+  grow: { cap: {}, invites: [], pairs: [{ a: "mem_jo", b: "mem_rita", at: ago(5), files: true }, { a: "mem_hugo", b: "mem_jo", at: ago(5), files: true }], noMail: [], offer: {}, swept: {}, mapSeen: {} },
   // Jordan referred Redwood (open to them) to Nell, who hasn't answered: one-sided.
   peers: { passes: [{ id: "ps_1", by: "mem_jo", to: "mem_nell", companyId: REDWOOD, from: "record", note: "", at: ago(2), status: "new" }], teams: [], invites: [], circles: [], mutes: {}, seen: {} },
   billing: {
@@ -315,7 +315,7 @@ async function main() {
   check("the connect prompts say it (the picker and the panel)", /WARM_OPENS\.line/.test(src("app/post/ui3/ImportPicker.tsx")) && /src === "google" \? WARM_OPENS\.google : WARM_OPENS\.file/.test(src("app/post/network/ConnectPanel.tsx")));
   // Day 1's invite screen (owner, 2026-12-19: minimal text) says only the credit rule; the one-person invite still says it.
   check("the invite prompts say it", !/WARM_OPENS\.invite/.test(src("app/post/ui3/InviteKnown.tsx")) && /WARM_OPENS\.invite/.test(src("app/post/ui3/JourneyInvite.tsx")));
-  check("a company opened this way says why on its page", /!i\.c\.hidden && i\.c\.warm && \([\s\S]{0,120}WARM_OPEN_WORDS\[i\.c\.warm\]/.test(src("app/post/ui3/Company.tsx")));
+  check("a company opened this way says why on its page", /!hidden && i\.c\.warm \? \([\s\S]{0,120}WARM_OPEN_WORDS\[i\.c\.warm\]/.test(src("app/post/ui3/company/Cards.tsx")));
 }
 
 main()

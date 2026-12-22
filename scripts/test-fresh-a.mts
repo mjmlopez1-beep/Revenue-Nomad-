@@ -180,7 +180,7 @@ const fnFrom = (file: string, name: string) => {
   const fixed = { s: "value", v: "United States", fix: { mine: true, v: "Boston, MA" } };
   eq("a fix to the headquarters, on the Country row, names the headquarters", fixChip(fixed, "headquarters"), "Your headquarters fix, waiting");
   eq("on the fact itself, as before", fixChip(fixed), "Your fix, waiting");
-  check("the fit table passes the headquarters", /of=\{ICP_FACT\[tr\.key\] === "hq" \? "headquarters" : undefined\}/.test(read("app/post/ui3/Company.tsx")));
+  check("the headquarters is its own fact on the page, with its own fix", /k === "hq" \? "Headquarters"/.test(read("app/post/ui3/company/Cards.tsx")) && /<FactTap companyId=\{i\.c\.id\} field=\{k\}/.test(read("app/post/ui3/company/Cards.tsx")));
 
   const tg = read("app/post/ui3/Targets.tsx");
   check("Companies counts fit one way: the chip is the headline's fit", /\{ k: "fit", l: "Matches most of your ideal client", ic: "diamond", f: \(r\) => isGoodFit\(r\.fit\) \}/.test(tg) && !/High fit/.test(tg));
@@ -198,9 +198,9 @@ const fnFrom = (file: string, name: string) => {
   {
     const co = read("app/post/ui3/Company.tsx");
     const M3 = await import("../app/post/ui3/model");
-    check("the main button says what it does", M3.RECONNECT_SAY === "Write a catch-up note" && /role \? "Discuss opportunity" : RECONNECT_SAY/.test(co) && !/"Reconnect"/.test(co));
-    check("the Way in tile's line is a real button, the main button's own move", /<button type="button" className="m-link" data-way-go onClick=\{best\.between > 0 \? ask : openDraft\}>\s*\{best\.short\}/.test(co));
-    check("the Network tile's Connect your network is the real button (the picker opens here)", /<span className="m-small cv-cell-act">\s*<ConnectContacts className="m-link" \/>/.test(co) && !/: "Connect your network"\}<\/span>/.test(co));
+    check("the main button says what it does", M3.RECONNECT_SAY === "Write a note" && /button: nextStep\.label/.test(read("app/post/ui3/company/pageModel.ts")) && !/"Reconnect"/.test(co));
+    check("the way in is one button, the page's own", /act: "way", button: nextStep\.label/.test(read("app/post/ui3/company/pageModel.ts")) && !/data-way-go/.test(co));
+    check("with nobody known there, Connect your network is the real button (the picker opens here)", /knowsNobody \? <ConnectContacts className="cop-link" \/>/.test(read("app/post/ui3/company/People.tsx")));
   }
 
   const J = await import("../app/post/journey");

@@ -259,6 +259,15 @@ To use it, put the file somewhere you can fetch from (for example upload it to t
   shows `refusing` with the counts, then `POST` to it `{ "op": "confirm", "rows": <the count it names> }` as a signed-in admin.
   What Postgres held is kept aside for 30 days.
 
+- **Never restart or deploy between a restore and the mirror's answer.** Wait until `GET /api/admin/db-mirror` shows either
+  `refusing`, or `caughtUp: true` with nothing refused. If Postgres was down during the restore, wait for it to come back
+  first. On a release from before the lasting refusal (one without `lib/db/origin.ts`) this is a must, and `refusing` is not
+  enough: also check that Postgres has the row, `SELECT 1 FROM mirror_meta WHERE key = 'hold'`. Without it the next start takes
+  the backup for the real file and deletes from Postgres what the backup lacks. If the row is not there, do not restart: decide
+  now, by confirming or by restoring from Postgres (E). Later releases keep refusing over a restart, but waiting costs nothing.
+- **Leave `intel.origin.json` on the volume.** It says the state came from a backup, so a restart is refused too. Merlin
+  removes it by itself. What a start removed by mistake can be put back for 30 days (`--undo`, E).
+
 - **With `RN_DB_CLAIMS` naming `money`** (or `all`), Postgres still knows of payments the older file does not hold, and Stripe's
   events for them are answered "send it again" until an admin decides. With one web process running and the older copy being
   the one you want: `GET /api/admin/db-mirror` shows `claims.missing` (events and credits), then `POST` to it

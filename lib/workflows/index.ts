@@ -255,18 +255,17 @@ const listWords = (xs: string[]) => (xs.length <= 1 ? xs[0] ?? "" : `${xs.slice(
  * The events for each member's workflows from what the watch found, each line as that member sees
  * Merlin (lib/notify/events.ts says them the same): a company they haven't opened is described by
  * its industry and size, never named; Someone you know names nobody at a locked company, nor a
- * Californian, and a name from their Google account stays out of email and Slack (lineOut).
+ * Californian, and a move only their Google account knows of stays in the app (inApp).
  */
 export async function watchEvents(seed: Seed, s: State, found: WatchFound, nowMs: number, nowIso: string): Promise<WfEvent[]> {
   const who = workflowWatchers(s, seed);
   const isV2 = v2Of(s, emailsFrom(seed, s));
   if (!who.size) return [];
-  const [{ listCompanies }, { crystalCompanyIds, warmCrystal }, kv, { knownMoves, knownLine }, { personKey }, { functionFor }] = await Promise.all([
+  const [{ listCompanies }, { crystalCompanyIds, warmCrystal }, kv, { knownLine }, { functionFor }] = await Promise.all([
     import("../hireAlerts"),
     import("../radar"),
     import("../notify/knownView"),
     import("../notify/known"),
-    import("../paths/match"),
     import("../notify/index"),
   ]);
   const g = T.graph(seed, s);
@@ -323,15 +322,13 @@ export async function watchEvents(seed: Seed, s: State, found: WatchFound, nowMs
         out.push({ memberId, key: `fact:${T.pubId(companyId)}:${nowIso.slice(0, 16)}`, trigger: "fact", at: nowIso, companyId, line: `New at ${coWords(companyId)}: ${listWords([...f.says].slice(0, 3))}`, href: href(companyId), fn: null, ...w });
       }
     if (triggers.has("known") && found.leaders.length && kv.hasKnownSources(s, m.id)) {
-      for (const mv of knownMoves(kv.knownPeopleOf(s, m, g), found.leaders, personKey(m.name), kv.companyByName(g))) {
+      for (const mv of kv.movesToTell(s, m, g, found.leaders)) {
         const name = named(mv.leader.companyId);
         const locked = name ? null : kv.lockedWords(g, s, mv.leader.companyId);
         const line = knownLine(mv, name, locked);
-        // A name from the member's Google account stays on their own screens: email and Slack read "Someone you know".
-        const lineOut = mv.person.src === "google" ? knownLine({ ...mv, leader: { ...mv.leader, californian: true } }, name, locked) : undefined;
         // Who it is, for a reconnect note to them alone (Reconnect at the right time): named only where the line names them.
         const person = name && !mv.leader.californian && mv.person.name ? mv.person.name : null;
-        out.push({ memberId, key: `known:${mv.leader.key}`, trigger: "known", at: mv.leader.at, companyId: mv.leader.companyId, line, ...(lineOut ? { lineOut } : {}), href: href(mv.leader.companyId), fn: mv.leader.fn, ...where(mv.leader.companyId), ...(person ? { fields: { Person: person } } : {}) });
+        out.push({ memberId, key: `known:${mv.leader.key}`, trigger: "known", at: mv.leader.at, companyId: mv.leader.companyId, line, ...(mv.inApp ? { inApp: true as const } : {}), href: href(mv.leader.companyId), fn: mv.leader.fn, ...where(mv.leader.companyId), ...(person ? { fields: { Person: person } } : {}) });
       }
     }
   }

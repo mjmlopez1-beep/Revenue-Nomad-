@@ -517,7 +517,11 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     for (const f of preloadUi2()) void f().catch(() => {});
   };
   /** Every page change goes through here: with the new look an old page opens its new home (place.ts ui2PageOf), without it a new page its old one. */
-  const setPage = useCallback((p: Page) => setPageRaw(pageFor(p, ui2Ref.current)), []);
+  const setPage = useCallback((p: Page) => {
+    // Notifications is a section of Settings in the new look: the page opens at its switches, never at the top of the list.
+    if (p === "notifications" && ui2Ref.current) return openSettings((q) => setPageRaw(q), "notif");
+    setPageRaw(pageFor(p, ui2Ref.current));
+  }, []);
   // The member switched the look (the member menu): the page on screen moves to its home in the other look.
   useEffect(() => {
     setPageRaw((p) => pageFor(p, ui2));
@@ -2002,7 +2006,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const noun = recordType === "companies" ? ["company", "companies"] : recordType === "engagements" ? ["seat", "seats"] : ["person", "people"];
 
   // The tab's title says where the member is.
-  const docTitle = page !== "table" ? pageTitle(page, ui2, ui3) : recordOpen && drawerInfo ? recordTitle(drawerInfo.c) : ui2 ? (tab === "hiring" ? "Hiring now" : ui3 && recordType === "companies" ? UI3_LABEL.companies : UI2_TYPE_TITLE[recordType]) : TYPE_TITLE[recordType];
+  const docTitle = page !== "table" ? pageTitle(page, ui2, ui3) : recordOpen && drawerInfo ? recordTitle(drawerInfo.c) : ui2 ? (tab === "hiring" ? (ui3 ? UI3_LABEL.radar : "Hiring now") : ui3 && recordType === "companies" ? UI3_LABEL.companies : UI2_TYPE_TITLE[recordType]) : TYPE_TITLE[recordType];
   useEffect(() => {
     const want = `${docTitle} · Merlin`;
     document.title = want;
@@ -3367,7 +3371,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (onScreen === "table") {
       const v = views.find((x) => x.id === currentView);
       if (v) return v.name;
-      if (tab === "hiring") return "Hiring now";
+      if (tab === "hiring") return ui3 ? UI3_LABEL.hiring : "Hiring now";
       // The Seats page's second tab (seatsPage/SeatsPage.tsx): seats with an end in the last months.
       if (ui2 && recordType === "engagements" && eff.endedWithin > 0) return "Seats that ended lately";
       // The Companies workbench's view of the ideal client (its View menu's first item).
@@ -3742,8 +3746,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       ? "company"
       : onScreen === "today"
         ? "home"
-        : onScreen === "radar"
-          ? "crystal"
+        : onScreen === "radar" || (onScreen === "table" && tab === "hiring" && !!Companies2)
+          ? "crystal" // Hiring now is Crystal Ball's Role posted (owner, Dec 22, 2026): every old address of it opens there
           : (onScreen === "warm" || onScreen === "getin" || onScreen === "network")
               ? "warm"
               : onScreen === "table" && recordType === "companies" && tab !== "hiring" && !!Companies2
@@ -3872,6 +3876,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         {/* The pipeline is behind most pages: a failed read is said, never a calm page with the follow-ups gone. */}
         {ui3 && onScreen !== "pipeline" && <PipelineDown />}
 
+        {/* The views of the place this page is in (Companies, People and Seats), or the way back to it. */}
+        {ui3 && !RecordPage && !resultsShown && <Ui3Frame part="views" nav2={nav2} current={ui3Nav} onNav={navTo2} />}
         {/* A page that breaks while it draws stays inside the app: the sidebar and top bar keep working (PageBoundary.tsx). */}
         <PageBoundary resetKey={placeKey}>
         {soonKey ? (

@@ -38,6 +38,7 @@ export const contracts2On = () => /^(1|on|true)$/i.test(process.env.RN_CONTRACTS
 /** A Word (or other) file in the rebuilt flow: PDF only in v1 (lib/documents/whoSigns.ts, the app says the same). */
 export { PDF_ONLY } from "./whoSigns";
 import { PDF_ONLY } from "./whoSigns";
+import { freeId, ownOf } from "../ownKeys";
 const EMAIL_CC = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
 
 const newId = (p: string) => `${p}${randomBytes(9).toString("base64url")}`;
@@ -238,7 +239,7 @@ function cleanFields(raw: unknown, d: StoredDocument, signers: DocSigner[], ids:
     const page = Math.floor(Number(o.page));
     if (!kind || !signer || !Number.isInteger(page) || page < 0 || page >= d.pages.length) return [];
     let id = String(o.id ?? "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 24) || `f${i}${Date.now().toString(36)}`;
-    while (used.has(id)) id += "x";
+    while (used.has(id) || !freeId(id)) id += "x";
     used.add(id);
     const w = num(o.w, 0.01, 1);
     const h = num(o.h, 0.008, 1);
@@ -676,7 +677,7 @@ export async function docSign(token: unknown, a: DocSignArgs, who: Client, origi
     if (typeof a.hash !== "string" || !same(a.hash, f.d.sha256)) throw new ProposalProblem("This page is out of date. Reload it to read the document again before you sign.", 409);
     const values: Record<string, string> = {};
     for (const fl of f.d.fields.filter((x) => x.signer === f.x.id)) {
-      const v = raw[fl.id];
+      const v = ownOf(raw, fl.id);
       if (fl.kind === "text") {
         const t = cleanLine(v, DOC_LIMITS.text);
         if (fl.required && !t) throw new ProposalProblem(`Fill in ${fl.label ? `"${fl.label}"` : "every text field"} first.`);

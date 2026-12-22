@@ -187,7 +187,7 @@ async function main() {
   const cb = src("app/post/ui3/Crystal.tsx");
   // Changed (owner, 2026-12-11): the overview's timeline of dots is gone ("doesn't add any value"). Its intent, every signal
   // said with when it was, never placed or dated where it wasn't: each top row says why now with its date in words.
-  check("the top list has no timeline: no dots, no lanes, no key", !/laneMarks|<svg|rv-dot|rv-leg|Earlier signal/.test(cb.slice(cb.indexOf("function Strongest"), cb.indexOf("function TopRow"))) && /whyLine\(lead, today\)/.test(cb));
+  check("no second list on top: each company once (owner, Dec 22, 2026), and no timeline of dots", !/function Strongest|data-top-row|laneMarks|rv-dot|rv-leg/.test(cb));
   check("an older signal says its month, an undated one says date not known, never a guessed date", /in (January|February|March|April|May|June|July|August|September|October|November|December)/.test(CM.whyLine({ kind: "seat", line: "Fractional Sales seat ended", at: ago(400).slice(0, 7) + "-01" }, ago(0))) && CM.whyLine({ kind: "seat", line: "Fractional Sales seat ended" }, ago(0)) === "Fractional Sales seat ended, date not known" && CM.whyLine({ kind: "gap", line: "No Sales leader on their team page", ongoing: true }, ago(0)) === "No Sales leader on their team page, still true");
 
   console.log("\nTwenty cards, then Show more");
@@ -195,7 +195,7 @@ async function main() {
 
   console.log("\nThe company page and Crystal Ball agree");
   const co = src("app/post/ui3/Company.tsx");
-  check("Need and its heading read Crystal Ball's own row and its strength", /strengthOf\(radar, radarDay\)/.test(co) && /\{needHead\}/.test(co) && !/events\.length >= 3/.test(co));
+  check("Why now reads Crystal Ball's own row, through the company record", /record\?\.reason/.test(src("app/post/ui3/company/Cards.tsx")) && /reasonOf\(x, open\)/.test(src("lib/company/record.ts")) && !/events\.length >= 3/.test(co));
   check("a record open anywhere loads Crystal Ball's companies once", /!!drawer && !radarSeen/.test(src("app/post/TradingPost.tsx")));
 
   console.log("\nThe fit counts out of every criterion asked");

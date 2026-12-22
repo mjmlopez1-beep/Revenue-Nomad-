@@ -47,6 +47,7 @@ import { keptRaises, mergeFiling, raiseFor, raisesInState, type RaiseFiling } fr
 import { DATASETS_PAGE, parseDatasetListing, quarterDays, quarterOf, quartersBetween, readDatasetZip } from "./datasets";
 import { processQuarter } from "./backfill";
 import { isDue, settingOf } from "../schedule";
+import { parseOwn } from "../ownKeys";
 
 const DAY = 86_400_000;
 /** Filing documents fetched in one daily run, at most (a few a day is normal: most names match nothing). */
@@ -109,7 +110,7 @@ async function listDay(day: string, fetch: SecFetch, nowMs: number): Promise<{ l
     const r = await fetch(eftsUrl(day, page * 100));
     let body: unknown = null;
     try {
-      body = r.status === 200 ? JSON.parse(r.text) : null;
+      body = r.status === 200 ? parseOwn(r.text) : null;
     } catch {
       body = null;
     }

@@ -227,22 +227,12 @@ async function main() {
   const foods = (await T.companyMatches(TOK, "twinpeak")).find((m) => m.id !== labs)?.id;
   check("4. ...a company with no seat of theirs is still a move", !!st && !!foods && !st.hidden.has(foods), foods);
 
-  const me = { name: "Ona Newfield", title: "Fractional CFO", function: "Finance", icp: null, voice: null } as never;
-  const row = { id: "c1", kinds: ["role"], lines: ["Hiring a Fractional CFO"] } as never;
-  const move = (id: string, extra: Record<string, unknown> = {}, yours = false) => ({
-    m: { id, name: `Co ${id}`, hidden: false, facts: "", hiring: false, open: null, band: "High", why: "", do: "record", title: "t", line: "l", find: null, way: { kind: "none" }, ...extra } as never,
-    w: { id, row } as never,
-    i: { c: { engagements: yours ? [{ yours: true }] : [{ yours: false }] } },
-  });
-  check("4. the member's own client is never the first move", HM.leadMove([move("own", {}, true), move("b")], me)?.m.id === "b");
-  check("4. only own clients: no first move at all", HM.leadMove([move("own", {}, true)], me) === null);
-  const capped = { ...(me as object), plan: { name: "trial", tier: "close" }, proOpens: { left: 0, of: 40 } } as never;
-  check("4. at the trial's cap, a move that needs no open leads", HM.leadMove([move("locked", { hidden: true, name: null }), move("open")], capped)?.m.id === "open");
-  check("4. below the cap, the best move leads as before", HM.leadMove([move("locked", { hidden: true, name: null }), move("open")], { ...(capped as object), proOpens: { left: 3, of: 40 } } as never)?.m.id === "locked");
-  check("4. at the cap with only locked moves, the first one shows", HM.leadMove([move("locked", { hidden: true, name: null })], capped)?.m.id === "locked");
-  check("4. ...and says the cap in the one sentence", HM.trialCapLine(40) === "Today's 40 free opens are used. More open tomorrow." && HM.trialCapped(capped) && !HM.trialCapped(me));
-  const hm = code("app/post/ui3/HomeMoves.tsx");
-  check("4. the first move card says trialCapLine at the cap, with no Open it free", /(trialCapLine|cappedCount)\(me\.proOpens\?\.of\)/.test(hm) && /m\.hidden && capped \?/.test(hm));
+  // Changed (the daily loop, owner Dec 21, 2026): Home's picks are the server's ranking (lib/firstThree.ts), whose gates leave the member's own clients out; at the cap a pick says so.
+  const loop = code("app/post/ui3/HomeLoop.tsx");
+  const F3 = await import("../lib/firstThree");
+  const gate = (yours: boolean) => F3.f3Gate({ id: "c1", rec: { id: "c1", engagements: [{ yours }] }, facts: {}, row: { kinds: ["funding"] }, way: { kind: "none" }, opp: { parts: [{ key: "fit", level: "Strong" }, { key: "need", level: "Strong" }], strong: 2, hiring: false, leaderNeed: null, skip: null }, k: 0 } as never, null);
+  check("4. the member's own client is never a pick", !gate(true).ok && gate(true).why === "own" && gate(false).ok, [gate(true), gate(false)]);
+  check("4. a pick at the trial's cap says so on its button, with no Open it free", /p\.can === "capped" \?/.test(loop) && /\{CAPPED_SHORT\}/.test(loop) && /me\.crystal === "all" \? \(capped \? "capped" : "open-add"\)/.test(src("lib/dayList.ts")));
 
   /* ---------- 5. one Getting started ---------- */
   const jMe = { started: { note: false, network: false }, added: 0, invited: 0 } as never;
@@ -255,7 +245,7 @@ async function main() {
     check(`5. ${f} counts from the journey, never a number of its own`, !/\b(five|six|seven) steps\b/i.test(code(f)) && !/Step \d of \d/.test(code(f)));
   check("5. Explore opens Home's warm ways in, and Move to pipeline happens on Day 1's company", /if \(k === "explore"\) return ui3 \? openShellPage\("today"\)/.test(code("app/post/TradingPost.tsx")) && /Explore a company you have a warm way into/.test(src("app/post/journey.ts")) && /setCompanyIntent\(target, "day1"\)/.test(code("app/post/TradingPost.tsx")));
   const crystal = code("app/post/ui3/Crystal.tsx");
-  check("5. every Crystal Ball row the member can add has Add to pipeline: open ones, and locked ones that open free", (crystal.match(/Add to pipeline\n|\{CO_ACT_WORDS\.pipeline\}\n|label: CO_ACT_WORDS\.pipeline,/g) ?? []).length >= 2 && /lockedAdd\s*\?/.test(crystal) && /openAndAdd/.test(crystal));
+  check("5. every Crystal Ball row the member can add has Add to pipeline: open ones, and locked ones that open free", (crystal.match(/Add to pipeline\n|\{CO_ACT_WORDS\.pipeline\}\n|label: CO_ACT_WORDS\.pipeline,/g) ?? []).length >= 1 && /!i\.c\.hidden \|\| lockedAdd \?/.test(crystal) && /openAndAdd/.test(crystal));
   const TM = await import("../app/post/todayModel");
   check("5. a locked row adds in one tap only where opening it is free (never a spend unasked)", TM.pipeAddable({ crystal: "all", proOpens: { left: 3, of: 40 } }) && !TM.pipeAddable({ crystal: "all", proOpens: { left: 0, of: 40 } }) && TM.pipeAddable({ crystal: "one", freeMove: "c_a" }, "c_a") && !TM.pipeAddable({ crystal: "one", freeMove: "c_a" }, "c_b") && !TM.pipeAddable({ crystal: "none" } as never));
 

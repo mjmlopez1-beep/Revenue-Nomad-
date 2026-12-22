@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "crypto";
 import { applyScan, runScan } from "@/lib/table";
 import { guarded, isDown } from "@/lib/apiGuard";
+import { bodyOf } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 /** A scan reads several job boards. Give it room on hosts that cap request time. */
@@ -25,7 +26,7 @@ export const POST = guarded(async (req: NextRequest) => {
   const want = Buffer.from(secret);
   if (!secret || got.length !== want.length || !timingSafeEqual(got, want)) return NextResponse.json({ error: "Not found." }, { status: 404 });
   if (process.env.RN_SCAN_TEST === "1") {
-    const body = await req.json().catch(() => null);
+    const body = await bodyOf(req).catch(() => null);
     if (body && typeof body === "object" && Array.isArray(body.roles)) {
       const result = await applyScan({ roles: body.roles, sources: Array.isArray(body.sources) ? body.sources : [] }, typeof body.now === "string" ? body.now : undefined);
       return NextResponse.json({ result, test: true });

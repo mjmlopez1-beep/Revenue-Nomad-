@@ -59,9 +59,9 @@ console.log("1. The source, one check per fix");
   check("#10 Leaving for Settings closes the sheet behind it", /onLeave\?\.\(\)/.test(fm) && /<FindMore find=\{missing\} onLeave=\{onClose\}/.test(src("app/post/ui3/InviteKnown.tsx")));
 
   const co = src("app/post/ui3/Company.tsx");
-  check("#11 Company: both Write to buttons open the same note, here", count(co, /onClick=\{openDraft\} data-draft-note/) >= 2);
-  check("#11 Company: the Way in tile's line is the main button's own move (a known person opens the note too)", /data-way-go onClick=\{best\.between > 0 \? ask : openDraft\}/.test(co) && /rpath\.kind === "cold" \|\| rpath\.kind === "know" \? openDraft : ask/.test(co));
-  check("#13 Company: adding to a locked company says why, at the tap", /Open the company first\. Then you can add to it\./.test(co));
+  check("#11 Company: the top button and the menu's Draft a note open the same note, here", /setNote\(\{ route: null \}\)/.test(src("app/post/ui3/company/Top.tsx")) && /act: "draft", onClick: \(\) => setNote\(\{ route: null \}\)/.test(co) && /<NextStepSheet /.test(src("app/post/ui3/company/Top.tsx")));
+  check("#11 Company: a person's Ask opens the same sheet for their route", /onAsk=\{\(route\) => setNote\(\{ route \}\)\}/.test(co));
+  check("#13 Company: a locked company offers nothing it can't do (no Add in its menu), and a tap on a locked person says why", /\.\.\.\(!locked \? \[\{ icon: "layers"[^\n]*Add what you know/.test(co) && /Open the company first\. Then its people and links show\./.test(co));
 
   const unl = src("app/post/ui3/UnlockCoButton.tsx");
   check("#14 Open a company: the button uses the one word, Open", /openSay\(/.test(unl) && !/"You've unlocked/.test(unl));
@@ -79,9 +79,9 @@ console.log("1. The source, one check per fix");
   check("#16 The Clay button's visible text and its label agree", !/aria-label=\{`Find email/.test(src("app/post/clay/Clay.tsx")));
 
   const d1 = src("app/post/ui3/Day1.tsx");
-  check("#17 Day 1: out of credits at the open step shows Get credits", /card\.off && step === "unlock" && \(\s*<button[^\n]*openPage\("credits"\)\} data-day1-credits>\s*Get credits/.test(d1));
+  check("#17 out of credits at the email step: the row's See email goes through the one unlock, which says how to get credits when short", /See email, \{creditsWord/.test(src("app/post/ui3/company/People.tsx")) && /The wall: out of credits at a locked fact/.test(readFileSync("app/post/ui.tsx", "utf8")));
   // The one onboarding (agent-onboard) kept the rule in its own words: the email and the note each say they copied, or what to do.
-  check("#18 Day 1: Copy says it copied, or says what to do", /toast\("Email copied\."\)/.test(d1) && /toast\("Select the email and copy it\.", true\)/.test(d1) && /sentAsk\.ask\("Note copied"\)/.test(d1) && /setSaid\("Select the note and copy it\."\)/.test(d1));
+  check("#18 Copy says it copied, or says what to do", /record\("Note copied\."\)/.test(src("app/post/MoveNote.tsx")) && /Select the note and copy it yourself\./.test(src("app/post/MoveNote.tsx")));
 
   const tg = src("app/post/ui3/Targets.tsx");
   check("#20 Quick filters: a filter with none says so at the tap", /None of these companies \$\{QF_WORDS\[x\.k\]\.are\} yet\./.test(tg));
@@ -198,7 +198,7 @@ if (BROWSER) {
         const { ctx, page } = await open("m_pro", "/?t=people");
         await page.locator(".tp-pcard-open, .ppl-name, button.wb-name, td button").filter({ visible: true }).first().click();
         await settle(page);
-        const draft = btn(page, /^Draft a note/).first();
+        const draft = btn(page, /^(Write a note|Write to )/).first();
         const has = (await draft.count()) > 0;
         if (has) {
           await draft.click();

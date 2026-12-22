@@ -140,30 +140,19 @@ try {
   {
     const HOME = rd("app/post/ui3/Home.tsx");
     const HMs = rd("app/post/ui3/HomeMoves.tsx");
-    const first = HOME.indexOf("<FirstMove");
-    // The activation journey leads (CLAUDE.md, owner 2026-12-03), then the first move, before Free's banner and the panels.
-    const journey = HOME.indexOf("<JourneyPanel");
-    check("1. Home leads with the journey, then the first move: after the greeting, before Free's banner and the panels", journey > HOME.indexOf("<Band") && journey < first && first < HOME.indexOf("<FreeToday") && first < HOME.indexOf('className={`h-cols'));
-    // leadMove: the best move Merlin can draft a note for, else the best move.
-    const me = { name: "Nora New", title: "Fractional CMO", function: "Marketing", icp: null, voice: null } as never;
-    const row = { id: "c1", kinds: ["role"], lines: ["Hiring a Fractional CMO"] } as never;
-    const move = (id: string, d: string, extra: Record<string, unknown> = {}) => ({ m: { id, name: `Co ${id}`, hidden: false, facts: "", hiring: false, open: null, band: "High", why: "", do: d, title: "t", line: "l", find: null, way: { kind: "none" }, ...extra } as never, w: { id, row } as never });
-    const role = { kind: "role", title: "Fractional CMO", posting: "https://jobs.example/1", posted: null, rate: null, hours: null };
-    const list = [move("a", "record"), move("b", "reply", { way: role, open: role }), move("c", "reply", { way: role, open: role })];
-    check("1. the lead is the best move with a note Merlin can draft (the second here), not simply the first", HM.leadMove(list, me)?.m.id === "b", HM.leadMove(list, me)?.m);
-    check("1. with no draftable move, the best move leads; with none, nothing", HM.leadMove([move("a", "record"), move("x", "find")], me)?.m.id === "a" && HM.leadMove([], me) === null);
-    check("1. a locked company never drafts (the note waits until it opens)", HM.leadMove([move("h", "open", { hidden: true, name: null })], me)?.m.id === "h");
-    // Changed (production audit, Dec 21, 2026): no fitting move: the Day 1 journey's next step, never the old six-step checklist.
-    const nx = { key: "network" as const, go: "Connect your network", gives: "Warm paths into companies that fit." };
-    check("1. nothing fits: the journey's next step, its own button and payoff; none left, no button", JSON.stringify(HM.emptyAction(nx)) === JSON.stringify({ key: "network", label: "Connect your network", line: "Warm paths into companies that fit." }) && HM.emptyAction(null) === null);
-    check("1. with no move, no card (owner, Dec 21, 2026: nothing to show, no section), never \"no company fits\"", !/No company fits your ideal client/.test(HMs) && /if \(!lead\) return null;/.test(HMs) && !/start\.six/.test(HMs) && !/"Save a list with an alert"/.test(rd("app/post/ui3/homeMovesModel.ts")));
+    // Changed (the daily loop, owner Dec 21, 2026): Home leads with who to target today (scripts/test-home-loop.mts); the first screens still lead with the picks and the path.
+    const LOOP = rd("app/post/ui3/HomeLoop.tsx");
+    const lh = HOME.slice(HOME.indexOf("function LoopHome"));
+    check("1. Home leads with the daily loop, then the path, then Free's banner", lh.indexOf("<HomeLoop since=") > 0 && lh.indexOf("<HomeLoop since=") < lh.indexOf("<PathRow") && lh.indexOf("<PathRow") < lh.lastIndexOf("<FreeToday"));
+    check("1. with no pick, no section, and \"no company fits\" only when the count is zero", /nums\[0\] \? <Picks/.test(LOOP) && !/No company fits your ideal client/.test(HMs + LOOP) && /if \(!fit\) return \{ head: "No company fits your ideal client yet\."/.test(rd("lib/dayTypes.ts")));
     check("1. the old six steps are gone: no sixSteps, no start.six, no tp_six_done, no Checklist", !/sixSteps|tp_six_done|\bsix,\n/.test(rd("app/post/TradingPost.tsx")) && !/\bsix: SixSteps/.test(rd("app/post/shell/pages.tsx")) && !/export function sixSteps/.test(rd("app/post/getStarted.ts")) && !/export function Checklist/.test(rd("app/post/Guide.tsx")));
     // Changed (owner, 2026-12-16): Free's free open is Today's first move.
-    check("1. one clear next tap: Review your note (the drafted note), Open your free move (Free's first move, the trial's), or the move itself", /Review your note/.test(HMs) && /Open your free move/.test(HMs) && /rowOpensFree\(me, m\.id\)/.test(HMs) && /\{m\.title\}/.test(HMs));
-    check("1. the note is drafted and sent only by the member: the sheet's own buttons, then the move is logged as sent", /<NoteSheet/.test(HMs) && /onSent=\{\(channel, help\) =>/.test(HMs) && !/fetch\(/.test(HMs) && !/setInterval|setTimeout\([^)]*send/i.test(HMs));
+    check("1. one clear next tap a pick: Add to targets, or Open it free (Free's one)", /Add to targets/.test(LOOP) && /Open it free/.test(LOOP) && /me\.freeMove !== w\.id/.test(rd("lib/dayList.ts")));
+    check("1. the note is drafted and sent only by the member: the sheet's own buttons, then the deal is at Sent", /<NextStepSheet/.test(LOOP) && /<DraftSheet/.test(rd("app/post/ui3/NextStepSheet.tsx")) && /onSent=/.test(rd("app/post/ui3/PersonCard.tsx")) && !/fetch\(/.test(LOOP) && !/setInterval|setTimeout\([^)]*send/i.test(LOOP));
     // Changed (owner, 2026-12-16): Free sees moves 2 and 3 described, each with its unlock, and Free leads with its free move.
-    check("1. its moves leave Needs you today (never twice), Free's locked moves show with their unlock, and Free leads with its free move", /open\.filter\(\(x\) => !lead \|\| x\.w\.id !== lead\.w\.id\)/.test(rd("app/post/ui3/marketData.ts")) && /of rest\)/.test(HOME) && /unlock: true/.test(HOME) && /<UnlockCoButton i=\{m\.i\} crystal/.test(HOME) && /x\.w\.id === wire\?\.free/.test(rd("app/post/ui3/marketData.ts")));
-    check("1. an empty latest day falls back to what Crystal Ball still holds (the list onboarding showed), a day of moves done stays done", /if \(rv\.ready && !\(rv\.rows\.length && !open\.length\)\)/.test(rd("lib/movesView.ts")) && /radarView\(token, null, new Date\(nowMs\)\.toISOString\(\), "auto"\)/.test(rd("lib/movesView.ts")));
+    check("1. a company is once on the page's picks, and Free leads with its free move", /x\.w\.id === wire\?\.free/.test(rd("app/post/ui3/marketData.ts")) && /freePlan && !added|free && !added && hidden && me\.freeMove !== w\.id/.test(rd("lib/dayList.ts")));
+    // Changed (the daily loop, owner Dec 21, 2026): Not now, and adding a pick, give way to the next ranked company; only a day whose moves were all marked done stays done.
+    check("1. an empty latest day falls back to what Crystal Ball still holds (the list onboarding showed), a day of moves done stays done", /if \(rv\.ready && !\(rv\.rows\.length && rv\.rows\.every\(\(r\) => st\.done\.has\(r\.id\)\)\)\)/.test(rd("lib/movesView.ts")) && /radarView\(token, null, new Date\(nowMs\)\.toISOString\(\), "auto"\)/.test(rd("lib/movesView.ts")));
   }
 
   /* ---------- 2. next best moves on open deals ---------- */
@@ -209,7 +198,7 @@ try {
     const HMs = rd("app/post/ui3/HomeMoves.tsx");
     const FUS = rd("app/post/FollowUpSheet.tsx");
     check("2. Home's button opens the drafted follow-up (FollowUpSheet), which sends only on the member's own tap", /<FollowUpSheet/.test(HMs) && /if \(d\.act === "followup"\) return setOpen\(d\);/.test(HMs) && /approve\.go\(/.test(FUS) && /onClick=\{approveIt\}|approveIt\(\)/.test(FUS));
-    check("2. Home shows them above the first move, and a follow-up they cover isn't listed twice", rd("app/post/ui3/Home.tsx").indexOf("<DealMoves") < rd("app/post/ui3/Home.tsx").indexOf("firstInStep ? journey : bestTop ? <FirstMove") && /filter\(\(d\) => !dealCos\.has\(d\.company\)(\)| &&)/.test(rd("app/post/ui3/Home.tsx")));
+    check("2. Home shows them above the path on the first screens, and in the loop a deal is one row, late first", rd("app/post/ui3/Home.tsx").indexOf("<DealMoves") < rd("app/post/ui3/Home.tsx").indexOf("<JourneyPanel") && /dealMoves\(pipe\.entries, nowMs, Infinity\)/.test(rd("lib/dayList.ts")));
   }
 
   /* ---------- 3. Free's banner ---------- */

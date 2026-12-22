@@ -20,6 +20,7 @@
  * through portalFor and detailFor. Member emails are in the test accounts' rows and a member's detail, for admins alone.
  */
 import { ledgerOf } from "./ledger";
+import { pairsOf } from "./growCore";
 import { ActionError, countsAsAdded, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, metricsState, testAccountsOf, tableInternals as T, type Member, type Seed, type State, type TestReason } from "./table";
 import { openedMembers } from "./funnel";
 import { activityTimes } from "./health";
@@ -505,7 +506,7 @@ export function portalReport(seed: Pick<Seed, "members">, state: State, nowMs = 
     inviters,
     inviteLog: inviteLogOf(seed, state, tests),
     podsActive,
-    pairs: (s.grow?.pairs ?? []).filter((p) => counted.has(p.a) && counted.has(p.b)).length,
+    pairs: pairsOf(s.grow).filter((p) => counted.has(p.a) && counted.has(p.b)).length,
     intros: { asked: intrAsked, made: intrMade },
   };
 

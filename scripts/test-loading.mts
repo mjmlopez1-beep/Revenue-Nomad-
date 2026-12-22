@@ -270,7 +270,7 @@ try {
       var gm = main.querySelector("[data-grow-map]"), kp = main.querySelector("[data-nw-fold]"), gt = main.querySelector("[data-grow-tile]");
       return {
         drawn: !!wrap && !wait,
-        early: Array.prototype.some.call(main.querySelectorAll("[data-home-shut] li"), function (li) { return /^Your map/.test(li.textContent || ""); }),
+        early: !!main.querySelector("[data-home-loop]") && (!gt || !vis(gt)),
         kids: kids,
         map: gm ? (gm.querySelector("svg.gm-svg") ? "drawn" : gm.getAttribute("data-grow-map") || "?") : null,
         kpisTop: kp ? Math.round(kp.getBoundingClientRect().top + window.scrollY) : null,
@@ -305,10 +305,10 @@ try {
     ok("one layout: Your map, once drawn, stays drawn", nw.findIndex((f) => f.map === "drawn") >= 0 && nw.slice(nw.findIndex((f) => f.map === "drawn")).every((f) => f.map === "drawn"), show(nw));
 
     const hm = await watch("/", /\/api\/table\?grow=tile/, (f) => f.tile === "ready" || f.early);
-    // A new member's first Home (one onboarding, Dec 21, 2026) holds the map tile back until the network step: "More of
-    // Home opens as you go" lists it. Then the check is that it never pops in.
+    // Home from the end of set-up is the daily loop (owner, Dec 22, 2026): the map waits in one closed row under it and is
+    // drawn only when the member opens that row. Then the check is that it never pops in.
     if (hm.length && hm.every((f) => f.early)) {
-      ok("one layout: Home's first screen never draws the map tile (it opens after step 5)", hm.every((f) => f.tile === null), show(hm));
+      ok("one layout: Home's first screen never draws the map tile (it waits in its closed row)", hm.every((f) => f.early), show(hm));
     } else {
     ok("one layout: Home draws its map tile", hm.some((f) => f.tile === "ready"), show(hm));
     ok("one layout: Home's tile has its place from the first draw (in bones, then the tile)", hm.length > 0 && hm.every((f) => f.tile !== null), show(hm));

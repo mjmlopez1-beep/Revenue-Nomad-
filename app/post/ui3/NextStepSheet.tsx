@@ -31,7 +31,7 @@ import { setDealFocus } from "./dealFocus";
 const FollowUpSheet = dynamic(() => import("../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false });
 const AskSheet = dynamic(() => import("./Warm").then((m) => m.AskSheet), { ssr: false });
 
-export function NextStepSheet({ id, rec: given, onClose: close }: { id: string; rec: CompanyRecord | null; onClose: () => void }) {
+export function NextStepSheet({ id, rec: given, onClose: close, route, onNone }: { id: string; rec: CompanyRecord | null; onClose: () => void; /** A way in other than the record's own (a person's row on the company page). */ route?: string | null; /** Nobody to write to from here: the company page opens the note to whoever decides. Else the company's page opens. */ onNone?: () => void }) {
   const c = useApp();
   // Closed once, whoever closes it: a page with several notes to write moves on by one.
   const gone = useRef(false);
@@ -65,19 +65,22 @@ export function NextStepSheet({ id, rec: given, onClose: close }: { id: string; 
   const answer = (asked?.repliedAt ? asked.conversation : null) ?? (key === "answer" ? rec?.status.ask?.conversation : null) ?? null;
   // Nothing to draft from here: the company's own page has every way to reach it.
   const closed = !!deal && !isOpen(deal.stage);
-  const away = !answer && !asked && !(deal && isOpen(deal.stage) && deal.stage !== "reach") && (!i || i.c.hidden ||  (!!rec && !rec.wayIn.route && !rec.wayIn.record && rec.wayIn.kind !== "write"));
+  const none = onNone ?? (() => c.openCompany(id));
+  const away = !route && !answer && !asked && !(deal && isOpen(deal.stage) && deal.stage !== "reach") && (!i || i.c.hidden ||  (!!rec && !rec.wayIn.route && !rec.wayIn.record && rec.wayIn.kind !== "write"));
   useEffect(() => {
+    if (route) return;
     if (answer) (onClose(), openConversation(c.openPage, answer));
     else if (closed) (onClose(), setDealFocus(deal!.id), c.openPage("pipeline"));
-    else if (away) (onClose(), c.openCompany(id));
+    else if (away) (onClose(), none());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [answer, away, closed]);
+  if (route) return <WaySheet id={id} name={rec?.name ?? null} route={route} onClose={onClose} />;
   if (answer || closed || away || (step !== null && opened.current !== null && opened.current !== step)) return null;
   // The introducer said yes: the member's first note to who decides there. Never the same ask again.
   if (deal?.intro?.yes && i && !i.c.hidden) return <CompanyNoteSheet i={i} radar={null} onClose={onClose} />;
   if (deal && isOpen(deal.stage) && (deal.stage !== "reach" || asked)) return <FollowUpSheet f={due} rec={deal} me={c.me} onClose={onClose} />;
   if (rec?.wayIn.route) return <WaySheet id={id} name={rec.name} route={rec.wayIn.route} way={rec.wayIn} onClose={onClose} />;
-  if (rec?.wayIn.record) return <RecordSheet id={id} way={rec.wayIn} onClose={onClose} />;
+  if (rec?.wayIn.record) return <RecordSheet id={id} way={rec.wayIn} onClose={onClose} onNone={none} />;
   if (!rec && !late) return null;
   return i ? <CompanyNoteSheet i={i} radar={null} onClose={onClose} /> : null;
 }
@@ -86,7 +89,7 @@ export function NextStepSheet({ id, rec: given, onClose: close }: { id: string; 
 const RECORD_WAIT_MS = 6000;
 
 /** The note from the company's own record: to who decides, or to a fractional who held a seat there. */
-function RecordSheet({ id, way, onClose }: { id: string; way: DayWay; onClose: () => void }) {
+function RecordSheet({ id, way, onClose, onNone }: { id: string; way: DayWay; onClose: () => void; onNone: () => void }) {
   const c = useApp();
   const i = c.byId.get(id) ?? null;
   const draft = useMemo(() => {
@@ -97,14 +100,14 @@ function RecordSheet({ id, way, onClose }: { id: string; way: DayWay; onClose: (
   const to = w && (w.kind === "holder" || w.kind === "buyer") && w.name ? { name: w.name, role: w.kind === "holder" ? w.role : w.title } : null;
   const ok = !!draft && !!to && way.button.endsWith(firstOf(to.name));
   useEffect(() => {
-    if (!ok) (onClose(), c.openCompany(id));
+    if (!ok) (onClose(), onNone());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ok]);
   return ok ? <DraftSheet draft={draft} to={to} hideWarmth onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} /> : null;
 }
 
 /** The note along a route: the ask to who can introduce the member, or the note to who they know or who decides. */
-function WaySheet({ id, name, route: rid, way, onClose }: { id: string; name: string | null; route: string; way: DayWay; onClose: () => void }) {
+function WaySheet({ id, name, route: rid, way, onClose }: { id: string; name: string | null; route: string; /** The record's own way in, when this route is it: with no route loaded, its person still gets a note. */ way?: DayWay; onClose: () => void }) {
   const c = useApp();
   const toast = useToast();
   const { data, failed, off } = useWayIn(id);
@@ -117,7 +120,7 @@ function WaySheet({ id, name, route: rid, way, onClose }: { id: string; name: st
   const warm = useMemo(() => (via && k && i && !i.c.hidden ? personNote(c.me, i, null, k, null, { intro: true, recent: known?.recent ?? null, signal: null }) : null), [via, k, i, c.me, known?.recent]);
   const [plain, setPlain] = useState(false);
   // The route didn't load (a busy minute, a dropped connection): a note straight to someone needs only their name, and the record has it.
-  const direct = way.kind === "know" || way.kind === "write" ? way.nodes.find((n) => n.role === "decides") ?? null : null;
+  const direct = way && (way.kind === "know" || way.kind === "write") ? way.nodes.find((n) => n.role === "decides") ?? null : null;
   const missed = failed || off || (!!data && !route);
   const toDirect = missed && !!direct && !!i && !i.c.hidden && !plain;
   const lost = missed && !toDirect;

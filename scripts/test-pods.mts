@@ -734,7 +734,7 @@ async function main() {
     const m = L.remember(L.emptyMemory(), { k: "pod", id: "a", tab: "talk" }, "2026-12-09T00:00:00Z");
     check("18. the last pod and section come back", json(L.landing(pods, m)) === json({ k: "pod", id: "a", tab: "talk" }));
     const nav = await import("../app/post/ui3/navGroups.ts");
-    check("18. on a phone, Pods takes Paths' place in the bottom bar", json(nav.phoneTabKeys(true)) === json(["today", "radar", "companies", "pods"]) && nav.phoneTabKeys(false).includes("warm"));
+    check("18. on a phone, Pods is a tab of Community, two taps from the bar (Pipeline has its place in it: owner, Dec 22, 2026)", nav.PHONE_TABS.join() === "today,radar,companies,pipeline" && nav.PARENT.pods === "community" && nav.PHONE_MORE.some((g: { keys: readonly string[] }) => g.keys.includes("pods")));
   }
 
   // Pods is for working together: no pay for an intro, no split, no price for the pod.

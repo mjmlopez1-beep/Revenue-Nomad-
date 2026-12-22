@@ -167,8 +167,10 @@ async function main() {
   check("a contact with no record shows on both, as not on Merlin yet; one set aside or at another company on neither", intel.some((x) => x.key === "k:k_new" && !x.p) && !intel.some((x) => x.k?.key === "k_away" || x.k?.key === "k_else"));
   check("every person on file shows on Intelligence (no cap of 12)", tx.people.every((x) => intel.some((y) => y.p?.id === x.p.id)));
   const company = read("app/post/ui3/Company.tsx");
-  // How you get in (app/post/ui3/WayIn.tsx, owner Dec 16, 2026): the card the company page draws.
-  const wayin = read("app/post/ui3/WayIn.tsx");
+  // The one scroll (owner, Dec 22, 2026): the people list, the cards and the page's own rules.
+  const list = read("app/post/ui3/company/People.tsx");
+  const rules = read("app/post/ui3/company/pageModel.ts");
+  const cards = read("app/post/ui3/company/Cards.tsx");
   const page = read("app/post/company/CompanyPage.tsx");
   const people = read("app/post/ui3/CompanyPeople.tsx");
   check("both pages read that one list: Intelligence (coPeople) and the full record (alsoKnown from coPeople, counted on People)", /coPeople\(i, known\?\.people\)/.test(company) && /coPeople\(r\.info, known\?\.people\)/.test(page) && /alsoKnown=\{alsoKnown\}/.test(page) && /i\.people\.length \+ alsoKnown\.length/.test(page) && /<AlsoKnown /.test(page));
@@ -177,9 +179,9 @@ async function main() {
 
   /* ---------- 2. each person actionable ---------- */
   console.log("\nEach person actionable on Intelligence");
-  check("the People panel comes right after the summary, before the four panels", company.indexOf("<PeoplePanel ") > 0 && company.indexOf("<PeoplePanel ") < company.indexOf('className="cv-grid"'));
-  check("each row: the card (PersonBtn), email, phone and public profile (PersonContacts profile), Enrich (GiveChips), Draft a note (DraftBtn)", /<PersonBtn r=\{r\}/.test(people) && /<PersonContacts r=\{r\} profile compact \/>/.test(people) && /<GiveChips gives=\{personGives\(/.test(people) && /<DraftBtn r=\{r\}/.test(people));
-  check("a contact with no record: Add them (the confirm sheet, prefilled, for a credit)", /addThem\.words\(addIn\)/.test(people) && /addIn = \{ companyId: i\.c\.id, company: i\.c\.name/.test(people) && /addThem\.open\(addIn\)/.test(people));
+  check("People comes after why now and the ideal client, before the facts and the notes", company.indexOf("<PeopleCard ") > company.indexOf("<IdealClient ") && company.indexOf("<PeopleCard ") < company.indexOf("<Facts "));
+  check("each row: the card (PersonBtn, with email, phone and LinkedIn in it), one line why, and one quiet button", /<PersonBtn r=\{ref\} className="cop-who">/.test(list) && /className="cop-why"/.test(list) && /<RowAct /.test(list) && !/m-btn-primary/.test(list));
+  check("a contact with no record: Add them (the confirm sheet, prefilled)", /addInOf\(card, pref/.test(list) && /addThem\.open\(add\)/.test(list));
   check("the public profile row is the card's own rules (LinkedIn: open, its price, or Add it)", /\{profile && \(card\.linkedin\.k === "value"[^\n]*\n\s*<dl className="pc-dl pc-li">\s*<ContactRow label="LinkedIn" field="linkedin"/.test(read("app/post/ui3/PersonCard.tsx")));
   const me = own.me;
   const co = { id: TX, words: tx.c.name, locked: false, country: "United States", region: "Texas" };
@@ -218,7 +220,7 @@ async function main() {
   check("Free: the company is locked and described by its facts, never named", !!ftx.c.hidden && !M.coTitle(ftx).includes("Lattice") && /company/i.test(M.coTitle(ftx)), M.coTitle(ftx));
   check("Free: a past fractional there is a way in, described, never named, and opens with the company", fWays.length > 0 && fWays.every((x) => !x.s.name && x.act === "company") && fWays.some((x) => /^Their former Fractional (CTO|Technology lead)( \(until 2026\))? could open the door\.$/.test(x.line)), fWays.map((x) => [x.line, x.act]));
   check("Free: no holder's name anywhere in what the page reads", !JSON.stringify(fSeats.map((x) => ({ ...x, e: null }))).match(/Oldseatqa|Ledgerqa|Lattice/) && !JSON.stringify(ftx.engs).match(/Oldseatqa|Ledgerqa/));
-  check("How you get in shows them (SeatWayList) beside the route, or on its own with no route", /<SeatWayList i=\{i\} ways=\{sways\} onRecord=\{onRecord\} max=\{2\}/.test(wayin) && /lead === "holder" \? \(/.test(wayin) && /<WayInCard/.test(company) && /<SeatsPanel /.test(company));
+  check("the people list shows them, current first, one row a person", /const rank = \(s: SeatLine\) => \(s\.active \? 0 : 2\)/.test(rules) && /<HolderAct i=\{i\} w=\{way\}/.test(list));
 
   /* ---------- 4. who decides and the reporting line ---------- */
   console.log("\nWho decides");
@@ -229,28 +231,28 @@ async function main() {
   check("a C-level seat at a larger company: the CEO", CI.reportLine(bigList, "Technology", "Fractional CTO", "201–500")?.to?.name === "Ben Bossqa");
   check("a seat below C-level at a larger company: the head of the function on file", CI.reportLine(bigList, "Technology", "Fractional VP Engineering", "201–500")?.to?.name === "Tess Techqa");
   check("leaders first in the list, the top of the company first", CI.leadersFirst(bigList)[0].name === "Ben Bossqa" && CI.leadersFirst(txList)[0].name === "Cara Chiefqa");
-  check("no leader on file: null (the page says Merlin has no leader on file)", CI.reportLine(CI.coPeople(none, []), "Technology", "Fractional CTO", "201–500") === null && /No leader listed here yet\./.test(people));
+  check("no leader on file: null (the page says Merlin has no leader on file)", CI.reportLine(CI.coPeople(none, []), "Technology", "Fractional CTO", "201–500") === null && /Nobody is on file at/.test(rules));
   check("a leader read from the website is a leader on Intelligence (the CFO at the California company, a decision maker)", CI.coPeople(ca, []).some((x) => x.leader), CI.coPeople(ca, []).map((x) => [x.rel, x.title]));
 
   /* ---------- 5. no warm path ---------- */
   console.log("\nNo warm path");
   const st = CI.noPathSteps(none, null);
-  check("no leader on file: step 1 is Add the leader you find", st.leader === null && /earnMark\(plus, "Add the leader you find"\)/.test(people));
+  check("no leader on file: step 1 is Add the leader you find", st.leader === null && /Add who you find/.test(read("app/post/ui3/company/Top.tsx")));
   check("step 2: their website and their public company page (its people), from what is on file", st.site?.href === "https://quietmill.example/" && st.page?.href === "https://www.linkedin.com/company/quiet-millqa/people/", st);
   check("step 3: a direct note, to nobody named (no name invented)", st.draftTo === null && /to=\{null\}/.test(people) && /kind: "buyer",\s*company: i\.c\.name,\s*to: null/.test(people));
   const st2 = CI.noPathSteps(tx, txLine);
   check("with a leader on file: step 1 names them, step 3 drafts to them", st2.leader?.name === "Cara Chiefqa" && st2.draftTo?.name === "Cara Chiefqa");
-  check("the illustration: Merlin's crystal ball with the brand on (owner, 2026-12-11; it was the terraces' door), one look now, so no trailhead; three numbered steps, each one tap", /<BallArt size=\{200\} \/>/.test(people) && !/name="trailhead"/.test(people) && /data-step="leader"/.test(people) && /data-step="look"/.test(people) && /data-step="draft"/.test(people) && /<NoPath i=\{i\}/.test(wayin) && !/Start with a direct note\./.test(company));
+  check("no path on file: the top card's one step finds who decides (the record's \"find\"), with Add who you find beside it; no drawing, no three steps (owner, Dec 22, 2026)", /rec\.wayIn\.kind === "find"/.test(read("app/post/ui3/company/Top.tsx")) && !/NoPath|data-step=/.test(company + list));
 
   /* ---------- 6. the words ---------- */
   console.log("\nThe words");
   const modelSrc = read("app/post/ui3/model.ts");
-  check("Fits your ideal client, never Fits your practice, on this page", /"Fits your ideal client"/.test(modelSrc) && /\bFITS_IDEAL\b/.test(company) && !/Fits your practice/.test(company.replace(/\/\*[\s\S]*?\*\//g, "")));
+  check("Fits your ideal client, never Fits your practice, on this page", /"Fits your ideal client"/.test(modelSrc) && /Your ideal client/.test(cards) && !/Fits your practice/.test(company.replace(/\/\*[\s\S]*?\*\//g, "")));
   // Owner audit 2026-12-03: "Enrich, earn 1 credit" (was "Enrich +1"); owner 2026-12-05: "Enrich" with a coin reading +1 credit.
-  check("Enrich, its +1 credit coin from the amount, with the tooltip Add what you know to earn 1 credit", /earnMark\(earn === "credit" \? earnAmt\(earn\) : null, "Enrich"\)/.test(company) && /^\s*Enrich$/m.test(company) && !/Enrich, earn/.test(company) && /"Add what you know to earn 1 credit"/.test(modelSrc) && /\bENRICH_TIP\b/.test(company) && !/ADD_WHAT_YOU_KNOW/.test(company));
+  check("a missing fact has Add, with its +1 credit (FactCell)", /<FactCell t=\{t\} cell=\{cell\} \/>/.test(cards) && /"Add what you know to earn 1 credit"/.test(modelSrc));
   // Changed (owner audit 2026-12-03): the fit counts out of every criterion asked, so a fact not on file reads "Not matched yet".
-  check("Not counted says what it means: Not matched yet", /"Not matched yet"/.test(modelSrc) && /\bNOT_IN_FIT\b/.test(company) && !/>Not counted</.test(company));
-  const words = [company, people, read("app/post/ui3/coIntel.ts")].join("\n").replace(/\/\*[\s\S]*?\*\//g, "");
+  check("a fact not on file is never a miss: Not on file yet", /"Not matched yet"/.test(modelSrc) && /Not on file yet: /.test(cards) && !/>Not counted</.test(cards));
+  const words = [company, people, list, cards, rules, read("app/post/ui3/coIntel.ts")].join("\n").replace(/\/\*[\s\S]*?\*\//g, "");
   check("no em dashes in the page's words", !/—/.test(words));
   check("no AI words", !/\b(insights?|leverag\w*|seamless\w*|empower\w*|actionable|delve)\b/i.test(words));
   check("nothing sent by itself: Message on Merlin and Invite to connect open the note first; spends go through the record's unlock", !/startSeatMessage|message\.connect|type: "invite"/.test(people) && /ui\.unlock\(\{ entity: "engagement", id: s\.id, field: "operator" \}\)/.test(people));
@@ -263,7 +265,7 @@ async function main() {
   const openRole = { ...tx.engs[0], id: "e_open_p2", source: "Demand scan", closed: undefined, opened: undefined, cells: { ...tx.engs[0].cells, status: { s: "value", v: "Open role", ver: 1 } } } as (typeof tx.engs)[number];
   const withRole = { ...tx, engs: [...tx.engs, openRole] };
   check("P2.4 an open role is never a seat: counted apart on both", CI.seatsOf(withRole, "Technology").length === CI.seatsOf(tx, "Technology").length && CI.openRolesN(withRole) === CI.openRolesN(tx) + 1, { seats: CI.seatsOf(withRole, "Technology").length, roles: CI.openRolesN(withRole) });
-  check("P2.4 the words for it, the same on both", CI.openRolesApart(1) === "Plus 1 open role, counted apart in Open roles." && CI.openRolesApart(2) === "Plus 2 open roles, counted apart in Open roles." && CI.openRolesApart(0) === null && /openRolesApart\(openRolesN\(i\)\)/.test(page) && /openRolesApart\(openRolesN\(i\)\)/.test(people));
+  check("P2.4 the words for it, the same on both", CI.openRolesApart(1) === "Plus 1 open role, counted apart in Open roles." && CI.openRolesApart(2) === "Plus 2 open roles, counted apart in Open roles." && CI.openRolesApart(0) === null && /openRolesApart\(openRolesN\(i\)\)/.test(page));
   // Your function: one set of words (yourFnWords), never "hired" for a posting.
   const fnI = (hired: string[], hiring: string[]) => ({ fnState: { hired, hiring, story: [] } });
   check("P2.4 hired in your function: the same words on both (a hire, else an open role, else none)", UM.yourFnWords(fnI(["Sales"], []), "Sales") === "Hired a fractional Sales before" && UM.yourFnWords(fnI([], ["Sales"]), "Sales") === "An open Sales role, no Sales hire on file yet" && UM.yourFnWords(fnI([], []), "Sales") === "Who leads sales: not checked yet");
@@ -271,7 +273,7 @@ async function main() {
   // Fit: the same fit on the table, the page and the record; and the words with no ideal client.
   const noIcp = UM.fitFor(tx, { icp: undefined, function: "Technology", clients: [] } as never);
   check("P2.4 no ideal client: 'Set your ideal client to see fit', on the page, the ring and the record", UM.fitCount(noIcp) === "Set your ideal client to see fit" && UM.fitSentence(noIcp) === "Set your ideal client to see fit." && /noIcp \? "Set your ideal client to see fit\."/.test(read("app/post/ui3/parts.tsx")) && /"Set your ideal client to see fit"/.test(page), { count: UM.fitCount(noIcp), asked: noIcp.asked });
-  check("P2.4 the record's fit chip is the table's ring in words (fitFor, one source)", /const fit3 = fitFor\(i, ui\.me\)/.test(page) && /ui3Head \? <span className=\{`chip tp-tier tp-tier-big co-fit3/.test(page) && /f\.of \? `Fit \$\{f\.n\}\/\$\{f\.of\}`/.test(page) && /const fit = row\?\.fit;/.test(company) && /<FitRing fit=\{r\.fit\} \/>/.test(read("app/post/ui3/Targets.tsx")));
+  check("P2.4 the record's fit chip is the table's ring in words (fitFor, one source)", /const fit3 = fitFor\(i, ui\.me\)/.test(page) && /ui3Head \? <span className=\{`chip tp-tier tp-tier-big co-fit3/.test(page) && /f\.of \? `Fit \$\{f\.n\}\/\$\{f\.of\}`/.test(page) && /const fit = fitFor\(i, me\)/.test(company) && /<FitRing fit=\{r\.fit\} \/>/.test(read("app/post/ui3/Targets.tsx")));
 }
 
 try {

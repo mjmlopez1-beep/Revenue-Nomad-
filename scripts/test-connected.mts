@@ -17,6 +17,7 @@
  *   12  at 390, Back closes what was opened last and keeps the page and its scroll
  *   13  a failed pipeline read is said
  *   and one browser with two members, one after the other: nothing of the first shows for the second, both ways round
+ *   (Home, the company page and Community, left open and opened after: scripts/test-joined.mts, 8)
  *
  * Every company, person and token is made up (scripts/homeLoopWorld.mts).
  */
@@ -233,7 +234,9 @@ async function twoMembers(br: import("playwright").Browser, BASE: string) {
     const b = await send(w, { type: "personDraft", op: "save", key: `${d.company}|someone`, subject: `${w.secret} subject`, body: `${w.secret} draft` });
     check(`${w.me} has a private note and draft`, a.ok && b.ok, [a.status, b.status, await b.text()]);
   }
-  const READS = ["table?pipeline=1", "table?inbox=1", "table?messages=1", "table?unread=1", "table?drafts=1", "table?peers=1", "table?peers=home", "table?partners=1", "table?known=1", "table?radar=1", "table?confirm=1", "table?workflows=1", "table?alerts=1", "table?today=1", "table?first=1&place=%3Fp%3Dtable", "table?compact=1", "table?targets=1&tab=saved&tile=all&from=0", "paths", "paths?warm=1", "paths?known=1", "paths?plans=1", "activity", "send", "proposals?count=live"];
+  // Where each one's private note sits: the company page shows it, and the day list and the records are read about it.
+  const noted = (await pipe(who.LONG)).entries.find((e) => JSON.stringify(e).includes(who.LONG.secret))!.company;
+  const READS = ["table?home=1&tz=UTC", `table?record=${noted}&tz=UTC`, "table?pipeline=1", "table?inbox=1", "table?messages=1", "table?unread=1", "table?drafts=1", "table?peers=1", "table?peers=home", "table?partners=1", "table?known=1", "table?radar=1", "table?confirm=1", "table?workflows=1", "table?alerts=1", "table?today=1", "table?first=1&place=%3Fp%3Dtable", "table?compact=1", "table?targets=1&tab=saved&tile=all&from=0", "paths", "paths?warm=1", "paths?known=1", "paths?plans=1", "activity", "send", "proposals?count=live"];
   const leaks: string[] = [];
   const kept: string[] = [];
   for (let round = 0; round < 2; round++)
@@ -403,8 +406,9 @@ async function inBrowser() {
       for (const s of (ph ? ["sent", "won"] : ["reach", "sent", "replied", "meeting", "proposal", "won"]) as Stage[]) {
         await toStage(s);
         await go(`/?c=${cid}`);
-        const page = (await sees('.cv-acts [data-co-act="pipeline"]', WORD[s]!)) && (await sees(".cv-acts", STEP[s]!));
-        check(`${WORD[s]}: the company page prints it, with "${STEP[s]}"`, page, await said(".cv-acts"));
+        // The one top card (owner, Dec 22, 2026): the stage it stands at, and its one button. Its bar says Target; Won's step is the terms.
+        const page = (await sees('.cop-top .cop-stages [aria-current="step"]', s === "reach" ? "Target" : WORD[s]!)) && (await sees(".cop-top [data-co-go]", s === "won" ? "Add the terms" : STEP[s]!));
+        check(`${WORD[s]}: the company page prints it, with its one next step`, page, await said(".cop-top"));
         await go("/?p=table");
         await pg.locator('[data-tab="saved"]').click();
         if (s === "won") check("Won: not in Your pipeline on Companies", (await sees("[data-row]", ASKED)) && !(await pg.locator(`[data-row="${cid}"]`).count()));
@@ -419,13 +423,13 @@ async function inBrowser() {
       // With the route refused (a busy minute): the note still opens, to the same person.
       await pg.route("**/api/paths?way=*", (r) => r.fulfill({ status: 429, contentType: "application/json", body: '{"error":"Give it a minute."}' }));
       await go(`/?c=${cid}`);
-      await sees(".cv-acts", STEP.reach!);
-      await pg.locator(".cv-acts [data-next-step]").click();
+      await sees(".cop-top", STEP.reach!);
+      await pg.locator(".cop-top [data-co-go]").click();
       check("the way in didn't load: the note still opens, to the person named", await sees(".mn-sheet", "A note to Lena"), [await said(".mn-sheet"), await said(".toast")]);
       await pg.unroute("**/api/paths?way=*");
       await go(`/?c=${cid}`);
-      await sees(".cv-acts", STEP.reach!);
-      await pg.locator(".cv-acts [data-next-step]").click();
+      await sees(".cop-top", STEP.reach!);
+      await pg.locator(".cop-top [data-co-go]").click();
       const copyBtn = pg.locator(".mn-sheet, .wp-ask").getByRole("button", { name: "Copy note" }).first();
       await copyBtn.click();
       check("copying asks it in the sheet: Did you send the note to Lena?", await sees(".mn-sheet", "Did you send the note to Lena?"), await said(".mn-sheet"));
@@ -438,7 +442,7 @@ async function inBrowser() {
       await pg.locator("[data-sent-yes]").waitFor();
       await pg.keyboard.press("Escape");
       check("closed with no answer: the bar asks", await sees(".toast", "Did you send it?"), await said(".toast"));
-      await pg.locator(".cv-acts [data-next-step]").click();
+      await pg.locator(".cop-top [data-co-go]").click();
       await copyBtn.waitFor();
       check("...and never over another sheet", !(await pg.locator(".toast").filter({ visible: true }).count()), await said(".toast"));
       await footer("the note");
@@ -459,8 +463,8 @@ async function inBrowser() {
       const p2 = await ctx2.newPage();
       p2.setDefaultTimeout(30_000);
       await p2.goto(`${BASE}/?c=${calHome.entries.find((e) => e.name === ASKED)!.company}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
-      await p2.locator(".cv-acts [data-next-step]", { hasText: "Ask Dana" }).waitFor();
-      await p2.locator(".cv-acts [data-next-step]").click();
+      await p2.locator(".cop-top [data-co-go]", { hasText: "Ask Dana" }).waitFor();
+      await p2.locator(".cop-top [data-co-go]").click();
       await p2.locator(".wp-ask").getByRole("button", { name: "Copy note" }).waitFor();
       await footer("the ask", p2);
       const subj = p2.locator(".wp-ask .sa-subject");
@@ -473,7 +477,7 @@ async function inBrowser() {
       await p2.locator("[data-sent-yes]").click();
       check("...and the ask sheet closes, never turning into a nudge", await p2.locator(".mn-sheet, .wp-ask").first().waitFor({ state: "detached", timeout: 15_000 }).then(() => true, () => false));
       await p2.locator(".toast-btn", { hasText: "Undo" }).click();
-      check("...and Undo there brings Ask Dana back", await p2.locator(".cv-acts [data-next-step]", { hasText: "Ask Dana" }).waitFor({ timeout: 15_000 }).then(() => true, () => false));
+      check("...and Undo there brings Ask Dana back", await p2.locator(".cop-top [data-co-go]", { hasText: "Ask Dana" }).waitFor({ timeout: 15_000 }).then(() => true, () => false));
       await ctx2.close();
 
       // A fresh minute again: the pages above are read in under a minute, past the 300 reads a member has in one (lib/usageGuard.ts).
@@ -482,15 +486,15 @@ async function inBrowser() {
       // Rule 9: an ask is "Asked Dana" on every page, and is never drafted again.
       const h0 = await at(ASKED);
       await go(`/?c=${h0.company}`);
-      await sees(".cv-acts", "Ask Dana");
-      await pg.locator(".cv-acts [data-next-step]").click();
+      await sees(".cop-top", "Ask Dana");
+      await pg.locator(".cop-top [data-co-go]").click();
       await pg.locator(".mn-sheet, .wp-ask").getByRole("button", { name: "Copy note" }).first().click();
       await pg.locator("[data-sent-yes]").waitFor();
       const copied = await at(ASKED);
       check("the ask copied: still not asked, still at Target", copied.intro?.status !== "asked" && copied.stage === "reach", { was: [h0.stage, h0.intro], now: [copied.stage, copied.intro] });
       await pg.locator("[data-sent-yes]").click();
       check("...and the sheet closes, never turning into a nudge", await pg.locator(".mn-sheet, .wp-ask").first().waitFor({ state: "detached", timeout: 15_000 }).then(() => true, () => false), await said(".mn-sheet, .wp-ask"));
-      check("the ask sent: Asked Dana, on the company page at once", await sees('.cv-acts [data-co-act="pipeline"]', "Asked Dana"), [await said(".cv-acts"), await said(".toast")]);
+      check("the ask sent: Asked Dana, on the company page at once", await sees(".cop-top", "You asked Dana"), [await said(".cop-top"), await said(".toast")]);
       const h1 = await at(ASKED);
       check("...at Sent, with a nudge day", h1.stage === "sent" && h1.intro?.status === "asked" && !!h1.due, h1);
       await pg.keyboard.press("Escape");
@@ -506,7 +510,7 @@ async function inBrowser() {
       const late = await at("Alder Systems");
       if (ph) await pg.locator(".pl-ph-stages button", { hasText: "Sent" }).click();
       await pg.locator(`[data-deal="${late.id}"]`).click();
-      await pg.getByRole("button", { name: "Draft a follow-up" }).click();
+      await pg.locator(".pl3-side, .pl2-drawer").getByRole("button", { name: "Follow up", exact: true }).first().click();
       const body = await pg.locator("#fu-body").inputValue();
       await footer("the follow-up");
       check("a deal 18 days late opens a short, polite draft", body.length > 60 && !/Nothing new/.test(await pg.locator(".mn-sheet").innerText()), body);

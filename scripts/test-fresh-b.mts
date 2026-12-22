@@ -72,12 +72,13 @@ check("2. the ask: names the seat and the company, asks for an introduction to w
 check("3. the invite sheet: Their email, opened in the member's own mail (Gmail or another app)", /Their email/.test(inv) && /type="email"/.test(inv) && /gmailLink\(mail\.trim\(\), "Join me on Merlin", message\)/.test(inv) && /href=\{`mailto:\$\{encodeURIComponent\(mail\.trim\(\)\)\}/.test(inv));
 check("3. a name not on file is not an error: it offers the email field and the link", /isn&apos;t on Merlin&apos;s list yet\. Invite them by email above, or copy your link below\./.test(inv) && !/No fractional by that name on file/.test(inv));
 check("3. Copy link says Copied on itself; the other copy says what it copies", /copied === "link" \? "Copied" : "Copy link"/.test(inv) && /Copy a ready message with the link/.test(inv));
-check("4. the company header's facts each open their fact sheet (industry, HQ, size, revenue)", /data-head-facts/.test(co3) && /\? "hq" : null/.test(co3) && /field: "employees"/.test(co3) && /field: "revenue"/.test(co3));
+const facts3 = readFileSync("app/post/ui3/company/Cards.tsx", "utf8");
+check("4. industry, HQ, size and revenue each open their fact sheet, in Company facts", /PAGE_FACTS = \["industry", "hq", "employees", "revenue"/.test(facts3) && /<FactTap companyId=\{i\.c\.id\} field=\{k\}/.test(facts3));
 check("4. the Full record's ⋯ is always there and pressable on the company page", /\.co-page \.tp-frow \.tp-meta-acts \{[^}]*position: static;[^}]*opacity: 1;[^}]*pointer-events: auto;/.test(coCss));
-check("4. a fix waiting on the HQ is named as the headquarters' on the fit table's Country", /of=\{ICP_FACT\[tr\.key\] === "hq" \? "headquarters"/.test(co3) && /const chip = fixChip\(cell, of\);/.test(tap));
+check("4. a fix waiting on the HQ is marked on the Headquarters row itself", /k === "hq" \? "Headquarters"/.test(facts3) && /const chip = fixChip\(cell, of\);/.test(tap));
 check("4. the HQ's placeholder and question", /placeholder: "City and state, like Denver, CO"/.test(fields) && /What's the right \$\{factWord\(label\)\}\?/.test(facts));
-check("5. Home: while step 1 is next and a first company is there, the first move is step 1's own action", /JourneyPanel first=\{firstInStep \? <FirstMove \{\.\.\.firstMoveProps\} \/> : null\}/.test(home) && /\{firstInStep \? journey : bestTop \? <FirstMove \{\.\.\.firstMoveProps\} \/> : null\}/.test(home) && /data-journey-first/.test(jr));
-check("5. Home: today's other moves wait while step 1 is open", /\(firstInStep \? \[\] : moves\)/.test(home) && /const listedN = \(firstInStep \? 0 : moves\.length\) \+ due\.length/.test(home));
+// Changed (the daily loop, owner Dec 21, 2026): from the pipeline step on Home is the loop, one next action a company, so the path no longer holds a first move.
+check("5. Home: before the pipeline step the path is the one next step; after it, the loop leads and the path is quiet under it", /<HomeLoop since=/.test(home) && !/firstInStep|<FirstMove/.test(home) && !/data-journey-first/.test(jr) && /\.dl-under :is\(\.m-btn-primary/.test(src("app/post/ui3/homeLoop.css")));
 check("6. every join button keeps the owner's Find your way in (owner audit 2026-12-03)", /JOIN_CTA = "Find your way in"/.test(sl) && !/JOIN_FORM_CTA/.test(sl));
 check("6. after the join form: one minute of set-up, then the first company", /LAND_LINE = "New to Merlin\? One minute of set-up, then your first company\."/.test(jf));
 check("7. the journey has no Hide (owner: a skipped step comes back)", !/data-strip-hide|tp_jstrip_hide_/.test(jr));
@@ -144,25 +145,24 @@ async function browser() {
       await pg.waitForTimeout(2000);
       await go(coUrl);
     }
-    const hq = pg.locator('[data-head-facts] button[aria-label^="HQ:"]').first();
+    const hq = pg.locator('[data-co-fact="hq"] button[data-fact-tap="hq"]').first();
     const hqN = await hq.count();
     if (hqN) {
       await hq.click();
       await pg.waitForTimeout(700);
     }
     const sheet = await pg.locator('[role="dialog"]').filter({ hasText: /HQ|headquarters/i }).count();
-    check(`4. ${dev}: the HQ in the company header is a button that opens its fact sheet`, hqN === 1 && sheet >= 1, { hqN, sheet });
+    check(`4. ${dev}: the headquarters in Company facts is a button that opens its fact sheet`, hqN === 1 && sheet >= 1, { hqN, sheet });
     await pg.keyboard.press("Escape");
     await pg.waitForTimeout(400);
 
     /* 4. the Full record's ⋯ */
     // One company page (layout audit 2026-12-07): the full record is under the rest, no tab to switch.
-    await pg.locator("#co-record").first().scrollIntoViewIfNeeded().catch(() => null);
-    await pg.waitForTimeout(2500);
-    await pg.getByRole("tab", { name: /^Overview/ }).first().click().catch(() => null);
+    await pg.locator("[data-co-facts]").first().scrollIntoViewIfNeeded().catch(() => null);
+    await pg.waitForTimeout(1500);
     await pg.waitForTimeout(800);
     /* On a touch screen the whole row is the button (tp-frow-btn): one big tap opens Confirm, Fix it and Report. */
-    const rowLabel = phone ? /^HQ, .*Open to confirm, fix or report it\.$/ : /^HQ: confirm or report$/;
+    const rowLabel = /^HQ: .*Open to confirm, fix or report it\.$/;
     const dots = pg.getByRole("button", { name: rowLabel }).first();
     let hit: string | null = null;
     if (await dots.count()) {
@@ -170,26 +170,27 @@ async function browser() {
       const bb = await dots.boundingBox();
       hit = bb ? await pg.evaluate(({ x, y }: { x: number; y: number }) => document.elementFromPoint(x, y)?.closest("button")?.getAttribute("aria-label") ?? null, { x: bb.x + bb.width / 2, y: bb.y + bb.height / 2 }) : null;
     }
-    check(`4. ${dev}: the Full record's HQ ${phone ? "row" : "⋯"} is on top where it is drawn (nothing takes its tap)`, !!hit && rowLabel.test(hit), hit);
+    check(`4. ${dev}: the headquarters is on top where it is drawn (nothing takes its tap)`, !!hit && rowLabel.test(hit), hit);
     if (hit) {
       await dots.click();
       await pg.waitForTimeout(700);
-      const opened = phone ? await pg.locator('[role="dialog"]').filter({ hasText: /HQ|headquarters/i }).count() : await pg.locator(".tp-rowmore-menu").count();
+      const opened = await pg.locator('[role="dialog"]').filter({ hasText: /HQ|headquarters/i }).count();
       check(`4. ${dev}: pressing it opens Confirm, Fix it and Report`, opened >= 1, opened);
       await pg.keyboard.press("Escape");
     }
 
     /* 1. the Next move's Draft a note opens the note */
     if (!phone) {
-      const nm = pg.locator(".co-next .co-next-go").first();
+      const nm = pg.locator("[data-co-top] [data-co-go]").first();
       let label = (await nm.innerText().catch(() => "")).trim();
       if (/^Add to targets$/.test(label)) {
         await nm.click();
         await pg.waitForTimeout(2500);
-        label = (await pg.locator(".co-next .co-next-go").first().innerText().catch(() => "")).trim();
+        label = (await pg.locator("[data-co-top] [data-co-go]").first().innerText().catch(() => "")).trim();
       }
-      if (/^Draft a note/.test(label)) {
-        await pg.locator(".co-next .co-next-go").first().click();
+      // The top card's own step, by name (owner, Dec 22, 2026).
+      if (/^(Draft a note|Write to|Ask|Message|See who decides|Find who decides)/.test(label)) {
+        await pg.locator("[data-co-top] [data-co-go]").first().click();
         await pg.waitForTimeout(2000);
         let dlg = await pg.locator('[role="dialog"]').filter({ hasText: /note/i }).count();
         const why = pg.locator("[data-note-why]");
@@ -203,7 +204,7 @@ async function browser() {
           const ok = pg.locator(".tp-spend button", { hasText: /^(Unlock|Open|See|Yes)/ }).first();
           if (await ok.count()) await ok.click();
           await pg.waitForTimeout(2500);
-          await pg.locator(".co-next .co-next-go").first().click();
+          await pg.locator("[data-co-top] [data-co-go]").first().click();
           await pg.waitForTimeout(2000);
           dlg = await pg.locator('[role="dialog"]').filter({ hasText: /note/i }).count();
           check(`1. ${dev}: after the one action, Draft a note opens the note`, dlg >= 1, { whyText: (await why.innerText().catch(() => "")).slice(0, 120) });
@@ -214,7 +215,9 @@ async function browser() {
 
     /* 3. the invite sheet */
     await go("");
-    const invBtn = pg.getByRole("button", { name: /Invite (a fractional|fractionals)/ }).first();
+    // Changed (owner, Dec 22, 2026): on the daily loop the button is Your Fractional Network's "Invite someone you know", or the invite step under "See all steps" while there is nobody to show.
+    if (!(await pg.getByRole("button", { name: /^Invite (a fractional|fractionals|someone you know)/ }).count())) await pg.locator('[data-fold="path"] [data-fold-more]').click();
+    const invBtn = pg.getByRole("button", { name: /^Invite (a fractional|fractionals|someone you know)/ }).first();
     await invBtn.scrollIntoViewIfNeeded().catch(() => null);
     await invBtn.click();
     await pg.waitForTimeout(800);

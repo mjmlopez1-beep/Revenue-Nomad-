@@ -88,6 +88,8 @@ export interface PersonRef {
   why?: WhyIn | null;
   /** The page's tags for them (the company page: decides, top, hiring), for Add them's relationship. */
   tags?: readonly string[];
+  /** The page has every detail of theirs to fix, confirm or report: the card's own way there. */
+  onDetails?: () => void;
 }
 
 /** Who Add them adds, from the card: the same input opens the sheet, words its button and the Clay box's one tap. */
@@ -516,7 +518,7 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
         {note && (
           <button type="button" className={`m-btn m-btn-sm ${card.acts.message === "merlin" ? "m-btn-secondary" : "m-btn-primary"}`} onClick={live ? () => setStep(true) : draftIt} title="Opens a drafted note in your voice. Nothing goes out until you send it.">
             <Ic n="send" />
-            {(live && dealStep(deal)) || "Draft a note"}
+            {(live && dealStep(deal)) || (first ? `Write to ${first}` : "Write a note")}
           </button>
         )}
         {!live && (
@@ -567,6 +569,11 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
           <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => (onClose(), c.openCompany(i.c.id))}>
             {i.c.hidden ? "See the company" : "Open the company"}
             <Ic n="arrow" />
+          </button>
+        )}
+        {p && r.onDetails && (
+          <button type="button" className="m-btn m-btn-ghost m-btn-sm" data-person-details onClick={() => (onClose(), r.onDetails!())}>
+            Fix or report a detail
           </button>
         )}
       </div>
@@ -641,8 +648,8 @@ export function DraftBtn({ r, className = "", children, open: shown, onClose }: 
         type="button"
         className={className}
         disabled={!n}
-        aria-label={n ? `Draft a note to ${card.label}` : "Draft a note"}
-        title={n ? `Draft a note to ${card.label} in your voice. Nothing goes out until you send it.` : "Nobody named here yet to write to. Open the company to see who decides."}
+        aria-label={n ? `Write to ${card.label}` : "Write a note"}
+        title={n ? `A note to ${card.label} in your voice. Nothing goes out until you send it.` : "Nobody named here yet to write to. Open the company to see who decides."}
         onClick={(e) => (e.stopPropagation(), setOpen(true))}
       >
         {children}
@@ -1015,6 +1022,23 @@ function ContactRow({ label, field, v, card, p, who }: { label: string; field: "
       </dd>
     </div>
   );
+}
+
+/** Their email as one state (personModel.ts contactState), for a row that has room for one button only. */
+export function useEmailState(r: PersonRef): { s: ContactState; card: Card; p: PersonRec | null; openName: () => void } {
+  const c = useApp();
+  const ui = useUi();
+  const clay = useClay();
+  const { i, p, k } = useResolved(r);
+  const card = useMemo(() => cardOf({ me: c.me, co: i ? cardCo(i) : null, p, known: k, label: r.label, named: r.named, sub: r.sub, clay: clay.status ? { on: !!clay.status.on } : null }), [c.me, i, p, k, r.label, r.named, r.sub, clay.status]);
+  return {
+    s: stateOf(card, "email", clay, i, p),
+    card,
+    p,
+    openName: () => {
+      if (p) void ui.unlock({ entity: "contact", id: p.id, field: (["name", "title"] as const).find((f) => p.cells[f]?.s === "locked") ?? "name" });
+    },
+  };
 }
 
 /** A person's email and phone as lines of their own (the company page's people, No warm path's first step): the same three states and actions as the person view. */

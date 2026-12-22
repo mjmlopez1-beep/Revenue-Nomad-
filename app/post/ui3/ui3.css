@@ -89,7 +89,6 @@
 /* A card with no border (.deep) or a thick left edge (Home's first move) lines its tab up with its outer left edge. A card
    that clipped its corners (overflow: hidden) lets the tab out and rounds its own colored parts instead. */
 .ui3 .m-panel.deep > .m-eyebrow.tab { left: 0; }
-.ui3 .u3p .h-first > .m-eyebrow.tab { left: -4px; }
 .ui3 .m-panel.m-tabbed:is(.fc, .ev-match, .pr-feat, .nextmove) { overflow: visible !important; }
 .ui3 .fc.m-tabbed .fc-art { overflow: hidden; border-radius: 0 0 var(--m-r-lg) var(--m-r-lg); }
 .ui3 .ev-match.m-tabbed .ev-match-l, .ui3 .pr-feat.m-tabbed .pr-feat-l { border-radius: 0 0 0 var(--m-r-lg); }

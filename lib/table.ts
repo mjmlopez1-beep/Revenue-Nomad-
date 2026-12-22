@@ -63,6 +63,7 @@ import { stateWriter } from "./stateWrite";
 import { changedParts, checkLoaded, noteWriter, stampCommit, type Rev } from "./views/version";
 import { mirrorKeys, mirrorLoaded, mirrorNote } from "./db/hook";
 import { atExit, markOff, writesOn, type WState, type WritesMark } from "./db/writes";
+import { markOrigin, originOf } from "./db/origin";
 import { ask, shadow } from "./data/ask";
 import { Handoffs, claimsOn, once, unclaim } from "./db/claims";
 import { siteDiff } from "./about/stack";
@@ -166,6 +167,7 @@ import { MAX_ACTIVE, inSlot, viewLoad } from "./viewQueue";
 import { sized, timed, took } from "./slow";
 import { forceFresh, noteCommit } from "./fresh";
 import { breathe, cloneSliced, giveWay, stringifySliced } from "./stateCopy";
+import { ownOf, parseKept, parseOwn } from "./ownKeys";
 import { baseWhile, draftOf, peek, readOf } from "./cow";
 import { isDue, settingOf, type ScheduleState } from "./schedule";
 // [google network] companies a member knows someone at are named for them free (lib/google/types.ts).
@@ -176,7 +178,7 @@ import type { ClaimPilotState } from "./claimMail";
 // Your three moves today, and the voice its notes are written in: each member's own (lib/moves.ts, lib/voice.ts).
 import { SNOOZE_DAYS, emptyMoveLog, logMove, movesHidden, movesThisMonth, type MoveLog } from "./moves";
 // Your pipeline (lib/pipeline.ts): each member's own deals, moved by what Merlin sees. A move's note used opens its entry.
-import { OPEN_STAGES, askIntro, cleanTo, emptyPipeline, entryAt, isChannel, migrateLeadsToReach, openEntry, pipelineHidden, shortDay, type PipelineLog } from "./pipeline";
+import { OPEN_STAGES, askIntro, cleanTo, emptyPipeline, entryAt, isChannel, migrateLeadsToReach, openEntry, pickedToday, pipelineHidden, shortDay, type PipelineLog } from "./pipeline";
 import { VoiceProblem, cleanVoice, type VoiceProfile } from "./voice";
 // Your private notes on a company (the company page): each member's own (lib/companyNotes.ts).
 import { forgetMergeMember, mergeDupesOn, mergeDuplicateCompanies, type CompanyMergeRecord } from "./companyMerge";
@@ -1210,7 +1212,7 @@ const SEED_CANDIDATES = [
 
 async function readJson<T>(file: string): Promise<T | null> {
   try {
-    return JSON.parse(await fs.readFile(file, "utf8")) as T;
+    return parseOwn(await fs.readFile(file, "utf8")) as T;
   } catch {
     return null;
   }
@@ -1289,7 +1291,7 @@ async function readSeed(): Promise<Seed> {
     const at = fpOf(p, text);
     if (same(at)) return seedCache!.seed;
     try {
-      seed = JSON.parse(text) as Seed;
+      seed = parseKept(text, "seed") as Seed;
     } catch {
       seed = null;
     }
@@ -1310,7 +1312,7 @@ async function readSeed(): Promise<Seed> {
       const decipher = createDecipheriv("aes-256-gcm", Buffer.from(process.env.RN_INTEL_SEED_KEY, "base64"), raw.subarray(0, 12));
       decipher.setAuthTag(raw.subarray(12, 28));
       const plain = Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]);
-      const s = JSON.parse(gunzipSync(plain).toString("utf8")) as Seed;
+      const s = parseKept(gunzipSync(plain).toString("utf8"), "seed") as Seed;
       if (Array.isArray(s.members) && Array.isArray(s.engagements)) {
         seed = s;
         fp = at;
@@ -1325,7 +1327,7 @@ async function readSeed(): Promise<Seed> {
     const at = fpOf("b64", b64);
     if (same(at)) return seedCache!.seed;
     try {
-      const s = JSON.parse(gunzipSync(Buffer.from(b64, "base64")).toString("utf8")) as Seed;
+      const s = parseKept(gunzipSync(Buffer.from(b64, "base64")).toString("utf8"), "seed") as Seed;
       if (Array.isArray(s.members) && Array.isArray(s.engagements)) {
         seed = s;
         fp = at;
@@ -1406,7 +1408,7 @@ export const committedVersion = (s: State): number | null => (served(s) ? stateV
  * paths and a company's way in (lib/paths/ways.ts) are kept across a follow, a credit or a sign-in instead of worked out
  * again. False when unsure (a draft, a commit too old to be remembered, a commit made with a whole copy).
  */
-export function carriedAcross(from: number, s: State, blind: ReadonlySet<string>, opts: { people?: boolean | ((companies: ReadonlySet<string>) => boolean) } = {}): boolean {
+export function carriedAcross(from: number, s: State, blind: ReadonlySet<string>, opts: { people?: boolean | ((companies: ReadonlySet<string>) => boolean); /** The work asks of `seen` and `ips` only whether a member ever came (signedIn), never when or from where. */ came?: boolean } = {}): boolean {
   const to = committedVersion(s);
   if (to === null || to < from) return false;
   if (to === from) return true;
@@ -1416,6 +1418,7 @@ export function carriedAcross(from: number, s: State, blind: ReadonlySet<string>
     let people = false;
     for (const k of t) {
       if (blind.has(k)) continue;
+      if (opts.came && (k === "seen" || k === "ips") && sameCameBy.get(v)) continue;
       if (opts.people && (k === "contacts" || k === "values") && peopleAtBy.get(v)) {
         people = true;
         continue;
@@ -1455,6 +1458,13 @@ export function peopleCarry(seed: Seed, s: State): true | ((at: ReadonlySet<stri
   };
 }
 const peopleAtBy = new Map<number, ReadonlySet<string> | null>();
+/** Per commit that touched `seen` or `ips`: the same members had come before and after it (a visit by someone who came before moves only a date). */
+const sameCameBy = new Map<number, boolean>();
+function sameCame(a: State, b: State): boolean {
+  const came = (s: State, id: string) => !!s.seen?.[id] || !!s.ips?.[id]?.length;
+  for (const part of [a.seen, b.seen, a.ips, b.ips]) for (const id in part ?? {}) if (came(a, id) !== came(b, id)) return false;
+  return true;
+}
 /** For the checks: the companies of the people commit `v` changed (peopleAtBy), undefined when it touched no one. */
 export const peopleAtOf = (v: number): ReadonlySet<string> | null | undefined => peopleAtBy.get(v);
 const seedPersonAt = new WeakMap<Seed, Map<string, string | null>>();
@@ -1574,7 +1584,7 @@ async function readState(file: string): Promise<StateRead> {
     return { kind: "damaged", why: `could not be read (${errCode(e)})`, unread: true };
   }
   try {
-    const x: unknown = JSON.parse(text);
+    const x: unknown = parseKept(text, "state");
     return isState(x) ? { kind: "ok", state: x } : { kind: "damaged", why: "does not hold a Merlin state" };
   } catch {
     return { kind: "damaged", why: `is not valid JSON (${text.length} characters, it may be cut short)` };
@@ -1601,6 +1611,8 @@ async function takeRestoreFile(): Promise<Partial<State> | null> {
     return null;
   }
   try {
+    // First, so no later start takes this backup for the file Postgres was copied from (lib/db/origin.ts).
+    await markOrigin(DATA_DIR, "backup");
     const old = await fs.stat(STATE_PATH).then(() => true, () => false);
     if (old) await fs.rename(STATE_PATH, `${STATE_PATH}.replaced-${stamp}`);
     // Written as plain JSON, whether the restore file was plain or gzipped.
@@ -1641,6 +1653,8 @@ async function readStateOrRecover(): Promise<Partial<State>> {
   const backups = (await fs.readdir(BACKUP_DIR).catch(() => [] as string[])).filter((f) => BACKUP_FILE.test(f)).sort().reverse();
   if (r.kind === "missing" && !backups.length) {
     stateFrom = { origin: "new" };
+    // A folder that takes no mark takes no state file either: the next start is then a first one again.
+    await markOrigin(DATA_DIR, "new").catch(() => console.error("intel.origin.json could not be written."));
     holdUploads(); // an empty start (a volume that is not mounted looks the same) never replaces today's off-site copy
     return {};
   }
@@ -1652,6 +1666,10 @@ async function readStateOrRecover(): Promise<Partial<State>> {
       if (!stateDown) console.error(`backups/${f} ${b.kind === "damaged" ? b.why : "is gone"}. Trying an older one.`);
       continue;
     }
+    // First, so no later start takes this backup for the file Postgres was copied from (lib/db/origin.ts).
+    await markOrigin(DATA_DIR, "backup").catch((e) => {
+      throw new Unavailable("state", `${what} and intel.origin.json could not be written (${errCode(e)}). Nothing was changed.`);
+    });
     // The damaged file steps aside only now that a backup takes its place. While nothing can, it
     // stays where it is, so a restart finds it again and never mistakes this for a first start.
     if (r.kind === "damaged") {
@@ -1891,9 +1909,10 @@ export async function loadState(): Promise<State> {
     // The read models' version (lib/views/version.ts): kept from the file it was counted in, never from a backup.
     if (!inWorker()) checkLoaded(s, { fromFile: stateFrom?.origin === "file", writtenMs: await fs.stat(STATE_PATH).then((x) => x.mtimeMs, () => null) });
     else workerCarry(s, seedNow);
+    const from = inWorker() ? "file" : await originOf(DATA_DIR, stateFrom?.origin ?? "file");
     serve(s);
     // The Postgres mirror (phase A, lib/db/README.md): off unless RN_DB_MIRROR=1 and DATABASE_URL; never waits.
-    if (!inWorker()) mirrorLoaded(s, stateFrom?.origin);
+    if (!inWorker()) mirrorLoaded(s, from);
     // The way back from RN_LEDGER_APPEND, before an older release runs on this file. Said once it is on the disk.
     if (foldOn() && !inWorker())
       setImmediate(() => {
@@ -2174,6 +2193,8 @@ function land(seed: Seed, from: State, next: State, touched: ReadonlySet<string>
   touchedBy.delete(commits - 64);
   peopleAtBy.set(commits, touched?.has("contacts") ? peopleChangedAt(seed, from, next, touched) : null);
   peopleAtBy.delete(commits - 64);
+  if (touched && (touched.has("seen") || touched.has("ips"))) sameCameBy.set(commits, sameCame(from, next));
+  sameCameBy.delete(commits - 64);
   noteQuiet(from, next, touched, commits);
   noteFresh(from, next, touched, commits);
   if ((!touched || touched.has("ledger")) && from.ledger !== next.ledger && appendOn()) checkAdded(from, next);
@@ -3435,7 +3456,7 @@ function viewGraph(seed: Seed, s: State): Graph {
  * The top-level parts of the state the graph reads (graphSteps, and what it calls), with a margin: scripts/test-viewparts.mts
  * checks that a graph built on its state reads nothing else.
  */
-const GRAPH_READS = new Set(["companies", "contacts", "engagements", "leaders", "members", "ownEmails", "seatClaims", "starterPeople", "starterSeats", "values", "names", "firmReview", "flags", "notMine", "profiles", "closures", "seed"]);
+const GRAPH_READS = new Set(["companies", "contacts", "engagements", "leaders", "members", "ownEmails", "seatClaims", "starterPeople", "starterSeats", "values", "names", "firmReview", "flags", "notMine", "profiles", "closures", "seed", "scan"]);
 /** Parts a change may touch and keep the graph: credits, unlocks, confirmations, follows and the rest no graph reads. */
 let graphBlind: Set<string> | null = null;
 const graphBlindSet = () =>
@@ -6424,6 +6445,14 @@ function warmOpenFor(g: Graph, s: State, idx: MemberIndex, me: Member | null, co
   if (!knownCompanies(g, s, idx, me).has(companyId)) return null;
   return warmWhyKept.get(s)?.get(me.id)?.get(companyId) ?? null;
 }
+/** Open to the member only because of someone in their Google account: nothing another member sees may rest on it (lib/paths foundFor). */
+function googleOpened(g: Graph, s: State, idx: MemberIndex, me: Member, companyId: string): boolean {
+  if (!networkKnown(s, me.id).has(companyId) || warmOpenFor(g, s, idx, me, companyId) !== "know") return false;
+  if (accessFor(s, me.id) === "trial" && trialOpened(s, me.id, companyId)) return false;
+  const seedOf = graphSeeds.get(g);
+  const o = seedOf ? warmOpensOf(seedOf, s, me) : null;
+  return !o?.files.has(companyId) && !o?.links.has(companyId);
+}
 /**
  * The member's own way in at a company, whatever their plan (PMF F4, "Your way in" in the Refer sheet): "know" when
  * someone they know is there, "fellow" when a fractional they are connected with held a seat there, else null.
@@ -6874,6 +6903,13 @@ const NOBODY_BLIND = new Set([
   // The committed state's own version (lib/views/version.ts): it moves with every commit, and no record reads it.
   "rev",
   "ledger", "held", "unlocks", "follows", "referralPaid", "reportLog", "signals", "lockedViews", "digest", "connector", "integrations", "radar", "inviteJoins",
+  // Size bands as they were seen (recordHeadcount), and what the jobs count of a sales team, a team and its departments: Crystal Ball's
+  // passes (lib/radar) alone read them. The day's first write, seconds after a
+  // start, had the whole shared table built again for every plan (2026-12-22).
+  "headcount", "salesBuild", "teamBuild", "deptHeadcount", "deptHeadcountRun",
+  // What each member opened in the trial and ran the email finder at, by their own id: Nobody did neither. Each open had every plan's
+  // shared table built again for everyone (2026-12-22). Their own companies hold both (seenCompanies, ownMarked, openOwn).
+  "planOpens", "finds",
   "billing", "found", "findMisses", "seatInvites", "seatPrivate", "benchRates", "n", "at", "firstAt", "hist",
   // A fix waiting for a second member shows to its maker alone (signed out, nobody sees it); one agreed changes values.
   "fixes", "fixLog",
@@ -7602,6 +7638,11 @@ function ownMarked(g: Graph, s: State, idx: MemberIndex, me: Member, marks?: Mar
   for (const id in s.finds?.[me.id] ?? {}) {
     const c = coOf(id);
     if (c) out.add(c);
+    // The same person's other records, which show what the finder found too (cellOf).
+    for (const q of g.contacts.get(id)?.own?.peers ?? []) {
+      const cq = coOf(q);
+      if (cq) out.add(cq);
+    }
   }
   for (const p of s.pendingSeats ?? []) if (p.memberId === me.id && g.companies.has(p.companyId)) out.add(p.companyId);
   return out;
@@ -7796,6 +7837,8 @@ function viewerPart(seed: Seed, s: State, me: Member, asMember: boolean): Promis
     const entry = { seed, s, at: before ? before.at : nowMs, day, p };
     viewerParts.delete(key);
     viewerParts.set(key, entry);
+    // One past its time is never read again, and holds its table and its state.
+    for (const [k, x] of viewerParts) if (nowMs - x.at >= SHARED_KEEP_MS) viewerParts.delete(k);
     while (viewerParts.size > VIEWER_PARTS_KEPT()) viewerParts.delete(viewerParts.keys().next().value!);
     p.then((part) => viewerParts.get(key) === entry && (entry.at = part.at), () => viewerParts.get(key) === entry && viewerParts.delete(key));
   }
@@ -8233,7 +8276,7 @@ export function onFileAt(seed: Seed, s: State, memberId: string, companyId: stri
 export async function moveState(
   token: string | null,
   nowMs = Date.now(),
-): Promise<{ hidden: Set<string>; month: number; crystal: "all" | "one" | "used" | null; free: string | null } | null> {
+): Promise<{ hidden: Set<string>; month: number; crystal: "all" | "one" | "used" | null; free: string | null; /** Today's picks already added to the member's targets (lib/pipeline.ts pickedToday), public ids: hidden as moves, kept in their place on Home. */ picked: Set<string>; /** The companies whose move the member marked done (DONE_DAYS), public ids. */ done: Set<string> } | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
@@ -8245,7 +8288,7 @@ export async function moveState(
   // A lead the member passed to a peer is the peer's now (unless the peer declined it): never a move of the member's (audit d1).
   const passed = (s.peers?.passes ?? []).filter((q) => q.by === me.id && q.status !== "declined").map((q) => q.companyId);
   const hidden = new Set([...movesHidden(log, nowMs), ...pipelineHidden(s.pipeline?.[me.id], nowMs), ...memberOwnCompanyIds(seed, s, me.id), ...passed]);
-  return { hidden: new Set([...hidden].map((id) => pubId(id))), month: movesThisMonth(log, nowMs), crystal: crystalOf(s, me.id, nowMs), free: freeMoveOf(s, me.id, nowMs) };
+  return { hidden: new Set([...hidden].map((id) => pubId(id))), month: movesThisMonth(log, nowMs), crystal: crystalOf(s, me.id, nowMs), free: freeMoveOf(s, me.id, nowMs), picked: new Set(pickedToday(s.pipeline?.[me.id], nowMs).map((e) => pubId(e.companyId))), done: new Set(Object.keys(log?.done ?? {}).map((id) => pubId(id))) };
 }
 
 /**
@@ -8578,13 +8621,17 @@ async function fullView(
         else if (x.s === "empty" && addable) facts.missing++;
       }
     };
+    /** People here whose email the viewer's own finder found, or who they paid for one of (Cell.found). */
+    const foundHere: [PersonNode, PersonRec][] = [];
     const toPerson = (p: PersonNode): PersonRec => {
       const cells: Record<string, Cell> = {};
       for (const f of PERSON_F) cells[f.key] = cell(p, "contact", f.key);
       count(cells, PERSON_F);
       // A leader from the company's website: the page they were read on goes out only to a viewer who sees their name (its address may spell it).
       const site = p.site ? { at: p.site.at, url: cells.name?.s === "value" ? p.site.page ?? p.site.url : p.site.url } : undefined;
-      return { id: pubId(p.id), engagementId: p.engagementId ? pubId(p.engagementId) : null, source: p.source, cells, ...(site ? { site } : {}) };
+      const rec: PersonRec = { id: pubId(p.id), engagementId: p.engagementId ? pubId(p.engagementId) : null, source: p.source, cells, ...(site ? { site } : {}) };
+      if (cells.email?.s === "value" && cells.email.found) foundHere.push([p, rec]);
+      return rec;
     };
     // An open role below the seniority bar is left out until the next scan removes it (offBarRole).
     const engs = (engsByCompany.get(c.id) ?? []).filter((e) => !offBarRole(e, s, tracks, madeBy.get(e.id) === "scan"));
@@ -8687,6 +8734,15 @@ async function fullView(
       for (const er of engRecs) delete er.through;
       // A leader's page on the company's own site would name the company.
       for (const p of coPeople) if (p.site) delete p.site.url;
+      // An address the viewer's own email finder found for someone who also held a seat here shows at the company open to
+      // them, never at this one: it reads as Nobody's record does (sharedPart), however the table was put together, an
+      // admin seeing it as a member included. One they paid for stays theirs on every seat of that person (ownEmailHeld).
+      for (const [p, r] of foundHere) {
+        if ((s.unlocks[fkey(p.id, "email")] ?? []).includes(me!.id) || ownEmailHeld(s, me, p, "contact", "email")) continue;
+        r.cells.email = { s: "empty", find: true };
+        facts.known--;
+        facts.missing++;
+      }
       // An open role's free title never names the locked company.
       const site = live(c, s, "website") ?? icons[c.id] ?? null;
       for (const er of engRecs) {
@@ -10371,10 +10427,21 @@ export async function perform(
   // A move is at a company in the member's own Crystal Ball: read the same way.
   const movesMod = a?.type === "move" ? await import("./radar") : null;
   // The member's Crystal Ball days, worked out in steps before the change reads them (from the served state it starts on).
+  let warmedBall: Set<string> | null = null;
   if (crystalMod || movesMod) {
     const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
     const m0 = memberByToken(seed0, token, s0);
-    if (m0) await (crystalMod ?? movesMod)!.warmCrystal(seed0, s0, m0, Date.now()).catch(() => undefined);
+    if (m0) {
+      const R = (crystalMod ?? movesMod)!;
+      const at = Date.now();
+      await R.warmCrystal(seed0, s0, m0, at).catch(() => undefined);
+      // Read here, warmed, for the write to decide on when its own state has moved past these passes (crystalIdsInWrite).
+      try {
+        warmedBall = R.crystalCompanyIds(seed0, s0, m0, at, { decide: true });
+      } catch {
+        warmedBall = null;
+      }
+    }
   }
   // Suggested additions from the member's own files (lib/paths/suggest.ts): worked out again inside the change, never from the page.
   const suggestMod = a?.type === "suggestAdd" ? await import("./paths/suggest") : null;
@@ -11074,7 +11141,7 @@ export async function perform(
           const crystalMode = crystalMod && acc === "credits" ? crystalOf(s, me.id, nowMs) : null;
           const crystalFree = new Set<string>();
           if (crystalMod && crystalMode) {
-            const ball = crystalMod.crystalCompanyIds(seed, s, me, nowMs);
+            const ball = crystalMod.crystalIdsInWrite(seed, s, me, nowMs, warmedBall);
             if (a.type === "unlock") {
               if (a.entity !== "company" || a.field !== "identity") throw new ActionError(`Only a company opens from your ${FEATURE_NAME}.`);
               const co = nodeOf("company", a.id);
@@ -11456,6 +11523,7 @@ export async function perform(
           // The seat holder goes in first: the seat's other facts are theirs to add (see setValue).
           const engFields = pick("engagement", a.engagementFields).sort(([x], [y]) => Number(y === "operator") - Number(x === "operator"));
           const seatPick = engFields.some(([k]) => k === "operator") ? pickedMember(a.operatorMemberId) : null;
+          if (a.people != null && !(Array.isArray(a.people) && a.people.every((p) => p !== null && typeof p === "object" && !Array.isArray(p)))) throw new ActionError("People has to be a list, one entry for each person.");
           const people = (a.people ?? []).slice(0, 10).map((p) => pick("contact", p)).filter((p) => p.length);
           for (const p of people) if (!p.some(([k]) => k === "name")) throw new ActionError("Each person needs a name.");
           const wantEng = a.engagementId ? inId("engagement", a.engagementId) : null;
@@ -13134,7 +13202,7 @@ export async function perform(
           const had = all[me.id];
           // Only a company in their own Crystal Ball has a move (never what the client says), or one already in their log (to take it back).
           const known = !!had && (!!had.done[co.id] || !!had.snoozed[co.id]);
-          if (!known && !movesMod!.crystalCompanyIds(seed, s, me, nowMs).has(co.id)) throw new ActionError(MOVE_NOT_IN);
+          if (!known && !movesMod!.crystalIdsInWrite(seed, s, me, nowMs, warmedBall).has(co.id)) throw new ActionError(MOVE_NOT_IN);
           const log = (all[me.id] ??= emptyMoveLog());
           logMove(log, co.id, op === "sent" ? "done" : op, nowMs);
           const n = movesThisMonth(log, nowMs);
@@ -14235,6 +14303,7 @@ function conversationShown(seed: Seed, s: State, meId: string): (c: StoredConver
 
 export const tableInternals = {
   wayInFor,
+  googleOpened,
   // The committed state's graph is built once and shared, as the views share it (viewGraph); a draft's is its own. Read it, never change it.
   mutate, graph: viewGraph, memberIndex, seatHolder,
   // Facts by record, then field, on a served state (byRecord): read it, never change it.
@@ -15809,7 +15878,7 @@ function storeScan(found: ScanCollectResult, nowIso: string | undefined, maxNew:
     /** Boards that answered with listings on this run, clean or not. A role of theirs they did not list is not counted as open. */
     const answeredNow = new Set<string>();
     for (const x of sources) {
-      const b = (boards[x.source] ??= { baseline: 0, lastOkAt: null, healthy: false });
+      const b = ownOf(boards, x.source) ?? (boards[x.source] = { baseline: 0, lastOkAt: null, healthy: false });
       b.at = now;
       const answered = !x.error && x.fetched > 0;
       if (answered) answeredNow.add(x.source);

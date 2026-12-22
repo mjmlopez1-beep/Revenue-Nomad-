@@ -31,7 +31,7 @@ import { keepsakesOn, publicShelf } from "./keepsakes/compute";
 import { repSyncOn } from "./keepsakes/reputation";
 import { initials } from "./initials";
 import { picFor } from "./pictureCore";
-import { fractionalInternals as F, isAdmin, loadSeed, normName, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
+import { carriedAcross, committedVersion, fractionalInternals as F, isAdmin, loadSeed, normName, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { ownTitle as profileTitle } from "./memberName";
 import { clientsFromIcp, clientsFromSeats, clientsLine, fitsIcp, levelOf, levelRank, shortName, type ClientCo, type Clients, type Level } from "./fractionalsCore";
 import { PEERS_FREE, functionOf } from "./tableFields";
@@ -64,6 +64,16 @@ interface Base {
 }
 
 const bases = new WeakMap<object, Base[]>();
+/**
+ * Parts of the state the directory's base never reads: what a visit and a tap write. A commit that touched only these keeps
+ * the base (7 MB at 6,000 companies) instead of making one more for the new state. Of `seen` and `ips` it asks only whether a member
+ * ever came. scripts/test-home-loop.mts reads what it reads and fails when one of these is.
+ */
+export const BASE_BLIND: ReadonlySet<string> = new Set([
+  "pipeline", "routes", "routeStats", "moves", "ledger", "follows", "signals", "inbox", "personDrafts", "companyNotes",
+  "visitDays", "firstOpen", "inviteJoins", "sentLinks", "signins", "jobRuns",
+]);
+let lastBase: { seed: Seed; g: object; ver: number; out: Base[] } | null = null;
 
 /** Going now as the record says it: Active, or an end of Ongoing (never a guess from a blank). */
 const knownNow = (s: State, e: Parameters<typeof T.live>[0]) => {
@@ -79,11 +89,16 @@ const isCurrent = (s: State, e: Parameters<typeof T.live>[0]) => {
   return !end || end === "Ongoing";
 };
 
-function baseOf(seed: Seed, s: State): Base[] {
+export function baseOf(seed: Seed, s: State): Base[] {
   const g = F.viewGraph(seed, s);
   const p = F.personIndex(g, s);
   const hit = bases.get(p);
   if (hit) return hit;
+  const ver = committedVersion(s);
+  if (lastBase && ver !== null && lastBase.seed === seed && lastBase.g === g && carriedAcross(lastBase.ver, s, BASE_BLIND, { came: true })) {
+    bases.set(p, lastBase.out);
+    return lastBase.out;
+  }
   const idx = T.memberIndex(seed, s);
   const joined = new Map(s.members.map((m) => [m.id, m.at]));
   const out: Base[] = [];
@@ -130,6 +145,7 @@ function baseOf(seed: Seed, s: State): Base[] {
   });
   // Kept for the committed state only: a draft changes in place.
   if (s === F.stateNow()) bases.set(p, out);
+  if (ver !== null && !(lastBase && lastBase.ver > ver)) lastBase = { seed, g, ver, out };
   return out;
 }
 
@@ -207,7 +223,7 @@ function wireSeats(seed: Seed, s: State, me: Member, records: FractionalRecFull[
 }
 
 /** Every record as `me` may see it, with every seat's ids: for the server's own sums, never sent as it is (wireSeats). */
-function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now()): FractionalRecFull[] {
+function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now(), membersOnly = false): FractionalRecFull[] {
   const g = F.viewGraph(seed, s);
   const idx = T.memberIndex(seed, s);
   const base = baseOf(seed, s);
@@ -252,6 +268,7 @@ function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now()): Fract
     const b = fmm ? { ...b0, member: fmm, on: T.signedIn(s, idx, fmm.id), joinedAt: s.members.find((m) => m.id === fmm.id)?.at ?? null } : b0;
     if (fmm) ownCard.add(fmm.id);
     const you = b.member?.id === me.id;
+    if (membersOnly && !(b.member && b.on)) continue;
     // A test member (lib/testMembers.ts) is in nobody's directory but their own.
     if (b.member && idx.test.has(b.member.id) && !you) continue;
     if (!you && closedNames.size && closedNames.has(normName(b.name ?? ""))) continue;
@@ -371,6 +388,9 @@ function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now()): Fract
   }
   return out;
 }
+
+/** The same records for the members on Merlin alone, none of the seat holders who are not (Home, lib/peers.ts homeNetwork): a few hundred, not thousands. */
+export const memberRecords = (seed: Seed, s: State, me: Member, nowMs = Date.now()): FractionalRecFull[] => recordsFor(seed, s, me, nowMs, true);
 
 /** GET /api/table?fractionals=1 for a signed-in member (null signed out). */
 export async function fractionalsView(token: string | null): Promise<FractionalsView | null> {

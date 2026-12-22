@@ -224,11 +224,11 @@ async function main() {
   check("never 'Loading' or 'couldn't' on Hiring now", !/Loading|couldn['\u2019]t|could not/i.test(said), said.match(/Loading|couldn['\u2019]t|could not/i)?.[0]);
   check("no spinner on Hiring now", !/spinner|Spinner/.test(page + bones));
   check("placeholder rows while the list loads, and for the drawer's details", /<HireBones/.test(page) && /BoneRows/.test(page));
-  check("the error card: a headline naming the page, and Try again", /Hiring now did not load/.test(page) && /Try again/.test(page) && /details did not load/.test(page));
-  check("the drawer's three buttons", /Draft outreach/.test(page) && /Open company/.test(page) && /Refer a peer/.test(page));
+  check("the error card: a headline naming the page, and Try again", /Open roles did not load/.test(page) && /Try again/.test(page) && /details did not load/.test(page));
+  check("the drawer's three buttons", /"Write a note"/.test(page) && /Open company/.test(page) && /Refer a peer/.test(page));
   check("the drawer reuses today's flows", /<NoteSheet/.test(page) && /buildMove\(/.test(page) && /<PassSheet/.test(page) && /c\.openCompany\(/.test(page));
   check("the drawer, the note and the refer sheet never share a React key (one role's key on each once left a second drawer)", /key=\{`drawer:\$\{open\.key\}`\}/.test(page) && /key=\{`note:\$\{note\.roleKey\}`\}/.test(page) && /key=\{`pass:\$\{pass\.roleKey\}`\}/.test(page));
-  check("the first visit opens on the member's own function, every function when the address asks (af=1) or theirs has none", /const mine = namedFn\(me\.function\)/.test(page) && /c\.table\?\.allFns/.test(page) && /byDefault\.current && ans\.total === 0/.test(page));
+  check("the first visit opens on the member's own function, every function when the address asks (af=1) or theirs has none", /const mine = namedFn\(c\.me\.function\)/.test(page) && /c\.table\?\.allFns/.test(page) && /byDefault\.current && ans\.total === 0/.test(page));
   check("Save as alert's panel is a dialog: Escape closes it and focus goes back", /function AlertScrim[\s\S]{0,200}useDialog\(onClose\)/.test(page) && /role="dialog" aria-modal="true" aria-label="Save as alert"/.test(page));
   check("Save as alert reuses today's alert panel and save", /<AlertPanel/.test(page) && /alertSaveBody\(/.test(page) && /Save as alert/.test(page));
   const srv = read("lib/hiringNow.ts");

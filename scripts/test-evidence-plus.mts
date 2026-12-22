@@ -267,22 +267,21 @@ async function main() {
   const bill = st2.billing!.members;
   check("Evidence Bank's gate: the trial and Pro (Ultra not on sale) open, Free closed", rules.canClose(bill.mem_jordan, t0) && rules.canClose(bill.mem_pro, t0) && !rules.canClose(bill.mem_free, t0) && soon.closeHiddenOn(), [rules.canClose(bill.mem_jordan, t0), rules.canClose(bill.mem_pro, t0), rules.canClose(bill.mem_free, t0)]);
   const { AppCtxProvider } = await import("../app/post/shell/pages");
-  const { ClosestProofCard, proofMatchLine } = await import("../app/post/ui3/ClosestProof");
+  const { IdealClient } = await import("../app/post/ui3/company/Cards");
   const i = { c: { id: "c_hc", hidden: false, name: "Halcyon Care", cells: { industry: v("Health Care"), employees: v("201–500"), revenue: v("$20M–$50M"), motion: v("Inside sales") } } };
-  const page = (plan: { canClose: boolean } | null, pr = proof) => renderToStaticMarkup(h(AppCtxProvider, { value: { me: { plan, proof: pr }, openPage: () => {} } as never }, h(ClosestProofCard, { i: i as never })));
+  const fit = { n: 2, of: 4, asked: 4, traits: [], signals: [], band: "Good opportunity", order: 1, client: null };
+  const page = (plan: { canClose: boolean } | null, pr = proof, name: string | null = "Halcyon Care") => renderToStaticMarkup(h(AppCtxProvider, { value: { me: { plan, proof: pr }, openPage: () => {}, openProfile: () => {} } as never }, h(IdealClient, { i: (name ? i : { c: { ...i.c, hidden: true } }) as never, fit: fit as never, name, like: null })));
   const pro = page({ canClose: true });
-  check("Pro, the trial and Ultra: the card, Closest proof, the result as the headline, Same", pro.includes(">Closest proof<") && pro.includes('data-closest-proof="Same"') && /<h2[^>]*>Win rate from 22% to 31%<\/h2>/.test(pro) && pro.includes("Open the case"), pro.slice(0, 500));
-  check("Free: no card", page({ canClose: false }) === "");
-  const empty = page({ canClose: true }, { cases: [], seats: [] });
-  check("no ready case fits: the card says so by name, Add a case study", empty.includes("No case study fits Halcyon Care yet") && empty.includes("Add a case study"), empty.slice(0, 300));
-  const locked = renderToStaticMarkup(h(AppCtxProvider, { value: { me: { plan: { canClose: true }, proof: { cases: [], seats: [] } }, openPage: () => {} } as never }, h(ClosestProofCard, { i: { c: { ...i.c, hidden: true, name: "Halcyon Care" } } as never })));
-  check("a locked company is never named on the card", locked.includes("No case study fits this company yet") && !locked.includes("Halcyon"), locked.slice(0, 300));
-  check("  the one line is 12 words or fewer", words(proofMatchLine(["Same industry", "Same size", "Same revenue"], "A health care company, $20M to $50M")) <= 12, proofMatchLine(["Same industry", "Same size"], "A health care company, $20M to $50M"));
+  check("Pro, the trial and Ultra: the closest case on the ideal client card, its result and Open the case (owner, Dec 22, 2026: one line, no card of its own)", pro.includes("data-co-proof") && pro.includes("Your closest case: <b>") && /[Ww]in rate from 22% to 31%/.test(pro) && pro.includes("Open the case"), pro.slice(0, 700));
+  check("Free: no closest case", !page({ canClose: false }).includes("data-co-proof"));
+  check("no ready case fits: nothing is said", !page({ canClose: true }, { cases: [], seats: [] }).includes("data-co-proof"));
+  const locked = page({ canClose: true }, { cases: [], seats: [] }, null);
+  check("a locked company is never named on the card", locked.includes("This company matches 2 of your 4 parts.") && !locked.includes("Halcyon"), locked.slice(0, 300));
   process.env.RN_SOON = "evidence";
-  check("hidden while Evidence Bank is coming soon", soon.evidenceSoonNow() === true ? page({ canClose: true }) === "" : true);
+  check("hidden while Evidence Bank is coming soon", soon.evidenceSoonNow() === true ? !page({ canClose: true }).includes("data-co-proof") : true);
   delete process.env.RN_SOON;
-  check("the company page shows it, not only on the top plan", src("app/post/ui3/Company.tsx").includes("<ClosestProofCard i={i} />") && /\(!me\.plan \|\| me\.plan\.canClose\) && !evidenceSoonNow\(\)/.test(src("app/post/ui3/ClosestProof.tsx")));
-  check("never LinkedIn named in the new member text", !/LinkedIn/i.test(src("app/post/ui3/ClosestProof.tsx") + src("app/post/ui3/work/evidence/CheckCards.tsx") + src("lib/evidence/quoteAsk.ts")));
+  check("the company page shows it, not only on the top plan", src("app/post/ui3/Company.tsx").includes("<IdealClient i={i}") && /\(!c\.me\.plan \|\| c\.me\.plan\.canClose\) && !evidenceSoonNow\(\)/.test(src("app/post/ui3/company/Cards.tsx")));
+  check("never LinkedIn named in the new member text", !/LinkedIn/i.test(src("app/post/ui3/work/evidence/CheckCards.tsx") + src("lib/evidence/quoteAsk.ts")));
 
   /* ===== 8. The fuller write-up (owner, 2026-12-17) ===== */
   console.log("\n8. The fuller write-up");

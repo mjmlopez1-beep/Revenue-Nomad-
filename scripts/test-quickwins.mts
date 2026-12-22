@@ -152,7 +152,9 @@ const src = (f: string) => readFileSync(path.join(root, f), "utf8");
   const { journeySteps, journeyFolded } = await import("../app/post/journey");
   const me = (started: Record<string, boolean>) => ({ started: { note: false, network: false, ...started }, added: 0, invited: 0 }) as never;
   const j1 = journeySteps(me({ pipeline: true }), new Set(), {}, Date.parse("2026-12-07T00:00:00Z"));
-  check("Next is the first step not done", !!j1.next && j1.next.key === j1.steps.find((x) => !x.done)?.key, j1.next?.key);
+  // Changed (owner's experience audit, Dec 21, 2026): with a target in the pipeline, the next step is that company.
+  const j0 = journeySteps(me({}), new Set(), {}, Date.parse("2026-12-07T00:00:00Z"));
+  check("Next is the first step not done; with a target, writing to that company", !!j0.next && j0.next.key === j0.steps.find((x) => !x.done)?.key && j1.next?.key === "draft", [j0.next?.key, j1.next?.key]);
   check("  and it is not a done one", !!j1.next && !j1.next.done);
   eq("the list does not fold early", journeyFolded(j1), false);
   eq("it folds with all but one done", journeyFolded({ done: 6, of: 7, next: { key: "x" } as never }), true);

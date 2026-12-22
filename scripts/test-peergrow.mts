@@ -519,7 +519,7 @@ async function main() {
       check("+N more is a button that opens every warm path, as See all does", /<button\s+type="button"\s+className="gp-more"/.test(gm) && /aria-label=\{seeAllWords\(k\.paths\)\}/.test(gm) && /setAll\(true\);\s*setLayer\("all"\)/.test(gm));
       check("short motion only, and none with reduced motion; the map stays off phones", /prefers-reduced-motion: reduce\) \{\s*\.ui3 \.gp-e, \.ui3 \.gp-path/.test(css) && /@media \(max-width: 1100px\) \{\s*\.ui3 \.gp-grid \{ grid-template-columns: minmax\(0, 1fr\); \}\s*\.ui3 \.gp-map \{ display: none; \}/.test(css));
     }
-    check("Home: the Your map card with Build your network and See your map", /<GrowTile \/>/.test(read("app/post/ui3/Home.tsx")) && /See your map/.test(read("app/post/ui3/GrowTile.tsx")) && C.MAP_INVITE === "Build your network" && /\{k\.invite\}/.test(read("app/post/ui3/GrowTile.tsx")));
+    check("Home: the Your map card with Build your network and See your map", /<GrowTile onHead=/.test(read("app/post/ui3/Home.tsx")) && /See your map/.test(read("app/post/ui3/GrowTile.tsx")) && C.MAP_INVITE === "Build your network" && /\{k\.invite\}/.test(read("app/post/ui3/GrowTile.tsx")));
     const ji = read("app/post/ui3/JourneyInvite.tsx");
     check("the one-person invite: the note first, then Send", /<FavorCard/.test(ji) && /data-invite-send/.test(ji) && /how: "send"/.test(ji) && /Copy invite/.test(ji) && /Open in Gmail/.test(ji));
     const isx = read("app/post/ui3/work/community/InviteSheet.tsx");

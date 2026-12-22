@@ -70,9 +70,9 @@ console.log("\n2. The menu and the breadcrumbs");
   const g = N.UI3_GROUP_KEYS as Record<string, readonly string[]>;
   check("Find is retired: not in the menu (owner, 2026-12-15)", !Object.values(g).some((x) => x.includes("find")));
   check("Contracts is in the main menu (Work)", g.work.includes("contracts") && !g.more.includes("contracts"));
-  check("the gear holds account items only", g.more.every((k) => ["settings", "billing", "credits", "agent", "metrics"].includes(k)), g.more);
-  const mc = N.menuCrumbs("people", [{ label: "Explore" }, { label: "People" }], "All people", (k: string) => N.UI3_LABEL[k] ?? k);
-  check("breadcrumbs follow the menu: Explore > People > the view", mc.crumbs.map((x: { label: string }) => x.label).join(">") === "Explore>People" && mc.title === "All people", mc);
+  check("the gear holds account items only", g.more.every((k) => ["plan", "settings", "metrics"].includes(k)), g.more);
+  const mc = N.menuCrumbs("people", [{ label: "People" }], "All people", (k: string) => N.UI3_LABEL[k] ?? k);
+  check("breadcrumbs follow the menu: Companies > People > the view", mc.crumbs.map((x: { label: string }) => x.label).join(">") === "Companies>People" && mc.title === "All people", mc);
   check("the top bar applies the menu's breadcrumbs", /menuCrumbs\(/.test(read("app/post/ui3/Frame.tsx")));
 }
 
@@ -126,12 +126,13 @@ console.log("\n5. One main button per row, and the rest of the audit");
   check("the checklist folds into the strip once 6 of 7 are done", J.journeyFolded({ done: 6, of: 7, next: {} as never }) && !J.journeyFolded({ done: 5, of: 7, next: {} as never }));
   check("the Step banner is on Home only, and can be closed", /p\.page === "home" && <StripInPage \/>/.test(read("app/post/ui3/Frame.tsx")) && /data-journey-close/.test(read("app/post/ui3/Journey.tsx")));
   const co = read("app/post/ui3/Company.tsx");
-  check("one company page: no Intelligence / Full record switch", !/>\s*Intelligence\s*</.test(co) && !/>\s*Full record\s*</.test(co) && /<Record embedded( gate=\{[^}]+\})? \/>/.test(co));
+  check("one company page: no Intelligence / Full record switch", !/>\s*Intelligence\s*</.test(co) && !/>\s*Full record\s*</.test(co) && !/<Record\b/.test(co) && !/role="tab"/.test(co));
   const cp = read("app/post/company/CompanyPage.tsx");
   // Owner 2026-12-14: a locked company's head has one button, Unlock with its price, that unlocks it at once. No offer panel
   // ("Everything on file", what opens, what stays locked) and no "See what opens it".
-  check("the record under it drops its People tab (each person once), and never shows the open offer on the company page", /TABS\.filter\(\(k\) => k !== "people"\)/.test(cp) && /\{\(!embedded \|\| gate\) && gates\}/.test(cp) && /<Record embedded \/>/.test(co) && !/gateFor/.test(co));
-  check("a locked company's head: the one Unlock button (lock, price), no See what opens it, no Everything on file heading", /\{tileLocked \? \(\s*<UnlockCoButton i=\{i\} crystal=\{crystal\} \/>/.test(co) && !/See what opens/.test(co) && /\{!locked && \(\s*<h2 className="lt-sec" id="co-record-h">/.test(co) && !/lockedLine/.test(co) && !/<LockedPair /.test(co));
+  check("no second record under it (owner, Dec 22, 2026: one scroll), and never the open offer on the company page", !/embedded/.test(cp) && !/gateFor|CompanyPage/.test(co));
+  const top = read("app/post/ui3/company/Top.tsx");
+  check("a locked company: the one Unlock button (lock, price) on the top card, no See what opens it", /\{locked \? \(\s*<UnlockCoButton i=\{i\} crystal=\{crystal\} \/>/.test(top) && !/See what opens/.test(co + top) && !/<LockedPair /.test(co + top));
   const ub = read("app/post/ui3/UnlockCoButton.tsx");
   check("the Unlock button: lime primary, the lock icon, Unlock · 2 credits, the record's own unlock, the wall when short, the limit when it binds", /className = "m-btn m-btn-primary"/.test(ub) && /<Ic n="lock" \/>/.test(ub) && /`Unlock · \$\{COMPANY_PRICE\} credits`/.test(ub) && /ui\.unlock\(\{ entity: "company", id, field: "identity" \}/.test(ub) && /<ZeroCredits /.test(ub) && /toast\(UNLOCK_LIMIT_SAY/.test(ub));
   const ed = read("app/post/proposalsPage/EditorFrame.tsx");
@@ -214,8 +215,11 @@ if (pw && BUILT) {
           // One lime (main) button per view: count the lime-filled buttons and links on the page, outside sheets and dialogs.
           const lime = [...(main ?? document.body).querySelectorAll<HTMLElement>("button, a")]
             .filter((b) => b.getClientRects().length && !b.closest(".m-sheet, [role='dialog'], .sr-only") && getComputedStyle(b).backgroundColor === "rgb(201, 242, 77)")
+            // Home's daily loop (the approved mockup, owner Dec 21, 2026): each company has its one lime action, Add to targets on
+            // a pick and the way in on a target, one a row; nothing else on Home is lime beside them.
+            .filter((b) => { const row = b.closest(".dl [data-pick], [data-target]"); return !row || [...row.querySelectorAll<HTMLElement>("button, a")].filter((x) => getComputedStyle(x).backgroundColor === "rgb(201, 242, 77)").length > 1; })
             .map((b) => b.innerText.replace(/\s+/g, " ").trim().slice(0, 40));
-          return { sw: de.scrollWidth, cw: de.clientWidth, tpl: main?.dataset.template ?? null, off: off.slice(0, 4), tl, many, offers, lime, strip: !!document.querySelector(".jr-strip") };
+          return { sw: de.scrollWidth, cw: de.clientWidth, tpl: main?.dataset.template ?? null, off: off.slice(0, 4), tl, many, offers, lime, loop: !!document.querySelector("[data-day-head]"), empty: !!document.querySelector("[data-empty-go]") && !document.querySelector(".dl [data-pick]"), strip: !!document.querySelector(".jr-strip") };
         }, SIX);
         if (r.sw > r.cw) bad.scroll.push(`${k} ${r.sw}>${r.cw}`);
         if ((LISTS.has(k) && r.tpl !== "list") || (k === "today" && r.tpl !== "summary") || (k === "company" && r.tpl !== "record")) bad.template.push(`${k}:${r.tpl}`);
@@ -223,7 +227,8 @@ if (pw && BUILT) {
         if (w > 500 && r.tl > 1.5) bad.heads.push(`${k} ${r.tl.toFixed(2)}`);
         if (r.many.length) bad.rows.push(`${k}: ${r.many[0]}`);
         if (r.offers.length) bad.credits.push(`${k}: ${r.offers[0]}`);
-        if (r.lime.length > 1) bad.lime.push(`${k}: ${r.lime.join(" | ")}`);
+        // A day with nothing to add has no pick on the page: its one next step is the one lime button.
+        if (r.lime.length > (r.loop && !r.empty ? 0 : 1)) bad.lime.push(`${k}: ${r.lime.join(" | ")}`);
         if (k !== "today" && r.strip) bad.strip.push(k);
       }
       check(`${w}: no page scrolls sideways`, !bad.scroll.length, bad.scroll);
@@ -245,7 +250,8 @@ if (pw && BUILT) {
         check("the gear holds account items only", gear.length > 0 && !gear.some((t) => /^(Find|Contracts|Pipeline|Messages)$/.test(t)), gear);
         await pg.keyboard.press("Escape");
         // Breadcrumbs match the highlighted menu item.
-        for (const [k, href, crumb] of [["people", "/?t=people", "People"], ["contracts", "/?p=contracts", "Contracts"], ["warm", "/?p=network", "Warm Paths"]]) {
+        // People is a view of Companies (owner, Dec 22, 2026): the menu marks Companies.
+        for (const [k, href, crumb] of [["companies", "/?t=people", "People"], ["contracts", "/?p=contracts", "Contracts"], ["warm", "/?p=network", "Warm Paths"]]) {
           await pg.goto(BASE + href, { waitUntil: "networkidle" });
           await pg.waitForTimeout(500);
           const m = await pg.evaluate(() => ({ crumbs: [...document.querySelectorAll(".m-crumb")].map((e) => e.textContent!.trim()).join(" "), cur: document.querySelector(".m-nav [aria-current='page']")?.getAttribute("data-nav") ?? null }));
@@ -294,7 +300,7 @@ if (pw && BUILT) {
         await pg.waitForTimeout(1500);
         const co = await pg.evaluate(() => ({
           switch: [...document.querySelectorAll("[role='tab']")].some((t) => /^(Intelligence|Full record)$/.test(t.textContent!.trim())),
-          record: !!document.getElementById("co-record"),
+          record: document.querySelectorAll("[data-co-people]").length === 1,
           peopleTab: [...document.querySelectorAll(".co-tabs .co-tab")].some((t) => /^People/.test(t.textContent!.trim())),
           tpl: document.querySelector<HTMLElement>("main[data-template]")?.dataset.template ?? null,
         }));

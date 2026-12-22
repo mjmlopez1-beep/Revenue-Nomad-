@@ -44,3 +44,10 @@ export function useDeal(company: string | null | undefined): PipelineRec | null 
   const v = usePipeline(false).view;
   return useMemo(() => (company ? dealOf(v?.entries, company) : null), [v, company]);
 }
+
+/**
+ * A deal's step as a list prints it: the one next step every page names. The member's own signature, and a deal that is won
+ * or closed, keep the pipeline's own words (app/post/pipeline/model.ts nextOf), passed in as `own`.
+ */
+export const stepTitle = (r: PipelineRec, record: CompanyRecord | null | undefined, own: string): string =>
+  !isOpen(r.stage) || r.name === null || r.paper?.tone === "you" ? own : stepWords(record, r) ?? (r.stage === "reach" ? "Write a note" : own);

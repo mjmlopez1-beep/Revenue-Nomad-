@@ -39,7 +39,7 @@ console.log("1. No Find in the nav");
   const G = ng.UI3_GROUP_KEYS as unknown as Record<string, readonly string[]>;
   const all = Object.values(G).flat();
   check("the sidebar has no Find item in any group", !all.includes("find"), G);
-  check("the sidebar's top is Home, Crystal Ball, Pods", G.top.join(",") === "today,radar,pods", G.top);
+  check("the menu is the six places (owner, Dec 22, 2026)", G.main.join(",") === "today,radar,companies,warm,pipeline,community", G.main);
   check("no Find label", !("find" in ng.UI3_LABEL));
   const nm = read("app/post/navModel.ts");
   check("the new look's nav lists no Find item", !/key: "find"/.test(nm));

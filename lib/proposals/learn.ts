@@ -23,6 +23,7 @@ import { MineProblem, MY_TEMPLATES_MAX, templatesOf, CLOSE_BUILD } from "./mine"
 import { blockFor, IMAGES_ONLY, parseTemplateFile, TemplateProblem } from "./templateParse";
 import type { MyTemplate } from "./types";
 import { findNames, allNames, scrubTemplate } from "./scrub";
+import { parseOwn } from "../ownKeys";
 
 /** The largest file Merlin reads to learn a template (a designed deck is bigger than a text proposal). */
 export const LEARN_MAX_BYTES = 20 * 1024 * 1024;
@@ -151,7 +152,7 @@ export async function learnTemplate(token: string | null, files: { name: string;
     .replace(/^```(?:json)?\s*|\s*```$/g, "");
   let r: z.infer<typeof Answer> | null = null;
   try {
-    const p = Answer.safeParse(JSON.parse(text));
+    const p = Answer.safeParse(parseOwn(text));
     r = p.success ? p.data : null;
   } catch {
     r = null;

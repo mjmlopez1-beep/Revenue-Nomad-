@@ -784,7 +784,7 @@ export function MateNet({ pod, mate, go, run }: { pod: PodPageView; mate: string
               <div key={i} className="pd-tr" role="row">
                 <span role="cell" className="pd-bc-top"><Logo t={r.company} /><b>{r.company.name}</b></span>
                 <span role="cell">{r.tie.title}</span>
-                <span role="cell">{r.tie.label ? <Tag tone={r.tie.label === "Strong" || r.tie.label === "Warm" ? "green" : "gold"}>{r.tie.label}</Tag> : <Tag tone="dark">Seat</Tag>}</span>
+                <span role="cell">{r.tie.label ? <Tag tone={r.tie.label === "Strong" || r.tie.label === "Warm" ? "green" : "gold"}>{r.tie.label}</Tag> : r.tie.kind === "seat" ? <Tag tone="dark">Seat</Tag> : null}</span>
                 <span role="cell" className="pd-muted">{r.why}</span>
                 <span role="cell">
                   {r.key ? <button type="button" className="pd-btn primary sm" onClick={() => void run({ op: "ask", pod: pod.id, mate: data.mate, key: r.key, company: r.company.id })}>{`Ask ${data.first} for an intro`}</button> : null}
