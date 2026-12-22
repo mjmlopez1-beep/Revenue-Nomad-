@@ -6,6 +6,7 @@
  * kit (docs/google-verification.md) quotes it. What the owner or a lawyer still has to check is in
  * that kit, never on this page. Plain words, short sentences.
  */
+import { POD_SEES } from "@/lib/pods/core";
 import { ContactLine, LegalShell, PRIVACY_BEFORE, PRIVACY_VERSION, type Part, type Starts } from "../legal/LegalShell";
 import { NAME_HIDDEN, seatNameWho } from "@/lib/tableFields";
 
@@ -53,7 +54,8 @@ const PROCESSORS: { who: string; gets: string; /** How it ends from version 1.8 
 
 /** What version 1.8 changes, in short: the page the notice's button opens (lib/policy/notice.ts). */
 const CHANGES = [
-  "With your yes, Merlin's scheduled emails to you can name people in your own contacts, such as fractionals you could invite, and say where you know someone. Merlin asks once Google is connected. Until you say yes, its scheduled emails use nothing from your Google account. Those emails go only to you and never include a contact's email address. You can change your answer in Settings at any time.",
+  "With your yes, Merlin's emails to you can name people in your own contacts, such as fractionals you could invite or someone who changed jobs, and say where you know someone. Merlin asks once Google is connected. Until you say yes, its scheduled emails use nothing from your Google account, and its alert emails name nobody only that account knows. Those emails go only to you and never include a contact's email address. You can change your answer in Settings at any time.",
+  `Pods. ${POD_SEES}`,
   "Resend, which delivers Merlin's emails, receives those emails, so with your yes it receives those names.",
   "Merlin keeps the time zone your browser is in, so emails reach you at the right hour.",
 ];
@@ -168,7 +170,7 @@ export function PrivacyView({ support, send = false, next = false, live = false,
             You can upload a connections file you exported from your own account. Merlin keeps each connection&apos;s first and last name, company, position, the day you
             connected, their profile address, and their email when the file includes it. When a file has no company, position or email, Merlin places a
             connection only by their profile address, when it is the same as a person on file, never by their name. It is used only to show you your own ways into
-            companies. Only you see it, and you can delete it at any time.
+            companies. Only you see it{next ? ", apart from the counts of a pod you said yes to" : ""}, and you can delete it at any time.
           </p>
           <h3 className="df-h3">From people who sign a proposal</h3>
           <p className="cl-p">
@@ -242,7 +244,14 @@ export function PrivacyView({ support, send = false, next = false, live = false,
             We never use any data to train AI models. Merlin&apos;s server calls no AI model and sends nothing to a model provider, except when Merlin drafts or changes
             a proposal for you: then that request&apos;s inputs go to Anthropic&apos;s API, and the transcript is not kept.
           </li>
-          <li>We never show your Google data, your connections file, your pipeline or your writing voice to another member.</li>
+          {next ? (
+            <li>
+              We never show another member who you know, your pipeline or your writing voice. The one thing another member can see from your Google data or your connections
+              file is a count, in a pod you said yes to. See &quot;What other members see&quot; below.
+            </li>
+          ) : (
+            <li>We never show your Google data, your connections file, your pipeline or your writing voice to another member.</li>
+          )}
           <li>We never read the text or subject of an email, or a meeting&apos;s title, description or location.</li>
         </ul>
       ),
@@ -308,8 +317,9 @@ export function PrivacyView({ support, send = false, next = false, live = false,
           <h3 className="df-h3">How Merlin uses it</h3>
           <p className="cl-p">
             Google data is used only to show you your own warm paths, meetings and pipeline: who you know at companies on Merlin, how recently you were in touch, meetings that
-            move your own pipeline, seats your calendar suggests you held (nothing is added unless you confirm it), and Crystal Ball ranked by the people you really know.{next ? " With your yes, Merlin's scheduled emails to you can name people in your own contacts, such as fractionals you could invite, and say where you know someone. Merlin asks first, and until you say yes its scheduled emails use nothing from your Google account." : ""}
+            move your own pipeline, seats your calendar suggests you held (nothing is added unless you confirm it), and Crystal Ball ranked by the people you really know.{next ? " Merlin also tells you when someone you know has a new job. With your yes, Merlin's emails to you can name people in your own contacts, such as fractionals you could invite or someone who changed jobs, and say where you know someone. Merlin asks first, and until you say yes its scheduled emails use nothing from your Google account and its alert emails name nobody only that account knows." : ""}
           </p>
+          {next ? <p className="cl-p">{POD_SEES}</p> : null}
           <p className="cl-p">
             If you add Gmail, Merlin uses who each email was between and when for two things. Your pipeline: an email out to someone at a company moves that deal to Sent, a
             reply from them moves it to Replied, and a first email to a company in your Crystal Ball opens a pipeline card for it. Your network: the companies you email and how
@@ -341,11 +351,14 @@ export function PrivacyView({ support, send = false, next = false, live = false,
           </p>
           <h3 className="df-h3">What Merlin never does with it</h3>
           <ul className="df-bullets">
-            <li>Show it to other members. Admins see counts only, such as how many members connected Google.</li>
+            <li>
+              {next ? "Show other members who you know. A pod you said yes to sees counts, and nobody else sees even those." : "Show it to other members."} Admins see counts only, such as
+              how many members connected Google.
+            </li>
             <li>Sell it.</li>
             <li>Use it for advertising.</li>
             <li>Use it to train AI models, ours or anyone else&apos;s.</li>
-            <li>Add it to shared counts, other members&apos; results or Crystal Ball&apos;s shared model.</li>
+            <li>Add it to shared counts, other members&apos; results or Crystal Ball&apos;s shared model{next ? ", apart from the counts of a pod you said yes to" : ""}.</li>
             <li>Email anyone in your contacts you didn&apos;t pick.</li>
             <li>
               Let people read it. Humans at Revenue Nomad don&apos;t read your Google data, except with your permission, for security (such as looking into abuse), or as the
@@ -354,12 +367,12 @@ export function PrivacyView({ support, send = false, next = false, live = false,
           </ul>
           <h3 className="df-h3">Transfers</h3>
           <p className="cl-p">
-            Merlin transfers Google data to no one, with {next ? "three" : "two"} exceptions you control. The people you pick on Invite the fractionals you know get your invite by email
+            Merlin transfers Google data to no one, with {next ? "five" : "two"} exceptions you control. The people you pick on Invite the fractionals you know get your invite by email
             (see above). And if you add Merlin&apos;s connector to your own AI assistant and ask it about your
-            network, Merlin answers with the companies you know people at, how warm each is and when you were last in touch. It never sends your contacts&apos; names or email
+            network, {next ? "Merlin answers with the companies you know people at, how many people and how many of them decide, how warm each is, how often you met, when you were last in touch and when you next meet, and past clients your calendar suggests." : "Merlin answers with the companies you know people at, how warm each is and when you were last in touch."} It never sends your contacts&apos; names or email
             addresses that way. See <a href="#assistant">Your own AI assistant</a>.
             {next
-              ? " And with your yes, Merlin's scheduled emails to you can name people in your own contacts, such as fractionals you could invite, and say where you know someone. Those emails go only to you, through Resend, Merlin's email provider. They never include a contact's email address. You can take your yes back in Settings, and disconnecting Google ends it."
+              ? " And with your yes, Merlin's emails to you can name people in your own contacts, such as fractionals you could invite or someone who changed jobs, and say where you know someone. Those emails go only to you, through Resend, Merlin's email provider. They never include a contact's email address. You can take your yes back in Settings, and disconnecting Google ends it. And if you say yes to a pod, pod-mates who also said yes see counts that include your Google data, never who. And a number alone, such as how many ways in you have at a company, can be in the alerts and workflows you send to your own email or Slack."
               : ""}
           </p>
           <h3 className="df-h3">Disconnecting</h3>
@@ -436,6 +449,7 @@ export function PrivacyView({ support, send = false, next = false, live = false,
             In the Fractionals directory, your first name and last initial until you choose. You can show your full name, seats and clients, or leave the directory, in Your
             profile. You can also turn off Show me in Referral partners.
           </li>
+          {next ? <li>In a pod, who you know as counts only. {POD_SEES}</li> : null}
           <li>Your messages, to the member you write to. A message you report goes to the admins on its own. They never read the rest of the conversation.</li>
           <li>Messaging on Merlin never shows your email address or phone number to the other member.</li>
         </ul>
@@ -501,7 +515,7 @@ export function PrivacyView({ support, send = false, next = false, live = false,
           <li>Google access tokens are encrypted at rest (AES-256-GCM), opened only on the server when Merlin talks to Google, and never logged or sent to a browser.</li>
           <li>Tokens for connected assistants are stored only as one-way hashes. Access tokens last an hour.</li>
           <li>Card details go to Stripe directly and never reach Merlin.</li>
-          <li>Private data, such as your network and pipeline, is checked by automated tests never to show in another member&apos;s view, the shared table or the export.</li>
+          <li>Private data, such as your network and pipeline, is checked by automated tests never to show in another member&apos;s view, the shared table or the export{next ? ", apart from the counts a pod you said yes to sees" : ""}.</li>
           <li>No method is perfect. If we learn of a breach that affects your data, we will tell you as the law requires.</li>
         </ul>
       ),
@@ -549,8 +563,8 @@ export function PrivacyView({ support, send = false, next = false, live = false,
       }
       intro={
         <p className="cl-p">
-          The short version: Merlin never sells personal data, never uses data to train AI models, and never shows your Google data, your network or your pipeline to anyone
-          else.
+          The short version: Merlin never sells personal data, never uses data to train AI models, and never shows{" "}
+          {next ? "who you know or your pipeline to anyone else. A pod you said yes to sees counts, never who." : "your Google data, your network or your pipeline to anyone else."}
         </p>
       }
       parts={parts}

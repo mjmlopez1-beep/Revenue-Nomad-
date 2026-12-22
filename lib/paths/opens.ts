@@ -12,8 +12,8 @@
  *      on file AT that company, matched the way the path finder matches people (lib/paths/find.ts: precisely, never a
  *      name alone): the same LinkedIn profile as a person record there, or the same name at the same company as
  *      exactly one person record or one named seat holder there.
- *   2. A fractional on Merlin the member is connected with, both ways (lib/paths/links.ts: each has the other in their
- *      contacts, or one joined from the member's invite, or a lead one of them referred was taken, or they are on a
+ *   2. A fractional on Merlin the member is connected with, both ways (lib/paths/links.ts: each has the other in the
+ *      file they uploaded, or one joined from the member's invite, or a lead one of them referred was taken, or they are on a
  *      team together), who holds or held a seat there: their own seats, never a name match.
  *   3. Someone they know there from their connected Google account (lib/google/types.ts networkKnown, which
  *      knownCompanies already read before this).
@@ -29,6 +29,7 @@
  */
 import { fractionalInternals as F, isCommittedState, tableInternals as T, type Member, type Seed, type State } from "../table";
 import type { World, WLeader } from "./find";
+import { pairsOf } from "../growCore";
 import { linksOf, pairOk } from "./links";
 import { nameCo, personKey } from "./match";
 import { ownDomains, pathsOn, placeConnection, placeContact } from "./place";
@@ -66,7 +67,7 @@ export function personOpens(w: World, p: { nameKey: string | null; companyId: st
 /** The two members took part, each of them: not a lead only one side referred or a team-up only one side asked for. */
 export function bothWays(s: State, a: string, b: string): boolean {
   const pair = (x: string, y: string) => (x === a && y === b) || (x === b && y === a);
-  if ((s.grow?.pairs ?? []).some((p) => pair(p.a, p.b))) return true;
+  if (pairsOf(s.grow).some((p) => pair(p.a, p.b))) return true;
   if ((s.grow?.invites ?? []).some((i) => !!i.joined && pair(i.by, i.joined))) return true;
   if ((s.peers?.invites ?? []).some((i) => !!i.joined && pair(i.by, i.joined))) return true;
   if (s.members.some((m) => !!m.referredBy && pair(m.referredBy, m.id))) return true;

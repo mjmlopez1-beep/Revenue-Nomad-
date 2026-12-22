@@ -136,11 +136,13 @@ export function connectSends(g: Pick<GrowState, "invites"> | undefined, by: stri
   return { n, at, joined };
 }
 
-/** Two members who have each other in their own contacts or connections (mutual only). `told`: both were told, with this reason. */
+/** Two members who have each other in the files they uploaded (mutual only). `told`: both were told, with this reason. */
 export interface KnownPair {
   a: string;
   b: string;
   at: string;
+  /** Found in both files (lib/grow.ts sweepMember). A pair kept without it was found another way and counts nowhere until a sweep finds it there. */
+  files?: true;
   told?: string;
   reason?: string;
 }
@@ -177,6 +179,8 @@ export interface GrowState {
   /** The notice that the Privacy Policy changes (lib/policy, RN_POLICY_NOTICE): who was told, and the day the new version starts. */
   policy?: PolicyRun;
 }
+/** The pairs that count. */
+export const pairsOf = (g: { pairs?: KnownPair[] } | null | undefined): KnownPair[] => (g?.pairs ?? []).filter((p) => p.files);
 export const emptyGrow = (): GrowState => ({ cap: {}, invites: [], pairs: [], noMail: [], noInvite: [], offer: {}, swept: {}, mapSeen: {} });
 export const growOf = (s: { grow?: GrowState }): GrowState => {
   const g = (s.grow ??= emptyGrow());
@@ -862,7 +866,7 @@ export function growHealth(g: GrowState | undefined): { made: number; emailed: n
     opened: list.filter((x) => x.opened).length,
     accepted,
     rate: list.length ? Math.round((accepted / list.length) * 1000) / 10 : null,
-    pairs: (g?.pairs ?? []).length,
-    told: (g?.pairs ?? []).filter((p) => p.told).length,
+    pairs: pairsOf(g).length,
+    told: pairsOf(g).filter((p) => p.told).length,
   };
 }

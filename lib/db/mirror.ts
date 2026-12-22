@@ -24,6 +24,7 @@ import { feedOn, mirrorTiming } from "./env";
 import { EVERYTHING, NAMED_ROWS, touchedOf, type Touched } from "./affects";
 import { layoutOf, places } from "./exact";
 import { commitHold, holdLine, lostIn, startHold, type Hold, type Lost, type Origin } from "./guard";
+import { settleOrigin } from "./origin";
 import { numberState, raiseVersion, versionOf } from "./version";
 import { renumbered } from "../data/own";
 import {
@@ -402,11 +403,14 @@ function sayHold() {
   holdSaidAt = Date.now();
   console.error(holdLine(hold!));
 }
-/** Refuse a pass: kept in Postgres too, so a restart keeps refusing. */
+/**
+ * Refuse a pass. Kept in Postgres first, so a restart keeps refusing, and only then said: one that can't be written fails the pass,
+ * which deleted nothing and is tried again until it is.
+ */
 async function refuse(client: PoolClient, h: Hold): Promise<void> {
+  await client.query(`INSERT INTO mirror_meta (key, value) VALUES ('hold', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, [JSON.stringify(h)]);
   hold = h;
   sayHold();
-  await client.query(`INSERT INTO mirror_meta (key, value) VALUES ('hold', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, [JSON.stringify(h)]);
 }
 /** A collection's places after a change, and what the change must write for them (a change is made for a pure move). */
 function placed(ch: Change | null, at: { table: string; collection: string | null }, rows: Map<string, RowVal>, prev: Snap | undefined): { ch: Change | null; pos?: Map<string, number> } {
@@ -863,8 +867,9 @@ async function fullSync(from: State): Promise<boolean> {
         return false;
       }
     }
-    // What a start or a confirmed loss takes away is kept for 30 days (replaced_rows).
-    const keep = !backfill && (confirmed || (feed && why === "start"));
+    // What a start or a confirmed loss takes away is kept for 30 days (replaced_rows), whatever flags are on: in the transaction that
+    // takes it away, so a row that can't be kept is not deleted.
+    const keep = !backfill && (confirmed || why === "start");
     if (keep) for (const q of replacedSchema()) await client.query(q);
     // In transactions of about 5,000 rows: a long copy keeps what it wrote if it is cut off (and starts over from the compare).
     const toWrite = changes.reduce((n, ch) => n + ch.upserts.length + ch.deletes.length, 0);
@@ -905,7 +910,8 @@ async function fullSync(from: State): Promise<boolean> {
       }
     }
     if (feed) await tidy(client, all, nextSnap);
-    await forgetReplaced(client, [], purgedMembers(s));
+    // A fact taken down whose own pass never ran (the process was killed): what it said is not kept either.
+    await forgetReplaced(client, confirmed ? [] : changes.map((ch) => ({ ...ch, deletes: [] })), purgedMembers(s));
     await writeMeta(client, nextSnap, version, s);
     if (heldBefore) await client.query(`DELETE FROM mirror_meta WHERE key = 'hold'`);
     if (feed) {
@@ -926,6 +932,7 @@ async function fullSync(from: State): Promise<boolean> {
     }
     if (off.length) console.log(`db mirror: ${backfill ? "backfill" : "full resync"} done: ${toWrite} rows written (${Math.round(performance.now() - w0)} ms)${backfill ? "" : `: ${writtenList(changes, all)}`}`);
     stats.fullSyncs++;
+    await settleOrigin();
     snap = nextSnap;
     cache = c;
     mirrored = s;

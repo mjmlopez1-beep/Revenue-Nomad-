@@ -127,7 +127,7 @@ async function main() {
       s.network = {};
       // Marcus has them in a file; they have Marcus wherever this world says: "You already know each other", found that week.
       s.paths.mem_loop_marcus = { linkedin: { at: FILE.at, skipped: 0, rows: [{ f: "Avery", l: "Loopmade", c: "Nowhere Made Up", p: "Fractional CRO", d: "2022-02-02", u: "avery-made-up", e: NEW }] } };
-      if (has !== "none") s.grow.pairs = [{ a: ID.NEW, b: "mem_loop_marcus", at: new Date(WHEN.weekly - DAY).toISOString() }];
+      if (has !== "none") s.grow.pairs = [{ a: ID.NEW, b: "mem_loop_marcus", at: new Date(WHEN.weekly - DAY).toISOString(), ...(has === "google" ? {} : { files: true }) }];
       if (has === "google" || has === "both") {
         s.network[ID.NEW] = googleNet(peers);
         // What earlier reads of their Google left elsewhere: a deal Gmail opened.
@@ -203,7 +203,7 @@ async function main() {
   check("with a yes it names them", /Gretel Finmade/.test(got["toinvite google true"]?.text ?? "") && /Gustavo Opsmade/.test(got["toinvite google true"]?.text ?? ""), got["toinvite google true"]?.text);
   check("someone in both shows on the strength of the LinkedIn file, before any yes", /Gretel Finmade/.test(got["toinvite both unasked"]?.text ?? "") && !/Gustavo/.test(got["toinvite both unasked"]?.text ?? ""), got["toinvite both unasked"]?.text);
   check("Crystal Ball: the CEO in both is known from the file, before any yes; in Google alone, only after it", /You know the CEO directly/.test(got["crystal both unasked"]?.text ?? "") && !/You know/.test(got["crystal google unasked"]?.text ?? "") && !same(got["crystal google true"], got["crystal none unasked"]), { both: got["crystal both unasked"]?.text.slice(0, 700), yes: diff(got["crystal google true"], got["crystal none unasked"]) });
-  check("the weekly email's map counts a tie that rests on Google only after a yes", !same(got["weekly google true"], got["weekly none unasked"]), diff(got["weekly google true"], got["weekly none unasked"]));
+  check("the weekly email's map counts a member matched in uploaded files, never one matched in Google, yes or not", same(got["weekly google true"], got["weekly none unasked"]) && !same(got["weekly linkedin unasked"], got["weekly none unasked"]), [diff(got["weekly google true"], got["weekly none unasked"]), diff(got["weekly linkedin unasked"], got["weekly none unasked"])]);
   check("each of the four was really sent to someone here", KINDS.every((k) => got[`${k} linkedin unasked`]), KINDS.filter((k) => !got[`${k} linkedin unasked`]));
 
   /* ---------- 3 ---------- */

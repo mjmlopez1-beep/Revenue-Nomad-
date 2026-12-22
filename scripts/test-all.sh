@@ -547,6 +547,8 @@ run account-bar npx tsx scripts/test-account-bar.mts
 run svcicons npx tsx scripts/test-service-icons.mts
 # The Stage 7a merge's wiring (lib/notify/knownView.ts, KnownMoves.tsx): Someone you know on Home and Warm paths from the LinkedIn file and CSV only (never Google, no Californian named, a locked company described), and the connector setting an alert's triggers and how often through the app's plan gate. In process, on a made-up seed.
 run known npx tsx scripts/test-known.mts
+# What a member's Google account may tell anyone (scripts/test-own-names.mts): the member, inside Merlin, and nobody else. You already know each other, and a connection's line of sight from uploaded files only; a pod counts Google only on the member's own yes with the switch on, and lets go at once; Someone you know changed jobs from Google alone in the bell only, in alerts and both kinds of workflow. Each compared with a world without that Google account. Made-up seed, fetch replaced. In process.
+run own-names npx tsx scripts/test-own-names.mts
 # Workflows (Stage 7b, Beta, RN_WORKFLOWS, lib/workflows): a run's estimate equals what it spends, auto-spend by default, the warning once, the cap that stops and asks (yes runs, no doesn't), Merlin's daily caps, the workflow's name on every ledger line, notes as drafts only, never a locked company or a Californian named, the flag off running nothing, the plan gates, reminders, a signed proposal's Evidence Bank draft, export and purge. In process, on a made-up seed.
 run workflows npx tsx scripts/test-workflows.mts
 # A call ends (lib/calls): a fake Granola MCP server, a fake Fathom API and a fake AI endpoint, in process.
@@ -593,6 +595,8 @@ run robust env ROBUST_PORT="$PORT" npx tsx scripts/test-robust.mts
 run burst env BURST_PORT="$PORT" npx tsx scripts/test-load-burst.mts
 # Batched state writes (lib/stateWrite.ts): partial and failed writev, a changed piece re-encoded, a UTF-8 split boundary, and a durable save read back by a new process. In process, made-up world.
 run statewrite npx tsx scripts/test-state-write.mts
+# Warm paths hold no more the longer the server runs (scripts/test-warm-memory.mts, lib/nearMemo.ts): 100 saves with the same 20 members reading, the old states still held a handful and the heap level. In process, made-up world.
+run warm-memory npx tsx scripts/test-warm-memory.mts
 # Crystal Ball days and Google companies kept across writes they never read (scripts/test-crystal-carry.mts, lib/radar/bucket.ts): they read no part named blind, a carried answer is byte-identical to one worked out anew after a follow, a credit, a visit or a sign-in, a profile or company fact works them out again, each member's window, and the seat index equals the scan. In process, made-up world.
 run crystalcarry npx tsx scripts/test-crystal-carry.mts
 run crystalcarryprod npx tsx scripts/test-crystal-carry-prod.mts
@@ -893,6 +897,10 @@ run send-once npx tsx scripts/test-send-once.mts
 # deletes nothing from Postgres until an admin confirms the count; normal removals pass; a deleted account leaves the kept rows
 # too. With the feed off and on, and on built servers. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
 run db-guard env GUARD_PORT="$PORT" npx tsx scripts/test-db-guard.mts
+# The guard's refusal is never lost (scripts/test-db-hold.mts, lib/db/origin.ts): processes killed before Postgres took it, Postgres
+# refusing it, away or slow, forced each time: the next start is refused too. An ordinary start goes through, and what it removes
+# is kept aside first. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
+run db-hold npx tsx scripts/test-db-hold.mts
 # Rebuilding intel.json from Postgres (scripts/test-db-restore.mts, scripts/restore-from-postgres.mjs, docs/RESTORE-RUNBOOK.md E): a
 # production-sized state after 300 random commits comes back byte for byte, Merlin starts on it and the mirror goes on; what the
 # script refuses; a loss confirmed by mistake undone; and a copy made without the feed. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.

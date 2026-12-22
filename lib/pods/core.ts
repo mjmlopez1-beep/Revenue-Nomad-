@@ -12,7 +12,8 @@
  * stands then, so a removal, a no or a leave stops it at once, whatever is cached.
  *
  * Flags: RN_PODS turns pods on (off by default: nothing changes). RN_POD_REACH lets names pass between
- * pod-mates; with it off, a pod sees counts only.
+ * pod-mates; with it off, a pod sees counts only. RN_POD_REACH does nothing in production while the Privacy Policy
+ * says a pod never sees who (NAMES_IN_POLICY, version 1.8): names need a new version, and members told, first.
  */
 import type { Icp } from "../tableTypes";
 import { FUNCTIONS } from "../tableFields";
@@ -20,7 +21,15 @@ import { LINE, MANUAL_STAGES, STAGE_WORDS, type ManualStage, type Stage } from "
 
 const envOn = (name: string): boolean => /^(1|on|true|yes)$/i.test((typeof process !== "undefined" ? process.env[name] ?? "" : "").trim());
 export const podsOn = (): boolean => envOn("RN_PODS");
-export const podReachOn = (): boolean => podsOn() && envOn("RN_POD_REACH");
+/**
+ * True only once the Privacy Policy in effect says a pod-mate may see names. Version 1.8 says "They never see who", so it is
+ * false, and RN_POD_REACH can't turn names on for members (scripts/test-policy-notice.mts checks the two together).
+ */
+export const NAMES_IN_POLICY: boolean = false;
+export const podReachOn = (): boolean => podsOn() && envOn("RN_POD_REACH") && (NAMES_IN_POLICY || process.env.NODE_ENV !== "production");
+
+/** What a pod may see of who a member knows, as the Privacy Policy (1.8) and Where your data goes say it. */
+export const POD_SEES = "If you say yes to a pod, pod-mates who also said yes see how many people you know at each company, and where you know a fractional who worked there. That counts your connections file and Google (saved contacts, calendar and Gmail headers, whichever you connected). They never see who. You can turn it off at any time in What you share.";
 
 export const POD_MAX = 8;
 export const PODS_PER_MEMBER = 3;

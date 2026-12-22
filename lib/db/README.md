@@ -61,6 +61,12 @@ A start makes Postgres match the JSON file, so a lost volume, half a file or an 
 The mirror refuses such a pass whole, whatever flags are on: nothing is deleted or written, one line says so with counts, `GET
 /api/admin/db-mirror` shows `refusing`, and a restart keeps refusing (`mirror_meta.hold`). Requests and the JSON file go on.
 
+A refusal is written to `mirror_meta` before it is said, and tried again until it is. Where the state came from is also kept on
+the volume (`intel.origin.json`, `lib/db/origin.ts`), written before a backup takes the file's place and removed once a start has
+gone through or an admin has confirmed: a restart is refused too when Postgres was away and never heard of the backup. No such
+file means an ordinary state; one that can't be read counts as a backup. What any start does remove or write over goes to
+`replaced_rows` in the same transaction, whatever flags are on.
+
 | Refused | When |
 | --- | --- |
 | The state came from a backup, or began with no file | Postgres holds any row it does not |

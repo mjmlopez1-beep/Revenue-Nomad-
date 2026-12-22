@@ -105,6 +105,8 @@ export interface QueuedLine {
   /** Where it goes when its time comes. */
   email?: boolean;
   slack?: boolean;
+  /** Known from the member's Google contacts alone: emailed only on their yes, asked again right before it goes (lib/policy/names.ts). Never in Slack. */
+  yes?: true;
 }
 
 /** State.alertWatch. */

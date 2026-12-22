@@ -196,7 +196,17 @@ async function main() {
     check("a member with 3 emails this week gets it, and it takes no place under the 3 in 7 days", to.includes(mail(ID.NEW)) && JSON.stringify((await S()).grow.cap) === capWas);
     check("nothing more on the next looks, or after a day", (await looks(GO + 5 * MIN, GO + HOUR)) === 0 && (await run(GO + DAY)) === 0 && mails.length === sent);
     const m = mails[0];
-    check("the words", m.subject === "Merlin's privacy policy changes January 4" && ["Merlin will ask before its new emails name people you know.", "Merlin will also keep your browser's time zone, so emails come at the right hour.", "Read what's changing: https://post.example.com/privacy?v=1.8#changing"].every((x) => m.text.includes(x)) && m.html.includes("Read what&#39;s changing"), m.text);
+    check("the words", m.subject === "Merlin's privacy policy changes January 4" && ["Merlin will ask before its emails name people you know.", "Your pod counts your Google contacts only if you say yes.", "Merlin will also keep your browser's time zone, so emails come at the right hour.", "Read what's changing: https://post.example.com/privacy?v=1.8#changing"].every((x) => m.text.includes(x)) && m.html.includes("Read what&#39;s changing"), m.text);
+    {
+      // Version 1.8 says a pod never sees who, so no switch may show names in production. Names need a new version of the policy first.
+      const C = await import("../lib/pods/core.ts");
+      const env = process.env as Record<string, string | undefined>;
+      const was = { p: env.RN_PODS, r: env.RN_POD_REACH, n: env.NODE_ENV };
+      Object.assign(env, { RN_PODS: "1", RN_POD_REACH: "1", NODE_ENV: "production" });
+      const names = C.podReachOn();
+      for (const [k, v] of [["RN_PODS", was.p], ["RN_POD_REACH", was.r], ["NODE_ENV", was.n]] as const) v === undefined ? delete env[k] : (env[k] = v);
+      check("the policy says a pod never sees who, and RN_POD_REACH can't make that untrue", P.POLICY.version === "1.8" && C.POD_SEES.includes("They never see who.") && !C.NAMES_IN_POLICY && !names, { names });
+    }
     check("a notice: no stop link, no header for one, nothing to buy, invite or open but the policy", !m.headers["List-Unsubscribe"] && !/unsubscribe|stop these|upgrade|\bPro\b|invite|\$/i.test(m.text) && [...m.html.matchAll(/<a [^>]*href="([^"]+)"/g)].every((x) => x[1] === "https://post.example.com/privacy?v=1.8#changing" || x[1] === "https://post.example.com/"), [...m.html.matchAll(/href="([^"]+)"/g)].map((x) => x[1]));
     if (process.env.SHOTS) (mkdirSync(process.env.SHOTS, { recursive: true }), writeFileSync(path.join(process.env.SHOTS, "policy-notice.html"), m.html));
     const kept = JSON.stringify(await policy());
@@ -343,8 +353,8 @@ async function main() {
     const words = (x: React.ReactElement) => renderToStaticMarkup(x).replace(/<[^>]+>/g, "").replace(/&#x27;|&#39;/g, "'").replace(/\s+/g, " ");
     const before = words(React.createElement(PrivacyView, { support: null, starts: "2027-01-04", startsWords: "January 4, 2027" }));
     const live = words(React.createElement(PrivacyView, { support: null, next: true, live: true, starts: "2027-01-05", startsWords: "January 5, 2027" }));
-    check("until it starts /privacy is version 1.7 with one line to the coming one", before.includes("Effective December 15, 2026 · Version 1.7") && before.includes("A new version starts January 4, 2027. Read what's changing.") && !/three exceptions|time zone/.test(before));
-    check("once it starts it is 1.8, with the day it really started, and the line is gone", live.includes("Effective January 5, 2027 · Version 1.8") && live.includes("three exceptions") && live.includes("time zone your browser is in") && !/A new version|isn't in effect/.test(live));
+    check("until it starts /privacy is version 1.7 with one line to the coming one", before.includes("Effective December 15, 2026 · Version 1.7") && before.includes("A new version starts January 4, 2027. Read what's changing.") && !/five exceptions|time zone/.test(before));
+    check("once it starts it is 1.8, with the day it really started, and the line is gone", live.includes("Effective January 5, 2027 · Version 1.8") && live.includes("five exceptions") && live.includes("time zone your browser is in") && !/A new version|isn't in effect/.test(live));
     const data = [false, true].map((next) => words(React.createElement(DataFlows, { next })));
     check("the data page changes with it", !data[0].includes("in Merlin's emails to that member alone") && !data[0].includes("names from your own contacts") && data[1].includes("on Merlin and in Merlin's emails to that member alone, and is never shown to another member") && data[1].includes("With your yes, including names from your own contacts, in emails sent only to you."));
   }

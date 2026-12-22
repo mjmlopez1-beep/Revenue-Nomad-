@@ -6,13 +6,11 @@
  * sources say stays on the strength of the other one.
  *
  * After yes their own Google is read as everywhere in Merlin, and what is named is lib/inviteMonthly.ts's and run.ts's rules.
- * Another member's Google never reaches this member's email, whoever said yes.
+ * Another member's Google never reaches this member at all: what one member learns of another comes from uploaded files
+ * (lib/paths/index.ts filesContactsOf), so only their own is set aside here.
  */
-import { membersInContacts } from "../grow";
 import type { MemberNetwork } from "../google/types";
 import { contactsConnected } from "../google/types";
-import { linksOf } from "../paths/links";
-import { sightFromOf } from "../paths/layers";
 import { forgetSource } from "../paths/plan";
 import { forgetGoogle, type PipelineLog } from "../pipeline";
 import { policyLive } from "../policy/core";
@@ -39,58 +37,40 @@ export interface Own {
 export async function ownRead(seed: Seed, s: State, m: Member, nowMs: number): Promise<Own> {
   const nets = netsOf(s);
   const plain: Own = { s, google: false, in: (f) => f() };
-  const aside = async (parts: AsideParts, google: boolean): Promise<Own> => {
+  const aside = async (parts: AsideParts): Promise<Own> => {
     const v = await asideState(seed, s, parts);
-    return { s: v, google, in: (f) => readingAside(v, f) };
+    return { s: v, google: false, in: (f) => readingAside(v, f) };
   };
-  if (mayNameGoogle(seed, s, m.id, nowMs)) {
-    // Someone who shares their line of sight with them has a network of their own: that one stays out.
-    if (!sightFromOf(s, linksOf(seed, s, m)).some((id) => nets[id])) return { ...plain, google: true };
-    return aside({ network: { [m.id]: nets[m.id] } } as AsideParts, true);
-  }
-  const pairs = (s.grow?.pairs ?? []).filter((p) => p.a === m.id || p.b === m.id);
-  const sharers = sightFromOf(s, linksOf(seed, s, m)).some((id) => nets[id]);
-  if (!nets[m.id] && !sharers && !pairs.some((p) => nets[p.a] || nets[p.b])) return plain;
+  if (mayNameGoogle(seed, s, m.id, nowMs)) return { ...plain, google: true };
   const n = nets[m.id];
+  if (!n) return plain;
   const parts: AsideParts = { network: {} } as AsideParts;
-  if (n) {
-    // What earlier reads of their Google left elsewhere, taken out as disconnecting takes it out (lib/google forgetIn).
-    const people = { names: new Set<string>(), emails: new Set<string>() };
-    for (const src of [n.cal, n.con, n.gm, n.claude])
-      for (const p of [...Object.values(src?.companies ?? {}).flatMap((c) => c.people ?? []), ...((src as { loose?: { name?: string; email?: string }[] } | undefined)?.loose ?? [])]) {
-        if (p.name) people.names.add(p.name.trim().toLowerCase());
-        if (p.email) people.emails.add(p.email.trim().toLowerCase());
-      }
-    const log = s.pipeline?.[m.id];
-    if (log) {
-      const mine = structuredClone(log) as PipelineLog;
-      forgetGoogle(mine, { gmail: true, calendar: true, google: true, ...people });
-      parts.pipeline = { ...s.pipeline, [m.id]: mine };
+  // What earlier reads of their Google left elsewhere, taken out as disconnecting takes it out (lib/google forgetIn).
+  const people = { names: new Set<string>(), emails: new Set<string>() };
+  for (const src of [n.cal, n.con, n.gm, n.claude])
+    for (const p of [...Object.values(src?.companies ?? {}).flatMap((c) => c.people ?? []), ...((src as { loose?: { name?: string; email?: string }[] } | undefined)?.loose ?? [])]) {
+      if (p.name) people.names.add(p.name.trim().toLowerCase());
+      if (p.email) people.emails.add(p.email.trim().toLowerCase());
     }
-    const routes = (s as { routes?: Parameters<typeof forgetSource>[0] }).routes;
-    if (routes?.[m.id]) {
-      const mine = { ...routes, [m.id]: { ...routes[m.id] } };
-      forgetSource(mine, m.id, "google");
-      (parts as { routes?: unknown }).routes = mine;
-    }
-    // Crystal Ball's kept days and today's free move were ranked with who they know: worked out again without.
-    const kept = s.radar?.members?.[m.id];
-    if (kept) parts.radar = { ...s.radar!, members: { ...s.radar!.members, [m.id]: { ...kept, days: undefined } } };
-    const free = s.moves?.[m.id];
-    if (free?.free) {
-      const { free: _free, ...rest } = free; // eslint-disable-line @typescript-eslint/no-unused-vars
-      parts.moves = { ...s.moves, [m.id]: rest as typeof free };
-    }
+  const log = s.pipeline?.[m.id];
+  if (log) {
+    const mine = structuredClone(log) as PipelineLog;
+    forgetGoogle(mine, { gmail: true, calendar: true, google: true, ...people });
+    parts.pipeline = { ...s.pipeline, [m.id]: mine };
   }
-  if (!pairs.length) return aside(parts, false);
-  // "You already know each other" can rest on either one's Google: a pair stays when both have the other without it.
-  const bare = await asideState(seed, s, { network: {} } as AsideParts);
-  const gone = new Set<unknown>();
-  const mine = await membersInContacts(seed, bare, m, nowMs);
-  for (const p of pairs) {
-    const other = T.memberIndex(seed, bare).byId.get(p.a === m.id ? p.b : p.a);
-    if (!other || !mine.has(other.id) || !(await membersInContacts(seed, bare, other, nowMs)).has(m.id)) gone.add(p);
+  const routes = (s as { routes?: Parameters<typeof forgetSource>[0] }).routes;
+  if (routes?.[m.id]) {
+    const mine = { ...routes, [m.id]: { ...routes[m.id] } };
+    forgetSource(mine, m.id, "google");
+    (parts as { routes?: unknown }).routes = mine;
   }
-  if (gone.size) parts.grow = { ...s.grow!, pairs: s.grow!.pairs.filter((p) => !gone.has(p)) };
-  return aside(parts, false);
+  // Crystal Ball's kept days and today's free move were ranked with who they know: worked out again without.
+  const kept = s.radar?.members?.[m.id];
+  if (kept) parts.radar = { ...s.radar!, members: { ...s.radar!.members, [m.id]: { ...kept, days: undefined } } };
+  const free = s.moves?.[m.id];
+  if (free?.free) {
+    const { free: _free, ...rest } = free; // eslint-disable-line @typescript-eslint/no-unused-vars
+    parts.moves = { ...s.moves, [m.id]: rest as typeof free };
+  }
+  return aside(parts);
 }

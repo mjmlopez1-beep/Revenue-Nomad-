@@ -10,6 +10,7 @@
  *
  *   BASE=http://localhost:4600 SUPPORT_EMAIL=support-qa@example.com npx tsx scripts/test-legal.mts
  */
+import { POD_SEES } from "../lib/pods/core";
 import { readFileSync } from "node:fs";
 import { EXTEND_DAYS, PRICES, TIER_NAME, TOPUP_CREDITS, TRIAL_LABEL } from "../lib/billing/rules";
 import { CLOSE_ADDS, PLANS, PLAN_ROWS, plansShown, rowsShown } from "../lib/billing/compare";
@@ -72,12 +73,12 @@ async function main() {
   const nt = textOf(n8.html);
   const day = policyDay(undefined, Date.now(), false);
   check("Privacy 1.8 is to start January 4, 2027, and the notice goes a week before, Monday, December 28, 2026, 9 AM Eastern", PRIVACY_VERSION === "1.8" && POLICY.version === "1.8" && POLICY.before.version === PRIVACY_BEFORE && POLICY.before.effective === LEGAL_EFFECTIVE && POLICY.starts === "2027-01-04" && new Date(POLICY.noticeAt).toISOString() === "2026-12-28T14:00:00.000Z");
-  check("until then the page is today's policy, with one line to the coming version", !pt.includes("three exceptions") && pt.includes("with two exceptions you control") && !pt.includes("time zone your browser") && !pt.includes("names from your own contacts, in emails") && pt.includes(day ? `A new version starts ${dayWords(day, true)}. Read what's changing.` : "A new version is coming. Read what's changing.") && pb.includes('href="/privacy?v=1.8#changing"'), pt.slice(0, 400));
+  check("until then the page is today's policy, with one line to the coming version", !pt.includes("five exceptions") && pt.includes("with two exceptions you control") && !pt.includes("time zone your browser") && !pt.includes("names from your own contacts, in emails") && pt.includes(day ? `A new version starts ${dayWords(day, true)}. Read what's changing.` : "A new version is coming. Read what's changing.") && pb.includes('href="/privacy?v=1.8#changing"'), pt.slice(0, 400));
   check("the coming version says it isn't in effect, when it starts, and links today's", n8.status === 200 && nt.includes("This version isn't in effect yet. Read today's policy.") && nt.includes("Version 1.8") && nt.includes(day ? `Starts ${dayWords(day, true)}` : "Starts 7 days after members are told") && !nt.includes(`Effective ${LEGAL_EFFECTIVE_WORDS}`), nt.slice(0, 400));
   check(
     "it lists what changes first: Google names in emails to the member alone, that Resend gets them, the time zone",
     /<section[^>]*id="changing"/.test(nb) &&
-      ["What's changing", "With your yes, Merlin's scheduled emails to you can name people in your own contacts, such as fractionals you could invite, and say where you know someone. Merlin asks once Google is connected. Until you say yes, its scheduled emails use nothing from your Google account. Those emails go only to you and never include a contact's email address. You can change your answer in Settings at any time.", "Resend, which delivers Merlin's emails, receives those emails, so with your yes it receives those names.", "Merlin keeps the time zone your browser is in, so emails reach you at the right hour."].every((x) => nt.includes(x)) &&
+      ["What's changing", "With your yes, Merlin's emails to you can name people in your own contacts, such as fractionals you could invite or someone who changed jobs, and say where you know someone. Merlin asks once Google is connected. Until you say yes, its scheduled emails use nothing from your Google account, and its alert emails name nobody only that account knows. Those emails go only to you and never include a contact's email address. You can change your answer in Settings at any time.", "Resend, which delivers Merlin's emails, receives those emails, so with your yes it receives those names.", "Merlin keeps the time zone your browser is in, so emails reach you at the right hour."].every((x) => nt.includes(x)) &&
       !pt.includes("receives those names"),
   );
   check("both versions carry the Limited Use sentence, and no em dash", nt.includes(LIMITED_USE) && !nt.includes("\u2014"));
@@ -161,16 +162,32 @@ async function main() {
   check("the verification kit and the data page say the 30-day rule", /30 days/.test(src("docs/google-verification.md")) && /30 days later unless you reconnect/.test(src("app/data/DataFlows.tsx")) && /30 days/.test(src("docs/data-flows.md")));
   // Privacy 1.8 (owner, Dec 22, 2026): a member who connected Google and said yes may be emailed about their own contacts by name.
   check(
-    "names from the member's own Google contacts, in emails to that member alone: the third exception, Resend's line, how Merlin uses it, and the data page",
+    "names from the member's own Google contacts, in emails to that member alone: one of five exceptions, Resend's line, how Merlin uses it, and the data page",
     Number(PRIVACY_VERSION) >= 1.8 &&
-      nt.includes("Merlin transfers Google data to no one, with three exceptions you control.") &&
-      nt.includes("And with your yes, Merlin's scheduled emails to you can name people in your own contacts, such as fractionals you could invite, and say where you know someone. Those emails go only to you, through Resend, Merlin's email provider. They never include a contact's email address. You can take your yes back in Settings, and disconnecting Google ends it.") &&
-      nt.includes("With your yes, Merlin's scheduled emails to you can name people in your own contacts, such as fractionals you could invite, and say where you know someone. Merlin asks first, and until you say yes its scheduled emails use nothing from your Google account.") &&
+      nt.includes("Merlin transfers Google data to no one, with five exceptions you control.") &&
+      nt.includes("And with your yes, Merlin's emails to you can name people in your own contacts, such as fractionals you could invite or someone who changed jobs, and say where you know someone. Those emails go only to you, through Resend, Merlin's email provider. They never include a contact's email address. You can take your yes back in Settings, and disconnecting Google ends it.") &&
+      nt.includes("With your yes, Merlin's emails to you can name people in your own contacts, such as fractionals you could invite or someone who changed jobs, and say where you know someone. Merlin asks first, and until you say yes its scheduled emails use nothing from your Google account and its alert emails name nobody only that account knows.") &&
       nt.includes("We will never use Google data in a new way without asking you first.") &&
       nt.includes("including, with your yes, names from your own contacts, in emails sent only to you") &&
       ["With your yes, including names from your own contacts, in emails sent only to you", "on Merlin and in Merlin's emails to that member alone"].every((x) => src("app/data/DataFlows.tsx").replace(/\s+/g, " ").includes(x)) &&
       ["docs/data-flows.md", "docs/google-verification.md"].every((x) => src(x).includes("Merlin's emails to that member alone")),
   );
+  // Pods (owner, Dec 22, 2026): Privacy 1.8 says what a pod sees everywhere it said nothing was shown to another member.
+  check(
+    "pods: what changes, how Merlin uses it, what it never does, transfers and what other members see all say counts, never who; no absolute is left",
+    nt.includes(`Pods. ${POD_SEES}`) &&
+      nt.split(POD_SEES).length === 4 &&
+      ["We never show another member who you know, your pipeline or your writing voice.", "Show other members who you know. A pod you said yes to sees counts, and nobody else sees even those.", "apart from the counts of a pod you said yes to", "And if you say yes to a pod, pod-mates who also said yes see counts that include your Google data, never who.", "A pod you said yes to sees counts, never who."].every((x) => nt.includes(x)) &&
+      !["We never show your Google data, your connections file", "Show it to other members", "never shows your Google data, your network"].some((x) => nt.includes(x)),
+    nt.split(POD_SEES).length,
+  );
+  check("a member's own assistant and their own alerts: what leaves is said in full", ["Merlin answers with the companies you know people at, how many people and how many of them decide, how warm each is, how often you met, when you were last in touch and when you next meet, and past clients your calendar suggests.", "And a number alone, such as how many ways in you have at a company, can be in the alerts and workflows you send to your own email or Slack.", "Merlin also tells you when someone you know has a new job."].every((x) => nt.includes(x)));
+  // The Google submission says what the policy says (docs/google-verification.md), and each answer fits Google's box.
+  {
+    const kit = src("docs/google-verification.md");
+    const answers = [...kit.matchAll(/^### (?:All four permissions|calendar\.\S+|contacts\.\S+)\n\n((?:>.*\n)+)/gm)].map((m) => m[1].replace(/^> ?/gm, "").trim());
+    check("the Google submission: five answers of 1,000 characters or fewer, none claiming that nothing is shown to other members", answers.length === 5 && answers.every((x) => x.length <= 1000) && !/never (shown )?to other members|Nothing is shared with other members/.test(answers.join(" ")) && answers.filter((x) => /never who/.test(x)).length === 4, answers.map((x) => x.length));
+  }
   check("not for under 18", pt.includes("not for anyone under 18"));
   check(SUPPORT ? `the support address (${SUPPORT}) from RN_SUPPORT_EMAIL` : "no support address set: it says revenuenomad.com", SUPPORT ? pb.includes(`mailto:${SUPPORT}`) : pt.includes("Write to us from revenuenomad.com"));
   check("no owner notes and no em dashes", !/To confirm|—/.test(pt), (pt.match(/.{30}(To confirm|—).{30}/) ?? [])[0]);
@@ -363,7 +380,7 @@ async function main() {
   const kit = src("docs/google-verification.md");
   check("it has every scope Merlin asks for, Gmail's apart", [...MAIN_SCOPES.filter((s) => s.startsWith("https://")), SCOPE_GMAIL].every((s) => kit.includes(s)));
   check("the URLs and the Limited Use sentence", ["https://merlin.revenuenomad.com/privacy", "https://merlin.revenuenomad.com/terms", "revenuenomad.com", LIMITED_USE].every((s) => kit.includes(s)));
-  check("the demo video, CASA, and the recommendation", kit.includes("Demo video") && kit.includes("CASA") && /Calendar and Contacts now/i.test(kit));
+  check("the demo video, CASA, and the recommendation", kit.includes("Demo video") && kit.includes("CASA") && /Calendar and Contacts on or after January 4, 2027, once Privacy 1\.8 is live/.test(kit));
   check("nothing that looks like a secret or a real client id", !/GOCSPX-|\d{6,}-[a-z0-9]{20,}\.apps\.googleusercontent\.com|sk_live_|re_[A-Za-z0-9]{20,}/.test(kit));
 
   console.log(`\n${passes} passed, ${failures} failed`);

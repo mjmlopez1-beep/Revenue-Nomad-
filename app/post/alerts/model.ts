@@ -272,7 +272,7 @@ export function alertGroups(x: Inputs): Group[] {
     group: "you",
     kind: "known",
     name: "Someone you know changed jobs",
-    watch: alerts?.sources ? "Your own contacts · Google, your LinkedIn file, your contacts file" : "Connect your network to start",
+    watch: alerts?.sources ? me.names?.on ? "Your LinkedIn and contacts files, and Google outside Slack" : "Your LinkedIn and contacts files, and Google in the bell only" : "Connect your network to start",
     tag: "New",
     trig: "A new leader you know",
     det: "matched on their whole name and the new company",

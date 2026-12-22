@@ -28,6 +28,8 @@ export interface KnownPerson {
   company: string | null;
   /** The member's LinkedIn connections file, their contacts CSV, or their Google network (for that member alone). */
   src: "linkedin" | "csv" | "google";
+  /** A contact they saved in Google themselves: not someone from a calendar or an email, nor one Google kept by itself (Other contacts). */
+  saved?: true;
 }
 
 /** A new leader at a company on Merlin. */

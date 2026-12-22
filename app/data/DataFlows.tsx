@@ -4,6 +4,7 @@
  * each part off. Public, no account needed. The same content, with notes for the owner, is in
  * docs/data-flows.md: keep the two in step. Phone first. Its styles are imported by page.tsx.
  */
+import { POD_SEES } from "@/lib/pods/core";
 import { GRANOLA } from "@/lib/externalSteps";
 import { Brand } from "../ui/shared";
 import { DISCLOSURE_LONG, disclosureText, signedDisclosureText } from "@/lib/close/types";
@@ -92,7 +93,9 @@ const SEND_GETS =
 const SEND_WHY = " And to send the notes that member approves, from their own Gmail. Merlin sends only what the member approves.";
 const servicesFor = (send: boolean) => (send ? SERVICES.map((x) => (x.who === "Google" ? { ...x, gets: x.gets + SEND_GETS, why: x.why + SEND_WHY } : x)) : SERVICES);
 
-export function DataFlows({ send = false, next = false }: { /** Approve and send is on (lib/send sendOn). */ send?: boolean; /** Privacy 1.8 is in effect (lib/policy). */ next?: boolean } = {}) {
+export function DataFlows({ send = false, next = false, pods = null }: { /** Approve and send is on (lib/send sendOn). */ send?: boolean; /** Privacy 1.8 is in effect (lib/policy). */ next?: boolean; /** Pods are on (lib/pods/core.ts): what a pod-mate may see. */ pods?: "counts" | "names" | null } = {}) {
+  /** The one way another member sees anything of who a member knows. */
+  const inPod = pods ? ` The one exception is pods. ${pods === "names" ? "If you say yes to a pod, pod-mates who also said yes see a name, title and company, never an email address or phone number." : POD_SEES}` : "";
   return (
     <div className="cl">
       <header className="cl-top">
@@ -144,7 +147,7 @@ export function DataFlows({ send = false, next = false }: { /** Approve and send
             <p className="cl-p">
               Google user data is used under the Google API Services User Data Policy, including its Limited Use requirements. It is never sold, never used for ads and
               never used to train AI models. It is used only to show a member their own network, {next ? "on Merlin and in Merlin's emails to that member alone, " : ""}and is
-              never shown to another member or an admin. Merlin never reads
+              never shown to another member or an admin.{inPod} Merlin never reads
               an email&apos;s text or subject, or a meeting&apos;s title.
             </p>
           </section>
@@ -205,8 +208,8 @@ export function DataFlows({ send = false, next = false }: { /** Approve and send
               title and email of each person, and when you added the file. Never the file itself.
             </p>
             <p className="cl-p">
-              Only you see the people you bring in. They are never shown to another member or an admin, never in Revenue Nomad&apos;s copy for admins, and never named
-              to an assistant you connect. When you mark someone Not a relationship, Merlin keeps only that you did. You can delete your connections file or your
+              {pods ? "The people you bring in" : "Only you see the people you bring in. They"} are never shown to another member or an admin, never in Revenue Nomad&apos;s copy for admins, and never named
+              to an assistant you connect.{inPod} When you mark someone Not a relationship, Merlin keeps only that you did. You can delete your connections file or your
               contacts file at any time, and every way in found from it goes with it.
             </p>
             <p className="cl-p">
@@ -287,6 +290,7 @@ export function DataFlows({ send = false, next = false }: { /** Approve and send
               new leader on a company&apos;s website, a fact, or a raise as its SEC filing says it, Merlin tells you by email, in Slack or in the bell, as you
               set it. The bell keeps your newest 200 lines: what happened, when, and where it opens. A company you haven&apos;t opened is described, never
               named. Someone you know changed jobs reads only your own contacts and matches a whole name and a new company, never a guess.
+              Someone only your Google account knows is told in the bell and in Merlin, never in Slack{next ? ", and by email only with your yes" : " or by email"}.
             </p>
             <p className="cl-p">
               Merlin also counts the alerts it sends, by channel and number, for 90 days, so the page can say how many went since your last visit. The count
