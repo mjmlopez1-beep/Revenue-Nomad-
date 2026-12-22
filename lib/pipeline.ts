@@ -1635,6 +1635,8 @@ export interface IntroRec {
   status: IntroStatus;
   askedAt: string;
   madeAt?: string;
+  /** The introducer marked it made themselves (side asked only). */
+  byThem?: true;
   declinedAt?: string;
   conversation?: string;
   /** The deal it led to was won. */

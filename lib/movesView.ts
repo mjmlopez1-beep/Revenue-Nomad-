@@ -181,7 +181,7 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
 }
 
 /** The companies among these (public ids) with a warm path in (lib/paths/ways.ts warmPathAt). None when it can't be read: the picks then rank by fit and signal. */
-async function warmFor(token: string | null, pubs: string[], nowMs: number): Promise<Set<string>> {
+export async function warmFor(token: string | null, pubs: string[], nowMs: number): Promise<Set<string>> {
   try {
     const [seed, s] = await Promise.all([loadSeed(), loadState()]);
     const m = memberByToken(seed, token, s);

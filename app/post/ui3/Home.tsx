@@ -14,12 +14,13 @@ import { lateDeals, lateShown, memberToday } from "../pipeline/model";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DealMoves, Firsts, FreeToday, LateMoves, useDealMoves } from "./HomeMoves";
 import { HomeLoop } from "./HomeLoop";
+import { useDay } from "./homeDayStore";
 import { FEATURE_NAME } from "@/lib/radar/types";
 import { planKind } from "../display";
 import type { RadarRow } from "@/lib/radar/types";
 import { useApp } from "../shell/pages";
 import { post } from "../../ui/shared";
-import { usePipeline } from "../pipelineStore";
+import { loadPipeline, usePipeline } from "../pipelineStore";
 import { resultsLine, resultsOf, resultsRec } from "@/lib/results";
 import { TrialStarted } from "../Home";
 import { TrialEnded } from "../Today";
@@ -36,7 +37,7 @@ import { SummaryBand, ownClick } from "./parts";
 import { coFacts, coTitle, numWord } from "./model";
 import { crystalFresh, sinceWords } from "../todayModel";
 import { Picks, type HomePick } from "./Picks";
-import { homePlan } from "./homePlan";
+import { hasTarget, homePlan } from "./homePlan";
 import { stepOf } from "../journey";
 import { useMarket } from "./marketData";
 import { networkPayoff } from "@/lib/marketFunnel";
@@ -99,6 +100,7 @@ export function Ui3Home() {
   const me = c.me;
   useUi3Head([], "Home");
   const warm = useWarmShared().data;
+  const pipe = usePipeline(true).view;
   // Day 1's "before" (the Day 1 done card), once, as the path starts: the warm count is this page's.
   const startSent = useRef(false);
   useEffect(() => {
@@ -111,7 +113,9 @@ export function Ui3Home() {
   }, [!!warm, !!me.day1?.start, c.waiting]);
 
   // The path leads until its next step is the pipeline (homePlan.ts); the daily loop from there on.
-  return homePlan({ next: c.start.journey.next?.key ?? null, picks: 0, afterTrial: !!me.plan?.afterTrial }).early ? <EarlyHome /> : <LoopHome />;
+  // A target saved on this page counts at once (the pipeline as the page has it), before the server's own tick comes back.
+  const target = hasTarget(c.start.journey) || !!pipe?.entries.length;
+  return homePlan({ next: c.start.journey.next?.key ?? null, picks: 0, afterTrial: !!me.plan?.afterTrial, target }).early ? <EarlyHome /> : <LoopHome />;
 }
 
 /** Home while the path's next step comes before the pipeline step (homePlan.ts): the picks and the path first. */
@@ -120,7 +124,7 @@ function EarlyHome() {
   const hp = c.legacy.homeProps;
   const me = c.me;
   const data = hp.data;
-  const pipe = usePipeline(true).view;
+  const { view: pipe, failed: noPipe } = usePipeline(true);
   const fn = me.function ?? null;
   const hello = useMemo(() => greetingAt(localHour()), []);
   const today = useMemo(() => new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }), []);
@@ -165,6 +169,14 @@ function EarlyHome() {
     <PageShell template="summary">
       <div className="u3-wrap" data-home-early={jNext ?? ""}>
         <SummaryBand art="titleHome" eyebrow={planKind(me) === "free" ? `${today} · Free plan` : today} ec="muted" title={`${hello}, ${firstName(me.name)}.`} lede={picks.length && plan.picksOn ? (picks.length === 1 ? "Your top company today is below." : `Your ${numWord(picks.length).toLowerCase()} best companies today are below.`) : "Your path to your next client is below."} terrace={{ lit: false, arches: 3 }} />
+        {noPipe && !pipe ? (
+          <p className="dl-lost" role="alert" data-pipe-failed>
+            Your deals didn&apos;t load.
+            <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void loadPipeline(true)}>
+              Try again
+            </button>
+          </p>
+        ) : null}
         <LateMoves late={late} total={lateAll.length} today={localToday} pipe={pipe} />
         <InviteJoins />
         {/* A prospect who read a shared case, or a deal that moved: real events show on the first screen too. */}
@@ -208,12 +220,13 @@ function LoopHome() {
   const { fresh: newN, held: heldN } = crystalFresh(hp.data);
   const nfn = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
   const since = useSinceStrip(hp, nfn, { href: c.hrefOf("notifications"), go: () => c.openPage("notifications") });
+  const network = useDay(false).day?.network ?? null;
   // From the pipeline step on, Home is the daily loop (HomeLoop.tsx): one list from the server, drawn as it came. What
   // else Home holds waits under it, quietly: the path until it is walked, plan cards, firsts, the map.
   return (
     <PageShell template="summary">
       <div className="u3-wrap" data-home-loop>
-        <HomeLoop />
+        <HomeLoop since={hp.sinceAt} />
         <div className="dl-under">
           {/* Fractionals the member invited from a Team up or Refer it sheet who joined: the team-up or referral waiting for them. */}
           <InviteJoins />
@@ -229,7 +242,8 @@ function LoopHome() {
             </>
           )}
           {/* Day 3: the fractionals who joined from the member's invites, Build your pod (Day1.tsx PodCard). */}
-          <PodCard />
+          {/* The pod Home suggests above (Your Fractional Network) takes its place: one pod card at a time. */}
+          <PodCard unless={!!network?.pod} />
           {/* A first: the member's first note sent, first reply or first win, marked once (lib/milestones.ts). */}
           <Firsts me={me} pipe={pipe} />
           {/* Free: facts fellow fractionals added on companies the member knows, Yes or No (ConfirmQueue.tsx). Hidden when there is nothing. */}

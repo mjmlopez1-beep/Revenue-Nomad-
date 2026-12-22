@@ -81,6 +81,8 @@ export interface DayWay {
   button: string;
   /** The route the draft is written from (RouteView.id, GET /api/paths?way=). Null with none. */
   route: string | null;
+  /** The draft is written from the company's own record (no route): who decides, or who held a seat there. */
+  record?: true;
   /** "find": the search that finds them, a link out. */
   href?: string;
 }
@@ -118,8 +120,8 @@ export interface DayFollow {
   late: number;
   act: FollowAct;
   button: string;
-  /** Hide is the deal's own (pipeline.hideLate) or this row's alone (pipeline.hideRow). */
-  hide: "deal" | "row";
+  /** Hide is the deal's own (pipeline.hideLate) or this row's alone (pipeline.hideRow). "later": Not now, the deal's next move a few days on (pipeline.snooze). */
+  hide: "deal" | "row" | "later";
   entry: string | null;
   /** Where the act goes: a paper's id, a conversation's id, a share link's id. */
   ref?: string;
@@ -127,6 +129,50 @@ export interface DayFollow {
   co: DayCo | null;
   /** "case": the prospect's address and the case, for the member's own mail. */
   mail?: { email: string | null; caseTitle: string };
+}
+
+/** A fractional to connect with: one true reason, from what they already show other members. */
+export interface DayPerson {
+  id: string;
+  name: string;
+  first: string;
+  title: string;
+  /** "Maya worked at Brightline Health." */
+  head: string;
+  /** "You have no warm path there yet." */
+  sub: string | null;
+  /** Companies named in the first message: only ones the member sees by name. */
+  shared: string[];
+}
+/** Someone who joined from the member's invite, or wrote to connect. */
+export interface DayJoin {
+  key: string;
+  id: string;
+  name: string;
+  first: string;
+  kind: "accepted" | "asks";
+  /** "Fractional CMO · Yesterday" */
+  sub: string;
+}
+export interface DayPod {
+  who: { id: string; name: string; first: string; fn: string }[];
+  /** The member's own function. */
+  fn: string;
+  line: string;
+}
+/** 4. Your Fractional Network. Null when there is nothing true to show. */
+export interface DayNetwork {
+  connect: DayPerson[];
+  joins: DayJoin[];
+  pod: DayPod | null;
+}
+
+/** What really changed while the member was away for two weeks or more. */
+export interface DayAway {
+  days: number;
+  replies: number;
+  meetings: number;
+  companies: number;
 }
 
 /** A deal on the pipeline, as Home draws it. */
@@ -157,12 +203,18 @@ export interface HomeDay {
   pipeline: DayPipeline;
   /** The companies Crystal Ball lists for the last 7 days: exactly these open. `listed`: how many that page shows (Free: its top ones). */
   market: { week: number; listed: number };
+  network: DayNetwork | null;
+  away: DayAway | null;
 }
 
 /** Rows shown before "See all". */
 export const TARGETS_SHOWN = 3;
 export const FOLLOW_SHOWN = 4;
 export const LOGOS_SHOWN = 8;
+export const CONNECT_SHOWN = 5;
+export const JOINS_SHOWN = 4;
+/** Away this long, the page first says what changed. */
+export const AWAY_DAYS = 14;
 
 /* ---------- words ---------- */
 
@@ -194,6 +246,9 @@ export function landsNext(p: DayPipeline): { stage: Stage; name: string } | null
 
 /** The page's one sentence. It names what the member does next, and is true of the sections under it. */
 export function dayHead(d: Pick<HomeDay, "picks" | "targets" | "follow" | "pipeline" | "ready">): string {
+  // The first target ever, added today and nothing sent yet: the next step is that company (activation, CLAUDE.md).
+  const t = d.targets[0];
+  if (t?.co.name && t.added === "Added today" && !d.pipeline.some((s) => s.key !== "reach" && s.deals.length)) return t.way && /^(Ask|Write to) /.test(t.way.button) ? `${t.way.button} about ${t.co.name} next.` : `Write to ${t.co.name} next.`;
   const open = d.picks.filter((p) => p.state === "open").length;
   if (open) return `${cos(d.picks.length)} to target today.`;
   if (d.picks.length) return d.targets.length ? "Today's companies are in your targets. Write to them next." : "Today's companies are done.";
@@ -204,9 +259,10 @@ export function dayHead(d: Pick<HomeDay, "picks" | "targets" | "follow" | "pipel
   return "Nothing needs you today.";
 }
 export const targetsHead = (n: number) => `${n0(n)} ${n === 1 ? "target is" : "targets are"} waiting for your first note.`;
-export function followHead(xs: readonly Pick<DayFollow, "late">[]): string {
+export function followHead(xs: readonly Pick<DayFollow, "late" | "kind">[]): string {
   const n = xs.length;
-  return `${n0(n)} ${n === 1 ? "thing needs" : "things need"} you${n > 1 && xs.some((x) => x.late > 0) ? ", most overdue first" : ""}.`;
+  const order = n < 2 ? "" : xs[0].kind === "replied" ? ", replies first" : xs.some((x) => x.late > 0) ? ", most overdue first" : "";
+  return `${n0(n)} ${n === 1 ? "thing needs" : "things need"} you${order}.`;
 }
 /** "14 companies in play, worth $42K a month." Only what the member typed: some without a value reads "so far", none drops the money. */
 export function pipelineHead(p: DayPipeline): string {
@@ -227,8 +283,23 @@ export function stageMoney(s: DayStage): string | null {
 }
 export const unvaluedLine = (n: number) => `${n0(n)} ${n === 1 ? "deal has" : "deals have"} no value yet.`;
 export const landsWords = (name: string) => `${name} lands here next`;
-export const marketHead = (n: number) => `${cos(n)} ${n === 1 ? "shows" : "show"} a signal this week.`;
-export const marketButton = (m: HomeDay["market"]) => (m.listed < m.week ? `See your top ${n0(m.listed)}` : m.week === 1 ? "See the company" : `See all ${n0(m.week)}`);
+/** Crystal Ball's own list for the last 7 days: the button opens exactly that many. */
+export const signalsButton = (m: HomeDay["market"]): string | null => (!m.week ? null : m.listed < m.week ? `See your top ${n0(m.listed)}` : m.week === 1 ? "See 1 signal" : `See all ${n0(m.week)} signals`);
+export const networkHead = (n: number) => `${n0(n)} ${n === 1 ? "fractional" : "fractionals"} to connect with this week.`;
+export function joinsHead(xs: readonly Pick<DayJoin, "kind">[]): string {
+  const yes = xs.filter((x) => x.kind === "accepted").length;
+  const asks = xs.length - yes;
+  return yes ? `${n0(yes)} ${yes === 1 ? "person" : "people"} accepted your invite.` : `${n0(asks)} ${asks === 1 ? "fractional wants" : "fractionals want"} to connect.`;
+}
+export const podTitle = (p: Pick<DayPod, "who">) => `You, ${p.who.map((x) => x.first).join(" and ")} would make a good pod.`;
+/** "While you were away: 2 replies, 5 new companies." Only what is not zero; null when nothing changed. */
+export function awayWords(a: DayAway | null): string | null {
+  if (!a) return null;
+  const xs = [a.replies ? `${n0(a.replies)} ${a.replies === 1 ? "reply" : "replies"}` : "", a.meetings ? `${n0(a.meetings)} ${a.meetings === 1 ? "meeting" : "meetings"}` : "", a.companies ? `${n0(a.companies)} new ${a.companies === 1 ? "company" : "companies"}` : ""].filter(Boolean);
+  return xs.length ? `While you were away: ${xs.join(", ")}.` : null;
+}
+/** On a target's card: it is in the pipeline already, and it moves on only once the note really went. */
+export const targetMoves = (w: DayWay | null): string | null => (!w || !/^(Ask|Write to) /.test(w.button) ? null : `Moves to Sent once your ${w.button.startsWith("Ask") ? "ask" : "note"} is sent.`);
 export const NO_WARM = "No warm path yet";
 /** "Added today", "Added Dec 14". */
 export const addedWords = (day: string, today: string) => (day === today ? "Added today" : `Added ${shortDay(day)}`);

@@ -575,7 +575,7 @@ function stateOf(card: Card, field: "email" | "phone", clay: ReturnType<typeof u
  * The drafted note (MoveNote's NoteSheet): in the member's voice, opened in their mail or copied; nothing is sent without their tap.
  * `facts`: the note's facts as the page has them (a note to whoever decides, with nobody named yet). `to` null: nobody named.
  */
-export function DraftSheet({ draft, to, hideWarmth, onClose, onAgent, facts, intro = false }: { draft: { m: Move; row: RadarRow }; to: { name: string; role: string | null } | null; hideWarmth: boolean; onClose: () => void; onAgent: () => void; facts?: NoteFacts | null; /** An ask for an introduction (the relationship map, Ask for an intro): the pipeline logs it as one. */ intro?: boolean }) {
+export function DraftSheet({ draft, to, hideWarmth, onClose, onAgent, facts, intro = false, onMaybe }: { /** The note was copied or opened in their mail, not sent: the page asks "Did you send it?", with the act a yes saves (Home). */ onMaybe?: (act: SentAct) => void; draft: { m: Move; row: RadarRow }; to: { name: string; role: string | null } | null; hideWarmth: boolean; onClose: () => void; onAgent: () => void; facts?: NoteFacts | null; /** An ask for an introduction (the relationship map, Ask for an intro): the pipeline logs it as one. */ intro?: boolean }) {
   const c = useApp();
   const toast = useToast();
   const google = draft.m.way.kind === "know" ? draft.m.way.person.google : false;
@@ -593,7 +593,8 @@ export function DraftSheet({ draft, to, hideWarmth, onClose, onAgent, facts, int
       sentLabel="Mark as sent"
       onClose={onClose}
       sendAs={{ effect: { type: "pipeline.sent", companyId: draft.m.id, from: "network", intro, channel: "email", ...who }, kind: "network", onGmailSent: () => void loadPipeline(true) }}
-      onUsed={() => void pipelineAct({ type: "pipeline.sent", companyId: draft.m.id, from: "network", intro, ...who })}
+      asks={!!onMaybe}
+      onUsed={() => (onMaybe ? onMaybe({ type: "pipeline.sent", companyId: draft.m.id, from: "network", intro, ...who }) : void pipelineAct({ type: "pipeline.sent", companyId: draft.m.id, from: "network", intro, ...who }))}
       // Mark as sent: the deal to Sent (made there when there is none), the touch logged, "Moved to Sent." with Undo.
       onSent={(ch) => (ch === "merlin" ? undefined : void markAsSent(toast, { type: "pipeline.sent", companyId: draft.m.id, from: "network", intro, ...who }), onClose())}
       onClaude={onAgent}
@@ -633,7 +634,7 @@ export function DraftBtn({ r, className = "", children, open: shown, onClose }: 
  * The drafted note to a person a page names (Warm Paths' "Discuss opportunity" to someone the member knows who decides):
  * the same note as their card's Draft a note. `onNone`: nobody to write to was found by that name.
  */
-export function PersonDraftSheet({ r, onClose, onNone }: { r: PersonRef; onClose: () => void; onNone: () => void }) {
+export function PersonDraftSheet({ r, onClose, onNone, onMaybe }: { r: PersonRef; onClose: () => void; onNone: () => void; onMaybe?: (act: SentAct) => void }) {
   const c = useApp();
   const { i, p, k } = useResolved(r);
   const card = useMemo(() => cardOf({ me: c.me, co: i ? cardCo(i) : null, p, known: k, label: r.label, named: r.named, sub: r.sub }), [c.me, i, p, k, r.label, r.named, r.sub]);
@@ -645,8 +646,11 @@ export function PersonDraftSheet({ r, onClose, onNone }: { r: PersonRef; onClose
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [none]);
   if (!n) return null;
-  return <DraftSheet draft={n} to={{ name: card.label, role: card.title }} hideWarmth={!relOfWarmth(k?.warmth)} onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
+  return <DraftSheet draft={n} to={{ name: card.label, role: card.title }} hideWarmth={!relOfWarmth(k?.warmth)} onMaybe={onMaybe} onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
 }
+
+/** What "Yes, I sent it" saves. */
+export type SentAct = Parameters<typeof pipelineAct>[0];
 
 /**
  * One contact field as one explicit state with its one action (personModel.ts contactState): "You have their email"

@@ -350,6 +350,7 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
       status: i.status,
       askedAt: i.askedAt,
       ...(i.madeAt ? { madeAt: i.madeAt } : {}),
+      ...(i.madeAt && i.markedBy === "introducer" ? { byThem: true as const } : {}),
       ...(i.declinedAt ? { declinedAt: i.declinedAt } : {}),
       ...(i.conversationId ? { conversation: i.conversationId } : {}),
       ...(wonEntry.has(i.id) ? { won: true } : {}),
@@ -679,7 +680,13 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         if (!c || (c.a !== me.id && c.b !== me.id)) throw new ActionError("That conversation isn't there anymore.");
         if (!c.about.companyId) throw new ActionError("This conversation is about no company. Ask about a company's seat to log an intro.");
         const other = c.a === me.id ? c.b : c.a;
-        const { created } = P.addIntro(log, { id: newId(), companyId: c.about.companyId, introducer: { memberId: other }, nowMs, conversationId: c.id });
+        const { intro, created } = P.addIntro(log, { id: newId(), companyId: c.about.companyId, introducer: { memberId: other }, nowMs, conversationId: c.id });
+        // The ask went out: a target waiting there is at Sent, as one asked from a drafted note is (pipeline.sent).
+        const waits = log.entries.find((e) => e.companyId === c.about.companyId && e.stage === "reach");
+        if (waits) {
+          P.openEntry(log, { id: newId(), companyId: waits.companyId, channel: "intro", source: "intro", via: "message", nowMs, introId: intro.id, conversationId: c.id });
+          intro.entryId ??= waits.id;
+        }
         const first = T.firstName(idx.byId.get(other)?.name ?? "They");
         return created ? `Logged. ${first} sees your ask here, and either of you can mark it made.` : "That ask is logged already.";
       }

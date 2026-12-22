@@ -519,7 +519,10 @@ export function ConnectButton({
   shared,
   tie,
   over,
+  opener,
 }: {
+  /** The first words, when the page knows better ones (Home: Say hello, Accept). */
+  opener?: string;
   member: { id: string; first: string };
   conversationId?: string | null;
   label?: React.ReactNode;
@@ -552,7 +555,7 @@ export function ConnectButton({
           to={{ memberId: member.id }}
           first={member.first}
           about="From Peers: a fractional who serves the same kind of clients."
-          opener={partnerOpener({ first: member.first, myTitle: ui.me.title, myFn: ui.me.function, icp: ui.me.icp, shared, tie })}
+          opener={opener ?? partnerOpener({ first: member.first, myTitle: ui.me.title, myFn: ui.me.function, icp: ui.me.icp, shared, tie })}
           over={over}
           onClose={() => setOpen(false)}
           onSent={(c) => setSent(c.id)}

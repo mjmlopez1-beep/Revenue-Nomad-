@@ -29,6 +29,8 @@ export interface FollowFacts {
    * from the member's own record, their proof, and the day the note went. One new, true thing, or no follow-up.
    */
   story?: { company: StoryCompany; proof: MemberProof | null; sentDay: string | null; as: string } | null;
+  /** Always a note: with nothing new on file, a short nudge that claims nothing (Home's Follow up), never a refusal. */
+  nudge?: boolean;
 }
 
 type Tone = Record<VoiceFormality, string>;
@@ -74,6 +76,28 @@ function sentences(f: FollowFacts): { subject: string; lines: Tone[] } {
   }
 }
 
+/** Nothing new on file and the follow-up is due all the same (Home's Follow up): short, polite, and it claims nothing. */
+function nudge(f: FollowFacts): ReturnType<typeof sentences> {
+  const co = f.company;
+  if (f.channel === "intro")
+    return {
+      subject: `Re: ${co}`,
+      lines: [
+        { casual: `Checking back on my ask about ${co}.`, neutral: `I'm following up on my ask about ${co}.`, formal: `I am following up on my request about ${co}.` },
+        { casual: "Would you be up for making the introduction?", neutral: "Would you be open to making the introduction?", formal: "Would you be willing to make the introduction?" },
+        { casual: "If now isn't the time, no problem at all.", neutral: "If now isn't a good time, that's no problem.", formal: "If this is not a good time, I understand." },
+      ],
+    };
+  return {
+    subject: `Re: ${co}`,
+    lines: [
+      { casual: `Checking back on my note about ${co}.`, neutral: `I'm following up on my note about ${co}.`, formal: `I am following up on my note about ${co}.` },
+      { casual: "Is it worth a quick call, or is now the wrong time?", neutral: "Is it worth a short call, or is now not the right time?", formal: "Would a short call be useful, or is this not the right time?" },
+      { casual: "Either answer helps.", neutral: "Either answer is helpful.", formal: "Either answer would be helpful." },
+    ],
+  };
+}
+
 /**
  * The follow-up, written in the member's voice (or the plain template without one). For a note with no reply (or an
  * intro ask with none), one new, true thing from the outreach engine: a trigger since the note, or a proof point the
@@ -88,11 +112,14 @@ export function draftFollowUp(f: FollowFacts, voice?: VoiceProfile | VoiceStyle 
     const r = st
       ? followUpStory({ company: st.company, me: { first: f.me.first, name: f.me.name, as: st.as, fn: f.me.fn, proof: st.proof }, to: f.to ? { name: f.to, title: null } : null, mode: f.channel === "intro" ? "intro" : "talk" }, { day: st.sentDay })
       : null;
-    if (!r || !r.ok)
+    if ((!r || !r.ok) && f.nudge) t = nudge(f);
+    else if (!r || !r.ok)
       return { subject: "", body: "", gate: r && !r.ok ? r.gate : { title: "Nothing new to add yet", missing: ["Something new since your note: a new signal at the company, or another result of yours."], fixes: [{ key: "follow", label: "Follow and wait for a signal" }] }, facts: r?.facts };
-    const lines = r.lines.map((l) => l.text);
-    t = { subject: r.subject, lines: lines.map(same) };
-    facts = r.facts.filter((x) => r.lines.some((l) => l.cites.includes(x.id)));
+    else {
+      const lines = r.lines.map((l) => l.text);
+      t = { subject: r.subject, lines: lines.map(same) };
+      facts = r.facts.filter((x) => r.lines.some((l) => l.cites.includes(x.id)));
+    }
   }
   const fix = (x: string) => (v.contractions ? x : expandContractions(x));
   const said = t.lines.map((x) => fix(x[v.formality]));

@@ -18,7 +18,7 @@
 import { useEffect, useState } from "react";
 import { FINISH_SETUP, isSetupKey, journeyCount, journeyFolded, stepWords, type Journey, type JourneyKey, type JourneyStep } from "../journey";
 import { PathBar } from "./PathBar";
-import { homePlan } from "./homePlan";
+import { hasTarget, homePlan } from "./homePlan";
 import { useApp } from "../shell/pages";
 import { LINKEDIN } from "@/lib/externalSteps";
 import { Ic } from "./icons";
@@ -216,7 +216,7 @@ function closedStep(id: string): string | null {
 export function JourneyStrip({ under = false }: { /** Under the daily loop (Home.tsx), which leads the page from the pipeline step on; the page's own strip leaves it there. */ under?: boolean } = {}) {
   const c = useApp();
   const j = c.start.journey;
-  const looped = !!c.me.plan?.afterTrial || !homePlan({ next: j.next?.key ?? null, picks: 0 }).early;
+  const looped = !!c.me.plan?.afterTrial || !homePlan({ next: j.next?.key ?? null, picks: 0, target: hasTarget(j) }).early;
   const [closed, setClosed] = useState<string | null>(null);
   useEffect(() => setClosed(closedStep(c.me.id)), [c.me.id]);
   if (looped !== under || !j.next || !journeyFolded(j) || closed === j.next.key) return null;

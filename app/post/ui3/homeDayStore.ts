@@ -23,6 +23,8 @@ let readAt = 0;
 let seq = 0;
 let landed = 0;
 let taps = 0;
+/** The member's last visit before this one, when the page knows it: after two weeks the day says what changed. */
+let sinceAt: string | null = null;
 const subs = new Set<() => void>();
 const tell = () => {
   shown = base && pending.length ? pending.reduce((d, p) => after(d, p.tap), base) : base;
@@ -35,7 +37,7 @@ const STALE_MS = 60_000;
 export async function loadDay(): Promise<void> {
   const me = ++seq;
   try {
-    const r = await fetch(`/api/table?home=1&tz=${encodeURIComponent(memberTimeZone())}`, { cache: "no-store" });
+    const r = await fetch(`/api/table?home=1&tz=${encodeURIComponent(memberTimeZone())}${sinceAt ? `&since=${encodeURIComponent(sinceAt)}` : ""}`, { cache: "no-store" });
     if (!r.ok) throw new Error(String(r.status));
     const d = (await r.json()) as HomeDay;
     if (!Array.isArray(d.picks)) throw new Error("not a day");
@@ -84,15 +86,16 @@ const snapDay = () => shown;
 const snapFail = () => failed;
 
 /** The day as it stands. `on`: read it now, or again once it is a minute old (Home is on screen). */
-export function useDay(on: boolean): { day: HomeDay | null; failed: boolean } {
+export function useDay(on: boolean, since: string | null = null): { day: HomeDay | null; failed: boolean } {
   const day = useSyncExternalStore(sub, snapDay, () => null);
   const f = useSyncExternalStore(sub, snapFail, () => false);
   useEffect(() => {
     if (!on) return;
+    if (since) sinceAt = since;
     if (!base || Date.now() - readAt > STALE_MS) void loadDay();
     const back = () => document.visibilityState === "visible" && Date.now() - readAt > STALE_MS && void loadDay();
     document.addEventListener("visibilitychange", back);
     return () => document.removeEventListener("visibilitychange", back);
-  }, [on]);
+  }, [on, since]);
   return { day, failed: f };
 }

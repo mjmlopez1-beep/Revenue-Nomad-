@@ -399,7 +399,7 @@ const patchless = (a: Action) =>
 /**
  * GET              the table as the signed-in member sees it (signed out: counts only).
  * GET ?people=Q    { members }: up to 8 members whose name matches (signed in only), for the seat-holder picker.
- * GET ?home=1[&tz=]  Home, the daily loop (lib/dayTypes.ts HomeDay): the picks, the targets waiting, what needs them, the
+ * GET ?home=1[&tz=][&since=ISO, their last visit]  Home, the daily loop (lib/dayTypes.ts HomeDay): the picks, the targets waiting, what needs them, the
  *                  pipeline by stage and this week's signals, one list. 401 signed out.
  * GET ?known=1    Someone you know changed jobs for Home and Warm paths (lib/notify/knownView.ts KnownView): the last
  *                  30 days' moves from the member's own LinkedIn file, contacts CSV and Google. 401 signed out.
@@ -746,7 +746,8 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   // Home, the daily loop (lib/dayList.ts): the member's one list for today, every number on the page counted from it.
   if (req.nextUrl.searchParams.get("home") !== null) {
     const tz = req.nextUrl.searchParams.get("tz");
-    const d = await homeDay(token, tz && /^[A-Za-z0-9_+\-/]{1,64}$/.test(tz) ? tz : null);
+    const since = req.nextUrl.searchParams.get("since");
+    const d = await homeDay(token, tz && /^[A-Za-z0-9_+\-/]{1,64}$/.test(tz) ? tz : null, Date.now(), /^\d{4}-\d\d-\d\dT[\d:.]{5,12}Z$/.test(since ?? "") ? since : null);
     return d ? sendJson(req, d, { "cache-control": "no-store" }) : err("You're signed out. Sign in again to see your day.", 401);
   }
   const enc = encodingFor(req);

@@ -284,7 +284,10 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
   const extras = all.filter((s) => s.on && JOURNEY_EXTRAS.includes(s.key)).map(({ on: _on, ...s }) => ({ ...s, n: 0, result: s.done ? s.result : null }));
   const done = steps.filter((s) => s.done).length;
   const open = steps.filter((s) => !s.done);
-  return { steps, done, of: steps.length, next: open.find((s) => s.wait !== "waiting") ?? open[0] ?? null, extras };
+  // A target is in the pipeline: the next step is that company (write to them), whatever is still open before it. Slack, the
+  // network and invites wait beside it (owner's experience audit, Dec 21, 2026).
+  const about = targetsOn && setupDone ? (["draft", "sent", "unlock"] as JourneyKey[]).flatMap((k) => open.filter((s) => s.key === k))[0] : undefined;
+  return { steps, done, of: steps.length, next: about ?? open.find((s) => s.wait !== "waiting") ?? open[0] ?? null, extras };
 }
 
 /**

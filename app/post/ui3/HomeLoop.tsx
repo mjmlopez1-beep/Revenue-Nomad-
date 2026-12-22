@@ -11,7 +11,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
-import { FOLLOW_SHOWN, LOGOS_SHOWN, NO_WARM, TARGETS_SHOWN, dayHead, followHead, hasPipeline, landsNext, landsWords, marketButton, marketHead, pipelineHead, stageMoney, targetsHead, unvalued, unvaluedLine, wonWords, type DayCo, type DayFollow, type DayPick, type DayTarget, type HomeDay } from "@/lib/dayTypes";
+import { FOLLOW_SHOWN, JOINS_SHOWN, LOGOS_SHOWN, NO_WARM, TARGETS_SHOWN, awayWords, dayHead, followHead, hasPipeline, joinsHead, landsNext, landsWords, networkHead, pipelineHead, podTitle, signalsButton, stageMoney, targetMoves, targetsHead, unvalued, unvaluedLine, wonWords, type DayCo, type DayFollow, type DayNetwork, type DayPick, type DayTarget, type DayWay, type HomeDay } from "@/lib/dayTypes";
 import { STAGE_WORDS, type PipelineView } from "@/lib/pipeline";
 import { MORE_MOVES_LINE, buildMove } from "@/lib/moves";
 import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
@@ -24,14 +24,15 @@ import { loadPipeline, pipelineAct, usePipeline } from "../pipelineStore";
 import { openPlans } from "../Billing";
 import { openItem } from "../Activity";
 import { openContract } from "../contracts/open";
-import { openConversation } from "../Messages";
 import { useKnown } from "../network/usePaths";
 import { useWayIn } from "../network/useWays";
 import { relOfWarmth } from "./model";
 import { CoLogo, Av } from "./parts";
 import { Bone } from "../bones";
 import { Ic } from "./icons";
-import { DraftSheet, PersonDraftSheet, personNote, useResolved } from "./PersonCard";
+import { DraftSheet, PersonDraftSheet, personNote, useResolved, type SentAct } from "./PersonCard";
+import { ConnectButton, openConversation } from "../Messages";
+import { act as podAct } from "../pods/api";
 import { setCrystalView } from "./crystalView";
 import { setDealFocus, setPipelineFilter } from "./dealFocus";
 import { useOncePerSession } from "./HomeMoves";
@@ -46,10 +47,10 @@ const AskSheet = dynamic(() => import("./Warm").then((m) => m.AskSheet), { ssr: 
 export const DAY_FAILED = "Your day didn't load.";
 
 /** The home page's title, from the day itself (its document title and h1). */
-export function HomeLoop() {
+export function HomeLoop({ since = null }: { /** The member's last visit before this one. */ since?: string | null }) {
   const c = useApp();
   const pipe = usePipeline(true).view;
-  const { day, failed } = useDay(true);
+  const { day, failed } = useDay(true, since);
 
   // A deal changed anywhere (a note marked sent in its sheet, a move on Pipeline): the day follows. A target whose note
   // went out leaves Your targets the moment the pipeline says so, before the day is read again.
@@ -77,37 +78,38 @@ export function HomeLoop() {
       <DayBones />
     );
 
-  const wide = day.picks.length > 0 || day.targets.length > 0;
-  const side = day.follow.length > 0 || day.market.week > 0;
+  const net = day.network;
   // The sections the page draws, numbered as they show: a day with no picks starts at 1 all the same.
-  const nums = [day.picks.length > 0, day.targets.length > 0, day.follow.length > 0, hasPipeline(day.pipeline)];
+  const nums = [day.picks.length > 0, day.follow.length > 0, day.targets.length > 0, !!net, hasPipeline(day.pipeline)];
   const no = (k: number) => nums.slice(0, k + 1).filter(Boolean).length;
+  const away = awayWords(day.away);
   return (
     <div className="dl" data-day={day.day}>
-      <h1 className="dl-h1" data-day-head>
-        {dayHead(day)}
-      </h1>
+      <div className="dl-title">
+        {away ? (
+          <p className="dl-away" data-day-away>
+            {away}
+          </p>
+        ) : null}
+        <h1 className="dl-h1" data-day-head>
+          {dayHead(day)}
+        </h1>
+      </div>
       {!day.ready ? (
         <button type="button" className="m-btn m-btn-primary dl-start" onClick={c.openProfile}>
           Set your function
           <Ic n="arrow" />
         </button>
       ) : null}
-      <div className={`dl-top${wide && side ? "" : " one"}`}>
-        {wide ? (
-          <div className="dl-wide">
-            {nums[0] ? <Picks day={day} n={no(0)} /> : null}
-            {nums[1] ? <Targets day={day} n={no(1)} /> : null}
-          </div>
-        ) : null}
-        {side ? (
-          <div className="dl-side">
-            {nums[2] ? <Follow day={day} pipe={pipe} n={no(2)} /> : null}
-            {day.market.week ? <Market day={day} /> : null}
-          </div>
-        ) : null}
-        {nums[3] ? <Pipeline day={day} n={no(3)} /> : null}
-      </div>
+      {nums[0] || nums[1] ? (
+        <div className={`dl-top${nums[0] && nums[1] ? "" : " one"}`}>
+          {nums[0] ? <Picks day={day} n={no(0)} /> : null}
+          {nums[1] ? <Follow day={day} pipe={pipe} n={no(1)} /> : null}
+        </div>
+      ) : null}
+      {nums[2] ? <Targets day={day} n={no(2)} /> : null}
+      {net ? <Network net={net} n={no(3)} /> : null}
+      {nums[4] ? <Pipeline day={day} n={no(4)} /> : null}
     </div>
   );
 }
@@ -143,12 +145,26 @@ const firstOf = (n: string) => n.trim().split(/\s+/)[0] || n;
 /* ---------- 1. Crystal Ball ---------- */
 
 function Picks({ day, n }: { day: HomeDay; n: number }) {
+  const c = useApp();
+  const signals = () => {
+    setCrystalView("signals");
+    // The page first (it opens on its default range), then the seven days counted here.
+    c.openPage("radar");
+    c.shell.setRadarRange("7d");
+  };
   const more = useOncePerSession("moves", day.more > 0);
   return (
     <section className="dl-cb" aria-labelledby="dl-picks" data-day-picks={day.picks.length}>
-      <Head n={n} tab="Crystal Ball" cls="gold" id="dl-picks">
-        Who to target today, and why.
-      </Head>
+      <div className="dl-line">
+        <Head n={n} tab="Crystal Ball" cls="gold" id="dl-picks">
+          Who to target today, and why.
+        </Head>
+        {signalsButton(day.market) ? (
+          <button type="button" className="dl-link" data-market-all onClick={signals}>
+            {signalsButton(day.market)}
+          </button>
+        ) : null}
+      </div>
       <ul className="dl-rows">
         {day.picks.map((p) => (
           <PickRow key={p.co.id} p={p} />
@@ -277,7 +293,7 @@ const Check = ({ children }: { children: ReactNode }) => (
   </li>
 );
 
-/* ---------- 2. Your targets ---------- */
+/* ---------- 3. Your targets ---------- */
 
 function Targets({ day, n }: { day: HomeDay; n: number }) {
   const c = useApp();
@@ -304,10 +320,13 @@ function Targets({ day, n }: { day: HomeDay; n: number }) {
 
 function TargetCard({ t }: { t: DayTarget }) {
   const c = useApp();
+  const toast = useToast();
   const ui = useUi();
   const [ask, setAsk] = useState(false);
+  const { maybe, setMaybe, clear } = useMaybe(t.entry);
   const name = t.co.name ?? "This company";
   const w = t.way;
+  const moves = targetMoves(w);
   const see = () => c.openCompany(t.co.id);
   const go = () => {
     // Day 1's draft step is done the moment the note is open, wherever it opens.
@@ -339,12 +358,32 @@ function TargetCard({ t }: { t: DayTarget }) {
         </ol>
       ) : null}
       <h3 className="dl-h3 sm">{w ? w.head : "Finding your best way in."}</h3>
-      <div className="dl-card-go">
+      {maybe ? (
+        <DidSend
+          who={w?.button.replace(/^(Ask|Write to) /, "") ?? null}
+          onYes={async () => {
+            const r = await pipelineAct({ ...maybe, mark: true } as SentAct);
+            toast(r.ok ? `${name} moved to Sent.` : r.message, !r.ok);
+            if (r.ok) (clear(), sawDay({ t: "sent", entry: t.entry }), void loadDay());
+          }}
+          onNo={clear}
+        />
+      ) : null}
+      {moves && !maybe ? (
+        <p className="dl-moves">
+          <b>
+            <Ic n="check" />
+            In your targets.
+          </b>{" "}
+          {moves}
+        </p>
+      ) : null}
+      <div className="dl-card-go" hidden={!!maybe}>
         {!w ? (
           <button type="button" className="m-btn m-btn-secondary" onClick={see}>
             Open the company
           </button>
-        ) : w.route || w.kind === "held" ? (
+        ) : w.route || w.record ? (
           <button type="button" className="m-btn m-btn-primary" data-target-go onClick={go}>
             {w.button}
           </button>
@@ -363,22 +402,49 @@ function TargetCard({ t }: { t: DayTarget }) {
           </button>
         )}
       </div>
-      {ask && w?.route ? <WaySheet co={t.co} route={w.route} onClose={() => setAsk(false)} /> : null}
-      {ask && w?.kind === "held" ? <HeldSheet co={t.co} onClose={() => setAsk(false)} /> : null}
+      {ask && w?.route ? <WaySheet co={t.co} route={w.route} onClose={() => setAsk(false)} onMaybe={setMaybe} /> : null}
+      {ask && w?.record ? <RecordSheet co={t.co} way={w} onClose={() => setAsk(false)} onMaybe={setMaybe} /> : null}
     </li>
   );
 }
 
-/** The note to a fractional who held a seat there: the one the company's page drafts, with every way to reach them. */
-function HeldSheet({ co, onClose }: { co: DayCo; onClose: () => void }) {
+/**
+ * A note copied or opened in the member's own mail is not a note sent: the page asks, and only a yes moves the deal. What a
+ * yes saves is kept while they are away in their mail (this visit only).
+ */
+const maybes = new Map<string, SentAct>();
+function useMaybe(key: string) {
+  const [maybe, set] = useState<SentAct | null>(() => maybes.get(key) ?? null);
+  return { maybe, setMaybe: (a: SentAct) => (maybes.set(key, a), set(a)), clear: () => (maybes.delete(key), set(null)) };
+}
+function DidSend({ who, onYes, onNo }: { who: string | null; onYes: () => Promise<void>; onNo: () => void }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="dl-sent" data-did-send role="group" aria-label="Did you send it?">
+      <b>Did you send your note{who ? ` to ${who}` : ""}?</b>
+      <span>
+        <button type="button" className="m-btn m-btn-secondary" data-did-send-yes disabled={busy} onClick={() => (setBusy(true), void onYes().finally(() => setBusy(false)))}>
+          Yes, sent
+        </button>
+        <button type="button" className="dl-link" data-did-send-no onClick={onNo}>
+          Not yet
+        </button>
+      </span>
+    </div>
+  );
+}
+
+/** The note written from the company's own record: to who decides, or to a fractional who held a seat there (lib/company/record.ts). */
+function RecordSheet({ co, way, onClose, onMaybe }: { co: DayCo; way: DayWay; onClose: () => void; onMaybe: (a: SentAct) => void }) {
   const c = useApp();
   const i = c.byId.get(co.id) ?? null;
   const draft = useMemo(() => {
     const row = { id: co.id, kinds: [], lines: [] };
-    return i && !i.c.hidden ? { m: buildMove(i.c, row, undefined, c.me), row } : null;
+    return i && !i.c.hidden ? { m: buildMove(i.c, row, undefined, c.me, true), row } : null;
   }, [i, co.id, c.me]);
-  const to = draft?.m.way.kind === "holder" && draft.m.way.name ? { name: draft.m.way.name, role: draft.m.way.role } : null;
-  return draft && to ? <DraftSheet draft={draft} to={to} hideWarmth onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} /> : null;
+  const w = draft?.m.way;
+  const to = w && (w.kind === "holder" || w.kind === "buyer") && w.name ? { name: w.name, role: w.kind === "holder" ? w.role : w.title } : null;
+  return draft && to && way.button.endsWith(firstOf(to.name)) ? <DraftSheet draft={draft} to={to} hideWarmth onMaybe={onMaybe} onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} /> : null;
 }
 
 /**
@@ -386,7 +452,7 @@ function HeldSheet({ co, onClose }: { co: DayCo; onClose: () => void }) {
  * that person. Using it (sent from Merlin, opened in their mail, copied, or Mark as sent) is what moves the deal to Sent;
  * opening and closing it moves nothing.
  */
-function WaySheet({ co, route: id, onClose }: { co: DayCo; route: string; onClose: () => void }) {
+function WaySheet({ co, route: id, onClose, onMaybe }: { co: DayCo; route: string; onClose: () => void; onMaybe: (a: SentAct) => void }) {
   const c = useApp();
   const toast = useToast();
   const { data, failed, off } = useWayIn(co.id);
@@ -406,8 +472,8 @@ function WaySheet({ co, route: id, onClose }: { co: DayCo; route: string; onClos
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [failed, off, data, route]);
   if (!route || !last) return null;
-  if (warm && k) return <DraftSheet draft={warm} to={{ name: k.name, role: k.title }} hideWarmth={!relOfWarmth(k.warmth)} intro onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
-  if (!via && !plain && i && !last.locked && !last.company) return <PersonDraftSheet r={{ companyId: co.id, label: last.label, named: true, sub: last.sub, how: [route.chain] }} onClose={onClose} onNone={() => setPlain(true)} />;
+  if (warm && k) return <DraftSheet draft={warm} to={{ name: k.name, role: k.title }} hideWarmth={!relOfWarmth(k.warmth)} intro onMaybe={onMaybe} onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
+  if (!via && !plain && i && !last.locked && !last.company) return <PersonDraftSheet r={{ companyId: co.id, label: last.label, named: true, sub: last.sub, how: [route.chain] }} onMaybe={onMaybe} onClose={onClose} onNone={() => setPlain(true)} />;
   const who = via ?? last;
   // Someone from the member's own Google account stays on their own screens (lib/pipeline.ts PipelineTo.google).
   const google = !!via && /google|calendar|gmail/i.test(route.links[0]?.from ?? "");
@@ -417,14 +483,12 @@ function WaySheet({ co, route: id, onClose }: { co: DayCo; route: string; onClos
       company={co.name ?? "this company"}
       companyId={co.id}
       onClose={onClose}
-      onUsed={() =>
-        void pipelineAct({ type: "pipeline.sent", companyId: co.id, from: "network", intro: !!via, to: { name: who.locked || who.company ? null : who.label, role: who.sub, ...(google ? { google: true } : {}) } }).then((r) => toast(r.ok ? "Moved to Sent." : r.message, !r.ok))
-      }
+      onUsed={() => onMaybe({ type: "pipeline.sent", companyId: co.id, from: "network", intro: !!via, to: { name: who.locked || who.company ? null : who.label, role: who.sub, ...(google ? { google: true } : {}) } })}
     />
   );
 }
 
-/* ---------- 3. Follow up ---------- */
+/* ---------- 2. Follow up ---------- */
 
 function Follow({ day, pipe, n }: { day: HomeDay; pipe: PipelineView | null; n: number }) {
   const [all, setAll] = useState(false);
@@ -455,6 +519,14 @@ function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState(false);
+  const { maybe, setMaybe, clear } = useMaybe(f.key);
+  const later = async () => {
+    if (busy || !f.entry) return;
+    setNote(false);
+    setBusy(true);
+    await tapDay({ t: "followed", key: f.key }, async () => ((r) => (toast(r.message, !r.ok), r.ok))(await pipelineAct({ type: "pipeline.snooze", id: f.entry! })));
+    setBusy(false);
+  };
   const rec = f.entry ? (pipe?.entries.find((e) => e.id === f.entry) ?? null) : null;
   const toDeal = () => {
     if (f.entry) setDealFocus(f.entry);
@@ -506,15 +578,28 @@ function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
       </button>
       <div className="dl-f-b">
         <span className={`dl-why ${f.tone}`}>{f.why}</span>
-        <button type="button" className="dl-link" data-follow-hide disabled={busy} aria-label={`Hide: ${f.title}`} onClick={() => void hide()}>
-          Hide
+        <button type="button" className="dl-link" data-follow-hide disabled={busy} aria-label={`${f.hide === "later" ? "Not now" : "Hide"}: ${f.title}`} onClick={() => void (f.hide === "later" ? later() : hide())}>
+          {f.hide === "later" ? "Not now" : "Hide"}
         </button>
         <button type="button" className="m-btn m-btn-secondary dl-f-go" data-follow-go disabled={busy} onClick={() => void go()}>
           {f.button}
         </button>
       </div>
+      {maybe && f.entry ? (
+        <DidSend
+          who={rec?.to.name ? firstOf(rec.to.name) : null}
+          onYes={async () => {
+            const ok = await tapDay({ t: "followed", key: f.key }, async () => ((r) => (toast(r.message, !r.ok), r.ok))(await pipelineAct(maybe)));
+            if (ok) clear();
+          }}
+          onNo={clear}
+        />
+      ) : null}
       {note && rec ? (
         <FollowUpSheet
+          nudge
+          onMaybe={() => setMaybe({ type: "pipeline.followed", id: rec.id })}
+          onLater={f.hide === "later" ? () => void later() : undefined}
           f={pipe?.due.find((x) => x.id === rec.id) ?? null}
           rec={rec}
           me={c.me}
@@ -527,7 +612,125 @@ function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
   );
 }
 
-/* ---------- 4. Your pipeline ---------- */
+/* ---------- 4. Your Fractional Network ---------- */
+
+function Network({ net, n }: { net: DayNetwork; n: number }) {
+  const c = useApp();
+  const [all, setAll] = useState(false);
+  const { connect, joins, pod } = net;
+  const lead = connect.length ? "connect" : joins.length ? "joins" : "pod";
+  const shown = all ? joins : joins.slice(0, JOINS_SHOWN);
+  return (
+    <section className="m-panel dl-box dl-net" aria-labelledby="dl-net" data-day-network={connect.length}>
+      <div className="dl-line">
+        <Head n={n} tab="Your Fractional Network" cls="moss" id="dl-net">
+          {lead === "connect" ? networkHead(connect.length) : lead === "joins" ? joinsHead(joins) : podTitle(pod!)}
+        </Head>
+        <button type="button" className="m-btn m-btn-secondary" data-net-invite onClick={() => c.start.runJourney("invite")}>
+          Invite someone you know
+        </button>
+      </div>
+      {connect.length ? (
+        <ul className="dl-people">
+          {connect.map((p) => (
+            <li key={p.id} data-connect={p.id}>
+              <span className="dl-who">
+                <Av name={p.name} s={38} />
+                <span>
+                  <b>{p.name}</b>
+                  <small>{p.title}</small>
+                </span>
+              </span>
+              <h3 className="dl-h3">{p.head}</h3>
+              {p.sub ? <p className="dl-mut">{p.sub}</p> : null}
+              <ConnectButton member={{ id: p.id, first: p.first }} className="m-btn m-btn-primary" shared={p.shared.length ? { names: p.shared } : null} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {joins.length || pod ? (
+        <div className="dl-net-b">
+          {joins.length ? (
+            <div className="dl-joins" data-day-joins={joins.length}>
+              {lead === "joins" ? null : <h3 className="dl-h3 big">{joinsHead(joins)}</h3>}
+              <ul className="dl-rows">
+                {shown.map((j) => (
+                  <li key={j.key} data-join={j.kind}>
+                    <Av name={j.name} s={38} />
+                    <span>
+                      <b>
+                        {j.name} {j.kind === "accepted" ? "accepted" : "wants to connect"}
+                      </b>
+                      <small>{j.sub}</small>
+                    </span>
+                    <ConnectButton member={{ id: j.id, first: j.first }} label={j.kind === "accepted" ? "Say hello" : "Accept"} className="m-btn m-btn-secondary" opener={j.kind === "accepted" ? `Hi ${j.first}, good to see you on Merlin. What kind of clients are you looking for?` : `Hi ${j.first}, happy to connect. What kind of clients are you looking for?`} />
+                  </li>
+                ))}
+              </ul>
+              {joins.length > shown.length ? (
+                <button type="button" className="m-btn m-btn-ghost dl-all" onClick={() => setAll(true)}>
+                  See all {joins.length}
+                  <Ic n="down" />
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+          {pod ? <PodPick pod={pod} title={lead !== "pod"} /> : null}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function PodPick({ pod, title }: { pod: NonNullable<DayNetwork["pod"]>; title: boolean }) {
+  const c = useApp();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const names = pod.who.map((x) => x.first).join(" and ");
+  const start = async () => {
+    if (busy) return;
+    setBusy(true);
+    // The pod, then each invite: the member's one tap, and both are asked on Merlin (Pods). They join only if they say yes.
+    const say = (e: unknown) => (e instanceof Error ? e.message : "Your pod didn't start. Try again.");
+    const r = await podAct({ op: "start" }).catch((e: unknown) => (toast(say(e), true), null));
+    if (!r?.pod) return setBusy(false);
+    const sent = await Promise.all(pod.who.map((x) => podAct({ op: "invite", pod: r.pod, member: x.id }).then(() => true, () => false)));
+    const lost = pod.who.filter((_, k) => !sent[k]).map((x) => x.first);
+    toast(lost.length ? `Your pod is started. The invite to ${lost.join(" and ")} didn't go.` : `Your pod is started. ${names} got your invite.`, lost.length > 0);
+    void loadDay();
+    c.openPage("pods");
+  };
+  return (
+    <div className="dl-pod" data-day-pod>
+      {title ? <h3 className="dl-h3 big">{podTitle(pod)}</h3> : null}
+      <ol className="dl-chain" aria-label={`You, ${names}`}>
+        <li>
+          <span className="dl-you">You</span>
+          <b>You</b>
+          <small>{pod.fn}</small>
+        </li>
+        {pod.who.map((x) => (
+          <li key={x.id}>
+            <Av name={x.name} s={38} />
+            <b>{x.name}</b>
+            <small>{x.fn}</small>
+          </li>
+        ))}
+      </ol>
+      <p className="dl-mut">{pod.line}</p>
+      <div className="dl-acts">
+        <button type="button" className="m-btn m-btn-primary" data-pod-start disabled={busy} onClick={() => void start()}>
+          Start this pod
+        </button>
+        <button type="button" className="dl-link" onClick={() => c.openPage("fractionals")}>
+          See other matches
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- 5. Your pipeline ---------- */
 
 function Pipeline({ day, n }: { day: HomeDay; n: number }) {
   const c = useApp();
@@ -617,28 +820,6 @@ function AddValue({ id, name, onClose }: { id: string; name: string; onClose: ()
   );
 }
 
-/* ---------- 5. Signals in your market ---------- */
-
-function Market({ day }: { day: HomeDay }) {
-  const c = useApp();
-  const go = () => {
-    setCrystalView("signals");
-    // The page first (it opens on its default range), then the seven days counted here.
-    c.openPage("radar");
-    c.shell.setRadarRange("7d");
-  };
-  return (
-    <section className="m-panel dl-box" aria-labelledby="dl-market" data-day-market={day.market.week}>
-      <Head tab="Signals in your market" cls="gold" id="dl-market">
-        {marketHead(day.market.week)}
-      </Head>
-      <button type="button" className="m-btn m-btn-secondary dl-all" data-market-all onClick={go}>
-        {marketButton(day.market)}
-      </button>
-    </section>
-  );
-}
-
 /* ---------- on its way ---------- */
 
 /** The page's own shape while the day loads: no number, no "nothing". */
@@ -647,7 +828,6 @@ function DayBones() {
     <div className="dl" role="status" aria-busy="true" aria-label="Loading your day" data-day-loading>
       <Bone w="min(420px, 80%)" h={40} />
       <div className="dl-top">
-        <div className="dl-wide">
           <div className="dl-cb">
             {[0, 1, 2].map((k) => (
               <div key={k} className="dl-pick">
@@ -659,8 +839,6 @@ function DayBones() {
               </div>
             ))}
           </div>
-        </div>
-        <div className="dl-side">
           <div className="m-panel dl-box">
             {[0, 1, 2].map((k) => (
               <div key={k} className="dl-f">
@@ -669,7 +847,6 @@ function DayBones() {
               </div>
             ))}
           </div>
-        </div>
       </div>
     </div>
   );

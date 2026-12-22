@@ -101,7 +101,7 @@ export function GatePanel({ gate, companyId, onDone }: { gate: Gate; companyId: 
 }
 
 export function NoteSheet({
-  m, row, me, onClose, onSent, onClaude, facts: given, sentLabel = "Mark as sent", onUsed, intro, sendAs, hideWarmth, personKey = null,
+  m, row, me, onClose, onSent, onClaude, facts: given, sentLabel = "Mark as sent", onUsed, asks = false, intro, sendAs, hideWarmth, personKey = null,
 }: {
   m: Move;
   row: RadarRow;
@@ -111,6 +111,8 @@ export function NoteSheet({
   onSent: (channel?: "merlin") => void;
   /** The note was used (Open in Gmail, another mail app, Copy): it goes into the member's pipeline (lib/pipeline.ts). */
   onUsed?: () => void;
+  /** The page asks "Did you send it?" after (Home): copying or opening mail marks nothing, and the sheet never says it did. */
+  asks?: boolean;
   onClaude: () => void;
   /** Your network: the note's facts as that page has them (an "ask" for an introduction), instead of the move's. */
   facts?: NoteFacts | null;
@@ -242,14 +244,14 @@ export function NoteSheet({
   // The pipeline move is said, the first time (button audit #37): Copy, Gmail and another mail app each mark them contacted.
   const MARKED = "Marked as contacted in your pipeline.";
   const record = (quiet = false) => {
-    if (onUsed && !used && !quiet) toast(MARKED);
+    if (onUsed && !asks && !used && !quiet) toast(MARKED);
     setUsed(true);
     onUsed?.();
     if (invite) void ui.act({ type: "invite", engagementId: invite.seatId, note: body }, { quiet: true, silentError: true });
   };
   const copy = async () => {
     const ok = await copyText(body);
-    toast(ok ? `Note copied. Paste it wherever you reach them.${onUsed && !used ? ` ${MARKED}` : ""}` : "That didn't copy. Select the note and copy it yourself.", !ok);
+    toast(ok ? `Note copied. Paste it wherever you reach them.${onUsed && !asks && !used ? ` ${MARKED}` : ""}` : "That didn't copy. Select the note and copy it yourself.", !ok);
     if (ok) record(true);
   };
   const sendOnMerlin = async () => {

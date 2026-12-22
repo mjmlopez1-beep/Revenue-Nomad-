@@ -37,7 +37,7 @@ import { BrandLogo } from "../ui/BrandLogo";
 /** Free: drafted follow-ups are Pro's (owner, Dec 16, 2026). Said in the sheet, where the draft would be. */
 export const FOLLOW_UP_PRO = "Pro drafts your follow-ups. Write yours below.";
 
-export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied }: { f: FollowUpRec | null; rec: PipelineRec; me: Me; onClose: () => void; /** Merlin can't see a reply on this deal (PipelineRec.ask): the member says it came, and the deal moves to Replied. */ onReplied?: () => void; /** Home's next move on a deal: the note is about this proposal or contract. */ paper?: "proposal" | "contract" }) {
+export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = false, onMaybe, onLater }: { /** Always a draft (lib/pipelineNote.ts nudge): never "Nothing new to add yet". */ nudge?: boolean; /** Copied or opened in their mail, not sent: the page asks "Did you send it?", and nothing is logged here. */ onMaybe?: () => void; /** "Not now", beside the draft. */ onLater?: () => void; f: FollowUpRec | null; rec: PipelineRec; me: Me; onClose: () => void; /** Merlin can't see a reply on this deal (PipelineRec.ask): the member says it came, and the deal moves to Replied. */ onReplied?: () => void; /** Home's next move on a deal: the note is about this proposal or contract. */ paper?: "proposal" | "contract" }) {
   const toast = useToast();
   const company = rec.name ?? "the company";
   const fn = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
@@ -46,10 +46,10 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied }: { f: Fo
   const draft = useMemo(() => {
     const story = info && !info.c.hidden ? { company: companyStory(info.c, null, fn), proof: me.proof ?? null, sentDay: (f?.sentAt ?? rec.dates.sent ?? null)?.slice(0, 10) ?? null, as: fn ? `a fractional ${fn} leader` : "a fractional leader" } : null;
     return draftFollowUp(
-      { to: rec.to.name, company, stage: rec.stage, channel: rec.channel, days: f?.days ?? 0, follow: rec.follow, me: { first: firstOf(me.name), name: me.name, fn }, ...(paper ? { paper } : {}), story },
+      { to: rec.to.name, company, stage: rec.stage, channel: rec.channel, days: f?.days ?? 0, follow: rec.follow, me: { first: firstOf(me.name), name: me.name, fn }, ...(paper ? { paper } : {}), story, nudge },
       me.voice ?? null,
     );
-  }, [rec, f, me, company, fn, paper, info]);
+  }, [rec, f, me, company, fn, paper, info, nudge]);
   // Free: outreach drafts are for open companies; follow-ups are drafted on Pro and the trial. The member writes their own here.
   const freePlan = planKind(me) === "free";
   const [subject, setSubject] = useState(draft.subject);
@@ -95,6 +95,7 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied }: { f: Fo
     t.style.height = `${t.scrollHeight + 2}px`;
   }, [body]);
   const used = async (close: boolean) => {
+    if (!close && onMaybe) return onMaybe();
     if (!done) {
       setDone(true);
       const r = await pipelineAct({ type: "pipeline.followed", id: rec.id });
@@ -167,6 +168,11 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied }: { f: Fo
                 }
               />
             </p>
+            {onLater ? (
+              <button type="button" className="btn mn-done" data-follow-later onClick={onLater}>
+                Not now
+              </button>
+            ) : null}
             {onReplied ? (
               <button type="button" className="btn mn-done" data-they-replied onClick={onReplied}>
                 They replied

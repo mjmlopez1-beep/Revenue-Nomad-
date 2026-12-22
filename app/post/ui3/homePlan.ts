@@ -10,9 +10,10 @@
  *   net ask  the network step, asked once: on the first saved pick (else the first pick) while there are picks, its button
  *            the page's one lime, the path card then a plain list (no second Connect your network). With no picks, the
  *            path card's step holds it.
- *   after    from the pipeline step on, Home is the daily loop (HomeLoop.tsx): `early` is false.
+ *   after    once the member has a target, whatever order the steps were done in, or from the pipeline step on, Home is the
+ *            daily loop (HomeLoop.tsx): `early` is false.
  */
-import type { JourneyKey } from "../journey";
+import type { Journey, JourneyKey } from "../journey";
 import { JOURNEY_ORDER, isSetupKey } from "../journey";
 
 export interface HomePlanIn {
@@ -22,6 +23,8 @@ export interface HomePlanIn {
   picks: number;
   /** The trial ended into Free: its own card holds Home (AfterTrial.tsx). */
   afterTrial?: boolean;
+  /** A company is in their pipeline: the next step is that company, never "after step 8". */
+  target?: boolean;
 }
 export type HomeLime = "pick-net" | "path" | "none";
 export interface HomePlan {
@@ -39,8 +42,11 @@ export interface HomePlan {
 
 const at = (k: JourneyKey | null) => (k ? JOURNEY_ORDER.indexOf(k) : JOURNEY_ORDER.length);
 
-export function homePlan({ next, picks, afterTrial }: HomePlanIn): HomePlan {
-  const early = !afterTrial && !!next && at(next) < at("pipeline");
+/** The pipeline step is done: the member has, or had, a company in their pipeline. */
+export const hasTarget = (j: Pick<Journey, "steps">): boolean => j.steps.some((s) => s.key === "pipeline" && s.done);
+
+export function homePlan({ next, picks, afterTrial, target }: HomePlanIn): HomePlan {
+  const early = !afterTrial && !target && !!next && at(next) < at("pipeline");
   const picksOn = early && picks > 0 && !isSetupKey(next!) && next !== "slack";
   const netOnPick = picksOn && next === "network";
   const mapOn = early && at(next) > at("network");
