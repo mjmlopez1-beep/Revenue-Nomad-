@@ -508,9 +508,9 @@ export function crystalModel(seed: Seed, s: State, m: Member, v: CrystalVariant,
   const d = dayRowsOf(ctxOf(seed, s, nowMs), m, crystalWanted(v, nowMs), { standing: v === "range" });
   return { ...d, icpOut: v === "range" ? [...icpOutOf(d.p, d.raw, nowMs)] : [] };
 }
-/** What the days read of the member alone, as it is on this state. */
+/** What the days read of the member alone, as it is on this state (nothing worked out over the whole table). */
 export function crystalInputs(seed: Seed, s: State, m: Member): { p: RadarProfile; days: Record<string, RadarSentRow[]> } {
-  return { p: { ...profileOf(seed, s, m.id, functionFor(s, m)), any: true }, days: s.radar?.members?.[m.id]?.days ?? {} };
+  return { p: { ...profileOf(seed, s, m.id, functionFor(s, m), { suggest: false }), any: true }, days: s.radar?.members?.[m.id]?.days ?? {} };
 }
 
 /** Worked out anew, never from the memo: for the checks (scripts/test-crystal-carry.mts). */

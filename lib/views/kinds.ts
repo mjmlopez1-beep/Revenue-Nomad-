@@ -49,10 +49,15 @@ const APART = /^RN_(ROLE|WORKER|WEB_|VIEWS|DB_|DATA_DIR|SERVER_CMD|LOOP|SLOW|STR
  * read nor written over, so a deploy (or going back) never serves an answer the running code would not have made.
  */
 export function schemaOf(seed: Seed): string {
+  const hit = schemas.get(seed);
+  if (hit && Date.now() - hit.at < 5_000) return hit.v;
   const env = Object.keys(process.env).filter((k) => /^RN_/.test(k) && !APART.test(k)).sort().map((k) => `${k}=${process.env[k]}`);
   const sd = seed as Seed & { builtAt?: string };
-  return `${FORMAT}:${sha(JSON.stringify([buildId(), env, sd.builtAt ?? "", seed.companies.length, seed.engagements.length, seed.members.length, T.pubId("read-model")]))}`;
+  const v = `${FORMAT}:${sha(JSON.stringify([buildId(), env, sd.builtAt ?? "", seed.companies.length, seed.engagements.length, seed.members.length, T.pubId("read-model")]))}`;
+  schemas.set(seed, { v, at: Date.now() });
+  return v;
 }
+const schemas = new WeakMap<Seed, { v: string; at: number }>();
 
 /** The member's own parts, read through `ownOf` below, never as "the shared table changed". */
 const OWN_PARTS: ReadonlySet<string> = new Set(["profiles", "pipeline", "paths", "network", "radar", "evidence"]);
@@ -98,6 +103,15 @@ export function ownOf(seed: Seed, s: State, m: Member): OwnInputs {
 }
 /** A company's name and website now, as its lines were cleaned of them. */
 function nameHash(seed: Seed, s: State, id: string): string | null {
+  let per = nameHashAt.get(s);
+  if (!per) nameHashAt.set(s, (per = new Map()));
+  let h = per.get(id);
+  if (h === undefined) per.set(id, (h = nameHashNow(seed, s, id)));
+  return h;
+}
+/** Kept for the state (every member's answer names much the same companies). */
+const nameHashAt = new WeakMap<State, Map<string, string | null>>();
+function nameHashNow(seed: Seed, s: State, id: string): string | null {
   const node = T.graph(seed, s).companies.get(id);
   if (!node) return null;
   const text = `${node.name}\u0000${T.live(node, s, "website") ?? ""}`;
@@ -116,6 +130,8 @@ export interface CrystalDoc {
   today: string;
   ready: boolean;
   days: [string, RadarSentRow[]][];
+  /** The functions suggested as coming before theirs (RadarProfile.before), when the member named none. */
+  before: string[];
   /** "Why not": companies outside the ideal client (lib/radar outRows). */
   icp: IcpOut[];
   /** The member's own companies when it was built, and their kept days' hash. */
@@ -142,7 +158,7 @@ export async function buildCrystal(seed: Seed, s: State, m: Member, nowMs: numbe
       const h = nameHash(seed, s, id);
       if (h) names[id] = h;
     }
-    const doc: CrystalDoc = { today: dayOf(nowMs), ready: d.ready, days: [...d.byDay], icp: d.icpOut, clients: [...(d.p.clients ?? [])], kept: me.days, names };
+    const doc: CrystalDoc = { today: dayOf(nowMs), ready: d.ready, days: [...d.byDay], before: d.p.before, icp: d.icpOut, clients: [...(d.p.clients ?? [])], kept: me.days, names };
     out.push({ memberId: m.id, kind: kindOf(v), version, own: me.own, forMs: nowMs, buildMs: performance.now() - t0, doc });
     await breathe();
   }
@@ -162,12 +178,16 @@ export function needsBuild(s: State, o: { line: number; n: number; forMs: number
   return "no";
 }
 
-/** The stored days as the app reads them now, or why they can't be used. */
-export function judgeCrystal(seed: Seed, s: State, m: Member, model: StoredModel<CrystalDoc> | null, wanted: string[], nowMs: number, me: OwnInputs = ownOf(seed, s, m)): Verdict {
+/**
+ * The stored days as the app reads them now, or why they can't be used. `newest`: the state served now, when the request
+ * began on an earlier one: an answer built from a commit in between is no older than the request asks for.
+ */
+export function judgeCrystal(seed: Seed, s: State, m: Member, model: StoredModel<CrystalDoc> | null, wanted: string[], nowMs: number, me: OwnInputs = ownOf(seed, s, m), newest: State = s): Verdict {
   if (!model) return { use: "no", why: "missing" };
   const at = versionOf(s);
   const v = model.version;
-  if (!at || v.line !== at.line || v.n > at.n) return { use: "no", why: "line" };
+  const top = newest === s ? at : versionOf(newest);
+  if (!at || !top || v.line !== at.line || v.line !== top.line || v.n > top.n) return { use: "no", why: "line" };
   if (changedSince(s, v.n, closing)) return { use: "no", why: "closing" };
   if (ownWriteSince(s, m.id, v.n, ownRead) || me.own !== model.own) return { use: "no", why: "own" };
   const doc = model.doc;
@@ -185,7 +205,7 @@ export function judgeCrystal(seed: Seed, s: State, m: Member, model: StoredModel
   }
   const byDay = new Map(doc.days);
   const rows: DayRows = {
-    p: me.p,
+    p: me.p.beforeFromMember ? me.p : { ...me.p, before: doc.before },
     ready: doc.ready,
     byDay: new Map(doc.ready ? wanted.map((d) => [d, (byDay.get(d) ?? []).filter((x) => on.get(x.c))]) : []),
     raw: [],

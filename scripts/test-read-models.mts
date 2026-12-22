@@ -658,6 +658,26 @@ async function units() {
 
   console.log("8. Postgres or the worker away");
   {
+    // The thread held by something else while the read is out: the answer is still taken, not given up on.
+    const s = await T.loadState();
+    const m = await memberOf(PRO.id);
+    const at = (await S_.readModel(PRO.id, "crystal.range", schema))!.forMs;
+    V.forgetKept();
+    const down0 = M.metricsNow()["db.down"] ?? 0;
+    const p = V.crystalFromView(seed, s, m, "range", R.crystalWanted("range", at), at);
+    await sleep(1);
+    const until0 = performance.now() + 1500;
+    while (performance.now() < until0);
+    check("the thread held for 1.5 s while Postgres answers: the answer is used", (await p) !== null && (M.metricsNow()["db.down"] ?? 0) === down0);
+    // A request that began on the state before the one an answer was built from: no older than it asks for.
+    await mutate((x) => void (x.values = { ...obj(x, "values"), [`${W.companies[11].id}.industry`]: { value: "Fintech", status: "live", at: iso(), by: W.WRITER.id } }));
+    await buildFor([PRO.id]);
+    V.forgetKept();
+    const model = (await S_.readModel(PRO.id, "crystal.range", schema))!;
+    check("a request still on the state before: the newer answer is used", !!(await V.crystalFromView(seed, s, m, "range", R.crystalWanted("range", model.forMs), model.forMs)) && Ver.compareVersions(model.version, Ver.versionOf(s)!) > 0);
+    check("but an answer newer than the state served now is not (a file put back by hand)", ((x) => x.use === "no" && x.why === "line")(K.judgeCrystal(seed, s, m, model as never, [], model.forMs)));
+  }
+  {
     const at = Date.now();
     const live = JSON.stringify(await page(PRO.token, false, "30d", at));
     const { closePool } = await import("../lib/db/pool.ts");

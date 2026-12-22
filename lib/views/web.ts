@@ -25,12 +25,26 @@ const load = () => (mods ??= Promise.all([import("./kinds"), import("./store")])
 
 /* ---------- Postgres, with a way out ---------- */
 let downUntil = 0;
-/** A read or a write that answers in time, or a throw. One failure stops every other for RN_VIEWS_BREAK_MS. */
+/**
+ * A read or a write that answers in time, or a throw. One failure stops every other for RN_VIEWS_BREAK_MS.
+ *
+ * The wait is counted in turns of the thread, each at most TURN_MS of it: when something else holds the thread for a
+ * second, the answer is often in already and only waiting to be read, and giving up on it would send every request down
+ * the heavy path at the worst moment.
+ */
+const TURN_MS = 25;
 async function withinTime<T>(f: () => Promise<T>, ms = viewsTiming().readMs): Promise<T> {
   if (Date.now() < downUntil) throw new Error("open");
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    return await Promise.race([f(), new Promise<never>((_, rej) => (timer = setTimeout(() => rej(new Error("timeout")), ms)))]);
+    return await Promise.race([
+      f(),
+      new Promise<never>((_, rej) => {
+        let left = Math.max(1, Math.ceil(ms / TURN_MS));
+        const turn = () => (left-- > 0 ? (timer = setTimeout(turn, Math.min(ms, TURN_MS))) : rej(new Error("timeout")));
+        turn();
+      }),
+    ]);
   } catch (e) {
     if (Date.now() >= downUntil) {
       downUntil = Date.now() + viewsTiming().breakMs;
@@ -123,6 +137,8 @@ export function forgetKept(): void {
 }
 
 let aheadAt = 0;
+/** The state served now: a request may still be on the one before. */
+const loadedNow = async () => (await import("../table")).loadState();
 /** The member's Crystal Ball days from the store, judged on `s`; null when the live path must answer. `until`: look again then. */
 export async function crystalFromView(seed: Seed, s: State, m: Member, v: CrystalVariant, wanted: string[], nowMs: number): Promise<{ rows: DayRows; until?: number } | null> {
   const name = `crystal.${v}`;
@@ -134,14 +150,15 @@ export async function crystalFromView(seed: Seed, s: State, m: Member, v: Crysta
     const kind = K.kindOf(v);
     const me = K.ownOf(seed, s, m);
     const t = viewsTiming();
+    const newest = await loadedNow();
     const had = kept.get(`${m.id}\u0000${kind}\u0000${schema}`);
-    let verdict = had ? K.judgeCrystal(seed, s, m, had.model, wanted, nowMs, me) : null;
-    if (verdict?.use !== "fresh" && !(had && Date.now() - had.at < Math.min(t.recheckMs, 1_000) && verdict)) verdict = K.judgeCrystal(seed, s, m, await read(S, m.id, kind, schema), wanted, nowMs, me);
+    let verdict = had ? K.judgeCrystal(seed, s, m, had.model, wanted, nowMs, me, newest) : null;
+    if (verdict?.use !== "fresh" && !(had && Date.now() - had.at < Math.min(t.recheckMs, 1_000) && verdict)) verdict = K.judgeCrystal(seed, s, m, await read(S, m.id, kind, schema), wanted, nowMs, me, newest);
     if (verdict!.use === "no") {
       count(`${name}.miss.${verdict!.why}`);
       const model = kept.get(`${m.id}\u0000${kind}\u0000${schema}`)?.model;
       // The store holds a later history than this state: the file was put back by hand. The next commit starts a new line.
-      if (model && compareVersions(model.version, at) > 0 && Date.now() - aheadAt > 60_000) {
+      if (model && compareVersions(model.version, versionOf(newest) ?? at) > 0 && Date.now() - aheadAt > 60_000) {
         aheadAt = Date.now();
         breakLine();
       }
@@ -178,8 +195,10 @@ export function shadowCrystal(seed: Seed, s: State, m: Member, v: CrystalVariant
       const schema = K.schemaOf(seed);
       const wanted = [...live.byDay.keys()];
       const model = await read(S, m.id, K.kindOf(v), schema);
-      const x = K.judgeCrystal(seed, s, m, model, wanted, nowMs);
+      const x = K.judgeCrystal(seed, s, m, model, wanted, nowMs, undefined, await loadedNow());
       noteServed(m.id, schema);
+      // Built from a commit after this answer's state: nothing to compare.
+      if (x.use !== "no" && model && compareVersions(model.version, at) > 0) return count(`${name}.shadow.newer`);
       if (x.use === "no" || x.use === "stale") {
         count(`${name}.shadow.${x.use === "no" ? x.why : "stale"}`);
         ask(m.id, K.CRYSTAL, PRIORITY_STALE, at);
