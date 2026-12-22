@@ -450,6 +450,9 @@
   gap: 6px;
   cursor: pointer;
 }
+@media (max-width: 760px) {
+  .st-chip { min-height: 44px; }
+}
 .st-chip.on {
   border-color: var(--pine);
   background: #e7ede8;

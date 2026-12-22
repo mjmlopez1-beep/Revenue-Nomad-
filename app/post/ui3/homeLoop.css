@@ -41,7 +41,7 @@
 .ui3 .dl-pick-t { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
 .ui3 .dl-cb { container-type: inline-size; }
 .ui3 .dl-pick.in .dl-h3, .ui3 .dl-pick.in .dl-chips { opacity: 0.78; }
-.ui3 .dl-logo { flex: none; padding: 0; border: 0; background: none; border-radius: 22%; cursor: pointer; line-height: 0; }
+.ui3 .dl-logo { display: inline-block; flex: none; padding: 0; border: 0; background: none; border-radius: 22%; cursor: pointer; line-height: 0; }
 .ui3 .dl-chips { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
 .ui3 .dl-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 0 10px; border-radius: 99px; background: #e9f3c2; color: #3d4a0c; font: 600 var(--m-fs-12)/1.2 var(--m-f-text); white-space: nowrap; }
 .ui3 .dl-chip svg { width: 13px; height: 13px; }

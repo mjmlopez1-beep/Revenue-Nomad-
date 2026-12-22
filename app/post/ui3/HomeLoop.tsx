@@ -18,6 +18,7 @@ import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
 import { followUpHref } from "@/lib/caseShare/types";
 import type { CoInfo } from "../model";
 import { useApp } from "../shell/pages";
+import { CoLink } from "../CoLink";
 import { useToast } from "../../ui/shared";
 import { useUi } from "../ui";
 import { loadPipeline, pipelineAct, usePipeline } from "../pipelineStore";
@@ -233,9 +234,9 @@ function PickRow({ p }: { p: DayPick }) {
   const waiting = !!p.entry?.startsWith("new:");
   return (
     <li className={`dl-pick${p.state === "open" ? "" : " in"}`} data-pick={id} data-pick-state={p.state}>
-      <button type="button" className="dl-logo" aria-label={p.co.name ? `Open ${p.co.name}` : "See this company"} onClick={() => c.openCompany(id)}>
+      <CoLink id={id} className="dl-logo" label={p.co.name ? `Open ${p.co.name}` : "See this company"}>
         <DayLogo co={p.co} s={44} />
-      </button>
+      </CoLink>
       <div className="dl-pick-t">
         <h3 className="dl-h3">{p.head}</h3>
         {p.facts ? <span className="dl-mut">{p.facts}</span> : null}
@@ -341,10 +342,10 @@ function TargetCard({ t }: { t: DayTarget }) {
   return (
     <li className="m-panel dl-card" data-target={t.co.id} data-target-way={w?.kind ?? "wait"}>
       <div className="dl-card-h">
-        <button type="button" className="dl-co" onClick={see} aria-label={`Open ${name}`}>
+        <CoLink id={t.co.id} className="dl-co" label={`Open ${name}`}>
           <DayLogo co={t.co} s={36} />
           <b>{name}</b>
-        </button>
+        </CoLink>
         <span className={`dl-when${t.added === "Added today" ? " new" : ""}`}>{t.added}</span>
       </div>
       {!w ? (
@@ -763,9 +764,9 @@ function Pipeline({ day, n }: { day: HomeDay; n: number }) {
               </button>
               <div className="dl-logos">
                 {s.deals.slice(0, s.deals.length > LOGOS_SHOWN ? LOGOS_SHOWN - 1 : LOGOS_SHOWN).map((d) => (
-                  <button key={d.entry} type="button" className="dl-logo" title={d.name ?? undefined} aria-label={`Open ${d.name ?? "this company"}`} onClick={() => c.openCompany(d.id)}>
+                  <CoLink key={d.entry} id={d.id} className="dl-logo" label={`Open ${d.name ?? "this company"}`}>
                     <DayLogo co={d} s={30} />
-                  </button>
+                  </CoLink>
                 ))}
                 {s.deals.length > LOGOS_SHOWN ? <span className="dl-plus">+{s.deals.length - LOGOS_SHOWN + 1}</span> : null}
                 {next?.stage === s.key ? <span className="dl-next">{landsWords(next.name)}</span> : null}
