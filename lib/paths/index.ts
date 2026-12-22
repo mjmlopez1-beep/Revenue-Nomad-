@@ -582,7 +582,7 @@ export function foundFor(seed: Seed, s: State, m: Member, nowMs: number): Found 
   let hit = found.get(s, k);
   if (!hit) {
     const was = foundCarry.get(k);
-    if (was && foundBlind && was.seed === seed && carriedAcross(was.ver, s, foundBlind)) {
+    if (was && foundBlind && was.seed === seed && carriedAcross(was.ver, s, foundBlind, { came: true })) {
       foundCarried++;
       // Not written into this state's own memo: it holds the state it was built on. Asked for last, dropped last.
       foundCarry.delete(k);

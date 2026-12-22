@@ -3,8 +3,7 @@
 /**
  * Home. Two states, one page:
  *
- *   early   set-up and Connect Slack, and any step before the pipeline's on a day with no company to target (homePlan.ts):
- *           the greeting, the path with its one lime step, your map, and what opens later.
+ *   early   while set-up is open (homePlan.ts): the greeting and the path with its one lime step.
  *   after   the daily loop (HomeLoop.tsx, the approved mockup of Dec 21, 2026): who to target today and why, your targets,
  *           what needs following up, your pipeline and this week's signals, drawn from the server's one list for the day
  *           (lib/dayList.ts). The path until it is walked, plan cards, firsts and your map wait under it.
@@ -38,10 +37,7 @@ import { ConfirmQueueCard } from "./ConfirmQueue";
 import { SummaryBand, ownClick } from "./parts";
 import { coFacts, coTitle, numWord } from "./model";
 import { crystalFresh, sinceWords } from "../todayModel";
-import { hasTarget, homePlan } from "./homePlan";
-import { stepOf } from "../journey";
-import { useMarket } from "./marketData";
-import { networkPayoff } from "@/lib/marketFunnel";
+import { hasTarget, pathLeads } from "./homePlan";
 import type { CoInfo } from "../model";
 import { InviteJoins } from "../HomePeers";
 import { GrowTile } from "./GrowTile";
@@ -106,17 +102,13 @@ export function Ui3Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [!!warm, !!me.day1?.start, c.waiting]);
 
-  // The path leads until its next step is the pipeline (homePlan.ts); the daily loop from there on.
+  // The path leads while set-up is open (homePlan.ts); the daily loop from there on.
   // A target saved on this page counts at once (the pipeline as the page has it), before the server's own tick comes back.
   const target = hasTarget(c.start.journey) || !!pipe?.entries.length;
-  const plan = { next: c.start.journey.next?.key ?? null, afterTrial: !!me.plan?.afterTrial, target };
-  // Past set-up and Slack the day decides: a company to target turns Home to the loop. Until it is read, the loop's own bones.
-  const asks = !homePlan({ ...plan, picks: null }).early;
-  const { day } = useDay(asks, c.legacy.homeProps.sinceAt);
-  return homePlan({ ...plan, picks: day ? day.picks.length : null }).early ? <EarlyHome /> : <LoopHome />;
+  return pathLeads({ next: c.start.journey.next?.key ?? null, afterTrial: !!me.plan?.afterTrial, target }) ? <EarlyHome /> : <LoopHome />;
 }
 
-/** Home while the path leads (homePlan.ts early). */
+/** Home while the path leads (homePlan.ts pathLeads). */
 function EarlyHome() {
   const c = useApp();
   const hp = c.legacy.homeProps;
@@ -127,9 +119,6 @@ function EarlyHome() {
   const hello = useMemo(() => greetingAt(localHour()), []);
   const today = useMemo(() => new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }), []);
   const jNext = c.start.journey.next?.key ?? null;
-  // The companies that fit, for the network step's payoff.
-  const { funnel } = useMarket();
-  const plan = homePlan({ next: jNext, picks: 0, afterTrial: !!me.plan?.afterTrial });
   // What is late or moved on a deal still shows first. The count is every late deal, as Pipeline's cards say; a hidden one leaves the rows.
   const localToday = memberToday();
   const lateAll = pipe ? lateDeals(pipe.entries, localToday) : [];
@@ -157,29 +146,13 @@ function EarlyHome() {
         {/* The trial's end is a limit at the moment it applies: said on the first screen too. */}
         <TrialSummaryCard plan={me.plan} />
         {hp.trialEnded ? <TrialEnded onSeePro={hp.onSeePro} onSeen={hp.onTrialSeen} /> : null}
-        <JourneyPanel why={{ network: networkPayoff(funnel?.target.length ?? 0) }} />
-        {/* Your map opens once the network step is done (it was on the list below until then). */}
-        {plan.mapOn ? <GrowTile /> : null}
-        {plan.shut.length ? (
-        <section className="fp-shut" aria-labelledby="fp-shut-h" data-home-shut>
-          <h3 id="fp-shut-h">More of Home opens as you go</h3>
-          <ul>
-            {plan.shut.map((x) => (
-              <li key={x.what}>
-                <Ic n="lock" />
-                {x.what}
-                <span>{stepOf(c.start.journey, x.after) ? `After step ${stepOf(c.start.journey, x.after)!.n}` : "Soon"}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-        ) : null}
+        <JourneyPanel />
       </div>
     </PageShell>
   );
 }
 
-/** Home from the pipeline step on: the daily loop, and what waits quietly under it. */
+/** Home from the end of set-up on: the daily loop, and what waits quietly under it. */
 function LoopHome() {
   const c = useApp();
   const hp = c.legacy.homeProps;
@@ -203,7 +176,7 @@ function LoopHome() {
   const first = !!day && !!firstTarget(day);
   const network = day?.network ?? null;
   const [mapHead, setMapHead] = useState<string | null>(null);
-  // From the pipeline step on, Home is the daily loop (HomeLoop.tsx): one list from the server, drawn as it came. What
+  // From the end of set-up on, Home is the daily loop (HomeLoop.tsx): one list from the server, drawn as it came. What
   // else Home holds waits under it, quietly: the path until it is walked, plan cards, firsts, the map.
   return (
     <PageShell template="summary">

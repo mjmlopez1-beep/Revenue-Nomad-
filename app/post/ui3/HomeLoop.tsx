@@ -611,15 +611,6 @@ function Network({ net, n }: { net: DayNetwork; n: number }) {
         <Head n={n} tab="Your Fractional Network" cls="moss" id="dl-net">
           {lead === "connect" ? networkHead(connect.length) : lead === "joins" ? joinsHead(joins) : podTitle(pod!)}
         </Head>
-        <div className="dl-net-go">
-          {/* Every fractional, messages and pods live in Community (navGroups.ts). */}
-          <a className="dl-link" href={c.hrefOf("fractionals")} data-net-community onClick={(e) => ownClick(e) && (e.preventDefault(), c.openPage("fractionals"))}>
-            See Community
-          </a>
-          <button type="button" className="m-btn m-btn-secondary" data-net-invite onClick={() => c.start.runJourney("invite")}>
-            Invite someone you know
-          </button>
-        </div>
       </div>
       {connect.length ? (
         <ul className="dl-people">
@@ -675,6 +666,15 @@ function Network({ net, n }: { net: DayNetwork; n: number }) {
           {pod ? <PodPick pod={pod} title={lead !== "pod"} /> : null}
         </div>
       ) : null}
+      <div className="dl-net-go">
+        {/* Every fractional, messages and pods live in Community (navGroups.ts). */}
+        <a className="dl-link" href={c.hrefOf("fractionals")} data-net-community onClick={(e) => ownClick(e) && (e.preventDefault(), c.openPage("fractionals"))}>
+          See Community
+        </a>
+        <button type="button" className="m-btn m-btn-secondary" data-net-invite onClick={() => c.start.runJourney("invite")}>
+          Invite someone you know
+        </button>
+      </div>
     </section>
   );
 }

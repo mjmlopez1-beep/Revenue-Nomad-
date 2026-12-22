@@ -1,7 +1,7 @@
 /**
  * One onboarding (owner, Dec 21, 2026, mockups A0 to A3, B1, B2, C1 to C3, D2, S1 to S3): one path on one counter, one
  * lime on Home at every step, one network ask, the four numbers nesting, Connect Slack as step 4, and the old surfaces gone.
- * In process: the journey, homePlan and the funnel are pure; Connect Slack's "Get them by email" runs through the real
+ * In process: the journey, pathLeads and the funnel are pure; Connect Slack's "Get them by email" runs through the real
  * table on made-up data. Slack's own OAuth runs against its mock in scripts/test-notify.mts (set-up's welcome included).
  *
  *   npx tsx scripts/test-onboard-unified.mts
@@ -10,7 +10,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { JOURNEY_ORDER, PATH_OF, journeySteps, type JourneyKey, type JourneyMe } from "../app/post/journey.ts";
-import { homePlan } from "../app/post/ui3/homePlan.ts";
+import { pathLeads } from "../app/post/ui3/homePlan.ts";
 import { funnelOf, funnelHead, networkPayoff, targetFits, type FunnelCo } from "../lib/marketFunnel.ts";
 import { welcomeAlert, WELCOME_HEADLINE } from "../lib/notify/welcome.ts";
 import type { Icp } from "../lib/tableTypes.ts";
@@ -85,33 +85,25 @@ check("coming back from Slack reopens set-up on step 4 (interrupt and resume)", 
 /* ---------- one lime, one network ask ---------- */
 console.log("\nOne lime on Home at every step, one network ask");
 const nexts: (JourneyKey | null)[] = [...JOURNEY_ORDER, null];
-// Changed (owner's mockup H, Dec 22, 2026): past set-up and Slack, a day with a company to target is the loop's ("3 companies to
-// target today", Add to targets), in place of the Save and Follow cards that held the network ask. One of two leads, never both.
+// Changed (owner, Dec 22, 2026: no gate after set-up): the path leads while set-up is open and never after it. Connect Slack, the
+// network and the rest wait in the loop's one closed row, in place of "More of Home opens as you go". One of two leads, never both.
 const bad: unknown[] = [];
 for (const next of nexts)
-  for (const picks of [null, 0, 1, 3])
+  for (const target of [false, true])
     for (const afterTrial of [false, true]) {
-      const p = homePlan({ next, picks, afterTrial });
-      const setup = !!next && (JOURNEY_ORDER.indexOf(next) <= JOURNEY_ORDER.indexOf("slack"));
-      const beforePipe = !!next && JOURNEY_ORDER.indexOf(next) < JOURNEY_ORDER.indexOf("pipeline");
-      if (p.early !== (!afterTrial && (setup || (beforePipe && picks === 0)))) bad.push({ next, picks, afterTrial, p });
+      const early = pathLeads({ next, target, afterTrial });
+      const setup = !!next && JOURNEY_ORDER.indexOf(next) < JOURNEY_ORDER.indexOf("slack");
+      if (early !== (setup && !target && !afterTrial)) bad.push({ next, target, afterTrial, early });
     }
-check("the path leads through set-up and Slack, and on a day with nothing to target; a company to target turns Home to the loop", bad.length === 0, bad.slice(0, 3));
-check("until the day is read, a step past Slack shows the loop's bones, never the path and then the loop", !homePlan({ next: "network", picks: null }).early);
-check("one tap in: Slack doesn't hold the day back", homePlan({ next: "slack", picks: 3 }).early && !homePlan({ next: "slack", picks: 3, fast: true }).early && homePlan({ next: "start", picks: 3, fast: true }).early);
-check("the daily loop leads from the pipeline step on, whatever the day has", !homePlan({ next: "pipeline", picks: 0 }).early && !homePlan({ next: null, picks: 0 }).early && /<HomeLoop since=/.test(src("app/post/ui3/Home.tsx")));
-check(
-  "while early, Your map and the loop's parts wait behind one list",
-  homePlan({ next: "network", picks: 0 }).shut.map((x) => x.what).join(",") === "Your map,Who to target today,Your targets,Your pipeline",
-);
-check("Your map opens on the first screen once the network step is done, and leaves the waiting list", !homePlan({ next: "network", picks: 0 }).mapOn && homePlan({ next: "invite", picks: 0 }).mapOn && homePlan({ next: "invite", picks: 0 }).shut.map((x) => x.what).join(",") === "Who to target today,Your targets,Your pipeline");
+check("the path leads while set-up is open, and nothing holds the day back after it", bad.length === 0, bad.slice(0, 3));
+check("set-up done, Connect Slack still open: Home is the daily loop", !pathLeads({ next: "slack" }) && pathLeads({ next: "start" }) && /<HomeLoop since=/.test(src("app/post/ui3/Home.tsx")));
 const jr = src("app/post/ui3/Journey.tsx");
 check("the path card holds one lime, its next step's, and no button on a later one", /now \? "m-btn-primary"/.test(jr) && count(jr, "m-btn-primary") === 1 && /\{quiet \? null/.test(jr));
 const home = src("app/post/ui3/Home.tsx");
 const early = home.slice(home.indexOf("function EarlyHome"), home.indexOf("function LoopHome"));
 check(
-  "Home's first screen draws the path, Your map only once the network step is done, the waiting list, and none of the old cards",
-  /<JourneyPanel /.test(early) && !/<Picks /.test(early) && /data-home-shut/.test(early) && /\{plan\.mapOn \? <GrowTile \/> : null\}/.test(early) && !/<FirstMove|<HomeLoop|<TrialStarted|<FreeToday|<Day1Warm/.test(early),
+  "Home during set-up draws the path and none of the old cards; nothing on Home says it opens later",
+  /<JourneyPanel /.test(early) && !/<Picks |<GrowTile|<FirstMove|<HomeLoop|<TrialStarted|<FreeToday|<Day1Warm/.test(early) && !/opens as you go|data-home-shut/.test(home) && /<PathRow /.test(home.slice(home.indexOf("function LoopHome"))),
 );
 check("the path and the cards under the loop never hold its lime", /\.lt-summary \.dl-under :is\(\.m-btn-primary, \.btn-pine, \.btn-volt\)/.test(src("app/post/ui3/homeLoop.css")));
 // The page's own ranking went with its cards: the day comes from the server's one list (lib/dayList.ts), Today's moves in their order.

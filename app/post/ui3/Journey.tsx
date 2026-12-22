@@ -19,8 +19,9 @@ import { useEffect, useState } from "react";
 import { FINISH_SETUP, isSetupKey, journeyCount, journeyFolded, stepWords, type Journey, type JourneyKey, type JourneyStep } from "../journey";
 import { PathBar } from "./PathBar";
 import { Fold } from "./Fold";
-import { hasTarget, homePlan } from "./homePlan";
-import { useDay } from "./homeDayStore";
+import { networkPayoff } from "@/lib/marketFunnel";
+import { useMarket } from "./marketData";
+import { hasTarget, pathLeads } from "./homePlan";
 import { useApp } from "../shell/pages";
 import { LINKEDIN } from "@/lib/externalSteps";
 import { Ic } from "./icons";
@@ -212,10 +213,17 @@ function closedStep(id: string): string | null {
   }
 }
 
+/** Every step, opened from the row while the network step is next: it says how many companies it could reach (read from the whole table, so only then). */
+function PathAll() {
+  const { funnel } = useMarket();
+  return <JourneyPanel all why={{ network: networkPayoff(funnel?.target.length ?? 0) }} />;
+}
+
 /** Under the daily loop: the path as one quiet row, "9 of 11 done", the next step and its button. See all steps opens the list in place. */
 export function PathRow({ empty = false }: { /** Nothing to add today: a step that needs a company names no next. */ empty?: boolean }) {
   const c = useApp();
   const j = c.start.journey;
+  const [opened, setOpened] = useState(false);
   if (!j.next) return null;
   const k = j.next.key;
   // Nothing is in the pipeline and nothing stands out: "move it" has no company to move, so the row keeps the count alone.
@@ -224,6 +232,7 @@ export function PathRow({ empty = false }: { /** Nothing to add today: a step th
     <Fold
       name="path"
       more="See all steps"
+      onOpen={() => setOpened(true)}
       act={next && k !== "pipeline" ? { label: j.next.go, go: () => c.start.runJourney(k) } : null}
       title={
         <>
@@ -232,7 +241,7 @@ export function PathRow({ empty = false }: { /** Nothing to add today: a step th
         </>
       }
     >
-      <JourneyPanel all />
+      {opened && k === "network" ? <PathAll /> : <JourneyPanel all />}
     </Fold>
   );
 }
@@ -242,8 +251,7 @@ export function JourneyStrip() {
   const c = useApp();
   const j = c.start.journey;
   // The daily loop has the path in one row of its own (PathRow).
-  const day = useDay(false).day;
-  const looped = !!c.me.plan?.afterTrial || !homePlan({ next: j.next?.key ?? null, picks: day ? day.picks.length : null, target: hasTarget(j) }).early;
+  const looped = !pathLeads({ next: j.next?.key ?? null, afterTrial: !!c.me.plan?.afterTrial, target: hasTarget(j) });
   const [closed, setClosed] = useState<string | null>(null);
   useEffect(() => setClosed(closedStep(c.me.id)), [c.me.id]);
   if (looped || !j.next || !journeyFolded(j) || closed === j.next.key) return null;

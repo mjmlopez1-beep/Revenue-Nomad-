@@ -374,7 +374,7 @@ async function inProcess() {
   check("the first target's page is only for the first: two targets, a closed deal or a note out go back to the loop", !!D.firstTarget(s1) && !D.firstTarget({ ...s1, targets: [s1.targets[0], s1.targets[0]] }) && !D.firstTarget({ ...s1, closed: true }) && !D.firstTarget(D.after(s1, { t: "sent", entry: s1.targets[0].entry })) && D.firstTarget(D.after(s0, { t: "add", id: DAY1_CO }))?.co.name === "Brightline Health");
   const HP = await import("../app/post/ui3/homePlan");
   const J = await import("../app/post/journey");
-  check("whatever order the steps were done in, a target turns Home to the loop", HP.homePlan({ next: "slack", picks: 3 }).early && !HP.homePlan({ next: "slack", picks: 3, target: true }).early && !HP.homePlan({ next: "slack", picks: 3, target: true }).shut.length);
+  check("whatever order the steps were done in, a target turns Home to the loop", HP.pathLeads({ next: "start" }) && !HP.pathLeads({ next: "start", target: true }) && !HP.pathLeads({ next: "slack" }));
   const jr = J.journeySteps({ started: { note: false, network: false, pipeline: true } } as never, new Set(), { targets: 1 });
   check("and the next step is that company: write to them, before Slack or invites", jr.next?.key === "draft" && jr.steps.find((x) => x.key === "slack")!.done === false && J.journeySteps({ started: { note: false, network: false } } as never).next?.key === "slack", jr.next);
   check("each other day has its own true sentence", D.dayHead({ ...l0, picks: [] }) === "No new companies today. Your targets are next." && D.dayHead({ ...e0, follow: l0.follow }) === "Your follow-ups come first today." && D.dayHead({ ...e0, ready: false }) === "Tell Merlin your function to see who to target." && D.dayHead({ ...e0, pipeline: l0.pipeline }) === "Your pipeline is up to date today.");
@@ -661,12 +661,36 @@ async function inBrowser() {
       await ctx.close();
     }
     // Day 1: nothing done but a target. The loop is Home, and the next step is that company.
+    // Right after set-up, Connect Slack still open: straight to the day's three, the path one closed row that opens to the full list.
+    const dayOne = async (p: any, tag: string) => {
+      const x = await read(p);
+      const row = p.locator('[data-fold="path"]');
+      check(`right after set-up ${tag}: "3 companies to target today.", nothing held back, the path one closed row`, x.head === "3 companies to target today." && x.picks.length === 3 && !(await p.locator("[data-home-early]").count()) && /^3 of 11 done/.test((await row.innerText()).trim()) && !/opens as you go|After step/.test(x.text), [x.head, x.picks, await row.innerText().catch(() => "")]);
+      const net = await p.evaluate(() => {
+        const box = document.querySelector("[data-day-network]");
+        const go = box?.querySelector(".dl-net-go");
+        const top = (e: Element | null | undefined) => e?.getBoundingClientRect().top ?? -1;
+        const textLeft = (e: Element | null | undefined) => (e ? e.getBoundingClientRect().left + parseFloat(getComputedStyle(e).paddingLeft) : -1);
+        return box && go ? { after: top(go) > top(box.querySelector(".dl-people")), link: Math.round(textLeft(go.querySelector("[data-net-community]"))), edge: Math.round(textLeft(box)), btn: Math.round(go.querySelector("[data-net-invite]")!.getBoundingClientRect().left) } : null;
+      });
+      check(`right after set-up ${tag}: the people first, then See Community and Invite on the card's left edge`, !!net && net.after && Math.abs(net.link - net.edge) <= 2 && (tag !== "phone" || Math.abs(net.btn - net.edge) <= 2), net);
+      await shot(p, `7-day-one-after-set-up-${tag}`);
+      await row.locator("[data-fold-more]").click();
+      check(`right after set-up ${tag}: See all steps opens the full list`, (await row.locator("[data-journey-step], .jr-row, li").count()) >= 8, await row.innerText());
+    };
+    {
+      const { ctx, p } = await open("DAY1", 390);
+      await ready(p);
+      await p.waitForLoadState("networkidle").catch(() => {});
+      await dayOne(p, "phone");
+      await ctx.close();
+    }
     for (const [w, tag] of [[1280, "desktop"], [390, "phone"]] as const) {
       const { ctx, p } = await open("DAY1", w);
       if (w === 1280) {
-        await p.waitForSelector("[data-home-early]", { timeout: 40_000 });
+        await ready(p);
         await p.waitForLoadState("networkidle").catch(() => {});
-        await shot(p, "7-day-one-before-a-target-desktop");
+        await dayOne(p, "desktop");
         const added = await p.evaluate(async (c: string) => (await fetch("/api/table", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: { type: "pipeline.add", companyIds: [c], from: "crystal" } }) })).status, DAY1_CO);
         check("Day 1: a target is added", added === 200, added);
         await p.reload({ waitUntil: "domcontentloaded" });

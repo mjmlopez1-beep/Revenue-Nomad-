@@ -440,7 +440,7 @@ function dayRowsMemoOf(c: Ctx): DayRowsMemo {
   let memo = dayRowsMemo.get(c.s);
   if (memo && memo.seed === c.seed) return memo;
   const last = dayRowsLast;
-  if (last && last.memo.seed === c.seed && radarBlind && carriedAcross(last.ver, c.s, radarBlind, { people: peopleCarry(c.seed, c.s) })) {
+  if (last && last.memo.seed === c.seed && radarBlind && carriedAcross(last.ver, c.s, radarBlind, { came: true, people: peopleCarry(c.seed, c.s) })) {
     memo = last.memo;
     dayRowsCarried++;
   } else memo = { seed: c.seed, by: new Room(null, 400, 32) };

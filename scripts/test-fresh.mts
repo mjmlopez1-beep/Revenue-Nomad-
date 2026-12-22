@@ -242,6 +242,18 @@ await expect("a part nobody named", "all", (s) => void (s.zzFresh = { at: Date.n
     w = await who();
     const kept = L.warmLayersOf(w.seed, w.s, w.m, now);
     check("warm paths by layer: carried across someone's follow, the ones worked out anew", L.layersCarriedCount() === n0 + 1 && kept.counts.paths > 0 && plain(kept) === plain(L.warmLayersOf(w.seed, { ...w.s } as never, w.m, now)), { carried: L.layersCarriedCount() - n0, counts: kept.counts });
+    // Someone who has been here before comes back (lib/table.ts touch writes `seen`): kept. Someone here for the first time: not.
+    const who1 = T.tableInternals.memberIndex(w.seed, w.s).all.find((m) => m.id !== W.ME.id && !obj(w.s, "seen")[m.id] && !(obj(w.s, "ips")[m.id] as unknown[] | undefined)?.length)!.id;
+    const visit = (at: string) => mutate((s) => void (s.seen = { ...obj(s, "seen"), [who1]: at }));
+    await visit(new Date(now - 9e7).toISOString());
+    w = await who();
+    check("someone here for the first time: worked out again", L.warmLayersKept(w.seed, w.s, w.m, now) === null);
+    L.warmLayersOf(w.seed, w.s, w.m, now);
+    const f1 = P.foundFor(w.seed, w.s, w.m, now);
+    await visit(new Date(now).toISOString());
+    w = await who();
+    const again = L.warmLayersKept(w.seed, w.s, w.m, now);
+    check("a member coming back keeps everyone's ways in and layers, the ones worked out anew", !!again && P.foundFor(w.seed, w.s, w.m, now) === f1 && plain(again) === plain(L.warmLayersOf(w.seed, { ...w.s } as never, w.m, now)), { kept: !!again });
     await mutate((s) => void (s.unlocks = { ...obj(s, "unlocks"), "c_pf14.name": [W.ME.id] }));
     w = await who();
     check("warm paths by layer: worked out again after a change they read (an unlock)", L.warmLayersKept(w.seed, w.s, w.m, now) === null);

@@ -245,7 +245,7 @@ export function companyFacts(g: G, s: State, companyId: string): CompanyFacts | 
   if (!per) {
     const ver = committedVersion(s);
     const last = factsLast.get(g);
-    per = last && factsBlind && carriedAcross(last.ver, s, factsBlind) ? last.per : new Map();
+    per = last && factsBlind && carriedAcross(last.ver, s, factsBlind, { came: true }) ? last.per : new Map();
     byState.set(s, per);
     if (ver !== null && !(last && last.ver > ver)) factsLast.set(g, { ver, per });
   }

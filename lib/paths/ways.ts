@@ -105,7 +105,7 @@ function cxOf(seed: Seed, s: State, m: Member, nowMs: number): Cx {
   const hit = cxMemo.get(s, k);
   if (hit && hit.seed === seed && hit.m.id === m.id) return hit;
   const was = cxCarry.get(k);
-  const cx = was && was.cx.seed === seed && was.cx.m.id === m.id && carriedAcross(was.ver, s, WARM_BLIND) ? was.cx : cxBuild(seed, s, m, nowMs);
+  const cx = was && was.cx.seed === seed && was.cx.m.id === m.id && carriedAcross(was.ver, s, WARM_BLIND, { came: true }) ? was.cx : cxBuild(seed, s, m, nowMs);
   if (was && cx === was.cx) {
     // Not written into this state's own memo: a Cx holds the state it was built on (lib/nearMemo.ts). Asked for last, dropped last.
     cxCarry.delete(k);
@@ -1193,7 +1193,7 @@ export function wayInOf(seed: Seed, s: State, m: Member, id: string, nowMs = Dat
   if (hit) return hit;
   const was = wayCarry.get(k);
   let view: WayInView;
-  if (was && was.built === noOf(seed) && carriedAcross(was.ver, s, WARM_BLIND)) {
+  if (was && was.built === noOf(seed) && carriedAcross(was.ver, s, WARM_BLIND, { came: true })) {
     wayCarried++;
     // Carried across follows too: whether the member follows the company is read from the state asked for.
     const following = (s.follows?.[m.id] ?? []).includes(id);
@@ -1433,6 +1433,8 @@ const warmMemo = new WeakMap<State, Room<WarmView>>();
  * Parts of the state Warm paths (and a company's way in, WAY_BLIND) never read: a commit that touched only these keeps
  * the answers worked out on the state before it (lib/table.ts carriedAcross), as the graph is kept (carryGraph).
  * scripts/test-fresh.mts reads what they read and fails when one of these is read.
+ * Of `seen` and `ips` they ask only whether a member ever came (operators.ts, radar signedIn), so a member coming back
+ * keeps everyone's answers too (carriedAcross `came`); someone here for the first time does not.
  */
 export const WAY_BLIND: ReadonlySet<string> = new Set([
   "ledger", "held", "signals", "ips", "lockedViews", "firstOpen", "visitDays", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "digest",
@@ -1490,7 +1492,7 @@ export function warmOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): War
   if (hit) return hit;
   // Worked out on an earlier state that differs only in parts Warm paths never reads (a follow, a credit): the same.
   const was = warmCarry.get(k);
-  if (was && was.built === noOf(seed) && carriedAcross(was.ver, s, WARM_BLIND)) {
+  if (was && was.built === noOf(seed) && carriedAcross(was.ver, s, WARM_BLIND, { came: true })) {
     warmCarried++;
     per.set(k, was.view);
     return was.view;
@@ -1720,10 +1722,21 @@ const daysAgo = (at: string, nowMs: number) => {
 
 export type WayOp = { do: "go"; route: string } | { do: "step"; step: number; answer: Plan.StepOp } | { do: "drop" };
 
+/** Public id to internal id, one short pair a company ever read: never larger than the table. */
+const internals = new Map<string, string>();
 const internalOf = (seed: Seed, s: State, pub: unknown): string | null => {
   const p = typeof pub === "string" ? pub.slice(0, 80) : "";
   if (!p) return null;
-  for (const id of T.graph(seed, s).companies.keys()) if (T.pubId(id) === p) return id;
+  const { companies } = T.graph(seed, s);
+  // A company's public id never changes (lib/table.ts pubId), so the one found before is it, while it is on the table. Home asks
+  // for 25 at once: walking the whole table for each was a third of its answer.
+  const was = internals.get(p);
+  if (was !== undefined && companies.has(was)) return was;
+  for (const id of companies.keys()) {
+    const x = T.pubId(id);
+    internals.set(x, id);
+    if (x === p) return id;
+  }
   return null;
 };
 
