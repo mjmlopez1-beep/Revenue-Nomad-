@@ -570,7 +570,22 @@ async function units() {
   {
     // One member's own connections file: a signal for them alone, gone the moment they delete the file.
     const m = W.ACTIVE[5];
-    await mutate((s) => void (s.paths = { ...obj(s, "paths"), [m.id]: { linkedin: { at: iso(), rows: [], moved: Array.from({ length: 200 }, (_, i) => ({ k: `mv${i}`, c: `Perfco ${i} Labs`, p: "Chief Executive Officer", at: iso(2) })) } } }));
+    const file = () => ({ linkedin: { at: iso(), rows: [], moved: Array.from({ length: 200 }, (_, i) => ({ k: `mv${i}`, c: `Perfco ${i} Labs`, p: "Chief Executive Officer", at: iso(2) })) } });
+    const setFile = (s: S, on: boolean) => {
+      const p = obj(s, "paths");
+      if (on) p[m.id] = file();
+      else delete p[m.id];
+      s.paths = p;
+    };
+    /** What went out to this member, by day. A day something went out lists only that, so what the random changes above left is set here. */
+    const setDays = (s: S, days: Record<string, object[]>) => {
+      const r = obj(s, "radar") as { members?: Record<string, unknown> };
+      s.radar = { ...r, members: { ...r.members, [m.id]: { sent: {}, days } } };
+    };
+    await mutate((s) => {
+      setFile(s, true);
+      setDays(s, {});
+    });
     await buildFor(kept);
     const moved = async (id: string) => {
       const x = (await judge(id, "range")).x;
@@ -587,6 +602,53 @@ async function units() {
     check("the file deleted: the stored answer is not used again", (await moved(m.id)) === "own", await moved(m.id));
     const v = await page(m.token, true);
     check("and the page, worked out live in the same minute, shows nothing from it", !JSON.stringify(v).includes("connection-moved"));
+    // The same with every timing forced: a change to the file while an answer is built, builds that end out of order, passes from before allowed.
+    const build = async (during?: () => Promise<unknown>) => {
+      const s = await T.loadState();
+      const at = Date.now();
+      await K.warmCrystalModel(seed, s, at);
+      let once = false;
+      const models = await K.buildCrystal(seed, s, I.memberIndex(seed, s).byId.get(m.id)!, at, async () => {
+        if (!once) await ((once = true), during?.());
+      });
+      for (const x of models) await S_.writeModel(x, schema);
+    };
+    const minMs = process.env.RN_PASS_STALE_MIN_MS;
+    for (const min of ["250", "0"]) {
+      process.env.RN_PASS_STALE_MIN_MS = min;
+      const how = min === "0" ? ", passes from before allowed" : "";
+      await build(() => mutate((s) => setFile(s, true)));
+      check(`the file saved while an answer without it is built: that answer is not used${how}`, (await moved(m.id)) === "own", await moved(m.id));
+      await build();
+      const had = await moved(m.id);
+      await build(() => mutate((s) => setFile(s, false)));
+      check(`the file deleted while an answer with it is built: that answer is not used${how}`, typeof had === "number" && had > 0 && (await moved(m.id)) === "own", { had, now: await moved(m.id) });
+      let go = () => {};
+      const held = new Promise<void>((r) => (go = r));
+      const older = build(() => held);
+      await sleep(0);
+      await mutate((s) => setFile(s, true));
+      await build();
+      go();
+      await older;
+      const after = await moved(m.id);
+      check(`an older build that ends last never replaces the newer one${how}`, typeof after === "number" && after > 0, after);
+      await mutate((s) => setFile(s, false));
+    }
+    if (minMs === undefined) delete process.env.RN_PASS_STALE_MIN_MS;
+    else process.env.RN_PASS_STALE_MIN_MS = minMs;
+    // A day something went out lists only what went out: the stored answer and the live one alike.
+    await mutate((s) => {
+      setFile(s, true);
+      setDays(s, { [iso(2).slice(0, 10)]: [{ k: "fund:mine:2", c: W.companies[7].id, kind: "funding", l: "Raised about $30M · Money in usually means hiring", b: "Medium", a: iso(2).slice(0, 10) }] });
+    });
+    await buildFor([m.id]);
+    const j = await judge(m.id, "range");
+    check("a day something went out: the stored answer is the live one", j.x.use === "fresh" && text(j.x.rows) === text(R.crystalModel(seed, j.s, j.m, "range", j.at)), j.x.use);
+    await mutate((s) => {
+      setFile(s, false);
+      setDays(s, {});
+    });
   }
   {
     // Emails off, and an account closed.
@@ -867,6 +929,9 @@ async function http() {
     check("the first page, before anything is built: 200", first.status === 200, first.status);
     type Stats = { on: boolean; served: Record<string, number>; store: { kinds: { kind: string; rows: number }[] } };
     const stats = async () => JSON.parse((await get("/api/admin/views", H.members[150].token)).body) as Stats;
+    // The worker first: a page read before its answer is stored is worked out live and kept for its window, so the store is not asked again.
+    const stored = await until(async () => ((await stats()).store?.kinds.find((k) => k.kind === "crystal.range")?.rows ?? 0) >= H.ACTIVE.length, 90_000, 250);
+    check("the worker stores every active member's answer without being asked", stored, await stats());
     const ok = await until(async () => {
       await Promise.all(H.ACTIVE.map((m) => get(url, m.token)));
       return ((await stats()).served?.["crystal.range.hit"] ?? 0) >= 10;
