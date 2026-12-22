@@ -759,12 +759,12 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
 /** Each open role's public id and the day its board last listed it: once for the tracks (they never change), not once a page. */
 const rolesCheckedKept = new WeakMap<object, Map<string, string>>();
 function rolesChecked(tracks: Ctx["tracks"]): Map<string, string> {
-  let m = rolesCheckedKept.get(tracks);
-  if (!m) {
-    rolesCheckedKept.set(tracks, (m = new Map()));
-    for (const t of tracks.values()) if (!t.closedAt) m.set(T.pubId(t.engagementId), t.lastSeen.slice(0, 10));
+  let roleChecked = rolesCheckedKept.get(tracks);
+  if (!roleChecked) {
+    rolesCheckedKept.set(tracks, (roleChecked = new Map()));
+    for (const t of tracks.values()) if (!t.closedAt) roleChecked.set(T.pubId(t.engagementId), t.lastSeen.slice(0, 10));
   }
-  return m;
+  return roleChecked;
 }
 const VIEW_AGAIN_MS = 5_000;
 let viewsKept = new WeakMap<State, Map<string, Promise<RadarView>>>();

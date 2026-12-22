@@ -140,6 +140,31 @@ await expect("a part nobody named", "all", (s) => void (s.zzFresh = { at: Date.n
   check("an unlock of another member's: still served", F.mayServe(A, v1, begun, 0).ok);
 }
 
+/* ---------- 2b. the pages' own line (Home, Today, Crystal Ball) ---------- */
+{
+  // Two at a time, each on a turn of its own; past RN_PAGE_WAIT_MS a page is told to come back at once, never left waiting and never given an empty answer.
+  process.env.RN_PAGE_WAIT_MS = "250";
+  let now = 0;
+  let most = 0;
+  const slow = async () => {
+    most = Math.max(most, ++now);
+    await new Promise((r) => setTimeout(r, 60));
+    now--;
+    return new Response("{}", { status: 200 });
+  };
+  const t0 = performance.now();
+  const got = await Promise.all(Array.from({ length: 30 }, async (_, i) => {
+    const at = performance.now();
+    return R.shareResponse(`mem_line${i}`, "page-line", slow, "page").then((r) => r.status, (e) => ((e as { busy?: boolean }).busy ? { told: performance.now() - at } : { told: -1 }));
+  }));
+  const told = got.filter((x): x is { told: number } => typeof x === "object");
+  check("two pages worked out at a time", most === 2, most);
+  check("some answered, the rest told to come back, and told at once", got.some((x) => x === 200) && told.length > 0 && told.every((x) => x.told >= 0 && x.told < 200), { answered: got.filter((x) => x === 200).length, told: told.length, ms: Math.round(performance.now() - t0) });
+  delete process.env.RN_PAGE_WAIT_MS;
+  const all = await Promise.all(Array.from({ length: 30 }, (_, i) => R.shareResponse(`mem_wait${i}`, "page-line", slow, "page").then((r) => r.status)));
+  check("inside the usual wait, every one of 30 answers", all.every((x) => x === 200));
+}
+
 /* ---------- 3. a member's kept heavy read ---------- */
 {
   let n = 0;
