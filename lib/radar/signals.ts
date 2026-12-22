@@ -615,7 +615,9 @@ function readShared(seed: Seed, s: State, nowMs: number) {
     }
     return wave;
   }
-  return { g, tracks, firms, history, pushInto, addedOf, hiredFns, activeFns, leadsOf, filledOf, waveOf, waveSteps, byCompanyOf: (companyId: string) => byCompany.get(companyId) };
+  // Each company's gaps at a moment (gapsAt), shared by the passes that read this reading (the events and the standing states).
+  const gapsKept = new Map<string, Gap[]>();
+  return { g, tracks, firms, history, pushInto, addedOf, hiredFns, activeFns, leadsOf, filledOf, waveOf, waveSteps, gapsKept, byCompanyOf: (companyId: string) => byCompany.get(companyId) };
 }
 type TableRead = ReturnType<typeof readTable>;
 
@@ -640,7 +642,14 @@ function endedSeat(e: EngNode, s: State, tracks: Tracks, nowMs: number): { fn: s
 }
 
 /** A leadership gap at a company, by function, from its own team page: none when the page wasn't read lately (KNOWN_DAYS). */
-function gapsAt(r: TableRead, s: State, companyId: string, nowMs: number): { fn: string; stage: string; at: string; key: string }[] {
+type Gap = { fn: string; stage: string; at: string; key: string };
+function gapsAt(r: TableRead, s: State, companyId: string, nowMs: number): Gap[] {
+  const k = `${nowMs}|${companyId}`;
+  let hit = r.gapsKept.get(k);
+  if (!hit) r.gapsKept.set(k, (hit = gapsOf(r, s, companyId, nowMs)));
+  return hit;
+}
+function gapsOf(r: TableRead, s: State, companyId: string, nowMs: number): Gap[] {
   const rec = s.leaders?.[companyId];
   const teamAt = teamReadAt(rec ?? null, nowMs);
   if (!rec || !teamAt || rec.ok === false) return [];
@@ -976,7 +985,14 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
   stepAt("investors");
   // 12b. Investors (lib/investors): a firm's new company, and a platform's stated add-on. The Sales search there now rides
   // along, so a RevOps member reads the private equity path whole (lib/radar/match.ts).
+  const salesKept = new Map<string, "open" | "left" | undefined>();
   const salesNow = (companyId: string): "open" | "left" | undefined => {
+    if (salesKept.has(companyId)) return salesKept.get(companyId);
+    const v = salesOf(companyId);
+    salesKept.set(companyId, v);
+    return v;
+  };
+  const salesOf = (companyId: string): "open" | "left" | undefined => {
     const seats = (r.byCompanyOf(companyId) ?? []).filter((e) => T.fnOf(e, s) === "Sales");
     if (seats.some((e) => T.isOpenRole(e, s, tracks) && !T.belowLead(T.live(e, s, "role")))) return "open";
     const year = nowMs - 365 * 86_400_000;

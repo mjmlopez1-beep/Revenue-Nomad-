@@ -45,8 +45,8 @@ async function who(token: string | null): Promise<{ seed: Seed; s: State; m: Mem
   if (!token) return null;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const m = memberByToken(seed, token, s);
-  // The member's network companies read their Crystal Ball: its whole-table passes are worked out in steps first.
-  if (m) await warmCrystal(seed, s, m, Date.now()).catch(() => undefined);
+  // No Crystal Ball here: a connect, a count or a status never waits for its passes. The network's list warms at the
+  // moment it reads them (networkView).
   return m ? { seed, s, m } : null;
 }
 

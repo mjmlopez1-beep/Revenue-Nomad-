@@ -73,6 +73,36 @@ for (let mb = 0; mb < liveMb; mb++) {
   live.push(chunk);
 }
 
+// --prof <file>: one cold detect pass at once under the CPU profiler (and its time), then exit.
+const profAt = args.indexOf("--prof");
+if (profAt >= 0) {
+  const { Session } = await import("node:inspector/promises");
+  const session = new Session();
+  session.connect();
+  const NOWp = Date.now();
+  const lo = Sg.detectCheck.wideFrom(NOWp);
+  // Warm-up of what every pass shares (the read), so the profile is the pass itself.
+  St.stepTimes(true);
+  const t0w = performance.now();
+  Sg.detectCheck.shared(seed, s, lo, NOWp);
+  St.stepAt("end");
+  console.error(`detect (wide, cold, at once): ${Math.round(performance.now() - t0w)} ms; steps ${JSON.stringify(St.stepTimes(false))}`);
+  await session.post("Profiler.enable");
+  await session.post("Profiler.setSamplingInterval", { interval: 200 });
+  await session.post("Profiler.start");
+  St.stepTimes(true);
+  const t1 = performance.now();
+  const n = Sg.detectCheck.shared(seed, s, lo, NOWp).length;
+  const ms = Math.round(performance.now() - t1);
+  St.stepAt("end");
+  console.error(`steps: ${JSON.stringify(St.stepTimes(false))}`);
+  const { profile } = await session.post("Profiler.stop");
+  writeFileSync(args[profAt + 1], JSON.stringify(profile));
+  const st = Sg.detectCheck.own(seed, s, lo, NOWp);
+  console.error(`detect again (wide, read kept): ${ms} ms, ${n} signals (own ${st.length})`);
+  process.exit(0);
+}
+
 let hold = 0;
 let last = performance.now();
 const tick = setInterval(() => {
