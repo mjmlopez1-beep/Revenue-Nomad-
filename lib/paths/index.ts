@@ -16,6 +16,7 @@ import { movedBetween } from "../radar/wave1";
 import { peopleMovesEnabled } from "../people/moves";
 import { ownTitle } from "../memberName";
 import { NearMemo } from "../nearMemo";
+import { Room } from "../room";
 import { ActionError, carriedAcross, committedVersion, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { companiesOf, selfTest } from "../google";
 import { ownSeatTest } from "../google/odds";
@@ -221,11 +222,10 @@ function messageWarmth(lastIso: string, nowMs: number): Warmth {
 export async function contactsReady(seed: Seed, s: State, m: Member, nowMs = Date.now()): Promise<ReturnType<typeof contactsOf>> {
   await warmCrystal(seed, s, m, nowMs).catch(() => undefined);
   const got = contactsOf(seed, s, m, nowMs);
-  if (lastContacts.size > 5000) lastContacts.clear();
-  lastContacts.set(m.id, got.contacts);
+  if (lastContacts.get(m.id) !== got.contacts) lastContacts.set(m.id, got.contacts);
   return got;
 }
-const lastContacts = new Map<string, Contact[]>();
+const lastContacts = new Room<Contact[]>("a member's contacts, for a write", 2000, 12);
 /**
  * The member's contacts as contactsReady last read them, for a synchronous write (T.mutate) that must not work a pass out:
  * the route warms first (contactsReady), and the write reads this. Null when none was read since the start.

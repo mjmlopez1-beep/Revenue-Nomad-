@@ -16,7 +16,8 @@
  *  3. Bursts of the table (the full table, its first screen, Workflows, the pipeline), the activity and logos.
  *  4. The server's memory (the resident size of its processes) stays under RSS_MAX_MB, it never crashed, and it
  *     still answers.
- *     What it holds after a full collection grows no more than GROWN_MAX_MB over the bursts.
+ *     The same bursts over again, once everything kept is full: what it holds after a full collection grows no more than
+ *     GROWN_MAX_MB over the first time.
  *     Then 120 members open Home and ten companies' records, a save every tenth, three rounds of the same members: every one
  *     answered, the server still up, and what it holds levels off (2026-12-22: what was kept for each of them held an old copy
  *     of the state, and the server died in seconds).
@@ -41,8 +42,8 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const HEAP_CAP_MB = 640;
 const RSS_MAX_MB = 900;
 const SLOW_MS = 3000;
-/** Growth is what a leak looks like: what the server holds after the bursts against before them, and round 3 against round 1. */
-const GROWN_MAX_MB = 60;
+/** Growth is what a leak looks like: what the server holds after the same bursts a second time against the first, and round 3 against round 1. */
+const GROWN_MAX_MB = 30;
 const ROUND_MAX_MB = 25;
 
 let passed = 0;
@@ -506,16 +507,25 @@ for (const [name, p, n] of bursts) {
 }
 churn = false;
 await churner;
+// Everything kept is full now: the same again, writes between, must leave no more behind.
+const heldAfter = await heldMb();
+const again: number[] = [];
+for (const [i, p] of [...reads, ...bursts.map((b) => b[1])].entries()) {
+  await post("/api/table", { action: { type: "follow", companyId: pubIds[i], on: i % 2 === 0 } }, OTHER);
+  await sleep(5200);
+  for (const g of await Promise.all(Array.from({ length: 20 }, () => get(p, ME, { enc: true })))) if (g.status !== 200) again.push(g.status);
+}
+const heldAgain = await heldMb();
+check("the same bursts a second time: every one 200", !again.length, again.slice(0, 5));
 check("the other member's writes went on meanwhile (each one saved)", writes >= 10 && writeFails === 0, { writes, writeFails });
 
 /* ---------- 4. memory ---------- */
 clearInterval(sampler);
 peakRss = Math.max(peakRss, treeRssMb(server.pid!));
-const heldAfter = await heldMb();
-console.log(`\n4. The server's memory: peak resident size ${peakRss} MB, peak heap ${peakHeapMb()} MB of ${HEAP_CAP_MB}; held after a full collection ${heldBefore} MB before the bursts, ${heldAfter} MB after`);
+console.log(`\n4. The server's memory: peak resident size ${peakRss} MB, peak heap ${peakHeapMb()} MB of ${HEAP_CAP_MB}; held after a full collection ${heldBefore} MB before the bursts, ${heldAfter} MB after them, ${heldAgain} MB after them a second time`);
 check(`the server never ran out of heap (capped at ${HEAP_CAP_MB} MB) and is still up`, exited === null && !/heap out of memory|Allocation failed/i.test(serverLog) && (await fetch(`${BASE}/api/health`).then((r) => r.ok, () => false)), serverLog.slice(-800));
 check(`the server's resident size stayed under ${RSS_MAX_MB} MB`, peakRss > 0 && peakRss < RSS_MAX_MB, peakRss);
-check(`the bursts leave no more than ${GROWN_MAX_MB} MB held that was not before them`, heldBefore > 0 && heldAfter > 0 && heldAfter - heldBefore <= GROWN_MAX_MB, { heldBefore, heldAfter });
+check(`the same bursts a second time leave no more than ${GROWN_MAX_MB} MB held that the first did not`, heldAfter > 0 && heldAgain > 0 && heldAgain - heldAfter <= GROWN_MAX_MB, { heldBefore, heldAfter, heldAgain });
 
 /* ---------- 4b. many members open Home and a company, a save between: what is kept for one member never adds up ---------- */
 {
