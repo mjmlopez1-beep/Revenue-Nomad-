@@ -146,7 +146,7 @@ async function main() {
 
   const home = await open("/");
   // The cards under the loop wait as one row each (Dec 22, 2026): the map's opens in place.
-  await home.locator('[data-fold="map"] [data-fold-more]').click({ timeout: 8_000 }).catch(() => {});
+  await home.locator('[data-fold="map"] [data-fold-more]').evaluate((b: HTMLElement) => b.click(), null, { timeout: 8_000 }).catch(() => {});
   const homeT = await text(home);
   // A new member's first Home (one onboarding, Dec 21, 2026) lists Your map under "More of Home opens as you go" until the
   // network step is done; then the counts are on My Network and Warm Paths, checked below, and Home says none.
