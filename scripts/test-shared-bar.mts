@@ -45,6 +45,9 @@ console.log("\n1. Member emails in the Merlin brand");
   // owner 2026-12-08: with images blocked the picture header was a big empty dark block: the wordmark is text alone.
   check("wordmark: \"merlin\" in the serif, in text alone (no mark picture, no background)", />merlin<\/span>$/.test(wm) && /Georgia/.test(wm) && !/mark@2x\.png|background|<img/i.test(wm), wm);
   check("wordmark without an origin: words only, no picture", !/mark@2x/.test(art.mailWordmark("")));
+  // The lockup: the brand's mark beside that wordmark, in a cell of its own: never an <img>, and the words alone with no site to load it from.
+  const lock = art.mailLockup("https://post.example.com");
+  check("lockup: the mark as a 24 pixel cell background, then the wordmark in text, no <img>", /class="cb-mark" width="24" height="24"/.test(lock) && /email\/brand\/mark@2x\.png\?v=\d+/.test(lock) && lock.includes(wm) && !/<img/i.test(lock) && art.mailLockup("") === wm, lock);
   const btn = art.mailButton("https://post.example.com/x", "Open Merlin");
   check("button: lime with evergreen words", /#C9F24D/i.test(btn) && /color:#0B1D18/i.test(btn), btn);
   const { oneTimeEmail } = await import("../lib/signin.ts");

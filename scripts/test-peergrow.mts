@@ -585,8 +585,8 @@ async function main() {
     const kn = M.knownEmail({ name: "Ann Mutual", title: null, justJoined: false, reason: "You both work with SaaS companies.", hiUrl: "https://x/hi", seatsUrl: "https://x/seats" });
     const { mailHeader } = await import("../lib/emailArt.ts");
     // As the frame sets it (artShell folds blank lines).
-    const bar = mailHeader("https://post.example.com").replace(/\n{2,}/g, "\n");
-    check("every growth email: the compact pine wordmark bar, the same as the live release's, and no image", [inv, rem, kn].every((m) => m.html.includes(bar) && m.html.includes(">merlin</span>") && !/<img\b/i.test(m.html) && !/background-image:url/i.test(m.html)));
+    const bar = (origin: string) => mailHeader(origin).replace(/\n{2,}/g, "\n");
+    check("every growth email: the compact pine wordmark bar, the same as the live release's, and no image", [[inv, "https://post.example.com"], [rem, "https://post.example.com"], [kn, "https://x"]].every(([m, at]: any) => m.html.includes(bar(at)) && m.html.includes(">merlin</span>") && !/<img\b/i.test(m.html) && !/background-image:url/i.test(m.html)));
 
     // 7d. The story: stop cold pitching, warm paths through fractionals you know, where it fits.
     check("the story's words", C.COLD_LINE === "Stop cold pitching. A warm path through a fractional you know beats cold outreach.");
