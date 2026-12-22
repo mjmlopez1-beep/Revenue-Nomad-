@@ -133,7 +133,8 @@ export function fits(o: { sent: readonly number[]; nowMs: number; rank: number; 
   const near = (t: number) => o.sent.filter((x) => t - x < WEEK && x <= t).length;
   if (near(o.nowMs) + 1 + keep > CAP_MAX) return false;
   const before = o.ahead.filter((a) => a.rank < o.rank && a.at > o.nowMs && a.at - o.nowMs < WEEK);
-  return before.every((u) => near(u.at) + 1 + before.filter((v) => v.at < u.at).length + 1 + keep <= CAP_MAX);
+  // Each has its hours to go in: a place that opens a few minutes into them (last Monday's) is there for it.
+  return before.every((u) => near(u.at + 3 * HOUR) + 1 + before.filter((v) => v.at < u.at).length + 1 + keep <= CAP_MAX);
 }
 
 /* ---------- what is kept (GrowState.sched) ---------- */

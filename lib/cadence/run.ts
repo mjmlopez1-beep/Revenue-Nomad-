@@ -134,7 +134,7 @@ export async function makeCrystal(seed: Seed, s: State, m: Member, base: string,
   if (!mv) return null;
   const link = emailLinker(seed, s, m.id, base, nowMs);
   const free = mv.me.crystal === "one" || mv.me.crystal === "used";
-  const page = await crystalPage(token, null, null, nowMs);
+  const page = await crystalPage(token, null, "auto", nowMs);
   const rows = new Map<string, RadarRow>([...(page?.rows ?? []), ...mv.picks.map((x) => x.wire.row)].map((r) => [r.id, r] as const));
   const shown = new Set(day.picks.map((p) => p.co.id));
   // Free: Home shows the day's one; the next ones of the same ranking are described.

@@ -77,7 +77,7 @@ const plainName = (v: string) => {
 
 const netOf = (s: State, id: string) => (s as { network?: Record<string, MemberNetwork> }).network?.[id];
 /** The member's own address, proven: on file from the start, or the link that finished joining went to it. */
-const provenAddress = (seed: Seed, s: State, id: string) => seed.members.some((m) => m.id === id) || !!s.members.find((m) => m.id === id)?.proven;
+export const provenAddress = (seed: Seed, s: State, id: string) => seed.members.some((m) => m.id === id) || !!s.members.find((m) => m.id === id)?.proven;
 /** May this email name the member's own saved Google contacts, now? */
 export const mayNameGoogle = (seed: Seed, s: State, id: string) => contactsConnected(netOf(s, id)) && provenAddress(seed, s, id);
 

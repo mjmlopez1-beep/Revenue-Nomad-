@@ -76,7 +76,7 @@ export function PrivacyView({ support, send = false }: { support: string | null;
           <h3 className="df-h3">From you, when you are a member</h3>
           <ul className="df-bullets">
             <li>Your account: your email address, your name, and the sign-in links and codes Merlin emails you.</li>
-            <li>Your profile: your title, your function, your goal, the clients you serve and the kind of client you look for, and your choices on emails and alerts.</li>
+            <li>Your profile: your title, your function, your goal, the clients you serve and the kind of client you look for, your choices on emails and alerts, and the time zone your browser is in, so emails reach you at the right hour.</li>
             <li>What you add to the exchange: facts about companies, seats, people and rates. These are your contributions. See &quot;What other members see&quot; below.</li>
             <li>Your messages to other members, and the reports you make about a message.</li>
             <li>Your pipeline: the companies you reached out to, its stages, your notes and follow-ups.</li>

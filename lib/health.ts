@@ -30,6 +30,7 @@ import { outcomeStats, reached as reachedStage, type OutcomeStats, type Pipeline
 import { DETECTED_REPLY } from "./results";
 import { LEAVING_CLASS, isLeavingReason, type LeavingReason } from "./leaving";
 import { growHealth } from "./growCore";
+import { cadenceOn, schedCounts } from "./cadence/core";
 import { monthlyHealth, monthlyOn } from "./inviteMonthlyCore";
 import { sentHealth } from "./sentWith";
 
@@ -75,6 +76,8 @@ export interface HealthStats {
   favorInvites: ReturnType<typeof growHealth>;
   /** "Fractionals to invite", once a month (lib/inviteMonthly.ts): whether it is on, emails sent, buttons opened, invites sent from it and joins. Counts only. */
   monthlyInvite: ReturnType<typeof monthlyHealth> & { on: boolean };
+  /** The other scheduled emails (lib/cadence): whether they are on, and how many of each went. Counts only. */
+  scheduled: ReturnType<typeof schedCounts> & { on: boolean };
   /** "Sent with Merlin" on what members send clients (lib/sentWith.ts): visits through the line and sign-ups from it, by where it was. Counts only. */
   sentLinks: ReturnType<typeof sentHealth>;
   /** `beta`: members who joined through the beta link (lib/billing/rules.ts), and of those, how many have paid for a plan. */
@@ -351,7 +354,8 @@ function* healthSteps(o: HealthInput): Generator<void, HealthStats, void> {
     credits,
     invites,
     favorInvites: growHealth(s.grow),
-    monthlyInvite: { ...monthlyHealth(s.grow), on: monthlyOn() },
+    monthlyInvite: { ...monthlyHealth(s.grow), on: monthlyOn() || cadenceOn() },
+    scheduled: { ...schedCounts(s.grow), on: cadenceOn() },
     sentLinks: sentHealth(s.sentLinks),
     plans: { billing: o.billing, trialsEnded, trialsPaid, paidNow, beta: betaCounts(s), lanes: laneCounts(s, nowMs, o.isMember) },
     outcomes: [...outcomeRows(outcomeStats(s, nowMs)), ...sendRows(s, nowMs)],

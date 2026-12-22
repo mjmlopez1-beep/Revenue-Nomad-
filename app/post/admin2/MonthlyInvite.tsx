@@ -1,16 +1,82 @@
 "use client";
 
 /**
- * Admin, Growth: "Fractionals to invite", the monthly email (lib/inviteMonthly.ts). Its counts, "Send me this email" (the
- * admin's own contacts, to their own address only) and "Count who gets it" (a dry run: counts, nothing sent). Both work
- * while the email is off for members, so the owner sees it first.
+ * Admin, Growth: the scheduled emails (lib/cadence, lib/inviteMonthly.ts). "Send me this" for each of the four (the admin's
+ * own, to their own address only), "Count the next 4 weeks" (by day, counts, nothing sent), and the monthly invites' own
+ * counts with who would get it now. All of it works while the emails are off for members, so the owner sees them first.
  */
 import { useState, type ReactNode } from "react";
 import type { MonthlyDry } from "@/lib/inviteMonthly";
+import type { SchedDry } from "@/lib/cadence/run";
+import type { SchedKind } from "@/lib/cadence/core";
 import type { HealthStats } from "@/lib/health";
 import { errorText } from "../../ui/shared";
 
 const n0 = (n: number) => n.toLocaleString("en-US");
+
+const KINDS: { key: SchedKind; name: string }[] = [
+  { key: "crystal", name: "Crystal Ball" },
+  { key: "weekly", name: "Weekly email" },
+  { key: "podpicks", name: "A pod that fits" },
+  { key: "toinvite", name: "Fractionals to invite" },
+];
+type CardOf = (p: { tag?: string; title?: ReactNode; line?: ReactNode; children?: ReactNode; data?: string }) => ReactNode;
+type RowsOf = (p: { items: [ReactNode, ReactNode][] }) => ReactNode;
+const ROW = { display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 } as const;
+
+/** The four scheduled emails: one of each to the admin, and the next 4 weeks as counts. */
+export function ScheduledCard({ Card, Rows, counts }: { Card: CardOf; Rows: RowsOf; counts: HealthStats["scheduled"] | null }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [said, setSaid] = useState<{ t: string; bad: boolean } | null>(null);
+  const [plan, setPlan] = useState<SchedDry | null>(null);
+  const on = !!counts?.on;
+  const ask = async (key: string, body: Record<string, string>) => {
+    setBusy(key);
+    setSaid(null);
+    try {
+      const r = await fetch("/api/admin/invite-monthly", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      const j = (await r.json().catch(() => null)) as { message?: string; plan?: SchedDry; error?: string } | null;
+      if (!r.ok || !j) setSaid({ t: errorText(r.status, j?.error, "That didn't go through. Try again."), bad: true });
+      else if (j.plan) setPlan(j.plan);
+      else setSaid({ t: j.message ?? "Sent.", bad: false });
+    } catch {
+      setSaid({ t: "Merlin couldn't be reached. Check your connection and try again.", bad: true });
+    }
+    setBusy(null);
+  };
+  return (
+    <Card tag={on ? "On" : "Off for members"} title="Scheduled emails" line={on ? "Each goes in the member's own time zone." : "Send each to yourself first. Members get them once RN_EMAIL_CADENCE is on."} data="scheduled-emails">
+      {counts ? <Rows items={[["Crystal Ball sent", n0(counts.crystal)], ["Weekly emails sent", n0(counts.weekly)], ["Pod emails sent", n0(counts.podpicks)]]} /> : null}
+      <div style={ROW}>
+        {KINDS.map((k) => (
+          <button key={k.key} type="button" className="ap-btn ghost" disabled={!!busy} onClick={() => void ask(k.key, { op: "test", kind: k.key })} data-sched-test={k.key}>
+            {busy === k.key ? "Sending…" : `Send me ${k.name}`}
+          </button>
+        ))}
+        <button type="button" className="ap-btn" disabled={!!busy} onClick={() => void ask("plan", { op: "plan" })} data-sched-plan>
+          {busy === "plan" ? "Counting…" : "Count next 4 weeks"}
+        </button>
+      </div>
+      {said ? (
+        <p className="ap-sub" role={said.bad ? "alert" : "status"}>
+          {said.t}
+        </p>
+      ) : null}
+      {plan ? (
+        <div role="status" data-sched-days>
+          <Rows
+            items={[
+              ["Members looked at", n0(plan.looked)],
+              ...KINDS.map((k) => [`Would get ${k.name}`, n0(plan.members[k.key])] as [string, string]),
+              ["Would meet 3 in 7 days", n0(plan.members.capped)],
+              ...plan.days.map((d) => [d.day, [...KINDS.filter((k) => d[k.key]).map((k) => `${k.name} ${n0(d[k.key])}`), ...(d.capped ? [`held back ${n0(d.capped)}`] : [])].join(", ")] as [string, string]),
+            ]}
+          />
+        </div>
+      ) : null}
+    </Card>
+  );
+}
 
 export function MonthlyInviteCard({ Card, Rows, counts }: { Card: (p: { tag?: string; title?: ReactNode; line?: ReactNode; children?: ReactNode; data?: string }) => ReactNode; Rows: (p: { items: [ReactNode, ReactNode][] }) => ReactNode; counts: HealthStats["monthlyInvite"] | null }) {
   const [busy, setBusy] = useState<null | "test" | "dry">(null);
@@ -57,7 +123,7 @@ export function MonthlyInviteCard({ Card, Rows, counts }: { Card: (p: { tag?: st
           />
         </div>
       ) : null}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
+      <div style={ROW}>
         <button type="button" className="ap-btn ghost" disabled={!!busy} onClick={() => void ask("test")} data-monthly-test>
           {busy === "test" ? "Sending…" : "Send me this email"}
         </button>

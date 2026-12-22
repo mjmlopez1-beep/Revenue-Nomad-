@@ -847,6 +847,8 @@ run db-mirror env MIRROR_PORT="$PORT" npx tsx scripts/test-db-mirror.mts
 run db-restart env RESTART_PORT="$PORT" npx tsx scripts/test-db-restart.mts
 # "Fractionals to invite", once a month (scripts/test-invite-monthly.mts, lib/inviteMonthly.ts): the third Wednesday, who is listed and who is named (never someone known only from Google), once a member a month whenever the process ends, the cap, the button and the invite screen, one tap to stop, off by default, the admin's test and dry run. In process and child processes, a fake mailer on 127.0.0.1.
 run invite-monthly npx tsx scripts/test-invite-monthly.mts
+# The scheduled emails on the member's own clock (scripts/test-email-cadence.mts, lib/cadence, RN_EMAIL_CADENCE): Crystal Ball Mondays with Home's own picks, the weekly email Sundays, a pod that fits and fractionals to invite once a month; time zones and clock changes, the order under 3 in 7 days, the changeover, never twice, one tap to stop each, off by default, the admin's tests and 4-week count. In process, every email caught.
+run email-cadence npx tsx scripts/test-email-cadence.mts
 # The read models (scripts/test-read-models.mts, lib/views/README.md): members' Crystal Ball answers worked out by the worker and kept in
 # Postgres. Over 90 rounds of random changes a fresh answer is the live one byte for byte; a plan ending, an account closed, a company
 # taken out or renamed and a file deleted take effect on the very next answer, and Free never gets a locked company's name; a member's

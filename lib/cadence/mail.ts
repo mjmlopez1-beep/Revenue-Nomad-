@@ -172,7 +172,7 @@ export function podPickMail(o: { who: { name: string; first: string; fn: string 
   const foot: Foot = { why: "You get this once a month until you join your first pod.", settingsUrl: o.settingsUrl, stopUrl: o.stopUrl };
   const note = `The button opens Merlin, where you start the pod. ${names} join only if they say yes.`;
   const cta = "Start this pod";
-  const rows = [...o.who.map((x) => ({ name: x.name, line: `Fractional ${x.fn}` })), { name: "You", line: `Fractional ${o.fn}` }];
+  const rows = [...o.who.map((x) => ({ name: x.name, line: x.fn })), { name: "You", line: o.fn }];
   const text = [subject, "", lead, "", ...rows.map((r) => `- ${r.name}, ${r.line}`), "", o.line, "", `${cta}: ${oneLine(o.url)}`, "", note, "", ...footText(foot)].join("\n");
   const body = [mailLabel("Pods"), mailH(esc(subject)), mailP(esc(lead)), mailPeople(rows), mailCallout(esc(o.line)), mailButton(o.url, cta, "margin:0 0 16px"), mailSmall(esc(note), "margin:0;")].join("\n");
   const html = mailShell({ title: subject, preheader: o.line, body, link: o.url, art: "letter", footer: footHtml(foot) });
