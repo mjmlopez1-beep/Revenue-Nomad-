@@ -9,6 +9,9 @@
  *
  * POST { op: "confirm", rows: N }   the guard refuses to delete N rows (GET `refusing`, lib/db/guard.ts): delete them, on purpose
  *
+ * POST { op: "forget-money", keys: N }   after an older file was put back on purpose (docs/RESTORE-RUNBOOK.md): the N payments and credit
+ *                         lines Postgres knows were given and the state does not hold (GET `claims.missing`) may be given again
+ *
  * With the mirror off (RN_DB_MIRROR unset or no DATABASE_URL) it answers { on: false } and touches nothing.
  */
 import { NextRequest, NextResponse } from "next/server";
@@ -17,7 +20,8 @@ import { limited } from "@/lib/rateLimit";
 import { isAdmin, memberForToken } from "@/lib/table";
 import { mirrorModule } from "@/lib/db/hook";
 import { readsStatus } from "@/lib/data/ask";
-import { claimsStatus } from "@/lib/db/claims";
+import { claimsOn, claimsStatus, forgetMoney, moneyBehind } from "@/lib/db/claims";
+import { moneyInState } from "@/lib/billing/server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -43,7 +47,8 @@ export const GET = guarded(async (req: NextRequest) => {
   if (limited(`dbmirror:${a.token}`, 240, 60 * 60_000)) return fail("That's 240 in an hour, which is the limit. Try again later.", 429);
   const m = await mirrorModule();
   const reads = readsStatus();
-  const claims = claimsStatus();
+  const status = claimsStatus();
+  const claims = status && { ...status, ...(claimsOn("money") ? { missing: await moneyBehind(moneyInState).catch(() => null) } : {}) };
   return NextResponse.json(m ? { ...m.mirrorStatus(), ...(reads.on ? { reads } : {}), ...(claims ? { claims } : {}) } : { on: false, ...(claims ? { claims } : {}) }, { headers: NO_STORE });
 });
 
@@ -51,8 +56,16 @@ export const POST = guarded(async (req: NextRequest) => {
   const a = await admin(req);
   if (a instanceof Response) return a;
   if (limited(`dbmirror-run:${a.token}`, 60, 60 * 60_000)) return fail("That's 60 in an hour, which is the limit. Try again later.", 429);
-  const body = (await req.json().catch(() => null)) as { op?: unknown; rows?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { op?: unknown; rows?: unknown; keys?: unknown } | null;
   const op = body?.op;
+  if (op === "forget-money") {
+    if (!claimsOn("money")) return NextResponse.json({ on: false }, { headers: NO_STORE });
+    try {
+      return NextResponse.json({ forgotten: await forgetMoney(body?.keys, moneyInState) }, { headers: NO_STORE });
+    } catch (e) {
+      return e instanceof Error && e.message.startsWith("The count is") ? fail(e.message, 409) : fail("Postgres did not answer. Nothing changed.", 503);
+    }
+  }
   if (op !== "check" && op !== "resync" && op !== "confirm") return fail('Send { "op": "check" }, { "op": "resync" } or { "op": "confirm", "rows": N }.');
   const m = await mirrorModule();
   if (!m) return NextResponse.json({ on: false }, { headers: NO_STORE });

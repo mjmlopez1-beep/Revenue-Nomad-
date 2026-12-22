@@ -54,13 +54,14 @@ interface Shared {
   /** This process, as a lease's holder. */
   me: string;
   held: Map<string, { n: number; timer: ReturnType<typeof setInterval> }>;
-  reconciled: boolean;
+  /** Times money Postgres knew was given was not in the state. */
+  behind: number;
 }
 const g = globalThis as { __merlinClaims?: Shared };
 const zero = () => ({ won: 0, lost: 0, down: 0 });
-const st: Shared = (g.__merlinClaims ??= { counts: { money: zero(), codes: zero(), leases: zero() }, ready: null, url: "", saidAt: 0, prunedAt: 0, me: `${hostname().slice(0, 40)}:${process.pid}:${randomBytes(4).toString("hex")}`, held: new Map(), reconciled: false });
+const st: Shared = (g.__merlinClaims ??= { counts: { money: zero(), codes: zero(), leases: zero() }, ready: null, url: "", saidAt: 0, prunedAt: 0, me: `${hostname().slice(0, 40)}:${process.pid}:${randomBytes(4).toString("hex")}`, held: new Map(), behind: 0 });
 
-export const claimsStatus = () => (anyClaims() ? { on: CLAIM_KINDS.filter((k) => claimsOn(k)), counts: st.counts, leases: [...st.held.keys()] } : null);
+export const claimsStatus = () => (anyClaims() ? { on: CLAIM_KINDS.filter((k) => claimsOn(k)), counts: st.counts, behind: st.behind, leases: [...st.held.keys()] } : null);
 
 function down(kind: ClaimKind, e: unknown) {
   st.counts[kind].down++;
@@ -135,97 +136,172 @@ export interface CreditKey {
 }
 const creditKey = (c: CreditKey) => `${c.reason}:${c.ref}`;
 export interface Money {
-  /** duplicate: the event was handled. busy: another process is on it, or Postgres did not answer: ask again later. */
+  /** duplicate: the event was handled. busy: another process is on it, Postgres did not answer, or it was given and this state does not hold it: ask again later. */
   go: boolean;
   why?: "duplicate" | "busy";
-  /** The credit lines already given, by reason and ref: never pushed again. */
+  /** This credit line is this call's to push. */
+  mine: (reason: string, ref: string) => boolean;
+  /** Given already, and the state holds it. */
   given: (reason: string, ref: string) => boolean;
+  /** Asked inside the change, just before it gives: false when this process stood still so long that its claim may have run out. */
+  held: () => boolean;
   /** The change is on the disk: this happened. */
   done: () => Promise<void>;
-  /** It did not happen: whoever asks next starts over. */
+  /** It did not happen: whoever asks next starts over. Kept when the state holds it after all (a failed write is tried again). */
   undo: () => Promise<void>;
 }
-/** Longer than any change takes to reach the disk; past it, a process that died half way is taken over (the state then says what it did). */
-const MONEY_MS = 2 * 60_000;
+type InState = () => Promise<{ events: ReadonlySet<string>; refs: ReadonlySet<string> }>;
+/** How long a claim lasts without a word from its process, which renews it while it works (RN_MONEY_CLAIM_MS: tests). */
+const moneyMs = () => Number(process.env.RN_MONEY_CLAIM_MS) || 2 * 60_000;
 
 /**
  * Before a change that gives money's worth: this event and these credit lines are this call's. Two steps, because the change
- * itself is in the state: begun here, the state written and synced, then done. A process that dies in between leaves
- * them begun; the next delivery takes them over after MONEY_MS, and the state's own check (the event id, the ref) says
- * whether they are in already. Nothing is ever given twice, and nothing paid is lost.
+ * itself is in the state: begun here, the state written and synced, then done.
+ *
+ * A claim is one row under a unique key, and NO process ever removes or takes another live one's:
+ *   - done: it happened. Only an admin's word forgets it (forgetMoney). A state that does not hold it (an older file put back,
+ *     or a second process with a state of its own) gives nothing and does not say it is handled either: Stripe sends it again,
+ *     until it reaches the state that holds it or an admin has decided.
+ *   - begun: renewed until it is settled. The process that began it may take it up again, since its own state says how it
+ *     went; so may one that STARTED after the claim ran quiet: the next start on the file of a process that died. A process
+ *     that was running all along cannot know what the other's file holds, so it waits.
  */
-export async function beginMoney(event: string | null, credits: CreditKey[], state: () => Promise<{ events: ReadonlySet<string>; refs: ReadonlySet<string> }>): Promise<Money> {
-  const token = randomBytes(12).toString("hex");
+export async function beginMoney(event: string | null, credits: CreditKey[], state: InState): Promise<Money> {
+  const token = `${st.me}|${randomBytes(12).toString("hex")}`;
   const given = new Set<string>();
+  const mine = new Set<string>();
+  let evMine = false;
+  let sure = performance.now();
+  let end: { sql: string; args: unknown[] } | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  /** Renew, or settle once that is known; tried again until Postgres has heard. */
+  const say = async (): Promise<void> => {
+    if (timer) clearTimeout(timer);
+    timer = null;
+    const at = performance.now();
+    const last = end;
+    try {
+      const p = await pool();
+      if (last) return void (await p.query(last.sql, [token, ...last.args]));
+      await p.query(`UPDATE money_keys SET until = now() + make_interval(secs => $2) WHERE holder = $1 AND status = 'begun'`, [token, moneyMs() / 1000]);
+      sure = at;
+    } catch (e) {
+      down("money", e);
+    }
+    // Settled while the renewal was on its way: that call says it.
+    if (end && !last) return;
+    again();
+  };
+  const again = () => {
+    timer = setTimeout(() => void say(), Math.min(moneyMs() / 4, end ? 1_000 : Infinity));
+    timer.unref?.();
+  };
+  /** What the state holds of this happened; what it does not hold did not, and is anyone's again. The state decides, not the caller. */
+  const settle = async (as: "done" | "begun") => {
+    if (!evMine && !mine.size) return;
+    const s = await state().catch(() => null);
+    // Not known: claimed until this process, or the next on its file, takes it up.
+    if (!s) return void (timer && clearTimeout(timer));
+    const held = [...(evMine && s.events.has(event!) ? [`event:${event}`] : []), ...[...mine].filter((k) => s.refs.has(k)).map((k) => `credit:${k}`)];
+    end = { sql: `WITH gone AS (DELETE FROM money_keys WHERE holder = $1 AND status = 'begun' AND NOT (kind || ':' || key = ANY($2::text[]))) UPDATE money_keys SET status = '${as}', until = now(), at = now() WHERE holder = $1 AND status = 'begun' AND kind || ':' || key = ANY($2::text[])`, args: [held] };
+    return say;
+  };
   const answer = (go: boolean, why?: Money["why"]): Money => ({
     go,
     ...(why ? { why } : {}),
+    mine: (reason, ref) => go && mine.has(creditKey({ reason, ref })),
     given: (reason, ref) => given.has(creditKey({ reason, ref })),
-    done: () => settle(`UPDATE money_keys SET status = 'done', at = now() WHERE holder = $1 AND status = 'begun'`),
-    undo: () => settle(`DELETE FROM money_keys WHERE holder = $1 AND status = 'begun'`),
+    held: () => performance.now() - sure < moneyMs() * 0.75,
+    done: async () => (await settle("done"))?.(),
+    // In the state though its write failed (it is tried again): it stays claimed, for this process, or the next on its file, to take up.
+    undo: async () => (await settle("begun"))?.(),
   });
-  const settle = async (sql: string) => {
-    if (!event && !credits.length) return;
-    // Not settled is safe: it is taken over later, and the state says what happened.
-    await pool().then((p) => p.query(sql, [token])).catch((e) => down("money", e));
-  };
   let client: PoolClient | null = null;
   let broken = false;
   try {
     const p = await pool();
-    await reconcile(p, state);
     client = await p.connect();
+    sure = performance.now();
     await client.query("BEGIN");
     const take = async (kind: string, key: string): Promise<"mine" | "done" | "busy"> => {
       const r = await client!.query(
         `INSERT INTO money_keys (kind, key, status, holder, until) VALUES ($1, $2, 'begun', $3, now() + make_interval(secs => $4))
-         ON CONFLICT (kind, key) DO UPDATE SET holder = EXCLUDED.holder, until = EXCLUDED.until WHERE money_keys.status = 'begun' AND money_keys.until < now() RETURNING 1`,
-        [kind, key, token, MONEY_MS / 1000],
+         ON CONFLICT (kind, key) DO UPDATE SET holder = EXCLUDED.holder, until = EXCLUDED.until, at = now()
+         WHERE money_keys.status = 'begun' AND money_keys.until < now() AND (split_part(money_keys.holder, '|', 1) = $5 OR money_keys.at < now() - make_interval(secs => $6)) RETURNING 1`,
+        [kind, key, token, moneyMs() / 1000, st.me, process.uptime()],
       );
       if (r.rows.length) return "mine";
       return (await client!.query<{ status: string }>("SELECT status FROM money_keys WHERE kind = $1 AND key = $2", [kind, key])).rows[0]?.status === "done" ? "done" : "busy";
     };
+    /** Asked after Postgres said done, which is said after the write: a state that gave it holds it by now. */
+    let now: Awaited<ReturnType<InState>> | null = null;
+    const holds = async (kind: "events" | "refs", key: string) => {
+      now ??= await state();
+      if (now[kind].has(key)) return true;
+      behind();
+      return false;
+    };
     const ev = event ? await take("event", event) : "mine";
-    let busy = ev === "busy";
+    let busy = ev === "busy" || (ev === "done" && !(await holds("events", event!)));
     // In one order, so two calls with the same lines never wait on each other.
     if (ev === "mine")
       for (const c of [...credits].sort((a, b) => (creditKey(a) < creditKey(b) ? -1 : 1))) {
-        const r = await take("credit", creditKey(c));
-        if (r === "done") given.add(creditKey(c));
-        else if (r === "busy") busy = true;
+        const k = creditKey(c);
+        const r = await take("credit", k);
+        if (r === "mine") mine.add(k);
+        else if (r === "done" && (await holds("refs", k))) given.add(k);
+        // An event is given whole or not at all. Plan months are each member's own: one that must wait stops no other.
+        else if (event) busy = true;
       }
     if (busy || ev === "done") {
+      mine.clear();
       await client.query("ROLLBACK");
       st.counts.money.lost++;
-      return answer(false, ev === "done" ? "duplicate" : "busy");
+      return answer(false, busy ? "busy" : "duplicate");
     }
+    evMine = !!event;
     await client.query("COMMIT");
     st.counts.money.won++;
+    if (evMine || mine.size) again();
     return answer(true);
   } catch (e) {
     broken = true;
     await client?.query("ROLLBACK").catch(() => {});
     down("money", e);
+    evMine = false;
+    mine.clear();
     return answer(false, "busy");
   } finally {
     client?.release(broken);
   }
 }
-/**
- * Once a process: what Postgres says was given and the state does not hold is forgotten. The state is the source of truth: after
- * an older copy is put back, Stripe's events sent again must count again.
- */
-async function reconcile(p: Pool, state: () => Promise<{ events: ReadonlySet<string>; refs: ReadonlySet<string> }>): Promise<void> {
-  if (st.reconciled) return;
+let behindSaid = 0;
+function behind() {
+  st.behind++;
+  if (Date.now() - behindSaid < 60_000) return;
+  behindSaid = Date.now();
+  console.error("db claims: money Postgres knows was given is not in the state (an older file put back, or two processes with files of their own). Nothing is given; after a restore, see docs/RESTORE-RUNBOOK.md, After any restore");
+}
+async function missing(state: InState): Promise<{ kind: string; key: string }[]> {
+  const rows = (await (await pool()).query<{ kind: string; key: string }>("SELECT kind, key FROM money_keys WHERE status = 'done'")).rows;
   const s = await state();
-  const rows = (await p.query<{ kind: string; key: string }>("SELECT kind, key FROM money_keys WHERE status = 'done'")).rows;
-  const gone = rows.filter((r) => (r.kind === "event" ? !s.events.has(r.key) : !s.refs.has(r.key)));
-  if (gone.length) {
-    await p.query(`DELETE FROM money_keys m USING unnest($1::text[], $2::text[]) AS g(kind, key) WHERE m.kind = g.kind AND m.key = g.key AND m.status = 'done'`, [gone.map((r) => r.kind), gone.map((r) => r.key)]);
-    const credits = gone.filter((r) => r.kind === "credit").length;
-    if (credits) console.error(`db claims: ${credits} credit line(s) Postgres knew are not in the state (an older copy put back?); they may be given again`);
-  }
-  st.reconciled = true;
+  return rows.filter((r) => !(r.kind === "event" ? s.events : s.refs).has(r.key));
+}
+/** What Postgres says was given and the state does not hold: counts, for an admin after a restore. */
+export async function moneyBehind(state: InState): Promise<{ events: number; credits: number }> {
+  const m = await missing(state);
+  return { events: m.filter((r) => r.kind === "event").length, credits: m.filter((r) => r.kind === "credit").length };
+}
+/**
+ * An admin's word, after an older file was put back on purpose: what the state does not hold may be given again. `n`: how many
+ * they were shown (moneyBehind, both together); another number and nothing changes. Never called by Merlin itself.
+ */
+export async function forgetMoney(n: unknown, state: InState): Promise<number> {
+  const m = await missing(state);
+  if (n !== m.length) throw new Error(`The count is ${m.length} now. Send that number.`);
+  if (m.length) await (await pool()).query(`DELETE FROM money_keys m USING unnest($1::text[], $2::text[]) AS g(kind, key) WHERE m.kind = g.kind AND m.key = g.key AND m.status = 'done'`, [m.map((r) => r.kind), m.map((r) => r.key)]);
+  console.log(`db claims: an admin had ${m.length} money key(s) forgotten that the state does not hold`);
+  return m.length;
 }
 
 /* ---------- one-time codes and states handed to another site and back ---------- */
@@ -255,7 +331,7 @@ export class Handoffs<T extends object> {
     this.mem.set(key, { v, exp: t + this.ttlMs });
     if (!claimsOn("codes")) return;
     try {
-      await (await pool()).query(`INSERT INTO handoffs (kind, key, value, expires) VALUES ($1, $2, $3::jsonb, now() + make_interval(secs => $4)) ON CONFLICT (kind, key) DO UPDATE SET value = EXCLUDED.value, used = NULL, expires = EXCLUDED.expires`, [this.kind, key, JSON.stringify(v), this.ttlMs / 1000]);
+      await (await pool()).query(`INSERT INTO handoffs (kind, key, value, expires) VALUES ($1, $2, $3::jsonb, now() + make_interval(secs => $4)) ON CONFLICT (kind, key) DO UPDATE SET value = EXCLUDED.value, expires = EXCLUDED.expires WHERE handoffs.used IS NULL`, [this.kind, key, JSON.stringify(v), this.ttlMs / 1000]);
     } catch (e) {
       down("codes", e);
     }
@@ -395,7 +471,7 @@ export function forgetClaims(): void {
   for (const h of st.held.values()) clearInterval(h.timer);
   st.held.clear();
   st.ready = null;
-  st.reconciled = false;
+  st.behind = 0;
   st.me = `test:${randomBytes(6).toString("hex")}`;
   Object.assign(st.counts, { money: zero(), codes: zero(), leases: zero() });
 }

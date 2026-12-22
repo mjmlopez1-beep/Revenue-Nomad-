@@ -181,10 +181,19 @@ variable and restarting. They need `DATABASE_URL` only, not the mirror, and have
 | `codes` | `once_keys`: a sign-in link, code or waiting browser used once, wrong codes counted together. `handoffs`: the connector's requests and codes, and Google's, Slack's and Approve and send's states, so a restart in the middle loses none | the state and this process's memory decide, as with this off: nobody is locked out |
 | `leases` | `leases`: one process looks for due work, and each job and the billing sweep runs in one, renewed while it runs, free 2 minutes after a process dies. `once_keys`: each note and each weekly email claimed before it goes | the work waits for the next look |
 
-A process that dies between a claim and the write leaves it `begun`: after 2 minutes the next delivery takes it over, and the
-state says whether the credits are in. While the JSON file is the source of truth, a process's first money claim forgets what
-Postgres knew and the state does not hold, so an event sent again after a restore counts again. That one rule goes when the
-ledger itself moves. Keys are hashes or Stripe's and Merlin's own ids; nothing that signs anyone in is kept.
+**No process removes or takes over a money claim another live process may still be on, and none forgets one that is done.**
+
+- A claim is renewed while its process works, and settled by what that process's own state holds; if Postgres is away then,
+  it is said again until it is heard. A process that stood still past its claim gives nothing.
+- A process that dies leaves its claim `begun`. Its own next start takes it up once it has run quiet for 2 minutes: only a
+  process that started after the claim was made may, because only the file of the one that died says whether the credits
+  are in. One that was running all along waits (Stripe hears 503).
+- `done`, and not in this state (an older file put back, or a second process with its own file): nothing is given, and
+  Stripe hears 503, never "handled". `claims.behind` counts it. After a restore an admin decides: `GET /api/admin/db-mirror`
+  shows `claims.missing`, and `POST { "op": "forget-money", "keys": N }` lets those be given again. Merlin never does it itself.
+
+Keys are hashes or Stripe's and Merlin's own ids; nothing that signs anyone in is kept. `scripts/test-db-money.mts` forces every
+order of steps and kills at each.
 `scripts/test-db-claims.mts` holds two processes with diverging states, and killed ones, to this.
 
 Still by one process alone: a move between plans under way, Undo's ten seconds, rate limits, jobs an admin starts by hand.
