@@ -320,8 +320,9 @@ export function Reach({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) 
     return () => search.stop();
   }, [search]);
   const data = res.status === "ok" ? res.data : null;
-  const names = data?.reach ?? pod.reach;
-  const cut = data && (names ? data.shown.people < data.total.people : data.shown.companies < data.total.companies);
+  const names = data?.reach ?? (pod.reach && pod.myNames === true);
+  const cutPeople = !!data && names && data.shown.people < data.total.people;
+  const cut = !!data && (cutPeople || data.shown.companies < data.total.companies);
   return (
     <section className="pd-sec">
       <form className="pd-search" onSubmit={(e) => (e.preventDefault(), void search.run({ q, role }))}>
@@ -329,10 +330,12 @@ export function Reach({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) 
           <span>Company</span>
           <input className="pd-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="A name or a website, like acme.com" />
         </label>
-        <label className="pd-field">
-          <span>Role or title</span>
-          <input className="pd-input" value={role} onChange={(e) => setRole(e.target.value)} placeholder="For example, CFO" />
-        </label>
+        {names ? (
+          <label className="pd-field">
+            <span>Role or title</span>
+            <input className="pd-input" value={role} onChange={(e) => setRole(e.target.value)} placeholder="For example, CFO" />
+          </label>
+        ) : null}
         <button type="submit" className="pd-btn primary">Search</button>
       </form>
       {!names ? (
@@ -347,7 +350,7 @@ export function Reach({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) 
       {data && data.companies.length ? (
         <p className="pd-muted">
           {cut
-            ? names
+            ? cutPeople
               ? `Showing ${data.shown.people} of ${count(data.total.people, "person", "people")}. Search a company or a role to see the rest.`
               : `Showing ${data.shown.companies} of ${count(data.total.companies, "company", "companies")}. Search a company to see the rest.`
             : data.showing === "search" ? "Every match." : "Your targets first."}
@@ -360,7 +363,7 @@ export function Reach({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) 
               <Logo t={c} />
               <h3 className="pd-h2">{c.name}</h3>
             </div>
-            {!data.reach ? <p className="pd-line">{`Your pod knows ${count(c.count, "person", "people")} here`}</p> : null}
+            {c.count ? <p className="pd-line">{c.people.length ? `Pod-mates who share a count know ${count(c.count, "person", "people")} here` : `Your pod knows ${count(c.count, "person", "people")} here`}</p> : null}
             <ul className="pd-list">
               {c.people.map((p, i) => {
                 const k = `${c.id}:${i}`;
@@ -755,7 +758,7 @@ export function MateNet({ pod, mate, go, run }: { pod: PodPageView; mate: string
       {err ? <Failed text={err} onRetry={() => void load()} /> : !data ? <p className="pd-wait">Loading</p> : (
         <>
           <h1 className="pd-h1">{`${data.first}'s companies that fit you`}</h1>
-          {data.sharing && data.reach ? <p className="pd-muted">{`Names show because ${data.first} turned on sharing.`}</p> : null}
+          {data.sharing && data.reach ? <p className="pd-muted">{`Names show because you and ${data.first} both said yes.`}</p> : null}
           <div className="pd-filters">
             <div className="pd-seg" role="group" aria-label="Which">
               <button type="button" aria-pressed={fits} className={fits ? "on" : ""} onClick={() => setFits(true)}>Fits me</button>
@@ -818,10 +821,16 @@ export function Share({ go, run }: { go: Go; run: Run }) {
         <>
           {d.pods.map((p) => (
             <section key={p.id} className="pd-card pd-switchrow">
-              <span className="pd-grow"><b>{shareCopy(d.reach).switchLabel}</b><span className="pd-muted">{p.name}</span></span>
-              <Switch on={p.share === true} label={`${shareCopy(d.reach).switchLabel}: ${p.name}`} onChange={(on) => again({ op: "share", pod: p.id, on })} />
+              <span className="pd-grow"><b>{shareCopy(false).switchLabel}</b><span className="pd-muted">{p.name}</span></span>
+              <Switch on={p.share === true} label={`${shareCopy(false).switchLabel}: ${p.name}`} onChange={(on) => again({ op: "share", pod: p.id, on })} />
             </section>
           ))}
+          {d.on ? d.pods.map((p) => (
+            <section key={`names:${p.id}`} className="pd-card pd-switchrow">
+              <span className="pd-grow"><b>{shareCopy(true).switchLabel}</b><span className="pd-muted">{p.name}</span></span>
+              <Switch on={p.names === true} label={`${shareCopy(true).switchLabel}: ${p.name}`} onChange={(on) => again({ op: "names", pod: p.id, on })} />
+            </section>
+          )) : null}
           <section className="pd-card">
             <Tag>Sources</Tag>
             <div className="pd-switchrow">

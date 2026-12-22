@@ -4,7 +4,7 @@ import "./data.css";
 import "../legal/brand";
 import { DataFlows } from "./DataFlows";
 import { sendOn } from "@/lib/send";
-import { podReachOn, podsOn } from "@/lib/pods/core";
+import { podsOn } from "@/lib/pods/core";
 import { policyNow } from "@/lib/policy/notice";
 
 /** Read per request, so Approve and send's switch (RN_SEND) set at run time is on the page. */
@@ -18,5 +18,5 @@ export const metadata: Metadata = {
 
 /** The public "Where your data goes" page, linked from the landing page's footer and Your credits. Same content as docs/data-flows.md. */
 export default async function Page() {
-  return <DataFlows send={sendOn()} next={(await policyNow()).live} pods={podsOn() ? (podReachOn() ? "names" : "counts") : null} />;
+  return <DataFlows send={sendOn()} next={(await policyNow()).live} pods={podsOn()} />;
 }

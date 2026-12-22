@@ -377,7 +377,7 @@ function Join({ id, link, go, run }: { id: string; link: string; go: Go; run: Ru
   useEffect(() => void getJoin(id, link).then(setJ, (e: Error) => setErr(e.message)), [id, link]);
   if (err) return <div className="pd-page pd-narrow"><Back onClick={() => go({ k: "list" })}>All pods</Back><h1 className="pd-h1">{err}</h1></div>;
   if (!j) return <div className="pd-page pd-wait" aria-busy="true">Opening the invite</div>;
-  const join = (share: boolean) => void run({ op: "join", pod: id, link, share }, () => go({ k: "pod", id, tab: "overview" }));
+  const join = (share: boolean) => void run({ op: "join", pod: id, link, share, ...(share && j.reach ? { names: true } : {}) }, () => go({ k: "pod", id, tab: "overview" }));
   // The words say what is true for the setting in force: names, or counts only.
   const say = shareCopy(j.reach);
   return (
@@ -495,7 +495,7 @@ function Overview({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
             <h2 className="pd-h2">{say.ask}</h2>
             <p className="pd-line pd-need-line">{say.line}</p>
             <div className="pd-acts">
-              <button type="button" className="pd-btn dark" onClick={() => void run({ op: "share", pod: pod.id, on: true })}>{say.yes}</button>
+              <button type="button" className="pd-btn dark" onClick={() => void run({ op: "share", pod: pod.id, on: true, ...(pod.reach ? { names: true } : {}) })}>{say.yes}</button>
               <button type="button" className="pd-btn ghost" onClick={() => void run({ op: "share", pod: pod.id, on: false })}>Not now</button>
             </div>
           </section>
@@ -506,6 +506,16 @@ function Overview({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
             {asks.length > 1 ? <p className="pd-line">{`${asks.length - 1} more ${plural(asks.length - 1, "ask waits", "asks wait")} after this one.`}</p> : null}
             <div className="pd-acts">
               <button type="button" className="pd-btn dark" onClick={() => openAsk(ask)}>{askBtn(ask)}</button>
+            </div>
+          </section>
+        ) : pod.reach && pod.myShare && pod.myNames === null ? (
+          <section className="pd-card pd-ov-card" data-card="names">
+            <Tag>Who you know</Tag>
+            <h2 className="pd-h2">{say.ask}</h2>
+            <p className="pd-line pd-need-line">{say.line}</p>
+            <div className="pd-acts">
+              <button type="button" className="pd-btn dark" onClick={() => void run({ op: "names", pod: pod.id, on: true })}>{say.yes}</button>
+              <button type="button" className="pd-btn ghost" onClick={() => void run({ op: "names", pod: pod.id, on: false })}>Not now</button>
             </div>
           </section>
         ) : (
@@ -650,7 +660,7 @@ function Settings({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
     // The invite screen holds the invite link and the pod's activity log too.
     ...(pod.isLeader ? [{ key: "invite", label: "Invite, link and activity", sub: `${pod.room > 0 ? `${count(pod.room, "spot", "spots")} left` : "The pod is full"} · ${pod.link ? "Your link is on" : "Your link is off"}`, on: () => go({ k: "invite", id: pod.id }) }] : []),
     ...(pod.isLeader ? [{ key: "rename", label: "Rename the pod", sub: pod.name, on: () => setRenaming(pod.name) }] : []),
-    { key: "sharing", label: pod.myShare ? "Stop sharing with this pod" : "Share who you know", sub: pod.myShare ? "Your pod sees who you know" : "Your pod sees nobody you know", on: () => void run({ op: "share", pod: pod.id, on: !pod.myShare }) },
+    { key: "sharing", label: pod.myShare ? "Stop sharing with this pod" : shareCopy(false).switchLabel, sub: !pod.myShare ? "Your pod sees nobody you know" : pod.reach && pod.myNames ? "Pod-mates who also said yes see who you know" : "Your pod sees a count. Never who.", on: () => void run({ op: "share", pod: pod.id, on: !pod.myShare }) },
     { key: "share", label: "What you share", sub: "Your sources and hidden people", on: () => go({ k: "share" }) },
     { key: "give", label: "Give and take", sub: "Intros made and asked", on: () => go({ k: "give", id: pod.id }) },
     { key: "map", label: "Network map", sub: "Who opens what", on: () => go({ k: "map", id: pod.id }) },

@@ -196,16 +196,22 @@ async function main() {
     check("a member with 3 emails this week gets it, and it takes no place under the 3 in 7 days", to.includes(mail(ID.NEW)) && JSON.stringify((await S()).grow.cap) === capWas);
     check("nothing more on the next looks, or after a day", (await looks(GO + 5 * MIN, GO + HOUR)) === 0 && (await run(GO + DAY)) === 0 && mails.length === sent);
     const m = mails[0];
-    check("the words", m.subject === "Merlin's privacy policy changes January 4" && ["Merlin will ask before its emails name people you know.", "Your pod counts your Google contacts only if you say yes.", "Merlin will also keep your browser's time zone, so emails come at the right hour.", "Read what's changing: https://post.example.com/privacy?v=1.8#changing"].every((x) => m.text.includes(x)) && m.html.includes("Read what&#39;s changing"), m.text);
+    check("the words", m.subject === "Merlin's privacy policy changes January 4" && ["Merlin will ask before its emails name people you know.", "Your pod sees who you know only if you say yes.", "Merlin will also keep your browser's time zone, so emails come at the right hour.", "Read what's changing: https://post.example.com/privacy?v=1.8#changing"].every((x) => m.text.includes(x)) && m.html.includes("Read what&#39;s changing"), m.text);
     {
-      // Version 1.8 says a pod never sees who, so no switch may show names in production. Names need a new version of the policy first.
+      // Names pass in pods only once the version that says so is in effect, whatever the switch says.
       const C = await import("../lib/pods/core.ts");
       const env = process.env as Record<string, string | undefined>;
-      const was = { p: env.RN_PODS, r: env.RN_POD_REACH, n: env.NODE_ENV };
-      Object.assign(env, { RN_PODS: "1", RN_POD_REACH: "1", NODE_ENV: "production" });
-      const names = C.podReachOn();
-      for (const [k, v] of [["RN_PODS", was.p], ["RN_POD_REACH", was.r], ["NODE_ENV", was.n]] as const) v === undefined ? delete env[k] : (env[k] = v);
-      check("the policy says a pod never sees who, and RN_POD_REACH can't make that untrue", P.POLICY.version === "1.8" && C.POD_SEES.includes("They never see who.") && !C.NAMES_IN_POLICY && !names, { names });
+      const was = { p: env.RN_PODS, r: env.RN_POD_REACH };
+      const grow = { policy: { v: P.POLICY.version, at: new Date(GO).toISOString(), to: {}, effective: "2027-01-04" } };
+      const names = (ms: number, g: Any = grow) => C.podReachOn(P.policyLive(g, ms));
+      Object.assign(env, { RN_PODS: "1", RN_POD_REACH: "1" });
+      const START = at("2027-01-04T05:00:00Z");
+      const on = [names(START - 1), names(START), names(START, {}), names(START, { policy: { ...grow.policy, v: "1.7" } })];
+      delete env.RN_POD_REACH;
+      const flagOff = names(START);
+      for (const [k, v] of [["RN_PODS", was.p], ["RN_POD_REACH", was.r]] as const) v === undefined ? delete env[k] : (env[k] = v);
+      check("names in pods: from the minute 1.8 is in effect, with RN_POD_REACH on, never before and never without members told", on.join() === "false,true,false,false" && !flagOff, { on, flagOff });
+      check("the policy says both yeses", P.POLICY.version === "1.8" && /Say yes to a count/.test(C.POD_SEES) && /Say a separate yes to names/.test(C.POD_SEES) && /never see an email address or phone number/.test(C.POD_SEES));
     }
     check("a notice: no stop link, no header for one, nothing to buy, invite or open but the policy", !m.headers["List-Unsubscribe"] && !/unsubscribe|stop these|upgrade|\bPro\b|invite|\$/i.test(m.text) && [...m.html.matchAll(/<a [^>]*href="([^"]+)"/g)].every((x) => x[1] === "https://post.example.com/privacy?v=1.8#changing" || x[1] === "https://post.example.com/"), [...m.html.matchAll(/href="([^"]+)"/g)].map((x) => x[1]));
     if (process.env.SHOTS) (mkdirSync(process.env.SHOTS, { recursive: true }), writeFileSync(path.join(process.env.SHOTS, "policy-notice.html"), m.html));

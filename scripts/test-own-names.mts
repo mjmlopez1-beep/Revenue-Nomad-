@@ -290,6 +290,9 @@ async function main() {
   /* ---------- 6 ---------- */
   console.log("\n6. Pods");
   {
+    // Names pass only once Privacy 1.8 is in effect.
+    const day = now;
+    now = Date.parse("2027-01-12T15:00:00Z");
     const X: P = { name: "Xia Sightmade", email: "xia@sight-mail.co", title: "CRO", co: "c_sight" };
     const Y: P = { name: "Yan Dealmade", email: "yan@deal-mail.co", title: "CFO", co: "c_deal" };
     const POD = "pod_ownnames";
@@ -298,7 +301,8 @@ async function main() {
       world((s) => {
         for (const c of seed.companies) s.unlocks[`${c.id}.identity`] = members.map((m) => m.id);
         const p = PC.newPod(POD, "Made up pod", ADA.id, null, "k", ago(5)) as unknown as Any;
-        p.members = [ADA, BEA].map((m) => ({ ...p.members[0], id: m.id, at: ago(5), share: true }));
+        p.members = [ADA, BEA].map((m) => ({ ...p.members[0], id: m.id, at: ago(5), share: true, names: true }));
+        s.grow.policy = structuredClone(POLICY_ON);
         s.pods = { list: [p], share: {} };
         s.paths[BEA.id] = file(X);
         f(s);
@@ -403,6 +407,7 @@ async function main() {
       s.paths[BEA.id] = file(as(ADA));
     });
     check("each in the other's file: told", C.pairsOf(s5.grow).length === 1);
+    now = day;
   }
 
   /* ---------- 7 and 8 ---------- */

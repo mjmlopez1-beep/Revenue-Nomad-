@@ -10,9 +10,11 @@
  *
  *   npx tsx scripts/test-cold-readers.mts
  */
+import "./after18.mts";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { FNS, makeWorld } from "./perf-world.mts";
+import { POLICY_ON } from "./policyOn.mts";
 
 let passed = 0;
 let failed = 0;
@@ -125,12 +127,13 @@ for (const [name, f] of readers) {
 {
   Object.assign(process.env, { RN_PODS: "1", RN_POD_REACH: "1" });
   const P = await import("../lib/pods");
+  await T.tableInternals.mutate((d) => void (((d as { grow?: { policy?: unknown } }).grow ??= {}).policy = structuredClone(POLICY_ON)));
   const mate = W.ACTIVE[1];
   const started = (await P.podAct(mate.token, { op: "start", name: "Made up pod" })) as { pod?: string };
   const pod = started.pod!;
   await P.podAct(mate.token, { op: "invite", pod, member: pub(W.ACTIVE[0].id) });
-  await P.podAct(tok, { op: "join", pod, share: true });
-  await P.podAct(mate.token, { op: "share", pod, on: true });
+  await P.podAct(tok, { op: "join", pod, share: true, names: true });
+  await P.podAct(mate.token, { op: "share", pod, on: true, names: true });
   const s0 = await T.loadState();
   const mateM = T.memberByToken(seed, mate.token, s0)!;
   const { contactsOf, contactsReady } = await import("../lib/paths");

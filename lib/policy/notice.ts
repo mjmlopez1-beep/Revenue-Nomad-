@@ -45,7 +45,7 @@ const kept = (x: string) => x.replace(/ (\S+)$/, "\u00a0$1");
 export function policyMail(base: string, day: string): { subject: string; text: string; html: string } {
   const subject = `Merlin's privacy policy changes ${dayWords(day)}`;
   const line = "Merlin will ask before its emails name people you know.";
-  const pods = "Your pod counts your Google contacts only if you say yes.";
+  const pods = "Your pod sees who you know only if you say yes.";
   const under = "Merlin will also keep your browser's time zone, so emails come at the right hour.";
   const cta = "Read what's changing";
   const url = `${base}/privacy?v=${POLICY.version}#changing`;

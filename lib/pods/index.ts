@@ -13,7 +13,8 @@
  *
  * Privacy (owner spec, Dec 2026). A pod-mate's contacts reach another pod-mate only while both said yes in that pod,
  * only from the sources the owner left on, never anyone they hid, never anyone who opted out, and never an email or a
- * phone. Names pass only with RN_POD_REACH; without it a pod sees counts. Names of people in California or outside the
+ * phone. Names, titles and how well someone is known pass only between two who both said the separate yes to names (namesFlow),
+ * with RN_POD_REACH on and Privacy 1.8 in effect; everyone else who said yes sees counts. Names of people in California or outside the
  * US stay hidden as they are everywhere else. A locked company stays described, never named: a pod-mate's path opens
  * nothing for anyone else. The rules are applied as each page is served, from the pod as it stands then.
  *
@@ -35,11 +36,12 @@ import { picFor, photoShows } from "../pictureCore";
 import type { Pic } from "../avatar";
 import type { ConversationRec, Icp } from "../tableTypes";
 import { STAGE_WORDS, entryAt } from "../pipeline";
+import { policyLive } from "../policy/core";
 import type { StoredConversation } from "../messageState";
 import {
   ARCHIVE_KEEP, CARDS_FULL, CARDS_MAX, LEVEL_RANK, LOCKED_COMPANY, NEED_FUNCTIONS, NEEDS_PICK, NOTE_MAX, PITCH_PICK, POD_FULL, POD_MAX, PODS_FULL, PODS_PER_MEMBER, REACH_MAX,
   SEEN_KEEP, STEP_MAX, STEPS_MAX, TALK_KEEP, TALK_MAX, TARGETS_PAGE,
-  archivedCards, cleanName, cleanText, closeLabel, columnLabel, columnOf, contactsFlow, coverageOf, describeCompany, giveTake, isBoardClose, isBoardColumn, isMember, joinedLine, leavePod, liveCards, migrateBoard,
+  archivedCards, cleanName, cleanText, closeLabel, columnLabel, columnOf, contactsFlow, coverageOf, describeCompany, giveTake, isBoardClose, isBoardColumn, isMember, joinedLine, leavePod, liveCards, migrateBoard, namesFlow,
   newPod, pathLabel, podNameOf, podReachOn, podsOf, podsOn, roomLeft, shareCopy, shareOf,
   isRateUnit, RATE_MAX, LINK_DAYS, NO_LINK, currentLink, expiredLine, invitedNow, keepLinks, linkCheck, linkExp, linkOff, logPush, removeFromPod,
   type PodLogEntry, type PitchRate, type BoardCard, type BoardClose, type BoardColumn, type BoardFilter, type PathLabel, type PodLevel, type PodPitch, type PodStore, type PodTalkMessage, type ShareSource, type StepStatus, type StoredPod,
@@ -55,6 +57,9 @@ export class PodDenied extends ActionError {}
 const DAY = 86_400_000;
 const newId = (p: string) => `${p}${randomBytes(9).toString("base64url")}`;
 type Graph = ReturnType<typeof T.graph>;
+
+/** May names pass between pod-mates now: the flag, and the policy that says so in effect. */
+export const namesOn = (s: State, nowMs: number): boolean => podReachOn(policyLive(s.grow, nowMs));
 
 /* ---------- the raw reach, per pod ---------- */
 
@@ -328,7 +333,10 @@ export interface PodPageView {
   linkUntil: string | null;
   /** Who joined, left, was removed or invited, and the links made and turned off, newest first. The leader's only: [] for anyone else. */
   log: { at: string; text: string }[];
+  /** The viewer's yes to a count, and their separate yes to names (null: not asked yet). */
   myShare: boolean | null;
+  myNames: boolean | null;
+  /** Names may pass in pods now, so the question is the one about names. */
   reach: boolean;
   /** Changes whenever the stored pod does: a poll that sends it back gets { same: true } while nothing changed. */
   stamp: string;
@@ -447,14 +455,19 @@ function levelsFor(x: Ctx, p: StoredPod, raw: RawPod): Map<string, Levels> {
   return out;
 }
 
-function lineFor(x: Ctx, level: PodLevel, mate: string | null, best: RawContact | null, reach: boolean): string {
+/** Whose people the viewer may read by name in this pod. */
+const namedBy = (x: Ctx, p: StoredPod) => {
+  const on = namesOn(x.s, x.nowMs);
+  return (mate: string) => namesFlow(p, x.me.id, mate, on);
+};
+function lineFor(x: Ctx, level: PodLevel, mate: string | null, best: RawContact | null, named: (mate: string) => boolean): string {
   if (!mate || level === "none") return "Fits your ideal client";
   const f = firstOf(x, mate);
   const you = mate === x.me.id;
   if (level === "inside") return you ? "You work there now" : `${f} works there now`;
   if (level === "worked") return you ? "You worked there" : `${f} worked there`;
   if (level === "knows") {
-    const t = reach && best?.title && best.title.split(/\s+/).length <= 4 ? best.title : null;
+    const t = named(mate) && best?.title && best.title.split(/\s+/).length <= 4 ? best.title : null;
     return t ? `${f} ${you ? "know" : "knows"} their ${t}` : `${f} ${you ? "know" : "knows"} someone there`;
   }
   return `${f} ${you ? "know" : "knows"} a fractional who worked there`;
@@ -464,8 +477,9 @@ function sortTies(x: Ctx, ties: Levels["ties"]) {
   return [...ties].sort((a, b) => LEVEL_RANK[a.level] - LEVEL_RANK[b.level] || b.n - a.n || (a.id === x.me.id ? -1 : b.id === x.me.id ? 1 : 0));
 }
 
-function targetsOf(x: Ctx, p: StoredPod, raw: RawPod, reach: boolean): { all: TargetView[]; withPath: number; levels: Map<string, Levels> } {
+function targetsOf(x: Ctx, p: StoredPod, raw: RawPod): { all: TargetView[]; withPath: number; levels: Map<string, Levels> } {
   const levels = levelsFor(x, p, raw);
+  const named = namedBy(x, p);
   const icp = p.icp;
   const blank = !icp || ![...(icp.industries ?? []), ...(icp.employees ?? []), ...(icp.revenue ?? []), ...(icp.countries ?? [])].length;
   const fits = (co: string) => blank || crystalFits(icp, T.fitFactsOf(x.g.companies.get(co), x.s));
@@ -484,7 +498,7 @@ function targetsOf(x: Ctx, p: StoredPod, raw: RawPod, reach: boolean): { all: Ta
       letter: l.co.letter,
       label: pathLabel(top.level),
       level: top.level,
-      line: lineFor(x, top.level, top.id, top.best, reach),
+      line: lineFor(x, top.level, top.id, top.best, named),
       ties: [...l.ties].sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)).map((t) => ({ mate: T.pubId(t.id), level: t.level, n: t.n })),
       together: l.ties.length,
       board: boardAt.get(co) ?? null,
@@ -514,7 +528,8 @@ function companyRef(x: Ctx, internal: string) {
   return f ? { id: f.id, name: f.name, locked: f.locked, letter: f.letter } : { id: T.pubId(internal), name: LOCKED_COMPANY, locked: true, letter: "?" };
 }
 
-function planViews(x: Ctx, p: StoredPod, levels: Map<string, Levels>, reach: boolean): PlanView[] {
+function planViews(x: Ctx, p: StoredPod, levels: Map<string, Levels>): PlanView[] {
+  const named = namedBy(x, p);
   const out: PlanView[] = [];
   for (const [co, pl] of Object.entries(p.plans)) {
     const l = levels.get(co);
@@ -526,7 +541,7 @@ function planViews(x: Ctx, p: StoredPod, levels: Map<string, Levels>, reach: boo
     };
     out.push({
       company: companyRef(x, co),
-      best: top ? lineFor(x, top.level, top.id, top.best, reach) : "No path yet",
+      best: top ? lineFor(x, top.level, top.id, top.best, named) : "No path yet",
       steps: pl.steps.map((st, i) => ({ id: st.id, n: i + 1, text: st.text, owner: T.pubId(st.owner), ownerName: firstOf(x, st.owner), status: st.status })),
       done: pl.steps.filter((st) => st.status === "done").length,
       brings: p.members.filter((m) => x.idx.byId.has(m.id)).map((m) => ({ mate: T.pubId(m.id), fn: fnOf(m.id), level: ties.find((t) => t.id === m.id)?.level ?? "none" })),
@@ -544,7 +559,7 @@ export async function podsList(token: string | null) {
   return {
     max: POD_MAX,
     perMember: PODS_PER_MEMBER,
-    reach: podReachOn(),
+    reach: namesOn(x.s, x.nowMs),
     defaultName: podNameOf(icp),
     pods: mine.map((p) => {
       const mates = mateViews(x, p);
@@ -588,7 +603,7 @@ export async function joinPreview(token: string | null, id: unknown, link: unkno
     if (c === "unknown") throw new PodDenied(NO_LINK);
     if (c === "expired") throw new PodDenied(expiredLine(firstOf(x, p.leader)));
   }
-  return { id: p.id, name: p.name, leader: firstOf(x, p.leader), size: p.members.length, max: POD_MAX, already: isMember(p, x.me.id), reach: podReachOn() };
+  return { id: p.id, name: p.name, leader: firstOf(x, p.leader), size: p.members.length, max: POD_MAX, already: isMember(p, x.me.id), reach: namesOn(x.s, x.nowMs) };
 }
 
 /**
@@ -648,7 +663,7 @@ function logText(x: Ctx, e: PodLogEntry): string {
 }
 
 /** Changes with every change to the stored pod (and the names setting). */
-const stampOf = (p: StoredPod) => createHash("sha256").update(`${podReachOn() ? 1 : 0}|${JSON.stringify(p)}`).digest("base64url").slice(0, 16);
+const stampOf = (x: Ctx, p: StoredPod) => createHash("sha256").update(`${namesOn(x.s, x.nowMs) ? 1 : 0}|${JSON.stringify(p)}`).digest("base64url").slice(0, 16);
 
 export interface PodViewOpts {
   /** How many targets to list (TARGETS_PAGE at least). Totals never depend on it. */
@@ -662,7 +677,7 @@ export interface PodViewOpts {
 export async function podPoll(token: string | null, id: unknown, since: unknown, opts: PodViewOpts = {}): Promise<{ same: true } | { pod: PodPageView }> {
   if (since) {
     const x = await ctxOf(token);
-    if (stampOf(myPod(x, id)) === String(since)) return { same: true };
+    if (stampOf(x, myPod(x, id)) === String(since)) return { same: true };
   }
   return { pod: await podView(token, id, opts) };
 }
@@ -692,9 +707,9 @@ function cardView(x: Ctx, p: StoredPod, c: BoardCard): CardView {
 export async function podView(token: string | null, id: unknown, opts: PodViewOpts = {}): Promise<PodPageView> {
   const x = await ctxOf(token);
   const p = myPod(x, id);
-  const reach = podReachOn();
+  const reach = namesOn(x.s, x.nowMs);
   const raw = await rawFor(x.seed, x.s, p, x.nowMs);
-  const { all, withPath, levels } = targetsOf(x, p, raw, reach);
+  const { all, withPath, levels } = targetsOf(x, p, raw);
   const members = mateViews(x, p);
   // For you: what is asked of the viewer and theirs, with status.
   const forYou: PodPageView["forYou"] = [];
@@ -780,8 +795,9 @@ export async function podView(token: string | null, id: unknown, opts: PodViewOp
     linkUntil: p.leader === x.me.id ? currentLink(p, x.nowMs)?.exp ?? null : null,
     log: p.leader === x.me.id ? (p.log ?? []).slice(-50).reverse().map((e) => ({ at: e.at, text: logText(x, e) })) : [],
     myShare: p.members.find((m) => m.id === x.me.id)?.share ?? null,
+    myNames: p.members.find((m) => m.id === x.me.id)?.names ?? null,
     reach,
-    stamp: stampOf(p),
+    stamp: stampOf(x, p),
     members,
     invited: p.leader === x.me.id ? p.invites.map((i) => ({ id: T.pubId(i.to), name: T.memberNameById(x.seed, x.s, i.to, x.me.id) })) : [],
     forYou: forYou.slice(0, 8),
@@ -800,7 +816,7 @@ export async function podView(token: string | null, id: unknown, opts: PodViewOp
       together2,
     },
     board,
-    plans: planViews(x, p, levels, reach),
+    plans: planViews(x, p, levels),
     talk,
     pitches,
     needFns,
@@ -834,7 +850,7 @@ export async function podSeen(token: string | null, id: unknown): Promise<{ mess
   const x = await ctxOf(token);
   const p0 = myPod(x, id);
   const raw = await rawFor(x.seed, x.s, p0, x.nowMs);
-  const { all, withPath } = targetsOf(x, p0, raw, podReachOn());
+  const { all, withPath } = targetsOf(x, p0, raw);
   const meId = T.pubId(x.me.id);
   const ids = all.slice(0, withPath).filter((t) => !t.ties.some((y) => y.mate === meId)).map((t) => t.id);
   await T.mutate((s) => {
@@ -862,8 +878,9 @@ export interface ReachCompany {
   name: string;
   locked: boolean;
   letter: string;
+  /** From the pod-mates who share names with the viewer. */
   people: ReachPerson[];
-  /** With names off (RN_POD_REACH): how many people the pod knows here. */
+  /** How many people the pod-mates who share a count with the viewer know here, apart from `people`. */
   count: number;
 }
 
@@ -885,16 +902,18 @@ export interface ReachResult {
   reach: boolean;
   companies: ReachCompany[];
   showing: "search" | "targets";
-  /** Everything that matched, before the list was cut to REACH_MAX people. */
+  /** Everything that matched, before the list was cut to REACH_MAX people. `people`: those named. */
   total: { companies: number; people: number };
   shown: { companies: number; people: number };
 }
 export async function reachView(token: string | null, id: unknown, q: unknown, role: unknown): Promise<ReachResult> {
   const x = await ctxOf(token);
   const p = myPod(x, id);
-  const reach = podReachOn();
+  const named = namedBy(x, p);
   const raw = await rawFor(x.seed, x.s, p, x.nowMs);
   const priv = T.privateMemberKeys(x.seed, x.s);
+  // The viewer reads some pod-mate by name. Everyone else who said yes is a count.
+  const reach = p.members.some((m) => m.id !== x.me.id && named(m.id));
   const qs = String(q ?? "").trim().slice(0, 120);
   const rs = norm(String(role ?? "").slice(0, 80));
   const searching = !!qs || !!rs;
@@ -902,6 +921,8 @@ export async function reachView(token: string | null, id: unknown, q: unknown, r
   const icp: Icp | null = T.idealFor(x.seed, x.s, x.me.id).icp;
   const pipe = new Set((x.s.pipeline?.[x.me.id]?.entries ?? []).map((d) => d.companyId));
   const by = new Map<string, Map<string, ReachPerson & { rank: number }>>();
+  // Counted apart, so nobody named here is ever told to be one of the people counted.
+  const counted = new Map<string, Set<string>>();
   for (const pm of p.members) {
     if (pm.id === x.me.id) continue;
     const r = raw.mates.get(pm.id);
@@ -912,6 +933,14 @@ export async function reachView(token: string | null, id: unknown, q: unknown, r
       const f = coFacts(x, co);
       if (!f) continue;
       if (searching ? !companyMatches(x, co, qs, f.locked) : !(pipe.has(co) || crystalFits(icp, T.fitFactsOf(x.g.companies.get(co), x.s)))) continue;
+      if (!named(pm.id)) {
+        // A count says nothing about titles, so a search by title never finds one.
+        if (rs) continue;
+        const n = counted.get(co) ?? new Set<string>();
+        for (const c of v) n.add(c.nameKey ?? c.key);
+        counted.set(co, n);
+        continue;
+      }
       const people = by.get(co) ?? new Map();
       by.set(co, people);
       for (const c of v) {
@@ -933,20 +962,20 @@ export async function reachView(token: string | null, id: unknown, q: unknown, r
     }
   }
   const out: ReachCompany[] = [];
-  for (const [co, people] of by) {
+  for (const co of new Set([...by.keys(), ...counted.keys()])) {
     const f = coFacts(x, co)!;
-    const list = [...people.values()].sort((a, b) => a.rank - b.rank || a.title.localeCompare(b.title));
+    const list = [...(by.get(co)?.values() ?? [])].sort((a, b) => a.rank - b.rank || a.title.localeCompare(b.title));
     out.push({
       id: f.id,
       name: f.name,
       locked: f.locked,
       letter: f.letter,
-      count: list.length,
-      // Names pass only with RN_POD_REACH; with it off, a count.
-      people: reach ? list.map(({ rank: _r, ...pp }) => ({ ...pp, knowers: pp.knowers.sort((a, b) => a.first.localeCompare(b.first)) })) : [],
+      count: counted.get(co)?.size ?? 0,
+      people: list.map(({ rank: _r, ...pp }) => ({ ...pp, knowers: pp.knowers.sort((a, b) => a.first.localeCompare(b.first)) })),
     });
   }
-  out.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  const size = (c: ReachCompany) => c.people.length + c.count;
+  out.sort((a, b) => size(b) - size(a) || a.name.localeCompare(b.name));
   // Up to 50 people in all.
   let left = REACH_MAX;
   const capped: ReachCompany[] = [];
@@ -954,16 +983,15 @@ export async function reachView(token: string | null, id: unknown, q: unknown, r
   for (const c of out) {
     if (left <= 0) break;
     const people = c.people.slice(0, left);
-    const took = reach ? people.length : Math.min(c.count, left);
-    left -= took;
-    shownPeople += took;
+    left -= Math.min(left, people.length + c.count);
+    shownPeople += people.length;
     capped.push({ ...c, people });
   }
   return {
     reach,
     companies: capped,
     showing: searching ? "search" : "targets",
-    total: { companies: out.length, people: out.reduce((n, c) => n + c.count, 0) },
+    total: { companies: out.length, people: out.reduce((n, c) => n + c.people.length, 0) },
     shown: { companies: capped.length, people: shownPeople },
   };
 }
@@ -984,7 +1012,7 @@ export async function mateView(token: string | null, id: unknown, matePub: unkno
   const p = myPod(x, id);
   const mate = p.members.find((m) => T.pubId(m.id) === String(matePub ?? ""))?.id;
   if (!mate || mate === x.me.id) throw new ActionError("That pod-mate isn't in this pod anymore.");
-  const reach = podReachOn();
+  const reach = namesFlow(p, x.me.id, mate, namesOn(x.s, x.nowMs));
   const raw = await rawFor(x.seed, x.s, p, x.nowMs);
   const r = raw.mates.get(mate);
   const priv = T.privateMemberKeys(x.seed, x.s);
@@ -1024,7 +1052,7 @@ export async function mateView(token: string | null, id: unknown, matePub: unkno
       if (!f) continue;
       const fns = fnsAt(co);
       const fits = fitOf(co);
-      // Names off: one row a company, a count and nothing about who or how (no name, no title, no tie, no key to ask with).
+      // A count: one row a company, a count and nothing about who or how (no name, no title, no tie, no key to ask with).
       if (!reach) {
         const n = v.length;
         rows.push({ company: { id: f.id, name: f.name, locked: f.locked, letter: f.letter }, industry: f.industry, fns, tie: { kind: "person", title: `${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"}`, label: null, line: `${first} knows ${n === 1 ? "someone" : "people"} there` }, why: whyOf(co, fns, fits), key: null, fits });
@@ -1058,7 +1086,7 @@ export async function shareView(token: string | null) {
   const priv = T.privateMemberKeys(x.seed, x.s);
   let google = 0;
   let file = 0;
-  const reach = podReachOn();
+  const on = namesOn(x.s, x.nowMs);
   interface Person { key: string; keys: string[]; name: string; title: string; company: string; src: ShareSource[]; co: string; coSay: string }
   const personOf = (c: (typeof contacts)[number]): Person | null => {
     if (!c.companyId) return null;
@@ -1078,16 +1106,20 @@ export async function shareView(token: string | null) {
   const people = contacts.map(personOf).filter((p): p is Person => !!p);
   const hidden = new Set(sh.hidden);
   const isHidden = (p: Person) => p.keys.some((k) => hidden.has(k));
-  const pods = podsOf(x.s.pods, x.me.id).map((p) => ({ id: p.id, name: p.name, share: p.members.find((m) => m.id === x.me.id)?.share ?? null }));
+  const pods = podsOf(x.s.pods, x.me.id).map((p) => ({ id: p.id, name: p.name, share: p.members.find((m) => m.id === x.me.id)?.share ?? null, names: p.members.find((m) => m.id === x.me.id)?.names ?? null }));
   const strip = ({ keys: _keys, src: _src, co: _co, coSay: _say, ...p }: Person) => p;
   // The preview is what leaves: nothing while the member shares with no pod, only the sources left on, nobody hidden.
   const sharing = pods.some((p) => p.share === true);
+  const reach = on && pods.some((p) => p.share === true && p.names === true);
   const leaves = sharing ? (sh.google ? people : (files ?? []).map(personOf).filter((p): p is Person => !!p)).filter((p) => !isHidden(p) && p.src.some((k) => sh[k])) : [];
-  // Names off: a pod-mate sees a count at a company, so the preview is counts.
+  // On a yes to a count alone a pod-mate sees a count at a company, so the preview is counts.
   const byCo = new Map<string, { company: string; n: number }>();
   for (const p of leaves) byCo.set(p.co, { company: p.coSay, n: (byCo.get(p.co)?.n ?? 0) + 1 });
   const previewCounts = [...byCo.values()].sort((a, b) => b.n - a.n || a.company.localeCompare(b.company)).slice(0, 3);
   return {
+    /** Names may pass in pods now: the switch for them shows. */
+    on,
+    /** The preview is people: names are on in at least one pod. */
     reach,
     sharing,
     google: sh.google,
@@ -1123,12 +1155,13 @@ export type PodOp =
   | { op: "start"; name?: unknown }
   | { op: "invite"; pod: unknown; member: unknown }
   | { op: "uninvite"; pod: unknown; member: unknown }
-  | { op: "join"; pod: unknown; link?: unknown; share: unknown }
+  | { op: "join"; pod: unknown; link?: unknown; share: unknown; names?: unknown }
   | { op: "decline"; pod: unknown }
   | { op: "leave"; pod: unknown }
   | { op: "remove"; pod: unknown; member: unknown }
   | { op: "rename"; pod: unknown; name: unknown }
-  | { op: "share"; pod: unknown; on: unknown }
+  | { op: "share"; pod: unknown; on: unknown; names?: unknown }
+  | { op: "names"; pod: unknown; on: unknown }
   | { op: "source"; source: unknown; on: unknown }
   | { op: "hide"; key: unknown; on: unknown }
   | { op: "ask"; pod: unknown; mate: unknown; key: unknown; company: unknown }
@@ -1177,7 +1210,7 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
   // the write, never worked out inside it.
   type People = ReturnType<typeof contactsOf>["contacts"];
   let warmed: { to: string; all: People; files: People } | null = null;
-  if (a.op === "hide" || (a.op === "ask" && podReachOn())) {
+  if (a.op === "hide" || a.op === "ask") {
     const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
     const me0 = memberByToken(seed0, token, s0);
     const p0 = me0 && a.op === "ask" ? podById(s0, a.pod) : undefined;
@@ -1204,6 +1237,9 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
     const lead = (p: StoredPod) => {
       if (p.leader !== me.id) throw new ActionError(`Only ${first(p.leader)} can do that. ${first(p.leader)} leads this pod.`);
     };
+    const on = namesOn(s, nowMs);
+    /** A yes to the question about names: kept only while names may pass, and never read from a yes to a count. */
+    const answered = (q: { share?: unknown; on?: unknown; names?: unknown }): { names?: boolean } => (on && q.names === true && (q.share ?? q.on) === true ? { names: true } : {});
     const who = (id: string | undefined) => (!id ? "A pod-mate" : id === me.id ? "You" : first(id));
     /** The stage the member acted on, when their screen said one (an old screen may still say Targets, Active or In). */
     const seen = (v: unknown): BoardColumn | null => (typeof v === "string" && v ? columnOf({ column: v }) : null);
@@ -1266,7 +1302,7 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         if (podsOf(st, me.id).length >= PODS_PER_MEMBER) throw new ActionError(PODS_FULL);
         p.invites = p.invites.filter((i) => i.to !== me.id);
         if (p.members.length + p.invites.length >= POD_MAX) throw new ActionError(POD_FULL);
-        p.members.push({ id: me.id, at: now, share: a.share === true ? true : a.share === false ? false : null });
+        p.members.push({ id: me.id, at: now, share: a.share === true ? true : a.share === false ? false : null, ...answered(a) });
         p.events.push({ kind: "joined", who: me.id, at: now });
         if (invited) {
           if (p.removed) delete p.removed[me.id];
@@ -1339,9 +1375,21 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         const p = mine(a.pod);
         const m = p.members.find((x) => x.id === me.id)!;
         m.share = a.on === true;
+        // No to the pod is no to names too: a later yes to a count never brings them back.
+        if (!m.share) delete m.names;
+        Object.assign(m, answered(a));
         p.version++;
-        const say = shareCopy(podReachOn());
-        return { message: m.share ? say.saidYes : say.saidNo, pod: p.id };
+        return { message: m.share ? shareCopy(m.names === true && on).saidYes : shareCopy(false).saidNo, pod: p.id };
+      }
+      case "names": {
+        const p = mine(a.pod);
+        const m = p.members.find((x) => x.id === me.id)!;
+        if (a.on === true && !on) throw new ActionError("Names can't show in pods yet.");
+        m.names = a.on === true;
+        if (m.names) m.share = true;
+        p.version++;
+        // Not now, or off: a yes to a count stays as it was.
+        return { message: m.names ? shareCopy(true).saidYes : m.share ? shareCopy(true).saidNo : shareCopy(false).saidNo, pod: p.id };
       }
       case "source": {
         const k = a.source === "google" ? "google" : a.source === "file" ? "file" : null;
@@ -1366,11 +1414,12 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         return { message: a.on === false ? "Shown to your pods again." : "Hidden from your pods." };
       }
       case "ask": {
-        if (!podReachOn()) throw new ActionError("Intro asks open when names show in pods.");
+        if (!on) throw new ActionError("Intro asks open when names show in pods.");
         const p = mine(a.pod);
         const to = memberOfPub(p, a.mate);
         if (!to || to === me.id) throw new ActionError("That pod-mate isn't in this pod.");
         if (!contactsFlow(p, me.id, to)) throw new ActionError(`${first(to)} isn't sharing who they know with you.`);
+        if (!namesFlow(p, me.id, to, on)) throw new ActionError(`${first(to)} shares a count with you, never who.`);
         const co = companyOf(g, a.company);
         const key = String(a.key ?? "").slice(0, 200);
         const sh = shareOf(st, to);
@@ -1677,8 +1726,4 @@ export function podThreads(seed: Seed, s: State, me: Member): ConversationRec[] 
     });
   }
   return out;
-}
-/** The intro-ask line for a pod conversation: "Intro ask from your pod: CFO at Oakfield Cloud". */
-export function podAskLine(c: StoredConversation, company: string): string {
-  return `Intro ask from your pod: ${c.podAsk?.title || "Someone"} at ${company}`;
 }

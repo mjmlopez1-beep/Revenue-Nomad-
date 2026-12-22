@@ -31,7 +31,7 @@ const noStore = { "cache-control": "no-store" };
 const SIGNED_OUT = "You're signed out. Sign in again.";
 const fail = (error: string, status = 400) => NextResponse.json({ error }, { status, headers: noStore });
 const ok = (v: unknown) => NextResponse.json(v, { headers: noStore });
-const OPS = new Set(["start", "invite", "uninvite", "join", "decline", "leave", "remove", "rename", "share", "source", "hide", "ask", "answer", "need", "card", "move", "archive", "help", "filter", "hideCard", "plan", "step", "stepStatus", "pitch", "rate", "shareDeal", "talk", "unsend", "read", "newLink", "linkOff", "seen"]);
+const OPS = new Set(["start", "invite", "uninvite", "join", "decline", "leave", "remove", "rename", "share", "names", "source", "hide", "ask", "answer", "need", "card", "move", "archive", "help", "filter", "hideCard", "plan", "step", "stepStatus", "pitch", "rate", "shareDeal", "talk", "unsend", "read", "newLink", "linkOff", "seen"]);
 
 const caught = (e: unknown) => {
   // Not in that pod (never, left or removed), or a link that doesn't let them in: 403, the same words whether the pod exists or not.

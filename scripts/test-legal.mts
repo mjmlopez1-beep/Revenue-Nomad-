@@ -174,11 +174,11 @@ async function main() {
   );
   // Pods (owner, Dec 22, 2026): Privacy 1.8 says what a pod sees everywhere it said nothing was shown to another member.
   check(
-    "pods: what changes, how Merlin uses it, what it never does, transfers and what other members see all say counts, never who; no absolute is left",
+    "pods: what changes, how Merlin uses it, what it never does, transfers and what other members see all say a count or, with a separate yes, names; no absolute is left",
     nt.includes(`Pods. ${POD_SEES}`) &&
       nt.split(POD_SEES).length === 4 &&
-      ["We never show another member who you know, your pipeline or your writing voice.", "Show other members who you know. A pod you said yes to sees counts, and nobody else sees even those.", "apart from the counts of a pod you said yes to", "And if you say yes to a pod, pod-mates who also said yes see counts that include your Google data, never who.", "A pod you said yes to sees counts, never who."].every((x) => nt.includes(x)) &&
-      !["We never show your Google data, your connections file", "Show it to other members", "never shows your Google data, your network"].some((x) => nt.includes(x)),
+      ["We never show another member who you know, your pipeline or your writing voice. The one exception is a pod you said yes to: its members see a count or, if you said yes to that too, names.", "Show other members who you know, except in a pod you said yes to: a count or, with a separate yes, names, titles and companies. Never an email address or phone number, and never anyone outside that pod.", "apart from what a pod you said yes to sees", "With a separate yes, pod-mates who said it too see the names, titles and companies of people in your Google data, and how well you know them, never an email address or phone number.", "A pod sees who you know only if you say yes."].every((x) => nt.includes(x)) &&
+      !["We never show your Google data, your connections file", "Show it to other members", "never shows your Google data, your network", "They never see who"].some((x) => nt.includes(x)),
     nt.split(POD_SEES).length,
   );
   check("a member's own assistant and their own alerts: what leaves is said in full", ["Merlin answers with the companies you know people at, how many people and how many of them decide, how warm each is, how often you met, when you were last in touch and when you next meet, and past clients your calendar suggests.", "And a number alone, such as how many ways in you have at a company, can be in the alerts and workflows you send to your own email or Slack.", "Merlin also tells you when someone you know has a new job."].every((x) => nt.includes(x)));
@@ -186,7 +186,7 @@ async function main() {
   {
     const kit = src("docs/google-verification.md");
     const answers = [...kit.matchAll(/^### (?:All four permissions|calendar\.\S+|contacts\.\S+)\n\n((?:>.*\n)+)/gm)].map((m) => m[1].replace(/^> ?/gm, "").trim());
-    check("the Google submission: five answers of 1,000 characters or fewer, none claiming that nothing is shown to other members", answers.length === 5 && answers.every((x) => x.length <= 1000) && !/never (shown )?to other members|Nothing is shared with other members/.test(answers.join(" ")) && answers.filter((x) => /never who/.test(x)).length === 4, answers.map((x) => x.length));
+    check("the Google submission: five answers of 1,000 characters or fewer, none claiming that nothing is shown to other members", answers.length === 5 && answers.every((x) => x.length <= 1000) && !/never (shown )?to other members|Nothing is shared with other members/.test(answers.join(" ")) && !/never who/i.test(kit) && answers.filter((x) => /separate yes/.test(x) && /names, titles/.test(x) && /how well/.test(x)).length === 4, answers.map((x) => x.length));
   }
   check("not for under 18", pt.includes("not for anyone under 18"));
   check(SUPPORT ? `the support address (${SUPPORT}) from RN_SUPPORT_EMAIL` : "no support address set: it says revenuenomad.com", SUPPORT ? pb.includes(`mailto:${SUPPORT}`) : pt.includes("Write to us from revenuenomad.com"));

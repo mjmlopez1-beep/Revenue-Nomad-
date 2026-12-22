@@ -4,7 +4,7 @@
  * each part off. Public, no account needed. The same content, with notes for the owner, is in
  * docs/data-flows.md: keep the two in step. Phone first. Its styles are imported by page.tsx.
  */
-import { POD_SEES } from "@/lib/pods/core";
+import { POD_COUNTS, POD_SEES } from "@/lib/pods/core";
 import { GRANOLA } from "@/lib/externalSteps";
 import { Brand } from "../ui/shared";
 import { DISCLOSURE_LONG, disclosureText, signedDisclosureText } from "@/lib/close/types";
@@ -93,9 +93,9 @@ const SEND_GETS =
 const SEND_WHY = " And to send the notes that member approves, from their own Gmail. Merlin sends only what the member approves.";
 const servicesFor = (send: boolean) => (send ? SERVICES.map((x) => (x.who === "Google" ? { ...x, gets: x.gets + SEND_GETS, why: x.why + SEND_WHY } : x)) : SERVICES);
 
-export function DataFlows({ send = false, next = false, pods = null }: { /** Approve and send is on (lib/send sendOn). */ send?: boolean; /** Privacy 1.8 is in effect (lib/policy). */ next?: boolean; /** Pods are on (lib/pods/core.ts): what a pod-mate may see. */ pods?: "counts" | "names" | null } = {}) {
+export function DataFlows({ send = false, next = false, pods = false }: { /** Approve and send is on (lib/send sendOn). */ send?: boolean; /** Privacy 1.8 is in effect (lib/policy). */ next?: boolean; /** Pods are on (lib/pods/core.ts). */ pods?: boolean } = {}) {
   /** The one way another member sees anything of who a member knows. */
-  const inPod = pods ? ` The one exception is pods. ${pods === "names" ? "If you say yes to a pod, pod-mates who also said yes see a name, title and company, never an email address or phone number." : POD_SEES}` : "";
+  const inPod = pods ? ` The one exception is pods. ${next ? POD_SEES : POD_COUNTS}` : "";
   return (
     <div className="cl">
       <header className="cl-top">
