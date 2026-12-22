@@ -262,7 +262,7 @@ for (const width of [390, 1280]) {
       check(`${plan} ${tag}: the drawer's details arrive`, /Your ways in/.test(dtext) && /Hiring history/.test(dtext) && /Who decides/.test(dtext) && (await page.locator("[data-hire-drawer] .hn2-bonerows").count()) === 0);
       check(`${plan} ${tag}: the drawer never names LinkedIn`, !/linkedin/i.test(dtext));
       const btns = await page.locator("[data-hire-drawer] .hn2-d-acts button").allInnerTexts();
-      check(`${plan} ${tag}: the drawer's buttons`, wire?.co.locked ? JSON.stringify(btns) === JSON.stringify(["Open company", "Refer a peer"]) : JSON.stringify(btns) === JSON.stringify(["Draft outreach", "Open company", "Refer a peer"]), btns);
+      check(`${plan} ${tag}: the drawer's buttons`, wire?.co.locked ? JSON.stringify(btns) === JSON.stringify(["Open company", "Refer a peer"]) : /^(Draft outreach|(Write to|Ask|Message) \S+)$/.test(btns[0] ?? "") && (plan !== "trial" || btns[0] === "Draft outreach") && JSON.stringify(btns.slice(1)) === JSON.stringify(["Open company", "Refer a peer"]), btns); // the first is the company's one next step, by name where the member sees it (owner audit, Dec 22, 2026)
       await noBanned(page, `${plan} ${tag} drawer`);
       await shot(page, `03-drawer-${plan}-${tag}`);
       if (plan === "pro" && width < 600) {
@@ -374,7 +374,7 @@ for (const width of [390, 1280]) {
       await page.fill("[data-hire-search]", "labs");
       await page.waitForSelector("[data-hire-error]", { timeout: 30_000 }).catch(() => {});
       const err = await page.locator("[data-hire-error]").innerText().catch(() => "");
-      check(`pro ${tag}: the error card names the page and offers Try again`, /Hiring now did not load/.test(err) && /Try again/.test(err), err);
+      check(`pro ${tag}: the error card names the page and offers Try again`, /Open roles did not load/.test(err) && /Try again/.test(err), err);
       await noBanned(page, `pro ${tag} error`);
       await shot(page, `08-error-${tag}`);
       await page.unrouteAll({ behavior: "ignoreErrors" });
