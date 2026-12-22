@@ -10,10 +10,21 @@ permissions:
 
 # The repository is public: no secret is used here, and none is needed. The private seed and its
 # key are never in CI; the suites that talk to a server run on a made-up seed (scripts/test-ci.sh).
+env:
+  # How many jobs share the suites. The same number as the matrix below (scripts/test-ci-shards.mjs checks it).
+  CI_JOBS: "4"
+
 jobs:
-  test:
+  # Every suite of scripts/test-all.sh, each in exactly one of these jobs, dealt out by the time each takes
+  # (scripts/ci-shards.mjs). The job "test" below is the one result.
+  suites:
+    name: suites (${{ matrix.job }} of 4)
     runs-on: ubuntu-latest
-    timeout-minutes: 110
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [1, 2, 3, 4]
     env:
       NEXT_TELEMETRY_DISABLED: "1"
       # The db-mirror suite (scripts/test-db-mirror.mts) makes and drops a database of its own on this service.
@@ -38,7 +49,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit --no-fund
+      # Once: the first job's failure fails "test".
       - name: Type check
+        if: matrix.job == 1
         run: npx tsc --noEmit -p .
       - name: Build
         run: npm run build
@@ -47,23 +60,54 @@ jobs:
         run: |
           npm i -g --no-audit --no-fund playwright@1.63.0
           playwright install --with-deps chromium
-      # Every suite of scripts/test-all.sh, on a made-up seed. The job summary lists suites and
+      # This job's suites of scripts/test-all.sh, on a made-up seed. The job summary lists suites and
       # checks passed, failed and skipped (with why), and each suite's time. This pass turns Ultra and
       # the proposal builder on (RN_ULTRA, RN_PROPOSALS), so everything built for them is checked; the
       # job "test (production defaults)" checks the flags production runs with.
       - name: Suites
         env:
           TYPES_CHECKED: "1"
+          SHARD: ${{ matrix.job }}/${{ env.CI_JOBS }}
           CI_OUT: ${{ runner.temp }}/ci-out
         run: bash scripts/test-ci.sh
       - name: Upload the logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: test-logs
+          name: test-logs-${{ matrix.job }}
           path: ${{ runner.temp }}/ci-out
           if-no-files-found: warn
           retention-days: 14
+      - name: This job's results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: suite-results-${{ matrix.job }}
+          path: ${{ runner.temp }}/ci-out/summary.json
+          if-no-files-found: error
+          retention-days: 14
+
+  # The one result of the suites: passes only when every job above passed (skipped or cancelled is a failure) and their
+  # reports, put together, show each suite of scripts/test-all.sh run exactly once.
+  test:
+    needs: suites
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: suite-results-*
+          path: ${{ runner.temp }}/results
+      - name: Every suite ran once and passed
+        run: node scripts/ci-shards.mjs verify "$CI_JOBS" "${{ runner.temp }}/results"
+      - name: Every job passed
+        if: always()
+        run: '[ "${{ needs.suites.result }}" = "success" ]'
 
   # The same checks with the feature flags production runs with: RN_ULTRA and RN_PROPOSALS unset, so
   # Ultra and Proposals are "Coming soon" (lib/soon.ts; the Dockerfile and the deployed service set
