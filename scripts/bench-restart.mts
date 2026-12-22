@@ -50,7 +50,7 @@ for (const [n, mode] of MODES.entries()) {
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(RN_|STRIPE_|GOOGLE_|CLAY_|RESEND_|ANTHROPIC_|NODE_OPTIONS|DATABASE_URL)/.test(k)) env[k] = v;
   Object.assign(env, W.env(BASE), {
     RN_DATA_DIR: dataDir, NODE_ENV: "production", PORT: String(port), HOSTNAME: "127.0.0.1", RN_WORKER: "1", RN_WORKER_PORT: String(port + 1), RN_WORKER_NODE_OPTIONS: "--max-old-space-size=2048",
-    RN_SERVER_CMD: "node node_modules/next/dist/bin/next start -H 127.0.0.1", NODE_OPTIONS: "--max-old-space-size=3072 --max-semi-space-size=64", RN_SLOW_SECTION_MS: "300", RN_LEADERS: "off", RN_ABOUT: "off", RN_WARM_LOG: "1",
+    RN_SERVER_CMD: "node node_modules/next/dist/bin/next start -H 127.0.0.1", NODE_OPTIONS: `--max-old-space-size=3072 --max-semi-space-size=64 ${process.env.BENCH_NODE ?? ""}`, RN_SLOW_SECTION_MS: "300", RN_LEADERS: "off", RN_ABOUT: "off", RN_WARM_LOG: "1",
   });
   let admin: pg.Client | null = null;
   const db = `rn_restart_${process.pid}_${mode}`;
@@ -64,7 +64,7 @@ for (const [n, mode] of MODES.entries()) {
   }
   const get = (url: string, who: { token: string }, i: number) =>
     new Promise<{ status: number; retry: number }>((done) => {
-      const req = http.get(`${BASE}${url}`, { agent: false, headers: { cookie: `rn_table=${who.token}`, "x-forwarded-for": `10.79.0.${i}`, "accept-encoding": "br, gzip" } }, (res) => {
+      const req = http.get(`${BASE}${url}`, { agent: false, headers: { cookie: `rn_table=${who.token}`, "x-forwarded-for": `10.79.0.${i}`, "accept-encoding": "gzip, deflate, br, zstd", "sec-ch-ua": `"Chromium";v="140"` } }, (res) => {
         res.on("data", () => {});
         res.on("end", () => done({ status: res.statusCode ?? 0, retry: Number(res.headers["retry-after"]) || 0 }));
         res.on("error", () => done({ status: 0, retry: 0 }));

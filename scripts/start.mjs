@@ -21,10 +21,13 @@
  *
  *   RN_WORKER_PORT          the worker's port (default 3101)
  *   RN_WORKER_NODE_OPTIONS  the worker's NODE_OPTIONS (default --max-old-space-size=768)
+ *   RN_CODE_CACHE           "off": no cache of compiled code on the volume (codeCache below)
  *   RN_SERVER_CMD           the command for each process (default "node server.js"; tests: "node node_modules/next/dist/bin/next start")
  */
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import path from "node:path";
 
 const env = process.env;
 const webPort = env.PORT || "3000";
@@ -32,6 +35,27 @@ const workerPort = env.RN_WORKER_PORT || "3101";
 const secret = env.RN_WORKER_SECRET && env.RN_WORKER_SECRET.length >= 16 ? env.RN_WORKER_SECRET : randomBytes(24).toString("base64url");
 const [cmd, ...args] = (env.RN_SERVER_CMD || "node server.js").split(/\s+/).filter(Boolean);
 const shared = { RN_WORKER: "1", RN_WORKER_SECRET: secret, RN_WORKER_PORT: workerPort, RN_WEB_PORT: webPort, RN_WORKER_URL: `http://127.0.0.1:${workerPort}`, RN_WEB_URL: `http://127.0.0.1:${webPort}` };
+
+/**
+ * Node's own cache of compiled code (NODE_COMPILE_CACHE), kept on the volume: a start reads its modules compiled instead of
+ * compiling them while members wait (about 1 s of the first page, 2026-12-22). Node checks each entry against the code it
+ * is for. Every build adds its own, so a folder past CODE_CACHE_MB starts over. RN_CODE_CACHE=off: none.
+ */
+const CODE_CACHE_MB = 150;
+function codeCache() {
+  if (env.NODE_COMPILE_CACHE || env.RN_CODE_CACHE === "off" || !env.RN_DATA_DIR) return {};
+  const dir = path.join(env.RN_DATA_DIR, "kept", "code");
+  try {
+    let bytes = 0;
+    if (existsSync(dir)) for (const f of readdirSync(dir, { recursive: true, withFileTypes: true })) if (f.isFile()) bytes += statSync(path.join(f.parentPath ?? f.path, f.name)).size;
+    if (bytes > CODE_CACHE_MB * 1024 * 1024) rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+    return { NODE_COMPILE_CACHE: dir };
+  } catch {
+    return {};
+  }
+}
+Object.assign(shared, codeCache());
 
 let stopping = false;
 let worker = null;

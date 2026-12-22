@@ -11,7 +11,7 @@ const publicBenchLive = async () => {
   }
 };
 import { NextRequest, NextResponse } from "next/server";
-import { MIN_COMPRESS, compressText, encodingOf, takesGzip, type Enc as CompressEnc } from "@/lib/compress";
+import { MIN_COMPRESS, compressText, encodingOf, type Enc as CompressEnc } from "@/lib/compress";
 import {
   ABOUT_MAX, ActionError, AdminOnlyError, aboutCells, billingVisit, companyNotesFor, confirmQueueFor, personDraftsFor, setupDraftFor, buildView, exportState, inviterName, isAdmin, joinMember, memberByEmail, memberForToken, partnersView, perform, searchMembers, tableHolds, touch, viewPatch, viewVersion, type Action,
 } from "@/lib/table";
@@ -27,7 +27,7 @@ import { mayServe } from "@/lib/fresh";
 import { guarded } from "@/lib/apiGuard";
 import { MAX_ACTIVE, shared, viewLoad } from "@/lib/viewQueue";
 import { packedViewBytes } from "@/lib/viewBytes";
-import { packedViewGzip } from "@/lib/viewGzip";
+import { codecFor, packedViewGzip, type Codec } from "@/lib/viewGzip";
 import { giveWay, stringifySliced } from "@/lib/stateCopy";
 import { etagOfSliced } from "@/lib/viewEtag";
 import { todayView } from "@/lib/today";
@@ -216,8 +216,8 @@ async function sendJson(req: NextRequest, data: unknown, extra: Record<string, s
  * a request that joins it asking for another encoding compresses its own copy once.
  */
 /** `ver`: the commit the view was built on; `startedAt`: when its build began (lib/fresh.ts mayServe reads both). */
-/** `stitched`: the body is gzip already (lib/viewGzip.ts, ?compact=2). */
-type Built = { stitched?: boolean; body: string | Uint8Array; packed: Map<Enc, Promise<Uint8Array<ArrayBuffer>>>; version: string; ver: number; startedAt: number; etag: string; timing: BuildTiming };
+/** `stitched`: the body is compressed already, this way (lib/viewGzip.ts, ?compact=2). */
+type Built = { stitched?: Codec; body: string | Uint8Array; packed: Map<Enc, Promise<Uint8Array<ArrayBuffer>>>; version: string; ver: number; startedAt: number; etag: string; timing: BuildTiming };
 /** The commit a view's version names ("<boot>:<commit>"). */
 const commitOf = (version: string) => Number(version.slice(version.lastIndexOf(":") + 1)) || 0;
 /**
@@ -243,7 +243,7 @@ const notModified = (etag: string, version: string, extra: Record<string, string
 const viewFlights = new Map<string, { p: Promise<Built>; started: number | null; at?: number }>();
 /** A build under way is joined for this long past its start when the member changed nothing since (lib/viewQueue.ts shared). */
 const JOIN_BUILD_MS = 30_000;
-const viewKey = (token: string | null, asMember = false, packed = false, stitched = false) => `${token ?? ""}${asMember ? "|member" : ""}${packed ? "|packed" : ""}${stitched ? "|z" : ""}`;
+const viewKey = (token: string | null, asMember = false, packed = false, stitched: Codec | null = null) => `${token ?? ""}${asMember ? "|member" : ""}${packed ? "|packed" : ""}${stitched ? `|${stitched}` : ""}`;
 /**
  * The member's whole view that GET ?first=1 just built for its first page: the page asks for the
  * full view right after it, so that answer starts from this one instead of building it again,
@@ -282,7 +282,7 @@ async function compressSlot(): Promise<() => void> {
     else compressing--;
   };
 }
-async function builtView(token: string | null, enc: Enc | null, asMember = false, packed = false, member?: string, stitched = false): Promise<{ built: Built; joined: boolean }> {
+async function builtView(token: string | null, enc: Enc | null, asMember = false, packed = false, member?: string, stitched: Codec | null = null): Promise<{ built: Built; joined: boolean }> {
   const asked = performance.now();
   let joined = true;
   const built = await shared(viewFlights, viewKey(token, asMember, packed, stitched), stateVersion, async (release): Promise<Built> => {
@@ -293,8 +293,8 @@ async function builtView(token: string | null, enc: Enc | null, asMember = false
       // The blocks every member's table shares are compressed once (lib/viewGzip.ts): nothing left to compress here.
       const view = sealStats(await buildView(token, { asMember, sharedCodes: true }));
       const t1 = performance.now();
-      const z = await packedViewGzip(view);
-      return { stitched, body: z.body, packed: new Map([["gzip" as Enc, Promise.resolve(z.body)]]), version: view.version ?? "", ver: commitOf(view.version ?? ""), startedAt, etag: z.etag, timing: { queue: t0 - asked, assembly: t1 - t0, serialize: performance.now() - t1, compress: 0 } };
+      const z = await packedViewGzip(view, stitched);
+      return { stitched, body: z.body, packed: new Map([[stitched as Enc, Promise.resolve(z.body)]]), version: view.version ?? "", ver: commitOf(view.version ?? ""), startedAt, etag: z.etag, timing: { queue: t0 - asked, assembly: t1 - t0, serialize: performance.now() - t1, compress: 0 } };
     }
     // Never the sizes of the whole of Merlin to a member (sealStats, owner decision 2026-12-13).
     const view = sealStats(takeFirst(viewKey(token, asMember)) ?? (await buildView(token, { asMember })));
@@ -373,7 +373,7 @@ async function viewAnswer({ built: view, joined }: { built: Built; joined: boole
   const headers = { ...VIEW_HEADERS, "x-view-version": view.version, etag: view.etag };
   if (ifNoneMatch === view.etag) return notModified(view.etag, view.version, timing());
   if (!view.stitched && (!enc || view.body.length <= MIN_COMPRESS)) return new NextResponse(typeof view.body === "string" ? view.body : view.body.slice(), { headers: { ...headers, ...timing() } });
-  const as: Enc = view.stitched ? "gzip" : enc!;
+  const as = (view.stitched ?? enc) as Enc;
   let p = view.packed.get(as);
   if (!p) view.packed.set(as, (p = compress(view.body, as)));
   const bytes = await p;
@@ -448,7 +448,7 @@ const patchless = (a: Action) =>
  * GET ?errors=1   admins: server errors in the last 5 minutes and the last alert (lib/errorRate.ts errorHealth).
  * GET ?export=1   admins: download the runtime state (a backup).
  * GET ?as=member   admins: the table as a member sees it (so does the cookie rn_as_member=1).
- * GET ?compact=2   as ?compact=1, put together as gzip from blocks compressed once (lib/viewGzip.ts), the shared records'
+ * GET ?compact=2   as ?compact=1, put together as gzip (zstd for Chromium's browsers) from blocks compressed once (lib/viewGzip.ts), the shared records'
  *                  invite links under one shared code (`codes`: the page puts the member's own in). The page asks for this.
  * GET ?compact=1   the table without its empty cells (lib/viewWire.ts).
  *                  Anyone else gets their own view, as without it.
@@ -759,8 +759,8 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     return t ? sendJson(req, t) : err("You're signed out. Sign in again to see Today.", 401);
   }
   // ?compact=2 (the page asks for it): put together from blocks compressed once for everyone, as gzip. Anyone who can't take gzip gets ?compact=1's.
-  const stitched = req.nextUrl.searchParams.get("compact") === "2" && takesGzip(req.headers.get("accept-encoding"));
-  const enc = stitched ? ("gzip" as Enc) : encodingFor(req);
+  const stitched = req.nextUrl.searchParams.get("compact") === "2" ? codecFor(req.headers.get("accept-encoding"), req.headers.get("sec-ch-ua")) : null;
+  const enc = stitched ? (stitched as Enc) : encodingFor(req);
   // An admin's "See it as a member". buildView ignores it for anyone who is not an admin.
   const asMember = req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" || req.nextUrl.searchParams.get("as") === "member";
   // ?compact=1 (the page asks for it): empty cells left out, put back by unpackView (lib/viewWire.ts).

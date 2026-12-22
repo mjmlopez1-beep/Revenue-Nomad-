@@ -19,6 +19,10 @@ export async function register() {
     console.log("worker: running the crawl and enrichment jobs; the state is written by the web process");
     return;
   }
+  // The old server has stopped: what every member's pages share is worked out from the first moment (lib/warm.ts), never waited for.
+  if (process.env.NEXT_PHASE !== "phase-production-build" && process.env.NODE_ENV === "production") {
+    void import("./lib/warmStart").then((w) => w.askWarm()).catch(() => {});
+  }
   // Server errors watched (lib/errorRate.ts): every page and API answer counted where it leaves the server, so a rate of
   // 5xx past 2% for 5 minutes emails the admins. Production only, never while `next build` runs.
   if (process.env.NEXT_PHASE !== "phase-production-build") {

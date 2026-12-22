@@ -69,6 +69,12 @@ export function useStateHolds(fn: (member: string, version: number) => boolean):
   holdsOf = fn;
 }
 
+/** Whether an answer worked out on that commit read a whole-table pass from before (lib/radar/signals.ts passesFromBefore registers it): it does not hold past its few seconds. */
+let fromBefore: (version: number) => boolean = () => false;
+export function useFromBefore(fn: (version: number) => boolean): void {
+  fromBefore = fn;
+}
+
 /**
  * The lines heavy work waits in. "read": what works over the whole table (Warm paths, activity, peers...). "page": what a
  * member sees first (Home, Today, Crystal Ball), short now that its heavy part is made in the worker (lib/views), so it
@@ -156,7 +162,7 @@ function shareWork(member: string, what: string, work: () => Promise<Shared>, no
   const last = lk !== undefined ? entries.get(lk) : undefined;
   if (last?.done && last.ver < ver && nowMs - last.at < STALE_KEEP_MS && utcDay(last.startedAt) === utcDay(nowMs)) {
     // Nothing the member's page reads changed since (somebody else's follow, a visit, a job's notes): the same answer, not a late one.
-    if (lane === "page" && lastWrite(member) < last.startedAt && holdsOf(member, last.ver)) return shared(last);
+    if (lane === "page" && lastWrite(member) < last.startedAt && !fromBefore(last.ver) && holdsOf(member, last.ver)) return shared(last);
     const may = serves(last);
     if (may.ok) {
       stale++;

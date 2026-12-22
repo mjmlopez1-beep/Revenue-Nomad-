@@ -1854,11 +1854,16 @@ export async function loadState(): Promise<State> {
       // A company a member added that is the same company as one on file (an import brought it in later): one record (lib/companyMerge.ts).
       // A dry run that only counts, unless RN_MERGE_DUPES=1 says to fold them in.
       const apply = mergeDupesOn();
-      const cm = mergeDuplicateCompanies(s, seedNow, new Date().toISOString(), pubId, { dryRun: !apply });
-      if (cm.merged)
-        console.log(
-          `Companies on file twice${apply ? ", merged into one" : " (dry run, nothing changed: RN_MERGE_DUPES=1 merges them)"}: ${cm.merged} (seats ${apply ? "moved" : "to move"} ${cm.seats}, people ${apply ? "moved" : "to move"} ${cm.people}, facts ${apply ? "moved" : "to move"} ${cm.facts}, facts kept apart ${cm.kept}, credits ${apply ? "paid back" : "to pay back"} ${cm.refunds}, deals joined ${cm.deals}).`,
-        );
+      const fold = (on: State) => {
+        const cm = mergeDuplicateCompanies(on, seedNow, new Date().toISOString(), pubId, { dryRun: !apply });
+        if (cm.merged)
+          console.log(
+            `Companies on file twice${apply ? ", merged into one" : " (dry run, nothing changed: RN_MERGE_DUPES=1 merges them)"}: ${cm.merged} (seats ${apply ? "moved" : "to move"} ${cm.seats}, people ${apply ? "moved" : "to move"} ${cm.people}, facts ${apply ? "moved" : "to move"} ${cm.facts}, facts kept apart ${cm.kept}, credits ${apply ? "paid back" : "to pay back"} ${cm.refunds}, deals joined ${cm.deals}).`,
+          );
+      };
+      if (apply) fold(s);
+      // The dry run copies the whole state to count: not while members wait for their first page after a start.
+      else if (!inWorker()) (setTimeout(() => void loadState().then(fold).catch(() => undefined), 90_000) as { unref?: () => void }).unref?.();
     }
     // The test records the owner's audit found (DATA-5), removed once (lib/testCleanup.ts). Nothing of them here: marked, and never looked for again.
     // Something to remove: it goes through a save of its own right after this load, a backup first.
@@ -2040,6 +2045,19 @@ const touchedBy = new Map<number, ReadonlySet<string> | null>();
  * The top-level parts of the state changed by the commits after `version` up to now, or null when that is not known
  * (a commit made with a whole copy, or one too old to be remembered).
  */
+/** The top-level parts the commits after state `a` up to state `b` changed (both served), or null when not known. */
+export function touchedBetween(a: State, b: State): Set<string> | null {
+  const from = committedVersion(a);
+  const to = committedVersion(b);
+  if (from === null || to === null || to < from) return null;
+  const out = new Set<string>();
+  for (let v = from + 1; v <= to; v++) {
+    const t = touchedBy.get(v);
+    if (!t) return null;
+    for (const k of t) out.add(k);
+  }
+  return out;
+}
 export function touchedSince(version: number): Set<string> | null {
   const out = new Set<string>();
   for (let v = version + 1; v <= commits; v++) {

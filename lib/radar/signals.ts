@@ -44,13 +44,14 @@
  * stage (revenue when the seat started, else the company's band now), the ownership type, the
  * company's recent fractional leadership seats, and, for an ended seat, why it ended.
  */
-import { carriedAcross, committedVersion, isCommittedState, sameRecords, tableInternals as T, type Seed, type State } from "../table";
+import { carriedAcross, committedVersion, isCommittedState, loadState, sameRecords, tableInternals as T, touchedBetween, type Seed, type State } from "../table";
 import { isFullTimeRole } from "../matchRules";
 import { FRACTIONAL_TYPES } from "../tableFields";
 import { hireMonth, monthsAgo } from "../hired";
 import { seatAddedTimes } from "../hireAlerts";
 import { titleWithout } from "../scan/clean";
 import { siteKey } from "../tableFields";
+import { useFromBefore } from "../readShare";
 import type { RadarKind } from "./types";
 import type { FundingCompany, FundingEvent } from "./sources/funding";
 import { raiseSignals } from "../funding/types";
@@ -355,10 +356,8 @@ function passesOf(seed: Seed, s: State, nowMs: number): Map<string, unknown> {
     const prev = lastPass;
     const carried = prev && prev.s !== s && prev.seed === seed ? prev.byMinute.get(minute) : undefined;
     by = carried && ownFilesSame(prev!.s, s) && sameRecords(seed, prev!.s, s) ? carried : new Map<string, unknown>();
+    hourOfMap.set(by, minute);
     m.byMinute.set(minute, by);
-    // The hour before's come along with them: they stand in while this hour's are worked out (hourBefore).
-    const before = by === carried ? prev!.byMinute.get(minute - 1) : undefined;
-    if (before && !m.byMinute.has(minute - 1)) m.byMinute.set(minute - 1, before);
     // The oldest minutes go: only the last few are asked for.
     for (const k of [...m.byMinute.keys()].sort((a, b) => a - b)) if (m.byMinute.size > MINUTES_KEPT && k !== minute) m.byMinute.delete(k);
   }
@@ -377,43 +376,181 @@ function coldPass(key: string) {
   if (process.env.RN_STRICT_PASSES === "1") throw new Error(`cold pass ${name}: warm first (warmPasses)`);
 }
 /**
- * At the turn of the hour, the hour before's answer for the same records, while the new hour's is worked out in steps
- * in the background (owner decision, 2026-12-22): nobody waits on the hourly pass. Only the shared passes (as of the hour).
+ * Served while the new answer is worked out (owner decisions, 2026-12-22): the shared passes of the last state they were
+ * worked out on, for every reader at once, while one refresh at a time works out the newest state's in steps in the
+ * background, started at most every REFRESH_GAP_MS. At the turn of the hour (the same records) and after a commit that
+ * changed records alike: shared signals may show a few seconds late; nobody waits for a pass but the first after a start.
+ *
+ * Never across what must not show a moment longer (staleSafe): a company removed or merged, a firm put in review or
+ * removed, a person's name taken down, an opt-out (leaders removed, a forget), a member's closure, or a privacy setting
+ * (a hidden name, the Fractionals directory, partners off, a display name). Those read the pass worked out anew.
+ * What a member decides for themself (their profile, ideal client, ball tuning, unlocks, targets, Not now) is applied
+ * from the current state at read time, outside these passes, as before.
+ *
+ * Only the passes themselves: never the reading of the table a pass is worked out from ("read").
  */
-const HOURLY = new Set(["detect", "standing", "fills", "dates", "read"]);
-let refreshing: { s: State; hour: number } | null = null;
-function hourBefore(s: State, nowMs: number, key: string): unknown {
-  if (!HOURLY.has(key) || nowMs !== asOfOf(nowMs)) return undefined;
-  const prev = passMemo.get(s)?.byMinute.get(Math.floor(nowMs / HOUR_MS) - 1);
-  return prev?.get(key);
+const STALE_KEYS = new Set(["detect", "standing", "fills", "dates"]);
+const REFRESH_GAP_MS = () => {
+  const n = Number(process.env.RN_PASS_REFRESH_GAP_MS);
+  return Number.isFinite(n) && n >= 0 ? n : 30_000;
+};
+/** Each pass's last answer worked out, with the state and hour it was worked out for. */
+const lastWorked = new Map<string, { s: State; seed: Seed; hour: number; v: unknown }>();
+// PASS_OWN_PARTS too: a signal from a member's connections file or network never outlives the file.
+const STALE_UNSAFE = new Set([...PASS_OWN_PARTS, "companyMerges", "removedFirms", "firmReview", "notMine", "names", "leadersRemoved", "forgets", "closures", "seatPrivate", "seed"]);
+const privacyOf = (s: State, id: string) => {
+  const p = s.profiles?.[id] as { nameHidden?: boolean; partnersOff?: boolean; fractionals?: boolean; displayName?: string } | undefined;
+  return `${!!p?.nameHidden}|${!!p?.partnersOff}|${p?.fractionals ?? ""}|${p?.displayName ?? ""}`;
+};
+const safeKept = new WeakMap<State, { a: WeakRef<State>; ok: boolean }>();
+/** True when every pass worked out on `a` may be served for `b` until `b`'s own is ready. */
+export function staleSafe(seed: Seed, a: State, b: State): boolean {
+  if (a === b) return true;
+  const hit = safeKept.get(b);
+  if (hit && hit.a.deref() === a) return hit.ok;
+  const ok = staleSafeOf(seed, a, b);
+  safeKept.set(b, { a: new WeakRef(a), ok });
+  return ok;
 }
-function lastHours(seed: Seed, s: State, nowMs: number, key: string): unknown {
-  const before = hourBefore(s, nowMs, key);
-  if (before === undefined) return undefined;
-  const hour = Math.floor(nowMs / HOUR_MS);
-  if (refresh && !(refreshing?.s === s && refreshing.hour === hour)) {
-    refreshing = { s, hour };
-    const go = refresh;
-    setImmediate(() => void go(seed, s, nowMs).catch(() => undefined).finally(() => refreshing?.s === s && refreshing.hour === hour && (refreshing = null)));
+function staleSafeOf(seed: Seed, a: State, b: State): boolean {
+  const t = touchedBetween(a, b);
+  if (!t) return false;
+  for (const k of t) if (STALE_UNSAFE.has(k)) return false;
+  if (t.has("profiles")) {
+    for (const id of new Set([...Object.keys(a.profiles ?? {}), ...Object.keys(b.profiles ?? {})])) if (privacyOf(a, id) !== privacyOf(b, id)) return false;
   }
-  return before;
+  if (t.has("companies") || t.has("contacts") || t.has("engagements")) {
+    // Nothing on file the old passes name may be gone: every company, seat and person still there.
+    const ga = T.graph(seed, a);
+    const gb = T.graph(seed, b);
+    for (const id of ga.companies.keys()) if (!gb.companies.has(id)) return false;
+    for (const [id, e] of ga.engagements) if (gb.engagements.get(id)?.companyId !== e.companyId) return false;
+    for (const id of ga.contacts.keys()) if (!gb.contacts.has(id)) return false;
+  }
+  return true;
 }
-/** The background refresh of the hour's passes (warmPasses, in steps): set below, once warmPasses exists. */
+let staleServed = 0;
+let waitedRuns = 0;
+/**
+ * States some reader was given a pass from before: whatever is worked out from it must not be kept for the state (a
+ * member's Crystal Ball days, Your network's list, a way in): kept, it would outlive the refresh. Cleared once the
+ * state's own passes are in.
+ */
+const tainted = new WeakSet<State>();
+/** False while a reader of `s` may have been given a pass from before: work out from it, but keep nothing for `s`. */
+export const passesFresh = (s: State): boolean => !tainted.has(s);
+/**
+ * What a cache may keep beside an answer worked out on `s`: the same token later means the same passes. A state served
+ * passes from before has a token of its own until its own passes are in; then FRESH, so what was kept meanwhile is
+ * worked out again.
+ */
+const FRESH: object = {};
+function taint(s: State) {
+  if (tainted.has(s)) return;
+  tainted.add(s);
+  const v = committedVersion(s);
+  if (v !== null) taintedAt.add(v);
+  if (taintedAt.size > 200) taintedAt.delete(taintedAt.values().next().value as number);
+  taintTokens.set(s, {});
+}
+/** The commits served passes from before: an answer worked out on one is not kept past its few seconds (lib/table.ts useStateHolds). */
+const taintedAt = new Set<number>();
+export const passesFromBefore = (version: number): boolean => taintedAt.has(version);
+useFromBefore(passesFromBefore);
+const taintTokens = new WeakMap<State, object>();
+export const passToken = (s: State): object => (tainted.has(s) ? (taintTokens.get(s) ?? FRESH) : FRESH);
+/** For the checks: how many reads were answered from the passes of a state before (or of the hour before). */
+export const staleStats = () => ({ served: staleServed, waited: waitedRuns });
+/**
+ * How long each pass last took to work out: one quicker than STALE_MIN_MS is worked out anew rather than served from
+ * before (a small table, the checks), since waiting for it costs about nothing.
+ */
+const passMs = new Map<string, number>();
+const STALE_MIN_MS = () => {
+  const n = Number(process.env.RN_PASS_STALE_MIN_MS);
+  return Number.isFinite(n) && n >= 0 ? n : 250;
+};
+/** The pass `key` for `s` from before: the hour before on the same state, else the last state worked out, when safe. */
+function staleFor(seed: Seed, s: State, nowMs: number, key: string): unknown {
+  if (!STALE_KEYS.has(key) || nowMs !== asOfOf(nowMs)) return undefined;
+  if ((passMs.get(key) ?? Infinity) < STALE_MIN_MS()) return undefined;
+  const hour = Math.floor(nowMs / HOUR_MS);
+  const own = passMemo.get(s)?.byMinute;
+  let v = own?.get(hour - 1)?.get(key);
+  const w = lastWorked.get(key);
+  if (v === undefined && w && w.s !== s && w.seed === seed && w.hour >= hour - 1 && staleSafe(seed, w.s, s)) v = w.v;
+  if (v === undefined) return undefined;
+  staleServed++;
+  taint(s);
+  scheduleRefresh(seed, s, nowMs);
+  return v;
+}
+/** One refresh at a time, for the newest state asked about, at most every REFRESH_GAP_MS. */
+let refreshWant: { seed: Seed; s: State; nowMs: number } | null = null;
+let refreshRunning = false;
+let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+let refreshLast = 0;
+let refreshRuns = 0;
+export const refreshStats = () => ({ runs: refreshRuns, running: refreshRunning });
+function scheduleRefresh(seed: Seed, s: State, nowMs: number) {
+  if (!refreshWant || refreshWant.s !== s || refreshWant.nowMs < nowMs) refreshWant = { seed, s, nowMs };
+  if (refreshRunning || refreshTimer) return;
+  const wait = Math.max(0, refreshLast + REFRESH_GAP_MS() - Date.now());
+  refreshTimer = setTimeout(runRefresh, wait);
+  (refreshTimer as { unref?: () => void }).unref?.();
+}
+async function runRefresh() {
+  refreshTimer = null;
+  const w = refreshWant;
+  refreshWant = null;
+  if (!w || !refresh) return;
+  refreshRunning = true;
+  refreshLast = Date.now();
+  refreshRuns++;
+  try {
+    // Behind the pages being drawn (after a restart: everyone's).
+    if (quiet) await quiet();
+    // The newest state served, not the one asked about: a later commit makes the older one moot.
+    const cur = await loadState();
+    const s2 = isCommittedState(cur) ? cur : w.s;
+    await refresh(w.seed, s2, Math.max(w.nowMs, Date.now()));
+  } catch {
+    /* the next read asks again */
+  } finally {
+    refreshRunning = false;
+    const next = refreshWant as { seed: Seed; s: State; nowMs: number } | null;
+    if (next) scheduleRefresh(next.seed, next.s, next.nowMs);
+  }
+}
+/** The background refresh of a state's passes (warmPasses, in steps, worked out anew): set below, once warmPasses exists. */
 let refresh: ((seed: Seed, s: State, nowMs: number) => Promise<void>) | null = null;
+/** A pass's answer kept: the state it is kept for becomes the last state worked out. */
+/** The hour a map of passes is kept for. */
+const hourOfMap = new WeakMap<Map<string, unknown>, number>();
+const nowOf = (by: Map<string, unknown>) => hourOfMap.get(by) ?? null;
+function keepPass(seed: Seed, s: State, by: Map<string, unknown>, key: string, x: unknown) {
+  if (by.size > 64) by.clear();
+  by.set(key, x);
+  if (!STALE_KEYS.has(key) || nowOf(by) === null) return;
+  const w = lastWorked.get(key);
+  const va = committedVersion(s);
+  const vb = w ? committedVersion(w.s) : null;
+  if (va !== null && (vb === null || va >= vb)) lastWorked.set(key, { s, seed, hour: nowOf(by)!, v: x });
+}
 function passKept<X>(seed: Seed, s: State, nowMs: number, key: string, f: () => X): X {
   if (!isCommittedState(s)) return f();
   const by = passesOf(seed, s, nowMs);
   if (by.has(key)) return by.get(key) as X;
-  const before = lastHours(seed, s, nowMs, key);
+  const before = staleFor(seed, s, nowMs, key);
   if (before !== undefined) return before as X;
   if (!key.startsWith("read")) coldPass(key);
-  if (by.size > 64) by.clear();
   passBuilds++;
   const t0 = performance.now();
   const x = f();
   const ms = performance.now() - t0;
+  passMs.set(key, ms);
   if (ms >= 200 && process.env.RN_SLOW !== "off") console.log(`slow cold pass ${key.replace(/:.*$/, "")} ${Math.round(ms)}ms`);
-  by.set(key, x);
+  keepPass(seed, s, by, key, x);
   return x;
 }
 /** Passes under way in steps, by the minute's kept passes and key: a second caller waits for the same one. */
@@ -422,25 +559,31 @@ const passesUnderWay = new WeakMap<Map<string, unknown>, Map<string, Promise<unk
  * passKept in steps (lib/radar/steps.ts runSliced): the same pass, kept the same way, worked out while giving the
  * thread back every slice. A draft an action is changing is never kept (and never worked out here: actions run at once).
  */
-async function passKeptSliced<X>(seed: Seed, s: State, nowMs: number, key: string, steps: () => Generator<void, X>): Promise<X> {
+async function passKeptSliced<X>(seed: Seed, s: State, nowMs: number, key: string, steps: () => Generator<void, X>, fresh = false): Promise<X> {
   if (!isCommittedState(s)) return runSync(steps());
   if (restore) await (restoring ??= restore(seed, s).catch(() => undefined));
   const by = passesOf(seed, s, nowMs);
   if (by.has(key)) return by.get(key) as X;
+  // A pass from before while the refresh works this one out (staleFor): nobody waits on it.
+  if (!fresh) {
+    const before = staleFor(seed, s, nowMs, key);
+    if (before !== undefined) return before as X;
+  }
   let under = passesUnderWay.get(by);
   if (!under) passesUnderWay.set(by, (under = new Map()));
   const going = under.get(key);
-  // The hour's pass under way at the turn of the hour: the hour before's answer meanwhile (nobody waits on it).
-  const before = hourBefore(s, nowMs, key);
-  if (going) return before !== undefined ? (before as X) : (going as Promise<X>);
-  // With the hour before's to answer from, this hour's waits for the pages that are being drawn (after a restart: all of them).
-  const run = (before !== undefined && quiet ? quiet().then(() => runSliced(steps(), key.replace(/:.*$/, ""))) : runSliced(steps(), key.replace(/:.*$/, ""))).then(
+  // A reader (not the refresh) waiting on a whole pass: only the first after a start should ever do this.
+  if (!fresh) waitedRuns++;
+  if (going) return going as Promise<X>;
+  const began = performance.now();
+  const run = runSliced(steps(), key.replace(/:.*$/, "")).then(
     (x) => {
       under.delete(key);
+      // Its time with the thread given back included: what a reader waiting on it would wait.
+      passMs.set(key, performance.now() - began);
       if (by.has(key)) return by.get(key) as X;
-      if (by.size > 64) by.clear();
       passBuilds++;
-      by.set(key, x);
+      keepPass(seed, s, by, key, x);
       return x;
     },
     (e) => {
@@ -449,10 +592,6 @@ async function passKeptSliced<X>(seed: Seed, s: State, nowMs: number, key: strin
     },
   );
   under.set(key, run);
-  if (before !== undefined) {
-    run.catch(() => undefined);
-    return before as X;
-  }
   return run;
 }
 
@@ -481,29 +620,65 @@ export function passesKept(seed: Seed, s: State, hour: number): KeptPasses | nul
   const counts = countsMemo.get(s);
   return by.has("detect") && by.has("standing") && by.has("fills") && counts ? { detect: by.get("detect"), standing: by.get("standing"), fills: by.get("fills"), counts } : null;
 }
-/** Passes read from the disk, as this state's for that hour. One worked out already stays. */
-export function putPasses(seed: Seed, s: State, hour: number, p: KeptPasses): void {
+/**
+ * Passes read from the disk for this state. `own`: this hour's, as if worked out here. Else they are kept as the hour
+ * before's, which readers are given while this hour's are worked out (staleFor). One worked out already stays.
+ */
+export function putPasses(seed: Seed, s: State, hour: number, p: KeptPasses, own: boolean): void {
   if (!isCommittedState(s)) return;
-  const by = passesOf(seed, s, hour * HOUR_MS);
-  for (const k of ["detect", "standing", "fills"] as const) if (!by.has(k)) by.set(k, p[k]);
-  if (!countsMemo.has(s)) countsMemo.set(s, p.counts as TransitionCounts);
+  const at = own ? hour : hour - 1;
+  const by = passesOf(seed, s, at * HOUR_MS);
+  for (const k of ["detect", "standing", "fills"] as const) if (!by.has(k)) keepPass(seed, s, by, k, p[k]);
+  if (own && !countsMemo.has(s)) keepCounts(seed, s, p.counts as TransitionCounts);
 }
 
 const countsMemo = new WeakMap<State, TransitionCounts>();
+/** The last counts worked out, and the state they were worked out on: served from before as the passes are (staleFor). */
+let lastCounts: { s: State; seed: Seed; c: TransitionCounts } | null = null;
+const keepCounts = (seed: Seed, s: State, c: TransitionCounts) => {
+  countsMemo.set(s, c);
+  const va = committedVersion(s);
+  const vb = lastCounts ? committedVersion(lastCounts.s) : null;
+  if (va !== null && (vb === null || va >= vb)) lastCounts = { s, seed, c };
+};
+/** Nothing a record reads changed since the last counts (a visit, a follow, credits): they are this state's own, as the passes are (passesOf). */
+function countsSame(seed: Seed, s: State): TransitionCounts | undefined {
+  const w = lastCounts;
+  if (!w || w.s === s || w.seed !== seed || !isCommittedState(s) || !ownFilesSame(w.s, s) || !sameRecords(seed, w.s, s)) return undefined;
+  keepCounts(seed, s, w.c);
+  return w.c;
+}
+function countsBefore(seed: Seed, s: State): TransitionCounts | undefined {
+  const w = lastCounts;
+  if (!w || w.s === s || w.seed !== seed || !isCommittedState(s)) return undefined;
+  const same = countsSame(seed, s);
+  if (same) return same;
+  if (!staleSafe(seed, w.s, s)) return undefined;
+  staleServed++;
+  taint(s);
+  scheduleRefresh(seed, s, asOfOf(Date.now()));
+  return w.c;
+}
 /** Merlin's observed transitions (A -> B by stage), for the Beta update. Kept per state. */
 export function observedTransitions(seed: Seed, s: State): TransitionCounts {
-  let c = countsMemo.get(s);
-  if (!c) countsMemo.set(s, (c = countTransitions(seatPoints(seed, s))));
-  return c;
+  const c = countsMemo.get(s) ?? countsBefore(seed, s);
+  if (c) return c;
+  const out = countTransitions(seatPoints(seed, s));
+  if (isCommittedState(s)) keepCounts(seed, s, out);
+  else countsMemo.set(s, out);
+  return out;
 }
-/** observedTransitions with its pass over every seat in steps (lib/radar/steps.ts). */
-export async function observedTransitionsSliced(seed: Seed, s: State): Promise<TransitionCounts> {
-  let c = countsMemo.get(s);
+/** observedTransitions with its pass over every seat in steps (lib/radar/steps.ts). `fresh`: never the counts from before. */
+export async function observedTransitionsSliced(seed: Seed, s: State, fresh = false): Promise<TransitionCounts> {
+  const c = countsMemo.get(s) ?? (fresh ? countsSame(seed, s) : countsBefore(seed, s));
   if (c) return c;
   const points = await runSliced(seatPointsSteps(seed, s), "transitions");
-  c = countsMemo.get(s);
-  if (!c) countsMemo.set(s, (c = countTransitions(points)));
-  return c;
+  const had = countsMemo.get(s);
+  if (had) return had;
+  const out = countTransitions(points);
+  if (isCommittedState(s)) keepCounts(seed, s, out);
+  else countsMemo.set(s, out);
+  return out;
 }
 
 /**
@@ -511,7 +686,19 @@ export async function observedTransitionsSliced(seed: Seed, s: State): Promise<T
  * as the sync readers keep them, so the days that follow read them from the memo instead of holding the thread for
  * seconds (production, 2026-12-21: 7 to 15 seconds a pass). A pass already kept costs nothing; on a draft, nothing runs.
  */
-refresh = (seed, s, nowMs) => warmPasses(seed, s, asOfOf(nowMs) - 31 * 86_400_000, nowMs);
+refresh = async (seed, s, nowMs) => {
+  if (!isCommittedState(s)) return;
+  await T.prepare(seed, s);
+  const asOf = asOfOf(nowMs);
+  await timed("refresh.detect:all", () => passKeptSliced(seed, s, asOf, "detect", () => detectEntriesSteps(seed, s, wideFrom(asOf), asOf, [], Infinity), true));
+  await timed("refresh.standing:all", () => passKeptSliced(seed, s, asOf, "standing", () => standingSteps(seed, s, asOf), true));
+  await timed("refresh.fills:all", () => passKeptSliced(seed, s, asOf, "fills", () => recentFillsSteps(seed, s, asOf), true));
+  await timed("refresh.dates:all", () => passKeptSliced(seed, s, asOf, "dates", () => signalDatesSteps(seed, s, asOf), true));
+  await observedTransitionsSliced(seed, s, true);
+  tainted.delete(s);
+};
+/** The state's own passes of this hour, never ones from before: what is stored for others to read (lib/views, passFile.ts) is made from these. */
+export const freshPasses = (seed: Seed, s: State, nowMs: number): Promise<void> => refresh!(seed, s, nowMs);
 export async function warmPasses(seed: Seed, s: State, sinceMs: number, nowMs: number): Promise<void> {
   if (!isCommittedState(s)) return;
   // Timed, waits included ("…:all"): the log says how long a warm took beside the longest stretch of each pass in it.
@@ -860,26 +1047,28 @@ function* detectSteps(seed: Seed, s: State, sinceMs: number, nowMs: number, fund
  * opens: their moment or reopen depend on the window). resolveDetect(entries of lo, since) for any since >= lo is exactly
  * the pass worked out for since, in the same order.
  */
+/** Plain data, so a pass can be stored and read back (no function, no member's plan or permission in it). */
 type DetectEntry =
   | RawSignal
-  /** An adjacent hire whose window opens at one of `opens`: the first one in the window, unless the seat itself came in (`addedAt`) after its start. */
-  | { pick: "open"; opens: number[]; addedAt: number; to: number; sig: RawSignal }
-  /** A seat that ended: by its end's own write when that is in the window, else by its status's. */
-  | { pick: "ended"; byEnd: RawSignal | null; byStatus: RawSignal | null };
-/** The entry's signal in the window from `since`. Entries are plain data, so a pass can be kept across a restart (lib/radar/passFile.ts). */
-function picked(e: Extract<DetectEntry, { pick: string }>, since: number): RawSignal | null {
-  if (e.pick === "ended") return e.byEnd && e.byEnd.atMs > since ? e.byEnd : e.byStatus && e.byStatus.atMs > since ? e.byStatus : null;
-  if (e.addedAt > since) return null;
+  // A seat that ended: dated by the end's write when that is in the window, else by the status's.
+  | { pick: "end"; byEnd: RawSignal | null; endAt: number; byStatus: RawSignal | null; statusAt: number }
+  // An adjacent hire's window opening again: the first opening in the window, for a seat on file before the window.
+  | { pick: "open"; base: RawSignal; at: number; opens: number[] };
+/** The format of a stored pass (DetectEntry): a pass stored under another number is worked out again. */
+export const DETECT_FORMAT = 1;
+function pickOf(e: Exclude<DetectEntry, RawSignal>, since: number): RawSignal | null {
+  if (e.pick === "end") return e.byEnd && e.endAt > since ? e.byEnd : e.byStatus && e.statusAt > since ? e.byStatus : null;
+  if (e.at > since) return null;
   const opens = e.opens.filter((ms) => ms > since);
   if (!opens.length) return null;
   const first = Math.min(...opens);
-  return { ...e.sig, at: new Date(first).toISOString(), atMs: first, reopen: { from: since, to: e.to } };
+  return { ...e.base, at: new Date(first).toISOString(), atMs: first, reopen: { from: since, to: e.base.reopen!.to } };
 }
 function resolveDetect(entries: DetectEntry[], sinceMs: number): RawSignal[] {
   const out: RawSignal[] = [];
   for (const e of entries) {
     if ("pick" in e) {
-      const x = picked(e, sinceMs);
+      const x = pickOf(e, sinceMs);
       if (x) out.push(x);
     } else if (e.atMs > sinceMs) out.push(e);
   }
@@ -940,8 +1129,10 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
     if (!fn || !isLeaderRaw(e, s, tracks)) continue;
     const key = `hire:${T.pubId(e.id)}`;
     const happened = monthDay(ym, nowMs);
-    const sig = make({ key: `${key}:open`, of: key, kind: "adjacent", at: "", atMs: 0, happened, companyId: e.companyId, engagementId: e.id, fn, title: null, ym, addedMs: at, reopen: { from: 0, to: nowMs } });
-    if (sig) entries.push({ pick: "open", opens: opensLo, addedAt: at, to: nowMs, sig });
+    // Made once with the first opening of the pass's own window; each window's pick moves its moment and reopen span.
+    const first = Math.min(...opensLo);
+    const base = make({ key: `${key}:open`, of: key, kind: "adjacent", at: new Date(first).toISOString(), atMs: first, happened, companyId: e.companyId, engagementId: e.id, fn, title: null, ym, addedMs: at, reopen: { from: sinceMs, to: nowMs } });
+    if (base) entries.push({ pick: "open", base, at, opens: opensLo });
   }
 
   stepAt("roles");
@@ -987,7 +1178,7 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
     const sig = (at: number) => make({ key: `end:${T.pubId(e.id)}`, kind: "seat", at: new Date(at).toISOString(), atMs: at, ...(ym ? { happened: monthDay(ym, nowMs) } : {}), companyId: e.companyId, engagementId: e.id, fn, title: null, endReason });
     const byEnd = inRec(endAt) ? sig(endAt) : null;
     const byStatus = inRec(statusAt) ? sig(statusAt) : null;
-    entries.push({ pick: "ended", byEnd, byStatus });
+    entries.push({ pick: "end", byEnd, endAt, byStatus, statusAt });
   }
 
   stepAt("funding");

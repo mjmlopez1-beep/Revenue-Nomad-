@@ -76,7 +76,10 @@ import { billingLive, gated, hasPro, upgradeUrl, type PlanRecord } from "../plan
 import { deliver, functionFor } from "../notify";
 import { logAlert, pushInbox } from "../inbox";
 import { radarAlert } from "./format";
-import { companyFacts, detectSignals, detectSignalsSliced, fundingCompanies, observedTransitions, observedTransitionsSliced, recentFills, recordHeadcount, signalDates, standingSignals, standingSignalsSliced, warmPasses, type RawSignal } from "./signals";
+import { passToken } from "./signals";
+// Registers what reads the passes kept across a restart (signals.ts useRestore).
+import "./passFile";
+import { companyFacts, detectSignals, detectSignalsSliced, fundingCompanies, observedTransitions, observedTransitionsSliced, recentFills, recordHeadcount, signalDates, standingSignals, standingSignalsSliced, freshPasses, passesFresh, warmPasses, type RawSignal } from "./signals";
 import { deliverable, icpMisses, inIcp, matchWhy, pickDaily, profileOf, signalsFor, icpIsEmpty, type RadarProfile, type Scored } from "./match";
 import { OUT_MAX, isOut, type RadarOutRow } from "./out";
 import { isTuned } from "./tune";
@@ -413,7 +416,7 @@ export type DayRows = { p: RadarProfile; ready: boolean; byDay: Map<string, Rada
  * follow, a sign-in) or a new minute worked every member's days out again. Read it, never change it.
  */
 /** `until`: rows from a stale read model (lib/views): looked up again after this moment, when a request can wait for it. */
-type DayRowsMemo = { seed: Seed; by: Map<string, { b: number; rows: DayRows; until?: number }> };
+type DayRowsMemo = { seed: Seed; by: Map<string, { b: number; token: object; rows: DayRows; until?: number }> };
 let dayRowsMemo = new WeakMap<State, DayRowsMemo>();
 let dayRowsLast: { ver: number; memo: DayRowsMemo } | null = null;
 let radarBlind: ReadonlySet<string> | null = null;
@@ -449,10 +452,14 @@ function dayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean
   const b = crystalBucket(m.id, c.nowMs);
   const k = `${m.id}\u0000${opts.standing ? 1 : 0}\u0000${wanted.join(",")}`;
   let hit = memo.by.get(k);
-  if (!hit || hit.b !== b) {
+  // Kept with the passes it read (lib/radar/signals.ts passToken): worked out from passes from before, it is kept only
+  // until the state's own passes are in.
+  const token = passToken(c.s);
+  if (!hit || hit.b !== b || hit.token !== token) {
     if (memo.by.size > 400) memo.by.clear();
-    memo.by.set(k, (hit = { b, rows: timed("crystal", () => dayRowsOf(c, m, wanted, opts)) }));
-    if (viewsShadow()) {
+    memo.by.set(k, (hit = { b, token, rows: timed("crystal", () => dayRowsOf(c, m, wanted, opts)) }));
+    // Passes from before (a refresh is under way) are not what the worker made its answer from: nothing to compare.
+    if (viewsShadow() && passesFresh(c.s)) {
       const v = variantOf(wanted, opts, c.nowMs);
       if (v) shadowCrystal(c.seed, c.s, m, v, hit.rows, c.nowMs);
     }
@@ -470,20 +477,20 @@ async function warmDayRows(c: Ctx, m: Member, wanted: string[], opts: { standing
   const k = `${m.id}\u0000${opts.standing ? 1 : 0}\u0000${wanted.join(",")}`;
   const b = crystalBucket(m.id, c.nowMs);
   const hit = memo.by.get(k);
-  if (hit && hit.b === b && !(hit.until && Date.now() >= hit.until)) return;
+  if (hit && hit.b === b && hit.token === passToken(c.s) && !(hit.until && Date.now() >= hit.until)) return;
+  // The member's profile reads the state's members, fractionals and facts by record: worked out in steps first (kept).
+  await T.prepare(c.seed, c.s);
   // Worked out already by the worker (lib/views): the finished rows, with nothing of the whole table read here.
   const v = viewsServe() ? variantOf(wanted, opts, c.nowMs) : null;
   if (v) {
     const got = await crystalFromView(c.seed, c.s, m, v, wanted, c.nowMs);
     if (got) {
       if (memo.by.size > 400) memo.by.clear();
-      memo.by.set(k, { b, rows: got.rows, ...(got.until ? { until: got.until } : {}) });
+      memo.by.set(k, { b, token: passToken(c.s), rows: got.rows, ...(got.until ? { until: got.until } : {}) });
       return;
     }
     if (hit && hit.b === b) memo.by.delete(k);
   }
-  // The member's profile reads the state's members, fractionals and facts by record: worked out in steps first (kept).
-  await T.prepare(c.seed, c.s);
   if (!profileOf(c.seed, c.s, m.id, functionFor(c.s, m)).fn) return;
   await warmPasses(c.seed, c.s, Math.min(...wanted.map(dayStart)), c.nowMs);
   await inTurn();
@@ -493,6 +500,19 @@ export async function warmCrystal(seed: Seed, s: State, m: Member, nowMs: number
   // ctxOf reads the graph, members and tracks: worked out in steps first when this state's are not kept yet.
   if (isCommittedState(s)) await T.prepare(seed, s);
   await warmDayRows(ctxOf(seed, s, nowMs), m, keptDays(nowMs), { standing: true });
+}
+/**
+ * What a start works out first (lib/warm.ts): the whole-table passes, and, for a member (by id), the days Home shows them,
+ * kept as if they had asked.
+ */
+export async function warmDays(seed: Seed, s: State, memberId: string | null, nowMs: number): Promise<void> {
+  await T.prepare(seed, s);
+  const c = ctxOf(seed, s, nowMs);
+  if (memberId === null) return void (await warmPasses(seed, s, dayStart(dayOfMs(nowMs - 31 * DAY)), nowMs));
+  const m = c.idx.byId.get(memberId);
+  if (!m) return;
+  await warmDayRows(c, m, latestDays(nowMs));
+  dayRows(c, m, latestDays(nowMs));
 }
 /* ---------- the read model of these days (lib/views) ---------- */
 /** The two lists of days the app reads: "range" (Crystal Ball's page, and every reader of its companies) and "latest" (Home, Today). */
@@ -507,7 +527,7 @@ function variantOf(wanted: string[], opts: { standing?: boolean }, nowMs: number
 /** The builder's (in the worker): the whole-table passes these days read, in steps, shared by every member at this moment. */
 export async function warmCrystalModel(seed: Seed, s: State, nowMs: number): Promise<void> {
   await T.prepare(seed, s);
-  for (const v of ["range", "latest"] as const) await warmPasses(seed, s, Math.min(...crystalWanted(v, nowMs).map(dayStart)), nowMs);
+  await freshPasses(seed, s, nowMs);
 }
 /** One member's days, worked out as the app does, with what "Why not" reads of the whole pass cut to what it can show. */
 export function crystalModel(seed: Seed, s: State, m: Member, v: CrystalVariant, nowMs: number): DayRows & { icpOut: IcpOut[] } {

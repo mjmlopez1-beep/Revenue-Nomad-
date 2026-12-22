@@ -21,6 +21,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { ActionError, carriedAcross, committedVersion, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { crystalRowsOf, useRadarBlind } from "../radar";
+import { passesFresh } from "../radar/signals";
 import type { RadarSentRow } from "../radar/types";
 import { companyFacts, useFactsBlind } from "../radar/signals";
 import { icpIsEmpty, inIcp } from "../radar/match";
@@ -1196,6 +1197,8 @@ export function wayInOf(seed: Seed, s: State, m: Member, id: string, nowMs = Dat
   } else view = wayInFor(cxOf(seed, s, m, nowMs), id).view;
   // The member's follows from the state asked for, never the one a carried Cx was built on.
   if (view.following !== (s.follows?.[m.id] ?? []).includes(id)) view = { ...view, following: !view.following };
+  // Read from a Crystal Ball pass from before (lib/radar/signals.ts passesFresh): answered, never kept for the state.
+  if (!passesFresh(s)) return view;
   if (per.size > 2000) per.clear();
   per.set(k, view);
   wayCarry.delete(k);
@@ -1357,6 +1360,7 @@ export function getInOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): Ge
     profile,
     lockedWays: cx.f.lockedWays.size,
   };
+  if (!passesFresh(s)) return view;
   if (per.size > 500) per.clear();
   per.set(k, view);
   return view;
@@ -1468,7 +1472,7 @@ export function warmOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): War
   }
   const { view, partial } = warmBuild(seed, s, m, nowMs);
   // While a connection's line of sight is still being worked out the layered number is not whole yet: not kept, so the next read has it.
-  if (!partial) {
+  if (!partial && passesFresh(s)) {
     if (per.size > 500) per.clear();
     per.set(k, view);
     const ver = committedVersion(s);

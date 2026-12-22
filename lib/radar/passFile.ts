@@ -11,7 +11,7 @@
  *    members' connections files and Google networks among them;
  *  - the member seed, the switches, and the code that shapes a pass (lib/radar).
  * Made in this hour by the same server code, they are this hour's. Made in the hour before, or by server code that differs
- * outside lib/radar, they stand in as the hour before's do at the turn of an hour (signals.ts hourBefore): pages are
+ * outside lib/radar, they stand in as the hour before's do at the turn of an hour (signals.ts staleFor): pages are
  * answered from them while this hour's are worked out in the background, seconds later.
  *
  * One file, `kept/passes.bin` in the data folder, sealed with a key made from RN_INTEL_SEED_KEY as the seed itself is
@@ -22,33 +22,47 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { deserialize, serialize } from "node:v8";
+import { promisify } from "node:util";
+import * as zlib from "node:zlib";
 import { codeKey, switches } from "../codeKey";
 import { inWorker } from "../worker/role";
 import { breathe } from "../stateCopy";
 import { timed } from "../slow";
-import { DATA_DIR, loadSeed, loadState, pubId, recordsKey, seedPrint, type Seed, type State } from "../table";
-import { HOUR_MS, PASS_OWN_PARTS, passesKept, putPasses, useRestore, warmPasses, type KeptPasses } from "./signals";
+import { DATA_DIR, loadSeed, loadState, recordsKey, seedPrint, type Seed, type State } from "../table";
+import { pack, unpack } from "./pack";
+import { tableInternals as T } from "../table";
+import { DETECT_FORMAT, HOUR_MS, PASS_OWN_PARTS, passesKept, putPasses, useRestore, freshPasses, type KeptPasses } from "./signals";
 
 /** Up by one when the file's own shape changes. */
-const FORMAT = 1;
+const FORMAT = `1.${DETECT_FORMAT}`;
 const FILE = () => path.join(DATA_DIR, "kept", "passes.bin");
 const on = () => process.env.RN_KEEP_PASSES !== "off";
 const sha = (x: string) => createHash("sha256").update(x).digest("hex");
 const sealKey = () => (process.env.RN_INTEL_SEED_KEY ? createHash("sha256").update(`merlin kept passes\u0000${process.env.RN_INTEL_SEED_KEY}`).digest() : null);
 
-interface Kept {
-  format: number;
+/** The file's first line; the passes' own lines follow (pack.ts). */
+interface Head {
+  format: string;
   /** What the passes were made from (inputsKey). */
   key: string;
   /** The server code's hash, and the hour they are as of. */
   lib: string;
   hour: number;
-  passes: KeptPasses;
+}
+/** Compressed off the thread where this Node can (zstd, Node 22.15 on), as they are otherwise. */
+type Z = { zstdCompress?: typeof zlib.gzip; zstdDecompress?: typeof zlib.gunzip };
+const z = zlib as unknown as Z;
+async function squeeze(b: Buffer): Promise<Buffer> {
+  return z.zstdCompress ? Buffer.concat([Buffer.from("z"), await promisify(z.zstdCompress)(b)]) : Buffer.concat([Buffer.from("-"), b]);
+}
+async function unsqueeze(b: Buffer): Promise<Buffer | null> {
+  const body = b.subarray(1);
+  if (b[0] === 45) return body;
+  return b[0] === 122 && z.zstdDecompress ? (promisify(z.zstdDecompress) as (b: Buffer, o: object) => Promise<Buffer>)(body, { chunkSize: 16 * 1024 * 1024 }) : null;
 }
 
 async function inputsKey(seed: Seed, s: State): Promise<string> {
-  return sha([FORMAT, codeKey().radar, seedPrint(seed), pubId("kept-passes"), ...switches(), await recordsKey(s, PASS_OWN_PARTS, breathe)].join("\n"));
+  return sha([FORMAT, codeKey().radar, seedPrint(seed), T.pubId("kept-passes"), ...switches(), await recordsKey(s, PASS_OWN_PARTS, breathe)].join("\n"));
 }
 
 function seal(plain: Buffer): Buffer {
@@ -86,15 +100,26 @@ export async function restorePasses(seed: Seed, s: State, nowMs = Date.now()): P
     return say("none");
   }
   try {
-    const plain = unseal(raw);
+    const small = unseal(raw);
+    const plain = small && (await unsqueeze(small));
     if (!plain) return say("damaged");
-    const k = timed("kept.read", () => deserialize(plain) as Kept);
+    // Read a line at a time: the head first, and the passes only when it is these records' file.
+    const lines: string[] = [];
+    for (let i = 0; i < plain.length; ) {
+      const e = plain.indexOf(10, i);
+      if (e < 0) return say("damaged");
+      lines.push(plain.toString("utf8", i, e));
+      i = e + 1;
+      if (lines.length % 8 === 0) await breathe();
+    }
+    const k = JSON.parse(lines.shift()!) as Head;
     if (k.format !== FORMAT) return say("other");
     const hour = Math.floor(nowMs / HOUR_MS);
     if (k.hour !== hour && k.hour !== hour - 1) return say("old");
     if (k.key !== (await inputsKey(seed, s))) return say("other");
+    const passes = (await timed("kept.read:all", () => unpack(lines, breathe))) as unknown as KeptPasses;
     const own = k.hour === hour && k.lib === codeKey().lib;
-    putPasses(seed, s, own ? hour : hour - 1, k.passes);
+    putPasses(seed, s, hour, passes, own);
     if (own) saved = { hour, parts: partsOf(s) };
     return say(own ? "warm" : "stand-in");
   } catch {
@@ -118,10 +143,14 @@ export async function savePasses(seed: Seed, s: State, nowMs = Date.now()): Prom
   if (!passes) return false;
   const key = await inputsKey(seed, s);
   await breathe();
-  const kept: Kept = { format: FORMAT, key, lib: codeKey().lib, hour, passes };
-  const plain = timed("kept.write", () => serialize(kept));
-  await breathe();
-  const sealed = timed("kept.seal", () => seal(plain));
+  const head: Head = { format: FORMAT, key, lib: codeKey().lib, hour };
+  const lines = await timed("kept.write:all", () => pack(passes, breathe));
+  const parts: Buffer[] = [Buffer.from(`${JSON.stringify(head)}\n`)];
+  for (const l of lines) {
+    parts.push(Buffer.from(`${l}\n`));
+    if (parts.length % 8 === 0) await breathe();
+  }
+  const sealed = seal(await squeeze(Buffer.concat(parts)));
   const file = FILE();
   await fs.mkdir(path.dirname(file), { recursive: true });
   const tmp = `${file}.tmp`;
@@ -140,6 +169,9 @@ const LOOK_MS = 5_000;
 const WRITE_MS = 60_000;
 const WORK_MS = 5 * 60_000;
 let wroteAt = 0;
+/** Records still changing (a job saving every few seconds) are let finish first: a file made now would be of no use in a moment. */
+const STILL_MS = 10_000;
+let lookedAt: { parts: Map<string, unknown>; since: number } | null = null;
 /** One look: a file no longer the state's own is made again, when the server is quiet (`quiet`). */
 export async function keepPasses(quiet: () => boolean, nowMs = Date.now()): Promise<void> {
   if (busy || !on()) return;
@@ -151,12 +183,15 @@ export async function keepPasses(quiet: () => boolean, nowMs = Date.now()): Prom
     const moved = !!own && PASS_OWN_PARTS.some((k) => own![k] !== mine[k]);
     own = mine;
     if (moved) await dropPasses();
-    if (saved && saved.hour === Math.floor(nowMs / HOUR_MS) && sameParts(saved.parts, partsOf(s))) return;
+    const now = partsOf(s);
+    if (saved && saved.hour === Math.floor(nowMs / HOUR_MS) && sameParts(saved.parts, now)) return;
+    if (!lookedAt || !sameParts(lookedAt.parts, now)) lookedAt = { parts: now, since: lookedAt ? nowMs : 0 };
+    if (nowMs - lookedAt.since < STILL_MS) return;
     if (nowMs - wroteAt < WRITE_MS || !quiet()) return;
     if (!passesKept(seed, s, Math.floor(nowMs / HOUR_MS))) {
       if (nowMs - warmedAt < WORK_MS) return;
       warmedAt = nowMs;
-      await warmPasses(seed, s, nowMs - 31 * 86_400_000, nowMs);
+      await freshPasses(seed, s, nowMs);
     }
     wroteAt = nowMs;
     await savePasses(seed, s, nowMs);

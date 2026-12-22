@@ -476,6 +476,29 @@ async function main() {
     await packedViewGzip(v1);
     check("the shared parts built whole again: records that read the same are the ones kept, and few blocks are made again", t.sharedViewStats().builds + t.openViewStats().builds > b0 && kept > 0 && blockStats().made - m0 <= 3, { kept, of: v1.companies.length, made: blockStats().made - m0 });
     const st = blockStats();
+    {
+      // The same with zstd frames, where this Node has it: several frames, read as one.
+      const zl = (await import("node:zlib")) as unknown as { zstdDecompressSync?: (b: Uint8Array) => Buffer };
+      const { codecFor } = await import("../lib/viewGzip.ts");
+      if (zl.zstdDecompressSync) {
+        const z = (await packedViewGzip(v1, "zstd")).body;
+        const g = gunzipSync((await packedViewGzip(v1)).body);
+        // Node reads one frame at a time: each is read apart here (Chromium's reading of the whole is checked in the page suites).
+        const frames: Buffer[] = [];
+        const all = Buffer.from(z);
+        for (let i = 0; i < all.length; ) {
+          let n = all.indexOf(Buffer.from([0x28, 0xb5, 0x2f, 0xfd]), i + 4);
+          if (n < 0) n = all.length;
+          frames.push(zl.zstdDecompressSync(all.subarray(i, n)));
+          i = n;
+        }
+        check("as zstd frames: the same bytes when read, from several frames", Buffer.concat(frames).equals(g) && frames.length > 2, { frames: frames.length });
+        check(
+          "zstd for Chromium's browsers alone, gzip for every other",
+          codecFor("gzip, deflate, br, zstd", '"Chromium";v="140", "Google Chrome";v="140"') === "zstd" && codecFor("gzip, deflate, br, zstd", null) === "gzip" && codecFor("gzip, br, zstd;q=0", '"Chromium";v="140"') === "gzip" && codecFor("gzip, br", '"Chromium";v="99"') === "gzip" && codecFor("br", null) === null,
+        );
+      }
+    }
     check(`the stitched gzip is the same bytes as the table written whole, for ${n} members`, n >= 4 && same === n, same);
     check("and read by the page it is the same table, each invite link with the member's own code", read === n, read);
     check("its tag tells members' tables apart, and blocks were found again", tags.size === n && st.reused > 0, { tags: tags.size, ...st });

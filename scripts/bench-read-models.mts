@@ -30,6 +30,8 @@ const COMPANIES = Number(opt("--companies", "12000"));
 const HEAP = opt("--heap", "3072");
 const ADMIN_URL = process.env.RN_TEST_DATABASE_URL ?? "";
 if (!ADMIN_URL) throw new Error("set RN_TEST_DATABASE_URL");
+/** The page is asked for as Chrome asks (lib/viewGzip.ts codecFor). */
+const CHROME = `"Chromium";v="140", "Google Chrome";v="140"`;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const pct = (xs: number[], p: number) => {
   if (!xs.length) return 0;
@@ -121,7 +123,7 @@ async function one(mode: string, port: number) {
   const get = (url: string, who: { token: string }, i: number, read = false) =>
     new Promise<{ ms: number; status: number; body: string }>((done) => {
       const t0 = performance.now();
-      const req = http.get(`${BASE}${url}`, { agent: false, headers: { cookie: `rn_table=${who.token}`, "x-forwarded-for": `10.79.0.${i}`, "accept-encoding": read ? "identity" : "br, gzip" } }, (res) => {
+      const req = http.get(`${BASE}${url}`, { agent: false, headers: { cookie: `rn_table=${who.token}`, "x-forwarded-for": `10.79.0.${i}`, "accept-encoding": read ? "identity" : "gzip, deflate, br, zstd", "sec-ch-ua": CHROME } }, (res) => {
         const parts: Buffer[] = [];
         res.on("data", (d: Buffer) => read && parts.push(d));
         res.on("end", () => done({ ms: performance.now() - t0, status: res.statusCode ?? 0, body: read ? Buffer.concat(parts).toString("utf8") : "" }));
