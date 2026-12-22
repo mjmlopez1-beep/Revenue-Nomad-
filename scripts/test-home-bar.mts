@@ -81,7 +81,7 @@ check("the find copy's first step is Connect your network", /Connect your networ
 for (const f of ["app/post/seatsPage/YourSeats.tsx", "app/post/Seats.tsx"])
   check(`${f.split("/").pop()} asks nothing of Evidence Bank while it is Coming soon (its route refuses, a failed request)`, /seatEvidenceOn\([^)]*\) && !me\.soon\?\.keys\.includes\("evidence"\)|seatEvidenceOn\([^)]*me\.soon\)/.test(read(f)) && /evidenceSoon\(soon\)/.test(read("app/post/evidence/SeatEvidence.tsx")));
 // Changed (the daily loop, owner Dec 21, 2026): Home's headlines take the company's name as it is written; only the signal's own words are lower-cased after it.
-check("a company's own name keeps its capitals in Home's picks", read("lib/dayList.ts").includes("return `${who} ${lowerFirst(line)}.`") && !/lowerFirst\((who|name)|(who|name)\.toLowerCase/.test(read("lib/dayList.ts")));
+check("a company's own name keeps its capitals in Home's picks", read("lib/company/record.ts").includes("return `${who} ${lowerFirst(line)}.`") && !/lowerFirst\((who|name)|(who|name)\.toLowerCase/.test(read("lib/company/record.ts")));
 
 console.log(failures ? `\n${failures} failed` : "\nEvery check passed.");
 process.exit(failures ? 1 : 0);
