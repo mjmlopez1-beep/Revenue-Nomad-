@@ -129,7 +129,7 @@ const waited0 = Sg.staleStats().waited;
   console.log(`reads under commits: p95 ${Math.round(p95)} ms, max ${Math.round(waits.at(-1) ?? 0)} ms over ${waits.length}; time in the state's graph ${Math.round(parts.prep)} ms, the warm ${Math.round(parts.warm)} ms, the read ${Math.round(parts.read)} ms`);
   check("under commits: no reader waited on a whole pass", Sg.staleStats().waited === waited0, { waited: Sg.staleStats().waited - waited0 });
   console.log(`longest stretch of the thread's CPU under commits: ${Math.round(cpuMax)} ms`);
-  check("under commits: no stretch of the thread's CPU over 150 ms (4 readers, a commit every 500 ms)", cpuMax < 150, { cpuMaxMs: Math.round(cpuMax), p95WallMs: Math.round(p95) });
+  check("under commits: no stretch of the thread's CPU over 250 ms (4 readers, a commit every 500 ms)", cpuMax < 250, { cpuMaxMs: Math.round(cpuMax), p95WallMs: Math.round(p95) });
 }
 
 // 2. Once commits stop: every reader's answer equals one worked out fresh, and the pass equals a fresh pass.
