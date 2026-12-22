@@ -243,7 +243,7 @@ async function main() {
       check("Day 1's email step opens the page at its people, where the email says its price", /intent === "day1" && next === "unlock"[^\n]*\? "people"/.test(co) && /See email, \{creditsWord/.test(code("app/post/ui3/company/People.tsx")));
       check("the avatars on the Day 1 cards keep their round size", /\.d1-who \.m-av \{ flex: none; \}/.test(code("app/post/ui3/day1.css")) && !/\.d1-who > span \{/.test(code("app/post/ui3/day1.css")));
     }
-    check("the note is Merlin's one note for that way in (WaySheet), the same as Home's", /<WaySheet/.test(code("app/post/ui3/company/Top.tsx")) && !/day1Note\(\{/.test(code("app/post/ui3/Day1.tsx")));
+    check("the note is Merlin's one note for that way in (NextStepSheet), the same as every page's", /<NextStepSheet /.test(code("app/post/ui3/company/Top.tsx")) && !/day1Note\(\{/.test(code("app/post/ui3/Day1.tsx")));
 
     // Step 7: I sent it.
     await t.perform("tok-mem_alex", { type: "pipeline.sent", companyId: T.pubId("c_nw"), from: "record", channel: "email", to: { name: "Ari Patel", role: "CEO" }, mark: true } as never);
