@@ -112,9 +112,9 @@ async function browser() {
     const pg = await ctx.newPage();
     await pg.goto(`${BASE}/`, { waitUntil: "networkidle" });
     await pg.getByPlaceholder(/Search/i).first().fill(COMPANY);
-    await pg.waitForTimeout(1500);
-    await pg.getByRole("option", { name: new RegExp(COMPANY) }).first().click();
-    await pg.waitForTimeout(2500);
+    // The company itself, once the look-up by name has answered: until then the one option is "Add <name> to Merlin".
+    await pg.getByRole("option", { name: new RegExp(COMPANY) }).filter({ hasNotText: /^Add / }).first().click();
+    await pg.waitForURL(/[?&]c=/, { timeout: 20_000 }).catch(() => {});
     coUrl = pg.url();
     await ctx.close();
   }
@@ -216,6 +216,22 @@ async function browser() {
     /* 3. the invite sheet */
     await go("");
     // Changed (owner, Dec 22, 2026): on the daily loop the button is Your Fractional Network's "Invite someone you know", or the invite step under "See all steps" while there is nobody to show.
+    // Changed (no gate after set-up, owner, Dec 22, 2026): with one target added today Home is that company alone (HomeLoop.tsx FirstTarget).
+    // The rest of Home, the invite with it, comes back with a second target, added here as from Companies.
+    await pg.locator("[data-day-head]").first().waitFor({ timeout: 20_000 });
+    if (await pg.locator("[data-day-first]").count()) {
+      const H = { cookie: `rn_table=${TRIAL}`, "content-type": "application/json", origin: BASE };
+      const act = async (action: object) => (await (await fetch(`${BASE}/api/table`, { method: "POST", headers: H, body: JSON.stringify({ action }) })).json()) as { error?: string };
+      const v = (await (await fetch(`${BASE}/api/table`, { headers: H })).json()) as { companies: { id: string; name: string | null; hidden?: boolean }[] };
+      const co = v.companies.find((c) => c.name !== COMPANY)!;
+      // The trial opens it free (up to 40 a day).
+      if (co.hidden) await act({ type: "unlock", entity: "company", id: co.id, field: "identity" });
+      const added = (await act({ type: "pipeline.add", companyIds: [co.id], from: "companies" })).error ?? "added";
+      check(`3. ${dev}: a second target is added`, added === "added", added);
+      await go("");
+      await pg.locator("[data-day-head]").first().waitFor({ timeout: 20_000 });
+      check(`3. ${dev}: with two targets Home is the whole loop again`, (await pg.locator("[data-day-first]").count()) === 0);
+    }
     if (!(await pg.getByRole("button", { name: /^Invite (a fractional|fractionals|someone you know)/ }).count())) await pg.locator('[data-fold="path"] [data-fold-more]').click();
     const invBtn = pg.getByRole("button", { name: /^Invite (a fractional|fractionals|someone you know)/ }).first();
     await invBtn.scrollIntoViewIfNeeded().catch(() => null);
