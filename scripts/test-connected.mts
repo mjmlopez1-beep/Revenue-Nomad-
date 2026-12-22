@@ -330,6 +330,8 @@ async function inBrowser() {
   const BASE = `http://localhost:${PORT}`;
   const env = { ...process.env, ...worldEnv(served, BASE) } as NodeJS.ProcessEnv;
   for (const k of WORLD_UNSET) delete env[k];
+  // A server left by a run cut short would answer here with its own world, already walked through.
+  if (await realFetch(`${BASE}/api/health`).then(() => true, () => false)) return check(`nothing else answers on port ${PORT}`, false);
   const server: ChildProcess = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { cwd: ROOT, env, stdio: "ignore" });
   const br = await pw.chromium.launch();
   const api = async (a: object, token: string = TOK.LONG) => (await realFetch(`${BASE}/api/table`, { method: "POST", headers: { "content-type": "application/json", origin: BASE, cookie: `rn_table=${token}` }, body: JSON.stringify({ action: a }) })).json() as Promise<Record<string, any>>;
@@ -356,6 +358,8 @@ async function inBrowser() {
       await ctx.route((u) => !u.href.startsWith(BASE) && !u.href.startsWith("data:") && !u.href.startsWith("blob:"), (r) => r.abort());
       const pg = await ctx.newPage();
       pg.setDefaultTimeout(30_000);
+      const refused: string[] = [];
+      pg.on("response", (r) => void (r.status() === 429 && refused.push(r.url().replace(BASE, "").slice(0, 60))));
       const go = (u: string) => pg.goto(`${BASE}${u}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
       const sees = (sel: string, words: string) =>
         pg.waitForFunction(([s, t]) => [...document.querySelectorAll<HTMLElement>(s)].some((e) => e.getClientRects().length > 0 && e.innerText.replace(/\s+/g, " ").includes(t)), [sel, words] as const, { timeout: 30_000 }).then(() => true, () => false);
@@ -472,6 +476,9 @@ async function inBrowser() {
       check("...and Undo there brings Ask Dana back", await p2.locator(".cv-acts [data-next-step]", { hasText: "Ask Dana" }).waitFor({ timeout: 15_000 }).then(() => true, () => false));
       await ctx2.close();
 
+      // A fresh minute again: the pages above are read in under a minute, past the 300 reads a member has in one (lib/usageGuard.ts).
+      // Refused, the next page says "Merlin can't open right now" and has no board (CI, Dec 22, 2026).
+      await new Promise((f) => setTimeout(f, 61_000));
       // Rule 9: an ask is "Asked Dana" on every page, and is never drafted again.
       const h0 = await at(ASKED);
       await go(`/?c=${h0.company}`);
@@ -479,7 +486,8 @@ async function inBrowser() {
       await pg.locator(".cv-acts [data-next-step]").click();
       await pg.locator(".mn-sheet, .wp-ask").getByRole("button", { name: "Copy note" }).first().click();
       await pg.locator("[data-sent-yes]").waitFor();
-      check("the ask copied: still not asked, still at Target", (await at(ASKED)).intro?.status !== "asked" && (await at(ASKED)).stage === "reach");
+      const copied = await at(ASKED);
+      check("the ask copied: still not asked, still at Target", copied.intro?.status !== "asked" && copied.stage === "reach", { was: [h0.stage, h0.intro], now: [copied.stage, copied.intro] });
       await pg.locator("[data-sent-yes]").click();
       check("...and the sheet closes, never turning into a nudge", await pg.locator(".mn-sheet, .wp-ask").first().waitFor({ state: "detached", timeout: 15_000 }).then(() => true, () => false), await said(".mn-sheet, .wp-ask"));
       check("the ask sent: Asked Dana, on the company page at once", await sees('.cv-acts [data-co-act="pipeline"]', "Asked Dana"), [await said(".cv-acts"), await said(".toast")]);
@@ -488,7 +496,7 @@ async function inBrowser() {
       await pg.keyboard.press("Escape");
       await go("/?p=pipeline");
       if (ph) await pg.locator(".pl-ph-stages button", { hasText: "Sent" }).click();
-      check("...on the deal's card", await sees(`[data-deal="${h1.id}"]`, "Nudge Dana"), await said(`[data-deal="${h1.id}"]`));
+      check("...on the deal's card", await sees(`[data-deal="${h1.id}"]`, "Nudge Dana"), { card: await said(`[data-deal="${h1.id}"]`), refused });
       await pg.getByRole("tab", { name: /^Intros/ }).click();
       check("...and in Intros, with the day to nudge", (await sees(".pl-intros", `at ${ASKED}`)) && (await sees(".pl-intros", "Nudge them")), await said(".pl-intros"));
       await pg.getByRole("tab", { name: /^Board/ }).click();
