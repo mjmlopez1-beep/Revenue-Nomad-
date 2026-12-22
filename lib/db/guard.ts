@@ -80,7 +80,9 @@ export function lostIn(changes: Change[], held: (collection: string) => number, 
 /** Null: go ahead. `total`: every row Postgres holds. `before`: the hold an earlier start left. `paid`: members with a plan, in Postgres and gone. */
 export function startHold(x: { lost: Lost[]; singletons: string[]; total: number; origin: Origin; before: Hold | null; paid: Lost | null }): Hold | null {
   const lost = x.paid?.missing ? [...x.lost, x.paid] : x.lost;
-  const missing = lost.reduce((n, l) => n + l.missing, 0);
+  // A member with a plan is part of the billing row, not a row: counted only when no row says anything is missing.
+  const rows = x.lost.reduce((n, l) => n + l.missing, 0);
+  const missing = rows || lost.reduce((n, l) => n + l.missing, 0);
   const hold = (why: Hold["why"]): Hold => ({ at: new Date().toISOString(), why, missing, held: x.total, lost });
   if (!lost.length) return null;
   if (x.origin !== "file") return hold(x.origin);

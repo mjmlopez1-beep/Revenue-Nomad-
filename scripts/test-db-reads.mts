@@ -79,7 +79,7 @@ if (!existsSync(path.join(ROOT, ".next", "BUILD_ID"))) {
 const admin = new pg.Client({ connectionString: ADMIN_URL });
 await admin.connect();
 const target = new URL(ADMIN_URL);
-const DBS = ["unit", "big", "e2e"].map((x) => `rn_reads_${x}_${process.pid}`);
+const DBS = ["unit", "big", "e2e", "e2e2"].map((x) => `rn_reads_${x}_${process.pid}`);
 for (const d of DBS) {
   await admin.query(`DROP DATABASE IF EXISTS ${d}`);
   await admin.query(`CREATE DATABASE ${d}`);
@@ -423,7 +423,7 @@ async function servers() {
     const post = async (body: unknown, m: M) => (await fetch(`${base}/api/table`, { method: "POST", headers: { cookie: `rn_table=${m.token}`, "content-type": "application/json", origin: base }, body: JSON.stringify(body) })).status;
     return { get, post, log: () => log, stop: async () => (proc.kill("SIGTERM"), await until(() => proc.exitCode !== null || proc.signalCode !== null, 10_000), proc.kill("SIGKILL")) };
   }
-  const db = { DATABASE_URL: urlOf(DBS[2]), RN_DB_MIRROR: "1", RN_DB_CHECK_MINUTES: "0", RN_DB_SHADOW_SAMPLE: "1", RN_DB_OWN_WAIT_MS: "2000", RN_DB_READ_TIMEOUT_MS: "2000" };
+  const db = { RN_DB_MIRROR: "1", RN_DB_CHECK_MINUTES: "0", RN_DB_SHADOW_SAMPLE: "1", RN_DB_OWN_WAIT_MS: "2000", RN_DB_READ_TIMEOUT_MS: "2000" };
   const some = W.ACTIVE.slice(0, 6);
   const pages = ["/api/table?inbox=1", "/api/table?unread=1", "/api/table?compact=1"];
   const plain = await server("memory", PORT, {});
@@ -438,9 +438,10 @@ async function servers() {
   check("no flags: the admin endpoint says off, nothing about reads", s0?.on === false && s0.reads === undefined && !/db reads|db mirror/.test(plain.log()));
   await plain.stop();
   for (const mode of ["shadow", "all"]) {
-    const srv = await server(mode, PORT + 1, { ...db, RN_DB_READS: mode });
+    const srv = await server(mode, PORT + 1, { ...db, DATABASE_URL: urlOf(DBS[mode === "all" ? 3 : 2]), RN_DB_READS: mode });
     const status = async () => (await srv.get("/api/admin/db-mirror", ADMIN)).json;
-    await until(async () => (await status())?.caughtUp === true, 60_000, 200);
+    // Each server has a volume of its own, so a database of its own: the guard refuses a volume that lacks what Postgres holds.
+    await until(async () => (await status())?.caughtUp === true, 60_000, 1000);
     const got: string[] = [];
     let writes = 0;
     for (const m of some) {
@@ -454,10 +455,10 @@ async function servers() {
     }
     check(`${mode}: the bell and the unread count as without Postgres`, JSON.stringify(got) === JSON.stringify(want));
     const total = (q: any, f: string) => Object.values(q ?? {}).reduce((n: number, c: any) => n + c[f], 0) as number;
-    await until(async () => total((await status())?.reads?.questions, "match") >= 60, 20_000, 200);
+    await until(async () => total((await status())?.reads?.questions, "match") >= 60, 30_000, 1000);
     const q = (await status())?.reads?.questions ?? {};
     console.log(`  ${mode}: ${Object.entries(q).map(([k, c]: [string, any]) => `${k} ${c.match}/${c.mismatch}${c.served ? ` served ${c.served}` : ""}`).join(", ")}`);
-    check(`${mode}: ${writes} follows; every question compared, all matches`, writes === some.length * 4 && total(q, "mismatch") === 0 && Object.values(q).every((c: any) => c.match > 0), q);
+    check(`${mode}: ${writes} follows; every question compared, all matches`, writes === some.length * 4 && total(q, "mismatch") === 0 && Object.keys(q).length === 8 && Object.values(q).every((c: any) => c.match > 0), q);
     check(`${mode}: ${mode === "all" ? "Postgres answered" : "memory answered"}`, mode === "all" ? q.notifications?.served > 0 && q.conversations?.served > 0 : total(q, "served") === 0, q);
     check(`${mode}: the state and Postgres agree`, (await srv.post({ action: { type: "follow", companyId: ids[0], on: false } }, some[0])) === 200 && !/MISMATCH/.test(srv.log()));
     await srv.stop();
