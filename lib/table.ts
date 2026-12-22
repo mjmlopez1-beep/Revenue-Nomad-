@@ -8499,13 +8499,17 @@ async function fullView(
         else if (x.s === "empty" && addable) facts.missing++;
       }
     };
+    /** People here whose email the viewer's own finder found, or who they paid for one of (Cell.found). */
+    const foundHere: [PersonNode, PersonRec][] = [];
     const toPerson = (p: PersonNode): PersonRec => {
       const cells: Record<string, Cell> = {};
       for (const f of PERSON_F) cells[f.key] = cell(p, "contact", f.key);
       count(cells, PERSON_F);
       // A leader from the company's website: the page they were read on goes out only to a viewer who sees their name (its address may spell it).
       const site = p.site ? { at: p.site.at, url: cells.name?.s === "value" ? p.site.page ?? p.site.url : p.site.url } : undefined;
-      return { id: pubId(p.id), engagementId: p.engagementId ? pubId(p.engagementId) : null, source: p.source, cells, ...(site ? { site } : {}) };
+      const rec: PersonRec = { id: pubId(p.id), engagementId: p.engagementId ? pubId(p.engagementId) : null, source: p.source, cells, ...(site ? { site } : {}) };
+      if (cells.email?.s === "value" && cells.email.found) foundHere.push([p, rec]);
+      return rec;
     };
     // An open role below the seniority bar is left out until the next scan removes it (offBarRole).
     const engs = (engsByCompany.get(c.id) ?? []).filter((e) => !offBarRole(e, s, tracks, madeBy.get(e.id) === "scan"));
@@ -8608,6 +8612,15 @@ async function fullView(
       for (const er of engRecs) delete er.through;
       // A leader's page on the company's own site would name the company.
       for (const p of coPeople) if (p.site) delete p.site.url;
+      // An address the viewer's own email finder found for someone who also held a seat here shows at the company open to
+      // them, never at this one: it reads as Nobody's record does (sharedPart), however the table was put together, an
+      // admin seeing it as a member included. One they paid for stays theirs on every seat of that person (ownEmailHeld).
+      for (const [p, r] of foundHere) {
+        if ((s.unlocks[fkey(p.id, "email")] ?? []).includes(me!.id) || ownEmailHeld(s, me, p, "contact", "email")) continue;
+        r.cells.email = { s: "empty", find: true };
+        facts.known--;
+        facts.missing++;
+      }
       // An open role's free title never names the locked company.
       const site = live(c, s, "website") ?? icons[c.id] ?? null;
       for (const er of engRecs) {
