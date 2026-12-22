@@ -5,11 +5,13 @@
  *
  * One made-up state shaped like production and one web process. Everyone opens Companies for the first time since the start, then
  * pages, chips and searches, while another member follows a company every second and writes a fact every ten. Prints each ask's
- * p50 and p95, its size as an iPhone gets it (gzip), and the web thread's CPU. `--off`: RN_LIST_INDEX=off, the way before.
+ * p50 and p95, its size as an iPhone gets it (gzip), and the web thread's CPU. `--off`: RN_LIST_INDEX=off, the way before. `--no-ahead`: RN_LIST_AHEAD=off, lists worked out only when asked for.
+ * `--cold`: nobody was here lately, so the start has nobody's lists ready.
+ * `--at-once`: everyone opens Companies the moment the server says it is up, as after a deploy.
  */
 import { spawn } from "node:child_process";
 import http from "node:http";
-import { readFileSync, readdirSync, rmSync } from "node:fs";
+import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { cpus, loadavg } from "node:os";
 import path from "node:path";
 import { makeWorld, productionShape } from "./perf-world.mts";
@@ -25,9 +27,13 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const pct = (x: number[], q: number) => Math.round([...x].sort((a, b) => a - b)[Math.min(x.length - 1, Math.ceil(q * x.length) - 1)] ?? 0);
 const env: Record<string, string> = {};
 for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(RN_|NODE_OPTIONS|DATABASE_URL|STRIPE_|GOOGLE_|ANTHROPIC_)/.test(k)) env[k] = v;
+if (args.includes("--cold")) {
+  const file = path.join(W.dataDir, "intel.json");
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), seen: {} }));
+}
 const p = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT), "-H", "127.0.0.1"], {
   cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], detached: true,
-  env: { ...env, ...W.env(BASE), RN_DATA_DIR: W.dataDir, NODE_ENV: "production", RN_LEADERS: "off", RN_ABOUT: "off", RN_SLOW_SECTION_MS: "150", NODE_OPTIONS: "--max-old-space-size=3072 --max-semi-space-size=64", ...(args.includes("--off") ? { RN_LIST_INDEX: "off" } : {}) },
+  env: { ...env, ...W.env(BASE), RN_DATA_DIR: W.dataDir, NODE_ENV: "production", RN_LEADERS: "off", RN_ABOUT: "off", RN_SLOW_SECTION_MS: "150", NODE_OPTIONS: "--max-old-space-size=3072 --max-semi-space-size=64", ...(args.includes("--off") ? { RN_LIST_INDEX: "off" } : {}), ...(args.includes("--no-ahead") ? { RN_LIST_AHEAD: "off" } : {}) },
 });
 let log = "";
 p.stdout?.on("data", (d) => (log += d));
@@ -63,8 +69,8 @@ const get = (url: string, m: { token: string }, i: number) =>
   });
 const post = (body: unknown, m: { token: string }) => fetch(`${BASE}/api/table`, { method: "POST", headers: { cookie: `rn_table=${m.token}`, "content-type": "application/json", origin: BASE, "x-forwarded-for": "10.79.1.1" }, body: JSON.stringify(body) }).then((r) => r.status, () => 0);
 for (let i = 0; i < 300 && !(await fetch(`${BASE}/api/health`).then((r) => r.ok, () => false)); i++) await sleep(300);
-for (let i = 0; i < 300 && !/^warm: /m.test(log); i++) await sleep(300);
-console.log(log.match(/^warm: .*$/m)?.[0]);
+if (!args.includes("--at-once")) for (let i = 0; i < 300 && !/^warm: /m.test(log); i++) await sleep(300);
+if (!args.includes("--at-once")) console.log(log.match(/^warm: .*$/m)?.[0]);
 const every: number[] = [];
 let logAt = 0;
 const all = async (name: string, url: (k: number) => string) => {

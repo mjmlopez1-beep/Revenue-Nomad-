@@ -24,8 +24,8 @@ import { packCompany, packedOwn } from "./viewWire";
 import type { CompanyRec, Me, View } from "./tableTypes";
 import type { WarmRow } from "./paths/types";
 import { heavyLoad, lastWrite } from "./readShare";
-import { forcedVersion, mayServe } from "./fresh";
-import { listAsk, memberList, rowAt, type ListInput, type MemberList } from "./list/targets";
+import { onLoudCommit, forcedVersion, mayServe } from "./fresh";
+import { listAsk, listBytes, memberList, waysBytes, rowAt, type ListInput, type MemberList } from "./list/targets";
 import { inTurn } from "./radar/steps";
 import { viewLoad } from "./viewQueue";
 import { deriveAll, type CoInfo } from "@/app/post/model";
@@ -63,6 +63,8 @@ export interface TargetsAnswer {
     /** Ways in and Warm paths are on for the member (the row's way-in column reads them). */
     pathsOn: boolean;
     version: string;
+    /** How long ago these ways in were worked out, in ms, when something has changed since: the page asks again until they are from this visit. Left out when they are current. */
+    waysAge?: number;
   };
   /** The rows' companies, packed as the full view packs them (unpackCompany puts the empty cells back). */
   companies: CompanyRec[];
@@ -109,12 +111,14 @@ async function listsFor(token: string, member: string, nowMs: number): Promise<K
 }
 
 /** A member changed something: their kept lists go (a write by anyone moves the state's version too). */
-export const forgetTargets = (member: string | null | undefined) => void (member && (kept.delete(member), lists.delete(member), waysKept.delete(member)));
+export const forgetTargets = (member: string | null | undefined) => void (member && (kept.delete(member), lists.delete(member), waysKept.delete(member), weights.delete(member), asked.delete(member)));
 
 /* ---------- from the index ---------- */
 const indexOn = () => process.env.RN_LIST_INDEX !== "off";
-/** Members whose lists are kept: each is a list of references and a few numbers a company, under a megabyte at 24,000 companies. */
+/** Members whose lists are kept, at most: about a megabyte each at 24,000 companies, so LISTS_MB is met first on a big table. */
 const LISTS = 300;
+/** And at most this much memory for all of them together (RN_LIST_MB). The ones not asked for longest go first. */
+const listsMax = () => ((n) => (Number.isFinite(n) && n > 0 ? n : 64))(Number(process.env.RN_LIST_MB)) * 1_000_000;
 /**
  * Ways in from before stand after somebody else's change while new ones are worked out behind the page, as Crystal Ball's passes do
  * (owner decision, 2026-12-22: nobody waits on them), for a member who asked in the last WAYS_STALE_MS. Never past a change of
@@ -130,11 +134,36 @@ const waysKept = new Map<string, Ways>();
 /** For the checks: lists worked out, and answered from one kept. */
 let listsMade = 0;
 let listsKept = 0;
-export const targetsStats = () => ({ made: listsMade, kept: listsKept, members: lists.size });
+export const targetsStats = () => ({ made: listsMade, kept: listsKept, members: lists.size, bytes: bytesKept() });
+/** What each member's kept lists and ways in weigh. */
+const weights = new Map<string, number>();
+const weigh = (member: string): void => {
+  const l = lists.get(member);
+  const w = waysKept.get(member);
+  if (!l && !w) return void weights.delete(member);
+  weights.set(member, (l ? listBytes(l.list) + waysBytes(l.ways.x) : 0) + (w && w !== l?.ways ? waysBytes(w.x) : 0));
+};
+const bytesKept = () => [...weights.values()].reduce((a, b) => a + b, 0);
+const drop = (m: string): void => void (lists.delete(m), waysKept.delete(m), weights.delete(m));
+/** Lists nobody asked for in this long go: they hold on to records as they were. */
+const IDLE_MS = 30 * 60_000;
+/** Room for `member`'s: the others go, the ones that asked longest ago first. */
+function makeRoom(member: string): void {
+  weigh(member);
+  for (const m of weights.keys()) if (m !== member && Date.now() - (asked.get(m)?.at ?? 0) > IDLE_MS) drop(m);
+  let bytes = bytesKept();
+  if (weights.size <= LISTS && bytes <= listsMax()) return;
+  const order = [...weights.keys()].sort((a, b) => (asked.get(a)?.at ?? 0) - (asked.get(b)?.at ?? 0));
+  for (const m of order) {
+    if (weights.size <= LISTS && bytes <= listsMax()) return;
+    if (m === member) continue;
+    bytes -= weights.get(m)!;
+    drop(m);
+  }
+}
 const keepList = (member: string, l: Lists) => {
-  lists.delete(member);
   lists.set(member, l);
-  while (lists.size > LISTS) lists.delete(lists.keys().next().value!);
+  makeRoom(member);
 };
 
 function waysNow(token: string, member: string, nowMs: number): Promise<Ways> {
@@ -152,9 +181,8 @@ function waysNow(token: string, member: string, nowMs: number): Promise<Ways> {
       const ways: Ways = { version, startedAt, at: Date.now(), day: dayOf(nowMs), x: { counts: p?.counts ?? null, warm: w?.rows ?? null, lockedAt: w?.lockedAt ?? null }, pathsOn: !!p };
       const now = waysKept.get(member);
       if (!now || now.startedAt <= startedAt) {
-        waysKept.delete(member);
         waysKept.set(member, ways);
-        while (waysKept.size > LISTS) waysKept.delete(waysKept.keys().next().value!);
+        makeRoom(member);
       }
       return ways;
     })().finally(() => waysMaking.delete(fk));
@@ -201,7 +229,12 @@ function freshLists(token: string, member: string, nowMs: number): Promise<Lists
   }
   return f;
 }
+/** Something these ways in may read has changed since. */
+const waysBehind = (member: string, w: Ways): boolean => w.version < stateVersion() && !tableHolds(member, w.version);
 async function listsOf(token: string, member: string, nowMs: number): Promise<Lists> {
+  asked.delete(member);
+  asked.set(member, { token, at: Date.now() });
+  while (asked.size > LISTS) asked.delete(asked.keys().next().value!);
   const k = lists.get(member);
   if (k && k.day === dayOf(nowMs) && lastWrite(member) < k.startedAt && k.pipe === (await pipelineOf(member))) {
     const now = Date.now();
@@ -209,36 +242,71 @@ async function listsOf(token: string, member: string, nowMs: number): Promise<Li
     const may = holds ? { ok: true, refresh: false } : mayServe(member, k.version, k.startedAt, lastWrite(member), now);
     if (may.ok) {
       listsKept++;
-      keepList(member, k);
       // Older than TARGETS_KEEP_MS (a role's age moves with the clock), or somebody else's change: behind the page. Ways in from before too, at most every WAYS_AGAIN_MS.
-      const oldWays = k.ways.version < stateVersion() && !tableHolds(member, k.ways.version) && now - k.ways.at > WAYS_AGAIN_MS;
+      const oldWays = waysBehind(member, k.ways) && now - k.ways.at > WAYS_AGAIN_MS;
       if (may.refresh || now - k.at > TARGETS_KEEP_MS || oldWays) refreshLater(token, member, oldWays);
       return k;
     }
   }
-  return freshLists(token, member, nowMs);
+  const l = await freshLists(token, member, nowMs);
+  if (waysBehind(member, l.ways) && Date.now() - l.ways.at > WAYS_AGAIN_MS) refreshLater(token, member, true);
+  return l;
 }
 /** A member's ways in are worked out again behind the page at most this often: about a fifth of a second of the thread each. */
 const WAYS_AGAIN_MS = 60_000;
 /** The members whose lists are worked out again behind the page, one at a time, when no page is being drawn: whether their ways in are too. */
-const behind = new Map<string, { token: string; ways: boolean }>();
+const behind = new Map<string, { token: string; ways: boolean; soon?: boolean }>();
 let running = false;
+/** Who asked for a page of Companies last, newest at the end. */
+const asked = new Map<string, { token: string; at: number }>();
+/**
+ * Somebody's change reaches everyone's lists, which may be served as they were for STALE_MS (lib/fresh.ts). The lists of those
+ * looking at Companies now are worked out again within it, one after another, so that they do not all wait together after it.
+ */
+const LOOKING_MS = 60_000;
+const LOOKING_MAX = 40;
+const SOON_MS = 250;
+/** Changes landing one after another share a round, and rounds start at most this often. */
+const ROUND_MS = 1_500;
+let round: ReturnType<typeof setTimeout> | null = null;
+/** By the clock that never steps (performance.now). */
+let roundAt = -ROUND_MS;
+onLoudCommit(() => {
+  if (round || !asked.size || !indexOn() || process.env.RN_LIST_AHEAD === "off") return;
+  round = setTimeout(() => {
+    round = null;
+    roundAt = performance.now();
+    const now = Date.now();
+    const looking = [...asked].filter(([, a]) => now - a.at < LOOKING_MS).reverse().slice(0, LOOKING_MAX);
+    for (const [member, a] of looking) {
+      const k = lists.get(member);
+      if (!k || k.version === stateVersion() || tableHolds(member, k.version)) continue;
+      behind.set(member, { token: a.token, ways: !!behind.get(member)?.ways, soon: true });
+    }
+    if (behind.size && !running) void runBehind();
+  }, Math.max(SOON_MS, roundAt + ROUND_MS - performance.now()));
+  round.unref?.();
+});
 function refreshLater(token: string, member: string, ways: boolean): void {
-  behind.set(member, { token, ways: ways || !!behind.get(member)?.ways });
+  behind.set(member, { token, ways: ways || !!behind.get(member)?.ways, soon: behind.get(member)?.soon });
   if (!running) void runBehind();
 }
 async function runBehind(): Promise<void> {
   running = true;
   try {
     for (;;) {
-      const next = behind.entries().next();
-      if (next.done) return;
-      const [member, x] = next.value;
-      for (let i = 0; i < 100 && heavyLoad() + viewLoad() > 0; i++) await new Promise((r) => setTimeout(r, 100));
+      const soon = [...behind].find(([, b]) => b.soon);
+      const next = soon ?? behind.entries().next().value;
+      if (!next) return;
+      const [member, x] = next;
+      // Those looking now do not wait for a quiet moment, and their lists come before anyone's ways in.
+      for (let i = 0; i < 100 && !x.soon && ![...behind.values()].some((b) => b.soon) && heavyLoad() + viewLoad() > 0; i++) await new Promise((r) => setTimeout(r, 100));
+      if (!x.soon && [...behind.values()].some((b) => b.soon)) continue;
       behind.delete(member);
+      if (x.soon && x.ways) behind.set(member, { token: x.token, ways: true });
       try {
         const nowMs = Date.now();
-        if (x.ways) {
+        if (x.ways && !x.soon) {
           await waysNow(x.token, member, nowMs);
           // A deal their own email opened or moved (lib/pipelineActions.ts): read here, never in front of the page.
           if (lists.get(member)?.mail) await detectNow(member, nowMs);
@@ -269,6 +337,7 @@ async function pageFromIndex(token: string, member: string, ask: TargetsAsk, fro
       counts: memberCounts(counts, ask, k.me),
       pathsOn: k.ways.pathsOn,
       version: k.viewVersion,
+      ...(waysBehind(member, k.ways) ? { waysAge: Math.max(1, Date.now() - k.ways.startedAt) } : {}),
     },
     companies: page.map((r) => packedOwn(packCompany(r.c), k.codes)),
   };

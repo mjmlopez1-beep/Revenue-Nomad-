@@ -299,6 +299,17 @@ export function listAsk(l: MemberList, me: Me, a: TargetsAsk, nowMs = Date.now()
   };
 }
 
+/**
+ * About what a member's ways in and lists hold that nothing else does, in bytes: the arrays to the byte, the rest at what it
+ * measured. The most of it is the member's own copies of records (what they opened, follow or added), 36 bytes a company of the
+ * table (25 production-shaped members at 24,000 companies: 0.76 MB of the 1 MB each).
+ */
+export const waysBytes = (x: Pick<ListInput, "counts" | "warm" | "lockedAt">): number =>
+  500 + (x.counts ? Object.keys(x.counts).length * 110 : 0) + (x.warm?.length ?? 0) * 900 + (x.lockedAt?.length ?? 0) * 16;
+export const listBytes = (l: MemberList): number =>
+  2_000 + l.companies.length * 36 + l.order.byteLength + l.marks.byteLength + (l.words?.length ?? 0) * 8 + l.warmBy.size * 48 + (l.x.inPipe.size + l.x.open.size) * 40 +
+  Object.values(l.lists).reduce((n, a) => n + a.byteLength, 0);
+
 /** One row beside its company (lib/targetsPage.ts TargetsRowWire). */
 export const rowAt = (l: MemberList, k: number) => {
   const c = l.companies[k];

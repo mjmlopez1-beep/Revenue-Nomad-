@@ -268,5 +268,72 @@ async function change(): Promise<void> {
   const after = (await TP.targetsPage(m.token, TM.targetsAsk({ tab: "watching" }), 0, 200))!;
   check("a member's own change is in their very next answer", !before.companies.some((x) => x.id === c.id) && after.companies.some((x) => x.id === c.id));
 }
+/* ---------- ways in from before are replaced on the same visit ---------- */
+{
+  const PG = await import("../app/post/ui3/targetsPages");
+  const all = TM.targetsAsk({ tab: "all" });
+  const real = Date.now;
+  let off = 0;
+  Date.now = () => real() + off;
+  const m = W.ACTIVE[6];
+  // The ways in kept two minutes ago, and a change by somebody else since: a person who decides, at a company.
+  TP.forgetTargets(m.id);
+  await TP.targetsPage(m.token, all, 0, 50, Date.now());
+  for (let k = 0; k < 6; k++) await change();
+  off = 120_000;
+  const visit = Date.now();
+  const first = (await TP.targetsPage(m.token, all, 0, 50, Date.now()))!;
+  check("ways in from before the visit say so in its first answer", PG.waysFromBefore(first.targets.waysAge, Date.now() - visit), first.targets.waysAge);
+  let now2 = first;
+  let asks2 = 0;
+  // As the page does: again after each wait, until the ways in it has were worked out on this visit.
+  for (const wait of PG.WAYS_WAITS_MS) {
+    if (!PG.waysFromBefore(now2.targets.waysAge, Date.now() - visit)) break;
+    await new Promise((r) => setTimeout(r, 1500));
+    off += wait - 1500;
+    asks2++;
+    now2 = (await TP.targetsPage(m.token, all, 0, 50, Date.now()))!;
+  }
+  check(`and the page asking behind them has this visit's (${asks2} asks)`, asks2 > 0 && !PG.waysFromBefore(now2.targets.waysAge, Date.now() - visit), [asks2, now2.targets.waysAge]);
+  TP.forgetTargets(m.id);
+  const clean = (await TP.targetsPage(m.token, all, 0, 50, Date.now()))!;
+  check("which are the ones worked out from nothing", JSON.stringify(clean.targets.rows) === JSON.stringify(now2.targets.rows) && JSON.stringify(clean.targets.counts) === JSON.stringify(now2.targets.counts));
+  check("the page's waits outlast the server's minute between two of a member's", PG.WAYS_WAITS_MS.reduce((a, b) => a + b, 0) > 60_000 + 10_000);
+  Date.now = real;
+}
+/* ---------- a cap on the memory ---------- */
+{
+  const all = TM.targetsAsk({ tab: "all" });
+  for (const m of W.ACTIVE) await TP.targetsPage(m.token, all);
+  const full = TP.targetsStats();
+  const cap = full.bytes * 0.4;
+  process.env.RN_LIST_MB = String(cap / 1e6);
+  let most = 0;
+  for (let k = 0; k < 2; k++)
+    for (const m of W.ACTIVE) {
+      TP.forgetTargets(m.id);
+      await TP.targetsPage(m.token, all);
+      most = Math.max(most, TP.targetsStats().bytes);
+    }
+  const s = TP.targetsStats();
+  check("the lists of everyone together stay under their cap in bytes, the last ones here kept", full.members >= 25 && most <= cap && s.members >= 5 && s.members < 15, { full, cap, most, s });
+  const s0 = TP.targetsStats().made;
+  await TP.targetsPage(W.ACTIVE.at(-1)!.token, all);
+  check("and whoever asked last is among them", TP.targetsStats().made === s0);
+  delete process.env.RN_LIST_MB;
+}
+/* ---------- worked out ahead ---------- */
+{
+  const all = TM.targetsAsk({ tab: "all" });
+  for (const m of W.ACTIVE) await TP.targetsPage(m.token, all);
+  await change(), await change(), await change();
+  // Up to 20 s here for a slow machine; what it takes on the built app is scripts/bench-lists.mts.
+  const made0 = TP.targetsStats().made;
+  for (let k = 0; k < 40 && TP.targetsStats().made < made0 + W.ACTIVE.length; k++) await new Promise((r) => setTimeout(r, 500));
+  const s0 = TP.targetsStats();
+  for (const m of W.ACTIVE) await TP.targetsPage(m.token, all);
+  const s1 = TP.targetsStats();
+  check("after somebody's change, everyone looking has new lists before they ask again", s1.made === s0.made && s1.kept - s0.kept >= 25, [s0, s1]);
+}
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
