@@ -165,7 +165,7 @@ import { MAX_ACTIVE, inSlot, viewLoad } from "./viewQueue";
 import { sized, timed, took } from "./slow";
 import { forceFresh, noteCommit } from "./fresh";
 import { breathe, cloneSliced, giveWay, stringifySliced } from "./stateCopy";
-import { parseOwn } from "./ownKeys";
+import { ownOf, parseKept, parseOwn } from "./ownKeys";
 import { baseWhile, draftOf, peek, readOf } from "./cow";
 import { isDue, settingOf, type ScheduleState } from "./schedule";
 // [google network] companies a member knows someone at are named for them free (lib/google/types.ts).
@@ -1282,7 +1282,7 @@ async function readSeed(): Promise<Seed> {
     const at = fpOf(p, text);
     if (same(at)) return seedCache!.seed;
     try {
-      seed = parseOwn(text) as Seed;
+      seed = parseKept(text, "seed") as Seed;
     } catch {
       seed = null;
     }
@@ -1303,7 +1303,7 @@ async function readSeed(): Promise<Seed> {
       const decipher = createDecipheriv("aes-256-gcm", Buffer.from(process.env.RN_INTEL_SEED_KEY, "base64"), raw.subarray(0, 12));
       decipher.setAuthTag(raw.subarray(12, 28));
       const plain = Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]);
-      const s = parseOwn(gunzipSync(plain).toString("utf8")) as Seed;
+      const s = parseKept(gunzipSync(plain).toString("utf8"), "seed") as Seed;
       if (Array.isArray(s.members) && Array.isArray(s.engagements)) {
         seed = s;
         fp = at;
@@ -1318,7 +1318,7 @@ async function readSeed(): Promise<Seed> {
     const at = fpOf("b64", b64);
     if (same(at)) return seedCache!.seed;
     try {
-      const s = parseOwn(gunzipSync(Buffer.from(b64, "base64")).toString("utf8")) as Seed;
+      const s = parseKept(gunzipSync(Buffer.from(b64, "base64")).toString("utf8"), "seed") as Seed;
       if (Array.isArray(s.members) && Array.isArray(s.engagements)) {
         seed = s;
         fp = at;
@@ -1567,7 +1567,7 @@ async function readState(file: string): Promise<StateRead> {
     return { kind: "damaged", why: `could not be read (${errCode(e)})`, unread: true };
   }
   try {
-    const x: unknown = parseOwn(text);
+    const x: unknown = parseKept(text, "state");
     return isState(x) ? { kind: "ok", state: x } : { kind: "damaged", why: "does not hold a Merlin state" };
   } catch {
     return { kind: "damaged", why: `is not valid JSON (${text.length} characters, it may be cut short)` };
@@ -15761,7 +15761,7 @@ function storeScan(found: ScanCollectResult, nowIso: string | undefined, maxNew:
     /** Boards that answered with listings on this run, clean or not. A role of theirs they did not list is not counted as open. */
     const answeredNow = new Set<string>();
     for (const x of sources) {
-      const b = (boards[x.source] ??= { baseline: 0, lastOkAt: null, healthy: false });
+      const b = ownOf(boards, x.source) ?? (boards[x.source] = { baseline: 0, lastOkAt: null, healthy: false });
       b.at = now;
       const answered = !x.error && x.fetched > 0;
       if (answered) answeredNow.add(x.source);

@@ -1,12 +1,12 @@
 /*
  * For scripts/test-own-keys-doors.mts: loaded before another suite (node --require), it adds keys that are no names of ours to every JSON
  * answer that suite's stand-ins give (Google, Slack, Stripe, Revenue Nomad) and to every request it sends, at every depth. As the suite ends
- * it says how many it changed, whether anything every object shares changed, and whether the state written holds any.
+ * it says how many it changed, whether anything every object shares changed, and whether the state written holds the one that is always dropped
+ * ("__proto__"; the other two are ordinary words and may be kept).
  */
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
-const WORDS = ["__proto__", "constructor", "prototype"];
 const parse = JSON.parse;
 const write = JSON.stringify;
 const shared = () => [Object.prototype, Object, Array.prototype, Array, Function.prototype, String.prototype].map((o) => Reflect.ownKeys(o).map((k) => `${String(k)}:${typeof Object.getOwnPropertyDescriptor(o, k).value}`).join()).join("|");
@@ -55,7 +55,7 @@ const end = http.ServerResponse.prototype.end;
 http.ServerResponse.prototype.end = function (chunk, ...rest) {
   return end.call(this, typeof chunk === "string" && fromSuite(3) && !this.hasHeader("content-length") ? change(chunk, "answers") : chunk, ...rest);
 };
-const held = (v, at = "") => (v === null || typeof v !== "object" ? [] : Object.keys(v).flatMap((k) => [...(WORDS.includes(k) ? [`${at}.${k}`] : []), ...held(Object.getOwnPropertyDescriptor(v, k).value, `${at}.${k}`)]));
+const held = (v, at = "") => (v === null || typeof v !== "object" ? [] : Object.keys(v).flatMap((k) => [...(k === "__proto__" ? [`${at}.${k}`] : []), ...held(Object.getOwnPropertyDescriptor(v, k).value, `${at}.${k}`)]));
 /** Every state file this process saves is read back: the keys found in any of them, and how many were read. */
 const found = new Set();
 let saves = 0;

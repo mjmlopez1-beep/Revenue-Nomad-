@@ -898,11 +898,12 @@ run db-reads env READS_PORT="$PORT" npx tsx scripts/test-db-reads.mts
 
 run load env LOAD_PORT="$PORT" LOAD_MEMBERS=20 LOAD_SECONDS=20 LOAD_BUDGET=1 node scripts/test-load.mjs
 
-# Own keys only (lib/ownKeys.ts): requests, other services' answers and the saved state hold no key that is no name of ours; every door reads that way, and
+# Own keys only (lib/ownKeys.ts): requests, other services' answers and the saved state hold no such key; every door reads that way, ordinary words a member typed stay (kept-words), and
 # the suites that stand in for Google, Slack, Stripe, Revenue Nomad and account closing pass whole with such keys added. A change's draft (lib/cow.ts) is a deep copy in all it does.
 run cow npx tsx scripts/test-cow.mts
 run own-keys npx tsx scripts/test-own-keys.mts
 run own-keys-doors npx tsx scripts/test-own-keys-doors.mts
+run kept-words npx tsx scripts/test-kept-words.mts
 
 # CI's jobs together run every suite above exactly once (scripts/test-ci-shards.mjs, scripts/ci-shards.mjs, .github/workflows/ci.yml): no
 # suite dropped or run twice, and the job "test" fails when one is missing, skipped, failed or never reported.

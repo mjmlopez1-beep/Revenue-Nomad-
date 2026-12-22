@@ -1,10 +1,12 @@
 /**
- * Own keys only (lib/ownKeys.ts): what comes from outside, and the saved state, hold no key that is a word of the language.
+ * Own keys only (lib/ownKeys.ts): what comes from outside, and the saved state, never hold "__proto__" as a key. "constructor" and
+ * "prototype" are ordinary words and stay (scripts/test-kept-words.mts takes them through a restart).
  *
  *   npx tsx scripts/test-own-keys.mts
  *
- *  1. The reader: such keys go, at any depth and however they are spelled; everything else reads as JSON.parse gives it.
- *  2. The saved state: one that holds them opens, without them, with every other record as it was.
+ *  1. The reader: that key goes, at any depth and however it is spelled; everything else reads as JSON.parse gives it.
+ *  2. The saved state: one that holds it opens, without it, with every other record as it was, and one log line says how many
+ *     went and from which parts, never a key or a value. Nothing is said when none did.
  *     The same after a member adds a company and closes their account through the routes, with such keys in what they send.
  *  3. A change: a draft reads one it does not hold as nothing, and holds one written as a value of its own.
  *  4. The doors: every API route, and every file that reads another service's answer, reads through it.
@@ -14,7 +16,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { draftOf, readOf } from "../lib/cow";
-import { bodyOf, ownKeys, parseOwn } from "../lib/ownKeys";
+import { bodyOf, ownKeys, ownOf, parseKept, parseOwn } from "../lib/ownKeys";
 
 let passes = 0;
 let failures = 0;
@@ -26,41 +28,58 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
 const WORDS = ["__proto__", "constructor", "prototype"];
 const shared = () => [Object.prototype, Object, Array.prototype, Function.prototype, String.prototype].map((o) => Reflect.ownKeys(o).map(String).join());
 const before = shared();
-const held = (v: unknown, at = "$"): string[] => (v === null || typeof v !== "object" ? [] : Object.keys(v).flatMap((k) => [...(WORDS.includes(k) ? [`${at}.${k}`] : []), ...held(Object.getOwnPropertyDescriptor(v, k)!.value, `${at}.${k}`)]));
+const GONE = ["__proto__"];
+const held = (v: unknown, at = "$"): string[] => (v === null || typeof v !== "object" ? [] : Object.keys(v).flatMap((k) => [...(GONE.includes(k) ? [`${at}.${k}`] : []), ...held(Object.getOwnPropertyDescriptor(v, k)!.value, `${at}.${k}`)]));
 
 async function main() {
   console.log("1. The reader");
-  for (const w of WORDS) {
+  for (const w of GONE) {
     const odd = `\\u00${w.charCodeAt(0).toString(16)}${w.slice(1)}`;
     for (const [how, k] of [["as it is", w], ["spelled with an escape", odd]] as const) {
       const text = `{"a":1,"${k}":{"x":1},"b":[{"${k}":2,"c":{"${k}":[1],"d":"${w}"}}],"e":null}`;
       check(`${w}, ${how}: gone at every depth, the rest stays`, isDeepStrictEqual(parseOwn(text), { a: 1, b: [{ c: { d: w } }], e: null }), held(parseOwn(text)));
     }
   }
+  for (const w of ["constructor", "prototype"]) {
+    const text = `{"a":1,"${w}":{"x":1},"b":[{"${w}":2}]}`;
+    const x = parseOwn(text);
+    check(`${w}: an ordinary word, it stays, and a record without it reads as nothing`, JSON.stringify(x) === text && ownOf(x, w)?.x === 1 && ownOf({}, w) === undefined && ownOf({ [w]: 0 }, w) === 0);
+  }
+  check("no word every object answers to reads as something in a record without it", ["constructor", "toString", "valueOf", "hasOwnProperty", "__proto__"].every((w) => ownOf({}, w) === undefined) && ownOf(null, "a") === undefined);
   const plain = '{"a":[1,"two",{"prototypes":3,"proto":4,"constructors":{"x":null}}],"b":"constructor","c":"\\u0041\\u00e9"}';
   check("names that only look alike, and the words as values, stay", isDeepStrictEqual(parseOwn(plain), JSON.parse(plain)));
   check("a value that is no object reads as it is", parseOwn("null") === null && parseOwn('"constructor"') === "constructor" && ownKeys(undefined) === undefined);
-  const deep = `${'{"a":'.repeat(3000)}{"prototype":1}${"}".repeat(3000)}`;
+  const deep = `${'{"a":'.repeat(3000)}{"__proto__":1}${"}".repeat(3000)}`;
   check("a very deep one is read without running out of room", (() => (parseOwn(deep), true))());
   check("text that is not JSON is refused as JSON.parse refuses it", (() => { try { parseOwn("{"); return false; } catch (e) { return e instanceof SyntaxError; } })());
-  check("a request's body reads the same way", isDeepStrictEqual(await bodyOf(new Request("https://x.example", { method: "POST", body: '{"constructor":1,"op":"a"}' })), { op: "a" }));
+  check("a request's body reads the same way", isDeepStrictEqual(await bodyOf(new Request("https://x.example", { method: "POST", body: '{"__proto__":{"x":1},"op":"a"}' })), { op: "a" }));
 
   console.log("2. The saved state");
   const dir = mkdtempSync(path.join(tmpdir(), "own-keys-"));
   process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
   const ago = new Date(Date.now() - 86_400_000).toISOString();
   const seedText = JSON.stringify({ builtAt: ago, members: [{ id: "m_a", name: "Ari Keys", email: "ari@example.com", title: "Fractional CRO", token: "tok-own-keys" }], companies: [{ id: "c_a", fields: { name: "Keysco Works", website: "keysco.example" } }], engagements: [], contacts: [] });
-  writeFileSync(path.join(dir, "intel-seed.json"), seedText.replace('"fields":{', '"fields":{"constructor":{"x":1},'));
+  writeFileSync(path.join(dir, "intel-seed.json"), seedText.replace('"fields":{', '"fields":{"__proto__":{"x":1},'));
   const state = { ledger: [], unlocks: {}, values: {}, seen: { m_a: ago }, follows: { m_a: ["c_a"] }, profiles: { m_a: { onboarded: true, function: "Sales" } } };
   const text = JSON.stringify(state);
-  writeFileSync(path.join(dir, "intel.json"), text.replace('"follows":{', '"follows":{"__proto__":{"x":1},"prototype":["c_a"],').replace('"onboarded"', '"constructor":{"y":2},"onboarded"'));
+  writeFileSync(path.join(dir, "intel.json"), text.replace('"follows":{', '"follows":{"__proto__":{"x":1},').replace('"onboarded"', '"__proto__":{"y":2},"onboarded"'));
   Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "intel-seed.json"), RN_ID_SECRET: "own-keys-test", RN_LOGO_LOOKUP: "off", RN_OWNSITES: "1" });
   for (const k of ["DATABASE_URL", "RN_BACKUP_S3_ENDPOINT", "RN_SCAN", "RN_REQUIRE_SEED"]) delete process.env[k];
   const T = await import("../lib/table");
+  const lines: string[] = [];
+  const warn = console.warn;
+  console.warn = (...a: unknown[]) => void lines.push(a.map(String).join(" "));
   const s = (await T.loadState()) as unknown as Record<string, unknown>;
   check("a state that holds them opens without them", held(s).length === 0, held(s));
   check("and every other record is there", Object.entries(state).every(([k, v]) => isDeepStrictEqual(s[k], v)), Object.keys(s));
   check("so does the seed", held(await T.loadSeed()).length === 0);
+  const ours = () => lines.filter((l) => l.startsWith("own-keys:")).sort();
+  check("one line each says how many went and from which parts, no key or value", isDeepStrictEqual(ours(), ["own-keys: 1 dropped as the seed was read, in companies", "own-keys: 2 dropped as the state was read, in follows, profiles"]), ours());
+  parseKept('{"profiles":{"constructor":{"a":"__proto__"}},"b":"x"}', "state");
+  check("nothing is said when nothing went", ours().length === 2, ours());
+  parseKept('{"__proto__":{"a":1},"b":2}', "state");
+  check("one at the top is said without its name", ours().includes("own-keys: 1 dropped as the state was read, in (top)"), ours());
+  console.warn = warn;
   await T.tableInternals.mutate((d) => void ((d as unknown as { follows: Record<string, string[]> }).follows.m_a = []));
   check("the file written next holds none", held(JSON.parse(readFileSync(path.join(dir, "intel.json"), "utf8"))).length === 0);
 
@@ -111,7 +130,7 @@ async function main() {
   const inLib = under("lib").filter((f) => !OWN_TEXT.has(f) && (raw(f) || /(?<!ownKeys\()await \w+\.json\(\)/.test(code(f))));
   check("no other file under lib reads another service's answer any other way", !inLib.length, inLib);
   const inTable = code("lib/table.ts").match(/JSON\.parse\([^\n]*/g) ?? [];
-  check("the state, the seed and a backup are read through it", inTable.length === 1 && /companyId/.test(inTable[0]) && (code("lib/table.ts").match(/parseOwn\(/g) ?? []).length >= 5, inTable);
+  check("the state, the seed and a backup are read through it", inTable.length === 1 && /companyId/.test(inTable[0]) && (code("lib/table.ts").match(/parse(Own|Kept)\(/g) ?? []).length >= 5, inTable);
 
   console.log(`${passes} passed, ${failures} failed`);
   process.exit(failures ? 1 : 0);

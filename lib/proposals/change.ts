@@ -35,7 +35,7 @@ export { withChange, type ChangeProposal, type SectionChange };
 import type { ProposalBlock, ProposalRec, ProposalVersion, StoredProposal } from "./types";
 import { sectionsSoFar } from "./streamParse";
 import type { Progress } from "./live";
-import { parseOwn } from "../ownKeys";
+import { ownOf, parseOwn } from "../ownKeys";
 
 export const CHANGE_OFF = "Asking Merlin to change it isn't switched on yet. You can edit any section directly.";
 export const CHANGE_PLAN = `Changing a proposal by asking is on Ultra: $${PRICES.closeMonth} a month. You can edit any section directly.`;
@@ -103,7 +103,7 @@ export function cleanChange(p: Pick<StoredProposal, "blocks" | "fields" | "versi
   const fields: Record<string, string> = {};
   const fr = raw.fields;
   const pairs: [string, unknown][] = Array.isArray(fr) ? fr.map((x) => [String((x as { key?: unknown })?.key ?? ""), (x as { value?: unknown })?.value]) : fr && typeof fr === "object" ? Object.entries(fr as Record<string, unknown>) : [];
-  for (const [k, v] of pairs.slice(0, 60)) if (/^[A-Za-z0-9_.]{1,60}$/.test(k) && k !== "proposal.version" && (p.fields[k] ?? "") !== PI.cleanText(v, 3000).trim()) fields[k] = PI.cleanText(v, 3000).trim();
+  for (const [k, v] of pairs.slice(0, 60)) if (/^[A-Za-z0-9_.]{1,60}$/.test(k) && k !== "proposal.version" && (ownOf(p.fields, k) ?? "") !== PI.cleanText(v, 3000).trim()) fields[k] = PI.cleanText(v, 3000).trim();
   const next = withChange(p, changes, fields);
   const check = checkNumbers(sectionsRead(next.blocks, docFields({ ...p, fields: next.fields })));
   return { instruction: PI.cleanLine(instruction, MAX_INSTRUCTION), changes, fields, check, unclear: null };

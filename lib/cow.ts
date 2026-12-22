@@ -21,7 +21,7 @@
  * wrapped once to do that, since the built-in refuses a Proxy.
  */
 
-import { okKey } from "./ownKeys";
+import { sharedWord } from "./ownKeys";
 
 type Obj = Record<string | symbol, unknown>;
 interface Draft {
@@ -182,8 +182,8 @@ const HANDLER: ProxyHandler<Obj> = {
   get(t, k) {
     const d = dOf(t);
     if (!Object.prototype.hasOwnProperty.call(latest(d), k)) {
-      // Own keys only (lib/ownKeys.ts): a word that is no key of this record reads as nothing there.
-      if (typeof k === "string" && !okKey(k) && (k === "__proto__" || !Array.isArray(d.base))) return undefined;
+      // Own keys only (lib/ownKeys.ts): such a word that is no key of this record reads as nothing there.
+      if (typeof k === "string" && sharedWord(k) && (k === "__proto__" || !Array.isArray(d.base))) return undefined;
       // Array methods and the like come from the prototype, as on the real thing.
       return Reflect.get(latest(d), k, d.proxy);
     }

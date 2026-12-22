@@ -10,6 +10,7 @@
 import raw from "./templates.json";
 import type { DiscoveryNote, ProposalBlock, SignerInfo } from "./types";
 import { OPERATOR_BLOCKS, OPERATOR_STARTER, OPERATOR_TEMPLATES } from "./operatorLib";
+import { ownOf } from "../ownKeys";
 
 export interface LibField {
   key: string;
@@ -203,7 +204,7 @@ export const placeholders = (text: string): string[] => [...text.matchAll(PH)].m
  * and a proposal with blanks can't be sent. `blank` instead replaces it (for a preview).
  */
 export function fill(body: string, fields: Record<string, string>, blank?: (key: string) => string): string {
-  const val = (k: string) => (fields[k] ?? "").trim();
+  const val = (k: string) => (ownOf(fields, k) ?? "").trim();
   // "Prepared by Ana Reyes, {{provider.title}}" with no title of the member's own reads as the name alone.
   if (!val("provider.title")) body = body.replace(/,\s*\{\{\s*provider\.title\s*\}\}/g, "");
   const lines = body.split("\n").flatMap((line) => {
@@ -351,7 +352,7 @@ const textOf = (blocks: ProposalBlock[], fields: Record<string, string>, ids: st
     .map((b) => fill(b.body, fields))
     .join("\n");
 const has = (blocks: ProposalBlock[], id: string) => blocks.some((b) => b.blockId === id);
-const filled = (fields: Record<string, string>, k: string) => !!fields[k]?.trim();
+const filled = (fields: Record<string, string>, k: string) => !!ownOf(fields, k)?.trim();
 const MONEY = /\$\s?\d/;
 
 /** A dollar amount as a number ("$12,500", "12.5k", "$12k a month"), or null. */
