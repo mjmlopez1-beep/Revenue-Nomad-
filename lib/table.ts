@@ -163,7 +163,7 @@ import { MAX_ACTIVE, inSlot, viewLoad } from "./viewQueue";
 import { sized, timed, took } from "./slow";
 import { forceFresh, noteCommit } from "./fresh";
 import { breathe, cloneSliced, giveWay, stringifySliced } from "./stateCopy";
-import { draftOf, peek, readOf } from "./cow";
+import { baseWhile, draftOf, peek, readOf } from "./cow";
 import { isDue, settingOf, type ScheduleState } from "./schedule";
 // [google network] companies a member knows someone at are named for them free (lib/google/types.ts).
 import { networkKnown, networkOn, type NetworkState } from "./google/types";
@@ -1892,6 +1892,8 @@ export async function health(): Promise<{ ok: boolean; seed: "ok" | "demo" | "mi
  */
 interface Job {
   fn: (s: State, seed: Seed) => unknown;
+  /** The change reads the graph (readGraph) and the members' indexes: the served state's are worked out first, in steps. */
+  graph?: boolean;
   resolve: (v: unknown) => void;
   reject: (e: unknown) => void;
 }
@@ -1956,11 +1958,11 @@ function refundOngoingEnds(s: State, seed: Seed, now = new Date().toISOString())
   return back;
 }
 
-function mutate<T>(fn: (s: State, seed: Seed) => T, opts: { durable?: boolean } = {}): Promise<T> {
+function mutate<T>(fn: (s: State, seed: Seed) => T, opts: { durable?: boolean; graph?: boolean } = {}): Promise<T> {
   // The worker never writes the state: its changes go to the web process, the one writer (lib/worker/remote.ts viaWeb).
   if (inWorker()) return Promise.reject(new Error("The worker never writes the state. Send the change to the web process (lib/worker/remote.ts viaWeb)."));
   const p = new Promise<T>((resolve, reject) => {
-    queue.push({ fn, resolve: resolve as (v: unknown) => void, reject });
+    queue.push({ fn, resolve: resolve as (v: unknown) => void, reject, ...(opts.graph ? { graph: true } : {}) });
     if (!flushing) void flush();
   });
   // Durable: answered once the change is on the disk too (a payment's webhook: its sender stops asking once answered).
@@ -2024,13 +2026,36 @@ async function commitGap(): Promise<void> {
   await new Promise((r) => setTimeout(r, Math.min(left, gap)));
 }
 
+/**
+ * Before a batch with a change that reads the graph (a member's action, a website or leaders save): the served state's
+ * graph, members and fractionals, worked out in steps and kept (as a table load does), so the change reads them as they
+ * stand instead of building them on its draft in one piece (readGraph, servedBase).
+ */
+async function prepareForChange(): Promise<void> {
+  try {
+    const [c, sd] = await Promise.all([loadState(), loadSeed()]);
+    if (graphKept(sd, c) && memberIndexes.get(c)?.seed === sd) return;
+    const g = await viewGraphSliced(sd, c, breathe);
+    await breathe();
+    timed("state.prep", () => memberIndex(sd, c));
+    await breathe();
+    if (g.engagements.size && graphSeeds.has(g)) timed("state.prep", () => personIndex(g, c));
+  } catch {
+    // The change itself reports what failed.
+  }
+}
+
 async function flush(): Promise<void> {
   flushing = true;
+  /** The batch before was cut short (a change after it reads the graph it changed): the rest goes on at once. */
+  let resumed = false;
   try {
     while (queue.length) {
       const slice = SAVE_SLICE_MS();
-      await commitGap();
+      if (!resumed) await commitGap();
+      resumed = false;
       if (slice > 0) await breathe();
+      if (slice > 0 && cowOn() && queue.slice(0, BATCH).some((j) => j.graph)) await prepareForChange();
       const batch = queue.splice(0, BATCH);
       if (!retiredChecked) {
         retiredChecked = true;
@@ -2089,8 +2114,16 @@ async function flush(): Promise<void> {
           ({ run, done } = await replay(done.map((d) => d.job)));
           spoiled = false;
         };
-        for (const job of batch) {
+        for (let i = 0; i < batch.length; i++) {
+          const job = batch[i];
           if (spoiled) await rebuild();
+          // A change that reads the graph, after one in this batch changed a part the graph reads: committed first, so
+          // it reads the new state's graph (worked out in steps) instead of one built whole on this draft.
+          if (cow && job.graph && done.length && !servedBase(run.root, GRAPH_READS)) {
+            queue.unshift(...batch.slice(i));
+            resumed = true;
+            break;
+          }
           try {
             done.push({ job, out: timed("state.change", () => job.fn(run.root, seed)) });
           } catch (e) {
@@ -2577,7 +2610,7 @@ function pageWordsName(name: string): boolean {
  * (test-viewparts), and Warm paths and a way in must not read it (test-fresh).
  * The seed's own object is never changed: a copy, kept while what it is read from is the same.
  */
-const correctedKept = new Map<string, { sig: string; fields: Record<string, string> }>();
+const correctedKept = new Map<string, { about: string; sellsTo: string; indFree: boolean; webFree: boolean; fields: Record<string, string> }>();
 function correctedFields(c: SeedCompany, s: State): Record<string, string> {
   const f = c.fields;
   const val = (k: string) => s.values[fkey(c.id, k)];
@@ -2587,9 +2620,10 @@ function correctedFields(c: SeedCompany, s: State): Record<string, string> {
   const sellsTo = sellsV ? (sellsV.status === "live" ? sellsV.value : "") : (f.sellsTo ?? "");
   const indFree = !val("industry");
   const webFree = !val("website");
-  const sig = [about, sellsTo, indFree, webFree].join("\u0000");
+  // What it is worked out from, compared part by part (the About is the longest text on file: joining it into one key
+  // for every company copied megabytes of text on every graph build).
   const hit = correctedKept.get(c.id);
-  if (hit && hit.sig === sig && correctedSame.get(hit.fields) === f) return hit.fields;
+  if (hit && hit.about === about && hit.sellsTo === sellsTo && hit.indFree === indFree && hit.webFree === webFree && correctedSame.get(hit.fields) === f) return hit.fields;
   let out: Record<string, string> = f;
   const copy = () => (out === f ? (out = { ...f }) : out);
   if (indFree && f.industry) {
@@ -2601,7 +2635,7 @@ function correctedFields(c: SeedCompany, s: State): Record<string, string> {
     if (v) Object.assign(copy(), { website: v.domain, websiteWas: f.website, websiteFrom: v.from });
   }
   if (correctedKept.size > 100_000) correctedKept.clear();
-  correctedKept.set(c.id, { sig, fields: out });
+  correctedKept.set(c.id, { about, sellsTo, indFree, webFree, fields: out });
   correctedSame.set(out, f);
   return out;
 }
@@ -2820,6 +2854,8 @@ const recordId = (member: string | null, seats: string[]) => {
   return id;
 };
 function personIndex(g: Graph, s: State): PersonIdx {
+  // It reads only parts the graph reads too: a draft that changed none of them reads as the served state (its index kept).
+  s = servedBase(s, GRAPH_READS) ?? s;
   const hit = personIdxs.get(g)?.get(s);
   if (hit) return hit;
   const seed = graphSeeds.get(g)!;
@@ -2947,11 +2983,16 @@ function idxOfNode(s: State, node: Node | undefined): MemberIndex | null {
  * and the research record shows again as someone else. Two members with that name: neither.
  * Research names stay as the seat files give them: United States seats only, never California.
  */
-const foundIdxs = new WeakMap<PersonIdx, Map<number, string>>();
+/** By the index of fractionals, for the state it was worked out on (a draft's index can be its served state's: personIndex). */
+const foundIdxs = new WeakMap<PersonIdx, { s: State; out: Map<number, string> }>();
+/** What foundOf reads: what the graph does, and who has signed in (signedIn). */
+let foundReads: Set<string> | null = null;
+const FOUND_READS = () => (foundReads ??= new Set([...GRAPH_READS, "seen", "ips"]));
 function foundOf(seed: Seed, s: State, g: Graph): Map<number, string> {
+  s = servedBase(s, FOUND_READS()) ?? s;
   const p = personIndex(g, s);
   const hit = foundIdxs.get(p);
-  if (hit) return hit;
+  if (hit && hit.s === s) return hit.out;
   const idx = memberIndex(seed, s);
   const byKey = new Map<string, string[]>();
   for (const m of idx.all) {
@@ -2971,7 +3012,7 @@ function foundOf(seed: Seed, s: State, g: Graph): Map<number, string> {
       if (gr.seats.some((id) => (s.notMine[ms[0]] ?? []).includes(id))) return;
       out.set(gi, ms[0]);
     });
-  foundIdxs.set(p, out);
+  foundIdxs.set(p, { s, out });
   return out;
 }
 /**
@@ -3133,6 +3174,8 @@ function takeNameOff(s: State, engId: string, how: NamesState["removed"][string]
  * (views only read it). A draft inside mutate() changes in place, so it always gets its own.
  */
 const viewGraphs = new WeakMap<State, { seed: Seed; g: Graph }>();
+/** Every graph kept for a served state (never added to: views and the changes that read it share it). */
+const keptGraphs = new WeakSet<Graph>();
 /** viewGraph for a served state, with the thread given back between the graph's steps. Kept only if nothing built it meanwhile. */
 async function viewGraphSliced(seed: Seed, s: State, pause: () => Promise<void> | void): Promise<Graph> {
   const hit = viewGraphs.get(s);
@@ -3151,14 +3194,42 @@ async function viewGraphSliced(seed: Seed, s: State, pause: () => Promise<void> 
   const now = viewGraphs.get(s);
   if (now && now.seed === seed) return now.g;
   viewGraphs.set(s, { seed, g: r.value });
+  keptGraphs.add(r.value);
   return r.value;
 }
+/**
+ * A draft inside mutate() whose changes so far reach none of `reads` (top-level parts): the served state it was made
+ * from. What was worked out and kept for that state (its graph, its indexes) is the answer for the draft as it is now,
+ * since every part read is the very same object. Null otherwise (a draft that changed a part read, or no draft).
+ */
+export function servedBase(s: State, reads: ReadonlySet<string>): State | null {
+  const b = baseWhile(s, (k) => !reads.has(k));
+  return b && served(b) ? b : null;
+}
+/** The same, for work that reads everything but `blind`. */
+export function servedBaseBlind(s: State, blind: ReadonlySet<string>): State | null {
+  const b = baseWhile(s, (k) => blind.has(k));
+  return b && served(b) ? b : null;
+}
+/**
+ * The graph for a change that only reads it (never adds a record to it): on a draft that has changed no part the graph
+ * reads (a follow, an unlock, credits so far), the served state's graph, kept and shared with every view, instead of a
+ * whole new one (about 270 ms of the thread at 20,000 companies, for every action). The same graph either way.
+ */
+function readGraph(seed: Seed, s: State): Graph {
+  if (served(s)) return viewGraph(seed, s);
+  const b = servedBase(s, GRAPH_READS);
+  return b ? viewGraph(seed, b) : graph(seed, s);
+}
+/** The served state's graph is kept (viewGraph), so a change that reads it can use it as it stands. */
+const graphKept = (seed: Seed, s: State) => viewGraphs.get(s)?.seed === seed;
 function viewGraph(seed: Seed, s: State): Graph {
   if (!served(s)) return graph(seed, s);
   const hit = viewGraphs.get(s);
   if (hit && hit.seed === seed) return hit.g;
   const g = timed("graph", () => graph(seed, s));
   viewGraphs.set(s, { seed, g });
+  keptGraphs.add(g);
   return g;
 }
 /**
@@ -4672,8 +4743,11 @@ let memberIndexCache: { seed: Seed; s: State; idx: MemberIndex } | null = null;
 /** Every member (seed and joined), by id and by normalized name. Rebuilt when the state changes. */
 /** The index of a served state other than the latest asked for (a long build still reading the state before a save). */
 const memberIndexes = new WeakMap<State, { seed: Seed; idx: MemberIndex }>();
+/** What memberIndex reads of the state (with the seed). */
+const MEMBER_READS = new Set(["members", "closures", "profiles"]);
 function memberIndex(seed: Seed, s: State): MemberIndex {
-  s = readOf(s);
+  // A draft that changed none of it: the served state's index (kept), else the draft as it is now.
+  s = servedBase(s, MEMBER_READS) ?? readOf(s);
   if (memberIndexCache && memberIndexCache.seed === seed && memberIndexCache.s === s) return memberIndexCache.idx;
   if (served(s)) {
     const hit = memberIndexes.get(s);
@@ -6143,8 +6217,11 @@ function knowsCompany(g: Graph, s: State, idx: MemberIndex, me: Member, companyI
   const ids = new Set<string>([companyId, ...engs.map((e) => e.id)]);
   for (const p of g.contacts.values()) if (p.companyId === companyId) ids.add(p.id);
   const at = (k: string) => ids.has(k.slice(0, k.lastIndexOf(".")));
-  for (const k in s.values) if (at(k) && s.values[k].by === me.id) return true;
-  for (const k in s.unlocks) if (at(k) && !k.endsWith(".person") && s.unlocks[k].includes(me.id)) return true;
+  // peek: on a draft, every key read through it would be a draft of its own (lib/cow.ts). Read only.
+  const values = peek(s.values);
+  for (const k in values) if (at(k) && values[k].by === me.id) return true;
+  const unlocks = peek(s.unlocks);
+  for (const k in unlocks) if (at(k) && !k.endsWith(".person") && peek(unlocks[k]).includes(me.id)) return true;
   if (s.benchRates.some((b) => b.by === me.id && !!b.engagementId && ids.has(b.engagementId))) return true;
   if ((s.names?.claims ?? []).some((c) => c.memberId === me.id && c.status === "approved" && ids.has(c.engagementId))) return true;
   return engs.some((e) => seatHolder(s, idx, e.id, valueOf(e, s, "operator"))?.id === me.id);
@@ -9706,6 +9783,22 @@ export function claimableSeats(atCompany: readonly EngNode[], s: State, me: Pick
  * that came with that link (?ref=), so the claim connects the claimer with whoever sent it
  * (connectInvite), or, when the claim waits for an admin, approving it does.
  */
+/** The actions that add records to their graph while they run (putPerson, a new company): each builds its own. */
+const GRAPH_WRITERS = new Set(["add", "addPerson", "suggestAdd"]);
+/** Public id -> internal id for every seat, person and company of a graph, kept per graph (a graph a change reads is never added to). */
+const pubIndexes = new WeakMap<Graph, Map<string, string>>();
+function pubIndexOf(g: Graph): Map<string, string> {
+  const hit = pubIndexes.get(g);
+  if (hit) return hit;
+  const m = new Map<string, string>();
+  for (const id of g.engagements.keys()) m.set(pubId(id), id);
+  for (const id of g.contacts.keys()) m.set(pubId(id), id);
+  for (const id of g.companies.keys()) m.set(pubId(id), id);
+  // A graph an action adds to (GRAPH_WRITERS) is its own: its map is too, so a record added later is never in a kept one.
+  if (keptGraphs.has(g)) pubIndexes.set(g, m);
+  return m;
+}
+
 export async function perform(
   token: string | null,
   a: Action,
@@ -9786,6 +9879,12 @@ export async function perform(
   }
   // A move is at a company in the member's own Crystal Ball: read the same way.
   const movesMod = a?.type === "move" ? await import("./radar") : null;
+  // The member's Crystal Ball days, worked out in steps before the change reads them (from the served state it starts on).
+  if (crystalMod || movesMod) {
+    const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
+    const m0 = memberByToken(seed0, token, s0);
+    if (m0) await (crystalMod ?? movesMod)!.warmCrystal(seed0, s0, m0, Date.now()).catch(() => undefined);
+  }
   // Suggested additions from the member's own files (lib/paths/suggest.ts): worked out again inside the change, never from the page.
   const suggestMod = a?.type === "suggestAdd" ? await import("./paths/suggest") : null;
   const out = await mutate((s, seed): ActionResult & { refused?: string; connected?: string; connectedAll?: string[] } => {
@@ -9799,17 +9898,16 @@ export async function perform(
     const ledgerAt = s.ledger.length;
     // An unlock: what the member could open before it (each key's list as it was), so Undo knows exactly what it opened.
     const unlocksBefore = a?.type === "unlock" || a?.type === "unlockMany" ? { ...s.unlocks } : null;
-    const g = graph(seed, s);
+    // Add, Add a person and a suggested addition put new records in the graph as they go: theirs is their own. Every other
+    // action only reads it: the served state's, kept and shared, while nothing it reads has changed (readGraph).
+    const g = GRAPH_WRITERS.has(String(a?.type)) ? graph(seed, s) : readGraph(seed, s);
     // Followed roles, rebuilt after a change to them (the draft changes in place).
     let tracksNow: Tracks | null = null;
     const tracks = () => (tracksNow ??= buildTracks(seed, s));
     /** A refusal that still keeps what it recorded (a throw would drop the whole change). */
     const refusal: { message: string | null } = { message: null };
-    // Public id -> internal id, for every engagement and person.
-    const fromPub = new Map<string, string>();
-    for (const id of g.engagements.keys()) fromPub.set(pubId(id), id);
-    for (const id of g.contacts.keys()) fromPub.set(pubId(id), id);
-    for (const id of g.companies.keys()) fromPub.set(pubId(id), id);
+    // Public id -> internal id, for every engagement and person (kept per graph: never changed after).
+    const fromPub = pubIndexOf(g);
     /** The internal id for a public id the client sent. */
     const inId = (entity: Entity, raw: unknown): string => {
       const internal = fromPub.get(String(raw ?? ""));
@@ -12950,7 +13048,7 @@ export async function perform(
         unlocksLeft: unlockRoom(s, me.id, nowMs).left, freeCompany: freeCompanyLeft(s, me.id, nowMs), ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)), ...((f) => (f ? { freeMove: f } : {}))(freeMoveOf(s, me.id, nowMs)), ...planCounts(s, g, memberIndex(seed, s), me.id, nowMs), started: startedOf(s, me.id, me.email), ...((d) => (d ? { day1: d } : {}))(day1Of(seed, s, me, nowMs)), ...(podsOn() ? { pods: { reach: podReachOnMe() } } : {}), milestone: milestoneOf(s, me.id, nowMs), sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, exemptPick).earned),
       },
     };
-  }).catch((e) => {
+  }, { graph: true }).catch((e) => {
     if (e instanceof DryRun) return e.result;
     throw e;
   });
@@ -13667,6 +13765,8 @@ export const tableInternals = {
     return pause ? viewGraphSliced(seed, s, pause) : viewGraph(seed, s);
   },
   pauseFor, signedIn, valueOf, live, cellOf, identityHidden, tracksOf, pubId, inboxKey, firstName, ID_KEY,
+  // What every table reads first on a served state (its graph, facts by record, members, fractionals...), worked out in steps and kept.
+  prepare: (seed: Seed, s: State): Promise<void> | void => prepare(seed, s),
   // Your network's "Your seat" card: who is already on file at the member's own seat company; the seat a seat guess's Confirm claims.
   onFileAt, claimableSeats,
   // Messages: the conversations a member sees (a real member never sees a test one).
@@ -16317,7 +16417,7 @@ function saveAboutHere(outcomes: AboutOutcome[], run: AboutRunSummary | null, no
   return mutate((s, seed) => {
     const now = nowIso ?? new Date().toISOString();
     const about = (s.about ??= { companies: {}, lastRun: null });
-    const g = graph(seed, s);
+    const g = readGraph(seed, s);
     const out: AboutSaved[] = [];
     const sellsOn = sellsEnabled();
     for (const o of outcomes) {
@@ -16425,7 +16525,7 @@ function saveAboutHere(outcomes: AboutOutcome[], run: AboutRunSummary | null, no
         delete s.verifications[k];
       }
     }
-  });
+  }, { graph: true });
 }
 
 /** Pilot metrics: the run under way (or the last one), and every company's status on file. */
@@ -17137,7 +17237,7 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
   return mutate((s, seed) => {
     const now = nowIso ?? new Date().toISOString();
     const all = (s.leaders ??= {});
-    const g = graph(seed, s);
+    const g = readGraph(seed, s);
     const priv = privateMemberKeys(seed, s);
     let n = 0;
     const nowMs = Date.parse(now);
@@ -17229,7 +17329,7 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
     }
     if (run) s.leadersRun = { ...run };
     return n;
-  });
+  }, { graph: true });
 }
 
 /**

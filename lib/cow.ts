@@ -40,6 +40,11 @@ interface Root {
   done: boolean;
   /** Top-level keys of the root changed (written, or with a change below them). */
   touched: Set<string | symbol>;
+  /** Writes so far (any level): what readOf gave the root is kept while this stays the same. */
+  gen: number;
+  /** The root's draft, and readOf of it at write `gen` (a pass that reads the whole state asks for it many times). */
+  top?: Draft;
+  readAt?: { gen: number; out: Obj };
 }
 
 const drafts = new WeakMap<object, Draft>();
@@ -93,7 +98,18 @@ export function readOf<T>(x: T): T {
   if (!d) return x;
   if (d.final) return d.final as T;
   if (!d.copy) return d.base as T;
-  const src = d.copy;
+  // The root, read again with nothing written since: the same object, so work kept by it (an index of members) holds.
+  if (d === d.root.top) {
+    const at = d.root.readAt;
+    if (at && at.gen === d.root.gen) return at.out as T;
+    const out = readOfDraft(d);
+    d.root.readAt = { gen: d.root.gen, out };
+    return out as T;
+  }
+  return readOfDraft(d) as T;
+}
+function readOfDraft(d: Draft): Obj {
+  const src = d.copy!;
   let out: Obj | null = null;
   const put = (k: string | symbol, v: unknown) => {
     out ??= shallow(src);
@@ -106,7 +122,7 @@ export function readOf<T>(x: T): T {
     const v = src[k];
     if (v !== null && typeof v === "object" && drafts.has(v)) put(k, readOf(v));
   }
-  return (out ?? src) as T;
+  return out ?? src;
 }
 
 function shallow(base: Obj): Obj {
@@ -123,6 +139,7 @@ const latest = (d: Draft): Obj => d.copy ?? d.base;
 
 function changed(d: Draft): void {
   if (d.root.done) throw new TypeError("The state changed after its save: change it inside a change, never after.");
+  d.root.gen++;
   // The root's own key this change is under (a write on the root itself is counted at finish).
   let top = d;
   while (top.parent && top.parent.parent) top = top.parent;
@@ -284,8 +301,9 @@ export interface DraftOf<T> {
 }
 
 export function draftOf<T extends object>(base: T): DraftOf<T> {
-  const root: Root = { done: false, touched: new Set() };
+  const root: Root = { done: false, touched: new Set(), gen: 0 };
   const d = make(base as unknown as Obj, null, null, root);
+  root.top = d;
   const walked = new WeakSet<object>();
   let final: Obj | null = null;
   return {
@@ -313,6 +331,19 @@ export function draftOf<T extends object>(base: T): DraftOf<T> {
       return out;
     },
   };
+}
+
+/**
+ * A draft made by draftOf (its root), not finished, whose changes so far reach only top-level keys `ok` allows: the
+ * state it was made from. What was worked out from that state still holds for the draft as it is now (the parts read are
+ * the very same objects). Null for anything else.
+ */
+export function baseWhile<T>(x: T, ok: (key: string) => boolean): T | null {
+  const d = x !== null && typeof x === "object" ? drafts.get(x as object) : undefined;
+  if (!d || d.parent || d.root.done || d !== d.root.top) return null;
+  for (const k of d.root.touched) if (typeof k !== "string" || !ok(k)) return null;
+  for (const k of wroteOf(d)) if (typeof k !== "string" || !ok(k)) return null;
+  return d.base as T;
 }
 
 /** A plain deep copy of what a draft reads (for structuredClone, which refuses a Proxy). */

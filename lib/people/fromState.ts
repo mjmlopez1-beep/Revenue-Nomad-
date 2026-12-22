@@ -121,9 +121,21 @@ const dayWords = (iso: string) => `${MON[Number(iso.slice(5, 7)) - 1]} ${Number(
  * kept for review or one of the member's own seat companies.
  */
 export function peopleMoveFindings(seed: Seed, s: State, nowMs: number, firms: ReadonlySet<string>): MoveFinding[] {
+  const g = peopleMoveFindingsSteps(seed, s, nowMs, firms);
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
+}
+/**
+ * peopleMoveFindings in steps (lib/radar/steps.ts): one member's moves at a time, giving the thread back between them in
+ * the watch's pass (every member's moves read the leaders and people on file: seconds at once on a large table).
+ */
+export function* peopleMoveFindingsSteps(seed: Seed, s: State, nowMs: number, firms: ReadonlySet<string>): Generator<void, MoveFinding[]> {
   const g = T.graph(seed, s);
   const out: MoveFinding[] = [];
   for (const m of T.memberIndex(seed, s).all) {
+    yield;
     const input = movesInputOf(seed, s, m.id, nowMs);
     if (!input.seats.length) continue;
     for (const mv of detectMoves(input)) {
