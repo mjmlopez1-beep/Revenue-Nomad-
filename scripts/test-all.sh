@@ -455,6 +455,9 @@ run warm npx tsx scripts/test-warm.mts
 run warmopen npx tsx scripts/test-warmopen.mts
 # The outside audit's warm path and slow start (scripts/test-warmfix.mts): the route in words (who, how you know them, who decides, one action) before the drawing and while it is slow or failed, Home's ready claim from the same row, reads that never hang, the Crystal Ball passes worked out once a load, and the startup times under the measured level (scripts/bench-startup.mts, a made-up seed of real size). In process.
 run warmfix npx tsx scripts/test-warmfix.mts
+# What a kept pass can hold (scripts/test-pack.mts, lib/radar/pack.ts): every field of every type in it, generated from the types themselves,
+# written and read back exactly; a field added later of a type the packer can't hold fails here; what can't be held is said by field names, never a value.
+run pack npx tsx scripts/test-pack.mts
 # The whole-table passes kept across a restart (scripts/test-kept-passes.mts, lib/radar/passFile.ts): used only for the very same records,
 # seed, switches and code, with the same answer as worked out; a damaged file or another key's is no file; a deleted connections file takes it along.
 run kept-passes npx tsx scripts/test-kept-passes.mts
