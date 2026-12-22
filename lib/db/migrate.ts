@@ -6,8 +6,14 @@
  */
 import type { Pool } from "pg";
 import { schemaV1 } from "./collections";
+import { feedOn } from "./env";
+import { feedSchema } from "./affects";
 
-export const MIGRATIONS: { version: number; name: string; sql: () => string[] }[] = [{ version: 1, name: "phase A: mirror tables", sql: schemaV1 }];
+export const MIGRATIONS: { version: number; name: string; sql: () => string[]; when?: () => boolean }[] = [
+  { version: 1, name: "phase A: mirror tables", sql: schemaV1 },
+  // Only once the feed is on (RN_DB_FEED or RN_DB_READS): with both off the schema stays phase A's.
+  { version: 2, name: "commit versions and the change feed", sql: feedSchema, when: () => feedOn() },
+];
 
 export async function migrate(pool: Pool): Promise<{ applied: number[] }> {
   const client = await pool.connect();
@@ -19,7 +25,7 @@ export async function migrate(pool: Pool): Promise<{ applied: number[] }> {
     const done = new Set((await client.query<{ version: number }>("SELECT version FROM schema_migrations")).rows.map((r) => r.version));
     const applied: number[] = [];
     for (const m of MIGRATIONS) {
-      if (done.has(m.version)) continue;
+      if (done.has(m.version) || (m.when && !m.when())) continue;
       for (const stmt of m.sql()) await client.query(stmt);
       await client.query("INSERT INTO schema_migrations (version, name) VALUES ($1, $2)", [m.version, m.name]);
       applied.push(m.version);

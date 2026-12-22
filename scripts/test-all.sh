@@ -824,6 +824,11 @@ run db-mirror env MIRROR_PORT="$PORT" npx tsx scripts/test-db-mirror.mts
 # as a fractional firm (a member's Add, the worker's About save) leaving in that commit, credits earned kept, and the next start
 # matching with nothing removed on load; Postgres ahead of the file named in the start-up resync by collection and count.
 run db-restart env RESTART_PORT="$PORT" npx tsx scripts/test-db-restart.mts
+# Commit versions and the change feed (scripts/test-db-feed.mts, lib/db/version.ts, lib/db/feed.ts): versions larger across
+# killed processes, a clock set back and a lost volume; a reader that follows the feed alone ends with the state exactly over
+# 400 random commits; restarts, outages, another writer, a full resync cut off half way, NOTIFY and pruning; and with the
+# feed off, none of it. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
+run db-feed npx tsx scripts/test-db-feed.mts
 
 run load env LOAD_PORT="$PORT" LOAD_MEMBERS=20 LOAD_SECONDS=20 LOAD_BUDGET=1 node scripts/test-load.mjs
 
