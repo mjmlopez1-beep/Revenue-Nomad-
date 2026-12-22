@@ -318,6 +318,23 @@ async function inProcess() {
   const w2 = WO.worldOf(await T.loadSeed(), traced);
   check("and it reads none of what it is carried across", w2 !== w1 && w2.seats.size === w1.seats.size && touched.size > 0 && ![...touched].some((k) => k === "*" || WO.WORLD_BLIND.has(k)), [...touched]);
 
+  // The directory's base, the same way; and both across a visit, which moves only when a member came.
+  const FR = await import("../lib/fractionals");
+  const seedNow = await T.loadSeed();
+  const b0 = FR.baseOf(seedNow, await T.loadState());
+  const w0 = WO.worldOf(seedNow, await T.loadState());
+  const [calId] = [T.memberByToken(seedNow, TOK.CAL, await T.loadState())!.id];
+  await T.tableInternals.mutate((s) => ((s.seen[calId] = new Date(Date.now() - 1000).toISOString()), ((s.visitDays ??= {})[calId] = { n: 9, last: "2026-01-01" })));
+  await T.tableInternals.mutate((s) => (s.seen[calId] = new Date().toISOString()));
+  check("a visit by someone who came before keeps the world and the directory", FR.baseOf(seedNow, await T.loadState()) === FR.baseOf(seedNow, await T.loadState()) && WO.worldOf(seedNow, await T.loadState()) === w0 && FR.baseOf(seedNow, await T.loadState()) === b0);
+  const baseRead = new Set<string>();
+  const live2 = await T.loadState();
+  const fresh = FR.baseOf(seedNow, new Proxy(live2, { get: (o, k) => (typeof k === "string" && baseRead.add(k), Reflect.get(o, k)), ownKeys: (o) => (baseRead.add("*"), Reflect.ownKeys(o)) }));
+  check("the directory reads none of what it is carried across", baseRead.size > 0 && ![...baseRead].some((k) => k === "*" || FR.BASE_BLIND.has(k)), [...baseRead].filter((k) => k === "*" || FR.BASE_BLIND.has(k)));
+  check("a directory carried is the one worked out again", JSON.stringify(fresh) === JSON.stringify(FR.baseOf(seedNow, live2)));
+  await T.tableInternals.mutate((s) => (s.seen.mem_loop_never_came = new Date().toISOString()));
+  check("someone's first visit ever works both out again: they may be in the directory now", FR.baseOf(seedNow, await T.loadState()) !== b0 && WO.worldOf(seedNow, await T.loadState()) !== w0);
+
   /* ---------- Free, the trial, nothing ---------- */
   console.log("\nFree, the trial and an empty day");
   const f0 = await day("FREE");

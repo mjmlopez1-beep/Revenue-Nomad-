@@ -23,7 +23,11 @@ const memo = new WeakMap<State, { month: number; w: World }>();
  * touched only these keeps the world, instead of working every seat and leader out again for the next read.
  * scripts/test-home-loop.mts reads what it reads and fails when one of these is.
  */
-export const WORLD_BLIND: ReadonlySet<string> = new Set(["pipeline", "routes", "routeStats", "moves", "ledger", "follows", "signals", "inbox", "personDrafts", "companyNotes"]);
+export const WORLD_BLIND: ReadonlySet<string> = new Set([
+  "pipeline", "routes", "routeStats", "moves", "ledger", "follows", "signals", "inbox", "personDrafts", "companyNotes",
+  // What a visit writes (lib/table.ts touch), beside `seen` and `ips`: the world asks of those only whether a member ever came.
+  "visitDays", "firstOpen", "inviteJoins", "sentLinks", "signins", "jobRuns",
+]);
 let last: { seed: Seed; ver: number; month: number; w: World } | null = null;
 
 const nowMonth = (nowMs: number) => {
@@ -42,7 +46,7 @@ export function worldOf(seed: Seed, s: State, nowMs = Date.now()): World {
   const hit = memo.get(s);
   if (hit && hit.month === month) return hit.w;
   const ver = committedVersion(s);
-  if (last && ver !== null && last.seed === seed && last.month === month && carriedAcross(last.ver, s, WORLD_BLIND)) {
+  if (last && ver !== null && last.seed === seed && last.month === month && carriedAcross(last.ver, s, WORLD_BLIND, { came: true })) {
     memo.set(s, { month, w: last.w });
     return last.w;
   }

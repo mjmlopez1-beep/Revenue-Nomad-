@@ -16,6 +16,8 @@
  *  3. Bursts of the table (the full table, its first screen, Workflows, the pipeline), the activity and logos.
  *  4. The server's memory (the resident size of its processes) stays under RSS_MAX_MB, it never crashed, and it
  *     still answers.
+ *     Then 120 members open Home and ten companies' records, a save every tenth: every one answered, the server still up
+ *     (2026-12-22: what was kept for each of them held an old copy of the state, and the server died in seconds).
  *  5. In process: a logo look-up at sites that never answer holds at most FETCH_AT_ONCE connections, gives up within
  *     LOOKUP_MS, and is not asked again (a passing miss is kept); the page's guard (app/ui/netGuard.ts): one read of
  *     an address at a time, given up after 30 seconds, at most 3 retries with a doubling wait, a tap asks at once.
@@ -475,6 +477,23 @@ peakRss = Math.max(peakRss, treeRssMb(server.pid!));
 console.log(`\n4. The server's memory: peak resident size ${peakRss} MB (heap capped at ${HEAP_CAP_MB} MB)`);
 check(`the server never ran out of heap (capped at ${HEAP_CAP_MB} MB) and is still up`, exited === null && !/heap out of memory|Allocation failed/i.test(serverLog) && (await fetch(`${BASE}/api/health`).then((r) => r.ok, () => false)), serverLog.slice(-800));
 check(`the server's resident size stayed under ${RSS_MAX_MB} MB`, peakRss > 0 && peakRss < RSS_MAX_MB, peakRss);
+
+/* ---------- 4b. many members open Home and a company, a save between: what is kept for one member never adds up ---------- */
+{
+  console.log("\n4b. 120 members open Home's day and ten companies' records, while another member writes");
+  const t0 = performance.now();
+  const not200: number[] = [];
+  for (let i = 0; i < 120 && exited === null; i++) {
+    const who = members[1 + (i % (members.length - 1))];
+    for (const p of ["/api/table?home=1&tz=UTC", `/api/table?record=${pubIds.slice(i % 20, (i % 20) + 10).join(",")}`]) {
+      const g = await get(p, who, { enc: true });
+      if (g.status !== 200) not200.push(g.status);
+    }
+    if (i % 10 === 0 && exited === null) await post("/api/table", { action: { type: "follow", companyId: pubIds[i % pubIds.length], on: i % 20 === 0 } }, OTHER).catch(() => {});
+  }
+  console.log(`  ${Math.round((performance.now() - t0) / 1000)} s, resident ${treeRssMb(server.pid!)} MB`);
+  check("120 members' Home and company records: every one answered, and the server is still up on its capped heap", !not200.length && exited === null && !/heap out of memory|Allocation failed/i.test(serverLog), { exited, not200: not200.slice(0, 5) });
+}
 
 stop();
 // BURST_LOG=1: the server's own lines (its slow sections and loop pauses, lib/slow.ts) after the run, to see where the time went.

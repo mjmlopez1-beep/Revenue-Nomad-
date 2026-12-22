@@ -98,6 +98,11 @@ const cxMemo = new WeakMap<State, Map<string, Cx>>();
 const cxCarry = new Map<string, { ver: number; cx: Cx }>();
 /** Carried answers that hold their state (a Cx, a member's ways in), at most. */
 export const CARRY_PINNED = 8;
+/**
+ * And the old states those may hold between them. Every member who opens Home has a Cx since 2026-12-22, each on the state
+ * of its moment, with all that is kept for that state (Crystal Ball's passes alone are 12 MB): members on one state share it.
+ */
+const CARRY_STATES = 3;
 function cxOf(seed: Seed, s: State, m: Member, nowMs: number): Cx {
   const ver = committedVersion(s);
   if (ver === null) return cxBuild(seed, s, m, nowMs);
@@ -115,7 +120,7 @@ function cxOf(seed: Seed, s: State, m: Member, nowMs: number): Cx {
     cxCarry.set(k, { ver, cx });
     // A carried Cx holds the state it was built on, and with it every answer kept for that state: only the last few
     // members' are carried (a cap of 300 ran the perf suite's server out of its 1 GB heap, 2026-12-14).
-    if (cxCarry.size > CARRY_PINNED) cxCarry.delete(cxCarry.keys().next().value!);
+    while (cxCarry.size > CARRY_PINNED || (cxCarry.size > 1 && new Set([...cxCarry.values()].map((x) => x.cx.s)).size > CARRY_STATES)) cxCarry.delete(cxCarry.keys().next().value!);
   }
   return cx;
 }

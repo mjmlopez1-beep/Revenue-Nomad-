@@ -1397,7 +1397,7 @@ export const committedVersion = (s: State): number | null => (served(s) ? stateV
  * paths and a company's way in (lib/paths/ways.ts) are kept across a follow, a credit or a sign-in instead of worked out
  * again. False when unsure (a draft, a commit too old to be remembered, a commit made with a whole copy).
  */
-export function carriedAcross(from: number, s: State, blind: ReadonlySet<string>, opts: { people?: boolean | ((companies: ReadonlySet<string>) => boolean) } = {}): boolean {
+export function carriedAcross(from: number, s: State, blind: ReadonlySet<string>, opts: { people?: boolean | ((companies: ReadonlySet<string>) => boolean); /** The work asks of `seen` and `ips` only whether a member ever came (signedIn), never when or from where. */ came?: boolean } = {}): boolean {
   const to = committedVersion(s);
   if (to === null || to < from) return false;
   if (to === from) return true;
@@ -1407,6 +1407,7 @@ export function carriedAcross(from: number, s: State, blind: ReadonlySet<string>
     let people = false;
     for (const k of t) {
       if (blind.has(k)) continue;
+      if (opts.came && (k === "seen" || k === "ips") && sameCameBy.get(v)) continue;
       if (opts.people && (k === "contacts" || k === "values") && peopleAtBy.get(v)) {
         people = true;
         continue;
@@ -1446,6 +1447,13 @@ export function peopleCarry(seed: Seed, s: State): true | ((at: ReadonlySet<stri
   };
 }
 const peopleAtBy = new Map<number, ReadonlySet<string> | null>();
+/** Per commit that touched `seen` or `ips`: the same members had come before and after it (a visit by someone who came before moves only a date). */
+const sameCameBy = new Map<number, boolean>();
+function sameCame(a: State, b: State): boolean {
+  const came = (s: State, id: string) => !!s.seen?.[id] || !!s.ips?.[id]?.length;
+  for (const part of [a.seen, b.seen, a.ips, b.ips]) for (const id in part ?? {}) if (came(a, id) !== came(b, id)) return false;
+  return true;
+}
 /** For the checks: the companies of the people commit `v` changed (peopleAtBy), undefined when it touched no one. */
 export const peopleAtOf = (v: number): ReadonlySet<string> | null | undefined => peopleAtBy.get(v);
 const seedPersonAt = new WeakMap<Seed, Map<string, string | null>>();
@@ -2258,6 +2266,8 @@ async function flush(): Promise<void> {
         touchedBy.delete(commits - 64);
         peopleAtBy.set(commits, touched?.has("contacts") ? peopleChangedAt(seed, committed, next, touched) : null);
         peopleAtBy.delete(commits - 64);
+        if (touched && (touched.has("seen") || touched.has("ips"))) sameCameBy.set(commits, sameCame(committed, next));
+        sameCameBy.delete(commits - 64);
         noteQuiet(committed, next, touched, commits);
         noteFresh(committed, next, touched, commits);
         unsaved += done.length;
