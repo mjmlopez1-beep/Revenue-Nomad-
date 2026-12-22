@@ -15,6 +15,7 @@
 import { movedBetween } from "../radar/wave1";
 import { peopleMovesEnabled } from "../people/moves";
 import { ownTitle } from "../memberName";
+import { NearMemo } from "../nearMemo";
 import { ActionError, carriedAcross, committedVersion, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { companiesOf, selfTest } from "../google";
 import { ownSeatTest } from "../google/odds";
@@ -484,7 +485,8 @@ export interface Found {
   /** Locked companies (internal ids) whose ways in from the member's own files are held back (types.ts fromFile): counted, never shown. */
   lockedWays: Set<string>;
 }
-const found = new WeakMap<State, Map<string, Found>>();
+/** A Found holds the state it was built on: kept for the newest states alone (lib/nearMemo.ts). */
+const found = new NearMemo<State, Found>(60);
 /**
  * The member's ways in carried to the next state when no change between read anything they are worked out from
  * (FOUND_BLIND, as Warm paths are carried: lib/paths/ways.ts WARM_BLIND). scripts/test-fresh.mts checks foundFor reads
@@ -533,17 +535,17 @@ function meOf(seed: Seed, s: State, m: Member, nowMs: number): Me {
 
 /** The member's ways in, once per state and day. */
 export function foundFor(seed: Seed, s: State, m: Member, nowMs: number): Found {
-  let per = found.get(s);
-  if (!per) found.set(s, (per = new Map()));
   // Google's part comes and goes with Your network (RN_GOOGLE): the answer is kept per switch too.
   const hide = lockedMatchesHidden();
   const k = `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}:${networkOn() ? "g" : "-"}:${hide ? "h" : "s"}`;
-  let hit = per.get(k);
+  let hit = found.get(s, k);
   if (!hit) {
     const was = foundCarry.get(k);
     if (was && foundBlind && was.seed === seed && carriedAcross(was.ver, s, foundBlind)) {
       foundCarried++;
-      per.set(k, was.hit);
+      // Not written into this state's own memo: it holds the state it was built on. Asked for last, dropped last.
+      foundCarry.delete(k);
+      foundCarry.set(k, was);
       return was.hit;
     }
   }
@@ -576,8 +578,7 @@ export function foundFor(seed: Seed, s: State, m: Member, nowMs: number): Found 
       if (keep.length) byContact.set(k, keep);
     }
     hit = { byCompany, byContact, contacts: new Map(contacts.map((c) => [c.key, c])), matched: got.matched, csvMatched: got.csvMatched, byLink: got.byLink, me, lockedWays };
-    if (per.size > 2000) per.clear();
-    per.set(k, hit);
+    found.set(s, k, hit);
     const ver = committedVersion(s);
     if (ver !== null) {
       foundCarry.delete(k);

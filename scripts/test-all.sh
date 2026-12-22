@@ -579,6 +579,8 @@ run robust env ROBUST_PORT="$PORT" npx tsx scripts/test-robust.mts
 run burst env BURST_PORT="$PORT" npx tsx scripts/test-load-burst.mts
 # Batched state writes (lib/stateWrite.ts): partial and failed writev, a changed piece re-encoded, a UTF-8 split boundary, and a durable save read back by a new process. In process, made-up world.
 run statewrite npx tsx scripts/test-state-write.mts
+# Warm paths hold no more the longer the server runs (scripts/test-warm-memory.mts, lib/nearMemo.ts): 100 saves with the same 20 members reading, the old states still held a handful and the heap level. In process, made-up world.
+run warm-memory npx tsx scripts/test-warm-memory.mts
 # Crystal Ball days and Google companies kept across writes they never read (scripts/test-crystal-carry.mts, lib/radar/bucket.ts): they read no part named blind, a carried answer is byte-identical to one worked out anew after a follow, a credit, a visit or a sign-in, a profile or company fact works them out again, each member's window, and the seat index equals the scan. In process, made-up world.
 run crystalcarry npx tsx scripts/test-crystal-carry.mts
 run crystalcarryprod npx tsx scripts/test-crystal-carry-prod.mts
