@@ -3,7 +3,8 @@
  * one flag check and an assignment on the request path; the mirror module (and `pg`) is loaded only when the mirror is
  * on, and all its work runs later, off the request path (lib/db/mirror.ts). Nothing here can throw into the caller.
  */
-import { mirrorOn } from "./env";
+import { feedOn, mirrorOn } from "./env";
+import { numberState, versionOf } from "./version";
 
 type MirrorModule = typeof import("./mirror");
 let mod: MirrorModule | null = null;
@@ -38,6 +39,7 @@ function load(): Promise<MirrorModule | null> {
 export function mirrorLoaded(state: object): void {
   try {
     if (!mirrorOn()) return;
+    if (feedOn()) numberState(state);
     if (mod) return mod.noteLoaded(state);
     loadedPending = state;
     pending = state;
@@ -51,6 +53,8 @@ export function mirrorLoaded(state: object): void {
 export function mirrorNote(state: object): void {
   try {
     if (!mirrorOn()) return;
+    // Numbered already when the read models count the commit (lib/views/version.ts stampCommit): one number, both places.
+    if (feedOn() && versionOf(state) === null) numberState(state);
     if (mod) return mod.noteState(state);
     pending = state;
     void load();

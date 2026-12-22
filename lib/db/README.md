@@ -81,6 +81,30 @@ is ever lost. The member seed (`data/intel-seed.enc`) is a read-only file and is
 Candidates to split out of `state_kv` in phase B (large, read on hot paths): `billing` (plans by member), `scan`
 (roles), `connector` (saved searches by member).
 
+## The change feed (`RN_DB_FEED=1`, with the mirror on)
+
+Every commit gets a version, and Postgres records what changed at it. Off by default: with it off no version is given, no
+file is written and migration 2 (the tables below) never runs. `RN_DB_READS` turns it on by itself.
+
+- **The version** (`lib/db/version.ts`): the time in ms, or the last version plus one when that is larger, given as the
+  commit is served (`mirrorNote`). A number is only given out while it is at or under the one kept on the volume
+  (`commit-version`, moved ahead in the background), and a start begins above it: strictly larger across restarts, kills
+  and a clock set back. A lost volume goes on from the clock, or from Postgres's version when that is larger. Opaque:
+  larger is later, nothing more.
+- **In Postgres**, in the transaction that writes the rows: `mirror_version` (one row: the version held whole, `syncing`
+  while a full resync writes in parts, `horizon` the newest pruned one), `commits` (version, the one before, kind) and
+  `changes` (per version and collection: ids written, ids deleted, members whose own records changed, or `whole` when more
+  than 2,000 rows or not known), then `NOTIFY merlin_changes` with `{ v, prev, c: [collections] }`.
+- **Reading it** (`lib/db/feed.ts`): `currentVersion()`, `versionOf(state)`, `heldVersion()`, `whenHeld(v, ms)`,
+  `changesSince(n)`, `onHeld(fn)` in this process, `listenFeed(fn)` in another. `complete: false`: the feed no longer
+  reaches back that far (`RN_DB_FEED_KEEP_HOURS`, 72), so take everything as changed. The collection `*` says the same.
+- Commits a few ms apart share one Postgres transaction, under the newest one's version: `changesSince` an earlier one
+  names them all.
+- `members: null` means not known (a singleton such as `scan`): take it as any member. `members` says whose records
+  changed, not who can see them: a reader of companies goes by the ids.
+- A write by another process, or by a release without the feed, is noticed (`mirror_version` or `mirror_meta` moved):
+  a full resync, or `*` in the feed at the next start.
+
 ## Phase B (sketch)
 
 Reads move to Postgres one screen at a time, each behind its own flag, with the JSON file still written and the mirror

@@ -5,16 +5,20 @@
  *
  *   rev.line   when this line of history began. A state put back from a backup, or one another build wrote without
  *              counting, starts a new line: a version of the old line is never equal to, or newer than, one of the new.
- *   rev.n      commits on this line, one up for each.
+ *   rev.n      the commit's number, larger for each: the change feed's own version (lib/db/version.ts) when the feed is on
+ *              (RN_DB_FEED), so a stored answer and the feed name a commit alike; else one more than the last.
  *   rev.parts  for each top-level part of the state, the last commit that changed it: what changed since version N,
  *              answered from the state alone. "*" is a commit whose parts are not known (every part, then).
  *   rev.by     members who changed something themselves lately, and per part the commit it was: their own change must show.
  *
- * Kept apart from lib/views' callers on purpose: lib/db/changes (the durable commit version and change feed) can take its
- * place behind versionOf, changedSince and ownWriteSince without touching them.
+ * The record travels in the state because the builder reads the state file, which the feed's own number (kept beside the
+ * state in the web process, and in Postgres) is not in. Once the worker reads the state from Postgres, the feed's
+ * changesSince can answer for all of this behind versionOf, changedSince and ownWriteSince, without touching a caller.
  *
  * Pure: no imports from lib/table.ts, which calls it on each commit.
  */
+import { feedOn } from "../db/env";
+import { numberState } from "../db/version";
 import { viewsWeb } from "./env";
 
 export interface Rev {
@@ -62,7 +66,7 @@ export function stampCommit(prev: object, next: object, touched: ReadonlySet<str
   if (!was && !viewsWeb()) return;
   const base = was && !mem.broken ? was : newLine(was);
   mem.broken = false;
-  const n = base.n + 1;
+  const n = Math.max(base.n + 1, feedOn() ? numberState(next) : 0);
   const parts = { ...base.parts };
   if (touched) {
     for (const k of touched) if (k !== "rev") parts[k] = n;

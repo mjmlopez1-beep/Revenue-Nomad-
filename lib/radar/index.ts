@@ -512,8 +512,6 @@ export function crystalModel(seed: Seed, s: State, m: Member, v: CrystalVariant,
 export function crystalInputs(seed: Seed, s: State, m: Member): { p: RadarProfile; days: Record<string, RadarSentRow[]> } {
   return { p: { ...profileOf(seed, s, m.id, functionFor(s, m)), any: true }, days: s.radar?.members?.[m.id]?.days ?? {} };
 }
-/** The company as the state has it now, or null when it is not on file any more. */
-export const crystalCompany = (seed: Seed, s: State, id: string): { name: string } | null => T.graph(seed, s).companies.get(id) ?? null;
 
 /** Worked out anew, never from the memo: for the checks (scripts/test-crystal-carry.mts). */
 export function dayRowsFresh(seed: Seed, s: State, m: Member, nowMs: number): DayRows {

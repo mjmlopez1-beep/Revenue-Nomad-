@@ -6,14 +6,22 @@
  */
 import type { Pool } from "pg";
 import { schemaV1 } from "./collections";
+import { feedOn } from "./env";
+import { feedSchema } from "./affects";
 import { readModelTables } from "../views/schema";
 
 export interface Migration {
   version: number;
   name: string;
   sql: () => string[];
+  /** Left for later while this says no. */
+  when?: () => boolean;
 }
-export const MIGRATIONS: Migration[] = [{ version: 1, name: "phase A: mirror tables", sql: schemaV1 }];
+export const MIGRATIONS: Migration[] = [
+  { version: 1, name: "phase A: mirror tables", sql: schemaV1 },
+  // Only once the feed is on (RN_DB_FEED or RN_DB_READS): with both off the schema stays phase A's.
+  { version: 2, name: "commit versions and the change feed", sql: feedSchema, when: () => feedOn() },
+];
 /** The read models' own (lib/views), run only when they are on. Numbered from 1000, apart from the mirror's. */
 export const READ_MODEL_MIGRATIONS: Migration[] = [{ version: 1000, name: "read models", sql: readModelTables }];
 
@@ -27,7 +35,7 @@ export async function migrate(pool: Pool, list: Migration[] = MIGRATIONS): Promi
     const done = new Set((await client.query<{ version: number }>("SELECT version FROM schema_migrations")).rows.map((r) => r.version));
     const applied: number[] = [];
     for (const m of list) {
-      if (done.has(m.version)) continue;
+      if (done.has(m.version) || (m.when && !m.when())) continue;
       for (const stmt of m.sql()) await client.query(stmt);
       await client.query("INSERT INTO schema_migrations (version, name) VALUES ($1, $2)", [m.version, m.name]);
       applied.push(m.version);

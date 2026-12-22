@@ -8,7 +8,7 @@
  * RN_DB_SSL says otherwise (off | on | verify). An sslmode in the URL is honoured for "disable" and otherwise replaced
  * by this choice (pg reads sslmode=require as verify-full, which a self-signed certificate fails).
  */
-import type { Pool, PoolConfig } from "pg";
+import type { Client, Pool, PoolConfig } from "pg";
 
 let pool: Pool | null = null;
 let poolUrl = "";
@@ -67,6 +67,14 @@ export async function getPool(): Promise<Pool> {
   pool = p;
   poolUrl = url;
   return p;
+}
+
+/** One connection of its own, not yet connected (LISTEN, lib/db/feed.ts): it lives as long as its caller keeps it. */
+export async function bareClient(name: string): Promise<Client> {
+  const url = process.env.DATABASE_URL ?? "";
+  const pg = await import("pg");
+  const ClientCtor = (pg.default?.Client ?? (pg as unknown as { Client: typeof Client }).Client) as typeof Client;
+  return new ClientCtor({ connectionString: bareUrl(url), ssl: sslFor(url), connectionTimeoutMillis: 5_000, keepAlive: true, application_name: name });
 }
 
 /** Stop the pool (tests). */

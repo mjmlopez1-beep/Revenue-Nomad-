@@ -19,7 +19,9 @@
 import type { PoolClient } from "pg";
 import { getPool } from "./pool";
 import { migrate } from "./migrate";
-import { mirrorTiming } from "./env";
+import { feedOn, mirrorTiming } from "./env";
+import { EVERYTHING, NAMED_ROWS, touchedOf, type Touched } from "./affects";
+import { numberState, raiseVersion, versionOf } from "./version";
 import {
   KV, KV_TABLE, SET_HASH_SQL, SHARED_TABLE, TARGETS, fits, kvRows, rowsOf, setHash, storable,
   type HashCache, type RowVal, type Target,
@@ -30,6 +32,8 @@ type Rows = Map<string, string>;
 interface Snap {
   src: unknown;
   rows: Rows;
+  /** Each row's value, kept with the feed on only: whose records a change touched is read from the value before it too. */
+  vals?: Map<string, unknown>;
 }
 export interface Change {
   table: string;
@@ -69,11 +73,16 @@ let mirrored: State | null = null;
  * the start-up line about the file alone.
  */
 let loaded: State | null = null;
+/** With the feed on (lib/db/feed.ts): the version Postgres holds whole, as this process last wrote it (0: none yet), and who waits for one. */
+let held = 0;
+let heldWaiters: { version: number; done: (ok: boolean) => void }[] = [];
+const listeners = new Set<(v: number) => void>();
+let prunedAt = 0;
 let snap = new Map<string, Snap>();
 let cache: HashCache = new WeakMap();
 let ready = false;
 let needFull = true;
-let fullWhy: "start" | "behind" | "repair" | "asked" = "start";
+let fullWhy: "start" | "behind" | "repair" | "asked" | "another writer" = "start";
 let running = false;
 let waitTimer: ReturnType<typeof setTimeout> | null = null;
 let started = false;
@@ -174,6 +183,42 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return Promise.race([p, new Promise<T>((_, rej) => (timer = setTimeout(() => rej(new Error("The mirror did not answer in time (Postgres unreachable, or a backfill under way).")), ms)))]).finally(() => clearTimeout(timer));
 }
 
+/** The version Postgres holds whole, as this process last wrote it; 0 before the first sync, or with the feed off. */
+export const heldVersion = () => held;
+/** True once Postgres holds `version` or a later one; false when it has not within `ms`. */
+export function whenHeld(version: number, ms: number): Promise<boolean> {
+  if (held >= version) return Promise.resolve(true);
+  if (!(ms > 0)) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const w = {
+      version,
+      done: (ok: boolean) => {
+        clearTimeout(timer);
+        heldWaiters = heldWaiters.filter((x) => x !== w);
+        resolve(ok);
+      },
+    };
+    const timer = setTimeout(() => w.done(false), ms);
+    heldWaiters.push(w);
+  });
+}
+/** Called with each version once Postgres holds it (in this process; another one listens with lib/db/feed.ts listenFeed). */
+export function onHeld(fn: (version: number) => void): () => void {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+}
+function nowHeld(v: number) {
+  held = v;
+  for (const w of heldWaiters.filter((x) => x.version <= v)) w.done(true);
+  for (const fn of listeners) {
+    try {
+      fn(v);
+    } catch {
+      /* a listener never stops the mirror */
+    }
+  }
+}
+
 export function mirrorStatus() {
   const pct = (xs: number[], p: number) => {
     if (!xs.length) return 0;
@@ -201,6 +246,7 @@ export function mirrorStatus() {
     diffMs: { p50: pct(stats.diffMs, 50), p95: pct(stats.diffMs, 95), max: pct(stats.diffMs, 100), n: stats.diffMs.length },
     writeMs: { p50: pct(stats.writeMs, 50), p95: pct(stats.writeMs, 95), max: pct(stats.writeMs, 100), n: stats.writeMs.length },
     lastCheck,
+    ...(feedOn() ? { feed: { version: latest ? versionOf(latest) : null, held } } : {}),
   };
 }
 
@@ -226,6 +272,7 @@ async function run(): Promise<void> {
       if (latest && latest !== mirrored) {
         await diffSync(latest);
         recovered();
+        if (feedOn()) await prune();
         continue;
       }
       current = tasks.shift() ?? null;
@@ -294,11 +341,21 @@ const hashes = (rows: Map<string, RowVal>): Rows => {
   for (const [id, r] of rows) out.set(id, r.hash);
   return out;
 };
+/** Another process wrote to these tables since this one last did: what they hold is not known until a full resync. */
+class OtherWriter extends Error {
+  code = "another writer";
+}
+const valsOf = (rows: Map<string, RowVal>): { vals?: Map<string, unknown> } => (feedOn() ? { vals: new Map([...rows].map(([id, r]) => [id, r.v])) } : {});
 const where = (t: Target) => ({ table: t.table, collection: t.shared ? t.key : null });
 
 /** The newest state against the rows Postgres holds: only what changed, written in one transaction. */
 async function diffSync(s: State): Promise<void> {
   stats.passes++;
+  const feed = feedOn();
+  // `s` is the newest state here (nothing was awaited since the loop read it), so a new number for it is the largest there is.
+  if (feed && (versionOf(s) ?? 0) <= held) numberState(s);
+  const version = versionOf(s) ?? 0;
+  const touched: Touched[] = [];
   const client = await (await getPool()).connect();
   let broken = false;
   try {
@@ -320,19 +377,22 @@ async function diffSync(s: State): Promise<void> {
       }) : null) ?? new Map<string, RowVal>();
       const ch = delta(where(t), prev?.rows, rows);
       if (ch) changes.push(ch);
-      nextSnap.set(t.key, { src: v, rows: hashes(rows) });
+      if (ch && feed) touched.push(touchedOf(ch, t.key, false, (id) => prev?.vals?.get(id), (id) => rows.get(id)?.v));
+      nextSnap.set(t.key, { src: v, rows: hashes(rows), ...valsOf(rows) });
     }
     const kv = await kvRows(s, mismatched, cache);
     const kch = delta({ table: KV_TABLE, collection: null }, snap.get(KV)?.rows, kv);
     if (kch) changes.push(kch);
-    nextSnap.set(KV, { src: null, rows: hashes(kv) });
+    if (kch && feed) touched.push(touchedOf(kch, KV, true, (id) => snap.get(KV)?.vals?.get(id), (id) => kv.get(id)?.v));
+    nextSnap.set(KV, { src: null, rows: hashes(kv), ...valsOf(kv) });
     thread += performance.now() - t0;
     ring(stats.diffMs, thread);
-    if (changes.length) {
+    if (changes.length || feed) {
       const w0 = performance.now();
       await client.query("BEGIN");
       for (const ch of changes) await apply(client, ch);
-      await writeMeta(client, nextSnap);
+      await writeMeta(client, nextSnap, version);
+      if (feed) await writeCommit(client, version, touched);
       await client.query("COMMIT");
       ring(stats.writeMs, performance.now() - w0);
       stats.writes++;
@@ -340,9 +400,14 @@ async function diffSync(s: State): Promise<void> {
     }
     snap = nextSnap;
     mirrored = s;
+    if (feed) nowHeld(version);
   } catch (e) {
     broken = true;
     await client.query("ROLLBACK").catch(() => {});
+    if (e instanceof OtherWriter) {
+      needFull = true;
+      fullWhy = "another writer";
+    }
     throw e;
   } finally {
     client.release(broken);
@@ -382,10 +447,58 @@ async function apply(client: PoolClient, ch: Change): Promise<void> {
   }
 }
 
-async function writeMeta(client: PoolClient, s: Map<string, Snap>) {
+/* ---------- the change feed (lib/db/feed.ts reads it) ---------- */
+
+/** The rows `changes` takes, as jsonb_to_recordset reads them. */
+const RECORDS = `jsonb_to_recordset($1::jsonb) AS r(collection text, whole boolean, ids text[], deleted text[], members text[])`;
+/** NOTIFY's payload: the version, the one before it and the collections (its limit is 8,000 bytes). */
+const payload = (version: number, prev: number, names: string[]) => {
+  const p = JSON.stringify({ v: version, prev, c: names });
+  return p.length < 7000 ? p : JSON.stringify({ v: version, prev, c: [EVERYTHING] });
+};
+
+/** The version, what changed at it and the NOTIFY, in the transaction that writes the rows. Refused when another process wrote since. */
+async function writeCommit(client: PoolClient, version: number, touched: Touched[]): Promise<void> {
+  const r = await client.query<{ n: number }>(
+    `WITH v AS (UPDATE mirror_version SET version = $2, updated_at = now() WHERE id = 1 AND version = $3 AND NOT syncing RETURNING 1),
+       c AS (INSERT INTO commits (version, prev, kind) SELECT $2, $3, 'commit' FROM v),
+       d AS (INSERT INTO changes (version, collection, whole, ids, deleted, members) SELECT $2, r.collection, r.whole, r.ids, r.deleted, r.members FROM v, ${RECORDS})
+     SELECT (SELECT count(*) FROM v)::int AS n, pg_notify('merlin_changes', $4)::text`,
+    [JSON.stringify(touched), version, held, payload(version, held, touched.map((t) => t.collection))],
+  );
+  if (r.rows[0]?.n !== 1) throw new OtherWriter("another process wrote to the mirror");
+}
+
+/** What Postgres holds before a full sync: its version, and whether every write since went through the feed. */
+async function readHeld(client: PoolClient): Promise<{ version: number; top: number; gap: boolean } | null> {
+  const r = await client.query<{ version: string; top: string; said: string | null }>(
+    `SELECT m.version::text, greatest(m.version, (SELECT max(version) FROM changes))::text AS top, (SELECT value->>'v' FROM mirror_meta WHERE key = 'mirror') AS said FROM mirror_version m WHERE m.id = 1`,
+  );
+  const x = r.rows[0];
+  // A write by a release without the feed (or with it off) leaves mirror_meta without this version: what it changed is not known.
+  return x ? { version: Number(x.version), top: Number(x.top), gap: x.said !== x.version } : null;
+}
+
+/** Forget versions older than RN_DB_FEED_KEEP_HOURS, at most once an hour. */
+async function prune(): Promise<void> {
+  if (Date.now() - prunedAt < 60 * 60_000) return;
+  prunedAt = Date.now();
+  await pruneFeed();
+}
+export async function pruneFeed(keepHours = mirrorTiming().feedKeepHours): Promise<void> {
+  await (await getPool()).query(
+    `WITH h AS (SELECT max(version) AS v FROM commits WHERE at < now() - make_interval(secs => $1::float8 * 3600)),
+       u AS (UPDATE mirror_version m SET horizon = greatest(m.horizon, h.v) FROM h WHERE m.id = 1 AND h.v IS NOT NULL),
+       d AS (DELETE FROM changes USING h WHERE changes.version <= h.v)
+     DELETE FROM commits USING h WHERE commits.version <= h.v`,
+    [keepHours],
+  );
+}
+
+async function writeMeta(client: PoolClient, s: Map<string, Snap>, version = 0) {
   let rows = 0;
   for (const v of s.values()) rows += v.rows.size;
-  await client.query(`INSERT INTO mirror_meta (key, value) VALUES ('mirror', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, [JSON.stringify({ rows, at: new Date().toISOString() })]);
+  await client.query(`INSERT INTO mirror_meta (key, value) VALUES ('mirror', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, [JSON.stringify({ rows, at: new Date().toISOString(), ...(feedOn() ? { v: String(version) } : {}) })]);
 }
 
 /* ---------- whole-state passes: the full sync and the match check ---------- */
@@ -471,10 +584,33 @@ export function writtenList(changes: Change[], all: { name: string; table: strin
  * Make Postgres hold exactly `s`: compare each collection first, read back only the ones that differ, and write what is
  * missing, changed or altered and delete what is extra, in transactions of about 5,000 rows (progress logged).
  */
-async function fullSync(s: State): Promise<void> {
+async function fullSync(from: State): Promise<void> {
   stats.passes++;
   const why = fullWhy;
   const pool = await getPool();
+  const feed = feedOn();
+  let s = from;
+  let was: Awaited<ReturnType<typeof readHeld>> = null;
+  if (feed) {
+    const c0 = await pool.connect();
+    let bad = false;
+    try {
+      was = await readHeld(c0);
+    } catch (e) {
+      bad = true;
+      throw e;
+    } finally {
+      c0.release(bad);
+    }
+    // Postgres holds this version or a later one already (a repair, or a volume put back from an older copy): what is
+    // written now needs a number of its own, larger than any, so it is the newest state that is written.
+    if ((versionOf(s) ?? 0) <= (was?.top ?? 0)) {
+      raiseVersion(was?.top ?? 0);
+      s = latest ?? from;
+      numberState(s);
+    }
+  }
+  const version = versionOf(s) ?? 0;
   const c: HashCache = new WeakMap();
   const all = await allRows(s, c);
   const total = all.reduce((n, l) => n + l.rows.size, 0);
@@ -509,10 +645,18 @@ async function fullSync(s: State): Promise<void> {
     let done = 0;
     let inTx = 0;
     let lastLog = 0;
-    const nextSnap = new Map<string, Snap>(all.map((l) => [l.name, { src: l.src, rows: hashes(l.rows) }]));
+    const nextSnap = new Map<string, Snap>(all.map((l) => [l.name, { src: l.src, rows: hashes(l.rows), ...valsOf(l.rows) }]));
     const w0 = performance.now();
     await client.query("BEGIN");
+    // Written in parts: until the last one Postgres holds no version whole, and each collection's part of the feed goes in with its first rows.
+    if (feed && toWrite) await client.query(`INSERT INTO mirror_version (id, version, syncing) VALUES (1, 0, true) ON CONFLICT (id) DO UPDATE SET syncing = true`);
     for (const ch of changes) {
+      if (feed) {
+        const name = ch.collection ?? all.find((l) => l.table === ch.table)?.name ?? ch.table;
+        const n = ch.upserts.length + ch.deletes.length;
+        const rec = n > NAMED_ROWS ? { collection: name, whole: true, ids: null, deleted: null, members: null } : { collection: name, whole: false, ids: ch.upserts.map((u) => u[0]), deleted: ch.deletes, members: null };
+        await client.query(`INSERT INTO changes (version, collection, whole, ids, deleted, members) SELECT $2, r.collection, r.whole, r.ids, r.deleted, r.members FROM ${RECORDS}`, [JSON.stringify([rec]), version]);
+      }
       for (let i = 0; i < Math.max(ch.upserts.length, ch.deletes.length); i += 1000) {
         const part: Change = { ...ch, upserts: ch.upserts.slice(i, i + 1000), deletes: ch.deletes.slice(i, i + 1000) };
         await apply(client, part);
@@ -531,7 +675,17 @@ async function fullSync(s: State): Promise<void> {
         await tick();
       }
     }
-    await writeMeta(client, nextSnap);
+    await writeMeta(client, nextSnap, version);
+    if (feed) {
+      const prev = was?.version ?? 0;
+      if (!was || was.gap) await client.query(`INSERT INTO changes (version, collection, whole) VALUES ($1, $2, true)`, [version, EVERYTHING]);
+      await client.query(
+        `WITH v AS (INSERT INTO mirror_version (id, version) VALUES (1, $1) ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version, syncing = false, updated_at = now()),
+           c AS (INSERT INTO commits (version, prev, kind) VALUES ($1, $2, $3))
+         SELECT pg_notify('merlin_changes', $4)::text`,
+        [version, prev, backfill ? "backfill" : why, payload(version, prev, !was || was.gap ? [EVERYTHING] : [...offNames])],
+      );
+    }
     await client.query("COMMIT");
     if (changes.length) {
       ring(stats.writeMs, performance.now() - w0);
@@ -545,6 +699,7 @@ async function fullSync(s: State): Promise<void> {
     mirrored = s;
     needFull = false;
     fullWhy = "start";
+    if (feed) nowHeld(version);
   } catch (e) {
     broken = true;
     await client.query("ROLLBACK").catch(() => {});

@@ -17,7 +17,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { crystalCompany, crystalInputs, crystalModel, warmCrystalModel, type CrystalVariant, type DayRows, type IcpOut } from "../radar";
+import { crystalInputs, crystalModel, warmCrystalModel, type CrystalVariant, type DayRows, type IcpOut } from "../radar";
 import { tableInternals as T, type Member, type Seed, type State } from "../table";
 import { WARM_BLIND } from "../paths/ways";
 import type { RadarSentRow } from "../radar/types";
@@ -98,11 +98,17 @@ export function ownOf(seed: Seed, s: State, m: Member): OwnInputs {
 }
 /** A company's name and website now, as its lines were cleaned of them. */
 function nameHash(seed: Seed, s: State, id: string): string | null {
-  const co = crystalCompany(seed, s, id);
-  if (!co) return null;
   const node = T.graph(seed, s).companies.get(id);
-  return sha(`${co.name}\u0000${T.live(node, s, "website") ?? ""}`).slice(0, 8);
+  if (!node) return null;
+  const text = `${node.name}\u0000${T.live(node, s, "website") ?? ""}`;
+  let h = nameHashes.get(text);
+  if (h === undefined) {
+    if (nameHashes.size > 50_000) nameHashes.clear();
+    nameHashes.set(text, (h = sha(text).slice(0, 8)));
+  }
+  return h;
 }
+const nameHashes = new Map<string, string>();
 
 /* ---------- Crystal Ball's days ---------- */
 export interface CrystalDoc {

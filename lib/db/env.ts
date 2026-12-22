@@ -15,6 +15,16 @@ export function mirrorOn(env: Env = process.env): boolean {
   return true;
 }
 
+/**
+ * RN_DB_FEED=1 (with the mirror on): every commit is numbered (lib/db/version.ts) and Postgres records what changed at
+ * each version (lib/db/feed.ts). On by itself when RN_DB_READS asks for reads, which need the versions.
+ */
+export function feedOn(env: Env = process.env): boolean {
+  return mirrorOn(env) && (env.RN_DB_FEED === "1" || readsAsked(env));
+}
+/** RN_DB_READS says anything but nothing: "shadow", or the questions Postgres answers (lib/data/mode.ts reads it whole). */
+export const readsAsked = (env: Env = process.env): boolean => !/^\s*(off|0|none)?\s*$/i.test(env.RN_DB_READS ?? "");
+
 const num = (v: string | undefined, d: number, min = 0) => {
   const n = Number(v);
   return v !== undefined && v !== "" && Number.isFinite(n) && n >= min ? n : d;
@@ -33,4 +43,6 @@ export const mirrorTiming = (env: Env = process.env) => ({
   repair: env.RN_DB_REPAIR !== "0",
   /** Rows per INSERT statement. */
   batchRows: num(env.RN_DB_BATCH_ROWS, 500, 1),
+  /** Hours the change feed is kept (lib/db/feed.ts). A reader further behind than this starts over. */
+  feedKeepHours: num(env.RN_DB_FEED_KEEP_HOURS, 72, 0),
 });
