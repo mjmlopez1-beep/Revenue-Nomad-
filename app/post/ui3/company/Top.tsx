@@ -137,7 +137,7 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
       )}
       <div className="cop-top-b">
         <div className="cop-top-t">
-          <p className={`m-eyebrow cop-tab${t.act === "reopen" ? " quiet" : ""}`}>{t.tab}</p>
+          <p className={`m-eyebrow cop-label${t.act === "reopen" ? " quiet" : ""}`}>{t.tab}</p>
           <h2 className="cop-h1" id="co-top-h">
             {t.head}
           </h2>

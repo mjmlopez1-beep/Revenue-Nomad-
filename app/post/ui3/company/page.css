@@ -18,9 +18,9 @@
 /* a card: a label, one headline, then what it holds */
 .u3p .cop-card, .u3p .cop-top { padding: 22px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .u3p .cop-card > :is(ul, ol, dl, .cop-more, .hs-card, .cop-foot, .cop-foot-l), .u3p .cop-top > * { width: 100%; }
-.u3p .cop .cop-tab.cop-tab { display: inline-flex; padding: 5px 10px; border-radius: 7px; background: var(--m-forest); color: var(--m-on-forest); font-size: var(--m-fs-12); line-height: 16px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
-.u3p .cop .cop-tab.cop-tab.gold { background: var(--m-am-2); }
-.u3p .cop .cop-tab.cop-tab.quiet { background: var(--m-bone); color: var(--m-ink); }
+.u3p .cop .cop-label.cop-label { display: inline-flex; padding: 5px 10px; border-radius: 7px; background: var(--m-forest); color: var(--m-on-forest); font-size: var(--m-fs-12); line-height: 16px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.u3p .cop .cop-label.cop-label.gold { background: var(--m-am-2); }
+.u3p .cop .cop-label.cop-label.quiet { background: var(--m-bone); color: var(--m-ink); }
 .u3p .cop-h1 { font-size: var(--m-fs-28); line-height: 1.2; font-weight: 700; letter-spacing: -0.015em; text-wrap: balance; }
 .u3p .cop-h2 { font-size: var(--m-fs-20); line-height: 1.25; font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; overflow-wrap: anywhere; }
 .u3p .cop-sub { color: var(--m-muted); font-size: var(--m-fs-14); line-height: 1.45; }

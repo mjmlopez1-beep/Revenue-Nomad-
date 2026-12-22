@@ -90,7 +90,7 @@ export function WhyNow({ i, record, radar, roles, fn, onLocked }: { i: CoInfo; r
     ) : null;
   return (
     <section className="m-panel cop-card cop-whynow" id={sectionId("why")} aria-labelledby="co-why-h" data-co-why>
-      <p className="m-eyebrow cop-tab gold">Why now</p>
+      <p className="m-eyebrow cop-label gold">Why now</p>
       <h2 className="cop-h2" id="co-why-h">
         {head}
       </h2>
@@ -149,7 +149,7 @@ export function IdealClient({ i, fit, name, like }: { i: CoInfo; fit: Fit; name:
   const signals = fit.signals.filter((g) => g.on && g.key !== "hiringNow");
   return (
     <section className="m-panel cop-card" id={sectionId("fit")} aria-labelledby="co-fit-h" data-co-fit={`${fit.n}/${fit.asked}`}>
-      <p className="m-eyebrow cop-tab">{fit.client ? "Your client" : "Your ideal client"}</p>
+      <p className="m-eyebrow cop-label">{fit.client ? "Your client" : "Your ideal client"}</p>
       <h2 className="cop-h2" id="co-fit-h">
         {head}
       </h2>
@@ -220,7 +220,7 @@ export function Facts({ i, name, fn }: { i: CoInfo; name: string | null; fn: str
   const more = !hidden || rows.all.length > rows.first.length;
   return (
     <section className="m-panel cop-card" id={sectionId("facts")} aria-labelledby="co-facts-h" data-co-facts={rows.all.length}>
-      <p className="m-eyebrow cop-tab">Company facts</p>
+      <p className="m-eyebrow cop-label">Company facts</p>
       <h2 className="cop-h2" id="co-facts-h">
         {hidden ? `${rows.on} facts are on file.` : `${rows.on} of ${rows.all.length} facts are on file.`}
       </h2>
@@ -350,7 +350,7 @@ export function NotesCard({ i, name, deal, items, today }: { i: CoInfo; name: st
   const list = all ? rows : firstOf(rows, HISTORY_SHOWN);
   return (
     <section className="m-panel cop-card" id={sectionId("notes")} aria-labelledby="co-notes-h" data-co-history={rows.length}>
-      <p className="m-eyebrow cop-tab">Notes and history</p>
+      <p className="m-eyebrow cop-label">Notes and history</p>
       <h2 className="cop-h2" id="co-notes-h">
         {historyHead(items, today, name)}
       </h2>
