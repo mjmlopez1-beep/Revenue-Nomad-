@@ -20,7 +20,7 @@ import { placeCalifornian } from "../paths/world";
 import { shownName } from "../paths";
 import type { MemberPaths } from "../paths/types";
 import type { MemberNetwork } from "../google/types";
-import { coKey, knownLine, knownMoves, type KnownPerson, type NewLeader } from "./known";
+import { coKey, knownLine, knownMoves, type KnownMove, type KnownPerson, type NewLeader } from "./known";
 
 type G = ReturnType<typeof T.graph>;
 
@@ -142,6 +142,19 @@ export function companyByName(g: G): (k: string) => string | null {
     if (k) byName.set(k, byName.has(k) ? "" : id);
   }
   return (k) => byName.get(k) || null;
+}
+
+/**
+ * The member's moves for what tells them (their alerts, their workflows). `inApp`: their uploaded files don't say it, only
+ * their Google account does, so it shows on their own screens and goes in no email, no Slack and no webhook. One their
+ * files say too is told as the files have it (knownPeopleOf puts them first).
+ */
+export function movesToTell(s: State, m: Pick<Member, "id" | "name">, g: G, leaders: NewLeader[]): (KnownMove & { inApp: boolean })[] {
+  const people = knownPeopleOf(s, m, g);
+  const self = personKey(m.name);
+  const byName = companyByName(g);
+  const files = new Set(knownMoves(people.filter((p) => p.src !== "google"), leaders, self, byName).map((mv) => mv.leader.key));
+  return knownMoves(people, leaders, self, byName).map((mv) => ({ ...mv, inApp: !files.has(mv.leader.key) }));
 }
 
 /** What a company the member hasn't opened reads as: "a locked SaaS company with 51-200 employees". Never its name. */

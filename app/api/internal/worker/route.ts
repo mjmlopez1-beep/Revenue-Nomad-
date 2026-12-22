@@ -12,6 +12,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
 import { WORKER_HEADER } from "@/lib/worker/remote";
 import { inWorker, workerOn } from "@/lib/worker/role";
+import { bodyOf } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -29,7 +30,7 @@ function fromSibling(req: NextRequest): boolean {
 
 export const POST = guarded(async (req: NextRequest) => {
   if (!workerOn() || !fromSibling(req)) return notFound();
-  const body = (await req.json().catch(() => null)) as { kind?: unknown; id?: unknown; name?: unknown; args?: unknown; cmd?: unknown; job?: unknown; opts?: unknown } | null;
+  const body = (await bodyOf(req).catch(() => null)) as { kind?: unknown; id?: unknown; name?: unknown; args?: unknown; cmd?: unknown; job?: unknown; opts?: unknown } | null;
   if (!body) return NextResponse.json({ ok: false, error: "bad request" }, { status: 400, headers: noStore });
   if (inWorker()) {
     if (body.kind !== "cmd") return notFound();

@@ -24,6 +24,7 @@
 import { ClayError } from "./oauth";
 import { codeOfToolError, type ClayMcp, type ToolAnswer, type ToolInfo } from "./mcp";
 import type { ClayField } from "./types";
+import { parseOwn } from "../ownKeys";
 
 export interface Target {
   name: string;
@@ -103,7 +104,7 @@ function datasOf(a: ToolAnswer): unknown[] {
   for (const cand of [t, /[[{][\s\S]*[\]}]/.exec(t)?.[0]]) {
     if (!cand || !/^[[{]/.test(cand)) continue;
     try {
-      out.push(JSON.parse(cand));
+      out.push(parseOwn(cand));
       break;
     } catch {}
   }
@@ -230,7 +231,7 @@ function valueIn(field: ClayField, v: unknown): string | null {
   // Clay's data point value is often JSON written as text: "{\"Work Email\":\"name@company.com\"}" (seen live, 2026-12-02).
   if (typeof v === "string" && /^\s*[[{]/.test(v)) {
     try {
-      return valueIn(field, JSON.parse(v));
+      return valueIn(field, parseOwn(v));
     } catch {}
   }
   const direct = cleanFound(field, v);

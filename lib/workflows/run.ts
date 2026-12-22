@@ -17,8 +17,8 @@
  *
  * Nothing is ever sent to a client or a contact: a note is a draft in Messages. Lines name a company
  * only where the member can see it (a locked one is described by its industry and size,
- * lib/notify/knownView.ts lockedWords), never a Californian, and a name from the member's Google
- * account stays on their own screens: email and Slack get the line without it.
+ * lib/notify/knownView.ts lockedWords), never a Californian, and a run about someone only the
+ * member's Google account knows tells them in the app alone: no email, no Slack, no webhook.
  */
 import { soonOf } from "../soon";
 import { loadSeed, loadState, tableInternals as T, type Member, type State } from "../table";
@@ -49,8 +49,8 @@ export interface WfEvent {
   companyId: string | null;
   /** As the member sees Merlin: a locked company described, never named. */
   line: string;
-  /** The same for email and Slack, when `line` names someone from the member's Google account. */
-  lineOut?: string;
+  /** Known from the member's Google account alone: the run tells them in the app only, never by email, Slack or webhook. */
+  inApp?: true;
   href: string;
   /** The seat's or role's function, for a note's words. */
   fn?: string | null;
@@ -79,6 +79,9 @@ export function planFor(s: State, memberId: string, nowMs = Date.now(), email?: 
   const soon = keys.length ? { ...(keys.includes("proposals") ? { proposals: true } : {}), ...(keys.includes("evidence") ? { evidence: true } : {}) } : undefined;
   return { tier, ...workflowPlan(tier), ...(soon ? { soon } : {}) } as const;
 }
+
+/** What a step that tells the member says when the run is `inApp`. */
+export const IN_APP_ONLY = "Told you in the bell only. Merlin knows this person from your Google account, which stays in the app.";
 
 /** The event is what this workflow watches. */
 export function matches(f: Pick<Workflow, "trigger" | "scope"> & { n?: unknown }, ev: WfEvent): boolean {
@@ -216,7 +219,7 @@ async function runOne(ev: WfEvent, wfId: string, origin: string | undefined, now
         // At the cap: nothing is spent; the paid steps wait for the member's yes.
         run.ask = { credits: q.total };
         for (const x of toBuy) put(x.key, "waiting", `Waits for your yes: ${creditWords(q.per[x.key] ?? 0)}. This workflow's limit is ${creditWords(f.cap)} a month.`, q.per[x.key] ?? 0);
-        bells.push({ id: `wf-ask:${run.id}`, at, kind: "workflow", line: `A workflow waits for your yes · ${creditWords(q.total)}`, sub: `${oneLineWf(ev.lineOut ?? ev.line, 100)} · It reached its limit of ${creditWords(f.cap)} this month`, href: "/?p=alerts", alert: `wf:${f.id}`, ask: { run: run.id, credits: q.total } });
+        bells.push({ id: `wf-ask:${run.id}`, at, kind: "workflow", line: `A workflow waits for your yes · ${creditWords(q.total)}`, sub: `${oneLineWf(ev.line, 100)} · It reached its limit of ${creditWords(f.cap)} this month`, href: "/?p=alerts", alert: `wf:${f.id}`, ask: { run: run.id, credits: q.total } });
       } else {
         if (q.total > 0 && f.warn !== null && spentMo + q.total > f.warn && f.warned !== monthOf(at)) {
           warned = monthOf(at);
@@ -321,7 +324,7 @@ async function freeSteps(cx: Ctx, keys: WfStepKey[], status: Map<WfStepKey, RunS
       put(k, "done", `A reminder comes to your bell in ${days === 1 ? "1 day" : `${days} days`}.`);
       continue;
     }
-    if (k === "tell") put(k, "done", "Told you in the bell, and where your alerts go.");
+    if (k === "tell") put(k, "done", ev.inApp ? IN_APP_ONLY : "Told you in the bell, and where your alerts go.");
   }
   void run;
 }
@@ -331,7 +334,8 @@ async function tell(cx: Ctx, run: WfRun, bells: Parameters<typeof pushInbox>[2])
   const { m, f, ev } = cx;
   const did = doneWords(run.steps);
   bells.push({ id: `wf:${run.id}`, at: run.at, kind: "workflow", line: run.line, sub: `${did} · ${f.name}`, href: ev.href, alert: `wf:${f.id}` });
-  const out = oneLineWf(ev.lineOut ?? ev.line, WF_LIMITS.line);
+  if (ev.inApp) return;
+  const out = oneLineWf(ev.line, WF_LIMITS.line);
   const s = await loadState();
   const n = await import("../notify/index");
   const base = n.baseOf(s) || (cx.origin ?? "").replace(/\/+$/, "");

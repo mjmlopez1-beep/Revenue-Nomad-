@@ -91,7 +91,9 @@ const SEND_GETS =
 const SEND_WHY = " And to send the notes that member approves, from their own Gmail. Merlin sends only what the member approves.";
 const servicesFor = (send: boolean) => (send ? SERVICES.map((x) => (x.who === "Google" ? { ...x, gets: x.gets + SEND_GETS, why: x.why + SEND_WHY } : x)) : SERVICES);
 
-export function DataFlows({ send = false }: { /** Approve and send is on (lib/send sendOn). */ send?: boolean } = {}) {
+export function DataFlows({ send = false, pods = null }: { /** Approve and send is on (lib/send sendOn). */ send?: boolean; /** Pods are on (lib/pods/core.ts): what a pod-mate may see. */ pods?: "counts" | "names" | null } = {}) {
+  /** The one way another member sees anything of who a member knows. */
+  const inPod = pods ? ` The one exception is a pod you said yes to: your pod-mates see ${pods === "names" ? "a name, title and company, never an email address or phone number" : "how many people you know at each company, never who"}. Turn it off at any time.` : "";
   return (
     <div className="cl">
       <header className="cl-top">
@@ -142,7 +144,7 @@ export function DataFlows({ send = false }: { /** Approve and send is on (lib/se
             <p className="cl-p">No. Text Merlin sends to Anthropic&apos;s API for a draft is not used to train its models, and Merlin sends nothing to any other model provider.</p>
             <p className="cl-p">
               Google user data is used under the Google API Services User Data Policy, including its Limited Use requirements. It is never sold, never used for ads and
-              never used to train AI models. It is used only to show a member their own network, and is never shown to another member or an admin. Merlin never reads
+              never used to train AI models. It is used only to show a member their own network, and is never shown to another member or an admin.{inPod} Merlin never reads
               an email&apos;s text or subject, or a meeting&apos;s title.
             </p>
           </section>
@@ -203,8 +205,8 @@ export function DataFlows({ send = false }: { /** Approve and send is on (lib/se
               title and email of each person, and when you added the file. Never the file itself.
             </p>
             <p className="cl-p">
-              Only you see the people you bring in. They are never shown to another member or an admin, never in Revenue Nomad&apos;s copy for admins, and never named
-              to an assistant you connect. When you mark someone Not a relationship, Merlin keeps only that you did. You can delete your connections file or your
+              {pods ? "The people you bring in" : "Only you see the people you bring in. They"} are never shown to another member or an admin, never in Revenue Nomad&apos;s copy for admins, and never named
+              to an assistant you connect.{inPod} When you mark someone Not a relationship, Merlin keeps only that you did. You can delete your connections file or your
               contacts file at any time, and every way in found from it goes with it.
             </p>
             <p className="cl-p">
@@ -285,6 +287,7 @@ export function DataFlows({ send = false }: { /** Approve and send is on (lib/se
               new leader on a company&apos;s website, a fact, or a raise as its SEC filing says it, Merlin tells you by email, in Slack or in the bell, as you
               set it. The bell keeps your newest 200 lines: what happened, when, and where it opens. A company you haven&apos;t opened is described, never
               named. Someone you know changed jobs reads only your own contacts and matches a whole name and a new company, never a guess.
+              Someone only your Google account knows is told in the bell and in Merlin, never by email or in Slack.
             </p>
             <p className="cl-p">
               Merlin also counts the alerts it sends, by channel and number, for 90 days, so the page can say how many went since your last visit. The count

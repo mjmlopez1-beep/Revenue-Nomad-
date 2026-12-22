@@ -28,6 +28,7 @@ import { cleanText } from "../about/extract";
 import { byId, descendants, elKids, ownTextOf, parseHtml, textOf, tokensOf, type El } from "./dom";
 import { firmNameFromHost, foldFirm, type PortfolioItem } from "./types";
 import { statedCoInvestors, statedStake } from "./graph";
+import { parseOwn } from "../ownKeys";
 
 /** A portfolio page can be long (a grid of logos): read up to this much of it. */
 export const PORTFOLIO_MAX_BYTES = 2 * 1024 * 1024;
@@ -201,7 +202,7 @@ function cardData(e: El): Record<string, unknown> | null {
     for (const [k, v] of Object.entries(x.attrs)) {
       if (!k.startsWith("data-") || v.length < 10 || v.length > 20_000 || !/^\s*\{/.test(v)) continue;
       try {
-        const j = JSON.parse(v) as unknown;
+        const j = parseOwn(v) as unknown;
         if (j && typeof j === "object" && !Array.isArray(j) && nameIn(j as Record<string, unknown>)) return j as Record<string, unknown>;
       } catch {
         /* not JSON */
@@ -458,7 +459,7 @@ function jsonCards(root: El, cx: Ctx): Card[] {
     if (!body || body.length > 3 * 1024 * 1024) continue;
     let j: unknown;
     try {
-      j = JSON.parse(body);
+      j = parseOwn(body);
     } catch {
       continue;
     }

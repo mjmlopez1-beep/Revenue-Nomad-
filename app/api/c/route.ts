@@ -3,6 +3,7 @@ import { guarded } from "@/lib/apiGuard";
 import { clientIp, limited } from "@/lib/rateLimit";
 import { READER_COOKIE, recordBeacon } from "@/lib/caseShare/store";
 import { isShareToken } from "@/lib/caseShare/types";
+import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -30,7 +31,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (text.length > MAX_BODY) return err("That's too much to send at once.", 413);
   let b: Record<string, unknown>;
   try {
-    b = JSON.parse(text);
+    b = parseOwn(text);
   } catch {
     return err("That didn't go through.");
   }

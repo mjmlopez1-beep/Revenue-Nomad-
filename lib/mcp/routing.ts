@@ -1,3 +1,4 @@
+import { parseOwn } from "../ownKeys";
 /**
  * How each connector tool reads to the model that routes to it (Claude, ChatGPT): the first
  * sentence says what the tool returns, the second says when to use it ("Use this when the user
@@ -250,7 +251,7 @@ export function withNextMoves(name: string, text: string): string {
   const moves = NEXT_MOVES[name];
   if (!moves?.length) return text;
   try {
-    const o = JSON.parse(text);
+    const o = parseOwn(text);
     if (!o || typeof o !== "object" || Array.isArray(o) || "error" in o || "next_moves" in o) return text;
     return JSON.stringify({ ...o, next_moves: moves.slice(0, 2).map((m) => `Ask Merlin: "${m}"`) });
   } catch {

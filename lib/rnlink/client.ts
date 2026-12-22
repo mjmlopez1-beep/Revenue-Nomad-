@@ -14,6 +14,7 @@
  */
 import { readLookup, type RnData } from "./model";
 import { rnPolicyLive } from "./policy";
+import { ownKeys } from "../ownKeys";
 
 export const RN_BASE = "https://api.revenuenomad.com";
 export const RN_PATH = "/api/v1/integrations/operators/lookup";
@@ -140,7 +141,7 @@ export async function lookupEmail(
       say("error");
       return { outcome: "error" };
     }
-    const j = (await res.json().catch(() => null)) as { found?: unknown } | null;
+    const j = ownKeys(await res.json().catch(() => null)) as { found?: unknown } | null;
     const data = readLookup(j, full);
     if (!data) {
       const none = !!j && typeof j === "object" && j.found === false;

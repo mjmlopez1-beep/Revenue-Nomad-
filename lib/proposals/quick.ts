@@ -62,6 +62,7 @@ const STANDING = ["term.initialMonths", "term.noticeDays", "term.optOutDay", "bi
 import { HEARD_MISS, HEARD_WAIT } from "./sendCheck";
 import { ownTitle } from "../memberName";
 import { caseReady } from "../evidence/quality";
+import { ownOf } from "../ownKeys";
 export { HEARD_MISS, HEARD_WAIT };
 /** The sections of the Senior operator family the call brief writes (the rest are Merlin's data). */
 export const BRIEF_BLOCKS = ["cover", "what_we_heard", "thesis", "pitfalls", "why_fractional", "engagement_glance", "phases_workstreams", "day30", "the_math", "org_chart", "questions", "next_steps"] as const;
@@ -521,7 +522,7 @@ export async function applyWritten(memberId: string, id: string, sections: Writt
     for (const x of sections) {
       const b = p.blocks.find((y) => y.id === x.id);
       if (b) {
-        if (b.body === before[x.id] && b.body !== x.body) (b.body = x.body), (b.title = x.title || b.title), n++;
+        if (b.body === ownOf(before, x.id) && b.body !== x.body) (b.body = x.body), (b.title = x.title || b.title), n++;
       } else if (x.add) {
         const at = x.add.after ? p.blocks.findIndex((y) => y.id === x.add!.after) : -1;
         p.blocks.splice(at + 1, 0, { id: x.id, blockId: x.blockId, title: x.title, body: x.body });
@@ -564,7 +565,7 @@ export async function retemplate(token: string | null, id: string, a: { template
     const src = mineT ? blocksOfMine(mineT) : templateBlocks(tid);
     const defaults = fieldDefaults(src);
     const body = (id: string) => p.blocks.find((b) => b.blockId === id)?.body ?? "";
-    const known = (k: string) => !!p.fields[k] || k in defaults || ["provider.name", "provider.signerName", "provider.title", "proposal.date"].includes(k) || (k === "caseStudies" && !!p.fields.caseStudies);
+    const known = (k: string) => !!ownOf(p.fields, k) || Object.hasOwn(defaults, k) || ["provider.name", "provider.signerName", "provider.title", "proposal.date"].includes(k) || (k === "caseStudies" && !!p.fields.caseStudies);
     const blocks = quickBlocks(src, known, { mine: !!mineT, heard: body("what_we_heard") || "{{pains}}", recommend: body("recommendation") || "{{seats}}" });
     // One of their templates never carries the client it came from (scrub.ts): refused before anything changes.
     if (mineT) refuseOldClient({ ...p, blocks }, sourceNamesOf(mineT));
@@ -612,7 +613,7 @@ export async function draftAgreement(token: string | null, id: string, origin?: 
   if (brief.memberRole === "firm" && ctx.me.firm) fields["provider.name"] = ctx.me.firm;
   const src = templateBlocks(OPERATOR_AGREEMENT);
   const defaults = fieldDefaults(src);
-  const known = (k: string) => !!fields[k] || k in defaults || ["provider.name", "provider.signerName", "provider.title", "proposal.date", "client.companyName"].includes(k);
+  const known = (k: string) => !!ownOf(fields, k) || Object.hasOwn(defaults, k) || ["provider.name", "provider.signerName", "provider.title", "proposal.date", "client.companyName"].includes(k);
   const blocks = src.flatMap((b) => {
     const w = secs[b.blockId];
     if (w) return [{ ...b, title: w.title, body: w.body }];

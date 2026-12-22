@@ -25,6 +25,7 @@ import { loadState, tableInternals as T, type State } from "../table";
 import { seal, unseal } from "../google/crypto";
 import { GranolaError } from "./api";
 import { granolaMcpUrl, safeUrl, type GranolaApp } from "./types";
+import { ownKeys, parseOwn } from "../ownKeys";
 
 const TIMEOUT_MS = 8_000;
 const OK_TTL_MS = 3 * 3_600_000;
@@ -82,7 +83,7 @@ async function getJson(url: string): Promise<Record<string, unknown> | null> {
   try {
     const r = await fetch(url, { headers: { accept: "application/json" }, redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!r.ok) return null;
-    const j = (await r.json().catch(() => null)) as unknown;
+    const j = (ownKeys(await r.json().catch(() => null))) as unknown;
     return j && typeof j === "object" && !Array.isArray(j) ? (j as Record<string, unknown>) : null;
   } catch {
     return null;
@@ -194,7 +195,7 @@ async function register(d: Discovery, redirect: string): Promise<GranolaApp> {
     } catch {
       throw new GranolaError("no_sign_in");
     }
-    const j = (await r.json().catch(() => null)) as Record<string, unknown> | null;
+    const j = (ownKeys(await r.json().catch(() => null))) as Record<string, unknown> | null;
     if (r.status === 400 && wanted !== "none") continue;
     if (!r.ok || !j || typeof j.client_id !== "string" || !j.client_id || j.client_id.length > 500) throw new GranolaError("no_sign_in", r.status);
     const secret = typeof j.client_secret === "string" && j.client_secret ? j.client_secret : null;
@@ -306,7 +307,7 @@ export function packState(o: { state: string; verifier: string; memberId: string
 /** The back address alone, from a cookie whose state can't be trusted yet (to return the member to where they were). */
 export function backOf(cookie: string | null | undefined): string | null {
   try {
-    const j = JSON.parse(unseal(cookie) ?? "null") as { b?: unknown } | null;
+    const j = parseOwn(unseal(cookie) ?? "null") as { b?: unknown } | null;
     return typeof j?.b === "string" ? j.b : null;
   } catch {
     return null;
@@ -322,7 +323,7 @@ export function openState(cookie: string | null | undefined, state: string | nul
   if (!raw || raw.length > 200) return null;
   let j: { s?: string; v?: string; m?: string; t?: string; b?: string; c?: string; i?: string; x?: number } | null = null;
   try {
-    j = JSON.parse(unseal(cookie) ?? "null");
+    j = parseOwn(unseal(cookie) ?? "null");
   } catch {
     return null;
   }
@@ -358,7 +359,7 @@ async function tokenCall(p: Prepared, fields: Record<string, string>): Promise<T
   } catch (e) {
     throw new GranolaError((e as { name?: string })?.name === "TimeoutError" ? "timeout" : "unreachable");
   }
-  const j = (await r.json().catch(() => null)) as Record<string, unknown> | null;
+  const j = (ownKeys(await r.json().catch(() => null))) as Record<string, unknown> | null;
   if (!r.ok) {
     const err = typeof j?.error === "string" ? j.error : "";
     if (err === "invalid_client" || err === "unauthorized_client") throw new GranolaError("bad_client", r.status);

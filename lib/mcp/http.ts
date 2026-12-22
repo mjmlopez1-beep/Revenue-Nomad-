@@ -5,6 +5,7 @@
  * else the address the request came in on (the host's proxy headers first).
  */
 import { NextResponse } from "next/server";
+import { parseOwn } from "../ownKeys";
 
 export const MCP_PATH = "/api/mcp";
 export const SCOPE = "table";
@@ -58,7 +59,7 @@ export async function readFields(req: Request): Promise<Record<string, string> |
   const type = req.headers.get("content-type") ?? "";
   if (type.includes("application/json")) {
     try {
-      const o = JSON.parse(text);
+      const o = parseOwn(text);
       if (!o || typeof o !== "object" || Array.isArray(o)) return null;
       return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === "string" ? v : JSON.stringify(v)]));
     } catch {

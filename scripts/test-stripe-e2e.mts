@@ -165,8 +165,10 @@ async function billing(memberId: string, body: Record<string, unknown>): Promise
 }
 /** POST /api/billing/webhook, signed as Stripe signs (or not, for the refusals). */
 async function hook(ev: object, opts: { secret?: string; ts?: number; header?: string | null; raw?: string } = {}): Promise<{ status: number; body: { received?: boolean; error?: string; why?: string } }> {
-  const raw = opts.raw ?? JSON.stringify(ev);
-  const header = opts.header === undefined ? S.signFor(JSON.stringify(ev), opts.secret ?? process.env.STRIPE_WEBHOOK_SECRET!, opts.ts ?? nowS()) : opts.header;
+  // As Stripe sends it; scripts/test-own-keys-doors.mts adds to it before it is signed.
+  const sent = ((globalThis as { oddKeys?: (t: string) => string }).oddKeys ?? ((t: string) => t))(JSON.stringify(ev));
+  const raw = opts.raw ?? sent;
+  const header = opts.header === undefined ? S.signFor(sent, opts.secret ?? process.env.STRIPE_WEBHOOK_SECRET!, opts.ts ?? nowS()) : opts.header;
   const res = await (webhookRoute.POST as (r: unknown) => Promise<Response>)(new NextRequest(`${BASE}/api/billing/webhook`, { method: "POST", headers: header === null ? {} : { "stripe-signature": header }, body: raw }));
   return { status: res.status, body: await res.json() };
 }

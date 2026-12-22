@@ -345,6 +345,8 @@ run crystal-beta npx tsx scripts/test-crystal-beta.mts
 run viewcache npx tsx scripts/test-viewcache.mts
 # The table in parts (lib/table.ts viewerView, sharedPart, adminBlock; scripts/test-viewparts.mts): an admin's and a Pro member's table from their kept records, the same JSON as the table built whole (packed for the wire too) after each kind of action and 60 random ones; a save by a background job (the About job, the schedule, a sign-in) building no table whole; builds in slices while saves land; Pilot metrics counted once per state; nothing one member did in another's. In process, billing on with made-up keys.
 run viewparts npx tsx scripts/test-viewparts.mts
+# Who sees an email or a phone somebody found or paid for (lib/table.ts cellOf, fullView; scripts/test-whosees.mts): made-up members each own addresses nobody else does, and every viewer (admin, seen as a member, Pro, Close, trial, ended trial, never on one, signed out) asks the table, company page, search, connector, Clay, Home, Slack and the export, and every email Merlin sends is built and read (subject, text, HTML); nobody is sent another member's, a locked company never shows one the finder found, and the table as kept is the one built whole for every view.
+run whosees npx tsx scripts/test-whosees.mts
 # How late a member may see a change (lib/fresh.ts, scripts/test-fresh.mts): every part that gates privacy or money (a plan, an unlock, a credit, a block, a conversation, a hidden name or an opt-out, where a company or seat holder is, a row taken away) reaches the members it touches, or everyone, at once; a quiet change by somebody else (a follow, a person added) is served for under 3 seconds and never after; never once the member changed something; Warm paths and a way in carried across a change they don't read are the ones worked out anew. In process, on a made-up world.
 run fresh npx tsx scripts/test-fresh.mts
 # Automatic jobs (lib/schedule.ts, lib/scheduler.ts, lib/jobs.ts, app/api/table/jobs, instrumentation.ts): each cadence's due and next run across day and week boundaries, env switches that keep a job off, a running job never started twice, cadence changes admin-only and checked, the timer never during a build or on a test server. In process, homepage reads replaced.
@@ -547,6 +549,8 @@ run account-bar npx tsx scripts/test-account-bar.mts
 run svcicons npx tsx scripts/test-service-icons.mts
 # The Stage 7a merge's wiring (lib/notify/knownView.ts, KnownMoves.tsx): Someone you know on Home and Warm paths from the LinkedIn file and CSV only (never Google, no Californian named, a locked company described), and the connector setting an alert's triggers and how often through the app's plan gate. In process, on a made-up seed.
 run known npx tsx scripts/test-known.mts
+# What a member's Google account may tell anyone (scripts/test-own-names.mts): the member, inside Merlin, and nobody else. You already know each other, and a connection's line of sight from uploaded files only; a pod counts Google only on the member's own yes with the switch on, and lets go at once; Someone you know changed jobs from Google alone in the bell only, in alerts and both kinds of workflow. Each compared with a world without that Google account. Made-up seed, fetch replaced. In process.
+run own-names npx tsx scripts/test-own-names.mts
 # Workflows (Stage 7b, Beta, RN_WORKFLOWS, lib/workflows): a run's estimate equals what it spends, auto-spend by default, the warning once, the cap that stops and asks (yes runs, no doesn't), Merlin's daily caps, the workflow's name on every ledger line, notes as drafts only, never a locked company or a Californian named, the flag off running nothing, the plan gates, reminders, a signed proposal's Evidence Bank draft, export and purge. In process, on a made-up seed.
 run workflows npx tsx scripts/test-workflows.mts
 # A call ends (lib/calls): a fake Granola MCP server, a fake Fathom API and a fake AI endpoint, in process.
@@ -607,6 +611,8 @@ run warm-memory npx tsx scripts/test-warm-memory.mts
 run crystalcarry npx tsx scripts/test-crystal-carry.mts
 run crystalcarryprod npx tsx scripts/test-crystal-carry-prod.mts
 # No whole-table pass worked out at once on a served state (scripts/test-cold-passes.mts, RN_STRICT_PASSES=1): every Crystal Ball reader warms first; a minute's passes survive the next minute's; one pass however many callers. In process, made-up world.
+# What the jobs count of a company's size and teams shows as a signal in the next answer, the kept passes notwithstanding: Crystal Ball and Home.
+run rises-now npx tsx scripts/test-rises-now.mts
 run coldpasses npx tsx scripts/test-cold-passes.mts
 # On a cold start no scheduled job and no synchronous reader of a member's Crystal Ball works a whole pass out at once (scripts/test-cold-jobs.mts, RN_STRICT_PASSES=1): an unwarmed read refused, every job of POST /api/table/jobs on a state never warmed (grow's mutual sweep read Crystal Ball through contacts and Google's companies), then contactsReady and the synchronous readers after it. In process, made-up world.
 run coldjobs npx tsx scripts/test-cold-jobs.mts
@@ -892,6 +898,10 @@ run send-once npx tsx scripts/test-send-once.mts
 # deletes nothing from Postgres until an admin confirms the count; normal removals pass; a deleted account leaves the kept rows
 # too. With the feed off and on, and on built servers. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
 run db-guard env GUARD_PORT="$PORT" npx tsx scripts/test-db-guard.mts
+# The guard's refusal is never lost (scripts/test-db-hold.mts, lib/db/origin.ts): processes killed before Postgres took it, Postgres
+# refusing it, away or slow, forced each time: the next start is refused too. An ordinary start goes through, and what it removes
+# is kept aside first. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
+run db-hold npx tsx scripts/test-db-hold.mts
 # Rebuilding intel.json from Postgres (scripts/test-db-restore.mts, scripts/restore-from-postgres.mjs, docs/RESTORE-RUNBOOK.md E): a
 # production-sized state after 300 random commits comes back byte for byte, Merlin starts on it and the mirror goes on; what the
 # script refuses; a loss confirmed by mistake undone; and a copy made without the feed. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
@@ -915,6 +925,13 @@ run db-feed npx tsx scripts/test-db-feed.mts
 run db-reads env READS_PORT="$PORT" npx tsx scripts/test-db-reads.mts
 
 run load env LOAD_PORT="$PORT" LOAD_MEMBERS=20 LOAD_SECONDS=20 LOAD_BUDGET=1 node scripts/test-load.mjs
+
+# Own keys only (lib/ownKeys.ts): requests, other services' answers and the saved state hold no such key; every door reads that way, ordinary words a member typed stay (kept-words), and
+# the suites that stand in for Google, Slack, Stripe, Revenue Nomad and account closing pass whole with such keys added. A change's draft (lib/cow.ts) is a deep copy in all it does.
+run cow npx tsx scripts/test-cow.mts
+run own-keys npx tsx scripts/test-own-keys.mts
+run own-keys-doors npx tsx scripts/test-own-keys-doors.mts
+run kept-words npx tsx scripts/test-kept-words.mts
 
 # CI's jobs together run every suite above exactly once (scripts/test-ci-shards.mjs, scripts/ci-shards.mjs, .github/workflows/ci.yml): no
 # suite dropped or run twice, and the job "test" fails when one is missing, skipped, failed or never reported.

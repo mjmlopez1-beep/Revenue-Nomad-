@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { noteClaimOpen } from "@/lib/claimPilot";
 import { clientIp, limited } from "@/lib/rateLimit";
+import { bodyOf } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -12,7 +13,7 @@ export const runtime = "nodejs";
  */
 export async function POST(req: NextRequest) {
   if (limited(`claimseen:${clientIp(req)}`, 30, 60_000)) return NextResponse.json({ ok: false }, { status: 429 });
-  const body = (await req.json().catch(() => null)) as { t?: unknown; cm?: unknown } | null;
+  const body = (await bodyOf(req).catch(() => null)) as { t?: unknown; cm?: unknown } | null;
   const ok = await noteClaimOpen(body?.t, body?.cm).catch(() => false);
   return NextResponse.json({ ok }, { headers: { "cache-control": "no-store" } });
 }

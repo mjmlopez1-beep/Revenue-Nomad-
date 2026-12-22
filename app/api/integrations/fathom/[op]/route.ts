@@ -13,6 +13,7 @@ import { guarded } from "@/lib/apiGuard";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
 import { FathomProblem, connectFathom, disconnectFathom, fathomOn, fathomStatus } from "@/lib/calls/fathom";
+import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -50,7 +51,7 @@ export const POST = guarded(async (req: NextRequest, ctx: Ctx) => {
   if (raw.length > 2048) return fail("That's too much to send.", 413);
   let body: { key?: unknown } = {};
   try {
-    body = raw ? (JSON.parse(raw) as { key?: unknown }) : {};
+    body = raw ? (parseOwn(raw) as { key?: unknown }) : {};
   } catch {
     return fail("That didn't go through. Refresh the page and try again.");
   }

@@ -257,6 +257,22 @@ await expect("a part nobody named", "all", (s) => void (s.zzFresh = { at: Date.n
     await mutate((s) => void (s.unlocks = { ...obj(s, "unlocks"), "c_pf14.name": [W.ME.id] }));
     w = await who();
     check("warm paths by layer: worked out again after a change they read (an unlock)", L.warmLayersKept(w.seed, w.s, w.m, now) === null);
+    // Add to targets, a stage moved: the member's own deals are none of it.
+    L.warmLayersOf(w.seed, w.s, w.m, now);
+    const f2 = P.foundFor(w.seed, w.s, w.m, now);
+    await mutate((s) => void (s.pipeline = { ...obj(s, "pipeline"), [W.ME.id]: { entries: [{ id: "pe_made_up", companyId: "c_pf12", stage: "target", at: new Date(now).toISOString(), addedAt: new Date(now).toISOString() }] } }));
+    w = await who();
+    const kept2 = L.warmLayersKept(w.seed, w.s, w.m, now);
+    check("the member's own new target keeps their ways in and layers, the ones worked out anew", !!kept2 && P.foundFor(w.seed, w.s, w.m, now) === f2 && plain(kept2) === plain(L.warmLayersOf(w.seed, { ...w.s } as never, w.m, now)));
+    // A deal won: that company is theirs and open from now on, so both are worked out again.
+    await mutate((s) => void (s.billing = { ...obj(s, "billing"), members: { ...obj(obj(s, "billing"), "members"), [W.ME.id]: { trialStartedAt: new Date(now - 9e7).toISOString(), trialEndsAt: new Date(now + 9e8).toISOString() } } }));
+    w = await who();
+    L.warmLayersOf(w.seed, w.s, w.m, now);
+    const f3 = P.foundFor(w.seed, w.s, w.m, now);
+    const won = P.wonKey(w.s, W.ME.id);
+    await mutate((s) => void (s.pipeline = { ...obj(s, "pipeline"), [W.ME.id]: { entries: [{ id: "pe_made_up", companyId: "c_pf12", stage: "won", dates: { won: new Date(now).toISOString() }, at: new Date(now).toISOString() }] } }));
+    w = await who();
+    check("the member's own deal won: worked out again", P.wonKey(w.s, W.ME.id) !== won && L.warmLayersKept(w.seed, w.s, w.m, now) === null && P.foundFor(w.seed, w.s, w.m, now) !== f3);
     // A member with nothing of their own and no connection: said at once, and the whole way of working it out says the same.
     const idx = T.tableInternals.memberIndex(w.seed, w.s);
     const none = idx.all.filter((m) => L.noWarmPath(w.seed, w.s, m)).slice(0, 12);
@@ -288,8 +304,24 @@ await expect("a part nobody named", "all", (s) => void (s.zzFresh = { at: Date.n
   }
   const wayRead = [...read].filter((k) => Ways.WAY_BLIND.has(k) || k === "*");
   read.clear();
-  P.foundFor(w.seed, spy as never, w.m, Date.now());
-  const foundRead = [...read].filter((k) => Ways.WARM_BLIND.has(k) || k === "*");
+  // Their deals only through the companies they won, and for the layers their own ones: what the carry asks for beside the parts
+  // named blind (index.ts wonKey, layers.ts dealsKey).
+  let allowed = /wonCompanyIds/;
+  const spy2 = () =>
+    new Proxy({ ...w.s } as object, {
+      get: (t, k, r) => (typeof k === "string" && !(k === "pipeline" && allowed.test(new Error().stack ?? "")) && read.add(k), Reflect.get(t, k, r)),
+      has: (t, k) => (typeof k === "string" && read.add(k), Reflect.has(t, k)),
+      ownKeys: (t) => (read.add("*"), Reflect.ownKeys(t)),
+    }) as never;
+  P.foundFor(w.seed, spy2(), w.m, Date.now());
+  const foundRead = [...read].filter((k) => Ways.FOUND_BLIND.has(k) || k === "*");
+  read.clear();
+  const LX = await import("../lib/paths/layers");
+  // On a state of its own every part is worked out through it, what they can reach included.
+  allowed = /wonCompanyIds|memberOwnCompanyIds/;
+  LX.warmLayersOf(w.seed, spy2(), w.m, Date.now());
+  const layersRead = [...read].filter((k) => Ways.FOUND_BLIND.has(k) || k === "*");
+  check("warm paths by layer read no part named blind", read.size > 0 && !layersRead.length, layersRead);
   check("Warm paths read no part named blind", !warmRead.length, warmRead);
   check("a member's ways in (foundFor) read no part named blind", !foundRead.length, foundRead);
   read.clear();

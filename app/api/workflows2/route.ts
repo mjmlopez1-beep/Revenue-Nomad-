@@ -25,6 +25,7 @@ import { guarded } from "@/lib/apiGuard";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
 import { V2Problem, answer, describeFor, getOne, hookCall, list, makeLive, remove, rename, retry, runNow, runOf, runs, save, setNodeOn, setOn, start, test, v2On } from "@/lib/workflows/v2";
+import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -65,7 +66,7 @@ export const POST = guarded(async (req: NextRequest) => {
     const raw = (await req.text()).slice(0, 8192);
     let body: unknown = null;
     try {
-      body = raw ? JSON.parse(raw) : {};
+      body = raw ? parseOwn(raw) : {};
     } catch {
       body = {};
     }
@@ -81,7 +82,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (text.length > 200_000) return fail("That workflow is too big to save.", 413);
   let b: Record<string, unknown>;
   try {
-    b = JSON.parse(text) as Record<string, unknown>;
+    b = parseOwn(text) as Record<string, unknown>;
   } catch {
     return fail("That didn't go through. Refresh the page and try again.");
   }

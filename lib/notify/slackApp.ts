@@ -19,6 +19,7 @@ import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { loadSeed, loadState, memberByToken } from "../table";
 import { Handoffs } from "../db/claims";
 import { integrationsAllowed } from "./plan";
+import { ownKeys } from "../ownKeys";
 
 export const CALLBACK_PATH = "/api/integrations/slack/callback";
 export const STATE_COOKIE = "rn_slack_state";
@@ -125,7 +126,7 @@ export async function exchangeCode(code: string, origin: string): Promise<SlackH
       signal: AbortSignal.timeout(EXCHANGE_TIMEOUT_MS),
       cache: "no-store",
     });
-    const j = (await r.json().catch(() => null)) as {
+    const j = (ownKeys(await r.json().catch(() => null))) as {
       ok?: boolean;
       error?: string;
       incoming_webhook?: { url?: unknown; channel?: unknown };
