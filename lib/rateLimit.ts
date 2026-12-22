@@ -1,16 +1,52 @@
-/** Small in-memory fixed-window rate limiter (one server instance). */
-const hits = new Map<string, { n: number; reset: number }>();
+/**
+ * Fixed-window rate limits, counted in memory. With RN_DB_CLAIMS=limits (lib/db/claims.ts) every process's counts are added
+ * together in Postgres (lib/db/limits.ts):
+ *   limited()      answers at once from what this process knows; the others' counts reach it within about a quarter of a second
+ *   limitedNow()   asks first, for the few where one more try matters (sign-in, codes, emails, sign-ups)
+ * Postgres silent: never no limit. This process's own count still holds, against its share of the limit (the limit over the
+ * processes last seen; half when that is not known).
+ */
+import { claimsOn } from "./db/claims";
 
-export function limited(key: string, max: number, windowMs: number): boolean {
+interface Hit {
+  /** This process's hits in the window, how many of them the others know of, and the others' (as last heard). */
+  n: number;
+  told: number;
+  others: number;
+  reset: number;
+  window: number;
+}
+const g = globalThis as { __merlinHits?: Map<string, Hit>; __merlinShare?: { alive: boolean; processes: number } };
+const hits: Map<string, Hit> = (g.__merlinHits ??= new Map());
+/** lib/db/limits.ts keeps it: whether Postgres answered last time, and how many processes share the limits. */
+export const share = (g.__merlinShare ??= { alive: true, processes: 0 });
+export const hitsNow = (): ReadonlyMap<string, Hit> => hits;
+
+/** One more hit: its window, and which one of this process's it is. */
+function count(key: string, windowMs: number): [Hit, number] {
   const now = Date.now();
   const h = hits.get(key);
-  if (!h || h.reset < now) {
-    hits.set(key, { n: 1, reset: now + windowMs });
-    if (hits.size > 5000) for (const [k, v] of hits) if (v.reset < now) hits.delete(k);
-    return false;
-  }
-  h.n++;
-  return h.n > max;
+  if (h && h.reset >= now) return [h, ++h.n];
+  const fresh = { n: 1, told: 0, others: 0, reset: now + windowMs, window: windowMs };
+  hits.set(key, fresh);
+  if (hits.size > 5000) for (const [k, v] of hits) if (v.reset < now) hits.delete(k);
+  return [fresh, 1];
+}
+const over = ([h, nth]: [Hit, number], max: number) => {
+  if (!claimsOn("limits")) return nth > max;
+  if (share.alive) return nth + h.others > max;
+  return nth + h.others > max || nth > Math.max(1, Math.ceil(max / (share.processes || 2)));
+};
+
+export function limited(key: string, max: number, windowMs: number): boolean {
+  const h = count(key, windowMs);
+  if (claimsOn("limits")) void import("./db/limits").then((m) => m.tellSoon()).catch(() => {});
+  return over(h, max);
+}
+export async function limitedNow(key: string, max: number, windowMs: number): Promise<boolean> {
+  const h = count(key, windowMs);
+  if (claimsOn("limits")) await import("./db/limits").then((m) => m.tellNow()).catch(() => {});
+  return over(h, max);
 }
 
 let loggedIpHeaders = 0;

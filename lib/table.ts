@@ -62,7 +62,7 @@ import { stateWriter } from "./stateWrite";
 import { mirrorKeys, mirrorLoaded, mirrorNote } from "./db/hook";
 import { atExit, markOff, writesOn, type WState, type WritesMark } from "./db/writes";
 import { ask, shadow } from "./data/ask";
-import { claimsOn, once, unclaim } from "./db/claims";
+import { Handoffs, claimsOn, once, unclaim } from "./db/claims";
 import { siteDiff } from "./about/stack";
 import { companyStory as companyStoryOf } from "./outreachStory";
 import { photoShows, picFor } from "./pictureCore";
@@ -2200,7 +2200,6 @@ async function flush(): Promise<void> {
         if (next !== stands) next = markOff(next as unknown as WState) as unknown as State;
       } else if (next !== stands) {
         const again = new Set<string>();
-        let gaveUp = false;
         for (let i = 0; ; i++) {
           const r = await W.commit(stands as unknown as WState, committed as unknown as WState, next as unknown as WState, touched && new Set([...touched, ...again]));
           if (r.kind === "ok") {
@@ -2208,11 +2207,14 @@ async function flush(): Promise<void> {
             break;
           }
           // Another process changed a document this batch wants to change: read again, and the batch runs on what it is now.
-          if ((gaveUp = i >= 20)) break;
           if (i > 2) await new Promise((x) => setTimeout(x, Math.random() * 20 * i));
           committed = r.base as unknown as State;
           for (const k of r.keys) again.add(k);
-          try {
+          // Given up on: the documents as read are served all the same, since their versions are the ones this process now knows.
+          if (i >= 20) {
+            for (const d of done) d.job.reject(Object.assign(new Error("Others are changing the same thing right now. Try again in a moment."), { busy: true }));
+            done = [];
+          } else try {
             ({ run, done } = await replay(done.map((d) => d.job)));
             taken = done.map((d) => d.job);
             timed("state.firms", () => firmsWritten(run, seed));
@@ -2223,11 +2225,6 @@ async function flush(): Promise<void> {
           next = done.length ? run.finish() : committed;
           outs = done.map((d) => run.settle(d.out));
           touched = done.length ? run.touched() : new Set();
-        }
-        if (gaveUp) {
-          taken = null;
-          for (const d of done) d.job.reject(Object.assign(new Error("Others are changing the same thing right now. Try again in a moment."), { busy: true }));
-          continue;
         }
         if (again.size) {
           wrote = null;
@@ -9725,9 +9722,11 @@ const UNLOCK_UNDO_GRACE_MS = 3_000;
 /**
  * Unlocks that spent credits in the last moments, by `${memberId}|${at}`: what each opened for the
  * member (every unlock key it added them to, the free parts of a bundle included), so Undo locks
- * exactly that again. Kept in memory only: after a restart the window has long passed.
+ * exactly that again. In memory, and in Postgres with RN_DB_CLAIMS=codes (lib/db/claims.ts Handoffs), so Undo works whichever
+ * process answers, and once.
  */
-const recentUnlocks = new Map<string, { keys: string[]; at: number }>();
+const recentUnlocks = new Handoffs<{ keys: string[]; at: number }>("undo", UNLOCK_UNDO_MS + UNLOCK_UNDO_GRACE_MS + 60_000);
+const undoKey = (memberId: string, at: string) => createHash("sha256").update(`rn-undo:${memberId}|${at}`).digest("hex");
 export const UNDO_TOO_LATE = "It's too late to undo that unlock, so it stays yours.";
 export const UNDO_AFTER = "You've done more since that unlock, so it stays yours.";
 /** Said when a move names a company that isn't in the member's Crystal Ball. */
@@ -9964,6 +9963,12 @@ export async function perform(
   }
   // Suggested additions from the member's own files (lib/paths/suggest.ts): worked out again inside the change, never from the page.
   const suggestMod = a?.type === "suggestAdd" ? await import("./paths/suggest") : null;
+  // Undo an unlock: what it opened, taken before the change (once, whichever process it is asked of).
+  const undoOf = a?.type === "undoUnlock" ? memberByToken(await loadSeed(), token, await loadState()) : null;
+  const undoAt = undoOf ? undoKey(undoOf.id, String((a as { at?: string }).at ?? "")) : "";
+  const undoRec = undoAt ? await recentUnlocks.take(undoAt) : null;
+  /** An unlock's own, kept once the change is in. */
+  const undoKeep: { key: string; keys: string[]; at: number }[] = [];
   const out = await mutate((s, seed): ActionResult & { refused?: string; connected?: string; connectedAll?: string[] } => {
     const me = memberByToken(seed, token, s);
     if (!me) throw new ActionError("You're signed out. Sign in again to add, confirm or unlock.");
@@ -10561,8 +10566,7 @@ export async function perform(
            * could have used what it showed: any later credit line of the member's, a message or an invite.
            */
           const at = String(a.at ?? "");
-          const key = `${me.id}|${at}`;
-          const rec = recentUnlocks.get(key);
+          const rec = undoRec;
           const t0 = Date.parse(at);
           if (!rec || !Number.isFinite(t0) || nowMs - t0 > UNLOCK_UNDO_MS + UNLOCK_UNDO_GRACE_MS) throw new ActionError(UNDO_TOO_LATE);
           const lines: number[] = [];
@@ -10600,7 +10604,6 @@ export async function perform(
             else if (eng) for (const f of SEAT_BUNDLE.includes(field) ? SEAT_BUNDLE : [field]) cells.push(changed("engagement", eng, f));
             else if (person) for (const f of PERSON_BUNDLE.includes(field) ? PERSON_BUNDLE : [field]) cells.push(changed("contact", person, f));
           }
-          recentUnlocks.delete(key);
           return { message: back ? `Undone. Your ${back === 1 ? "credit is" : `${back} credits are`} back, and it's locked again.` : "Undone. It's locked again.", cells };
         }
         case "unlock":
@@ -13085,8 +13088,7 @@ export async function perform(
     // An unlock that spent credits can be taken back for a moment (undoUnlock): remember what it opened.
     if (unlocksBefore && !opts.dryRun && !refusal.message && s.ledger.slice(ledgerAt).some((l) => l.memberId === me.id && l.reason === "unlock" && l.delta < 0)) {
       const keys = Object.keys(s.unlocks).filter((k) => s.unlocks[k] !== unlocksBefore[k] && s.unlocks[k].includes(me.id) && !(unlocksBefore[k] ?? []).includes(me.id));
-      for (const [k, v] of recentUnlocks) if (nowMs - v.at > UNLOCK_UNDO_MS + UNLOCK_UNDO_GRACE_MS) recentUnlocks.delete(k);
-      recentUnlocks.set(`${me.id}|${now}`, { keys, at: nowMs });
+      undoKeep.splice(0, 1, { key: undoKey(me.id, now), keys, at: nowMs });
       out.undo = now;
     }
     // Value in the trial's last days (a warm path unlocked: who held a seat or a person's name; an invite sent) extends it once.
@@ -13126,9 +13128,13 @@ export async function perform(
       },
     };
   }, { graph: true }).catch((e) => {
+    // Not undone (busy, or more was done since): what it opened goes back, so asking again gets the same answer.
+    if (undoRec) void recentUnlocks.put(undoAt, undoRec);
     if (e instanceof DryRun) return e.result;
     throw e;
   });
+  // Never waited on: Postgres being slow must not slow an unlock.
+  for (const u of undoKeep) void recentUnlocks.put(u.key, { keys: u.keys, at: u.at });
   if (out.refused) throw new ActionError(out.refused);
   // A claim through an invite opened a conversation: the inviter hears about it the way they hear about a message (lib/messages.ts).
   const carried = out as { connected?: string };

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ActionError, activateByToken, claimByToken, claimPage, forgetAsk, forgetConfirm, joinMember, memberByEmail, memberForToken, nameOffByToken, nameOffSeat, seatNameForJoin } from "@/lib/table";
-import { clientIp, limited } from "@/lib/rateLimit";
+import { clientIp, limited, limitedNow } from "@/lib/rateLimit";
 import { guarded } from "@/lib/apiGuard";
 import { emailEnabled, escHtml, footerNote, mailButton, mailLinkLine, mailP, mailH, mailShell, mailSmall, mailTag, sendEmailResult } from "@/lib/email";
 import { createSignIn, oneTimeEmail } from "@/lib/signin";
@@ -137,7 +137,7 @@ export const POST = guarded(async (req: NextRequest) => {
     if (!/\p{L}.*\s+.*\p{L}/u.test(name)) return err("Type your first and last name, the way they show on the seat.");
     if (company.length < 2) return err("Type the company's name or its website.");
     const email = String(body.email ?? "").trim().toLowerCase().slice(0, 120);
-    if (email && limited(`forgetmail:${email}`, 3, 60 * 60_000)) return err(SLOW, 429);
+    if (email && await limitedNow(`forgetmail:${email}`, 3, 60 * 60_000)) return err(SLOW, 429);
     // Nothing comes off here: a confirming email, or an admin, takes it off. Counts only in the log, never a name or address.
     const { confirm } = await forgetAsk(name, company, email, emailEnabled());
     if (confirm) {
@@ -218,9 +218,9 @@ export const POST = guarded(async (req: NextRequest) => {
       }
     }
     // Signed out: join with the name on the seats (never shown on the page), or the one they typed when that one won't do.
-    if (limited(`join:${ip}`, 10, 60 * 60_000)) return err("That's 10 sign-ups from this network in an hour, which is the limit. Try again in an hour.", 429);
+    if (await limitedNow(`join:${ip}`, 10, 60 * 60_000)) return err("That's 10 sign-ups from this network in an hour, which is the limit. Try again in an hour.", 429);
     const email = String(body.email ?? "").trim().toLowerCase().slice(0, 120);
-    if (emailEnabled() && limited(`email:${email}`, 3, 20 * 60_000)) return err("Merlin has sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again in 20 minutes.", 429);
+    if (emailEnabled() && await limitedNow(`email:${email}`, 3, 20 * 60_000)) return err("Merlin has sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again in 20 minutes.", 429);
     const typed = tidy(body.name, 80);
     const name = typed || (await seatNameForJoin(t)) || "";
     try {
@@ -251,9 +251,9 @@ export const POST = guarded(async (req: NextRequest) => {
 
   if (op === "email") {
     if (!emailEnabled()) return err("Email sign-in isn't on yet. Paste your personal sign-in link instead.");
-    if (limited(`email:${ip}`, 5, 60 * 60_000)) return err("That's 5 requests in an hour, which is the limit. Check your inbox, or try again in an hour.", 429);
+    if (await limitedNow(`email:${ip}`, 5, 60 * 60_000)) return err("That's 5 requests in an hour, which is the limit. Check your inbox, or try again in an hour.", 429);
     const email = String(body.email ?? "").trim().toLowerCase().slice(0, 120);
-    if (limited(`email:${email}`, 3, 20 * 60_000)) return err("Merlin has sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again in 20 minutes.", 429);
+    if (await limitedNow(`email:${email}`, 3, 20 * 60_000)) return err("Merlin has sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again in 20 minutes.", 429);
     const m = await memberByEmail(email);
     if (m?.email) await sendBack(req, m, "signin", t, ref);
     return NextResponse.json({ ok: true, sent: true, message: "If that email is on Merlin, a link is on its way. Open it and the seat is yours." }, { headers: { "cache-control": "no-store" } });
@@ -261,9 +261,9 @@ export const POST = guarded(async (req: NextRequest) => {
 
   if (op === "join") {
     // The same limits as joining from the homepage (app/api/table/route.ts): this network's sign-ups, and the per-address emails.
-    if (limited(`join:${ip}`, 10, 60 * 60_000)) return err("That's 10 sign-ups from this network in an hour, which is the limit. Try again in an hour.", 429);
+    if (await limitedNow(`join:${ip}`, 10, 60 * 60_000)) return err("That's 10 sign-ups from this network in an hour, which is the limit. Try again in an hour.", 429);
     const email = String(body.email ?? "").trim().toLowerCase().slice(0, 120);
-    if (emailEnabled() && limited(`email:${email}`, 3, 20 * 60_000)) return err("Merlin has sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again in 20 minutes.", 429);
+    if (emailEnabled() && await limitedNow(`email:${email}`, 3, 20 * 60_000)) return err("Merlin has sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again in 20 minutes.", 429);
     try {
       // ?ref= came with the link: the invite counts the way an invite link's does.
       const m = await joinMember(tidy(body.name, 80), email, ref, ip);

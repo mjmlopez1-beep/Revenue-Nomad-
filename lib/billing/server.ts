@@ -17,7 +17,8 @@ import { publicBase } from "../links";
 import { addSignIn } from "../signin";
 import { closeHiddenFor, soonFor } from "../soon";
 import { peek } from "../cow";
-import { alone, beginMoney, claimsOn, type CreditKey, type Money } from "../db/claims";
+import { createHash } from "node:crypto";
+import { alone, beginMoney, claimsOn, lease, type CreditKey, type Money } from "../db/claims";
 import { FOUNDING_ENDED, foundingOn, isFounding } from "./founding";
 
 const DAY = 86_400_000;
@@ -175,7 +176,7 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
           if (busy.tier === tier) return await busy.run;
           throw new ActionError("Merlin is still changing your plan. Try again in a moment.");
         }
-        const run = (async () => {
+        const move = async () => {
           // Read again inside the turn: a move that finished a moment ago is not made twice.
           const fresh = (await loadState()).billing?.members[me.id];
           const message =
@@ -192,6 +193,16 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
             delete r.closeUntil;
           });
           return { message };
+        };
+        const run = (async () => {
+          // RN_DB_CLAIMS=money: one move at a time across processes too. Postgres silent: nobody can tell, so it waits.
+          const turn = claimsOn("money") ? await lease(`tier:${createHash("sha256").update(me.id).digest("hex").slice(0, 24)}`) : async () => {};
+          if (!turn) throw new ActionError("Merlin is still changing your plan. Try again in a moment.");
+          try {
+            return await move();
+          } finally {
+            await turn();
+          }
         })();
         tierMoves.set(me.id, { tier, run });
         try {

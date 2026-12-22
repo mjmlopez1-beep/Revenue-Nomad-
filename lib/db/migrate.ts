@@ -10,7 +10,8 @@ import { feedOn } from "./env";
 import { feedSchema } from "./affects";
 import { schemaExact } from "./exact";
 import { schemaWrites, writesOn } from "./writes";
-import { anyClaims, schemaClaims } from "./claims";
+import { anyClaims, claimsOn, schemaClaims } from "./claims";
+import { schemaLimits } from "./limits";
 
 export const MIGRATIONS: { version: number; name: string; sql: () => string[]; when?: () => boolean }[] = [
   { version: 1, name: "phase A: mirror tables", sql: schemaV1 },
@@ -20,6 +21,7 @@ export const MIGRATIONS: { version: number; name: string; sql: () => string[]; w
   { version: 4, name: "each record's text and place, for the restore", sql: schemaExact, when: () => feedOn() },
   { version: 5, name: "claims: what happens once, and leases", sql: schemaClaims, when: () => anyClaims() },
   { version: 6, name: "each member's documents written here first", sql: schemaWrites, when: () => writesOn() },
+  { version: 7, name: "limits counted across processes", sql: schemaLimits, when: () => claimsOn("limits") },
 ];
 
 export async function migrate(pool: Pool): Promise<{ applied: number[] }> {

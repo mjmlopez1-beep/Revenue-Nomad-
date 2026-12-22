@@ -73,6 +73,9 @@ Never copy a file over `/data/intel.json` while the server runs. The server keep
 memory and writes it back on the next change, so your file would be overwritten within seconds,
 and the next upload could replace the off-site copy.
 
+If `RN_DB_WRITES` is set, unset it before any restore of an older state: with it on, members' follows, profiles, pipelines
+and bells stay as Postgres has them, whatever the file says (`lib/db/README.md`, Writes). Set it again after.
+
 Instead put the state you want at **`/data/intel.restore.json`** (plain JSON or gzipped, both
 work: keep that name either way) and restart. On start Merlin
 checks that it is a Merlin state, keeps the current file as `intel.json.replaced-<time>`, puts

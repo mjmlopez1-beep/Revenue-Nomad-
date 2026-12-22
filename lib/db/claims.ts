@@ -7,11 +7,14 @@
  *            one-time codes and states kept where any process, or this one after a restart, finds them (once, tries, Handoffs)
  *   leases   one process at a time looks for due work and runs each job; each note and each weekly email is claimed by a
  *            key before it goes (lease, once)
+ *   limits   rate limits and scraping guards, and what a member's agents may spend a day, counted across processes
+ *            (lib/rateLimit.ts, lib/db/limits.ts)
  *   all      every one of them
  *
  * The state (the JSON file) stays the source of truth and keeps every check it has: these come on top, so switching them off
  * is unsetting the variable. When Postgres does not answer: money waits (Stripe is told to send it again), leases are not
- * given (the work waits for the next look), and codes go by the state alone, as they do with this off, so nobody is locked out.
+ * given (the work waits for the next look), codes go by the state alone, as they do with this off, so nobody is locked out, and
+ * limits hold on this process's own count, against its share.
  *
  * Its own small pool, never the mirror's or the reads'. Keys are hashes or ids; a one-time code or state is kept only as its
  * hash. Counts only in the log and on the admin endpoint.
@@ -21,7 +24,7 @@ import { hostname } from "node:os";
 import type { Pool, PoolClient } from "pg";
 import { inWorker } from "../worker/role";
 
-export const CLAIM_KINDS = ["money", "codes", "leases"] as const;
+export const CLAIM_KINDS = ["money", "codes", "leases", "limits"] as const;
 export type ClaimKind = (typeof CLAIM_KINDS)[number];
 type Env = Record<string, string | undefined>;
 const words = (env: Env) => (env.RN_DB_CLAIMS ?? "").toLowerCase().split(/[\s,]+/).filter(Boolean);
@@ -58,7 +61,7 @@ interface Shared {
 }
 const g = globalThis as { __merlinClaims?: Shared };
 const zero = () => ({ won: 0, lost: 0, down: 0 });
-const st: Shared = (g.__merlinClaims ??= { counts: { money: zero(), codes: zero(), leases: zero() }, ready: null, url: "", saidAt: 0, prunedAt: 0, me: `${hostname().slice(0, 40)}:${process.pid}:${randomBytes(4).toString("hex")}`, held: new Map(), reconciled: false });
+const st: Shared = (g.__merlinClaims ??= { counts: { money: zero(), codes: zero(), leases: zero(), limits: zero() }, ready: null, url: "", saidAt: 0, prunedAt: 0, me: `${hostname().slice(0, 40)}:${process.pid}:${randomBytes(4).toString("hex")}`, held: new Map(), reconciled: false });
 
 export const claimsStatus = () => (anyClaims() ? { on: CLAIM_KINDS.filter((k) => claimsOn(k)), counts: st.counts, leases: [...st.held.keys()] } : null);
 
@@ -67,7 +70,7 @@ function down(kind: ClaimKind, e: unknown) {
   if (Date.now() - st.saidAt < 60_000) return;
   st.saidAt = Date.now();
   const code = (e as { code?: unknown })?.code;
-  console.error(`db claims: Postgres did not answer (${typeof code === "string" ? code : /timeout/i.test(e instanceof Error ? e.message : "") ? "timeout" : "error"}); ${kind === "money" ? "Stripe is asked to send it again" : kind === "leases" ? "the work waits for the next look" : "the state alone decides"}`);
+  console.error(`db claims: Postgres did not answer (${typeof code === "string" ? code : /timeout/i.test(e instanceof Error ? e.message : "") ? "timeout" : "error"}); ${kind === "money" ? "Stripe is asked to send it again" : kind === "leases" ? "the work waits for the next look" : kind === "limits" ? "each process keeps to its share of the limits" : "the state alone decides"}`);
 }
 async function pool(): Promise<Pool> {
   const url = process.env.DATABASE_URL ?? "";
@@ -90,6 +93,11 @@ async function pool(): Promise<Pool> {
   }
   return p;
 }
+
+/** For lib/db/limits.ts: the same pool, count and name. */
+export const claimPool = pool;
+export const noteDown = down;
+export const processId = () => st.me;
 
 /* ---------- once ---------- */
 
@@ -213,12 +221,13 @@ export async function beginMoney(event: string | null, credits: CreditKey[], sta
 }
 /**
  * Once a process: what Postgres says was given and the state does not hold is forgotten. The state is the source of truth: after
- * an older copy is put back, Stripe's events sent again must count again.
+ * an older copy is put back, Stripe's events sent again must count again. Only what was given before this process started: a
+ * key newer than that is another live process's (a deploy's overlap, a second instance), and not in this state for that reason.
  */
 async function reconcile(p: Pool, state: () => Promise<{ events: ReadonlySet<string>; refs: ReadonlySet<string> }>): Promise<void> {
   if (st.reconciled) return;
   const s = await state();
-  const rows = (await p.query<{ kind: string; key: string }>("SELECT kind, key FROM money_keys WHERE status = 'done'")).rows;
+  const rows = (await p.query<{ kind: string; key: string }>("SELECT kind, key FROM money_keys WHERE status = 'done' AND at < now() - make_interval(secs => $1)", [process.uptime()])).rows;
   const gone = rows.filter((r) => (r.kind === "event" ? !s.events.has(r.key) : !s.refs.has(r.key)));
   if (gone.length) {
     await p.query(`DELETE FROM money_keys m USING unnest($1::text[], $2::text[]) AS g(kind, key) WHERE m.kind = g.kind AND m.key = g.key AND m.status = 'done'`, [gone.map((r) => r.kind), gone.map((r) => r.key)]);
@@ -397,5 +406,5 @@ export function forgetClaims(): void {
   st.ready = null;
   st.reconciled = false;
   st.me = `test:${randomBytes(6).toString("hex")}`;
-  Object.assign(st.counts, { money: zero(), codes: zero(), leases: zero() });
+  Object.assign(st.counts, { money: zero(), codes: zero(), leases: zero(), limits: zero() });
 }

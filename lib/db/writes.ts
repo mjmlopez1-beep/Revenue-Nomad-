@@ -507,7 +507,7 @@ export function atExit(from: WState, to: WState): void {
 /** A change with RN_DB_WRITES off, on a file that was written with it on: the file is right from now on. */
 export const markOff = (s: WState): WState => (s.writes && !s.writes.off ? { ...s, writes: { off: true } } : s);
 
-/** The match check's part: every owned document in memory as Postgres has it. Another process's newer ones are not a mismatch of ours: counted apart. */
+/** The match check's part: every owned document in memory as Postgres has it. With a second process writing, its newer ones differ too until this one reads them. */
 export async function verify(now: () => WState): Promise<{ key: string; memory: number; db: number; differ: number }[]> {
   if (st.mode !== "up") return [];
   const p = await pool();

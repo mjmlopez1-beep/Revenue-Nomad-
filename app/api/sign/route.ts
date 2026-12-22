@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
-import { clientIp, limited } from "@/lib/rateLimit";
+import { clientIp, limited, limitedNow } from "@/lib/rateLimit";
 import { ProposalProblem, askQuestion, chooseOption, handOff, declineProposal, ownLink, requestCode, signProposal, signerView, verifyCode } from "@/lib/proposals/store";
 import { docDecline, docRequestCode, docSavedSignature, docSign, docSignerView, docVerifyCode, isDocToken } from "@/lib/documents/store";
 import { afterSignerStep } from "@/lib/close/server";
@@ -70,10 +70,10 @@ export const POST = guarded(async (req: NextRequest) => {
           return NextResponse.json({ ...v, saved: await docSavedSignature(token, req.cookies.get("rn_table")?.value), sentWith: await sentWithForToken(token) }, { headers: NO_STORE });
         }
         case "code":
-          if (limited(`sign-code:${ip}`, 10, 60 * 60_000)) return err("That's a lot of codes from here in an hour. Use the newest one, or try again in an hour.", 429);
+          if (await limitedNow(`sign-code:${ip}`, 10, 60 * 60_000)) return err("That's a lot of codes from here in an hour. Use the newest one, or try again in an hour.", 429);
           return NextResponse.json(await docRequestCode(token, who), { headers: NO_STORE });
         case "verify":
-          if (limited(`sign-verify:${ip}`, 20, 10 * 60_000)) return err("That's a lot of tries. Wait 10 minutes, then try again.", 429);
+          if (await limitedNow(`sign-verify:${ip}`, 20, 10 * 60_000)) return err("That's a lot of tries. Wait 10 minutes, then try again.", 429);
           return NextResponse.json(await docVerifyCode(token, b.code, who, o), { headers: NO_STORE });
         case "sign":
           return done(await docSign(token, { name: b.name, method: b.method, png: b.png, values: b.values, consent: b.consent, hash: b.hash }, who, o, undefined, req.cookies.get("rn_table")?.value));
@@ -88,10 +88,10 @@ export const POST = guarded(async (req: NextRequest) => {
         // sentWith: "Sent with Merlin" at the page's foot, unless the sender turned it off on Close (lib/sentWith.ts).
         return NextResponse.json({ ...(await signerView(token, { ...who, own: await ownLink(token, req.cookies.get("rn_table")?.value) }, o)), sentWith: await sentWithForToken(token) }, { headers: NO_STORE });
       case "code":
-        if (limited(`sign-code:${ip}`, 10, 60 * 60_000)) return err("That's a lot of codes from here in an hour. Use the newest one, or try again in an hour.", 429);
+        if (await limitedNow(`sign-code:${ip}`, 10, 60 * 60_000)) return err("That's a lot of codes from here in an hour. Use the newest one, or try again in an hour.", 429);
         return NextResponse.json(await requestCode(token, who), { headers: NO_STORE });
       case "verify":
-        if (limited(`sign-verify:${ip}`, 20, 10 * 60_000)) return err("That's a lot of tries. Wait 10 minutes, then try again.", 429);
+        if (await limitedNow(`sign-verify:${ip}`, 20, 10 * 60_000)) return err("That's a lot of tries. Wait 10 minutes, then try again.", 429);
         return NextResponse.json(await verifyCode(token, b.code, who, o), { headers: NO_STORE });
       case "ask":
         // A question to the member, by email (lib/proposals/store.ts askQuestion: a few a day on one link too).

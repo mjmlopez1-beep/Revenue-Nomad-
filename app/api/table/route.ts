@@ -18,7 +18,7 @@ import {
 import { stateVersion, memberClientIds, sealStats } from "@/lib/table";
 import type { ActionResult } from "@/lib/tableTypes";
 import { emailEnabled, mailTag, sendEmailResult, type SendOutcome } from "@/lib/email";
-import { clientIp, limited } from "@/lib/rateLimit";
+import { clientIp, limited, limitedNow } from "@/lib/rateLimit";
 import { connectionOf } from "@/lib/mcp/oauth";
 import { OWN_READS, memberRead } from "@/lib/usageGuard";
 import { shareResponse, sharedResponse, lastWrite } from "@/lib/readShare";
@@ -840,7 +840,7 @@ export const POST = guarded(async (req: NextRequest) => {
   const ip = clientIp(req);
 
   if (typeof body.signIn === "string") {
-    if (limited(`signin:${ip}`, 30, 10 * 60_000)) return answer(req, "That's 30 sign-in tries in 10 minutes, which is the limit. Wait 10 minutes, then try again.", 429);
+    if (await limitedNow(`signin:${ip}`, 30, 10 * 60_000)) return answer(req, "That's 30 sign-in tries in 10 minutes, which is the limit. Wait 10 minutes, then try again.", 429);
     const raw = body.signIn.trim();
     // The 6-digit code from a sign-in email is not a token: it goes with its email (signInCode below).
     if (/^\d{6}$/.test(raw.replace(/\s/g, ""))) return answer(req, "Codes go in the box under your email. Type your email first.");
@@ -875,7 +875,7 @@ export const POST = guarded(async (req: NextRequest) => {
 
   // "Yes, sign it in": the device that opened the link lets the browser that asked for it follow.
   if (typeof body.approveWait === "string") {
-    if (limited(`approve:${ip}`, 20, 10 * 60_000)) return err(SLOW, 429);
+    if (await limitedNow(`approve:${ip}`, 20, 10 * 60_000)) return err(SLOW, 429);
     const me = await memberForToken(req.cookies.get(COOKIE)?.value ?? null);
     if (!me) return err(SIGNED_OUT, 401);
     if (!(await approveWait(body.approveWait, me.id))) return err(WAIT_GONE);
@@ -886,7 +886,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (body.signInCode && typeof body.signInCode === "object") {
     if (!emailEnabled()) return answer(req, "Email sign-in isn't on yet. Use the personal link Merlin sent you.");
     const key = mailKey(body.signInCode.email);
-    if (limited(`code:${ip}`, 20, 10 * 60_000) || limited(`code:${key}`, 10, 10 * 60_000))
+    if (await limitedNow(`code:${ip}`, 20, 10 * 60_000) || await limitedNow(`code:${key}`, 10, 10 * 60_000))
       return answer(req, "That's a lot of tries in 10 minutes. Wait 10 minutes, or open the link in the email instead.", 429);
     const code = String(body.signInCode.code ?? "").replace(/\s/g, "");
     if (!/^\d{6}$/.test(code)) return answer(req, "Type the 6 digits from the email.");
@@ -899,9 +899,9 @@ export const POST = guarded(async (req: NextRequest) => {
 
   if (typeof body.emailLink === "string") {
     if (!emailEnabled()) return err("Email sign-in isn't on yet. Use the personal link Merlin sent you.");
-    if (limited(`email:${ip}`, 5, 60 * 60_000)) return err("That's 5 requests in an hour, which is the limit. Check your inbox, or try again in an hour.", 429);
+    if (await limitedNow(`email:${ip}`, 5, 60 * 60_000)) return err("That's 5 requests in an hour, which is the limit. Check your inbox, or try again in an hour.", 429);
     // Counted for every address, member or not, so the limit says nothing about who is a member.
-    if (limited(`email:${mailKey(body.emailLink)}`, 3, 20 * 60_000))
+    if (await limitedNow(`email:${mailKey(body.emailLink)}`, 3, 20 * 60_000))
       return err("Merlin has sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again in 20 minutes.", 429);
     const m = await memberByEmail(body.emailLink);
     // A member gets a one-time link and code (lib/signin.ts); an address with no account hears that it has none,
@@ -918,14 +918,14 @@ export const POST = guarded(async (req: NextRequest) => {
     const me = await memberForToken(req.cookies.get(COOKIE)?.value ?? null);
     if (!me) return err(SIGNED_OUT, 401);
     if (!emailEnabled() || !me.email) return err("Email sign-in isn't on yet. Copy your personal link instead.");
-    if (limited(`email:${mailKey(me.email)}`, 3, 20 * 60_000)) return err("Merlin has sent 3 links in the last 20 minutes. Check your inbox and spam, or try again in 20 minutes.", 429);
+    if (await limitedNow(`email:${mailKey(me.email)}`, 3, 20 * 60_000)) return err("Merlin has sent 3 links in the last 20 minutes. Check your inbox and spam, or try again in 20 minutes.", 429);
     await sendOneTime(req, me, "signin");
     return NextResponse.json({ ok: true, sent: true, message: "Sent. Check your email for a link that works once, for 15 minutes." });
   }
 
   // "Sign out on other devices": a new personal token. This device stays signed in with it.
   if (body.rotateLink === true) {
-    if (limited(`rotate:${ip}`, 10, 60 * 60_000)) return err("That's 10 in an hour, which is the limit. Try again in an hour.", 429);
+    if (await limitedNow(`rotate:${ip}`, 10, 60 * 60_000)) return err("That's 10 in an hour, which is the limit. Try again in an hour.", 429);
     const fresh = await rotateToken(req.cookies.get(COOKIE)?.value ?? null);
     if (!fresh) return err(SIGNED_OUT, 401);
     // The new token goes into this device's cookie only (HttpOnly), never into the answer.
@@ -937,16 +937,16 @@ export const POST = guarded(async (req: NextRequest) => {
   if (body.myLink === true) {
     const me = await memberForToken(req.cookies.get(COOKIE)?.value ?? null);
     if (!me) return err(SIGNED_OUT, 401);
-    if (limited(`mylink:${me.id}`, 20, 60 * 60_000)) return err("That's 20 in an hour, which is the limit. Try again in an hour.", 429);
+    if (await limitedNow(`mylink:${me.id}`, 20, 60 * 60_000)) return err("That's 20 in an hour, which is the limit. Try again in an hour.", 429);
     return NextResponse.json({ ok: true, link: `${origin(req)}/?k=${encodeURIComponent(me.token)}` }, { headers: { "cache-control": "no-store" } });
   }
 
   if (body.join && typeof body.join === "object") {
-    if (limited(`join:${ip}`, 10, 60 * 60_000)) return err("That's 10 sign-ups from this network in an hour, which is the limit. Try again in an hour.", 429);
+    if (await limitedNow(`join:${ip}`, 10, 60 * 60_000)) return err("That's 10 sign-ups from this network in an hour, which is the limit. Try again in an hour.", 429);
     // The name is cut to its 80 characters here, on a whole character (joinMember cuts by unit).
     body.join.name = tidy(body.join.name, 80);
     // The per-address limit of the sign-in emails, counted for every address (member or not).
-    if (emailEnabled() && limited(`email:${mailKey(body.join.email)}`, 3, 20 * 60_000))
+    if (emailEnabled() && await limitedNow(`email:${mailKey(body.join.email)}`, 3, 20 * 60_000))
       return err("Merlin has sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again in 20 minutes.", 429);
     try {
       // x-cron-secret: only so whoever runs the server can create the first admin while email is off (see joinMember).

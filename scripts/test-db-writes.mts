@@ -34,15 +34,27 @@ if (process.env.WRITES_CHILD) {
   const { mirrorModule } = await import("../lib/db/hook.ts");
   const mutate = t.tableInternals.mutate as (fn: (s: any) => unknown) => Promise<unknown>;
   const die = () => process.kill(process.pid, "SIGKILL");
-  let dieAt = "";
+  let dieAt = process.env.WRITES_DIE ?? "";
+  /** While on: another process changes the member's follows each time just before this one does. */
+  let rival = "";
+  let rivals = 0;
   const proto = pg.Client.prototype as Any;
   const q = proto.query;
   proto.query = function (this: Any, ...a: any[]) {
     const text = String(a[0]?.text ?? a[0]);
     const mine = this.connectionParameters?.application_name === "merlin-writes" || this.connection?.__w;
     if (/INSERT INTO journal/.test(text)) this.__w = true;
+    // A start settling the documents: before its commit, after it, and once the file has them but before Postgres is told it is right.
+    if (/merlin-doc-truth/.test(text)) this.__s = true;
+    if (dieAt === "settle-before" && this.__s && text === "COMMIT") die();
+    if (dieAt === "settle-after" && this.__s && text === "COMMIT") return q.apply(this, a).then(() => (die(), new Promise(() => {})));
+    if (dieAt === "settle-told" && /^INSERT INTO doc_truth \(name, state\) SELECT/.test(text)) die();
     if (dieAt === "before-tx" && mine && text === "BEGIN") die();
     if (dieAt === "before-commit" && this.__w && text === "COMMIT") die();
+    if (rival && mine && /^SELECT 1 FROM follows/.test(text)) {
+      const c = new pg.Client({ connectionString: process.env.DATABASE_URL });
+      return c.connect().then(() => q.call(c, `UPDATE follows SET doc = doc || to_jsonb($2::text), body = (doc || to_jsonb($2::text))::text, rev = nextval('doc_rev') WHERE id = $1`, [rival, `rival${++rivals}`])).then(() => c.end()).then(() => q.apply(this, a));
+    }
     const r = q.apply(this, a);
     if (dieAt === "after-commit" && this.__w && text === "COMMIT") return r.then(() => (die(), new Promise(() => {})));
     return r;
@@ -85,6 +97,7 @@ if (process.env.WRITES_CHILD) {
       const s = (await t.loadState()) as Any;
       return { ledger: s.ledger.filter((l: Any) => l.ref?.startsWith("n")).map((l: Any) => `${l.memberId} ${l.ref}`), follows: s.follows, profiles: Object.fromEntries(Object.entries(s.profiles).map(([k, v]: any) => [k, v.icpDropped ?? []])), pipeline: Object.fromEntries(Object.entries(s.pipeline ?? {}).map(([k, v]: any) => [k, v.entries.map((e: Any) => e.id)])), inbox: Object.fromEntries(Object.entries(s.inbox ?? {}).map(([k, v]: any) => [k, v.map((e: Any) => e.id)])) };
     },
+    rival: async ({ m }) => ((rival = m), rivals),
     settle: async ({ ms = 20_000 }) => {
       const end = Date.now() + ms;
       await t.loadState();
@@ -97,6 +110,13 @@ if (process.env.WRITES_CHILD) {
     },
     status: async () => W.writesStatus(),
     check: async () => (await mirrorModule())!.checkNow().then((r) => ({ match: r.match, off: r.mismatched.map((x) => x.collection) }), (e: Error) => ({ err: e.message })),
+    purge: async ({ m }) => {
+      const seed = await t.loadSeed();
+      return mutate((s) => {
+        (s.closures ??= {})[m] = { at: "x", purgeAt: "x", by: "member" };
+        (t.tableInternals as Any).purgeMember(s, seed, m, new Date().toISOString());
+      });
+    },
     saved: async () => t.saved(),
   };
   const { createInterface } = await import("node:readline");
@@ -334,6 +354,34 @@ try {
     }
     check("changes the file had not reached came back from the journal", /change\(s\) the JSON file had not reached were read from Postgres/.test(log));
     await p.stop();
+    // Killed while a start settles: the first time ever on (the file adopted), and with changes waiting from an outage.
+    let off = "";
+    for (const at of ["settle-before", "settle-after", "settle-told"]) {
+      const db2 = await newDb();
+      const d2 = copy();
+      p = start(d2, db2, "");
+      await p.ask("many", { from: 1, count: 6, m: M[1] });
+      await p.stop();
+      p = start(d2, db2, "all", { WRITES_DIE: at });
+      void p.ask("settle");
+      await p.gone;
+      p = start(d2, db2);
+      await p.ask("settle");
+      away(true);
+      await p.ask("row", { from: 11, count: 3, m: M[1] });
+      await p.stop();
+      away(false);
+      p = start(d2, db2, "all", { WRITES_DIE: at });
+      void p.ask("settle");
+      await p.gone;
+      p = start(d2, db2);
+      await p.ask("settle");
+      const w = whole(await p.ask("look"));
+      const n2 = numbersIn((await inPg(db2)).inbox, M[1]).size;
+      if (!w.ok || w.at[M[1]].size !== 9 || n2 !== 9 || (await p.ask("status")).asides || (await p.ask("check")).match !== true) off ||= `${at}: ${w.why} ${w.at[M[1]].size} ${n2}`;
+      await p.stop();
+    }
+    check("killed at each step of a start's settling, first time on and after an outage: all there, whole, in both", !off, off);
     // Killed at random, 12 times, under a stream of changes.
     let bad = "";
     const ok: number[] = [...answered];
@@ -371,6 +419,13 @@ try {
     check("not one lost: Postgres holds all 240, in every document", all("follows") && all("profiles") && all("pipeline") && all("inbox"), { f: numbersIn(q.follows, M[0]).size, p: numbersIn(q.profiles, M[0]).size, i: numbersIn(q.inbox, M[1]).size });
     const [sa, sb] = [await a.ask("status"), await b.ask("status")];
     check("they did meet, and ran again on what the other wrote", sa.conflicts + sb.conflicts > 10, { a: sa.conflicts, b: sb.conflicts });
+    // Changed by another every single time: given up on in plain words, and what the other wrote survives the next edit.
+    await a.ask("rival", { m: M[6] });
+    const no = await a.ask("one", { n: 960, m: M[6] });
+    const rivals = await a.ask("rival", { m: "" });
+    const then = await a.ask("one", { n: 961, m: M[6] });
+    const f6 = JSON.stringify((await inPg(db)).follows[M[6]]);
+    check("beaten every time: said so, nothing of it kept, and none of the other's edits is overwritten later", /^refused: Others are changing/.test(no) && then === "ok" && rivals > 15 && (f6.match(/rival/g) ?? []).length === rivals && !f6.includes("n960") && f6.includes("n961"), { no, then, rivals, f6: f6.slice(0, 200) });
     // One deletes what the other edits.
     await Promise.all([a.ask("drop", { m: M[4] }), b.ask("row", { from: 900, count: 5, m: M[4] })]);
     const f4 = numbersIn((await inPg(db)).follows, M[4]).size;
@@ -425,6 +480,16 @@ try {
     q = await inPg(db);
     check("changed on both sides: the other process's stands, this one's is kept aside, counted and said", JSON.stringify(q.follows[M[5]]) === '["theirs"]' && aside.length === 1 && /n60/.test(aside[0].body) && (await p.ask("status")).asides === 1 && /had changed on both sides/.test(log), { f: q.follows[M[5]], aside: aside.length });
     check("the rest of that change went up", numbersIn(q.pipeline, M[5]).has("n60"));
+    // An account closed for good: no trace of it in any table, the copies kept aside and the journal included.
+    const purged = await p.ask("purge", { m: M[5] });
+    await p.ask("settle");
+    await sleep(2500);
+    const traces: string[] = [];
+    for (const { t: name } of (await c.query<{ t: string }>("SELECT table_name AS t FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'")).rows) {
+      const k = (await c.query(`SELECT count(*)::int AS n FROM "${name}" x WHERE x::text LIKE '%n60%' OR (x::text LIKE $1 AND $2 = ANY('{follows,profiles,pipeline,journal,replaced_rows}'::text[]))`, [`%"${M[5]}"%`, name])).rows[0].n;
+      if (k) traces.push(`${name} ${k}`);
+    }
+    check("an account deleted: nothing it wrote is left in any table", !purged?.err && traces.length === 0, { purged, traces });
     await c.end();
     await p.stop();
   }

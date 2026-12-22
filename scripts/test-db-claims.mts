@@ -262,6 +262,14 @@ try {
   check("another event for the same payment: no second credit line, in either", after[0] + after[1] === 1, { roads, after });
   await Promise.all([x.stop(), y.stop()]);
 
+  // One gives it first; then the other, which started before that and has claimed nothing yet, hears of the same event.
+  const [v1, v2] = [start(copy(da)), start(copy(da))];
+  await Promise.all([v1.ask("credits"), v2.ask("credits")]);
+  await v1.ask("hook", topup(7));
+  const heard = await v2.ask("hook", topup(7));
+  check("a process whose first claim comes after another's: what the other just gave is not forgotten", heard.body.why === "duplicate" && !(await v2.ask("credits")).some((r: string) => r.includes("cs_7")), heard);
+  await Promise.all([v1.stop(), v2.stop()]);
+
   for (const [die, what] of [["claim", "after the claim, before the credits"], ["done", "after the credits reached the disk"]]) {
     const d = copy();
     let p = start(d);
@@ -378,7 +386,7 @@ try {
   check("Postgres away: work waits, nothing runs twice", (await k2.ask("alone", { ms: 1 })) === "not mine");
   away(false);
   const s2 = await k2.ask("status");
-  check("the admin endpoint's counts", s2.on.length === 3 && s2.counts.leases.won > 0 && s2.counts.leases.lost > 0 && s2.counts.leases.down > 0, s2);
+  check("the admin endpoint's counts", s2.on.length === 4 && s2.counts.leases.won > 0 && s2.counts.leases.lost > 0 && s2.counts.leases.down > 0, s2);
   await k2.stop();
   check("no id, address or key in the log", !/mem_jordan|jordan@|cs_\d|evt_|tok-claims/.test(log), log.slice(-300));
 } catch (e) {

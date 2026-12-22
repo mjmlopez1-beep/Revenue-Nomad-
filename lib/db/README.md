@@ -20,7 +20,8 @@ the source of truth. Reads come from memory unless `RN_DB_READS` says otherwise 
 | `RN_DB_READS` | Which questions Postgres answers (below): unset for none, `shadow`, a list, or `all`. Turns the feed on by itself. |
 | `RN_DB_SHADOW_SAMPLE` | The share of reads compared with Postgres, 0 to 1 (0.1). |
 | `RN_DB_OWN_WAIT_MS`, `RN_DB_READ_TIMEOUT_MS` | How long a read waits for the member's own last change (150), and for Postgres's answer (250), before memory answers. |
-| `RN_DB_CLAIMS` | What Postgres decides happens once (below): unset for none, `money`, `codes`, `leases`, a list, or `all`. |
+| `RN_DB_CLAIMS` | What Postgres decides happens once (below): unset for none, `money`, `codes`, `leases`, `limits`, a list, or `all`. |
+| `RN_DB_WRITES` | Which of a member's documents are written to Postgres first ("Writes" below): unset for none, `follows`, `profile`, `pipeline`, `notifications`, a list, or `all`. Needs the mirror; turns the feed on by itself. |
 | `RN_DB_READ_POOL` | Connections for reads (4), apart from the mirror's 5. |
 
 The mirror never runs in the worker process (`RN_ROLE=worker`) or during `next build`.
@@ -177,17 +178,44 @@ variable and restarting. They need `DATABASE_URL` only, not the mirror, and have
 
 | Word | What | When Postgres does not answer |
 | --- | --- | --- |
-| `money` | `money_keys`: each Stripe event, and each plan or top-up credit line, claimed (`begun`) before the write and `done` once it is on the disk | Stripe hears 503 and sends it again; a plan's month waits for the next visit |
-| `codes` | `once_keys`: a sign-in link, code or waiting browser used once, wrong codes counted together. `handoffs`: the connector's requests and codes, and Google's, Slack's and Approve and send's states, so a restart in the middle loses none | the state and this process's memory decide, as with this off: nobody is locked out |
+| `money` | `money_keys`: each Stripe event, and each plan or top-up credit line, claimed (`begun`) before the write and `done` once it is on the disk. A lease per member while their plan moves between tiers | Stripe hears 503 and sends it again; a plan's month waits for the next visit; a move between plans is asked to try again |
+| `codes` | `once_keys`: a sign-in link, code or waiting browser used once, wrong codes counted together. `handoffs`: the connector's requests and codes, Google's, Slack's and Approve and send's states, and what an unlock opened (Undo), so a restart in the middle loses none | the state and this process's memory decide, as with this off: nobody is locked out |
+| `limits` | `limits`: rate limits and the scraping guards, each process's counts added together 4 times a second, and before the answer for sign-in, codes, emails and sign-ups (`limitedNow`). `agent_spend`: what a member's agents spent today, taken before the spend. Unlogged tables, keys hashed | never no limit: each process keeps to its share (the limit over the processes seen in the last 2 minutes, half when not known), and what it counted is added once Postgres answers |
 | `leases` | `leases`: one process looks for due work, and each job and the billing sweep runs in one, renewed while it runs, free 2 minutes after a process dies. `once_keys`: each note and each weekly email claimed before it goes | the work waits for the next look |
 
 A process that dies between a claim and the write leaves it `begun`: after 2 minutes the next delivery takes it over, and the
 state says whether the credits are in. While the JSON file is the source of truth, a process's first money claim forgets what
-Postgres knew and the state does not hold, so an event sent again after a restore counts again. That one rule goes when the
+Postgres knew from before that process started and the state does not hold, so an event sent again after a restore counts again. That one rule goes when the
 ledger itself moves. Keys are hashes or Stripe's and Merlin's own ids; nothing that signs anyone in is kept.
 `scripts/test-db-claims.mts` holds two processes with diverging states, and killed ones, to this.
 
-Still by one process alone: a move between plans under way, Undo's ten seconds, rate limits, jobs an admin starts by hand.
+`scripts/test-db-limits.mts` holds the limits, the spend, the plan moves and Undo to this. Still by one process alone: jobs an admin
+starts by hand, and Health's counts of who tripped a limit.
+
+## Writes (`RN_DB_WRITES`, off by default)
+
+Step 4 of the write flip (`lib/db/writes.ts`): a member's follows, profile, pipeline and bell go to Postgres **first**, and
+the JSON file is still written with every change.
+
+- **A batch of changes** (`flush` in `lib/table.ts`), in one transaction before it is served: each document it changed is
+  updated only where its row still has the version (`rev`) this process read, and the whole change (credits and the rest
+  included) goes to `journal` as a patch. Then it is served, the file is written, and only then is the member answered.
+- **Another process changed a document meanwhile**: nothing is written, the newer ones are read, and the batch runs again on
+  them. 20 times in a row: "Others are changing the same thing right now."
+- **A process that ends between the two**: the next start applies the journal to the file, so the change is whole or not
+  there, never a document without its credits. Journal rows go about 2 seconds after the file holds them.
+- **Postgres silent**: the change goes to the file alone, which notes the documents (`State.writes`), and they go up once
+  it answers (tried every 2 to 60 seconds). Changed on both sides meanwhile: Postgres's stands, the other copy goes to
+  `replaced_rows`, counted as `asides`.
+- **Which side is right at a start**: `doc_truth` and `State.writes`. On since the file was written: Postgres. Any change
+  with it off: the file. A file that lost what Postgres holds, or a mirror that is refusing: nothing is deleted, this stays
+  off for the run (`mode: refused`) and members go on with the file.
+- **Turn on**: set it and restart; the log says `db writes: on`. **Off**: unset it and restart; nothing to copy back.
+  **Before putting an older backup back, turn it off first**: with it on, these four stay as Postgres has them.
+- The mirror leaves the four alone, still names them in the feed, and the match check still compares them.
+- Not done: a process hears of another's edit only when it next writes that document, or restarts. So this makes two web
+  processes safe for these four documents, not current.
+- `writes` in `GET /api/admin/db-mirror`: `mode` (`up`, `down`, `refused`) and counts. `scripts/test-db-writes.mts` proves it.
 
 ## Phase B (what is left)
 

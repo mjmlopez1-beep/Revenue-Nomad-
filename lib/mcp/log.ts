@@ -26,6 +26,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { loadState, meterNow, tableInternals, type State } from "../table";
+import { claimsOn } from "../db/claims";
 import { connectorLine } from "../creditsMeter";
 import { upgradeUrl } from "../plan";
 import { emptyConnector } from "./types";
@@ -186,12 +187,16 @@ function holdFor(box: { memberId: string; held: number }, d: number) {
   else holding.delete(box.memberId);
 }
 
+/** What the state and this process know was spent today, without what calls hold now. */
+const spentKnown = (s: State, memberId: string) => spentTodayIn(s, memberId) - (holding.get(memberId) ?? 0);
+
 interface CallBox {
   memberId: string;
   limit: number | null;
   page: string;
-  /** Credits held for this call now. */
+  /** Credits held for this call now, and taken of the day's limit across processes (lib/db/limits.ts). */
   held: number;
+  taken: number;
   spent: number;
   /** Stopped at the limit: the credits it asked to spend. */
   stopped: number | null;
@@ -218,8 +223,22 @@ export function spendGate(): SpendGate | null {
     async before(cost) {
       if (cost <= 0) return null;
       if (box.limit !== null) {
-        const used = spentTodayIn(await loadState(), box.memberId);
-        if (used + cost > box.limit) {
+        const s = await loadState();
+        const used = spentTodayIn(s, box.memberId);
+        let fits = used + cost <= box.limit;
+        // RN_DB_CLAIMS=limits: every process's calls count. Postgres silent: this process keeps to its share of what is left.
+        if (fits && claimsOn("limits")) {
+          const L = await import("../db/limits");
+          const got = await L.takeSpend(box.memberId, spentKnown(s, box.memberId), cost, box.limit);
+          if (got) box.taken += cost;
+          if (got === null) {
+            // Nothing is waited on between this look and the hold below: two calls at once never both take the last credit.
+            const s2 = await loadState();
+            fits = spentTodayIn(s2, box.memberId) + cost <= L.localShare(box.limit);
+            if (fits) L.spentLoose(box.memberId, cost);
+          } else fits = got;
+        }
+        if (!fits) {
           box.stopped = cost;
           return limitWords(cost, used, box.limit, box.page);
         }
@@ -266,7 +285,7 @@ export async function agentCall(who: { memberId: string; app?: string; page: str
     record(who.memberId, row("off"));
     return errorOut(offWords(off, who.page));
   }
-  const box: CallBox = { memberId: who.memberId, limit: prefs.limit, page: who.page, held: 0, spent: 0, stopped: null };
+  const box: CallBox = { memberId: who.memberId, limit: prefs.limit, page: who.page, held: 0, taken: 0, spent: 0, stopped: null };
   try {
     const res = await calls.run(box, work);
     const o: AgentOutcome = box.stopped !== null ? "limit" : res.isError ? "refused" : onlyAsked(tool, args) ? "asked" : "ok";
@@ -279,6 +298,8 @@ export async function agentCall(who: { memberId: string; app?: string; page: str
     }
     return res;
   } finally {
+    // What was taken of the day's limit and not spent goes back.
+    if (box.taken > box.spent) void import("../db/limits").then((L) => L.giveSpend(box.memberId, box.taken - box.spent)).catch(() => {});
     holdFor(box, -box.held);
   }
 }
