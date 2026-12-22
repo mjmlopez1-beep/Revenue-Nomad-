@@ -19,11 +19,15 @@
  * The changeover. Someone the old daily or weekly run wrote to since the day began gets no second one, and the weekly email
  * waits 5 days from the last. What goes is noted where the old runs look too, so turning the switch off doubles nothing.
  *
+ * A start still warming up is never "nothing for this member": each member's Crystal Ball passes are warmed first, whatever
+ * can't be read throws, and a member whose email couldn't be made is left as they were and tried on the next look. Only an
+ * email made from everything, with nothing to say, is "nothing".
+ *
  * Logs carry counts only.
  */
 import { createHash, createHmac, timingSafeEqual } from "crypto";
 import { ActionError, digestList, isAdmin, loadSeed, loadState, memberByToken, normName, tableInternals as T, viewPatch, type Member, type Seed, type State } from "../table";
-import { gateOf, mapCountsOf } from "../grow";
+import { gateOf, mapCountsNow } from "../grow";
 import { CAP_DAYS, growOf, mapWeekWords, type CapKind } from "../growCore";
 import { homeDay } from "../dayList";
 import { crystalPage, movesFor } from "../movesView";
@@ -32,7 +36,7 @@ import { factOf, signalWords } from "../company/record";
 import { companyRecords } from "../company/records";
 import type { DayWay } from "../dayTypes";
 import { radarPrefs, type RadarRow } from "../radar/types";
-import { radarUnsubscribeUrl } from "../radar";
+import { radarUnsubscribeUrl, radarView, warmCrystal } from "../radar";
 import { homeNetwork } from "../peers";
 import { podsOn } from "../pods/core";
 import { emailEnabled, sendEmail } from "../email";
@@ -129,9 +133,12 @@ const hash = (v: string) => createHash("sha256").update(v).digest("hex").slice(0
 export async function makeCrystal(seed: Seed, s: State, m: Member, base: string, tz: string, every: Every, nowMs: number): Promise<Made | null> {
   const token = tokenOf(s, m);
   const day = await homeDay(token, tz, nowMs);
-  if (!day?.ready || !day.picks.length) return null;
+  if (!day) throw new Error("Home's day couldn't be read");
+  // Nobody to target: only when Crystal Ball itself can be read whole now (a read that fails here throws; Home's own is lenient).
+  if (day.ready && !day.picks.length) await radarView(token, null, new Date(nowMs).toISOString(), "auto");
+  if (!day.ready || !day.picks.length) return null;
   const mv = await movesFor(token, { nowMs });
-  if (!mv) return null;
+  if (!mv) throw new Error("today's picks couldn't be read");
   const link = emailLinker(seed, s, m.id, base, nowMs);
   const free = mv.me.crystal === "one" || mv.me.crystal === "used";
   const page = await crystalPage(token, null, "auto", nowMs);
@@ -194,7 +201,7 @@ export async function makeCrystal(seed: Seed, s: State, m: Member, base: string,
 export type Lists = Map<string, { name: string; n: number }[]>;
 /** The members' saved lists with something new this week, as the weekly email always counted them (lib/table.ts digestList). */
 async function listsNow(base: string, nowMs: number): Promise<Lists> {
-  const all = await digestList(new Date(nowMs).toISOString(), base).catch(() => []);
+  const all = await digestList(new Date(nowMs).toISOString(), base);
   return new Map(all.map(({ memberId, data }) => [memberId, [...(data.alerts ?? []), ...(data.hires ?? []).map((h) => ({ name: h.name, n: h.n }))].filter((x) => x.name && x.n > 0).slice(0, 5)] as const));
 }
 
@@ -239,14 +246,12 @@ export async function makeWeekly(seed: Seed, s: State, m: Member, base: string, 
   });
   const cos = [...new Set(fresh.map((x) => x.e.companyId))];
   let map: Parameters<typeof weeklyMail>[0]["map"] = null;
-  try {
-    const c = mapCountsOf(seed, s, m, nowMs);
-    const w = mapWeekWords(c);
-    const cut = w ? w.line.indexOf(" New this week:") : -1;
-    if (w && cut > 0) map = { line: w.line.slice(0, cut), fresh: w.line.slice(cut + 1), newPaths: Math.min(c.newWeek, c.paths), newFr: Math.min(c.newFr, c.fractionals) };
-  } catch {
-    /* the map couldn't be read: nothing about it */
-  }
+  const { counts: c, partial } = mapCountsNow(seed, s, m, nowMs);
+  const w = partial ? null : mapWeekWords(c);
+  const cut = w ? w.line.indexOf(" New this week:") : -1;
+  if (w && cut > 0) map = { line: w.line.slice(0, cut), fresh: w.line.slice(cut + 1), newPaths: Math.min(c.newWeek, c.paths), newFr: Math.min(c.newFr, c.fractionals) };
+  // The map isn't finished and there is no role to write about: not "nothing new" yet.
+  if (partial && !fresh.length && !lists.get(m.id)?.length) throw new Error("the map isn't finished");
   const stopUrl = `${base}/api/table/unsubscribe?m=${encodeURIComponent(T.pubId(m.id))}&s=${schedSig(m.id, "weekly")}&r=weekly`;
   const mail = weeklyMail({ date: dateWords(nowMs, tz), fn: mine, n: fresh.length, roles, cos: cos.length, locked: cos.filter(hidden).length, price: COMPANY_SAY, map, lists: lists.get(m.id) ?? [], rolesUrl: link(rolesPath), mapUrl: link("/?p=network"), settingsUrl: link(MONTHLY_SETTINGS), stopUrl });
   return mail ? { mail, stopUrl } : null;
@@ -331,6 +336,7 @@ function mayGo(seed: Seed, s: State, id: string, kind: SchedKind, slot: string, 
 }
 
 async function make(seed: Seed, s: State, m: Member, kind: SchedKind, tz: string, base: string, nowMs: number, lists: Lists): Promise<Made | null> {
+  await warmCrystal(seed, s, m, nowMs);
   if (kind === "crystal") return makeCrystal(seed, s, m, base, tz, everyOf(s, m.id) ?? "weekly", nowMs);
   if (kind === "weekly") return makeWeekly(seed, s, m, base, tz, nowMs, lists);
   if (kind === "podpicks") return makePod(seed, s, m, base, tz, nowMs);
@@ -447,6 +453,8 @@ export interface SchedDry {
   /** Members in all who would get each at least once, and who would meet the cap at least once. */
   members: Record<SchedKind | "capped", number>;
   looked: number;
+  /** Members with an email that couldn't be made just now, left out of that email's count. */
+  unread: number;
 }
 /**
  * The next 4 weeks as counts, from what is true today: each member's switches, time zone and emails already sent, and
@@ -460,6 +468,7 @@ export async function schedDry(token: string | null, nowMs = Date.now()): Promis
   const days = new Map<string, SchedDry["days"][number]>();
   const members: SchedDry["members"] = { crystal: 0, weekly: 0, podpicks: 0, toinvite: 0, capped: 0 };
   let looked = 0;
+  let unread = 0;
   for (const m of idx.all) {
     if (!T.signedIn(s, idx, m.id)) continue;
     const on = onFor(s, m.id);
@@ -469,7 +478,12 @@ export async function schedDry(token: string | null, nowMs = Date.now()): Promis
     const tz = tzOf(s, m.id);
     const every = everyOf(s, m.id) ?? "weekly";
     const says = new Set<SchedKind>();
-    for (const k of on) if (await make(seed, s, m, k, tz, base, nowMs, lists).catch(() => null)) says.add(k);
+    let missed = false;
+    for (const k of on) {
+      const made = await make(seed, s, m, k, tz, base, nowMs, lists).catch(() => ((missed = true), null));
+      if (made) says.add(k);
+    }
+    if (missed) unread++;
     const sent = (s.grow?.cap[m.id] ?? []).map((t) => Date.parse(t));
     const alert = alertDue(s, m.id, nowMs);
     const done = new Set<string>([...schedOf(s.grow, m.id).map((x) => `${x.k}|${x.slot}`), ...monthsOf(s.grow, m.id).map((x) => `toinvite|${x.m}`)]);
@@ -491,5 +505,5 @@ export async function schedDry(token: string | null, nowMs = Date.now()): Promis
     for (const k of got) members[k]++;
     await breathe();
   }
-  return { days: [...days.values()].sort((a, b) => a.day.localeCompare(b.day)), members, looked };
+  return { days: [...days.values()].sort((a, b) => a.day.localeCompare(b.day)), members, looked, unread };
 }

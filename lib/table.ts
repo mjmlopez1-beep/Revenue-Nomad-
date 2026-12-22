@@ -16582,6 +16582,7 @@ export async function digestList(nowIso: string | undefined, base: string): Prom
     // Real counts only (buildMap), and only a week with something new on the map (lib/growCore.ts mapWeekWords).
     let map: DigestData["map"];
     try {
+      await (await import("./radar")).warmCrystal(seed, s, m, nowMs);
       const mc = growMod.mapCountsOf(seed, s, m, nowMs);
       if (mc.newWeek > 0 || mc.newFr > 0) map = { fractionals: mc.fractionals, paths: mc.paths, known: mc.known, linked: mc.linked, sight: mc.sight, held: mc.held, newWeek: mc.newWeek, newFr: mc.newFr, url: linker("/?p=network") };
     } catch (e) {

@@ -36,6 +36,7 @@ import { emailLinker } from "./emailIn";
 import { monthlyInviteEmail, type MonthlyRow } from "./growMail";
 import { logAlert } from "./inbox";
 import { publicBase } from "./links";
+import { warmCrystal } from "./radar";
 import { contactsConnected, networkOn, type MemberNetwork } from "./google/types";
 import { PERSON_NAME_RE } from "./tableFields";
 import { sendOnce } from "./cadence/send";
@@ -199,6 +200,9 @@ const sourced = (s: State): string[] => [...new Set([...Object.keys(networkOn() 
 const breathe = () => new Promise<void>((r) => setImmediate(r));
 
 let running = false;
+let unread = 0;
+/** Members the last run couldn't read: nothing was kept for them, so another look may write to them. */
+export const monthlyUnread = () => unread;
 /**
  * This month's email to every member due one (lib/grow.ts growTick asks hourly on its mornings). Nothing unless
  * RN_INVITE_MONTHLY=1, email is on and it is one of those mornings. One member failing never stops the rest. Returns how many went.
@@ -207,12 +211,14 @@ export async function monthlyInvites(base: string, nowMs = Date.now()): Promise<
   const month = monthlyDue(nowMs);
   if (!monthlyOn() || !month || !base || !emailEnabled() || running) return 0;
   running = true;
+  unread = 0;
   let sent = 0;
   try {
     for (const id of sourced(await loadState())) {
       try {
         if (await sendOne(id, month, base, nowMs)) sent++;
       } catch (e) {
+        unread++;
         console.error("monthly invites failed for one member", e instanceof Error ? e.name : "error");
       }
       await breathe();
@@ -236,6 +242,8 @@ export async function sendOne(id: string, month: string, base: string, nowMs: nu
   };
   // A full cap is looked at again on the next look, to the end of the three mornings. Nothing is kept until it goes.
   if (!me || !free(s) || gateOf(seed, s, id, "toinvite", nowMs)) return false;
+  // Warm first: a start still working things out is a failure here (tried again), never "nobody to invite".
+  await warmCrystal(seed, s, me, nowMs);
   const plan = await planFor(seed, s, me, nowMs);
   if (!plan.list.length) return false;
   const { mail, stopUrl } = mailFor(seed, s, me, plan, base, nowMs, true);

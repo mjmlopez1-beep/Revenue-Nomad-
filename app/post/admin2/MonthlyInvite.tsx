@@ -67,6 +67,7 @@ export function ScheduledCard({ Card, Rows, counts }: { Card: CardOf; Rows: Rows
           <Rows
             items={[
               ["Members looked at", n0(plan.looked)],
+              ...(plan.unread ? [["Couldn't be read now", n0(plan.unread)] as [string, string]] : []),
               ...KINDS.map((k) => [`Would get ${k.name}`, n0(plan.members[k.key])] as [string, string]),
               ["Would meet 3 in 7 days", n0(plan.members.capped)],
               ...plan.days.map((d) => [d.day, [...KINDS.filter((k) => d[k.key]).map((k) => `${k.name} ${n0(d[k.key])}`), ...(d.capped ? [`held back ${n0(d.capped)}`] : [])].join(", ")] as [string, string]),

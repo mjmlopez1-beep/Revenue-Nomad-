@@ -588,6 +588,8 @@ run coldpasses npx tsx scripts/test-cold-passes.mts
 run coldjobs npx tsx scripts/test-cold-jobs.mts
 # Every reader of a member's Crystal Ball warms first (scripts/test-cold-readers.mts, RN_STRICT_PASSES=1): Home, the table, Crystal Ball, Companies' records, Warm paths, a company's ways in, Fractionals, peers, pipeline, Home's counts, first win, hiring now, Your network, the connector, Act now and the jobs, each on a state whose passes are not ready with no last answer on hand; a cold start with real companies never reads an empty ball. In process, made-up world.
 run coldreaders npx tsx scripts/test-cold-readers.mts
+# On a cold start no scheduled email reads "not ready yet" as "nothing for this member" (scripts/test-cold-emails.mts, RN_STRICT_PASSES=1): each warms first, a look that can't be ready marks nothing, and the next one sends.
+run coldemails npx tsx scripts/test-cold-emails.mts
 # Crystal Ball's shared passes from before while the newest state's are worked out (scripts/test-stale-passes.mts): under commits nobody waits on a pass; once commits stop every reader equals a fresh answer; a closure, a firm in review, a name taken down, an opt-out, a privacy setting, a company removed or merged never served from before; a member's own acts from the current state on the next read. In process, made-up world.
 run stalepasses npx tsx scripts/test-stale-passes.mts
 # No stretch of the thread over 200 ms in Crystal Ball's passes in steps on a world shaped like production's table (scripts/test-stretch.mts, scripts/bench-stretch.mts), under the Dockerfile's heap cap; the slow log names a long stretch by pass and step and counts the collector. In process, made-up world.

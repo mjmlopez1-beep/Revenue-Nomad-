@@ -1107,18 +1107,37 @@ async function run(opts: { now?: string; force?: boolean; origin?: string; fundi
   const nowMs = Date.parse(nowIso);
   const today = nowIso.slice(0, 10);
   const none: RadarRun = { ran: false, signals: 0, members: 0, emails: 0, slack: 0 };
-  const prev = await T.mutate((d, seedD): { at: string | null } | null => {
+  const prev = await T.mutate((d, seedD): { at: string | null; day: string | null } | null => {
     const r = radarOf(d);
     if (!opts.force && r.lastRunDay === today) return null;
     const at = r.lastRunAt;
+    const day = r.lastRunDay;
     r.lastRunAt = nowIso;
     r.lastRunDay = today;
     r.stats.runs++;
     // Each company's employee band as it changed, once a day (a crossing of 25 or 50 people, read later).
     recordHeadcount(d, seedD, nowIso);
-    return { at };
+    return { at, day };
   });
   if (!prev) return none;
+  try {
+    return await runDay(opts, prev, nowIso, nowMs, today);
+  } catch (e) {
+    // The day's passes couldn't be worked out (a start still warming up): nobody was written to, so the day is given back
+    // and the next look runs it. A member's own failure never comes here (it is caught for that member).
+    await T.mutate((d) => {
+      const r = radarOf(d);
+      if (r.lastRunAt !== nowIso) return;
+      r.lastRunAt = prev.at;
+      r.lastRunDay = prev.day;
+      r.stats.runs = Math.max(0, r.stats.runs - 1);
+    });
+    throw e;
+  }
+}
+
+async function runDay(opts: { now?: string; force?: boolean; origin?: string; funding?: FundingSource }, prev: { at: string | null }, nowIso: string, nowMs: number, today: string): Promise<RadarRun> {
+  const none: RadarRun = { ran: false, signals: 0, members: 0, emails: 0, slack: 0 };
   const sinceMs = Math.max(Date.parse(prev.at ?? "") || nowMs - DAY, nowMs - RADAR_MAX_WINDOW_DAYS * DAY);
   const [seed, s0] = await Promise.all([loadSeed(), loadState()]);
   const base = (publicBase() || opts.origin || s0.integrations?.origin || "").replace(/\/+$/, "");

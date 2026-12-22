@@ -1088,6 +1088,12 @@ export function mapCountsOf(seed: Seed, s: State, me: Member, nowMs: number): Gr
   return mapFor(seed, s, me, nowMs).counts;
 }
 
+/** The same, saying whether some connections' lines of sight were still being worked out: an email never says a count that isn't finished. */
+export function mapCountsNow(seed: Seed, s: State, me: Member, nowMs: number): { counts: GrowMap["counts"]; partial: boolean } {
+  const m = mapFor(seed, s, me, nowMs);
+  return { counts: m.counts, partial: !!m.partial };
+}
+
 /** Home's "Your map" card, beside the map's counts (owner, Dec 16, 2026: the payoff and the next move, lib/growCore.ts mapCardWords). */
 export interface MapCard {
   tab: string;
@@ -1342,7 +1348,10 @@ export async function growTick(nowMs = Date.now(), origin?: string): Promise<{ j
     // "Fractionals to invite", once a month (lib/inviteMonthly.ts, RN_INVITE_MONTHLY=1): hourly on its mornings only.
     if (!cadenceOn() && monthlyOn() && monthlyDue(nowMs) && nowMs - lastMonthlyLook >= 60 * 60_000) {
       lastMonthlyLook = nowMs;
-      out.sent += await (await import("./inviteMonthly")).monthlyInvites(base, nowMs);
+      const im = await import("./inviteMonthly");
+      out.sent += await im.monthlyInvites(base, nowMs);
+      // Someone's list couldn't be read (a start still warming up): the very next look tries again.
+      if (im.monthlyUnread()) lastMonthlyLook = 0;
     }
     // The scheduled emails, each in the member's own time zone (lib/cadence, RN_EMAIL_CADENCE=1). Every look: each member's hours are their own.
     if (cadenceOn()) out.sent += await (await import("./cadence/run")).scheduledEmails(base, nowMs);
