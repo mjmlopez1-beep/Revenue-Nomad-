@@ -692,23 +692,30 @@ function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boole
 const crystalState = (s: State): State => (isCommittedState(s) || !radarBlind ? s : servedBaseBlind(s, radarBlind) ?? s);
 /**
  * A synchronous read of a member's Crystal Ball on a served state whose passes are not ready (nothing kept, nothing safe
- * from before): never worked out at once on the thread. The member's last answer instead (or none yet), the state
- * marked so nothing is kept from it, and the passes warmed in steps in the background. A read that decides something
+ * from before): the member's last answer (a real list, never an empty one standing for "not ready"), the state marked so
+ * nothing is kept from it, and the passes warmed in steps in the background. Every reader warms first (warmCrystal), so
+ * this is a later state's read; with no answer of the member's yet it is worked out. A read that decides something
  * (an unlock from Crystal Ball, a move: `decide`) warms first and works it out.
  */
 const lastBall = new Map<string, { ids: Set<string>; rows: Map<string, RadarSentRow> }>();
 let notReadyReads = 0;
 /** For the checks: synchronous reads answered with the member's last Crystal Ball while its passes were warmed. */
 export const notReadyStats = () => ({ reads: notReadyReads });
+/** For the checks: forget every member's last answer (as after a start), so a reader that skipped its warm shows. */
+export const forgetLastBalls = (): void => lastBall.clear();
 function readyOrLast(seed: Seed, s: State, m: Member, nowMs: number): { ids: Set<string>; rows: Map<string, RadarSentRow> } | null {
   if (!isCommittedState(s) || passesReady(seed, s, nowMs)) return null;
   const memo = dayRowsMemo.get(s);
   const hit = memo?.seed === seed ? memo.by.get(`${m.id}\u0000${1}\u0000${keptDays(nowMs).join(",")}`) : undefined;
   if (hit && hit.b === crystalBucket(m.id, nowMs) && hit.token === passToken(s)) return null;
+  // Never "nothing" for "not ready yet": with no answer of the member's to give, it is worked out (a reader that skipped
+  // its warm; said in the log as a cold pass, and refused by the checks under RN_STRICT_PASSES).
+  const last = lastBall.get(m.id);
+  if (!last) return null;
   notReadyReads++;
   taintState(s);
   void warmCrystal(seed, s, m, nowMs).then(() => untaintIfKept(seed, s, nowMs), () => undefined);
-  return lastBall.get(m.id) ?? { ids: new Set(), rows: new Map() };
+  return last;
 }
 function keepBall(m: Member, ids: Set<string>, rows: Map<string, RadarSentRow>) {
   if (lastBall.size > 5000) lastBall.clear();
