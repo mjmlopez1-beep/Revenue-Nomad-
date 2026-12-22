@@ -85,7 +85,7 @@ export function closedEmail(o: { first: string; link: string; purgeAt: string })
   const html = mailShell({
     title: subject,
     preheader: lead.slice(0, 120),
-    body: [mailH(subject), mailP(`Hi ${escHtml(first)},`), mailP(escHtml(lead)), mailP(escHtml(back), "margin-bottom:24px;"), mailButton(o.link, "Bring my account back", "margin:0 0 8px"), mailSmall("If you didn't close it, open the link to bring it back, then write to support.")].join("\n"),
+    body: [mailH(subject), mailP(escHtml(lead)), mailP(escHtml(back), "margin-bottom:24px;"), mailButton(o.link, "Bring my account back", "margin:0 0 8px"), mailSmall("If you didn't close it, open the link to bring it back, then write to support.")].join("\n"),
     link: o.link,
     art: "plan",
     footer: [],

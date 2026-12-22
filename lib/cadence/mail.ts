@@ -5,7 +5,7 @@
  * comes in ready: a locked company has no name here, a person known only from a calendar or an email header is never named,
  * and there is never an address or a rate.
  */
-import { MAIL, escHtml as esc, mailButton, mailFootLink, mailH, mailLabel, mailPeople, mailShell, mailSmall, footerNote, oneLine } from "../email";
+import { MAIL, escHtml as esc, mailAsk, mailButton, mailChain, mailFootLink, mailH, mailLabel, mailShell, mailSmall, footerNote, oneLine } from "../email";
 import { fnWords } from "../growCore";
 import type { Every } from "./core";
 
@@ -143,9 +143,8 @@ export function podPickMail(o: { who: { name: string; first: string; fn: string 
   const subject = `You, ${o.who.map((x) => x.first).join(" and ")} would make a good pod`;
   const foot: Foot = { why: "You get this once a month until you join your first pod.", stopUrl: o.stopUrl };
   const cta = "Start this pod";
-  const rows = o.who.map((x) => ({ name: x.name, line: x.fn }));
-  const text = [subject, "", ...rows.map((r) => `- ${r.name}, ${r.line}`), "", o.line, "", `${cta}: ${oneLine(o.url)}`, "", ...footText(foot)].join("\n");
-  const body = [mailLabel("Pods"), mailH(esc(subject)), mailPeople(rows, "margin:0 0 8px"), mailSmall(esc(o.line), "margin:0 0 20px;"), mailButton(o.url, cta, "margin:0")].join("\n");
+  const text = [subject, "", ...o.who.map((x) => `- ${x.name}, ${x.fn}`), "", o.line, "", `${cta}: ${oneLine(o.url)}`, "", ...footText(foot)].join("\n");
+  const body = mailAsk({ top: mailChain([{ name: "You", you: true }, ...o.who.map((x) => ({ name: x.name, line: x.fn }))]), head: subject, line: o.line, href: o.url, button: cta });
   const html = mailShell({ title: subject, preheader: o.line, body, link: o.url, art: "letter", footer: footHtml(foot) });
   return { subject, text, html };
 }

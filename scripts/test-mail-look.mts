@@ -2,7 +2,8 @@
  * The look of every email Merlin sends (scripts/mail-gallery.mts, made-up people and companies). For each: it stays
  * under Gmail's cut, has one lime button, a text part that says the same, a preview line that adds to the subject, no
  * banned words, its way to stop where it was, words that read in light and dark, nothing that needs a picture, and
- * tables only. For someone who isn't a member yet, the button is on a phone's first screen. Sends nothing.
+ * tables only. 35 words at most (60 for a list), one line under
+ * the headline, and the button on a phone's first screen. Sends nothing.
  *   npx tsx scripts/test-mail-look.mts
  */
 import { execSync } from "node:child_process";
@@ -109,6 +110,8 @@ const all = await mailGallery();
 check("every email is in the gallery, each once", all.length >= 55 && new Set(all.map((m) => m.key)).size === all.length, all.length);
 // Crystal Ball and the weekly email are laid out by lib/radar/format.ts and renderDigest: their own suites (radar, digest) read their words.
 const OWN = new Set(["crystal", "weekly"]);
+/** Emails that list things: a longer word budget. */
+const LISTS = new Set(["alert", "alerts", "workflow", "call-ready", "engaged", "sched-crystal", "sched-crystal-free", "sched-weekly", "sched-invites"]);
 for (const m of all) {
   const { subject, text, html } = m.mail;
   const k = m.key;
@@ -136,6 +139,14 @@ for (const m of all) {
   const unsaid = paras.filter((x) => !flat.includes(x.toLowerCase()));
   check(`${k}: the text part says the same words`, OWN.has(k) || !unsaid.length, unsaid);
   if (!m.fixed && !OWN.has(k)) {
+    // The owner's budget (Dec 22, 2026): an easy read. What a member wrote themselves doesn't count.
+    const sheet = html.slice(html.indexOf('class="cb-sheet"'), html.indexOf('<p class="cb-muted" style="margin:0 0 4px;')).replace(/<td class="cb-callout cb-quote"[\s\S]*?<\/td>/g, " ");
+    const n = plain(sheet.replace(/^[^>]*>/, "")).split(" ").filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+    const list = LISTS.has(k);
+    check(`${k}: ${list ? 60 : 35} words at most in the sheet`, n <= (list ? 60 : 35), n);
+    const line = [...sheet.matchAll(/<p class="cb-body"[^>]*>([\s\S]*?)<\/p>/g)].map((x) => plain(x[1]));
+    check(`${k}: one line of 12 words at most under the headline`, line.length <= 1 && line.every((x) => x.split(" ").length <= 12), line);
+    check(`${k}: nobody is greeted by name in the sheet, the person or the fact leads`, !/\bHi [A-Z]/.test(plain(sheet)));
     const sent = plain(html.slice(html.indexOf("cb-sheet-pad"))).split(/(?<=[.?!])\s+/).map((x) => x.toLowerCase()).filter((x) => x.split(" ").length > 3);
     check(`${k}: no sentence said twice`, new Set(sent).size === sent.length, sent.filter((x, i) => sent.indexOf(x) !== i));
   }
@@ -156,7 +167,17 @@ for (const m of all) {
 /* ---- the owner's fixed words ---- */
 const by = (k: string) => all.find((m) => m.key === k)!.mail;
 check("a member's invite: the button is Accept Dana's invite", ["invite", "invite-bare", "remind", "connect"].every((k) => plain(by(k).html).includes("Accept Dana's invite")));
-check("the invite, its reminder and You already know each other tell the story", ["invite", "remind", "known"].every((k) => /cold pitch/i.test(by(k).html) && /warm path/i.test(by(k).html)));
+/* ---- someone who isn't a member yet: what they care about, never features ---- */
+const NEW = ["invite", "invite-bare", "remind", "connect", "claim", "claim-peers", "claim-looked", "claim-control", "refer"];
+for (const k of NEW) {
+  const m = by(k);
+  check(`${k}: never free, credits, features or a promise of clients`, !/\b(free|credits?|unlock|trial|plan)\b/i.test(plain(m.html) + m.subject) && !/\b(will|get|win|land)\b[^.]*\bclients?\b/i.test(plain(m.html)) && !/compan(y|ies)[^.]*\b(search|find|looking for) you/i.test(plain(m.html)));
+}
+{
+  const C = await import("../lib/claimMail.ts");
+  check("a claim email's count is its headline, and a count is never said without one", /^6 companies are hiring a fractional sales leader now$/.test(C.claimWords("Halden", { k: "demand", n: 6, fn: "sales" }).head) && !/\d/.test(Object.values(C.claimWords("Halden", { k: "control" })).join(" ")));
+  check("the minimums: 3 companies, 2 fractionals, 5 who looked", C.CLAIM_MIN.demand === 3 && C.CLAIM_MIN.peers === 2 && C.CLAIM_MIN.looked === 5);
+}
 
 /* ---- the parts ---- */
 check("every face and tile colour reads with its letters", MAIL_FACES.every((c) => ratio(c, MAIL.pine) >= 11) && MAIL_TILES.every((c) => ratio(c, "#FFFFFF") >= 5), MAIL_TILES.map((c) => ratio(c, "#FFFFFF")));
@@ -171,11 +192,11 @@ check("no logo: an email's picture gets nothing (its letters show), the app's st
 const chain = art.mailChain([{ name: "You", you: true }, { name: "Dana Whit", line: "Fractional CMO" }, { name: "Rhea Stone", line: "CEO" }]);
 check("the chain reads You, the person, the decision maker, and draws nothing with one", plain(chain) === "You DW RS You Dana Whit Fractional CMO Rhea Stone CEO" && art.mailChain([{ name: "You", you: true }]) === "", plain(chain));
 
-/* ---- on a phone: someone who isn't a member yet sees the button without scrolling (390 by 700) ---- */
+/* ---- on a phone: every email with an action shows its button without scrolling (390 by 700) ---- */
 const { connectEmail } = await import("../lib/growMail.ts");
 const longNote = `Hi Sam,\n\n${"I keep meeting companies that need finance help and I would like to send them your way. ".repeat(6).trim()}\n\nDana`;
 const first: [string, string][] = [
-  ...["invite", "invite-bare", "remind", "connect", "claim", "refer"].map((k): [string, string] => [k, by(k).html]),
+  ...all.filter((m) => !m.noButton && !OWN.has(m.key)).map((m): [string, string] => [m.key, m.mail.html]),
   ["connect, a long note", connectEmail({ inviter: "Dana Whit", note: longNote, reason: null, link: "https://merlin.example.com/i/x", stopUrl: "https://merlin.example.com/s" }).html],
 ];
 const req = createRequire(import.meta.url);

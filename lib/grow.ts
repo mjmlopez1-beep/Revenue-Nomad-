@@ -162,7 +162,8 @@ export interface GrowNote {
   canSend: boolean;
   /** Why Send isn't offered, when it isn't. */
   why: string | null;
-  mail: { from: string; subject: string; head: string; lead: string; reason: string | null; foot: string };
+  /** The email as it goes: who from, the subject (its headline too), the member's title by their face, the one line under it. */
+  mail: { from: string; subject: string; title: string | null; line: string | null };
   /** The note to copy when the member sends it themselves (their own link goes after it). */
   note: string;
   link: string;
@@ -203,7 +204,7 @@ function noteOf(seed: Seed, s: State, me: Member, target: Target, nowMs: number)
     name: target.name,
     canSend: !!target.email && emailEnabled() && !why,
     why: !target.email ? null : why ?? (emailEnabled() ? null : "Merlin can't send email right now. Copy the note and link, or open your email."),
-    mail: { from: w.from, subject: w.subject, head: w.head, lead: w.lead, reason: w.reason, foot: w.foot },
+    mail: { from: w.from, subject: w.subject, title: w.title || null, line: w.line },
     note,
     link: target.path,
   };
@@ -959,7 +960,7 @@ async function tellKnown(to: string, about: string, reason: string, base: string
   const { emailLinker, NOTIFICATIONS_PATH } = await import("./emailIn");
   const link = emailLinker(seed, s, to, base, nowMs);
   const pub = encodeURIComponent(T.pubId(about));
-  const mail = knownEmail({ name, title: ownTitle(prof) || null, justJoined: !!joinedAt && nowMs - Date.parse(joinedAt) < 30 * DAY, reason, hiUrl: link(`/?p=network&hi=${pub}`), seatsUrl: link(`/?p=network&seats=${pub}`), settingsUrl: link(NOTIFICATIONS_PATH) });
+  const mail = knownEmail({ name, title: ownTitle(prof) || null, justJoined: !!joinedAt && nowMs - Date.parse(joinedAt) < 30 * DAY, reason, hiUrl: link(`/?p=network&hi=${pub}`), settingsUrl: link(NOTIFICATIONS_PATH) });
   await sendCapped(to, "known", mail, {}, nowMs);
 }
 

@@ -38,11 +38,10 @@ export function proposalEmail(o: { signer: string; member: string; memberTitle: 
   const body = [
     mailH(`${escHtml(member)} sent you a proposal`),
     mailPerson({ name: member, line: oneLine(o.memberTitle).slice(0, 80) }),
-    mailP(`Hi ${escHtml(first(o.signer))},`),
     mailP(escHtml(lead)),
     note ? mailCallout(escHtml(note), "page") : "",
-    mailP(escHtml(how), "margin-bottom:24px;"),
-    mailButton(o.link, "Review and sign", "margin:0 0 24px"),
+    mailButton(o.link, "Review and sign", "margin:8px 0 20px"),
+    mailP(escHtml(how)),
     small("If the button doesn&#39;t work, paste this link into your browser."),
     linkLine(o.link),
     small(escHtml(until)),
@@ -108,11 +107,10 @@ export function signedEmail(o: {
   ].join("\n");
   const body = [
     mailH(o.to === "member" ? "It&#39;s signed" : "Your signed copy"),
-    mailP(`Hi ${escHtml(first(o.name))},`),
     mailP(escHtml(lead)),
     chose ? mailCallout(escHtml(chose), "page") : "",
-    mailP(escHtml(keep), "margin-bottom:24px;"),
-    o.sealed ? mailButton(o.sealed.pdf, "Download the signed PDF", "margin:0 0 16px") : mailButton(o.copy, "Open the signed copy", "margin:0 0 24px"),
+    o.sealed ? mailButton(o.sealed.pdf, "Download the signed PDF", "margin:8px 0 20px") : mailButton(o.copy, "Open the signed copy", "margin:8px 0 20px"),
+    mailP(escHtml(keep)),
     small(o.sealed ? "The signed copy&#39;s page, with who signed and when:" : "If the button doesn&#39;t work, paste this link into your browser."),
     linkLine(o.copy),
     o.sealed ? small(`Sealed PDF fingerprint (SHA-256): <span style="font-family:${MAIL.font};word-break:break-all">${escHtml(o.sealed.sha256)}</span>`) : "",
@@ -140,7 +138,6 @@ export function countersignEmail(o: { to: "member" | "signer"; name: string; mem
   const text = [`Hi ${first(o.name)},`, "", lead, ...(chose ? ["", chose] : []), "", o.link, "", ...f.text].join("\n");
   const body = [
     mailH(o.to === "member" ? `${escHtml(signerFirst)} signed. Countersign to finish.` : "You signed"),
-    mailP(`Hi ${escHtml(first(o.name))},`),
     mailP(escHtml(lead)),
     chose ? mailCallout(escHtml(chose), "page") : "",
     mailButton(o.link, o.to === "member" ? "Countersign" : "See what you signed", "margin:8px 0 24px"),
@@ -161,7 +158,6 @@ export function questionEmail(o: { member: string; signer: string; title: string
   const text = [`Hi ${first(o.member)},`, "", lead, "", q, "", `The proposal in Merlin: ${o.link}`, "", ...f.text].join("\n");
   const body = [
     mailH(`${escHtml(signer)} asked a question`),
-    mailP(`Hi ${escHtml(first(o.member))},`),
     mailP(escHtml(lead)),
     mailPerson({ name: signer }, "margin:0 0 4px"),
     mailCallout(escHtml(q).replace(/\n/g, "<br>"), "page"),
@@ -187,7 +183,6 @@ export function handoffEmail(o: { to: "signer" | "member"; name: string; from: s
   const text = [`Hi ${first(o.name)},`, "", lead, ...(note ? ["", `${from}'s note: ${note}`] : []), "", o.link, ...(o.to === "signer" ? ["", until] : []), "", ...f.text].join("\n");
   const body = [
     mailH(o.to === "signer" ? `${escHtml(from)} passed you a proposal to sign` : "It was passed on"),
-    mailP(`Hi ${escHtml(first(o.name))},`),
     mailP(escHtml(lead)),
     note ? mailCallout(`${escHtml(from)}&#39;s note: ${escHtml(note)}`, "page") : "",
     mailButton(o.link, o.to === "signer" ? "Review and sign" : "Open the proposal", "margin:8px 0 24px"),
@@ -207,7 +202,6 @@ export function declinedEmail(o: { member: string; signer: string; title: string
   const text = [`Hi ${first(o.member)},`, "", lead, ...(reason ? ["", `Their reason: ${reason}`] : []), "", next, "", o.app, "", ...f.text].join("\n");
   const body = [
     mailH(escHtml(lead)),
-    mailP(`Hi ${escHtml(first(o.member))},`),
     reason ? mailCallout(`Their reason: ${escHtml(reason)}`, "page") : "",
     mailP(escHtml(next), "margin-bottom:24px;"),
     mailButton(o.app, "Open Proposals", "margin:0 0 8px"),

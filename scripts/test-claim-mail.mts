@@ -173,8 +173,12 @@ console.log("\n1. The template");
   const m = M.claimSeatEmail({ name: "Jordan Avery", company: "Acme Robotics", title: "Fractional VP Sales", start: "2025-01", end: null, current: true, link: `${BASE}/claim/abcdefghijklmnopqrstuv?cm=0123456789abcdef`, stopUrl: `${BASE}/api/claim-mail/stop?i=0123456789abcdef` });
   eq("subject: Claim your {company} seat", m.subject, "Claim your Acme Robotics seat");
   eq("sent as Merlin", m.fromName, "Merlin");
-  check("the fact: Merlin's record shows them as the seat at the company, with its dates", m.text.includes("Merlin's record shows you as Fractional VP Sales at Acme Robotics, Jan 2025 to now."), m.text);
-  check("what claiming gives: the seat as theirs, everything on it free, credits for what they add", /seat shows as yours/.test(m.text) && /everything on it, free/.test(m.text) && /earn credits for what you add/.test(m.text), m.text);
+  check("their seat on Merlin's record leads, with its dates", m.text.includes("Fractional VP Sales at Acme Robotics, Jan 2025 to now") && m.text.includes("Merlin's record shows you in this seat."), m.text);
+  check("no count to say: the seat is there, make sure it's right", m.text.startsWith("Your Acme Robotics seat is on Merlin\n") && m.text.includes("Claim your seat and make sure it's right."), m.text);
+  check("never free, credits or features", !/\b(free|credits?|unlock)\b/i.test(m.subject + m.text), m.text);
+  const of = (hook: Parameters<typeof M.claimWords>[1]) => M.claimWords("Acme Robotics", hook);
+  eq("companies hiring for their function lead", of({ k: "demand", n: 6, fn: "sales" }), { subject: "6 companies are hiring a fractional sales leader", head: "6 companies are hiring a fractional sales leader now", line: "Claim your Acme Robotics seat and see the roles." });
+  check("each subject is 50 characters or so, each line 12 words at most", ([{ k: "demand", n: 6, fn: "sales" }, { k: "peers", n: 3 }, { k: "looked", n: 7 }, { k: "control" }] as const).every((h) => of(h).subject.length <= 52 && of(h).line.split(" ").length <= 12));
   check("one button, Claim your seat, to the personal claim link", (m.html.match(/>Claim your seat</g) ?? []).length === 1 && m.html.includes(`href="${BASE}/claim/abcdefghijklmnopqrstuv?cm=0123456789abcdef"`) && m.text.includes(`Claim your seat: ${BASE}/claim/`), m.html.length);
   check("never the site's join words", !/Find your way in/.test(m.text + m.html));
   check("the stop link, in the text and the HTML", m.text.includes(`Don't email me again: ${BASE}/api/claim-mail/stop?i=`) && m.html.includes(`${BASE}/api/claim-mail/stop?i=0123456789abcdef`));
@@ -184,9 +188,44 @@ console.log("\n1. The template");
   check("no AI or tool words, never where the record came from", !/\b(AI|Claude|ChatGPT|GPT|LinkedIn|scrap\w*|bot|algorithm)\b/i.test(words + m.html), words);
   check("no line opens with a bare It or This", !words.split("\n").some((l) => /^(It|This)\b/.test(l.replace(/^- /, ""))));
   const ended = M.claimSeatEmail({ name: "Bea Marsh", company: "Bolt Freight", title: null, fn: "Marketing", start: "2023-03", end: "2024-11", current: false, link: "x", stopUrl: "y" });
-  check("an ended seat reads start to end, a missing title reads from the function", ended.text.includes("Fractional Marketing lead at Bolt Freight, Mar 2023 to Nov 2024."), ended.text);
+  check("an ended seat reads start to end, a missing title reads from the function", ended.text.includes("Fractional Marketing lead at Bolt Freight, Mar 2023 to Nov 2024"), ended.text);
   eq("dates: years and months", [M.spanWords({ start: "2022", end: "2024", current: false }), M.spanWords({ start: null, end: null, current: true }), M.spanWords({ start: "2021-07", end: "Ongoing", current: false })], ["2022 to 2024", "", "from Jul 2021"]);
   eq("the daily cap and the default", [M.CLAIM_DAILY_MAX, M.CLAIM_DEFAULT_N], [50, 25]);
+}
+
+/* ---------- 1b. What leads: real counts, in the owner's order ---------- */
+console.log("\n1b. What leads the email");
+{
+  const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
+  type Opt = { roles?: number; roleKind?: Record<string, string>; own?: boolean; peers?: string[]; hide?: string; looked?: number; days?: number };
+  const lead = (o: Opt) => {
+    const sd = structuredClone(seed0);
+    const st = structuredClone(s0);
+    const at = "OK1";
+    const role = (n: number, companyId: string) => sd.engagements.push({ id: `e_open_${n}`, companyId, source: "Demand scan", fields: { source: "Demand scan", role: "Fractional VP Sales", function: "Sales", type: "Fractional", status: "Open role", start: "2026-12", ...(o.roleKind ?? {}) } } as never);
+    for (let i = 0; i < (o.roles ?? 0); i++) role(i, coId(FILLER[i]));
+    if (o.own) role(99, coId(byId(at)));
+    (o.peers ?? []).forEach((m, i) => {
+      sd.engagements.push({ id: `e_peer_${i}`, companyId: coId(byId(at)), source: "Seat scan", fields: { source: "Seat scan", role: "Fractional CFO", function: "Finance", type: "Fractional", status: "Ended", start: "2023-01", end: "2024-01" } } as never);
+      st.values[`e_peer_${i}.operator`] = { value: sd.members.find((x) => x.id === m)!.name, by: m, memberId: m, at: iso(-9), status: "live" } as never;
+    });
+    if (o.hide) st.profiles[o.hide] = { ...(st.profiles[o.hide] ?? {}), nameHidden: true } as never;
+    for (let i = 0; i < (o.looked ?? 0); i++) {
+      sd.members.push({ id: `m_look${i}`, name: `Robin Marlow${String.fromCharCode(65 + i)}`, email: `robin${i}-cm@example.com`, title: "Fractional CFO", token: `tok-look-${i}` } as never);
+      (st.lockedViews ??= []).push({ memberId: `m_look${i}`, companyId: coId(byId(at)), day: iso(-(o.days ?? 3)).slice(0, 10) });
+    }
+    return C.claimPlan(sd, st, NOW).list.find((c) => c.key === keyOf(at))!.hook;
+  };
+  eq("nothing to count: make sure it's right", lead({}), { k: "control" });
+  eq("3 companies hiring a fractional sales leader now: that leads", lead({ roles: 3 }), { k: "demand", n: 3, fn: "sales" });
+  eq("2 are too few to say", lead({ roles: 2 }), { k: "control" });
+  eq("their own company is never one of them", lead({ roles: 3, own: true }), { k: "demand", n: 3, fn: "sales" });
+  eq("a role in another function doesn't count", lead({ roles: 4, roleKind: { function: "Finance", role: "Fractional CFO" } }), { k: "control" });
+  eq("2 members who held a seat there: next", lead({ peers: ["m_blake", "m_sal"] }), { k: "peers", n: 2 });
+  eq("  a member who keeps out of view is never counted", lead({ peers: ["m_blake", "m_sal"], hide: "m_sal" }), { k: "control" });
+  eq("5 members who opened the company's page in 30 days: next", lead({ looked: 5 }), { k: "looked", n: 5 });
+  eq("  4 are too few, and older looks don't count", [lead({ looked: 4 }), lead({ looked: 6, days: 40 })], [{ k: "control" }, { k: "control" }]);
+  eq("companies hiring lead over both", lead({ roles: 3, peers: ["m_blake", "m_sal"], looked: 6 }).k, "demand");
 }
 
 /* ---------- 2. Who is left out ---------- */
@@ -266,7 +305,7 @@ let first: Awaited<ReturnType<typeof C.claimPreview>>;
   check("from Merlin, with one-click unsubscribe", mails.every((m) => m.from === '"Merlin" <post@example.com>' && /^<https:\/\/post\.example\.com\/api\/claim-mail\/stop\?i=/.test(m.headers?.["List-Unsubscribe"] ?? "") && m.headers?.["List-Unsubscribe-Post"] === "List-Unsubscribe=One-Click"), mails[0]?.headers);
   check("one email per person, to their own address", new Set(mails.map((m) => m.to)).size === 50);
   const okMail = mails.find((m) => m.to === byId("OK1").email);
-  check("Avery's email names their seat", okMail?.subject === "Claim your Alder Robotics seat" && okMail.text.includes("Fractional VP Sales at Alder Robotics, Jan 2025 to now."), okMail?.subject);
+  check("Avery's email names their seat", okMail?.subject === "Claim your Alder Robotics seat" && okMail.text.includes("Fractional VP Sales at Alder Robotics, Jan 2025 to now"), okMail?.subject);
   const again = await C.claimSend(big.items.map((x) => x.key), BASE, { nowMs: NOW });
   check("a second tap sends nobody twice", again.sent === 0 && mails.length === 50 && again.skipped["emailed in the last 90 days"] === 50, again);
   const p2 = await C.claimPreview(25, BASE, NOW);

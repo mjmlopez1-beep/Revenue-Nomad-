@@ -492,21 +492,20 @@ export interface ReadyItem {
 
 /** The email to the member: what is ready, each with its link, the follow-up email's and the outline's text. Pure. */
 export async function renderReadyEmail(o: { name: string; line: string; lines: (ReadyItem & { url: string })[]; company: string; flow: string; alertsUrl: string; appUrl: string }): Promise<{ subject: string; text: string; html: string }> {
-  const { mailShell, mailP, mailH, mailLabel, mailSmall, mailButton, mailCallout, escHtml, mailFootLink } = await import("../email");
+  const { mailShell, mailP, mailH, mailLabel, mailSmall, mailButton, escHtml, mailFootLink, MAIL } = await import("../email");
   const first = String(o.name ?? "").trim().split(/\s+/)[0] || "there";
-  const parts: string[] = [mailLabel("Drafts ready"), mailH(escHtml(o.line)), mailP(`Hi ${escHtml(first)}, your call with ${escHtml(o.company)} ended and Merlin built what you set it to. These are drafts for you. Nothing was sent to anyone.`)];
+  // What is ready, each a link, and one button to the first. The drafts themselves are in the text part and in Merlin.
+  const rest = o.lines.slice(1).map((l) => `<a href="${escHtml(l.url)}" class="cb-ink" style="color:${MAIL.ink};font-weight:700;text-decoration:underline">${l.kind === "claude" ? "Open in Claude" : escHtml(l.label)}</a>`);
+  const parts: string[] = [mailLabel("Drafts ready"), mailH(escHtml(o.line)), mailP("Nothing was sent to anyone.")];
   const text: string[] = [o.line, "", `Hi ${first}, your call with ${o.company} ended and Merlin built what you set it to. These are drafts for you. Nothing was sent to anyone.`, ""];
-  for (const [i, l] of o.lines.entries()) {
-    if (l.text) {
-      parts.push(mailSmall(escHtml(l.label)), mailCallout(escHtml(l.text).replace(/\n/g, "<br>"), "page"));
-      text.push(`${l.label}:`, l.text, "");
-    }
-    parts.push(mailButton(l.url, l.kind === "claude" ? "Open in Claude" : `Open the ${l.label.toLowerCase()}`, "margin:0 0 20px", i ? "outline" : "pine"));
+  for (const l of o.lines) {
+    if (l.text) text.push(`${l.label}:`, l.text, "");
     text.push(`${l.kind === "claude" ? "Open in Claude" : `Open the ${l.label.toLowerCase()}`}: ${l.url}`, "");
   }
-  parts.push(mailSmall(`From your workflow: ${escHtml(o.flow)}. The transcript was read for this and not kept.`));
-  text.push(`From your workflow: ${o.flow}. The transcript was read for this and not kept.`, "", `Change your workflows: ${o.alertsUrl}`);
-  const html = mailShell({ title: o.line, preheader: `${o.lines.map((l) => l.label).join(", ")}. Nothing was sent.`, body: parts.join(""), footer: [mailFootLink(o.alertsUrl, "Change your workflows"), mailFootLink(o.appUrl, "Merlin")], link: o.appUrl, art: "proposal" });
+  if (o.lines[0]) parts.push(mailButton(o.lines[0].url, o.lines[0].kind === "claude" ? "Open in Claude" : `Open the ${o.lines[0].label.toLowerCase()}`, "margin:8px 0 16px"));
+  if (rest.length) parts.push(mailSmall(`Also ready: ${rest.join(", ")}`, "margin:0;"));
+  text.push(`From your workflow: ${o.flow}. The transcript was read for this and not kept.`, "", `Change your workflows: ${o.alertsUrl}`, `Merlin: ${o.appUrl}`);
+  const html = mailShell({ title: o.line, preheader: `${o.lines.map((l) => l.label).join(", ")}. Nothing was sent.`, body: parts.join(""), footer: [`From your workflow: ${escHtml(o.flow)}. The transcript was read for this and not kept.`, mailFootLink(o.alertsUrl, "Change your workflows"), mailFootLink(o.appUrl, "Merlin")], link: o.appUrl, art: "proposal" });
   return { subject: o.line, text: text.join("\n"), html };
 }
 

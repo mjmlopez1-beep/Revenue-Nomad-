@@ -400,10 +400,8 @@ export function FavorCard({ note, sent }: { note: GrowNote; sent?: string | null
         <b>From</b> {m.from}
       </p>
       <p className="jri-favor-subj">{m.subject}</p>
-      <p className="jri-favor-head">{m.head}</p>
-      <p>{m.lead}</p>
-      {m.reason && <p className="jri-favor-why">{m.reason}</p>}
-      <p className="jri-favor-foot">{m.foot}</p>
+      {m.title && <p className="jri-favor-foot">{m.title}</p>}
+      {m.line && <p className="jri-favor-why">{m.line}</p>}
       {sent && (
         <p className="jri-favor-sent" role="status">
           <Ic n="check" />
