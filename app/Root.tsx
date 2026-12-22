@@ -503,8 +503,8 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
   // Signed in by that email's one-time link, the member goes straight to it, skipping onboarding for this visit.
   const [toMessage] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("p") === "messages");
   const [toRadar] = useState(() => typeof window !== "undefined" && !!sigDayOf(new URLSearchParams(window.location.search).get("sig")));
-  // Just activated a fractional profile (app/claim/Claim.tsx): their record and first conversation, skipping onboarding for this visit.
-  const [toWelcome] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("welcome") === "1" && new URLSearchParams(window.location.search).get("p") === "fractionals");
+  // Just claimed a seat or activated a fractional profile (app/claim/Claim.tsx): what the email promised, skipping onboarding for this visit.
+  const [toWelcome] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("welcome") === "1");
   // A link to Settings / Notifications (an email's unsubscribe page: "Open Notifications"). Signed out, Sign in opens with a note,
   // and the emailed sign-in link comes back to this address (landing/SignIn.tsx sends it as `to`).
   const [toEmails] = useState(() => {
@@ -941,6 +941,14 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
           skipped.current = true;
         }
       } catch {}
+    }
+    // An invite or a lead brought them (Me.arrive): the first screen is what the email promised, unless set-up or the link chose a place.
+    // A load of its own: each page reads its address once, as the app opens.
+    const to = viewRef.current?.me?.arrive;
+    if (to && !PLACE_KEYS.some((k) => new URLSearchParams(window.location.search).has(k))) {
+      // The view stays as it is until the page goes.
+      window.location.assign(to.href);
+      return;
     }
     if (Date.now() - lastLoad.current > 1500) sync();
   }, [sync]);

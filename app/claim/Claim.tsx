@@ -24,11 +24,13 @@ import { useEffect, useId, useRef, useState } from "react";
 import "./claim.css";
 import { Brand, IconCheck, fmtMonth, post, errorText } from "../ui/shared";
 import type { ClaimPage } from "@/lib/table";
+import type { InviteFace } from "@/lib/grow";
+import { initials } from "@/lib/initials";
 import { REFERRAL_BONUS } from "@/lib/tableFields";
 import { foundLine, seatLine } from "./seatLine";
 import { withCommas } from "@/lib/withCommas";
 
-type Done = { title: string; text: string; seats?: boolean; messages?: boolean };
+type Done = { title: string; text: string; seats?: boolean; messages?: boolean; /** Where the claim email's fact leads, once the seat is theirs. */ go?: { href: string; label: string } };
 /** A claim's answer from the server: claimed now, or waiting for an admin (the name on the seat isn't theirs). */
 type ClaimAnswer = { message?: string; claimed?: boolean; waiting?: boolean };
 const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
@@ -58,12 +60,31 @@ function settled(r: ClaimAnswer, fresh: ClaimPage | null): Done {
   // Through an invite: the conversation with whoever sent the link is open (lib/table.ts connectedNote).
   const messages = /conversation is open in Messages/.test(r.message ?? "");
   const text = after(after(r.message ?? "", "It's yours."), "This seat is yours already.") || "It's on Your seats, where you can fill in what's missing. Each answer earns a credit.";
+  const p = fresh?.status === "yours" && !messages ? fresh.promise : undefined;
+  if (p) return { title: "Your seat is claimed", text: p.k === "control" ? text : `${p.head}.`, go: { href: p.go, label: p.button } };
   return { title: "It's yours", text, seats: fresh?.status === "yours" && !messages, messages };
+}
+
+/** Who the invite email was from, as the email showed them (RN_LANDING). */
+function From({ who }: { who: InviteFace }) {
+  return (
+    <div className="cl-inviter-top" data-invite-face>
+      <span className="cl-av" aria-hidden>
+        {initials(who.name)}
+      </span>
+      <span>
+        <span className="cl-inviter-n">{who.name}</span>
+        {who.title && <span className="cl-inviter-t">{who.title}</span>}
+      </span>
+    </div>
+  );
 }
 
 
 /** Where the app opens after activating: their record in Fractionals, with the first inviter's conversation. */
-function afterActivate(r: { record?: string | null; conversationId?: string | null }) {
+function afterActivate(r: { record?: string | null; conversationId?: string | null }, go?: string) {
+  // From the claim email: where its fact leads.
+  if (go) return void (window.location.href = go);
   const q = new URLSearchParams({ p: "fractionals", welcome: "1" });
   if (r.record) q.set("fr", r.record);
   if (r.conversationId) q.set("m", r.conversationId);
@@ -88,12 +109,16 @@ function Activate({
   token,
   info,
   refCode,
+  mailKey,
+  invite,
   onInfo,
   onDone,
 }: {
   token: string;
   info: ClaimPage;
   refCode: string | null;
+  mailKey: string | null;
+  invite: InviteFace | null;
   onInfo: () => Promise<void>;
   onDone: (d: Done) => void;
 }) {
@@ -120,7 +145,7 @@ function Activate({
     if (needName && !NAME_RE.test(name.trim().replace(/\s+/g, " "))) return setError("Add your first and last name, like Jane Smith.");
     setBusy("activate");
     setError(null);
-    const r = await names<ActivateAnswer>({ op: "activate", t: token, ref: refCode ?? undefined, skip: [...skip], show, ...(signedIn ? {} : { email: em }), ...(needName ? { name: name.trim() } : {}) });
+    const r = await names<ActivateAnswer>({ op: "activate", t: token, ref: refCode ?? undefined, cm: mailKey ?? undefined, skip: [...skip], show, ...(signedIn ? {} : { email: em }), ...(needName ? { name: name.trim() } : {}) });
     setBusy(null);
     if (r.needName) {
       setNeedName(true);
@@ -128,7 +153,7 @@ function Activate({
     }
     if (r.error) return setError(r.error);
     if (r.sent) return setSent(true);
-    if (r.activated) return afterActivate(r);
+    if (r.activated) return afterActivate(r, info.promise?.go);
     onDone({ title: "You're in", text: r.message ?? "" });
   };
   const notMine = async (seat: string) => {
@@ -160,8 +185,9 @@ function Activate({
     );
   return (
     <>
-      {line && <p className="cl-from">{line}</p>}
-      <h1 className="cl-h">Activate your fractional profile</h1>
+      {line && !invite && !info.promise && <p className="cl-from">{line}</p>}
+      <h1 className="cl-h">{invite?.head ?? info.promise?.head ?? "Activate your fractional profile"}</h1>
+      {info.promise && !invite && <p className="cl-p">{info.promise.line}</p>}
       {p.inviter && (
         <div className="cl-inviter">
           <div className="cl-inviter-top">
@@ -266,7 +292,7 @@ function Activate({
   );
 }
 
-export function ClaimView({ token, initial, refCode, support, starter }: { token: string; initial: ClaimPage | null; refCode: string | null; support: string | null; starter: number }) {
+export function ClaimView({ token, initial, refCode, mailKey = null, invite = null, support, starter }: { token: string; initial: ClaimPage | null; refCode: string | null; /** The claim email's key (?cm=), while its fact shows. */ mailKey?: string | null; invite?: InviteFace | null; support: string | null; starter: number }) {
   const [info, setInfo] = useState<ClaimPage | null>(initial);
   const [done, setDone] = useState<Done | null>(null);
   // A seat on file under a member who has never signed in: the page opens on signing in (they are a member already).
@@ -279,7 +305,7 @@ export function ClaimView({ token, initial, refCode, support, starter }: { token
   const [code, setCode] = useState("");
   const id = useId();
   const head = useRef<HTMLHeadingElement>(null);
-  const q = `t=${encodeURIComponent(token)}${refCode ? `&ref=${encodeURIComponent(refCode)}` : ""}`;
+  const q = `t=${encodeURIComponent(token)}${refCode ? `&ref=${encodeURIComponent(refCode)}` : ""}${mailKey ? `&cm=${encodeURIComponent(mailKey)}` : ""}`;
 
   const fetchInfo = async (): Promise<ClaimPage | null> => {
     try {
@@ -361,7 +387,7 @@ export function ClaimView({ token, initial, refCode, support, starter }: { token
         const r = await names<ActivateAnswer>({ op: "activate", t: token, ref: refCode ?? undefined, skip, show: ticks.searchParams.get("show") !== "0" });
         setBusy(null);
         if (r.error) return setError(r.error);
-        if (r.activated) return afterActivate(r);
+        if (r.activated) return afterActivate(r, fresh.promise?.go);
         return setDone({ title: "You're in", text: r.message ?? "" });
       }
       if (go && (fresh?.status === "open" || (refCode && fresh?.status === "yours"))) await claim();
@@ -379,7 +405,7 @@ export function ClaimView({ token, initial, refCode, support, starter }: { token
     if (!NAME_RE.test(nm)) return setError("Add your first and last name, like Jane Smith.");
     setBusy("join");
     setError(null);
-    const r = await names<ClaimAnswer & { sent?: boolean }>({ op: "join", t: token, email: em, name: nm, ref: refCode ?? undefined });
+    const r = await names<ClaimAnswer & { sent?: boolean }>({ op: "join", t: token, email: em, name: nm, ref: refCode ?? undefined, cm: mailKey ?? undefined });
     setBusy(null);
     if (r.error) {
       setError(r.error);
@@ -420,7 +446,7 @@ export function ClaimView({ token, initial, refCode, support, starter }: { token
     if (!EMAIL_RE.test(em)) return setError(em ? "That doesn't look like an email address. Check it for a typo." : "Type your email first.");
     setBusy("email");
     setError(null);
-    const r = await names({ op: "email", t: token, email: em, ref: refCode ?? undefined });
+    const r = await names({ op: "email", t: token, email: em, ref: refCode ?? undefined, cm: mailKey ?? undefined });
     setBusy(null);
     if (r.error) return setError(r.error);
     setMode("sent");
@@ -475,8 +501,8 @@ export function ClaimView({ token, initial, refCode, support, starter }: { token
           {done.title}
         </h1>
         <p className="cl-p">{done.text}</p>
-        <a className="btn btn-pine btn-lg cl-wide" href={done.messages ? "/?p=messages" : done.seats ? "/?p=seats" : "/"}>
-          {done.messages ? "Open Messages" : done.seats ? "Open Your seats" : "Open Merlin"}
+        <a className="btn btn-pine btn-lg cl-wide" href={done.go ? done.go.href : done.messages ? "/?p=messages" : done.seats ? "/?p=seats" : "/"}>
+          {done.go ? done.go.label : done.messages ? "Open Messages" : done.seats ? "Open Your seats" : "Open Merlin"}
         </a>
       </>
     );
@@ -496,6 +522,8 @@ export function ClaimView({ token, initial, refCode, support, starter }: { token
         token={token}
         info={info}
         refCode={refCode}
+        mailKey={mailKey}
+        invite={invite}
         onInfo={async () => {
           const fresh = await fetchInfo();
           if (fresh) setInfo(fresh);
@@ -518,9 +546,9 @@ export function ClaimView({ token, initial, refCode, support, starter }: { token
       <>
         <h1 className="cl-h">This is your seat</h1>
         <p className="cl-seat">{seatLine(info.seat)}</p>
-        <p className="cl-p">It&apos;s on Your seats, where you can fill in what&apos;s missing. Each answer earns a credit.</p>
-        <a className="btn btn-pine btn-lg cl-wide" href="/?p=seats">
-          Open Your seats
+        <p className="cl-p">{info.promise && info.promise.k !== "control" ? `${info.promise.head}.` : "It's on Your seats, where you can fill in what's missing. Each answer earns a credit."}</p>
+        <a className="btn btn-pine btn-lg cl-wide" href={info.promise?.go ?? "/?p=seats"}>
+          {info.promise?.button ?? "Open Your seats"}
         </a>
       </>
     );
@@ -559,18 +587,28 @@ export function ClaimView({ token, initial, refCode, support, starter }: { token
     const signedIn = !!info.me;
     // On file under a member who has never signed in: if it's theirs, signing in is all it takes.
     const holder = info.status === "signin";
+    // An invite or claim email brought them: its own headline leads, and the question comes with the seat (RN_LANDING).
+    const kept = invite ? { head: invite.head, line: null } : info.promise ? { head: info.promise.head, line: info.promise.line } : null;
     body = (
       <>
-        <h1 className="cl-h">Is this your seat?</h1>
+        {invite && <From who={invite} />}
+        <h1 className="cl-h">{kept?.head ?? "Is this your seat?"}</h1>
+        {kept?.line && <p className="cl-p">{kept.line}</p>}
+        {kept && <h2 className="cl-h2">Is this your seat?</h2>}
         <p className="cl-seat">{seatLine(info.seat)}</p>
         {/* Where Merlin found it, and who sent the link when it carries an invite. */}
         <p className="cl-from" data-found={info.seat.found}>
-          {foundLine(info.seat.found, info.inviter)}
+          {foundLine(info.seat.found, invite ? null : info.inviter)}
         </p>
         {holder ? (
           <p className="cl-p">
             It&apos;s on Merlin already, under the name of the fractional who held it. If that&apos;s you, sign in and it&apos;s yours to fill in.
             {info.inviter ? ` Signing in connects you with ${info.inviter} as referral partners.` : ""}
+          </p>
+        ) : kept ? (
+          <p className="cl-help">
+            Merlin is a data exchange for fractional operators, run by Revenue Nomad.
+            {info.inviter ? ` Claiming your seat connects you with ${info.inviter} as referral partners.` : ""}
           </p>
         ) : (
           <p className="cl-p">

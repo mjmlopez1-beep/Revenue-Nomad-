@@ -500,6 +500,11 @@ export interface Me {
    */
   invitedBy?: { first: string; both: boolean };
   /**
+   * Where the app opens the moment set-up ends, for a member an email brought (RN_LANDING, lib/landing.ts): the lead a
+   * fractional referred to them, else the card of the fractional who invited them. `label`: the button that goes there.
+   */
+  arrive?: { href: string; label: string };
+  /**
    * The invite loop, for the inviter: fractionals who joined from their invite and that the app
    * hasn't shown them yet (newest last, the last 30 days). `id` is the invitee's public id, for
    * the joinedSeen action. `both`: they both get REFERRAL_BONUS when the invitee finishes set-up

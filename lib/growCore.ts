@@ -399,6 +399,13 @@ export function withJoinEmail(path: string, email?: string | null): string {
   return `${rest}${rest.includes("?") ? "&" : "?"}join=${encodeURIComponent(e)}${hash ? `#${hash}` : ""}`;
 }
 
+/** The invite's id on the page its link opens (RN_LANDING, lib/grow.ts inviteFace): `iv=`. */
+export function withInviteId(path: string, id: string): string {
+  if (!path.startsWith("/")) return path;
+  const [rest, hash = ""] = path.split("#");
+  return `${rest}${rest.includes("?") ? "&" : "?"}iv=${encodeURIComponent(id)}${hash ? `#${hash}` : ""}`;
+}
+
 /** The one line under the invite screen's button: what Merlin will do with the people picked (the member's tap is the consent). */
 export const INVITE_CONSENT = "Merlin emails only the people you pick, once, with one reminder.";
 

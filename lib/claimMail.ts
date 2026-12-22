@@ -62,6 +62,29 @@ export type ClaimHook =
 /** The smallest count each hook says: under it, the next one is used. */
 export const CLAIM_MIN = { demand: 3, peers: 2, looked: 5 } as const;
 
+/**
+ * The claim page for someone who came from the email (RN_LANDING, lib/claimPilot.ts claimPromise): the fact the email led
+ * with, counted again now. A count that fell under its minimum is never said again: a smaller number of companies hiring
+ * is still true, and everything else reads as the seat itself. `company`: null while the page can't name it.
+ */
+export interface ClaimPromise {
+  k: ClaimHook["k"];
+  head: string;
+  line: string;
+  /** Once the seat is theirs: the button, and where it opens. */
+  button: string;
+  go: string;
+}
+export function promiseWords(k: ClaimHook["k"], n: number, o: { company: string | null; fn: string | null }): Pick<ClaimPromise, "k" | "head" | "line"> {
+  const at = o.company ?? "this company";
+  const right = "Claim your seat and make sure it's right.";
+  const seat = { k: "control" as const, head: o.company ? `Your ${o.company} seat is on Merlin` : "Your seat is on Merlin" };
+  if (k === "demand" && o.fn && n >= 1) return { k, head: `${n} ${n === 1 ? "company is" : "companies are"} hiring a fractional ${o.fn} leader now`, line: `Claim your seat and see the ${n === 1 ? "role" : "roles"}.` };
+  if (k === "peers" && n >= CLAIM_MIN.peers) return { k, head: `${n} fractionals who held seats at ${at} are on Merlin`, line: "Claim your seat and they can send you work." };
+  if (k === "looked" && n >= CLAIM_MIN.looked) return { k, head: `${n} fractionals looked at ${at} in the last 30 days`, line: right };
+  return { ...seat, line: right };
+}
+
 /** The subject, the headline and the one line under it. */
 export function claimWords(company: string, h: ClaimHook): { subject: string; head: string; line: string } {
   const co = oneLine(company).slice(0, 80);
@@ -129,6 +152,8 @@ export function claimSeatEmail(o: ClaimSeatIn): { subject: string; text: string;
 export interface ClaimSend {
   to: string;
   seat: string;
+  /** What the email led with (ClaimHook), so the claim page says the same thing, counted again (claimPromise). */
+  hook?: ClaimHook["k"];
   at: string;
   sent?: string;
   failed?: string;

@@ -227,6 +227,7 @@ import { deriveRec } from "./viewWire";
 import { keepsakesOn, ownShelf, seeKeepsakes, type KeepsakesState, type RepRec } from "./keepsakes/compute";
 import { parseOperatorId, repSyncOn } from "./keepsakes/reputation";
 import { rnLinkOn } from "./rnlink/client";
+import { landingOn } from "./landing";
 setPipelineHook(proposalToPipeline);
 export type { Action, ActionResult, View } from "./tableTypes";
 
@@ -14248,6 +14249,8 @@ export interface ClaimPage {
   email: boolean;
   /** The first name of the member whose invite code came with the link (?ref=), or null. */
   inviter: string | null;
+  /** From the claim email (?cm=, RN_LANDING): the fact it led with, counted now, and where it leads (lib/claimPilot.ts claimPromise). */
+  promise?: import("./claimMail").ClaimPromise;
   /**
    * Activate your fractional profile: the link's seat is one of several seats of one fractional
    * (personIndex), still open to claim. Each seat that looks like theirs: its public id, role,
@@ -15361,13 +15364,28 @@ export async function announceJoin(inviteeId: string): Promise<JoinNews | null> 
   return news;
 }
 
+/** Me.arrive (RN_LANDING): a new member's first screen after set-up. Never someone out of view, blocked either way, or gone. */
+function arriveFor(s: State, idx: MemberIndex, me: Member, nowMs: number): Pick<Me, "arrive"> {
+  const self = landingOn() ? s.members.find((m) => m.id === me.id) : undefined;
+  if (!self || nowMs - Date.parse(self.at) > 30 * DAY) return {};
+  const lead = (s.peers?.links ?? []).filter((l) => l.joined === me.id && l.passId).sort((a, b) => b.at.localeCompare(a.at))[0];
+  const from = lead ? idx.byId.get(lead.by) : undefined;
+  if (lead && from) return { arrive: { href: `/?c=${pubId(lead.companyId)}`, label: `See ${firstName(from.name)}'s lead` } };
+  const by = self.referredBy ? idx.byId.get(self.referredBy) : undefined;
+  if (!by || by.id === me.id || idx.test.has(by.id) || s.closures?.[by.id]) return {};
+  const p = s.profiles[by.id] ?? {};
+  if (p.nameHidden || p.fractionals === false || (p.fractionals === undefined && p.partnersOff)) return {};
+  if ((s.blocks?.[by.id] ?? []).includes(me.id) || (s.blocks?.[me.id] ?? []).includes(by.id)) return {};
+  return { arrive: { href: `/?p=peers&who=${pubId(by.id)}`, label: `See ${firstName(by.name)}'s card` } };
+}
+
 /**
  * The invite loop on a member's own view. `invitedBy`: who invited them, while their invite bonus
  * waits (onboarding's first step says so). `joined`: fractionals who joined from their invite that
  * they haven't closed yet (the last 30 days). First names only.
  */
-function inviteLoopFor(s: State, idx: MemberIndex, me: Member, nowMs: number): Pick<Me, "invitedBy" | "joined"> {
-  const out: Pick<Me, "invitedBy" | "joined"> = {};
+function inviteLoopFor(s: State, idx: MemberIndex, me: Member, nowMs: number): Pick<Me, "invitedBy" | "joined" | "arrive"> {
+  const out: Pick<Me, "invitedBy" | "joined" | "arrive"> = arriveFor(s, idx, me, nowMs);
   const self = s.members.find((m) => m.id === me.id);
   const inviter = self?.referredBy && !s.referralPaid.includes(me.id) ? idx.byId.get(self.referredBy) : undefined;
   if (inviter) out.invitedBy = { first: firstName(inviter.name), both: inviteesPaid(s, inviter.id, nowMs) < REFERRAL_LIMIT };

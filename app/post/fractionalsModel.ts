@@ -61,7 +61,9 @@ export const takeWantSeat = () => {
  * before opening the page. Read without using it up, as the shell can mount the page twice while it
  * settles; the page clears it once it has the records, and it counts for 15 seconds at most.
  */
-let wantMember: { id: string; at: number } | null = null;
+// The app opened on a member's card (?p=peers&who=, Me.arrive): the same, from the address.
+const START_WHO = ((q) => (q.get("p") === "peers" ? q.get("who") : null))(new URLSearchParams(START));
+let wantMember: { id: string; at: number } | null = START_WHO ? { id: START_WHO, at: START_AT } : null;
 export const openFractionalFor = (memberId: string, nowMs = Date.now()) => {
   wantMember = { id: memberId, at: nowMs };
 };
