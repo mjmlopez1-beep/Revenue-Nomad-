@@ -3,6 +3,7 @@ import { guarded } from "@/lib/apiGuard";
 import { limited } from "@/lib/rateLimit";
 import { ActionError, isAdmin, memberForToken } from "@/lib/table";
 import { createTestMember, deleteTestMember, listTestMembers, newTestLink } from "@/lib/testMembers";
+import { bodyOf } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -43,7 +44,7 @@ export const POST = guarded(async (req: NextRequest) => {
   const token = await adminToken(req);
   if (typeof token !== "string") return token;
   if (limited(`testmembers:${token}`, 30, 60 * 60_000)) return err("That's 30 in an hour, which is the limit. Try again later.", 429);
-  const body = (await req.json().catch(() => null)) as { op?: unknown; name?: unknown; plan?: unknown; memberId?: unknown } | null;
+  const body = (await bodyOf(req).catch(() => null)) as { op?: unknown; name?: unknown; plan?: unknown; memberId?: unknown } | null;
   if (!body || typeof body !== "object") return err("That didn't go through. Refresh the page and try again.");
   try {
     if (body.op === "create") return NextResponse.json(await createTestMember(token, { name: body.name, plan: body.plan, origin: originOf(req) }), { headers: NO_STORE });

@@ -18,6 +18,7 @@ import { ProposalProblem } from "../store";
 import { sectionsSoFar } from "../streamParse";
 import type { Progress } from "../live";
 import { BLOCK_KINDS } from "./types";
+import { parseOwn } from "../../ownKeys";
 
 const str = { type: "string" } as const;
 const int = { type: "integer" } as const;
@@ -159,7 +160,7 @@ export async function ask<TOut>(memberId: string, system: string, user: string, 
   const text = msg.content.filter((b): b is Anthropic.TextBlock => b.type === "text").map((b) => b.text).join("");
   let out: TOut;
   try {
-    out = JSON.parse(text) as TOut;
+    out = parseOwn(text) as TOut;
   } catch {
     throw new ProposalProblem("Merlin's answer came back in a shape it couldn't read. Try again.", 502);
   }

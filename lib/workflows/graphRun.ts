@@ -43,6 +43,7 @@ import { capWorkflows, matches, monthSpent, planFor, wfIn, IN_APP_ONLY, type WfE
 import * as G from "./graph";
 import { emailsFrom, v2Any, v2Mode, v2Of } from "./v2mode";
 import { withCommas } from "../withCommas";
+import { ownOf } from "../ownKeys";
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -852,7 +853,7 @@ async function newNode(cx: Cx, n: G.GNode): Promise<void> {
     }
     case "find.match": {
       // Match by website: free. A locked company is described, never named, until a step opens it.
-      const raw = String(run.item[String(s0.from || "Website")] ?? run.item.Website ?? run.item.Domain ?? run.item.Email ?? "");
+      const raw = String(ownOf(run.item, String(s0.from || "Website")) ?? run.item.Website ?? run.item.Domain ?? run.item.Email ?? "");
       const { normalizeDomain } = await import("../companyLookup");
       const host = normalizeDomain(raw.replace(/^.*@/, ""));
       if (!host) return void put(cx, n, "skipped", "No website to match: map a Website field into it.");
@@ -1066,7 +1067,7 @@ async function boundary(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
       return [yes ? "yes" : "no"];
     }
     case "logic.switch": {
-      const v = String(run.item[String(s0.field ?? "")] ?? "").toLowerCase();
+      const v = String(ownOf(run.item, String(s0.field ?? "")) ?? "").toLowerCase();
       const c = G.casesOf(s0).find((x) => x.value.toLowerCase() === v);
       put(cx, n, "done", c ? `It is ${c.value}.` : "None of the cases: Other.", 0, { out: c?.out ?? "other" });
       return [c?.out ?? "other"];

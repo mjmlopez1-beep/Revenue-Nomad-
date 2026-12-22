@@ -32,7 +32,7 @@ import { timed } from "../slow";
 import { DATA_DIR, loadSeed, loadState, recordsKey, seedPrint, type Seed, type State } from "../table";
 import { pack, unpack } from "./pack";
 import { tableInternals as T } from "../table";
-import { DETECT_FORMAT, HOUR_MS, PASS_OWN_PARTS, passesKept, putPasses, useRestore, freshPasses, type KeptPasses } from "./signals";
+import { DETECT_FORMAT, HOUR_MS, MEMBER_FILES, PASS_OWN_PARTS, passesKept, putPasses, useRestore, freshPasses, type KeptPasses } from "./signals";
 
 /** Up by one when the file's own shape changes. */
 const FORMAT = `1.${DETECT_FORMAT}`;
@@ -133,7 +133,7 @@ export async function restorePasses(seed: Seed, s: State, nowMs = Date.now()): P
 let saved: { hour: number; parts: Map<string, unknown> } | null = null;
 let own: { [k: string]: unknown } | null = null;
 /** What a person had taken away: a change to any of these takes the file with it, at the next look, whether or not a new one can be written. */
-const TAKEN_AWAY = [...PASS_OWN_PARTS, "closures", "forgets", "leadersRemoved", "names"] as const;
+const TAKEN_AWAY = [...MEMBER_FILES, "closures", "forgets", "leadersRemoved", "names"] as const;
 let warmedAt = 0;
 let saidSize = false;
 let busy = false;

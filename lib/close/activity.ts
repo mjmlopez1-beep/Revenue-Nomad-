@@ -17,6 +17,7 @@
  * made-up beacon, can't pile up time.
  */
 import { CAPS, SEEN_MS, type DeviceKind, type ItemActivity, type OptionAgg, type Reader, type SectionAgg } from "./types";
+import { ownOf } from "../ownKeys";
 
 export type BeaconEvent =
   | { t: "open" }
@@ -195,7 +196,7 @@ export function applyBeacon(a: ItemActivity, ctx: BeaconContext, events: BeaconE
       continue;
     }
     if (e.t === "sec") {
-      let agg = a.sections[e.id];
+      let agg = ownOf(a.sections, e.id);
       if (!agg) {
         if (Object.keys(a.sections).length >= CAPS.sections) {
           a.dropped++;
@@ -206,10 +207,10 @@ export function applyBeacon(a: ItemActivity, ctx: BeaconContext, events: BeaconE
       const add = addTime(agg, r.id, vkey, Math.round(e.ms * secScale));
       r.ms += add;
       v.ms += add;
-      if (add && (e.id in v.secs || Object.keys(v.secs).length < 12)) v.secs[e.id] = (v.secs[e.id] ?? 0) + add;
+      if (add && (Object.hasOwn(v.secs, e.id) || Object.keys(v.secs).length < 12)) v.secs[e.id] = (ownOf(v.secs, e.id) ?? 0) + add;
       a.raw.push({ at: now, r: r.id, t: "sec", id: e.id, ms: add });
     } else if (e.t === "opt" || e.t === "pick") {
-      let agg: OptionAgg | undefined = a.options[e.id];
+      let agg: OptionAgg | undefined = ownOf(a.options, e.id);
       if (!agg) {
         if (Object.keys(a.options).length >= CAPS.options) {
           a.dropped++;
@@ -226,7 +227,7 @@ export function applyBeacon(a: ItemActivity, ctx: BeaconContext, events: BeaconE
         a.raw.push({ at: now, r: r.id, t: "pick", id: e.id });
       }
     } else if (e.t === "addon") {
-      let agg = a.addons[e.id];
+      let agg = ownOf(a.addons, e.id);
       if (!agg) {
         if (Object.keys(a.addons).length >= CAPS.addons) {
           a.dropped++;

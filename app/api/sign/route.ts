@@ -6,6 +6,7 @@ import { docDecline, docRequestCode, docSavedSignature, docSign, docSignerView, 
 import { afterSignerStep } from "@/lib/close/server";
 import { badShape } from "@/lib/proposals/signShape";
 import { sentWithForToken } from "@/lib/sentWithServer";
+import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +45,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (text.length > 320 * 1024) return err("That's too much to send at once.", 413);
   let b: Record<string, unknown>;
   try {
-    b = JSON.parse(text);
+    b = parseOwn(text);
   } catch {
     return err("That didn't go through. Refresh the page and try again.");
   }

@@ -33,6 +33,7 @@ import { properCase, signerInCall, siteFromCall } from "./startCall";
 import { sectionsSoFar } from "./streamParse";
 import { LiveProblem, type Progress } from "./live";
 import { withCommas } from "../withCommas";
+import { parseOwn } from "../ownKeys";
 
 export const AI_OFF = "Drafting with Merlin isn't switched on yet. Draft it from the template, and Merlin fills in what it finds in the call.";
 export const AI_PLAN = `Drafting with Merlin is on Ultra: $${PRICES.closeMonth} a month.`;
@@ -128,7 +129,7 @@ export function readDraft(msg: Pick<Anthropic.Message, "content" | "stop_reason"
     .replace(/^```(?:json)?\s*|\s*```$/g, "");
   let json: unknown;
   try {
-    json = JSON.parse(text);
+    json = parseOwn(text);
   } catch {
     throw new ProposalProblem("The draft didn't come back in a form Merlin can read. Try again.", 502);
   }

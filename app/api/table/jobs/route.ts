@@ -34,6 +34,7 @@ import { websitesEnabled, websitesProgress } from "@/lib/websites/types";
 import { DAILY_BATCH as OWN_BATCH, ownSitesEnabled, ownSitesProgress } from "@/lib/ownsites/types";
 import { startJob } from "@/lib/worker/dispatch";
 import { workerRunning } from "@/lib/worker/status";
+import { bodyOf } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 const COOKIE = "rn_table";
@@ -83,7 +84,7 @@ export const POST = guarded(async (req: NextRequest) => {
   const a = await admin(req);
   if (a.error) return a.error;
   if (limited(`jobs:${a.me.id}`, 30, 60_000)) return fail("That's a lot of changes in a minute. Give it a moment.", 429);
-  const body = (await req.json().catch(() => null)) as { op?: unknown; job?: unknown; every?: unknown; hourUtc?: unknown; dry?: unknown; companyId?: unknown; backfill?: unknown } | null;
+  const body = (await bodyOf(req).catch(() => null)) as { op?: unknown; job?: unknown; every?: unknown; hourUtc?: unknown; dry?: unknown; companyId?: unknown; backfill?: unknown } | null;
   if (body?.op === "cadence") {
     const p = parseSetting(body.job, body.every, body.hourUtc);
     if ("error" in p) return fail(p.error);

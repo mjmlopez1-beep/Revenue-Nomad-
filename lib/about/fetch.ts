@@ -26,6 +26,7 @@ import zlib from "node:zlib";
 import type { LookupFunction } from "node:net";
 import { pageJunk } from "./extract";
 import { notePage } from "../worker/meter";
+import { parseOwn } from "../ownKeys";
 
 export const ABOUT_UA = "Merlin-About/1.0 (+https://revenuenomad.com)";
 /** The agent name robots.txt groups are matched against. */
@@ -551,7 +552,7 @@ export async function fetchJsonAt(address: string, opts: FetchOpts = {}): Promis
     if (raw.status < 200 || raw.status >= 300) return { ok: false, kind: "failed", reason: `http ${raw.status}` };
     if (!/json|text\/plain/.test(raw.type) || raw.truncated) return { ok: false, kind: "skipped", reason: "not json" };
     try {
-      return { ok: true, url: url.href, json: JSON.parse(raw.body.replace(/^﻿/, "")) };
+      return { ok: true, url: url.href, json: parseOwn(raw.body.replace(/^﻿/, "")) };
     } catch {
       return { ok: false, kind: "skipped", reason: "not json" };
     }

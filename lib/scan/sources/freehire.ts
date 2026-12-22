@@ -11,6 +11,7 @@
  */
 import { fetchWithTimeout } from "../../crawler/fetch";
 import type { ScanRawJob } from "../collect";
+import { ownKeys } from "../../ownKeys";
 
 export const name = "freehire";
 
@@ -29,7 +30,7 @@ export async function fetchJobs(): Promise<ScanRawJob[]> {
     const url = `${BASE}?q=${encodeURIComponent(q)}&limit=100&posted_within_days=60&description_format=text`;
     const res = await fetchWithTimeout(url, { headers: { Authorization: `Bearer ${key}`, "User-Agent": UA, Accept: "application/json" } });
     if (!res.ok) throw new Error(`HTTP ${res.status} from freehire.me`);
-    out.push(...parseFreehire(await res.json()));
+    out.push(...parseFreehire(ownKeys(await res.json())));
   }
   return out;
 }

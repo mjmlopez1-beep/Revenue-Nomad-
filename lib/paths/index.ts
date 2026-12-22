@@ -49,6 +49,7 @@ import {
   type CompanyLayerView, type CompanyPathsView, type ContactRow, type KnownPersonView, type KnownView, type LinkedInRow, type MemberPaths, type PathsAnswer, type PathsState, type PathView, type TargetView,
 } from "./types";
 import { EMPTY_SOURCES, warmLine, type PeopleCount } from "../countRules";
+import { ownOf } from "../ownKeys";
 
 export { pathsOn, shownName, linkMatch };
 const OFF = "Ways in aren't on for Merlin yet.";
@@ -348,7 +349,7 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now(), 
   // The member's own LinkedIn data export (lib/linkedin): messages each way and vouches, by profile link (a vouch by exact name and company).
   const lix = pathsOf(s, m.id)?.lix;
   const warmBy = new Map((lix?.warm ?? []).map((x) => [x.profileSlug, x]));
-  const vouchOf = (r: { u?: string; f: string; l: string; c?: string }) => lix?.vouch?.[vouchKey(r)];
+  const vouchOf = (r: { u?: string; f: string; l: string; c?: string }) => ownOf(lix?.vouch, vouchKey(r));
   let matched = 0;
   let byLink = 0;
   for (const r of rows) {
@@ -378,7 +379,7 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now(), 
     if (!link) continue;
     const name = shownName(inv.n);
     const lw = warmBy.get(inv.u);
-    const vf = lix?.vouch?.[inv.u];
+    const vf = ownOf(lix?.vouch, inv.u);
     const tie = tieWords(lw, vf, nowMs);
     put({
       key: `i:${inv.u}`, name, first: firstWord(name), nameKey: personKey(name), title: null, companyId: link.companyId, email: null, slug: inv.u, linkedin: linkedinUrl(inv.u),

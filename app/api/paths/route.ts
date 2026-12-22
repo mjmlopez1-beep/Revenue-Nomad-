@@ -38,6 +38,7 @@ import type { WarmView } from "@/lib/paths/types";
 import { suggestAdd, suggestSkip, suggestView } from "@/lib/paths/suggest";
 import { shareReadPacked, sharedResponse } from "@/lib/readShare";
 import { encodingOf } from "@/lib/compress";
+import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 const COOKIE = "rn_table";
@@ -105,7 +106,7 @@ export const POST = guarded(async (req: NextRequest) => {
   type Body = { op?: unknown; csv?: unknown; company?: unknown; do?: unknown; route?: unknown; step?: unknown; answer?: unknown; key?: unknown; on?: unknown; keys?: unknown };
   let body: Body | null = null;
   try {
-    body = JSON.parse(raw) as Body;
+    body = parseOwn(raw) as Body;
   } catch {
     body = null;
   }
