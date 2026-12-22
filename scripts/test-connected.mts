@@ -429,7 +429,7 @@ async function inBrowser() {
       await footer("the question");
       check("...and the stage stays Target", (await at(CO)).stage === "reach");
       await pg.locator("[data-sent-notyet]").click();
-      check("Not yet: back to the note, nothing recorded", (await pg.locator("#mn-body").count()) === 1 && (await at(CO)).stage === "reach");
+      check("Not yet: back to the note, nothing recorded", (await pg.locator("#mn-body").waitFor({ timeout: 15_000 }).then(() => true, () => false)) && (await at(CO)).stage === "reach");
       await copyBtn.click();
       await pg.locator("[data-sent-yes]").waitFor();
       await pg.keyboard.press("Escape");
