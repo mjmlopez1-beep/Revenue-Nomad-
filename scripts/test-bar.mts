@@ -92,7 +92,8 @@ const WORDMARK = ".m-brand, .mk-wordmark, .mk-logo, .bm-word, [data-wordmark]";
  */
 const SYSTEM_BTN = /(^|\s)(m-btn|mk-btn|btn)(\s|$)/;
 const NOT_BUTTONS = [
-  ".m-nav-item", ".m-tab", "[role=tab]", "[role=menuitem]", "[role=menuitemradio]", "[role=option]", "[role=switch]", "[role=checkbox]", "[role=radio]",
+  // .u3-view: a menu place's views (ViewBar.tsx: Companies, People, Seats), a row of tabs like .m-tab.
+  ".m-nav-item", ".m-tab", ".u3-view", "[role=tab]", "[role=menuitem]", "[role=menuitemradio]", "[role=option]", "[role=switch]", "[role=checkbox]", "[role=radio]",
   "[aria-pressed]", ".m-fchip", ".m-chip", ".m-iconbtn", ".m-user", ".m-gear", ".m-crumb a", "[role=tablist] *", "[role=radiogroup] *", "[role=menu] *",
   "input", "select", "textarea", "summary", "label",
   // The chips (docs/design-system.md, Chip): the filter chip, the chip, the earning chip ("Add · +1 credit").

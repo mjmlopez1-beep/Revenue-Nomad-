@@ -120,7 +120,7 @@ console.log("\n6. Coming soon");
   check("the page sets its breadcrumb", /useUi3Head\(\[\{ label: (?:"Coming soon"|SOON_TAG) \}\], page\.name\)/.test(read("app/post/ComingSoon.tsx")));
   check("the top bar uses it", /\(ui3Page \|\| soonKey\) && ui3Head \? ui3Head\.crumbs/.test(read("app/post/TradingPost.tsx")));
   const shell = read("app/post/ui3/Shell.tsx");
-  check("opening Coming soon scrolls the list to its end", /el\.scrollTop = el\.scrollHeight/.test(shell));
+  check("the menu has no Coming soon line to open (owner, Dec 22, 2026)", !/soonOpen|SOON_LINE/.test(shell));
   check("a fade while more is below", /u3-below/.test(shell) && /u3-navlist\.u3-below \{[^}]*mask-image/.test(read("app/post/ui3/shell.css")));
 }
 

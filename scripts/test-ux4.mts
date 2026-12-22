@@ -447,7 +447,7 @@ async function main() {
   for (const f of words) check(`${f} says confirming earns`, /CONFIRM_RULE|CONFIRM_FIRST|confirm a fact another member added|Confirming a fact another member added|confirm what other members added/i.test(read(f)));
   check("Companies' rows take their chips from rowGives", /rowGives\(c\.me/.test(read("app/post/ui3/Targets.tsx")) && /<GiveChips gives=\{gives\}/.test(read("app/post/ui3/Targets.tsx")));
   check("My Network's rows take their chips from personGives", /personGives\(me/.test(read("app/post/ui3/Network.tsx")));
-  check("every person avatar on My Network, Companies, Warm Paths, Crystal Ball and the company page opens the card", ["Network", "Targets", "Warm", "Crystal", "Company"].every((f) => /<PersonBtn /.test(read(`app/post/ui3/${f}.tsx`)) || (/<RelMap/.test(read(`app/post/ui3/${f}.tsx`)) && /<PersonBtn /.test(read("app/post/ui3/RelMap.tsx")))));
+  check("every person avatar on My Network, Companies, Warm Paths, Crystal Ball and the company page opens the card", ["Network", "Targets", "Warm", "Crystal", "company/Top", "company/People"].every((f) => /<PersonBtn /.test(read(`app/post/ui3/${f}.tsx`)) || (/<RelMap/.test(read(`app/post/ui3/${f}.tsx`)) && /<PersonBtn /.test(read("app/post/ui3/RelMap.tsx")))));
   const card = read("app/post/ui3/PersonCard.tsx");
   check("the card spends only through the record's own unlock (it asks first and offers Undo)", /ui\.unlock\(/.test(card) && !/type: "unlock"/.test(card));
   check("the card never sends by itself: Message on Merlin waits for Send, Gmail opens a draft", /Send on Merlin/.test(card) && /gmailLink\(/.test(card) && !/message\.send"/.test(card));
@@ -474,13 +474,13 @@ async function main() {
   check("the note's dialog says To whoever decides, never To Their decision maker", /first: "whoever decides", phrase: "whoever decides"/.test(ways) && /to: t\.startsWith\("whoever"\) \? t : T0/.test(ways));
   // Owner beta notes 2026-12-04: the company page's top button opens the draft right there, so it says what it does
   // ("Draft a note to Dana", "Draft a note" to whoever decides), the same words as the Draft a note lower down.
-  check("the company page's top button says Draft a note, by first name when the decider is named", /draftFirst \? `Draft a note to \$\{draftFirst\}` : "Draft a note"/.test(rf("app/post/ui3/Company.tsx", "utf8")) && !/Write to \{\(best\.nodes/.test(rf("app/post/ui3/Company.tsx", "utf8")));
+  check("the company page's top button is the record's one next step, by first name (\"Write to Dana\", \"Ask Priya\": lib/company/record.ts)", /button: nextStep\.label/.test(rf("app/post/ui3/company/pageModel.ts", "utf8")) && /button: `Write to \$\{firstName/.test(rf("lib/company/record.ts", "utf8")));
 
   // Phase 2 (p2nav): Your seats has its own place in the sidebar (under Work), and the add sheet names it as the sidebar does.
   {
     const ng = read("app/post/ui3/navGroups.ts");
     const am = read("app/post/AddModal.tsx");
-    check("P2.1 Your seats is in the sidebar under Work, by its page's name", /work: \["pipeline", "yourseats"/.test(ng) && /yourseats: "Your seats"/.test(ng));
+    check("P2.1 Your seats is in Settings, by its page's name (owner, Dec 22, 2026)", /yourseats: "settings"/.test(ng) && /yourseats: "Your seats"/.test(ng));
     check("P2.1 Add what you know says where a seat goes by the same name (no 'your Seats page')", /It goes on Your seats\./.test(am) && !/your Seats page/.test(am));
   }
 }

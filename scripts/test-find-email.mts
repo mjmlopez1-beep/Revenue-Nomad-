@@ -174,7 +174,7 @@ async function main() {
   const card = src("app/post/ui3/PersonCard.tsx");
   const people = src("app/post/ui3/CompanyPeople.tsx");
   check("the person card: the button for ready, connect and never alike (ClayEnrich with the target and never)", /\(s\.clay === "ready" \|\| s\.clay === "connect" \|\| s\.clay === "never"\) && s\.target\) parts\.push\(<ClayEnrich key="clay" kind=\{s\.target\.kind\} id=\{s\.target\.id\} first=\{first\} never=\{s\.never\}/.test(card));
-  check("the company record's people rows (decision makers, people you know, others) use the same contact lines; someone known with no record too", /<PersonContacts r=\{r\} profile compact \/>/.test(people) && /x\.k\?\.email \|\| \(x\.name && !i\.c\.hidden\) \? <PersonContacts r=\{r\} compact \/>/.test(people));
+  check("the company page's people: a name opens the card with the same contact lines; a row's button finds their email (ENRICH_EMAIL)", /<PersonBtn r=\{pref\} className="m-btn m-btn-secondary m-btn-sm">\s*\{s\.clay === "off" \|\| s\.clay === "never" \? `Reach \$\{f\}` : ENRICH_EMAIL\}/.test(readFileSync("app/post/ui3/company/People.tsx", "utf8")));
   // Owner, Dec 18, 2026: a past fractional's row is one line with Connect (it goes through Merlin, no email needed); the
   // holder's email line, with the find-email button, is in their person view.
   check("Fractionals who held seats here: the person view carries the holder's email line (HolderReach); the rows don't", !/<HolderReach i=\{i\} s=\{w\.s\}/.test(people) && /<HolderReach i=\{i\} s=\{s\} gmail=\{gmail\} \/>/.test(people));

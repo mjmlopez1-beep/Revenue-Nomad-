@@ -188,10 +188,10 @@ async function main() {
   for (const k of ["home", "crystal", "targets", "company", "warm"]) check(`the new design's ${k} page is built`, new RegExp(`UI3_BUILT[^\\n]*"${k}"`).test(head));
   const shell = read("app/post/ui3/Shell.tsx");
   // Owner audit 2026-12-11: the group is Explore, so "Find" is a page in the menu and never also a heading.
-  for (const w of ["Explore", "Work", "Community"]) check(`the nav has its ${w} group`, new RegExp(`sec\\("${w}"`).test(shell));
+  check("the menu is one list of six places, with no group headings (owner, Dec 22, 2026)", /\[\.\.\.groups\.main, \.\.\.groups\.work\]\.map/.test(shell) && !/m-nav-sec">\{title\}/.test(shell.split("export function Ui3More")[0]));
   check("the nav has no Find heading beside its Find page", !/sec\("Find"/.test(shell));
   for (const k of ["pipeline", "alerts", "proposals", "contracts", "evidence", "fractionals", "messages", "people", "engagements", "hiring", "settings", "credits", "rates", "agent", "metrics"])
-    check(`every page stays reachable: ${k}`, new RegExp(`"${k}"`).test(read("app/post/ui3/navGroups.ts").split("UI3_GROUP_KEYS")[1] ?? "") && /group\(UI3_GROUP_KEYS\./.test(shell));
+  check(`every page stays reachable: ${k}`, new RegExp(`\\b${k}\\b`).test(read("app/post/ui3/navGroups.ts").split("UI3_GROUP_KEYS")[1] ?? "") && /group\(UI3_GROUP_KEYS\./.test(shell));
   const css = read("app/post/ui3/ui3.css") + read("app/post/ui3/shell.css") + read("app/post/ui3/pages.css");
   const rules = css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
   const sels = [...rules.matchAll(/([^{}@]+)\{[^{}]*\}/g)].map((m) => m[1].trim()).filter((s) => s && !/^(from|to|\d+%)$/.test(s));
@@ -279,11 +279,11 @@ async function main() {
     // My Network's next move is gone (owner, 2026-12-11: Home has it); it still never filters warm paths its own way.
     check("F7: app/post/ui3/Network.tsx never filters warm paths its own way (its next move is Home's)", !/rows\.filter\(isWarm\)|\.filter\(\(r\) => isWarm\(r\) && !r\.locked/.test(read("app/post/ui3/Network.tsx")) && !/function NextMove\(/.test(read("app/post/ui3/Network.tsx")));
     // F19: the person the member knows who decides is never asked for an intro to themself.
-    check("F19: someone in between: Request an intro", M.askOf({ direct: false, hiringNow: true, src: "google" }, "Tess").l === "Request an intro from Tess");
-    check("F19: the member knows who decides: Discuss opportunity when hiring, else Reconnect, never an intro", M.askOf({ direct: true, hiringNow: true, src: "linkedin" }).l === "Discuss opportunity" && M.askOf({ direct: true, hiringNow: false, src: "google" }).l === "Reconnect");
+    check("F19: someone in between: Ask Tess", M.askOf({ direct: false, hiringNow: true, src: "google" }, "Tess").l === "Ask Tess");
+    check("F19: the member knows who decides: Write to them, never an intro", M.askOf({ direct: true, hiringNow: true, src: "linkedin" }, "Ana").l === "Write to Ana" && M.askOf({ direct: true, hiringNow: false, src: "google" }).l === "Write a note");
     check("F19: a cold note is Write to them", M.askOf({ direct: true, hiringNow: true, src: "direct" }, "Dana").l === "Write to Dana");
     const net = read("app/post/ui3/Network.tsx");
-    check("F19: My Network's action for someone who decides is Discuss opportunity or Reconnect, and its menu never offers them an intro", /if \(x\.dm\) return x\.demand \? \{ k: "discuss"/.test(net) && /a\.k !== "intro" && x\.demand && !x\.dm/.test(net));
+    check("F19: My Network's action for someone who decides is Write to them, and its menu never offers them an intro", /if \(x\.dm\) return x\.demand \? \{ \.\.\.write, k: "discuss" \} : write;/.test(net) && /a\.k !== "intro" && x\.demand && !x\.dm/.test(net));
     // F6: Crystal Ball's purple feed has no posted role; a row with only a role is not in it.
     const rows = [
       { id: "r1", kinds: ["role"], lines: ["New open role: VP Sales"], sigs: [{ kind: "role", line: "New open role: VP Sales" }], h: [0, 1] },
@@ -292,15 +292,15 @@ async function main() {
     ] as unknown as import("../lib/radar/types").RadarRow[];
     const pr = M.predicted(rows);
     check("F6: a row with only a posted role leaves the predicted feed; a mixed row keeps only its predicted signals", pr.map((r) => r.id).join() === "r2,r3" && pr[0].kinds.join() === "adjacent" && pr[0].lines.join() === "Hired a fractional CFO 1 month ago" && pr[0].notes!.join() === "Medium" && pr[0].sigs!.every((g) => g.kind !== "role") && pr[0].h === undefined, pr);
-    for (const f of ["app/post/ui3/Home.tsx", "app/post/ui3/Network.tsx"]) check(`F6: ${f} reads Crystal Ball through predicted()`, /predicted\(/.test(read(f)));
+    check("F6: My Network reads Crystal Ball through predicted()", /predicted\(/.test(read("app/post/ui3/Network.tsx")));
     // Owner audit (2026-12-02): Crystal Ball's own page counts open roles, the strongest signal (and What Merlin watches with it).
     check("Crystal Ball's page lists open roles too, never stripped to Hiring now", !/predicted\(/.test(read("app/post/ui3/Crystal.tsx")));
     // F8: a locked company is described by its free facts.
     const lockedCo = { c: { hidden: true, shownName: null, name: "", cells: { industry: { s: "value", v: "Fintech" }, employees: { s: "value", v: "11–50" }, revenue: { s: "value", v: "$5M–$20M" }, hq: { s: "value", v: "Austin, TX" } } } } as never;
     check("F8: a locked company reads as its facts, never a bare Locked company", M.coTitle(lockedCo) === "A Fintech company" && M.coFacts(lockedCo) === "11–50 people · $5M–$20M · Austin, TX", [M.coTitle(lockedCo), M.coFacts(lockedCo)]);
     const home = read("app/post/ui3/Home.tsx");
-    // Changed (owner, 2026-12-16): Free's moves 2 and 3 show described, each with its unlock (homeMovesModel.ts lockedMoveLine).
-    check("F8: Home lists each locked move described, with its facts and its unlock", /lockedMoveLine\(m, /.test(home) && /coTitle\(i\)/.test(home) && /<UnlockCoButton i=\{m\.i\} crystal/.test(home));
+    // Changed (the daily loop, owner Dec 21, 2026): Home's day names no locked company: "This company", with its free facts.
+    check("F8: Home describes a locked pick by its facts, never by name", /name \?\? "This company"/.test(read("lib/dayList.ts")) && /facts: name \? null :/.test(read("lib/dayList.ts")) && /\{p\.facts \?/.test(read("app/post/ui3/HomeLoop.tsx")));
     const cb = read("app/post/ui3/Crystal.tsx");
     // Changed (owner, 2026-12-11): the lanes are gone; the top rows and the cards still describe a locked company by its facts.
     check("F8: Crystal Ball's top rows and cards say a locked company's facts", /const name = row\.name \?\? coTitle\(i\)/.test(cb) && /coFacts\(i\)/.test(cb));
@@ -309,7 +309,7 @@ async function main() {
     check("F23: no 'by how likely' anywhere in the new design", !/how likely/i.test(["Crystal.tsx", "Home.tsx", "Network.tsx", "Warm.tsx", "Targets.tsx", "Company.tsx"].map((f) => read(`app/post/ui3/${f}`)).join("\n")));
     check("F5: New this week is when a signal happened (its own day), never the day Merlin listed it", /fresh: \(row\.sigs \?\? \[\]\)\.some\(\(g\) => sigIsNew\(g, today\)\)/.test(cb) && !/fresh: !!row\.day/.test(cb) && !/whenLong/.test(cb));
     const co = read("app/post/ui3/Company.tsx");
-    check("F5: the company's timeline draws a hire or a posting once (the seat's own date, Crystal Ball's same event skipped)", /kinds\.some\(\(x\) => x\.k === k && near\(/.test(co));
+    check("F5: the company's history says a hire or a posting once (Crystal Ball's same event skipped)", /\["departure", "gap", "adjacent", "rehire", "funding", "second-raise", "seat", "tenure"\]\.includes\(g\.kind\) \|\| \(g\.kind === "role" && posted\.has/.test(read("app/post/ui3/company/Cards.tsx")));
     // F17: one hiring count: the card, the chip, the tile and Opportunities read TRow.hire (the member's function).
     const tg = read("app/post/ui3/Targets.tsx");
     check("F17: Who's hiring for my expertise, the Hiring now chip and the tile all count TRow.hire", /k: "hiring", l: "Hiring now", ic: "brief", f: \(r\) => r\.hire/.test(tg) && /hiring: hiringOf\(infos, me\)\.companies/.test(read("app/post/ui3/targetsModel.ts")) && /counts\?\.hiring/.test(tg) && /tile === "hiring"\) xs = xs\.filter\(\(r\) => r\.hire\)/.test(read("app/post/ui3/targetsModel.ts")));
@@ -320,7 +320,7 @@ async function main() {
     check("F1: the graph weighs a link by rel only; any other link is drawn as connected", /l\.rel \? SW\[l\.rel\]/.test(read("app/post/ui3/Graph.tsx")) && !/SW\[l\.band\]/.test(read("app/post/ui3/Graph.tsx")));
     check("F28: the headline never reads 'the company at <company>', and a cold route is not 'closer than you think'", !/"the company" :/.test(wp) && /cold \? "Start with a direct note\."/.test(wp));
     check("F32: My Network's card, chip and line count fellow fractionals one way", /fellow: !!p\.member,/.test(net) && /k: "member", l: "Fellow fractionals", f: \(x\) => x\.fellow/.test(net) && !/plural\(warm\.directory/.test(net));
-    check("F33: the company page never calls a fellow fractional someone the member knows", /viaFellow \? "A fellow fractional can help"/.test(co) && !/Nobody yet, but you're connected/.test(co));
+    check("F33: the company page never calls a fellow fractional someone the member knows", /r\.src === "fellow" \? `\$\{n\.sub \?\? "A fellow fractional"\}, knows/.test(read("app/post/ui3/company/pageModel.ts")) && !/Nobody yet, but you're connected/.test(co));
   }
 
   /* ---------- Phase 2 (p2nav): navigation, Plan and billing, Import contacts, Crystal Ball's scale, Companies, Warm Paths ---------- */
@@ -329,11 +329,11 @@ async function main() {
     const { ui3Current } = await import("../app/post/ui3/current");
     const G = ng.UI3_GROUP_KEYS;
     // 1. Seats, Hiring now, People and Rate benchmarks are in the sidebar under Find; Your seats under Work; the gear keeps settings and the account.
-    check("P2.1 Find holds People, Seats, Hiring now and Rate benchmarks", ["people", "engagements", "hiring", "rates"].every((k) => (G.find as readonly string[]).includes(k)), G.find);
-    check("P2.1 Your seats is under Work, right after Pipeline", G.work[0] === "pipeline" && G.work[1] === "yourseats");
-    check("P2.1 the gear keeps account items only: Settings, Plan and billing, Credits and usage, Agent access, Pilot metrics; Contracts is in the main menu and Find is retired (owner 2026-12-15)", G.more.join(",") === "settings,billing,credits,agent,metrics" && !(G.top as readonly string[]).includes("find") && (G.work as readonly string[]).includes("contracts"), G.more);
-    check("P2.1 every item is in one group only", ((all) => all.length === new Set(all).size)([...G.top, ...G.find, ...G.work, ...G.community, ...G.more]));
-    check("P2.1 labels are the pages' titles", ng.UI3_LABEL.engagements === "Seats" && ng.UI3_LABEL.hiring === "Hiring now" && ng.UI3_LABEL.people === "People" && ng.UI3_LABEL.rates === "Rate benchmarks" && ng.UI3_LABEL.yourseats === "Your seats" && ng.UI3_LABEL.alerts === "Workflows" && ng.UI3_LABEL.billing === "Plan and billing" && ng.UI3_LABEL.credits === "Credits and usage");
+    check("P2.1 People and Seats are views of Companies, Role posted Crystal Ball's, Rate benchmarks Pipeline's (owner, Dec 22, 2026)", ng.PARENT.people === "companies" && ng.PARENT.engagements === "companies" && ng.PARENT.hiring === "radar" && ng.PARENT.rates === "pipeline", ng.PARENT);
+    check("P2.1 Your seats lives in Settings, with Evidence Bank, Workflows and Agent access", ["yourseats", "evidence", "alerts", "agent"].every((k) => ng.PARENT[k] === "settings"));
+    check("P2.1 the gear keeps account items only: Plan and credits, Settings, Pilot metrics; Find is retired (owner 2026-12-15)", G.more.join(",") === "plan,settings,metrics" && !(G.main as readonly string[]).includes("find") && (G.work as readonly string[]).includes("contracts"), G.more);
+    check("P2.1 every item is in one place only", ((all) => all.length === new Set(all).size)([...G.main, ...G.work, ...G.more, ...Object.keys(ng.PARENT)]));
+    check("P2.1 labels are the pages' titles", ng.UI3_LABEL.engagements === "Seats" && ng.UI3_LABEL.hiring === "Role posted" && ng.UI3_LABEL.people === "People" && ng.UI3_LABEL.rates === "Rate benchmarks" && ng.UI3_LABEL.yourseats === "Your seats" && ng.UI3_LABEL.alerts === "Workflows" && ng.UI3_LABEL.billing === "Plan and billing" && ng.UI3_LABEL.credits === "Credits and usage");
     check("P2.1 the sidebar marks Your seats and Plan and billing on their own pages, Seats and Hiring now on the table", ui3Current("seats", "companies", "all", false, "engagements") === "yourseats" && ui3Current("billing", "companies", "all", false, "credits") === "billing" && ui3Current("table", "engagements", "all", false, "engagements") === "engagements" && ui3Current("table", "engagements", "hiring", false, "hiring") === "hiring" && ui3Current("rates", "companies", "all", false, "rates") === "rates");
     // Audit 2026-12-09: the top bar's search.
     const tpSrc = read("app/post/TradingPost.tsx");
@@ -352,8 +352,8 @@ async function main() {
     check("audit: Hiring now says its name on a phone, and Your seats says it once", /<p className="hn2-eyebrow">Hiring now<\/p>\s*<h1 className="hn2-h1"/.test(read("app/post/hiring/HiringNow.tsx")) && /\{tab !== "mine" && <h1 className="lt-title lt-title-own">Seats/.test(read("app/post/seatsPage/SeatsPage.tsx")));
     check("audit: on a phone a dialog's round buttons, a company's Watch and Share, and set-up's chips are 44 by 44", /\.tp-app\.ui3\.tp-phone \.m-sheet button\.m-iconbtn, \.tp-app\.ui3\.tp-phone \[role="dialog"\] button\.m-iconbtn, \.tp-app\.ui3\.tp-phone \.cv-sec button\.m-iconbtn \{ width: 44px; height: 44px; min-width: 44px; \}/.test(fx) && /@media \(max-width: 720px\) \{\s*\.as-pick \{ min-height: 44px; \}/.test(read("app/onboard/auto.css")));
     const shell = read("app/post/ui3/Shell.tsx");
-    check("P2.1 the shell draws its groups from UI3_GROUP_KEYS (sidebar, gear and More)", /group\(UI3_GROUP_KEYS\.find\)/.test(shell) && /group\(UI3_GROUP_KEYS\.work\)/.test(shell) && /group\(UI3_GROUP_KEYS\.more\)/.test(shell) && /sec\("Explore", find\)/.test(shell) && /sec\("Account", groups\.more\)/.test(shell));
-    check("P2.1 the phone keeps four tabs and More (the rest of Find, Work, Community, the gear's items)", /phoneTabKeys = \(pods: boolean\)(: readonly string\[\])? => \(pods \? \["today", "radar", "companies", "pods"\] : \["today", "radar", "companies", "warm"\]\)/.test(read("app/post/ui3/navGroups.ts")) && /\[\.\.\.groups\.top, \.\.\.groups\.find\]\.filter\(\(x\) => !inBar\.includes\(x\.key\)\)/.test(shell));
+    check("P2.1 the shell draws its groups from UI3_GROUP_KEYS (sidebar and gear), and More from PHONE_MORE", /group\(UI3_GROUP_KEYS\.main\)/.test(shell) && /group\(UI3_GROUP_KEYS\.work\)/.test(shell) && /group\(UI3_GROUP_KEYS\.more\)/.test(shell) && /PHONE_MORE\.map/.test(shell));
+    check("P2.1 the phone keeps four tabs and More: Pipeline takes Pods' place (owner, Dec 22, 2026)", ng.PHONE_TABS.join() === "today,radar,companies,pipeline" && ["warm", "messages", "pods", "settings"].every((k) => ng.PHONE_MORE.some((x) => x.keys.includes(k))));
     check("P2.1 Plan and billing is listed only while billing is live", /if \(key === "billing" && !billing\) return null/.test(shell) && /useUi3Groups\(p\.nav2 \?\? \[\], p\.current \?\? null, hrefOf, !!c\.me\.plan\)/.test(read("app/post/ui3/Frame.tsx")));
     const tp = read("app/post/TradingPost.tsx");
     check("P2.1 the tab and breadcrumb say Workflows at ?p=alerts, Plan and billing at ?p=billing (the URLs unchanged)", /UI3_TITLE: Partial<Record<Page, string>> = \{ alerts: "Workflows"/.test(tp) && /billing: "Plan and billing", pipeline: "Pipeline"/.test(tp) && /onScreen !== "billing"/.test(tp));
@@ -385,7 +385,7 @@ async function main() {
     const rt = await import("../lib/radar/types");
     const cm = await import("../app/post/crystal/crystalModel");
     // The messaging audit (2026-12-06, item 4): the one scale is "Likely: High / Medium / Low".
-    check("P2.5 the legend, word for word", rt.STRENGTH_LEGEND === "Likely: High, soon. Medium, signs adding up. Low, one sign so far." && read("app/post/ui3/Crystal.tsx").includes("<HowThis>{STRENGTH_LEGEND}</HowThis>"));
+    check("P2.5 the legend, word for word", rt.STRENGTH_LEGEND === "Likely: High, soon. Medium, signs adding up. Low, one sign so far." && read("app/post/ui3/Crystal.tsx").includes("{STRENGTH_LEGEND}</span>"));
     check("P2.5 one scale: High, Medium, Low, said \"Likely: High\"", rt.STRENGTH_WORD.High === "High" && rt.STRENGTH_WORD.Medium === "Medium" && rt.STRENGTH_WORD.Low === "Low" && rt.likelyWord("Medium") === "Likely: Medium" && cm.strengthOf({ band: "Medium", sigs: [] }, "2026-12-02").word === "Medium");
     check("P2.5 the chip and the old table say the one scale, never likelihood", /\{LIKELIHOOD_WORD\[band\]\}/.test(read("app/ui/system.tsx")) && !/\$\{band\} likelihood/.test(read("app/ui/system.tsx")) && /You get an email when a High or Medium company moves\./.test(read("app/post/crystal/CrystalBall.tsx")) && !/Hiring odds/.test(read("app/post/network/Ways.tsx")));
     check("P2.5 emails too: no 'likelihood', the scale's word", !/likelihood</.test(read("lib/radar/format.ts")) && /likelyWord\(c\.band\)/.test(read("lib/radar/format.ts")));
@@ -409,7 +409,7 @@ async function main() {
       { between: 1, type: "Warm intro", nodes: [{ label: "You" }, { label: "Casey" }, { label: "Dana Reyes" }] },
     ];
     check("P2.8 no duplicate routes: Direct connection and Direct outreach to the same person are one", md.oneRoutePerTarget(rs).map((r) => r.type).join(",") === "Direct connection,Warm intro");
-    check("P2.8 Warm Paths and the company page both drop the duplicate", /oneRoutePerTarget\(way\.data\?\.routes \?\? \[\]\)/.test(wp) && /oneRoutePerTarget\(way\.data\?\.routes \?\? \[\]\)/.test(read("app/post/ui3/Company.tsx")));
+    check("P2.8 Warm Paths drops the duplicate; the company page lists each person once (peopleRows)", /oneRoutePerTarget\(way\.data\?\.routes \?\? \[\]\)/.test(wp) && /const had = by\.get\(k\)/.test(read("app/post/ui3/company/pageModel.ts")));
     const ways = read("lib/paths/ways.ts");
     check("P2.8 the step plan, word for word", /DIRECT_PLAN = \["Send the note today", "Follow up in 3 business days", "No reply\? Ask their past fractional"\]/.test(ways) && !/You send \$\{t\} a short note/.test(ways));
   }

@@ -195,6 +195,12 @@ const { chromium, devices } = findPlaywright();
 const browser = await chromium.launch();
 const VIEW = { desktop: { viewport: { width: 1440, height: 900 } }, iphone: { ...devices["iPhone 13"] } };
 const WAITERS = ".sk, .tp-allwait, .mv-skel, .td-card-skel, .hm-card-wait";
+/** The company page is one scroll (owner, Dec 22, 2026): its facts, every one of them in view. */
+async function allFacts(page) {
+  await page.locator("[data-co-facts]").first().scrollIntoViewIfNeeded().catch(() => null);
+  const all = page.locator('[data-co-all="facts"][aria-expanded="false"]');
+  if (await all.filter({ visible: true }).count()) await all.first().click();
+}
 async function settle(page, ms = 8000) {
   await page.waitForLoadState("domcontentloaded").catch(() => {});
   await page.waitForFunction((sel) => !document.querySelector(sel), WAITERS, { timeout: ms }).catch(() => {});
@@ -485,12 +491,13 @@ async function personaFree(r, device) {
   if (promised.hiring > 0 && roleRows !== promised.hiring)
     r.promise(`onboarding says ${promised.hiring} companies are hiring in the member's function, then Crystal Ball lists ${roleRows} on day one`, { crystalRows: radar?.rows?.length ?? null, roleRows, home: /Nothing new this week/.test(home) ? "Home: Nothing new this week" : null });
   else if (!Number.isNaN(promised.hiring)) r.step(`Crystal Ball on day one lists ${roleRows} open ${roleRows === 1 ? "role" : "roles"} in the member's function, as promised`);
-  // Phase 3: the minute onboarding ends, Home leads with one company and one next tap (app/post/ui3/HomeMoves.tsx FirstMove).
-  const firstMove = (await p.locator(".h-first").first().innerText({ timeout: 5000 }).catch(() => "")).replace(/\s+/g, " ").trim();
+  // Changed (the daily loop, owner Dec 21, 2026): the minute onboarding ends, Home leads with the picks or the path, and from
+  // the pipeline step on with who to target today (app/post/ui3/HomeLoop.tsx).
+  const firstMove = (await p.locator("[data-day-picks], .fp-picks, .pk, [data-journey]").first().innerText({ timeout: 5000 }).catch(() => "")).replace(/\s+/g, " ").trim();
   const ranged = (radar?.rows ?? []).length;
   // With no move there is no card (owner, Dec 21, 2026): a broken promise only while Crystal Ball lists companies.
   if (!firstMove && ranged > 0) r.promise("Home doesn't lead with a first move after onboarding", { crystalRows: ranged });
-  else if (!firstMove) r.step("No move today, so Home draws no best-move card");
+  else if (!firstMove) r.step("No move today, so Home draws no pick");
   else if (/No company fits/.test(firstMove) && ranged > 0) r.promise(`Home says no company fits while Crystal Ball lists ${ranged}`, firstMove);
   else r.step(`Home leads with a first move: "${firstMove.slice(0, 160)}"`);
   // Find a target company and open it (the trial opens it in full, free).
@@ -547,6 +554,7 @@ async function personaFree(r, device) {
   // The eyebrows ("Free plan", "You're on Free") are set in capitals by CSS, and innerText reads them that way.
   if (!/\bFree\b|\byou.re on free\b|\bfree plan\b/i.test(fhome)) free.promise("Home on Free never says the member is on Free or what Free opens");
   // Phase 3: Free's banner says what is open today from the member's own numbers, with one button.
+  await q.locator('[data-fold="free"] [data-fold-more]').click({ timeout: 4000 }).catch(() => {});
   const fbar = (await q.locator(".h-freeday").first().innerText({ timeout: 4000 }).catch(() => "")).replace(/\s+/g, " ").trim();
   const credNow = await creditsOf(free.token);
   if (!fbar) free.promise("Home on Free has no banner saying what is open today");
@@ -583,13 +591,13 @@ async function personaFree(r, device) {
   await free.tap(rows, "the company just opened");
   await settle(q);
   // One company page (layout audit 2026-12-07): the full record is under the rest, no tab to switch.
-  await q.locator("#co-record").first().scrollIntoViewIfNeeded().catch(() => null);
+  await allFacts(q);
   await q.waitForTimeout(800);
   await free.look("Full record");
   await free.shot("full record");
   // A fact with a pick list (who owns it, customer size, business model): one tap to answer. Facts are shared, so
   // the first of them still missing here.
-  const plusOne = q.locator("main").getByRole("button", { name: /^\+ (Ownership|Customer size|Business model) \+1$/ });
+  const plusOne = q.locator(":is([data-co-fact=ownership], [data-co-fact=customerSize], [data-co-fact=businessModel]) button:not([data-fact-tap])");
   await free.tap(plusOne, "a missing fact (+1)");
   const pop = q.getByRole("dialog").filter({ visible: true }).last();
   const opt = pop.getByRole("option");
@@ -713,7 +721,7 @@ async function personaTrial(r, device) {
     else if (/Opens with the company/.test(rec)) {
       r.promise("a company found by its name on the trial shows named but locked, with no Open button on its page");
       // One company page (layout audit 2026-12-07): the full record is under the rest, no tab.
-      await p.locator("#co-record").first().scrollIntoViewIfNeeded().catch(() => null);
+      await allFacts(p);
     }
     await p.waitForTimeout(800);
     const c0 = await creditsOf(r.token);
@@ -750,10 +758,10 @@ async function personaTrial(r, device) {
   const outBefore = ((await req("GET", "/api/send", { token: r.token })).json?.view?.items ?? []).length;
   // The company page's header (owner 2026-12-11) leads with Add to targets until the company is in the member's targets,
   // and keeps Draft a note in its More menu: open it there when the page's main button is not a note.
-  const mainNote = p.getByRole("button", { name: /^(Draft a note|Draft a note to .+|Write to .+|Draft the note|Start with a direct note|Reconnect|Discuss opportunity|Request an intro)$/ });
+  const mainNote = p.getByRole("button", { name: /^(Draft a note|Write a note|Draft a note to .+|Write to .+|Draft the note|Start with a direct note|Reconnect|Discuss opportunity|Request an intro|Ask .+|Message .+)$/ });
   if (!(await mainNote.count()) && (await p.locator(".cv-more").count())) {
     await p.locator(".cv-more").first().click();
-    await r.tap(p.getByRole("menuitem", { name: /^Draft a note/ }), "Draft a note (the company's More menu)");
+    await r.tap(p.getByRole("menuitem", { name: /^(Draft|Write) a note/ }), "Draft a note (the company's More menu)");
   } else await r.tap(mainNote, "Draft a note (the page's main button)");
   await p.waitForTimeout(1200);
   const sheet = p.locator("[role=dialog]:visible").last();
@@ -889,7 +897,7 @@ async function personaPro(r, device) {
   const sinceText = (await since.count()) ? (await since.first().innerText().catch(() => "")).replace(/\s+/g, " ") : "";
   const newCos = [k1, k2].filter((k) => home.includes(seedCo(k).name)).length;
   if (sinceText) r.step(`Home: "${sinceText.slice(0, 120)}"`);
-  else r.note("Home has no since-your-last-visit strip after a week away", newCos ? `the new roles show in Needs you today (${newCos} of 2)` : null);
+  else r.note("Home has no since-your-last-visit strip after a week away", newCos ? `the new roles show in the day's picks (${newCos} of 2)` : null);
   if (!sinceText && !newCos) r.promise("Home doesn't say what changed since the last visit a week ago");
   else if (newCos) r.step(`Home names ${newCos} of the 2 companies whose RevOps roles opened while away`);
   const head = /(\w+) compan(?:y|ies) may need you soon/i.exec(home)?.[0];
@@ -1165,12 +1173,12 @@ async function personaContrib(r, device) {
   r.taps++;
   await settle(p);
   // One company page (layout audit 2026-12-07): the full record is under the rest, no Full record tab to tap.
-  await p.locator("#co-record").first().scrollIntoViewIfNeeded().catch(() => null);
+  await allFacts(p);
   await p.waitForTimeout(800);
   await r.look("Full record");
   const c2 = await creditsOf(r.token);
   // Desktop: the row's ⋯ menu ("Industry: confirm or report"); a phone: the row itself ("Industry, E-Commerce. Open to confirm or report it.").
-  await r.tap(p.getByRole("button", { name: /^Industry(: confirm or report$|, .+ Open to confirm(, fix)? or report it\.$)/ }), "Industry: confirm or report");
+  await r.tap(p.getByRole("button", { name: /^Industry: .+ Open to confirm, fix or report it\.$/ }), "Industry: confirm or report");
   const confirmSays = (await p.getByRole("menuitem", { name: /^(Confirm|This is right)/ }).or(p.getByRole("button", { name: /^(Confirm|This is right)/ })).filter({ visible: true }).first().innerText().catch(() => "")).replace(/\s+/g, " ");
   await r.tap(p.getByRole("menuitem", { name: /^(Confirm|This is right)/ }).or(p.getByRole("button", { name: /^(Confirm|This is right)/ })), "Confirm (This is right)");
   await p.waitForTimeout(1500);

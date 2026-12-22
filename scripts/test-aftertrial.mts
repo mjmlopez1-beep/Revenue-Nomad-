@@ -279,7 +279,7 @@ async function main() {
   const ef2 = easyFacts([fakeCo("p1", { empty: ["industry"] }), fakeCo("lk", { hidden: true, empty: ["industry"] })], ["lk", "p1"]);
   check("easy facts: a locked company is never one (nothing can be added there)", ef2.length === 1 && ef2[0].fact.id === "p1");
   const home = src("app/post/ui3/Home.tsx");
-  check("Home: the lane's card takes the journey's place once the trial ended into Free", /me\.plan\?\.afterTrial \? <AfterTrialCard after=\{me\.plan\.afterTrial\} \/> : <JourneyPanel( first=\{[^\n]*\})? \/>\}?;?/.test(home));
+  check("Home: the lane's card takes the journey's place once the trial ended into Free", /me\.plan\?\.afterTrial \? \([^<]*<Fold name="free"[^\n]*>\s*<AfterTrialCard after=\{me\.plan\.afterTrial\} \/>\s*<FreeToday me=\{me\} \/>\s*<\/Fold>\s*\) : \(\s*<PathRow empty=/.test(home));
   check("the trial-ended card and email keep their words", /Your \{TRIAL_NAME\} ended\./.test(src("app/post/Today.tsx")) && /Your \$\{TRIAL_NAME\} is over/.test(src("lib/billing/emails.ts")));
 
   /* ---------- the locked pair ---------- */
@@ -326,7 +326,7 @@ async function main() {
   // Stress test (Dec 21, 2026): on the trial the company is named already; the button says what opening adds, never "Unlock".
   const ubTrial = unlockBtn({ ...(freeMe as object), proOpens: { left: 39, of: 40 } });
   check("the trial's button says what opening adds, with today's opens left, and never Unlock", /See (posting|seats) and people · 39 left today/.test(ubTrial) && !/Unlock/.test(ubTrial), ubTrial);
-  check("the company page: one Unlock button in the head, no second spend under the name", !/<LockedPair /.test(src("app/post/ui3/Company.tsx")) && /<UnlockCoButton i=\{i\}/.test(src("app/post/ui3/Company.tsx")));
+  check("the company page: one Unlock button, on the top card, no second spend under the name", !/<LockedPair /.test(src("app/post/ui3/Company.tsx")) && (src("app/post/ui3/company/Top.tsx").match(/<UnlockCoButton i=\{i\}/g) ?? []).length === 1 && !/<UnlockCoButton /.test(src("app/post/ui3/Company.tsx")));
   check("Target companies and the first-visit table use the pair too", /<LockedPairCell id=\{i\.c\.id\}/.test(src("app/post/ui3/Targets.tsx")) && /<LockedPair id=\{heroRow\.i\.c\.id\}/.test(src("app/post/workbench/CompaniesWorkbench.tsx")));
   check("search results open the record, whose unlock is the pair", /onClick=\{\(\) => onOpen\(x\.i\.c\.id\)\}/.test(src("app/post/search/SearchResults.tsx")));
   check("Pro goes to the existing plans flow", /openPlans\("locked"\)/.test(code("app/post/LockedPair.tsx")) && /locked: "Every company open"/.test(src("app/post/Billing.tsx")));

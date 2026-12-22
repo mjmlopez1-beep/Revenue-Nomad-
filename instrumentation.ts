@@ -13,8 +13,15 @@ export async function register() {
     const num = (v: string | undefined, d: number) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
     const { startScheduler } = await import("./lib/scheduler");
     startScheduler({ everyMs: num(process.env.RN_WORKER_TICK_MS, 60_000), firstMs: num(process.env.RN_WORKER_FIRST_MS, 15_000), fast: false });
+    // The read models (RN_VIEWS, lib/views/README.md): built here, never in the web process. Nothing loads with it off.
+    const { viewsBuilder } = await import("./lib/views/env");
+    if (viewsBuilder()) (await import("./lib/views/builder")).startBuilder();
     console.log("worker: running the crawl and enrichment jobs; the state is written by the web process");
     return;
+  }
+  // The old server has stopped: what every member's pages share is worked out from the first moment (lib/warm.ts), never waited for.
+  if (process.env.NEXT_PHASE !== "phase-production-build" && process.env.NODE_ENV === "production") {
+    void import("./lib/warmStart").then((w) => w.askWarm()).catch(() => {});
   }
   // Server errors watched (lib/errorRate.ts): every page and API answer counted where it leaves the server, so a rate of
   // 5xx past 2% for 5 minutes emails the admins. Production only, never while `next build` runs.

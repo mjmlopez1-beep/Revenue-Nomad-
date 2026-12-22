@@ -48,6 +48,8 @@ export interface DayPick {
   warm: boolean;
   /** "open": theirs to add. "added": in their targets, nothing sent yet. "moved": in the pipeline, already past Target. */
   state: "open" | "added" | "moved";
+  /** "moved" by an intro asked for. */
+  asked?: true;
   can: PickCan;
   /** The deal it became (added, moved). */
   entry?: string;
@@ -256,8 +258,21 @@ export function dayHead(d: Pick<HomeDay, "picks" | "targets" | "follow" | "pipel
   if (d.follow.length) return "Your follow-ups come first today.";
   if (!d.ready) return "Tell Merlin your function to see who to target.";
   if (inPlay(d.pipeline)) return "Your pipeline is up to date today.";
-  return "Nothing needs you today.";
+  return NOTHING_TODAY;
 }
+/** Nothing picked, due or in play: the page then says why, and the one thing to do about it (HomeLoop.tsx EmptyDay). */
+export const NOTHING_TODAY = "No company stands out today.";
+export const emptyDay = (d: Pick<HomeDay, "picks" | "targets" | "follow" | "pipeline" | "ready">): boolean => d.ready && !d.picks.length && !d.targets.length && !d.follow.length && !inPlay(d.pipeline);
+/** `fit`: the companies that match most of the ideal client (Companies' own count), the ones the button opens. Null: no ideal client set. */
+export function emptyWords(fit: number | null): { head: string; line: string | null; button: string; go: "ideal" | "fit" } {
+  if (fit === null) return { head: "Merlin needs your ideal client.", line: "Then it picks who to target.", button: "Set ideal client", go: "ideal" };
+  if (!fit) return { head: "No company fits your ideal client yet.", line: "A wider one brings more companies.", button: "Widen ideal client", go: "ideal" };
+  return { head: NOTHING_TODAY, line: `${cos(fit)} ${fit === 1 ? "matches" : "match"} most of your ideal client.`, button: fit === 1 ? "See the company" : `See all ${n0(fit)}`, go: "fit" };
+}
+/** A phone shows this many targets and fractionals before "See all N", which opens the rest in place. */
+export const PHONE_SHOWN = 2;
+export const PHONE_FOLLOW = 3;
+export const PHONE_LOGOS = 4;
 export const targetsHead = (n: number) => `${n0(n)} ${n === 1 ? "target is" : "targets are"} waiting for your first note.`;
 export function followHead(xs: readonly Pick<DayFollow, "late" | "kind">[]): string {
   const n = xs.length;
@@ -298,8 +313,11 @@ export function awayWords(a: DayAway | null): string | null {
   const xs = [a.replies ? `${n0(a.replies)} ${a.replies === 1 ? "reply" : "replies"}` : "", a.meetings ? `${n0(a.meetings)} ${a.meetings === 1 ? "meeting" : "meetings"}` : "", a.companies ? `${n0(a.companies)} new ${a.companies === 1 ? "company" : "companies"}` : ""].filter(Boolean);
   return xs.length ? `While you were away: ${xs.join(", ")}.` : null;
 }
-/** On a target's card: it is in the pipeline already, and it moves on only once the note really went. */
-export const targetMoves = (w: DayWay | null): string | null => (!w || !/^(Ask|Write to) /.test(w.button) ? null : `Moves to Sent once your ${w.button.startsWith("Ask") ? "ask" : "note"} is sent.`);
+/** On a target's card: it is in the pipeline already, and it moves to Sent once the member says the ask or the note went, never on a tap or a copy. */
+export const targetMoves = (name: string | null, w: DayWay | null): string | null => {
+  const co = name ?? "This company";
+  return !w ? null : /^Ask /.test(w.button) ? `${co} moves to Sent once you ask.` : /^Write to /.test(w.button) ? `${co} moves to Sent once you send it.` : null;
+};
 export const NO_WARM = "No warm path yet";
 /** "Added today", "Added Dec 14". */
 export const addedWords = (day: string, today: string) => (day === today ? "Added today" : `Added ${shortDay(day)}`);
@@ -315,6 +333,8 @@ export type DayTap =
   | { t: "notNow"; id: string }
   /** A target's first note went out. */
   | { t: "sent"; entry: string }
+  /** A target's intro was asked for: at Sent, "Asked Dana", out of the ones waiting for a first note. */
+  | { t: "asked"; entry: string }
   /** A follow-up done or hidden. `to`: the stage the deal moved to, when it did. */
   | { t: "followed"; key: string; to?: Stage }
   /** What a deal is worth. */
@@ -365,6 +385,8 @@ export function after(d: HomeDay, a: DayTap): HomeDay {
         targets: d.targets.filter((x) => x.entry !== a.entry),
         pipeline: moved(d.pipeline, a.entry, "sent"),
       };
+    case "asked":
+      return { ...d, picks: d.picks.map((x) => (x.entry === a.entry ? { ...x, state: "moved", asked: true } : x)), targets: d.targets.filter((x) => x.entry !== a.entry), pipeline: moved(d.pipeline, a.entry, "sent") };
     case "followed": {
       const f = d.follow.find((x) => x.key === a.key);
       if (!f) return d;

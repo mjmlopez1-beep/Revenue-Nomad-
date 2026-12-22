@@ -743,6 +743,8 @@ console.log("\nThe API's routes");
     "api/admin/test-accounts",
     // Test members (lib/testMembers.ts): an admin's cookie only, never as "See it as a member".
     "api/admin/test-members",
+    // The read models (lib/views): an admin's cookie only, never as "See it as a member"; counts, ages and times by kind only.
+    "api/admin/views",
     // Agent access (lib/mcp/log.ts): the member's cookie for their own agents' switches, spend limit and log.
     "api/agent",
     "api/ask",

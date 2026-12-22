@@ -122,7 +122,7 @@ async function main() {
     ...o,
   });
   check("next move at Sent names who it went to", M.nextOf(rec({ due: "2026-11-23" }), "2026-11-23").title === "Follow up with Dana" && M.nextOf(rec({ due: "2026-11-23" }), "2026-11-23").hot);
-  check("a locked deal at Target opens first", M.nextOf(rec({ stage: "reach", name: null }), "2026-11-23").title === "Open the company, then write your note");
+  check("a locked deal at Target opens first", M.nextOf(rec({ stage: "reach", name: null }), "2026-11-23").title === "Open the company, then write a note");
   check("a proposal waiting on the member is due today", M.nextOf(rec({ stage: "proposal", paper: { kind: "proposal", id: "p", title: "t", state: "Signed by Dana. You sign next", tone: "you", log: [] } }), "2026-11-23").title === "Countersign the proposal");
   check("the way in: an intro, a lead, a route; none chosen is null", M.wayOf(rec({ intro: { id: "i", by: "Rita Okafor", status: "made" } })) === "Through Rita Okafor's intro" && M.wayOf(rec({ lead: { id: "l", by: "Ana Lindqvist" } })) === "Referred to you by Ana" && M.wayOf(rec({}), { via: "via Casey → Rita" }) === "Your route via Casey → Rita" && M.wayOf(rec({})) === null);
   const list = [rec({ id: "1", name: "Bravo", monthly: 9000, due: "2026-11-30" }), rec({ id: "2", name: "Alpha", monthly: 12000, due: "2026-11-20" }), rec({ id: "3", name: null, monthly: 0, due: null })];

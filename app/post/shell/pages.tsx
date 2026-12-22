@@ -362,6 +362,13 @@ const ContractsPageL = dynamic(() => loadContracts().then((m) => m.ContractsPage
 const Contracts2L = dynamic(() => import("../contracts/Contracts2").then((m) => m.Contracts2Page), { ssr: false, loading: pageWait });
 /** The address the app opened with, before the shell tidies it (?p=contracts&new=1, &dc=<id>): the rebuilt Contracts reads it once. */
 const openedWith = typeof window !== "undefined" ? window.location.search : "";
+/** The part of the page that address named (#co-tab-people), before the shell tidied it: the company page reads it once. */
+let openedHash = typeof window !== "undefined" ? window.location.hash : "";
+export const takeOpenedHash = (): string => {
+  const h = openedHash;
+  openedHash = "";
+  return h;
+};
 let openedTaken = false;
 export const takeOpenedWith = (): string => {
   if (openedTaken) return "";

@@ -429,7 +429,7 @@ async function inBrowser() {
         const ctx = await ctxFor("desktop", members[0].token);
         const page = await ctx.newPage();
         let full = 0;
-        await page.route(/\/api\/table\?compact=1/, async (r) => {
+        await page.route(/\/api\/table\?compact=2/, async (r) => {
           full++;
           await r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "TypeError: Cannot read properties of undefined (reading 'x') at memberView" }) });
         });
@@ -442,7 +442,7 @@ async function inBrowser() {
         const failed = await page.evaluate(() => ({ text: document.body.innerText, retry: !!document.querySelector(".tp-pagewait .problem button.btn-pine") }));
         check("after the retries (2, 5 and 15 seconds): plain words and Try again", failed.retry && /Something went wrong in Merlin\. Try again\./.test(failed.text) && full >= 4, { full, text: failed.text.slice(0, 300) });
         check("never the server's own words", !/TypeError|memberView/.test(failed.text));
-        await page.unroute(/\/api\/table\?compact=1/);
+        await page.unroute(/\/api\/table\?compact=2/);
         await page.locator(".tp-pagewait .problem button.btn-pine").click();
         const ok = await page.waitForFunction(() => !document.querySelector(".tp-pagewait"), null, { timeout: 30_000 }).then(() => true).catch(() => false);
         check("Try again brings the page", ok);

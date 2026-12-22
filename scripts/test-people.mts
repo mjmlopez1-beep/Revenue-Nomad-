@@ -176,8 +176,8 @@ console.log("\nWhy they matter, and warm and direct paths in");
   const people = src("app/post/ui3/CompanyPeople.tsx");
   // Owner beta 2026-12-03: the panel is "Who decides here": the likely hiring manager, decision makers, people the member knows,
   // fellow fractionals who held seats, then others on file.
-  check("the page groups them under Who decides here: Likely hiring manager, Decision makers, People you know here, Fractionals who held seats here, with Others on file after", /<p className="m-eyebrow tab forest">Who hires here<\/p>/.test(people) && /<p className="m-eyebrow forest">Likely hiring manager<\/p>/.test(people) && /<p className="m-eyebrow forest">Decision makers<\/p>/.test(people) && /<p className="m-eyebrow cobalt">People you know here<\/p>/.test(people) && /Fractionals who held seats here/.test(people) && /Others on file/.test(people) && /pathsIn\(list, line, ways, fn\)/.test(people));
-  check("a group with nobody says so honestly, never a guess, and ends in its button", /Nobody you know is here yet\./.test(people) && /data-connect-contacts[\s\S]{0,80}?<Ic n="plus" \/>\s*Connect your network\s*</.test(people) && /No leader listed here yet/.test(people) && /Merlin doesn't know who hires/.test(people) && /earnMark\(plus, "Add the leader you know"\)/.test(people));
+  check("one list, in order: who decides, who can introduce them, who the member knows, fractionals now and before, then the rest (owner, Dec 22, 2026)", ((m) => m.indexOf("if (x.decides) put") < m.indexOf("// Who can introduce them") && m.indexOf("// Who can introduce them") < m.indexOf("// Someone the member knows there") && m.indexOf("// Someone the member knows there") < m.indexOf("// Fractionals there now, then before"))(src("app/post/ui3/company/pageModel.ts")));
+  check("nobody on file says so honestly, never a guess, and ends in its buttons", /Nobody is on file at \$\{at\} yet\./.test(src("app/post/ui3/company/pageModel.ts")) && /data-connect-contacts[\s\S]{0,80}?<Ic n="plus" \/>\s*Connect your network\s*</.test(people) && /earnMark\(plus, "Add a person"\)/.test(src("app/post/ui3/company/People.tsx")));
 }
 
 /* ---------- 4. every Open in Gmail ---------- */
@@ -205,13 +205,13 @@ console.log("\nEvery Open in Gmail");
   for (const f of sites) {
     const s = src(f);
     // Each Open in Gmail renders only behind a non-null compose link, and the file says "No email on file" otherwise.
-    const guarded = /\{gmail \?|\{gmail &&|gmailLink\(.*\) \? \(|gmailComposeUrl\(.*\) \? \(|\{v\.gmail \?|\|\| gmailLink\(/.test(s);
+    const guarded = /\{gmail \?|\{live \? null : gmail \? \(|\{gmail &&|gmailLink\(.*\) \? \(|gmailComposeUrl\(.*\) \? \(|\{v\.gmail \?|\|\| gmailLink\(/.test(s);
     const honest = /<NoEmail\b|noEmailWords\(/.test(s); // owner audit 2026-12-03: NoEmail now takes its props on several lines
     check(`${f}: Open in Gmail only with an address, "No email on file" otherwise`, guarded && honest, { guarded, honest });
   }
   check("Copy note stays on every drafted note: the note sheet, the follow-up, the send sheet, Warm Paths, Act now, the person view", ["app/post/MoveNote.tsx", "app/post/FollowUpSheet.tsx", "app/post/send/Send.tsx", "app/post/ui3/Warm.tsx", "app/post/ui3/ActNow.tsx", "app/post/ui3/PersonCard.tsx", "app/post/network/WarmPaths.tsx", "app/post/ui3/CompanyPeople.tsx"].every((f) => /Copy note/.test(src(f))));
   const ways = src("app/post/network/Ways.tsx");
-  check("a way in's note with no address: the note is copied and the page says no email is on file (never a bare Gmail)", /const link = gmailLink\(n\.email, n\.subject, body\);\s*if \(link\) window\.open/.test(ways) && /noEmailWords\(n\.to/.test(ways) && !/alt === "Open in Gmail"/.test(ways) && /<NudgeCopy /.test(ways));
+  check("a way in's note with no address: the note is copied and the page says no email is on file (never a bare Gmail)", /const link = gmailLink\(n\.email, n\.subject, body\);[\s\S]{0,240}if \(link\) window\.open/.test(ways) && /noEmailWords\(n\.to/.test(ways) && !/alt === "Open in Gmail"/.test(ways) && /<NudgeCopy /.test(ways));
   check("the plan's words: Open in Gmail with the note only with an address, else Copy the note; no bare Open in Gmail step", /mailWords = \(email: string \| null\) => \(email \? "Open in Gmail with the note" : "Copy the note"\)/.test(src("lib/paths/ways.ts")) && !/alt: "Open in Gmail"/.test(src("lib/paths/ways.ts")));
   check("Close's follow-up link (Activity) is the same compose link, only with the signer's address", /base\.gmail = gmailLink\(base\.signer\.email, `Re: \$\{base\.title\}`, base\.suggestion\.draft\)/.test(src("lib/close/server.ts")));
   const card = src("app/post/ui3/PersonCard.tsx");
@@ -234,10 +234,10 @@ console.log("\nThe company page");
   const company = src("app/post/ui3/Company.tsx");
   const page = src("app/post/company/CompanyPage.tsx");
   const people = src("app/post/ui3/CompanyPeople.tsx");
-  check("Intelligence: People to target right after the summary", /<PeoplePanel i=\{i\} list=\{ordered\} line=\{report\} fn=\{fn\} ways=\{seatWays\(seats\)\} onRecord=\{onRecord\} \/>/.test(company));
-  check("Full record (the new design): the same People to target on its People tab", /\{ui3Head && <RecordPeople i=\{i\}/.test(page) && /export function RecordPeople/.test(people) && /<PeoplePanel i=\{i\} list=\{ordered\} line=\{line\} fn=\{fn\} ways=\{ways\}/.test(people));
+  check("the company page: People after why now and the ideal client", company.indexOf("<PeopleCard ") > company.indexOf("<IdealClient ") && company.indexOf("<WhyNow ") > 0);
+  check("one people list only: the old look's is never drawn on the new page", !/RecordPeople|PeoplePanel/.test(page + people + company));
   check("Full record: a name in its People table opens the same person view (PersonCard), not the old bubble", /ui3 \? \(\s*<PersonCard at=\{o\.anchor\}/.test(page));
-  check("every name is a button that opens the person view: people (PersonBtn), fellow fractionals (HolderBtn)", /<PersonBtn r=\{r\} className="m-person"/.test(people) && /<HolderBtn i=\{i\} w=\{w\}/.test(people) && /<HolderCard /.test(people));
+  check("every name is a button that opens the person view: people (PersonBtn), fellow fractionals (HolderBtn)", /<PersonBtn r=\{ref\} className="cop-who">/.test(src("app/post/ui3/company/People.tsx")) && /<HolderBtn i=\{i\} w=\{way\}/.test(src("app/post/ui3/company/People.tsx")) && /<HolderCard /.test(people));
   check("a fellow fractional's view: who, how long (the seat's dates), why, and on Merlin, their email, or no email with the one way there is", /On Merlin: message them/.test(people) && /You have their email/.test(people) && /noEmailWords\(firstName\)/.test(people) && /<HolderAct /.test(people));
   const card = src("app/post/ui3/PersonCard.tsx");
   check("the person view: What they do, How long, Why they matter, How to reach them", /<dt>What they do<\/dt>/.test(card) && /Why they matter/.test(card) && /How to reach them/.test(card) && /<ContactBlock s=\{emailS\}/.test(card) && /<ContactBlock s=\{phoneS\}/.test(card));
@@ -297,7 +297,7 @@ console.log("\nA note's To: the member's own address for that person, from any s
 
   const uses = (f: string, re: RegExp) => re.test(src(f));
   check("the note sheet (every entry point: the company page, the person view, Warm Paths, Home's first move, Moves, Companies, Crystal Ball, People) looks the address up with the one lookup", uses("app/post/MoveNote.tsx", /const own = useRecipientEmail\(\{ companyId: m\.id, name: facts\?\.to\?\.name \?\? null, personId: m\.way\.kind === "buyer" \? m\.way\.personId : (m\.way\.kind === "know" \? m\.way\.person\.record \?\? null : )?(null|ways\.personId), clayAt \}\)/) /* 2026-12-13: a known person's record too */ && uses("app/post/MoveNote.tsx", /const mailTo = sendable \? toAddr\.trim\(\) : to\?\.email \?\? ownEmail \?\? ""/));
-  check("the pages that open it all go through the note sheet", ["app/post/Moves.tsx", "app/post/ui3/HomeMoves.tsx", "app/post/ui3/Warm.tsx", "app/post/ui3/Targets.tsx", "app/post/ui3/CompanyPeople.tsx", "app/post/ui3/PersonCard.tsx"].every((f) => /NoteSheet|DraftSheet|DraftBtn|NextStepSheet/.test(src(f)))); // NextStepSheet: the one next step, whose first note is the note sheet (Dec 22, 2026)
+  check("the pages that open it all go through the note sheet", ["app/post/Moves.tsx", "app/post/ui3/HomeLoop.tsx", "app/post/ui3/Warm.tsx", "app/post/ui3/Targets.tsx", "app/post/ui3/CompanyPeople.tsx", "app/post/ui3/PersonCard.tsx"].every((f) => /NoteSheet|DraftSheet|DraftBtn|NextStepSheet/.test(src(f)))); // Home: the daily loop (Dec 21, 2026)
   check("the person view's Draft a note and Warm Paths' Discuss opportunity: the same lookup feeds the note", (src("app/post/ui3/PersonCard.tsx").match(/useRecipientEmail\(\{ companyId: i\?\.c\.id \?\? null, name: card\.named \? card\.label : null, personId: p\?\.id \?\? null \}\)/g) ?? []).length === 2);
   check("Warm Paths' route note, the old look's Warm Paths and ways in, the send sheet and the follow-up: the same lookup", uses("app/post/ui3/Warm.tsx", /useRecipientEmail\(\{ given: routeNote\?\.email/) && uses("app/post/network/WarmPaths.tsx", /useRecipientEmail\(\{ given: ask0\?\.note\?\.email/) && uses("app/post/network/Ways.tsx", /useRecipientEmail\(\{ given: st0\.note\?\.email/) && uses("app/post/send/Send.tsx", /useRecipientEmail\(\{ given: d\.to/) && uses("app/post/FollowUpSheet.tsx", /useRecipientEmail\(\{ companyId: rec\.company, name: to0, personId: ways\.personId, clayAt: ways\.clayAt \}\)/));
   check("the person view finds the member's own contact by name loosely, and one Merlin couldn't place", uses("app/post/ui3/PersonCard.tsx", /people\.find\(\(x\) => same\(x\) && \(!r\.companyId \|\| !x\.company\)\)/));

@@ -9,7 +9,6 @@
  */
 import { useMemo, useSyncExternalStore } from "react";
 import { buildMove, type MovesWire } from "@/lib/moves";
-import { oppRank } from "@/lib/opportunity";
 import { funnelOf, marketIds, marketOrder, type Funnel, type FunnelCo, type MarketPick } from "@/lib/marketFunnel";
 import type { Me } from "@/lib/tableTypes";
 import type { RadarRow } from "@/lib/radar/types";
@@ -17,7 +16,6 @@ import { useApp } from "../shell/pages";
 import { coFitFacts, shown, type CoInfo } from "../model";
 import { isGoodFit, type Fit7 } from "./model";
 import { oppOfMove } from "./oppView";
-import { leadMove } from "./homeMovesModel";
 import { useTargetBase } from "./data";
 
 /* ---------- today's moves: one list ---------- */
@@ -56,15 +54,15 @@ export function useTodayMoves() {
   );
   // The day's own Crystal Ball row where the page has it (its signals carry their days), so Home and the company page agree.
   const scored = useMemo(() => built.map((x) => ({ ...x, opp: oppOfMove(x.i, (data?.rows ?? []).find((r) => r.id === x.w.id) ?? x.w.row, x.m, me) })), [built, me, data]);
-  const open = useMemo(() => oppRank(scored.filter((x) => !x.opp.skip), (x) => x.opp), [scored]);
-  const skipped = useMemo(() => scored.find((x) => !!x.opp.skip && !x.i.c.engagements.some((e) => e.yours)) ?? null, [scored]);
-  // Free: Home shows one move, today's first, the one that opens free (MovesWire.free); Trial and Pro, the best of the three.
+  // The server's order as it came (lib/movesView.ts, the one ranking Home's picks, Crystal Ball, the email and todays_moves
+  // read): the page leaves out one Merlin says skip, and never ranks again.
+  const open = useMemo(() => scored.filter((x) => !x.opp.skip), [scored]);
   const freePlan = me.crystal === "one" || me.crystal === "used";
-  const lead = useMemo(() => (freePlan ? scored.find((x) => x.w.id === wire?.free) : null) ?? leadMove(open, me), [freePlan, scored, open, me, wire]);
-  // Today's 3 moves, the lead among them, plus Pro's new moves as signals arrive during the day (MovesWire.live). Free gets one.
-  const rest = useMemo(() => (freePlan ? [] : open.filter((x) => !lead || x.w.id !== lead.w.id).slice(0, Math.max(0, 2 + (wire?.live ?? 0)))), [freePlan, open, lead, wire]);
+  // Free: today's one, the one that opens free (MovesWire.free).
+  const lead = useMemo(() => (freePlan ? scored.find((x) => x.w.id === wire?.free) : null) ?? open[0] ?? null, [freePlan, scored, open, wire]);
+  const rest = useMemo(() => (freePlan ? [] : open.filter((x) => !lead || x.w.id !== lead.w.id)), [freePlan, open, lead]);
   const ids = useMemo(() => todayMoveIds({ lead, rest }), [lead, rest]);
-  return { wire, built, scored, open, skipped, lead, rest, ids, freePlan, ready: !!data || !!after };
+  return { wire, open, lead, rest, ids, freePlan, ready: !!data || !!after };
 }
 
 /* ---------- the funnel ---------- */

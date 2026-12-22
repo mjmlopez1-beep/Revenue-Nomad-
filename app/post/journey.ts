@@ -228,9 +228,9 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
       key: "pipeline",
       on: true,
       gets: "Merlin tracks it from here",
-      label: "Move it to your target pipeline",
+      label: "Add it to your targets",
       why: "Target is the first stage.",
-      go: "Move to pipeline",
+      go: "Add to targets",
       done: targetsOn,
       result: live.targets ? `${many(live.targets, "company", "companies")} in your pipeline.` : "Your pipeline has started.",
     },
@@ -250,9 +250,9 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
       key: "draft",
       on: true,
       gets: "A note naming your warm way in",
-      label: "Draft a note to the decision maker",
+      label: "Write to the decision maker",
       why: "You check it before it goes.",
-      go: "Draft a note",
+      go: "Write a note",
       done: !!st.drafted || !!st.note || sent > 0,
       result: "Your note is drafted.",
     },
@@ -284,7 +284,10 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
   const extras = all.filter((s) => s.on && JOURNEY_EXTRAS.includes(s.key)).map(({ on: _on, ...s }) => ({ ...s, n: 0, result: s.done ? s.result : null }));
   const done = steps.filter((s) => s.done).length;
   const open = steps.filter((s) => !s.done);
-  return { steps, done, of: steps.length, next: open.find((s) => s.wait !== "waiting") ?? open[0] ?? null, extras };
+  // A target is in the pipeline: the next step is that company (write to them), whatever is still open before it. Slack, the
+  // network and invites wait beside it (owner's experience audit, Dec 21, 2026).
+  const about = targetsOn && setupDone ? (["draft", "sent", "unlock"] as JourneyKey[]).flatMap((k) => open.filter((s) => s.key === k))[0] : undefined;
+  return { steps, done, of: steps.length, next: about ?? open.find((s) => s.wait !== "waiting") ?? open[0] ?? null, extras };
 }
 
 /**

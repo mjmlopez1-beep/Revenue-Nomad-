@@ -295,11 +295,22 @@ export interface SigAgeOf {
   a?: string;
   o?: 1;
 }
+/** Noon UTC of a day's text ("2026-12-22..."), NaN when it is not one. Kept: a page reads a few hundred days thousands of times. */
+const noons = new Map<string, number>();
+function noonOf(at: string): number {
+  const day = at.slice(0, 10);
+  let ms = noons.get(day);
+  if (ms === undefined) {
+    if (noons.size > 5_000) noons.clear();
+    noons.set(day, (ms = /^\d{4}-\d{2}-\d{2}$/.test(day) ? Date.parse(`${day}T12:00:00Z`) : NaN));
+  }
+  return ms;
+}
 /** Whole days from a signal's day to today (0 today, negative ahead), or null when it has no day. */
 export function sigAgeDays(at: string | null | undefined, today: string): number | null {
-  if (!at || !/^\d{4}-\d{2}-\d{2}/.test(at)) return null;
-  const d = Date.parse(`${at.slice(0, 10)}T12:00:00Z`);
-  const t = Date.parse(`${today.slice(0, 10)}T12:00:00Z`);
+  if (!at) return null;
+  const d = noonOf(at);
+  const t = noonOf(today);
   return Number.isFinite(d) && Number.isFinite(t) ? Math.round((t - d) / 86_400_000) : null;
 }
 /**

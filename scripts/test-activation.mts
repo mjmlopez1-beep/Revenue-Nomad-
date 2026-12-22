@@ -38,7 +38,7 @@ check("past set-up and step 4, a member starts Day 1 at Connect your network, st
 const newJ = journeySteps({ ...(base as object), started: { note: false, network: false, filesOn: true, emailOn: true } } as never);
 check("straight after Looks right, step 4 (Connect Slack) is next, 3 of 11 done", newJ.next?.key === "slack" && newJ.next.n === 4 && newJ.done === 3 && newJ.of === 11);
 check("the network step's payoff: the easiest warm ways into companies that fit, with their signals", /easiest warm ways into companies that fit you, with their signals/.test(step(j0, "network").gets));
-check("explore a company with a warm way in, move it to the pipeline, unlock its decision maker's email", /warm way into/.test(step(j0, "explore").label) && /target pipeline/.test(step(j0, "pipeline").label) && /decision maker's email/.test(step(did({ plan: { tier: "pro" } }), "unlock").label));
+check("explore a company with a warm way in, move it to the pipeline, unlock its decision maker's email", /warm way into/.test(step(j0, "explore").label) && /to your targets/.test(step(j0, "pipeline").label) && /decision maker's email/.test(step(did({ plan: { tier: "pro" } }), "unlock").label));
 check("no ideal client step and no stage eyebrows (set-up and Crystal Ball ask for the ideal client)", !j0.steps.some((s) => (s.key as string) === "icp" || "stage" in s));
 const paidJ = did({ plan: { tier: "pro" } });
 const freeJ = did({ plan: { tier: "free" } });
@@ -75,7 +75,8 @@ check("a fact added ticks the seat step; a seat merely linked to their name does
 check("nothing shared: the seat step is not done", !step(did({}), "enrich").done);
 check("an invitee joining ticks invite", step(did({ invited: 1 }), "invite").done);
 check("the invite message sent from the sheet ticks invite on this device", step(journeySteps(base, new Set(["invite"])), "invite").done);
-check("the next step skips what is done", did({}, { pipeline: true, google: true }).next?.key === "invite" && did({ invited: 1, added: 1 }, { pipeline: true, google: true, explored: true }).next?.key === "unlock");
+// Changed (owner's experience audit, Dec 21, 2026): with a target in the pipeline the next step is that company, whatever is still open before it.
+check("the next step skips what is done; with a target it is that company", did({}, { google: true, slack: "slack" }).next?.key === "invite" && did({}, { pipeline: true, google: true }).next?.key === "draft" && did({ invited: 1, added: 1 }, { pipeline: true, google: true, explored: true, drafted: true, sent: true, slack: "slack" }).next?.key === "unlock");
 const all = did({ invited: 1, contactsUnlocked: 1 }, { pipeline: true, google: true, linkedin: true, drafted: true, explored: true, sent: true });
 check("every step done: nothing next", all.next === null && all.done === all.of);
 const off = journeySteps({ ...(base as object), started: { note: false, network: false, networkOff: true, slack: "email" } } as never);
@@ -87,12 +88,12 @@ check("steps are numbered from 1 after any are left out", off.steps.map((s) => s
 const words = [JOURNEY_LINE, ...j0.steps.map((s) => `${s.label} ${s.why} ${s.go}`)].join("\n");
 check("no em dashes, no colons in a step's title", !/—/.test(words) && !j0.steps.some((s) => s.label.includes(":")));
 check("finding emails never names the tool, and no AI words", !/\bclay\b|claude|anthropic|\bAI\b|\bagent\b|\bLLM\b/i.test(words));
-check("the target step moves it to the target pipeline, never \"Pick a company\"", step(j0, "pipeline").label === "Move it to your target pipeline" && !/Pick a company/.test(words));
+check("the target step moves it to the target pipeline, never \"Pick a company\"", step(j0, "pipeline").label === "Add it to your targets" && !/Pick a company/.test(words));
 check("the owner's words for the network step: Connect your network, never Connect Google, contacts or warm paths", step(j0, "network").label === "Connect your network" && step(j0, "network").go === "Connect your network" && !/Connect Google|Connect your contacts|warm path/i.test(words));
 check("the invite step invites fractionals from the network, never \"you trust\"", step(j0, "invite").label === "Invite fractionals from your network" && /Invite fractionals/.test(step(j0, "invite").go) && !/trust/.test(words));
 check("the sharing step (beside the path) says which company", /seat you held/.test(j0.extras![0].label) && /past client/.test(j0.extras![0].why) && !/Add one thing/.test(words));
 check("no \"Open something you want to know\"", !/Open something/.test(words));
-check("the note is to the decision maker, and step 7 is the email sent to them", step(j0, "draft").label === "Draft a note to the decision maker" && step(j0, "sent").label === "Email sent to the decision maker");
+check("the note is to the decision maker, and step 7 is the email sent to them", step(j0, "draft").label === "Write to the decision maker" && step(j0, "sent").label === "Email sent to the decision maker");
 check("every step has a short why and a button", j0.steps.every((s) => s.why.length > 10 && s.why.split(/\s+/).length <= 12 && s.go.length > 2));
 
 /* ---------- on screen ---------- */
@@ -101,7 +102,8 @@ const frame = readFileSync("app/post/ui3/Frame.tsx", "utf8");
 const ui = readFileSync("app/post/ui3/Journey.tsx", "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
 const css = readFileSync("app/post/ui3/journey.css", "utf8");
 const tp = readFileSync("app/post/TradingPost.tsx", "utf8");
-check("Home leads with the journey", home.indexOf("<JourneyPanel") > 0 && home.indexOf("<JourneyPanel") < home.indexOf("<FirstMove"));
+// Changed (the daily loop, owner Dec 21, 2026): the path leads Home until its pipeline step, then waits under the loop.
+check("Home leads with the journey, and the daily loop from the pipeline step on, the path under it", ((e, l) => e.includes("<JourneyPanel") && !e.includes("<HomeLoop") && l.indexOf("<HomeLoop since=") > 0 && l.indexOf("<HomeLoop since=") < l.indexOf("<PathRow"))(home.slice(home.indexOf("function EarlyHome"), home.indexOf("function LoopHome")), home.slice(home.indexOf("function LoopHome"))));
 // Changed 2026-12-07 (production audit): the one-line "Step N of 7" shows on Home only, once the list folds (all but one done),
 // and the member can close it for now. The full list on Home has no Hide.
 check("the one-line step shows on Home only", /p\.page === "home" && <StripInPage \/>/.test(frame) && /<JourneyStrip \/>/.test(frame) && !/p\.page !== "home" && <StripInPage/.test(frame));

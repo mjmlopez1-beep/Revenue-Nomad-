@@ -52,7 +52,9 @@ async function playwright(): Promise<any> {
 }
 
 /** The gear's and the account menu's pages, besides the sidebar's links. */
-const MENU_PAGES = ["/?p=settings", "/?p=credits", "/?p=billing", "/?p=notifications", "/?p=integrations", "/?p=agent", "/?p=alerts", "/?p=fractionals"];
+// The menu has six places (owner, Dec 22, 2026): every page that moved behind one of them is opened here too.
+const MOVED = ["/?t=people", "/?t=seats", "/?v=hiring", "/?p=messages", "/?p=peers", "/?p=pods", "/?p=rates", "/?p=seats", "/?p=evidence", "/?p=workflows"];
+const MENU_PAGES = [...MOVED, "/?p=settings", "/?p=credits", "/?p=billing", "/?p=notifications", "/?p=integrations", "/?p=agent", "/?p=alerts", "/?p=fractionals"];
 /** Reads the app makes by POST: they go through. Every other POST, PUT, PATCH and DELETE is refused here. */
 const READ_POSTS = /"op":"(list|get|signature_get|kit|templates|preview|read|open|load|state|view)"|\/api\/(ask|find|search|paths|logo)\b/;
 /** An overlay on screen: the shared system's mark, and the roles an overlay built by hand would carry. */
@@ -128,7 +130,7 @@ async function main() {
 
   await load("/");
   const nav: string[] = await pg.evaluate(`[...document.querySelectorAll(".m-nav a[href]")].map((a) => a.getAttribute("href")).filter((h) => h && h.startsWith("/") && !h.startsWith("//"))`);
-  check("the navigation lists its pages", nav.length >= 15, nav.length);
+  check("the navigation lists its six places", new Set(nav).size >= 6, nav);
   // States behind the pages: a company page from Companies.
   let pages = [...new Set(["/", ...nav, ...MENU_PAGES])];
   await load("/?p=table");

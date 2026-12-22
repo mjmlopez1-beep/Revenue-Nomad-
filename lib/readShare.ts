@@ -17,11 +17,12 @@
  *    starts a new answer at once;
  *  - anything the member changes themself (any request that is not a GET, through lib/apiGuard.ts
  *    guarded) forgets their kept answers at once, so they never read their own change late;
- *  - at most HEAVY_AT_ONCE reads are worked out side by side across all members; the rest wait in line
+ *  - at most HEAVY_AT_ONCE reads (and PAGES_AT_ONCE pages, in a line of their own) are worked out side by side across all members; the rest wait in line
  *    holding nothing, and past HEAVY_WAITING the caller hears Busy (a 503 with Retry-After).
  *
  * Kept in memory, one server, bounded by entries and bytes.
  */
+import { inTurn } from "./radar/steps";
 import { Busy } from "./viewQueue";
 import { mayServe } from "./fresh";
 import { MIN_COMPRESS, compressText, type Enc } from "./compress";
@@ -62,22 +63,61 @@ export function useStateVersion(fn: () => number | string): void {
   versionOf = fn;
 }
 
-let active = 0;
-const waiting: (() => void)[] = [];
+/** Whether an answer of a member's own page, worked out on a commit, is still the one the state now would give (lib/table.ts tableHolds registers it). */
+let holdsOf: (member: string, version: number) => boolean = () => false;
+export function useStateHolds(fn: (member: string, version: number) => boolean): void {
+  holdsOf = fn;
+}
+
+/** Whether an answer worked out on that commit read a whole-table pass from before (lib/radar/signals.ts passesFromBefore registers it): it does not hold past its few seconds. */
+let fromBefore: (version: number) => boolean = () => false;
+export function useFromBefore(fn: (version: number) => boolean): void {
+  fromBefore = fn;
+}
+
+/**
+ * The lines heavy work waits in. "read": what works over the whole table (Warm paths, activity, peers...). "page": what a
+ * member sees first (Home, Today, Crystal Ball), short now that its heavy part is made in the worker (lib/views), so it
+ * never waits behind the other line. Until 2026-12-22 Home and Today waited in none: 25 members at once were 25 sets of
+ * whole-table work in memory side by side (out of memory at 24,000 companies), and their short parts ran back to back
+ * without a turn of the loop between them (holds of 2 to 4 s that were 25 times 100 ms).
+ */
+export type Lane = "read" | "page";
+export const PAGES_AT_ONCE = 2;
+/** A page that would wait longer than this is told to come back at once (Busy: a 503 with Retry-After): the browser keeps its loading screen and asks again. */
+const PAGE_WAIT_MS = () => {
+  const n = Number(process.env.RN_PAGE_WAIT_MS);
+  return process.env.RN_PAGE_WAIT_MS && Number.isFinite(n) && n >= 0 ? n : 8_000;
+};
+interface Line {
+  atOnce: number;
+  active: number;
+  waiting: (() => void)[];
+  /** How long one takes (ms), lately. */
+  ms: number;
+}
+const lines: Record<Lane, Line> = { read: { atOnce: HEAVY_AT_ONCE, active: 0, waiting: [], ms: 0 }, page: { atOnce: PAGES_AT_ONCE, active: 0, waiting: [], ms: 100 } };
+const loadOf = (l: Line) => l.active + l.waiting.length;
 /** Heavy reads under way or waiting now (lib/table.ts spaces its commits while there are any). */
-export const heavyLoad = (): number => active + waiting.length;
-async function heavySlot<T>(work: () => Promise<T>): Promise<T> {
-  if (active < HEAVY_AT_ONCE) active++;
+export const heavyLoad = (): number => loadOf(lines.read) + loadOf(lines.page);
+async function heavySlot<T>(work: () => Promise<T>, lane: Lane): Promise<T> {
+  const l = lines[lane];
+  if (l.active < l.atOnce) l.active++;
   else {
-    if (waiting.length >= HEAVY_WAITING) throw new Busy();
-    await new Promise<void>((go) => waiting.push(go));
+    if (l.waiting.length >= HEAVY_WAITING || (lane === "page" && ((l.waiting.length + 1) * l.ms) / l.atOnce > PAGE_WAIT_MS())) throw new Busy();
+    await new Promise<void>((go) => l.waiting.push(go));
   }
   try {
-    return await work();
+    // A turn of the loop of its own: the last one's work and this one's never run back to back.
+    await inTurn();
+    const t0 = performance.now();
+    const r = await work();
+    l.ms = l.ms * 0.8 + (performance.now() - t0) * 0.2;
+    return r;
   } finally {
-    const next = waiting.shift();
+    const next = l.waiting.shift();
     if (next) next();
-    else active--;
+    else l.active--;
   }
 }
 
@@ -97,7 +137,7 @@ function trim() {
   }
 }
 
-function shareWork(member: string, what: string, work: () => Promise<Shared>, nowMs: number): Promise<Shared> {
+function shareWork(member: string, what: string, work: () => Promise<Shared>, nowMs: number, lane: Lane = "read"): Promise<Shared> {
   const ver = Number(versionOf()) || 0;
   const key = `${member}\u0000${what}\u0000${versionOf()}`;
   const e = entries.get(key);
@@ -121,27 +161,29 @@ function shareWork(member: string, what: string, work: () => Promise<Shared>, no
   const lk = lastKey.get(fk);
   const last = lk !== undefined ? entries.get(lk) : undefined;
   if (last?.done && last.ver < ver && nowMs - last.at < STALE_KEEP_MS && utcDay(last.startedAt) === utcDay(nowMs)) {
+    // Nothing the member's page reads changed since (somebody else's follow, a visit, a job's notes): the same answer, not a late one.
+    if (lane === "page" && lastWrite(member) < last.startedAt && !fromBefore(last.ver) && holdsOf(member, last.ver)) return shared(last);
     const may = serves(last);
     if (may.ok) {
       stale++;
-      if (may.refresh && !(f && !f.done) && heavyLoad() < HEAVY_AT_ONCE) void start(member, fk, key, ver, work, nowMs).catch(() => {});
+      if (may.refresh && !(f && !f.done) && loadOf(lines[lane]) < lines[lane].atOnce) void start(member, fk, key, ver, work, nowMs, lane).catch(() => {});
       return shared(last);
     }
   }
   // The same read under way from before somebody else's change: joined while it may serve (the member's own change forgets it, forgetReads).
   if (f && !f.done && nowMs - f.startedAt < JOIN_MS && serves(f).ok) return shared(f);
-  return start(member, fk, key, ver, work, nowMs);
+  return start(member, fk, key, ver, work, nowMs, lane);
 }
 
 /** Work a read out in one of the heavy slots, as the answer for `key` (member, read, state version). */
-function start(member: string, fk: string, key: string, ver: number, work: () => Promise<Shared>, nowMs: number): Promise<Shared> {
+function start(member: string, fk: string, key: string, ver: number, work: () => Promise<Shared>, nowMs: number, lane: Lane): Promise<Shared> {
   works++;
   const entry: Entry = { member, p: Promise.resolve({ status: 200, body: "", headers: {} }), at: nowMs, startedAt: nowMs, ver, done: null, bytes: 0 };
   flying.set(fk, entry);
   const landed = () => {
     if (flying.get(fk) === entry) flying.delete(fk);
   };
-  entry.p = heavySlot(work).then(
+  entry.p = heavySlot(work, lane).then(
     (r) => {
       landed();
       // Kept from when it was answered; forgotten meanwhile (the member changed something), it is not kept.
@@ -217,7 +259,7 @@ export function shareReadPacked(member: string, what: string, enc: Enc | null, w
 }
 
 /** The same for a whole answer (its bytes as sent, compressed or not, and its headers). `what` names the encoding too. */
-export function shareResponse(member: string, what: string, work: () => Promise<Response>, nowMs = Date.now()): Promise<Shared> {
+export function shareResponse(member: string, what: string, work: () => Promise<Response>, lane: Lane = "read", nowMs = Date.now()): Promise<Shared> {
   return shareWork(
     member,
     what,
@@ -230,6 +272,7 @@ export function shareResponse(member: string, what: string, work: () => Promise<
       return { status: r.status, body: new Uint8Array(await r.arrayBuffer()), headers };
     },
     nowMs,
+    lane,
   );
 }
 
@@ -253,7 +296,7 @@ export function forgetReads(member: string | null | undefined): void {
 }
 
 /** For the checks and admin Health: reads worked out, reads that joined one, answers kept, their bytes, the line. */
-export const readShareStats = () => ({ works, joins, stale, kept: entries.size, bytes, active, waiting: waiting.length });
+export const readShareStats = () => ({ works, joins, stale, kept: entries.size, bytes, active: lines.read.active + lines.page.active, waiting: lines.read.waiting.length + lines.page.waiting.length });
 
 /** Tests only. */
 export function readShareReset(): void {

@@ -7,7 +7,7 @@
  *  - a state with history, so a save is as big as production's (several MB): about 12,000 facts members added,
  *    15,000 unlocks, 4,000 confirmations and 30,000 credit lines (PERF_HISTORY=0 leaves it out).
  */
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -149,4 +149,18 @@ export function makeWorld(opts: { companies?: number; history?: boolean } = {}) 
     STRIPE_PRICE_TOPUP: "price_madeup_topup",
   });
   return { dir, dataDir, seedFile, members, companies, ACTIVE, ME, WRITER, FIRST, N, pick, rnd, linkedIn, env };
+}
+
+/** What the website reads leave on file in production, added to a made-up world: every company read for its leaders, 3,000 departures and arrivals, and its members seen lately. */
+export function productionShape(W: ReturnType<typeof makeWorld>): void {
+  const f = path.join(W.dataDir, "intel.json");
+  const st = JSON.parse(readFileSync(f, "utf8"));
+  const now = Date.now();
+  const at = new Date(now - 86_400_000).toISOString();
+  const seenAt = new Date(now - 5 * 86_400_000).toISOString();
+  st.leaders = Object.fromEntries(W.companies.map((c, i) => [c.id, { team: true, teamAt: at, checkedAt: at, readAt: at, status: "found", ok: true, v: 4, functions: i % 3 ? {} : { [FNS[i % FNS.length]]: { kind: i % 2 ? "full-time" : "fractional", name: `Lead ${i}`, title: "VP" } } }]));
+  st.leaderDepartures = W.companies.slice(0, 3000).map((c, i) => ({ companyId: c.id, fn: FNS[i % FNS.length], at: new Date(now - (i % 40) * 86_400_000).toISOString(), seenAt }));
+  st.leaderArrivals = W.companies.slice(-3000).map((c, i) => ({ companyId: c.id, fn: FNS[i % FNS.length], at: new Date(now - (i % 40) * 86_400_000).toISOString(), level: "VP", kind: "full-time" }));
+  st.seen = Object.fromEntries(W.ACTIVE.map((m) => [m.id, new Date(now - 60_000).toISOString()]));
+  writeFileSync(f, JSON.stringify(st));
 }

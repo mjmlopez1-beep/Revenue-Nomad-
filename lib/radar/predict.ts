@@ -102,7 +102,18 @@ export const FAMILY_FUNCTIONS: Record<Family, Record<string, number>> = {
 const PROPENSITY_FLOOR = 0.005;
 
 /** A function's share of a stage's fractional seats (0..1), from the matrix. Stage unknown: the six stages evenly. */
+/** propensity per function and stage, worked out once (it reads only the research's fixed tables). */
+const propensityKept = new Map<string, number>();
 export function propensity(fn: string, stage: Stage | null): number {
+  const k = `${fn}\u0000${stage ?? ""}`;
+  let v = propensityKept.get(k);
+  if (v === undefined) {
+    if (propensityKept.size > 5000) propensityKept.clear();
+    propensityKept.set(k, (v = propensityOf(fn, stage)));
+  }
+  return v;
+}
+function propensityOf(fn: string, stage: Stage | null): number {
   const at = (i: number) => {
     let p = 0;
     for (const [fam, split] of Object.entries(FAMILY_FUNCTIONS) as [Family, Record<string, number>][]) p += ((PROPENSITY[fam][i] ?? 0) / 100) * (split[fn] ?? 0);
@@ -423,7 +434,19 @@ export function stableHash(v: string): number {
  * calendar signals arrive a few each day instead of all on the 1st. Still inside month k: the
  * timing curve, which counts whole months, reads the same on any day of it.
  */
+const dayKept = new Map<string, number>();
 export function dayInMonthMs(k: number, salt?: string): number {
+  if (!salt) return dayInMonthOf(k);
+  // Kept: every pass asks for each seat's days again (a hash of the seat and the month).
+  const key = `${salt}:${k}`;
+  let v = dayKept.get(key);
+  if (v === undefined) {
+    if (dayKept.size > 400_000) dayKept.clear();
+    dayKept.set(key, (v = dayInMonthOf(k, salt)));
+  }
+  return v;
+}
+function dayInMonthOf(k: number, salt?: string): number {
   const y = Math.floor(k / 12);
   const mo = k - y * 12;
   if (!salt) return Date.UTC(y, mo, 1);

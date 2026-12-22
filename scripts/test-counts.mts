@@ -191,7 +191,8 @@ async function main() {
   check("the connector says the same", acc.counts?.hiring_now === `${R.hiringLine(hiring)}, with ${R.rolesLine(hiring)}`, acc.counts);
   const home = readFileSync(path.join(ROOT, "app/post/ui3/Home.tsx"), "utf8");
   const targets = readFileSync(path.join(ROOT, "app/post/ui3/Targets.tsx"), "utf8");
-  check("Home and Companies count with hiringOf over the member's view", /hiringOf\(c\.infos, me\)/.test(home) && /hiring: hiringOf\(infos, me\)\.companies/.test(readFileSync(path.join(ROOT, "app/post/ui3/targetsModel.ts"), "utf8")) && /counts\?\.hiring/.test(targets));
+  // Changed (the daily loop, owner Dec 21, 2026): Home has no hiring count of its own any more; Companies keeps the one function.
+  check("Companies counts with hiringOf over the member's view, and Home counts none of its own", !/hiringOf|hiringLine/.test(home + readFileSync(path.join(ROOT, "app/post/ui3/HomeLoop.tsx"), "utf8")) && /hiring: hiringOf\(infos, me\)\.companies/.test(readFileSync(path.join(ROOT, "app/post/ui3/targetsModel.ts"), "utf8")) && /counts\?\.hiring/.test(targets));
 
   /* ---------- 4. seats ---------- */
   console.log("\n4. Seats on file");

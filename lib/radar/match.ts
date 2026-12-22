@@ -778,7 +778,8 @@ export function beforeSuggested(seed: Seed, s: State, fn: string | null): string
 }
 
 /** The member's radar profile: function, Ideal Fractional Profile, and the functions before theirs. */
-export function profileOf(seed: Seed, s: State, memberId: string, fn: string | null): RadarProfile {
+/** `suggest: false`: `before` holds the member's own answer only, without the suggestion worked out over every seat (the read models keep that one, lib/views/kinds.ts). */
+export function profileOf(seed: Seed, s: State, memberId: string, fn: string | null, opts: { suggest?: boolean } = {}): RadarProfile {
   const prof = s.profiles[memberId] ?? {};
   const own = Array.isArray(prof.before) ? prof.before.filter((x) => typeof x === "string" && x !== fn) : [];
   return {
@@ -786,7 +787,7 @@ export function profileOf(seed: Seed, s: State, memberId: string, fn: string | n
     fn: fn && fn !== "Other" ? fn : null,
     // What they chose and what their own clients have in common, together (lib/idealClient.ts).
     icp: T.idealIcpOf(seed, s, memberId),
-    before: own.length ? own : fn && fn !== "Other" ? beforeSuggested(seed, s, fn) : [],
+    before: own.length ? own : fn && fn !== "Other" && opts.suggest !== false ? beforeSuggested(seed, s, fn) : [],
     beforeFromMember: own.length > 0,
     clients: T.memberOwnCompanyIds(seed, s, memberId),
     ...((xs) => (xs.length ? { investors: new Map(xs.map((x) => [x.firmId, x.rel] as const)) } : {}))(memberInvestors(prof.investors)),

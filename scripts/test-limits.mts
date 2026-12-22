@@ -91,6 +91,7 @@ const TESTED: Tested[] = [
  * whose member-facing words matter belongs in TESTED instead.
  */
 const REGISTERED: [string, string, string][] = [
+  ["BLOCK_MAX", "lib/viewGzip.ts", "Records in one compressed block of the table (GET /api/table?compact=2). How the answer is cut for compressing only: every record is sent, never a stop a member meets."],
   ["HIRE_ROWS_MAX", "lib/hiringNow.ts", "Rows one Hiring now read may carry (GET /api/hiring n=). The page reads 50 at a time with Show more; a page drawn again after a change asks for what it had, up to this, and reads on from there. Service bound, never a stop for the member (checked in test-hiring-paged)."],
   ["CAREER_MAX", "lib/read/careers.ts", "Full-time roles kept per company from its career feed (the read). Storage bound, the newest kept."],
   ["POD_MAX", "lib/pods/core.ts", "People in one pod (owner spec, 2026-12-14): the invite and the link say \"A pod holds up to 8 people\" when it applies (checked at its edge in test-pods)."],
@@ -152,6 +153,8 @@ const REGISTERED: [string, string, string][] = [
   ["INVITE_DAILY", "lib/peersCore.ts", "Invites recorded a day (refused in words, test-peers)."],
   ["CONNECT_MAX", "lib/connectCore.ts", "Connect sends from one member to one person, ever (explained in words: \"You've sent 3. Merlin won't send more.\", test-connect)."],
   ["UNLOCK_QUOTE_MAX", "lib/unlockBatch.ts", "Items one bulk quote reads."],
+  ["TIES_MAX", "lib/dayList.ts", "Home's Your Fractional Network: targets whose fractionals are looked for, the latest first."],
+  ["WAYS_MAX", "lib/dayList.ts", "Home: targets whose best way in is worked out, the three shown and three behind them; past it, See all N targets opens the pipeline (checked in test-home-loop)."],
   ["MOVES_MAX", "lib/moves.ts", "Today's moves shown."],
   ["MAX_PAGES", "lib/websites/find.ts", "Pages read finding a website."],
   ["MAX_CANDIDATES", "lib/websites/candidates.ts", "Website candidates tried."],

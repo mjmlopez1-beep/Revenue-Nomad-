@@ -195,10 +195,10 @@ run onboard-audit npx tsx scripts/test-onboard-audit.mts
 run onboard-unified npx tsx scripts/test-onboard-unified.mts
 # Your market's numbers carry through (scripts/test-market-numbers.mts, owner retest Dec 21, 2026): each number is the count of the list its Show all opens (every row and reason, the set in the address), Match most of your ideal client is Companies' own count, one list of today's moves on Home, Needs you today and Crystal Ball, late counts equal the cards that say late, no zeros while loading, compact counts round to the nearest, one order for N of M, no read adds to the pipeline, and nothing to show is no section on Home (source checks, then Chromium on a build at 390, 1440, 1920 and 2300: no empty card, the rows close up). Made-up data.
 run market-numbers env MKT_PORT="$PORT" npx tsx scripts/test-market-numbers.mts
-# One company, one record (scripts/test-company-record.mts): the status, the way in, the next step and why now, each worked out once (lib/company/record.ts). A past holder never leads someone who decides or can introduce the member. Pure.
-run company-record npx tsx scripts/test-company-record.mts
 # The pages connect (scripts/test-connected.mts, owner's experience audit Dec 22, 2026): one made-up company walked through every stage, and every page says the same: one status, one way in, one next step, copying marks nothing sent, an intro ask is its own state with a nudge day, an answer, a reply and a meeting are bell lines on the member's own screen only, a win leaves targets and warm paths, counts are their lists, every late deal gets a draft, Back closes the last thing opened, a failed pipeline read is said (in process, then Chromium on a build at 390 and 1280).
 run connected env CONNECTED_PORT="$PORT" npx tsx scripts/test-connected.mts
+# The joined build (scripts/test-joined.mts, owner Dec 22, 2026): seven journeys at 390 and 1280 on made-up members, from set-up to the first note, a morning in month three, one company across every page, a reply to won, earn and spend, Free, and back after 30 days, each checking the connection rules it meets.
+run joined env JOINED_PORT="$PORT" npx tsx scripts/test-joined.mts
 # Ask Claude or ChatGPT (scripts/test-icp-paste.mts, lib/icpPaste.ts, mockups C1 to C3): the pasted answer read onto Merlin's own picker values, hard (markdown, tables, ranges, other languages, junk, huge and hostile pastes), then the page: one copy button, plain links, one paste field, badges, nothing saved until Looks right. In process.
 run icp-paste npx tsx scripts/test-icp-paste.mts
 # The company field and set-up's companies (scripts/test-company-field.mts): suggestions as you type from a bundled directory, any website shape, and a company new to Merlin added with its website, never refused. In process.
@@ -221,6 +221,10 @@ run aftertrial npx tsx scripts/test-aftertrial.mts
 run crystal-day1 npx tsx scripts/test-crystal-day1.mts
 # Merlin's first three (scripts/test-first-three.mts, owner 2026-12-21 after an outside stress test): an open role's level against the member's in every function (a table of titles), a role in another region or not listed lately never an opening, the minimum fit scaled to what is on file, a leadership need only on evidence and in words that state it, Strong on 1 of 5 and a far-off fractional never a best move, fewer shown rather than padded; then on a made-up world, First win's three best, Today's moves and the top of Crystal Ball one list, and set-up's hiring count by the same rules. In process.
 run first-three npx tsx scripts/test-first-three.mts
+# One company, one record (scripts/test-company-record.mts): the status, the way in, the next step and why now, each worked out once (lib/company/record.ts). A past holder never leads someone who decides or can introduce the member. Pure.
+run company-record npx tsx scripts/test-company-record.mts
+# Home, the daily loop (scripts/test-home-loop.mts, owner 2026-12-21, the approved mockup): one server-built list for the day; every count is its list's length; add to targets, Undo, Not now, act and hide each move the company to the right place; opening a draft never marks a note sent; money only as typed; empty sections absent; loading shows no zeros; Free's answer names no locked company; the meeting question never with a calendar connected; a member a year in; Crystal Ball's order is Home's. In process, then Chromium at 390, 820, 1280 and 1800 on a server of its own, a made-up world (scripts/homeLoopWorld.mts).
+run home-loop env HOME_LOOP_PORT="$PORT" npx tsx scripts/test-home-loop.mts
 # The persona walk's findings fixed at the root (scripts/test-persona-fixes.mts): onboarding's hiring count and Crystal Ball's
 # day-one open roles from one rule, Home's heading and card from one count with Since your last visit, the trial's Open all
 # estimate, warm paths at locked companies named as the plan describes them with one action, the contributor's seat form,
@@ -451,6 +455,9 @@ run warm npx tsx scripts/test-warm.mts
 run warmopen npx tsx scripts/test-warmopen.mts
 # The outside audit's warm path and slow start (scripts/test-warmfix.mts): the route in words (who, how you know them, who decides, one action) before the drawing and while it is slow or failed, Home's ready claim from the same row, reads that never hang, the Crystal Ball passes worked out once a load, and the startup times under the measured level (scripts/bench-startup.mts, a made-up seed of real size). In process.
 run warmfix npx tsx scripts/test-warmfix.mts
+# The whole-table passes kept across a restart (scripts/test-kept-passes.mts, lib/radar/passFile.ts): used only for the very same records,
+# seed, switches and code, with the same answer as worked out; a damaged file or another key's is no file; a deleted connections file takes it along.
+run kept-passes npx tsx scripts/test-kept-passes.mts
 # Numbers and names that agree across screens (branch consist): a person shown with one company, never another company's title beside the one they decide at (lib/paths find, words, ways, intro). Pure, a made-up world.
 run consist npx tsx scripts/test-consist.mts
 # Suggested additions from your connections (lib/paths/suggest.ts, RN_SUGGEST, off by default): only ticked rows added, name, title and relationship only, Google never feeds it, California and non-US never suggested, credits and the cap, Remove my name. In process.
@@ -570,6 +577,8 @@ run crystalcarry npx tsx scripts/test-crystal-carry.mts
 run crystalcarryprod npx tsx scripts/test-crystal-carry-prod.mts
 # No whole-table pass worked out at once on a served state (scripts/test-cold-passes.mts, RN_STRICT_PASSES=1): every Crystal Ball reader warms first; a minute's passes survive the next minute's; one pass however many callers. In process, made-up world.
 run coldpasses npx tsx scripts/test-cold-passes.mts
+# Crystal Ball's shared passes from before while the newest state's are worked out (scripts/test-stale-passes.mts): under commits nobody waits on a pass; once commits stop every reader equals a fresh answer; a closure, a firm in review, a name taken down, an opt-out, a privacy setting, a company removed or merged never served from before; a member's own acts from the current state on the next read. In process, made-up world.
+run stalepasses npx tsx scripts/test-stale-passes.mts
 # No stretch of the thread over 200 ms in Crystal Ball's passes in steps on a world shaped like production's table (scripts/test-stretch.mts, scripts/bench-stretch.mts), under the Dockerfile's heap cap; the slow log names a long stretch by pass and step and counts the collector. In process, made-up world.
 run stretch npx tsx scripts/test-stretch.mts
 # One table build per member at a time, latest wins (scripts/test-latest-wins.mts, lib/viewQueue.ts shared): ten asks on one state build once, asks across five writes during a build build twice (never side by side), each caller gets its state or newer, other keys run side by side, a failure blocks nothing. In process.
@@ -790,6 +799,8 @@ run ask npx tsx scripts/test-ask.mts
 # Plain-language company search (scripts/test-smart-search.mts, owner 2026-12-16): 40 sentences to filters (industries from the platform's list with synonyms, an agency the subject and never a Marketing filter, revenue and size in any phrasing, places, ownership, signals), the chips in the member's words, the range as asked through a link and Save as alert, the owner's sentence end to end (only agency rows whose band overlaps $4M to $10M, no-revenue companies left out and counted), confirmed versus possible (a band inside the range is a match, one that only overlaps it is possible, tagged and listed after the matches; $4M to $10M, $4-10m, $4M to $5M, $2B to $3B on a small fixture), and search_companies and find_clients reading the same sentence. In process, made-up companies.
 run smart-search npx tsx scripts/test-smart-search.mts
 run company-page npx tsx scripts/test-company-page.mts
+# The company page on one scroll and the menu of six places (owner, Dec 22, 2026; scripts/test-pages.mts): no tabs and one lime button at every stage and plan, everyone and the way in said once, every old ability reachable, no locked name in anything sent to a Free member, every old address landing in its place, counts equal to lists; in Chromium at 390, 820 and 1280 on a made-up world (scripts/pagesWorld.mts) on a server of its own.
+run pages env PAGES_PORT="$PORT" npx tsx scripts/test-pages.mts
 run lookalikes npx tsx scripts/test-lookalikes.mts
 # The owner's data accuracy report (app/api/admin/accuracy, lib/table.ts accuracyReport): admins only, counts only (no name, website or About), each count on a made-up seed, and 40 random company ids, ids only. In process.
 run accuracy npx tsx scripts/test-accuracy.mts
@@ -836,6 +847,11 @@ run db-mirror env MIRROR_PORT="$PORT" npx tsx scripts/test-db-mirror.mts
 run db-restart env RESTART_PORT="$PORT" npx tsx scripts/test-db-restart.mts
 # "Fractionals to invite", once a month (scripts/test-invite-monthly.mts, lib/inviteMonthly.ts): the third Wednesday, who is listed and who is named (never someone known only from Google), once a member a month whenever the process ends, the cap, the button and the invite screen, one tap to stop, off by default, the admin's test and dry run. In process and child processes, a fake mailer on 127.0.0.1.
 run invite-monthly npx tsx scripts/test-invite-monthly.mts
+# The read models (scripts/test-read-models.mts, lib/views/README.md): members' Crystal Ball answers worked out by the worker and kept in
+# Postgres. Over 90 rounds of random changes a fresh answer is the live one byte for byte; a plan ending, an account closed, a company
+# taken out or renamed and a file deleted take effect on the very next answer, and Free never gets a locked company's name; a member's
+# own change shows at once; a restart, a restored backup, builds out of order, two workers, Postgres and the worker away; shadow; HTTP.
+run read-models env VIEWS_PORT="$PORT" npx tsx scripts/test-read-models.mts
 # Nothing goes out twice (scripts/test-send-once.mts, lib/send, lib/table.ts sendDigests): the process killed while Gmail or the mailer has the
 # request, then a new one on the same folder: a member's note becomes "Did your note to Dana go out?", the weekly email goes to the rest only.
 run send-once npx tsx scripts/test-send-once.mts

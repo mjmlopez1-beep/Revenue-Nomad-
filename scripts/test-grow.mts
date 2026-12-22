@@ -227,7 +227,7 @@ async function inProcess() {
   check("Checked N days ago, and past 90 days the month", V.checkedWords(ago(0)) === "Checked today" && V.checkedWords(ago(1)) === "Checked yesterday" && V.checkedWords(ago(12)) === "Checked 12 days ago" && V.checkedWords("2026-03-14T10:00:00.000Z", Date.parse("2026-12-06T00:00:00Z")) === "Not checked since Mar 2026" && V.checkedWords(null) === null);
   const ui = readFileSync("app/post/ui.tsx", "utf8");
   check("every lock on a fact says its source and month (tooltip, name and under the lock)", ui.includes("lockSource(cell)") && ui.includes("data-lock-src"));
-  check("the company page says when it was checked", readFileSync("app/post/ui3/Company.tsx", "utf8").includes("checkedWords(i.c.checkedAt)"));
+  check("the company page says when it was checked", readFileSync("app/post/ui3/company/Cards.tsx", "utf8").includes("checkedWords(i.c.checkedAt)"));
   check("Not for me offers a reason for every referral card", ["app/post/Peers.tsx", "app/post/HomePeers.tsx", "app/post/fractionals/FractionalsPage.tsx", "app/post/messages/Messages2.tsx", "app/post/ui3/work/community/CommunityPage.tsx"].every((f) => readFileSync(f, "utf8").includes("<NotForMe ")));
   check("the reasons are one tap each and follow the copy rules", PC.DECLINE_WHYS.length === 5 && PC.DECLINE_WHYS.every((w) => PC.DECLINE_WORDS[w] && !copyBad(PC.DECLINE_WORDS[w])));
 }

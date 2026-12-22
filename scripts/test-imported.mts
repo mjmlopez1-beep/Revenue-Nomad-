@@ -139,8 +139,8 @@ async function main() {
   const cpS = src("app/post/ui3/CompanyPeople.tsx");
   const cpg = src("app/post/company/CompanyPage.tsx");
   const pp = src("app/post/people/People.tsx");
-  check("the pages hold back Add them for a made-up contact (company people, the full record's contacts, People's bubble)", /addThem\.junk\(addIn\) \? null :/.test(cpS) && /!junkContact\(\{ name: k\.name, email: k\.email \}\) && <button/.test(cpg) && /addThem\.junk\(addIn\(whoRow\)\)\s*\?\s*undefined/.test(pp));
-  check("CompanyPeople's coin never falls back to a credit when the sheet's own total says none", /addThem\.words\(addIn\) \? addThem\.words\(addIn\)!\.amt : earnAmt\(addEarn\)/.test(cpS));
+  check("the pages hold back Add them for a made-up contact (company people, the full record's contacts, People's bubble)", /add && !addThem\.junk\(add\) \?/.test(readFileSync("app/post/ui3/company/People.tsx", "utf8")) && /!junkContact\(\{ name: k\.name, email: k\.email \}\) && <button/.test(cpg) && /addThem\.junk\(addIn\(whoRow\)\)\s*\?\s*undefined/.test(pp));
+  check("the row's Add them promises no credit of its own: the sheet says its total", !/earnMark[^\n]*Add them/.test(readFileSync("app/post/ui3/company/People.tsx", "utf8")));
 
   /* ---------- 4. Hiring now ---------- */
   console.log("\n4. Hiring now");

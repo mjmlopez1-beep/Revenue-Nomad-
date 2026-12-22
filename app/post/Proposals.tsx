@@ -245,7 +245,7 @@ export function ProposalsPage({ view, infos, home2, onSub }: { view: View; infos
             const now = window.history.state ?? {};
             if (now.prSub || subUrl(subNow()) !== subKey) return;
             window.history.replaceState(now, "", subUrl({}));
-            window.history.pushState({ ...now, prSub: true }, "", subKey);
+            window.history.pushState({ ...now, tpSheet: undefined, prSub: true }, "", subKey);
           } catch {}
         }, 0);
       }
@@ -266,7 +266,7 @@ export function ProposalsPage({ view, infos, home2, onSub }: { view: View; infos
       if (subUrl(want) === subUrl(subRef.current)) return;
       if (!leaveOk()) {
         try {
-          window.history.pushState({ ...(window.history.state ?? {}), prSub: true }, "", subUrl(subRef.current));
+          window.history.pushState({ ...(window.history.state ?? {}), prSub: true, tpSheet: undefined }, "", subUrl(subRef.current));
         } catch {}
         return;
       }

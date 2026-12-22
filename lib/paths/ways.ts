@@ -21,6 +21,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { ActionError, carriedAcross, committedVersion, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { crystalRowsOf, useRadarBlind } from "../radar";
+import { passesFresh } from "../radar/signals";
 import type { RadarSentRow } from "../radar/types";
 import { companyFacts, useFactsBlind } from "../radar/signals";
 import { icpIsEmpty, inIcp } from "../radar/match";
@@ -1199,6 +1200,8 @@ export function wayInOf(seed: Seed, s: State, m: Member, id: string, nowMs = Dat
   } else view = wayInFor(cxOf(seed, s, m, nowMs), id).view;
   // The member's follows from the state asked for, never the one a carried Cx was built on.
   if (view.following !== (s.follows?.[m.id] ?? []).includes(id)) view = { ...view, following: !view.following };
+  // Read from a Crystal Ball pass from before (lib/radar/signals.ts passesFresh): answered, never kept for the state.
+  if (!passesFresh(s)) return view;
   if (per.size > 2000) per.clear();
   per.set(k, view);
   wayCarry.delete(k);
@@ -1213,6 +1216,28 @@ export function routesOf(seed: Seed, s: State, m: Member, id: string, nowMs = Da
   const L = listsOf(cx);
   return routesAt(cx, id, fitNum(fitOfCo(cx, L, id))).all;
 }
+
+/**
+ * Of these companies (internal ids), the ones with a warm path in for the member: someone they know, from any of their own
+ * sources (Google, the LinkedIn file, a contacts file, messages on Merlin), is there or can introduce them. The one answer
+ * behind Home's "Warm path" chip and the order of today's picks (lib/movesView.ts). A company the member can see needs a
+ * route to act on (wayInOf, the same routes its card and its page show); one still locked says only that a path exists, and
+ * never one from the member's own files (warmLayersOf leaves those out until it opens). A fellow fractional the member is
+ * not connected with, or a cold note, is not a warm path. Empty while ways in are off.
+ */
+export function warmPathAt(seed: Seed, s: State, m: Member, ids: readonly string[], nowMs = Date.now()): Set<string> {
+  const out = new Set<string>();
+  if (!pathsOn() || !ids.length) return out;
+  const { cos } = warmLayersOf(seed, s, m, nowMs);
+  for (const id of ids) {
+    if (!cos.has(id)) continue;
+    const v = wayInOf(seed, s, m, id, nowMs);
+    if (v.locked || v.routes.some(isWarmRoute)) out.add(id);
+  }
+  return out;
+}
+/** A route through someone the member knows: never a cold note, never a fellow fractional they are not connected with. */
+export const isWarmRoute = (r: Pick<RouteView, "src" | "type">): boolean => r.src !== "direct" && r.src !== "fellow" && r.type !== "Direct outreach";
 
 const viaWords = (v: RouteView | undefined): string | null => {
   if (!v) return null;
@@ -1362,6 +1387,7 @@ export function getInOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): Ge
     profile,
     lockedWays: cx.f.lockedWays.size,
   };
+  if (!passesFresh(s)) return view;
   if (per.size > 500) per.clear();
   per.set(k, view);
   return view;
@@ -1473,7 +1499,7 @@ export function warmOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): War
   }
   const { view, partial } = warmBuild(seed, s, m, nowMs);
   // While a connection's line of sight is still being worked out the layered number is not whole yet: not kept, so the next read has it.
-  if (!partial) {
+  if (!partial && passesFresh(s)) {
     if (per.size > 500) per.clear();
     per.set(k, view);
     const ver = committedVersion(s);

@@ -1164,6 +1164,8 @@ export interface View {
   /** The view is drawn in the new look (Me.ui2, lib/ui2.ts). Left out with the flag off. */
   ui2?: boolean;
   me: Me | null;
+  /** On the wire only (GET ?compact=2): the shared records' invite links carry the code `from`; the page reads it as the member's own, `to`. */
+  codes?: { from: string; to: string };
   /** Signed out: companies come back with every gated cell locked and people names hidden. */
   companies: CompanyRec[];
   /**
@@ -1739,7 +1741,7 @@ export type Action =
   | { type: "pipeline.intro"; conversationId: string }
   | { type: "pipeline.introMark"; id: string; status: "made" | "declined" | "asked" }
   /** Add companies from a list (the workbench's "Add to pipeline"): each one the member can see waits at Target. Up to PIPELINE_ADD_MAX. */
-  | { type: "pipeline.add"; companyIds: string[] }
+  | { type: "pipeline.add"; companyIds: string[]; /** Home's "Add to targets" on one of today's picks: it is kept as from Crystal Ball, and holds its place there today. */ from?: "crystal" }
   /**
    * Your writing voice (lib/voice.ts): save the style conclusions the member typed in Your profile
    * (every field one value from its list, checked on the server), or remove the profile. Never text

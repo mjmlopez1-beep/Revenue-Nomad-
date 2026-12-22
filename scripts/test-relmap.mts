@@ -153,9 +153,9 @@ check("no plans read yet: no cooldown", M.cooldownOf(viaJordan, "c_north", null,
 /* ---------- 4. the one button ---------- */
 console.log("\nthe one button");
 check("while giving them room: Draft a check-in", M.primaryOf(viaJordan, cd).label === "Draft a check-in" && M.primaryOf(viaJordan, cd).kind === "checkin");
-check("an introducer: Ask Jordan for an intro", M.primaryOf(viaJordan, null).label === "Ask Jordan for an intro");
+check("an introducer: Ask Jordan", M.primaryOf(viaJordan, null).label === "Ask Jordan");
 check("a locked introducer: Ask for an intro, no name", M.primaryOf(lockedRoute, null).label === "Ask for an intro");
-check("nobody in between, the decider named: Draft a note to Dana", M.primaryOf(cold, null).label === "Draft a note to Dana");
+check("nobody in between, the decider named: Write to Dana", M.primaryOf(cold, null).label === "Write to Dana");
 const rm = src("app/post/ui3/RelMap.tsx");
 check("the panel has ONE primary button", (rm.slice(rm.indexOf("function ConnectorPanel"), rm.indexOf("/* ---------- other people to reach")).match(/m-btn-primary/g) ?? []).length === 1);
 check("it is wired to the warm note drafter (personNote, the same as lib/warmNote.ts through lib/moves.ts) and opens the note sheet", /personNote\(c\.me, i, null, k, null, \{ intro: act\.kind === "intro"/.test(rm) && /<DraftSheet draft=\{warm\}/.test(rm) && /intro=\{act\.kind === "intro"\}/.test(rm));
@@ -196,7 +196,7 @@ console.log("\nthe pages");
 const warm = src("app/post/ui3/Warm.tsx");
 const company = src("app/post/ui3/Company.tsx");
 check("Warm Paths draws the relationship map, after the route in words and its wait", warm.indexOf("<TextRoute") > 0 && warm.indexOf("<TextRoute") < warm.indexOf("<MapWait") && warm.indexOf("<MapWait") < warm.indexOf("<RelMap"));
-check("the company page's How you get in uses the same map, compact", /<RelMap[\s\S]{0,400}compact/.test(src("app/post/ui3/WayIn.tsx")) && /<WayInCard/.test(company) && !/<Graph routes/.test(company));
+check("the company page says the way in as three names (owner, Dec 22, 2026); the map is on Warm Paths, one tap away", /cop-chain/.test(src("app/post/ui3/company/Top.tsx")) && /See every way in/.test(company) && !/<Graph routes/.test(company));
 check("Warm Paths has search first (Who do you want to reach?) and Requests", /<ReachSheet/.test(warm) && /<RequestsView/.test(warm) && /Who do you want to reach\?/.test(rm));
 check("Map and Compare, Top path only and Show all", /Map\n/.test(rm) && /Compare\n/.test(rm) && /"Show all" : "Top path only"/.test(rm) && /Compare introductions/.test(rm));
 check("the best path wears Best path; the selected one solid, others dashed; a legend says both", /Best path/.test(rm) && /data-rm-line=\{cold \? "none" : on \? "solid" : "dashed"\}/.test(rm) && /Selected path/.test(rm) && /Other paths/.test(rm));

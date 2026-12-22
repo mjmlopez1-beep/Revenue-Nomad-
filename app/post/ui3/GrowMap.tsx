@@ -190,7 +190,7 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
     }
     const p = co.locked ? null : who?.(co.id) ?? null;
     if (p)
-      return { co, name, mid: p.name, midHow: p.how, midRef: p.key ? { companyId: co.id, knownKey: p.key, recordId: p.record ?? null, label: p.name, named: true, how: [`via ${p.name}${p.how ? `, ${p.how}` : ""}`] } : undefined, via: `via ${p.name}${p.how ? `, ${p.how}` : ""}`, act: { label: "Draft a note", short: "Draft", aria: `Draft a note to ${p.name}`, run: () => (onDraft ? onDraft(co.id) : openCo(co)) } };
+      return { co, name, mid: p.name, midHow: p.how, midRef: p.key ? { companyId: co.id, knownKey: p.key, recordId: p.record ?? null, label: p.name, named: true, how: [`via ${p.name}${p.how ? `, ${p.how}` : ""}`] } : undefined, via: `via ${p.name}${p.how ? `, ${p.how}` : ""}`, act: { label: `Write to ${p.name.trim().split(/\s+/)[0]}`, short: "Write", aria: `Write to ${p.name}`, run: () => (onDraft ? onDraft(co.id) : openCo(co)) } };
     // Someone they know there who isn't on Merlin yet: invite them and the path gets stronger (the single invite).
     const x = m.nudges.find((y) => y.co === co.id);
     if (x) return { co, name, mid: x.first, midHow: "someone you know there", via: `via ${x.first}, someone you know there`, act: { label: `Invite ${x.first}`, short: "Invite", aria: nudgeWords(x.first), run: () => setNudge(x), nudge: true } };

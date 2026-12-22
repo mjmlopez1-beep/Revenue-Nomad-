@@ -333,7 +333,7 @@ async function firstVisit() {
     const r = await page.evaluate(() => ({ reqs: window.__reqs, home: window.__home ?? null, landing: window.__landing ?? null }));
     await ctx.close();
     const firsts = r.reqs.filter((x) => x.u.includes("first=1"));
-    const fulls = r.reqs.filter((x) => /compact=1/.test(x.u));
+    const fulls = r.reqs.filter((x) => /compact=2/.test(x.u));
     return { ...r, setCookie, firsts, fulls, shown: r.home ?? r.landing };
   };
   for (const [who, member] of [
@@ -349,7 +349,7 @@ async function firstVisit() {
   const back = await visit({ token: MEMBERS.trial.token, hint: true });
   check("a returning member: the same, as before", back.firsts.length === 1 && back.home != null && back.fulls[0]?.at > back.home && back.landing == null, back.reqs);
   const anon = await visit({});
-  check("signed out: the table's counts are asked for at once, as before, and never the first screen", anon.firsts.length === 0 && anon.fulls.length === 1 && r0(anon.reqs)?.u.includes("compact=1"), anon.reqs);
+  check("signed out: the table's counts are asked for at once, as before, and never the first screen", anon.firsts.length === 0 && anon.fulls.length === 1 && r0(anon.reqs)?.u.includes("compact=2"), anon.reqs);
   check("signed out: the landing page, no cookie set", anon.landing != null && anon.home == null && !/rn_in/.test(anon.setCookie), { landing: anon.landing, setCookie: anon.setCookie });
   const stale = await visit({ token: "tok-nobody-has-this" });
   check("a sign-in cookie that is nobody's: the landing page from the one answer", stale.landing != null && stale.home == null && stale.firsts.length === 1 && stale.fulls.length === 0, stale.reqs);

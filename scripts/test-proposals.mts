@@ -764,7 +764,8 @@ Pat Rowan: Let's meet Thursday to go through it.`.repeat(3);
   const dchecks = L.checklist({ ...dp, fields: L.docFields(dp) });
   check("the checklist reads the draft: price and 30/60/90 decisions there", dchecks.find((c) => c.id === "price")?.ok === true && dchecks.find((c) => c.id === "milestones")?.ok === true, dchecks.filter((c) => !c.ok).map((c) => c.id));
   check("what it couldn't know is a blank to fill, so it can't be sent yet", L.blanksOf(dp.blocks, L.docFields(dp)).includes("start.date"));
-  check("budget signals stay private notes, the things to check come back", dp.notes.some((n) => n.key === "budget.signals" && /15k/.test(n.text)) && !JSON.stringify(dp.blocks).includes("15k") && dr.toFix.length === 2 && dp.notes.some((n) => n.key === "check"));
+  // The words of every block, without its id: an id is random letters and digits, and one had "15k" in it (CI, 2026-12-22).
+  check("budget signals stay private notes, the things to check come back", dp.notes.some((n) => n.key === "budget.signals" && /15k/.test(n.text)) && !JSON.stringify(dp.blocks, (k, v) => (k === "id" ? undefined : v)).includes("15k") && dr.toFix.length === 2 && dp.notes.some((n) => n.key === "check"));
   check("the person who signs was on the call", dp.signerOnCall === true);
   const st1 = readFileSync(path.join(dir, "intel.json"), "utf8");
   check("the transcript is never stored: not in the state, only the draft", !st1.includes(UNIQUE) && !st1.includes("Let's meet Thursday to go through it") && st1.includes("Sales system build for Acme Robotics"));

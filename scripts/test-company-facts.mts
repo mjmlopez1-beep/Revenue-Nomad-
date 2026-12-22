@@ -174,13 +174,13 @@ const siteFix = await t.perform("tok-two", { type: "fix", ...T("website"), value
 check("the website takes a fix like any fact", /Fixed the website/.test(siteFix.message ?? ""), siteFix.message);
 
 console.log("\nThe page's own code");
-const keyFacts = src("app/post/ui3/KeyFacts.tsx");
+const keyFacts = src("app/post/ui3/company/Cards.tsx");
 const company = src("app/post/ui3/Company.tsx");
 const factTap = src("app/post/ui3/FactTap.tsx");
 const facts = src("app/post/company/sections/Facts.tsx");
 const ui = src("app/post/ui.tsx");
-check("Key facts: every filled value is a FactTap with a pencil, every empty one keeps Add (FactCell)", /cell\.s === "value" \?[\s\S]*<FactTap companyId=\{i\.c\.id\} field=\{k\} cell=\{cell\} pencil="always">[\s\S]*: \(\s*<FactCell t=\{t\} cell=\{cell\} \/>/.test(keyFacts));
-check("the header: each fact a FactTap with a pencil", /<FactTap companyId=\{i\.c\.id\} field=\{f\.field\} cell=\{i\.c\.cells\[f\.field\]\} pencil="hover">/.test(company));
+check("Company facts: every filled value is a FactTap with a pencil, every empty one keeps Add (FactCell)", /<FactTap companyId=\{i\.c\.id\} field=\{k\} cell=\{cell\} pencil="hover">[\s\S]*<FactCell t=\{t\} cell=\{cell\} \/>/.test(keyFacts));
+check("the header is one plain line; each of its facts is put right in Company facts, once", !/<FactTap/.test(company) && ["industry", "hq", "employees", "revenue", "website", "linkedin"].every((k) => new RegExp(`PAGE_FACTS = \\[[^\\]]*"${k}"`).test(keyFacts)));
 check("FactTap draws the pencil and names the fix", /pencil && <Ic n="pencil" \/>/.test(factTap) && /title=\{`Fix \$\{def\.label\.toLowerCase\(\)\}`\}/.test(factTap));
 check("an admin may fix every company fact they see, their own included", /const adminFix = !!v && ui\.me\.admin && fixable\(t\.entity, t\.field\)/.test(facts) && /tappable: !!v && \([^)]*adminFix/.test(facts));
 check("Edit in a sheet with no full record behind it edits right there (never closes doing nothing)", /if \(!anchor\) return \(setErr\(null\), setDraft\(cell\.v\), setEditing\(true\), setStep\("fix"\)\)/.test(facts) && /type: "fill", entity: t\.entity/.test(facts));
@@ -189,10 +189,10 @@ check("industryOf finds an industry from a member's own words", IM.industryOf("p
 
 /* ---------- 4. website and LinkedIn on the header ---------- */
 console.log("\nThe website and LinkedIn on the header");
-check("the website: its domain, a link that opens a new tab", /<a className="cv-site" href=\{`https:\/\/\$\{siteV\}`\} target="_blank" rel="noopener noreferrer">/.test(company));
-check("  with the pencil to fix it", /<FactTap companyId=\{i\.c\.id\} field="website" cell=\{i\.c\.cells\.website\} pencil="hover" only>/.test(company));
-check("the LinkedIn page, when on file, opens in a new tab", /<a className="cv-li" href=\{liV\} target="_blank" rel="noopener noreferrer">/.test(company));
-check("neither on a locked company", /\{!i\.c\.hidden && siteV && \(/.test(company) && /\{!i\.c\.hidden && liV && \(/.test(company));
+check("the website: its domain, a link that opens a new tab", /<a href=\{`https:\/\/\$\{site\}`\} target="_blank" rel="noopener noreferrer" data-head-site>/.test(company));
+check("  with its fix in Company facts", /"ownership", "website", "linkedin"\]/.test(keyFacts));
+check("the LinkedIn page, when on file, opens in a new tab", /<a href=\{`https:\/\/www\.\$\{li\}`\} target="_blank" rel="noopener noreferrer" data-head-linkedin>/.test(company));
+check("neither on a locked company", /const w = i\.c\.hidden \? null : shown\(i\.c\.cells\.website\)/.test(company) && /const li = i\.c\.hidden \? null :/.test(company));
 
 /* ---------- 2. logos and names open the company ---------- */
 console.log("\nA logo and a name open the company");
@@ -206,7 +206,7 @@ const { coKey } = await import("../app/post/ui3/work/parts").catch(() => ({ coKe
 const coKeySrc = src("app/post/ui3/work/parts.tsx");
 check("a client typed by name finds its company however it was written, never a locked one", /!i\.c\.hidden && coKey\(i\.c\.name\) === nm/.test(coKeySrc) && (!coKey || (coKey("BuildingLink, Inc.") === coKey("Buildinglink") && coKey("Acme Co") === "acme")));
 check("Today's lead card: logo and name", /<CoLink id=\{c\.id\}[^>]*>\s*<CompanyLogo/.test(src("app/post/Today.tsx")) && /<CoLink id=\{c\.id\}>\{name \?\? <LockedName/.test(src("app/post/Today.tsx")));
-check("Crystal Ball's top rows: the logo", /<CoLink id=\{i\.c\.id\}[^>]*>\s*<CoLogo i=\{i\} s=\{44\}/.test(src("app/post/ui3/Crystal.tsx")));
+check("Crystal Ball's rows: the logo is part of the name's own button", /className="m-co op-hit" onClick=\{onExplore\}[^>]*>\s*<CoLogo i=\{i\} s=\{48\}/.test(src("app/post/ui3/Crystal.tsx")));
 check("the network's target companies: logo and name", /<CoLink id=\{x\.i\.c\.id\}[^>]*>\s*<CoLogo/.test(src("app/post/ui3/Network.tsx")) && /<CoLink id=\{x\.i\.c\.id\}>\{coName\(x\.i\)\}<\/CoLink>/.test(src("app/post/ui3/Network.tsx")));
 const coLink = src("app/post/CoLink.tsx");
 check("CoLink carries only the public id (a locked company is never named by its link)", /href=\{`\?c=\$\{encodeURIComponent\(id\)\}`\}/.test(coLink));

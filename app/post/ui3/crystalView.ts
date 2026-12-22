@@ -18,3 +18,12 @@ export function onCrystalView(f: () => void): () => void {
   subs.add(f);
   return () => void subs.delete(f);
 }
+
+/** The company Lookalikes opens on, set by a company page's "Find companies like it" and read once. */
+let likeSeed: string | null = null;
+export const setLikeSeed = (id: string) => void (likeSeed = id);
+export function takeLikeSeed(): string | null {
+  const id = likeSeed;
+  likeSeed = null;
+  return id;
+}

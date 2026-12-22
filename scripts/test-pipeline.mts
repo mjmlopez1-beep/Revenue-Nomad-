@@ -886,7 +886,9 @@ async function main() {
     const page = readFileSync(path.join(process.cwd(), "app/post/ui3/work/pipeline/PipelinePage.tsx"), "utf8");
     const drawer = readFileSync(path.join(process.cwd(), "app/post/pipeline/DealDrawer.tsx"), "utf8");
     const board = readFileSync(path.join(process.cwd(), "app/post/pipeline/Board.tsx"), "utf8");
-    check("P2.4 Home's buckets are the board's stages, by their own names (no Talking)", /HOME_STAGES\.map\(\(x\) => \(\{ k: STAGE_WORDS\[x\.s\]/.test(home) && !/"Talking"/.test(home) && ["reach", "sent", "replied", "meeting", "proposal", "won"].every((k) => new RegExp(`s: "${k}"`).test(home)));
+    // Changed (the daily loop, owner Dec 21, 2026): Home's stages come from the server's day list, LINE in the board's order.
+    const DL = await import("../lib/dayList");
+    check("P2.4 Home's buckets are the board's stages, by their own names (no Talking)", DL.stagesOf({ entries: [] }).map((s) => s.key).join() === "reach,sent,replied,meeting,proposal,won" && /STAGE_WORDS\[s\.key\]/.test(readFileSync(path.join(process.cwd(), "app/post/ui3/HomeLoop.tsx"), "utf8")) && !/"Talking"/.test(home));
     check("P2.4 the board's tab says what it counts: Board (open)", /label: "Board \(open\)", n: openCount/.test(page));
     const deal = { stage: "reach", to: { name: null, role: null, label: "" }, channel: "email" } as unknown as Parameters<typeof PM.wayLine>[0];
     check("P2.4 Way in: the table, the board and the drawer read one line (wayLine), NO_WAY when none is chosen", PM.wayLine(deal, null) === PM.NO_WAY && PM.NO_WAY === "No route chosen yet" && PM.wayLine(deal, { via: "through Casey" } as never) === "Your route through Casey" && /\{wayLine\(r, routes\.get\(r\.company\)\)\}/.test(page) && /\{wayLine\(r, route\)\}\./.test(drawer) && /\{NO_WAY\}/.test(board) && !/None chosen yet/.test(page + board));

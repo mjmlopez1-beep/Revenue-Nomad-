@@ -144,7 +144,7 @@ async function main() {
   const bob1 = t.sharedViewStats();
   await act(TOK.ann, { type: "follow", companyId: pub("c_delta"), on: true });
   await t.buildView(TOK.bob);
-  check("a follow (nothing Nobody sees) builds no company of the shared part again", t.sharedViewStats().builds === bob1.builds && t.sharedViewStats().patches === bob1.patches + 1, t.sharedViewStats());
+  check("a follow (nothing Nobody sees) builds no company of the shared part again", t.sharedViewStats().builds === bob1.builds && t.sharedViewStats().patches === bob1.patches, t.sharedViewStats());
   await parity("after Ann follows a company");
   check("Ann follows it, Bob doesn't", (await rec(TOK.ann, "c_delta")).following && !(await rec(TOK.bob, "c_delta")).following);
 

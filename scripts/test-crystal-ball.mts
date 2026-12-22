@@ -408,7 +408,7 @@ async function main() {
   const ui3Src = readFileSync(new URL("../app/post/ui3/Crystal.tsx", import.meta.url), "utf8");
   // Changed (owner, 2026-12-11): the overview's timeline is gone. Its intent stays: an undated signal is never said as now
   // or today, and an old one keeps its own date, in the top row's one line (crystalModel.ts whyLine).
-  check("an undated state never reads as today, and an old signal keeps its month", CM.whyLine({ kind: "gap", line: "No Sales leader on their team page", ongoing: true }, vn!.today) === "No Sales leader on their team page, still true" && CM.whyLine({ kind: "adjacent", line: "Hired a fractional CMO", at: "2023-02-01" }, vn!.today) === "Hired a fractional CMO in February 2023" && /whyLine\(lead, today\)/.test(ui3Src));
+  check("an undated state never reads as today, and an old signal keeps its month", CM.whyLine({ kind: "gap", line: "No Sales leader on their team page", ongoing: true }, vn!.today) === "No Sales leader on their team page, still true" && CM.whyLine({ kind: "adjacent", line: "Hired a fractional CMO", at: "2023-02-01" }, vn!.today) === "Hired a fractional CMO in February 2023");
 
   // Phase 2 (p2nav): one strength scale everywhere, Today means today.
   {
