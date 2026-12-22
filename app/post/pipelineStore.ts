@@ -143,14 +143,15 @@ export const ASK_SENT_YES = "Mark as sent";
 /** How long the question stays up: the member is in their mail, writing. */
 export const ASK_SENT_MS = 10 * 60_000;
 /**
+ * The bar at the bottom, once the note's sheet is closed (the sheet asks it itself while it is open: SentAsk.tsx).
  * "Did you send it?" with one tap to mark it sent (owner audit, Dec 22, 2026: copying a note never changes a stage). `before`:
  * what just happened ("Note copied."). Only the tap records it (`yes`: the page's own Mark as sent, which keeps its Undo).
  */
 export function askSent(toast: Toast, yes: () => unknown, before = ""): void {
-  toast(before ? `${before} ${ASK_SENT}` : ASK_SENT, false, { ms: ASK_SENT_MS, action: { label: ASK_SENT_YES, onClick: () => void yes() } });
+  toast(before ? `${before} ${ASK_SENT}` : ASK_SENT, false, { ms: ASK_SENT_MS, behind: true, action: { label: ASK_SENT_YES, onClick: () => void yes() } });
 }
 
-type Toast = (text: string, err?: boolean, opts?: { action?: { label: string; onClick: () => void }; ms?: number }) => void;
+type Toast = (text: string, err?: boolean, opts?: { action?: { label: string; onClick: () => void }; ms?: number; behind?: boolean }) => void;
 /**
  * A drafted note's "Mark as sent": the deal moves to Sent (made at Sent when there is none) and the touch is
  * logged (pipeline.sent with `mark`), then "Moved to Sent." with Undo (pipeline.unsent puts it back as it was).

@@ -838,6 +838,10 @@ span.locked-site {
   width: min(420px, calc(100vw - 40px));
   pointer-events: none;
 }
+/* A question about a note that was open ("Did you send it?"): the sheet asks it itself while it is up, and no other sheet is ever under it. */
+body:has([aria-modal="true"]:not([hidden])) .toast-behind {
+  display: none;
+}
 @media (min-width: 768px) {
   body:has(.tp-drawer) .toasts {
     left: calc((100vw - 440px) / 2);

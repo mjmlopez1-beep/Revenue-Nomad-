@@ -25,7 +25,7 @@ import { CompanyNoteSheet } from "./CompanyPeople";
 import { DraftSheet, PersonDraftSheet, personNote, useResolved } from "./PersonCard";
 import { askedOf, dealOf } from "./dealState";
 import { useRecord } from "./recordStore";
-import { askRoute } from "./askRoute";
+import { markRoute } from "./askRoute";
 import { setDealFocus } from "./dealFocus";
 
 const FollowUpSheet = dynamic(() => import("../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false });
@@ -73,6 +73,8 @@ export function NextStepSheet({ id, rec: given, onClose: close }: { id: string; 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [answer, away, closed]);
   if (answer || closed || away || (step !== null && opened.current !== null && opened.current !== step)) return null;
+  // The introducer said yes: the member's first note to who decides there. Never the same ask again.
+  if (deal?.intro?.yes && i && !i.c.hidden) return <CompanyNoteSheet i={i} radar={null} onClose={onClose} />;
   if (deal && isOpen(deal.stage) && (deal.stage !== "reach" || asked)) return <FollowUpSheet f={due} rec={deal} me={c.me} onClose={onClose} />;
   if (rec?.wayIn.route) return <WaySheet id={id} name={rec.name} route={rec.wayIn.route} way={rec.wayIn} onClose={onClose} />;
   if (rec?.wayIn.record) return <RecordSheet id={id} way={rec.wayIn} onClose={onClose} />;
@@ -129,5 +131,5 @@ function WaySheet({ id, name, route: rid, way, onClose }: { id: string; name: st
   if (!route || !last) return null;
   if (warm && k) return <DraftSheet draft={warm} to={{ name: k.name, role: k.title }} hideWarmth={!relOfWarmth(k.warmth)} intro onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
   if (!via && !plain && i && !last.locked && !last.company) return <PersonDraftSheet r={{ companyId: id, label: last.label, named: true, sub: last.sub, how: [route.chain] }} onClose={onClose} onNone={() => setPlain(true)} />;
-  return <AskSheet route={route} company={name ?? "this company"} companyId={id} onClose={onClose} onUsed={(before) => askRoute(toast, id, route, before)} />;
+  return <AskSheet route={route} company={name ?? "this company"} companyId={id} onClose={onClose} onSent={() => void markRoute(toast, id, route)} />;
 }

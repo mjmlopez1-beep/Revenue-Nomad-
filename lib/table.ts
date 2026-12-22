@@ -12553,10 +12553,10 @@ export async function perform(
             const channel = a.intro ? "intro" : isChannel(a.channel) ? a.channel : "email";
             const to = cleanTo(a.to);
             const plId = () => `pl${randomBytes(8).toString("hex")}`;
-            // "Ask Dana for an intro": nothing went to the company, so it waits at Target with who was asked and a day to nudge them (askIntro).
+            // "Ask Dana for an intro": the deal is Sent and waits on who was asked, with a day to nudge them (askIntro).
             if (a.intro) {
               const { entry } = askIntro(pl, { introId: plId(), entryId: plId(), companyId: co.id, introducer: { name: to.name ?? null, role: to.role ?? null, ...(to.google ? { google: true } : {}) }, source: "move", nowMs });
-              return { message: `Logged. You asked ${to.name ? firstName(to.name) : "them"}${entry.stage === "reach" && entry.due ? `, and Merlin reminds you on ${shortDay(entry.due)}` : ""}.` };
+              return { message: `Logged. You asked ${to.name ? firstName(to.name) : "them"}${entry.stage === "sent" && entry.due ? `, and Merlin reminds you on ${shortDay(entry.due)}` : ""}.` };
             }
             openEntry(pl, { id: plId(), companyId: co.id, channel, to, source: "move", via: "note", nowMs });
             return { message: "In your pipeline. Merlin moves it when they reply, and nudges you to follow up in 3 business days." };
