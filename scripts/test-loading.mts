@@ -85,7 +85,10 @@ try {
     ok("PERF-2 reload: the whole table is asked for once", views.length === 1, `asked ${views.length} times`);
     ok("PERF-2 reload: an unchanged table comes back without its body (304)", views.length === 1 && wire < 20_000 && decoded > wire * 5, `wire ${wire} bytes, decoded ${decoded} bytes`);
     // The browser's kept copy is the member's own: another member, then nobody, in the same browser.
-    const who = () => page.evaluate(() => fetch("/api/table?compact=1", { cache: "no-cache" }).then((r) => r.json()).then((j) => j?.me?.id ?? null));
+    // Asked from a plain page: the app's own page is one member's, and leaves when another signs in (app/ui/whoseTab.ts).
+    const plain = await ctx.newPage();
+    await plain.goto(`${srv.base}/robots.txt`);
+    const who = () => plain.evaluate(() => fetch("/api/table?compact=1", { cache: "no-cache" }).then((r) => r.json()).then((j) => j?.me?.id ?? null));
     const mine = await who();
     await ctx.clearCookies();
     await ctx.addCookies([{ name: "rn_table", value: srv.adminCookie, url: srv.base }]);
@@ -94,6 +97,7 @@ try {
     const nobody = await who();
     ok("PERF-2 the kept copy is never another member's", !!mine && !!other && mine !== other, `first ${mine}, then ${other}`);
     ok("PERF-2 a signed-out browser gets nobody's table", nobody === null, `got ${nobody}`);
+    await plain.close();
     await ctx.addCookies([{ name: "rn_table", value: srv.cookie, url: srv.base }]);
   }
 
