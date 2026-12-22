@@ -329,6 +329,13 @@ let passBuilds = 0;
 export const passStats = () => ({ builds: passBuilds });
 /** The last passes kept, and the state they were worked out on: a later state whose records read the same takes them over. */
 let lastPass: { s: State; seed: Seed; minute: number; by: Map<string, unknown> } | null = null;
+/**
+ * The passes read two parts that no table record does, so sameRecords passes over them: members' connections files and
+ * their Google network (a signal from one is that member's alone). A file deleted must leave the very next answer, so a
+ * change to either works the passes out again. scripts/test-read-models.mts reads what the passes read and fails on a third.
+ */
+export const PASS_OWN_PARTS = ["paths", "network"] as const;
+const ownFilesSame = (a: State, b: State) => PASS_OWN_PARTS.every((k) => (a as unknown as Record<string, unknown>)[k] === (b as unknown as Record<string, unknown>)[k]);
 /** The minute's passes kept for this served state (carried from the one before when its records read the same). */
 function passesOf(seed: Seed, s: State, nowMs: number): Map<string, unknown> {
   const minute = Math.floor(nowMs / 60_000);
@@ -336,7 +343,7 @@ function passesOf(seed: Seed, s: State, nowMs: number): Map<string, unknown> {
   if (!m || m.seed !== seed || m.minute !== minute) {
     // A change no record reads (a sign-in, credits, a follow, a member's own pipeline) keeps the minute's passes (sameRecords).
     const prev = lastPass;
-    const carried = prev && prev.s !== s && prev.seed === seed && prev.minute === minute && sameRecords(seed, prev.s, s) ? prev.by : null;
+    const carried = prev && prev.s !== s && prev.seed === seed && prev.minute === minute && ownFilesSame(prev.s, s) && sameRecords(seed, prev.s, s) ? prev.by : null;
     passMemo.set(s, (m = { seed, minute, by: carried ?? new Map() }));
   }
   lastPass = { s, seed, minute, by: m.by };

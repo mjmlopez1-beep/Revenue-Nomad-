@@ -18,12 +18,12 @@ import { createHash } from "crypto";
 import { derivedOf, packCompany, packedViewEnds, swapped } from "./viewWire";
 import type { CompanyRec, View } from "./tableTypes";
 
-type Kept = { bytes: Buffer; hash: Buffer };
+export type Kept = { bytes: Buffer; hash: Buffer };
 /** Each record's packed JSON as UTF-8, and its SHA-1, kept with the record (a record is never changed once built). */
 const kept = new WeakMap<CompanyRec, Kept>();
 const COMMA = Buffer.from(",");
 
-function keptOf(c: CompanyRec): Kept {
+export function keptOf(c: CompanyRec): Kept {
   let k = kept.get(c);
   if (k === undefined) {
     // A record that is a shared one with the member's own invite code (derivedOf): the shared record's bytes with the swap.
@@ -37,7 +37,7 @@ function keptOf(c: CompanyRec): Kept {
 }
 
 const marker = (version: string) => `"version":${JSON.stringify(version)}`;
-const withoutVersion = (text: string, version: string) => (version ? text.split(marker(version)).join("") : text);
+export const withoutVersion = (text: string, version: string) => (version ? text.split(marker(version)).join("") : text);
 
 /** Timings of the last put-together (milliseconds), for the answer's Server-Timing. */
 export type BytesTiming = { records: number; made: number; ms: number };

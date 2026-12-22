@@ -2199,6 +2199,7 @@ async function flush(): Promise<void> {
         stampCommit(committed, next, touched);
         serve(next);
         carryGraph(seed, committed, next, touched);
+        carryQuiet(seed, committed, next, touched);
         commits++;
         lastCommitAt = Date.now();
         stateVersions.set(next, commits);
@@ -3297,6 +3298,74 @@ function carryGraph(seed: Seed, a: State, b: State, touched: ReadonlySet<string>
   if (!hit || hit.seed !== seed) return;
   viewGraphs.set(b, hit);
   graphsCarried++;
+}
+/**
+ * Parts that change all day long (a follow, a visit, a job's own notes) and that nothing worked out once for everyone
+ * reads: not the graph, the indexes, the shared tables' records, the marks, the seats held, the scan's counts or the rate
+ * points. A commit that touched only these hands all of them on (carryQuiet), where each used to be worked out again for
+ * the new state: about a second of the thread at 24,000 companies, for every such write. scripts/test-viewparts.mts
+ * reads what those passes read (quietReads) and fails when one of these is.
+ */
+const QUIET: ReadonlySet<string> = new Set([
+  "rev", "follows", "visitDays", "firstOpen", "moves", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "digest", "schedule", "signins", "signinWaits",
+  "emailGrants", "jobRuns", "spend", "leadersRun", "leadersDaily", "ownSitesJob", "starterJob", "personDrafts", "companyNotes", "aiDrafts", "aiUsage", "setupDrafts", "sentLinks", "lockedViews",
+]);
+export const quietParts = (): string[] => [...QUIET].sort();
+function carryQuiet(seed: Seed, a: State, b: State, touched: ReadonlySet<string> | null): void {
+  if (!touched || !touched.size) return;
+  for (const k of touched) if (!QUIET.has(k)) return;
+  const hit = viewGraphs.get(b);
+  if (!hit || hit.seed !== seed) return;
+  const maps = [basicsKept, recordIndexes, memberIndexes, trustKept, tracksKept, exactSeats, marksKept, heldKept, scanCounts] as unknown as WeakMap<State, unknown>[];
+  for (const m of maps) {
+    const x = m.get(a);
+    if (x !== undefined) m.set(b, x);
+  }
+  const byState = personIdxs.get(hit.g);
+  const p = byState?.get(a);
+  if (p) byState!.set(b, p);
+  if (benchPointsCache?.s === a && benchPointsCache.seed === seed) benchPointsCache = { ...benchPointsCache, s: b };
+  if (benchCache?.s === a && benchCache.seed === seed) benchCache = { ...benchCache, s: b };
+  for (const st of [NOBODY_PARTS, OPEN_PARTS]) {
+    const cur = st.cur;
+    if (!cur || cur.s !== a || !cur.ready || cur.seed !== seed) continue;
+    // The same records and their order, of the new state: a part never keeps an older state alive.
+    const entry: SharedEntry = { ...cur, s: b, p: cur.p.then((part) => {
+      const next: SharedPart = { ...part, s: b };
+      const order = sharedOrder.get(part);
+      if (order) sharedOrder.set(next, order);
+      return next;
+    }) };
+    st.cur = entry;
+    if (st.whole === cur) st.whole = entry;
+  }
+}
+/**
+ * For the checks: the top-level parts of the state read by what carryQuiet hands on, each worked out from nothing kept.
+ */
+export async function quietReads(): Promise<{ passes: string[]; tables: string[] }> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const read = new Set<string>();
+  const spy = new Proxy(s, {
+    get: (t, k, r) => (typeof k === "string" && read.add(k), Reflect.get(t, k, r)),
+    has: (t, k) => (typeof k === "string" && read.add(k), Reflect.has(t, k)),
+    ownKeys: (t) => (read.add("*"), Reflect.ownKeys(t)),
+  });
+  const g = graph(seed, spy);
+  viewBasics(spy, g);
+  memberIndex(seed, spy);
+  const tracks = tracksOf(seed, spy);
+  trustOf(seed, spy);
+  personIndex(g, spy);
+  await buildMarks(g, spy, null);
+  await buildHeld(seed, g, spy, null);
+  scanSummary(g, spy, tracks, Date.now(), null);
+  benchPoints(seed, g, spy);
+  const passes = [...read].sort();
+  read.clear();
+  await fullView(seed, spy, NOBODY, false, null, false);
+  if (openPartsOn()) await fullView(seed, spy, OPEN_VIEWER, false, null, false, false, null, "none");
+  return { passes, tables: [...read].sort() };
 }
 /*
  * What gates privacy or money (lib/fresh.ts, owner's delegate 2026-12-13): a change to any of these is never served late.
@@ -6165,6 +6234,29 @@ export function wonCompanyIds(s: Pick<State, "pipeline" | "proposals" | "documen
   return out;
 }
 
+/**
+ * The facts each member put on file and the ones each unlocked, by member, in the order they are kept: read once per
+ * facts object (a commit that touched none keeps the same one), where every member's table read every fact on file for
+ * its own few. A draft inside a change is read as it is.
+ */
+const keysByMember = new WeakMap<object, Map<string, string[]>>();
+function byMember<V>(all: Record<string, V> | undefined, keep: boolean, id: string, whoOf: (v: V) => readonly string[]): readonly string[] {
+  if (!all) return [];
+  if (!keep) return Object.keys(all).filter((k) => whoOf(all[k]).includes(id));
+  let m = keysByMember.get(all);
+  if (!m) {
+    keysByMember.set(all, (m = new Map()));
+    for (const k in all)
+      for (const who of new Set(whoOf(all[k]))) {
+        const list = m.get(who);
+        if (list) list.push(k);
+        else m.set(who, [k]);
+      }
+  }
+  return m.get(id) ?? [];
+}
+const valueKeysBy = (s: State, id: string) => byMember(s.values, served(s), id, (v) => [v.by]);
+const unlockKeysOf = (s: State, id: string) => byMember(s.unlocks, served(s), id, (v) => v);
 function knownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member): Set<string> {
   if (served(s)) {
     const hit = knownKept.get(s)?.get(me.id);
@@ -6186,9 +6278,9 @@ function knownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member): Set<s
   };
   for (const c of s.companies) if (c.by === me.id) out.add(c.id);
   for (const e of s.engagements) if (e.by === me.id) own(e.companyId);
-  for (const k in s.values) if (s.values[k].by === me.id) own(nodeOfKey(k));
+  for (const k of valueKeysBy(s, me.id)) own(nodeOfKey(k));
   // A fractional bought on Fractionals (".person") names nobody's company: it opens no company.
-  for (const k in s.unlocks) if (s.unlocks[k].includes(me.id) && !k.endsWith(".person")) add(nodeOfKey(k));
+  for (const k of unlockKeysOf(s, me.id)) if (!k.endsWith(".person")) add(nodeOfKey(k));
   for (const b of s.benchRates) if (b.by === me.id) own(b.engagementId);
   for (const c of s.names?.claims ?? []) if (c.memberId === me.id && c.status === "approved") add(c.engagementId);
   if (served(s)) {
@@ -6401,7 +6493,7 @@ export const contactInfo = (): NonNullable<View["contact"]> => ({ support: addre
  * metrics. It changes nothing for anyone who is not an admin. Actions still run as the admin.
  * Company About texts are left out (ABOUT_LATER): aboutCells reads them, a few companies at a time.
  */
-export async function buildView(token: string | null, opts: { asMember?: boolean; fresh?: boolean } = {}): Promise<View> {
+export async function buildView(token: string | null, opts: { asMember?: boolean; fresh?: boolean; /** The records shared by members on Pro keep the shared invite code, and View.codes says which one to read as the member's (GET ?compact=2). */ sharedCodes?: boolean } = {}): Promise<View> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   // A member's table from the shared part and their own companies (memberView). An admin's, and a member's whose plan opens
@@ -6410,7 +6502,7 @@ export async function buildView(token: string | null, opts: { asMember?: boolean
   if (me && !opts.fresh) {
     await prepare(seed, s);
     const asMember = !!opts.asMember && isAdmin(me);
-    if (!isAdmin(me) && accessFor(s, me.id) === "open" && openPartsOn()) return timed("table.open:all", () => openView(seed, s, me));
+    if (!isAdmin(me) && accessFor(s, me.id) === "open" && openPartsOn()) return timed("table.open:all", () => openView(seed, s, me, !!opts.sharedCodes));
     if ((isAdmin(me) && !asMember) || accessFor(s, me.id) === "open") return timed("table.viewer:all", () => viewerView(seed, s, me, asMember));
     return timed("table.member:all", () => memberView(seed, s, me, asMember));
   }
@@ -7404,12 +7496,11 @@ async function viewerView(seed: Seed, s: State, me: Member, asMember: boolean): 
     if (r.friendly.tier === "High" || r.friendly.tier === "Medium") friendly++;
     open += r.friendly.open;
   }
-  companies.sort(companyOrder);
   let people = 0;
   for (const c of g.contacts.values()) if (g.companies.has(c.companyId)) people++;
   // fullView's counts for `own` cover those companies and the facts hidden only for this viewer (they reported them): the latter stay.
   const hiddenForMe = (v.stats.facts ?? 0) - v.companies.reduce((n, c) => n + c.facts.known + c.facts.locked, 0);
-  return { ...v, companies, stats: { ...v.stats, people, fractionalFriendly: friendly, openRoles: open, facts: facts + hiddenForMe } };
+  return { ...v, companies: orderForMember(part, companies), stats: { ...v.stats, people, fractionalFriendly: friendly, openRoles: open, facts: facts + hiddenForMe } };
 }
 
 /* ---------- a table for a member on Pro or Close: Open's records, and their own companies ---------- */
@@ -7535,7 +7626,7 @@ function withCode(rec: CompanyRec, from: string, to: string): CompanyRec {
  * history, benchmarks and scan summary, in the table's order. The same view fullView builds whole:
  * scripts/test-viewparts.mts compares the two.
  */
-async function openView(seed: Seed, s: State, me: Member): Promise<View> {
+async function openView(seed: Seed, s: State, me: Member, sharedCodes = false): Promise<View> {
   openAskedAt = Date.now();
   const part = await sharedPart(seed, s, false, OPEN_PARTS);
   const g = viewGraph(seed, s);
@@ -7552,7 +7643,7 @@ async function openView(seed: Seed, s: State, me: Member): Promise<View> {
   let friendly = 0;
   let open = 0;
   for (const [id, rec] of part.recs) {
-    const r = (own.has(id) ? mine.get(pubId(id)) : undefined) ?? withCode(rec, from, to);
+    const r = (own.has(id) ? mine.get(pubId(id)) : undefined) ?? (sharedCodes ? rec : withCode(rec, from, to));
     companies.push(r);
     facts += r.facts.known + r.facts.locked;
     if (r.friendly.tier === "High" || r.friendly.tier === "Medium") friendly++;
@@ -7562,7 +7653,7 @@ async function openView(seed: Seed, s: State, me: Member): Promise<View> {
   for (const c of g.contacts.values()) if (g.companies.has(c.companyId)) people++;
   // fullView's counts for `own` cover those companies and the facts hidden only for this viewer (they reported them): the latter stay.
   const hiddenForMe = (v.stats.facts ?? 0) - v.companies.reduce((n, c) => n + c.facts.known + c.facts.locked, 0);
-  return { ...v, companies: orderForMember(part, companies), stats: { ...v.stats, people, fractionalFriendly: friendly, openRoles: open, facts: facts + hiddenForMe } };
+  return { ...v, ...(sharedCodes ? { codes: { from, to } } : {}), companies: orderForMember(part, companies), stats: { ...v.stats, people, fractionalFriendly: friendly, openRoles: open, facts: facts + hiddenForMe } };
 }
 
 /**
@@ -9495,10 +9586,16 @@ function benchmarks(seed: Seed, g: Graph, s: State, viewerId?: string): Benchmar
   const who = viewerId ? `m:${viewerId}` : "";
   const mine = who ? pts.filter((p) => p.who === who) : [];
   if (!mine.length && benchCache && benchCache.s === s && benchCache.seed === seed) return benchCache.b;
-  const use = mine.length ? pts.filter((p) => p.who !== who) : pts;
+  // Only the functions the member has a rate in read differently for them: the others are everyone's rows.
+  const all = mine.length ? benchmarks(seed, g, s) : null;
+  const myFns = new Set(mine.map((p) => p.fn));
   const rows: BenchmarkRow[] = [];
   for (const fn of FUNCTIONS) {
-    const inFn = use.filter((p) => p.fn === fn);
+    if (all && !myFns.has(fn)) {
+      rows.push(...all.rows.filter((r) => r.function === fn));
+      continue;
+    }
+    const inFn = pts.filter((p) => p.fn === fn && p.who !== who);
     const myFn = mine.filter((p) => p.fn === fn);
     const row = (revenue: string, xs: RatePoint[], my: RatePoint[]): BenchmarkRow => {
       const stat = (kind: "monthly" | "hourly") => {
@@ -14669,8 +14766,9 @@ function freeBenchmarks(b: Benchmarks): Benchmarks {
 function ownRate(s: State, memberId: string): { kind: "monthly" | "hourly"; amount: number } | null {
   const mine = s.benchRates.filter((b) => b.by === memberId).sort((a, b) => b.at.localeCompare(a.at))[0];
   if (mine) return { kind: mine.kind, amount: mine.amount };
-  for (const [k, v] of Object.entries(s.values)) {
-    if (v.by !== memberId || v.status !== "live" || !k.endsWith(".rate")) continue;
+  for (const k of valueKeysBy(s, memberId)) {
+    const v = s.values[k];
+    if (v.status !== "live" || !k.endsWith(".rate")) continue;
     const r = readRate(v.value, s.values[`${k.slice(0, -5)}.pricing`]?.value ?? null);
     if (r) return r;
   }

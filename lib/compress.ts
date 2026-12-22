@@ -12,16 +12,22 @@ const br = promisify(brotliCompress);
 /** How an answer is compressed. */
 export type Enc = "br" | "gzip";
 
-/** The encoding to answer in, from Accept-Encoding (a coding with q=0 is refused). Null: send it as it is. */
-export function encodingOf(acceptEncoding: string | null | undefined): Enc | null {
+function accepted(acceptEncoding: string | null | undefined): Set<string> {
   const ok = new Set<string>();
   for (const part of (acceptEncoding ?? "").toLowerCase().split(",")) {
     const [name, ...params] = part.trim().split(";");
     const q = params.map((p) => p.trim()).find((p) => p.startsWith("q="));
     if (name && !(q && Number(q.slice(2)) === 0)) ok.add(name.trim());
   }
+  return ok;
+}
+/** The encoding to answer in, from Accept-Encoding (a coding with q=0 is refused). Null: send it as it is. */
+export function encodingOf(acceptEncoding: string | null | undefined): Enc | null {
+  const ok = accepted(acceptEncoding);
   return ok.has("br") ? "br" : ok.has("gzip") ? "gzip" : null;
 }
+/** Whether an answer that is gzip already may be sent. */
+export const takesGzip = (acceptEncoding: string | null | undefined): boolean => accepted(acceptEncoding).has("gzip");
 
 /** Smaller than this is sent as it is: compressing saves nothing worth the time. */
 export const MIN_COMPRESS = 2048;

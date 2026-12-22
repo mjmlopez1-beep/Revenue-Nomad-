@@ -47,7 +47,7 @@ const mem = (g.__merlinRev ??= { writers: new Set(), broken: false });
 
 /** The member whose change is running now, on the draft being committed. Read (and forgotten) by stampCommit. */
 export function noteWriter(memberId: string): void {
-  if (mem.writers.size < 500) mem.writers.add(memberId);
+  if (viewsWeb() && mem.writers.size < 500) mem.writers.add(memberId);
 }
 /** Start a new line at the next commit: the stored answers claim to be newer than this state (a state file put back by hand). */
 export function breakLine(): void {
@@ -55,15 +55,18 @@ export function breakLine(): void {
 }
 
 /**
- * lib/table.ts flush, on the new state before it is served: count the commit. Nothing at all on a state that was never
- * counted with the read models off; once counted, always counted, so switching them off and on again never leaves a
- * change uncounted.
+ * lib/table.ts flush, on the new state before it is served: count the commit. With the read models off there is no
+ * version: one left from when they were on goes with the first commit, and switching them on again begins a new line, so
+ * an answer from before the changes made meanwhile is never used.
  */
 export function stampCommit(prev: object, next: object, touched: ReadonlySet<string> | null, nowMs = Date.now()): void {
   const writers = mem.writers;
   mem.writers = new Set();
   const was = (prev as WithRev).rev;
-  if (!was && !viewsWeb()) return;
+  if (!viewsWeb()) {
+    if (was) delete (next as WithRev).rev;
+    return;
+  }
   const base = was && !mem.broken ? was : newLine(was);
   mem.broken = false;
   const n = Math.max(base.n + 1, feedOn() ? numberState(next) : 0);
@@ -83,12 +86,13 @@ export function stampCommit(prev: object, next: object, touched: ReadonlySet<str
 }
 
 /**
- * The web process, on the state it just loaded: one that came from a backup or a first start, and one whose file was
+ * The web process, on the state it just loaded: with the read models off, no version. One that came from a backup or a first start, and one whose file was
  * written well after its last counted commit, begins a new line (at its next commit). `writtenMs`: the file's own time.
  */
 export function checkLoaded(s: object, o: { fromFile: boolean; writtenMs: number | null }): void {
   const r = (s as WithRev).rev;
   if (!r) return;
+  if (!viewsWeb()) return void delete (s as WithRev).rev;
   const uncounted = o.writtenMs !== null && o.writtenMs - Date.parse(r.at) > UNCOUNTED_MS;
   if (!o.fromFile || uncounted || !Number.isFinite(r.line) || !Number.isFinite(r.n) || !r.parts) delete (s as WithRev).rev;
 }

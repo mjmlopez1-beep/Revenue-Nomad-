@@ -62,6 +62,43 @@ if (process.argv[2] === "read") {
   process.exit(0);
 }
 
+if (process.argv[2] === "small-writes") {
+  // Small writes by a member, one at a time, each followed by a table on Pro and one on Free: how often was the shared part built whole?
+  globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
+  const T = await import("../lib/table.ts");
+  const [free, pro, who, a, b] = process.argv[3].split(",");
+  const wholes = () => T.openViewStats().builds + T.sharedViewStats().builds;
+  await T.loadSeed();
+  await T.loadState();
+  const pub = (id: string) => T.tableInternals.pubId(id);
+  type S = Record<string, Record<string, unknown> & unknown[]>;
+  const at = new Date().toISOString();
+  const writes: [string, () => Promise<unknown>][] = [
+    ["follow", () => T.perform(free, { type: "follow", companyId: pub(a), on: true } as never, "http://127.0.0.1:1")],
+    ["unfollow", () => T.perform(free, { type: "follow", companyId: pub(a), on: false } as never, "http://127.0.0.1:1")],
+    ["follow by another", () => T.perform(pro, { type: "follow", companyId: pub(b), on: true } as never, "http://127.0.0.1:1")],
+    ["credit", () => T.tableInternals.mutate(((s: S) => void (s.ledger = [...s.ledger, { memberId: who, delta: 1, reason: "add", ref: "x", at }] as never)) as never)],
+    ["visit", () => T.tableInternals.mutate(((s: S) => void (s.visitDays = { ...s.visitDays, [who]: [at.slice(0, 10)] } as never)) as never)],
+  ];
+  const tables = async () => {
+    await T.buildView(pro);
+    await T.buildView(free);
+  };
+  await writes[0][1]();
+  await tables();
+  const bad: string[] = [];
+  const s0 = await T.loadState();
+  for (const [name, f] of writes.slice(1)) {
+    const w = wholes();
+    await f();
+    await tables();
+    if (wholes() !== w) bad.push(name);
+  }
+  const s1 = await T.loadState();
+  console.log(`SMALL ${JSON.stringify({ bad, changed: s0 !== s1, versioned: "rev" in s1 && !!s1.rev })}`);
+  process.exit(0);
+}
+
 const { makeWorld } = await import("./perf-world.mts");
 const ADMIN_URL = process.env.RN_TEST_DATABASE_URL ?? "";
 const PORT = Number(process.env.VIEWS_PORT ?? 5391);
@@ -93,7 +130,7 @@ if (!ADMIN_URL) {
 /* ---------- Postgres, through a proxy ---------- */
 const admin = new pg.Client({ connectionString: ADMIN_URL });
 await admin.connect();
-const DBS = [`rn_views_unit_${process.pid}`, `rn_views_http_${process.pid}`];
+const DBS = [`rn_views_unit_${process.pid}`, `rn_views_http_${process.pid}`, `rn_views_small_${process.pid}`];
 for (const d of DBS) {
   await admin.query(`DROP DATABASE IF EXISTS ${d}`);
   await admin.query(`CREATE DATABASE ${d}`);
@@ -224,6 +261,17 @@ async function units() {
     });
     let rows = 0;
     for (const id of kept.slice(2, 5)) for (const v of ["range", "latest"] as const) rows += [...R.crystalModel(seed, spy as never, await memberOf(id), v, NOW).byDay.values()].flat().length;
+    {
+      const Sg = await import("../lib/radar/signals.ts");
+      const passRead = new Set<string>();
+      const one = new Proxy(s as object, { get: (t, k, r) => (typeof k === "string" && passRead.add(k), Reflect.get(t, k, r)), has: (t, k) => (typeof k === "string" && passRead.add(k), Reflect.has(t, k)) });
+      Sg.detectSignals(seed, one as never, NOW - 31 * DAY, NOW);
+      Sg.standingSignals(seed, one as never, NOW);
+      Sg.recentFills(seed, one as never, NOW);
+      const blind = new Set(T.nobodyBlind());
+      const extra = [...passRead].filter((k) => blind.has(k) && !(Sg.PASS_OWN_PARTS as readonly string[]).includes(k));
+      check(`the whole-table passes read no part a kept pass is carried across (${Object.keys(flags).length ? "every switch on" : "switches off"})`, passRead.size > 10 && !extra.length, extra);
+    }
     for (const k of Object.keys(flags)) delete process.env[k];
     const bad = [...read].filter((k) => K.CRYSTAL_BLIND.has(k) || k === "*");
     check(`the days read none of the parts named unread (${Object.keys(flags).length ? "every switch on" : "switches off"}, ${rows} rows)`, rows > 0 && !bad.length, bad);
@@ -413,15 +461,17 @@ async function units() {
   }
 
   {
-    // The state's version moves with every commit: no kept table may take that for a change (it built every table whole on each write).
-    await T.buildView(PRO.token);
-    const w0 = T.openViewStats().builds + T.sharedViewStats().builds;
-    for (let i = 0; i < 4; i++) {
-      await mutate((s) => void (s.follows = { ...obj(s, "follows"), [FREE.id]: [W.companies[i].id] }));
-      await T.buildView(PRO.token);
-      await T.buildView(FREE.token);
-    }
-    check("counting commits never builds the shared table whole again", T.openViewStats().builds + T.sharedViewStats().builds - w0 <= 1, T.openViewStats().builds + T.sharedViewStats().builds - w0);
+    // Any part of the state the shared table does not know builds it whole on each write. A follow, a credit, a visit must not,
+    // with any setting: a new top-level part of the state that moves with every commit fails here.
+    for (const views of ["", "shadow", "1"])
+      for (const feed of ["", "1"]) {
+        const dir = path.join(W.dir, `small-${views || "off"}-${feed || "0"}`);
+        cpSync(W.dataDir, dir, { recursive: true });
+        const p = child(["small-writes", [FREE.token, PRO.token, FREE.id, W.companies[3].id, W.companies[4].id].join(",")], { RN_VIEWS: views, RN_DATA_DIR: dir, ...(feed ? { RN_DB_MIRROR: "1", RN_DB_FEED: "1", RN_DB_CHECK_MINUTES: "0", DATABASE_URL: urlOf(DBS[2]) } : {}) });
+        await ended(p);
+        const r = JSON.parse(/SMALL (.*)/.exec(p.out)?.[1] ?? "null") as { bad: string[]; changed: boolean; versioned: boolean } | null;
+        check(`a small write never builds the shared table whole (RN_VIEWS=${views || "unset"}, RN_DB_FEED=${feed || "unset"})`, !!r && r.changed && !r.bad.length && r.versioned === !!views, r ?? p.out.slice(-400));
+      }
   }
 
   console.log("5. Permissions, at once");
@@ -531,7 +581,7 @@ async function units() {
     });
     check("the file deleted: the stored answer is not used again", (await moved(m.id)) === "own", await moved(m.id));
     const v = await page(m.token, true);
-    check("and the page shows nothing from it", !JSON.stringify(v).includes("connection-moved"));
+    check("and the page, worked out live in the same minute, shows nothing from it", !JSON.stringify(v).includes("connection-moved"));
   }
   {
     // Emails off, and an account closed.
@@ -739,11 +789,14 @@ async function units() {
     process.env.RN_VIEWS = "";
     R.forgetDayRows();
     await mutate((s) => void (s.follows = { ...obj(s, "follows"), [FREE.id]: [] }));
-    const n0 = (await version())!.n;
+    check("switched off: the first commit takes the version away", (await T.loadState()).rev === undefined);
     await mutate((s) => void (s.values = { ...obj(s, "values"), [`${W.companies[9].id}.industry`]: { value: "Insurance", status: "live", at: iso(), by: W.WRITER.id } }));
-    check("switched off again: commits are still counted, so switching on later never serves an answer from before them", (await version())!.n === n0 + 1);
+    const s9 = await T.loadState();
+    check("and later ones leave the state without it, and without a trace of it in the file", !("rev" in s9) && (await T.saved().then(() => !readFileSync(path.join(W.dataDir, "intel.json"), "utf8").includes('"rev":'))));
     process.env.RN_VIEWS = "1";
-    check("and one from before is not fresh", (await judge(FREE.id, "range")).x.use !== "fresh");
+    check("switched on again, before the first commit: nothing stored is used", ((x) => x.use === "no" && x.why === "line")((await judge(FREE.id, "range")).x));
+    await mutate((s) => void (s.follows = { ...obj(s, "follows"), [FREE.id]: [W.companies[1].id] }));
+    check("and after it neither: a new line", !!(await version()) && ((x) => x.use === "no" && x.why === "line")((await judge(FREE.id, "range")).x));
   }
   check("with the switch off the page was the same before any of this", offView.length > 100);
   const { closePool } = await import("../lib/db/pool.ts");

@@ -424,6 +424,7 @@ export function useRadarBlind(blind: ReadonlySet<string>): void {
 export function forgetDayRows(): void {
   dayRowsMemo = new WeakMap();
   dayRowsLast = null;
+  viewsKept = new WeakMap();
 }
 let dayRowsBuilds = 0;
 let dayRowsCarried = 0;
@@ -738,6 +739,24 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
   const m = memberByToken(seed, token, s);
   if (!m) return null;
   const nowMs = Date.parse(nowIso ?? "") || Date.now();
+  if (!isCommittedState(s)) return radarViewOf(seed, s, m, nowMs, dayAsked, rangeAsked);
+  // One page asks for the same list two or three times (Home: today's moves, then its count): worked out once for the
+  // state it was read from, for VIEW_AGAIN_MS. A plan, an unlock, a removal is a new state, so it is never read again.
+  let per = viewsKept.get(s);
+  if (!per) viewsKept.set(s, (per = new Map()));
+  const k = JSON.stringify([m.id, dayAsked ?? null, rangeAsked ?? null, Math.floor(nowMs / VIEW_AGAIN_MS)]);
+  let p = per.get(k);
+  if (!p) {
+    if (per.size > 50) per.clear();
+    per.set(k, (p = radarViewOf(seed, s, m, nowMs, dayAsked, rangeAsked)));
+    p.catch(() => per.delete(k));
+  }
+  const v = await p;
+  return { ...v, rows: [...v.rows] };
+}
+const VIEW_AGAIN_MS = 5_000;
+let viewsKept = new WeakMap<State, Map<string, Promise<RadarView>>>();
+async function radarViewOf(seed: Seed, s: State, m: Member, nowMs: number, dayAsked?: string | null, rangeAsked?: string | null): Promise<RadarView> {
   const today = dayOfMs(nowMs);
   const c = ctxOf(seed, s, nowMs);
   const ranged = rangeAsked != null;
@@ -790,7 +809,10 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
   const outs = s.radar?.members?.[m.id]?.out ?? {};
   const outsOn = !!range || !asked;
   const newest = new Map<string, number>();
-  if (outsOn) for (const [d, rs] of byDay) for (const x of rs) newest.set(x.c, Math.max(newest.get(x.c) ?? 0, Date.parse(`${d}T12:00:00Z`) || 0));
+  if (outsOn) for (const [d, rs] of byDay) {
+    const at = Date.parse(`${d}T12:00:00Z`) || 0;
+    for (const x of rs) if ((newest.get(x.c) ?? -1) < at) newest.set(x.c, at);
+  }
   const leftOut = (co: string) => outsOn && isOut(outs[co], newest.get(co) ?? null);
   const score = new Map<string, number>();
   for (const x of shown.rows) score.set(x.c, Math.max(score.get(x.c) ?? 0, x.s ?? 0));

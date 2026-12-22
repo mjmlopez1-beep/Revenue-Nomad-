@@ -191,7 +191,7 @@ export async function fetchView(etag?: string | null): Promise<ViewResult> {
   // sees and nothing is read again. Not holding it (a page load, a reload): the browser asks the same way from the copy
   // it kept ("no-cache": check with the server first, the route's VIEW_HEADERS), so a reload of an unchanged table sends
   // no body either (qa-perf PERF-2: it was megabytes on every reload).
-  const r = await fetch("/api/table?compact=1", etag ? { cache: "no-store", headers: { "if-none-match": etag } } : { cache: "no-cache" });
+  const r = await fetch("/api/table?compact=2", etag ? { cache: "no-store", headers: { "if-none-match": etag } } : { cache: "no-cache" });
   if (r.status === 304) return { view: null, notModified: true, version: r.headers.get("x-view-version") };
   if (!etag && r.ok) await smallReadsFirst();
   const j = (await r.json().catch(() => null)) as (View & { error?: string }) | null;

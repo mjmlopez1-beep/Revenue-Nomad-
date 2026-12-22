@@ -447,6 +447,14 @@ async function main() {
   // reads these of them, each only by the viewer's own id (Nobody has nothing there). A new name here means a new
   // read of a passed-over part: look at it before adding it to the list. "grow": Day 1 counts the member's own invites (lib/day1.ts listInvites, 2026-12-19). "integrations": step 4 reads the member's own Slack (lib/table.ts startedOf, Dec 21, 2026).
   const byOwnId = new Set(["aiUsage", "benchRates", "billing", "clayFound", "integrations", "connector", "conversations", "documents", "evidence", "fixes", "follows", "grow", "held", "inviteJoins", "ledger", "moves", "network", "paths", "peers", "personDrafts", "pipeline", "proposals", "seatInvites", "unlocks", "voice"]);
+  {
+    const quiet = new Set(t.quietParts());
+    const { passes: ps, tables } = await t.quietReads();
+    const bad = ps.filter((k) => quiet.has(k) || k === "*");
+    check(`what a quiet write hands on reads none of the quiet parts (${ps.length} read)`, ps.length > 12 && !bad.length, bad);
+    const own = tables.filter((k) => (quiet.has(k) && !byOwnId.has(k)) || k === "*");
+    check("and the shared tables read them by the viewer's own id alone", tables.length > 10 && !own.length, own);
+  }
   const reads = await t.nobodyReads();
   const blind = new Set(t.nobodyBlind());
   const odd = reads.filter((k) => blind.has(k) && !byOwnId.has(k));
