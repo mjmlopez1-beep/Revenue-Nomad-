@@ -867,6 +867,13 @@ async function http() {
     check("the first page, before anything is built: 200", first.status === 200, first.status);
     type Stats = { on: boolean; served: Record<string, number>; store: { kinds: { kind: string; rows: number }[] } };
     const stats = async () => JSON.parse((await get("/api/admin/views", H.members[150].token)).body) as Stats;
+    // The worker's answers first, the members after: a member who asks before theirs is built has it worked out by the web process, which then
+    // keeps it, so a round asked too early never counts a stored answer, however long it is asked again.
+    const built = await until(async () => {
+      const kinds = (await stats()).store.kinds;
+      return ["crystal.latest", "crystal.range"].every((k) => (kinds.find((x) => x.kind === k)?.rows ?? 0) >= H.ACTIVE.length);
+    }, 180_000, 250);
+    check("the worker builds every member's answers before they ask", built, { stats: await stats(), log: log.slice(-600) });
     const ok = await until(async () => {
       await Promise.all(H.ACTIVE.map((m) => get(url, m.token)));
       return ((await stats()).served?.["crystal.range.hit"] ?? 0) >= 10;

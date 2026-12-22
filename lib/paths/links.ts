@@ -2,7 +2,7 @@
  * Who a member is connected with on Merlin (rel20, layer 2 of warm paths): fractionals on Merlin linked to the
  * member both ways, by one of three reasons (lib/growCore.ts KnowWhy):
  *
- *   mutual   each has the other in their own contacts or connections (the sweep, lib/grow.ts sweepMember)
+ *   mutual   each has the other in the files they uploaded, never by their Google (the sweep, lib/grow.ts sweepMember)
  *   invited  joined from the member's invite (or the member joined from theirs)
  *   partner  a lead passed or a team-up asked, either way
  *
@@ -13,7 +13,7 @@
 import { Room } from "../room";
 import { tableInternals as T, type Member, type Seed, type State } from "../table";
 import { looksLikeTestAccount } from "../peersCore";
-import type { KnowWhy } from "../growCore";
+import { pairsOf, type KnowWhy } from "../growCore";
 
 /** The checks' made-up seeds: every member with an address is at example.com, so example.com is no sign of a test account there. */
 export const madeUp = (seed: Seed) => ((l) => l.length > 0 && l.every((m) => /@example\.com$/i.test(m.email)))(seed.members.filter((m) => !!m.email));
@@ -49,7 +49,7 @@ export function linksOf(seed: Seed, s: State, me: Pick<Member, "id">): Links {
     const had = out.get(id);
     if (!had || since < had.since) out.set(id, { why: had && since >= had.since ? had.why : why, since });
   };
-  for (const p of s.grow?.pairs ?? []) if (p.a === me.id || p.b === me.id) put(p.a === me.id ? p.b : p.a, "mutual", p.at);
+  for (const p of pairsOf(s.grow)) if (p.a === me.id || p.b === me.id) put(p.a === me.id ? p.b : p.a, "mutual", p.at);
   for (const i of s.grow?.invites ?? []) {
     if (i.by === me.id && i.joined) put(i.joined, "invited", i.joinedAt ?? i.at);
     // Connect (lib/connectCore.ts): the person who joined through it is connected with the member too, both ways.

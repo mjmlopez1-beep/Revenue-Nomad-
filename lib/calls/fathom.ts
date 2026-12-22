@@ -20,6 +20,7 @@ import { FATHOM } from "../externalSteps";
 import { loadSeed, loadState, memberByToken, tableInternals as T, type State } from "../table";
 import { seal, unseal } from "../google/crypto";
 import { domainOf } from "../google/types";
+import { ownKeys } from "../ownKeys";
 
 export const fathomOn = (): boolean => process.env.RN_FATHOM === "1";
 /** Tests only: with RN_SCAN_TEST=1, RN_FATHOM_API_TEST replaces Fathom's host (a fake server). */
@@ -104,7 +105,7 @@ async function get<T>(key: string, path: string): Promise<T> {
     }
     if (!r.ok) throw new FathomError("bad_answer");
     try {
-      return (await r.json()) as T;
+      return (ownKeys(await r.json())) as T;
     } catch {
       throw new FathomError("bad_answer");
     }

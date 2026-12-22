@@ -32,6 +32,7 @@ import { budgetOf, chargeIn } from "./aiUsage";
 import { agreedAt } from "./draft";
 import { parseTranscript, sentences } from "./extract";
 import { signerInCall } from "./startCall";
+import { parseOwn } from "../ownKeys";
 
 /* ---------- the brief ---------- */
 
@@ -538,7 +539,7 @@ export async function readBrief(memberId: string, transcript: string, o: { me: {
       .replace(/^```(?:json)?\s*|\s*```$/g, "");
     let r: Raw | null = null;
     try {
-      const p = Answer.safeParse(JSON.parse(text));
+      const p = Answer.safeParse(parseOwn(text));
       r = p.success ? p.data : null;
     } catch {
       r = null;

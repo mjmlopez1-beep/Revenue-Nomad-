@@ -4,6 +4,7 @@ import { limited } from "@/lib/rateLimit";
 import { ActionError, isAdmin, memberForToken } from "@/lib/table";
 import { adminRestore } from "@/lib/account";
 import { NOT_ADMIN, adminCloseAccount, closePreview, recentClosures, searchMembers } from "@/lib/adminClose";
+import { bodyOf } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -52,7 +53,7 @@ export const POST = guarded(async (req: NextRequest) => {
   const token = await adminToken(req);
   if (typeof token !== "string") return token;
   if (limited(`adminclose:${token}`, 60, 60 * 60_000)) return err("That's 60 in an hour, which is the limit. Try again later.", 429);
-  const body = (await req.json().catch(() => null)) as { op?: unknown; memberId?: unknown; confirm?: unknown; removeCompanies?: unknown } | null;
+  const body = (await bodyOf(req).catch(() => null)) as { op?: unknown; memberId?: unknown; confirm?: unknown; removeCompanies?: unknown } | null;
   if (!body || typeof body !== "object") return err("That didn't go through. Refresh the page and try again.");
   try {
     if (body.op === "preview") return NextResponse.json(await closePreview(token, body.memberId), { headers: NO_STORE });

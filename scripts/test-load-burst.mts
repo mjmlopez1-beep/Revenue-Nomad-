@@ -515,6 +515,9 @@ churn = false;
 await churner;
 // The resident size is read here, where the 864 to 920 MB of RSS_MAX_MB were: after the one pass, with no collection forced yet.
 const peakOne = Math.max(peakRss, treeRssMb(server.pid!));
+// A new minute for the member first: both passes inside one minute are past the 300 reads a member may make in it
+// (READS_PER_MINUTE, lib/usageGuard.ts), and a fast machine fits them in. The limit itself is right, and is not under test here.
+await sleep(61_000);
 // Everything kept is full now: the same again, writes between, must leave no more behind.
 const heldAfter = await heldMb();
 peakRss = 0;

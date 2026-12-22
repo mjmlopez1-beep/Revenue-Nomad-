@@ -14,6 +14,7 @@
 import { agoWords, minSentence, ordinal, pricingVisits, timesWords, totalMs, totalVisits, type BeaconEvent, type BeaconResult } from "./activity";
 import { CAPS, type ItemActivity } from "./types";
 import type { DeskTrigger } from "../workflows/desk";
+import { ownOf } from "../ownKeys";
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -46,7 +47,7 @@ export function deskEventsOf(before: DeskSnap, a: ItemActivity, events: BeaconEv
   if (r.newReader && !r.reader.signer) out.push({ trigger: "newreader", n: 1 });
   for (const e of events)
     if (e.t === "addon" && !e.on) {
-      const agg = a.addons[e.id];
+      const agg = ownOf(a.addons, e.id);
       if (agg && (agg.on > 0 || defaultOn.has(e.id)) && !out.some((x) => x.trigger === "addonoff")) out.push({ trigger: "addonoff", n: 1, label: agg.label });
     }
   return out;

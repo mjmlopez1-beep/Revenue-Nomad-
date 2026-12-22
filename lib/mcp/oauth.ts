@@ -23,6 +23,7 @@ import { connectorState, updateConnector } from "../table";
 import { Handoffs } from "../db/claims";
 import type { ConnectorState, Grant, OAuthClient } from "./types";
 import { SCOPE } from "./http";
+import { parseOwn } from "../ownKeys";
 
 export const ACCESS_TTL = 60 * 60 * 1000;
 /** An hour. With RN_MCP_TEST=1 an app registered as "Expiry test" gets 2-second tokens, so the tests can see one expire. */
@@ -210,7 +211,7 @@ async function fetchCimd(url: string): Promise<OAuthClient | null> {
     if (!res.ok) return null;
     const text = await res.text();
     if (text.length > 10_000) return null;
-    const doc = JSON.parse(text);
+    const doc = parseOwn(text);
     if (!doc || doc.client_id !== url) return null;
     const uris = Array.isArray(doc.redirect_uris) ? doc.redirect_uris.map(String).slice(0, 10) : [];
     if (!uris.length || !uris.every(redirectAllowed)) return null;

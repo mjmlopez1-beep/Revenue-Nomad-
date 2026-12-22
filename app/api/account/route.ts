@@ -3,6 +3,7 @@ import { guarded } from "@/lib/apiGuard";
 import { limited } from "@/lib/rateLimit";
 import { ActionError } from "@/lib/table";
 import { adminRestore, closeAccount, closedAccounts } from "@/lib/account";
+import { bodyOf } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -36,7 +37,7 @@ export const GET = guarded(async (req: NextRequest) => {
 
 export const POST = guarded(async (req: NextRequest) => {
   const token = req.cookies.get(COOKIE)?.value ?? null;
-  const body = (await req.json().catch(() => null)) as { op?: unknown; confirm?: unknown; memberId?: unknown; reason?: unknown } | null;
+  const body = (await bodyOf(req).catch(() => null)) as { op?: unknown; confirm?: unknown; memberId?: unknown; reason?: unknown } | null;
   if (!body || typeof body !== "object") return err("That didn't go through. Refresh the page and try again.");
   if (limited(`account:${token ?? "none"}`, 10, 60 * 60_000)) return err("That's a lot of tries in an hour. Try again later.", 429);
   try {
