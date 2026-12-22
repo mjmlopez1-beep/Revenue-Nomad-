@@ -824,6 +824,9 @@ run db-mirror env MIRROR_PORT="$PORT" npx tsx scripts/test-db-mirror.mts
 # as a fractional firm (a member's Add, the worker's About save) leaving in that commit, credits earned kept, and the next start
 # matching with nothing removed on load; Postgres ahead of the file named in the start-up resync by collection and count.
 run db-restart env RESTART_PORT="$PORT" npx tsx scripts/test-db-restart.mts
+# Nothing goes out twice (scripts/test-send-once.mts, lib/send, lib/table.ts sendDigests): the process killed while Gmail or the mailer has the
+# request, then a new one on the same folder: a member's note becomes "Did your note to Dana go out?", the weekly email goes to the rest only.
+run send-once npx tsx scripts/test-send-once.mts
 # The guard on the mirror (scripts/test-db-guard.mts, lib/db/guard.ts): a start on an empty volume, half a file or an older backup
 # deletes nothing from Postgres until an admin confirms the count; normal removals pass; a deleted account leaves the kept rows
 # too. With the feed off and on, and on built servers. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.

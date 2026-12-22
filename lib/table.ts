@@ -16118,13 +16118,34 @@ export async function sendDigests(nowIso?: string, origin?: string): Promise<num
         // Someone may have unsubscribed while the run was going.
         if ((await loadState()).profiles[memberId]?.digestOff) continue;
         const mail = renderDigest(data);
+        // Marked before it goes, and only once that is on the disk: a process that ends in between leaves this week's email
+        // unsent, never sent twice. The mark is the claim too: a second run finds it.
+        const was = await mutate(
+          (draft) => {
+            const had = draft.digest.members[memberId] ?? null;
+            if (had && Date.parse(now) - Date.parse(had) < 6 * DAY) return undefined;
+            draft.digest.members[memberId] = now;
+            return had;
+          },
+          { durable: true },
+        );
+        if (was === undefined) continue;
         // Through the one gate for Merlin's own emails (lib/grow.ts sendCapped): past the 3-a-week cap, hidden or a
-        // test account, the week's line goes to the bell only. A send that failed is tried again next run.
-        const how = await (await import("./grow")).sendCapped(memberId, "digest", mail, { unsubscribeUrl: data.unsubscribeUrl });
-        if (how === "failed" || how === "off" || how === "no-address") continue;
+        // test account, the week's line goes to the bell only. A send Resend refused is tried again next run; one it never
+        // answered may have gone, so it is not. The key makes the same email one email at Resend too.
+        let silent = false;
+        const how = await (await import("./grow")).sendCapped(memberId, "digest", mail, { unsubscribeUrl: data.unsubscribeUrl, onceKey: `digest:${createHash("sha256").update(memberId).digest("hex").slice(0, 24)}:${now.slice(0, 10)}`, tell: (r) => (silent = r.outcome === "error") });
+        if (how === "failed" || how === "off" || how === "no-address") {
+          if (!silent)
+            await mutate((draft) => {
+              if (draft.digest.members[memberId] !== now) return;
+              if (was) draft.digest.members[memberId] = was;
+              else delete draft.digest.members[memberId];
+            });
+          continue;
+        }
         if (how === "sent") sent++;
         await mutate((draft) => {
-          draft.digest.members[memberId] = now;
           if (how === "sent") draft.digest.sent++;
           if (how === "sent") draft.digest.lastSentAt = now;
           // The bell and the alert log (lib/inbox.ts): the email's headline, which names no company.

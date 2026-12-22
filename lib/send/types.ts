@@ -11,7 +11,7 @@
  *   items   each note the member approved (or an agent queued for them): who it goes to, when, the
  *           company, person and pipeline deal it is about, and once sent the Gmail message and
  *           thread ids. The text is kept only while the note waits (the 30 seconds to undo, or a
- *           follow-up's scheduled time). Once sent, cancelled or failed, the body is deleted; the
+ *           follow-up's scheduled time, or your word on whether it went). Once sent, cancelled or failed, the body is deleted; the
  *           subject stays only so a follow-up can go in the same thread, and goes with the record.
  *   sent    when each note went (a rolling day's cap counts these). Counts only.
  *
@@ -47,10 +47,12 @@ export const GRANT_WAIT_MS = 30 * 60_000;
  *   replied   a scheduled follow-up Merlin held back because the person replied
  *   held      Merlin could not send it (the daily cap, no way to check for a reply, the permission
  *             gone): the member sends it again or drops it
+ *   unsure    handed to Gmail, and no answer came back (Merlin stopped in the middle, or Gmail went quiet): it may have
+ *             gone. Merlin never sends it again by itself. The member looks in their Sent folder and says which.
  *   failed    Gmail refused it
  */
-export type SendStatus = "draft" | "grant" | "queued" | "scheduled" | "sending" | "sent" | "cancelled" | "replied" | "held" | "failed";
-export const OPEN_STATUSES: readonly SendStatus[] = ["draft", "grant", "queued", "scheduled", "sending", "held"];
+export type SendStatus = "draft" | "grant" | "queued" | "scheduled" | "sending" | "sent" | "cancelled" | "replied" | "held" | "unsure" | "failed";
+export const OPEN_STATUSES: readonly SendStatus[] = ["draft", "grant", "queued", "scheduled", "sending", "held", "unsure"];
 
 /** What a sent note does in Merlin, as the same note used by hand would (lib/pipeline.ts rules). */
 export type SendEffect =
@@ -144,6 +146,13 @@ export const WORDS = {
   locked: "That address belongs to someone you haven't opened on Merlin. Open their email first, or send from your own mail.",
   hidden: "Merlin can't send to that person. Send from your own mail if you know them.",
   replied: (first: string) => `${first} replied, so Merlin didn't send your follow-up.`,
+  unsure: (first: string) => `Did your note to ${first} go out?`,
+  /** Under it: where to look. */
+  unsureLook: "Look in your Gmail Sent folder, then tell Merlin.",
+  unsureYes: "Yes, it went",
+  unsureNo: "No, it didn't",
+  wentYes: "Marked as sent.",
+  wentNo: "Your note is ready to send again. Tap Approve and send.",
   agentOnly: "Merlin sends only after you approve it here. An agent can queue a note for you, never send one.",
   expired: "This note waited too long for your tap, so it expired. Nothing was sent.",
   /** Gmail was busy: on the person's row, the pipeline card and a toast, until it sends or fails (audit b7). */

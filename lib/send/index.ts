@@ -72,6 +72,8 @@ export interface OutboxItem {
   expiresAt?: string | null;
   note?: string | null;
   tries?: number;
+  /** When it was claimed to be handed to Gmail: past STUCK_MS with nobody sending it, nobody knows whether it went (unsure). */
+  sendingAt?: string | null;
 }
 export interface MemberOutbox {
   grant?: GoogleLink;
@@ -434,6 +436,7 @@ export async function cancel(token: string | null, id: unknown, nowMs = Date.now
     const it = boxOf(d, m.id)?.items.find((x) => x.id === String(id ?? ""));
     if (!it) throw new ActionError(GONE);
     if (it.status === "sending" || it.status === "sent") throw new ActionError("It went already. It's in your Gmail Sent folder.");
+    if (it.status === "unsure") throw new ActionError(`${WORDS.unsure(firstOf(it.toName, it.to))} ${WORDS.unsureLook}`);
     if (it.status === "cancelled" || it.status === "replied" || it.status === "failed") return "That one isn't going out.";
     const was = it.status;
     close(it, "cancelled", null);
@@ -613,14 +616,67 @@ async function applyEffect(token: string, it: OutboxItem) {
 }
 
 let ticking = false;
+/** The notes this process is handing to Gmail now (every bundle in the process counts together). */
+const live: Set<string> = ((globalThis as { __merlinSendingNow?: Set<string> }).__merlinSendingNow ??= new Set());
+/** A claimed note nobody here is sending, this long after its claim (two tries at Gmail take under a minute): its process ended. */
+const STUCK_MS = 2 * 60_000;
+/** An unsure note the member never answers goes after this long, its text with it. */
+const UNSURE_KEEP_MS = 30 * DAY;
+const isStuck = (x: OutboxItem, nowMs: number) => x.status === "sending" && !live.has(x.id) && !(nowMs - Date.parse(x.sendingAt ?? "") < STUCK_MS);
+/** It may have gone and nobody knows: the member is asked, and Merlin never sends it again by itself. The text stays, to send again if they say so. */
+function askAbout(d: State, memberId: string, x: OutboxItem, nowMs: number) {
+  const first = firstOf(x.toName, x.to);
+  Object.assign(x, { status: "unsure", note: `${WORDS.unsure(first)} ${WORDS.unsureLook}` });
+  pushInbox(d as never, memberId, [{ id: `send:unsure:${x.id}`, at: iso(nowMs), kind: "workflow", line: WORDS.unsure(first), sub: WORDS.unsureLook, href: "/?p=messages" }]);
+}
+/** Notes left "sending" by a process that ended (a kill, a crash, a deploy): each becomes a question for its member. */
+async function askAboutStuck(nowMs: number, only?: string): Promise<void> {
+  const old = (x: OutboxItem) => x.status === "unsure" && nowMs - Date.parse(x.sendingAt ?? x.approvedAt ?? x.createdAt) > UNSURE_KEEP_MS;
+  const all = Object.entries(((await loadState()) as WithOutbox).outbox ?? {});
+  if (!all.some(([id, b]) => (!only || id === only) && b.items.some((x) => isStuck(x, nowMs) || old(x)))) return;
+  await T.mutate((d) => {
+    for (const [mid, b] of Object.entries((d as WithOutbox).outbox ?? {})) {
+      if (only && mid !== only) continue;
+      for (const x of b.items) {
+        if (isStuck(x, nowMs)) askAbout(d, mid, x, nowMs);
+        else if (old(x)) close(x, "failed", "You never said whether this one went, so Merlin let it go.");
+      }
+    }
+  });
+}
+
+/** The member's answer: it went (their Sent folder has it), or it didn't (it waits for a new tap on Approve and send). */
+export async function answerUnsure(token: string | null, id: unknown, went: unknown, nowMs = Date.now()): Promise<{ message: string; view: SendView }> {
+  if (!sendOn()) throw new ActionError("Sending isn't on.");
+  if (typeof went !== "boolean") throw new ActionError("Say whether it went.");
+  const { m } = await who(token);
+  const it = await T.mutate((d) => {
+    const b = boxOf(d, m.id);
+    const x = b?.items.find((y) => y.id === String(id ?? ""));
+    if (!b || !x) throw new ActionError(GONE);
+    // Answered already (a second tap, another tab): nothing more happens.
+    if (x.status !== "unsure") return null;
+    if (went) {
+      x.sentAt = x.sendingAt ?? iso(nowMs);
+      close(x, "sent");
+      b.sent.push(x.sentAt);
+    } else Object.assign(x, { status: "held", note: WORDS.wentNo, tries: 0 });
+    return structuredClone(x);
+  });
+  if (it && went) await applyEffect(token!, it);
+  return { message: went ? WORDS.wentYes : WORDS.wentNo, view: await sendViewFor(m.id) };
+}
+
 /**
  * Hand every due note to Gmail: a queued note whose 30 seconds are up, a scheduled follow-up at its
  * time (held back if the person replied). `only`: one member's. Each note is claimed in one write
- * first (queued -> sending), so it goes once whatever calls this at the same moment. Returns how
- * many went.
+ * just before it goes (queued -> sending), answered only once that is on the disk, so it goes once whatever calls this
+ * at the same moment and whenever the process ends: a note found "sending" later is never sent again, its member is
+ * asked (askAboutStuck). Returns how many went.
  */
 export async function sendDue(nowMs = Date.now(), only?: string): Promise<number> {
   if (!sendOn()) return 0;
+  await askAboutStuck(nowMs, only);
   const s0 = await loadState();
   const all = (s0 as WithOutbox).outbox;
   if (!all) return 0;
@@ -629,19 +685,31 @@ export async function sendDue(nowMs = Date.now(), only?: string): Promise<number
   if (ticking && !only) return 0;
   if (!only) ticking = true;
   try {
-    const claimed = await T.mutate((d) => {
-      const out: { member: string; id: string }[] = [];
-      for (const [mid, b] of Object.entries((d as WithOutbox).outbox ?? {})) {
-        if (only && mid !== only) continue;
-        for (const x of b.items) if (due(x)) {
-          x.status = "sending";
-          out.push({ member: mid, id: x.id });
-        }
-      }
-      return out;
-    });
     let n = 0;
-    for (const c of claimed) if (await sendOne(c.member, c.id, nowMs)) n++;
+    // Bounded: a note Gmail was busy for goes back to queued, with a later time.
+    for (let i = 0; i < 1000; i++) {
+      let next: string | null = null;
+      try {
+        const c = await T.mutate(
+          (d) => {
+            for (const [mid, b] of Object.entries((d as WithOutbox).outbox ?? {})) {
+              if (only && mid !== only) continue;
+              const x = b.items.find(due);
+              if (!x) continue;
+              Object.assign(x, { status: "sending", sendingAt: iso(Date.now()) });
+              live.add((next = x.id));
+              return { member: mid, id: x.id };
+            }
+            return null;
+          },
+          { durable: true },
+        );
+        if (!c) break;
+        if (await sendOne(c.member, c.id, nowMs)) n++;
+      } finally {
+        if (next) live.delete(next);
+      }
+    }
     return n;
   } finally {
     if (!only) ticking = false;
@@ -701,13 +769,21 @@ async function sendOne(memberId: string, id: string, nowMs: number): Promise<boo
   const messageId = newMessageId();
   const raw = rawOf({ to: it.to, toName: it.toName, from: b.grant!.email || null, fromName: m.name, subject: it.subject ?? "", body: it.body ?? "", messageId, inReplyTo: it.inReplyTo ?? null, references: it.refs ?? [] });
   let res: { id: string; threadId: string | null };
+  // From the moment the note itself is handed over, silence may mean it went. Before (a new access token), it can't have.
+  let handed = false;
+  const hand = async () => {
+    const acc = await sendAccess(memberId, b.grant!);
+    handed = true;
+    return gmailSend(acc, raw, it.threadId);
+  };
   try {
     try {
-      res = await gmailSend(await sendAccess(memberId, b.grant!), raw, it.threadId);
+      res = await hand();
     } catch (e) {
       if (!(e instanceof GoogleError) || e.status !== 401) throw e;
       access.delete(`${memberId}:send`);
-      res = await gmailSend(await sendAccess(memberId, b.grant!), raw, it.threadId);
+      handed = false;
+      res = await hand();
     }
   } catch (e) {
     const code = e instanceof GoogleError ? e.code : "error";
@@ -721,14 +797,23 @@ async function sendOne(memberId: string, id: string, nowMs: number): Promise<boo
       });
       return false;
     }
-    // Google busy (5xx, 429): try again in a minute, twice. A timeout may have sent it: never tried again, the member checks.
+    // Google busy (429, 503: it did not take the note): try again in a minute, twice. No answer, one cut short, or an error of
+    // its own in the middle (500, 502, 504) may have sent it: never tried again, the member is asked.
     const tries = (it.tries ?? 0) + 1;
-    if (e instanceof GoogleError && (e.status >= 500 || e.status === 429) && tries < 3) {
+    const silent = !(e instanceof GoogleError) || ["timeout", "unreachable", "no_id"].includes(e.code) || (e.status >= 500 && e.status !== 503);
+    if (silent && handed) {
+      await T.mutate((d) => {
+        const x = boxOf(d, memberId)?.items.find((y) => y.id === id);
+        if (x?.status === "sending") askAbout(d, memberId, x, nowMs);
+      });
+      return false;
+    }
+    if ((silent || (e instanceof GoogleError && (e.status === 503 || e.status === 429))) && tries < 3) {
       await settle("queued", "Gmail was busy. Merlin tries again in a minute.", { tries, sendAt: iso(nowMs + 60_000) });
       arm(memberId, id, nowMs + 60_000);
       return false;
     }
-    await settle("failed", e instanceof GoogleError && (e.code === "timeout" || e.code === "unreachable") ? "Gmail didn't answer. Check your Sent folder before you send it again." : "Gmail didn't take it. Send it from your own mail.", { tries });
+    await settle("failed", "Gmail didn't take it. Send it from your own mail.", { tries });
     return false;
   }
   // The Message-ID Gmail kept, so a follow-up can name it (headers only, when Merlin has them).
