@@ -370,7 +370,9 @@ async function browser(seed: Seed, made: Awaited<ReturnType<typeof setup>>) {
     await settle(pg);
     check("Back to Merlin: the rail closes", !(await rail(pg).count()));
     check("Back to Merlin: the sidebar unfolds", !(await railed(pg)));
-    await pg.click('.m-nav [data-nav="pods"]');
+    // Pods is a tab of Community (owner, Dec 22, 2026).
+    await pg.click('.m-nav [data-nav="community"]');
+    await pg.click('[data-view="pods"]');
     await settle(pg);
     check("Pods again: the same pod", q(pg).get("pod") === made.A, pg.url());
     check("Pods again: the same section", q(pg).get("pv") === "board", pg.url());
@@ -399,7 +401,7 @@ async function browser(seed: Seed, made: Awaited<ReturnType<typeof setup>>) {
     await pg.goto(`${BASE}/?p=pods&pod=${made.A}`, { waitUntil: "networkidle" });
     await settle(pg);
     const tabs = await pg.locator(".m-tabbar [data-nav]").evaluateAll((xs: Element[]) => xs.map((x) => x.getAttribute("data-nav")));
-    check("phone bar: Pods", tabs.includes("pods"), tabs);
+    check("phone bar: the five places", tabs.join() === "today,radar,companies,pipeline,more", tabs);
     check("phone bar: Paths moved out", !tabs.includes("warm"), tabs);
     check("phone: the pod bar", (await pg.locator(".pr-mbar").isVisible()) && (await pg.locator(".pr-mbar .pr-lime").innerText()) === "Overview");
     check("phone: no desktop rail", !(await pg.locator(".pr-rail").isVisible().catch(() => false)));
@@ -417,9 +419,10 @@ async function browser(seed: Seed, made: Awaited<ReturnType<typeof setup>>) {
     check("sheet: goes to Talk", q(pg).get("pv") === "talk" && (await pg.locator(".pr-mbar .pr-lime").innerText()) === "Talk", pg.url());
     check("sheet: closes", !(await pg.locator(".pr-sheet").count()));
     await bar(pg, "phone talk", true);
-    // More holds Paths.
+    // More holds Paths, and Pods.
     await pg.click('.m-tabbar [data-nav="more"], .m-tabbar button:has-text("More")');
     await settle(pg, 500);
+    check("More: Pods", (await pg.locator('.u3-more [data-nav="pods"]').count()) === 1);
     check("More: Paths", (await pg.locator('.u3-more a[href*="p=warm"]').count()) > 0, await pg.locator(".u3-more").innerText().catch(() => "no More"));
     check("phone: no page errors", !errs.length, errs.slice(0, 3));
     await ctx.close();

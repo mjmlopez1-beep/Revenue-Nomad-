@@ -1,5 +1,7 @@
 /* The company page on one scroll (Company.tsx, the approved mockup of Dec 22, 2026). Every rule scoped to the new design. */
-.u3p .cop { display: grid; gap: 20px; padding-bottom: 32px; }
+/* Words for a screen reader keep to the page's left edge: past the right one they let a phone slide sideways. */
+.u3p .cop .sr-only { left: 0; }
+.u3p .cop { position: relative; display: grid; gap: 20px; padding-bottom: 32px; }
 .u3p .cop > * { min-width: 0; }
 .u3p .cop :is(p, h1, h2, ul, ol, dl, dd) { margin: 0; padding: 0; }
 .u3p .cop :is(ul, ol) { list-style: none; }

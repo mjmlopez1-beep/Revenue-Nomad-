@@ -595,7 +595,7 @@ async function personaFree(r, device) {
   await free.shot("full record");
   // A fact with a pick list (who owns it, customer size, business model): one tap to answer. Facts are shared, so
   // the first of them still missing here.
-  const plusOne = q.locator(":is([data-co-fact=ownership], [data-co-fact=customerSize], [data-co-fact=businessModel]) button");
+  const plusOne = q.locator(":is([data-co-fact=ownership], [data-co-fact=customerSize], [data-co-fact=businessModel]) button:not([data-fact-tap])");
   await free.tap(plusOne, "a missing fact (+1)");
   const pop = q.getByRole("dialog").filter({ visible: true }).last();
   const opt = pop.getByRole("option");

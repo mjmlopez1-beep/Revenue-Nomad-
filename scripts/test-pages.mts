@@ -213,7 +213,7 @@ async function pages() {
         ids: [...page.querySelectorAll("[id^='co-']")].map((e) => e.id).filter((x) => /^co-(top|why|fit|people|facts|notes)$/.test(x)),
         text: page.textContent ?? "",
         height: main.scrollHeight,
-        wide: document.documentElement.scrollWidth - innerWidth,
+        wide: Math.max(document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll("main")].map((m) => m.scrollWidth - m.clientWidth)),
         small: all.filter((e) => e.getBoundingClientRect().height < 32 && e.matches(".m-btn,.btn")).map((e) => e.textContent!.trim()),
       };
     });

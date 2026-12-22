@@ -72,9 +72,10 @@ check("2. the ask: names the seat and the company, asks for an introduction to w
 check("3. the invite sheet: Their email, opened in the member's own mail (Gmail or another app)", /Their email/.test(inv) && /type="email"/.test(inv) && /gmailLink\(mail\.trim\(\), "Join me on Merlin", message\)/.test(inv) && /href=\{`mailto:\$\{encodeURIComponent\(mail\.trim\(\)\)\}/.test(inv));
 check("3. a name not on file is not an error: it offers the email field and the link", /isn&apos;t on Merlin&apos;s list yet\. Invite them by email above, or copy your link below\./.test(inv) && !/No fractional by that name on file/.test(inv));
 check("3. Copy link says Copied on itself; the other copy says what it copies", /copied === "link" \? "Copied" : "Copy link"/.test(inv) && /Copy a ready message with the link/.test(inv));
-check("4. the company header's facts each open their fact sheet (industry, HQ, size, revenue)", /data-head-facts/.test(co3) && /\? "hq" : null/.test(co3) && /field: "employees"/.test(co3) && /field: "revenue"/.test(co3));
+const facts3 = readFileSync("app/post/ui3/company/Cards.tsx", "utf8");
+check("4. industry, HQ, size and revenue each open their fact sheet, in Company facts", /PAGE_FACTS = \["industry", "hq", "employees", "revenue"/.test(facts3) && /<FactTap companyId=\{i\.c\.id\} field=\{k\}/.test(facts3));
 check("4. the Full record's ⋯ is always there and pressable on the company page", /\.co-page \.tp-frow \.tp-meta-acts \{[^}]*position: static;[^}]*opacity: 1;[^}]*pointer-events: auto;/.test(coCss));
-check("4. a fix waiting on the HQ is named as the headquarters' on the fit table's Country", /of=\{ICP_FACT\[tr\.key\] === "hq" \? "headquarters"/.test(co3) && /const chip = fixChip\(cell, of\);/.test(tap));
+check("4. a fix waiting on the HQ is marked on the Headquarters row itself", /k === "hq" \? "Headquarters"/.test(facts3) && /const chip = fixChip\(cell, of\);/.test(tap));
 check("4. the HQ's placeholder and question", /placeholder: "City and state, like Denver, CO"/.test(fields) && /What's the right \$\{factWord\(label\)\}\?/.test(facts));
 check("5. Home: while step 1 is next and a first company is there, the first move is step 1's own action", /JourneyPanel first=\{firstInStep \? <FirstMove \{\.\.\.firstMoveProps\} \/> : null\}/.test(home) && /\{firstInStep \? journey : bestTop \? <FirstMove \{\.\.\.firstMoveProps\} \/> : null\}/.test(home) && /data-journey-first/.test(jr));
 check("5. Home: today's other moves wait while step 1 is open", /\(firstInStep \? \[\] : moves\)/.test(home) && /const listedN = \(firstInStep \? 0 : moves\.length\) \+ due\.length/.test(home));
@@ -188,7 +189,7 @@ async function browser() {
         label = (await pg.locator("[data-co-top] [data-co-go]").first().innerText().catch(() => "")).trim();
       }
       // The top card's own step, by name (owner, Dec 22, 2026).
-      if (/^(Draft a note|Write to|Ask|Message)/.test(label)) {
+      if (/^(Draft a note|Write to|Ask|Message|See who decides|Find who decides)/.test(label)) {
         await pg.locator("[data-co-top] [data-co-go]").first().click();
         await pg.waitForTimeout(2000);
         let dlg = await pg.locator('[role="dialog"]').filter({ hasText: /note/i }).count();
