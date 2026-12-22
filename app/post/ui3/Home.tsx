@@ -224,6 +224,7 @@ function LoopHome() {
   const since = useSinceStrip(hp, nfn, { href: c.hrefOf("notifications"), go: () => c.openPage("notifications") });
   const day = useDay(false).day;
   const network = day?.network ?? null;
+  const [mapHead, setMapHead] = useState<string | null>(null);
   // From the pipeline step on, Home is the daily loop (HomeLoop.tsx): one list from the server, drawn as it came. What
   // else Home holds waits under it, quietly: the path until it is walked, plan cards, firsts, the map.
   return (
@@ -236,7 +237,7 @@ function LoopHome() {
           {/* The trial's end is a limit at the moment it applies. */}
           {hp.trialEnded ? <TrialEnded onSeePro={hp.onSeePro} onSeen={hp.onTrialSeen} /> : null}
           {/* Every other card waits as one quiet row and opens in place (Fold.tsx, owner Dec 22, 2026): the loop has the page. */}
-          <Fold name="trial" title="Your trial, in numbers">
+          <Fold name="trial" title={me.plan ? endLine(me.plan) : ""}>
             <TrialSummaryCard plan={me.plan} />
           </Fold>
           {/* The activation journey (CLAUDE.md): the actions that make Merlin part of the member's week, until each is done.
@@ -260,11 +261,11 @@ function LoopHome() {
             <ConfirmQueueCard />
           </Fold>
           {/* Your map (lib/grow.ts growTile): the fractionals the member knows, with Build your network, See your map and Find more. */}
-          <Fold name="map" title="Your map" act={{ label: "See your map", go: () => c.openPage("warm") }}>
-            <GrowTile />
+          <Fold name="map" title={mapHead ?? "Your map"} act={{ label: "See your map", go: () => c.openPage("warm") }}>
+            <GrowTile onHead={setMapHead} />
           </Fold>
           {hp.trialStarted && me.plan?.name === "trial" ? (
-            <Fold name="trial-started" title="Your trial has started">
+            <Fold name="trial-started" title={endLine(me.plan)}>
               <TrialStarted m founding={!!me.plan.founding} days={me.plan.trialDaysLeft} ends={endLine(me.plan)} opens={me.proOpens} crystal={newN} held={heldN} radar={hp.radar} onSeen={hp.onTrialStartSeen} />
             </Fold>
           ) : null}

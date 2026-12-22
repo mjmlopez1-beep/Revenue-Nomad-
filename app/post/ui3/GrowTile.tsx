@@ -22,7 +22,7 @@ import "./grow.css";
 
 type Tile = Exclude<Awaited<ReturnType<typeof loadGrowTile>>, { error: string }>;
 
-export function GrowTile({ preload }: { preload?: Tile }) {
+export function GrowTile({ preload, onHead }: { preload?: Tile; /** Folded under the daily loop (Fold.tsx): the row says the card's own headline. */ onHead?: (head: string) => void }) {
   const c = useApp();
   const [t, setT] = useState<Tile | null>(preload ?? null);
   const [failed, setFailed] = useState(false);
@@ -33,11 +33,12 @@ export function GrowTile({ preload }: { preload?: Tile }) {
     void loadGrowTile().then((r) => {
       if (!live) return;
       if ("error" in r) setFailed(true);
-      else setT(r);
+      else (setT(r), onHead?.(r.card.head));
     });
     return () => {
       live = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preload, ask]);
   const retry = () => (setFailed(false), setT(null), setAsk((n) => n + 1));
   // Its place on Home is held from the first draw (owner, 2026-12-11): the tile in bones while it loads, the same size,
