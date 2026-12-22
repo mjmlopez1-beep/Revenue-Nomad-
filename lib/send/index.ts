@@ -18,6 +18,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { ActionError, loadSeed, loadState, memberByToken, perform, tableInternals as T, MOVE_NOT_IN, type Member, type Seed, type State } from "../table";
 import type { Action } from "../tableTypes";
+import { Handoffs, claimsOn, once } from "../db/claims";
 import { clientFor, googleConfigured, redirectUri, SCOPE_GMAIL, bases } from "../google/config";
 import { GoogleError, exchangeCode, refreshAccess, revoke } from "../google/api";
 import { seal, unseal } from "../google/crypto";
@@ -216,11 +217,11 @@ function metaLink(s: State, memberId: string): { key: string; link: GoogleLink; 
 }
 
 const hashOf = (v: string) => createHash("sha256").update(`rn-send-state:${v}`).digest("hex");
-const states = new Map<string, { memberId: string; itemId: string; back: string; exp: number }>();
+const STATE_TTL_MS = 10 * 60_000;
+const states = new Handoffs<{ memberId: string; itemId: string; back: string }>("send-state", STATE_TTL_MS, 2000);
 export const SEND_STATE_COOKIE = "rn_send_state";
 /** Back from Google: the outcome and the note's id ("send.sd..."), read once by the app (SendHost). Never a token. */
 export const SEND_BACK_COOKIE = "rn_send_back";
-const STATE_TTL_MS = 10 * 60_000;
 /** Back to a page of the app only: a path on this site, never another host. */
 export const cleanBack = (v: unknown) => {
   const b = String(v ?? "");
@@ -236,11 +237,8 @@ export async function startGrant(token: string | null, itemId: unknown, back: un
   const { s, m } = await who(token);
   const it = boxOf(s, m.id)?.items.find((x) => x.id === String(itemId ?? ""));
   if (!it || it.status !== "grant") throw new ActionError(GONE);
-  const now = Date.now();
-  for (const [k, v] of states) if (v.exp <= now) states.delete(k);
-  while (states.size >= 2000) states.delete(states.keys().next().value as string);
   const state = randomBytes(32).toString("base64url");
-  states.set(hashOf(state), { memberId: m.id, itemId: it.id, back: cleanBack(back), exp: now + STATE_TTL_MS });
+  await states.put(hashOf(state), { memberId: m.id, itemId: it.id, back: cleanBack(back) });
   const hint = boxOf(s, m.id)?.grant?.email || netOf(s, m.id)?.google?.email || m.email;
   const q = new URLSearchParams({
     client_id: clientFor("google").id,
@@ -257,9 +255,9 @@ export async function startGrant(token: string | null, itemId: unknown, back: un
 }
 
 /** Is this callback's state one of Approve and send's? (The callback serves Google connect too.) */
-export const isSendState = (state: unknown) => {
+export const isSendState = async (state: unknown): Promise<boolean> => {
   const raw = String(state ?? "");
-  return !!raw && raw.length <= 200 && states.has(hashOf(raw));
+  return !!raw && raw.length <= 200 && !!(await states.peek(hashOf(raw)));
 };
 
 const same = (a: string, b: string) => {
@@ -281,9 +279,8 @@ export async function finishGrant(
   origin: string,
 ): Promise<{ outcome: GrantOutcome; back: string; id: string | null }> {
   const raw = String(q.state ?? "");
-  const got = raw && raw.length <= 200 ? states.get(hashOf(raw)) : undefined;
-  if (raw) states.delete(hashOf(raw));
-  if (!got || got.exp <= Date.now() || !cookie || !same(cookie, raw) || !sendOn()) return { outcome: "sendfailed", back: got?.back ?? "/?p=messages", id: null };
+  const got = raw && raw.length <= 200 ? await states.take(hashOf(raw)) : null;
+  if (!got || !cookie || !same(cookie, raw) || !sendOn()) return { outcome: "sendfailed", back: got?.back ?? "/?p=messages", id: null };
   const base = { back: got.back, id: got.itemId };
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const m = token ? memberByToken(seed, token, s) : null;
@@ -686,15 +683,25 @@ export async function sendDue(nowMs = Date.now(), only?: string): Promise<number
   if (!only) ticking = true;
   try {
     let n = 0;
+    const passed = new Set<string>();
     // Bounded: a note Gmail was busy for goes back to queued, with a later time.
     for (let i = 0; i < 1000; i++) {
       let next: string | null = null;
+      // RN_DB_CLAIMS=leases (lib/db/claims.ts): the note is this process's by its key before the state says so. Taken: another
+      // process has it, or one died with it, and then nobody knows if it went: its member is asked.
+      let only1: string | null = null;
+      if (claimsOn("leases")) {
+        const got = await claimNote(due, passed, only, nowMs);
+        if (got === "none") break;
+        if (got === "taken") continue;
+        only1 = got;
+      }
       try {
         const c = await T.mutate(
           (d) => {
             for (const [mid, b] of Object.entries((d as WithOutbox).outbox ?? {})) {
               if (only && mid !== only) continue;
-              const x = b.items.find(due);
+              const x = b.items.find((y) => due(y) && (only1 === null || y.id === only1));
               if (!x) continue;
               Object.assign(x, { status: "sending", sendingAt: iso(Date.now()) });
               live.add((next = x.id));
@@ -704,6 +711,8 @@ export async function sendDue(nowMs = Date.now(), only?: string): Promise<number
           },
           { durable: true },
         );
+        // Undone while it was claimed: on to the next one.
+        if (!c && only1) continue;
         if (!c) break;
         if (await sendOne(c.member, c.id, nowMs)) n++;
       } finally {
@@ -714,6 +723,27 @@ export async function sendDue(nowMs = Date.now(), only?: string): Promise<number
   } finally {
     if (!only) ticking = false;
   }
+}
+
+/** The next due note claimed by its key: its id, "taken" (left to whoever has it), or "none" (nothing due, or Postgres silent: the next look tries again). */
+async function claimNote(due: (x: OutboxItem) => boolean, passed: Set<string>, only: string | undefined, nowMs: number): Promise<string> {
+  for (const [mid, b] of Object.entries(((await loadState()) as WithOutbox).outbox ?? {})) {
+    if (only && mid !== only) continue;
+    const x = b.items.find((y) => due(y) && !passed.has(y.id));
+    if (!x) continue;
+    passed.add(x.id);
+    // One key a tap and a try: a new tap on Approve and send, or Gmail's "busy, later", is a new one.
+    const r = await once("leases", "note", `${x.id}:${x.approvedAt ?? ""}:${x.tries ?? 0}`, UNSURE_KEEP_MS);
+    if (r === "down") return "none";
+    if (r.first) return x.id;
+    if (nowMs - r.at > STUCK_MS)
+      await T.mutate((d) => {
+        const y = boxOf(d, mid)?.items.find((z) => z.id === x.id);
+        if (y && due(y)) askAbout(d, mid, y, nowMs);
+      });
+    return "taken";
+  }
+  return "none";
 }
 
 async function sendOne(memberId: string, id: string, nowMs: number): Promise<boolean> {

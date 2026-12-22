@@ -20,6 +20,7 @@ the source of truth. Reads come from memory unless `RN_DB_READS` says otherwise 
 | `RN_DB_READS` | Which questions Postgres answers (below): unset for none, `shadow`, a list, or `all`. Turns the feed on by itself. |
 | `RN_DB_SHADOW_SAMPLE` | The share of reads compared with Postgres, 0 to 1 (0.1). |
 | `RN_DB_OWN_WAIT_MS`, `RN_DB_READ_TIMEOUT_MS` | How long a read waits for the member's own last change (150), and for Postgres's answer (250), before memory answers. |
+| `RN_DB_CLAIMS` | What Postgres decides happens once (below): unset for none, `money`, `codes`, `leases`, a list, or `all`. |
 | `RN_DB_READ_POOL` | Connections for reads (4), apart from the mirror's 5. |
 
 The mirror never runs in the worker process (`RN_ROLE=worker`) or during `next build`.
@@ -167,6 +168,26 @@ agree: from memory, as the code reads today, and from Postgres, one statement on
 - **Off**: unset `RN_DB_READS` (and `RN_DB_FEED`) and restart. The tables stay; nothing reads or fills the feed's.
 - `scripts/test-db-reads.mts` holds each question to this (equality, isolation, own writes, outages, no scan of a large
   table); `scripts/bench-db-reads.mts` times them.
+
+## Claims (`RN_DB_CLAIMS`, off by default)
+
+The first steps of the write flip (`lib/db/claims.ts`): what must happen once whatever number of processes run is decided
+by a unique key or a lease. The state keeps every check it has; these come on top, so turning them off is unsetting the
+variable and restarting. They need `DATABASE_URL` only, not the mirror, and have a pool of their own (3).
+
+| Word | What | When Postgres does not answer |
+| --- | --- | --- |
+| `money` | `money_keys`: each Stripe event, and each plan or top-up credit line, claimed (`begun`) before the write and `done` once it is on the disk | Stripe hears 503 and sends it again; a plan's month waits for the next visit |
+| `codes` | `once_keys`: a sign-in link, code or waiting browser used once, wrong codes counted together. `handoffs`: the connector's requests and codes, and Google's, Slack's and Approve and send's states, so a restart in the middle loses none | the state and this process's memory decide, as with this off: nobody is locked out |
+| `leases` | `leases`: one process looks for due work, and each job and the billing sweep runs in one, renewed while it runs, free 2 minutes after a process dies. `once_keys`: each note and each weekly email claimed before it goes | the work waits for the next look |
+
+A process that dies between a claim and the write leaves it `begun`: after 2 minutes the next delivery takes it over, and the
+state says whether the credits are in. While the JSON file is the source of truth, a process's first money claim forgets what
+Postgres knew and the state does not hold, so an event sent again after a restore counts again. That one rule goes when the
+ledger itself moves. Keys are hashes or Stripe's and Merlin's own ids; nothing that signs anyone in is kept.
+`scripts/test-db-claims.mts` holds two processes with diverging states, and killed ones, to this.
+
+Still by one process alone: a move between plans under way, Undo's ten seconds, rate limits, jobs an admin starts by hand.
 
 ## Phase B (what is left)
 

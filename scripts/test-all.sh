@@ -835,6 +835,10 @@ run db-guard env GUARD_PORT="$PORT" npx tsx scripts/test-db-guard.mts
 # production-sized state after 300 random commits comes back byte for byte, Merlin starts on it and the mirror goes on; what the
 # script refuses; a loss confirmed by mistake undone; and a copy made without the feed. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
 run db-restore npx tsx scripts/test-db-restore.mts
+# What must happen once, decided in Postgres (scripts/test-db-claims.mts, lib/db/claims.ts, RN_DB_CLAIMS): two processes whose states have not
+# caught up with each other, and processes killed half way: Stripe events and credit lines, sign-in and connector codes, jobs, notes and the
+# weekly email. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
+run db-claims npx tsx scripts/test-db-claims.mts
 # Commit versions and the change feed (scripts/test-db-feed.mts, lib/db/version.ts, lib/db/feed.ts): versions larger across
 # killed processes, a clock set back and a lost volume; a reader that follows the feed alone ends with the state exactly over
 # 400 random commits; restarts, outages, another writer, a full resync cut off half way, NOTIFY and pruning; and with the

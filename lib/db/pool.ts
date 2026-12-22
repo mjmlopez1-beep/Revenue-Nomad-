@@ -15,6 +15,9 @@ let poolUrl = "";
 /** The pool reads are answered from (lib/data): apart from the mirror's, so a long resync never holds a member's read up. */
 let reads: Pool | null = null;
 let readsUrl = "";
+/** The claims' (lib/db/claims.ts): sign-ins and payments wait on these, so never behind a resync or a slow read. */
+let claims: Pool | null = null;
+let claimsUrl = "";
 
 export function sslFor(url: string, mode = process.env.RN_DB_SSL ?? ""): PoolConfig["ssl"] {
   let host = "";
@@ -76,7 +79,7 @@ export async function getPool(): Promise<Pool> {
 /**
  * The reads' pool. Each question is one short statement on indexes (a few ms), so RN_DB_READ_POOL (4) connections answer
  * hundreds a second; more would only queue inside Postgres instead of here. Postgres's own limit (100 by default) is
- * shared: count instances x (5 mirror + these + 1 LISTEN) and leave room for a deploy's two at once.
+ * shared: count instances x (5 mirror + these + 3 claims + 1 LISTEN) and leave room for a deploy's two at once.
  */
 export async function getReadPool(): Promise<Pool> {
   const url = process.env.DATABASE_URL ?? "";
@@ -99,6 +102,19 @@ export async function getReadPool(): Promise<Pool> {
   return p;
 }
 
+export async function getClaimPool(): Promise<Pool> {
+  const url = process.env.DATABASE_URL ?? "";
+  if (claims && claimsUrl === url) return claims;
+  const p = await makePool(url, { max: 3, connectionTimeoutMillis: 2_000, statement_timeout: 3_000, query_timeout: 4_000, application_name: "merlin-claims" });
+  if (claims && claimsUrl === url) {
+    void p.end().catch(() => {});
+    return claims;
+  }
+  claims = p;
+  claimsUrl = url;
+  return p;
+}
+
 /** One connection of its own, not yet connected (LISTEN, lib/db/feed.ts): it lives as long as its caller keeps it. */
 export async function bareClient(name: string): Promise<Client> {
   const url = process.env.DATABASE_URL ?? "";
@@ -109,8 +125,9 @@ export async function bareClient(name: string): Promise<Client> {
 
 /** Stop the pool (tests). */
 export async function closePool(): Promise<void> {
-  const ps = [pool, reads];
+  const ps = [pool, reads, claims];
   pool = null;
   reads = null;
+  claims = null;
   for (const p of ps) await p?.end().catch(() => {});
 }
