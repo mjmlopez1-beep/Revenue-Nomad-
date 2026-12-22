@@ -17,6 +17,7 @@
  */
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { loadSeed, loadState, memberByToken } from "../table";
+import { Handoffs } from "../db/claims";
 import { integrationsAllowed } from "./plan";
 
 export const CALLBACK_PATH = "/api/integrations/slack/callback";
@@ -53,13 +54,8 @@ const same = (a: string, b: string) => {
   const y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);
 };
-/** hash(state) -> who started and until when. One process, like the connector's codes (lib/mcp/oauth.ts). */
-const states = new Map<string, { memberId: string; exp: number }>();
-function sweep() {
-  const now = Date.now();
-  for (const [k, v] of states) if (v.exp <= now) states.delete(k);
-  while (states.size >= STATES_MAX) states.delete(states.keys().next().value as string);
-}
+/** hash(state) -> who started, like the connector's codes (lib/mcp/oauth.ts). */
+const states = new Handoffs<{ memberId: string }>("slack-state", STATE_TTL_MS, STATES_MAX);
 
 export type StartResult = { ok: true; url: string; state: string } | { ok: false; why: "signed_out" | "not_configured" | "not_allowed" };
 
@@ -70,9 +66,8 @@ export async function startSlackApp(token: string | null, origin: string): Promi
   const m = memberByToken(seed, token, s);
   if (!m) return { ok: false, why: "signed_out" };
   if (!integrationsAllowed(m.id)) return { ok: false, why: "not_allowed" };
-  sweep();
   const state = randomBytes(32).toString("base64url");
-  states.set(hashOf(state), { memberId: m.id, exp: Date.now() + STATE_TTL_MS });
+  await states.put(hashOf(state), { memberId: m.id });
   const q = new URLSearchParams({ client_id: process.env.SLACK_CLIENT_ID!.trim(), scope: "incoming-webhook", redirect_uri: redirectUri(origin), state });
   return { ok: true, url: `${slackApiBase()}/oauth/v2/authorize?${q}`, state };
 }
@@ -85,9 +80,8 @@ export async function takeState(stateRaw: string | null, cookie: string | null, 
   const state = String(stateRaw ?? "");
   if (!state || state.length > 200) return null;
   const key = hashOf(state);
-  const got = states.get(key);
-  states.delete(key);
-  if (!got || got.exp <= Date.now()) return null;
+  const got = await states.take(key);
+  if (!got) return null;
   if (!cookie || !same(cookie, state)) return null;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const m = memberByToken(seed, token, s);

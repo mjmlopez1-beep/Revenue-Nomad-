@@ -75,6 +75,11 @@ export async function cancelSend(id: string): Promise<{ ok: true; message: strin
   const r = await post<{ message: string }>({ op: "cancel", id });
   return r.ok ? { ok: true, message: r.j.message } : r;
 }
+/** "Did your note go out?": the member's answer. */
+export async function answerSend(id: string, went: boolean): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
+  const r = await post<{ message: string }>({ op: "answer", id, went });
+  return r.ok ? { ok: true, message: r.j.message } : r;
+}
 export async function dismissSend(id: string) {
   await post({ op: "dismiss", id });
 }
@@ -133,7 +138,7 @@ export function watchSent(id: string, atIso: string | null) {
           }
           return;
         }
-        if (it.status === "held" || it.status === "failed" || it.status === "replied") {
+        if (it.status === "held" || it.status === "failed" || it.status === "unsure" || it.status === "replied") {
           watching.delete(id);
           return toaster?.(it.note ?? "It wasn't sent.", it.status !== "replied");
         }

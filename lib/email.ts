@@ -51,7 +51,9 @@ export async function sendEmail(
   html: string,
   opts: SendOpts = {},
 ): Promise<boolean> {
-  return (await sendEmailResult(to, subject, text, html, opts)).ok;
+  const r = await sendEmailResult(to, subject, text, html, opts);
+  opts.tell?.(r);
+  return r.ok;
 }
 
 /**
@@ -64,6 +66,10 @@ export interface SendOpts {
   attachments?: { filename: string; content: Uint8Array }[];
   evenClosed?: boolean;
   fromName?: string;
+  /** One name for this very email: Resend sends a second request with the same one no second time (within 24 hours). */
+  onceKey?: string;
+  /** Told what happened, for a caller that must know "refused" from "no answer" (which may have gone). */
+  tell?: (r: SendOutcome) => void;
 }
 
 /** RN_EMAIL_FROM with another name in front of its address. */
@@ -99,7 +105,7 @@ export async function sendEmailResult(
       method: "POST",
       // Sign-in and join emails are awaited inside the request: never longer than this.
       signal: AbortSignal.timeout(15_000),
-      headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json", ...(opts.onceKey ? { "Idempotency-Key": opts.onceKey.slice(0, 256) } : {}) },
       body: JSON.stringify({ from: fromWithName(process.env.RN_EMAIL_FROM ?? "", opts.fromName), to: [to], subject, text, html, ...(reply ? { reply_to: reply } : {}), ...headers, ...attachments }),
     });
     const body = await r.text().catch(() => "");

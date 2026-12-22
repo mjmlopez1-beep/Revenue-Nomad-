@@ -288,10 +288,12 @@ export async function inboxFor(token: string | null): Promise<InboxView | null> 
   const m = memberByToken(seed, token, s);
   if (!m) return null;
   // What Merlin sees now first (a reply in Gmail, a meeting, an introducer's answer), so the bell says it at once.
-  if (!s.pipeline?.[m.id]) return inboxOf(s, m.id);
+  const { ask } = await import("./data/ask");
+  const lines = async (at: typeof s) => inboxOf({ inbox: { [m.id]: await ask("notifications", { memberId: m.id }, at) } }, m.id);
+  if (!s.pipeline?.[m.id]) return lines(s);
   const { pipelineViewFor } = await import("./pipelineActions");
   const pipe = await pipelineViewFor(token).catch(() => null);
-  return dealLines(inboxOf(await loadState(), m.id), pipe);
+  return dealLines(await lines(await loadState()), pipe);
 }
 
 /** The deal lines in the member's own words, from their pipeline as it is now. One whose deal is gone is left out. */

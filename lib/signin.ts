@@ -30,6 +30,7 @@
  */
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "crypto";
 import { loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
+import { claimsOn, once, tries } from "./db/claims";
 import { escHtml, footerNote, mailButton, mailCode, mailH, mailLinkLine, mailP, mailShell, mailSmall, oneLine } from "./email";
 
 /** How long an emailed sign-in or join link and its code work (owner QA audit 2026-12-10, SEC-2: 15 minutes, once). */
@@ -65,6 +66,16 @@ function memberById(seed: Seed, s: State, id: string): Member | null {
   const m = seed.members.find((x) => x.id === id);
   if (m) return s.tokens?.[m.id] ? { ...m, token: s.tokens[m.id] } : m;
   return s.members.find((x) => x.id === id) ?? null;
+}
+
+/**
+ * RN_DB_CLAIMS=codes (lib/db/claims.ts): used once in any process, whatever each one's state says. Postgres silent: the state
+ * alone decides, as with this off, so nobody is locked out.
+ */
+async function firstUse(what: "signin" | "approve" | "wait", key: string): Promise<boolean> {
+  if (!claimsOn("codes")) return true;
+  const r = await once("codes", what, key, MESSAGE_LINK_TTL_MS);
+  return r === "down" || r.first;
 }
 
 /** Using a link or code made for joining proves the address. */
@@ -143,6 +154,10 @@ async function redeemLinkRaw(token: string, wait: string | null | undefined): Pr
   if (!isOneTimeToken(token)) return { member: null, handoff: null };
   const id = hashToken(token);
   const approveKey = `a${randomBytes(24).toString("base64url")}`;
+  if (claimsOn("codes")) {
+    // Only a link that is there: a made-up one costs nothing in Postgres.
+    if (!(await loadState()).signins?.some((x) => x.id === id && Date.parse(x.exp) > Date.now()) || !(await firstUse("signin", id))) return { member: null, handoff: null };
+  }
   return T.mutate((s, seed) => {
     cleanup(s, Date.now());
     const rec = s.signins?.find((x) => x.id === id);
@@ -172,6 +187,7 @@ async function redeemLinkRaw(token: string, wait: string | null | undefined): Pr
 export async function approveWait(approveKey: unknown, memberId: string): Promise<boolean> {
   if (!isApproveKey(approveKey)) return false;
   const h = hashApprove(approveKey);
+  if (claimsOn("codes") && (!(await loadState()).signinWaits?.some((x) => x.memberId === memberId && x.approve && same(x.approve, h)) || !(await firstUse("approve", h)))) return false;
   return T.mutate((s) => {
     cleanup(s, Date.now());
     const w = s.signinWaits?.find((x) => x.approve && same(x.approve, h));
@@ -193,6 +209,7 @@ export async function claimWait(wait: unknown): Promise<Member | null> {
   // Asked every 3 seconds by each waiting browser: a read first, and a change only for the one approved.
   const nowMs = Date.now();
   if (!(await loadState()).signinWaits?.some((x) => x.approved && Date.parse(x.exp) > nowMs && same(x.id, h))) return null;
+  if (!(await firstUse("wait", h))) return null;
   const m = await T.mutate((s, seed) => {
     cleanup(s, Date.now());
     const w = s.signinWaits?.find((x) => same(x.id, h));
@@ -220,12 +237,21 @@ async function redeemCodeRaw(emailRaw: string, codeRaw: string): Promise<Member 
   const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
   const who = seed0.members.find((m) => m.email && T.inboxKey(m.email) === inbox) ?? s0.members.find((m) => T.inboxKey(m.email) === inbox);
   if (!who) return null;
+  // Every try counts against each code waiting, in every process together: past CODE_TRIES a code is spent, wherever it is tried.
+  let spent: ReadonlySet<string> = new Set();
+  if (claimsOn("codes")) {
+    const waiting = (s0.signins ?? []).filter((x) => x.memberId === who.id && x.purpose !== "message" && x.purpose !== "email" && Date.parse(x.exp) > Date.now());
+    const n = await tries("code-try", waiting.map((x) => x.id), SIGNIN_TTL_MS);
+    if (n) spent = new Set([...n].filter(([, k]) => k > CODE_TRIES).map(([id]) => id));
+    const hit = waiting.find((x) => !spent.has(x.id) && same(x.code, hashCode(x.id, code)));
+    if (hit && !(await firstUse("signin", hit.id))) return null;
+  }
   return T.mutate((s, seed) => {
     cleanup(s, Date.now());
     // A message email carries no code, nor does a link made from an email link, so a typed code opens neither.
     const live = (s.signins ?? []).filter((x) => x.memberId === who.id && x.purpose !== "message" && x.purpose !== "email");
     if (!live.length) return null;
-    const hit = live.find((x) => same(x.code, hashCode(x.id, code)));
+    const hit = live.find((x) => !spent.has(x.id) && same(x.code, hashCode(x.id, code)));
     if (hit) {
       s.signins = s.signins!.filter((x) => x !== hit);
       finish(s, hit.memberId, hit.purpose);

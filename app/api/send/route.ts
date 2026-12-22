@@ -5,6 +5,7 @@
  * POST { op: "approve", draft }     Approve and send: queued for 30 seconds (Undo), a follow-up scheduled, or
  *                                   { grant } first: the URL that asks Google for the permission to send
  * POST { op: "cancel", id }         Undo, or Cancel a scheduled follow-up, a held note or an agent's draft
+ * POST { op: "answer", id, went }   "Did your note go out?": yes (it counts as sent) or no (it waits for a new tap)
  * POST { op: "dismiss", id }        clear a closed note from the list
  * POST { op: "revoke" }             stop sending from their Gmail: the permission goes, here and at Google
  *
@@ -17,7 +18,7 @@ import { guarded } from "@/lib/apiGuard";
 import { ActionError } from "@/lib/table";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
-import { approve, cancel, dismiss, sendOn, sendView, stopSending } from "@/lib/send";
+import { answerUnsure, approve, cancel, dismiss, sendOn, sendView, stopSending } from "@/lib/send";
 
 export const dynamic = "force-dynamic";
 const COOKIE = "rn_table";
@@ -50,9 +51,9 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!token) return fail(SIGNED_OUT, 401);
   const raw = await req.text();
   if (raw.length > 16_384) return fail("That note is too long to send.", 413);
-  let body: { op?: unknown; id?: unknown; draft?: unknown } | null = null;
+  let body: { op?: unknown; id?: unknown; draft?: unknown; went?: unknown } | null = null;
   try {
-    body = JSON.parse(raw) as { op?: unknown; id?: unknown; draft?: unknown };
+    body = JSON.parse(raw) as { op?: unknown; id?: unknown; draft?: unknown; went?: unknown };
   } catch {
     body = null;
   }
@@ -64,6 +65,8 @@ export const POST = guarded(async (req: NextRequest) => {
         return NextResponse.json(await approve(token, body.draft as never), { headers: noStore });
       case "cancel":
         return NextResponse.json(await cancel(token, body.id), { headers: noStore });
+      case "answer":
+        return NextResponse.json(await answerUnsure(token, body.id, body.went), { headers: noStore });
       case "dismiss":
         return NextResponse.json({ view: await dismiss(token, body.id) }, { headers: noStore });
       case "revoke":

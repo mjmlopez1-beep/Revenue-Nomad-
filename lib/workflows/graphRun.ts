@@ -1698,7 +1698,7 @@ function tickOne(memberId: string, runId: string, origin: string | undefined, no
       const send = await import("../send");
       const st = send.workflowNoteStatus(await loadState(), memberId, w.outbox ?? "");
       // Approved in the outbox itself: the run carries on by Sent.
-      if (st && ["queued", "scheduled", "sending", "sent", "replied"].includes(st.status)) return resumeBy(cx, "sent", "You approved it in your outbox: it goes from your Gmail.").then(() => true);
+      if (st && ["queued", "scheduled", "sending", "unsure", "sent", "replied"].includes(st.status)) return resumeBy(cx, "sent", "You approved it in your outbox: it goes from your Gmail.").then(() => true);
       // Approved, but still waiting on Google's permission to send: nothing went, so nothing follows (no pipeline, no reply watch,
       // no follow-up). The run stays at the approval and says so, until the note is really on its way, skipped, or past its time.
       if (st?.status === "grant" && w.expires > nowIso) {

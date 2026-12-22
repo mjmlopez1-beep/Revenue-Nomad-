@@ -22,6 +22,7 @@ import { clientIp, limited } from "@/lib/rateLimit";
 import { connectionOf } from "@/lib/mcp/oauth";
 import { OWN_READS, memberRead } from "@/lib/usageGuard";
 import { shareResponse, sharedResponse, lastWrite } from "@/lib/readShare";
+import { shadowMember } from "@/lib/data/ask";
 import { mayServe } from "@/lib/fresh";
 import { guarded } from "@/lib/apiGuard";
 import { MAX_ACTIVE, shared, viewLoad } from "@/lib/viewQueue";
@@ -769,6 +770,7 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   // Root's refresh sends the ETag of the table it holds: unchanged, a 304 and the version, not the table again.
   const inm = req.headers.get("if-none-match");
   const who = await memberForToken(token);
+  if (who) shadowMember(who.id);
   // An admin is never served a view behind the state (lib/fresh.ts): their reviews and counts act on what is there now.
   const member = who && !isAdmin(who) ? who.id : undefined;
   const asked = performance.now();

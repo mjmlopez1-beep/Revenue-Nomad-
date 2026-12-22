@@ -160,7 +160,9 @@ export async function listConversations(token: string | null): Promise<{ convers
 export async function unreadFor(token: string | null): Promise<number | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
-  return me ? unreadCount(s, me.id, T.conversationShown(seed, s, me.id)) : null;
+  if (!me) return null;
+  const { ask } = await import("./data/ask");
+  return unreadCount({ conversations: await ask("conversations", { memberId: me.id }, s) }, me.id, T.conversationShown(seed, s, me.id));
 }
 
 /* ---------- the email ---------- */

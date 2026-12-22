@@ -570,6 +570,8 @@ run statewrite npx tsx scripts/test-state-write.mts
 # Crystal Ball days and Google companies kept across writes they never read (scripts/test-crystal-carry.mts, lib/radar/bucket.ts): they read no part named blind, a carried answer is byte-identical to one worked out anew after a follow, a credit, a visit or a sign-in, a profile or company fact works them out again, each member's window, and the seat index equals the scan. In process, made-up world.
 run crystalcarry npx tsx scripts/test-crystal-carry.mts
 run crystalcarryprod npx tsx scripts/test-crystal-carry-prod.mts
+# No whole-table pass worked out at once on a served state (scripts/test-cold-passes.mts, RN_STRICT_PASSES=1): every Crystal Ball reader warms first; a minute's passes survive the next minute's; one pass however many callers. In process, made-up world.
+run coldpasses npx tsx scripts/test-cold-passes.mts
 # No stretch of the thread over 200 ms in Crystal Ball's passes in steps on a world shaped like production's table (scripts/test-stretch.mts, scripts/bench-stretch.mts), under the Dockerfile's heap cap; the slow log names a long stretch by pass and step and counts the collector. In process, made-up world.
 run stretch npx tsx scripts/test-stretch.mts
 # One table build per member at a time, latest wins (scripts/test-latest-wins.mts, lib/viewQueue.ts shared): ten asks on one state build once, asks across five writes during a build build twice (never side by side), each caller gets its state or newer, other keys run side by side, a failure blocks nothing. In process.
@@ -836,6 +838,34 @@ run db-mirror env MIRROR_PORT="$PORT" npx tsx scripts/test-db-mirror.mts
 # as a fractional firm (a member's Add, the worker's About save) leaving in that commit, credits earned kept, and the next start
 # matching with nothing removed on load; Postgres ahead of the file named in the start-up resync by collection and count.
 run db-restart env RESTART_PORT="$PORT" npx tsx scripts/test-db-restart.mts
+# Nothing goes out twice (scripts/test-send-once.mts, lib/send, lib/table.ts sendDigests): the process killed while Gmail or the mailer has the
+# request, then a new one on the same folder: a member's note becomes "Did your note to Dana go out?", the weekly email goes to the rest only.
+run send-once npx tsx scripts/test-send-once.mts
+# The guard on the mirror (scripts/test-db-guard.mts, lib/db/guard.ts): a start on an empty volume, half a file or an older backup
+# deletes nothing from Postgres until an admin confirms the count; normal removals pass; a deleted account leaves the kept rows
+# too. With the feed off and on, and on built servers. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
+run db-guard env GUARD_PORT="$PORT" npx tsx scripts/test-db-guard.mts
+# Rebuilding intel.json from Postgres (scripts/test-db-restore.mts, scripts/restore-from-postgres.mjs, docs/RESTORE-RUNBOOK.md E): a
+# production-sized state after 300 random commits comes back byte for byte, Merlin starts on it and the mirror goes on; what the
+# script refuses; a loss confirmed by mistake undone; and a copy made without the feed. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
+run db-restore npx tsx scripts/test-db-restore.mts
+# What must happen once, decided in Postgres (scripts/test-db-claims.mts, lib/db/claims.ts, RN_DB_CLAIMS): two processes whose states have not
+# caught up with each other, and processes killed half way: Stripe events and credit lines, sign-in and connector codes, jobs, notes and the
+# weekly email. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
+run db-claims npx tsx scripts/test-db-claims.mts
+# Money given once with the order of steps forced (scripts/test-db-money.mts, lib/db/claims.ts beginMoney): one process stopped, or killed, at each
+# step while the other asks for the same credits; a slow and a cut-off holder; an older file put back.
+run db-money npx tsx scripts/test-db-money.mts
+# Commit versions and the change feed (scripts/test-db-feed.mts, lib/db/version.ts, lib/db/feed.ts): versions larger across
+# killed processes, a clock set back and a lost volume; a reader that follows the feed alone ends with the state exactly over
+# 400 random commits; restarts, outages, another writer, a full resync cut off half way, NOTIFY and pruning; and with the
+# feed off, none of it. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
+run db-feed npx tsx scripts/test-db-feed.mts
+# Reads from Postgres (scripts/test-db-reads.mts, lib/data): off opens no connection; every question equal from memory and from
+# Postgres over 250 random commits; no member's rows reach another; a member always reads their own change; Postgres slow, down,
+# part way through a resync or wrong; no question scans a large table; and a built server in shadow and served from Postgres.
+# Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
+run db-reads env READS_PORT="$PORT" npx tsx scripts/test-db-reads.mts
 
 run load env LOAD_PORT="$PORT" LOAD_MEMBERS=20 LOAD_SECONDS=20 LOAD_BUDGET=1 node scripts/test-load.mjs
 

@@ -5,9 +5,20 @@
  * Add a migration at the end of MIGRATIONS; never edit one that has shipped.
  */
 import type { Pool } from "pg";
-import { schemaV1 } from "./collections";
+import { schemaReads, schemaV1 } from "./collections";
+import { feedOn } from "./env";
+import { feedSchema } from "./affects";
+import { schemaExact } from "./exact";
+import { anyClaims, schemaClaims } from "./claims";
 
-export const MIGRATIONS: { version: number; name: string; sql: () => string[] }[] = [{ version: 1, name: "phase A: mirror tables", sql: schemaV1 }];
+export const MIGRATIONS: { version: number; name: string; sql: () => string[]; when?: () => boolean }[] = [
+  { version: 1, name: "phase A: mirror tables", sql: schemaV1 },
+  // Only once the feed is on (RN_DB_FEED or RN_DB_READS): with both off the schema stays phase A's.
+  { version: 2, name: "commit versions and the change feed", sql: feedSchema, when: () => feedOn() },
+  { version: 3, name: "reads: a balance from its index", sql: schemaReads, when: () => feedOn() },
+  { version: 4, name: "each record's text and place, for the restore", sql: schemaExact, when: () => feedOn() },
+  { version: 5, name: "claims: what happens once, and leases", sql: schemaClaims, when: () => anyClaims() },
+];
 
 export async function migrate(pool: Pool): Promise<{ applied: number[] }> {
   const client = await pool.connect();
@@ -19,7 +30,7 @@ export async function migrate(pool: Pool): Promise<{ applied: number[] }> {
     const done = new Set((await client.query<{ version: number }>("SELECT version FROM schema_migrations")).rows.map((r) => r.version));
     const applied: number[] = [];
     for (const m of MIGRATIONS) {
-      if (done.has(m.version)) continue;
+      if (done.has(m.version) || (m.when && !m.when())) continue;
       for (const stmt of m.sql()) await client.query(stmt);
       await client.query("INSERT INTO schema_migrations (version, name) VALUES ($1, $2)", [m.version, m.name]);
       applied.push(m.version);
