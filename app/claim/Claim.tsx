@@ -30,7 +30,7 @@ import { REFERRAL_BONUS } from "@/lib/tableFields";
 import { foundLine, seatLine } from "./seatLine";
 import { withCommas } from "@/lib/withCommas";
 
-type Done = { title: string; text: string; seats?: boolean; messages?: boolean; /** Where the claim email's fact leads, once the seat is theirs. */ go?: { href: string; label: string } };
+type Done = { title: string; text: string; seats?: boolean; messages?: boolean; /** Their own seat, when the claim email brought them. */ go?: { href: string; label: string } };
 /** A claim's answer from the server: claimed now, or waiting for an admin (the name on the seat isn't theirs). */
 type ClaimAnswer = { message?: string; claimed?: boolean; waiting?: boolean };
 const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
@@ -54,15 +54,26 @@ function after(message: string, lead: string): string {
   return message.startsWith(lead) ? message.slice(lead.length).trim() : message;
 }
 
+/** A waiting claim (RN_LANDING): what is checked, and what happens then. */
+const CHECKED = "An admin checks that the name matches. Then the seat is yours, on Your seats.";
+/**
+ * After the claim (owner, Dec 22, 2026, RN_LANDING): a new member goes straight on to set-up, the same one everyone gets,
+ * with the seat in it already (Me.claimed). True when the page is on its way there.
+ */
+function toSetup(fresh: ClaimPage | null, claimed = fresh?.status === "yours" || fresh?.status === "waiting"): boolean {
+  if (fresh?.me?.next !== "setup" || !claimed) return false;
+  window.location.assign("/");
+  return true;
+}
+
 /** What the page says once a claim went through: the seat is theirs, or an admin checks it first. */
 function settled(r: ClaimAnswer, fresh: ClaimPage | null): Done {
-  if (r.waiting || fresh?.status === "waiting") return { title: "Your claim is being checked", text: after(r.message ?? "", "Thanks.") };
+  if (r.waiting || fresh?.status === "waiting") return { title: "Your claim is being checked", text: fresh?.me?.next ? CHECKED : after(r.message ?? "", "Thanks.") };
   // Through an invite: the conversation with whoever sent the link is open (lib/table.ts connectedNote).
   const messages = /conversation is open in Messages/.test(r.message ?? "");
   const text = after(after(r.message ?? "", "It's yours."), "This seat is yours already.") || "It's on Your seats, where you can fill in what's missing. Each answer earns a credit.";
   const p = fresh?.status === "yours" && !messages ? fresh.promise : undefined;
-  if (p) return { title: "Your seat is claimed", text: p.k === "control" ? text : p.line, go: { href: p.go, label: p.button } };
-  return { title: "It's yours", text, seats: fresh?.status === "yours" && !messages, messages };
+  return { title: "It's yours", text, seats: fresh?.status === "yours" && !messages, messages, ...(p ? { go: { href: p.go, label: p.button } } : {}) };
 }
 
 /** Who the invite email was from, as the email showed them (RN_LANDING). */
@@ -82,14 +93,18 @@ function From({ who }: { who: InviteFace }) {
 
 
 /** Where the app opens after activating: their record in Fractionals, with the first inviter's conversation. */
-function afterActivate(r: { record?: string | null; conversationId?: string | null }, go?: string) {
-  // From the claim email: where its fact leads.
-  if (go) return void (window.location.href = go);
+function afterActivate(r: { record?: string | null; conversationId?: string | null }) {
   const q = new URLSearchParams({ p: "fractionals", welcome: "1" });
   if (r.record) q.set("fr", r.record);
   if (r.conversationId) q.set("m", r.conversationId);
   window.location.href = `/?${q.toString()}`;
 }
+/** Activated: a new member goes on to set-up, one an email brought to Your seats, anyone else to their record. */
+const leave = (r: { record?: string | null; conversationId?: string | null }, fresh: ClaimPage | null) => {
+  if (toSetup(fresh, true)) return;
+  if (fresh?.promise && !r.conversationId) return window.location.assign("/?p=seats");
+  afterActivate(r);
+};
 
 type ActivateAnswer = { message?: string; activated?: boolean; record?: string | null; conversationId?: string | null; sent?: boolean; needName?: boolean };
 
@@ -119,7 +134,7 @@ function Activate({
   refCode: string | null;
   mailKey: string | null;
   invite: InviteFace | null;
-  onInfo: () => Promise<void>;
+  onInfo: () => Promise<ClaimPage | null>;
   onDone: (d: Done) => void;
 }) {
   const p = info.person!;
@@ -145,7 +160,7 @@ function Activate({
     if (needName && !NAME_RE.test(name.trim().replace(/\s+/g, " "))) return setError("Add your first and last name, like Jane Smith.");
     setBusy("activate");
     setError(null);
-    const r = await names<ActivateAnswer>({ op: "activate", t: token, ref: refCode ?? undefined, cm: mailKey ?? undefined, skip: [...skip], show, ...(signedIn ? {} : { email: em }), ...(needName ? { name: name.trim() } : {}) });
+    const r = await names<ActivateAnswer>({ op: "activate", t: token, ref: refCode ?? undefined, skip: [...skip], show, ...(signedIn ? {} : { email: em }), ...(needName ? { name: name.trim() } : {}) });
     setBusy(null);
     if (r.needName) {
       setNeedName(true);
@@ -153,7 +168,7 @@ function Activate({
     }
     if (r.error) return setError(r.error);
     if (r.sent) return setSent(true);
-    if (r.activated) return afterActivate(r, info.promise?.go);
+    if (r.activated) return leave(r, await onInfo());
     onDone({ title: "You're in", text: r.message ?? "" });
   };
   const notMine = async (seat: string) => {
@@ -327,6 +342,7 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
     setBusy(null);
     if (r.error) return setError(r.error);
     const fresh = await fetchInfo();
+    if (toSetup(fresh)) return setBusy("claim");
     if (fresh) setInfo(fresh);
     setDone(settled(r, fresh));
   };
@@ -391,10 +407,11 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
         const r = await names<ActivateAnswer>({ op: "activate", t: token, ref: refCode ?? undefined, skip, show: ticks.searchParams.get("show") !== "0" });
         setBusy(null);
         if (r.error) return setError(r.error);
-        if (r.activated) return afterActivate(r, fresh.promise?.go);
+        if (r.activated) return leave(r, await fetchInfo());
         return setDone({ title: "You're in", text: r.message ?? "" });
       }
       if (go && (fresh?.status === "open" || (refCode && fresh?.status === "yours"))) await claim();
+      else if (go) toSetup(fresh);
     })();
     // Once, on arrival.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -418,6 +435,7 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
     }
     if (r.sent) return setMode("sent");
     const fresh = await fetchInfo();
+    if ((r.claimed || r.waiting) && toSetup(fresh)) return setBusy("join");
     if (fresh) setInfo(fresh);
     // Joined: the seat is theirs, or their claim waits for an admin. A claim that couldn't go through says why.
     setDone(r.claimed || r.waiting ? settled(r, fresh) : { title: "You're in", text: r.message ?? "" });
@@ -494,6 +512,8 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
     </p>
   ) : null;
 
+  /** Theirs, or being checked, and set-up isn't done: the button goes on to it. */
+  const fresher = info?.me?.next === "setup";
   let body: React.ReactNode;
   if (done) {
     body = (
@@ -531,6 +551,7 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
         onInfo={async () => {
           const fresh = await fetchInfo();
           if (fresh) setInfo(fresh);
+          return fresh;
         }}
         onDone={setDone}
       />
@@ -551,8 +572,8 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
         <h1 className="cl-h">This is your seat</h1>
         <p className="cl-seat">{seatLine(info.seat)}</p>
         <p className="cl-p">{info.promise && info.promise.k !== "control" ? info.promise.line : "It's on Your seats, where you can fill in what's missing. Each answer earns a credit."}</p>
-        <a className="btn btn-pine btn-lg cl-wide" href={info.promise?.go ?? "/?p=seats"}>
-          {info.promise?.button ?? "Open Your seats"}
+        <a className="btn btn-pine btn-lg cl-wide" href={fresher ? "/" : info.promise?.go ?? "/?p=seats"}>
+          {fresher ? "Set up Merlin" : info.promise?.button ?? "Open Your seats"}
         </a>
       </>
     );
@@ -561,9 +582,9 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
       <>
         <h1 className="cl-h">Your claim is being checked</h1>
         <p className="cl-seat">{seatLine(info.seat)}</p>
-        <p className="cl-p">You said this seat is yours, and an admin is checking it. Your name goes on it once they agree.</p>
-        <a className="btn btn-lg cl-wide" href="/">
-          Open Merlin
+        <p className="cl-p">{info.me?.next ? CHECKED : "You said this seat is yours, and an admin is checking it. Your name goes on it once they agree."}</p>
+        <a className={`btn btn-lg cl-wide${fresher ? " btn-pine" : ""}`} href="/">
+          {fresher ? "Set up Merlin" : "Open Merlin"}
         </a>
       </>
     );

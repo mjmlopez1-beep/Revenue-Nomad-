@@ -503,8 +503,8 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
   // Signed in by that email's one-time link, the member goes straight to it, skipping onboarding for this visit.
   const [toMessage] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("p") === "messages");
   const [toRadar] = useState(() => typeof window !== "undefined" && !!sigDayOf(new URLSearchParams(window.location.search).get("sig")));
-  // Just claimed a seat or activated a fractional profile (app/claim/Claim.tsx): what the email promised, skipping onboarding for this visit.
-  const [toWelcome] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("welcome") === "1");
+  // Just activated a fractional profile (app/claim/Claim.tsx): their record and first conversation, skipping onboarding for this visit.
+  const [toWelcome] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("welcome") === "1" && new URLSearchParams(window.location.search).get("p") === "fractionals");
   // A link to Settings / Notifications (an email's unsubscribe page: "Open Notifications"). Signed out, Sign in opens with a note,
   // and the emailed sign-in link comes back to this address (landing/SignIn.tsx sends it as `to`).
   const [toEmails] = useState(() => {
@@ -989,7 +989,11 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
       const u = new URL(window.location.href);
       // Step 4 (Connect Slack): back from Slack's page (?setupSlack=), or Home's step 4 (?setup=slack). Set-up opens on that
       // step (AutoSetup reads the address and puts it back), though the member is set up already.
-      if (view.me.onboarded && (u.searchParams.has("setupSlack") || u.searchParams.get("setup") === "slack")) return setObHold(true);
+      if (view.me.onboarded && (u.searchParams.has("setupSlack") || u.searchParams.get("setup") === "slack")) {
+        // From Home's step 4, set-up goes back to Home.
+        if (u.searchParams.get("setup") === "slack") resumed.current = true;
+        return setObHold(true);
+      }
       if (u.searchParams.get("setup") !== "1") return;
       u.searchParams.delete("setup");
       window.history.replaceState(window.history.state, "", u.pathname + (u.search ? u.search : "") + u.hash);
@@ -1061,7 +1065,8 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
   if (!view.me) return <Land view={view} onSignedIn={joined} signInError={signInError} signInNote={linkNote} beta={beta} founding={founding} hydrate={hydrate} />;
   if (onboarding) {
     const Ob = onboardingNow ?? Onboarding;
-    return <Ob view={view} act={act} onDone={onboarded} onSkip={onSkip} viewReady={viewReady} onHold={holdOnboarding} signOut={signOut} />;
+    const to = view.me.arrive;
+    return <Ob view={view} act={act} go={to && !(resumed.current || resumeSetup) ? to.label : undefined} onDone={onboarded} onSkip={onSkip} viewReady={viewReady} onHold={holdOnboarding} signOut={signOut} />;
   }
   // Done with onboarding before its first table landed: the app's frame until it does. The first screen draws without it.
   if (!viewReady && !partial) return <Skeleton member />;

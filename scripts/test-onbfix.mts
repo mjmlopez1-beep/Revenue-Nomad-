@@ -181,7 +181,7 @@ async function main() {
       check("8. the draft reads back to the same answers", JSON.stringify(AU.startFromDraft(d)) === JSON.stringify({ fn: "Sales", country: "United States", companies: ["Salesforce", "Zzyzx Fabrication"] }));
       check("8. a draft of the step-by-step path (step 2 and on) is that path's, never read here", AU.startFromDraft({ ...d, step: 2 }) === null && AU.startFromDraft(null) === null);
       check("8. set-up opens on the three questions with them when this browser kept nothing", /const kept = readKept\(me\.id\);\s*if \(kept\) return kept;[\s\S]{0,200}startFromDraft\(me\.draft\)/.test(a) && /phase: "quick", roles: \[\], link: "", fn: d\.fn, country: d\.country/.test(a) && /quick: \[0, 1, 2\]\.map\(\(k\) => typedCompany\(d\.companies\[k\] \?\? ""\)\)/.test(a));
-      check("8. words in a box count as a company given, so the button to go on is never dead with a company typed", /const anyCo = quick\.some\(Boolean\) \|\| quickText\.some\(\(t\) => t\.trim\(\)\.length > 1\);/.test(a) && /disabled=\{!fn \|\| !anyCo \|\| !!busy \|\| !ready\}/.test(a));
+      check("8. words in a box count as a company given, so the button to go on is never dead with a company typed", /const anyCo = !!claimed \|\| quick\.some\(Boolean\) \|\| quickText\.some\(\(t\) => t\.trim\(\)\.length > 1\);/.test(a) && /const fnNow = fn \?\? seatFn;/.test(a) && /disabled=\{!fnNow \|\| !anyCo \|\| !!busy \|\| !ready\}/.test(a));
       check("8. Not now posts the draft before it puts set-up off", /const draft = startDraft\(\{ fn, country, companies:[^\n]+\n\s*if \(draft\) await post\(\{ action: \{ type: "onboardDraft", draft \} \}\);\s*const done = await act\(\{ type: "profile", setupLater: true \}/.test(a));
     }
   }

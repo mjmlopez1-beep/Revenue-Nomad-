@@ -34,7 +34,8 @@ export const pairOk = (seed: Seed, s: State, a: string, b: string) => {
   return idx.byId.has(a) && idx.byId.has(b) && !s.closures?.[a] && !s.closures?.[b] && !isTest(seed, s, a) && !isTest(seed, s, b) && !hiddenMember(s, a) && !hiddenMember(s, b) && !blocked(a, b) && !blocked(b, a) && T.signedIn(s, idx, a) && T.signedIn(s, idx, b);
 };
 
-export type Links = Map<string, { why: KnowWhy; since: string }>;
+/** `own`: the member joined from their invite email and nothing else ties them, so they see that fractional's own seats and never their line of sight (layers.ts sightFromOf). */
+export type Links = Map<string, { why: KnowWhy; since: string; own?: true }>;
 const memo = new WeakMap<State, Map<string, Links>>();
 
 /** Fractionals the member is connected with on Merlin, why, and since when (the earliest reason wins). Once per state. */
@@ -44,10 +45,11 @@ export function linksOf(seed: Seed, s: State, me: Pick<Member, "id">): Links {
   const hit = per.get(me.id);
   if (hit) return hit;
   const out: Links = new Map();
-  const put = (id: string | undefined, why: KnowWhy, since: string | undefined) => {
+  const put = (id: string | undefined, why: KnowWhy, since: string | undefined, own = false) => {
     if (!id || id === me.id || !since) return;
     const had = out.get(id);
-    if (!had || since < had.since) out.set(id, { why: had && since >= had.since ? had.why : why, since });
+    if (!had || since < had.since) out.set(id, { why: had && since >= had.since ? had.why : why, since, ...(own && (!had || had.own) ? { own: true as const } : {}) });
+    else if (!own) delete had.own;
   };
   for (const p of s.grow?.pairs ?? []) if (p.a === me.id || p.b === me.id) put(p.a === me.id ? p.b : p.a, "mutual", p.at);
   // The member's own row, read only while an invite email's join connects both ways (RN_LANDING).
@@ -57,7 +59,7 @@ export function linksOf(seed: Seed, s: State, me: Pick<Member, "id">): Links {
     // Connect (lib/connectCore.ts): the person who joined through it is connected with the member too, both ways.
     else if (i.collab && i.joined === me.id) put(i.by, "invited", i.joinedAt ?? i.at);
     // An invite email accepted at the address it went to: the same, both ways, as a Connect. Before the tick marks it too.
-    else if (self && (i.joined === me.id || (!i.joined && !!i.email && self.referredBy === i.by && self.at >= i.at && self.email?.toLowerCase() === i.email.toLowerCase()))) put(i.by, "invited", i.joinedAt ?? self.at);
+    else if (self && (i.joined === me.id || (!i.joined && !!i.email && self.referredBy === i.by && self.at >= i.at && self.email?.toLowerCase() === i.email.toLowerCase()))) put(i.by, "invited", i.joinedAt ?? self.at, true);
   }
   for (const i of s.peers?.invites ?? []) if (i.by === me.id && i.joined) put(i.joined, "invited", i.joinedAt ?? i.at);
   for (const m of s.members) if (m.referredBy === me.id) put(m.id, "invited", m.at);

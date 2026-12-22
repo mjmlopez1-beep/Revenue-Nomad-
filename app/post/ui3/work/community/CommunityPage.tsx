@@ -44,7 +44,7 @@ import { ConnectWrite } from "../../../ConnectInvite";
 import { connectStage } from "@/lib/connectCore";
 import { InviteSheetBody } from "./InviteSheet";
 import { CardPanel, MutedList, PassButtonFor, RowAction, Teams, YourCard } from "../../../fractionals/FractionalsPage";
-import { FX_CHIPS, FX_VIEWS, doneWantMember, peekWantMember, commonWords, fxAny, fxChipCounts, fxDropPart, fxFlip, fxMerge, fxNone, fxRows, fxSearch, fxStateWords, fxFind, fxViewCounts, keyOf, leadTitle, leadsWord, directoryRecords, markSelf, seatsLine, type FxChip, type FxCtx, type FxFilters, type FxPart, type FxView } from "../../../fractionalsModel";
+import { FX_CHIPS, FX_VIEWS, doneFirstCard, doneWantMember, isFirstCard, peekWantMember, commonWords, fxAny, fxChipCounts, fxDropPart, fxFlip, fxMerge, fxNone, fxRows, fxSearch, fxStateWords, fxFind, fxViewCounts, keyOf, leadTitle, leadsWord, directoryRecords, markSelf, seatsLine, type FxChip, type FxCtx, type FxFilters, type FxPart, type FxView } from "../../../fractionalsModel";
 import { plural } from "../../../hooks";
 import { partnerGroups, seatLead, holderIsMember } from "../../../partnersModel";
 import { shown as cellShown } from "../../../model";
@@ -172,7 +172,7 @@ export function Ui3Community({ tab: tab0 }: { tab: CommunityTab }) {
 }
 
 /** Today's card panels (a fractional's card, Your card) in a panel from the right. */
-function Side({ onClose, label, children }: { onClose: () => void; label: string; children: ReactNode }) {
+function Side({ onClose, label, foot, children }: { onClose: () => void; label: string; /** A button that stays in view under the panel. */ foot?: ReactNode; children: ReactNode }) {
   // On the one overlay system: focus goes in, Tab stays inside, Esc closes the panel (the page stays), focus goes back.
   const ref = useDialog(onClose);
   return (
@@ -180,6 +180,7 @@ function Side({ onClose, label, children }: { onClose: () => void; label: string
       <div className="w-drawer-scrim" onClick={onClose} />
       <div ref={ref} className="w-drawer wide cm3-side w3-host" role="dialog" aria-modal="true" aria-label={label}>
         {children}
+        {foot ? <div className="cm3-foot">{foot}</div> : null}
       </div>
     </>
   );
@@ -474,7 +475,17 @@ function Fractionals({ records, data, failed, load, peers, openTeam }: { records
         </button>
       )}
       {openRec && (
-        <Side onClose={() => setOpen(null)} label={`Card of ${nameOf(openRec)}`}>
+        <Side
+          onClose={() => (doneFirstCard(), setOpen(null))}
+          label={`Card of ${nameOf(openRec)}`}
+          foot={
+            isFirstCard(openRec.memberId) ? (
+              <button type="button" className="m-btn m-btn-primary cm3-on" data-first-on onClick={() => (doneFirstCard(), setOpen(null), c.openPage("today"))}>
+                Show me companies
+              </button>
+            ) : null
+          }
+        >
           <CardPanel
             key={openRec.id}
             r={openRec}

@@ -566,7 +566,7 @@ const tokenIs = (token: string, seat: string) => {
 let counted: { s: State; at: number; of: ReturnType<typeof claimCounts> } | null = null;
 /**
  * What the claim page says to someone who came from the pilot's email (its ?cm= and the link's own token): the email's fact,
- * counted now, and where it leads once the seat is theirs. Null without that email on file, or with RN_LANDING off. Counts
+ * counted now, and their own seat, where a member goes once it is theirs. Null without that email on file, or with RN_LANDING off. Counts
  * only, never which companies or who. `company`: the seat's company as the page may name it (null: locked).
  */
 export async function claimPromise(token: unknown, cm: unknown, company: string | null, nowMs = Date.now()): Promise<ClaimPromise | null> {
@@ -584,13 +584,7 @@ export async function claimPromise(token: unknown, cm: unknown, company: string 
   // An email sent before the hook was kept: the fact that would lead now, by the email's own order.
   const k = x.hook ?? (n.said && n.demand >= CLAIM_MIN.demand ? "demand" : n.peers >= CLAIM_MIN.peers ? "peers" : n.looked >= CLAIM_MIN.looked ? "looked" : "control");
   const w = promiseWords(k, k === "control" ? 0 : n[k], { company, fn: n.said });
-  const to =
-    w.k === "demand" && fn
-      ? { button: "See the roles", go: `/?${new URLSearchParams({ v: "hiring", t: "seats", f: `fn:${fn}`, af: "1", welcome: "1" })}` }
-      : w.k === "peers"
-        ? { button: "See who they are", go: `/?${new URLSearchParams({ c: T.pubId(e.companyId), welcome: "1" })}#people` }
-        : { button: "Open your seat", go: `/?p=seats&seat=${T.pubId(e.id)}&welcome=1` };
-  return { ...w, ...to };
+  return { ...w, button: "Open your seat", go: `/?p=seats&seat=${T.pubId(e.id)}` };
 }
 
 /* ---------- "Don't email me again" ---------- */

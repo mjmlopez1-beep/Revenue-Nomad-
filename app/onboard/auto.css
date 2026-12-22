@@ -599,6 +599,44 @@
     padding: 20px;
   }
 }
+.as-claimed {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+.as-claimed li {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 16px;
+  border: 1px solid var(--m-line);
+  border-radius: 12px;
+  background: var(--m-card, #fff);
+}
+.as-claimed-ic {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--m-forest-soft, #e3efe6);
+  color: var(--m-forest, #1f5a3c);
+}
+.as-claimed-t {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--m-ink-2);
+}
+.as-claimed-t strong {
+  font-size: 16px;
+  color: var(--m-ink);
+  overflow-wrap: anywhere;
+}
 .as-invite {
   display: flex;
   align-items: center;

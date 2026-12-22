@@ -7,6 +7,8 @@ import type { Act, View } from "../ui/shared";
 export interface OnboardingProps {
   view: View;
   act: Act;
+  /** Set-up's last button, when an email brought them and set-up opens somewhere other than Home (Me.arrive.label). */
+  go?: string;
   /** Sign out from set-up's account menu (app/onboard/setupParts.tsx AccountMenu). */
   signOut?: () => Promise<void> | void;
   /** Call when the member finishes (after the profile action marks them onboarded). */

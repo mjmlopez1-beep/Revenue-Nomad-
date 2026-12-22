@@ -252,7 +252,8 @@ export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place
       <label className="lp-join-label" htmlFor={`${id}-email`}>
         Your email
       </label>
-      <div className="lp-join-row">
+      {/* Longer words (someone's invite) go under the field on a phone. */}
+      <div className={`lp-join-row${(cta?.length ?? 0) > 18 ? " lp-join-long" : ""}`}>
         <input
           id={`${id}-email`}
           className="input lp-join-input"

@@ -42,7 +42,7 @@ interface IntegrationsBits {
 const done4 = new Set([1, 2, 3, 4]);
 const before4 = new Set([1, 2, 3]);
 
-export function SlackStep({ me, act, back, headRef, onDone }: { me: Me; act: Act; back: string | null; headRef: RefObject<HTMLHeadingElement | null>; onDone: () => void }) {
+export function SlackStep({ me, act, back, headRef, go, onDone }: { me: Me; act: Act; back: string | null; headRef: RefObject<HTMLHeadingElement | null>; /** Where set-up opens next, when an email brought them (Me.arrive): the last button says it. */ go?: string; onDone: () => void }) {
   const [iv, setIv] = useState<IntegrationsBits | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(back === "denied" || back === "failed" ? "Slack didn't connect. Try again, or get them by email." : null);
@@ -56,6 +56,7 @@ export function SlackStep({ me, act, back, headRef, onDone }: { me: Me; act: Act
       live = false;
     };
   }, []);
+  const [mailed, setMailed] = useState(false);
   const connected = !!iv?.slack && !iv.slack.broken;
   const waiting = !connected && !!iv?.slackWaiting;
   const byEmail = async () => {
@@ -64,6 +65,8 @@ export function SlackStep({ me, act, back, headRef, onDone }: { me: Me; act: Act
     const r = await act({ type: "journeyMark", what: "slackEmail" }, { quiet: true, silentError: true });
     setBusy(null);
     if (!r.ok) return setErr(r.message || "That didn't save. Try again.");
+    // Somewhere other than Home comes next: one screen whose button says so.
+    if (go) return setMailed(true);
     onDone();
   };
   const yesChannel = async () => {
@@ -77,28 +80,28 @@ export function SlackStep({ me, act, back, headRef, onDone }: { me: Me; act: Act
     setIv({ slackApp: !!j.view.slackApp, slack: j.view.slack ?? null, slackWaiting: j.view.slackWaiting ?? null });
   };
 
-  if (connected)
+  if (connected || mailed)
     return (
-      <main className="as-ai as-step as-slack" data-slack="connected">
+      <main className="as-ai as-step as-slack" data-slack={mailed ? "mailed" : "connected"}>
         <PathBar done={done4} next={5} />
         <span className="m-eyebrow forest">Daily picks</span>
         <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
-          Slack is connected
+          {mailed ? "Your picks come by email" : "Slack is connected"}
         </h1>
-        <p className="m-lede">{back === "connected" ? "Today's top pick is in your Slack now." : "Your daily picks post to your Slack."}</p>
+        {mailed ? null : <p className="m-lede">{back === "connected" ? "Today's top pick is in your Slack now." : "Your daily picks post to your Slack."}</p>}
         <section className="as-card as-slack-card">
           <span className="as-slack-ic ok" aria-hidden>
             <Ic n="check" />
           </span>
           <span className="as-slack-t">
-            <b>Posting to {iv?.slack?.channel ?? "your Slack"}</b>
+            <b>{mailed ? "Your daily email is on" : <>Posting to {iv?.slack?.channel ?? "your Slack"}</>}</b>
             <span>Every morning, with today&apos;s picks.</span>
           </span>
         </section>
         <button type="button" className="m-btn m-btn-primary as-wide" onClick={onDone}>
-          See your picks
+          {go ?? "See your picks"}
         </button>
-        <p className="m-small as-fine">Next on Home: Day 1, step 5 of {PATH_OF}</p>
+        {go ? null : <p className="m-small as-fine">Next on Home: Day 1, step 5 of {PATH_OF}</p>}
       </main>
     );
 

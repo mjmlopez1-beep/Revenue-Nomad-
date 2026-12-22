@@ -363,6 +363,8 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
     if (signInError) setSignIn({ open: true, note: signInFailText(signInError, "clicked"), tone: "error" });
   }, [signInError]);
 
+  // Someone's own invite: every button that joins says the email's words.
+  const cta = invite?.cta ?? JOIN_CTA;
   const toJoin = useCallback(() => {
     setSignIn({ open: false, note: null, tone: "info" });
     const mid = window.innerHeight / 2;
@@ -402,8 +404,8 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
               Sign in
             </button>
           </nav>
-          <button type="button" className="mk-btn mk-btn-sm mk-btn-primary" onClick={toJoin}>
-            {JOIN_CTA}
+          <button type="button" className={`mk-btn mk-btn-sm mk-btn-primary${invite ? " mk-from-top" : ""}`} onClick={toJoin}>
+            {cta}
           </button>
         </div>
       </header>
@@ -448,7 +450,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                   </div>
                 ) : null}
                 <div className="mk-join" ref={heroForm}>
-                  <JoinForm emailOn={emailOn} starter={starter} onSignedIn={onSignedIn} onMember={openSignIn} place="hero" cta={JOIN_CTA} />
+                  <JoinForm emailOn={emailOn} starter={starter} onSignedIn={onSignedIn} onMember={openSignIn} place="hero" cta={cta} />
                 </div>
               </div>
               <GardenArt />
@@ -459,7 +461,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
         </section>
 
         <StoryStage />
-        <LandingPreview onJoin={toJoin} />
+        <LandingPreview onJoin={toJoin} cta={cta} />
 
         <section className="mk-numbers mk-dark" id="rates" aria-labelledby="numbers-h" aria-busy={!s}>
           <div className="mk-wrap">
@@ -553,7 +555,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                   <PlanItems step={ladder[i]} />
                   {/* Dark text on the light cards, light text only on the dark (best) card. Every account starts on the same trial, so the paid cards say only that. */}
                   <button type="button" className={`mk-btn ${best ? "mk-btn-primary" : "mk-btn-quiet"}`} onClick={toJoin} data-plan-cta={p.key}>
-                    {JOIN_CTA}
+                    {cta}
                   </button>
                 </article>
                 );
@@ -596,7 +598,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
               <div>
                 <p className="mk-lead">Happily booked solid with your perfect clients.</p>
                 <div className="mk-join" ref={finalForm}>
-                  <JoinForm emailOn={emailOn} starter={starter} onSignedIn={onSignedIn} onMember={openSignIn} place="final" cta={JOIN_CTA} />
+                  <JoinForm emailOn={emailOn} starter={starter} onSignedIn={onSignedIn} onMember={openSignIn} place="final" cta={cta} />
                 </div>
               </div>
             </div>

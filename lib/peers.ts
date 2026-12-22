@@ -30,7 +30,8 @@ import { randomBytes } from "crypto";
 import { initials } from "./initials";
 import { ownTitle } from "./memberName";
 import { publicBase } from "./links";
-import { referRefusal, sendToAddress, takeAddress } from "./grow";
+import { referRefusal, sendToAddress, takeAddress, type InviteFace } from "./grow";
+import { landingOn } from "./landing";
 import { withJoinEmail } from "./growCore";
 import { ActionError, inviteCode, fractionalInternals as F, isAdmin, carriedAcross, committedVersion, isCommittedState, loadSeed, loadState, memberByToken, normName, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { HIDDEN_COMPANY, REFERRAL_BONUS, functionOf } from "./tableFields";
@@ -1338,8 +1339,8 @@ export function referEmail(o: { from: string; head: string; facts: string; line?
   const foot1 = `${first} asked Merlin to send you this. No reminder follows.`;
   const foot2 = "Merlin, where fractionals send each other work. From Revenue Nomad.";
   const foot = footerNote();
-  const text = [head, "", ...(line ? [line, ""] : []), ...(facts ? [facts, ""] : []), ...(why ? [`"${why}" ${first}`, ""] : []), "See the lead:", link, "", small, "", "--", foot1, "Don't email me again:", stop, foot2, ...(foot ? [foot] : [])].join("\n");
-  const body = mailAsk({ top: mailFace({ name: oneLine(o.from).slice(0, 60) }), head, line: line || facts || null, quote: why || null, href: link, button: "See the lead", under: small });
+  const text = [head, "", ...(line ? [line, ""] : []), ...(facts ? [facts, ""] : []), ...(why ? [`"${why}" ${first}`, ""] : []), `${SEE_LEAD}:`, link, "", small, "", "--", foot1, "Don't email me again:", stop, foot2, ...(foot ? [foot] : [])].join("\n");
+  const body = mailAsk({ top: mailFace({ name: oneLine(o.from).slice(0, 60) }), head, line: line || facts || null, quote: why || null, href: link, button: SEE_LEAD, under: small });
   const html = mailShell({ title: head, preheader: why || facts || head, body, link, footer: [escHtml(foot1), mailFootLink(stop, "Don't email me again"), escHtml(foot2), foot ? escHtml(foot) : ""] });
   return { subject: head, text, html, fromName: `${oneLine(o.from).slice(0, 60)} via Merlin` };
 }
@@ -1385,6 +1386,20 @@ export async function leadLinkPage(key: string, nowMs = Date.now()): Promise<Lea
   };
 }
 
+/** The email's button on a referred lead. */
+const SEE_LEAD = "See the lead";
+/** Who an open lead link is from, for the join page after Accept (RN_LANDING): the sender's name and title, the email's own headline (a size like 51 to 200 never breaks across lines) and button. */
+export async function leadFace(key: unknown, nowMs = Date.now()): Promise<InviteFace | null> {
+  if (!landingOn() || typeof key !== "string") return null;
+  const p = await leadLinkPage(key, nowMs);
+  if (p?.state !== "open") return null;
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const by = (s.peers?.links ?? []).find((y) => y.key === key)!.by;
+  const m = T.memberIndex(seed, s).byId.get(by);
+  if (!m || s.profiles[by]?.nameHidden) return null;
+  return { name: oneLine(m.name).slice(0, 60), title: ownTitle(s.profiles[by] ?? {}) || (m as { title?: string }).title || null, head: p.head.replace(/\.$/, "").replace(/(\d)–(\d)/g, "$1\u2060–\u2060$2"), cta: SEE_LEAD };
+}
+
 /** Accept on the page: marked tapped (a join through the sender's code then matches), and where the join starts. Null when it can't be accepted. */
 export async function acceptLeadLink(key: string, nowMs = Date.now()): Promise<string | null> {
   const k = String(key ?? "").slice(0, 64);
@@ -1392,7 +1407,8 @@ export async function acceptLeadLink(key: string, nowMs = Date.now()): Promise<s
     const l = (s.peers?.links ?? []).find((y) => y.key === k);
     if (!l || linkStatus(l, nowMs) !== "sent") return null;
     l.tapped ??= new Date(nowMs).toISOString();
-    return withJoinEmail(`/?ref=${inviteCode(l.by)}`, l.email);
+    // `ld`: the join page says who it is from (leadFace).
+    return withJoinEmail(`/?ref=${inviteCode(l.by)}${landingOn() ? `&ld=${encodeURIComponent(k)}` : ""}`, l.email);
   });
 }
 

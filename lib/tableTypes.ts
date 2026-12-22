@@ -504,6 +504,8 @@ export interface Me {
    * fractional referred to them, else the card of the fractional who invited them. `label`: the button that goes there.
    */
   arrive?: { href: string; label: string };
+  /** The seats they claimed before set-up, while it isn't finished (RN_LANDING): set-up shows them as done. */
+  claimed?: ClaimedSeat[];
   /**
    * The invite loop, for the inviter: fractionals who joined from their invite and that the app
    * hasn't shown them yet (newest last, the last 30 days). `id` is the invitee's public id, for
@@ -2107,6 +2109,12 @@ export interface FoundSeat {
   now: boolean;
   company: string | null;
   facts: string;
+}
+
+/** One seat of Me.claimed. `companyId`: the company's public id. `checking`: an admin checks the claim first. */
+export interface ClaimedSeat extends FoundSeat {
+  companyId: string;
+  checking?: true;
 }
 
 /** The owner's data accuracy report: counts only, never a name, a website or an About. */

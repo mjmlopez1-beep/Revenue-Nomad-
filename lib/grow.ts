@@ -33,7 +33,7 @@ import { looksLikeTestAccount, threadOfConv } from "./peersCore";
 import type { StoredConversation } from "./messageState";
 import type { FractionalRecFull } from "./tableTypes";
 import { networkOn, type MemberNetwork } from "./google/types";
-import { connectEmail, inviteEmail, knownEmail, podEmail, remindEmail } from "./growMail";
+import { acceptWords, connectEmail, inviteEmail, knownEmail, podEmail, remindEmail } from "./growMail";
 import { connectAskWords, connectDraft, connectLimit, connectStage, connectSubject, connectWhy, type ConnectFrom, type ConnectStage } from "./connectCore";
 import { landingOn } from "./landing";
 import { hiddenMember, isTest, linksOf, madeUp, pairOk } from "./paths/links";
@@ -793,6 +793,8 @@ export interface InviteFace {
   name: string;
   title: string | null;
   head: string;
+  /** The email's own button. */
+  cta: string;
 }
 export async function inviteFace(id: unknown, nowMs = Date.now()): Promise<InviteFace | null> {
   if (!landingOn() || typeof id !== "string" || !id || id.length > 64) return null;
@@ -802,9 +804,9 @@ export async function inviteFace(id: unknown, nowMs = Date.now()): Promise<Invit
   const by = T.memberIndex(seed, s).byId.get(inv.by);
   if (!by) return null;
   // A Connect names the member and shows no title in its email.
-  if (inv.collab) return { name: by.name, title: null, head: connectSubject(by.name) };
+  if (inv.collab) return { name: by.name, title: null, head: connectSubject(by.name), cta: acceptWords(by.name) };
   const w = favorWords(favorFor(seed, s, by, { fn: null, seatCos: [] }));
-  return { name: w.who, title: w.title || null, head: w.subject };
+  return { name: w.who, title: w.title || null, head: w.subject, cta: acceptWords(by.name) };
 }
 
 /** The invite a "Don't email me again" link names is on file. Nothing changes: the link's page asks first. */

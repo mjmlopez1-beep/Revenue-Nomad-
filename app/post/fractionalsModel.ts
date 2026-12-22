@@ -64,6 +64,12 @@ export const takeWantSeat = () => {
 // The app opened on a member's card (?p=peers&who=, Me.arrive): the same, from the address.
 const START_WHO = ((q) => (q.get("p") === "peers" ? q.get("who") : null))(new URLSearchParams(START));
 let wantMember: { id: string; at: number } | null = START_WHO ? { id: START_WHO, at: START_AT } : null;
+/** That card is a new member's first screen: one button on it goes on to the companies. Once. */
+let firstCard = !!START_WHO && new URLSearchParams(START).get("first") === "1";
+export const isFirstCard = (memberId: string | null | undefined): boolean => firstCard && !!memberId && memberId === START_WHO;
+export const doneFirstCard = () => {
+  firstCard = false;
+};
 export const openFractionalFor = (memberId: string, nowMs = Date.now()) => {
   wantMember = { id: memberId, at: nowMs };
 };

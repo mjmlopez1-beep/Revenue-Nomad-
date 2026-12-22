@@ -113,6 +113,13 @@
 .mk-from { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; font-size: 16px; line-height: 1.35; color: var(--sage); }
 .mk-from strong { display: block; color: var(--bone); font-size: 18px; }
 .mk-from-av { display: inline-grid; place-items: center; flex: none; width: 56px; height: 56px; border-radius: 50%; background: var(--lime); color: var(--evergreen); font: 800 20px/1 var(--sans); }
+/* someone's invite: its longer button goes under the field on a phone, where the bar's copy of it would crowd the logo */
+@media (max-width: 640px) {
+  .mk .lp-join-long { flex-direction: column; }
+  .mk .lp-join-long .lp-join-input.input { flex: none; width: 100%; min-height: 48px; }
+  .mk .lp-join-long .lp-join-btn { width: 100%; }
+  .mk .mk-from-top { display: none; }
+}
 .mk .mk-from-h { font-size: clamp(38px, 5.2vw, 76px); }
 .mk-panel { margin-top: 24px; padding: 16px 18px; border-radius: 14px; background: var(--canopy); border: 1px solid var(--line-dark); border-left: 3px solid var(--gold); color: var(--bone); font-size: 16px; }
 .mk-panel strong { color: var(--bone); }

@@ -1160,7 +1160,7 @@ export interface NamesState {
    * "This is me" on a name that isn't the member's own: an admin decides. Newest last. `via`: the
    * claim came through another member's invite link (their id), so approving it connects them.
    */
-  claims: { memberId: string; engagementId: string; at: string; status: "pending" | "approved" | "declined"; decidedAt?: string; via?: string }[];
+  claims: { memberId: string; engagementId: string; at: string; status: "pending" | "approved" | "declined"; decidedAt?: string; via?: string; /** Claimed from the seat's own link, which named its company to them. */ link?: true }[];
   /** Names an admin marked as right, by engagement id (ISO time). */
   verified: Record<string, string>;
   /** Names taken off, by engagement id: when, and how (This is wrong, Not me or Remove my name on a claim link, the public Remove my name page, an admin). */
@@ -8909,6 +8909,7 @@ async function fullView(
       invitePending: !!joinedMe?.referredBy && !s.referralPaid.includes(me.id),
       // The invite loop: who invited them (onboarding says so), and who joined from their invite. First names only.
       ...inviteLoopFor(s, idx, me, nowMs),
+      ...claimedSeatsOf(seed, s, g, idx, tracks, me),
       added,
       unlocked,
       holdersUnlocked,
@@ -12517,7 +12518,7 @@ export async function perform(
             names.claims = [
               ...names.claims.filter((c) => c.status === "pending" || nowMs - Date.parse(c.decidedAt ?? c.at) < CLAIM_KEEP),
               // The invite connects them once an admin approves the claim.
-              { memberId: me.id, engagementId: e.id, at: now, status: "pending", ...(via && via.id !== me.id ? { via: via.id } : {}) },
+              { memberId: me.id, engagementId: e.id, at: now, status: "pending", ...(via && via.id !== me.id ? { via: via.id } : {}), ...(opts.claimLink ? { link: true as const } : {}) },
             ];
             return { message: CLAIM_QUEUED, id: pubId(e.id), cells: [changed("engagement", e, "operator")] };
           }
@@ -13260,7 +13261,7 @@ export async function perform(
                 }
                 if (!pendingClaimers(s, e.id).includes(me.id)) {
                   const names = (s.names ??= emptyNames());
-                  names.claims.push({ memberId: me.id, engagementId: e.id, at: now, status: "pending", ...(via && via.id !== me.id ? { via: via.id } : {}) });
+                  names.claims.push({ memberId: me.id, engagementId: e.id, at: now, status: "pending", ...(via && via.id !== me.id ? { via: via.id } : {}), ...(e.id === link.id ? { link: true as const } : {}) });
                 }
                 waits++;
                 continue;
@@ -14244,7 +14245,8 @@ export interface ClaimPage {
   status: "invalid" | "open" | "held" | "yours" | "waiting" | "signin";
   /** `ended`: the seat's status is Ended, and `end` its end month or year when on file (the page reads "2023 to 2025", not "since 2023"). */
   seat: { role: string | null; fn: string | null; company: string | null; start: string | null; end?: string | null; ended?: boolean; named: boolean; found: ClaimFound } | null;
-  me: { first: string } | null;
+  /** `next` (RN_LANDING): after a claim, a new member goes on to set-up, start to end; one who has done it to their own seat. */
+  me: { first: string; next?: "setup" | "seat" } | null;
   /** Sign-in links go by email (an email provider is set up). */
   email: boolean;
   /** The first name of the member whose invite code came with the link (?ref=), or null. */
@@ -14275,7 +14277,7 @@ export async function claimPage(token: unknown, memberToken: string | null, ref?
   const g = viewGraph(seed, s);
   const id = seatForToken(token, seatIdsOf(g));
   const e = id ? g.engagements.get(id) : undefined;
-  const base = { me: me ? { first: firstName(me.name) } : null, email: emailEnabled(), inviter: await inviterName(ref).catch(() => null) };
+  const base = { me: me ? { first: firstName(me.name), ...(landingOn() ? { next: s.profiles[me.id]?.onboarded ? ("seat" as const) : ("setup" as const) } : {}) } : null, email: emailEnabled(), inviter: await inviterName(ref).catch(() => null) };
   if (!e) return { ...base, status: "invalid", seat: null };
   const idx = memberIndex(seed, s);
   const tracks = tracksOf(seed, s);
@@ -14293,7 +14295,9 @@ export async function claimPage(token: unknown, memberToken: string | null, ref?
             : "held";
   // A signed-in member sees the company only when it isn't locked for them (identityHidden: every company is, until they know it).
   // A visitor with the link (the seat's holder, in the main) sees it unless it has an open role.
-  const locked = me ? identityHidden(g, s, idx, tracks, me, e.companyId) : [...g.engagements.values()].some((x) => x.companyId === e.companyId && hidesCompany(x, s, tracks));
+  // While their claim is checked (RN_LANDING), someone who came through the link still sees what the link showed them.
+  const waits = status === "waiting" && landingOn() && !!s.names?.claims.some((c) => c.memberId === me?.id && c.engagementId === e.id && c.link);
+  const locked = me && !waits ? identityHidden(g, s, idx, tracks, me, e.companyId) : [...g.engagements.values()].some((x) => x.companyId === e.companyId && hidesCompany(x, s, tracks));
   const mine = status !== "held";
   return {
     ...base,
@@ -15376,7 +15380,48 @@ function arriveFor(s: State, idx: MemberIndex, me: Member, nowMs: number): Pick<
   const p = s.profiles[by.id] ?? {};
   if (p.nameHidden || p.fractionals === false || (p.fractionals === undefined && p.partnersOff)) return {};
   if ((s.blocks?.[by.id] ?? []).includes(me.id) || (s.blocks?.[me.id] ?? []).includes(by.id)) return {};
-  return { arrive: { href: `/?p=peers&who=${pubId(by.id)}`, label: `See ${firstName(by.name)}'s card` } };
+  return { arrive: { href: `/?p=peers&who=${pubId(by.id)}&first=1`, label: `See ${firstName(by.name)}'s card` } };
+}
+
+/**
+ * Me.claimed (RN_LANDING): the seats a new member claimed, while they are still in set-up: done already, so set-up shows
+ * them and never asks for them. A claim an admin checks is there too (`checking`), its company named as its own link named
+ * it to them (claimPage: never one with an open role).
+ */
+function claimedSeatsOf(seed: Seed, s: State, g: Graph, idx: MemberIndex, tracks: Tracks, me: Member): Pick<Me, "claimed"> {
+  const prof = s.profiles[me.id];
+  if (!landingOn() || (prof?.onboarded && !prof.setupLater)) return {};
+  const waits = (s.names?.claims ?? []).filter((c) => c.memberId === me.id && c.status === "pending");
+  const mine = (s.seatClaims ?? []).filter((c) => c.memberId === me.id);
+  const seen = new Set<string>();
+  const out = [...mine, ...waits].sort((a, b) => a.at.localeCompare(b.at)).flatMap((c) => {
+    const e = g.engagements.get(c.engagementId);
+    const co = e ? g.companies.get(e.companyId) : undefined;
+    if (!e || !co || seen.has(e.id)) return [];
+    const yours = seatHolder(s, idx, e.id, valueOf(e, s, "operator"))?.id === me.id;
+    const wait = waits.find((x) => x.engagementId === e.id);
+    if (!yours && !wait) return [];
+    seen.add(e.id);
+    const end = live(e, s, "end");
+    const status = live(e, s, "status");
+    const geo = geoOf(co, s);
+    const named = !identityHidden(g, s, idx, tracks, me, co.id) || (!!wait?.link && ![...g.engagements.values()].some((x) => x.companyId === co.id && hidesCompany(x, s, tracks)));
+    return [
+      {
+        id: pubId(e.id),
+        companyId: pubId(co.id),
+        role: live(e, s, "role"),
+        fn: fnOf(e, s),
+        start: live(e, s, "start"),
+        end: end && end !== "Ongoing" ? end : null,
+        now: status !== "Ended" && (status === "Active" || !end || end === "Ongoing"),
+        company: named ? co.name : null,
+        facts: [live(co, s, "industry"), live(co, s, "employees"), geo.region ?? geo.country].filter(Boolean).join(" · "),
+        ...(yours ? {} : { checking: true as const }),
+      },
+    ];
+  });
+  return out.length ? { claimed: out } : {};
 }
 
 /**
