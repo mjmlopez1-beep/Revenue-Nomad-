@@ -342,3 +342,11 @@ body:has(.hn2-dscrim) .tp-sheet-wrap { z-index: 115; }
 .hn2-more-r button { border: 0; padding: 2px 0; background: none; font: inherit; font-size: var(--m-fs-14); color: var(--m-muted); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; text-align: left; }
 .hn2-t-act { text-align: right; white-space: nowrap; }
 .hn2-card-t2 { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 0 16px 14px; }
+/* Role posted has a sixth column, the targets button: it keeps its full width, the rest share what is left. */
+.hn2-in .hn2-table :is(th, td) { padding-left: 12px; padding-right: 12px; }
+.hn2-in.hn2-wrap .hn2-table th:nth-child(1) { width: 26%; }
+.hn2-in.hn2-wrap .hn2-table th:nth-child(2) { width: 13%; }
+.hn2-in.hn2-wrap .hn2-table th:nth-child(3) { width: 10%; }
+.hn2-in.hn2-wrap .hn2-table th:nth-child(4) { width: 12%; }
+.hn2-in.hn2-wrap .hn2-table th:nth-child(6) { width: 186px; }
+.hn2-in.hn2-wrap .hn2-t-act .m-btn { width: 100%; justify-content: center; white-space: nowrap; }

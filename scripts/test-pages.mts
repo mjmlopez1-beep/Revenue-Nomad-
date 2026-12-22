@@ -54,6 +54,10 @@ async function rules() {
   check("lost and not now are said plainly, each with Reopen it", ["lost", "notnow"].every((k) => ((x) => x.act === "reopen" && x.button === "Reopen it" && /^You (lost|said not now to) Northwind Labs on Dec 16\.$/.test(x.head))(t(k, step("none", "")))));
   check("locked: never a name", ((x) => x.act === "unlock" && !/Northwind/.test(x.head))(top({ status: st("none"), wayIn: way, nextStep: step("open", "") } as never, { locked: true, name: null })));
   check("every headline names its subject: never a bare It or This", !["none", "reach", "sent", "replied", "meeting", "proposal", "won", "lost", "notnow", "quiet"].some((k) => /^(It|This)\b(?! company)/.test(t(k, step("follow", "Follow up")).head)));
+  {
+    const n = [{ label: "You", sub: null, role: "you" }, { label: "Priya Ramanmade", sub: null, role: "via" }, { label: "Tom Marshmade", sub: "CEO", role: "decides" }] as never;
+    check("a note sent straight to who decides shows nobody in between; one sent to the person in between keeps them", M.chainOf({ nodes: n }, st("sent"), { name: "Tom Marshmade" } as never).map((x) => x.label).join() === "You,Tom Marshmade" && M.chainOf({ nodes: n }, st("sent"), { name: "Priya Ramanmade" } as never).length === 3);
+  }
   check("the way over a live deal is who it went to, never an intro nobody took", M.chainOf({ nodes: [way.nodes[0], way.nodes[1], { label: "Who decides", sub: null, role: "decides" }] }, st("proposal"), { name: "Mina Chomade", role: "CEO" } as never).map((n) => n.label).join() === "You,Mina Chomade");
 
   console.log("\nWhere an old tab or anchor lands");
@@ -207,7 +211,7 @@ async function pages() {
 
   console.log("\nThe company page, at every stage and plan");
   for (const who of WHO)
-    for (const w of who === "TARGET" || who === "NONE" || who === "FREE" ? [390, 820, 1280] : [390]) {
+    for (const w of who === "TARGET" || who === "NONE" || who === "FREE" ? [390, 820, 1280] : who === "SENT" || who === "WON" ? [390, 1280] : [390]) {
       const p = await open(who, `/?c=${NORTH}`, w, w < 700 ? 844 : 900);
       if (!check1(await settle(p, READY), `${who} at ${w}: the page opens`, log.slice(-400))) continue;
       const v = await look(p);
@@ -217,6 +221,19 @@ async function pages() {
       check(`${who} at ${w}: nothing wider than the screen`, v.wide <= 0, v.wide);
       if (w === 390) check(`${who}: under four phone screens`, v.height < 4 * 844, v.height);
       if (w === 390) check(`${who}: the way in is said once`, (v.text.match(/can introduce you/g) ?? []).length <= 1, v.text.match(/can introduce you/g));
+      // Each face stands beside its own name, in the list and in the way in; the list's buttons are one height.
+      const faces = await p.evaluate(() => {
+        const r = (e: Element) => e.getBoundingClientRect();
+        const cut = [...document.querySelectorAll("[data-co-person]")].filter((x) => {
+          const f = x.querySelector(".cop-who > :first-child")!, b = x.querySelector(".cop-who b")!;
+          return r(f).right > r(b).left + 0.5 || r(f).left < r(x).left - 0.5;
+        }).map((x) => x.textContent!.slice(0, 40));
+        const tops = [...document.querySelectorAll(".cop-chain li")].map((x) => Math.round(r(x.querySelector(".cop-you, .m-av")!).top));
+        const under = [...document.querySelectorAll(".cop-chain li")].every((x) => r(x.querySelector("b")!).top >= r(x.querySelector(".cop-you, .m-av")!).bottom);
+        const high = [...new Set([...document.querySelectorAll(".cop-act :is(.m-btn, .btn)")].map((x) => Math.round(r(x).height)))];
+        return { cut, tops, under, high };
+      });
+      check(`${who} at ${w}: no face covers a name, the way in stands in one line, one button height`, !faces.cut.length && new Set(faces.tops).size <= 1 && faces.under && faces.high.length <= 1, faces);
       check(`${who} at ${w}: no error on the page`, p.errs.length === 0, p.errs);
       if (who === "NONE") check(`NONE at ${w}: Add to targets, with the way in under it`, v.lime[0] === "Add to targets" && /Priya Ramanmade can introduce you/.test(v.text), v.lime);
       if (who === "TARGET") check(`TARGET at ${w}: the way in's own step`, v.lime[0] === "Ask Priya", v.lime);
@@ -322,7 +339,7 @@ async function pages() {
     await m.waitForSelector(".u3-more");
     const more = await m.evaluate(() => [...document.querySelectorAll(".u3-more [data-nav]")].map((e) => e.getAttribute("data-nav")));
     check("More: everything else by name, Proposals and Contracts not yet", ["warm", "messages", "fractionals", "pods", "yourseats", "evidence", "alerts", "billing", "credits", "settings", "agent", "rates"].every((k) => more.includes(k)) && !more.includes("proposals") && !more.includes("contracts"), more);
-    if (SHOTS) await shot(m, "phone-more", 390);
+    if (SHOTS) await m.waitForTimeout(900), await shot(m, "phone-more", 390, true);
     await m.context().close();
   }
 
@@ -369,7 +386,7 @@ async function pages() {
   }
 
   console.log("\nCrystal Ball, each company once");
-  for (const w of [390, 820, 1280]) {
+  for (const w of [390, 820, 1024, 1280]) {
     const p = await open("NONE", "/?p=radar", w, w < 700 ? 844 : 900);
     await settle(p, "[data-card],[data-empty-fix]");
     const v = await p.evaluate(() => {
@@ -383,7 +400,23 @@ async function pages() {
     await p.waitForFunction(() => /v=hiring/.test(location.search), null, { timeout: 10_000 }).catch(() => {});
     const r = await p.evaluate(() => ({ rows: document.querySelectorAll("[data-hire-row]").length + document.querySelectorAll("[data-hire-also]").length, n: Number([...document.querySelectorAll(".cb-tabs .m-tab")].find((e) => e.textContent!.startsWith("Role posted"))?.querySelector(".m-tc")?.textContent ?? NaN), add: document.querySelectorAll('[data-role-posted] [data-co-act="pipeline"]').length, cos: document.querySelectorAll("[data-hire-row]").length, url: location.search }));
     check(`at ${w}: Role posted lists its count, each with Add to targets, at Hiring now's address`, ok && r.rows === r.n && r.add === r.cos && /v=hiring/.test(r.url), r);
+    // Every targets button whole, inside its card or table.
+    const cut = await p.evaluate(() => [...document.querySelectorAll('[data-role-posted] [data-co-act="pipeline"]')].filter((b) => {
+      const x = b.getBoundingClientRect(), box = b.closest(".hn2-table-box, li")!.getBoundingClientRect();
+      return x.right > box.right || x.left < box.left || (b as HTMLElement).scrollWidth > (b as HTMLElement).clientWidth + 1;
+    }).length);
+    check(`at ${w}: every targets button on Role posted is whole`, cut === 0, cut);
     if (SHOTS) await shot(p, "crystal-role-posted", w);
+    await p.context().close();
+  }
+  // The same places on a phone: nothing wider than the screen, and the view bar in reach.
+  for (const [name, url, sel] of [["community", "/?p=messages", ".m-tabbar"], ["fractionals", "/?p=peers", ".m-tabbar"], ["settings", "/?p=settings", ".m-tabbar"], ["people", "/?t=people", ".m-tabbar"]] as const) {
+    const p = await open("TARGET", url, 390, 844);
+    await settle(p, sel);
+    await p.waitForTimeout(2500);
+    const wide = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    check(`${name} on a phone: nothing wider than the screen`, wide <= 0, wide);
+    if (SHOTS) await shot(p, name, 390, true);
     await p.context().close();
   }
   await browser.close();

@@ -119,7 +119,10 @@ export function stagesOf(key: Stage | "none"): { key: Stage; word: string; at: "
 export function chainOf(way: Pick<DayWay, "nodes">, status: Pick<CompanyRecord["status"], "key" | "ask">, to: PipelineRec["to"] | null): DayNode[] {
   const nodes = way.nodes;
   if (status.key === "none" || status.key === "reach" || status.ask || !to?.name) return nodes;
-  if (nodes.some((n) => nameKey(n.label) === nameKey(to.name))) return nodes;
+  const at = nodes.findIndex((n) => nameKey(n.label) === nameKey(to.name));
+  // Written to the person in between: they still lead to who decides. Straight to who decides: nobody is in between.
+  if (at > 0 && at < nodes.length - 1) return nodes;
+  if (at > 0) return [nodes[0], nodes[at]];
   return [{ label: "You", sub: null, role: "you" }, { label: to.name, sub: to.role ?? null, role: "decides" }];
 }
 
