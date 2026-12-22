@@ -26,6 +26,7 @@ import { linkedInInWords, type PathsView } from "@/lib/paths/types";
 import type { GranolaStatus } from "@/lib/granola/types";
 import { useToast } from "../../ui/shared";
 import { GoogleG, GooglePolicyLink, startGoogle } from "../network/Network";
+import { NameAsk, NameSwitch } from "../network/NameAsk";
 import { GOOGLE_ERROR_LINE, GOOGLE_PENDING, netAct, NOTICE_WORDS, useReadAgain, type GoogleNotice } from "../network/useNetwork";
 import { loadKnown, useKnown } from "../network/usePaths";
 import { knownLine } from "@/lib/countRules";
@@ -76,7 +77,7 @@ const GROUPS: { k: Group; h: string; lead: string }[] = [
 /** Who you know, in the order the owner asked for: Google, LinkedIn, Claude and ChatGPT, then any other contacts file. */
 const KNOW_ORDER: ConnKey[] = ["google", "linkedin", "lix", "claude", "chatgpt", "csv"];
 
-export function Connections({ rows, open, setOpen, data, onNotif, flash }: { rows: ConnRow[]; open: ConnKey | null; setOpen: (k: ConnKey | null) => void; data: ConnData; onNotif: () => void; flash: (t: string, err?: boolean) => void }) {
+export function Connections({ rows, open, setOpen, data, onNotif, flash, newGoogle = false }: { rows: ConnRow[]; open: ConnKey | null; setOpen: (k: ConnKey | null) => void; data: ConnData; onNotif: () => void; flash: (t: string, err?: boolean) => void; newGoogle?: boolean }) {
   const c = useApp();
   const [asking, setAsking] = useState<ConnKey | null>(null);
   const [busy, setBusy] = useState<ConnKey | null>(null);
@@ -196,6 +197,7 @@ export function Connections({ rows, open, setOpen, data, onNotif, flash }: { row
             </div>
           </div>
         )}
+        {r.key === "google" && r.on ? newGoogle && c.me.names?.ask ? <NameAsk at="connect" /> : <NameSwitch say={flash} /> : null}
         {op && (
           <div className="st-conn-detail">
             <Detail k={r.key} row={r} data={data} onNotif={onNotif} flash={flash} pick={waiting} onStop={stop(r.key)} onDone={() => setPending((p) => (p === r.key ? null : p))} />

@@ -14,9 +14,10 @@
  *
  *  Who is named. Someone in a file the member uploaded whose own row says they are a fractional; someone Merlin's public
  *  record already names to this member (lib/peers.ts inviteeFor: the directory's rules, California and Remove my name
- *  included); and one of the member's own saved Google contacts, by what that contact says, only while Google is connected
- *  and only at an address the member proved (owner, Dec 22, 2026; Privacy 1.8). Google is asked about when the email is made
- *  and again right before it goes. Everyone else (a calendar guest, a Gmail header, a call, their own assistant) is described
+ *  included); and one of the member's own saved Google contacts, by what that contact says, only once the member said yes
+ *  (lib/policy/names.ts), while Google is connected and at an address the member proved (owner, Dec 22, 2026; Privacy 1.8).
+ *  Their yes is asked about when the email is made and again right before it goes. Without it nothing from their Google
+ *  account is in the email at all, not even as a number (lib/cadence/own.ts). Everyone else (a calendar guest, a Gmail header, a call, their own assistant) is described
  *  and counted, never named: "A fractional CFO in your contacts". A company still locked to the member is never named. No
  *  address, no phone and no source is ever in it, and none of it goes to Slack, a webhook, the connector or a log.
  *
@@ -38,7 +39,8 @@ import { logAlert } from "./inbox";
 import { publicBase } from "./links";
 import { policyLive } from "./policy/core";
 import { warmCrystal } from "./radar";
-import { contactsConnected, networkOn, type MemberNetwork } from "./google/types";
+import { networkOn } from "./google/types";
+import { mayNameGoogle, ownRead, provenAddress } from "./cadence/own";
 import { PERSON_NAME_RE } from "./tableFields";
 import { sendOnce } from "./cadence/send";
 import { MONTHLY_KEEP, MONTHLY_PEOPLE, MONTHLY_SHOWS, buyersIn, monthOf, monthlyDue, monthlyOn, monthlyPick, monthsOf, roleOf, roleWords, unnamedWords, type Role, type Tier } from "./inviteMonthlyCore";
@@ -75,12 +77,6 @@ const plainName = (v: string) => {
   const n = v.replace(/\([^)]*\)/g, " ").replace(/,.*$/, "").replace(/\s+/g, " ").trim();
   return PERSON_NAME_RE.test(n) && !/linked ?in/i.test(n) ? n : null;
 };
-
-const netOf = (s: State, id: string) => (s as { network?: Record<string, MemberNetwork> }).network?.[id];
-/** The member's own address, proven: on file from the start, or the link that finished joining went to it. */
-export const provenAddress = (seed: Seed, s: State, id: string) => seed.members.some((m) => m.id === id) || !!s.members.find((m) => m.id === id)?.proven;
-/** May this email name the member's own saved Google contacts, now? Not before the policy that says so is in effect (lib/policy). */
-export const mayNameGoogle = (seed: Seed, s: State, id: string, nowMs: number) => policyLive(s.grow, nowMs) && contactsConnected(netOf(s, id)) && provenAddress(seed, s, id);
 
 /** A company from the member's own row, as it may be printed: a plain name, never an address, a site or LinkedIn. */
 const plainCompany = (v: string) => (v.length >= 2 && v.length <= 40 && !/[@/<>]|linked ?in|https?|www\.|\d{4,}/i.test(v) ? v : null);
@@ -151,6 +147,16 @@ export const lineOf = (p: Person) => p.reason ?? `${roleWords(p.role)}${p.at ? `
 /** For the invite screen opened from the email: the same line it said of each of these people, by their id on the screen. */
 export async function monthlyLines(seed: Seed, s: State, me: Member, pick: ReadonlySet<string>, nowMs: number): Promise<Map<string, string>> {
   return new Map((await planFor(seed, s, me, nowMs, pick)).list.map((p) => [p.id, lineOf(p)] as const));
+}
+
+/** The plan of one email: made with the member's own Google only once they said yes (lib/cadence/own.ts). */
+async function planOwn(seed: Seed, s: State, me: Member, nowMs: number): Promise<{ plan: MonthlyPlan; google: boolean }> {
+  const o = await ownRead(seed, s, me, nowMs);
+  return o.in(async () => {
+    // Warm first: a start still working things out is a failure here (tried again), never "nobody to invite".
+    await warmCrystal(seed, o.s, me, nowMs);
+    return { plan: await planFor(seed, o.s, me, nowMs), google: o.google };
+  });
 }
 
 /* ---------- the email ---------- */
@@ -242,9 +248,7 @@ export async function sendOne(id: string, month: string, base: string, nowMs: nu
   };
   // A full cap is looked at again on the next look, to the end of the three mornings. Nothing is kept until it goes.
   if (!me || !free(s) || gateOf(seed, s, id, "toinvite", nowMs)) return false;
-  // Warm first: a start still working things out is a failure here (tried again), never "nobody to invite".
-  await warmCrystal(seed, s, me, nowMs);
-  const plan = await planFor(seed, s, me, nowMs);
+  const { plan, google } = await planOwn(seed, s, me, nowMs);
   if (!plan.list.length) return false;
   const { mail, stopUrl } = mailFor(seed, s, me, plan, base, nowMs, true);
   return sendOnce({
@@ -271,8 +275,8 @@ export async function sendOne(id: string, month: string, base: string, nowMs: nu
         logAlert(d, id, [{ at, alert: "toinvite", kind: "invite", channel: "email", count: 1 }], nowMs);
       }
     },
-    // Someone from their Google contacts is named: only while Google is connected, asked as it is kept and right before it goes.
-    ...(plan.list.some((p) => p.google) ? { still: (sd: Seed, d: State) => mayNameGoogle(sd, d, id, nowMs) } : {}),
+    // Made with their Google contacts: only while they say so and Google is connected, asked as it is kept and right before it goes.
+    ...(google ? { still: (sd: Seed, d: State) => mayNameGoogle(sd, d, id, nowMs) } : {}),
   });
 }
 
@@ -318,7 +322,7 @@ export async function sendMonthlyTest(token: string | null, origin?: string, now
   if (!provenAddress(seed, s, me.id)) throw new ActionError("Your address isn't proven yet. Sign in once with the link Merlin emails you, then try again.");
   const base = (publicBase() || origin || "").replace(/\/+$/, "");
   if (!base) throw new ActionError("Set RN_PUBLIC_URL first, so the email's button has somewhere to go.");
-  const plan = await planFor(seed, s, me, nowMs);
+  const { plan } = await planOwn(seed, s, me, nowMs);
   if (!plan.list.length) throw new ActionError("No fractional in your own contacts can be invited now, so there is no email to send you.");
   const { mail, stopUrl } = mailFor(seed, s, me, plan, base, nowMs, false);
   const ok = await sendEmail(me.email, mail.subject, mail.text, mail.html, { unsubscribeUrl: stopUrl });
@@ -350,7 +354,7 @@ export async function monthlyDry(token: string | null, nowMs = Date.now()): Prom
     if (monthsOf(s.grow, id).some((x) => x.m === monthOf(nowMs) && x.s !== "again")) out.had++;
     else if (stop) out[stop === "cap" ? "full" : "off"]++;
     else {
-      const plan = await planFor(seed, s, me, nowMs).catch(() => null);
+      const plan = (await planOwn(seed, s, me, nowMs).catch(() => null))?.plan;
       if (!plan?.list.length) out.nobody++;
       else {
         out.members++;

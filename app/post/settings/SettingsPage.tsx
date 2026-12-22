@@ -111,13 +111,13 @@ type VoiceDraft = { v: VoiceStyle; phrases: string[] };
 type Drafts = { profile?: ProfileDraft; ideal?: IdealDraft; voice?: VoiceDraft };
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-let arrived: { flash: Flash; at: number } | null = null;
+let arrived: { flash: Flash; at: number; google: boolean } | null = null;
 /** Google's or Slack's answer from the address, taken once and kept for a few seconds. */
 function arrivedNotice(): Flash {
   if (!arrived) {
     const g = takeNotice();
     const s = takeSlackNotice();
-    arrived = { flash: g ? { t: googleNoticeWords(g), err: g !== "connected" && g !== "gmail" } : s ? { t: SLACK_WORDS[s], err: s !== "connected" && s !== "confirm" } : null, at: Date.now() };
+    arrived = { flash: g ? { t: googleNoticeWords(g), err: g !== "connected" && g !== "gmail" } : s ? { t: SLACK_WORDS[s], err: s !== "connected" && s !== "confirm" } : null, at: Date.now(), google: g === "connected" };
   }
   return Date.now() - arrived.at < 5000 ? arrived.flash : null;
 }
@@ -137,12 +137,15 @@ export function SettingsPage() {
   const [open, setOpen] = useState<ConnKey | null>(land.open);
   const [flash, setFlash] = useState<Flash>(null);
   const [drafts, setDrafts] = useState<Drafts>({});
+  /** Back from connecting Google: the card asks what the emails may do with it (network/NameAsk.tsx). */
+  const [newGoogle, setNewGoogle] = useState(false);
   const say = (t: string, err = false) => setFlash({ t, err });
 
   // The answers the member came back with (Google's and Slack's), once (kept a moment, as the shell may draw the page twice while it loads).
   useEffect(() => {
     const n = arrivedNotice();
     if (n) setFlash(n);
+    if (n && arrived?.google) setNewGoogle(true);
   }, []);
   // openSettings while the page is on screen: go there.
   useEffect(
@@ -368,6 +371,7 @@ export function SettingsPage() {
           data={{ net: { view: net.view, off: net.off }, paths, lix: lixView?.info ?? null, integ, setInteg, granola: gr.status, apps, reloadApps: loadApps }}
           onNotif={() => go("notif")}
           flash={say}
+          newGoogle={newGoogle}
         />
       )}
       {sec === "notif" && <NotifSec integ={integ} setInteg={setInteg} say={say} onSlack={() => go("conn", "slack")} />}

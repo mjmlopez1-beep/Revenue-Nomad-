@@ -128,7 +128,7 @@ serve() {
   if grep -q '^COLD PASS ' "$TMP/$name.server.log" 2> /dev/null; then
     fails=$((fails + 1))
     printf 'FAILED  %-12s %s\n' "$name-cold" "a pass worked out at once on the server: $(grep -c '^COLD PASS ' "$TMP/$name.server.log")x $(grep '^COLD PASS ' "$TMP/$name.server.log" | sort | uniq -c | tr -s ' ' | tr '\n' ';' | cut -c1-200)"
-    printf '%s\t%s\t%s\t%s\t%s\n' "$name-cold" serve failed 0 "cold pass on the server" >> "$TMP/results.tsv"
+    printf '%s\t%s\t%s\t%s\t%s\n' "$name-cold" "serve" failed 0 "cold pass on the server" >> "$TMP/results.tsv"
   fi
   rm -rf "$TMP/data-$name"
 }
@@ -878,6 +878,9 @@ run invite-monthly npx tsx scripts/test-invite-monthly.mts
 run email-cadence npx tsx scripts/test-email-cadence.mts
 # The notice that the Privacy Policy changes (scripts/test-policy-notice.mts, lib/policy, RN_POLICY_NOTICE): every active member once, a refusal retried for that member alone, outside the cap; 1.8 starts 7 days after the last one and never before January 4, 2027, and until then no scheduled email goes, no email names a Google contact and /privacy shows 1.7
 run policy-notice npx tsx scripts/test-policy-notice.mts
+# "Can Merlin's emails name people you know?" (scripts/test-email-names.mts, lib/policy/names.ts, lib/cadence/own.ts): until a member says yes, each
+# scheduled email is the very one they would get had they never connected Google; the answer, kept; off at once; gone with Google, asked again.
+run email-names npx tsx scripts/test-email-names.mts
 # The read models (scripts/test-read-models.mts, lib/views/README.md): members' Crystal Ball answers worked out by the worker and kept in
 # Postgres. Over 90 rounds of random changes a fresh answer is the live one byte for byte; a plan ending, an account closed, a company
 # taken out or renamed and a file deleted take effect on the very next answer, and Free never gets a locked company's name; a member's

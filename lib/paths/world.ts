@@ -9,7 +9,7 @@
  * Shared facts only: nothing here comes from any member's own contacts, so no member's network
  * ever changes what another member's paths are built from.
  */
-import { carriedAcross, committedVersion, fractionalInternals as F, tableInternals as T, type Seed, type State } from "../table";
+import { carriedAcross, committedVersion, fractionalInternals as F, stateUnder, tableInternals as T, type Seed, type State } from "../table";
 import { makeDirectory, type Directory } from "../google/compute";
 import { monthIdx, type WCompany, type WLeader, type WPerson, type WSeat, type World } from "./find";
 import { nameCo, personKey, slugOf } from "./match";
@@ -38,6 +38,8 @@ const push = <K, V>(m: Map<K, V[]>, k: K, v: V) => {
 };
 
 export function worldOf(seed: Seed, s: State, nowMs = Date.now()): World {
+  // Everyone's, and it reads no member's network.
+  s = stateUnder(s);
   const month = nowMonth(nowMs);
   const hit = memo.get(s);
   if (hit && hit.month === month) return hit.w;
@@ -147,6 +149,8 @@ export const placeCalifornian = (f: Record<string, string> | undefined) => calif
 const dirs = new WeakMap<State, Directory>();
 /** Companies on Merlin by website and exact name, for matching a contact's company. */
 export function directoryOf(seed: Seed, s: State): Directory {
+  // Everyone's, and it reads no member's network.
+  s = stateUnder(s);
   let d = dirs.get(s);
   if (!d) {
     const g = F.viewGraph(seed, s);

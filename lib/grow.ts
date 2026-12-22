@@ -870,7 +870,7 @@ export async function stopMail(id: string): Promise<boolean> {
 /* ---------- Flow 2: you already know each other ---------- */
 
 /** Members in this member's own contacts or connections (Google, LinkedIn file, contacts file), never from messages alone. */
-async function membersInContacts(seed: Seed, s: State, m: Member, nowMs: number): Promise<Set<string>> {
+export async function membersInContacts(seed: Seed, s: State, m: Member, nowMs: number): Promise<Set<string>> {
   const { contactsReady } = await import("./paths");
   const out = new Set<string>();
   try {

@@ -5,14 +5,15 @@
  * Every read here is for the signed-in member's own entry in State.network. Nothing in this file
  * builds anything for another member, an admin (Pilot metrics get counts only, networkCounts), the
  * radar's shared model or the weekly email. One thing leaves the app: Merlin's scheduled emails to the
- * member alone may name people from their own saved contacts, only while Google is connected
- * (contactsConnected, lib/inviteMonthly.ts; owner, Dec 22, 2026, Privacy 1.8). Never an address, never
+ * member alone may name people from their own saved contacts, only with that member's yes and while Google
+ * is connected (lib/policy/names.ts, lib/cadence/own.ts; owner, Dec 22, 2026, Privacy 1.8). Never an address, never
  * anything from Gmail headers or a meeting, and never Slack, a webhook, the connector or a log.
  */
 import { timed } from "../slow";
 import { crystalBucket } from "../radar/bucket";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
-import { ActionError, carriedAcross, committedVersion, peopleCarry, fractionalInternals as F, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { forgetNames } from "../policy/names";
+import { ActionError, carriedAcross, committedVersion, peopleCarry, fractionalInternals as F, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, stateUnder, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { Handoffs } from "../db/claims";
 import { functionOf, siteKey } from "../tableFields";
 import {
@@ -81,6 +82,7 @@ function graphOf(seed: Seed, s: State) {
 }
 const dirs = new WeakMap<State, Directory>();
 function directory(seed: Seed, s: State): Directory {
+  s = stateUnder(s);
   let d = dirs.get(s);
   if (!d) {
     const g = graphOf(seed, s);
@@ -164,6 +166,7 @@ export async function finishConnect(
     await T.mutate((s) => {
       const nets = netsOf(s);
       nets[w.m.id] = { ...nets[w.m.id], google: link };
+      forgetNames(s, w.m.id);
     });
     access.set(`${w.m.id}:google`, { access: t.access, exp: t.expiresAt, sealed: link.token });
   } else {
@@ -240,6 +243,7 @@ async function markGone(memberId: string, kind: Kind, connectedAt: string, nowMs
     if (l && l.connectedAt === connectedAt) {
       l.status = "reconnect";
       l.goneAt ??= new Date(nowMs).toISOString();
+      if (kind === "google") forgetNames(s, memberId);
     }
   });
 }
@@ -435,6 +439,8 @@ function forgetIn(s: State, memberId: string, what: "everything" | "google" | "g
     return;
   }
   access.delete(`${memberId}:google`);
+  // Their yes to emails that name people they know was about this account.
+  forgetNames(s, memberId);
   // Approve and send's permission (lib/send) is part of the same Google grant: it goes with it.
   forgetGrant(s, memberId);
   if (what === "google" && n?.claude) netsOf(s)[memberId] = { claude: n.claude };

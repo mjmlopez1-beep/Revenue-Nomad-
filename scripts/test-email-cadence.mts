@@ -37,6 +37,8 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || detail === undefined ? "" : `: ${typeof detail === "string" ? detail : JSON.stringify(detail)}`.slice(0, 1500)}`);
 };
 
+/** Yes to "Can Merlin's emails name people you know?" on the connection below (lib/policy/names.ts). */
+const YES = { ok: true, at: "2027-01-04T06:00:00.000Z", v: "1.8", link: "2026-12-01T00:00:00.000Z" };
 /** Monday, January 4, 2027, 7:05 AM in New York. */
 const MON = Date.parse("2027-01-04T12:05:00Z");
 let now = MON;
@@ -208,7 +210,7 @@ async function main() {
     check("Slack is left to its own setting", (await S()).profiles[ID.TRIAL].radarSlackOff === undefined && !/deliver\(|radarSlack/.test(read("lib/cadence/run.ts")));
     // Someone known only from a calendar is never named; a saved Google contact is, while Google is connected.
     const names = async (net: Any | null) => {
-      await mutate((s) => (net ? ((s.network ??= {})[ID.NEW] = net) : delete s.network[ID.NEW]));
+      await mutate((s) => (net ? (((s.network ??= {})[ID.NEW] = net), ((growOf(s as never).nameOk ??= {})[ID.NEW] = { ...YES })) : (delete s.network[ID.NEW], delete s.grow.nameOk[ID.NEW])));
       const [seed, s] = await Promise.all([t.loadSeed(), t.loadState()]);
       return (await R.makeCrystal(seed, s, T.memberIndex(seed, s).byId.get(ID.NEW)!, BASE, "America/New_York", "weekly", MON))!;
     };

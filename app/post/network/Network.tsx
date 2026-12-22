@@ -22,6 +22,7 @@ import { Clients, Everyone, Introducers, TopNumbers, WarmPaths } from "./Paths";
 import { NO_FILTER, setWords, topNumbers, type EveryoneFilter } from "./model";
 import { HiddenPaths, LinkedInImport } from "./SmartPaths"; // [smart ways in]
 import "./network.css";
+import { NameAsk } from "./NameAsk";
 import { PageHead } from "../../ui/system";
 import { SendLaunch, SendPromise, draftKey, useSendOn } from "../send/Send";
 import { withCommas } from "@/lib/withCommas";
@@ -274,6 +275,8 @@ export function NetworkPage({
       ) : null}
       {/* "Google is connected" is the moment's own first line. */}
       <Notice n={inMoment && notice === "connected" ? null : notice} onClose={() => setNotice(null)} />
+      {/* Google is connected: may the emails name people they know? (NameAsk.tsx). Under the moment, which has the payoff. */}
+      {connected && !inMoment ? <NameAsk at="connect" /> : null}
       {!view ? (
         failed ? (
           <p className="cr-note" role="status">
@@ -405,6 +408,7 @@ export function NetworkPage({
           </section>
         </>
       )}
+      {connected && inMoment ? <NameAsk at="connect" /> : null}
     </div>
   );
 }

@@ -72,12 +72,12 @@ async function main() {
   const nt = textOf(n8.html);
   const day = policyDay(undefined, Date.now(), false);
   check("Privacy 1.8 is to start January 4, 2027, and the notice goes a week before, Monday, December 28, 2026, 9 AM Eastern", PRIVACY_VERSION === "1.8" && POLICY.version === "1.8" && POLICY.before.version === PRIVACY_BEFORE && POLICY.before.effective === LEGAL_EFFECTIVE && POLICY.starts === "2027-01-04" && new Date(POLICY.noticeAt).toISOString() === "2026-12-28T14:00:00.000Z");
-  check("until then the page is today's policy, with one line to the coming version", !pt.includes("three exceptions") && pt.includes("with two exceptions you control") && !pt.includes("time zone your browser") && !pt.includes("including names from your own contacts") && pt.includes(day ? `A new version starts ${dayWords(day, true)}. Read what's changing.` : "A new version is coming. Read what's changing.") && pb.includes('href="/privacy?v=1.8#changing"'), pt.slice(0, 400));
+  check("until then the page is today's policy, with one line to the coming version", !pt.includes("three exceptions") && pt.includes("with two exceptions you control") && !pt.includes("time zone your browser") && !pt.includes("names from your own contacts, in emails") && pt.includes(day ? `A new version starts ${dayWords(day, true)}. Read what's changing.` : "A new version is coming. Read what's changing.") && pb.includes('href="/privacy?v=1.8#changing"'), pt.slice(0, 400));
   check("the coming version says it isn't in effect, when it starts, and links today's", n8.status === 200 && nt.includes("This version isn't in effect yet. Read today's policy.") && nt.includes("Version 1.8") && nt.includes(day ? `Starts ${dayWords(day, true)}` : "Starts 7 days after members are told") && !nt.includes(`Effective ${LEGAL_EFFECTIVE_WORDS}`), nt.slice(0, 400));
   check(
     "it lists what changes first: Google names in emails to the member alone, that Resend gets them, the time zone",
     /<section[^>]*id="changing"/.test(nb) &&
-      ["What's changing", "If you connect Google, Merlin's emails to you can name people in your own contacts, such as fractionals you could invite. Those emails go only to you and never include a contact's email address. You can turn them off in Settings.", "Resend, which delivers Merlin's emails, receives those emails, so it receives those names.", "Merlin keeps the time zone your browser is in, so emails reach you at the right hour."].every((x) => nt.includes(x)) &&
+      ["What's changing", "With your yes, Merlin's scheduled emails to you can name people in your own contacts, such as fractionals you could invite, and say where you know someone. Merlin asks once Google is connected. Until you say yes, its scheduled emails use nothing from your Google account. Those emails go only to you and never include a contact's email address. You can change your answer in Settings at any time.", "Resend, which delivers Merlin's emails, receives those emails, so with your yes it receives those names.", "Merlin keeps the time zone your browser is in, so emails reach you at the right hour."].every((x) => nt.includes(x)) &&
       !pt.includes("receives those names"),
   );
   check("both versions carry the Limited Use sentence, and no em dash", nt.includes(LIMITED_USE) && !nt.includes("\u2014"));
@@ -159,14 +159,16 @@ async function main() {
     !/stay until you remove them, with the contact|stays on Your network until you choose|keeps what it already worked out/.test(pt) && !/keeps what it already worked out until/.test(src("docs/google-verification.md")),
   );
   check("the verification kit and the data page say the 30-day rule", /30 days/.test(src("docs/google-verification.md")) && /30 days later unless you reconnect/.test(src("app/data/DataFlows.tsx")) && /30 days/.test(src("docs/data-flows.md")));
-  // Privacy 1.8 (owner, Dec 22, 2026): a member who connected Google may be emailed about their own contacts by name.
+  // Privacy 1.8 (owner, Dec 22, 2026): a member who connected Google and said yes may be emailed about their own contacts by name.
   check(
     "names from the member's own Google contacts, in emails to that member alone: the third exception, Resend's line, how Merlin uses it, and the data page",
     Number(PRIVACY_VERSION) >= 1.8 &&
       nt.includes("Merlin transfers Google data to no one, with three exceptions you control.") &&
-      nt.includes("And if you connect Google, Merlin's emails to you can name people in your own contacts, such as fractionals you could invite. Those emails go only to you, through Resend, Merlin's email provider. They never include a contact's email address. You can turn them off in Settings.") &&
-      nt.includes("including names from your own contacts, in emails sent only to you") &&
-      ["Including names from your own contacts, in emails sent only to you", "on Merlin and in Merlin's emails to that member alone"].every((x) => src("app/data/DataFlows.tsx").replace(/\s+/g, " ").includes(x)) &&
+      nt.includes("And with your yes, Merlin's scheduled emails to you can name people in your own contacts, such as fractionals you could invite, and say where you know someone. Those emails go only to you, through Resend, Merlin's email provider. They never include a contact's email address. You can take your yes back in Settings, and disconnecting Google ends it.") &&
+      nt.includes("With your yes, Merlin's scheduled emails to you can name people in your own contacts, such as fractionals you could invite, and say where you know someone. Merlin asks first, and until you say yes its scheduled emails use nothing from your Google account.") &&
+      nt.includes("We will never use Google data in a new way without asking you first.") &&
+      nt.includes("including, with your yes, names from your own contacts, in emails sent only to you") &&
+      ["With your yes, including names from your own contacts, in emails sent only to you", "on Merlin and in Merlin's emails to that member alone"].every((x) => src("app/data/DataFlows.tsx").replace(/\s+/g, " ").includes(x)) &&
       ["docs/data-flows.md", "docs/google-verification.md"].every((x) => src(x).includes("Merlin's emails to that member alone")),
   );
   check("not for under 18", pt.includes("not for anyone under 18"));

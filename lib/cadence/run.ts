@@ -12,7 +12,8 @@
  *             email offers one of those.
  *   toinvite  lib/inviteMonthly.ts
  *
- * Names. The member's own saved Google contacts may be named to them (owner, Dec 22, 2026), as in lib/inviteMonthly.ts.
+ * Names. The member's own saved Google contacts may be named to them once they said yes (owner, Dec 22, 2026), as in
+ * lib/inviteMonthly.ts; until then nothing from their Google account is in any of these (own.ts).
  * Someone known only from a calendar or an email header is not: the way in then says "Someone you know". A locked company
  * has no name. No address, no rate.
  *
@@ -26,7 +27,7 @@
  * Logs carry counts only.
  */
 import { createHash, createHmac, timingSafeEqual } from "crypto";
-import { ActionError, digestList, isAdmin, loadSeed, loadState, memberByToken, normName, tableInternals as T, viewPatch, type Member, type Seed, type State } from "../table";
+import { ActionError, digestList, isAdmin, isAside, stateUnder, loadSeed, loadState, memberByToken, normName, tableInternals as T, viewPatch, type Member, type Seed, type State } from "../table";
 import { gateOf, mapCountsNow } from "../grow";
 import { CAP_DAYS, growOf, mapWeekWords, type CapKind } from "../growCore";
 import { homeDay } from "../dayList";
@@ -45,7 +46,8 @@ import { logAlert, pushInbox } from "../inbox";
 import { publicBase } from "../links";
 import { policyLive } from "../policy/core";
 import type { MemberNetwork } from "../google/types";
-import { mailFor, mayNameGoogle, planFor, provenAddress, sendOne } from "../inviteMonthly";
+import { mailFor, planFor, sendOne } from "../inviteMonthly";
+import { mayNameGoogle, ownRead, provenAddress } from "./own";
 import { monthsOf } from "../inviteMonthlyCore";
 import { functionOf } from "../tableFields";
 import { titleWithout } from "../scan/clean";
@@ -120,7 +122,7 @@ interface Made {
   stopUrl: string;
   /** Crystal Ball: its picks, as a one-way mark. */
   sig?: string;
-  /** A name in it came from Google: asked about again before it goes. */
+  /** Their own Google was read for it: asked about again before it goes. */
   google?: boolean;
   /** Crystal Ball: the companies it leads with, in order (public ids). For the checks. */
   picks?: string[];
@@ -155,26 +157,27 @@ export async function makeCrystal(seed: Seed, s: State, m: Member, base: string,
   const ways = await companyRecords(token, day.picks.filter((p) => !p.co.locked).map((p) => p.co.id), { tz, nowMs, rows });
   const names = googleNames(s, m.id);
   const may = mayNameGoogle(seed, s, m.id, nowMs);
-  let google = false;
   /** The way in, as the company's page says it (lib/company/record.ts), without a name this email may not carry. */
   const wayLine = (w: DayWay | null | undefined): string | null => {
     if (!w || w.kind === "locked" || w.kind === "find") return null;
     const who = w.nodes.map((n) => normName(n.label));
     const saved = who.some((n) => names.saved.has(n));
     if (who.some((n) => names.rest.has(n)) || (saved && !may)) return w.kind === "know" ? "You know someone who decides there." : "Someone you know can introduce you.";
-    if (saved) google = true;
     return w.head;
   };
+  // Made without their Google, and Home showed them another free move today already: that one stays theirs, this one is locked.
+  const pin = isAside(s) ? stateUnder(s).moves?.[m.id]?.free : undefined;
+  const canOpen = (p: (typeof day.picks)[number]) => p.can === "open-free" && !(pin?.day === utc && pin.id !== p.co.id);
   const g = T.graph(seed, s);
   const nameOf = (pub: string) => [...g.companies.values()].find((c) => T.pubId(c.id) === pub)?.name ?? null;
   const picks: PickRow[] = day.picks.map((p) => {
     // Free's one company of the day opens for nothing, so its email names it (owner, Dec 22, 2026).
-    const name = p.co.name ?? (p.can === "open-free" ? nameOf(p.co.id) : null);
+    const name = p.co.name ?? (canOpen(p) ? nameOf(p.co.id) : null);
     const f = fact(p.co.id, name);
     return {
       head: p.co.name || !name ? p.head : f.head,
       line: wayLine(ways.get(p.co.id)?.wayIn) ?? (p.facts || (p.co.locked ? f.facts : "") || p.signal),
-      button: p.can === "open-free" ? "Open it free" : name ? "See the company" : "Unlock this company",
+      button: canOpen(p) ? "Open it free" : name ? "See the company" : "Unlock this company",
       url: link(`/?c=${encodeURIComponent(p.co.id)}`),
       named: !!name,
     };
@@ -185,13 +188,13 @@ export async function makeCrystal(seed: Seed, s: State, m: Member, base: string,
   }
   const stopUrl = radarUnsubscribeUrl(base, m.id);
   const lead = [...shown, ...next];
-  return { mail: crystalMail({ date: dateWords(nowMs, tz), every, picks, stopUrl }), stopUrl, sig: hash(lead.join()), google, picks: lead };
+  return { mail: crystalMail({ date: dateWords(nowMs, tz), every, picks, stopUrl }), stopUrl, sig: hash(lead.join()), picks: lead };
 }
 
 export type Lists = Map<string, { name: string; n: number }[]>;
 /** The members' saved lists with something new this week, as the weekly email always counted them (lib/table.ts digestList). */
-async function listsNow(base: string, nowMs: number): Promise<Lists> {
-  const all = await digestList(new Date(nowMs).toISOString(), base);
+async function listsNow(base: string, nowMs: number, only?: string): Promise<Lists> {
+  const all = await digestList(new Date(nowMs).toISOString(), base, only);
   return new Map(all.map(({ memberId, data }) => [memberId, [...(data.alerts ?? []), ...(data.hires ?? []).map((h) => ({ name: h.name, n: h.n }))].filter((x) => x.name && x.n > 0).slice(0, 5)] as const));
 }
 
@@ -323,7 +326,14 @@ function mayGo(seed: Seed, s: State, id: string, kind: SchedKind, slot: string, 
   return fits({ sent, nowMs, rank: rankOf(kind, localOf(nowMs, tz).dow), ahead: aheadOf(nowMs, tz, on, every), alert: alertDue(s, id, nowMs) }) ? "yes" : "cap";
 }
 
+/** Made with the member's own Google only once they said yes, else from Merlin without it (own.ts). */
 async function make(seed: Seed, s: State, m: Member, kind: SchedKind, tz: string, base: string, nowMs: number, lists: Lists): Promise<Made | null> {
+  const o = await ownRead(seed, s, m, nowMs);
+  // Which companies a saved list counts can rest on who they know, so its numbers are read again too.
+  const made = await o.in(async () => makeFrom(seed, o.s, m, kind, tz, base, nowMs, kind === "weekly" && o.s !== s && lists.has(m.id) ? await listsNow(base, nowMs, m.id) : lists));
+  return made && o.google ? { ...made, google: true } : made;
+}
+async function makeFrom(seed: Seed, s: State, m: Member, kind: SchedKind, tz: string, base: string, nowMs: number, lists: Lists): Promise<Made | null> {
   await warmCrystal(seed, s, m, nowMs);
   if (kind === "crystal") return makeCrystal(seed, s, m, base, tz, everyOf(s, m.id) ?? "weekly", nowMs);
   if (kind === "weekly") return makeWeekly(seed, s, m, base, tz, nowMs, lists);

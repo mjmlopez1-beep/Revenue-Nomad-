@@ -11,7 +11,7 @@
  * What an operator carries is used to match people precisely (an email, a LinkedIn profile) and to
  * say whether they show in the Fractionals directory. It never leaves the server.
  */
-import { tableInternals as T, type Seed, type State } from "../table";
+import { stateUnder, tableInternals as T, type Seed, type State } from "../table";
 import { slugOf } from "./match";
 
 export interface Operator {
@@ -64,6 +64,8 @@ export const operatorSourceName = () => source.name;
 const memo = new WeakMap<State, Operator[]>();
 /** The operators, once per state. */
 export function operatorsOf(seed: Seed, s: State): Operator[] {
+  // Everyone's, and it reads no member's network.
+  s = stateUnder(s);
   let hit = memo.get(s);
   if (!hit) memo.set(s, (hit = source.list(seed, s)));
   return hit;

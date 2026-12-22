@@ -22,7 +22,7 @@ const PROCESSORS: { who: string; gets: string; /** How it ends from version 1.8 
   {
     who: "Resend (email)",
     gets: "Each email Merlin sends: the address, the subject and the text. That covers sign-in links and codes, message notices, the weekly email, Crystal Ball emails, plan notices, proposal emails with the signed PDF attached, the reminders Merlin sends to the person who signs, and the alerts it sends the member who sent it.",
-    next: ", including names from your own contacts, in emails sent only to you.",
+    next: ", including, with your yes, names from your own contacts, in emails sent only to you.",
   },
   {
     who: "Stripe (payments)",
@@ -53,8 +53,8 @@ const PROCESSORS: { who: string; gets: string; /** How it ends from version 1.8 
 
 /** What version 1.8 changes, in short: the page the notice's button opens (lib/policy/notice.ts). */
 const CHANGES = [
-  "If you connect Google, Merlin's emails to you can name people in your own contacts, such as fractionals you could invite. Those emails go only to you and never include a contact's email address. You can turn them off in Settings.",
-  "Resend, which delivers Merlin's emails, receives those emails, so it receives those names.",
+  "With your yes, Merlin's scheduled emails to you can name people in your own contacts, such as fractionals you could invite, and say where you know someone. Merlin asks once Google is connected. Until you say yes, its scheduled emails use nothing from your Google account. Those emails go only to you and never include a contact's email address. You can change your answer in Settings at any time.",
+  "Resend, which delivers Merlin's emails, receives those emails, so with your yes it receives those names.",
   "Merlin keeps the time zone your browser is in, so emails reach you at the right hour.",
 ];
 
@@ -308,7 +308,7 @@ export function PrivacyView({ support, send = false, next = false, live = false,
           <h3 className="df-h3">How Merlin uses it</h3>
           <p className="cl-p">
             Google data is used only to show you your own warm paths, meetings and pipeline: who you know at companies on Merlin, how recently you were in touch, meetings that
-            move your own pipeline, seats your calendar suggests you held (nothing is added unless you confirm it), and Crystal Ball ranked by the people you really know.{next ? " Merlin's emails to you can name people in your own contacts too, such as fractionals you could invite." : ""}
+            move your own pipeline, seats your calendar suggests you held (nothing is added unless you confirm it), and Crystal Ball ranked by the people you really know.{next ? " With your yes, Merlin's scheduled emails to you can name people in your own contacts, such as fractionals you could invite, and say where you know someone. Merlin asks first, and until you say yes its scheduled emails use nothing from your Google account." : ""}
           </p>
           <p className="cl-p">
             If you add Gmail, Merlin uses who each email was between and when for two things. Your pipeline: an email out to someone at a company moves that deal to Sent, a
@@ -359,7 +359,7 @@ export function PrivacyView({ support, send = false, next = false, live = false,
             network, Merlin answers with the companies you know people at, how warm each is and when you were last in touch. It never sends your contacts&apos; names or email
             addresses that way. See <a href="#assistant">Your own AI assistant</a>.
             {next
-              ? " And if you connect Google, Merlin's emails to you can name people in your own contacts, such as fractionals you could invite. Those emails go only to you, through Resend, Merlin's email provider. They never include a contact's email address. You can turn them off in Settings."
+              ? " And with your yes, Merlin's scheduled emails to you can name people in your own contacts, such as fractionals you could invite, and say where you know someone. Those emails go only to you, through Resend, Merlin's email provider. They never include a contact's email address. You can take your yes back in Settings, and disconnecting Google ends it."
               : ""}
           </p>
           <h3 className="df-h3">Disconnecting</h3>

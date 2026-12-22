@@ -83,6 +83,7 @@ import { MAX_ROLES, collectOpenRoles, scanSources, type ScanSource } from "./sca
 import { removeScreenedOut } from "./scan/remove";
 import { isBelowLead, isEntryLevel, keepsNonGtm } from "./seniority";
 import { cadenceLive, policyComing, policyLive } from "./policy/core";
+import { answerNames, namesFor } from "./policy/names";
 import { bestPosting, companyKey, companyNameFlag, isPlaceholderCompany, isTestRecordName, postingRank, sameRoleTitle, textKey, titleWithout, type CompanyNameFlag } from "./scan/clean";
 import { checkPostings, fetchPosting, type PostingFetch } from "./scan/posting";
 import { atsSources, discover, fetchFeed, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
@@ -222,6 +223,7 @@ import { displayCompanyName } from "./companyDisplayName";
 import { isTestConversation, madeUpMembers } from "./testRecords";
 import { cleanupLine, cleanupOff, cleanupTargets, noCounts, planCleanup, planEmpty, type CleanupMark, type CleanupPart } from "./testCleanupCore";
 import { outOfRoom } from "./keptDir";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { heavyLoad, useStateHolds, useStateVersion } from "./readShare";
 import { sameBytes } from "./viewBytes";
 import { deriveRec } from "./viewWire";
@@ -1397,7 +1399,7 @@ useStateHolds((member, version) => tableHolds(member, version));
  */
 export const isCommittedState = (s: State) => served(s);
 /** The commit a served state came from (0 for the state as loaded); null for a draft or anything else. */
-export const committedVersion = (s: State): number | null => (served(s) ? stateVersions.get(s) ?? 0 : null);
+export const committedVersion = (s: State): number | null => (served(s) && !asideOf.has(s) ? stateVersions.get(s) ?? 0 : null);
 /**
  * Work worked out on the served state of commit `from` still holds on served state `s`: every commit since touched only
  * parts in `blind` (parts that work never reads). The carry the graph has (carryGraph), for any per-state answer: Warm
@@ -1531,8 +1533,48 @@ function seedEngCompany(seed: Seed, eid: string): string | null {
  */
 const servedStates = new WeakSet<State>();
 const served = (s: State) => servedStates.has(s);
+/* ---------- a member's Merlin read with their network set aside (lib/cadence/own.ts) ---------- */
+/**
+ * A served state read as if the member had no Google account connected, for an email that may say nothing that rests on it.
+ * Only what is told here differs; every other part is the very object the served state holds, so what was worked out once for
+ * everyone and never reads those parts (its graph, its indexes, the shared passes of lib/radar/signals.ts) is taken from
+ * `under`. What is worked out for the member is worked out anew: it is kept for this state alone, and never carried to a
+ * later one (committedVersion is null). It is read only: a change made meanwhile is made on the state served.
+ */
+const asideOf = new WeakMap<State, State>();
+/** The state served that `s` stands beside, else `s` itself. */
+export const stateUnder = (s: State): State => asideOf.get(s) ?? s;
+export const isAside = (s: State): boolean => asideOf.has(s);
+const asideNow = new AsyncLocalStorage<{ s: State; on: boolean }>();
+/** The parts an aside may change: nothing kept for everyone reads one (scripts/test-email-names.mts). */
+export const ASIDE_PARTS = ["network", "radar", "moves", "grow", "pipeline", "routes"] as const;
+export type AsideParts = Partial<Record<(typeof ASIDE_PARTS)[number], unknown>> & Partial<Pick<State, "radar" | "moves" | "grow" | "pipeline">>;
+export async function asideState(seed: Seed, s: State, parts: AsideParts): Promise<State> {
+  s = stateUnder(s);
+  await prepare(seed, s);
+  const v = { ...s, ...parts } as State;
+  servedStates.add(v);
+  asideOf.set(v, s);
+  viewGraphs.set(v, { seed, g: viewGraph(seed, s) });
+  carryQuiet(seed, s, v, ASIDE_CARRY, false);
+  prepared.set(v, { seed, p: Promise.resolve() });
+  return v;
+}
+const ASIDE_CARRY: ReadonlySet<string> = new Set(["moves"]);
+/** Every read inside `f` is of `v` (loadState), until `f` is done. */
+export async function readingAside<T>(v: State, f: () => Promise<T>): Promise<T> {
+  if (!asideOf.has(v)) return f();
+  const at = { s: v, on: true };
+  try {
+    return await asideNow.run(at, f);
+  } finally {
+    // What `f` started and left running (a refresh in the background) reads the state served from here on.
+    at.on = false;
+  }
+}
 /** The state `s` takes the place of the one served now. */
 function serve(s: State): void {
+  if (asideOf.has(s)) throw new Error("A state set aside for one member's email is never served.");
   servedStates.add(s);
   stateCache = s;
 }
@@ -1748,6 +1790,11 @@ function stateFailed(e: unknown): never {
 }
 
 export async function loadState(): Promise<State> {
+  const aside = asideNow.getStore();
+  return aside?.on ? aside.s : loadServed();
+}
+/** The state served, whatever is being read aside: what a change is made on. */
+async function loadServed(): Promise<State> {
   if (stateCache) {
     if (!inWorker() || !workerStale()) return stateCache;
     // The worker's copy is older than the file: read it again (the web process wrote since).
@@ -2020,7 +2067,8 @@ function mutate<T>(fn: (s: State, seed: Seed) => T, opts: { durable?: boolean; g
   if (inWorker()) return Promise.reject(new Error("The worker never writes the state. Send the change to the web process (lib/worker/remote.ts viaWeb)."));
   const p = new Promise<T>((resolve, reject) => {
     queue.push({ fn, resolve: resolve as (v: unknown) => void, reject, ...(opts.graph ? { graph: true } : {}), ...(opts.ownGraph ? { ownGraph: true } : {}) });
-    if (!flushing) void flush();
+    // The writer's loop goes on after this change: it never starts inside a member's aside.
+    if (!flushing) asideNow.exit(() => void flush());
   });
   // Durable: answered once the change is on the disk too (a payment's webhook: its sender stops asking once answered).
   return opts.durable ? p.then(async (v) => (await saved(), v)) : p;
@@ -2117,7 +2165,7 @@ function takeSpare(seed: Seed, s: State): Graph | null {
 const spareIds = new WeakMap<Graph, Map<string, string>>();
 async function prepareForChange(own: boolean): Promise<void> {
   try {
-    const [c, sd] = await Promise.all([loadState(), loadSeed()]);
+    const [c, sd] = await Promise.all([loadServed(), loadSeed()]);
     if (own && !(spare && spare.s === c && spare.seed === sd)) {
       const steps = graphSteps(sd, c);
       let r = steps.next();
@@ -2162,7 +2210,7 @@ async function flush(): Promise<void> {
       let committed: State;
       let seed: Seed;
       try {
-        [committed, seed] = await Promise.all([loadState(), loadSeed()]);
+        [committed, seed] = await Promise.all([loadServed(), loadSeed()]);
       } catch (e) {
         taken = null;
         for (const j of batch) j.reject(e);
@@ -3418,7 +3466,7 @@ export function tableHolds(memberId: string, version: number): boolean {
   }
   return true;
 }
-function carryQuiet(seed: Seed, a: State, b: State, touched: ReadonlySet<string> | null): void {
+function carryQuiet(seed: Seed, a: State, b: State, touched: ReadonlySet<string> | null, tables = true): void {
   if (!touched || !touched.size) return;
   for (const k of touched) if (!QUIET.has(k)) return;
   const hit = viewGraphs.get(b);
@@ -3431,6 +3479,7 @@ function carryQuiet(seed: Seed, a: State, b: State, touched: ReadonlySet<string>
   const byState = personIdxs.get(hit.g);
   const p = byState?.get(a);
   if (p) byState!.set(b, p);
+  if (!tables) return;
   if (benchPointsCache?.s === a && benchPointsCache.seed === seed) benchPointsCache = { ...benchPointsCache, s: b };
   if (benchCache?.s === a && benchCache.seed === seed) benchCache = { ...benchCache, s: b };
   for (const st of [NOBODY_PARTS, OPEN_PARTS]) {
@@ -8171,11 +8220,13 @@ export async function moveState(
  */
 export async function pinFreeMove(token: string | null, pub: string, nowMs = Date.now()): Promise<void> {
   const day = new Date(nowMs).toISOString().slice(0, 10);
+  const aside = !!asideNow.getStore()?.on;
   await mutate((s, seed) => {
     const me = memberByToken(seed, token, s);
     if (!me || crystalOf(s, me.id, nowMs) !== "one") return;
     const log = ((s.moves ??= {})[me.id] ??= emptyMoveLog());
-    if (log.free?.day === day && log.free.id === pub) return;
+    // Worked out aside, for an email: today's free move Home already showed them stays.
+    if (log.free?.day === day && (log.free.id === pub || aside)) return;
     log.free = { day, id: pub };
   });
 }
@@ -8879,6 +8930,7 @@ async function fullView(
     const prof = s.profiles[me.id] ?? {};
     const { earned, resetsAt } = earning(s, me.id, nowMs);
     const joinedMe = joinedById.get(me.id);
+    const names = namesFor(s, me.id, seed.members.some((m) => m.id === me.id) || !!joinedMe?.proven, nowMs);
     meRec = {
       id: me.id,
       name: me.name,
@@ -8929,6 +8981,8 @@ async function fullView(
       ...((process.env.RN_INVITE_MONTHLY === "1" && policyLive(s.grow, nowMs)) || cadenceLive(s, nowMs) || policyComing(s.grow, nowMs) || admin ? { inviteMonthly: !prof.inviteMonthlyOff } : {}),
       ...(cadenceLive(s, nowMs) || policyComing(s.grow, nowMs) || admin ? { podPicks: !prof.podPicksOff } : {}),
       ...(cadenceLive(s, nowMs) ? { cadence: true as const } : {}),
+      // "Can Merlin's emails name people you know?" (lib/policy/names.ts): only with Google connected and the emails on.
+      ...(names ? { names } : {}),
       partners: !prof.partnersOff,
       // Fractionals: "Show me in the Fractionals directory" (null: not chosen yet). Referral partners' old switch off reads as out.
       fractionals: prof.fractionals ?? (prof.partnersOff ? false : null),
@@ -12841,6 +12895,11 @@ export async function perform(
             s.profiles[me.id] = p;
             return { message: a.peerEmail ? "Merlin emails you when a peer refers a company to you or asks you to team up." : "Peer emails are off. Referrals and team-ups still show on Home and in Peers." };
           }
+          if (typeof a.names === "boolean") {
+            const proven = seed.members.some((m) => m.id === me.id) || !!s.members.find((m) => m.id === me.id)?.proven;
+            if (!answerNames(s, me.id, a.names, proven, Date.now())) throw new ActionError("Connect Google first, then answer.");
+            return { message: a.names ? "Saved. Merlin's emails to you can name people you know." : "Saved. Merlin's scheduled emails leave your Google account out." };
+          }
           if (typeof a.podPicks === "boolean") {
             const p = { ...(s.profiles[me.id] ?? {}) };
             if (a.podPicks) delete p.podPicksOff;
@@ -14212,7 +14271,7 @@ export const tableInternals = {
   // The next-client radar (lib/radar) reads hires and open roles the way the table does, and records its product signals.
   belowLead, offBarRole, isUnseen, addSignal,
   // How a Crystal Ball company opens for the member today (its email's buttons say the same).
-  crystalOf,
+  crystalOf, freeMoveOf,
   // Own sites (lib/ownsites): Undo takes every found email back, with refunds; members whose own choice keeps them out of view are never read.
   refundOwnEmails, privateMemberKeys,
   // Peers (lib/peers.ts): a passed lead's company opens for the peer free; the passer's credits go within the daily earning cap.
@@ -16439,7 +16498,7 @@ let digestRunning = false;
  * hasn't had one in the last 6 days. Empty in a week with no new
  * open roles. Server-side only (it holds every member's email).
  */
-export async function digestList(nowIso: string | undefined, base: string): Promise<{ memberId: string; data: DigestData }[]> {
+export async function digestList(nowIso: string | undefined, base: string, only?: string): Promise<{ memberId: string; data: DigestData }[]> {
   const now = iso(nowIso, new Date().toISOString());
   const nowMs = Date.parse(now);
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
@@ -16553,6 +16612,7 @@ export async function digestList(nowIso: string | undefined, base: string): Prom
   const joined = new Set(s.members.map((m) => m.id));
   const out: { memberId: string; data: DigestData }[] = [];
   for (const m of idx.all) {
+    if (only && m.id !== only) continue;
     if (!m.email || !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(m.email)) continue;
     if (!everyone && !s.seen[m.id] && !s.profiles[m.id] && !joined.has(m.id)) continue;
     const prof = s.profiles[m.id] ?? {};

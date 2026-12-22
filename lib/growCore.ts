@@ -172,6 +172,8 @@ export interface GrowState {
   sched?: Record<string, Sched[]>;
   /** Member id -> the time zone their browser last opened Merlin in, so the scheduled emails come in their own morning. Only while RN_EMAIL_CADENCE is on. */
   tz?: Record<string, string>;
+  /** Member id -> may Merlin's emails name people from their Google contacts: their answer, when, and to which policy (lib/policy/names.ts). */
+  nameOk?: Record<string, { ok: boolean; at: string; v: string; link: string }>;
   /** The notice that the Privacy Policy changes (lib/policy, RN_POLICY_NOTICE): who was told, and the day the new version starts. */
   policy?: PolicyRun;
 }
@@ -195,7 +197,7 @@ export function purgeGrow(g: GrowState | undefined, id: string): void {
   g.invites = (g.invites ?? []).filter((x) => x.by !== id);
   for (const x of g.invites) if (x.joined === id) delete x.joined;
   g.pairs = (g.pairs ?? []).filter((x) => x.a !== id && x.b !== id);
-  for (const r of [g.cap, g.offer, g.swept, g.mapSeen, g.monthly, g.sched, g.tz, g.policy?.to]) if (r) delete r[id];
+  for (const r of [g.cap, g.offer, g.swept, g.mapSeen, g.nameOk, g.monthly, g.sched, g.tz, g.policy?.to]) if (r) delete r[id];
 }
 
 /* ---------- the cap ---------- */

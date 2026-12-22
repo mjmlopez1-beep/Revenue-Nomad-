@@ -60,6 +60,8 @@ export function useNetwork(): { view: NetworkView | null; off: boolean; failed: 
   const [s, setS] = useState<Snap>(snap);
   useEffect(() => {
     subs.add(setS);
+    // An answer that landed between the draw and here told nobody: a connected Google would read "Not connected" until a reload.
+    setS(snap);
     if (!snap.answer && !loading) void load();
     return () => {
       subs.delete(setS);

@@ -19,7 +19,7 @@ import { mailKey } from "../grow";
 import { growOf } from "../growCore";
 import { ActionError, isAdmin, loadSeed, loadState, memberByToken, tableInternals as T, type Seed, type State } from "../table";
 import { isTest } from "../paths/links";
-import { provenAddress } from "../inviteMonthly";
+import { provenAddress } from "../cadence/own";
 import { publicBase } from "../links";
 import { sendOnce } from "../cadence/send";
 import { POLICY, dayWords, inNoticeHours, noticeOn, policyDay, policyLive, runOf, startAfter, type Told } from "./core";
@@ -44,8 +44,8 @@ const kept = (x: string) => x.replace(/ (\S+)$/, "\u00a0$1");
 
 export function policyMail(base: string, day: string): { subject: string; text: string; html: string } {
   const subject = `Merlin's privacy policy changes ${dayWords(day)}`;
-  const line = "If you connect Google, Merlin's emails to you can name people you know.";
-  const under = "Only you get those emails. You can turn them off in Settings.";
+  const line = "Merlin will ask before its new emails name people you know.";
+  const under = "Merlin will also keep your browser's time zone, so emails come at the right hour.";
   const cta = "Read what's changing";
   const url = `${base}/privacy?v=${POLICY.version}#changing`;
   // The sender said plainly: the other emails' line is a line about the product.

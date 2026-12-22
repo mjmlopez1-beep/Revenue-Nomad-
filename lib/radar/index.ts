@@ -69,7 +69,7 @@ import { crystalFromView, shadowCrystal, viewsServe, viewsShadow } from "../view
 import { crystalBucket } from "./bucket";
 import { inTurn } from "./steps";
 import { createHmac, timingSafeEqual } from "crypto";
-import { carriedAcross, committedVersion, isCommittedState, loadSeed, loadState, memberByToken, peopleCarry, servedBaseBlind, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { carriedAcross, committedVersion, isAside, isCommittedState, loadSeed, loadState, memberByToken, peopleCarry, servedBaseBlind, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { publicBase } from "../links";
 import { siteKey } from "../tableFields";
 import { emailEnabled } from "../email";
@@ -80,7 +80,8 @@ import { radarAlert } from "./format";
 import { passToken, passesReady, taintState, untaintIfKept } from "./signals";
 // Registers what reads the passes kept across a restart (signals.ts useRestore).
 import "./passFile";
-import { companyFacts, detectSignals, detectSignalsSliced, fundingCompanies, observedTransitions, observedTransitionsSliced, recentFills, recordHeadcount, signalDates, standingSignals, standingSignalsSliced, freshPasses, passesFresh, warmPasses, type RawSignal } from "./signals";
+import { memberMoveFindings } from "../people/fromState";
+import { asOfOf, companyFacts, detectSignals, detectSignalsSliced, fundingCompanies, observedTransitions, observedTransitionsSliced, recentFills, recordHeadcount, signalDates, standingSignals, standingSignalsSliced, freshPasses, passesFresh, warmPasses, type RawSignal } from "./signals";
 import { deliverable, icpMisses, inIcp, matchWhy, pickDaily, profileOf, signalsFor, icpIsEmpty, type RadarProfile, type Scored } from "./match";
 import { OUT_MAX, isOut, type RadarOutRow } from "./out";
 import { isTuned } from "./tune";
@@ -460,7 +461,7 @@ function dayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean
     if (memo.by.size > 400) memo.by.clear();
     memo.by.set(k, (hit = { b, token, rows: timed("crystal", () => dayRowsOf(c, m, wanted, opts)) }));
     // Passes from before (a refresh is under way) are not what the worker made its answer from: nothing to compare.
-    if (viewsShadow() && passesFresh(c.s)) {
+    if (viewsShadow() && passesFresh(c.s) && !isAside(c.s)) {
       const v = variantOf(wanted, opts, c.nowMs);
       if (v) shadowCrystal(c.seed, c.s, m, v, hit.rows, c.nowMs);
     }
@@ -482,7 +483,8 @@ async function warmDayRows(c: Ctx, m: Member, wanted: string[], opts: { standing
   // The member's profile reads the state's members, fractionals and facts by record: worked out in steps first (kept).
   await T.prepare(c.seed, c.s);
   // Worked out already by the worker (lib/views): the finished rows, with nothing of the whole table read here.
-  const v = viewsServe() ? variantOf(wanted, opts, c.nowMs) : null;
+  // Read aside, never from the worker's finished rows: those were made with the member's network.
+  const v = viewsServe() && !isAside(c.s) ? variantOf(wanted, opts, c.nowMs) : null;
   if (v) {
     const got = await crystalFromView(c.seed, c.s, m, v, wanted, c.nowMs);
     if (got) {
@@ -555,6 +557,19 @@ function seatsByPub(g: ReturnType<typeof T.graph>) {
   if (!m) seatsByPubKept.set(g, (m = new Map([...g.engagements.values()].map((e) => [T.pubId(e.id), e]))));
   return m;
 }
+/**
+ * Read aside, the shared signals still hold the member's own people moves as their Google contacts tell them: only the ones
+ * their other sources tell stay, in those sources' words.
+ */
+function ownMoves(seed: Seed, s: State, memberId: string, raw: RawSignal[], nowMs: number): RawSignal[] {
+  if (!isAside(s)) return raw;
+  const told = new Map(memberMoveFindings(seed, s, memberId, asOfOf(nowMs), new Set()).map((f) => [f.key, f] as const));
+  return raw.flatMap((x) => {
+    if (x.kind !== "people-move" || x.onlyFor !== memberId) return [x];
+    const f = told.get(x.key);
+    return f ? [{ ...x, title: f.title, w: f.w, atMs: f.atMs, at: new Date(f.atMs).toISOString(), happened: f.happened }] : [];
+  });
+}
 function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean } = {}): DayRows {
   dayRowsBuilds++;
   const { seed, s, nowMs } = c;
@@ -567,7 +582,7 @@ function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boole
   const keptKeys = new Set(Object.values(kept).flatMap((rows) => rows.map((x) => x.k)));
   // Days nothing went out: the signals that happened that day (and never went out another day).
   const fromMs = Math.min(...wanted.map(dayStart));
-  const raw = detectSignals(seed, s, fromMs, nowMs);
+  const raw = ownMoves(seed, s, m.id, detectSignals(seed, s, fromMs, nowMs), nowMs);
   // [google network] the page ranks by who the member knows too (networkWarmth: nothing with RN_GOOGLE off).
   const scored = signalsFor(raw, p, { counts: observedTransitions(seed, s), nowMs, warmth: networkWarmth(s, m.id, nowMs) });
   const live = scored.filter((x) => !keptKeys.has(x.key));
@@ -706,6 +721,8 @@ export const notReadyStats = () => ({ reads: notReadyReads });
 export const forgetLastBalls = (): void => lastBall.clear();
 function readyOrLast(seed: Seed, s: State, m: Member, nowMs: number): { ids: Set<string>; rows: Map<string, RadarSentRow> } | null {
   if (!isCommittedState(s) || passesReady(seed, s, nowMs)) return null;
+  // Read aside (their network left out): their last answer had it in.
+  if (isAside(s)) return null;
   const memo = dayRowsMemo.get(s);
   const hit = memo?.seed === seed ? memo.by.get(`${m.id}\u0000${1}\u0000${keptDays(nowMs).join(",")}`) : undefined;
   if (hit && hit.b === crystalBucket(m.id, nowMs) && hit.token === passToken(s)) return null;
@@ -718,7 +735,8 @@ function readyOrLast(seed: Seed, s: State, m: Member, nowMs: number): { ids: Set
   void warmCrystal(seed, s, m, nowMs).then(() => untaintIfKept(seed, s, nowMs), () => undefined);
   return last;
 }
-function keepBall(m: Member, ids: Set<string>, rows: Map<string, RadarSentRow>) {
+function keepBall(s: State, m: Member, ids: Set<string>, rows: Map<string, RadarSentRow>) {
+  if (!isCommittedState(s) || isAside(s)) return;
   if (lastBall.size > 5000) lastBall.clear();
   lastBall.set(m.id, { ids, rows });
 }
@@ -735,7 +753,7 @@ export function crystalCompanyIds(seed: Seed, s: State, m: Member, nowMs: number
   }
   const { byDay } = dayRows(ctxOf(seed, s, nowMs), m, keptDays(nowMs), { standing: true });
   const ids = new Set([...byDay.values()].flatMap((rows) => rows.map((x) => x.c)));
-  if (isCommittedState(s)) keepBall(m, ids, rowsByCompany(byDay));
+  keepBall(s, m, ids, rowsByCompany(byDay));
   return ids;
 }
 
@@ -762,7 +780,7 @@ export function crystalRowsOf(seed: Seed, s: State, m: Member, nowMs: number): M
   if (last) return last.rows;
   const { byDay } = dayRows(ctxOf(seed, s, nowMs), m, keptDays(nowMs), { standing: true });
   const out = rowsByCompany(byDay);
-  if (isCommittedState(s)) keepBall(m, new Set([...byDay.values()].flatMap((rows) => rows.map((x) => x.c))), out);
+  keepBall(s, m, new Set([...byDay.values()].flatMap((rows) => rows.map((x) => x.c))), out);
   return out;
 }
 

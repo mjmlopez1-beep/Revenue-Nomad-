@@ -78,6 +78,7 @@ async function main() {
   const N = await import("../lib/policy/notice.ts");
   const C = await import("../lib/cadence/run.ts");
   const I = await import("../lib/inviteMonthly.ts");
+  const O = await import("../lib/cadence/own.ts");
   const R = await import("../lib/radar/index.ts");
   const G = await import("../lib/grow.ts");
   const J = await import("../lib/jobs.ts");
@@ -126,7 +127,7 @@ async function main() {
     check("both switches on early, looked at every hour to January 20, nobody told: no scheduled email", n === 0 && !mails.length, { n });
     now = at("2026-12-30T15:00:00Z");
     const [seed, s] = [await t.loadSeed(), await t.loadState()];
-    check("no email may name a Google contact", !I.mayNameGoogle(seed, s, ID.NEW, now) && !I.mayNameGoogle(seed, s, ID.NEW, at("2027-06-01T00:00:00Z")));
+    check("no email may name a Google contact", !O.mayNameGoogle(seed, s, ID.NEW, now) && !O.mayNameGoogle(seed, s, ID.NEW, at("2027-06-01T00:00:00Z")));
     const plan = await I.planFor(seed, s, T.memberIndex(seed, s).byId.get(ID.NEW)!, now);
     check("not in the monthly email's list either, tests included", !JSON.stringify(plan.list).includes("Gus Knownmade"), plan.list.map((x) => x.name));
     await mutate((s) => void (s.network[ID.LONG] = structuredClone(s.network[ID.NEW])));
@@ -195,7 +196,7 @@ async function main() {
     check("a member with 3 emails this week gets it, and it takes no place under the 3 in 7 days", to.includes(mail(ID.NEW)) && JSON.stringify((await S()).grow.cap) === capWas);
     check("nothing more on the next looks, or after a day", (await looks(GO + 5 * MIN, GO + HOUR)) === 0 && (await run(GO + DAY)) === 0 && mails.length === sent);
     const m = mails[0];
-    check("the words", m.subject === "Merlin's privacy policy changes January 4" && ["If you connect Google, Merlin's emails to you can name people you know.", "Only you get those emails. You can turn them off in Settings.", "Read what's changing: https://post.example.com/privacy?v=1.8#changing"].every((x) => m.text.includes(x)) && m.html.includes("Read what&#39;s changing"), m.text);
+    check("the words", m.subject === "Merlin's privacy policy changes January 4" && ["Merlin will ask before its new emails name people you know.", "Merlin will also keep your browser's time zone, so emails come at the right hour.", "Read what's changing: https://post.example.com/privacy?v=1.8#changing"].every((x) => m.text.includes(x)) && m.html.includes("Read what&#39;s changing"), m.text);
     check("a notice: no stop link, no header for one, nothing to buy, invite or open but the policy", !m.headers["List-Unsubscribe"] && !/unsubscribe|stop these|upgrade|\bPro\b|invite|\$/i.test(m.text) && [...m.html.matchAll(/<a [^>]*href="([^"]+)"/g)].every((x) => x[1] === "https://post.example.com/privacy?v=1.8#changing" || x[1] === "https://post.example.com/"), [...m.html.matchAll(/href="([^"]+)"/g)].map((x) => x[1]));
     if (process.env.SHOTS) (mkdirSync(process.env.SHOTS, { recursive: true }), writeFileSync(path.join(process.env.SHOTS, "policy-notice.html"), m.html));
     const kept = JSON.stringify(await policy());
@@ -276,9 +277,11 @@ async function main() {
     let early = 0;
     for (let x = GO + HOUR; x < at("2027-01-04T05:00:00Z"); x += HOUR) early += await C.scheduledEmails(BASE, (now = x));
     const [seed, s] = [await t.loadSeed(), await t.loadState()];
-    check("its switch on, the week before: still nothing, still no Google name", early === 0 && !I.mayNameGoogle(seed, s, ID.NEW, at("2027-01-04T04:59:00Z")));
+    check("its switch on, the week before: still nothing, still no Google name", early === 0 && !O.mayNameGoogle(seed, s, ID.NEW, at("2027-01-04T04:59:00Z")));
     now = MON;
-    check("January 4, 7 AM Eastern: the first Crystal Ball goes, and a Google contact may be named", (await C.scheduledEmails(BASE, MON)) > 0 && mails.every((m) => /to target this week$/.test(m.subject)) && I.mayNameGoogle(seed, s, ID.NEW, MON), mails.map((m) => m.subject));
+    check("January 4, 7 AM Eastern: the first Crystal Ball goes, and still no Google contact may be named: nobody said yes yet", (await C.scheduledEmails(BASE, MON)) > 0 && mails.every((m) => /to target this week$/.test(m.subject)) && !O.mayNameGoogle(seed, s, ID.NEW, MON), mails.map((m) => m.subject));
+    const yes = await t.perform(TOK.NEW, { type: "settings", names: true } as never);
+    check("asked from that day, and with their yes one may be", /can name people you know/.test(yes.message) && O.mayNameGoogle(await t.loadSeed(), await t.loadState(), ID.NEW, MON), yes);
     await C.keepTz(TOK.NEW, "America/Denver", MON);
     check("the time zone is kept from then, and Settings says Mondays", (await S()).grow.tz?.[ID.NEW] === "America/Denver" && ((await t.buildView(TOK.NEW)).me as Any).radarEmail === "weekly");
     mails.length = 0;
@@ -343,7 +346,7 @@ async function main() {
     check("until it starts /privacy is version 1.7 with one line to the coming one", before.includes("Effective December 15, 2026 · Version 1.7") && before.includes("A new version starts January 4, 2027. Read what's changing.") && !/three exceptions|time zone/.test(before));
     check("once it starts it is 1.8, with the day it really started, and the line is gone", live.includes("Effective January 5, 2027 · Version 1.8") && live.includes("three exceptions") && live.includes("time zone your browser is in") && !/A new version|isn't in effect/.test(live));
     const data = [false, true].map((next) => words(React.createElement(DataFlows, { next })));
-    check("the data page changes with it", !data[0].includes("in Merlin's emails to that member alone") && !data[0].includes("Including names from your own contacts") && data[1].includes("on Merlin and in Merlin's emails to that member alone, and is never shown to another member") && data[1].includes("Including names from your own contacts, in emails sent only to you."));
+    check("the data page changes with it", !data[0].includes("in Merlin's emails to that member alone") && !data[0].includes("names from your own contacts") && data[1].includes("on Merlin and in Merlin's emails to that member alone, and is never shown to another member") && data[1].includes("With your yes, including names from your own contacts, in emails sent only to you."));
   }
 
   rmSync(dir, { recursive: true, force: true });

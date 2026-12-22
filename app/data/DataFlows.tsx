@@ -54,7 +54,7 @@ const SERVICES: Service[] = [
   {
     who: "Resend (email)",
     gets: "Each email Merlin sends: the address, the subject and the text. Sign-in links and codes, a note that a member wrote to you with the first 200 characters of their message, a lead or a team-up a fellow fractional sent you through Peers with their note, the weekly email, Crystal Ball emails, plan notices, proposals and their reminders to the person who signs, and proposal alerts to the member who sent it.",
-    next: " Including names from your own contacts, in emails sent only to you.",
+    next: " With your yes, including names from your own contacts, in emails sent only to you.",
     why: "Sending Merlin's email.",
   },
   {

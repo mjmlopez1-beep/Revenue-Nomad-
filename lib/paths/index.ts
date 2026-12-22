@@ -15,7 +15,7 @@
 import { movedBetween } from "../radar/wave1";
 import { peopleMovesEnabled } from "../people/moves";
 import { ownTitle } from "../memberName";
-import { ActionError, carriedAcross, committedVersion, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { ActionError, carriedAcross, committedVersion, isAside, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { companiesOf, selfTest } from "../google";
 import { ownSeatTest } from "../google/odds";
 import { googleConfigured } from "../google/config";
@@ -220,6 +220,7 @@ function messageWarmth(lastIso: string, nowMs: number): Warmth {
 export async function contactsReady(seed: Seed, s: State, m: Member, nowMs = Date.now()): Promise<ReturnType<typeof contactsOf>> {
   await warmCrystal(seed, s, m, nowMs).catch(() => undefined);
   const got = contactsOf(seed, s, m, nowMs);
+  if (isAside(s)) return got;
   if (lastContacts.size > 5000) lastContacts.clear();
   lastContacts.set(m.id, got.contacts);
   return got;
