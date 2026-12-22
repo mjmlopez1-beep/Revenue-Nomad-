@@ -77,7 +77,7 @@ export function NextStepSheet({ id, rec: given, onClose: close, route, onNone }:
   if (route) return <WaySheet id={id} name={rec?.name ?? null} route={route} onClose={onClose} />;
   if (answer || closed || away || (step !== null && opened.current !== null && opened.current !== step)) return null;
   if (deal && isOpen(deal.stage) && (deal.stage !== "reach" || asked)) return <FollowUpSheet f={due} rec={deal} me={c.me} onClose={onClose} />;
-  if (rec?.wayIn.route) return <WaySheet id={id} name={rec.name} route={rec.wayIn.route} onClose={onClose} />;
+  if (rec?.wayIn.route) return <WaySheet id={id} name={rec.name} route={rec.wayIn.route} way={rec.wayIn} onClose={onClose} />;
   if (rec?.wayIn.record) return <RecordSheet id={id} way={rec.wayIn} onClose={onClose} onNone={none} />;
   if (!rec && !late) return null;
   return i ? <CompanyNoteSheet i={i} radar={null} onClose={onClose} /> : null;
@@ -105,7 +105,7 @@ function RecordSheet({ id, way, onClose, onNone }: { id: string; way: DayWay; on
 }
 
 /** The note along a route: the ask to who can introduce the member, or the note to who they know or who decides. */
-function WaySheet({ id, name, route: rid, onClose }: { id: string; name: string | null; route: string; onClose: () => void }) {
+function WaySheet({ id, name, route: rid, way, onClose }: { id: string; name: string | null; route: string; /** The record's own way in, when this route is it: with no route loaded, its person still gets a note. */ way?: DayWay; onClose: () => void }) {
   const c = useApp();
   const toast = useToast();
   const { data, failed, off } = useWayIn(id);
@@ -117,13 +117,18 @@ function WaySheet({ id, name, route: rid, onClose }: { id: string; name: string 
   const i = c.byId.get(id) ?? null;
   const warm = useMemo(() => (via && k && i && !i.c.hidden ? personNote(c.me, i, null, k, null, { intro: true, recent: known?.recent ?? null, signal: null }) : null), [via, k, i, c.me, known?.recent]);
   const [plain, setPlain] = useState(false);
-  const lost = failed || off || (!!data && !route);
+  // The route didn't load (a busy minute, a dropped connection): a note straight to someone needs only their name, and the record has it.
+  const direct = way && (way.kind === "know" || way.kind === "write") ? way.nodes.find((n) => n.role === "decides") ?? null : null;
+  const missed = failed || off || (!!data && !route);
+  const toDirect = missed && !!direct && !!i && !i.c.hidden && !plain;
+  const lost = missed && !toDirect;
   useEffect(() => {
     if (!lost) return;
     toast("Your way in didn't load. Try again.", true);
     onClose();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lost]);
+  if (toDirect) return <PersonDraftSheet r={{ companyId: id, label: direct.label, named: true, sub: direct.sub ?? undefined }} onClose={onClose} onNone={() => setPlain(true)} />;
   if (!route || !last) return null;
   if (warm && k) return <DraftSheet draft={warm} to={{ name: k.name, role: k.title }} hideWarmth={!relOfWarmth(k.warmth)} intro onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
   if (!via && !plain && i && !last.locked && !last.company) return <PersonDraftSheet r={{ companyId: id, label: last.label, named: true, sub: last.sub, how: [route.chain] }} onClose={onClose} onNone={() => setPlain(true)} />;

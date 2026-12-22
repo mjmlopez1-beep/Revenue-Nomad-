@@ -262,7 +262,7 @@ for (const width of [390, 1280]) {
       check(`${plan} ${tag}: the drawer's details arrive`, /Your ways in/.test(dtext) && /Hiring history/.test(dtext) && /Who decides/.test(dtext) && (await page.locator("[data-hire-drawer] .hn2-bonerows").count()) === 0);
       check(`${plan} ${tag}: the drawer never names LinkedIn`, !/linkedin/i.test(dtext));
       const btns = await page.locator("[data-hire-drawer] .hn2-d-acts button").allInnerTexts();
-      check(`${plan} ${tag}: the drawer's buttons`, wire?.co.locked ? JSON.stringify(btns) === JSON.stringify(["Open company", "Refer a peer"]) : /^(Draft outreach|(Write to|Ask|Message) \S+)$/.test(btns[0] ?? "") && (plan !== "trial" || btns[0] === "Draft outreach") && JSON.stringify(btns.slice(1)) === JSON.stringify(["Open company", "Refer a peer"]), btns); // the first is the company's one next step, by name where the member sees it (owner audit, Dec 22, 2026)
+      check(`${plan} ${tag}: the drawer's buttons`, wire?.co.locked ? JSON.stringify(btns) === JSON.stringify(["Open company", "Refer a peer"]) : btns.length === 3 && (plan === "pro" ? /^(Write to|Ask) \S+$/ : /^Draft outreach$/).test(btns[0]) && btns[1] === "Open company" && btns[2] === "Refer a peer", btns);
       await noBanned(page, `${plan} ${tag} drawer`);
       await shot(page, `03-drawer-${plan}-${tag}`);
       if (plan === "pro" && width < 600) {

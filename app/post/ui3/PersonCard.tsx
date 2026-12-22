@@ -512,28 +512,32 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
             {(live && dealStep(deal)) || "Draft a note"}
           </button>
         )}
-        {live ? null : gmail ? (
-          <a className="m-btn m-btn-secondary m-btn-sm" href={gmail} target="_blank" rel="noopener noreferrer" data-gmail onClick={() => used()} title="Opens Gmail with their email, the subject and your note filled in. Nothing is sent until you send it.">
-            <Ic n="mail" />
-            Open in Gmail
-          </a>
-        ) : note ? (
+        {!live && (
           <>
-            <span className="pc-noemail" data-noemail>
-              <Ic n="mail" />
-              {noEmailWords(first)}
-            </span>
-            {/* No email: find them on LinkedIn with the note copied (owner audit 2026-12-03). Adding their email is the email line's "Add it". */}
-            {text && card.named && (
-              <FindOnLinkedIn
-                find={{ name: card.label, company: i && !i.c.hidden ? i.c.name : null, note: text.body, profile: card.linkedin.k === "value" || card.linkedin.k === "yours" ? card.linkedin.v : null }}
-                first={first}
-                btn="m-btn m-btn-secondary m-btn-sm"
-                onUsed={() => used("Note copied.")}
-              />
-            )}
+            {gmail ? (
+              <a className="m-btn m-btn-secondary m-btn-sm" href={gmail} target="_blank" rel="noopener noreferrer" data-gmail onClick={() => used()} title="Opens Gmail with their email, the subject and your note filled in. Nothing is sent until you send it.">
+                <Ic n="mail" />
+                Open in Gmail
+              </a>
+            ) : note ? (
+              <>
+                <span className="pc-noemail" data-noemail>
+                  <Ic n="mail" />
+                  {noEmailWords(first)}
+                </span>
+                {/* No email: find them on LinkedIn with the note copied (owner audit 2026-12-03). Adding their email is the email line's "Add it". */}
+                {text && card.named && (
+                  <FindOnLinkedIn
+                    find={{ name: card.label, company: i && !i.c.hidden ? i.c.name : null, note: text.body, profile: card.linkedin.k === "value" || card.linkedin.k === "yours" ? card.linkedin.v : null }}
+                    first={first}
+                    btn="m-btn m-btn-secondary m-btn-sm"
+                    onUsed={() => used("Note copied.")}
+                  />
+                )}
+              </>
+            ) : null}
           </>
-        ) : null}
+        )}
         {note && text && !live && (
           <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => void copyNote()}>
             <Ic n="copy" />
