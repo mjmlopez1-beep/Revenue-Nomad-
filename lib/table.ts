@@ -3339,7 +3339,7 @@ function viewGraph(seed: Seed, s: State): Graph {
  * The top-level parts of the state the graph reads (graphSteps, and what it calls), with a margin: scripts/test-viewparts.mts
  * checks that a graph built on its state reads nothing else.
  */
-const GRAPH_READS = new Set(["companies", "contacts", "engagements", "leaders", "members", "ownEmails", "seatClaims", "starterPeople", "starterSeats", "values", "names", "firmReview", "flags", "notMine", "profiles", "closures", "seed"]);
+const GRAPH_READS = new Set(["companies", "contacts", "engagements", "leaders", "members", "ownEmails", "seatClaims", "starterPeople", "starterSeats", "values", "names", "firmReview", "flags", "notMine", "profiles", "closures", "seed", "scan"]);
 /** Parts a change may touch and keep the graph: credits, unlocks, confirmations, follows and the rest no graph reads. */
 let graphBlind: Set<string> | null = null;
 const graphBlindSet = () =>

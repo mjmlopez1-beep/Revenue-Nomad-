@@ -63,11 +63,20 @@ const seed = {
   ]).flat(),
   contacts: Array.from({ length: N }, (_, i) => ({ id: `p_p${i}`, companyId: `c_p${i}`, fields: { name: `Gil Deciderqp${i}`, title: "CEO", relationship: "Decision maker", email: `gil@partsco${i}.example` } })).filter((_, i) => i % 3 === 0),
 };
+// One person held two seats (public profiles name them), and their own firm's site gives their email: a record of theirs at each company.
+for (const id of ["e_p22", "e_p26"]) {
+  const e = seed.engagements.find((x) => x.id === id) as unknown as { fields: Record<string, string>; holderFrom?: string; holderKey?: string };
+  e.fields.operator = "Two Seatsqp";
+  e.holderFrom = "public profile";
+  e.holderKey = "HK-TWO-SEATS";
+}
+Object.assign(seed, { ownSites: { "HK-TWO-SEATS": { site: "twoseats.example", how: "known site" } } });
 writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(seed));
 writeFileSync(
   path.join(dir, "intel.json"),
   JSON.stringify({
     ledger: [], values: {}, unlocks: {},
+    ownEmails: { "HK-TWO-SEATS": { email: "two@twoseats.example", at: ago(2), how: "contact page", page: "https://twoseats.example/contact" } },
     seen: Object.fromEntries(members.map((m) => [m.id, ago(1)])),
     profiles: Object.fromEntries(members.map((m, i) => [m.id, { onboarded: true, function: FNS[i % 4] }])),
     billing: {
@@ -91,6 +100,7 @@ Object.assign(process.env, {
   RN_PUBLIC_URL: BASE,
   RN_ID_SECRET: "viewparts-test-id-secret",
   RN_LOGO_LOOKUP: "off",
+  RN_OWNSITES: "1",
   RN_SCAN_TEST: "1",
   RN_DIGEST: "0",
   RN_SLOW: "off",
@@ -524,6 +534,19 @@ async function main() {
     await f();
     await parity(`after ${name}`);
   }
+  // The finder ran at one of a person's two companies: an admin's kept records show it at both, as their table built whole does.
+  const twoAt = async (co: string, asMember = false) =>
+    (await t.buildView(TOK.adm, { asMember })).companies.find((c) => c.id === pub(co))!.engagements.flatMap((e) => e.people).some((p) => p.cells.email?.s === "value");
+  check("an admin sees neither record's email before the finder ran", !(await twoAt("c_p22")) && !(await twoAt("c_p26")));
+  await lay("finds", { m_adm: { p_own_e_p22: { at: when, email: "two@twoseats.example" } } });
+  check("and at both companies once it ran at one", (await twoAt("c_p22")) && (await twoAt("c_p26")));
+  await parity("after an email found at one of a person's two companies", Object.values(TOK).filter((x) => x !== TOK.adm));
+  const [kept, whole] = await pair(TOK.adm);
+  check("and the admin's own table is the one built whole", JSON.stringify(kept) === JSON.stringify(whole));
+  // Seeing it as a member, the kept table is the stricter of the two: a locked company never shows an email found elsewhere.
+  check("seen as a member, the locked company shows no email", (await t.buildView(TOK.adm, { asMember: true })).companies.find((c) => c.id === pub("c_p26"))!.hidden && !(await twoAt("c_p26", true)));
+  await mutate((s) => void (s.finds = {}));
+  await parity("with the finds taken back");
   check("and none of them had a shared part built whole again", t.sharedViewStats().builds === s0.builds && t.openViewStats().builds === o0.builds, [s0, t.sharedViewStats(), o0, t.openViewStats()]);
 }
 
@@ -617,8 +640,8 @@ async function main() {
 
   // The parts of the state a save may change without the shared records being built again. Building Nobody's table
   // reads these of them, each only by the viewer's own id (Nobody has nothing there). A new name here means a new
-  // read of a passed-over part: look at it before adding it to the list. "grow": Day 1 counts the member's own invites (lib/day1.ts listInvites, 2026-12-19). "integrations": step 4 reads the member's own Slack (lib/table.ts startedOf, Dec 21, 2026).
-  const byOwnId = new Set(["aiUsage", "benchRates", "billing", "clayFound", "integrations", "connector", "conversations", "documents", "evidence", "fixes", "follows", "grow", "held", "inviteJoins", "ledger", "moves", "network", "paths", "peers", "personDrafts", "pipeline", "proposals", "seatInvites", "unlocks", "voice"]);
+  // read of a passed-over part: look at it before adding it to the list. "grow": Day 1 counts the member's own invites (lib/day1.ts listInvites, 2026-12-19). "integrations": step 4 reads the member's own Slack (lib/table.ts startedOf, Dec 21, 2026). "finds": an email the member's own finder found (cellOf).
+  const byOwnId = new Set(["aiUsage", "benchRates", "billing", "clayFound", "integrations", "connector", "conversations", "documents", "evidence", "finds", "fixes", "follows", "grow", "held", "inviteJoins", "ledger", "moves", "network", "paths", "peers", "personDrafts", "pipeline", "proposals", "seatInvites", "unlocks", "voice"]);
   {
     const quiet = new Set(t.quietParts());
     const { passes: ps, tables } = await t.quietReads();
