@@ -16,6 +16,8 @@
  *  3. Bursts of the table (the full table, its first screen, Workflows, the pipeline), the activity and logos.
  *  4. The server's memory (the resident size of its processes) stays under RSS_MAX_MB, it never crashed, and it
  *     still answers.
+ *     The same bursts over again, once everything kept is full: what it holds after a full collection grows no more than
+ *     GROWN_MAX_MB over the first time.
  *  5. In process: a logo look-up at sites that never answer holds at most FETCH_AT_ONCE connections, gives up within
  *     LOOKUP_MS, and is not asked again (a passing miss is kept); the page's guard (app/ui/netGuard.ts): one read of
  *     an address at a time, given up after 30 seconds, at most 3 retries with a doubling wait, a tap asks at once.
@@ -35,8 +37,15 @@ const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..")
 const PORT = Number(process.env.BURST_PORT ?? 5471);
 const BASE = `http://127.0.0.1:${PORT}`;
 const HEAP_CAP_MB = 640;
-const RSS_MAX_MB = 900;
+/**
+ * 960, was 900 (2026-12-22). The released version itself measures 864 to 920 here and on GitHub, so 900 failed at
+ * random. Up to 640 of it is the heap, capped, and about 350 is outside it (the engine's code, buffers, threads).
+ * A leak is caught by GROWN_MAX_MB below, not by this.
+ */
+const RSS_MAX_MB = 960;
 const SLOW_MS = 3000;
+/** Growth is what a leak looks like: what the server holds after the same bursts a second time against the first. */
+const GROWN_MAX_MB = 30;
 
 let passed = 0;
 let failed = 0;
@@ -265,6 +274,36 @@ const seedFile = path.join(dir, "seed.json");
 writeFileSync(seedFile, JSON.stringify({ builtAt: new Date(Date.now() - 30 * 86_400_000).toISOString(), members, companies, engagements, contacts }));
 
 /* ---------- the server, its heap capped ---------- */
+// The server's heap, from inside it: its size each second, and on SIGUSR2 what it holds after a full collection. Only ever asked
+// between the parts, so no read is answered by a server that was collected for it.
+const heapHook = path.join(dir, "heap.cjs");
+const heapNow = path.join(dir, "heap-now");
+const heapHeld = path.join(dir, "heap-held");
+writeFileSync(
+  heapHook,
+  `const fs=require("fs"),v8=require("v8"),vm=require("vm");const mb=()=>Math.round(process.memoryUsage().heapUsed/1048576);
+setInterval(()=>{try{fs.appendFileSync(${JSON.stringify(heapNow)},process.pid+" "+mb()+"\\n")}catch{}},1000).unref();
+process.on("SIGUSR2",()=>{v8.setFlagsFromString("--expose-gc");const gc=vm.runInNewContext("gc");gc();setTimeout(()=>{gc();fs.writeFileSync(${JSON.stringify(heapHeld)},String(mb()))},200)});
+`,
+);
+/** What the server holds after a full collection, in MB (0: it is gone). */
+async function heldMb(): Promise<number> {
+  rmSync(heapHeld, { force: true });
+  if (exited !== null || !server.kill("SIGUSR2")) return 0;
+  for (let i = 0; i < 300 && exited === null; i++) {
+    await sleep(100);
+    if (existsSync(heapHeld)) return Number(readFileSync(heapHeld, "utf8")) || 0;
+  }
+  return 0;
+}
+/** The most its heap has been since the last time this was asked. */
+let heapRead = 0;
+function peakHeapMb(): number {
+  const all = existsSync(heapNow) ? readFileSync(heapNow, "utf8").trim().split("\n").filter((l) => l.startsWith(`${server.pid} `)).map((l) => Number(l.split(" ")[1])) : [];
+  const since = all.slice(heapRead);
+  heapRead = all.length;
+  return Math.max(0, ...since);
+}
 const env: Record<string, string> = {};
 for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(RN_|STRIPE_|GOOGLE_|CLAY_|RESEND_|ANTHROPIC_|NODE_OPTIONS)/.test(k)) env[k] = v;
 Object.assign(env, {
@@ -281,7 +320,7 @@ Object.assign(env, {
   RN_UI3: "on",
   RN_WORKFLOWS: "on",
   NODE_ENV: "production",
-  NODE_OPTIONS: `--max-old-space-size=${HEAP_CAP_MB}`,
+  NODE_OPTIONS: `--max-old-space-size=${HEAP_CAP_MB} --require ${heapHook}`,
   ...(process.env.BURST_LOG === "1" ? { RN_SLOW_SECTION_MS: "200", RN_SLOW_PAUSE_MS: "200" } : {}),
 });
 let serverLog = "";
@@ -400,6 +439,8 @@ console.log(`  Home's download, compressed: ${(homeWire / 1024).toFixed(0)} KB`)
 check("Home's download, compressed, is under 1.5 MB", homeWire < 1.5 * 1024 * 1024, Math.round(homeWire / 1024));
 check("Warm paths found ways in through the member's file", !!wayId);
 
+const heldBefore = await heldMb();
+
 /* ---------- 2. 30 at once of each /api/paths read, while another member keeps changing the state ---------- */
 console.log("\n2. 30 at once of each ways-in read, while another member writes");
 let churn = true;
@@ -467,14 +508,25 @@ for (const [name, p, n] of bursts) {
 }
 churn = false;
 await churner;
+// Everything kept is full now: the same again, writes between, must leave no more behind.
+const heldAfter = await heldMb();
+const again: number[] = [];
+for (const [i, p] of [...reads, ...bursts.map((b) => b[1])].entries()) {
+  await post("/api/table", { action: { type: "follow", companyId: pubIds[i], on: i % 2 === 0 } }, OTHER);
+  await sleep(5200);
+  for (const g of await Promise.all(Array.from({ length: 20 }, () => get(p, ME, { enc: true })))) if (g.status !== 200) again.push(g.status);
+}
+const heldAgain = await heldMb();
+check("the same bursts a second time: every one 200", !again.length, again.slice(0, 5));
 check("the other member's writes went on meanwhile (each one saved)", writes >= 10 && writeFails === 0, { writes, writeFails });
 
 /* ---------- 4. memory ---------- */
 clearInterval(sampler);
 peakRss = Math.max(peakRss, treeRssMb(server.pid!));
-console.log(`\n4. The server's memory: peak resident size ${peakRss} MB (heap capped at ${HEAP_CAP_MB} MB)`);
+console.log(`\n4. The server's memory: peak resident size ${peakRss} MB, peak heap ${peakHeapMb()} MB of ${HEAP_CAP_MB}; held after a full collection ${heldBefore} MB before the bursts, ${heldAfter} MB after them, ${heldAgain} MB after them a second time`);
 check(`the server never ran out of heap (capped at ${HEAP_CAP_MB} MB) and is still up`, exited === null && !/heap out of memory|Allocation failed/i.test(serverLog) && (await fetch(`${BASE}/api/health`).then((r) => r.ok, () => false)), serverLog.slice(-800));
 check(`the server's resident size stayed under ${RSS_MAX_MB} MB`, peakRss > 0 && peakRss < RSS_MAX_MB, peakRss);
+check(`the same bursts a second time leave no more than ${GROWN_MAX_MB} MB held that the first did not`, heldAfter > 0 && heldAgain > 0 && heldAgain - heldAfter <= GROWN_MAX_MB, { heldBefore, heldAfter, heldAgain });
 
 stop();
 // BURST_LOG=1: the server's own lines (its slow sections and loop pauses, lib/slow.ts) after the run, to see where the time went.
