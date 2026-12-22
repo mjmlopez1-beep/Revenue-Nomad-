@@ -488,7 +488,9 @@ async function personaFree(r, device) {
   // Phase 3: the minute onboarding ends, Home leads with one company and one next tap (app/post/ui3/HomeMoves.tsx FirstMove).
   const firstMove = (await p.locator(".h-first").first().innerText({ timeout: 5000 }).catch(() => "")).replace(/\s+/g, " ").trim();
   const ranged = (radar?.rows ?? []).length;
-  if (!firstMove) r.promise("Home doesn't lead with a first move after onboarding");
+  // With no move there is no card (owner, Dec 21, 2026): a broken promise only while Crystal Ball lists companies.
+  if (!firstMove && ranged > 0) r.promise("Home doesn't lead with a first move after onboarding", { crystalRows: ranged });
+  else if (!firstMove) r.step("No move today, so Home draws no best-move card");
   else if (/No company fits/.test(firstMove) && ranged > 0) r.promise(`Home says no company fits while Crystal Ball lists ${ranged}`, firstMove);
   else r.step(`Home leads with a first move: "${firstMove.slice(0, 160)}"`);
   // Find a target company and open it (the trial opens it in full, free).

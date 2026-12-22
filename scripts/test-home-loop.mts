@@ -164,7 +164,7 @@ async function inProcess() {
   const kinds = l0.follow.map((f) => f.kind);
   check("late first, the most days first, then the reply waiting, then today, then the rest", same(l0.follow.map((f) => f.late).filter(Boolean), [18, 5, 4]) && kinds.indexOf("replied") === 3 && l0.follow[4]?.why === "Due today" && kinds.at(-1) === "intro", l0.follow.map((f) => [f.kind, f.title, f.why]));
   check("the headline counts the whole list", D.followHead(l0.follow) === `${l0.follow.length} things need you, most overdue first.` && l0.follow.length === 7, D.followHead(l0.follow));
-  check("the late rows are Pipeline's late deals, one test for late", same(l0.follow.filter((f) => f.late).map((f) => f.entry).sort(), M.lateDeals((await PA.pipelineViewFor(TOK.LONG))!.entries, l0.day).map((r) => r.id).sort()));
+  check("the late rows are Pipeline's late deals, one test for late", same(l0.follow.filter((f) => f.late).map((f) => f.entry).sort(), M.lateShown((await PA.pipelineViewFor(TOK.LONG))!.entries, l0.day).map((r) => r.id).sort()));
   check("a reply waits with the way to answer it", l0.follow.some((f) => f.title === "Rhea Stone at Quarry Analytics replied" && f.why === "Replied yesterday" && f.button === "Reply to Rhea"));
   check("an intro ask nobody answered shows after 3 business days, on its deal or alone, once", l0.follow.filter((f) => f.kind === "intro").length === 2 && !l0.follow.some((f) => /Cal Reed/.test(f.title)), l0.follow.filter((f) => f.kind === "intro").map((f) => f.title));
   check("with no calendar Merlin asks whether they met, only where the next step was the meeting", l0.follow.filter((f) => f.kind === "meet").map((f) => f.title).join() === "Did you meet Ken Oduya at Pinecrest Labs?", l0.follow.filter((f) => f.kind === "meet"));
@@ -197,7 +197,7 @@ async function inProcess() {
   check("a follow-up sent: the row leaves and the next moves up", !l2.follow.some((f) => f.entry === top.entry) && l2.follow[0].key === l1.follow[1].key && l2.follow.length === l1.follow.length - 1, l2.follow.map((f) => f.key));
   await act("LONG", { type: "pipeline.hideLate", ids: [l2.follow[0].entry!] });
   const l3 = await day("LONG");
-  check("Hide on a deal: gone here and from Pipeline's late count", l3.follow.length === l2.follow.length - 1 && M.lateDeals((await PA.pipelineViewFor(TOK.LONG))!.entries, l3.day).length === l3.follow.filter((f) => f.late).length);
+  check("Hide on a deal: gone here; the deal is still late on Pipeline", l3.follow.length === l2.follow.length - 1 && M.lateShown((await PA.pipelineViewFor(TOK.LONG))!.entries, l3.day).length === l3.follow.filter((f) => f.late).length);
   const lone = l3.follow.find((f) => f.hide === "row")!;
   await act("LONG", { type: "pipeline.hideRow", key: lone.key });
   const l4 = await day("LONG");

@@ -150,6 +150,8 @@ import { UI3_LABEL } from "./ui3/navGroups";
 import { ui3WorkKey } from "./ui3/work/pages";
 import { templateOf } from "./ui3/templates";
 import { ComingSoon } from "./ComingSoon";
+import { takeNavList } from "./navList";
+import { MARKET_PARAM, MARKET_WHY_PARAM } from "./ui3/marketPick";
 import type { SoonKey } from "@/lib/soon";
 const Ui3Frame = nextDynamic(() => retryImport(() => import("./ui3/Frame")).then((m) => m.Ui3Frame), { ssr: false });
 const JourneyInvite = nextDynamic(() => import("./ui3/JourneyInvite").then((m) => m.JourneyInvite), { ssr: false });
@@ -247,7 +249,7 @@ function previousVisit(): string | null {
  * `over`: opened from Home or Crystal Ball, the record opens over that page (in Crystal Ball's context), not over the table and its saved view.
  */
 /** `searched`: opened from the top bar's search, which is on every page. The record is not under the page the member happened to be on (ui3/current.ts). */
-type DrawerState = { id: string; rowKey: string; focus: string | null; returnTo?: Page; over?: "radar" | "today"; searched?: boolean };
+type DrawerState = { id: string; rowKey: string; focus: string | null; returnTo?: Page; over?: "radar" | "today"; searched?: boolean; /** The list the page that opened it showed, in its order (navList.ts): J, K and "N of M" step through it. */ list?: string[] };
 type EditorState = { el: HTMLElement; t: FactRef; initial?: string };
 // [google network] "network": Your network (app/post/network), only with RN_GOOGLE=1.
 // "today": Today (Today.tsx), the home for / with no place in the address. It sits level with the table (no history entry above it).
@@ -389,6 +391,9 @@ function placeUrl(me: Me, x: { t: RecordType; v: Tab; s: SortKey | null; f: Filt
   if (x.p === "table" && x.t === "companies" && typeof window !== "undefined") {
     const k = colsOf(window.location.search);
     if (k) q.set(COLS_PARAM, k.join(","));
+    // Your market's set on Companies (ui3/marketPick.ts ?mk= and ?mw=), while Companies stays on screen.
+    const cur = new URLSearchParams(window.location.search);
+    if (!x.c && cur.get(MARKET_PARAM)) for (const key of [MARKET_PARAM, MARKET_WHY_PARAM]) if (cur.get(key)) q.set(key, cur.get(key)!);
   }
   // The columns read as written (cols=heldBy,seat); every other key is encoded as before.
   const s = q.toString().replace(/(^|&)cols=[^&]*/, (m) => m.replace(/%2C/g, ","));
@@ -1111,7 +1116,13 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     return [...todayIds].map((id) => by.get(id)).filter((r): r is Row => !!r);
   }, [todayIds, infos]);
   /** The rows the open record steps through (J and K, "1 of 7"): Crystal Ball's list or Home's when it was opened from there, else the table's. */
-  const navRows = drawer?.returnTo === "radar" ? radarList : drawer?.over === "today" && todayList.some((r) => r.i.c.id === drawer.id) ? todayList : sorted;
+  // Opened from a list of its own (Your market's drill-down, its Companies list: navList.ts): that list, in its order.
+  const ownList = useMemo(() => {
+    if (!drawer?.list) return null;
+    const by = new Map(rowsFor("companies", infos).map((r) => [r.i.c.id, r]));
+    return drawer.list.map((id) => by.get(id)).filter((r): r is Row => !!r);
+  }, [drawer?.list, infos]);
+  const navRows = ownList && ownList.some((r) => r.i.c.id === drawer?.id) ? ownList : drawer?.returnTo === "radar" ? radarList : drawer?.over === "today" && todayList.some((r) => r.i.c.id === drawer.id) ? todayList : sorted;
   const [trialSeen, setTrialSeen] = useState(false);
   const [trialStartSeen, setTrialStartSeen] = useState(false);
   // The one-time Pro welcome on Home, closed here, and the way back from checkout (?paid=1): say thanks once, and load the plan the payment just made.
@@ -1262,7 +1273,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     // Opened from a page (the review queue, Your seats): closing the record goes back to it.
     // From Home or Crystal Ball (or a record opened over one of them): the record opens over that page, in Crystal Ball's context.
     const over = page === "radar" || page === "today" ? page : page === "table" ? drawer?.over : undefined;
-    setDrawer({ id, rowKey: row?.key ?? id, focus: focus ?? null, returnTo: page !== "table" ? page : drawer?.returnTo, ...(over ? { over } : {}), ...(fromSearch || (page === "table" && drawer?.searched) ? { searched: true } : {}) });
+    const list = takeNavList(id);
+    setDrawer({ id, rowKey: row?.key ?? id, focus: focus ?? null, returnTo: page !== "table" ? page : drawer?.returnTo, ...(over ? { over } : {}), ...(fromSearch || (page === "table" && drawer?.searched) ? { searched: true } : {}), ...(list ? { list } : {}) });
     setPage("table");
   });
   /** Close the record, back to the page it was opened from, if any. */
@@ -1343,7 +1355,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const openRow = useStable((r: Row) => {
     setEditor(null);
     // J and K keep the page the record came from.
-    setDrawer((d) => ({ id: r.i.c.id, rowKey: r.key, focus: r.p ? r.p.id : r.e ? r.e.id : null, returnTo: d?.returnTo }));
+    setDrawer((d) => ({ id: r.i.c.id, rowKey: r.key, focus: r.p ? r.p.id : r.e ? r.e.id : null, returnTo: d?.returnTo, ...(d?.list ? { list: d.list } : {}) }));
   });
   /** A record stepped to with J/K: its row scrolls into view once the list has drawn it. */
   const scrollToRow = useRef<string | null>(null);

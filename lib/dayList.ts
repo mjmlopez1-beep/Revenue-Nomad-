@@ -260,7 +260,8 @@ export function followOf(pipe: PipelineView, raw: ReadonlyMap<string, PipelineEn
     const base = { entry: r.id, co: coOf(r), hide: "deal" as const, key: `deal:${r.id}` };
     const n = nextOf(r, today);
     const paper = papers.get(r.id);
-    const late = isLate(r, today) ? n.late : 0;
+    // Hidden here (Hide) it is still late on Pipeline, and still counts there: only this list leaves it out.
+    const late = isLate(r, today) && !r.lateOff ? n.late : 0;
     const who = r.to.name ? first(r.to.name) : null;
     // Their signature is in and the member's is not: it waits on the member alone.
     if (paper?.kind === "countersign" && !x.off.has(`paper:${r.id}|${paper.kind}|${paper.at}`)) {

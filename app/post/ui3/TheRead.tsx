@@ -82,25 +82,3 @@ export function NeedTip({ tip, children }: { tip: string | null; children: React
     </span>
   );
 }
-
-/** Behind Home's recommendation: the same four lines as the company page's read, closed until the member opens them. */
-export function ReadPeek({ read }: { read: Read }) {
-  return (
-    <div data-read-peek={read.strategy.key}>
-      <HowThis label="See the read">
-        <ul className="rd-rows rd-peek">
-          {read.lines.map((l) => (
-            <li key={l.label}>
-              <b>{l.label}</b>
-              <span>{l.text}</span>
-              <small>
-                <i className={`rd-conf ${CONF_CLS[l.confidence] ?? "none"}`}>{l.confidence}</i>
-                {l.source ? ` · ${l.source}` : ""}
-              </small>
-            </li>
-          ))}
-        </ul>
-      </HowThis>
-    </div>
-  );
-}

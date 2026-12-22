@@ -10,10 +10,8 @@
  *           (lib/dayList.ts). The path until it is walked, plan cards, firsts and your map wait under it.
  */
 import { greetingAt, localHour } from "@/lib/localDay";
-import { lateDeals, memberToday } from "../pipeline/model";
+import { lateDeals, lateShown, memberToday } from "../pipeline/model";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { buildMove } from "@/lib/moves";
-import { oppOfMove } from "./oppView";
 import { DealMoves, Firsts, FreeToday, LateMoves, useDealMoves } from "./HomeMoves";
 import { HomeLoop } from "./HomeLoop";
 import { FEATURE_NAME } from "@/lib/radar/types";
@@ -40,7 +38,7 @@ import { crystalFresh, sinceWords } from "../todayModel";
 import { Picks, type HomePick } from "./Picks";
 import { homePlan } from "./homePlan";
 import { stepOf } from "../journey";
-import { marketFunnel } from "./marketData";
+import { useMarket } from "./marketData";
 import { networkPayoff } from "@/lib/marketFunnel";
 import type { CoInfo } from "../model";
 import { InviteJoins } from "../HomePeers";
@@ -98,38 +96,44 @@ export function oppTitle(row: Pick<RadarRow, "kinds">, fn: string | null, lead?:
 
 export function Ui3Home() {
   const c = useApp();
-  const hp = c.legacy.homeProps;
   const me = c.me;
   useUi3Head([], "Home");
+  const warm = useWarmShared().data;
+  // Day 1's "before" (the Day 1 done card), once, as the path starts: the warm count is this page's.
+  const startSent = useRef(false);
+  useEffect(() => {
+    // After the whole table is in: a write while it is on its way makes the page ask for it again (app/ui/netGuard.ts).
+    if (startSent.current || c.waiting || me.day1?.start || me.plan?.afterTrial || !c.start.journey.next || !warm) return;
+    startSent.current = true;
+    // Straight to the server, never through act: a mark nobody sees on this page must not load the table again (PERF-2).
+    void post({ action: { type: "journeyMark", what: "start", warm: warmTotal(warm) } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!warm, !!me.day1?.start, c.waiting]);
+
+  // The path leads until its next step is the pipeline (homePlan.ts); the daily loop from there on.
+  return homePlan({ next: c.start.journey.next?.key ?? null, picks: 0, afterTrial: !!me.plan?.afterTrial }).early ? <EarlyHome /> : <LoopHome />;
+}
+
+/** Home while the path's next step comes before the pipeline step (homePlan.ts): the picks and the path first. */
+function EarlyHome() {
+  const c = useApp();
+  const hp = c.legacy.homeProps;
+  const me = c.me;
   const data = hp.data;
   const pipe = usePipeline(true).view;
-  // What Merlin got the member this year, real events only (lib/results.ts): no line while everything is zero.
-  const results = useMemo(() => (pipe ? resultsLine(resultsOf(pipe.entries.map(resultsRec))) : null), [pipe]);
-  const warm = useWarmShared().data;
   const fn = me.function ?? null;
   const hello = useMemo(() => greetingAt(localHour()), []);
   const today = useMemo(() => new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }), []);
-  // The trial card's count is the nav's badge: Crystal Ball's companies new this week, and what it holds from before (crystalFresh).
-  const { fresh: newN, held: heldN } = crystalFresh(data);
-  const nfn = fn && fn !== "Other" && fn !== "Executive" ? fn : null;
-  const since = useSinceStrip(hp, nfn, { href: c.hrefOf("notifications"), go: () => c.openPage("notifications") });
-
-  /* Home's first screens (owner, Dec 21, 2026, homePlan.ts): the picks and the path first while the path's next step comes
-     before the pipeline step; the daily loop from that step on. */
   const jNext = c.start.journey.next?.key ?? null;
-  const freePlan = me.crystal === "one" || me.crystal === "used";
-  const wire = data?.moves ?? null;
+  // Today's moves, in the server's order (marketData.ts useTodayMoves), and the companies that fit for the network step's payoff.
+  const { funnel, moves } = useMarket();
+  const { open, wire, freePlan } = moves;
   // Merlin's first three as lib/firstThree.ts ranked them for Today's moves (the wire's order), the ones Merlin would not
   // skip; Free: its one. Never padded.
   const picks: HomePick[] = useMemo(() => {
     const rowOf = (id: string) => (data?.rows ?? []).find((r) => r.id === id);
-    return (wire?.list ?? [])
-      .flatMap((w) => {
-        const i = c.byId.get(w.id);
-        if (!i || (freePlan && w.id !== wire?.free)) return [];
-        const m = buildMove(i.c, w.row, w.know, me);
-        return oppOfMove(i, rowOf(w.id) ?? w.row, m, me).skip ? [] : [{ w, i, m }];
-      })
+    return open
+      .filter((x) => !freePlan || x.w.id === wire?.free)
       .slice(0, freePlan ? 1 : 3)
       .map(({ w, i, m }) => {
         const row = rowOf(w.id) ?? w.row;
@@ -147,64 +151,63 @@ export function Ui3Home() {
           shown: shownName,
         };
       });
-  }, [wire, data, c.byId, me, fn, freePlan]);
+  }, [open, wire, data, fn, freePlan, me.proof]);
   const plan = homePlan({ next: jNext, picks: picks.length, afterTrial: !!me.plan?.afterTrial });
   const savedIds = useMemo(() => new Set((pipe?.entries ?? []).map((e) => e.company)), [pipe]);
-  // The network step's payoff counts the companies that fit (lib/marketFunnel.ts targetFits), only while that step can show.
-  const fitN = useMemo(() => (plan.early ? marketFunnel(c.infos, me, new Set(), []).target.length : 0), [plan.early, c.infos, me]);
-
-  // Day 1's "before" (the Day 1 done card), once, as the path starts: the warm count is this page's.
-  const startSent = useRef(false);
-  useEffect(() => {
-    // After the whole table is in: a write while it is on its way makes the page ask for it again (app/ui/netGuard.ts).
-    if (startSent.current || c.waiting || me.day1?.start || me.plan?.afterTrial || !c.start.journey.next || !warm) return;
-    startSent.current = true;
-    // Straight to the server, never through act: a mark nobody sees on this page must not load the table again (PERF-2).
-    void post({ action: { type: "journeyMark", what: "start", warm: warmTotal(warm) } });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [!!warm, !!me.day1?.start, c.waiting]);
-
-  // While the path leads, what is late or moved on a deal still shows first.
+  // What is late or moved on a deal still shows first. The count is every late deal, as Pipeline's cards say; a hidden one leaves the rows.
   const localToday = memberToday();
-  const late = pipe ? lateDeals(pipe.entries, localToday) : [];
-  const lateIds = new Set(late.map((r) => r.id));
+  const lateAll = pipe ? lateDeals(pipe.entries, localToday) : [];
+  const late = pipe ? lateShown(pipe.entries, localToday) : [];
+  const lateIds = new Set(lateAll.map((r) => r.id));
   const deals = useDealMoves(pipe).filter((d) => !lateIds.has(d.id));
 
-  if (plan.early)
-    return (
-      <PageShell template="summary">
-        <div className="u3-wrap" data-home-early={jNext ?? ""}>
-          <SummaryBand art="titleHome" eyebrow={planKind(me) === "free" ? `${today} · Free plan` : today} ec="muted" title={`${hello}, ${firstName(me.name)}.`} lede={picks.length && plan.picksOn ? (picks.length === 1 ? "Your top company today is below." : `Your ${numWord(picks.length).toLowerCase()} best companies today are below.`) : "Your path to your next client is below."} terrace={{ lit: false, arches: 3 }} />
-          <LateMoves late={late} today={localToday} pipe={pipe} />
-          <InviteJoins />
-          {/* A prospect who read a shared case, or a deal that moved: real events show on the first screen too. */}
-          <DealMoves moves={deals} pipe={pipe} />
-          <CaseOpens />
-          {/* The trial's end is a limit at the moment it applies: said on the first screen too. */}
-          <TrialSummaryCard plan={me.plan} />
-          {hp.trialEnded ? <TrialEnded onSeePro={hp.onSeePro} onSeen={hp.onTrialSeen} /> : null}
-          {plan.picksOn ? <Picks picks={picks} saved={savedIds} netAsk={plan.netOnPick} free={freePlan} /> : null}
-          <JourneyPanel why={{ network: networkPayoff(fitN) }} mode={plan.pathMode} />
-          {/* Your map opens once the network step is done (it was on the list below until then). */}
-          {plan.mapOn ? <GrowTile /> : null}
-          {plan.shut.length ? (
-          <section className="fp-shut" aria-labelledby="fp-shut-h" data-home-shut>
-            <h3 id="fp-shut-h">More of Home opens as you go</h3>
-            <ul>
-              {plan.shut.map((x) => (
-                <li key={x.what}>
-                  <Ic n="lock" />
-                  {x.what}
-                  <span>{stepOf(c.start.journey, x.after) ? `After step ${stepOf(c.start.journey, x.after)!.n}` : "Soon"}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-          ) : null}
-        </div>
-      </PageShell>
-    );
+  return (
+    <PageShell template="summary">
+      <div className="u3-wrap" data-home-early={jNext ?? ""}>
+        <SummaryBand art="titleHome" eyebrow={planKind(me) === "free" ? `${today} · Free plan` : today} ec="muted" title={`${hello}, ${firstName(me.name)}.`} lede={picks.length && plan.picksOn ? (picks.length === 1 ? "Your top company today is below." : `Your ${numWord(picks.length).toLowerCase()} best companies today are below.`) : "Your path to your next client is below."} terrace={{ lit: false, arches: 3 }} />
+        <LateMoves late={late} total={lateAll.length} today={localToday} pipe={pipe} />
+        <InviteJoins />
+        {/* A prospect who read a shared case, or a deal that moved: real events show on the first screen too. */}
+        <DealMoves moves={deals} pipe={pipe} />
+        <CaseOpens />
+        {/* The trial's end is a limit at the moment it applies: said on the first screen too. */}
+        <TrialSummaryCard plan={me.plan} />
+        {hp.trialEnded ? <TrialEnded onSeePro={hp.onSeePro} onSeen={hp.onTrialSeen} /> : null}
+        {plan.picksOn ? <Picks picks={picks} saved={savedIds} netAsk={plan.netOnPick} free={freePlan} /> : null}
+        <JourneyPanel why={{ network: networkPayoff(funnel?.target.length ?? 0) }} mode={plan.pathMode} />
+        {/* Your map opens once the network step is done (it was on the list below until then). */}
+        {plan.mapOn ? <GrowTile /> : null}
+        {plan.shut.length ? (
+        <section className="fp-shut" aria-labelledby="fp-shut-h" data-home-shut>
+          <h3 id="fp-shut-h">More of Home opens as you go</h3>
+          <ul>
+            {plan.shut.map((x) => (
+              <li key={x.what}>
+                <Ic n="lock" />
+                {x.what}
+                <span>{stepOf(c.start.journey, x.after) ? `After step ${stepOf(c.start.journey, x.after)!.n}` : "Soon"}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+        ) : null}
+      </div>
+    </PageShell>
+  );
+}
 
+/** Home from the pipeline step on: the daily loop, and what waits quietly under it. */
+function LoopHome() {
+  const c = useApp();
+  const hp = c.legacy.homeProps;
+  const me = c.me;
+  const pipe = usePipeline(true).view;
+  // What Merlin got the member this year, real events only (lib/results.ts): no line while everything is zero.
+  const results = useMemo(() => (pipe ? resultsLine(resultsOf(pipe.entries.map(resultsRec))) : null), [pipe]);
+  // The trial card's count is the nav's badge: Crystal Ball's companies new this week, and what it holds from before (crystalFresh).
+  const { fresh: newN, held: heldN } = crystalFresh(hp.data);
+  const nfn = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
+  const since = useSinceStrip(hp, nfn, { href: c.hrefOf("notifications"), go: () => c.openPage("notifications") });
   // From the pipeline step on, Home is the daily loop (HomeLoop.tsx): one list from the server, drawn as it came. What
   // else Home holds waits under it, quietly: the path until it is walked, plan cards, firsts, the map.
   return (

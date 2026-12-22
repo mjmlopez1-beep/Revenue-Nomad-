@@ -10,7 +10,7 @@
  *   net ask  the network step, asked once: on the first saved pick (else the first pick) while there are picks, its button
  *            the page's one lime, the path card then a plain list (no second Connect your network). With no picks, the
  *            path card's step holds it.
- *   funnel   B1, from the pipeline step on.
+ *   after    from the pipeline step on, Home is the daily loop (HomeLoop.tsx): `early` is false.
  */
 import type { JourneyKey } from "../journey";
 import { JOURNEY_ORDER, isSetupKey } from "../journey";
@@ -31,7 +31,6 @@ export interface HomePlan {
   /** "step": A2's dark step card with its button; "list": D2's list of steps, no button (the lime is elsewhere). */
   pathMode: "step" | "list";
   lime: HomeLime;
-  funnel: boolean;
   /** Your map (GrowTile) on the first screen: once the network step is behind the member. */
   mapOn: boolean;
   /** "More of Home opens as you go": what waits, and the step that opens it. */
@@ -49,9 +48,9 @@ export function homePlan({ next, picks, afterTrial }: HomePlanIn): HomePlan {
   const shut: HomePlan["shut"] = early
     ? ([
         { what: "Your map", after: "network" },
-        { what: "Warm Paths", after: "pipeline" },
-        { what: "Your first move", after: "pipeline" },
-        { what: "Today's moves", after: "pipeline" },
+        { what: "Who to target today", after: "explore" },
+        { what: "Your targets", after: "explore" },
+        { what: "Your pipeline", after: "explore" },
       ] as HomePlan["shut"]).filter((x) => at(x.after) >= at(next))
     : [];
   return {
@@ -60,7 +59,6 @@ export function homePlan({ next, picks, afterTrial }: HomePlanIn): HomePlan {
     netOnPick,
     pathMode: netOnPick ? "list" : "step",
     lime: afterTrial ? "none" : netOnPick ? "pick-net" : next ? "path" : "none",
-    funnel: !afterTrial && at(next) >= at("pipeline"),
     mapOn,
     shut,
   };

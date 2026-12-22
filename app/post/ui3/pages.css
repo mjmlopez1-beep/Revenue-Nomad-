@@ -13,6 +13,9 @@
 /* Home */
 .u3p .h-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 16px; margin-top: 6px; }
 .u3p .h-grid.two { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); margin-top: 16px; }
+/* A card with nothing to show is not drawn (owner, Dec 21, 2026): the one left takes the row, no empty cell beside it */
+.u3p .h-grid > :only-child { grid-column: 1 / -1; }
+.u3p .h-cols > .h-grid.two:first-child { margin-top: 6px; }
 .u3p .cbprev { background: linear-gradient(180deg, var(--m-am-wash), var(--m-panel) 70%); border-color: color-mix(in srgb, var(--m-amethyst) 18%, var(--m-line)); }
 .u3p .cbp-rows { padding: 0 12px 12px; }
 .u3p .cbp-t .m-chip { display: inline-flex; margin-top: 7px; }
@@ -717,7 +720,11 @@
   .u3p .h-cols .cbprev { grid-area: cb; }
   .u3p .h-cols .nextmove { grid-area: nm; }
   .u3p .h-cols .kpis { grid-area: kp; }
-  .u3p .h-cols > .h-grid.two > :first-child { grid-area: mv; }
+  .u3p .h-cols .today { grid-area: mv; }
+  /* Fewer than four cards: the ones there share the row (--top: Crystal Ball, Warm Paths, the practice), today's moves under them */
+  .u3p .h-cols.part { grid-template-areas: none; grid-template-columns: repeat(var(--top), minmax(0, 1fr)); }
+  .u3p .h-cols.part > .h-grid > * { grid-area: auto; grid-column: auto; }
+  .u3p .h-cols.part .today { grid-column: 1 / -1; order: 1; }
   .u3p .h-cols .moves { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 32px; }
   /* Company: Why it fits over Who you know, then Need over time and How you get in, each its own column */
   .u3p .cv-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1.1fr); grid-template-rows: auto 1fr; }
@@ -739,6 +746,8 @@
   /* Home on the widest screens: all four panels in one row */
   .u3p .h-cols { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "cb mv nm kp"; }
   .u3p .h-cols .moves { display: block; }
+  .u3p .h-cols.part { grid-template-areas: none; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+  .u3p .h-cols.part .today { grid-column: auto; order: 0; }
 }
 
 /* company: fit split in two. Criteria of the ideal client (a fact not on file is listed, not counted), then the buying signals apart */

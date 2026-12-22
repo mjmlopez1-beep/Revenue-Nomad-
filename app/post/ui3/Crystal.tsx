@@ -92,6 +92,8 @@ export function Ui3Crystal() {
   const today = view?.today ?? new Date().toISOString().slice(0, 10);
   // Every company with a signal, open roles included: an open fractional role in the member's function is the strongest
   // signal there is (lib/radar/match.ts ROLE_P), so it counts here and in What Merlin watches, first.
+  // Led by Today's moves in the server's order (lib/movesView.ts crystalPage), the order Home's picks have, and labelled from it.
+  const moveIds = useMemo(() => view?.todayMoves ?? [], [view?.todayMoves]);
   const feed = useMemo(() => view?.rows ?? [], [view]);
   const all: CRow[] = useMemo(
     () =>
@@ -100,8 +102,8 @@ export function Ui3Crystal() {
         .filter((x): x is { row: RadarRow; i: CoInfo } => !!x.i)
         // New this week: a signal that happened this week (its own day), or, with no day of its own, one Merlin first saw this
         // week (lib/radar/types.ts sigIsNew). One Merlin doesn't know the age of is never new.
-        .map(({ row, i }) => ({ row, i, fresh: (row.sigs ?? []).some((g) => sigIsNew(g, today)), group: row.kinds.includes("role") ? "role" : tuneGroupOf(row.kinds[0]), move: (view?.todayMoves ?? []).indexOf(row.id) + 1 })),
-    [feed, c.byId, today, view?.todayMoves],
+        .map(({ row, i }) => ({ row, i, fresh: (row.sigs ?? []).some((g) => sigIsNew(g, today)), group: row.kinds.includes("role") ? "role" : tuneGroupOf(row.kinds[0]), move: moveIds.indexOf(row.id) + 1 })),
+    [feed, c.byId, today, moveIds],
   );
   // Today means today: only the companies with a signal dated today, or the latest with that said plainly.
   const todayCut = useMemo(() => (view?.range === "today" ? todayOnly(all.map((r) => ({ ...r, sigs: r.row.sigs ?? [] })), today) : null), [all, view?.range, today]);
