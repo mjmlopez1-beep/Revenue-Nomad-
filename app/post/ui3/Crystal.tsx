@@ -23,6 +23,8 @@ import { HowThis } from "../HowThis";
 import { Count } from "../loadState";
 import { BallArt } from "../ball";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { leadWithMoves } from "@/lib/moves";
+import { useTodayMoves } from "./marketData";
 import { crystalView, onCrystalView, setCrystalView, type CrystalView } from "./crystalView";
 import dynamic from "next/dynamic";
 import { NO_SIGNALS_TODAY, RADAR_RANGES, freeCapWords, RANGE_RULE, STRENGTH_LEGEND, sigIsNew, type RadarRange, type RadarRow, type RadarSigView } from "@/lib/radar/types";
@@ -35,6 +37,7 @@ import { crystalButton, pipeAddable } from "../todayModel";
 import { useUi } from "../ui";
 import { shown, type CoInfo } from "../model";
 import { wayInKind } from "@/lib/wayIn";
+import { seatIsCurrent } from "@/lib/moves";
 import { useUi3Head } from "./head";
 import { goTargets, pipeAddedToast, useCoActs } from "./data";
 import { useTargetIds } from "../pipelineStore";
@@ -49,7 +52,10 @@ import { TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import { cappedCount } from "@/lib/priceWords";
 import { DraftBtn, PersonBtn, useClayBack } from "./PersonCard";
 import { PassButton } from "../PeerSheets";
-import { CO_ACT_WORDS, IN_PIPELINE } from "./coActs";
+import { CO_ACT_WORDS } from "./coActs";
+import { dealWord, pastTarget, useDeal } from "./dealState";
+import { NextStepSheet, stepWords } from "./NextStep";
+import { useRecord } from "./recordStore";
 import { useKnown } from "../network/usePaths";
 import { GROUP_HELP, GROUP_TONE, GROUP_WORD, STRENGTHS, STRENGTH_HELP, strengthHelp, type Strength as StrengthWord } from "./signalWords";
 import { HistoryCards } from "../history/History";
@@ -92,7 +98,11 @@ export function Ui3Crystal() {
   const today = view?.today ?? new Date().toISOString().slice(0, 10);
   // Every company with a signal, open roles included: an open fractional role in the member's function is the strongest
   // signal there is (lib/radar/match.ts ROLE_P), so it counts here and in What Merlin watches, first.
-  const feed = useMemo(() => view?.rows ?? [], [view]);
+  // Today's moves, the one list Home and Your market read (marketData.ts useTodayMoves), on top in their order and
+  // labelled from it; the server's own list only until the day is here (owner retest: four "Today's move" labels while Home had none).
+  const tm = useTodayMoves();
+  const moveIds = useMemo(() => (tm.ready ? tm.ids : (view?.todayMoves ?? [])), [tm.ready, tm.ids, view?.todayMoves]);
+  const feed = useMemo(() => leadWithMoves(view?.rows ?? [], moveIds.filter((id) => (view?.rows ?? []).some((r) => r.id === id))), [view, moveIds]);
   const all: CRow[] = useMemo(
     () =>
       feed
@@ -100,8 +110,8 @@ export function Ui3Crystal() {
         .filter((x): x is { row: RadarRow; i: CoInfo } => !!x.i)
         // New this week: a signal that happened this week (its own day), or, with no day of its own, one Merlin first saw this
         // week (lib/radar/types.ts sigIsNew). One Merlin doesn't know the age of is never new.
-        .map(({ row, i }) => ({ row, i, fresh: (row.sigs ?? []).some((g) => sigIsNew(g, today)), group: row.kinds.includes("role") ? "role" : tuneGroupOf(row.kinds[0]), move: (view?.todayMoves ?? []).indexOf(row.id) + 1 })),
-    [feed, c.byId, today, view?.todayMoves],
+        .map(({ row, i }) => ({ row, i, fresh: (row.sigs ?? []).some((g) => sigIsNew(g, today)), group: row.kinds.includes("role") ? "role" : tuneGroupOf(row.kinds[0]), move: moveIds.indexOf(row.id) + 1 })),
+    [feed, c.byId, today, moveIds],
   );
   // Today means today: only the companies with a signal dated today, or the latest with that said plainly.
   const todayCut = useMemo(() => (view?.range === "today" ? todayOnly(all.map((r) => ({ ...r, sigs: r.row.sigs ?? [] })), today) : null), [all, view?.range, today]);
@@ -410,6 +420,7 @@ const TOP_N = 8;
 function usePipeAdd(i: CoInfo) {
   const c = useApp();
   const inPipe = useTargetIds().has(i.c.id);
+  const deal = useDeal(i.c.id);
   const acts = useCoActs();
   const toast = useToast();
   const ui = useUi();
@@ -427,7 +438,7 @@ function usePipeAdd(i: CoInfo) {
       setOpening(false);
     }
   };
-  return { inPipe, lockedAdd, opening, openAndAdd, addPipe, acts };
+  return { deal, inPipe, lockedAdd, opening, openAndAdd, addPipe, acts };
 }
 
 /**
@@ -468,7 +479,7 @@ function TopRow({ r, today, onOpen }: { r: CRow; today: string; onOpen: () => vo
   const lead = leadSig(sigs, today);
   const st = strengthOf(row, today);
   const name = row.name ?? coTitle(i);
-  const { inPipe, lockedAdd, opening, openAndAdd, addPipe, acts } = usePipeAdd(i);
+  const { deal, inPipe, lockedAdd, opening, openAndAdd, addPipe, acts } = usePipeAdd(i);
   return (
     <li className="cb-top-r" data-top-row={row.id} data-new={r.fresh || undefined}>
       <CoLink id={i.c.id} label={row.name ? `Open ${row.name}` : "Open this company"}>
@@ -499,7 +510,7 @@ function TopRow({ r, today, onOpen }: { r: CRow; today: string; onOpen: () => vo
         ) : inPipe ? (
           <span className="m-btn m-btn-done" data-in-pipe data-co-act="pipeline">
             <Ic n="check" />
-            {IN_PIPELINE}
+            {dealWord(deal)}
           </span>
         ) : (
           <button type="button" className="m-btn m-btn-secondary" data-co-act="pipeline" disabled={opening || acts.busy === i.c.id} onClick={() => void (i.c.hidden ? openAndAdd() : addPipe())}>
@@ -531,13 +542,14 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
   // Who the member can reach there: people they know first, else who decides, by name only where the member sees it.
   const known = useKnown().known;
   const mine = (known?.people ?? []).filter((p) => p.company === i.c.id && !p.away).slice(0, 2);
-  const { inPipe, lockedAdd, opening, openAndAdd, addPipe, acts } = usePipeAdd(i);
+  const { deal, inPipe, lockedAdd, opening, openAndAdd, addPipe, acts } = usePipeAdd(i);
   const dec = i.c.hidden || mine.length ? null : i.people.find((x) => x.p.cells.name?.s === "value" && /decision maker|hiring/i.test(x.p.cells.relationship?.s === "value" ? x.p.cells.relationship.v : "")) ?? null;
-  // The way in, by the one decision Home, the table view and the company page share (lib/wayIn.ts): someone they know, then
-  // who decides, then the fractional who held a seat there (named only where the record shows the name).
-  const holder = i.c.hidden ? null : i.engs.find((e) => !e.yours && e.cells.operator?.s === "value" && shown(e.cells.status) !== "Open role") ?? null;
-  const wayKind = wayInKind({ know: mine.length > 0, buyer: !!dec, holder: !!holder, warmHolder: !!holder });
-  const draftRef = dec ? { companyId: i.c.id, recordId: dec.p.id, label: dec.p.cells.name?.s === "value" ? dec.p.cells.name.v : undefined, named: true } : mine[0] ? { companyId: i.c.id, knownKey: mine[0].key, recordId: mine[0].record, label: mine[0].name, named: true } : null;
+  // The way in, by the one decision Home, the table view and the company page share (lib/wayIn.ts): someone they know, then a
+  // fractional who works there now, who decides, then one who held a seat there (named only where the record shows the name).
+  const holders = i.c.hidden ? [] : i.engs.filter((e) => !e.yours && e.cells.operator?.s === "value" && shown(e.cells.status) !== "Open role");
+  const holder = holders.find(seatIsCurrent) ?? holders[0] ?? null;
+  const record = useRecord(i.c.hidden ? null : i.c.id);
+  const wayKind = wayInKind({ know: mine.length > 0, buyer: !!dec, holder: !!holder, thereNow: !!holder && seatIsCurrent(holder) });
   return (
     <div className={`op${open ? " open" : ""}${r.fresh ? " fresh" : ""}`} data-card={row.id}>
       {/* The whole card opens the record (owner beta 2026-12-03: "I click it, it does nothing"): the name's button stretches
@@ -564,7 +576,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
           )}
           {wayKind === "holder" && holder?.cells.operator?.s === "value" && (
             <span className="op-who" data-way-kind="holder">
-              Held a seat there
+              {holder && seatIsCurrent(holder) ? "Works there now" : "Held a seat there"}
               <Av name={String(holder.cells.operator.v)} s={24} pic={holder.holderPic} />
               {String(holder.cells.operator.v).split(" ")[0]}
             </span>
@@ -612,13 +624,13 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
           {!i.c.hidden && inPipe && (
             <span className="m-btn m-btn-done m-btn-sm" data-in-pipe data-co-act="pipeline">
               <Ic n="check" />
-              {IN_PIPELINE}
+              {dealWord(deal)}
             </span>
           )}
           {/* One main button per row: Draft a note, Refer it and Watch open from the three-dot menu. */}
           {!i.c.hidden && (
             <span data-co-act="draft">
-              <DraftBtn r={draftRef} open={sheet === "draft"} onClose={() => setSheet(null)} />
+              {sheet === "draft" && <NextStepSheet id={i.c.id} rec={record} onClose={() => setSheet(null)} />}
             </span>
           )}
           {!i.c.hidden && (
@@ -637,7 +649,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
                   : []),
               ...(!i.c.hidden
                 ? [
-                    { icon: "send" as const, label: CO_ACT_WORDS.draft, sub: draftRef ? "In your voice, sent only by you" : "Nobody named here yet", disabled: !draftRef, onClick: () => setSheet("draft") },
+                    { icon: "send" as const, label: stepWords(record, deal) ?? CO_ACT_WORDS.draft, sub: pastTarget(deal) ? dealWord(deal) : "In your voice, sent only by you", onClick: () => setSheet("draft") },
                     { icon: "team" as const, label: "Refer it to a fractional", sub: "Not your fit?", onClick: () => setSheet("refer") },
                   ]
                 : []),

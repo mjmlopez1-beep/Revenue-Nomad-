@@ -948,7 +948,7 @@ function DiscardAsk({ what, onKeep, onDiscard }: { what: string; onKeep: () => v
   const boxRef = useRef<HTMLDivElement>(null);
   const id = useId();
   // On the one overlay system: Keep editing takes focus, Tab stays inside, Escape keeps editing.
-  useLayer(boxRef, { onEscape: onKeep, tab: "trap", first: () => keepRef.current });
+  useLayer(boxRef, { onEscape: onKeep, tab: "trap", first: () => keepRef.current, back: false });
   return createPortal(
     <div className="am-ask-wrap" onMouseDown={(e) => e.target === e.currentTarget && onKeep()}>
       <div
@@ -1467,6 +1467,7 @@ export function AddModal({ infos: tableInfos, opts, onClose }: { infos: CoInfo[]
     on: ui.layout !== "phone",
     take: false,
     tab: "trap",
+    back: false, // the form's own guard answers Back (it asks first)
     onEscape: () => {
       if (dirtyRef.current) return setAsk({ then: onClose });
       const el = document.activeElement as HTMLInputElement | null;

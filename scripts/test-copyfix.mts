@@ -54,7 +54,7 @@ console.log("\n2. Write your note opens in place on the pipeline");
 {
   const dd = read("app/post/pipeline/DealDrawer.tsx");
   const bd = read("app/post/pipeline/Board.tsx");
-  check("the drawer: Write your note opens the note sheet in place", /CompanyNoteSheet/.test(dd) && /setNoting\(true\)/.test(dd) && /noting && i && <CompanyNoteSheet/.test(dd));
+  check("the drawer: its first note opens in place, to the one way in (NextStepSheet)", /NextStepSheet/.test(dd) && /setNoting\(true\)/.test(dd) && /noting && i && <NextStepSheet/.test(dd));
   check("the board: the strip's Write your note opens the note sheet in place", /CompanyNoteSheet/.test(bd) && /noteCo && byCo\.get\(noteCo\) && <CompanyNoteSheet/.test(bd));
   check("the drawer: Send your contract at the Proposal stage while Proposals is Coming soon", /soon && r\.stage === "proposal"/.test(dd));
 }

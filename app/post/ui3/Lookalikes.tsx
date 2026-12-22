@@ -33,7 +33,9 @@ import { Band, Chip, CoLogo, FitRing, RowMenu, Traits, Wait } from "./parts";
 import { coLine, coName, plural, routeTypeWord } from "./model";
 import { oppTitle } from "./Home";
 import { PassButton } from "../PeerSheets";
-import { CO_ACT_WORDS, IN_PIPELINE } from "./coActs";
+import { CO_ACT_WORDS } from "./coActs";
+import { dealOf, dealWord } from "./dealState";
+import { usePipeline } from "../pipelineStore";
 import { CoLink } from "../CoLink";
 import { openSeatView } from "../seatsPage/seatEdit";
 
@@ -57,6 +59,7 @@ export function Ui3Lookalikes({ onBack, head, crumbs }: { onBack: () => void; /*
   useUi3Head(crumbs ?? [{ label: "Crystal Ball", href: "#", go: onBack }], "Lookalikes");
   const toast = useToast();
   const acts = useCoActs();
+  const pipe = usePipeline(false).view;
   const t = useTargets();
   const seeds = useMemo(() => defaultSeeds(c.infos, me).map((id) => c.byId.get(id)).filter((i): i is CoInfo => !!i && !i.c.hidden), [c.infos, c.byId, me]);
   const [seedId, setSeedId] = useState<string | null>(null);
@@ -301,7 +304,7 @@ export function Ui3Lookalikes({ onBack, head, crumbs }: { onBack: () => void; /*
                             {tr?.inPipe ? (
                               <span className="m-btn m-btn-done" data-co-act="pipeline">
                                 <Ic n="check" />
-                                {IN_PIPELINE}
+                                {dealWord(dealOf(pipe?.entries, i.c.id))}
                               </span>
                             ) : (
                               <button type="button" className="m-btn m-btn-primary" data-co-act="pipeline" disabled={acts.busy === i.c.id} onClick={() => void addPipe(i.c.id)}>

@@ -121,7 +121,7 @@ async function main() {
   check("?today=1 sends the counts Home reads", typeof r0.predicted === "number" && typeof r0.hiring === "number" && r0.predicted! + r0.hiring! <= r0.newCount, r0);
   const home = src("app/post/ui3/Home.tsx");
   check("the heading says companies may need you only from the card's own count (earlyN), roles as hiring now", /earlyN > 0\s*\?\s*`\$\{numWord\(earlyN\)\}/.test(home) && /hiringN > 0\s*\?\s*hiringWords\(hiringN\)/.test(home) && !/newN > 0 \? `\$\{numWord\(newN\)\}/.test(home));
-  check('the card never says "Nothing new this week" while the heading counts something', /(hiringN > 0|hiringAny)\s*\?\s*`No early signals this week/.test(home) && /earlyN > 0 && !ball\.length/.test(home));
+  check('the card never says "Nothing new this week" while the heading counts something', !/Nothing new this week|No early signals this week/.test(home) && /earlyN > 0 && !ball\.length/.test(home) && /const cbOn = ball\.length > 0 \|\| cbLoading/.test(home));
   check("Since your last visit: a strip of real counts, each a link, hidden when all are zero or on a first visit", /aria-label="Since your last visit"/.test(home) && /return rows\.filter\(\(x\) => x\.n > 0\)/.test(home) && /if \(!at\) return \[\]/.test(home) && /x\.at \?\? ""\) > at/.test(home));
 
   /* ---------- 3. the trial's Open all ---------- */

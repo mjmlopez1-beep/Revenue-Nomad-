@@ -31,3 +31,5 @@
 .ui3 .w3 .pl-card .pl-cohead .m-logo { margin-top: 1px; }
 .ui3 .w3 .pl-card .pl-coname { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow: hidden; overflow-wrap: anywhere; line-height: 1.25; }
 .ui3 .w3 .pl-metric .pl3-terms { display: block; margin-top: 4px; font-size: var(--m-fs-14); }
+/* Two figures while nothing can be out for signature (Proposals and Contracts not open to the member). */
+@media (min-width: 761px) { .ui3 .w3 .pl-metrics.two { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

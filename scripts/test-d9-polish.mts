@@ -7,7 +7,7 @@
  *
  * In process:
  *   1. Big counts in one short form (lib/compactCount.ts): 1,221 is 1.2K, 12,400 is 12K, 1,000,000 is 1M, under
- *      1,000 as it is, never rounded up; the shared Num and every badge, tile and strip read it.
+ *      1,000 as it is, past it rounded to the nearest (1,659 is 1.7K); the shared Num and every badge, tile and strip read it.
  *   2. Slack: one rule for "connected" (lib/notify/types.ts slackLink), read by Settings > Connections and the saved
  *      view's alert sheet, which reads GET /api/integrations' { view } through one helper.
  *   3. Search: "Add it to Merlin" for a name or a website in any form (the bundled directory only, never an outside
@@ -45,7 +45,7 @@ const read = (f: string) => readFileSync(path.join(ROOT, f), "utf8");
 console.log("\n1. Big counts, short");
 {
   const C = await import("../lib/compactCount.ts");
-  const cases: [number, string][] = [[0, "0"], [7, "7"], [999, "999"], [1000, "1K"], [1221, "1.2K"], [1999, "1.9K"], [9999, "9.9K"], [10_000, "10K"], [12_400, "12K"], [999_999, "999K"], [1_000_000, "1M"], [1_250_000, "1.2M"], [12_000_000, "12M"], [2_000_000_000, "2B"]];
+  const cases: [number, string][] = [[0, "0"], [7, "7"], [999, "999"], [1000, "1K"], [1221, "1.2K"], [1659, "1.7K"], [1999, "2K"], [9999, "10K"], [10_000, "10K"], [12_400, "12K"], [999_499, "999K"], [999_999, "1M"], [1_000_000, "1M"], [1_250_000, "1.3M"], [12_000_000, "12M"], [2_000_000_000, "2B"]];
   for (const [n, want] of cases) check(`${n.toLocaleString("en-US")} shows as ${want}`, C.compactCount(n) === want, C.compactCount(n));
   check("the exact count keeps its commas", C.fullCount(1221) === "1,221");
   const num = read("app/ui/Num.tsx");

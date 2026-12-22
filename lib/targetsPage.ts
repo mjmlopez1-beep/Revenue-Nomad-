@@ -15,6 +15,7 @@ import { buildView, memberForToken, stateVersion } from "./table";
 import { pathsView } from "./paths";
 import { warmView } from "./paths/ways";
 import { pipelineViewFor } from "./pipelineActions";
+import { isOpen } from "./pipeline";
 import { packCompany } from "./viewWire";
 import type { CompanyRec, Me } from "./tableTypes";
 import type { WarmRow } from "./paths/types";
@@ -39,6 +40,7 @@ export interface TargetsRowWire {
   warm: WarmRow | null;
   lockedWay: boolean;
   inPipe: boolean;
+  open: boolean;
 }
 
 export interface TargetsAnswer {
@@ -67,14 +69,16 @@ async function build(token: string, member: string, nowMs: number): Promise<Kept
   const version = stateVersion();
   // When it started: a change of the member's own made while it was worked out leaves it stale.
   const startedAt = Date.now();
-  const [view, paths, warm, pipe] = await Promise.all([buildView(token), pathsView(token, nowMs).catch(() => null), warmView(token, nowMs).catch(() => null), pipelineViewFor(token, nowMs).catch(() => null)]);
+  // The pipeline is a list here: a read of it that fails fails the page's (it says so, with Try again), never "0 in your pipeline".
+  const [view, paths, warm, pipe] = await Promise.all([buildView(token), pathsView(token, nowMs).catch(() => null), warmView(token, nowMs).catch(() => null), pipelineViewFor(token, nowMs)]);
   if (!view.me) throw new Error("signed out");
   const me = view.me;
   const infos = deriveAll(view.companies);
   const p = paths && paths.on ? paths : null;
   const w = warm && warm.on ? warm : null;
   const inPipe = new Set((pipe?.entries ?? []).filter((e) => !["lost", "notnow"].includes(e.stage)).map((e) => e.company));
-  const lists = targetLists(targetRows(baseRows(infos, me), me, { counts: p?.counts ?? null, warm: w?.rows ?? null, lockedAt: w?.lockedAt ?? null, inPipe }));
+  const open = new Set((pipe?.entries ?? []).filter((e) => isOpen(e.stage)).map((e) => e.company));
+  const lists = targetLists(targetRows(baseRows(infos, me), me, { counts: p?.counts ?? null, warm: w?.rows ?? null, lockedAt: w?.lockedAt ?? null, inPipe, open }));
   return { member, version, day: dayOf(nowMs), at: startedAt, me, infos, lists, pathsOn: !!p, viewVersion: view.version ?? "" };
 }
 
@@ -114,7 +118,7 @@ export async function targetsPage(token: string | null, ask: TargetsAsk, from = 
       key: askKey(ask),
       from: start,
       next: start + page.length < rows.length ? start + page.length : null,
-      rows: page.map((r) => ({ id: r.i.c.id, own: r.own, ways: r.ways, warm: r.warm, lockedWay: r.lockedWay, inPipe: r.inPipe })),
+      rows: page.map((r) => ({ id: r.i.c.id, own: r.own, ways: r.ways, warm: r.warm, lockedWay: r.lockedWay, inPipe: r.inPipe, open: r.open })),
       // Never every company's count (All Companies' tab, or its list with nothing on): memberCounts.
       counts: memberCounts(targetsCounts(k.lists, base, rows.length, k.infos, k.me, nowMs), ask, k.me),
       pathsOn: k.pathsOn,

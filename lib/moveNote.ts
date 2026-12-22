@@ -363,6 +363,13 @@ function storyTemplate(f: NoteFacts): Template {
   return { ...asTemplate(r.stories[0]), stories: r.stories.map((x) => ({ story: x, t: asTemplate(x) })), facts: r.facts, rung: r.rung, improve: r.improve };
 }
 
+/**
+ * The note asks a person for help reaching the company (an introduction, or a word from a fractional who held a seat
+ * there): once it went, the deal waits on them ("Asked Dana"), and the company itself is not Sent (lib/pipeline.ts askIntro).
+ */
+export const noteAsks = (f: Pick<NoteFacts, "kind" | "wantIntro">): boolean =>
+  ["intro", "introAsk", "ask", "knowHolder", "holderMessage", "holderInvite"].includes(f.kind) || (f.kind === "firstTouch" && !!f.wantIntro);
+
 /** The engine's input for a note: who it goes to (by name, or the posting's hiring manager by role), and how it asks. */
 export function storyInOf(f: NoteFacts, st: NonNullable<NoteFacts["story"]>): StoryIn {
   const intro = f.kind === "intro" || f.kind === "knowHolder" || f.kind === "role" || (f.kind === "firstTouch" && !!f.wantIntro);

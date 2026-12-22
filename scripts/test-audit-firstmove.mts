@@ -192,8 +192,8 @@ async function main() {
   await act(AD, { type: "pipeline.sent", companyId: pub("c_harb"), from: "record", channel: "email" });
   check("a note used again: still one deal", (await PA.pipelineViewFor(AD))!.entries.filter((e) => e.company === pub("c_harb")).length === 1);
   const hm = src("app/post/ui3/HomeMoves.tsx");
-  check("Home's first move: a move that can't be logged still goes into the pipeline (pipeline.sent)", /if \(!r\.ok\) \{\s*if \(mv\.hidden\) return;\s*const p = await pipelineAct\(\{ type: "pipeline.sent", companyId: mv\.id, from: "record", \.\.\.moveSent\(mv\) \}\)/.test(hm));
-  check("the person card: a note copied or taken to LinkedIn goes into the pipeline", /const used = \(\) => \{\s*if \(i && !i\.c\.hidden && note\) void pipelineAct\(\{ type: "pipeline\.sent"/.test(card) && /if \(ok\) used\(\);/.test(card));
+  check("Home's first move: a move that can't be logged still goes into the pipeline (pipeline.sent)", /if \(!r\.ok\) \{\s*if \(mv\.hidden\) return;\s*const p = await pipelineAct\(\{ type: "pipeline.sent", companyId: mv\.id, from: "record", \.\.\.moveSent\(mv\), \.\.\.asAsk\(help\) \}\)/.test(hm));
+  check("the person card: a note copied or taken to LinkedIn asks Did you send it?, and only a yes goes into the pipeline", /useSentAsk\(\(\) => i && note && markAsSent\(toast, \{ type: "pipeline\.sent"/.test(card) && /if \(ok\) used\("Note copied\."\);/.test(card));
 }
 
 main()

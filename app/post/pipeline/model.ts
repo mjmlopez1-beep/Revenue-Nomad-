@@ -96,17 +96,24 @@ export function lateFirst(deals: readonly PipelineRec[], today: string): Pipelin
 }
 
 /**
- * The one test for "late" (QA retest, Dec 17, 2026): an open deal whose next move's card says "N days late", and that the
- * member has not hidden from Home's Late card (pipeline.hideLate, until its next move changes). Home's Late card, its
- * count, Pipeline's summary and Pipeline's Late filter all read this, so Home's count always equals Pipeline's.
+ * The one test for "late" (QA retest, Dec 17, 2026): an open deal whose next move's card says "N days late". Hidden from
+ * Home's Late card (pipeline.hideLate) or not, the card still says late, so it still counts (owner retest, Dec 21, 2026:
+ * Home and Pipeline said 1 late while four cards said late). Home's Late card count, Pipeline's summary and Pipeline's
+ * Late filter all read this, so every late count equals the cards that say late. Home's card leaves a hidden one out of its
+ * rows only (lateOff).
  */
 export function isLate(r: PipelineRec, today: string): boolean {
-  return isOpen(r.stage) && !r.lateOff && nextOf(r, today).late > 0;
+  return isOpen(r.stage) && nextOf(r, today).late > 0;
 }
 
 /** Every late deal (isLate), the most days late first, then the deal worth the most (lateFirst's order). */
 export function lateDeals(deals: readonly PipelineRec[], today: string): PipelineRec[] {
   return lateFirst(deals, today).filter((r) => isLate(r, today));
+}
+
+/** Home's Late card's rows: every late deal (lateDeals) but the ones the member hid there (pipeline.hideLate), until their next move changes. */
+export function lateShown(deals: readonly PipelineRec[], today: string): PipelineRec[] {
+  return lateDeals(deals, today).filter((r) => !r.lateOff);
 }
 
 /**
@@ -136,12 +143,20 @@ export function dueSummaryWords(c: { today: number; late: number }): string | nu
   return null;
 }
 
+/** Waiting on an intro: who was asked, and the day to nudge them. They wrote back: read it, today. */
+const asked = (x: NonNullable<PipelineRec["intro"]>, d: ReturnType<typeof dueWords>) =>
+  x.repliedAt ? { title: `Read what ${first(x.by)} wrote`, due: d.text, hot: d.hot } : { title: `Nudge ${first(x.by)}${x.askedAt ? `, asked ${shortDay(x.askedAt.slice(0, 10))}` : ""}`, due: d.text || "Waiting to hear back", hot: d.hot };
+
 function nextOfRaw(r: PipelineRec, today: string): { title: string; due: string; hot: boolean } {
   const d = dueWords(r.due, today);
   switch (r.stage) {
     case "reach":
+      if (r.intro?.status === "asked") return asked(r.intro, d);
       return { title: r.route ? "Take the first step of your route" : r.name ? `Write your note${r.to.name ? ` to ${first(r.to.name)}` : ""}` : "Open the company, then write your note", due: "Nothing sent yet", hot: false };
     case "sent":
+      // Waiting on the person asked, never "Did they reply?" of the company. They made the intro: say so.
+      if (r.intro?.status === "asked") return asked(r.intro, d);
+      if (r.intro?.yes) return { title: `${first(r.intro.by)} said yes`, due: d.text, hot: d.hot };
       return { title: r.ask ? "No reply seen. Did they reply?" : `Follow up${withWho(r)}`, due: d.text || "Waiting to hear back", hot: d.hot };
     case "replied":
       return { title: `Book a meeting${withWho(r)}`, due: d.text, hot: d.hot };
@@ -176,6 +191,7 @@ export interface RouteHint {
  * shows Merlin's best route for the company).
  */
 export function wayOf(r: PipelineRec, route?: RouteHint | null): string | null {
+  if (r.intro?.status === "asked" && (r.stage === "sent" || r.stage === "reach")) return `Asked ${r.intro.by} for an intro`;
   if (route) return `Your route ${route.via}`;
   if (r.intro) return `Through ${r.intro.by}'s intro${r.intro.status === "made" ? "" : r.intro.status === "declined" ? ", declined" : ", asked"}`;
   if (r.lead) return `Referred to you by ${first(r.lead.by)}`;

@@ -491,7 +491,7 @@ async function main() {
   await act(ANA, { type: "move", id: pub("c_copp"), op: "undo" });
   check("and Undo takes it back", !(await at(ANA, "c_copp")));
   const src = (f: string) => readFileSync(path.join(process.cwd(), f), "utf8");
-  check("today's moves and the record's buyer note both send moveSent (Mark as sent, or the note used)", /moveSent\(m\)/.test(src("app/post/Moves.tsx")) && /type: "pipeline\.sent", companyId: i\.c\.id, from: "record", \.\.\.moveSent\(move\)/.test(src("app/post/company/sections/WayIn.tsx")) && /onUsed=\{\(\) => void pipelineAct/.test(src("app/post/company/sections/WayIn.tsx")));
+  check("today's moves and the record's buyer note both send moveSent (Mark as sent; copying records nothing)", /moveSent\(m\)/.test(src("app/post/Moves.tsx")) && /type: "pipeline\.sent", companyId: i\.c\.id, from: "record", \.\.\.moveSent\(move\)/.test(src("app/post/company/sections/WayIn.tsx")) && !/onUsed=/.test(src("app/post/company/sections/WayIn.tsx")));
 
   console.log("\nreplies and meetings, from fake Google metadata");
   await sync("mem_ana");
@@ -539,8 +539,10 @@ async function main() {
   await act(ANA, { type: "unlock", entity: "company", id: pub("c_tall"), field: "identity" });
   // Who held the seat shows free once the company is open (PEERS_FREE): nothing to unlock.
   await act(ANA, { type: "invite", engagementId: pub("e_tall"), note: "Hi Pella, your seat is on Merlin." });
+  check("an invite's note copied: the company's stage does not change (owner audit, Dec 22, 2026)", !(await at(ANA, "c_tall")));
+  await PA.performPipeline(ANA, { type: "pipeline.sent", companyId: pub("c_tall"), channel: "email", to: { name: "Pella Quist", role: "CFO" }, from: "record" } as never);
   const tall = await at(ANA, "c_tall");
-  check("an invite to connect went out: Sent, to the seat holder", tall?.stage === "sent" && tall.to.name === "Pella Quist" && tall.via.sent === "note", tall);
+  check("a note she marks sent: Sent, to who it went to", tall?.stage === "sent" && tall.to.name === "Pella Quist" && tall.via.sent === "note", tall);
 
   console.log("\nfollow-ups due on Home");
   await T.tableInternals.mutate((s) => {
@@ -847,7 +849,7 @@ async function main() {
   const PS = readFileSync(path.join(process.cwd(), "app/post/pipelineStore.ts"), "utf8");
   const PC = readFileSync(path.join(process.cwd(), "app/post/ui3/PersonCard.tsx"), "utf8");
   const NW = readFileSync(path.join(process.cwd(), "app/post/ui3/Network.tsx"), "utf8");
-  check("the sheet's Mark as sent saves (markAsSent: mark, then Moved to Sent. with Undo), on the company page, Companies, Warm Paths and My Network", /mark: true/.test(PS) && /label: "Undo"/.test(PS) && /pipeline\.unsent/.test(PS) && /onSent=\{\(ch\) => \(ch === "merlin" \? undefined : void markAsSent\(/.test(PC) && /markAsSent\(toast/.test(NW) && !/onSent=\{onClose\}/.test(PC));
+  check("the sheet's Mark as sent saves (markAsSent: mark, then Moved to Sent. with Undo), on the company page, Companies, Warm Paths and My Network", /mark: true/.test(PS) && /label: "Undo"/.test(PS) && /pipeline\.unsent/.test(PS) && /onSent=\{\(ch, help\) => \(ch === "merlin" \? undefined : void markAsSent\(/.test(PC) && /markAsSent\(toast/.test(NW) && !/onSent=\{onClose\}/.test(PC));
 
   /* ---------- Phase 2: the deal drawer's notes and Add a deal ---------- */
   {

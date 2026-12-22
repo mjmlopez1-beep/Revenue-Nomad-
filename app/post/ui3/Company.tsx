@@ -40,7 +40,10 @@ import { HistoryBackers, HistoryWayRows } from "../history/History";
 import { fundingOf } from "../company/sections/Funding";
 import { oppTitle } from "./Home";
 import { PassButton } from "../PeerSheets";
-import { CO_ACT_WORDS, IN_PIPELINE } from "./coActs";
+import { CO_ACT_WORDS } from "./coActs";
+import { askedOf, dealWord, pastTarget, useDeal } from "./dealState";
+import { NextStepSheet, stepWords } from "./NextStep";
+import { useRecord } from "./recordStore";
 import { clayTapWaiting } from "../clayClient";
 import { PersonBtn, PersonDraftSheet, cardCo, useClayBack, type PersonRef } from "./PersonCard";
 import { takeCompanyIntent } from "./companyIntent";
@@ -178,7 +181,7 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
         fn: me.function ?? null,
         me: { proof: me.proof ?? null },
         row: radar,
-        way: move0 || !wayWait ? wayForCompany(i, move0, me, () => wayOfRoute(routes0[0] ?? null, h0 ? { name: h0.s.name, member: h0.s.member } : null, role)) : null,
+        way: move0 || !wayWait ? wayForCompany(i, move0, me, () => wayOfRoute(routes0[0] ?? null, h0 ? { name: h0.s.name, member: h0.s.member, now: h0.s.active } : null, role)) : null,
         routes: wayWait ? null : readRoutesOf(routes0),
         now: Date.now(),
       });
@@ -294,8 +297,8 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
   const onRoute = new Set((best?.nodes ?? []).map((n) => nameKey(n.label)));
   const sways = seatWays(seats).filter((w) => !w.s.name || !onRoute.has(nameKey(w.s.name)));
   // The way in, by the one decision Home and Crystal Ball share (lib/wayIn.ts).
-  // A fractional who worked there, by name, leads a cold note to who decides (lib/wayIn.ts warmHolder).
-  const wayKind = companyWayKind(best, sways.length, sways.some((w) => !!w.s.name));
+  // Only a fractional who works there now, by name, leads a note to who decides (lib/wayIn.ts thereNow).
+  const wayKind = companyWayKind(best, sways.length, sways.some((w) => !!w.s.name && w.s.active));
   const steps = noPathSteps(i, report);
 
   const addPipe = async () => {
@@ -303,7 +306,12 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
     // While Day 1's card shows the step (day1On), the card says it: no toast over it.
     if (!day1On || !res.ok) pipeAddedToast(toast, res, { id, openCompany: c.openCompany, draft: () => openDraft() });
   };
-  const ask = () => (setWarmFocus(id, true), c.openPage("warm"));
+  // Once something went out, an intro was asked for, or the company is won: the deal's own next step, never a first note again.
+  const deal = useDeal(id);
+  const record = useRecord(i.c.hidden ? null : id);
+  const [stepOpen, setStepOpen] = useState(false);
+  const live = (pastTarget(deal) || !!askedOf(deal)) && !["lost", "notnow"].includes(deal!.stage);
+  const ask = () => (live ? setStepOpen(true) : (setWarmFocus(id, true), c.openPage("warm")));
   // The page's one Draft a note (owner beta notes 2026-12-04: the top button and the one lower down must do the same, and
   // open the note at once): to the person a direct way in ends at when they are named, else who decides on file, else a
   // note to whoever decides. The same sheet every other Draft a note to them opens.
@@ -316,11 +324,9 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
   const tailOk = !rpath || !tailRef || (tailRef.label ?? "").trim().split(/\s+/)[0] === rpath.to;
   const draftRef = readRef ?? (tailOk ? tailRef : null) ?? leaderRef;
   const [noteTo, setNoteTo] = useState<PersonRef | "company" | null>(null);
-  const openDraft = () => setNoteTo(draftRef ?? "company");
+  const openDraft = () => (live ? setStepOpen(true) : setNoteTo(draftRef ?? "company"));
   /** The company is still locked for the member: its main button is Unlock, and the tiles offer no move of their own. */
   const tileLocked = !!i.c.hidden || (!!i.c.found && !i.c.unlocked);
-  // A note marked sent here already: the button says so and drafts the follow-up (Mark as sent answers with the pipeline, so this changes at once).
-  const sentHere = !!usePipeline(false).view?.entries.some((e) => e.company === id && !!e.dates.sent);
   const draftFirst = draftRef?.named && draftRef.label ? draftRef.label.trim().split(/\s+/)[0] : null;
   // Sent here by the journey on Home: "draft" opens the note at once, "email" goes to who decides, where their email is found.
   const peopleRef = useRef<HTMLDivElement>(null);
@@ -332,7 +338,7 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
   const opp = useMemo(
     () =>
       fit && !fit.client && (move || !wayWait)
-        ? oppOfCompany(i, move ? ((c.legacy.homeProps.data?.rows ?? []).find((r) => r.id === id) ?? move.row) : radar, wayForCompany(i, move, me, () => wayOfRoute(i.c.hidden ? null : best, !i.c.hidden && sways[0] ? { name: sways[0].s.name, member: sways[0].s.member } : null, role)), me)
+        ? oppOfCompany(i, move ? ((c.legacy.homeProps.data?.rows ?? []).find((r) => r.id === id) ?? move.row) : radar, wayForCompany(i, move, me, () => wayOfRoute(i.c.hidden ? null : best, !i.c.hidden && sways[0] ? { name: sways[0].s.name, member: sways[0].s.member, now: sways[0].s.active } : null, role)), me)
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [i, radar, best, sways.length, role, me, !!fit, fit?.client, wayWait, move],
@@ -398,14 +404,14 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
       ? { kind: "intro", label: "Request an intro" }
       : best && best.src !== "direct"
         ? { kind: "talk", label: role ? "Discuss opportunity" : RECONNECT_SAY }
-        : { kind: "draft", label: sentHere ? (draftFirst ? `Follow up with ${draftFirst}` : "Draft a follow-up") : draftFirst ? `Draft a note to ${draftFirst}` : "Draft a note" };
+        : { kind: "draft", label: draftFirst ? `Draft a note to ${draftFirst}` : "Draft a note" };
   const inLime = !tileLocked && !!row?.inPipe;
   const [referOpen, setReferOpen] = useState(false);
   const shareLink = useShareCompany(id);
   // Everything that is not the one lime button, in the one order (coActs.ts): Draft a note, Request an intro, Refer it;
   // then Watch and Copy link. The lime button's own move is not repeated here.
   const moreItems: MenuItem[] = [
-    ...(!tileLocked && !(inLime && next.kind === "draft") ? [{ icon: "mail" as const, label: CO_ACT_WORDS.draft, act: "draft", onClick: openDraft }] : []),
+    ...(!tileLocked && !live && !(inLime && next.kind === "draft") ? [{ icon: "mail" as const, label: CO_ACT_WORDS.draft, act: "draft", onClick: openDraft }] : []),
     ...(!tileLocked && next.kind === "intro" && !inLime ? [{ icon: "route" as const, label: "Request an intro", sub: "Who can introduce you, on Warm Paths", onClick: ask }] : []),
     ...(!tileLocked && next.kind === "talk" && !inLime ? [{ icon: "send" as const, label: next.label, onClick: openDraft }] : []),
     { icon: "send" as const, label: "Refer it to a fractional", sub: "Not your fit?", act: "refer", onClick: () => setReferOpen(true) },
@@ -504,9 +510,15 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
               <>
                 <span className="m-btn m-btn-done" data-co-act="pipeline" data-in-targets>
                   <Ic n="check" />
-                  {IN_PIPELINE}
+                  {dealWord(deal)}
                 </span>
-                {next.kind === "intro" ? (
+                {live || record ? (
+                  // The one next step (lib/company/record.ts): the same person and words as every page.
+                  <button type="button" className={leadBtn} onClick={() => setStepOpen(true)} data-next-step={record?.nextStep.key ?? "deal"} data-draft-note>
+                    <Ic n="send" />
+                    {stepWords(record, deal) ?? "Open the deal"}
+                  </button>
+                ) : next.kind === "intro" ? (
                   <button type="button" className={leadBtn} onClick={ask}>
                     <Ic n="send" />
                     Request an intro
@@ -537,7 +549,7 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
         {/* The short facts, right under the header (owner, Dec 15, 2026). */}
         {!tileLocked && <KeyFacts i={i} onAll={toRecord} />}
         {/* The read (lib/read/theRead.ts), right under the short facts: who leads, the likely need, who to approach, your angle. */}
-        {read ? <TheRead read={read} draftTo={draftFirst} onDraft={tileLocked ? null : openDraft} onWhoLeads={tileLocked ? null : () => ui.openAdd({ companyId: id, mode: "person" })} /> : null}
+        {read ? <TheRead read={read} draftTo={draftFirst} onDraft={tileLocked || live ? null : openDraft} onWhoLeads={tileLocked ? null : () => ui.openAdd({ companyId: id, mode: "person" })} /> : null}
 
         <div className="cv-sum">
           <div className="cv-cell">
@@ -603,6 +615,15 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
                   <b data-way-wait>Finding your way in</b>
                   <span className="m-small" role="status">
                     One moment
+                  </span>
+                </>
+              ) : live && !tileLocked ? (
+                <>
+                  <b data-way-deal>{dealWord(deal)}</b>
+                  <span className="m-small cv-cell-act">
+                    <button type="button" className="m-link" data-way-go onClick={() => setStepOpen(true)}>
+                      {stepWords(record, deal) ?? "Open the deal"}
+                    </button>
                   </span>
                 </>
               ) : rpath && !tileLocked ? (
@@ -886,6 +907,7 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
         <SeatsPanel i={i} seats={seats} ways={sways} onRecord={onRecord} />
       </div>
       {children}
+      {stepOpen && <NextStepSheet id={id} rec={record} onClose={() => setStepOpen(false)} />}
       {noteTo === "company" && <CompanyNoteSheet i={i} radar={radar} onClose={() => setNoteTo(null)} />}
       {noteTo && noteTo !== "company" && <PersonDraftSheet r={noteTo} onClose={() => setNoteTo(null)} onNone={() => setNoteTo("company")} />}
     </PageShell>

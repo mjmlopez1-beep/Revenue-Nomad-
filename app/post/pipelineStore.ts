@@ -8,7 +8,7 @@
  */
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { post, type Action } from "../ui/shared";
-import type { PipelineView } from "@/lib/pipeline";
+import { isOpen, type PipelineView } from "@/lib/pipeline";
 
 let view: PipelineView | null = null;
 let failed = false;
@@ -85,6 +85,18 @@ export function useTargetIds(load = false): ReadonlySet<string> {
   const a = useAddingTargets();
   return useMemo(() => targetIdsOf(v, a), [v, a]);
 }
+/** The companies whose deal is open (Target to Proposal), and those on their way there: Your pipeline on Companies, as Pipeline's board counts. */
+let openKept: { v: unknown; a: ReadonlySet<string>; ids: ReadonlySet<string> } | null = null;
+export function useOpenDealIds(): ReadonlySet<string> {
+  const { view: v } = usePipeline(false);
+  const a = useAddingTargets();
+  return useMemo(() => {
+    if (openKept && openKept.v === v && openKept.a === a) return openKept.ids;
+    const ids = new Set([...(v?.entries ?? []).filter((e) => isOpen(e.stage)).map((e) => e.company), ...a]);
+    openKept = { v, a, ids };
+    return ids;
+  }, [v, a]);
+}
 /** One set for the same pipeline and the same companies on their way, whoever asks: lists built from it are then built once (ui3/data.ts sharedLists). */
 let idsKept: { v: unknown; a: ReadonlySet<string>; ids: ReadonlySet<string> } | null = null;
 function targetIdsOf(v: { entries: { stage: string; company: string }[] } | null | undefined, a: ReadonlySet<string>): ReadonlySet<string> {
@@ -122,23 +134,45 @@ export async function pipelineAct(action: Action): Promise<{ ok: boolean; messag
   return { ok: true, message: r.message ?? "" };
 }
 
-type Toast = (text: string, err?: boolean, opts?: { action?: { label: string; onClick: () => void }; ms?: number }) => void;
+/** A note that asks someone for an intro (lib/moveNote.ts noteAsks), as its sent action carries it: the deal waits on them. */
+export const asAsk = (help?: boolean): { intro?: true; channel?: "intro" } => (help ? { intro: true, channel: "intro" } : {});
+
+/** After a note is copied or opened in the member's mail: nothing is recorded until they say it went out. */
+export const ASK_SENT = "Did you send it?";
+export const ASK_SENT_YES = "Mark as sent";
+/** How long the question stays up: the member is in their mail, writing. */
+export const ASK_SENT_MS = 10 * 60_000;
+/**
+ * The bar at the bottom, once the note's sheet is closed (the sheet asks it itself while it is open: SentAsk.tsx).
+ * "Did you send it?" with one tap to mark it sent (owner audit, Dec 22, 2026: copying a note never changes a stage). `before`:
+ * what just happened ("Note copied."). Only the tap records it (`yes`: the page's own Mark as sent, which keeps its Undo).
+ */
+export function askSent(toast: Toast, yes: () => unknown, before = ""): void {
+  toast(before ? `${before} ${ASK_SENT}` : ASK_SENT, false, { ms: ASK_SENT_MS, behind: true, action: { label: ASK_SENT_YES, onClick: () => void yes() } });
+}
+
+type Toast = (text: string, err?: boolean, opts?: { action?: { label: string; onClick: () => void }; ms?: number; behind?: boolean }) => void;
 /**
  * A drafted note's "Mark as sent": the deal moves to Sent (made at Sent when there is none) and the touch is
  * logged (pipeline.sent with `mark`), then "Moved to Sent." with Undo (pipeline.unsent puts it back as it was).
  */
-export async function markAsSent(toast: Toast, a: Extract<Action, { type: "pipeline.sent" }>): Promise<boolean> {
-  const r = await post<{ message?: string; pipeline?: PipelineView }>({ action: { ...a, mark: true } });
+export async function markAsSent(toast: Toast, a: Extract<Action, { type: "pipeline.sent" }>, undone?: () => void): Promise<boolean> {
+  return withUndo(toast, { ...a, mark: true }, (e) => e.company === a.companyId && !["won", "lost", "notnow"].includes(e.stage), undone);
+}
+/** A follow-up or a nudge the member says went out (pipeline.followed), with the same Undo. */
+export const markFollowed = (toast: Toast, id: string): Promise<boolean> => withUndo(toast, { type: "pipeline.followed", id }, (e) => e.id === id);
+async function withUndo(toast: Toast, action: Action, find: (e: PipelineView["entries"][number]) => boolean, undone?: () => void): Promise<boolean> {
+  const r = await post<{ message?: string; pipeline?: PipelineView }>({ action });
   if (r.error) return toast(r.error, true), false;
   setPipeline(r.pipeline);
-  const e = r.pipeline?.entries.find((x) => x.company === a.companyId && !["won", "lost", "notnow"].includes(x.stage));
+  const e = r.pipeline?.entries.find(find);
   toast(r.message || "Moved to Sent.", false, {
     ms: 9000,
     ...(e
       ? {
           action: {
             label: "Undo",
-            onClick: () => void pipelineAct({ type: "pipeline.unsent", id: e.id } as never).then((u) => toast(u.message || (u.ok ? "Undone." : "That didn't go through. Try again."), !u.ok)),
+            onClick: () => void pipelineAct({ type: "pipeline.unsent", id: e.id } as never).then((u) => (u.ok && undone?.(), toast(u.message || (u.ok ? "Undone." : "That didn't go through. Try again."), !u.ok))),
           },
         }
       : {}),

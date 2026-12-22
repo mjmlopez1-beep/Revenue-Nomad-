@@ -368,7 +368,7 @@ function clientsOf(infos: CoInfo[], me: Me, a: AuditInput, fn: string | null, li
     // A past client from the quick path (a name, no title) is a seat that ended: the member fills in when on Your seats.
     // A role from their file with no end is still going.
     const current = !r.end && !!r.title;
-    const base = { company: c ? (c.hidden ? (info ? companyLabel(info) : r.company) : c.name) : r.company, companyId: c?.id ?? r.companyId ?? null, website: c ? null : r.website ?? null, role: r.title, fn: rfn, start: r.start ?? null, end: r.end ?? null, current, facts: info ? factsLine(info) : "", pre: !r.title || readsAsClientWork(r.title) || !(a.roles ?? []).some((x) => readsAsClientWork(x.title)) };
+    const base = { company: c && !c.hidden ? c.name : r.company || (info ? companyLabel(info) : "A company on Merlin"), companyId: c?.id ?? r.companyId ?? null, website: c ? null : r.website ?? null, role: r.title, fn: rfn, start: r.start ?? null, end: r.end ?? null, current, facts: info ? factsLine(info) : "", pre: !r.title || readsAsClientWork(r.title) || !(a.roles ?? []).some((x) => readsAsClientWork(x.title)) };
     if (at) {
       const named = !!at.cells.operator && at.cells.operator.s !== "empty";
       out.push({ ...base, key: `c:${at.id}`, kind: "claim", seatId: at.id, mayWait: named, note: named ? "Merlin has a seat on file here under another name. Yours waits for a check." : "Merlin has a seat on file here. It becomes yours." });
