@@ -1437,7 +1437,8 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         if (!contactsFlow(p, me.id, to)) throw new ActionError(`${first(to)} isn't sharing who they know with you.`);
         if (!namesFlow(p, me.id, to, on)) throw new ActionError(`${first(to)} shares a count with you, never who.`);
         const co = companyOf(g, a.company);
-        if (!g.companies.has(co) || T.identityHidden(g, s, T.memberIndex(seed, s), T.tracksOf(seed, s), me, co)) throw new ActionError("Open this company first, then ask.");
+        // A company locked for the member: who is there is never said, so there is nobody to ask for yet.
+        if (T.identityHidden(g, s, idx, T.tracksOf(seed, s), me, co)) throw new ActionError("Open this company first, then ask.");
         const key = String(a.key ?? "").slice(0, 200);
         const sh = shareOf(st, to);
         if (warmed?.to !== to) throw new ActionError("That didn't go through. Try again in a moment.");

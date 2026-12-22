@@ -364,7 +364,7 @@ export function Reach({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) 
               <Logo t={c} />
               <h3 className="pd-h2">{c.name}</h3>
             </div>
-            {c.knows ? <p className="pd-line">{`${andList(c.knows.map((k) => k.first))} ${c.knows.length === 1 ? "knows" : "know"} someone here`}</p> : null}
+            {c.knows ? <p className="pd-line">{`${andList(c.knows.map((k) => k.first))} ${c.knows.length === 1 ? "knows" : "know"} someone here.`}</p> : null}
             <ul className="pd-list">
               {c.people.map((p, i) => {
                 const k = `${c.id}:${i}`;

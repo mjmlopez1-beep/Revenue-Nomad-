@@ -52,7 +52,10 @@ const flights = new Map<string, { at: number; v: Promise<HomeDay | null> }>();
 export async function homeDay(token: string | null, tz: string | null = null, nowMs = Date.now(), since: string | null = null): Promise<HomeDay | null> {
   if (!token) return null;
   const s = await loadState();
-  const k = `${committedVersion(s)}|${token}|${tz ?? ""}|${since ?? ""}`;
+  // A state set aside for one email, or a change not saved yet, has no version: its day is its own and never kept.
+  const ver = committedVersion(s);
+  if (ver === null) return build(token, tz ?? "UTC", nowMs, since);
+  const k = `${ver}|${token}|${tz ?? ""}|${since ?? ""}`;
   const hit = flights.get(k) ?? kept.get(k);
   if (hit && Math.abs(nowMs - hit.at) < KEEP_MS && localDay(nowMs, tz ?? "UTC") === localDay(hit.at, tz ?? "UTC") && dayOf(nowMs) === dayOf(hit.at)) return hit.v;
   const v = build(token, tz ?? "UTC", nowMs, since);

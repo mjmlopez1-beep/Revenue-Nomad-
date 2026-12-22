@@ -160,6 +160,16 @@ for (const [name, f] of readers) {
     err = e instanceof Error ? e.message : String(e);
   }
   check("the control: a pod-mate's contacts read inside a write on a cold state is refused", Sg.passStats().cold > k0 || err.includes("cold pass"), { err, cold: Sg.passStats().cold - k0 });
+  // The company locked for the asker (Free): refused, and that read works no pass out either.
+  await coldContacts();
+  const l0 = Sg.passStats().cold;
+  const refused = await P.podAct(tok, { op: "ask", pod, mate: pub(mate.id), key: shown?.key, company: pub(shown?.companyId ?? "") }).then(() => "asked", (e: Error) => e.message);
+  check("at a company locked for the asker: refused, no pass worked out at once", /Open this company first/.test(refused) && Sg.passStats().cold === l0, { refused, cold: Sg.passStats().cold - l0 });
+  await T.tableInternals.mutate((d) => {
+    const at = Date.now();
+    const b = (d as unknown as { billing: { members: Record<string, unknown> } }).billing;
+    b.members[W.ACTIVE[0].id] = { trialStartedAt: new Date(at - 60 * 864e5).toISOString(), trialEndsAt: new Date(at - 39 * 864e5).toISOString(), proUntil: new Date(at + 30 * 864e5).toISOString(), interval: "month", paidSince: new Date(at - 39 * 864e5).toISOString(), tier: "pro" };
+  });
   await coldContacts();
   const c0 = Sg.passStats().cold;
   let said: unknown = null;
