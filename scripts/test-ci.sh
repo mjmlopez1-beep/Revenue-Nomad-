@@ -20,6 +20,7 @@
 #                     The flag-sensitive suites check what each value means (scripts/test-plan-matrix.mts and others).
 #   ONLY_SUITES       run only these suites (scripts/test-all.sh); the rest are listed as skipped
 #                     ONLY_SUITES=flag-sensitive runs FLAG_SUITES below (CI's "test (production defaults)" job)
+#   SHARD=<i>/<n>     run only the suites of CI's job i of n (scripts/ci-shards.mjs); the rest are listed as skipped
 set -u
 cd "$(dirname "$0")/.."
 
@@ -62,6 +63,13 @@ FLAG_SUITES="plan-matrix agentplg beta billing call-triggers close-merge company
   stripe-e2e today trustfix wf3 workflows workflows2 yours-bar soon"
 if [ "${ONLY_SUITES:-}" = "flag-sensitive" ]; then
   ONLY_SUITES="$(printf '%s' "$FLAG_SUITES" | tr -s ' \n' ' ')"
+fi
+if [ -n "${SHARD:-}" ]; then
+  if [ -n "${ONLY_SUITES:-}" ]; then echo "test-ci: SHARD and ONLY_SUITES do not go together" >&2; exit 2; fi
+  ONLY_SUITES="$(node scripts/ci-shards.mjs names "$SHARD")" || exit 2
+  [ -n "$ONLY_SUITES" ] || exit 2
+  ONLY_WHY="runs in another of CI's jobs"
+  echo "test-ci: job $SHARD"
 fi
 if [ -n "${ONLY_SUITES:-}" ]; then
   export ONLY_SUITES ONLY_WHY="${ONLY_WHY:-not flag-sensitive: it runs in the CI flags pass}"
