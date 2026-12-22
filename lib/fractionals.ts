@@ -207,7 +207,7 @@ function wireSeats(seed: Seed, s: State, me: Member, records: FractionalRecFull[
 }
 
 /** Every record as `me` may see it, with every seat's ids: for the server's own sums, never sent as it is (wireSeats). */
-function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now()): FractionalRecFull[] {
+function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now(), membersOnly = false): FractionalRecFull[] {
   const g = F.viewGraph(seed, s);
   const idx = T.memberIndex(seed, s);
   const base = baseOf(seed, s);
@@ -252,6 +252,7 @@ function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now()): Fract
     const b = fmm ? { ...b0, member: fmm, on: T.signedIn(s, idx, fmm.id), joinedAt: s.members.find((m) => m.id === fmm.id)?.at ?? null } : b0;
     if (fmm) ownCard.add(fmm.id);
     const you = b.member?.id === me.id;
+    if (membersOnly && !(b.member && b.on)) continue;
     // A test member (lib/testMembers.ts) is in nobody's directory but their own.
     if (b.member && idx.test.has(b.member.id) && !you) continue;
     if (!you && closedNames.size && closedNames.has(normName(b.name ?? ""))) continue;
@@ -371,6 +372,9 @@ function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now()): Fract
   }
   return out;
 }
+
+/** The same records for the members on Merlin alone, none of the seat holders who are not (Home, lib/peers.ts homeNetwork): a few hundred, not thousands. */
+export const memberRecords = (seed: Seed, s: State, me: Member, nowMs = Date.now()): FractionalRecFull[] => recordsFor(seed, s, me, nowMs, true);
 
 /** GET /api/table?fractionals=1 for a signed-in member (null signed out). */
 export async function fractionalsView(token: string | null): Promise<FractionalsView | null> {

@@ -27,6 +27,7 @@ import { businessDaysSince, dealMoves } from "./dealMoves";
 import { askAnswers, companyRecords } from "./company/records";
 import { agoWords as ago, askLine, askOf, factOf, firstName as first, signalWords, waitsOnMember, type AskAnswer } from "./company/record";
 import { homeNetwork } from "./peers";
+import { handBack } from "./radar/steps";
 import { icpIsBlank } from "./idealClient";
 import { localDay } from "./localDay";
 import { movesIn as caseReads } from "./caseShare/store";
@@ -81,6 +82,8 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
   // Fractionals: a target or a pick the member has no warm path into, by name.
   const open = [...waiting.slice(0, TIES_MAX).map((t) => ({ id: t.co.id, target: true })), ...mv.picks.map((x) => ({ id: x.wire.id, target: false }))];
   const warm = await warmFor(token, open.map((x) => x.id), nowMs);
+  // The thread given back before the last part: who shows in the directory is worked out once for everyone when it changed.
+  await handBack();
   const network = await homeNetwork(token, { cos: open.filter((x) => !warm.has(x.id)), tz, nowMs });
   return {
     day: today,

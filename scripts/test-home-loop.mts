@@ -271,6 +271,13 @@ async function inProcess() {
   check("one pod: two people they know, three functions", D.podTitle(nt.pod!) === "You, Dana and Marcus would make a good pod." && new Set([nt.pod!.fn, ...nt.pod!.who.map((w) => w.fn)]).size === 3, nt.pod);
   await T.perform(TOK.LONG, { type: "message.connect", memberId: nt.joins[0].id, text: "Good to see you here." } as never);
   check("Say hello, sent: the row is done", !(await day("LONG")).network!.joins.some((j) => j.first === "Marcus"));
+  const PE = await import("../lib/peers");
+  await act("LONG", { type: "pipeline.add", companyIds: [idOf("Mapleton Cloud")] });
+  const keptNet = JSON.stringify((await day("LONG")).network);
+  PE.forgetTies();
+  await act("LONG", { type: "pipeline.remove", id: (await PA.pipelineViewFor(TOK.LONG))!.entries.find((e) => e.company === idOf("Mapleton Cloud"))!.id });
+  await act("LONG", { type: "pipeline.add", companyIds: [idOf("Mapleton Cloud")] });
+  check("the ties kept across a tap are the ones worked out again", keptNet === JSON.stringify((await day("LONG")).network));
   const other = JSON.stringify((await day("NEW")).network);
   check("another member's invites, conversations and pod stay theirs", !/accepted|asks|Leah/.test(other) && (await day("NEW")).network!.pod === null);
   check("nobody is told what a stranger's own contacts, targets or pipeline hold", !/Marisol|Juniper Grid|Alder/.test(other + JSON.stringify(nt)));

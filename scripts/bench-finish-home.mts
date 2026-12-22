@@ -56,6 +56,13 @@ await time("finish: settings", async () => {
 await time("home: today", () => todayView(tok));
 await time("home: day", () => homeDay(tok, "America/New_York"));
 await time("home: day again", () => homeDay(tok, "America/New_York"));
+// A target added, then the day read again: what each tap on Home costs.
+{
+  const co = (await T.buildView(tok))?.companies.find((c) => !c.hidden)?.id;
+  const PA = await import("../lib/pipelineActions");
+  if (co) await PA.performPipeline(tok, { type: "pipeline.add", companyIds: [co], from: "crystal" } as never).catch(() => null);
+  await time("home: day after a tap", () => homeDay(tok, "America/New_York"));
+}
 await time("home: table", async () => packedViewJson(await T.buildView(tok)));
 await time("home: first win", () => firstWinView(tok));
 const total = Math.round(performance.now() - t0);

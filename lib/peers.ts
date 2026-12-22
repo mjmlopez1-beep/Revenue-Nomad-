@@ -32,9 +32,9 @@ import { ownTitle } from "./memberName";
 import { publicBase } from "./links";
 import { referRefusal, sendToAddress, takeAddress } from "./grow";
 import { withJoinEmail } from "./growCore";
-import { ActionError, inviteCode, fractionalInternals as F, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, normName, tableInternals as T, type Member, type Seed, type State } from "./table";
+import { ActionError, inviteCode, fractionalInternals as F, isAdmin, carriedAcross, committedVersion, isCommittedState, loadSeed, loadState, memberByToken, normName, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { HIDDEN_COMPANY, REFERRAL_BONUS, functionOf } from "./tableFields";
-import { fractionalRecords } from "./fractionals";
+import { fractionalRecords, memberRecords } from "./fractionals";
 import { directoryCount } from "@/app/post/fractionalsModel";
 import { crystalCompanyIds, warmCrystal } from "./radar";
 import { contactsOf } from "./paths";
@@ -433,6 +433,13 @@ function offerFor(x: Ctx): CircleOffer {
   }
   const shape = mine.shape ?? { industries: [], employees: [] };
   return { id: null, name: circleName(shape), members: [], size: 0, why: "No circle fits yet. Start one, and Merlin suggests it to fractionals in other functions who serve the same clients." };
+}
+
+/** The member a contact of the viewer's is, matched as Fractionals you already know matches them (viewOf). */
+function memberOfContact(seed: Seed, s: State, c: ReturnType<typeof contactsOf>["contacts"][number], nowMs: number): string | null {
+  if (c.member) return c.member;
+  const person = personOfContact(worldOf(seed, s, nowMs), c);
+  return (person ? F.personIndex(F.viewGraph(seed, s), s).groups[Number(person.slice(1))]?.member : null) ?? null;
 }
 
 /* ---------- the views ---------- */
@@ -1886,6 +1893,52 @@ export { agoWords, KNOWN_WORDS };
 /* ---------- Home's Your Fractional Network ---------- */
 
 const JOIN_DAYS = 30;
+interface Ties {
+  people: { id: string; pub: string; r: FractionalRec | undefined; seats: { co: string; name: string; now: boolean }[]; fits: boolean }[];
+  known: Set<string>;
+  talked: (id: string) => boolean;
+  myFn: string | null;
+}
+/**
+ * Parts of the state these ties do not turn on: the member's own deals and moves, which change on every tap on Home. A commit
+ * that touched only these keeps the answer. scripts/test-home-loop.mts checks a kept answer against one worked out again.
+ */
+export const TIES_BLIND: ReadonlySet<string> = new Set(["pipeline", "routes", "routeStats", "moves", "personDrafts", "inbox"]);
+export const forgetTies = () => tiesKept.clear();
+const tiesKept = new Map<string, { seed: Seed; ver: number; day: string; v: Ties }>();
+function homeTies(x: Ctx, seed: Seed, s: State, nowMs: number): Ties {
+  const day = new Date(nowMs).toISOString().slice(0, 10);
+  const ver = committedVersion(s);
+  const was = tiesKept.get(x.me.id);
+  if (was && ver !== null && was.seed === seed && was.day === day && carriedAcross(was.ver, s, TIES_BLIND)) return was.v;
+  const v = workTies(x, seed, s, nowMs);
+  if (ver !== null) {
+    if (tiesKept.size > 500) tiesKept.clear();
+    tiesKept.set(x.me.id, { seed, ver, day, v });
+  }
+  return v;
+}
+function workTies(x: Ctx, seed: Seed, s: State, nowMs: number): Ties {
+  const me = x.me;
+  const recs = new Map(memberRecords(seed, s, me, nowMs).filter((r) => r.memberId && !r.locked && !r.you).map((r) => [r.memberId!, r] as const));
+  // In the directory, signed in, never blocked or muted.
+  const shows = (id: string) => !!id && x.peerOk(id) && !x.hidden(id) && !x.mutedBy(me.id, id);
+  // Every member the directory shows, with their record when they have a seat on file. "Serves your kind of client" is the
+  // directory's own test: their record's, else the kinds of client both name on their cards (overlapOf).
+  const shape = x.shapeOf(me.id);
+  const myFn = x.fnOfMember(me.id);
+  // The companies the viewer sees by name, for each one's listed seats.
+  const seatsOf = (r: FractionalRec | undefined) => (r?.seats ?? []).flatMap((st) => ((n) => (n ? [{ co: st.co, name: n, now: st.now }] : []))(x.companyName(x.pubCompany.get(st.co) ?? "")));
+
+  const people = x.idx.all.filter((m) => shows(m.id)).map((m) => ((r) => ({ id: m.id, pub: T.pubId(m.id), r, seats: seatsOf(r), fits: r?.fits || overlapOf(shape, x.shapeOf(m.id)) > 0 }))(recs.get(T.pubId(m.id))));
+
+  // Who the viewer knows already: a conversation, a connection, or their own contacts (the Fractionals page's own list).
+  const talkedTo = new Set(x.convWith.keys());
+  const known = new Set(people.filter((p) => p.r?.connected || talkedTo.has(p.id) || (s.inviteJoins ?? []).some((j) => j.by === me.id && j.invitee === p.id && !j.skip)).map((p) => p.id));
+  for (const c of contactsOf(seed, s, me, nowMs).contacts) ((id) => id && known.add(id))(memberOfContact(seed, s, c, nowMs));
+  return { people, known, talked: (id) => talkedTo.has(id), myFn };
+}
+
 /**
  * Home's section 4 (lib/dayTypes.ts DayNetwork), from the same directory, ties and pods the Fractionals page reads: who to
  * connect with and one true reason each, who joined from the member's invite or wrote to connect, and one pod that would
@@ -1902,32 +1955,18 @@ export async function homeNetwork(token: string | null, o: { cos: { id: string; 
   const { nowMs } = o;
   const x = ctxOf(seed, s, me, nowMs);
   if (x.testish(me.id)) return null;
-  const recs = new Map(recsOf(seed, s, me, nowMs).filter((r) => r.memberId && !r.locked && !r.you).map((r) => [r.memberId!, r] as const));
-  // In the directory, signed in, never blocked or muted.
-  const shows = (id: string) => !!id && x.peerOk(id) && !x.hidden(id) && !x.mutedBy(me.id, id);
-  // Every member the directory shows, with their record when they have a seat on file. "Serves your kind of client" is the
-  // directory's own test: their record's, else the kinds of client both name on their cards (overlapOf).
-  const shape = x.shapeOf(me.id);
-  const people = x.idx.all.filter((m) => shows(m.id)).map((m) => ((r) => ({ id: m.id, pub: T.pubId(m.id), r, fits: r?.fits || overlapOf(shape, x.shapeOf(m.id)) > 0 }))(recs.get(T.pubId(m.id))));
-  const myFn = x.fnOfMember(me.id);
-  // The companies the viewer sees by name, for each one's listed seats.
-  const seats = (r: FractionalRec | undefined) => (r?.seats ?? []).flatMap((st) => ((n) => (n ? [{ co: st.co, name: n, now: st.now }] : []))(x.companyName(x.pubCompany.get(st.co) ?? "")));
-
-  // Who the viewer knows already: a conversation, a connection, or their own contacts (the Fractionals page's own list).
-  const talked = (id: string) => x.convWith.has(id);
-  const known = new Set(people.filter((p) => p.r?.connected || talked(p.id) || (s.inviteJoins ?? []).some((j) => j.by === me.id && j.invitee === p.id && !j.skip)).map((p) => p.id));
-  for (const k of viewOf(seed, s, me, nowMs).know) if (k.memberId) known.add(x.memberByPub.get(k.memberId)?.id ?? "");
+  const { people, known, talked, myFn } = homeTies(x, seed, s, nowMs);
 
   const want = new Map(o.cos.map((c) => [c.id, c.target] as const));
   const knownAt = new Map<string, string>();
-  for (const p of people) if (known.has(p.id)) for (const st of seats(p.r)) if (!knownAt.has(st.co)) knownAt.set(st.co, p.id);
+  for (const p of people) if (known.has(p.id)) for (const st of p.seats) if (!knownAt.has(st.co)) knownAt.set(st.co, p.id);
   const cards = people
     .filter((p) => !known.has(p.id))
     .flatMap((p): { rank: number; fit: number; card: DayPerson }[] => {
       const name = x.nameOf(p.id);
       const first = firstOf(name);
       const fn = x.fnOfMember(p.id) ?? p.r?.fn ?? null;
-      const mine = seats(p.r);
+      const mine = p.seats;
       const card = (rank: number, head: string, sub: string | null) => [{ rank, fit: (p.fits ? 2 : 0) + (complements(myFn, fn) ? 1 : 0), card: { id: p.pub, name, first, title: x.titleOf(p.id) || p.r?.title || (fn ? `Fractional ${fn}` : "Fractional"), head, sub, shared: (p.r?.ball?.names ?? []).slice(0, 3) } }];
       const at = mine.filter((st) => want.has(st.co)).sort((a, b) => Number(b.now) - Number(a.now) || Number(want.get(b.co)) - Number(want.get(a.co)))[0];
       if (at) return card(at.now ? 0 : 1, at.now ? `${first} works with ${at.name} now.` : `${first} worked at ${at.name}.`, want.get(at.co) ? `${at.name} is one of your targets.` : "You have no warm path there yet.");
