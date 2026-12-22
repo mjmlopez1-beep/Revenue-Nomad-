@@ -30,6 +30,9 @@
 .ui3 .dl-link:disabled { opacity: 0.5; cursor: default; }
 .ui3 .dl-all { align-self: flex-start; }
 .ui3 .dl-rows { list-style: none; margin: 0; padding: 0; }
+/* Beside a taller Follow up, the picks share the height. */
+.ui3 .dl-cb .dl-rows { flex: 1; display: flex; flex-direction: column; }
+.ui3 .dl-cb .dl-rows > li { flex: 1 0 auto; align-content: center; }
 
 /* 1. Crystal Ball */
 .ui3 .dl-cb { display: flex; flex-direction: column; gap: 16px; padding: 24px; border: 1px solid #eedfc2; border-radius: var(--m-r-lg); background: linear-gradient(160deg, #fffdf6, #fcefd9); }
@@ -52,8 +55,8 @@
 .ui3 .dl-sec { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .ui3 .dl-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; list-style: none; margin: 0; padding: 0; }
 .ui3 .dl-card { container-type: inline-size; display: flex; flex-direction: column; gap: 14px; min-width: 0; max-width: 560px; padding: 18px; }
-.ui3 .dl-card-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
-.ui3 .dl-co { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: var(--m-ink); text-align: left; cursor: pointer; }
+.ui3 .dl-card-h { display: flex; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.ui3 .dl-co { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: var(--m-ink); text-align: left; cursor: pointer; }
 .ui3 .dl-co b { min-width: 0; font: 700 var(--m-fs-16)/1.25 var(--m-f-text); overflow-wrap: anywhere; }
 .ui3 .dl-co:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .ui3 .dl-when { flex: none; display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px; border-radius: 99px; background: var(--m-bone); color: #4e5c56; font: 600 var(--m-fs-12)/1 var(--m-f-text); white-space: nowrap; }
@@ -96,7 +99,7 @@
 
 /* 4. Your Fractional Network */
 .ui3 .dl-net { gap: 18px; }
-.ui3 .dl-people { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; list-style: none; margin: 0; padding: 0; }
+.ui3 .dl-people { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; list-style: none; margin: 0; padding: 0; }
 .ui3 .dl-people > li { display: flex; flex-direction: column; gap: 10px; min-width: 0; max-width: 420px; padding: 16px; border-radius: 12px; background: var(--m-bg); }
 .ui3 .dl-people .m-btn { width: 100%; margin-top: auto; }
 .ui3 .dl-who { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -145,6 +148,7 @@
 .ui3 .dl-under { display: flex; flex-direction: column; gap: 16px; margin-top: 32px; }
 .ui3 .dl-under:empty { display: none; }
 
+@media (min-width: 1101px) { .ui3 .dl-top:not(.one) .dl-f-b { gap: 2px; } .ui3 .dl-top:not(.one) .dl-why { font-size: var(--m-fs-12); } .ui3 .dl-top:not(.one) .dl-f-go { padding: 0 12px; } .ui3 .dl-top:not(.one) .dl-f .dl-link { padding: 0 6px; } }
 @media (max-width: 1240px) { .ui3 .dl-top { grid-template-columns: minmax(0, 1fr) 310px; gap: 20px; } }
 @media (max-width: 1100px) {
   .ui3 .dl-top, .ui3 .dl-top.one { grid-template-columns: minmax(0, 1fr); gap: 24px; }

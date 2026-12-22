@@ -49,7 +49,7 @@ async function counted(name: string, d: HomeDay) {
   const D = await import("../lib/dayTypes");
   const bad: string[] = [];
   const n = (s: string) => Number(/^[\d,]+/.exec(s)?.[0].replace(/,/g, "") ?? NaN);
-  if (d.picks.some((p) => p.state === "open") && n(D.dayHead(d)) !== d.picks.length) bad.push("headline");
+  if (d.picks.some((p) => p.state === "open") && !/ next\.$/.test(D.dayHead(d)) && n(D.dayHead(d)) !== d.picks.length) bad.push("headline");
   if (n(D.targetsHead(d.targets.length)) !== d.targets.length) bad.push("targets");
   if (d.targets.length !== d.pipeline.find((s) => s.key === "reach")!.deals.length) bad.push("targets are the Target stage");
   if (n(D.followHead(d.follow)) !== d.follow.length) bad.push("follow up");
@@ -64,7 +64,9 @@ async function counted(name: string, d: HomeDay) {
 async function inProcess() {
   globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
   const T = await import("../lib/table");
-  const { homeDay, bestWay, factOf, signalWords } = await import("../lib/dayList");
+  const { homeDay, factOf, signalWords } = await import("../lib/dayList");
+  const { wayInTo } = await import("../lib/company/record");
+  const bestWay = (name: string | null, ways: object, fn: string) => wayInTo({ id: "c", name, ways: ways as never, me: { name: "A", function: fn } as never, today: "2026-12-21" });
   const D = await import("../lib/dayTypes");
   const { movesFor, crystalPage } = await import("../lib/movesView");
   const { radarView } = await import("../lib/radar");
@@ -109,7 +111,7 @@ async function inProcess() {
     return F3.f3Order({ ...x, warm: true }, null, "signal")[0] > F3.f3Order(x, null, "lead")[0];
   })());
   const wk = (await crystalPage(TOK.NEW, null, "7d"))!;
-  check("this week's count is exactly the list See all opens", d0.market.week === wk.rows.length && d0.market.listed === wk.rows.length && D.marketButton(d0.market) === `See all ${wk.rows.length}`, [d0.market, wk.rows.length]);
+  check("this week's count is exactly the list See all opens", d0.market.week === wk.rows.length && d0.market.listed === wk.rows.length && D.signalsButton(d0.market) === `See all ${wk.rows.length} signals`, [d0.market, wk.rows.length]);
   const in7 = new Set((await radarView(TOK.NEW, null, undefined, "7d"))!.rows.map((r) => r.id));
   check("the last 7 days list holds only what the range holds, today's moves included", wk.rows.every((r) => in7.has(r.id)));
 
@@ -126,7 +128,7 @@ async function inProcess() {
   await counted("after adding", d1);
   check("what the page shows at once is what the server says next", (() => {
     const o = D.after(d0, { t: "add", id: p1.co.id });
-    return D.dayHead(o) === D.dayHead(d1) && same(names(o.targets), names(d1.targets)) && same(at(o, "reach"), at(d1, "reach")) && D.pipelineHead(o.pipeline) === D.pipelineHead(d1.pipeline) && same(o.picks.map((p) => p.state), d1.picks.map((p) => p.state));
+    return D.dayHead({ ...o, targets: [] }) === D.dayHead({ ...d1, targets: [] }) && same(names(o.targets), names(d1.targets)) && same(at(o, "reach"), at(d1, "reach")) && D.pipelineHead(o.pipeline) === D.pipelineHead(d1.pipeline) && same(o.picks.map((p) => p.state), d1.picks.map((p) => p.state));
   })());
   check("added: it is no longer a move anywhere else, and no fourth slides in", !(await movesFor(TOK.NEW))!.wire.list.some((w) => w.id === p1.co.id) && (await movesFor(TOK.NEW))!.wire.list.length === 2);
   await act("NEW", { type: "pipeline.remove", id: added.entry! });
@@ -144,7 +146,8 @@ async function inProcess() {
   check("and it comes back on Undo", same(names((await day("NEW")).picks), names(d0.picks)));
   for (const p of d0.picks) await act("NEW", { type: "pipeline.add", companyIds: [p.co.id], from: "crystal" });
   const d4 = await day("NEW");
-  check("all three added: the headline is true, the picks stay to undo", d4.picks.every((p) => p.state === "added") && !/\d/.test(D.dayHead(d4)) && d4.targets.length === 4, D.dayHead(d4));
+  const l00 = await day("CAL");
+  check("all three added: the headline is true, the picks stay to undo", d4.picks.every((p) => p.state === "added") && / next\.$/.test(D.dayHead(d4)) && D.dayHead({ ...d4, pipeline: l00.pipeline }) === "Today's companies are in your targets. Write to them next." && d4.targets.length === 4, D.dayHead(d4));
 
   /* ---------- a first note ---------- */
   console.log("\nA target's first note");
@@ -155,7 +158,8 @@ async function inProcess() {
   check("the draft is written from the route the card shows", v.routes.some((r) => r.id === d4.targets.find((t) => t.co.id === p1.co.id)?.way?.route));
   check("reading the way in and its draft moves nothing", (await PA.pipelineViewFor(TOK.NEW))!.entries.find((e) => e.company === p1.co.id)!.stage === "reach" && before.stage === "reach");
   const go = way.slice(way.indexOf("const go = () => {"), way.indexOf("return (", way.indexOf("const go = () => {")));
-  check("opening the sheet saves nothing: only a note used or marked sent does", /setAsk\(true\)/.test(go) && !/pipeline/.test(go) && (way.match(/type: "pipeline\.sent"/g) ?? []).length === 1 && /onUsed=\{\(\) =>\s*void pipelineAct\(\{ type: "pipeline\.sent"/.test(way), go);
+  check("opening the sheet saves nothing, and neither does copying the note or opening mail: only Mark as sent or a yes does", /setAsk\(true\)/.test(go) && !/pipeline/.test(go) && !/onUsed=\{\(\) =>\s*void pipelineAct/.test(way) && /onUsed=\{\(\) => onMaybe\(\{ type: "pipeline\.sent"/.test(way) && (way.match(/onMaybe=\{onMaybe\}/g) ?? []).length === 3 && /onYes=[\s\S]{0,120}pipelineAct\(\{ \.\.\.maybe, mark: true \}/.test(way), go);
+  check("each target says where it is and what moves it, on the send and never on the tap", D.targetMoves({ button: "Ask Priya" } as never) === "Moves to Sent once your ask is sent." && D.targetMoves({ button: "Write to Lena" } as never) === "Moves to Sent once your note is sent." && D.targetMoves({ button: "Find who decides" } as never) === null);
   await act("NEW", { type: "pipeline.sent", companyId: p1.co.id, from: "network", intro: true, to: { name: "Priya Raman", role: "Account Manager" }, mark: true });
   const d5 = await day("NEW");
   check("marked sent: out of Your targets, into Sent, and the pick says the note went", !d5.targets.some((t) => t.co.id === p1.co.id) && at(d5, "sent").includes(p1.co.name) && d5.picks.find((p) => p.co.id === p1.co.id)?.state === "moved");
@@ -166,8 +170,9 @@ async function inProcess() {
   const l0 = await day("LONG");
   await counted("a year in", l0);
   const kinds = l0.follow.map((f) => f.kind);
-  check("late first, the most days first, then the reply waiting, then today, then the rest", same(l0.follow.map((f) => f.late).filter(Boolean), [18, 5, 4]) && kinds.indexOf("replied") === 3 && l0.follow[4]?.why === "Due today" && kinds.at(-1) === "intro", l0.follow.map((f) => [f.kind, f.title, f.why]));
-  check("the headline counts the whole list", D.followHead(l0.follow) === `${l0.follow.length} things need you, most overdue first.` && l0.follow.length === 7, D.followHead(l0.follow));
+  check("a reply first, then late, the most days first, then today, then the rest", kinds[0] === "replied" && same(l0.follow.slice(1, 4).map((f) => f.late), [18, 5, 4]) && l0.follow[4]?.why === "Due today" && kinds.at(-1) === "intro", l0.follow.map((f) => [f.kind, f.title, f.why]));
+  check("the headline counts the whole list and says its order", D.followHead(l0.follow) === `${l0.follow.length} things need you, replies first.` && l0.follow.length === 7 && D.followHead(l0.follow.slice(1)) === "6 things need you, most overdue first.", D.followHead(l0.follow));
+  check("an ask that was sent says who was asked and when, and offers Not now", l0.follow.some((f) => f.why === "Asked Sam, 8 days ago" && f.button === "Nudge Sam" && f.hide === "later"), l0.follow.filter((f) => f.kind === "intro"));
   check("the late rows are Pipeline's late deals, one test for late", same(l0.follow.filter((f) => f.late).map((f) => f.entry).sort(), M.lateShown((await PA.pipelineViewFor(TOK.LONG))!.entries, l0.day).map((r) => r.id).sort()));
   check("a reply waits with the way to answer it", l0.follow.some((f) => f.title === "Rhea Stone at Quarry Analytics replied" && f.why === "Replied yesterday" && f.button === "Reply to Rhea"));
   check("an intro ask nobody answered shows after 3 business days, on its deal or alone, once", l0.follow.filter((f) => f.kind === "intro").length === 2 && !l0.follow.some((f) => /Cal Reed/.test(f.title)), l0.follow.filter((f) => f.kind === "intro").map((f) => f.title));
@@ -175,11 +180,9 @@ async function inProcess() {
   const c0 = await day("CAL");
   check("with a calendar connected, the meeting question never shows", (await PA.pipelineViewFor(TOK.CAL))!.sees.calendar === true && !c0.follow.some((f) => f.kind === "meet" || /Did you meet/.test(f.title)), c0.follow.map((f) => f.kind));
   check("the first target is the one added last, and four stay behind See all", same(l0.targets.map((t) => t.added.startsWith("Added ")), [true, true, true, true]) && [...l0.targets].every((t, k, a) => !k || a[k - 1].day >= t.day), l0.targets.map((t) => [t.co.name, t.day]));
-  check("each way in is the best there is: a fractional there, who decides and is known, who decides, then finding them", same(l0.targets.map((t) => t.way?.kind), ["intro", "know", "write", "find"]) && l0.targets[1].way?.head === "You know the CRO directly.", l0.targets.map((t) => [t.way?.kind, t.way?.head, t.way?.button]));
+  check("each way in is the best there is: a fractional there, who decides and is known, who decides", same(l0.targets.map((t) => t.way?.kind), ["intro", "know", "write", "intro"]) && l0.targets[1].way?.head === "You know the CRO directly.", l0.targets.map((t) => [t.way?.kind, t.way?.head, t.way?.button]));
   check("every way's button names the action in two to four words", l0.targets.every((t) => ((n) => n >= 2 && n <= 4)(t.way!.button.split(" ").length)));
   check("a company with nobody on file: an honest find, never a made-up person", ((w) => w.kind === "find" && !!w.href && w.nodes.length === 2)(bestWay("Ashgrove Works", { routes: [], locked: false }, "Sales")));
-  const held = (await import("../lib/dayList")).heldWay("Mel Vancemade", "Finance");
-  check("nobody who decides on file, but someone named held a seat there: ask them, said as it is", held.button === "Ask Mel" && held.head === "Mel Vancemade held a seat there." && held.nodes.map((x) => x.sub).join("|") === "|Held their Finance seat|", held);
   check("a locked company's ways in open with it, and it is not named", ((w) => w.kind === "locked" && !w.nodes.length && !w.href)(bestWay(null, { routes: [], locked: true }, "Sales")));
 
   console.log("\nMoney is only what the member typed");
@@ -197,11 +200,11 @@ async function inProcess() {
   check("all with a value: worth, with no so far", D.pipelineHead(l1.pipeline.map((s) => ({ ...s, deals: s.deals.map((x) => ({ ...x, value: 1000 })) }))) === "13 companies in play, worth $13K a month.");
 
   console.log("\nAct and hide");
-  const top = l1.follow[0];
+  const top = l1.follow[1];
   await act("LONG", { type: "pipeline.followed", id: top.entry });
   const l2 = await day("LONG");
-  check("a follow-up sent: the row leaves and the next moves up", !l2.follow.some((f) => f.entry === top.entry) && l2.follow[0].key === l1.follow[1].key && l2.follow.length === l1.follow.length - 1, l2.follow.map((f) => f.key));
-  await act("LONG", { type: "pipeline.hideLate", ids: [l2.follow[0].entry!] });
+  check("a follow-up sent: the row leaves and the next moves up", !l2.follow.some((f) => f.entry === top.entry) && l2.follow[1].key === l1.follow[2].key && l2.follow.length === l1.follow.length - 1, l2.follow.map((f) => f.key));
+  await act("LONG", { type: "pipeline.hideLate", ids: [l2.follow[1].entry!] });
   const l3 = await day("LONG");
   check("Hide on a deal: gone here; the deal is still late on Pipeline", l3.follow.length === l2.follow.length - 1 && M.lateShown((await PA.pipelineViewFor(TOK.LONG))!.entries, l3.day).length === l3.follow.filter((f) => f.late).length);
   const lone = l3.follow.find((f) => f.hide === "row")!;
@@ -235,6 +238,48 @@ async function inProcess() {
   check("signed by the client: it waits on the member, at the top", sign[0]?.kind === "sign" && sign[0].button === "Countersign it" && sign[0].act === "paper");
   check("never opened after a while: said as it is", rows({})[0]?.title === "Birchwood Tech has not opened your proposal", rows({})[0]);
 
+  /* ---------- intro asks, a failed pipeline, coming back ---------- */
+  console.log("\nAnswers, nudges and coming back");
+  const { draftFollowUp } = await import("../lib/pipelineNote");
+  const F = (extra: object) => draftFollowUp({ to: "Marisol Vega", company: "Alder Systems", stage: "sent", channel: "email", days: 18, follow: 0, me: { first: "Jordan", name: "Jordan Loopmade", fn: "Sales" }, story: null, ...extra } as never);
+  const nudged = F({ nudge: true });
+  check("a late follow-up always has a draft, short and claiming nothing new", !nudged.gate && nudged.body.startsWith("Hi Marisol,") && /following up on my note about Alder Systems/.test(nudged.body) && nudged.body.length < 260 && !/[\u2014\u2013]/.test(nudged.body) && !!F({}).gate, nudged.body);
+  check("and one for an ask", /following up on my ask about Alder Systems/.test(F({ nudge: true, channel: "intro" }).body));
+  check("Home's sheet asks for it, with Not now beside it", /<FollowUpSheet\s+nudge/.test(way) && /onLater=\{f\.hide === "later"/.test(way) && /Not now/.test(src("app/post/FollowUpSheet.tsx")));
+  const late2 = (await day("CAL")).follow.find((f) => f.kind === "late")!;
+  await act("CAL", { type: "pipeline.snooze", id: late2.entry! });
+  check("Not now: the row goes until its new day, on Pipeline too", !(await day("CAL")).follow.some((f) => f.entry === late2.entry) && !M.lateShown((await PA.pipelineViewFor(TOK.CAL))!.entries, l0.day).some((r) => r.id === late2.entry));
+  const pv2 = structuredClone((await PA.pipelineViewFor(TOK.AWAY))!);
+  const sam = pv2.intros.find((i) => i.who === "Sam Whitlow")!;
+  const ans = (waiting: boolean) => followOf(pv2, new Map(), today, Date.now(), { off: new Set(), cases: [], answers: new Map([[sam.id, { at: new Date(Date.now() - 86_400_000).toISOString(), conversation: "cv9", waiting }]]) });
+  const said = ans(true);
+  check("the one asked wrote back: next after a reply, and read, never called a yes", ((k) => k > 0 && said.slice(0, k).every((f) => f.kind === "replied") && said[k].act === "chat" && said[k].ref === "cv9" && said[k].button === "Read the answer")(said.findIndex((f) => f.title === "Sam Whitlow answered your intro ask")) && !said.some((f) => /Nudge Sam/.test(f.button)), said.map((f) => f.title));
+  check("answered back by the member: the row is done", !ans(false).some((f) => /Sam Whitlow (answered|has not)/.test(f.title)));
+  const gone = new Date(Date.now() - 30 * 86_400_000).toISOString();
+  const aw = (await homeDay(TOK.AWAY, "UTC", Date.now(), gone))!;
+  check("back after 30 days: one line of what really changed, each a true count", D.awayWords(aw.away) === "While you were away: 2 replies, 1 meeting, 1 new company.", aw.away);
+  check("back after 13 days, or on a first visit, or with nothing changed: no line", (await homeDay(TOK.AWAY, "UTC", Date.now(), new Date(Date.now() - 13 * 86_400_000).toISOString()))!.away === null && aw !== null && (await day("AWAY")).away === null && D.awayWords({ days: 20, replies: 0, meetings: 0, companies: 0 }) === null);
+
+  /* ---------- 4. Your Fractional Network ---------- */
+  console.log("\nYour Fractional Network");
+  const nt = l0.network!;
+  check("the headline counts the cards, five at most", D.networkHead(nt.connect.length) === "4 fractionals to connect with this week." && nt.connect.length === 4, nt.connect.map((p) => p.head));
+  check("each has one true reason, the closest to a target first", same(nt.connect.map((p) => p.head), ["Owen works with Ashgrove Works now.", "Maya worked at Brightline Health.", "Theo and Dana both worked at Cedarrow Stack.", "Nadia serves the same buyers as you."]) && same(nt.connect.map((p) => p.sub), ["Ashgrove Works is one of your targets.", "You have no warm path there yet.", "You know Dana.", "Nadia covers RevOps. You cover Sales."]), nt.connect);
+  check("never he or she", !/\b(he|she|him|her|his|hers)\b/i.test(nt.connect.map((p) => `${p.head} ${p.sub}`).join(" ")));
+  check("someone they talk with already is not a stranger to connect with", !nt.connect.some((p) => /Dana Whitmade|Marcus|Elise|Leah/.test(p.name)));
+  check("who accepted the invite, newest first, then who wrote to connect", same(nt.joins.map((j) => [j.first, j.kind]), [["Marcus", "accepted"], ["Elise", "accepted"], ["Leah", "asks"]]) && D.joinsHead(nt.joins) === "2 people accepted your invite." && D.joinsHead(nt.joins.slice(2)) === "1 fractional wants to connect.", nt.joins);
+  check("one pod: two people they know, three functions", D.podTitle(nt.pod!) === "You, Dana and Marcus would make a good pod." && new Set([nt.pod!.fn, ...nt.pod!.who.map((w) => w.fn)]).size === 3, nt.pod);
+  await T.perform(TOK.LONG, { type: "message.connect", memberId: nt.joins[0].id, text: "Good to see you here." } as never);
+  check("Say hello, sent: the row is done", !(await day("LONG")).network!.joins.some((j) => j.first === "Marcus"));
+  const other = JSON.stringify((await day("NEW")).network);
+  check("another member's invites, conversations and pod stay theirs", !/accepted|asks|Leah/.test(other) && (await day("NEW")).network!.pod === null);
+  check("nobody is told what a stranger's own contacts, targets or pipeline hold", !/Marisol|Juniper Grid|Alder/.test(other + JSON.stringify(nt)));
+  {
+    await T.tableInternals.mutate((s) => ((s.profiles.mem_loop_owen!.fractionals = false), (s.namesHidden ??= []).push("mem_loop_maya"), (s.profiles.mem_loop_maya!.nameHidden = true)));
+    const after = (await day("LONG")).network!;
+    check("out of the directory, or their name hidden: never shown, never named in a reason", !after.connect.some((p) => /Owen|Maya/.test(`${p.name}${p.head}${p.sub}`)), after.connect.map((p) => p.head));
+  }
+
   /* ---------- the shared world is not worked out again for a tap ---------- */
   console.log("\nA tap on Home costs its member's own work");
   const WO = await import("../lib/paths/world");
@@ -252,6 +297,7 @@ async function inProcess() {
   console.log("\nFree, the trial and an empty day");
   const f0 = await day("FREE");
   const wire = JSON.stringify(f0);
+  check("Free sees fractionals to connect with, and no company of theirs that is locked", !!f0.network?.connect.length && f0.network.connect.every((p) => /serves the same buyers|open to referrals/.test(p.head)), f0.network?.connect.map((p) => p.head));
   const leaked = [...PICKABLE, ...DEALS].filter(([, n]) => wire.includes(n as string) || wire.toLowerCase().includes(String(n).toLowerCase().replace(/[^a-z]+/g, ""))).map((x) => x[1]);
   check("Free gets one pick, described, that opens free", f0.picks.length === 1 && f0.picks[0].can === "open-free" && f0.picks[0].co.name === null && /^This company /.test(f0.picks[0].head) && !!f0.picks[0].facts && f0.more > 0, f0.picks);
   check("Free's answer holds no name, website, link or person of a locked company", !leaked.length && !/https?:|\.example|Marshmade|Brandmade|Priya|jobs\./i.test(wire), leaked);
@@ -267,8 +313,18 @@ async function inProcess() {
   const t0 = await day("TRIAL");
   check("the trial names its picks and opens each as it is added", t0.picks.length === 3 && t0.picks.every((p: DayPick) => p.can === "open-add" && !!p.co.name && p.co.locked));
   const e0 = await day("CALM");
-  check("nothing to do: every section is empty and the headline is still true", !e0.picks.length && !e0.targets.length && !e0.follow.length && !D.hasPipeline(e0.pipeline) && e0.market.week === 0 && D.dayHead(e0) === "Nothing needs you today.", [D.dayHead(e0), e0.market]);
-  check("each other day has its own true sentence", D.dayHead({ ...d4, picks: [] }) === "No new companies today. Your targets are next." && D.dayHead({ ...e0, follow: l0.follow }) === "Your follow-ups come first today." && D.dayHead({ ...e0, ready: false }) === "Tell Merlin your function to see who to target." && D.dayHead({ ...e0, pipeline: l0.pipeline }) === "Your pipeline is up to date today.");
+  check("nothing to do: every section is empty and the headline is still true", !e0.picks.length && !e0.targets.length && !e0.follow.length && !D.hasPipeline(e0.pipeline) && e0.market.week === 0 && e0.network === null && D.dayHead(e0) === "Nothing needs you today.", [D.dayHead(e0), e0.market]);
+  const s0 = await day("DAY1");
+  DAY1_CO = idOf("Brightline Health");
+  await act("DAY1", { type: "pipeline.add", companyIds: [idOf("Brightline Health")], from: "crystal" });
+  const s1 = await day("DAY1");
+  check("the first target ever: the headline is that company, and who to write to", D.dayHead(s0) === "3 companies to target today." && D.dayHead(s1) === `${s1.targets[0].way!.button} about ${s1.targets[0].co.name} next.` && /^(Ask|Write to) /.test(D.dayHead(s1)), D.dayHead(s1));
+  const HP = await import("../app/post/ui3/homePlan");
+  const J = await import("../app/post/journey");
+  check("whatever order the steps were done in, a target turns Home to the loop", HP.homePlan({ next: "slack", picks: 3 }).early && !HP.homePlan({ next: "slack", picks: 3, target: true }).early && !HP.homePlan({ next: "slack", picks: 3, target: true }).shut.length);
+  const jr = J.journeySteps({ started: { note: false, network: false, pipeline: true } } as never, new Set(), { targets: 1 });
+  check("and the next step is that company: write to them, before Slack or invites", jr.next?.key === "draft" && jr.steps.find((x) => x.key === "slack")!.done === false && J.journeySteps({ started: { note: false, network: false } } as never).next?.key === "slack", jr.next);
+  check("each other day has its own true sentence", D.dayHead({ ...l0, picks: [] }) === "No new companies today. Your targets are next." && D.dayHead({ ...e0, follow: l0.follow }) === "Your follow-ups come first today." && D.dayHead({ ...e0, ready: false }) === "Tell Merlin your function to see who to target." && D.dayHead({ ...e0, pipeline: l0.pipeline }) === "Your pipeline is up to date today.");
   check("signed out: no day", (await homeDay("nobody-at-all")) === null);
   check("another member's day never holds these deals", !JSON.stringify(t0).includes("Marisol") && !JSON.stringify(e0).includes("Marisol"));
 
@@ -277,7 +333,8 @@ async function inProcess() {
   const loop = src("app/post/ui3/HomeLoop.tsx");
   const home = src("app/post/ui3/Home.tsx");
   check("no sort, no rank and no filter of the day's lists in the page", !/\.sort\(|oppRank|rankFirstThree|marketFunnel/.test(loop) && !/day\.(picks|targets|follow)\.filter/.test(loop));
-  check("each section is drawn only with something in it", ["nums[0] ? <Picks", "nums[1] ? <Targets", "nums[2] ? <Follow", "nums[3] ? <Pipeline", "day.market.week ? <Market"].every((x) => loop.includes(x)));
+  check("each section is drawn only with something in it", ["nums[0] ? <Picks", "nums[1] ? <Follow", "nums[2] ? <Targets", "net ? <Network", "nums[4] ? <Pipeline", "connect.length ? (", "joins.length ? (", "pod ? <PodPick"].every((x) => loop.includes(x)));
+  check("the pipeline not loading is said on the first screens too, never a calm page", /noPipe && !pipe \?/.test(home) && /Your deals didn&apos;t load\./.test(home) && /const pipe = await pipelineViewFor\(token, nowMs\);\s*if \(!pipe\) return null;/.test(src("lib/dayList.ts")));
   check("loading is bones, with no words and no number", ((b) => !/\{?day\.|\d+ (companies|targets|things)|Nothing/.test(b) && /data-day-loading/.test(b))(loop.slice(loop.indexOf("function DayBones"))));
   check("a day that failed is one line with Try again", /DAY_FAILED = "Your day didn't load\."/.test(loop) && /Try again/.test(loop));
   check("the old Home is gone: no best move, no Needs you today, no funnel, no practice, no Warm Paths card, no skip card", !/FirstMove|Needs you today|MarketCard|h-glance|cbprev|nextmove|SkipCard|h-today/.test(home));
@@ -287,6 +344,7 @@ async function inProcess() {
 /* ---------- the page, in a browser ---------- */
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
+let DAY1_CO = "";
 async function inBrowser() {
   console.log("\nThe page");
   globalThis.fetch = realFetch;
@@ -351,7 +409,9 @@ async function inBrowser() {
           followHead: t("#dl-follow"),
           stages: Object.fromEntries([...document.querySelectorAll<HTMLElement>("[data-stage]")].map((x) => [x.dataset.stage, Number(x.dataset.stageN)])),
           pipeHead: t("#dl-pipe"),
-          market: n("[data-day-market]", "data-day-market"),
+          market: Number(/\d+/.exec(t("[data-market-all]") ?? "")?.[0] ?? 0),
+          netHead: t("#dl-net"),
+          people: document.querySelectorAll("[data-connect]").length,
           text: document.querySelector<HTMLElement>("main")!.innerText,
         };
       });
@@ -364,7 +424,7 @@ async function inBrowser() {
       const g = await p.evaluate(() => {
         const de = document.documentElement;
         const box = (s: string) => document.querySelector(s)?.getBoundingClientRect();
-        const tops = ["#dl-picks", "#dl-targets", "#dl-follow", "#dl-pipe", "#dl-market"].map((s) => box(s)!);
+        const tops = ["#dl-picks", "#dl-follow", "#dl-targets", "#dl-net", "#dl-pipe"].map((s) => box(s)!);
         const small = [...document.querySelectorAll<HTMLElement>(".dl button, .dl a")].filter((b) => b.getClientRects().length && !b.closest(".dl-logos") && b.getBoundingClientRect().height < 43.5).map((b) => `${b.innerText.slice(0, 24)} ${Math.round(b.getBoundingClientRect().height)}`);
         const cards = [...document.querySelectorAll("[data-target]")].map((x) => Math.round(x.getBoundingClientRect().top));
         const cut = [...document.querySelectorAll<HTMLElement>(".dl .m-btn, .dl h2, .dl h3, .dl .dl-in")].filter((b) => b.getClientRects().length && b.scrollWidth > b.clientWidth + 1).map((b) => b.innerText.slice(0, 30));
@@ -384,9 +444,11 @@ async function inBrowser() {
       check(`${w}: no word in a way in is split over two lines`, !g.split.length, g.split);
       if (w < 1100) check(`${w}: one column, 1 to 5 in order`, g.y.every((y: number, k: number) => !k || y > g.y[k - 1]), g.y);
       else {
-        check(`${w}: picks and targets wide, follow up and signals beside them, the pipeline under both`, g.x[0] < g.x[2] && g.x[2] === g.x[4] && Math.abs(g.y[0] - g.y[2]) < 12 && g.y[4] > g.y[2] && g.y[3] > Math.max(g.y[1], g.y[4]), g);
+        check(`${w}: Follow up beside Crystal Ball, then the targets, the network and the pipeline across the page`, g.x[1] > g.x[0] && Math.abs(g.y[0] - g.y[1]) < 12 && g.y[2] > g.y[1] && g.y[3] > g.y[2] && g.y[4] > g.y[3], g);
         check(`${w}: the three target cards sit on one row`, new Set(g.cards).size === 1, g.cards);
       }
+      const net = await read(p);
+      check(`${w}: the network's count is its cards`, net.netHead === `${net.people} fractionals to connect with this week.` && net.people === 4, [net.netHead, net.people]);
       if (w < 500) check(`${w}: every tap is 44px`, !g.small.length, g.small);
       if (w === 390) await shot(p, "3-long-time-phone");
       if (w === 820) await shot(p, "3-long-time-820");
@@ -431,6 +493,17 @@ async function inBrowser() {
       await p.waitForTimeout(700);
       const c1 = await read(p);
       check(`${tag}: opening the draft and closing it marks nothing sent`, c1.stages.sent === c0.stages.sent && c1.targets === c0.targets, [c0.stages, c1.stages]);
+      // Copy the note: the page asks, and nothing moves until they say so.
+      await p.click(`[data-target="${id}"] [data-target-go]`);
+      await p.waitForSelector('[role="dialog"]', { timeout: 15_000 });
+      await p.locator('[role="dialog"] button', { hasText: "Copy note" }).first().click();
+      await p.waitForTimeout(500);
+      await p.keyboard.press("Escape");
+      const asked = await p.waitForSelector(`[data-target="${id}"] [data-did-send]`, { timeout: 8_000 }).then(() => true, () => false);
+      const c2 = await read(p);
+      check(`${tag}: a copied note is not a sent one: the page asks`, asked && c2.stages.sent === c1.stages.sent && !/Marked as contacted|Moved to Sent/.test(c2.text), [asked, c2.stages]);
+      if (k === "NEW") await shot(p, `2-did-you-send-${tag}`);
+      await p.click(`[data-target="${id}"] [data-did-send-no]`).catch(() => {});
       // Mark as sent: the deal moves stage and place.
       await p.click(`[data-target="${id}"] [data-target-go]`);
       await p.waitForSelector('[role="dialog"]', { timeout: 15_000 });
@@ -454,6 +527,15 @@ async function inBrowser() {
       const key = await p.getAttribute("[data-follow]", "data-follow-key");
       await p.click("[data-follow] [data-follow-hide]");
       const hid = await p.waitForFunction(([k, n]: [string, number]) => document.querySelector("[data-follow]")?.getAttribute("data-follow-key") !== k && Number(document.querySelector("[data-day-follow]")?.getAttribute("data-day-follow")) === n && document.querySelectorAll("[data-follow]").length === 4, [key, a.follow - 1], { timeout: 4_000 }).then(() => true, () => false);
+      const lateKey = await p.getAttribute('[data-follow="late"]', "data-follow-key");
+      await p.click('[data-follow="late"] [data-follow-go]');
+      const draft = await p.waitForSelector("#fu-body", { timeout: 15_000 }).then((x: any) => x.inputValue(), () => "");
+      check("Follow up on a late deal opens a usable draft, with Not now beside it", /^Hi \w+,/.test(draft) && (await p.locator("[data-follow-later]").count()) === 1 && !/Nothing new to add/.test(await p.innerText("body")), draft);
+      await shot(p, "6-late-follow-up-desktop");
+      await p.click("[data-follow-later]");
+      const waits = await p.waitForFunction((k: string) => !document.querySelector(`[data-follow-key="${k}"]`), lateKey, { timeout: 6_000 }).then(() => true, () => false);
+      check("Not now: the row waits for its new day", waits);
+      a.follow = (await read(p)).follow + 1;
       check("Hide: the row goes, the next moves up, the count follows", hid, await read(p).then((x: any) => [x.follow, x.followRows, x.followHead]));
       // A save the server refuses.
       await p.route("**/api/table", (r: any) => (r.request().method() === "POST" ? r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"Merlin could not save that. Try again."}' }) : r.continue()));
@@ -469,6 +551,33 @@ async function inBrowser() {
       await p.click("[data-market-all]");
       const listed = await p.waitForFunction((k: number) => new RegExp(`(^|\\D)${k}\\s+compan(y|ies) showing early signals`).test(document.body.innerText), n, { timeout: 20_000 }).then(() => true, () => false);
       check(`See all ${n} opens exactly those ${n} companies`, listed, (await p.evaluate(() => document.querySelector("main")?.textContent?.slice(0, 260))) ?? "");
+      await ctx.close();
+    }
+
+    // Day 1: nothing done but a target. The loop is Home, and the next step is that company.
+    for (const [w, tag] of [[1280, "desktop"], [390, "phone"]] as const) {
+      const { ctx, p } = await open("DAY1", w);
+      if (w === 1280) {
+        await p.waitForSelector("[data-home-early]", { timeout: 40_000 });
+        await p.waitForLoadState("networkidle").catch(() => {});
+        const added = await p.evaluate(async (c: string) => (await fetch("/api/table", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: { type: "pipeline.add", companyIds: [c], from: "crystal" } }) })).status, DAY1_CO);
+        check("Day 1: a target is added", added === 200, added);
+        await p.reload({ waitUntil: "domcontentloaded" });
+      }
+      await ready(p);
+      await p.waitForLoadState("networkidle").catch(() => {});
+      const x = await read(p);
+      check(`Day 1 ${tag}: the headline is the company they picked, and nothing waits for step 8`, /^(Ask|Write to) .+ next\.$/.test(x.head ?? "") && x.cards.length === 1 && !/After step|Your first move/.test(x.text), [x.head, x.cards]);
+      await shot(p, `7-day-one-first-target-${tag}`);
+      await ctx.close();
+    }
+    // Back after a month.
+    {
+      const { ctx, p } = await open("AWAY", 1280, { route: (c) => c.addInitScript(`try { if (!sessionStorage.getItem("b")) { sessionStorage.setItem("b", "1"); localStorage.setItem("tp_last_visit", ${JSON.stringify(new Date(Date.now() - 30 * 86_400_000).toISOString())}); } } catch {}`) });
+      await ready(p);
+      await p.waitForSelector("[data-day-away]", { timeout: 15_000 }).catch(() => {});
+      check("back after a month: the first line says what changed", (await p.locator("[data-day-away]").innerText().catch(() => "")) === "While you were away: 2 replies, 1 meeting, 1 new company.");
+      await shot(p, "8-back-after-a-month-desktop");
       await ctx.close();
     }
 

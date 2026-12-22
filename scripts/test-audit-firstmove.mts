@@ -193,7 +193,7 @@ async function main() {
   await act(AD, { type: "pipeline.sent", companyId: pub("c_harb"), from: "record", channel: "email" });
   check("a note used again: still one deal", (await PA.pipelineViewFor(AD))!.entries.filter((e) => e.company === pub("c_harb")).length === 1);
   // Changed (the daily loop, owner Dec 21, 2026): a target's note is the shared sheet (DraftSheet), which logs pipeline.sent itself; nothing depends on the day's move.
-  check("Home's notes: sent, copied or marked sent goes into the pipeline (pipeline.sent)", /<DraftSheet/.test(src("app/post/ui3/HomeLoop.tsx")) && /onUsed=\{\(\) => void pipelineAct\(\{ type: "pipeline\.sent"/.test(card) && /markAsSent\(toast, \{ type: "pipeline\.sent"/.test(card));
+  check("Home's notes: sent, marked sent, or a yes to Did you send it goes into the pipeline (pipeline.sent)", /<DraftSheet/.test(src("app/post/ui3/HomeLoop.tsx")) && /onUsed=\{\(\) => \(onMaybe \? onMaybe\(\{ type: "pipeline\.sent"/.test(card) && /pipelineAct\(\{ \.\.\.maybe, mark: true \}/.test(src("app/post/ui3/HomeLoop.tsx")) && /markAsSent\(toast, \{ type: "pipeline\.sent"/.test(card));
   check("the person card: a note copied or taken to LinkedIn goes into the pipeline", /const used = \(\) => \{\s*if \(i && !i\.c\.hidden && note\) void pipelineAct\(\{ type: "pipeline\.sent"/.test(card) && /if \(ok\) used\(\);/.test(card));
 }
 

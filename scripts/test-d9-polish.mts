@@ -18,7 +18,7 @@
  *   6. The alert sheet offers Slack as connected ("Posts to #alerts"), never "Slack is not connected yet".
  *   7. Search for a company not on Merlin: Add it to Merlin first and big; one tap adds it and asks "Did you work with
  *      them?"; Add your seat opens the seat form at that company. An example name is refused in the server's words.
- *   8. The Free card's three tiles sit on one row; Home's glance says 1K or 1.2K with the exact count in its title and label.
+ *   8. The Free card's three tiles sit on one row; My Network says 1K or 1.2K with the exact count in its title.
  *   9. Where the top bar's Add is its plus alone (1024 to 1180 wide), it passes axe's contrast check and keeps its name.
  */
 import { spawn, spawnSync } from "node:child_process";
@@ -54,7 +54,9 @@ console.log("\n1. Big counts, short");
   const shell = read("app/post/ui3/Shell.tsx");
   check("the sidebar's badges and counts and the phone tabs' badges are short, the exact count in their label", (shell.match(/compactCount\(it\.badge\)/g) ?? []).length === 2 && /compactCount\(it\.count\)/.test(shell) && /compactCount\(t\.badge\)/.test(shell) && /aria-label=\{`\$\{fullCount\(it\.badge\)\} new`\}/.test(shell));
   const home = read("app/post/ui3/Home.tsx");
-  check("Home's glance: each tile's number through Num, the exact count in the button's label", (home.match(/<Num n=\{(knownN|opps\.length|warmN)\}/g) ?? []).length === 3 && /aria-label=\{knownN == null \? "People you already know" : `\$\{fullCount\(knownN\)\}/.test(home));
+  // Changed (the daily loop, owner Dec 21, 2026): Home's glance is gone (its counts left Home); My Network keeps the short number with the exact one in its title.
+  const net = read("app/post/ui3/Network.tsx");
+  check("My Network: each count is short past 999, the exact count in its title", (net.match(/const num = \(x: number\) => compactCount\(x\);/g) ?? []).length === 2 && (net.match(/x >= 1000 \? fullCount\(x\) : undefined/g) ?? []).length === 2 && !/findx|m-bignum/.test(home + read("app/post/ui3/HomeLoop.tsx")));
   check("My Network's strip and the trial's tiles are short too; Home's Your map card says its numbers in its headline, no big number", /const num = \(x: number\) => compactCount\(x\)/.test(read("app/post/ui3/Network.tsx")) && !/<Num |\{k\.paths\}/.test(read("app/post/ui3/GrowTile.tsx")) && /<Num n=\{x\.n\} \/>/.test(read("app/post/ui3/AfterTrial.tsx")));
 }
 
@@ -269,19 +271,11 @@ if (pw && BUILT) {
     check("8. one line of what credits buy, and one Pro button", /A company opens for 3 credits, an email or phone for 1\./.test((await pg.locator(".h-freeday").innerText())) && (await pg.locator(".h-freeday .m-btn-primary").count()) === 1);
     await pg.locator(".h-freeday").scrollIntoViewIfNeeded();
     await shot("5-home-free-card", ".h-freeday");
-    const glance = pg.locator(".findx button");
-    await pg.waitForFunction(() => /K/.test(document.querySelector(".findx")?.textContent ?? ""), null, { timeout: 10_000 }).catch(() => {});
-    const known = glance.first();
-    const big = known.locator(".m-bignum");
-    // The people the member knows at companies on Merlin, past 999.
-    const bt = (await big.textContent()) ?? "";
-    const exact = Number(((await big.getAttribute("title")) ?? "").replace(/,/g, ""));
-    console.log(`  (people you already know: ${exact})`);
-    check("8. Home's glance: past 999 people you already know is short (1K, 1.2K), the exact count in its title and label", exact >= 1000 && bt === compactCount(exact) && /^\d(\.\d)?K$/.test(bt) && (await known.getAttribute("aria-label")) === `${exact.toLocaleString("en-US")} people you already know`, { text: bt, exact, label: await known.getAttribute("aria-label") });
-    const gb = await glance.evaluateAll((els) => els.map((e) => ({ top: Math.round(e.getBoundingClientRect().top), num: (e.querySelector(".m-bignum") as HTMLElement).getBoundingClientRect().height })));
-    check("8. the glance's three tiles sit on one row, each number on one line", gb.length === 3 && new Set(gb.map((b) => b.top)).size === 1 && gb.every((b) => b.num < 48), gb);
-    await pg.locator(".kpis").scrollIntoViewIfNeeded();
-    await shot("6-home-compact-numbers", ".kpis");
+    // Changed (the daily loop, owner Dec 21, 2026): no glance on Home; the people they know past 999 are counted on My Network.
+    await pg.goto(`${BASE}/?p=network`, { waitUntil: "networkidle" });
+    await settle();
+    const shorts = await pg.evaluate(() => [...document.querySelectorAll<HTMLElement>("main [title]")].filter((x) => /^\d{1,3}(,\d{3})+$/.test(x.title)).map((x) => [x.title, (x.innerText || "").trim()]));
+    check("8. My Network: past 999 people is short (1K, 1.2K), the exact count in its title", shorts.length > 0 && shorts.every(([t, v]) => v.startsWith(compactCount(Number(t.replace(/,/g, ""))))), shorts);
     check("no page error on the phone", !errors.length, errors);
     await ctx.close();
 

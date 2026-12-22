@@ -270,7 +270,7 @@ async function rules() {
   console.log("\nFUNC-8, FUNC-11, FUNC-12: wiring");
   const DF = await import("../app/post/ui3/dealFocus");
   DF.setDealFocus("pl_1", 1000);
-  check("Follow up on Home names its deal, and Pipeline opens that drawer", DF.peekDealFocus(2000) === "pl_1" && DF.peekDealFocus(20_000) === null && /setDealFocus\(d\.id\)/.test(src("app/post/ui3/Home.tsx")) && /peekDealFocus\(\)/.test(src("app/post/ui3/work/pipeline/PipelinePage.tsx")));
+  check("Follow up on Home names its deal, and Pipeline opens that drawer", DF.peekDealFocus(2000) === "pl_1" && DF.peekDealFocus(20_000) === null && /setDealFocus\(f\.entry\)/.test(src("app/post/ui3/HomeLoop.tsx")) && /peekDealFocus\(\)/.test(src("app/post/ui3/work/pipeline/PipelinePage.tsx")));
   const FX = await import("../app/post/fractionalsModel");
   FX.openFractionalFor("m_1", 1000);
   check("FUNC-10: Profile in a message thread asks for that member's card, and the new look's Fractionals page opens it", FX.peekWantMember(2000) === "m_1" && /peekWantMember\(\)/.test(src("app/post/ui3/work/community/CommunityPage.tsx")) && /setOpen\(r\.id\)/.test(src("app/post/ui3/work/community/CommunityPage.tsx")) && /openFractionalFor\(wp\.id\)/.test(src("app/post/messages/Messages2.tsx")));

@@ -108,10 +108,11 @@ check("Pro: an email bought ticks it, and says what changed", step(J.journeyStep
 }
 {
   const at = iso(-2 * 3_600_000);
-  const wait = J.journeySteps(me({ linkedinRequestedAt: at }, { pipeline: true }), new Set(), {}, t0);
+  // Changed (owner's experience audit, Dec 21, 2026): a target makes that company the next step, so these members have none yet.
+  const wait = J.journeySteps(me({ linkedinRequestedAt: at }, {}), new Set(), {}, t0);
   const net = step(wait, "network");
   check("asked under a day ago: the step waits, says so, and the path moves on", net.wait === "waiting" && !net.done && net.why === "Waiting for LinkedIn. Upload the file when their email arrives." && wait.next?.key === "invite", { net, next: wait.next?.key });
-  const due = J.journeySteps(me({ linkedinRequestedAt: iso(-25 * 3_600_000) }, { pipeline: true }), new Set(), {}, t0);
+  const due = J.journeySteps(me({ linkedinRequestedAt: iso(-25 * 3_600_000) }, {}), new Set(), {}, t0);
   check("a day on: Home asks for the file with Upload", step(due, "network").wait === "due" && step(due, "network").go === "Upload the file" && due.next?.key === "network");
   const inFile = J.journeySteps(me({ linkedinRequestedAt: at }, { pipeline: true, linkedin: true }), new Set(), { network: true }, t0);
   check("once the file is in, nothing waits", step(inFile, "network").done && !step(inFile, "network").wait);

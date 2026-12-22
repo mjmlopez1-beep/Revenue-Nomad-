@@ -41,26 +41,26 @@ const drafted = at({ setupLater: true, draft: { at: "2026-12-21" } as never });
 check("Not now after answering some: 1 of 11 done, next is step 2", drafted.of === 11 && drafted.done === 1 && drafted.next?.key === "work" && drafted.next.n === 2);
 check("set-up's steps keep their numbers on Home (1, 2, 3), and Day 1 starts at 5", fresh.steps.map((s) => s.n).join(",") === "1,2,3,4,5,6,7,8,9,10,11" && fresh.steps[4].key === "network");
 
-// Every way through: each step done in turn moves the next one along by one, and the total never changes.
+// Every way through, to the target: each step done in turn moves the next one along by one, and the total never changes.
+// Changed (owner's experience audit, Dec 21, 2026): from a target on, the next step is writing to that company (10, 11), then the email it can unlock (9).
 const walk: { me: Partial<JourneyMe>; key: JourneyKey | null }[] = [
   { me: { started: { note: false, network: false, slack: "email" } as never }, key: "network" },
   { me: { started: { note: false, network: true, slack: "slack" } as never }, key: "invite" },
   { me: { started: { note: false, network: true, slack: "slack", invite: true } as never }, key: "explore" },
   { me: { started: { note: false, network: true, slack: "slack", invite: true, explored: true } as never }, key: "pipeline" },
-  { me: { started: { note: false, network: true, slack: "slack", invite: true, explored: true, pipeline: true } as never }, key: "unlock" },
-  { me: { contactsUnlocked: 1, started: { note: false, network: true, slack: "slack", invite: true, explored: true, pipeline: true } as never }, key: "draft" },
-  { me: { contactsUnlocked: 1, started: { note: false, network: true, slack: "slack", invite: true, explored: true, pipeline: true, drafted: true } as never }, key: "sent" },
+  { me: { started: { note: false, network: true, slack: "slack", invite: true, explored: true, pipeline: true } as never }, key: "draft" },
+  { me: { started: { note: false, network: true, slack: "slack", invite: true, explored: true, pipeline: true, drafted: true } as never }, key: "sent" },
+  { me: { started: { note: false, network: true, slack: "slack", invite: true, explored: true, pipeline: true, drafted: true, sent: true } as never }, key: "unlock" },
   { me: { contactsUnlocked: 1, started: { note: false, network: true, slack: "slack", invite: true, explored: true, pipeline: true, drafted: true, sent: true } as never }, key: null },
 ];
-let prev = 4;
+const numbers = [5, 6, 7, 8, 10, 11, 9, 12];
 let steady = true;
-for (const w of walk) {
+for (const [k, w] of walk.entries()) {
   const j = at(w.me);
   const n = j.next?.n ?? 12;
-  if (j.of !== 11 || j.next?.key !== (w.key ?? undefined) || n !== prev + 1) steady = false;
-  prev = n;
+  if (j.of !== 11 || j.next?.key !== (w.key ?? undefined) || n !== numbers[k]) steady = false;
 }
-check("each step done moves the next on by one, from 4 to the end, always of 11", steady);
+check("each step done moves the next on, to the target by one and then to the company's own steps, always of 11", steady);
 check("Get them by email counts step 4 as done, like Slack", at({ started: { note: false, network: false, slack: "email" } as never }).done === 4);
 
 const auto = src("app/onboard/AutoSetup.tsx");
@@ -104,7 +104,7 @@ const pNet = homePlan({ next: "network", picks: 3 });
 check("with picks, the network ask sits on a pick and the path card turns into a plain list", pNet.netOnPick && pNet.pathMode === "list" && pNet.lime === "pick-net");
 check("no picks during set-up or before step 4 is behind the member", !homePlan({ next: "start", picks: 3 }).picksOn && !homePlan({ next: "slack", picks: 3 }).picksOn);
 // Changed (the daily loop, owner Dec 21, 2026): the loop takes the page from the pipeline step on (it took the four numbers' place).
-check("the daily loop leads from the pipeline step on, never before", homePlan({ next: "explore", picks: 3 }).early && !homePlan({ next: "pipeline", picks: 3 }).early && !homePlan({ next: null, picks: 0 }).early && /<HomeLoop \/>/.test(src("app/post/ui3/Home.tsx")));
+check("the daily loop leads from the pipeline step on, never before", homePlan({ next: "explore", picks: 3 }).early && !homePlan({ next: "pipeline", picks: 3 }).early && !homePlan({ next: null, picks: 0 }).early && /<HomeLoop since=/.test(src("app/post/ui3/Home.tsx")));
 check(
   "while early, Your map and the loop's parts wait behind one list",
   homePlan({ next: "network", picks: 3 }).shut.map((x) => x.what).join(",") === "Your map,Who to target today,Your targets,Your pipeline",

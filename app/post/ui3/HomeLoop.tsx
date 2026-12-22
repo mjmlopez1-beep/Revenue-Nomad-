@@ -826,7 +826,7 @@ function AddValue({ id, name, onClose }: { id: string; name: string; onClose: ()
 function DayBones() {
   return (
     <div className="dl" role="status" aria-busy="true" aria-label="Loading your day" data-day-loading>
-      <Bone w="min(420px, 80%)" h={40} />
+      <Bone w={300} h={40} />
       <div className="dl-top">
           <div className="dl-cb">
             {[0, 1, 2].map((k) => (

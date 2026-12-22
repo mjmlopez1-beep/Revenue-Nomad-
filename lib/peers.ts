@@ -1902,19 +1902,21 @@ export async function homeNetwork(token: string | null, o: { cos: { id: string; 
   const { nowMs } = o;
   const x = ctxOf(seed, s, me, nowMs);
   if (x.testish(me.id)) return null;
-  const recs = recsOf(seed, s, me, nowMs).filter((r) => r.memberId && !r.locked && !r.you);
-  const idOf = (r: { memberId?: string }) => x.memberByPub.get(r.memberId ?? "")?.id ?? "";
+  const recs = new Map(recsOf(seed, s, me, nowMs).filter((r) => r.memberId && !r.locked && !r.you).map((r) => [r.memberId!, r] as const));
   // In the directory, signed in, never blocked or muted.
   const shows = (id: string) => !!id && x.peerOk(id) && !x.hidden(id) && !x.mutedBy(me.id, id);
-  const people = recs.map((r) => ({ r, id: idOf(r) })).filter((p) => shows(p.id));
+  // Every member the directory shows, with their record when they have a seat on file. "Serves your kind of client" is the
+  // directory's own test: their record's, else the kinds of client both name on their cards (overlapOf).
+  const shape = x.shapeOf(me.id);
+  const people = x.idx.all.filter((m) => shows(m.id)).map((m) => ((r) => ({ id: m.id, pub: T.pubId(m.id), r, fits: r?.fits || overlapOf(shape, x.shapeOf(m.id)) > 0 }))(recs.get(T.pubId(m.id))));
   const myFn = x.fnOfMember(me.id);
   // The companies the viewer sees by name, for each one's listed seats.
-  const seats = (r: (typeof recs)[number]) => r.seats.flatMap((st) => ((n) => (n ? [{ co: st.co, name: n, now: st.now }] : []))(x.companyName(x.pubCompany.get(st.co) ?? "")));
+  const seats = (r: FractionalRec | undefined) => (r?.seats ?? []).flatMap((st) => ((n) => (n ? [{ co: st.co, name: n, now: st.now }] : []))(x.companyName(x.pubCompany.get(st.co) ?? "")));
 
   // Who the viewer knows already: a conversation, a connection, or their own contacts (the Fractionals page's own list).
   const talked = (id: string) => x.convWith.has(id);
-  const known = new Set(people.filter((p) => p.r.connected || talked(p.id)).map((p) => p.id));
-  for (const k of viewOf(seed, s, me, nowMs).know) if (k.memberId) known.add(idOf(k));
+  const known = new Set(people.filter((p) => p.r?.connected || talked(p.id) || (s.inviteJoins ?? []).some((j) => j.by === me.id && j.invitee === p.id && !j.skip)).map((p) => p.id));
+  for (const k of viewOf(seed, s, me, nowMs).know) if (k.memberId) known.add(x.memberByPub.get(k.memberId)?.id ?? "");
 
   const want = new Map(o.cos.map((c) => [c.id, c.target] as const));
   const knownAt = new Map<string, string>();
@@ -1924,9 +1926,9 @@ export async function homeNetwork(token: string | null, o: { cos: { id: string; 
     .flatMap((p): { rank: number; fit: number; card: DayPerson }[] => {
       const name = x.nameOf(p.id);
       const first = firstOf(name);
-      const fn = x.fnOfMember(p.id) ?? p.r.fn;
+      const fn = x.fnOfMember(p.id) ?? p.r?.fn ?? null;
       const mine = seats(p.r);
-      const card = (rank: number, head: string, sub: string | null) => [{ rank, fit: (p.r.fits ? 2 : 0) + (complements(myFn, fn) ? 1 : 0), card: { id: p.r.memberId!, name, first, title: x.titleOf(p.id) || p.r.title || (fn ? `Fractional ${fn}` : "Fractional"), head, sub, shared: (p.r.ball?.names ?? []).slice(0, 3) } }];
+      const card = (rank: number, head: string, sub: string | null) => [{ rank, fit: (p.fits ? 2 : 0) + (complements(myFn, fn) ? 1 : 0), card: { id: p.pub, name, first, title: x.titleOf(p.id) || p.r?.title || (fn ? `Fractional ${fn}` : "Fractional"), head, sub, shared: (p.r?.ball?.names ?? []).slice(0, 3) } }];
       const at = mine.filter((st) => want.has(st.co)).sort((a, b) => Number(b.now) - Number(a.now) || Number(want.get(b.co)) - Number(want.get(a.co)))[0];
       if (at) return card(at.now ? 0 : 1, at.now ? `${first} works with ${at.name} now.` : `${first} worked at ${at.name}.`, want.get(at.co) ? `${at.name} is one of your targets.` : "You have no warm path there yet.");
       const both = mine.find((st) => knownAt.has(st.co));
@@ -1934,8 +1936,8 @@ export async function homeNetwork(token: string | null, o: { cos: { id: string; 
         const mate = firstOf(x.nameOf(knownAt.get(both.co)!));
         return card(2, `${first} and ${mate} both worked at ${both.name}.`, `You know ${mate}.`);
       }
-      if (p.r.fits && myFn && fn && complements(myFn, fn)) return card(3, `${first} serves the same buyers as you.`, `${first} covers ${fn}. You cover ${myFn}.`);
-      if (p.r.leads === "open" && complements(myFn, fn)) return card(4, `${first} is open to referrals.`, p.r.clients?.line ? `Works with ${p.r.clients.line}.` : null);
+      if (p.fits && myFn && fn && complements(myFn, fn)) return card(3, `${first} serves the same buyers as you.`, `${first} covers ${fn}. You cover ${myFn}.`);
+      if (p.r?.leads === "open" && complements(myFn, fn)) return card(4, `${first} is open to referrals.`, p.r.clients?.line ? `Works with ${p.r.clients.line}.` : null);
       return [];
     })
     .sort((a, b) => a.rank - b.rank || b.fit - a.fit || a.card.name.localeCompare(b.card.name) || a.card.id.localeCompare(b.card.id));
@@ -1959,13 +1961,13 @@ export async function homeNetwork(token: string | null, o: { cos: { id: string; 
       .filter((p) => known.has(p.id))
       .map((p) => ({ ...p, fn: x.fnOfMember(p.id) }))
       .filter((p) => p.fn && complements(myFn, p.fn))
-      .sort((a, b) => Number(b.r.fits) - Number(a.r.fits) || Number(talked(b.id)) - Number(talked(a.id)) || x.nameOf(a.id).localeCompare(x.nameOf(b.id)));
+      .sort((a, b) => Number(b.fits) - Number(a.fits) || Number(talked(b.id)) - Number(talked(a.id)) || x.nameOf(a.id).localeCompare(x.nameOf(b.id)));
     const two = mates.flatMap((a, k) => mates.slice(k + 1).filter((b) => complements(a.fn, b.fn)).map((b) => [a, b]))[0];
     if (two)
       pod = {
         fn: myFn,
-        who: two.map((p) => ({ id: p.r.memberId!, name: x.nameOf(p.id), first: firstOf(x.nameOf(p.id)), fn: p.fn! })),
-        line: two.every((p) => p.r.fits) ? "You serve the same kind of company in different functions." : "You cover three different functions.",
+        who: two.map((p) => ({ id: p.pub, name: x.nameOf(p.id), first: firstOf(x.nameOf(p.id)), fn: p.fn! })),
+        line: two.every((p) => p.fits) ? "You serve the same kind of company in different functions." : "You cover three different functions.",
       };
   }
   const connect = cards.slice(0, CONNECT_SHOWN).map((c) => c.card);

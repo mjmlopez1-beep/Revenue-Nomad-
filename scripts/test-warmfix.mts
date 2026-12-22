@@ -151,8 +151,8 @@ async function main() {
   check("with no route in words, Home says no path is ready", model.readyPath(noRoute) === null);
   const home = src("app/post/ui3/Home.tsx");
   // Changed (the daily loop, owner Dec 21, 2026): Home names a path only as a target's way in, from a route with its words.
-  const DL = await import("../lib/dayList");
-  check("Home offers a way in only from a route on file (never from the list alone)", DL.bestWay("Ashgrove Works", { routes: [], locked: false }, "Sales").route === null && !/readyPath|is ready`/.test(src("app/post/ui3/HomeLoop.tsx") + home));
+  const CR = await import("../lib/company/record");
+  check("Home offers a way in only from a route on file (never from the list alone)", CR.wayInTo({ id: "c1", name: "Ashgrove Works", ways: { routes: [], locked: false }, me: { name: "A", function: "Sales" } as never, today: "2026-12-21" }).route === null && !/readyPath|is ready`/.test(src("app/post/ui3/HomeLoop.tsx") + home));
 
   /* ---------- 3. the page: the words first, the drawing after, and when it is slow or fails ---------- */
   console.log("\nWarm Paths: the route in words before the drawing");

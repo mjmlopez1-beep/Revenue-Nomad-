@@ -75,7 +75,8 @@ check("a fact added ticks the seat step; a seat merely linked to their name does
 check("nothing shared: the seat step is not done", !step(did({}), "enrich").done);
 check("an invitee joining ticks invite", step(did({ invited: 1 }), "invite").done);
 check("the invite message sent from the sheet ticks invite on this device", step(journeySteps(base, new Set(["invite"])), "invite").done);
-check("the next step skips what is done", did({}, { pipeline: true, google: true }).next?.key === "invite" && did({ invited: 1, added: 1 }, { pipeline: true, google: true, explored: true }).next?.key === "unlock");
+// Changed (owner's experience audit, Dec 21, 2026): with a target in the pipeline the next step is that company, whatever is still open before it.
+check("the next step skips what is done; with a target it is that company", did({}, { google: true, slack: "slack" }).next?.key === "invite" && did({}, { pipeline: true, google: true }).next?.key === "draft" && did({ invited: 1, added: 1 }, { pipeline: true, google: true, explored: true, drafted: true, sent: true, slack: "slack" }).next?.key === "unlock");
 const all = did({ invited: 1, contactsUnlocked: 1 }, { pipeline: true, google: true, linkedin: true, drafted: true, explored: true, sent: true });
 check("every step done: nothing next", all.next === null && all.done === all.of);
 const off = journeySteps({ ...(base as object), started: { note: false, network: false, networkOff: true, slack: "email" } } as never);
@@ -102,7 +103,7 @@ const ui = readFileSync("app/post/ui3/Journey.tsx", "utf8").replace(/\/\*[\s\S]*
 const css = readFileSync("app/post/ui3/journey.css", "utf8");
 const tp = readFileSync("app/post/TradingPost.tsx", "utf8");
 // Changed (the daily loop, owner Dec 21, 2026): the path leads Home until its pipeline step, then waits under the loop.
-check("Home leads with the journey, and the daily loop from the pipeline step on, the path under it", ((e, l) => e.includes("<JourneyPanel") && !e.includes("<HomeLoop") && l.indexOf("<HomeLoop />") > 0 && l.indexOf("<HomeLoop />") < l.indexOf("<JourneyPanel"))(home.slice(home.indexOf("function EarlyHome"), home.indexOf("function LoopHome")), home.slice(home.indexOf("function LoopHome"))));
+check("Home leads with the journey, and the daily loop from the pipeline step on, the path under it", ((e, l) => e.includes("<JourneyPanel") && !e.includes("<HomeLoop") && l.indexOf("<HomeLoop since=") > 0 && l.indexOf("<HomeLoop since=") < l.indexOf("<JourneyPanel"))(home.slice(home.indexOf("function EarlyHome"), home.indexOf("function LoopHome")), home.slice(home.indexOf("function LoopHome"))));
 // Changed 2026-12-07 (production audit): the one-line "Step N of 7" shows on Home only, once the list folds (all but one done),
 // and the member can close it for now. The full list on Home has no Hide.
 check("the one-line step shows on Home only", /p\.page === "home" && <StripInPage \/>/.test(frame) && /<JourneyStrip \/>/.test(frame) && !/p\.page !== "home" && <StripInPage/.test(frame));
