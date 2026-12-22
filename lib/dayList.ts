@@ -95,18 +95,19 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
     pipeline: stagesOf(pipe),
     market: { week: listed ? listed.total ?? listed.rows.length : 0, listed: listed ? listed.rows.length : 0 },
     network,
-    away: awayOf(pipe, s.radar?.members?.[m.id]?.days ?? {}, since, nowMs),
+    away: awayOf(pipe, mv.radar.days, since, nowMs),
   };
 }
 
 /** What changed since the member's last visit, two weeks or more ago: replies, meetings and companies Crystal Ball brought. */
-export function awayOf(pipe: Pick<PipelineView, "entries">, days: Readonly<Record<string, readonly { c: string }[]>>, since: string | null, nowMs: number): DayAway | null {
+export function awayOf(pipe: Pick<PipelineView, "entries">, days: readonly { day: string; companies: number }[], since: string | null, nowMs: number): DayAway | null {
   const at = Date.parse(since ?? "");
   if (!Number.isFinite(at) || nowMs - at < AWAY_DAYS * 86_400_000) return null;
   const iso = new Date(at).toISOString();
   const n = (k: "replied" | "meeting") => pipe.entries.filter((e) => (e.dates[k] ?? "") > iso).length;
-  const cos = new Set(Object.entries(days).filter(([d]) => d > iso.slice(0, 10)).flatMap(([, xs]) => xs.map((x) => x.c)));
-  return { days: Math.floor((nowMs - at) / 86_400_000), replies: n("replied"), meetings: n("meeting"), companies: cos.size };
+  // The same count as "new in Crystal Ball" since a visit (lib/today.ts).
+  const companies = days.filter((d) => d.day >= iso.slice(0, 10)).reduce((k, d) => k + d.companies, 0);
+  return { days: Math.floor((nowMs - at) / 86_400_000), replies: n("replied"), meetings: n("meeting"), companies };
 }
 
 /* ---------- 1. the picks ---------- */

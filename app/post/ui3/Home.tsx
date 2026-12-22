@@ -15,6 +15,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { DealMoves, Firsts, FreeToday, LateMoves, useDealMoves } from "./HomeMoves";
 import { HomeLoop } from "./HomeLoop";
 import { useDay } from "./homeDayStore";
+import { awayWords } from "@/lib/dayTypes";
 import { FEATURE_NAME } from "@/lib/radar/types";
 import { planKind } from "../display";
 import type { RadarRow } from "@/lib/radar/types";
@@ -220,7 +221,8 @@ function LoopHome() {
   const { fresh: newN, held: heldN } = crystalFresh(hp.data);
   const nfn = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
   const since = useSinceStrip(hp, nfn, { href: c.hrefOf("notifications"), go: () => c.openPage("notifications") });
-  const network = useDay(false).day?.network ?? null;
+  const day = useDay(false).day;
+  const network = day?.network ?? null;
   // From the pipeline step on, Home is the daily loop (HomeLoop.tsx): one list from the server, drawn as it came. What
   // else Home holds waits under it, quietly: the path until it is walked, plan cards, firsts, the map.
   return (
@@ -254,8 +256,9 @@ function LoopHome() {
           {hp.proWelcome && me.plan ? <ProWelcome plan={me.plan} onSeen={hp.onProSeen} /> : null}
           {/* Free: what is open to them today from their own numbers, and what the trial or Pro opens (HomeMoves.tsx FreeToday). */}
           <FreeToday me={me} />
-          {/* Since your last visit: real counts only, each opening its place; hidden when all are zero. */}
-          {since.length ? (
+          {/* Since your last visit: real counts only, each opening its place; hidden when all are zero, and while the page opens with
+              "While you were away" (HomeLoop.tsx), which says it once. */}
+          {since.length && !awayWords(day?.away ?? null) ? (
             <nav className="h-since" aria-label="Since your last visit">
               <span className="m-eyebrow">{hp.sinceAt ? sinceWords(hp.sinceAt) : "Since your last visit"}</span>
               <ul>
