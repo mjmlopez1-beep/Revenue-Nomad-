@@ -67,9 +67,10 @@ export class Room<V> {
     this.m.set(k, x);
     return x.v;
   }
-  set(k: string, v: V): void {
+  /** `bytes`: what it holds of its own, when it also points at a big list everyone shares (counted in each, that list would push the others out). */
+  set(k: string, v: V, bytes = roughBytes(v)): void {
     this.delete(k);
-    const n = roughBytes(v) + 2 * k.length;
+    const n = bytes + 2 * k.length;
     if (n > this.mb * 1_048_576) return;
     this.m.set(k, { v, n });
     this.bytes += n;

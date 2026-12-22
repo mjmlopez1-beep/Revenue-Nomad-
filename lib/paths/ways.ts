@@ -37,7 +37,7 @@ import { PATH_RAW, personOfContact, type Contact, type WLeader, type WSeat, type
 import { NearMemo } from "../nearMemo";
 import { dropPinned, factsOf, foundFor, pathsOn, shownName, useFoundBlind, who, type Found } from "./index";
 import { worldOf } from "./world";
-import { warmLayersOf, type WarmLayers } from "./layers";
+import { useLayersBlind, warmLayersOf, type WarmLayers } from "./layers";
 import {
   EST, HOW_ESTIMATED, WAY_BANDS, betweenWords, compareLevels, compareRoutes, levelOfEvidence, routeLevel, estRaw, evidenceWords, fitLevel, freshOf, initialsOf, isHigh, linkStrength, bandOf, relBandOf, mapPoint, monthDay, oddsFallback, oddsIdx, placeAxis, roundEst, splitLine, spreadBox, strongestOf, wayBandOf, wayCoarse, companyScore, routeTypeOf,
   type Evidence, type OddsBand, type PathBand, type Split, type Zone,
@@ -1443,6 +1443,7 @@ export const WAY_BLIND: ReadonlySet<string> = new Set([
 ]);
 export const WARM_BLIND: ReadonlySet<string> = new Set([...WAY_BLIND, "follows"]);
 useFoundBlind(WARM_BLIND);
+useLayersBlind(WARM_BLIND);
 useFactsBlind(WARM_BLIND);
 // Crystal Ball days read none of these either (scripts/test-crystal-carry.mts).
 useRadarBlind(WARM_BLIND);

@@ -232,8 +232,19 @@ const lastContacts = new Room<Contact[]>("a member's contacts, for a write", 200
  */
 export const contactsLast = (memberId: string): Contact[] | null => lastContacts.get(memberId) ?? null;
 
+/** Whether the member has anything contactsOf reads: a conversation, a Google network, a LinkedIn file or export, a contacts file. */
+export function hasSources(s: State, memberId: string): boolean {
+  const p = pathsOf(s, memberId);
+  return (
+    !!p?.linkedin?.rows.length || !!p?.csv?.rows.length || !!p?.lix?.invites?.length || !!(s as WithPaths).network?.[memberId] ||
+    (s.conversations ?? []).some((c) => c.a === memberId || c.b === memberId)
+  );
+}
+
 /** LinkedIn connections and Google contacts at companies on Merlin, plus the members the member has messaged. One entry a person. */
 export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): { contacts: Contact[]; matched: number; csvMatched: number; byLink: number } {
+  // Nothing of their own to place: nobody, without building every seat and company on file to say so.
+  if (!hasSources(s, m.id)) return { contacts: [], matched: 0, csvMatched: 0, byLink: 0 };
   const w = worldOf(seed, s, nowMs);
   const dir = directoryOf(seed, s);
   const own = ownDomains(m.email);

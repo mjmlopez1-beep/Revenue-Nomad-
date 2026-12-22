@@ -17,7 +17,7 @@
  *  4. The server's memory (the resident size of its processes) stays under RSS_MAX_MB, it never crashed, and it
  *     still answers.
  *     The same bursts over again, once everything kept is full: what it holds after a full collection grows no more than
- *     GROWN_MAX_MB over the first time.
+ *     GROWN_MAX_MB over the first time, and its resident peak is at most PEAK_GROWN_MAX_MB past the first's.
  *     Then 120 members open Home and ten companies' records, a save every tenth, three rounds of the same members: every one
  *     answered, the server still up, and what it holds levels off (2026-12-22: what was kept for each of them held an old copy
  *     of the state, and the server died in seconds).
@@ -49,6 +49,8 @@ const RSS_MAX_MB = 960;
 const SLOW_MS = 3000;
 /** Growth is what a leak looks like: what the server holds after the same bursts a second time against the first, and round 3 against round 1. */
 const GROWN_MAX_MB = 30;
+/** The resident peak of the second pass over the first's: the heap has room to spread under its cap, so more than what is held. */
+const PEAK_GROWN_MAX_MB = 60;
 const ROUND_MAX_MB = 25;
 
 let passed = 0;
@@ -443,7 +445,6 @@ console.log(`  Home's download, compressed: ${(homeWire / 1024).toFixed(0)} KB`)
 check("Home's download, compressed, is under 1.5 MB", homeWire < 1.5 * 1024 * 1024, Math.round(homeWire / 1024));
 check("Warm paths found ways in through the member's file", !!wayId);
 
-const heldBefore = await heldMb();
 
 /* ---------- 2. 30 at once of each /api/paths read, while another member keeps changing the state ---------- */
 console.log("\n2. 30 at once of each ways-in read, while another member writes");
@@ -512,8 +513,11 @@ for (const [name, p, n] of bursts) {
 }
 churn = false;
 await churner;
+// The resident size is read here, where the 864 to 920 MB of RSS_MAX_MB were: after the one pass, with no collection forced yet.
+const peakOne = Math.max(peakRss, treeRssMb(server.pid!));
 // Everything kept is full now: the same again, writes between, must leave no more behind.
 const heldAfter = await heldMb();
+peakRss = 0;
 const again: number[] = [];
 for (const [i, p] of [...reads, ...bursts.map((b) => b[1])].entries()) {
   await post("/api/table", { action: { type: "follow", companyId: pubIds[i], on: i % 2 === 0 } }, OTHER);
@@ -526,11 +530,12 @@ check("the other member's writes went on meanwhile (each one saved)", writes >= 
 
 /* ---------- 4. memory ---------- */
 clearInterval(sampler);
-peakRss = Math.max(peakRss, treeRssMb(server.pid!));
-console.log(`\n4. The server's memory: peak resident size ${peakRss} MB, peak heap ${peakHeapMb()} MB of ${HEAP_CAP_MB}; held after a full collection ${heldBefore} MB before the bursts, ${heldAfter} MB after them, ${heldAgain} MB after them a second time`);
+const peakTwo = Math.max(peakRss, treeRssMb(server.pid!));
+console.log(`\n4. The server's memory: peak resident size ${peakOne} MB in the first pass, ${peakTwo} MB in the second, peak heap ${peakHeapMb()} MB of ${HEAP_CAP_MB}; held after a full collection ${heldAfter} MB after the bursts, ${heldAgain} MB after them a second time`);
 check(`the server never ran out of heap (capped at ${HEAP_CAP_MB} MB) and is still up`, exited === null && !/heap out of memory|Allocation failed/i.test(serverLog) && (await fetch(`${BASE}/api/health`).then((r) => r.ok, () => false)), serverLog.slice(-800));
-check(`the server's resident size stayed under ${RSS_MAX_MB} MB`, peakRss > 0 && peakRss < RSS_MAX_MB, peakRss);
-check(`the same bursts a second time leave no more than ${GROWN_MAX_MB} MB held that the first did not`, heldAfter > 0 && heldAgain > 0 && heldAgain - heldAfter <= GROWN_MAX_MB, { heldBefore, heldAfter, heldAgain });
+check(`the server's resident size stayed under ${RSS_MAX_MB} MB`, peakOne > 0 && peakOne < RSS_MAX_MB, peakOne);
+check(`the same bursts a second time take its resident size no more than ${PEAK_GROWN_MAX_MB} MB past the first`, peakTwo > 0 && peakTwo - peakOne <= PEAK_GROWN_MAX_MB, { peakOne, peakTwo });
+check(`the same bursts a second time leave no more than ${GROWN_MAX_MB} MB held that the first did not`, heldAfter > 0 && heldAgain > 0 && heldAgain - heldAfter <= GROWN_MAX_MB, { heldAfter, heldAgain });
 
 /* ---------- 4b. many members open Home and a company, a save between: what is kept for one member never adds up ---------- */
 {

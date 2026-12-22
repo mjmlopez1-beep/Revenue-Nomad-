@@ -63,7 +63,7 @@
  * link in the email or Slack, through /api/radar/go), radar_off (the email turned off: Notifications,
  * Your profile's old switch, or the email's unsubscribe link).
  */
-import { Room } from "../room";
+import { Room, roughBytes } from "../room";
 import { timed } from "../slow";
 import { crystalFromView, shadowCrystal, viewsServe, viewsShadow } from "../views/web";
 import { crystalBucket } from "./bucket";
@@ -418,6 +418,8 @@ export type DayRows = { p: RadarProfile; ready: boolean; byDay: Map<string, Rada
  */
 /** `until`: rows from a stale read model (lib/views): looked up again after this moment, when a request can wait for it. */
 type DayRowsMemo = { seed: Seed; by: Room<{ b: number; token: object; rows: DayRows; until?: number }> };
+/** A member's own part: `raw` lists the passes' own signals, the same ones for everyone, so its places in the list and not the signals. */
+const dayRowsBytes = ({ raw, ...own }: DayRows) => roughBytes(own) + 8 * raw.length;
 let dayRowsMemo = new WeakMap<State, DayRowsMemo>();
 let dayRowsLast: { ver: number; memo: DayRowsMemo } | null = null;
 let radarBlind: ReadonlySet<string> | null = null;
@@ -457,7 +459,8 @@ function dayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean
   // until the state's own passes are in.
   const token = passToken(c.s);
   if (!hit || hit.b !== b || hit.token !== token) {
-    memo.by.set(k, (hit = { b, token, rows: timed("crystal", () => dayRowsOf(c, m, wanted, opts)) }));
+    hit = { b, token, rows: timed("crystal", () => dayRowsOf(c, m, wanted, opts)) };
+    memo.by.set(k, hit, dayRowsBytes(hit.rows));
     // Passes from before (a refresh is under way) are not what the worker made its answer from: nothing to compare.
     if (viewsShadow() && passesFresh(c.s)) {
       const v = variantOf(wanted, opts, c.nowMs);
@@ -485,7 +488,7 @@ async function warmDayRows(c: Ctx, m: Member, wanted: string[], opts: { standing
   if (v) {
     const got = await crystalFromView(c.seed, c.s, m, v, wanted, c.nowMs);
     if (got) {
-      memo.by.set(k, { b, token: passToken(c.s), rows: got.rows, ...(got.until ? { until: got.until } : {}) });
+      memo.by.set(k, { b, token: passToken(c.s), rows: got.rows, ...(got.until ? { until: got.until } : {}) }, dayRowsBytes(got.rows));
       return;
     }
     if (hit && hit.b === b) memo.by.delete(k);
