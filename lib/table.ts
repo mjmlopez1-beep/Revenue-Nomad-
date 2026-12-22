@@ -1996,6 +1996,19 @@ const touchedBy = new Map<number, ReadonlySet<string> | null>();
  * The top-level parts of the state changed by the commits after `version` up to now, or null when that is not known
  * (a commit made with a whole copy, or one too old to be remembered).
  */
+/** The top-level parts the commits after state `a` up to state `b` changed (both served), or null when not known. */
+export function touchedBetween(a: State, b: State): Set<string> | null {
+  const from = committedVersion(a);
+  const to = committedVersion(b);
+  if (from === null || to === null || to < from) return null;
+  const out = new Set<string>();
+  for (let v = from + 1; v <= to; v++) {
+    const t = touchedBy.get(v);
+    if (!t) return null;
+    for (const k of t) out.add(k);
+  }
+  return out;
+}
 export function touchedSince(version: number): Set<string> | null {
   const out = new Set<string>();
   for (let v = version + 1; v <= commits; v++) {

@@ -75,6 +75,7 @@ import { billingLive, gated, hasPro, upgradeUrl, type PlanRecord } from "../plan
 import { deliver, functionFor } from "../notify";
 import { logAlert, pushInbox } from "../inbox";
 import { radarAlert } from "./format";
+import { passToken } from "./signals";
 import { companyFacts, detectSignals, detectSignalsSliced, fundingCompanies, observedTransitions, observedTransitionsSliced, recentFills, recordHeadcount, signalDates, standingSignals, standingSignalsSliced, warmPasses, type RawSignal } from "./signals";
 import { deliverable, icpMisses, inIcp, matchWhy, pickDaily, profileOf, signalsFor, icpIsEmpty, type RadarProfile, type Scored } from "./match";
 import { isOut, type RadarOutRow } from "./out";
@@ -411,7 +412,7 @@ type DayRows = { p: RadarProfile; ready: boolean; byDay: Map<string, RadarSentRo
  * worked out anew), and for a member's CRYSTAL_KEEP_MS window (lib/radar/bucket.ts): before, any write by anyone (a
  * follow, a sign-in) or a new minute worked every member's days out again. Read it, never change it.
  */
-type DayRowsMemo = { seed: Seed; by: Map<string, { b: number; rows: DayRows }> };
+type DayRowsMemo = { seed: Seed; by: Map<string, { b: number; token: object; rows: DayRows }> };
 const dayRowsMemo = new WeakMap<State, DayRowsMemo>();
 let dayRowsLast: { ver: number; memo: DayRowsMemo } | null = null;
 let radarBlind: ReadonlySet<string> | null = null;
@@ -441,9 +442,12 @@ function dayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean
   const b = crystalBucket(m.id, c.nowMs);
   const k = `${m.id}\u0000${opts.standing ? 1 : 0}\u0000${wanted.join(",")}`;
   let hit = memo.by.get(k);
-  if (!hit || hit.b !== b) {
+  // Kept with the passes it read (lib/radar/signals.ts passToken): worked out from passes from before, it is kept only
+  // until the state's own passes are in.
+  const token = passToken(c.s);
+  if (!hit || hit.b !== b || hit.token !== token) {
     if (memo.by.size > 400) memo.by.clear();
-    memo.by.set(k, (hit = { b, rows: timed("crystal", () => dayRowsOf(c, m, wanted, opts)) }));
+    memo.by.set(k, (hit = { b, token, rows: timed("crystal", () => dayRowsOf(c, m, wanted, opts)) }));
   }
   return hit.rows;
 }
@@ -456,7 +460,7 @@ async function warmDayRows(c: Ctx, m: Member, wanted: string[], opts: { standing
   if (!isCommittedState(c.s) || !wanted.length) return;
   const memo = dayRowsMemoOf(c);
   const hit = memo.by.get(`${m.id}\u0000${opts.standing ? 1 : 0}\u0000${wanted.join(",")}`);
-  if (hit && hit.b === crystalBucket(m.id, c.nowMs)) return;
+  if (hit && hit.b === crystalBucket(m.id, c.nowMs) && hit.token === passToken(c.s)) return;
   // The member's profile reads the state's members, fractionals and facts by record: worked out in steps first (kept).
   await T.prepare(c.seed, c.s);
   if (!profileOf(c.seed, c.s, m.id, functionFor(c.s, m)).fn) return;

@@ -73,6 +73,102 @@ for (let mb = 0; mb < liveMb; mb++) {
   live.push(chunk);
 }
 
+// --burst: production's 04:24 shape. A member's first table, then a commit that changes records, then twelve requests
+// of that member at once (the table, its compact form, pipeline, peers, Today, the inbox, Warm paths' two reads, the
+// activity, the Google status, Crystal Ball, Fractionals on Home). Each one's time, and the longest hold of the thread.
+if (args.includes("--burst")) {
+  const tok = W.ACTIVE[0].token;
+  const R = await import("../lib/radar/index");
+  const calls: [string, () => Promise<unknown>][] = [
+    ["table", () => T.buildView(tok)],
+    ["compact", () => T.buildView(tok)],
+    ["pipeline", async () => (await import("../lib/pipelineActions")).pipelineViewFor(tok)],
+    ["peers", async () => (await import("../lib/peers")).peersHome(tok)],
+    ["today", async () => (await import("../lib/today")).todayView(tok)],
+    ["inbox", async () => (await import("../lib/inbox")).inboxFor(tok)],
+    ["paths", async () => (await import("../lib/paths")).pathsView(tok)],
+    ["warm", async () => (await import("../lib/paths/ways")).warmView(tok)],
+    ["activity", async () => (await import("../lib/close/server")).activityView(tok, "")],
+    ["google", async () => (await import("../lib/google")).networkCounts(tok)],
+    ["crystal", async () => (await import("../lib/movesView")).crystalPage(tok, null, "30d")],
+    ["fractionals", async () => (await import("../lib/fractionals")).fractionalsHome(tok)],
+  ];
+  // The member has used the site already: every read once (the first after a start is waited for).
+  for (const [, f] of calls) await f().catch(() => null);
+  await R.crystalPublicIds(tok);
+  await new Promise((r) => setTimeout(r, 500));
+  const DAY = 86_400_000;
+  const at = new Date().toISOString();
+  await T.tableInternals.mutate((d) => {
+    (d.leaderDepartures ??= []).push({ companyId: W.companies[123].id, fn: "Sales", at, seenAt: new Date(Date.now() - 20 * DAY).toISOString() } as never);
+    d.values[`${W.companies[124].id}.industry`] = { value: "Fintech", status: "live", at, by: W.WRITER.id } as never;
+  });
+  let hold = 0;
+  let last = performance.now();
+  const tick = setInterval(() => {
+    const t = performance.now();
+    hold = Math.max(hold, t - last - 5);
+    last = t;
+  }, 5);
+  const t0 = performance.now();
+  const times = await Promise.all(calls.map(async ([name, f]) => {
+    await f().catch((e) => console.error(name, e instanceof Error ? e.message : e));
+    return [name, Math.round(performance.now() - t0)] as const;
+  }));
+  clearInterval(tick);
+  console.log(JSON.stringify({ wallMs: Math.round(performance.now() - t0), longestHoldMs: Math.round(hold), each: Object.fromEntries(times) }));
+  process.exit(0);
+}
+
+// --refresh-cpu <seconds>: a commit every 2 s (a fact, a departure, a company's leaders) and a member's Crystal Ball read
+// every second, for that long; the process's CPU, the refreshes run, and the longest read. RN_PASS_REFRESH_GAP_MS sets
+// the gap between refreshes.
+const cpuAt = args.indexOf("--refresh-cpu");
+if (cpuAt >= 0) {
+  const R = await import("../lib/radar/index");
+  const secs = Number(args[cpuAt + 1]) || 60;
+  const DAY = 86_400_000;
+  const m = T.memberByToken(seed, W.ACTIVE[0].token, s)!;
+  const read = async () => {
+    const t0 = performance.now();
+    const sNow = await T.loadState();
+    const me = T.memberByToken(seed, W.ACTIVE[0].token, sNow) ?? m;
+    await R.warmCrystal(seed, sNow, me, Date.now());
+    R.crystalCompanyIds(seed, sNow, me, Date.now());
+    return performance.now() - t0;
+  };
+  const first = await read();
+  const c0 = process.cpuUsage();
+  const r0 = Sg.refreshStats().runs;
+  const reads: number[] = [];
+  let n = 0;
+  const end = Date.now() + secs * 1000;
+  const writer = (async () => {
+    while (Date.now() < end) {
+      const at = new Date().toISOString();
+      const co = W.companies[(n * 97) % N].id;
+      await T.tableInternals.mutate((d) => {
+        if (n % 3 === 0) (d.leaderDepartures ??= []).push({ companyId: co, fn: FNS[n % FNS.length], at, seenAt: new Date(Date.now() - 20 * DAY).toISOString() } as never);
+        else if (n % 3 === 1) d.values[`${co}.industry`] = { value: n % 2 ? "Fintech" : "SaaS", status: "live", at, by: W.WRITER.id } as never;
+        else (d.leaders ??= {})[co] = { team: true, teamAt: at, checkedAt: at, readAt: at, status: "found", ok: true, v: 4, functions: {} } as never;
+      });
+      n++;
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  })();
+  const reader = (async () => {
+    while (Date.now() < end) {
+      reads.push(await read());
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  })();
+  await Promise.all([writer, reader]);
+  const c = process.cpuUsage(c0);
+  reads.sort((a, b) => a - b);
+  console.log(JSON.stringify({ gapMs: Number(process.env.RN_PASS_REFRESH_GAP_MS ?? 30000), seconds: secs, commits: n, cpuSec: Math.round((c.user + c.system) / 1e5) / 10, cpuShare: Math.round(((c.user + c.system) / 1e6 / secs) * 100) / 100, refreshes: Sg.refreshStats().runs - r0, firstReadMs: Math.round(first), readP50: Math.round(reads[Math.floor(reads.length / 2)]), readMax: Math.round(reads.at(-1) ?? 0), stale: Sg.staleStats() }));
+  process.exit(0);
+}
+
 // --prof <file>: one cold detect pass at once under the CPU profiler (and its time), then exit.
 const profAt = args.indexOf("--prof");
 if (profAt >= 0) {

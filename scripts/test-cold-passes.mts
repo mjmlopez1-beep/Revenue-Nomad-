@@ -23,7 +23,7 @@ const check = (name: string, ok: unknown, more?: unknown) => {
 };
 
 const W = makeWorld({ companies: 3000, history: true });
-Object.assign(process.env, W.env("http://127.0.0.1:1"), { RN_SLOW: "off", RN_PEOPLE_MOVES: "1", RN_STRICT_PASSES: "1" });
+Object.assign(process.env, W.env("http://127.0.0.1:1"), { RN_SLOW: "off", RN_PEOPLE_MOVES: "1", RN_STRICT_PASSES: "1", RN_PASS_REFRESH_GAP_MS: "0" });
 {
   const f = path.join(W.dataDir, "intel.json");
   const st = JSON.parse(readFileSync(f, "utf8"));
@@ -131,9 +131,19 @@ await tryRead("an unlock from Crystal Ball", async () => {
   check("the windows compared hold reopened hires and ended seats", kinds.has("open") && kinds.has("seat"), [...kinds]);
 }
 
-// 5. As of the hour: the app's pass equals a fresh pass worked out as of the same hour, after many commits carried
-// forward (facts, departures, arrivals, a company's leaders, a sign-in), and a fact written after the hour's start
-// shows at once.
+// 5. As of the hour: once each commit's refresh is in (lib/radar/signals.ts staleFor serves the pass from before until
+// then), the app's pass equals a fresh pass worked out as of the same hour, after many commits carried forward (facts,
+// departures, arrivals, a company's leaders, a seat ended, a sign-in); a fact written after the hour's start shows with
+// the refresh, never an hour later.
+const settled = async () => {
+  for (let k = 0; k < 600; k++) {
+    await new Promise((r) => setTimeout(r, 25));
+    if (!Sg.refreshStats().running) {
+      await new Promise((r) => setTimeout(r, 100));
+      if (!Sg.refreshStats().running) return;
+    }
+  }
+};
 {
   const DAY = 86_400_000;
   const rnd = ((x) => () => ((x = (x * 1103515245 + 12345) % 2 ** 31), x / 2 ** 31))(7);
@@ -156,6 +166,8 @@ await tryRead("an unlock from Crystal Ball", async () => {
       } else (d.seen ??= {})[W.ACTIVE[i % W.ACTIVE.length].id] = at;
     });
     const si = await T.loadState();
+    await Sg.detectSignalsSliced(seed, si, Date.now() - DAY, Date.now());
+    await settled();
     const t = Date.now();
     for (const since of [t - 31 * DAY, t - 7 * DAY, Math.floor(t / DAY) * DAY]) {
       const app = JSON.stringify(await Sg.detectSignalsSliced(seed, si, since, t));
@@ -165,7 +177,7 @@ await tryRead("an unlock from Crystal Ball", async () => {
     if (kind === "departure" && (await Sg.detectSignalsSliced(seed, si, t - DAY, t)).some((x) => x.kind === "departure" && x.at === at)) shown++;
   }
   check("24 commits carried forward: the app's pass equals a fresh pass as of the same hour", !bad.length, bad);
-  check("a departure written after the hour's start shows at once", shown > 0, { shown });
+  check("a departure written after the hour's start shows with the refresh", shown > 0, { shown });
 }
 
 // 6. The runs that pick up where they stopped (the watch, the radar's runs: own: true) are gap-free: a run to t1 and a
