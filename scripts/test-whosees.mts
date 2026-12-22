@@ -10,7 +10,10 @@
  *  2. a member's own shows where the company is open to them. At a company locked for them nothing their finder found shows,
  *     and an address they paid for shows there only as that same person's (it is theirs on every seat of that person);
  *  3. the table as kept and the table built whole are the same one, for every viewer, seen as a member included;
- *  4. nothing posted to Slack or a webhook, and no alert line, carries any of them; the admins' export has no one's found
+ *     What a member's own Clay found is theirs alone the same way;
+ *  4. every email Merlin sends a member (Crystal Ball, the alerts, the weekly email, the week's Act now), its subject, text and
+ *     HTML, built for all seven and searched: none carries any address or number of these, their own included;
+ *  5. nothing posted to Slack or a webhook, and no alert line, carries any of them; the admins' export has no one's found
  *     address beside who found it.
  */
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -32,7 +35,7 @@ const helper = { id: "m_hlp", name: "Hela Helperqp", email: "hlp-sees@example.co
  * At openAt and tried a leader on the company's own website has a likely email, from the pattern of two on file there. */
 const PLACES = ["pay", "openAt", "shutAt", "boughtAt", "besideAt", "tried"] as const;
 const co = (w: Who, p: (typeof PLACES)[number]) => `c_${p}_${w}`;
-const mark = { email: (w: Who) => `paid-${w}@canary.example`, phone: (w: Who) => `+1 512 555 01${String(WHO.indexOf(w)).padStart(2, "0")}`, found: (w: Who) => `found-${w}@canary.example`, bought: (w: Who) => `bought-${w}@canary.example`, tried: (w: Who) => `tried-${w}@canary.example`, guess: (w: Who) => `guess.${w}qp@seesco${cos.indexOf(co(w, "openAt"))}.example`, guessShut: (w: Who) => `shutters.${w}qp@seesco${cos.indexOf(co(w, "tried"))}.example` };
+const mark = { email: (w: Who) => `paid-${w}@canary.example`, phone: (w: Who) => `+1 512 555 01${String(WHO.indexOf(w)).padStart(2, "0")}`, found: (w: Who) => `found-${w}@canary.example`, bought: (w: Who) => `bought-${w}@canary.example`, tried: (w: Who) => `tried-${w}@canary.example`, guess: (w: Who) => `guess.${w}qp@seesco${cos.indexOf(co(w, "openAt"))}.example`, guessShut: (w: Who) => `shutters.${w}qp@seesco${cos.indexOf(co(w, "tried"))}.example`, clay: (w: Who) => `clay-${w}@canary.example` };
 const cos = [...WHO.flatMap((w) => PLACES.map((p) => co(w, p))), ...Array.from({ length: 8 }, (_, i) => `c_fill_${i}`)];
 const key = (w: Who, p: string) => `HK-${p}-${w}`;
 const holderOf: Record<string, [string, string]> = { openAt: ["found", "Foundperson"], shutAt: ["found", "Foundperson"], boughtAt: ["bought", "Boughtperson"], besideAt: ["bought", "Boughtperson"], tried: ["tried", "Triedperson"] };
@@ -92,13 +95,14 @@ writeFileSync(
 );
 Object.assign(process.env, {
   RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "intel-seed.json"), RN_STARTER_CREDITS: "25", RN_ADMIN_EMAILS: "adm-sees@example.com",
-  RN_PUBLIC_URL: BASE, RN_ID_SECRET: "whosees-test-id-secret", RN_LOGO_LOOKUP: "off", RN_OWNSITES: "1", RN_SCAN_TEST: "1", RN_DIGEST: "0", RN_SLOW: "off", RN_BILLING: "1",
-  STRIPE_SECRET_KEY: "sk_test_sees", STRIPE_WEBHOOK_SECRET: "whsec_test_sees", STRIPE_PRICE_MONTH: "price_month_sees", STRIPE_PRICE_YEAR: "price_year_sees",
+  RN_PUBLIC_URL: BASE, RN_ID_SECRET: "whosees-test-id-secret", RN_LOGO_LOOKUP: "off", RN_OWNSITES: "1", RN_SCAN_TEST: "1", RN_EMAIL_FROM: "Merlin <merlin@example.com>", RN_EMAIL_API_URL: "https://mail.test/emails", RN_CLAY: "1", RN_SIGNALS: "1", RN_SLOW: "off", RN_BILLING: "1",
+  // Every email is built and handed to the stand-in below: none leaves this process.
+  RESEND_API_KEY: "re_test_sees", STRIPE_SECRET_KEY: "sk_test_sees", STRIPE_WEBHOOK_SECRET: "whsec_test_sees", STRIPE_PRICE_MONTH: "price_month_sees", STRIPE_PRICE_YEAR: "price_year_sees",
 });
-for (const k of ["RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_RADAR", "RN_FREE_COMPANY", "RESEND_API_KEY", "RN_GOOGLE", "RN_VIEW_SLICE_MS", "RN_VIEWER_PARTS"]) delete process.env[k];
+for (const k of ["RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_RADAR", "RN_FREE_COMPANY", "RN_GOOGLE", "RN_VIEW_SLICE_MS", "RN_VIEWER_PARTS"]) delete process.env[k];
 /** Everything sent out: what a Slack channel, a webhook or an inbox would have been posted. */
 const sent: string[] = [];
-globalThis.fetch = (async (u: unknown, o?: { body?: unknown }) => (sent.push(`${String(u)} ${typeof o?.body === "string" ? o.body : ""}`), new Response("{}", { status: 200 }))) as typeof fetch;
+globalThis.fetch = (async (u: unknown, o?: { body?: unknown }) => (sent.push(`${String(u)} ${typeof o?.body === "string" ? o.body : ""}`), new Response('{"id":"x"}', { status: 200 }))) as typeof fetch;
 
 let passes = 0;
 let failures = 0;
@@ -127,6 +131,9 @@ async function main() {
   const w0 = await import("../lib/paths").then((x) => x.who(tok("pro"))).then((x) => ({ g: t.tableInternals.graph(x!.seed, x!.s) }));
   const likely = [...w0.g.contacts.values()].filter((p) => (p as { likely?: number }).likely);
   check("the made-up leaders have their likely emails", likely.length === 2 * WHO.length, likely.length);
+  const { seal } = await import("../lib/google/crypto");
+  const Clay = await import("../lib/clay");
+  await mutate((s) => void (s.clayFound = Object.fromEntries(WHO.map((w) => [`m_${w}`, { [`p:${pub(`p_pay_${w}`)}`]: { at: ago(1), email: seal(mark.clay(w)) } }]))));
   await mutate((s) => {
     const finds = s.finds as Record<string, Record<string, string>>;
     for (const p of likely) finds[`m_${p.companyId.split("_")[2]}`][p.id] = ago(p.companyId.startsWith("c_tried") ? 18 : 1);
@@ -165,6 +172,7 @@ async function main() {
     "home": async (v) => (v.w ? some([() => Today.todayView(tok(v.w!)), () => MV.movesFor(tok(v.w!)), () => MV.crystalPage(tok(v.w!)), () => FW.firstWinView(tok(v.w!)), () => Pipe.pipelineViewFor(tok(v.w!)), () => inbox.inboxFor(tok(v.w!))] as (() => Promise<unknown>)[], (f) => f()) : null),
     "fractionals and peers": async (v) => (v.w ? [await F.fractionalsView(tok(v.w)), await F.fractionalsHome(tok(v.w)), ...(await some(ids, (id) => peers.peerPicks(tok(v.w!), id, null, false)))] : null),
     "ways in": async (v) => (v.w ? some([() => P.pathsView(tok(v.w!)), () => P.knownView(tok(v.w!)), () => PW.warmView(tok(v.w!)), () => PW.getInView(tok(v.w!)), () => grow.growMap(tok(v.w!)), () => grow.growTile(tok(v.w!)), () => grow.knownInvite(tok(v.w!))] as (() => Promise<unknown>)[], (f) => f()) : null),
+    "Clay": async (v) => (v.w ? [await Clay.clayStatus(tok(v.w)), ...(await some([...WHO], (w) => Clay.resultForToken(tok(v.w!), { key: `p:${pub(`p_pay_${w}`)}`, field: "email" })))] : null),
     "Try it": async () => some([null, ...FNS], (fn) => PR.preview({ fn })),
     "the connector": async (v) => {
       if (!v.w) return null;
@@ -188,7 +196,7 @@ async function main() {
     const others = Object.entries(by).flatMap(([name, xs]) => xs.filter((x) => x.split(" ")[0] !== v.w).map((x) => `${name}: ${x}`));
     check(`${v.name}: nothing another member found or paid for, any way out`, !others.length, others);
   }
-  check("and the search is a real one: each member's own come back in the table and through the connector", viewers.every((v) => !v.w || ["table, kept", "the connector"].every((n) => ["email", "phone", "found", "bought", "guess"].every((k) => seen.get(v.name)![n].includes(`${v.w} ${k}`)))));
+  check("and the search is a real one: each member's own come back in the table and through the connector", viewers.every((v) => !v.w || ["table, kept", "the connector"].every((n) => ["email", "phone", "found", "bought", "guess"].every((k) => seen.get(v.name)![n].includes(`${v.w} ${k}`))) && (!v.w || seen.get(v.name)!.Clay.join() === `${v.w} clay`)));
 
   /* ---------- 2. their own, where the company is open to them ---------- */
   const strict = (v: Viewer) => v.asMember || v.w === "end" || v.w === "nev";
@@ -232,7 +240,33 @@ async function main() {
     check(`${v.name}: and each company in a change's answer reads as it does there`, !off.length, off);
   }
 
-  /* ---------- 4. Slack, webhooks, alerts, the admins' export ---------- */
+  /* ---------- 4. the emails ---------- */
+  const { applyScan } = t;
+  type Mail = { to: string[]; subject: string; text: string; html: string };
+  const inboxes = (from: number): Mail[] => sent.slice(from).filter((x) => x.startsWith("https://mail.test/emails ")).map((x) => JSON.parse(x.slice("https://mail.test/emails ".length)) as Mail);
+  /** Run one of Merlin's sends, and read what each member would have got. */
+  const mailed = async (name: string, run: () => Promise<unknown>) => {
+    // Each kind on its own: the week's three-email cap is not what is asked here.
+    await mutate((s) => void (((s.grow ??= {}) as { cap?: unknown }).cap = {}));
+    const from = sent.length;
+    await run();
+    await new Promise((done) => setTimeout(done, 50));
+    const got = inboxes(from);
+    const missing = WHO.filter((w) => !got.some((m) => m.to.includes(`${w}-sees@example.com`)));
+    const whole = got.every((m) => m.subject && m.text && m.html);
+    const bad = got.flatMap((m) => (["subject", "text", "html"] as const).flatMap((part) => carries(m[part]).map((x) => `${m.to[0]} ${part}: ${x}`)));
+    check(`${name}: built for all ${WHO.length} members, and no address or number in any subject, text or HTML (${got.length} read)`, !missing.length && whole && !bad.length, { missing, whole, bad });
+  };
+  const role = (n: number, fn: string) => ({ key: `r${n}${fn}`, company: `Seesco ${n} Works`, domain: `seesco${n}.example`, title: `Fractional ${fn === "Finance" ? "CFO" : `VP ${fn}`}`, function: fn, type: "Fractional", url: `https://jobs.example.com/${n}${fn}`, source: "board", postedAt: null, rate: null, hoursPerWeek: null });
+  await applyScan({ roles: WHO.flatMap((w) => PLACES.flatMap((p) => FNS.map((fn) => role(cos.indexOf(co(w, p)), fn)))), sources: [{ source: "board", fetched: 168, matched: 168 }] } as never, new Date().toISOString());
+  await mutate((s) => {
+    for (const m of members) Object.assign((s.profiles as Record<string, object>)[m.id], { digest: true, radarEmail: "daily", icp: { industries: ["SaaS"], employees: [], revenue: [], countries: [] } });
+  });
+  const Radar = await import("../lib/radar");
+  await mailed("Crystal Ball's email", () => Radar.runRadar({ force: true, origin: BASE }));
+  await mailed("the weekly email", () => t.sendDigests(undefined, BASE));
+
+  /* ---------- 5. Slack, webhooks, alerts, the admins' export ---------- */
   await mutate((s) => {
     s.integrations = { members: Object.fromEntries(members.map((m) => [m.id, { slack: { kind: "slack", url: `https://hooks.slack.com/services/T0/B0/${m.id}`, addedAt: ago(1) }, webhook: { kind: "webhook", url: `https://hook.example.com/${m.id}`, addedAt: ago(1) }, alerts: {} }])) };
     s.follows = Object.fromEntries(WHO.map((w) => [`m_${w}`, WHO.flatMap((x) => PLACES.map((p) => co(x, p)))]));
@@ -250,13 +284,17 @@ async function main() {
       values[`${co(w, "openAt")}.employees`] = { value: "51–200", by: "m_hlp", at, status: "live" };
     }
   });
-  await E.afterWatch(Date.now(), BASE);
+  await mailed("the alerts' email", () => E.afterWatch(Date.now(), BASE));
   await E.afterWatch(Date.now() + 20 * 60_000, BASE);
   await N.sendTest(tok("pro"), "slack").catch(() => null);
   await N.flushDue().catch(() => 0);
   await N.settled();
   const posts = sent.filter((x) => /hooks\.slack\.com/.test(x) && /New at /.test(x));
   check(`nothing posted out carries any of them (${posts.length} Slack posts of news read)`, posts.length >= 4 && !carries(sent).length, [posts.length, carries(sent)]);
+  const Sig = await import("../lib/signals");
+  const monday = Date.now() + ((8 - new Date().getUTCDay()) % 7 || 7) * DAY;
+  await mutate((s) => void (s.actnow = { members: Object.fromEntries(members.map((m) => [m.id, { prefs: { weekly: true }, lookAt: ago(7) }])) }));
+  await mailed("the week's Act now email", () => Sig.signalsTick(monday, BASE, true));
   const bells = await Promise.all(WHO.map((w) => inbox.inboxFor(tok(w))));
   check("nor any line in the bell", !carries(bells).length, carries(bells));
   const out = await t.exportState();
