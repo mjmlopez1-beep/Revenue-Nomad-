@@ -70,6 +70,8 @@ export interface ClaimCandidate {
   email: string;
   name: string;
   company: string;
+  /** The company's public id, for its logo (GET /api/logo/<id>). */
+  logoId: string;
   title: string | null;
   fn: string | null;
   start: string | null;
@@ -285,6 +287,7 @@ export function claimPlan(seed: Seed, s: State, nowMs: number): { list: ClaimCan
       email: p.email,
       name,
       company,
+      logoId: T.pubId(e.companyId),
       title: T.live(e, s, "role"),
       fn: T.fnOf(e, s) ?? null,
       start: T.live(e, s, "start"),
@@ -305,7 +308,7 @@ export function linksOf(c: Pick<ClaimCandidate, "token" | "key">, base: string) 
 }
 /** The email for one person, exactly as it is previewed and sent. */
 export function mailOf(c: ClaimCandidate, base: string) {
-  return claimSeatEmail({ name: c.name, company: c.company, title: c.title, fn: c.fn, start: c.start, end: c.end, current: c.current, ...linksOf(c, base) });
+  return claimSeatEmail({ name: c.name, company: c.company, title: c.title, fn: c.fn, start: c.start, end: c.end, current: c.current, logo: `${base.replace(/\/+$/, "")}/api/logo/${encodeURIComponent(c.logoId)}?mail=1`, ...linksOf(c, base) });
 }
 
 /** One email in the admin's preview: the key (to send it), the subject and the body, text and HTML. No address. */

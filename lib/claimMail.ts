@@ -15,7 +15,7 @@
  * No table import here: the template and the pilot's state type only, so a test reads them alone.
  */
 import { escHtml, footerNote, oneLine } from "./mailTokens";
-import { mailButton, mailFootLink, mailH, mailList, mailP, mailShell, mailSmall } from "./emailArt";
+import { mailButton, mailCompany, mailFootLink, mailH, mailLabel, mailList, mailP, mailShell, mailSmall } from "./emailArt";
 
 /** The email's one button. Join buttons on the site still say "Find your way in" (lib/growMail.ts JOIN_WORDS). */
 export const CLAIM_SEAT_WORDS = "Claim your seat";
@@ -64,6 +64,8 @@ export interface ClaimSeatIn {
   link: string;
   /** "Don't email me again". */
   stopUrl: string;
+  /** The company's logo as the product serves it (lib/claimPilot.ts linksOf); its letters show without one. */
+  logo?: string;
 }
 
 /** The email, as the admin previews it and exactly as it is sent. */
@@ -84,9 +86,10 @@ export function claimSeatEmail(o: ClaimSeatIn): { subject: string; text: string;
   const note = footerNote();
   const text = [hi, "", fact, "", lead, ...gets.map((g) => `- ${g}`), "", `${CLAIM_SEAT_WORDS}: ${link}`, "", "--", why, `${CLAIM_STOP_WORDS}: ${stop}`, from, ...(note ? [note] : [])].join("\n");
   const body = [
-    mailH(escHtml(subject)),
-    mailP(escHtml(hi), "margin-top:12px;"),
-    mailP(escHtml(fact)),
+    mailLabel("Your seat"),
+    mailH(escHtml(`Your ${company} seat is on Merlin`)),
+    mailP(escHtml(`${hi} Merlin's record shows you as:`), "margin-bottom:4px;"),
+    mailCompany({ name: company, title: title.charAt(0).toUpperCase() + title.slice(1), line: `${company}${span ? `, ${span}` : ""}`, logo: o.logo }),
     mailP(escHtml(lead), "margin-bottom:8px;"),
     mailList(gets),
     mailButton(link, CLAIM_SEAT_WORDS, "margin:8px 0 20px"),

@@ -260,6 +260,9 @@ run invgraph npx tsx scripts/test-invgraph.mts
 run people-moves npx tsx scripts/test-people-moves.mts
 run seniority npx tsx scripts/test-seniority.mts
 run digest npx tsx scripts/test-digest.ts
+# The look of every email Merlin sends (scripts/test-mail-look.mts over scripts/mail-gallery.mts): size, one lime button, the text part, the
+# preview line, banned words, the way to stop it, contrast in light and dark, no picture needed, tables only. Sends nothing.
+run mail-look npx tsx scripts/test-mail-look.mts
 # The studio pass (docs/design-system.md): every email in the new frame (the lockup and its Fractions strip on pine, never the photo banner, one pine button, dark mode), the header strips and the link preview at their sizes, monogram tiles in brand tints only, the system's components (Chip, Stat, EmptyState, PageHead, Logo, WonMoment) and where WonMoment lives, the loading shell with the lockup (over HTTP).
 serve studio npx tsx scripts/test-studio.mts
 run messages npx tsx scripts/test-messages.mjs

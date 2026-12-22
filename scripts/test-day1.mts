@@ -291,10 +291,10 @@ async function main() {
     check("Home's card: who joined from Pia's invites", v.me.day1?.pod?.joined.length === 2, v.me.day1?.pod);
     const before = mails.length;
     await G.podMails("https://post.example.com");
-    const pm = mails.slice(before).filter((m) => m.subject === "Build your first pod");
-    check("one email: Build your first pod, with the button and the stop link", pm.length === 1 && /Build your pod/.test(pm[0].html) && /Don(&#39;|'|’)t email me again/.test(pm[0].html) && /2 fractionals joined from your invites/.test(pm[0].text), pm.map((m) => m.subject));
+    const pm = mails.slice(before).filter((m) => m.subject === "Build your first pod with 2 fractionals");
+    check("one email: Build your first pod with 2 fractionals, with the button and the stop link", pm.length === 1 && /Build your pod/.test(pm[0].html) && /Don(&#39;|'|’)t email me again/.test(pm[0].html) && /2 fractionals joined from your invites/.test(pm[0].text), pm.map((m) => m.subject));
     await G.podMails("https://post.example.com");
-    check("never twice", mails.filter((m) => m.subject === "Build your first pod").length === 1);
+    check("never twice", mails.filter((m) => m.subject === "Build your first pod with 2 fractionals").length === 1);
     check("through the capped sender, kind pod, under the member's fractionals-you-know switch", /sendCapped\(m\.id, "pod"/.test(read("lib/grow.ts")) && /kind === "known" \|\| kind === "pod" \? !!p\.peerEmailOff/.test(read("lib/grow.ts")) && (await import("../lib/growCore.ts")).CAP_KINDS.includes("pod" as never));
     // Switch off: no email.
     await T.mutate((s) => {

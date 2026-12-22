@@ -5,6 +5,7 @@
  */
 import { MAIL, escHtml as esc, mailButton, mailCallout, mailFootLink, mailH, mailLabel, mailP, mailPeople, mailShell, mailSmall, footerNote, oneLine } from "../email";
 import { fnWords } from "../growCore";
+import { POD_LINE } from "../growMail";
 import { CAP_WORDS, type Every } from "./core";
 
 const FROM = "Merlin is where fractionals refer work to each other and collaborate, from Revenue Nomad.";
@@ -168,7 +169,7 @@ export function weeklyMail(o: WeeklyIn): Mail | null {
 export function podPickMail(o: { who: { name: string; first: string; fn: string }[]; fn: string; line: string; url: string; settingsUrl: string; stopUrl: string }): Mail {
   const names = o.who.map((x) => x.first).join(" and ");
   const subject = `You, ${names} would make a good pod`;
-  const lead = "A pod is a small group of fractionals who pass each other leads and intros.";
+  const lead = POD_LINE;
   const foot: Foot = { why: "You get this once a month until you join your first pod.", settingsUrl: o.settingsUrl, stopUrl: o.stopUrl };
   const note = `The button opens Merlin, where you start the pod. ${names} join only if they say yes.`;
   const cta = "Start this pod";

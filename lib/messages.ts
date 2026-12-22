@@ -22,7 +22,7 @@ import { ActionError, AdminOnlyError, isAdmin, loadSeed, loadState, memberByToke
 import { ownTitle } from "./memberName";
 import { photoShows, picFor } from "./pictureCore";
 import { HIDDEN_COMPANY, functionOf } from "./tableFields";
-import { MAIL, emailEnabled, escHtml, footerNote, mailButton, mailH, mailP, mailQuote, mailShell, mailSmall, oneLine, sendEmail } from "./email";
+import { MAIL, emailEnabled, escHtml, footerNote, mailButton, mailH, mailLabel, mailP, mailPerson, mailQuote, mailShell, mailSmall, oneLine, sendEmail } from "./email";
 import { sideOf, unreadCount, unreadIn, type StoredConversation } from "./messageState";
 import { addSignIn } from "./signin";
 import { NOTIFICATIONS_PATH, emailLinker } from "./emailIn";
@@ -202,8 +202,9 @@ export function messageEmail(o: { from: string; company: string; holder: boolean
     ...(note ? [note] : []),
   ].join("\n");
   const body = [
+    mailLabel("New message"),
     mailH(`${escHtml(first)} wrote to you`),
-    about ? mailP(`About ${escHtml(about)}.`, "margin-bottom:24px;") : "",
+    mailPerson({ name: first, line: about ? `About ${about}` : null }, "margin:0 0 4px"),
     mailQuote(escHtml(snippet)),
     mailButton(link, "Read and reply", "margin:0 0 16px"),
     mailSmall(escHtml(noReply), "margin:0;"),
@@ -242,10 +243,11 @@ export function connectEmail(o: { partner: string; company: string; link: string
     ...(note ? [note] : []),
   ].join("\n");
   const body = [
-    mailH(`${escHtml(first)} is on Merlin`),
-    mailP(`${escHtml(first)} claimed their seat at ${escHtml(company)} through your invite.`, "margin-bottom:16px;"),
+    mailLabel("Your invite"),
+    mailH(`${escHtml(first)} claimed their seat at ${escHtml(company)}`),
+    mailPerson({ name: first, line: "Joined through your invite" }),
     mailP(escHtml(lead), "margin-bottom:24px;"),
-    mailButton(link, "Open the conversation", "margin:0 0 16px"),
+    mailButton(link, "Open the conversation", "margin:0"),
   ].join("\n");
   const html = mailShell({ title: subject, preheader: lead.slice(0, 120), body, link, art: "letter", footer: [escHtml(why), settingsLink(settings), escHtml(from), note ? escHtml(note) : ""] });
   return { subject, text, html };

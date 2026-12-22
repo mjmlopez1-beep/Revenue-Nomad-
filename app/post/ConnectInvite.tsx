@@ -299,7 +299,7 @@ function ConnectSheet({
       setCopying(false);
     }
   };
-  const subject = c?.subject ?? `${me ?? "A fractional"} would like to refer you fractional business on Merlin`;
+  const subject = c?.subject ?? `${me ?? "A fractional"} would like to refer you business`;
   const mailto = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(withLink(text, link))}`;
   const title = stage === "new" ? `Connect with ${first}` : limit ? CONNECT_WORDS.pending : `Send again to ${first}`;
   return (

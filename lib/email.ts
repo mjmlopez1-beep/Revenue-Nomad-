@@ -169,8 +169,8 @@ export function signInEmail(name: string, link: string) {
   ].join("\n");
 
   const body = [
-    mailP(`Hi ${escHtml(first)},`),
     mailH("Here&#39;s your sign-in link"),
+    mailP(`Hi ${escHtml(first)},`),
     mailP(escHtml(lead), "margin-bottom:24px;"),
     mailButton(url, "Sign in to Merlin", "margin:0 0 24px"),
     mailSmall("If the button doesn&#39;t work, paste this link into your browser."),

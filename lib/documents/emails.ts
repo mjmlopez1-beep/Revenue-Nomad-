@@ -4,7 +4,7 @@
  * a link to its page), and a decline to the member. The same look as every Merlin email
  * (lib/email.ts) and the proposal emails, each with a plain-text twin. The member's name leads.
  */
-import { MAIL, escHtml, footerNote, mailButton, mailCallout, mailCode, mailH, mailLinkLine, mailP, mailShell, mailSmall, oneLine } from "../email";
+import { MAIL, escHtml, footerNote, mailButton, mailCallout, mailCode, mailH, mailLinkLine, mailP, mailPerson, mailShell, mailSmall, oneLine } from "../email";
 
 export type Mail = { subject: string; text: string; html: string };
 const from = "Sent with Merlin, from Revenue Nomad. Merlin keeps the signed copy and its audit trail.";
@@ -40,8 +40,9 @@ export function docInviteEmail(o: { signer: string; member: string; memberTitle:
   const f = foot();
   const text = [`Hi ${first(o.signer)},`, "", lead, ...(note ? ["", note] : []), "", how, "", o.link, "", until, "", ...f.text].join("\n");
   const body = [
-    mailP(`Hi ${escHtml(first(o.signer))},`),
     mailH(o.self ? "Your turn to sign" : `${escHtml(member)} sent you a document to sign`),
+    o.self ? "" : mailPerson({ name: member, line: oneLine(o.memberTitle).slice(0, 80) }),
+    mailP(`Hi ${escHtml(first(o.signer))},`),
     mailP(escHtml(lead)),
     note ? mailCallout(escHtml(note), "page") : "",
     mailP(escHtml(how), "margin-bottom:24px;"),
@@ -81,8 +82,8 @@ export function docDoneEmail(o: { name: string; title: string; signers: string[]
   const f = foot();
   const text = [`Hi ${first(o.name)},`, "", lead, "", keep, "", o.copy, "", `Download: ${o.download}`, "", `Final file fingerprint (SHA-256): ${o.sha256}`, "", ...f.text].join("\n");
   const body = [
-    mailP(`Hi ${escHtml(first(o.name))},`),
     mailH("Signed by everyone"),
+    mailP(`Hi ${escHtml(first(o.name))},`),
     mailP(escHtml(lead)),
     mailP(escHtml(keep), "margin-bottom:24px;"),
     mailButton(o.download, "Download the signed PDF", "margin:0 0 24px"),
@@ -102,8 +103,8 @@ export function docDeclinedEmail(o: { member: string; signer: string; title: str
   const f = foot();
   const text = [`Hi ${first(o.member)},`, "", lead, ...(reason ? ["", `Their reason: ${reason}`] : []), "", next, "", o.app, "", ...f.text].join("\n");
   const body = [
-    mailP(`Hi ${escHtml(first(o.member))},`),
     mailH(escHtml(`${oneLine(o.signer)} declined`)),
+    mailP(`Hi ${escHtml(first(o.member))},`),
     mailP(escHtml(lead)),
     reason ? mailCallout(`Their reason: ${escHtml(reason)}`, "page") : "",
     mailP(escHtml(next), "margin-bottom:24px;"),
@@ -122,7 +123,7 @@ export function docDeclinedSignerEmail(o: { name: string; decliner: string; memb
   const next = `There is nothing more to do. ${member} knows, and can send a new one.`;
   const f = foot();
   const text = [`Hi ${first(o.name)},`, "", lead, "", next, "", ...f.text].join("\n");
-  const body = [mailP(`Hi ${escHtml(first(o.name))},`), mailH("This document was declined"), mailP(escHtml(lead)), mailP(escHtml(next))].join("\n");
+  const body = [mailH("This document was declined"), mailP(`Hi ${escHtml(first(o.name))},`), mailP(escHtml(lead)), mailP(escHtml(next))].join("\n");
   return { subject, text, html: mailShell({ title: subject, preheader: lead, body, art: "proposal", footer: f.lines }) };
 }
 
@@ -134,7 +135,7 @@ export function docCanceledEmail(o: { signer: string; member: string; title: str
   const lead = `${member} canceled ${title}. The link to sign it no longer works, and there is nothing more to do.`;
   const f = foot();
   const text = [`Hi ${first(o.signer)},`, "", lead, "", ...f.text].join("\n");
-  const body = [mailP(`Hi ${escHtml(first(o.signer))},`), mailH("This was canceled"), mailP(escHtml(lead))].join("\n");
+  const body = [mailH("This was canceled"), mailP(`Hi ${escHtml(first(o.signer))},`), mailP(escHtml(lead))].join("\n");
   return { subject, text, html: mailShell({ title: subject, preheader: lead, body, art: "proposal", footer: f.lines }) };
 }
 

@@ -325,8 +325,8 @@ export function oneTimeEmail(name: string, link: string, code: string, purpose: 
     ...(note ? [note] : []),
   ].join("\n");
   const body = [
-    mailP(`Hi ${escHtml(first)},`),
     mailH(escHtml(head)),
+    mailP(`Hi ${escHtml(first)},`),
     mailP(escHtml(lead), "margin-bottom:24px;"),
     mailSmall(escHtml(`${CODE_LINE}.`), "margin-bottom:8px;"),
     mailCode(digits),
@@ -352,8 +352,8 @@ export function noAccountEmail(joinLink: string) {
   const note = footerNote();
   const text = ["Hi there,", "", lead, "", join, "", url, "", "--", why, from, ...(note ? [note] : [])].join("\n");
   const body = [
-    mailP("Hi there,"),
     mailH("No account uses this email"),
+    mailP("Hi there,"),
     mailP(escHtml(lead)),
     mailP(escHtml(join), "margin-bottom:24px;"),
     mailButton(url, "Join Merlin", "margin:0 0 24px"),
