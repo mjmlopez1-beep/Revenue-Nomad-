@@ -33,6 +33,7 @@ import { followUpStory, storyNote, storyText } from "../outreachStory";
 import { storyCompanyFor, storyProofOf } from "../table";
 import { peerPicks } from "../peers";
 import { PATH_RAW, personOfContact, type Contact, type WLeader, type WSeat, type World } from "./find";
+import { NearMemo } from "../nearMemo";
 import { factsOf, foundFor, pathsOn, shownName, useFoundBlind, who, type Found } from "./index";
 import { worldOf } from "./world";
 import { warmLayersOf, type WarmLayers } from "./layers";
@@ -88,7 +89,7 @@ interface Cx {
  * One member's Cx per served state and UTC day: a list of ways in opens thirty companies at once, and each built it again
  * (every seat, leader and conversation on file) before this. A draft's is built every time.
  */
-const cxMemo = new WeakMap<State, Map<string, Cx>>();
+const cxMemo = new NearMemo<State, Cx>(60);
 /**
  * Each member's last Cx with its commit, carried to a newer state when no commit between touched a part Warm paths read
  * (WARM_BLIND: Warm paths are worked out from a Cx, so it reads none of them either). Its `s` stays the state it was
@@ -101,22 +102,23 @@ export const CARRY_PINNED = 8;
 function cxOf(seed: Seed, s: State, m: Member, nowMs: number): Cx {
   const ver = committedVersion(s);
   if (ver === null) return cxBuild(seed, s, m, nowMs);
-  let per = cxMemo.get(s);
-  if (!per) cxMemo.set(s, (per = new Map()));
   const k = `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}`;
-  const hit = per.get(k);
+  const hit = cxMemo.get(s, k);
   if (hit && hit.seed === seed && hit.m.id === m.id) return hit;
   const was = cxCarry.get(k);
   const cx = was && was.cx.seed === seed && was.cx.m.id === m.id && carriedAcross(was.ver, s, WARM_BLIND) ? was.cx : cxBuild(seed, s, m, nowMs);
-  if (per.size > 200) per.clear();
-  per.set(k, cx);
-  if (cx !== was?.cx) {
+  if (was && cx === was.cx) {
+    // Not written into this state's own memo: it holds the state it was built on (lib/nearMemo.ts). Asked for last, dropped last.
     cxCarry.delete(k);
-    cxCarry.set(k, { ver, cx });
-    // A carried Cx holds the state it was built on, and with it every answer kept for that state: only the last few
-    // members' are carried (a cap of 300 ran the perf suite's server out of its 1 GB heap, 2026-12-14).
-    if (cxCarry.size > CARRY_PINNED) cxCarry.delete(cxCarry.keys().next().value!);
+    cxCarry.set(k, was);
+    return cx;
   }
+  cxMemo.set(s, k, cx);
+  cxCarry.delete(k);
+  cxCarry.set(k, { ver, cx });
+  // A carried Cx holds the state it was built on, and with it every answer kept for that state: only the last few
+  // members' are carried (a cap of 300 ran the perf suite's server out of its 1 GB heap, 2026-12-14).
+  if (cxCarry.size > CARRY_PINNED) cxCarry.delete(cxCarry.keys().next().value!);
   return cx;
 }
 // These reverse lookups depend only on the shared company graph and World.
