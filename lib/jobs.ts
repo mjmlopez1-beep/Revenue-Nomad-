@@ -17,6 +17,7 @@ import { runWords, websitesEnabled, websitesProgress } from "./websites/types";
 import { ownSitesEnabled, ownSitesProgress, dryRunCount, runWords as ownWords } from "./ownsites/types";
 import { investorsEnabled, investorsProgress } from "./investors/types";
 import { inWorker, jobHere } from "./worker/role";
+import { alone, aloneWhile } from "./db/claims";
 import { mirror, workerRunning } from "./worker/status";
 import { JOBS, JOB_WORDS, TICK_MS, envOff, jobsRuntime, nextRunAt, settingOf, type JobId, type JobRow, type JobSetting, type JobsPanel } from "./schedule";
 
@@ -46,7 +47,25 @@ export async function runDueJobs(origin?: string, nowMs = Date.now()): Promise<R
     ownsites: () => (ownSitesEnabled() ? import("./ownsites/run").then((m) => m.maybeOwnSites({ nowMs })) : false),
     investors: () => (investorsEnabled() ? import("./investors/run").then((m) => m.maybeInvestors(nowMs)) : false),
   };
-  const out = {} as Record<JobId, boolean>;
+  const out = Object.fromEntries(JOBS.map((job) => [job, false])) as Record<JobId, boolean>;
+  // RN_DB_CLAIMS=leases (lib/db/claims.ts): one process looks for due work at a time, and each job runs under its own lease.
+  await alone("ticks", () => dueTicks(origin, nowMs));
+  await Promise.all(
+    JOBS.map(async (job) => {
+      try {
+        // A job the worker runs (RN_WORKER on) is never started here.
+        out[job] = jobHere(job) ? await aloneWhile(`job:${job}`, checks[job], runningNow[job]) : false;
+      } catch (e) {
+        console.error(`${job} check failed`, e);
+        out[job] = false;
+      }
+    }),
+  );
+  return out;
+}
+
+/** The due work that is no job of its own: each part cheap when nothing is due. Never throws. */
+async function dueTicks(origin: string | undefined, nowMs: number): Promise<void> {
   // Not a job of its own: Google access removed 30 days ago means Merlin deletes what it read from it (lib/google expireRevoked).
   await expireGoogle(nowMs);
   // Nor this: an account closed 30 days ago loses its personal data (lib/account.ts purgeDue). Cheap when nothing is due.
@@ -83,18 +102,6 @@ export async function runDueJobs(origin?: string, nowMs = Date.now()): Promise<R
       })
       .catch((e) => console.error("keepsakes check failed", e instanceof Error ? e.message : "error"));
   }
-  await Promise.all(
-    JOBS.map(async (job) => {
-      try {
-        // A job the worker runs (RN_WORKER on) is never started here.
-        out[job] = jobHere(job) ? await checks[job]() : false;
-      } catch (e) {
-        console.error(`${job} check failed`, e);
-        out[job] = false;
-      }
-    }),
-  );
-  return out;
 }
 
 /** With any member's Google connection on file, delete what a connection whose access was removed 30 days ago read. Never throws. */
@@ -125,7 +132,7 @@ export async function fastTick(nowMs = Date.now()): Promise<{ calls: number }> {
   if (!/^(1|on|true|yes)$/i.test(process.env.RN_CALL_TRIGGERS ?? "")) return { calls: 0 };
   try {
     const s = await loadState();
-    return { calls: await (await import("./calls")).callTick(nowMs, s.integrations?.origin ?? undefined, { fast: true }) };
+    return { calls: (await alone("ticks", async () => (await import("./calls")).callTick(nowMs, s.integrations?.origin ?? undefined, { fast: true }))) ?? 0 };
   } catch (e) {
     console.error("call triggers (fast look) failed", e instanceof Error ? e.message : "error");
     return { calls: 0 };

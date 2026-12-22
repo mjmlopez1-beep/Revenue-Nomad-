@@ -9,7 +9,7 @@
 import { ActionError, loadSeed, loadState, memberByToken, tableInternals as T, type State } from "../table";
 import { billingLive, liveSubStatus, planOf, upgradeUrl } from "../plan";
 import { onAiPackPaid } from "./aiPack";
-import { applyEvent, canClose, closeEndingDays, closeTrialLeft, emptyBilling, usedClose, ENDING_DAYS, FIRST_CHARGE_GRACE_MS, keepTrialEnd, pauseDates, PAUSE_MONTHS, proStartsLater, annualLine, hourlyOf, TIER_NAME, paidName, tierPrice, type StripeEvent, type Tier } from "./rules";
+import { applyEvent, canClose, closeEndingDays, closeTrialLeft, emptyBilling, usedClose, ENDING_DAYS, FIRST_CHARGE_GRACE_MS, keepTrialEnd, pauseDates, PAUSE_MONTHS, proStartsLater, annualLine, hourlyOf, TIER_NAME, paidName, tierPrice, dueGrantRef, type StripeEvent, type Tier } from "./rules";
 import * as stripe from "./stripe";
 import { closeEndingEmail, paymentFailedEmail, renewalEmail, trialEndedEmail, trialEndingEmail, trialReceiptEmail, valueCounts, type ValueCounts } from "./emails";
 import { emailEnabled, sendEmail } from "../email";
@@ -17,6 +17,7 @@ import { publicBase } from "../links";
 import { addSignIn } from "../signin";
 import { closeHiddenFor, soonFor } from "../soon";
 import { peek } from "../cow";
+import { alone, beginMoney, claimsOn, type CreditKey, type Money } from "../db/claims";
 import { FOUNDING_ENDED, foundingOn, isFounding } from "./founding";
 
 const DAY = 86_400_000;
@@ -288,7 +289,7 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
 
 /* ---------- the webhook ---------- */
 
-export type WebhookAnswer = { status: 200 | 400; body: { received: boolean; error?: string; why?: string } };
+export type WebhookAnswer = { status: 200 | 400 | 503; body: { received: boolean; error?: string; why?: string } };
 
 /**
  * One Stripe webhook delivery: the signature first (STRIPE_WEBHOOK_SECRET, 5 minutes' tolerance),
@@ -307,12 +308,16 @@ export async function handleWebhook(raw: string, signature: string | null, origi
     return { status: 400, body: { received: false, error: "Not JSON." } };
   }
   const base = baseOf(origin);
-  const out = await T.mutate((s, seed) => {
+  // RN_DB_CLAIMS=money (lib/db/claims.ts): this event and the credit lines it gives, claimed in Postgres first. Being handled
+  // elsewhere, or Postgres silent: Stripe is told so, and sends it again.
+  const money = await claimEvent(ev, nowMs);
+  if (money && !money.go) return money.why === "duplicate" ? { status: 200, body: { received: true, why: "duplicate" } } : { status: 503, body: { received: false, error: "Not now. Send it again." } };
+  const change = T.mutate((s, seed) => {
     s.billing ??= emptyBilling();
     const idx = T.memberIndex(seed, s);
     const o = applyEvent(s.billing, ev, { nowMs, memberOf: memberOf(s, idx.all), tierOf: stripe.tierOfPrice });
     const at = new Date(nowMs).toISOString();
-    for (const gr of o.grants) if (!peek(s.ledger).some((l) => l.reason === gr.reason && l.ref === gr.ref)) s.ledger.push({ ...gr, at });
+    for (const gr of o.grants) if (!money?.given(gr.reason, gr.ref) && !peek(s.ledger).some((l) => l.reason === gr.reason && l.ref === gr.ref)) s.ledger.push({ ...gr, at });
     // A proposal pack paid for: the hook records it and grants the member its 10 proposals (lib/proposals/aiUsage.ts), once per payment ref.
     if (o.aiPack) onAiPackPaid(s.billing, o.aiPack.memberId, o.aiPack.ref, nowMs, s);
     let mail: { to: string; first: string; link: string; interval: "month" | "year"; tier: Tier; from: string; till: string } | null = null;
@@ -333,7 +338,12 @@ export async function handleWebhook(raw: string, signature: string | null, origi
       }
     }
     return { o, mail, failMail };
+  }, { durable: true });
+  const out = await change.catch(async (e) => {
+    await money?.undo();
+    throw e;
   });
+  await money?.done();
   if (out.failMail) {
     const f = out.failMail;
     const e = paymentFailedEmail({ first: f.first, link: f.link, tier: f.tier });
@@ -351,6 +361,38 @@ export async function handleWebhook(raw: string, signature: string | null, origi
   return { status: 200, body: { received: true, ...(out.o.handled ? {} : { why: out.o.why }) } };
 }
 
+/** What the state holds of Stripe's events and of credit lines with a ref, for the claims' own reconciling. */
+export async function moneyInState(): Promise<{ events: ReadonlySet<string>; refs: ReadonlySet<string> }> {
+  const s = await loadState();
+  return { events: new Set(s.billing?.events ?? []), refs: new Set(s.ledger.filter((l) => l.reason === "plan" || l.reason === "topup").map((l) => `${l.reason}:${l.ref}`)) };
+}
+/** Claim an event and the credits it will give: worked out on a copy, by the same rules that then run in the write. Null with the claims off. */
+async function claimEvent(ev: StripeEvent, nowMs: number): Promise<Money | null> {
+  if (!claimsOn("money") || !ev?.id) return null;
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const o = applyEvent(structuredClone(s.billing ?? emptyBilling()), ev, { nowMs, memberOf: memberOf(s, T.memberIndex(seed, s).all), tierOf: stripe.tierOfPrice });
+  return beginMoney(ev.id, o.grants, moneyInState);
+}
+/**
+ * A yearly plan's monthly credits (lib/table.ts grantPlanCredits), with the claims on: the lines due now, claimed. `give`
+ * says which the write may push. With them off every due line is its own to give, as before.
+ */
+export async function claimPlanCredits(memberIds: string[] | "all", nowMs = Date.now()): Promise<{ give: (ref: string) => boolean; done: () => Promise<void>; undo: () => Promise<void> }> {
+  if (!claimsOn("money")) return { give: () => true, done: async () => {}, undo: async () => {} };
+  const s = await loadState();
+  const due: CreditKey[] = [];
+  const have = new Set(s.ledger.filter((l) => l.reason === "plan").map((l) => l.ref));
+  for (const [id, rec] of Object.entries(s.billing?.members ?? {})) {
+    if (memberIds !== "all" && !memberIds.includes(id)) continue;
+    const ref = dueGrantRef(rec, nowMs);
+    if (ref && !have.has(ref)) due.push({ reason: "plan", ref });
+  }
+  if (!due.length) return { give: () => false, done: async () => {}, undo: async () => {} };
+  const m = await beginMoney(null, due, moneyInState);
+  const mine = new Set(due.map((d) => d.ref));
+  return { give: (ref) => m.go && mine.has(ref) && !m.given("plan", ref), done: m.done, undo: m.undo };
+}
+
 /* ---------- the sweep: trial notices, monthly credits ---------- */
 
 let sweeping = false;
@@ -361,6 +403,9 @@ let sweeping = false;
  * Runs at most once an hour from page loads (billingVisit). Returns how many emails went out.
  */
 export async function sweep(nowIso?: string, origin?: string): Promise<{ sent: number; granted: number }> {
+  return (await alone("billing-sweep", () => sweepHere(nowIso, origin))) ?? { sent: 0, granted: 0 };
+}
+async function sweepHere(nowIso?: string, origin?: string): Promise<{ sent: number; granted: number }> {
   if (!billingLive() || sweeping) return { sent: 0, granted: 0 };
   sweeping = true;
   try {
@@ -368,6 +413,7 @@ export async function sweep(nowIso?: string, origin?: string): Promise<{ sent: n
     const base = baseOf(origin);
     const mailOn = emailEnabled() && !!base;
     type Due = { memberId: string; kind: "trial3" | "trialLast" | "trialEnd" | "close3" | "closeLast"; to: string; first: string; link: string; notLooking: boolean; rateLine: string | null; from: string; till: string; days: number; keep: "pro" | "close"; soon: boolean; contractsSoon: boolean; founding: boolean };
+    const credits = await claimPlanCredits("all", nowMs);
     const { due, granted } = await T.mutate((s, seed) => {
       const idx = T.memberIndex(seed, s);
       const list: Due[] = [];
@@ -376,7 +422,7 @@ export async function sweep(nowIso?: string, origin?: string): Promise<{ sent: n
         const m = idx.byId.get(id);
         if (!m) continue;
         // Yearly Pro: the month's credits, once.
-        n += T.grantPlanCredits(s, id, nowMs);
+        n += T.grantPlanCredits(s, id, nowMs, credits.give);
         if (!mailOn || !m.email || !rec.trialEndsAt) continue;
         const notices = (rec.notices ??= {});
         const end = Date.parse(rec.trialEndsAt);
@@ -420,7 +466,11 @@ export async function sweep(nowIso?: string, origin?: string): Promise<{ sent: n
         });
       }
       return { due: list, granted: n };
+    }).catch(async (e) => {
+      await credits.undo();
+      throw e;
     });
+    await credits.done();
     let sent = 0;
     for (const d of due) {
       try {

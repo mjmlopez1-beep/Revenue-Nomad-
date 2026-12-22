@@ -1627,7 +1627,7 @@ const NOTE_SAY = (n: RunNote): string | null =>
       ? `Approved. It goes to ${n.to} from your Gmail in a moment.`
       : n.status === "grant"
         ? "Approved. It goes once Google has your permission to send."
-        : n.status === "held" || n.status === "failed"
+        : n.status === "held" || n.status === "failed" || n.status === "unsure"
           ? n.note || "It didn't go out."
           : null;
 

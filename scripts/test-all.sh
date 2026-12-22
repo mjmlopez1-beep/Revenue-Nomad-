@@ -828,10 +828,21 @@ run db-mirror env MIRROR_PORT="$PORT" npx tsx scripts/test-db-mirror.mts
 # as a fractional firm (a member's Add, the worker's About save) leaving in that commit, credits earned kept, and the next start
 # matching with nothing removed on load; Postgres ahead of the file named in the start-up resync by collection and count.
 run db-restart env RESTART_PORT="$PORT" npx tsx scripts/test-db-restart.mts
+# Nothing goes out twice (scripts/test-send-once.mts, lib/send, lib/table.ts sendDigests): the process killed while Gmail or the mailer has the
+# request, then a new one on the same folder: a member's note becomes "Did your note to Dana go out?", the weekly email goes to the rest only.
+run send-once npx tsx scripts/test-send-once.mts
 # The guard on the mirror (scripts/test-db-guard.mts, lib/db/guard.ts): a start on an empty volume, half a file or an older backup
 # deletes nothing from Postgres until an admin confirms the count; normal removals pass; a deleted account leaves the kept rows
 # too. With the feed off and on, and on built servers. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
 run db-guard env GUARD_PORT="$PORT" npx tsx scripts/test-db-guard.mts
+# Rebuilding intel.json from Postgres (scripts/test-db-restore.mts, scripts/restore-from-postgres.mjs, docs/RESTORE-RUNBOOK.md E): a
+# production-sized state after 300 random commits comes back byte for byte, Merlin starts on it and the mirror goes on; what the
+# script refuses; a loss confirmed by mistake undone; and a copy made without the feed. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
+run db-restore npx tsx scripts/test-db-restore.mts
+# What must happen once, decided in Postgres (scripts/test-db-claims.mts, lib/db/claims.ts, RN_DB_CLAIMS): two processes whose states have not
+# caught up with each other, and processes killed half way: Stripe events and credit lines, sign-in and connector codes, jobs, notes and the
+# weekly email. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
+run db-claims npx tsx scripts/test-db-claims.mts
 # Commit versions and the change feed (scripts/test-db-feed.mts, lib/db/version.ts, lib/db/feed.ts): versions larger across
 # killed processes, a clock set back and a lost volume; a reader that follows the feed alone ends with the state exactly over
 # 400 random commits; restarts, outages, another writer, a full resync cut off half way, NOTIFY and pruning; and with the

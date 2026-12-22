@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
   try {
     const q = req.nextUrl.searchParams;
     if (q.get("info")) {
-      const r = pendingRequest(q.get("r") ?? "");
+      const r = await pendingRequest(q.get("r") ?? "");
       if (!r) return NextResponse.json({ ok: false }, { headers: noStore });
       const me = await memberForToken(req.cookies.get(COOKIE)?.value);
       let host = "";
@@ -75,7 +75,7 @@ export async function POST(req: NextRequest) {
     const me = await memberForToken(req.cookies.get(COOKIE)?.value);
     const allow = body.allow === true;
     if (allow && !me) return NextResponse.json({ error: "You're signed out. Sign in, then try again." }, { status: 401, headers: noStore });
-    const redirect = decide(String(body.r ?? ""), me?.id ?? null, allow, publicOrigin(req));
+    const redirect = await decide(String(body.r ?? ""), me?.id ?? null, allow, publicOrigin(req));
     if (!redirect) return NextResponse.json({ error: "This request ran out of time. Go back to the app and connect Merlin again." }, { status: 410, headers: noStore });
     return NextResponse.json({ redirect }, { headers: noStore });
   } catch (e) {

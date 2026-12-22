@@ -20,6 +20,7 @@ import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { lookup } from "dns/promises";
 import { isIP } from "net";
 import { connectorState, updateConnector } from "../table";
+import { Handoffs } from "../db/claims";
 import type { ConnectorState, Grant, OAuthClient } from "./types";
 import { SCOPE } from "./http";
 
@@ -268,11 +269,8 @@ export interface AuthRequest {
   resource: string | null;
   at: number;
 }
-const requests = new Map<string, AuthRequest>();
-const sweep = <T extends { at: number }>(m: Map<string, T>, ttl: number) => {
-  const t = now();
-  for (const [k, v] of m) if (t - v.at > ttl) m.delete(k);
-};
+/** Waiting requests and codes, by the hash of their key (lib/db/claims.ts Handoffs): in memory, and in Postgres with RN_DB_CLAIMS=codes. */
+const requests = new Handoffs<AuthRequest>("mcp-request", REQUEST_TTL, 5000, () => now());
 
 /** Where to send the browser with an error, once the redirect URI is known to be the client's. */
 export function errorRedirect(redirectUri: string, error: string, description: string, state: string | null, issuer: string): string {
@@ -312,15 +310,12 @@ export async function startAuthorization(
   if (resource && !resourceOk(resource, mcp, origin)) return back("invalid_target", "The resource must be this server's MCP address.");
   // One scope, the table. Whatever else was asked for is left out.
   const req: AuthRequest = { id: token("tpr", 18), clientId, clientName: client.name, redirectUri, state, challenge, scope: SCOPE, resource: resource || null, at: now() };
-  sweep(requests, REQUEST_TTL);
-  requests.set(req.id, req);
+  await requests.put(hashOf(req.id), req);
   return { ok: req };
 }
 
-export function pendingRequest(id: string): AuthRequest | null {
-  const r = requests.get(id);
-  if (!r || now() - r.at > REQUEST_TTL) return null;
-  return r;
+export async function pendingRequest(id: string): Promise<AuthRequest | null> {
+  return (await requests.peek(hashOf(id)))?.v ?? null;
 }
 
 /* ---------- codes and tokens ---------- */
@@ -329,20 +324,17 @@ interface CodeEntry {
   req: AuthRequest;
   memberId: string;
   at: number;
-  /** The grant this code was exchanged for. A second use ends it. */
-  used?: string;
 }
-const codes = new Map<string, CodeEntry>();
+/** `used` (Handoffs.use): the grant a code was exchanged for. A second use ends it. */
+const codes = new Handoffs<CodeEntry>("mcp-code", CODE_TTL, 5000, () => now());
 
 /** The member said yes or no. Returns where to send the browser. */
-export function decide(reqId: string, memberId: string | null, allow: boolean, issuer: string): string | null {
-  const req = pendingRequest(reqId);
+export async function decide(reqId: string, memberId: string | null, allow: boolean, issuer: string): Promise<string | null> {
+  const req = await requests.take(hashOf(reqId));
   if (!req) return null;
-  requests.delete(reqId);
   if (!allow || !memberId) return errorRedirect(req.redirectUri, "access_denied", "The member said no.", req.state, issuer);
   const code = token("tpa", 32);
-  sweep(codes, CODE_TTL);
-  codes.set(hashOf(code), { req, memberId, at: now() });
+  await codes.put(hashOf(code), { req, memberId, at: now() });
   const u = new URL(req.redirectUri);
   u.searchParams.set("code", code);
   if (req.state) u.searchParams.set("state", req.state);
@@ -408,23 +400,25 @@ export async function tokenRequest(fields: Record<string, string>, authHeader: s
   if (grantType === "authorization_code") {
     const code = fields.code ?? "";
     const key = hashOf(code);
-    const entry = codes.get(key);
-    if (!entry || now() - entry.at > CODE_TTL) throw new OAuthFail("invalid_grant", "That code has expired or was never issued.");
-    if (entry.used) {
-      // A code used twice: whoever has it now may not be the app. End what it made.
-      const grantId = entry.used;
-      codes.delete(key);
+    const found = await codes.peek(key);
+    if (!found) throw new OAuthFail("invalid_grant", "That code has expired or was never issued.");
+    const entry = found.v;
+    // A code used twice: whoever has it now may not be the app. End what it made.
+    const reused = async (grantId: string): Promise<never> => {
+      await codes.drop(key);
       await updateConnector((c) => {
         c.grants = c.grants.filter((g) => g.id !== grantId);
       });
       throw new OAuthFail("invalid_grant", "That code was already used.");
-    }
+    };
+    if (found.used) return reused(found.used);
     if (entry.req.clientId !== client.id) throw new OAuthFail("invalid_grant", "That code was issued to another app.");
     if ((fields.redirect_uri ?? entry.req.redirectUri) !== entry.req.redirectUri) throw new OAuthFail("invalid_grant", "redirect_uri doesn't match the one in the request.");
     const verifier = fields.code_verifier ?? "";
     if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier) || !sameText(s256(verifier), entry.req.challenge)) throw new OAuthFail("invalid_grant", "The code_verifier doesn't match.");
     const grantId = token("tpg", 12);
-    entry.used = grantId;
+    const first = await codes.use(key, grantId);
+    if (first) return reused(first);
     const tokens = await updateConnector((c) => {
       prune(c);
       // Connecting the same app again replaces its grant.
