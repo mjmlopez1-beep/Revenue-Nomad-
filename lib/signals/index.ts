@@ -21,8 +21,8 @@
  * where their plan shows it; a locked one is described by its free facts and its fit read from those
  * alone. No person is ever named here, and nothing about a company list leaves Merlin.
  */
-import { loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
-import { companyFacts, detectSignals, fundingCompanies, type RawSignal } from "../radar/signals";
+import { isCommittedState, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { companyFacts, detectSignals, detectSignalsSliced, fundingCompanies, type RawSignal } from "../radar/signals";
 import { matchWhy, profileOf } from "../radar/match";
 import { placeWords } from "../radar/present";
 import { fundingSource } from "../radar/sources/funding";
@@ -67,7 +67,11 @@ export function signalsIn(seed: Seed, s: State, nowMs: number): Promise<RawSigna
       const funding = await fundingSource()
         .events({ sinceMs, nowMs, companies: fundingCompanies(seed, s) })
         .catch(() => []);
-      return detectSignals(seed, s, sinceMs, nowMs, funding).filter((x) => !x.reopen && !x.standing);
+      // On a served state, in steps (lib/radar/steps.ts): worked out at once it held the server's thread about 7 s on
+      // production's table (2026-12-21, GET /api/signals). The same answer either way.
+      if (!isCommittedState(s)) return detectSignals(seed, s, sinceMs, nowMs, funding).filter((x) => !x.reopen && !x.standing);
+      await T.prepare(seed, s);
+      return (await detectSignalsSliced(seed, s, sinceMs, nowMs, funding)).filter((x) => !x.reopen && !x.standing);
     })();
     if (m.size > 4) m.clear();
     m.set(k, hit);

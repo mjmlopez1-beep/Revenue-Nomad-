@@ -14,7 +14,7 @@
  * Only names and numbers are ever written: never a member, a company, an id or a query value. Path parts that look
  * like an id are written ":id". Lines are capped per minute, so a bad hour cannot flood the log.
  */
-import { monitorEventLoopDelay, type IntervalHistogram } from "node:perf_hooks";
+import { monitorEventLoopDelay, PerformanceObserver, constants as perfConstants, type IntervalHistogram } from "node:perf_hooks";
 
 const num = (v: string | undefined, d: number) => (v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : d);
 /** RN_SLOW=off turns every line off (the measuring stays: it costs two clock reads). */
@@ -63,9 +63,42 @@ function note(label: string, ms: number) {
 
 let hist: IntervalHistogram | null = null;
 let timer: ReturnType<typeof setInterval> | null = null;
+/**
+ * The garbage collector's pauses in the window (2026-12-21: production's pauses of 5 to 7 s said "nothing timed", with
+ * the heap at 950 MB and more of a 1 GB cap). A full pass ("gc.major") counts apart from the small ones ("gc.minor").
+ */
+let gcWindow = { major: { ms: 0, n: 0, max: 0 }, minor: { ms: 0, n: 0, max: 0 } };
+const gcTotals = { major: { ms: 0, n: 0, max: 0 }, minor: { ms: 0, n: 0, max: 0 } };
+let gcObs: PerformanceObserver | null = null;
+export function watchGc(): void {
+  if (gcObs) return;
+  try {
+    gcObs = new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) {
+        const kind = (e as unknown as { detail?: { kind?: number } }).detail?.kind;
+        const k = kind === perfConstants.NODE_PERFORMANCE_GC_MAJOR ? "major" : "minor";
+        for (const t of [gcWindow[k], gcTotals[k]]) {
+          t.ms += e.duration;
+          t.n++;
+          if (e.duration > t.max) t.max = e.duration;
+        }
+      }
+    });
+    gcObs.observe({ entryTypes: ["gc"] });
+    (gcObs as unknown as { unref?: () => void }).unref?.();
+  } catch {
+    gcObs = null;
+  }
+}
+/** For the checks and the benches: the garbage collector's time since the process started. */
+export const gcStats = () => ({
+  major: { ms: Math.round(gcTotals.major.ms), n: gcTotals.major.n, max: Math.round(gcTotals.major.max) },
+  minor: { ms: Math.round(gcTotals.minor.ms), n: gcTotals.minor.n, max: Math.round(gcTotals.minor.max) },
+});
 /** Start watching the thread (once per process; the first timed section or request starts it). */
 export function watchLoop(): void {
   if (timer || !on()) return;
+  watchGc();
   try {
     hist = monitorEventLoopDelay({ resolution: 20 });
     hist.enable();
@@ -77,11 +110,15 @@ export function watchLoop(): void {
     hist?.reset();
     const sections = windowSections;
     windowSections = new Map();
+    const gc = gcWindow;
+    gcWindow = { major: { ms: 0, n: 0, max: 0 }, minor: { ms: 0, n: 0, max: 0 } };
     if (pause < PAUSE_MS()) return;
+    // The collector's time in the window, beside the work timed: "gc.major 4100ms x3 (max 1900ms)".
+    for (const k of ["major", "minor"] as const) if (gc[k].ms >= 50) sections.set(`gc.${k}`, { ...gc[k], max: gc[k].max });
     const top = [...sections]
       .sort((a, b) => b[1].ms - a[1].ms)
       .slice(0, 8)
-      .map(([k, t]) => `${k} ${Math.round(t.ms)}ms x${t.n}`)
+      .map(([k, t]) => `${k} ${Math.round(t.ms)}ms x${t.n}${k.startsWith("gc.") || k.startsWith("stretch.") ? ` (max ${Math.round(t.max)}ms)` : ""}`)
       .join(", ");
     const mem = process.memoryUsage();
     say(`slow loop pause ${Math.round(pause)}ms; ${top || "nothing timed"}; rss ${Math.round(mem.rss / 1048576)}MB heap ${Math.round(mem.heapUsed / 1048576)}MB${[...sizes].map(([k, b]) => ` ${k} ${(b / 1048576).toFixed(1)}MB`).join("")}`);
