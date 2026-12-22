@@ -20,7 +20,7 @@ const cli = (...a) => spawnSync(process.execPath, ["scripts/ci-shards.mjs", ...a
 
 const src = readFileSync("scripts/test-all.sh", "utf8");
 // Read off the file another way: anywhere a suite is started, a line behind a condition too, so none can be left out quietly.
-const inFile = src.replace(/\\\n/g, " ").split("\n").filter((l) => !/^\s*#/.test(l)).flatMap((l) => [...l.matchAll(/(?:^|\s)(?:run|serve) ([\w-]+)(?=\s)/g)].map((m) => m[1]));
+const inFile = src.replace(/\\\n/g, " ").split("\n").filter((l) => !/^\s*(#|printf )/.test(l)).flatMap((l) => [...l.matchAll(/(?:^|\s)(?:run|serve) ([\w-]+)(?=\s)/g)].map((m) => m[1]));
 const all = allSuites();
 check("the list is every suite the file starts, in its order", JSON.stringify(all) === JSON.stringify(inFile), { listed: all.length, file: inFile.length, not: inFile.filter((x) => !all.includes(x)) });
 check("no two suites share a name", new Set(all).size === all.length);
