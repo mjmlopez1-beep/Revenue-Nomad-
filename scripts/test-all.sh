@@ -927,10 +927,11 @@ run own-keys npx tsx scripts/test-own-keys.mts
 run own-keys-doors npx tsx scripts/test-own-keys-doors.mts
 run kept-words npx tsx scripts/test-kept-words.mts
 
-# CI's jobs together run every suite above exactly once (scripts/test-ci-shards.mjs, scripts/ci-shards.mjs, .github/workflows/ci.yml): no
-# suite dropped or run twice, and the job "test" fails when one is missing, skipped, failed or never reported.
 # The tests' random numbers (scripts/dice.mjs, the one generator): no going round within a million, every size even, and no script with its own.
 run dice node scripts/test-dice.mjs
+
+# CI's jobs together run every suite above exactly once (scripts/test-ci-shards.mjs, scripts/ci-shards.mjs, .github/workflows/ci.yml): no
+# suite dropped or run twice, and the job "test" fails when one is missing, skipped, failed or never reported.
 run ci-shards node scripts/test-ci-shards.mjs
 
 [ -n "${LIST_SUITES:-}" ] && exit 0
