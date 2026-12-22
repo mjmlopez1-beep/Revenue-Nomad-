@@ -223,8 +223,8 @@ export interface ContactSources {
 }
 
 /**
- * The member's people without their Google account: the only list anything another member sees may be made from
- * (scripts/test-own-names.mts). Someone the member set aside or hid keeps every key they had in the full list.
+ * The member's people without their Google account: the only list anything another member sees may be made from, but
+ * for a pod the member said yes to with its Google switch on (lib/pods; scripts/test-own-names.mts). Someone the member set aside or hid keeps every key they had in the full list.
  */
 export function filesContactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): Contact[] {
   const { contacts } = contactsOf(seed, s, m, nowMs, { google: false });

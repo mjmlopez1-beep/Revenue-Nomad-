@@ -23,7 +23,6 @@
 import { createHash, randomBytes } from "crypto";
 import { ActionError, loadSeed, loadState, memberByToken, stateVersion, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { giveWay } from "../stateCopy";
-import { networkOn } from "../google/types";
 import { contactsOf, filesContactsOf } from "../paths";
 import { contactEvidence, tieLabelOf, tieRank, type TieLabel } from "../paths/tieLabel";
 import { neverWhy } from "../clay/rules";
@@ -43,7 +42,7 @@ import {
   archivedCards, cleanName, cleanText, closeLabel, columnLabel, columnOf, contactsFlow, coverageOf, describeCompany, giveTake, isBoardClose, isBoardColumn, isMember, joinedLine, leavePod, liveCards, migrateBoard,
   newPod, pathLabel, podNameOf, podReachOn, podsOf, podsOn, roomLeft, shareCopy, shareOf,
   isRateUnit, RATE_MAX, LINK_DAYS, NO_LINK, currentLink, expiredLine, invitedNow, keepLinks, linkCheck, linkExp, linkOff, logPush, removeFromPod,
-  type PodLogEntry, type PitchRate, type BoardCard, type BoardClose, type BoardColumn, type BoardFilter, type PathLabel, type PodLevel, type PodPitch, type PodStore, type PodTalkMessage, type StepStatus, type StoredPod,
+  type PodLogEntry, type PitchRate, type BoardCard, type BoardClose, type BoardColumn, type BoardFilter, type PathLabel, type PodLevel, type PodPitch, type PodStore, type PodTalkMessage, type ShareSource, type StepStatus, type StoredPod,
 } from "./core";
 
 const SIGNED_OUT = "You're signed out. Sign in again.";
@@ -61,28 +60,30 @@ type Graph = ReturnType<typeof T.graph>;
 
 interface RawContact {
   key: string;
-  /** Every key the member may have hidden this person under. */
+  /** Every key this person has had, whichever source led them: hidden or set aside under one is under all. */
   keys: string[];
   name: string;
   nameKey: string | null;
   title: string | null;
   companyId: string;
+  src: ShareSource[];
   /** The contact is a member on Merlin: the companies where they hold or held a seat (2 steps). */
   member: string | null;
   label: TieLabel;
 }
-/** A member's contacts at companies: `byCo` by company; `twoBy` those who are members with seats, by the seat's company. */
 interface Known {
+  /** Their contacts at companies, by company. */
   byCo: Map<string, RawContact[]>;
+  /** Their contacts who are members with seats: company -> contact keys. */
   twoBy: Map<string, RawContact[]>;
 }
 interface RawMate {
   id: string;
   /** Companies where the member holds (inside) or held (worked) a seat. */
   seats: Map<string, "inside" | "worked">;
-  /** Everyone they know, for themself alone. */
-  own: Known;
-  /** Who they know from the files they uploaded: all a pod-mate may ever count or see. Never anything from their Google account. */
+  /** Everyone they know. */
+  all: Known;
+  /** With their Google switch off, all a pod-mate may read: nothing from Google, not even a title or how warm it is. */
   files: Known;
 }
 interface RawPod {
@@ -92,8 +93,15 @@ interface RawPod {
 const cache = new Map<string, RawPod>();
 const building = new Map<string, Promise<RawPod>>();
 
-/** In a file the member uploaded. */
-const inFile = (src: readonly string[]) => src.includes("linkedin") || src.includes("csv");
+const srcOf = (src: readonly string[]): ShareSource[] => {
+  const out: ShareSource[] = [];
+  if (src.includes("google")) out.push("google");
+  if (src.includes("linkedin") || src.includes("csv")) out.push("file");
+  return out;
+};
+
+/** Every key a person has, and their name at their company, so someone hidden stays hidden whichever source has them later. */
+const keysOf = (c: { key: string; aliases?: string[]; nameKey?: string | null; companyId?: string | null }) => [c.key, ...(c.aliases ?? []), ...(c.nameKey && c.companyId ? [`n:${c.nameKey}|${c.companyId}`] : [])];
 
 function seatsOf(g: Graph, s: State, id: string): Map<string, "inside" | "worked"> {
   const out = new Map<string, "inside" | "worked">();
@@ -115,7 +123,7 @@ function memberShows(s: State, idx: ReturnType<typeof T.memberIndex>, id: string
   return !(s.namesHidden ?? []).includes(id);
 }
 
-async function knownFrom(seed: Seed, s: State, g: Graph, idx: ReturnType<typeof T.memberIndex>, m: Member, nowMs: number, read: () => ReturnType<typeof contactsOf>["contacts"]): Promise<Known> {
+async function knownFrom(s: State, g: Graph, idx: ReturnType<typeof T.memberIndex>, m: Member, nowMs: number, read: () => ReturnType<typeof contactsOf>["contacts"]): Promise<Known> {
   const out: Known = { byCo: new Map(), twoBy: new Map() };
   let contacts: ReturnType<typeof contactsOf>["contacts"] = [];
   try {
@@ -127,11 +135,12 @@ async function knownFrom(seed: Seed, s: State, g: Graph, idx: ReturnType<typeof 
   let n = 0;
   for (const c of contacts) {
     if (++n % 500 === 0) await giveWay(20);
-    const keys = [c.key, ...(c.aliases ?? [])];
+    const keys = keysOf(c);
     if (keys.some((k) => away.has(k))) continue;
-    if (!inFile(c.src) && !c.src.includes("google")) continue;
+    const src = srcOf(c.src);
+    if (!src.length) continue;
     const label = tieLabelOf(contactEvidence(c), nowMs);
-    const rc: RawContact = { key: c.key, keys, name: c.name, nameKey: c.nameKey, title: c.title, companyId: c.companyId ?? "", member: c.member && c.member !== m.id ? c.member : null, label };
+    const rc: RawContact = { key: c.key, keys, name: c.name, nameKey: c.nameKey, title: c.title, companyId: c.companyId ?? "", src, member: c.member && c.member !== m.id ? c.member : null, label };
     if (c.companyId && g.companies.has(c.companyId)) out.byCo.set(c.companyId, [...(out.byCo.get(c.companyId) ?? []), rc]);
     if (rc.member && memberShows(s, idx, rc.member))
       for (const co of seatsOf(g, s, rc.member).keys()) out.twoBy.set(co, [...(out.twoBy.get(co) ?? []), rc]);
@@ -147,10 +156,9 @@ async function buildRaw(seed: Seed, s: State, p: StoredPod, key: string, nowMs: 
     await giveWay(20);
     const m = idx.byId.get(pm.id);
     if (!m) continue;
-    const own = await knownFrom(seed, s, g, idx, m, nowMs, () => contactsOf(seed, s, m, nowMs).contacts);
-    const hasGoogle = networkOn() && !!s.network?.[m.id];
-    const files = hasGoogle ? await knownFrom(seed, s, g, idx, m, nowMs, () => filesContactsOf(seed, s, m, nowMs)) : own;
-    mates.set(m.id, { id: m.id, seats: seatsOf(g, s, m.id), own, files });
+    const all = await knownFrom(s, g, idx, m, nowMs, () => contactsOf(seed, s, m, nowMs).contacts);
+    const files = shareOf(s.pods, m.id).google ? all : await knownFrom(s, g, idx, m, nowMs, () => filesContactsOf(seed, s, m, nowMs));
+    mates.set(m.id, { id: m.id, seats: seatsOf(g, s, m.id), all, files });
   }
   return { key, mates };
 }
@@ -212,15 +220,17 @@ function personShows(x: Ctx, c: RawContact, priv: Set<string>): "name" | "hidden
   return neverWhy({ companyCountry: geo.country ?? null, companyRegion: geo.region ?? null, optedOut: false }) ? "hidden" : "name";
 }
 
-/** The contacts of `owner` that `viewer` may count in pod `p`: both said yes, from their files while that is left on, none hidden, none opted out. */
+/** The contacts of `owner` that `viewer` may count in pod `p`: both said yes, from the sources left on, none hidden, none opted out. */
 function visibleContacts(x: Ctx, p: StoredPod, owner: string, list: readonly RawContact[] | undefined, priv: Set<string>): RawContact[] {
   if (!list?.length || !contactsFlow(p, x.me.id, owner)) return [];
   const sh = shareOf(x.s.pods, owner);
   const hidden = new Set(owner === x.me.id ? [] : sh.hidden);
-  return list.filter((c) => (owner === x.me.id || sh.file) && !c.keys.some((k) => hidden.has(k)) && personShows(x, c, priv) !== "never");
+  return list.filter((c) => (owner === x.me.id || c.src.some((k) => sh[k])) && !c.keys.some((k) => hidden.has(k)) && personShows(x, c, priv) !== "never");
 }
-/** What the viewer reads of a mate's contacts: their own in full, anyone else's from their files alone. */
-const knownOfMate = (x: Ctx, r: RawMate): Known => (r.id === x.me.id ? r.own : r.files);
+/** A person's key as a pod-mate holds it, to ask for an intro with: their own keys can hold an address. */
+const askKey = (owner: string, key: string) => T.pubId(`pk_${owner}|${key}`);
+/** What the viewer reads of a pod-mate's contacts: their own in full, anyone else's as that member's Google switch says. */
+const knownOf = (x: Ctx, r: RawMate): Known => (r.id === x.me.id || shareOf(x.s.pods, r.id).google ? r.all : r.files);
 
 interface CoFacts {
   internal: string;
@@ -421,11 +431,11 @@ function levelsFor(x: Ctx, p: StoredPod, raw: RawPod): Map<string, Levels> {
     // A member hiding their name on seats keeps those seats out unless they share with the viewer.
     const seatsShow = pm.id === x.me.id || !(x.s.namesHidden ?? []).includes(pm.id) || contactsFlow(p, x.me.id, pm.id);
     if (seatsShow) for (const [co, l] of r.seats) lift(co, l, 1, null);
-    for (const [co, list] of knownOfMate(x, r).byCo) {
+    for (const [co, list] of knownOf(x, r).byCo) {
       const v = visibleContacts(x, p, pm.id, list, priv);
       if (v.length) lift(co, "knows", v.length, [...v].sort((a, b) => tieRank(a.label) - tieRank(b.label))[0]);
     }
-    for (const [co, list] of knownOfMate(x, r).twoBy) {
+    for (const [co, list] of knownOf(x, r).twoBy) {
       const v = visibleContacts(x, p, pm.id, list, priv);
       if (v.length) lift(co, "two", v.length, null);
     }
@@ -896,7 +906,7 @@ export async function reachView(token: string | null, id: unknown, q: unknown, r
     if (pm.id === x.me.id) continue;
     const r = raw.mates.get(pm.id);
     if (!r) continue;
-    for (const [co, list] of knownOfMate(x, r).byCo) {
+    for (const [co, list] of knownOf(x, r).byCo) {
       const v = visibleContacts(x, p, pm.id, list, priv);
       if (!v.length) continue;
       const f = coFacts(x, co);
@@ -909,15 +919,15 @@ export async function reachView(token: string | null, id: unknown, q: unknown, r
         const show = personShows(x, c, priv);
         const k = c.nameKey ?? c.key;
         const was = people.get(k);
-        const knower = { mate: T.pubId(pm.id), first: firstOf(x, pm.id), label: c.label, key: c.key };
+        const knower = { mate: T.pubId(pm.id), first: firstOf(x, pm.id), label: c.label, key: askKey(pm.id, c.key) };
         if (was) {
           was.knowers.push(knower);
           if (tieRank(c.label) < was.rank) {
             was.rank = tieRank(c.label);
-            was.ask = { mate: knower.mate, first: knower.first, key: c.key };
+            was.ask = { mate: knower.mate, first: knower.first, key: knower.key };
           }
         } else
-          people.set(k, { name: show === "name" ? c.name : "Name hidden", hidden: show !== "name", title: c.title ?? "", knowers: [knower], ask: { mate: knower.mate, first: knower.first, key: c.key }, rank: tieRank(c.label) });
+          people.set(k, { name: show === "name" ? c.name : "Name hidden", hidden: show !== "name", title: c.title ?? "", knowers: [knower], ask: { mate: knower.mate, first: knower.first, key: knower.key }, rank: tieRank(c.label) });
       }
       if (!people.size) by.delete(co);
     }
@@ -1007,24 +1017,23 @@ export async function mateView(token: string | null, id: unknown, matePub: unkno
         const fits = fitOf(co);
         rows.push({ company: { id: f.id, name: f.name, locked: f.locked, letter: f.letter }, industry: f.industry, fns, tie: { kind: "seat", title: l === "inside" ? "Works there now" : "Worked there", label: null, line: l === "inside" ? `${first} holds a seat there` : `${first} held a seat there` }, why: whyOf(co, fns, fits), key: null, fits });
       }
-    for (const [co, list] of knownOfMate(x, r).byCo) {
+    for (const [co, list] of knownOf(x, r).byCo) {
       const v = visibleContacts(x, p, mate, list, priv);
       if (!v.length) continue;
       const f = coFacts(x, co);
       if (!f) continue;
       const fns = fnsAt(co);
       const fits = fitOf(co);
-      // Names off: one row a company, a count and nothing about who (no name, no title, no key to ask with).
+      // Names off: one row a company, a count and nothing about who or how (no name, no title, no tie, no key to ask with).
       if (!reach) {
         const n = v.length;
-        const best = [...v].sort((a, b) => tieRank(a.label) - tieRank(b.label))[0];
-        rows.push({ company: { id: f.id, name: f.name, locked: f.locked, letter: f.letter }, industry: f.industry, fns, tie: { kind: "person", title: `${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"}`, label: best.label, line: `${first} knows ${n === 1 ? "someone" : "people"} there` }, why: whyOf(co, fns, fits), key: null, fits });
+        rows.push({ company: { id: f.id, name: f.name, locked: f.locked, letter: f.letter }, industry: f.industry, fns, tie: { kind: "person", title: `${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"}`, label: null, line: `${first} knows ${n === 1 ? "someone" : "people"} there` }, why: whyOf(co, fns, fits), key: null, fits });
         continue;
       }
       for (const c of v.slice(0, 5)) {
         const show = personShows(x, c, priv);
         const who = show === "name" ? c.name : "Name hidden";
-        rows.push({ company: { id: f.id, name: f.name, locked: f.locked, letter: f.letter }, industry: f.industry, fns, tie: { kind: "person", title: [who, c.title].filter(Boolean).join(", "), label: c.label, line: `${first} knows ${who}` }, why: whyOf(co, fns, fits), key: c.key, fits });
+        rows.push({ company: { id: f.id, name: f.name, locked: f.locked, letter: f.letter }, industry: f.industry, fns, tie: { kind: "person", title: [who, c.title].filter(Boolean).join(", "), label: c.label, line: `${first} knows ${who}` }, why: whyOf(co, fns, fits), key: askKey(mate, c.key), fits });
       }
     }
   }
@@ -1039,31 +1048,41 @@ export async function shareView(token: string | null) {
   const x = await ctxOf(token);
   const sh = shareOf(x.s.pods, x.me.id);
   let contacts: ReturnType<typeof contactsOf>["contacts"] = [];
+  let files: typeof contacts | null = null;
   try {
-    contacts = filesContactsOf(x.seed, x.s, x.me, x.nowMs).filter((c) => inFile(c.src));
+    contacts = contactsOf(x.seed, x.s, x.me, x.nowMs).contacts;
+    if (!sh.google) files = filesContactsOf(x.seed, x.s, x.me, x.nowMs);
   } catch {
     contacts = [];
   }
   const priv = T.privateMemberKeys(x.seed, x.s);
+  let google = 0;
   let file = 0;
   const reach = podReachOn();
-  const people: { key: string; name: string; title: string; company: string; keys: string[]; co: string; coSay: string }[] = [];
+  interface Person { key: string; keys: string[]; name: string; title: string; company: string; src: ShareSource[]; co: string; coSay: string }
+  const personOf = (c: (typeof contacts)[number]): Person | null => {
+    if (!c.companyId) return null;
+    const src = srcOf(c.src);
+    const f = coFacts(x, c.companyId);
+    if (!f) return null;
+    const rc: RawContact = { key: c.key, keys: keysOf(c), name: c.name, nameKey: c.nameKey, title: c.title, companyId: c.companyId, src, member: null, label: "Connected" };
+    if (personShows(x, rc, priv) === "never") return null;
+    return { key: c.key, keys: rc.keys, name: c.name, title: c.title ?? "", company: f.locked ? LOCKED_COMPANY : f.name, src, co: f.id, coSay: coWord(f) };
+  };
   for (const c of contacts) {
     if (!c.companyId) continue;
-    file++;
-    const f = coFacts(x, c.companyId);
-    if (!f) continue;
-    const rc: RawContact = { key: c.key, keys: [c.key, ...(c.aliases ?? [])], name: c.name, nameKey: c.nameKey, title: c.title, companyId: c.companyId, member: null, label: "Connected" };
-    if (personShows(x, rc, priv) === "never") continue;
-    people.push({ key: c.key, name: c.name, title: c.title ?? "", company: f.locked ? LOCKED_COMPANY : f.name, keys: rc.keys, co: f.id, coSay: coWord(f) });
+    const src = srcOf(c.src);
+    if (src.includes("google")) google++;
+    if (src.includes("file")) file++;
   }
+  const people = contacts.map(personOf).filter((p): p is Person => !!p);
   const hidden = new Set(sh.hidden);
+  const isHidden = (p: Person) => p.keys.some((k) => hidden.has(k));
   const pods = podsOf(x.s.pods, x.me.id).map((p) => ({ id: p.id, name: p.name, share: p.members.find((m) => m.id === x.me.id)?.share ?? null }));
-  const isHidden = (p: { keys: string[] }) => p.keys.some((k) => hidden.has(k));
-  const strip = ({ keys: _keys, co: _co, coSay: _say, ...p }: (typeof people)[number]) => p;
-  // The preview is what leaves: nothing while the member shares with no pod, only their files while that is left on, nobody hidden.
+  const strip = ({ keys: _keys, src: _src, co: _co, coSay: _say, ...p }: Person) => p;
+  // The preview is what leaves: nothing while the member shares with no pod, only the sources left on, nobody hidden.
   const sharing = pods.some((p) => p.share === true);
-  const leaves = sharing && sh.file ? people.filter((p) => !isHidden(p)) : [];
+  const leaves = sharing ? (sh.google ? people : (files ?? []).map(personOf).filter((p): p is Person => !!p)).filter((p) => !isHidden(p) && p.src.some((k) => sh[k])) : [];
   // Names off: a pod-mate sees a count at a company, so the preview is counts.
   const byCo = new Map<string, { company: string; n: number }>();
   for (const p of leaves) byCo.set(p.co, { company: p.coSay, n: (byCo.get(p.co)?.n ?? 0) + 1 });
@@ -1071,8 +1090,9 @@ export async function shareView(token: string | null) {
   return {
     reach,
     sharing,
+    google: sh.google,
     file: sh.file,
-    counts: { file },
+    counts: { google, file },
     pods,
     hidden: people.filter(isHidden).map(strip),
     people: people.filter((p) => !isHidden(p)).slice(0, 400).map(strip),
@@ -1312,8 +1332,9 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         return { message: m.share ? say.saidYes : say.saidNo, pod: p.id };
       }
       case "source": {
-        if (a.source !== "file") throw new ActionError("That didn't go through. Refresh the page and try again.");
-        st.share[me.id] = { ...shareOf(st, me.id), file: a.on === true };
+        const k = a.source === "google" ? "google" : a.source === "file" ? "file" : null;
+        if (!k) throw new ActionError("That didn't go through. Refresh the page and try again.");
+        st.share[me.id] = { ...shareOf(st, me.id), [k]: a.on === true };
         for (const p of podsOf(st, me.id)) p.version++;
         return { message: a.on === true ? "Shown to your pods again." : "Hidden from your pods." };
       }
@@ -1322,9 +1343,9 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         if (!key) throw new ActionError("That didn't go through. Refresh the page and try again.");
         const sh = shareOf(st, me.id);
         const hidden = new Set(sh.hidden);
-        // Every key they have, so Show again works for someone hidden while Google led them.
-        const same = filesContactsOf(seed, s, me, nowMs).find((c) => c.key === key || c.aliases?.includes(key));
-        for (const k of new Set([key, ...(same ? [same.key, ...(same.aliases ?? [])] : [])])) {
+        // Every key this person has, so hiding them holds whichever source leads them later, and Show again undoes all of it.
+        const same = contactsOf(seed, s, me, nowMs).contacts.find((c) => keysOf(c).includes(key));
+        for (const k of new Set([key, ...(same ? keysOf(same) : [])])) {
           if (a.on === false) hidden.delete(k);
           else hidden.add(k);
         }
@@ -1341,15 +1362,15 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         const co = companyOf(g, a.company);
         const key = String(a.key ?? "").slice(0, 200);
         const m = idx.byId.get(to)!;
-        const c = filesContactsOf(seed, s, m, nowMs).find((x) => x.key === key && x.companyId === co && inFile(x.src));
         const sh = shareOf(st, to);
-        if (!c || !sh.file || [c.key, ...(c.aliases ?? [])].some((k) => sh.hidden.includes(k))) throw new ActionError(`${first(to)} doesn't show that person anymore.`);
+        const c = (sh.google ? contactsOf(seed, s, m, nowMs).contacts : filesContactsOf(seed, s, m, nowMs)).find((x) => (askKey(to, x.key) === key || x.key === key) && x.companyId === co);
+        if (!c || keysOf(c).some((k) => sh.hidden.includes(k)) || !srcOf(c.src).some((k) => sh[k])) throw new ActionError(`${first(to)} doesn't show that person anymore.`);
         if (p.asks.filter((x) => x.by === me.id && x.status === "open").length >= 20) throw new ActionError("You have 20 intro asks waiting. Wait for answers first.");
-        if (p.asks.some((x) => x.by === me.id && x.to === to && x.key === key && x.status === "open")) return { message: `You asked ${first(to)} already.`, pod: p.id };
+        if (p.asks.some((x) => x.by === me.id && x.to === to && x.key === c.key && x.status === "open")) return { message: `You asked ${first(to)} already.`, pod: p.id };
         const askId = newId("pa");
         const conv: StoredConversation = { id: newId("cv"), a: me.id, b: to, about: { companyId: co, engagementId: "" }, kind: "pod", podAsk: { pod: p.id, ask: askId, title: cleanText(c.title || "Someone", 80), status: "open" }, messages: [], readAt: { a: now }, status: "open", createdAt: now };
         (s.conversations ??= []).push(conv);
-        p.asks.push({ id: askId, by: me.id, to, companyId: co, key, conv: conv.id, at: now, status: "open" });
+        p.asks.push({ id: askId, by: me.id, to, companyId: co, key: c.key, conv: conv.id, at: now, status: "open" });
         p.version++;
         return { message: `Asked ${first(to)} for an intro. It's in Messages.`, pod: p.id };
       }

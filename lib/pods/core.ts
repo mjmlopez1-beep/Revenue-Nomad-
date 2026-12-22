@@ -77,7 +77,7 @@ export const shareCopy = (names: boolean): ShareCopy =>
         saidYes: "Your pod can see who you know.",
         saidNo: "Your pod sees nobody you know.",
         reachNote: "",
-        previewNone: "Nobody yet. Upload your connections in Warm Paths.",
+        previewNone: "Nobody yet. Connect Google or upload your connections in Warm Paths.",
       }
     : {
         ask: "Let your pod count who you know?",
@@ -90,7 +90,7 @@ export const shareCopy = (names: boolean): ShareCopy =>
         saidYes: "Your pod sees how many people you know at each company. Never who.",
         saidNo: "Your pod sees nobody you know.",
         reachNote: "Your pod shares counts here. Who each pod-mate knows stays private.",
-        previewNone: "Nothing yet. Upload your connections in Warm Paths.",
+        previewNone: "Nothing yet. Connect Google or upload your connections in Warm Paths.",
       };
 /** The preview when the member shares with no pod: nothing leaves, and the screen says so. */
 export const PREVIEW_OFF = "Nothing. Your pod sharing is off.";
@@ -123,13 +123,14 @@ export const bestLevel = (ls: readonly PodLevel[]): PodLevel => ls.reduce<PodLev
 /** Every function a pod can ask for: every function on the platform but AI GTM and Other. */
 export const NEED_FUNCTIONS: readonly string[] = FUNCTIONS.filter((f) => f !== "AI GTM" && f !== "Other");
 
-/** What a member's pods may count or see of who they know: their uploaded files alone. Google contacts never leave the member. */
+export type ShareSource = "google" | "file";
 export interface ShareSettings {
+  google: boolean;
   file: boolean;
   /** Contact keys the member hid from their pods. */
   hidden: string[];
 }
-export const SHARE_DEFAULT: ShareSettings = { file: true, hidden: [] };
+export const SHARE_DEFAULT: ShareSettings = { google: true, file: true, hidden: [] };
 
 export interface PodMember {
   id: string;

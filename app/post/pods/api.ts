@@ -22,8 +22,9 @@ export interface ShareViewData {
   /** The member shares with at least one pod. Off: nothing leaves, and the preview is empty. */
   sharing: boolean;
   previewCounts: { company: string; n: number }[];
+  google: boolean;
   file: boolean;
-  counts: { file: number };
+  counts: { google: number; file: number };
   pods: { id: string; name: string; share: boolean | null }[];
   hidden: { key: string; name: string; title: string; company: string }[];
   people: { key: string; name: string; title: string; company: string }[];

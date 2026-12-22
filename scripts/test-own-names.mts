@@ -12,7 +12,8 @@
  *  3. When it looks: a file, never a Google sync. A file taken back ends it.
  *  4. Pairs kept from before: looked at once, nobody told, counted in one line with no name.
  *  5. A connection's line of sight: files only, at companies open without Google.
- *  6. Pods: what a pod-mate reads is from the files. Hidden stays hidden.
+ *  6. Pods: Google's people only on a member's own yes to that pod with the switch on; counts, never who, while names are off;
+ *     gone at once when switched off, left or disconnected; and nothing a pod shows feeds "You already know each other".
  *  7. "Someone you know changed jobs": from Google alone, the bell. In a file too, as before.
  *  8. The same in workflows, of both kinds.
  */
@@ -290,8 +291,9 @@ async function main() {
     const X: P = { name: "Xia Sightmade", email: "xia@sight-mail.co", title: "CRO", co: "c_sight" };
     const Y: P = { name: "Yan Dealmade", email: "yan@deal-mail.co", title: "CFO", co: "c_deal" };
     const POD = "pod_ownnames";
-    const read = async (f: (s: Any) => void) => {
-      await world((s) => {
+    const DEAL = pub("c_deal");
+    const set = (f: (s: Any) => void) =>
+      world((s) => {
         for (const c of seed.companies) s.unlocks[`${c.id}.identity`] = members.map((m) => m.id);
         const p = PC.newPod(POD, "Made up pod", ADA.id, null, "k", ago(5)) as unknown as Any;
         p.members = [ADA, BEA].map((m) => ({ ...p.members[0], id: m.id, at: ago(5), share: true }));
@@ -299,37 +301,106 @@ async function main() {
         s.paths[BEA.id] = file(X);
         f(s);
       });
-      const tok = ADA.token;
-      const [pod, mate, reach] = [await Pods.podView(tok, POD), await Pods.mateView(tok, POD, pub(BEA.id)), await Pods.reachView(tok, POD, "")];
-      return JSON.stringify({ targets: pod.targets, coverage: (pod as Any).coverage, mate, reach }).replace(/"at":"[^"]+"/g, "");
+    /** Everything a member reads of the pod. */
+    const seen = async (tok = ADA.token) => {
+      const [pod, mate, reach] = [await Pods.podView(tok, POD), await Pods.mateView(tok, POD, pub(tok === BEA.token ? ADA.id : BEA.id)), await Pods.reachView(tok, POD, "", "")];
+      return JSON.stringify({ pod, mate, reach }).replace(/"([A-Za-z]*[aA]t|stamp|linkUntil)":"[^"]*"/g, "");
     };
+    const read = async (f: (s: Any) => void) => (await set(f), seen());
+    const share = (s: Any, id: string, v: boolean | null) => void (s.pods.list[0].members.find((m: Any) => m.id === id).share = v);
+    const names = process.env.RN_POD_REACH;
     const base = await read(() => {});
-    check("someone in Bea's file reaches Ada (the check can fail)", base.includes("Xia Sightmade") && !base.includes("Yan"), base.slice(0, 600));
-    for (const k of ["con", "cal", "gm"] as const) {
-      check(`Bea's Google (${k}) holds one more, one the file has too, and a member with a seat: Ada reads the same`, (await read((s) => void (s.network[BEA.id] = google(k, X, Y, as(CAM))))) === base);
+    check("someone in Bea's file reaches Ada", base.includes("Xia Sightmade") && !base.includes("Yan"), base.slice(0, 600));
+
+    // 1. Only on their own yes to that pod, with the Google switch on.
+    const goog = (k: "con" | "cal" | "gm" = "con") => (s: Any) => void (s.network[BEA.id] = google(k, X, Y, as(CAM)));
+    for (const k of ["con", "cal", "gm"] as const) check(`Bea said yes, Google on (${k}): her pod counts them`, (await read(goog(k))).includes(DEAL));
+    check("names on: never an address", !/@|-mail\.co/.test(await read(goog())), (await seen()).match(/.{80}(@|-mail\.co).{20}/)?.[0]);
+    for (const [say, v] of [["no answer", null], ["no", false]] as const) {
+      const without = await read((s) => share(s, BEA.id, v));
+      check(`${say} from Bea: Ada reads the same with her Google and without`, (await read((s) => (goog()(s), share(s, BEA.id, v)))) === without && !without.includes(DEAL));
     }
-    check("with the old Google switch kept on: the same", (await read((s) => {
-      s.network[BEA.id] = google("con", X, Y, as(CAM));
-      s.pods.share[BEA.id] = { google: true, file: true, hidden: [] };
-    })) === base);
-    check("the file switched off: Google brings nobody back", !(await read((s) => {
-      s.network[BEA.id] = google("con", X, Y);
-      s.pods.share[BEA.id] = { google: true, file: false, hidden: [] };
-    })).includes("Xia"));
-    let key = "";
-    await read((s) => void (s.network[BEA.id] = google("con", X)));
-    key = Paths.contactsOf(seed0, (await S()) as never, BEA as never, now).contacts.find((c) => c.name === X.name)!.key;
-    for (const k of [key]) check("someone Bea hid while Google was on stays hidden", !(await read((s) => {
-      s.network[BEA.id] = google("con", X);
-      s.pods.share[BEA.id] = { google: true, file: true, hidden: [k] };
-    })).includes("Xia"), k.slice(0, 2));
-    const asked = await Pods.podAct(ADA.token, { op: "source", source: "google", on: true } as never).then(() => "taken", (e: Error) => e.message);
-    check("no switch shares Google with a pod", asked !== "taken", asked);
-    await read((s) => void (s.network[BEA.id] = google("con", Y)));
-    const mine = JSON.stringify(await Pods.podView(BEA.token, POD));
-    check("Bea still counts Google's people for herself", mine.includes(pub("c_deal")), mine.slice(0, 300));
-    const sv = JSON.stringify(await Pods.shareView(BEA.token));
-    check("and what she shares lists the file's people only", sv.includes("Xia") && !sv.includes("Yan"), sv);
+    const adaNo = await read((s) => share(s, ADA.id, null));
+    check("Ada hasn't said yes: nothing of Bea's Google for Ada", (await read((s) => (goog()(s), share(s, ADA.id, null)))) === adaNo);
+    const two = (bea: boolean | null) => (s: Any) => {
+      goog()(s);
+      const q = structuredClone(s.pods.list[0]);
+      q.id = "pod_other";
+      s.pods.list.push(q);
+      share(s, BEA.id, bea);
+    };
+    check("a yes in one pod is no yes in another", !(await read(two(null))).includes(DEAL) && JSON.stringify(await Pods.podView(ADA.token, "pod_other")).includes(DEAL));
+
+    // 2. Names off: a count at a company, and nothing about who or how.
+    delete process.env.RN_POD_REACH;
+    const counts = await read(goog());
+    const row = (await Pods.mateView(ADA.token, POD, pub(BEA.id))).rows.find((r) => r.company.id === DEAL);
+    check("names off: a count at the company", row?.tie.title === "1 person" && row.tie.label === null && row.key === null, row);
+    check("and never a name, a title, an address or how", !/Yan|deal-mail|"CFO"|Xia|sight-mail|google|gmail|calendar/i.test(counts), counts.match(/.{60}(Yan|deal-mail|"CFO"|Xia|google|gmail|calendar).{60}/i)?.[0]);
+    const how = async (k: "con" | "cal" | "gm") => read(goog(k));
+    check("the same words whether saved, met or emailed", (await how("con")) === (await how("cal")) && (await how("cal")) === (await how("gm")));
+    if (names) process.env.RN_POD_REACH = names;
+
+    // 3. Off, out, or disconnected: gone on the next read.
+    const gone = async (name: string, act: () => Promise<unknown>) => {
+      const before = await read(goog());
+      await act();
+      const after = await seen();
+      check(`${name}: gone on the next read`, before.includes(DEAL) && !after.includes(DEAL) && !after.includes("Yan") && after.includes("Xia Sightmade"), after.slice(0, 200));
+    };
+    await gone("the Google switch off", () => Pods.podAct(BEA.token, { op: "source", source: "google", on: false }));
+    check("and she reads her own as before", (await seen(BEA.token)).includes(DEAL));
+    await gone("Google disconnected", () => t.tableInternals.mutate((s) => void delete (s as unknown as Any).network[BEA.id]));
+    await read(goog());
+    await Pods.podAct(BEA.token, { op: "leave", pod: POD });
+    const left = JSON.stringify([await Pods.podView(ADA.token, POD), await Pods.reachView(ADA.token, POD, "", "")]);
+    check("Bea left the pod: gone on the next read", !left.includes(DEAL) && !left.includes("Yan"), left.slice(0, 200));
+    const off = { google: false, file: true, hidden: [] };
+    const plain = await read((s) => void (s.pods.share[BEA.id] = off));
+    check("switched off, someone the file has too reads as the file has them", (await read((s) => (goog("con")(s), (s.pods.share[BEA.id] = off)))) === plain);
+
+    // Hidden is hidden, whichever source they came from.
+    const keyIn = async (f: (s: Any) => void) => (await set(f), Paths.contactsOf(seed0, (await S()) as never, BEA as never, now).contacts.find((c) => c.name === X.name)!.key);
+    const both = (s: Any) => void (s.network[BEA.id] = google("con", X));
+    const keys = [await keyIn(both), await keyIn(() => {})];
+    for (const k of keys) check("hidden under one source's key, now in both: hidden", !(await read((s) => (both(s), (s.pods.share[BEA.id] = { google: true, file: true, hidden: [k] })))).includes("Xia"));
+    const only = (s: Any) => (both(s), void delete s.paths[BEA.id]);
+    for (const [from, to, a, b] of [["Google", "the file", only, () => {}], ["the file", "Google", () => {}, only]] as const) {
+      const k = await keyIn(a);
+      await Pods.podAct(BEA.token, { op: "hide", key: k, on: true });
+      const { share } = (await S()).pods;
+      check(`hidden while only in ${from}, now only in ${to}: hidden`, !(await read((s) => (b(s), (s.pods.share = structuredClone(share))))).includes("Xia"));
+    }
+    await set(both);
+    await Pods.podAct(BEA.token, { op: "hide", key: keys[0], on: true });
+    const hid = !(await seen()).includes("Xia");
+    await Pods.podAct(BEA.token, { op: "hide", key: keys[0], on: false });
+    check("Hide, then Show again", hid && (await seen()).includes("Xia Sightmade"));
+
+    // What she reads under What you share.
+    await set((s) => void (s.network[BEA.id] = google("con", Y)));
+    const sv = await Pods.shareView(BEA.token);
+    check("What you share counts both sources", sv.google === true && sv.counts.google === 1 && sv.counts.file === 1, sv.counts);
+
+    // 4. A pod is the only place: the same two members, never told they know each other, and no email from it.
+    const pod4 = async (f: (s: Any) => void) => {
+      await set((s) => {
+        s.network[BEA.id] = google("con", as(ADA));
+        s.network[ADA.id] = google("con", as(BEA));
+        f(s);
+      });
+      await seen();
+      await seen(BEA.token);
+      await tick();
+      return (await S()) as Any;
+    };
+    const s4 = await pod4(() => {});
+    check("pod-mates who said yes, each in the other's Google: not told they know each other", !C.pairsOf(s4.grow).length && !mailsNow().some((m) => /know each other/.test(m.subject)), s4.grow.known);
+    const s5 = await pod4((s) => {
+      s.paths[ADA.id] = file(as(BEA));
+      s.paths[BEA.id] = file(as(ADA));
+    });
+    check("each in the other's file: told", C.pairsOf(s5.grow).length === 1);
   }
 
   /* ---------- 7 and 8 ---------- */

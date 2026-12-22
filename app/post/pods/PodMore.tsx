@@ -784,7 +784,7 @@ export function MateNet({ pod, mate, go, run }: { pod: PodPageView; mate: string
               <div key={i} className="pd-tr" role="row">
                 <span role="cell" className="pd-bc-top"><Logo t={r.company} /><b>{r.company.name}</b></span>
                 <span role="cell">{r.tie.title}</span>
-                <span role="cell">{r.tie.label ? <Tag tone={r.tie.label === "Strong" || r.tie.label === "Warm" ? "green" : "gold"}>{r.tie.label}</Tag> : <Tag tone="dark">Seat</Tag>}</span>
+                <span role="cell">{r.tie.label ? <Tag tone={r.tie.label === "Strong" || r.tie.label === "Warm" ? "green" : "gold"}>{r.tie.label}</Tag> : r.tie.kind === "seat" ? <Tag tone="dark">Seat</Tag> : null}</span>
                 <span role="cell" className="pd-muted">{r.why}</span>
                 <span role="cell">
                   {r.key ? <button type="button" className="pd-btn primary sm" onClick={() => void run({ op: "ask", pod: pod.id, mate: data.mate, key: r.key, company: r.company.id })}>{`Ask ${data.first} for an intro`}</button> : null}
@@ -825,7 +825,8 @@ export function Share({ go, run }: { go: Go; run: Run }) {
           <section className="pd-card">
             <Tag>Sources</Tag>
             <div className="pd-switchrow">
-              <span className="pd-grow"><b>Google contacts</b><span className="pd-muted">Only you see these</span></span>
+              <span className="pd-grow"><b>Google contacts</b><span className="pd-muted">{`${count(d.counts.google, "person", "people")} at companies on Merlin`}</span></span>
+              <Switch on={d.google} label="Google contacts" onChange={(on) => again({ op: "source", source: "google", on })} />
             </div>
             <div className="pd-switchrow">
               <span className="pd-grow"><b>Your connections file</b><span className="pd-muted">{`${count(d.counts.file, "person", "people")} at companies on Merlin`}</span></span>
