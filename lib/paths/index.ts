@@ -24,6 +24,7 @@ import { googleConfigured } from "../google/config";
 import { networkOn, whenWords, type MemberNetwork, type NetSource, type Warmth } from "../google/types";
 import { recentWorkLine } from "../warmNote";
 import { crystalCompanyIds, crystalRowsOf, warmCrystal } from "../radar";
+import { runSliced, runSync, stepAt } from "../radar/steps";
 import type { RadarSentRow } from "../radar/types";
 import { companyFacts } from "../radar/signals";
 import { icpIsEmpty, inIcp } from "../radar/match";
@@ -35,7 +36,7 @@ import { alertMatches, type SavedSearch } from "../mcp/alerts";
 import { clientKinds, myWords } from "../partners";
 import { styleOf, type VoiceProfile } from "../voice";
 import { parseConnections, parseContacts, CSV_PROBLEM_WORDS, CONTACTS_PROBLEM_WORDS } from "./csv";
-import { findAll, leadersOfContact, monthIdx, type Contact, type ContactTarget, type Me, type World } from "./find";
+import { findAllSteps, leadersOfContact, monthIdx, type Contact, type ContactTarget, type Me, type World } from "./find";
 import { firstWord, personKey } from "./match";
 import { contactEvidence, tieView } from "./tieLabel";
 import { linkMatch, ownDomains, pathsOn, placeConnection, placeContact, shownName } from "./place";
@@ -67,7 +68,11 @@ export async function who(token: string | null): Promise<{ seed: Seed; s: State;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const m = memberByToken(seed, token, s);
   // Warm paths and a way in read the member's Crystal Ball: its whole-table passes are worked out in steps first.
-  if (m) await warmCrystal(seed, s, m, Date.now()).catch(() => undefined);
+  if (m) {
+    await warmCrystal(seed, s, m, Date.now()).catch(() => undefined);
+    // Their ways in too, in steps: every view below reads them.
+    await foundReady(seed, s, m).catch(() => undefined);
+  }
   return m ? { seed, s, m } : null;
 }
 
@@ -618,6 +623,27 @@ export const wonKey = (s: State, memberId: string): string => [...wonCompanyIds(
 
 /** The member's ways in, once per state and day. `google` false: as they would be had the member never connected Google (what another member may see). */
 export function foundFor(seed: Seed, s: State, m: Member, nowMs: number, google = true): Found {
+  return runSync(foundSteps(seed, s, m, nowMs, google));
+}
+
+/** One at a time for a member and a served state: Home asks for several of these reads at once, and each would work it out again. */
+const finding = new WeakMap<State, Map<string, Promise<unknown>>>();
+/**
+ * foundFor for an async caller, ready when it returns: worked out in steps, the thread given back between them. A file of
+ * thousands of connections held it for about 150 ms at once (right after the import, for every member on the server).
+ */
+export async function foundReady(seed: Seed, s: State, m: Member, nowMs = Date.now()): Promise<void> {
+  if (!hasSources(s, m.id)) return;
+  let per = finding.get(s);
+  if (!per) finding.set(s, (per = new Map()));
+  const on = per.get(m.id);
+  if (on) return void (await on);
+  const run = runSliced(foundSteps(seed, s, m, nowMs, true), "found").finally(() => per!.delete(m.id));
+  per.set(m.id, run);
+  await run;
+}
+
+function* foundSteps(seed: Seed, s: State, m: Member, nowMs: number, google: boolean): Generator<void, Found> {
   // Google's part comes and goes with Your network (RN_GOOGLE): the answer is kept per switch too.
   const hide = lockedMatchesHidden();
   const k = `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}:${networkOn() ? (google ? "g" : "n") : "-"}:${hide ? "h" : "s"}`;
@@ -633,13 +659,25 @@ export function foundFor(seed: Seed, s: State, m: Member, nowMs: number, google 
     }
   }
   if (!hit) {
+    // What they share is built first, each in a step of its own.
+    stepAt("world");
+    worldOf(seed, s, nowMs);
+    yield;
+    stepAt("directory");
+    directoryOf(seed, s);
+    yield;
+    stepAt("contacts");
     const got = google ? contactsOf(seed, s, m, nowMs) : { contacts: filesContactsOf(seed, s, m, nowMs), matched: 0, csvMatched: 0, byLink: 0 };
+    yield;
+    stepAt("me");
     // Someone the member said is not a relationship is no way in.
     const away = awayOf(s, m.id);
     const contacts = got.contacts.filter((c) => !isAway(c, away));
     const me = meOf(seed, s, m, nowMs, google);
     const world = worldOf(seed, s, nowMs);
-    const all = findAll(world, me, contacts);
+    yield;
+    stepAt("match");
+    const all = yield* findAllSteps(world, me, contacts);
     // A locked company keeps only the ways in that come from Google, messages or the directory; those
     // through someone from the member's own files wait until it is opened, and are only counted.
     const files = new Set(hide ? contacts.filter((c) => fromFile(c.src)).map((c) => c.key) : []);
@@ -648,7 +686,7 @@ export function foundFor(seed: Seed, s: State, m: Member, nowMs: number, google 
     for (const [id, x] of all.byCompany) if (!lockedWays.has(id) && !me.visible(id) && x.paths.some((p) => !!p.via.key && files.has(p.via.key))) lockedWays.add(id);
     let byCompany = all.byCompany;
     if (lockedWays.size) {
-      const rest = findAll(world, me, contacts.filter((c) => !files.has(c.key))).byCompany;
+      const rest = (yield* findAllSteps(world, me, contacts.filter((c) => !files.has(c.key)))).byCompany;
       byCompany = new Map();
       for (const [id, x] of all.byCompany) {
         if (!lockedWays.has(id)) byCompany.set(id, x);

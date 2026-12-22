@@ -42,7 +42,7 @@ import type { Me } from "@/lib/tableTypes";
 import { CompanyLogo, IconChevron, IconFilter, IconPlus, IconSearch, IconX, SERVER_PROBLEM, copyMyLink, calmRefusal, leavePageToasts, useToast, type Act, type View } from "../ui/shared";
 import { Problem } from "../ui/Problem";
 import { PageHead } from "../ui/system";
-import { looksLikeFullName, useExactFind } from "../ui/find";
+import { looksLikeFullName, useAddHold, useExactFind } from "../ui/find";
 import { GlobalSearch } from "./search/GlobalSearch";
 import { AddedCompany, type AddedCo } from "./search/AddedCompany";
 import { addTarget as searchAddTarget } from "./search/searchModel";
@@ -650,6 +650,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
    */
   const [found, findAgain, findBusy] = useExactFind(gq, boxNeedsFind || (page === "table" && findLocalNone && gq === query), findNow, 1200, looksLikeFullName);
   const finding = findBusy && gq.trim().length >= FIND_MIN;
+  const holdAdd = useAddHold(finding, gq.trim());
   const lookupState = found ? { none: !!found.none, error: found.error, retry: found.retry } : null;
   const foundInfos = useMemo(
     () =>
@@ -3537,6 +3538,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       me={cellMe}
       found={foundInfos}
       finding={finding}
+      holdAdd={holdAdd}
       lookup={lookupState}
       onLookup={() => (found?.error ? findAgain() : setFindNow(Date.now()))}
       pages={searchPages}
@@ -3891,6 +3893,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
             me={cellMe}
             found={found && found.q === query.trim() ? foundInfos : []}
             finding={finding && gq === query}
+            holdAdd={holdAdd && gq === query}
             lookup={found && found.q === query.trim() ? lookupState : null}
             onRetry={findAgain}
             onOpen={openFromSearch}

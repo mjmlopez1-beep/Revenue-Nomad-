@@ -11,11 +11,11 @@
  * on top. Lookups are limited, so typing a word never sends one: the parent asks on Enter or after a
  * longer pause on a whole name or a website. Pages and actions ("settings", "invite") list above
  * companies. Whenever no company the member can see has exactly the name or website typed, "Add it
- * to Merlin" is offered at once (owner, Dec 12, 2026): first and big when nothing matches, after the
+ * to Merlin" is offered once the look-up by exact name has answered (owner, Dec 12 and 22, 2026): first and big when nothing matches, after the
  * matches when some do. A refused lookup says why. When the companies to search failed to load (`down`), the list says
  * "Search didn't load." with Try again and never offers Add, so an error never reads as "not on Merlin" (audit b4).
  */
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Me } from "@/lib/tableTypes";
 import { FIND_HINT } from "@/lib/tableFields";
 import { CompanyLogo, IconPlus, IconSearch, IconX } from "../../ui/shared";
@@ -58,6 +58,7 @@ export function GlobalSearch({
   me,
   found,
   finding,
+  holdAdd = false,
   lookup,
   onLookup,
   pages = [],
@@ -84,6 +85,8 @@ export function GlobalSearch({
   found: CoInfo[];
   /** The exact-name lookup is under way for this text. */
   finding?: boolean;
+  /** That look-up may still find the company: no Add yet (app/ui/find.ts useAddHold). */
+  holdAdd?: boolean;
   /** What the exact lookup for this text came to: a miss, or a refusal in the server's words. Nothing until one was asked. */
   lookup?: Lookup | null;
   /** Look the text up now (Look up, or Try again after a failure). */
@@ -136,13 +139,15 @@ export function GlobalSearch({
   const nameHit = !!groups && groups.companies.some((r) => nameMatches(r.i, text) || matchTier(r, text) !== 4);
   // A page or action word, a state or a number is never looked up as a company by itself.
   const noCompany = notACompany(text);
-  useEffect(() => onNeedFind?.(ready && !nameHit && !noCompany), [ready, nameHit, noCompany, onNeedFind]);
+  // Before the paint, so the list never shows Add for a moment before the look-up is known to be needed.
+  useLayoutEffect(() => onNeedFind?.(ready && !nameHit && !noCompany), [ready, nameHit, noCompany, onNeedFind]);
   const extra = found.filter((i) => !groups?.companies.some((r) => r.i.c.id === i.c.id));
-  // No company the member can see has exactly this name or website: "Add it to Merlin" is offered at once (owner,
+  // No company the member can see has exactly this name or website: "Add it to Merlin" is offered (owner,
   // Dec 12, 2026), first when nothing else matches. Merlin is made by its members, so a company new here is one tap.
+  // It waits for the look-up by exact name (owner, Dec 22, 2026): a company already on Merlin is never offered as new.
   const exact = useMemo(() => (ready ? !!exactCompany([...found, ...infos], text) : false), [ready, found, infos, text]);
   // Never "Add" while the companies to search failed to load or are still loading: an error is not "not on Merlin" (audit b4).
-  const target = ready && !noCompany && !exact && !down && !waiting ? addTarget(text) : null;
+  const target = ready && !noCompany && !exact && !down && !waiting && !holdAdd ? addTarget(text) : null;
   /** The groups in the order of their best match (matchTier): a person's full name lists the person first. Ties keep Companies, People, Seats. */
   const order = useMemo(() => {
     if (!groups) return ["companies", "people", "seats"] as const;
