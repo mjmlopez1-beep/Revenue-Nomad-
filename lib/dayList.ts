@@ -112,7 +112,7 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
   const day: HomeDay = {
     day: today,
     ready: mv.radar.ready,
-    picks: picksOf(mv, pipe, nowMs, rnOneOn() ? pastSeats(seed, s, m.id) : []),
+    picks: picksOf(mv, pipe, nowMs, rnOneOn(s, nowMs) ? pastSeats(seed, s, m.id) : []),
     more: mv.wire.more ?? 0,
     targets,
     follow: followOf(pipe, raw, today, nowMs, { off: new Set(Object.keys(log?.off ?? {})), cases: soonFor("evidence", m.email) ? [] : caseReads(s, m.id, nowMs), tz, answers }),

@@ -260,7 +260,7 @@ function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now(), member
   const ownCard = new Set(base.filter((b) => b.member).map((b) => b.member!.id));
   const out: FractionalRecFull[] = [];
   const keep = keepsakesOn();
-  const rnOne = rnOneOn();
+  const rnOne = rnOneOn(s);
   // The Reputation Index seal shows only once the Revenue Nomad integration is on (RN_REPUTATION_SYNC).
   const seal = repSyncOn();
   for (const b0 of base) {

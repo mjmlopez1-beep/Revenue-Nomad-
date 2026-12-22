@@ -19,7 +19,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
-import { memberForToken } from "@/lib/table";
+import { loadState, memberForToken } from "@/lib/table";
 import { rnCardBadge, rnDismiss, rnImport, rnLinkFor, rnLinkOn, rnOneOn, rnResults, rnUse } from "@/lib/rnlink";
 import { doneLine } from "@/lib/rnlink/model";
 
@@ -63,7 +63,7 @@ export const POST = guarded(async (req: NextRequest) => {
   } | null;
   const op = body?.op;
   const one = op === "use" || op === "results" || op === "badge";
-  if (op !== "check" && op !== "later" && op !== "add" && !(one && rnOneOn()))
+  if (op !== "check" && op !== "later" && op !== "add" && !(one && rnOneOn(await loadState())))
     return fail("That didn't go through. Refresh the page and try again.");
   if (limited(`rnlink:post:${token.slice(-16)}`, 30, 60 * 60_000))
     return fail("That's a lot at once. Give it a few minutes.", 429);

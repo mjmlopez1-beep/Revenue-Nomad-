@@ -227,6 +227,7 @@ import { deriveRec } from "./viewWire";
 import { keepsakesOn, ownShelf, seeKeepsakes, type KeepsakesState, type RepRec } from "./keepsakes/compute";
 import { parseOperatorId, repSyncOn } from "./keepsakes/reputation";
 import { rnLinkOn, rnOneOn } from "./rnlink/client";
+import { dropAvailability } from "./rnlink/cleanup";
 import { rnOneMe } from "./rnlink/model";
 setPipelineHook(proposalToPipeline);
 export type { Action, ActionResult, View } from "./tableTypes";
@@ -761,7 +762,7 @@ export interface State extends MessagingState {
   digest: { lastSentAt: string | null; sent: number; members: Record<string, string> };
   /** One-time changes already applied. starterFloor: the starter balance the floor was last applied at. */
   /** testCleanup: the one-time removal of the audit's test records ran (lib/testCleanup.ts): when, and the counts. testCleanupPart: a run that has not finished. */
-  flags: { starterFloor?: number; closeTier?: boolean; reachStage?: boolean; planOpens?: boolean; testCleanup?: CleanupMark; testCleanupPart?: CleanupPart };
+  flags: { starterFloor?: number; closeTier?: boolean; reachStage?: boolean; rnAvailability?: boolean; planOpens?: boolean; testCleanup?: CleanupMark; testCleanupPart?: CleanupPart };
   /** The Claude connector: connected apps (token hashes only) and saved searches. See lib/mcp. */
   connector?: ConnectorState;
   /** Fractional firms kept because a member holds a seat there (lib/firmRemoval.ts), for an admin to review. */
@@ -1833,6 +1834,12 @@ export async function loadState(): Promise<State> {
       for (const log of Object.values(s.pipeline ?? {})) n += migrateLeadsToReach(log);
       if (n) console.log(`Moved ${n} referral${n === 1 ? "" : "s"} from a peer, not written to yet, to Target.`);
       s.flags.reachStage = true;
+    }
+    // Revenue Nomad links kept an availability (owner, Dec 22, 2026: not used): that field goes, once, and nothing else on a link does.
+    if (!s.flags.rnAvailability) {
+      const n = dropAvailability(s.rnlink);
+      if (n) console.log(`Took the availability off ${n} Revenue Nomad link${n === 1 ? "" : "s"}.`);
+      s.flags.rnAvailability = true;
     }
     // Open data on paid plans: companies the trial, Pro or Close opened free under the old rules move to State.planOpens, once.
     {
@@ -8972,7 +8979,7 @@ async function fullView(
       // The Revenue Nomad link is on (lib/rnlink, RN_PLATFORM and the key): the set-up and Settings cards ask for it.
       ...(rnLinkOn() ? { rnLink: true as const } : {}),
       // One system with Revenue Nomad (RN_RN_ONE): always sent while it is on, so a change clears it.
-      ...(rnOneOn() ? { rnOne: rnOneMe(s.rnlink?.[me.id], joinedMe ? joinedMe.at : "2000-01-01", !!prof.onboarded && !prof.setupLater, nowMs) } : {}),
+      ...(rnOneOn(s, nowMs) ? { rnOne: rnOneMe(s.rnlink?.[me.id], joinedMe ? joinedMe.at : "2000-01-01", !!prof.onboarded && !prof.setupLater, nowMs) } : {}),
       leads: !prof.leadsOff,
       // "Sent with Merlin" on what they send clients: on unless a Close member turned it off (sentWithShown).
       sentWith: sentWithShown(s, me.id, nowMs),

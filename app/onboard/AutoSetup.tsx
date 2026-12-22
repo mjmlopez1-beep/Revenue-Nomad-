@@ -695,6 +695,9 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     await onDone();
   };
 
+  // Who invited them, once Me.arrive is here (RN_LANDING, agent-landing): the second link on the last screen.
+  const more = (me as typeof me & { arrive?: { more?: { href: string; label: string } } }).arrive?.more ?? null;
+
   const address = `${typeof window === "undefined" ? "" : window.location.origin}/api/mcp`;
   const linkWho = linkName(link);
   const plan = me.plan;
@@ -732,7 +735,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       ) : phase === "rnask" ? (
         <RnAsk busy={busy} err={err} headRef={headRef} onPick={(f) => void useMine(f)} onBack={() => setPhase("start")} />
       ) : phase === "rnready" && added ? (
-        <RnReady added={added} busy={!!busy} headRef={headRef} onGo={() => void finish()} onChange={() => void finish("/?p=settings&sec=profile")} />
+        <RnReady added={added} busy={!!busy} headRef={headRef} onGo={() => void finish()} onChange={() => void finish("/?p=settings&sec=profile")} more={more ? { label: more.label, go: () => void finish(more.href) } : null} />
       ) : phase === "start" || phase === "rnready" ? (
         <main className="as-start">
           <div className="as-hero">

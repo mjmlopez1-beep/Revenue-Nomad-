@@ -206,9 +206,20 @@ for (const [w, hgt] of ([[390, 844], [1280, 860]] as const).filter(([x]) => !pro
   await btn(pa.p, /^Use my profile$/).click();
   await pa.p.locator("[data-rn-one=ask]").waitFor({ timeout: 60_000 });
   await snap("1c-one-question", pa.p, true);
+  // Who invited them, as agent-landing's Me.arrive says it (RN_LANDING): put on the answer here, for that branch isn't merged.
+  await pa.p.route("**/api/table**", async (r) => {
+    const x = await r.fetch();
+    const j = (await x.json().catch(() => null)) as { me?: Record<string, unknown>; view?: { me?: Record<string, unknown> } } | null;
+    const me = j?.me ?? j?.view?.me;
+    if (!me) return r.fulfill({ response: x });
+    me.arrive = { more: { href: "/?p=peers", label: "See Dana's card" } };
+    await r.fulfill({ response: x, json: j });
+  });
   await btn(pa.p, /^RevOps$/).click();
   await pa.p.locator("[data-rn-one=ready]").waitFor({ timeout: 60_000 });
   await snap("2b-ready-partly-empty", pa.p, true);
+  check(`${w} last screen, invited: Show me companies, then the inviter's card as a quiet link`, (await pa.p.locator(".rno-foot .m-btn-primary").innerText()) === "Show me companies" && (await pa.p.locator("[data-arrive]").innerText().catch(() => "")) === "See Dana's card");
+  await pa.p.unroute("**/api/table**");
   await btn(pa.p, /^Change something$/).click();
   await pa.p.waitForTimeout(6000);
   check(`${w} Change something opens Your profile in Settings`, /p=settings/.test(pa.p.url()) && (await pa.p.locator(".rnl").count()) > 0, pa.p.url());

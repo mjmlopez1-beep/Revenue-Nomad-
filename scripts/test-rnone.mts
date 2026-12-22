@@ -13,7 +13,7 @@
  *
  *   npx tsx scripts/test-rnone.mts
  */
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import Module from "node:module";
 import type { AddressInfo } from "node:net";
@@ -82,6 +82,15 @@ check("prompt: a new tab, so they keep their place, and one way to put it away",
 check("prompt: on Home only under the daily loop, only once they have a target, never beside the first one", /!first && me\.rnOne\?\.none && !rnOff && \(hasTarget\(c\.start\.journey\) \|\| !!pipe\?\.entries\.length\)/.test(src("app/post/ui3/Home.tsx").split("function LoopHome()")[1]) && !/rnOne\?\.none/.test(src("app/post/ui3/Home.tsx").split("function LoopHome()")[0]));
 const { pathLeads } = await import("../app/post/ui3/homePlan.ts");
 check("Home: Show me companies lands on the day, though Slack is still the path's next step", !pathLeads({ next: "slack" }));
+{
+  const { RnReady } = await import("../app/onboard/RnOne.tsx");
+  const added = { clients: 1, icp: null, fn: null, rate: null, badge: null, line: false, results: 0, notes: [] };
+  const last = (more: unknown) => renderToStaticMarkup(h(RnReady as never, { added, busy: false, headRef: { current: null }, onGo: () => {}, onChange: () => {}, more } as never));
+  const withCard = last({ label: "See Dana's card", go: () => {} });
+  const plain = (x: string) => x.replace(/&#x27;/g, "'");
+  check("last screen: Show me companies is the one main button for everyone, the inviter's card a quiet link after it", (withCard.match(/m-btn-primary/g) ?? []).length === 1 && /m-btn-primary[^>]*>Show me companies<\/button><button type="button" class="as-link as-slack-email"[^>]*>See Dana's card</.test(plain(withCard)) && !/data-arrive/.test(last(null)), withCard);
+  check("last screen: Show me companies goes Home, the link to the card", /onGo=\{\(\) => void finish\(\)\}/.test(src("app/onboard/AutoSetup.tsx")) && /go: \(\) => void finish\(more\.href\)/.test(src("app/onboard/AutoSetup.tsx")));
+}
 const { RnBadge } = await import("../app/post/rnlink/RnBadge.tsx");
 const seal = (badge: string | null, score: number | null, px = 72) => renderToStaticMarkup(h(RnBadge, { badge, score, px, words: true }));
 check("badge: level and score together, never one without the other, never a level worked out", seal("Elite", null) === "" && seal(null, 85) === "" && seal("Made Up", 85) === "" && seal("Elite", 0) === "" && A.badgeOf("Trusted", 85)?.level === "Trusted");
@@ -112,6 +121,7 @@ const answers: Record<string, () => { status: number; body: string; h?: Record<s
   "full@example.com": () => ({ status: 200, body: JSON.stringify(op({}, FULL)) }),
   "seats@example.com": () => ({ status: 200, body: JSON.stringify(op({}, FULL)) }),
   "found@example.com": () => ({ status: 200, body: JSON.stringify(op({}, [FULL[2]])) }),
+  "claim@example.com": () => ({ status: 200, body: JSON.stringify(op({}, [FULL[2]])) }),
   "part@example.com": () => ({ status: 200, body: JSON.stringify(op({ role_category: null, headline: null, industries: [], revenue_size_ranges: [], employee_count_ranges: null, go_to_market_types: [], hourly_rate: null, availability: null, reputation_index: { score: null, badge: null } }, [eng("Quarry Lane Made Up", "Fractional Lead", "2023-01-01", null)])) }),
   "early@example.com": () => ({ status: 200, body: JSON.stringify(op({}, [FULL[0]])) }),
   "down@example.com": () => ({ status: 503, body: '{"message":"unavailable"}' }),
@@ -135,7 +145,7 @@ const PORT = (mock.address() as AddressInfo).port;
 
 const dir = mkdtempSync(path.join(tmpdir(), "rn-rnone-"));
 const Mem = (id: string, name: string, at = ago(60 * DAY)) => ({ id: `mem_${id}`, name, email: `${id}@example.com`, title: "Fractional leader", token: `tok-mem_${id}`, at });
-const members = [Mem("full", "Fay Full"), Mem("seats", "Sol Seats"), Mem("found", "Fin Found"), Mem("part", "Pat Part"), Mem("early", "Ed Early"), Mem("down", "Dee Down"), Mem("cold", "Cole Cold"), Mem("cold2", "Cam Cold"), Mem("odd", "Odi Odd"), Mem("busy", "Bea Busy"), Mem("slow", "Sly Slow"), Mem("none", "Nia None"), Mem("viewer", "Vic Viewer")];
+const members = [Mem("full", "Fay Full"), Mem("seats", "Sol Seats"), Mem("found", "Fin Found"), Mem("claim", "Cleo Claims"), Mem("part", "Pat Part"), Mem("early", "Ed Early"), Mem("down", "Dee Down"), Mem("cold", "Cole Cold"), Mem("cold2", "Cam Cold"), Mem("odd", "Odi Odd"), Mem("busy", "Bea Busy"), Mem("slow", "Sly Slow"), Mem("none", "Nia None"), Mem("viewer", "Vic Viewer")];
 writeFileSync(
   path.join(dir, "intel-seed.json"),
   JSON.stringify({
@@ -147,11 +157,12 @@ writeFileSync(
       { id: "e_sol", companyId: "c_kite", verified: false, fields: { source: "Member success story", operator: "Sol Seats", role: "Fractional Head of RevOps", function: "RevOps", type: "Fractional", start: "2024-06", status: "Active", end: "Ongoing" } },
       { id: "e_ed", companyId: "c_kite", verified: false, fields: { source: "Member success story", operator: "Ed Early", role: "Fractional CFO", function: "Finance", type: "Fractional", start: "2023-01", status: "Ended", end: "2023-12" } },
       { id: "e_fin", companyId: "c_kite", verified: false, holderFrom: "public profile", holderKey: "p_e_fin", fields: { source: "Seat scan", operator: "Fin Found", role: "RevOps consultant", function: "RevOps", type: "Fractional", start: "2024-09", status: "Active", end: "Ongoing" } },
+      { id: "e_cleo", companyId: "c_kite", verified: false, holderFrom: "public profile", holderKey: "p_e_cleo", fields: { source: "Seat scan", operator: "C. Claimsmade", role: "RevOps consultant", function: "RevOps", type: "Fractional", start: "2021-01", status: "Ended", end: "2021-06" } },
     ],
     contacts: [],
   }),
 );
-const SETUP = ["mem_full", "mem_seats", "mem_found", "mem_part"];
+const SETUP = ["mem_claim", "mem_full", "mem_seats", "mem_found", "mem_part"];
 writeFileSync(
   path.join(dir, "intel.json"),
   JSON.stringify({
@@ -159,12 +170,19 @@ writeFileSync(
     ledger: [],
     values: {},
     unlocks: {},
+    names: { claims: [{ memberId: "mem_claim", engagementId: "e_cleo", at: ago(DAY / 2), status: "pending" }] },
     seen: Object.fromEntries(members.map((m) => [m.id, ago(DAY)])),
     profiles: Object.fromEntries(members.map((m) => [m.id, { onboarded: !SETUP.includes(m.id), ...(m.id === "mem_full" ? {} : { fractionals: true }), ...(m.id === "mem_seats" ? { function: "Sales", headline: "My own line" } : {}) }])),
     // Linked before the one-tap set-up, when Merlin said only they see it; with an availability kept then.
     rnlink: { mem_early: { at: ago(DAY), found: true, imported: { at: ago(DAY), seats: 0, facts: 2 }, kept: { rate: "$150 an hour", availability: "Available now", badge: "Elite", score: 85 }, data: { roleCategory: null, headline: null, industries: [], rate: null, availability: { status: "available_now", from: null, hours: 20 }, reputation: { score: 85, badge: "Elite" }, profileUrl: null, engagements: [] } } },
   }),
 );
+cpSync(path.join(dir, "intel.json"), path.join(dir, "intel.json.start"));
+const said: string[] = [];
+{
+  const log = console.log;
+  console.log = (...a: unknown[]) => (said.push(a.join(" ")), log(...a));
+}
 Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "intel-seed.json"), RN_INTEL_SEED_KEY: Buffer.alloc(32, 7).toString("base64"), RN_STARTER_CREDITS: "25", RN_PUBLIC_URL: "https://post.example.com", RN_LOGO_LOOKUP: "off", RN_SCAN_TEST: "1", RN_DIGEST: "0", RN_ID_SECRET: "rnone-id-secret-made-up" });
 for (const k of ["RN_PLATFORM", "REVENUE_NOMAD_API_KEY", "RN_PLATFORM_BASE", "RN_RN_ONE", "RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_RADAR", "RESEND_API_KEY", "RN_FREE_COMPANY", "RN_GOOGLE", "RN_BILLING", "RN_KEEPSAKES", "RN_REPUTATION_SYNC", "RN_SOON", "ANTHROPIC_API_KEY"]) delete process.env[k];
 const realFetch = globalThis.fetch;
@@ -178,6 +196,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 
 const t = await import("../lib/table.ts");
 const L = await import("../lib/rnlink/index.ts");
+const CL = await import("../lib/rnlink/cleanup.ts");
 const fr = await import("../lib/fractionals.ts");
 const E = await import("../lib/evidence/store.ts");
 const { NextRequest } = await import("next/server");
@@ -200,7 +219,16 @@ const finish = (id: string, icp: unknown) => t.perform(`tok-mem_${id}`, { type: 
 say("\n2. Off");
 Object.assign(process.env, { RN_PLATFORM: "1", REVENUE_NOMAD_API_KEY: KEY, RN_PLATFORM_BASE: `http://127.0.0.1:${PORT}` });
 C.resetLimits();
-check("off: rnOneOn needs its own switch and the link", !C.rnOneOn() && !C.rnOneOn({ RN_RN_ONE: "1" }) && C.rnOneOn({ RN_RN_ONE: "1", RN_PLATFORM: "1", REVENUE_NOMAD_API_KEY: KEY }));
+check("off: rnOneOn needs its own switch and the link", !C.rnOneSet() && !C.rnOneSet({ RN_RN_ONE: "1" }) && C.rnOneSet({ RN_RN_ONE: "1", RN_PLATFORM: "1", REVENUE_NOMAD_API_KEY: KEY }));
+{
+  // Tied to Privacy Policy 1.8, as pod names are: the switch alone does nothing for members.
+  const live = { RN_RN_ONE: "1", RN_PLATFORM: "1", REVENUE_NOMAD_API_KEY: KEY, NODE_ENV: "production" };
+  const pol = (v: string, effective?: string) => ({ grow: { policy: { v, at: "", to: {}, ...(effective ? { effective } : {}) } } });
+  const jan = (d: string) => Date.parse(`2027-01-${d}Z`);
+  check("policy: in production the switch does nothing before 1.8 is in effect", !C.rnOneOn({}, jan("20T12:00:00"), live) && !C.rnOneOn(pol("1.8"), jan("20T12:00:00"), live) && !C.rnOneOn(pol("1.7", "2026-12-15"), jan("20T12:00:00"), live) && !C.rnOneOn(pol("1.8", "2027-01-04"), jan("04T04:59:00"), live) && !C.rnOneOn(pol("1.8", "2026-12-30"), jan("03T12:00:00"), live) && !C.rnOneOn(pol("1.8", "2027-01-09"), jan("08T12:00:00"), live));
+  check("policy: on once it is, and only with the switch", C.rnOneOn(pol("1.8", "2027-01-04"), jan("04T05:00:00"), live) && C.rnOneOn(pol("1.8", "2027-01-09"), jan("09T05:00:00"), live) && !C.rnOneOn(pol("1.8", "2027-01-04"), jan("20T12:00:00"), { ...live, RN_RN_ONE: "" }));
+  check("policy: only a local mock is let through without it, never another address", C.rnOneOn({}, 0, { ...live, RN_PLATFORM_BASE: "http://127.0.0.1:9" }) && !C.rnOneOn({}, 0, { ...live, RN_PLATFORM_BASE: "https://api.revenuenomad.com" }) && !C.rnOneOn({}, 0, { ...live, RN_PLATFORM_BASE: "http://example.com" }));
+}
 check("off: Me says nothing", !("rnOne" in (await meOf("full"))));
 const off = await route("full", "GET");
 check("off: today's review, with no results or ideal client kept or sent", off.j.rnlink?.status === "found" && !!off.j.rnlink.review && !("one" in off.j.rnlink) && !("who" in off.j.rnlink) && !/results|"icp"|vailab/.test(JSON.stringify((await t.loadState()).rnlink?.mem_full)), off.j);
@@ -265,6 +293,29 @@ const asked = ((await meOf("found")).foundSeats ?? []).length;
 await route("found", "GET");
 const uf = await route("found", "POST", { op: "use" });
 check("a seat Merlin found under their name is claimed, never a second one beside it", asked === 1 && uf.j.used!.ids.length === 1 && (await mySeats("found")).length === 1 && (await t.loadState()).engagements.length === engN && !((await meOf("found")).foundSeats ?? []).length, { asked, uf: uf.j, mine: await mySeats("found") });
+{
+  // Claimed from an email, an admin still checking it, then Use my profile naming the same client with other months: one seat, before and after the yes.
+  const n0 = (await t.loadState()).engagements.length;
+  const g1 = await route("claim", "GET");
+  const u = await route("claim", "POST", { op: "use" });
+  const s1 = await t.loadState();
+  check("a claimed seat still being checked: the same client from Revenue Nomad adds none beside it", g1.j.rnlink?.status === "found" && u.status === 200 && u.j.used!.ids.length === 0 && s1.engagements.length === n0 && (await mySeats("claim")).length === 0 && s1.names!.claims.some((c) => c.memberId === "mem_claim" && c.status === "pending"), { u: u.j, mine: await mySeats("claim") });
+  const idx = t.tableInternals;
+  await t.tableInternals.mutate((d) => {
+    const c = d.names!.claims.find((x) => x.memberId === "mem_claim")!;
+    c.status = "approved";
+    d.values["e_cleo.operator"] = { value: "Cleo Claims", by: "mem_claim", memberId: "mem_claim", at: ago(0), status: "live" } as never;
+  });
+  idx.memberIndexReset();
+  const again = await route("claim", "POST", { op: "use" });
+  check("a claimed seat, once an admin agrees: one seat, however often they tap", (await mySeats("claim")).length === 1 && again.j.used!.ids.length === 0, { mine: await mySeats("claim"), again: again.j });
+}
+{
+  const one = { roleCategory: null, headline: null, industries: [], rate: null, reputation: null, profileUrl: null, engagements: [{ company: "Kitebright, Inc.", role: "Head of RevOps", start: "2024-06", end: null, current: true, anon: false }] };
+  const have = { fn: null, industries: [], headline: null, rate: null, badge: null };
+  const at = (claimed?: true) => M.planReview(one, [{ company: "Kitebright", start: "2021-01", end: "2021-06", ...(claimed ? { claimed } : {}) }], have, "2026-12").seats[0].dupe;
+  check("a claimed seat matches by the client alone; any other seat still needs the months", at(true) === true && at() === false);
+}
 const up = await route("part", "POST", { op: "use" });
 check("partly empty: its client added, nothing made up (no function, rate, badge or ideal client)", up.j.used!.ids.length === 1 && up.j.used!.fn === null && up.j.used!.rate === null && up.j.used!.badge === null && !M.rnIcpAny(up.j.used!.icp), up.j);
 check("none, an error or no answer: Use my profile adds nothing", (await route("none", "POST", { op: "use" })).status !== 200 && (await route("down", "POST", { op: "use" })).status !== 200);
@@ -274,7 +325,16 @@ say("\n5. The badge on the card");
 check("linked earlier: the card they were told was private stays as it was", !/rnBadge/.test(await cardOf("viewer", "Ed Early")));
 const early = await route("early", "GET");
 check("linked earlier: the switch is there, off", early.j.rnlink?.linked === true && early.j.rnlink.cardBadge === false && early.j.rnlink.seal?.score === 85, early.j);
-check("linked earlier: an availability kept before is never read or sent", !/vailab/.test(early.text));
+{
+  const was = JSON.parse(readFileSync(path.join(dir, "intel.json.start"), "utf8")).rnlink.mem_early;
+  const now = (await t.loadState()).rnlink!.mem_early;
+  check("clean-up: an availability kept before is off the link, said once as a count alone", !/vailab/.test(early.text + JSON.stringify(now)) && said.filter((l) => /availab/i.test(l)).join() === "Took the availability off 1 Revenue Nomad link." && (await t.loadState()).flags.rnAvailability === true, said.filter((l) => /availab/i.test(l)));
+  const links = { a: structuredClone(was), b: { at: "x", found: false }, c: { ...structuredClone(was), kept: { rate: "$1 an hour" } } };
+  const less = structuredClone(links) as typeof links;
+  for (const r of Object.values(less) as { kept?: Record<string, unknown>; data?: Record<string, unknown> }[]) (delete r.kept?.availability, delete r.data?.availability);
+  const n = CL.dropAvailability(links as never);
+  check("clean-up: that field alone goes, everything else on every link stays, and a second run finds none", n === 2 && JSON.stringify(links) === JSON.stringify(less) && CL.dropAvailability(links as never) === 0 && CL.dropAvailability(undefined) === 0, links);
+}
 const onB = await route("early", "POST", { op: "badge", on: true, who: "mem_early" });
 check("Settings: on puts it on their card, as others see it, and never the profile link", onB.j.rnlink?.cardBadge === true && /"rnBadge":\{"level":"Elite","score":85\}/.test(await cardOf("viewer", "Ed Early")) && !/operators\/made-up/.test(await cardOf("viewer", "Ed Early")), onB.j);
 await route("early", "POST", { op: "badge", on: false });

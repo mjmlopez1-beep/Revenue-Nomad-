@@ -113,7 +113,7 @@ export function icpWords(icp: Icp | null): string | null {
   return lead.length ? `${lead.join(", ")}${more > 0 ? `, and ${more} more` : ""}` : null;
 }
 
-export function RnReady({ added, busy, headRef, onGo, onChange }: { added: RnAdded; busy: boolean; headRef: Head; onGo: () => void; onChange: () => void }) {
+export function RnReady({ added, busy, headRef, onGo, onChange, more = null }: { added: RnAdded; busy: boolean; headRef: Head; onGo: () => void; onChange: () => void; /** The card of who invited them (Me.arrive.more): a quiet second link, never the main button. */ more?: { label: string; go: () => void } | null }) {
   const ideal = icpWords(added.icp);
   const rows: { k: string; ic: ReactNode; t: ReactNode; s: string }[] = [
     ...(added.clients ? [{ k: "clients", ic: added.clients, t: clientsWords(added.clients), s: RN_ONE.clients }] : []),
@@ -156,9 +156,14 @@ export function RnReady({ added, busy, headRef, onGo, onChange }: { added: RnAdd
         {RN_ONE.change}
       </button>
       <div className="rno-foot">
-        <button type="button" className="m-btn m-btn-primary as-wide" onClick={onGo} disabled={busy}>
+        <button type="button" className="m-btn m-btn-primary as-wide" onClick={() => onGo()} disabled={busy}>
           {RN_ONE.go}
         </button>
+        {more ? (
+          <button type="button" className="as-link as-slack-email" onClick={() => more.go()} disabled={busy} data-arrive>
+            {more.label}
+          </button>
+        ) : null}
       </div>
     </main>
   );

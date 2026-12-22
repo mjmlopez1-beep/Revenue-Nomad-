@@ -306,6 +306,8 @@ export interface MySeat {
   company: string;
   start: string | null;
   end: string | null;
+  /** A seat they claimed (done, or an admin still checks it): the client alone makes it the same one, for a found seat's months are rough. */
+  claimed?: true;
 }
 /** What the member has now that a row would change. */
 export interface HaveNow {
@@ -376,7 +378,7 @@ export function planReview(
       return;
     }
     const dupe = taken.some(
-      (m) => coFold(m.company) === k && monthsOverlap(m, e, nowMonth),
+      (m) => coFold(m.company) === k && (!!m.claimed || monthsOverlap(m, e, nowMonth)),
     );
     const fn = functionOf(e.role) ?? cat?.fn ?? null;
     seats.push({

@@ -13,6 +13,7 @@
  * revenuenomad.com. Any other value is ignored, so the key never goes anywhere else.
  */
 import { readLookup, type RnData } from "./model";
+import { rnPolicyLive } from "./policy";
 
 export const RN_BASE = "https://api.revenuenomad.com";
 export const RN_PATH = "/api/v1/integrations/operators/lookup";
@@ -32,8 +33,11 @@ export const rnLinkOn = (env: Env = process.env): boolean =>
   /^(1|on|true)$/i.test(env.RN_PLATFORM ?? "") && !!key(env);
 
 /** One system with Revenue Nomad (RN_RN_ONE, off by default, only while the link is on): Use my profile in set-up, the badge on the card, the prompt for a member with no profile. */
-export const rnOneOn = (env: Env = process.env): boolean =>
+export const rnOneSet = (env: Env = process.env): boolean =>
   /^(1|on|true)$/i.test(env.RN_RN_ONE ?? "") && rnLinkOn(env);
+/** It is on for members: the switch, and the Privacy Policy that says so in effect (policy.ts). `s`: the state. */
+export const rnOneOn = (s: unknown, nowMs = Date.now(), env: Env = process.env): boolean =>
+  rnOneSet(env) && (rnPolicyLive(s, nowMs) || env.NODE_ENV !== "production" || rnBase(env).startsWith("http://"));
 
 /** Where lookups go: the API, or a test base that can't send the key anywhere else. */
 export function rnBase(env: Env = process.env): string {
@@ -100,6 +104,8 @@ export async function lookupEmail(
   email: string,
   f: typeof fetch = fetch,
   nowMs = Date.now(),
+  /** The one-tap set-up is on: keep the results and the ideal client too. */
+  full = false,
 ): Promise<LookupResult> {
   const k = key();
   if (!rnLinkOn() || !k) return { outcome: "error" };
@@ -135,7 +141,7 @@ export async function lookupEmail(
       return { outcome: "error" };
     }
     const j = (await res.json().catch(() => null)) as { found?: unknown } | null;
-    const data = readLookup(j, rnOneOn());
+    const data = readLookup(j, full);
     if (!data) {
       const none = !!j && typeof j === "object" && j.found === false;
       say(none ? "none" : "error");

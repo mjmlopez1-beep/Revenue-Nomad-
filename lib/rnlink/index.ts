@@ -86,7 +86,7 @@ async function check(
     const s = await loadState();
     let found: RnLinkRec["data"] | null = null;
     for (const email of ownEmails(s, me)) {
-      const r = await lookupEmail(email);
+      const r = await lookupEmail(email, undefined, undefined, rnOneOn(s, nowMs));
       if (r.outcome === "found") {
         found = r.data;
         break;
@@ -104,11 +104,11 @@ async function check(
       if (found) rec.data = found;
       else delete rec.data;
       // A badge that shows to others is never an old one: linked, it follows what Revenue Nomad says now.
-      if (rnOneOn() && found && rec.imported && rec.kept?.badge) {
+      if (rnOneOn(d, nowMs) && found && rec.imported && rec.kept?.badge) {
         rec.kept.badge = found.reputation?.badge ?? undefined;
         rec.kept.score = found.reputation?.score ?? undefined;
       }
-      if (rnOneOn()) rec.v = 2;
+      if (rnOneOn(d, nowMs)) rec.v = 2;
       else delete rec.v;
       if (manual) rec.manualAt = at;
       // Linked: Check again brings their badge up to date, the one thing they asked to keep that changes on its own.
@@ -147,6 +147,16 @@ async function mine(me: Member, s: State) {
     start: shown(e.cells.start),
     end: shown(e.cells.end) === "Ongoing" ? null : shown(e.cells.end),
   }));
+  // A seat they claimed (the claim email, a public seat) is that client, its months rough: never a second one beside it, while an
+  // admin still checks it (not theirs yet) or after.
+  const claims = [...(s.names?.claims ?? []).filter((c) => c.status !== "declined"), ...(s.seatClaims ?? [])].filter((c) => c.memberId === me.id);
+  if (claims.length) {
+    const g = T.graph(await loadSeed(), s);
+    for (const id of new Set(claims.map((c) => c.engagementId))) {
+      const co = g.companies.get(g.engagements.get(id)?.companyId ?? "");
+      if (co) seats.push({ id: "", company: co.name, start: null, end: null, claimed: true });
+    }
+  }
   const p = s.profiles[me.id] ?? {};
   const kept = s.rnlink?.[me.id]?.kept;
   return {
@@ -184,13 +194,13 @@ export async function rnLinkFor(
   const canCheck =
     !was?.manualAt || nowMs - Date.parse(was.manualAt) >= CHECK_MS;
   // A lookup from before the one-tap set-up holds no results or ideal client, and its "none" is not sure: asked once more.
-  const old = rnOneOn() && was?.v !== 2;
+  const old = rnOneOn(s0, nowMs) && was?.v !== 2;
   const stale = !was || old || !(nowMs - Date.parse(was.at) < CACHE_MS);
   if ((o.again && canCheck) || (stale && !((retryAt.get(me.id) ?? 0) > nowMs)))
     await check(me, !!o.again && canCheck, nowMs);
   const s = await loadState();
   const rec = s.rnlink?.[me.id];
-  const one = rnOneOn();
+  const one = rnOneOn(s, nowMs);
   const who = one ? { who: me.id } : {};
   if (!rec || (one && rec.v !== 2 && !rec.found)) return { on: true, status: "later", canCheck: false, ...who };
   const linked = !!rec.imported;
@@ -306,7 +316,7 @@ async function importNow(
   const ids: string[] = [];
   const cos = new Set<string>();
   let added = 0;
-  const graph = rnOneOn() && m.found.length ? T.graph(seed, s) : null;
+  const graph = rnOneOn(s, nowMs) && m.found.length ? T.graph(seed, s) : null;
   const foundAt = (companyId: string, row: { start: string | null; end: string | null }) => {
     if (!graph) return undefined;
     const at = new Map([...graph.engagements.values()].filter((e) => T.pubId(e.companyId) === companyId).map((e) => [T.pubId(e.id), e]));
@@ -437,7 +447,7 @@ export async function rnUse(token: string | null, origin?: string, nowMs = Date.
   if (!me) return null;
   const rec = s0.rnlink?.[me.id];
   const no: UseResult = { ok: false, ids: [], notes: [], clients: 0, rate: null, badge: null, icp: { industries: [], employees: [], revenue: [], motion: [] }, fn: null, line: false };
-  if (!rnOneOn() || !rec?.found || !rec.data) return no;
+  if (!rnOneOn(s0, nowMs) || !rec?.found || !rec.data) return no;
   const m = await mine(me, s0);
   const r = planReview(rec.data, m.seats, m.have, nowMonth(nowMs));
   const done = await rnImport(
@@ -478,7 +488,7 @@ export async function rnResults(token: string | null, origin?: string, nowMs = D
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   const rec = me ? s.rnlink?.[me.id] : undefined;
-  if (!me || !rnOneOn() || !rec?.one || !rec.data) return 0;
+  if (!me || !rnOneOn(s, nowMs) || !rec?.one || !rec.data) return 0;
   const { soonFor } = await import("../soon");
   const E = await import("../evidence/store");
   if (soonFor("evidence", me.email) || !E.evidenceOpen(s, me.id, nowMs)) return rec.one.results;
@@ -487,7 +497,7 @@ export async function rnResults(token: string | null, origin?: string, nowMs = D
   let n = 0;
   for (const e of rec.data.engagements) {
     if (!e.results?.length || !e.company) continue;
-    const seat = seats.find((x) => !used.has(x.id) && coFold(x.company) === coFold(e.company!) && monthsOverlap(x, e, nowMonth(nowMs)));
+    const seat = seats.find((x) => !x.claimed && !used.has(x.id) && coFold(x.company) === coFold(e.company!) && monthsOverlap(x, e, nowMonth(nowMs)));
     if (!seat) continue;
     used.add(seat.id);
     try {
@@ -511,7 +521,7 @@ export async function rnResults(token: string | null, origin?: string, nowMs = D
 export async function rnCardBadge(token: string | null, on: boolean): Promise<boolean> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
-  if (!me || !rnOneOn()) return false;
+  if (!me || !rnOneOn(s)) return false;
   return T.mutate((d) => {
     const rr = d.rnlink?.[me.id];
     if (!rr?.imported || (on && !badgeOf(rr.kept?.badge, rr.kept?.score))) return false;
