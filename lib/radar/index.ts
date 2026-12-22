@@ -644,6 +644,7 @@ export async function crystalPublicIds(token: string | null, nowMs = Date.now())
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const m = memberByToken(seed, token, s);
   if (!m) return new Set();
+  await warmCrystal(seed, s, m, nowMs).catch(() => undefined);
   return new Set([...crystalCompanyIds(seed, s, m, nowMs)].map((id) => T.pubId(id)));
 }
 

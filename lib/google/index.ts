@@ -1010,6 +1010,8 @@ export async function networkView(token: string | null, nowMs = Date.now()): Pro
     w = (await who(token)) ?? w;
   }
   const n = netOf(w.s, w.m.id);
+  // At the moment the list is read (who() warmed at its own): a pass is kept per minute.
+  if (n) await warmCrystal(w.seed, w.s, w.m, nowMs).catch(() => undefined);
   const all = companiesOf(w.seed, w.s, n, nowMs, w.m);
   const companies = all.map(({ internal: _i, ...c }) => c); // eslint-disable-line @typescript-eslint/no-unused-vars
   const srcs = [n?.cal, n?.con, n?.gm, n?.claude];
