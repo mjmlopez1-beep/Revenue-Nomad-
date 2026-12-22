@@ -229,6 +229,7 @@ import { deriveRec } from "./viewWire";
 import { keepsakesOn, ownShelf, seeKeepsakes, type KeepsakesState, type RepRec } from "./keepsakes/compute";
 import { parseOperatorId, repSyncOn } from "./keepsakes/reputation";
 import { rnLinkOn } from "./rnlink/client";
+import { signInOnly } from "./rnlink/signin";
 setPipelineHook(proposalToPipeline);
 export type { Action, ActionResult, View } from "./tableTypes";
 
@@ -762,7 +763,7 @@ export interface State extends MessagingState {
   digest: { lastSentAt: string | null; sent: number; members: Record<string, string> };
   /** One-time changes already applied. starterFloor: the starter balance the floor was last applied at. */
   /** testCleanup: the one-time removal of the audit's test records ran (lib/testCleanup.ts): when, and the counts. testCleanupPart: a run that has not finished. */
-  flags: { starterFloor?: number; closeTier?: boolean; reachStage?: boolean; planOpens?: boolean; testCleanup?: CleanupMark; testCleanupPart?: CleanupPart };
+  flags: { starterFloor?: number; closeTier?: boolean; reachStage?: boolean; rnSignIn?: boolean; planOpens?: boolean; testCleanup?: CleanupMark; testCleanupPart?: CleanupPart };
   /** The Claude connector: connected apps (token hashes only) and saved searches. See lib/mcp. */
   connector?: ConnectorState;
   /** Fractional firms kept because a member holds a seat there (lib/firmRemoval.ts), for an admin to review. */
@@ -1842,6 +1843,12 @@ export async function loadState(): Promise<State> {
       for (const log of Object.values(s.pipeline ?? {})) n += migrateLeadsToReach(log);
       if (n) console.log(`Moved ${n} referral${n === 1 ? "" : "s"} from a peer, not written to yet, to Target.`);
       s.flags.reachStage = true;
+    }
+    // Revenue Nomad is asked with the sign-in email alone (lib/rnlink/signin.ts): answers the Google address may have found go, once, unless linked.
+    if (!s.flags.rnSignIn) {
+      const n = signInOnly(s.rnlink);
+      if (n) console.log(`Dropped ${n} Revenue Nomad answer${n === 1 ? "" : "s"} no member had linked: asked again with the sign-in email.`);
+      s.flags.rnSignIn = true;
     }
     // Open data on paid plans: companies the trial, Pro or Close opened free under the old rules move to State.planOpens, once.
     {
