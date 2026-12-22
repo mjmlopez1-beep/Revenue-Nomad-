@@ -220,6 +220,7 @@ import { CONFIRM_CLAWBACK_DAYS, CONFIRM_SYSTEM_SAY, CONTACT_SEEN_SAY, PROVE_LIMI
 import { displayCompanyName } from "./companyDisplayName";
 import { isTestConversation, madeUpMembers } from "./testRecords";
 import { cleanupLine, cleanupOff, cleanupTargets, noCounts, planCleanup, planEmpty, type CleanupMark, type CleanupPart } from "./testCleanupCore";
+import { outOfRoom } from "./keptDir";
 import { heavyLoad, useStateHolds, useStateVersion } from "./readShare";
 import { sameBytes } from "./viewBytes";
 import { deriveRec } from "./viewWire";
@@ -2422,6 +2423,8 @@ function persist(): void {
         await timed("state.snapshot", () => snapshot(DATA_DIR, () => pieces.join("")));
       } catch (e) {
         dirReady = false;
+        // A full disk drops what a restart would reuse, never a save (lib/keptDir.ts).
+        if (outOfRoom(e, DATA_DIR)) continue;
         if (Date.now() - persistFailedAt > 60_000) {
           persistFailedAt = Date.now();
           console.error(`state: a write to the disk failed (${errCode(e)}); trying again`);
@@ -2601,14 +2604,22 @@ function flushAtExit(): void {
     }
     if (!jobs.length && !behind) return;
     const tmp = STATE_PATH + ".exit.tmp";
-    const fd = openSync(tmp, "w");
+    const write = () => {
+      const fd = openSync(tmp, "w");
+      try {
+        writeFileSync(fd, JSON.stringify(draft), "utf8");
+        fsyncSync(fd);
+      } finally {
+        closeSync(fd);
+      }
+      renameSync(tmp, STATE_PATH);
+    };
     try {
-      writeFileSync(fd, JSON.stringify(draft), "utf8");
-      fsyncSync(fd);
-    } finally {
-      closeSync(fd);
+      write();
+    } catch (e) {
+      if (!outOfRoom(e, DATA_DIR)) throw e;
+      write();
     }
-    renameSync(tmp, STATE_PATH);
     persisted = committed;
     console.log(`state: ${count(jobs.length + behind)} saved at exit`);
   } catch (e) {

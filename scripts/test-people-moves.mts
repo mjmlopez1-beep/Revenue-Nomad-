@@ -218,7 +218,6 @@ const teamRead = (companyId: string, names: string[], at: string) => ({
 });
 let s = await t.loadState();
 const sd = await t.loadSeed();
-// (Each switch is read at start-up in a running app; the signal list is kept per state and window, so this one reads its own window.)
 check("no people-move signal", !sig.detectSignals(sd, s, NOW - 31 * DAY, NOW).some((x) => x.kind === "people-move"));
 eq("no worked-with way", waysState.graphWaysIn(sd, s, "m1", NOW), []);
 
@@ -226,6 +225,9 @@ eq("no worked-with way", waysState.graphWaysIn(sd, s, "m1", NOW), []);
 
 out("\n7. With RN_PEOPLE_MOVES on: the signal, for that member alone, and the warm path");
 on("RN_PEOPLE_MOVES");
+// A running app reads each switch at start-up, and works its signals out once for these records and this hour, every window from
+// that one pass (lib/radar/signals.ts). It was worked out above with the switch off; a fact written now is new records: a pass of its own.
+await T.mutate((d) => void (d.values["c_quill.about"] = { value: "Analytics for clinics.", by: "m2", at: iso(NOW - 1000), status: "live" } as never));
 s = await t.loadState();
 const wws = fromState.workedWithOf(sd, s, "m1", NOW);
 check("Rita worked with Dana at Quillfeather (her seat), from the team page before", wws.some((w) => w.name === "Dana Kestrel" && w.companyId === "c_quill" && w.overlap === true), wws);

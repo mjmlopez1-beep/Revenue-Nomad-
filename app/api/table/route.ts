@@ -358,12 +358,14 @@ function keptView(key: string, enc: Enc | null, member: string | undefined, ifNo
   const now = Date.now();
   if (!k || !enc || k.enc !== enc || now - k.at > VIEW_KEEP_MS || Math.floor(now / 86_400_000) !== Math.floor(k.startedAt / 86_400_000)) return null;
   // No member (an admin: they review and moderate, so they always see the state as it is): only a current view.
-  const may = k.version === viewVersion() || (member && tableHolds(member, k.ver)) ? { ok: true, stale: false, refresh: false } : member ? mayServe(member, k.ver, k.startedAt, lastWrite(member), now) : null;
+  // Nothing this member's table reads changed since it was built: it is the table of the version now, and says so.
+  const current = k.version === viewVersion() || (!!member && tableHolds(member, k.ver));
+  const may = current ? { ok: true, stale: false, refresh: false } : member ? mayServe(member, k.ver, k.startedAt, lastWrite(member), now) : null;
   if (!may) return null;
   if (!may.ok) return null;
   if (may.refresh) refresh();
   const timing = { "server-timing": serverTiming(null, performance.now() - asked, may.stale ? "kept-stale" : "kept") };
-  if (ifNoneMatch === k.etag) return notModified(k.etag, k.version, timing);
+  if (ifNoneMatch === k.etag) return notModified(k.etag, current ? viewVersion() : k.version, timing);
   return new NextResponse(k.bytes, { headers: { ...VIEW_HEADERS, "content-encoding": enc, "x-view-version": k.version, etag: k.etag, ...timing } });
 }
 

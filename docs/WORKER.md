@@ -52,15 +52,18 @@ The web process is the only process that writes `intel.json`.
 ## Turning it on (Railway)
 
 1. Set `RN_WORKER=1` on the service. Leave the start command empty so the Dockerfile's command runs.
-2. Give the service at least 2 GB of memory: the web heap is 1 GB and the worker's is 768 MB
-   (`RN_WORKER_NODE_OPTIONS`).
+2. Give the service at least 2 GB of memory: the web heap is 1 GB unless `NODE_OPTIONS` says otherwise, and the
+   worker's is at most 2 GB (`RN_WORKER_NODE_OPTIONS`). `scripts/start.mjs` also adds `--max-semi-space-size=64` to the web
+   process's `NODE_OPTIONS`, keeping what is there. `RN_NODE_TUNE=off` adds nothing and caps the worker at 768 MB as before.
 3. Optional: `RN_TIERS=1`, `RN_SPEND_BUDGET_USD`, `RN_SPEND_BASE_USD`, `RN_FIRECRAWL_USD_PER_CREDIT`.
 
 To turn it off, remove `RN_WORKER` and redeploy. Calls left in `worker-outbox/` are sent the next time the worker
 runs.
 
 With the read models on (`RN_VIEWS`, `lib/views/README.md`) the worker also works out members' Crystal Ball answers. It
-then holds the whole table in memory: set `RN_WORKER_NODE_OPTIONS=--max-old-space-size=2048`, and give the service the
-memory for it.
+then holds the whole table in memory (1.6 GB at 24,000 companies): give the service the memory for it.
+
+Both starts keep their compiled code in `kept/code` in the data folder, 30 MB at most (`RN_CODE_CACHE=off`: none). With less than
+120 MB free on the volume everything in `kept/` is removed (`lib/keptDir.ts`).
 
 Tests: `scripts/test-worker.mts`.

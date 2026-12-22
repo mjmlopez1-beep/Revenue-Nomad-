@@ -12,7 +12,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import http from "node:http";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
-import { cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { cpus, loadavg } from "node:os";
 import path from "node:path";
 import * as zlib from "node:zlib";
@@ -51,8 +51,8 @@ for (const [n, mode] of MODES.entries()) {
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(RN_|STRIPE_|GOOGLE_|CLAY_|RESEND_|ANTHROPIC_|NODE_OPTIONS|DATABASE_URL)/.test(k)) env[k] = v;
   Object.assign(env, W.env(BASE), {
-    RN_DATA_DIR: dataDir, NODE_ENV: "production", PORT: String(port), HOSTNAME: "127.0.0.1", RN_WORKER: "1", RN_WORKER_PORT: String(port + 1), RN_WORKER_NODE_OPTIONS: "--max-old-space-size=2048",
-    RN_SERVER_CMD: "node node_modules/next/dist/bin/next start -H 127.0.0.1", NODE_OPTIONS: `--max-old-space-size=3072 --max-semi-space-size=64 ${process.env.BENCH_NODE ?? ""}`, RN_SLOW_SECTION_MS: "300", RN_LEADERS: "off", RN_ABOUT: "off", RN_WARM_LOG: "1",
+    RN_DATA_DIR: dataDir, NODE_ENV: "production", PORT: String(port), HOSTNAME: "127.0.0.1", RN_WORKER: "1", RN_WORKER_PORT: String(port + 1),
+    RN_SERVER_CMD: "node node_modules/next/dist/bin/next start -H 127.0.0.1", NODE_OPTIONS: `--max-old-space-size=3072 ${process.env.BENCH_NODE ?? ""}`, RN_SLOW_SECTION_MS: "300", RN_LEADERS: "off", RN_ABOUT: "off", RN_WARM_LOG: "1",
   });
   let admin: pg.Client | null = null;
   const db = `rn_restart_${process.pid}_${mode}`;
@@ -135,6 +135,8 @@ for (const [n, mode] of MODES.entries()) {
     for (const m of W.ACTIVE.slice(0, 5)) await get("/api/table?radar=1&range=30d", m, 1);
     await fetch(`${BASE}/api/table`, { method: "POST", headers: { cookie: `rn_table=${W.WRITER.token}`, "content-type": "application/json", origin: BASE, "x-forwarded-for": "10.79.1.1" }, body: JSON.stringify({ action: { type: "seen" } }) }).catch(() => {});
     await sleep(Number(opt("--settle", "20000")));
+    const size = (d: string): number => (existsSync(d) ? readdirSync(d, { recursive: true, withFileTypes: true }).reduce((n, f) => n + (f.isFile() ? statSync(path.join(f.parentPath, f.name)).size : 0), 0) : 0) / 1024 / 1024;
+    console.log(`   kept for the next start: ${size(path.join(dataDir, "kept")).toFixed(1)} MB, of it compiled code ${size(path.join(dataDir, "kept", "code")).toFixed(1)} MB (${/^kept passes: .*$/m.exec(log)?.[0] ?? "no passes yet"})`);
     if (args.includes("--log")) console.log(log.split("\n").filter((l) => /warm|slow|ready|kept|Ready/i.test(l)).slice(0, 40).map((l) => `   | ${l.slice(0, 220)}`).join("\n"));
     const gone = new Promise((r) => p.once("exit", r));
     process.kill(p.pid!, "SIGTERM");

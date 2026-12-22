@@ -24,6 +24,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import * as zlib from "node:zlib";
+import { PASSES_MAX_MB, RESERVE_MB, keptDir, outOfRoom, roomFor, tidyKept } from "../keptDir";
 import { codeKey, switches } from "../codeKey";
 import { inWorker } from "../worker/role";
 import { breathe } from "../stateCopy";
@@ -35,7 +36,7 @@ import { DETECT_FORMAT, HOUR_MS, PASS_OWN_PARTS, passesKept, putPasses, useResto
 
 /** Up by one when the file's own shape changes. */
 const FORMAT = `1.${DETECT_FORMAT}`;
-const FILE = () => path.join(DATA_DIR, "kept", "passes.bin");
+const FILE = () => path.join(keptDir(DATA_DIR), "passes.bin");
 const on = () => process.env.RN_KEEP_PASSES !== "off";
 const sha = (x: string) => createHash("sha256").update(x).digest("hex");
 const sealKey = () => (process.env.RN_INTEL_SEED_KEY ? createHash("sha256").update(`merlin kept passes\u0000${process.env.RN_INTEL_SEED_KEY}`).digest() : null);
@@ -134,6 +135,7 @@ let own: { [k: string]: unknown } | null = null;
 /** What a person had taken away: a change to any of these takes the file with it, at the next look, whether or not a new one can be written. */
 const TAKEN_AWAY = [...PASS_OWN_PARTS, "closures", "forgets", "leadersRemoved", "names"] as const;
 let warmedAt = 0;
+let saidSize = false;
 let busy = false;
 const partsOf = (s: State): Map<string, unknown> => new Map(Object.entries(s).filter(([k]) => recordsKey.reads(k, PASS_OWN_PARTS)));
 const sameParts = (a: Map<string, unknown>, b: Map<string, unknown>) => a.size === b.size && [...a].every(([k, v]) => b.get(k) === v);
@@ -154,11 +156,26 @@ export async function savePasses(seed: Seed, s: State, nowMs = Date.now()): Prom
   }
   const sealed = seal(await squeeze(Buffer.concat(parts)));
   const file = FILE();
+  // The old file and the new one are both there for a moment. No room, or too large: none is kept (lib/keptDir.ts).
+  if (!(await roomFor(DATA_DIR, sealed.length, PASSES_MAX_MB))) {
+    await dropPasses();
+    if (!saidSize) console.log(`kept passes: ${(sealed.length / 1024 / 1024).toFixed(1)} MB not kept (at most ${PASSES_MAX_MB} MB, with ${RESERVE_MB} MB left free)`);
+    saidSize = true;
+    return false;
+  }
   await fs.mkdir(path.dirname(file), { recursive: true });
   const tmp = `${file}.tmp`;
-  await fs.writeFile(tmp, sealed, { mode: 0o600 });
-  await fs.rename(tmp, file);
+  try {
+    await fs.writeFile(tmp, sealed, { mode: 0o600 });
+    await fs.rename(tmp, file);
+  } catch (e) {
+    await fs.rm(tmp, { force: true }).catch(() => undefined);
+    outOfRoom(e, DATA_DIR);
+    throw e;
+  }
   saved = { hour, parts: partsOf(s) };
+  if (!saidSize) console.log(`kept passes: ${(sealed.length / 1024 / 1024).toFixed(1)} MB`);
+  saidSize = true;
   return true;
 }
 export const dropPasses = async (): Promise<void> => {
@@ -179,6 +196,8 @@ export async function keepPasses(quiet: () => boolean, nowMs = Date.now()): Prom
   if (busy || !on()) return;
   busy = true;
   try {
+    // The volume short of room: nothing here stays on it, and nothing new is made.
+    if (await tidyKept(DATA_DIR)) saved = null;
     const [seed, s] = await Promise.all([loadSeed(), loadState()]);
     // A connections file, a network, an account or a name was taken away: what was made from the old one leaves the disk at once.
     const mine = Object.fromEntries(TAKEN_AWAY.map((k) => [k, (s as unknown as Record<string, unknown>)[k]]));

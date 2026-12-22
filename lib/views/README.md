@@ -95,7 +95,9 @@ worker, answers age out in 25 minutes and the live path takes over. Nothing here
   with a key made from the seed's: they hold no plan, lock or permission, and are used only for the very same records, seed, switches
   and pass code. They hold what members' own files showed, so the file goes when one of those changes. The stored answers of
   the read models are kept too when the server's code is the same (`lib/codeKey.ts`). Tables and their compressed blocks are
-  not: they are cut to a plan. `RN_KEEP_PASSES=off`, `RN_CODE_CACHE=off` and `RN_WARM_TABLE=off` turn each off.
+  not: they are cut to a plan. `kept/` never costs a save or a backup its place (`lib/keptDir.ts`): 30 MB at most
+  for the passes and 30 MB for the compiled code, nothing written unless 120 MB stay free, and all of it removed when they do not
+  or when a save finds the disk full. `RN_KEEP_PASSES=off`, `RN_CODE_CACHE=off` and `RN_WARM_TABLE=off` turn each off.
 
 ## The log
 

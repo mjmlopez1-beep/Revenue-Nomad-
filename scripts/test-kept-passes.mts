@@ -64,6 +64,57 @@ if (step) {
     await keep();
     out.again = existsSync(file);
   }
+  if (step === "room") {
+    const K = await import("../lib/keptDir");
+    const { promises: fsp } = await import("node:fs");
+    const dir = process.env.RN_DATA_DIR!;
+    const MB = 1024 * 1024;
+    const has = () => existsSync(path.join(dir, "kept", "passes.bin"));
+    const saveNow = async () => F.savePasses(seed, await T.loadState());
+    const write = (v: string) => T.tableInternals.mutate((d) => void (d.seen = { ...d.seen, [process.env.KEPT_MEMBER!]: v }), { durable: true });
+    // The first save: a load's own repairs, then the passes kept.
+    await write(new Date(now - 5000).toISOString());
+    await R.warmDays(seed, await T.loadState(), null, now);
+    out.kept = (await saveNow()) && has();
+    // Less than the reserve left after it: not written, and the one there goes.
+    K.useFreeBytes(() => K.RESERVE_MB * MB + 10);
+    out.noRoom = (await saveNow()) === false && !has();
+    K.useFreeBytes(() => 400 * MB);
+    out.back = (await saveNow()) && has();
+    // The volume fills up with other things: the next look removes everything kept.
+    K.useFreeBytes(() => 50 * MB);
+    await F.keepPasses(() => false);
+    out.tidied = !existsSync(K.keptDir(dir));
+    K.useFreeBytes(() => 400 * MB);
+    out.tooLarge = (await K.roomFor(dir, K.PASSES_MAX_MB * MB + 1, K.PASSES_MAX_MB)) === false;
+    // The disk is full as the state is written: what is kept goes, the save goes through and nobody hears of it.
+    const full = Object.assign(new Error("no space left on device"), { code: "ENOSPC" });
+    out.again = (await saveNow()) && has();
+    const open = fsp.open;
+    let refused = 0;
+    fsp.open = (async (p: string, ...rest: unknown[]) => {
+      if (String(p).endsWith("intel.json.tmp") && has()) throw (refused++, full);
+      return (open as (...a: unknown[]) => unknown)(p, ...rest);
+    }) as never;
+    const at = new Date(now - 1000).toISOString();
+    out.saved = await write(at).then(() => true, () => false);
+    fsp.open = open;
+    out.refused = refused;
+    out.onDisk = JSON.parse(readFileSync(path.join(dir, "intel.json"), "utf8")).seen[process.env.KEPT_MEMBER!] === at;
+    out.dropped = !existsSync(K.keptDir(dir));
+    // The same for the day's backup.
+    const B = await import("../lib/backup");
+    await saveNow();
+    rmSync(path.join(dir, "backups"), { recursive: true, force: true });
+    const writeFile = fsp.writeFile;
+    fsp.writeFile = (async (p: string, ...rest: unknown[]) => {
+      if (String(p).includes("before-") && has()) throw full;
+      return (writeFile as (...a: unknown[]) => unknown)(p, ...rest);
+    }) as never;
+    out.backup = await B.snapshotBefore(dir, "check", "{}").then(() => true, () => false);
+    fsp.writeFile = writeFile;
+    out.backupDropped = !has();
+  }
   if (process.env.KEPT_SAVE === "1") {
     // A change that reaches the disk, as any server makes: the repairs a load makes are in the file from then on.
     await T.tableInternals.mutate((d) => void (d.seen = { ...d.seen, [process.env.KEPT_MEMBER!]: new Date().toISOString() }), { durable: true });
@@ -183,6 +234,30 @@ check("RN_KEEP_PASSES=off reads nothing", start("start", { RN_KEEP_PASSES: "off"
   const r = start("own");
   check("a connections file deleted while running: the kept file leaves the disk at once, busy or not", r.before === true && r.gone === true, r);
   check("and is made again from the records as they are", r.again === true, r);
+}
+{
+  const r = start("room");
+  check("no room for the kept file: it is not written, and the old one goes", r.kept === true && r.noRoom === true && r.back === true && r.tooLarge === true, r);
+  check("the volume fills up: everything kept is removed", r.tidied === true, r);
+  check("a full disk as the state is saved: what is kept goes, and the save is on the disk", r.again === true && r.refused === 1 && r.saved === true && r.onDisk === true && r.dropped === true, r);
+  check("a full disk as a backup is written: the same", r.backup === true && r.backupDropped === true, r);
+}
+{
+  // The start command (scripts/start.mjs): what is set wins, the rest is added, and an off switch.
+  const app = path.join(kits, "app.mjs");
+  writeFileSync(app, `console.log("APP " + JSON.stringify([process.env.RN_ROLE, process.env.NODE_OPTIONS, process.env.NODE_COMPILE_CACHE || ""])); setTimeout(() => {}, process.env.RN_ROLE === "web" ? 1500 : 60000);`);
+  const run = (env: Record<string, string>) => {
+    const { NODE_OPTIONS: _n, NODE_COMPILE_CACHE: _c, RN_WORKER_NODE_OPTIONS: _w, ...rest } = process.env;
+    const r = spawnSync(process.execPath, ["scripts/start.mjs"], { env: { ...rest, RN_SERVER_CMD: `${process.execPath} ${app}`, RN_DATA_DIR: dir, ...env }, encoding: "utf8", timeout: 20_000 });
+    return Object.fromEntries([...(r.stdout ?? "").matchAll(/^APP (.*)$/gm)].map((m) => ((x) => [x[0], x.slice(1)])(JSON.parse(m[1])))) as Record<string, string[]>;
+  };
+  const a = run({ NODE_OPTIONS: "--max-old-space-size=3000" });
+  check("the web process keeps its own NODE_OPTIONS, with the semi-space added; the worker has 2048 MB", a.web?.[0] === "--max-old-space-size=3000 --max-semi-space-size=64" && a.worker?.[0] === "--max-old-space-size=2048", a);
+  check("both keep their compiled code in kept/code", a.web?.[1] === path.join(dir, "kept", "code") && a.worker?.[1] === a.web?.[1], a);
+  const b = run({ NODE_OPTIONS: "--max_semi_space_size=32", RN_WORKER_NODE_OPTIONS: "--max-old-space-size=900", RN_CODE_CACHE: "off" });
+  check("what is set already wins", b.web?.[0] === "--max_semi_space_size=32" && b.worker?.[0] === "--max-old-space-size=900" && !b.web?.[1], b);
+  const c = run({ NODE_OPTIONS: "--max-old-space-size=3000", RN_NODE_TUNE: "off" });
+  check("RN_NODE_TUNE=off adds nothing", c.web?.[0] === "--max-old-space-size=3000" && c.worker?.[0] === "--max-old-space-size=768", c);
 }
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

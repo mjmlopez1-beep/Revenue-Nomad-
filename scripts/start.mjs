@@ -20,13 +20,14 @@
  * deploy's drain) before it exits.
  *
  *   RN_WORKER_PORT          the worker's port (default 3101)
- *   RN_WORKER_NODE_OPTIONS  the worker's NODE_OPTIONS (default --max-old-space-size=768)
+ *   RN_WORKER_NODE_OPTIONS  the worker's NODE_OPTIONS (default --max-old-space-size=2048)
+ *   RN_NODE_TUNE            "off": NODE_OPTIONS as set, nothing added, and the worker's cap 768 MB as before (tuned below)
  *   RN_CODE_CACHE           "off": no cache of compiled code on the volume (codeCache below)
  *   RN_SERVER_CMD           the command for each process (default "node server.js"; tests: "node node_modules/next/dist/bin/next start")
  */
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync, statfsSync } from "node:fs";
 import path from "node:path";
 
 const env = process.env;
@@ -36,16 +37,29 @@ const secret = env.RN_WORKER_SECRET && env.RN_WORKER_SECRET.length >= 16 ? env.R
 const [cmd, ...args] = (env.RN_SERVER_CMD || "node server.js").split(/\s+/).filter(Boolean);
 const shared = { RN_WORKER: "1", RN_WORKER_SECRET: secret, RN_WORKER_PORT: workerPort, RN_WEB_PORT: webPort, RN_WORKER_URL: `http://127.0.0.1:${workerPort}`, RN_WEB_URL: `http://127.0.0.1:${webPort}` };
 
+const say = (line) => console.log(`start: ${line}`);
+
 /**
  * Node's own cache of compiled code (NODE_COMPILE_CACHE), kept on the volume: a start reads its modules compiled instead of
  * compiling them while members wait (about 1 s of the first page, 2026-12-22). Node checks each entry against the code it
- * is for. Every build adds its own, so a folder past CODE_CACHE_MB starts over. RN_CODE_CACHE=off: none.
+ * is for, and each build adds its own: past CODE_CACHE_MB in all the folder starts over. The volume is small and the state and its
+ * backups come first (lib/keptDir.ts): with less than RESERVE_MB free, everything in `kept/` goes and none is made. RN_CODE_CACHE=off: none.
  */
-const CODE_CACHE_MB = 150;
+const CODE_CACHE_MB = 30;
+const RESERVE_MB = 120;
 function codeCache() {
-  if (env.NODE_COMPILE_CACHE || env.RN_CODE_CACHE === "off" || !env.RN_DATA_DIR) return {};
-  const dir = path.join(env.RN_DATA_DIR, "kept", "code");
+  const data = env.RN_DATA_DIR;
+  if (!data) return {};
+  const kept = path.join(data, "kept");
+  const dir = path.join(kept, "code");
   try {
+    const free = statfsSync(data);
+    if ((free.bavail * free.bsize) / 1024 / 1024 < RESERVE_MB) {
+      if (existsSync(kept)) say("the volume is short of room: what a restart would reuse is removed");
+      rmSync(kept, { recursive: true, force: true });
+      return {};
+    }
+    if (env.NODE_COMPILE_CACHE || env.RN_CODE_CACHE === "off") return {};
     let bytes = 0;
     if (existsSync(dir)) for (const f of readdirSync(dir, { recursive: true, withFileTypes: true })) if (f.isFile()) bytes += statSync(path.join(f.parentPath ?? f.path, f.name)).size;
     if (bytes > CODE_CACHE_MB * 1024 * 1024) rmSync(dir, { recursive: true, force: true });
@@ -55,6 +69,14 @@ function codeCache() {
     return {};
   }
 }
+/**
+ * NODE_OPTIONS as they are set, with what the app needs added when they do not say it: a larger space for new objects
+ * (about a quarter less of the web process's time goes to the collector) and the worker's own heap cap. What is already
+ * there always wins. RN_NODE_TUNE=off: nothing is added.
+ */
+const tuned = (options, flags) => (env.RN_NODE_TUNE === "off" ? options : [options, ...flags.filter((f) => !options.replaceAll("_", "-").includes(f.split("=")[0]))].filter(Boolean).join(" "));
+const webOptions = tuned(env.NODE_OPTIONS || "", ["--max-semi-space-size=64"]);
+const workerOptions = env.RN_WORKER_NODE_OPTIONS || (env.RN_NODE_TUNE === "off" ? "--max-old-space-size=768" : "--max-old-space-size=2048");
 Object.assign(shared, codeCache());
 
 let stopping = false;
@@ -62,9 +84,7 @@ let worker = null;
 let workerWait = 1000;
 let workerTimer = null;
 
-const say = (line) => console.log(`start: ${line}`);
-
-const web = spawn(cmd, args, { stdio: "inherit", env: { ...env, ...shared, RN_ROLE: "web", PORT: webPort } });
+const web = spawn(cmd, args, { stdio: "inherit", env: { ...env, ...shared, RN_ROLE: "web", PORT: webPort, NODE_OPTIONS: webOptions } });
 
 function startWorker() {
   if (stopping) return;
@@ -77,7 +97,7 @@ function startWorker() {
       RN_ROLE: "worker",
       PORT: workerPort,
       HOSTNAME: "127.0.0.1",
-      NODE_OPTIONS: env.RN_WORKER_NODE_OPTIONS || "--max-old-space-size=768",
+      NODE_OPTIONS: workerOptions,
     },
   });
   worker.on("exit", (code, signal) => {
