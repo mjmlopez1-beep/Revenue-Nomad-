@@ -267,8 +267,8 @@ async function inBrowser() {
       const p2 = await ctx2.newPage();
       p2.setDefaultTimeout(30_000);
       await p2.goto(`${BASE}/?c=${calHome.entries.find((e) => e.name === ASKED)!.company}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
-      await p2.locator(".cv-acts [data-next-step]", { hasText: "Ask Dana" }).waitFor();
-      await p2.locator(".cv-acts [data-next-step]").click();
+      await p2.locator(".cop-top [data-co-go]", { hasText: "Ask Dana" }).waitFor();
+      await p2.locator(".cop-top [data-co-go]").click();
       await p2.locator(".wp-ask").getByRole("button", { name: "Copy note" }).click();
       check("the ask sheet: Mark as sent can be tapped", await p2.locator(".toast-btn", { hasText: "Mark as sent" }).click({ trial: true, timeout: 8000 }).then(() => true, () => false));
       await ctx2.close();

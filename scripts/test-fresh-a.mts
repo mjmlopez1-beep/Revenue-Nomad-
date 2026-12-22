@@ -192,7 +192,7 @@ const fnFrom = (file: string, name: string) => {
     eq("the tile names both counts, each for what it is", TM.idealTileWords(2445, 78), "2,445 companies match most of your ideal client, from the facts on file. 78 fit every part.");
     eq("one, and none", [TM.idealTileWords(1, 1), TM.idealTileWords(3, 0), TM.idealTileWords(3, null)], ["1 company matches most of your ideal client, from the facts on file. 1 fits every part.", "3 companies match most of your ideal client, from the facts on file. None fits every part.", "3 companies match most of your ideal client, from the facts on file."]);
     const tmSrc = read("app/post/ui3/targetsModel.ts");
-    check("the strict count is the one function set-up, Home and Find count fit with (icpFitCount, fitsIcp)", /fit: icpFitCount\(infos as CoInfo\[\], me\.icp\)/.test(tmSrc) && /idealTileWords\(ideal\.length, counts\?\.fit \?\? null\)/.test(tg) && !/Fits your ideal client/.test(tg));
+    check("the strict count is the one function set-up, Home and Find count fit with (icpFitCount, fitsIcp)", /fit: icpFitCount\(l\.all\.filter\([^\n]*\), me\.icp\)/.test(tmSrc) && /idealTileWords\(ideal\.length, counts\?\.fit \?\? null\)/.test(tg) && !/Fits your ideal client/.test(tg));
   }
   // fix3 #10: the past client's main button said "Reconnect"; the summary tiles' "Write to Dana" and "Connect your network" were text.
   {
