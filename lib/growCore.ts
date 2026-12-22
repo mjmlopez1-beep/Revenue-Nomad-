@@ -359,9 +359,12 @@ export function favorWords(o: FavorIn) {
   const when = clients ? `when one of them ${needs}` : `when one of ${first}'s clients ${needs}`;
   const subject = `${first} wants to be able to send you work`;
   const head = `${first} added you as a referral partner`;
-  // `ask` alone where who they are shows beside it (the email's chain, lib/growMail.ts); the lead says both.
-  const ask = clients ? `${first} works with ${clients} and wants to be able to send you work ${when}.` : `${first} wants to be able to send you work ${when}.`;
-  const lead = `${title ? `${who} is ${an(title)} ${title}.` : `${who} is a fractional leader on Merlin.`} ${ask}`;
+  // The lead the member reads before they send. The email says the same in three short parts (lib/growMail.ts inviteEmail):
+  // who they work with over the button, the ask under it, and who they are beside their name.
+  const is = title ? `${who} is ${an(title)} ${title}.` : `${who} is a fractional leader on Merlin.`;
+  const works = clients ? `${first} works with ${clients}.` : null;
+  const ask = `${first} wants to be able to send you work ${when}.`;
+  const lead = `${is} ${clients ? `${first} works with ${clients} and wants to be able to send you work ${when}.` : ask}`;
   const reason = !o.reason ? null : o.reason.k === "seat" ? `You both held seats at companies like ${o.reason.co}.` : o.reason.k === "client" ? `You both work with ${o.reason.ind} companies.` : `${first} works with ${o.reason.clients}.`;
   const foot = `Your invite is open for ${INVITE_OPEN_DAYS} days. You both get ${o.bonus} credits when you add your first fact.`;
   // The story, in the invitee's terms: fractionals on Merlin go in warm through each other instead of cold pitching.
@@ -372,7 +375,7 @@ export function favorWords(o: FavorIn) {
   const note = [hi, `I added you as a referral partner on Merlin. ${iWork} to be able to send you work ${o.reason?.k === "type" || clients ? `when one of them ${needs}` : `when one of my clients ${needs}`}.`, mine, `Join with my link and finish set-up, and we both get ${o.bonus} credits. The link is open for ${INVITE_OPEN_DAYS} days.`]
     .filter(Boolean)
     .join(" ");
-  return { subject, head, lead, ask, reason, story, foot, note, from: `${who} via Merlin` };
+  return { subject, head, lead, is, works, ask, reason, story, foot, note, from: `${who} via Merlin` };
 }
 
 /** The reminder on day REMIND_DAY: the same favor, shorter. */

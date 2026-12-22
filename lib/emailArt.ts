@@ -194,7 +194,7 @@ ${dark("[data-ogsb] ")}
 .cb-outer{padding:0!important}
 .cb-h1{font-size:24px!important;line-height:30px!important}
 .cb-pad{padding:14px!important}
-.cb-sheet-pad{padding:24px 16px!important}
+.cb-sheet-pad{padding:20px 16px 24px!important}
 .cb-sheet{border-radius:0!important;border-left:0!important;border-right:0!important}
 .cb-bar{border-radius:0!important}
 .cb-wide{display:none!important}
@@ -396,20 +396,22 @@ export interface ChainNode {
 /**
  * How a warm path runs, left to right: You, the person who can open the door, the decision maker. Two or three nodes
  * on the bone tint with a gold line between them. It says nothing on its own: every email that has it says the same in
- * words. Tables only, so it holds in Outlook and with images blocked.
+ * words. Tables only, so it holds in Outlook and with images blocked. `caption`: one line under it, in the same card
+ * (why these two would connect), so the eye goes headline, picture, button.
  */
-export function mailChain(nodes: ChainNode[], style = "margin:4px 0 20px"): string {
+export function mailChain(nodes: ChainNode[], style = "margin:0 0 16px", caption?: string | null): string {
   const list = nodes.slice(0, 3);
   if (list.length < 2) return "";
   const w = list.length === 3 ? 28 : 40;
   const join = list.length === 3 ? 8 : 20;
-  const face = (n: ChainNode) => (n.mark ? badge(n.mark, { size: 44, bg: MAIL.ember, ink: MAIL.pine, round: true, cls: "cb-av" }) : n.company ? mailTile(n.name) : mailAvatar(n.name, 44, n.you));
+  const face = (n: ChainNode) => (n.mark ? badge(n.mark, { size: 40, bg: MAIL.ember, ink: MAIL.pine, round: true, cls: "cb-av" }) : n.company ? mailTile(n.name, { size: 40 }) : mailAvatar(n.name, 40, n.you));
   const line = `<td width="${join}%" valign="middle" style="width:${join}%"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="cb-link" style="border-top:2px solid ${MAIL.ember};font-size:0;line-height:0">&nbsp;</td></tr></table></td>`;
   const top = list.map((n) => `<td width="${w}%" align="center" valign="middle" style="width:${w}%">${face(n)}</td>`).join(line);
   const under = list
-    .map((n) => `<td align="center" valign="top" style="padding-top:8px;font-family:${F}"><span class="cb-ink" style="font-size:14px;line-height:18px;font-weight:700;color:${MAIL.ink}">${escHtml(oneLine(n.name))}</span>${n.line ? `<br><span class="cb-muted" style="font-size:12px;line-height:16px;color:${MAIL.muted}">${escHtml(oneLine(n.line))}</span>` : ""}</td>`)
+    .map((n) => `<td align="center" valign="top" style="padding-top:6px;font-family:${F}"><span class="cb-ink" style="font-size:13px;line-height:18px;font-weight:700;color:${MAIL.ink}">${escHtml(oneLine(n.name))}</span>${n.line ? `<br><span class="cb-muted" style="font-size:12px;line-height:16px;color:${MAIL.muted}">${escHtml(oneLine(n.line))}</span>` : ""}</td>`)
     .join(`<td style="font-size:0;line-height:0">&nbsp;</td>`);
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="${style}"><tr><td class="cb-callout" bgcolor="${MAIL.page}" style="padding:16px 8px;border-radius:12px;background-color:${MAIL.page}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${top}</tr><tr>${under}</tr></table></td></tr></table>`;
+  const cap = caption ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:10px 0 0"><tr><td align="center" class="cb-ink cb-line" style="padding:10px 8px 0;border-top:1px solid ${MAIL.line};font-family:${F};font-size:14px;line-height:20px;font-weight:600;color:${MAIL.ink}">${escHtml(oneLine(caption))}</td></tr></table>` : "";
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="${style}"><tr><td class="cb-callout" bgcolor="${MAIL.page}" style="padding:12px 8px;border-radius:12px;background-color:${MAIL.page}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${top}</tr><tr>${under}</tr></table>${cap}</td></tr></table>`;
 }
 /** A code to type (6 digits): large, spaced, figures lined up. */
 export const mailCode = (code: string, style = "margin:0 0 24px") =>

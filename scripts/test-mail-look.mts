@@ -2,10 +2,12 @@
  * The look of every email Merlin sends (scripts/mail-gallery.mts, made-up people and companies). For each: it stays
  * under Gmail's cut, has one lime button, a text part that says the same, a preview line that adds to the subject, no
  * banned words, its way to stop where it was, words that read in light and dark, nothing that needs a picture, and
- * tables only. Sends nothing.
+ * tables only. For someone who isn't a member yet, the button is on a phone's first screen. Sends nothing.
  *   npx tsx scripts/test-mail-look.mts
  */
+import { execSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -168,6 +170,40 @@ const asImg = { headers: { "sec-fetch-dest": "image" } };
 check("no logo: an email's picture gets nothing (its letters show), the app's still gets the blank one", noLogoFor(new Request("https://x.example/api/logo/a?mail=1", asImg), true).status === 204 && noLogoFor(new Request("https://x.example/api/logo/a", asImg), true).status === 200);
 const chain = art.mailChain([{ name: "You", you: true }, { name: "Dana Whit", line: "Fractional CMO" }, { name: "Rhea Stone", line: "CEO" }]);
 check("the chain reads You, the person, the decision maker, and draws nothing with one", plain(chain) === "You DW RS You Dana Whit Fractional CMO Rhea Stone CEO" && art.mailChain([{ name: "You", you: true }]) === "", plain(chain));
+
+/* ---- on a phone: someone who isn't a member yet sees the button without scrolling (390 by 700) ---- */
+const { connectEmail } = await import("../lib/growMail.ts");
+const longNote = `Hi Sam,\n\n${"I keep meeting companies that need finance help and I would like to send them your way. ".repeat(6).trim()}\n\nDana`;
+const first: [string, string][] = [
+  ...["invite", "invite-bare", "remind", "connect", "claim", "refer"].map((k): [string, string] => [k, by(k).html]),
+  ["connect, a long note", connectEmail({ inviter: "Dana Whit", note: longNote, reason: null, link: "https://merlin.example.com/i/x", stopUrl: "https://merlin.example.com/s" }).html],
+];
+const req = createRequire(import.meta.url);
+const pw = (() => {
+  try {
+    return req("playwright");
+  } catch {
+    try {
+      return req(path.join(execSync("npm root -g", { encoding: "utf8" }).trim(), "playwright"));
+    } catch {
+      return null;
+    }
+  }
+})();
+if (!pw) {
+  console.log("SKIP the first screen: Playwright isn't installed here (npm i -g playwright).");
+  check("the first screen is measured in CI", !process.env.CI);
+} else {
+  const br = await pw.chromium.launch();
+  const page = await br.newPage({ viewport: { width: 390, height: 700 } });
+  await page.route(/^https:/, (r: { abort: () => Promise<void> }) => r.abort());
+  for (const [k, html] of first) {
+    await page.setContent(html);
+    const at = await page.evaluate(() => ({ end: Math.round(document.querySelector(".cb-cta")!.getBoundingClientRect().bottom), wide: document.documentElement.scrollWidth }));
+    check(`${k}: the button is on a phone's first screen (390 by 700), and nothing scrolls sideways`, at.end <= 700 && at.wide <= 390, at);
+  }
+  await br.close();
+}
 
 rmSync(dir, { recursive: true, force: true });
 console.log(`${passed} passed, ${failed} failed (${all.length} emails)`);
