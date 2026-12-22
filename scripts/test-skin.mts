@@ -115,7 +115,7 @@ async function main() {
   const rootSrc = read("app/Root.tsx");
   check("Root draws the brand's landing page (SkinLanding) for every visitor; the old Landing is gone", /const Land = SkinLanding;/.test(rootSrc) && !/landing\/Landing"/.test(rootSrc) && (() => { try { read("app/landing/Landing.tsx"); return false; } catch { return true; } })());
   // Phase 2: the server draws the landing page for a visitor (lib/rootStart.ts), so its words are in the HTML.
-  check("the server places the landing page itself for a visitor (ServerLanding), Root gives it its props, the same node before and after the view", /landing=\{start === "landing" \? <ServerLanding plans=\{\{ closeHidden: closeHiddenOn\(\), soon: soonList\(\) \}\} \/> : undefined\}/.test(read("app/page.tsx")) && /landing=\{start === "landing" \? <ServerLanding plans=\{\{ closeHidden: closeHiddenOn\(\), soon: soonList\(\) \}\} \/> : undefined\}/.test(read("app/beta/page.tsx")) && /<LandingCtx\.Provider value=\{\{ view: view \?\? null, onSignedIn: joined/.test(rootSrc));
+  check("the server places the landing page itself for a visitor (ServerLanding), Root gives it its props, the same node before and after the view", /landing=\{start === "landing" \? <ServerLanding plans=\{\{ closeHidden: closeHiddenOn\(\), soon: soonList\(\) \}\}(?: invite=\{invite\})? \/> : undefined\}/.test(read("app/page.tsx")) && /landing=\{start === "landing" \? <ServerLanding plans=\{\{ closeHidden: closeHiddenOn\(\), soon: soonList\(\) \}\} \/> : undefined\}/.test(read("app/beta/page.tsx")) && /<LandingCtx\.Provider value=\{\{ view: view \?\? null, onSignedIn: joined/.test(rootSrc));
   {
     const RS = await import("../lib/rootStart");
     const ck = (m: Record<string, string>) => (n: string) => m[n];

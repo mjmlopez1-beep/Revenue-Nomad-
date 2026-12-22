@@ -978,6 +978,9 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
    * left it. The address goes back to what it was.
    */
   const [resumeSetup, setResumeSetup] = useState(false);
+  useEffect(() => {
+    if (resumeSetup) resumed.current = true;
+  }, [resumeSetup]);
   const resumeRead = useRef(false);
   useEffect(() => {
     if (resumeRead.current || !view?.me) return;
@@ -990,7 +993,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
       if (u.searchParams.get("setup") !== "1") return;
       u.searchParams.delete("setup");
       window.history.replaceState(window.history.state, "", u.pathname + (u.search ? u.search : "") + u.hash);
-      if (view.me.setupLater) (resumed.current = true), setResumeSetup(true);
+      if (view.me.setupLater) setResumeSetup(true);
     } catch {}
   }, [view]);
   const onSkip = useCallback(() => {
