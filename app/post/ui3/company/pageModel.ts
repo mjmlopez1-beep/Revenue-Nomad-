@@ -162,6 +162,8 @@ export interface PeopleIn {
   routes: readonly RouteView[];
   /** The record's way in: its person comes first among those who can introduce them. */
   way: Pick<DayWay, "nodes" | "route">;
+  /** Who the open or won deal is with, once something went out. */
+  with?: { name?: string | null; role?: string | null } | null;
   hidden: boolean;
 }
 /** Everyone, once each: a name on two of the page's lists is one row with both reasons. */
@@ -188,6 +190,10 @@ export function peopleRows(x: PeopleIn): PageRow[] {
   };
   if (x.decides) put(personOf(x.decides));
   for (const p of x.all) if (p !== x.decides && p.leader && !(p.name && by.has(nameKey(p.name)))) put(personOf(p));
+
+  // Who the deal is with, when the record has nobody by that name: named on the top card, so never "nobody" here.
+  const w = x.with;
+  if (w?.name && !by.has(nameKey(w.name)) && !x.all.some((p) => p.name && nameKey(p.name) === nameKey(w.name!))) put({ key: `d:${nameKey(w.name)}`, kind: "via", name: w.name, label: w.name, why: [w.role, "your contact on this deal"].filter(Boolean).map((v, k) => (k ? v : cap(v as string))).join(", "), x: null, seat: null, route: null });
 
   // Who can introduce them: the route's first person, when someone stands in between.
   const via = x.routes.filter((r) => r.between > 0 && r.nodes[1] && !r.nodes[1].locked && !r.nodes[1].company);
@@ -279,6 +285,7 @@ export function logWords(text: string, name: string | null): string {
     [/^Sent (?=by|on)/, "You wrote "],
     [/^Followed up$/, "You followed up"],
     [/^Meeting$/, "Meeting on file"],
+    [/^(You )?moved it (back )?to /i, `You moved ${co} $2to `],
     [/^Won$/, `You won ${co}`],
     [/^Marked lost$/, `You marked ${co} lost`],
     [/^Marked not now$/, `You said not now to ${co}`],

@@ -368,6 +368,8 @@
 .u3p .tg .m-co .m-name { flex-wrap: nowrap; }
 .u3p .tg .m-co .m-name span, .u3p .tg .m-co small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .u3p .tg .m-opp b, .u3p .tg .m-opp small, .u3p .tg .m-intro b, .u3p .tg .m-intro small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Why now is a sentence (lib/company/record.ts): it wraps, never cut. */
+.u3p .tg .m-opp b { white-space: normal; overflow: visible; text-wrap: pretty; }
 .u3p .tg .m-opp > div, .u3p .tg .m-intro > span { min-width: 0; }
 .u3p .tg .m-tr { min-height: 76px; padding-top: 6px; padding-bottom: 6px; }
 .u3p .tg .m-fit { width: 44px; height: 44px; font-size: var(--m-fs-14); }

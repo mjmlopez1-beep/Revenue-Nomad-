@@ -15,6 +15,7 @@
  * named, since this goes to that member alone. Kept a minute per member and served state, so a reload or a second tab
  * works it out once; any save makes a new state, and the next read is worked out again. Server side only.
  */
+import { took } from "./slow";
 import { movesFor, ledBy, warmFor, type MovesAnswer } from "./movesView";
 import { buildMove, moveFacts } from "./moves";
 import { radarView } from "./radar";
@@ -62,12 +63,18 @@ export async function homeDay(token: string | null, tz: string | null = null, no
 
 async function build(token: string, tz: string, nowMs: number, since: string | null): Promise<HomeDay | null> {
   const today = localDay(nowMs, tz);
+  // Each part's time, in the slow log and scripts/bench-day.mts: which part of the day is the heavy one.
+  let at = performance.now();
+  const lap = (part: string) => (took(`home ${part}`, at), (at = performance.now()));
   // The pipeline first: it brings the member's deals up to date with what Merlin sees, and the picks read them.
   const pipe = await pipelineViewFor(token, nowMs);
   if (!pipe) return null;
+  lap("pipeline");
   const mv = await movesFor(token, { nowMs });
   if (!mv) return null;
+  lap("picks");
   const week = mv.radar.ready ? await radarView(token, null, new Date(nowMs).toISOString(), "7d") : null;
+  lap("week");
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const m = memberByToken(seed, token, s);
   if (!m) return null;
@@ -77,11 +84,13 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
   const waiting = targetsOf(pipe, tz, today);
   // The one answer a company (lib/company/record.ts): the person, why, and the button. Worked out for the ones shown and a few behind.
   const recs = await companyRecords(token, waiting.slice(0, WAYS_MAX).map((t) => t.co.id), { tz, nowMs, pipe, rows: new Map(mv.picks.map((x) => [x.wire.id, x.wire.row] as const)) });
+  lap("ways in");
   const targets = waiting.map((t) => ({ ...t, way: recs.get(t.co.id)?.wayIn ?? null }));
   const answers = askAnswers(seed, s, m.id, pipe.intros);
   // Fractionals: a target or a pick the member has no warm path into, by name.
   const open = [...waiting.slice(0, TIES_MAX).map((t) => ({ id: t.co.id, target: true })), ...mv.picks.map((x) => ({ id: x.wire.id, target: false }))];
   const warm = await warmFor(token, open.map((x) => x.id), nowMs);
+  lap("warm");
   // The thread given back before the last part: who shows in the directory is worked out once for everyone when it changed.
   await handBack();
   const network = await homeNetwork(token, {
@@ -91,7 +100,8 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
     tz,
     nowMs,
   });
-  return {
+  lap("network");
+  const day: HomeDay = {
     day: today,
     ready: mv.radar.ready,
     picks: picksOf(mv, pipe, nowMs),
@@ -103,6 +113,8 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
     network,
     away: awayOf(pipe, mv.radar.days, since, nowMs),
   };
+  lap("lists");
+  return day;
 }
 
 /** What changed since the member's last visit, two weeks or more ago: replies, meetings and companies Crystal Ball brought. */

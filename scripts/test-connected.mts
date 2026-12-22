@@ -17,6 +17,7 @@
  *   12  at 390, Back closes what was opened last and keeps the page and its scroll
  *   13  a failed pipeline read is said
  *   and one browser with two members, one after the other: nothing of the first shows for the second, both ways round
+ *   (Home, the company page and Community, left open and opened after: scripts/test-joined.mts, 8)
  *
  * Every company, person and token is made up (scripts/homeLoopWorld.mts).
  */
@@ -261,7 +262,7 @@ async function twoMembers(br: import("playwright").Browser, BASE: string) {
   check("a page of Jordan's while Casey is signed in: its read and its write are refused, and Casey's deals are as they were", rd.status === 409 && wr.status === 409 && !(await rd.text()).includes("entries") && JSON.stringify((await pipe(who.CAL)).entries.map((e) => [e.id, e.stage])) === before, [rd.status, wr.status]);
   check("...their own page is answered", (await realFetch(`${BASE}/api/table?pipeline=1`, { headers: as(who.CAL.tok, { "x-rn-tab": who.CAL.id }) })).ok);
 
-  const PAGES = ["/", "/?p=pipeline", "/?p=table", "/?p=warm", "/?p=messages", "/?p=people", "/?p=radar", "/?p=settings", `/?c=${noted}`, "/?p=peers", "/?p=pods", "/?v=hiring"];
+  const PAGES = ["/", "/?p=pipeline", "/?p=table", "/?p=warm", "/?p=messages", "/?p=people", "/?p=radar", "/?p=settings"];
   for (const [a, b] of [[who.LONG, who.CAL], [who.CAL, who.LONG]] as const) {
     const ctx = await br.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: "UTC" });
     await ctx.route((u) => !u.href.startsWith(BASE) && !u.href.startsWith("data:") && !u.href.startsWith("blob:"), (r) => r.abort());
@@ -281,29 +282,12 @@ async function twoMembers(br: import("playwright").Browser, BASE: string) {
     await tab.locator("[data-deal]").first().waitFor({ timeout: 30_000 });
     await tab.evaluate((s) => void ((window as unknown as { __held: string }).__held = s), a.secret);
 
-    // Two more tabs left open: Home, and the company with their note on it and another typed and not saved.
-    const home = await ctx.newPage();
-    await home.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
-    await home.locator("[data-day-head]").waitFor({ timeout: 30_000 });
-    const comp = await ctx.newPage();
-    await comp.goto(`${BASE}/?c=${noted}`, { waitUntil: "domcontentloaded" });
-    await comp.locator("[data-co-notes] textarea, #co-notes textarea").first().fill(`${a.secret} typed`);
-    for (const t of [home, comp]) await t.evaluate((s) => void ((window as unknown as { __held: string }).__held = s), a.secret);
-    const hers = await words(comp);
-
     // The other member signs in, in a second tab. Nobody signed out.
     await sign(b);
     const two = await ctx.newPage();
     await two.goto(`${BASE}/?p=pipeline`, { waitUntil: "domcontentloaded" });
     check(`${a.me} then ${b.me}: ${b.me} sees their own Pipeline, every deal`, (await mine(two, b)) && (await two.locator("[data-deal]").first().waitFor({ timeout: 30_000 }).then(() => true, () => false)) && (await two.locator("[data-deal]").count()) === (await pipe(b)).entries.filter((e) => P0.isOpen(e.stage)).length, await two.locator("[data-deal]").count());
     check(`...the tab ${a.me} left open is ${b.me}'s now, with nothing kept in its memory`, (await mine(tab, b)) && (await tab.evaluate(() => (window as unknown as { __held?: string }).__held ?? null)) === null && !(await words(tab)).includes(a.secret), tab.url());
-    check(`${a.me}'s company page showed ${a.me} their own note`, hers.includes(`${a.secret} note`));
-    for (const [k, t] of [["Home", home], ["the company page", comp]] as const) {
-      const gone = (await mine(t, b)) && (await t.evaluate(() => (window as unknown as { __held?: string }).__held ?? null)) === null;
-      const typed = await t.evaluate(() => [...document.querySelectorAll("textarea, input")].map((e) => (e as HTMLInputElement).value).join(" "));
-      check(`...${k} left open is ${b.me}'s now: no note, no draft, nothing typed`, gone && !(await words(t)).includes(a.secret) && !typed.includes(a.secret), [t.url(), typed.slice(0, 80)]);
-      await t.close();
-    }
     const seen: string[] = [];
     for (const u of PAGES) {
       await two.goto(`${BASE}${u}`, { waitUntil: "domcontentloaded" });
@@ -518,7 +502,7 @@ async function inBrowser() {
       const late = await at("Alder Systems");
       if (ph) await pg.locator(".pl-ph-stages button", { hasText: "Sent" }).click();
       await pg.locator(`[data-deal="${late.id}"]`).click();
-      await pg.getByRole("button", { name: "Draft a follow-up" }).click();
+      await pg.locator(".pl3-side, .pl2-drawer").getByRole("button", { name: "Follow up", exact: true }).first().click();
       const body = await pg.locator("#fu-body").inputValue();
       await footer("the follow-up");
       check("a deal 18 days late opens a short, polite draft", body.length > 60 && !/Nothing new/.test(await pg.locator(".mn-sheet").innerText()), body);

@@ -72,6 +72,12 @@ async function rules() {
     const n = (r: ReturnType<typeof R>, won: string | null = "2026-12-10", fn: string | null = "Sales") => M.newOpenings([r], won, fn).length;
     check("a client's new opening: posted after the win, in the member's function, with a real posting day", n(R("2026-12-18", "Sales")) === 1 && !n(R("2026-12-01", "Sales")) && !n(R("2026-12-18", "Finance")) && !n(R("2026-12-18", "Sales", "seen")) && !n(R(null, "Sales")) && !n(R("2026-12-18", "Sales"), null) && !n(R("2026-12-18", "Sales"), "2026-12-10", null));
   }
+  {
+    const none = { all: [], decides: null, seats: [], routes: [], way: { nodes: [], route: null }, hidden: false };
+    const rows = M.peopleRows({ ...none, with: { name: "Rhea Stone", role: "CEO" } } as never);
+    check("whoever the deal is with is on the list, so the page never says nobody is", rows.length === 1 && rows[0].label === "Rhea Stone" && rows[0].why === "CEO, your contact on this deal" && !M.peopleRows(none as never).length, rows);
+    check("history names the company, never a bare it", M.logWords("You moved it to Won", "Quarry Analytics") === "You moved Quarry Analytics to Won" && M.logWords("Moved it to Meeting", "Acme") === "You moved Acme to Meeting", [M.logWords("You moved it to Won", "Quarry Analytics"), M.logWords("Moved it to Meeting", "Acme")]);
+  }
   check("the way over a live deal is who it went to, never an intro nobody took", M.chainOf({ nodes: [way.nodes[0], way.nodes[1], { label: "Who decides", sub: null, role: "decides" }] }, st("proposal"), { name: "Mina Chomade", role: "CEO" } as never).map((n) => n.label).join() === "You,Mina Chomade");
 
   console.log("\nWhere an old tab or anchor lands");
@@ -248,6 +254,8 @@ async function pages() {
         return { cut, tops, under, high };
       });
       check(`${who} at ${w}: no face covers a name, the way in stands in one line, one button height`, !faces.cut.length && new Set(faces.tops).size <= 1 && faces.under && faces.high.length <= 1, faces);
+      const icons = await p.evaluate(() => [...document.querySelectorAll(".cop svg")].filter((e) => e.getClientRects().length && e.getBoundingClientRect().height > 48).length);
+      check(`${who} at ${w}: every icon has a size`, icons === 0, icons);
       const taps = await p.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-co-page] button, [data-co-page] a, .cop button, .cop a")].filter((b) => b.getClientRects().length && !b.closest(".sr-only")).filter((b) => {
         b.scrollIntoView({ block: "center" });
         const r = b.getBoundingClientRect();

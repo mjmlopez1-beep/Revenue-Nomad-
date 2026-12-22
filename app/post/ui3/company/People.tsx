@@ -7,6 +7,7 @@
  * a fractional's line opens their seat in full (claim it, confirm it, add who held it).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { PipelineRec } from "@/lib/pipeline";
 import type { CompanyRecord } from "@/lib/company/record";
 import type { RouteView } from "@/lib/paths/types";
 import type { CoInfo } from "../../model";
@@ -29,7 +30,7 @@ import { PEOPLE_SHOWN, firstOf, peopleHead, peopleRows, sectionId, type PageRow 
 
 const first = (n: string) => n.trim().split(/\s+/)[0] || n;
 
-export function PeopleCard({ i, name, record, routes, all, seats, fn, focus, onAsk, onLocked }: {
+export function PeopleCard({ i, name, record, routes, all, seats, fn, focus, deal, onAsk, onLocked }: {
   i: CoInfo;
   name: string | null;
   record: CompanyRecord | null;
@@ -40,6 +41,8 @@ export function PeopleCard({ i, name, record, routes, all, seats, fn, focus, onA
   fn: string | null;
   /** A seat or a person the page was opened at: their row shows whatever its place. */
   focus: string | null;
+  /** The member's deal there: whoever it is with is on the list too. */
+  deal: PipelineRec | null;
   onAsk: (route: string) => void;
   onLocked: () => void;
 }) {
@@ -50,7 +53,7 @@ export function PeopleCard({ i, name, record, routes, all, seats, fn, focus, onA
   const hidden = !!i.c.hidden;
   const hireFn = useMemo(() => hireFnOf(i, fn), [i, fn]);
   const hm = useMemo(() => hiringManager(all, hireFn, shown(i.c.cells.employees), !!hireFn && openRolesOf(i).some((r) => r.fn === hireFn)), [all, hireFn, i]);
-  const rows = useMemo(() => peopleRows({ all, decides: hm.person, seats, routes, way: record?.wayIn ?? { nodes: [], route: null }, hidden }), [all, hm.person, seats, routes, record, hidden]);
+  const rows = useMemo(() => peopleRows({ all, decides: hm.person, seats, routes, way: record?.wayIn ?? { nodes: [], route: null }, with: deal && deal.stage !== "reach" ? deal.to : null, hidden }), [all, hm.person, seats, routes, record, deal, hidden]);
   const ways = useMemo(() => new Map(seatWays(seats).map((w) => [w.s.id, w])), [seats]);
   const atFocus = focus ? rows.findIndex((r) => r.x?.p?.id === focus || r.seat?.id === focus) : -1;
   const list = open ? rows : firstOf(rows, PEOPLE_SHOWN, atFocus);

@@ -278,9 +278,10 @@ function OnePage({ i, crystal, focus }: { i: CoInfo; crystal: boolean; focus: st
           )}
           <div className="cop-two level">
             <WhyNow i={i} record={record} radar={radar} roles={roles} fn={fn} onLocked={onLocked} />
-            <IdealClient i={i} fit={fit} name={name} like={like} />
+            {/* Won: the top card says they are a client, and whether they fit is settled. */}
+            {record?.status.key === "won" ? null : <IdealClient i={i} fit={fit} name={name} like={like} />}
           </div>
-          <PeopleCard i={i} name={name} record={record} routes={routes} all={all} seats={seats} fn={fn} focus={focus} onAsk={(route) => setNote({ route })} onLocked={onLocked} />
+          <PeopleCard i={i} name={name} record={record} routes={routes} all={all} seats={seats} fn={fn} focus={focus} deal={deal} onAsk={(route) => setNote({ route })} onLocked={onLocked} />
           <div className="cop-two">
             <Facts i={i} name={name} fn={fn} />
             <NotesCard i={i} name={name} deal={deal} items={items} today={today} />

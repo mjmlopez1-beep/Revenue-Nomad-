@@ -24,6 +24,7 @@
 .u3p .cop-h1 { font-size: var(--m-fs-28); line-height: 1.2; font-weight: 700; letter-spacing: -0.015em; text-wrap: balance; }
 .u3p .cop-h2 { font-size: var(--m-fs-20); line-height: 1.25; font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; overflow-wrap: anywhere; }
 .u3p .cop-sub { color: var(--m-muted); font-size: var(--m-fs-14); line-height: 1.45; }
+.u3p .cop-link svg { width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; }
 .u3p .cop-link { border: 0; padding: 6px 0; background: none; font: inherit; font-size: var(--m-fs-14); font-weight: 600; color: var(--m-ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .u3p .cop-all { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; border: 0; padding: 0; background: none; font: inherit; font-size: var(--m-fs-14); font-weight: 600; color: var(--m-ink); cursor: pointer; }
 .u3p .cop-all svg { width: 16px; height: 16px; }
@@ -35,6 +36,7 @@
 .u3p .cop-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 /* Why now and the ideal client stand level; the facts and the notes keep their own heights. */
 .u3p .cop-two.level { align-items: stretch; }
+.u3p .cop-two:empty { display: none; }
 .u3p .cop-two > :only-child { grid-column: 1 / -1; }
 
 /* the top card */

@@ -12,7 +12,7 @@
  *   1  a new member, from set-up to the first note     5  earn a credit, spend a credit
  *   2  a morning in month three                        6  Free
  *   3  one company across every page                   7  back after 30 days
- *   4  a reply, to won
+ *   4  a reply, to won                                 8  two members, one browser: nothing held on Home, the company page or Community
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -363,6 +363,7 @@ async function walk(br: any, BASE: string, w: number) {
       }
       const page = await text(p);
       check(T("won: the page says client, never target or prospect"), !/In your targets|Add to targets|Why now/.test(page) && /is your client/.test(page), page.slice(0, 400));
+      check(T("won: they are a client, said once, and the deal's own person is on the list"), (page.match(/your client/gi) ?? []).length === 2 && /Rhea Stone/.test(await text(p, "[data-co-people]")) && !/Nobody is on file/.test(page), [page.match(/your client/gi)?.length, await text(p, "[data-co-people]")]);
       await go(p, PAGE.warm);
       await p.locator("[data-path-row]").first().waitFor().catch(() => {});
       check(T("rule 9, won: off Warm Paths"), !(await text(p)).includes("Quarry Analytics"));
@@ -467,6 +468,49 @@ async function walk(br: any, BASE: string, w: number) {
         check(T(`rule 13: ${k} not loading is said, with Try again`), said && /Try again/i.test(t), (await text(q)).slice(0, 300));
         await q.context().close();
       }
+    }
+    if (on(8, "Two members, one browser")) {
+      // Jordan's words, on their own company and their own pod-side pages; then Casey signs in, and Jordan never signed out.
+      const secret = "Jordan only zqx";
+      const co = (await pipe("LONG")).entries.find((e: any) => e.stage === "reach");
+      await api("LONG", { type: "pipeline.note", id: co.id, text: `${secret} note` });
+      const p = await open("LONG");
+      const ctx = p.context();
+      const tabs: [string, any][] = [];
+      for (const [k, u, there] of [["Home", "/", "[data-day-head]"], ["the company page", `/?c=${co.company}`, "#co-notes textarea"], ["Community", "/?p=peers", ".u3-view"], ["Pods", "/?p=pods", ".u3-view"]] as const) {
+        const t = await ctx.newPage();
+        await go(t, u);
+        await t.locator(there).first().waitFor();
+        await t.waitForTimeout(1200);
+        if (k === "the company page") {
+          check(T("Jordan's company page shows Jordan their own note"), await sees(t, "main", new RegExp(`${secret} note`)));
+          await t.locator("#co-notes textarea").first().fill(`${secret} typed`);
+        }
+        await t.evaluate((s: string) => ((globalThis as any).__held = s), secret);
+        tabs.push([k, t]);
+      }
+      await ctx.addCookies([{ name: "rn_table", value: TOK.CAL, url: BASE }]);
+      const two = await ctx.newPage();
+      await go(two, "/");
+      const casey = (t: any) => t.waitForFunction(() => getComputedStyle(document.documentElement).visibility !== "hidden" && !(globalThis as any).__held && !!document.querySelector("main"), null, { timeout: 40_000 }).then(() => true, () => false);
+      check(T("Casey's Home is Casey's"), (await casey(two)) && (await two.locator("[data-day-head]").waitFor().then(() => true, () => false)));
+      const holds = (t: any) => t.evaluate((s: string) => document.documentElement.innerHTML.includes(s) || [...document.querySelectorAll<HTMLInputElement>("textarea, input")].some((e) => e.value.includes(s)), secret) as Promise<boolean>;
+      for (const [k, t] of tabs) {
+        const left = await casey(t);
+        await t.waitForTimeout(1500);
+        check(T(`${k}, left open by Jordan, is Casey's now: no note, nothing typed, nothing in memory`), left && !(await holds(t)), t.url());
+        await t.close();
+      }
+      const bad: string[] = [];
+      for (const u of [`/?c=${co.company}`, "/?p=peers", "/?p=messages", "/?p=pods", "/?v=hiring"]) {
+        await go(two, u);
+        await two.waitForTimeout(2500);
+        if (await holds(two)) bad.push(u);
+      }
+      check(T("and every one of them opened by Casey holds nothing of Jordan's"), !bad.length, bad);
+      const kept = await two.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]));
+      check(T("nothing of Jordan's words is left in the browser"), !kept.includes(secret), kept.slice(0, 200));
+      await ctx.close();
     }
     check(T("no page error and no 5xx"), !errors.length, errors.slice(0, 6));
   } catch (e) {
