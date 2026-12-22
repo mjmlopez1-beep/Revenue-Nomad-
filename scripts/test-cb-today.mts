@@ -162,10 +162,9 @@ async function main() {
   check("Free: move 1 says it opens free, with all but rates, emails and phones", fm.moves[0].hidden && fm.moves[0].line === M.FREE_MOVE_LINE && /all but rates, emails and phones/.test(M.FREE_MOVE_LINE), fm.moves[0].line);
   check("Free: no move is named before it opens", named(fm.wire).length === 0 && fm.moves.every((m) => !m.name), named(fm.wire));
   check("Free: move 1 is described (industry, size, region; why now)", /SaaS|Fintech/.test(fm.moves[0].facts) && /51/.test(fm.moves[0].facts) && /TX/.test(fm.moves[0].facts) && fm.moves[0].why.length > 0, [fm.moves[0].facts, fm.moves[0].why]);
-  const line = HM.lockedMoveLine(fm.moves[0], 2);
-  check("a locked move's line (the trial's) has its size, region, why now and its warm paths", /51–200/.test(line) && /TX/.test(line) && /\w/.test(line) && /2 warm paths/.test(line) && named(line).length === 0, line);
-  check("that line is short (12 words or fewer before the warm paths)", line.replace(/ · \d+ warm paths?$/, "").split(/\s+/).filter((w) => /\w/.test(w)).length <= 12, line);
-  check("the warm path count reads Warm Paths' row", HM.warmPathsAt({ rows: [{ id: "x", via: "Through Casey", src: "linkedin", people: [{}, {}] }] }, "x") === 2 && HM.warmPathsAt({ rows: [{ id: "x", via: null, src: null, people: [] }] }, "x") === 0);
+  // Changed (the daily loop, owner Dec 21, 2026): Home draws Free's one pick from the day's list, described, never named.
+  const pick = (await (await import("../lib/dayList")).homeDay(FRE))!.picks[0];
+  check("Home's own pick on Free is that move: its size, region and why now, no name, opened free", pick.co.id === m1.id && pick.co.name === null && /51–200/.test(pick.facts ?? "") && /TX/.test(pick.facts ?? "") && /^This company /.test(pick.head) && pick.can === "open-free" && named(pick).length === 0, pick);
   // Other Crystal Ball companies: the ordinary unlock, never a silent no.
   const others = (await crystalPage(FRE))!.rows.filter((r) => r.id !== m1.id).map((r) => r.id);
   const [o2, o3] = others;

@@ -54,6 +54,7 @@ import { PassButton } from "../PeerSheets";
 import { CO_ACT_WORDS } from "./coActs";
 import { askedOf, dealWord, pastTarget, useDeal } from "./dealState";
 import { NextStepSheet, stepWords } from "./NextStep";
+import { reasonFor } from "./reasonFor";
 import { useRecord } from "./recordStore";
 import { memberToday, nextOf } from "../pipeline/model";
 import { rowGives } from "./personModel";
@@ -537,6 +538,9 @@ export function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, fla
         : i.c.friendly.fractional
         ? { ic: "loop", cls: "forest", b: `Hired ${plural(i.c.friendly.fractional, "fractional")} before`, s: i.c.friendly.functions.slice(0, 2).join(", ") || null }
         : { ic: "eye", cls: "", b: "No signal yet", s: "Merlin is watching" };
+  // The one why now (lib/company/record.ts), wherever there is a signal in the member's function: the words of Home and the company page.
+  const why = useMemo(() => ((r.role && r.hire) || pred ? reasonFor(i, radar ?? null, c.me, memberToday(), i.c.hidden ? (i.c.shownName ?? null) : i.c.name) : null), [i, radar, c.me, !!pred, r.role, r.hire]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (why) (sig.b = why.line), (sig.s = why.signal);
   // Opportunity evidence (lib/opportunity.ts) on every company that could be a client: never the member's own.
   // A company Merlin says to skip reads "Skip for now" in place of the marks.
   const opp = useMemo(() => (!r.own ? oppOfRow(r, radar, c.me) : null), [r, radar, c.me]);
@@ -730,7 +734,7 @@ export function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, fla
           label={`More for ${name}`}
           title={name}
           items={[
-            { icon: "send", label: stepWords(record, deal) ?? "Draft a note", sub: i.c.hidden ? "Open the company first" : live ? dealWord(deal) : "In your voice, sent only by you", disabled: !!i.c.hidden, onClick: () => setSheet("draft") },
+            { icon: "send", label: stepWords(record, deal) ?? "Write a note", sub: i.c.hidden ? "Open the company first" : live ? dealWord(deal) : "In your voice, sent only by you", disabled: !!i.c.hidden, onClick: () => setSheet("draft") },
             { icon: "team" as const, label: "Refer it to a fractional", sub: "Not your fit?", onClick: () => setSheet("refer") },
             { icon: "building", label: "Open company", sub: i.c.hidden ? "Locked company" : "Fit, need, who you know", onClick: open },
             { icon: "eye", label: i.c.following ? "Watching" : "Watch", sub: i.c.following ? "Stop watching it" : "Tell me when it moves", onClick: () => void acts.follow(i.c.id, !i.c.following) },

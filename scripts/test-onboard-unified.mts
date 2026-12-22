@@ -41,26 +41,26 @@ const drafted = at({ setupLater: true, draft: { at: "2026-12-21" } as never });
 check("Not now after answering some: 1 of 11 done, next is step 2", drafted.of === 11 && drafted.done === 1 && drafted.next?.key === "work" && drafted.next.n === 2);
 check("set-up's steps keep their numbers on Home (1, 2, 3), and Day 1 starts at 5", fresh.steps.map((s) => s.n).join(",") === "1,2,3,4,5,6,7,8,9,10,11" && fresh.steps[4].key === "network");
 
-// Every way through: each step done in turn moves the next one along by one, and the total never changes.
+// Every way through, to the target: each step done in turn moves the next one along by one, and the total never changes.
+// Changed (owner's experience audit, Dec 21, 2026): from a target on, the next step is writing to that company (10, 11), then the email it can unlock (9).
 const walk: { me: Partial<JourneyMe>; key: JourneyKey | null }[] = [
   { me: { started: { note: false, network: false, slack: "email" } as never }, key: "network" },
   { me: { started: { note: false, network: true, slack: "slack" } as never }, key: "invite" },
   { me: { started: { note: false, network: true, slack: "slack", invite: true } as never }, key: "explore" },
   { me: { started: { note: false, network: true, slack: "slack", invite: true, explored: true } as never }, key: "pipeline" },
-  { me: { started: { note: false, network: true, slack: "slack", invite: true, explored: true, pipeline: true } as never }, key: "unlock" },
-  { me: { contactsUnlocked: 1, started: { note: false, network: true, slack: "slack", invite: true, explored: true, pipeline: true } as never }, key: "draft" },
-  { me: { contactsUnlocked: 1, started: { note: false, network: true, slack: "slack", invite: true, explored: true, pipeline: true, drafted: true } as never }, key: "sent" },
+  { me: { started: { note: false, network: true, slack: "slack", invite: true, explored: true, pipeline: true } as never }, key: "draft" },
+  { me: { started: { note: false, network: true, slack: "slack", invite: true, explored: true, pipeline: true, drafted: true } as never }, key: "sent" },
+  { me: { started: { note: false, network: true, slack: "slack", invite: true, explored: true, pipeline: true, drafted: true, sent: true } as never }, key: "unlock" },
   { me: { contactsUnlocked: 1, started: { note: false, network: true, slack: "slack", invite: true, explored: true, pipeline: true, drafted: true, sent: true } as never }, key: null },
 ];
-let prev = 4;
+const numbers = [5, 6, 7, 8, 10, 11, 9, 12];
 let steady = true;
-for (const w of walk) {
+for (const [k, w] of walk.entries()) {
   const j = at(w.me);
   const n = j.next?.n ?? 12;
-  if (j.of !== 11 || j.next?.key !== (w.key ?? undefined) || n !== prev + 1) steady = false;
-  prev = n;
+  if (j.of !== 11 || j.next?.key !== (w.key ?? undefined) || n !== numbers[k]) steady = false;
 }
-check("each step done moves the next on by one, from 4 to the end, always of 11", steady);
+check("each step done moves the next on, to the target by one and then to the company's own steps, always of 11", steady);
 check("Get them by email counts step 4 as done, like Slack", at({ started: { note: false, network: false, slack: "email" } as never }).done === 4);
 
 const auto = src("app/onboard/AutoSetup.tsx");
@@ -103,24 +103,25 @@ check("the network ask shows exactly once while it is next, and never otherwise"
 const pNet = homePlan({ next: "network", picks: 3 });
 check("with picks, the network ask sits on a pick and the path card turns into a plain list", pNet.netOnPick && pNet.pathMode === "list" && pNet.lime === "pick-net");
 check("no picks during set-up or before step 4 is behind the member", !homePlan({ next: "start", picks: 3 }).picksOn && !homePlan({ next: "slack", picks: 3 }).picksOn);
-check("the four numbers show from the pipeline step on, never before", !homePlan({ next: "explore", picks: 3 }).funnel && homePlan({ next: "pipeline", picks: 3 }).funnel && homePlan({ next: null, picks: 0 }).funnel);
+// Changed (the daily loop, owner Dec 21, 2026): the loop takes the page from the pipeline step on (it took the four numbers' place).
+check("the daily loop leads from the pipeline step on, never before", homePlan({ next: "explore", picks: 3 }).early && !homePlan({ next: "pipeline", picks: 3 }).early && !homePlan({ next: null, picks: 0 }).early && /<HomeLoop since=/.test(src("app/post/ui3/Home.tsx")));
 check(
-  "while early, Your map, Warm Paths, Your first move and Today's moves wait behind one list",
-  homePlan({ next: "network", picks: 3 }).shut.map((x) => x.what).join(",") === "Your map,Warm Paths,Your first move,Today's moves",
+  "while early, Your map and the loop's parts wait behind one list",
+  homePlan({ next: "network", picks: 3 }).shut.map((x) => x.what).join(",") === "Your map,Who to target today,Your targets,Your pipeline",
 );
 const picksSrc = src("app/post/ui3/Picks.tsx");
 check("the picks hold one lime, Connect your network, and only on the ask", count(picksSrc, "m-btn-primary") === 1 && /askAt === p\.id/.test(picksSrc) && /Connect your network/.test(picksSrc));
-check("Your map opens on the first screen once the network step is done, and leaves the waiting list", !homePlan({ next: "network", picks: 3 }).mapOn && homePlan({ next: "invite", picks: 3 }).mapOn && homePlan({ next: "invite", picks: 3 }).shut.map((x) => x.what).join(",") === "Warm Paths,Your first move,Today's moves");
+check("Your map opens on the first screen once the network step is done, and leaves the waiting list", !homePlan({ next: "network", picks: 3 }).mapOn && homePlan({ next: "invite", picks: 3 }).mapOn && homePlan({ next: "invite", picks: 3 }).shut.map((x) => x.what).join(",") === "Who to target today,Your targets,Your pipeline");
 const jr = src("app/post/ui3/Journey.tsx");
 check("the path card's next step is lime only in step mode, and list mode holds no buttons", /now && lime \? "m-btn-primary"/.test(jr) && /!lime && !s\.done/.test(jr));
 const home = src("app/post/ui3/Home.tsx");
-const early = home.slice(home.indexOf("if (plan.early)"), home.indexOf("return (", home.indexOf("if (plan.early)") + 40));
+const early = home.slice(home.indexOf("function EarlyHome"), home.indexOf("function LoopHome"));
 check(
   "Home's first screen draws the picks, the path in the plan's mode, Your map only once the network step is done, the waiting list, and none of the old cards",
-  /<Picks /.test(early) && /mode=\{plan\.pathMode\}/.test(early) && /data-home-shut/.test(early) && /\{plan\.mapOn \? <GrowTile \/> : null\}/.test(early) && !/<FirstMove|h-cols|<TrialStarted|<FreeToday|<Day1Warm/.test(early),
+  /<Picks /.test(early) && /mode=\{plan\.pathMode\}/.test(early) && /data-home-shut/.test(early) && /\{plan\.mapOn \? <GrowTile \/> : null\}/.test(early) && !/<FirstMove|<HomeLoop|<TrialStarted|<FreeToday|<Day1Warm/.test(early),
 );
-check("Your market's button is never a second lime on Home", /<MarketCard f=\{funnel\} failed=\{market\.failed\} lime=\{false\}/.test(home));
-check("the picks come from Today's moves in the first three's order, never padded", /scored\.filter\(\(x\) => !x\.opp\.skip/.test(home) && /\.slice\(0, freePlan \? 1 : 3\)/.test(home));
+check("the path and the cards under the loop never hold its lime", /\.lt-summary \.dl-under :is\(\.m-btn-primary, \.btn-pine, \.btn-volt\)/.test(src("app/post/ui3/homeLoop.css")));
+check("the picks come from Today's moves in the server's order, never one to skip, never padded", /return open\s*\.filter/.test(home) && /scored\.filter\(\(x\) => !x\.opp\.skip\)/.test(src("app/post/ui3/marketData.ts")) && !/oppRank/.test(src("app/post/ui3/marketData.ts")) && /\.slice\(0, freePlan \? 1 : 3\)/.test(home));
 
 /* ---------- the four numbers ---------- */
 console.log("\nThe four numbers nest");
@@ -148,7 +149,7 @@ check("Moves today is today's one list as given (owner retest, Dec 21, 2026: nev
 check("no ideal client: no matches, so nothing below them", funnelOf(null, cos, moveIds).target.length === 0 && funnelOf(null, cos, moveIds).likely.length === 0);
 check("the why chips count only likely companies", f.why.hiredFn <= f.likely.length && f.why.signal === f.active.length);
 check("B1's headline and the network payoff read the same target count", funnelHead(f).includes(f.target.length.toLocaleString("en-US")) && networkPayoff(f.target.length).includes(f.target.length.toLocaleString("en-US")));
-check("Home's other counts moved into the drill-down once the four numbers show", /plan\.funnel \? \[false, false, false\]/.test(home) && /tiles\.some\(Boolean\) \? <div className="findx"/.test(home) && /Your ways in/.test(src("app/post/ui3/Market.tsx")));
+check("Home's other counts live in Your market's drill-down", /Your ways in/.test(src("app/post/ui3/Market.tsx")) && !/findx/.test(home));
 
 /* ---------- Connect Slack ---------- */
 console.log("\nConnect Slack, step 4");
@@ -206,7 +207,7 @@ async function byEmail() {
     const prof = (await t.loadState()).profiles?.mem_ana as Record<string, unknown> | undefined;
     check("and the email was off before, so it is on now", prof?.radarEmail !== "off", prof?.radarEmail);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 }
 

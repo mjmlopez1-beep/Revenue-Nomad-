@@ -174,7 +174,7 @@ import type { ClaimPilotState } from "./claimMail";
 // Your three moves today, and the voice its notes are written in: each member's own (lib/moves.ts, lib/voice.ts).
 import { SNOOZE_DAYS, emptyMoveLog, logMove, movesHidden, movesThisMonth, type MoveLog } from "./moves";
 // Your pipeline (lib/pipeline.ts): each member's own deals, moved by what Merlin sees. A move's note used opens its entry.
-import { OPEN_STAGES, askIntro, cleanTo, emptyPipeline, entryAt, isChannel, migrateLeadsToReach, openEntry, pipelineHidden, shortDay, type PipelineLog } from "./pipeline";
+import { OPEN_STAGES, askIntro, cleanTo, emptyPipeline, entryAt, isChannel, migrateLeadsToReach, openEntry, pickedToday, pipelineHidden, shortDay, type PipelineLog } from "./pipeline";
 import { VoiceProblem, cleanVoice, type VoiceProfile } from "./voice";
 // Your private notes on a company (the company page): each member's own (lib/companyNotes.ts).
 import { forgetMergeMember, mergeDupesOn, mergeDuplicateCompanies, type CompanyMergeRecord } from "./companyMerge";
@@ -8142,7 +8142,7 @@ export function onFileAt(seed: Seed, s: State, memberId: string, companyId: stri
 export async function moveState(
   token: string | null,
   nowMs = Date.now(),
-): Promise<{ hidden: Set<string>; month: number; crystal: "all" | "one" | "used" | null; free: string | null } | null> {
+): Promise<{ hidden: Set<string>; month: number; crystal: "all" | "one" | "used" | null; free: string | null; /** Today's picks already added to the member's targets (lib/pipeline.ts pickedToday), public ids: hidden as moves, kept in their place on Home. */ picked: Set<string>; /** The companies whose move the member marked done (DONE_DAYS), public ids. */ done: Set<string> } | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
@@ -8154,7 +8154,7 @@ export async function moveState(
   // A lead the member passed to a peer is the peer's now (unless the peer declined it): never a move of the member's (audit d1).
   const passed = (s.peers?.passes ?? []).filter((q) => q.by === me.id && q.status !== "declined").map((q) => q.companyId);
   const hidden = new Set([...movesHidden(log, nowMs), ...pipelineHidden(s.pipeline?.[me.id], nowMs), ...memberOwnCompanyIds(seed, s, me.id), ...passed]);
-  return { hidden: new Set([...hidden].map((id) => pubId(id))), month: movesThisMonth(log, nowMs), crystal: crystalOf(s, me.id, nowMs), free: freeMoveOf(s, me.id, nowMs) };
+  return { hidden: new Set([...hidden].map((id) => pubId(id))), month: movesThisMonth(log, nowMs), crystal: crystalOf(s, me.id, nowMs), free: freeMoveOf(s, me.id, nowMs), picked: new Set(pickedToday(s.pipeline?.[me.id], nowMs).map((e) => pubId(e.companyId))), done: new Set(Object.keys(log?.done ?? {}).map((id) => pubId(id))) };
 }
 
 /**

@@ -311,11 +311,12 @@ check("gap 1: the note goes to the read's person (toName)", readDraft(g1, NOW).t
 check("gap 1: no routes given, the read is as before (no path)", r0.path === null);
 {
   const co0 = readFileSync(new URL("../app/post/ui3/Company.tsx", import.meta.url), "utf8");
-  const wi = readFileSync(new URL("../app/post/ui3/WayIn.tsx", import.meta.url), "utf8");
-  check("gap 1: the company page gives the read its routes and shows the read's route first", /routes: wayWait \? null : readRoutesOf\(routes0\)/.test(co0) && /read\?\.path\?\.routeId/.test(co0));
-  check("gap 1: the Warm path cell says the read's path", /rpath && !tileLocked/.test(co0) && /\{rpath\.head\}/.test(co0) && /\{rpath\.act\}/.test(co0));
-  check("gap 1: How you get in follows the read (an intro to its person, a cold note to its person)", /readPath=\{tileLocked \? null : rpath\}/.test(co0) && /can introduce you to \$\{readPath\.to\}/.test(wi) && /Write to \$\{readPath!\.to\} directly/.test(wi));
-  check("gap 1: the map's count says the way leads to the read's person", /toward=\{readPath\?\.kind === "through" \? readPath\.to : null\}/.test(wi) && /· to \$\{toward\}/.test(readFileSync(new URL("../app/post/ui3/RelMap.tsx", import.meta.url), "utf8")));
+
+  const rec1 = readFileSync(new URL("../lib/company/record.ts", import.meta.url), "utf8");
+  check("gap 1: the company page names one person, the company record's, everywhere (owner, Dec 22, 2026)", /useCompanyRecord\(id/.test(co0) && !/readOf\(/.test(co0) && /export function wayInTo/.test(rec1));
+  check("gap 1: the way in is said once, by the top card", !/data-way-go|rpath/.test(co0));
+  check("gap 1: the people list reads the same record's way in", /way: record\?\.wayIn/.test(readFileSync(new URL("../app/post/ui3/company/People.tsx", import.meta.url), "utf8")));
+
 }
 
 /* ---------- Crystal Ball's leadership gap follows the read (gap 3) ---------- */

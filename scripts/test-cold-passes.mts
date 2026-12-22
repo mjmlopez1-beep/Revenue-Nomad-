@@ -73,6 +73,11 @@ const NOW = Date.now();
 await tryRead("Crystal Ball's public ids", () => R.crystalPublicIds(W.ACTIVE[0].token, NOW));
 await tryRead("the Crystal Ball page", async () => (await import("../lib/movesView")).crystalPage(W.ACTIVE[1].token, null, "30d"));
 await tryRead("Crystal Ball's page without a range", () => R.radarView(W.ACTIVE[2].token, null));
+await tryRead("Home's day", async () => {
+  const d = await (await import("../lib/dayList")).homeDay(W.ACTIVE[8].token, "UTC");
+  if (!d) throw new Error("no day");
+});
+await tryRead("the company records", async () => (await import("../lib/company/records")).companyRecords(W.ACTIVE[2].token, [T.tableInternals.pubId("c_pf1"), T.tableInternals.pubId("c_pf3")], { tz: "UTC" }));
 await tryRead("Fractionals", async () => (await import("../lib/fractionals")).fractionalsView(W.ACTIVE[3].token));
 await tryRead("Fractionals on Home", async () => (await import("../lib/fractionals")).fractionalsHome(W.ACTIVE[4].token));
 await tryRead("Peers", async () => (await import("../lib/peers")).peersView(W.ACTIVE[5].token));

@@ -31,6 +31,7 @@ import { codecFor, packedViewGzip, type Codec } from "@/lib/viewGzip";
 import { giveWay, stringifySliced } from "@/lib/stateCopy";
 import { etagOfSliced } from "@/lib/viewEtag";
 import { todayView } from "@/lib/today";
+import { homeDay } from "@/lib/dayList";
 import { movesFor } from "@/lib/movesView";
 import { firstPage } from "@/lib/firstPage";
 import { isHome } from "@/app/post/place";
@@ -411,6 +412,8 @@ const patchless = (a: Action) =>
 /**
  * GET              the table as the signed-in member sees it (signed out: counts only).
  * GET ?people=Q    { members }: up to 8 members whose name matches (signed in only), for the seat-holder picker.
+ * GET ?home=1[&tz=][&since=ISO, their last visit]  Home, the daily loop (lib/dayTypes.ts HomeDay): the picks, the targets waiting, what needs them, the
+ *                  pipeline by stage and this week's signals, one list. 401 signed out.
  * GET ?known=1    Someone you know changed jobs for Home and Warm paths (lib/notify/knownView.ts KnownView): the last
  *                  30 days' moves from the member's own LinkedIn file, contacts CSV and Google. 401 signed out.
  * GET ?inbox=1    the bell (lib/inbox.ts InboxView): the member's inbox, newest first, and how many are unread. 401 signed out.
@@ -474,8 +477,8 @@ const sharedPeers = new Set(["1", "home", "picks", ""]);
 function shareKeyOf(req: NextRequest): string | null {
   const q = req.nextUrl.searchParams;
   const pr = q.get("peers");
-  // Today, and Home's first screen (the same answer): worked out once for a member asking twice, in the pages' line.
-  const home = q.get("today") !== null || (q.get("first") !== null && isHome(q.get("place") ?? ""));
+  // Today, Home's day (the daily loop) and Home's first screen: worked out once for a member asking twice, in the pages' line.
+  const home = q.get("today") !== null || q.get("home") !== null || (q.get("first") !== null && isHome(q.get("place") ?? ""));
   if (!home && !SHARED_READS.some((k) => q.get(k) !== null) && !(pr !== null && sharedPeers.has(pr))) return null;
   if (["about", "find", "notes", "people", "ref", "preview", "export", "setupDraft", "setupConnected", ...(home ? [] : ["first", "today"])].some((k) => q.get(k) !== null)) return null;
   const asMember = req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" ? "|m" : "";
@@ -483,7 +486,7 @@ function shareKeyOf(req: NextRequest): string | null {
 }
 
 /** Home, Today and Crystal Ball: what a member sees first, in a line of their own (lib/readShare.ts Lane). */
-const pageLane = (req: NextRequest) => ["first", "today", "radar"].some((k) => req.nextUrl.searchParams.get(k) !== null);
+const pageLane = (req: NextRequest) => ["first", "today", "home", "radar"].some((k) => req.nextUrl.searchParams.get(k) !== null);
 
 export const GET = guarded(async (req: NextRequest) => {
   entered.set(req, performance.now());
@@ -769,6 +772,13 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   if (req.nextUrl.searchParams.get("today") !== null) {
     const t = await todayView(token, req.nextUrl.searchParams.get("since"));
     return t ? sendJson(req, t) : err("You're signed out. Sign in again to see Today.", 401);
+  }
+  // Home, the daily loop (lib/dayList.ts): the member's one list for today, every number on the page counted from it.
+  if (req.nextUrl.searchParams.get("home") !== null) {
+    const tz = req.nextUrl.searchParams.get("tz");
+    const since = req.nextUrl.searchParams.get("since");
+    const d = await homeDay(token, tz && /^[A-Za-z0-9_+\-/]{1,64}$/.test(tz) ? tz : null, Date.now(), /^\d{4}-\d\d-\d\dT[\d:.]{5,12}Z$/.test(since ?? "") ? since : null);
+    return d ? sendJson(req, d, { "cache-control": "no-store" }) : err("You're signed out. Sign in again to see your day.", 401);
   }
   // ?compact=2 (the page asks for it): put together from blocks compressed once for everyone, as gzip. Anyone who can't take gzip gets ?compact=1's.
   const stitched = req.nextUrl.searchParams.get("compact") === "2" ? codecFor(req.headers.get("accept-encoding"), req.headers.get("sec-ch-ua")) : null;

@@ -112,7 +112,7 @@ export function Ui3Community({ tab: tab0 }: { tab: CommunityTab }) {
           }
         />
       )}
-      {/* Two tabs (owner audit 2026-12-03). Messages is its own sidebar item, so it is never a tab here. */}
+      {/* Fractionals' own two views (owner audit 2026-12-03). Messages, Fractionals and Pods are Community's three tabs, over the page (ui3/ViewBar.tsx). */}
       {tab !== "messages" && (
         <Tabs
           label="Community"

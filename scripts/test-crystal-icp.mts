@@ -220,12 +220,12 @@ async function main() {
   check("strength in plain words, with the reason", st.word === "High" && /^2 signals, newest /.test(st.reason) && CM.strengthOf({ band: "Medium", sigs: [] }, today).word === "Medium" && CM.strengthOf({ sigs: [] }, today).word === "Low");
   const ui3 = ["app/post/ui3/Crystal.tsx", "app/post/ui3/Company.tsx", "app/post/ui3/parts.tsx", "app/post/ui3/model.ts", "app/post/ui3/ActNow.tsx"].map(src).join("\n");
   check("never Fits your practice; Fits your ideal client", !/Fits your practice/.test(ui3) && M.FITS_IDEAL === "Fits your ideal client");
-  check("Enrich +1, with what it does in its tooltip; Not matched yet for a fact not on file", M.ADD_WHAT_YOU_KNOW === "Enrich +1" && M.ENRICH_TIP === "Add what you know to earn 1 credit" && /\bENRICH_TIP\b/.test(src("app/post/ui3/Company.tsx")) && !/>Not counted</.test(ui3) && /NOT_IN_FIT/.test(src("app/post/ui3/Company.tsx")));
+  check("a fact not on file is said as not on file, never as a miss, and has Add in Company facts", M.ADD_WHAT_YOU_KNOW === "Enrich +1" && M.ENRICH_TIP === "Add what you know to earn 1 credit" && /Not on file yet: \{names\(unknown\)\}/.test(src("app/post/ui3/company/Cards.tsx")) && /<FactCell t=\{t\} cell=\{cell\} \/>/.test(src("app/post/ui3/company/Cards.tsx")) && !/>Not counted</.test(ui3));
   check("no bare Ongoing, No date or still the case on the page", !/"Ongoing"|No date: still the case|"No date"/.test(cs));
   // The words moved to signalWords.ts with their sentences (owner beta 2026-12-03); Crystal.tsx reads them from there.
   const swords = src("app/post/ui3/signalWords.ts");
   check("the tabs in plain words", /adj: "Hired a fractional recently"/.test(swords) && /rep: "Hired fractionals before"/.test(swords) && /from ".\/signalWords"/.test(cs) && !/"Fractional hires"/.test(cs + swords));
-  check("the top section says why these are at the top, in one sentence, and shows Strong / Building / Early", /show the most signs of needing a fractional/.test(cs) && /const st = strengthOf\(row, today\)/.test(cs) && !/Signals pile up before a role is posted/.test(cs));
+  check("the list shows Strong / Building / Early, and what each means behind What the signals mean", /const st = strengthOf\(row, today\)/.test(cs) && /\{STRENGTH_LEGEND\}/.test(cs) && !/Signals pile up before a role is posted/.test(cs));
   check("a short list fills the page with what Merlin watches, not blank space", /list\.length < 6 && <Watching/.test(cs));
   // Owner, 2026-12-11: the first load is the page's name and its list in bones, filling the page. It was the big centered drawing.
   check("the page's first load: its name and its list in bones, filling the page", /<Wait big line="Reading your Crystal Ball" shape="list" head="Crystal Ball" \/>/.test(cs) && /\.u3-wait\.big \{ min-height/.test(src("app/post/ui3/loader.css")));
@@ -261,7 +261,7 @@ async function main() {
   );
   // Every surface that shows a company draws it with the one logo component (CompanyLogo, or CoLogo / CoMark / TileLogo over it).
   const surfaces: [string, string][] = [
-    ["Home", "app/post/ui3/Home.tsx"],
+    ["Home", "app/post/ui3/HomeLoop.tsx"], // the daily loop (Dec 21, 2026)
     ["Crystal Ball", "app/post/ui3/Crystal.tsx"],
     ["Act now", "app/post/ui3/ActNow.tsx"],
     ["Companies and Hiring now", "app/post/ui3/Targets.tsx"],
@@ -283,7 +283,7 @@ async function main() {
   const missing = surfaces.filter(([, f]) => !LOGO.test(src(f))).map(([n]) => n);
   check(`every surface draws companies with the one logo component (${surfaces.length} walked)`, missing.length === 0, missing);
   const top = cs.slice(cs.indexOf("function TopRow"));
-  check("Crystal Ball's top section shows each company's logo, through the one logo component", /<CoLogo i=\{i\} s=\{44\} name=\{row\.name\}/.test(top));
+  check("each company's logo, through the one logo component", /<CoLogo i=\{i\} s=\{48\} name=\{row\.name\}/.test(cs));
 }
 
 main()

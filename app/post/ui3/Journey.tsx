@@ -15,9 +15,11 @@
  * Once all but one step is done the list folds into a slim strip on Home ("10 of 11 done", journeyFolded), at the page's
  * own width. The member can close the strip; it stays closed for that step on this device, and the next step brings it back.
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { FINISH_SETUP, isSetupKey, journeyCount, journeyFolded, stepWords, type Journey, type JourneyKey, type JourneyStep } from "../journey";
 import { PathBar } from "./PathBar";
+import { Fold } from "./Fold";
+import { hasTarget, homePlan } from "./homePlan";
 import { useApp } from "../shell/pages";
 import { LINKEDIN } from "@/lib/externalSteps";
 import { Ic } from "./icons";
@@ -62,18 +64,13 @@ function useJustDone(memberId: string, j: Journey): ReadonlySet<string> {
   return just;
 }
 
-/**
- * `first`: Home's first move (HomeMoves.tsx FirstMove), the company to start with, while the next step is Pick your first
- * target. It is drawn inside that step as its one action, so Home's first visit has one clear next step (fresh-eyes
- * new-cmo-warm-intro-9), never a step, a first move and a move for today about different companies side by side.
- */
-export function JourneyPanel({ first, mode = "step", why = {} }: { first?: ReactNode; mode?: "step" | "list"; why?: Partial<Record<JourneyKey, string>> } = {}) {
+export function JourneyPanel({ mode = "step", why = {}, all = false }: { /** Opened from Home's one row (PathRow): every step, even with one left. */ all?: boolean; mode?: "step" | "list"; why?: Partial<Record<JourneyKey, string>> } = {}) {
   const c = useApp();
   const j = c.start.journey;
   const just = useJustDone(c.me.id, j);
   if (!j.next && !just.size) return null;
   // All but one step done: the list folds into Home's strip (JourneyStrip).
-  if (journeyFolded(j)) return null;
+  if (journeyFolded(j) && !all) return null;
   // One counter (PathBar.tsx): set-up's three, then Day 1's eight. Set-up folds into one row on Home, done or not (mockups
   // A2, A3, D2): done reads "3 of 3 done", put off (Not now) is the one step Finish set-up.
   const setup = j.steps.filter((s) => isSetupKey(s.key));
@@ -110,7 +107,7 @@ export function JourneyPanel({ first, mode = "step", why = {} }: { first?: React
         )}
         {rest.map((s) => {
           const shown = why[s.key] ? { ...s, why: why[s.key]! } : s;
-          return <StepRow key={s.key} s={shown} now={s === j.next} just={just.has(s.key)} lime={mode === "step"} first={s === j.next && s.key === "pipeline" ? first : null} />;
+          return <StepRow key={s.key} s={shown} now={s === j.next} just={just.has(s.key)} lime={mode === "step"} />;
         })}
       </ol>
       {/* Beside the path (journey.ts JOURNEY_EXTRAS): share a seat you held earns credits, never counted on the path. */}
@@ -125,7 +122,7 @@ export function JourneyPanel({ first, mode = "step", why = {} }: { first?: React
   );
 }
 
-function StepRow({ s, now, just, first, lime = true }: { s: JourneyStep; now: boolean; just: boolean; first?: ReactNode; lime?: boolean }) {
+function StepRow({ s, now, just, lime = true }: { s: JourneyStep; now: boolean; just: boolean; lime?: boolean }) {
   const c = useApp();
   const [busy, setBusy] = useState(false);
   // The same "I asked for it" as Settings, Connections (the linkedinRequested action, Me.linkedinRequestedAt); the view is read
@@ -183,7 +180,7 @@ function StepRow({ s, now, just, first, lime = true }: { s: JourneyStep; now: bo
       <div className="jr-act">
         {/* D2's list mode (homePlan.ts): the step's action is elsewhere on the page (the network ask on a pick), so the list
             holds no buttons, and nothing asks twice. */}
-        {quiet ? null : first || (!lime && !s.done) ? null : s.done ? (
+        {quiet || (!lime && !s.done) ? null : s.done ? (
           <span className={`jr-done${just ? " jr-done-just" : ""}`} aria-label={`${s.label}: done`}>
             <Ic n="check" />
             Done
@@ -202,11 +199,6 @@ function StepRow({ s, now, just, first, lime = true }: { s: JourneyStep; now: bo
           </>
         )}
       </div>
-      {first ? (
-        <div className="jr-first" data-journey-first>
-          {first}
-        </div>
-      ) : null}
     </li>
   );
 }
@@ -221,13 +213,40 @@ function closedStep(id: string): string | null {
   }
 }
 
+/** Under the daily loop: the path as one quiet row, "9 of 11 done", the next step and its button. See all steps opens the list in place. */
+export function PathRow({ empty = false }: { /** Nothing to add today: a step that needs a company names no next. */ empty?: boolean }) {
+  const c = useApp();
+  const j = c.start.journey;
+  if (!j.next) return null;
+  const k = j.next.key;
+  // Nothing is in the pipeline and nothing stands out: "move it" has no company to move, so the row keeps the count alone.
+  const next = k === "pipeline" && empty ? null : k === "pipeline" ? "add your first target" : j.next.label.replace(/^./, (x) => x.toLowerCase());
+  return (
+    <Fold
+      name="path"
+      more="See all steps"
+      act={next && k !== "pipeline" ? { label: j.next.go, go: () => c.start.runJourney(k) } : null}
+      title={
+        <>
+          <b data-journey-count={`${j.done}/${j.of}`}>{journeyCount(j)}</b>
+          {next ? <span>Next: {next}</span> : null}
+        </>
+      }
+    >
+      <JourneyPanel all />
+    </Fold>
+  );
+}
+
 /** Home, once the list folds (journeyFolded): the last step, one tap away, at the page's own width. The member can close it. */
 export function JourneyStrip() {
   const c = useApp();
   const j = c.start.journey;
+  // The daily loop has the path in one row of its own (PathRow).
+  const looped = !!c.me.plan?.afterTrial || !homePlan({ next: j.next?.key ?? null, picks: 0, target: hasTarget(j) }).early;
   const [closed, setClosed] = useState<string | null>(null);
   useEffect(() => setClosed(closedStep(c.me.id)), [c.me.id]);
-  if (!j.next || !journeyFolded(j) || closed === j.next.key) return null;
+  if (looped || !j.next || !journeyFolded(j) || closed === j.next.key) return null;
   const close = () => {
     const k = j.next!.key;
     setClosed(k);

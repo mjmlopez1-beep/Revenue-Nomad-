@@ -21,6 +21,11 @@ const tell = () => (version++, subs.forEach((f) => f()));
 const sub = (f: () => void) => (subs.add(f), () => void subs.delete(f));
 const want = new Set<string>();
 const asked = new Set<string>();
+/** The newest read of each company: an older one that answers late never replaces it. */
+const newest = new Map<string, number>();
+let reads = 0;
+/** The companies whose last read did not come back, and that have no record to show. */
+const failed = new Set<string>();
 /** A read that failed (a busy server, a dropped connection) is asked for again after these waits. */
 const RETRY_MS = [2000, 6000, 15_000];
 let tries = 0;
@@ -32,17 +37,26 @@ async function flush() {
   for (const id of ids) want.delete(id), asked.add(id);
   if (want.size) timer = setTimeout(() => void flush(), 0);
   if (!ids.length) return;
+  const n = ++reads;
+  for (const id of ids) newest.set(id, n);
   try {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const r = await fetch(`/api/table?record=${encodeURIComponent(ids.join(","))}${tz ? `&tz=${encodeURIComponent(tz)}` : ""}`, { cache: "no-store" });
     if (!r.ok) throw new Error(String(r.status));
     const j = (await r.json()) as { records: CompanyRecord[] };
     tries = 0;
-    for (const x of j.records) recs.set(x.id, x);
+    for (const x of j.records) if (newest.get(x.id) === n) recs.set(x.id, x);
+    // Asked for and not answered: the page that needs one says so (company/Top.tsx).
+    for (const id of ids) void (recs.has(id) ? failed.delete(id) : failed.add(id));
     tell();
   } catch {
-    // Asked again a little later, a few times; until then each page keeps its own words. After that, the next page that draws it asks.
-    for (const id of ids) asked.delete(id);
+    // Asked again a little later, a few times; until then each page keeps its own words, and the company page offers Try again.
+    // After that, the next page that draws it asks.
+    for (const id of ids) {
+      asked.delete(id);
+      if (!recs.has(id)) failed.add(id);
+    }
+    tell();
     if (tries < RETRY_MS.length) setTimeout(() => ask(ids), RETRY_MS[tries++]);
   }
 }
@@ -50,6 +64,15 @@ function ask(ids: readonly string[], again = false) {
   for (const id of ids) if (again || !asked.has(id)) want.add(id);
   if (want.size && !timer) timer = setTimeout(() => void flush(), 30);
 }
+
+/** Read this company again now: the member changed something on it, or tapped Try again. */
+export function askAgain(id: string): void {
+  failed.delete(id);
+  tell();
+  ask([id], true);
+}
+/** The last read of this company did not come back, and there is no record to show. */
+export const useRecordFailed = (id: string): boolean => useSyncExternalStore(sub, () => failed.has(id), () => false);
 
 /** The records of these companies as they arrive (a company with none yet is simply not in the map). */
 export function useRecords(ids: readonly string[]): ReadonlyMap<string, CompanyRecord> {

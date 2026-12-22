@@ -464,7 +464,7 @@ async function main() {
   check("a locked row on Companies offers Open company through the record's own unlock (it quotes first), never a refused Add to pipeline (F10)", /\) : i\.c\.hidden \? \(/.test(tgt) && /ui\.unlock\(\{ entity: "company", id: i\.c\.id, field: "identity" \}\)/.test(tgt) && /"Open company"/.test(tgt));
   check("…and no second Locked chip squeezing the name (F29)", !/>\s*Locked\s*<\/Chip>/.test(tgt));
   const cmp = readFileSync(path.join(ROOT, "app/post/ui3/Company.tsx"), "utf8");
-  check("the record's header says each fact once (F30)", /size && !line\.includes\(size\)/.test(cmp) && /stage && !line\.includes\(stage\)/.test(cmp));
+  check("the company's header says each fact once (F30)", /size && !line0\.includes\(size\)/.test(cmp));
   const shellCss = readFileSync(path.join(ROOT, "app/post/ui3/shell.css"), "utf8");
   // Phase 2: Find and Work hold the data pages (17 items), so the rows tighten again at 820 and 780 high; the list scrolls (never under the account) below that.
   check("laptops (800 and 768 high): the nav items fit above the account and the art shrinks behind it (F14)", /@media \(max-height: 900px\)[^\n]*\.m-nav-item \{ height: 35px; \}[^\n]*\.m-nav-art \{ height: 150px; \}/.test(shellCss) && /@media \(max-height: 820px\)[^\n]*\.m-nav-item \{ height: 31px; \}[^\n]*\.m-nav-art \{ height: 118px; \}/.test(shellCss) && /@media \(max-height: 780px\)[^\n]*\.m-nav-item \{ height: 29px; \}/.test(shellCss) && /\.u3-navlist \{[^}]*overflow-y: auto; min-height: 0; flex: 1;/.test(shellCss));

@@ -101,7 +101,7 @@ check('a past one: "Joshua was their Fractional CMO", "Feb 2024 to Nov 2025 · O
 const [anon] = CI.seatWays([seat({ name: null, holder: "company" })]);
 check("not named yet: described, never named, the title once", anon.line === "Their current Fractional CMO could open the door." && (anon.line.match(/Fractional/g) ?? []).length === 1, anon.line);
 const people = src("app/post/ui3/CompanyPeople.tsx");
-check("the list draws the line and seatWayDates under it, not the raw role", /<b title=\{w\.s\.name \?\? undefined\}>\{w\.line\}<\/b>/.test(people) && /seatWayDates\(w\.s\)/.test(people) && !/\[w\.s\.role \?\? \(w\.s\.fn/.test(people));
+check("the company page's row says the normalized title and its dates (seatLineWords), not the raw role", /s\.what/.test(src("app/post/ui3/company/pageModel.ts")) && /seatDates\(s\)/.test(src("app/post/ui3/company/pageModel.ts")) && !/s\.role \?\? \(s\.fn/.test(src("app/post/ui3/company/pageModel.ts")));
 check("the seats panel and the holder card show the normalized title, never s.role raw", !/\{s\.role \?\? \(s\.fn/.test(people) && /s\.role \|\| s\.fn \? s\.what/.test(people));
 
 /* ---------- 3. a cold note is not a way in ---------- */
@@ -141,11 +141,12 @@ check("a warm route keeps its headline", M.wayHead({ routes: [intro, cold], hold
 check("the one decision (lib/wayIn.ts): a fractional there now before who decides, one who left or is locked after", W.wayInKind({ buyer: true, holder: true, thereNow: true }) === "holder" && W.wayInKind({ buyer: true, holder: true }) === "buyer" && W.wayInKind({ know: true, thereNow: true }) === "know" && W.wayInKind({ intro: true, thereNow: true }) === "intro");
 check("the company page's evidence: a holder there now leads a cold note to who decides, one who left does not", OV.wayOfRoute(cold, { name: "Joshua Quillqa", member: false, now: true }, null).kind === "holder" && OV.wayOfRoute(cold, { name: "Joshua Quillqa" }, null).kind === "buyer" && OV.wayOfRoute(cold, null, null).kind === "buyer" && OV.wayOfRoute(intro, { name: "Joshua Quillqa" }, null).kind === "intro");
 check("the company page's summary reads the same decision", CI.companyWayKind({ between: 0, src: "direct" }, 1, true) === "holder" && CI.companyWayKind({ between: 0, src: "direct" }, 1, false) === "buyer");
-const wayin = src("app/post/ui3/WayIn.tsx");
+// The company page's one scroll (owner, Dec 22, 2026): the way in is the top card's, from the company record; the map is Warm Paths'.
+const wayin = src("app/post/ui3/company/Top.tsx") + src("app/post/ui3/company/People.tsx") + src("app/post/ui3/company/pageModel.ts");
 const company = src("app/post/ui3/Company.tsx");
-check("the company page draws the card from WayIn.tsx, with the there-now decision", /<WayInCard/.test(company) && /companyWayKind\(best, sways\.length, sways\.some\(\(w\) => !!w\.s\.name && w\.s\.active\)\)/.test(company));
-check("the card: the map gets warm routes only; the cold note is its own row after the warm ways", /<RelMap routes=\{warm\}/.test(wayin) && /lead === "holder" \? \([\s\S]{0,600}<SeatWayList[\s\S]{0,600}<ColdRow[^>]*lead=\{false\}/.test(wayin));
-check("Full path only when there is a path to show", /lead === "route" && \(\s*<button[^>]*onClick=\{onFull\}/.test(wayin));
+check("the company page reads its way in from the company record, never works one out", /useCompanyRecord\(id/.test(company) && !/companyWayKind|wayInKind|wayHead/.test(company + wayin));
+check("a cold note is said as a note, never a way in: the record's own words", /kind: "write"/.test(src("lib/company/record.ts")) && /head: wayIn\.head/.test(wayin));
+check("the map gets warm routes only, on Warm Paths", /<RelMap/.test(src("app/post/ui3/Warm.tsx")) && !/<RelMap/.test(company + wayin));
 check("buttons say 2 to 4 words", [...wayin.matchAll(/<button[^>]*>\s*(?:<Ic[^>]*\/>\s*)?([A-Z][^<{]*?)\s*(?:<Ic[^>]*\/>\s*)?<\/button>/g)].every((m) => words(m[1]) >= 2 && words(m[1]) <= 4), [...wayin.matchAll(/<button[^>]*>\s*(?:<Ic[^>]*\/>\s*)?([A-Z][^<{]*?)\s*(?:<Ic[^>]*\/>\s*)?<\/button>/g)].map((m) => m[1]));
 check('"People on Merlin" says what it is: Merlin\'s company records', !/People on Merlin/.test(src("lib/paths/types.ts")) && /direct: "Merlin's company records"/.test(src("lib/paths/types.ts")));
 
@@ -154,7 +155,7 @@ console.log("\n5. The copy rules");
 const heads = [coldHead, warmHead, line, M.wayHead({ routes: [], holders: [] }), M.wayHead({ routes: [], holders: [], hidden: true }), M.wayHead({ routes: [], holders: [{ first: null }] }), now.line, past.line, anon.line, CI.seatWayDates(now.s) ?? ""];
 check("no em dash in the card's words or source", !heads.some((h) => EM_DASH.test(h)) && !EM_DASH.test(wayin.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")), heads);
 check("no headline opens on a bare It, This or them", heads.every((h) => !/^(It|This|Them)\b/.test(h) && !/\bthem\b/.test(h)), heads);
-check("the map's headline when it loads names the company, never the wait line twice", /Finding your way in at \$\{company\}/.test(wayin) && /Wait line="Finding your warm path"/.test(wayin));
+check("while the way in loads the card says so, never a blank or a guess", /Loading your next step/.test(wayin) && /Your next step didn&apos;t load\.|Your next step didn/.test(wayin));
 
 /* ---------- the browser ---------- */
 const BASE = (process.env.BASE || "").replace(/\/$/, "");
@@ -187,7 +188,7 @@ const coldOnly = [R({ ...cold, nodes: [you, longTarget] })];
 
 /** In the page: every overlap and overflow the card could have. */
 const PROBE = String.raw`(() => {
-  const card = document.querySelector("section.wi");
+  const card = document.querySelector(".rm-graph")?.closest("section, .m-panel");
   if (!card) return { card: false };
   const r = (e) => e.getBoundingClientRect();
   const cr = r(card);
@@ -222,17 +223,12 @@ const PROBE = String.raw`(() => {
     const ws = full.split(/\s+/).map((x) => ctx2d.measureText(x).width);
     return ws.length <= 2 && Math.max(...ws) <= e.clientWidth;
   }).map((e) => e.innerText);
-  const pad = (sel) => { const e = card.querySelector(sel); return e ? Math.round(r(e).left - cr.left) : null; };
   return {
     card: true,
-    head: (card.querySelector("[data-wi-head]")?.innerText || "").trim(),
     text: card.innerText,
-    lead: card.getAttribute("data-way-lead"),
     count: card.querySelector(".rm-count")?.innerText ?? null,
     hits, out, cut,
-    lefts: { head: pad("[data-wi-head]"), field: pad(".rm-count, .rm-graph"), panel: pad(".rm-eyebrow"), more: pad(".wi-more .cvw-list > li, .wi-more .m-eyebrow") },
     scroll: document.documentElement.scrollWidth > window.innerWidth + 1,
-    order: [...card.querySelectorAll("[data-seatway], [data-wi-cold]")].map((e) => (e.hasAttribute("data-wi-cold") ? "cold" : "holder")),
   };
 })()`;
 
@@ -250,85 +246,61 @@ async function browser() {
   const co = view.companies.find((c) => !c.hidden && c.name && (c.engagements ?? []).length) ?? view.companies.find((c) => !c.hidden && c.name);
   check("a company the member can see, on the made-up seed", !!co, view.companies.length);
   if (!co) return;
-  // The warm case's fractional, made up: a CMO seat ("Chief Marketing Officer - Fractional") unless the member is in
-  // Marketing (then it would be their client, never a way in): a CRO seat.
-  const mkt = (view.me?.function ?? "") === "Marketing";
-  const holderRole = mkt ? "Chief Revenue Officer - Fractional" : "Chief Marketing Officer - Fractional";
-  const holderTitle = mkt ? "Fractional CRO" : "Fractional CMO";
   const pw = await playwright();
   const br = await pw.chromium.launch();
   if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-  const cases: { k: "map" | "cold" | "warm"; routes: RouteView[]; holder: boolean }[] = [
-    { k: "map", routes: mapRoutes, holder: false },
-    { k: "cold", routes: coldOnly, holder: false },
-    { k: "warm", routes: coldOnly, holder: true },
+  // The top card, as the record says it: someone who introduces them, a note straight to who decides, and nobody named yet.
+  const rec = (kind: string, nodes: { label: string; sub: string | null; role: string }[], head: string, button: string) => ({ id: co.id, name: co.name, reason: null, status: { key: "reach", word: "Target", line: "Target", at: null, ask: null }, wayIn: { kind, nodes: [{ label: "You", sub: null, role: "you" }, ...nodes], head, button, route: null, record: true }, nextStep: { key: kind === "intro" ? "ask" : "write", label: button, due: null, late: 0 } });
+  const last = { label: longTarget.label, sub: longTarget.sub, role: "decides" };
+  const cases = [
+    { k: "intro", rec: rec("intro", [{ label: "Bartholomew Wellingtonqa", sub: "Head of Partnerships there", role: "via" }, last], "Bartholomew Wellingtonqa can introduce you.", "Ask Bartholomew"), n: 3 },
+    { k: "cold", rec: rec("write", [last], "Merlin has who decides on file.", "Write to Alharith"), n: 2 },
+    { k: "unnamed", rec: rec("write", [{ label: "Who decides", sub: null, role: "decides" }], "Merlin has who decides on file.", "See who decides"), n: 2 },
   ];
   for (const w of [390, 1440]) {
-    for (const c of cases) {
+    const ctxOf = async () => {
       const ctx = await br.newContext(w < 500 ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 });
       await ctx.addCookies([{ name: "rn_table", value: token, url: BASE }]);
       const pg = await ctx.newPage();
-      await pg.route(/\/api\/paths\?(.*&)?way=/, (rt: any) => rt.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(wayOf(co.id, co.name!, c.routes)) }));
-      // The table view: the warm case puts a made-up fractional on the company's seats; the others take its seats off,
-      // so the card shows the routes alone.
-      await pg.route(/\/api\/table(\?|$)/, async (rt: any) => {
-        if (rt.request().method() !== "GET") return rt.continue();
-        const res = await rt.fetch();
-        let j: any;
-        try {
-          j = await res.json();
-        } catch {
-          return rt.fulfill({ response: res });
-        }
-        for (const x of j?.companies ?? []) {
-          if (x.id !== co.id || !Array.isArray(x.engagements)) continue;
-          const open = x.engagements.filter((e: any) => e.cells?.status?.v === "Open role" || e.source === "Demand scan");
-          x.engagements = c.holder
-            ? [
-                ...open,
-                { id: "e_wayin_qa", source: "Seat scan", verified: false, people: [], cells: { source: { s: "value", v: "Seat scan", ver: 0 }, function: { s: "value", v: mkt ? "Sales" : "Marketing", ver: 0 }, role: { s: "value", v: holderRole, ver: 0 }, type: { s: "value", v: "Fractional", ver: 0 }, status: { s: "value", v: "Active", ver: 0 }, start: { s: "value", v: "2026-05", ver: 0 }, end: { s: "value", v: "Ongoing", ver: 0 }, operator: { s: "value", v: "Joshua Quillqa", ver: 0 } } },
-              ]
-            : open;
-        }
-        return rt.fulfill({ response: res, json: j });
-      });
+      await pg.addInitScript("globalThis.__name = (f) => f;");
+      await pg.route(/\/api\/paths\?(.*&)?way=/, (rt: any) => rt.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(wayOf(co.id, co.name!, mapRoutes)) }));
+      return { ctx, pg };
+    };
+    {
+      const { ctx, pg } = await ctxOf();
+      await pg.goto(`${BASE}/?p=warm&w=${encodeURIComponent(co.id)}`, { waitUntil: "networkidle", timeout: 45000 }).catch(() => {});
+      const up = await pg.waitForSelector(".rm-graph .rm-lbl", { timeout: 20000 }).then(() => true, () => false);
+      check(`${w} map: Warm Paths opens at the company's map`, up, pg.url());
+      if (up) {
+        await pg.waitForTimeout(900);
+        const res: any = await pg.evaluate(PROBE);
+        if (SHOTS) await pg.screenshot({ path: path.join(SHOTS, `wayin-map-${w}.png`) });
+        check(`${w} map: nothing past the card's edges, no sideways scroll`, res.card && !res.out.length && !res.scroll, { out: res.out.slice(0, 8), scroll: res.scroll });
+        check(`${w} map: no node label over another, an avatar, the legend or past the map`, !res.hits.length, res.hits);
+        check(`${w} map: a long name wraps to two lines, never cut while there is room`, !res.cut.length, res.cut);
+        check(`${w} map: the count is the warm routes`, /^3 ways in at /.test(res.count ?? ""), res.count);
+      }
+      await ctx.close();
+    }
+    for (const c of cases) {
       const where = `${w} ${c.k}`;
-      try {
-        await pg.goto(`${BASE}/?c=${encodeURIComponent(co.id)}`, { waitUntil: "networkidle", timeout: 45000 });
-        await pg.waitForSelector("section.wi[data-way-lead]:not([data-way-lead='wait'])", { timeout: 20000 });
-      } catch (e) {
-        check(`${where}: the company page and its way in load`, false, String(e).slice(0, 200));
-        await ctx.close();
-        continue;
-      }
-      await pg.waitForTimeout(900);
-      const card = pg.locator("section.wi");
-      await card.scrollIntoViewIfNeeded();
-      const res: any = await pg.evaluate(PROBE);
-      // The screenshot shows the card alone: the page's fixed bars (the phone's bottom bar) are hidden for it.
-      if (SHOTS) {
-        await pg.evaluate(() => {
-          for (const e of document.querySelectorAll<HTMLElement>("body *")) if (/fixed|sticky/.test(getComputedStyle(e).position) && !e.closest("section.wi")) e.style.visibility = "hidden";
+      const { ctx, pg } = await ctxOf();
+      await pg.route(/\/api\/table\?record=/, (rt: any) => rt.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ records: [c.rec] }) }));
+      // The member has no deal here, so the page works the step out from this record: Add to targets, with the way in under it.
+      await pg.goto(`${BASE}/?c=${encodeURIComponent(co.id)}`, { waitUntil: "networkidle", timeout: 45000 }).catch(() => {});
+      const up = await pg.waitForSelector(".cop-chain li", { timeout: 20000 }).then(() => true, () => false);
+      check(`${where}: the company page and its way in load`, up);
+      if (up) {
+        const res = await pg.evaluate(() => {
+          const r = (e: Element) => e.getBoundingClientRect();
+          const box = document.querySelector(".cop-way")!, li = [...document.querySelectorAll(".cop-chain li")];
+          const over = (a: DOMRect, b: DOMRect) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
+          const texts = [...document.querySelectorAll(".cop-chain b, .cop-chain small")];
+          return { n: li.length, out: texts.filter((e) => r(e).left < r(box).left - 1 || r(e).right > r(box).right + 1).map((e) => e.textContent), hits: texts.flatMap((a, k) => texts.slice(k + 1).filter((b) => over(r(a), r(b))).map((b) => `${a.textContent} | ${b.textContent}`)), text: box.textContent ?? "", wide: Math.max(...[...document.querySelectorAll("main")].map((m) => m.scrollWidth - m.clientWidth)) };
         });
-        // Tall enough for the whole card: the page scrolls inside its own frame, where a taller element shoots short.
-        await pg.setViewportSize({ width: w < 500 ? 390 : 1440, height: 3000 });
-        await pg.waitForTimeout(400);
-        await card.screenshot({ path: path.join(SHOTS, `wayin-after-${c.k}-${w}.png`) });
-      }
-      check(`${where}: nothing past the card's edges, no sideways scroll`, res.card && !res.out.length && !res.scroll, { out: res.out.slice(0, 8), scroll: res.scroll });
-      check(`${where}: one left edge (headline, map, panel and rows on the card's padding)`, Object.values(res.lefts).filter((x) => x !== null).every((x) => x === res.lefts.head), res.lefts);
-      if (c.k === "map") {
-        check(`${where}: no node label over another, an avatar, the legend or past the map`, !res.hits.length, res.hits);
-        check(`${where}: a long name wraps to two lines, never cut while there is room`, !res.cut.length, res.cut);
-        check(`${where}: the count is the warm routes`, /^3 ways in at /.test(res.count ?? ""), res.count);
-      }
-      if (c.k === "cold") {
-        check(`${where}: the headline names who, "Write to Alharith directly"`, res.head === "Write to Alharith directly" && res.lead === "cold", [res.head, res.lead]);
-        check(`${where}: no "way in" count, no "them", no "Unverified tie", no "People on Merlin"`, res.count === null && !/\bways? in at\b/i.test(res.text) && !/\bthem\b/.test(res.head) && !/Unverified tie|People on Merlin/.test(res.text), res.text.slice(0, 300));
-      }
-      if (c.k === "warm") {
-        check(`${where}: the fractional leads, the cold note after`, res.lead === "holder" && res.order[0] === "holder" && res.order.includes("cold") && res.order.indexOf("cold") > 0 && res.head === "Joshua is your warm way in", [res.lead, res.order, res.head]);
-        check(`${where}: "Joshua is their ${holderTitle}", "Since May 2026", the title once`, res.text.includes(`Joshua is their ${holderTitle}`) && res.text.includes("Since May 2026") && (res.text.match(/Fractional/g) ?? []).length === 1 && !/Chief (Marketing|Revenue) Officer|- Fractional/.test(res.text), res.text.slice(0, 400));
+        check(`${where}: You, then each person, nobody twice`, res.n === c.n, res);
+        check(`${where}: long names never cross each other or the card's edge, no sideways scroll`, !res.out.length && !res.hits.length && res.wide <= 0, res);
+        check(`${where}: no "way in" count, no "them", no "Unverified tie", no "People on Merlin"`, !/\bways? in at\b|\bthem\b|Unverified tie|People on Merlin/i.test(res.text), res.text);
       }
       await ctx.close();
     }

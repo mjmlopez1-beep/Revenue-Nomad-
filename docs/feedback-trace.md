@@ -28,8 +28,8 @@ Format: one row per guard. Column 4 is the test file and column 5 is the exact c
 | Dec 3 | No trial features on any plan card | Owner audit | `scripts/test-skin.mts` | `no card mentions the trial's features` |
 | Dec 3 | Each plan card adds to the one before | Owner audit | `scripts/test-skin.mts` | `Pro and Close each start from the plan before` |
 | Dec 3 | No made-up company in the homepage story | Owner audit | `scripts/test-skin.mts` | `the sample company is made up (Larkspur), never the real one` |
-| Dec 5 | Earning reads as earning: Enrich with a +1 credit coin (owner: "just show +1 credit") | Owner | `scripts/test-company-intel.mts` | `Enrich, its +1 credit coin from the amount, with the tooltip Add what you know to earn 1 credit` |
-| Dec 3 | A fact not on file reads Not matched yet, never a miss | Owner audit | `scripts/test-company-intel.mts` | `Not counted says what it means: Not matched yet` |
+| Dec 5 | Earning reads as earning: Enrich with a +1 credit coin (owner: "just show +1 credit") | Owner | `scripts/test-company-intel.mts` | `a missing fact has Add, with its +1 credit (FactCell)` |
+| Dec 3 | A fact not on file reads Not matched yet, never a miss | Owner audit | `scripts/test-company-intel.mts` | `a fact not on file is never a miss: Not on file yet` |
 | Dec 3 | Home moves skip recruiter postings | Owner audit | `scripts/test-audit-pages.mts` | `a company whose only open posting is a recruiter has no open role (no hiring signal)` |
 | Dec 3 | My Network's Import contacts opens the picker, never the Settings table | Owner audit | `scripts/test-ui3.mts` | `P2.3 Warm Paths' Connect actions open the picker, never the Settings table` |
 | Dec 3 | Quality bar: no horizontal scroll on a phone | Owner quality bar | `scripts/test-quality.mts` | `375 px: no horizontal scroll on the main pages` |
@@ -40,8 +40,8 @@ Format: one row per guard. Column 4 is the test file and column 5 is the exact c
 | --- | --- | --- | --- | --- |
 | Dec 4 | A journey step ticks only from the member's own action: a company opened free never ticks the credit step | fb2-jr | `scripts/test-journey-fb2.mts` | `Pro: companies opened free never tick the decision maker's email step` |
 | Dec 4 | An email bought ticks the credit step and says what changed | fb2-jr | `scripts/test-journey-fb2.mts` | `Pro: an email bought ticks it, and says what changed` |
-| Dec 4 | Draft a note opens the draft at once | fb2-jr | `scripts/test-journey-fb2.mts` | `the top Draft a note opens the draft here, never another page` |
-| Dec 4 | Draft a note under no warm path opens the same draft | fb2-jr | `scripts/test-journey-fb2.mts` | `the Draft a note under no warm path opens the same draft` |
+| Dec 4 | Draft a note opens the draft at once | fb2-jr | `scripts/test-journey-fb2.mts` | `the top button opens the note here, never another page` |
+| Dec 4 | Draft a note under no warm path opens the same draft | fb2-jr | `scripts/test-journey-fb2.mts` | `Draft a note in the More menu opens the same note` |
 | Dec 4 | Mark as sent ticks the draft step from the live pipeline, no reload | fb2-jr | `scripts/test-journey-fb2.mts` | `Mark as sent ticks the draft and sent steps at once (the live pipeline, no reload)` |
 | Dec 4 | Find their email lands on the company's people, where the finder is | fb2-jr | `scripts/test-journey-fb2.mts` | `Home's draft and email steps land on the company with what to do` |
 | Dec 4 | Invite step: search by name, members and fractionals not on Merlin | fb2-jr | `scripts/test-journey-fb2.mts` | `search by name, the same people Team up finds` |
@@ -106,7 +106,7 @@ Format: one row per guard. Column 4 is the test file and column 5 is the exact c
 | Dec 4 | Logos: no 7-day lock-in on a passing failure | logofix | `scripts/test-company-lock.mts` | `a site that times out is a miss that may pass: RETRY_LATER, never written to the volume as a 7-day miss` |
 | Dec 4 | Logos from website-builder file hosts the homepage links | logofix | `scripts/test-company-lock.mts` | `a Webflow site's icon its homepage links on cdn.prod.website-files.com is used (the 256px webclip)` |
 | Dec 4 | A builder address the homepage never links is refused | logofix | `scripts/test-company-lock.mts` | `a builder address the homepage never links as its icon (only in an <img> or <a>) is refused: no logo, the builder's host never asked` |
-| Dec 4 | With a peer on the company view, once a screen | logofix | `scripts/test-peers.mts` | `never twice on one screen: one company page, the full record drawn once under what Merlin knows` |
+| Dec 4 | With a peer on the company view, once a screen | logofix | `scripts/test-peers.mts` | `never twice on one screen: one company page, the old look's record not on it` |
 | Dec 4 | Warm Paths: on a phone, a tap opens that company's way in | Warm Paths taps | `scripts/test-warm.mts` | `phone: every company a row button that says it opens (aria-expanded), none open before a tap` |
 | Dec 4 | Warm Paths: wider screens show the first company's way in | Warm Paths taps | `scripts/test-warm.mts` | `wider screens: the first company's path shows in the aside before any tap` |
 | Dec 4 | Clay for the member's own contacts: only a name and the company's domain go | Clay for contacts | `scripts/test-clay.mts` | `only her name and her company's domain went to Clay` |

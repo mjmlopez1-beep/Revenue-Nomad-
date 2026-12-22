@@ -50,7 +50,7 @@ const NET = { offline: false, downloadThroughput: (20 * 1024 * 1024) / 8, upload
 
 /** Each page, its sidebar item, and the words that are on screen only once its own content is (never in a loader). */
 export const PAGES: { name: string; url: string; nav: string; ready: string }[] = [
-  { name: "Home", url: "/", nav: "today", ready: "Your path to your next client|Your map|hiring for" },
+  { name: "Home", url: "/", nav: "today", ready: "Your path to your next client|Your map|hiring for|to target today|No new companies today" },
   { name: "Crystal Ball", url: "/?p=radar", nav: "radar", ready: "compan(y|ies) showing early signals" },
   { name: "Companies", url: "/?p=table", nav: "companies", ready: "hiring for your expertise or fits? well|No opportunities yet|you could talk to" },
   { name: "Warm Paths", url: "/?p=warm", nav: "warm", ready: "ha(ve|s) a warm path|warm paths? wait|No warm paths" },

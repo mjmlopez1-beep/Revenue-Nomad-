@@ -121,10 +121,10 @@ const bm = read("app/ui/BrandMark.tsx");
 check("frame: NavMark is the new brand's mark on dark, or the new design's", /export function NavMark/.test(bm) && /\/brand\/skin\/mark-on-dark\.svg/.test(bm));
 
 // 4. One name per page.
-check("names: the address says workflows, and the old one still opens it", /else if \(x\.p === "alerts"\) q\.set\("p", "workflows"\);/.test(tp) && /q\.get\("p"\) === "workflows" \? "alerts"/.test(read("app/post/place.ts")) && /p === "alerts" \|\| p === "workflows"/.test(bell));
+check("names: the address says workflows, and the old one still opens it", /else if \(x\.p === "alerts"\) q\.set\("p", "workflows"\);/.test(tp) && /raw0 === "workflows" \? "alerts"/.test(read("app/post/place.ts")) && /p === "alerts" \|\| p === "workflows"/.test(bell));
 check("names: the breadcrumb and the title while a page loads use the sidebar's names", /const navOn2 = navOn2Raw && ui3 && UI3_LABEL\[navOn2Raw\.key\]/.test(tp) && /if \(ui3 && recordType === "companies"\) return UI3_LABEL\.companies;/.test(tp));
 check("names: the browser tab says Companies", /ui3 && recordType === "companies" \? UI3_LABEL\.companies/.test(tp));
-check("names: Messages is one sidebar item", ng.UI3_GROUP_KEYS.community.includes("messages" as never));
+check("names: Messages is one place, a tab of Community (owner, Dec 22, 2026)", ng.PARENT.messages === "community" && ng.VIEWS.community.filter((v) => v.key === "messages").length === 1);
 
 // 5. Breadcrumbs and the sidebar.
 const crumbs = between(shell, "export function Crumbs(", "\n}\n");
@@ -135,10 +135,10 @@ const nav = between(shell, "export function Ui3Nav(", "\n}\n");
 check("sidebar: folds only by the member's choice, the same on every page, and to icons inside a pod (the pod rail beside it)", /const rail = pref === "rail" \|\| folded;/.test(nav) && /folded=\{!!pn\}/.test(read("app/post/ui3/Frame.tsx")) && !/onPipe|innerWidth >= 1440/.test(nav));
 
 // 6. Coming soon.
-// Owner decision 2026-12-12: a Coming soon page (Proposals) stays in its own group with a small "Coming soon" tag, not moved to a foot line.
-check("soon: a Coming soon page keeps its place in Work and Community, with a small Coming soon tag", /soon: \[\] as U3Item\[\]/.test(shell) && /u3-soon-tag/.test(shell) && !/splitSoon\(/.test(shell));
-check("soon: one Coming soon line after Community, opening to the pages", nav.indexOf('sec("Community", groups.community)') < nav.indexOf("groups.soon.length > 0") && /aria-expanded=\{soonOpen\}/.test(nav) && /groups\.soon\.map\(\(it\) => <NavLink/.test(nav));
-check("soon: More lists them under Coming soon too", /sec\(SOON_LINE, groups\.soon\.map/.test(shell));
+// Owner decision 2026-12-22: a Coming soon page (Proposals, Contracts) is not in the menu until the member can use it. Its address still opens its Coming soon page.
+check("soon: a Coming soon page is left out of the menu", /splitSoon\(keys\.map\(mk\)[^;]*\)\.live/.test(shell) && !/u3-soon-tag/.test(shell));
+check("soon: no line at the foot leads to pages with nothing behind them", !/soonOpen|groups\.soon/.test(nav));
+check("soon: More lists only pages the member has", /g\.keys\.map\(\(k\) => groups\.all\.get\(k\)\)/.test(shell) && !/SOON_LINE/.test(shell));
 
 console.log(`shell-audit: ${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);

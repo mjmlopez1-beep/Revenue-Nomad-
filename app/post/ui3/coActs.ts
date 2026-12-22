@@ -8,7 +8,7 @@
  *   pipeline  Add to targets, or In your targets once it is there: the company goes into the pipeline's first stage,
  *             Target, and shows under Companies' Your targets (owner 2026-12-11: "add to target ... I'm actively
  *             moving into the targeting stage of pipeline"). The one verb: never Save, Add to pipeline or target list.
- *   draft     Draft a note
+ *   draft     Write a note ("Write to Ana" wherever the person is named: lib/company/record.ts)
  *   refer     Refer it (to a peer)
  *
  * Each button carries data-co-act with its key, so a check can read the order off any page. A surface leaves out an
@@ -16,7 +16,7 @@
  */
 export const CO_ACTS = ["open", "pipeline", "draft", "refer"] as const;
 export type CoAct = (typeof CO_ACTS)[number];
-export const CO_ACT_WORDS: Record<CoAct, string> = { open: "Open", pipeline: "Add to targets", draft: "Draft a note", refer: "Refer it" };
+export const CO_ACT_WORDS: Record<CoAct, string> = { open: "Open", pipeline: "Add to targets", draft: "Write a note", refer: "Refer it" };
 /** The state once added, in the same place as Add to targets. */
 export const IN_PIPELINE = "In your targets";
 /** True when the keys read in CO_ACTS order (gaps allowed, no repeats). */

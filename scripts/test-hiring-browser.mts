@@ -168,7 +168,7 @@ for (const width of [390, 1280]) {
     check(`${plan} ${tag}: 50 rows on the first page`, n === Math.min(50, total), [n, total]);
     const showing = await page.locator("[data-hire-showing]").innerText().catch(() => "");
     check(`${plan} ${tag}: "Showing 50 of N" with the server's N`, showing === `Showing ${Math.min(50, total)} of ${total.toLocaleString("en-US")}`, showing);
-    const h1 = await page.locator("h1.hn2-h1").innerText();
+    const h1 = await page.locator(".hn2-h1").innerText();
     check(`${plan} ${tag}: the headline counts every open role`, h1 === `${first.body.every.toLocaleString("en-US")} open roles`, h1);
     await noBanned(page, `${plan} ${tag} list`);
 
@@ -261,8 +261,9 @@ for (const width of [390, 1280]) {
       const dtext = await page.locator("[data-hire-drawer]").innerText();
       check(`${plan} ${tag}: the drawer's details arrive`, /Your ways in/.test(dtext) && /Hiring history/.test(dtext) && /Who decides/.test(dtext) && (await page.locator("[data-hire-drawer] .hn2-bonerows").count()) === 0);
       check(`${plan} ${tag}: the drawer never names LinkedIn`, !/linkedin/i.test(dtext));
+      // Changed (owner's experience audit, Dec 22, 2026): the first button is the one next step, naming who ("Write to Ivo").
       const btns = await page.locator("[data-hire-drawer] .hn2-d-acts button").allInnerTexts();
-      check(`${plan} ${tag}: the drawer's buttons`, wire?.co.locked ? JSON.stringify(btns) === JSON.stringify(["Open company", "Refer a peer"]) : btns.length === 3 && (plan === "pro" ? /^(Write to|Ask) \S+$/ : /^Draft outreach$/).test(btns[0]) && btns[1] === "Open company" && btns[2] === "Refer a peer", btns);
+      check(`${plan} ${tag}: the drawer's buttons`, wire?.co.locked ? JSON.stringify(btns) === JSON.stringify(["Open company", "Refer a peer"]) : btns.length === 3 && (plan === "pro" ? /^(Write to|Ask) \S+$/ : /^Write a note$/).test(btns[0]) && btns[1] === "Open company" && btns[2] === "Refer a peer", btns);
       await noBanned(page, `${plan} ${tag} drawer`);
       await shot(page, `03-drawer-${plan}-${tag}`);
       if (plan === "pro" && width < 600) {
@@ -374,7 +375,7 @@ for (const width of [390, 1280]) {
       await page.fill("[data-hire-search]", "labs");
       await page.waitForSelector("[data-hire-error]", { timeout: 30_000 }).catch(() => {});
       const err = await page.locator("[data-hire-error]").innerText().catch(() => "");
-      check(`pro ${tag}: the error card names the page and offers Try again`, /Hiring now did not load/.test(err) && /Try again/.test(err), err);
+      check(`pro ${tag}: the error card names the page and offers Try again`, /Open roles did not load/.test(err) && /Try again/.test(err), err);
       await noBanned(page, `pro ${tag} error`);
       await shot(page, `08-error-${tag}`);
       await page.unrouteAll({ behavior: "ignoreErrors" });

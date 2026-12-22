@@ -172,7 +172,7 @@ async function main() {
   check("Add them: nothing earnable today reads Add them to Merlin", M.addThemLabel({ ...me, earned24h: 25 }, darcey) === "Add them to Merlin" && M.addThemLabel({ ...me, earnResetsAt: "2026-12-06T00:00:00Z" } as never, darcey) === "Add them to Merlin");
   check("Add them: once it's checked where the member's seat waits", M.addThemLabel({ ...me, waitCos: [LARK] }, darcey) === "Add them, plus 5 credits once it's checked");
   check("Add them: a name-only add earns 1", M.addThemWords(me, { companyId: LARK, company: "Larkspur Analytics", name: "Nia Nameonly" }) === "Add them, plus 1 credit" && M.addThemWords(me, { companyId: LARK, company: "Larkspur Analytics", name: null }) === null);
-  check("every Add them button words itself with the sheet's total (addThemWords)", /addThem\.words\(addIn\)/.test(read("app/post/ui3/CompanyPeople.tsx")) && /addThem\.words\(addIn\)/.test(read("app/post/ui3/PersonCard.tsx")) && /addWords=\{addThem\.words\(addIn\(whoRow\)\)\}/.test(read("app/post/people/People.tsx")) && /addThem\.words\(addIn\(k\)\)/.test(read("app/post/company/CompanyPage.tsx")) && /addWords\?\.words \?\? "Add them"/.test(read("app/post/PersonBubble.tsx")) && /addThemLabel\(/.test(read("app/post/ui3/AddConfirm.tsx")));
+  check("every Add them button words itself with the sheet's total (addThemWords)", /addThem\.words\(addIn\)/.test(read("app/post/ui3/PersonCard.tsx")) && /addWords=\{addThem\.words\(addIn\(whoRow\)\)\}/.test(read("app/post/people/People.tsx")) && /addThem\.words\(addIn\(k\)\)/.test(read("app/post/company/CompanyPage.tsx")) && /addWords\?\.words \?\? "Add them"/.test(read("app/post/PersonBubble.tsx")) && /addThemLabel\(/.test(read("app/post/ui3/AddConfirm.tsx")));
   check("the button reads 1 credit in the singular", M.confirmButton({ n: 1, credits: 1, later: false }) === "Add to Merlin, plus 1 credit");
 
   // The server: the tap's request as it is (the Clay email unticked here), paid what the button said, and the Clay
@@ -236,7 +236,7 @@ async function main() {
   const sheet = read("app/post/ui3/AddConfirm.tsx");
   const tp = read("app/post/TradingPost.tsx");
   const model = read("app/post/ui3/addConfirmModel.ts");
-  check("the company page's people: Add them opens the confirm sheet with what the row shows", /addIn = \{ companyId: i\.c\.id, company: i\.c\.name, own: co\.own, name: x\.name, title: x\.title, rel: x\.rel, tags, known: x\.k/.test(people) && /addThem\.open\(addIn\)/.test(people));
+  check("the company page's people: a name opens their card, whose Add them opens the confirm sheet; a row with no name offers it itself (owner, Dec 22, 2026)", /addThem\.open\(add\)/.test(read("app/post/ui3/company/People.tsx")) && /addInOf\(card, pref/.test(read("app/post/ui3/company/People.tsx")) && /addThem\.open\(addIn!\)/.test(read("app/post/ui3/PersonCard.tsx")));
   check("the company page's Clay box (an email Clay found for a holder): the one-tap add", /<ClayAdd fact=\{\{ entity: "contact", id: fact\.id, field: "email" \}\}/.test(people));
   check("the person card: Add them opens the confirm sheet", /addInOf = \(card: Card/.test(card) && /addThem\.open\(addIn!\)/.test(card) && /data-clay-add="person"/.test(card) && /<ClayAdd /.test(card) && !/ui\.openAdd\(\{ companyId: card\.co!\.id, mode: "person" \}\)/.test(card));
   check("My Network's bubble: Add them opens the confirm sheet", /addThem\.open\(addIn\(whoRow\)\)/.test(network) && /addIn = \(r: PeopleRow\) => \(\{ companyId: r\.i\.c\.id/.test(network));
@@ -246,7 +246,7 @@ async function main() {
   check("the sheet: a checkbox and +1 a row, its source labeled, nothing sent until the tap", /type="checkbox"/.test(sheet) && /ac-plus/.test(sheet) && /SRC_WORDS/.test(sheet) && /Nothing is sent until you tap Add/.test(sheet));
   check("the sheet: its LinkedIn field names the exact thing", /Their LinkedIn profile link/.test(sheet));
   check("no em dashes in the sheet's words", !/—/.test(sheet) && !/—/.test(model.replace(/\/\*[\s\S]*?\*\//g, "")));
-  check("the people row: title and how they know them on their own lines, wrapping", /cvp-how/.test(people) && /\.u3p \.cvp-list \.m-person small \{ white-space: normal/.test(read("app/post/ui3/pages.css")));
+  check("the people row: title and how they know them on one line that wraps", /p\.k\.why \|\| "you know them"/.test(read("app/post/ui3/company/pageModel.ts")) && /\.cop-why \{[^}]*overflow-wrap: anywhere/.test(read("app/post/ui3/company/page.css")));
 
   console.log(`\n${passes} passed, ${failures} failed`);
   process.exit(failures ? 1 : 0);

@@ -152,7 +152,7 @@ function nextOfRaw(r: PipelineRec, today: string): { title: string; due: string;
   switch (r.stage) {
     case "reach":
       if (r.intro?.status === "asked") return asked(r.intro, d);
-      return { title: r.route ? "Take the first step of your route" : r.name ? `Write your note${r.to.name ? ` to ${first(r.to.name)}` : ""}` : "Open the company, then write your note", due: "Nothing sent yet", hot: false };
+      return { title: r.route ? "Take the first step of your route" : r.name ? r.to.name ? `Write to ${first(r.to.name)}` : "Write a note" : "Open the company, then write a note", due: "Nothing sent yet", hot: false };
     case "sent":
       // Waiting on the person asked, never "Did they reply?" of the company. They made the intro: say so.
       if (r.intro?.status === "asked") return asked(r.intro, d);

@@ -15,6 +15,7 @@
 #   SKIP_SUITES=<list>   suites not to run, one "name|reason" a line: each is listed as skipped with its reason
 #   ONLY_SUITES=<names>  run only these suites (space or comma separated); every other one is listed as skipped,
 #                        with ONLY_WHY as its reason
+#   LIST_SUITES=1        print every suite's name, in order, and run nothing (scripts/ci-shards.mjs deals them out to CI's jobs)
 #   MOCK_BASE=<port>     the journeys', personas' and first-run walks' fakes listen on MOCK_BASE, +1 and +2
 #                        (default PORT+50), so a run can keep every port in a narrow range
 #   SUITE_TIMEOUT=<secs> stop a suite that runs longer (it fails)
@@ -35,17 +36,19 @@ export RN_ULTRA="${RN_ULTRA-on}" RN_PROPOSALS="${RN_PROPOSALS-on}" RN_CONTRACTS_
 # The servers are started with these as RN_SUPPORT_EMAIL and RN_INTRO_EMAIL, and the checks expect them in View.contact.
 SUPPORT_EMAIL="support-qa@example.com"
 INTRO_EMAIL="intro-qa@example.com"
-if [ -n "${LOG_DIR:-}" ]; then
+if [ -n "${LIST_SUITES:-}" ]; then
+  TMP=/dev/null
+elif [ -n "${LOG_DIR:-}" ]; then
   TMP="$LOG_DIR"
   mkdir -p "$TMP"
 else
   TMP="$(mktemp -d)"
 fi
-: > "$TMP/results.tsv"
+[ -n "${LIST_SUITES:-}" ] || : > "$TMP/results.tsv"
 fails=0
 T0=$(date +%s%N)
 
-if [ ! -f .next/BUILD_ID ]; then
+if [ -z "${LIST_SUITES:-}" ] && [ ! -f .next/BUILD_ID ]; then
   echo "Build first: npm run build"
   exit 1
 fi
@@ -123,6 +126,14 @@ serve() {
   rm -rf "$TMP/data-$name"
 }
 
+# LIST_SUITES: each suite says its name; the lines below that make their files do nothing.
+if [ -n "${LIST_SUITES:-}" ]; then
+  run() { printf '%s\n' "$1"; }
+  serve() { printf '%s\n' "$1"; }
+  node() { :; }
+  cp() { :; }
+fi
+
 # The critical paths first, so a broken core path fails the run fast (scripts/test-critical.mts): sign up, connect Google, open a company on Free, the trial and Pro, find an email (Clay and Google), draft and mark sent, pay and change plan, fix a fact, through the real API on its own server with fake Stripe, Google and Clay on 127.0.0.1; then Home and a company page in Chromium at 1440 and as an iPhone 13, with no console error and no 5xx.
 run critical env CRIT_PORT="$PORT" npx tsx scripts/test-critical.mts
 run types npx tsc --noEmit -p .
@@ -195,10 +206,10 @@ run onboard-audit npx tsx scripts/test-onboard-audit.mts
 run onboard-unified npx tsx scripts/test-onboard-unified.mts
 # Your market's numbers carry through (scripts/test-market-numbers.mts, owner retest Dec 21, 2026): each number is the count of the list its Show all opens (every row and reason, the set in the address), Match most of your ideal client is Companies' own count, one list of today's moves on Home, Needs you today and Crystal Ball, late counts equal the cards that say late, no zeros while loading, compact counts round to the nearest, one order for N of M, no read adds to the pipeline, and nothing to show is no section on Home (source checks, then Chromium on a build at 390, 1440, 1920 and 2300: no empty card, the rows close up). Made-up data.
 run market-numbers env MKT_PORT="$PORT" npx tsx scripts/test-market-numbers.mts
-# One company, one record (scripts/test-company-record.mts): the status, the way in, the next step and why now, each worked out once (lib/company/record.ts). A past holder never leads someone who decides or can introduce the member. Pure.
-run company-record npx tsx scripts/test-company-record.mts
 # The pages connect (scripts/test-connected.mts, owner's experience audit Dec 22, 2026): one made-up company walked through every stage, and every page says the same: one status, one way in, one next step, copying marks nothing sent, an intro ask is its own state with a nudge day, an answer, a reply and a meeting are bell lines on the member's own screen only, a win leaves targets and warm paths, counts are their lists, every late deal gets a draft, Back closes the last thing opened, a failed pipeline read is said (in process, then Chromium on a build at 390 and 1280).
 run connected env CONNECTED_PORT="$PORT" npx tsx scripts/test-connected.mts
+# The joined build (scripts/test-joined.mts, owner Dec 22, 2026): seven journeys at 390 and 1280 on made-up members, from set-up to the first note, a morning in month three, one company across every page, a reply to won, earn and spend, Free, and back after 30 days, each checking the connection rules it meets.
+run joined env JOINED_PORT="$PORT" npx tsx scripts/test-joined.mts
 # Ask Claude or ChatGPT (scripts/test-icp-paste.mts, lib/icpPaste.ts, mockups C1 to C3): the pasted answer read onto Merlin's own picker values, hard (markdown, tables, ranges, other languages, junk, huge and hostile pastes), then the page: one copy button, plain links, one paste field, badges, nothing saved until Looks right. In process.
 run icp-paste npx tsx scripts/test-icp-paste.mts
 # The company field and set-up's companies (scripts/test-company-field.mts): suggestions as you type from a bundled directory, any website shape, and a company new to Merlin added with its website, never refused. In process.
@@ -221,6 +232,10 @@ run aftertrial npx tsx scripts/test-aftertrial.mts
 run crystal-day1 npx tsx scripts/test-crystal-day1.mts
 # Merlin's first three (scripts/test-first-three.mts, owner 2026-12-21 after an outside stress test): an open role's level against the member's in every function (a table of titles), a role in another region or not listed lately never an opening, the minimum fit scaled to what is on file, a leadership need only on evidence and in words that state it, Strong on 1 of 5 and a far-off fractional never a best move, fewer shown rather than padded; then on a made-up world, First win's three best, Today's moves and the top of Crystal Ball one list, and set-up's hiring count by the same rules. In process.
 run first-three npx tsx scripts/test-first-three.mts
+# One company, one record (scripts/test-company-record.mts): the status, the way in, the next step and why now, each worked out once (lib/company/record.ts). A past holder never leads someone who decides or can introduce the member. Pure.
+run company-record npx tsx scripts/test-company-record.mts
+# Home, the daily loop (scripts/test-home-loop.mts, owner 2026-12-21, the approved mockup): one server-built list for the day; every count is its list's length; add to targets, Undo, Not now, act and hide each move the company to the right place; opening a draft never marks a note sent; money only as typed; empty sections absent; loading shows no zeros; Free's answer names no locked company; the meeting question never with a calendar connected; a member a year in; Crystal Ball's order is Home's. In process, then Chromium at 390, 820, 1280 and 1800 on a server of its own, a made-up world (scripts/homeLoopWorld.mts).
+run home-loop env HOME_LOOP_PORT="$PORT" npx tsx scripts/test-home-loop.mts
 # The persona walk's findings fixed at the root (scripts/test-persona-fixes.mts): onboarding's hiring count and Crystal Ball's
 # day-one open roles from one rule, Home's heading and card from one count with Since your last visit, the trial's Open all
 # estimate, warm paths at locked companies named as the plan describes them with one action, the contributor's seat form,
@@ -798,6 +813,8 @@ run ask npx tsx scripts/test-ask.mts
 # Plain-language company search (scripts/test-smart-search.mts, owner 2026-12-16): 40 sentences to filters (industries from the platform's list with synonyms, an agency the subject and never a Marketing filter, revenue and size in any phrasing, places, ownership, signals), the chips in the member's words, the range as asked through a link and Save as alert, the owner's sentence end to end (only agency rows whose band overlaps $4M to $10M, no-revenue companies left out and counted), confirmed versus possible (a band inside the range is a match, one that only overlaps it is possible, tagged and listed after the matches; $4M to $10M, $4-10m, $4M to $5M, $2B to $3B on a small fixture), and search_companies and find_clients reading the same sentence. In process, made-up companies.
 run smart-search npx tsx scripts/test-smart-search.mts
 run company-page npx tsx scripts/test-company-page.mts
+# The company page on one scroll and the menu of six places (owner, Dec 22, 2026; scripts/test-pages.mts): no tabs and one lime button at every stage and plan, everyone and the way in said once, every old ability reachable, no locked name in anything sent to a Free member, every old address landing in its place, counts equal to lists; in Chromium at 390, 820 and 1280 on a made-up world (scripts/pagesWorld.mts) on a server of its own.
+run pages env PAGES_PORT="$PORT" npx tsx scripts/test-pages.mts
 run lookalikes npx tsx scripts/test-lookalikes.mts
 # The owner's data accuracy report (app/api/admin/accuracy, lib/table.ts accuracyReport): admins only, counts only (no name, website or About), each count on a made-up seed, and 40 random company ids, ids only. In process.
 run accuracy npx tsx scripts/test-accuracy.mts
@@ -878,6 +895,11 @@ run db-reads env READS_PORT="$PORT" npx tsx scripts/test-db-reads.mts
 
 run load env LOAD_PORT="$PORT" LOAD_MEMBERS=20 LOAD_SECONDS=20 LOAD_BUDGET=1 node scripts/test-load.mjs
 
+# CI's jobs together run every suite above exactly once (scripts/test-ci-shards.mjs, scripts/ci-shards.mjs, .github/workflows/ci.yml): no
+# suite dropped or run twice, and the job "test" fails when one is missing, skipped, failed or never reported.
+run ci-shards node scripts/test-ci-shards.mjs
+
+[ -n "${LIST_SUITES:-}" ] && exit 0
 echo
 SECS=$((($(date +%s%N) - T0) / 1000000000))
 SUMMARY="$(node scripts/test-summary.mjs "$TMP" "$SECS" 2> /dev/null || echo '{"error":"scripts/test-summary.mjs failed"}')"

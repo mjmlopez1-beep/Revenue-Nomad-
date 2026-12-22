@@ -32,10 +32,10 @@ console.log("\n1. One action set, one order, on every company surface");
   check("the set: Open, Add to targets, Draft a note, Refer it (owner 2026-12-11: the add names where it lands, the pipeline's Target stage)", A.CO_ACTS.join() === "open,pipeline,draft,refer" && A.CO_ACT_WORDS.pipeline === "Add to targets" && A.CO_ACT_WORDS.open === "Open" && A.IN_PIPELINE === "In your targets");
   check("inActOrder: in order with gaps passes, out of order fails", A.inActOrder(["open", "draft", "refer"]) && !A.inActOrder(["draft", "pipeline"]) && !A.inActOrder(["refer", "refer"]));
   for (const f of ["Crystal", "Targets", "Lookalikes", "ActNow", "Company"]) {
-    const src = read(`app/post/ui3/${f}.tsx`);
+    const src = f === "Company" ? read("app/post/ui3/company/Top.tsx") + read("app/post/ui3/Company.tsx") : read(`app/post/ui3/${f}.tsx`);
     // The company page's header (owner 2026-12-11) has one lime button (Add to targets) and puts the rest in its More
     // menu, whose items carry act: "draft" and act: "refer": read the header's button first, then the menu, as on screen.
-    const head = [...src.matchAll(/data-co-act="([a-z]+)"/g)].map((m) => m[1]);
+    const head = [...src.matchAll(/data-co-act(?:=|": )"([a-z]+)"/g)].map((m) => m[1]);
     const menu = [...src.matchAll(/\bact: "([a-z]+)"/g)].map((m) => m[1]);
     const keys = f === "Company" ? [...head, ...menu] : head;
     // Open and Add to pipeline are alternatives in some rows (a locked company opens, an open one is added), so the
@@ -44,7 +44,7 @@ console.log("\n1. One action set, one order, on every company surface");
     const d = keys.indexOf("draft");
     const r = keys.indexOf("refer");
     check(`${f}: Add to targets and Refer it are there, in order`, keys.includes("pipeline") && r > lastHead && (d < 0 || (d > lastHead && d < r)), keys);
-    check(`${f}: the words come from coActs, never Save, Add to pipeline or target list as the add verb`, /CO_ACT_WORDS\.pipeline/.test(src) && !/>\s*(Save to targets|Add to pipeline|Add to target list|Target it|Save company)\s*</.test(src));
+    check(`${f}: the words come from coActs, never Save, Add to pipeline or target list as the add verb`, (f === "Company" ? /button: "Add to targets"/.test(read("app/post/ui3/company/pageModel.ts")) : /CO_ACT_WORDS\.pipeline/.test(src)) && !/>\s*(Save to targets|Add to pipeline|Add to target list|Target it|Save company)\s*</.test(src));
   }
   const cb = read("app/post/ui3/Crystal.tsx");
   check("Crystal Ball: Open comes before Add to targets; no Explore", cb.indexOf('data-co-act="open"') < cb.indexOf('data-co-act="pipeline"') && !/"Explore"/.test(cb));

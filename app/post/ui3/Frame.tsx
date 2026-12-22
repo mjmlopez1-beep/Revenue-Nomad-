@@ -7,6 +7,7 @@
  *   part "top"     the top bar: breadcrumb, search, bell, credits and Add what you know
  *   part "mtop"    phones and tablets: the forest top bar
  *   part "tabbar"  phones and tablets: the tab bar and the More sheet
+ *   part "views"   the views of the place the page is in, or the way back to it (ViewBar.tsx)
  *   part "page"    one of the new design's own pages (ui3/pages.tsx), by key
  */
 import { JourneyStrip } from "./Journey";
@@ -25,9 +26,10 @@ const Ui3Page = nextDynamic(() => retryImport(() => import("./pages")).then((m) 
 import { menuCrumbs } from "./navGroups";
 import { usePodNav } from "../pods/podNav";
 import { PodRail } from "../pods/PodNav";
+import { ViewBar } from "./ViewBar";
 
 export interface Ui3FrameProps {
-  part: "nav" | "top" | "mtop" | "tabbar" | "page";
+  part: "nav" | "top" | "mtop" | "tabbar" | "views" | "page";
   nav2?: NavItem2[];
   /** The key the nav marks (ui3Current). */
   current?: string | null;
@@ -121,6 +123,8 @@ function NavParts(p: Ui3FrameProps) {
   const [gearRef] = useState<{ current: HTMLButtonElement | null }>({ current: null });
   // Inside a pod the sidebar folds to its icons and the pod rail opens beside it (pods/PodNav.tsx); leaving the pod unfolds it.
   const pn = usePodNav();
+  // Inside a pod its own rail leads: no views over it.
+  if (p.part === "views") return pn ? null : <ViewBar groups={groups} current={p.current ?? null} onNav={p.onNav!} />;
   if (p.part === "nav")
     return (
       <>

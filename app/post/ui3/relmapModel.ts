@@ -190,9 +190,9 @@ export function primaryOf(r: Pick<RouteView, "nodes" | "between" | "src" | "type
   const p1 = connectorOf(r);
   const t = targetOf(r);
   if (cool) return { kind: "checkin", label: "Draft a check-in" };
-  if (r.between >= 1 && p1) return { kind: "intro", label: p1.locked ? "Ask for an intro" : `Ask ${firstOf(p1)} for an intro` };
-  if (t && !t.locked && !t.company) return { kind: "direct", label: `Draft a note to ${firstOf(t)}` };
-  return { kind: "note", label: "Draft a note" };
+  if (r.between >= 1 && p1) return { kind: "intro", label: p1.locked ? "Ask for an intro" : `Ask ${firstOf(p1)}` };
+  if (t && !t.locked && !t.company) return { kind: "direct", label: `Write to ${firstOf(t)}` };
+  return { kind: "note", label: "Write a note" };
 }
 
 /* ---------- why now ---------- */

@@ -60,10 +60,10 @@ check("1. a count on its way reads Loading, never 0", LS.countText(null) === "Lo
   check("1. People: clear-the-filters advice only with a filter on", /filterNames\.length\s*\?\s*`Clear the filters, or /.test(ppl));
   const hn = src("app/post/hiring/HiringNow.tsx");
   // Hiring now (redesign, Dec 21, 2026) reads one page from the server: placeholders, never a count, until it answers.
-  check("1. Hiring now waits for its answer: placeholders, never a count", /\{every === null \? <span className="hn2-bone xl"/.test(hn) && /load\.k === "wait" \? \(\s*<HireBones \/>/.test(hn) && /Hiring now did not load/.test(hn) && !/Loading/.test(hn));
+  check("1. Hiring now waits for its answer: placeholders, never a count", /\{every === null \? <span className="hn2-bone xl"/.test(hn) && /load\.k === "wait" \? \(\s*<HireBones \/>/.test(hn) && /Open roles did not load/.test(hn) && !/Loading/.test(hn));
   const sp = src("app/post/seatsPage/SeatsPage.tsx");
   check("1. Seats: its counts and list wait for the whole table", /<Count n=\{c\.waiting && k !== "mine" \? null : counts\[k\]\}/.test(sp) && /<ListLoading line="Loading every seat" \/>/.test(sp));
-  check("1. Crystal Ball waits for the whole table before it counts", /const early = c\.waiting && feed\.length > 0 && all\.length === feed\.length;\s*if \(!view \|\| \(c\.waiting && !early\)\)/.test(src("app/post/ui3/Crystal.tsx"))); // PERF-1: drawn before the whole table only when the first screen carries every company it lists
+  check("1. Crystal Ball waits for the whole table before it counts", /const early = c\.waiting && feed\.length > 0 && all\.length === feed\.length;\s*if \(!atRoles && \(!view \|\| \(c\.waiting && !early\)\)\)/.test(src("app/post/ui3/Crystal.tsx"))); // PERF-1: drawn before the whole table only when the first screen carries every company it lists
   const tg = src("app/post/ui3/Targets.tsx");
   check("1. Companies: tab, quick filter and list counts are skeletons while loading", /<Count n=\{counts \? cnt : null\} className="m-tc" \/>/.test(tg) && /\(<Count n=\{pg\.ready \? cnt : null\} \/>\)/.test(tg) && /<Count n=\{pg\.ready \? n : null\} \/>/.test(tg) && /const t = \{ loading: pg\.loading \|\| pg\.pending \};/.test(tg) && /\) : t\.loading \? \(\s*(?:\/\/[^\n]*\s*)?<Wait line=\{counts \? "Loading this list" : "Loading every company"\} retry=\{pg\.retry\}(?: shape="table")? \/>/.test(tg)); // FUNC-9: the counts are the server's, a skeleton until its answer is here
   const nw = src("app/post/ui3/Network.tsx");

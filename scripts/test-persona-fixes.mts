@@ -97,10 +97,10 @@ async function main() {
   const pvSome = A.previewLine({ match: 14, hiring: 3, view: { name: "x", n: 24 }, fn: "Marketing", outside: 2 }, 3);
   check('onboarding promises only roles in the member\'s function: "3 companies that fit your ideal client are hiring for Marketing now"', pvSome === "3 companies that fit your ideal client are hiring for Marketing now. Crystal Ball lists them today.", pvSome);
   const pvNone = A.previewLine({ match: 14, hiring: 0, view: { name: "x", n: 24 }, fn: "Marketing", outside: 8 }, 3);
-  check("none in the member's function: it says so, and offers the nearest set (roles outside the ideal client, in Hiring now)", /^14 companies fit\. None is hiring for Marketing right now/.test(pvNone) && / 8 companies outside your ideal client are hiring\. They are in Hiring now\.$/.test(pvNone), pvNone);
+  check("none in the member's function: it says so, and offers the nearest set (roles outside the ideal client, in Hiring now)", /^14 companies fit\. None is hiring for Marketing right now/.test(pvNone) && / 8 companies outside your ideal client are hiring\. They are in Crystal Ball, under Role posted\.$/.test(pvNone), pvNone);
   // fix3 #9: one company read "1 company outside your ideal client is, in Hiring now."
   const pvOne = A.previewLine({ match: 78, hiring: 0, view: null, fn: "Sales", outside: 1 }, 3);
-  check("one company outside the ideal client reads as a sentence", pvOne === "78 companies fit. None is hiring for Sales right now; Crystal Ball adds one the day it opens. 1 company outside your ideal client is hiring. It is in Hiring now.", pvOne);
+  check("one company outside the ideal client reads as a sentence", pvOne === "78 companies fit. None is hiring for Sales right now; Crystal Ball adds one the day it opens. 1 company outside your ideal client is hiring. It is in Crystal Ball, under Role posted.", pvOne);
   const pvView = A.previewLine({ match: 14, hiring: 0, view: { name: "x", n: 24 }, fn: "Marketing", outside: 0 }, 3);
   check("none anywhere: the nearest set is the first saved view", /None is hiring for Marketing right now/.test(pvView) && /Your first saved view lists 24 that may need Marketing next\./.test(pvView), pvView);
   check("the onboarding preview reads the day-one count, never every function's hiring", /hiring: c\.roles\.yours/.test(src("app/onboard/audit.ts")));
@@ -119,9 +119,13 @@ async function main() {
   const tv = await TD.todayView(PRO);
   const r0 = tv!.radar;
   check("?today=1 sends the counts Home reads", typeof r0.predicted === "number" && typeof r0.hiring === "number" && r0.predicted! + r0.hiring! <= r0.newCount, r0);
+  // Changed (the daily loop, owner Dec 21, 2026): the headline counts the companies drawn right under it, so it can't say more than the page shows.
+  const DT = await import("../lib/dayTypes");
+  const headFn = DT.dayHead.toString();
+  const loop = src("app/post/ui3/HomeLoop.tsx");
+  check("the heading counts only the companies drawn under it", /<h1 className="dl-h1" data-day-head>\s*\{dayHead\(day\)\}/.test(loop) && /picks\.length/.test(headFn) && !/market|newCount|predicted/.test(headFn));
+  check("the page never says nothing is new while the heading counts something", !/Nothing new this week|No early signals this week/.test(loop + src("lib/dayTypes.ts") + src("app/post/ui3/Home.tsx")) && /if ?\(open\)\s*return[\s\S]*(NOTHING_TODAY|No company stands out today)/.test(headFn));
   const home = src("app/post/ui3/Home.tsx");
-  check("the heading says companies may need you only from the card's own count (earlyN), roles as hiring now", /earlyN > 0\s*\?\s*`\$\{numWord\(earlyN\)\}/.test(home) && /hiringN > 0\s*\?\s*hiringWords\(hiringN\)/.test(home) && !/newN > 0 \? `\$\{numWord\(newN\)\}/.test(home));
-  check('the card never says "Nothing new this week" while the heading counts something', !/Nothing new this week|No early signals this week/.test(home) && /earlyN > 0 && !ball\.length/.test(home) && /const cbOn = ball\.length > 0 \|\| cbLoading/.test(home));
   check("Since your last visit: a strip of real counts, each a link, hidden when all are zero or on a first visit", /aria-label="Since your last visit"/.test(home) && /return rows\.filter\(\(x\) => x\.n > 0\)/.test(home) && /if \(!at\) return \[\]/.test(home) && /x\.at \?\? ""\) > at/.test(home));
 
   /* ---------- 3. the trial's Open all ---------- */

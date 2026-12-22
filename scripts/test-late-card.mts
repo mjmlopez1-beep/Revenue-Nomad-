@@ -213,12 +213,13 @@ async function main() {
   // Positions in the page Home draws (from its PageShell on), not in the props set up above it.
   const at = (needle: string) => H.indexOf(needle, H.indexOf("<PageShell"));
   const lateAt = at("<LateMoves late={late}");
-  check("Home: the Late card is drawn first, above every other card", lateAt > 0 && ["<DealMoves", "<FirstMove {...firstMoveProps}", "{firstInStep ? journey", "{firstInStep ? null : journey}", 'id="h-today"'].every((n) => at(n) > lateAt) && at("<Picks ") > at("<LateMoves late={late}"), ["<DealMoves", "<FirstMove {...firstMoveProps}", 'id="h-today"'].map((n) => [n, at(n), lateAt]));
-  check("Home: with nothing due and nothing late, Needs you today is not drawn (no \"Nothing is due today.\" card)", !/Nothing is due today/.test(H) && /const todayOn = listedN > 0 \|\| dayLoading/.test(H));
-  check("Home: a late deal is never dropped for another card (no company filter on late)", !/dealCos\.has\(r\.company\)/.test(H) && /dealsAll\.filter\(\(d\) => !lateIds\.has\(d\.id\)\)/.test(H));
-  check('Home: no "today\'s moves done" anywhere; the prospecting moves say so by name', !/today(?:&apos;|')s moves done/.test(HM) && !/today(?:&apos;|')s moves done/.test(H) && !/Your prospecting moves are done/.test(HM) && /if \(!lead\) return null;/.test(HM));
+  // Changed (the daily loop, owner Dec 21, 2026): the Late card leads Home while the path does; in the loop, late deals lead Follow up (scripts/test-home-loop.mts).
+  check("Home: the Late card is drawn first, above every other card", lateAt > 0 && ["<DealMoves", "<Picks ", "<JourneyPanel"].every((n) => at(n) > lateAt), ["<DealMoves", "<Picks ", "<JourneyPanel"].map((n) => [n, at(n), lateAt]));
+  check("Home: with nothing due and nothing late, Follow up is not drawn (no \"Nothing is due today.\" card)", !/Nothing is due today/.test(H + src("app/post/ui3/HomeLoop.tsx")) && /nums\[1\] \? <Follow/.test(src("app/post/ui3/HomeLoop.tsx")));
+  check("Home: a late deal is never dropped for another card (no company filter on late)", !/dealCos\.has\(r\.company\)/.test(H) && /useDealMoves\(pipe\)\.filter\(\(d\) => !lateIds\.has\(d\.id\)\)/.test(H));
+  check('Home: no "today\'s moves done" anywhere', !/today(?:&apos;|')s moves done|prospecting moves are done/.test(HM + H + src("app/post/ui3/HomeLoop.tsx") + src("lib/dayTypes.ts")));
   const PP = src("app/post/ui3/work/pipeline/PipelinePage.tsx");
-  check("Pipeline: opens on the Late filter Home asked for", /useState<FilterKey>\(\(\) => peekPipelineFilter\(\) \?\? "all"\)/.test(PP) && M.FILTERS.some((f) => f.key === "late"));
+  check("Pipeline: opens on the Late filter Home asked for", /useState<FilterKey>\(\(\) => \(\(k\) => \(k && k !== "intros" \? k : "all"\)\)\(peekPipelineFilter\(\)\)\)/.test(PP) && M.FILTERS.some((f) => f.key === "late"));
 
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
