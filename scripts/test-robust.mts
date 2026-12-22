@@ -731,6 +731,8 @@ console.log("\nThe API's routes");
     "api/admin/db-mirror",
     // The investor graph (lib/investors/graph.ts): an admin's cookie only; counts back, a firm CSV import with RN_INVESTOR_GRAPH=1, never a name logged.
     "api/admin/investors",
+    // The scheduled emails (lib/cadence, lib/inviteMonthly.ts), admins only: one of each to the admin's own address, and counts. It sends no member anything.
+    "api/admin/invite-monthly",
     // The Members list (lib/adminMembers.ts): an admin's cookie only, never as "See it as a member"; read only, nothing logged.
     "api/admin/members",
     // The admin portal's numbers (lib/adminPortal.ts): an admin's cookie only, never as "See it as a member"; read only, nothing logged.

@@ -43,7 +43,6 @@ import { sendOnce } from "./cadence/send";
 import { MONTHLY_KEEP, MONTHLY_PEOPLE, MONTHLY_SHOWS, buyersIn, monthOf, monthlyDue, monthlyOn, monthlyPick, monthsOf, roleOf, roleWords, unnamedWords, type Role, type Tier } from "./inviteMonthlyCore";
 
 const DAY = 86_400_000;
-export const MONTHLY_SETTINGS = "/?p=settings&sec=notif";
 
 /* ---------- who is in one member's email ---------- */
 
@@ -131,8 +130,8 @@ export async function planFor(seed: Seed, s: State, me: Member, nowMs: number, o
       const company = co ? g.companies.get(co)!.name : null;
       const seat = g.engagements.get(hit.seatId);
       const own = roleOf(c.file?.title);
-      const where = target ? ((s.pipeline?.[me.id]?.entries ?? []).some((e) => e.stage !== "lost" && (e.companyId === target || e.companyId === T.pubId(target))) ? ", in your pipeline" : ", on your target list") : "";
-      return { name: plainName(hit.name), role: own.one ? own : roleOf(seat ? T.live(seat, s, "role") : null, hit.fn), reason: company ? `Held a seat at ${company}${where}` : "Held a seat at a company on Merlin", company, tier: target ? 4 : 3 };
+      const role = own.one ? own : roleOf(seat ? T.live(seat, s, "role") : null, hit.fn);
+      return { name: plainName(hit.name), role, reason: company ? `Held a seat at ${company}` : `Held ${/^[aeiou]/i.test(roleWords(role)) ? "an" : "a"} ${roleWords(role).replace(/^\w/, (x) => x.toLowerCase())} seat`, company, tier: target ? 4 : 3 };
     }
     // Every word about someone named comes from one row of the member's own, and that row alone must say they are a fractional.
     const says = (r: HeldCandidate["file"]) => (r && (titleSignals(r.title, r.company)[0]?.kind === "title" || domainSignal(r.email)) && plainName(r.name) ? r : null);
@@ -142,12 +141,12 @@ export async function planFor(seed: Seed, s: State, me: Member, nowMs: number, o
     if (!name) return { name: null, role: roleOf(c.title), reason: null, company: null, tier: 1 };
     const buyers = buyersIn(f!.title, industries);
     const at = plainCompany(f!.company);
-    return { name, role: roleOf(f!.title), ...(at && !lockedName(at) ? { at } : {}), reason: buyers ? `Works with ${buyers} companies, like you` : null, company: null, tier: buyers ? 2 : 1, ...(mine ? {} : { google: true as const }) };
+    return { name, role: roleOf(f!.title), ...(at && !lockedName(at) ? { at } : {}), reason: buyers ? `Works with ${buyers} companies too` : null, company: null, tier: buyers ? 2 : 1, ...(mine ? {} : { google: true as const }) };
   }
 }
 
-/** The line beside someone: "Fractional COO · Held a seat at Halden Robotics, on your target list". */
-const lineOf = (p: Person) => [`${roleWords(p.role)}${p.at ? ` at ${p.at}` : ""}`, p.reason].filter(Boolean).join(" · ");
+/** The one line beside someone, 6 words or so: why them when there is a reason, else what they do. "Held a seat at Halden Robotics", "Fractional CFO at Yarrow Finance". */
+export const lineOf = (p: Person) => p.reason ?? `${roleWords(p.role)}${p.at ? ` at ${p.at}` : ""}`;
 /** For the invite screen opened from the email: the same line it said of each of these people, by their id on the screen. */
 export async function monthlyLines(seed: Seed, s: State, me: Member, pick: ReadonlySet<string>, nowMs: number): Promise<Map<string, string>> {
   return new Map((await planFor(seed, s, me, nowMs, pick)).list.map((p) => [p.id, lineOf(p)] as const));
@@ -184,10 +183,8 @@ export function mailFor(seed: Seed, s: State, me: Member, plan: MonthlyPlan, bas
     n: plan.n,
     rows,
     more: plan.n - plan.list.length,
-    unnamed: alike.size > 0,
     first: lead ? `${lead.name} held a seat at ${lead.company}.` : null,
     url: link(pick),
-    settingsUrl: link(MONTHLY_SETTINGS),
     stopUrl,
   });
   return { mail, stopUrl };

@@ -27,11 +27,11 @@ export function acceptWords(inviter: string): string {
 }
 const FROM = "Merlin is where fractionals refer work to each other and collaborate, from Revenue Nomad.";
 
-function foot(lines: string[], stopUrl?: string, settingsUrl?: string, stopWords = "Don't email me again", settingsWords = "Notifications") {
+function foot(lines: string[], stopUrl?: string, settingsUrl?: string, stopWords = "Don't email me again") {
   const note = footerNote();
   return {
-    text: ["--", ...lines, ...(stopUrl ? [`${stopWords}: ${stopUrl}`] : []), ...(settingsUrl ? [`${settingsWords}: ${settingsUrl}`] : []), FROM, ...(note ? [note] : [])],
-    html: [...lines.map(escHtml), stopUrl ? mailFootLink(stopUrl, stopWords) : "", settingsUrl ? mailFootLink(settingsUrl, settingsWords) : "", escHtml(FROM), note ? escHtml(note) : ""].filter(Boolean),
+    text: ["--", ...lines, ...(stopUrl ? [`${stopWords}: ${stopUrl}`] : []), ...(settingsUrl ? [`Notifications: ${settingsUrl}`] : []), FROM, ...(note ? [note] : [])],
+    html: [...lines.map(escHtml), stopUrl ? mailFootLink(stopUrl, stopWords) : "", settingsUrl ? mailFootLink(settingsUrl, "Notifications") : "", escHtml(FROM), note ? escHtml(note) : ""].filter(Boolean),
   };
 }
 
@@ -172,16 +172,13 @@ export interface MonthlyRow {
 export const monthlyHead = (n: number) => (n === 1 ? "1 fractional you know isn't on Merlin yet" : `${n.toLocaleString("en-US")} fractionals you know aren't on Merlin yet`);
 
 /** "Fractionals to invite", once a month (lib/inviteMonthly.ts decides who is in it, who is named and every reason). It sends nothing by itself. */
-export function monthlyInviteEmail(o: { n: number; rows: MonthlyRow[]; more: number; unnamed: boolean; first: string | null; url: string; settingsUrl: string; stopUrl: string }) {
+export function monthlyInviteEmail(o: { n: number; rows: MonthlyRow[]; more: number; first: string | null; url: string; stopUrl: string }) {
   const subject = monthlyHead(o.n);
-  const lead = o.n === 1 ? "When they join, their seats go on your map as warm paths." : "Each one who joins adds their seats to your map as warm paths.";
-  const more = o.more > 0 ? `and ${o.more.toLocaleString("en-US")} more in your contacts` : "";
+  const more = o.more > 0 ? `and ${o.more.toLocaleString("en-US")} more` : "";
   const cta = "Pick who to invite";
-  const names = !o.unnamed ? "" : o.n === 1 ? ", with their name" : ", with their names";
-  const note = `The button opens the invite screen in Merlin${names}. Nothing is sent from this email.`;
   const link = oneLine(o.url);
-  const f = foot(["You get this once a month. Only you see your contacts."], o.stopUrl, o.settingsUrl, "Stop this email", "Change your email settings");
-  const text = [subject, "", lead, "", ...o.rows.map((r) => `- ${oneLine(r.name)}${r.line ? `, ${oneLine(r.line)}` : ""}`), ...(more ? [`  ${more}`] : []), "", `${cta}: ${link}`, "", note, "", ...f.text].join("\n");
+  const f = foot(["You get this once a month. Only you see your contacts."], o.stopUrl, undefined, "Stop this email");
+  const text = [subject, "", ...o.rows.map((r) => `- ${oneLine(r.name)}${r.line ? `, ${oneLine(r.line)}` : ""}`), ...(more ? [`  ${more}`] : []), "", `${cta}: ${link}`, "", ...f.text].join("\n");
   const face = (r: MonthlyRow) =>
     r.mark === undefined
       ? mailAvatar(r.name)
@@ -190,12 +187,10 @@ export function monthlyInviteEmail(o: { n: number; rows: MonthlyRow[]; more: num
   const body = [
     mailLabel("Your contacts"),
     mailH(escHtml(subject)),
-    mailP(escHtml(lead), "margin-bottom:8px;"),
-    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 ${more ? 12 : 16}px">${o.rows.map(row).join("\n")}</table>`,
-    more ? mailSmall(escHtml(more), "margin:0 0 16px;") : "",
-    mailButton(link, cta, "margin:0 0 16px"),
-    mailSmall(escHtml(note), "margin:0;"),
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 ${more ? 10 : 20}px">${o.rows.map(row).join("\n")}</table>`,
+    more ? mailSmall(escHtml(more), "margin:0 0 20px;") : "",
+    mailButton(link, cta, "margin:0"),
   ].join("\n");
-  const html = mailShell({ title: subject, preheader: o.first ?? "Pick who to invite. Nothing is sent from this email.", body, link, art: "letter", footer: f.html });
+  const html = mailShell({ title: subject, preheader: o.first ?? "Pick the ones you want to invite.", body, link, art: "letter", footer: f.html });
   return { subject, text, html };
 }

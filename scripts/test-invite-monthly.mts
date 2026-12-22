@@ -8,7 +8,7 @@
  *
  *  1. When: the third Wednesday across months, years and time zones, its hours, the Thursday and Friday after.
  *  2. The words: a role in Merlin's own words, never as typed; the headline, singular; every version of the email.
- *  3. Who is listed: every exclusion, the reasons and their order, 5 at most and the rest counted, the true number.
+ *  3. Who is listed: every exclusion, the reasons and their order, 3 at most and the rest counted, the true number.
  *  4. Who is named: from an uploaded file, Merlin's public record, or the member's own saved Google contacts (owner, Dec 22,
  *     2026) while Google is connected, to that member alone and never after disconnecting, asked again right before it goes;
  *     nobody known only from a calendar, a Gmail header or an assistant; no address, no LinkedIn and no source in the subject,
@@ -248,8 +248,8 @@ async function main() {
   };
   {
     const p = await planOf("mem_ivy");
-    check("the true number: 7 people, 5 listed", p.n === 7 && p.list.length === 5, p.list.map((x) => [x.name, x.tier]));
-    check("strongest reason first: a target or the pipeline, a seat on file, the same buyers, then the function", p.list.map((x) => x.tier).join() === "4,4,3,2,1" && p.list[2].name === "Sella Seatholm" && p.list[3].name === "Owen Buyerly" && p.list[4].name === "Finn Functionly", p.list.map((x) => [x.name, x.tier, x.reason]));
+    check("the true number: 7 people, 3 listed", p.n === 7 && p.list.length === 3, p.list.map((x) => [x.name, x.tier]));
+    check("strongest reason first: a target or the pipeline, then a seat on file", p.list.map((x) => x.tier).join() === "4,4,3" && p.list[2].name === "Sella Seatholm", p.list.map((x) => [x.name, x.tier, x.reason]));
     const all = await Promise.all([p, G.knownInvite("tok-ivy", WED)]);
     const names = JSON.stringify(all[0]);
     for (const [who, why] of [["Ann Onmerlin", "a member"], ["Cali Hiddenname", "in California"], ["Bram Abroadman", "abroad"], ["Nora Nomail", "asked not to be emailed"], ["Stu Stoppedclaim", "stopped the claim emails"], ["Test Account", "a test account"], ["Iris Invited", "invited by this member 80 days ago"], ["Opal Openinvite", "holding an open invite"], ["Cody Copied", "invited by a copied note"], ["Peg Peerasked", "asked another way"], ["Paul Plainjob", "not a fractional"], ["Avery Advisorly", "only an advisor"], ["Nole Noway", "no way to reach them"]])
@@ -300,15 +300,18 @@ async function main() {
   const [gia] = to("gone");
   {
     check("the subject is the headline, with the true number", ivy.subject === "7 fractionals you know aren't on Merlin yet" && ivy.html.includes("7 fractionals you know aren&#39;t on Merlin yet</h1>") && ivy.text.startsWith(ivy.subject), ivy.subject);
-    for (const w of ["Fractional COO · Held a seat at Halden Robotics, on your target list", "Fractional CFO · Held a seat at Fernwick Health, in your pipeline", "Fractional CMO · Held a seat at Quillon Labs", "Fractional CFO · Works with Health Care companies, like you", "Fractional RevOps leader", "and 2 more in your contacts", "Each one who joins adds their seats to your map as warm paths."])
+    for (const w of ["Held a seat at Halden Robotics", "Held a seat at Fernwick Health", "Held a seat at Quillon Labs", "and 4 more"])
       check(`it reads: ${w}`, ivy.html.includes(w) && ivy.text.includes(w), ivy.text);
+    check("under them: the button, then one line of why and the stop link, nothing that explains (owner, Dec 22, 2026)", /and 4 more\n\nPick who to invite: \S+\n\n--\nYou get this once a month\. Only you see your contacts\.\n/.test(ivy.text) && mails.every((m) => !/The button opens|Nothing is sent from|adds their seats/.test(m.raw)), ivy.text);
+    check("each reason is short: 6 words, a company's or a function's own name aside", mails.every((m) => [...m.text.matchAll(/^- [^,\n]+, (.+)$/gm)].every((x) => x[1].split(" ").length <= 7)), mails.flatMap((m) => [...m.text.matchAll(/^- [^,\n]+, (.+)$/gm)].map((x) => x[1])));
+    check("the same buyers, said when that is the best reason", (await planOf("mem_one")).list.length === 1 && I.lineOf({ reason: "Works with Healthcare companies too" } as never) === "Works with Healthcare companies too");
     check("the preheader: the first one's reason", /^(Marco Silvano held a seat at Halden Robotics|Petra Pipewell held a seat at Fernwick Health)\.$/.test(pre(ivy)), pre(ivy));
-    check("a member who connected Google: their own saved contacts by name, with the role, the company and the reason", gus.subject === "8 fractionals you know aren't on Merlin yet" && ["Aldo Zephyr", "Fractional CFO at Yarrow Finance", "Anso Yarrow", "and 3 more in your contacts", "The button opens the invite screen in Merlin. Nothing is sent from this email."].every((w) => gus.html.includes(w) && gus.text.includes(w)), gus.text);
+    check("a member who connected Google: their own saved contacts by name, with the role, the company and the reason", gus.subject === "8 fractionals you know aren't on Merlin yet" && ["Aldo Zephyr", "Fractional CFO at Yarrow Finance", "Anso Yarrow", "and 5 more"].every((w) => gus.html.includes(w) && gus.text.includes(w)), gus.text);
     check("a contact's company that is locked to them on Merlin is left out", !mails.some((m) => m.to !== "ivy@merlin-people.co" && m.raw.includes("Zephyrine")));
     check("someone Google only keeps as an other contact (emailed, never saved) is never named", !mails.some((m) => m.raw.includes("Offbook")));
     check("Google removed: nobody from it is named any more, only described", gia.subject.startsWith("2 ") && !/Rhea|Revoked|Omar|Offline/.test(gia.raw) && gia.text.includes("A fractional CFO in your contacts"), gia.text);
-    check("known only to their own assistant: nobody named, described and counted, the button there", asa.subject === "7 fractionals you know aren't on Merlin yet" && ["2 fractional CFOs in your contacts", "A fractional CMO in your contacts", "An interim CTO in your contacts", "A fractional VP Sales in your contacts", "and 2 more in your contacts", "The button opens the invite screen in Merlin, with their names. Nothing is sent from this email."].every((w) => asa.html.includes(w) && asa.text.includes(w)) && hrefOf(asa, "Pick who to invite").includes("/api/go?"), asa.text);
-    check("one person: singular throughout", ola.subject === "1 fractional you know isn't on Merlin yet" && ola.text.includes("When they join, their seats go on your map as warm paths.") && ola.text.includes("- Solo Persona, Fractional Head of People") && !/ more in your contacts/.test(ola.text), ola.text);
+    check("known only to their own assistant: nobody named, described and counted, the button there", asa.subject === "7 fractionals you know aren't on Merlin yet" && ["2 fractional CFOs in your contacts", "A fractional VP Sales in your contacts", "and 4 more"].every((w) => asa.html.includes(w) && asa.text.includes(w)) && hrefOf(asa, "Pick who to invite").includes("/api/go?"), asa.text);
+    check("one person: singular throughout", ola.subject === "1 fractional you know isn't on Merlin yet" && ola.text.includes("- Solo Persona, Fractional Head of People") && !/^ +and \d+ more/m.test(ola.text), ola.text);
     const owners: [string, string[]][] = [["goo", state0.network.mem_goo.con.loose], ["ivy", state0.network.mem_ivy.con.loose]].map(([id, l]) => [`${id}@merlin-people.co`, (l as Any[]).map((p) => p.name)]);
     const leaks = mails.flatMap((m) => owners.filter(([to]) => to !== m.to).flatMap(([, ns]) => ns.filter((n) => m.raw.includes(n))));
     const hidden = [...aided.flatMap((p) => p.name.split(" ")).filter((n) => asa.raw.includes(n)), ...mails.filter((m) => m !== gus).flatMap((m) => aided.map((p) => p.name).filter((n) => m.raw.includes(n)))];
@@ -324,7 +327,7 @@ async function main() {
     check("no source named: no LinkedIn, Google, Gmail, Calendar, Granola, Claude or ChatGPT", mails.every((m) => !/linked ?in|google|gmail|calendar|granola|claude|chatgpt/i.test(m.raw)));
     check("no em dash, no she or he, no she/he words", mails.every((m) => !/[—–]/.test(m.subject + m.text) && !/\b(he|she|his|her|him)\b/i.test(m.text)));
     check("no Californian, by name or otherwise", mails.every((m) => !m.raw.includes("Cali") && !m.raw.includes("Hiddenname")));
-    check("a company locked to a Free member is never named", !lou.raw.includes("Zephyrine") && !lou.raw.includes("Halden") && lou.text.includes("Held a seat at a company on Merlin"), lou.text);
+    check("a company locked to a Free member is never named", !lou.raw.includes("Zephyrine") && !lou.raw.includes("Halden") && /, Held a fractional \w+ seat$/m.test(lou.text), lou.text);
     // On Pro the same company is open: named.
     await mutate((s) => void ((s.unlocks["c_secret.identity"] ??= []).push("mem_lock")));
     check("once it is open to them, it is named", (await planOf("mem_lock")).list.some((x) => x.reason === "Held a seat at Zephyrine Secrets"));
@@ -357,7 +360,7 @@ async function main() {
     check("in the file by name, and Google says they are a fractional: named by the contact", half.n === 1 && half.list[0].name === "Hal Halfknown" && half.list[0].google === true, half);
     await mutate((s) => void (delete s.network.mem_none, (s.paths.mem_none = file())));
     check("the same look as every Merlin email: the wordmark bar, one lime button, dark mode, 600 wide", /class="cb-gut cb-bar"/.test(ivy.html) && (ivy.html.match(/class="cb-cta"/g) ?? []).length === 1 && /prefers-color-scheme:dark/.test(ivy.html) && /max-width:600px/.test(ivy.html) && !/<img/.test(ivy.html));
-    check("the footer", ["You get this once a month. Only you see your contacts.", "Stop this email", "Change your email settings"].every((w) => ivy.html.includes(w) && ivy.text.includes(w)) && pathOf(hrefOf(ivy, "Change your email settings")) === "/?p=settings&sec=notif");
+    check("the footer", ["You get this once a month. Only you see your contacts.", "Stop this email"].every((w) => ivy.html.includes(w) && ivy.text.includes(w)) && !/settings/i.test(ivy.text));
     check("a stop link for the mail app's own button", /^<https:\/\/post\.example\.com\/api\/table\/unsubscribe\?m=[^>]+&r=toinvite>$/.test(ivy.headers["List-Unsubscribe"]) && ivy.headers["List-Unsubscribe-Post"] === "List-Unsubscribe=One-Click");
     if (process.env.SHOTS) {
       mkdirSync(process.env.SHOTS, { recursive: true });
@@ -417,14 +420,14 @@ async function main() {
     const go = new URL(hrefOf(ivy, "Pick who to invite"));
     const land = await emailLanding({ m: go.searchParams.get("m"), x: go.searchParams.get("x"), t: go.searchParams.get("t"), to: go.searchParams.get("to") }, "tok-ivy", WED + DAY);
     const q = new URL(land!, BASE).searchParams;
-    check("the button opens the invite screen, signed in, with the people it showed", q.get("invite") === "known" && q.get("pick")!.split(".").length === 5 && q.get("via") === "monthly", land);
+    check("the button opens the invite screen, signed in, with the people it showed", q.get("invite") === "known" && q.get("pick")!.split(".").length === 3 && q.get("via") === "monthly", land);
     check("the address holds no name and no address", !/@|%40|silvano|marco/i.test(go.href));
     const s0 = (await grow()).monthly.mem_ivy[0];
     const k = (await G.knownInvite("tok-ivy", WED + DAY, { pick: q.get("pick"), monthly: true }))!;
-    const listed = ["Marco Silvano", "Petra Pipewell", "Sella Seatholm", "Owen Buyerly", "Finn Functionly"];
-    check("the same 5 people are first", k.first?.length === 5 && k.people.slice(0, 5).map((p) => p.name).sort().join() === [...listed].sort().join(), k.people.map((p) => p.name));
+    const listed = ["Marco Silvano", "Petra Pipewell", "Sella Seatholm"];
+    check("the same 3 people are first", k.first?.length === 3 && k.people.slice(0, 3).map((p) => p.name).sort().join() === [...listed].sort().join(), k.people.map((p) => p.name));
     const lines = [...ivy.text.matchAll(/^- ([^,]+), (.+)$/gm)].map((x) => [x[1], x[2]]);
-    check("in the email's own order, with the very reason the email gave beside each", lines.length === 5 && JSON.stringify(k.people.slice(0, 5).map((p) => [p.name, k.said![p.id]])) === JSON.stringify(lines), { screen: k.people.slice(0, 5).map((p) => [p.name, k.said?.[p.id]]), lines });
+    check("in the email's own order, with the very reason the email gave beside each", lines.length === 3 && JSON.stringify(k.people.slice(0, 3).map((p) => [p.name, k.said![p.id]])) === JSON.stringify(lines), { screen: k.people.slice(0, 3).map((p) => [p.name, k.said?.[p.id]]), lines });
     check("a reason that says nothing new is not said", !mails.some((m) => / · In your contacts/.test(m.text)));
     check("everyone else is still there, after them, Google's names too (it is the member's own screen)", k.people.length > 5 && k.people.some((p) => p.name === "Greta Googleton") && k.total === k.people.length);
     check("no address and no file row on the page", !k.people.some((p) => "email" in p || "file" in p || "slug" in p || "key" in p) && !JSON.stringify(k).includes(FIRM));
@@ -468,17 +471,20 @@ async function main() {
     const jan = to("many")[0];
     const first = manyNames.filter((n) => jan.text.includes(n));
     const feb = await listOf("many");
-    check("February brings the 3 not shown yet first, then 2 again", first.length === 5 && manyNames.filter((n) => !first.includes(n)).every((n) => feb.includes(n)) && feb.length === 5, { first, feb });
+    check("February brings 3 not shown yet", first.length === 3 && feb.length === 3 && !feb.some((n) => first.includes(n!)), { first, feb });
     await I.monthlyInvites(BASE, FEB);
     const shown = (n: string) => to("many").filter((m) => m.text.includes(n)).length;
     await I.monthlyInvites(BASE, MAR);
     await I.monthlyInvites(BASE, APR);
+    await I.monthlyInvites(BASE, Date.parse("2027-05-19T14:00:00Z"));
+    await I.monthlyInvites(BASE, Date.parse("2027-06-16T14:00:00Z"));
+    await I.monthlyInvites(BASE, Date.parse("2027-07-21T14:00:00Z"));
     check("nobody is shown a third time without an invite", manyNames.every((n) => shown(n) <= 2) && sum(manyNames.map(shown)) === 16, manyNames.map((n) => [n, shown(n)]));
-    check("each month's number is the people still to show, and with nobody left there is no email", to("many").length === 4 && /^8 /.test(to("many")[0].subject) && /^8 /.test(to("many")[1].subject) && /^6 /.test(to("many")[2].subject) && /^1 fractional you know isn't/.test(to("many")[3].subject), to("many").map((m) => m.subject));
+    check("each month's number is the people still to show, and with nobody left there is no email", to("many").map((m) => Number(m.subject.split(" ")[0])).join() === "8,8,8,7,4,1", to("many").map((m) => m.subject));
     // An invite starts the count again, once its 90 days are over.
     const abel = to("many").length;
     await mutate((s) => void s.grow.invites.push({ id: "i9", by: "mem_many", to: key(mailOf(manyNames[0])), src: "contacts", at: new Date(APR + DAY).toISOString(), closed: at, path: "/" }));
-    check("invited since: eligible again after 90 days, counted from the invite", (await planOf("mem_many", Date.parse("2027-08-18T14:00:00Z"))).list.map((x) => x.name).join() === manyNames[0] && (await planOf("mem_many", Date.parse("2027-06-16T14:00:00Z"))).n === 0 && abel === 4);
+    check("invited since: eligible again after 90 days, counted from the invite", (await planOf("mem_many", Date.parse("2027-08-18T14:00:00Z"))).list.map((x) => x.name).join() === manyNames[0] && (await planOf("mem_many", Date.parse("2027-06-16T14:00:00Z"))).n === 0 && abel === 6);
     check("one email a member a month, always", Object.values((await grow()).monthly as Record<string, Any[]>).every((x) => new Set(x.map((y) => y.m)).size === x.length));
   }
 

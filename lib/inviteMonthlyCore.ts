@@ -18,7 +18,7 @@ import { functionOf } from "./tableFields";
 const DAY = 86_400_000;
 
 /** People one email lists. The rest are counted: "and 3 more in your contacts". */
-export const MONTHLY_PEOPLE = 5;
+export const MONTHLY_PEOPLE = 3;
 /** A person shown this many times with no invite from the member is not shown again. */
 export const MONTHLY_SHOWS = 2;
 /** The morning, in UTC hours: it starts at the first look from here, and never from MONTHLY_TO_UTC on. */

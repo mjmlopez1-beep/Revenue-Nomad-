@@ -3,8 +3,8 @@
  * the one way they go out). One look, from lib/grow.ts growTick, for all four:
  *
  *   crystal   Home's own picks (lib/dayList.ts homeDay, lib/movesView.ts), the same companies in the same order as Home says
- *             at that moment, then a few more from the top of the same Crystal Ball list. On Free the first is today's free
- *             company, named; the next ones are described, with what opens them.
+ *             at that moment. On Free the first is today's free company, named; the next two of the same ranking are
+ *             described, with what opens them.
  *   weekly    the open roles in the member's function first seen since last Sunday, then the map's own counts, and the
  *             member's saved lists with something new. Nothing new: no email.
  *   podpicks  the pod Home suggests (lib/peers.ts homeNetwork): two fractionals they know, in functions the others don't
@@ -44,21 +44,17 @@ import { emailLinker } from "../emailIn";
 import { logAlert, pushInbox } from "../inbox";
 import { publicBase } from "../links";
 import type { MemberNetwork } from "../google/types";
-import { MONTHLY_SETTINGS, mailFor, mayNameGoogle, planFor, provenAddress, sendOne } from "../inviteMonthly";
+import { mailFor, mayNameGoogle, planFor, provenAddress, sendOne } from "../inviteMonthly";
 import { monthsOf } from "../inviteMonthlyCore";
-import { COMPANY_SAY } from "../priceWords";
 import { functionOf } from "../tableFields";
 import { titleWithout } from "../scan/clean";
 import { DEFAULT_TZ, SCHED_KEEP, SCHED_KINDS, aheadOf, cadenceOn, fits, localOf, momentOf, rankOf, schedOf, slotAt, tzOk, type Every, type SchedKind } from "./core";
-import { crystalMail, podPickMail, weeklyMail, type BallRow, type Mail, type PickRow, type RoleRow } from "./mail";
+import { MAIL_ROWS, crystalMail, podPickMail, weeklyMail, type Mail, type PickRow, type RoleRow } from "./mail";
 import { sendOnce } from "./send";
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
-/** Crystal Ball rows under the picks, and roles the weekly email lists. */
-const BALL_ROWS = 3;
-const ROLE_ROWS = 5;
-const PICKS = 3;
+const PICKS = MAIL_ROWS;
 const CAP_OF: Record<SchedKind, CapKind> = { crystal: "radar", weekly: "digest", podpicks: "podpicks", toinvite: "toinvite" };
 
 /* ---------- the member's time zone ---------- */
@@ -146,8 +142,7 @@ export async function makeCrystal(seed: Seed, s: State, m: Member, base: string,
   const shown = new Set(day.picks.map((p) => p.co.id));
   // Free: Home shows the day's one; the next ones of the same ranking are described.
   const next = free ? mv.best.filter((id) => !shown.has(id)).slice(0, Math.max(0, PICKS - day.picks.length)) : [];
-  const ball = (page?.rows ?? []).filter((r) => !shown.has(r.id) && !next.includes(r.id)).slice(0, BALL_ROWS);
-  const ids = [...shown, ...next, ...ball.map((r) => r.id)];
+  const ids = [...shown, ...next];
   const recs = new Map(((await viewPatch(token, ids, { max: ids.length }))?.companies ?? []).map((c) => [c.id, c] as const));
   const utc = new Date(nowMs).toISOString().slice(0, 10);
   const fact = (id: string, name: string | null) => {
@@ -187,15 +182,9 @@ export async function makeCrystal(seed: Seed, s: State, m: Member, base: string,
     const f = fact(id, null);
     picks.push({ head: f.head, line: f.facts || f.signal, button: "Unlock this company", url: link(`/?c=${encodeURIComponent(id)}`), named: false });
   }
-  const list: BallRow[] = ball.map((r) => {
-    const rec = recs.get(r.id);
-    const name = rec ? (rec.hidden ? (r.name ?? null) : rec.name) : null;
-    const f = fact(r.id, name);
-    return { title: f.head.replace(/\.$/, ""), line: name ? f.signal : [f.facts, f.signal].filter(Boolean).join(" · "), url: link(`/?c=${encodeURIComponent(r.id)}`) };
-  });
   const stopUrl = radarUnsubscribeUrl(base, m.id);
   const lead = [...shown, ...next];
-  return { mail: crystalMail({ date: dateWords(nowMs, tz), every, picks, ball: list, ballUrl: link("/?p=radar"), settingsUrl: link(MONTHLY_SETTINGS), stopUrl }), stopUrl, sig: hash(lead.join()), google, picks: lead };
+  return { mail: crystalMail({ date: dateWords(nowMs, tz), every, picks, stopUrl }), stopUrl, sig: hash(lead.join()), google, picks: lead };
 }
 
 export type Lists = Map<string, { name: string; n: number }[]>;
@@ -225,7 +214,7 @@ export async function makeWeekly(seed: Seed, s: State, m: Member, base: string, 
   const day = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "long" }).format(new Date(iso));
   const hidden = (co: string) => T.identityHidden(g, s, idx, tracks, m, co);
   const rolesPath = `/?${new URLSearchParams(mine ? { v: "hiring", t: "seats", f: `fn:${mine}` } : { v: "hiring", t: "seats", af: "1", f: "-" })}`;
-  const roles: RoleRow[] = fresh.slice(0, ROLE_ROWS).map(({ e, t }) => {
+  const roles: RoleRow[] = fresh.slice(0, MAIL_ROWS).map(({ e, t }) => {
     const c = g.companies.get(e.companyId);
     const locked = hidden(e.companyId);
     const f = T.fnOf(e, s);
@@ -239,21 +228,18 @@ export async function makeWeekly(seed: Seed, s: State, m: Member, base: string, 
     const posted = t.postedAt && nowMs - Date.parse(t.postedAt) < 7 * DAY && Date.parse(t.postedAt) <= nowMs ? `Posted ${day(t.postedAt)}` : `Found ${day(t.firstSeen)}`;
     return {
       title: Number.isFinite(hours) && hours > 0 ? `${title}, ${hours} hours a week` : title,
-      line: `${locked ? (about ? `This company: ${about}` : "This company") : (c?.name ?? "This company")} · ${posted}`,
+      line: `${locked ? about || "This company" : (c?.name ?? "This company")} · ${posted}`,
       url: link(`${rolesPath}&c=${encodeURIComponent(T.pubId(e.companyId))}`),
       open: !locked,
     };
   });
-  const cos = [...new Set(fresh.map((x) => x.e.companyId))];
   let map: Parameters<typeof weeklyMail>[0]["map"] = null;
   const { counts: c, partial } = mapCountsNow(seed, s, m, nowMs);
-  const w = partial ? null : mapWeekWords(c);
-  const cut = w ? w.line.indexOf(" New this week:") : -1;
-  if (w && cut > 0) map = { line: w.line.slice(0, cut), fresh: w.line.slice(cut + 1), newPaths: Math.min(c.newWeek, c.paths), newFr: Math.min(c.newFr, c.fractionals) };
+  if (!partial && mapWeekWords(c)) map = { paths: c.paths, fractionals: c.fractionals, newPaths: Math.min(c.newWeek, c.paths), newFr: Math.min(c.newFr, c.fractionals) };
   // The map isn't finished and there is no role to write about: not "nothing new" yet.
   if (partial && !fresh.length && !lists.get(m.id)?.length) throw new Error("the map isn't finished");
   const stopUrl = `${base}/api/table/unsubscribe?m=${encodeURIComponent(T.pubId(m.id))}&s=${schedSig(m.id, "weekly")}&r=weekly`;
-  const mail = weeklyMail({ date: dateWords(nowMs, tz), fn: mine, n: fresh.length, roles, cos: cos.length, locked: cos.filter(hidden).length, price: COMPANY_SAY, map, lists: lists.get(m.id) ?? [], rolesUrl: link(rolesPath), mapUrl: link("/?p=network"), settingsUrl: link(MONTHLY_SETTINGS), stopUrl });
+  const mail = weeklyMail({ date: dateWords(nowMs, tz), fn: mine, n: fresh.length, roles, map, lists: lists.get(m.id) ?? [], rolesUrl: link(rolesPath), mapUrl: link("/?p=network"), stopUrl });
   return mail ? { mail, stopUrl } : null;
 }
 
@@ -263,7 +249,7 @@ export async function makePod(seed: Seed, s: State, m: Member, base: string, tz:
   if (!pod) return null;
   const link = emailLinker(seed, s, m.id, base, nowMs);
   const stopUrl = `${base}/api/table/unsubscribe?m=${encodeURIComponent(T.pubId(m.id))}&s=${schedSig(m.id, "podpicks")}&r=podpicks`;
-  return { mail: podPickMail({ who: pod.who, fn: pod.fn, line: pod.line, url: link("/"), settingsUrl: link(MONTHLY_SETTINGS), stopUrl }), stopUrl };
+  return { mail: podPickMail({ who: pod.who, line: pod.line, url: link("/"), stopUrl }), stopUrl };
 }
 
 /* ---------- the look ---------- */

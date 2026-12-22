@@ -189,11 +189,11 @@ async function main() {
     check("Free: the next two are described, each with Unlock, and no other company is named anywhere", cards(free).slice(1).every((x) => /^This company|this company/i.test(x)) && (free.text.match(/Unlock this company: /g) ?? []).length === 2 && !PICKABLE.some(([id, x]) => id !== firstName[0] && (free.html + free.text).includes(x)), cards(free));
     check("Free: no rate, ever", !/\$\d/.test(free.text));
     const lime = (m: Mail) => (m.html.match(/class="cb-cta"/g) ?? []).length;
-    check("one lime button leads; the rest are quiet", lime(pro) === 1 && lime(free) === 1 && (pro.html.match(/class="cb-outline"/g) ?? []).length >= 3);
+    check("one lime button leads; the rest are quiet: 3 companies, one line and one button each, no second list", lime(pro) === 1 && lime(free) === 1 && (pro.html.match(/class="cb-outline"/g) ?? []).length === 2 && !/More in your Crystal Ball/.test(pro.html));
     check("the date is the member's own", pro.html.includes("Monday, January 4"));
     const trial = to("TRIAL")[0];
-    check("picked every morning: it says today, and the true limit", trial.subject === "3 companies to target today" && trial.text.includes("Merlin sends you up to 3 emails a week, all kinds together."), trial.subject);
-    check("never chosen: Mondays, with how to raise it", pro.text.includes("Crystal Ball comes Mondays. Raise it to twice a week or daily in Settings.") && pro.text.includes("You get this because Crystal Ball is on, every Monday."));
+    check("picked every morning: it says today, and nothing explains itself (Settings says the limit)", trial.subject === "3 companies to target today" && !/up to 3 emails/.test(trial.text), trial.subject);
+    check("never chosen: Mondays, said in its one line", !/Raise it/.test(pro.text) && pro.text.includes("You get this because Crystal Ball is on, every Monday."));
     check("no address, no em dash, no tool or source named", mails.every((m) => !/@[a-z0-9-]+\.[a-z]/i.test(m.text) && !/[—]/.test(m.text + m.subject) && !/linked ?in|gmail|calendar\b|granola|claude|chatgpt/i.test(m.text)), mails.map((m) => /@[a-z0-9-]+\.[a-z]|[—]|linked ?in|gmail|calendar\b/i.exec(m.text)?.[0]).filter(Boolean));
     shot("crystal-pro", pro.html);
     shot("crystal-free", free.html);
@@ -234,7 +234,7 @@ async function main() {
     const [free] = to("FREE");
     check("Sunday 6 PM: the roles first seen since last Sunday in their function, and no older one", pro?.subject === "3 new fractional sales roles this week" && ["Northwind Labs", "Brightline Health", "Fernhill Data"].every((x) => pro.text.includes(x)) && !/Cobalt|Mapleton/.test(pro.text), pro?.text ?? mails.map((m) => [m.to, m.subject]));
     check("each role: title, company, the day it was posted", /- Head of Sales\. Northwind Labs · Posted Friday \(Open\): /.test(pro.text), pro.text);
-    check("Free: described, never named, and what opens one", !!free && !PICKABLE.some(([, x]) => (free.text + free.html).includes(x)) && /This company: SaaS, 51.200 people · Posted/.test(free.text) && free.text.includes("(Locked)") && /companies are locked\. Unlock one for 3 credits to see which company is hiring\./.test(free.text), free?.text);
+    check("Free: described, never named, and what opens one", !!free && !PICKABLE.some(([, x]) => (free.text + free.html).includes(x)) && /SaaS, 51.200 people · Posted/.test(free.text) && free.text.includes("(Locked)") && !/credits/.test(free.text), free?.text);
     check("no rate and no address", mails.every((m) => !/\$\d|@[a-z0-9-]+\.[a-z]/i.test(m.text)));
     check("See the roles leads", pro.html.indexOf('class="cb-cta"') > 0 && /See the roles/.test(pro.html) && (pro.html.match(/class="cb-cta"/g) ?? []).length === 1);
     check("off is off", !to("LONG").length);
@@ -242,15 +242,15 @@ async function main() {
     shot("weekly-pro", pro.html);
     shot("weekly-free", free.html);
     // The words of every kind of week.
-    const base = { date: "Sunday, January 10", fn: "Marketing", n: 0, roles: [], cos: 0, locked: 0, price: "3 credits", map: null, lists: [], rolesUrl: `${BASE}/r`, mapUrl: `${BASE}/m`, settingsUrl: `${BASE}/s`, stopUrl: `${BASE}/x` };
-    const map = { line: "Your map this week: 9 fractionals connected, 40 warm paths.", fresh: "New this week: +1 fractional, +6 warm paths.", newPaths: 6, newFr: 1 };
+    const base = { date: "Sunday, January 10", fn: "Marketing", n: 0, roles: [], map: null, lists: [], rolesUrl: `${BASE}/r`, mapUrl: `${BASE}/m`, stopUrl: `${BASE}/x` };
+    const map = { paths: 40, fractionals: 9, newPaths: 6, newFr: 1 };
     const mapOnly = M.weeklyMail({ ...base, map })!;
-    check("no roles, but the map grew: a map-only email", mapOnly.subject === "6 new warm paths this week" && mapOnly.text.includes(map.line) && /See your map/.test(mapOnly.html) && !/See the roles/.test(mapOnly.text) && (mapOnly.html.match(/class="cb-cta"/g) ?? []).length === 1);
+    check("no roles, but the map grew: a map-only email", mapOnly.subject === "6 new warm paths this week" && mapOnly.text.includes("Your map now has 40 warm paths.") && /See your map/.test(mapOnly.html) && !/See the roles/.test(mapOnly.text) && (mapOnly.html.match(/class="cb-cta"/g) ?? []).length === 1);
     check("nothing new at all: no email", M.weeklyMail(base) === null);
     check("only a saved list has something new: that", M.weeklyMail({ ...base, lists: [{ name: "SaaS sales", n: 2 }] })?.subject === "2 new on your lists this week");
-    check("roles and a map: both, one lime", (() => { const x = M.weeklyMail({ ...base, n: 1, cos: 1, locked: 1, roles: [{ title: "Fractional CMO", line: "This company: Fintech", url: `${BASE}/a`, open: false }], map })!; return x.subject === "1 new fractional marketing role this week" && x.text.includes("The company is locked. Unlock it for 3 credits to see which company is hiring.") && x.text.includes(map.line) && (x.html.match(/class="cb-cta"/g) ?? []).length === 1; })());
+    check("roles and a map: both, one lime", (() => { const x = M.weeklyMail({ ...base, n: 1, roles: [{ title: "Fractional CMO", line: "Fintech", url: `${BASE}/a`, open: false }], map })!; return x.subject === "1 new fractional marketing role this week" && x.text.includes("Fintech (Locked)") && x.text.includes("Your map: 40 warm paths, 6 new.") && !/class="cb-outline"/.test(x.html) && (x.html.match(/class="cb-cta"/g) ?? []).length === 1; })());
     shot("weekly-map-only", mapOnly.html);
-    shot("weekly-roles-and-map", M.weeklyMail({ ...base, fn: "Sales", n: 2, cos: 2, locked: 0, roles: [{ title: "Fractional CRO, 20 hours a week", line: "Brightline Health · Posted Tuesday", url: `${BASE}/a`, open: true }, { title: "Head of Sales", line: "Northwind Labs · Posted Friday", url: `${BASE}/b`, open: true }], map })!.html);
+    shot("weekly-roles-and-map", M.weeklyMail({ ...base, fn: "Sales", n: 2, roles: [{ title: "Fractional CRO, 20 hours a week", line: "Brightline Health · Posted Tuesday", url: `${BASE}/a`, open: true }, { title: "Head of Sales", line: "Northwind Labs · Posted Friday", url: `${BASE}/b`, open: true }], map })!.html);
   }
 
   /* ---------- 6. a pod that fits ---------- */
@@ -264,7 +264,7 @@ async function main() {
     const pod = mails.find((m) => /good pod$/.test(m.subject) && m.to === "loop-long@example.com");
     const want = day.network?.pod;
     check("the first Wednesday, 9 AM: the two people Home names, as Home says it", !!want && !!pod && pod.subject === `You, ${want.who.map((x) => x.first).join(" and ")} would make a good pod` && want.who.every((x) => pod.text.includes(x.name)) && pod.text.includes(want.line), { want, subjects: mails.map((m) => [m.to, m.subject]) });
-    check("it never offers a pod that exists or a way to ask into one", !/ask to join/i.test(pod?.text ?? "") && /join only if they say yes/.test(pod?.text ?? ""));
+    check("it never offers a pod that exists or a way to ask into one, and one button starts it", !!pod && !/ask to join|request/i.test(pod.text) && /Start this pod: /.test(pod.text) && (pod.html.match(/class="cb-(cta|outline)"/g) ?? []).length === 1);
     if (pod) shot("pod", pod.html);
     check("not again that month", (await run(WED + DAY), mails.filter((m) => /good pod$/.test(m.subject) && m.to === "loop-long@example.com").length === 1));
     drop();
