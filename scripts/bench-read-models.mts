@@ -12,7 +12,7 @@
  * its own, dropped at the end.
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import pg from "pg";
 import { FNS, makeWorld } from "./perf-world.mts";
@@ -87,6 +87,22 @@ async function one(mode: string, port: number) {
   kids.push(p);
   p.stdout?.on("data", (d) => (log += d));
   p.stderr?.on("data", (d) => (log += d));
+  /** Each process's resident size at its largest, read from /proc by its port. */
+  const peak: Record<string, number> = { web: 0, worker: 0 };
+  const sampler = setInterval(() => {
+    for (const d of readdirSync("/proc")) {
+      if (!/^\d+$/.test(d)) continue;
+      try {
+        if (!readFileSync(`/proc/${d}/cmdline`, "utf8").startsWith("next-server")) continue;
+        const e = readFileSync(`/proc/${d}/environ`, "utf8").split("\0");
+        if (!e.includes(`RN_WEB_PORT=${port}`)) continue;
+        const role = e.includes("RN_ROLE=worker") ? "worker" : "web";
+        peak[role] = Math.max(peak[role], Math.round(Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${d}/status`, "utf8"))?.[1] ?? 0) / 1024));
+      } catch {
+        /* gone */
+      }
+    }
+  }, 1000);
   const get = async (url: string, who: { token: string }, i: number) => {
     const t0 = performance.now();
     const r = await fetch(`${BASE}${url}`, { headers: { cookie: `rn_table=${who.token}`, "x-forwarded-for": `10.79.0.${i}` } }).catch(() => null);
@@ -146,11 +162,17 @@ async function one(mode: string, port: number) {
     console.log(`\n== views ${mode}: longest web-thread hold ${held?.maxMs ?? "?"} ms (p99 ${held?.p99Ms ?? "?"}), ${bad} not 200, ${facts} table writes${heap}`);
     for (const k of Object.keys(ms)) console.log(`   ${k.padEnd(8)} p50 ${pct(ms[k], 50)} ms, p95 ${pct(ms[k], 95)} ms, max ${pct(ms[k], 100)} ms`);
     console.log(`   all      p50 ${pct(all, 50)} ms, p95 ${pct(all, 95)} ms`);
+    const built = [...log.matchAll(/build\.crystal p50 (\d+) p95 (\d+) max (\d+)/g)].map((m) => m.slice(1).map(Number));
+    const passes = [...log.matchAll(/passes p50 (\d+) p95 (\d+) max (\d+)/g)].map((m) => m.slice(1).map(Number));
+    const sum = (re: RegExp) => [...log.matchAll(re)].reduce((a, m) => a + Number(m[1]), 0);
+    console.log(`   the worker: a member's answers ${pct(built.map((x) => x[0]), 50)} ms (max ${Math.max(0, ...built.map((x) => x[2]))}), the shared passes ${pct(passes.map((x) => x[0]), 50)} ms (max ${Math.max(0, ...passes.map((x) => x[2]))}); resident peak: web ${peak.web} MB, worker ${peak.worker} MB`);
+    console.log(`   answers: ${sum(/\.hit (\d+)/g)} fresh, ${sum(/crystal\.\w+\.stale (\d+)/g)} stale, ${sum(/\.miss\.\w+ (\d+)/g)} live; shadow ${sum(/shadow\.match (\d+)/g)} match, ${sum(/shadow\.clock (\d+)/g)} clock, ${sum(/shadow\.mismatch (\d+)/g)} mismatch`);
     console.log([...new Set(mine.split("\n").filter((l) => /slow|views/.test(l)))].slice(-Number(opt("--log", "14"))).map((l) => `   | ${l.slice(0, 260)}`).join("\n"));
     if (process.env.BENCH_LOG) writeFileSync(`${process.env.BENCH_LOG}-${mode}.log`, log);
     if (/out of memory|worker stopped/.test(log)) console.log("   ! a process stopped:", log.match(/.*(out of memory|worker stopped).*/)?.[0]);
     return { mode, holdMs: held?.maxMs, p50: pct(all, 50), p95: pct(all, 95), crystalP95: pct(ms.crystal, 95), homeP95: pct(ms.home, 95) };
   } finally {
+    clearInterval(sampler);
     try {
       process.kill(-p.pid!, "SIGKILL");
     } catch {
