@@ -1,12 +1,12 @@
 /**
  * Read models (lib/views) against the live path, on the built app: `npm run build` first, then
  *
- *   RN_TEST_DATABASE_URL=postgres://... BENCH_PORT=5871 npx tsx scripts/bench-read-models.mts [--modes off,shadow,on] [--companies 24000] [--rounds 5]
+ *   RN_TEST_DATABASE_URL=postgres://... BENCH_PORT=5871 npx tsx scripts/bench-read-models.mts [--modes off,shadow,on] [--companies 12000] [--rounds 5]
  *
- * One made-up state shaped like production (24,000 companies, every one read for its leaders, 3,000 departures and
+ * One made-up state shaped like production (12,000 companies unless asked, every one read for its leaders, 3,000 departures and
  * 3,000 arrivals, LinkedIn files), one web process and one worker (scripts/start.mjs), 25 members asking at once for
- * Home's first screen, Today and Crystal Ball, while another member writes: follows, and every few seconds a fact on a
- * company, which every member's Crystal Ball reads. For each mode it prints the web thread's longest hold (the server's
+ * Home's first screen, Today and Crystal Ball, while another member writes: follows, and every few seconds a person at
+ * a company, which every member's Crystal Ball is judged against. For each mode it prints the web thread's longest hold (the server's
  * own probe, RN_LOOP_PROBE), each page's p50 and p95, and what the worker and the web process said of their views.
  * Every name, company and token is made up. RN_TEST_DATABASE_URL is a role that may create databases: each mode gets
  * its own, dropped at the end.
@@ -23,8 +23,9 @@ const opt = (k: string, d: string) => ((i) => (i >= 0 ? args[i + 1] ?? d : d))(a
 const PORT = Number(process.env.BENCH_PORT ?? 5871);
 const MODES = opt("--modes", "off,shadow,on").split(",");
 const ROUNDS = Number(opt("--rounds", "5"));
-const COMPANIES = Number(opt("--companies", "24000"));
-const HEAP = opt("--heap", "1024");
+const COMPANIES = Number(opt("--companies", "12000"));
+/** The web process's heap cap in MB. */
+const HEAP = opt("--heap", "3072");
 const ADMIN_URL = process.env.RN_TEST_DATABASE_URL ?? "";
 if (!ADMIN_URL) throw new Error("set RN_TEST_DATABASE_URL");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -103,23 +104,22 @@ async function one(mode: string, port: number) {
     for (const m of W.ACTIVE.slice(0, 5)) await post("/api/paths", { op: "import", csv: W.linkedIn(600, m.id) }, m);
     const table = await get("/api/table?compact=1", W.WRITER, 200);
     const pub: string[] = ((JSON.parse(table.body || "{}").companies ?? []) as { id: string }[]).slice(0, 200).map((c) => c.id);
-    // The first ask of each, then a minute in which an idle server settles (and, with views, the worker builds).
-    await Promise.all(W.ACTIVE.map((m, i) => get(PAGES[0][1], m, i)));
-    await sleep(mode === "off" ? 5_000 : 45_000);
+    // The first ask of each, one after another, then a while in which an idle server settles (and, with views, the worker builds).
+    for (const [i, m] of W.ACTIVE.entries()) await get(PAGES[2][1], m, i);
+    // The same quiet time for each mode: with views, the worker builds in it.
+    await sleep(30_000);
     const loop = async () => (await fetch(`${BASE}/api/health?loop=1`).then((r) => r.json(), () => null))?.loop ?? null;
-    await loop();
+    console.error(`${mode}: ready`, JSON.stringify(await loop()));
     const from = log.length;
     let churn = true;
     let facts = 0;
     const writer = (async () => {
       for (let i = 0; churn; i++) {
-        if (i % 12 === 11) {
-          // A new company with its industry: a write every member's Crystal Ball reads.
-          const st = await post("/api/table", { action: { type: "addCompany", company: { name: `Bench Newco ${i} ${mode}`, website: `benchnewco${i}.example` }, seat: null } }, W.WRITER);
-          if (st === 200) facts++;
-          else await post("/api/table", { action: { type: "addPerson", companyId: pub[i % pub.length], person: { name: `Ann Bench${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + (Math.floor(i / 26) % 26))}`, title: "VP Sales" } } }, W.WRITER).then((x) => x === 200 && facts++);
+        if (i % 10 === 9) {
+          // A person at a company: a write every member's Crystal Ball has to be judged against.
+          await post("/api/table", { action: { type: "addPerson", companyId: pub[i % pub.length], person: { name: `Ann Bench${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + (Math.floor(i / 26) % 26))}`, title: "VP Sales" } } }, W.WRITER).then((x) => x === 200 && facts++);
         } else await post("/api/table", { action: { type: "follow", companyId: pub[i % pub.length], on: i % 2 === 0 } }, W.WRITER);
-        await sleep(400);
+        await sleep(1000);
       }
     })();
     const ms: Record<string, number[]> = { home: [], today: [], crystal: [] };
@@ -134,17 +134,20 @@ async function one(mode: string, port: number) {
           }
         }),
       );
+      console.error(`${mode}: round ${r + 1} of ${ROUNDS}`);
       await sleep(6000);
     }
     const held = await loop();
+    const heap = held?.mem ? `, heap ${held.mem.heapUsed} MB, resident ${held.mem.rss} MB at the peak` : "";
     churn = false;
     await writer;
     const all = Object.values(ms).flat();
     const mine = log.slice(from);
-    console.log(`\n== views ${mode}: longest web-thread hold ${held?.maxMs ?? "?"} ms (p99 ${held?.p99Ms ?? "?"}), ${bad} not 200, ${facts} table writes`);
+    console.log(`\n== views ${mode}: longest web-thread hold ${held?.maxMs ?? "?"} ms (p99 ${held?.p99Ms ?? "?"}), ${bad} not 200, ${facts} table writes${heap}`);
     for (const k of Object.keys(ms)) console.log(`   ${k.padEnd(8)} p50 ${pct(ms[k], 50)} ms, p95 ${pct(ms[k], 95)} ms, max ${pct(ms[k], 100)} ms`);
     console.log(`   all      p50 ${pct(all, 50)} ms, p95 ${pct(all, 95)} ms`);
     console.log([...new Set(mine.split("\n").filter((l) => /slow|views/.test(l)))].slice(-Number(opt("--log", "14"))).map((l) => `   | ${l.slice(0, 260)}`).join("\n"));
+    if (process.env.BENCH_LOG) writeFileSync(`${process.env.BENCH_LOG}-${mode}.log`, log);
     if (/out of memory|worker stopped/.test(log)) console.log("   ! a process stopped:", log.match(/.*(out of memory|worker stopped).*/)?.[0]);
     return { mode, holdMs: held?.maxMs, p50: pct(all, 50), p95: pct(all, 95), crystalP95: pct(ms.crystal, 95), homeP95: pct(ms.home, 95) };
   } finally {

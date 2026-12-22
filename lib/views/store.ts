@@ -109,8 +109,8 @@ export async function touchRead(memberIds: string[], schema: string): Promise<vo
 export async function enqueue(rows: { memberId: string; kind: string; priority: number; want: Version; args?: unknown }[], schema: string, asOf: string | null = null): Promise<void> {
   if (!rows.length) return;
   await (await db()).query(
-    `INSERT INTO read_model_queue AS q (member_id, kind, schema, priority, line, n, args)
-     SELECT u.m, u.k, $1, u.p, u.l, u.n, u.a::json FROM unnest($2::text[], $3::text[], $4::int[], $5::bigint[], $6::bigint[], $7::text[]) AS u(m, k, p, l, n, a)
+    `INSERT INTO read_model_queue AS q (member_id, kind, schema, priority, line, n, args, asked_at)
+     SELECT u.m, u.k, $1, u.p, u.l, u.n, u.a::json, COALESCE($8::timestamptz, now()) FROM unnest($2::text[], $3::text[], $4::int[], $5::bigint[], $6::bigint[], $7::text[]) AS u(m, k, p, l, n, a)
      WHERE $8::timestamptz IS NULL OR NOT EXISTS (SELECT 1 FROM read_models b WHERE b.schema = $1 AND b.member_id = u.m AND b.built_at >= $8::timestamptz)
      ON CONFLICT (member_id, kind, schema) DO UPDATE
        SET priority = GREATEST(q.priority, EXCLUDED.priority), asks = q.asks + CASE WHEN (EXCLUDED.line, EXCLUDED.n) > (q.line, q.n) THEN 1 ELSE 0 END,
@@ -123,7 +123,15 @@ export async function enqueue(rows: { memberId: string; kind: string; priority: 
 
 /** Take up to `limit` answers to build, highest priority first, then longest waiting. Another worker never gets the same one while the lease holds. */
 export async function claim(worker: string, limit: number, leaseMs: number, schema: string): Promise<QueueRow[]> {
-  const r = await (await db()).query(
+  const pool = await db();
+  // Built since it was asked for, at the version it asked for (two workers that looked at the same moment): done already.
+  await pool.query(
+    `DELETE FROM read_model_queue q USING read_models m
+     WHERE q.schema = $1 AND q.lease_by IS NULL AND m.schema = q.schema AND m.member_id = q.member_id AND m.kind LIKE q.kind || '.%'
+       AND m.built_at >= q.asked_at AND (m.line, m.n) >= (q.line, q.n)`,
+    [schema],
+  );
+  const r = await pool.query(
     `WITH due AS (
        SELECT member_id, kind, schema FROM read_model_queue
        WHERE schema = $1 AND not_before <= now() AND (lease_until IS NULL OR lease_until < now())
