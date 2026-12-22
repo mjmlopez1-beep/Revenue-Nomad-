@@ -10290,10 +10290,21 @@ export async function perform(
   // A move is at a company in the member's own Crystal Ball: read the same way.
   const movesMod = a?.type === "move" ? await import("./radar") : null;
   // The member's Crystal Ball days, worked out in steps before the change reads them (from the served state it starts on).
+  let warmedBall: Set<string> | null = null;
   if (crystalMod || movesMod) {
     const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
     const m0 = memberByToken(seed0, token, s0);
-    if (m0) await (crystalMod ?? movesMod)!.warmCrystal(seed0, s0, m0, Date.now()).catch(() => undefined);
+    if (m0) {
+      const R = (crystalMod ?? movesMod)!;
+      const at = Date.now();
+      await R.warmCrystal(seed0, s0, m0, at).catch(() => undefined);
+      // Read here, warmed, for the write to decide on when its own state has moved past these passes (crystalIdsInWrite).
+      try {
+        warmedBall = R.crystalCompanyIds(seed0, s0, m0, at, { decide: true });
+      } catch {
+        warmedBall = null;
+      }
+    }
   }
   // Suggested additions from the member's own files (lib/paths/suggest.ts): worked out again inside the change, never from the page.
   const suggestMod = a?.type === "suggestAdd" ? await import("./paths/suggest") : null;
@@ -10995,7 +11006,7 @@ export async function perform(
           const crystalMode = crystalMod && acc === "credits" ? crystalOf(s, me.id, nowMs) : null;
           const crystalFree = new Set<string>();
           if (crystalMod && crystalMode) {
-            const ball = crystalMod.crystalCompanyIds(seed, s, me, nowMs, { decide: true });
+            const ball = crystalMod.crystalIdsInWrite(seed, s, me, nowMs, warmedBall);
             if (a.type === "unlock") {
               if (a.entity !== "company" || a.field !== "identity") throw new ActionError(`Only a company opens from your ${FEATURE_NAME}.`);
               const co = nodeOf("company", a.id);
@@ -13055,7 +13066,7 @@ export async function perform(
           const had = all[me.id];
           // Only a company in their own Crystal Ball has a move (never what the client says), or one already in their log (to take it back).
           const known = !!had && (!!had.done[co.id] || !!had.snoozed[co.id]);
-          if (!known && !movesMod!.crystalCompanyIds(seed, s, me, nowMs, { decide: true }).has(co.id)) throw new ActionError(MOVE_NOT_IN);
+          if (!known && !movesMod!.crystalIdsInWrite(seed, s, me, nowMs, warmedBall).has(co.id)) throw new ActionError(MOVE_NOT_IN);
           const log = (all[me.id] ??= emptyMoveLog());
           logMove(log, co.id, op === "sent" ? "done" : op, nowMs);
           const n = movesThisMonth(log, nowMs);

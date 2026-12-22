@@ -23,7 +23,7 @@
 import { createHash, randomBytes } from "crypto";
 import { ActionError, loadSeed, loadState, memberByToken, stateVersion, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { giveWay } from "../stateCopy";
-import { contactsOf, contactsReady } from "../paths";
+import { contactsLast, contactsOf, contactsReady } from "../paths";
 import { contactEvidence, tieLabelOf, tieRank, type TieLabel } from "../paths/tieLabel";
 import { neverWhy } from "../clay/rules";
 import { crystalFits } from "../idealClient";
@@ -1145,6 +1145,17 @@ export interface PodActResult {
 export async function podAct(token: string | null, a: PodOp): Promise<PodActResult> {
   if (!podsOn()) throw new ActionError("Pods aren't on yet.");
   const pitchAfter: { company?: string; title?: string } = {};
+  // An intro ask reads the pod-mate's contacts, which read their Crystal Ball: warmed here, before the write, never worked
+  // out inside it (the write reads what was warmed; contactsLast).
+  let warmed: { to: string; contacts: ReturnType<typeof contactsOf>["contacts"] } | null = null;
+  if (a.op === "ask" && podReachOn()) {
+    const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
+    const me0 = memberByToken(seed0, token, s0);
+    const p0 = me0 ? podById(s0, a.pod) : undefined;
+    const to0 = p0 && me0 && isMember(p0, me0.id) ? memberOfPub(p0, a.mate) : null;
+    const m0 = to0 ? T.memberIndex(seed0, s0).byId.get(to0) : undefined;
+    if (m0) warmed = { to: m0.id, contacts: (await contactsReady(seed0, s0, m0, Date.now())).contacts };
+  }
   const out = await T.mutate((s, seed): { message: string; pod?: string; stale?: boolean } => {
     const me = memberByToken(seed, token, s);
     if (!me) throw new ActionError(SIGNED_OUT);
@@ -1329,8 +1340,11 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         if (!contactsFlow(p, me.id, to)) throw new ActionError(`${first(to)} isn't sharing who they know with you.`);
         const co = companyOf(g, a.company);
         const key = String(a.key ?? "").slice(0, 200);
-        const m = idx.byId.get(to)!;
-        const c = contactsOf(seed, s, m, nowMs).contacts.find((x) => x.key === key && x.companyId === co);
+        // What the route warmed; the state may have moved since (another pod-mate picked): the member's last read, never a
+        // pass worked out inside the write. Nothing read yet: asked to try again.
+        const known = warmed?.to === to ? warmed.contacts : contactsLast(to);
+        if (!known) throw new ActionError("That didn't go through. Try again in a moment.");
+        const c = known.find((x) => x.key === key && x.companyId === co);
         const sh = shareOf(st, to);
         if (!c || sh.hidden.includes(key) || !srcOf(c.src).some((k) => sh[k])) throw new ActionError(`${first(to)} doesn't show that person anymore.`);
         if (p.asks.filter((x) => x.by === me.id && x.status === "open").length >= 20) throw new ActionError("You have 20 intro asks waiting. Wait for answers first.");
