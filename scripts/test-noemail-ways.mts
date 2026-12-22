@@ -6,14 +6,13 @@
  *
  * For each kind of person a note can be to (on Merlin with the email locked, a seat holder not on Merlin with Clay
  * connected and not, in California, outside the US, a seat holder with a record the email finder can look at, a buyer
- * with an empty email), the ways (app/post/recipientModel.ts emailWaysOf), Home's button words
- * (app/post/ui3/homeMovesModel.ts noEmailButton) and the sheet as drawn (app/post/NoEmail.tsx, look "sheet") say the same:
+ * with an empty email), the ways (app/post/recipientModel.ts emailWaysOf) and the sheet as drawn (app/post/NoEmail.tsx, look "sheet") say the same:
  * "Find <first>'s email" only over a sheet with the email finder or Enrich with Clay; never Clay for California or
  * outside the US (one line why instead); nothing sent without a tap. In process, made-up people only.
  *
  * Then, with a build (.next/BUILD_ID; NOEMAIL_BROWSER=0 skips it), in Chromium at 390 wide on its own server
- * (NOEMAIL_PORT, default 5730) and a made-up seed: Home's best move for a seat holder not on Merlin, Clay connected and
- * not (the page's Clay status answered by the browser), and the note sheet its button opens.
+ * (NOEMAIL_PORT, default 5730) and a made-up seed: Home's target with a seat holder not on Merlin as its way in, Clay
+ * connected and not (the page's Clay status answered by the browser), and the note sheet its button opens.
  */
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -79,10 +78,10 @@ async function main() {
   type Case = {
     name: string;
     first: string;
-    reach: "none" | "locked";
+
     clay: Record<string, unknown>;
     ways: Parameters<typeof RM.emailWaysOf>[0];
-    want: { label: RegExp; opts: string[]; not: string[]; line?: string };
+    want: { opts: string[]; not: string[]; line?: string };
   };
   const on = { on: true, connected: true, connectedAt: new Date().toISOString() };
   const off = { on: true, connected: false };
@@ -91,66 +90,58 @@ async function main() {
     {
       name: "a person on Merlin, their email locked",
       first: "Dana",
-      reach: "locked",
       clay: on,
       ways: { companyId: "c1", hidden: false, personId: "p_dana", lockedByMove: true, people: [rec("p_dana", "Dana Reyes", { s: "locked", ver: 1 })], clayAt: { kind: "p", id: "p_dana", at: "c1" } },
-      want: { label: /^See Dana's email$/, opts: ["see"], not: ["clay", "find", "add"] },
+      want: { opts: ["see"], not: ["clay", "find", "add"] },
     },
     {
       name: "a seat holder not on Merlin, Clay connected",
       first: "Melissa",
-      reach: "none",
       clay: on,
       ways: { companyId: "c1", hidden: false, personId: null, people: [], clayAt: seatT() },
-      want: { label: /^Find Melissa's email$/, opts: ["clay", "copy", "linkedin"], not: ["find", "see"] },
+      want: { opts: ["clay", "copy", "linkedin"], not: ["find", "see"] },
     },
     {
       name: "a seat holder not on Merlin, Clay not connected",
       first: "Melissa",
-      reach: "none",
       clay: off,
       ways: { companyId: "c1", hidden: false, personId: null, people: [], clayAt: seatT() },
-      want: { label: /^Find Melissa on LinkedIn$/, opts: ["copy", "linkedin"], not: ["clay", "find", "see"] },
+      want: { opts: ["copy", "linkedin"], not: ["clay", "find", "see"] },
     },
     {
       name: "a seat holder at a California company, Clay connected",
       first: "Cara",
-      reach: "none",
       clay: on,
       ways: { companyId: "c1", hidden: false, personId: null, people: [], clayAt: seatT("california") },
-      want: { label: /^Find Cara on LinkedIn$/, opts: ["copy", "linkedin"], not: ["clay", "find"], line: PM.CLAY_NEVER_WORDS.california },
+      want: { opts: ["copy", "linkedin"], not: ["clay", "find"], line: PM.CLAY_NEVER_WORDS.california },
     },
     {
       name: "a seat holder outside the US, Clay connected",
       first: "Ines",
-      reach: "none",
       clay: on,
       ways: { companyId: "c1", hidden: false, personId: null, people: [], clayAt: seatT("abroad") },
-      want: { label: /^Find Ines on LinkedIn$/, opts: ["copy", "linkedin"], not: ["clay", "find"], line: PM.CLAY_NEVER_WORDS.abroad },
+      want: { opts: ["copy", "linkedin"], not: ["clay", "find"], line: PM.CLAY_NEVER_WORDS.abroad },
     },
     {
       name: "a seat holder with a record the email finder can look at, Clay not connected",
       first: "Rae",
-      reach: "none",
       clay: off,
       ways: { companyId: "c1", hidden: false, personId: null, people, clayAt: { kind: "p", id: "p_rae", at: "c1" } },
-      want: { label: /^Find Rae's email$/, opts: ["find", "add", "copy", "linkedin"], not: ["clay", "see"] },
+      want: { opts: ["find", "add", "copy", "linkedin"], not: ["clay", "see"] },
     },
     {
       name: "a buyer with an empty email, nothing to look with",
       first: "Bo",
-      reach: "none",
       clay: off,
       ways: { companyId: "c1", hidden: false, personId: "p_bo", emptyByMove: true, people: [rec("p_bo", "Bo Park", { s: "empty" })], clayAt: { kind: "p", id: "p_bo", at: "c1" } },
-      want: { label: /^Find Bo on LinkedIn$/, opts: ["add", "copy", "linkedin"], not: ["clay", "find"] },
+      want: { opts: ["add", "copy", "linkedin"], not: ["clay", "find"] },
     },
     {
       name: "a locked company: nothing offered, no Find email",
       first: "Lee",
-      reach: "none",
       clay: on,
       ways: { companyId: "c1", hidden: true, personId: null, people: [], clayAt: seatT() },
-      want: { label: /^Find Lee on LinkedIn$/, opts: ["copy", "linkedin"], not: ["clay", "find", "add"] },
+      want: { opts: ["copy", "linkedin"], not: ["clay", "find", "add"] },
     },
   ];
   for (const c of cases) {
@@ -201,7 +192,7 @@ async function main() {
 
 /* ---------- in the browser, at 390 ---------- */
 async function browserPass() {
-  console.log("\nIn the browser at 390: Home's best move and the sheet it opens");
+  console.log("\nIn the browser at 390: Home's target and the sheet its button opens");
   if (process.env.NOEMAIL_BROWSER === "0") return console.log("SKIP NOEMAIL_BROWSER=0");
   if (!existsSync(path.join(ROOT, ".next", "BUILD_ID"))) return check("there is a build to open the pages on (run `npm run build` first, or NOEMAIL_BROWSER=0)", false);
   const req = createRequire(import.meta.url);
@@ -270,10 +261,12 @@ async function browserPass() {
       const status = clay === "on" ? { on: true, connected: true, ready: true, connectedAt: new Date().toISOString() } : { on: true, connected: false, ready: true };
       await p.route("**/api/integrations/clay/status*", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status, mine: {} }) }));
       await p.goto(`${base}/`, { waitUntil: "networkidle" }).catch(() => {});
-      await p.waitForSelector("[data-find-email]", { timeout: 30_000 }).catch(() => {});
-      const label = ((await p.locator("[data-find-email]").first().innerText().catch(() => "")) || "").trim();
-      check(`Clay ${clay}: Home's button for Melissa (a seat holder not on Merlin)`, clay === "on" ? label === "Find Melissa's email" : label === "Find Melissa on LinkedIn", label);
-      await p.locator("[data-find-email]").first().click().catch(() => {});
+      // Changed (the daily loop, owner Dec 21, 2026): the pick is added to targets, and the target's button names Melissa.
+      if (clay === "on") await p.locator("[data-pick-add]").first().click({ timeout: 30_000 }).catch(() => {});
+      await p.waitForSelector("[data-target-go]", { timeout: 30_000 }).catch(() => {});
+      const label = ((await p.locator("[data-target-go]").first().innerText().catch(() => "")) || "").trim();
+      check(`Clay ${clay}: Home's button for Melissa (a seat holder not on Merlin) names them, and promises no email`, label === "Ask Melissa", label);
+      await p.locator("[data-target-go]").first().click().catch(() => {});
       await p.waitForSelector("[data-noemail]", { timeout: 20_000 }).catch(() => {});
       await p.waitForTimeout(500);
       const sh = await p.evaluate(() => ({

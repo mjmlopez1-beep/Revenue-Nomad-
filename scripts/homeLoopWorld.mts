@@ -123,7 +123,7 @@ export function writeWorld(dir: string, t0 = Date.now()): void {
         [ID.CAL]: { entries: longDeals("c"), intros: longIntros("c") },
       },
       paths: Object.fromEntries(all.map((k) => [ID[k], { linkedin: k === "CALM" ? { ...linkedin, rows: CONNECTIONS.slice(3) } : linkedin }])),
-      network: { [ID.CAL]: { google: { email: "casey.loop@example.com", status: "ok", at: iso(t0 - 5 * DAY) }, cal: { at: iso(t0 - DAY), companies: {}, people: [] } } },
+      network: { [ID.CAL]: { google: { email: "casey.loop@example.com", status: "ok", scopes: ["https://www.googleapis.com/auth/calendar.events.readonly"], at: iso(t0 - 5 * DAY) }, cal: { at: iso(t0 - DAY), companies: {}, people: [] } } },
       billing: {
         members: {
           ...Object.fromEntries((["NEW", "LONG", "CAL", "CALM"] as Who[]).map((k) => [ID[k], { ...pro, trialStartedAt: iso(t0 - 90 * DAY), trialEndsAt: iso(t0 - 76 * DAY), notices: { trialEndedSeen: iso(t0), proWelcomeSeen: iso(t0) } }])),

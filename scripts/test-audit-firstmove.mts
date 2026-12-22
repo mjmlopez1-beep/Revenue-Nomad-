@@ -151,8 +151,9 @@ async function main() {
   check("No paid email lookup was added (an owner decision)", !/lookupEmail|emailFinder|findEmail\(/.test(ne + mn));
 
   /* ---------- names, plural ---------- */
-  const home = src("app/post/ui3/Home.tsx");
-  check("Home: 1 person you already know", /knownN === 1 \? "person you already know" : "people you already know"/.test(home));
+  // Changed (the daily loop, owner Dec 21, 2026): the count of people known left Home; its counts read one and many all the same.
+  const DT = await import("../lib/dayTypes");
+  check("Home: 1 target is, 2 targets are; 1 thing needs, 2 things need", DT.targetsHead(1) === "1 target is waiting for your first note." && DT.targetsHead(2) === "2 targets are waiting for your first note." && DT.followHead([{ late: 0 }]) === "1 thing needs you." && DT.followHead([{ late: 0 }, { late: 0 }]) === "2 things need you.", [DT.targetsHead(1), DT.followHead([{ late: 0 }])]);
   check("the graph shows the clean name and keeps the stored one", /name: displayCompanyName\(c\.fields\.name \?\? ""\)/.test(src("lib/table.ts")) && /: displayCompanyName\(c\.name\)/.test(src("lib/table.ts")));
   check("a name a member typed is shown whole (\"TEST - delete me\" never reads \"TEST\"): only a scan's or a review's name loses a tagline", /const typed = c\.by !== "scan" && c\.by !== "review";/.test(src("lib/table.ts")) && /name: typed \? c\.name/.test(src("lib/table.ts")));
 
@@ -191,8 +192,8 @@ async function main() {
   // Used twice: still one deal.
   await act(AD, { type: "pipeline.sent", companyId: pub("c_harb"), from: "record", channel: "email" });
   check("a note used again: still one deal", (await PA.pipelineViewFor(AD))!.entries.filter((e) => e.company === pub("c_harb")).length === 1);
-  const hm = src("app/post/ui3/HomeMoves.tsx");
-  check("Home's first move: a move that can't be logged still goes into the pipeline (pipeline.sent)", /if \(!r\.ok\) \{\s*if \(mv\.hidden\) return;\s*const p = await pipelineAct\(\{ type: "pipeline.sent", companyId: mv\.id, from: "record", \.\.\.moveSent\(mv\) \}\)/.test(hm));
+  // Changed (the daily loop, owner Dec 21, 2026): a target's note is the shared sheet (DraftSheet), which logs pipeline.sent itself; nothing depends on the day's move.
+  check("Home's notes: sent, copied or marked sent goes into the pipeline (pipeline.sent)", /<DraftSheet/.test(src("app/post/ui3/HomeLoop.tsx")) && /onUsed=\{\(\) => void pipelineAct\(\{ type: "pipeline\.sent"/.test(card) && /markAsSent\(toast, \{ type: "pipeline\.sent"/.test(card));
   check("the person card: a note copied or taken to LinkedIn goes into the pipeline", /const used = \(\) => \{\s*if \(i && !i\.c\.hidden && note\) void pipelineAct\(\{ type: "pipeline\.sent"/.test(card) && /if \(ok\) used\(\);/.test(card));
 }
 

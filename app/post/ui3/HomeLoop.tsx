@@ -14,7 +14,7 @@ import dynamic from "next/dynamic";
 import { FOLLOW_SHOWN, LOGOS_SHOWN, NO_WARM, TARGETS_SHOWN, dayHead, followHead, hasPipeline, landsNext, landsWords, marketButton, marketHead, pipelineHead, stageMoney, targetsHead, unvalued, unvaluedLine, wonWords, type DayCo, type DayFollow, type DayPick, type DayTarget, type HomeDay } from "@/lib/dayTypes";
 import { STAGE_WORDS, type PipelineView } from "@/lib/pipeline";
 import { MORE_MOVES_LINE } from "@/lib/moves";
-import { CAPPED_SHORT } from "@/lib/priceWords";
+import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
 import { followUpHref } from "@/lib/caseShare/types";
 import type { CoInfo } from "../model";
 import { useApp } from "../shell/pages";
@@ -252,7 +252,7 @@ function PickRow({ p }: { p: DayPick }) {
                 Open it free
               </button>
             ) : p.can === "capped" ? (
-              <button type="button" className="m-btn m-btn-primary" disabled>
+              <button type="button" className="m-btn m-btn-secondary" disabled title={cappedCount(c.me.proOpens?.of)} aria-label={cappedCount(c.me.proOpens?.of)} data-capped>
                 <Ic n="lock" />
                 {CAPPED_SHORT}
               </button>

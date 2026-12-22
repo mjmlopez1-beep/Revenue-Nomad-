@@ -338,7 +338,8 @@ async function main() {
     check("no em dashes", !/—/.test(words));
     check("no AI or tool words on these screens", !/\b(AI|LLM|GPT|machine learning)\b/.test(day1 + ik));
     check("LinkedIn is never named as a source on Day 1's pages", !/LinkedIn/.test(day1));
-    check("Home leads with step 3 and the pod card", /<Day1Warm \/>/.test(read("app/post/ui3/Home.tsx")) && /<PodCard \/>/.test(read("app/post/ui3/Home.tsx")));
+    // Changed (the daily loop, owner Dec 21, 2026): step 3 is the path's own step on the first screens (homePlan.ts); the pod card waits under the loop.
+    check("Home keeps the pod card, and the path holds step 3", /<PodCard \/>/.test(read("app/post/ui3/Home.tsx")) && /<JourneyPanel why=/.test(read("app/post/ui3/Home.tsx")));
     check("the company page carries steps 4 to 7", /<Day1Company /.test(read("app/post/ui3/Company.tsx")));
     check("headlines name the subject (never a bare It or This)", !/[>"`]\s*(It|This) (is|has|needs)\b/.test(day1));
   }
