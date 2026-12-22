@@ -45,5 +45,5 @@ if (process.env.METER_VERSIONS) {
     say(`VERSIONS ${why}: heap ${Math.round(process.memoryUsage().heapUsed / M)} MB after a full collection, made so far ${globalThis.__made || 0}, alive ${alive.length}: ${alive.slice(-40).join(" ")}`);
   });
   setInterval(() => count("each minute"), 60000).unref();
-  process.on("SIGUSR2", () => { count("at the end"); setTimeout(() => { const t = Date.now(); for (const [n, r] of globalThis.__versions || []) globalThis[`__v_${n}`] = r; require("node:v8").writeHeapSnapshot(process.env.METER_SNAP); say(`SNAPSHOT written in ${Date.now() - t} ms`); }, 1500); });
+  process.on("SIGUSR2", () => { count("at the end"); if (process.env.METER_SNAP) setTimeout(() => { const t = Date.now(); for (const [n, r] of globalThis.__versions || []) globalThis[`__v_${n}`] = r; require("node:v8").writeHeapSnapshot(process.env.METER_SNAP); say(`SNAPSHOT written in ${Date.now() - t} ms`); }, 1500); });
 }
