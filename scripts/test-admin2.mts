@@ -292,6 +292,9 @@ async function main() {
 
   /* ---------- 5. mark and unmark ---------- */
   console.log("\n5. Marking leaves every number, unmarking brings it back");
+  // The product's one-time test-records cleanup (lib/testCleanup.ts) starts on its own at load and runs through actions
+  // that wait their turn: finished first, so "before" and "after" differ by the mark alone.
+  await (await import("../lib/testCleanup")).runTestCleanup();
   const before = P.portalReport(seed, await t.loadState(), t0);
   const idxBefore = T.memberIndex(seed, await t.loadState());
   const marked = await postMark({ token: OWNER, body: { memberId: pub("mem_jmark"), mark: true } });
