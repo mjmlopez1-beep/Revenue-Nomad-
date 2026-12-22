@@ -17,9 +17,11 @@ export function liveRecord(r: CompanyRecord, pipe: PipelineView | null, adding: 
   if (!pipe) return r;
   const deal = dealOf(pipe.entries, r.id);
   const key = deal?.stage ?? (adding ? "reach" : "none");
-  if (key === r.status.key && (!deal || (r.status.at ?? "") === (deal.dates[deal.stage] ?? deal.updatedAt))) return r;
-  const d = deal ?? (adding ? ({ stage: "reach", dates: {}, updatedAt: "", due: null, follow: 0, to: {} } as unknown as PipelineRec) : null);
   const ask = deal ? askOf(pipe.intros, r.id, deal.id) : null;
+  // An intro ask leaves the stage at Target: asked, or undone, since the record was read.
+  const sameAsk = !(deal?.stage === "reach" || deal?.stage === "sent") || (ask?.id ?? null) === (r.status.ask?.id ?? null);
+  if (sameAsk && key === r.status.key && (!deal || (r.status.at ?? "") === (deal.dates[deal.stage] ?? deal.updatedAt))) return r;
+  const d = deal ?? (adding ? ({ stage: "reach", dates: {}, updatedAt: "", due: null, follow: 0, to: {} } as unknown as PipelineRec) : null);
   const status = statusOf(d, ask, today);
   return { ...r, status, nextStep: nextStepOf({ name: r.name, status, way: r.wayIn, deal, today }) };
 }

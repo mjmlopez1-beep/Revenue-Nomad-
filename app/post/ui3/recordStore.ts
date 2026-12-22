@@ -21,6 +21,9 @@ const tell = () => (version++, subs.forEach((f) => f()));
 const sub = (f: () => void) => (subs.add(f), () => void subs.delete(f));
 const want = new Set<string>();
 const asked = new Set<string>();
+/** The newest read of each company: an older one that answers late never replaces it. */
+const newest = new Map<string, number>();
+let reads = 0;
 /** The companies whose last read did not come back, and that have no record to show. */
 const failed = new Set<string>();
 /** A read that failed (a busy server, a dropped connection) is asked for again after these waits. */
@@ -34,13 +37,15 @@ async function flush() {
   for (const id of ids) want.delete(id), asked.add(id);
   if (want.size) timer = setTimeout(() => void flush(), 0);
   if (!ids.length) return;
+  const n = ++reads;
+  for (const id of ids) newest.set(id, n);
   try {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const r = await fetch(`/api/table?record=${encodeURIComponent(ids.join(","))}${tz ? `&tz=${encodeURIComponent(tz)}` : ""}`, { cache: "no-store" });
     if (!r.ok) throw new Error(String(r.status));
     const j = (await r.json()) as { records: CompanyRecord[] };
     tries = 0;
-    for (const x of j.records) recs.set(x.id, x);
+    for (const x of j.records) if (newest.get(x.id) === n) recs.set(x.id, x);
     // Asked for and not answered: the page that needs one says so (company/Top.tsx).
     for (const id of ids) void (recs.has(id) ? failed.delete(id) : failed.add(id));
     tell();

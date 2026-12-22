@@ -58,6 +58,15 @@ async function rules() {
     const n = [{ label: "You", sub: null, role: "you" }, { label: "Priya Ramanmade", sub: null, role: "via" }, { label: "Tom Marshmade", sub: "CEO", role: "decides" }] as never;
     check("a note sent straight to who decides shows nobody in between; one sent to the person in between keeps them", M.chainOf({ nodes: n }, st("sent"), { name: "Tom Marshmade" } as never).map((x) => x.label).join() === "You,Tom Marshmade" && M.chainOf({ nodes: n }, st("sent"), { name: "Priya Ramanmade" } as never).length === 3);
   }
+  {
+    const { liveRecord } = await import("../app/post/ui3/company/useRecord.ts");
+    const deal = { id: "d1", company: "c1", stage: "reach", dates: { reach: "2026-12-20" }, updatedAt: "2026-12-20", due: null, follow: 0, to: { name: null } };
+    const ask = { id: "i1", who: "Dana Askmade", askedAt: "2026-12-22T10:00:00Z", side: "asked", status: "asked", company: "c1", entry: "d1" };
+    const base = { id: "c1", name: "Madeup Co", reason: null, wayIn: { kind: "intro", nodes: [], head: "", button: "Ask Dana", route: null }, status: { key: "reach", word: "Target", line: "Target", at: "2026-12-20", ask: null }, nextStep: { key: "ask", label: "Ask Dana", due: null, late: 0 } };
+    const asked = liveRecord(base as never, { entries: [deal], intros: [ask] } as never, false, "2026-12-22");
+    const undone = liveRecord(asked, { entries: [deal], intros: [] } as never, false, "2026-12-22");
+    check("an intro asked, then undone, changes the step at once, before the server answers", asked.nextStep.label === "Nudge Dana" && undone.nextStep.label === "Ask Dana" && undone.status.ask === null, [asked.nextStep, undone.nextStep]);
+  }
   check("the way over a live deal is who it went to, never an intro nobody took", M.chainOf({ nodes: [way.nodes[0], way.nodes[1], { label: "Who decides", sub: null, role: "decides" }] }, st("proposal"), { name: "Mina Chomade", role: "CEO" } as never).map((n) => n.label).join() === "You,Mina Chomade");
 
   console.log("\nWhere an old tab or anchor lands");
