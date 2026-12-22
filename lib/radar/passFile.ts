@@ -15,7 +15,7 @@
  * answered from them while this hour's are worked out in the background, seconds later.
  *
  * One file, `kept/passes.bin` in the data folder, sealed with a key made from RN_INTEL_SEED_KEY as the seed itself is
- * (plain where there is none: a developer's machine). It is replaced whole, removed the moment a member's connections
+ * (plain where there is none: a developer's machine). It is replaced whole, removed within seconds when a member's connections
  * file or network changes, and never backed up. A file that is damaged, sealed with another key or cut short is no file.
  * RN_KEEP_PASSES=off keeps and reads nothing.
  */
@@ -131,6 +131,8 @@ export async function restorePasses(seed: Seed, s: State, nowMs = Date.now()): P
 /** What the file on the disk was made from: the parts themselves (a part nobody changed is the same object, lib/cow.ts). */
 let saved: { hour: number; parts: Map<string, unknown> } | null = null;
 let own: { [k: string]: unknown } | null = null;
+/** What a person had taken away: a change to any of these takes the file with it, at the next look, whether or not a new one can be written. */
+const TAKEN_AWAY = [...PASS_OWN_PARTS, "closures", "forgets", "leadersRemoved", "names"] as const;
 let warmedAt = 0;
 let busy = false;
 const partsOf = (s: State): Map<string, unknown> => new Map(Object.entries(s).filter(([k]) => recordsKey.reads(k, PASS_OWN_PARTS)));
@@ -178,9 +180,9 @@ export async function keepPasses(quiet: () => boolean, nowMs = Date.now()): Prom
   busy = true;
   try {
     const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-    // A connections file or a network changed (deleted, say): what was made from the old one leaves the disk at once.
-    const mine = Object.fromEntries(PASS_OWN_PARTS.map((k) => [k, (s as unknown as Record<string, unknown>)[k]]));
-    const moved = !!own && PASS_OWN_PARTS.some((k) => own![k] !== mine[k]);
+    // A connections file, a network, an account or a name was taken away: what was made from the old one leaves the disk at once.
+    const mine = Object.fromEntries(TAKEN_AWAY.map((k) => [k, (s as unknown as Record<string, unknown>)[k]]));
+    const moved = !!own && TAKEN_AWAY.some((k) => own![k] !== mine[k]);
     own = mine;
     if (moved) await dropPasses();
     const now = partsOf(s);
