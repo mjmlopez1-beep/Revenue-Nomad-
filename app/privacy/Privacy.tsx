@@ -52,10 +52,18 @@ const PROCESSORS: { who: string; gets: string; /** How it ends from version 1.8 
   },
 ];
 
+/** What Merlin takes from a member's Revenue Nomad profile (lib/rnlink): the lookup by itself, then what their own tap adds. */
+const RN_LOOKUP =
+  "Your Revenue Nomad profile. During set-up, and when you visit later, Merlin looks for your Revenue Nomad profile with the email you sign in with. The lookup happens before you tap anything, and sends only that email address, to Revenue Nomad's own service. When there is a profile, Merlin keeps a copy of what it uses from the answer, even before you use it: your past clients with your role and dates there, your function, your one line, your industries, your hourly rate, your badge and score, and the link to your profile page. Once Revenue Nomad turns on Use my profile, the copy also holds your results at each client and your ideal client. When there is none, Merlin keeps that answer. It asks again when you visit, at most about once a week unless you ask sooner, and the new answer replaces the old one. Merlin does not take your name, location, photo, availability or reviews from the profile. The copy is kept as long as you have an account, and deleted with it.";
+const RN_USE =
+  "Nothing from your Revenue Nomad profile goes on your Merlin profile until you tap to add it. Then your past clients, function, one line and ideal client can go on it, and other members can see your past clients and one line. Once Revenue Nomad turns on Use my profile, one tap adds them, your results become drafts in your Evidence Bank, and your badge and score show on your card until you turn that off in Settings. Your hourly rate, your drafts and your profile link show only to you.";
+
 /** What version 1.8 changes, in short: the page the notice's button opens (lib/policy/notice.ts). */
 const CHANGES = [
   "With your yes, Merlin's emails to you can name people in your own contacts, such as fractionals you could invite or someone who changed jobs, and say where you know someone. Merlin asks once Google is connected. Until you say yes, its scheduled emails use nothing from your Google account, and its alert emails name nobody only that account knows. Those emails go only to you and never include a contact's email address. You can change your answer in Settings at any time.",
   `Pods. ${POD_SEES}`,
+  RN_LOOKUP,
+  RN_USE,
   "Resend, which delivers Merlin's emails, receives those emails, so with your yes it receives those names.",
   "Merlin keeps the time zone your browser is in, so emails reach you at the right hour.",
 ];
@@ -104,6 +112,12 @@ export function PrivacyView({ support, send = false, next = false, live = false,
           <ul className="df-bullets">
             <li>Your account: your email address, your name, and the sign-in links and codes Merlin emails you.</li>
             <li>Your profile: your title, your function, your goal, the clients you serve and the kind of client you look for, {next ? "your choices on emails and alerts, and the time zone your browser is in, so emails reach you at the right hour" : "and your choices on emails and alerts"}.</li>
+            {next ? (
+              <>
+                <li>{RN_LOOKUP}</li>
+                <li>{RN_USE}</li>
+              </>
+            ) : null}
             <li>What you add to the exchange: facts about companies, seats, people and rates. These are your contributions. See &quot;What other members see&quot; below.</li>
             <li>Your messages to other members, and the reports you make about a message.</li>
             <li>Your pipeline: the companies you reached out to, its stages, your notes and follow-ups.</li>
@@ -398,6 +412,7 @@ export function PrivacyView({ support, send = false, next = false, live = false,
           <p className="cl-p">
             You can add Merlin to your own AI assistant, such as Claude or ChatGPT, with Merlin&apos;s connector. Your assistant then asks Merlin&apos;s tools as you, after you
             say yes, and gets only what those tools return to you: what you would see in the app, with the same locks and credits.
+            {next ? " That includes whether you added your Revenue Nomad profile, and your badge level if you did." : ""}
           </p>
           <p className="cl-p">
             What your assistant&apos;s provider does with those answers is set by your own account with that provider. Merlin itself calls no AI model, except the proposal drafting you can turn on. You can see and

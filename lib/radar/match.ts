@@ -737,14 +737,15 @@ export function pickDaily<X extends Scored>(fresh: X[], standing: X[], mem: DayM
  * server sets the same for every member. Kept per state.
  */
 const suggestedMemo = new WeakMap<State, Map<string, string[]>>();
-const infosMemo = new WeakMap<State, CoInfo[]>();
+/** The rows behind it (7 MB at 7,400 companies), for the state asked about last alone: each function's answer is kept, never these. */
+let infosLast = new WeakMap<State, CoInfo[]>();
 export function beforeSuggested(seed: Seed, s: State, fn: string | null): string[] {
   let m = suggestedMemo.get(s);
   if (!m) suggestedMemo.set(s, (m = new Map()));
   const k = fn ?? "";
   const hit = m.get(k);
   if (hit) return hit;
-  let infos = infosMemo.get(s);
+  let infos = infosLast.get(s);
   if (!infos) {
     const g = T.graph(seed, s);
     const tracks = T.tracksOf(seed, s);
@@ -770,7 +771,7 @@ export function beforeSuggested(seed: Seed, s: State, fn: string | null): string
       byCo.set(e.companyId, l);
     }
     infos = [...byCo.values()].map((engs) => ({ c: {} as CompanyRec, engs }) as unknown as CoInfo);
-    infosMemo.set(s, infos);
+    infosLast = new WeakMap([[s, infos]]);
   }
   const out = beforeOrder(infos, fn).suggested;
   m.set(k, out);

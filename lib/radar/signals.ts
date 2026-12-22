@@ -246,7 +246,7 @@ export function companyFacts(g: G, s: State, companyId: string): CompanyFacts | 
   if (!per) {
     const ver = committedVersion(s);
     const last = factsLast.get(g);
-    per = last && factsBlind && carriedAcross(last.ver, s, factsBlind) ? last.per : new Map();
+    per = last && factsBlind && carriedAcross(last.ver, s, factsBlind, { came: true }) ? last.per : new Map();
     byState.set(s, per);
     if (ver !== null && !(last && last.ver > ver)) factsLast.set(g, { ver, per });
   }
@@ -339,13 +339,16 @@ const coldKeys: string[] = [];
 export const passStats = () => ({ builds: passBuilds, cold: coldBuilds, coldKeys: [...coldKeys] });
 /** The last passes kept, and the state they were worked out on: a later state whose records read the same takes them over. */
 let lastPass: { s: State; seed: Seed; byMinute: Map<number, Map<string, unknown>> } | null = null;
+/** Members' connections files and their Google network: a signal from one is that member's alone, and leaves with the file. */
+export const MEMBER_FILES = ["paths", "network"] as const;
 /**
- * The passes read two parts that no table record does, so sameRecords passes over them: members' connections files and
- * their Google network (a signal from one is that member's alone). A file deleted must leave the very next answer, so a
- * change to either works the passes out again. scripts/test-read-models.mts reads what the passes read and fails on a third.
+ * The passes read parts that no table record does, so sameRecords passes over them: members' own files (above), and what
+ * the jobs count of a company's size, sales team, teams and departments (a rise is a signal). A change to any of them works
+ * the passes out again, and leaves the shared table as it is. scripts/test-read-models.mts reads what the passes read and
+ * fails on one not named here.
  */
-export const PASS_OWN_PARTS = ["paths", "network"] as const;
-const ownFilesSame = (a: State, b: State) => PASS_OWN_PARTS.every((k) => (a as unknown as Record<string, unknown>)[k] === (b as unknown as Record<string, unknown>)[k]);
+export const PASS_OWN_PARTS = [...MEMBER_FILES, "headcount", "salesBuild", "teamBuild", "deptHeadcount"] as const;
+const ownPartsSame = (a: State, b: State) => PASS_OWN_PARTS.every((k) => (a as unknown as Record<string, unknown>)[k] === (b as unknown as Record<string, unknown>)[k]);
 /** The minute's passes kept for this served state (carried from the one before when its records read the same). */
 function passesOf(seed: Seed, s: State, nowMs: number): Map<string, unknown> {
   // The passes are everyone's: worked out on a state one member's network was left out of, they would be wrong for the rest.
@@ -358,7 +361,7 @@ function passesOf(seed: Seed, s: State, nowMs: number): Map<string, unknown> {
     // A change no record reads (a sign-in, credits, a follow, a member's own pipeline) keeps the minute's passes (sameRecords).
     const prev = lastPass;
     const carried = prev && prev.s !== s && prev.seed === seed ? prev.byMinute.get(minute) : undefined;
-    by = carried && ownFilesSame(prev!.s, s) && sameRecords(seed, prev!.s, s) ? carried : new Map<string, unknown>();
+    by = carried && ownPartsSame(prev!.s, s) && sameRecords(seed, prev!.s, s) ? carried : new Map<string, unknown>();
     hourOfMap.set(by, minute);
     m.byMinute.set(minute, by);
     // The oldest minutes go: only the last few are asked for.
@@ -401,8 +404,8 @@ const REFRESH_GAP_MS = () => {
 };
 /** Each pass's last answer worked out, with the state and hour it was worked out for. */
 const lastWorked = new Map<string, { s: State; seed: Seed; hour: number; v: unknown }>();
-// PASS_OWN_PARTS too: a signal from a member's connections file or network never outlives the file.
-const STALE_UNSAFE = new Set([...PASS_OWN_PARTS, "companyMerges", "removedFirms", "firmReview", "notMine", "names", "leadersRemoved", "forgets", "closures", "seatPrivate", "seed"]);
+// MEMBER_FILES too: a signal from a member's connections file or network never outlives the file.
+const STALE_UNSAFE = new Set([...MEMBER_FILES, "companyMerges", "removedFirms", "firmReview", "notMine", "names", "leadersRemoved", "forgets", "closures", "seatPrivate", "seed"]);
 const privacyOf = (s: State, id: string) => {
   const p = s.profiles?.[id] as { nameHidden?: boolean; partnersOff?: boolean; fractionals?: boolean; displayName?: string } | undefined;
   return `${!!p?.nameHidden}|${!!p?.partnersOff}|${p?.fractionals ?? ""}|${p?.displayName ?? ""}`;
@@ -665,17 +668,17 @@ let quiet: (() => Promise<void>) | null = null;
 export const useQuiet = (f: typeof quiet): void => void (quiet = f);
 /** The passes every member's days read, as plain data: the found signals, the standing states, the seats filled and the observed moves. */
 export interface KeptPasses {
-  detect: unknown;
-  standing: unknown;
-  fills: unknown;
-  counts: unknown;
+  detect: DetectEntry[];
+  standing: RawSignal[];
+  fills: Map<string, { fn: string; ym: string }[]>;
+  counts: TransitionCounts;
 }
 /** The hour's passes for this state, or null until all of them are worked out. */
 export function passesKept(seed: Seed, s: State, hour: number): KeptPasses | null {
   if (!isCommittedState(s)) return null;
   const by = passesOf(seed, s, hour * HOUR_MS);
   const counts = countsMemo.get(s);
-  return by.has("detect") && by.has("standing") && by.has("fills") && counts ? { detect: by.get("detect"), standing: by.get("standing"), fills: by.get("fills"), counts } : null;
+  return by.has("detect") && by.has("standing") && by.has("fills") && counts ? ({ detect: by.get("detect"), standing: by.get("standing"), fills: by.get("fills"), counts } as KeptPasses) : null;
 }
 /**
  * Passes read from the disk for this state. `own`: this hour's, as if worked out here. Else they are kept as the hour
@@ -686,7 +689,7 @@ export function putPasses(seed: Seed, s: State, hour: number, p: KeptPasses, own
   const at = own ? hour : hour - 1;
   const by = passesOf(seed, s, at * HOUR_MS);
   for (const k of ["detect", "standing", "fills"] as const) if (!by.has(k)) keepPass(seed, s, by, k, p[k]);
-  if (own && !countsMemo.has(s)) keepCounts(seed, s, p.counts as TransitionCounts);
+  if (own && !countsMemo.has(s)) keepCounts(seed, s, p.counts);
 }
 
 const countsMemo = new WeakMap<State, TransitionCounts>();
@@ -701,7 +704,7 @@ const keepCounts = (seed: Seed, s: State, c: TransitionCounts) => {
 /** Nothing a record reads changed since the last counts (a visit, a follow, credits): they are this state's own, as the passes are (passesOf). */
 function countsSame(seed: Seed, s: State): TransitionCounts | undefined {
   const w = lastCounts;
-  if (!w || w.s === s || w.seed !== seed || !isCommittedState(s) || !ownFilesSame(w.s, s) || !sameRecords(seed, w.s, s)) return undefined;
+  if (!w || w.s === s || w.seed !== seed || !isCommittedState(s) || !ownPartsSame(w.s, s) || !sameRecords(seed, w.s, s)) return undefined;
   keepCounts(seed, s, w.c);
   return w.c;
 }

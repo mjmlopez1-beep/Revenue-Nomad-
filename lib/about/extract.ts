@@ -1,3 +1,4 @@
+import { parseOwn } from "../ownKeys";
 /**
  * About texts from a company's own homepage: pick a description out of the HTML, clean it, and
  * turn away what is not one (a parked domain, a bot challenge, a login wall, a cookie notice,
@@ -108,7 +109,7 @@ function jsonLdDescription(html: string): string | null {
   for (let m: RegExpExecArray | null; (m = re.exec(html)); ) {
     let data: unknown;
     try {
-      data = JSON.parse(m[1].trim().replace(/^<!\[CDATA\[|\]\]>$/g, ""));
+      data = parseOwn(m[1].trim().replace(/^<!\[CDATA\[|\]\]>$/g, ""));
     } catch {
       continue;
     }

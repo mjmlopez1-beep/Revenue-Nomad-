@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { clientIp, limited } from "@/lib/rateLimit";
 import { noteSentVisit } from "@/lib/table";
+import { bodyOf } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +14,7 @@ export async function POST(req: NextRequest) {
   if (limited(`sent:${clientIp(req)}`, 5, 60_000)) return NextResponse.json({ ok: false }, { status: 429, headers: { "cache-control": "no-store" } });
   let src: unknown = null;
   try {
-    src = ((await req.json()) as { src?: unknown } | null)?.src ?? null;
+    src = ((await bodyOf(req)) as { src?: unknown } | null)?.src ?? null;
   } catch {}
   const ok = await noteSentVisit(src).catch(() => false);
   return NextResponse.json({ ok }, { status: ok ? 200 : 400, headers: { "cache-control": "no-store" } });

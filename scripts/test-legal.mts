@@ -182,6 +182,15 @@ async function main() {
     nt.split(POD_SEES).length,
   );
   check("a member's own assistant and their own alerts: what leaves is said in full", ["Merlin answers with the companies you know people at, how many people and how many of them decide, how warm each is, how often you met, when you were last in touch and when you next meet, and past clients your calendar suggests.", "And a number alone, such as how many ways in you have at a company, can be in the alerts and workflows you send to your own email or Slack.", "Merlin also tells you when someone you know has a new job."].every((x) => nt.includes(x)));
+  // The Revenue Nomad link (owner's coordinator, Dec 22, 2026): the lookup runs before any tap, and the policy says so, what is kept and for how long.
+  check(
+    "Revenue Nomad: the lookup by sign-in email alone, before any tap, the copy and how long it stays, on what's changing and in the policy; the data page and its doc agree",
+    ["The lookup happens before you tap anything, and sends only that email address, to Revenue Nomad's own service.", "The copy is kept as long as you have an account, and deleted with it.", "Nothing from your Revenue Nomad profile goes on your Merlin profile until you tap to add it."].every((x) => nt.split(x).length === 3) &&
+      nt.includes("That includes whether you added your Revenue Nomad profile, and your badge level if you did.") &&
+      !/Google account's email/.test(nt) &&
+      src("app/data/DataFlows.tsx").includes("The email address the member signs in with, and nothing else.") &&
+      src("docs/data-flows.md").includes("The email address the member signs in with, and nothing else."),
+  );
   // The Google submission says what the policy says (docs/google-verification.md), and each answer fits Google's box.
   {
     const kit = src("docs/google-verification.md");

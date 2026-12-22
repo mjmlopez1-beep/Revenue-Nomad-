@@ -15,6 +15,7 @@ import { limited } from "@/lib/rateLimit";
 import { isAdmin, memberByEmail, memberById, memberForToken } from "@/lib/table";
 import { publicOrigin } from "@/lib/mcp/http";
 import { keepsakesOn } from "@/lib/keepsakes/compute";
+import { bodyOf } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -39,7 +40,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (a.error) return a.error;
   if (!keepsakesOn()) return fail("Keepsakes are off. Set RN_KEEPSAKES=1 on the server to turn them on.", 409);
   if (limited(`reputation:${a.me.id}`, 30, 60_000)) return fail("That's a lot in a minute. Give it a moment.", 429);
-  const body = (await req.json().catch(() => null)) as { op?: unknown; email?: unknown; memberId?: unknown; score?: unknown } | null;
+  const body = (await bodyOf(req).catch(() => null)) as { op?: unknown; email?: unknown; memberId?: unknown; score?: unknown } | null;
   if (!body || typeof body !== "object") return fail("Send { op, email or memberId, score }.");
   const { keepsakeTick, setReputation } = await import("@/lib/keepsakes");
   if (body.op === "recompute") return NextResponse.json(await keepsakeTick(Date.now(), true), { headers: NO_STORE });

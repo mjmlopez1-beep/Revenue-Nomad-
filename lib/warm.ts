@@ -7,6 +7,7 @@
  *  1. the records' graph and Crystal Ball's whole-table passes, which Home, Today and Crystal Ball all read (from the disk
  *     when the last server kept them, lib/radar/passFile.ts);
  *     With the read models on (lib/views) Home needs the graph alone, and the passes follow the first pages;
+ *     Then the companies and people a member's contacts are matched against (lib/paths/world.ts);
  *  2. the days of the members seen last;
  *  3. once no page is being drawn (or after QUIET_MS): the shared table, the open one, and their compressed blocks.
  *
@@ -16,6 +17,8 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { heavyLoad } from "./readShare";
 import { loadSeed, loadState, tableInternals, warmTables, warmedRecords } from "./table";
+import { pathsOn } from "./paths/place";
+import { directoryOf, worldOf } from "./paths/world";
 import { viewsServe } from "./views/web";
 import { viewLoad } from "./viewQueue";
 import { inWorker } from "./worker/role";
@@ -54,6 +57,13 @@ async function run(): Promise<void> {
     }
     await radar.warmDays(await loadSeed(), await loadState(), null, Date.now());
     said.push(`passes ${at()} (${file.restored ?? "worked out"})`);
+    // What a member's contacts are matched against, the same for everyone: Home asks which of its picks they have a way into.
+    if (pathsOn()) {
+      const w = [await loadSeed(), await loadState()] as const;
+      worldOf(...w);
+      directoryOf(...w);
+      said.push(`contacts ${at()}`);
+    }
     // Those here last come first: they are the ones most likely waiting.
     const day = new Date(Date.now() - 86_400_000).toISOString();
     const last = Object.entries(s.seen ?? {}).filter(([, v]) => typeof v === "string" && v > day).sort((a, b) => (a[1] < b[1] ? 1 : -1)).slice(0, RECENT);

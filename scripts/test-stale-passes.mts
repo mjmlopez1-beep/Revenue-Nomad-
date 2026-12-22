@@ -76,6 +76,15 @@ const settle = async () => {
 await idsNow(0);
 
 const waited0 = Sg.staleStats().waited;
+/**
+ * The time a reader is made to wait, by this process alone: what its thread worked (its own processor time) and what it lay idle (a timer, a
+ * file). A clock on the wall also counts the time other programs on the machine had the processor, which says nothing about a read.
+ */
+const { performance: loop } = await import("node:perf_hooks");
+const ownMs = (): number => {
+  const c = (process as unknown as { threadCpuUsage(): { user: number; system: number } }).threadCpuUsage();
+  return (c.user + c.system) / 1000 + loop.eventLoopUtilization().idle;
+};
 // 1. Random commits every 500 ms for 6 s, readers at the same time: none waits on a pass, none works one out at once.
 {
   let stop = false;
@@ -95,16 +104,18 @@ const waited0 = Sg.staleStats().waited;
     }
   })();
   const waits: number[] = [];
+  const wall: number[] = [];
   let errors = 0;
   const reader = async (i: number) => {
     while (!stop) {
-      const t0 = performance.now();
+      const [t0, own0] = [performance.now(), ownMs()];
       try {
         await idsNow(i);
       } catch {
         errors++;
       }
-      waits.push(performance.now() - t0);
+      waits.push(ownMs() - own0);
+      wall.push(performance.now() - t0);
       await new Promise((r) => setTimeout(r, 20));
     }
   };
@@ -123,13 +134,16 @@ const waited0 = Sg.staleStats().waited;
   await Promise.all([writer, ...readers]);
   clearInterval(tick);
   waits.sort((a, b) => a - b);
+  wall.sort((a, b) => a - b);
   const p95 = waits[Math.floor(waits.length * 0.95)] ?? 0;
+  const p95Wall = wall[Math.floor(wall.length * 0.95)] ?? 0;
   check("under commits every 500 ms: no read works a pass out at once", errors === 0 && Sg.passStats().cold === 0, { errors, cold: Sg.passStats().coldKeys });
   check("under commits: passes from before were served, and refreshed at most every gap", Sg.staleStats().served > 0 && Sg.refreshStats().runs <= Math.ceil(6000 / 2000) + 2, { stale: Sg.staleStats(), refresh: Sg.refreshStats(), commits: n });
-  console.log(`reads under commits: p95 ${Math.round(p95)} ms, max ${Math.round(waits.at(-1) ?? 0)} ms over ${waits.length}; time in the state's graph ${Math.round(parts.prep)} ms, the warm ${Math.round(parts.warm)} ms, the read ${Math.round(parts.read)} ms`);
+  console.log(`reads under commits: p95 ${Math.round(p95)} ms of this process (${Math.round(p95Wall)} ms on the wall), max ${Math.round(waits.at(-1) ?? 0)} ms over ${waits.length}; time in the state's graph ${Math.round(parts.prep)} ms, the warm ${Math.round(parts.warm)} ms, the read ${Math.round(parts.read)} ms`);
   check("under commits: no reader waited on a whole pass", Sg.staleStats().waited === waited0, { waited: Sg.staleStats().waited - waited0 });
   console.log(`longest stretch of the thread's CPU under commits: ${Math.round(cpuMax)} ms`);
-  check("under commits: no stretch of the thread's CPU over 250 ms (4 readers, a commit every 500 ms)", cpuMax < 250, { cpuMaxMs: Math.round(cpuMax), p95WallMs: Math.round(p95) });
+  check("under commits: no stretch of the thread's CPU over 250 ms (4 readers, a commit every 500 ms)", cpuMax < 250, { cpuMaxMs: Math.round(cpuMax), p95WallMs: Math.round(p95Wall) });
+  check("under commits: a reader's 95th percentile under 400 ms of this process's own time (4 readers, a commit every 500 ms)", p95 < 400, { p95: Math.round(p95), max: Math.round(waits.at(-1) ?? 0), reads: waits.length });
 }
 
 // 2. Once commits stop: every reader's answer equals one worked out fresh, and the pass equals a fresh pass.

@@ -24,6 +24,7 @@ import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
 import { podsOn } from "@/lib/pods/core";
 import { PodDenied, joinPreview, mateView, memberSearch, podAct, podPoll, podSeen, podsList, reachView, shareView, type PodOp } from "@/lib/pods";
+import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 const COOKIE = "rn_table";
@@ -69,7 +70,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (raw.length > 20_000) return fail("That's too long. Keep it shorter.", 413);
   let body: { op?: unknown } | null = null;
   try {
-    body = JSON.parse(raw) as { op?: unknown };
+    body = parseOwn(raw) as { op?: unknown };
   } catch {
     body = null;
   }

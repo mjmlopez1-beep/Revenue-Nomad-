@@ -25,6 +25,7 @@
  * are never read for anyone else. The one thing a peer can open for another is the lead they pass:
  * that company (and its open roles' postings) opens for the member it went to, free (giftCompany).
  */
+import { noOf, Room } from "./room";
 import { podsOn } from "./pods/core";
 import { randomBytes } from "crypto";
 import { initials } from "./initials";
@@ -82,6 +83,8 @@ type Ctx = ReturnType<typeof ctxBuild>;
  * count of each company a list opens (thirty at once), and each built every company's and seat's public id again.
  * Its closures read the state and the viewer only; `nowMs` is the field, set per call.
  */
+/** Members whose context and records are kept for one state (functions, and records of the state itself: counted, not weighed). */
+const PER_STATE = 60;
 const ctxMemo = new WeakMap<State, Map<string, Ctx>>();
 function ctxOf(seed: Seed, s: State, me: Member, nowMs: number): Ctx {
   if (!isCommittedState(s)) return ctxBuild(seed, s, me, nowMs);
@@ -90,7 +93,7 @@ function ctxOf(seed: Seed, s: State, me: Member, nowMs: number): Ctx {
   const hit = per.get(me.id);
   if (hit && hit.seed === seed && hit.me.id === me.id) return hit.nowMs === nowMs ? hit : { ...hit, nowMs };
   const x = ctxBuild(seed, s, me, nowMs);
-  if (per.size > 200) per.clear();
+  if (per.size >= PER_STATE) per.clear();
   per.set(me.id, x);
   return x;
 }
@@ -102,7 +105,7 @@ function recsOf(seed: Seed, s: State, me: Member, nowMs: number): ReturnType<typ
   const k = `${me.id}:${Math.floor(nowMs / 60_000)}`;
   let r = per.get(k);
   if (!r) {
-    if (per.size > 200) per.clear();
+    if (per.size >= PER_STATE) per.clear();
     per.set(k, (r = fractionalRecords(seed, s, me, nowMs)));
   }
   return r;
@@ -795,10 +798,10 @@ function findOf(seed: Seed, s: State, me: Member, companyPub: string, rolePub: s
  * mail and calendar (counts, never a word), Merlin's links and conversations. Once per member and state; by a member's
  * internal id, and by a fractional record's id for someone not on Merlin yet.
  */
-const tieMemo = new WeakMap<State, Map<string, { byMember: Map<string, TieSignals>; byRid: Map<string, TieSignals> }>>();
+const tieMemo = new WeakMap<State, Room<{ byMember: Map<string, TieSignals>; byRid: Map<string, TieSignals> }>>();
 function tiesOf(seed: Seed, s: State, me: Member, nowMs: number) {
   let per = tieMemo.get(s);
-  if (!per) tieMemo.set(s, (per = new Map()));
+  if (!per) tieMemo.set(s, (per = new Room(null, 300, 8)));
   const had = per.get(me.id);
   if (had) return had;
   const byMember = new Map<string, TieSignals>();
@@ -839,7 +842,6 @@ function tiesOf(seed: Seed, s: State, me: Member, nowMs: number) {
     }
   }
   const out = { byMember, byRid };
-  if (per.size > 500) per.clear();
   per.set(me.id, out);
   return out;
 }
@@ -1879,10 +1881,15 @@ export { agoWords, KNOWN_WORDS };
 /* ---------- Home's Your Fractional Network ---------- */
 
 const JOIN_DAYS = 30;
+/**
+ * Kept across commits, so facts alone: no function and no record of the directory. A function kept here would hold all it was
+ * made beside, the member's whole context and with it an old copy of the state, one for every member who opened Home
+ * (scripts/test-day-memory.mts).
+ */
 interface Ties {
-  people: { id: string; pub: string; r: FractionalRec | undefined; seats: { co: string; name: string; now: boolean }[]; fits: boolean }[];
+  people: { id: string; pub: string; title: string | null; fn: string | null; leads: boolean; line: string | null; shared: string[]; seats: { co: string; name: string; now: boolean }[]; fits: boolean }[];
   known: Set<string>;
-  talked: (id: string) => boolean;
+  talked: Set<string>;
   myFn: string | null;
 }
 /**
@@ -1891,17 +1898,14 @@ interface Ties {
  */
 export const TIES_BLIND: ReadonlySet<string> = new Set(["pipeline", "routes", "routeStats", "moves", "personDrafts", "inbox"]);
 export const forgetTies = () => tiesKept.clear();
-const tiesKept = new Map<string, { seed: Seed; ver: number; day: string; v: Ties }>();
+const tiesKept = new Room<{ ver: number; day: string; built: number; v: Ties }>("Home: fractional ties", 200, 8);
 function homeTies(x: Ctx, seed: Seed, s: State, nowMs: number): Ties {
   const day = new Date(nowMs).toISOString().slice(0, 10);
   const ver = committedVersion(s);
   const was = tiesKept.get(x.me.id);
-  if (was && ver !== null && was.seed === seed && was.day === day && carriedAcross(was.ver, s, TIES_BLIND)) return was.v;
+  if (was && ver !== null && was.built === noOf(seed) && was.day === day && carriedAcross(was.ver, s, TIES_BLIND)) return was.v;
   const v = workTies(x, seed, s, nowMs);
-  if (ver !== null) {
-    if (tiesKept.size > 500) tiesKept.clear();
-    tiesKept.set(x.me.id, { seed, ver, day, v });
-  }
+  if (ver !== null) tiesKept.set(x.me.id, { built: noOf(seed), ver, day, v });
   return v;
 }
 function workTies(x: Ctx, seed: Seed, s: State, nowMs: number): Ties {
@@ -1916,13 +1920,13 @@ function workTies(x: Ctx, seed: Seed, s: State, nowMs: number): Ties {
   // The companies the viewer sees by name, for each one's listed seats.
   const seatsOf = (r: FractionalRec | undefined) => (r?.seats ?? []).flatMap((st) => ((n) => (n ? [{ co: st.co, name: n, now: st.now }] : []))(x.companyName(x.pubCompany.get(st.co) ?? "")));
 
-  const people = x.idx.all.filter((m) => shows(m.id)).map((m) => ((r) => ({ id: m.id, pub: T.pubId(m.id), r, seats: seatsOf(r), fits: r?.fits || overlapOf(shape, x.shapeOf(m.id)) > 0 }))(recs.get(T.pubId(m.id))));
+  const people = x.idx.all.filter((m) => shows(m.id)).map((m) => ((r) => ({ id: m.id, pub: T.pubId(m.id), title: r?.title ?? null, fn: r?.fn ?? null, leads: r?.leads === "open", line: r?.clients?.line ?? null, shared: (r?.ball?.names ?? []).slice(0, 3), connected: !!r?.connected, seats: seatsOf(r), fits: r?.fits || overlapOf(shape, x.shapeOf(m.id)) > 0 }))(recs.get(T.pubId(m.id))));
 
   // Who the viewer knows already: a conversation, a connection, or their own contacts (the Fractionals page's own list).
   const talkedTo = new Set(x.convWith.keys());
-  const known = new Set(people.filter((p) => p.r?.connected || talkedTo.has(p.id) || (s.inviteJoins ?? []).some((j) => j.by === me.id && j.invitee === p.id && !j.skip)).map((p) => p.id));
+  const known = new Set(people.filter((p) => p.connected || talkedTo.has(p.id) || (s.inviteJoins ?? []).some((j) => j.by === me.id && j.invitee === p.id && !j.skip)).map((p) => p.id));
   for (const c of contactsOf(seed, s, me, nowMs).contacts) ((id) => id && known.add(id))(memberOfContact(seed, s, c, nowMs));
-  return { people, known, talked: (id) => talkedTo.has(id), myFn };
+  return { people: people.map(({ connected: _c, ...p }) => p), known, talked: talkedTo, myFn }; // eslint-disable-line @typescript-eslint/no-unused-vars
 }
 
 /**
@@ -1952,9 +1956,9 @@ export async function homeNetwork(token: string | null, o: { cos: { id: string; 
     .flatMap((p): { rank: number; fit: number; card: DayPerson }[] => {
       const name = x.nameOf(p.id);
       const first = firstOf(name);
-      const fn = x.fnOfMember(p.id) ?? p.r?.fn ?? null;
+      const fn = x.fnOfMember(p.id) ?? p.fn ?? null;
       const mine = p.seats;
-      const card = (rank: number, head: string, sub: string | null) => [{ rank, fit: (p.fits ? 2 : 0) + (complements(myFn, fn) ? 1 : 0), card: { id: p.pub, name, first, title: x.titleOf(p.id) || p.r?.title || (fn ? `Fractional ${fn}` : "Fractional"), head, sub, shared: (p.r?.ball?.names ?? []).slice(0, 3) } }];
+      const card = (rank: number, head: string, sub: string | null) => [{ rank, fit: (p.fits ? 2 : 0) + (complements(myFn, fn) ? 1 : 0), card: { id: p.pub, name, first, title: x.titleOf(p.id) || p.title || (fn ? `Fractional ${fn}` : "Fractional"), head, sub, shared: p.shared } }];
       const at = mine.filter((st) => want.has(st.co)).sort((a, b) => Number(b.now) - Number(a.now) || Number(want.get(b.co)) - Number(want.get(a.co)))[0];
       if (at) return card(at.now ? 0 : 1, at.now ? `${first} works with ${at.name} now.` : `${first} worked at ${at.name}.`, want.get(at.co) ? `${at.name} is one of your targets.` : "You have no warm path there yet.");
       const both = mine.find((st) => knownAt.has(st.co));
@@ -1963,7 +1967,7 @@ export async function homeNetwork(token: string | null, o: { cos: { id: string; 
         return card(2, `${first} and ${mate} both worked at ${both.name}.`, `You know ${mate}.`);
       }
       if (p.fits && myFn && fn && complements(myFn, fn)) return card(3, `${first} serves the same buyers as you.`, `${first} covers ${fn}. You cover ${myFn}.`);
-      if (p.r?.leads === "open" && complements(myFn, fn)) return card(4, `${first} is open to referrals.`, p.r.clients?.line ? `Works with ${p.r.clients.line}.` : null);
+      if (p.leads && complements(myFn, fn)) return card(4, `${first} is open to referrals.`, p.line ? `Works with ${p.line}.` : null);
       return [];
     })
     .sort((a, b) => a.rank - b.rank || b.fit - a.fit || a.card.name.localeCompare(b.card.name) || a.card.id.localeCompare(b.card.id));
@@ -1987,7 +1991,7 @@ export async function homeNetwork(token: string | null, o: { cos: { id: string; 
       .filter((p) => known.has(p.id))
       .map((p) => ({ ...p, fn: x.fnOfMember(p.id) }))
       .filter((p) => p.fn && complements(myFn, p.fn))
-      .sort((a, b) => Number(b.fits) - Number(a.fits) || Number(talked(b.id)) - Number(talked(a.id)) || x.nameOf(a.id).localeCompare(x.nameOf(b.id)));
+      .sort((a, b) => Number(b.fits) - Number(a.fits) || Number(talked.has(b.id)) - Number(talked.has(a.id)) || x.nameOf(a.id).localeCompare(x.nameOf(b.id)));
     const two = mates.flatMap((a, k) => mates.slice(k + 1).filter((b) => complements(a.fn, b.fn)).map((b) => [a, b]))[0];
     if (two)
       pod = {

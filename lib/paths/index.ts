@@ -15,8 +15,8 @@
 import { movedBetween } from "../radar/wave1";
 import { peopleMovesEnabled } from "../people/moves";
 import { ownTitle } from "../memberName";
-import { ActionError, carriedAcross, committedVersion, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { NearMemo } from "../nearMemo";
+import { ActionError, carriedAcross, committedVersion, loadSeed, loadState, memberByToken, tableInternals as T, wonCompanyIds, type Member, type Seed, type State } from "../table";
 import { companiesOf, selfTest } from "../google";
 import { ownSeatTest } from "../google/odds";
 import { googleConfigured } from "../google/config";
@@ -49,6 +49,7 @@ import {
   type CompanyLayerView, type CompanyPathsView, type ContactRow, type KnownPersonView, type KnownView, type LinkedInRow, type MemberPaths, type PathsAnswer, type PathsState, type PathView, type TargetView,
 } from "./types";
 import { EMPTY_SOURCES, warmLine, type PeopleCount } from "../countRules";
+import { ownOf } from "../ownKeys";
 
 export { pathsOn, shownName, linkMatch };
 const OFF = "Ways in aren't on for Merlin yet.";
@@ -214,15 +215,6 @@ function messageWarmth(lastIso: string, nowMs: number): Warmth {
   return days <= 60 ? "Hot" : days <= 270 ? "Warm" : "Fading";
 }
 
-/**
- * contactsOf for an async caller (a scheduled job, a page): the member's Crystal Ball, which it reads, warmed in steps first,
- * so it is never worked out at once on the thread (2026-12-22: growTick's mutual sweep did, through Google's companies).
- */
-export async function contactsReady(seed: Seed, s: State, m: Member, nowMs = Date.now()): Promise<ReturnType<typeof contactsOf>> {
-  await warmCrystal(seed, s, m, nowMs).catch(() => undefined);
-  return contactsOf(seed, s, m, nowMs);
-}
-
 /** What contactsOf reads: everything the member brought in, or less of it. */
 export interface ContactSources {
   /** False: nothing from their Google account (whatever another member may see of them). */
@@ -251,14 +243,34 @@ export function filesContactsOf(seed: Seed, s: State, m: Member, nowMs = Date.no
   return contacts;
 }
 
+/**
+ * contactsOf for an async caller (a scheduled job, a page): the member's Crystal Ball, which it reads, warmed in steps first,
+ * so it is never worked out at once on the thread (2026-12-22: growTick's mutual sweep did, through Google's companies).
+ */
+export async function contactsReady(seed: Seed, s: State, m: Member, nowMs = Date.now(), from: ContactSources = {}): Promise<ReturnType<typeof contactsOf>> {
+  await warmCrystal(seed, s, m, nowMs).catch(() => undefined);
+  return contactsOf(seed, s, m, nowMs, from);
+}
+
 /** filesContactsOf the same way: warmed in steps first. */
 export async function filesContactsReady(seed: Seed, s: State, m: Member, nowMs = Date.now()): Promise<Contact[]> {
   if (networkOn() && (s as WithPaths).network?.[m.id]) await warmCrystal(seed, s, m, nowMs).catch(() => undefined);
   return filesContactsOf(seed, s, m, nowMs);
 }
 
+/** Whether the member has anything contactsOf reads: a conversation, a Google network, a LinkedIn file or export, a contacts file. */
+export function hasSources(s: State, memberId: string): boolean {
+  const p = pathsOf(s, memberId);
+  return (
+    !!p?.linkedin?.rows.length || !!p?.csv?.rows.length || !!p?.lix?.invites?.length || !!(s as WithPaths).network?.[memberId] ||
+    (s.conversations ?? []).some((c) => c.a === memberId || c.b === memberId)
+  );
+}
+
 /** LinkedIn connections and Google contacts at companies on Merlin, plus the members the member has messaged. One entry a person. */
 export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now(), from: ContactSources = {}): { contacts: Contact[]; matched: number; csvMatched: number; byLink: number } {
+  // Nothing of their own to place: nobody, without building every seat and company on file to say so.
+  if (!hasSources(s, m.id)) return { contacts: [], matched: 0, csvMatched: 0, byLink: 0 };
   const w = worldOf(seed, s, nowMs);
   const dir = directoryOf(seed, s);
   const own = ownDomains(m.email);
@@ -364,7 +376,7 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now(), 
   // The member's own LinkedIn data export (lib/linkedin): messages each way and vouches, by profile link (a vouch by exact name and company).
   const lix = pathsOf(s, m.id)?.lix;
   const warmBy = new Map((lix?.warm ?? []).map((x) => [x.profileSlug, x]));
-  const vouchOf = (r: { u?: string; f: string; l: string; c?: string }) => lix?.vouch?.[vouchKey(r)];
+  const vouchOf = (r: { u?: string; f: string; l: string; c?: string }) => ownOf(lix?.vouch, vouchKey(r));
   let matched = 0;
   let byLink = 0;
   for (const r of rows) {
@@ -394,7 +406,7 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now(), 
     if (!link) continue;
     const name = shownName(inv.n);
     const lw = warmBy.get(inv.u);
-    const vf = lix?.vouch?.[inv.u];
+    const vf = ownOf(lix?.vouch, inv.u);
     const tie = tieWords(lw, vf, nowMs);
     put({
       key: `i:${inv.u}`, name, first: firstWord(name), nameKey: personKey(name), title: null, companyId: link.companyId, email: null, slug: inv.u, linkedin: linkedinUrl(inv.u),
@@ -515,6 +527,8 @@ const isAway = (c: Contact, away: Set<string>) => away.has(c.key) || (c.aliases 
 
 /* ---------- the member's ways in ---------- */
 
+/** Members whose ways in are kept for a state, at most. */
+const FOUND_KEPT = 60;
 export interface Found {
   byCompany: Map<string, { paths: PathView[]; n: number; first: number }>;
   /** Contact key -> the companies they are a way into, best first (the specific ask, introPlansOf). */
@@ -528,14 +542,24 @@ export interface Found {
   /** Locked companies (internal ids) whose ways in from the member's own files are held back (types.ts fromFile): counted, never shown. */
   lockedWays: Set<string>;
 }
-/** A Found holds the state it was built on: kept for the newest states alone (lib/nearMemo.ts). */
-const found = new NearMemo<State, Found>(60);
+/** A Found holds its state: the newest states alone (lib/nearMemo.ts). */
+const found = new NearMemo<State, Found>(FOUND_KEPT);
 /**
  * The member's ways in carried to the next state when no change between read anything they are worked out from
  * (FOUND_BLIND, as Warm paths are carried: lib/paths/ways.ts WARM_BLIND). scripts/test-fresh.mts checks foundFor reads
  * none of these and that a carried answer is the one worked out anew.
  */
-const foundCarry = new Map<string, { seed: Seed; ver: number; hit: Found }>();
+const foundCarry = new Map<string, { seed: Seed; ver: number; hit: Found; /** The state it was built on, which it holds. */ on: State; won: string }>();
+/** Carried answers that hold the state they were built on (a Found, lib/paths/ways.ts Cx), at most. */
+export const CARRY_PINNED = 8;
+/**
+ * And the old states those may hold between them: every member who opens Home has one, each on the state of its moment, with
+ * all that is kept for that state (Crystal Ball's passes alone are 12 MB). Members on one state share it.
+ */
+const CARRY_STATES = 3;
+export function dropPinned<V>(carry: Map<string, V>, on: (v: V) => State): void {
+  while (carry.size > CARRY_PINNED || (carry.size > 1 && new Set([...carry.values()].map(on)).size > CARRY_STATES)) carry.delete(carry.keys().next().value!);
+}
 let foundCarried = 0;
 export const foundCarriedCount = () => foundCarried;
 let foundBlind: ReadonlySet<string> | null = null;
@@ -576,6 +600,9 @@ function meOf(seed: Seed, s: State, m: Member, nowMs: number, google = true): Me
   };
 }
 
+/** Of a member's deals, what they can reach depends on one thing: the companies they won, which stay open to them (lib/table.ts wonCompanyIds). */
+export const wonKey = (s: State, memberId: string): string => [...wonCompanyIds(s, memberId)].sort().join();
+
 /** The member's ways in, once per state and day. `google` false: as they would be had the member never connected Google (what another member may see). */
 export function foundFor(seed: Seed, s: State, m: Member, nowMs: number, google = true): Found {
   // Google's part comes and goes with Your network (RN_GOOGLE): the answer is kept per switch too.
@@ -584,7 +611,7 @@ export function foundFor(seed: Seed, s: State, m: Member, nowMs: number, google 
   let hit = found.get(s, k);
   if (!hit) {
     const was = foundCarry.get(k);
-    if (was && foundBlind && was.seed === seed && carriedAcross(was.ver, s, foundBlind)) {
+    if (was && foundBlind && was.seed === seed && carriedAcross(was.ver, s, foundBlind, { came: true }) && was.won === wonKey(s, m.id)) {
       foundCarried++;
       // Not written into this state's own memo: it holds the state it was built on. Asked for last, dropped last.
       foundCarry.delete(k);
@@ -621,13 +648,14 @@ export function foundFor(seed: Seed, s: State, m: Member, nowMs: number, google 
       if (keep.length) byContact.set(k, keep);
     }
     hit = { byCompany, byContact, contacts: new Map(contacts.map((c) => [c.key, c])), matched: got.matched, csvMatched: got.csvMatched, byLink: got.byLink, me, lockedWays };
-    found.set(s, k, hit);
     const ver = committedVersion(s);
+    // A draft's is kept too, for the change that reads it more than once: it goes with the next two states.
+    found.set(s, k, hit);
     if (ver !== null) {
       foundCarry.delete(k);
-      foundCarry.set(k, { seed, ver, hit });
+      foundCarry.set(k, { seed, ver, hit, on: s, won: wonKey(s, m.id) });
       // A Found holds the state it was worked out on (its `me`): only the last few members' are carried (lib/paths/ways.ts CARRY_PINNED).
-      if (foundCarry.size > 8) foundCarry.delete(foundCarry.keys().next().value!);
+      dropPinned(foundCarry, (x) => x.on);
     }
   }
   return hit;

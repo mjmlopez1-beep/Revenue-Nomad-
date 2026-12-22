@@ -19,6 +19,7 @@ import { ActionError } from "@/lib/table";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
 import { SIGNED_OUT, billingAction, type BillingOp } from "@/lib/billing/server";
+import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 const COOKIE = "rn_table";
@@ -35,7 +36,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (raw.length > 2048) return fail("That's too much to send.", 413);
   let body: Record<string, unknown> | null = null;
   try {
-    body = JSON.parse(raw) as Record<string, unknown>;
+    body = parseOwn(raw) as Record<string, unknown>;
   } catch {
     body = null;
   }

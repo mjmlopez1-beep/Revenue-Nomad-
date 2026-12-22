@@ -886,10 +886,10 @@ export async function stopMail(id: string): Promise<boolean> {
 
 /** Members in the files this member uploaded (LinkedIn connections, contacts), and nowhere else: another member learns from it. */
 async function membersInContacts(seed: Seed, s: State, m: Member, nowMs: number): Promise<Set<string>> {
-  const { contactsOf } = await import("./paths");
+  const { contactsReady } = await import("./paths");
   const out = new Set<string>();
   try {
-    for (const c of contactsOf(seed, s, m, nowMs, { google: false, messages: false }).contacts) if (c.member && c.member !== m.id) out.add(c.member);
+    for (const c of (await contactsReady(seed, s, m, nowMs, { google: false, messages: false })).contacts) if (c.member && c.member !== m.id) out.add(c.member);
   } catch {
     /* unreadable: nobody */
   }

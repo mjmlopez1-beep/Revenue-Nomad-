@@ -348,6 +348,8 @@ run crystal-beta npx tsx scripts/test-crystal-beta.mts
 run viewcache npx tsx scripts/test-viewcache.mts
 # The table in parts (lib/table.ts viewerView, sharedPart, adminBlock; scripts/test-viewparts.mts): an admin's and a Pro member's table from their kept records, the same JSON as the table built whole (packed for the wire too) after each kind of action and 60 random ones; a save by a background job (the About job, the schedule, a sign-in) building no table whole; builds in slices while saves land; Pilot metrics counted once per state; nothing one member did in another's. In process, billing on with made-up keys.
 run viewparts npx tsx scripts/test-viewparts.mts
+# Who sees an email or a phone somebody found or paid for (lib/table.ts cellOf, fullView; scripts/test-whosees.mts): made-up members each own addresses nobody else does, and every viewer (admin, seen as a member, Pro, Close, trial, ended trial, never on one, signed out) asks the table, company page, search, connector, Clay, Home, Slack and the export, and every email Merlin sends is built and read (subject, text, HTML); nobody is sent another member's, a locked company never shows one the finder found, and the table as kept is the one built whole for every view.
+run whosees npx tsx scripts/test-whosees.mts
 # How late a member may see a change (lib/fresh.ts, scripts/test-fresh.mts): every part that gates privacy or money (a plan, an unlock, a credit, a block, a conversation, a hidden name or an opt-out, where a company or seat holder is, a row taken away) reaches the members it touches, or everyone, at once; a quiet change by somebody else (a follow, a person added) is served for under 3 seconds and never after; never once the member changed something; Warm paths and a way in carried across a change they don't read are the ones worked out anew. In process, on a made-up world.
 run fresh npx tsx scripts/test-fresh.mts
 # Automatic jobs (lib/schedule.ts, lib/scheduler.ts, lib/jobs.ts, app/api/table/jobs, instrumentation.ts): each cadence's due and next run across day and week boundaries, env switches that keep a job off, a running job never started twice, cadence changes admin-only and checked, the timer never during a build or on a test server. In process, homepage reads replaced.
@@ -476,6 +478,9 @@ run warm npx tsx scripts/test-warm.mts
 run warmopen npx tsx scripts/test-warmopen.mts
 # The outside audit's warm path and slow start (scripts/test-warmfix.mts): the route in words (who, how you know them, who decides, one action) before the drawing and while it is slow or failed, Home's ready claim from the same row, reads that never hang, the Crystal Ball passes worked out once a load, and the startup times under the measured level (scripts/bench-startup.mts, a made-up seed of real size). In process.
 run warmfix npx tsx scripts/test-warmfix.mts
+# What a kept pass can hold (scripts/test-pack.mts, lib/radar/pack.ts): every field of every type in it, generated from the types themselves,
+# written and read back exactly; a field added later of a type the packer can't hold fails here; what can't be held is said by field names, never a value.
+run pack npx tsx scripts/test-pack.mts
 # The whole-table passes kept across a restart (scripts/test-kept-passes.mts, lib/radar/passFile.ts): used only for the very same records,
 # seed, switches and code, with the same answer as worked out; a damaged file or another key's is no file; a deleted connections file takes it along.
 run kept-passes npx tsx scripts/test-kept-passes.mts
@@ -593,6 +598,8 @@ run connections npx tsx scripts/test-connections.mts
 run robust env ROBUST_PORT="$PORT" npx tsx scripts/test-robust.mts
 # The heap crash under a burst (scripts/test-load-burst.mts): the browser guard (3 retries with backoff, one read in flight per address, a 30 s timeout, held while failing or hidden), logo lookups against a hanging site (short timeout, misses kept, few sockets), then a server capped at 640 MB on a made-up seed: cold reads under 3 s, Home's first byte under 1 s and its download under 1.5 MB, 30 at once of each ways-in read while another member writes (worked out once, under 3 s), table, workflows, activity and logo bursts, memory under 900 MB and no crash.
 run burst env BURST_PORT="$PORT" npx tsx scripts/test-load-burst.mts
+# Home's day and company records hold no more the more members open them (scripts/test-day-memory.mts): what is kept for each member is facts alone, never their context or an old state. In process, made-up world.
+run day-memory npx tsx scripts/test-day-memory.mts
 # Batched state writes (lib/stateWrite.ts): partial and failed writev, a changed piece re-encoded, a UTF-8 split boundary, and a durable save read back by a new process. In process, made-up world.
 run statewrite npx tsx scripts/test-state-write.mts
 # Warm paths hold no more the longer the server runs (scripts/test-warm-memory.mts, lib/nearMemo.ts): 100 saves with the same 20 members reading, the old states still held a handful and the heap level. In process, made-up world.
@@ -601,6 +608,8 @@ run warm-memory npx tsx scripts/test-warm-memory.mts
 run crystalcarry npx tsx scripts/test-crystal-carry.mts
 run crystalcarryprod npx tsx scripts/test-crystal-carry-prod.mts
 # No whole-table pass worked out at once on a served state (scripts/test-cold-passes.mts, RN_STRICT_PASSES=1): every Crystal Ball reader warms first; a minute's passes survive the next minute's; one pass however many callers. In process, made-up world.
+# What the jobs count of a company's size and teams shows as a signal in the next answer, the kept passes notwithstanding: Crystal Ball and Home.
+run rises-now npx tsx scripts/test-rises-now.mts
 run coldpasses npx tsx scripts/test-cold-passes.mts
 # On a cold start no scheduled job and no synchronous reader of a member's Crystal Ball works a whole pass out at once (scripts/test-cold-jobs.mts, RN_STRICT_PASSES=1): an unwarmed read refused, every job of POST /api/table/jobs on a state never warmed (grow's mutual sweep read Crystal Ball through contacts and Google's companies), then contactsReady and the synchronous readers after it. In process, made-up world.
 run coldjobs npx tsx scripts/test-cold-jobs.mts
@@ -924,6 +933,13 @@ run db-feed npx tsx scripts/test-db-feed.mts
 run db-reads env READS_PORT="$PORT" npx tsx scripts/test-db-reads.mts
 
 run load env LOAD_PORT="$PORT" LOAD_MEMBERS=20 LOAD_SECONDS=20 LOAD_BUDGET=1 node scripts/test-load.mjs
+
+# Own keys only (lib/ownKeys.ts): requests, other services' answers and the saved state hold no such key; every door reads that way, ordinary words a member typed stay (kept-words), and
+# the suites that stand in for Google, Slack, Stripe, Revenue Nomad and account closing pass whole with such keys added. A change's draft (lib/cow.ts) is a deep copy in all it does.
+run cow npx tsx scripts/test-cow.mts
+run own-keys npx tsx scripts/test-own-keys.mts
+run own-keys-doors npx tsx scripts/test-own-keys-doors.mts
+run kept-words npx tsx scripts/test-kept-words.mts
 
 # CI's jobs together run every suite above exactly once (scripts/test-ci-shards.mjs, scripts/ci-shards.mjs, .github/workflows/ci.yml): no
 # suite dropped or run twice, and the job "test" fails when one is missing, skipped, failed or never reported.

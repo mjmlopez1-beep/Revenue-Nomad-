@@ -13,6 +13,7 @@ import { loadState, tableInternals as T } from "../table";
 import { aiModel, aiTestBase } from "../proposals/aiConfig";
 import { chargeIn } from "../proposals/aiUsage";
 import { aiReadOpen } from "../calls/read";
+import { parseOwn } from "../ownKeys";
 
 export const aiOpenFor = async (memberId: string, nowMs = Date.now()) => aiReadOpen(await loadState(), memberId, nowMs);
 
@@ -43,7 +44,7 @@ export async function askJson(memberId: string, system: string, user: string, sc
     .replace(/^```(?:json)?\s*|\s*```$/g, "");
   let out: unknown;
   try {
-    out = JSON.parse(text);
+    out = parseOwn(text);
   } catch {
     return null;
   }

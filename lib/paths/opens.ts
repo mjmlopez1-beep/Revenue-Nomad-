@@ -27,6 +27,7 @@
  *     ("someone you know can introduce you"), a connection's line of sight, and "you could invite someone".
  *   - a fractional who keeps out of view (hid their name or said no to the directory): their seats open nothing.
  */
+import { Room } from "../room";
 import { fractionalInternals as F, isCommittedState, tableInternals as T, type Member, type Seed, type State } from "../table";
 import type { World, WLeader } from "./find";
 import { pairsOf } from "../growCore";
@@ -111,7 +112,7 @@ function filesOf(seed: Seed, s: State, m: Member, nowMs: number): { open: Set<st
  * person newly on Merlin's record opens their company within this time.
  */
 const ttl = () => Math.max(0, Number(process.env.RN_WARM_OPEN_TTL_MS ?? 600_000) || 0);
-const fileKept = new Map<string, { key: string; at: number; open: Set<string>; nameOnly: Set<string> }>();
+const fileKept = new Room<{ key: string; at: number; open: Set<string>; nameOnly: Set<string> }>("companies a member's file opens", 5000, 16);
 /** What the member's file answer hangs on that is theirs: the files as uploaded, who they set aside, who they are. */
 function fileStamp(seed: Seed, s: State, m: Pick<Member, "id" | "name" | "email">): string {
   const p = pathsOf(s, m.id);
@@ -129,7 +130,6 @@ function filesKept(seed: Seed, s: State, m: Member, nowMs: number): { open: Set<
   const hit = fileKept.get(m.id);
   if (hit && hit.key === key && nowMs - hit.at < ttl() && nowMs >= hit.at) return hit;
   const f = filesOf(seed, s, m, nowMs);
-  if (fileKept.size > 5000) fileKept.clear();
   const kept = { key, at: nowMs, ...f };
   fileKept.set(m.id, kept);
   return kept;
@@ -155,7 +155,7 @@ function linksNow(seed: Seed, s: State, m: Member): Map<string, string[]> {
   return out;
 }
 
-const memo = new WeakMap<State, Map<string, WarmOpens>>();
+const memo = new WeakMap<State, Room<WarmOpens>>();
 /** While a member's answer is worked out, a question about the same member from inside it reads as "none" (never a loop). */
 const busy = new Set<string>();
 
@@ -168,7 +168,7 @@ export function warmOpensOf(seed: Seed, s: State, m: Pick<Member, "id" | "name" 
   if (!pathsOn()) return NONE;
   const from = isCommittedState(s) ? s : (F.stateNow() ?? s);
   let per = memo.get(from);
-  if (!per) memo.set(from, (per = new Map()));
+  if (!per) memo.set(from, (per = new Room(null, 1000, 8)));
   const hit = per.get(m.id);
   if (hit) return hit;
   if (busy.has(m.id)) return NONE;
@@ -180,7 +180,6 @@ export function warmOpensOf(seed: Seed, s: State, m: Pick<Member, "id" | "name" 
     const g = T.graph(seed, from);
     const here = (ids: Set<string>, not?: Map<string, string[]>) => new Set([...ids].filter((id) => g.companies.has(id) && !not?.has(id)));
     const out: WarmOpens = { files: here(f.open), links, nameOnly: here(f.nameOnly, links) };
-    if (per.size > 5000) per.clear();
     per.set(m.id, out);
     return out;
   } finally {

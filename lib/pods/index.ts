@@ -460,14 +460,15 @@ const namedBy = (x: Ctx, p: StoredPod) => {
   const on = namesOn(x.s, x.nowMs);
   return (mate: string) => namesFlow(p, x.me.id, mate, on);
 };
-function lineFor(x: Ctx, level: PodLevel, mate: string | null, best: RawContact | null, named: (mate: string) => boolean): string {
+function lineFor(x: Ctx, level: PodLevel, mate: string | null, best: RawContact | null, named: (mate: string) => boolean, locked: boolean): string {
   if (!mate || level === "none") return "Fits your ideal client";
   const f = firstOf(x, mate);
   const you = mate === x.me.id;
   if (level === "inside") return you ? "You work there now" : `${f} works there now`;
   if (level === "worked") return you ? "You worked there" : `${f} worked there`;
   if (level === "knows") {
-    const t = named(mate) && best?.title && best.title.split(/\s+/).length <= 4 ? best.title : null;
+    // A title gives a company away: none while it is locked for the viewer.
+    const t = !locked && named(mate) && best?.title && best.title.split(/\s+/).length <= 4 ? best.title : null;
     return t ? `${f} ${you ? "know" : "knows"} their ${t}` : `${f} ${you ? "know" : "knows"} someone there`;
   }
   return `${f} ${you ? "know" : "knows"} a fractional who worked there`;
@@ -498,7 +499,7 @@ function targetsOf(x: Ctx, p: StoredPod, raw: RawPod): { all: TargetView[]; with
       letter: l.co.letter,
       label: pathLabel(top.level),
       level: top.level,
-      line: lineFor(x, top.level, top.id, top.best, named),
+      line: lineFor(x, top.level, top.id, top.best, named, l.co.locked),
       ties: [...l.ties].sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)).map((t) => ({ mate: T.pubId(t.id), level: t.level, n: t.n })),
       together: l.ties.length,
       board: boardAt.get(co) ?? null,
@@ -541,7 +542,7 @@ function planViews(x: Ctx, p: StoredPod, levels: Map<string, Levels>): PlanView[
     };
     out.push({
       company: companyRef(x, co),
-      best: top ? lineFor(x, top.level, top.id, top.best, named) : "No path yet",
+      best: top ? lineFor(x, top.level, top.id, top.best, named, !!l?.co.locked) : "No path yet",
       steps: pl.steps.map((st, i) => ({ id: st.id, n: i + 1, text: st.text, owner: T.pubId(st.owner), ownerName: firstOf(x, st.owner), status: st.status })),
       done: pl.steps.filter((st) => st.status === "done").length,
       brings: p.members.filter((m) => x.idx.byId.has(m.id)).map((m) => ({ mate: T.pubId(m.id), fn: fnOf(m.id), level: ties.find((t) => t.id === m.id)?.level ?? "none" })),
@@ -882,6 +883,8 @@ export interface ReachCompany {
   people: ReachPerson[];
   /** How many people the pod-mates who share a count with the viewer know here, apart from `people`. */
   count: number;
+  /** Locked for the viewer: the pod-mates who share names and know someone here. Never a name, a title or how many. */
+  knows?: { mate: string; first: string }[];
 }
 
 const norm = (v: string) => v.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -923,6 +926,8 @@ export async function reachView(token: string | null, id: unknown, q: unknown, r
   const by = new Map<string, Map<string, ReachPerson & { rank: number }>>();
   // Counted apart, so nobody named here is ever told to be one of the people counted.
   const counted = new Map<string, Set<string>>();
+  // A company locked for the viewer: which pod-mates know someone there, and nothing about whom (a name or a title gives the company away).
+  const vague = new Map<string, { mate: string; first: string }[]>();
   for (const pm of p.members) {
     if (pm.id === x.me.id) continue;
     const r = raw.mates.get(pm.id);
@@ -939,6 +944,11 @@ export async function reachView(token: string | null, id: unknown, q: unknown, r
         const n = counted.get(co) ?? new Set<string>();
         for (const c of v) n.add(c.nameKey ?? c.key);
         counted.set(co, n);
+        continue;
+      }
+      if (f.locked) {
+        // Nor does a search by title find it.
+        if (!rs) vague.set(co, [...(vague.get(co) ?? []), { mate: T.pubId(pm.id), first: firstOf(x, pm.id) }]);
         continue;
       }
       const people = by.get(co) ?? new Map();
@@ -962,7 +972,7 @@ export async function reachView(token: string | null, id: unknown, q: unknown, r
     }
   }
   const out: ReachCompany[] = [];
-  for (const co of new Set([...by.keys(), ...counted.keys()])) {
+  for (const co of new Set([...by.keys(), ...vague.keys(), ...counted.keys()])) {
     const f = coFacts(x, co)!;
     const list = [...(by.get(co)?.values() ?? [])].sort((a, b) => a.rank - b.rank || a.title.localeCompare(b.title));
     out.push({
@@ -971,10 +981,11 @@ export async function reachView(token: string | null, id: unknown, q: unknown, r
       locked: f.locked,
       letter: f.letter,
       count: counted.get(co)?.size ?? 0,
+      ...(vague.has(co) ? { knows: vague.get(co)!.sort((a, b) => a.first.localeCompare(b.first)) } : {}),
       people: list.map(({ rank: _r, ...pp }) => ({ ...pp, knowers: pp.knowers.sort((a, b) => a.first.localeCompare(b.first)) })),
     });
   }
-  const size = (c: ReachCompany) => c.people.length + c.count;
+  const size = (c: ReachCompany) => c.people.length + c.count + (c.knows?.length ?? 0);
   out.sort((a, b) => size(b) - size(a) || a.name.localeCompare(b.name));
   // Up to 50 people in all.
   let left = REACH_MAX;
@@ -983,7 +994,7 @@ export async function reachView(token: string | null, id: unknown, q: unknown, r
   for (const c of out) {
     if (left <= 0) break;
     const people = c.people.slice(0, left);
-    left -= Math.min(left, people.length + c.count);
+    left -= Math.min(left, size({ ...c, people }));
     shownPeople += people.length;
     capped.push({ ...c, people });
   }
@@ -1056,6 +1067,11 @@ export async function mateView(token: string | null, id: unknown, matePub: unkno
       if (!reach) {
         const n = v.length;
         rows.push({ company: { id: f.id, name: f.name, locked: f.locked, letter: f.letter }, industry: f.industry, fns, tie: { kind: "person", title: `${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"}`, label: null, line: `${first} knows ${n === 1 ? "someone" : "people"} there` }, why: whyOf(co, fns, fits), key: null, fits });
+        continue;
+      }
+      // Locked for the viewer: a name or a title gives the company away, so one row says only that they know someone.
+      if (f.locked) {
+        rows.push({ company: { id: f.id, name: f.name, locked: f.locked, letter: f.letter }, industry: f.industry, fns, tie: { kind: "person", title: "Someone", label: null, line: `${first} knows someone there` }, why: whyOf(co, fns, fits), key: null, fits });
         continue;
       }
       for (const c of v.slice(0, 5)) {
@@ -1421,6 +1437,7 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         if (!contactsFlow(p, me.id, to)) throw new ActionError(`${first(to)} isn't sharing who they know with you.`);
         if (!namesFlow(p, me.id, to, on)) throw new ActionError(`${first(to)} shares a count with you, never who.`);
         const co = companyOf(g, a.company);
+        if (!g.companies.has(co) || T.identityHidden(g, s, T.memberIndex(seed, s), T.tracksOf(seed, s), me, co)) throw new ActionError("Open this company first, then ask.");
         const key = String(a.key ?? "").slice(0, 200);
         const sh = shareOf(st, to);
         if (warmed?.to !== to) throw new ActionError("That didn't go through. Try again in a moment.");

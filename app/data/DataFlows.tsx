@@ -91,9 +91,17 @@ const SERVICES: Service[] = [
 const SEND_GETS =
   " With Approve and send on, and only after the member taps Approve and send the first time and says yes at Google: permission to send email from their Gmail (gmail.send). Merlin then sends each note the member approved, as they read it, from their own Gmail, and asks only for the Message-ID of the note it sent and the From line and time of later messages in that thread, to hold a follow-up back when someone replied. Never a message's subject, snippet or text.";
 const SEND_WHY = " And to send the notes that member approves, from their own Gmail. Merlin sends only what the member approves.";
-const servicesFor = (send: boolean) => (send ? SERVICES.map((x) => (x.who === "Google" ? { ...x, gets: x.gets + SEND_GETS, why: x.why + SEND_WHY } : x)) : SERVICES);
+/** The Revenue Nomad link (lib/rnlink, RN_PLATFORM): listed while it is on. */
+const RN_SERVICE: Service = {
+  who: "Revenue Nomad's profile service",
+  gets: "The email address the member signs in with, and nothing else. Merlin keeps a copy of what it uses from the answer: past clients with role and dates, function, one line, industries, hourly rate, badge and score, and the link to the profile page. The copy is replaced at the next lookup and deleted with the account.",
+  why: "To find the member's own Revenue Nomad profile, so they can add it to Merlin.",
+  when: "During set-up and on later visits, before the member taps anything, at most about once a week unless they ask sooner.",
+};
+const servicesFor = (send: boolean, rn: boolean) => [...googleSend(send), ...(rn ? [RN_SERVICE] : [])];
+const googleSend = (send: boolean) => (send ? SERVICES.map((x) => (x.who === "Google" ? { ...x, gets: x.gets + SEND_GETS, why: x.why + SEND_WHY } : x)) : SERVICES);
 
-export function DataFlows({ send = false, next = false, pods = false }: { /** Approve and send is on (lib/send sendOn). */ send?: boolean; /** Privacy 1.8 is in effect (lib/policy). */ next?: boolean; /** Pods are on (lib/pods/core.ts). */ pods?: boolean } = {}) {
+export function DataFlows({ send = false, next = false, pods = false, rn = false }: { /** Approve and send is on (lib/send sendOn). */ send?: boolean; /** Privacy 1.8 is in effect (lib/policy). */ next?: boolean; /** Pods are on (lib/pods/core.ts). */ pods?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean } = {}) {
   /** The one way another member sees anything of who a member knows. */
   const inPod = pods ? ` The one exception is pods. ${next ? POD_SEES : POD_COUNTS}` : "";
   return (
@@ -161,7 +169,7 @@ export function DataFlows({ send = false, next = false, pods = false }: { /** Ap
               company&apos;s own website and sent from Merlin&apos;s own address.
             </p>
             <ul className="df-list">
-              {servicesFor(send).map((s) => (
+              {servicesFor(send, rn).map((s) => (
                 <li key={s.who}>
                   <h3 className="df-h3">{s.who}</h3>
                   <p>

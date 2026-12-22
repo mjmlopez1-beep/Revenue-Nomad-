@@ -6,6 +6,7 @@ import { ProposalProblem } from "@/lib/proposals/store";
 import { contracts2On } from "@/lib/documents/store";
 import { cancelItem, remindNow, signerLink, signingList } from "@/lib/documents/contracts2";
 import { SOON_STATUS, contractsOn, soonFor, soonRefusal } from "@/lib/soon";
+import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -60,7 +61,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (soonFor("contracts", me.email)) return err(soonRefusal("contracts"), SOON_STATUS);
   let b: Record<string, unknown>;
   try {
-    b = JSON.parse((await req.text()).slice(0, 8192));
+    b = parseOwn((await req.text()).slice(0, 8192));
   } catch {
     return err("That didn't go through. Refresh the page and try again.");
   }

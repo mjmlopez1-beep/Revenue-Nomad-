@@ -8,6 +8,7 @@ import { readContract } from "@/lib/documents/smart";
 import { copyDocument, deleteDocument, getDocument, myDocLink, sendDocument, updateDocument, uploadDocument, voidDocument } from "@/lib/documents/store";
 import { getSaved, listSaved, removeSaved, saveContract, useContract } from "@/lib/documents/templates";
 import { SOON_STATUS, soonFor, soonRefusal } from "@/lib/soon";
+import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -88,7 +89,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (text.length > MAX_BODY) return err("That's too much to save at once.", 413);
   let b: Record<string, unknown>;
   try {
-    b = JSON.parse(text);
+    b = parseOwn(text);
   } catch {
     return err("That didn't go through. Refresh the page and try again.");
   }

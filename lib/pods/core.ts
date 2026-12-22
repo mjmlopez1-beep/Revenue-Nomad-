@@ -64,8 +64,9 @@ export const CARDS_FULL = `The board holds up to ${CARDS_MAX} cards. Archive a c
 export interface ShareCopy {
   ask: string;
   line: string;
-  sampleLead: string;
-  sampleRest: string;
+  /** The box under a count question. The names question says it in its line. */
+  sampleLead?: string;
+  sampleRest?: string;
   yes: string;
   how: string;
   switchLabel: string;
@@ -79,8 +80,6 @@ export const shareCopy = (names: boolean): ShareCopy =>
     ? {
         ask: "Let your pod see who you know?",
         line: "Pod-mates see a name, title and company, Google contacts included. Never an email or phone.",
-        sampleLead: "A person you know",
-        sampleRest: "Their title at their company",
         yes: "Yes, show them",
         how: "Names show only when you and the pod-mate both said yes to names. They also see how well you know someone. Names stay hidden for people in California and outside the US. Change it any time in What you share.",
         switchLabel: "Show who I know to my pod",

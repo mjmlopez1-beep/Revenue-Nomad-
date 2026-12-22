@@ -308,6 +308,7 @@ export function Board({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) 
 
 /* ---------- Our reach ---------- */
 
+const andList = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 export function Reach({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
   const [q, setQ] = useState("");
   const [role, setRole] = useState("");
@@ -363,6 +364,7 @@ export function Reach({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) 
               <Logo t={c} />
               <h3 className="pd-h2">{c.name}</h3>
             </div>
+            {c.knows ? <p className="pd-line">{`${andList(c.knows.map((k) => k.first))} ${c.knows.length === 1 ? "knows" : "know"} someone here`}</p> : null}
             <ul className="pd-list">
               {c.people.map((p, i) => {
                 const k = `${c.id}:${i}`;
@@ -395,7 +397,7 @@ export function Reach({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) 
                 );
               })}
             </ul>
-            {c.count ? <p className={c.people.length ? "pd-muted" : "pd-line"}>{c.people.length ? `Pod-mates who share a count know ${count(c.count, "person", "people")} here` : `Your pod knows ${count(c.count, "person", "people")} here`}</p> : null}
+            {c.count ? <p className={c.people.length || c.knows ? "pd-muted" : "pd-line"}>{c.people.length || c.knows ? `Other pod-mates know ${count(c.count, "person", "people")} here.` : `Your pod knows ${count(c.count, "person", "people")} here`}</p> : null}
           </section>
         ))}
       </div>

@@ -15,6 +15,7 @@ import { z } from "zod";
 import { loadSeed, loadState, memberByToken, tableInternals as T } from "./table";
 import { aiConfigured, aiModel, aiTestBase } from "./proposals/aiConfig";
 import { AI_PACK_LINK, budgetOf, chargeIn, usedUpWords } from "./proposals/aiUsage";
+import { parseOwn } from "./ownKeys";
 
 export const AI_CONSENT_AUDIT = "Let Merlin read this file's text to list your employers, titles and dates. The text is used once and not kept.";
 /** The most text of a file that is sent: about ten pages. */
@@ -82,7 +83,7 @@ export function readAiRoles(msg: Pick<Anthropic.Message, "content" | "stop_reaso
     .replace(/^```(?:json)?\s*|\s*```$/g, "");
   let json: unknown;
   try {
-    json = JSON.parse(raw);
+    json = parseOwn(raw);
   } catch {
     throw new AuditProblem("The list didn't come back in a form Merlin can read. The roles found by rules are kept.", 502);
   }

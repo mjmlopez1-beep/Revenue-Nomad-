@@ -16,6 +16,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { aiModel, aiTestBase } from "../proposals/aiConfig";
 import { EVIDENCE_LIMITS, type CaseAnswers, type EvidenceCase, type Outcome } from "./types";
+import { parseOwn } from "../ownKeys";
 
 /* ---------- the client, hidden ---------- */
 
@@ -198,7 +199,7 @@ export function readAiCase(msg: Pick<Anthropic.Message, "content" | "stop_reason
     .replace(/^```(?:json)?\s*|\s*```$/g, "");
   let json: unknown;
   try {
-    json = JSON.parse(text);
+    json = parseOwn(text);
   } catch {
     throw new AiCaseProblem("The case didn't come back in a form Merlin can read. Try again.");
   }

@@ -57,6 +57,7 @@ import { fractionalsHome, fractionalsView } from "@/lib/fractionals";
 import { pipelineViewFor } from "@/lib/pipelineActions";
 import { joinFind, joinInviteTo, peerFind, peerInviteTo, peerPicks, peersHome, peersView, settleLeadLinks } from "@/lib/peers";
 import { quoteUnlock } from "@/lib/unlockQuote";
+import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 
@@ -827,7 +828,7 @@ async function readBody(req: NextRequest): Promise<unknown | "too large"> {
     chunks.push(value);
   }
   try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    return parseOwn(Buffer.concat(chunks).toString("utf8"));
   } catch {
     return null;
   }

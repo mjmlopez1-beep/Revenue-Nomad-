@@ -389,10 +389,12 @@ function Join({ id, link, go, run }: { id: string; link: string; go: Go; run: Ru
         <Tag tone="gold">Who you know</Tag>
         <h2 className="pd-h2">{say.ask}</h2>
         <p className="pd-line pd-need-line">{say.line}</p>
-        <div className="pd-sample" aria-label="What a pod-mate sees">
-          <span className="pd-sample-k">What a pod-mate sees</span>
-          <span className="pd-sample-v"><b>{say.sampleLead}</b> {say.sampleRest}</span>
-        </div>
+        {!say.sampleLead ? null : (
+          <div className="pd-sample" aria-label="What a pod-mate sees">
+            <span className="pd-sample-k">What a pod-mate sees</span>
+            <span className="pd-sample-v"><b>{say.sampleLead}</b> {say.sampleRest}</span>
+          </div>
+        )}
         <div className="pd-acts">
           <button type="button" className="pd-btn primary" onClick={() => join(true)}>{say.yes}</button>
           <button type="button" className="pd-btn ghost" onClick={() => join(false)}>Not now</button>

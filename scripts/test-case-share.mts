@@ -507,12 +507,13 @@ async function served() {
         // Home's read alert at 390.
         const hp = await mctx.newPage();
         await hp.goto(`${BASE}/`);
-        const hasMove = await hp.locator("[data-case-opens]").waitFor({ timeout: 30_000 }).then(() => true).catch(() => false);
-        check("Home shows the read alert with Follow up now", hasMove && (await hp.locator("[data-case-opens]").innerText()).includes("Follow up now"));
+        const hasMove = await hp.locator('[data-follow="case"]').waitFor({ timeout: 30_000 }).then(() => true).catch(() => false);
+        // Changed (the daily loop, owner Dec 22, 2026): from the end of set-up on, the read is a row in Home's Follow up list.
+        check("Home shows the read alert with Follow up", hasMove && /opened your case study/.test(await hp.locator('[data-follow="case"]').first().innerText()) && (await hp.locator('[data-follow="case"] [data-follow-go]').first().innerText()).trim() === "Follow up");
         if (hasMove) {
           check("390: Home with the read alert has no sideways scroll", await noSideways(hp));
-          await hp.locator("[data-case-opens]").scrollIntoViewIfNeeded();
-          const bx = await hp.locator("[data-case-opens]").boundingBox();
+          await hp.locator('[data-follow="case"]').scrollIntoViewIfNeeded();
+          const bx = await hp.locator('[data-follow="case"]').boundingBox();
           if (shots && bx) await hp.screenshot({ path: path.join(shots, "share-home-390.png"), fullPage: true, clip: { x: 0, y: Math.max(0, bx.y - 48), width: 390, height: bx.height + 64 } });
         }
         // Turned off: the plain page.

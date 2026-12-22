@@ -115,7 +115,7 @@ export async function sendEmailResult(
     }
     let id: string | undefined;
     try {
-      const j = JSON.parse(body);
+      const j = parseOwn(body);
       if (typeof j?.id === "string") id = j.id.slice(0, 80);
     } catch {}
     return { ok: true, outcome: "sent", status: r.status, ...(id ? { id } : {}) };
@@ -140,6 +140,7 @@ export { mailShell, mailP, mailH, mailSmall, mailLinkLine, mailButton, mailCallo
 import { createHash } from "crypto";
 import { escHtml, footerNote, oneLine } from "./mailTokens";
 import { mailButton, mailH, mailLinkLine, mailP, mailShell, mailSmall } from "./emailArt";
+import { parseOwn } from "./ownKeys";
 
 /* ---------- the sign-in email ---------- */
 

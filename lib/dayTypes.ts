@@ -97,6 +97,8 @@ export interface DayTarget {
   added: string;
   /** Null: not worked out for the ones past the first few (the pipeline has them all). */
   way: DayWay | null;
+  /** Why now, the fact its page gives: "Northwind Labs is hiring a Head of Sales." Null with nothing current on file. */
+  why?: string | null;
 }
 
 export type FollowAct =
@@ -207,6 +209,8 @@ export interface HomeDay {
   market: { week: number; listed: number };
   network: DayNetwork | null;
   away: DayAway | null;
+  /** A deal of theirs was closed or set aside before: a target added now is not their first. */
+  closed?: true;
 }
 
 /** Rows shown before "See all". */
@@ -246,9 +250,33 @@ export function landsNext(p: DayPipeline): { stage: Stage; name: string } | null
   return null;
 }
 
+/** Their first target, added today and nothing else in play: Home is that company (owner's mockup H, day 1). Null otherwise. */
+export function firstTarget(d: Pick<HomeDay, "targets" | "follow" | "pipeline" | "closed">): DayTarget | null {
+  const t = d.targets[0];
+  return t?.co.name && d.targets.length === 1 && t.added === "Added today" && !d.closed && !d.follow.length && inPlay(d.pipeline) === 1 && !wonDeals(d.pipeline).length ? t : null;
+}
+/** The one next step, under the way in: "Next, ask Priya for an intro." The way's own words when there is nothing to do yet. */
+export function nextWords(w: DayWay): string {
+  const who = /^(?:Ask|Write to) (.+)$/.exec(w.button)?.[1];
+  if (w.kind === "intro" && who) return `Next, ask ${who} for an intro.`;
+  if (w.kind === "held" && who) return `Next, ask ${who} who decides.`;
+  if ((w.kind === "know" || w.kind === "write") && who) return `Next, write to ${who}.`;
+  return w.kind === "find" ? "Next, find who decides." : w.head;
+}
+/** The day with only the companies not added yet: what "See them" opens under the first target. */
+export const openPicks = (d: HomeDay): HomeDay => ({ ...d, picks: d.picks.filter((p) => p.state === "open") });
+/** Under the first target: the day's other companies, one row. Null with none left. */
+export function morePicks(picks: readonly DayPick[]): string | null {
+  const open = picks.filter((p) => p.state === "open");
+  if (!open.length) return null;
+  return open.every((p) => p.fits) ? `${n0(open.length)} more ${open.length === 1 ? "company fits" : "companies fit"} you today.` : `${n0(open.length)} more ${open.length === 1 ? "company" : "companies"} to target today.`;
+}
+
 /** The page's one sentence. It names what the member does next, and is true of the sections under it. */
-export function dayHead(d: Pick<HomeDay, "picks" | "targets" | "follow" | "pipeline" | "ready">): string {
-  // The first target ever, added today and nothing sent yet: the next step is that company (activation, CLAUDE.md).
+export function dayHead(d: Pick<HomeDay, "picks" | "targets" | "follow" | "pipeline" | "ready" | "closed">): string {
+  const one = firstTarget(d);
+  if (one) return `Your first target is ${one.co.name}.`;
+  // Targets added today and nothing sent yet: the next step is that company (activation, CLAUDE.md).
   const t = d.targets[0];
   if (t?.co.name && t.added === "Added today" && !d.pipeline.some((s) => s.key !== "reach" && s.deals.length)) return t.way && /^(Ask|Write to) /.test(t.way.button) ? `${t.way.button} about ${t.co.name} next.` : `Write to ${t.co.name} next.`;
   const open = d.picks.filter((p) => p.state === "open").length;
@@ -362,7 +390,7 @@ export function after(d: HomeDay, a: DayTap): HomeDay {
       return {
         ...d,
         picks: d.picks.map((x) => (x === p ? { ...x, co, state: "added", entry } : x)),
-        targets: [{ co, entry, day: d.day, added: addedWords(d.day, d.day), way: null }, ...d.targets],
+        targets: [{ co, entry, day: d.day, added: addedWords(d.day, d.day), way: null, why: p.head }, ...d.targets],
         pipeline: d.pipeline.map((s) => (s.key === "reach" ? { ...s, deals: [{ ...co, entry, value: null }, ...s.deals] } : s)),
       };
     }

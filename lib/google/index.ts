@@ -9,6 +9,7 @@
  * is connected (lib/policy/names.ts, lib/cadence/own.ts; owner, Dec 22, 2026, Privacy 1.8). Never an address, never
  * anything from Gmail headers or a meeting, and never Slack, a webhook, the connector or a log.
  */
+import { noOf, Room } from "../room";
 import { timed } from "../slow";
 import { crystalBucket } from "../radar/bucket";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
@@ -673,20 +674,23 @@ export function companiesOf(seed: Seed, s: State, n: MemberNetwork | undefined, 
   // for the member's CRYSTAL_KEEP_MS window (lib/radar/bucket.ts), as their Crystal Ball days are. Read it, never change it.
   if (!isCommittedState(s)) return timed("google.companies", () => companiesOfNow(seed, s, n, nowMs, m));
   const memo = companiesMemoOf(seed, s);
-  let hit = memo.by.get(n);
-  if (!hit) memo.by.set(n, (hit = { anon: null, mine: new Map() }));
-  if (!m) return (hit.anon ??= timed("google.companies", () => companiesOfNow(seed, s, n, nowMs)));
+  const k = `${noOf(n)}:${m ? noOf(m) : ""}`;
+  if (!m) {
+    let anon = memo.by.get(k);
+    if (!anon) memo.by.set(k, (anon = { b: 0, list: timed("google.companies", () => companiesOfNow(seed, s, n, nowMs)) }));
+    return anon.list;
+  }
   const b = crystalBucket(m.id, nowMs);
-  let kept = hit.mine.get(m);
+  let kept = memo.by.get(k);
   if (!kept || kept.b !== b) {
     const list = timed("google.companies", () => companiesOfNow(seed, s, n, nowMs, m));
     if (!passesFresh(s)) return list;
-    hit.mine.set(m, (kept = { b, list }));
+    memo.by.set(k, (kept = { b, list }));
   }
   return kept.list;
 }
 type CompaniesList = (NetCompanyView & { internal: string })[];
-type CompaniesMemo = { seed: Seed; by: Map<MemberNetwork, { anon: CompaniesList | null; mine: Map<Member, { b: number; list: CompaniesList }> }> };
+type CompaniesMemo = { seed: Seed; /** By the network and the member as they stand (noOf): a sync makes a new one, and the old goes last. */ by: Room<{ b: number; list: CompaniesList }> };
 const companiesMemo = new WeakMap<State, CompaniesMemo>();
 let companiesLast: { ver: number; memo: CompaniesMemo } | null = null;
 let googleBlind: ReadonlySet<string> | null = null;
@@ -700,10 +704,10 @@ function companiesMemoOf(seed: Seed, s: State): CompaniesMemo {
   let memo = companiesMemo.get(s);
   if (memo && memo.seed === seed) return memo;
   const last = companiesLast;
-  if (last && last.memo.seed === seed && googleBlind && carriedAcross(last.ver, s, googleBlind, { people: peopleCarry(seed, s) })) {
+  if (last && last.memo.seed === seed && googleBlind && carriedAcross(last.ver, s, googleBlind, { came: true, people: peopleCarry(seed, s) })) {
     memo = last.memo;
     companiesCarried++;
-  } else memo = { seed, by: new Map() };
+  } else memo = { seed, by: new Room(null, 400, 24) };
   companiesMemo.set(s, memo);
   const ver = committedVersion(s);
   if (ver !== null && !(last && last.ver > ver)) companiesLast = { ver, memo };

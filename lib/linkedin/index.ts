@@ -43,6 +43,7 @@ import {
 } from "./types";
 import { withCommas } from "../withCommas";
 import { closeTierName } from "../billing/rules";
+import { ownOf } from "../ownKeys";
 
 const DAY = 86_400_000;
 const SIGNED_OUT = "You're signed out. Sign in again.";
@@ -231,7 +232,8 @@ export async function importExport(token: string | null, raw: unknown, nowMs = D
     if (pay.uses.includes("vouch")) {
       const vouch: Record<string, string> = {};
       const flag = (k: string, f: string) => {
-        if (!(vouch[k] ?? "").includes(f)) vouch[k] = (vouch[k] ?? "") + f;
+        const had = ownOf(vouch, k) ?? "";
+        if (!had.includes(f)) vouch[k] = had + f;
       };
       for (const r of pay.recs ?? []) {
         if (!r.c) continue;

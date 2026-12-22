@@ -324,6 +324,14 @@ async function main() {
     await P.podAct(PRO, { op: "ask", pod: POD, mate: pub("mem_jo"), key: danaKey, company: pub(NORTH) });
     const line = async (tok: string) => (await M.listConversations(tok))!.conversations.find((c) => c.podAsk)?.podAsk?.line ?? "";
     check("an intro ask says the title while names pass", /CEO/.test(await line(PRO)) && /CEO/.test(await line(JO)), [await line(PRO), await line(JO)]);
+    {
+      // Pat's plan ends and Northwind locks again for them: the ask they sent stops saying the title too.
+      const was = structuredClone((await t.loadState()).billing.members.mem_pro);
+      await T.mutate((s) => void Object.assign(s.billing.members.mem_pro, { proUntil: new Date(Date.now() - DAY).toISOString() }));
+      const shut = [await line(PRO), await line(JO)];
+      await T.mutate((s) => void (s.billing.members.mem_pro = was));
+      check("the company locked again for Pat: the ask says Someone to them, the title to Jordan", /: Someone at This company/.test(shut[0]) && /CEO/.test(shut[1]), shut);
+    }
     await P.podAct(JO, { op: "hide", key: danaKey, on: true });
     check("Dana hidden since: the ask says Someone to Pat, and Jordan still reads who", /: Someone at/.test(await line(PRO)) && /CEO/.test(await line(JO)));
     await P.podAct(JO, { op: "hide", key: danaKey, on: false });
@@ -354,6 +362,31 @@ async function main() {
   check("Bo on Free sees Jordan's path at Northwind, the company described, never named", !!boN && boN.locked && boN.name === "SaaS company of 51 to 200 people" && !json(boPod).includes("Northwind Clinics"), boN);
   const boReach = await P.reachView(BO, POD, "", "");
   check("in Our reach too, and a locked company never matches a search by its name", !json(boReach).includes("Northwind Clinics") && (await P.reachView(BO, POD, "northwind", "")).companies.length === 0);
+  {
+    // Every answer the server gives a pod-mate the company is locked for, read as it leaves (a name or a title gives the company away).
+    const GIVES = /Dana|Whitfield|Cora|Deciderqa|\bCEO\b|\bCFO\b|Name hidden|"label":"(Strong|Warm|Established|Dormant|Connected)"/;
+    const { NextRequest } = await import("next/server");
+    const R = await import("../app/api/pods/route.ts");
+    const wire = async (tok: string, q: string) => (await R.GET(new NextRequest(`http://localhost/api/pods${q}`, { headers: { cookie: `rn_table=${tok}` } }))).text();
+    const jo = pub("mem_jo");
+    const askable = JSON.parse(await wire(PRO, `?reach=${POD}`)).reach.companies.find((c: { id: string }) => c.id === pub(NORTH));
+    check("Pat, on Pro, reads Dana and the title there over the wire", askable.people.some((x: { name: string; title: string }) => x.name === "Dana Whitfield" && x.title === "CEO") && !askable.knows, askable);
+    const both = (await t.loadState()).pods!.list.find((x) => x.id === POD)!.members.filter((m) => ["mem_jo", "mem_bo"].includes(m.id)).every((m) => m.share && m.names);
+    const [pod, reach, mate, byRole, list] = [await wire(BO, `?pod=${POD}`), await wire(BO, `?reach=${POD}`), await wire(BO, `?mate=${jo}&pod=${POD}`), await wire(BO, `?reach=${POD}&role=ceo`), await wire(BO, "")];
+    const at = JSON.parse(reach).reach.companies.find((c: { id: string }) => c.id === pub(NORTH));
+    const rows = JSON.parse(mate).mate.rows.filter((r: { company: { id: string } }) => r.company.id === pub(NORTH));
+    const none = (x: string) => {
+      // Only what is said of companies locked for Bo: a company open to Bo names its people.
+      const j = JSON.parse(x);
+      const cos = [...(j.pod?.targets ?? []), ...(j.pod?.opened ?? []), ...(j.pod?.top ?? []), ...(j.pod?.plans ?? []), ...(j.reach?.companies ?? []), ...(j.mate?.rows ?? [])].filter((c) => c.locked ?? c.company?.locked);
+      return !GIVES.test(json(cos));
+    };
+    check("Bo and Jordan both said yes to names, and Northwind is locked for Bo: no name, title or tie in any pod answer", both && [pod, reach, mate, byRole, list].every(none), { both, at, rows });
+    check('Bo reads that Jordan knows someone there, and nobody to ask by', at?.people.length === 0 && at.knows.map((k: { first: string }) => k.first).join() === "Jordan" && !json(at).includes('"key"'), at);
+    check("Jordan's network says it once, with no key", rows.filter((r: { tie: { kind: string } }) => r.tie.kind === "person").length === 1 && rows.some((r: { tie: { title: string }; key: unknown }) => r.tie.title === "Someone" && r.key === null), rows);
+    check("a search by title finds no locked company", !JSON.parse(byRole).reach.companies.some((c: { locked: boolean }) => c.locked), byRole);
+    check("an intro can't be asked for with Pat's key until the company is open", await throwsWith(P.podAct(BO, { op: "ask", pod: POD, mate: jo, key: danaKey, company: pub(NORTH) }), /Open this company first/));
+  }
   const boView = await t.buildView(BO);
   check("a pod-mate's path opens nothing for Bo: Northwind stays locked in his table", boView.companies.find((c) => c.id === pub(NORTH))?.hidden === true);
   check("Pat on Pro sees it named", north(proPod)?.name === "Northwind Clinics");

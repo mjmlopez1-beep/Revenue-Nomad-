@@ -9,6 +9,7 @@
 import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import type { Origin } from "./guard";
+import { parseOwn } from "../ownKeys";
 
 /** With a Postgres only: without one there is no other copy to protect. Also with the mirror switched off for a while. */
 const on = () => !!process.env.DATABASE_URL;
@@ -38,7 +39,7 @@ export async function originOf(dir: string, from: Origin): Promise<Origin> {
   marked = dir;
   if (from !== "file") return from;
   try {
-    const was = (JSON.parse(await readFile(fileIn(dir), "utf8")) as { from?: unknown } | null)?.from;
+    const was = (parseOwn(await readFile(fileIn(dir), "utf8")) as { from?: unknown } | null)?.from;
     return was === "new" ? "new" : "backup";
   } catch (e) {
     return (e as { code?: unknown })?.code === "ENOENT" ? "file" : "backup";

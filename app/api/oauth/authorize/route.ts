@@ -16,6 +16,7 @@ import { clientIp, limited } from "@/lib/rateLimit";
 import { contactInfo, loadState, memberForToken } from "@/lib/table";
 import { mcpUrl, publicOrigin, readText } from "@/lib/mcp/http";
 import { decide, pendingRequest, startAuthorization } from "@/lib/mcp/oauth";
+import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
 
@@ -70,7 +71,7 @@ export async function POST(req: NextRequest) {
     const text = await readText(req, 4096);
     let body: { r?: unknown; allow?: unknown } = {};
     try {
-      body = JSON.parse(text ?? "") ?? {};
+      body = parseOwn(text ?? "") ?? {};
     } catch {}
     const me = await memberForToken(req.cookies.get(COOKIE)?.value);
     const allow = body.allow === true;
