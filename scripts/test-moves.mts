@@ -532,7 +532,7 @@ async function main() {
   bm = M.buildMove(embr, embrRow, undefined, tesMe);
   bf = M.noteFacts(bm, embrRow, tesMe, BASE)!;
   check("then the note goes to the address she unlocked", bf.to?.email === "rhea@emberline.example" && bf.to.from === "unlocked on Merlin" && /to=rhea%40emberline\.example/.test(M.gmailLink(bf.to.email, "s", "b")) && /A short note to their email on file/.test(bm.line), [bf.to, bm.line]);
-  // The order: someone they know, then a named seat holder, then the buyer, then a locked seat holder, then an open role.
+  // The order (owner audit, Dec 22, 2026): someone they know, then a fractional there now by name, then the buyer, then one who left or is locked, then an open role.
   const someone = { name: "Sam Known", title: "VP Finance", email: null, warmth: "Warm" as const, last: null, meetings: 2, emails: 0, dm: true, google: false };
   check("someone the member knows comes before the buyer", M.wayIn(embr, embrRow, someone, tesMe).kind === "know");
   const saltT = await recOf(TES, P.salt);
@@ -1033,7 +1033,7 @@ async function main() {
   check("an email still locked stays \"locked\" (the sheet offers it, 1 credit), never a To", bLocked.m.way.kind === "buyer" && bLocked.m.way.email === "locked" && M.noteFacts(bLocked.m, bLocked.row, ftMe as never, BASE)!.to?.email === null);
   const src = (f: string) => readFileSync(path.join(process.cwd(), f), "utf8");
   const PCs = src("app/post/ui3/PersonCard.tsx");
-  check("the company page, Companies, Warm Paths and My Network draft through the same personNote", /export function personNote\(/.test(PCs) && /personNoteMove\(/.test(PCs) && /personNote\(me, x\.i, rec, x\.p/.test(src("app/post/ui3/Network.tsx")) && /PersonDraftSheet r=\{nodeRef\(target\)\}/.test(src("app/post/ui3/Warm.tsx")) && /DraftBtn/.test(src("app/post/ui3/Targets.tsx")) && /DraftBtn/.test(src("app/post/ui3/CompanyPeople.tsx")));
+  check("the company page, Companies, Warm Paths and My Network draft through the same personNote", /export function personNote\(/.test(PCs) && /personNoteMove\(/.test(PCs) && /personNote\(me, x\.i, rec, x\.p/.test(src("app/post/ui3/Network.tsx")) && /PersonDraftSheet r=\{nodeRef\(target\)\}/.test(src("app/post/ui3/Warm.tsx")) && /NextStepSheet/.test(src("app/post/ui3/Targets.tsx")) && /personNote\(c\.me/.test(src("app/post/ui3/NextStepSheet.tsx")) && /DraftBtn/.test(src("app/post/ui3/CompanyPeople.tsx")));
   check("the note is worked out again on each render, so an email unlocked while it is open becomes its To", /const note = useMemo\(\(\) => noteOf\(/.test(PCs) && /const draft = drafting \? note : null;/.test(PCs) && /An address the member unlocked/.test(src("app/post/MoveNote.tsx")) && /const draft = buyersOf\(i\.c, \{ others: true \}\)\.find\(\(b\) => b\.p\.id === buyerId\)/.test(src("app/post/company/sections/WayIn.tsx")));
   check("the older network note never says it's been a while to someone not met", /We're connected but haven't met\./.test(src("app/post/network/Network.tsx")));
 }

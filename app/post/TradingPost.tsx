@@ -61,6 +61,7 @@ import { alertView } from "../onboard/suggest"; // [ux ws3]
 import { ICP_SKIPPED, holderSeen, holderTarget, personSeen, personTarget, sameBuy, startSteps, stepOneKind, type SixKey, type StepTarget } from "./getStarted";
 import { wallBack, type WallBack } from "./earnBack";
 import { InvitePanel } from "./Invite";
+import { PipelineDown } from "./PipelineDown";
 import { isJourneyKey, journeyCard, journeyLocal, journeySteps, tickJourney, type JourneyKey } from "./journey";
 import { setCompanyIntent } from "./ui3/companyIntent";
 import { openInviteKnown } from "./growStore";
@@ -936,7 +937,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   // A record open anywhere reads Crystal Ball's companies once too, so its Need says what Crystal Ball says (owner audit
   // 2026-12-03: Strong there, Quiet here). Once loaded it stays; the page itself reads them again when it opens.
   const [radarSeen, setRadarSeen] = useState(false);
-  const radar = useRadarDay(onScreen === "radar" || drawer?.returnTo === "radar" || (!!drawer && !radarSeen), sigDay, radarRange, [me.function, me.icp, me.before]);
+  // Companies reads it too: its rows say "Strong on N of 5" from the same dated signals as the company's own page (owner audit, Dec 22, 2026).
+  const radar = useRadarDay(onScreen === "radar" || (ui3 && onScreen === "table") || drawer?.returnTo === "radar" || (!!drawer && !radarSeen), sigDay, radarRange, [me.function, me.icp, me.before]);
   useEffect(() => {
     if (radar.stale && !radarSeen) setRadarSeen(true);
   }, [radar.stale, radarSeen]);
@@ -1295,6 +1297,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (p === "fractionals" || p === "partners") return setPeersAll(true), setPage("peers");
     if (p === "peers") setPeersAll(false);
     if (p === "getin") setWayCo(null);
+    // Notifications are Settings' own switches in the new look, wherever the link is (the member menu, the bell, a page's line).
+    if (p === "notifications" && ui2) return openSettings((x) => setPage(x), "notif");
     // Find was retired (owner, 2026-12-15): every way it opened lands on Companies, the list itself.
     if ((p as string) === "find") {
       setSearchTab(null);
@@ -3865,6 +3869,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         {/* A payment that didn't go through: one line on every page, with Update your card (Stripe's portal). */}
         <PaymentBanner plan={me.plan} />
         <CloseEndingBanner plan={me.plan} />
+        {/* The pipeline is behind most pages: a failed read is said, never a calm page with the follow-ups gone. */}
+        {ui3 && onScreen !== "pipeline" && <PipelineDown />}
 
         {/* A page that breaks while it draws stays inside the app: the sidebar and top bar keep working (PageBoundary.tsx). */}
         <PageBoundary resetKey={placeKey}>
@@ -4185,6 +4191,7 @@ function SidePanel({ onClose, children }: { onClose: () => void; children: React
     tab: "trap",
     first: (root) => root.querySelector<HTMLElement>('[aria-label="Close filters"]'),
     restore: () => document.querySelector<HTMLElement>(".tp-filterbtn"),
+    back: false, // counted in the app's own history (overlayOpen)
   });
   return (
     <div className="tp-side-wrap" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>

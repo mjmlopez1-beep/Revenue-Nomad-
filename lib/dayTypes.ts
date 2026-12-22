@@ -48,6 +48,8 @@ export interface DayPick {
   warm: boolean;
   /** "open": theirs to add. "added": in their targets, nothing sent yet. "moved": in the pipeline, already past Target. */
   state: "open" | "added" | "moved";
+  /** "moved" by an intro asked for: it waits at Target on the one asked. */
+  asked?: true;
   can: PickCan;
   /** The deal it became (added, moved). */
   entry?: string;
@@ -298,8 +300,8 @@ export function awayWords(a: DayAway | null): string | null {
   const xs = [a.replies ? `${n0(a.replies)} ${a.replies === 1 ? "reply" : "replies"}` : "", a.meetings ? `${n0(a.meetings)} ${a.meetings === 1 ? "meeting" : "meetings"}` : "", a.companies ? `${n0(a.companies)} new ${a.companies === 1 ? "company" : "companies"}` : ""].filter(Boolean);
   return xs.length ? `While you were away: ${xs.join(", ")}.` : null;
 }
-/** On a target's card: it is in the pipeline already, and it moves on only once the note really went. */
-export const targetMoves = (w: DayWay | null): string | null => (!w || !/^(Ask|Write to) /.test(w.button) ? null : `Moves to Sent once your ${w.button.startsWith("Ask") ? "ask" : "note"} is sent.`);
+/** On a target's card: it is in the pipeline already, and what the action does. A note moves it to Sent once it went; an ask waits at Target on the one asked. */
+export const targetMoves = (w: DayWay | null): string | null => (!w ? null : /^Ask /.test(w.button) ? `Merlin reminds you to nudge ${w.button.slice(4)}.` : /^Write to /.test(w.button) ? "Moves to Sent once your note is sent." : null);
 export const NO_WARM = "No warm path yet";
 /** "Added today", "Added Dec 14". */
 export const addedWords = (day: string, today: string) => (day === today ? "Added today" : `Added ${shortDay(day)}`);
@@ -315,6 +317,8 @@ export type DayTap =
   | { t: "notNow"; id: string }
   /** A target's first note went out. */
   | { t: "sent"; entry: string }
+  /** A target's intro was asked for: it waits at Target on the one asked, and leaves the ones waiting for a first note. */
+  | { t: "asked"; entry: string }
   /** A follow-up done or hidden. `to`: the stage the deal moved to, when it did. */
   | { t: "followed"; key: string; to?: Stage }
   /** What a deal is worth. */
@@ -365,6 +369,8 @@ export function after(d: HomeDay, a: DayTap): HomeDay {
         targets: d.targets.filter((x) => x.entry !== a.entry),
         pipeline: moved(d.pipeline, a.entry, "sent"),
       };
+    case "asked":
+      return { ...d, picks: d.picks.map((x) => (x.entry === a.entry ? { ...x, state: "moved", asked: true } : x)), targets: d.targets.filter((x) => x.entry !== a.entry) };
     case "followed": {
       const f = d.follow.find((x) => x.key === a.key);
       if (!f) return d;

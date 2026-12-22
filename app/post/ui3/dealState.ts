@@ -1,0 +1,46 @@
+"use client";
+
+/**
+ * Where a company stands in the member's pipeline, as every page prints it: "In your targets" only at Target, an intro ask
+ * by who was asked, else the deal's own stage. The pages that offer a first note read `pastTarget` first: once something
+ * went out, or the company is won, no page offers one again (owner's experience audit, Dec 22, 2026).
+ */
+import { useMemo } from "react";
+import { STAGE_WORDS, isOpen, type PipelineRec, type Stage } from "@/lib/pipeline";
+import { firstOf } from "@/lib/partners";
+import type { CompanyRecord } from "@/lib/company/record";
+import { usePipeline } from "../pipelineStore";
+import { IN_PIPELINE } from "./coActs";
+
+/** The deal at a company that counts for it now: the open one, else the latest. */
+export function dealOf(entries: readonly PipelineRec[] | null | undefined, company: string): PipelineRec | null {
+  const all = (entries ?? []).filter((e) => e.company === company);
+  return all.find((e) => isOpen(e.stage)) ?? [...all].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] ?? null;
+}
+/** Something went out to this company already, or it is won or closed: no page offers a first note there again. */
+export const pastTarget = (d: Pick<PipelineRec, "stage"> | null | undefined): boolean => !!d && d.stage !== "reach";
+/** An intro ask waiting on the person asked (at Target; asks logged before Dec 22, 2026 stayed at Sent). */
+export const askedOf = (d: Pick<PipelineRec, "stage" | "intro"> | null | undefined) => (d && (d.stage === "reach" || d.stage === "sent") && d.intro?.status === "asked" ? d.intro : null);
+/** What a page prints where "Add to targets" was: "In your targets" only at Target, else the deal's own stage. */
+export const stageLabel = (s: Stage | null | undefined): string => (!s || s === "reach" ? IN_PIPELINE : STAGE_WORDS[s]);
+export function dealWord(d: Pick<PipelineRec, "stage" | "intro"> | null | undefined): string {
+  const a = askedOf(d);
+  return a ? `Asked ${firstOf(a.by)}` : stageLabel(d?.stage);
+}
+/** The one next step's button before the company's record is here, from the deal alone (lib/company/record.ts nextStepOf says the same). */
+export function dealStep(d: PipelineRec | null): string | null {
+  const a = askedOf(d);
+  if (a) return a.repliedAt ? "Read the answer" : `Nudge ${firstOf(a.by)}`;
+  if (!d || d.stage === "reach") return null;
+  if (!isOpen(d.stage)) return "Open the deal";
+  return d.stage === "replied" && !d.follow ? (d.to.name ? `Reply to ${firstOf(d.to.name)}` : "Write back") : "Follow up";
+}
+
+/** The next step's button. A company not in the pipeline yet says its way in ("Ask Priya"): adding it has its own button. */
+export const stepWords = (r: CompanyRecord | null | undefined, deal: PipelineRec | null = null): string | null => dealStep(deal) ?? (r ? (r.status.key === "none" ? r.wayIn.button : r.nextStep.label) || null : null);
+
+/** The member's deal at a company, from the pipeline the page already has. */
+export function useDeal(company: string | null | undefined): PipelineRec | null {
+  const v = usePipeline(false).view;
+  return useMemo(() => (company ? dealOf(v?.entries, company) : null), [v, company]);
+}

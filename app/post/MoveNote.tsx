@@ -11,8 +11,8 @@
  * note, and the address only when the member already has it: their own contacts, or a contact they
  * unlocked) or another mail app, and Message on Merlin for a seat holder who is a member. With no
  * address on file: Find them on LinkedIn (the note copied, a search in a new tab) and Add their
- * email for a credit (app/post/NoEmail.tsx). Nothing here sends on its own. What they edit stays in this sheet. "Mark as sent", or using the note,
- * puts the company in the member's pipeline at Sent (lib/pipeline.ts) and the move leaves today's.
+ * email for a credit (app/post/NoEmail.tsx). Nothing here sends on its own. What they edit stays in this sheet. Using the note records nothing:
+ * Merlin asks "Did you send it?", and only that tap, or "Mark as sent", moves the deal (lib/pipeline.ts).
  *
  * With Approve and send on (lib/send, RN_SEND): To is a field (the address on file, or one they
  * type), and "Approve and send" sends the note from the member's own Gmail after 30 seconds to
@@ -24,7 +24,7 @@ import { useDraftedPing } from "./evidence/useDrafted";
 import type { Me } from "@/lib/tableTypes";
 import type { RadarRow } from "@/lib/radar/types";
 import { buyerWhat, knowLine, type Move } from "@/lib/moves";
-import { draftNote, gmailLink, mailtoLink, noteFacts, type NoteFacts } from "@/lib/moveNote";
+import { draftNote, gmailLink, mailtoLink, noteAsks, noteFacts, type NoteFacts } from "@/lib/moveNote";
 import { FIX_WORDS, hiringManager, type FixKey, type Gate } from "@/lib/outreachStory";
 import { firstOf } from "@/lib/partners";
 import { webLink } from "@/lib/links";
@@ -41,7 +41,7 @@ import { moveSent } from "@/lib/moves";
 import type { SendEffect, SendItemView, SendKind } from "@/lib/send/types";
 import { SendIcon, SendPromise, ToInput, draftKey, useApprove } from "./send/Send";
 import { useSend, whenSent } from "./send/sendStore";
-import { loadPipeline } from "./pipelineStore";
+import { asAsk, askSent, loadPipeline } from "./pipelineStore";
 import { clearPersonDraft, flushPersonDraft, keepPersonDraft, usePersonDraft } from "./personDraftStore";
 import { RECIPIENT_WORDS, useEmailWays, useRecipientEmail } from "./recipient";
 import { NoEmail, lockedEmailWords } from "./NoEmail";
@@ -107,11 +107,14 @@ export function NoteSheet({
   row: RadarRow;
   me: Me;
   onClose: () => void;
-  /** Mark as sent, or sent on Merlin ("merlin"). */
-  onSent: (channel?: "merlin") => void;
-  /** The note was used (Open in Gmail, another mail app, Copy): it goes into the member's pipeline (lib/pipeline.ts). */
+  /**
+   * Mark as sent (the sheet's button, or the tap on "Did you send it?" after the note was copied or opened, when the sheet
+   * may be closed already), or sent on Merlin ("merlin"). Copying or opening the note records nothing by itself.
+   */
+  onSent: (channel?: "merlin", /** The note asks someone for an intro, or a fractional who held a seat there (lib/moveNote.ts noteAsks): the deal waits on them, it is not Sent. */ help?: boolean) => void;
+  /** The page asks "Did you send it?" itself (Home): told that the note was copied or opened, and the sheet asks nothing. */
   onUsed?: () => void;
-  /** The page asks "Did you send it?" after (Home): copying or opening mail marks nothing, and the sheet never says it did. */
+  /** With `onUsed`: the page asks (kept for the pages that say so; without `onUsed` the sheet always asks). */
   asks?: boolean;
   onClaude: () => void;
   /** Your network: the note's facts as that page has them (an "ask" for an introduction), instead of the move's. */
@@ -234,25 +237,25 @@ export function NoteSheet({
   };
 
   const to = facts.to;
+  const help = noteAsks(facts);
   const first = to ? firstOf(to.name) : null;
   const way = m.way;
   const holder = way.kind === "holder" ? way : null;
   const onMerlin = facts.kind === "holderMessage" && !!holder;
   const invite = facts.kind === "holderInvite" && holder ? holder : null;
   const linkKept = !invite || !facts.link || body.includes(facts.link);
-  // An invite to connect is recorded the first time it goes out, with the note as it reads now: it opens the conversation when they claim the seat.
-  // The pipeline move is said, the first time (button audit #37): Copy, Gmail and another mail app each mark them contacted.
-  const MARKED = "Marked as contacted in your pipeline.";
-  const record = (quiet = false) => {
-    if (onUsed && !asks && !used && !quiet) toast(MARKED);
+  // Copied, or opened in their mail: nothing went out yet, so no stage changes. Merlin asks, and one tap says it went
+  // (owner audit, Dec 22, 2026). An invite to connect keeps the note as it reads now: it opens the conversation when they claim the seat.
+  const record = (before = "") => {
     setUsed(true);
-    onUsed?.();
+    if (onUsed) (before && toast(before), onUsed());
+    else askSent(toast, () => onSent(undefined, help), before);
     if (invite) void ui.act({ type: "invite", engagementId: invite.seatId, note: body }, { quiet: true, silentError: true });
   };
   const copy = async () => {
     const ok = await copyText(body);
-    toast(ok ? `Note copied. Paste it wherever you reach them.${onUsed && !asks && !used ? ` ${MARKED}` : ""}` : "That didn't copy. Select the note and copy it yourself.", !ok);
-    if (ok) record(true);
+    if (ok) record("Note copied.");
+    else toast("That didn't copy. Select the note and copy it yourself.", true);
   };
   const sendOnMerlin = async () => {
     if (!holder || busy || !body.trim()) return;
@@ -270,7 +273,8 @@ export function NoteSheet({
   const sendable = send.on && !onMerlin;
   const approveIt = () => {
     const addr = toAddr.trim();
-    const effect: SendEffect = sendAs?.effect ?? { type: "pipeline.sent", companyId: m.id, from: "record", ...moveSent(m), channel: m.do === "intro" ? "intro" : "email" };
+    const effect0: SendEffect = sendAs?.effect ?? { type: "pipeline.sent", companyId: m.id, from: "record", ...moveSent(m), channel: m.do === "intro" ? "intro" : "email" };
+    const effect: SendEffect = help && effect0 && (effect0.type === "pipeline.sent" || effect0.type === "move") ? { ...effect0, ...asAsk(help) } : effect0;
     void approve.go(
       !addr ? "Add their email address to send it." : !subject.trim() ? "Add a subject." : !body.trim() ? "The note is empty." : !linkKept ? `Keep the link in it. It's how ${first} claims the seat.` : {
         key: draftKey(`note:${facts.kind}:${m.id}`, addr, subject, body),
@@ -378,7 +382,7 @@ export function NoteSheet({
               }
             />
           </p>
-            <button type="button" className={`btn${used ? " btn-pine" : ""} mn-done`} onClick={() => onSent()}>
+            <button type="button" className={`btn${used ? " btn-pine" : ""} mn-done`} onClick={() => onSent(undefined, help)}>
               {sentLabel}
             </button>
           </div>

@@ -36,7 +36,7 @@ export function wayOfWarm(warm: WarmRow | null, role: { title: string } | null):
 export const oppOfRow = (r: { i: CoInfo; warm: WarmRow | null; role: { title: string } | null }, radar: RadarRow | null, me: OppMe, now = Date.now()): Opportunity => build(r.i, radar, wayOfWarm(r.warm, r.role), me, oppName(r.i), now);
 
 /** The company page: its best route (GET /api/paths), else a fractional who held a seat, else an open role. */
-export function wayOfRoute(best: RouteView | null, holder: { name: string | null; member?: boolean } | null, role: { title: string } | null): OppWay {
+export function wayOfRoute(best: RouteView | null, holder: { name: string | null; member?: boolean; now?: boolean } | null, role: { title: string } | null): OppWay {
   if (best) {
     const last = best.nodes[best.nodes.length - 1];
     const named = (n: typeof last | undefined) => (n && !n.locked && !n.company ? n.label : null);
@@ -50,8 +50,8 @@ export function wayOfRoute(best: RouteView | null, holder: { name: string | null
       const who = named(last);
       if (who) return { kind: "know", name: who, title: last.sub?.split(" · ")[0] ?? null, decides: best.decides, warm: best.level === "warm", met: !best.links[0]?.none, history };
     }
-    // A cold note to who decides: a fractional who held a seat there, by name, is the warm way in and leads it (lib/wayIn.ts).
-    if (holder?.name) return { kind: "holder", name: holder.name, connected: !!holder.member };
+    // Only a fractional who works there now, by name, leads a note to who decides (lib/wayIn.ts thereNow).
+    if (holder?.name && holder.now) return { kind: "holder", name: holder.name, connected: !!holder.member };
     return { kind: "buyer", name: named(last), title: last?.sub?.split(" · ")[0] ?? null };
   }
   if (holder) return { kind: "holder", name: holder.name, connected: !!holder.member };

@@ -371,7 +371,7 @@ async function ui2Checks(nm: typeof import("../app/post/navModel"), me: import("
     ["?p=partners", "peers", "peers", (p) => !!p.pt],
     ["?p=integrations", "integrations", "settings", () => true],
     ["?p=claude", "integrations", "agent", () => true],
-    ["?p=notifications", "notifications", "alerts", () => true],
+    ["?p=notifications", "notifications", "settings", () => true],
     ["?p=billing", "billing", "billing", () => true],
     ["?p=credits", "credits", "credits", () => true],
     ["?p=proposals&pr=pr_abc", "proposals", "proposals", () => true],

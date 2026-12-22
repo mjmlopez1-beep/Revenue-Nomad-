@@ -147,6 +147,9 @@ function nextOfRaw(r: PipelineRec, today: string): { title: string; due: string;
   const d = dueWords(r.due, today);
   switch (r.stage) {
     case "reach":
+      // Waiting on an intro: who was asked, and the day to nudge them. They wrote back: read it, today.
+      if (r.intro?.status === "asked")
+        return r.intro.repliedAt ? { title: `Read what ${first(r.intro.by)} wrote`, due: d.text, hot: d.hot } : { title: `Nudge ${first(r.intro.by)}${r.intro.askedAt ? `, asked ${shortDay(r.intro.askedAt.slice(0, 10))}` : ""}`, due: d.text || "Waiting to hear back", hot: d.hot };
       return { title: r.route ? "Take the first step of your route" : r.name ? `Write your note${r.to.name ? ` to ${first(r.to.name)}` : ""}` : "Open the company, then write your note", due: "Nothing sent yet", hot: false };
     case "sent":
       return { title: r.ask ? "No reply seen. Did they reply?" : `Follow up${withWho(r)}`, due: d.text || "Waiting to hear back", hot: d.hot };
@@ -183,6 +186,7 @@ export interface RouteHint {
  * shows Merlin's best route for the company).
  */
 export function wayOf(r: PipelineRec, route?: RouteHint | null): string | null {
+  if (r.intro?.status === "asked" && r.stage === "reach") return `Asked ${r.intro.by} for an intro`;
   if (route) return `Your route ${route.via}`;
   if (r.intro) return `Through ${r.intro.by}'s intro${r.intro.status === "made" ? "" : r.intro.status === "declined" ? ", declined" : ", asked"}`;
   if (r.lead) return `Referred to you by ${first(r.lead.by)}`;

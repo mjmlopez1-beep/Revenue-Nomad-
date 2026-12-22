@@ -70,8 +70,9 @@ export interface AskAnswer {
 export function askOf(intros: readonly IntroRec[], companyId: string, entry: string | null, answers: ReadonlyMap<string, AskAnswer> = new Map()): AskState | null {
   const mine = intros.filter((i) => i.side === "asked" && i.status !== "declined" && (i.company === companyId || (!!entry && i.entry === entry))).sort((a, b) => b.askedAt.localeCompare(a.askedAt))[0];
   if (!mine) return null;
-  const said = answers.get(mine.id);
-  const conversation = mine.conversation ?? said?.conversation;
+  // Their answer as the member's own conversations have it, else as Merlin saw it come in (IntroRec.repliedAt).
+  const said = answers.get(mine.id) ?? (mine.repliedAt ? { at: mine.repliedAt, conversation: mine.conversation ?? "", waiting: true } : undefined);
+  const conversation = mine.conversation || said?.conversation;
   return {
     id: mine.id,
     who: mine.who,

@@ -49,9 +49,13 @@ import { oppTitle } from "./Home";
 import { sigShown } from "../crystal/crystalModel";
 import { leaderOfRec } from "@/lib/read/leaderStatus";
 import { raisedWithin } from "@/lib/funding/types";
-import { DraftBtn, GiveChips, PersonBtn, useClayBack, type PersonRef } from "./PersonCard";
+import { GiveChips, PersonBtn, useClayBack, type PersonRef } from "./PersonCard";
 import { PassButton } from "../PeerSheets";
-import { CO_ACT_WORDS, IN_PIPELINE } from "./coActs";
+import { CO_ACT_WORDS } from "./coActs";
+import { askedOf, dealWord, pastTarget, useDeal } from "./dealState";
+import { NextStepSheet, stepWords } from "./NextStep";
+import { useRecord } from "./recordStore";
+import { memberToday, nextOf } from "../pipeline/model";
 import { rowGives } from "./personModel";
 import "./auditPages.css";
 import { LockedPairCell, OPEN_FOR, lockedPairOn } from "../LockedPair";
@@ -235,7 +239,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
     ...words.empty,
     go: words.empty.kind === "icp" ? openIcp : words.empty.kind === "filter" ? clearAll : tab === "all" ? () => ui.openAdd() : () => setTab("all"),
   };
-  // Your pipeline: every company in the pipeline, at any stage (owner retest, Dec 21, 2026: "Your targets" said 14 while
+  // Your pipeline: every open deal, Target to Proposal, the same count as Pipeline's board (owner retest, Dec 21, 2026: "Your targets" said 14 while
   // Pipeline's Target column said 9; "target" is that column's word alone). It also holds the companies saved before Saved
   // was folded into it: the tab then says both.
   const pipeLabel = (counts?.savedOnly ?? 0) > 0 ? "Your pipeline and saved" : "Your pipeline";
@@ -514,6 +518,10 @@ export function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, fla
   const ui = useUi();
   const acts = useCoActs();
   const i = r.i;
+  const deal = useDeal(i.c.id);
+  // The one way in and next step (lib/company/record.ts), once it is here: the same person and button as every page.
+  const record = useRecord(i.c.hidden ? null : i.c.id);
+  const live = deal && (pastTarget(deal) || askedOf(deal)) && !["lost", "notnow"].includes(deal.stage) ? nextOf(deal, memberToday()) : null;
   // Trial, Pro and Close name every company (the trial's locked ones by CompanyRec.shownName); Free describes a locked one by its facts, never "Locked company".
   const name = i.c.hidden ? (i.c.shownName ?? coTitle(i)) : coName(i);
   // Its page opens over the list: the row keeps its place, and is shown again on the way back.
@@ -596,7 +604,16 @@ export function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, fla
       </div>
       {/* The way in is one cell; its wrapper takes no place in the grid (display: contents). */}
       <div role="cell" className="u3-cellc">
-      {warm && person && personRef ? (
+      {live ? (
+        // Something went out already: where the deal stands, never a first note again.
+        <button type="button" className="m-intro" data-deal-step onClick={() => setSheet("draft")}>
+          <Av name={askedOf(deal)?.by ?? deal!.to.name ?? ""} s={36} hid={!(askedOf(deal)?.by ?? deal!.to.name)} />
+          <span>
+            <b>{live.title}</b>
+            <small>{live.due || dealWord(deal)}</small>
+          </span>
+        </button>
+      ) : warm && person && personRef ? (
         // The person is a button of their own (their card: contact details, Message, Draft a note); the words open the path.
         <span className="m-intro">
           <PersonBtn r={personRef}>
@@ -678,7 +695,7 @@ export function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, fla
         {r.inPipe ? (
           <span className="m-btn m-btn-done" data-co-act="pipeline">
             <Ic n="check" />
-            {IN_PIPELINE}
+            {dealWord(deal)}
           </span>
         ) : i.c.hidden && lockedPairOn(c.me, !!ui.fitsLocked?.(i.c.id)) ? (
           // Free, and it fits their ideal client: the two choices (LockedPair.tsx).
@@ -702,7 +719,7 @@ export function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, fla
         )}
         {/* One main button per row: Draft a note and Refer it open from the three-dot menu. */}
         <span className="tg-quick" data-co-act="draft">
-          <DraftBtn r={personRef ?? deciderRef} open={sheet === "draft"} onClose={() => setSheet(null)} />
+          {sheet === "draft" && <NextStepSheet id={i.c.id} rec={record} onClose={() => setSheet(null)} />}
         </span>
         {!i.c.hidden && (
           <span className="tg-quick" data-co-act="refer">
@@ -713,7 +730,7 @@ export function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, fla
           label={`More for ${name}`}
           title={name}
           items={[
-            { icon: "send", label: "Draft a note", sub: personRef ?? deciderRef ? "In your voice, sent only by you" : "Nobody named here yet", disabled: !(personRef ?? deciderRef), onClick: () => setSheet("draft") },
+            { icon: "send", label: stepWords(record, deal) ?? "Draft a note", sub: i.c.hidden ? "Open the company first" : live ? dealWord(deal) : "In your voice, sent only by you", disabled: !!i.c.hidden, onClick: () => setSheet("draft") },
             { icon: "team" as const, label: "Refer it to a fractional", sub: "Not your fit?", onClick: () => setSheet("refer") },
             { icon: "building", label: "Open company", sub: i.c.hidden ? "Locked company" : "Fit, need, who you know", onClick: open },
             { icon: "eye", label: i.c.following ? "Watching" : "Watch", sub: i.c.following ? "Stop watching it" : "Tell me when it moves", onClick: () => void acts.follow(i.c.id, !i.c.following) },

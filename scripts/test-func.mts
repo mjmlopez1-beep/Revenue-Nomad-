@@ -150,14 +150,16 @@ async function rules() {
   }
   check(`across all ${n} companies in view, no note context states what the record does not`, bad === 0, bad);
   check("the note sheet shows the note with no explanation blocks above it (owner, Dec 14)", typeof N.noteClaims === "function" && !/data-note-sources|What this note rests on|Shown to you only|Why now\./.test(src("app/post/MoveNote.tsx")));
-  check("one function decides the way in: someone you know, an intro, who decides, a seat holder, the role", W.wayInKind({ know: true, buyer: true, holder: true, role: true }) === "know" && W.wayInKind({ buyer: true, holder: true, role: true }) === "buyer" && W.wayInKind({ buyer: true, holder: true, warmHolder: true }) === "holder" && W.wayInKind({ holder: true, role: true }) === "holder" && W.wayInKind({ role: true }) === "role" && W.wayInKind({}) === "none");
+  check("one function decides the way in: someone you know, an intro, who decides, a seat holder, the role", W.wayInKind({ know: true, buyer: true, holder: true, role: true }) === "know" && W.wayInKind({ buyer: true, holder: true, role: true }) === "buyer" && W.wayInKind({ buyer: true, holder: true, thereNow: true }) === "holder" && W.wayInKind({ holder: true, role: true }) === "holder" && W.wayInKind({ role: true }) === "role" && W.wayInKind({}) === "none");
   const users = ["lib/moves.ts", "app/post/crystal/crystalModel.ts", "app/post/ui3/coIntel.ts", "app/post/ui3/Crystal.tsx"];
   check("Home, Crystal Ball (cards and table) and the company page all call it", users.every((f) => /wayInKind\(/.test(src(f))), users.filter((f) => !/wayInKind\(/.test(src(f))));
   const CM = await import("../app/post/crystal/crystalModel");
   const CI = await import("../app/post/ui3/coIntel");
-  const a = CM.moveOf({ kinds: ["seat"], band: "High" }, { paths: 0, knows: false, holder: "Rowan Hale", held: true, open: true, buyer: "Karen" } as never);
+  const a = CM.moveOf({ kinds: ["seat"], band: "High" }, { paths: 0, knows: false, holder: "Rowan Hale", held: true, holderNow: true, open: true, buyer: "Karen" } as never);
   const b = CM.moveOf({ kinds: ["seat"], band: "High" }, { paths: 0, knows: false, holder: null, held: true, open: true, buyer: "Karen" } as never);
-  check('a named seat holder (warm) leads on Crystal Ball and on the company page alike, before the decision maker (a cold note)', /Rowan/.test(a.move) && CI.companyWayKind({ between: 0, src: "direct" }, 1, true) === "holder", a);
+  check('a fractional there now, by name, leads on Crystal Ball and on the company page alike, before the decision maker', /Rowan/.test(a.move) && CI.companyWayKind({ between: 0, src: "direct" }, 1, true) === "holder", a);
+  const gone = CM.moveOf({ kinds: ["seat"], band: "High" }, { paths: 0, knows: false, holder: "Rowan Hale", held: true, open: true, buyer: "Karen" } as never);
+  check("a fractional who held a seat and left never comes before who decides", /Write to Karen/.test(gone.move), gone);
   check('with no named holder, both say to write to the decision maker (never "ask the seat holder" on one and "nobody yet" on the other)', /Write to Karen/.test(b.move) && CI.companyWayKind({ between: 0, src: "direct" }, 1) === "buyer", b);
   // Changed (the daily loop, owner Dec 21, 2026): Home's button names the person ("Ask Dana") and opens their note; with no email the note's sheet says so with the ways to get it.
   check("a contact with no email is said in the note Home opens, with the honest next step", /No email yet for \$\{first\}/.test(src("app/post/MoveNote.tsx")) && /<NoEmail/.test(src("app/post/MoveNote.tsx")) && /<AskSheet|<DraftSheet/.test(src("app/post/ui3/HomeLoop.tsx")));
@@ -179,7 +181,8 @@ async function rules() {
     const w = (await P.wayIn(JO.token, r.id)) as { routes?: { type: string; between: number; level?: "warm" | "known" | "cold"; links: { words: string; none?: boolean; level?: "warm" | "known" | "cold" }[]; nodes: { label: string; initials: string }[] }[] };
     const routes = w.routes ?? [];
     routesN += routes.length;
-    const lv = routes.map((x) => R.routeLevel(x));
+    // A fellow fractional who held a seat and left is last, whatever its level (the one order, lib/company/record.ts).
+    const lv = routes.filter((x) => !/^Held /.test((x.nodes[1] as { sub?: string })?.sub ?? "")).map((x) => R.routeLevel(x));
     if (lv.some((l, k) => k > 0 && R.compareLevels(lv[k - 1], l) > 0)) mislabeled.push(`order:${r.id}`);
     for (const x of routes) {
       const label = R.routeLabel({ between: x.between, level: R.routeLevel(x) });

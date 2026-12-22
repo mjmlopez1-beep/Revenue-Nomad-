@@ -349,7 +349,7 @@ async function main() {
   const s1 = await act("c_halcyon", { do: "step", step: 1, answer: "sent" });
   check("step 1 done: on to step 2, Waiting on Casey, logged", s1.view.plan!.step === 2 && s1.view.plan!.log.at(-1)!.what === "Asked Casey for an intro" && /checks back with you on/.test(s1.message), s1.view.plan);
   const deal1 = (await pipe0.pipelineViewFor(SAM))!.entries.find((x) => x.company === pub("c_halcyon"))!;
-  check("the first step's message went out: Target moves to Sent, its first send (no follow-up counted), a follow-up due", deal1.stage === "sent" && !!deal1.dates.sent && !!deal1.dates.reach && deal1.follow === 0 && !!deal1.due && deal1.route === true && deal1.next !== "Take the first step of your route", deal1);
+  check("the first step's ask went out: the deal waits at Target on Casey (never Sent: nothing reached the company), a day to nudge", deal1.stage === "reach" && !deal1.dates.sent && deal1.intro?.status === "asked" && /^Casey/.test(deal1.intro.by) && !!deal1.dates.reach && deal1.follow === 0 && !!deal1.due && deal1.route === true && deal1.next !== "Take the first step of your route", deal1);
   check("still one deal at the company", (await pipe0.pipelineViewFor(SAM))!.entries.filter((x) => x.company === pub("c_halcyon")).length === 1);
   const hl = ((await W.planLines(SAM)) as { plans: import("../lib/paths/types.ts").PlanLine[] }).plans.find((x) => x.company === pub("c_halcyon"));
   check("the route line's next step keeps a name's capital: Next: Casey may introduce you to Rita", hl?.next === "Next: Casey may introduce you to Rita", hl?.next);
@@ -367,7 +367,7 @@ async function main() {
   check("Go with Ana's route: the banner goes, still step 1", s4.view.plan!.switchedWhy === null && s4.view.plan!.step === 1);
   const s5 = await act("c_halcyon", { do: "step", step: 1, answer: "sent" });
   const pipeNow = (await pipe0.pipelineViewFor(SAM))!.entries.find((x) => x.company === pub("c_halcyon"))!;
-  check("Ana's ask is a drafted note the member opened: the deal is Sent now, the pipeline's own rule", s5.view.plan!.step === 2 && pipeNow.stage === "sent" && !!pipeNow.dates.sent && pipeNow.route === true && !!pipeNow.due, pipeNow);
+  check("Ana's ask is a drafted note the member sent: the deal waits at Target on Ana, asked, with a day to nudge", s5.view.plan!.step === 2 && pipeNow.stage === "reach" && !pipeNow.dates.sent && /^Ana/.test(pipeNow.intro?.by ?? "") && pipeNow.route === true && !!pipeNow.due, pipeNow);
   const s6 = await act("c_halcyon", { do: "go", route: r3.id });
   check("Switch route: writing to Rita, step 1, the log keeps everything", s6.view.plan!.route === r3.id && s6.view.plan!.step === 1 && s6.view.plan!.log.at(-1)!.what === "Switched to Write to Rita" && s6.view.plan!.log.length === 8, s6.view.plan!.log);
   await act("c_halcyon", { do: "step", step: 1, answer: "sent" });

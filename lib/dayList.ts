@@ -136,7 +136,8 @@ function picksOf(mv: MovesAnswer, pipe: PipelineView, nowMs: number): DayPick[] 
         fits: !icpIsBlank(me.icp ?? null),
         signal: signalWords(w.row, move?.open ?? null, utc),
         warm: !!w.warm,
-        state: !added ? "open" : deal!.stage === "reach" ? "added" : "moved",
+        state: !added ? "open" : deal!.stage === "reach" && deal!.intro?.status !== "asked" ? "added" : "moved",
+        ...(deal?.stage === "reach" && deal.intro?.status === "asked" ? { asked: true as const } : {}),
         can,
         ...(deal ? { entry: deal.id } : {}),
       },
@@ -151,7 +152,8 @@ const coOf = (r: Pick<PipelineRec, "company" | "name">): DayCo => ({ id: r.compa
 function targetsOf(pipe: PipelineView, tz: string, today: string): DayTarget[] {
   const at = (r: PipelineRec) => r.dates.reach ?? r.createdAt;
   return pipe.entries
-    .filter((r) => r.stage === "reach")
+    // An intro asked for is not waiting for a first note: it waits on the one asked, and Follow up says when to nudge them.
+    .filter((r) => r.stage === "reach" && r.intro?.status !== "asked")
     .sort((a, b) => at(b).localeCompare(at(a)) || a.id.localeCompare(b.id))
     .map((r) => {
       const day = localDay(Date.parse(at(r)), tz);
@@ -179,7 +181,7 @@ export function followOf(pipe: PipelineView, raw: ReadonlyMap<string, PipelineEn
   const askAt = (r: PipelineRec) => ((k) => (k && (r.stage === "sent" || r.stage === "reach") ? k : null))(askOf(pipe.intros.filter((i) => i.entry === r.id), r.company, r.id, x.answers));
   const seen = new Set<string>();
   for (const r of pipe.entries) {
-    if (!isOpen(r.stage) || r.stage === "reach") continue;
+    if (!isOpen(r.stage) || (r.stage === "reach" && r.intro?.status !== "asked")) continue;
     const e = raw.get(r.id);
     const base = { entry: r.id, co: coOf(r), hide: "deal" as const, key: `deal:${r.id}` };
     const n = nextOf(r, today);

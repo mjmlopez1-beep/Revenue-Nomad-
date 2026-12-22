@@ -45,13 +45,14 @@ for (const k of WORLD_UNSET) delete process.env[k];
 const realFetch = globalThis.fetch;
 
 /** Every number a day says, against the list it counts. */
-async function counted(name: string, d: HomeDay) {
+async function counted(name: string, d: HomeDay, k: Who = "NEW") {
   const D = await import("../lib/dayTypes");
   const bad: string[] = [];
   const n = (s: string) => Number(/^[\d,]+/.exec(s)?.[0].replace(/,/g, "") ?? NaN);
   if (d.picks.some((p) => p.state === "open") && !/ next\.$/.test(D.dayHead(d)) && n(D.dayHead(d)) !== d.picks.length) bad.push("headline");
   if (n(D.targetsHead(d.targets.length)) !== d.targets.length) bad.push("targets");
-  if (d.targets.length !== d.pipeline.find((s) => s.key === "reach")!.deals.length) bad.push("targets are the Target stage");
+  const asked = (await (await import("../lib/pipelineActions")).pipelineViewFor(TOK[k]))!.entries.filter((e) => e.stage === "reach" && e.intro?.status === "asked").length;
+  if (d.targets.length + asked !== d.pipeline.find((s) => s.key === "reach")!.deals.length) bad.push("targets are the Target stage, but for the ones asked about");
   if (n(D.followHead(d.follow)) !== d.follow.length) bad.push("follow up");
   const play = d.pipeline.filter((s) => s.key !== "won").reduce((k, s) => k + s.deals.length, 0);
   if (play && n(D.pipelineHead(d.pipeline)) !== play) bad.push("in play");
@@ -159,16 +160,27 @@ async function inProcess() {
   check("reading the way in and its draft moves nothing", (await PA.pipelineViewFor(TOK.NEW))!.entries.find((e) => e.company === p1.co.id)!.stage === "reach" && before.stage === "reach");
   const go = way.slice(way.indexOf("const go = () => {"), way.indexOf("return (", way.indexOf("const go = () => {")));
   check("opening the sheet saves nothing, and neither does copying the note or opening mail: only Mark as sent or a yes does", /setAsk\(true\)/.test(go) && !/pipeline/.test(go) && !/onUsed=\{\(\) =>\s*void pipelineAct/.test(way) && /onUsed=\{\(\) => onMaybe\(\{ type: "pipeline\.sent"/.test(way) && (way.match(/onMaybe=\{onMaybe\}/g) ?? []).length === 3 && /onYes=[\s\S]{0,120}pipelineAct\(\{ \.\.\.maybe, mark: true \}/.test(way), go);
-  check("each target says where it is and what moves it, on the send and never on the tap", D.targetMoves({ button: "Ask Priya" } as never) === "Moves to Sent once your ask is sent." && D.targetMoves({ button: "Write to Lena" } as never) === "Moves to Sent once your note is sent." && D.targetMoves({ button: "Find who decides" } as never) === null);
+  check("each target says where it is and what moves it, on the send and never on the tap", D.targetMoves({ button: "Ask Priya" } as never) === "Merlin reminds you to nudge Priya." && D.targetMoves({ button: "Write to Lena" } as never) === "Moves to Sent once your note is sent." && D.targetMoves({ button: "Find who decides" } as never) === null);
   await act("NEW", { type: "pipeline.sent", companyId: p1.co.id, from: "network", intro: true, to: { name: "Priya Raman", role: "Account Manager" }, mark: true });
   const d5 = await day("NEW");
-  check("marked sent: out of Your targets, into Sent, and the pick says the note went", !d5.targets.some((t) => t.co.id === p1.co.id) && at(d5, "sent").includes(p1.co.name) && d5.picks.find((p) => p.co.id === p1.co.id)?.state === "moved");
+  check("an ask marked sent: out of Your targets, never at Sent (nothing went to the company), and the pick says so", !d5.targets.some((t) => t.co.id === p1.co.id) && at(d5, "reach").includes(p1.co.name) && !at(d5, "sent").includes(p1.co.name) && ((x) => x?.state === "moved" && !!x.asked)(d5.picks.find((p) => p.co.id === p1.co.id)) && !d5.follow.length, [d5.targets.map((t) => t.co.name), d5.follow]);
+  {
+    // Three business days on, the ask is a row to nudge, on the day Merlin named.
+    const later = Date.now() + 6 * 86_400_000;
+    const f = (await homeDay(TOK.NEW, "UTC", later))!.follow.find((x) => x.kind === "intro");
+    check("days later the ask is a row: who was asked and when, with a nudge", !!f && /^Asked Priya, 6 days ago$/.test(f.why) && f.button === "Nudge Priya" && f.act === "note" && f.hide === "later", f);
+  }
+  const x0 = await day("CAL");
+  const lena = x0.targets.find((t) => t.way?.button === "Write to Lena")!;
+  await act("CAL", { type: "pipeline.sent", companyId: lena.co.id, from: "network", to: { name: "Lena Ortiz", role: "CRO" }, mark: true });
+  const x1 = await day("CAL");
+  check("a note to who decides, marked sent: into Sent", !x1.targets.some((t) => t.entry === lena.entry) && at(x1, "sent").includes(lena.co.name));
   await counted("after a note", d5);
 
   /* ---------- a year in ---------- */
   console.log("\nA member a year in");
   const l0 = await day("LONG");
-  await counted("a year in", l0);
+  await counted("a year in", l0, "LONG");
   const kinds = l0.follow.map((f) => f.kind);
   check("a reply first, then late, the most days first, then today, then the rest", kinds[0] === "replied" && same(l0.follow.slice(1, 4).map((f) => f.late), [18, 5, 4]) && l0.follow[4]?.why === "Due today" && kinds.at(-1) === "intro", l0.follow.map((f) => [f.kind, f.title, f.why]));
   check("the headline counts the whole list and says its order", D.followHead(l0.follow) === `${l0.follow.length} things need you, replies first.` && l0.follow.length === 7 && D.followHead(l0.follow.slice(1)) === "6 things need you, most overdue first.", D.followHead(l0.follow));
@@ -222,7 +234,7 @@ async function inProcess() {
     const o = D.after(l4, { t: "followed", key: meet.key, to: "meeting" });
     return same(at(o, "meeting").sort(), at(l5, "meeting").sort()) && same(at(o, "replied"), at(l5, "replied")) && D.pipelineHead(o.pipeline) === D.pipelineHead(l5.pipeline);
   })());
-  await counted("after a day's work", l5);
+  await counted("after a day's work", l5, "LONG");
 
   /* ---------- proposals out ---------- */
   console.log("\nDeals with a proposal out");
@@ -515,8 +527,10 @@ async function inBrowser() {
       await p.click(`[data-target="${id}"] [data-target-go]`);
       await p.waitForSelector('[role="dialog"]', { timeout: 15_000 });
       await p.locator('[role="dialog"] button', { hasText: "Mark as sent" }).first().click();
-      const gone = await p.waitForFunction(([x, n]: [string, number]) => !document.querySelector(`[data-target="${x}"]`) && Number(document.querySelector('[data-stage="sent"]')?.getAttribute("data-stage-n")) === n && document.querySelector(`[data-pick="${x}"]`)?.getAttribute("data-pick-state") === "moved", [id, c1.stages.sent + 1], { timeout: 10_000 }).then(() => true, () => false);
-      check(`${tag}: Mark as sent moves it out of Your targets and into Sent`, gone, await read(p).then((x: any) => [x.cards, x.stages, x.picks]));
+      const gone = await p.waitForFunction((x: string) => !document.querySelector(`[data-target="${x}"]`) && document.querySelector(`[data-pick="${x}"]`)?.getAttribute("data-pick-state") === "moved", id, { timeout: 10_000 }).then(() => true, () => false);
+      await p.waitForTimeout(1500);
+      const c3 = await read(p);
+      check(`${tag}: an ask marked sent leaves Your targets, says Intro asked, and never counts as Sent`, gone && c3.stages.sent === c1.stages.sent && c3.stages.reach === c1.stages.reach && c3.targets === c1.targets - 1 && /Intro asked/.test(c3.text), [c3.cards, c3.stages, c3.picks]);
       await ctx.close();
     };
     await loop("NEW", 1280, "desktop");

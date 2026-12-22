@@ -6,7 +6,12 @@ let dealFocus: { id: string; at: number } | null = null;
  * the bare board). Read without using it up, as the shell can mount the page twice while it settles; the page clears it
  * once the drawer is open, and it counts for 15 seconds at most.
  */
-export const setDealFocus = (dealId: string, nowMs = Date.now()) => void (dealFocus = { id: dealId, at: nowMs });
+export const setDealFocus = (dealId: string, nowMs = Date.now()) => {
+  dealFocus = { id: dealId, at: nowMs };
+  // Pipeline is on screen already (the bell's "Open the deal" there): it opens the deal at once.
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(DEAL_FOCUS_EVENT));
+};
+export const DEAL_FOCUS_EVENT = "rn-deal-focus";
 export const peekDealFocus = (nowMs = Date.now()): string | null => (dealFocus && nowMs - dealFocus.at < 15_000 ? dealFocus.id : null);
 export const doneDealFocus = () => void (dealFocus = null);
 

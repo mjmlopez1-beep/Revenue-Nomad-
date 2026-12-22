@@ -33,6 +33,7 @@ import { Ic } from "./icons";
 import { DraftSheet, PersonDraftSheet, personNote, useResolved, type SentAct } from "./PersonCard";
 import { ConnectButton, openConversation } from "../Messages";
 import { act as podAct } from "../pods/api";
+import { askedOf } from "./dealState";
 import { setCrystalView } from "./crystalView";
 import { setDealFocus, setPipelineFilter } from "./dealFocus";
 import { useOncePerSession } from "./HomeMoves";
@@ -62,7 +63,11 @@ export function HomeLoop({ since = null }: { /** The member's last visit before 
     const before = was.current;
     was.current = pipe;
     if (!before || before === pipe) return;
-    for (const t of dayRef.current?.targets ?? []) if (pipe.entries.some((e) => e.id === t.entry && e.stage === "sent")) sawDay({ t: "sent", entry: t.entry });
+    for (const t of dayRef.current?.targets ?? []) {
+      const e = pipe.entries.find((x) => x.id === t.entry);
+      if (e?.stage === "sent") sawDay({ t: "sent", entry: t.entry });
+      else if (askedOf(e)) sawDay({ t: "asked", entry: t.entry });
+    }
     void loadDay();
   }, [pipe]);
 
@@ -254,7 +259,7 @@ function PickRow({ p }: { p: DayPick }) {
         ) : p.state === "moved" ? (
           <span className="dl-in" role="status">
             <Ic n="check" />
-            Note sent
+            {p.asked ? "Intro asked" : "Note sent"}
           </span>
         ) : (
           <>
@@ -363,8 +368,8 @@ function TargetCard({ t }: { t: DayTarget }) {
           who={w?.button.replace(/^(Ask|Write to) /, "") ?? null}
           onYes={async () => {
             const r = await pipelineAct({ ...maybe, mark: true } as SentAct);
-            toast(r.ok ? `${name} moved to Sent.` : r.message, !r.ok);
-            if (r.ok) (clear(), sawDay({ t: "sent", entry: t.entry }), void loadDay());
+            toast(r.message, !r.ok);
+            if (r.ok) (clear(), sawDay({ t: "intro" in maybe && maybe.intro ? "asked" : "sent", entry: t.entry }), void loadDay());
           }}
           onNo={clear}
         />
@@ -444,7 +449,7 @@ function RecordSheet({ co, way, onClose, onMaybe }: { co: DayCo; way: DayWay; on
   }, [i, co.id, c.me]);
   const w = draft?.m.way;
   const to = w && (w.kind === "holder" || w.kind === "buyer") && w.name ? { name: w.name, role: w.kind === "holder" ? w.role : w.title } : null;
-  return draft && to && way.button.endsWith(firstOf(to.name)) ? <DraftSheet draft={draft} to={to} hideWarmth onMaybe={onMaybe} onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} /> : null;
+  return draft && to && way.button.endsWith(firstOf(to.name)) ? <DraftSheet draft={draft} to={to} hideWarmth intro={way.kind === "held"} onMaybe={onMaybe} onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} /> : null;
 }
 
 /**

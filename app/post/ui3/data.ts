@@ -11,7 +11,7 @@ import type { WarmView } from "@/lib/paths/types";
 import { ui3Action } from "@/lib/ui3";
 import { useApp } from "../shell/pages";
 import { onPathsChanged, usePaths } from "../network/usePaths";
-import { addTargets, useTargetIds } from "../pipelineStore";
+import { addTargets, useOpenDealIds, useTargetIds } from "../pipelineStore";
 import { baseRows, targetLists, targetRows } from "./targetsModel";
 import { useToast, type ToastFn } from "../../ui/shared";
 import { setCompanyIntent } from "./companyIntent";
@@ -89,8 +89,8 @@ function keepLast<A extends readonly unknown[], R>(f: (...a: A) => R): (...a: A)
 const sharedBase = keepLast(baseRows);
 type PathsNow = ReturnType<typeof usePaths>["view"];
 type WarmNow = ReturnType<typeof useWarmShared>["data"];
-const sharedLists = keepLast((base: ReturnType<typeof baseRows>, me: Parameters<typeof targetRows>[1], paths: PathsNow, warm: WarmNow, inPipe: ReadonlySet<string>) =>
-  targetLists(targetRows(base, me, { counts: paths?.counts ?? null, warm: warm?.rows ?? null, lockedAt: warm?.lockedAt ?? null, inPipe })),
+const sharedLists = keepLast((base: ReturnType<typeof baseRows>, me: Parameters<typeof targetRows>[1], paths: PathsNow, warm: WarmNow, inPipe: ReadonlySet<string>, open: ReadonlySet<string>) =>
+  targetLists(targetRows(base, me, { counts: paths?.counts ?? null, warm: warm?.rows ?? null, lockedAt: warm?.lockedAt ?? null, inPipe, open })),
 );
 
 /** Companies' base rows (fit, own, hiring) for the member's companies: the very rows Companies counts with, shared. */
@@ -105,10 +105,11 @@ export function useTargets() {
   const warm = useWarmShared().data;
   // On the target list, and on its way there (pipelineStore addTargets: added the moment it is tapped).
   const inPipe = useTargetIds(true);
+  const open = useOpenDealIds();
   // The sidebar's counts and the page on screen both read these, from the same table: worked out once for both (sharedBase,
   // sharedLists), never once each (a few thousand companies, sorted four ways, twice on every change froze the page).
   const base = useMemo(() => sharedBase(c.infos, c.me), [c.infos, c.me]);
-  const lists = useMemo(() => sharedLists(base, c.me, paths, warm, inPipe), [base, c.me, paths, warm, inPipe]);
+  const lists = useMemo(() => sharedLists(base, c.me, paths, warm, inPipe, open), [base, c.me, paths, warm, inPipe, open]);
   return { ...lists, loading: c.waiting, pathsOn: !!paths };
 }
 

@@ -43,7 +43,8 @@ import { stepWords } from "../journey";
 import { Workbench } from "../workbench/Workbench";
 import { COMPANY_COLUMNS, type ColumnDef } from "../workbench/columns";
 import { useWorkbenchSort, type ExtraSorts } from "../workbench/useWorkbenchSort";
-import { pipelineAct } from "../pipelineStore";
+import { copyText } from "../hooks";
+import { askSent, pipelineAct } from "../pipelineStore";
 import { ConnectPanel, type SourceKey } from "./ConnectPanel";
 import { startGoogle } from "./Network";
 import { useOffSwitch } from "./sourceSwitch";
@@ -915,7 +916,7 @@ function Aside({ r, noteOpen, setNote, onSources }: { r: WarmRow; noteOpen: bool
     if (b.error) return toast(b.error);
     setSent(true);
     setNote(false);
-    toast(`${label(r)} is in your pipeline under Reached out.`);
+    toast(b.message || "Logged.");
     if (b.view) w.set(b.view);
   };
   const sendIt = async () => {
@@ -929,6 +930,8 @@ function Aside({ r, noteOpen, setNote, onSources }: { r: WarmRow; noteOpen: bool
       const link = gmailLink(ask.note.email, ask.note.subject, text);
       if (!link) return;
       window.open(link, "_blank", "noopener");
+      // Opened is not sent: the member says when it went.
+      return askSent(toast, () => markSent());
     }
     await markSent();
   };
@@ -1045,7 +1048,7 @@ function Aside({ r, noteOpen, setNote, onSources }: { r: WarmRow; noteOpen: bool
                           subject: ask.note!.subject,
                           body: text,
                           company: r.id,
-                          effect: { type: "pipeline.sent", companyId: r.id, from: "network", channel: direct ? "email" : "intro" },
+                          effect: { type: "pipeline.sent", companyId: r.id, from: "network", channel: direct ? "email" : "intro", to: { name: ask.note!.to } },
                         })}
                         // Sent from Gmail: the plan's first step is done, as Mark as sent does.
                         onSent={() => void markSent()}
@@ -1063,7 +1066,7 @@ function Aside({ r, noteOpen, setNote, onSources }: { r: WarmRow; noteOpen: bool
                       <NoEmail first={ask.note.to.split(" ")[0]} clayAt={clayAt} />
                     )}
                     {ask.act?.kind !== "message" && (
-                      <button type="button" className="btn" onClick={() => void copy(text, "Note copied.")}>
+                      <button type="button" className="btn" onClick={() => void copyText(text).then((ok: boolean) => (ok ? askSent(toast, () => markSent(), "Note copied.") : toast("That didn't copy. Select the note and copy it yourself.", true)))}>
                         Copy note
                       </button>
                     )}
@@ -1071,7 +1074,7 @@ function Aside({ r, noteOpen, setNote, onSources }: { r: WarmRow; noteOpen: bool
                       Mark as sent
                     </button>
                   </span>
-                  <SendPromise small off={<span className="wp-sub">Merlin never sends for you. Marking it sent puts the company in your pipeline under Reached out.</span>} />
+                  <SendPromise small off={<span className="wp-sub">Merlin never sends for you. Mark it sent when it goes, and Merlin reminds you to follow up.</span>} />
                 </div>
               )}
             </>
