@@ -231,23 +231,26 @@ function freshLists(token: string, member: string, nowMs: number): Promise<Lists
 }
 /** Something these ways in may read has changed since. */
 const waysBehind = (member: string, w: Ways): boolean => w.version < stateVersion() && !tableHolds(member, w.version);
-async function listsOf(token: string, member: string, nowMs: number): Promise<Lists> {
+/** The member's lists as they are kept, while they may be served as they are; null when they must be worked out first. */
+async function readyLists(token: string, member: string, nowMs: number): Promise<Lists | null> {
   asked.delete(member);
   asked.set(member, { token, at: Date.now() });
   while (asked.size > LISTS) asked.delete(asked.keys().next().value!);
   const k = lists.get(member);
-  if (k && k.day === dayOf(nowMs) && lastWrite(member) < k.startedAt && k.pipe === (await pipelineOf(member))) {
-    const now = Date.now();
-    const holds = k.version === stateVersion() || tableHolds(member, k.version);
-    const may = holds ? { ok: true, refresh: false } : mayServe(member, k.version, k.startedAt, lastWrite(member), now);
-    if (may.ok) {
-      listsKept++;
-      // Older than TARGETS_KEEP_MS (a role's age moves with the clock), or somebody else's change: behind the page. Ways in from before too, at most every WAYS_AGAIN_MS.
-      const oldWays = waysBehind(member, k.ways) && now - k.ways.at > WAYS_AGAIN_MS;
-      if (may.refresh || now - k.at > TARGETS_KEEP_MS || oldWays) refreshLater(token, member, oldWays);
-      return k;
-    }
-  }
+  if (!k || k.day !== dayOf(nowMs) || lastWrite(member) >= k.startedAt || k.pipe !== (await pipelineOf(member))) return null;
+  const now = Date.now();
+  const holds = k.version === stateVersion() || tableHolds(member, k.version);
+  const may = holds ? { ok: true, refresh: false } : mayServe(member, k.version, k.startedAt, lastWrite(member), now);
+  if (!may.ok) return null;
+  listsKept++;
+  // Older than TARGETS_KEEP_MS (a role's age moves with the clock), or somebody else's change: behind the page. Ways in from before too, at most every WAYS_AGAIN_MS.
+  const oldWays = waysBehind(member, k.ways) && now - k.ways.at > WAYS_AGAIN_MS;
+  if (may.refresh || now - k.at > TARGETS_KEEP_MS || oldWays) refreshLater(token, member, oldWays);
+  return k;
+}
+async function listsOf(token: string, member: string, nowMs: number): Promise<Lists> {
+  const k = await readyLists(token, member, nowMs);
+  if (k) return k;
   const l = await freshLists(token, member, nowMs);
   if (waysBehind(member, l.ways) && Date.now() - l.ways.at > WAYS_AGAIN_MS) refreshLater(token, member, true);
   return l;
@@ -322,7 +325,9 @@ async function runBehind(): Promise<void> {
   }
 }
 async function pageFromIndex(token: string, member: string, ask: TargetsAsk, from: number, n: number, nowMs: number): Promise<TargetsAnswer> {
-  const k = await listsOf(token, member, nowMs);
+  return pageOf(await listsOf(token, member, nowMs), member, ask, from, n, nowMs);
+}
+function pageOf(k: Lists, member: string, ask: TargetsAsk, from: number, n: number, nowMs: number): TargetsAnswer {
   const { rows, counts } = listAsk(k.list, k.me, ask, nowMs);
   const start = Math.max(0, Math.min(Math.floor(from) || 0, rows.length));
   const size = Math.max(1, Math.min(Math.floor(n) || TARGETS_PAGE, TARGETS_ROWS_MAX));
@@ -341,6 +346,16 @@ async function pageFromIndex(token: string, member: string, ask: TargetsAsk, fro
     },
     companies: page.map((r) => packedOwn(packCompany(r.c), k.codes)),
   };
+}
+
+/**
+ * The same page when the member's lists are ready, under the same rules, else null. It builds nothing and holds little, so the route
+ * answers with it at once: in the view queue it waited behind other members' tables being built (lib/viewQueue.ts).
+ */
+export async function targetsReady(token: string | null, ask: TargetsAsk, from = 0, n = TARGETS_PAGE, nowMs = Date.now()): Promise<TargetsAnswer | null> {
+  const m = token && indexOn() ? await memberForToken(token) : null;
+  const k = m && (await readyLists(token!, m.id, nowMs));
+  return k ? pageOf(k, m.id, ask, from, n, nowMs) : null;
 }
 
 /** One page of Companies for `token`'s member, or null when the token is nobody's. */

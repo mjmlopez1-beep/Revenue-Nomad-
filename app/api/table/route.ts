@@ -43,7 +43,7 @@ import { googleConfigured } from "@/lib/google/config";
 import { granolaOn } from "@/lib/granola/types";
 import { sendOn } from "@/lib/send";
 import { errorHealth } from "@/lib/errorRate";
-import { TARGETS_PAGE, targetsPage } from "@/lib/targetsPage";
+import { TARGETS_PAGE, targetsPage, targetsReady } from "@/lib/targetsPage";
 import { targetsAsk } from "@/app/post/ui3/targetsModel";
 import { tidy, wellFormed } from "@/lib/tableFields";
 import { practiceEmailAtSignIn } from "@/lib/practiceEmail";
@@ -746,13 +746,14 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   // Plans (only while billing is live): a trial due to start, or a month's Pro credits, lands before the view is built. Nothing to do costs nothing.
   await billingVisit(token, origin(req)).catch((e) => console.error("plan visit failed", e));
   // Companies, 50 rows at a time (lib/targetsPage.ts): sorted, filtered, searched and counted here on every
-  // company, the rows' companies packed as the full view packs them. It builds the member's table, so it waits in the view queue.
+  // company, the rows' companies packed as the full view packs them. Lists that are ready answer at once; else it builds the member's table, so it waits in the view queue.
   if (req.nextUrl.searchParams.get("targets") !== null) {
     const q = req.nextUrl.searchParams;
     const ask = targetsAsk({ tab: q.get("tab"), tile: q.get("tile"), q: q.get("q"), qf: q.get("qf") });
     const t0 = performance.now();
     let started = t0;
-    const t = await inSlot(() => ((started = performance.now()), targetsPage(token, ask, Number(q.get("from") ?? 0), Number(q.get("n") ?? TARGETS_PAGE))));
+    const at = [Number(q.get("from") ?? 0), Number(q.get("n") ?? TARGETS_PAGE)] as const;
+    const t = (await targetsReady(token, ask, ...at)) ?? (await inSlot(() => ((started = performance.now()), targetsPage(token, ask, ...at))));
     return t ? sendJson(req, t, { "server-timing": `queue;dur=${ms1(started - t0)}, targets;dur=${Math.round(performance.now() - t0)}` }, started) : err("You're signed out. Sign in again to see your companies.", 401);
   }
   // The first screen before the full view (lib/firstPage.ts): Today's answer for Today's address, else the list's first page.
