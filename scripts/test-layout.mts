@@ -101,6 +101,8 @@ console.log("\n4. Six type sizes and 8px spacing");
       if (/^var\(--m-fs-(12|14|16|20|28|40)\)$/.test(v) || /^var\(--fs, (12|14|16|20|28|40)px\)$/.test(v) || /^(inherit|0|1em|100%)$/.test(v) || SIX.includes(v)) continue;
       // A proposal deck is the member's document, scaled with its slide (cqw), not the app's type.
       if (/cqw$/.test(v) && /deck\.css$/.test(f)) continue;
+      // Revenue Nomad's own badge, drawn exactly as on their page (rnlink/RnBadge.tsx): the level beside the seal is 18px there.
+      if (v === "18px" && /rnlink\/rnBadge\.css$/.test(f)) continue;
       stray.push(`${f}: ${v}`);
     }
   }

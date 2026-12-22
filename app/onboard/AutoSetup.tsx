@@ -298,7 +298,9 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const order = useMemo(() => beforeOrder(infos, pr.fn), [infos, pr.fn]);
 
   useEffect(() => {
-    writeKept({ id: me.id, phase: phase === "rnask" || phase === "rnready" ? "start" : phase, rnNo: hi === false && !!one ? true : init?.rnNo && hi !== true, roles, link, fn, country, picks, hide, drafted, quick, quickText, ideal, found, paste, title, byHand });
+    // Revenue Nomad's screens are never kept: a reload asks again, unless they chose Set up by hand.
+    const rn = { ...(phase === "rnask" || phase === "rnready" ? { phase: "start" as const } : {}), rnNo: hi === false && !!one ? true : init?.rnNo && hi !== true };
+    writeKept({ id: me.id, phase, roles, link, fn, country, picks, hide, drafted, quick, quickText, ideal, found, paste, title, byHand, ...rn });
   }, [me.id, phase, roles, link, fn, country, picks, hide, drafted, quick, quickText, ideal, found, paste, title, byHand, hi, one, init]);
   useEffect(() => {
     headRef.current?.focus({ preventScroll: true });
