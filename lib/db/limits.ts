@@ -41,6 +41,16 @@ export function tellNow(): Promise<void> {
   }));
 }
 
+/** Postgres silent, or back so lately that another process may not have told what it let through alone. */
+let silent = false;
+let backAt = 0;
+const SETTLE_MS = 10_000;
+function heard(ok: boolean) {
+  if (ok && silent) backAt = Date.now();
+  silent = !ok;
+}
+export const settling = () => silent || Date.now() - backAt < SETTLE_MS;
+
 async function tell(keys: string[]): Promise<void> {
   if (!keys.length || !claimsOn("limits")) return;
   // Silent a moment ago: a request never waits on it again and again.
@@ -68,6 +78,7 @@ async function tell(keys: string[]): Promise<void> {
       m.h.reset = Math.min(m.h.reset, Date.now() + x.ms);
     }
     share.alive = true;
+    heard(true);
     if (Date.now() - seenAt > 5_000) {
       seenAt = Date.now();
       await p.query("INSERT INTO processes (id, seen) VALUES ($1, now()) ON CONFLICT (id) DO UPDATE SET seen = now()", [processId()]);
@@ -80,6 +91,7 @@ async function tell(keys: string[]): Promise<void> {
   } catch (e) {
     for (const m of mine) m.h.told -= m.add;
     share.alive = false;
+    heard(false);
     restUntil = Date.now() + 2_000;
     noteDown("limits", e);
   }
@@ -91,7 +103,28 @@ async function tell(keys: string[]): Promise<void> {
 const loose = new Map<string, { day: string; n: number }>();
 const today = () => new Date().toISOString().slice(0, 10);
 const looseOf = (id: string) => ((x) => (x?.day === today() ? x.n : 0))(loose.get(id));
-export const spentLoose = (memberId: string, n: number) => void loose.set(memberId, { day: today(), n: looseOf(memberId) + n });
+export function spentLoose(memberId: string, n: number): void {
+  loose.set(memberId, { day: today(), n: looseOf(memberId) + n });
+  looseTimer ??= setTimeout(() => ((looseTimer = null), void tellLoose()), 1_000);
+  looseTimer.unref?.();
+}
+let looseTimer: ReturnType<typeof setTimeout> | null = null;
+/** Tell Postgres of it as soon as it answers, without waiting for the member's next call: the other processes count on it. */
+async function tellLoose(): Promise<void> {
+  for (const id of [...loose.keys()]) {
+    const n = looseOf(id);
+    loose.delete(id);
+    if (!n) continue;
+    try {
+      await (await claimPool()).query("INSERT INTO agent_spend (key, day, n) VALUES ($1, (now() AT TIME ZONE 'utc')::date, $2::numeric) ON CONFLICT (key, day) DO UPDATE SET n = agent_spend.n + EXCLUDED.n", [hash(`spend:${id}`), n]);
+      heard(true);
+    } catch (e) {
+      heard(false);
+      noteDown("limits", e);
+      return spentLoose(id, n);
+    }
+  }
+}
 
 /**
  * Take `cost` of the member's daily limit for their agents, with every process's calls counted: true when it fits. `spent`: what
@@ -110,8 +143,10 @@ export async function takeSpend(memberId: string, spent: number, cost: number, l
       [hash(`spend:${memberId}`), Math.max(0, spent - mine), mine + cost, limit],
     );
     kept &&= !r.rows.length;
+    heard(true);
     return r.rows.length > 0;
   } catch (e) {
+    heard(false);
     noteDown("limits", e);
     return null;
   } finally {

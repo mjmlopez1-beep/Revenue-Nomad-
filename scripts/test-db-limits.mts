@@ -233,6 +233,8 @@ try {
   check("back: what each counted meanwhile is added up", Number((await db.query("SELECT max(n) AS n FROM limits")).rows[0].n) >= 60 && (await a.ask("now", { key: "g", max: 65, n: 1 })) === 1 && (await b.ask("now", { key: "g", max: 60, n: 1 })) === 0);
 
   console.log("\n4. What agents may spend");
+  // Just after an outage each process keeps to its share a little longer (below): past that first.
+  await sleep(10_500);
   const waste = await a.ask("spend", { n: 1, cost: 9, waste: true });
   await sleep(100);
   const s1 = await Promise.all([a.ask("spend", { n: 5, cost: 3 }), b.ask("spend", { n: 5, cost: 3 })]);
@@ -250,8 +252,14 @@ try {
   check("Postgres away: both together stay within the limit, however often they ask", sum(s2) * 2 + sum(s3) <= 10 && sum(s2) > 0, { s2, s3 });
   away(false);
   await sleep(2100);
-  const s4 = await Promise.all([a.ask("spend", { n: 9, cost: 1 }), b.ask("spend", { n: 9, cost: 1 })]);
-  check("back: what each spent alone counts for both", sum(s2) * 2 + sum(s3) + sum(s4) <= 10, { s2, s3, s4 });
+  // One asks before the other has said a word.
+  const s4 = [await a.ask("spend", { n: 9, cost: 1 }), await b.ask("spend", { n: 9, cost: 1 })];
+  const alone = sum(s2) * 2 + sum(s3);
+  check("back, whoever asks first: what each spent alone counts for both", alone + sum(s4) <= 10, { s2, s3, s4 });
+  await sleep(10_500);
+  await a.ask("now", { key: "w", max: 99, n: 1 });
+  const s5 = [await a.ask("spend", { n: 12, cost: 1 }), await b.ask("spend", { n: 12, cost: 1 })];
+  check("a little later the rest of the day's limit opens again: 10 in all, not one more", alone + sum(s4) + sum(s5) === 10, { s2, s3, s4, s5 });
   await Promise.all([a.stop(), b.stop()]);
 
   console.log("\n5. Moving plans");

@@ -236,6 +236,14 @@ export function spendGate(): SpendGate | null {
             const s2 = await loadState();
             fits = spentTodayIn(s2, box.memberId) + cost <= L.localShare(box.limit);
             if (fits) L.spentLoose(box.memberId, cost);
+          } else if (got && L.settling()) {
+            // Postgres is only just back: another process may not have told what it let through alone. Its share a little longer.
+            const s2 = await loadState();
+            fits = spentTodayIn(s2, box.memberId) + cost <= L.localShare(box.limit);
+            if (!fits) {
+              box.taken -= cost;
+              void L.giveSpend(box.memberId, cost);
+            }
           } else fits = got;
         }
         if (!fits) {
