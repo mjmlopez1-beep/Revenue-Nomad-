@@ -1,7 +1,7 @@
 /**
  * How long members wait for Home after a restart, on the built app: `npm run build` first, then
  *
- *   RN_TEST_DATABASE_URL=postgres://... BENCH_PORT=5881 npx tsx scripts/bench-restart.mts [--modes off,on] [--companies 24000] [--restarts 2]
+ *   RN_TEST_DATABASE_URL=postgres://... BENCH_PORT=5881 npx tsx scripts/bench-restart.mts [--modes off,on] [--companies 24000] [--restarts 2] [--deploy]
  *
  * One made-up state shaped like production, a web process and a worker (scripts/start.mjs). The first start finds nothing kept
  * (a first deploy of new code); the ones after it are the same build on the same folder, stopped with SIGTERM as a deploy
@@ -11,9 +11,11 @@
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import http from "node:http";
-import { cpSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { cpus, loadavg } from "node:os";
 import path from "node:path";
+import * as zlib from "node:zlib";
 import pg from "pg";
 import { makeWorld, productionShape } from "./perf-world.mts";
 
@@ -73,6 +75,23 @@ for (const [n, mode] of MODES.entries()) {
     });
   for (let run = 0; run <= RESTARTS; run++) {
     let log = "";
+    // The last start with --deploy: as after a deploy that changed the server's code outside lib/radar. The file says so.
+    const deploy = args.includes("--deploy") && run === RESTARTS;
+    const file = path.join(dataDir, "kept", "passes.bin");
+    if (deploy && existsSync(file)) {
+      const raw = readFileSync(file);
+      // Sealed as lib/radar/passFile.ts seals it, with this made-up world's key.
+      const key = createHash("sha256").update(`merlin kept passes\u0000${env.RN_INTEL_SEED_KEY}`).digest();
+      const d = createDecipheriv("aes-256-gcm", key, raw.subarray(1, 13));
+      d.setAuthTag(raw.subarray(13, 29));
+      const small = Buffer.concat([d.update(raw.subarray(29)), d.final()]);
+      const z = zlib as unknown as { zstdDecompressSync: (b: Buffer) => Buffer; zstdCompressSync: (b: Buffer) => Buffer };
+      const text = z.zstdDecompressSync(small.subarray(1)).toString("utf8").replace(/"lib":"[^"]*"/, '"lib":"another"');
+      const iv = randomBytes(12);
+      const c = createCipheriv("aes-256-gcm", key, iv);
+      const body = Buffer.concat([c.update(Buffer.concat([Buffer.from("z"), z.zstdCompressSync(Buffer.from(text))])), c.final()]);
+      writeFileSync(file, Buffer.concat([Buffer.from("S"), iv, c.getAuthTag(), body]));
+    }
     const t0 = Date.now();
     const p = spawn(process.execPath, ["scripts/start.mjs"], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
     kids.push(p);
@@ -110,7 +129,7 @@ for (const [n, mode] of MODES.entries()) {
     const ok = await healthy;
     const table = await until("/api/table?compact=2", W.ACTIVE[0], 0);
     console.log(
-      `== views ${mode}, ${run ? `restart ${run} (same build, same folder)` : "first start (nothing kept)"}: health ok ${s1(ok)} s; Home, counted from the start: first member ${s1(Math.min(...homes))} s (${firstCpu.toFixed(1)} s of the web thread's CPU), p50 ${s1(pct(homes, 50))} s, p95 ${s1(pct(homes, 95))} s (${allCpu.toFixed(1)} s CPU); one whole table after them ${s1(table)} s; told to come back ${told}; load ${loadavg()[0].toFixed(0)} on ${cpus().length} cores`,
+      `== views ${mode}, ${deploy ? "restart after a deploy of other server code" : run ? `restart ${run} (same build, same folder)` : "first start (nothing kept)"}: health ok ${s1(ok)} s; Home, counted from the start: first member ${s1(Math.min(...homes))} s (${firstCpu.toFixed(1)} s of the web thread's CPU), p50 ${s1(pct(homes, 50))} s, p95 ${s1(pct(homes, 95))} s (${allCpu.toFixed(1)} s CPU); one whole table after them ${s1(table)} s; told to come back ${told}; load ${loadavg()[0].toFixed(0)} on ${cpus().length} cores`,
     );
     // Members use it a while: pages, a follow, a fact, and what is kept gets written.
     for (const m of W.ACTIVE.slice(0, 5)) await get("/api/table?radar=1&range=30d", m, 1);
