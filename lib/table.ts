@@ -1398,7 +1398,7 @@ export const committedVersion = (s: State): number | null => (served(s) ? stateV
  * paths and a company's way in (lib/paths/ways.ts) are kept across a follow, a credit or a sign-in instead of worked out
  * again. False when unsure (a draft, a commit too old to be remembered, a commit made with a whole copy).
  */
-export function carriedAcross(from: number, s: State, blind: ReadonlySet<string>, opts: { people?: boolean | ((companies: ReadonlySet<string>) => boolean) } = {}): boolean {
+export function carriedAcross(from: number, s: State, blind: ReadonlySet<string>, opts: { people?: boolean | ((companies: ReadonlySet<string>) => boolean); /** The work asks of `seen` and `ips` only whether a member ever came (signedIn), never when or from where. */ came?: boolean } = {}): boolean {
   const to = committedVersion(s);
   if (to === null || to < from) return false;
   if (to === from) return true;
@@ -1408,6 +1408,7 @@ export function carriedAcross(from: number, s: State, blind: ReadonlySet<string>
     let people = false;
     for (const k of t) {
       if (blind.has(k)) continue;
+      if (opts.came && (k === "seen" || k === "ips") && sameCameBy.get(v)) continue;
       if (opts.people && (k === "contacts" || k === "values") && peopleAtBy.get(v)) {
         people = true;
         continue;
@@ -1447,6 +1448,13 @@ export function peopleCarry(seed: Seed, s: State): true | ((at: ReadonlySet<stri
   };
 }
 const peopleAtBy = new Map<number, ReadonlySet<string> | null>();
+/** Per commit that touched `seen` or `ips`: the same members had come before and after it (a visit by someone who came before moves only a date). */
+const sameCameBy = new Map<number, boolean>();
+function sameCame(a: State, b: State): boolean {
+  const came = (s: State, id: string) => !!s.seen?.[id] || !!s.ips?.[id]?.length;
+  for (const part of [a.seen, b.seen, a.ips, b.ips]) for (const id in part ?? {}) if (came(a, id) !== came(b, id)) return false;
+  return true;
+}
 /** For the checks: the companies of the people commit `v` changed (peopleAtBy), undefined when it touched no one. */
 export const peopleAtOf = (v: number): ReadonlySet<string> | null | undefined => peopleAtBy.get(v);
 const seedPersonAt = new WeakMap<Seed, Map<string, string | null>>();
@@ -2259,6 +2267,8 @@ async function flush(): Promise<void> {
         touchedBy.delete(commits - 64);
         peopleAtBy.set(commits, touched?.has("contacts") ? peopleChangedAt(seed, committed, next, touched) : null);
         peopleAtBy.delete(commits - 64);
+        if (touched && (touched.has("seen") || touched.has("ips"))) sameCameBy.set(commits, sameCame(committed, next));
+        sameCameBy.delete(commits - 64);
         noteQuiet(committed, next, touched, commits);
         noteFresh(committed, next, touched, commits);
         unsaved += done.length;
@@ -7706,6 +7716,8 @@ function viewerPart(seed: Seed, s: State, me: Member, asMember: boolean): Promis
     const entry = { seed, s, at: before ? before.at : nowMs, day, p };
     viewerParts.delete(key);
     viewerParts.set(key, entry);
+    // One past its time is never read again, and holds its table and its state.
+    for (const [k, x] of viewerParts) if (nowMs - x.at >= SHARED_KEEP_MS) viewerParts.delete(k);
     while (viewerParts.size > VIEWER_PARTS_KEPT()) viewerParts.delete(viewerParts.keys().next().value!);
     p.then((part) => viewerParts.get(key) === entry && (entry.at = part.at), () => viewerParts.get(key) === entry && viewerParts.delete(key));
   }
@@ -10281,10 +10293,21 @@ export async function perform(
   // A move is at a company in the member's own Crystal Ball: read the same way.
   const movesMod = a?.type === "move" ? await import("./radar") : null;
   // The member's Crystal Ball days, worked out in steps before the change reads them (from the served state it starts on).
+  let warmedBall: Set<string> | null = null;
   if (crystalMod || movesMod) {
     const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
     const m0 = memberByToken(seed0, token, s0);
-    if (m0) await (crystalMod ?? movesMod)!.warmCrystal(seed0, s0, m0, Date.now()).catch(() => undefined);
+    if (m0) {
+      const R = (crystalMod ?? movesMod)!;
+      const at = Date.now();
+      await R.warmCrystal(seed0, s0, m0, at).catch(() => undefined);
+      // Read here, warmed, for the write to decide on when its own state has moved past these passes (crystalIdsInWrite).
+      try {
+        warmedBall = R.crystalCompanyIds(seed0, s0, m0, at, { decide: true });
+      } catch {
+        warmedBall = null;
+      }
+    }
   }
   // Suggested additions from the member's own files (lib/paths/suggest.ts): worked out again inside the change, never from the page.
   const suggestMod = a?.type === "suggestAdd" ? await import("./paths/suggest") : null;
@@ -10986,7 +11009,7 @@ export async function perform(
           const crystalMode = crystalMod && acc === "credits" ? crystalOf(s, me.id, nowMs) : null;
           const crystalFree = new Set<string>();
           if (crystalMod && crystalMode) {
-            const ball = crystalMod.crystalCompanyIds(seed, s, me, nowMs);
+            const ball = crystalMod.crystalIdsInWrite(seed, s, me, nowMs, warmedBall);
             if (a.type === "unlock") {
               if (a.entity !== "company" || a.field !== "identity") throw new ActionError(`Only a company opens from your ${FEATURE_NAME}.`);
               const co = nodeOf("company", a.id);
@@ -13048,7 +13071,7 @@ export async function perform(
           const had = all[me.id];
           // Only a company in their own Crystal Ball has a move (never what the client says), or one already in their log (to take it back).
           const known = !!had && (!!had.done[co.id] || !!had.snoozed[co.id]);
-          if (!known && !movesMod!.crystalCompanyIds(seed, s, me, nowMs).has(co.id)) throw new ActionError(MOVE_NOT_IN);
+          if (!known && !movesMod!.crystalIdsInWrite(seed, s, me, nowMs, warmedBall).has(co.id)) throw new ActionError(MOVE_NOT_IN);
           const log = (all[me.id] ??= emptyMoveLog());
           logMove(log, co.id, op === "sent" ? "done" : op, nowMs);
           const n = movesThisMonth(log, nowMs);

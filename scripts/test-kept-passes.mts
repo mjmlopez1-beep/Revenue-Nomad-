@@ -39,6 +39,10 @@ if (step) {
     ]);
   };
   out.answer = await read();
+  // Seats that ended with one of the two dates on file (the end, or the status Ended): the other is NaN in the pass.
+  type Ended = { pick: string; endAt: number; statusAt: number };
+  const ended = (Sg.passesKept(seed, await T.loadState(), Math.floor(now / 3_600_000))?.detect as unknown as Ended[] | undefined)?.filter((x) => x.pick === "end") ?? [];
+  out.nan = [ended.filter((x) => Number.isNaN(x.endAt)).length, ended.filter((x) => Number.isNaN(x.statusAt)).length];
   if (step === "stand-in") {
     // Answered from the kept ones, and this hour's worked out behind it.
     out.fresh0 = Sg.passesFresh(s);
@@ -63,6 +67,25 @@ if (step) {
     out.gone = !existsSync(file);
     await keep();
     out.again = existsSync(file);
+  }
+  if (step === "fails") {
+    // A value no file can hold gets into a pass: said once, by names alone, and not tried again for an hour.
+    const said: string[] = [];
+    const err = console.error;
+    console.error = (...a: unknown[]) => void said.push(a.join(" "));
+    const at = () => Sg.passesKept(seed, s, Math.floor(Date.now() / 3_600_000))!.standing[0] as unknown as Record<string, unknown>;
+    const was = at().w;
+    at().w = { what: "Acme Robotics hired Dana Kestrel", per: { Sales: () => 1 } };
+    const from = Date.now();
+    const file = path.join(process.env.RN_DATA_DIR!, "kept", "passes.bin");
+    // The clock of the look alone moves (the passes stay this hour's).
+    for (let m = 0; m < 30; m++) await F.keepPasses(() => true, from + m);
+    out.said = [...said];
+    at().w = was;
+    await F.keepPasses(() => true, from + 60_000);
+    out.waits = !existsSync(file);
+    out.why = [F.whyNot(Object.assign(new Error("/data/secret name"), { code: "ENOSPC", syscall: "write" })), F.whyNot(new RangeError("Acme")), F.whyNot("Acme"), F.whyNot(null)];
+    console.error = err;
   }
   if (step === "room") {
     const K = await import("../lib/keptDir");
@@ -144,6 +167,15 @@ const file = path.join(dir, "kept", "passes.bin");
 const m = W.ACTIVE[0];
 const st0 = JSON.parse(readFileSync(stateFile, "utf8"));
 st0.paths = { ...(st0.paths ?? {}), [m.id]: { at: new Date().toISOString(), rows: [], companies: {} } };
+// Seats a member said ended this week: some with the status alone, some with the end month alone. Production has both (2026-12-22).
+{
+  const at = new Date(Date.now() - 2 * DAY).toISOString();
+  const month = at.slice(0, 7);
+  const seats = (JSON.parse(readFileSync(W.seedFile, "utf8")).engagements as { id: string; fields: Record<string, string> }[]).filter((e) => e.fields.status !== "Open role" && !st0.values[`${e.id}.end`] && !st0.values[`${e.id}.status`]).slice(0, 80);
+  seats.forEach((e, i) => {
+    st0.values[`${e.id}.${i % 2 ? "status" : "end"}`] = { value: i % 2 ? "Ended" : month, by: m.id, at, status: "live" };
+  });
+}
 writeFileSync(stateFile, JSON.stringify(st0));
 const base = { ...process.env, ...W.env("http://127.0.0.1:1"), RN_DATA_DIR: dir, RN_SLOW: "off", KEPT_TOKEN: m.token, KEPT_MEMBER: m.id, RN_CODE_LIB: "lib-a", RN_CODE_RADAR: "radar-a" };
 type Out = { found: string; built: number; answer: string; [k: string]: unknown };
@@ -151,7 +183,7 @@ const start = (step: string, env: Record<string, string> = {}): Out => {
   const r = spawnSync(process.execPath, ["--import", "tsx", new URL(import.meta.url).pathname], { env: { ...base, KEPT_STEP: step, ...env }, encoding: "utf8", maxBuffer: 1 << 26 });
   const line = /^OUT (.*)$/m.exec(r.stdout ?? "");
   if (!line) throw new Error(`${step}: ${(r.stderr || r.stdout || "").slice(-1500)}`);
-  return JSON.parse(line[1]);
+  return { ...JSON.parse(line[1]), log: (r.stdout.match(/^kept passes: .*$/gm) ?? []).join("\n") };
 };
 // The passes are as of the hour: a run over its turn would see two hours.
 const left = 3_600_000 - (Date.now() % 3_600_000);
@@ -161,11 +193,15 @@ const first = start("start", { KEPT_SAVE: "1" });
 if (first.wrote !== true) throw new Error("the first start wrote no state");
 check("a first start finds nothing kept and works the passes out", first.found === "none" && first.built > 0, first);
 check("the file is written", existsSync(file));
+const nan = first.nan as number[];
+check("the passes hold seats that ended with one of the two dates missing (NaN), of both kinds", nan[0] > 0 && nan[1] > 0, nan);
 // The state on the disk is the one the first start wrote or left: the same records.
 const second = start("start");
 // The one pass worked out is the dates, a small index that is a function, never kept.
 check("a start on the same records has them, and works none of the kept ones out", second.found === "warm" && second.built <= 1, second);
 check("and every page's answer is the same", second.answer === first.answer);
+check("and the missing dates are read back as they were", JSON.stringify(second.nan) === JSON.stringify(nan), [second.nan, nan]);
+check("a start says whether the passes were read, and why not", /^kept passes: not read: there is no file, \d+ ms$/m.test(String(first.log)) && /^kept passes: read, this hour's, \d+ ms$/m.test(String(second.log)), [first.log, second.log]);
 const kept = path.join(kits, "kept.bin");
 copyFileSync(file, kept);
 const put = () => copyFileSync(kept, file);
@@ -190,7 +226,7 @@ for (const [name, f] of RECORDS) {
   rmSync(file, { force: true });
   const anew = start("start");
   undo();
-  check(`${name}: not used`, r.found === "other" && r.built > 0, r);
+  check(`${name}: not used, and the log says why`, r.found === "other" && r.built > 0 && /not read: made from something else \(records changed\)/.test(String(r.log)), r);
   check(`${name}: the answer is the one worked out`, r.answer === anew.answer);
 }
 put();
@@ -203,8 +239,12 @@ put();
   undo();
   check("a follow and a visit since: still used", r.found === "warm" && r.built <= 1, r);
 }
-check("a switch that differs: not used", start("start", { RN_PEOPLE_MOVES: "1" }).found === "other");
-check("the code of the passes differs: not used", start("start", { RN_CODE_RADAR: "radar-b" }).found === "other");
+{
+  const a = start("start", { RN_PEOPLE_MOVES: "1" });
+  check("a switch that differs: not used", a.found === "other" && /\(switches changed\)/.test(String(a.log)), a);
+  const b = start("start", { RN_CODE_RADAR: "radar-b" });
+  check("the code of the passes differs: not used", b.found === "other" && /\(code changed\)/.test(String(b.log)), b);
+}
 {
   const r = start("stand-in", { RN_CODE_LIB: "lib-b", RN_PASS_STALE_MIN_MS: "0" });
   check("other server code: they stand in", r.found === "stand-in" && r.fresh0 === false, r);
@@ -234,6 +274,13 @@ check("RN_KEEP_PASSES=off reads nothing", start("start", { RN_KEEP_PASSES: "off"
   const r = start("own");
   check("a connections file deleted while running: the kept file leaves the disk at once, busy or not", r.before === true && r.gone === true, r);
   check("and is made again from the records as they are", r.again === true, r);
+}
+{
+  rmSync(file, { force: true });
+  const r = start("fails") as Out & { said: string[]; why: string[] };
+  check("a pass that can't be written: said once, by type and field names alone", r.said.length === 1 && r.said[0] === "kept passes: not written (NotPlain: function at standing.[].w.per.*); trying again in an hour", r.said);
+  check("and not tried again a minute later", r.waits === true, r);
+  check("any other failure: its class and code, never its message", JSON.stringify(r.why) === JSON.stringify(["Error ENOSPC write", "RangeError", "not an error", "not an error"]), r.why);
 }
 {
   const r = start("room");

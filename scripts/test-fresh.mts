@@ -231,6 +231,30 @@ await expect("a part nobody named", "all", (s) => void (s.zzFresh = { at: Date.n
     check("a way in carried across the member's follow of it", Ways.carriedCounts().way > c3.way);
     check("and it says they follow it, the one worked out anew", way2.following === true && JSON.stringify(way2) === JSON.stringify(Ways.wayInOf(w.seed, { ...w.s } as never, w.m, id)));
   } else check("Warm paths found a company to open", false);
+  // The layers behind Home's warm picks, carried the same way (lib/paths/layers.ts).
+  {
+    const L = await import("../lib/paths/layers");
+    const now = Date.now();
+    const plain = (x: unknown) => JSON.stringify(x, (_k, y) => (y instanceof Map ? [...y] : y instanceof Set ? [...y] : y));
+    L.warmLayersOf(w.seed, w.s, w.m, now);
+    const n0 = L.layersCarriedCount();
+    await mutate((s) => void (s.follows = { ...obj(s, "follows"), [C]: ["c_pf_layers"] }));
+    w = await who();
+    const kept = L.warmLayersOf(w.seed, w.s, w.m, now);
+    check("warm paths by layer: carried across someone's follow, the ones worked out anew", L.layersCarriedCount() === n0 + 1 && kept.counts.paths > 0 && plain(kept) === plain(L.warmLayersOf(w.seed, { ...w.s } as never, w.m, now)), { carried: L.layersCarriedCount() - n0, counts: kept.counts });
+    await mutate((s) => void (s.unlocks = { ...obj(s, "unlocks"), "c_pf14.name": [W.ME.id] }));
+    w = await who();
+    check("warm paths by layer: worked out again after a change they read (an unlock)", L.warmLayersKept(w.seed, w.s, w.m, now) === null);
+    // A member with nothing of their own and no connection: said at once, and the whole way of working it out says the same.
+    const idx = T.tableInternals.memberIndex(w.seed, w.s);
+    const none = idx.all.filter((m) => L.noWarmPath(w.seed, w.s, m)).slice(0, 12);
+    const same = none.every((m) => {
+      const f = P.foundFor(w.seed, w.s, m, now);
+      return !f.byContact.size && !f.contacts.size && !f.lockedWays.size && !L.warmLayersOf(w.seed, w.s, m, now).cos.size;
+    });
+    check("a member with no contacts and no connections has no warm path, without their ways in worked out", none.length > 3 && same && !L.noWarmPath(w.seed, w.s, w.m), { none: none.length });
+    Ways.warmOf(w.seed, w.s, w.m);
+  }
   const c2 = Ways.carriedCounts();
   await mutate((s) => void (s.unlocks = { ...obj(s, "unlocks"), "c_pf13.name": [W.ME.id] }));
   w = await who();

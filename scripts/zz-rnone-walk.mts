@@ -133,6 +133,13 @@ for (const [w, hgt] of ([[390, 844], [1280, 860]] as const).filter(([x]) => !pro
   await p.locator(".st-card .rn-badge").waitFor({ timeout: 8000 });
   await p.locator(".rnl .how-this-b").click();
   await p.locator(".rnl").screenshot({ path: path.join(OUT, `4-settings-linked-card${TAG}-${w}.png`) });
+  // The next moment on that Home: the first target added.
+  await p.goto(`${srv.base}/`, { waitUntil: "domcontentloaded" });
+  await p.locator("[data-pick-add]").first().click({ timeout: 40_000 });
+  await p.locator("[data-day-first]").waitFor({ timeout: 40_000 }).catch(() => {});
+  await p.waitForTimeout(4000);
+  await snap("3b-home-first-target", p);
+  check(`${w} Home after the first target: that company alone`, (await p.locator("[data-day-first]").count()) === 1, (await p.locator("main").innerText()).slice(0, 400));
   // Free after one tap: one described pick, and the line from their own past.
   {
     const fc = await browser.newContext({ viewport: { width: w, height: hgt }, isMobile: w < 500, hasTouch: w < 500 });

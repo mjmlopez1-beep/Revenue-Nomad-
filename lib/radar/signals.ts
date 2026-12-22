@@ -374,6 +374,8 @@ function coldPass(key: string) {
   const name = key.replace(/:.*$/, "");
   if (coldKeys.length < 50) coldKeys.push(name);
   if (process.env.RN_STRICT_PASSES === "1") throw new Error(`cold pass ${name}: warm first (warmPasses)`);
+  // The checks' servers (scripts/test-all.sh serve): said whatever RN_SLOW says, and the suite fails on it.
+  if (process.env.RN_STRICT_PASSES === "log") console.log(`COLD PASS ${name}`);
 }
 /**
  * Served while the new answer is worked out (owner decisions, 2026-12-22): the shared passes of the last state they were
@@ -485,6 +487,53 @@ function staleFor(seed: Seed, s: State, nowMs: number, key: string): unknown {
   scheduleRefresh(seed, s, nowMs);
   return v;
 }
+/**
+ * Whether a member's Crystal Ball days can be read on `s` at `nowMs` without working a whole pass out at once: every
+ * shared pass is kept for the hour, or can be served from before (staleFor's rules, read here without serving), and so
+ * are the transition counts. Read only, no side effect.
+ */
+export function passesReady(seed: Seed, s: State, nowMs: number): boolean {
+  if (!isCommittedState(s)) return true;
+  const asOf = asOfOf(nowMs);
+  const hour = Math.floor(asOf / HOUR_MS);
+  const by = passMemo.get(s)?.seed === seed ? passMemo.get(s)!.byMinute.get(hour) : undefined;
+  for (const key of STALE_KEYS) {
+    if (by?.has(key)) continue;
+    // A pass known to be quick (a small table) is worked out when read: about no wait, the answer exact.
+    if ((passMs.get(key) ?? Infinity) < STALE_MIN_MS()) continue;
+    if (passMemo.get(s)?.byMinute.get(hour - 1)?.has(key)) continue;
+    const w = lastWorked.get(key);
+    if (w && w.s !== s && w.seed === seed && w.hour >= hour - 1 && staleSafe(seed, w.s, s)) continue;
+    return false;
+  }
+  if (countsMemo.has(s)) return true;
+  const c = lastCounts;
+  return !!c && c.s !== s && c.seed === seed && staleSafe(seed, c.s, s);
+}
+/**
+ * Transition counts for a read that only shows them (Your network's odds): kept, else safe from before, else the last
+ * counts worked out while this state's are worked out in steps in the background (the state marked so nothing is kept
+ * from it); worked out at once only when none were ever worked out (the first read after a start).
+ */
+export function observedTransitionsShown(seed: Seed, s: State): TransitionCounts {
+  if (!isCommittedState(s)) return observedTransitions(seed, s);
+  const c = countsMemo.get(s) ?? countsBefore(seed, s);
+  if (c) return c;
+  const last = lastCounts;
+  if (last && last.seed === seed) {
+    taint(s);
+    void observedTransitionsSliced(seed, s).catch(() => undefined);
+    return last.c;
+  }
+  return observedTransitions(seed, s);
+}
+/** A state a reader was given an answer from before (a member's last Crystal Ball while the passes are worked out). */
+export const taintState = (s: State): void => taint(s);
+/** Untainted once every pass is kept for it (nothing from before any more). */
+export function untaintIfKept(seed: Seed, s: State, nowMs: number): void {
+  const by = passMemo.get(s)?.byMinute.get(Math.floor(asOfOf(nowMs) / HOUR_MS));
+  if (by && [...STALE_KEYS].every((k) => by.has(k)) && countsMemo.has(s)) tainted.delete(s);
+}
 /** One refresh at a time, for the newest state asked about, at most every REFRESH_GAP_MS. */
 let refreshWant: { seed: Seed; s: State; nowMs: number } | null = null;
 let refreshRunning = false;
@@ -543,7 +592,8 @@ function passKept<X>(seed: Seed, s: State, nowMs: number, key: string, f: () => 
   if (by.has(key)) return by.get(key) as X;
   const before = staleFor(seed, s, nowMs, key);
   if (before !== undefined) return before as X;
-  if (!key.startsWith("read")) coldPass(key);
+  // A pass known to be quick (passMs under STALE_MIN_MS, a small table) is no hold of the thread worth refusing.
+  if (!key.startsWith("read") && !((passMs.get(key) ?? Infinity) < STALE_MIN_MS())) coldPass(key);
   passBuilds++;
   const t0 = performance.now();
   const x = f();
@@ -608,17 +658,17 @@ let quiet: (() => Promise<void>) | null = null;
 export const useQuiet = (f: typeof quiet): void => void (quiet = f);
 /** The passes every member's days read, as plain data: the found signals, the standing states, the seats filled and the observed moves. */
 export interface KeptPasses {
-  detect: unknown;
-  standing: unknown;
-  fills: unknown;
-  counts: unknown;
+  detect: DetectEntry[];
+  standing: RawSignal[];
+  fills: Map<string, { fn: string; ym: string }[]>;
+  counts: TransitionCounts;
 }
 /** The hour's passes for this state, or null until all of them are worked out. */
 export function passesKept(seed: Seed, s: State, hour: number): KeptPasses | null {
   if (!isCommittedState(s)) return null;
   const by = passesOf(seed, s, hour * HOUR_MS);
   const counts = countsMemo.get(s);
-  return by.has("detect") && by.has("standing") && by.has("fills") && counts ? { detect: by.get("detect"), standing: by.get("standing"), fills: by.get("fills"), counts } : null;
+  return by.has("detect") && by.has("standing") && by.has("fills") && counts ? ({ detect: by.get("detect"), standing: by.get("standing"), fills: by.get("fills"), counts } as KeptPasses) : null;
 }
 /**
  * Passes read from the disk for this state. `own`: this hour's, as if worked out here. Else they are kept as the hour
@@ -629,7 +679,7 @@ export function putPasses(seed: Seed, s: State, hour: number, p: KeptPasses, own
   const at = own ? hour : hour - 1;
   const by = passesOf(seed, s, at * HOUR_MS);
   for (const k of ["detect", "standing", "fills"] as const) if (!by.has(k)) keepPass(seed, s, by, k, p[k]);
-  if (own && !countsMemo.has(s)) keepCounts(seed, s, p.counts as TransitionCounts);
+  if (own && !countsMemo.has(s)) keepCounts(seed, s, p.counts);
 }
 
 const countsMemo = new WeakMap<State, TransitionCounts>();

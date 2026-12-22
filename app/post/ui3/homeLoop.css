@@ -34,6 +34,12 @@
 .ui3 .dl-cb .dl-rows { flex: 1; display: flex; flex-direction: column; }
 .ui3 .dl-cb .dl-rows > li { flex: 1 0 auto; align-content: center; }
 
+/* Right after the first target: that company, then two quiet rows. */
+.ui3 .dl-one { gap: 16px; }
+.ui3 .dl-row1 { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; font: 700 var(--m-fs-16)/1.35 var(--m-f-text); color: var(--m-ink); text-wrap: balance; }
+.ui3 .dl-row1.quiet { font-weight: 500; font-size: var(--m-fs-14); color: var(--m-muted); }
+.ui3 .dl-row1 .m-btn { flex: none; }
+
 /* 1. Crystal Ball */
 .ui3 .dl-cb { display: flex; flex-direction: column; gap: 16px; padding: 24px; border: 1px solid #eedfc2; border-radius: var(--m-r-lg); background: linear-gradient(160deg, #fffdf6, #fcefd9); }
 .ui3 .dl-pick { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 16px 0; border-top: 1px solid #eedfc2; }

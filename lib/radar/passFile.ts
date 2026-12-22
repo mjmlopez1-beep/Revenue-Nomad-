@@ -30,12 +30,12 @@ import { inWorker } from "../worker/role";
 import { breathe } from "../stateCopy";
 import { timed } from "../slow";
 import { DATA_DIR, loadSeed, loadState, recordsKey, seedPrint, type Seed, type State } from "../table";
-import { pack, unpack } from "./pack";
+import { NotPlain, pack, unpack } from "./pack";
 import { tableInternals as T } from "../table";
 import { DETECT_FORMAT, HOUR_MS, PASS_OWN_PARTS, passesKept, putPasses, useRestore, freshPasses, type KeptPasses } from "./signals";
 
 /** Up by one when the file's own shape changes. */
-const FORMAT = `1.${DETECT_FORMAT}`;
+const FORMAT = `2.${DETECT_FORMAT}`;
 const FILE = () => path.join(keptDir(DATA_DIR), "passes.bin");
 const on = () => process.env.RN_KEEP_PASSES !== "off";
 const sha = (x: string) => createHash("sha256").update(x).digest("hex");
@@ -45,7 +45,7 @@ const sealKey = () => (process.env.RN_INTEL_SEED_KEY ? createHash("sha256").upda
 interface Head {
   format: string;
   /** What the passes were made from (inputsKey). */
-  key: string;
+  key: Inputs;
   /** The server code's hash, and the hour they are as of. */
   lib: string;
   hour: number;
@@ -62,9 +62,17 @@ async function unsqueeze(b: Buffer): Promise<Buffer | null> {
   return b[0] === 122 && z.zstdDecompress ? (promisify(z.zstdDecompress) as (b: Buffer, o: object) => Promise<Buffer>)(body, { chunkSize: 16 * 1024 * 1024 }) : null;
 }
 
-async function inputsKey(seed: Seed, s: State): Promise<string> {
-  return sha([FORMAT, codeKey().radar, seedPrint(seed), T.pubId("kept-passes"), ...switches(), await recordsKey(s, PASS_OWN_PARTS, breathe)].join("\n"));
+/** What the passes were made from, each part its own hash: a start can say which of them moved. */
+async function inputsKey(seed: Seed, s: State): Promise<Record<"code" | "seed" | "switches" | "records", string>> {
+  return {
+    code: sha([FORMAT, codeKey().radar].join("\n")),
+    seed: sha([seedPrint(seed), T.pubId("kept-passes")].join("\n")),
+    switches: sha(switches().join("\n")),
+    records: await recordsKey(s, PASS_OWN_PARTS, breathe),
+  };
 }
+type Inputs = Awaited<ReturnType<typeof inputsKey>>;
+const moved = (a: Inputs, b: Inputs) => (Object.keys(b) as (keyof Inputs)[]).filter((k) => a?.[k] !== b[k]);
 
 function seal(plain: Buffer): Buffer {
   const key = sealKey();
@@ -88,17 +96,34 @@ function unseal(raw: Buffer): Buffer | null {
 }
 
 /** What the last start found: "warm" (this hour's), "stand-in" (the hour before's, or other server code's), or why nothing. For the log and the checks. */
-export let restored: "warm" | "stand-in" | "none" | "other" | "old" | "damaged" | null = null;
+type Found = "warm" | "stand-in" | "none" | "unread" | "other" | "old" | "damaged";
+export let restored: Found | null = null;
 
-/** Read the kept passes into the memory of this state, when they are its own. Never throws. */
-export async function restorePasses(seed: Seed, s: State, nowMs = Date.now()): Promise<typeof restored> {
-  if (!on()) return null;
-  const say = (r: typeof restored) => (restored = r);
+const SAID: Record<Found, string> = {
+  warm: "read, this hour's",
+  "stand-in": "read, standing in while this hour's are worked out",
+  none: "not read: there is no file",
+  unread: "not read: the file could not be opened",
+  other: "not read: made from something else",
+  old: "not read: made more than an hour ago",
+  damaged: "not read: the file is damaged or sealed with another key",
+};
+/** Read the kept passes into the memory of this state, when they are its own. Never throws. Said in the log either way, once a start. */
+export async function restorePasses(seed: Seed, s: State, nowMs = Date.now()): Promise<Found | null> {
+  if (!on()) {
+    console.log("kept passes: off (RN_KEEP_PASSES)");
+    return null;
+  }
+  const t0 = performance.now();
+  const say = (r: Found, why = "") => {
+    console.log(`kept passes: ${SAID[r]}${why ? ` (${why})` : ""}, ${Math.round(performance.now() - t0)} ms`);
+    return (restored = r);
+  };
   let raw: Buffer;
   try {
     raw = await fs.readFile(FILE());
-  } catch {
-    return say("none");
+  } catch (e) {
+    return (e as { code?: unknown } | null)?.code === "ENOENT" ? say("none") : say("unread", whyNot(e));
   }
   try {
     const small = unseal(raw);
@@ -114,17 +139,18 @@ export async function restorePasses(seed: Seed, s: State, nowMs = Date.now()): P
       if (lines.length % 8 === 0) await breathe();
     }
     const k = JSON.parse(lines.shift()!) as Head;
-    if (k.format !== FORMAT) return say("other");
+    if (k.format !== FORMAT) return say("other", "another format");
     const hour = Math.floor(nowMs / HOUR_MS);
     if (k.hour !== hour && k.hour !== hour - 1) return say("old");
-    if (k.key !== (await inputsKey(seed, s))) return say("other");
+    const differ = moved(k.key, await inputsKey(seed, s));
+    if (differ.length) return say("other", `${differ.join(", ")} changed`);
     const passes = (await timed("kept.read:all", () => unpack(lines, breathe))) as unknown as KeptPasses;
     const own = k.hour === hour && k.lib === codeKey().lib;
     putPasses(seed, s, hour, passes, own);
     if (own) saved = { hour, parts: partsOf(s) };
     return say(own ? "warm" : "stand-in");
-  } catch {
-    return say("damaged");
+  } catch (e) {
+    return say("damaged", whyNot(e));
   }
 }
 
@@ -191,6 +217,17 @@ let wroteAt = 0;
 /** Records still changing (a job saving every few seconds) are let finish first: a file made now would be of no use in a moment. */
 const STILL_MS = 10_000;
 let lookedAt: { parts: Map<string, unknown>; since: number } | null = null;
+/** After a file that could not be made, none is tried for this long. */
+const AGAIN_MS = 3_600_000;
+let tryAgainAt = 0;
+/** Why a file could not be made, for the log: names and codes only (NotPlain's path is field names), never a value or a message. */
+export function whyNot(e: unknown): string {
+  if (e instanceof NotPlain) return `NotPlain: ${e.type} at ${e.path.join(".") || "the root"}`;
+  if (!(e instanceof Error)) return "not an error";
+  const x = e as unknown as { name?: unknown; code?: unknown; syscall?: unknown; constructor?: { name?: unknown } };
+  const word = (v: unknown) => (typeof v === "string" && /^[A-Za-z0-9_]{1,40}$/.test(v) ? v : null);
+  return [word(x.constructor?.name) ?? word(x.name) ?? "error", word(x.code), word(x.syscall)].filter(Boolean).join(" ");
+}
 /** One look: a file no longer the state's own is made again, when the server is quiet (`quiet`). */
 export async function keepPasses(quiet: () => boolean, nowMs = Date.now()): Promise<void> {
   if (busy || !on()) return;
@@ -208,7 +245,7 @@ export async function keepPasses(quiet: () => boolean, nowMs = Date.now()): Prom
     if (saved && saved.hour === Math.floor(nowMs / HOUR_MS) && sameParts(saved.parts, now)) return;
     if (!lookedAt || !sameParts(lookedAt.parts, now)) lookedAt = { parts: now, since: lookedAt ? nowMs : 0 };
     if (nowMs - lookedAt.since < STILL_MS) return;
-    if (nowMs - wroteAt < WRITE_MS || !quiet()) return;
+    if (nowMs < tryAgainAt || nowMs - wroteAt < WRITE_MS || !quiet()) return;
     if (!passesKept(seed, s, Math.floor(nowMs / HOUR_MS))) {
       if (nowMs - warmedAt < WORK_MS) return;
       warmedAt = nowMs;
@@ -217,7 +254,9 @@ export async function keepPasses(quiet: () => boolean, nowMs = Date.now()): Prom
     wroteAt = nowMs;
     await savePasses(seed, s, nowMs);
   } catch (e) {
-    console.error(`kept passes: not written (${e instanceof Error ? e.name : "error"})`);
+    // Not again for an hour: what failed once fails the same way each minute, and costs the whole of it each time.
+    tryAgainAt = nowMs + AGAIN_MS;
+    console.error(`kept passes: not written (${whyNot(e)}); trying again in an hour`);
   } finally {
     busy = false;
   }

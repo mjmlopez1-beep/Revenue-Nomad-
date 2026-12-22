@@ -16,6 +16,7 @@ import { movedBetween } from "../radar/wave1";
 import { peopleMovesEnabled } from "../people/moves";
 import { ownTitle } from "../memberName";
 import { NearMemo } from "../nearMemo";
+import { Room } from "../room";
 import { ActionError, carriedAcross, committedVersion, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { companiesOf, selfTest } from "../google";
 import { ownSeatTest } from "../google/odds";
@@ -214,8 +215,36 @@ function messageWarmth(lastIso: string, nowMs: number): Warmth {
   return days <= 60 ? "Hot" : days <= 270 ? "Warm" : "Fading";
 }
 
+/**
+ * contactsOf for an async caller (a scheduled job, a page): the member's Crystal Ball, which it reads, warmed in steps first,
+ * so it is never worked out at once on the thread (2026-12-22: growTick's mutual sweep did, through Google's companies).
+ */
+export async function contactsReady(seed: Seed, s: State, m: Member, nowMs = Date.now()): Promise<ReturnType<typeof contactsOf>> {
+  await warmCrystal(seed, s, m, nowMs).catch(() => undefined);
+  const got = contactsOf(seed, s, m, nowMs);
+  if (lastContacts.get(m.id) !== got.contacts) lastContacts.set(m.id, got.contacts);
+  return got;
+}
+const lastContacts = new Room<Contact[]>("a member's contacts, for a write", 2000, 12);
+/**
+ * The member's contacts as contactsReady last read them, for a synchronous write (T.mutate) that must not work a pass out:
+ * the route warms first (contactsReady), and the write reads this. Null when none was read since the start.
+ */
+export const contactsLast = (memberId: string): Contact[] | null => lastContacts.get(memberId) ?? null;
+
+/** Whether the member has anything contactsOf reads: a conversation, a Google network, a LinkedIn file or export, a contacts file. */
+export function hasSources(s: State, memberId: string): boolean {
+  const p = pathsOf(s, memberId);
+  return (
+    !!p?.linkedin?.rows.length || !!p?.csv?.rows.length || !!p?.lix?.invites?.length || !!(s as WithPaths).network?.[memberId] ||
+    (s.conversations ?? []).some((c) => c.a === memberId || c.b === memberId)
+  );
+}
+
 /** LinkedIn connections and Google contacts at companies on Merlin, plus the members the member has messaged. One entry a person. */
 export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): { contacts: Contact[]; matched: number; csvMatched: number; byLink: number } {
+  // Nothing of their own to place: nobody, without building every seat and company on file to say so.
+  if (!hasSources(s, m.id)) return { contacts: [], matched: 0, csvMatched: 0, byLink: 0 };
   const w = worldOf(seed, s, nowMs);
   const dir = directoryOf(seed, s);
   const own = ownDomains(m.email);
@@ -472,6 +501,8 @@ const isAway = (c: Contact, away: Set<string>) => away.has(c.key) || (c.aliases 
 
 /* ---------- the member's ways in ---------- */
 
+/** Members whose ways in are kept for a state, at most. */
+const FOUND_KEPT = 60;
 export interface Found {
   byCompany: Map<string, { paths: PathView[]; n: number; first: number }>;
   /** Contact key -> the companies they are a way into, best first (the specific ask, introPlansOf). */
@@ -485,14 +516,24 @@ export interface Found {
   /** Locked companies (internal ids) whose ways in from the member's own files are held back (types.ts fromFile): counted, never shown. */
   lockedWays: Set<string>;
 }
-/** A Found holds the state it was built on: kept for the newest states alone (lib/nearMemo.ts). */
-const found = new NearMemo<State, Found>(60);
+/** A Found holds its state: the newest states alone (lib/nearMemo.ts). */
+const found = new NearMemo<State, Found>(FOUND_KEPT);
 /**
  * The member's ways in carried to the next state when no change between read anything they are worked out from
  * (FOUND_BLIND, as Warm paths are carried: lib/paths/ways.ts WARM_BLIND). scripts/test-fresh.mts checks foundFor reads
  * none of these and that a carried answer is the one worked out anew.
  */
-const foundCarry = new Map<string, { seed: Seed; ver: number; hit: Found }>();
+const foundCarry = new Map<string, { seed: Seed; ver: number; hit: Found; /** The state it was built on, which it holds. */ on: State }>();
+/** Carried answers that hold the state they were built on (a Found, lib/paths/ways.ts Cx), at most. */
+export const CARRY_PINNED = 8;
+/**
+ * And the old states those may hold between them: every member who opens Home has one, each on the state of its moment, with
+ * all that is kept for that state (Crystal Ball's passes alone are 12 MB). Members on one state share it.
+ */
+const CARRY_STATES = 3;
+export function dropPinned<V>(carry: Map<string, V>, on: (v: V) => State): void {
+  while (carry.size > CARRY_PINNED || (carry.size > 1 && new Set([...carry.values()].map(on)).size > CARRY_STATES)) carry.delete(carry.keys().next().value!);
+}
 let foundCarried = 0;
 export const foundCarriedCount = () => foundCarried;
 let foundBlind: ReadonlySet<string> | null = null;
@@ -578,13 +619,14 @@ export function foundFor(seed: Seed, s: State, m: Member, nowMs: number): Found 
       if (keep.length) byContact.set(k, keep);
     }
     hit = { byCompany, byContact, contacts: new Map(contacts.map((c) => [c.key, c])), matched: got.matched, csvMatched: got.csvMatched, byLink: got.byLink, me, lockedWays };
-    found.set(s, k, hit);
     const ver = committedVersion(s);
+    // A draft's is kept too, for the change that reads it more than once: it goes with the next two states.
+    found.set(s, k, hit);
     if (ver !== null) {
       foundCarry.delete(k);
-      foundCarry.set(k, { seed, ver, hit });
+      foundCarry.set(k, { seed, ver, hit, on: s });
       // A Found holds the state it was worked out on (its `me`): only the last few members' are carried (lib/paths/ways.ts CARRY_PINNED).
-      if (foundCarry.size > 8) foundCarry.delete(foundCarry.keys().next().value!);
+      dropPinned(foundCarry, (x) => x.on);
     }
   }
   return hit;

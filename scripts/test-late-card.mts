@@ -214,7 +214,7 @@ async function main() {
   const at = (needle: string) => H.indexOf(needle, H.indexOf("<PageShell"));
   const lateAt = at("<LateMoves late={late}");
   // Changed (the daily loop, owner Dec 21, 2026): the Late card leads Home while the path does; in the loop, late deals lead Follow up (scripts/test-home-loop.mts).
-  check("Home: the Late card is drawn first, above every other card", lateAt > 0 && ["<DealMoves", "<Picks ", "<JourneyPanel"].every((n) => at(n) > lateAt), ["<DealMoves", "<Picks ", "<JourneyPanel"].map((n) => [n, at(n), lateAt]));
+  check("Home: the Late card is drawn first, above every other card", lateAt > 0 && ["<DealMoves", "<JourneyPanel"].every((n) => at(n) > lateAt), ["<DealMoves", "<JourneyPanel"].map((n) => [n, at(n), lateAt]));
   check("Home: with nothing due and nothing late, Follow up is not drawn (no \"Nothing is due today.\" card)", !/Nothing is due today/.test(H + src("app/post/ui3/HomeLoop.tsx")) && /nums\[1\] \? <Follow/.test(src("app/post/ui3/HomeLoop.tsx")));
   check("Home: a late deal is never dropped for another card (no company filter on late)", !/dealCos\.has\(r\.company\)/.test(H) && /useDealMoves\(pipe\)\.filter\(\(d\) => !lateIds\.has\(d\.id\)\)/.test(H));
   check('Home: no "today\'s moves done" anywhere', !/today(?:&apos;|')s moves done|prospecting moves are done/.test(HM + H + src("app/post/ui3/HomeLoop.tsx") + src("lib/dayTypes.ts")));

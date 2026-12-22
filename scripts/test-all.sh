@@ -112,7 +112,7 @@ serve() {
   mkdir -p "$TMP/data-$name"
   # SERVE_STATE=<file>: the server starts on that state (its intel.json) instead of an empty one.
   if [ -n "${SERVE_STATE:-}" ]; then cp "$SERVE_STATE" "$TMP/data-$name/intel.json"; fi
-  env ${seed_env[@]+"${seed_env[@]}"} RN_DATA_DIR="$TMP/data-$name" RN_STARTER_CREDITS=25 RN_ADMIN_EMAILS=admin-qa@example.com RN_SCAN_TEST=1 RN_CRON_SECRET=qa-cron RN_LOGO_LOOKUP=off RN_FREE_COMPANY="${FREE_COMPANY:-off}" \
+  env ${seed_env[@]+"${seed_env[@]}"} RN_STRICT_PASSES=log RN_DATA_DIR="$TMP/data-$name" RN_STARTER_CREDITS=25 RN_ADMIN_EMAILS=admin-qa@example.com RN_SCAN_TEST=1 RN_CRON_SECRET=qa-cron RN_LOGO_LOOKUP=off RN_FREE_COMPANY="${FREE_COMPANY:-off}" \
     RN_SUPPORT_EMAIL="$SUPPORT_EMAIL" RN_INTRO_EMAIL="$INTRO_EMAIL" \
     node node_modules/next/dist/bin/next start -p "$PORT" > "$TMP/$name.server.log" 2>&1 &
   local pid=$!
@@ -123,6 +123,13 @@ serve() {
   KIND=serve run "$name" env ${check_env[@]+"${check_env[@]}"} BASE="http://localhost:$PORT" STARTER=25 SUPPORT_EMAIL="$SUPPORT_EMAIL" INTRO_EMAIL="$INTRO_EMAIL" FREE_COMPANY="${FREE_COMPANY:-off}" "$@"
   kill "$pid" 2> /dev/null
   wait "$pid" 2> /dev/null
+  # No whole Crystal Ball pass worked out at once on the server's thread (RN_STRICT_PASSES=log, lib/radar/signals.ts
+  # coldPass): every reader warms first or answers from what it has. One said in the server's log fails the suite.
+  if grep -q '^COLD PASS ' "$TMP/$name.server.log" 2> /dev/null; then
+    fails=$((fails + 1))
+    printf 'FAILED  %-12s %s\n' "$name-cold" "a pass worked out at once on the server: $(grep -c '^COLD PASS ' "$TMP/$name.server.log")x $(grep '^COLD PASS ' "$TMP/$name.server.log" | sort | uniq -c | tr -s ' ' | tr '\n' ';' | cut -c1-200)"
+    printf '%s\t%s\t%s\t%s\t%s\n' "$name-cold" serve failed 0 "cold pass on the server" >> "$TMP/results.tsv"
+  fi
   rm -rf "$TMP/data-$name"
 }
 
@@ -466,6 +473,9 @@ run warm npx tsx scripts/test-warm.mts
 run warmopen npx tsx scripts/test-warmopen.mts
 # The outside audit's warm path and slow start (scripts/test-warmfix.mts): the route in words (who, how you know them, who decides, one action) before the drawing and while it is slow or failed, Home's ready claim from the same row, reads that never hang, the Crystal Ball passes worked out once a load, and the startup times under the measured level (scripts/bench-startup.mts, a made-up seed of real size). In process.
 run warmfix npx tsx scripts/test-warmfix.mts
+# What a kept pass can hold (scripts/test-pack.mts, lib/radar/pack.ts): every field of every type in it, generated from the types themselves,
+# written and read back exactly; a field added later of a type the packer can't hold fails here; what can't be held is said by field names, never a value.
+run pack npx tsx scripts/test-pack.mts
 # The whole-table passes kept across a restart (scripts/test-kept-passes.mts, lib/radar/passFile.ts): used only for the very same records,
 # seed, switches and code, with the same answer as worked out; a damaged file or another key's is no file; a deleted connections file takes it along.
 run kept-passes npx tsx scripts/test-kept-passes.mts
@@ -587,6 +597,8 @@ run connections npx tsx scripts/test-connections.mts
 run robust env ROBUST_PORT="$PORT" npx tsx scripts/test-robust.mts
 # The heap crash under a burst (scripts/test-load-burst.mts): the browser guard (3 retries with backoff, one read in flight per address, a 30 s timeout, held while failing or hidden), logo lookups against a hanging site (short timeout, misses kept, few sockets), then a server capped at 640 MB on a made-up seed: cold reads under 3 s, Home's first byte under 1 s and its download under 1.5 MB, 30 at once of each ways-in read while another member writes (worked out once, under 3 s), table, workflows, activity and logo bursts, memory under 900 MB and no crash.
 run burst env BURST_PORT="$PORT" npx tsx scripts/test-load-burst.mts
+# Home's day and company records hold no more the more members open them (scripts/test-day-memory.mts): what is kept for each member is facts alone, never their context or an old state. In process, made-up world.
+run day-memory npx tsx scripts/test-day-memory.mts
 # Batched state writes (lib/stateWrite.ts): partial and failed writev, a changed piece re-encoded, a UTF-8 split boundary, and a durable save read back by a new process. In process, made-up world.
 run statewrite npx tsx scripts/test-state-write.mts
 # Warm paths hold no more the longer the server runs (scripts/test-warm-memory.mts, lib/nearMemo.ts): 100 saves with the same 20 members reading, the old states still held a handful and the heap level. In process, made-up world.
@@ -596,6 +608,10 @@ run crystalcarry npx tsx scripts/test-crystal-carry.mts
 run crystalcarryprod npx tsx scripts/test-crystal-carry-prod.mts
 # No whole-table pass worked out at once on a served state (scripts/test-cold-passes.mts, RN_STRICT_PASSES=1): every Crystal Ball reader warms first; a minute's passes survive the next minute's; one pass however many callers. In process, made-up world.
 run coldpasses npx tsx scripts/test-cold-passes.mts
+# On a cold start no scheduled job and no synchronous reader of a member's Crystal Ball works a whole pass out at once (scripts/test-cold-jobs.mts, RN_STRICT_PASSES=1): an unwarmed read refused, every job of POST /api/table/jobs on a state never warmed (grow's mutual sweep read Crystal Ball through contacts and Google's companies), then contactsReady and the synchronous readers after it. In process, made-up world.
+run coldjobs npx tsx scripts/test-cold-jobs.mts
+# Every reader of a member's Crystal Ball warms first (scripts/test-cold-readers.mts, RN_STRICT_PASSES=1): Home, the table, Crystal Ball, Companies' records, Warm paths, a company's ways in, Fractionals, peers, pipeline, Home's counts, first win, hiring now, Your network, the connector, Act now, the jobs and one by one grow's mutual sweep, the people a member knows, a pod's share view, the first-pod email, the weekly email and the Crystal Ball run (its emails and Slack), each on a state whose passes are not ready with no last answer on hand; a cold start with real companies never reads an empty ball. In process, made-up world.
+run coldreaders npx tsx scripts/test-cold-readers.mts
 # Crystal Ball's shared passes from before while the newest state's are worked out (scripts/test-stale-passes.mts): under commits nobody waits on a pass; once commits stop every reader equals a fresh answer; a closure, a firm in review, a name taken down, an opt-out, a privacy setting, a company removed or merged never served from before; a member's own acts from the current state on the next read. In process, made-up world.
 run stalepasses npx tsx scripts/test-stale-passes.mts
 # No stretch of the thread over 200 ms in Crystal Ball's passes in steps on a world shaped like production's table (scripts/test-stretch.mts, scripts/bench-stretch.mts), under the Dockerfile's heap cap; the slow log names a long stretch by pass and step and counts the collector. In process, made-up world.

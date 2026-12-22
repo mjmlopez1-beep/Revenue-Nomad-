@@ -81,7 +81,7 @@ const cHtml = renderToStaticMarkup(h(RL.RnCreate, { extra: { label: "Not now", g
 check("prompt: a new tab, so they keep their place, and one way to put it away", /<a [^>]*href="https:\/\/www\.revenuenomad\.com\/signup"[^>]*>Create my profile<\/a>/.test(cHtml) && /target="_blank"/.test(cHtml) && /rel="noopener"/.test(cHtml) && />Not now</.test(cHtml), cHtml);
 check("prompt: on Home only under the daily loop, only once they have a target", /me\.rnOne\?\.none && !rnOff && \(hasTarget\(c\.start\.journey\) \|\| !!pipe\?\.entries\.length\)/.test(src("app/post/ui3/Home.tsx").split("function LoopHome()")[1]) && !/rnOne\?\.none/.test(src("app/post/ui3/Home.tsx").split("function LoopHome()")[0]));
 const { homePlan } = await import("../app/post/ui3/homePlan.ts");
-check("Home: Show me companies lands on the picks, though Slack is still the path's next step", homePlan({ next: "slack", picks: 3, fast: true }).picksOn && !homePlan({ next: "slack", picks: 3 }).picksOn);
+check("Home: Show me companies lands on the picks, though Slack is still the path's next step", !homePlan({ next: "slack", picks: 3, fast: true }).early && homePlan({ next: "slack", picks: 3 }).early && /target, fast: !!me\.rnOne\?\.fast \}/.test(readFileSync("app/post/ui3/Home.tsx", "utf8")));
 const { RnBadge } = await import("../app/post/rnlink/RnBadge.tsx");
 const seal = (badge: string | null, score: number | null, px = 72) => renderToStaticMarkup(h(RnBadge, { badge, score, px, words: true }));
 check("badge: level and score together, never one without the other, never a level worked out", seal("Elite", null) === "" && seal(null, 85) === "" && seal("Made Up", 85) === "" && seal("Elite", 0) === "" && A.badgeOf("Trusted", 85)?.level === "Trusted");

@@ -33,7 +33,7 @@ import { rnOneOn } from "./rnlink/client";
 import { cardBadgeOf } from "./rnlink/model";
 import { initials } from "./initials";
 import { picFor } from "./pictureCore";
-import { fractionalInternals as F, isAdmin, loadSeed, normName, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
+import { carriedAcross, committedVersion, fractionalInternals as F, isAdmin, loadSeed, normName, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { ownTitle as profileTitle } from "./memberName";
 import { clientsFromIcp, clientsFromSeats, clientsLine, fitsIcp, levelOf, levelRank, shortName, type ClientCo, type Clients, type Level } from "./fractionalsCore";
 import { PEERS_FREE, functionOf } from "./tableFields";
@@ -66,6 +66,16 @@ interface Base {
 }
 
 const bases = new WeakMap<object, Base[]>();
+/**
+ * Parts of the state the directory's base never reads: what a visit and a tap write. A commit that touched only these keeps
+ * the base (7 MB at 6,000 companies) instead of making one more for the new state. Of `seen` and `ips` it asks only whether a member
+ * ever came. scripts/test-home-loop.mts reads what it reads and fails when one of these is.
+ */
+export const BASE_BLIND: ReadonlySet<string> = new Set([
+  "pipeline", "routes", "routeStats", "moves", "ledger", "follows", "signals", "inbox", "personDrafts", "companyNotes",
+  "visitDays", "firstOpen", "inviteJoins", "sentLinks", "signins", "jobRuns",
+]);
+let lastBase: { seed: Seed; g: object; ver: number; out: Base[] } | null = null;
 
 /** Going now as the record says it: Active, or an end of Ongoing (never a guess from a blank). */
 const knownNow = (s: State, e: Parameters<typeof T.live>[0]) => {
@@ -81,11 +91,16 @@ const isCurrent = (s: State, e: Parameters<typeof T.live>[0]) => {
   return !end || end === "Ongoing";
 };
 
-function baseOf(seed: Seed, s: State): Base[] {
+export function baseOf(seed: Seed, s: State): Base[] {
   const g = F.viewGraph(seed, s);
   const p = F.personIndex(g, s);
   const hit = bases.get(p);
   if (hit) return hit;
+  const ver = committedVersion(s);
+  if (lastBase && ver !== null && lastBase.seed === seed && lastBase.g === g && carriedAcross(lastBase.ver, s, BASE_BLIND, { came: true })) {
+    bases.set(p, lastBase.out);
+    return lastBase.out;
+  }
   const idx = T.memberIndex(seed, s);
   const joined = new Map(s.members.map((m) => [m.id, m.at]));
   const out: Base[] = [];
@@ -132,6 +147,7 @@ function baseOf(seed: Seed, s: State): Base[] {
   });
   // Kept for the committed state only: a draft changes in place.
   if (s === F.stateNow()) bases.set(p, out);
+  if (ver !== null && !(lastBase && lastBase.ver > ver)) lastBase = { seed, g, ver, out };
   return out;
 }
 

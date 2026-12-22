@@ -198,7 +198,7 @@ try {
     const HMs = rd("app/post/ui3/HomeMoves.tsx");
     const FUS = rd("app/post/FollowUpSheet.tsx");
     check("2. Home's button opens the drafted follow-up (FollowUpSheet), which sends only on the member's own tap", /<FollowUpSheet/.test(HMs) && /if \(d\.act === "followup"\) return setOpen\(d\);/.test(HMs) && /approve\.go\(/.test(FUS) && /onClick=\{approveIt\}|approveIt\(\)/.test(FUS));
-    check("2. Home shows them above the picks on the first screens, and in the loop a deal is one row, late first", rd("app/post/ui3/Home.tsx").indexOf("<DealMoves") < rd("app/post/ui3/Home.tsx").indexOf("<Picks ") && /dealMoves\(pipe\.entries, nowMs, Infinity\)/.test(rd("lib/dayList.ts")));
+    check("2. Home shows them above the path on the first screens, and in the loop a deal is one row, late first", rd("app/post/ui3/Home.tsx").indexOf("<DealMoves") < rd("app/post/ui3/Home.tsx").indexOf("<JourneyPanel") && /dealMoves\(pipe\.entries, nowMs, Infinity\)/.test(rd("lib/dayList.ts")));
   }
 
   /* ---------- 3. Free's banner ---------- */

@@ -85,43 +85,37 @@ check("coming back from Slack reopens set-up on step 4 (interrupt and resume)", 
 /* ---------- one lime, one network ask ---------- */
 console.log("\nOne lime on Home at every step, one network ask");
 const nexts: (JourneyKey | null)[] = [...JOURNEY_ORDER, null];
+// Changed (owner's mockup H, Dec 22, 2026): past set-up and Slack, a day with a company to target is the loop's ("3 companies to
+// target today", Add to targets), in place of the Save and Follow cards that held the network ask. One of two leads, never both.
 const bad: unknown[] = [];
-const badAsk: unknown[] = [];
 for (const next of nexts)
-  for (const picks of [0, 1, 3])
+  for (const picks of [null, 0, 1, 3])
     for (const afterTrial of [false, true]) {
       const p = homePlan({ next, picks, afterTrial });
-      const limes = (p.lime === "pick-net" ? 1 : 0) + (p.lime === "path" && p.pathMode === "step" ? 1 : 0);
-      const want = next && !afterTrial ? 1 : 0;
-      if (limes !== want || (p.netOnPick && p.pathMode !== "list")) bad.push({ next, picks, afterTrial, p });
-      // The network ask: on a pick (netOnPick), or the path card's step button (step mode, network next). Never both.
-      const asks = (p.netOnPick ? 1 : 0) + (next === "network" && p.pathMode === "step" && !afterTrial ? 1 : 0);
-      if (next === "network" && !afterTrial ? asks !== 1 : p.netOnPick) badAsk.push({ next, picks, afterTrial, asks });
+      const setup = !!next && (JOURNEY_ORDER.indexOf(next) <= JOURNEY_ORDER.indexOf("slack"));
+      const beforePipe = !!next && JOURNEY_ORDER.indexOf(next) < JOURNEY_ORDER.indexOf("pipeline");
+      if (p.early !== (!afterTrial && (setup || (beforePipe && picks === 0)))) bad.push({ next, picks, afterTrial, p });
     }
-check("exactly one lime at every step, every number of picks, and none once every step is done", bad.length === 0, bad.slice(0, 3));
-check("the network ask shows exactly once while it is next, and never otherwise", badAsk.length === 0, badAsk.slice(0, 3));
-const pNet = homePlan({ next: "network", picks: 3 });
-check("with picks, the network ask sits on a pick and the path card turns into a plain list", pNet.netOnPick && pNet.pathMode === "list" && pNet.lime === "pick-net");
-check("no picks during set-up or before step 4 is behind the member", !homePlan({ next: "start", picks: 3 }).picksOn && !homePlan({ next: "slack", picks: 3 }).picksOn);
-// Changed (the daily loop, owner Dec 21, 2026): the loop takes the page from the pipeline step on (it took the four numbers' place).
-check("the daily loop leads from the pipeline step on, never before", homePlan({ next: "explore", picks: 3 }).early && !homePlan({ next: "pipeline", picks: 3 }).early && !homePlan({ next: null, picks: 0 }).early && /<HomeLoop since=/.test(src("app/post/ui3/Home.tsx")));
+check("the path leads through set-up and Slack, and on a day with nothing to target; a company to target turns Home to the loop", bad.length === 0, bad.slice(0, 3));
+check("until the day is read, a step past Slack shows the loop's bones, never the path and then the loop", !homePlan({ next: "network", picks: null }).early);
+check("one tap in: Slack doesn't hold the day back", homePlan({ next: "slack", picks: 3 }).early && !homePlan({ next: "slack", picks: 3, fast: true }).early && homePlan({ next: "start", picks: 3, fast: true }).early);
+check("the daily loop leads from the pipeline step on, whatever the day has", !homePlan({ next: "pipeline", picks: 0 }).early && !homePlan({ next: null, picks: 0 }).early && /<HomeLoop since=/.test(src("app/post/ui3/Home.tsx")));
 check(
   "while early, Your map and the loop's parts wait behind one list",
-  homePlan({ next: "network", picks: 3 }).shut.map((x) => x.what).join(",") === "Your map,Who to target today,Your targets,Your pipeline",
+  homePlan({ next: "network", picks: 0 }).shut.map((x) => x.what).join(",") === "Your map,Who to target today,Your targets,Your pipeline",
 );
-const picksSrc = src("app/post/ui3/Picks.tsx");
-check("the picks hold one lime, Connect your network, and only on the ask", count(picksSrc, "m-btn-primary") === 1 && /askAt === p\.id/.test(picksSrc) && /Connect your network/.test(picksSrc));
-check("Your map opens on the first screen once the network step is done, and leaves the waiting list", !homePlan({ next: "network", picks: 3 }).mapOn && homePlan({ next: "invite", picks: 3 }).mapOn && homePlan({ next: "invite", picks: 3 }).shut.map((x) => x.what).join(",") === "Who to target today,Your targets,Your pipeline");
+check("Your map opens on the first screen once the network step is done, and leaves the waiting list", !homePlan({ next: "network", picks: 0 }).mapOn && homePlan({ next: "invite", picks: 0 }).mapOn && homePlan({ next: "invite", picks: 0 }).shut.map((x) => x.what).join(",") === "Who to target today,Your targets,Your pipeline");
 const jr = src("app/post/ui3/Journey.tsx");
-check("the path card's next step is lime only in step mode, and list mode holds no buttons", /now && lime \? "m-btn-primary"/.test(jr) && /!lime && !s\.done/.test(jr));
+check("the path card holds one lime, its next step's, and no button on a later one", /now \? "m-btn-primary"/.test(jr) && count(jr, "m-btn-primary") === 1 && /\{quiet \? null/.test(jr));
 const home = src("app/post/ui3/Home.tsx");
 const early = home.slice(home.indexOf("function EarlyHome"), home.indexOf("function LoopHome"));
 check(
-  "Home's first screen draws the picks, the path in the plan's mode, Your map only once the network step is done, the waiting list, and none of the old cards",
-  /<Picks /.test(early) && /mode=\{plan\.pathMode\}/.test(early) && /data-home-shut/.test(early) && /\{plan\.mapOn \? <GrowTile \/> : null\}/.test(early) && !/<FirstMove|<HomeLoop|<TrialStarted|<FreeToday|<Day1Warm/.test(early),
+  "Home's first screen draws the path, Your map only once the network step is done, the waiting list, and none of the old cards",
+  /<JourneyPanel /.test(early) && !/<Picks /.test(early) && /data-home-shut/.test(early) && /\{plan\.mapOn \? <GrowTile \/> : null\}/.test(early) && !/<FirstMove|<HomeLoop|<TrialStarted|<FreeToday|<Day1Warm/.test(early),
 );
 check("the path and the cards under the loop never hold its lime", /\.lt-summary \.dl-under :is\(\.m-btn-primary, \.btn-pine, \.btn-volt\)/.test(src("app/post/ui3/homeLoop.css")));
-check("the picks come from Today's moves in the server's order, never one to skip, never padded", /return open\s*\.filter/.test(home) && /scored\.filter\(\(x\) => !x\.opp\.skip\)/.test(src("app/post/ui3/marketData.ts")) && !/oppRank/.test(src("app/post/ui3/marketData.ts")) && /\.slice\(0, freePlan \? 1 : 3\)/.test(home));
+// The page's own ranking went with its cards: the day comes from the server's one list (lib/dayList.ts), Today's moves in their order.
+check("the picks come from Today's moves in the server's order, never one to skip, never padded", !/oppRank|\.sort\(/.test(home) && /mv\.picks\.flatMap/.test(src("lib/dayList.ts")) && /scored\.filter\(\(x\) => !x\.opp\.skip\)/.test(src("app/post/ui3/marketData.ts")) && !/oppRank/.test(src("app/post/ui3/marketData.ts")));
 
 /* ---------- the four numbers ---------- */
 console.log("\nThe four numbers nest");
@@ -176,7 +170,7 @@ check("the old set-up screens, Finish setting up and the First win card are dele
 check("Onboarding draws the one set-up (AutoSetup) and nothing else", /<AutoSetup \{\.\.\.p\} \/>/.test(src("app/onboard/Onboarding.tsx")) && !/Classic|SetupKnow|SetupSeats/.test(src("app/onboard/Onboarding.tsx")));
 check("Home has no Finish setting up or First win card", !/FinishSetup|FirstWinCard/.test(home));
 check("the old Getting started list is gone: the rail card points at the one path", !/GettingStartedList/.test(src("app/post/shell/GettingStarted.tsx")));
-const appFiles = ["app/post/ui3/Home.tsx", "app/post/ui3/Journey.tsx", "app/onboard/AutoSetup.tsx", "app/onboard/AskApp.tsx", "app/onboard/SlackStep.tsx", "app/post/ui3/Picks.tsx", "app/post/ui3/Market.tsx"];
+const appFiles = ["app/post/ui3/Home.tsx", "app/post/ui3/Journey.tsx", "app/onboard/AutoSetup.tsx", "app/onboard/AskApp.tsx", "app/onboard/SlackStep.tsx", "app/post/ui3/Market.tsx"];
 check("no member-facing Finish setting up", !appFiles.some((x) => /"Finish setting up"|>Finish setting up</.test(src(x))));
 check("no em dashes in the new screens", !appFiles.some((x) => src(x).includes("—")), appFiles.filter((x) => src(x).includes("—")));
 
