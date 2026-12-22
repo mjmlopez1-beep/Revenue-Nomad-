@@ -50,7 +50,7 @@ const NET = { offline: false, downloadThroughput: (20 * 1024 * 1024) / 8, upload
 
 /** Each page, its sidebar item, and the words that are on screen only once its own content is (never in a loader). */
 export const PAGES: { name: string; url: string; nav: string; ready: string }[] = [
-  { name: "Home", url: "/", nav: "today", ready: "Your path to your next client|Your map|hiring for" },
+  { name: "Home", url: "/", nav: "today", ready: "Your path to your next client|Your map|hiring for|to target today|No new companies today" },
   { name: "Crystal Ball", url: "/?p=radar", nav: "radar", ready: "compan(y|ies) showing early signals" },
   { name: "Companies", url: "/?p=table", nav: "companies", ready: "hiring for your expertise or fits? well|No opportunities yet|you could talk to" },
   { name: "Warm Paths", url: "/?p=warm", nav: "warm", ready: "ha(ve|s) a warm path|warm paths? wait|No warm paths" },
@@ -236,7 +236,7 @@ async function main() {
         await w.settle(2000, 90_000);
         const quiet = await page.waitForFunction((sel) => !document.querySelector(sel), LOADERS, { timeout: 5000 }).then(() => true, () => false);
         const reqs = w.done();
-        const full = reqs.filter((r) => r.url === "/api/table?compact=1");
+        const full = reqs.filter((r) => r.url === "/api/table?compact=2");
         const row = {
           page: p.name,
           run,
@@ -268,7 +268,7 @@ async function main() {
       const usable = await whenReady(page, p.ready, 60_000).then(() => w.t(), () => -1);
       await w.settle(1500, 60_000);
       const reqs = w.done();
-      const full = reqs.filter((r) => r.url === "/api/table?compact=1");
+      const full = reqs.filter((r) => r.url === "/api/table?compact=2");
       const row = { to: p.name, usableMs: usable, apiRequests: reqs.length, wireKB: Math.round(reqs.reduce((a, r) => a + r.wire, 0) / 1024), fullView: { n: full.length, n304: full.filter((r) => r.status === 304).length }, byUrl: summarize(reqs) };
       (out.walks as unknown[]).push(row);
       console.log(`walk  to ${p.name.padEnd(17)} usable ${String(usable).padStart(6)} ms  api ${String(row.apiRequests).padStart(3)}  wire ${String(row.wireKB).padStart(5)} KB  full view x${full.length} (${row.fullView.n304} as 304)  ${Object.keys(row.byUrl).map((u) => u.replace("/api/", "")).join(" ").slice(0, 200)}`);
@@ -277,7 +277,7 @@ async function main() {
     w.reset();
     await page.reload({ waitUntil: "load" });
     await w.settle(2000, 90_000);
-    const full = w.done().filter((r) => r.url === "/api/table?compact=1");
+    const full = w.done().filter((r) => r.url === "/api/table?compact=2");
     out.reload = { fullView: full.map((r) => ({ status: r.status, wireKB: Math.round(r.wire / 1024) })) };
     console.log(`reload           full view: ${full.map((r) => `${r.status} ${Math.round(r.wire / 1024)} KB`).join(", ") || "not asked"}`);
   } finally {

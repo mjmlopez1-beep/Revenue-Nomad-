@@ -455,6 +455,9 @@ run warm npx tsx scripts/test-warm.mts
 run warmopen npx tsx scripts/test-warmopen.mts
 # The outside audit's warm path and slow start (scripts/test-warmfix.mts): the route in words (who, how you know them, who decides, one action) before the drawing and while it is slow or failed, Home's ready claim from the same row, reads that never hang, the Crystal Ball passes worked out once a load, and the startup times under the measured level (scripts/bench-startup.mts, a made-up seed of real size). In process.
 run warmfix npx tsx scripts/test-warmfix.mts
+# The whole-table passes kept across a restart (scripts/test-kept-passes.mts, lib/radar/passFile.ts): used only for the very same records,
+# seed, switches and code, with the same answer as worked out; a damaged file or another key's is no file; a deleted connections file takes it along.
+run kept-passes npx tsx scripts/test-kept-passes.mts
 # Numbers and names that agree across screens (branch consist): a person shown with one company, never another company's title beside the one they decide at (lib/paths find, words, ways, intro). Pure, a made-up world.
 run consist npx tsx scripts/test-consist.mts
 # Suggested additions from your connections (lib/paths/suggest.ts, RN_SUGGEST, off by default): only ticked rows added, name, title and relationship only, Google never feeds it, California and non-US never suggested, credits and the cap, Remove my name. In process.
@@ -574,6 +577,8 @@ run crystalcarry npx tsx scripts/test-crystal-carry.mts
 run crystalcarryprod npx tsx scripts/test-crystal-carry-prod.mts
 # No whole-table pass worked out at once on a served state (scripts/test-cold-passes.mts, RN_STRICT_PASSES=1): every Crystal Ball reader warms first; a minute's passes survive the next minute's; one pass however many callers. In process, made-up world.
 run coldpasses npx tsx scripts/test-cold-passes.mts
+# Crystal Ball's shared passes from before while the newest state's are worked out (scripts/test-stale-passes.mts): under commits nobody waits on a pass; once commits stop every reader equals a fresh answer; a closure, a firm in review, a name taken down, an opt-out, a privacy setting, a company removed or merged never served from before; a member's own acts from the current state on the next read. In process, made-up world.
+run stalepasses npx tsx scripts/test-stale-passes.mts
 # No stretch of the thread over 200 ms in Crystal Ball's passes in steps on a world shaped like production's table (scripts/test-stretch.mts, scripts/bench-stretch.mts), under the Dockerfile's heap cap; the slow log names a long stretch by pass and step and counts the collector. In process, made-up world.
 run stretch npx tsx scripts/test-stretch.mts
 # One table build per member at a time, latest wins (scripts/test-latest-wins.mts, lib/viewQueue.ts shared): ten asks on one state build once, asks across five writes during a build build twice (never side by side), each caller gets its state or newer, other keys run side by side, a failure blocks nothing. In process.
@@ -840,6 +845,11 @@ run db-mirror env MIRROR_PORT="$PORT" npx tsx scripts/test-db-mirror.mts
 # as a fractional firm (a member's Add, the worker's About save) leaving in that commit, credits earned kept, and the next start
 # matching with nothing removed on load; Postgres ahead of the file named in the start-up resync by collection and count.
 run db-restart env RESTART_PORT="$PORT" npx tsx scripts/test-db-restart.mts
+# The read models (scripts/test-read-models.mts, lib/views/README.md): members' Crystal Ball answers worked out by the worker and kept in
+# Postgres. Over 90 rounds of random changes a fresh answer is the live one byte for byte; a plan ending, an account closed, a company
+# taken out or renamed and a file deleted take effect on the very next answer, and Free never gets a locked company's name; a member's
+# own change shows at once; a restart, a restored backup, builds out of order, two workers, Postgres and the worker away; shadow; HTTP.
+run read-models env VIEWS_PORT="$PORT" npx tsx scripts/test-read-models.mts
 # Nothing goes out twice (scripts/test-send-once.mts, lib/send, lib/table.ts sendDigests): the process killed while Gmail or the mailer has the
 # request, then a new one on the same folder: a member's note becomes "Did your note to Dana go out?", the weekly email goes to the rest only.
 run send-once npx tsx scripts/test-send-once.mts

@@ -23,6 +23,10 @@ import { oddsFor } from "./odds";
 import { companyFacts } from "../radar/signals";
 import { icpIsEmpty, inIcp, warmthMultiplier } from "../radar/match";
 import { crystalCompanyIds, warmCrystal } from "../radar";
+import { passesFresh, passToken } from "../radar/signals";
+const tokenIds = new WeakMap<object, number>();
+let tokenNext = 0;
+const tokenId = (t: object) => tokenIds.get(t) ?? (tokenIds.set(t, ++tokenNext), tokenNext);
 import * as P from "../pipeline";
 import { forgetSource as forgetRouteSource } from "../paths/plan";
 import {
@@ -46,8 +50,8 @@ async function who(token: string | null): Promise<{ seed: Seed; s: State; m: Mem
   if (!token) return null;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const m = memberByToken(seed, token, s);
-  // The member's network companies read their Crystal Ball: its whole-table passes are worked out in steps first.
-  if (m) await warmCrystal(seed, s, m, Date.now()).catch(() => undefined);
+  // No Crystal Ball here: a connect, a count or a status never waits for its passes. The network's list warms at the
+  // moment it reads them (networkView).
   return m ? { seed, s, m } : null;
 }
 
@@ -665,7 +669,11 @@ export function companiesOf(seed: Seed, s: State, n: MemberNetwork | undefined, 
   if (!m) return (hit.anon ??= timed("google.companies", () => companiesOfNow(seed, s, n, nowMs)));
   const b = crystalBucket(m.id, nowMs);
   let kept = hit.mine.get(m);
-  if (!kept || kept.b !== b) hit.mine.set(m, (kept = { b, list: timed("google.companies", () => companiesOfNow(seed, s, n, nowMs, m)) }));
+  if (!kept || kept.b !== b) {
+    const list = timed("google.companies", () => companiesOfNow(seed, s, n, nowMs, m));
+    if (!passesFresh(s)) return list;
+    hit.mine.set(m, (kept = { b, list }));
+  }
   return kept.list;
 }
 type CompaniesList = (NetCompanyView & { internal: string })[];
@@ -798,7 +806,8 @@ const ballMemo = new WeakMap<State, Map<string, Set<string>>>();
 function crystalIdsOf(seed: Seed, s: State, m: Member, nowMs: number): Set<string> {
   let per = ballMemo.get(s);
   if (!per) ballMemo.set(s, (per = new Map()));
-  const k = `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}`;
+  // With the passes it read (lib/radar/signals.ts passToken): from passes from before, kept only until the state's own are in.
+  const k = `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}:${tokenId(passToken(s))}`;
   let hit = per.get(k);
   if (!hit) {
     try {

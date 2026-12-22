@@ -440,7 +440,7 @@ for (const [who, label, mode] of [
  * ===================================================================================== */
 step = "admin";
 console.log("\n2. Admin reads and actions (SEC-4)");
-const ADMIN_GETS = ["/api/table?export=1", "/api/table?errors=1", "/api/table/jobs", "/api/table/jobs?finds=websites", "/api/table/jobs?finds=ownsites", "/api/account?closed=1", "/api/admin/test-members", "/api/admin/accuracy", "/api/admin/close-account", "/api/admin/close-account?q=ana", "/api/admin/members", "/api/admin/portal", "/api/admin/portal?member=m_peer", "/api/admin/db-mirror"];
+const ADMIN_GETS = ["/api/table?export=1", "/api/table?errors=1", "/api/table/jobs", "/api/table/jobs?finds=websites", "/api/table/jobs?finds=ownsites", "/api/account?closed=1", "/api/admin/test-members", "/api/admin/accuracy", "/api/admin/close-account", "/api/admin/close-account?q=ana", "/api/admin/members", "/api/admin/portal", "/api/admin/portal?member=m_peer", "/api/admin/db-mirror", "/api/admin/views"];
 const ADMIN_POSTS: [string, unknown][] = [
   ["/api/table/jobs", { op: "run", job: "funding" }],
   ["/api/table/jobs", { op: "cadence", job: "scan", every: "daily", hourUtc: 5 }],

@@ -439,6 +439,124 @@ async function main() {
     check("the full view written in slices is the text JSON.stringify gives", (await C.stringifySliced(full, 0.0001)) === text && text.length > 1000);
   }
 
+  {
+    // GET ?compact=2: the gzip put together from shared blocks is ?compact=1's bytes for every kind of member, and shares no block between different records.
+    const { gunzipSync } = await import("node:zlib");
+    const { packedViewGzip, blockStats } = await import("../lib/viewGzip.ts");
+    const { packedViewBytes: whole } = await import("../lib/viewBytes.ts");
+    const { unpackView } = await import("../lib/viewWire.ts");
+    let same = 0;
+    let read = 0;
+    let n = 0;
+    const tags = new Set<string>();
+    for (const token of Object.values(TOK).slice(0, 8)) {
+      const v = await t.buildView(token);
+      if (!v.me) continue;
+      n++;
+      const z = await packedViewGzip(v);
+      const b = await whole(v, () => {});
+      if (gunzipSync(z.body).equals(b.body)) same++;
+      tags.add(z.etag);
+      if ((await packedViewGzip(v)).etag !== z.etag) same = -100;
+      // As the page reads it, with the shared invite code swapped for the member's own.
+      const c = await t.buildView(token, { sharedCodes: true });
+      const got = unpackView(JSON.parse(gunzipSync((await packedViewGzip(c)).body).toString("utf8")));
+      const want = unpackView(JSON.parse(b.body.toString("utf8")));
+      if (JSON.stringify({ ...got, version: null }) === JSON.stringify({ ...want, version: null })) read++;
+    }
+    // A whole rebuild of the shared parts (every few minutes) keeps each record that reads the same, and with it its bytes and blocks.
+    const one = Object.values(TOK)[0];
+    const v0 = await t.buildView(one, { sharedCodes: true });
+    await packedViewGzip(v0);
+    const m0 = blockStats().made;
+    const b0 = t.sharedViewStats().builds + t.openViewStats().builds;
+    await t.rebuildParts();
+    const v1 = await t.buildView(one, { sharedCodes: true });
+    const kept = v1.companies.filter((c) => new Set(v0.companies).has(c)).length;
+    await packedViewGzip(v1);
+    check("the shared parts built whole again: records that read the same are the ones kept, and few blocks are made again", t.sharedViewStats().builds + t.openViewStats().builds > b0 && kept > 0 && blockStats().made - m0 <= 3, { kept, of: v1.companies.length, made: blockStats().made - m0 });
+    const st = blockStats();
+    {
+      // The same with zstd frames, where this Node has it: several frames, read as one.
+      const zl = (await import("node:zlib")) as unknown as { zstdDecompressSync?: (b: Uint8Array) => Buffer };
+      const { codecFor } = await import("../lib/viewGzip.ts");
+      if (zl.zstdDecompressSync) {
+        const z = (await packedViewGzip(v1, "zstd")).body;
+        const g = gunzipSync((await packedViewGzip(v1)).body);
+        // Node reads one frame at a time: each is read apart here (Chromium's reading of the whole is checked in the page suites).
+        const frames: Buffer[] = [];
+        const all = Buffer.from(z);
+        for (let i = 0; i < all.length; ) {
+          let n = all.indexOf(Buffer.from([0x28, 0xb5, 0x2f, 0xfd]), i + 4);
+          if (n < 0) n = all.length;
+          frames.push(zl.zstdDecompressSync(all.subarray(i, n)));
+          i = n;
+        }
+        check("as zstd frames: the same bytes when read, from several frames", Buffer.concat(frames).equals(g) && frames.length > 2, { frames: frames.length });
+        check(
+          "zstd for Chromium's browsers alone, gzip for every other",
+          codecFor("gzip, deflate, br, zstd", '"Chromium";v="140", "Google Chrome";v="140"') === "zstd" && codecFor("gzip, deflate, br, zstd", null) === "gzip" && codecFor("gzip, br, zstd;q=0", '"Chromium";v="140"') === "gzip" && codecFor("gzip, br", '"Chromium";v="99"') === "gzip" && codecFor("br", null) === null,
+        );
+      }
+    }
+    check(`the stitched gzip is the same bytes as the table written whole, for ${n} members`, n >= 4 && same === n, same);
+    check("and read by the page it is the same table, each invite link with the member's own code", read === n, read);
+    check("its tag tells members' tables apart, and blocks were found again", tags.size === n && st.reused > 0, { tags: tags.size, ...st });
+  }
+
+{
+  // A kept table that is still the same table (lib/table.ts tableHolds): served as it is after a commit that cannot change it.
+  type S = Record<string, unknown>;
+  const mutate = (f: (s: S) => void) => t.tableInternals.mutate(f as never);
+  const obj = (s: S, k: string) => ((s[k] as Record<string, unknown> | undefined) ?? {}) as Record<string, unknown>;
+  const [tokA, tokB] = Object.values(TOK);
+  const A = (await t.memberForToken(tokA))!.id;
+  const B = (await t.memberForToken(tokB))!.id;
+  const [co] = [...t.tableInternals.graph(await t.loadSeed(), await t.loadState()).companies.keys()];
+  const text = async () => JSON.stringify({ ...(await t.buildView(tokA)), version: null });
+  const at = new Date().toISOString();
+  // The pages kept by the same rule (lib/readShare.ts, the "page" line): Home, Today and Crystal Ball, at one moment.
+  const { todayView } = await import("../lib/today.ts");
+  const { crystalPage } = await import("../lib/movesView.ts");
+  const { forgetDayRows } = await import("../lib/radar/index.ts");
+  const pages = async () => {
+    forgetDayRows();
+    return JSON.stringify([await todayView(tokA), await crystalPage(tokA, null, "30d")], (k, v) => (k === "version" ? null : v));
+  };
+  const quiet: [string, (s: S) => void][] = [
+    ["somebody else's follow", (s) => void (s.follows = { ...obj(s, "follows"), [B]: [co] })],
+    ["somebody else's visit", (s) => void (s.visitDays = { ...obj(s, "visitDays"), [B]: { n: 9, last: at.slice(0, 10) } })],
+    ["somebody else's inbox", (s) => void (s.inbox = { ...obj(s, "inbox"), [B]: [] })],
+    ["a job's own notes", (s) => void (s.schedule = { ...obj(s, "schedule"), zz: at })],
+  ];
+  for (const [name, f] of quiet) {
+    await pages();
+    const was = await text();
+    const page = await pages();
+    const v = t.stateVersion();
+    await mutate(f);
+    check(`after ${name} a kept table holds, and it is the table built anew`, t.stateVersion() > v && t.tableHolds(A, v) && (await text()) === was);
+    check(`and so are Home, Today and Crystal Ball`, page.length > 200 && (await pages()) === page);
+  }
+  const loud: [string, (s: S) => void][] = [
+    ["the member's own follow", (s) => void (s.follows = { ...obj(s, "follows"), [A]: [co] })],
+    ["the member's own inbox", (s) => void (s.inbox = { ...obj(s, "inbox"), [A]: [] })],
+    ["a fact", (s) => void (s.values = { ...obj(s, "values"), [`${co}.industry`]: { value: "Fintech", by: B, at, status: "live" } })],
+    ["somebody else's plan", (s) => void (s.billing = { ...obj(s, "billing"), zz: at })],
+    ["an account closed", (s) => void (s.closures = { ...obj(s, "closures"), [B]: { at } })],
+    ["a part nobody named", (s) => void (s.zzFresh = { at })],
+    ["workflows (not kept by member)", (s) => void (s.workflows = { ...obj(s, "workflows"), zz: at })],
+  ];
+  for (const [name, f] of loud) {
+    const v = t.stateVersion();
+    await mutate(f);
+    check(`after ${name} it does not`, t.stateVersion() > v && !t.tableHolds(A, v));
+  }
+  await mutate((s) => {
+    s.closures = Object.fromEntries(Object.entries(obj(s, "closures")).filter(([k]) => k !== B));
+  });
+}
+
   // Each member's own companies, read from the passes done once for the state, are the ones found member by member.
   const oc = await t.ownCheck();
   check("every member's own companies are the same read from the state's one pass as found for them alone", oc.members >= 6 && oc.differ.length === 0 && oc.builds > 0, oc);
@@ -447,6 +565,15 @@ async function main() {
   // reads these of them, each only by the viewer's own id (Nobody has nothing there). A new name here means a new
   // read of a passed-over part: look at it before adding it to the list. "grow": Day 1 counts the member's own invites (lib/day1.ts listInvites, 2026-12-19). "integrations": step 4 reads the member's own Slack (lib/table.ts startedOf, Dec 21, 2026).
   const byOwnId = new Set(["aiUsage", "benchRates", "billing", "clayFound", "integrations", "connector", "conversations", "documents", "evidence", "fixes", "follows", "grow", "held", "inviteJoins", "ledger", "moves", "network", "paths", "peers", "personDrafts", "pipeline", "proposals", "seatInvites", "unlocks", "voice"]);
+  {
+    const quiet = new Set(t.quietParts());
+    const { passes: ps, tables } = await t.quietReads();
+    const bad = ps.filter((k) => quiet.has(k) || k === "*");
+    check(`what a quiet write hands on reads none of the quiet parts (${ps.length} read)`, ps.length > 12 && !bad.length, bad);
+    check("the parts that make no one's kept answer old are all quiet ones", t.silentParts().length > 5 && t.silentParts().every((k) => quiet.has(k)), t.silentParts());
+    const own = tables.filter((k) => (quiet.has(k) && !byOwnId.has(k)) || k === "*");
+    check("and the shared tables read them by the viewer's own id alone", tables.length > 10 && !own.length, own);
+  }
   const reads = await t.nobodyReads();
   const blind = new Set(t.nobodyBlind());
   const odd = reads.filter((k) => blind.has(k) && !byOwnId.has(k));

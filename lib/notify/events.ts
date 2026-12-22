@@ -18,6 +18,7 @@ import { alertMatches, alertOf, bellOn, countryKey, slackOn, watches, type Alert
 import { followsHires, hiresLine, startWords } from "../hired";
 import { listCompanies, newHires, seatAddedTimes, type HireRow } from "../hireAlerts";
 import { baseOf, deliver, functionFor, postWatch, track } from "./index";
+import { shadowWatch, watchFromView } from "../views/web";
 import { detectSignalsSliced, fundingCompanies } from "../radar/signals";
 import { fundingSource } from "../radar/sources/funding";
 import { personKey } from "../paths/match";
@@ -517,7 +518,9 @@ async function watchPass(nowMs: number, origin?: string): Promise<{ looked: bool
     // The radar's own detection, read once: the alerts take a seat ended, a new leader and funding; workflows also a new open role and a recent hire.
     if (wantSignals) await breathe();
     // In steps (lib/radar/steps.ts): the pass gives the thread back as it goes (2026-12-21: it held it 5 to 7 seconds).
-    const found = wantSignals ? (await timed("watch.signals:all", () => detectSignalsSliced(seed, s, sinceMs, nowMs, funding))).filter((x) => !x.reopen && !x.standing) : [];
+    // With the read models on, the worker works it out (lib/views/web.ts watchFromView); no worker in time: here, as before.
+    const found = wantSignals ? ((await watchFromView(seed, s, sinceMs, nowMs, funding)) ?? (await timed("watch.signals:all", () => detectSignalsSliced(seed, s, sinceMs, nowMs, funding, { own: true })))).filter((x) => !x.reopen && !x.standing) : [];
+    if (wantSignals) shadowWatch(seed, s, sinceMs, nowMs, funding, found);
     await breathe();
     const signals = found.filter((x) => x.kind === "seat" || x.kind === "arrival" || x.kind === "funding");
     // Facts that changed, by company: what they were (never the value), and who wrote them.

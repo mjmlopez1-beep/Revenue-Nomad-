@@ -1162,6 +1162,8 @@ export interface View {
   /** The view is drawn in the new look (Me.ui2, lib/ui2.ts). Left out with the flag off. */
   ui2?: boolean;
   me: Me | null;
+  /** On the wire only (GET ?compact=2): the shared records' invite links carry the code `from`; the page reads it as the member's own, `to`. */
+  codes?: { from: string; to: string };
   /** Signed out: companies come back with every gated cell locked and people names hidden. */
   companies: CompanyRec[];
   /**

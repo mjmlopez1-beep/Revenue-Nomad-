@@ -22,7 +22,7 @@
  * alone. No person is ever named here, and nothing about a company list leaves Merlin.
  */
 import { isCommittedState, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
-import { companyFacts, detectSignals, detectSignalsSliced, fundingCompanies, type RawSignal } from "../radar/signals";
+import { companyFacts, detectSignals, detectSignalsSliced, fundingCompanies, passesFresh, type RawSignal } from "../radar/signals";
 import { matchWhy, profileOf } from "../radar/match";
 import { placeWords } from "../radar/present";
 import { fundingSource } from "../radar/sources/funding";
@@ -75,6 +75,11 @@ export function signalsIn(seed: Seed, s: State, nowMs: number): Promise<RawSigna
     })();
     if (m.size > 4) m.clear();
     m.set(k, hit);
+    // Read from a Crystal Ball pass from before (lib/radar/signals.ts passesFresh): answered, never kept for the state.
+    const mine = hit;
+    void hit.then(() => {
+      if (!passesFresh(s) && m!.get(k) === mine) m!.delete(k);
+    }, () => m!.delete(k));
   }
   return hit;
 }

@@ -4,7 +4,7 @@
  * on, and all its work runs later, off the request path (lib/db/mirror.ts). Nothing here can throw into the caller.
  */
 import { feedOn, mirrorOn } from "./env";
-import { numberState } from "./version";
+import { numberState, versionOf } from "./version";
 import { keysChanged, noteCommit, type ChangedKeys } from "../data/own";
 import type { Origin } from "./guard";
 import { readsOn } from "../data/mode";
@@ -22,7 +22,8 @@ export function mirrorKeys(run: Run): ChangedKeys {
 /** Number a committed state with the feed on, and remember what it changed with the reads on. */
 function number(state: object, was?: object, keys?: ChangedKeys): void {
   if (!feedOn()) return;
-  const v = numberState(state);
+  // Numbered already when the read models count the commit (lib/views/version.ts stampCommit): one number, both places.
+  const v = versionOf(state) ?? numberState(state);
   if (readsOn()) noteCommit(state as State, v, was as State | undefined, keys);
 }
 

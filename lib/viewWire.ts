@@ -310,16 +310,34 @@ export async function unpackViewInSlices(v: View): Promise<View> {
   if (!(v as View & { packed?: boolean }).packed) return v;
   await yieldToPage();
   const out: CompanyRec[] = new Array(v.companies.length);
-  await inSlices(v.companies, (c, k) => void (out[k] = unpackCompany(c)));
+  const mine = ownCodes(v);
+  await inSlices(v.companies, (c, k) => void (out[k] = mine(unpackCompany(c))));
+  delete v.codes;
   delete (v as View & { packed?: boolean }).packed;
   v.companies = out;
   return v;
 }
 
+/**
+ * View.codes (GET ?compact=2): the shared records' "Invite to connect" links carry one shared code, so their bytes are the
+ * same for every member. Here, in the member's own page, it becomes their own.
+ */
+function ownCodes(v: View): (c: CompanyRec) => CompanyRec {
+  const codes = v.codes;
+  if (!codes || codes.from === codes.to) return (c) => c;
+  const from = `?ref=${encodeURIComponent(codes.from)}`;
+  const to = `?ref=${encodeURIComponent(codes.to)}`;
+  return (c) => {
+    for (const e of c.engagements) if (e.invite) e.invite = { ...e.invite, path: e.invite.path.split(from).join(to) };
+    return c;
+  };
+}
 /** A packed view whole again, in place (it was just parsed). A full view comes back as it is. */
 export function unpackView(v: View): View {
   if (!(v as View & { packed?: boolean }).packed) return v;
   delete (v as View & { packed?: boolean }).packed;
-  v.companies = v.companies.map(unpackCompany);
+  const mine = ownCodes(v);
+  v.companies = v.companies.map((c) => mine(unpackCompany(c)));
+  delete v.codes;
   return v;
 }

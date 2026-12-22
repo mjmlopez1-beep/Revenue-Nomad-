@@ -23,7 +23,7 @@ const check = (name: string, ok: unknown, more?: unknown) => {
 };
 
 const W = makeWorld({ companies: 3000, history: true });
-Object.assign(process.env, W.env("http://127.0.0.1:1"), { RN_SLOW: "off", RN_PEOPLE_MOVES: "1", RN_STRICT_PASSES: "1" });
+Object.assign(process.env, W.env("http://127.0.0.1:1"), { RN_SLOW: "off", RN_PEOPLE_MOVES: "1", RN_STRICT_PASSES: "1", RN_PASS_REFRESH_GAP_MS: "0" });
 {
   const f = path.join(W.dataDir, "intel.json");
   const st = JSON.parse(readFileSync(f, "utf8"));
@@ -31,6 +31,20 @@ Object.assign(process.env, W.env("http://127.0.0.1:1"), { RN_SLOW: "off", RN_PEO
   const at = new Date(now - 86_400_000).toISOString();
   st.leaders = Object.fromEntries(W.companies.map((c, i) => [c.id, { team: true, teamAt: at, checkedAt: at, readAt: at, status: "found", ok: true, v: 4, functions: i % 3 ? {} : { [FNS[i % FNS.length]]: { kind: i % 2 ? "full-time" : "fractional", name: `Lead ${i}`, title: "VP" } } }]));
   st.leaderDepartures = W.companies.slice(0, 300).map((c, i) => ({ companyId: c.id, fn: FNS[i % FNS.length], at: new Date(now - (i % 40) * 86_400_000).toISOString(), seenAt: new Date(now - 45 * 86_400_000).toISOString() }));
+  // Seats whose end and status were written at different moments (which one dates the end depends on the window), and
+  // seats whose start puts an adjacent hire's window opening in the last weeks (a reopen, its window's own).
+  const { GAP_STARTS } = await import("../lib/radar/predict");
+  const ym = (monthsBack: number) => new Date(Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth() - monthsBack, 1)).toISOString().slice(0, 7);
+  const DAY = 86_400_000;
+  st.values ??= {};
+  const by = W.WRITER.id;
+  for (let i = 0; i < 240; i++) {
+    const id = `e_pf${i * 3 + 1}`;
+    if (i < 120) {
+      st.values[`${id}.end`] = { value: ym(1), status: "live", at: new Date(now - (5 + (i % 60)) * DAY).toISOString(), by };
+      st.values[`${id}.status`] = { value: "Ended", status: "live", at: new Date(now - (1 + (i % 9)) * DAY - i * 3_600_000).toISOString(), by };
+    } else st.values[`${id}.start`] = { value: ym(GAP_STARTS[0] + (i % 7)), status: "live", at: new Date(now - 200 * DAY).toISOString(), by };
+  }
   writeFileSync(f, JSON.stringify(st));
 }
 globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
@@ -59,6 +73,11 @@ const NOW = Date.now();
 await tryRead("Crystal Ball's public ids", () => R.crystalPublicIds(W.ACTIVE[0].token, NOW));
 await tryRead("the Crystal Ball page", async () => (await import("../lib/movesView")).crystalPage(W.ACTIVE[1].token, null, "30d"));
 await tryRead("Crystal Ball's page without a range", () => R.radarView(W.ACTIVE[2].token, null));
+await tryRead("Home's day", async () => {
+  const d = await (await import("../lib/dayList")).homeDay(W.ACTIVE[8].token, "UTC");
+  if (!d) throw new Error("no day");
+});
+await tryRead("the company records", async () => (await import("../lib/company/records")).companyRecords(W.ACTIVE[2].token, [T.tableInternals.pubId("c_pf1"), T.tableInternals.pubId("c_pf3")], { tz: "UTC" }));
 await tryRead("Fractionals", async () => (await import("../lib/fractionals")).fractionalsView(W.ACTIVE[3].token));
 await tryRead("Fractionals on Home", async () => (await import("../lib/fractionals")).fractionalsHome(W.ACTIVE[4].token));
 await tryRead("Peers", async () => (await import("../lib/peers")).peersView(W.ACTIVE[5].token));
@@ -95,6 +114,98 @@ await tryRead("an unlock from Crystal Ball", async () => {
   await Promise.all(W.ACTIVE.slice(0, 6).map((a) => R.warmCrystal(seed, s3, T.memberByToken(seed, a.token, s3)!, t)));
   const built = Sg.passStats().builds - b0;
   check("six members warming at once run each pass once", built <= 6, { built });
+}
+
+// 4. One pass for every window: each window read from the minute's widest pass is exactly its own pass, in the same order.
+{
+  const s4 = await T.loadState();
+  const t = Date.now();
+  const lo = Sg.detectCheck.wideFrom(t);
+  const DAY = 86_400_000;
+  const wins = [lo, lo + 1, t - 31 * DAY, t - 30 * DAY, t - 8 * DAY, t - 7 * DAY + 12345, t - DAY, t - 3_600_000, t - 60_000, t - 1, Math.floor(t / DAY) * DAY - 13 * DAY];
+  const bad: number[] = [];
+  let n = 0;
+  for (const since of wins) {
+    const a = JSON.stringify(Sg.detectCheck.own(seed, s4, since, t));
+    const b = JSON.stringify(Sg.detectCheck.shared(seed, s4, since, t));
+    n += a.length;
+    if (a !== b) bad.push(Math.round((t - since) / 3_600_000));
+  }
+  check("every window from the shared pass equals its own pass", !bad.length && n > 1000, { hoursBack: bad, bytes: n });
+  const kinds = new Set([...Sg.detectCheck.own(seed, s4, lo, t), ...Sg.detectCheck.own(seed, s4, t - 8 * DAY, t)].map((x) => (x.reopen ? "open" : x.kind)));
+  check("the windows compared hold reopened hires and ended seats", kinds.has("open") && kinds.has("seat"), [...kinds]);
+}
+
+// 5. As of the hour: once each commit's refresh is in (lib/radar/signals.ts staleFor serves the pass from before until
+// then), the app's pass equals a fresh pass worked out as of the same hour, after many commits carried forward (facts,
+// departures, arrivals, a company's leaders, a seat ended, a sign-in); a fact written after the hour's start shows with
+// the refresh, never an hour later.
+const settled = async () => {
+  for (let k = 0; k < 600; k++) {
+    await new Promise((r) => setTimeout(r, 25));
+    if (!Sg.refreshStats().running) {
+      await new Promise((r) => setTimeout(r, 100));
+      if (!Sg.refreshStats().running) return;
+    }
+  }
+};
+{
+  const DAY = 86_400_000;
+  const rnd = ((x) => () => ((x = (x * 1103515245 + 12345) % 2 ** 31), x / 2 ** 31))(7);
+  const pick = <X,>(xs: X[]) => xs[Math.floor(rnd() * xs.length)];
+  const ids = W.companies.map((c) => c.id);
+  const bad: string[] = [];
+  let shown = 0;
+  for (let i = 0; i < 24; i++) {
+    const kind = pick(["fact", "departure", "arrival", "leaders", "seen", "end"]);
+    const at = new Date().toISOString();
+    await T.tableInternals.mutate((d) => {
+      const co = pick(ids);
+      if (kind === "fact") d.values[`${co}.industry`] = { value: pick(["Fintech", "SaaS", "Healthcare"]), status: "live", at, by: W.WRITER.id } as never;
+      else if (kind === "departure") (d.leaderDepartures ??= []).push({ companyId: co, fn: pick(FNS), at, seenAt: new Date(Date.now() - 20 * DAY).toISOString() } as never);
+      else if (kind === "arrival") (d.leaderArrivals ??= []).push({ companyId: co, fn: pick(FNS), at, level: "VP", kind: "full-time" } as never);
+      else if (kind === "leaders") (d.leaders ??= {})[co] = { team: true, teamAt: at, checkedAt: at, readAt: at, status: "found", ok: true, v: 4, functions: {} } as never;
+      else if (kind === "end") {
+        const e = `e_pf${Math.floor(rnd() * 2000) * 3 + 1}`;
+        d.values[`${e}.status`] = { value: "Ended", status: "live", at, by: W.WRITER.id } as never;
+      } else (d.seen ??= {})[W.ACTIVE[i % W.ACTIVE.length].id] = at;
+    });
+    const si = await T.loadState();
+    await Sg.detectSignalsSliced(seed, si, Date.now() - DAY, Date.now());
+    await settled();
+    const t = Date.now();
+    for (const since of [t - 31 * DAY, t - 7 * DAY, Math.floor(t / DAY) * DAY]) {
+      const app = JSON.stringify(await Sg.detectSignalsSliced(seed, si, since, t));
+      const fresh = JSON.stringify(Sg.detectCheck.asOf(seed, si, since, t));
+      if (app !== fresh) bad.push(`${kind}@${Math.round((t - since) / DAY)}d`);
+    }
+    if (kind === "departure" && (await Sg.detectSignalsSliced(seed, si, t - DAY, t)).some((x) => x.kind === "departure" && x.at === at)) shown++;
+  }
+  check("24 commits carried forward: the app's pass equals a fresh pass as of the same hour", !bad.length, bad);
+  check("a departure written after the hour's start shows with the refresh", shown > 0, { shown });
+}
+
+// 6. The runs that pick up where they stopped (the watch, the radar's runs: own: true) are gap-free: a run to t1 and a
+// run from t1 to t2 hold every record signal of the window to t2 once, with a departure written between them.
+{
+  const DAY = 86_400_000;
+  const t0 = Date.now() - 2 * DAY;
+  const t1 = Date.now();
+  const r1 = await Sg.detectSignalsSliced(seed, await T.loadState(), t0, t1, [], { own: true });
+  await new Promise((r) => setTimeout(r, 5));
+  const at = new Date().toISOString();
+  await T.tableInternals.mutate((d) => void (d.leaderDepartures ??= []).push({ companyId: W.companies[7].id, fn: "Sales", at, seenAt: new Date(Date.now() - 20 * DAY).toISOString() } as never));
+  await new Promise((r) => setTimeout(r, 5));
+  const t2 = Date.now();
+  const s6 = await T.loadState();
+  const r2 = await Sg.detectSignalsSliced(seed, s6, t1, t2, [], { own: true });
+  const RECORD = new Set(["adjacent", "role", "seat", "departure", "arrival", "sales-build", "team-build", "headcount", "gap"]);
+  const k1 = new Set(r1.filter((x) => RECORD.has(x.kind) && !x.reopen).map((x) => x.key));
+  const k2 = new Set(r2.filter((x) => RECORD.has(x.kind) && !x.reopen).map((x) => x.key));
+  const both = [...k1].filter((k) => k2.has(k));
+  const all = (await Sg.detectSignalsSliced(seed, s6, t0, t2, [], { own: true })).filter((x) => RECORD.has(x.kind) && !x.reopen).map((x) => x.key);
+  const missed = all.filter((k) => !k1.has(k) && !k2.has(k));
+  check("two runs back to back: no record signal twice, none missed, the new departure in the second", !both.length && !missed.length && r2.some((x) => x.kind === "departure" && x.at === at), { both: both.length, missed: missed.length });
 }
 
 console.log(`cold-passes: ${passed} passed, ${failed} failed`);
