@@ -1,4 +1,31 @@
 import type { NextConfig } from "next";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+
+/**
+ * What the server's own answers come from, as two short hashes made when the app is built (lib/codeKey.ts reads them):
+ * `radar`, the files that shape Crystal Ball's whole-table passes, and `lib`, every server file, the plain TypeScript the
+ * server shares with the pages, the packages and the sealed data files. What a server worked out is kept across a restart only under them, so a deploy that
+ * changes only pages starts with it, and one that changes the server's code does not take an answer the new code would not make.
+ */
+function codeHashes(): { RN_CODE_LIB: string; RN_CODE_RADAR: string } {
+  const had = process.env.RN_CODE_HASHES?.split(".");
+  if (had?.length === 2) return { RN_CODE_LIB: had[0], RN_CODE_RADAR: had[1] };
+  if (process.argv.includes("start")) return { RN_CODE_LIB: "", RN_CODE_RADAR: "" };
+  const files = (dir: string, take: RegExp): string[] =>
+    existsSync(dir) ? readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((f) => take.test(f)).map((f) => path.join(dir, f)).sort() : [];
+  const hash = (list: string[]) => {
+    const h = createHash("sha256");
+    for (const f of list) h.update(f).update("\0").update(readFileSync(f)).update("\0");
+    return h.digest("hex").slice(0, 20);
+  };
+  const radar = hash(files("lib/radar", /\.ts$/));
+  const lib = hash([...files("lib", /\.(ts|json)$/), ...files("app", /\.ts$/), ...files("data", /\.enc$/), "package-lock.json"].filter((f) => existsSync(f)));
+  // The build's own worker processes read this file again: the same answer for all of them.
+  process.env.RN_CODE_HASHES = `${lib}.${radar}`;
+  return { RN_CODE_LIB: lib, RN_CODE_RADAR: radar };
+}
 
 /**
  * The Content-Security-Policy (owner QA audit 2026-12-10, SEC-3). Everything the pages load is Merlin's own: scripts,
@@ -68,6 +95,7 @@ const nextConfig: NextConfig = {
   // by the Dockerfile; plain `next build` + `next start` works everywhere else.
   output: process.env.DOCKER_BUILD ? "standalone" : undefined,
   poweredByHeader: false,
+  env: codeHashes(),
   async headers() {
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },

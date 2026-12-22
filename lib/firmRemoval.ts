@@ -278,7 +278,8 @@ export function purgeFirms(seed: Seed, s: State, now: string, opts: { only?: Rea
     const removedEngsAt = new Map<string, string[]>();
     for (const e of seed.removedFirms?.engagements ?? []) removedEngsAt.set(e.companyId, [...(removedEngsAt.get(e.companyId) ?? []), e.id]);
     for (const c of seed.removedFirms?.companies ?? []) cands.set(c.id, { name: c.name, reason: "dropped from the seed", seedEngs: removedEngsAt.get(c.id) ?? [], inSeed: false });
-    for (const [id, x] of seedFirmIds(seed)) cands.set(id, { name: seed.companies.find((c) => c.id === id)?.fields.name ?? "", reason: x.reason, seedEngs: x.engagements, inSeed: true });
+    const seedName = new Map(seed.companies.map((c) => [c.id, c.fields.name]));
+    for (const [id, x] of seedFirmIds(seed)) cands.set(id, { name: seedName.get(id) ?? "", reason: x.reason, seedEngs: x.engagements, inSeed: true });
   }
   for (const [id, x] of stateFirms(s, opts.only)) if (!cands.has(id)) cands.set(id, { ...x, seedEngs: [], inSeed: false });
   if (!cands.size) return stats;
@@ -309,18 +310,24 @@ export function purgeFirms(seed: Seed, s: State, now: string, opts: { only?: Rea
   const ids = new Set<string>([...drop, ...engIds, ...personIds]);
   const owner = (k: string) => k.slice(0, k.lastIndexOf("."));
 
-  // Every paid unlock there comes back (the facts, and "Unlock company").
+  // Every paid unlock there comes back (the facts, and "Unlock company"). The latest refund of each, read once: every start does
+  // this, and looking through the whole ledger for each unlock was over a second of it (2026-12-22).
+  const refunded = new Map<string, string>();
+  const refundKey = (l: { memberId: string; ref: string }) => `${l.memberId}\u0000${l.ref}`;
+  for (const l of s.ledger) if (l.reason === "refund" && ids.has(owner(l.ref)) && l.at > (refunded.get(refundKey(l)) ?? "")) refunded.set(refundKey(l), l.at);
   for (const l of [...s.ledger]) {
     if (l.reason !== "unlock" || l.delta >= 0 || !ids.has(owner(l.ref))) continue;
-    if (s.ledger.some((x) => x.reason === "refund" && x.memberId === l.memberId && x.ref === l.ref && x.at >= l.at)) continue;
+    if ((refunded.get(refundKey(l)) ?? "") >= l.at) continue;
     s.ledger.push({ memberId: l.memberId, delta: -l.delta, reason: "refund", ref: l.ref, at: now, why: "removed" });
+    if (now > (refunded.get(refundKey(l)) ?? "")) refunded.set(refundKey(l), now);
     stats.refunds++;
   }
   const stateCos = new Set(s.companies.map((c) => c.id));
   const before = { companies: s.companies.length, seats: s.engagements.length, people: s.contacts.length };
   /** Companies the state held anything about (so something was really removed). */
   const touched = new Set<string>();
-  const companyOf = (id: string) => (drop.has(id) ? id : null) ?? s.engagements.find((e) => e.id === id)?.companyId ?? null;
+  const seatCo = new Map(s.engagements.map((e) => [e.id, e.companyId]));
+  const companyOf = (id: string) => (drop.has(id) ? id : null) ?? seatCo.get(id) ?? null;
   for (const k of Object.keys(s.values)) if (ids.has(owner(k))) (touched.add(companyOf(owner(k)) ?? ""), delete s.values[k], stats.facts++);
   for (const bag of [s.unlocks, s.verifications] as Record<string, unknown>[]) for (const k of Object.keys(bag)) if (ids.has(owner(k))) (touched.add(companyOf(owner(k)) ?? ""), delete bag[k]);
   for (const [m, list] of Object.entries(s.follows))

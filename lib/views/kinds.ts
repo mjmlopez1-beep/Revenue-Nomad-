@@ -22,6 +22,7 @@ import { tableInternals as T, type Member, type Seed, type State } from "../tabl
 import { WARM_BLIND } from "../paths/ways";
 import type { RadarSentRow } from "../radar/types";
 import { viewsTiming } from "./env";
+import { codeKey, switches } from "../codeKey";
 import type { StoredModel } from "./store";
 import { changedSince, ownWriteSince, versionOf } from "./version";
 
@@ -42,10 +43,9 @@ let build = "";
 function buildId(): string {
   if (build) return build;
   const file = path.join(process.cwd(), ".next", "BUILD_ID");
-  return (build = process.env.RAILWAY_GIT_COMMIT_SHA || (existsSync(file) ? readFileSync(file, "utf8").trim() : "") || "dev");
+  // The server code's own hash (lib/codeKey.ts): a deploy that changes only pages keeps the stored answers.
+  return (build = codeKey().lib || process.env.RAILWAY_GIT_COMMIT_SHA || (existsSync(file) ? readFileSync(file, "utf8").trim() : "") || "dev");
 }
-/** Switches that never change what an answer says, or differ between the two processes. */
-const APART = /^RN_(ROLE|WORKER|WEB_|VIEWS|DB_|DATA_DIR|SERVER_CMD|LOOP|SLOW|STRETCH|SCHEDULER|PUBLIC_URL)|SECRET|KEY|TOKEN|PASS/;
 /**
  * Which code, switches and member seed an answer was built with. Part of its key: another build's answers are neither
  * read nor written over, so a deploy (or going back) never serves an answer the running code would not have made.
@@ -53,9 +53,8 @@ const APART = /^RN_(ROLE|WORKER|WEB_|VIEWS|DB_|DATA_DIR|SERVER_CMD|LOOP|SLOW|STR
 export function schemaOf(seed: Seed): string {
   const hit = schemas.get(seed);
   if (hit && Date.now() - hit.at < 5_000) return hit.v;
-  const env = Object.keys(process.env).filter((k) => /^RN_/.test(k) && !APART.test(k)).sort().map((k) => `${k}=${process.env[k]}`);
   const sd = seed as Seed & { builtAt?: string };
-  const v = `${FORMAT}:${sha(JSON.stringify([buildId(), env, sd.builtAt ?? "", seed.companies.length, seed.engagements.length, seed.members.length, T.pubId("read-model")]))}`;
+  const v = `${FORMAT}:${sha(JSON.stringify([buildId(), switches(), sd.builtAt ?? "", seed.companies.length, seed.engagements.length, seed.members.length, T.pubId("read-model")]))}`;
   schemas.set(seed, { v, at: Date.now() });
   return v;
 }

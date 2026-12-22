@@ -6893,6 +6893,42 @@ export function sameRecords(seed: Seed, a: State, b: State): boolean {
 }
 
 /**
+ * A hash of everything sameRecords compares, of the state itself: two states with the same one read the same to every
+ * whole-table pass, across a restart too (lib/radar/passFile.ts). `also`: parts of members' own that the caller reads.
+ */
+export async function recordsKey(s: State, also: readonly string[], pause: () => Promise<void>): Promise<string> {
+  const h = createHash("sha256");
+  const all = s as unknown as Record<string, unknown>;
+  let n = 0;
+  const add = async (x: string) => {
+    h.update(x).update("\u0000");
+    if ((n += x.length) > 1_000_000) {
+      n = 0;
+      await pause();
+    }
+  };
+  for (const k of Object.keys(all).filter((x) => recordsKey.reads(x, also)).sort()) {
+    const v = all[k];
+    if (v === undefined || BY_WHO.has(k)) continue;
+    await add(k);
+    // A large part in runs of its entries, so the thread is handed on.
+    if (v && typeof v === "object") {
+      const list = Array.isArray(v) ? v : Object.entries(v);
+      for (let i = 0; i < list.length; i += 500) await add(JSON.stringify(list.slice(i, i + 500)));
+    } else await add(JSON.stringify(v));
+  }
+  // Who has signed in and how each shows in the directory, never when (nobodyChanges).
+  await add(JSON.stringify([...signedInSet(s)].sort()));
+  await add(JSON.stringify(Object.entries(s.profiles ?? {}).map(([id, p]) => [id, showsOf(p)]).filter(([, x]) => x !== showsOf(undefined)).sort()));
+  return h.digest("hex");
+}
+recordsKey.reads = (part: string, also: readonly string[]): boolean => also.includes(part) || (!NOBODY_BLIND.has(part) && !OWN_ONLY.has(part));
+/** Which seed this is: the print of what was read (SeedCache.fp). */
+export const seedPrint = (seed: Seed): string => (seedCache?.seed === seed ? seedCache.fp.replace(/^.*?:(?=\d+:)/, "") : `${seed.builtAt}:${seed.companies.length}`);
+/** What a profile says of showing in the directory: the one thing of it that reaches others' records. */
+const showsOf = (p: Profile | undefined) => `${p?.fractionals ?? ""}|${!!p?.partnersOff}`;
+
+/**
  * The companies whose Nobody record may read differently on `b` than on `a`, both committed
  * states with the same seed: the companies of the facts and confirmations that changed. Null when
  * anything else changed that Nobody can see, or the companies themselves changed: build it whole.
@@ -6934,9 +6970,8 @@ function nobodyChanges(a: State, b: State, ga: Graph, gb: Graph, alsoBlind?: Rea
       if (gi !== undefined) for (const id of p.groups[gi].seats) out.add(g.engagements.get(id)!.companyId);
     }
   };
-  const showOf = (p: Profile | undefined) => `${p?.fractionals ?? ""}|${!!p?.partnersOff}`;
   for (const id of new Set([...Object.keys(a.profiles ?? {}), ...Object.keys(b.profiles ?? {})])) {
-    if (showOf(a.profiles?.[id]) === showOf(b.profiles?.[id])) continue;
+    if (showsOf(a.profiles?.[id]) === showsOf(b.profiles?.[id])) continue;
     for (const [g, s] of [[ga, a], [gb, b]] as const) {
       if (!graphSeeds.has(g)) continue;
       for (const gr of personIndex(g, s).groups) if (gr.member === id) for (const e of gr.seats) out.add(g.engagements.get(e)!.companyId);

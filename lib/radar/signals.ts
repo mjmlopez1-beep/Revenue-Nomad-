@@ -356,6 +356,9 @@ function passesOf(seed: Seed, s: State, nowMs: number): Map<string, unknown> {
     const carried = prev && prev.s !== s && prev.seed === seed ? prev.byMinute.get(minute) : undefined;
     by = carried && ownFilesSame(prev!.s, s) && sameRecords(seed, prev!.s, s) ? carried : new Map<string, unknown>();
     m.byMinute.set(minute, by);
+    // The hour before's come along with them: they stand in while this hour's are worked out (hourBefore).
+    const before = by === carried ? prev!.byMinute.get(minute - 1) : undefined;
+    if (before && !m.byMinute.has(minute - 1)) m.byMinute.set(minute - 1, before);
     // The oldest minutes go: only the last few are asked for.
     for (const k of [...m.byMinute.keys()].sort((a, b) => a - b)) if (m.byMinute.size > MINUTES_KEPT && k !== minute) m.byMinute.delete(k);
   }
@@ -421,6 +424,7 @@ const passesUnderWay = new WeakMap<Map<string, unknown>, Map<string, Promise<unk
  */
 async function passKeptSliced<X>(seed: Seed, s: State, nowMs: number, key: string, steps: () => Generator<void, X>): Promise<X> {
   if (!isCommittedState(s)) return runSync(steps());
+  if (restore) await (restoring ??= restore(seed, s).catch(() => undefined));
   const by = passesOf(seed, s, nowMs);
   if (by.has(key)) return by.get(key) as X;
   let under = passesUnderWay.get(by);
@@ -429,7 +433,8 @@ async function passKeptSliced<X>(seed: Seed, s: State, nowMs: number, key: strin
   // The hour's pass under way at the turn of the hour: the hour before's answer meanwhile (nobody waits on it).
   const before = hourBefore(s, nowMs, key);
   if (going) return before !== undefined ? (before as X) : (going as Promise<X>);
-  const run = runSliced(steps(), key.replace(/:.*$/, "")).then(
+  // With the hour before's to answer from, this hour's waits for the pages that are being drawn (after a restart: all of them).
+  const run = (before !== undefined && quiet ? quiet().then(() => runSliced(steps(), key.replace(/:.*$/, ""))) : runSliced(steps(), key.replace(/:.*$/, ""))).then(
     (x) => {
       under.delete(key);
       if (by.has(key)) return by.get(key) as X;
@@ -449,6 +454,39 @@ async function passKeptSliced<X>(seed: Seed, s: State, nowMs: number, key: strin
     return before as X;
   }
   return run;
+}
+
+/* ---------- the passes across a restart (lib/radar/passFile.ts) ---------- */
+let restore: ((seed: Seed, s: State) => Promise<void>) | null = null;
+let restoring: Promise<void> | null = null;
+/** Read the passes kept on the disk before the first pass is worked out, once. */
+export function useRestore(f: typeof restore): void {
+  restore = f;
+  restoring = null;
+}
+/** What a refresh in the background waits for before it takes the thread. */
+let quiet: (() => Promise<void>) | null = null;
+export const useQuiet = (f: typeof quiet): void => void (quiet = f);
+/** The passes every member's days read, as plain data: the found signals, the standing states, the seats filled and the observed moves. */
+export interface KeptPasses {
+  detect: unknown;
+  standing: unknown;
+  fills: unknown;
+  counts: unknown;
+}
+/** The hour's passes for this state, or null until all of them are worked out. */
+export function passesKept(seed: Seed, s: State, hour: number): KeptPasses | null {
+  if (!isCommittedState(s)) return null;
+  const by = passesOf(seed, s, hour * HOUR_MS);
+  const counts = countsMemo.get(s);
+  return by.has("detect") && by.has("standing") && by.has("fills") && counts ? { detect: by.get("detect"), standing: by.get("standing"), fills: by.get("fills"), counts } : null;
+}
+/** Passes read from the disk, as this state's for that hour. One worked out already stays. */
+export function putPasses(seed: Seed, s: State, hour: number, p: KeptPasses): void {
+  if (!isCommittedState(s)) return;
+  const by = passesOf(seed, s, hour * HOUR_MS);
+  for (const k of ["detect", "standing", "fills"] as const) if (!by.has(k)) by.set(k, p[k]);
+  if (!countsMemo.has(s)) countsMemo.set(s, p.counts as TransitionCounts);
 }
 
 const countsMemo = new WeakMap<State, TransitionCounts>();
@@ -822,12 +860,26 @@ function* detectSteps(seed: Seed, s: State, sinceMs: number, nowMs: number, fund
  * opens: their moment or reopen depend on the window). resolveDetect(entries of lo, since) for any since >= lo is exactly
  * the pass worked out for since, in the same order.
  */
-type DetectEntry = RawSignal | { pick: (since: number) => RawSignal | null };
+type DetectEntry =
+  | RawSignal
+  /** An adjacent hire whose window opens at one of `opens`: the first one in the window, unless the seat itself came in (`addedAt`) after its start. */
+  | { pick: "open"; opens: number[]; addedAt: number; to: number; sig: RawSignal }
+  /** A seat that ended: by its end's own write when that is in the window, else by its status's. */
+  | { pick: "ended"; byEnd: RawSignal | null; byStatus: RawSignal | null };
+/** The entry's signal in the window from `since`. Entries are plain data, so a pass can be kept across a restart (lib/radar/passFile.ts). */
+function picked(e: Extract<DetectEntry, { pick: string }>, since: number): RawSignal | null {
+  if (e.pick === "ended") return e.byEnd && e.byEnd.atMs > since ? e.byEnd : e.byStatus && e.byStatus.atMs > since ? e.byStatus : null;
+  if (e.addedAt > since) return null;
+  const opens = e.opens.filter((ms) => ms > since);
+  if (!opens.length) return null;
+  const first = Math.min(...opens);
+  return { ...e.sig, at: new Date(first).toISOString(), atMs: first, reopen: { from: since, to: e.to } };
+}
 function resolveDetect(entries: DetectEntry[], sinceMs: number): RawSignal[] {
   const out: RawSignal[] = [];
   for (const e of entries) {
     if ("pick" in e) {
-      const x = e.pick(sinceMs);
+      const x = picked(e, sinceMs);
       if (x) out.push(x);
     } else if (e.atMs > sinceMs) out.push(e);
   }
@@ -888,15 +940,8 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
     if (!fn || !isLeaderRaw(e, s, tracks)) continue;
     const key = `hire:${T.pubId(e.id)}`;
     const happened = monthDay(ym, nowMs);
-    entries.push({
-      pick: (since) => {
-        if (at > since) return null;
-        const opens = opensLo.filter((ms) => ms > since);
-        if (!opens.length) return null;
-        const first = Math.min(...opens);
-        return make({ key: `${key}:open`, of: key, kind: "adjacent", at: new Date(first).toISOString(), atMs: first, happened, companyId: e.companyId, engagementId: e.id, fn, title: null, ym, addedMs: at, reopen: { from: since, to: nowMs } });
-      },
-    });
+    const sig = make({ key: `${key}:open`, of: key, kind: "adjacent", at: "", atMs: 0, happened, companyId: e.companyId, engagementId: e.id, fn, title: null, ym, addedMs: at, reopen: { from: 0, to: nowMs } });
+    if (sig) entries.push({ pick: "open", opens: opensLo, addedAt: at, to: nowMs, sig });
   }
 
   stepAt("roles");
@@ -942,7 +987,7 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
     const sig = (at: number) => make({ key: `end:${T.pubId(e.id)}`, kind: "seat", at: new Date(at).toISOString(), atMs: at, ...(ym ? { happened: monthDay(ym, nowMs) } : {}), companyId: e.companyId, engagementId: e.id, fn, title: null, endReason });
     const byEnd = inRec(endAt) ? sig(endAt) : null;
     const byStatus = inRec(statusAt) ? sig(statusAt) : null;
-    entries.push({ pick: (since) => (byEnd && endAt > since ? byEnd : byStatus && statusAt > since ? byStatus : null) });
+    entries.push({ pick: "ended", byEnd, byStatus });
   }
 
   stepAt("funding");
