@@ -62,6 +62,7 @@ import { stateWriter } from "./stateWrite";
 import { changedParts, checkLoaded, noteWriter, stampCommit, type Rev } from "./views/version";
 import { mirrorKeys, mirrorLoaded, mirrorNote } from "./db/hook";
 import { ask, shadow } from "./data/ask";
+import { claimsOn, once, unclaim } from "./db/claims";
 import { siteDiff } from "./about/stack";
 import { companyStory as companyStoryOf } from "./outreachStory";
 import { photoShows, picFor } from "./pictureCore";
@@ -15157,9 +15158,9 @@ export async function meterNow(memberId: string): Promise<{ meter: CreditsMeter;
 }
 
 /** Pro credits for a paid month (one grant per month, each ref once). Changes the draft; returns the credits granted. */
-function grantPlanCredits(s: State, memberId: string, nowMs: number): number {
+function grantPlanCredits(s: State, memberId: string, nowMs: number, give: (ref: string) => boolean = () => true): number {
   const ref = dueGrantRef(planRec(s, memberId), nowMs);
-  if (!ref || s.ledger.some((l) => l.reason === "plan" && l.ref === ref)) return 0;
+  if (!ref || !give(ref) || s.ledger.some((l) => l.reason === "plan" && l.ref === ref)) return 0;
   s.ledger.push({ memberId, delta: PRO_CREDITS, reason: "plan", ref, at: new Date(nowMs).toISOString() });
   return PRO_CREDITS;
 }
@@ -15187,11 +15188,18 @@ export async function billingVisit(token: string | null | undefined, origin?: st
       if (s.ledger.some((l) => l.reason === "plan" && l.ref === ref)) grantedRefs.add(ref);
       else grant = true;
     }
-    if (trial || grant)
+    if (trial || grant) {
+      // RN_DB_CLAIMS=money: the month's credits are claimed first (lib/db/claims.ts); not ours to give, the next visit looks again.
+      const credits = grant ? await (await import("./billing/server")).claimPlanCredits([me.id], nowMs) : null;
       await mutate((d) => {
         startTrialIn(d, me.id, Date.now());
-        grantPlanCredits(d, me.id, Date.now());
+        if (credits) grantPlanCredits(d, me.id, Date.now(), credits.give);
+      }).catch(async (e) => {
+        await credits?.undo();
+        throw e;
       });
+      await credits?.done();
+    }
   }
   if (Date.now() - sweepAt > 60 * 60_000) {
     sweepAt = Date.now();
@@ -16553,13 +16561,41 @@ export async function sendDigests(nowIso?: string, origin?: string): Promise<num
         // Someone may have unsubscribed while the run was going.
         if ((await loadState()).profiles[memberId]?.digestOff) continue;
         const mail = renderDigest(data);
+        // Marked before it goes, and only once that is on the disk: a process that ends in between leaves this week's email
+        // unsent, never sent twice. The mark is the claim too: a second run finds it.
+        const week = `${createHash("sha256").update(memberId).digest("hex").slice(0, 24)}:${now.slice(0, 10)}`;
+        // RN_DB_CLAIMS=leases: one process sends it. Postgres silent: the state's own mark decides, as with this off.
+        if (claimsOn("leases")) {
+          const mine = await once("leases", "digest", week, 30 * DAY);
+          if (mine !== "down" && !mine.first) continue;
+        }
+        const was = await mutate(
+          (draft) => {
+            const had = draft.digest.members[memberId] ?? null;
+            if (had && Date.parse(now) - Date.parse(had) < 6 * DAY) return undefined;
+            draft.digest.members[memberId] = now;
+            return had;
+          },
+          { durable: true },
+        );
+        if (was === undefined) continue;
         // Through the one gate for Merlin's own emails (lib/grow.ts sendCapped): past the 3-a-week cap, hidden or a
-        // test account, the week's line goes to the bell only. A send that failed is tried again next run.
-        const how = await (await import("./grow")).sendCapped(memberId, "digest", mail, { unsubscribeUrl: data.unsubscribeUrl });
-        if (how === "failed" || how === "off" || how === "no-address") continue;
+        // test account, the week's line goes to the bell only. A send Resend refused is tried again next run; one it never
+        // answered may have gone, so it is not. The key makes the same email one email at Resend too.
+        let silent = false;
+        const how = await (await import("./grow")).sendCapped(memberId, "digest", mail, { unsubscribeUrl: data.unsubscribeUrl, onceKey: `digest:${week}`, tell: (r) => (silent = r.outcome === "error") });
+        if (how === "failed" || how === "off" || how === "no-address") {
+          if (!silent && claimsOn("leases")) await unclaim("leases", "digest", week);
+          if (!silent)
+            await mutate((draft) => {
+              if (draft.digest.members[memberId] !== now) return;
+              if (was) draft.digest.members[memberId] = was;
+              else delete draft.digest.members[memberId];
+            });
+          continue;
+        }
         if (how === "sent") sent++;
         await mutate((draft) => {
-          draft.digest.members[memberId] = now;
           if (how === "sent") draft.digest.sent++;
           if (how === "sent") draft.digest.lastSentAt = now;
           // The bell and the alert log (lib/inbox.ts): the email's headline, which names no company.

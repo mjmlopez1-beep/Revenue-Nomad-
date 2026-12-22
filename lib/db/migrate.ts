@@ -9,6 +9,8 @@ import { schemaReads, schemaV1 } from "./collections";
 import { feedOn } from "./env";
 import { feedSchema } from "./affects";
 import { readModelTables } from "../views/schema";
+import { schemaExact } from "./exact";
+import { anyClaims, schemaClaims } from "./claims";
 
 export interface Migration {
   version: number;
@@ -22,6 +24,8 @@ export const MIGRATIONS: Migration[] = [
   // Only once the feed is on (RN_DB_FEED or RN_DB_READS): with both off the schema stays phase A's.
   { version: 2, name: "commit versions and the change feed", sql: feedSchema, when: () => feedOn() },
   { version: 3, name: "reads: a balance from its index", sql: schemaReads, when: () => feedOn() },
+  { version: 4, name: "each record's text and place, for the restore", sql: schemaExact, when: () => feedOn() },
+  { version: 5, name: "claims: what happens once, and leases", sql: schemaClaims, when: () => anyClaims() },
 ];
 /** The read models' own (lib/views), run only when they are on. Numbered from 1000, apart from the mirror's. */
 export const READ_MODEL_MIGRATIONS: Migration[] = [{ version: 1000, name: "read models", sql: readModelTables }];

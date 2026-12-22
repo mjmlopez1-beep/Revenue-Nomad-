@@ -55,6 +55,18 @@ reads, keeps the damaged file as `intel.json.corrupt-<time>`, logs `STATE DAMAGE
 After any restore, nothing is uploaded off-site until the next UTC day (files included), so
 today's off-site copy (possibly the best one left) is not replaced by an older state.
 
+## Which copy to use
+
+| What happened | Use | What is lost |
+|---|---|---|
+| The volume is lost, or `intel.json` is gone, damaged or half of it is missing | **E, from Postgres** | normally the last second or so |
+| Postgres is gone too | B, the off-site copy | up to about an hour, or since the last change that day |
+| A bad change or deploy, to go back to this morning | A, a daily copy | everything since |
+
+Before restarting, check that `RN_DB_MIRROR=1` runs a release with the guard (lib/db/guard.ts): it never lets a start on an
+empty volume or an older file delete Postgres's rows. On an older release set `RN_DB_MIRROR=0` first, or Postgres is emptied
+to match the volume.
+
 ## The one rule
 
 Never copy a file over `/data/intel.json` while the server runs. The server keeps the state in
@@ -132,6 +144,54 @@ for the day, so it never replaces the off-site copy.)
 change that day). If the volume is lost and `RN_SEAL_KEY` is not set, also the PDF seal key, so
 copies sealed before cannot be checked on `/check` any more.
 
+## E. Rebuild the state from Postgres (the newest copy there is)
+
+Every change is copied to Postgres within moments, so this loses the least. It needs the mirror to have been on; for an exact
+copy, the change feed too (`RN_DB_FEED=1`, at least one start with it). `scripts/restore-from-postgres.mjs` only reads
+Postgres, in one snapshot, and writes one new file. It never writes over a file, and never `intel.json` itself.
+
+1. Do not confirm anything on the admin endpoint. If Merlin already started on an empty volume, its log says `REFUSING TO DELETE
+   FROM POSTGRES` and Postgres is as it was.
+2. Open a shell in the service (`railway ssh`), where `DATABASE_URL` is set already, and run:
+
+   ```
+   node /app/restore-from-postgres.mjs --out /data/intel.restore.json
+   ```
+
+   It prints the rows of each collection (counts only) and must end with `Verified: N of N collections have the same rows and
+   hash as Postgres`, exit code 0. It reads the file back from the disk to say so. A production-sized state (60,000 rows) takes
+   a second or two.
+3. Restart the service. The log has `STATE RESTORED from intel.restore.json`, then `db mirror: Postgres already matches the
+   state` (or a handful of rows the load itself tidied). Check as in A, step 5.
+4. If the volume was lost, put the files back too (step D).
+
+No shell in the service? Run it in a checkout of this repo with the database's public address, then bring the file in as in B,
+steps 2 and 3 (`--out intel.restore.json.gz` writes it gzipped):
+
+```
+DATABASE_URL='<Postgres, public address>' node scripts/restore-from-postgres.mjs --out intel.restore.json
+```
+
+If it stops:
+
+- **`NOT EXACT`, exit 2, nothing written.** Some rows are not proven to be exactly what Merlin wrote: the change feed was never
+  on, or a row was edited by hand. `--accept-inexact` writes the file anyway. Every record is there, but the keys inside a
+  record are in another order and lists are sorted by time. After such a restore the mirror refuses (each credit line is known
+  by its text, so all look new): compare the counts, then confirm as below.
+- **`part way through a resync`.** The mirror was copying when it was cut off. Start Merlin on the right file and it finishes, or
+  restore a Postgres backup from before.
+- **`did not match Postgres and was removed`.** Nothing to use was left behind. Use B.
+
+### A loss confirmed by mistake
+
+Rows a confirmed loss (or a start) took out of Postgres are kept 30 days. `node /app/restore-from-postgres.mjs --list` names
+the batches; add `--undo <batch>` to step 2 to put those rows back as they were. Rows written since stay.
+
+### Rehearsed
+
+`scripts/test-db-restore.mts` rehearses all of this at each CI run: 60,199 rows (6.7 MB) after 300 random commits came back
+byte for byte in 1.1 seconds, Merlin started on the file, and the mirror went on from it.
+
 ## D. Put the uploaded files back from the bucket
 
 Use this after a lost volume (after B), or when files are missing on the volume.
@@ -169,6 +229,11 @@ To use it, put the file somewhere you can fetch from (for example upload it to t
 **Lost:** everything after the export was downloaded, and all the private data listed above.
 
 ## After any restore
+
+- **From a daily or off-site copy (A, B, C), the Postgres mirror refuses to copy** until an admin confirms, because Postgres
+  holds newer rows. First decide whether E would lose less. If the older copy is what you want: `GET /api/admin/db-mirror`
+  shows `refusing` with the counts, then `POST` to it `{ "op": "confirm", "rows": <the count it names> }` as a signed-in admin.
+  What Postgres held is kept aside for 30 days.
 
 - Today's off-site object is left as it was; uploads start again tomorrow under tomorrow's name.
 - Members who signed up after the backup are gone and must join again. Payments made after it

@@ -323,12 +323,20 @@ function* seatPointsSteps(seed: Seed, s: State): Generator<void, SeatPoint[]> {
  * minute (and the seed), so every member's Crystal Ball, Warm paths and way in read one pass instead of one each. A draft
  * an action is changing is never kept. Read what comes back, never change it.
  */
-const passMemo = new WeakMap<State, { seed: Seed; minute: number; by: Map<string, unknown> }>();
+/**
+ * Per state, the passes of the last few minutes, each minute's apart. One map for one minute used to be replaced whenever
+ * a caller of another minute asked (2026-12-22: a warm at 04:22:59 and a read at 04:23:00 took turns wiping each other's
+ * passes, so the read worked the whole pass out at once on the thread, and four warms ran the same pass side by side).
+ */
+const passMemo = new WeakMap<State, { seed: Seed; byMinute: Map<number, Map<string, unknown>> }>();
+const MINUTES_KEPT = 3;
 let passBuilds = 0;
+let coldBuilds = 0;
+const coldKeys: string[] = [];
 /** For the checks (scripts/test-warmfix.mts): how many whole-table passes ran on the served state, not read from the memo. */
-export const passStats = () => ({ builds: passBuilds });
+export const passStats = () => ({ builds: passBuilds, cold: coldBuilds, coldKeys: [...coldKeys] });
 /** The last passes kept, and the state they were worked out on: a later state whose records read the same takes them over. */
-let lastPass: { s: State; seed: Seed; minute: number; by: Map<string, unknown> } | null = null;
+let lastPass: { s: State; seed: Seed; byMinute: Map<number, Map<string, unknown>> } | null = null;
 /**
  * The passes read two parts that no table record does, so sameRecords passes over them: members' connections files and
  * their Google network (a signal from one is that member's alone). A file deleted must leave the very next answer, so a
@@ -340,22 +348,42 @@ const ownFilesSame = (a: State, b: State) => PASS_OWN_PARTS.every((k) => (a as u
 function passesOf(seed: Seed, s: State, nowMs: number): Map<string, unknown> {
   const minute = Math.floor(nowMs / 60_000);
   let m = passMemo.get(s);
-  if (!m || m.seed !== seed || m.minute !== minute) {
+  if (!m || m.seed !== seed) passMemo.set(s, (m = { seed, byMinute: new Map() }));
+  let by = m.byMinute.get(minute);
+  if (!by) {
     // A change no record reads (a sign-in, credits, a follow, a member's own pipeline) keeps the minute's passes (sameRecords).
     const prev = lastPass;
-    const carried = prev && prev.s !== s && prev.seed === seed && prev.minute === minute && ownFilesSame(prev.s, s) && sameRecords(seed, prev.s, s) ? prev.by : null;
-    passMemo.set(s, (m = { seed, minute, by: carried ?? new Map() }));
+    const carried = prev && prev.s !== s && prev.seed === seed ? prev.byMinute.get(minute) : undefined;
+    by = carried && ownFilesSame(prev!.s, s) && sameRecords(seed, prev!.s, s) ? carried : new Map<string, unknown>();
+    m.byMinute.set(minute, by);
+    // The oldest minutes go: only the last few are asked for.
+    for (const k of [...m.byMinute.keys()].sort((a, b) => a - b)) if (m.byMinute.size > MINUTES_KEPT && k !== minute) m.byMinute.delete(k);
   }
-  lastPass = { s, seed, minute, by: m.by };
-  return m.by;
+  if (lastPass?.s !== s) lastPass = { s, seed, byMinute: m.byMinute };
+  return by;
+}
+/**
+ * A pass worked out at once on a served state: it holds the server's thread for the whole pass. Every reader on a served
+ * state warms first (warmPasses, in steps); one that did not is said in the log by the pass's name, and refused outright
+ * under RN_STRICT_PASSES=1 (the checks), so a cold read cannot come back unnoticed.
+ */
+function coldPass(key: string) {
+  coldBuilds++;
+  const name = key.replace(/:.*$/, "");
+  if (coldKeys.length < 50) coldKeys.push(name);
+  if (process.env.RN_STRICT_PASSES === "1") throw new Error(`cold pass ${name}: warm first (warmPasses)`);
 }
 function passKept<X>(seed: Seed, s: State, nowMs: number, key: string, f: () => X): X {
   if (!isCommittedState(s)) return f();
   const by = passesOf(seed, s, nowMs);
   if (by.has(key)) return by.get(key) as X;
+  if (key !== "read") coldPass(key);
   if (by.size > 64) by.clear();
   passBuilds++;
+  const t0 = performance.now();
   const x = f();
+  const ms = performance.now() - t0;
+  if (ms >= 200 && process.env.RN_SLOW !== "off") console.log(`slow cold pass ${key.replace(/:.*$/, "")} ${Math.round(ms)}ms`);
   by.set(key, x);
   return x;
 }
@@ -420,6 +448,7 @@ export async function warmPasses(seed: Seed, s: State, sinceMs: number, nowMs: n
   await timed("warm.standing:all", () => standingSignalsSliced(seed, s, nowMs));
   await timed("warm.fills:all", () => passKeptSliced(seed, s, nowMs, "fills", () => recentFillsSteps(seed, s, nowMs)));
   await timed("warm.transitions:all", () => observedTransitionsSliced(seed, s));
+  await timed("warm.dates:all", () => signalDatesSliced(seed, s, nowMs));
 }
 
 const monthOfMs = (ms: number) => {
@@ -1097,16 +1126,26 @@ export function recordHeadcount(d: State, seed: Seed, nowIso: string): number {
  * own day in the key and on the row; an unknown key keeps its row's date).
  */
 export function signalDates(seed: Seed, s: State, nowMs: number): (key: string) => { a?: string; o?: 1 } | null {
-  return passKept(seed, s, nowMs, "dates", () => signalDatesOf(seed, s, nowMs));
+  return passKept(seed, s, nowMs, "dates", () => runSync(signalDatesSteps(seed, s, nowMs)));
 }
-function signalDatesOf(seed: Seed, s: State, nowMs: number): (key: string) => { a?: string; o?: 1 } | null {
+/** signalDates kept in steps first (warmPasses): Crystal Ball's days read it. */
+const signalDatesSliced = (seed: Seed, s: State, nowMs: number) => passKeptSliced(seed, s, nowMs, "dates", () => signalDatesSteps(seed, s, nowMs));
+function* signalDatesSteps(seed: Seed, s: State, nowMs: number): Generator<void, (key: string) => { a?: string; o?: 1 } | null> {
+  let step = 0;
+  stepAt("dates");
   const g = T.graph(seed, s);
   const tracks = T.tracksOf(seed, s);
   const seats = new Map<string, EngNode>();
-  for (const e of g.engagements.values()) seats.set(T.pubId(e.id), e);
+  for (const e of g.engagements.values()) {
+    if ((++step & STEP_EVERY) === 0) yield;
+    seats.set(T.pubId(e.id), e);
+  }
   const history = leadershipByCompany(s);
   const cos = new Map<string, string>();
-  for (const c of g.companies.values()) cos.set(T.pubId(c.id), c.id);
+  for (const c of g.companies.values()) {
+    if ((++step & STEP_EVERY) === 0) yield;
+    cos.set(T.pubId(c.id), c.id);
+  }
   const posted = new Map<string, string>();
   for (const t of tracks.values()) if (t.postedAt && Date.parse(t.postedAt) <= nowMs) posted.set(t.engagementId, t.postedAt.slice(0, 10));
   const nowM = monthOfMs(nowMs);

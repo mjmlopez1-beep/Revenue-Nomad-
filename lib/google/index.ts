@@ -10,6 +10,7 @@ import { timed } from "../slow";
 import { crystalBucket } from "../radar/bucket";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { ActionError, carriedAcross, committedVersion, peopleCarry, fractionalInternals as F, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { Handoffs } from "../db/claims";
 import { functionOf, siteKey } from "../tableFields";
 import {
   CLAUDE_ENTRIES_MAX, CLAUDE_FRACTIONALS_MAX, CLAUDE_NEW_DAILY, CLAUDE_SAVES_DAILY, NOT_REL, NOT_REL_MAX, NOT_REL_WORDS, NOT_SEATS_MAX, SEAT_SURE_MEETINGS, SEAT_SURE_MONTHS, companyScore, companyTouch, companyWarmth, isDecisionMaker,
@@ -86,12 +87,7 @@ function directory(seed: Seed, s: State): Directory {
 
 const hashOf = (v: string) => createHash("sha256").update(`rn-google-state:${v}`).digest("hex");
 /** A consent page under way. `own`: a Gmail start on its own OAuth client (GOOGLE_GMAIL_CLIENT_ID), so the callback swaps the code on that client. */
-const states = new Map<string, { memberId: string; kind: Kind; from: string; exp: number; own?: boolean }>();
-function sweep() {
-  const now = Date.now();
-  for (const [k, v] of states) if (v.exp <= now) states.delete(k);
-  while (states.size >= 5000) states.delete(states.keys().next().value as string);
-}
+const states = new Handoffs<{ memberId: string; kind: Kind; from: string; own?: boolean }>("google-state", STATE_TTL_MS);
 
 export type StartResult = { ok: true; url: string; state: string } | { ok: false; why: "off" | "signed_out" | "not_configured" | "not_allowed" };
 
@@ -103,11 +99,10 @@ export async function startConnect(token: string | null, origin: string, kind: K
   if (!w) return { ok: false, why: "signed_out" };
   const n = netOf(w.s, w.m.id);
   if (kind === "gmail" && (!gmailTester(w.m.email, n?.google?.email) || !n?.google)) return { ok: false, why: "not_allowed" };
-  sweep();
   const state = randomBytes(32).toString("base64url");
   // Gmail on its own client (a separate Google Cloud project): its own consent screen, only its own sign-in and gmail.metadata.
   const own = kind === "gmail" && gmailOwnClient();
-  states.set(hashOf(state), { memberId: w.m.id, kind, from: from === "onboard" ? "onboard" : "", exp: Date.now() + STATE_TTL_MS, ...(own ? { own: true } : {}) });
+  await states.put(hashOf(state), { memberId: w.m.id, kind, from: from === "onboard" ? "onboard" : "", ...(own ? { own: true } : {}) });
   const scopes = kind === "gmail" ? gmailScopes(own) : MAIN_SCOPES;
   return { ok: true, url: G.authorizeUrl(kind, scopes, state, origin, kind === "gmail" ? n?.google?.email : undefined, own), state };
 }
@@ -133,9 +128,8 @@ export async function finishConnect(
   origin: string,
 ): Promise<{ outcome: Outcome; from: string }> {
   const raw = String(q.state ?? "");
-  const got = raw && raw.length <= 200 ? states.get(hashOf(raw)) : undefined;
-  if (raw) states.delete(hashOf(raw));
-  if (!got || got.exp <= Date.now() || !cookie || !same(cookie, raw) || !networkOn() || !googleConfigured()) return { outcome: "failed", from: "" };
+  const got = raw && raw.length <= 200 ? await states.take(hashOf(raw)) : null;
+  if (!got || !cookie || !same(cookie, raw) || !networkOn() || !googleConfigured()) return { outcome: "failed", from: "" };
   const w = await who(token);
   if (!w || w.m.id !== got.memberId) return { outcome: "failed", from: got.from };
   // Before Google finishes checking Merlin's app, its "access_denied" is most often Google turning an account away, not the member's Cancel.
@@ -1010,6 +1004,8 @@ export async function networkView(token: string | null, nowMs = Date.now()): Pro
     w = (await who(token)) ?? w;
   }
   const n = netOf(w.s, w.m.id);
+  // At the moment the list is read (who() warmed at its own): a pass is kept per minute.
+  if (n) await warmCrystal(w.seed, w.s, w.m, nowMs).catch(() => undefined);
   const all = companiesOf(w.seed, w.s, n, nowMs, w.m);
   const companies = all.map(({ internal: _i, ...c }) => c); // eslint-disable-line @typescript-eslint/no-unused-vars
   const srcs = [n?.cal, n?.con, n?.gm, n?.claude];

@@ -267,5 +267,7 @@ export function replacedSchema(): string[] {
   return [
     `CREATE TABLE IF NOT EXISTS replaced_rows (seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, version bigint NOT NULL, collection text NOT NULL, id text NOT NULL, doc jsonb NOT NULL, at timestamptz NOT NULL DEFAULT now())`,
     `CREATE INDEX IF NOT EXISTS replaced_rows_at_idx ON replaced_rows (at)`,
+    `ALTER TABLE replaced_rows ADD COLUMN IF NOT EXISTS body text`,
+    `ALTER TABLE replaced_rows ADD COLUMN IF NOT EXISTS pos double precision`,
   ];
 }
