@@ -301,7 +301,10 @@ export function awayWords(a: DayAway | null): string | null {
   return xs.length ? `While you were away: ${xs.join(", ")}.` : null;
 }
 /** On a target's card: it is in the pipeline already, and what the action does. A note moves it to Sent once it went; an ask waits at Target on the one asked. */
-export const targetMoves = (w: DayWay | null): string | null => (!w ? null : /^Ask /.test(w.button) ? `After you ask, Merlin reminds you to nudge.` : /^Write to /.test(w.button) ? "Moves to Sent once your note is sent." : null);
+export const targetMoves = (name: string | null, w: DayWay | null): string | null => {
+  const co = name ?? "This company";
+  return !w ? null : /^Ask /.test(w.button) ? `Once you ask, ${co} waits on ${w.button.slice(4)}.` : /^Write to /.test(w.button) ? `${co} moves to Sent once you send it.` : null;
+};
 export const NO_WARM = "No warm path yet";
 /** "Added today", "Added Dec 14". */
 export const addedWords = (day: string, today: string) => (day === today ? "Added today" : `Added ${shortDay(day)}`);

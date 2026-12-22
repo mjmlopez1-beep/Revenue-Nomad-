@@ -309,7 +309,7 @@ function Targets({ day, n }: { day: HomeDay; n: number }) {
       <Head n={n} tab="Your targets" id="dl-targets">
         {targetsHead(xs.length)}
       </Head>
-      <ul className="dl-cards">
+      <ul className="dl-cards" data-n={Math.min(xs.length, TARGETS_SHOWN)}>
         {xs.slice(0, TARGETS_SHOWN).map((t) => (
           <TargetCard key={t.co.id} t={t} />
         ))}
@@ -332,7 +332,7 @@ function TargetCard({ t }: { t: DayTarget }) {
   const { maybe, setMaybe, clear } = useMaybe(t.entry);
   const name = t.co.name ?? "This company";
   const w = t.way;
-  const moves = targetMoves(w);
+  const moves = targetMoves(t.co.name, w);
   const see = () => c.openCompany(t.co.id);
   const go = () => {
     // Day 1's draft step is done the moment the note is open, wherever it opens.

@@ -84,7 +84,13 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
   const warm = await warmFor(token, open.map((x) => x.id), nowMs);
   // The thread given back before the last part: who shows in the directory is worked out once for everyone when it changed.
   await handBack();
-  const network = await homeNetwork(token, { cos: open.filter((x) => !warm.has(x.id)), tz, nowMs });
+  const network = await homeNetwork(token, {
+    cos: open.filter((x) => !warm.has(x.id)),
+    // Already the way in on a target card above: asked there, never offered again here.
+    skip: targets.slice(0, TARGETS_SHOWN).flatMap((t) => (t.way?.nodes ?? []).filter((n) => n.role === "via").map((n) => n.label)),
+    tz,
+    nowMs,
+  });
   return {
     day: today,
     ready: mv.radar.ready,

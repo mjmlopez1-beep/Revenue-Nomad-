@@ -263,6 +263,8 @@ if (pw && BUILT) {
     /* 8. Home: the Free card and the glance */
     await pg.goto(`${BASE}/`, { waitUntil: "networkidle" });
     await settle();
+    // Under the loop the Free card is one row (Dec 22, 2026): it opens in place.
+    await pg.locator('[data-fold="free"] [data-fold-more]').click({ timeout: 10_000 }).catch(() => {});
     const tiles = pg.locator(".h-freeday .hfd-tiles li");
     const tileText = (await tiles.allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
     check("8. the Free card: three tiles from the member's numbers", tileText.length === 3 && /^\d+ (free move today|free moves left today)$/.test(tileText[0]) && /^\d+ credits?$/.test(tileText[1]) && /^\d+ (to earn today|left to earn today)$/.test(tileText[2]), tileText);

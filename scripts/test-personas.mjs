@@ -548,6 +548,7 @@ async function personaFree(r, device) {
   // The eyebrows ("Free plan", "You're on Free") are set in capitals by CSS, and innerText reads them that way.
   if (!/\bFree\b|\byou.re on free\b|\bfree plan\b/i.test(fhome)) free.promise("Home on Free never says the member is on Free or what Free opens");
   // Phase 3: Free's banner says what is open today from the member's own numbers, with one button.
+  await q.locator('[data-fold="free"] [data-fold-more]').click({ timeout: 4000 }).catch(() => {});
   const fbar = (await q.locator(".h-freeday").first().innerText({ timeout: 4000 }).catch(() => "")).replace(/\s+/g, " ").trim();
   const credNow = await creditsOf(free.token);
   if (!fbar) free.promise("Home on Free has no banner saying what is open today");

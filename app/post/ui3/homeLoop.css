@@ -23,7 +23,6 @@
 .ui3 .dl-h2 { margin: 0; font: 800 var(--m-fs-28)/1.15 var(--m-f-display); letter-spacing: -0.015em; color: var(--m-ink); text-wrap: balance; }
 .ui3 .dl-top:not(.one) > .dl-box .dl-h2 { font-size: var(--m-fs-20); line-height: 1.25; }
 .ui3 .dl-h3 { margin: 0; font: 700 var(--m-fs-16)/1.35 var(--m-f-text); color: var(--m-ink); text-wrap: balance; overflow-wrap: anywhere; }
-.ui3 .dl-h3.sm { font-size: var(--m-fs-16); min-height: 42px; }
 .ui3 .dl-mut { font: 500 var(--m-fs-14)/1.4 var(--m-f-text); color: var(--m-muted); }
 .ui3 .dl-link { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 10px; border: 0; border-radius: 10px; background: none; color: var(--m-muted); font: 600 var(--m-fs-14)/1.2 var(--m-f-text); white-space: nowrap; cursor: pointer; }
 .ui3 .dl-link:hover:not(:disabled) { color: var(--m-ink); text-decoration: underline; text-underline-offset: 3px; }
@@ -53,11 +52,32 @@
 
 /* 3. Your targets */
 .ui3 .dl-sec { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.ui3 .dl-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; list-style: none; margin: 0; padding: 0; }
-.ui3 .dl-card { container-type: inline-size; display: flex; flex-direction: column; gap: 14px; min-width: 0; max-width: 560px; padding: 18px; }
+.ui3 .dl-cards { container-type: inline-size; list-style: none; margin: 0; padding: 0; }
+.ui3 .dl-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.ui3 .dl-cards[data-n="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ui3 .dl-cards[data-n="1"] { grid-template-columns: minmax(0, 1fr); }
+/* Every part has its row, shared with the cards beside it: a second line is made room for only when a neighbour has one. */
+.ui3 .dl-card { display: grid; grid-row: span 5; grid-template-rows: subgrid; row-gap: 14px; min-width: 0; padding: 18px; }
+.ui3 .dl-card > .dl-card-h { grid-row: 1; }
+.ui3 .dl-card > .dl-chain { grid-row: 2; align-self: start; }
+.ui3 .dl-card > .dl-h3 { grid-row: 3; }
+.ui3 .dl-card > .dl-moves { grid-row: 4; }
+.ui3 .dl-card > .dl-sent { grid-row: 4 / span 2; }
+.ui3 .dl-card > .dl-card-go { grid-row: 5; }
+/* One target takes the row: the way in on the left, what to do beside it. */
+@media (min-width: 761px) {
+  .ui3 .dl-cards[data-n="1"] .dl-card { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-row: auto; grid-template-rows: auto auto auto 1fr; column-gap: 28px; }
+  .ui3 .dl-cards[data-n="1"] .dl-card-h { grid-column: 1 / -1; }
+  .ui3 .dl-cards[data-n="1"] .dl-chain { grid-row: 2 / span 3; }
+  .ui3 .dl-cards[data-n="1"] :is(.dl-card > .dl-h3, .dl-card > .dl-moves, .dl-card > .dl-sent, .dl-card > .dl-card-go) { grid-column: 2; }
+  .ui3 .dl-cards[data-n="1"] .dl-card > .dl-h3 { grid-row: 2; }
+  .ui3 .dl-cards[data-n="1"] .dl-card > .dl-moves { grid-row: 3; }
+  .ui3 .dl-cards[data-n="1"] .dl-card > .dl-sent { grid-row: 3 / span 2; }
+  .ui3 .dl-cards[data-n="1"] .dl-card > .dl-card-go { grid-row: 4; align-self: end; }
+}
 .ui3 .dl-card-h { display: flex; align-items: center; justify-content: space-between; gap: 6px 10px; }
 .ui3 .dl-co { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: var(--m-ink); text-align: left; cursor: pointer; }
-.ui3 .dl-co b { min-width: 0; font: 700 var(--m-fs-16)/1.25 var(--m-f-text); overflow-wrap: anywhere; }
+.ui3 .dl-co b { min-width: 0; font: 700 var(--m-fs-16)/1.25 var(--m-f-text); overflow-wrap: break-word; }
 .ui3 .dl-co:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .ui3 .dl-when { flex: none; display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px; border-radius: 99px; background: var(--m-bone); color: #4e5c56; font: 600 var(--m-fs-12)/1 var(--m-f-text); white-space: nowrap; }
 .ui3 .dl-when.new { background: var(--m-action); color: var(--m-on-action); }
@@ -68,21 +88,22 @@
 .ui3 .dl-chain small { font: 500 var(--m-fs-12)/1.3 var(--m-f-text); color: var(--m-muted); overflow-wrap: anywhere; }
 .ui3 .dl-you { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--m-forest); color: #fbf9f4; font: 700 var(--m-fs-12)/1 var(--m-f-text); }
 /* A narrow card: the way in reads down, so a name never breaks inside a word. */
-@container (max-width: 250px) {
-  .ui3 .dl-chain { flex-direction: column; gap: 12px; padding: 12px; }
-  .ui3 .dl-chain li { flex: none; width: 100%; display: grid; grid-template-columns: 38px minmax(0, 1fr); column-gap: 10px; row-gap: 0; align-content: center; min-height: 38px; text-align: left; }
-  .ui3 .dl-chain li > :first-child { grid-row: 1 / span 2; }
-  .ui3 .dl-chain li > :last-child:nth-child(2) { grid-row: 1 / span 2; align-self: center; }
-  .ui3 .dl-chain li + li::before { top: -13px; left: 19px; right: auto; width: 2px; height: 14px; }
+@container (min-width: 600px) and (max-width: 790px) {
+  .ui3 .dl-cards[data-n="3"] .dl-card-h { flex-wrap: wrap; justify-content: flex-start; }
+  .ui3 .dl-cards[data-n="3"] .dl-co { flex-basis: 100%; }
+  .ui3 .dl-cards[data-n="3"] .dl-chain { flex-direction: column; gap: 12px; padding: 12px; }
+  .ui3 .dl-cards[data-n="3"] .dl-chain li { flex: none; width: 100%; display: grid; grid-template-columns: 38px minmax(0, 1fr); column-gap: 10px; row-gap: 0; align-content: center; min-height: 38px; text-align: left; }
+  .ui3 .dl-cards[data-n="3"] .dl-chain li > :first-child { grid-row: 1 / span 2; }
+  .ui3 .dl-cards[data-n="3"] .dl-chain li > :last-child:nth-child(2) { grid-row: 1 / span 2; align-self: center; }
+  .ui3 .dl-cards[data-n="3"] .dl-chain li + li::before { top: -13px; left: 19px; right: auto; width: 2px; height: 14px; }
 }
-.ui3 .dl-moves { margin: auto 0 0; font: 500 var(--m-fs-14)/1.4 var(--m-f-text); color: var(--m-muted); }
+.ui3 .dl-moves { margin: 0; font: 500 var(--m-fs-14)/1.4 var(--m-f-text); color: var(--m-muted); }
 .ui3 .dl-moves b { font-weight: 700; color: #2f6149; white-space: nowrap; }
 .ui3 .dl-moves svg { width: 13px; height: 13px; margin-right: 5px; vertical-align: -2px; }
-.ui3 .dl-moves + .dl-card-go { margin-top: 0; }
-.ui3 .dl-sent { display: flex; flex-direction: column; gap: 6px; margin-top: auto; font: 700 var(--m-fs-14)/1.35 var(--m-f-text); color: var(--m-ink); }
+.ui3 .dl-sent { display: flex; flex-direction: column; gap: 6px; font: 700 var(--m-fs-14)/1.35 var(--m-f-text); color: var(--m-ink); }
 .ui3 .dl-sent > span { display: flex; align-items: center; gap: 6px; }
 .ui3 .dl-card-go[hidden] { display: none; }
-.ui3 .dl-card-go { display: flex; flex-direction: column; gap: 2px; margin-top: auto; }
+.ui3 .dl-card-go { display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; }
 .ui3 .dl-card-go .m-btn { width: 100%; padding: 0 12px; }
 
 /* 2. Follow up */
@@ -145,8 +166,16 @@
 }
 
 /* Under the loop, quiet: the path, plan cards, your map. */
-.ui3 .dl-under { display: flex; flex-direction: column; gap: 16px; margin-top: 32px; }
+.ui3 .dl-under { display: flex; flex-direction: column; gap: 10px; margin-top: 32px; }
 .ui3 .dl-under:empty { display: none; }
+.ui3 .dl-q[hidden], .ui3 .dl-q-b[hidden] { display: none; }
+.ui3 .dl-q-r { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 56px; padding: 6px 8px 6px 18px; border: 1px solid var(--m-line); border-radius: 12px; background: var(--m-panel); }
+.ui3 .dl-q-t { flex: 1 1 110px; min-width: 0; display: flex; flex-wrap: wrap; gap: 2px 12px; font: 600 var(--m-fs-14)/1.4 var(--m-f-text); color: var(--m-ink); }
+.ui3 .dl-q-t span { font-weight: 500; color: var(--m-muted); }
+.ui3 .dl-q .m-btn-sm { min-height: 44px; }
+.ui3 .dl-q .dl-link { gap: 6px; }
+.ui3 .dl-q .dl-link svg { width: 15px; height: 15px; }
+.ui3 .dl-q-b { padding-top: 12px; }
 
 @media (min-width: 1101px) { .ui3 .dl-top:not(.one) .dl-f-b { gap: 2px; } .ui3 .dl-top:not(.one) .dl-why { font-size: var(--m-fs-12); } .ui3 .dl-top:not(.one) .dl-f-go { padding: 0 12px; } .ui3 .dl-top:not(.one) .dl-f .dl-link { padding: 0 6px; } }
 @media (max-width: 1240px) { .ui3 .dl-top { grid-template-columns: minmax(0, 1fr) 310px; gap: 20px; } }
@@ -156,6 +185,10 @@
   .ui3 .dl-stages { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
+  .ui3 .dl-line .dl-link { margin: -6px 0 -6px -10px; }
+  .ui3 .dl-q-r { padding-left: 14px; }
+  .ui3 .dl-q .dl-link { padding: 0 6px; }
+  .ui3 .dl-q[data-fold="path"] .dl-q-t { flex-basis: 100%; }
   .ui3 .dl-h1 { font-size: var(--m-fs-28); }
   .ui3 .dl-h2, .ui3 .dl-top > .dl-box .dl-h2 { font-size: var(--m-fs-20); line-height: 1.25; }
   .ui3 .dl-cb, .ui3 .dl-box { padding: 18px; }
@@ -163,9 +196,8 @@
   .ui3 .dl-acts { grid-column: 1 / -1; justify-content: flex-start; }
   .ui3 .dl-acts .m-btn { flex: 1; padding: 0 12px; }
   .ui3 .dl-in { flex: 1; justify-content: center; }
-  .ui3 .dl-cards { grid-template-columns: minmax(0, 1fr); }
-  .ui3 .dl-card, .ui3 .dl-people > li { max-width: none; }
-  .ui3 .dl-h3.sm { min-height: 0; }
+  .ui3 .dl-cards:is([data-n]) { grid-template-columns: minmax(0, 1fr); }
+  .ui3 .dl-people > li { max-width: none; }
   .ui3 .dl-stages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ui3 .dl-logos .dl-logo { min-width: 0; min-height: 0; }
 }

@@ -143,7 +143,7 @@ try {
     // Changed (the daily loop, owner Dec 21, 2026): Home leads with who to target today (scripts/test-home-loop.mts); the first screens still lead with the picks and the path.
     const LOOP = rd("app/post/ui3/HomeLoop.tsx");
     const lh = HOME.slice(HOME.indexOf("function LoopHome"));
-    check("1. Home leads with the daily loop, then the path, then Free's banner", lh.indexOf("<HomeLoop since=") > 0 && lh.indexOf("<HomeLoop since=") < lh.indexOf("<JourneyPanel") && lh.indexOf("<JourneyPanel") < lh.indexOf("<FreeToday"));
+    check("1. Home leads with the daily loop, then the path, then Free's banner", lh.indexOf("<HomeLoop since=") > 0 && lh.indexOf("<HomeLoop since=") < lh.indexOf("<PathRow") && lh.indexOf("<PathRow") < lh.indexOf("<FreeToday"));
     check("1. with no pick, no section, never \"no company fits\"", /nums\[0\] \? <Picks/.test(LOOP) && !/No company fits your ideal client/.test(HMs + LOOP + rd("lib/dayTypes.ts")));
     check("1. the old six steps are gone: no sixSteps, no start.six, no tp_six_done, no Checklist", !/sixSteps|tp_six_done|\bsix,\n/.test(rd("app/post/TradingPost.tsx")) && !/\bsix: SixSteps/.test(rd("app/post/shell/pages.tsx")) && !/export function sixSteps/.test(rd("app/post/getStarted.ts")) && !/export function Checklist/.test(rd("app/post/Guide.tsx")));
     // Changed (owner, 2026-12-16): Free's free open is Today's first move.

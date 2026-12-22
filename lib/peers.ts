@@ -1948,7 +1948,7 @@ function workTies(x: Ctx, seed: Seed, s: State, nowMs: number): Ties {
  * the viewer sees by name, the clients on their card, Open to leads. Who the viewer knows comes from the viewer's own
  * contacts and conversations. Nobody else's contacts, targets or pipeline are read. First names, never he or she.
  */
-export async function homeNetwork(token: string | null, o: { cos: { id: string; target: boolean }[]; tz: string; nowMs: number }): Promise<DayNetwork | null> {
+export async function homeNetwork(token: string | null, o: { cos: { id: string; target: boolean }[]; /** Names already asked above on the page. */ skip?: readonly string[]; tz: string; nowMs: number }): Promise<DayNetwork | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
@@ -1957,11 +1957,12 @@ export async function homeNetwork(token: string | null, o: { cos: { id: string; 
   if (x.testish(me.id)) return null;
   const { people, known, talked, myFn } = homeTies(x, seed, s, nowMs);
 
+  const skip = new Set((o.skip ?? []).map((n) => normName(n)));
   const want = new Map(o.cos.map((c) => [c.id, c.target] as const));
   const knownAt = new Map<string, string>();
   for (const p of people) if (known.has(p.id)) for (const st of p.seats) if (!knownAt.has(st.co)) knownAt.set(st.co, p.id);
   const cards = people
-    .filter((p) => !known.has(p.id))
+    .filter((p) => !known.has(p.id) && !skip.has(normName(x.nameOf(p.id))))
     .flatMap((p): { rank: number; fit: number; card: DayPerson }[] => {
       const name = x.nameOf(p.id);
       const first = firstOf(name);

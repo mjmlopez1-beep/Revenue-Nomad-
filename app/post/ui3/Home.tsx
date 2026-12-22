@@ -25,12 +25,13 @@ import { loadPipeline, usePipeline } from "../pipelineStore";
 import { resultsLine, resultsOf, resultsRec } from "@/lib/results";
 import { TrialStarted } from "../Home";
 import { TrialEnded } from "../Today";
-import { ProWelcome, TrialSummaryCard, endLine } from "../Billing";
+import { ProWelcome, TrialSummaryCard, endLine, openPlans } from "../Billing";
 import { kindLabel } from "../crystal/crystalModel";
 import { Ic } from "./icons";
 import { useUi3Head } from "./head";
 import { useWarmShared, warmTotal } from "./data";
-import { JourneyPanel, JourneyStrip } from "./Journey";
+import { JourneyPanel, PathRow } from "./Journey";
+import { Fold } from "./Fold";
 import { PodCard } from "./Day1";
 import { AfterTrialCard } from "./AfterTrial";
 import { ConfirmQueueCard } from "./ConfirmQueue";
@@ -234,28 +235,48 @@ function LoopHome() {
           <InviteJoins />
           {/* The trial's end is a limit at the moment it applies. */}
           {hp.trialEnded ? <TrialEnded onSeePro={hp.onSeePro} onSeen={hp.onTrialSeen} /> : null}
-          <TrialSummaryCard plan={me.plan} />
+          {/* Every other card waits as one quiet row and opens in place (Fold.tsx, owner Dec 22, 2026): the loop has the page. */}
+          <Fold name="trial" title="Your trial, in numbers">
+            <TrialSummaryCard plan={me.plan} />
+          </Fold>
           {/* The activation journey (CLAUDE.md): the actions that make Merlin part of the member's week, until each is done.
               The trial ended into Free: the card for the member's lane takes its place (AfterTrial.tsx). */}
-          {me.plan?.afterTrial ? <AfterTrialCard after={me.plan.afterTrial} /> : (
-            <>
-              <JourneyPanel />
-              <JourneyStrip under />
-            </>
+          {me.plan?.afterTrial ? (
+            <Fold name="after-trial" title="Your trial ended" act={{ label: "See Pro", go: () => openPlans("trial") }}>
+              <AfterTrialCard after={me.plan.afterTrial} />
+            </Fold>
+          ) : (
+            <PathRow />
           )}
           {/* Day 3: the fractionals who joined from the member's invites, Build your pod (Day1.tsx PodCard). */}
           {/* The pod Home suggests above (Your Fractional Network) takes its place: one pod card at a time. */}
-          <PodCard unless={!!network?.pod} />
+          <Fold name="pod" title="Your first pod" act={{ label: "Build your pod", go: () => c.openPage("pods") }}>
+            <PodCard unless={!!network?.pod} />
+          </Fold>
           {/* A first: the member's first note sent, first reply or first win, marked once (lib/milestones.ts). */}
           <Firsts me={me} pipe={pipe} />
           {/* Free: facts fellow fractionals added on companies the member knows, Yes or No (ConfirmQueue.tsx). Hidden when there is nothing. */}
-          <ConfirmQueueCard />
+          <Fold name="confirm" title="Confirm facts, earn credits">
+            <ConfirmQueueCard />
+          </Fold>
           {/* Your map (lib/grow.ts growTile): the fractionals the member knows, with Build your network, See your map and Find more. */}
-          <GrowTile />
-          {hp.trialStarted && me.plan?.name === "trial" ? <TrialStarted m founding={!!me.plan.founding} days={me.plan.trialDaysLeft} ends={endLine(me.plan)} opens={me.proOpens} crystal={newN} held={heldN} radar={hp.radar} onSeen={hp.onTrialStartSeen} /> : null}
-          {hp.proWelcome && me.plan ? <ProWelcome plan={me.plan} onSeen={hp.onProSeen} /> : null}
+          <Fold name="map" title="Your map" act={{ label: "See your map", go: () => c.openPage("warm") }}>
+            <GrowTile />
+          </Fold>
+          {hp.trialStarted && me.plan?.name === "trial" ? (
+            <Fold name="trial-started" title="Your trial has started">
+              <TrialStarted m founding={!!me.plan.founding} days={me.plan.trialDaysLeft} ends={endLine(me.plan)} opens={me.proOpens} crystal={newN} held={heldN} radar={hp.radar} onSeen={hp.onTrialStartSeen} />
+            </Fold>
+          ) : null}
+          {hp.proWelcome && me.plan ? (
+            <Fold name="pro" title="Welcome to Pro">
+              <ProWelcome plan={me.plan} onSeen={hp.onProSeen} />
+            </Fold>
+          ) : null}
           {/* Free: what is open to them today from their own numbers, and what the trial or Pro opens (HomeMoves.tsx FreeToday). */}
-          <FreeToday me={me} />
+          <Fold name="free" title="You're on Free" act={me.plan?.afterTrial ? null : { label: "See Pro", go: () => openPlans("locked") }}>
+            <FreeToday me={me} />
+          </Fold>
           {/* Since your last visit: real counts only, each opening its place; hidden when all are zero, and while the page opens with
               "While you were away" (HomeLoop.tsx), which says it once. */}
           {since.length && !awayWords(day?.away ?? null) ? (

@@ -18,6 +18,7 @@
 import { useEffect, useState } from "react";
 import { FINISH_SETUP, isSetupKey, journeyCount, journeyFolded, stepWords, type Journey, type JourneyKey, type JourneyStep } from "../journey";
 import { PathBar } from "./PathBar";
+import { Fold } from "./Fold";
 import { hasTarget, homePlan } from "./homePlan";
 import { useApp } from "../shell/pages";
 import { LINKEDIN } from "@/lib/externalSteps";
@@ -63,13 +64,13 @@ function useJustDone(memberId: string, j: Journey): ReadonlySet<string> {
   return just;
 }
 
-export function JourneyPanel({ mode = "step", why = {} }: { mode?: "step" | "list"; why?: Partial<Record<JourneyKey, string>> } = {}) {
+export function JourneyPanel({ mode = "step", why = {}, all = false }: { /** Opened from Home's one row (PathRow): every step, even with one left. */ all?: boolean; mode?: "step" | "list"; why?: Partial<Record<JourneyKey, string>> } = {}) {
   const c = useApp();
   const j = c.start.journey;
   const just = useJustDone(c.me.id, j);
   if (!j.next && !just.size) return null;
   // All but one step done: the list folds into Home's strip (JourneyStrip).
-  if (journeyFolded(j)) return null;
+  if (journeyFolded(j) && !all) return null;
   // One counter (PathBar.tsx): set-up's three, then Day 1's eight. Set-up folds into one row on Home, done or not (mockups
   // A2, A3, D2): done reads "3 of 3 done", put off (Not now) is the one step Finish set-up.
   const setup = j.steps.filter((s) => isSetupKey(s.key));
@@ -212,14 +213,38 @@ function closedStep(id: string): string | null {
   }
 }
 
-/** Home, once the list folds (journeyFolded): the last step, one tap away, at the page's own width. The member can close it. */
-export function JourneyStrip({ under = false }: { /** Under the daily loop (Home.tsx), which leads the page from the pipeline step on; the page's own strip leaves it there. */ under?: boolean } = {}) {
+/** Under the daily loop: the path as one quiet row, "9 of 11 done", the next step and its button. See all steps opens the list in place. */
+export function PathRow() {
   const c = useApp();
   const j = c.start.journey;
+  if (!j.next) return null;
+  const k = j.next.key;
+  return (
+    <Fold
+      name="path"
+      more="See all steps"
+      act={{ label: j.next.go, go: () => c.start.runJourney(k) }}
+      title={
+        <>
+          <b data-journey-count={`${j.done}/${j.of}`}>{journeyCount(j)}</b>
+          <span>Next: {j.next.label.replace(/^./, (x) => x.toLowerCase())}</span>
+        </>
+      }
+    >
+      <JourneyPanel all />
+    </Fold>
+  );
+}
+
+/** Home, once the list folds (journeyFolded): the last step, one tap away, at the page's own width. The member can close it. */
+export function JourneyStrip() {
+  const c = useApp();
+  const j = c.start.journey;
+  // The daily loop has the path in one row of its own (PathRow).
   const looped = !!c.me.plan?.afterTrial || !homePlan({ next: j.next?.key ?? null, picks: 0, target: hasTarget(j) }).early;
   const [closed, setClosed] = useState<string | null>(null);
   useEffect(() => setClosed(closedStep(c.me.id)), [c.me.id]);
-  if (looped !== under || !j.next || !journeyFolded(j) || closed === j.next.key) return null;
+  if (looped || !j.next || !journeyFolded(j) || closed === j.next.key) return null;
   const close = () => {
     const k = j.next!.key;
     setClosed(k);

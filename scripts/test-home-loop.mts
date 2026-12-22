@@ -160,7 +160,7 @@ async function inProcess() {
   check("reading the way in and its draft moves nothing", (await PA.pipelineViewFor(TOK.NEW))!.entries.find((e) => e.company === p1.co.id)!.stage === "reach" && before.stage === "reach");
   const go = way.slice(way.indexOf("const go = () => {"), way.indexOf("return (", way.indexOf("const go = () => {")));
   check("opening the sheet saves nothing, and neither does copying the note or opening mail: only Mark as sent or a yes does", /setAsk\(true\)/.test(go) && !/pipeline/.test(go) && !/onUsed=\{\(\) =>\s*void pipelineAct/.test(way) && /onUsed=\{\(\) => onMaybe\(\{ type: "pipeline\.sent"/.test(way) && (way.match(/onMaybe=\{onMaybe\}/g) ?? []).length === 3 && /onYes=[\s\S]{0,120}pipelineAct\(\{ \.\.\.maybe, mark: true \}/.test(way), go);
-  check("each target says where it is and what moves it, on the send and never on the tap", D.targetMoves({ button: "Ask Priya" } as never) === "After you ask, Merlin reminds you to nudge." && D.targetMoves({ button: "Write to Lena" } as never) === "Moves to Sent once your note is sent." && D.targetMoves({ button: "Find who decides" } as never) === null);
+  check("each target says where it is and what moves it, on the send and never on the tap", D.targetMoves("Halcyon Freight", { button: "Ask Priya" } as never) === "Once you ask, Halcyon Freight waits on Priya." && D.targetMoves("Halcyon Freight", { button: "Write to Lena" } as never) === "Halcyon Freight moves to Sent once you send it." && D.targetMoves("Halcyon Freight", { button: "Find who decides" } as never) === null);
   await act("NEW", { type: "pipeline.sent", companyId: p1.co.id, from: "network", intro: true, to: { name: "Priya Raman", role: "Account Manager" }, mark: true });
   const d5 = await day("NEW");
   check("an ask marked sent: out of Your targets, never at Sent (nothing went to the company), and the pick says so", !d5.targets.some((t) => t.co.id === p1.co.id) && at(d5, "reach").includes(p1.co.name) && !at(d5, "sent").includes(p1.co.name) && ((x) => x?.state === "moved" && !!x.asked)(d5.picks.find((p) => p.co.id === p1.co.id)) && !d5.follow.length, [d5.targets.map((t) => t.co.name), d5.follow]);
@@ -291,6 +291,8 @@ async function inProcess() {
   await act("LONG", { type: "pipeline.add", companyIds: [idOf("Mapleton Cloud")] });
   check("the ties kept across a tap are the ones worked out again", keptNet === JSON.stringify((await day("LONG")).network));
   const other = JSON.stringify((await day("NEW")).network);
+  const nw = (await day("NEW")).network!;
+  check("someone who is the way in on a target card above is never offered again below", (await day("NEW")).targets.some((t) => t.way?.button === "Ask Dana") && !nw.connect.some((p) => p.first === "Dana") && nw.connect.length === 5, nw.connect.map((p) => p.name));
   check("another member's invites, conversations and pod stay theirs", !/accepted|asks|Leah/.test(other) && (await day("NEW")).network!.pod === null);
   check("nobody is told what a stranger's own contacts, targets or pipeline hold", !/Marisol|Juniper Grid|Alder/.test(other + JSON.stringify(nt)));
   {
@@ -357,6 +359,7 @@ async function inProcess() {
   check("loading is bones, with no words and no number", ((b) => !/\{?day\.|\d+ (companies|targets|things)|Nothing/.test(b) && /data-day-loading/.test(b))(loop.slice(loop.indexOf("function DayBones"))));
   check("a day that failed is one line with Try again", /DAY_FAILED = "Your day didn't load\."/.test(loop) && /Try again/.test(loop));
   check("the old Home is gone: no best move, no Needs you today, no funnel, no practice, no Warm Paths card, no skip card", !/FirstMove|Needs you today|MarketCard|h-glance|cbprev|nextmove|SkipCard|h-today/.test(home));
+  check("under the loop every card is one quiet row that opens in place", /<PathRow \/>/.test(home) && ["trial", "after-trial", "pod", "confirm", "map", "trial-started", "pro", "free"].every((n) => home.includes(`<Fold name="${n}"`)) && /See all steps/.test(src("app/post/ui3/Journey.tsx")));
   void P;
 }
 
@@ -413,6 +416,15 @@ async function inBrowser() {
       await p.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage: true });
       await p.setViewportSize(was);
     };
+    /** The same state on a phone, for the pictures. */
+    const phone = async (k: Who, name: string) => {
+      if (!SHOTS) return;
+      const x = await open(k, 390);
+      await ready(x.p);
+      await x.p.waitForLoadState("networkidle").catch(() => {});
+      await shot(x.p, name);
+      await x.ctx.close();
+    };
     const read = (p: any) =>
       p.evaluate(() => {
         const n = (sel: string, at: string) => Number(document.querySelector(sel)?.getAttribute(at) ?? 0);
@@ -448,7 +460,7 @@ async function inBrowser() {
         const cards = [...document.querySelectorAll("[data-target]")].map((x) => Math.round(x.getBoundingClientRect().top));
         const cut = [...document.querySelectorAll<HTMLElement>(".dl .m-btn, .dl h2, .dl h3, .dl .dl-in")].filter((b) => b.getClientRects().length && b.scrollWidth > b.clientWidth + 1).map((b) => b.innerText.slice(0, 30));
         // A word split over two lines in a way in ("Whitm / ade").
-        const split = [...document.querySelectorAll<HTMLElement>(".dl-chain b, .dl-chain small")].flatMap((b) => {
+        const split = [...document.querySelectorAll<HTMLElement>(".dl-chain b, .dl-chain small, .dl-co b, .dl-who b")].flatMap((b) => {
           const t = b.firstChild as Text;
           return [...(t?.data ?? "").matchAll(/\S+/g)].filter((m) => {
             const r = document.createRange();
@@ -482,7 +494,19 @@ async function inBrowser() {
       await ready(p);
       await p.waitForLoadState("networkidle").catch(() => {});
       const a = await read(p);
-      if (k === "NEW") await shot(p, `1-new-day-${tag}`);
+      if (k === "NEW") {
+        await shot(p, `1-new-day-${tag}`);
+        await phone(k, "1-new-day-phone");
+        // The path under the loop is one row; its steps open in place.
+        const row = p.locator('[data-fold="path"]');
+        check("under the loop the path is one row with its count, the next step and its button", /^\d+ of 11 done/.test((await row.innerText()).trim()) && (await row.locator("[data-fold-act]").count()) === 1 && (await row.boundingBox())!.height < 90 && !(await p.locator("[data-journey]").isVisible()));
+        await row.locator("[data-fold-more]").click();
+        check("See all steps opens the list in place", await p.locator("[data-journey] [data-step]").first().isVisible());
+        await shot(p, "9-all-steps-open-desktop");
+        await row.locator("[data-fold-more]").click();
+        const one = await p.evaluate(() => ({ card: document.querySelector("[data-target]")!.getBoundingClientRect().width, list: document.querySelector(".dl-cards")!.getBoundingClientRect().width, chain: document.querySelector("[data-target] .dl-chain")!.getBoundingClientRect(), head: document.querySelector("[data-target] .dl-h3")!.getBoundingClientRect() }));
+        check("one target takes the whole row, its way in beside what to do", Math.abs(one.card - one.list) < 2 && one.head.left > one.chain.right && Math.abs(one.head.top - one.chain.top) < 20, one);
+      }
       check(`${tag}: the page says what it shows`, a.head === `${a.picks.length} companies to target today.` && a.targetsHead.startsWith(`${a.targets} `) && a.cards.length === Math.min(3, a.targets) && a.targets === a.stages.reach, a);
       const id = a.picks[0][0];
       await p.click(`[data-pick="${id}"] [data-pick-add]`);
@@ -491,7 +515,16 @@ async function inBrowser() {
       await p.waitForSelector(`[data-target="${id}"] [data-target-go]`, { timeout: 15_000 });
       const b = await read(p);
       check(`${tag}: every count moved together`, b.targets === a.targets + 1 && b.stages.reach === a.stages.reach + 1 && b.targetsHead.startsWith(`${b.targets} `) && b.picks.length === a.picks.length, [a, b].map((x) => [x.targets, x.stages, x.targetsHead]));
-      if (k === "NEW") await shot(p, `2-after-adding-${tag}`);
+      if (k === "NEW") {
+        await shot(p, `2-after-adding-${tag}`);
+        await phone(k, "2-after-adding-phone");
+        const two = await p.evaluate(() => {
+          const xs = [...document.querySelectorAll("[data-target]")];
+          const list = document.querySelector(".dl-cards")!.getBoundingClientRect();
+          return { right: Math.abs(xs[1].getBoundingClientRect().right - list.right), gaps: xs.map((x) => x.querySelector(".dl-moves")!.getBoundingClientRect().top - x.querySelector(".dl-h3")!.getBoundingClientRect().bottom), btn: xs.map((x) => Math.round(x.querySelector("[data-target-go]")!.getBoundingClientRect().top)) };
+        });
+        check("two targets share the row, with no gap over the small line and their buttons level", two.right < 2 && two.gaps.every((g) => g <= 16) && two.btn[0] === two.btn[1], two);
+      }
       // Undo, then add again.
       await p.waitForSelector(`[data-pick="${id}"] [data-pick-undo]:not([disabled])`, { timeout: 15_000 });
       await p.click(`[data-pick="${id}"] [data-pick-undo]`);
