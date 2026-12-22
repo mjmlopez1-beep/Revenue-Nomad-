@@ -50,9 +50,11 @@ export interface JoinFormProps {
   hint?: string;
   /** The email step's button. Unset: "Get <starter> credits". The new brand's page says "Find your way in" on every join button. */
   cta?: string;
+  /** On a phone, the button goes under the field, so the whole address shows (someone's invite or lead). */
+  stack?: boolean;
 }
 
-export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place, hint, cta }: JoinFormProps) {
+export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place, hint, cta, stack }: JoinFormProps) {
   const [step, setStep] = useState<"email" | "name" | "sent">("email");
   // The no-account email links here with the address filled in (?join=<email>#join).
   const [email, setEmail] = useState(() => {
@@ -252,8 +254,7 @@ export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place
       <label className="lp-join-label" htmlFor={`${id}-email`}>
         Your email
       </label>
-      {/* Longer words (someone's invite) go under the field on a phone. */}
-      <div className={`lp-join-row${(cta?.length ?? 0) > 18 ? " lp-join-long" : ""}`}>
+      <div className={`lp-join-row${stack ? " lp-join-long" : ""}`}>
         <input
           id={`${id}-email`}
           className="input lp-join-input"

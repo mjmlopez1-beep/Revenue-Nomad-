@@ -500,10 +500,11 @@ export interface Me {
    */
   invitedBy?: { first: string; both: boolean };
   /**
-   * Set-up's last screen (RN_LANDING, lib/landing.ts): its button is "Show me companies", to Home, for everyone. `more`, for a
-   * member an email brought: a quiet second link to the lead a fractional referred to them, else the inviter's card.
+   * Set-up's last screen (RN_LANDING, lib/landing.ts): its button is "Show me companies", to Home. `more`, for a member an
+   * email brought: a quiet second link to the inviter's card. `lead` (RN_LANDING_LEAD): they came for a lead a fractional referred to them, so
+   * `more` is that lead and the screen's button, and "Show me companies" is the quiet link.
    */
-  arrive?: { more?: { href: string; label: string } };
+  arrive?: { more?: { href: string; label: string }; lead?: true };
   /** The seats they claimed before set-up, while it isn't finished (RN_LANDING): set-up shows them as done. */
   claimed?: ClaimedSeat[];
   /**

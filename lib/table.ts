@@ -229,7 +229,7 @@ import { deriveRec } from "./viewWire";
 import { keepsakesOn, ownShelf, seeKeepsakes, type KeepsakesState, type RepRec } from "./keepsakes/compute";
 import { parseOperatorId, repSyncOn } from "./keepsakes/reputation";
 import { rnLinkOn } from "./rnlink/client";
-import { landingOn } from "./landing";
+import { landingOn, leadLandingOn } from "./landing";
 setPipelineHook(proposalToPipeline);
 export type { Action, ActionResult, View } from "./tableTypes";
 
@@ -15437,7 +15437,7 @@ export async function announceJoin(inviteeId: string): Promise<JoinNews | null> 
   return news;
 }
 
-/** Me.arrive (RN_LANDING): set-up's last screen, and its quiet link for a new member an email brought. Never someone out of view, blocked either way, or gone. */
+/** Me.arrive (RN_LANDING): set-up's last screen, and where an email's new member goes from it. Never someone out of view, blocked either way, or gone. */
 function arriveFor(s: State, idx: MemberIndex, me: Member, nowMs: number): Pick<Me, "arrive"> {
   if (!landingOn()) return {};
   const none = { arrive: {} };
@@ -15445,7 +15445,9 @@ function arriveFor(s: State, idx: MemberIndex, me: Member, nowMs: number): Pick<
   if (!self || nowMs - Date.parse(self.at) > 30 * DAY) return none;
   const lead = (s.peers?.links ?? []).filter((l) => l.joined === me.id && l.passId).sort((a, b) => b.at.localeCompare(a.at))[0];
   const from = lead ? idx.byId.get(lead.by) : undefined;
-  if (lead && from) return { arrive: { more: { href: `/?c=${pubId(lead.companyId)}`, label: `See ${firstName(from.name)}'s lead` } } };
+  // They came by the lead's own page, and its part is off: set-up ends as it always did (RN_LANDING_LEAD).
+  if (!leadLandingOn() && (s.peers?.links ?? []).some((l) => l.joined === me.id && l.tapped)) return {};
+  if (leadLandingOn() && lead && from) return { arrive: { more: { href: `/?c=${pubId(lead.companyId)}`, label: `See ${firstName(from.name)}'s lead` }, lead: true } };
   const by = self.referredBy ? idx.byId.get(self.referredBy) : undefined;
   if (!by || by.id === me.id || idx.test.has(by.id) || s.closures?.[by.id]) return none;
   const p = s.profiles[by.id] ?? {};

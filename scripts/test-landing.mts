@@ -3,7 +3,8 @@
  *
  *   in process   the claim page's fact counted again (hiring, held seats, looked), what it says once a count falls, that a
  *                key only opens its own link's fact, that a link names nobody and no company its page keeps locked, who an
- *                invite is from, the connection both ways and who it leaves out, and that all of it is off by default
+ *                invite is from, the connection both ways and who it leaves out, that all of it is off by default,
+ *                that the lead part has its own switch (RN_LANDING_LEAD) and off is as it was,
  *                and what a connection made by an invite never opens (the inviter's file, Google and other connections)
  *   in a browser at 390 and 1280: an invite to the inviter's card and Home, the claim emails' pages, a claim through set-up to
  *                Home (one seat, several, one an admin checks, through the emailed link, left and picked up), a member's
@@ -44,7 +45,7 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
 const dir = mkdtempSync(path.join(tmpdir(), "rn-landing-"));
 const SEED_KEY = Buffer.alloc(32, 7).toString("base64");
 for (const k of WORLD_UNSET) delete process.env[k];
-Object.assign(process.env, worldEnv(dir), { RN_INTEL_SEED_KEY: SEED_KEY, RN_LANDING: "1" });
+Object.assign(process.env, worldEnv(dir), { RN_INTEL_SEED_KEY: SEED_KEY, RN_LANDING: "1", RN_LANDING_LEAD: "1" });
 
 const { emptyGrow } = await import("../lib/growCore");
 const { mailKeyOf } = await import("../lib/claimPilot");
@@ -54,6 +55,8 @@ const { inviteCode } = await import("../lib/table");
 const DANA = "mem_loop_dana";
 const INV = "ivmadeuptaylor01";
 const LEAD = "leadkeymadeup0000000001";
+/** The same lead to two more people: one opens it with only the lead part off, one with all of it off. */
+const LEADS_OFF = ["leadkeymadeup0000000002", "leadkeymadeup0000000003"];
 /** The seats the claim emails went to: [id, company, function, role, name, the fact the email led with, its key]. */
 const SEATS = {
   demand: ["e_lnhiring01", "c_lphalcyon", "Sales", "Fractional VP Sales", "Taylor Reedmade", "demand", "cmkeydemand00001"],
@@ -93,6 +96,7 @@ function world(d: string, change?: (seed: any, st: any) => void) {
   st.network = { ...st.network, [DANA]: { con: { at: iso(-9), unmatched: 0, real: 1, companies: { c_lpjunipergr: { people: [{ key: "gia@junipergrid.example", email: "gia@junipergrid.example", name: "Gia Gmailmade", src: ["contacts"], both: true, emails: 9 }], contacts: 1, emails: 9 } } } } };
   st.grow.pairs = [...(st.grow.pairs ?? []), { a: DANA, b: "mem_loop_leah", at: iso(-20), files: true }];
   st.peers.links = [{ id: "ll_madeup", key: LEAD, by: DANA, companyId: "c_lpfernhill", name: "Lee Novemade", email: "lee.new@example.com", why: "They need a sales lead this quarter.", way: "know", at: iso(-1), exp: iso(6), sent: iso(-1) }];
+  LEADS_OFF.forEach((key, i) => st.peers.links.push({ ...st.peers.links[0], id: `ll_madeup${i}`, key, email: `lee.off${i}@example.com` }));
   change?.(seed, st);
   writeFileSync(sf, JSON.stringify(seed));
   writeFileSync(f, JSON.stringify(st));
@@ -198,6 +202,31 @@ async function rules() {
     check(`${k}: the first past client, once, though typed again; its function is set, and nothing is sent for it again`, pr.clients.filter((c) => c.company === same).length === 1 && pr.clients[0].company === same && pr.fn === "Sales" && claimedFn(v.me) === "Sales" && !plan.seats.length, { clients: pr.clients, fn: pr.fn, seats: plan.seats });
   }
 
+  // The lead part has its own switch: with only that off, a lead is told, accepted and ended as with everything off.
+  {
+    const { acceptLeadLink, referEmail, settleLeadLinks } = (await import("../lib/peers")) as any;
+    const seen = async (key: string, i: number) => {
+      const face = await leadFace(key);
+      const mail = referEmail({ from: "Dana Whitmade", head: "Dana thinks a SaaS company of 51–200 people fits you", facts: "", why: "", link: "https://merlin.example/l/x", stopUrl: "https://merlin.example/s" }).html;
+      const to = String(await acceptLeadLink(key)).replace(`lee.off${i}`, "lee.off");
+      const m = await joinMember("Lee Offmade", `lee.off${i}@example.com`, inviteCode(DANA), `10.0.1.${i}`);
+      await settleLeadLinks(m.id);
+      const joined = (await loadState()).peers.links.find((l: any) => l.key === key)?.joined === m.id;
+      return { face, mail, to, joined, arrive: (await buildView(m.token)).me.arrive ?? null };
+    };
+    process.env.RN_LANDING_LEAD = "";
+    const part = await seen(LEADS_OFF[0], 0);
+    check("lead part off, the rest on: an invite's face and set-up's last screen stay", !!(await inviteFace(INV)) && !!(await buildView(taylor.token)).me.arrive);
+    process.env.RN_LANDING = "";
+    const all = await seen(LEADS_OFF[1], 1);
+    process.env.RN_LANDING = "1";
+    process.env.RN_LANDING_LEAD = "1";
+    check("lead part off, the rest on: a lead's email, link, join page and set-up's end are as with everything off", part.joined && part.face === null && part.arrive === null && !/ld=/.test(part.to) && JSON.stringify(part) === JSON.stringify(all), { part: { ...part, mail: part.mail.length }, all: { ...all, mail: all.mail.length } });
+    process.env.RN_LANDING = "";
+    check("the lead part does nothing alone", (await leadFace(LEAD)) === null);
+    process.env.RN_LANDING = "1";
+  }
+
   process.env.RN_LANDING = "";
   // Links are worked out once per state: another join makes a new one.
   await joinMember("Pat Lastmade", "pat.last@example.com", null, "10.0.0.3");
@@ -220,7 +249,7 @@ async function walk(br: any, w: number) {
   let server: ChildProcess;
   const stop = () => new Promise<void>((ok) => (server.exitCode !== null ? ok() : (server.once("exit", () => ok()), void server.kill())));
   const boot = async (more: Record<string, string> = {}) => {
-    const env = { ...process.env, ...worldEnv(d, BASE), RN_LANDING: OFF ? "" : "1", TZ: "UTC", ...more } as NodeJS.ProcessEnv;
+    const env = { ...process.env, ...worldEnv(d, BASE), RN_LANDING: OFF ? "" : "1", RN_LANDING_LEAD: OFF ? "" : "1", TZ: "UTC", ...more } as NodeJS.ProcessEnv;
     server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { cwd: ROOT, env });
     server.stdout?.on("data", (x) => (log += x));
     server.stderr?.on("data", (x) => (log += x));
@@ -254,7 +283,7 @@ async function walk(br: any, w: number) {
   const sees = (p: any, re: RegExp, ms = 20_000) => p.waitForFunction(([x, fl]: string[]) => new RegExp(x, fl).test(document.body.innerText.replace(/\s+/g, " ")), [re.source, re.flags], { timeout: ms }).then(() => true, () => false) as Promise<boolean>;
   const want = (name: string, ok: boolean, detail?: unknown) => (OFF ? undefined : check(T(name), ok, detail));
   /** Set-up, to its end (as scripts/test-joined.mts walks it). `own`: the seat they claimed is in it already, so no company is typed. `last`: the last button's words, when it isn't Home. */
-  const setUp = async (p: any, o: { own?: RegExp; last?: string; shots?: string; home?: boolean } = {}) => {
+  const setUp = async (p: any, o: { own?: RegExp; last?: string; shots?: string; home?: boolean; lead?: boolean; /** As it was: the daily email leads straight Home. */ old?: boolean } = {}) => {
     const go = (!o.home && o.last) || "Show me companies";
     const own = !!o.own && !OFF;
     await p.getByRole("button", { name: own ? /Add your other fractional clients/ : /Add your best fractional clients/ }).click();
@@ -281,12 +310,13 @@ async function walk(br: any, w: number) {
     await p.getByRole("button", { name: /Get them by email/ }).waitFor();
     if (o.shots) await shot(p, `${o.shots}-6-picks`);
     await p.getByRole("button", { name: /Get them by email/ }).click();
-    if (!OFF) {
+    if (!OFF && !o.old) {
       const b = p.getByRole("button", { name: go, exact: true });
       await b.waitFor();
       const lime = await p.locator(".as-slack .m-btn-primary").allInnerTexts();
       const quiet = await p.locator("[data-arrive]").allInnerTexts();
-      want(`${o.shots ?? go}: set-up's last button is Show me companies, with one quiet link only for who an email brought`, lime.join() === "Show me companies" && quiet.join() === (o.last ?? ""), { lime, quiet });
+      const ends = o.lead ? [o.last!, "Show me companies"] : ["Show me companies", o.last ?? ""];
+      want(`${o.shots ?? go}: set-up's last button is ${ends[0]}, ${ends[1] ? `with one quiet link, ${ends[1]}` : "with no other link"}`, lime.join() === ends[0] && quiet.join() === ends[1], { lime, quiet });
       if (o.shots) await shot(p, `${o.shots}-7-last`);
       await b.click();
     }
@@ -432,20 +462,65 @@ async function walk(br: any, w: number) {
     if (on("lead")) {
       const p = await visit(`/l/${LEAD}`);
       await p.locator("[data-accept]").waitFor();
+      const page = await p.evaluate(() => {
+        const box = (e: Element) => e.getBoundingClientRect();
+        const foot = [...document.querySelectorAll<HTMLElement>(".cl-foot a, .cl-foot .cl-dot")].filter((e) => box(e).width > 0);
+        const lines = new Map<number, string[]>();
+        for (const e of foot) {
+          const y = Math.round((box(e).top + box(e).bottom) / 2 / 20);
+          lines.set(y, [...(lines.get(y) ?? []), e.innerText.trim()]);
+        }
+        const h = document.querySelector("h1")!;
+        const t = h.firstChild as Text;
+        const at = t.data.search(/\d+\u2060/);
+        const range = document.createRange();
+        range.setStart(t, at);
+        range.setEnd(t, at + t.data.slice(at).search(/ /));
+        return { tag: box(document.querySelector(".ld-tag")!).width, card: box(document.querySelector(".cl-card")!).width, foot: [...lines.values()], size: at < 0 ? 0 : new Set([...range.getClientRects()].map((x) => Math.round(x.top))).size };
+      });
+      want("lead: a small tag, the size on one line, and no foot line starts or ends on a dot", page.tag < page.card / 2 && page.size === 1 && page.foot.flat().includes("Terms") && page.foot.every((l) => l[0] !== "·" && l[l.length - 1] !== "·"), page);
       await shot(p, "lead-1-page");
       await p.locator("[data-accept]").click();
       await p.locator(".mk-hero h1").waitFor();
       await p.waitForTimeout(1200);
       const lh = await text(p, ".mk-hero-copy");
       want("lead: the join page is the email again: Dana, its headline, See the lead", /^DW Dana Whitmade Fractional CFO Dana.*See the lead$/.test(lh) && !(await p.getByRole("button", { name: "Find your way in", exact: true }).count()) && !/Fernhill/.test(lh), lh);
+      if (!OFF) want("lead: the join field shows the whole address", await p.locator('.mk-hero input[type="email"]').evaluate((e: HTMLInputElement) => e.value.length > 5 && e.scrollWidth <= e.clientWidth));
       await shot(p, "lead-2-join");
       await join(p, "Lee Novemade");
-      await setUp(p, { last: "See Dana's lead", shots: "lead" });
+      await setUp(p, { last: "See Dana's lead", shots: "lead", lead: true });
       if (!OFF) await p.waitForURL(/[?&]c=/, { timeout: 20_000 }).catch(() => null);
       await p.waitForTimeout(4000);
       const body = await text(p);
       want("lead: after set-up, the lead's company comes first", /[?&]c=/.test(p.url()) && /Fernhill Data/.test(body) && /Dana/.test(body), { at: p.url(), body: body.slice(0, 900) });
       await shot(p, "lead-3-first");
+    }
+    if (on("leadoff") && !OFF) {
+      // The lead part off (the rest on), then everything off: the same lead, step by step, on two servers.
+      const walks: string[][] = [];
+      for (const [i, key] of LEADS_OFF.entries()) {
+        await stop();
+        if (!(await boot({ RN_LANDING_LEAD: "", ...(i ? { RN_LANDING: "" } : {}) }))) return want("lead part off: the server started", false, log.slice(-600));
+        const same = (x: string) => x.replaceAll(key, "KEY").replaceAll(`lee.off${i}`, "lee.off");
+        const at = (p: any) => same(p.url().replace(BASE, ""));
+        const p = await visit(`/l/${key}`);
+        await p.locator("[data-accept]").waitFor();
+        const out = [same(await p.locator(".cl").evaluate((e: HTMLElement) => e.outerHTML)), String(await p.locator(".ld-tag").evaluate((e: HTMLElement) => e.offsetWidth))];
+        await p.locator("[data-accept]").click();
+        await p.locator(".mk-hero h1").waitFor();
+        await p.waitForTimeout(1200);
+        out.push(at(p), await text(p, ".mk-hero-copy"), String(await p.locator(".mk-hero .lp-join-row").getAttribute("class")));
+        await join(p, "Lee Offmade");
+        await setUp(p, { old: true });
+        await p.waitForFunction(() => !document.querySelector(".as-slack"));
+        await p.waitForTimeout(4000);
+        out.push(at(p), String(await p.locator("[data-arrive]").count()), await text(p, "h1"));
+        walks.push(out);
+      }
+      const n = walks[0].findIndex((x, i) => x !== walks[1][i]);
+      want("lead part off, the rest on: the lead's page, join page and set-up's end are the same as with everything off", n < 0 && /The fractional world/.test(walks[0][3]) && !/ld=/.test(walks[0][2]), { n, part: walks[0][n], all: walks[1][n], page: walks[0].slice(2) });
+      await stop();
+      if (!(await boot())) return want("the server started again", false, log.slice(-600));
     }
     if (on("mail") && !OFF) {
       // Email on (caught here, sent nowhere): the join goes through the emailed link, opened in another browser.

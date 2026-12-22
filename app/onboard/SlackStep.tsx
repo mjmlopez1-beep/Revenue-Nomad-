@@ -42,7 +42,7 @@ interface IntegrationsBits {
 const done4 = new Set([1, 2, 3, 4]);
 const before4 = new Set([1, 2, 3]);
 
-export function SlackStep({ me, act, back, headRef, onDone }: { me: Me; act: Act; back: string | null; headRef: RefObject<HTMLHeadingElement | null>; /** `to`: the quiet link's place (Me.arrive.more), instead of Home. */ onDone: (to?: string) => void }) {
+export function SlackStep({ me, act, back, headRef, onDone }: { me: Me; act: Act; back: string | null; headRef: RefObject<HTMLHeadingElement | null>; /** `to`: Me.arrive.more's place, instead of Home. */ onDone: (to?: string) => void }) {
   const [iv, setIv] = useState<IntegrationsBits | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(back === "denied" || back === "failed" ? "Slack didn't connect. Try again, or get them by email." : null);
@@ -57,8 +57,11 @@ export function SlackStep({ me, act, back, headRef, onDone }: { me: Me; act: Act
     };
   }, []);
   const [mailed, setMailed] = useState(false);
-  // RN_LANDING: set-up ends on one screen for everyone, its button to Home's companies (Me.arrive).
+  // RN_LANDING: set-up ends on one screen, its button to Home's companies, or to the lead they came for (Me.arrive).
   const last = me.arrive;
+  const companies = { label: "Show me companies", go: () => onDone() };
+  const more = last?.more ? { label: last.more.label, go: () => onDone(last.more!.href) } : null;
+  const [main, quiet] = more && last?.lead ? [more, companies] : [last ? companies : { label: "See your picks", go: () => onDone() }, more];
   const connected = !!iv?.slack && !iv.slack.broken;
   const waiting = !connected && !!iv?.slackWaiting;
   const byEmail = async () => {
@@ -99,12 +102,12 @@ export function SlackStep({ me, act, back, headRef, onDone }: { me: Me; act: Act
             <span>Every morning, with today&apos;s picks.</span>
           </span>
         </section>
-        <button type="button" className="m-btn m-btn-primary as-wide" onClick={() => onDone()}>
-          {last ? "Show me companies" : "See your picks"}
+        <button type="button" className="m-btn m-btn-primary as-wide" onClick={main.go}>
+          {main.label}
         </button>
-        {last?.more ? (
-          <button type="button" className="as-link as-slack-email" onClick={() => onDone(last.more!.href)} data-arrive>
-            {last.more.label}
+        {quiet ? (
+          <button type="button" className="as-link as-slack-email" onClick={quiet.go} data-arrive>
+            {quiet.label}
           </button>
         ) : null}
         {last ? null : <p className="m-small as-fine">Next on Home: Day 1, step 5 of {PATH_OF}</p>}
