@@ -23,6 +23,9 @@ const want = new Set<string>();
 const asked = new Set<string>();
 /** The companies whose last read did not come back, and that have no record to show. */
 const failed = new Set<string>();
+/** A read that failed (a busy server, a dropped connection) is asked for again after these waits. */
+const RETRY_MS = [2000, 6000, 15_000];
+let tries = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
 
 async function flush() {
@@ -36,18 +39,20 @@ async function flush() {
     const r = await fetch(`/api/table?record=${encodeURIComponent(ids.join(","))}${tz ? `&tz=${encodeURIComponent(tz)}` : ""}`, { cache: "no-store" });
     if (!r.ok) throw new Error(String(r.status));
     const j = (await r.json()) as { records: CompanyRecord[] };
+    tries = 0;
     for (const x of j.records) recs.set(x.id, x);
     // Asked for and not answered: the page that needs one says so (company/Top.tsx).
-    for (const id of ids) if (recs.has(id)) failed.delete(id);
-    else failed.add(id);
+    for (const id of ids) void (recs.has(id) ? failed.delete(id) : failed.add(id));
     tell();
   } catch {
-    // Not kept as asked: the next page that draws it asks again. Until then each page keeps its own words.
+    // Asked again a little later, a few times; until then each page keeps its own words, and the company page offers Try again.
+    // After that, the next page that draws it asks.
     for (const id of ids) {
       asked.delete(id);
       if (!recs.has(id)) failed.add(id);
     }
     tell();
+    if (tries < RETRY_MS.length) setTimeout(() => ask(ids), RETRY_MS[tries++]);
   }
 }
 function ask(ids: readonly string[], again = false) {

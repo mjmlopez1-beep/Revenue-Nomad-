@@ -592,7 +592,7 @@ export function Ui3Warm() {
           company={name}
           companyId={id}
           onClose={() => setAsk(false)}
-          onUsed={() => askRoute(toast, id, route)}
+          onUsed={(before) => askRoute(toast, id, route, before)}
         />
       )}
     </PageShell>
@@ -659,7 +659,7 @@ export function MapWait({ state, hasText, onRetry }: { state: "loading" | "slow"
 }
 
 /** The drafted ask (the route's first step), editable, opened in the member's own mail or copied. Never sent from here. */
-export function AskSheet({ route, company, companyId, onClose, onUsed }: { route: RouteView; company: string; companyId: string; onClose: () => void; onUsed: () => void }) {
+export function AskSheet({ route, company, companyId, onClose, onUsed }: { route: RouteView; company: string; companyId: string; onClose: () => void; /** Copied ("Note copied.") or opened in their mail: the page asks whether it went. */ onUsed: (before?: string) => void }) {
   const step = route.steps.find((s) => s.note) ?? route.steps[0];
   const routeNote = step?.note ?? null;
   // Their address: the route's own, else the member's own for them from any source (app/post/recipient.ts).
@@ -694,7 +694,7 @@ export function AskSheet({ route, company, companyId, onClose, onUsed }: { route
   const sheetRef = useRef<HTMLDivElement>(null);
   useLayer(sheetRef, { onEscape: onClose, tab: "trap", first: (root) => root.querySelector<HTMLElement>("h2") });
   // Copied or opened in their mail: the page asks whether it went, each time.
-  const use = () => onUsed();
+  const use = (before = "") => onUsed(before);
   return (
     <div className="m-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={sheetRef} className="m-sheet wp-ask" role="dialog" aria-modal="true" aria-labelledby="wp-ask-h">
@@ -726,7 +726,7 @@ export function AskSheet({ route, company, companyId, onClose, onUsed }: { route
                 type="button"
                 className="m-btn m-btn-secondary"
                 onClick={() => {
-                  void navigator.clipboard?.writeText(`${subject}\n\n${body}`).then(use, () => toast("That didn't copy. Select the note and copy it yourself.", true));
+                  void navigator.clipboard?.writeText(`${subject}\n\n${body}`).then(() => use("Note copied."), () => toast("That didn't copy. Select the note and copy it yourself.", true));
                 }}
               >
                 <Ic n="copy" />
@@ -734,10 +734,10 @@ export function AskSheet({ route, company, companyId, onClose, onUsed }: { route
               </button>
               {gmailLink(note.email, subject, body) ? (
                 <>
-                  <a className="m-btn m-btn-secondary" href={mailtoLink(note.email, subject, body)} onClick={use}>
+                  <a className="m-btn m-btn-secondary" href={mailtoLink(note.email, subject, body)} onClick={() => use()}>
                     Another mail app
                   </a>
-                  <a className="m-btn m-btn-primary" href={gmailLink(note.email, subject, body)!} target="_blank" rel="noreferrer" onClick={use}>
+                  <a className="m-btn m-btn-primary" href={gmailLink(note.email, subject, body)!} target="_blank" rel="noreferrer" onClick={() => use()}>
                     <Ic n="send" />
                     Open in Gmail
                   </a>

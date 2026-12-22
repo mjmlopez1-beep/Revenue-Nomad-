@@ -261,6 +261,8 @@ export function Bell({
   // Someone waits on the member: a new reply, meeting or answer is above everything else.
   const first = (l: BellLine) => (l.act && l.fresh ? 0 : 1);
   lines.sort((a, b) => first(a) - first(b));
+  // One strong button in the bell: the first of them.
+  const firstAct = lines.find((l) => l.act)?.id ?? null;
   const nNow = lines.filter((l) => l.fresh).length;
   // One number, worked out once the table and both inboxes are in; until then the one last shown (or none).
   const settled = ready && vIn && mineIn;
@@ -326,7 +328,7 @@ export function Bell({
                   </button>
                   {l.act && (
                     <span className="ws-bell-ask">
-                      <button type="button" className="btn btn-sm btn-pine" data-bell-act onClick={() => (close(), l.go())}>
+                      <button type="button" className={`btn btn-sm ${l.id === firstAct ? "btn-pine" : "btn-outline"}`} data-bell-act onClick={() => (close(), l.go())}>
                         {l.act}
                       </button>
                     </span>

@@ -111,5 +111,5 @@ function WaySheet({ id, name, route: rid, onClose }: { id: string; name: string 
   if (!route || !last) return null;
   if (warm && k) return <DraftSheet draft={warm} to={{ name: k.name, role: k.title }} hideWarmth={!relOfWarmth(k.warmth)} intro onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
   if (!via && !plain && i && !last.locked && !last.company) return <PersonDraftSheet r={{ companyId: id, label: last.label, named: true, sub: last.sub, how: [route.chain] }} onClose={onClose} onNone={() => setPlain(true)} />;
-  return <AskSheet route={route} company={name ?? "this company"} companyId={id} onClose={onClose} onUsed={() => askRoute(toast, id, route)} />;
+  return <AskSheet route={route} company={name ?? "this company"} companyId={id} onClose={onClose} onUsed={(before) => askRoute(toast, id, route, before)} />;
 }

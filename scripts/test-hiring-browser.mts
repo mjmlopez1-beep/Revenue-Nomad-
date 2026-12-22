@@ -168,7 +168,7 @@ for (const width of [390, 1280]) {
     check(`${plan} ${tag}: 50 rows on the first page`, n === Math.min(50, total), [n, total]);
     const showing = await page.locator("[data-hire-showing]").innerText().catch(() => "");
     check(`${plan} ${tag}: "Showing 50 of N" with the server's N`, showing === `Showing ${Math.min(50, total)} of ${total.toLocaleString("en-US")}`, showing);
-    const h1 = await page.locator("h1.hn2-h1").innerText();
+    const h1 = await page.locator(".hn2-h1").innerText();
     check(`${plan} ${tag}: the headline counts every open role`, h1 === `${first.body.every.toLocaleString("en-US")} open roles`, h1);
     await noBanned(page, `${plan} ${tag} list`);
 

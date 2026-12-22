@@ -116,7 +116,7 @@ console.log("\n5. One main button per row, and the rest of the audit");
     check(`${f}: Refer it opens from the three-dot menu (no button of its own in the row)`, /<PassButton [^>]*open=\{[^}]+\} onClose=/.test(s) && !/<PassButton [^>]*className=/.test(s));
     check(`${f}: the three-dot menu has Refer it to a fractional`, /label: "Refer it to a fractional"/.test(s) && /<RowMenu/.test(s));
   }
-  for (const f of ["Targets", "Crystal"]) check(`${f}: Draft a note opens from the menu`, /<DraftBtn [^>]*open=\{sheet === "draft"\}/.test(read(`app/post/ui3/${f}.tsx`)));
+  for (const f of ["Targets", "Crystal"]) check(`${f}: the next step opens from the menu`, /sheet === "draft" && <NextStepSheet /.test(read(`app/post/ui3/${f}.tsx`)));
   check("Crystal Ball: Watch moved into the menu", /label: following \? "Watching" : "Watch"/.test(read("app/post/ui3/Crystal.tsx")) && !/aria-label=\{following \? `Watching/.test(read("app/post/ui3/Crystal.tsx")));
   const D = await import("../app/post/ui3/data.ts");
   check("Watch on: a short confirmation", D.watchWords("Following Acme.", true) === "Watching Acme. You hear when it moves.");
@@ -126,12 +126,13 @@ console.log("\n5. One main button per row, and the rest of the audit");
   check("the checklist folds into the strip once 6 of 7 are done", J.journeyFolded({ done: 6, of: 7, next: {} as never }) && !J.journeyFolded({ done: 5, of: 7, next: {} as never }));
   check("the Step banner is on Home only, and can be closed", /p\.page === "home" && <StripInPage \/>/.test(read("app/post/ui3/Frame.tsx")) && /data-journey-close/.test(read("app/post/ui3/Journey.tsx")));
   const co = read("app/post/ui3/Company.tsx");
-  check("one company page: no Intelligence / Full record switch", !/>\s*Intelligence\s*</.test(co) && !/>\s*Full record\s*</.test(co) && /<Record embedded( gate=\{[^}]+\})? \/>/.test(co));
+  check("one company page: no Intelligence / Full record switch", !/>\s*Intelligence\s*</.test(co) && !/>\s*Full record\s*</.test(co) && !/<Record\b/.test(co) && !/role="tab"/.test(co));
   const cp = read("app/post/company/CompanyPage.tsx");
   // Owner 2026-12-14: a locked company's head has one button, Unlock with its price, that unlocks it at once. No offer panel
   // ("Everything on file", what opens, what stays locked) and no "See what opens it".
-  check("the record under it drops its People tab (each person once), and never shows the open offer on the company page", /TABS\.filter\(\(k\) => k !== "people"\)/.test(cp) && /\{\(!embedded \|\| gate\) && gates\}/.test(cp) && /<Record embedded \/>/.test(co) && !/gateFor/.test(co));
-  check("a locked company's head: the one Unlock button (lock, price), no See what opens it, no Everything on file heading", /\{tileLocked \? \(\s*<UnlockCoButton i=\{i\} crystal=\{crystal\} \/>/.test(co) && !/See what opens/.test(co) && /\{!locked && \(\s*<h2 className="lt-sec" id="co-record-h">/.test(co) && !/lockedLine/.test(co) && !/<LockedPair /.test(co));
+  check("no second record under it (owner, Dec 22, 2026: one scroll), and never the open offer on the company page", !/embedded/.test(cp) && !/gateFor|CompanyPage/.test(co));
+  const top = read("app/post/ui3/company/Top.tsx");
+  check("a locked company: the one Unlock button (lock, price) on the top card, no See what opens it", /\{locked \? \(\s*<UnlockCoButton i=\{i\} crystal=\{crystal\} \/>/.test(top) && !/See what opens/.test(co + top) && !/<LockedPair /.test(co + top));
   const ub = read("app/post/ui3/UnlockCoButton.tsx");
   check("the Unlock button: lime primary, the lock icon, Unlock · 2 credits, the record's own unlock, the wall when short, the limit when it binds", /className = "m-btn m-btn-primary"/.test(ub) && /<Ic n="lock" \/>/.test(ub) && /`Unlock · \$\{COMPANY_PRICE\} credits`/.test(ub) && /ui\.unlock\(\{ entity: "company", id, field: "identity" \}/.test(ub) && /<ZeroCredits /.test(ub) && /toast\(UNLOCK_LIMIT_SAY/.test(ub));
   const ed = read("app/post/proposalsPage/EditorFrame.tsx");
@@ -245,7 +246,8 @@ if (pw && BUILT) {
         check("the gear holds account items only", gear.length > 0 && !gear.some((t) => /^(Find|Contracts|Pipeline|Messages)$/.test(t)), gear);
         await pg.keyboard.press("Escape");
         // Breadcrumbs match the highlighted menu item.
-        for (const [k, href, crumb] of [["people", "/?t=people", "People"], ["contracts", "/?p=contracts", "Contracts"], ["warm", "/?p=network", "Warm Paths"]]) {
+        // People is a view of Companies (owner, Dec 22, 2026): the menu marks Companies.
+        for (const [k, href, crumb] of [["companies", "/?t=people", "People"], ["contracts", "/?p=contracts", "Contracts"], ["warm", "/?p=network", "Warm Paths"]]) {
           await pg.goto(BASE + href, { waitUntil: "networkidle" });
           await pg.waitForTimeout(500);
           const m = await pg.evaluate(() => ({ crumbs: [...document.querySelectorAll(".m-crumb")].map((e) => e.textContent!.trim()).join(" "), cur: document.querySelector(".m-nav [aria-current='page']")?.getAttribute("data-nav") ?? null }));
@@ -294,7 +296,7 @@ if (pw && BUILT) {
         await pg.waitForTimeout(1500);
         const co = await pg.evaluate(() => ({
           switch: [...document.querySelectorAll("[role='tab']")].some((t) => /^(Intelligence|Full record)$/.test(t.textContent!.trim())),
-          record: !!document.getElementById("co-record"),
+          record: document.querySelectorAll("[data-co-people]").length === 1,
           peopleTab: [...document.querySelectorAll(".co-tabs .co-tab")].some((t) => /^People/.test(t.textContent!.trim())),
           tpl: document.querySelector<HTMLElement>("main[data-template]")?.dataset.template ?? null,
         }));
