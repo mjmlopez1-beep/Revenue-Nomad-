@@ -15368,19 +15368,21 @@ export async function announceJoin(inviteeId: string): Promise<JoinNews | null> 
   return news;
 }
 
-/** Me.arrive (RN_LANDING): a new member's first screen after set-up. Never someone out of view, blocked either way, or gone. */
+/** Me.arrive (RN_LANDING): set-up's last screen, and its quiet link for a new member an email brought. Never someone out of view, blocked either way, or gone. */
 function arriveFor(s: State, idx: MemberIndex, me: Member, nowMs: number): Pick<Me, "arrive"> {
-  const self = landingOn() ? s.members.find((m) => m.id === me.id) : undefined;
-  if (!self || nowMs - Date.parse(self.at) > 30 * DAY) return {};
+  if (!landingOn()) return {};
+  const none = { arrive: {} };
+  const self = s.members.find((m) => m.id === me.id);
+  if (!self || nowMs - Date.parse(self.at) > 30 * DAY) return none;
   const lead = (s.peers?.links ?? []).filter((l) => l.joined === me.id && l.passId).sort((a, b) => b.at.localeCompare(a.at))[0];
   const from = lead ? idx.byId.get(lead.by) : undefined;
-  if (lead && from) return { arrive: { href: `/?c=${pubId(lead.companyId)}`, label: `See ${firstName(from.name)}'s lead` } };
+  if (lead && from) return { arrive: { more: { href: `/?c=${pubId(lead.companyId)}`, label: `See ${firstName(from.name)}'s lead` } } };
   const by = self.referredBy ? idx.byId.get(self.referredBy) : undefined;
-  if (!by || by.id === me.id || idx.test.has(by.id) || s.closures?.[by.id]) return {};
+  if (!by || by.id === me.id || idx.test.has(by.id) || s.closures?.[by.id]) return none;
   const p = s.profiles[by.id] ?? {};
-  if (p.nameHidden || p.fractionals === false || (p.fractionals === undefined && p.partnersOff)) return {};
-  if ((s.blocks?.[by.id] ?? []).includes(me.id) || (s.blocks?.[me.id] ?? []).includes(by.id)) return {};
-  return { arrive: { href: `/?p=peers&who=${pubId(by.id)}&first=1`, label: `See ${firstName(by.name)}'s card` } };
+  if (p.nameHidden || p.fractionals === false || (p.fractionals === undefined && p.partnersOff)) return none;
+  if ((s.blocks?.[by.id] ?? []).includes(me.id) || (s.blocks?.[me.id] ?? []).includes(by.id)) return none;
+  return { arrive: { more: { href: `/?p=peers&who=${pubId(by.id)}&first=1`, label: `See ${firstName(by.name)}'s card` } } };
 }
 
 /**

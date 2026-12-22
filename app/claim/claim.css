@@ -200,6 +200,19 @@
   background: var(--volt);
   color: var(--pine);
 }
+/* "How this works" (app/post/HowThis.tsx) in this page's own type. */
+.cl .how-this {
+  margin: 4px 0 0;
+  text-align: left;
+}
+.cl .how-this-b {
+  font-size: 14px;
+}
+.cl .how-this-t,
+.cl .how-this-t p {
+  font-size: 14px;
+  line-height: 1.5;
+}
 .cl-foot {
   margin: 20px 0 0;
   text-align: center;

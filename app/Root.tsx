@@ -927,8 +927,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
    * first view with them, which the table opens on), so the app opens at once. Anything else
    * onboarding sent on its own comes with one download in the background (skipped when one just landed).
    */
-  const resumed = useRef(false);
-  const onboarded = useCallback(() => {
+  const onboarded = useCallback((to?: string) => {
     setObHold(false);
     setResumeSetup(false);
     // The link that brought them (a company, a page) opens now that set-up is done, unless set-up chose a place itself.
@@ -943,15 +942,8 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
         }
       } catch {}
     }
-    // An invite or a lead brought them (Me.arrive): the first screen is what the email promised, unless set-up or the link chose a place.
-    // A load of its own: each page reads its address once, as the app opens.
-    const to = viewRef.current?.me?.arrive;
-    // Set-up picked up again later has shown them already.
-    if (to && !resumed.current && !PLACE_KEYS.some((k) => new URLSearchParams(window.location.search).has(k))) {
-      // The view stays as it is until the page goes.
-      window.location.assign(to.href);
-      return;
-    }
+    // The quiet link on set-up's last screen (Me.arrive.more). A load of its own: each page reads its address once, as the app opens.
+    if (to) return window.location.assign(to);
     if (Date.now() - lastLoad.current > 1500) sync();
   }, [sync]);
   /**
@@ -978,9 +970,6 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
    * left it. The address goes back to what it was.
    */
   const [resumeSetup, setResumeSetup] = useState(false);
-  useEffect(() => {
-    if (resumeSetup) resumed.current = true;
-  }, [resumeSetup]);
   const resumeRead = useRef(false);
   useEffect(() => {
     if (resumeRead.current || !view?.me) return;
@@ -989,11 +978,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
       const u = new URL(window.location.href);
       // Step 4 (Connect Slack): back from Slack's page (?setupSlack=), or Home's step 4 (?setup=slack). Set-up opens on that
       // step (AutoSetup reads the address and puts it back), though the member is set up already.
-      if (view.me.onboarded && (u.searchParams.has("setupSlack") || u.searchParams.get("setup") === "slack")) {
-        // From Home's step 4, set-up goes back to Home.
-        if (u.searchParams.get("setup") === "slack") resumed.current = true;
-        return setObHold(true);
-      }
+      if (view.me.onboarded && (u.searchParams.has("setupSlack") || u.searchParams.get("setup") === "slack")) return setObHold(true);
       if (u.searchParams.get("setup") !== "1") return;
       u.searchParams.delete("setup");
       window.history.replaceState(window.history.state, "", u.pathname + (u.search ? u.search : "") + u.hash);
@@ -1065,8 +1050,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
   if (!view.me) return <Land view={view} onSignedIn={joined} signInError={signInError} signInNote={linkNote} beta={beta} founding={founding} hydrate={hydrate} />;
   if (onboarding) {
     const Ob = onboardingNow ?? Onboarding;
-    const to = view.me.arrive;
-    return <Ob view={view} act={act} go={to && !(resumed.current || resumeSetup) ? to.label : undefined} onDone={onboarded} onSkip={onSkip} viewReady={viewReady} onHold={holdOnboarding} signOut={signOut} />;
+    return <Ob view={view} act={act} onDone={onboarded} onSkip={onSkip} viewReady={viewReady} onHold={holdOnboarding} signOut={signOut} />;
   }
   // Done with onboarding before its first table landed: the app's frame until it does. The first screen draws without it.
   if (!viewReady && !partial) return <Skeleton member />;

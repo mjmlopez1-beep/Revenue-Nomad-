@@ -169,7 +169,10 @@ async function rules() {
     check("(Dana shares a line of sight, has a LinkedIn file and Google contacts, and is connected with Leah, who sees that line)", st.profiles[DANA].sightShare === true && !!st.paths[DANA].linkedin && !!st.network[DANA] && ["c_lpquarryan", "c_lpjunipergr"].every((x) => leah.cos.has(x)), [...leah.cos.keys()]);
     const w = await layers(taylor.id);
     check("the new member: ways in at Dana's own seats only", [...w.cos.keys()].sort().join() === "c_lpcedarrow,c_lphalcyon" && [...w.links.keys()].join() === DANA && !w.sightFrom.length, { cos: [...w.cos.keys()], links: [...w.links.keys()], sight: w.sightFrom });
-    const seen = JSON.stringify(await buildView(taylor.token));
+    const vt = await buildView(taylor.token);
+    const more = (vt.me.arrive as any)?.more;
+    check("the invited member's quiet link is Dana's card", more?.label === "See Dana's card" && more.href === `/?p=peers&who=${T.pubId(DANA)}&first=1`, vt.me.arrive);
+    const seen = JSON.stringify(vt);
     check("nobody from Dana's file or Google anywhere in what the new member is sent", seen.length > 2000 && !/Filemade|Gmailmade/.test(seen), seen.slice(0, 300));
     const o = await layers(other.id);
     check("someone the invite was forwarded to: no way in from Dana at all", !o.cos.size && !o.links.size, [...o.cos.keys()]);
@@ -179,7 +182,7 @@ async function rules() {
   const halc = await joinMember("Taylor Reedmade", "reedmade@example.com", null, "10.0.0.4");
   await claimByToken(halc.token, claimToken(SEATS.demand[0]));
   const vh = await buildView(halc.token);
-  check("claimed: set-up holds the seat, named, as theirs", vh.me.claimed?.length === 1 && vh.me.claimed[0].company === "Halcyon Freight" && vh.me.claimed[0].role === "Fractional VP Sales" && !vh.me.claimed[0].checking && !vh.me.arrive, vh.me.claimed);
+  check("claimed: set-up holds the seat, named, as theirs", vh.me.claimed?.length === 1 && vh.me.claimed[0].company === "Halcyon Freight" && vh.me.claimed[0].role === "Fractional VP Sales" && !vh.me.claimed[0].checking && !!vh.me.arrive && !vh.me.arrive.more, vh.me.claimed);
   const wm = await joinMember("Robin Othermade", "other.wait@example.com", null, "10.0.0.5");
   const wr = await claimByToken(wm.token, claimToken(SEATS.wait[0]));
   const vw = await buildView(wm.token);
@@ -251,7 +254,8 @@ async function walk(br: any, w: number) {
   const sees = (p: any, re: RegExp, ms = 20_000) => p.waitForFunction(([x, fl]: string[]) => new RegExp(x, fl).test(document.body.innerText.replace(/\s+/g, " ")), [re.source, re.flags], { timeout: ms }).then(() => true, () => false) as Promise<boolean>;
   const want = (name: string, ok: boolean, detail?: unknown) => (OFF ? undefined : check(T(name), ok, detail));
   /** Set-up, to its end (as scripts/test-joined.mts walks it). `own`: the seat they claimed is in it already, so no company is typed. `last`: the last button's words, when it isn't Home. */
-  const setUp = async (p: any, o: { own?: RegExp; last?: string; shots?: string } = {}) => {
+  const setUp = async (p: any, o: { own?: RegExp; last?: string; shots?: string; home?: boolean } = {}) => {
+    const go = (!o.home && o.last) || "Show me companies";
     const own = !!o.own && !OFF;
     await p.getByRole("button", { name: own ? /Add your other fractional clients/ : /Add your best fractional clients/ }).click();
     await p.locator(".as-fn-grid").waitFor();
@@ -277,9 +281,12 @@ async function walk(br: any, w: number) {
     await p.getByRole("button", { name: /Get them by email/ }).waitFor();
     if (o.shots) await shot(p, `${o.shots}-6-picks`);
     await p.getByRole("button", { name: /Get them by email/ }).click();
-    if (o.last && !OFF) {
-      const b = p.getByRole("button", { name: o.last, exact: true });
+    if (!OFF) {
+      const b = p.getByRole("button", { name: go, exact: true });
       await b.waitFor();
+      const lime = await p.locator(".as-slack .m-btn-primary").allInnerTexts();
+      const quiet = await p.locator("[data-arrive]").allInnerTexts();
+      want(`${o.shots ?? go}: set-up's last button is Show me companies, with one quiet link only for who an email brought`, lime.join() === "Show me companies" && quiet.join() === (o.last ?? ""), { lime, quiet });
       if (o.shots) await shot(p, `${o.shots}-7-last`);
       await b.click();
     }
@@ -328,7 +335,13 @@ async function walk(br: any, w: number) {
       await join(p, "Taylor Newmade");
       await p.getByRole("button", { name: /Add your best fractional clients/ }).waitFor();
       await shot(p, "invite-2-setup");
-      await setUp(p, { last: "See Dana's card", shots: "invite" });
+      // The phone taps the quiet link; the desktop, the button everyone has.
+      const main = !OFF && w !== 390;
+      await setUp(p, { last: "See Dana's card", shots: "invite", home: main });
+      if (main) {
+        await home(p, "invite, Show me companies", "invite-9-home");
+        await p.goto(`${BASE}/?p=peers&who=${((await import("../lib/table")) as any).tableInternals.pubId(DANA)}&first=1`);
+      }
       if (!OFF) await p.waitForURL(/p=peers|who=/, { timeout: 20_000 }).catch(() => null);
       want("invite: after set-up, Dana's card, connected, with what Dana's companies open", await sees(p, /Dana Whitmade/), (await text(p)).slice(0, 800));
       await p.waitForTimeout(2000);
@@ -345,6 +358,14 @@ async function walk(br: any, w: number) {
       const card = await text(p, ".cl-card");
       const line = { demand: "5 companies are hiring a fractional sales leader now.", peers: "2 fractionals who held seats there are on Merlin.", looked: "6 fractionals looked at Ashgrove Works in the last 30 days.", gone: "Make sure it's right." }[k];
       want(`${k}: the claim page asks about the seat first, then says the email's line`, /^Is this your seat\?/.test(card) && card.includes(line), card);
+      if (!OFF) {
+        want(`${k}: the claim page is short, where the seat was found is behind How this works, and Remove my name shows once`, !/Merlin found|data exchange/.test(card) && /How this works/.test(card) && (await p.locator("main :text-is('Remove my name'):visible").count()) === 1, card);
+        if (k === "demand") {
+          await p.getByRole("button", { name: "How this works" }).click();
+          want("demand: How this works says where the seat was found, and what Merlin is", /Merlin found this seat in public sources.*Merlin is a data exchange/.test(await text(p, ".cl-card")));
+          await p.getByRole("button", { name: "How this works" }).click();
+        }
+      }
       await shot(p, `claim-${k}-1-page`);
       if (k !== "demand") {
         await p.context().close();
@@ -419,7 +440,7 @@ async function walk(br: any, w: number) {
       want("lead: the join page is the email again: Dana, its headline, See the lead", /^DW Dana Whitmade Fractional CFO Dana.*See the lead$/.test(lh) && !(await p.getByRole("button", { name: "Find your way in", exact: true }).count()) && !/Fernhill/.test(lh), lh);
       await shot(p, "lead-2-join");
       await join(p, "Lee Novemade");
-      await setUp(p, { last: "See Dana's lead" });
+      await setUp(p, { last: "See Dana's lead", shots: "lead" });
       if (!OFF) await p.waitForURL(/[?&]c=/, { timeout: 20_000 }).catch(() => null);
       await p.waitForTimeout(4000);
       const body = await text(p);

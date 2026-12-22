@@ -500,10 +500,10 @@ export interface Me {
    */
   invitedBy?: { first: string; both: boolean };
   /**
-   * Where the app opens the moment set-up ends, for a member an email brought (RN_LANDING, lib/landing.ts): the lead a
-   * fractional referred to them, else the card of the fractional who invited them. `label`: the button that goes there.
+   * Set-up's last screen (RN_LANDING, lib/landing.ts): its button is "Show me companies", to Home, for everyone. `more`, for a
+   * member an email brought: a quiet second link to the lead a fractional referred to them, else the inviter's card.
    */
-  arrive?: { href: string; label: string };
+  arrive?: { more?: { href: string; label: string } };
   /** The seats they claimed before set-up, while it isn't finished (RN_LANDING): set-up shows them as done. */
   claimed?: ClaimedSeat[];
   /**

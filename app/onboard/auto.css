@@ -304,6 +304,11 @@
 .as-rhead {
   margin-bottom: var(--m-sp-3);
 }
+/* The counter clears the words under it, as on every other step (.as-step's gap). */
+.as-hero-t > .pb,
+.as-rhead > .pb {
+  margin-bottom: var(--m-sp-2);
+}
 .as-rhead .m-lede {
   margin: 0;
 }

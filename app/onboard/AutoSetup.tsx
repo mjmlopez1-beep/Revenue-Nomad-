@@ -143,7 +143,7 @@ const FIND_MAX = 8;
 export { LINK_SHAPE, LINK_NOT_LINKEDIN, LINK_NOT_RN, linkShaped, linkSay } from "./profileLink";
 import { linkSay } from "./profileLink";
 
-export default function AutoSetup({ view, act, go, onDone, onSkip, viewReady = true, signOut, onHold }: OnboardingProps) {
+export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true, signOut, onHold }: OnboardingProps) {
   const me = view.me!;
   /** The seat they claimed on the way in (Me.claimed, RN_LANDING): done already, and it says what they do. */
   const claimed = me.claimed?.length ? me.claimed : null;
@@ -618,10 +618,10 @@ export default function AutoSetup({ view, act, go, onDone, onSkip, viewReady = t
     setPhase("slack");
   };
   /** Step 4 done (Slack connected, the email chosen) or put off: set-up's entries come off history and Home opens. */
-  const finish = async () => {
+  const finish = async (to?: string) => {
     writeKept(null);
     await rewind();
-    await onDone();
+    await onDone(to);
   };
 
   const address = `${typeof window === "undefined" ? "" : window.location.origin}/api/mcp`;
@@ -842,7 +842,7 @@ export default function AutoSetup({ view, act, go, onDone, onSkip, viewReady = t
           {!ideal.fn ? <p className="m-small as-fine">Pick the function you sell to continue.</p> : null}
         </main>
       ) : phase === "slack" ? (
-        <SlackStep me={me} act={act} back={slackBack} headRef={headRef} go={go} onDone={() => void finish()} />
+        <SlackStep me={me} act={act} back={slackBack} headRef={headRef} onDone={(to) => void finish(to)} />
       ) : phase === "connect" ? (
         <main className="as-ai as-step">
           <SetupBar step={STEP_OF.connect} />

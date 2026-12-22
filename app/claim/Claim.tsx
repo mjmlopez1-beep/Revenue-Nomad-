@@ -28,6 +28,7 @@ import type { InviteFace } from "@/lib/grow";
 import { initials } from "@/lib/initials";
 import { REFERRAL_BONUS } from "@/lib/tableFields";
 import { foundLine, seatLine } from "./seatLine";
+import { HowThis } from "@/app/post/HowThis";
 import { withCommas } from "@/lib/withCommas";
 
 type Done = { title: string; text: string; seats?: boolean; messages?: boolean; /** Their own seat, when the claim email brought them. */ go?: { href: string; label: string } };
@@ -198,6 +199,8 @@ function Activate({
         </p>
       </div>
     );
+  // An email brought them (RN_LANDING): where the seats were found is behind How this works.
+  const short = !!invite || !!info.promise;
   return (
     <>
       {line && !invite && <p className="cl-from">{line}</p>}
@@ -230,9 +233,11 @@ function Activate({
       <h2 className="cl-h2">
         Merlin found {p.seats.length} fractional seats that look like yours
       </h2>
-      <p className="cl-from" data-found="public">
-        {foundLine("public")}
-      </p>
+      {!short && (
+        <p className="cl-from" data-found="public">
+          {foundLine("public")}
+        </p>
+      )}
       <ul className="cl-seats">
         {p.seats.map((x) => {
           const on = !skip.has(x.id);
@@ -294,6 +299,7 @@ function Activate({
           Your seats move to your profile{first ? `, you're connected with ${first},` : ""} and {first ? "you both earn credits" : "you start with credits"}.{signedIn ? ` Signed in as ${info.me!.first}.` : ""}
         </p>
       </form>
+      {short && <How found="public" />}
       <ul className="cl-gains">
         <li>Fractionals who serve the same clients can find you.</li>
         <li>You see the companies likely to hire you next.</li>
@@ -308,6 +314,16 @@ function Activate({
         </button>
       </div>
     </>
+  );
+}
+
+/** Where Merlin found the seat, and what Merlin is: one tap away on a page an email opened. */
+function How({ found }: { found: "public" | "member" | undefined }) {
+  return (
+    <HowThis>
+      <p data-found={found}>{foundLine(found)}</p>
+      <p>Merlin is a data exchange for fractional operators, run by Revenue Nomad.</p>
+    </HowThis>
   );
 }
 
@@ -626,19 +642,18 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
           </p>
         )}
         {/* Where Merlin found it, and who sent the link when it carries an invite. */}
-        <p className="cl-from" data-found={info.seat.found}>
-          {foundLine(info.seat.found, invite ? null : info.inviter)}
-        </p>
+        {!kept && (
+          <p className="cl-from" data-found={info.seat.found}>
+            {foundLine(info.seat.found, info.inviter)}
+          </p>
+        )}
         {holder ? (
           <p className="cl-p">
             It&apos;s on Merlin already, under the name of the fractional who held it. If that&apos;s you, sign in and it&apos;s yours to fill in.
             {info.inviter ? ` Signing in connects you with ${info.inviter} as referral partners.` : ""}
           </p>
         ) : kept ? (
-          <p className="cl-help">
-            Merlin is a data exchange for fractional operators, run by Revenue Nomad.
-            {info.inviter ? ` Claiming your seat connects you with ${info.inviter} as referral partners.` : ""}
-          </p>
+          info.inviter ? <p className="cl-help">Claiming your seat connects you with {info.inviter} as referral partners.</p> : null
         ) : (
           <p className="cl-p">
             Merlin is a data exchange for fractional operators, run by Revenue Nomad. Claim your seat and it&apos;s yours there.{" "}
@@ -685,6 +700,7 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
             <button type="button" className="cl-link" onClick={() => (setMode("signin"), setError(null))}>
               Already on Merlin? Sign in
             </button>
+            {kept && <How found={info.seat.found} />}
           </form>
         ) : mode === "signin" ? (
           <div className="cl-form">
@@ -755,6 +771,7 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
                 </button>
               </>
             )}
+            {kept && <How found={info.seat.found} />}
             <div className="cl-row cl-row-quiet">
               <button type="button" className="btn btn-ghost" disabled={!!busy} aria-busy={busy === "notme"} onClick={() => void nameOff("notme")}>
                 Not me
@@ -771,6 +788,10 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
     );
   }
 
+  // An email's page (RN_LANDING) says Remove my name once: the card's own, while it shows, else the foot's for any seat.
+  const asks = !done && info?.status === "open" && (!!invite || !!info.promise);
+  const ownRemove = asks && ((info.person?.seats.length ?? 0) > 1 || (!!info.seat?.named && (mode === "ask" || mode === "remove")));
+
   return (
     <div className="cl">
       <header className="cl-top">
@@ -782,9 +803,11 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
         <section className="cl-card" aria-live="polite">
           {body}
         </section>
-        <p className="cl-foot">
-          Is your name on another seat? <a href="/remove">Remove my name</a>
-        </p>
+        {ownRemove ? null : (
+          <p className="cl-foot">
+            Is your name on another seat? <a href="/remove">Remove my name</a>
+          </p>
+        )}
       </main>
     </div>
   );
