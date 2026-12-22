@@ -1115,7 +1115,15 @@ else {
       const seat = target.engagements.find((e: { cells: Record<string, { s: string }> }) => e.cells.rate?.s === "locked");
       // The company first (2 credits): a fact paid at a locked company opens after it.
       if (target.hidden) await call("POST", "/api/table", { token: pm, ipAddr: pmIp, body: { action: { type: "unlock", entity: "company", id: target.id, field: "identity" } } });
-      const ver0 = await call("GET", "/api/table", { token: pm, ipAddr: pmIp }); // the first load noted the visit and the network (a write of their own), so start from the next
+      // The first load notes the visit and the network in a write of their own that no answer waits for (route.ts touch), so on a
+      // slow machine it can land after the next load. Start from a version that has stood still for two seconds.
+      let ver0 = await call("GET", "/api/table", { token: pm, ipAddr: pmIp });
+      for (let still = 0, tries = 0; still < 8 && tries < 80; tries++) {
+        await new Promise((r) => setTimeout(r, 250));
+        const next = await call("GET", "/api/table", { token: pm, ipAddr: pmIp });
+        still = next.json.version === ver0.json.version ? still + 1 : 0;
+        ver0 = next;
+      }
       const un = await call("POST", "/api/table", { token: pm, ipAddr: pmIp, body: { action: { type: "unlock", entity: "engagement", id: seat.id, field: "rate" } } });
       const v1 = await call("GET", "/api/table", { token: pm, ipAddr: pmIp });
       const fresh = v1.json.companies.find((c: { id: string }) => c.id === target.id);
