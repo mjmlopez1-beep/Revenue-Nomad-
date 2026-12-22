@@ -460,11 +460,16 @@ const sharedPeers = new Set(["1", "home", "picks", ""]);
 function shareKeyOf(req: NextRequest): string | null {
   const q = req.nextUrl.searchParams;
   const pr = q.get("peers");
-  if (!SHARED_READS.some((k) => q.get(k) !== null) && !(pr !== null && sharedPeers.has(pr))) return null;
-  if (["first", "today", "about", "find", "notes", "people", "ref", "preview", "export", "setupDraft", "setupConnected"].some((k) => q.get(k) !== null)) return null;
+  // Today, and Home's first screen (the same answer): worked out once for a member asking twice, in the pages' line.
+  const home = q.get("today") !== null || (q.get("first") !== null && isHome(q.get("place") ?? ""));
+  if (!home && !SHARED_READS.some((k) => q.get(k) !== null) && !(pr !== null && sharedPeers.has(pr))) return null;
+  if (["about", "find", "notes", "people", "ref", "preview", "export", "setupDraft", "setupConnected", ...(home ? [] : ["first", "today"])].some((k) => q.get(k) !== null)) return null;
   const asMember = req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" ? "|m" : "";
   return `table?${[...q].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join("&")}|${encodingFor(req) ?? ""}${asMember}`;
 }
+
+/** Home, Today and Crystal Ball: what a member sees first, in a line of their own (lib/readShare.ts Lane). */
+const pageLane = (req: NextRequest) => ["first", "today", "radar"].some((k) => req.nextUrl.searchParams.get(k) !== null);
 
 export const GET = guarded(async (req: NextRequest) => {
   entered.set(req, performance.now());
@@ -475,7 +480,7 @@ export const GET = guarded(async (req: NextRequest) => {
   // Every read counts against the member's limits, a shared one too (the limits come first, then the work is shared).
   const stop = readLimits(req, who);
   if (stop) return stop;
-  return sharedResponse(await shareResponse(who, key, () => tableGet(req, true)));
+  return sharedResponse(await shareResponse(who, key, () => tableGet(req, true), pageLane(req) ? "page" : "read"));
 });
 
 // Page loads: per member when signed in (PAGE_LOADS_MEMBER), per address when not (PAGE_LOADS_IP), so a member

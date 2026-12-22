@@ -1246,8 +1246,16 @@ let seedCache: { seed: Seed; at: number; fp: string } | null = null;
 const REQUIRE_SEED = process.env.RN_REQUIRE_SEED === "1";
 let seedDown: { error: Unavailable; until: number } | null = null;
 let seedNoted = false;
-export async function loadSeed(): Promise<Seed> {
-  if (seedCache && Date.now() - seedCache.at < 60_000) return seedCache.seed;
+let seedReading: Promise<Seed> | null = null;
+/**
+ * The member seed, read again each minute: once, for everyone who asks while it is read. Each request used to read and
+ * hash the whole file for itself when the minute ran out (25 members at once: 25 times, over a second of the thread).
+ */
+export function loadSeed(): Promise<Seed> {
+  if (seedCache && Date.now() - seedCache.at < 60_000) return Promise.resolve(seedCache.seed);
+  return (seedReading ??= readSeed().finally(() => (seedReading = null)));
+}
+async function readSeed(): Promise<Seed> {
   if (seedDown && Date.now() < seedDown.until) throw seedDown.error;
   /*
    * The seed is read again each minute, and kept as the same object while what was read is the
