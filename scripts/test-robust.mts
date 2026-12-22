@@ -729,8 +729,6 @@ console.log("\nThe API's routes");
     "api/admin/data-ops",
     // The Postgres mirror (lib/db, phase A): an admin's cookie only, never as "See it as a member"; its state, a match check or a resync, counts only.
     "api/admin/db-mirror",
-    // The read models (lib/views): an admin's cookie only, never as "See it as a member"; counts, ages and times by kind only.
-    "api/admin/views",
     // The investor graph (lib/investors/graph.ts): an admin's cookie only; counts back, a firm CSV import with RN_INVESTOR_GRAPH=1, never a name logged.
     "api/admin/investors",
     // The Members list (lib/adminMembers.ts): an admin's cookie only, never as "See it as a member"; read only, nothing logged.
@@ -745,6 +743,8 @@ console.log("\nThe API's routes");
     "api/admin/test-accounts",
     // Test members (lib/testMembers.ts): an admin's cookie only, never as "See it as a member".
     "api/admin/test-members",
+    // The read models (lib/views): an admin's cookie only, never as "See it as a member"; counts, ages and times by kind only.
+    "api/admin/views",
     // Agent access (lib/mcp/log.ts): the member's cookie for their own agents' switches, spend limit and log.
     "api/agent",
     "api/ask",
