@@ -17,7 +17,7 @@ import { cpSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:f
 import { cpus, loadavg } from "node:os";
 import path from "node:path";
 import pg from "pg";
-import { FNS, makeWorld } from "./perf-world.mts";
+import { makeWorld, productionShape } from "./perf-world.mts";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const args = process.argv.slice(2);
@@ -38,19 +38,7 @@ const pct = (xs: number[], p: number) => {
 };
 
 const W = makeWorld({ companies: COMPANIES, history: true });
-{
-  // What the website reads leave on file in production.
-  const f = path.join(W.dataDir, "intel.json");
-  const st = JSON.parse(readFileSync(f, "utf8"));
-  const now = Date.now();
-  const at = new Date(now - 86_400_000).toISOString();
-  const seenAt = new Date(now - 5 * 86_400_000).toISOString();
-  st.leaders = Object.fromEntries(W.companies.map((c, i) => [c.id, { team: true, teamAt: at, checkedAt: at, readAt: at, status: "found", ok: true, v: 4, functions: i % 3 ? {} : { [FNS[i % FNS.length]]: { kind: i % 2 ? "full-time" : "fractional", name: `Lead ${i}`, title: "VP" } } }]));
-  st.leaderDepartures = W.companies.slice(0, 3000).map((c, i) => ({ companyId: c.id, fn: FNS[i % FNS.length], at: new Date(now - (i % 40) * 86_400_000).toISOString(), seenAt }));
-  st.leaderArrivals = W.companies.slice(-3000).map((c, i) => ({ companyId: c.id, fn: FNS[i % FNS.length], at: new Date(now - (i % 40) * 86_400_000).toISOString(), level: "VP", kind: "full-time" }));
-  st.seen = Object.fromEntries(W.ACTIVE.map((m) => [m.id, new Date(now - 60_000).toISOString()]));
-  writeFileSync(f, JSON.stringify(st));
-}
+productionShape(W);
 const base = path.join(W.dir, "base");
 cpSync(W.dataDir, base, { recursive: true });
 process.once("exit", () => rmSync(W.dir, { recursive: true, force: true }));
