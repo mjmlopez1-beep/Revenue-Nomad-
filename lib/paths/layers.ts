@@ -164,7 +164,7 @@ export function warmLayersKept(seed: Seed, s: State, m: Member, nowMs: number): 
   const hit = memo.get(s)?.get(day);
   if (hit) return hit;
   const was = layersBlind && committedVersion(s) !== null ? layersCarry.get(carryKey(day)) : undefined;
-  if (!was || was.seed !== noOf(seed) || nowMs - was.at >= SIGHT_TTL_MS || nowMs < was.at || !carriedAcross(was.ver, s, layersBlind!)) return null;
+  if (!was || was.seed !== noOf(seed) || nowMs - was.at >= SIGHT_TTL_MS || nowMs < was.at || !carriedAcross(was.ver, s, layersBlind!, { came: true })) return null;
   layersCarried++;
   let per = memo.get(s);
   if (!per) memo.set(s, (per = new Room(null, 500, 8)));

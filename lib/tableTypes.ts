@@ -559,8 +559,8 @@ export interface Me {
   keepsakes?: import("./keepsakes/catalog").OwnShelf;
   /** The Revenue Nomad link is on (lib/rnlink): set-up and Settings ask GET /api/rnlink for the member's own profile. Absent while off. */
   rnLink?: true;
-  /** One system with Revenue Nomad (RN_RN_ONE, lib/rnlink): set-up's Use my profile is on. `fast`: they came in by it. `none`: Revenue Nomad has no profile for them, for the one prompt to create one. */
-  rnOne?: { fast?: true; none?: true };
+  /** One system with Revenue Nomad (RN_RN_ONE, lib/rnlink): set-up's Use my profile is on. `none`: Revenue Nomad has no profile for them, for the one prompt to create one. */
+  rnOne?: { none?: true };
   /** Their card in Fractionals: one line about them and where they are based (Profile.headline, city). */
   headline?: string;
   city?: string;

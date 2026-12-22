@@ -79,9 +79,9 @@ check("prompt: only a true none, set up, from the second day, and not once close
 const RL = await import("../app/post/rnlink/RnLink.tsx");
 const cHtml = renderToStaticMarkup(h(RL.RnCreate, { extra: { label: "Not now", go: () => {} } }));
 check("prompt: a new tab, so they keep their place, and one way to put it away", /<a [^>]*href="https:\/\/www\.revenuenomad\.com\/signup"[^>]*>Create my profile<\/a>/.test(cHtml) && /target="_blank"/.test(cHtml) && /rel="noopener"/.test(cHtml) && />Not now</.test(cHtml), cHtml);
-check("prompt: on Home only under the daily loop, only once they have a target", /me\.rnOne\?\.none && !rnOff && \(hasTarget\(c\.start\.journey\) \|\| !!pipe\?\.entries\.length\)/.test(src("app/post/ui3/Home.tsx").split("function LoopHome()")[1]) && !/rnOne\?\.none/.test(src("app/post/ui3/Home.tsx").split("function LoopHome()")[0]));
-const { homePlan } = await import("../app/post/ui3/homePlan.ts");
-check("Home: Show me companies lands on the picks, though Slack is still the path's next step", !homePlan({ next: "slack", picks: 3, fast: true }).early && homePlan({ next: "slack", picks: 3 }).early && /target, fast: !!me\.rnOne\?\.fast \}/.test(readFileSync("app/post/ui3/Home.tsx", "utf8")));
+check("prompt: on Home only under the daily loop, only once they have a target, never beside the first one", /!first && me\.rnOne\?\.none && !rnOff && \(hasTarget\(c\.start\.journey\) \|\| !!pipe\?\.entries\.length\)/.test(src("app/post/ui3/Home.tsx").split("function LoopHome()")[1]) && !/rnOne\?\.none/.test(src("app/post/ui3/Home.tsx").split("function LoopHome()")[0]));
+const { pathLeads } = await import("../app/post/ui3/homePlan.ts");
+check("Home: Show me companies lands on the day, though Slack is still the path's next step", !pathLeads({ next: "slack" }));
 const { RnBadge } = await import("../app/post/rnlink/RnBadge.tsx");
 const seal = (badge: string | null, score: number | null, px = 72) => renderToStaticMarkup(h(RnBadge, { badge, score, px, words: true }));
 check("badge: level and score together, never one without the other, never a level worked out", seal("Elite", null) === "" && seal(null, 85) === "" && seal("Made Up", 85) === "" && seal("Elite", 0) === "" && A.badgeOf("Trusted", 85)?.level === "Trusted");
@@ -189,7 +189,7 @@ const route = async (id: string, method: "GET" | "POST", body?: unknown) => {
   const text = await res.text();
   return { status: res.status, text, j: JSON.parse(text || "{}") as J };
 };
-const meOf = async (id: string) => (await t.buildView(`tok-mem_${id}`)).me as unknown as Record<string, unknown> & { rnOne?: { fast?: true; none?: true }; foundSeats?: unknown[] };
+const meOf = async (id: string) => (await t.buildView(`tok-mem_${id}`)).me as unknown as Record<string, unknown> & { rnOne?: { none?: true }; foundSeats?: unknown[] };
 const mySeats = async (id: string) => (await t.buildView(`tok-mem_${id}`)).companies.flatMap((c) => c.engagements.filter((e) => (e as { yours?: boolean }).yours).map((e) => ({ id: e.id, co: c.name })));
 const cardOf = async (viewer: string, name: string) => JSON.stringify((await fr.fractionalsView(`tok-mem_${viewer}`))!).match(new RegExp(`\\{[^{}]*"name":"${name}"[^]*?(?="name":"|$)`))?.[0] ?? "";
 const cardAll = async (viewer: string) => JSON.stringify(await fr.fractionalsView(`tok-mem_${viewer}`));
@@ -246,7 +246,6 @@ check("use: function and line on their card, rate kept for them alone", st.profi
 check("use: the name, location and photo are never taken", !/Someone Else|Somewhere/.test(JSON.stringify([st.profiles.mem_full, st.rnlink!.mem_full])));
 check("use: the hidden company, reviews, samples and availability are nowhere", !/nobody may name|average|example\.com\/sample|vailab|available_now/.test(JSON.stringify(st.rnlink!.mem_full)));
 check("use: the badge, level and score, on their card as others see it, a new member not yet asked about the directory included", JSON.stringify(u1.j.used!.badge) === JSON.stringify({ level: "Elite", score: 85 }) && /"rnBadge":\{"level":"Elite","score":85\}/.test(await cardAll("viewer")));
-check("use: they came in by it (Home's picks show)", (await meOf("full")).rnOne?.fast === true);
 await finish("full", { industries: ["SaaS"], employees: ["51\u2013200"], revenue: [], countries: [] });
 const res = await route("full", "POST", { op: "results", who: "mem_full" });
 const cases = await E.listCases("mem_full");

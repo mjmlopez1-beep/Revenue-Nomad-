@@ -173,8 +173,8 @@ for (const [w, hgt] of ([[390, 844], [1280, 860]] as const).filter(([x]) => !pro
   await snap("6-no-profile-settings", v.p);
   const a = v.p.locator("[data-rn-create]");
   check(`${w} no profile: Create my profile opens a new tab`, (await a.getAttribute("target")) === "_blank" && (await a.getAttribute("rel")) === "noopener" && (await a.getAttribute("href")) === "https://www.revenuenomad.com/signup");
-  const cid = (Object.values(((await (await v.p.request.get(`${srv.base}/api/table`)).json()) as { companies: { id: string }[] }).companies)[0] as { id: string }).id;
-  await v.p.request.post(`${srv.base}/api/table`, { headers: { origin: srv.base }, data: { action: { type: "pipeline.add", companyIds: [cid] } } }).catch(() => null);
+  const cids = (Object.values(((await (await v.p.request.get(`${srv.base}/api/table`)).json()) as { companies: { id: string }[] }).companies) as { id: string }[]).slice(0, 2).map((x) => x.id);
+  await v.p.request.post(`${srv.base}/api/table`, { headers: { origin: srv.base }, data: { action: { type: "pipeline.add", companyIds: cids } } }).catch(() => null);
   await v.p.goto(`${srv.base}/`, { waitUntil: "domcontentloaded" });
   await v.p.waitForTimeout(9000);
   await v.p.locator('[data-fold="rn"]').scrollIntoViewIfNeeded().catch(() => {});

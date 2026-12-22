@@ -619,11 +619,10 @@ export function helloLine(o: RnOne): string | null {
 }
 
 const DAY_MS = 86_400_000;
-/** Me.rnOne: `fast` they came in by Use my profile; `none` a true "no profile", for the one prompt to create one: never on day one, during set-up, or after they closed it. */
-export function rnOneMe(rec: RnLinkRec | undefined, joinedAt: string | null | undefined, setUp: boolean, nowMs: number): { fast?: true; none?: true } {
+/** Me.rnOne: `none` a true "no profile", for the one prompt to create one: never on day one, during set-up, or after they closed it. */
+export function rnOneMe(rec: RnLinkRec | undefined, joinedAt: string | null | undefined, setUp: boolean, nowMs: number): { none?: true } {
   const day2 = !!joinedAt && nowMs - Date.parse(joinedAt) >= DAY_MS;
   return {
-    ...(rec?.one ? { fast: true as const } : {}),
     ...(setUp && day2 && rec?.v === 2 && !rec.found && !rec.imported && !rec.dismissed ? { none: true as const } : {}),
   };
 }

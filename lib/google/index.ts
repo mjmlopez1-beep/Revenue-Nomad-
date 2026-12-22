@@ -695,7 +695,7 @@ function companiesMemoOf(seed: Seed, s: State): CompaniesMemo {
   let memo = companiesMemo.get(s);
   if (memo && memo.seed === seed) return memo;
   const last = companiesLast;
-  if (last && last.memo.seed === seed && googleBlind && carriedAcross(last.ver, s, googleBlind, { people: peopleCarry(seed, s) })) {
+  if (last && last.memo.seed === seed && googleBlind && carriedAcross(last.ver, s, googleBlind, { came: true, people: peopleCarry(seed, s) })) {
     memo = last.memo;
     companiesCarried++;
   } else memo = { seed, by: new Room(null, 400, 24) };

@@ -134,8 +134,8 @@ async function main() {
   check("the list is the lead, then the rest, no repeats", MD.todayMoveIds({ lead, rest: [...rest, lead] }).join() === "c_lead,c_two,c_three");
   check("no lead and nothing else: no moves", MD.todayMoveIds({ lead: null, rest: [] }).length === 0);
   const H = src("app/post/ui3/Home.tsx");
-  // Changed (the daily loop, owner Dec 21, 2026): Home is the server's day list (scripts/test-home-loop.mts); the first screen's picks read today's one list.
-  check("Home reads the one list, in the server's order", /const \{ funnel, moves \} = useMarket\(\);/.test(H) && /const \{ open, wire, freePlan \} = moves;/.test(H) && !/oppRank|\.sort\(/.test(H + src("app/post/ui3/marketData.ts")));
+  // Changed (the daily loop, owner Dec 21, 2026): Home is the server's day list (scripts/test-home-loop.mts); the first screen's own cards, and their reading of the moves, went on Dec 22 (no gate after set-up).
+  check("Home reads the one list, in the server's order", /const day = useDay\(false\)\.day;/.test(H) && /<HomeLoop since=/.test(H) && /mv\.picks\.flatMap/.test(src("lib/dayList.ts")) && !/useMarket\(|\.moves\b/.test(H) && !/oppRank|\.sort\(/.test(H + src("app/post/ui3/marketData.ts")));
   check("Crystal Ball labels the same list, as the server ordered it (lib/movesView.ts crystalPage)", /const moveIds = useMemo\(\(\) => view\?\.todayMoves \?\? \[\]/.test(src("app/post/ui3/Crystal.tsx")) && /move: moveIds\.indexOf\(row\.id\) \+ 1/.test(src("app/post/ui3/Crystal.tsx")));
   check("a number at 0 is not offered: no row, no drill-down, never 0 of 0", /counts\[i\] === 0 \? null : \(/.test(MK) && !/data-market-empty|0 of 0/.test(MK) && /if \(openN === 0\) setOpen\(null\)/.test(MK));
 

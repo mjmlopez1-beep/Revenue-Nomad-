@@ -12,6 +12,7 @@
 .ui3 .dl-top.one { grid-template-columns: minmax(0, 1fr); }
 .ui3 .dl-line { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 20px; }
 .ui3 .dl-net-go { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.ui3 .dl-net-go .dl-link { margin-left: -10px; }
 .ui3 .dl-line .dl-head { flex: 1 1 260px; }
 
 .ui3 .dl-head { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -213,6 +214,7 @@
   .ui3 .dl-cb, .ui3 .dl-box { padding: 16px; gap: 10px; }
   .ui3 .dl-sec, .ui3 .dl-cards { gap: 10px; }
   .ui3 .dl-f { padding: 6px 0; gap: 0; }
+  .ui3 .dl-net-go { flex-direction: column; align-items: flex-start; }
   .ui3 .dl-pod { padding: 14px; gap: 10px; }
   .ui3 .dl-net-b { gap: 14px; }
   .ui3 .dl-under .h-firsts { padding: 10px 14px; }
