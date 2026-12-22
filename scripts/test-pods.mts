@@ -537,6 +537,7 @@ async function main() {
   const off = C.shareCopy(false);
   const on = C.shareCopy(true);
   check("9. names off: no line says pod-mates see names, titles or who", [off.ask, off.line, off.sampleLead, off.sampleRest, off.yes, off.switchLabel, off.saidYes, off.reachNote].every((x) => !/\bnames?\b|\btitles?\b|see who you know|show them/i.test(x)) && /count/i.test(off.line) && /a name, title and company/.test(on.line), off);
+  check("9. names off: both places that ask name Google before the tap, in one line of 12 words", off.line === "Pod-mates see a count at each company, Google contacts included. Never who." && (pagesSrc().match(/<h2 className="pd-h2">\{say\.ask\}<\/h2>\s*<p className="pd-line">\{say\.line\}<\/p>/g) ?? []).length === 2);
   check("9. the consent screens, Our reach and What you share read the words for the setting, never fixed ones", !/Pod-mates see a name/.test(pagesSrc()) && !/Let your pod see who you know/.test(pagesSrc()) && (pagesSrc().match(/shareCopy\(/g) ?? []).length >= 5 && !/Names show once names are on/.test(pagesSrc()));
   check("9. the join screen and the list know the setting", (await P.joinPreview(NELL, POD, (await P.podView(JO, POD)).link)).reach === true && (await P.podsList(NELL)).reach === true);
   const shOn = await P.shareView(JO);

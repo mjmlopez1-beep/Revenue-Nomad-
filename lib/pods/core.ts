@@ -90,7 +90,7 @@ export const shareCopy = (names: boolean): ShareCopy =>
       }
     : {
         ask: "Let your pod count who you know?",
-        line: "Pod-mates see a count at each company. Never who.",
+        line: "Pod-mates see a count at each company, Google contacts included. Never who.",
         sampleLead: "3 people",
         sampleRest: "you know at one company",
         yes: "Yes, count them",

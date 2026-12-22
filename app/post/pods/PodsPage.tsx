@@ -493,6 +493,7 @@ function Overview({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
           <section className="pd-card pd-ov-card" data-card="needs">
             <Tag tone="lime">Needs you</Tag>
             <h2 className="pd-h2">{say.ask}</h2>
+            <p className="pd-line">{say.line}</p>
             <div className="pd-acts">
               <button type="button" className="pd-btn dark" onClick={() => void run({ op: "share", pod: pod.id, on: true })}>{say.yes}</button>
               <button type="button" className="pd-btn ghost" onClick={() => void run({ op: "share", pod: pod.id, on: false })}>Not now</button>
