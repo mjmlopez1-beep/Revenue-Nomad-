@@ -120,7 +120,7 @@ async function read(S: Store, memberId: string, kind: string, schema: string): P
   const k = `${memberId}\u0000${kind}\u0000${schema}`;
   let p = reading.get(k);
   if (!p) {
-    p = withinTime(() => S.readModel(memberId, kind, schema) as Promise<Model | null>).finally(() => reading.delete(k));
+    p = withinTime(() => S.readModel(memberId, kind, schema, kept.get(k)?.model ?? null) as Promise<Model | null>).finally(() => reading.delete(k));
     reading.set(k, p);
   }
   const model = await p;

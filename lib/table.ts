@@ -3497,8 +3497,34 @@ export function forcedBy(a: State, b: State, touched: ReadonlySet<string> | null
   return out;
 }
 /** The commit `b` (version `v`) was served: the members it reached in privacy or money read nothing older again. */
+/**
+ * Parts that show on no member's page but their own maker's: the state's version, visits counted, jobs' own notes and
+ * sign-in links. A commit of these alone leaves everyone else's kept answers as good as they
+ * were (lib/fresh.ts noteCommit). They land every few seconds all day, and each used to make every member's table and pages
+ * old. A subset of QUIET, checked by scripts/test-fresh.mts.
+ */
+const SILENT: ReadonlySet<string> = new Set(["rev", "visitDays", "firstOpen", "alertWatch", "jobRuns", "spend", "schedule", "leadersRun", "leadersDaily", "ownSitesJob", "starterJob", "signins", "signinWaits", "emailGrants"]);
+export const silentParts = (): string[] => [...SILENT].sort();
+/** The members whose own entry of a silent part changed: theirs is never late, whoever wrote it for them (their Claude, a workflow). */
+function silentWho(a: State, b: State): string[] {
+  const out = new Set<string>();
+  for (const k of ["visitDays", "firstOpen"] as const) {
+    const x = (a[k] ?? {}) as Record<string, unknown>;
+    const y = (b[k] ?? {}) as Record<string, unknown>;
+    if (x === y) continue;
+    for (const id in y) if (x[id] !== y[id]) out.add(id);
+    for (const id in x) if (!(id in y)) out.add(id);
+  }
+  return [...out];
+}
 function noteFresh(a: State, b: State, touched: ReadonlySet<string> | null, v: number): void {
-  noteCommit(v);
+  let silent = !!touched && touched.size > 0;
+  if (touched) for (const k of touched) if (!SILENT.has(k)) silent = false;
+  noteCommit(v, Date.now(), silent);
+  if (silent) {
+    const mine = silentWho(a, b);
+    if (mine.length) forceFresh(mine, v);
+  }
   const who = forcedBy(a, b, touched);
   if (who === "all" || who.size) {
     freshForced++;
@@ -9608,7 +9634,11 @@ function benchmarks(seed: Seed, g: Graph, s: State, viewerId?: string): Benchmar
       return { function: fn, revenue, indexed: !!(monthly.indexed || hourly.indexed), monthly, hourly };
     };
     rows.push(row("All", inFn, myFn));
-    for (const revenue of RN_REVENUE) rows.push(row(revenue, inFn.filter((p) => p.revenue === revenue), myFn.filter((p) => p.revenue === revenue)));
+    for (const revenue of RN_REVENUE) {
+      const my = myFn.filter((p) => p.revenue === revenue);
+      const same = all && !my.length ? all.rows.find((r) => r.function === fn && r.revenue === revenue) : undefined;
+      rows.push(same ?? row(revenue, inFn.filter((p) => p.revenue === revenue), my));
+    }
     // The rest: rates at a client whose revenue is not on file. Every rate is in one size row or this one.
     const none = inFn.filter((p) => !p.revenue);
     if (none.length) rows.push(row(SIZE_NOT_ON_FILE, none, myFn.filter((p) => !p.revenue)));

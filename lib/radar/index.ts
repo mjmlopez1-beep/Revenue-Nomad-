@@ -740,6 +740,8 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
   if (!m) return null;
   const nowMs = Date.parse(nowIso ?? "") || Date.now();
   if (!isCommittedState(s)) return radarViewOf(seed, s, m, nowMs, dayAsked, rangeAsked);
+  // The graph and the indexes the page reads, worked out in steps when this state's are not kept yet.
+  await T.prepare(seed, s);
   // One page asks for the same list two or three times (Home: today's moves, then its count): worked out once for the
   // state it was read from, for VIEW_AGAIN_MS. A plan, an unlock, a removal is a new state, so it is never read again.
   let per = viewsKept.get(s);
@@ -753,6 +755,16 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
   }
   const v = await p;
   return { ...v, rows: [...v.rows] };
+}
+/** Each open role's public id and the day its board last listed it: once for the tracks (they never change), not once a page. */
+const rolesCheckedKept = new WeakMap<object, Map<string, string>>();
+function rolesChecked(tracks: Ctx["tracks"]): Map<string, string> {
+  let m = rolesCheckedKept.get(tracks);
+  if (!m) {
+    rolesCheckedKept.set(tracks, (m = new Map()));
+    for (const t of tracks.values()) if (!t.closedAt) m.set(T.pubId(t.engagementId), t.lastSeen.slice(0, 10));
+  }
+  return m;
 }
 const VIEW_AGAIN_MS = 5_000;
 let viewsKept = new WeakMap<State, Map<string, Promise<RadarView>>>();
@@ -783,7 +795,12 @@ async function radarViewOf(seed: Seed, s: State, m: Member, nowMs: number, dayAs
     return b === x.b ? x : { ...x, ...(b ? { b } : {}) };
   };
   // When an ongoing state (a leadership gap) was last seen true: its team page's last read.
-  const checkedOn = (co: string) => teamReadAt(s.leaders?.[co] ?? null, nowMs)?.slice(0, 10) ?? null;
+  const teamRead = new Map<string, string | null>();
+  const checkedOn = (co: string) => {
+    let at = teamRead.get(co);
+    if (at === undefined) teamRead.set(co, (at = teamReadAt(s.leaders?.[co] ?? null, nowMs)?.slice(0, 10) ?? null));
+    return at;
+  };
   /** `listed`: the day the row was listed, which is when a state with no team page read was last seen true. */
   const recent = (x: RadarSentRow, days: number, listed: string) => sigInRange(x, today, days, x.o ? checkedOn(x.c) ?? listed : null) && (x.kind !== "funding" || raiseSignals(x.l));
   const widest = Math.max(...RADAR_RANGES.map((r) => r.days));
@@ -818,8 +835,7 @@ async function radarViewOf(seed: Seed, s: State, m: Member, nowMs: number, dayAs
   for (const x of shown.rows) score.set(x.c, Math.max(score.get(x.c) ?? 0, x.s ?? 0));
   // An open role reads the day its board last listed it, never today (audit b8:
   // "Open as of today" for a role last checked 30 days ago). With no board on file: the day its row was last listed.
-  const roleChecked = new Map<string, string>();
-  for (const t of c.tracks.values()) if (!t.closedAt) roleChecked.set(T.pubId(t.engagementId), t.lastSeen.slice(0, 10));
+  const roleChecked = rolesChecked(c.tracks);
   const chkOf = (x: RadarSentRow) => (x.kind === "role" ? roleChecked.get(/(?:^|:)role:([^:]+)$/.exec(x.k)?.[1] ?? "") : undefined);
   /** The day a company's rows were last listed: a role with no board on file was last seen open then. */
   const listedOn = (co: string) => shown.dayOf?.get(co) ?? null;

@@ -452,6 +452,7 @@ async function main() {
     const { passes: ps, tables } = await t.quietReads();
     const bad = ps.filter((k) => quiet.has(k) || k === "*");
     check(`what a quiet write hands on reads none of the quiet parts (${ps.length} read)`, ps.length > 12 && !bad.length, bad);
+    check("the parts that make no one's kept answer old are all quiet ones", t.silentParts().length > 5 && t.silentParts().every((k) => quiet.has(k)), t.silentParts());
     const own = tables.filter((k) => (quiet.has(k) && !byOwnId.has(k)) || k === "*");
     check("and the shared tables read them by the viewer's own id alone", tables.length > 10 && !own.length, own);
   }

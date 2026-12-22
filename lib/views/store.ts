@@ -55,13 +55,14 @@ async function db(): Promise<Pool> {
 /** For the tests: the schema is looked for again. */
 export const forgetReady = () => void (ready = null);
 
-/** The model as stored, or null. */
-export async function readModel(memberId: string, kind: string, schema: string): Promise<StoredModel | null> {
+/** The model as stored, or null. `had`: the one in hand already, given back when the store holds nothing newer (its document, up to a megabyte, is not sent or read again). */
+export async function readModel(memberId: string, kind: string, schema: string, had: StoredModel | null = null): Promise<StoredModel | null> {
   const r = await (await db()).query(
-    `SELECT line, n, own, for_ms, build_ms, doc FROM read_models WHERE member_id = $1 AND kind = $2 AND schema = $3`,
-    [memberId, kind, schema],
+    `SELECT line, n, own, for_ms, build_ms, CASE WHEN $4::bigint = line AND $5::bigint = n AND $6::bigint = for_ms THEN NULL ELSE doc END AS doc FROM read_models WHERE member_id = $1 AND kind = $2 AND schema = $3`,
+    [memberId, kind, schema, had?.version.line ?? null, had?.version.n ?? null, had ? Math.round(had.forMs) : null],
   );
   const x = r.rows[0];
+  if (x && x.doc === null && had) return had;
   return x ? { memberId, kind, version: { line: Number(x.line), n: Number(x.n) }, own: x.own, forMs: Number(x.for_ms), buildMs: x.build_ms, doc: x.doc } : null;
 }
 
