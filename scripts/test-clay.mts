@@ -598,8 +598,12 @@ async function main() {
   check("a slow lookup: the tap answers finding", fs1.state === "finding" && fs1.message === W.finding, fs1);
   const rr0 = await C.clayResult(jordan, { key: `p:${pub("p_kestrel_slow")}`, field: "email" });
   check("asked again while Clay looks: still finding", rr0.state === "finding");
-  await new Promise((r) => setTimeout(r, 300));
-  const rr1 = await C.clayResult(jordan, { key: `p:${pub("p_kestrel_slow")}`, field: "email" });
+  // The lookup finishes in its own time (three slow answers from Clay): asked until it has, for up to 10 seconds.
+  let rr1 = await C.clayResult(jordan, { key: `p:${pub("p_kestrel_slow")}`, field: "email" });
+  for (let i = 0; i < 40 && rr1.state === "finding"; i++) {
+    await new Promise((r) => setTimeout(r, 250));
+    rr1 = await C.clayResult(jordan, { key: `p:${pub("p_kestrel_slow")}`, field: "email" });
+  }
   check("then found, read with GET result", rr1.state === "found" && rr1.value === SOL_EMAIL, rr1);
   C._clayWait.tapMs = 20_000;
   fake.toolsMissing = true;
