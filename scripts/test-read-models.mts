@@ -412,6 +412,18 @@ async function units() {
     check("the page's whole answer from the store is the live page (Free, the trial and Pro)", same === 15 && hits() === h0 + 15, { same, hits: hits() - h0, off });
   }
 
+  {
+    // The state's version moves with every commit: no kept table may take that for a change (it built every table whole on each write).
+    await T.buildView(PRO.token);
+    const w0 = T.openViewStats().builds + T.sharedViewStats().builds;
+    for (let i = 0; i < 4; i++) {
+      await mutate((s) => void (s.follows = { ...obj(s, "follows"), [FREE.id]: [W.companies[i].id] }));
+      await T.buildView(PRO.token);
+      await T.buildView(FREE.token);
+    }
+    check("counting commits never builds the shared table whole again", T.openViewStats().builds + T.sharedViewStats().builds - w0 <= 1, T.openViewStats().builds + T.sharedViewStats().builds - w0);
+  }
+
   console.log("5. Permissions, at once");
   const names = async () => {
     const s = await T.loadState();

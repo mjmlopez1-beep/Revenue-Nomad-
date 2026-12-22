@@ -6541,6 +6541,8 @@ function warmShared() {
  * state this list doesn't know, builds the shared part whole again.
  */
 const NOBODY_BLIND = new Set([
+  // The committed state's own version (lib/views/version.ts): it moves with every commit, and no record reads it.
+  "rev",
   "ledger", "held", "unlocks", "follows", "referralPaid", "reportLog", "signals", "lockedViews", "digest", "connector", "integrations", "radar", "inviteJoins",
   "billing", "found", "findMisses", "seatInvites", "seatPrivate", "benchRates", "n", "at", "firstAt", "hist",
   // A fix waiting for a second member shows to its maker alone (signed out, nobody sees it); one agreed changes values.
