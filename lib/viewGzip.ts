@@ -17,19 +17,13 @@
  * changed remakes its own block, and the blocks after it are found again.
  */
 import { createHash } from "crypto";
-import { promisify } from "util";
-import * as zlib from "zlib";
-import { constants as zc, crc32, deflateRaw } from "zlib";
 import { takesGzip } from "./compress";
+import { hasZstd, squeeze, type Codec } from "./squeezer";
 import { breathe } from "./stateCopy";
 import type { CompanyRec, View } from "./tableTypes";
 import { keptOf, withoutVersion, type Kept } from "./viewBytes";
 import { packedViewEnds } from "./viewWire";
 
-const deflate = promisify(deflateRaw);
-type ZstdFn = (b: Buffer, o: object) => Promise<Buffer>;
-const Z = zlib as unknown as { zstdCompress?: unknown; constants: Record<string, number> };
-const zstd = Z.zstdCompress ? (promisify(Z.zstdCompress as never) as unknown as ZstdFn) : null;
 const BLOCK_MAX = 4096;
 const AT_ONCE = 8;
 /**
@@ -41,17 +35,17 @@ const AT_ONCE = 8;
  * second time one is found it is shared, and is made again at the hard level, once, in the background: the same bytes
  * when read, smaller, for everyone after.
  */
-export type Codec = "gzip" | "zstd";
-const CODECS: Record<Codec, { records: number; fast: number; hard: number; make: (b: Buffer, level: number) => Promise<Uint8Array> }> = {
-  gzip: { records: 64, fast: 6, hard: 9, make: (b, level) => deflate(b, { level, finishFlush: zc.Z_FULL_FLUSH }) },
-  zstd: { records: 1024, fast: 6, hard: 12, make: (b, level) => zstd!(b, { params: { [Z.constants.ZSTD_c_compressionLevel]: level } }) },
+export type { Codec };
+const CODECS: Record<Codec, { records: number; fast: number; hard: number }> = {
+  gzip: { records: 64, fast: 6, hard: 9 },
+  zstd: { records: 1024, fast: 6, hard: 12 },
 };
 /**
  * zstd only where frames end to end are known to be read as one: Chromium's browsers (Chrome, Edge, Android's; tried
  * on 158), by the brand and version they send. Others that take zstd stop after the first frame, or have not been tried: they get gzip.
  */
 export const codecFor = (acceptEncoding: string | null, brands: string | null): Codec | null =>
-  zstd && /\bzstd\b(?!\s*;\s*q=0(\.0*)?\s*(,|$))/i.test(acceptEncoding ?? "") && Number(/"Chromium";v="(\d+)/.exec(brands ?? "")?.[1] ?? 0) >= 130 ? "zstd" : takesGzip(acceptEncoding) ? "gzip" : null;
+  hasZstd && /\bzstd\b(?!\s*;\s*q=0(\.0*)?\s*(,|$))/i.test(acceptEncoding ?? "") && Number(/"Chromium";v="(\d+)/.exec(brands ?? "")?.[1] ?? 0) >= 130 ? "zstd" : takesGzip(acceptEncoding) ? "gzip" : null;
 
 interface Block {
   recs: Kept[];
@@ -71,7 +65,7 @@ const settled = new WeakMap<Promise<Block>, Kept[]>();
 let made = 0;
 let reused = 0;
 /** What a start compresses ahead (lib/warm.ts). */
-export const codecs = (): Codec[] => (zstd ? ["gzip", "zstd"] : ["gzip"]);
+export const codecs = (): Codec[] => (hasZstd ? ["gzip", "zstd"] : ["gzip"]);
 /** For the checks: blocks compressed, and found again. */
 export const blockStats = () => ({ made, reused });
 
@@ -101,30 +95,34 @@ function shiftOf(length: number): number {
 }
 const joined = (crc: number, b: { crc: number; shift: number; length: number }): number => (b.length ? (times(b.shift, crc) ^ b.crc) >>> 0 : crc);
 
-const COMMA = Buffer.from(",");
-async function compressed(bytes: Buffer, level: number, codec: Codec): Promise<{ z: Uint8Array; crc: number; length: number; shift: number }> {
-  const z = await CODECS[codec].make(bytes, level);
+async function compressed(make: () => Uint8Array<ArrayBuffer>, length: number, level: number, codec: Codec): Promise<{ z: Uint8Array; crc: number; length: number; shift: number }> {
   // The whole's checksum is gzip's alone.
-  return codec === "gzip" ? { z, crc: crc32(bytes), length: bytes.length, shift: shiftOf(bytes.length) } : { z, crc: 0, length: bytes.length, shift: 0 };
+  return { ...(await squeeze(make, codec, level)), length, shift: codec === "gzip" ? shiftOf(length) : 0 };
 }
+/** Text as bytes of its own (what squeeze is given is handed to another thread). */
+const own = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text);
 
-const bytesOf = (recs: Kept[], first: boolean): Buffer => {
-  const parts: Buffer[] = [];
+const lengthOf = (recs: Kept[], first: boolean): number => recs.reduce((n, r) => n + r.bytes.length + 1, first ? -1 : 0);
+/** The records as the table writes them, in a buffer of its own. */
+const bytesOf = (recs: Kept[], first: boolean): Uint8Array<ArrayBuffer> => {
+  const out = new Uint8Array(lengthOf(recs, first));
+  let at = 0;
   for (let i = 0; i < recs.length; i++) {
-    if (i || !first) parts.push(COMMA);
-    parts.push(recs[i].bytes);
+    if (i || !first) out[at++] = 44;
+    out.set(recs[i].bytes, at);
+    at += recs[i].bytes.length;
   }
-  return Buffer.concat(parts);
+  return out;
 };
 let hardening = 0;
 /** One at a time: it runs beside members' own compressions in the same four threads. */
 function found(b: Block, codec: Codec): Block {
-  const { hard, make } = CODECS[codec];
+  const { hard } = CODECS[codec];
   if (++b.uses >= 2 && b.level !== hard && !hardening) {
     hardening++;
     b.level = hard;
-    void make(bytesOf(b.recs, b.first), hard)
-      .then((z) => void (b.z = z))
+    void squeeze(() => bytesOf(b.recs, b.first), codec, hard)
+      .then(({ z }) => void (b.z = z))
       .catch(() => undefined)
       .finally(() => hardening--);
   }
@@ -145,7 +143,7 @@ function blockOf(recs: Kept[], first: boolean, level: number, codec: Codec): Pro
   made++;
   const h = createHash("sha1");
   for (const r of recs) h.update(r.hash);
-  const p = compressed(bytesOf(recs, first), level, codec).then((z): Block => ({ recs, first, hash: h.digest(), level, uses: 0, ...z })) as Promise<Block> & { first?: boolean };
+  const p = compressed(() => bytesOf(recs, first), lengthOf(recs, first), level, codec).then((z): Block => ({ recs, first, hash: h.digest(), level, uses: 0, ...z })) as Promise<Block> & { first?: boolean };
   p.first = first;
   settled.set(p, recs);
   // A few versions of what follows the same record (members' own records in different places): the latest ones.
@@ -167,7 +165,8 @@ export async function packedViewGzip(v: View, codec: Codec = "gzip"): Promise<{ 
   const version = v.version ?? "";
   const tag = createHash("sha1").update(withoutVersion(before, version), "utf8");
   const out = await blocksOf(v.companies, codec, CODECS[codec].fast);
-  const [head, tail] = await Promise.all([compressed(Buffer.from(before, "utf8"), 6, codec), compressed(Buffer.from(after, "utf8"), 6, codec)]);
+  const ends = [own(before).length, own(after).length];
+  const [head, tail] = await Promise.all([compressed(() => own(before), ends[0], 6, codec), compressed(() => own(after), ends[1], 6, codec)]);
   let crc = head.crc;
   let length = head.length;
   const parts: Uint8Array[] = codec === "gzip" ? [HEADER, head.z] : [head.z];

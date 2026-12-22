@@ -31,7 +31,7 @@ const HEAP = opt("--heap", "3072");
 const ADMIN_URL = process.env.RN_TEST_DATABASE_URL ?? "";
 if (!ADMIN_URL) throw new Error("set RN_TEST_DATABASE_URL");
 /** The page is asked for as Chrome asks (lib/viewGzip.ts codecFor). */
-const CHROME = `"Chromium";v="140", "Google Chrome";v="140"`;
+const CHROME = process.env.BENCH_CHROME ?? `"Chromium";v="140", "Google Chrome";v="140"`;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const pct = (xs: number[], p: number) => {
   if (!xs.length) return 0;
