@@ -124,7 +124,7 @@ async function main() {
   const headFn = DT.dayHead.toString();
   const loop = src("app/post/ui3/HomeLoop.tsx");
   check("the heading counts only the companies drawn under it", /<h1 className="dl-h1" data-day-head>\s*\{dayHead\(day\)\}/.test(loop) && /picks\.length/.test(headFn) && !/market|newCount|predicted/.test(headFn));
-  check("the page never says nothing is new while the heading counts something", !/Nothing new this week|No early signals this week/.test(loop + src("lib/dayTypes.ts") + src("app/post/ui3/Home.tsx")) && /if ?\(open\)\s*return[\s\S]*Nothing needs you today/.test(headFn));
+  check("the page never says nothing is new while the heading counts something", !/Nothing new this week|No early signals this week/.test(loop + src("lib/dayTypes.ts") + src("app/post/ui3/Home.tsx")) && /if ?\(open\)\s*return[\s\S]*(NOTHING_TODAY|No company stands out today)/.test(headFn));
   const home = src("app/post/ui3/Home.tsx");
   check("Since your last visit: a strip of real counts, each a link, hidden when all are zero or on a first visit", /aria-label="Since your last visit"/.test(home) && /return rows\.filter\(\(x\) => x\.n > 0\)/.test(home) && /if \(!at\) return \[\]/.test(home) && /x\.at \?\? ""\) > at/.test(home));
 
