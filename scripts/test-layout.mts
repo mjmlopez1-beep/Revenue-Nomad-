@@ -116,7 +116,7 @@ console.log("\n5. One main button per row, and the rest of the audit");
     check(`${f}: Refer it opens from the three-dot menu (no button of its own in the row)`, /<PassButton [^>]*open=\{[^}]+\} onClose=/.test(s) && !/<PassButton [^>]*className=/.test(s));
     check(`${f}: the three-dot menu has Refer it to a fractional`, /label: "Refer it to a fractional"/.test(s) && /<RowMenu/.test(s));
   }
-  for (const f of ["Targets", "Crystal"]) check(`${f}: Draft a note opens from the menu`, /\{sheet === "draft" && <NextStepSheet /.test(read(`app/post/ui3/${f}.tsx`)));
+  for (const f of ["Targets", "Crystal"]) check(`${f}: the first note opens from the menu, to the one way in (NextStepSheet)`, /\{sheet === "draft" && <NextStepSheet /.test(read(`app/post/ui3/${f}.tsx`)));
   check("Crystal Ball: Watch moved into the menu", /label: following \? "Watching" : "Watch"/.test(read("app/post/ui3/Crystal.tsx")) && !/aria-label=\{following \? `Watching/.test(read("app/post/ui3/Crystal.tsx")));
   const D = await import("../app/post/ui3/data.ts");
   check("Watch on: a short confirmation", D.watchWords("Following Acme.", true) === "Watching Acme. You hear when it moves.");

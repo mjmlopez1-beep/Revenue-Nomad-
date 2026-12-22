@@ -256,9 +256,9 @@ function NowStep({ v, st: st0, plan, i, run }: { v: WayInView; st: RouteStepView
       if (!r.ok) return;
     } else {
       // Open in Gmail: To, the subject and the note, only with their address on file; without it the note is copied (never a bare Gmail).
-      const link = gmailLink(n.email, n.subject, body);
       // Opened or copied is not sent: the step is done when the member says it went.
       const yes = () => void run.answer(then);
+      const link = gmailLink(n.email, n.subject, body);
       if (link) window.open(link, "_blank", "noopener"), askSent(toast, yes);
       else if (await copyText(body)) askSent(toast, yes, `${noEmailWords(n.to.split(" ")[0])} The note is copied.`);
       else toast("That didn't copy. Select the note and copy it yourself.", true);
