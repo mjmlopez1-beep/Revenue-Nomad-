@@ -57,6 +57,8 @@ madeUp(own, path.join(own, "seed.json"), 2000);
 }
 const srv = await startMadeUp(PORT, 2000, { RN_DATA_DIR: own, RN_INTEL_SEED: path.join(own, "seed.json"), ...flags, RN_SOON: "", RN_UI2: "on", RN_UI3: "on", RN_PLATFORM: "1", RN_RN_ONE: "1", REVENUE_NOMAD_API_KEY: "0123456789abcdef".repeat(4), RN_PLATFORM_BASE: `http://127.0.0.1:${PORT + 1}`, RESEND_API_KEY: "re_made_up", RN_EMAIL_FROM: "post@example.com", RN_EMAIL_API_URL: `http://127.0.0.1:${PORT + 1}/emails`, RN_PUBLIC_URL: `http://127.0.0.1:${PORT}`, STRIPE_SECRET_KEY: "", SLACK_CLIENT_ID: "1234.5678", SLACK_CLIENT_SECRET: "made-up-not-a-secret" });
 console.log("server up", srv.base);
+// A step that throws never leaves the server running: the next walk would be served by an old build.
+for (const ev of ["uncaughtException", "unhandledRejection"] as const) process.on(ev, (e) => (console.log("Error:", String(e).slice(0, 600)), void srv.stop().finally(() => process.exit(1))));
 const browser = await findPlaywright()!.chromium.launch();
 let n = 0;
 async function join(kind: string, name: string): Promise<string> {

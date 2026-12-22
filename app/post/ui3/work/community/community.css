@@ -59,7 +59,7 @@
 
 /* Every card the same five parts, lined up across a row (subgrid), one button and the menu at the foot. */
 .ui3 .w3 .cm-cards { grid-auto-rows: auto; }
-.ui3 .w3 .cm-card { display: grid; grid-template-rows: subgrid; grid-row: span 5; row-gap: 12px; align-content: start; }
+.ui3 .w3 .cm-card { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; grid-row: span 5; row-gap: 12px; align-content: start; }
 .ui3 .w3 .cm-card-h small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui3 .w3 .cm-card-h b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui3 .w3 .cm3-avail { display: block; min-height: 1.4em; }
