@@ -840,13 +840,13 @@ export function Anchored({
   closeRef.current = onClose;
   const kind = role ?? (className.split(" ").includes("tp-menu") ? "menu" : "dialog");
   const [pos, setPos] = useState<{ top: number; left: number; maxHeight: number; width: number } | null>(null);
+  // A popover beside its button: Back stays the page's, as it always was (back: false).
   useLayer(ref, {
     onEscape: () => closeRef.current(),
     tab: kind === "menu" ? "close" : "trap",
     first: kind === "menu" ? (root) => root.querySelector<HTMLElement>('[role^="menuitem"]:not([disabled])') : undefined,
-    restore,
-    // A popover beside its button: Back stays the page's, as it always was.
     back: false,
+    restore,
   });
   // The control that opened it says so (a button only; a cell's wrapper is not a control).
   useEffect(() => {
