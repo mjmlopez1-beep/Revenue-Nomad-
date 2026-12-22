@@ -65,6 +65,8 @@ export type WayKind =
   | "know"
   /** Someone in between who can introduce them. */
   | "intro"
+  /** Nobody who decides is on file, but someone named held a seat there: they can say who does. */
+  | "held"
   /** Who decides is on file, with nobody in between: a first note. */
   | "write"
   /** Nobody who decides is on file. */

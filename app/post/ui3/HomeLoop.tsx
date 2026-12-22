@@ -13,7 +13,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { FOLLOW_SHOWN, LOGOS_SHOWN, NO_WARM, TARGETS_SHOWN, dayHead, followHead, hasPipeline, landsNext, landsWords, marketButton, marketHead, pipelineHead, stageMoney, targetsHead, unvalued, unvaluedLine, wonWords, type DayCo, type DayFollow, type DayPick, type DayTarget, type HomeDay } from "@/lib/dayTypes";
 import { STAGE_WORDS, type PipelineView } from "@/lib/pipeline";
-import { MORE_MOVES_LINE } from "@/lib/moves";
+import { MORE_MOVES_LINE, buildMove } from "@/lib/moves";
 import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
 import { followUpHref } from "@/lib/caseShare/types";
 import type { CoInfo } from "../model";
@@ -344,7 +344,7 @@ function TargetCard({ t }: { t: DayTarget }) {
           <button type="button" className="m-btn m-btn-secondary" onClick={see}>
             Open the company
           </button>
-        ) : w.route ? (
+        ) : w.route || w.kind === "held" ? (
           <button type="button" className="m-btn m-btn-primary" data-target-go onClick={go}>
             {w.button}
           </button>
@@ -364,8 +364,21 @@ function TargetCard({ t }: { t: DayTarget }) {
         )}
       </div>
       {ask && w?.route ? <WaySheet co={t.co} route={w.route} onClose={() => setAsk(false)} /> : null}
+      {ask && w?.kind === "held" ? <HeldSheet co={t.co} onClose={() => setAsk(false)} /> : null}
     </li>
   );
+}
+
+/** The note to a fractional who held a seat there: the one the company's page drafts, with every way to reach them. */
+function HeldSheet({ co, onClose }: { co: DayCo; onClose: () => void }) {
+  const c = useApp();
+  const i = c.byId.get(co.id) ?? null;
+  const draft = useMemo(() => {
+    const row = { id: co.id, kinds: [], lines: [] };
+    return i && !i.c.hidden ? { m: buildMove(i.c, row, undefined, c.me), row } : null;
+  }, [i, co.id, c.me]);
+  const to = draft?.m.way.kind === "holder" && draft.m.way.name ? { name: draft.m.way.name, role: draft.m.way.role } : null;
+  return draft && to ? <DraftSheet draft={draft} to={to} hideWarmth onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} /> : null;
 }
 
 /**

@@ -16,10 +16,10 @@
  * works it out once; any save makes a new state, and the next read is worked out again. Server side only.
  */
 import { movesFor, ledBy, type MovesAnswer } from "./movesView";
-import { buildMove, linkedInPeopleSearch, moveFacts, type Move } from "./moves";
+import { buildMove, linkedInPeopleSearch, moveFacts, wayIn, type Move } from "./moves";
 import { radarView } from "./radar";
 import { sigAgeDays, sigRuleAge, type RadarRow, type RadarSigView } from "./radar/types";
-import { loadSeed, loadState, memberByToken } from "./table";
+import { loadSeed, loadState, memberByToken, viewPatch } from "./table";
 import type { CompanyRec, Me } from "./tableTypes";
 import { pipelineViewFor } from "./pipelineActions";
 import { FOLLOW_UP_BUSINESS_DAYS, LINE, dayOf, isOpen, monthlyValue, shortDay, wonActive, type PipelineEntry, type PipelineRec, type PipelineView, type Stage } from "./pipeline";
@@ -78,12 +78,14 @@ async function build(token: string, tz: string, nowMs: number): Promise<HomeDay 
     const id = companyInternalOf(seed, s, pub);
     return id ? wayInOf(seed, s, m, id, nowMs) : null;
   };
+  const targets = targetsOf(pipe, mv.me.function ?? null, tz, today, wayAt);
+  await withHolders(targets, token);
   return {
     day: today,
     ready: mv.radar.ready,
     picks: picksOf(mv, pipe, nowMs),
     more: mv.wire.more ?? 0,
-    targets: targetsOf(pipe, mv.me.function ?? null, tz, today, wayAt),
+    targets,
     follow: followOf(pipe, raw, today, nowMs, { off: new Set(Object.keys(log?.off ?? {})), cases: soonFor("evidence", m.email) ? [] : caseReads(s, m.id, nowMs), tz }),
     pipeline: stagesOf(pipe),
     market: { week: listed ? listed.total ?? listed.rows.length : 0, listed: listed ? listed.rows.length : 0 },
@@ -233,6 +235,31 @@ function targetsOf(pipe: PipelineView, fn: string | null, tz: string, today: str
       const day = localDay(Date.parse(at(r)), tz);
       return { co: coOf(r), entry: r.id, day, added: addedWords(day, today), way: k < WAYS_MAX ? bestWay(r.name, r.name ? wayAt(r.company) : null, fn) : null };
     });
+}
+
+/** A fractional who held a seat there, named on its record, when nobody else is a way in: the one the company's page asks. */
+export const heldWay = (name: string, fn: string | null): DayWay => ({
+  kind: "held",
+  nodes: [
+    { label: "You", sub: null, role: "you" },
+    { label: name, sub: fn && fn !== "Other" ? `Held their ${fn} seat` : "Held a seat there", role: "via" },
+    { label: "Who decides", sub: null, role: "decides" },
+  ],
+  head: `${name} held a seat there.`,
+  button: `Ask ${first(name)}`,
+  route: null,
+});
+async function withHolders(targets: DayTarget[], token: string): Promise<void> {
+  const none = targets.filter((t) => t.way?.kind === "find");
+  if (!none.length) return;
+  const patch = await viewPatch(token, none.map((t) => t.co.id));
+  if (!patch) return;
+  const byId = new Map((patch.companies ?? []).map((c) => [c.id, c] as const));
+  for (const t of none) {
+    const rec = byId.get(t.co.id);
+    const w = rec && !rec.hidden ? wayIn(rec, { id: rec.id, kinds: [], lines: [] }, undefined, patch.me) : null;
+    if (w?.kind === "holder" && w.name) t.way = heldWay(w.name, w.fn);
+  }
 }
 
 /* ---------- 3. what needs them ---------- */

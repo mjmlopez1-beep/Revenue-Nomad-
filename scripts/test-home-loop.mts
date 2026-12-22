@@ -178,6 +178,8 @@ async function inProcess() {
   check("each way in is the best there is: a fractional there, who decides and is known, who decides, then finding them", same(l0.targets.map((t) => t.way?.kind), ["intro", "know", "write", "find"]) && l0.targets[1].way?.head === "You know the CRO directly.", l0.targets.map((t) => [t.way?.kind, t.way?.head, t.way?.button]));
   check("every way's button names the action in two to four words", l0.targets.every((t) => ((n) => n >= 2 && n <= 4)(t.way!.button.split(" ").length)));
   check("a company with nobody on file: an honest find, never a made-up person", ((w) => w.kind === "find" && !!w.href && w.nodes.length === 2)(bestWay("Ashgrove Works", { routes: [], locked: false }, "Sales")));
+  const held = (await import("../lib/dayList")).heldWay("Mel Vancemade", "Finance");
+  check("nobody who decides on file, but someone named held a seat there: ask them, said as it is", held.button === "Ask Mel" && held.head === "Mel Vancemade held a seat there." && held.nodes.map((x) => x.sub).join("|") === "|Held their Finance seat|", held);
   check("a locked company's ways in open with it, and it is not named", ((w) => w.kind === "locked" && !w.nodes.length && !w.href)(bestWay(null, { routes: [], locked: true }, "Sales")));
 
   console.log("\nMoney is only what the member typed");
@@ -366,9 +368,20 @@ async function inBrowser() {
         const small = [...document.querySelectorAll<HTMLElement>(".dl button, .dl a")].filter((b) => b.getClientRects().length && !b.closest(".dl-logos") && b.getBoundingClientRect().height < 43.5).map((b) => `${b.innerText.slice(0, 24)} ${Math.round(b.getBoundingClientRect().height)}`);
         const cards = [...document.querySelectorAll("[data-target]")].map((x) => Math.round(x.getBoundingClientRect().top));
         const cut = [...document.querySelectorAll<HTMLElement>(".dl .m-btn, .dl h2, .dl h3, .dl .dl-in")].filter((b) => b.getClientRects().length && b.scrollWidth > b.clientWidth + 1).map((b) => b.innerText.slice(0, 30));
-        return { sw: de.scrollWidth, cw: de.clientWidth, y: tops.map((t) => Math.round(t.top)), x: tops.map((t) => Math.round(t.left)), small, cards, cut };
+        // A word split over two lines in a way in ("Whitm / ade").
+        const split = [...document.querySelectorAll<HTMLElement>(".dl-chain b, .dl-chain small")].flatMap((b) => {
+          const t = b.firstChild as Text;
+          return [...(t?.data ?? "").matchAll(/\S+/g)].filter((m) => {
+            const r = document.createRange();
+            r.setStart(t, m.index!);
+            r.setEnd(t, m.index! + m[0].length);
+            return new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size > 1;
+          }).map((m) => m[0]);
+        });
+        return { split, sw: de.scrollWidth, cw: de.clientWidth, y: tops.map((t) => Math.round(t.top)), x: tops.map((t) => Math.round(t.left)), small, cards, cut };
       });
       check(`${w}: no sideways scroll, nothing cut off`, g.sw <= g.cw && !g.cut.length, g);
+      check(`${w}: no word in a way in is split over two lines`, !g.split.length, g.split);
       if (w < 1100) check(`${w}: one column, 1 to 5 in order`, g.y.every((y: number, k: number) => !k || y > g.y[k - 1]), g.y);
       else {
         check(`${w}: picks and targets wide, follow up and signals beside them, the pipeline under both`, g.x[0] < g.x[2] && g.x[2] === g.x[4] && Math.abs(g.y[0] - g.y[2]) < 12 && g.y[4] > g.y[2] && g.y[3] > Math.max(g.y[1], g.y[4]), g);
