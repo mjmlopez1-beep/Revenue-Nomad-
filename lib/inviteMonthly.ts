@@ -26,9 +26,9 @@
  *
  * Logs carry counts only.
  */
-import { createHash, createHmac, timingSafeEqual } from "crypto";
+import { createHmac, timingSafeEqual } from "crypto";
 import { ActionError, isAdmin, loadSeed, loadState, memberByToken, normName, tableInternals as T, type Member, type Seed, type State } from "./table";
-import { candIds, candidatesOf, gateOf, lastInvited, mailKey, sendCapped, type HeldCandidate } from "./grow";
+import { candIds, candidatesOf, gateOf, lastInvited, mailKey, type HeldCandidate } from "./grow";
 import { REINVITE_DAYS, growOf } from "./growCore";
 import { domainSignal, titleSignals } from "./fractionalSignals";
 import { emailEnabled, sendEmail } from "./email";
@@ -38,7 +38,7 @@ import { logAlert } from "./inbox";
 import { publicBase } from "./links";
 import { contactsConnected, networkOn, type MemberNetwork } from "./google/types";
 import { PERSON_NAME_RE } from "./tableFields";
-import { claimsOn, once, unclaim } from "./db/claims";
+import { sendOnce } from "./cadence/send";
 import { MONTHLY_KEEP, MONTHLY_PEOPLE, MONTHLY_SHOWS, buyersIn, monthOf, monthlyDue, monthlyOn, monthlyPick, monthsOf, roleOf, roleWords, unnamedWords, type Role, type Tier } from "./inviteMonthlyCore";
 
 const DAY = 86_400_000;
@@ -79,7 +79,7 @@ const netOf = (s: State, id: string) => (s as { network?: Record<string, MemberN
 /** The member's own address, proven: on file from the start, or the link that finished joining went to it. */
 const provenAddress = (seed: Seed, s: State, id: string) => seed.members.some((m) => m.id === id) || !!s.members.find((m) => m.id === id)?.proven;
 /** May this email name the member's own saved Google contacts, now? */
-const mayNameGoogle = (seed: Seed, s: State, id: string) => contactsConnected(netOf(s, id)) && provenAddress(seed, s, id);
+export const mayNameGoogle = (seed: Seed, s: State, id: string) => contactsConnected(netOf(s, id)) && provenAddress(seed, s, id);
 
 /** A company from the member's own row, as it may be printed: a plain name, never an address, a site or LinkedIn. */
 const plainCompany = (v: string) => (v.length >= 2 && v.length <= 40 && !/[@/<>]|linked ?in|https?|www\.|\d{4,}/i.test(v) ? v : null);
@@ -186,7 +186,6 @@ export function mailFor(seed: Seed, s: State, me: Member, plan: MonthlyPlan, bas
 
 /* ---------- the run ---------- */
 
-const keyOf = (id: string, month: string) => `${createHash("sha256").update(id).digest("hex").slice(0, 24)}:${month}`;
 const sourced = (s: State): string[] => [...new Set([...Object.keys(networkOn() ? ((s as { network?: object }).network ?? {}) : {}), ...Object.keys((s as { paths?: object }).paths ?? {})])];
 /** The page goes on being served between two members. */
 const breathe = () => new Promise<void>((r) => setImmediate(r));
@@ -219,7 +218,8 @@ export async function monthlyInvites(base: string, nowMs = Date.now()): Promise<
 
 const today = (nowMs: number) => new Date(nowMs).toISOString().slice(0, 10);
 
-async function sendOne(id: string, month: string, base: string, nowMs: number): Promise<boolean> {
+/** One member's email of one month. lib/cadence/run.ts calls it too, in the member's own time zone. */
+export async function sendOne(id: string, month: string, base: string, nowMs: number): Promise<boolean> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = T.memberIndex(seed, s).byId.get(id);
   const free = (d: Pick<State, "grow">) => {
@@ -231,44 +231,33 @@ async function sendOne(id: string, month: string, base: string, nowMs: number): 
   const plan = await planFor(seed, s, me, nowMs);
   if (!plan.list.length) return false;
   const { mail, stopUrl } = mailFor(seed, s, me, plan, base, nowMs, true);
-  const key = keyOf(id, month);
-  if (claimsOn("leases")) {
-    const mine = await once("leases", "toinvite", key, 45 * DAY);
-    if (mine !== "down" && !mine.first) return false;
-  }
-  const at = new Date(nowMs).toISOString();
-  const named = plan.list.some((p) => p.google);
-  const marked = await T.mutate(
-    (d, seedD) => {
-      if (!free(d) || (named && !mayNameGoogle(seedD, d, id))) return false;
+  return sendOnce({
+    id,
+    kind: "toinvite",
+    what: "toinvite",
+    slot: month,
+    mail,
+    stopUrl,
+    nowMs,
+    free,
+    mark: (d, at) => {
       const all = (growOf(d).monthly ??= {});
       all[id] = [...(all[id] ?? []).filter((x) => x.m !== month), { m: month, at, s: "going" as const, p: plan.list.map((p) => p.id) }].slice(-MONTHLY_KEEP);
-      return true;
     },
-    { durable: true },
-  );
-  if (!marked) {
-    // Google was disconnected since the email was made: the next look makes one without those names.
-    if (named && claimsOn("leases") && !mayNameGoogle(await loadSeed(), await loadState(), id)) await unclaim("leases", "toinvite", key);
-    return false;
-  }
-  let silent = false;
-  // Asked once more right before it goes: a member who just disconnected Google gets no name from it.
-  const how = named && !mayNameGoogle(await loadSeed(), await loadState(), id) ? ("gone" as const) : await sendCapped(id, "toinvite", mail, { unsubscribeUrl: stopUrl, onceKey: `toinvite:${key}`, tell: (r) => (silent = r.outcome === "error") }, nowMs);
-  // The mailer never answered: it may have gone, so the month stays marked and it never goes again.
-  if (how === "failed" && silent) return false;
-  if (how !== "sent" && claimsOn("leases")) await unclaim("leases", "toinvite", key);
-  await T.mutate((d) => {
-    const all = growOf(d).monthly?.[id];
-    const x = all?.find((y) => y.m === month && y.at === at);
-    if (!all || !x) return;
-    if (how === "sent") {
-      x.s = "sent";
-      logAlert(d, id, [{ at, alert: "toinvite", kind: "invite", channel: "email", count: 1 }], nowMs);
-    } else if (how === "failed") Object.assign(x, { s: "again", p: [] });
-    else all.splice(all.indexOf(x), 1);
+    settle: (d, at, how) => {
+      const all = d.grow?.monthly?.[id];
+      const x = all?.find((y) => y.m === month && y.at === at);
+      if (!all || !x) return;
+      if (how === "gone") all.splice(all.indexOf(x), 1);
+      else if (how === "again") Object.assign(x, { s: "again", p: [] });
+      else {
+        x.s = "sent";
+        logAlert(d, id, [{ at, alert: "toinvite", kind: "invite", channel: "email", count: 1 }], nowMs);
+      }
+    },
+    // Someone from their Google contacts is named: only while Google is connected, asked as it is kept and right before it goes.
+    ...(plan.list.some((p) => p.google) ? { still: (sd: Seed, d: State) => mayNameGoogle(sd, d, id) } : {}),
   });
-  return how === "sent";
 }
 
 /* ---------- "Stop this email" ---------- */

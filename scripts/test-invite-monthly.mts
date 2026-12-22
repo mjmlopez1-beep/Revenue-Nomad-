@@ -345,7 +345,7 @@ async function main() {
       await I.monthlyInvites(BASE, WED + 2 * DAY);
       const last = to("goo").at(-1)!;
       check("the next look describes them instead", mails.length === n + 1 && last.text.includes("fractional CFOs in your contacts") && !/Aldo|Zephyr/.test(last.raw), mails.length - n);
-      check("asked twice: when it is kept, and right before it goes", /\(named && !mayNameGoogle\(seedD, d, id\)\)/.test(read("lib/inviteMonthly.ts")) && /named && !mayNameGoogle\(await loadSeed\(\), await loadState\(\), id\) \? \("gone" as const\) : await sendCapped/.test(read("lib/inviteMonthly.ts")));
+      check("asked twice: when it is kept, and right before it goes", /still: \(sd: Seed, d: State\) => mayNameGoogle\(sd, d, id\)/.test(read("lib/inviteMonthly.ts")) && /if \(o\.still && !o\.still\(seed, d\)\) return "no"/.test(read("lib/cadence/send.ts")) && /const ok = !o\.still \|\| o\.still\(await loadSeed\(\), await loadState\(\)\)/.test(read("lib/cadence/send.ts")));
       await mutate((s) => void (s.members.push({ id: "mem_raw", name: "Rory Rawmail", email: "rory@merlin-people.co", token: "tok-raw", at }), (s.network.mem_raw = google({ ...state0.network.mem_goo.con.loose[1] }))));
       check("never to an address nobody proved: described there", (await planOf("mem_raw")).list.every((x) => x.name === null) && (await planOf("mem_raw")).n === 1);
       await mutate((s) => void ((s.members = s.members.filter((m: Any) => m.id !== "mem_raw")), delete s.network.mem_raw));
@@ -395,7 +395,7 @@ async function main() {
     check("no answer from the mailer: it may have gone, so it never goes again", mails.length === n1 + 1 && (await I.monthlyInvites(BASE, WED + DAY)) === 0 && mails.length === n1 + 1);
     await fresh("one");
     await I.monthlyInvites(BASE, WED + DAY);
-    check("the month is kept before the email goes, and on the disk", /\{ durable: true \}/.test(read("lib/inviteMonthly.ts")) && JSON.stringify(JSON.parse(readFileSync(path.join(DIR, "intel.json"), "utf8")).grow.monthly.mem_ivy[0].p) === JSON.stringify((await grow()).monthly.mem_ivy[0].p));
+    check("the month is kept before the email goes, and on the disk", /\{ durable: true \}/.test(read("lib/cadence/send.ts")) && JSON.stringify(JSON.parse(readFileSync(path.join(DIR, "intel.json"), "utf8")).grow.monthly.mem_ivy[0].p) === JSON.stringify((await grow()).monthly.mem_ivy[0].p));
     check("what is kept of who it showed is no name and no address", !/@|Silvano|Marco/.test(JSON.stringify((await grow()).monthly)));
   }
 
@@ -403,7 +403,7 @@ async function main() {
   console.log("\n7. The cap");
   {
     const cap = (await import("../lib/growCore.ts")).CAP_KINDS as readonly string[];
-    check("it counts toward the 3 in 7 days, through the one gate", cap.includes("toinvite") && (await grow()).cap.mem_ivy.length === 1 && /sendCapped\(id, "toinvite"/.test(read("lib/inviteMonthly.ts")));
+    check("it counts toward the 3 in 7 days, through the one gate", cap.includes("toinvite") && (await grow()).cap.mem_ivy.length === 1 && /sendCapped\(o\.id, o\.kind/.test(read("lib/cadence/send.ts")) && /return sendOnce\(/.test(read("lib/inviteMonthly.ts")));
     check("full on the Wednesday and the Thursday: nothing, and nothing kept", !to("cap").length && !(await grow()).monthly.mem_cap);
     await mutate((s) => void (s.grow.cap.mem_cap = [new Date(WED + 2 * DAY - 7 * DAY - 1000).toISOString(), new Date(WED - DAY).toISOString(), new Date(WED - DAY).toISOString()]));
     check("a place opens on the Friday: it goes then", (await I.monthlyInvites(BASE, WED + DAY)) === 0 && (await I.monthlyInvites(BASE, WED + 2 * DAY)) === 1 && to("cap").length === 1);
