@@ -342,8 +342,8 @@
 .pd-ov-card { padding: 24px; gap: 12px; }
 .pd-ov-card > .pd-acts { margin-top: auto; padding-top: 8px; }
 .pd-ov-card .pd-h2 { font-size: 20px; }
-.pd-ov-co { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.pd-ov-coname { flex: 1; min-width: 0; font-size: 16px; line-height: 22px; overflow-wrap: anywhere; } /* A company keeps its whole name: it wraps, never "Fintech company o..." */
+.pd-ov-co { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0; }
+.pd-ov-coname { flex: 1 1 min-content; min-width: 0; font-size: 16px; line-height: 22px; overflow-wrap: break-word; } /* A company keeps its whole name: it wraps, never "Fintech company o..." */
 .pd-ov-mates { display: inline-flex; flex: none; }
 .pd-ov-mates .av { box-shadow: 0 0 0 2px #fff; border-radius: 50%; }
 .pd-ov-mates .av + .av { margin-left: -8px; }
@@ -360,3 +360,4 @@
 .pd-setrow:hover { background: #f5f7f6; }
 .pd-setrow.warn b { color: #7a2a12; }
 .pd-rename { gap: 12px; }
+@media (max-width: 600px) { .pd-person > .pd-grow { flex: 1 1 100%; } }

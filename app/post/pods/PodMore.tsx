@@ -363,7 +363,6 @@ export function Reach({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) 
               <Logo t={c} />
               <h3 className="pd-h2">{c.name}</h3>
             </div>
-            {c.count ? <p className="pd-line">{c.people.length ? `Pod-mates who share a count know ${count(c.count, "person", "people")} here` : `Your pod knows ${count(c.count, "person", "people")} here`}</p> : null}
             <ul className="pd-list">
               {c.people.map((p, i) => {
                 const k = `${c.id}:${i}`;
@@ -396,6 +395,7 @@ export function Reach({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) 
                 );
               })}
             </ul>
+            {c.count ? <p className={c.people.length ? "pd-muted" : "pd-line"}>{c.people.length ? `Pod-mates who share a count know ${count(c.count, "person", "people")} here` : `Your pod knows ${count(c.count, "person", "people")} here`}</p> : null}
           </section>
         ))}
       </div>

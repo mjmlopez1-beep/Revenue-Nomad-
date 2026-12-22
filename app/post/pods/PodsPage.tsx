@@ -388,7 +388,7 @@ function Join({ id, link, go, run }: { id: string; link: string; go: Go; run: Ru
       <section className="pd-card">
         <Tag tone="gold">Who you know</Tag>
         <h2 className="pd-h2">{say.ask}</h2>
-        <p className="pd-line">{say.line}</p>
+        <p className="pd-line pd-need-line">{say.line}</p>
         <div className="pd-sample" aria-label="What a pod-mate sees">
           <span className="pd-sample-k">What a pod-mate sees</span>
           <span className="pd-sample-v"><b>{say.sampleLead}</b> {say.sampleRest}</span>
