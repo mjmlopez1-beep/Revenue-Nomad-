@@ -207,7 +207,7 @@ async function byEmail() {
     const prof = (await t.loadState()).profiles?.mem_ana as Record<string, unknown> | undefined;
     check("and the email was off before, so it is on now", prof?.radarEmail !== "off", prof?.radarEmail);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 }
 
