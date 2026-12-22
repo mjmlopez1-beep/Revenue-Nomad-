@@ -238,6 +238,11 @@ To use it, put the file somewhere you can fetch from (for example upload it to t
   shows `refusing` with the counts, then `POST` to it `{ "op": "confirm", "rows": <the count it names> }` as a signed-in admin.
   What Postgres held is kept aside for 30 days.
 
+- **With `RN_DB_CLAIMS` naming `money`** (or `all`), Postgres still knows of payments the older file does not hold, and Stripe's
+  events for them are answered "send it again" until an admin decides. With one web process running and the older copy being
+  the one you want: `GET /api/admin/db-mirror` shows `claims.missing` (events and credits), then `POST` to it
+  `{ "op": "forget-money", "keys": <the two added up> }`. Stripe's next delivery gives the credits again. Do it within the
+  3 days Stripe keeps trying, or resend the events from its dashboard.
 - Today's off-site object is left as it was; uploads start again tomorrow under tomorrow's name.
 - Members who signed up after the backup are gone and must join again. Payments made after it
   are still at Stripe: Stripe resends webhooks for up to 3 days, and the plan comes back on the
