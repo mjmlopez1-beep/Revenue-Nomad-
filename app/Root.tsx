@@ -927,6 +927,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
    * first view with them, which the table opens on), so the app opens at once. Anything else
    * onboarding sent on its own comes with one download in the background (skipped when one just landed).
    */
+  const resumed = useRef(false);
   const onboarded = useCallback(() => {
     setObHold(false);
     setResumeSetup(false);
@@ -945,7 +946,8 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
     // An invite or a lead brought them (Me.arrive): the first screen is what the email promised, unless set-up or the link chose a place.
     // A load of its own: each page reads its address once, as the app opens.
     const to = viewRef.current?.me?.arrive;
-    if (to && !PLACE_KEYS.some((k) => new URLSearchParams(window.location.search).has(k))) {
+    // Set-up picked up again later has shown them already.
+    if (to && !resumed.current && !PLACE_KEYS.some((k) => new URLSearchParams(window.location.search).has(k))) {
       // The view stays as it is until the page goes.
       window.location.assign(to.href);
       return;
@@ -988,7 +990,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
       if (u.searchParams.get("setup") !== "1") return;
       u.searchParams.delete("setup");
       window.history.replaceState(window.history.state, "", u.pathname + (u.search ? u.search : "") + u.hash);
-      if (view.me.setupLater) setResumeSetup(true);
+      if (view.me.setupLater) (resumed.current = true), setResumeSetup(true);
     } catch {}
   }, [view]);
   const onSkip = useCallback(() => {

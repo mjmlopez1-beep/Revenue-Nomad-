@@ -61,7 +61,7 @@ function settled(r: ClaimAnswer, fresh: ClaimPage | null): Done {
   const messages = /conversation is open in Messages/.test(r.message ?? "");
   const text = after(after(r.message ?? "", "It's yours."), "This seat is yours already.") || "It's on Your seats, where you can fill in what's missing. Each answer earns a credit.";
   const p = fresh?.status === "yours" && !messages ? fresh.promise : undefined;
-  if (p) return { title: "Your seat is claimed", text: p.k === "control" ? text : `${p.head}.`, go: { href: p.go, label: p.button } };
+  if (p) return { title: "Your seat is claimed", text: p.k === "control" ? text : p.line, go: { href: p.go, label: p.button } };
   return { title: "It's yours", text, seats: fresh?.status === "yours" && !messages, messages };
 }
 
@@ -185,9 +185,13 @@ function Activate({
     );
   return (
     <>
-      {line && !invite && !info.promise && <p className="cl-from">{line}</p>}
-      <h1 className="cl-h">{invite?.head ?? info.promise?.head ?? "Activate your fractional profile"}</h1>
-      {info.promise && !invite && <p className="cl-p">{info.promise.line}</p>}
+      {line && !invite && <p className="cl-from">{line}</p>}
+      <h1 className="cl-h">{invite?.head ?? "Activate your fractional profile"}</h1>
+      {info.promise && !invite && (
+        <p className="cl-p" data-fact={info.promise.k}>
+          <strong>{info.promise.line}</strong>
+        </p>
+      )}
       {p.inviter && (
         <div className="cl-inviter">
           <div className="cl-inviter-top">
@@ -546,7 +550,7 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
       <>
         <h1 className="cl-h">This is your seat</h1>
         <p className="cl-seat">{seatLine(info.seat)}</p>
-        <p className="cl-p">{info.promise && info.promise.k !== "control" ? `${info.promise.head}.` : "It's on Your seats, where you can fill in what's missing. Each answer earns a credit."}</p>
+        <p className="cl-p">{info.promise && info.promise.k !== "control" ? info.promise.line : "It's on Your seats, where you can fill in what's missing. Each answer earns a credit."}</p>
         <a className="btn btn-pine btn-lg cl-wide" href={info.promise?.go ?? "/?p=seats"}>
           {info.promise?.button ?? "Open Your seats"}
         </a>
@@ -587,15 +591,19 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
     const signedIn = !!info.me;
     // On file under a member who has never signed in: if it's theirs, signing in is all it takes.
     const holder = info.status === "signin";
-    // An invite or claim email brought them: its own headline leads, and the question comes with the seat (RN_LANDING).
-    const kept = invite ? { head: invite.head, line: null } : info.promise ? { head: info.promise.head, line: info.promise.line } : null;
+    // An invite or claim email brought them (RN_LANDING): what it said, and less of everything else.
+    const kept = !!invite || !!info.promise;
     body = (
       <>
         {invite && <From who={invite} />}
-        <h1 className="cl-h">{kept?.head ?? "Is this your seat?"}</h1>
-        {kept?.line && <p className="cl-p">{kept.line}</p>}
-        {kept && <h2 className="cl-h2">Is this your seat?</h2>}
+        <h1 className="cl-h">{invite?.head ?? "Is this your seat?"}</h1>
+        {invite && <h2 className="cl-h2">Is this your seat?</h2>}
         <p className="cl-seat">{seatLine(info.seat)}</p>
+        {info.promise && !invite && (
+          <p className="cl-p" data-fact={info.promise.k}>
+            <strong>{info.promise.line}</strong>
+          </p>
+        )}
         {/* Where Merlin found it, and who sent the link when it carries an invite. */}
         <p className="cl-from" data-found={info.seat.found}>
           {foundLine(info.seat.found, invite ? null : info.inviter)}

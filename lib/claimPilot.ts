@@ -118,7 +118,7 @@ export const roomToday = (s: State, nowMs: number) => Math.max(0, CLAIM_DAILY_MA
  *  3. looked: members who opened the company's page in the last 30 days (State.lockedViews, and companies opened);
  *  4. control: the seat is there, make sure it's right.
  */
-function claimCounts(seed: Seed, s: State, g: G, idx: ReturnType<typeof T.memberIndex>, nowMs: number): (seat: { fn: string | null; companyId: string }) => { said: string | null; demand: number; peers: number; looked: number } {
+function claimCounts(seed: Seed, s: State, g: G, idx: ReturnType<typeof T.memberIndex>, nowMs: number): (seat: { fn: string | null; companyId: string; holder?: string }) => { said: string | null; demand: number; peers: number; looked: number } {
   const tracks = T.tracksOf(seed, s);
   const hiring = new Map<string, Set<string>>();
   const held = new Map<string, Set<string>>();
@@ -144,10 +144,11 @@ function claimCounts(seed: Seed, s: State, g: G, idx: ReturnType<typeof T.member
   const counts = (id: string) => !isTest(seed, s, id) && !s.closures?.[id] && !isAdminId(idx, id);
   for (const v of s.lockedViews ?? []) if (v.day >= from.slice(0, 10) && counts(v.memberId)) add(looked, v.companyId, v.memberId);
   for (const l of s.ledger) if (l.reason === "unlock" && l.at >= from && l.ref.endsWith(".identity") && counts(l.memberId)) add(looked, l.ref.slice(0, -".identity".length), l.memberId);
-  return ({ fn, companyId }) => {
+  // `holder`: the member who holds the seat now, never one of the others who held seats there.
+  return ({ fn, companyId, holder }) => {
     const said = fnWords(fn);
     const cos = said && fn ? hiring.get(fn) : undefined;
-    return { said: said || null, demand: cos ? cos.size - (cos.has(companyId) ? 1 : 0) : 0, peers: held.get(companyId)?.size ?? 0, looked: looked.get(companyId)?.size ?? 0 };
+    return { said: said || null, demand: cos ? cos.size - (cos.has(companyId) ? 1 : 0) : 0, peers: (held.get(companyId)?.size ?? 0) - (holder && held.get(companyId)?.has(holder) ? 1 : 0), looked: looked.get(companyId)?.size ?? 0 };
   };
 }
 /** The first of the counts that reaches its minimum. */
@@ -579,7 +580,7 @@ export async function claimPromise(token: unknown, cm: unknown, company: string 
   // One count of the record for a burst of visits: the same state, a minute at most.
   if (counted?.s !== s || nowMs - counted.at > 60_000 || nowMs < counted.at) counted = { s, at: nowMs, of: claimCounts(seed, s, g, T.memberIndex(seed, s), nowMs) };
   const fn = T.fnOf(e, s);
-  const n = counted.of({ fn, companyId: e.companyId });
+  const n = counted.of({ fn, companyId: e.companyId, holder: T.seatHolder(s, T.memberIndex(seed, s), e.id, T.valueOf(e, s, "operator"))?.id });
   // An email sent before the hook was kept: the fact that would lead now, by the email's own order.
   const k = x.hook ?? (n.said && n.demand >= CLAIM_MIN.demand ? "demand" : n.peers >= CLAIM_MIN.peers ? "peers" : n.looked >= CLAIM_MIN.looked ? "looked" : "control");
   const w = promiseWords(k, k === "control" ? 0 : n[k], { company, fn: n.said });
@@ -588,7 +589,7 @@ export async function claimPromise(token: unknown, cm: unknown, company: string 
       ? { button: "See the roles", go: `/?${new URLSearchParams({ v: "hiring", t: "seats", f: `fn:${fn}`, af: "1", welcome: "1" })}` }
       : w.k === "peers"
         ? { button: "See who they are", go: `/?${new URLSearchParams({ c: T.pubId(e.companyId), welcome: "1" })}#people` }
-        : { button: "Open Your seats", go: "/?p=seats&welcome=1" };
+        : { button: "Open your seat", go: `/?p=seats&seat=${T.pubId(e.id)}&welcome=1` };
   return { ...w, ...to };
 }
 

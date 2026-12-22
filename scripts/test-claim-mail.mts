@@ -171,13 +171,14 @@ await T.mutate((s) => {
 console.log("\n1. The template");
 {
   const m = M.claimSeatEmail({ name: "Jordan Avery", company: "Acme Robotics", title: "Fractional VP Sales", start: "2025-01", end: null, current: true, link: `${BASE}/claim/abcdefghijklmnopqrstuv?cm=0123456789abcdef`, stopUrl: `${BASE}/api/claim-mail/stop?i=0123456789abcdef` });
-  eq("subject: Claim your {company} seat", m.subject, "Claim your Acme Robotics seat");
+  eq("subject and headline: Your {company} seat is on Merlin", [m.subject, m.text.split("\n")[0]], ["Your Acme Robotics seat is on Merlin", "Your Acme Robotics seat is on Merlin"]);
   eq("sent as Merlin", m.fromName, "Merlin");
   check("their seat on Merlin's record leads, with its dates", m.text.includes("Fractional VP Sales at Acme Robotics, Jan 2025 to now") && m.text.includes("Merlin's record shows you in this seat."), m.text);
-  check("no count to say: the seat is there, make sure it's right", m.text.startsWith("Your Acme Robotics seat is on Merlin\n") && m.text.includes("Claim your seat and make sure it's right."), m.text);
+  check("no count to say: the seat is there, make sure it's right", m.text.includes("\nMake sure it's right.\n") && m.preheader === "Make sure it's right.", m.text);
   check("never free, credits or features", !/\b(free|credits?|unlock)\b/i.test(m.subject + m.text), m.text);
   const of = (hook: Parameters<typeof M.claimWords>[1]) => M.claimWords("Acme Robotics", hook);
-  eq("companies hiring for their function lead", of({ k: "demand", n: 6, fn: "sales" }), { subject: "6 companies are hiring a fractional sales leader", head: "6 companies are hiring a fractional sales leader now", line: "Claim your Acme Robotics seat and see the roles." });
+  eq("companies hiring for their function lead", of({ k: "demand", n: 6, fn: "sales" }), { subject: "Your Acme Robotics seat is on Merlin", head: "Your Acme Robotics seat is on Merlin", line: "6 companies are hiring a fractional sales leader now." });
+  eq("the other lines, word for word", [of({ k: "peers", n: 3 }).line, of({ k: "looked", n: 7 }).line, of({ k: "control" }).line], ["3 fractionals who held seats there are on Merlin.", "7 fractionals looked at Acme Robotics in the last 30 days.", "Make sure it's right."]);
   check("each subject is 50 characters or so, each line 12 words at most", ([{ k: "demand", n: 6, fn: "sales" }, { k: "peers", n: 3 }, { k: "looked", n: 7 }, { k: "control" }] as const).every((h) => of(h).subject.length <= 52 && of(h).line.split(" ").length <= 12));
   check("one button, Claim your seat, to the personal claim link", (m.html.match(/>Claim your seat</g) ?? []).length === 1 && m.html.includes(`href="${BASE}/claim/abcdefghijklmnopqrstuv?cm=0123456789abcdef"`) && m.text.includes(`Claim your seat: ${BASE}/claim/`), m.html.length);
   check("never the site's join words", !/Find your way in/.test(m.text + m.html));
@@ -305,7 +306,7 @@ let first: Awaited<ReturnType<typeof C.claimPreview>>;
   check("from Merlin, with one-click unsubscribe", mails.every((m) => m.from === '"Merlin" <post@example.com>' && /^<https:\/\/post\.example\.com\/api\/claim-mail\/stop\?i=/.test(m.headers?.["List-Unsubscribe"] ?? "") && m.headers?.["List-Unsubscribe-Post"] === "List-Unsubscribe=One-Click"), mails[0]?.headers);
   check("one email per person, to their own address", new Set(mails.map((m) => m.to)).size === 50);
   const okMail = mails.find((m) => m.to === byId("OK1").email);
-  check("Avery's email names their seat", okMail?.subject === "Claim your Alder Robotics seat" && okMail.text.includes("Fractional VP Sales at Alder Robotics, Jan 2025 to now"), okMail?.subject);
+  check("Avery's email names their seat", okMail?.subject === "Your Alder Robotics seat is on Merlin" && okMail.text.includes("Fractional VP Sales at Alder Robotics, Jan 2025 to now"), okMail?.subject);
   const again = await C.claimSend(big.items.map((x) => x.key), BASE, { nowMs: NOW });
   check("a second tap sends nobody twice", again.sent === 0 && mails.length === 50 && again.skipped["emailed in the last 90 days"] === 50, again);
   const p2 = await C.claimPreview(25, BASE, NOW);

@@ -94,20 +94,18 @@ async function rules() {
     return { page, p: await claimPromise(claimToken(SEATS[k][0]), SEATS[k][6], page.seat?.company ?? null) };
   };
 
-  const mail = claimWords("Halcyon Freight", { k: "demand", n: 5, fn: "Sales" });
-  check("hiring: the page's headline is the email's, word for word", promiseWords("demand", 5, { company: "Halcyon Freight", fn: "Sales" }).head === mail.head);
-  check("held seats and looked: the same", (["peers", "looked"] as const).every((k) => promiseWords(k, 6, { company: "Acme", fn: null }).head === claimWords("Acme", { k, n: 6 }).head));
+  check("the page's line is the email's, word for word, for each fact", promiseWords("demand", 5, { company: "Acme", fn: "sales" }).line === claimWords("Acme", { k: "demand", n: 5, fn: "sales" }).line && (["peers", "looked"] as const).every((k) => promiseWords(k, 6, { company: "Acme", fn: null }).line === claimWords("Acme", { k, n: 6 }).line));
 
   const d = await read("demand");
-  check("hiring: counted now", d.p?.k === "demand" && d.p.head === "5 companies are hiring a fractional sales leader now", d.p);
+  check("hiring: counted now", d.p?.k === "demand" && d.p.line === "5 companies are hiring a fractional sales leader now.", d.p);
   check("hiring: leads to Hiring now, that function", !!d.p && /v=hiring/.test(d.p.go) && decodeURIComponent(d.p.go).includes("fn:Sales"), d.p?.go);
   const p = await read("peers");
-  check("held seats: counted now, and leads to that company", p.p?.k === "peers" && /^2 fractionals who held seats at Cedarrow Stack are on Merlin$/.test(p.p.head) && /^\/\?c=/.test(p.p.go) && !p.p.go.includes("c_lpcedarrow"), p.p);
+  check("held seats: counted now, and leads to that company", p.p?.k === "peers" && p.p.line === "2 fractionals who held seats there are on Merlin." && /^\/\?c=/.test(p.p.go) && !p.p.go.includes("c_lpcedarrow"), p.p);
   const l = await read("looked");
-  check("looked: counted now, and leads to the seat", l.p?.k === "looked" && /^6 fractionals looked at Ashgrove Works/.test(l.p.head) && /p=seats/.test(l.p.go), l.p);
+  check("looked: counted now, and leads to the seat", l.p?.k === "looked" && l.p.line === "6 fractionals looked at Ashgrove Works in the last 30 days." && /p=seats/.test(l.p.go), l.p);
   const g = await read("gone");
-  check("nobody hiring that function now: no number, the seat itself", g.p?.k === "control" && !/\d/.test(g.p.head + g.p.line) && /p=seats/.test(g.p.go), g.p);
-  check("under the email's minimum: the smaller true number, right in the singular", promiseWords("demand", 2, { company: "Acme", fn: "Sales" }).head === "2 companies are hiring a fractional Sales leader now" && promiseWords("demand", 1, { company: "Acme", fn: "Sales" }).head === "1 company is hiring a fractional Sales leader now");
+  check("nobody hiring that function now: no number, the seat itself", g.p?.k === "control" && g.p.line === "Make sure it's right." && /p=seats/.test(g.p.go), g.p);
+  check("under the email's minimum: the smaller true number, right in the singular", promiseWords("demand", 2, { company: "Acme", fn: "sales" }).line === "2 companies are hiring a fractional sales leader now." && promiseWords("demand", 1, { company: "Acme", fn: "sales" }).line === "1 company is hiring a fractional sales leader now.");
   check("one fellow holder, or four lookers: never said", promiseWords("peers", 1, { company: "Acme", fn: null }).k === "control" && promiseWords("looked", 4, { company: "Acme", fn: null }).k === "control");
 
   const s = await read("shut");
@@ -241,10 +239,12 @@ async function walk(br: any, w: number) {
       const p = await visit(claimPath(k));
       await p.locator(".cl-h").waitFor();
       const card = await text(p, ".cl-card");
-      const head = { demand: /5 companies are hiring a fractional sales leader now/, peers: /2 fractionals who held seats at Cedarrow Stack are on Merlin/, looked: /6 fractionals looked at Ashgrove Works in the last 30 days/, gone: /Your Pinecrest Labs seat is on Merlin/ }[k];
-      want(`${k}: the claim page says it, then asks about the seat`, head.test(card) && /Is this your seat\?/.test(card), card);
+      const line = { demand: "5 companies are hiring a fractional sales leader now.", peers: "2 fractionals who held seats there are on Merlin.", looked: "6 fractionals looked at Ashgrove Works in the last 30 days.", gone: "Make sure it's right." }[k];
+      want(`${k}: the claim page asks about the seat first, then says the email's line`, /^Is this your seat\?/.test(card) && card.includes(line), card);
       await shot(p, `claim-${k}-1-page`);
       await claim(p, `${k}.new@example.com`, SEATS[k][4]);
+      const after = await text(p, ".cl-card");
+      want(`${k}: claimed, the page says the same, never counting the member who claimed`, k === "gone" ? /Open your seat/.test(after) : after.includes(line), after);
       await shot(p, `claim-${k}-2-claimed`);
       await p.locator(".cl-card a.btn").click();
       const there = { demand: /p?v=hiring/, peers: /c=/, looked: /p=seats/, gone: /p=seats/ }[k];
@@ -253,9 +253,9 @@ async function walk(br: any, w: number) {
       const body = await text(p);
       const at = p.url() as string;
       want(`${k}: lands where it leads, not on set-up`, there.test(at) && !/Add your best fractional clients/.test(body), { at, body: body.slice(0, 600) });
-      if (k === "demand") want("demand: the roles listed are that function's", /5 open roles/.test(body) && /Function: Sales/.test(body), body.slice(0, 900));
+      if (k === "demand") want("demand: the roles listed are that function's", /5 open roles/.test(body) && /Function: Sales|Sales 5/.test(body), body.slice(0, 900));
       if (k === "peers") want("peers: the fractionals there show", /Theo Grantmade|Dana Whitmade/.test(body), body.slice(0, 1500));
-      if (k === "looked") want("looked: the claimed seat shows", /Ashgrove Works/.test(body), body.slice(0, 900));
+      if (k === "looked") want("looked: opens on the claimed seat", await p.evaluate(() => [...document.querySelectorAll<HTMLElement>("main *")].some((e) => !e.children.length && e.innerText === "Ashgrove Works" && e.getBoundingClientRect().top > 0 && e.getBoundingClientRect().top < innerHeight * 0.75)), body.slice(0, 900));
       await shot(p, `claim-${k}-3-first`);
     }
     if (on("lead")) {

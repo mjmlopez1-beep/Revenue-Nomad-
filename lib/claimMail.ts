@@ -6,10 +6,11 @@
  *
  * The words, each checked by scripts/test-claim-mail.mts:
  *  - from "Merlin"; their seat on Merlin's record leads (its title, the company, its dates);
- *  - one headline: the strongest true thing a fractional wants (ClaimHook, owner Dec 22, 2026), counted from Merlin's own
+ *  - the subject and the headline are always the same: "Your {company} seat is on Merlin" (owner, Dec 22, 2026);
+ *  - one line, the preview text too: the strongest true thing a fractional wants (ClaimHook), counted from Merlin's own
  *    record when the email is made (lib/claimPilot.ts claimHooks): companies hiring for their function now, fractionals
- *    from that company on Merlin, how many looked at the company, else that the seat is there to be made right;
- *  - one line, then one button, "Claim your seat", to their personal claim link (lib/claimToken.ts);
+ *    from that company on Merlin, how many looked at the company, else to make sure the seat is right;
+ *  - then one button, "Claim your seat", to their personal claim link (lib/claimToken.ts);
  *  - why it came, that it comes once, and a one-tap "Don't email me again" (List-Unsubscribe too).
  * Never "free", credits or a list of features. Counts only: never which companies, never who.
  * Merlin speaks: never "we", never a tool or AI word, never where the record came from, no em dashes.
@@ -62,42 +63,44 @@ export type ClaimHook =
 /** The smallest count each hook says: under it, the next one is used. */
 export const CLAIM_MIN = { demand: 3, peers: 2, looked: 5 } as const;
 
+/** The one line under the headline: the strongest true fact. The headline names the company, so the line does only where it reads wrong without it. */
+export function claimLine(company: string, h: ClaimHook): string {
+  switch (h.k) {
+    case "demand":
+      return `${h.n} ${h.n === 1 ? "company is" : "companies are"} hiring a fractional ${h.fn} leader now.`;
+    case "peers":
+      return `${h.n} fractionals who held seats there are on Merlin.`;
+    case "looked":
+      return `${h.n} fractionals looked at ${company} in the last 30 days.`;
+    default:
+      return "Make sure it's right.";
+  }
+}
+
 /**
- * The claim page for someone who came from the email (RN_LANDING, lib/claimPilot.ts claimPromise): the fact the email led
- * with, counted again now. A count that fell under its minimum is never said again: a smaller number of companies hiring
- * is still true, and everything else reads as the seat itself. `company`: null while the page can't name it.
+ * The claim page for someone who came from the email (RN_LANDING, lib/claimPilot.ts claimPromise): the email's one line,
+ * counted again now. A count that fell under its minimum is never said again: a smaller number of companies hiring is
+ * still true, and everything else reads as the seat itself. `company`: null while the page can't name it.
  */
 export interface ClaimPromise {
   k: ClaimHook["k"];
-  head: string;
   line: string;
   /** Once the seat is theirs: the button, and where it opens. */
   button: string;
   go: string;
 }
-export function promiseWords(k: ClaimHook["k"], n: number, o: { company: string | null; fn: string | null }): Pick<ClaimPromise, "k" | "head" | "line"> {
+export function promiseWords(k: ClaimHook["k"], n: number, o: { company: string | null; fn: string | null }): Pick<ClaimPromise, "k" | "line"> {
   const at = o.company ?? "this company";
-  const right = "Claim your seat and make sure it's right.";
-  const seat = { k: "control" as const, head: o.company ? `Your ${o.company} seat is on Merlin` : "Your seat is on Merlin" };
-  if (k === "demand" && o.fn && n >= 1) return { k, head: `${n} ${n === 1 ? "company is" : "companies are"} hiring a fractional ${o.fn} leader now`, line: `Claim your seat and see the ${n === 1 ? "role" : "roles"}.` };
-  if (k === "peers" && n >= CLAIM_MIN.peers) return { k, head: `${n} fractionals who held seats at ${at} are on Merlin`, line: "Claim your seat and they can send you work." };
-  if (k === "looked" && n >= CLAIM_MIN.looked) return { k, head: `${n} fractionals looked at ${at} in the last 30 days`, line: right };
-  return { ...seat, line: right };
+  if (k === "demand" && o.fn && n >= 1) return { k, line: claimLine(at, { k, n, fn: o.fn }) };
+  if ((k === "peers" || k === "looked") && n >= CLAIM_MIN[k]) return { k, line: claimLine(at, { k, n }) };
+  return { k: "control", line: claimLine(at, { k: "control" }) };
 }
 
-/** The subject, the headline and the one line under it. */
+/** The subject and the headline, always their seat (owner, Dec 22, 2026), and the one line under it. */
 export function claimWords(company: string, h: ClaimHook): { subject: string; head: string; line: string } {
   const co = oneLine(company).slice(0, 80);
-  switch (h.k) {
-    case "demand":
-      return { subject: `${h.n} companies are hiring a fractional ${h.fn} leader`, head: `${h.n} companies are hiring a fractional ${h.fn} leader now`, line: `Claim your ${co} seat and see the roles.` };
-    case "peers":
-      return { subject: `${h.n} fractionals from ${co} are on Merlin`, head: `${h.n} fractionals who held seats at ${co} are on Merlin`, line: "Claim your seat and they can send you work." };
-    case "looked":
-      return { subject: `${h.n} fractionals looked at ${co}`, head: `${h.n} fractionals looked at ${co} in the last 30 days`, line: "Claim your seat and make sure it's right." };
-    default:
-      return { subject: `Claim your ${co} seat`, head: `Your ${co} seat is on Merlin`, line: "Claim your seat and make sure it's right." };
-  }
+  const head = `Your ${co} seat is on Merlin`;
+  return { subject: head, head, line: claimLine(co, h) };
 }
 
 export interface ClaimSeatIn {
@@ -135,7 +138,7 @@ export function claimSeatEmail(o: ClaimSeatIn): { subject: string; text: string;
   const note = footerNote();
   const text = [w.head, "", seat, "", w.line, "", `${CLAIM_SEAT_WORDS}: ${link}`, "", "--", why, `${CLAIM_STOP_WORDS}: ${stop}`, from, ...(note ? [note] : [])].join("\n");
   const body = mailAsk({ top: mailPlace({ name: company, title, line: `${company}${span ? `, ${span}` : ""}`, logo: o.logo }), head: w.head, line: w.line, href: link, button: CLAIM_SEAT_WORDS });
-  const preheader = `Your seat: ${seat}.`.slice(0, 120);
+  const preheader = w.line;
   const html = mailShell({ title: w.subject, preheader, body, link, art: "letter", footer: [escHtml(why), mailFootLink(stop, CLAIM_STOP_WORDS), escHtml(from), note ? escHtml(note) : ""].filter(Boolean) });
   return { subject: w.subject, text, html, fromName: CLAIM_FROM_NAME, preheader };
 }
@@ -152,7 +155,7 @@ export function claimSeatEmail(o: ClaimSeatIn): { subject: string; text: string;
 export interface ClaimSend {
   to: string;
   seat: string;
-  /** What the email led with (ClaimHook), so the claim page says the same thing, counted again (claimPromise). */
+  /** What the email's line said (ClaimHook), so the claim page says the same thing, counted again (claimPromise). */
   hook?: ClaimHook["k"];
   at: string;
   sent?: string;
