@@ -12,6 +12,7 @@
 .pd-sub { margin: 6px 0 0; color: var(--pd-muted); font-size: 16px; }
 .pd-lede { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 16px; color: var(--pd-ink2); }
 .pd-line { margin: 0; font-size: 16px; line-height: 1.45; color: var(--pd-ink2); }
+.pd-need-line { text-wrap: pretty; }
 .pd-muted { color: var(--pd-muted); font-size: 14px; }
 .pd-warn { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--pd-gold-wash); color: #7a540c; font-size: 14px; }
 .pd-empty { margin: 0; padding: 20px; border: 1px dashed var(--pd-line); border-radius: 14px; color: var(--pd-muted); font-size: 16px; text-align: center; }
