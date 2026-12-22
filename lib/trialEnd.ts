@@ -21,7 +21,7 @@ import { localDay, memberTimeZone } from "./localDay";
 export interface EndWords {
   /** Calendar days from the member's today to the end's day: 0 today, 1 tomorrow. Never below 0. */
   days: number;
-  /** "December 10", with the year when it isn't this one. "" when the end's time isn't known. */
+  /** "December 10", with the year only when it's another year's and more than YEAR_SAID_DAYS off. "" when the end's time isn't known. */
   day: string;
   /** After "ends": "today", "tomorrow", "on December 15". */
   when: string;
@@ -32,6 +32,9 @@ export interface EndWords {
   /** After "ends", with the day beside a relative word: "today, December 10", "tomorrow, December 11", "on December 15". */
   whenDay: string;
 }
+
+/** Up to this many days off, a day in the next year needs no year: "January 1, in 10 days" can only be one day. */
+const YEAR_SAID_DAYS = 60;
 
 const dayNumber = (ymd: string) => Math.round(Date.parse(`${ymd}T00:00:00Z`) / 86_400_000);
 
@@ -54,7 +57,7 @@ export function endOn(iso: string | null | undefined, nowMs: number = Date.now()
   let day = "";
   try {
     const sameYear = localDay(at, tz).slice(0, 4) === localDay(nowMs, tz).slice(0, 4);
-    day = new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "long", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) }).format(new Date(at));
+    day = new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "long", day: "numeric", ...(sameYear || days <= YEAR_SAID_DAYS ? {} : { year: "numeric" }) }).format(new Date(at));
   } catch {
     day = new Date(at).toISOString().slice(0, 10);
   }
