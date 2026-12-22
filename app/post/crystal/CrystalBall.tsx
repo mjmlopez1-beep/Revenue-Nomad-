@@ -52,8 +52,8 @@ import { CRYSTAL_PRO_LINK, rangesWorthShowing } from "../todayModel";
 import { LeaderReport } from "../LeaderReport";
 import { PassButton } from "../PeerSheets";
 import { NoteSheet } from "../MoveNote";
-import { bestBuyer, buyerNoteMove, moveSent } from "@/lib/moves";
-import { addTargets, pipelineAct, useAddingTargets, usePipeline } from "../pipelineStore";
+import { bestBuyer, buyerNoteMove, moveSent, seatIsCurrent } from "@/lib/moves";
+import { addTargets, asAsk, markAsSent, useAddingTargets, usePipeline } from "../pipelineStore";
 import { ProRow, openPlans } from "../Billing";
 import { radarDelivery } from "../PartnersSwitch";
 import { useNetwork } from "../network/useNetwork"; // [google network]
@@ -66,7 +66,8 @@ import { dateWords, sigLine, stillWords, groupCounts, kindLabel, latestAt, moveO
 import "../workbench/workbench.css";
 import "./crystal.css";
 import { withCommas } from "@/lib/withCommas";
-import { CO_ACT_WORDS, IN_PIPELINE } from "../ui3/coActs";
+import { CO_ACT_WORDS } from "../ui3/coActs";
+import { dealWord, useDeal } from "../ui3/dealState";
 
 let openedSent = false;
 const signal = (name: "radar_opened" | "radar_clicked", where: string) => void post({ action: { type: "signal", name, where } });
@@ -144,12 +145,13 @@ export function CrystalBallPage() {
 
   const wayOf = useCallback(
     (i: CoInfo): WayFacts => {
-      const holderEng = i.engs.find((e) => !isOpenRole(e) && (e.cells.operator?.s === "value" || e.cells.operator?.s === "locked"));
+      const held = i.engs.filter((e) => !isOpenRole(e) && (e.cells.operator?.s === "value" || e.cells.operator?.s === "locked"));
+      const holderEng = held.find((e) => e.cells.operator?.s === "value" && seatIsCurrent(e)) ?? held[0];
       const holder = holderEng?.cells.operator?.s === "value" ? String(holderEng.cells.operator.v) : null;
       // Who decides, on the record the member sees (the same people the company page and Home's note read).
       const dm = i.c.hidden ? null : i.people.find((x) => x.p.cells.name?.s === "value" && /decision maker|hiring|reported to/i.test(x.p.cells.relationship?.s === "value" ? String(x.p.cells.relationship.v) : "")) ?? null;
       const buyer = dm && dm.p.cells.name?.s === "value" ? String(dm.p.cells.name.v).trim().split(/\s+/)[0] : null;
-      return { paths: paths?.counts[i.c.id]?.n ?? 0, knows: !!net?.companies.some((x) => x.id === i.c.id && !x.set), holder, held: !!holderEng, open: !i.c.hidden, buyer };
+      return { paths: paths?.counts[i.c.id]?.n ?? 0, knows: !!net?.companies.some((x) => x.id === i.c.id && !x.set), holder, held: !!holderEng, holderNow: !!holderEng && seatIsCurrent(holderEng), open: !i.c.hidden, buyer };
     },
     [paths, net],
   );
@@ -752,7 +754,7 @@ export function CrystalBallPage() {
           const b = bestBuyer(i.c, me.function)!;
           const move = buyerNoteMove(i.c, b, me);
           const next = () => setNotes((n) => n.slice(1));
-          const sent = () => void pipelineAct({ type: "pipeline.sent", companyId: i.c.id, from: "record", ...moveSent(move) });
+          const sent = (help?: boolean) => void markAsSent(toast, { type: "pipeline.sent", companyId: i.c.id, from: "record", ...moveSent(move), ...asAsk(help) });
           const rr = byRow.get(i.c.id);
           return (
             <NoteSheet
@@ -761,8 +763,8 @@ export function CrystalBallPage() {
               row={rr ? { id: rr.id, kinds: rr.kinds, lines: rr.lines } : { id: i.c.id, kinds: [], lines: [] }}
               me={me}
               onClose={next}
-              onUsed={sent}
-              onSent={() => (sent(), next())}
+             
+              onSent={(_ch, help) => (sent(help), next())}
               onClaude={next}
               sentLabel={notes.length > 1 ? `Mark as sent, next of ${notes.length}` : "Mark as sent"}
             />
@@ -831,6 +833,7 @@ function WhyPanel({
 }) {
   const ui = useUi();
   const i = r.i;
+  const deal = useDeal(i.c.id);
   const sigs: RadarSigView[] = row.sigs?.length ? row.sigs : row.kinds.map((k, n) => ({ kind: k, line: row.lines[n] ?? "" }));
   const m = moveOf(row, way);
   // DATA-2: the same fit, count and wording as the list's ring (ui3/model.ts fitFor, fitCount): never a second score here.
@@ -941,7 +944,7 @@ function WhyPanel({
             {m.goText}
           </button>
           {inPipe ? (
-            <span className="cb-chip">{IN_PIPELINE}</span>
+            <span className="cb-chip">{dealWord(deal)}</span>
           ) : (
             <button type="button" className="btn btn-outline" onClick={onPipe}>
               {CO_ACT_WORDS.pipeline}

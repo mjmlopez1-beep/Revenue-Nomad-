@@ -716,14 +716,10 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
             kind: draft.intro ? "intro" : "network",
             onGmailSent: () => void loadPipeline(true),
           }}
-          onUsed={() => {
-            const pw = draft.m.way.kind === "know" ? draft.m.way.person : null;
-            void pipelineAct({ type: "pipeline.sent", companyId: draft.m.id, from: "network", intro: draft.intro, ...(pw ? { to: { name: pw.name, role: pw.title, google: pw.google } } : {}) });
-          }}
           // Mark as sent: the deal to Sent (made there when there is none), the touch logged, "Moved to Sent." with Undo.
-          onSent={(ch) => {
+          onSent={(ch, help) => {
             const pw = draft.m.way.kind === "know" ? draft.m.way.person : null;
-            if (ch !== "merlin") void markAsSent(toast, { type: "pipeline.sent", companyId: draft.m.id, from: "network", intro: draft.intro, ...(pw ? { to: { name: pw.name, role: pw.title, google: pw.google } } : {}) });
+            if (ch !== "merlin") void markAsSent(toast, { type: "pipeline.sent", companyId: draft.m.id, from: "network", intro: draft.intro || !!help, ...(pw ? { to: { name: pw.name, role: pw.title, google: pw.google } } : {}) });
             setDraft(null);
           }}
           onClaude={() => (setDraft(null), c.openPage("agent"))}

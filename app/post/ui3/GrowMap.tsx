@@ -22,6 +22,9 @@
  * ask never says who. A company still locked is described (industry, size), never named. Invite <First> to make this
  * path stronger stays on the fractional's card for the companies it applies to.
  */
+import { askedOf, dealOf, dealWord, pastTarget } from "./dealState";
+import { stepWords, useNextStep } from "./NextStep";
+import { usePipeline } from "../pipelineStore";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { MapView } from "@/lib/grow";
 import { SIGHT_MAP_LINE, linkAsk, linkHow, nudgeWords, seeAllWords, sightAsk, sightWords, strongest, topWords, type MapCo, type MapFr, type MapNudge } from "@/lib/growCore";
@@ -97,6 +100,8 @@ interface Path {
   via: string;
   /** The tie's one line of evidence, or null. */
   line?: string | null;
+  /** Where the deal stands, once something went out ("Sent", "Asked Dana"). */
+  status?: string;
   act: { label: string; short?: string; aria: string; run: () => void; ask?: boolean; nudge?: boolean };
 }
 
@@ -118,6 +123,9 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
   const [sel, setSel] = useState<string | null>(null);
   const [pc, setPc] = useState<{ at: HTMLElement; r: PersonRef } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const pipe = usePipeline(true).view;
+  const openIds = useMemo(() => (m?.cos ?? []).filter((x) => !x.locked).slice(0, 50).map((x) => x.id), [m]);
+  const step = useNextStep(openIds);
   useEffect(() => {
     if (!sel) return;
     const key = (e: KeyboardEvent) => e.key === "Escape" && setSel(null);
@@ -189,8 +197,16 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
     return { co, name, mid: null, midHow: null, via: co.know > 1 ? `via ${n(co.know)} people you know there` : "via someone you know there", act: { label: "Open company", aria: `Open ${name}`, run: () => openCo(co) } };
   };
   const pathOf = (co: MapCo): Path => {
-    const p = pathOf0(co);
-    return { ...p, line: lineOf(co, p.midFr ?? null) };
+    const p = { ...pathOf0(co), line: lineOf(co, pathOf0(co).midFr ?? null) };
+    if (co.locked) return p;
+    // Something went out already, or an intro was asked for: the row says where the deal stands and its next step, never a
+    // first note again. Else the one way in every page names (lib/company/record.ts), at a company the member knows someone at.
+    const deal = dealOf(pipe?.entries, co.id);
+    const rec = step.records.get(co.id) ?? null;
+    const words = stepWords(rec, deal);
+    if (words && (pastTarget(deal) || askedOf(deal))) return { ...p, status: dealWord(deal), act: { label: words, aria: `${words} at ${p.name}`, run: () => step.go(co.id) } };
+    if (words && rec && co.layer === 1 && !p.act.nudge && (rec.wayIn.route || rec.wayIn.record)) return { ...p, act: { label: words, aria: `${words} at ${p.name}`, run: () => step.go(co.id) } };
+    return p;
   };
   const paths: Path[] = strongest(m.cos).map(pathOf);
   const more = Math.max(0, k.paths - paths.length);
@@ -258,7 +274,11 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
             {p.co.isNew && <span className="gm-new">New</span>}
           </b>
           <span className="gp-via">{p.via}</span>
-          {p.line && (
+          {p.status ? (
+            <span className="gp-ev" data-deal-word>
+              {p.status}
+            </span>
+          ) : p.line && (
             <span className="gp-ev" data-tie-line>
               {p.line}
             </span>
@@ -282,6 +302,7 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
 
   return (
     <section className="gp" aria-labelledby="gp-h" data-grow-map="ready">
+      {step.sheet}
       <div className={`gp-grid${paths.length ? "" : " one"}`}>
         <div className="m-panel gp-panel gp-list" ref={listRef}>
           <h2 className="m-h2" id="gp-h">

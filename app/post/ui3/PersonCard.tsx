@@ -36,7 +36,7 @@ import type { Me } from "@/lib/tableTypes";
 import type { Move } from "@/lib/moves";
 import { buyerCtx, fromGoogle, personNoteMove } from "@/lib/moves";
 import { companyStory } from "@/lib/outreachStory";
-import { draftNote, gmailLink, noteFacts, type NoteFacts } from "@/lib/moveNote";
+import { noteAsks, draftNote, gmailLink, noteFacts, type NoteFacts } from "@/lib/moveNote";
 import { tieOf } from "@/lib/warmNote";
 import { normalizeHq } from "@/lib/geo";
 import { verifiedWords } from "@/lib/confirmWords";
@@ -44,7 +44,7 @@ import { useToast } from "../../ui/shared";
 import { useApp } from "../shell/pages";
 import { useLayer, useUi } from "../ui";
 import { useKnown } from "../network/usePaths";
-import { addTargets, loadPipeline, markAsSent, pipelineAct, useAddingTargets, usePipeline } from "../pipelineStore";
+import { addTargets, askSent, loadPipeline, markAsSent, pipelineAct, useAddingTargets, usePipeline } from "../pipelineStore";
 import { pipeAddedToast } from "./data";
 import { clayValueOf, useClay } from "../clayClient";
 import { ClayAdd, ClayButton, ClayFill, ClaySource, ENRICH_EMAIL, useClayFind } from "../clay/Clay";
@@ -62,7 +62,8 @@ import { cardOf, creditsWord, earnAmt, earnMark, spendMark, contactHead, contact
 import { isLeaderTitle, nameKey } from "./coIntel";
 import { useAddThem, type AddThemIn } from "./AddConfirm";
 import { addedWords } from "./addConfirmModel";
-import { CO_ACT_WORDS, IN_PIPELINE } from "./coActs";
+import { CO_ACT_WORDS } from "./coActs";
+import { dealOf, dealWord } from "./dealState";
 
 const NoteSheet = dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false });
 
@@ -305,7 +306,7 @@ export function PcAbout({ role, tenure, why }: { role: string | null; tenure: st
 }
 
 /** The note to them as it reads now (the member's own version when they changed it): what Open in Gmail and Copy note carry. */
-function useNoteText(me: Me, draft: { m: Move; row: RadarRow } | null, name: string | null): { subject: string; body: string; to: string | null; facts?: { field?: string | null }[] | null } | null {
+function useNoteText(me: Me, draft: { m: Move; row: RadarRow } | null, name: string | null): { subject: string; body: string; to: string | null; help: boolean; facts?: { field?: string | null }[] | null } | null {
   const key = draft && name ? personDraftKey(draft.m.id, name) : null;
   const kept = usePersonDraft(key);
   const out = useMemo(() => {
@@ -315,7 +316,7 @@ function useNoteText(me: Me, draft: { m: Move; row: RadarRow } | null, name: str
     const d = draftNote(f, me.voice ?? null);
     // Not enough to make it relevant yet (lib/outreachStory.ts): no note to copy or open; the sheet says what is missing.
     if (d.gate && !kept.draft) return null;
-    return { subject: kept.draft?.subject ?? d.subject, body: kept.draft?.body ?? d.body, to: f.to?.email ?? null, facts: d.gate ? null : d.facts ?? null };
+    return { subject: kept.draft?.subject ?? d.subject, body: kept.draft?.body ?? d.body, to: f.to?.email ?? null, help: noteAsks(f), facts: d.gate ? null : d.facts ?? null };
   }, [draft, me, kept.draft]);
   // "Used in N drafts this week" on a ready case study the note leans on (Evidence Bank).
   useDraftedPing(out?.facts, draft && !draft.m.hidden ? draft.m.id : null);
@@ -367,15 +368,15 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
   };
   // Open in Gmail: To, the subject and the note as it reads now; only with their email on file for the member.
   const gmail = email && text ? gmailLink(email, text.subject, text.body) : null;
-  // The note used from the card (copied, or copied for LinkedIn): the company goes into the pipeline at Sent, as from the note itself.
-  const used = () => {
-    if (i && !i.c.hidden && note) void pipelineAct({ type: "pipeline.sent", companyId: i.c.id, from: "network", intro: false, to: { name: card.label, role: card.title } });
+  // The note used from the card (copied, or copied for LinkedIn): nothing is recorded until the member says it went.
+  const used = (before = "") => {
+    if (i && !i.c.hidden && note) askSent(toast, () => markAsSent(toast, { type: "pipeline.sent", companyId: i.c.id, from: "network", intro: !!text?.help, to: { name: card.label, role: card.title, google: note.m.way.kind === "know" && note.m.way.person.google } }), before);
   };
   const copyNote = async () => {
     if (!text) return;
     const ok = await copyText(`${text.subject}\n\n${text.body}`);
-    toast(ok ? "Note copied. Paste it where you reach them." : "That didn't copy. Select the note and copy it yourself.", !ok);
-    if (ok) used();
+    if (ok) used("Note copied.");
+    else toast("That didn't copy. Select the note and copy it yourself.", true);
   };
   const why = whyTheyMatter({
     known: k ? { why: k.why } : null,
@@ -503,7 +504,7 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
           </button>
         )}
         {gmail ? (
-          <a className="m-btn m-btn-secondary m-btn-sm" href={gmail} target="_blank" rel="noopener noreferrer" data-gmail title="Opens Gmail with their email, the subject and your note filled in. Nothing is sent until you send it.">
+          <a className="m-btn m-btn-secondary m-btn-sm" href={gmail} target="_blank" rel="noopener noreferrer" data-gmail onClick={() => used()} title="Opens Gmail with their email, the subject and your note filled in. Nothing is sent until you send it.">
             <Ic n="mail" />
             Open in Gmail
           </a>
@@ -519,7 +520,7 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
                 find={{ name: card.label, company: i && !i.c.hidden ? i.c.name : null, note: text.body, profile: card.linkedin.k === "value" || card.linkedin.k === "yours" ? card.linkedin.v : null }}
                 first={first}
                 btn="m-btn m-btn-secondary m-btn-sm"
-                onUsed={used}
+                onUsed={() => used("Note copied.")}
               />
             )}
           </>
@@ -534,7 +535,7 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
           (inPipe ? (
             <span className="m-btn m-btn-done m-btn-sm">
               <Ic n="check" />
-              {IN_PIPELINE}
+              {dealWord(i ? dealOf(pipe?.entries, i.c.id) : null)}
             </span>
           ) : (
             <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={busy} onClick={() => void addPipe()}>
@@ -575,7 +576,7 @@ function stateOf(card: Card, field: "email" | "phone", clay: ReturnType<typeof u
  * The drafted note (MoveNote's NoteSheet): in the member's voice, opened in their mail or copied; nothing is sent without their tap.
  * `facts`: the note's facts as the page has them (a note to whoever decides, with nobody named yet). `to` null: nobody named.
  */
-export function DraftSheet({ draft, to, hideWarmth, onClose, onAgent, facts, intro = false }: { draft: { m: Move; row: RadarRow }; to: { name: string; role: string | null } | null; hideWarmth: boolean; onClose: () => void; onAgent: () => void; facts?: NoteFacts | null; /** An ask for an introduction (the relationship map, Ask for an intro): the pipeline logs it as one. */ intro?: boolean }) {
+export function DraftSheet({ draft, to, hideWarmth, onClose, onAgent, facts, intro = false, onMaybe }: { /** The note was copied or opened in their mail, not sent: the page asks "Did you send it?", with the act a yes saves (Home). */ onMaybe?: (act: SentAct) => void; draft: { m: Move; row: RadarRow }; to: { name: string; role: string | null } | null; hideWarmth: boolean; onClose: () => void; onAgent: () => void; facts?: NoteFacts | null; /** An ask for an introduction (the relationship map, Ask for an intro): the pipeline logs it as one. */ intro?: boolean }) {
   const c = useApp();
   const toast = useToast();
   const google = draft.m.way.kind === "know" ? draft.m.way.person.google : false;
@@ -593,9 +594,10 @@ export function DraftSheet({ draft, to, hideWarmth, onClose, onAgent, facts, int
       sentLabel="Mark as sent"
       onClose={onClose}
       sendAs={{ effect: { type: "pipeline.sent", companyId: draft.m.id, from: "network", intro, channel: "email", ...who }, kind: "network", onGmailSent: () => void loadPipeline(true) }}
-      onUsed={() => void pipelineAct({ type: "pipeline.sent", companyId: draft.m.id, from: "network", intro, ...who })}
+      asks={!!onMaybe}
+      onUsed={onMaybe ? () => onMaybe({ type: "pipeline.sent", companyId: draft.m.id, from: "network", intro, ...who }) : undefined}
       // Mark as sent: the deal to Sent (made there when there is none), the touch logged, "Moved to Sent." with Undo.
-      onSent={(ch) => (ch === "merlin" ? undefined : void markAsSent(toast, { type: "pipeline.sent", companyId: draft.m.id, from: "network", intro, ...who }), onClose())}
+      onSent={(ch, help) => (ch === "merlin" ? undefined : void markAsSent(toast, { type: "pipeline.sent", companyId: draft.m.id, from: "network", intro: intro || !!help, ...who }), onClose())}
       onClaude={onAgent}
     />
   );
@@ -633,7 +635,7 @@ export function DraftBtn({ r, className = "", children, open: shown, onClose }: 
  * The drafted note to a person a page names (Warm Paths' "Discuss opportunity" to someone the member knows who decides):
  * the same note as their card's Draft a note. `onNone`: nobody to write to was found by that name.
  */
-export function PersonDraftSheet({ r, onClose, onNone }: { r: PersonRef; onClose: () => void; onNone: () => void }) {
+export function PersonDraftSheet({ r, onClose, onNone, onMaybe }: { r: PersonRef; onClose: () => void; onNone: () => void; onMaybe?: (act: SentAct) => void }) {
   const c = useApp();
   const { i, p, k } = useResolved(r);
   const card = useMemo(() => cardOf({ me: c.me, co: i ? cardCo(i) : null, p, known: k, label: r.label, named: r.named, sub: r.sub }), [c.me, i, p, k, r.label, r.named, r.sub]);
@@ -645,8 +647,11 @@ export function PersonDraftSheet({ r, onClose, onNone }: { r: PersonRef; onClose
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [none]);
   if (!n) return null;
-  return <DraftSheet draft={n} to={{ name: card.label, role: card.title }} hideWarmth={!relOfWarmth(k?.warmth)} onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
+  return <DraftSheet draft={n} to={{ name: card.label, role: card.title }} hideWarmth={!relOfWarmth(k?.warmth)} onMaybe={onMaybe} onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
 }
+
+/** What "Yes, I sent it" saves. */
+export type SentAct = Parameters<typeof pipelineAct>[0];
 
 /**
  * One contact field as one explicit state with its one action (personModel.ts contactState): "You have their email"

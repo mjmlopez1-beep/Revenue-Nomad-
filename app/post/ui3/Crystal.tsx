@@ -37,6 +37,7 @@ import { crystalButton, pipeAddable } from "../todayModel";
 import { useUi } from "../ui";
 import { shown, type CoInfo } from "../model";
 import { wayInKind } from "@/lib/wayIn";
+import { seatIsCurrent } from "@/lib/moves";
 import { useUi3Head } from "./head";
 import { goTargets, pipeAddedToast, useCoActs } from "./data";
 import { useTargetIds } from "../pipelineStore";
@@ -51,7 +52,10 @@ import { TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import { cappedCount } from "@/lib/priceWords";
 import { DraftBtn, PersonBtn, useClayBack } from "./PersonCard";
 import { PassButton } from "../PeerSheets";
-import { CO_ACT_WORDS, IN_PIPELINE } from "./coActs";
+import { CO_ACT_WORDS } from "./coActs";
+import { dealWord, pastTarget, useDeal } from "./dealState";
+import { NextStepSheet, stepWords } from "./NextStep";
+import { useRecord } from "./recordStore";
 import { useKnown } from "../network/usePaths";
 import { GROUP_HELP, GROUP_TONE, GROUP_WORD, STRENGTHS, STRENGTH_HELP, strengthHelp, type Strength as StrengthWord } from "./signalWords";
 import { HistoryCards } from "../history/History";
@@ -416,6 +420,7 @@ const TOP_N = 8;
 function usePipeAdd(i: CoInfo) {
   const c = useApp();
   const inPipe = useTargetIds().has(i.c.id);
+  const deal = useDeal(i.c.id);
   const acts = useCoActs();
   const toast = useToast();
   const ui = useUi();
@@ -433,7 +438,7 @@ function usePipeAdd(i: CoInfo) {
       setOpening(false);
     }
   };
-  return { inPipe, lockedAdd, opening, openAndAdd, addPipe, acts };
+  return { deal, inPipe, lockedAdd, opening, openAndAdd, addPipe, acts };
 }
 
 /**
@@ -474,7 +479,7 @@ function TopRow({ r, today, onOpen }: { r: CRow; today: string; onOpen: () => vo
   const lead = leadSig(sigs, today);
   const st = strengthOf(row, today);
   const name = row.name ?? coTitle(i);
-  const { inPipe, lockedAdd, opening, openAndAdd, addPipe, acts } = usePipeAdd(i);
+  const { deal, inPipe, lockedAdd, opening, openAndAdd, addPipe, acts } = usePipeAdd(i);
   return (
     <li className="cb-top-r" data-top-row={row.id} data-new={r.fresh || undefined}>
       <CoLink id={i.c.id} label={row.name ? `Open ${row.name}` : "Open this company"}>
@@ -505,7 +510,7 @@ function TopRow({ r, today, onOpen }: { r: CRow; today: string; onOpen: () => vo
         ) : inPipe ? (
           <span className="m-btn m-btn-done" data-in-pipe data-co-act="pipeline">
             <Ic n="check" />
-            {IN_PIPELINE}
+            {dealWord(deal)}
           </span>
         ) : (
           <button type="button" className="m-btn m-btn-secondary" data-co-act="pipeline" disabled={opening || acts.busy === i.c.id} onClick={() => void (i.c.hidden ? openAndAdd() : addPipe())}>
@@ -537,13 +542,14 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
   // Who the member can reach there: people they know first, else who decides, by name only where the member sees it.
   const known = useKnown().known;
   const mine = (known?.people ?? []).filter((p) => p.company === i.c.id && !p.away).slice(0, 2);
-  const { inPipe, lockedAdd, opening, openAndAdd, addPipe, acts } = usePipeAdd(i);
+  const { deal, inPipe, lockedAdd, opening, openAndAdd, addPipe, acts } = usePipeAdd(i);
   const dec = i.c.hidden || mine.length ? null : i.people.find((x) => x.p.cells.name?.s === "value" && /decision maker|hiring/i.test(x.p.cells.relationship?.s === "value" ? x.p.cells.relationship.v : "")) ?? null;
-  // The way in, by the one decision Home, the table view and the company page share (lib/wayIn.ts): someone they know, then
-  // who decides, then the fractional who held a seat there (named only where the record shows the name).
-  const holder = i.c.hidden ? null : i.engs.find((e) => !e.yours && e.cells.operator?.s === "value" && shown(e.cells.status) !== "Open role") ?? null;
-  const wayKind = wayInKind({ know: mine.length > 0, buyer: !!dec, holder: !!holder, warmHolder: !!holder });
-  const draftRef = dec ? { companyId: i.c.id, recordId: dec.p.id, label: dec.p.cells.name?.s === "value" ? dec.p.cells.name.v : undefined, named: true } : mine[0] ? { companyId: i.c.id, knownKey: mine[0].key, recordId: mine[0].record, label: mine[0].name, named: true } : null;
+  // The way in, by the one decision Home, the table view and the company page share (lib/wayIn.ts): someone they know, then a
+  // fractional who works there now, who decides, then one who held a seat there (named only where the record shows the name).
+  const holders = i.c.hidden ? [] : i.engs.filter((e) => !e.yours && e.cells.operator?.s === "value" && shown(e.cells.status) !== "Open role");
+  const holder = holders.find(seatIsCurrent) ?? holders[0] ?? null;
+  const record = useRecord(i.c.hidden ? null : i.c.id);
+  const wayKind = wayInKind({ know: mine.length > 0, buyer: !!dec, holder: !!holder, thereNow: !!holder && seatIsCurrent(holder) });
   return (
     <div className={`op${open ? " open" : ""}${r.fresh ? " fresh" : ""}`} data-card={row.id}>
       {/* The whole card opens the record (owner beta 2026-12-03: "I click it, it does nothing"): the name's button stretches
@@ -570,7 +576,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
           )}
           {wayKind === "holder" && holder?.cells.operator?.s === "value" && (
             <span className="op-who" data-way-kind="holder">
-              Held a seat there
+              {holder && seatIsCurrent(holder) ? "Works there now" : "Held a seat there"}
               <Av name={String(holder.cells.operator.v)} s={24} pic={holder.holderPic} />
               {String(holder.cells.operator.v).split(" ")[0]}
             </span>
@@ -618,13 +624,13 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
           {!i.c.hidden && inPipe && (
             <span className="m-btn m-btn-done m-btn-sm" data-in-pipe data-co-act="pipeline">
               <Ic n="check" />
-              {IN_PIPELINE}
+              {dealWord(deal)}
             </span>
           )}
           {/* One main button per row: Draft a note, Refer it and Watch open from the three-dot menu. */}
           {!i.c.hidden && (
             <span data-co-act="draft">
-              <DraftBtn r={draftRef} open={sheet === "draft"} onClose={() => setSheet(null)} />
+              {sheet === "draft" && <NextStepSheet id={i.c.id} rec={record} onClose={() => setSheet(null)} />}
             </span>
           )}
           {!i.c.hidden && (
@@ -643,7 +649,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
                   : []),
               ...(!i.c.hidden
                 ? [
-                    { icon: "send" as const, label: CO_ACT_WORDS.draft, sub: draftRef ? "In your voice, sent only by you" : "Nobody named here yet", disabled: !draftRef, onClick: () => setSheet("draft") },
+                    { icon: "send" as const, label: stepWords(record, deal) ?? CO_ACT_WORDS.draft, sub: pastTarget(deal) ? dealWord(deal) : "In your voice, sent only by you", onClick: () => setSheet("draft") },
                     { icon: "team" as const, label: "Refer it to a fractional", sub: "Not your fit?", onClick: () => setSheet("refer") },
                   ]
                 : []),

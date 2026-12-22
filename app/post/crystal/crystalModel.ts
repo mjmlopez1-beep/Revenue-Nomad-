@@ -271,6 +271,8 @@ export interface WayFacts {
   /** A fractional who held a seat there: their name once the company is open, else null with `held` true. */
   holder: string | null;
   held: boolean;
+  /** They work there now (the seat is going). */
+  holderNow?: boolean;
   /** The company is open to the member. */
   open: boolean;
   /** A person who decides is on file there (their first name where the member can see it, else true): a note straight to them. */
@@ -282,9 +284,9 @@ export type MoveGo = "posting" | "record" | "warm" | "open" | "follow";
 /** The suggested move and the way in, in words, and where the move's button goes. */
 export function moveOf(row: Pick<RadarRow, "kinds" | "band">, w: WayFacts): { move: string; way: string; go: MoveGo; goText: string; long: string; wayLong: string; hasWay: boolean } {
   const role = row.kinds[0] === "role" || row.kinds.includes("role");
-  // The one decision every page shares (lib/wayIn.ts): someone they know, then a fractional who held a seat there by name,
-  // then who decides, then a seat holder not named yet, then the open role. So this never says "Ask the seat holder" where the company's own page says to write to who decides.
-  const kind = wayInKind({ know: w.paths > 0 || w.knows, buyer: !!w.buyer && w.open, holder: w.held, warmHolder: w.open && !!w.holder, role });
+  // The one decision every page shares (lib/wayIn.ts): someone they know, then a fractional who works there now, by name,
+  // then who decides, then a fractional who held a seat there, then the open role. So this never says "Ask the seat holder" where the company's own page says to write to who decides.
+  const kind = wayInKind({ know: w.paths > 0 || w.knows, buyer: !!w.buyer && w.open, holder: w.held, thereNow: w.open && !!w.holder && !!w.holderNow, role });
   if (kind === "know")
     return {
       move: "Ask for an introduction",

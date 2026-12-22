@@ -45,7 +45,7 @@ export function SharePanel({ v, busy, onClose, onLive, onMark, onDays, onFix, on
   const setLive = () => (setDrop(false), setConfirm(true));
   // On the one overlay system: Escape steps back one thing at a time (the status menu, the question, then the panel).
   const rootRef = useRef<HTMLDivElement>(null);
-  useLayer(rootRef, { id: confirm ? "confirm" : "panel", tab: confirm ? "trap" : "free", onEscape: () => (confirm ? setConfirm(false) : drop ? setDrop(false) : onClose()), first: (root) => root.querySelector<HTMLElement>(confirm ? ".ps-btn.solid" : "button, input") });
+  useLayer(rootRef, { back: false, id: confirm ? "confirm" : "panel", tab: confirm ? "trap" : "free", onEscape: () => (confirm ? setConfirm(false) : drop ? setDrop(false) : onClose()), first: (root) => root.querySelector<HTMLElement>(confirm ? ".ps-btn.solid" : "button, input") });
 
   if (confirm)
     return (

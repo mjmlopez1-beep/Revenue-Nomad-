@@ -19,7 +19,7 @@ import type { WarmRow } from "@/lib/paths/types";
 import { useApp } from "../shell/pages";
 import { useToast } from "../../ui/shared";
 import { useUi } from "../ui";
-import { usePipeline, pipelineAct } from "../pipelineStore";
+import { askSent, pipelineAct, usePipeline } from "../pipelineStore";
 import { useApprove, useSendOn, draftKey } from "../send/Send";
 import { BrandLogo } from "../../ui/BrandLogo";
 import { NoEmail } from "../NoEmail";
@@ -373,7 +373,7 @@ export function Day1Draft({ i, to, tie, hiring, onClose, onSent }: { i: CoInfo; 
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(`${subject}\n\n${body}`);
-      toast("Your note is copied.");
+      askSent(toast, () => sentIt(), "Your note is copied.");
     } catch {
       setSaid("Select the note and copy it.");
     }

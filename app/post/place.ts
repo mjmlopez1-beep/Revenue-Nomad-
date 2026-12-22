@@ -39,10 +39,10 @@ export type Ui2Page = (typeof UI2_PAGES)[number];
 /**
  * Under the new look an old address opens the page that is its new home (BUILD_PLAN part 2):
  * Where you can get in is Warm paths, Integrations is Settings, the old "Use it in Claude" link
- * (?p=claude) is Agent access, Notifications is Alerts and workflows. The rest keep their page,
+ * (?p=claude) is Agent access, Notifications is Settings at its Notifications (the switches). The rest keep their page,
  * and the nav marks their new item (navModel.ts currentKey2).
  */
-export const UI2_FROM_OLD: Partial<Record<string, Ui2Page>> = { getin: "warm", integrations: "settings", claude: "agent", notifications: "alerts", network: "warm" };
+export const UI2_FROM_OLD: Partial<Record<string, Ui2Page>> = { getin: "warm", integrations: "settings", claude: "agent", notifications: "settings", network: "warm" };
 /** The page an old page key opens with the new look on (itself when it has no new home). */
 export const ui2PageOf = <T extends string>(p: T): T | Ui2Page => UI2_FROM_OLD[p] ?? p;
 
@@ -56,7 +56,7 @@ export const ui2PageOf = <T extends string>(p: T): T | Ui2Page => UI2_FROM_OLD[p
 export const SETTINGS_SECTIONS = ["profile", "ideal", "voice", "conn", "notif", "sig", "priv", "agents", "plan", "data"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 /** The ?p= keys (besides settings) that open Settings at a section in the new look. */
-export const SETTINGS_PAGE_OF: Record<string, SettingsSection> = { profile: "profile", voice: "voice", connections: "conn", signature: "sig", privacy: "priv", account: "data" };
+export const SETTINGS_PAGE_OF: Record<string, SettingsSection> = { profile: "profile", voice: "voice", connections: "conn", signature: "sig", privacy: "priv", account: "data", notifications: "notif" };
 /** A section by its own key or a plain word (sec=connections, sec=notifications). */
 const SEC_WORDS: Record<string, SettingsSection> = {
   ...Object.fromEntries(SETTINGS_SECTIONS.map((k) => [k, k])),

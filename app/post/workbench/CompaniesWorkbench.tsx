@@ -38,7 +38,7 @@ import {
   type CoInfo, type Filters, type RecordType, type Row, type SortKey, type Tab,
 } from "../model";
 import { useUi, type AppPage } from "../ui";
-import { pipelineAct } from "../pipelineStore";
+import { asAsk, markAsSent, pipelineAct } from "../pipelineStore";
 import { colsOf, withCols } from "../place";
 import { BottomTabs } from "./BottomTabs";
 import { columnOf, defaultCols, fillRate, visibleColumns } from "./columns";
@@ -513,8 +513,8 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
         const b = bestBuyer(i.c, me.function)!;
         const move = buyerNoteMove(i.c, b, live);
         const next = () => setNotes((n) => n.slice(1));
-        const sent = () => void pipelineAct({ type: "pipeline.sent", companyId: i.c.id, from: "record", ...moveSent(move) });
-        return <NoteSheet key={i.c.id} m={move} row={{ id: i.c.id, kinds: [], lines: [] }} me={live} onClose={next} onUsed={sent} onSent={() => (sent(), next())} onClaude={next} sentLabel={notes.length > 1 ? `Mark as sent, next of ${notes.length}` : "Mark as sent"} />;
+        const sent = (help?: boolean) => void markAsSent(toast, { type: "pipeline.sent", companyId: i.c.id, from: "record", ...moveSent(move), ...asAsk(help) });
+        return <NoteSheet key={i.c.id} m={move} row={{ id: i.c.id, kinds: [], lines: [] }} me={live} onClose={next} onSent={(_ch, help) => (sent(help), next())} onClaude={next} sentLabel={notes.length > 1 ? `Mark as sent, next of ${notes.length}` : "Mark as sent"} />;
       })()}
     {passes[0] && <PassSheet key={passes[0].c.id} company={passes[0].c.id} from="record" infos={infos} onClose={() => setPasses((p) => p.slice(1))} />}
     </>

@@ -42,7 +42,7 @@ import { useAddThem } from "../ui3/AddConfirm";
 import { planKind } from "../display";
 import { planPrice } from "../price";
 import { CAPPED_SHORT, COMPANY_SAY, cappedCount } from "@/lib/priceWords";
-import { pipelineAct, usePipeline } from "../pipelineStore";
+import { asAsk, markAsSent, pipelineAct, usePipeline } from "../pipelineStore";
 import { firstOf, ownOf } from "../firstVisit";
 import { PersonBubble, dayWords, shownPerson, srcLine, useKnownByRecord } from "../PersonBubble";
 import { ConnectPanel, warmWord, type SourceKey } from "../network/ConnectPanel";
@@ -506,8 +506,8 @@ export function PeoplePage() {
           const rel = r.p!.cells.relationship;
           const move = buyerNoteMove(r.i.c, { p: r.p!, e: r.e ?? null, rel: rel?.s === "value" ? rel.v : null }, live);
           const next = () => setNotes((x) => x.slice(1));
-          const sent = () => void pipelineAct({ type: "pipeline.sent", companyId: r.i.c.id, from: "record", ...moveSent(move) });
-          return <NoteSheet key={r.key} m={move} row={{ id: r.i.c.id, kinds: [], lines: [] }} me={live} onClose={next} onUsed={sent} onSent={() => (sent(), next())} onClaude={next} sentLabel={notes.length > 1 ? `Mark as sent, next of ${notes.length}` : "Mark as sent"} />;
+          const sent = (help?: boolean) => void markAsSent(toast, { type: "pipeline.sent", companyId: r.i.c.id, from: "record", ...moveSent(move), ...asAsk(help) });
+          return <NoteSheet key={r.key} m={move} row={{ id: r.i.c.id, kinds: [], lines: [] }} me={live} onClose={next} onSent={(_ch, help) => (sent(help), next())} onClaude={next} sentLabel={notes.length > 1 ? `Mark as sent, next of ${notes.length}` : "Mark as sent"} />;
         })()}
       {passes[0] && <PassSheet key={passes[0].c.id} company={passes[0].c.id} from="record" infos={c.infos} onClose={() => setPasses((p) => p.slice(1))} />}
     </>

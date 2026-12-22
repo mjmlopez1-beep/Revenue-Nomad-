@@ -28,7 +28,7 @@ import { PassSheet } from "../PeerSheets";
 import { openPlans } from "../Billing";
 import { useMedia } from "../hooks";
 import { isOpenRole, namedFn } from "../model";
-import { pipelineAct } from "../pipelineStore";
+import { asAsk, markAsSent } from "../pipelineStore";
 import { useUi } from "../ui";
 import { useApp } from "../shell/pages";
 import { PageShell } from "../ui3/frames";
@@ -801,15 +801,13 @@ export function HiringNow() {
           row={{ id: note.rec.id, kinds: ["role"], lines: [] }}
           me={live}
           onClose={() => setNote(null)}
-          onUsed={() => void pipelineAct({ type: "pipeline.sent", companyId: note.rec.id, from: "record", ...moveSent(noteMove) })}
-          onSent={() => {
-            void pipelineAct({ type: "pipeline.sent", companyId: note.rec.id, from: "record", ...moveSent(noteMove) });
-            toast("Pitched today. It is in your pipeline as Sent.");
+          onSent={(ch, help) => {
+            if (ch !== "merlin") void markAsSent(toast, { type: "pipeline.sent", companyId: note.rec.id, from: "record", ...moveSent(noteMove), ...asAsk(help) });
             setNote(null);
             setOpen(null);
           }}
           onClaude={() => setNote(null)}
-          sentLabel="Mark as pitched"
+          sentLabel="Mark as sent"
         />
       )}
       {pass && <PassSheet key={`pass:${pass.roleKey}`} company={pass.pub} role={pass.roleKey} from="role" infos={c.infos} onClose={() => setPass(null)} />}

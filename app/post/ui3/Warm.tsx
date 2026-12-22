@@ -40,7 +40,8 @@ import { useLayer, useUi } from "../ui";
 import { COMPANY_PRICE } from "@/lib/tableFields";
 import { freeCompanyNow, planStateWords } from "../display";
 import { useToast } from "../../ui/shared";
-import { WAY_EVENT, useWayIn, wayPost } from "../network/useWays";
+import { WAY_EVENT, useWayIn } from "../network/useWays";
+import { askRoute } from "./askRoute";
 import { useUi3Head } from "./head";
 import { loadWarm, loadWarmOnVisit, lockedWarm, takeWarmFocus, useTargets, useWarmShared, warmList } from "./data";
 import { beforeImportWays } from "./coIntel";
@@ -591,11 +592,7 @@ export function Ui3Warm() {
           company={name}
           companyId={id}
           onClose={() => setAsk(false)}
-          onUsed={async () => {
-            const r = await wayPost(id, { do: "go", route: route.id });
-            if (r.error) toast(r.error, true);
-            else toast(`Kept as your plan at ${name}. Merlin reminds you when it's time to nudge.`);
-          }}
+          onUsed={() => askRoute(toast, id, route)}
         />
       )}
     </PageShell>
@@ -662,7 +659,7 @@ export function MapWait({ state, hasText, onRetry }: { state: "loading" | "slow"
 }
 
 /** The drafted ask (the route's first step), editable, opened in the member's own mail or copied. Never sent from here. */
-function AskSheet({ route, company, companyId, onClose, onUsed }: { route: RouteView; company: string; companyId: string; onClose: () => void; onUsed: () => void }) {
+export function AskSheet({ route, company, companyId, onClose, onUsed }: { route: RouteView; company: string; companyId: string; onClose: () => void; onUsed: () => void }) {
   const step = route.steps.find((s) => s.note) ?? route.steps[0];
   const routeNote = step?.note ?? null;
   // Their address: the route's own, else the member's own for them from any source (app/post/recipient.ts).
@@ -692,15 +689,12 @@ function AskSheet({ route, company, companyId, onClose, onUsed }: { route: Route
     else keepPersonDraft(key, s, b);
   };
   const ownWords = !!key && (subject !== (note?.subject ?? "") || body !== (note?.body ?? ""));
-  const [used, setUsed] = useState(false);
   const toast = useToast();
   // On the one overlay system: focus goes in, Tab stays inside, Escape closes it, focus goes back.
   const sheetRef = useRef<HTMLDivElement>(null);
   useLayer(sheetRef, { onEscape: onClose, tab: "trap", first: (root) => root.querySelector<HTMLElement>("h2") });
-  const use = () => {
-    if (!used) onUsed();
-    setUsed(true);
-  };
+  // Copied or opened in their mail: the page asks whether it went, each time.
+  const use = () => onUsed();
   return (
     <div className="m-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={sheetRef} className="m-sheet wp-ask" role="dialog" aria-modal="true" aria-labelledby="wp-ask-h">
@@ -732,8 +726,7 @@ function AskSheet({ route, company, companyId, onClose, onUsed }: { route: Route
                 type="button"
                 className="m-btn m-btn-secondary"
                 onClick={() => {
-                  void navigator.clipboard?.writeText(`${subject}\n\n${body}`).then(() => toast("Copied. Paste it into your mail."));
-                  use();
+                  void navigator.clipboard?.writeText(`${subject}\n\n${body}`).then(use, () => toast("That didn't copy. Select the note and copy it yourself.", true));
                 }}
               >
                 <Ic n="copy" />
