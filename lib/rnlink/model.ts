@@ -437,7 +437,7 @@ export const headlineRefused = (v: string) =>
 
 /** State.rnlink[memberId]: the member's last lookup (kept 7 days, not found too) and what they added from it. */
 export interface RnLinkRec {
-  /** When Merlin last looked their email up (ISO). */
+  /** When Merlin last looked their sign-in email up (ISO). Empty: not asked yet (signin.ts), only Not now or Check again is kept. */
   at: string;
   found: boolean;
   /** Only while found: what the review reads. */
@@ -448,6 +448,8 @@ export interface RnLinkRec {
   dismissed?: string;
   /** Add to Merlin: when, and how many seats it added in all. */
   imported?: { at: string; seats: number; facts: number };
+  /** A link they made before Dec 22, 2026 (signin.ts): a "none" leaves it alone. Gone once the sign-in email finds a profile. */
+  mine?: true;
   /** What they chose to keep for themselves alone: the words, the badge and its link. */
   kept?: {
     rate?: string;
