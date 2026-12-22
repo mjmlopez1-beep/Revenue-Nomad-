@@ -71,8 +71,9 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
   let liveRows = st.crystal === "all" ? open.filter((r) => r.live).slice(0, MOVE_CANDIDATES) : [];
   // The first three (lib/firstThree.ts, owner Dec 21, 2026) read the latest day and then what Crystal Ball holds in its
   // own range (the list its page and onboarding show), so a leader's opening posted last week is not lost to an Account
-  // Executive posting that arrived today. A day whose moves are all done stays done.
-  if (rv.ready && !(rv.rows.length && !open.some((r) => !st.picked.has(r.id)) && !st.picked.size)) {
+  // Executive posting that arrived today. A day whose moves were all marked done stays done; one the member said Not now to,
+  // or added to their targets, gives way to the next ranked company.
+  if (rv.ready && !(rv.rows.length && rv.rows.every((r) => st.done.has(r.id)))) {
     const ranged = await radarView(token, null, new Date(nowMs).toISOString(), "auto").catch(() => null);
     const have = new Set([...rows, ...liveRows].map((r) => r.id));
     const more = hiringFirst((ranged?.rows ?? []).filter((r) => seen(r) && !have.has(r.id))).slice(0, MOVE_CANDIDATES);

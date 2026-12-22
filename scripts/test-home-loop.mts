@@ -136,6 +136,10 @@ async function inProcess() {
   const d3 = await day("NEW");
   check("Not now: the next ranked company takes its place, and nothing joins the pipeline", d3.picks.length === 3 && !d3.picks.some((p) => p.co.id === p2.co.id) && d3.picks.some((p) => !d0.picks.some((q) => q.co.id === p.co.id)) && same(at(d3, "reach"), at(d0, "reach")), names(d3.picks));
   check("Not now is the snooze, never the pipeline's Not now", (await PA.pipelineViewFor(TOK.NEW))!.counts.notnow === 0);
+  await act("NEW", { type: "move", id: p1.co.id, op: "snooze" });
+  const d3b = await day("NEW");
+  check("Not now on the day's freshest company too: the list fills again from what Crystal Ball holds", d3b.picks.length === 3 && !d3b.picks.some((p) => p.co.id === p1.co.id), names(d3b.picks));
+  await act("NEW", { type: "move", id: p1.co.id, op: "undo" });
   await act("NEW", { type: "move", id: p2.co.id, op: "undo" });
   check("and it comes back on Undo", same(names((await day("NEW")).picks), names(d0.picks)));
   for (const p of d0.picks) await act("NEW", { type: "pipeline.add", companyIds: [p.co.id], from: "crystal" });
@@ -296,6 +300,8 @@ async function inBrowser() {
     const open = async (k: Who, w: number, o: { route?: (c: any) => Promise<void> } = {}) => {
       const ctx = await browser.newContext({ viewport: { width: w, height: w < 800 ? 844 : 900 }, timezoneId: "UTC", ...(w < 500 ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}) });
       await ctx.addCookies([{ name: "rn_table", value: TOK[k], url: BASE }]);
+      // tsx names the functions it hands the page with a helper the page doesn't have.
+      await ctx.addInitScript("window.__name = (f) => f;");
       await o.route?.(ctx);
       const p = await ctx.newPage();
       p.on("pageerror", (e: Error) => errors.push(`${k} ${w}: ${e.message}`));
@@ -307,8 +313,13 @@ async function inBrowser() {
     const shot = async (p: any, name: string) => {
       if (!SHOTS) return;
       mkdirSync(SHOTS, { recursive: true });
+      // The page scrolls inside its frame on a desktop: the whole of it in one picture.
+      const was = p.viewportSize();
+      const h = await p.evaluate(() => Math.max(...[...document.querySelectorAll<HTMLElement>("main, .m-main, body")].map((x) => x.scrollHeight + Math.max(0, x.getBoundingClientRect().top))));
+      if (was.width >= 800) await p.setViewportSize({ width: was.width, height: Math.min(4000, Math.ceil(h) + 8) });
       await p.waitForTimeout(900);
       await p.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage: true });
+      await p.setViewportSize(was);
     };
     const read = (p: any) =>
       p.evaluate(() => {

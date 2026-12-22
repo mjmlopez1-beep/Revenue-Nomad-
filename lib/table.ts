@@ -7683,7 +7683,7 @@ export function onFileAt(seed: Seed, s: State, memberId: string, companyId: stri
 export async function moveState(
   token: string | null,
   nowMs = Date.now(),
-): Promise<{ hidden: Set<string>; month: number; crystal: "all" | "one" | "used" | null; free: string | null; /** Today's picks already added to the member's targets (lib/pipeline.ts pickedToday), public ids: hidden as moves, kept in their place on Home. */ picked: Set<string> } | null> {
+): Promise<{ hidden: Set<string>; month: number; crystal: "all" | "one" | "used" | null; free: string | null; /** Today's picks already added to the member's targets (lib/pipeline.ts pickedToday), public ids: hidden as moves, kept in their place on Home. */ picked: Set<string>; /** The companies whose move the member marked done (DONE_DAYS), public ids. */ done: Set<string> } | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
@@ -7694,7 +7694,7 @@ export async function moveState(
   // A lead the member passed to a peer is the peer's now (unless the peer declined it): never a move of the member's (audit d1).
   const passed = (s.peers?.passes ?? []).filter((q) => q.by === me.id && q.status !== "declined").map((q) => q.companyId);
   const hidden = new Set([...movesHidden(log, nowMs), ...pipelineHidden(s.pipeline?.[me.id], nowMs), ...memberOwnCompanyIds(seed, s, me.id), ...passed]);
-  return { hidden: new Set([...hidden].map((id) => pubId(id))), month: movesThisMonth(log, nowMs), crystal: crystalOf(s, me.id, nowMs), free: freeMoveOf(s, me.id, nowMs), picked: new Set(pickedToday(s.pipeline?.[me.id], nowMs).map((e) => pubId(e.companyId))) };
+  return { hidden: new Set([...hidden].map((id) => pubId(id))), month: movesThisMonth(log, nowMs), crystal: crystalOf(s, me.id, nowMs), free: freeMoveOf(s, me.id, nowMs), picked: new Set(pickedToday(s.pipeline?.[me.id], nowMs).map((e) => pubId(e.companyId))), done: new Set(Object.keys(log?.done ?? {}).map((id) => pubId(id))) };
 }
 
 /**

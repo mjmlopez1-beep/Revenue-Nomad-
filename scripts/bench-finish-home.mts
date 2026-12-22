@@ -5,7 +5,7 @@
  *   npx tsx scripts/bench-finish-home.mts [--companies 7400] [--wait 4000] [--warm] [--json]
  *
  * A member on the trial sends set-up's ideal client (Sales, US SaaS) and, --wait ms later (the rest of set-up), presses
- * Finish: the settings Finish sends, then what Home asks for on arrival (the table, Today, First win), one after the other
+ * Finish: the settings Finish sends, then what Home asks for on arrival (the table, Today, the daily loop's day, First win), one after the other
  * as the server's one thread runs them. Prints each part and the total.
  */
 import { mkdtempSync, rmSync, mkdirSync } from "node:fs";
@@ -27,6 +27,7 @@ globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof f
 
 const T = await import("../lib/table");
 const { todayView } = await import("../lib/today");
+const { homeDay } = await import("../lib/dayList");
 const { firstWinView } = await import("../lib/firstWinView");
 const { packedViewJson } = await import("../lib/viewWire");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -53,6 +54,8 @@ await time("finish: settings", async () => {
   await T.perform(tok, { type: "settings", stripOff: "whatsnew" } as never, BASE);
 });
 await time("home: today", () => todayView(tok));
+await time("home: day", () => homeDay(tok, "America/New_York"));
+await time("home: day again", () => homeDay(tok, "America/New_York"));
 await time("home: table", async () => packedViewJson(await T.buildView(tok)));
 await time("home: first win", () => firstWinView(tok));
 const total = Math.round(performance.now() - t0);

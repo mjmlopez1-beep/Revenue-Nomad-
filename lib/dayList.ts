@@ -210,7 +210,8 @@ export function bestWay(name: string | null, v: Pick<WayInView, "routes" | "lock
     const p = intro.nodes[1];
     const there = /^(Holds|Works there)\b|\bthere$|\bholds their\b/i.test(p.sub ?? "");
     const was = /\bheld\b/i.test(p.sub ?? "");
-    return { kind: "intro", nodes: nodes(intro), head: there && !was ? `${p.label} works there now.` : was ? `${p.label} worked there.` : `${p.label} can introduce you.`, button: `Ask ${first(p.label)}`, route: intro.id };
+    return { kind: "intro", nodes: nodes(intro), // Someone they know can ask for them; a fractional they have not met is said by what they are there.
+    head: isWarmRoute(intro) ? `${p.label} can introduce you.` : there && !was ? `${p.label} works there now.` : was ? `${p.label} worked there.` : `${p.label} can introduce you.`, button: `Ask ${first(p.label)}`, route: intro.id };
   }
   const cold = routes.find((r) => r.between === 0 && !last(r).company);
   if (cold) {
