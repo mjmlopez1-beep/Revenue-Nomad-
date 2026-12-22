@@ -569,6 +569,8 @@ export interface RadarSentRow {
   s?: number;
   /** Kept during the day, after the morning (radarInstant, Pro and the trial): Today adds it as a new move. */
   i?: 1;
+  /** Never sent: it happened the day of a delivery (index.ts dayRowsOf). Worked out when read, never kept. */
+  u?: 1;
 }
 
 /** Per member: what was sent, so a signal never goes twice, and each day's companies. */

@@ -61,14 +61,16 @@ export interface MovesAnswer {
 export async function movesFor(token: string | null, opts: { rv?: RadarView | null; nowMs?: number } = {}): Promise<MovesAnswer | null> {
   const nowMs = opts.nowMs ?? Date.now();
   const rv = opts.rv ?? (await radarView(token));
-  if (!rv) return null;
+  // The picks read what went out alone: a signal of the same day that came in after it is on Crystal Ball, never a new pick.
+  const sent = rv && (await radarView(token, null, undefined, null, { sentOnly: true }));
+  if (!rv || !sent) return null;
   const st = await moveState(token, nowMs);
   if (!st) return null;
   // The day's companies in Crystal Ball's order, without the ones done or snoozed, a few more than are shown so the best ways in can lead.
   // Hiring now highest (owner, Dec 16, 2026): a company with an open role in the member's function is always a candidate.
   // A pick the member added to their targets today is still ranked, so Home can show it in its place; it is never a move.
   const seen = (r: { id: string }) => !st.hidden.has(r.id) || st.picked.has(r.id);
-  const open = hiringFirst(rv.rows.filter(seen));
+  const open = hiringFirst(sent.rows.filter(seen));
   let rows = open.filter((r) => !r.live).slice(0, MOVE_CANDIDATES);
   // Pro and the trial: what arrived during the day, a new move after the first three (Free gets it in tomorrow's list).
   let liveRows = st.crystal === "all" ? open.filter((r) => r.live).slice(0, MOVE_CANDIDATES) : [];
@@ -76,8 +78,8 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
   // own range (the list its page and onboarding show), so a leader's opening posted last week is not lost to an Account
   // Executive posting that arrived today. A day whose moves were all marked done stays done; one the member said Not now to,
   // or added to their targets, gives way to the next ranked company.
-  if (rv.ready && !(rv.rows.length && rv.rows.every((r) => st.done.has(r.id)))) {
-    const ranged = await radarView(token, null, new Date(nowMs).toISOString(), "auto").catch(() => null);
+  if (rv.ready && !(sent.rows.length && sent.rows.every((r) => st.done.has(r.id)))) {
+    const ranged = await radarView(token, null, new Date(nowMs).toISOString(), "auto", { sentOnly: true }).catch(() => null);
     const have = new Set([...rows, ...liveRows].map((r) => r.id));
     const more = hiringFirst((ranged?.rows ?? []).filter((r) => seen(r) && !have.has(r.id))).slice(0, MOVE_CANDIDATES);
     // A day's row carries no signal days; the range's row of the same company does, so its Timing reads the same as on

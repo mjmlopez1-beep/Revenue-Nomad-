@@ -41,7 +41,8 @@
  * The day's view (radarView): the companies that went out that UTC day, as kept with the delivery
  * (State.radar.members[id].days, RADAR_KEEP_VIEW_DAYS: 31 days), so the email's link opens exactly
  * what the email listed. A day nothing went out lists the signals that happened that day. The page
- * reads them as ranges (Today, Last 7 days, Last 30 days): each company once, at its latest day.
+ * reads them as ranges (Today, Last 7 days, Last 30 days): each company once, at its latest day. The ranges and every
+ * reader but that link also list, after what went out, the day's other signals (RadarSentRow.u; owner, Dec 22, 2026).
  *
  * Never twice: each member's sent signals are kept (State.radar.members[id].sent, 120 days). A
  * signal is marked sent only when it went out by email or Slack. Each company sent is kept 30 days
@@ -402,10 +403,14 @@ const keptDay = (day: string, nowMs: number) => day <= dayOfMs(nowMs) && nowMs -
 /** Every day the view still opens, today first: the days Crystal Ball's companies come from (the page's ranges and crystalCompanyIds alike). */
 const keptDays = (nowMs: number) => Array.from({ length: RADAR_KEEP_VIEW_DAYS + 1 }, (_, i) => dayOfMs(nowMs - i * DAY)).filter((d) => keptDay(d, nowMs));
 
+/** The days as a delivery's link lists them: without the signals that never went out (RadarSentRow.u). */
+const asSent = (byDay: Map<string, RadarSentRow[]>): Map<string, RadarSentRow[]> => new Map([...byDay].map(([d, rows]) => [d, rows.some((x) => x.u) ? rows.filter((x) => !x.u) : rows] as const));
+
 /**
  * The member's Crystal Ball rows for these UTC days, as the day's view lists them: a day something
- * went out lists exactly what went out (kept with the delivery); any other day lists the signals
- * that happened that day and never went out. Only companies still on file.
+ * went out lists what went out (kept with the delivery), then the day's other signals, marked `u`
+ * (never sent: a weaker one, or one Merlin saw after the morning), which a link to that day leaves out
+ * (asSent); any other day lists the signals that happened that day and never went out. Only companies still on file.
  */
 export type DayRows = { p: RadarProfile; ready: boolean; byDay: Map<string, RadarSentRow[]>; raw: RawSignal[]; icpOut?: IcpOut[] };
 /**
@@ -566,7 +571,8 @@ function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boole
   if (!ready || !wanted.length) return { p, ready, byDay, raw: [] };
   const kept = s.radar?.members?.[m.id]?.days ?? {};
   const keptKeys = new Set(Object.values(kept).flatMap((rows) => rows.map((x) => x.k)));
-  // Days nothing went out: the signals that happened that day (and never went out another day).
+  // The signals that happened on a day and never went out, that day or another: all a day nothing went out lists, and what
+  // a delivery's day lists after what went out.
   const fromMs = Math.min(...wanted.map(dayStart));
   const raw = detectSignals(seed, s, fromMs, nowMs);
   // [google network] the page ranks by who the member knows too (networkWarmth: nothing with RN_GOOGLE off).
@@ -668,7 +674,10 @@ function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boole
   for (const d of wanted) {
     const j = judged.get(d);
     const dayLive = () => liveAll.filter((x) => x.at.slice(0, 10) === d).map(sentRow);
-    const base = j?.dropped ? [...j.rows.map(retuned), ...dayLive()] : j?.rows.length ? j.rows.map(retuned) : live.filter((x) => x.at.slice(0, 10) === d).map(sentRow);
+    // Told already under its other key (a still-true state and the event it stands for): never the same news twice.
+    const told = (x: Scored) => (!!x.of && keptKeys.has(x.of)) || keptKeys.has(`still:${x.key}`) || (x.sameAs ?? []).some((k) => keptKeys.has(k));
+    const others = () => live.filter((x) => x.at.slice(0, 10) === d && !told(x)).map((x): RadarSentRow => ({ ...sentRow(x), u: 1 }));
+    const base = j?.dropped ? [...j.rows.map(retuned), ...dayLive()] : j?.rows.length ? [...j.rows.map(retuned), ...others()] : live.filter((x) => x.at.slice(0, 10) === d).map(sentRow);
     // The member's own companies (a client now or before, a former employer, a won deal) are never a prospect, kept or not.
     const listed = (d === today ? [...base, ...extra] : base).filter((x) => !seatFilled(x) && !p.clients?.has(x.c));
     const rows = listed.map(redated);
@@ -724,7 +733,8 @@ function keepBall(m: Member, ids: Set<string>, rows: Map<string, RadarSentRow>) 
 }
 function rowsByCompany(byDay: Map<string, RadarSentRow[]>): Map<string, RadarSentRow> {
   const out = new Map<string, RadarSentRow>();
-  for (const d of [...byDay.keys()].sort().reverse()) for (const x of byDay.get(d) ?? []) if (!out.has(x.c)) out.set(x.c, x);
+  // A signal that never went out speaks for its company only when nothing else does.
+  for (const unsent of [false, true]) for (const d of [...byDay.keys()].sort().reverse()) for (const x of byDay.get(d) ?? []) if (!!x.u === unsent && !out.has(x.c)) out.set(x.c, x);
   return out;
 }
 export function crystalCompanyIds(seed: Seed, s: State, m: Member, nowMs: number, opts: { decide?: boolean } = {}): Set<string> {
@@ -782,16 +792,27 @@ const bandOrder = (b?: string) => BAND_ORDER[b ?? ""] ?? 3;
 /**
  * A range's rows: each company once, with its signals of the most recent day it appeared on
  * (`days` today first), and that day. In the order the page reads: most likely first, then newest,
- * then the day's own order (its most likely first).
+ * then the day's own order (its most likely first). A signal of a delivery's day that never went out (`u`) never moves a
+ * company off the day it was sent: it joins the company's own row, or lists the company when nothing else does.
  */
 function rangeRows(byDay: Map<string, RadarSentRow[]>, days: string[]): { rows: RadarSentRow[]; dayOf: Map<string, string> } {
   const dayOf = new Map<string, string>();
   const rows: RadarSentRow[] = [];
   for (const d of days)
     for (const x of byDay.get(d) ?? []) {
+      if (x.u) continue;
       const at = dayOf.get(x.c);
       if (at === undefined) dayOf.set(x.c, d);
       else if (at !== d) continue;
+      rows.push(x);
+    }
+  const own = new Map(dayOf);
+  for (const d of days)
+    for (const x of byDay.get(d) ?? []) {
+      if (!x.u) continue;
+      const at = own.get(x.c) ?? dayOf.get(x.c);
+      if (at === undefined) dayOf.set(x.c, d);
+      else if (own.has(x.c) ? d < at : d !== at) continue;
       rows.push(x);
     }
   return { rows, dayOf };
@@ -800,7 +821,7 @@ function rangeRows(byDay: Map<string, RadarSentRow[]>, days: string[]): { rows: 
 /**
  * GET /api/table?radar=1[&day=YYYY-MM-DD]: one UTC day's companies for the member, the list the
  * email's and Slack's links open. A day something went out lists exactly what went out (kept with
- * the delivery); any other day of the last RADAR_VIEW_DAYS lists the signals that happened that
+ * the delivery) when it is asked for, and its other signals after them everywhere else; any other day of the last RADAR_VIEW_DAYS lists the signals that happened that
  * day and were never sent. Only the member's own signals, and only companies still in the table.
  * No day asked: the latest day with something in it. A day older than what is kept (or not a
  * day): the latest, with `expired`. Null when signed out. Home, Today's moves and the connect
@@ -811,24 +832,27 @@ function rangeRows(byDay: Map<string, RadarSentRow[]>, days: string[]): { rows: 
  * asked for (RADAR_RANGES), or by default the last 30 days (RADAR_DEFAULT_RANGE, owner audit 2026-12-03),
  * each by the signals that happened in it (types.ts sigInRange). A kept day asked for (an email's or Slack's link) lists that day alone, as before, with
  * `range` null; one that isn't kept opens the default range with `expired`.
+ *
+ * `sentOnly` (Today's moves, lib/movesView.ts): without the signals of a delivery's day that never went out, so one that
+ * comes in after the morning never changes the picks a member has seen, nor Free's one company.
  */
-export async function radarView(token: string | null, dayAsked?: string | null, nowIso?: string, rangeAsked?: string | null): Promise<RadarView | null> {
+export async function radarView(token: string | null, dayAsked?: string | null, nowIso?: string, rangeAsked?: string | null, opts: { sentOnly?: boolean } = {}): Promise<RadarView | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const m = memberByToken(seed, token, s);
   if (!m) return null;
   const nowMs = Date.parse(nowIso ?? "") || Date.now();
-  if (!isCommittedState(s)) return radarViewOf(seed, s, m, nowMs, dayAsked, rangeAsked);
+  if (!isCommittedState(s)) return radarViewOf(seed, s, m, nowMs, dayAsked, rangeAsked, opts.sentOnly);
   // The graph and the indexes the page reads, worked out in steps when this state's are not kept yet.
   await T.prepare(seed, s);
   // One page asks for the same list two or three times (Home: today's moves, then its count): worked out once for the
   // state it was read from, for VIEW_AGAIN_MS. A plan, an unlock, a removal is a new state, so it is never read again.
   let per = viewsKept.get(s);
   if (!per) viewsKept.set(s, (per = new Map()));
-  const k = JSON.stringify([m.id, dayAsked ?? null, rangeAsked ?? null, Math.floor(nowMs / VIEW_AGAIN_MS)]);
+  const k = JSON.stringify([m.id, dayAsked ?? null, rangeAsked ?? null, !!opts.sentOnly, Math.floor(nowMs / VIEW_AGAIN_MS)]);
   let p = per.get(k);
   if (!p) {
     if (per.size > 50) per.clear();
-    per.set(k, (p = radarViewOf(seed, s, m, nowMs, dayAsked, rangeAsked)));
+    per.set(k, (p = radarViewOf(seed, s, m, nowMs, dayAsked, rangeAsked, opts.sentOnly)));
     p.catch(() => per.delete(k));
   }
   const v = await p;
@@ -846,7 +870,7 @@ function rolesChecked(tracks: Ctx["tracks"]): Map<string, string> {
 }
 const VIEW_AGAIN_MS = 5_000;
 let viewsKept = new WeakMap<State, Map<string, Promise<RadarView>>>();
-async function radarViewOf(seed: Seed, s: State, m: Member, nowMs: number, dayAsked?: string | null, rangeAsked?: string | null): Promise<RadarView> {
+async function radarViewOf(seed: Seed, s: State, m: Member, nowMs: number, dayAsked?: string | null, rangeAsked?: string | null, sentOnly = false): Promise<RadarView> {
   const today = dayOfMs(nowMs);
   const c = ctxOf(seed, s, nowMs);
   const ranged = rangeAsked != null;
@@ -859,7 +883,8 @@ async function radarViewOf(seed: Seed, s: State, m: Member, nowMs: number, dayAs
   // for by its link (an email's, Slack's) lists what it listed, and the latest day Home reads is the deliveries' and events'.
   const wanted = ranged ? kept : inKeep && !list.includes(asked!) ? [...list, asked!] : list;
   await warmDayRows(c, m, wanted, { standing: ranged });
-  const { p, ready, byDay, raw, icpOut } = dayRows(c, m, wanted, { standing: ranged });
+  const { p, ready, byDay: listedBy, raw, icpOut } = dayRows(c, m, wanted, { standing: ranged });
+  const byDay = sentOnly || inKeep ? asSent(listedBy) : listedBy;
   // How recent a signal must be (types.ts sigInRange, bandByAge; owner audit 2026-12-03): every row reads the strength its
   // age allows, and the page's ranges and the latest day Home reads list only signals that happened in the last 30 days (or
   // are true today: an open role, a gap). A raise under FUNDING_SIGNAL_MIN_USD kept before that rule is no signal either.
@@ -950,7 +975,7 @@ async function radarViewOf(seed: Seed, s: State, m: Member, nowMs: number, dayAs
       const y = rank.get(b.co)!;
       return bandOrder(a.band) - bandOrder(b.band) || x.fresh - y.fresh || proofRank(a) - proofRank(b) || (tuned ? (score.get(b.co) ?? 0) - (score.get(a.co) ?? 0) : 0) || x.age - y.age;
     });
-  const out = range ? outRows(c, m, p, byDay, raw, outs, kept, proName, icpOut) : [];
+  const out = range ? outRows(c, m, p, asSent(byDay), raw, outs, kept, proName, icpOut) : [];
   return {
     on: ((x) => x.email !== "off" || x.slack)(radarPrefs(s.profiles[m.id])),
     ready,

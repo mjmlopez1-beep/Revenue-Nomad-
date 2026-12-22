@@ -577,7 +577,7 @@ async function units() {
       else delete p[m.id];
       s.paths = p;
     };
-    /** What went out to this member, by day. A day something went out lists only that, so what the random changes above left is set here. */
+    /** What went out to this member, by day: what the random changes above left is set here. */
     const setDays = (s: S, days: Record<string, object[]>) => {
       const r = obj(s, "radar") as { members?: Record<string, unknown> };
       s.radar = { ...r, members: { ...r.members, [m.id]: { sent: {}, days } } };
@@ -637,13 +637,15 @@ async function units() {
     }
     if (minMs === undefined) delete process.env.RN_PASS_STALE_MIN_MS;
     else process.env.RN_PASS_STALE_MIN_MS = minMs;
-    // A day something went out lists only what went out: the stored answer and the live one alike.
+    // A day something went out lists it first, then the day's other signals: the stored answer and the live one alike.
     await mutate((s) => {
       setFile(s, true);
       setDays(s, { [iso(2).slice(0, 10)]: [{ k: "fund:mine:2", c: W.companies[7].id, kind: "funding", l: "Raised about $30M · Money in usually means hiring", b: "Medium", a: iso(2).slice(0, 10) }] });
     });
     await buildFor([m.id]);
     const j = await judge(m.id, "range");
+    const that = j.x.use === "no" ? [] : (j.x.rows.byDay.get(iso(2).slice(0, 10)) ?? []);
+    check("a day something went out: what went out first, then the day's other signals, never sent", that[0]?.k === "fund:mine:2" && !that[0].u && that.length > 1 && that.slice(1).every((x) => x.u), that.slice(0, 3));
     check("a day something went out: the stored answer is the live one", j.x.use === "fresh" && text(j.x.rows) === text(R.crystalModel(seed, j.s, j.m, "range", j.at)), j.x.use);
     await mutate((s) => {
       setFile(s, false);

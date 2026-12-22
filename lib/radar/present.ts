@@ -348,7 +348,7 @@ const BAND_RANK: Record<RadarBand, number> = { High: 0, Medium: 1, Low: 2 };
  * likely first), its lines in order, each with its note (band and why-now), and the company's best band.
  */
 export function rowsOf(
-  sent: { c: string; kind: RadarKind; l: string; b?: RadarBand; w?: string; a?: string; o?: 1; h?: [number, number]; seen?: string; chk?: string; i?: 1 }[],
+  sent: { c: string; kind: RadarKind; l: string; b?: RadarBand; w?: string; a?: string; o?: 1; h?: [number, number]; seen?: string; chk?: string; i?: 1; u?: 1 }[],
   pub: (companyId: string) => string,
 ): { id: string; c: string; kinds: RadarKind[]; lines: string[]; notes: string[]; band?: RadarBand; sigs: RadarSigView[]; h?: [number, number]; live?: true }[] {
   const by = new Map<string, { id: string; c: string; kinds: RadarKind[]; lines: string[]; notes: string[]; band?: RadarBand; sigs: RadarSigView[]; h?: [number, number]; live?: true; morning?: true }>();
@@ -357,7 +357,7 @@ export function rowsOf(
     if (!r) by.set(x.c, (r = { id: pub(x.c), c: x.c, kinds: [], lines: [], notes: [], sigs: [] }));
     // Arrived during the day (radarInstant) and not in the morning's list too: a new move for Pro and the trial.
     if (x.i && !r.morning) r.live = true;
-    else if (!x.i) (r.morning = true), delete r.live;
+    else if (!x.i && !x.u) (r.morning = true), delete r.live;
     if (!r.kinds.includes(x.kind)) r.kinds.push(x.kind);
     if (!r.lines.includes(x.l)) {
       r.lines.push(x.l);
