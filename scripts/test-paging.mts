@@ -235,6 +235,17 @@ if (!up) {
 }
 
 type Got = { status: number; wire: number; body: string; headers: http.IncomingHttpHeaders };
+/** zstd as Chromium reads it: every frame, one after another (Node reads the first alone). */
+function unzstd(raw: Buffer): Buffer {
+  const out: Buffer[] = [];
+  for (let i = 0; i < raw.length; ) {
+    let n = raw.indexOf(Buffer.from([0x28, 0xb5, 0x2f, 0xfd]), i + 4);
+    if (n < 0) n = raw.length;
+    out.push((zlib as unknown as { zstdDecompressSync: (b: Buffer) => Buffer }).zstdDecompressSync(raw.subarray(i, n)));
+    i = n;
+  }
+  return Buffer.concat(out);
+}
 function get(p: string, who: { token: string } | null, headers: Record<string, string> = {}): Promise<Got> {
   return new Promise((done) => {
     const req = http.get(`${BASE}${p}`, { headers: { ...(who ? { cookie: `rn_table=${who.token}` } : {}), ...headers }, agent: false }, (res) => {
@@ -245,7 +256,7 @@ function get(p: string, who: { token: string } | null, headers: Record<string, s
         const e = res.headers["content-encoding"];
         let body = "";
         try {
-          body = (e === "br" ? zlib.brotliDecompressSync(raw) : e === "gzip" ? zlib.gunzipSync(raw) : raw).toString("utf8");
+          body = (e === "zstd" ? unzstd(raw) : e === "br" ? zlib.brotliDecompressSync(raw) : e === "gzip" ? zlib.gunzipSync(raw) : raw).toString("utf8");
         } catch {
           body = "<undecodable>";
         }
@@ -428,6 +439,50 @@ for (const [label, who] of [["Pro-like", PRO], ["Free", FREE]] as const) {
   check("their own change: 200 and a new ETag", d.status === 200 && !!d.headers.etag && d.headers.etag !== etag, { status: d.status, post: [pp.status, JSON.stringify(pp.json).slice(0, 300)] });
   const e = await get("/api/table?compact=1", PRO, { "accept-encoding": "br", "if-none-match": '"v1-not-this-one"' });
   check("an ETag that isn't this table's: the table", e.status === 200 && e.wire > 1000);
+}
+
+/* One browser, two members (app/ui/whoseTab.ts): signed out and someone else signed in. The browser still holds the first one's
+   table and its ETag, and the server its kept view and the blocks both tables share (lib/viewGzip.ts, ?compact=2). */
+{
+  const TABLE = "/api/table?compact=2";
+  const WAYS: [string, Record<string, string>][] = [
+    ["gzip", { "accept-encoding": "gzip, deflate, br" }],
+    ["zstd", { "accept-encoding": "gzip, deflate, br, zstd", "sec-ch-ua": '"Chromium";v="140"' }],
+  ];
+  const hasZstd = "zstdCompress" in zlib;
+  /** What the table says, without the version it was built on. */
+  const said = (g: Got) => g.body.replace(/"version":"[^"]*"/g, "");
+  const whose = (g: Got) => json(g)?.me?.id;
+  for (const [enc, how] of WAYS) {
+    if (enc === "zstd" && !hasZstd) continue;
+    // Each member's table by the way that shares nothing: every record written and compressed for them alone.
+    const alone = new Map<string, string>();
+    for (const m of [PRO, FREE]) alone.set(m.id, said(await get("/api/table?compact=1", m, { "accept-encoding": "br" })));
+    const a = await get(TABLE, PRO, how);
+    check(`${enc}: the first member's table, by shared blocks`, a.status === 200 && a.headers["content-encoding"] === enc && whose(a) === PRO.id && said(a) === alone.get(PRO.id), { status: a.status, enc: a.headers["content-encoding"], me: whose(a) });
+    const tag = String(a.headers.etag);
+    const b = await get(TABLE, FREE, { ...how, "if-none-match": tag });
+    check(`${enc}: the next member, with the first one's ETag still in the browser: their own table, never a 304`, b.status === 200 && b.headers.etag !== tag && whose(b) === FREE.id, { status: b.status, me: whose(b) });
+    check(`${enc}: and it is byte for byte the table made for them alone`, said(b) === alone.get(FREE.id) && said(b) !== said(a) && !b.body.includes(PRO.id));
+    const back = await get(TABLE, PRO, { ...how, "if-none-match": String(b.headers.etag) });
+    check(`${enc}: the first member back, with the second one's ETag: their own`, back.status === 200 && whose(back) === PRO.id && said(back) === alone.get(PRO.id), { status: back.status, me: whose(back) });
+    // Both at once, twenty asks: joined builds and kept views stay apart.
+    const many = await Promise.all(Array.from({ length: 20 }, (_, i) => ((m) => get(TABLE, m, how).then((g) => g.status === 200 && said(g) === alone.get(m.id)))(i % 2 ? PRO : FREE)));
+    check(`${enc}: both members asking at once: each their own, every time`, many.every(Boolean), many);
+    // The first member's page, left open, once the second is signed in: refused whatever is kept, with nothing of either's.
+    for (const url of [TABLE, "/api/table?compact=1", "/api/table?first=1&place=", "/api/table?today=1", "/api/table?radar=1&range=30d"]) {
+      await get(url, PRO, how);
+      await get(url, FREE, how);
+      for (const inm of [tag, String(b.headers.etag)]) {
+        const x = await get(url, FREE, { ...how, "x-rn-tab": PRO.id, "if-none-match": inm });
+        check(`${enc}: ${url} from the first member's page: refused, no table and no ETag`, x.status === 409 && x.headers["x-rn-switched"] === "1" && !x.headers.etag && !x.headers["x-view-version"] && x.wire < 300 && /no-store/.test(String(x.headers["cache-control"])), { status: x.status, wire: x.wire, etag: x.headers.etag });
+      }
+      const mine = await get(url, FREE, { ...how, "x-rn-tab": FREE.id });
+      check(`${enc}: ${url} from the second member's own page: answered`, mine.status === 200, mine.status);
+    }
+  }
+  const v = await get(TABLE, PRO, { "accept-encoding": "gzip" });
+  check("a member's table is private to their browser and asked about before each use", /private/.test(String(v.headers["cache-control"])) && /no-cache/.test(String(v.headers["cache-control"])), v.headers["cache-control"]);
 }
 
 /* /api/paths compressed */
