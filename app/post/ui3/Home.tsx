@@ -3,8 +3,8 @@
 /**
  * Home. Two states, one page:
  *
- *   early   while the path's next step comes before the pipeline step (homePlan.ts): the greeting, Merlin's picks, the path
- *           with its one lime step, your map, and what opens later.
+ *   early   set-up and Connect Slack, and any step before the pipeline's on a day with no company to target (homePlan.ts):
+ *           the greeting, the path with its one lime step, your map, and what opens later.
  *   after   the daily loop (HomeLoop.tsx, the approved mockup of Dec 21, 2026): who to target today and why, your targets,
  *           what needs following up, your pipeline and this week's signals, drawn from the server's one list for the day
  *           (lib/dayList.ts). The path until it is walked, plan cards, firsts and your map wait under it.
@@ -15,7 +15,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { DealMoves, Firsts, FreeToday, LateMoves, useDealMoves } from "./HomeMoves";
 import { HomeLoop } from "./HomeLoop";
 import { useDay } from "./homeDayStore";
-import { awayWords, emptyDay } from "@/lib/dayTypes";
+import { awayWords, emptyDay, firstTarget } from "@/lib/dayTypes";
 import { FEATURE_NAME } from "@/lib/radar/types";
 import { planKind } from "../display";
 import type { RadarRow } from "@/lib/radar/types";
@@ -38,7 +38,6 @@ import { ConfirmQueueCard } from "./ConfirmQueue";
 import { SummaryBand, ownClick } from "./parts";
 import { coFacts, coTitle, numWord } from "./model";
 import { crystalFresh, sinceWords } from "../todayModel";
-import { Picks, type HomePick } from "./Picks";
 import { hasTarget, homePlan } from "./homePlan";
 import { stepOf } from "../journey";
 import { useMarket } from "./marketData";
@@ -55,13 +54,6 @@ import { CaseOpens } from "./work/evidence/share/CaseOpens";
 import { PageShell } from "./frames";
 
 const firstName = (n: string) => n.trim().split(/\s+/)[0] || "there";
-
-/** An open Crystal Ball row's line: the read's Situation (lib/read/theRead.ts), the same words as the company page's card. */
-function readLineOf(i: CoInfo, row: RadarRow, fn: string | null, proof: MemberProof | null | undefined): string | null {
-  const r = readOf({ c: i.c, name: i.c.name, fn, me: { proof: proof ?? null }, row, now: Date.now() });
-  // Nothing checked and nothing open says less than Crystal Ball's own title: that stays.
-  return r && !(r.leader.state === "unchecked" && r.hiring === "none") ? readHomeLine(r) : null;
-}
 
 /** A Crystal Ball row's headline: the kind of opening its strongest signal points at, never a claim beyond it. */
 export function oppTitle(row: Pick<RadarRow, "kinds">, fn: string | null, lead?: LeaderStatus | null): string {
@@ -117,10 +109,14 @@ export function Ui3Home() {
   // The path leads until its next step is the pipeline (homePlan.ts); the daily loop from there on.
   // A target saved on this page counts at once (the pipeline as the page has it), before the server's own tick comes back.
   const target = hasTarget(c.start.journey) || !!pipe?.entries.length;
-  return homePlan({ next: c.start.journey.next?.key ?? null, picks: 0, afterTrial: !!me.plan?.afterTrial, target }).early ? <EarlyHome /> : <LoopHome />;
+  const plan = { next: c.start.journey.next?.key ?? null, afterTrial: !!me.plan?.afterTrial, target };
+  // Past set-up and Slack the day decides: a company to target turns Home to the loop. Until it is read, the loop's own bones.
+  const asks = !homePlan({ ...plan, picks: null }).early;
+  const { day } = useDay(asks, c.legacy.homeProps.sinceAt);
+  return homePlan({ ...plan, picks: day ? day.picks.length : null }).early ? <EarlyHome /> : <LoopHome />;
 }
 
-/** Home while the path's next step comes before the pipeline step (homePlan.ts): the picks and the path first. */
+/** Home while the path leads (homePlan.ts early). */
 function EarlyHome() {
   const c = useApp();
   const hp = c.legacy.homeProps;
@@ -131,35 +127,9 @@ function EarlyHome() {
   const hello = useMemo(() => greetingAt(localHour()), []);
   const today = useMemo(() => new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }), []);
   const jNext = c.start.journey.next?.key ?? null;
-  // Today's moves, in the server's order (marketData.ts useTodayMoves), and the companies that fit for the network step's payoff.
-  const { funnel, moves } = useMarket();
-  const { open, wire, freePlan } = moves;
-  // Merlin's first three as lib/firstThree.ts ranked them for Today's moves (the wire's order), the ones Merlin would not
-  // skip; Free: its one. Never padded.
-  const picks: HomePick[] = useMemo(() => {
-    const rowOf = (id: string) => (data?.rows ?? []).find((r) => r.id === id);
-    return open
-      .filter((x) => !freePlan || x.w.id === wire?.free)
-      .slice(0, freePlan ? 1 : 3)
-      .map(({ w, i, m }) => {
-        const row = rowOf(w.id) ?? w.row;
-        const shownName = i.c.hidden ? (m.name ?? null) : i.c.name;
-        const title = oppTitle(row, fn, leaderOfRec(i.c, fn));
-        const read = shownName && !i.c.hidden ? readLineOf(i, row, fn, me.proof) : null;
-        return {
-          id: w.id,
-          i,
-          tab: kindLabel(row.kinds[0], fn, leaderOfRec(i.c, fn)),
-          name: shownName ?? coTitle(i),
-          meta: m.facts || coFacts(i),
-          head: read ?? `${shownName ?? "This company"}: ${title.replace(/^./, (x) => x.toLowerCase())}`,
-          line: (m.why.split(/(?<=\.)\s/)[0] ?? "").trim(),
-          shown: shownName,
-        };
-      });
-  }, [open, wire, data, fn, freePlan, me.proof]);
-  const plan = homePlan({ next: jNext, picks: picks.length, afterTrial: !!me.plan?.afterTrial });
-  const savedIds = useMemo(() => new Set((pipe?.entries ?? []).map((e) => e.company)), [pipe]);
+  // The companies that fit, for the network step's payoff.
+  const { funnel } = useMarket();
+  const plan = homePlan({ next: jNext, picks: 0, afterTrial: !!me.plan?.afterTrial });
   // What is late or moved on a deal still shows first. The count is every late deal, as Pipeline's cards say; a hidden one leaves the rows.
   const localToday = memberToday();
   const lateAll = pipe ? lateDeals(pipe.entries, localToday) : [];
@@ -170,7 +140,7 @@ function EarlyHome() {
   return (
     <PageShell template="summary">
       <div className="u3-wrap" data-home-early={jNext ?? ""}>
-        <SummaryBand art="titleHome" eyebrow={planKind(me) === "free" ? `${today} · Free plan` : today} ec="muted" title={`${hello}, ${firstName(me.name)}.`} lede={picks.length && plan.picksOn ? (picks.length === 1 ? "Your top company today is below." : `Your ${numWord(picks.length).toLowerCase()} best companies today are below.`) : "Your path to your next client is below."} terrace={{ lit: false, arches: 3 }} />
+        <SummaryBand art="titleHome" eyebrow={planKind(me) === "free" ? `${today} · Free plan` : today} ec="muted" title={`${hello}, ${firstName(me.name)}.`} lede="Your path to your next client is below." terrace={{ lit: false, arches: 3 }} />
         {noPipe && !pipe ? (
           <p className="dl-lost" role="alert" data-pipe-failed>
             Your deals didn&apos;t load.
@@ -187,8 +157,7 @@ function EarlyHome() {
         {/* The trial's end is a limit at the moment it applies: said on the first screen too. */}
         <TrialSummaryCard plan={me.plan} />
         {hp.trialEnded ? <TrialEnded onSeePro={hp.onSeePro} onSeen={hp.onTrialSeen} /> : null}
-        {plan.picksOn ? <Picks picks={picks} saved={savedIds} netAsk={plan.netOnPick} free={freePlan} /> : null}
-        <JourneyPanel why={{ network: networkPayoff(funnel?.target.length ?? 0) }} mode={plan.pathMode} />
+        <JourneyPanel why={{ network: networkPayoff(funnel?.target.length ?? 0) }} />
         {/* Your map opens once the network step is done (it was on the list below until then). */}
         {plan.mapOn ? <GrowTile /> : null}
         {plan.shut.length ? (
@@ -230,6 +199,8 @@ function LoopHome() {
   // The roles, Crystal Ball's new companies, alerts and messages are above it or on the menu's own badges.
   const followed = since.filter((x) => x.key === "follows");
   const day = useDay(false).day;
+  // Right after the first target the page is that company and nothing else waiting (HomeLoop.tsx FirstTarget).
+  const first = !!day && !!firstTarget(day);
   const network = day?.network ?? null;
   const [mapHead, setMapHead] = useState<string | null>(null);
   // From the pipeline step on, Home is the daily loop (HomeLoop.tsx): one list from the server, drawn as it came. What
@@ -244,9 +215,11 @@ function LoopHome() {
           {/* The trial's end is a limit at the moment it applies. */}
           {hp.trialEnded ? <TrialEnded onSeePro={hp.onSeePro} onSeen={hp.onTrialSeen} /> : null}
           {/* Every other card waits as one quiet row and opens in place (Fold.tsx, owner Dec 22, 2026): the loop has the page. */}
+          {first ? null : (
           <Fold name="trial" title={me.plan ? endLine(me.plan) : ""}>
             <TrialSummaryCard plan={me.plan} />
           </Fold>
+          )}
           {/* The activation journey (CLAUDE.md): the actions that make Merlin part of the member's week, until each is done.
               The trial ended into Free: the card for the member's lane takes its place (AfterTrial.tsx). */}
           {me.plan?.afterTrial ? (
@@ -255,7 +228,7 @@ function LoopHome() {
               <AfterTrialCard after={me.plan.afterTrial} />
               <FreeToday me={me} />
             </Fold>
-          ) : (
+          ) : first ? null : (
             <PathRow empty={!!day && emptyDay(day)} />
           )}
           {/* Day 3: the fractionals who joined from the member's invites, Build your pod (Day1.tsx PodCard). */}

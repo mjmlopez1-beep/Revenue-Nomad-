@@ -149,13 +149,18 @@ export function worldOf(seed: Seed, s: State, nowMs = Date.now()): World {
 export const placeCalifornian = (f: Record<string, string> | undefined) => californian({ location: f?.location, california: f?.california === "true" || f?.california === "yes" });
 
 const dirs = new WeakMap<State, Directory>();
+/** The last one, facts alone: carried to the next state as the world is (it reads less of the same: the companies' names and websites). */
+let lastDir: { seed: Seed; ver: number; d: Directory } | null = null;
 /** Companies on Merlin by website and exact name, for matching a contact's company. */
 export function directoryOf(seed: Seed, s: State): Directory {
   let d = dirs.get(s);
+  const ver = committedVersion(s);
+  if (!d && lastDir && ver !== null && lastDir.seed === seed && carriedAcross(lastDir.ver, s, WORLD_BLIND, { came: true })) dirs.set(s, (d = lastDir.d));
   if (!d) {
     const g = F.viewGraph(seed, s);
     d = makeDirectory([...g.companies.values()].map((c) => ({ id: c.id, website: T.live(c, s, "website"), name: c.name })));
     dirs.set(s, d);
+    if (ver !== null) lastDir = { seed, ver, d };
   }
   return d;
 }

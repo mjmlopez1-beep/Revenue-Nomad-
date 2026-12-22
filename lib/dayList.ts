@@ -91,7 +91,7 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
   // The one answer a company (lib/company/record.ts): the person, why, and the button. Worked out for the ones shown and a few behind.
   const recs = await companyRecords(token, waiting.slice(0, WAYS_MAX).map((t) => t.co.id), { tz, nowMs, pipe, rows: new Map(mv.picks.map((x) => [x.wire.id, x.wire.row] as const)) });
   lap("ways in");
-  const targets = waiting.map((t) => ({ ...t, way: recs.get(t.co.id)?.wayIn ?? null }));
+  const targets = waiting.map((t) => ({ ...t, way: recs.get(t.co.id)?.wayIn ?? null, why: recs.get(t.co.id)?.reason?.line ?? null }));
   const answers = askAnswers(seed, s, m.id, pipe.intros);
   // Fractionals: a target or a pick the member has no warm path into, by name.
   const open = [...waiting.slice(0, TIES_MAX).map((t) => ({ id: t.co.id, target: true })), ...mv.picks.map((x) => ({ id: x.wire.id, target: false }))];
@@ -118,6 +118,7 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
     market: { week: listed ? listed.total ?? listed.rows.length : 0, listed: listed ? listed.rows.length : 0 },
     network,
     away: awayOf(pipe, mv.radar.days, since, nowMs),
+    ...(pipe.entries.some((e) => !LINE.includes(e.stage)) ? { closed: true as const } : {}),
   };
   lap("lists");
   return day;

@@ -11,7 +11,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
-import { FOLLOW_SHOWN, JOINS_SHOWN, LOGOS_SHOWN, NOTHING_TODAY, NO_WARM, PHONE_FOLLOW, PHONE_LOGOS, PHONE_SHOWN, TARGETS_SHOWN, awayWords, dayHead, emptyDay, emptyWords, followHead, hasPipeline, joinsHead, landsNext, landsWords, networkHead, pipelineHead, podTitle, signalsButton, stageMoney, targetMoves, targetsHead, unvalued, unvaluedLine, wonWords, type DayCo, type DayFollow, type DayNetwork, type DayPick, type DayTarget, type DayWay, type HomeDay } from "@/lib/dayTypes";
+import { FOLLOW_SHOWN, JOINS_SHOWN, LOGOS_SHOWN, NOTHING_TODAY, NO_WARM, PHONE_FOLLOW, PHONE_LOGOS, PHONE_SHOWN, TARGETS_SHOWN, awayWords, dayHead, emptyDay, emptyWords, firstTarget, morePicks, nextWords, openPicks, followHead, hasPipeline, joinsHead, landsNext, landsWords, networkHead, pipelineHead, podTitle, signalsButton, stageMoney, targetMoves, targetsHead, unvalued, unvaluedLine, wonWords, type DayCo, type DayFollow, type DayNetwork, type DayPick, type DayTarget, type DayWay, type HomeDay } from "@/lib/dayTypes";
 import { STAGE_WORDS, type PipelineView } from "@/lib/pipeline";
 import { MORE_MOVES_LINE } from "@/lib/moves";
 import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
@@ -84,6 +84,9 @@ export function HomeLoop({ since = null }: { /** The member's last visit before 
       <DayBones />
     );
 
+  const one = firstTarget(day);
+  if (one) return <FirstTarget day={day} t={one} />;
+
   const net = day.network;
   // The sections the page draws, numbered as they show: a day with no picks starts at 1 all the same.
   const nums = [day.picks.length > 0, day.follow.length > 0, day.targets.length > 0, !!net, hasPipeline(day.pipeline)];
@@ -120,6 +123,43 @@ export function HomeLoop({ since = null }: { /** The member's last visit before 
       {nums[2] ? <Targets day={day} n={no(2)} /> : null}
       {net ? <Network net={net} n={no(3)} /> : null}
       {nums[4] ? <Pipeline day={day} n={no(4)} /> : null}
+    </div>
+  );
+}
+
+/** Right after the first target (owner's mockup H, day 1): that company and the one next step, the day's others one tap away, Slack last. */
+function FirstTarget({ day, t }: { day: HomeDay; t: DayTarget }) {
+  const c = useApp();
+  const [all, setAll] = useState(false);
+  const more = morePicks(day.picks);
+  const slack = c.start.journey.steps.find((x) => x.key === "slack");
+  return (
+    <div className="dl dl-one" data-day={day.day} data-day-first>
+      <div className="dl-title">
+        <h1 className="dl-h1" data-day-head>
+          {dayHead(day)}
+        </h1>
+      </div>
+      <ul className="dl-cards" data-n={1} data-day-targets={1}>
+        <TargetCard t={t} first />
+      </ul>
+      {more && !all ? (
+        <div className="m-panel dl-row1" data-more-picks>
+          <b>{more}</b>
+          <button type="button" className="m-btn m-btn-secondary" onClick={() => setAll(true)}>
+            See them
+          </button>
+        </div>
+      ) : null}
+      {all && more ? <Picks day={openPicks(day)} n={0} /> : null}
+      {slack && !slack.done ? (
+        <div className="dl-row1 quiet" data-first-slack>
+          <span>Get daily picks in Slack</span>
+          <button type="button" className="m-btn m-btn-secondary" onClick={() => c.start.runJourney("slack")}>
+            Connect Slack
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -363,7 +403,8 @@ function Targets({ day, n }: { day: HomeDay; n: number }) {
   );
 }
 
-function TargetCard({ t }: { t: DayTarget }) {
+/** `first`: the first target, the card that is the page: why now is its title, and the next step says "Next". */
+function TargetCard({ t, first = false }: { t: DayTarget; first?: boolean }) {
   const c = useApp();
   const toast = useToast();
   const ui = useUi();
@@ -382,9 +423,9 @@ function TargetCard({ t }: { t: DayTarget }) {
       <div className="dl-card-h">
         <CoLink id={t.co.id} className="dl-co" label={`Open ${name}`}>
           <DayLogo co={t.co} s={36} />
-          <b>{name}</b>
+          <b>{(first && t.why) || name}</b>
         </CoLink>
-        <span className={`dl-when${t.added === "Added today" ? " new" : ""}`}>{t.added}</span>
+        {first ? null : <span className={`dl-when${t.added === "Added today" ? " new" : ""}`}>{t.added}</span>}
       </div>
       {!w ? (
         <div className="dl-chain" aria-hidden="true">
@@ -401,8 +442,8 @@ function TargetCard({ t }: { t: DayTarget }) {
           ))}
         </ol>
       ) : null}
-      <h3 className="dl-h3 sm">{w ? w.head : "Finding your best way in."}</h3>
-      {moves ? (
+      <h3 className="dl-h3 sm">{!w ? "Finding your best way in." : first ? nextWords(w) : w.head}</h3>
+      {moves && !first ? (
         <p className="dl-moves">
           <b>
             <Ic n="check" />

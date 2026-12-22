@@ -318,6 +318,15 @@ async function inProcess() {
   const w2 = WO.worldOf(await T.loadSeed(), traced);
   check("and it reads none of what it is carried across", w2 !== w1 && w2.seats.size === w1.seats.size && touched.size > 0 && ![...touched].some((k) => k === "*" || WO.WORLD_BLIND.has(k)), [...touched]);
 
+  // The companies a contact's company is matched against, carried the same way: the one worked out anew, and it reads none of the same.
+  const dir1 = WO.directoryOf(await T.loadSeed(), await T.loadState());
+  await act("CAL", { type: "follow", companyId: idOf("Mapleton Cloud"), on: true });
+  const dir2 = WO.directoryOf(await T.loadSeed(), await T.loadState());
+  touched.clear();
+  const dir3 = WO.directoryOf(await T.loadSeed(), new Proxy(await T.loadState(), { get: (o, k) => (typeof k === "string" && touched.add(k), Reflect.get(o, k)), ownKeys: (o) => (touched.add("*"), Reflect.ownKeys(o)) }));
+  const flat = (d: typeof dir1) => JSON.stringify([[...d.bySite], [...d.byName]]);
+  check("the companies a contact is matched against are carried across someone's follow, the same as worked out anew", dir2 === dir1 && dir3 !== dir1 && dir1.byName.size > 0 && flat(dir3) === flat(dir1) && ![...touched].some((k) => k === "*" || WO.WORLD_BLIND.has(k)), [...touched]);
+
   // The directory's base, the same way; and both across a visit, which moves only when a member came.
   const FR = await import("../lib/fractionals");
   const seedNow = await T.loadSeed();
@@ -360,7 +369,9 @@ async function inProcess() {
   DAY1_CO = idOf("Brightline Health");
   await act("DAY1", { type: "pipeline.add", companyIds: [idOf("Brightline Health")], from: "crystal" });
   const s1 = await day("DAY1");
-  check("the first target ever: the headline is that company, and who to write to", D.dayHead(s0) === "3 companies to target today." && D.dayHead(s1) === `${s1.targets[0].way!.button} about ${s1.targets[0].co.name} next.` && /^(Ask|Write to) /.test(D.dayHead(s1)), D.dayHead(s1));
+  check("the first target ever: the headline is that company, then why now, who to write to, and the day's others", D.dayHead(s0) === "3 companies to target today." && D.dayHead(s1) === `Your first target is ${s1.targets[0].co.name}.` && /^Next, (ask|write to) .+\.$/.test(D.nextWords(s1.targets[0].way!)) && /^Brightline Health /.test(s1.targets[0].why ?? "") && D.morePicks(s1.picks) === "2 more companies fit you today.", [D.dayHead(s1), s1.targets[0]]);
+  // A second target the same day, a note out, or a deal closed before: no longer the first target's page.
+  check("the first target's page is only for the first: two targets, a closed deal or a note out go back to the loop", !!D.firstTarget(s1) && !D.firstTarget({ ...s1, targets: [s1.targets[0], s1.targets[0]] }) && !D.firstTarget({ ...s1, closed: true }) && !D.firstTarget(D.after(s1, { t: "sent", entry: s1.targets[0].entry })) && D.firstTarget(D.after(s0, { t: "add", id: DAY1_CO }))?.co.name === "Brightline Health");
   const HP = await import("../app/post/ui3/homePlan");
   const J = await import("../app/post/journey");
   check("whatever order the steps were done in, a target turns Home to the loop", HP.homePlan({ next: "slack", picks: 3 }).early && !HP.homePlan({ next: "slack", picks: 3, target: true }).early && !HP.homePlan({ next: "slack", picks: 3, target: true }).shut.length);
@@ -639,12 +650,23 @@ async function inBrowser() {
       await ctx.close();
     }
 
+    // The trial, before a target: the day's three, named, and never the older Save and Follow cards.
+    for (const [w, tag] of [[1280, "desktop"], [390, "phone"]] as const) {
+      const { ctx, p } = await open("TRIAL", w);
+      await ready(p);
+      await p.waitForLoadState("networkidle").catch(() => {});
+      const x = await read(p);
+      check(`the trial before a target ${tag}: the day's three with Add to targets, no Save and no Follow`, x.picks.length === 3 && (await p.locator("[data-pick-add]").count()) === 3 && !(await p.locator("main").getByRole("button", { name: /^(Save|Follow)$/ }).count()), x);
+      await shot(p, `4-trial-${tag}`);
+      await ctx.close();
+    }
     // Day 1: nothing done but a target. The loop is Home, and the next step is that company.
     for (const [w, tag] of [[1280, "desktop"], [390, "phone"]] as const) {
       const { ctx, p } = await open("DAY1", w);
       if (w === 1280) {
         await p.waitForSelector("[data-home-early]", { timeout: 40_000 });
         await p.waitForLoadState("networkidle").catch(() => {});
+        await shot(p, "7-day-one-before-a-target-desktop");
         const added = await p.evaluate(async (c: string) => (await fetch("/api/table", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: { type: "pipeline.add", companyIds: [c], from: "crystal" } }) })).status, DAY1_CO);
         check("Day 1: a target is added", added === 200, added);
         await p.reload({ waitUntil: "domcontentloaded" });
@@ -652,8 +674,10 @@ async function inBrowser() {
       await ready(p);
       await p.waitForLoadState("networkidle").catch(() => {});
       const x = await read(p);
-      check(`Day 1 ${tag}: the headline is the company they picked, and nothing waits for step 8`, /^(Ask|Write to) .+ next\.$/.test(x.head ?? "") && x.cards.length === 1 && !/After step|Your first move/.test(x.text), [x.head, x.cards]);
+      check(`Day 1 ${tag}: the headline is the company they picked, its next step is the page, and nothing waits for step 8`, /^Your first target is .+\.$/.test(x.head ?? "") && x.cards.length === 1 && !x.picks.length && /Next, (ask|write to) /.test(x.text) && !/After step|Your first move|Added today/.test(x.text), [x.head, x.cards]);
       await shot(p, `7-day-one-first-target-${tag}`);
+      await p.locator("[data-more-picks] button").click();
+      check(`Day 1 ${tag}: See them opens the day's others in place`, (await p.locator("[data-pick]").count()) === 2 && !(await p.locator("[data-pick-state=added]").count()) && !(await p.locator("[data-more-picks]").count()));
       await ctx.close();
     }
     // Back after a month.

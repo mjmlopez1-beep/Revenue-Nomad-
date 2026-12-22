@@ -162,7 +162,7 @@ async function walk(br: any, BASE: string, w: number) {
       await add.click();
       check(T(`Crystal Ball says ${co} is a target at once`), await sees(p, "[data-card]", /In your targets/));
       await go(p, "/");
-      const led = await sees(p, "[data-day-head]", /^(Ask|Write to|Find|See) .+ next\.$/);
+      const led = await sees(p, "[data-day-head]", /^Your first target is .+\.$/);
       const home = (await text(p, "[data-target] [data-target-go]")).split(" | ")[0];
       check(T("Home's headline is that company, before Slack or invites"), led && !!home && (await text(p, "[data-target]")).includes(co), await text(p, "[data-day-head]"));
       await shot(p, "1-home-first-target");
