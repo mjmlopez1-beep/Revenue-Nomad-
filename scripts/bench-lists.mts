@@ -9,6 +9,8 @@
  * `--cold`: nobody was here lately, so the start has nobody's lists ready.
  * `--trials`: the members on Free have never had a trial, so their first page starts it (lib/table.ts billingVisit): once in a member's life,
  *   never after a restart. Without it their trial is over, as it is for a member on Free who comes back.
+ * `--members n`: only the first n of the 25 ask, still all at once.
+ * Each second the server's resident size and heap are read; when it dies the bench says how (exit code, signal, its last words) and stops.
  * `--at-once`: everyone opens Companies the moment the server says it is up, as after a deploy.
  */
 import { spawn } from "node:child_process";
@@ -37,13 +39,47 @@ for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(RN_
   if (!args.includes("--trials")) for (const m of W.ACTIVE) st.billing.members[m.id] ??= { trialStartedAt: day(-40), trialEndsAt: day(-26) };
   writeFileSync(file, JSON.stringify(st));
 }
+const ACTIVE = W.ACTIVE.slice(0, Number(opt("--members", "25")));
+// The heap can only be read from inside: the server says its own once a second (a second late when its thread is busy).
+const meter = path.join(W.dir, "meter.cjs");
+writeFileSync(meter, 'const m = () => { const x = process.memoryUsage(), M = 1048576; process.stderr.write(`METER ${process.pid} heap ${Math.round(x.heapUsed / M)} of ${Math.round(x.heapTotal / M)} external ${Math.round((x.external) / M)}\\n`); }; setInterval(m, 1000).unref();');
 const p = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT), "-H", "127.0.0.1"], {
   cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], detached: true,
-  env: { ...env, ...W.env(BASE), RN_DATA_DIR: W.dataDir, NODE_ENV: "production", RN_LEADERS: "off", RN_ABOUT: "off", RN_SLOW_SECTION_MS: "150", NODE_OPTIONS: "--max-old-space-size=3072 --max-semi-space-size=64", ...(args.includes("--off") ? { RN_LIST_INDEX: "off" } : {}) },
+  env: { ...env, ...W.env(BASE), RN_DATA_DIR: W.dataDir, NODE_ENV: "production", RN_LEADERS: "off", RN_ABOUT: "off", RN_SLOW_SECTION_MS: "150", NODE_OPTIONS: `--max-old-space-size=3072 --max-semi-space-size=64 --require ${meter}`, ...(args.includes("--off") ? { RN_LIST_INDEX: "off" } : {}) },
 });
 let log = "";
 p.stdout?.on("data", (d) => (log += d));
 p.stderr?.on("data", (d) => (log += d));
+const upAt = performance.now();
+const secs = () => ((performance.now() - upAt) / 1000).toFixed(0);
+const rss = (pid: number) => {
+  try {
+    return Math.round(Number(readFileSync(`/proc/${pid}/status`, "utf8").match(/VmRSS:\s+(\d+)/)?.[1] ?? 0) / 1024);
+  } catch {
+    return 0;
+  }
+};
+const meters: string[] = [];
+let doing = "starting";
+let peakRss = 0;
+let peakHeap = 0;
+const watch = setInterval(() => {
+  const heap = log.match(/METER \d+ heap (\d+) of (\d+) external (\d+)/g)?.filter((l) => l.startsWith(`METER ${p.pid} `)).at(-1) ?? "";
+  const r = rss(p.pid!);
+  peakRss = Math.max(peakRss, r);
+  peakHeap = Math.max(peakHeap, Number(heap.match(/heap (\d+)/)?.[1] ?? 0));
+  meters.push(`${secs()} s: resident ${r} MB, ${heap.replace(/^METER \d+ /, "")} MB (${doing})`);
+}, 1000);
+const memory = () => console.log(`memory: resident at most ${peakRss} MB, heap at most ${peakHeap} MB, over ${meters.length} s\n  ${meters.join("\n  ")}`);
+let over = false;
+p.on("exit", (code, signal) => {
+  if (over) return;
+  clearInterval(watch);
+  memory();
+  console.log(`SERVER DIED after ${secs()} s, during "${doing}": exit code ${code}, signal ${signal}, ${ACTIVE.length} members at once`);
+  console.log(`its last words:\n${log.split("\n").filter((l) => !l.startsWith("METER")).slice(-60).map((l) => `  | ${l.slice(0, 400)}`).join("\n")}`);
+  process.exit(0);
+});
 process.once("exit", () => {
   try {
     process.kill(-p.pid!, "SIGKILL");
@@ -82,12 +118,13 @@ let under = 0;
 let rounds = 0;
 let logAt = 0;
 const all = async (name: string, url: (k: number) => string) => {
+  doing = name.trim();
   const c0 = cpuS();
-  const r = await Promise.all(W.ACTIVE.map((m, i) => get(url(i), m, i)));
+  const r = await Promise.all(ACTIVE.map((m, i) => get(url(i), m, i)));
   if (!name.startsWith("first")) every.push(...r.map((x) => x.ms)), rounds++, (under += Number(pct(r.map((x) => x.ms), 0.95) < 300));
   const bad = r.filter((x) => x.s !== 200).length;
   if (args.includes("--log")) console.log([...new Set(log.slice(logAt).split("\n").filter((l) => /slow/.test(l)))].map((l) => `   | ${l.slice(0, 700)}`).join("\n"));
-  if (args.includes("--log")) console.log(r.map((x, i) => `${W.ACTIVE[i].id}:${Math.round(x.ms)}`).join(" "));
+  if (args.includes("--log")) console.log(r.map((x, i) => `${ACTIVE[i].id}:${Math.round(x.ms)}`).join(" "));
   logAt = log.length;
   console.log(`${name.padEnd(26)} p50 ${pct(r.map((x) => x.ms), 0.5)} ms, p95 ${pct(r.map((x) => x.ms), 0.95)} ms, ${(pct(r.map((x) => x.n), 0.95) / 1000).toFixed(0)} KB, thread ${(cpuS() - c0).toFixed(1)} s${bad ? `, ${bad} FAILED` : ""}`);
 };
@@ -116,6 +153,10 @@ for (let r = 0; r < Number(opt("--rounds", "3")); r++) {
 }
 churn = false;
 await writer;
+over = true;
+clearInterval(watch);
+memory();
+console.log(`the server stood: ${ACTIVE.length} members at once`);
 console.log(`every ask after the first: p50 ${pct(every, 0.5)} ms, p95 ${pct(every, 0.95)} ms, p99 ${pct(every, 0.99)} ms (${every.length})`);
 console.log(`asks of all 25 whose p95 was under 300 ms: ${under} of ${rounds}`);
 console.log(`machine load ${loadavg()[0].toFixed(0)} on ${cpus().length} cores`);
