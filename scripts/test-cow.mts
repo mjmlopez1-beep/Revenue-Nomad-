@@ -267,7 +267,14 @@ const hasDraft = (v: unknown, seen: Set<unknown>): boolean => {
   await T.saved();
   const disk = JSON.parse(readFileSync(path.join(dir, "data", "intel.json"), "utf8"));
   check("and the file has the change", disk.setupDrafts?.cow === 1 && disk.values["c_x.hq"].value === "Austin, TX");
-  rmSync(dir, { recursive: true, force: true });
+  // As the process ends: the app may still be writing beside the state (its spare copy), and a folder being written to can't be removed.
+  process.once("exit", () => {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {
+      /* the system's own folder for passing files */
+    }
+  });
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
