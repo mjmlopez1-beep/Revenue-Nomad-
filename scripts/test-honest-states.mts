@@ -56,7 +56,7 @@ try {
     const gs = read("app/post/search/GlobalSearch.tsx");
     const G = await import("../app/post/search/GlobalSearch.tsx");
     check("search: the words for a failed load and a load under way", G.SEARCH_DOWN === "Search didn't load." && G.SEARCH_WAITS === "Search is still loading.");
-    check("search: no Add while the companies failed to load or are still loading (b4)", /const target = ready && !noCompany && !exact && !down && !waiting \? addTarget\(text\) : null;/.test(gs));
+    check("search: no Add while the companies failed to load or are still loading (b4)", /const target = ready && !noCompany && !exact && !down && !waiting && !holdAdd \? addTarget\(text\) : null;/.test(gs));
     check("search: a failed load shows the alert and a Try again that loads the table again", /data-search-down/.test(gs) && /\{SEARCH_DOWN\}/.test(gs) && /if \(down\) out\.push\(\{ kind: "reload" \}\)/.test(gs) && /it\.kind === "reload"\) \{\s*down\?\.\(\);/.test(gs) && /it\.kind === "retry" \|\| it\.kind === "reload" \? \(\s*<span className="gs-act">Try again<\/span>/.test(gs));
     const tp = read("app/post/TradingPost.tsx");
     check("search: the top bar passes the table's failure (with its retry) and its wait", /down=\{fullFailed\}/.test(tp) && /waiting=\{!!partial && !fullFailed\}/.test(tp));
