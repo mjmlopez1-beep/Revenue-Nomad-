@@ -444,7 +444,7 @@ async function main() {
   const eimgs = shell.match(/<img [^>]*>/g) ?? [];
   check("email: the wordmark is live text, no logo image", />merlin<\/span>/.test(shell) && !/merlin@2x/.test(shell));
   // owner 2026-12-08: with images blocked the picture header was a big empty dark block.
-  check("email: the header is a compact evergreen bar in text, with no picture behind it", /class="cb-gut cb-bar"/.test(shell) && !/\/email\/header\//.test(shell) && !/ background="|background-image:url\(/.test(shell) && !eimgs.length);
+  check("email: the header is a compact evergreen bar in text, with no strip behind it and the 24 pixel mark as its only picture", /class="cb-gut cb-bar"/.test(shell) && (shell.match(/url\(/g) ?? []).length === 1 && /class="cb-mark" width="24" height="24"[^>]*url\('https:\/\/post\.example\.com\/email\/brand\/mark@2x\.png/.test(shell) && !/\/email\/header\//.test(shell) && !/ background="|background-image:url\(/.test(shell) && !eimgs.length);
   check("email: every <img> has alt, width and height", eimgs.every((x) => / alt="[^"]*"/.test(x) && / width="\d+"/.test(x) && / height="\d+"/.test(x)), eimgs);
 
   /* ---------- 8. the live benchmark (aggregates only) ---------- */

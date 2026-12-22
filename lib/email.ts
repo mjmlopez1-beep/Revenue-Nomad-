@@ -132,11 +132,11 @@ export const mailTag = (to: string) => createHash("sha256").update(`rn-log-mail:
 
 /*
  * The tokens live in lib/mailTokens.ts and the frame and its parts in lib/emailArt.ts (the pine
- * header with the lockup and a Fractions strip, the white sheet, one pine button, the footer as
+ * header with the lockup, the white sheet joined under it, one lime button, the footer as
  * Crystal Ball's). Re-exported here, where every email has always found them.
  */
 export { MAIL, escHtml, oneLine, footerNote, mailOrigin } from "./mailTokens";
-export { mailShell, mailP, mailH, mailSmall, mailLinkLine, mailButton, mailCallout, mailQuote, mailCode, mailList, mailFootLink, type HeaderArt } from "./emailArt";
+export { mailShell, mailP, mailH, mailSmall, mailLinkLine, mailButton, mailCallout, mailQuote, mailCode, mailList, mailFootLink, mailLabel, mailPerson, mailPeople, mailCompany, mailChain, mailAvatar, mailTile, type HeaderArt } from "./emailArt";
 import { createHash } from "crypto";
 import { escHtml, footerNote, oneLine } from "./mailTokens";
 import { mailButton, mailH, mailLinkLine, mailP, mailShell, mailSmall } from "./emailArt";
