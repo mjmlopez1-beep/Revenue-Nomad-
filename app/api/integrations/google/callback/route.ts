@@ -21,7 +21,7 @@ export const GET = guarded(async (req: NextRequest) => {
   const origin = publicOrigin(req);
   const q = req.nextUrl.searchParams;
   // Approve and send's one extra permission (lib/send): back to the page the note was approved on, and it sends.
-  if (isSendState(q.get("state"))) {
+  if (await isSendState(q.get("state"))) {
     const out = await finishGrant(req.cookies.get(COOKIE)?.value ?? null, { state: q.get("state"), code: q.get("code"), error: q.get("error") }, req.cookies.get(SEND_STATE_COOKIE)?.value ?? null, origin);
     const r = NextResponse.redirect(`${origin}${out.back}#rn-send=${out.outcome}${out.id ? `.${out.id}` : ""}`, { status: 303, headers: { ...noStore, "referrer-policy": "no-referrer" } });
     r.cookies.set(SEND_STATE_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: origin.startsWith("https://"), path: STATE_COOKIE_PATH, maxAge: 0 });

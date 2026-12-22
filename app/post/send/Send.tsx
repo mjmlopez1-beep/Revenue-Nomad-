@@ -20,7 +20,7 @@ import { UNDO_MS, WORDS, cleanAddress, firstOf, whenWords, workMorning, type App
 import { useToast } from "../../ui/shared";
 import { copyText } from "../hooks";
 import { Sheet } from "../ui";
-import { approveDraft, cancelSend, dismissSend, loadSend, sendSnap, setToaster, stopSending, useSend, watchSent, whenSent } from "./sendStore";
+import { answerSend, approveDraft, cancelSend, dismissSend, loadSend, sendSnap, setToaster, stopSending, useSend, watchSent, whenSent } from "./sendStore";
 import { gmailLink } from "@/lib/moveNote";
 import { NoEmail } from "../NoEmail";
 import { useRecipientEmail } from "../recipient";
@@ -82,7 +82,7 @@ export function useApprove() {
           ? "You sent this note already. It's in your Gmail Sent folder."
           : it.status === "scheduled" && it.sendAt
             ? `It's set to go ${whenWords(it.sendAt)} already.`
-            : it.status === "held"
+            : it.status === "held" || it.status === "unsure"
               ? it.note ?? "It's waiting. See Messages."
               : "It's going out already.",
       );
@@ -474,6 +474,7 @@ const STATUS_WORDS: Partial<Record<SendItemView["status"], string>> = {
   sent: WORDS.sentFrom,
   replied: "They replied, not sent",
   held: "Held",
+  unsure: "Not sure it went",
   failed: "Not sent",
   cancelled: "Undone",
 };
@@ -490,6 +491,9 @@ export function Outbox() {
   const waiting = items.filter((x) => x.status === "draft" || x.status === "grant" || x.status === "held");
   const going = items.filter((x) => x.status === "queued" || x.status === "sending" || x.status === "scheduled");
   const done = items.filter((x) => x.status === "sent" || x.status === "replied" || x.status === "failed").slice(0, 5);
+  // Handed to Gmail, and no answer came back: only the member's Sent folder knows. Two taps, and Merlin never sends it again by itself.
+  const unsure = items.filter((x) => x.status === "unsure");
+  const answer = (x: SendItemView, went: boolean) => void answerSend(x.id, went).then((r) => toast(r.ok ? r.message : r.error, !r.ok));
   const row = (x: SendItemView) => (
     <li key={x.id} className="sd-row">
       <button type="button" className="sd-row-b" onClick={() => setOpen(x)}>
@@ -531,6 +535,20 @@ export function Outbox() {
           </span>
         )}
       </div>
+      {unsure.map((x) => (
+        <div key={x.id} className="sd-ask" role="group" aria-label={WORDS.unsure(firstOf(x.toName, x.to))}>
+          <h2 className="sd-ask-h">{WORDS.unsure(firstOf(x.toName, x.to))}</h2>
+          <p className="sd-ask-p">{WORDS.unsureLook}</p>
+          <div className="sd-ask-b">
+            <button type="button" className="btn btn-pine" onClick={() => answer(x, true)}>
+              {WORDS.unsureYes}
+            </button>
+            <button type="button" className="btn" onClick={() => answer(x, false)}>
+              {WORDS.unsureNo}
+            </button>
+          </div>
+        </div>
+      ))}
       {waiting.length > 0 && (
         <>
           <h2 className="sd-h3">Waiting for your approval</h2>
