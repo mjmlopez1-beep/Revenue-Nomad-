@@ -195,6 +195,12 @@ const { chromium, devices } = findPlaywright();
 const browser = await chromium.launch();
 const VIEW = { desktop: { viewport: { width: 1440, height: 900 } }, iphone: { ...devices["iPhone 13"] } };
 const WAITERS = ".sk, .tp-allwait, .mv-skel, .td-card-skel, .hm-card-wait";
+/** The company page is one scroll (owner, Dec 22, 2026): its facts, every one of them in view. */
+async function allFacts(page) {
+  await page.locator("[data-co-facts]").first().scrollIntoViewIfNeeded().catch(() => null);
+  const all = page.locator('[data-co-all="facts"][aria-expanded="false"]');
+  if (await all.filter({ visible: true }).count()) await all.first().click();
+}
 async function settle(page, ms = 8000) {
   await page.waitForLoadState("domcontentloaded").catch(() => {});
   await page.waitForFunction((sel) => !document.querySelector(sel), WAITERS, { timeout: ms }).catch(() => {});
@@ -583,13 +589,13 @@ async function personaFree(r, device) {
   await free.tap(rows, "the company just opened");
   await settle(q);
   // One company page (layout audit 2026-12-07): the full record is under the rest, no tab to switch.
-  await q.locator("#co-record").first().scrollIntoViewIfNeeded().catch(() => null);
+  await allFacts(q);
   await q.waitForTimeout(800);
   await free.look("Full record");
   await free.shot("full record");
   // A fact with a pick list (who owns it, customer size, business model): one tap to answer. Facts are shared, so
   // the first of them still missing here.
-  const plusOne = q.locator("main").getByRole("button", { name: /^\+ (Ownership|Customer size|Business model) \+1$/ });
+  const plusOne = q.locator(":is([data-co-fact=ownership], [data-co-fact=customerSize], [data-co-fact=businessModel]) button");
   await free.tap(plusOne, "a missing fact (+1)");
   const pop = q.getByRole("dialog").filter({ visible: true }).last();
   const opt = pop.getByRole("option");
@@ -713,7 +719,7 @@ async function personaTrial(r, device) {
     else if (/Opens with the company/.test(rec)) {
       r.promise("a company found by its name on the trial shows named but locked, with no Open button on its page");
       // One company page (layout audit 2026-12-07): the full record is under the rest, no tab.
-      await p.locator("#co-record").first().scrollIntoViewIfNeeded().catch(() => null);
+      await allFacts(p);
     }
     await p.waitForTimeout(800);
     const c0 = await creditsOf(r.token);
@@ -750,7 +756,7 @@ async function personaTrial(r, device) {
   const outBefore = ((await req("GET", "/api/send", { token: r.token })).json?.view?.items ?? []).length;
   // The company page's header (owner 2026-12-11) leads with Add to targets until the company is in the member's targets,
   // and keeps Draft a note in its More menu: open it there when the page's main button is not a note.
-  const mainNote = p.getByRole("button", { name: /^(Draft a note|Draft a note to .+|Write to .+|Draft the note|Start with a direct note|Reconnect|Discuss opportunity|Request an intro)$/ });
+  const mainNote = p.getByRole("button", { name: /^(Draft a note|Draft a note to .+|Write to .+|Draft the note|Start with a direct note|Reconnect|Discuss opportunity|Request an intro|Ask .+|Message .+)$/ });
   if (!(await mainNote.count()) && (await p.locator(".cv-more").count())) {
     await p.locator(".cv-more").first().click();
     await r.tap(p.getByRole("menuitem", { name: /^Draft a note/ }), "Draft a note (the company's More menu)");
@@ -1165,12 +1171,12 @@ async function personaContrib(r, device) {
   r.taps++;
   await settle(p);
   // One company page (layout audit 2026-12-07): the full record is under the rest, no Full record tab to tap.
-  await p.locator("#co-record").first().scrollIntoViewIfNeeded().catch(() => null);
+  await allFacts(p);
   await p.waitForTimeout(800);
   await r.look("Full record");
   const c2 = await creditsOf(r.token);
   // Desktop: the row's ⋯ menu ("Industry: confirm or report"); a phone: the row itself ("Industry, E-Commerce. Open to confirm or report it.").
-  await r.tap(p.getByRole("button", { name: /^Industry(: confirm or report$|, .+ Open to confirm(, fix)? or report it\.$)/ }), "Industry: confirm or report");
+  await r.tap(p.getByRole("button", { name: /^Industry: .+ Open to confirm, fix or report it\.$/ }), "Industry: confirm or report");
   const confirmSays = (await p.getByRole("menuitem", { name: /^(Confirm|This is right)/ }).or(p.getByRole("button", { name: /^(Confirm|This is right)/ })).filter({ visible: true }).first().innerText().catch(() => "")).replace(/\s+/g, " ");
   await r.tap(p.getByRole("menuitem", { name: /^(Confirm|This is right)/ }).or(p.getByRole("button", { name: /^(Confirm|This is right)/ })), "Confirm (This is right)");
   await p.waitForTimeout(1500);

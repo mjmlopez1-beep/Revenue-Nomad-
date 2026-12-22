@@ -144,25 +144,24 @@ async function browser() {
       await pg.waitForTimeout(2000);
       await go(coUrl);
     }
-    const hq = pg.locator('[data-head-facts] button[aria-label^="HQ:"]').first();
+    const hq = pg.locator('[data-co-fact="hq"] button[data-fact-tap="hq"]').first();
     const hqN = await hq.count();
     if (hqN) {
       await hq.click();
       await pg.waitForTimeout(700);
     }
     const sheet = await pg.locator('[role="dialog"]').filter({ hasText: /HQ|headquarters/i }).count();
-    check(`4. ${dev}: the HQ in the company header is a button that opens its fact sheet`, hqN === 1 && sheet >= 1, { hqN, sheet });
+    check(`4. ${dev}: the headquarters in Company facts is a button that opens its fact sheet`, hqN === 1 && sheet >= 1, { hqN, sheet });
     await pg.keyboard.press("Escape");
     await pg.waitForTimeout(400);
 
     /* 4. the Full record's ⋯ */
     // One company page (layout audit 2026-12-07): the full record is under the rest, no tab to switch.
-    await pg.locator("#co-record").first().scrollIntoViewIfNeeded().catch(() => null);
-    await pg.waitForTimeout(2500);
-    await pg.getByRole("tab", { name: /^Overview/ }).first().click().catch(() => null);
+    await pg.locator("[data-co-facts]").first().scrollIntoViewIfNeeded().catch(() => null);
+    await pg.waitForTimeout(1500);
     await pg.waitForTimeout(800);
     /* On a touch screen the whole row is the button (tp-frow-btn): one big tap opens Confirm, Fix it and Report. */
-    const rowLabel = phone ? /^HQ, .*Open to confirm, fix or report it\.$/ : /^HQ: confirm or report$/;
+    const rowLabel = /^HQ: .*Open to confirm, fix or report it\.$/;
     const dots = pg.getByRole("button", { name: rowLabel }).first();
     let hit: string | null = null;
     if (await dots.count()) {
@@ -170,26 +169,27 @@ async function browser() {
       const bb = await dots.boundingBox();
       hit = bb ? await pg.evaluate(({ x, y }: { x: number; y: number }) => document.elementFromPoint(x, y)?.closest("button")?.getAttribute("aria-label") ?? null, { x: bb.x + bb.width / 2, y: bb.y + bb.height / 2 }) : null;
     }
-    check(`4. ${dev}: the Full record's HQ ${phone ? "row" : "⋯"} is on top where it is drawn (nothing takes its tap)`, !!hit && rowLabel.test(hit), hit);
+    check(`4. ${dev}: the headquarters is on top where it is drawn (nothing takes its tap)`, !!hit && rowLabel.test(hit), hit);
     if (hit) {
       await dots.click();
       await pg.waitForTimeout(700);
-      const opened = phone ? await pg.locator('[role="dialog"]').filter({ hasText: /HQ|headquarters/i }).count() : await pg.locator(".tp-rowmore-menu").count();
+      const opened = await pg.locator('[role="dialog"]').filter({ hasText: /HQ|headquarters/i }).count();
       check(`4. ${dev}: pressing it opens Confirm, Fix it and Report`, opened >= 1, opened);
       await pg.keyboard.press("Escape");
     }
 
     /* 1. the Next move's Draft a note opens the note */
     if (!phone) {
-      const nm = pg.locator(".co-next .co-next-go").first();
+      const nm = pg.locator("[data-co-top] [data-co-go]").first();
       let label = (await nm.innerText().catch(() => "")).trim();
       if (/^Add to targets$/.test(label)) {
         await nm.click();
         await pg.waitForTimeout(2500);
-        label = (await pg.locator(".co-next .co-next-go").first().innerText().catch(() => "")).trim();
+        label = (await pg.locator("[data-co-top] [data-co-go]").first().innerText().catch(() => "")).trim();
       }
-      if (/^Draft a note/.test(label)) {
-        await pg.locator(".co-next .co-next-go").first().click();
+      // The top card's own step, by name (owner, Dec 22, 2026).
+      if (/^(Draft a note|Write to|Ask|Message)/.test(label)) {
+        await pg.locator("[data-co-top] [data-co-go]").first().click();
         await pg.waitForTimeout(2000);
         let dlg = await pg.locator('[role="dialog"]').filter({ hasText: /note/i }).count();
         const why = pg.locator("[data-note-why]");
@@ -203,7 +203,7 @@ async function browser() {
           const ok = pg.locator(".tp-spend button", { hasText: /^(Unlock|Open|See|Yes)/ }).first();
           if (await ok.count()) await ok.click();
           await pg.waitForTimeout(2500);
-          await pg.locator(".co-next .co-next-go").first().click();
+          await pg.locator("[data-co-top] [data-co-go]").first().click();
           await pg.waitForTimeout(2000);
           dlg = await pg.locator('[role="dialog"]').filter({ hasText: /note/i }).count();
           check(`1. ${dev}: after the one action, Draft a note opens the note`, dlg >= 1, { whyText: (await why.innerText().catch(() => "")).slice(0, 120) });

@@ -7,7 +7,7 @@
  *
  * The words are in dealState.ts (stepWords) and the hook in NextStep.tsx, so a page loads this sheet only when it opens.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import type { CompanyRecord } from "@/lib/company/record";
 import type { DayWay } from "@/lib/dayTypes";
@@ -31,8 +31,15 @@ import { setDealFocus } from "./dealFocus";
 const FollowUpSheet = dynamic(() => import("../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false });
 const AskSheet = dynamic(() => import("./Warm").then((m) => m.AskSheet), { ssr: false });
 
-export function NextStepSheet({ id, rec: given, onClose, route, onNone }: { id: string; rec: CompanyRecord | null; onClose: () => void; /** A way in other than the record's own (a person's row on the company page). */ route?: string | null; /** Nobody to write to from here: the company page opens the note to whoever decides. Else the company's page opens. */ onNone?: () => void }) {
+export function NextStepSheet({ id, rec: given, onClose: close, route, onNone }: { id: string; rec: CompanyRecord | null; onClose: () => void; /** A way in other than the record's own (a person's row on the company page). */ route?: string | null; /** Nobody to write to from here: the company page opens the note to whoever decides. Else the company's page opens. */ onNone?: () => void }) {
   const c = useApp();
+  // Closed once, whoever closes it: a page with several notes to write moves on by one.
+  const gone = useRef(false);
+  const onClose = useCallback(() => {
+    if (gone.current) return;
+    gone.current = true;
+    close();
+  }, [close]);
   // Tapped before the page had the company's record: it is on its way, and the note waits for the person it names.
   const own = useRecord(id);
   const rec = given ?? own;
@@ -41,11 +48,20 @@ export function NextStepSheet({ id, rec: given, onClose, route, onNone }: { id: 
     const t = setTimeout(() => setLate(true), RECORD_WAIT_MS);
     return () => clearTimeout(t);
   }, []);
-  const deal = dealOf(usePipeline(false).view?.entries, id);
-  const due = usePipeline(false).view?.due.find((x) => x.id === deal?.id) ?? null;
+  const view = usePipeline(false).view;
+  const deal = dealOf(view?.entries, id);
+  const due = view?.due.find((x) => x.id === deal?.id) ?? null;
   const i = c.byId.get(id) ?? null;
   const key = rec?.nextStep.key ?? null;
   const asked = askedOf(deal);
+  // Marked as sent while it was open: this step is done, so the sheet closes. It never turns into the next one, a nudge seconds after the ask.
+  const step = !view ? null : asked ? `asked ${asked.id}` : deal && deal.stage !== "reach" ? `sent ${deal.follow ?? 0}` : "first";
+  const opened = useRef<string | null>(null);
+  useEffect(() => {
+    if (step === null) return;
+    if (opened.current === null) opened.current = step;
+    else if (opened.current !== step) onClose();
+  }, [step, onClose]);
   const answer = (asked?.repliedAt ? asked.conversation : null) ?? (key === "answer" ? rec?.status.ask?.conversation : null) ?? null;
   // Nothing to draft from here: the company's own page has every way to reach it.
   const closed = !!deal && !isOpen(deal.stage);
@@ -59,7 +75,7 @@ export function NextStepSheet({ id, rec: given, onClose, route, onNone }: { id: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [answer, away, closed]);
   if (route) return <WaySheet id={id} name={rec?.name ?? null} route={route} onClose={onClose} />;
-  if (answer || closed || away) return null;
+  if (answer || closed || away || (step !== null && opened.current !== null && opened.current !== step)) return null;
   if (deal && isOpen(deal.stage) && (deal.stage !== "reach" || asked)) return <FollowUpSheet f={due} rec={deal} me={c.me} onClose={onClose} />;
   if (rec?.wayIn.route) return <WaySheet id={id} name={rec.name} route={rec.wayIn.route} onClose={onClose} />;
   if (rec?.wayIn.record) return <RecordSheet id={id} way={rec.wayIn} onClose={onClose} onNone={none} />;

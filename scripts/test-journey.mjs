@@ -1223,9 +1223,12 @@ async function openPage(page, url, rotate = false) {
   }
 }
 async function journeyR() {
-  const pages = await primaryPages();
-  const keys = pages.map((p) => p.key);
-  check("the navigation lists the primary pages", pages.length >= 10, keys);
+  const places = await primaryPages();
+  const keys = places.map((p) => p.key);
+  check("the navigation lists its six places", ["today", "radar", "companies", "warm", "pipeline", "community"].every((k) => keys.includes(k)), keys);
+  // The pages that moved behind a place (owner, Dec 22, 2026) are walked as they were when each had its own line in the menu.
+  const moved = [["people", "/?t=people"], ["seats", "/?t=seats"], ["hiring", "/?v=hiring"], ["messages", "/?p=messages"], ["fractionals", "/?p=peers"], ["rates", "/?p=rates"], ["yourseats", "/?p=seats"], ["evidence", "/?p=evidence"], ["workflows", "/?p=workflows"], ["credits", "/?p=credits"]];
+  const pages = [...places, ...moved.map(([key, href]) => ({ key, href, label: key }))];
   const asWho = { 337: "pro", 779: "close", 1363: "wf" };
   for (const width of WIDTHS) {
     const ctx = await contextFor(asWho[width], { width, height: 860, touch: width < 1024 });

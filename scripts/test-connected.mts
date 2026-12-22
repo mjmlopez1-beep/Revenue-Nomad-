@@ -270,7 +270,10 @@ async function inBrowser() {
       await p2.locator(".cop-top [data-co-go]", { hasText: "Ask Dana" }).waitFor();
       await p2.locator(".cop-top [data-co-go]").click();
       await p2.locator(".wp-ask").getByRole("button", { name: "Copy note" }).click();
-      check("the ask sheet: Mark as sent can be tapped", await p2.locator(".toast-btn", { hasText: "Mark as sent" }).click({ trial: true, timeout: 8000 }).then(() => true, () => false));
+      check("the ask sheet: Mark as sent can be tapped", await p2.locator(".toast-btn", { hasText: "Mark as sent" }).click({ timeout: 8000 }).then(() => true, () => false));
+      check("...and the ask sheet closes, never turning into a nudge", await p2.locator(".mn-sheet, .wp-ask").first().waitFor({ state: "detached", timeout: 15_000 }).then(() => true, () => false));
+      await p2.locator(".toast-btn", { hasText: "Undo" }).click();
+      check("...and Undo there brings Ask Dana back", await p2.locator(".cop-top [data-co-go]", { hasText: "Ask Dana" }).waitFor({ timeout: 15_000 }).then(() => true, () => false));
       await ctx2.close();
 
       // Rule 9: an ask is "Asked Dana" on every page, and is never drafted again.
@@ -282,6 +285,7 @@ async function inBrowser() {
       await sees(".toast", "Did you send it?");
       check("the ask copied: still not asked", (await at(ASKED)).intro?.status !== "asked");
       await pg.locator(".toast-btn", { hasText: "Mark as sent" }).click();
+      check("...and the sheet closes, never turning into a nudge", await pg.locator(".mn-sheet, .wp-ask").first().waitFor({ state: "detached", timeout: 15_000 }).then(() => true, () => false), await said(".mn-sheet, .wp-ask"));
       check("the ask sent: Asked Dana, on the company page at once", await sees(".cop-top", "You asked Dana"), [await said(".cop-top"), await said(".toast")]);
       const h1 = await at(ASKED);
       check("...at Target, never Sent, with a nudge day", h1.stage === "reach" && h1.intro?.status === "asked" && !!h1.due, h1);
