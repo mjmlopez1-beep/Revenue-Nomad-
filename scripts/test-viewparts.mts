@@ -379,7 +379,9 @@ async function main() {
   let done = 0;
   for (let i = 0; i < STEPS; i++) {
     const tok = toks[rnd(toks.length)];
-    const c = `c_p${rnd(N)}`;
+    const at = rnd(N);
+    // The admin never adds to c_p26 here: a fact or a person of their own would open it to them, and a check below needs it locked.
+    const c = `c_p${at === 26 && tok === TOK.adm ? 27 : at}`;
     const kind = rnd(10);
     const ok =
       kind === 0 ? await tried(tok, { type: "unlock", entity: "company", id: pub(c), field: "identity" })
