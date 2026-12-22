@@ -7,9 +7,9 @@
  */
 import { MAIL, escHtml as esc, mailAsk, mailButton, mailChain, mailFootLink, mailH, mailLabel, mailShell, mailSmall, footerNote, oneLine } from "../email";
 import { fnWords } from "../growCore";
+import { FROM } from "../growMail";
 import type { Every } from "./core";
 
-const FROM = "Merlin is where fractionals refer work to each other and collaborate, from Revenue Nomad.";
 const n0 = (n: number) => n.toLocaleString("en-US");
 export interface Mail {
   subject: string;
