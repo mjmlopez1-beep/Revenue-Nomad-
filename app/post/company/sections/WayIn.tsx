@@ -15,7 +15,7 @@ import { useNetCompany } from "../../network/useNetwork";
 import { WarmthChip } from "../../network/parts";
 import dynamic from "next/dynamic";
 import { bestBuyer, buyerNoteMove, buyersOf, buyerWhat, findBuyer, knowSeatLine, moveSent, type BuyerOnFile } from "@/lib/moves";
-import { markAsSent, pipelineAct } from "../../pipelineStore";
+import { asAsk, markAsSent } from "../../pipelineStore";
 import { emailOnFile, firstOfName, openRole } from "./env";
 import { PairLock } from "./Facts";
 import { lockedEmailWords } from "../../NoEmail";
@@ -180,10 +180,9 @@ export function BuyerNoteSheet({ i, buyerId, onClose }: { i: CoInfo; buyerId: st
       me={ui.me}
       sentLabel="Mark as sent"
       onClose={onClose}
-      // The buyer's note used (Gmail, another mail app, Copy) or marked sent: the company goes into Your pipeline at
-      // Sent, to the buyer as the member sees them (lib/moves.ts moveSent). The same note twice in half an hour is one send.
-      onUsed={() => void pipelineAct({ type: "pipeline.sent", companyId: i.c.id, from: "record", ...moveSent(move) })}
-      onSent={() => (void markAsSent(toast, { type: "pipeline.sent", companyId: i.c.id, from: "record", ...moveSent(move) }), onClose())}
+      // Marked sent (the note copied or opened records nothing): the company goes into Your pipeline at Sent, to the buyer as
+      // the member sees them (lib/moves.ts moveSent). The same note twice in half an hour is one send.
+      onSent={(_ch, help) => (void markAsSent(toast, { type: "pipeline.sent", companyId: i.c.id, from: "record", ...moveSent(move), ...asAsk(help) }), onClose())}
       onClaude={onClose}
     />
   );

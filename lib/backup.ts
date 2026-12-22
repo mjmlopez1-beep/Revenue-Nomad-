@@ -39,6 +39,7 @@ import path from "path";
 import { promisify } from "util";
 import { gunzip as gunzipCb, gzip as gzipCb } from "zlib";
 import { createHash, createHmac } from "crypto";
+import { outOfRoom } from "./keptDir";
 import { checkDisk } from "./storage";
 
 const gzip = promisify(gzipCb);
@@ -103,7 +104,11 @@ export async function snapshot(dataDir: string, json: string | (() => string)): 
       const have = (await snapshotsByDay(dir)).some((x) => x.day === day);
       if (!have) {
         const tmp = `${file}.tmp`;
-        await fs.writeFile(tmp, await zipped());
+        const body = await zipped();
+        await fs.writeFile(tmp, body).catch((e) => {
+          if (!outOfRoom(e, dataDir)) throw e;
+          return fs.writeFile(tmp, body);
+        });
         await fs.rename(tmp, file);
         const days = await snapshotsByDay(dir);
         for (const old of days.slice(0, Math.max(0, days.length - KEEP_DAYS))) for (const f of old.files) await fs.unlink(path.join(dir, f)).catch(() => {});
@@ -146,7 +151,10 @@ export async function snapshotBefore(dataDir: string, label: string, json: strin
   await fs.mkdir(dir, { recursive: true });
   const tmp = `${file}.tmp`;
   try {
-    await fs.writeFile(tmp, body);
+    await fs.writeFile(tmp, body).catch((e) => {
+      if (!outOfRoom(e, dataDir)) throw e;
+      return fs.writeFile(tmp, body);
+    });
     await fs.rename(tmp, file);
     const back = (await gunzip(await fs.readFile(file))).toString("utf8");
     const sha = (x: string) => createHash("sha256").update(x).digest("hex");

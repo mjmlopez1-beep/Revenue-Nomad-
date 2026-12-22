@@ -11,6 +11,7 @@
  * use: no second watcher), and Close's alert dispatch (lib/close/server.ts) hands it a proposal
  * opened or signed (afterProposal). The scheduler's tick sends due reminders (workflowTick).
  */
+import { ledgerOf } from "../ledger";
 import { loadSeed, loadState, ActionError, tableInternals as T, memberByToken, type Member, type Seed, type State } from "../table";
 import { COMPANY_PRICE } from "../tableFields";
 import {
@@ -84,7 +85,7 @@ export function viewOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): Wor
     };
   });
   // From the credit history itself: every line a workflow spent carries its name.
-  const spent30 = peek(s.ledger).filter((l) => l.memberId === m.id && l.wf && l.at >= month).reduce((n, l) => n + Math.max(0, -l.delta), 0);
+  const spent30 = ledgerOf(s).filter((l) => l.memberId === m.id && l.wf && l.at >= month).reduce((n, l) => n + Math.max(0, -l.delta), 0);
   return {
     on: true,
     plan: { tier: plan.tier, flows: plan.flows, paid: plan.paid, proposals: plan.proposals, evidence: plan.evidence, ...(plan.soon ? { soon: plan.soon } : {}) },

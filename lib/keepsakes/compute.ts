@@ -17,6 +17,7 @@
  *   pod       lib/keepsakes/pods.ts podFounderAt (null until pods exist)
  *   seal      State.reputation: the Reputation Index on file, REP_MIN and up
  */
+import { ledgerOf } from "../ledger";
 import { CRYSTAL_TIERS, FOUNDING_MAX, GIVER_TIERS, REP_MIN, YEARS_MAX, familyOf, repTier, type KeepsakeWire, type OwnShelf, type PublicShelf } from "./catalog";
 
 /** Bump to work every shelf out again (a new keepsake, a changed rule). */
@@ -98,7 +99,7 @@ export function computeAll(s: KeepInput, nowMs: number, podAt: (memberId: string
 
   // Giver: credits earned by giving, in order; the day the running sum crossed each tier.
   const give = new Map<string, { at: string; d: number }[]>();
-  for (const l of s.ledger ?? []) {
+  for (const l of ledgerOf(s)) {
     if (!ids.has(l.memberId) || !GIVE.has(l.reason) || !(l.delta > 0) || l.undone || l.back) continue;
     let list = give.get(l.memberId);
     if (!list) give.set(l.memberId, (list = []));

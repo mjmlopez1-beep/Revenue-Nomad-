@@ -11,6 +11,9 @@
 import type { Change } from "./mirror";
 
 /** One collection's part of a version. */
+/** Singletons that move with every commit and say nothing of it. */
+export const COUNTERS: ReadonlySet<string> = new Set(["writes", "rev"]);
+
 export interface Touched {
   collection: string;
   /** Rows written (new or changed). Null with `whole`. */
@@ -105,8 +108,8 @@ export function touchedOf(ch: Change, name: string, kv: boolean, was: (id: strin
   if (ch.upserts.length + ch.deletes.length > NAMED_ROWS) return { collection: name, ids: null, deleted: null, members: null, whole: true };
   const members = new Set<string>();
   let known = true;
-  // `writes` says where the file stands (lib/db/writes.ts): it moves with every change and is nobody's.
-  const ids = ch.upserts.map((u) => u[0]).filter((id) => !(kv && id === "writes"));
+  // `writes` says where the file stands (lib/db/writes.ts) and `rev` which commit it is (lib/views/version.ts): they move with every change and are nobody's.
+  const ids = ch.upserts.map((u) => u[0]).filter((id) => !(kv && COUNTERS.has(id)));
   for (const id of ids.concat(ch.deletes)) {
     const m = membersOf(name, kv, id, was(id), now(id));
     if (!m) known = false;

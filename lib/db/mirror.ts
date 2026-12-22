@@ -21,7 +21,7 @@ import type { PoolClient } from "pg";
 import { getPool } from "./pool";
 import { migrate } from "./migrate";
 import { feedOn, mirrorTiming } from "./env";
-import { EVERYTHING, NAMED_ROWS, touchedOf, type Touched } from "./affects";
+import { COUNTERS, EVERYTHING, NAMED_ROWS, touchedOf, type Touched } from "./affects";
 import { layoutOf, places } from "./exact";
 import { owned, verify, writesOn } from "./writes";
 import { commitHold, holdLine, lostIn, startHold, type Hold, type Lost, type Origin } from "./guard";
@@ -459,7 +459,7 @@ async function diffSync(s: State): Promise<boolean> {
     const kch = delta({ table: KV_TABLE, collection: null }, snap.get(KV)?.rows, kv);
     const kat = placed(kch, { table: KV_TABLE, collection: null }, kv, snap.get(KV));
     if (kat.ch) changes.push(kat.ch);
-    if (kch && feed && !(kch.upserts.every((u) => u[0] === "writes") && !kch.deletes.length)) touched.push(touchedOf(kch, KV, true, (id) => snap.get(KV)?.vals?.get(id), (id) => kv.get(id)?.v));
+    if (kch && feed && !(kch.upserts.every((u) => COUNTERS.has(u[0])) && !kch.deletes.length)) touched.push(touchedOf(kch, KV, true, (id) => snap.get(KV)?.vals?.get(id), (id) => kv.get(id)?.v));
     nextSnap.set(KV, { src: null, rows: hashes(kv), ...valsOf(kv), pos: kat.pos });
     thread += performance.now() - t0;
     ring(stats.diffMs, thread);

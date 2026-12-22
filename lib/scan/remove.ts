@@ -15,6 +15,7 @@
  * member added that the scan took over, and a role a member has taken as their own seat stay.
  * Called by applyScan in lib/table.ts, inside its write.
  */
+import { ledgerOf } from "../ledger";
 import type { State } from "../table";
 import type { ScanScreenedOut } from "../scanTypes";
 
@@ -92,11 +93,11 @@ export function removeScreenedOut(s: State, screenedOut: unknown, ctx: Ctx): { r
 
   // A purchase settled when two listings of the role were merged (a "duplicate" refund, mergeDuplicateRoles in lib/table.ts) is not paid back again.
   const settled = new Map<string, number>();
-  for (const x of s.ledger) if (x.reason === "refund" && x.why === "duplicate") settled.set(`${x.memberId}|${x.ref}`, (settled.get(`${x.memberId}|${x.ref}`) ?? 0) + x.delta);
+  for (const x of ledgerOf(s)) if (x.reason === "refund" && x.why === "duplicate") settled.set(`${x.memberId}|${x.ref}`, (settled.get(`${x.memberId}|${x.ref}`) ?? 0) + x.delta);
   let refunded = 0;
-  for (const l of [...s.ledger]) {
+  for (const l of [...ledgerOf(s)]) {
     if (l.reason !== "unlock" || l.delta >= 0 || !(ownedBy(l.ref, refundIds) || identity.has(l.ref))) continue;
-    if (s.ledger.some((x) => x.reason === "refund" && x.why !== "duplicate" && x.memberId === l.memberId && x.ref === l.ref && x.at >= l.at)) continue; // already paid back
+    if (ledgerOf(s).some((x) => x.reason === "refund" && x.why !== "duplicate" && x.memberId === l.memberId && x.ref === l.ref && x.at >= l.at)) continue; // already paid back
     const left = settled.get(`${l.memberId}|${l.ref}`) ?? 0;
     if (left >= -l.delta) {
       settled.set(`${l.memberId}|${l.ref}`, left + l.delta);

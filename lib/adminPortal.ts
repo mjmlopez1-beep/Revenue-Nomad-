@@ -19,6 +19,7 @@
  * Pure where it counts (portalReport, memberDetail): the seed's members, the state and the time come in. Admins only
  * through portalFor and detailFor. Member emails are in the test accounts' rows and a member's detail, for admins alone.
  */
+import { ledgerOf } from "./ledger";
 import { ActionError, countsAsAdded, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, metricsState, testAccountsOf, tableInternals as T, type Member, type Seed, type State, type TestReason } from "./table";
 import { openedMembers } from "./funnel";
 import { activityTimes } from "./health";
@@ -345,7 +346,7 @@ export function portalReport(seed: Pick<Seed, "members">, state: State, nowMs = 
     }
     for (const x of moved) x.advancing++;
   }
-  for (const l of s.ledger) {
+  for (const l of ledgerOf(s)) {
     if (!counted.has(l.memberId) || l.undone || !l.delta) continue;
     const r = rowAt(at(l.at));
     if (!r) continue;
@@ -360,7 +361,7 @@ export function portalReport(seed: Pick<Seed, "members">, state: State, nowMs = 
   const spentOn = new Set<string>();
   let companyUnlocks = 0;
   let contactUnlocks = 0;
-  for (const l of s.ledger) {
+  for (const l of ledgerOf(s)) {
     if (!counted.has(l.memberId)) continue;
     if (countsAsAdded(l)) added.add(l.memberId);
     if (l.reason === "unlock" && !l.undone && l.delta < 0) {
@@ -643,7 +644,7 @@ export function memberDetail(seed: Pick<Seed, "members">, state: State, internal
   }
   let earned = 0;
   let spent = 0;
-  for (const l of state.ledger) {
+  for (const l of ledgerOf(state)) {
     if (l.memberId !== internalId || l.undone) continue;
     if (l.delta > 0) earned += l.delta;
     else spent -= l.delta;

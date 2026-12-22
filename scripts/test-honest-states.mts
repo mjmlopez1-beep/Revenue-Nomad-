@@ -63,7 +63,7 @@ try {
 
     const hm = read("app/post/ui3/HomeMoves.tsx");
     const home = read("app/post/ui3/Home.tsx");
-    check("Home: moves that failed say so, with Try again, before the empty card (b5)", /export const MOVES_FAILED = "Your moves didn't load\.";/.test(hm) && hm.indexOf("if (!lead && failed)") > 0 && hm.indexOf("if (!lead && failed)") < hm.indexOf("No company fits your ideal client") && /data-moves-failed/.test(hm) && /onClick=\{failed\}>\s*Try again/.test(hm));
+    check("Home: moves that failed say so, with Try again, before the empty card (b5)", /export const MOVES_FAILED = "Your moves didn't load\.";/.test(hm) && hm.indexOf("if (!lead && failed)") > 0 && hm.indexOf("if (!lead && failed)") < hm.indexOf("if (!lead) return null;") && /data-moves-failed/.test(hm) && /onClick=\{failed\}>\s*Try again/.test(hm));
     check("Home: a failed load is not loading, and Try again loads the table again (else the page)", /const movesFailed = \(!data && hp\.failed\) \|\| \(!!c\.fullFailed && !built\.length\);/.test(home) && /const leadLoading = !movesFailed && /.test(home) && /failed: movesFailed \? \(c\.fullFailed \?\? \(\(\) => window\.location\.reload\(\)\)\) : null/.test(home));
 
     const un = read("app/post/network/useNetwork.ts");

@@ -20,6 +20,7 @@
  * company is described, never named. An invitee's address is kept only while their invite is open, then
  * only as a one-way hash. Merlin never emails anyone the member didn't pick.
  */
+import { ledgerOf } from "./ledger";
 import { createHash, randomBytes } from "crypto";
 import { fitOrder, practiceFit } from "./idealClient";
 import { INVITE_BONUS, inviteBonusDue, inviteBonusRef, podHead } from "./day1";
@@ -677,7 +678,7 @@ export async function performGrow(token: string | null, raw: { type: string } & 
       growOf(s).offer[me.id] = stampOf(s, me.id);
       // Day 1's invite bonus (lib/day1.ts, owner call a): INVITE_BONUS credits once, when INVITE_BONUS_MIN or more distinct
       // addresses from the member's own network list were sent or queued on their tap. Typed addresses never count.
-      const paidBefore = s.ledger.some((l) => l.memberId === me.id && l.ref === inviteBonusRef(me.id));
+      const paidBefore = ledgerOf(s).some((l) => l.memberId === me.id && l.ref === inviteBonusRef(me.id));
       let bonus = 0;
       if (inviteBonusDue(g.invites, me.id, paidBefore)) {
         s.ledger.push({ memberId: me.id, delta: INVITE_BONUS, reason: "referral", ref: inviteBonusRef(me.id), at });

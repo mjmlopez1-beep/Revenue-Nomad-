@@ -58,7 +58,9 @@
  *  - intel.json (runtime, on the data volume): everything members do. Written by a group
  *    commit (one write per batch of actions) and snapshotted daily (lib/backup.ts).
  */
+import { amendLine, appendOn, dropLines, ledgerOf, onlyAdded, payLine, type LineOf } from "./ledger";
 import { stateWriter } from "./stateWrite";
+import { changedParts, checkLoaded, noteWriter, stampCommit, type Rev } from "./views/version";
 import { mirrorKeys, mirrorLoaded, mirrorNote } from "./db/hook";
 import { atExit, markOff, writesOn, type WState, type WritesMark } from "./db/writes";
 import { ask, shadow } from "./data/ask";
@@ -174,7 +176,7 @@ import type { ClaimPilotState } from "./claimMail";
 // Your three moves today, and the voice its notes are written in: each member's own (lib/moves.ts, lib/voice.ts).
 import { SNOOZE_DAYS, emptyMoveLog, logMove, movesHidden, movesThisMonth, type MoveLog } from "./moves";
 // Your pipeline (lib/pipeline.ts): each member's own deals, moved by what Merlin sees. A move's note used opens its entry.
-import { OPEN_STAGES, addIntro, cleanTo, emptyPipeline, entryAt, isChannel, migrateLeadsToReach, openEntry, pipelineHidden, type PipelineLog } from "./pipeline";
+import { OPEN_STAGES, askIntro, cleanTo, emptyPipeline, entryAt, isChannel, migrateLeadsToReach, openEntry, pipelineHidden, shortDay, type PipelineLog } from "./pipeline";
 import { VoiceProblem, cleanVoice, type VoiceProfile } from "./voice";
 // Your private notes on a company (the company page): each member's own (lib/companyNotes.ts).
 import { forgetMergeMember, mergeDupesOn, mergeDuplicateCompanies, type CompanyMergeRecord } from "./companyMerge";
@@ -220,7 +222,9 @@ import { CONFIRM_CLAWBACK_DAYS, CONFIRM_SYSTEM_SAY, CONTACT_SEEN_SAY, PROVE_LIMI
 import { displayCompanyName } from "./companyDisplayName";
 import { isTestConversation, madeUpMembers } from "./testRecords";
 import { cleanupLine, cleanupOff, cleanupTargets, noCounts, planCleanup, planEmpty, type CleanupMark, type CleanupPart } from "./testCleanupCore";
-import { heavyLoad, useStateVersion } from "./readShare";
+import { outOfRoom } from "./keptDir";
+import { heavyLoad, useStateHolds, useStateVersion } from "./readShare";
+import { sameBytes } from "./viewBytes";
 import { deriveRec } from "./viewWire";
 import { keepsakesOn, ownShelf, seeKeepsakes, type KeepsakesState, type RepRec } from "./keepsakes/compute";
 import { parseOperatorId, repSyncOn } from "./keepsakes/reputation";
@@ -390,7 +394,8 @@ export interface LedgerEntry {
    */
   /** peer: a peer took a lead the member passed them (lib/peers.ts), PASS_CREDIT credits within the daily earning cap. */
   /** verify: the member confirmed a fact another member added (confirmPaid: 3 a new fact, then 1 every 12 months). */
-  reason: "fill" | "unlock" | "refund" | "reversal" | "referral" | "confirm" | "verify" | "adjust" | "plan" | "topup" | "peer";
+  /** amend: another line changed or taken away (`of`, lib/ledger.ts). Never among the lines ledgerOf gives. */
+  reason: "fill" | "unlock" | "refund" | "reversal" | "referral" | "confirm" | "verify" | "adjust" | "plan" | "topup" | "peer" | "amend";
   ref: string;
   at: string;
   /**
@@ -425,6 +430,10 @@ export interface LedgerEntry {
   undone?: true;
   /** A workflow spent it (lib/workflows): the workflow's name, for the credit history. */
   wf?: string;
+  /** The line this one changes, takes away or stands in the place of (lib/ledger.ts, RN_LEDGER_APPEND). */
+  of?: LineOf;
+  set?: { ref?: string | null; why?: LedgerEntry["why"] | null; undone?: true | null; back?: true | null };
+  gone?: true;
 }
 /** Fractionals, the member's own card: the longest one line about them, and the longest "based in" (app/post/fractionalsModel.ts says the same). */
 export const CARD_LINE_MAX = 120;
@@ -644,6 +653,8 @@ interface StoredBenchRate {
 }
 /** Messages between members, one-time sign-in links and rotated tokens: see lib/messageState.ts. */
 export interface State extends MessagingState {
+  /** The committed state's version and what each commit changed (lib/views/version.ts). Only once the read models have been on. */
+  rev?: Rev;
   /** Members who hide their name on their seats (Profile.nameHidden), kept apart so reading a cell costs nothing when nobody does. */
   namesHidden?: string[];
   /** `by` is a member id, or "scan" for a company the weekly scan added. */
@@ -1247,8 +1258,16 @@ let seedCache: { seed: Seed; at: number; fp: string } | null = null;
 const REQUIRE_SEED = process.env.RN_REQUIRE_SEED === "1";
 let seedDown: { error: Unavailable; until: number } | null = null;
 let seedNoted = false;
-export async function loadSeed(): Promise<Seed> {
-  if (seedCache && Date.now() - seedCache.at < 60_000) return seedCache.seed;
+let seedReading: Promise<Seed> | null = null;
+/**
+ * The member seed, read again each minute: once, for everyone who asks while it is read. Each request used to read and
+ * hash the whole file for itself when the minute ran out (25 members at once: 25 times, over a second of the thread).
+ */
+export function loadSeed(): Promise<Seed> {
+  if (seedCache && Date.now() - seedCache.at < 60_000) return Promise.resolve(seedCache.seed);
+  return (seedReading ??= readSeed().finally(() => (seedReading = null)));
+}
+async function readSeed(): Promise<Seed> {
   if (seedDown && Date.now() < seedDown.until) throw seedDown.error;
   /*
    * The seed is read again each minute, and kept as the same object while what was read is the
@@ -1373,6 +1392,7 @@ let commits = 0;
 export const stateVersion = () => commits;
 // A kept read (lib/readShare.ts) is shared only while no write has landed since it began.
 useStateVersion(stateVersion);
+useStateHolds((member, version) => tableHolds(member, version));
 /**
  * The state the server serves now (never a draft an action is changing): only work read from it may be kept and
  * shared between requests, since it is never changed in place (a change is a new state).
@@ -1663,6 +1683,31 @@ async function readStateOrRecover(): Promise<Partial<State>> {
  */
 let workerFile: { mtimeMs: number; size: number } | null = null;
 let workerLookedAt = 0;
+/** The worker's copy before the file it is reading now (workerCarry). */
+let workerWas: State | null = null;
+/**
+ * The state the worker just read, tied to the one it read before by the state's own record of what the commits between
+ * changed (State.rev, lib/views/version.ts): a part none of them touched stays the very object it was, so the graph and
+ * every pass kept for it are carried over as they are in the web process. Without that record (or after a restore) it is
+ * a state of its own, and nothing worked out on the one before is carried onto it (carriedAcross).
+ */
+function workerCarry(s: State, seed: Seed | null): void {
+  const was = workerWas;
+  workerWas = null;
+  const touched = was ? changedParts(was, s) : null;
+  if (was && touched) {
+    const a = was as unknown as Record<string, unknown>;
+    const b = s as unknown as Record<string, unknown>;
+    for (const k of Object.keys(b)) if (!touched.has(k) && k in a) b[k] = a[k];
+  }
+  stateVersions.set(s, ++commits);
+  touchedBy.set(commits, touched);
+  touchedBy.delete(commits - 64);
+  if (was && touched && seed) {
+    servedStates.add(s);
+    carryGraph(seed, was, s, touched);
+  }
+}
 const WORKER_RELOAD_MS = () => {
   const n = Number(process.env.RN_WORKER_RELOAD_MS);
   return Number.isFinite(n) && n >= 0 ? n : 15_000;
@@ -1708,6 +1753,7 @@ export async function loadState(): Promise<State> {
   if (stateCache) {
     if (!inWorker() || !workerStale()) return stateCache;
     // The worker's copy is older than the file: read it again (the web process wrote since).
+    workerWas = stateCache;
     stateCache = null;
     stateLoading = null;
   }
@@ -1760,7 +1806,7 @@ export async function loadState(): Promise<State> {
       }
     }
     for (const b of s.benchRates ?? []) if (b.revenue) b.revenue = currentValue("revenue", b.revenue);
-    for (const l of peek(s.ledger)) {
+    for (const l of ledgerOf(s)) {
       if (l.delta !== 0 || (l.reason !== "referral" && l.reason !== "confirm")) continue;
       if (!s.held.some((h) => h.memberId === l.memberId && h.ref === l.ref && h.reason === l.reason))
         s.held.push({ memberId: l.memberId, delta: l.reason === "referral" ? REFERRAL_BONUS : 1, reason: l.reason, ref: l.ref, at: l.at });
@@ -1769,7 +1815,7 @@ export async function loadState(): Promise<State> {
     // would leave below 0 gets one row lifting them to 0. Runs once per lowering.
     if (s.flags.starterFloor === undefined || STARTER_CREDITS < s.flags.starterFloor) {
       const sums = new Map<string, number>();
-      for (const l of peek(s.ledger)) sums.set(l.memberId, (sums.get(l.memberId) ?? 0) + l.delta);
+      for (const l of ledgerOf(s)) sums.set(l.memberId, (sums.get(l.memberId) ?? 0) + l.delta);
       const at = new Date().toISOString();
       for (const [memberId, sum] of sums)
         if (STARTER_CREDITS + sum < 0) s.ledger.push({ memberId, delta: -(STARTER_CREDITS + sum), reason: "adjust", ref: "starter.floor", at });
@@ -1820,11 +1866,16 @@ export async function loadState(): Promise<State> {
       // A company a member added that is the same company as one on file (an import brought it in later): one record (lib/companyMerge.ts).
       // A dry run that only counts, unless RN_MERGE_DUPES=1 says to fold them in.
       const apply = mergeDupesOn();
-      const cm = mergeDuplicateCompanies(s, seedNow, new Date().toISOString(), pubId, { dryRun: !apply });
-      if (cm.merged)
-        console.log(
-          `Companies on file twice${apply ? ", merged into one" : " (dry run, nothing changed: RN_MERGE_DUPES=1 merges them)"}: ${cm.merged} (seats ${apply ? "moved" : "to move"} ${cm.seats}, people ${apply ? "moved" : "to move"} ${cm.people}, facts ${apply ? "moved" : "to move"} ${cm.facts}, facts kept apart ${cm.kept}, credits ${apply ? "paid back" : "to pay back"} ${cm.refunds}, deals joined ${cm.deals}).`,
-        );
+      const fold = (on: State) => {
+        const cm = mergeDuplicateCompanies(on, seedNow, new Date().toISOString(), pubId, { dryRun: !apply });
+        if (cm.merged)
+          console.log(
+            `Companies on file twice${apply ? ", merged into one" : " (dry run, nothing changed: RN_MERGE_DUPES=1 merges them)"}: ${cm.merged} (seats ${apply ? "moved" : "to move"} ${cm.seats}, people ${apply ? "moved" : "to move"} ${cm.people}, facts ${apply ? "moved" : "to move"} ${cm.facts}, facts kept apart ${cm.kept}, credits ${apply ? "paid back" : "to pay back"} ${cm.refunds}, deals joined ${cm.deals}).`,
+          );
+      };
+      if (apply) fold(s);
+      // The dry run copies the whole state to count: not while members wait for their first page after a start.
+      else if (!inWorker()) (setTimeout(() => void loadState().then(fold).catch(() => undefined), 90_000) as { unref?: () => void }).unref?.();
     }
     // The test records the owner's audit found (DATA-5), removed once (lib/testCleanup.ts). Nothing of them here: marked, and never looked for again.
     // Something to remove: it goes through a save of its own right after this load, a backup first.
@@ -1837,9 +1888,13 @@ export async function loadState(): Promise<State> {
         if (!seedNow.demo && !madeUpMembers(seedNow.members)) console.log(cleanupLine(s.flags.testCleanup.counts));
       } else cleanupDue = true;
     }
+    // The read models' version (lib/views/version.ts): kept from the file it was counted in, never from a backup.
+    if (!inWorker()) checkLoaded(s, { fromFile: stateFrom?.origin === "file", writtenMs: await fs.stat(STATE_PATH).then((x) => x.mtimeMs, () => null) });
+    else workerCarry(s, seedNow);
     serve(s);
     // The Postgres mirror (phase A, lib/db/README.md): off unless RN_DB_MIRROR=1 and DATABASE_URL; never waits.
     if (!inWorker()) mirrorLoaded(s, stateFrom?.origin);
+    if (process.env.RN_DB_BALANCES && !inWorker()) void import("./db/balances").then((b) => b.startBalances());
     if (writesOn() && !inWorker())
       void import("./db/writes").then((w) => {
         w.setKick(() => void mutate(() => {}).catch(() => {}));
@@ -1904,6 +1959,8 @@ interface Job {
   fn: (s: State, seed: Seed) => unknown;
   /** The change reads the graph (readGraph) and the members' indexes: the served state's are worked out first, in steps. */
   graph?: boolean;
+  /** The change adds records to a graph of its own (GRAPH_WRITERS): one is built for it first, in steps. */
+  ownGraph?: boolean;
   resolve: (v: unknown) => void;
   reject: (e: unknown) => void;
 }
@@ -1952,7 +2009,7 @@ function refundOngoingEnds(s: State, seed: Seed, now = new Date().toISOString())
     if (value !== "Ongoing") continue;
     if (!paid) {
       paid = new Map();
-      for (const l of peek(s.ledger)) {
+      for (const l of ledgerOf(s)) {
         if ((l.reason !== "unlock" && l.reason !== "refund") || !l.ref.endsWith(".end")) continue;
         const pk = `${l.memberId} ${l.ref}`;
         paid.set(pk, (paid.get(pk) ?? 0) - l.delta);
@@ -1968,11 +2025,11 @@ function refundOngoingEnds(s: State, seed: Seed, now = new Date().toISOString())
   return back;
 }
 
-function mutate<T>(fn: (s: State, seed: Seed) => T, opts: { durable?: boolean; graph?: boolean } = {}): Promise<T> {
+function mutate<T>(fn: (s: State, seed: Seed) => T, opts: { durable?: boolean; graph?: boolean; ownGraph?: boolean } = {}): Promise<T> {
   // The worker never writes the state: its changes go to the web process, the one writer (lib/worker/remote.ts viaWeb).
   if (inWorker()) return Promise.reject(new Error("The worker never writes the state. Send the change to the web process (lib/worker/remote.ts viaWeb)."));
   const p = new Promise<T>((resolve, reject) => {
-    queue.push({ fn, resolve: resolve as (v: unknown) => void, reject, ...(opts.graph ? { graph: true } : {}) });
+    queue.push({ fn, resolve: resolve as (v: unknown) => void, reject, ...(opts.graph ? { graph: true } : {}), ...(opts.ownGraph ? { ownGraph: true } : {}) });
     if (!flushing) void flush();
   });
   // Durable: answered once the change is on the disk too (a payment's webhook: its sender stops asking once answered).
@@ -2006,6 +2063,19 @@ const touchedBy = new Map<number, ReadonlySet<string> | null>();
  * The top-level parts of the state changed by the commits after `version` up to now, or null when that is not known
  * (a commit made with a whole copy, or one too old to be remembered).
  */
+/** The top-level parts the commits after state `a` up to state `b` changed (both served), or null when not known. */
+export function touchedBetween(a: State, b: State): Set<string> | null {
+  const from = committedVersion(a);
+  const to = committedVersion(b);
+  if (from === null || to === null || to < from) return null;
+  const out = new Set<string>();
+  for (let v = from + 1; v <= to; v++) {
+    const t = touchedBy.get(v);
+    if (!t) return null;
+    for (const k of t) out.add(k);
+  }
+  return out;
+}
 export function touchedSince(version: number): Set<string> | null {
   const out = new Set<string>();
   for (let v = version + 1; v <= commits; v++) {
@@ -2041,9 +2111,36 @@ async function commitGap(): Promise<void> {
  * graph, members and fractionals, worked out in steps and kept (as a table load does), so the change reads them as they
  * stand instead of building them on its draft in one piece (readGraph, servedBase).
  */
-async function prepareForChange(): Promise<void> {
+/**
+ * A graph no one else reads, for the next change that adds records to its own (Add, Add a person): built in steps before
+ * the change, where it was built whole inside it (350 to 500 ms of the thread at 24,000 companies). Taken once.
+ */
+let spare: { seed: Seed; s: State; g: Graph; ids: Map<string, string> } | null = null;
+function takeSpare(seed: Seed, s: State): Graph | null {
+  const x = spare;
+  const b = servedBase(s, GRAPH_READS);
+  if (!x || !b || x.s !== b || x.seed !== seed) return null;
+  spare = null;
+  spareIds.set(x.g, x.ids);
+  return x.g;
+}
+const spareIds = new WeakMap<Graph, Map<string, string>>();
+async function prepareForChange(own: boolean): Promise<void> {
   try {
     const [c, sd] = await Promise.all([loadState(), loadSeed()]);
+    if (own && !(spare && spare.s === c && spare.seed === sd)) {
+      const steps = graphSteps(sd, c);
+      let r = steps.next();
+      while (!r.done) {
+        await breathe();
+        r = steps.next();
+      }
+      // The public ids of the same records, from the kept graph's list.
+      await breathe();
+      const ids = new Map(pubIndexOf(await viewGraphSliced(sd, c, breathe)));
+      spare = { seed: sd, s: c, g: r.value, ids };
+      await breathe();
+    }
     if (graphKept(sd, c) && memberIndexes.get(c)?.seed === sd) return;
     const g = await viewGraphSliced(sd, c, breathe);
     await breathe();
@@ -2057,8 +2154,10 @@ async function prepareForChange(): Promise<void> {
 
 /** `next` takes the place of `from`, the state served: kept answers carried or dropped, the file, the mirror. */
 function land(seed: Seed, from: State, next: State, touched: ReadonlySet<string> | null, wrote: ReturnType<typeof mirrorKeys>, jobs: number): void {
+  stampCommit(from, next, touched);
   serve(next);
   carryGraph(seed, from, next, touched);
+  carryQuiet(seed, from, next, touched);
   commits++;
   lastCommitAt = Date.now();
   stateVersions.set(next, commits);
@@ -2066,11 +2165,18 @@ function land(seed: Seed, from: State, next: State, touched: ReadonlySet<string>
   touchedBy.delete(commits - 64);
   peopleAtBy.set(commits, touched?.has("contacts") ? peopleChangedAt(seed, from, next, touched) : null);
   peopleAtBy.delete(commits - 64);
+  noteQuiet(from, next, touched, commits);
   noteFresh(from, next, touched, commits);
+  if ((!touched || touched.has("ledger")) && from.ledger !== next.ledger && appendOn()) checkAdded(from, next);
   unsaved += jobs;
   warmShared();
   persist();
   mirrorNote(next, from, wrote);
+}
+
+/** With RN_LEDGER_APPEND every commit only adds lines (lib/ledger.ts), an account deleted for good aside. Said, counts only, should one ever not. */
+function checkAdded(a: State, b: State): void {
+  if (!onlyAdded(a.ledger, b.ledger)) console.error("ledger: a committed line was changed or taken away in place");
 }
 
 async function flush(): Promise<void> {
@@ -2083,7 +2189,7 @@ async function flush(): Promise<void> {
       if (!resumed) await commitGap();
       resumed = false;
       if (slice > 0) await breathe();
-      if (slice > 0 && cowOn() && queue.slice(0, BATCH).some((j) => j.graph)) await prepareForChange();
+      if (slice > 0 && cowOn() && queue.slice(0, BATCH).some((j) => j.graph)) await prepareForChange(queue.slice(0, BATCH).some((j) => j.ownGraph));
       const batch = queue.splice(0, BATCH);
       if (!retiredChecked) {
         retiredChecked = true;
@@ -2108,7 +2214,7 @@ async function flush(): Promise<void> {
           const at = committed;
           committed = r.state as unknown as State;
           land(seed, at, committed, r.touched, null, 0);
-          await saved().then(W.settled, () => {});
+          if (!r.heard) await saved().then(W.settled, () => {});
         }
       }
       /** The state served. `committed` moves on from it when documents are read again (a conflict below). */
@@ -2402,6 +2508,8 @@ function persist(): void {
         await timed("state.snapshot", () => snapshot(DATA_DIR, () => pieces.join("")));
       } catch (e) {
         dirReady = false;
+        // A full disk drops what a restart would reuse, never a save (lib/keptDir.ts).
+        if (outOfRoom(e, DATA_DIR)) continue;
         if (Date.now() - persistFailedAt > 60_000) {
           persistFailedAt = Date.now();
           console.error(`state: a write to the disk failed (${errCode(e)}); trying again`);
@@ -2583,14 +2691,22 @@ function flushAtExit(): void {
     // These changes never reached Postgres: marked, so the next start sends them.
     if (jobs.length) atExit(committed as unknown as WState, draft as unknown as WState);
     const tmp = STATE_PATH + ".exit.tmp";
-    const fd = openSync(tmp, "w");
+    const write = () => {
+      const fd = openSync(tmp, "w");
+      try {
+        writeFileSync(fd, JSON.stringify(draft), "utf8");
+        fsyncSync(fd);
+      } finally {
+        closeSync(fd);
+      }
+      renameSync(tmp, STATE_PATH);
+    };
     try {
-      writeFileSync(fd, JSON.stringify(draft), "utf8");
-      fsyncSync(fd);
-    } finally {
-      closeSync(fd);
+      write();
+    } catch (e) {
+      if (!outOfRoom(e, DATA_DIR)) throw e;
+      write();
     }
-    renameSync(tmp, STATE_PATH);
     persisted = committed;
     console.log(`state: ${count(jobs.length + behind)} saved at exit`);
   } catch (e) {
@@ -3210,7 +3326,7 @@ const claimsToday = (s: State, memberId: string, nowMs: number) =>
  */
 function refundPaid(s: State, k: string, now: string, why?: LedgerEntry["why"]): number {
   const net = new Map<string, number>();
-  for (const l of peek(s.ledger)) {
+  for (const l of ledgerOf(s)) {
     if (l.ref !== k || (l.reason !== "unlock" && l.reason !== "refund")) continue;
     net.set(l.memberId, (net.get(l.memberId) ?? 0) - l.delta);
   }
@@ -3315,7 +3431,7 @@ const GRAPH_READS = new Set(["companies", "contacts", "engagements", "leaders", 
 let graphBlind: Set<string> | null = null;
 const graphBlindSet = () =>
   (graphBlind ??= new Set(
-    [...NOBODY_BLIND, "unlocks", "verifications", "confirms", "proves", "follows", "ledger", "held", "referralPaid", "reportLog", "signals", "seen", "ips", "radar", "lockedViews"].filter((k) => !GRAPH_READS.has(k)),
+    ["rev", ...NOBODY_BLIND, "unlocks", "verifications", "confirms", "proves", "follows", "ledger", "held", "referralPaid", "reportLog", "signals", "seen", "ips", "radar", "lockedViews"].filter((k) => !GRAPH_READS.has(k)),
   ));
 /**
  * A change that touched only parts no graph reads (a follow, an unlock, a confirmation, credits) keeps the graph of the
@@ -3331,6 +3447,112 @@ function carryGraph(seed: Seed, a: State, b: State, touched: ReadonlySet<string>
   if (!hit || hit.seed !== seed) return;
   viewGraphs.set(b, hit);
   graphsCarried++;
+}
+/**
+ * Parts that change all day long (a follow, a visit, a job's own notes) and that nothing worked out once for everyone
+ * reads: not the graph, the indexes, the shared tables' records, the marks, the seats held, the scan's counts or the rate
+ * points. A commit that touched only these hands all of them on (carryQuiet), where each used to be worked out again for
+ * the new state: about a second of the thread at 24,000 companies, for every such write. scripts/test-viewparts.mts
+ * reads what those passes read (quietReads) and fails when one of these is.
+ */
+const QUIET: ReadonlySet<string> = new Set([
+  "rev", "follows", "visitDays", "firstOpen", "moves", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "digest", "schedule", "signins", "signinWaits",
+  "emailGrants", "jobRuns", "spend", "leadersRun", "leadersDaily", "ownSitesJob", "starterJob", "personDrafts", "companyNotes", "aiDrafts", "aiUsage", "setupDrafts", "sentLinks", "lockedViews",
+]);
+export const quietParts = (): string[] => [...QUIET].sort();
+/** Per commit: the members whose own entry of a quiet part it changed; null when it touched any other part. */
+const quietWho = new Map<number, ReadonlySet<string> | null>();
+/** Quiet parts that no member's page reads whatever is in them: when jobs ran, what a sweep noted. Every other one is keyed by member. */
+const NOT_BY_MEMBER: ReadonlySet<string> = new Set(["rev", "alertWatch", "digest", "schedule", "signins", "signinWaits", "emailGrants", "jobRuns", "spend", "leadersRun", "leadersDaily", "ownSitesJob", "starterJob"]);
+/** Quiet parts kept as one entry a member, under their id (State's types). Any other quiet part that changes counts as a change for everyone. */
+const BY_MEMBER_ID: ReadonlySet<string> = new Set(["follows", "visitDays", "firstOpen", "moves", "inbox", "alertLog"]);
+function noteQuiet(a: State, b: State, touched: ReadonlySet<string> | null, v: number): void {
+  let who: Set<string> | null = touched ? new Set<string>() : null;
+  for (const k of touched ?? []) {
+    if (!who) break;
+    if (NOT_BY_MEMBER.has(k)) continue;
+    const x = (a as unknown as Record<string, unknown>)[k] ?? {};
+    const y = (b as unknown as Record<string, unknown>)[k] ?? {};
+    if (!QUIET.has(k) || !BY_MEMBER_ID.has(k) || typeof x !== "object" || typeof y !== "object" || Array.isArray(x) || Array.isArray(y)) {
+      who = null;
+      break;
+    }
+    const xs = x as Record<string, unknown>;
+    const ys = y as Record<string, unknown>;
+    for (const id in ys) if (xs[id] !== ys[id]) who.add(id);
+    for (const id in xs) if (!(id in ys)) who.add(id);
+  }
+  quietWho.set(v, who);
+  quietWho.delete(v - 512);
+}
+/**
+ * The member's table built on commit `version` is the table the state now would build for them: every commit since touched
+ * quiet parts alone, and in none of them the member's own entry. Not an old table served late: the same one. A table reads
+ * a quiet part by its viewer's own id only (scripts/test-viewparts.mts).
+ */
+export function tableHolds(memberId: string, version: number): boolean {
+  if (version > commits) return false;
+  for (let v = version + 1; v <= commits; v++) {
+    const who = quietWho.get(v);
+    if (!who || who.has(memberId)) return false;
+  }
+  return true;
+}
+function carryQuiet(seed: Seed, a: State, b: State, touched: ReadonlySet<string> | null): void {
+  if (!touched || !touched.size) return;
+  for (const k of touched) if (!QUIET.has(k)) return;
+  const hit = viewGraphs.get(b);
+  if (!hit || hit.seed !== seed) return;
+  const maps = [basicsKept, recordIndexes, memberIndexes, trustKept, tracksKept, exactSeats, marksKept, heldKept, scanCounts] as unknown as WeakMap<State, unknown>[];
+  for (const m of maps) {
+    const x = m.get(a);
+    if (x !== undefined) m.set(b, x);
+  }
+  const byState = personIdxs.get(hit.g);
+  const p = byState?.get(a);
+  if (p) byState!.set(b, p);
+  if (benchPointsCache?.s === a && benchPointsCache.seed === seed) benchPointsCache = { ...benchPointsCache, s: b };
+  if (benchCache?.s === a && benchCache.seed === seed) benchCache = { ...benchCache, s: b };
+  for (const st of [NOBODY_PARTS, OPEN_PARTS]) {
+    const cur = st.cur;
+    if (!cur || cur.s !== a || !cur.ready || cur.seed !== seed) continue;
+    // The same records and their order, of the new state: a part never keeps an older state alive.
+    const entry: SharedEntry = { ...cur, s: b, p: cur.p.then((part) => {
+      const next: SharedPart = { ...part, s: b };
+      const order = sharedOrder.get(part);
+      if (order) sharedOrder.set(next, order);
+      return next;
+    }) };
+    st.cur = entry;
+    if (st.whole === cur) st.whole = entry;
+  }
+}
+/**
+ * For the checks: the top-level parts of the state read by what carryQuiet hands on, each worked out from nothing kept.
+ */
+export async function quietReads(): Promise<{ passes: string[]; tables: string[] }> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const read = new Set<string>();
+  const spy = new Proxy(s, {
+    get: (t, k, r) => (typeof k === "string" && read.add(k), Reflect.get(t, k, r)),
+    has: (t, k) => (typeof k === "string" && read.add(k), Reflect.has(t, k)),
+    ownKeys: (t) => (read.add("*"), Reflect.ownKeys(t)),
+  });
+  const g = graph(seed, spy);
+  viewBasics(spy, g);
+  memberIndex(seed, spy);
+  const tracks = tracksOf(seed, spy);
+  trustOf(seed, spy);
+  personIndex(g, spy);
+  await buildMarks(g, spy, null);
+  await buildHeld(seed, g, spy, null);
+  scanSummary(g, spy, tracks, Date.now(), null);
+  benchPoints(seed, g, spy);
+  const passes = [...read].sort();
+  read.clear();
+  await fullView(seed, spy, NOBODY, false, null, false);
+  if (openPartsOn()) await fullView(seed, spy, OPEN_VIEWER, false, null, false, false, null, "none");
+  return { passes, tables: [...read].sort() };
 }
 /*
  * What gates privacy or money (lib/fresh.ts, owner's delegate 2026-12-13): a change to any of these is never served late.
@@ -3462,8 +3684,34 @@ export function forcedBy(a: State, b: State, touched: ReadonlySet<string> | null
   return out;
 }
 /** The commit `b` (version `v`) was served: the members it reached in privacy or money read nothing older again. */
+/**
+ * Parts that show on no member's page but their own maker's: the state's version, visits counted, jobs' own notes and
+ * sign-in links. A commit of these alone leaves everyone else's kept answers as good as they
+ * were (lib/fresh.ts noteCommit). They land every few seconds all day, and each used to make every member's table and pages
+ * old. A subset of QUIET, checked by scripts/test-fresh.mts.
+ */
+const SILENT: ReadonlySet<string> = new Set(["rev", "visitDays", "firstOpen", "alertWatch", "jobRuns", "spend", "schedule", "leadersRun", "leadersDaily", "ownSitesJob", "starterJob", "signins", "signinWaits", "emailGrants"]);
+export const silentParts = (): string[] => [...SILENT].sort();
+/** The members whose own entry of a silent part changed: theirs is never late, whoever wrote it for them (their Claude, a workflow). */
+function silentWho(a: State, b: State): string[] {
+  const out = new Set<string>();
+  for (const k of ["visitDays", "firstOpen"] as const) {
+    const x = (a[k] ?? {}) as Record<string, unknown>;
+    const y = (b[k] ?? {}) as Record<string, unknown>;
+    if (x === y) continue;
+    for (const id in y) if (x[id] !== y[id]) out.add(id);
+    for (const id in x) if (!(id in y)) out.add(id);
+  }
+  return [...out];
+}
 function noteFresh(a: State, b: State, touched: ReadonlySet<string> | null, v: number): void {
-  noteCommit(v);
+  let silent = !!touched && touched.size > 0;
+  if (touched) for (const k of touched) if (!SILENT.has(k)) silent = false;
+  noteCommit(v, Date.now(), silent);
+  if (silent) {
+    const mine = silentWho(a, b);
+    if (mine.length) forceFresh(mine, v);
+  }
   const who = forcedBy(a, b, touched);
   if (who === "all" || who.size) {
     freshForced++;
@@ -3592,6 +3840,8 @@ const firmsInReview = (seed: Seed, s: State) => new Set([...(seed.firmReview ?? 
  */
 export const memberByToken = (seed: Seed, token: string | null | undefined, s?: State): Member | null => {
   const m = memberByTokenRaw(seed, token, s);
+  // Read inside a change: it is this member's own, and must show for them at once (lib/views/version.ts rev.by).
+  if (m && s && !served(s)) noteWriter(m.id);
   // A closed account (State.closures) is signed out everywhere at once, until it is restored.
   return m && s?.closures?.[m.id] ? null : m && withDisplayName(m, s);
 };
@@ -3736,7 +3986,7 @@ export interface ConfirmAt {
 /** Records and companies a member spent credits to open (an unlock ledger line below 0), by member. Rebuilt when the ledger grows. */
 const boughtCache = new WeakMap<object, { n: number; by: Map<string, Set<string>> }>();
 function boughtBy(s: State, memberId: string): Set<string> {
-  const led = peek(s.ledger);
+  const led = ledgerOf(s);
   let c = boughtCache.get(led);
   if (!c || c.n !== led.length) {
     const by = new Map<string, Set<string>>();
@@ -3792,16 +4042,35 @@ const CLAIM_KEEP = 30 * DAY;
 /** Field keys any record can have (values under other keys are ignored). */
 const FIELD_KEYS = new Set(ALL_FIELDS.map((x) => x.f.key));
 
+/**
+ * The credit lines to look through for one member's: their own, in order, on a served state (sorted by member once per
+ * ledger, where each of a dozen questions about one member read every line of everyone's), else all of them. Callers
+ * still ask each line whose it is. Read only.
+ */
+const linesKept = new WeakMap<object, Map<string, LedgerEntry[]>>();
+function linesOf(s: State, memberId: string): readonly LedgerEntry[] {
+  if (!served(s)) return ledgerOf(s);
+  let m = linesKept.get(ledgerOf(s));
+  if (!m) {
+    linesKept.set(ledgerOf(s), (m = new Map()));
+    for (const l of ledgerOf(s)) {
+      const mine = m.get(l.memberId);
+      if (mine) mine.push(l);
+      else m.set(l.memberId, [l]);
+    }
+  }
+  return m.get(memberId) ?? [];
+}
 export function balance(s: State, memberId: string): number {
   let b = STARTER_CREDITS;
   // peek: inside a change, every line read through the draft would be a draft of its own (lib/cow.ts). Read only.
-  for (const e of peek(s.ledger)) if (e.memberId === memberId) b += e.delta;
+  for (const e of linesOf(s, memberId)) if (e.memberId === memberId) b += e.delta;
   return b;
 }
 
 /** Credits earned in the rolling 24 hours before `nowMs`, and when earning reopens if at the cap. */
 function earning(s: State, memberId: string, nowMs: number): { earned: number; resetsAt: string | null } {
-  const recent = peek(s.ledger)
+  const recent = linesOf(s, memberId)
     .filter((l) => l.memberId === memberId && l.delta > 0 && EARNING.has(l.reason) && !l.undone && nowMs - Date.parse(l.at) < DAY)
     .sort((a, b) => a.at.localeCompare(b.at));
   const earned = recent.reduce((n, l) => n + l.delta, 0);
@@ -3847,14 +4116,9 @@ function releaseHeld(s: State, memberId: string, now: string): void {
 
 /** Pay a fact's credit onto the 0 row it earned at first (dated now, so it counts in today's 25). */
 function payFillRow(s: State, memberId: string, ref: string, delta: number, now: string, reason: "fill" | "verify" = "fill"): void {
-  const i = peek(s.ledger).findIndex((l) => l.memberId === memberId && l.reason === reason && l.ref === ref && l.delta === 0 && !l.undone);
-  if (i < 0) {
-    s.ledger.push({ memberId, delta, reason, ref, at: now });
-    return;
-  }
-  const [row] = s.ledger.splice(i, 1);
-  delete row.why;
-  s.ledger.push({ ...row, delta, at: now });
+  const row = ledgerOf(s).find((l) => l.memberId === memberId && l.reason === reason && l.ref === ref && l.delta === 0 && !l.undone);
+  if (row) payLine(s, row, delta, now);
+  else s.ledger.push({ memberId, delta, reason, ref, at: now });
 }
 
 /** The record a ledger ref is about belongs to this company (a company, a seat or a person there). */
@@ -3879,7 +4143,7 @@ function waitCosFor(s: State, memberId: string): string[] {
 
 function pendingFor(s: State, memberId: string): number {
   let n = 0;
-  for (const l of peek(s.ledger))
+  for (const l of linesOf(s, memberId))
     if (l.memberId === memberId && l.why === "pending" && !l.undone && s.values[l.ref]?.status === "live" && (l.reason === "fill" ? s.values[l.ref].by === memberId : l.reason === "verify" && (s.verifications[l.ref] ?? []).includes(memberId))) n++;
   return n;
 }
@@ -3895,20 +4159,20 @@ function confirmSeat(s: State, g: Graph, engId: string, now: string): number {
   // Every seat of theirs waiting at that company counts as confirmed with it.
   s.pendingSeats = (s.pendingSeats ?? []).filter((x) => !(x.memberId === p.memberId && x.companyId === p.companyId));
   let n = 0;
-  for (const l of [...s.ledger]) {
+  for (const l of [...ledgerOf(s)]) {
     if (l.memberId !== p.memberId || (l.reason !== "fill" && l.reason !== "verify") || l.why !== "pending" || l.undone) continue;
     if (refCompany(s, g, l.ref) !== p.companyId) continue;
     const v = s.values[l.ref];
     // A confirmation waits the same way: paid once the seat is confirmed, while the member's confirmation still stands.
     const stands = l.reason === "verify" ? (s.verifications[l.ref] ?? []).includes(p.memberId) : v?.by === p.memberId;
     if (!v || v.status !== "live" || !stands) {
-      delete l.why; // taken back or removed while it waited: nothing to pay
+      amendLine(s, l, { why: null }, now); // taken back or removed while it waited: nothing to pay
       continue;
     }
     const room = Math.max(0, EARN_CAP - earning(s, p.memberId, Date.parse(now)).earned);
     if (room > 0) payFillRow(s, p.memberId, l.ref, 1, now, l.reason === "verify" ? "verify" : "fill");
     else {
-      delete l.why;
+      amendLine(s, l, { why: null }, now);
       s.held.push({ memberId: p.memberId, delta: 1, reason: l.reason === "verify" ? "verify" : "fill", ref: l.ref, at: now });
     }
     n++;
@@ -3933,7 +4197,7 @@ function inviteesPaid(s: State, inviter: string, nowMs: number): number {
     if (!ref.endsWith(".referral") || invitee === ownReferrer) return;
     firstPaid.set(invitee, Math.min(firstPaid.get(invitee) ?? Infinity, Date.parse(at)));
   };
-  for (const l of peek(s.ledger)) if (l.memberId === inviter && l.reason === "referral" && l.delta > 0) note(l.ref, l.at);
+  for (const l of ledgerOf(s)) if (l.memberId === inviter && l.reason === "referral" && l.delta > 0) note(l.ref, l.at);
   for (const h of s.held) if (h.memberId === inviter && h.reason === "referral") note(h.ref, h.at);
   return [...firstPaid.values()].filter((t) => nowMs - t < 30 * DAY).length;
 }
@@ -3991,7 +4255,7 @@ function payInviteOnSetup(s: State, seed: Seed, memberId: string, now: string): 
     s.referralPaid.push(memberId);
     paid = grant(s, memberId, REFERRAL_BONUS, "referral", `${list[0]}.referral`, now);
   } else return { paid: 0, inviter: null };
-  const paidRefs = new Set(peek(s.ledger).filter((l) => l.reason === "referral").map((l) => `${l.memberId}|${l.ref}`));
+  const paidRefs = new Set(ledgerOf(s).filter((l) => l.reason === "referral").map((l) => `${l.memberId}|${l.ref}`));
   for (const by of list) {
     if (n >= ACTIVATE_INVITERS_PAID) break;
     if (joined.ipHash && networksOf(s, by).has(joined.ipHash)) continue;
@@ -4173,7 +4437,7 @@ const refRecord = (ref: string) => ref.slice(0, Math.max(0, ref.lastIndexOf(".")
 
 /** A member's fills on records in the rolling 24 hours before `nowMs` (benchmark-only rates are not on a record). */
 const fillsToday = (s: State, memberId: string, nowMs: number) =>
-  peek(s.ledger).filter((l) => l.memberId === memberId && l.reason === "fill" && !l.ref.startsWith("bench.") && nowMs - Date.parse(l.at) < DAY);
+  linesOf(s, memberId).filter((l) => l.memberId === memberId && l.reason === "fill" && !l.ref.startsWith("bench.") && nowMs - Date.parse(l.at) < DAY);
 
 /** Company pick-list answers a member saved, and was paid for, in the rolling 24 hours before `nowMs`, leaving out companies `exempt` names. */
 function sellToday(s: State, memberId: string, nowMs: number, exempt: (companyId: string) => boolean = () => false): { saved: number; earned: number } {
@@ -4203,7 +4467,7 @@ function unlockRoom(s: State, memberId: string, nowMs: number): { left: number; 
   // Counted in credits: a company (COMPANY_PRICE) counts as that many unlocks, so day one's limit stays the starter credits.
   // The free company of the day counts the same as a paid one. A company opened free from Crystal Ball doesn't count (the member's own Crystal Ball bounds those),
   // and nor do the trial's opens (TRIAL_OPENS_DAILY bounds those), or the free opens Pro had before it opened everything.
-  for (const l of peek(s.ledger))
+  for (const l of linesOf(s, memberId))
     if (l.memberId === memberId && l.reason === "unlock" && nowMs - Date.parse(l.at) < DAY && !CRYSTAL_WHY.has(l.why ?? "") && l.why !== "plan" && !(l.why === "free" && planOpenAt(s, memberId, l.at)))
       used += l.why === "free" ? COMPANY_PRICE : Math.max(1, -l.delta);
   const joinedAt = s.members.find((m) => m.id === memberId)?.at;
@@ -4234,7 +4498,7 @@ function freeCompaniesLeft(s: State, memberId: string, nowMs: number): number {
   if (process.env.RN_SCAN_TEST === "1" && process.env.RN_FREE_COMPANY === "off") return 0;
   if (gated(planRec(s, memberId), nowMs)) return 0;
   const today = new Date(nowMs).toISOString().slice(0, 10);
-  const used = peek(s.ledger).filter((l) => l.memberId === memberId && l.reason === "unlock" && l.why === "free" && l.at.slice(0, 10) === today).length;
+  const used = linesOf(s, memberId).filter((l) => l.memberId === memberId && l.reason === "unlock" && l.why === "free" && l.at.slice(0, 10) === today).length;
   return Math.max(0, 1 - used);
 }
 /** For Health: companies the trial opened today (UTC), and members who used all of today's. Counts only. */
@@ -4333,8 +4597,8 @@ function movePlanOpens(s: State, seed: Seed | null): number {
   for (const e of seed?.engagements ?? []) coOfEng.set(e.id, e.companyId);
   for (const e of s.engagements) coOfEng.set(e.id, e.companyId);
   const paidRefs = new Set<string>();
-  for (const l of peek(s.ledger)) if (l.reason === "unlock" && l.delta < 0) paidRefs.add(`${l.memberId}|${l.ref}`);
-  for (const l of peek(s.ledger)) {
+  for (const l of ledgerOf(s)) if (l.reason === "unlock" && l.delta < 0) paidRefs.add(`${l.memberId}|${l.ref}`);
+  for (const l of ledgerOf(s)) {
     if (l.reason !== "unlock" || (l.why !== "free" && l.why !== "crystal") || !l.ref.endsWith(".identity")) continue;
     if (!planOpenAt(s, l.memberId, l.at)) continue;
     const companyId = l.ref.slice(0, -".identity".length);
@@ -4443,7 +4707,7 @@ function day1Of(seed: Seed, s: State, me: Member & { at?: string }, nowMs: numbe
   const marks = s.profiles[me.id]?.journey;
   const n = s.network?.[me.id];
   const replyWatch = networkOn() && !!n?.gmail && n.gmail.status !== "reconnect" && !!n.gm;
-  const bonus = peek(s.ledger).some((l) => l.memberId === me.id && l.ref === inviteBonusRef(me.id) && !l.undone);
+  const bonus = linesOf(s, me.id).some((l) => l.memberId === me.id && l.ref === inviteBonusRef(me.id) && !l.undone);
   const invites = listInvites(s.grow?.invites ?? [], me.id);
   const pod = podFor(seed, s, me, nowMs);
   const out: NonNullable<Me["day1"]> = {
@@ -4476,7 +4740,7 @@ function crystalOf(s: State, memberId: string, nowMs: number): "all" | "one" | "
   if (hasPro(rec, nowMs)) return "all";
   if (!gated(rec, nowMs)) return null;
   const today = new Date(nowMs).toISOString().slice(0, 10);
-  return peek(s.ledger).some((l) => l.memberId === memberId && l.reason === "unlock" && l.why === "crystalFull" && l.at.slice(0, 10) === today) ? "used" : "one";
+  return linesOf(s, memberId).some((l) => l.memberId === memberId && l.reason === "unlock" && l.why === "crystalFull" && l.at.slice(0, 10) === today) ? "used" : "one";
 }
 /** Free: today's free move (MoveLog.free, a public id), Today's first move, while billing is live. Null otherwise. */
 function freeMoveOf(s: State, memberId: string, nowMs: number): string | null {
@@ -6197,6 +6461,29 @@ export function wonCompanyIds(s: Pick<State, "pipeline" | "proposals" | "documen
   return out;
 }
 
+/**
+ * The facts each member put on file and the ones each unlocked, by member, in the order they are kept: read once per
+ * facts object (a commit that touched none keeps the same one), where every member's table read every fact on file for
+ * its own few. A draft inside a change is read as it is.
+ */
+const keysByMember = new WeakMap<object, Map<string, string[]>>();
+function byMember<V>(all: Record<string, V> | undefined, keep: boolean, id: string, whoOf: (v: V) => readonly string[]): readonly string[] {
+  if (!all) return [];
+  if (!keep) return Object.keys(all).filter((k) => whoOf(all[k]).includes(id));
+  let m = keysByMember.get(all);
+  if (!m) {
+    keysByMember.set(all, (m = new Map()));
+    for (const k in all)
+      for (const who of new Set(whoOf(all[k]))) {
+        const list = m.get(who);
+        if (list) list.push(k);
+        else m.set(who, [k]);
+      }
+  }
+  return m.get(id) ?? [];
+}
+const valueKeysBy = (s: State, id: string) => byMember(s.values, served(s), id, (v) => [v.by]);
+const unlockKeysOf = (s: State, id: string) => byMember(s.unlocks, served(s), id, (v) => v);
 function knownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member): Set<string> {
   if (served(s)) {
     const hit = knownKept.get(s)?.get(me.id);
@@ -6218,9 +6505,9 @@ function knownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member): Set<s
   };
   for (const c of s.companies) if (c.by === me.id) out.add(c.id);
   for (const e of s.engagements) if (e.by === me.id) own(e.companyId);
-  for (const k in s.values) if (s.values[k].by === me.id) own(nodeOfKey(k));
+  for (const k of valueKeysBy(s, me.id)) own(nodeOfKey(k));
   // A fractional bought on Fractionals (".person") names nobody's company: it opens no company.
-  for (const k in s.unlocks) if (s.unlocks[k].includes(me.id) && !k.endsWith(".person")) add(nodeOfKey(k));
+  for (const k of unlockKeysOf(s, me.id)) if (!k.endsWith(".person")) add(nodeOfKey(k));
   for (const b of s.benchRates) if (b.by === me.id) own(b.engagementId);
   for (const c of s.names?.claims ?? []) if (c.memberId === me.id && c.status === "approved") add(c.engagementId);
   if (served(s)) {
@@ -6433,7 +6720,7 @@ export const contactInfo = (): NonNullable<View["contact"]> => ({ support: addre
  * metrics. It changes nothing for anyone who is not an admin. Actions still run as the admin.
  * Company About texts are left out (ABOUT_LATER): aboutCells reads them, a few companies at a time.
  */
-export async function buildView(token: string | null, opts: { asMember?: boolean; fresh?: boolean } = {}): Promise<View> {
+export async function buildView(token: string | null, opts: { asMember?: boolean; fresh?: boolean; /** The records shared by members on Pro keep the shared invite code, and View.codes says which one to read as the member's (GET ?compact=2). */ sharedCodes?: boolean } = {}): Promise<View> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   // A member's table from the shared part and their own companies (memberView). An admin's, and a member's whose plan opens
@@ -6442,7 +6729,7 @@ export async function buildView(token: string | null, opts: { asMember?: boolean
   if (me && !opts.fresh) {
     await prepare(seed, s);
     const asMember = !!opts.asMember && isAdmin(me);
-    if (!isAdmin(me) && accessFor(s, me.id) === "open" && openPartsOn()) return timed("table.open:all", () => openView(seed, s, me));
+    if (!isAdmin(me) && accessFor(s, me.id) === "open" && openPartsOn()) return timed("table.open:all", () => openView(seed, s, me, !!opts.sharedCodes));
     if ((isAdmin(me) && !asMember) || accessFor(s, me.id) === "open") return timed("table.viewer:all", () => viewerView(seed, s, me, asMember));
     return timed("table.member:all", () => memberView(seed, s, me, asMember));
   }
@@ -6503,6 +6790,8 @@ interface PartStore {
   label: string;
   cur: SharedEntry | null;
   whole: SharedEntry | null;
+  /** The records of the part last in use (never the part: it names its state), kept where a whole build reads the same. */
+  last?: Promise<ReadonlyMap<string, CompanyRec>>;
   refreshing: boolean;
   builds: number;
   patches: number;
@@ -6573,6 +6862,8 @@ function warmShared() {
  * state this list doesn't know, builds the shared part whole again.
  */
 const NOBODY_BLIND = new Set([
+  // The committed state's own version (lib/views/version.ts): it moves with every commit, and no record reads it.
+  "rev",
   "ledger", "held", "unlocks", "follows", "referralPaid", "reportLog", "signals", "lockedViews", "digest", "connector", "integrations", "radar", "inviteJoins",
   "billing", "found", "findMisses", "seatInvites", "seatPrivate", "benchRates", "n", "at", "firstAt", "hist",
   // A fix waiting for a second member shows to its maker alone (signed out, nobody sees it); one agreed changes values.
@@ -6713,6 +7004,42 @@ export function sameRecords(seed: Seed, a: State, b: State): boolean {
 }
 
 /**
+ * A hash of everything sameRecords compares, of the state itself: two states with the same one read the same to every
+ * whole-table pass, across a restart too (lib/radar/passFile.ts). `also`: parts of members' own that the caller reads.
+ */
+export async function recordsKey(s: State, also: readonly string[], pause: () => Promise<void>): Promise<string> {
+  const h = createHash("sha256");
+  const all = s as unknown as Record<string, unknown>;
+  let n = 0;
+  const add = async (x: string) => {
+    h.update(x).update("\u0000");
+    if ((n += x.length) > 1_000_000) {
+      n = 0;
+      await pause();
+    }
+  };
+  for (const k of Object.keys(all).filter((x) => recordsKey.reads(x, also)).sort()) {
+    const v = all[k];
+    if (v === undefined || BY_WHO.has(k)) continue;
+    await add(k);
+    // A large part in runs of its entries, so the thread is handed on.
+    if (v && typeof v === "object") {
+      const list = Array.isArray(v) ? v : Object.entries(v);
+      for (let i = 0; i < list.length; i += 500) await add(JSON.stringify(list.slice(i, i + 500)));
+    } else await add(JSON.stringify(v));
+  }
+  // Who has signed in and how each shows in the directory, never when (nobodyChanges).
+  await add(JSON.stringify([...signedInSet(s)].sort()));
+  await add(JSON.stringify(Object.entries(s.profiles ?? {}).map(([id, p]) => [id, showsOf(p)]).filter(([, x]) => x !== showsOf(undefined)).sort()));
+  return h.digest("hex");
+}
+recordsKey.reads = (part: string, also: readonly string[]): boolean => also.includes(part) || (!NOBODY_BLIND.has(part) && !OWN_ONLY.has(part));
+/** Which seed this is: the print of what was read (SeedCache.fp). */
+export const seedPrint = (seed: Seed): string => (seedCache?.seed === seed ? seedCache.fp.replace(/^.*?:(?=\d+:)/, "") : `${seed.builtAt}:${seed.companies.length}`);
+/** What a profile says of showing in the directory: the one thing of it that reaches others' records. */
+const showsOf = (p: Profile | undefined) => `${p?.fractionals ?? ""}|${!!p?.partnersOff}`;
+
+/**
  * The companies whose Nobody record may read differently on `b` than on `a`, both committed
  * states with the same seed: the companies of the facts and confirmations that changed. Null when
  * anything else changed that Nobody can see, or the companies themselves changed: build it whole.
@@ -6754,9 +7081,8 @@ function nobodyChanges(a: State, b: State, ga: Graph, gb: Graph, alsoBlind?: Rea
       if (gi !== undefined) for (const id of p.groups[gi].seats) out.add(g.engagements.get(id)!.companyId);
     }
   };
-  const showOf = (p: Profile | undefined) => `${p?.fractionals ?? ""}|${!!p?.partnersOff}`;
   for (const id of new Set([...Object.keys(a.profiles ?? {}), ...Object.keys(b.profiles ?? {})])) {
-    if (showOf(a.profiles?.[id]) === showOf(b.profiles?.[id])) continue;
+    if (showsOf(a.profiles?.[id]) === showsOf(b.profiles?.[id])) continue;
     for (const [g, s] of [[ga, a], [gb, b]] as const) {
       if (!graphSeeds.has(g)) continue;
       for (const gr of personIndex(g, s).groups) if (gr.member === id) for (const e of gr.seats) out.add(g.engagements.get(e)!.companyId);
@@ -6963,6 +7289,27 @@ export function warmTables(): Promise<void> {
     )
     .catch(() => {});
 }
+/** For the checks: the shared parts built whole now, as the refresh every few minutes does. */
+export async function rebuildParts(): Promise<void> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  for (const st of [NOBODY_PARTS, OPEN_PARTS]) if (st.cur) st.cur = await sharedPart(seed, s, true, st).then(() => st.whole);
+}
+/** The shared parts' records in a table's order, once warmTables has built them: what lib/warm.ts compresses before the first member asks. */
+export async function warmedRecords(): Promise<CompanyRec[][]> {
+  const out: CompanyRec[][] = [];
+  for (const st of [NOBODY_PARTS, OPEN_PARTS]) {
+    const part = await st.cur?.p.catch(() => null);
+    if (!part) continue;
+    out.push(orderForMember(part, [...part.recs.values()]));
+    if (st !== NOBODY_PARTS || !billingLive()) continue;
+    // The trial's: the same records with a locked company's name (memberView).
+    const g = viewGraph(part.seed, part.s);
+    const named: CompanyRec[] = [];
+    for (const [id, rec] of part.recs) named.push(rec.hidden ? withShownName(rec, g.companies.get(id)?.name) : rec);
+    out.push(orderForMember(part, named));
+  }
+  return out;
+}
 /**
  * What the open part hangs on besides the state's records: whether billing is live and the flags (viewerClass for
  * Open). Nobody's part has nothing more.
@@ -7021,9 +7368,16 @@ function sharedPart(seed: Seed, s: State, whole = false, st: PartStore = NOBODY_
     const v = await timed(`table.${st.label}:all`, () => (st === NOBODY_PARTS ? fullView(seed, s, who, false, null, false) : fullView(seed, s, who, false, null, false, false, null, "none")));
     const byPub = new Map(v.companies.map((c) => [c.id, c]));
     const recs = new Map<string, CompanyRec>();
+    // The part in use before, whose records are kept where they read the same: what was made from each (its bytes, its
+    // compressed block, its copy with a name for the trial) stays good, where a rebuild every few minutes made it all again.
+    const last = await st.last?.catch(() => null);
+    let k = 0;
     for (const id of g.companies.keys()) {
       const rec = byPub.get(pubId(id));
-      if (rec) recs.set(id, rec);
+      if (!rec) continue;
+      const was = last?.get(id);
+      recs.set(id, was && sameBytes(was, rec) ? was : rec);
+      if ((++k & 63) === 0) await pauseFor(s)?.();
     }
     return { seed, s, at: nowMs, day, recs, stats: v.stats };
   })();
@@ -7032,6 +7386,7 @@ function sharedPart(seed: Seed, s: State, whole = false, st: PartStore = NOBODY_
     // Built from the one before, it is as old as that one was (SharedPart.at) once it is done.
     const entry: SharedEntry = { seed, s, at: before ? before.at : nowMs, day, p, ready: false, cls };
     // Built whole in the background while the one in use is still fresh: the tables go on with that one until this is done.
+    if (st.cur?.ready) st.last = st.cur.p.then((x) => x.recs);
     if (!whole || !fresh(st.cur)) st.cur = entry;
     if (!before) st.whole = entry;
     p.then(
@@ -7062,7 +7417,11 @@ function sharedPart(seed: Seed, s: State, whole = false, st: PartStore = NOBODY_
  * state (it never changes in place) and every member, in slices, instead of once a member a request. The same
  * companies ownCompanies finds without it (scripts/test-viewparts.mts compares the two for every member).
  */
-type Marks = { by: Map<string, Set<string>>; open: Set<string> };
+interface Marks {
+  /** The companies something on file names the member at. */
+  of: (memberId: string) => Set<string>;
+  open: Set<string>;
+}
 const marksKept = new WeakMap<State, { g: Graph; p: Promise<Marks> }>();
 let marksBuilds = 0;
 function marksOf(g: Graph, s: State): Promise<Marks> | null {
@@ -7074,72 +7433,98 @@ function marksOf(g: Graph, s: State): Promise<Marks> | null {
   }
   return k.p;
 }
+/** The records (a seat's, a person's or a company's id) one part of the state names each member at. */
+type MarkPart = Map<string, Set<string>>;
+/**
+ * Each part's own marks, kept with the part's object: a commit that touched the facts reads the facts again, not the
+ * credit lines, the unlocks and the confirmations too (all of them were read again for every write that reached any of
+ * them: over a second a write on production's table, 2026-12-22). They hold record ids, read as companies on the graph
+ * asked for, so a new graph needs none of them made again.
+ */
+const markParts = new WeakMap<object, MarkPart>();
 async function buildMarks(g: Graph, s: State, pause: (() => Promise<void> | void) | null): Promise<Marks> {
   marksBuilds++;
   let stretch = performance.now();
   let n = 0;
   const rest = async () => {
-    if ((++n & 2047) !== 0 || !pause) return;
     took("table.marks", stretch);
-    await pause();
+    await pause!();
     stretch = performance.now();
   };
-  const by = new Map<string, Set<string>>();
-  const open = new Set<string>();
-  const coOf = (nodeId: string) => (g.companies.has(nodeId) ? nodeId : (g.engagements.get(nodeId)?.companyId ?? g.contacts.get(nodeId)?.companyId));
   const nodeOfKey = (k: string) => (k.includes(".") ? k.slice(0, k.lastIndexOf(".")) : k);
-  const mark = (who: string | null | undefined, nodeId: string | null | undefined) => {
-    if (!who || !nodeId) return;
-    const c = coOf(nodeId);
-    if (!c) return;
-    let set = by.get(who);
-    if (!set) by.set(who, (set = new Set()));
-    set.add(c);
+  const part = async <V>(src: Record<string, V> | readonly V[] | undefined, each: (v: V, key: string, mark: (who: string | null | undefined, nodeId: string | null | undefined) => void) => void): Promise<MarkPart> => {
+    if (!src) return new Map();
+    const keep = served(s);
+    const hit = keep ? markParts.get(src) : undefined;
+    if (hit) return hit;
+    const by: MarkPart = new Map();
+    const mark = (who: string | null | undefined, nodeId: string | null | undefined) => {
+      if (!who || !nodeId) return;
+      const set = by.get(who);
+      if (set) set.add(nodeId);
+      else by.set(who, new Set([nodeId]));
+    };
+    if (Array.isArray(src)) {
+      for (const v of src as readonly V[]) {
+        each(v, "", mark);
+        if ((++n & 2047) === 0 && pause) await rest();
+      }
+    } else
+      for (const k in src as Record<string, V>) {
+        each((src as Record<string, V>)[k], k, mark);
+        if ((++n & 2047) === 0 && pause) await rest();
+      }
+    if (keep) markParts.set(src, by);
+    return by;
   };
-  for (const k in s.values) {
-    const v = s.values[k];
-    const node = nodeOfKey(k);
-    mark(v.by, node);
-    mark(v.reportedBy, node);
-    if (v.reporters) for (const who of v.reporters) mark(who, node);
-    await rest();
-  }
-  for (const k in s.verifications) {
-    for (const who of s.verifications[k]) mark(who, nodeOfKey(k));
-    await rest();
-  }
-  for (const k in s.unlocks) {
-    for (const who of s.unlocks[k]) mark(who, nodeOfKey(k));
-    // A seat holder's email from their own firm's website, paid for on one of their records, shows on each (ownEmailHeld).
-    if (k.endsWith(".email")) {
-      const own = g.contacts.get(nodeOfKey(k))?.own;
-      if (own) for (const who of s.unlocks[k]) for (const q of own.peers) mark(who, q);
-    }
-    await rest();
-  }
-  for (const r of s.reportLog) {
-    mark(r.memberId, nodeOfKey(r.ref));
-    await rest();
-  }
+  const unlocks = await part(s.unlocks, (who, k, mark) => {
+    for (const id of who) mark(id, nodeOfKey(k));
+  });
+  const parts = [
+    unlocks,
+    await part(s.values, (v, k, mark) => {
+      const node = nodeOfKey(k);
+      mark(v.by, node);
+      mark(v.reportedBy, node);
+      if (v.reporters) for (const who of v.reporters) mark(who, node);
+    }),
+    await part(s.verifications, (who, k, mark) => {
+      for (const id of who) mark(id, nodeOfKey(k));
+    }),
+    await part(s.reportLog, (r, _k, mark) => mark(r.memberId, nodeOfKey(r.ref))),
+    await part(ledgerOf(s), (l, _k, mark) => mark(l.memberId, nodeOfKey(l.ref))),
+    await part(s.engagements, (e, _k, mark) => mark(e.by, e.id)),
+    await part(s.companies, (c, _k, mark) => mark(c.by, c.id)),
+    await part(s.benchRates, (b, _k, mark) => mark(b.by, b.engagementId)),
+  ];
+  const coOf = (nodeId: string) => (g.companies.has(nodeId) ? nodeId : (g.engagements.get(nodeId)?.companyId ?? g.contacts.get(nodeId)?.companyId));
+  const open = new Set<string>();
   for (const k in s.fixes ?? {}) {
     if (s.fixes![k].status !== "open") continue;
     const c = coOf(nodeOfKey(k));
     if (c) open.add(c);
   }
-  for (const l of peek(s.ledger)) {
-    mark(l.memberId, nodeOfKey(l.ref));
-    await rest();
-  }
-  for (const e of s.engagements) mark(e.by, e.id);
-  for (const c of s.companies) {
-    if (!c.by) continue;
-    let set = by.get(c.by);
-    if (!set) by.set(c.by, (set = new Set()));
-    set.add(c.id);
-  }
-  for (const b of s.benchRates) mark(b.by, b.engagementId);
   took("table.marks", stretch);
-  return { by, open };
+  const kept = new Map<string, Set<string>>();
+  const of = (id: string): Set<string> => {
+    let out = kept.get(id);
+    if (out) return out;
+    kept.set(id, (out = new Set()));
+    const add = (nodeId: string) => {
+      const c = coOf(nodeId);
+      if (c) out!.add(c);
+    };
+    for (const p of parts) for (const nodeId of p.get(id) ?? []) add(nodeId);
+    // A seat holder's email from their own firm's website, paid for on one of their records, shows on each (ownEmailHeld).
+    for (const nodeId of unlocks.get(id) ?? []) {
+      const own = g.contacts.get(nodeId)?.own;
+      if (own && s.unlocks[`${nodeId}.email`]?.includes(id)) for (const q of own.peers) add(q);
+    }
+    // A company a member added is theirs, on the table or not.
+    for (const c of parts[6].get(id) ?? []) out.add(c);
+    return out;
+  };
+  return { of, open };
 }
 /** For the checks (scripts/test-viewparts.mts): each member's own companies read from the marks of the served state, and by ownCompanies' own passes. */
 export async function ownCheck(): Promise<{ members: number; differ: string[]; builds: number }> {
@@ -7182,14 +7567,14 @@ function ownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member, base: It
   for (const [engId, note] of Object.entries(s.seatPrivate ?? {})) if (note.by === me.id) add(engId);
   for (const [co, byFn] of Object.entries(s.leaderReports ?? {})) if (Object.values(byFn).some((list) => (list ?? []).some((x) => x.by === me.id))) add(co);
   if (marks) {
-    for (const c of marks.by.get(me.id) ?? []) out.add(c);
+    for (const c of marks.of(me.id)) out.add(c);
     for (const c of marks.open) out.add(c);
     return out;
   }
   for (const r of s.reportLog) if (r.memberId === me.id) add(nodeOfKey(r.ref));
   // A fix waiting for a second member reads differently for every member (its maker sees it, the rest can pick), never for Nobody.
   for (const k in s.fixes ?? {}) if (s.fixes![k].status === "open") add(nodeOfKey(k));
-  for (const l of peek(s.ledger)) if (l.memberId === me.id) add(nodeOfKey(l.ref));
+  for (const l of linesOf(s, me.id)) if (l.memberId === me.id) add(nodeOfKey(l.ref));
   for (const e of s.engagements) if (e.by === me.id) add(e.id);
   for (const c of s.companies) if (c.by === me.id) out.add(c.id);
   for (const b of s.benchRates) if (b.by === me.id) add(b.engagementId);
@@ -7434,12 +7819,11 @@ async function viewerView(seed: Seed, s: State, me: Member, asMember: boolean): 
     if (r.friendly.tier === "High" || r.friendly.tier === "Medium") friendly++;
     open += r.friendly.open;
   }
-  companies.sort(companyOrder);
   let people = 0;
   for (const c of g.contacts.values()) if (g.companies.has(c.companyId)) people++;
   // fullView's counts for `own` cover those companies and the facts hidden only for this viewer (they reported them): the latter stay.
   const hiddenForMe = (v.stats.facts ?? 0) - v.companies.reduce((n, c) => n + c.facts.known + c.facts.locked, 0);
-  return { ...v, companies, stats: { ...v.stats, people, fractionalFriendly: friendly, openRoles: open, facts: facts + hiddenForMe } };
+  return { ...v, companies: orderForMember(part, companies), stats: { ...v.stats, people, fractionalFriendly: friendly, openRoles: open, facts: facts + hiddenForMe } };
 }
 
 /* ---------- a table for a member on Pro or Close: Open's records, and their own companies ---------- */
@@ -7565,12 +7949,13 @@ function withCode(rec: CompanyRec, from: string, to: string): CompanyRec {
  * history, benchmarks and scan summary, in the table's order. The same view fullView builds whole:
  * scripts/test-viewparts.mts compares the two.
  */
-async function openView(seed: Seed, s: State, me: Member): Promise<View> {
+async function openView(seed: Seed, s: State, me: Member, sharedCodes = false): Promise<View> {
   openAskedAt = Date.now();
   const part = await sharedPart(seed, s, false, OPEN_PARTS);
   const g = viewGraph(seed, s);
   await pauseFor(s)?.();
   const [marks, held] = await Promise.all([marksOf(g, s), heldOf(seed, g, s)]);
+  await benchAhead(seed, g, s);
   const own = timed("table.own", () => openOwn(g, s, memberIndex(seed, s), me, marks, held));
   const v = await fullView(seed, s, me, false, own, true, false, null, "whole");
   await pauseFor(s)?.();
@@ -7582,7 +7967,7 @@ async function openView(seed: Seed, s: State, me: Member): Promise<View> {
   let friendly = 0;
   let open = 0;
   for (const [id, rec] of part.recs) {
-    const r = (own.has(id) ? mine.get(pubId(id)) : undefined) ?? withCode(rec, from, to);
+    const r = (own.has(id) ? mine.get(pubId(id)) : undefined) ?? (sharedCodes ? rec : withCode(rec, from, to));
     companies.push(r);
     facts += r.facts.known + r.facts.locked;
     if (r.friendly.tier === "High" || r.friendly.tier === "Medium") friendly++;
@@ -7592,7 +7977,7 @@ async function openView(seed: Seed, s: State, me: Member): Promise<View> {
   for (const c of g.contacts.values()) if (g.companies.has(c.companyId)) people++;
   // fullView's counts for `own` cover those companies and the facts hidden only for this viewer (they reported them): the latter stay.
   const hiddenForMe = (v.stats.facts ?? 0) - v.companies.reduce((n, c) => n + c.facts.known + c.facts.locked, 0);
-  return { ...v, companies: orderForMember(part, companies), stats: { ...v.stats, people, fractionalFriendly: friendly, openRoles: open, facts: facts + hiddenForMe } };
+  return { ...v, ...(sharedCodes ? { codes: { from, to } } : {}), companies: orderForMember(part, companies), stats: { ...v.stats, people, fractionalFriendly: friendly, openRoles: open, facts: facts + hiddenForMe } };
 }
 
 /**
@@ -7768,6 +8153,7 @@ export async function viewPatch(
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
+  await prepare(seed, s);
   const g = viewGraph(seed, s);
   const ix = companyIndex(g);
   const cos = new Set<string>();
@@ -7842,6 +8228,7 @@ export async function moveState(
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
+  await prepare(seed, s);
   const log = s.moves?.[me.id];
   // A company in their pipeline (lib/pipeline.ts pipelineHidden) lives there, not in today's moves.
   // The member's own clients (a seat of theirs there, past, present or waiting to be confirmed) are never a move either:
@@ -8468,7 +8855,7 @@ async function fullView(
     let companiesUnlocked = 0;
     let contactsUnlocked = 0;
     const put = (l: LedgerEntry, r: LedgerRow) => ledger.push(l.wf ? { ...r, wf: l.wf } : r);
-    for (const l of peek(s.ledger)) {
+    for (const l of ledgerOf(s)) {
       if (l.memberId !== me.id) continue;
       // A fact waiting for the member's seat to be confirmed is not counted as added until it is paid ("You added N facts" stays true).
       if (countsAsAdded(l)) added++;
@@ -8997,7 +9384,7 @@ function digestOn() {
  */
 function lockedViewStats(s: State, nowMs: number): NonNullable<AdminStats["lockedViews"]> {
   const bought = new Map<string, string>(); // `${member} ${company}` -> first unlock day
-  for (const l of peek(s.ledger)) {
+  for (const l of ledgerOf(s)) {
     if (l.reason !== "unlock" || !l.ref.endsWith(".identity")) continue;
     const k = `${l.memberId} ${refRecord(l.ref)}`;
     const d = l.at.slice(0, 10);
@@ -9124,7 +9511,7 @@ async function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowM
   };
   // Balances of everyone who has shown up: joined, signed in, onboarded or in the ledger.
   const sums = new Map<string, number>();
-  for (const l of peek(s.ledger)) sums.set(l.memberId, (sums.get(l.memberId) ?? 0) + l.delta);
+  for (const l of ledgerOf(s)) sums.set(l.memberId, (sums.get(l.memberId) ?? 0) + l.delta);
   const active = new Set<string>([...sums.keys(), ...Object.keys(s.seen), ...Object.keys(s.profiles), ...s.members.map((m) => m.id)]);
   const balances = [...active].filter((id) => idx.byId.has(id)).map((id) => STARTER_CREDITS + (sums.get(id) ?? 0)).sort((a, b) => a - b);
   const median = balances.length ? balances[Math.floor((balances.length - 1) / 2)] : STARTER_CREDITS;
@@ -9133,7 +9520,7 @@ async function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowM
 
   const top = (reason: "fill" | "unlock") => {
     const n = new Map<string, number>();
-    for (const l of peek(s.ledger)) {
+    for (const l of ledgerOf(s)) {
       if (l.reason !== reason || l.undone) continue;
       const dot = l.ref.indexOf(".");
       const id = l.ref.slice(0, dot);
@@ -9148,7 +9535,7 @@ async function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowM
   let unlocks = 0;
   let adds7 = 0;
   let unlocks7 = 0;
-  for (const l of peek(s.ledger)) {
+  for (const l of ledgerOf(s)) {
     const recent = nowMs - Date.parse(l.at) < WEEK;
     if (l.reason === "fill" && !l.undone) (adds++, recent && adds7++);
     else if (l.reason === "unlock") (unlocks++, recent && unlocks7++);
@@ -9162,8 +9549,8 @@ async function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowM
   // that still stand count (the newest fill of each), so a member whose facts were removed drops out.
   const addsBy = new Map<string, { adds24h: number; adds7: number; lastAt: string | null }>();
   const counted = new Set<string>();
-  for (let i = s.ledger.length - 1; i >= 0; i--) {
-    const l = s.ledger[i];
+  for (let i = ledgerOf(s).length - 1; i >= 0; i--) {
+    const l = ledgerOf(s)[i];
     if (l.reason !== "fill" || l.ref.startsWith("bench.") || counted.has(l.ref)) continue;
     const v = s.values[l.ref];
     if (!v || v.by !== l.memberId || v.status === "removed") continue;
@@ -9188,7 +9575,7 @@ async function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowM
   const pendingCredits = new Map<string, number>();
   if (s.pendingSeats?.length) {
     const waiting = new Set(s.pendingSeats.map((p) => p.memberId));
-    for (const l of peek(s.ledger)) {
+    for (const l of ledgerOf(s)) {
       if (l.reason !== "fill" || l.why !== "pending" || l.undone || !waiting.has(l.memberId) || s.values[l.ref]?.status !== "live") continue;
       const k = `${l.memberId} ${refCompany(s, g, l.ref)}`;
       pendingCredits.set(k, (pendingCredits.get(k) ?? 0) + 1);
@@ -9432,6 +9819,15 @@ function rateStat(pts: RatePoint[], kind: "monthly" | "hourly"): RateStat {
   return stat;
 }
 
+/** The rate points and everyone's figures, each a turn of the loop of its own before a table reads them (kept for the state served now). */
+async function benchAhead(seed: Seed, g: Graph, s: State): Promise<void> {
+  if (s !== stateCache || (benchCache?.s === s && benchCache.seed === seed)) return;
+  await pauseFor(s)?.();
+  benchPoints(seed, g, s);
+  await breathe();
+  benchmarks(seed, g, s);
+  await breathe();
+}
 /** Weeks in a month, for turning hours a week into a monthly figure. */
 const WEEKS_A_MONTH = 52 / 12;
 const inRange = (kind: "monthly" | "hourly", amount: number) => (kind === "hourly" ? amount >= 25 && amount <= 1500 : amount >= 1000 && amount <= 150_000);
@@ -9525,10 +9921,16 @@ function benchmarks(seed: Seed, g: Graph, s: State, viewerId?: string): Benchmar
   const who = viewerId ? `m:${viewerId}` : "";
   const mine = who ? pts.filter((p) => p.who === who) : [];
   if (!mine.length && benchCache && benchCache.s === s && benchCache.seed === seed) return benchCache.b;
-  const use = mine.length ? pts.filter((p) => p.who !== who) : pts;
+  // Only the functions the member has a rate in read differently for them: the others are everyone's rows.
+  const all = mine.length ? benchmarks(seed, g, s) : null;
+  const myFns = new Set(mine.map((p) => p.fn));
   const rows: BenchmarkRow[] = [];
   for (const fn of FUNCTIONS) {
-    const inFn = use.filter((p) => p.fn === fn);
+    if (all && !myFns.has(fn)) {
+      rows.push(...all.rows.filter((r) => r.function === fn));
+      continue;
+    }
+    const inFn = pts.filter((p) => p.fn === fn && p.who !== who);
     const myFn = mine.filter((p) => p.fn === fn);
     const row = (revenue: string, xs: RatePoint[], my: RatePoint[]): BenchmarkRow => {
       const stat = (kind: "monthly" | "hourly") => {
@@ -9541,7 +9943,11 @@ function benchmarks(seed: Seed, g: Graph, s: State, viewerId?: string): Benchmar
       return { function: fn, revenue, indexed: !!(monthly.indexed || hourly.indexed), monthly, hourly };
     };
     rows.push(row("All", inFn, myFn));
-    for (const revenue of RN_REVENUE) rows.push(row(revenue, inFn.filter((p) => p.revenue === revenue), myFn.filter((p) => p.revenue === revenue)));
+    for (const revenue of RN_REVENUE) {
+      const my = myFn.filter((p) => p.revenue === revenue);
+      const same = all && !my.length ? all.rows.find((r) => r.function === fn && r.revenue === revenue) : undefined;
+      rows.push(same ?? row(revenue, inFn.filter((p) => p.revenue === revenue), my));
+    }
     // The rest: rates at a client whose revenue is not on file. Every rate is in one size row or this one.
     const none = inFn.filter((p) => !p.revenue);
     if (none.length) rows.push(row(SIZE_NOT_ON_FILE, none, myFn.filter((p) => !p.revenue)));
@@ -9864,7 +10270,7 @@ const GRAPH_WRITERS = new Set(["add", "addPerson", "suggestAdd"]);
 /** Public id -> internal id for every seat, person and company of a graph, kept per graph (a graph a change reads is never added to). */
 const pubIndexes = new WeakMap<Graph, Map<string, string>>();
 function pubIndexOf(g: Graph): Map<string, string> {
-  const hit = pubIndexes.get(g);
+  const hit = pubIndexes.get(g) ?? spareIds.get(g);
   if (hit) return hit;
   const m = new Map<string, string>();
   for (const id of g.engagements.keys()) m.set(pubId(id), id);
@@ -9982,7 +10388,7 @@ export async function perform(
     const unlocksBefore = a?.type === "unlock" || a?.type === "unlockMany" ? { ...s.unlocks } : null;
     // Add, Add a person and a suggested addition put new records in the graph as they go: theirs is their own. Every other
     // action only reads it: the served state's, kept and shared, while nothing it reads has changed (readGraph).
-    const g = GRAPH_WRITERS.has(String(a?.type)) ? graph(seed, s) : readGraph(seed, s);
+    const g = GRAPH_WRITERS.has(String(a?.type)) ? (takeSpare(seed, s) ?? graph(seed, s)) : readGraph(seed, s);
     // Followed roles, rebuilt after a change to them (the draft changes in place).
     let tracksNow: Tracks | null = null;
     const tracks = () => (tracksNow ??= buildTracks(seed, s));
@@ -10108,7 +10514,7 @@ export async function perform(
     const refundUnlockers = (k: string) => {
       if (!paidUnlocks) {
         paidUnlocks = new Map();
-        for (const l of peek(s.ledger)) {
+        for (const l of ledgerOf(s)) {
           if (l.reason !== "unlock" && l.reason !== "refund") continue;
           const pk = `${l.memberId} ${l.ref}`;
           paidUnlocks.set(pk, (paidUnlocks.get(pk) ?? 0) - l.delta);
@@ -10135,8 +10541,8 @@ export async function perform(
       delete s.verifications[k];
       let taken = 0;
       if (!isSystem(cur.by)) {
-        const paid = peek(s.ledger).filter((l) => l.memberId === cur.by && l.ref === k && (l.reason === "fill" || l.reason === "confirm")).reduce((n, l) => n + l.delta, 0);
-        const back = peek(s.ledger).filter((l) => l.memberId === cur.by && l.ref === k && l.reason === "reversal").reduce((n, l) => n + l.delta, 0);
+        const paid = ledgerOf(s).filter((l) => l.memberId === cur.by && l.ref === k && (l.reason === "fill" || l.reason === "confirm")).reduce((n, l) => n + l.delta, 0);
+        const back = ledgerOf(s).filter((l) => l.memberId === cur.by && l.ref === k && l.reason === "reversal").reduce((n, l) => n + l.delta, 0);
         taken = Math.max(0, paid + back);
         if (taken > 0) s.ledger.push({ memberId: cur.by, delta: -taken, reason: "reversal", ref: k, at: now, ...(why ? { why } : {}) });
         s.held = s.held.filter((h) => !(h.reason === "confirm" && h.ref === k));
@@ -10156,17 +10562,12 @@ export async function perform(
     };
     const clawConfirms = (k: string) => {
       // Waiting or held confirmation credits for it are simply never paid.
-      peek(s.ledger).forEach((x, i) => {
-        if (x.reason !== "verify" || x.ref !== k || x.why !== "pending" || x.back) return;
-        const l = s.ledger[i];
-        l.back = true;
-        delete l.why;
-      });
+      for (const l of [...ledgerOf(s)]) if (l.reason === "verify" && l.ref === k && l.why === "pending" && !l.back) amendLine(s, l, { back: true, why: null }, now);
       s.held = s.held.filter((h) => !(h.reason === "verify" && h.ref === k));
       const cut = nowMs - CONFIRM_CLAWBACK_DAYS * DAY;
-      for (const l of [...s.ledger]) {
+      for (const l of [...ledgerOf(s)]) {
         if (l.reason !== "verify" || l.ref !== k || l.delta <= 0 || l.back || l.undone) continue;
-        l.back = true; // once, whatever happens next
+        amendLine(s, l, { back: true }, now); // once, whatever happens next
         if (Date.parse(l.at) < cut) continue; // paid more than 90 days ago: theirs to keep
         const take = Math.min(l.delta, Math.max(0, balance(s, l.memberId)));
         s.ledger.push({ memberId: l.memberId, delta: -take, reason: "reversal", ref: k, at: now, why: "wrong", ...(take < l.delta ? { short: l.delta - take } : {}) });
@@ -10190,7 +10591,7 @@ export async function perform(
       const ref = `bench.${s.benchRates[i].id}`;
       s.benchRates.splice(i, 1);
       // The credit it earned now belongs to the rate on the record, so removing that rate takes it back.
-      peek(s.ledger).forEach((x, i) => x.memberId === me.id && x.ref === ref && (s.ledger[i].ref = k));
+      for (const l of [...ledgerOf(s)]) if (l.memberId === me.id && l.ref === ref) amendLine(s, l, { ref: k }, now);
       movedRate = true;
       return true;
     };
@@ -10479,7 +10880,7 @@ export async function perform(
       if (!list.includes(me.id)) {
         s.verifications[nk] = [...list, me.id];
         trustNow = null; // a confirmation can make the name's author count (trustOf)
-        if (!isSystem(nv.by) && nv.by !== STARTER_BY && list.length + 1 >= 2 && !peek(s.ledger).some((l) => l.reason === "confirm" && l.ref === nk) && !s.held.some((h) => h.reason === "confirm" && h.ref === nk))
+        if (!isSystem(nv.by) && nv.by !== STARTER_BY && list.length + 1 >= 2 && !ledgerOf(s).some((l) => l.reason === "confirm" && l.ref === nk) && !s.held.some((h) => h.reason === "confirm" && h.ref === nk))
           grant(s, nv.by, 1, "confirm", nk, now);
       }
       return { node: into as Node, earned, merged: true, kept, typed };
@@ -10569,24 +10970,23 @@ export async function perform(
           const rec = undoRec;
           const t0 = Date.parse(at);
           if (!rec || !Number.isFinite(t0) || nowMs - t0 > UNLOCK_UNDO_MS + UNLOCK_UNDO_GRACE_MS) throw new ActionError(UNDO_TOO_LATE);
-          const lines: number[] = [];
-          peek(s.ledger).forEach((l, i) => l.memberId === me.id && l.reason === "unlock" && l.at === at && lines.push(i));
+          const stands = ledgerOf(s);
+          const lines = stands.filter((l) => l.memberId === me.id && l.reason === "unlock" && l.at === at);
           if (!lines.length) throw new ActionError(UNDO_TOO_LATE);
-          const last = Math.max(...lines);
+          const last = stands.lastIndexOf(lines[lines.length - 1]);
           const since = (x: string | undefined) => !!x && Date.parse(x) >= t0;
           if (
-            s.ledger.slice(last + 1).some((l) => l.memberId === me.id) ||
+            stands.slice(last + 1).some((l) => l.memberId === me.id) ||
             (s.seatInvites ?? []).some((x) => x.by === me.id && since(x.at)) ||
             (s.conversations ?? []).some((c) => (c.a === me.id || c.b === me.id) && c.messages.some((m) => m.by === me.id && since(m.at)))
           )
             throw new ActionError(UNDO_AFTER);
-          const back = -lines.reduce((n, i) => n + Math.min(0, s.ledger[i].delta), 0);
+          const back = -lines.reduce((n, l) => n + Math.min(0, l.delta), 0);
           // A company the trial opened with it locks again too (State.planOpens).
-          for (const i of lines) {
-            const l = s.ledger[i];
+          for (const l of lines) {
             if (l.why === "plan" && s.planOpens?.[me.id]) delete s.planOpens[me.id][l.ref.slice(0, l.ref.lastIndexOf("."))];
           }
-          for (const i of [...lines].sort((x, y) => y - x)) s.ledger.splice(i, 1);
+          dropLines(s, lines, now);
           const cells: ReturnType<typeof changed>[] = [];
           for (const k of rec.keys) {
             const left = (s.unlocks[k] ?? []).filter((m) => m !== me.id);
@@ -11402,7 +11802,7 @@ export async function perform(
           }
           // Credits back later (payLeaderBack) only when the member unlocked this company in the last LEADER_BACK_DAYS, from a Crystal Ball card.
           const recent = (iso: string) => nowMs - Date.parse(iso) <= LEADER_BACK_DAYS * DAY_MS;
-          const unlockedLately = peek(s.ledger).some((l) => l.memberId === me.id && l.reason === "unlock" && l.ref === `${c.id}.identity` && recent(l.at));
+          const unlockedLately = ledgerOf(s).some((l) => l.memberId === me.id && l.reason === "unlock" && l.ref === `${c.id}.identity` && recent(l.at));
           const onCard = Object.entries(s.radar?.members?.[me.id]?.days ?? {}).some(([day, rows]) => recent(`${day}T23:59:59.000Z`) && rows.some((x) => x.c === c.id));
           list.push({ by: me.id, role, at: now, ...(unlockedLately && onCard ? { backDue: true as const } : {}) });
           const earned = awardFill(`${c.id}.${FT_LEADER_REF}${fn}`);
@@ -11612,7 +12012,7 @@ export async function perform(
           if (cur.by === me.id) throw new ActionError("You added this one. Edit it instead of reporting it.");
           if (cur.kept?.includes(me.id)) throw new ActionError("An admin reviewed this fact and kept it, so you can't report it again.");
           // A rate shared for the benchmarks only is not a fact on a record, so it doesn't count here.
-          if (!paid && !own && !peek(s.ledger).some((l) => l.memberId === me.id && l.reason === "fill" && l.delta > 0 && !l.undone && !l.ref.startsWith("bench.")))
+          if (!paid && !own && !ledgerOf(s).some((l) => l.memberId === me.id && l.reason === "fill" && l.delta > 0 && !l.undone && !l.ref.startsWith("bench.")))
             throw new ActionError("Reporting opens once you've added a fact of your own. Add one first.");
           if (s.reportLog.filter((r) => r.memberId === me.id && nowMs - Date.parse(r.at) < DAY).length >= REPORT_DAILY_MAX)
             throw new ActionError(`You've reported ${REPORT_DAILY_MAX} facts in 24 hours, which is the limit. Try again tomorrow.`);
@@ -11705,7 +12105,7 @@ export async function perform(
           const n = list.length + 1;
           // The member who added a fact earns +1 once two other members confirm it (once per fact;
           // it counts toward the daily cap and is held if the author is at it).
-          if (!isSystem(cur.by) && cur.by !== STARTER_BY && list.length + 1 >= 2 && !peek(s.ledger).some((l) => l.reason === "confirm" && l.ref === k) && !s.held.some((h) => h.reason === "confirm" && h.ref === k))
+          if (!isSystem(cur.by) && cur.by !== STARTER_BY && list.length + 1 >= 2 && !ledgerOf(s).some((l) => l.reason === "confirm" && l.ref === k) && !s.held.some((h) => h.reason === "confirm" && h.ref === k))
             grant(s, cur.by, 1, "confirm", k, now);
           // Confirming a fact from Merlin's own records or research earns nothing: said plainly, never a silent 0.
           const tail = pays ? `${credits(paidNow)}${verifiedNow ? " It counts as verified now." : ""}${capNote()}` : isSystem(cur.by) ? ` ${CONFIRM_SYSTEM_SAY}` : " It's already verified, so confirming earns nothing until it opens again.";
@@ -11761,7 +12161,7 @@ export async function perform(
             }
           }
           // The member who added it earns +1 once two other members confirm it (the confirm rule).
-          if (!isSystem(cur.by) && cur.by !== STARTER_BY && list.length + 1 >= 2 && !peek(s.ledger).some((l) => l.reason === "confirm" && l.ref === k) && !s.held.some((h) => h.reason === "confirm" && h.ref === k))
+          if (!isSystem(cur.by) && cur.by !== STARTER_BY && list.length + 1 >= 2 && !ledgerOf(s).some((l) => l.reason === "confirm" && l.ref === k) && !s.held.some((h) => h.reason === "confirm" && h.ref === k))
             grant(s, cur.by, 1, "confirm", k, now);
           const tail = pays ? `${credits(paidNow)}${capNote()}` : isSystem(cur.by) || cur.by === STARTER_BY ? ` ${CONFIRM_SYSTEM_SAY}` : "";
           return { message: `That matches. Their ${what} shows now.${tail}`, cells: [changed("contact", node, field)] };
@@ -11836,10 +12236,10 @@ export async function perform(
             // in the last CONFIRM_CLAWBACK_DAYS, and so does each member paid for confirming it (clawConfirms).
             if (!isSystem(cur.by)) {
               const cut = nowMs - CONFIRM_CLAWBACK_DAYS * DAY;
-              const paid = s.ledger
+              const paid = ledgerOf(s)
                 .filter((l) => l.memberId === cur.by && l.ref === k && (l.reason === "fill" || l.reason === "confirm") && !l.undone && Date.parse(l.at) >= cut)
                 .reduce((n, l) => n + l.delta, 0);
-              const back = peek(s.ledger).filter((l) => l.memberId === cur.by && l.ref === k && l.reason === "reversal" && Date.parse(l.at) >= cut).reduce((n, l) => n + l.delta, 0);
+              const back = ledgerOf(s).filter((l) => l.memberId === cur.by && l.ref === k && l.reason === "reversal" && Date.parse(l.at) >= cut).reduce((n, l) => n + l.delta, 0);
               const taken = Math.max(0, paid + back);
               s.held = s.held.filter((h) => !(h.memberId === cur.by && h.ref === k && (h.reason === "fill" || h.reason === "confirm")));
               if (taken > 0) {
@@ -11974,7 +12374,7 @@ export async function perform(
           s.benchRates = s.benchRates.filter((b) => {
             if (b.by !== target.id) return true;
             const ref = `bench.${b.id}`;
-            const paid = peek(s.ledger).filter((l) => l.memberId === target.id && l.ref === ref).reduce((n, l) => n + l.delta, 0);
+            const paid = ledgerOf(s).filter((l) => l.memberId === target.id && l.ref === ref).reduce((n, l) => n + l.delta, 0);
             if (paid > 0) s.ledger.push({ memberId: target.id, delta: -paid, reason: "reversal", ref, at: now });
             rates++;
             return false;
@@ -12095,7 +12495,7 @@ export async function perform(
           if (!r) throw new ActionError(RATE_HELP);
           const mine = s.benchRates.filter((b) => b.by === me.id);
           // Every save writes a "fill" row for bench.<id>, paid or not, and removing the rate keeps it.
-          const savedToday = peek(s.ledger).filter((l) => l.memberId === me.id && l.reason === "fill" && l.ref.startsWith("bench.") && nowMs - Date.parse(l.at) < DAY).length;
+          const savedToday = ledgerOf(s).filter((l) => l.memberId === me.id && l.reason === "fill" && l.ref.startsWith("bench.") && nowMs - Date.parse(l.at) < DAY).length;
           if (savedToday >= BENCH_DAILY_MAX) throw new ActionError(`You can share ${BENCH_DAILY_MAX} rates for the benchmarks a day. Share the next one tomorrow.`);
           /**
            * Tied to a seat: one the member holds, or one they added that has a role and names
@@ -12159,7 +12559,7 @@ export async function perform(
           const ref = `bench.${s.benchRates[i].id}`;
           s.benchRates.splice(i, 1);
           // Take back the credit it earned.
-          const paid = s.ledger.filter((l) => l.memberId === me.id && l.ref === ref).reduce((n, l) => n + l.delta, 0);
+          const paid = ledgerOf(s).filter((l) => l.memberId === me.id && l.ref === ref).reduce((n, l) => n + l.delta, 0);
           if (paid > 0) s.ledger.push({ memberId: me.id, delta: -paid, reason: "reversal", ref, at: now });
           return { message: `Removed your rate from the benchmarks.${paid > 0 ? ` The ${paid === 1 ? "credit" : `${paid} credits`} it earned came off your balance.` : ""}` };
         }
@@ -12321,7 +12721,7 @@ export async function perform(
             let facts = 0;
             let taken = 0;
             const undo = (fk: string) => {
-              for (const l of s.ledger) if (l.memberId === me.id && l.ref === fk && l.reason === "fill") l.undone = true;
+              for (const l of [...ledgerOf(s)]) if (l.memberId === me.id && l.ref === fk && l.reason === "fill") amendLine(s, l, { undone: true }, now);
             };
             for (const field of ENG_KEYS) {
               const fk = fkey(e.id, field);
@@ -12329,7 +12729,7 @@ export async function perform(
               if (field === "operator" || !fv || fv.status === "removed" || fv.by !== me.id) continue;
               facts++;
               // A correction earned nothing: what it replaced goes back (its confirmations were for the correction).
-              if (!s.ledger.some((l) => l.memberId === me.id && l.ref === fk && l.reason === "fill") && (fv.prev || e.seedFields[field])) {
+              if (!ledgerOf(s).some((l) => l.memberId === me.id && l.ref === fk && l.reason === "fill") && (fv.prev || e.seedFields[field])) {
                 delete s.verifications[fk];
                 if (fv.prev && !(fv.prev.by === "seed" && e.seedFields[field] === fv.prev.value)) s.values[fk] = { value: fv.prev.value, by: fv.prev.by, at: fv.prev.at, status: "live" };
                 else delete s.values[fk];
@@ -12344,7 +12744,7 @@ export async function perform(
             s.benchRates = s.benchRates.filter((b) => {
               if (b.by !== me.id || b.engagementId !== e.id) return true;
               const ref = `bench.${b.id}`;
-              const paid = s.ledger.filter((l) => l.memberId === me.id && l.ref === ref).reduce((n, l) => n + l.delta, 0);
+              const paid = ledgerOf(s).filter((l) => l.memberId === me.id && l.ref === ref).reduce((n, l) => n + l.delta, 0);
               if (paid > 0) s.ledger.push({ memberId: me.id, delta: -paid, reason: "reversal", ref, at: now });
               taken += Math.max(0, paid);
               facts++;
@@ -12424,7 +12824,7 @@ export async function perform(
           const cur = valueOf(node, s, f.key);
           if (!cur || cur.by !== me.id) throw new ActionError("There's nothing of yours here to take back.");
           // The fill that added it. A correction of our records on their own seat, or a value filled in from another answer, has none.
-          const row = s.ledger.findLast((l) => l.memberId === me.id && l.ref === k && l.reason === "fill" && !l.undone);
+          const row = ledgerOf(s).findLast((l) => l.memberId === me.id && l.ref === k && l.reason === "fill" && !l.undone);
           if (!row) throw new ActionError("You can only take back a fact you added. Edit this one instead.");
           // Half of a pair another member bought (a person's name and title, who held a seat and their role) was part of what they paid for.
           const partner =
@@ -12439,18 +12839,18 @@ export async function perform(
           // The invite bonus paid on this fact (it pays with the first fact on a record, in the same change).
           const paidInvite =
             s.referralPaid.includes(me.id) &&
-            (s.ledger.some((l) => l.memberId === me.id && l.reason === "referral" && l.at === row.at) || s.held.some((h) => h.memberId === me.id && h.reason === "referral" && h.at === row.at));
+            (ledgerOf(s).some((l) => l.memberId === me.id && l.reason === "referral" && l.at === row.at) || s.held.some((h) => h.memberId === me.id && h.reason === "referral" && h.at === row.at));
           if (paidInvite) throw new ActionError("This fact paid your invite bonus, so it stays. You can still edit it.");
           const statusBefore = a.entity === "engagement" ? live(node, s, "status") : null;
           const taken = removeFact(k, cur, "retract");
-          row.undone = true;
+          amendLine(s, row, { undone: true }, now);
           const cells = [changed(a.entity, node, f.key)];
           // What this fact filled in on its own goes with it: the function read from a role, the status "Ended" a dated end set.
           const derived = a.entity === "engagement" ? (f.key === "role" ? "function" : f.key === "end" ? "status" : null) : null;
           if (derived) {
             const dk = fkey(node.id, derived);
             const dv = s.values[dk];
-            if (dv && dv.by === me.id && dv.status !== "removed" && dv.at === cur.at && !s.ledger.some((l) => l.memberId === me.id && l.ref === dk && l.reason === "fill")) {
+            if (dv && dv.by === me.id && dv.status !== "removed" && dv.at === cur.at && !ledgerOf(s).some((l) => l.memberId === me.id && l.ref === dk && l.reason === "fill")) {
               s.values[dk] = { ...dv, status: "removed" };
               delete s.verifications[dk];
               cells.push(changed(a.entity, node, derived));
@@ -12733,18 +13133,19 @@ export async function perform(
           if (op === "sent" && a.op === "sent") {
             const channel = a.intro ? "intro" : isChannel(a.channel) ? a.channel : "email";
             const to = cleanTo(a.to);
-            // "Ask Dana for an intro": the ask is recorded as an intro too, and a win from it is credited to it.
-            const introId = a.intro
-              ? addIntro(pl, { id: `pl${randomBytes(8).toString("hex")}`, companyId: co.id, introducer: { name: to.name ?? null, role: to.role ?? null, ...(to.google ? { google: true } : {}) }, nowMs }).intro.id
-              : undefined;
-            const { entry } = openEntry(pl, { id: `pl${randomBytes(8).toString("hex")}`, companyId: co.id, channel, to, source: "move", via: "note", nowMs, introId });
-            if (introId) pl.intros.find((x) => x.id === introId)!.entryId ??= entry.id;
+            const plId = () => `pl${randomBytes(8).toString("hex")}`;
+            // "Ask Dana for an intro": the deal is Sent and waits on who was asked, with a day to nudge them (askIntro).
+            if (a.intro) {
+              const { entry } = askIntro(pl, { introId: plId(), entryId: plId(), companyId: co.id, introducer: { name: to.name ?? null, role: to.role ?? null, ...(to.google ? { google: true } : {}) }, source: "move", nowMs });
+              return { message: `Logged. You asked ${to.name ? firstName(to.name) : "them"}${entry.stage === "sent" && entry.due ? `, and Merlin reminds you on ${shortDay(entry.due)}` : ""}.` };
+            }
+            openEntry(pl, { id: plId(), companyId: co.id, channel, to, source: "move", via: "note", nowMs });
             return { message: "In your pipeline. Merlin moves it when they reply, and nudges you to follow up in 3 business days." };
           }
           // Undo of a send just made: the entry it opened goes too, while nothing else happened to it.
           if (op === "undo") {
             const e = entryAt(pl, co.id);
-            if (e && e.source === "move" && e.stage === "sent" && !e.follow && !e.notes.length && nowMs - Date.parse(e.createdAt) < 24 * 3_600_000) {
+            if (e && e.source === "move" && (e.stage === "sent" || (e.stage === "reach" && !!e.introId)) && !e.follow && !e.notes.length && nowMs - Date.parse(e.createdAt) < 24 * 3_600_000) {
               pl.entries.splice(pl.entries.indexOf(e), 1);
               pl.intros = pl.intros.filter((x) => !(x.entryId === e.id && x.status === "asked"));
             }
@@ -13063,18 +13464,7 @@ export async function perform(
           if (cur) {
             if (note && !cur.claimedBy) cur.note = note;
           } else s.seatInvites.push({ by: me.id, engagementId: e.id, at: now, ...(note ? { note } : {}) });
-          // An invite went out: the company is in their pipeline at Sent (lib/pipeline.ts), with the seat holder it went to.
-          const holderName = live(e, s, "operator");
-          const holderRole = live(e, s, "role");
-          openEntry(((s.pipeline ??= {})[me.id] ??= emptyPipeline()), {
-            id: `pl${randomBytes(8).toString("hex")}`,
-            companyId: e.companyId,
-            channel: "email",
-            to: { seatId: e.id, ...(holderRole ? { role: String(holderRole) } : {}), ...(holderName ? { name: String(holderName) } : {}) },
-            source: "record",
-            via: "note",
-            nowMs,
-          });
+          // The note was copied or opened: the company's stage never changes on that. The member's "Mark as sent" records the ask.
           return { message: "", id: pubId(e.id) };
         }
         default:
@@ -13107,7 +13497,7 @@ export async function perform(
     let holdersUnlocked = 0;
     let companiesUnlocked = 0;
     let contactsUnlocked = 0;
-    for (const l of peek(s.ledger)) {
+    for (const l of ledgerOf(s)) {
       if (l.memberId !== me.id) continue;
       // The same rule as the member's view (countsAsAdded): the two disagreed before, so getting started said a step was done and then not done.
       if (countsAsAdded(l)) added++;
@@ -13127,7 +13517,7 @@ export async function perform(
         unlocksLeft: unlockRoom(s, me.id, nowMs).left, freeCompany: freeCompanyLeft(s, me.id, nowMs), ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)), ...((f) => (f ? { freeMove: f } : {}))(freeMoveOf(s, me.id, nowMs)), ...planCounts(s, g, memberIndex(seed, s), me.id, nowMs), started: startedOf(s, me.id, me.email), ...((d) => (d ? { day1: d } : {}))(day1Of(seed, s, me, nowMs)), ...(podsOn() ? { pods: { reach: podReachOnMe() } } : {}), milestone: milestoneOf(s, me.id, nowMs), sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, exemptPick).earned),
       },
     };
-  }, { graph: true }).catch((e) => {
+  }, { graph: true, ownGraph: GRAPH_WRITERS.has(String(a?.type)) }).catch((e) => {
     // Not undone (busy, or more was done since): what it opened goes back, so asking again gets the same answer.
     if (undoRec) void recentUnlocks.put(undoAt, undoRec);
     if (e instanceof DryRun) return e.result;
@@ -13227,7 +13617,7 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
     ...(seatInvites ? { seatInvites } : {}),
     ...(peers ? { peers } : {}),
     ...(integrations ? { integrations } : {}),
-    ledger: s.ledger.map((l) => (l.ref.startsWith("bench.") ? { ...l, ref: "bench" } : l)),
+    ledger: ledgerOf(s).map((l) => (l.ref.startsWith("bench.") ? { ...l, ref: "bench" } : l)),
     benchRates,
   };
 }
@@ -14708,8 +15098,9 @@ function freeBenchmarks(b: Benchmarks): Benchmarks {
 function ownRate(s: State, memberId: string): { kind: "monthly" | "hourly"; amount: number } | null {
   const mine = s.benchRates.filter((b) => b.by === memberId).sort((a, b) => b.at.localeCompare(a.at))[0];
   if (mine) return { kind: mine.kind, amount: mine.amount };
-  for (const [k, v] of Object.entries(s.values)) {
-    if (v.by !== memberId || v.status !== "live" || !k.endsWith(".rate")) continue;
+  for (const k of valueKeysBy(s, memberId)) {
+    const v = s.values[k];
+    if (v.status !== "live" || !k.endsWith(".rate")) continue;
     const r = readRate(v.value, s.values[`${k.slice(0, -5)}.pricing`]?.value ?? null);
     if (r) return r;
   }
@@ -14888,7 +15279,7 @@ function buyCtxOf(s: State, memberId: string, nowMs: number): BuyCtx {
 /** Me.meter: the share of this period's credits left. */
 function meterFor(s: State, memberId: string, nowMs: number): CreditsMeter {
   const rec = planRec(s, memberId);
-  return creditsMeterOf({ rows: peek(s.ledger), memberId, balance: balance(s, memberId), nowMs, onPaidPlan: billingLive() && planOf(rec, nowMs) === "pro", plan: rec });
+  return creditsMeterOf({ rows: linesOf(s, memberId), memberId, balance: balance(s, memberId), nowMs, onPaidPlan: billingLive() && planOf(rec, nowMs) === "pro", plan: rec });
 }
 /** After a spend (inside the write): the bell's line at 80% used and at 0, each once a period. */
 function meterBellIn(s: State, memberId: string, nowMs: number): void {
@@ -14908,7 +15299,7 @@ export async function meterNow(memberId: string): Promise<{ meter: CreditsMeter;
 /** Pro credits for a paid month (one grant per month, each ref once). Changes the draft; returns the credits granted. */
 function grantPlanCredits(s: State, memberId: string, nowMs: number, give: (ref: string) => boolean = () => true): number {
   const ref = dueGrantRef(planRec(s, memberId), nowMs);
-  if (!ref || !give(ref) || s.ledger.some((l) => l.reason === "plan" && l.ref === ref)) return 0;
+  if (!ref || !give(ref) || ledgerOf(s).some((l) => l.reason === "plan" && l.ref === ref)) return 0;
   s.ledger.push({ memberId, delta: PRO_CREDITS, reason: "plan", ref, at: new Date(nowMs).toISOString() });
   return PRO_CREDITS;
 }
@@ -14933,7 +15324,7 @@ export async function billingVisit(token: string | null | undefined, origin?: st
     const ref = dueGrantRef(rec, nowMs);
     let grant = false;
     if (ref && !grantedRefs.has(ref)) {
-      if (s.ledger.some((l) => l.reason === "plan" && l.ref === ref)) grantedRefs.add(ref);
+      if (ledgerOf(s).some((l) => l.reason === "plan" && l.ref === ref)) grantedRefs.add(ref);
       else grant = true;
     }
     if (trial || grant) {
@@ -15569,12 +15960,12 @@ function refundClosed(s: State, closedNow: RoleTrack[], companyStillOpen: (compa
   }
   // A member who had bought both listings of one role was paid one back when they merged (mergeDuplicateRoles): that purchase is settled.
   const settled = new Map<string, number>();
-  for (const x of s.ledger) if (x.reason === "refund" && x.why === "duplicate") settled.set(`${x.memberId}|${x.ref}`, (settled.get(`${x.memberId}|${x.ref}`) ?? 0) + x.delta);
+  for (const x of ledgerOf(s)) if (x.reason === "refund" && x.why === "duplicate") settled.set(`${x.memberId}|${x.ref}`, (settled.get(`${x.memberId}|${x.ref}`) ?? 0) + x.delta);
   let refunded = 0;
-  for (const l of [...s.ledger]) {
+  for (const l of [...ledgerOf(s)]) {
     const from = l.reason === "unlock" ? since.get(l.ref) : undefined;
     if (from === undefined || l.at <= from || l.delta >= 0) continue;
-    if (s.ledger.some((x) => x.reason === "refund" && x.why !== "duplicate" && x.memberId === l.memberId && x.ref === l.ref && x.at >= l.at)) continue; // already paid back
+    if (ledgerOf(s).some((x) => x.reason === "refund" && x.why !== "duplicate" && x.memberId === l.memberId && x.ref === l.ref && x.at >= l.at)) continue; // already paid back
     const left = settled.get(`${l.memberId}|${l.ref}`) ?? 0;
     if (left >= -l.delta) {
       settled.set(`${l.memberId}|${l.ref}`, left + l.delta);
@@ -15680,14 +16071,14 @@ function foldCompany(s: State, seed: Seed, from: string, to: string, now: string
   const T = fkey(to, "identity");
   if (s.unlocks[F]?.length) s.unlocks[T] = [...new Set([...(s.unlocks[T] ?? []), ...s.unlocks[F]])];
   const paid = (ref: string) => (l: LedgerEntry) =>
-    l.reason === "unlock" && l.delta < 0 && l.ref === ref && !s.ledger.some((x) => x.reason === "refund" && x.why !== "duplicate" && x.memberId === l.memberId && x.ref === l.ref && x.at >= l.at);
-  const paidTo = new Set(s.ledger.filter(paid(T)).map((l) => l.memberId));
+    l.reason === "unlock" && l.delta < 0 && l.ref === ref && !ledgerOf(s).some((x) => x.reason === "refund" && x.why !== "duplicate" && x.memberId === l.memberId && x.ref === l.ref && x.at >= l.at);
+  const paidTo = new Set(ledgerOf(s).filter(paid(T)).map((l) => l.memberId));
   const back = new Map<string, number>();
-  for (const l of s.ledger.filter(paid(F))) {
+  for (const l of ledgerOf(s).filter(paid(F))) {
     if (paidTo.has(l.memberId)) back.set(l.memberId, (back.get(l.memberId) ?? 0) - l.delta);
-    l.ref = T;
+    amendLine(s, l, { ref: T }, now);
   }
-  for (const l of s.ledger) if (l.reason === "refund" && l.ref === F) l.ref = T;
+  for (const l of [...ledgerOf(s)]) if (l.reason === "refund" && l.ref === F) amendLine(s, l, { ref: T }, now);
   for (const [memberId, n] of back) s.ledger.push({ memberId, delta: n, reason: "refund", ref: T, at: now, why: "duplicate" });
   s.companies = s.companies.filter((c) => c.id !== from);
   for (const bag of [s.values, s.unlocks, s.verifications] as Record<string, unknown>[]) for (const k of Object.keys(bag)) if (k.startsWith(`${from}.`)) delete bag[k];
@@ -15737,20 +16128,20 @@ function mergeInto(s: State, surv: RoleTrack, dup: RoleTrack, site: string | nul
   // Paid unlocks of the copy count as purchases of the survivor from now on (so a later close pays them back as usual), and a
   // member who had bought both gets the copy's credits back, once. refundClosed counts that refund as settling one purchase.
   const paid = (id: string) => (l: LedgerEntry) =>
-    l.reason === "unlock" && l.delta < 0 && l.ref.startsWith(`${id}.`) && !s.ledger.some((x) => x.reason === "refund" && x.why !== "duplicate" && x.memberId === l.memberId && x.ref === l.ref && x.at >= l.at);
-  const paidSurv = new Set(s.ledger.filter(paid(S)).map((l) => l.memberId));
+    l.reason === "unlock" && l.delta < 0 && l.ref.startsWith(`${id}.`) && !ledgerOf(s).some((x) => x.reason === "refund" && x.why !== "duplicate" && x.memberId === l.memberId && x.ref === l.ref && x.at >= l.at);
+  const paidSurv = new Set(ledgerOf(s).filter(paid(S)).map((l) => l.memberId));
   const back = new Map<string, { n: number; ref: string }>();
-  for (const l of s.ledger.filter(paid(D))) {
+  for (const l of ledgerOf(s).filter(paid(D))) {
     const sref = `${S}.${l.ref.slice(D.length + 1)}`;
     if (paidSurv.has(l.memberId)) {
       const b = back.get(l.memberId) ?? { n: 0, ref: sref };
       b.n += -l.delta;
       back.set(l.memberId, b);
     }
-    l.ref = sref;
+    amendLine(s, l, { ref: sref }, now);
   }
   // A refund the copy already had (a role that closed and reopened) moves with its purchase.
-  for (const l of s.ledger) if (l.reason === "refund" && l.ref.startsWith(`${D}.`)) l.ref = `${S}.${l.ref.slice(D.length + 1)}`;
+  for (const l of [...ledgerOf(s)]) if (l.reason === "refund" && l.ref.startsWith(`${D}.`)) amendLine(s, l, { ref: `${S}.${l.ref.slice(D.length + 1)}` }, now);
   for (const [memberId, b] of back) s.ledger.push({ memberId, delta: b.n, reason: "refund", ref: b.ref, at: now, why: "duplicate" });
   // The copy's record and facts go. A person on it, a benchmark rate, a claim or "This isn't me" moves to the survivor.
   s.engagements = s.engagements.filter((e) => e.id !== D);
@@ -17480,7 +17871,7 @@ function payLeaderBack(s: State, companyId: string, functions: LeadersRecord["fu
     for (const r of list) {
       if (!r.backDue || r.paidBack) continue;
       r.paidBack = now;
-      if (s.ledger.some((l) => l.memberId === r.by && l.ref === ref && l.why === "leader")) continue;
+      if (ledgerOf(s).some((l) => l.memberId === r.by && l.ref === ref && l.why === "leader")) continue;
       s.ledger.push({ memberId: r.by, delta: LEADER_BACK, reason: "refund", ref, at: now, why: "leader" });
     }
   }

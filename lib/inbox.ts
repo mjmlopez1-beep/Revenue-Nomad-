@@ -24,6 +24,7 @@
  * table, the senders and the tests share them. The server half (inboxFor, alertsFor, performInbox)
  * loads lib/table.ts when it runs.
  */
+import type { PipelineView } from "./pipeline";
 
 /** Lines a member's inbox keeps (newest first). */
 export const INBOX_MAX = 200;
@@ -32,9 +33,10 @@ export const ALERT_LOG_DAYS = 90;
 const DAY = 86_400_000;
 
 /** What a line is about, for its mark and where it goes. */
+/** reply, meeting: a deal moved because they wrote back (Gmail) or a meeting is on the calendar. answer: someone asked for an intro wrote back (dealLines). */
 /** credits: the credits meter's line, once a period at 80% used and at 0 (lib/creditsMeter.ts meterBell). */
-export type InboxKind = "roles" | "hire" | "seat" | "leader" | "fact" | "funding" | "known" | "radar" | "engaged" | "workflow" | "credits" | "keepsake" | "case" | "test";
-export const INBOX_KINDS: InboxKind[] = ["roles", "hire", "seat", "leader", "fact", "funding", "known", "radar", "engaged", "workflow", "credits", "keepsake", "case", "test"];
+export type InboxKind = "roles" | "hire" | "seat" | "leader" | "fact" | "funding" | "known" | "radar" | "engaged" | "workflow" | "credits" | "keepsake" | "case" | "reply" | "meeting" | "answer" | "test";
+export const INBOX_KINDS: InboxKind[] = ["roles", "hire", "seat", "leader", "fact", "funding", "known", "radar", "engaged", "workflow", "credits", "keepsake", "case", "reply", "meeting", "answer", "test"];
 
 export interface InboxEntry {
   /** Unique in the member's inbox: the event's key ("seat:<seat public id>"), so the same news never comes twice. */
@@ -50,6 +52,15 @@ export interface InboxEntry {
   read?: boolean;
   /** The alert it came from ("list:<view id>", "follows", "radar", "wf:<workflow id>"). */
   alert?: string;
+  /**
+   * The deal the line is about (reply, meeting, answer): the line kept names nobody and no company. Who and where are put
+   * in as the member reads the bell, on their own screen only (inboxFor), from their pipeline as it is then: a person from
+   * their Google account is never kept here, and never in an email, Slack or the connector.
+   */
+  deal?: string;
+  /** The one button beside the line, as read ("Open the deal", "Read the answer"), and the conversation it opens. */
+  act?: string;
+  conversation?: string;
   /**
    * A workflow's run waiting at its monthly cap (lib/workflows/run.ts): the bell shows "Say yes · N
    * credits" until the member answers (POST { action: { type: "workflow.approve", run, yes } }).
@@ -159,6 +170,7 @@ export function pushInbox(d: AlertStores, memberId: string, entries: Omit<InboxE
       ...(e.sub ? { sub: oneLine(e.sub, 160) } : {}),
       href: appHref(e.href),
       ...(e.alert ? { alert: oneLine(e.alert, 80) } : {}),
+      ...(e.deal ? { deal: oneLine(e.deal, 60) } : {}),
       ...(e.ask ? { ask: { run: oneLine(e.ask.run, 40), credits: Math.max(0, Math.round(Number(e.ask.credits) || 0)), ...(e.ask.answer ? { answer: e.ask.answer } : {}) } } : {}),
     });
   }
@@ -275,8 +287,29 @@ export async function inboxFor(token: string | null): Promise<InboxView | null> 
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const m = memberByToken(seed, token, s);
   if (!m) return null;
+  // What Merlin sees now first (a reply in Gmail, a meeting, an introducer's answer), so the bell says it at once.
   const { ask } = await import("./data/ask");
-  return inboxOf({ inbox: { [m.id]: await ask("notifications", { memberId: m.id }, s) } }, m.id);
+  const lines = async (at: typeof s) => inboxOf({ inbox: { [m.id]: await ask("notifications", { memberId: m.id }, at) } }, m.id);
+  if (!s.pipeline?.[m.id]) return lines(s);
+  const { pipelineViewFor } = await import("./pipelineActions");
+  const pipe = await pipelineViewFor(token).catch(() => null);
+  return dealLines(await lines(await loadState()), pipe);
+}
+
+/** The deal lines in the member's own words, from their pipeline as it is now. One whose deal is gone is left out. */
+export function dealLines(v: InboxView, pipe: PipelineView | null): InboxView {
+  const items = v.items.flatMap((x) => {
+    if (!x.deal) return [x];
+    const d = pipe?.entries.find((e) => e.id === x.deal);
+    if (!d) return [];
+    const at = d.name ?? "a company in your pipeline";
+    const who = x.kind === "answer" ? d.intro?.by ?? null : d.to.name;
+    const line =
+      x.kind === "answer" ? `${who ?? "The person you asked"} answered your intro ask at ${at}` : x.kind === "meeting" ? `A meeting${who ? ` with ${who}` : ""} at ${at} is on your calendar` : `${who ?? "They"} wrote back ${who ? "from" : "at"} ${at}`;
+    const talk = x.kind === "answer" ? d.intro?.conversation : undefined;
+    return [{ ...x, line, act: talk ? "Read the answer" : "Open the deal", ...(talk ? { conversation: talk } : {}) }];
+  });
+  return { items, unread: v.unread - v.items.filter((x) => !x.read && !items.some((y) => y.id === x.id)).length };
 }
 
 /** GET /api/table?alerts=1&since=ISO. Null when signed out. */
@@ -302,11 +335,8 @@ export async function performInbox(token: string | null, a: { type: string } & R
   const m = memberByToken(seed, token, s0);
   if (!m) throw new ActionError(SIGNED_OUT);
   if (a.type === "inbox.read") {
-    const inbox = await T.mutate((d) => {
-      markRead(d, m.id, a.ids);
-      return inboxOf(d, m.id);
-    });
-    return { message: "", inbox };
+    await T.mutate((d) => void markRead(d, m.id, a.ids));
+    return { message: "", inbox: (await inboxFor(token)) ?? { items: [], unread: 0 } };
   }
   if (a.type === "alerts.fixed") {
     const key = a.key;

@@ -119,7 +119,7 @@ check(
   "Home's first screen draws the picks, the path in the plan's mode, Your map only once the network step is done, the waiting list, and none of the old cards",
   /<Picks /.test(early) && /mode=\{plan\.pathMode\}/.test(early) && /data-home-shut/.test(early) && /\{plan\.mapOn \? <GrowTile \/> : null\}/.test(early) && !/<FirstMove|h-cols|<TrialStarted|<FreeToday|<Day1Warm/.test(early),
 );
-check("Your market's button is never a second lime on Home", /<MarketCard f=\{funnel\} lime=\{false\}/.test(home));
+check("Your market's button is never a second lime on Home", /<MarketCard f=\{funnel\} failed=\{market\.failed\} lime=\{false\}/.test(home));
 check("the picks come from Today's moves in the first three's order, never padded", /scored\.filter\(\(x\) => !x\.opp\.skip/.test(home) && /\.slice\(0, freePlan \? 1 : 3\)/.test(home));
 
 /* ---------- the four numbers ---------- */
@@ -140,15 +140,15 @@ cos.push({ ...cos[3] }); // a duplicate record never counts twice
 const moveIds = [...cos.filter((c) => c.signal).slice(0, 2).map((c) => c.id), "co_not_a_target", cos[1].id];
 const f = funnelOf(ICP, cos, moveIds);
 const inside = (a: string[], b: string[]) => a.every((x) => b.includes(x));
-check("each number sits inside the one above (target, likely, active, moves)", inside(f.likely, f.target) && inside(f.active, f.likely) && inside(f.moves, f.active), { t: f.target.length, l: f.likely.length, a: f.active.length, m: f.moves.length });
-check("and the counts go down", f.target.length >= f.likely.length && f.likely.length >= f.active.length && f.active.length >= f.moves.length && f.target.length > 0);
+check("each number sits inside the one above (target, likely, active)", inside(f.likely, f.target) && inside(f.active, f.likely), { t: f.target.length, l: f.likely.length, a: f.active.length, m: f.moves.length });
+check("and the counts go down", f.target.length >= f.likely.length && f.likely.length >= f.active.length && f.target.length > 0);
 check("no company counts twice, and the member's own client is never a target", new Set(f.target).size === f.target.length && !f.target.some((id) => cos.find((c) => c.id === id)!.own));
 check("target companies use the same fit rule as set-up's count", f.target.length === new Set(cos.filter((c) => !c.own && targetFits(ICP, c.facts)).map((c) => c.id)).size);
-check("a move outside the target set never counts", !f.moves.includes("co_not_a_target"));
-check("no ideal client: no targets, so nothing below", funnelOf(null, cos, moveIds).target.length === 0 && funnelOf(null, cos, moveIds).moves.length === 0);
+check("Moves today is today's one list as given (owner retest, Dec 21, 2026: never filtered again, so Home, Needs you today and Crystal Ball agree)", f.moves.join() === [...new Set(moveIds)].join());
+check("no ideal client: no matches, so nothing below them", funnelOf(null, cos, moveIds).target.length === 0 && funnelOf(null, cos, moveIds).likely.length === 0);
 check("the why chips count only likely companies", f.why.hiredFn <= f.likely.length && f.why.signal === f.active.length);
 check("B1's headline and the network payoff read the same target count", funnelHead(f).includes(f.target.length.toLocaleString("en-US")) && networkPayoff(f.target.length).includes(f.target.length.toLocaleString("en-US")));
-check("Home's other counts moved into the drill-down once the four numbers show", /plan\.funnel \? null : <div className="findx">/.test(home) && /Your ways in/.test(src("app/post/ui3/Market.tsx")));
+check("Home's other counts moved into the drill-down once the four numbers show", /plan\.funnel \? \[false, false, false\]/.test(home) && /tiles\.some\(Boolean\) \? <div className="findx"/.test(home) && /Your ways in/.test(src("app/post/ui3/Market.tsx")));
 
 /* ---------- Connect Slack ---------- */
 console.log("\nConnect Slack, step 4");

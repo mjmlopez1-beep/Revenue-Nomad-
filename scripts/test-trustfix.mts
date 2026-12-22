@@ -262,7 +262,7 @@ async function browser() {
       const pg = await ctx.newPage();
       // A slow answer for the whole table: the first screen draws, the rest holds back.
       let held = slow > 0;
-      if (slow) await pg.route(/\/api\/table\?compact=1/, async (r: any) => {
+      if (slow) await pg.route(/\/api\/table\?compact=2/, async (r: any) => {
         while (held) await new Promise((x) => setTimeout(x, 100));
         await r.continue();
       });

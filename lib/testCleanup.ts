@@ -20,6 +20,7 @@
  * carries on at the next start and the mark still holds the whole count.
  * One line goes to the log, with counts only. No name is ever logged.
  */
+import { ledgerOf } from "./ledger";
 import { loadSeed, loadState, memberByToken, perform, isAdmin, tableInternals as T, DATA_DIR, type Seed, type State } from "./table";
 import { snapshotBefore, forgetFiles } from "./backup";
 import { stringifySliced } from "./stateCopy";
@@ -118,9 +119,9 @@ function removeCompanies(seed: Seed, s: State, drop: Set<string>, now: string): 
   const owner = (k: string) => k.slice(0, k.lastIndexOf("."));
 
   // Every paid unlock there comes back (the facts, and "Unlock company"), as when a firm is removed (lib/firmRemoval.ts).
-  for (const l of [...s.ledger]) {
+  for (const l of [...ledgerOf(s)]) {
     if (l.reason !== "unlock" || l.delta >= 0 || !ids.has(owner(l.ref))) continue;
-    if (s.ledger.some((x) => x.reason === "refund" && x.memberId === l.memberId && x.ref === l.ref && x.at >= l.at)) continue;
+    if (ledgerOf(s).some((x) => x.reason === "refund" && x.memberId === l.memberId && x.ref === l.ref && x.at >= l.at)) continue;
     s.ledger.push({ memberId: l.memberId, delta: -l.delta, reason: "refund", ref: l.ref, at: now, why: "removed" });
   }
   // Facts, unlocks, confirmations and open fixes, keyed "<id>.<field>".

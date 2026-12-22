@@ -15,6 +15,7 @@
  * the journey's done states (lib/table.ts startedOf reads the same fields) and the trial's own
  * counts (lib/billing/emails.ts valueCounts).
  */
+import { ledgerOf } from "./ledger";
 import type { State } from "./table";
 import { valueCounts } from "./billing/emails";
 import { planOf, type PlanRecord } from "./plan";
@@ -62,7 +63,7 @@ export function laneFacts(s: LaneState, memberId: string): LaneFacts {
   const net = s.network?.[memberId];
   const files = (s as LaneState & { paths?: Record<string, { linkedin?: unknown; csv?: unknown }> }).paths?.[memberId];
   const gave =
-    peek(s.ledger).some((l) => l.memberId === memberId && l.reason === "fill" && !l.undone && !l.ref.startsWith("bench.") && inTrial(l.at)) ||
+    ledgerOf(s).some((l) => l.memberId === memberId && l.reason === "fill" && !l.undone && !l.ref.startsWith("bench.") && inTrial(l.at)) ||
     s.engagements.some((e) => e.by === memberId && inTrial(e.at));
   return {
     network: !!net?.google || !!net?.gmail || !!files?.linkedin || !!files?.csv,

@@ -8,12 +8,20 @@ import type { Pool } from "pg";
 import { schemaReads, schemaV1 } from "./collections";
 import { feedOn } from "./env";
 import { feedSchema } from "./affects";
+import { readModelTables } from "../views/schema";
 import { schemaExact } from "./exact";
 import { schemaWrites, writesOn } from "./writes";
 import { anyClaims, claimsOn, schemaClaims } from "./claims";
 import { schemaLimits } from "./limits";
 
-export const MIGRATIONS: { version: number; name: string; sql: () => string[]; when?: () => boolean }[] = [
+export interface Migration {
+  version: number;
+  name: string;
+  sql: () => string[];
+  /** Left for later while this says no. */
+  when?: () => boolean;
+}
+export const MIGRATIONS: Migration[] = [
   { version: 1, name: "phase A: mirror tables", sql: schemaV1 },
   // Only once the feed is on (RN_DB_FEED or RN_DB_READS): with both off the schema stays phase A's.
   { version: 2, name: "commit versions and the change feed", sql: feedSchema, when: () => feedOn() },
@@ -23,8 +31,10 @@ export const MIGRATIONS: { version: number; name: string; sql: () => string[]; w
   { version: 6, name: "each member's documents written here first", sql: schemaWrites, when: () => writesOn() },
   { version: 7, name: "limits counted across processes", sql: schemaLimits, when: () => claimsOn("limits") },
 ];
+/** The read models' own (lib/views), run only when they are on. Numbered from 1000, apart from the mirror's. */
+export const READ_MODEL_MIGRATIONS: Migration[] = [{ version: 1000, name: "read models", sql: readModelTables }];
 
-export async function migrate(pool: Pool): Promise<{ applied: number[] }> {
+export async function migrate(pool: Pool, list: Migration[] = MIGRATIONS): Promise<{ applied: number[] }> {
   const client = await pool.connect();
   let broken = false;
   try {
@@ -33,7 +43,7 @@ export async function migrate(pool: Pool): Promise<{ applied: number[] }> {
     await client.query(`CREATE TABLE IF NOT EXISTS schema_migrations (version int PRIMARY KEY, name text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())`);
     const done = new Set((await client.query<{ version: number }>("SELECT version FROM schema_migrations")).rows.map((r) => r.version));
     const applied: number[] = [];
-    for (const m of MIGRATIONS) {
+    for (const m of list) {
       if (done.has(m.version) || (m.when && !m.when())) continue;
       for (const stmt of m.sql()) await client.query(stmt);
       await client.query("INSERT INTO schema_migrations (version, name) VALUES ($1, $2)", [m.version, m.name]);

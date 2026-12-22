@@ -22,6 +22,9 @@ the source of truth. Reads come from memory unless `RN_DB_READS` says otherwise 
 | `RN_DB_OWN_WAIT_MS`, `RN_DB_READ_TIMEOUT_MS` | How long a read waits for the member's own last change (150), and for Postgres's answer (250), before memory answers. |
 | `RN_DB_CLAIMS` | What Postgres decides happens once (below): unset for none, `money`, `codes`, `leases`, `limits`, a list, or `all`. |
 | `RN_DB_WRITES` | Which of a member's documents are written to Postgres first ("Writes" below): unset for none, `follows`, `profile`, `pipeline`, `notifications`, a list, or `all`. Needs the mirror; turns the feed on by itself. |
+| `RN_LEDGER_APPEND=1` | The credit ledger only ever gets lines added ("The ledger" below). Works without Postgres. |
+| `RN_DB_BALANCES=shadow` | Every member's balance worked out by Postgres too and compared, counts only ("The ledger" below). Needs `RN_DB_FEED=1` or anything that turns it on. |
+| `RN_DB_BALANCES_MINUTES` | Minutes between those comparisons (10). |
 | `RN_DB_READ_POOL` | Connections for reads (4), apart from the mirror's 5. |
 
 The mirror never runs in the worker process (`RN_ROLE=worker`) or during `next build`.
@@ -222,9 +225,26 @@ the JSON file is still written with every change.
 - **Turn on**: set it and restart; the log says `db writes: on`. **Off**: unset it and restart; nothing to copy back.
   **Before putting an older backup back, turn it off first**: with it on, these four stay as Postgres has them.
 - The mirror leaves the four alone, still names them in the feed, and the match check still compares them.
-- Not done: a process hears of another's edit only when it next writes that document, or restarts. So this makes two web
-  processes safe for these four documents, not current.
+- **Current across processes**: a change names its documents on the channel `merlin_docs` as it commits, and every other
+  process reads them again and serves them, within milliseconds. A line that dropped, a notice too long to name them all, and
+  every 30 seconds in any case: all versions are compared.
 - `writes` in `GET /api/admin/db-mirror`: `mode` (`up`, `down`, `refused`) and counts. `scripts/test-db-writes.mts` proves it.
+
+## The ledger (`RN_LEDGER_APPEND=1`, off by default)
+
+Step 5's first half (`lib/ledger.ts`). What used to change, move or take away a credit line (Undo, a fact taken back, a waiting
+credit paid, two records merged) adds a line that names it instead. `ledgerOf(state)` reads the lines as they stand with that
+applied: the same list as before, so balances, limits, counts and members' credit history do not change. Read lines through
+it; `state.ledger` itself is for adding. The plain sum of every line's `delta` is always the balance.
+
+- Lines from before stay as they are. The one exception is an account deleted for good: its lines go.
+- Switched off later, a state that holds such lines goes on adding them. **A release from before this one** would show them as
+  lines of their own (balances still right, an undone unlock visible with its credit back): do not roll back past it once on.
+- Every commit is checked to have only added; the log says `ledger: a committed line was changed` should one not have.
+- **Shadow balances** (`RN_DB_BALANCES=shadow`, `lib/db/balances.ts`): all balances summed by Postgres and compared with the
+  app's at the same version, every 10 minutes. `balances` in `GET /api/admin/db-mirror`: `cleanRuns`, `mismatches`, `unpaired`.
+  Counts only; nothing is served from it, nothing is locked.
+- `scripts/test-ledger.mts` holds both to this.
 
 ## Phase B (what is left)
 

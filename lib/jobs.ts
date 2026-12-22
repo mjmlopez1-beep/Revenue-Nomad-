@@ -37,6 +37,8 @@ export async function runDueJobs(origin?: string, nowMs = Date.now()): Promise<R
     const w = await workerDue(nowMs);
     return Object.fromEntries(JOBS.map((job) => [job, !!w[job]])) as Record<JobId, boolean>;
   }
+  // A server that has just started draws its members' pages first.
+  await import("./warm").then((w) => w.afterWarm());
   const checks: Record<JobId, () => Promise<boolean> | boolean> = {
     scan: () => maybeScan(origin, nowMs),
     radar: () => maybeRadar(origin, nowMs),

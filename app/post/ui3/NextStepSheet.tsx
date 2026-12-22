@@ -1,0 +1,135 @@
+"use client";
+
+/**
+ * One next step a company, on every page (lib/company/record.ts nextStepOf): its words, and what tapping it opens. The note
+ * goes to the person the record names, a deal past Target gets its follow-up, an intro ask waiting gets a nudge (never the
+ * same ask again), and an answer opens the conversation. Merlin drafts, the member sends.
+ *
+ * The words are in dealState.ts (stepWords) and the hook in NextStep.tsx, so a page loads this sheet only when it opens.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import type { CompanyRecord } from "@/lib/company/record";
+import type { DayWay } from "@/lib/dayTypes";
+import { isOpen, type PipelineRec } from "@/lib/pipeline";
+import { buildMove } from "@/lib/moves";
+import { firstOf } from "@/lib/partners";
+import { useApp } from "../shell/pages";
+import { useToast } from "../../ui/shared";
+import { usePipeline } from "../pipelineStore";
+import { useKnown } from "../network/usePaths";
+import { useWayIn } from "../network/useWays";
+import { openConversation } from "../Messages";
+import { relOfWarmth } from "./model";
+import { CompanyNoteSheet } from "./CompanyPeople";
+import { DraftSheet, PersonDraftSheet, personNote, useResolved } from "./PersonCard";
+import { askedOf, dealOf } from "./dealState";
+import { useRecord } from "./recordStore";
+import { markRoute } from "./askRoute";
+import { setDealFocus } from "./dealFocus";
+
+const FollowUpSheet = dynamic(() => import("../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false });
+const AskSheet = dynamic(() => import("./Warm").then((m) => m.AskSheet), { ssr: false });
+
+export function NextStepSheet({ id, rec: given, onClose: close }: { id: string; rec: CompanyRecord | null; onClose: () => void }) {
+  const c = useApp();
+  // Closed once, whoever closes it: a page with several notes to write moves on by one.
+  const gone = useRef(false);
+  const onClose = useCallback(() => {
+    if (gone.current) return;
+    gone.current = true;
+    close();
+  }, [close]);
+  // Tapped before the page had the company's record: it is on its way, and the note waits for the person it names.
+  const own = useRecord(id);
+  const rec = given ?? own;
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setLate(true), RECORD_WAIT_MS);
+    return () => clearTimeout(t);
+  }, []);
+  const view = usePipeline(false).view;
+  const deal = dealOf(view?.entries, id);
+  const due = view?.due.find((x) => x.id === deal?.id) ?? null;
+  const i = c.byId.get(id) ?? null;
+  const key = rec?.nextStep.key ?? null;
+  const asked = askedOf(deal);
+  // Marked as sent while it was open: this step is done, so the sheet closes. It never turns into the next one, a nudge seconds after the ask.
+  const step = !view ? null : asked ? `asked ${asked.id}` : deal && deal.stage !== "reach" ? `sent ${deal.follow ?? 0}` : "first";
+  const opened = useRef<string | null>(null);
+  useEffect(() => {
+    if (step === null) return;
+    if (opened.current === null) opened.current = step;
+    else if (opened.current !== step) onClose();
+  }, [step, onClose]);
+  const answer = (asked?.repliedAt ? asked.conversation : null) ?? (key === "answer" ? rec?.status.ask?.conversation : null) ?? null;
+  // Nothing to draft from here: the company's own page has every way to reach it.
+  const closed = !!deal && !isOpen(deal.stage);
+  const away = !answer && !asked && !(deal && isOpen(deal.stage) && deal.stage !== "reach") && (!i || i.c.hidden ||  (!!rec && !rec.wayIn.route && !rec.wayIn.record && rec.wayIn.kind !== "write"));
+  useEffect(() => {
+    if (answer) (onClose(), openConversation(c.openPage, answer));
+    else if (closed) (onClose(), setDealFocus(deal!.id), c.openPage("pipeline"));
+    else if (away) (onClose(), c.openCompany(id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answer, away, closed]);
+  if (answer || closed || away || (step !== null && opened.current !== null && opened.current !== step)) return null;
+  // The introducer said yes: the member's first note to who decides there. Never the same ask again.
+  if (deal?.intro?.yes && i && !i.c.hidden) return <CompanyNoteSheet i={i} radar={null} onClose={onClose} />;
+  if (deal && isOpen(deal.stage) && (deal.stage !== "reach" || asked)) return <FollowUpSheet f={due} rec={deal} me={c.me} onClose={onClose} />;
+  if (rec?.wayIn.route) return <WaySheet id={id} name={rec.name} route={rec.wayIn.route} way={rec.wayIn} onClose={onClose} />;
+  if (rec?.wayIn.record) return <RecordSheet id={id} way={rec.wayIn} onClose={onClose} />;
+  if (!rec && !late) return null;
+  return i ? <CompanyNoteSheet i={i} radar={null} onClose={onClose} /> : null;
+}
+
+/** How long a tapped step waits for the record before it opens the note to whoever decides. */
+const RECORD_WAIT_MS = 6000;
+
+/** The note from the company's own record: to who decides, or to a fractional who held a seat there. */
+function RecordSheet({ id, way, onClose }: { id: string; way: DayWay; onClose: () => void }) {
+  const c = useApp();
+  const i = c.byId.get(id) ?? null;
+  const draft = useMemo(() => {
+    const row = { id, kinds: [], lines: [] };
+    return i && !i.c.hidden ? { m: buildMove(i.c, row, undefined, c.me, true), row } : null;
+  }, [i, id, c.me]);
+  const w = draft?.m.way;
+  const to = w && (w.kind === "holder" || w.kind === "buyer") && w.name ? { name: w.name, role: w.kind === "holder" ? w.role : w.title } : null;
+  const ok = !!draft && !!to && way.button.endsWith(firstOf(to.name));
+  useEffect(() => {
+    if (!ok) (onClose(), c.openCompany(id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ok]);
+  return ok ? <DraftSheet draft={draft} to={to} hideWarmth onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} /> : null;
+}
+
+/** The note along a route: the ask to who can introduce the member, or the note to who they know or who decides. */
+function WaySheet({ id, name, route: rid, way, onClose }: { id: string; name: string | null; route: string; way: DayWay; onClose: () => void }) {
+  const c = useApp();
+  const toast = useToast();
+  const { data, failed, off } = useWayIn(id);
+  const route = data?.routes.find((r) => r.id === rid) ?? data?.routes[0] ?? null;
+  const known = useKnown().known;
+  const via = route && route.between > 0 ? route.nodes[1] : null;
+  const last = route ? route.nodes[route.nodes.length - 1] : null;
+  const { k } = useResolved({ companyId: null, label: via?.label ?? null, named: !!via && !via.locked && !via.company });
+  const i = c.byId.get(id) ?? null;
+  const warm = useMemo(() => (via && k && i && !i.c.hidden ? personNote(c.me, i, null, k, null, { intro: true, recent: known?.recent ?? null, signal: null }) : null), [via, k, i, c.me, known?.recent]);
+  const [plain, setPlain] = useState(false);
+  // The route didn't load (a busy minute, a dropped connection): a note straight to someone needs only their name, and the record has it.
+  const direct = way.kind === "know" || way.kind === "write" ? way.nodes.find((n) => n.role === "decides") ?? null : null;
+  const missed = failed || off || (!!data && !route);
+  const toDirect = missed && !!direct && !!i && !i.c.hidden && !plain;
+  const lost = missed && !toDirect;
+  useEffect(() => {
+    if (!lost) return;
+    toast("Your way in didn't load. Try again.", true);
+    onClose();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lost]);
+  if (toDirect) return <PersonDraftSheet r={{ companyId: id, label: direct.label, named: true, sub: direct.sub ?? undefined }} onClose={onClose} onNone={() => setPlain(true)} />;
+  if (!route || !last) return null;
+  if (warm && k) return <DraftSheet draft={warm} to={{ name: k.name, role: k.title }} hideWarmth={!relOfWarmth(k.warmth)} intro onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
+  if (!via && !plain && i && !last.locked && !last.company) return <PersonDraftSheet r={{ companyId: id, label: last.label, named: true, sub: last.sub, how: [route.chain] }} onClose={onClose} onNone={() => setPlain(true)} />;
+  return <AskSheet route={route} company={name ?? "this company"} companyId={id} onClose={onClose} onSent={() => void markRoute(toast, id, route)} />;
+}

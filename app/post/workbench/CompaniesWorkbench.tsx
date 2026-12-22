@@ -14,6 +14,8 @@
  * highlighted lock on the first row ("Open your first company. Free on the trial"), Tools closed,
  * and a one-line strip that moves to the next step (save the list with an alert) once it opens.
  */
+import { NextStepSheet } from "../ui3/NextStep";
+import { useRecord } from "../ui3/recordStore";
 import { chipCount, hiringScoped } from "@/lib/countRules";
 import { evidencePlan } from "@/lib/billing/rules";
 import { keepPlace } from "../ui3/model";
@@ -23,7 +25,7 @@ import { COMPANY_PRICE, RN_EMPLOYEES, RN_REVENUE } from "@/lib/tableFields";
 import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
 import { proOpensUsed } from "../display";
 import type { Me, View } from "@/lib/tableTypes";
-import { bestBuyer, buyerNoteMove, moveSent } from "@/lib/moves";
+import { bestBuyer } from "@/lib/moves";
 import { IconLock, IconX, useToast } from "../../ui/shared";
 import { openPlans } from "../Billing";
 import { CardList } from "../Cards";
@@ -200,6 +202,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
   const [stripOff, setStripOff] = useState<number>(-1);
   const [saveOpen, setSaveOpen] = useState(false);
   const [notes, setNotes] = useState<CoInfo[]>([]);
+  const noteRec = useRecord(notes[0]?.c.id);
   const [passes, setPasses] = useState<CoInfo[]>([]);
   const [heroBusy, setHeroBusy] = useState(false);
 
@@ -507,15 +510,8 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
   const sheets = (
     <>
     {saveOpen && <SaveViewSheet defaultName={listName} emailOn={view.email} existing={savedHere} onSave={saveList} onClose={() => setSaveOpen(false)} />}
-    {notes[0] &&
-      (() => {
-        const i = notes[0];
-        const b = bestBuyer(i.c, me.function)!;
-        const move = buyerNoteMove(i.c, b, live);
-        const next = () => setNotes((n) => n.slice(1));
-        const sent = () => void pipelineAct({ type: "pipeline.sent", companyId: i.c.id, from: "record", ...moveSent(move) });
-        return <NoteSheet key={i.c.id} m={move} row={{ id: i.c.id, kinds: [], lines: [] }} me={live} onClose={next} onUsed={sent} onSent={() => (sent(), next())} onClaude={next} sentLabel={notes.length > 1 ? `Mark as sent, next of ${notes.length}` : "Mark as sent"} />;
-      })()}
+    {/* The one way in and next step, the same as every page (lib/company/record.ts): one company at a time. */}
+    {notes[0] && <NextStepSheet key={notes[0].c.id} id={notes[0].c.id} rec={noteRec} onClose={() => setNotes((n) => n.slice(1))} />}
     {passes[0] && <PassSheet key={passes[0].c.id} company={passes[0].c.id} from="record" infos={infos} onClose={() => setPasses((p) => p.slice(1))} />}
     </>
   );

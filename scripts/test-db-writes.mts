@@ -13,6 +13,8 @@
  *  4. Two processes changing the same member at once: no edit lost, in either order of restarts.
  *  5. Postgres away while members work, and back: nobody waits, everything goes up; changed on both sides: Postgres's stands and
  *     the other copy is kept; a kill while it is away.
+ *  5b. Two live processes: an edit at one shows at the other within a second, a delete too, with the line to Postgres lost and
+ *     back, and more documents at once than one notice can name.
  *  6. A lost volume, a file that lost members' documents: Postgres's are not deleted.
  * Counts only. Without RN_TEST_DATABASE_URL it skips the rest after 1, except in CI (CI=true), where it fails.
  */
@@ -110,6 +112,21 @@ if (process.env.WRITES_CHILD) {
     },
     status: async () => W.writesStatus(),
     check: async () => (await mirrorModule())!.checkNow().then((r) => ({ match: r.match, off: r.mismatched.map((x) => x.collection) }), (e: Error) => ({ err: e.message })),
+    /** This process's own view of one member's follows, as soon as `n` is in it (or gone, `not`): ms waited, or null after `ms`. */
+    sees: async ({ m, n, not, ms = 5000 }) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < ms) {
+        const has = ((await t.loadState()) as Any).follows[m]?.includes(`n${n}`) ?? false;
+        if (has !== !!not) return Date.now();
+        await new Promise((x) => setTimeout(x, 5));
+      }
+      return null;
+    },
+    now: async () => Date.now(),
+    /** One change to every member's documents at once, with ids long enough to pass a notice's size. */
+    wide: async ({ n, many }) => mutate((s: any) => {
+      for (let i = 0; i < many; i++) s.follows[`mem_wide_${String(i).padStart(40, "0")}`] = [`n${n}`];
+    }),
     purge: async ({ m }) => {
       const seed = await t.loadSeed();
       return mutate((s) => {
@@ -492,6 +509,55 @@ try {
     check("an account deleted: nothing it wrote is left in any table", !purged?.err && traces.length === 0, { purged, traces });
     await c.end();
     await p.stop();
+  }
+
+  console.log("\n5b. Two live processes, current");
+  {
+    const db = await newDb();
+    const da = copy();
+    const a = start(da, db);
+    await a.ask("settle");
+    await a.ask("saved");
+    const b = start(copy(da), db);
+    await b.ask("settle");
+    await sleep(500);
+    const took: number[] = [];
+    for (let i = 0; i < 40; i++) {
+      const [w, o] = i % 2 ? [a, b] : [b, a];
+      const seen = o.ask("sees", { m: M[i % 6], n: 3000 + i });
+      await w.ask("one", { n: 3000 + i, m: M[i % 6] });
+      const done = await w.ask("now");
+      took.push(((await seen) ?? Infinity) - done);
+    }
+    took.sort((x, y) => x - y);
+    check("40 edits, each way: the other process has each within a second of its answer", took[39] < 1000, { median: took[20], worst: took[39] });
+    console.log(`     (ms after the answer: median ${took[20]}, worst ${took[39]})`);
+    const la = await a.ask("look");
+    const lb = await b.ask("look");
+    const srt = (x: Any) => JSON.stringify(Object.keys(x).sort().map((k) => [k, x[k]]));
+    check("both hold the same four documents for everyone", ["follows", "profiles", "pipeline", "inbox"].every((k) => srt(la[k]) === srt(lb[k])));
+    await a.ask("drop", { m: M[0] });
+    check("a delete at one is a delete at the other", (await b.ask("sees", { m: M[0], n: 3000, not: true, ms: 1500 })) !== null);
+    // Its line gone: what was said meanwhile is compared when it is back.
+    away(true);
+    away(false);
+    await a.ask("one", { n: 3100, m: M[7] });
+    check("the line lost and back: nothing said meanwhile is missed", (await b.ask("sees", { m: M[7], n: 3100, ms: 20_000 })) !== null);
+    await a.ask("settle");
+    await b.ask("settle");
+    await sleep(1500);
+    await a.ask("wide", { n: 3200, many: 400 });
+    check("400 documents in one change (more than a notice holds): all there", (await b.ask("sees", { m: `mem_wide_${"399".padStart(40, "0")}`, n: 3200, ms: 3000 })) !== null && Object.keys((await b.ask("look")).follows).filter((k) => k.startsWith("mem_wide")).length === 400);
+    const both = await Promise.all([a.ask("row", { from: 4000, count: 60, m: M[8] }), b.ask("row", { from: 5000, count: 60, m: M[8] })]);
+    await sleep(1000);
+    const [xa, xb] = [await a.ask("look"), await b.ask("look")];
+    check("both editing one member while hearing each other: all 120 there, the same at both", both.join() === "60,60" && xa.follows[M[8]].length === 121 && srt(xa.follows) === srt(xb.follows), { a: xa.follows[M[8]].length, b: xb.follows[M[8]].length });
+    const s1 = await a.ask("status");
+    await sleep(700);
+    const s2 = await a.ask("status");
+    check("and it goes quiet: nothing passed back and forth", s1.heard === s2.heard && s1.commits === s2.commits, { s1, s2 });
+    await a.stop();
+    await b.stop();
   }
 
   console.log("\n6. A file that lost them");

@@ -35,7 +35,8 @@ import { NoEmail } from "../NoEmail";
 import { TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import { cappedCount } from "@/lib/priceWords";
 import { PassButton } from "../PeerSheets";
-import { CO_ACT_WORDS, IN_PIPELINE } from "./coActs";
+import { CO_ACT_WORDS } from "./coActs";
+import { dealWord, pastTarget, useDeal } from "./dealState";
 
 /* ---------- the list, fetched once a visit and shared ---------- */
 
@@ -168,6 +169,7 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
   const sub = r.name ? (i ? coLine(i) : r.about) : parts.slice(1).join(" · ") || "Details open with the company";
   const fit: FitLike = i ? fit7(i, c.me) : { n: r.fit.n, of: r.fit.of, traits: [], band: r.fit.band };
   const open = () => c.openCompany(r.id);
+  const deal = useDeal(r.id);
   const hide = async (how: "notnow" | "nofit") => {
     setBusy(how);
     const x = await post<{ message: string; view: ActNowView }>({ op: "hide", id: r.id, r: how });
@@ -260,10 +262,10 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
         <FitRing fit={fit} />
         <div className="op-acts an-acts">
           {/* The one action set, in its one order (coActs.ts): Add to pipeline, Draft a note, Refer it; then More. */}
-          {r.inPipe || added ? (
+          {r.inPipe || added || deal ? (
             <span data-co-act="pipeline">
               <Chip kind="forest" sm icon="check">
-                {busy === "pipe" ? "Adding to your pipeline" : IN_PIPELINE}
+                {busy === "pipe" ? "Adding to your pipeline" : dealWord(deal)}
               </Chip>
             </span>
           ) : (
@@ -279,7 +281,7 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
           <RowMenu
             label={`More for ${title}`}
             items={[
-              { icon: "send", label: busy === "draft" ? "Drafting your note" : CO_ACT_WORDS.draft, sub: r.locked ? "Open the company first" : "In your voice, sent only by you", disabled: !!busy, onClick: () => void write() },
+              ...(pastTarget(deal) ? [] : [{ icon: "send" as const, label: busy === "draft" ? "Drafting your note" : CO_ACT_WORDS.draft, sub: r.locked ? "Open the company first" : "In your voice, sent only by you", disabled: !!busy, onClick: () => void write() }]),
               { icon: "team" as const, label: "Refer it to a fractional", sub: "Not your fit?", onClick: () => setRefer(true) },
               { icon: "building", label: "Open the company", onClick: open },
               { icon: "cal", label: "Not now", sub: "Back when something new happens there, or once its signals go stale", disabled: !!busy, onClick: () => void hide("notnow") },

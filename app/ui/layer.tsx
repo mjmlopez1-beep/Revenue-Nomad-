@@ -48,6 +48,128 @@ export function useFocusTrap(ref: React.RefObject<HTMLElement | null>, on: boole
   }, [ref, on]);
 }
 
+/* ---------- Back closes the overlay on top ---------- */
+
+/*
+ * Every modal overlay (a sheet, a drawer, a person's card, a deal, a role) puts one entry of its own on the browser's
+ * history: the same address, with `tpSheet` in its state. So the back gesture on a phone, or Back anywhere, closes the one
+ * on top and the page under it stays where it was, scroll and all (owner's experience audit, Dec 22, 2026). The app counts
+ * its own entries by `tpd` (TradingPost), which this entry copies, so to it nothing moved.
+ *
+ * Closed any other way, the overlay takes its entry back off, and the popstate that answers is swallowed here. Should the
+ * app have put an entry above it meanwhile (a button that closed it and opened a page), its entry is left behind, and the
+ * Back that lands on it goes one further by itself, so no Back ever does nothing.
+ */
+interface BackEntry {
+  id: string;
+  /** Its entry is on the history now. */
+  pushed: boolean;
+  /** The address its entry was put on. */
+  at: string;
+  /** Back took its entry: close it. */
+  back: () => void;
+}
+const backEntries: BackEntry[] = [];
+/** Entries whose overlay closed under a newer page: passed over on the way back. */
+const leftBehind = new Set<string>();
+let backSeq = 0;
+const backTag = `s${Math.random().toString(36).slice(2, 8)}`;
+/** The entry an overlay closed by its own button just took off: the popstate that answers is its own, not the app's. */
+let ownBack: { id: string; timer: ReturnType<typeof setTimeout> } | null = null;
+const stateSheet = (): unknown => {
+  try {
+    return (window.history.state as { tpSheet?: unknown } | null)?.tpSheet;
+  } catch {
+    return undefined;
+  }
+};
+const goBack = (id: string) => {
+  if (ownBack) clearTimeout(ownBack.timer);
+  ownBack = { id, timer: setTimeout(() => (ownBack = null), 1500) };
+  try {
+    window.history.back();
+  } catch {
+    ownBack = null;
+  }
+};
+if (typeof window !== "undefined") {
+  // Capture: before the app's own popstate listeners (TradingPost, the Add form's guard) on the same window.
+  window.addEventListener(
+    "popstate",
+    (e) => {
+      const at = stateSheet();
+      if (ownBack && at !== ownBack.id) {
+        clearTimeout(ownBack.timer);
+        ownBack = null;
+        e.stopImmediatePropagation();
+        return;
+      }
+      const i = backEntries.findIndex((x) => x.id === at);
+      const above = backEntries.slice(i + 1).filter((x) => x.pushed);
+      if (!above.length) {
+        // An overlay that closed as its button opened a page: the page under it is drawn by the app, and this entry is passed.
+        if (typeof at === "string" && leftBehind.has(at)) {
+          leftBehind.delete(at);
+          setTimeout(() => stateSheet() === at && goBack(at), 0);
+        }
+        return;
+      }
+      e.stopImmediatePropagation();
+      for (const x of above.reverse()) x.back();
+    },
+    true,
+  );
+}
+/** Tests: the overlays with an entry on the history, bottom first. */
+export const backEntryIds = () => backEntries.filter((x) => x.pushed).map((x) => x.id);
+
+/**
+ * An overlay opened: Back runs `onBack` instead of leaving the page. Returns what to run when it closes. `onBack` may answer
+ * what to undo should the overlay still be open a moment later (it asks first): its entry then goes back on.
+ */
+export function openBackEntry(onBack: () => void | (() => void)): () => void {
+  if (typeof window === "undefined") return () => {};
+  const entry: BackEntry = { id: `${backTag}.${++backSeq}`, pushed: false, at: "", back: () => {} };
+  let alive = true;
+  const push = () => {
+    try {
+      window.history.pushState({ ...((window.history.state as object | null) ?? {}), tpSheet: entry.id }, "", window.location.href);
+      entry.pushed = true;
+      entry.at = window.location.href;
+    } catch {}
+  };
+  entry.back = () => {
+    entry.pushed = false;
+    const stayed = onBack();
+    setTimeout(() => {
+      if (!alive) return;
+      stayed?.();
+      push();
+    }, 80);
+  };
+  backEntries.push(entry);
+  // After the app's own history work for the same change (an overlay that opens with a page), so this entry is on top.
+  const t = setTimeout(() => alive && push(), 0);
+  return () => {
+    alive = false;
+    clearTimeout(t);
+    const k = backEntries.indexOf(entry);
+    if (k >= 0) backEntries.splice(k, 1);
+    if (!entry.pushed) return;
+    // Closed by its own button: take its entry off, once the app has done its own history work for the same change.
+    setTimeout(() => {
+      if (stateSheet() === entry.id && window.location.href === entry.at) return goBack(entry.id);
+      leftBehind.add(entry.id);
+      // A page that carries the state along to its new address (Pods) carries this mark too: that entry is the page's, so Back never undoes it.
+      if (stateSheet() !== entry.id) return;
+      try {
+        const { tpSheet: _, ...own } = window.history.state as Record<string, unknown>;
+        window.history.replaceState(own, "", window.location.href);
+      } catch {}
+    }, 0);
+  };
+}
+
 /** Open overlays, newest last. Only the newest answers Escape and Tab. */
 const layers: number[] = [];
 let layerSeq = 0;
@@ -71,6 +193,8 @@ export interface LayerOpts {
   id?: string | number | null;
   /** false: a panel the page shows open from the start (a table's Tools) leaves focus where it is. Escape still closes it. */
   take?: boolean;
+  /** false: Back is not this overlay's (the app counts it in its own history, or it has an entry already). A modal one ("trap") takes Back by default. */
+  back?: boolean;
 }
 
 /**
@@ -152,8 +276,11 @@ export function useLayer(ref: React.RefObject<HTMLElement | null>, opts: LayerOp
       }
     };
     window.addEventListener("keydown", onKey, true);
+    // The one on top answers Back as it answers Escape.
+    const leave = (o.current.back ?? mode === "trap") ? openBackEntry(() => o.current.onEscape()) : null;
     return () => {
       cancelAnimationFrame(raf);
+      leave?.();
       window.removeEventListener("keydown", onKey, true);
       marked?.removeAttribute("data-layer");
       const at = layers.indexOf(id);

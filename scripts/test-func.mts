@@ -150,14 +150,16 @@ async function rules() {
   }
   check(`across all ${n} companies in view, no note context states what the record does not`, bad === 0, bad);
   check("the note sheet shows the note with no explanation blocks above it (owner, Dec 14)", typeof N.noteClaims === "function" && !/data-note-sources|What this note rests on|Shown to you only|Why now\./.test(src("app/post/MoveNote.tsx")));
-  check("one function decides the way in: someone you know, an intro, who decides, a seat holder, the role", W.wayInKind({ know: true, buyer: true, holder: true, role: true }) === "know" && W.wayInKind({ buyer: true, holder: true, role: true }) === "buyer" && W.wayInKind({ buyer: true, holder: true, warmHolder: true }) === "holder" && W.wayInKind({ holder: true, role: true }) === "holder" && W.wayInKind({ role: true }) === "role" && W.wayInKind({}) === "none");
+  check("one function decides the way in: someone you know, an intro, who decides, a seat holder, the role", W.wayInKind({ know: true, buyer: true, holder: true, role: true }) === "know" && W.wayInKind({ buyer: true, holder: true, role: true }) === "buyer" && W.wayInKind({ buyer: true, holder: true, thereNow: true }) === "holder" && W.wayInKind({ holder: true, role: true }) === "holder" && W.wayInKind({ role: true }) === "role" && W.wayInKind({}) === "none");
   const users = ["lib/moves.ts", "app/post/crystal/crystalModel.ts", "app/post/ui3/coIntel.ts", "app/post/ui3/Crystal.tsx"];
   check("Home, Crystal Ball (cards and table) and the company page all call it", users.every((f) => /wayInKind\(/.test(src(f))), users.filter((f) => !/wayInKind\(/.test(src(f))));
   const CM = await import("../app/post/crystal/crystalModel");
   const CI = await import("../app/post/ui3/coIntel");
-  const a = CM.moveOf({ kinds: ["seat"], band: "High" }, { paths: 0, knows: false, holder: "Rowan Hale", held: true, open: true, buyer: "Karen" } as never);
+  const a = CM.moveOf({ kinds: ["seat"], band: "High" }, { paths: 0, knows: false, holder: "Rowan Hale", held: true, holderNow: true, open: true, buyer: "Karen" } as never);
   const b = CM.moveOf({ kinds: ["seat"], band: "High" }, { paths: 0, knows: false, holder: null, held: true, open: true, buyer: "Karen" } as never);
-  check('a named seat holder (warm) leads on Crystal Ball and on the company page alike, before the decision maker (a cold note)', /Rowan/.test(a.move) && CI.companyWayKind({ between: 0, src: "direct" }, 1, true) === "holder", a);
+  check('a fractional there now, by name, leads on Crystal Ball and on the company page alike, before the decision maker', /Rowan/.test(a.move) && CI.companyWayKind({ between: 0, src: "direct" }, 1, true) === "holder", a);
+  const gone = CM.moveOf({ kinds: ["seat"], band: "High" }, { paths: 0, knows: false, holder: "Rowan Hale", held: true, open: true, buyer: "Karen" } as never);
+  check("a fractional who held a seat and left never comes before who decides", /Write to Karen/.test(gone.move), gone);
   check('with no named holder, both say to write to the decision maker (never "ask the seat holder" on one and "nobody yet" on the other)', /Write to Karen/.test(b.move) && CI.companyWayKind({ between: 0, src: "direct" }, 1) === "buyer", b);
   const HM = await import("../app/post/ui3/homeMovesModel");
   check("Home's button for a contact with no email says so", HM.findEmailWords("Karen", "none").label === "Find Karen's email" && HM.findEmailWords("Karen", "locked").label === "See Karen's email" && /data-find-email/.test(src("app/post/ui3/HomeMoves.tsx")), HM.findEmailWords("Karen", "none"));
@@ -179,7 +181,8 @@ async function rules() {
     const w = (await P.wayIn(JO.token, r.id)) as { routes?: { type: string; between: number; level?: "warm" | "known" | "cold"; links: { words: string; none?: boolean; level?: "warm" | "known" | "cold" }[]; nodes: { label: string; initials: string }[] }[] };
     const routes = w.routes ?? [];
     routesN += routes.length;
-    const lv = routes.map((x) => R.routeLevel(x));
+    // A fellow fractional who held a seat and left is last, whatever its level (the one order, lib/company/record.ts).
+    const lv = routes.filter((x) => !/^Held /.test((x.nodes[1] as { sub?: string })?.sub ?? "")).map((x) => R.routeLevel(x));
     if (lv.some((l, k) => k > 0 && R.compareLevels(lv[k - 1], l) > 0)) mislabeled.push(`order:${r.id}`);
     for (const x of routes) {
       const label = R.routeLabel({ between: x.between, level: R.routeLevel(x) });
@@ -383,8 +386,9 @@ async function pages() {
       main: (document.querySelector("main") as HTMLElement | null)?.innerText ?? "",
     }));
     // Since the first three's floor (lib/firstThree.ts, Dec 21, 2026): with no company strong on 2 of 5 incl. fit or need,
-    // Home says so honestly instead of a best move, which is never a note to nobody either.
-    check("Home's best move never offers a note to nobody: a reachable contact, or the honest next step with why", (b.early && !b.review && !b.find.length && !/Review your note|Draft a note(?! to the decision maker)/.test(b.main)) || b.review > 0 || (b.find.length > 0 && /email/i.test(b.find[0]) && !!b.why) || (!!b.skip && !/Review your note|Draft a note/.test(b.first ?? "")) || (/Nothing new at your \d+ compan(y|ies) to talk to today\.|No company fits your ideal client/.test(b.first ?? "") && !/Review your note|Draft a note/.test(b.first ?? "")), b);
+    // Home says so honestly instead of a best move, which is never a note to nobody either. With no move at all there is no
+    // best-move card (owner, Dec 21, 2026: nothing to show, no section).
+    check("Home's best move never offers a note to nobody: a reachable contact, or the honest next step with why", (b.early && !b.review && !b.find.length && !/Review your note|Draft a note(?! to the decision maker)/.test(b.main)) || b.review > 0 || (b.find.length > 0 && /email/i.test(b.find[0]) && !!b.why) || (!!b.skip && !/Review your note|Draft a note/.test(b.first ?? "")) || (/Nothing new at your \d+ compan(y|ies) to talk to today\.|No company fits your ideal client/.test(b.first ?? "") && !/Review your note|Draft a note/.test(b.first ?? "")) || (b.first === null && !b.review && !b.find.length), b);
     // Opportunity evidence (lib/opportunity.ts): the one company here has a fractional still holding the Sales seat, so
     // Merlin says skip, with the reason and Watch instead, and Home drafts no note to it.
     check("a company whose seat is still held is skip advice on Home, never the best move", !b.skip || (/still held\. Skip for now\./.test(b.skip) && /Watch instead/.test(b.skip)), b.skip);

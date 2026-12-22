@@ -193,6 +193,12 @@ serve onboard npx tsx scripts/test-onboard.mts
 run onboard-audit npx tsx scripts/test-onboard-audit.mts
 # One onboarding (scripts/test-onboard-unified.mts, owner Dec 21, 2026, mockups A0 to D2 and S1 to S3): one path of 11 on one counter through every route without restarting, one lime on Home at every step, one network ask, the four numbers nesting, Connect Slack as step 4 (Get them by email through the table; Slack's OAuth with set-up's welcome is in notify), and the old set-up screens, Finish setting up and the First win card gone. In process, made-up data.
 run onboard-unified npx tsx scripts/test-onboard-unified.mts
+# Your market's numbers carry through (scripts/test-market-numbers.mts, owner retest Dec 21, 2026): each number is the count of the list its Show all opens (every row and reason, the set in the address), Match most of your ideal client is Companies' own count, one list of today's moves on Home, Needs you today and Crystal Ball, late counts equal the cards that say late, no zeros while loading, compact counts round to the nearest, one order for N of M, no read adds to the pipeline, and nothing to show is no section on Home (source checks, then Chromium on a build at 390, 1440, 1920 and 2300: no empty card, the rows close up). Made-up data.
+run market-numbers env MKT_PORT="$PORT" npx tsx scripts/test-market-numbers.mts
+# One company, one record (scripts/test-company-record.mts): the status, the way in, the next step and why now, each worked out once (lib/company/record.ts). A past holder never leads someone who decides or can introduce the member. Pure.
+run company-record npx tsx scripts/test-company-record.mts
+# The pages connect (scripts/test-connected.mts, owner's experience audit Dec 22, 2026): one made-up company walked through every stage, and every page says the same: one status, one way in, one next step, copying marks nothing sent, an intro ask is its own state with a nudge day, an answer, a reply and a meeting are bell lines on the member's own screen only, a win leaves targets and warm paths, counts are their lists, every late deal gets a draft, Back closes the last thing opened, a failed pipeline read is said (in process, then Chromium on a build at 390 and 1280).
+run connected env CONNECTED_PORT="$PORT" npx tsx scripts/test-connected.mts
 # Ask Claude or ChatGPT (scripts/test-icp-paste.mts, lib/icpPaste.ts, mockups C1 to C3): the pasted answer read onto Merlin's own picker values, hard (markdown, tables, ranges, other languages, junk, huge and hostile pastes), then the page: one copy button, plain links, one paste field, badges, nothing saved until Looks right. In process.
 run icp-paste npx tsx scripts/test-icp-paste.mts
 # The company field and set-up's companies (scripts/test-company-field.mts): suggestions as you type from a bundled directory, any website shape, and a company new to Merlin added with its website, never refused. In process.
@@ -445,6 +451,9 @@ run warm npx tsx scripts/test-warm.mts
 run warmopen npx tsx scripts/test-warmopen.mts
 # The outside audit's warm path and slow start (scripts/test-warmfix.mts): the route in words (who, how you know them, who decides, one action) before the drawing and while it is slow or failed, Home's ready claim from the same row, reads that never hang, the Crystal Ball passes worked out once a load, and the startup times under the measured level (scripts/bench-startup.mts, a made-up seed of real size). In process.
 run warmfix npx tsx scripts/test-warmfix.mts
+# The whole-table passes kept across a restart (scripts/test-kept-passes.mts, lib/radar/passFile.ts): used only for the very same records,
+# seed, switches and code, with the same answer as worked out; a damaged file or another key's is no file; a deleted connections file takes it along.
+run kept-passes npx tsx scripts/test-kept-passes.mts
 # Numbers and names that agree across screens (branch consist): a person shown with one company, never another company's title beside the one they decide at (lib/paths find, words, ways, intro). Pure, a made-up world.
 run consist npx tsx scripts/test-consist.mts
 # Suggested additions from your connections (lib/paths/suggest.ts, RN_SUGGEST, off by default): only ticked rows added, name, title and relationship only, Google never feeds it, California and non-US never suggested, credits and the cap, Remove my name. In process.
@@ -564,6 +573,8 @@ run crystalcarry npx tsx scripts/test-crystal-carry.mts
 run crystalcarryprod npx tsx scripts/test-crystal-carry-prod.mts
 # No whole-table pass worked out at once on a served state (scripts/test-cold-passes.mts, RN_STRICT_PASSES=1): every Crystal Ball reader warms first; a minute's passes survive the next minute's; one pass however many callers. In process, made-up world.
 run coldpasses npx tsx scripts/test-cold-passes.mts
+# Crystal Ball's shared passes from before while the newest state's are worked out (scripts/test-stale-passes.mts): under commits nobody waits on a pass; once commits stop every reader equals a fresh answer; a closure, a firm in review, a name taken down, an opt-out, a privacy setting, a company removed or merged never served from before; a member's own acts from the current state on the next read. In process, made-up world.
+run stalepasses npx tsx scripts/test-stale-passes.mts
 # No stretch of the thread over 200 ms in Crystal Ball's passes in steps on a world shaped like production's table (scripts/test-stretch.mts, scripts/bench-stretch.mts), under the Dockerfile's heap cap; the slow log names a long stretch by pass and step and counts the collector. In process, made-up world.
 run stretch npx tsx scripts/test-stretch.mts
 # One table build per member at a time, latest wins (scripts/test-latest-wins.mts, lib/viewQueue.ts shared): ten asks on one state build once, asks across five writes during a build build twice (never side by side), each caller gets its state or newer, other keys run side by side, a failure blocks nothing. In process.
@@ -828,6 +839,11 @@ run db-mirror env MIRROR_PORT="$PORT" npx tsx scripts/test-db-mirror.mts
 # as a fractional firm (a member's Add, the worker's About save) leaving in that commit, credits earned kept, and the next start
 # matching with nothing removed on load; Postgres ahead of the file named in the start-up resync by collection and count.
 run db-restart env RESTART_PORT="$PORT" npx tsx scripts/test-db-restart.mts
+# The read models (scripts/test-read-models.mts, lib/views/README.md): members' Crystal Ball answers worked out by the worker and kept in
+# Postgres. Over 90 rounds of random changes a fresh answer is the live one byte for byte; a plan ending, an account closed, a company
+# taken out or renamed and a file deleted take effect on the very next answer, and Free never gets a locked company's name; a member's
+# own change shows at once; a restart, a restored backup, builds out of order, two workers, Postgres and the worker away; shadow; HTTP.
+run read-models env VIEWS_PORT="$PORT" npx tsx scripts/test-read-models.mts
 # Nothing goes out twice (scripts/test-send-once.mts, lib/send, lib/table.ts sendDigests): the process killed while Gmail or the mailer has the
 # request, then a new one on the same folder: a member's note becomes "Did your note to Dana go out?", the weekly email goes to the rest only.
 run send-once npx tsx scripts/test-send-once.mts
@@ -852,6 +868,12 @@ run db-limits npx tsx scripts/test-db-limits.mts
 # Each member's documents written to Postgres first (scripts/test-db-writes.mts, lib/db/writes.ts, RN_DB_WRITES, off by default): on and off again
 # loses nothing, a kill at each point keeps every change whole, two processes on one member lose no edit.
 run db-writes npx tsx scripts/test-db-writes.mts
+# The credit ledger as lines only ever added (scripts/test-ledger.mts, lib/ledger.ts, RN_LEDGER_APPEND, off by default): the same lines and balances
+# as changing them in place, step by step; and shadow balances (lib/db/balances.ts). Then the suites that undo, merge and take back, with it on.
+run ledger npx tsx scripts/test-ledger.mts
+run ledger-undo env RN_LEDGER_APPEND=1 npx tsx scripts/test-qafixb.mts
+run ledger-merge env RN_LEDGER_APPEND=1 npx tsx scripts/test-qafix.mts
+run ledger-model env RN_LEDGER_APPEND=1 npx tsx scripts/test-model.mts
 # Commit versions and the change feed (scripts/test-db-feed.mts, lib/db/version.ts, lib/db/feed.ts): versions larger across
 # killed processes, a clock set back and a lost volume; a reader that follows the feed alone ends with the state exactly over
 # 400 random commits; restarts, outages, another writer, a full resync cut off half way, NOTIFY and pruning; and with the

@@ -28,6 +28,7 @@
  * logs what it would do; RN_MERGE_DUPES=1 applies it (mergeDupesOn). Applied, it changes nothing
  * the second time.
  */
+import { amendLine, ledgerOf } from "./ledger";
 import { companyKey } from "./scan/clean";
 import { siteKey } from "./tableFields";
 
@@ -233,17 +234,17 @@ function mergeOne(s: MergeState, seed: MergeSeed, from: string, to: string, now:
   const kept: Record<string, unknown> = {};
 
   // Credits: a member who paid for the same fact on both gets the copy's back, once; the copy's purchases count as the survivor's.
-  const open = (l: Ledger) => l.reason === "unlock" && l.delta < 0 && !s.ledger.some((x) => x.reason === "refund" && x.why !== "duplicate" && x.memberId === l.memberId && x.ref === l.ref && x.at >= l.at);
-  const paidTo = new Set(s.ledger.filter((l) => l.ref.startsWith(T) && open(l)).map((l) => `${l.memberId}|${l.ref}`));
+  const open = (l: Ledger) => l.reason === "unlock" && l.delta < 0 && !ledgerOf(s).some((x) => x.reason === "refund" && x.why !== "duplicate" && x.memberId === l.memberId && x.ref === l.ref && x.at >= l.at);
+  const paidTo = new Set(ledgerOf(s).filter((l) => l.ref.startsWith(T) && open(l)).map((l) => `${l.memberId}|${l.ref}`));
   const back = new Map<string, { delta: number; ref: string }>();
-  for (const l of s.ledger) {
+  for (const l of [...ledgerOf(s)]) {
     if (!l.ref.startsWith(F)) continue;
     const ref = T + l.ref.slice(F.length);
     if (open(l) && paidTo.has(`${l.memberId}|${ref}`)) {
       const k = `${l.memberId}|${ref}`;
       back.set(k, { delta: (back.get(k)?.delta ?? 0) - l.delta, ref });
     }
-    l.ref = ref;
+    amendLine(s, l, { ref }, now);
   }
   for (const [k, b] of back) s.ledger.push({ memberId: k.split("|")[0], delta: b.delta, reason: "refund", ref: b.ref, at: now, why: "duplicate" });
   n.refunds += back.size;

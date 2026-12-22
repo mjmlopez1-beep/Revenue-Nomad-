@@ -39,6 +39,8 @@ export interface TRow {
   saved: boolean;
   hidden: boolean;
   inPipe: boolean;
+  /** Its deal is open (Target to Proposal): what "Your pipeline" lists, as Pipeline's board counts it. */
+  open: boolean;
 }
 
 /** What the rows read besides the table: ways in, Warm paths, the pipeline, and the member's Saved and Hidden. */
@@ -47,6 +49,8 @@ export interface TargetsInput {
   warm: readonly WarmRow[] | null;
   lockedAt: readonly string[] | null;
   inPipe: ReadonlySet<string>;
+  /** Of those, the ones whose deal is open. Left out: every one of them. */
+  open?: ReadonlySet<string>;
 }
 
 type MeLike = Me;
@@ -77,6 +81,7 @@ export function targetRows(base: ReturnType<typeof baseRows>, me: MeLike, x: Tar
     saved: saved.has(b.i.c.id),
     hidden: hidden.has(b.i.c.id),
     inPipe: x.inPipe.has(b.i.c.id),
+    open: (x.open ?? x.inPipe).has(b.i.c.id),
   }));
 }
 
@@ -109,13 +114,14 @@ export type TargetLists = ReturnType<typeof targetLists>;
  * first, then the filters, so no filter can put a row under a tab it does not belong to.
  *   opps      not the member's own, and hiring for their expertise or a good fit with a way in
  *   all       not hidden from the lists
- *   saved     in the pipeline (or saved before Saved was folded into it)
+ *   saved     an open deal in the pipeline, or saved before Saved was folded into it. A won client left the targets: it is
+ *             the member's own now, never in this list (owner's experience audit, Dec 22, 2026)
  *   watching  the member follows it
  */
 export const TAB_HAS: Record<TabK, (r: TRow) => boolean> = {
   opps: (r) => !r.hidden && !r.fit.client && !r.own && (r.hire || (isGoodFit(r.fit) && (!!r.ways?.n || isWarm(r.warm) || r.lockedWay))),
   all: (r) => !r.hidden,
-  saved: (r) => r.inPipe || r.saved,
+  saved: (r) => r.open || (r.saved && !r.own),
   watching: (r) => !!r.i.c.following,
 };
 
@@ -304,10 +310,11 @@ export function targetsCounts(l: TargetLists, base: TRow[], n: number, infos: re
     tabs: { opps: l.opps.length, all: l.all.length, saved: l.saved.length, watching: l.watching.length },
     qf,
     ideal: l.all.filter((r) => isGoodFit(r.fit) && !r.own).length,
-    fit: icpFitCount(infos as CoInfo[], me.icp),
+    // Of the ones the tile counts: a company of the member's own, or one they hid, is in neither, so "fit every part" is never above "match most".
+    fit: icpFitCount(l.all.filter((r) => isGoodFit(r.fit) && !r.own).map((r) => r.i), me.icp),
     hiring: hiringOf(infos, me).companies,
     hiddenN: l.hiddenN,
     n,
-    savedOnly: l.saved.filter((r) => !r.inPipe).length,
+    savedOnly: l.saved.filter((r) => !r.open).length,
   };
 }

@@ -16,6 +16,9 @@
  * and the documents it changed with what they were), and once Postgres answers those go up by the same check. A document
  * changed on both sides meanwhile keeps Postgres's, and the other copy goes to replaced_rows; it is counted and said.
  *
+ * Kept current: each change names its documents on a channel as it commits (NOTIFY merlin_docs), and every other process reads
+ * those again and serves them, within a moment. A process that lost the line, or heard "many", compares every version instead.
+ *
  * Which side is right at a start: `doc_truth` in Postgres and `writes` in the file. On and never switched off since: Postgres
  * (plus the journal of the run the file came from). Otherwise the file, and Postgres is made to match it, unless the file
  * lost what Postgres holds (the guard's limits): then this stays off for the run and says so.
@@ -129,11 +132,14 @@ interface Shared {
   tryAt: number;
   failing: number;
   savedSeq: number;
-  counts: { commits: number; documents: number; conflicts: number; loose: number; asides: number; replayed: number };
+  /** Documents another process changed, still to be read here; "*": compare them all. */
+  behind: Set<string>;
+  listening: boolean;
+  counts: { commits: number; documents: number; conflicts: number; loose: number; asides: number; replayed: number; heard: number };
   saidAt: number;
 }
 const g = globalThis as { __merlinWrites?: Shared };
-const st: Shared = (g.__merlinWrites ??= { mode: "off", run: "", revs: new Map(), base: null, before: null, tryAt: 0, failing: 0, savedSeq: 0, counts: { commits: 0, documents: 0, conflicts: 0, loose: 0, asides: 0, replayed: 0 }, saidAt: 0 });
+const st: Shared = (g.__merlinWrites ??= { mode: "off", run: "", revs: new Map(), base: null, before: null, tryAt: 0, failing: 0, savedSeq: 0, behind: new Set(), listening: false, counts: { commits: 0, documents: 0, conflicts: 0, loose: 0, asides: 0, replayed: 0, heard: 0 }, saidAt: 0 });
 export const writesStatus = () => (writesOn() ? { owned: ownedKeys(), mode: st.mode, ...st.counts } : null);
 
 const hashOf = (v: unknown) => (v === undefined ? "" : sha(JSON.stringify(v)));
@@ -279,6 +285,11 @@ async function bootNow(raw: WState): Promise<WState> {
     s = { ...s, [key]: docs };
   }
   st.base = base;
+  // Changed since the file was counted (lib/views/version.ts): a stored answer for its version must not pass for this one.
+  if (s !== raw && "rev" in s) {
+    s = { ...s };
+    delete (s as Obj).rev;
+  }
   return s;
 }
 const truths = async (c: { query: PoolClient["query"] }) => new Map((await c.query<{ name: string; state: string }>("SELECT name, state FROM doc_truth")).rows.map((r) => [r.name, r.state]));
@@ -289,9 +300,10 @@ const truths = async (c: { query: PoolClient["query"] }) => new Map((await c.que
  * Settle the documents between the state and Postgres when that is due (a start, or Postgres back after an outage). Returns the
  * state to serve and put on the disk, after which `settled` must be called; null when there is nothing to do.
  */
-export async function ready(s: WState): Promise<{ state: WState; touched: Set<string> } | null> {
-  if (st.mode === "up" || st.mode === "refused" || Date.now() < st.tryAt) return null;
+export async function ready(s: WState): Promise<{ state: WState; touched: Set<string>; heard?: true } | null> {
+  if (st.mode === "refused" || Date.now() < st.tryAt) return null;
   try {
+    if (st.mode === "up") return st.behind.size ? await refresh(s) : null;
     return await settle(s);
   } catch (e) {
     if (e instanceof Stop) {
@@ -360,6 +372,7 @@ async function settle(s: WState): Promise<{ state: WState; touched: Set<string> 
       await put(c, key, up, drop);
       const [, table, coll] = placeOf(key);
       await c.query(`UPDATE ${table} t SET rev = nextval('doc_rev') WHERE t.rev IS NULL${where(coll)}`);
+      if (up.length || drop.length) await c.query("SELECT pg_notify($1, $2)", [CHANNEL, notice([...up.map((x) => x.id), ...drop].map((id) => `${key}|${id}`))]);
       for (const r of (await c.query<{ id: string; rev: string }>(`SELECT t.id, t.rev::text FROM ${table} t WHERE true${where(coll)}`)).rows) revs.set(`${key}|${r.id}`, r.rev);
     }
   });
@@ -379,6 +392,78 @@ async function settle(s: WState): Promise<{ state: WState; touched: Set<string> 
   }
   return { state: out, touched };
 }
+/** What other processes changed, read and put in the state. Null when it is all here. */
+async function refresh(s: WState): Promise<{ state: WState; touched: Set<string>; heard: true } | null> {
+  const want = new Set(st.behind);
+  st.behind.clear();
+  try {
+    const p = await pool();
+    const out: WState = { ...s };
+    const touched = new Set<string>();
+    const set = (key: string, id: string, v: unknown) => {
+      if (!touched.has(key)) out[key] = { ...inOrder(out[key] as Obj) };
+      touched.add(key);
+      if (v === undefined) delete (out[key] as Obj)[id];
+      else Object.defineProperty(out[key], id, { value: v, writable: true, enumerable: true, configurable: true });
+      st.counts.heard++;
+    };
+    const found: { key: string; ids: string[]; rows: Row[] }[] = [];
+    for (const key of ownedKeys()) {
+      const [, table, coll] = placeOf(key);
+      let ids = [...want].filter((k) => k.startsWith(`${key}|`)).map((k) => k.slice(key.length + 1));
+      if (want.has("*")) {
+        const now = new Map((await p.query<{ id: string; rev: string }>(`SELECT t.id, t.rev::text FROM ${table} t WHERE true${where(coll)}`)).rows.map((r) => [r.id, r.rev]));
+        ids = [...new Set([...now.keys(), ...Object.keys(inOrder(s[key] as Obj)), ...ids])].filter((id) => now.get(id) !== st.revs.get(`${key}|${id}`));
+      }
+      for (let i = 0; i < ids.length; i += 500) found.push({ key, ids: ids.slice(i, i + 500), rows: await rowsOf(p, key, ids.slice(i, i + 500)) });
+    }
+    // All read: from here nothing can fail half way, so versions and documents move together.
+    for (const { key, ids, rows } of found) {
+      const by = new Map(rows.map((r) => [r.id, r]));
+      const mem = inOrder(s[key] as Obj);
+      for (const id of ids) {
+        const r = by.get(id);
+        const k = `${key}|${id}`;
+        if (!r) {
+          st.revs.delete(k);
+          if (mem[id] !== undefined) set(key, id, undefined);
+          continue;
+        }
+        if (r.rev === (st.revs.get(k) ?? null)) continue;
+        if (r.rev) st.revs.set(k, r.rev);
+        if (hashOf(mem[id]) !== r.hash) set(key, id, JSON.parse(r.text));
+      }
+    }
+    return touched.size ? { state: out, touched, heard: true } : null;
+  } catch (e) {
+    for (const k of want) st.behind.add(k);
+    throw e;
+  }
+}
+const CHANNEL = "merlin_docs";
+/** Postgres refuses a longer notice than 8,000 bytes: "*" then, and the others compare. */
+const NOTICE_BYTES = 7_000;
+const notice = (ids: string[]) => ((t) => (Buffer.byteLength(t) > NOTICE_BYTES ? JSON.stringify({ r: st.run, k: ["*"] }) : t))(JSON.stringify({ r: st.run, k: ids }));
+const LOOK_MS = 30_000;
+function hear(): void {
+  if (st.listening) return;
+  st.listening = true;
+  const all = () => {
+    st.behind.add("*");
+    kick();
+  };
+  void import("./feed").then((f) => f.listen<{ r: string; k: string[] }>(CHANNEL, (n) => {
+    if (st.mode !== "up") return;
+    // Just connected (again): what was said meanwhile was not heard.
+    if (!n) return all();
+    if (n.r === st.run) return;
+    for (const k of n.k) st.behind.add(k);
+    kick();
+  })).catch(() => (st.listening = false));
+  // A line that looks open and carries nothing: compared now and then all the same.
+  setInterval(() => st.mode === "up" && all(), LOOK_MS).unref?.();
+}
+
 /** The state `ready` gave is on the disk: from here Postgres is right, and the run before is done with. */
 export async function settled(): Promise<void> {
   try {
@@ -387,6 +472,9 @@ export async function settled(): Promise<void> {
       await c.query("DELETE FROM journal WHERE run = $1 OR at < now() - interval '7 days'", [st.before]);
     });
     Object.assign(st, { mode: "up", before: null, base: null, failing: 0, savedSeq: 0 });
+    // Everything between the settling and now is compared once the line is open.
+    st.behind.add("*");
+    hear();
     console.log(`db writes: on; ${ownedKeys().join(", ")} are written to Postgres first`);
   } catch (e) {
     wentDown(e);
@@ -439,6 +527,7 @@ export async function commit(prev: WState, ran: WState, next: WState, touched: R
       if (got.size !== changed.filter((x) => x.v !== undefined || x.rev).length) throw new Stop("conflict");
       const keys = touched ? new Set([...touched, ...ownedKeys()]) : null;
       await c.query("INSERT INTO journal (run, seq, patch) VALUES ($1, $2, $3)", [st.run, seq, JSON.stringify(patchOf(prev, next, keys))]);
+      if (changed.length) await c.query("SELECT pg_notify($1, $2)", [CHANNEL, notice(changed.map((x) => `${x.key}|${x.id}`))]);
       if (st.savedSeq) await c.query("DELETE FROM journal WHERE run = $1 AND seq <= $2", [st.run, st.savedSeq]);
     });
   } catch (e) {
@@ -507,7 +596,7 @@ export function atExit(from: WState, to: WState): void {
 /** A change with RN_DB_WRITES off, on a file that was written with it on: the file is right from now on. */
 export const markOff = (s: WState): WState => (s.writes && !s.writes.off ? { ...s, writes: { off: true } } : s);
 
-/** The match check's part: every owned document in memory as Postgres has it. With a second process writing, its newer ones differ too until this one reads them. */
+/** The match check's part: every owned document in memory as Postgres has it. A second process's newer ones differ for the moment until this one has read them (refresh). */
 export async function verify(now: () => WState): Promise<{ key: string; memory: number; db: number; differ: number }[]> {
   if (st.mode !== "up") return [];
   const p = await pool();
@@ -531,5 +620,5 @@ export async function verify(now: () => WState): Promise<{ key: string; memory: 
 }
 /** Tests: as a new process would be. */
 export function forgetWrites(): void {
-  Object.assign(st, { mode: "off", run: "", revs: new Map(), base: null, before: null, tryAt: 0, failing: 0, savedSeq: 0, saidAt: 0, counts: { commits: 0, documents: 0, conflicts: 0, loose: 0, asides: 0, replayed: 0 } });
+  Object.assign(st, { mode: "off", run: "", revs: new Map(), base: null, before: null, tryAt: 0, failing: 0, savedSeq: 0, saidAt: 0, behind: new Set(), counts: { commits: 0, documents: 0, conflicts: 0, loose: 0, asides: 0, replayed: 0, heard: 0 } });
 }

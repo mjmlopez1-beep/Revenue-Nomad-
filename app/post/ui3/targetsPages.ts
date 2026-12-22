@@ -212,7 +212,7 @@ export function useTargetsPages(ask: TargetsAsk, o: { me: Me; byId: ReadonlyMap<
       const i = o.byId.get(w.id) ?? (rec ? deriveAll([rec])[0] : null);
       if (!i) continue;
       const role = openRole(i, o.me.function ?? null);
-      out.push({ i, fit: fit7(i, o.me), role, own: w.own, hire: !w.own && !!role && (role.mine || !myFn), ways: w.ways, warm: w.warm, lockedWay: w.lockedWay && !!i.c.hidden, saved: saved.has(w.id), hidden: hidden.has(w.id), inPipe: w.inPipe || o.inPipe.has(w.id) });
+      out.push({ i, fit: fit7(i, o.me), role, own: w.own, hire: !w.own && !!role && (role.mine || !myFn), ways: w.ways, warm: w.warm, lockedWay: w.lockedWay && !!i.c.hidden, saved: saved.has(w.id), hidden: hidden.has(w.id), inPipe: w.inPipe || o.inPipe.has(w.id), open: w.open });
     }
     return out;
   }, [s, o.byId, o.me, o.inPipe, hidden, saved, myFn]);

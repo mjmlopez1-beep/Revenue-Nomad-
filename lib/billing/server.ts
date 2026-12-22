@@ -6,6 +6,7 @@
  * Works only while billing is live (lib/plan.ts billingLive: RN_BILLING=1 and Stripe set up).
  * Stripe ids stay on the server; the browser only ever gets a Checkout or Portal address.
  */
+import { ledgerOf } from "../ledger";
 import { ActionError, loadSeed, loadState, memberByToken, tableInternals as T, type State } from "../table";
 import { billingLive, liveSubStatus, planOf, upgradeUrl } from "../plan";
 import { onAiPackPaid } from "./aiPack";
@@ -330,7 +331,7 @@ export async function handleWebhook(raw: string, signature: string | null, origi
     const at = new Date(nowMs).toISOString();
     // Only what was claimed is given, by a process that still holds the claim: else nothing of this event, and Stripe sends it again.
     if (money && (!money.held() || o.grants.some((gr) => !money.mine(gr.reason, gr.ref) && !money.given(gr.reason, gr.ref)))) throw new NotClaimed();
-    for (const gr of o.grants) if (!money?.given(gr.reason, gr.ref) && !peek(s.ledger).some((l) => l.reason === gr.reason && l.ref === gr.ref)) s.ledger.push({ ...gr, at });
+    for (const gr of o.grants) if (!money?.given(gr.reason, gr.ref) && !ledgerOf(s).some((l) => l.reason === gr.reason && l.ref === gr.ref)) s.ledger.push({ ...gr, at });
     // A proposal pack paid for: the hook records it and grants the member its 10 proposals (lib/proposals/aiUsage.ts), once per payment ref.
     if (o.aiPack) onAiPackPaid(s.billing, o.aiPack.memberId, o.aiPack.ref, nowMs, s);
     let mail: { to: string; first: string; link: string; interval: "month" | "year"; tier: Tier; from: string; till: string } | null = null;
@@ -381,7 +382,7 @@ class NotClaimed extends Error {}
 /** What the state holds of Stripe's events and of credit lines with a ref (lib/db/claims.ts asks it when Postgres says done). */
 export async function moneyInState(): Promise<{ events: ReadonlySet<string>; refs: ReadonlySet<string> }> {
   const s = await loadState();
-  return { events: new Set(s.billing?.events ?? []), refs: new Set(s.ledger.filter((l) => l.reason === "plan" || l.reason === "topup").map((l) => `${l.reason}:${l.ref}`)) };
+  return { events: new Set(s.billing?.events ?? []), refs: new Set(ledgerOf(s).filter((l) => l.reason === "plan" || l.reason === "topup").map((l) => `${l.reason}:${l.ref}`)) };
 }
 /** Claim an event and the credits it will give: worked out on a copy, by the same rules that then run in the write. Null with the claims off. */
 async function claimEvent(ev: StripeEvent, nowMs: number): Promise<Money | null> {
@@ -398,7 +399,7 @@ export async function claimPlanCredits(memberIds: string[] | "all", nowMs = Date
   if (!claimsOn("money")) return { give: () => true, done: async () => {}, undo: async () => {} };
   const s = await loadState();
   const due: CreditKey[] = [];
-  const have = new Set(s.ledger.filter((l) => l.reason === "plan").map((l) => l.ref));
+  const have = new Set(ledgerOf(s).filter((l) => l.reason === "plan").map((l) => l.ref));
   for (const [id, rec] of Object.entries(s.billing?.members ?? {})) {
     if (memberIds !== "all" && !memberIds.includes(id)) continue;
     const ref = dueGrantRef(rec, nowMs);

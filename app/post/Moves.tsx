@@ -33,7 +33,7 @@ import { SecondaryCtx, useUi } from "./ui";
 import { LeadAction } from "./Today";
 import { useCrystalClick } from "./CrystalOpen";
 import { CRYSTAL_USED_UNLOCK, roleTermsLine, TOMORROW_LINE } from "./todayModel";
-import { loadPipeline } from "./pipelineStore";
+import { asAsk, loadPipeline } from "./pipelineStore";
 import "./moves.css";
 import { Chip, WarmthChip } from "../ui/system";
 import { ConnectInvite } from "./ConnectInvite";
@@ -148,12 +148,10 @@ export function MovesSection({
     if (note && !drafting) setNote(null);
   }, [note, drafting]);
 
-  // The note was used (Open in Gmail, Copy): when its sheet closes, the move is sent (Your pipeline, lib/pipeline.ts).
-  const used = useRef(false);
-  const log = async (id: string, op: "done" | "snooze" | "undo" | "sent", quiet = false, m?: Move) => {
+  const log = async (id: string, op: "done" | "snooze" | "undo" | "sent", quiet = false, m?: Move, help?: boolean) => {
     if (busy) return;
     setBusy(id);
-    const r = await ui.act(op === "sent" ? { type: "move", id, op, ...(m ? sentOf(m) : {}) } : { type: "move", id, op }, { quiet: true });
+    const r = await ui.act(op === "sent" ? { type: "move", id, op, ...(m ? sentOf(m) : {}), ...asAsk(help) } : { type: "move", id, op }, { quiet: true });
     setBusy(null);
     if (!r.ok) return;
     if (r.moves) onWire(r.moves);
@@ -204,7 +202,7 @@ export function MovesSection({
                 me={me}
                 busy={busy === m.id}
                 onOpen={() => openCompany(m.id)}
-                onDraft={() => ((used.current = false), setNote(m.id))}
+                onDraft={() => setNote(m.id)}
                 onDone={() => void log(m.id, "done")}
                 onSnooze={() => void log(m.id, "snooze")}
               />
@@ -265,10 +263,7 @@ export function MovesSection({
           me={me}
           onClose={() => {
             setNote(null);
-            if (used.current) void log(drafting.m.id, "sent", false, drafting.m);
-            used.current = false;
           }}
-          onUsed={() => (used.current = true)}
           sendAs={{
             // Sent from Gmail: the server marks the move sent (the pipeline at Sent, as Mark as sent does); here it leaves today's list.
             effect: { type: "move", id: drafting.m.id, op: "sent", ...sentOf(drafting.m), channel: drafting.m.do === "intro" ? "intro" : "email" },
@@ -279,11 +274,10 @@ export function MovesSection({
               void loadPipeline(true);
             },
           }}
-          onSent={(channel) => {
+          onSent={(channel, help) => {
             const m = drafting.m;
-            used.current = false;
             setNote(null);
-            void log(m.id, "sent", false, channel === "merlin" ? { ...m, do: "holderMessage" } : m);
+            void log(m.id, "sent", false, channel === "merlin" ? { ...m, do: "holderMessage" } : m, help);
           }}
           onClaude={() => {
             setNote(null);

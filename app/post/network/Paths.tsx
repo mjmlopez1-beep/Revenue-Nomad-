@@ -31,7 +31,7 @@ import { useUi } from "../ui";
 import { earnRoom } from "../NextMove";
 import { WarmthChip, besideChip } from "./parts";
 import { load, monthYear, netAct } from "./useNetwork";
-import { loadPipeline, pipelineAct } from "../pipelineStore";
+import { loadPipeline, markAsSent } from "../pipelineStore";
 import { usePlan } from "./usePaths";
 import { IntroLine } from "./IntroWhy";
 import type { IntroPlanView } from "@/lib/paths/intro";
@@ -124,12 +124,13 @@ export function askNote(p: IntroView, me: Me, plan: IntroPlanView | null = null)
 type Drafting = { m: Move; row: RadarRow; facts?: NoteFacts; plan?: IntroPlanView | null; strength?: string | null } | null;
 
 function Note({ d, me, onClose, onClaude }: { d: Drafting; me: Me; onClose: () => void; onClaude: () => void }) {
+  const toast = useToast();
   if (!d) return null;
-  // The note used, or marked sent: the company goes into Your pipeline (lib/pipeline.ts); an ask for an intro is recorded as one.
-  const sent = () => {
+  // Marked sent: the company goes into Your pipeline (lib/pipeline.ts); an ask for an intro is recorded as one.
+  const sent = (help?: boolean) => {
     const p = d.m.way.kind === "know" ? d.m.way.person : null;
-    const intro = d.m.do === "intro" || d.facts?.kind === "ask";
-    void pipelineAct({ type: "pipeline.sent", companyId: d.m.id, from: "network", intro, ...(p ? { to: { name: p.name, role: p.title, google: p.google } } : {}) });
+    const intro = help || d.m.do === "intro" || d.facts?.kind === "ask";
+    void markAsSent(toast, { type: "pipeline.sent", companyId: d.m.id, from: "network", intro, ...(p ? { to: { name: p.name, role: p.title, google: p.google } } : {}) });
   };
   const first = d.m.way.kind === "know" ? firstOf(d.m.way.person.name) : "them";
   return (
@@ -148,8 +149,7 @@ function Note({ d, me, onClose, onClaude }: { d: Drafting; me: Me; onClose: () =
         kind: d.m.do === "intro" || d.facts?.kind === "ask" ? "intro" : "network",
         onGmailSent: () => void loadPipeline(true),
       }}
-      onUsed={sent}
-      onSent={() => (sent(), onClose())}
+      onSent={(_ch, help) => (sent(help), onClose())}
       onClaude={() => (onClose(), onClaude())}
     />
   );

@@ -6,6 +6,7 @@
  * A member who said "Not now" to "Are you looking for a new client?" gets the soft form: staying
  * on Free is a fine answer, a pause is there, and nothing pushes.
  */
+import { ledgerOf } from "../ledger";
 import { MAIL, escHtml, footerNote, mailButton, mailH, mailList, mailP, mailShell, oneLine } from "../email";
 import { closeHidden, CLOSE_STOPS, PRICES, PRO_STORY, PRO_STORY_BARE, PRO_STORY_PRO, PRO_STORY_SOON, TOPUP_CREDITS, TRIAL_NAME, keepVerb, keepWords, paidName, type Tier } from "./rules";
 import { FOUNDING_PRICE_LINE } from "./founding";
@@ -57,10 +58,10 @@ export function valueCounts(s: CountState, seedTracks: Map<string, { firstSeen: 
   return {
     conversations: (s.conversations ?? []).filter((c) => c.a === memberId && inside(c.createdAt)).length,
     invites: (s.seatInvites ?? []).filter((x) => x.by === memberId && inside(x.at)).length,
-    unlocks: s.ledger.filter((l) => l.memberId === memberId && l.reason === "unlock" && inside(l.at)).length,
+    unlocks: ledgerOf(s).filter((l) => l.memberId === memberId && l.reason === "unlock" && inside(l.at)).length,
     roles,
     function: fn,
-    companiesFree: s.ledger.filter((l) => l.memberId === memberId && l.reason === "unlock" && l.delta === 0 && !!l.ref?.endsWith(".identity") && inside(l.at)).length,
+    companiesFree: ledgerOf(s).filter((l) => l.memberId === memberId && l.reason === "unlock" && l.delta === 0 && !!l.ref?.endsWith(".identity") && inside(l.at)).length,
     notes: (s.pipeline?.[memberId]?.entries ?? []).filter((e) => inside(e.dates?.sent)).length,
     proposalsOut: (s.proposals ?? []).filter((p) => {
       if (p.memberId !== memberId) return false;

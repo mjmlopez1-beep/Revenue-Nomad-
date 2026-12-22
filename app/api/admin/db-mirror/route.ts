@@ -23,6 +23,7 @@ import { readsStatus } from "@/lib/data/ask";
 import { claimsOn, claimsStatus, forgetMoney, moneyBehind } from "@/lib/db/claims";
 import { moneyInState } from "@/lib/billing/server";
 import { writesStatus } from "@/lib/db/writes";
+import { balancesStatus } from "@/lib/db/balances";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -51,7 +52,8 @@ export const GET = guarded(async (req: NextRequest) => {
   const status = claimsStatus();
   const claims = status && { ...status, ...(claimsOn("money") ? { missing: await moneyBehind(moneyInState).catch(() => null) } : {}) };
   const writes = writesStatus();
-  return NextResponse.json(m ? { ...m.mirrorStatus(), ...(reads.on ? { reads } : {}), ...(claims ? { claims } : {}), ...(writes ? { writes } : {}) } : { on: false, ...(claims ? { claims } : {}) }, { headers: NO_STORE });
+  const balances = balancesStatus();
+  return NextResponse.json(m ? { ...m.mirrorStatus(), ...(reads.on ? { reads } : {}), ...(claims ? { claims } : {}), ...(writes ? { writes } : {}), ...(balances ? { balances } : {}) } : { on: false, ...(claims ? { claims } : {}) }, { headers: NO_STORE });
 });
 
 export const POST = guarded(async (req: NextRequest) => {

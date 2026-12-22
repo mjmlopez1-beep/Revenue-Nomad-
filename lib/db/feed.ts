@@ -91,7 +91,10 @@ export async function onHeld(fn: (version: number) => void): Promise<() => void>
  * connection that drops is made again after a second; versions committed meanwhile are not repeated, so `fn` is called
  * with `null` after each connect: ask changesSince from the last version you handled.
  */
-export async function listenFeed(fn: (n: { v: number; prev: number; c: string[] } | null) => void): Promise<() => Promise<void>> {
+export const listenFeed = (fn: (n: { v: number; prev: number; c: string[] } | null) => void): Promise<() => Promise<void>> => listen("merlin_changes", fn);
+
+/** The same for any channel whose payloads are JSON. */
+export async function listen<N>(channel: string, fn: (n: N | null) => void): Promise<() => Promise<void>> {
   let stopped = false;
   let client: Awaited<ReturnType<typeof bareClient>> | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -117,16 +120,16 @@ export async function listenFeed(fn: (n: { v: number; prev: number; c: string[] 
     c.on("error", lost);
     c.on("end", lost);
     c.on("notification", (m) => {
-      if (m.channel !== "merlin_changes" || !m.payload) return;
+      if (m.channel !== channel || !m.payload) return;
       try {
-        fn(JSON.parse(m.payload) as { v: number; prev: number; c: string[] });
+        fn(JSON.parse(m.payload) as N);
       } catch {
         /* not ours */
       }
     });
     try {
       await c.connect();
-      await c.query("LISTEN merlin_changes");
+      await c.query(`LISTEN ${channel}`);
       client = c;
       if (stopped) return void c.end().catch(() => {});
       fn(null);

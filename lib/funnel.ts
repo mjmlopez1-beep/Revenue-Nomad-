@@ -18,6 +18,7 @@
  * Freshness: the newest and oldest dated fact, the share of companies with a fact from the last 90
  * days, and the open roles with the newest posting date.
  */
+import { ledgerOf } from "./ledger";
 import type { State } from "./table";
 import { planOf } from "./plan";
 import { peek } from "./cow";
@@ -63,7 +64,7 @@ export const windowFrom = (nowMs: number, days: number) => dayOf(nowMs - (days -
 export function openedMembers(s: State): Set<string> {
   const out = new Set<string>(Object.keys(s.firstOpen ?? {}));
   for (const [id, cos] of Object.entries(s.planOpens ?? {})) if (Object.keys(cos ?? {}).length) out.add(id);
-  for (const l of peek(s.ledger)) if (l.reason === "unlock" && !l.undone && l.ref.endsWith(".identity")) out.add(l.memberId);
+  for (const l of ledgerOf(s)) if (l.reason === "unlock" && !l.undone && l.ref.endsWith(".identity")) out.add(l.memberId);
   for (const v of s.lockedViews ?? []) out.add(v.memberId);
   return out;
 }

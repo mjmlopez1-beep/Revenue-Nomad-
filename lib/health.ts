@@ -22,6 +22,7 @@
  *    Won, follow-ups due, what Merlin detected the stages from, intros. Never whose.
  *  - insights: "What's working" and "What isn't", plain sentences from the numbers above (insights()).
  */
+import { ledgerOf } from "./ledger";
 import type { State } from "./table";
 import { planOf } from "./plan";
 import { laneCounts, type AfterTrialLane } from "./afterTrial";
@@ -159,7 +160,7 @@ export function activityTimes(s: State): Map<string, number[]> {
     if (list) list.push(t);
     else out.set(id, [t]);
   };
-  for (const l of s.ledger) if (l.reason === "fill" || l.reason === "unlock") add(l.memberId, l.at);
+  for (const l of ledgerOf(s)) if (l.reason === "fill" || l.reason === "unlock") add(l.memberId, l.at);
   for (const c of s.conversations ?? []) for (const m of c.messages) add(m.by, m.at);
   for (const x of s.seatInvites ?? []) add(x.by, x.at);
   // radar_sent and radar_off are written by the server; an email's opening pixel is not a visit.
@@ -198,7 +199,7 @@ function* healthSteps(o: HealthInput): Generator<void, HealthStats, void> {
   /* ---------- the funnel ---------- */
   const firstFill = new Map<string, number>();
   const firstUnlock = new Map<string, number>();
-  for (const l of s.ledger) {
+  for (const l of ledgerOf(s)) {
     const t = Date.parse(l.at);
     if (l.reason === "fill" && !l.undone && !firstFill.has(l.memberId)) firstFill.set(l.memberId, t);
     if (l.reason === "unlock" && !firstUnlock.has(l.memberId)) firstUnlock.set(l.memberId, t);
@@ -253,7 +254,7 @@ function* healthSteps(o: HealthInput): Generator<void, HealthStats, void> {
   };
   const weeks = Array.from({ length: WEEKS }, (_, i) => ({ week: isoDay(first + i * WEEK), member: 0, imported: 0 }));
   const counted = new Set<string>();
-  for (const l of s.ledger) {
+  for (const l of ledgerOf(s)) {
     if (l.reason !== "fill" || l.undone || l.ref.startsWith("bench.") || !o.isMember(l.memberId)) continue;
     const k = `${l.memberId} ${l.ref}`;
     if (counted.has(k)) continue;
@@ -295,7 +296,7 @@ function* healthSteps(o: HealthInput): Generator<void, HealthStats, void> {
     const i = weekIdx(m.at);
     if (i >= 0) credits[i].earned.starting += o.starter;
   }
-  for (const l of s.ledger) {
+  for (const l of ledgerOf(s)) {
     const i = weekIdx(l.at);
     if (i < 0 || !l.delta) continue;
     const c = credits[i];
@@ -326,7 +327,7 @@ function* healthSteps(o: HealthInput): Generator<void, HealthStats, void> {
     sent: (s.seatInvites ?? []).length,
     joined: s.members.filter((m) => !!m.referredBy).length,
     bonusMembers: s.referralPaid.length,
-    bonusCredits: s.ledger.filter((l) => l.reason === "referral").reduce((n, l) => n + l.delta, 0),
+    bonusCredits: ledgerOf(s).filter((l) => l.reason === "referral").reduce((n, l) => n + l.delta, 0),
   };
   let trialsEnded = 0;
   let trialsPaid = 0;
@@ -700,7 +701,7 @@ function insights(
   if (week1.length < MIN_GROUP) waiting.push(`Running out of credits in week 1: not enough members yet (${week1.length.toLocaleString("en-US")}, ${MIN_GROUP} needed).`);
   else {
     const byMember = new Map<string, { t: number; d: number }[]>();
-    for (const l of s.ledger) byMember.set(l.memberId, [...(byMember.get(l.memberId) ?? []), { t: Date.parse(l.at), d: l.delta }]);
+    for (const l of ledgerOf(s)) byMember.set(l.memberId, [...(byMember.get(l.memberId) ?? []), { t: Date.parse(l.at), d: l.delta }]);
     const outDays: number[] = [];
     for (const m of week1) {
       const j = Date.parse(m.at);

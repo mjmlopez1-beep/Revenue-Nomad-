@@ -770,7 +770,7 @@ export function ReviewMark({ t, review, iv }: { t: FactRef; review: "verify" | "
 /* ---------- overlays ---------- */
 
 // The one overlay system lives in app/ui/layer.tsx (small, so a page outside the app can use it too).
-import { menuKeys, useLayer } from "../ui/layer";
+import { backEntryIds, menuKeys, openBackEntry, useLayer } from "../ui/layer";
 export { SidePanel, layerOpen, menuKeys, useFocusTrap, useLayer, type LayerOpts } from "../ui/layer";
 
 /**
@@ -840,10 +840,12 @@ export function Anchored({
   closeRef.current = onClose;
   const kind = role ?? (className.split(" ").includes("tp-menu") ? "menu" : "dialog");
   const [pos, setPos] = useState<{ top: number; left: number; maxHeight: number; width: number } | null>(null);
+  // A popover beside its button: Back stays the page's, as it always was (back: false).
   useLayer(ref, {
     onEscape: () => closeRef.current(),
     tab: kind === "menu" ? "close" : "trap",
     first: kind === "menu" ? (root) => root.querySelector<HTMLElement>('[role^="menuitem"]:not([disabled])') : undefined,
+    back: false,
     restore,
   });
   // The control that opened it says so (a button only; a cell's wrapper is not a control).
@@ -948,47 +950,6 @@ export function Anchored({
  * A sheet the app already counts in its own history (history={false}: the Add form, the fact
  * editor and Sort and filter on phones) puts nothing on it.
  */
-interface SheetEntry {
-  id: string;
-  /** Its entry is on the history now. */
-  pushed: boolean;
-  /** Back took its entry: close it, keeping what was typed. */
-  back: () => void;
-}
-const openSheets: SheetEntry[] = [];
-let sheetSeq = 0;
-const sheetTag = `s${Math.random().toString(36).slice(2, 8)}`;
-/** The entry a sheet closed by its own button just took off: the popstate that answers is the sheet's own, not the app's. */
-let ownBack: { id: string; timer: ReturnType<typeof setTimeout> } | null = null;
-const stateSheet = (): unknown => {
-  try {
-    return (window.history.state as { tpSheet?: unknown } | null)?.tpSheet;
-  } catch {
-    return undefined;
-  }
-};
-if (typeof window !== "undefined") {
-  // Capture: before the app's own popstate listeners (TradingPost, the Add form's guard) on the same window.
-  window.addEventListener(
-    "popstate",
-    (e) => {
-      const at = stateSheet();
-      if (ownBack && at !== ownBack.id) {
-        clearTimeout(ownBack.timer);
-        ownBack = null;
-        e.stopImmediatePropagation();
-        return;
-      }
-      const i = openSheets.findIndex((x) => x.id === at);
-      const above = openSheets.slice(i + 1).filter((x) => x.pushed);
-      if (!above.length) return;
-      e.stopImmediatePropagation();
-      for (const x of above.reverse()) x.back();
-    },
-    true,
-  );
-}
-
 /** What was typed in a sheet closed by Back, by the sheet (its title and fields), for SHEET_DRAFT_MS. In memory only. */
 const sheetDrafts = new Map<string, { init: string[]; vals: string[]; at: number }>();
 const SHEET_DRAFT_MS = 30 * 60_000;
@@ -1006,7 +967,7 @@ function typeInto(el: TextField, v: string) {
 }
 
 /** Tests (scripts/test-qafix.mts): the sheets with an entry on the history, bottom first. */
-export const openSheetIds = () => openSheets.filter((x) => x.pushed).map((x) => x.id);
+export const openSheetIds = backEntryIds;
 
 /**
  * A bottom sheet on phones and a centered dialog on wider screens (720px and up). `dialog` is kept
@@ -1092,52 +1053,22 @@ export function Sheet({
       return key;
     };
 
-    const entry: SheetEntry = { id: `${sheetTag}.${++sheetSeq}`, pushed: false, back: () => {} };
-    let alive = true;
-    const push = () => {
-      try {
-        window.history.pushState({ ...((window.history.state as object | null) ?? {}), tpSheet: entry.id }, "", window.location.href);
-        entry.pushed = true;
-      } catch {}
-    };
-    entry.back = () => {
-      entry.pushed = false;
+    // Its own entry on the history, so Back closes it (app/ui/layer.tsx openBackEntry), keeping what was typed.
+    const leave = openBackEntry(() => {
       const kept = keepDraft();
       closeRef.current();
-      // Still open a moment later (it asks first, or stays by design): its entry goes back, and the draft with it is not needed.
-      setTimeout(() => {
-        if (!alive) return;
-        if (kept) sheetDrafts.delete(kept);
-        push();
-      }, 80);
-    };
-    openSheets.push(entry);
-    // After the app's own history work for the same change (a sheet that opens with a page), so this entry is on top.
-    const t = setTimeout(() => alive && push(), 0);
+      // Still open a moment later (it asks first, or stays by design): the draft kept with it is not needed.
+      return () => void (kept && sheetDrafts.delete(kept));
+    });
     return () => {
-      alive = false;
-      clearTimeout(t);
       clearTimeout(moStop);
       mo?.disconnect();
       root?.removeEventListener("focusin", onFocus, true);
-      const k = openSheets.indexOf(entry);
-      if (k >= 0) openSheets.splice(k, 1);
-      if (!entry.pushed) return;
-      // Closed by its own button: take its entry off, once the app has done its own history work for the same change.
-      setTimeout(() => {
-        if (stateSheet() !== entry.id) return;
-        if (ownBack) clearTimeout(ownBack.timer);
-        ownBack = { id: entry.id, timer: setTimeout(() => (ownBack = null), 1500) };
-        try {
-          window.history.back();
-        } catch {
-          ownBack = null;
-        }
-      }, 0);
+      leave();
     };
   }, [history]);
   // The sheet itself takes focus (unless a field inside asked for it), so a screen reader starts at its title.
-  useLayer(ref, { onEscape: () => closeRef.current(), tab: "trap", restore, first: (root) => root });
+  useLayer(ref, { onEscape: () => closeRef.current(), tab: "trap", restore, first: (root) => root, back: false });
   useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";

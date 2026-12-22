@@ -21,6 +21,7 @@
  * note opened in Gmail, Follow, the usual unlock). A locked company is said by its facts and opens
  * with the usual unlock. Animation is CSS only (ways.css), still with reduced motion.
  */
+import { askSent } from "../pipelineStore";
 import { STRENGTH_WORD } from "@/lib/radar/types";
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import type { CoInfo } from "../model";
@@ -255,13 +256,13 @@ function NowStep({ v, st: st0, plan, i, run }: { v: WayInView; st: RouteStepView
       if (!r.ok) return;
     } else {
       // Open in Gmail: To, the subject and the note, only with their address on file; without it the note is copied (never a bare Gmail).
+      // Opened or copied is not sent: the step is done when the member says it went.
+      const yes = () => void run.answer(then);
       const link = gmailLink(n.email, n.subject, body);
-      if (link) window.open(link, "_blank", "noopener");
-      else {
-        const ok = await copyText(body);
-        toast(ok ? `${noEmailWords(n.to.split(" ")[0])} The note is copied: paste it where you reach them.` : "That didn't copy. Select the note and copy it yourself.", !ok);
-        if (!ok) return;
-      }
+      if (link) window.open(link, "_blank", "noopener"), askSent(toast, yes);
+      else if (await copyText(body)) askSent(toast, yes, `${noEmailWords(n.to.split(" ")[0])} The note is copied.`);
+      else toast("That didn't copy. Select the note and copy it yourself.", true);
+      return;
     }
     await run.answer(then);
   };
@@ -301,7 +302,7 @@ function NowStep({ v, st: st0, plan, i, run }: { v: WayInView; st: RouteStepView
               subject: st.note!.subject,
               body: text,
               company: v.id,
-              effect: { type: "pipeline.sent", companyId: v.id, from: "network", channel: "intro" },
+              effect: { type: "pipeline.sent", companyId: v.id, from: "network", channel: "intro", to: { name: st.note!.to } },
             })}
             onSent={() => void run.answer("sent")}
           />

@@ -40,6 +40,7 @@
  *   - a used sign-in link (?k=) on a signed-in browser shows a small notice; ?sig=2099-12-31 opens today.
  */
 import { spawn, spawnSync } from "node:child_process";
+import { ledgerOf } from "../lib/ledger";
 import { createRequire } from "node:module";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -334,8 +335,8 @@ async function inProcess() {
     check("a fact the record lacked moves (LinkedIn); one it has a different value for stays on it and the copy's is kept apart", s.values["c_bright.linkedin"]?.value === "https://www.linkedin.com/company/brightwater-clinics" && !s.values["c_bright.employees"] && (s.companyMerges ?? []).some((m) => m.from === "c_m_bright1" && !!m.kept.employees), s.companyMerges);
     check("follows point at the one record, once", JSON.stringify(s.follows.mem_uma) === JSON.stringify(["c_bright"]) && JSON.stringify(s.follows.mem_rae) === JSON.stringify(["c_bright"]), s.follows);
     check("unlocks join", JSON.stringify(s.unlocks["c_bright.identity"]) === JSON.stringify(["mem_dear"]) && !s.unlocks["c_m_bright1.identity"]);
-    const refunds = s.ledger.filter((l) => l.memberId === "mem_dear" && l.reason === "refund" && l.why === "duplicate");
-    check("a company bought on both records: its credits back once, and both purchases now name the one record", refunds.length === 1 && refunds[0].delta === 2 && s.ledger.filter((l) => l.reason === "unlock" && l.ref === "c_bright.identity").length === 2, s.ledger);
+    const refunds = ledgerOf(s).filter((l) => l.memberId === "mem_dear" && l.reason === "refund" && l.why === "duplicate");
+    check("a company bought on both records: its credits back once, and both purchases now name the one record", refunds.length === 1 && refunds[0].delta === 2 && ledgerOf(s).filter((l) => l.reason === "unlock" && l.ref === "c_bright.identity").length === 2, s.ledger);
     check("each copy's own record is kept with the merge (who added it, when, its name)", (s.companyMerges ?? []).length === 2 && s.companyMerges!.every((m) => m.to === "c_bright" && !!m.record.by && !!m.record.name));
     const deals = s.pipeline?.mem_uma?.entries ?? [];
     const kept = deals.find((e) => e.companyId === "c_bright");

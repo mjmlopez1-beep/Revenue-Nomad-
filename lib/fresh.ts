@@ -21,19 +21,26 @@ const commitAt = new Map<number, number>();
 const KEEP_COMMITS = 4096;
 let latest = 0;
 
-/** lib/table.ts: commit `version` landed now. */
-export function noteCommit(version: number, at = Date.now()): void {
+/** The last commit that changed something a page of someone else could show. */
+let loud = 0;
+/**
+ * lib/table.ts: commit `version` landed now. `silent`: it changed nothing any member's page shows but the one who made it
+ * (a visit counted, a job's own notes: lib/table.ts SILENT), so no kept answer is old for it. Whoever made it
+ * is named to forceFresh.
+ */
+export function noteCommit(version: number, at = Date.now(), silent = false): void {
   commitAt.set(version, at);
   latest = Math.max(latest, version);
+  if (!silent) loud = Math.max(loud, version);
   if (commitAt.size > KEEP_COMMITS) commitAt.delete(commitAt.keys().next().value!);
 }
 
 /**
- * How long an answer worked out on `version` has been out of date: 0 while no commit came after it, else the age of the
+ * How long an answer worked out on `version` has been out of date: 0 while no commit but silent ones came after it, else the age of the
  * first commit after it. Infinity when that commit is too old to be remembered.
  */
 export function staleAge(version: number, nowMs = Date.now()): number {
-  if (version >= latest) return 0;
+  if (version >= loud) return 0;
   const at = commitAt.get(version + 1);
   return at === undefined ? Infinity : Math.max(0, nowMs - at);
 }
@@ -65,7 +72,7 @@ export const forcedVersion = (member: string): number => Math.max(forcedAll, for
  */
 export function mayServe(member: string, version: number, startedAt: number, lastWrite: number, nowMs = Date.now()): { ok: boolean; stale: boolean; refresh: boolean } {
   if (version < forcedVersion(member) || lastWrite >= startedAt) return { ok: false, stale: false, refresh: false };
-  if (version >= latest) return { ok: true, stale: false, refresh: false };
+  if (version >= loud) return { ok: true, stale: false, refresh: false };
   const age = staleAge(version, nowMs);
   return { ok: age < STALE_MS, stale: true, refresh: age >= REFRESH_AFTER_MS };
 }
@@ -85,4 +92,5 @@ export function freshReset(): void {
   forcedAll = 0;
   forcedCount = 0;
   latest = 0;
+  loud = 0;
 }
