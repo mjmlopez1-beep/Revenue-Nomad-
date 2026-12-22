@@ -10994,7 +10994,7 @@ export async function perform(
           const crystalMode = crystalMod && acc === "credits" ? crystalOf(s, me.id, nowMs) : null;
           const crystalFree = new Set<string>();
           if (crystalMod && crystalMode) {
-            const ball = crystalMod.crystalCompanyIds(seed, s, me, nowMs);
+            const ball = crystalMod.crystalCompanyIds(seed, s, me, nowMs, { decide: true });
             if (a.type === "unlock") {
               if (a.entity !== "company" || a.field !== "identity") throw new ActionError(`Only a company opens from your ${FEATURE_NAME}.`);
               const co = nodeOf("company", a.id);
@@ -13071,7 +13071,7 @@ export async function perform(
           const had = all[me.id];
           // Only a company in their own Crystal Ball has a move (never what the client says), or one already in their log (to take it back).
           const known = !!had && (!!had.done[co.id] || !!had.snoozed[co.id]);
-          if (!known && !movesMod!.crystalCompanyIds(seed, s, me, nowMs).has(co.id)) throw new ActionError(MOVE_NOT_IN);
+          if (!known && !movesMod!.crystalCompanyIds(seed, s, me, nowMs, { decide: true }).has(co.id)) throw new ActionError(MOVE_NOT_IN);
           const log = (all[me.id] ??= emptyMoveLog());
           logMove(log, co.id, op === "sent" ? "done" : op, nowMs);
           const n = movesThisMonth(log, nowMs);
