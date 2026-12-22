@@ -783,22 +783,22 @@ function seatEnded(e: EngNode, s: State, nowMs: number): boolean {
  * facts, hires, leaders, recent and filled seats, ownership) is worked out once, not once per signal (production's
  * table pushes some 200,000 signals a minute; 2026-12-21 a pass held the thread 7 to 15 seconds).
  */
-function readTable(seed: Seed, s: State, nowMs: number) {
-  const r = passKept(seed, s, nowMs, nowMs === asOfOf(nowMs) ? "read" : `read:${nowMs}`, () => readShared(seed, s, nowMs));
+function readTable(seed: Seed, s: State, nowMs: number, hiMs = nowMs) {
+  const r = passKept(seed, s, nowMs, hiMs > nowMs ? "read" : `read:${nowMs}`, () => readShared(seed, s, nowMs, hiMs));
   const out: RawSignal[] = [];
   const push = (x: Omit<RawSignal, "co" | "hiredFns" | "atMs"> & { atMs?: number }) => r.pushInto(out, x);
   return { ...r, out, push };
 }
 /** readTable for a pass in steps: the first wave (the reading's one long part) is worked out in steps too. */
-function* readTableSteps(seed: Seed, s: State, nowMs: number): Generator<void, TableRead> {
+function* readTableSteps(seed: Seed, s: State, nowMs: number, hiMs = nowMs): Generator<void, TableRead> {
   stepAt("read");
-  const r = readTable(seed, s, nowMs);
+  const r = readTable(seed, s, nowMs, hiMs);
   yield;
   stepAt("read-wave");
   yield* r.waveSteps();
   return r;
 }
-function readShared(seed: Seed, s: State, nowMs: number) {
+function readShared(seed: Seed, s: State, nowMs: number, hiMs: number) {
   const g = T.graph(seed, s);
   const tracks = T.tracksOf(seed, s);
   const firms = T.firmsInReview(seed, s);
@@ -925,10 +925,10 @@ function readShared(seed: Seed, s: State, nowMs: number) {
   // The first wave's findings (lib/radar/wave1.ts), read once for the events and the standing states.
   const history = leadershipByCompany(s);
   let wave: WaveFinding[] | null = null;
-  const waveOf = () => (wave ??= waveFindings({ s, nowMs, g, leadsOf, hiredFns, firms }, history));
+  const waveOf = () => (wave ??= waveFindings({ s, nowMs, hiMs, g, leadsOf, hiredFns, firms }, history));
   function* waveSteps(): Generator<void, WaveFinding[]> {
     if (!wave) {
-      const found = yield* waveFindingsSteps({ s, nowMs, g, leadsOf, hiredFns, firms }, history);
+      const found = yield* waveFindingsSteps({ s, nowMs, hiMs, g, leadsOf, hiredFns, firms }, history);
       wave ??= found;
     }
     return wave;
@@ -1022,7 +1022,7 @@ const gapDate = (history: Leadership, companyId: string, fn: string, nowMs: numb
 /** The first wave's context on a table (lib/radar/wave1.ts), for the checks (scripts/test-signals-wave1.mts). */
 export function waveCtxFor(seed: Seed, s: State, nowMs: number) {
   const r = readTable(seed, s, nowMs);
-  return { s, nowMs, g: r.g, leadsOf: r.leadsOf, hiredFns: r.hiredFns, firms: r.firms };
+  return { s, nowMs, hiMs: nowMs, g: r.g, leadsOf: r.leadsOf, hiredFns: r.hiredFns, firms: r.firms };
 }
 
 export function detectSignals(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[] = [], opts: DetectOpts = {}): RawSignal[] {
@@ -1042,11 +1042,15 @@ const DETECT_WIDE_DAYS = 100;
 /**
  * The shared passes are worked out as of the hour (owner decision, 2026-12-22): their time rules (window edges, posting
  * age, team-page freshness, year windows, tenure marks, reopen days) read the hour's start, so one pass serves the whole
- * hour; signals are shown by day, and an hour's start is always on the same UTC day as now. A fact written after the
- * hour's start shows at once all the same (detectEntriesSteps `hiMs`).
+ * hour; signals are shown by day, and an hour's start is always on the same UTC day as now. A record written after the
+ * hour's start shows at once for a seat, a role, a departure, an arrival, a gap, sales and team hiring, a size band and an
+ * investor's company, and for what a member wrote themselves (`hiMs`, hourEnd). A finding made from Merlin's own reads
+ * (leader-change, most seat-needs, rapid-hiring, second-raise, plg, regulated, a website's states) waits for the next hour.
  */
 export const HOUR_MS = 3_600_000;
 export const asOfOf = (nowMs: number) => Math.floor(nowMs / HOUR_MS) * HOUR_MS;
+/** The last moment of an hour: a record dated by then is in the hour's pass, one dated later (a clock ahead, a future date) is not. */
+const hourEnd = (nowMs: number) => asOfOf(nowMs) + HOUR_MS - 1;
 /** A moment asked for in an hour gone by (a check, a backfill): its own pass at that moment, bounded by it. */
 const pastHour = (nowMs: number) => asOfOf(nowMs) < asOfOf(Date.now());
 /**
@@ -1129,7 +1133,9 @@ function resolveDetect(entries: DetectEntry[], sinceMs: number): RawSignal[] {
 }
 function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[], hiMs = nowMs): Generator<void, DetectEntry[]> {
   let step = 0;
-  const r = yield* readTableSteps(seed, s, nowMs);
+  // The latest a record's own date may be: the shared pass's whole hour (hourEnd), else the caller's moment.
+  const byMs = Math.min(hiMs, hourEnd(nowMs));
+  const r = yield* readTableSteps(seed, s, nowMs, byMs);
   stepAt("detect");
   const { g, tracks, addedOf } = r;
   const entries: DetectEntry[] = [];
@@ -1398,7 +1404,7 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
   stepAt("people-moves");
   // 14. People moves (RN_PEOPLE_MOVES=1, lib/people/moves.ts): someone the member worked with at a seat is at a new company. Theirs alone.
   if (peopleMovesEnabled())
-    for (const f of yield* peopleMoveFindingsSteps(seed, s, nowMs, r.firms)) {
+    for (const f of yield* peopleMoveFindingsSteps(seed, s, nowMs, r.firms, byMs)) {
       if (!inRec(f.atMs)) continue;
       push({ key: f.key, kind: "people-move", at: new Date(f.atMs).toISOString(), atMs: f.atMs, happened: f.happened, companyId: f.companyId, engagementId: null, fn: null, title: f.title, w: f.w, onlyFor: f.onlyFor });
     }
@@ -1457,7 +1463,7 @@ const recentFillsSliced = (seed: Seed, s: State, nowMs: number) => {
 function* recentFillsSteps(seed: Seed, s: State, nowMs: number): Generator<void, Map<string, { fn: string; ym: string }[]>> {
   let step = 0;
   stepAt("read");
-  const r = readTable(seed, s, nowMs);
+  const r = readTable(seed, s, nowMs, hourEnd(nowMs));
   stepAt("fills");
   const out = new Map<string, { fn: string; ym: string }[]>();
   for (const c of r.g.companies.values()) {
@@ -1492,7 +1498,7 @@ export function standingSignalsSliced(seed: Seed, s: State, nowMs: number): Prom
 }
 function* standingSteps(seed: Seed, s: State, nowMs: number): Generator<void, RawSignal[]> {
   let step = 0;
-  const r = yield* readTableSteps(seed, s, nowMs);
+  const r = yield* readTableSteps(seed, s, nowMs, hourEnd(nowMs));
   stepAt("standing-seats");
   const { g, tracks, push, out, addedOf } = r;
   const at = new Date(nowMs).toISOString();

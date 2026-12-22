@@ -142,7 +142,10 @@ const departuresAt = (s: State, id: string, index?: Leadership) =>
 
 export interface WaveCtx {
   s: State;
+  /** The pass's moment, which every age is counted from: the hour's start on the shared pass. */
   nowMs: number;
+  /** The latest a record's own date may be: the hour's end on the shared pass, so what was written since its start counts at once. */
+  hiMs: number;
   g: ReturnType<typeof T.graph>;
   leadsOf: (companyId: string) => SignalLeads;
   hiredFns: (companyId: string) => string[];
@@ -237,7 +240,7 @@ export function waveFindings(c: WaveCtx, history = leadershipByCompany(c.s)): Wa
 /** waveFindings in steps: it yields between companies, so a caller on the server's one thread can hand it back (lib/radar/steps.ts). */
 export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s)): Generator<void, WaveFinding[]> {
   let step = 0;
-  const { s, nowMs, g, firms } = c;
+  const { s, nowMs, hiMs, g, firms } = c;
   const out: WaveFinding[] = [];
   const add = (f: WaveFinding) => {
     if (firms.has(f.companyId) || !g.companies.has(f.companyId) || !Object.keys(f.w.per).length) return;
@@ -579,7 +582,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
   for (const [memberId, p] of Object.entries(paths)) { if ((++step & STEP_EVERY) === 0) yield;
     for (const m of p.linkedin?.moved ?? []) {
       const atMs = Date.parse(m.at);
-      if (!Number.isFinite(atMs) || atMs > nowMs || nowMs - atMs > MOVED_DAYS * DAY || !decisionTitle(m.p)) continue;
+      if (!Number.isFinite(atMs) || atMs > hiMs || nowMs - atMs > MOVED_DAYS * DAY || !decisionTitle(m.p)) continue;
       const companyId = companyByName(m.c);
       if (!companyId) continue;
       const day = dayWords(m.at);
@@ -595,7 +598,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
     if (!g.companies.has(companyId)) continue;
     const rec = careersOf(s, companyId, nowMs);
     for (const [fn, xs] of Object.entries(byFn)) {
-      const live = xs.filter((x) => Date.parse(x.at) <= nowMs && nowMs - Date.parse(x.at) <= NEED_DAYS * DAY).sort((a, b) => a.at.localeCompare(b.at));
+      const live = xs.filter((x) => Date.parse(x.at) <= hiMs && nowMs - Date.parse(x.at) <= NEED_DAYS * DAY).sort((a, b) => a.at.localeCompare(b.at));
       if (!live.length || !named(fn)) continue;
       const by = [...new Set(live.map((x) => x.by))];
       const posting = !!rec?.roles.some((r) => r.f === fn && daysAgo(dayOf(r), nowMs) <= POSTING_DAYS);
@@ -673,7 +676,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
   for (const [memberId, p] of Object.entries(paths)) { if ((++step & STEP_EVERY) === 0) yield;
     for (const m of p.linkedin?.moved ?? []) {
       const atMs = Date.parse(m.at);
-      if (!Number.isFinite(atMs) || atMs > nowMs || nowMs - atMs > M_SEQ_TO * DAY || !REVENUE_EXEC.test(m.p)) continue;
+      if (!Number.isFinite(atMs) || atMs > hiMs || nowMs - atMs > M_SEQ_TO * DAY || !REVENUE_EXEC.test(m.p)) continue;
       const companyId = companyByName(m.c);
       if (!companyId) continue;
       const lead = c.leadsOf(companyId);
@@ -821,7 +824,9 @@ export interface SeatNeed {
  * paths never fire. Pure.
  */
 export function revopsSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesByCompany(c.s), history?: Leadership): SeatNeed {
-  const { s, nowMs, g } = c;
+  const { s, nowMs, hiMs, g } = c;
+  // A posting is known by its day: it counts from the end of that day, never past the pass's moment.
+  const dayBy = (d: string) => Math.min(dayEnd(d), nowMs);
   const none: SeatNeed = { band: null, paths: [], suppressed: [], what: "", short: "", src: "", buyer: BUYER_SALES, atMs: nowMs, day: new Date(nowMs).toISOString().slice(0, 10) };
   const co = g.companies.get(companyId);
   if (!co) return none;
@@ -858,7 +863,7 @@ export function revopsSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesB
   const raise = (raisesOf.get(companyId) ?? []).filter((x) => Date.parse(x.at) <= nowMs && daysAgo(raiseDay(x), nowMs) <= REVOPS_RAISE_DAYS && (x.sold ?? 0) >= 1_000_000).sort((a, b) => b.at.localeCompare(a.at))[0];
   const gtm = roles.filter((r) => GTM_ROLE.test(r.t) && !r.l && fresh(r, 60));
   if (raise && gtm.length >= REVOPS_GTM_ROLES) {
-    const latest = gtm.map((r) => dayEnd(r.s)).sort((a, b) => a - b)[REVOPS_GTM_ROLES - 1];
+    const latest = gtm.map((r) => dayBy(r.s)).sort((a, b) => a - b)[REVOPS_GTM_ROLES - 1];
     parts.push({ path: "raise-gtm", high: true, say: `raised in ${monthOnly(raiseDay(raise))} and posted ${gtm.length} sales roles`, short: `Raised in ${monthOnly(raiseDay(raise))}, ${gtm.length} sales roles posted`, ms: Math.max(Date.parse(raise.at), latest), src: `SEC filing, ${dayWords(raise.lastFiled)}` });
   }
   // High: a new CRO or VP Sales in 120 days, with a CRM or CPQ migration or an ops admin or analyst posting.
@@ -870,12 +875,12 @@ export function revopsSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesB
     if (with_) {
       const lvl = newSales.level === "C-level" ? "CRO" : "VP Sales";
       const r = (crm ?? admin)!;
-      parts.push({ path: "new-sales-leader", high: true, say: `has a new ${lvl} (${dayWords(newSales.at)}) and ${with_}`, short: `New ${lvl} on ${dayWords(newSales.at)}, ${with_.replace(/^posted /, "")} posted`, ms: Math.max(Date.parse(newSales.at), dayEnd(r.s)), src: `their team page, read ${dayWords(newSales.at)}` });
+      parts.push({ path: "new-sales-leader", high: true, say: `has a new ${lvl} (${dayWords(newSales.at)}) and ${with_}`, short: `New ${lvl} on ${dayWords(newSales.at)}, ${with_.replace(/^posted /, "")} posted`, ms: Math.max(Date.parse(newSales.at), dayBy(r.s)), src: `their team page, read ${dayWords(newSales.at)}` });
     }
   }
   // High: a junior sales ops, CRM admin or deal desk posting, no ops leader listed.
   const junior = roles.find((r) => !r.l && JUNIOR_OPS.test(r.t) && fresh(r, POSTING_DAYS));
-  if (junior) parts.push({ path: "junior-ops", high: true, say: `posted a junior ops role on ${dayWords(dayOf(junior))}`, short: `Junior ops role posted ${dayWords(dayOf(junior))}`, ms: dayEnd(junior.s), src: "" });
+  if (junior) parts.push({ path: "junior-ops", high: true, say: `posted a junior ops role on ${dayWords(dayOf(junior))}`, short: `Junior ops role posted ${dayWords(dayOf(junior))}`, ms: dayBy(junior.s), src: "" });
   // High: a product-led company posting its first account executives.
   const motion = T.live(co, s, "motion") ?? "";
   const aes = roles.filter((r) => AE_ROLE.test(r.t) && !r.l);
@@ -883,7 +888,7 @@ export function revopsSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesB
   const firstAes = aes.length > 0 && aes.every((r) => fresh(r, POSTING_DAYS)) && (!sb || (sb.rises ?? []).some((x) => x.from === 0 && nowMs - Date.parse(x.at) <= CHANGE_DAYS * DAY));
   if (/^PLG/.test(motion) && firstAes) {
     const first = [...aes].sort((a, b) => a.s.localeCompare(b.s))[0];
-    parts.push({ path: "plg-first-aes", high: true, say: `sells product-led and posted its first account executive roles (${dayWords(dayOf(first))})`, short: `Product-led, first account executives posted ${dayWords(dayOf(first))}`, ms: dayEnd(first.s), src: "" });
+    parts.push({ path: "plg-first-aes", high: true, say: `sells product-led and posted its first account executive roles (${dayWords(dayOf(first))})`, short: `Product-led, first account executives posted ${dayWords(dayOf(first))}`, ms: dayBy(first.s), src: "" });
   }
   // P1. New top leadership at a PE-owned company: a new CEO or CFO in 12 months (two such changes on their own).
   const top = arrivals.filter((x) => (x.fn === "Executive" || (x.fn === "Finance" && x.level === "C-level")) && nowMs - Date.parse(x.at) <= PE_TOP_CHANGE_DAYS * DAY);
@@ -909,7 +914,7 @@ export function revopsSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesB
     if (search || merged) {
       const dealWords = deal.kind === "platform" ? "was bought by a PE firm" : deal.kind === "add-on" ? "made a PE add-on acquisition" : "merged with another company";
       const and = merged ? "now runs two companies' systems" : stale ? "its sales leader search has not closed" : "has a sales leader search open";
-      parts.push({ path: "pe-deal", high: true, say: `${dealWords} (${dayWords(deal.on)}) and ${and}`, short: `PE deal on ${dayWords(deal.on)}, ${merged ? "two companies' systems to bring together" : "a sales leader search open"}`, ms: Math.max(noon(deal.on), search ? dayEnd(search.s) : 0), src: deal.src === "portfolio" ? "the investor's portfolio page" : "their newsroom" });
+      parts.push({ path: "pe-deal", high: true, say: `${dealWords} (${dayWords(deal.on)}) and ${and}`, short: `PE deal on ${dayWords(deal.on)}, ${merged ? "two companies' systems to bring together" : "a sales leader search open"}`, ms: Math.max(noon(deal.on), search ? dayBy(search.s) : 0), src: deal.src === "portfolio" ? "the investor's portfolio page" : "their newsroom" });
     }
   }
   // P3. Revenue leader churn: 2 or more CRO or VP Sales changes in 24 months at a PE-owned company.
@@ -921,19 +926,19 @@ export function revopsSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesB
 
   // Medium parts.
   const salesMgr = roles.filter((r) => /\bsales manager\b/i.test(r.t) && managerTitle(r.t));
-  if (salesMgr.length && salesMgr.every((r) => fresh(r, FIRST_ROLE_DAYS))) parts.push({ path: "first-managers", high: false, say: "posted its first sales manager role", short: "First sales manager role posted", ms: dayEnd(salesMgr[0].s), src: "" });
+  if (salesMgr.length && salesMgr.every((r) => fresh(r, FIRST_ROLE_DAYS))) parts.push({ path: "first-managers", high: false, say: "posted its first sales manager role", short: "First sales manager role posted", ms: dayBy(salesMgr[0].s), src: "" });
   const gone = departuresAt(s, companyId, history).filter((x) => x.fn === "RevOps" && Date.parse(x.at) <= nowMs && nowMs - Date.parse(x.at) <= CHANGE_DAYS * DAY).pop();
   if (gone) parts.push({ path: "revops-departure", high: false, say: `no longer lists its RevOps leader (${dayWords(gone.at)})`, short: `RevOps leader gone from their team page (${dayWords(gone.at)})`, ms: Date.parse(gone.at), src: `their team page, read ${dayWords(gone.at)}` });
   const partner = roles.find((r) => r.f === "Partnerships" && fresh(r, FIRST_ROLE_DAYS));
   const about = s.values[`${companyId}.about`];
   if (partner || (about?.status === "live" && PARTNER_WORDS.test(about.value)))
-    parts.push({ path: "partner-program", high: false, say: "is starting a partner program", short: "A partner program starting", ms: partner ? dayEnd(partner.s) : Math.min(Date.parse(about!.at) || nowMs, nowMs), src: "" });
-  if (own?.status === "live" && own.value === "PE-backed" && Date.parse(own.at) <= nowMs && nowMs - Date.parse(own.at) <= CHANGE_DAYS * DAY)
+    parts.push({ path: "partner-program", high: false, say: "is starting a partner program", short: "A partner program starting", ms: partner ? dayBy(partner.s) : Math.min(Date.parse(about!.at) || nowMs, nowMs), src: "" });
+  if (own?.status === "live" && own.value === "PE-backed" && Date.parse(own.at) <= hiMs && nowMs - Date.parse(own.at) <= CHANGE_DAYS * DAY)
     parts.push({ path: "pe-add", high: false, say: `became PE-backed (${dayWords(own.at)})`, short: `Newly PE-backed (${dayWords(own.at)})`, ms: Date.parse(own.at), src: "" });
   const sr = secondRaise(raisesOf, companyId, nowMs);
   if (sr) parts.push({ path: "second-raise", high: false, say: `raised again, ${sr.total} in all`, short: `A second raise, ${sr.total} in all`, ms: sr.atMs, src: `SEC filings, ${dayWords(sr.day)}` });
   const tool = roles.find((r) => REVOPS_TOOLS.test(r.t) && fresh(r, POSTING_DAYS));
-  if (tool) parts.push({ path: "tools", high: false, say: "named a CRM, CPQ or billing tool in a posting", short: "A CRM, CPQ or billing tool named in a posting", ms: dayEnd(tool.s), src: "" });
+  if (tool) parts.push({ path: "tools", high: false, say: "named a CRM, CPQ or billing tool in a posting", short: "A CRM, CPQ or billing tool named in a posting", ms: dayBy(tool.s), src: "" });
   if (stale?.st) parts.push({ path: "stale-seat", high: false, say: stale.st.reposted ? "reposted its senior sales role" : `has had a senior sales role open ${stale.st.days} days`, short: stale.st.reposted ? "Senior sales role reposted" : `Senior sales role open ${stale.st.days} days`, ms: stale.st.atMs, src: "" });
   if (pe?.since && daysAgo(pe.since, nowMs) >= HOLD_YEARS * 365.25)
     parts.push({ path: "hold-age", high: false, say: `has been PE-owned since ${pe.since.slice(0, 4)}, about the age of an exit`, short: `PE-owned since ${pe.since.slice(0, 4)}, near exit age`, ms: nowMs, src: "the investor's portfolio page" });
@@ -948,7 +953,7 @@ export function revopsSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesB
   const shown = (high.length ? high : parts).slice(0, 2);
   const said = shown.map((x) => x.say);
   if (ftOpen) said.unshift(`posted a full-time RevOps leader role on ${dayWords(dayOf(ftOpen))}`);
-  const ms = Math.min(nowMs, Math.max(...shown.map((x) => x.ms), ftOpen ? dayEnd(ftOpen.s) : 0));
+  const ms = Math.min(hiMs, Math.max(...shown.map((x) => x.ms), ftOpen ? dayBy(ftOpen.s) : 0));
   const what = `${said.join(" and ")}. ${noLeader}`;
   const short = [...(ftOpen ? [`Full-time RevOps leader role posted ${dayWords(dayOf(ftOpen))}`] : []), ...shown.map((x) => x.short)].join(", ") + (teamAt ? ", no RevOps leader listed" : "");
   const src = `From ${[...new Set([careers, ...shown.map((x) => x.src), team].filter(Boolean))].join("; ")}`;

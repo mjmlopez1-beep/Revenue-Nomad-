@@ -125,6 +125,8 @@ export interface MovesInput {
   /** A company's name. */
   nameOf: (companyId: string) => string;
   nowMs: number;
+  /** The latest a move's own date may be, when that is later than nowMs (the hour's pass, lib/radar/signals.ts hourEnd). */
+  hiMs?: number;
 }
 
 /* ---------- worked with ---------- */
@@ -237,7 +239,7 @@ export function detectMoves(x: MovesInput): PersonMove[] {
   for (const w of known) byKey.set(w.key, [...(byKey.get(w.key) ?? []), w]);
   const fresh = (iso: string) => {
     const ms = Date.parse(iso);
-    return Number.isFinite(ms) && ms <= x.nowMs && x.nowMs - ms <= MOVE_DAYS * DAY;
+    return Number.isFinite(ms) && ms <= (x.hiMs ?? x.nowMs) && x.nowMs - ms <= MOVE_DAYS * DAY;
   };
   const out = new Map<string, PersonMove>();
   const put = (m: PersonMove) => {
