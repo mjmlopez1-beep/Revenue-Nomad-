@@ -25,6 +25,10 @@ const all = allSuites();
 check("the list is every suite the file starts, in its order", JSON.stringify(all) === JSON.stringify(inFile), { listed: all.length, file: inFile.length, not: inFile.filter((x) => !all.includes(x)) });
 check("no two suites share a name", new Set(all).size === all.length);
 
+const parts = [...src.matchAll(/^run landing\S* env LANDING_PORT="\$PORT" LANDING_PART=(\d+)\/(\d+) /gm)].map((m) => [Number(m[1]), Number(m[2])]);
+const made = readFileSync("scripts/test-landing.mts", "utf8").match(/^const PARTS = \[\n([^]*?)^\];/m)?.[1].split("\n").filter(Boolean).length;
+check("every part of the landing suite is started once", made > 1 && parts.length === made && parts.every(([i, n], k) => i === k + 1 && n === made), { made, parts });
+
 const yml = readFileSync(".github/workflows/ci.yml", "utf8");
 const n = Number(yml.match(/CI_JOBS: "(\d+)"/)?.[1]);
 const matrix = yml.match(/job: \[([\d, ]+)\]/)?.[1].split(",").map(Number);
