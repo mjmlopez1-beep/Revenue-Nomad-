@@ -141,6 +141,23 @@ async function main() {
     box.forEach((a, i) => box.slice(i + 1).forEach((b) => (hits += Number(Math.abs(a.x - b.x) < a.w + b.w - 4 && a.y - a.up < b.y + b.dn - 3 && b.y - b.up < a.y + a.dn - 3))));
   }
   check("a full map on a computer: no name or face sits on another", hits === 0, hits);
+  // Someone who is only the second way into a company: drawn beside it, or counted when the drawing is full. On a phone too.
+  let lost = 0;
+  let over = 0;
+  for (const [sh, k] of [[ML.WIDE, 400 / ML.WIDE.H], [ML.TALL, 1]] as const)
+    for (let n = 2; n <= 5; n++)
+      for (let two = 1; two <= n; two++) {
+        const ps = Array.from({ length: n + two }, (_, i) => ({ id: `p${i}`, isNew: false }));
+        const cs = [...Array.from({ length: n }, (_, i) => ({ id: `c${i}`, via: i < two ? [`p${i}`, `p${n + i}`] : [`p${i}`] })), { id: "c90", via: [] }, { id: "c91", via: [] }];
+        const l = ML.layout({ people: ps, companies: cs } as never, sh);
+        if (l.people.length + l.left !== ps.length || l.people.some((p) => !l.at.has(p.id)) || l.left) lost++;
+        const box = [...l.at].map(([id, s]) => ({ x: s.x, y: s.y * k, w: id[0] === "p" ? 20 : 30, up: 17, dn: id[0] === "p" ? 34 : 52 }));
+        box.forEach((a, i) => box.slice(i + 1).forEach((b) => (over += Number(Math.abs(a.x - b.x) < a.w + b.w - 4 && a.y - a.up < b.y + b.dn - 3 && b.y - b.up < a.y + a.dn - 3))));
+      }
+  check("the second person into a company is on the map, never dropped unsaid", lost === 0, lost);
+  check("...and sits on nobody and nothing", over === 0, over);
+  const full = ML.layout({ people: [{ id: "a", isNew: false }, { id: "b", isNew: false }], companies: Array.from({ length: K.W2_MAP_COS }, (_, i) => ({ id: `c${i}`, via: ["a", "b"] })) } as never, ML.TALL);
+  check("...and when the map is full they are counted in 'and N more'", full.people.length === 1 && full.left === 1, full.left);
   // One number: the sidebar's is the page's headline.
   for (const k of ["jo", "li", "go", "free"]) check(`${k}: the sidebar says the page's number`, (await W.w2Now(X.TOK(k))) === (await home(k)).now);
   const findRow = jo.rows.find((r) => r.k === "find");

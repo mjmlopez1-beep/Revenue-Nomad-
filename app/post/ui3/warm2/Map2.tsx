@@ -46,7 +46,8 @@ export function MapView({ onPerson, onCo, onAll }: { onPerson: (id: string) => v
   };
   const pos = (id: string) => ({ left: `${(l.at.get(id)!.x / W) * 100}%`, top: `${(l.at.get(id)!.y / H) * 100}%` });
   const zoneSay = (z: W2Zone | null) => ZONES.find(([k]) => k === z)?.[1] ?? "";
-  const more = [d.more.people ? `${d.more.people.toLocaleString("en-US")} more ${d.more.people === 1 ? "person" : "people"}` : null, d.more.companies ? plural(d.more.companies, "more company", "more companies") : null].filter(Boolean).join(" and ");
+  const others = d.more.people + l.left;
+  const more = [others ? `${others.toLocaleString("en-US")} more ${others === 1 ? "person" : "people"}` : null, d.more.companies ? plural(d.more.companies, "more company", "more companies") : null].filter(Boolean).join(" and ");
   return (
     <section className="m-panel w2-map" aria-label="Your map">
       <div className="w2-map-d" role="group" aria-label="You, your people and the companies they open">

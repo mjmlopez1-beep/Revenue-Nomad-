@@ -456,6 +456,7 @@ try {
     await p.getByRole("button", { name: "Map", exact: true }).click();
     await p.locator(".w2-map-d").waitFor();
     await sleep(500);
+    check("map: Vera, the second way into Saltmarsh, is drawn there too, with a solid line", (await p.locator(".w2-map-d button.person", { hasText: "Vera" }).count()) === 1 && (await p.locator(".w2-map-d button.person", { hasText: "Cory" }).count()) === 1 && (await p.locator(".w2-map-d line.far").count()) === 0);
     await look(p, "audit-map", w);
     await p.getByRole("button", { name: "List", exact: true }).click();
     if (w === 390) {
