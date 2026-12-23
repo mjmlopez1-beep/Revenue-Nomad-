@@ -12,6 +12,8 @@ export interface StoredMessage {
   at: string;
   text: string;
   removed?: boolean;
+  /** The id the sender's page gave it: a retry with the same id is the same message (lib/messages.ts). */
+  cid?: string;
 }
 
 /**

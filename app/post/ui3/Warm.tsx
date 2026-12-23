@@ -850,7 +850,7 @@ export function LockedWays({ ids, n, lime = true, brief }: { ids: string[]; n: n
   };
   return (
     <>
-      {!brief && <span className="m-sub">Someone you know is at {cos.length === 1 ? "this company" : "these companies"}. Open {cos.length === 1 ? "it" : "them"} to see who can introduce you.</span>}
+      {!brief && <span className="m-sub">Open {cos.length === 1 ? "it" : "them"} to see who is there.</span>}
       {!brief && !free && (
         <span className="m-small" data-locked-why>
           {LOCKED_WAYS_WHY}

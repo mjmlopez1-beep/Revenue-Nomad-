@@ -3,7 +3,7 @@
 import { dealOf, pastTarget } from "../ui3/dealState";
 import { NextStepSheet } from "../ui3/NextStep";
 import { useRecord } from "../ui3/recordStore";
-import { knownPartWords } from "@/lib/countRules";
+import { knownPartWords, peopleWords } from "@/lib/countRules";
 import { PageShell } from "../ui3/frames";
 
 /**
@@ -420,7 +420,8 @@ export function PeoplePage() {
   const stage = hasSources ? 1 : 0;
   const stripKey = ["people", "people-known"][stage];
   const showStrip = first && stripOff !== stage && !stripGone(c, stripKey);
-  const knownN = (known.known?.people ?? []).filter((p) => !p.away && p.company).length;
+  // Merlin's one count (lib/countRules.ts), as Warm Paths, Home and Settings say it: those at locked companies too.
+  const knownN = known.known?.count?.known ?? (known.known?.people ?? []).filter((p) => !p.away && p.company).length;
   // Someone from the member's own files at a locked company: a count only, never which (lib/paths/types.ts fromFile).
   const lockedLine = view === "known" && !aside ? lockedKnowWords(known.known?.locked ?? 0) : null;
   // Everyone the member knows at a company on Merlin (the number Home, the menu and My Network show), when this list is a part of it.
@@ -612,9 +613,9 @@ export function PeoplePage() {
                 <span className="wb-strip-t">
                   <strong>
                     {stepDoneWord(c.start.journey, "network")}
-                    {knownN ? `Merlin found ${n(knownN)} ${knownN === 1 ? "person" : "people"} you know.` : "Your contacts are in."}
+                    {knownN ? `Merlin found ${peopleWords(knownN)}.` : "Your contacts are in."}
                   </strong>{" "}
-                  Each one is now a warm path.{c.start.journey.next ? ` Next, ${c.start.journey.next.label.replace(/^./, (x) => x.toLowerCase())}.` : ""}
+                  Each one is now a way in.{c.start.journey.next ? ` Next, ${c.start.journey.next.label.replace(/^./, (x) => x.toLowerCase())}.` : ""}
                 </span>
                 {c.start.journey.next ? (
                   <button type="button" className="btn btn-pine" onClick={() => c.start.runJourney(c.start.journey.next!.key)}>

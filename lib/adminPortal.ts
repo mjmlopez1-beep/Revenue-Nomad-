@@ -25,6 +25,7 @@ import { openedMembers } from "./funnel";
 import { activityTimes } from "./health";
 import { billingLive, planOf } from "./plan";
 import type { PipelineEntry } from "./pipeline";
+import { namedStepsInForce } from "./adminPromise";
 import { rnLinkOn } from "./rnlink/client";
 import { rnLinkCounts } from "./rnlink";
 import { graphAdminStats, investorGraphEnabled, type GraphAdminStats } from "./investors/graph";
@@ -540,15 +541,16 @@ export function portalReport(seed: Pick<Seed, "members">, state: State, nowMs = 
     const plan = planWord(s, id, nowMs);
     const end = at(r?.trialEndsAt);
     const nOpened = new Set([...Object.keys(s.planOpens?.[id] ?? {})]).size || (opened.has(id) ? 1 : 0);
-    const lastSent = Math.max(-Infinity, ...entries(id).map((e) => at(e.dates?.sent)).filter(Number.isFinite));
+    // Named rows go by plan, credits and visits only, never by a member's pipeline (lib/adminPromise.ts).
+    const away = (days: number) => !(nowMs - at(s.seen[id]) < days * DAY);
     let row: Pick<AttentionRow, "kind" | "why"> | null = null;
     if (plan === "Trial" && Number.isFinite(end) && end > nowMs && end - nowMs <= 3 * DAY) {
       const d = Math.ceil((end - nowMs) / DAY);
       row = { kind: "trialEnding", why: `Trial ends in ${d} ${d === 1 ? "day" : "days"}` };
     } else if (walledIds.has(id) && plan === "Free") row = { kind: "wall", why: "Hit 0 credits at an unlock" };
-    else if (opened.has(id) && !entries(id).length) row = { kind: "openedQuiet", why: `Opened ${nOpened} ${nOpened === 1 ? "company" : "companies"}, no pipeline` };
+    else if (plan === "Pro" && away(14)) row = { kind: "proQuiet", why: "Pro, not here in 14 days" };
+    else if (opened.has(id) && away(7)) row = { kind: "openedQuiet", why: `Opened ${nOpened} ${nOpened === 1 ? "company" : "companies"}, not here in 7 days` };
     else if (joinedAt.has(id) && !opened.has(id) && nowMs - at(joinedAt.get(id)) >= 2 * DAY) row = { kind: "nothingOpened", why: "Signed up, nothing opened" };
-    else if (plan === "Pro" && !(nowMs - lastSent < 14 * DAY)) row = { kind: "proQuiet", why: "Pro, no outreach sent in 14 days" };
     if (row) attention.push({ memberId: T.pubId(id), name: nameOf.get(id) ?? m.name, ...row, plan, lastActive: s.seen[id] ?? null });
   }
   const RANK: Record<AttentionKind, number> = { trialEnding: 0, wall: 1, openedQuiet: 2, proQuiet: 3, nothingOpened: 4 };
@@ -635,7 +637,10 @@ export function memberDetail(seed: Pick<Seed, "members">, state: State, internal
   const ev: { at: string; what: string }[] = [];
   if (joined) ev.push({ at: joined, what: "Joined Merlin" });
   if (state.firstOpen?.[internalId]) ev.push({ at: state.firstOpen[internalId], what: "Opened a first company" });
-  for (const e of state.pipeline?.[internalId]?.entries ?? []) {
+  // A member's deals never show by name (lib/adminPromise.ts). An account made as a test, the team's own, or one that can't
+  // receive mail is nobody's private pipeline. A mark by hand alone doesn't open one: it can be put on any member.
+  const ownTest = reasons.some((r) => r !== "marked");
+  for (const e of ownTest || namedStepsInForce(nowMs) ? (state.pipeline?.[internalId]?.entries ?? []) : []) {
     ev.push({ at: e.createdAt, what: "Added a company to the pipeline" });
     if (e.dates?.sent) ev.push({ at: e.dates.sent, what: "Sent outreach" });
     if (e.dates?.replied) ev.push({ at: e.dates.replied, what: "Got a reply" });

@@ -500,7 +500,7 @@ if (BASE) {
   check("Not now on set-up's screens: done with nothing answered, the app opens", />\s*Not now\s*</.test(AS) && /const done = await act\(\{ type: "profile", setupLater: true \}, \{ quiet: true \}\);/.test(AS));
   check("an account menu with Sign out in the set-up header", /export function AccountMenu/.test(SP) && />\s*Sign out\s*</.test(SP) && /<AccountMenu name=\{me\.name\} email=\{me\.email\} signOut=\{signOut\}[^>]*\/>/.test(AS) && /signOut=\{signOut\} \/>;/.test(RT));
   check("a deep link that arrived during set-up opens once it is done (unless set-up chose a place)", /deepLink\.current = `\?\$\{keep\}`/.test(RT) && /if \(!PLACE_KEYS\.some\(\(k\) => u\.searchParams\.has\(k\)\)\)/.test(RT) && /const PLACE_KEYS = \["c", "p"/.test(RT));
-  const M2 = readFileSync("app/post/messages/Messages2.tsx", "utf8");
+  const M2 = readFileSync("app/post/messages/Composer.tsx", "utf8");
   const M1 = readFileSync("app/post/Messages.tsx", "utf8");
   check("the Messages composer's maxLength is the 2,000 limit itself", /maxLength=\{MAX\}/.test(M2) && !/MAX \+ 200/.test(M2 + M1) && /const MAX = 2000;/.test(M2));
 }

@@ -218,7 +218,11 @@ run connected env CONNECTED_PORT="$PORT" npx tsx scripts/test-connected.mts
 # The joined build (scripts/test-joined.mts, owner Dec 22, 2026): seven journeys at 390 and 1280 on made-up members, from set-up to the first note, a morning in month three, one company across every page, a reply to won, earn and spend, Free, and back after 30 days, each checking the connection rules it meets.
 run joined env JOINED_PORT="$PORT" npx tsx scripts/test-joined.mts
 # The first screen after an email's button (scripts/test-landing.mts, lib/landing.ts, RN_LANDING): the invite's join page and the inviter's card after set-up, the claim emails' line counted again, a claim straight into the usual set-up with the seat in it (one, several, or one an admin checks) and on to Home, a referred lead's join page and company, what a connection by invite never opens, nothing more told to whoever holds a forwarded link, off by default, and the lead part behind its own switch (RN_LANDING_LEAD), as it was without it. In process, then at 390 and 1280.
-run landing env LANDING_PORT="$PORT" npx tsx scripts/test-landing.mts
+# Four suites of one file (PARTS there): each width in two parts, each with its own server and state, every check in exactly one of them. The file alone, with no options, runs all of it.
+run landing env LANDING_PORT="$PORT" LANDING_PART=1/4 npx tsx scripts/test-landing.mts
+run landing-2 env LANDING_PORT="$PORT" LANDING_PART=2/4 npx tsx scripts/test-landing.mts
+run landing-3 env LANDING_PORT="$PORT" LANDING_PART=3/4 npx tsx scripts/test-landing.mts
+run landing-4 env LANDING_PORT="$PORT" LANDING_PART=4/4 npx tsx scripts/test-landing.mts
 # Ask Claude or ChatGPT (scripts/test-icp-paste.mts, lib/icpPaste.ts, mockups C1 to C3): the pasted answer read onto Merlin's own picker values, hard (markdown, tables, ranges, other languages, junk, huge and hostile pastes), then the page: one copy button, plain links, one paste field, badges, nothing saved until Looks right. In process.
 run icp-paste npx tsx scripts/test-icp-paste.mts
 # The company field and set-up's companies (scripts/test-company-field.mts): suggestions as you type from a bundled directory, any website shape, and a company new to Merlin added with its website, never refused. In process.
@@ -283,6 +287,7 @@ serve studio npx tsx scripts/test-studio.mts
 run messages npx tsx scripts/test-messages.mjs
 # Messages in the new look (app/post/messages, lib/messagesDraft.ts, lib/messagesAi.ts, app/api/messages): kinds, filters and words, Draft with Merlin from a template in the member's voice, Merlin's AI behind its switch, Close and its own agreement, the route, purge and the export. In process, on a made-up seed.
 run messages2 npx tsx scripts/test-messages2.mts
+run chat npx tsx scripts/test-chat.mts
 # Alerts in Slack and webhooks (lib/notify), with fetch and name lookups replaced: nothing leaves the machine.
 run notify npx tsx scripts/test-notify.mts
 # The radar (lib/radar; FEATURE_NAME to members): each signal, the profile and before-function matching, never twice, every signal for every member with nothing locked named, links to the day's companies, the day's view and its 2-credit unlock, instant for Pro, no nothing-days, opt-out and unsubscribe, Slack and email, follow-ups due from Your pipeline (above the companies, a day with only follow-ups still emails once, nothing locked or from Google named). Fetch replaced: nothing leaves the machine.
@@ -443,6 +448,8 @@ run adminclose npx tsx scripts/test-admin-close.mts
 run adminmembers npx tsx scripts/test-admin-members.mts
 # The admin portal (lib/adminPortal.ts, lib/table.ts testAccountsOf, app/api/admin/portal, app/api/admin/test-accounts, app/post/admin2): one test-account rule (made as a test member, an address that can't receive mail, the owner's and the team's accounts, marked by hand) that every admin number respects, the owner's account in no number, mark and unmark (the product unchanged for them), each number on a made-up state worked out by hand, 403 for members, signed out and "See it as a member", no invented number on an empty state, the gradient funnel, and every earlier admin tool still reachable. In process.
 run admin2 npx tsx scripts/test-admin2.mts
+# What the privacy page promises about admins (lib/adminPromise.ts): while it says usage is counted as totals only, nothing beside a member's name in the portal, the members list or the download comes from their pipeline, network or notes; test and team accounts keep their steps, a mark by hand opens nobody's. In process, on a made-up seed.
+run adminpromise npx tsx scripts/test-admin-promise.mts
 # The one-time removal of the audit's test records (DATA-5: lib/testCleanup.ts, lib/testCleanupCore.ts, loadState, lib/backup.ts snapshotBefore): on a made-up state with the targets under made-up ids and look-alikes that must stay, the backup first (and nothing changed when it can't be written), every target gone with what hangs on it, the look-alikes untouched, a second run and a resumed run counted once, one log line of counts; going forward, no test company named to a real member in a list, Peers or the connector. In process.
 run cleanup npx tsx scripts/test-cleanup.mts
 # Plans and payments (lib/plan.ts, lib/billing): the trial and its extension, pause, cancel, the Stripe webhook (signature, each event, once), monthly credits and top-ups, Free's limits on and off, nothing changed with billing off. Fetch replaced: nothing reaches Stripe.

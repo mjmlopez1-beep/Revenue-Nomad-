@@ -1,8 +1,9 @@
 /**
- * A note the member already sent someone, from their own open deals (lib/pipeline.ts): so no page offers a first note, or
- * says "never met", to a person they have written to. Theirs alone, matched by the member, the seat, or the full name.
+ * A note the member already sent someone, from their own open deals (lib/pipeline.ts), an introduction they asked for
+ * included: so no page offers a first note, or says "never met", to a person they have written to. Theirs alone, matched
+ * by the member, the seat, or the full name.
  */
-import { isOpen, type PipelineEntry, type PipelineLog } from "../pipeline";
+import { isOpen, openAsk, type PipelineEntry, type PipelineLog } from "../pipeline";
 import type { State } from "../table";
 import { personKey } from "./match";
 
@@ -30,10 +31,19 @@ const isTo = (e: PipelineEntry, who: WroteWho): boolean => {
 export function noteSentTo(s: State, memberId: string, who: WroteWho, companyId?: string | null): Wrote | null {
   const log = (s as State & { pipeline?: Record<string, PipelineLog> }).pipeline?.[memberId];
   let best: PipelineEntry | null = null;
+  // Asked for an introduction: the note went to them, and the deal names nobody at the company yet.
+  let asked: Wrote | null = null;
+  const k = personKey(who.name ?? null);
   for (const e of log?.entries ?? []) {
     if (companyId && e.companyId !== companyId) continue;
+    const ask = openAsk(log, e);
+    if (ask && ((!!who.member && ask.introducer.memberId === who.member) || (!!k && k === personKey(ask.introducer.name ?? null)))) {
+      const at = ask.askedAt.slice(0, 10);
+      if (!asked || at > (asked.at ?? "")) asked = { at, due: e.due ?? null, back: !!ask.repliedAt, companyId: e.companyId };
+    }
     if (!isOpen(e.stage) || e.stage === "reach" || !isTo(e, who)) continue;
     if (!best || (e.lastOut ?? "") > (best.lastOut ?? "")) best = e;
   }
-  return best && { at: (best.lastOut || best.dates.sent || "").slice(0, 10) || null, due: best.due ?? null, back: best.stage !== "sent", companyId: best.companyId };
+  if (!best) return asked;
+  return { at: (best.lastOut || best.dates.sent || "").slice(0, 10) || null, due: best.due ?? null, back: best.stage !== "sent", companyId: best.companyId };
 }

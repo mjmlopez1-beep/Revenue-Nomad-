@@ -167,6 +167,11 @@ async function main() {
   check("the file's rows are a different figure, labelled apart: N LinkedIn connections, M at companies on Merlin", pv.linkedin?.rows === 7 && pv.linkedin.matched === people!.bySource.linkedin && R.fileLine("linkedin", 7, pv.linkedin.matched) === `7 LinkedIn connections, ${n(pv.linkedin.matched)} at companies on Merlin`, pv.linkedin);
   check("the connector labels the file the same way", JSON.stringify(acc.counts?.from_your_files ?? []).includes(R.fileLine("linkedin", 7, people!.bySource.linkedin)), acc.counts);
   check("never two words for one count: rows at no company on Merlin are not people you know", people!.known < 7 + 2 && people!.bySource.linkedin <= 5, people);
+  const pp = readFileSync(path.join(import.meta.dirname, "../app/post/people/People.tsx"), "utf8");
+  check("People says that same number and words after a source comes in, never only the part it lists", /const knownN = known\.known\?\.count\?\.known \?\?/.test(pp) && /Merlin found \$\{peopleWords\(knownN\)\}/.test(pp));
+  const TY = await import("../lib/paths/types");
+  check("the map's name for one kind of way in is not the name of the people count: they count companies and people", !/contacts and connections/i.test(TY.LAYER_WORDS[1]) && TY.LAYER_WORDS[1] === "Through your contacts");
+  check("a count of ways in that holds connections never in touch never says people you know", TY.waysInWords(2) === "2 ways in" && !/waysWords/.test(readFileSync(path.join(import.meta.dirname, "../app/post/network/SmartPaths.tsx"), "utf8")));
 
   /* ---------- 2. warm paths ---------- */
   console.log("\n2. Warm paths");

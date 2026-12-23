@@ -275,7 +275,7 @@ async function main() {
     ["Companies table", "app/post/Tables.tsx"],
     ["Seats", "app/post/Seats.tsx"],
     ["Fractionals", "app/post/Fractionals.tsx"],
-    ["Messages", "app/post/messages/Messages2.tsx"],
+    ["Messages", "app/post/messages/Details.tsx"],
     ["Lookalikes", "app/post/ui3/Lookalikes.tsx"],
     ["Record drawer", "app/post/Drawer.tsx"],
   ];
