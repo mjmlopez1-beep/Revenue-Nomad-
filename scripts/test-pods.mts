@@ -28,9 +28,8 @@
  *     pipeline's stages, sharing says what is true for the setting, a pitch never names a locked company, the map's
  *     plan names its company, what the pod adds, joins in one line.
  */
-import "./after18.mts";
 import { createHmac } from "node:crypto";
-import { POLICY_ON } from "./policyOn.mts";
+import { joinedWith18 } from "./policyOn.mts";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -180,13 +179,12 @@ async function main() {
   check("the server refuses every pods read and change", (await throwsWith(P.podsList(JO), /aren't on yet/)) && (await throwsWith(P.podAct(JO, { op: "start" }), /aren't on yet/)));
   const msgs0 = await M.listConversations(JO);
   check("Messages has no pod thread", !(msgs0?.conversations ?? []).some((c) => c.id.startsWith("pod_")));
-  check("RN_POD_REACH alone turns nothing on", ((process.env.RN_POD_REACH = "1"), !C.podsOn() && !C.podReachOn(true)));
+  check("RN_POD_REACH alone turns nothing on", ((process.env.RN_POD_REACH = "1"), !C.podsOn() && !C.podReachOn()));
 
   process.env.RN_PODS = "1";
   process.env.RN_POD_REACH = "1";
   await PA.importConnections(JO, CONNECTIONS);
-  check("RN_POD_REACH on, Privacy 1.8 not in effect: names are off", (await t.buildView(JO)).me?.pods?.reach === false);
-  await T.mutate((s) => void ((s.grow ??= {} as never).policy = structuredClone(POLICY_ON) as never));
+  check("RN_POD_REACH on: a member from before Privacy 1.8 has names off, and nothing asks", (await t.buildView(JO)).me?.pods?.names === false && !("agree" in (await t.buildView(JO)).me!));
   // Otto asked to be removed at Cedar (Remove my name).
   const leaderKey = (companyId: string, name: string) => createHmac("sha256", "test-id-secret-not-real").update(`leader:${companyId}:${nameKey(name)}`).digest("base64url").slice(0, 20);
   await T.mutate((s) => {
@@ -203,7 +201,7 @@ async function main() {
   const POD = started.pod!;
   check("the starter is asked too: nothing of theirs shows until they say yes", (await P.podView(JO, POD)).myShare === null);
   await P.podAct(JO, { op: "share", pod: POD, on: true });
-  for (const tok of [JO, BO, PRO, RITA, NELL]) await t.perform(tok, { type: "settings", agree: "1.8" } as never);
+  await T.mutate((s) => joinedWith18(s, ["mem_jo", "mem_bo", "mem_pro", "mem_rita", "mem_nell"]));
   check("any member can start one, and leads it", !!POD && (await P.podsList(JO)).pods[0]?.isLeader === true);
   const ids = ["mem_bo", "mem_pro", "mem_rita", "mem_nell", "mem_sam"];
   for (const id of ids) await P.podAct(JO, { op: "invite", pod: POD, member: pub(id) });
@@ -266,18 +264,19 @@ async function main() {
   check("switched back on: it shows again", json(await P.reachView(PRO, POD, "", "")).includes("Dana Whitfield"));
 
   /* ---------- 3b. names on by their own agreement ---------- */
-  console.log("\n3b. Agreeing, and what stays off");
+  console.log("\n3b. Joined with 1.8 (agreed), from before (the rest), and what stays off");
   {
-    type Say = "unasked" | "no" | "count" | "agreed" | "agreed and said yes before" | "agreed, no to this pod" | "agreed, names off, count";
-    const SAYS: Say[] = ["unasked", "no", "count", "agreed", "agreed and said yes before", "agreed, no to this pod", "agreed, names off, count"];
+    type Say = "turned on" | "unasked" | "no" | "count" | "agreed" | "agreed and said yes before" | "agreed, no to this pod" | "agreed, names off, count";
+    const SAYS: Say[] = ["turned on", "unasked", "no", "count", "agreed", "agreed and said yes before", "agreed, no to this pod", "agreed, names off, count"];
     const say = (id: string, v: Say) =>
       T.mutate((s) => {
         const p = s.pods!.list.find((x) => x.id === POD)!;
         const m = p.members.find((x) => x.id === id)!;
-        m.share = v === "unasked" || v === "agreed" ? null : !/^no$|no to/.test(v);
+        m.share = v === "unasked" || v === "agreed" || v === "turned on" ? null : !/^no$|no to/.test(v);
         const g = (s.grow ??= {} as never) as { agreed?: Record<string, unknown> };
         g.agreed ??= {};
-        if (/^agreed/.test(v)) g.agreed[id] = { v: "1.8", at: ago(1), how: "screen", google: [] };
+        if (/^agreed/.test(v)) g.agreed[id] = { v: "1.8", at: ago(1), how: "join", google: [] };
+        else if (v === "turned on") g.agreed[id] = { v: "1.8", at: ago(1), how: "switch", google: [] };
         else delete g.agreed[id];
         const sh = { ...C.shareOf(s.pods, id) };
         delete sh.names;
@@ -304,7 +303,7 @@ async function main() {
       for (const pro of SAYS) {
         await say("mem_jo", jo);
         await say("mem_pro", pro);
-        const shows = (v: Say) => v === "agreed" || v === "agreed and said yes before";
+        const shows = (v: Say) => v === "turned on" || v === "agreed" || v === "agreed and said yes before";
         const counts = (v: Say) => v === "count" || v === "agreed, names off, count";
         // Names rest on Jordan's own agreement alone. A count still takes a yes from both (showing names is more).
         const want = shows(jo) ? "names" : counts(jo) && (counts(pro) || shows(pro)) ? "count" : "nothing";
@@ -323,7 +322,7 @@ async function main() {
     // The questions, by their own taps.
     await say("mem_jo", "count");
     const v = await P.podView(JO, POD);
-    check("someone who said yes to a count keeps a count until they agree", v.reach && v.myShare === true && v.myNames === false && (await level()).got === "count");
+    check("someone who said yes to a count keeps a count until they turn names on", v.reach && v.myShare === true && v.myNames === false && (await level()).got === "count");
     const yes = await P.podAct(JO, { op: "names", on: true });
     check("the one switch on: names show, and the date and version are kept", yes.message === "Your pods see names of people you know." && (await level()).got === "names" && ((await t.loadState()).grow as unknown as { agreed: Record<string, { v: string; how: string }> }).agreed.mem_jo.v === "1.8");
     await P.podAct(PRO, { op: "ask", pod: POD, mate: pub("mem_jo"), key: danaKey, company: pub(NORTH) });
@@ -345,36 +344,23 @@ async function main() {
     await P.podAct(JO, { op: "names", on: true });
     await P.podAct(JO, { op: "share", pod: POD, on: false });
     const none = (await level()).got;
-    await t.perform(JO, { type: "settings", agree: "1.8" } as never);
-    check("a no to one pod stays a no, agreeing again or not", none === "nothing" && (await level()).got === "nothing");
-    // Privacy 1.8 not in effect: an agreement counts for nothing, and can't be given.
-    for (const id of ["mem_jo", "mem_pro"]) await say(id, "agreed and said yes before");
-    await T.mutate((s) => void delete (s.grow as { policy?: unknown }).policy);
-    const early = await level();
-    check("before the policy is in effect, an agreement shows a count", early.got === "count" && early.asked !== "asked", early);
+    await P.podAct(JO, { op: "names", on: false });
+    await P.podAct(JO, { op: "names", on: true });
+    check("a no to one pod stays a no, with names off and on again", none === "nothing" && (await level()).got === "nothing");
+    // Turned on and off by a member from before: exactly as they were, and the yes is gone whole.
     await say("mem_jo", "count");
-    const tried = await t.perform(JO, { type: "settings", agree: "1.8" } as never).then(() => "ok", (e: Error) => e.message);
     const held = () => t.loadState().then((s) => (s.grow as unknown as { agreed: Record<string, unknown> }).agreed.mem_jo);
-    check("nor can one be given then", (await throwsWith(P.podAct(JO, { op: "names", on: true }), /yet/)) && tried !== "ok" && !(await held()), tried);
-    // The notice sent and the version in effect, with no answer: never an agreement.
-    await T.mutate((s) => void ((s.grow as { policy?: unknown }).policy = { ...structuredClone(POLICY_ON), to: { mem_jo: { s: "sent", at: ago(10) } } }));
-    check("a notice sent, and silence: still a count, and the next visit asks", (await level()).got === "count" && (await t.buildView(JO)).me?.agree?.v === "1.8");
-    check("another version named: refused", (await throwsWith(t.perform(JO, { type: "settings", agree: "1.7" } as never), /./)) && !(await held()));
-    // Not now: Merlin opens, names stay off, asked again after a week, once.
-    const real = Date.now;
-    const later = async (days: number) => ((Date.now = () => real() + days * DAY), (await t.buildView(JO)).me?.agree ?? null);
-    try {
-      await t.perform(JO, { type: "settings", agree: "later" } as never);
-      const [same, day6, day8] = [await later(0), await later(6), await later(8)];
-      await t.perform(JO, { type: "settings", agree: "later" } as never);
-      const [after, year] = [await later(8), await later(400)];
-      check("Not now: no question, names off, and one more ask a week later, then never", same === null && day6 === null && day8?.v === "1.8" && after === null && year === null, { same, day6, day8, after, year });
-    } finally {
-      Date.now = real;
-    }
-    check("after Not now twice: still a count", (await level()).got === "count" && !(await held()));
-    await t.perform(JO, { type: "settings", agree: "1.8" } as never);
-    check("agreeing on the screen turns names on, and the question goes", (await level()).got === "names" && (await t.buildView(JO)).me?.agree === null && (await t.buildView(JO)).me?.pods?.names === true);
+    const was = await level();
+    await t.perform(JO, { type: "settings", podNames: true } as never);
+    const on = [(await level()).got, !!(await held())];
+    await t.perform(JO, { type: "settings", podNames: false } as never);
+    check("from before, on in Settings and off again: names, then the same count as before", on[0] === "names" && on[1] === true && json(await level()) === json(was) && was.got === "count" && !(await held()), { on, was });
+    // RN_POD_REACH off: an agreement shows a count, and names can't be turned on.
+    for (const id of ["mem_jo", "mem_pro"]) await say(id, "agreed and said yes before");
+    delete process.env.RN_POD_REACH;
+    const early = await level();
+    check("names off for the server: an agreement shows a count, and the switch can't go on", early.got === "count" && early.asked !== "asked" && (await throwsWith(P.podAct(JO, { op: "names", on: true }), /yet/)), early);
+    process.env.RN_POD_REACH = "1";
     for (const id of ["mem_jo", "mem_pro"]) await say(id, "agreed and said yes before");
   }
 

@@ -44,9 +44,9 @@ import { emailEnabled, sendEmail } from "../email";
 import { emailLinker } from "../emailIn";
 import { logAlert, pushInbox } from "../inbox";
 import { publicBase } from "../links";
-import { policyLive } from "../policy/core";
+import { covered } from "../policy/agree";
 import type { MemberNetwork } from "../google/types";
-import { mailFor, planFor, sendOne } from "../inviteMonthly";
+import { mailFor, monthlyFor, planFor, sendOne } from "../inviteMonthly";
 import { mayNameGoogle, ownRead, provenAddress } from "./own";
 import { monthsOf } from "../inviteMonthlyCore";
 import { functionOf } from "../tableFields";
@@ -62,12 +62,12 @@ const CAP_OF: Record<SchedKind, CapKind> = { crystal: "radar", weekly: "digest",
 
 /* ---------- the member's time zone ---------- */
 
-/** The time zone the member's browser says, kept when it changed. Nothing while the switch is off, or before the policy that says so is in effect. */
-export async function keepTz(token: string | null, tz: string | null, nowMs = Date.now()): Promise<void> {
+/** The time zone the member's browser says, kept when it changed. Nothing while the switch is off, or for a member Privacy 1.8, which says so, doesn't cover: theirs come on Eastern time. */
+export async function keepTz(token: string | null, tz: string | null): Promise<void> {
   if (!cadenceOn() || !tzOk(tz)) return;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
-  if (!me || !policyLive(s.grow, nowMs) || s.grow?.tz?.[me.id] === tz) return;
+  if (!me || !covered(s, me.id) || s.grow?.tz?.[me.id] === tz) return;
   await T.mutate((d) => void ((growOf(d).tz ??= {})[me.id] = tz));
 }
 const tzOf = (s: State, id: string) => (tzOk(s.grow?.tz?.[id]) ? s.grow!.tz![id] : DEFAULT_TZ);
@@ -84,7 +84,7 @@ function onFor(s: State, id: string): Set<SchedKind> {
   if (everyOf(s, id)) out.add("crystal");
   if (!p.digestOff && process.env.RN_DIGEST !== "0") out.add("weekly");
   if (podsOn() && !p.peerEmailOff && !p.podPicksOff && !podded(s, id)) out.add("podpicks");
-  if (!p.peerEmailOff && !p.inviteMonthlyOff) out.add("toinvite");
+  if (monthlyFor(s, id) && !p.peerEmailOff && !p.inviteMonthlyOff) out.add("toinvite");
   return out;
 }
 /** Logged alerts that are Merlin's own emails, not one a member set up. */
@@ -156,7 +156,7 @@ export async function makeCrystal(seed: Seed, s: State, m: Member, base: string,
   };
   const ways = await companyRecords(token, day.picks.filter((p) => !p.co.locked).map((p) => p.co.id), { tz, nowMs, rows });
   const names = googleNames(s, m.id);
-  const may = mayNameGoogle(seed, s, m.id, nowMs);
+  const may = mayNameGoogle(seed, s, m.id);
   /** The way in, as the company's page says it (lib/company/record.ts), without a name this email may not carry. */
   const wayLine = (w: DayWay | null | undefined): string | null => {
     if (!w || w.kind === "locked" || w.kind === "find") return null;
@@ -263,14 +263,13 @@ const empty = new Map<string, number>();
 let running = false;
 const breathe = () => new Promise<void>((r) => setImmediate(r));
 
-/** Every scheduled email due now, in each member's own time zone. Nothing unless RN_EMAIL_CADENCE=1 and the policy is in effect (lib/policy). Returns how many went. */
+/** Every scheduled email due now, in each member's own time zone. Nothing unless RN_EMAIL_CADENCE=1. Returns how many went. */
 export async function scheduledEmails(base: string, nowMs = Date.now()): Promise<number> {
   if (!cadenceOn() || !base || !emailEnabled() || running) return 0;
   running = true;
   let sent = 0;
   try {
     const [seed, s0] = await Promise.all([loadSeed(), loadState()]);
-    if (!policyLive(s0.grow, nowMs)) return 0;
     const idx = T.memberIndex(seed, s0);
     let lists: Lists | null = null;
     for (const m of idx.all) {
@@ -372,7 +371,7 @@ async function one(id: string, kind: SchedKind, slot: string, tz: string, base: 
       x.s = how;
       if (how === "sent") noted(d, id, kind, at, made.mail.subject, nowMs);
     },
-    ...(made.google ? { still: (sd: Seed, d: State) => mayNameGoogle(sd, d, id, nowMs) } : {}),
+    ...(made.google ? { still: (sd: Seed, d: State) => mayNameGoogle(sd, d, id) } : {}),
   });
   return ok ? "sent" : "not";
 }

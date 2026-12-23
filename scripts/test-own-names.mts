@@ -21,7 +21,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { POLICY_ON } from "./policyOn.mts";
+import { joinedWith18 } from "./policyOn.mts";
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 let passed = 0;
@@ -290,7 +290,6 @@ async function main() {
   /* ---------- 6 ---------- */
   console.log("\n6. Pods");
   {
-    // Names pass only once Privacy 1.8 is in effect.
     const day = now;
     now = Date.parse("2027-01-12T15:00:00Z");
     const X: P = { name: "Xia Sightmade", email: "xia@sight-mail.co", title: "CRO", co: "c_sight" };
@@ -302,13 +301,12 @@ async function main() {
         for (const c of seed.companies) s.unlocks[`${c.id}.identity`] = members.map((m) => m.id);
         const p = PC.newPod(POD, "Made up pod", ADA.id, null, "k", ago(5)) as unknown as Any;
         p.members = [ADA, BEA].map((m) => ({ ...p.members[0], id: m.id, at: ago(5), share: true }));
-        s.grow.policy = structuredClone(POLICY_ON);
         s.pods = { list: [p], share: {} };
         s.paths[BEA.id] = file(X);
-        // Both agreed to 1.8 with what they have at Google now, unless the case says otherwise.
+        // Both joined with 1.8, with what they have at Google now, unless the case says otherwise.
         s.grow.agreed = { [ADA.id]: true, [BEA.id]: true };
         f(s);
-        for (const id of Object.keys(s.grow.agreed)) if (s.grow.agreed[id] === true) s.grow.agreed[id] = { v: "1.8", at: ago(1), how: "screen", google: [s.network[id]?.google?.connectedAt, s.network[id]?.gmail?.connectedAt].filter(Boolean).map((link) => ({ link, at: ago(1) })) };
+        for (const id of Object.keys(s.grow.agreed)) if (s.grow.agreed[id] === true) s.grow.agreed[id] = { v: "1.8", at: ago(1), how: "join", google: [s.network[id]?.google?.connectedAt, s.network[id]?.gmail?.connectedAt].filter(Boolean).map((link) => ({ link, at: ago(1) })) };
       });
     /** Everything a member reads of the pod. */
     const seen = async (tok = ADA.token) => {
@@ -467,10 +465,9 @@ async function main() {
     const said1 = (link = ago(20), ok = true) => ({ [ADA.id]: { ok, at: ago(1), v: "1.8", link } });
     const agreed = (s: Any, kind: "con" | "cal" | "gm" = "con") => {
       s.network[ADA.id] = { ...google("con", { name: "Someone Elsemade", email: "else@else-mail.co", co: "c_old" }), ...google(kind, DANA) };
-      s.grow.policy = structuredClone(POLICY_ON);
+      joinedWith18(s, [ADA.id]);
       s.grow.nameOk = said1(s.network[ADA.id].google.connectedAt);
     };
-    // The policy starts in January.
     now = Date.parse("2027-01-12T15:00:00Z");
     const f = await moved((s) => void (s.paths[ADA.id] = file(DANA)));
     const g = await moved((s) => agreed(s));
@@ -488,7 +485,8 @@ async function main() {
       ["said Not now", (s) => void (s.grow.nameOk[ADA.id].ok = false)],
       ["never asked", (s) => void delete s.grow.nameOk],
       ["said yes on an earlier connection", (s) => void (s.grow.nameOk = said1("2025-01-01T00:00:00.000Z"))],
-      ["the policy not in effect", (s) => void delete s.grow.policy],
+      ["joined before Privacy 1.8, whatever is kept", (s) => void delete s.grow.agreed[ADA.id]],
+      ["joined before, with names on in their pods", (s) => void (s.grow.agreed[ADA.id].how = "switch")],
       ["Google access taken away", (s) => void (s.network[ADA.id].google.status = "reconnect")],
     ];
     for (const [name, x] of nots) {

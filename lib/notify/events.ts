@@ -606,7 +606,7 @@ async function watchPass(nowMs: number, origin?: string): Promise<{ looked: bool
       }
       if (w.known.on && leaders.length) {
         // Known from Google alone: the bell, and their own email once they said yes to it. Never Slack.
-        const yes = mayNameGoogle(seed, s, m.id, nowMs);
+        const yes = mayNameGoogle(seed, s, m.id);
         for (const mv of movesToTell(s, m, g, leaders)) {
           const name = named(mv.leader.companyId);
           lines.push({
@@ -695,7 +695,7 @@ async function watchPass(nowMs: number, origin?: string): Promise<{ looked: bool
       const emailed = async (all: QueuedLine[]): Promise<void> => {
         // A yes taken back, or Google gone, since the line was kept: it stays in the bell.
         const now1 = await loadState();
-        const lines = mayNameGoogle(seed, now1, m.id, Date.now()) ? all : all.filter((l) => !l.yes);
+        const lines = mayNameGoogle(seed, now1, m.id) ? all : all.filter((l) => !l.yes);
         if (!lines.length || !base || !emailEnabled() || !/@/.test(m.email ?? "")) return;
         try {
           const linker = emailLinker(seed, s1, m.id, base, nowMs);
@@ -716,7 +716,7 @@ async function watchPass(nowMs: number, origin?: string): Promise<{ looked: bool
             unsubscribeUrl,
           });
           // The one gate for Merlin's own emails (lib/grow.ts): past the 3-a-week cap the bell line above is all they get.
-          const still = lines.some((l) => l.yes) ? (sd: Seed, st: State) => mayNameGoogle(sd, st, m.id, Date.now()) : undefined;
+          const still = lines.some((l) => l.yes) ? (sd: Seed, st: State) => mayNameGoogle(sd, st, m.id) : undefined;
           const went = await (await import("../grow")).sendCapped(m.id, "alert", mail, { unsubscribeUrl }, Date.now(), still);
           // Taken back while it was being made: the rest of it goes, without what rested on the yes.
           if (went === "changed") return emailed(lines.filter((l) => !l.yes));

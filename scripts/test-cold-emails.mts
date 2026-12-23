@@ -14,7 +14,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { POLICY_ON } from "./policyOn.mts";
+import { joinedWith18 } from "./policyOn.mts";
 import { ID, PICKABLE, WORLD_UNSET, worldEnv, writeWorld } from "./homeLoopWorld.mts";
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -65,7 +65,7 @@ await mutate((s) => {
   s.paths[ID.NEW].linkedin.rows = [...s.paths[ID.NEW].linkedin.rows, { f: "Quite", l: "Eligible", p: "Fractional CFO", e: "quite.eligible@outside-mail.co", u: "quite-eligible" }];
 });
 const roles = (at: number) => mutate((s) => PICKABLE.forEach(([id], k) => Object.assign(s.scan.roles[id], { firstSeen: new Date(at - (k + 1) * DAY).toISOString(), postedAt: new Date(at - (k + 1) * DAY).toISOString(), lastSeen: new Date(at - HOUR).toISOString() })));
-const clean = () => mutate((s) => ((s.grow ??= {}).cap = {}, (s.grow.sched = {}), (s.grow.monthly = {}), (s.grow.policy = structuredClone(POLICY_ON)), (s.digest.members = {}), Object.values(s.radar.members as Any).forEach((x: Any) => (delete x.lastMailAt, delete x.lastAt, (x.sent = {}), (x.shown = {}))), (s.radar.lastRunDay = "2027-01-01"), (s.radar.lastRunAt = "2027-01-01T13:00:00.000Z")));
+const clean = () => mutate((s) => ((s.grow ??= {}).cap = {}, (s.grow.sched = {}), (s.grow.monthly = {}), joinedWith18(s, Object.values(ID)), (s.digest.members = {}), Object.values(s.radar.members as Any).forEach((x: Any) => (delete x.lastMailAt, delete x.lastAt, (x.sent = {}), (x.shown = {}))), (s.radar.lastRunDay = "2027-01-01"), (s.radar.lastRunAt = "2027-01-01T13:00:00.000Z")));
 let flip = false;
 /** As right after a start: nothing kept, nothing safe from before, no member's last answer. */
 const cold = async () => {

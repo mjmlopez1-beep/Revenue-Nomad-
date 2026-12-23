@@ -225,7 +225,7 @@ export interface RadarPrefsStored {
   /** They picked how often the email comes, daily included (daily keeps no radarEmail). */
   radarPicked?: true;
 }
-/** The email's choice and whether Crystal Ball posts to Slack, as the profile says. `mondays`: the scheduled emails are live (lib/policy cadenceLive), so it is weekly until the member picks. */
+/** The email's choice and whether Crystal Ball posts to Slack, as the profile says. `mondays`: the scheduled emails are on (lib/cadence cadenceOn), so it is weekly until the member picks. */
 export function radarPrefs(p: RadarPrefsStored | undefined, mondays = false): { email: RadarEmail; slack: boolean } {
   if (p?.radarOff) return { email: "off", slack: false };
   const email = p?.radarEmail && (RADAR_EVERY as readonly string[]).includes(p.radarEmail) ? p.radarEmail : p?.radarEmail === "off" ? "off" : mondays && !p?.radarPicked ? "weekly" : "daily";

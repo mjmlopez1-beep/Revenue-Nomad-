@@ -5,6 +5,7 @@
  *
  *   npx tsx scripts/test-wf3.mts      exits 1 on any failure
  */
+import { growJoined } from "./policyOn.mts";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -45,7 +46,7 @@ writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(seed));
 const seen = iso(t0 - 2 * DAY);
 writeFileSync(
   path.join(dir, "intel.json"),
-  JSON.stringify({
+  JSON.stringify({ grow: growJoined(seed.members.map((m) => m.id)),
     ledger: [],
     values: {},
     unlocks: { "c_north.identity": ["mem_c"], "c_ember.identity": ["mem_c"] },

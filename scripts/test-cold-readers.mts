@@ -10,11 +10,9 @@
  *
  *   npx tsx scripts/test-cold-readers.mts
  */
-import "./after18.mts";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { FNS, makeWorld } from "./perf-world.mts";
-import { POLICY_ON } from "./policyOn.mts";
 
 let passed = 0;
 let failed = 0;
@@ -127,7 +125,6 @@ for (const [name, f] of readers) {
 {
   Object.assign(process.env, { RN_PODS: "1", RN_POD_REACH: "1" });
   const P = await import("../lib/pods");
-  await T.tableInternals.mutate((d) => void (((d as { grow?: { policy?: unknown } }).grow ??= {}).policy = structuredClone(POLICY_ON)));
   const mate = W.ACTIVE[1];
   const started = (await P.podAct(mate.token, { op: "start", name: "Made up pod" })) as { pod?: string };
   const pod = started.pod!;

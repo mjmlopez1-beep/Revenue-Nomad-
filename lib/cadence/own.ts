@@ -13,7 +13,7 @@ import type { MemberNetwork } from "../google/types";
 import { contactsConnected } from "../google/types";
 import { forgetSource } from "../paths/plan";
 import { forgetGoogle, type PipelineLog } from "../pipeline";
-import { policyLive } from "../policy/core";
+import { covered } from "../policy/agree";
 import { nameYes } from "../policy/names";
 import { asideState, readingAside, tableInternals as T, type AsideParts, type Member, type Seed, type State } from "../table";
 
@@ -22,8 +22,8 @@ const netsOf = (s: State): Nets => (s as { network?: Nets }).network ?? {};
 
 /** The member's own address, proven: on file from the start, or the link that finished joining went to it. */
 export const provenAddress = (seed: Seed, s: State, id: string) => seed.members.some((m) => m.id === id) || !!s.members.find((m) => m.id === id)?.proven;
-/** May an email to this member rest on their own Google account now? Their yes, on the account connected now, once the policy that says so is in effect. */
-export const mayNameGoogle = (seed: Seed, s: State, id: string, nowMs: number) => policyLive(s.grow, nowMs) && contactsConnected(netsOf(s)[id]) && nameYes(s, id) && provenAddress(seed, s, id);
+/** May an email to this member rest on their own Google account now? Privacy 1.8 covers them, and they said yes on the account connected now. */
+export const mayNameGoogle = (seed: Seed, s: State, id: string) => covered(s, id) && contactsConnected(netsOf(s)[id]) && nameYes(s, id) && provenAddress(seed, s, id);
 
 export interface Own {
   /** The state the email is made from. */
@@ -41,7 +41,7 @@ export async function ownRead(seed: Seed, s: State, m: Member, nowMs: number): P
     const v = await asideState(seed, s, parts);
     return { s: v, google: false, in: (f) => readingAside(v, f) };
   };
-  if (mayNameGoogle(seed, s, m.id, nowMs)) return { ...plain, google: true };
+  if (mayNameGoogle(seed, s, m.id)) return { ...plain, google: true };
   const n = nets[m.id];
   if (!n) return plain;
   const parts: AsideParts = { network: {} } as AsideParts;

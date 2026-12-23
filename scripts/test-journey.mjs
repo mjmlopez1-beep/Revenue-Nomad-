@@ -70,6 +70,8 @@ if (process.argv[2] === "--state") {
   const trial = { trialStartedAt: ago(11 * DAY), trialEndsAt: ahead(10 * DAY), notices: { trialStartedSeen: ago(DAY) } };
   const ids = Object.keys(ROLES).map((k) => m(k).id);
   const state = {
+    // They joined with Privacy 1.8 (lib/policy/agree.ts covered), which sending from their own Gmail takes.
+    grow: { cap: {}, invites: [], pairs: [], noMail: [], noInvite: [], offer: {}, swept: {}, mapSeen: {}, agreed: Object.fromEntries(ids.map((id) => [id, { v: "1.8", at: ago(DAY), how: "join", google: [] }])) },
     ledger: [],
     values: {},
     unlocks: {},

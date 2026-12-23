@@ -17,7 +17,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { POLICY_ON } from "./policyOn.mts";
+import { joinedWith18 } from "./policyOn.mts";
 import { ID, TOK, WORLD_UNSET, deal, worldEnv, writeWorld } from "./homeLoopWorld.mts";
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -112,8 +112,9 @@ async function main() {
       const d = structuredClone(start);
       for (const k of Object.keys(s)) if (!(k in d)) delete s[k];
       Object.assign(s, d);
-      s.grow = { invites: [], cap: {}, pairs: [], noMail: [], noInvite: [], offer: {}, swept: {}, mapSeen: {}, policy: structuredClone(POLICY_ON) };
+      s.grow = { invites: [], cap: {}, pairs: [], noMail: [], noInvite: [], offer: {}, swept: {}, mapSeen: {} };
       f(s);
+      joinedWith18(s, Object.values(ID));
     });
   type Has = "google" | "linkedin" | "both" | "none";
   const peers = [{ name: "Marcus Halemade", email: "marcus.loop@example.com" }, { name: "Nadia Floresmade", email: "nadia.loop@example.com" }];
@@ -168,13 +169,15 @@ async function main() {
     check("and an answer isn't taken", no !== "saved" && !(await S()).grow.nameOk, no);
     process.env.RN_EMAIL_CADENCE = "1";
     process.env.RN_INVITE_MONTHLY = "1";
-    await mutate((s) => void delete s.grow.policy);
-    check("the policy not in effect: not asked", (await meOf()).names === undefined);
-    await mutate((s) => void (s.grow.policy = structuredClone(POLICY_ON)));
-    now = Date.parse("2027-01-04T04:59:00Z");
-    check("nor a minute before January 4", (await meOf()).names === undefined);
-    now = Date.parse("2027-01-04T05:00:00Z");
-    check("from then: asked, the switch off", JSON.stringify((await meOf()).names) === '{"on":false,"ask":true}', (await meOf()).names);
+    const was = structuredClone((await S()).grow.agreed[ID.NEW]);
+    await mutate((s) => void delete s.grow.agreed[ID.NEW]);
+    check("a member who joined before Privacy 1.8: not asked", (await meOf()).names === undefined);
+    await mutate((s) => void (s.grow.agreed[ID.NEW] = { ...was, how: "switch" }));
+    check("nor with names on in their pods", (await meOf()).names === undefined);
+    await mutate((s) => void (s.grow.nameOk = { [ID.NEW]: yes() }));
+    check("and a yes kept some other way counts for nothing", !O.mayNameGoogle(await t.loadSeed(), await t.loadState(), ID.NEW));
+    await mutate((s) => ((s.grow.agreed[ID.NEW] = was), void delete s.grow.nameOk));
+    check("one who joined with it: asked, the switch off", JSON.stringify((await meOf()).names) === '{"on":false,"ask":true}', (await meOf()).names);
     await mutate((s) => void (s.network[ID.NEW].google.scopes = [CAL]));
     check("without Google's contacts there is nothing to ask", (await meOf()).names === undefined);
     await world("linkedin");
@@ -230,7 +233,7 @@ async function main() {
     await t.perform(TOK.NEW, { type: "settings", names: true } as never);
     check("turned on in Settings: kept, with its own time", (await S()).grow.nameOk[ID.NEW].ok === true && (await S()).grow.nameOk[ID.NEW].at === new Date(MON + HOUR).toISOString() && (await meOf()).names.on === true);
     await t.perform(TOK.NEW, { type: "settings", names: false } as never);
-    check("turned off: at once", !O.mayNameGoogle(await t.loadSeed(), await t.loadState(), ID.NEW, now));
+    check("turned off: at once", !O.mayNameGoogle(await t.loadSeed(), await t.loadState(), ID.NEW));
 
     // Off while an email is being built: it is made on a yes, the no lands before it goes.
     for (const kind of KINDS) {
@@ -254,7 +257,7 @@ async function main() {
     check("access removed at Google: the yes no longer counts, and nothing is asked", !N.nameYes(await S(), ID.NEW) && (await meOf()).names === undefined);
     await world("google", true);
     await mutate((s) => void (s.network[ID.NEW].google.connectedAt = "2027-01-04T10:00:00.000Z"));
-    check("connected again: asked anew, off until they say yes", JSON.stringify((await meOf()).names) === '{"on":false,"ask":true}' && !O.mayNameGoogle(await t.loadSeed(), await t.loadState(), ID.NEW, now));
+    check("connected again: asked anew, off until they say yes", JSON.stringify((await meOf()).names) === '{"on":false,"ask":true}' && !O.mayNameGoogle(await t.loadSeed(), await t.loadState(), ID.NEW));
     check("a connection starts with no answer in the code too", (read("lib/google/index.ts").match(/forgetNames\(/g) ?? []).length >= 3);
   }
 
@@ -264,7 +267,7 @@ async function main() {
     await world("google");
     await mailOf("crystal");
     const s = await S();
-    check("their Google, the deal Gmail opened and the policy are as they were", !!s.network[ID.NEW]?.con && s.pipeline[ID.NEW].entries.some((e: Any) => e.id === "plnewg") && s.grow.policy?.effective === POLICY_ON.effective);
+    check("their Google, the deal Gmail opened and what they agreed to are as they were", !!s.network[ID.NEW]?.con && s.pipeline[ID.NEW].entries.some((e: Any) => e.id === "plnewg") && s.grow.agreed[ID.NEW]?.v === "1.8");
     const seed = await t.loadSeed();
     const own = await O.ownRead(seed, s as never, T.memberIndex(seed, s as never).byId.get(ID.NEW)!, MON);
     check("made from a state of its own, without their Google", own.google === false && own.s !== (s as never) && !(own.s as unknown as Any).network?.[ID.NEW] && !!s.network[ID.NEW]);

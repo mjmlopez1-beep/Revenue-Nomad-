@@ -27,7 +27,6 @@
  */
 
 import type { Agreement } from "./policy/agree";
-import type { PolicyRun } from "./policy/core";
 import { mergePeople, rankCandidates, type Candidate, type SourcePerson } from "./growCandidates";
 import { LAYER_WORDS, type WarmLayer } from "./paths/types";
 import { isFresh, tieRank, type TieLabel } from "./paths/tieLabel";
@@ -177,12 +176,8 @@ export interface GrowState {
   tz?: Record<string, string>;
   /** Member id -> may Merlin's emails name people from their Google contacts: their answer, when, and to which policy (lib/policy/names.ts). */
   nameOk?: Record<string, { ok: boolean; at: string; v: string; link: string }>;
-  /** Member id -> what they agreed to (lib/policy/agree.ts): the version, when, how, and the Google connections it covers. */
+  /** Member id -> their yes to names in pods (lib/policy/agree.ts): as they joined, with Privacy 1.8, or with the switch alone. When, and the Google connections it covers. */
   agreed?: Record<string, Agreement>;
-  /** Member id -> their Not now on that screen: how many, and the last one. */
-  later?: Record<string, { n: number; at: string }>;
-  /** The notice that the Privacy Policy changes (lib/policy, RN_POLICY_NOTICE): who was told, and the day the new version starts. */
-  policy?: PolicyRun;
 }
 /** The pairs that count. */
 export const pairsOf = (g: { pairs?: KnownPair[] } | null | undefined): KnownPair[] => (g?.pairs ?? []).filter((p) => p.files);
@@ -206,7 +201,7 @@ export function purgeGrow(g: GrowState | undefined, id: string): void {
   g.invites = (g.invites ?? []).filter((x) => x.by !== id);
   for (const x of g.invites) if (x.joined === id) delete x.joined;
   g.pairs = (g.pairs ?? []).filter((x) => x.a !== id && x.b !== id);
-  for (const r of [g.cap, g.offer, g.swept, g.mapSeen, g.nameOk, g.agreed, g.later, g.monthly, g.sched, g.tz, g.policy?.to]) if (r) delete r[id];
+  for (const r of [g.cap, g.offer, g.swept, g.mapSeen, g.nameOk, g.agreed, g.monthly, g.sched, g.tz]) if (r) delete r[id];
 }
 
 /* ---------- the cap ---------- */

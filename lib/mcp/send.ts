@@ -14,7 +14,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { ActionError } from "../table";
-import { queueFromAgent, sendOn } from "../send";
+import { queueFromAgent } from "../send";
 import { ToolProblem, type Ctx, type ToolOut } from "./tools";
 
 type Run = (ctx: Ctx, work: () => Promise<ToolOut>) => Promise<CallToolResult>;
@@ -23,9 +23,9 @@ type Run = (ctx: Ctx, work: () => Promise<ToolOut>) => Promise<CallToolResult>;
 export const SEND_RULE =
   "Merlin sends a note only when the member taps Approve and send in the Merlin app, signed in, and it goes from their own Gmail. No tool can approve, schedule or send one: queue_note puts a note you drafted in front of them to approve.";
 
-/** The words that said Merlin never sends, as they are while sending is on. Off: unchanged. */
-export function sendWords(text: string): string {
-  if (!sendOn()) return text;
+/** The words that said Merlin never sends, as they are while sending is on for this member (Ctx.send). Off: unchanged. */
+export function sendWords(text: string, on: boolean | undefined): string {
+  if (!on) return text;
   return text
     .replace("Merlin never sends a note for a member, and never reads their email.", `${SEND_RULE} Merlin never reads their email.`)
     .replace("The member sends every note themselves; Merlin never sends for them.", `The member approves every note themselves. ${SEND_RULE}`)

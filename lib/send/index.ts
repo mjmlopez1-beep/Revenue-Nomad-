@@ -24,6 +24,7 @@ import { GoogleError, exchangeCode, refreshAccess, revoke } from "../google/api"
 import { seal, unseal } from "../google/crypto";
 import type { GoogleLink, MemberNetwork } from "../google/types";
 import { californian } from "../california";
+import { covered } from "../policy/agree";
 import { pushInbox } from "../inbox";
 import { gmailMessageId, gmailReplied, gmailSend } from "./gmail";
 import { newMessageId, rawOf } from "./mime";
@@ -38,6 +39,11 @@ const GONE = "That note isn't in your outbox anymore.";
 
 /** On with RN_SEND=1 and Google's OAuth client set up. Off: no route answers, no tool, no button. */
 export const sendOn = () => process.env[SEND_ENV] === "1" && googleConfigured();
+/**
+ * On for this member: Privacy 1.8 covers them (lib/policy/agree.ts). A member who joined before is on 1.7, which says Merlin
+ * never sends anything from their Google account, so for them it is as if it were off: no button, no tool, no request to Google.
+ */
+export const sendFor = (s: State, memberId: string): boolean => sendOn() && covered(s, memberId);
 
 /* ---------- what is kept ---------- */
 
@@ -235,6 +241,7 @@ export const cleanBack = (v: unknown) => {
 export async function startGrant(token: string | null, itemId: unknown, back: unknown, origin: string): Promise<{ url: string; state: string }> {
   if (!sendOn()) throw new ActionError("Sending isn't on.");
   const { s, m } = await who(token);
+  if (!sendFor(s, m.id)) throw new ActionError("Sending isn't on.");
   const it = boxOf(s, m.id)?.items.find((x) => x.id === String(itemId ?? ""));
   if (!it || it.status !== "grant") throw new ActionError(GONE);
   const state = randomBytes(32).toString("base64url");
@@ -284,7 +291,7 @@ export async function finishGrant(
   const base = { back: got.back, id: got.itemId };
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const m = token ? memberByToken(seed, token, s) : null;
-  if (!m || m.id !== got.memberId) return { outcome: "sendfailed", ...base };
+  if (!m || m.id !== got.memberId || !sendFor(s, m.id)) return { outcome: "sendfailed", ...base };
   if (q.error) return { outcome: q.error === "access_denied" ? "senddenied" : "sendfailed", ...base };
   const code = String(q.code ?? "");
   if (!code || code.length > 1000) return { outcome: "sendfailed", ...base };
@@ -360,6 +367,7 @@ export interface ApproveAnswer {
 export async function approve(token: string | null, raw: ApproveInput, nowMs = Date.now()): Promise<ApproveAnswer> {
   if (!sendOn()) throw new ActionError("Sending isn't on.");
   const { seed, s, m } = await who(token);
+  if (!sendFor(s, m.id)) throw new ActionError("Sending isn't on.");
   const a = (raw && typeof raw === "object" ? raw : {}) as Partial<ApproveInput>;
   const key = flat(a.key, 160);
   if (!key) throw new ActionError("That draft has no key. Open it again.");
@@ -470,6 +478,7 @@ export async function queueFromAgent(member: Member, a: { to?: unknown; to_name?
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const m = memberOf(seed, s, member.id);
   if (!m) throw new ActionError(SIGNED_OUT);
+  if (!sendFor(s, m.id)) throw new ActionError("Sending isn't on.");
   const subject = flat(a.subject, SUBJECT_MAX);
   const body = String(a.body ?? "").replace(/\r\n?/g, "\n").trim().slice(0, BODY_MAX);
   if (!subject || !body) throw new ActionError("Pass the note's subject and body.");
@@ -506,6 +515,7 @@ export async function queueFromWorkflow(memberId: string, a: { key: string; to: 
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const m = memberOf(seed, s, memberId);
   if (!m) throw new ActionError(SIGNED_OUT);
+  if (!sendFor(s, m.id)) throw new ActionError("Sending isn't on.");
   const subject = flat(a.subject, SUBJECT_MAX);
   const body = String(a.body ?? "").replace(/\r\n?/g, "\n").trim().slice(0, BODY_MAX);
   if (!subject || !body) throw new ActionError("The note needs a subject and a body.");
@@ -545,10 +555,11 @@ export function workflowNotes(s: State, memberId: string, runId: string): { id: 
   const pre = `wf:${runId}:`;
   return (boxOf(s, memberId)?.items ?? []).filter((x) => x.kind === "workflow" && x.key.startsWith(pre)).map((x) => ({ id: x.id, node: x.key.slice(pre.length).split(":")[0], status: x.status, to: x.to, toName: x.toName, subject: x.subject, body: x.body, sendAt: x.sendAt, sentAt: x.sentAt, expiresAt: x.expiresAt ?? null, note: x.note ?? null }));
 }
-/** Whether this member can send from their Gmail now: sending on for Merlin, Google's permission given, and the address it goes from. */
+/** Whether this member can send from their Gmail now: sending on for them, Google's permission given, and the address it goes from. */
 export function sendStateFor(s: State, memberId: string): { on: boolean; granted: boolean; from: string | null } {
   const b = boxOf(s, memberId);
-  return { on: sendOn(), granted: sendOn() && grantOk(b), from: sendOn() && grantOk(b) ? b!.grant!.email || null : null };
+  const on = sendFor(s, memberId);
+  return { on, granted: on && grantOk(b), from: on && grantOk(b) ? b!.grant!.email || null : null };
 }
 
 /** A workflow's note the member skipped, or that waited too long: it goes, unsent. Never once it was approved. */
@@ -764,6 +775,7 @@ async function sendOne(memberId: string, id: string, nowMs: number): Promise<boo
     });
   const m = memberOf(seed, s, memberId);
   if (!m) return void (await settle("cancelled", "Your account is closed, so it wasn't sent.")), false;
+  if (!covered(s, memberId)) return void (await settle("held", "Merlin can't send from your Gmail. Send this one from your own email.", { status: "held" })), false;
   if (!grantOk(b)) return void (await settle("held", "Google's permission to send is gone. Tap Approve and send to give it again.", { status: "held" })), false;
   if (sentToday(b, nowMs) >= DAILY_CAP) return void (await T.mutate((d) => {
     const x = boxOf(d, memberId)?.items.find((y) => y.id === id);
@@ -893,8 +905,10 @@ export async function sendViewFor(memberId: string, nowMs = Date.now()): Promise
   };
 }
 
-export async function sendView(token: string | null): Promise<SendView> {
-  const { m } = await who(token);
+/** Null: sending isn't on for this member, so every page draws as it does without it. */
+export async function sendView(token: string | null): Promise<SendView | null> {
+  const { s, m } = await who(token);
+  if (!sendFor(s, m.id)) return null;
   // Due notes go on page loads too (the scheduler's timer is the other way, and each note's own timer).
   void sendDue(Date.now(), m.id).catch(() => {});
   return sendViewFor(m.id);

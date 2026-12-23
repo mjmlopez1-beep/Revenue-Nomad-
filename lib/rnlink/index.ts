@@ -24,6 +24,7 @@ import {
 import type { Action } from "../tableTypes";
 import { FUNCTIONS } from "../tableFields";
 import { cleanIcp } from "../hunt";
+import { covered } from "../policy/agree";
 import { lookupEmail, rnLinkOn } from "./client";
 import {
   availabilityWords,
@@ -141,7 +142,7 @@ const hasNew = (r: Review) =>
 
 /**
  * GET /api/rnlink: the member's own link. Off: { on: false } and nothing fetched. A lookup older than 7 days (or none)
- * is asked for here; `again` is Check again (once a day). Null when the token is nobody's.
+ * is asked for here, for a member Privacy 1.8 covers; `again` is Check again (once a day). Null when the token is nobody's.
  */
 export async function rnLinkFor(
   token: string | null,
@@ -156,11 +157,13 @@ export async function rnLinkFor(
   const canCheck =
     !was?.manualAt || nowMs - Date.parse(was.manualAt) >= CHECK_MS;
   const stale = !was || !(nowMs - Date.parse(was.at) < CACHE_MS);
-  if ((o.again && canCheck) || (stale && !((retryAt.get(me.id) ?? 0) > nowMs)))
+  // By itself only for a member Privacy 1.8 covers, which says so. Anyone from before: when they tap, never on their visit.
+  const byItself = covered(s0, me.id);
+  if ((o.again && canCheck) || (byItself && stale && !((retryAt.get(me.id) ?? 0) > nowMs)))
     await check(me, !!o.again && canCheck, nowMs);
   const s = await loadState();
   const rec = s.rnlink?.[me.id];
-  if (!rec?.at) return { on: true, status: "later", canCheck: false };
+  if (!rec?.at) return byItself ? { on: true, status: "later", canCheck: false } : { on: true, status: "ask", canCheck: true };
   const linked = !!rec.imported;
   const badge =
     linked && rec.kept?.badge

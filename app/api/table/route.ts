@@ -741,7 +741,7 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     // Companies' pages are a member's alone (lib/targetsPage.ts).
     if (req.nextUrl.searchParams.get("targets") !== null) return err("You're signed out. Sign in again to see your companies.", 401);
     // Signed out: no count of every company, seat or open role either (sealStats).
-    const view: View = { ...sealStats(await buildView(null)), live: { workflows: workflowsOn(), google: networkOn() && googleConfigured(), ...(await joinAgree()), granola: granolaOn(), ...(sendOn() ? { send: true } : {}), ...(soonList().length ? { soon: soonList() } : {}), ...(closeHiddenOn() ? { closeHidden: true as const } : {}), ...(await publicBenchLive()) } };
+    const view: View = { ...sealStats(await buildView(null)), live: { workflows: workflowsOn(), google: networkOn() && googleConfigured(), ...joinAgree(), granola: granolaOn(), ...(sendOn() ? { send: true } : {}), ...(soonList().length ? { soon: soonList() } : {}), ...(closeHiddenOn() ? { closeHidden: true as const } : {}), ...(await publicBenchLive()) } };
     return sendJson(req, view, { "x-view-version": view.version ?? "" });
   }
   // Plans (only while billing is live): a trial due to start, or a month's Pro credits, lands before the view is built. Nothing to do costs nothing.

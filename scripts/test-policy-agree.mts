@@ -1,25 +1,26 @@
 /**
- * Agreeing to Privacy 1.8 (lib/policy/agree.ts): what counts as agreeing, and that nothing else does. What a pod-mate then
- * reads is in scripts/test-pods.mts and scripts/test-own-names.mts.
+ * Who Privacy 1.8 covers (lib/policy/agree.ts; owner, Dec 23, 2026): everyone who joins from its release, and nobody who
+ * joined before. What a pod-mate then reads is also in scripts/test-pods.mts and scripts/test-own-names.mts.
  *
  *   npx tsx scripts/test-policy-agree.mts      exits 1 on any failure
  *
  * Home's made-up world (scripts/homeLoopWorld.mts), a fake Google, no network, no email.
  *
- *  1. Before the policy is in effect, or with RN_POD_REACH off: no line, no screen, and a join that says it agrees keeps nothing.
- *  2. Joining: kept with the version, when and how, only when the form named the version in effect. Never for an account that exists.
- *  3. Google: a connection whose button said its line is covered; one without it is asked about.
- *  4. The switch, Not now, a later version, a closed account.
- *  5. The words beside each button.
+ *  1. Every way of joining keeps 1.8, with RN_POD_REACH off as well. Never for an account that exists.
+ *  2. A member from before: no screen, no question, no agreement; pods, counts and settings as they were.
+ *  3. A pod with both kinds, both ways round; a member from before turns names on, and off again; an earlier no stays.
+ *  4. Google: a connection whose button said its line is covered; one without it stays out until their own tap.
+ *  5. What waits for 1.8, member by member: sending, names in emails, the monthly invites, the time zone, the lookup.
+ *  6. The words beside each button, and nothing left of a notice, a screen or a later date.
  */
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import Module from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ID, TOK, WORLD_UNSET, worldEnv, writeWorld } from "./homeLoopWorld.mts";
-import { POLICY_ON } from "./policyOn.mts";
+import { joinedWith18 } from "./policyOn.mts";
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 let passed = 0;
@@ -37,7 +38,7 @@ writeWorld(dir, now);
 for (const k of Object.keys(process.env)) if (/^(RN_|DATABASE_URL|GOOGLE_|RESEND_)/.test(k)) delete process.env[k];
 for (const k of WORLD_UNSET) delete process.env[k];
 const FAKE = "http://127.0.0.1:9";
-Object.assign(process.env, worldEnv(dir), { RN_PODS: "1", RN_GOOGLE: "1", GOOGLE_CLIENT_ID: "client-test", GOOGLE_CLIENT_SECRET: "secret-test", RN_SCAN_TEST: "1", RN_GOOGLE_API_TEST: FAKE });
+Object.assign(process.env, worldEnv(dir), { RN_INTEL_SEED_KEY: Buffer.alloc(32, 7).toString("base64"), RN_PODS: "1", RN_GOOGLE: "1", GOOGLE_CLIENT_ID: "client-test", GOOGLE_CLIENT_SECRET: "secret-test", RN_SCAN_TEST: "1", RN_GOOGLE_API_TEST: FAKE });
 delete process.env.RN_POD_REACH;
 globalThis.fetch = (async (input: RequestInfo | URL) => {
   const u = String(input);
@@ -54,115 +55,207 @@ async function main() {
   const G = await import("../lib/google/index.ts");
   const A = await import("../lib/policy/agree.ts");
   const W = await import("../lib/policy/words.ts");
+  const C = await import("../lib/policy/core.ts");
   const P = await import("../lib/pods/index.ts");
+  const PC = await import("../lib/pods/core.ts");
+  const { claimToken } = await import("../lib/claimToken.ts");
   const { NextRequest } = await import("next/server");
   const R = await import("../app/api/table/route.ts");
+  const N = await import("../app/api/table/names/route.ts");
   const T = t.tableInternals;
   const S = async () => (await t.loadState()) as unknown as Any;
+  const mutate = (f: (s: Any) => void) => T.mutate((s) => void f(s as unknown as Any));
   const me = async (tok: string) => (await t.buildView(tok)).me as unknown as Any;
   const kept = async (id: string) => (await S()).grow?.agreed?.[id];
-  const post = async (body: unknown, ip: string) => {
-    const r = await R.POST(new NextRequest("http://localhost/api/table", { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": ip }, body: JSON.stringify(body) }));
+  const isCovered = async (id: string) => A.covered((await S()) as never, id);
+  const call = async (route: { POST: (r: never) => Promise<Response> }, body: unknown, ip: string) => {
+    const r = await route.POST(new NextRequest("http://localhost/api/table", { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": ip }, body: JSON.stringify(body) }) as never);
     return { status: r.status, body: (await r.json()) as Any };
   };
   const front = async () => ((await (await R.GET(new NextRequest("http://localhost/api/table"))).json()) as Any).live?.agree;
   const byMail = async (m: string) => (await S()).members.find((x: Any) => x.email === m)?.id as string | undefined;
-  const sayAgree = (tok: string, v: string) => t.perform(tok, { type: "settings", agree: v } as never).then(() => "ok", (e: Error) => e.message);
+  const ways = async (tok: string) => JSON.stringify([await P.podsList(tok).catch(() => null), (await me(tok)).pods]);
 
-  console.log("\n1. Before it may count");
-  await T.mutate((s) => void ((s as unknown as Any).grow ??= {}));
-  const early = async (say: string, mail: string, ip: string) => {
-    const line = await front();
-    const j = await post({ join: { name: "Early Joinerqa", email: mail, agree: "1.8" } }, ip);
+  console.log("\n1. Every way of joining");
+  const seat = claimToken("e_lphalcyoncfo");
+  const page = await (await N.GET(new NextRequest(`http://localhost/api/table/names?t=${seat}`))).json().catch(() => ({})) as Any;
+  check("RN_POD_REACH off: the sign-up form and the claim page still name 1.8", (await front()) === "1.8" && (await t.claimPage(seat, null)).agree === "1.8" && t.joinAgree().agree === "1.8", page);
+  const inviter = T.pubId(ID.LONG);
+  const code = ((await me(TOK.LONG)).inviteCode ?? inviter) as string;
+  const routes: [string, unknown, unknown, string][] = [
+    ["the join form", R, { join: { name: "Joina Formqa", agree: "1.8" } }, "a"],
+    ["an invite link", R, { join: { name: "Joinb Inviteqa", ref: code, agree: "1.8" } }, "b"],
+    ["a lead link (its join form, with who passed it)", R, { join: { name: "Joinc Leadqa", ref: code, sent: "proposal", agree: "1.8" } }, "c"],
+    ["the beta link", R, { join: { name: "Joind Betaqa", beta: { src: "x" }, agree: "1.8" } }, "d"],
+    ["a claim link, one seat", N, { op: "join", t: seat, name: "Joine Claimqa", agree: "1.8" }, "e"],
+    ["a claim link, one tap for the seats and set-up", N, { op: "activate", t: seat, name: "Joinf Tapqa", agree: "1.8" }, "f"],
+  ];
+  for (const [say, route, body, k] of routes) {
+    const email = `join-${k}@merlin-people.co`;
+    const b = structuredClone(body) as Any;
+    if (b.join) b.join.email = email;
+    else b.email = email;
+    const r = await call(route as never, b, `10.0.1.${k.charCodeAt(0)}`);
+    const id = await byMail(email);
+    const a = id ? await kept(id) : null;
+    check(`${say}: a new account, 1.8 kept with when and how`, !!id && a?.v === "1.8" && a.how === "join" && a.at === new Date(now).toISOString() && a.google.length === 0 && (await isCovered(id!)), { r, a });
+  }
+  const callers = ["app/api/table/route.ts", "app/api/table/names/route.ts"].flatMap((f) => read(f).split("\n").filter((l) => /await joinMember\(/.test(l)));
+  check("no caller makes an account without passing what the page named", callers.length === 3 && callers.every((l) => /(body\.join\.agree|body\.agree)\);/.test(l)), callers);
+  const table = read("lib/table.ts");
+  check("and one place makes an account (test members apart)", (table.match(/s\.members\.push\(m\)/g) ?? []).length === 2 && /agreeAtJoin\(s, m\.id, agreeRaw/.test(table));
+  for (const [say, agree, mail] of [["without the line (a tab from before the release)", undefined, "old-a@merlin-people.co"], ["on a page that named an older version", "1.7", "old-b@merlin-people.co"], ["with a made-up answer", true, "old-c@merlin-people.co"]] as const) {
+    await call(R as never, { join: { name: "Newb Joinerqa", email: mail, ...(agree === undefined ? {} : { agree }) } }, `10.0.2.${mail.length}`);
     const id = await byMail(mail);
-    check(`${say}: no line at sign-up, no screen, and joining keeps no agreement`, line === undefined && j.status === 200 && !!id && !(await kept(id!)) && !(await me(TOK.LONG)).agree, { line, j });
-    check(`${say}: agreeing is refused`, (await sayAgree(TOK.LONG, "1.8")) !== "ok" && !(await kept(ID.LONG)));
-  };
-  process.env.RN_POD_REACH = "1";
-  await early("The policy not in effect", "early-a@merlin-people.co", "10.0.0.1");
-  delete process.env.RN_POD_REACH;
-  await T.mutate((s) => void ((s as unknown as Any).grow.policy = { ...structuredClone(POLICY_ON), to: { [ID.LONG]: { s: "sent", at: "2026-12-28T14:00:00.000Z" } } }));
-  await early("RN_POD_REACH off", "early-b@merlin-people.co", "10.0.0.2");
-  process.env.RN_POD_REACH = "1";
-
-  console.log("\n2. Joining");
-  check("in effect: the sign-up form is told the version to name", (await front()) === "1.8" && (await t.joinAgree()).agree === "1.8");
-  await post({ join: { name: "Newa Joinerqa", email: "new-a@merlin-people.co", agree: "1.8" } }, "10.0.0.3");
-  const a = await byMail("new-a@merlin-people.co");
-  const ka = await kept(a!);
-  check("a new member who joined beside the line: the version, when and how are kept", ka?.v === "1.8" && ka.how === "join" && ka.at === new Date(now).toISOString() && ka.google?.length === 0, ka);
-  for (const [say, agree, mail, ip] of [["without the line", undefined, "new-b@merlin-people.co", "10.0.0.4"], ["on a page that named an older version", "1.7", "new-c@merlin-people.co", "10.0.0.5"], ["with a made-up answer", true, "new-d@merlin-people.co", "10.0.0.6"]] as const) {
-    await post({ join: { name: "Newb Joinerqa", email: mail, ...(agree === undefined ? {} : { agree }) } }, ip);
-    const id = await byMail(mail);
-    check(`joining ${say}: no agreement, and the next visit asks`, !!id && !(await kept(id!)) && A.agreeAsk((await S()) as never, id!, now)?.v === "1.8");
+    check(`joining ${say}: 1.8 isn't claimed for them`, !!id && !(await kept(id!)) && !(await isCovered(id!)));
   }
   const there = (await t.memberById(ID.LONG))!.email!;
-  await post({ join: { name: "Someone Elseqa", email: there, agree: "1.8" } }, "10.0.0.7");
+  await call(R as never, { join: { name: "Someone Elseqa", email: there, agree: "1.8" } }, "10.0.3.7");
   check("someone types an address that has an account: its member has agreed to nothing", !(await kept(ID.LONG)) && !(await S()).members.some((x: Any) => x.name === "Someone Elseqa"));
-  check("a notice sent and no answer: no agreement, and the screen asks", !(await kept(ID.LONG)) && (await me(TOK.LONG)).agree?.v === "1.8" && (await me(TOK.LONG)).pods.names === false);
 
-  console.log("\n3. Google");
+  console.log("\n2. A member from before");
+  {
+    process.env.RN_POD_REACH = "1";
+    const v = await me(TOK.LONG);
+    check("nothing asks them, on any visit: no screen, no question", !("agree" in v) && !("names" in v) && v.pods.names === false, Object.keys(v));
+    now += 30 * 86_400_000;
+    await t.buildView(TOK.LONG);
+    check("and time passing is never a yes", !(await kept(ID.LONG)) && !(await isCovered(ID.LONG)) && !(await me(TOK.LONG)).pods.names);
+    now -= 30 * 86_400_000;
+    const r = await t.perform(TOK.LONG, { type: "settings", agree: "1.8" } as never).then(() => "ok", (e: Error) => e.message);
+    check("there is no way to send an agreement from inside", !(await kept(ID.LONG)), r);
+  }
+
+  console.log("\n3. One pod, both kinds");
+  {
+    const seed = await t.loadSeed();
+    const POD = "pod_bothkinds";
+    const row = (f: string, l: string, c: string, p: string) => ({ at: new Date(now).toISOString(), skipped: 0, rows: [{ f, l, c, p, d: "2024-01-01", u: "" }] });
+    const [OLD, NEWM] = [ID.LONG, ID.AWAY];
+    /** LONG joined before, AWAY with 1.8; each knows one person in a file, at a company open to both. */
+    const set = (f: (s: Any) => void = () => {}) =>
+      mutate((s) => {
+        for (const c of seed.companies) for (const id of [OLD, NEWM]) (s.unlocks[`${c.id}.identity`] ??= []).includes(id) || s.unlocks[`${c.id}.identity`].push(id);
+        const p = PC.newPod(POD, "Both kinds", OLD, null, "k", new Date(now).toISOString()) as unknown as Any;
+        p.members = [OLD, NEWM].map((id) => ({ ...p.members[0], id, share: true }));
+        s.pods = { list: [p], share: {} };
+        s.paths = { ...s.paths, [OLD]: { linkedin: row("Olga", "Beforemade", "Juniper Grid", "CFO") }, [NEWM]: { linkedin: row("Nils", "Aftermade", "Alder Systems", "CTO") } };
+        delete s.grow.agreed[OLD];
+        joinedWith18(s, [NEWM]);
+        f(s);
+      });
+    const reads = async (tok: string) => JSON.stringify([await P.podView(tok, POD), await P.reachView(tok, POD, "", ""), await P.mateView(tok, POD, T.pubId(tok === TOK.LONG ? NEWM : OLD))]).replace(/"([A-Za-z]*[aA]t|stamp|linkUntil|version)":("[^"]*"|\d+)/g, "");
+    const known = (await P.podsList(TOK.LONG)) !== null;
+    await set();
+    const [oldReads, newReads] = [await reads(TOK.LONG), await reads(TOK.AWAY)];
+    check("the member from before reads who the new one knows", known && oldReads.includes("Nils Aftermade") && oldReads.includes("CTO"));
+    check("the new one reads a count of the member from before, never who", !/Olga|Beforemade/.test(newReads) && newReads.includes(T.pubId("c_lpjunipergr")), newReads.slice(0, 500));
+    await set((s) => void ([s.pods.list[0].lead, s.pods.list[0].leader] = [NEWM, NEWM]));
+    check("the same whoever leads it", !/Olga|Beforemade/.test(await reads(TOK.AWAY)) && (await reads(TOK.LONG)).includes("Nils Aftermade"));
+    await set();
+    const before = JSON.stringify([(await S()).grow.agreed[OLD] ?? null, (await S()).pods.list[0].members.find((m: Any) => m.id === OLD).share]);
+    for (const [where, on] of [["Settings", (v: boolean) => t.perform(TOK.LONG, { type: "settings", podNames: v } as never)], ["the pod", (v: boolean) => P.podAct(TOK.LONG, { op: "names", on: v } as never)]] as const) {
+      await on(true);
+      const k = await kept(OLD);
+      check(`turned on in ${where}: names show, kept as their yes to names alone`, (await reads(TOK.AWAY)).includes("Olga Beforemade") && k.how === "switch" && k.v === "1.8" && !(await isCovered(OLD)), k);
+      await on(false);
+      check(`off again in ${where}: the pod reads exactly what it did before, and the yes is gone whole`, (await reads(TOK.AWAY)) === newReads && JSON.stringify([(await kept(OLD)) ?? null, (await S()).pods.list[0].members.find((m: Any) => m.id === OLD).share]) === before, await kept(OLD));
+    }
+    check("the new member's names never moved while theirs did", (await reads(TOK.LONG)).includes("Nils Aftermade"));
+    await t.perform(TOK.AWAY, { type: "settings", podNames: false } as never);
+    check("the new member turns theirs off: no name, and 1.8 still covers them", !/Nils/.test(await reads(TOK.LONG)) && (await isCovered(NEWM)));
+    for (const id of [OLD, NEWM]) {
+      const [mine, other] = id === OLD ? [TOK.LONG, TOK.AWAY] : [TOK.AWAY, TOK.LONG];
+      await set((s) => void (s.pods.list[0].members.find((m: Any) => m.id === id).share = false));
+      await t.perform(mine, { type: "settings", podNames: true } as never);
+      check(`${id === OLD ? "From before" : "Joined with 1.8"}: an earlier no to the pod stays a no with the switch on`, !/Olga|Nils/.test((await reads(other)).replace(id === OLD ? /Nils/g : /Olga/g, "")));
+      await set();
+      await t.perform(mine, { type: "settings", podNames: true } as never);
+      const key = (await P.shareView(mine)).people[0].key;
+      await P.podAct(mine, { op: "hide", key, on: true } as never);
+      await t.perform(mine, { type: "settings", podNames: false } as never);
+      await t.perform(mine, { type: "settings", podNames: true } as never);
+      check(`${id === OLD ? "From before" : "Joined with 1.8"}: someone hidden stays hidden through off and on`, !(await reads(other)).includes(id === OLD ? "Olga" : "Nils"));
+    }
+    delete process.env.RN_POD_REACH;
+    await set();
+    check("RN_POD_REACH off: a count for both, whoever agreed", !/Olga|Nils/.test((await reads(TOK.LONG)) + (await reads(TOK.AWAY))));
+    process.env.RN_POD_REACH = "1";
+    await mutate((s) => void ((s.pods = { list: [], share: {} }), (s.grow.agreed = {})));
+  }
+
+  console.log("\n4. Google");
   const connect = async (tok: string, said: boolean) => {
     now += 60_000;
     const st = await G.startConnect(tok, "https://post.example.com", "google", "", said);
     if (!st.ok) throw new Error("no start");
     const r = await G.finishConnect(tok, { state: st.state, code: "c", error: null }, st.state, "https://post.example.com");
-    for (let i = 0; i < 200 && [ID.LONG, ID.NEW, ID.CALM].some((x) => G.isSyncing(x)); i++) await new Promise((f) => setTimeout(f, 10));
+    for (let i = 0; i < 200 && [ID.LONG, ID.NEW].some((x) => G.isSyncing(x)); i++) await new Promise((f) => setTimeout(f, 10));
     return r.outcome;
   };
-  const covered = async (id: string) => A.googleCovered((await S()) as never, id);
+  const googleIn = async (id: string) => A.googleCovered((await S()) as never, id);
   const podLine = async (tok: string) => ((await G.networkView(tok)) as Any)?.podLine === true;
-  await T.mutate((s) => {
-    const d = s as unknown as Any;
-    for (const id of [ID.LONG, ID.NEW, ID.CALM]) if (d.network) delete d.network[id];
+  await mutate((s) => {
+    for (const id of [ID.LONG, ID.NEW]) if (s.network) delete s.network[id];
+    joinedWith18(s, [ID.NEW]);
   });
-  check("not agreed: Connect Google says nothing about pods", !(await podLine(TOK.LONG)));
+  check("from before: Connect Google says nothing about pods", !(await podLine(TOK.LONG)));
   await connect(TOK.LONG, true);
-  check("not agreed: connecting agrees to nothing, even from a link that says so", !(await kept(ID.LONG)) && !(await covered(ID.LONG)));
-  const q = (await me(TOK.LONG)).agree;
-  check("connected before agreeing: the screen says Google is included", q?.google === true && !q.only, q);
-  await sayAgree(TOK.LONG, "1.8");
-  check("agreeing there covers that connection, and nothing is asked again", (await covered(ID.LONG)) && (await me(TOK.LONG)).agree === null && (await me(TOK.LONG)).pods.names === true && (await kept(ID.LONG)).how === "screen");
-  await sayAgree(TOK.NEW, "1.8");
-  check("agreed first: Connect Google now says the line", await podLine(TOK.NEW));
+  check("and connecting agrees to nothing, even from a link that says so", !(await kept(ID.LONG)) && !(await googleIn(ID.LONG)) && !(await me(TOK.LONG)).pods.names);
+  await t.perform(TOK.LONG, { type: "settings", podNames: true } as never);
+  check("their own switch covers what is connected now: its words say Google included", (await googleIn(ID.LONG)) && (await me(TOK.LONG)).pods.names === true && !(await isCovered(ID.LONG)));
+  await t.perform(TOK.LONG, { type: "settings", podNames: false } as never);
+  check("off: Google is out with the rest", !(await kept(ID.LONG)) && !(await googleIn(ID.LONG)));
+  check("joined with 1.8: Connect Google says the line", await podLine(TOK.NEW));
   await connect(TOK.NEW, true);
-  check("connected from that button: covered, nothing asked", (await covered(ID.NEW)) && (await me(TOK.NEW)).agree === null);
+  check("connected from that button: covered", await googleIn(ID.NEW));
   await connect(TOK.NEW, false);
-  const again = (await me(TOK.NEW)).agree;
-  check("connected again without the line: not covered, and the next visit asks about Google alone", !(await covered(ID.NEW)) && again?.only === "google", again);
-  check("What you share reads Google as off until then", (await P.shareView(TOK.NEW)).google === false && (await me(TOK.NEW)).pods.names === true);
-  await sayAgree(TOK.NEW, "later");
-  check("Not now there: names stay on, Google stays out", (await me(TOK.NEW)).pods.names === true && !(await covered(ID.NEW)) && (await me(TOK.NEW)).agree === null);
+  check("connected again without the line: not covered, What you share reads it off, names stay on", !(await googleIn(ID.NEW)) && (await P.shareView(TOK.NEW)).google === false && (await me(TOK.NEW)).pods.names === true);
   await P.podAct(TOK.NEW, { op: "source", source: "google", on: true } as never);
-  check("their own tap on the Google switch covers it", (await covered(ID.NEW)) && (await kept(ID.NEW)).v === "1.8");
-
-  console.log("\n4. The switch, a later version, a closed account");
-  const sw = (on: boolean) => t.perform(TOK.LONG, { type: "settings", podNames: on } as never);
-  await sw(false);
-  check("the switch off in Settings: names off at once, and nobody is asked again", (await me(TOK.LONG)).pods.names === false && (await me(TOK.LONG)).agree === null);
-  await sw(true);
-  check("and on again", (await me(TOK.LONG)).pods.names === true);
-  await t.perform(TOK.CALM, { type: "settings", podNames: true } as never);
-  check("turned on by someone never asked: kept as an agreement of its own", (await kept(ID.CALM))?.how === "switch" && (await kept(ID.CALM)).v === "1.8");
-  await T.mutate((s) => void ((s as unknown as Any).grow.agreed[ID.CALM].v = "1.7"));
-  check("an agreement to an older version shows no name", (await me(TOK.CALM)).pods.names === false && (await me(TOK.CALM)).agree?.v === "1.8");
+  check("their own tap on the Google switch covers it", (await googleIn(ID.NEW)) && (await kept(ID.NEW)).how === "join");
+  await mutate((s) => void (s.grow.agreed[ID.NEW].v = "1.7"));
+  check("an agreement to another version covers nothing", !(await isCovered(ID.NEW)) && (await me(TOK.NEW)).pods.names === false);
+  await mutate((s) => void (s.grow.agreed[ID.NEW].v = "1.8"));
   const { purgeGrow } = await import("../lib/growCore.ts");
   const g = structuredClone((await S()).grow);
-  g.later = { [ID.LONG]: { n: 1, at: "x" } };
+  g.agreed[ID.LONG] = structuredClone(g.agreed[ID.NEW]);
   purgeGrow(g, ID.LONG);
-  check("an account closed: what they agreed to goes with it", !g.agreed[ID.LONG] && !g.later[ID.LONG] && !!g.agreed[ID.NEW]);
+  check("an account closed: what they agreed to goes with it", !g.agreed[ID.LONG] && !!g.agreed[ID.NEW]);
 
-  console.log("\n5. The words");
+  console.log("\n5. What waits for 1.8, member by member");
+  {
+    Object.assign(process.env, { RN_SEND: "1", RN_EMAIL_CADENCE: "1", RN_INVITE_MONTHLY: "1" });
+    const Se = await import("../lib/send/index.ts");
+    const M = await import("../lib/inviteMonthly.ts");
+    const Na = await import("../lib/policy/names.ts");
+    const Ca = await import("../lib/cadence/run.ts");
+    const { cadenceOn } = await import("../lib/cadence/core.ts");
+    await t.perform(TOK.LONG, { type: "settings", podNames: true } as never);
+    const s = (await S()) as never;
+    check("LONG from before has names on in pods, NEW joined with 1.8", !!A.agreementOf(s, ID.LONG) && !A.covered(s, ID.LONG) && A.covered(s, ID.NEW));
+    check("sending from Gmail: 1.7 says never, so only a member of 1.8", !Se.sendFor(s, ID.LONG) && Se.sendFor(s, ID.NEW) && (await Se.sendView(TOK.LONG)) === null && (await Se.sendView(TOK.NEW)) !== null);
+    const refused = await Se.approve(TOK.LONG, { to: "x@example.com", subject: "a", body: "b" } as never).then(() => "sent", (e: Error) => e.message);
+    const asked = await Se.startGrant(TOK.LONG, null, "/", "https://post.example.com").then(() => "asked", (e: Error) => e.message);
+    check("and the server refuses the tap and the permission too", refused !== "sent" && asked !== "asked" && !(await S()).outbox?.[ID.LONG]?.items?.length, [refused, asked]);
+    check("Fractionals to invite: only a member of 1.8", !M.monthlyFor(s, ID.LONG) && M.monthlyFor(s, ID.NEW));
+    check("names from Google in emails: a member from before is never asked, and an answer isn't taken", (await me(TOK.LONG)).names === undefined && (await t.perform(TOK.LONG, { type: "settings", names: true } as never).then(() => "saved", () => "no")) === "no" && Na.nameYes((await S()) as never, ID.LONG) === false && (await me(TOK.NEW)).names?.ask === true, [(await me(TOK.LONG)).names, (await me(TOK.NEW)).names]);
+    for (const tok of [TOK.LONG, TOK.NEW]) await Ca.keepTz(tok, "America/Chicago");
+    check("the browser's time zone: kept for a member of 1.8 alone", !(await S()).grow.tz?.[ID.LONG] && (await S()).grow.tz?.[ID.NEW] === "America/Chicago", (await S()).grow.tz);
+    check("the emails' own clock is the switch alone, for everyone, with no date", cadenceOn() && !/\bPOLICY\b/.test(read("lib/cadence/run.ts") + read("lib/inviteMonthly.ts") + read("lib/cadence/core.ts")));
+    for (const k of ["RN_SEND", "RN_EMAIL_CADENCE", "RN_INVITE_MONTHLY"]) delete process.env[k];
+  }
+
+  console.log("\n6. The words, and nothing left of the notice");
   const { JoinAgree } = await import("../app/ui/JoinAgree.tsx");
   const h = renderToStaticMarkup(React.createElement(JoinAgree, { on: "1.8" })).replace(/<[^>]+>/g, "");
   check("beside the sign-up button: what it turns on, that it can be turned off, and the policy", h === "Your pod sees names of people you know. Turn it off any time. By joining, you agree to the Privacy Policy.", h);
   check("without a version: no line", renderToStaticMarkup(React.createElement(JoinAgree, { on: undefined })) === "");
   check("each form sends the version only with its line", ["app/landing/JoinForm.tsx", "app/claim/Claim.tsx"].every((f) => /JoinAgree/.test(read(f)) && /agree/.test(read(f))));
-  const { AgreeScreen } = await import("../app/ui/AgreeScreen.tsx");
-  const scr = (ask: Any) => renderToStaticMarkup(React.createElement(AgreeScreen, { ask, act: (async () => ({ ok: true, message: "" })) as never } as never));
-  const plain = (ask: Any) => scr(ask).replace(/<[^>]+>/g, "|");
-  check("the screen: one Agree, one Not now, the line, and Google when it is connected", plain({ v: "1.8" }).includes(W.AGREE.head) && plain({ v: "1.8" }).includes("Turn it off any time.") && !plain({ v: "1.8" }).includes("Google") && plain({ v: "1.8", google: true }).includes("Google contacts included.") && plain({ v: "1.8", google: true, only: "google" }).includes(W.AGREE_GOOGLE.head) && (scr({ v: "1.8" }).match(/class="ag-b /g) ?? []).length === 2);
-  check("nothing is ticked or agreed before the tap", !/checkbox|checked|aria-pressed="true"/.test(scr({ v: "1.8" }) + h));
+  check("the switch says at that moment what shows, Google included, and that it can be turned off", W.NAMES_SWITCH.turnOn === "Your pods will see names of people you know, Google contacts included. Turn it off any time.", W.NAMES_SWITCH);
+  check("the policy's day is not one still to come", C.POLICY.starts <= new Date().toISOString().slice(0, 10) && C.POLICY.before.version === "1.7");
+  const files = ["lib", "app"].flatMap((d) => (readdirSync(path.join(import.meta.dirname, "..", d), { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).map((f) => `${d}/${f}`));
+  const left = files.filter((f) => /RN_POLICY_NOTICE|policyNotice|PolicyNotice|AgreeScreen|agreeLater|policyLive/.test(read(f)));
+  check("no code can send a policy notice or show an agree screen, whatever is set", files.length > 300 && left.length === 0 && !existsSync(path.join(import.meta.dirname, "../lib/policy/notice.ts")), left);
 }
 main()
   .catch((e) => (check("ran to the end", false, String((e as Error)?.stack ?? e)), undefined))

@@ -96,8 +96,6 @@ async function dueTicks(origin: string | undefined, nowMs: number): Promise<void
   // Nor this: department headcount for shortlisted companies (lib/enrich/deptHeadcount.ts, RN_HEADCOUNT=1, at most RN_HEADCOUNT_DAILY lookups a day). Nothing while off.
   if (process.env.RN_HEADCOUNT === "1") await import("./enrich/deptHeadcount").then((m) => m.maybeDeptHeadcount(nowMs)).catch((e) => console.error("headcount check failed", e instanceof Error ? e.name : "error"));
   if (process.env.RN_STARTER === "1") await import("./starter/run").then((m) => m.maybeStarter()).catch((e) => console.error("starter emails check failed", e instanceof Error ? e.name : "error"));
-  // Nor this: the notice that the Privacy Policy changes (lib/policy, RN_POLICY_NOTICE): a few members a look, each once. Nothing while off.
-  if (process.env.RN_POLICY_NOTICE === "1") await import("./policy/notice").then((m) => m.policyNotice(origin, nowMs)).catch((e) => console.error("policy notice check failed", e instanceof Error ? e.name : "error"));
   // Nor this: keepsakes (lib/keepsakes, RN_KEEPSAKES): the Reputation Index read from linked Revenue Nomad profiles (RN_REPUTATION_SYNC, each at most
   // once a day, one at a time), then every member's shelf worked out at most every 10 minutes and stored. Nothing while off.
   if (process.env.RN_KEEPSAKES) {

@@ -5,7 +5,6 @@ import { ActionError, isAdmin, memberForToken } from "@/lib/table";
 import { schedDry, sendSchedTest } from "@/lib/cadence/run";
 import { SCHED_KINDS, type SchedKind } from "@/lib/cadence/core";
 import { NOT_ADMIN_MONTHLY, monthlyDry, sendMonthlyTest } from "@/lib/inviteMonthly";
-import { policyCount, sendPolicyTest } from "@/lib/policy/notice";
 import { publicOrigin } from "@/lib/mcp/http";
 
 export const dynamic = "force-dynamic";
@@ -21,8 +20,6 @@ const err = (message: string, status = 400) => NextResponse.json({ error: messag
  * POST { op: "test", kind: "crystal" | "weekly" | "podpicks" | "toinvite" }   the same for any scheduled email (lib/cadence).
  * POST { op: "plan" }   { plan }: the next 4 weeks, by day: how many members would get each, and meet the cap. Counts only.
  * POST { op: "dry" }    { dry }: how many members would get it now and how many people each lists. Counts only.
- * POST { op: "policy-test" }   the notice that the Privacy Policy changes (lib/policy), to the admin's own address only.
- * POST { op: "policy-count" }  { count }: how many members would be told, and how many not, by why. Counts only.
  */
 export const POST = guarded(async (req: NextRequest) => {
   const token = req.cookies.get("rn_table")?.value ?? null;
@@ -33,8 +30,6 @@ export const POST = guarded(async (req: NextRequest) => {
   const body = (await req.json().catch(() => null)) as { op?: unknown; kind?: unknown } | null;
   try {
     if (body?.op === "test" && SCHED_KINDS.includes(body.kind as SchedKind)) return NextResponse.json(await sendSchedTest(token, body.kind as SchedKind, publicOrigin(req)), { headers: NO_STORE });
-    if (body?.op === "policy-test") return NextResponse.json(await sendPolicyTest(token, publicOrigin(req)), { headers: NO_STORE });
-    if (body?.op === "policy-count") return NextResponse.json({ count: await policyCount(token) }, { headers: NO_STORE });
     if (body?.op === "plan") return NextResponse.json({ plan: await schedDry(token) }, { headers: NO_STORE });
     if (body?.op === "test") return NextResponse.json(await sendMonthlyTest(token, publicOrigin(req)), { headers: NO_STORE });
     if (body?.op === "dry") return NextResponse.json({ dry: await monthlyDry(token) }, { headers: NO_STORE });

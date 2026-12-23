@@ -21,6 +21,7 @@
  *  9. Records, Health counts, the export, Stop sending, sent records deleted after 90 days, account
  *     closure; no token or text in a log.
  */
+import { growJoined } from "./policyOn.mts";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -70,7 +71,7 @@ const trial = { trialStartedAt: iso(NOW - 3 * DAY), trialEndsAt: iso(NOW + 11 * 
 writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(seed));
 writeFileSync(
   path.join(dir, "intel.json"),
-  JSON.stringify({
+  JSON.stringify({ grow: growJoined(seed.members.map((m) => m.id)),
     ledger: [],
     values: {},
     // Jordan opened Cedar and Pine, Dana's name and email, and Cal's (whom the California rule hides anyway). Lee's email and Halcyon stay locked.
@@ -210,8 +211,8 @@ async function main() {
   const cedar = T.pubId("c_cedar");
   const locked = T.pubId("c_locked");
   const member = async (id: string) => (await t.memberById(id))!;
-  const toolNames = async (id: string) => Object.keys((mcp.makeServer({ member: await member(id), origin: ORIGIN }) as unknown as { _registeredTools: Record<string, unknown> })._registeredTools);
-  const toolsOf = async (id: string) => (mcp.makeServer({ member: await member(id), origin: ORIGIN }) as unknown as { _registeredTools: Record<string, { description?: string; handler?: (a: unknown, x: unknown) => Promise<{ content: { text: string }[] }> }> })._registeredTools;
+  const toolNames = async (id: string) => Object.keys((mcp.makeServer({ member: await member(id), origin: ORIGIN, send: S.sendFor(await t.loadState(), id) }) as unknown as { _registeredTools: Record<string, unknown> })._registeredTools);
+  const toolsOf = async (id: string) => (mcp.makeServer({ member: await member(id), origin: ORIGIN, send: S.sendFor(await t.loadState(), id) }) as unknown as { _registeredTools: Record<string, { description?: string; handler?: (a: unknown, x: unknown) => Promise<{ content: { text: string }[] }> }> })._registeredTools;
   const problem = async (p: Promise<unknown>) => p.then(() => null).catch((e: Error) => e);
   const route = async (method: "GET" | "POST", body?: unknown, h: Record<string, string> = {}, token: string | null = JORDAN) => {
     const req = new NextRequest(`${ORIGIN}/api/send`, {
@@ -260,7 +261,7 @@ async function main() {
   check("off: every POST is 404", (await route("POST", { op: "approve", draft: draft() })).status === 404 && (await route("POST", { op: "revoke" })).status === 404);
   check("off: approve refuses on the server too", !!(await problem(S.approve(JORDAN, draft()))));
   check("off: the connector has no queue_note", !(await toolNames("mem_jordan")).includes("queue_note"));
-  check("off: the connector still says Merlin never sends", /Merlin never sends a note for a member/.test(String((mcp.makeServer({ member: await member("mem_jordan"), origin: ORIGIN }) as unknown as { server: { _instructions?: string } }).server._instructions ?? mcp.INSTRUCTIONS)));
+  check("off: the connector still says Merlin never sends", /Merlin never sends a note for a member/.test(String((mcp.makeServer({ member: await member("mem_jordan"), origin: ORIGIN, send: S.sendFor(await t.loadState(), "mem_jordan") }) as unknown as { server: { _instructions?: string } }).server._instructions ?? mcp.INSTRUCTIONS)));
   check("off: /data and /privacy name no send permission", !renderToStaticMarkup(React.createElement(DF.DataFlows)).includes("gmail.send") && !renderToStaticMarkup(React.createElement(PV.PrivacyView, { support: null })).includes("Approve and send"));
   check("off: no FAQ about sending", !FAQ.faqItems(25, false, undefined, { google: true }).some(([q]) => /send email for me/.test(q)));
   check("off: no Health rows", H.sendRows(await t.loadState(), NOW).length === 0);
@@ -403,7 +404,7 @@ async function main() {
   const names = Object.keys(tools);
   check("no tool approves, schedules or sends a note", !names.some((n) => /approve|send_note|send_email|send_message|undo/.test(n)), names.filter((n) => /send|approve/.test(n)));
   check("queue_note's description says it never sends and only the member's tap does", /It never sends/.test(tools.queue_note.description ?? "") && /No tool can approve, schedule or send a note/.test(tools.queue_note.description ?? ""));
-  const instr = String((mcp.makeServer({ member: await member("mem_jordan"), origin: ORIGIN }) as unknown as { server: { _instructions?: string } }).server._instructions ?? "");
+  const instr = String((mcp.makeServer({ member: await member("mem_jordan"), origin: ORIGIN, send: S.sendFor(await t.loadState(), "mem_jordan") }) as unknown as { server: { _instructions?: string } }).server._instructions ?? "");
   check("the connector's instructions say Merlin sends only on the member's tap", /Merlin sends a note only when the member taps Approve and send in the Merlin app/.test(instr) && !/Merlin never sends a note for a member/.test(instr));
   const q = await tools.queue_note.handler!({ to: "dana@cedarpine.example", to_name: "Dana Whitfield", subject: "From my assistant", body: "Hi Dana, a note my assistant drafted.", company_id: cedar }, {});
   const qj = JSON.parse(q.content[0].text) as { queued?: boolean; sent?: boolean; note_id?: string };

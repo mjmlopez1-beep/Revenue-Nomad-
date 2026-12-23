@@ -15,6 +15,7 @@
  *
  *   npx tsx scripts/test-rnlink.mts
  */
+import { growJoined } from "./policyOn.mts";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -139,7 +140,7 @@ const mock = createServer((req, res) => {
   if (u.pathname !== "/api/v1/integrations/operators/lookup") return void res.writeHead(404).end();
   if (req.headers["x-api-key"] !== KEY) return void res.writeHead(401, { "content-type": "application/json" }).end('{"message":"unauthorized"}');
   const json = (status: number, body: unknown, h: Record<string, string> = {}) => void res.writeHead(status, { "content-type": "application/json", ...h }).end(JSON.stringify(body));
-  if (email === "olive.op@example.com" || SECOND.includes(email)) return json(200, OP_DATA);
+  if (email === "olive.op@example.com" || email === "bev.before@example.com" || SECOND.includes(email)) return json(200, OP_DATA);
   if (email === "upper.case@example.com")
     return json(200, { found: true, profile: { role_category: "sales", headline: null, industries: [], hourly_rate: null, availability: null, reputation_index: { score: null, badge: null, version: "reputation-v4" }, profile_url: null }, engagements: [{ company: "Quarry Lane Made Up", role: "Fractional Sales Lead", start_date: "2023-01-01", end_date: null, is_current: true }], review_summary: null });
   if (email === "bad.key@example.com") return json(401, { message: "unauthorized" });
@@ -165,6 +166,7 @@ const members = [
   Mem("mem_kit", "Kit Kept", "kit@example.com"),
   Mem("mem_dov", "Dov Dismissed", "dov@example.com"),
   Mem("mem_ada", "Ada Admin", "ada.admin@example.com"),
+  Mem("mem_before", "Bev Before", "bev.before@example.com"),
 ];
 const EMAILS = members.map((m) => m.email.toLowerCase());
 const seed = {
@@ -186,7 +188,7 @@ const LINKS = {
 };
 writeFileSync(
   path.join(dir, "intel.json"),
-  JSON.stringify({
+  JSON.stringify({ grow: growJoined(seed.members.filter((m) => m.id !== "mem_before").map((m) => m.id)),
     members: [],
     ledger: [],
     values: {},
@@ -320,6 +322,20 @@ check("429: after Retry-After, lookups go again", hits.length === nBusy + 1 && v
   await L.rnLinkFor("tok-mem_lin", { again: true, nowMs: NOW + 8 * DAY });
 }
 
+// A member who joined before Privacy 1.8 (lib/policy/agree.ts covered): 1.7 says nothing of a lookup, so none happens until their own tap.
+{
+  const n = hits.length;
+  const first = await route("mem_before", "GET");
+  await L.rnLinkFor("tok-mem_before", { nowMs: NOW + 30 * DAY });
+  check("joined before 1.8: no lookup on a visit, today or later, and nothing kept", hits.length === n && first.j.rnlink?.status === "ask" && first.j.rnlink.canCheck === true && !(await t.loadState()).rnlink?.mem_before, first.j);
+  const tap = await route("mem_before", "POST", { op: "check" });
+  check("their tap on Find my profile: one lookup, with the sign-in email, ready to review", hits.length === n + 1 && hits.at(-1)?.email === "bev.before@example.com" && tap.j.rnlink?.status === "found" && !!tap.j.rnlink.review, tap.j);
+  await L.rnLinkFor("tok-mem_before", { nowMs: NOW + 8 * DAY });
+  check("and never again by itself, a week on", hits.length === n + 1);
+  const card = src("app/post/rnlink/RnLink.tsx");
+  check("the button sits in Settings, and says what is sent beside it", /const ask = where === "settings" && \(w\?\.status === "ask"/.test(card) && /RN_WORDS\.findLine/.test(card) && M.RN_WORDS.find === "Find my profile" && M.RN_WORDS.findLine === "Merlin looks it up with the email you sign in with.");
+}
+
 // Check again, once a day.
 const nC = hits.length;
 const c1 = await route("mem_none", "POST", { op: "check" });
@@ -380,7 +396,7 @@ check("my_account: another caller sees only their own", JSON.stringify((await ac
 check("my_account: Una linked with no badge (null score)", JSON.stringify((await account("mem_up")).revenueNomad) === JSON.stringify({ linked: true }));
 check("connector: no lookup tool, and nothing in lib/mcp calls the API", !/rnlink|lookupEmail|revenue_nomad_lookup/i.test(src("lib/mcp/server.ts")) && !/lookupEmail|rnLinkFor|rnImport/.test(src("lib/mcp/tools.ts")));
 const rep = P.portalReport(await t.loadSeed(), await t.loadState(), Date.now());
-check("admin portal: counts only (checked, found, imported, seats)", JSON.stringify(rep.rnLink) === JSON.stringify({ on: true, checked: 8, found: 3, imported: 3, seats: 3 }), rep.rnLink);
+check("admin portal: counts only (checked, found, imported, seats)", JSON.stringify(rep.rnLink) === JSON.stringify({ on: true, checked: 9, found: 4, imported: 3, seats: 3 }), rep.rnLink);
 check("admin portal: the tile names no email or person", !/@|Olive|Una|Elite/.test(JSON.stringify(rep.rnLink)) && /data="rn-link"/.test(src("app/post/admin2/Portal.tsx")));
 const rnLines = logged.filter((l) => /rnlink/i.test(l));
 check("logs: only rnlink outcome=<found|none|error|limited>", rnLines.length >= 6 && rnLines.every((l) => /^rnlink outcome=(found|none|error|limited)$/.test(l)), rnLines);

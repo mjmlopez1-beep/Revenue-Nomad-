@@ -133,8 +133,6 @@ export async function mailGallery(): Promise<GalleryMail[]> {
   add("sched-invites", "Fractionals to invite", "A member whose contacts hold some", "The third Wednesday, 9 AM their time", G.monthlyInviteEmail({ n: 7, rows: [{ name: "Marco Silva", line: "Held a seat at Halden Robotics" }, { name: "Grace Liu", line: "Works with SaaS companies too" }, { name: "Omar Reed", line: "Fractional CFO at Reed Finance" }], more: 4, first: "Marco Silva held a seat at Halden Robotics.", ...inv }), { stop: true });
   add("sched-invites-unnamed", "Fractionals to invite, nobody named", "The same, known only from a calendar", "The third Wednesday, 9 AM their time", G.monthlyInviteEmail({ n: 3, rows: [{ name: "2 fractional CFOs in your contacts", line: null, mark: "CFO" }, { name: "A fractional CMO in your contacts", line: null, mark: "CMO" }], more: 0, first: null, ...inv }), { stop: true });
 
-  /* ---- the notice that the policy changes (lib/policy, RN_POLICY_NOTICE) ---- */
-  add("policy-notice", "The privacy policy changes", "Every active member, once", "December 28, 9 AM Eastern", (await import("../lib/policy/notice")).policyMail(APP, "2027-01-04"), { fixed: true });
 
   /* ---- the team's own ---- */
   add("errors", "Error alert", "The admins", "Too many errors, once an hour at most", ER.alertMail({ rate: 0.031, requests: 1200, errors: 37, top: [{ path: "/api/table", n: 30 }, { path: "/api/logo", n: 7 }] }, APP), { fixed: true });

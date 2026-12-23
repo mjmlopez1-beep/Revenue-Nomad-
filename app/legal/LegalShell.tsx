@@ -6,16 +6,17 @@
  * so the checks can import this file.
  */
 import type { ReactNode } from "react";
+import { POLICY } from "@/lib/policy/core";
 import { Brand } from "../ui/shared";
 
 /**
- * The day both documents took effect (ISO) and how it reads. Bump the versions with any change. A Privacy Policy members are
- * told of first (lib/policy: version PRIVACY_VERSION) starts on its own day, and the page shows PRIVACY_BEFORE until then.
+ * The day a document took effect (ISO) and how it reads. Bump the versions with any change. A Privacy Policy that covers only
+ * people who join from its day on (lib/policy/core.ts) has a day of its own, and PRIVACY_BEFORE stays readable at /privacy?v=.
  */
 export const LEGAL_EFFECTIVE = "2026-12-15";
 export const LEGAL_EFFECTIVE_WORDS = "December 15, 2026";
-export const PRIVACY_VERSION = "1.8";
-export const PRIVACY_BEFORE = "1.7";
+export const PRIVACY_VERSION = POLICY.version;
+export const PRIVACY_BEFORE = POLICY.before.version;
 export const TERMS_VERSION = "1.3";
 
 /** Where people write to Revenue Nomad: RN_SUPPORT_EMAIL, read when the page is served. Null when it isn't set. */
@@ -39,12 +40,8 @@ export function ContactLine({ support, subject }: { support: string | null; subj
 
 export type Part = { id: string; title: string; body: ReactNode };
 
-/** When this version starts, if not on LEGAL_EFFECTIVE. No day: it isn't settled yet. */
-export type Starts = { day: string | null; words: string | null; live: boolean };
-
-export function LegalShell({ title, version, starts, note, intro, parts, other }: { title: string; version: string; starts?: Starts; /** One line under the date. */ note?: ReactNode; intro: ReactNode; parts: Part[]; other: { href: string; label: string } }) {
-  const day = starts ? starts.day : LEGAL_EFFECTIVE;
-  const words = starts ? starts.words : LEGAL_EFFECTIVE_WORDS;
+export function LegalShell({ title, version, effective, note, intro, parts, other }: { title: string; version: string; /** Its day, if not LEGAL_EFFECTIVE. */ effective?: { day: string; words: string }; /** One line under the date. */ note?: ReactNode; intro: ReactNode; parts: Part[]; other: { href: string; label: string } }) {
+  const { day, words } = effective ?? { day: LEGAL_EFFECTIVE, words: LEGAL_EFFECTIVE_WORDS };
   return (
     <div className="cl">
       <header className="cl-top">
@@ -56,7 +53,7 @@ export function LegalShell({ title, version, starts, note, intro, parts, other }
         <article className="cl-card df-card lg-card">
           <h1 className="cl-h">{title}</h1>
           <p className="lg-meta">
-            {starts && !starts.live ? "Starts" : "Effective"} {day ? <time dateTime={day}>{words}</time> : "7 days after members are told"} · Version {version}
+            Effective <time dateTime={day}>{words}</time> · Version {version}
           </p>
           {note ? <p className="cl-p lg-note">{note}</p> : null}
           {intro}

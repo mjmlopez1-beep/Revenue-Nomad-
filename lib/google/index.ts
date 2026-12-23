@@ -1045,7 +1045,7 @@ export async function networkView(token: string | null, nowMs = Date.now()): Pro
     gmail: linkView(n?.gmail),
     gmailOffered: !!n?.google && gmailTester(w.m.email, n.google.email),
     gmailOwnClient: gmailOwnClient(),
-    ...(googleLine(w.s, w.m.id, nowMs) ? { podLine: true as const } : {}),
+    ...(googleLine(w.s, w.m.id) ? { podLine: true as const } : {}),
     claude: n?.claude ? { at: n.claude.at, companies: Object.keys(n.claude.companies).length } : null,
     claudeLeft: Math.max(0, CLAUDE_SAVES_DAILY - savesToday(n, nowMs)),
     syncing: syncing.has(w.m.id),

@@ -10,7 +10,6 @@
  * what is kept. Each is run twice more with the person in an uploaded file, where the name does go out, so the checks can fail.
  * Every email and post is caught. No network.
  */
-import { POLICY_ON } from "./policyOn.mts";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -292,15 +291,14 @@ async function main() {
   Object.assign(process.env, { RN_EMAIL_CADENCE: "1", RN_POD_REACH: "1" });
   const agreed = (more: (s: Any) => void = () => {}) => (s: Any) => {
     google(s);
-    s.grow.policy = structuredClone(POLICY_ON);
     const link = s.network[RITA.id].google.connectedAt;
-    s.grow.agreed = { [RITA.id]: { v: "1.8", at: ago(1), how: "screen", google: [{ link, at: ago(1) }] } };
+    s.grow.agreed = { [RITA.id]: { v: "1.8", at: ago(1), how: "join", google: [{ link, at: ago(1) }] } };
     s.grow.nameOk = { [RITA.id]: { ok: true, at: ago(1), v: "1.8", link } };
     more(s);
   };
   const y = list(await tell(agreed()));
   const st = await t.loadState();
-  check("her yes stands, on the account connected now", Names.nameYes(st, RITA.id) && Own.mayNameGoogle(await t.loadSeed(), st, RITA.id, now));
+  check("her yes stands, on the account connected now", Names.nameYes(st, RITA.id) && Own.mayNameGoogle(await t.loadSeed(), st, RITA.id));
   const POD_KEY = "pod, as the other member reads it";
   const told = naming(y).filter((k) => !HERS(k) && k !== POD_KEY);
   check("no email, Slack post, webhook, workflow, connector answer, bell or other member's page names them", !told.length, told.map((k) => [k, y[k].match(/.{0,120}(Dana|Movemade).{0,80}/)?.[0]]));

@@ -104,7 +104,9 @@ export function RnLinkCard({
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
-  if (!w?.on || w.status !== "found") return null;
+  // Asked for by the member's own tap, in Settings: Merlin hasn't looked, or just did and found none.
+  const ask = where === "settings" && (w?.status === "ask" || (w?.status === "none" && !!said));
+  if (!w?.on || (w.status !== "found" && !ask)) return null;
   const linked = !!w.linked;
   const review = w.review ?? null;
   if (where === "setup" && !linked && (w.dismissed || !review)) return null;
@@ -119,8 +121,10 @@ export function RnLinkCard({
       setSaid(
         j?.rnlink?.review
           ? null
-          : j?.rnlink
-            ? RN_WORDS.nothing
+          : j?.rnlink?.status === "none"
+            ? RN_WORDS.noneYet
+            : j?.rnlink?.status === "found"
+              ? RN_WORDS.nothing
             : "That didn't go through. Try again.",
       );
   };
@@ -128,6 +132,8 @@ export function RnLinkCard({
     said ??
     (linked
       ? null
+      : ask
+        ? RN_WORDS.findLine
       : review
         ? readyLine(review)
         : RN_WORDS.nothing);
@@ -135,7 +141,7 @@ export function RnLinkCard({
   return (
     <section
       className={`ui3 u3 rnl rnl-${where}`}
-      data-rnlink={linked ? "linked" : "found"}
+      data-rnlink={linked ? "linked" : ask ? "ask" : "found"}
       aria-labelledby={`rnl-h-${where}`}
     >
       <div className="m-panel m-tabbed rnl-card">
@@ -171,7 +177,13 @@ export function RnLinkCard({
               {RN_WORDS.add}
             </button>
           ) : null}
-          {linked || (!review && where === "settings") ? (
+          {ask ? (
+            w.status === "ask" ? (
+              <button type="button" className="m-btn m-btn-primary" onClick={() => void go("check")} disabled={!!busy} aria-busy={busy === "check"}>
+                {RN_WORDS.find}
+              </button>
+            ) : null
+          ) : linked || (!review && where === "settings") ? (
             <button
               type="button"
               className="m-btn m-btn-secondary"

@@ -83,9 +83,10 @@ import { renderDigest } from "./digest";
 import { MAX_ROLES, collectOpenRoles, scanSources, type ScanSource } from "./scan/collect";
 import { removeScreenedOut } from "./scan/remove";
 import { isBelowLead, isEntryLevel, keepsNonGtm } from "./seniority";
-import { POLICY, cadenceLive, policyComing, policyLive } from "./policy/core";
+import { POLICY } from "./policy/core";
+import { cadenceOn } from "./cadence/core";
 import { answerNames, namesFor } from "./policy/names";
-import { agreeAsk, agreeLater, agreeTo, namesLive, namesOut, setNames } from "./policy/agree";
+import { agreeAtJoin, covered, namesLive, namesOut, setNames } from "./policy/agree";
 import { NAMES_SWITCH } from "./policy/words";
 import { bestPosting, companyKey, companyNameFlag, isPlaceholderCompany, isTestRecordName, postingRank, sameRoleTitle, textKey, titleWithout, type CompanyNameFlag } from "./scan/clean";
 import { checkPostings, fetchPosting, type PostingFetch } from "./scan/posting";
@@ -5585,12 +5586,9 @@ function metricsCopy(s: State, ids: Set<string>): State {
   };
 }
 
-/** Me.pods and Me.agree: whether names show in pods now, whether this member shows theirs, and what the policy screen asks. */
-function podsMe(s: State, id: string, nowMs: number): Pick<Me, "pods" | "agree"> {
-  if (!podsOn()) return {};
-  const reach = namesLive(s, nowMs);
-  // Null once answered: an action's answer is laid over the page's Me, so the question has to go, not only be left out.
-  return { pods: { reach, names: namesOut(s, nowMs)(id) }, ...(reach ? { agree: agreeAsk(s, id, nowMs) } : {}) };
+/** Me.pods: whether names show in pods now, and whether this member shows theirs. */
+function podsMe(s: State, id: string): Pick<Me, "pods"> {
+  return podsOn() ? { pods: { reach: namesLive(), names: namesOut(s)(id) } } : {};
 }
 /** RN_ADMIN_EMAILS as a list, read again whenever the variable changes (a table build asks once a company or more). */
 let adminList: { env: string; emails: string[] } | null = null;
@@ -5672,7 +5670,7 @@ export async function joinMember(
     s.members.push(m);
     keepIp(s, m.id, ipHash);
     // A new member only: an address that has an account was answered above, and its owner agrees for themselves.
-    agreeTo(s, m.id, agreeRaw, "join", Date.now());
+    agreeAtJoin(s, m.id, agreeRaw, Date.now());
     // Joined through /founding while the offer is on (RN_FOUNDING=1, lib/billing/founding.ts): a founding account, so its
     // trial is the founding one and Pro monthly gets the founding price. With the offer off it is a normal join.
     if (foundingRaw === true && foundingOn()) {
@@ -9007,7 +9005,7 @@ async function fullView(
     const prof = s.profiles[me.id] ?? {};
     const { earned, resetsAt } = earning(s, me.id, nowMs);
     const joinedMe = joinedById.get(me.id);
-    const names = namesFor(s, me.id, seed.members.some((m) => m.id === me.id) || !!joinedMe?.proven, nowMs);
+    const names = namesFor(s, me.id, seed.members.some((m) => m.id === me.id) || !!joinedMe?.proven);
     meRec = {
       id: me.id,
       name: me.name,
@@ -9027,7 +9025,7 @@ async function fullView(
       ...planCounts(s, g, idx, me.id, nowMs),
       started: startedOf(s, me.id, me.email),
       ...((d) => (d ? { day1: d } : {}))(day1Of(seed, s, me, nowMs)),
-      ...podsMe(s, me.id, nowMs),
+      ...podsMe(s, me.id),
       milestone: milestoneOf(s, me.id, nowMs),
       sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, pickExempt(s, me.id, ownSeatAt)).earned),
       earned24h: earned,
@@ -9054,11 +9052,10 @@ async function fullView(
       unread: unreadCount(s, me.id, conversationShown(seed, s, me.id)),
       messageEmail: !prof.messageEmailOff,
       peerEmail: !prof.peerEmailOff,
-      // Its switch shows once the email is on for Merlin, and to an admin before that (they can send it to themselves). The notice
-      // that the policy changes (lib/policy) says these can be turned off in Settings, so they show that week too.
-      ...((process.env.RN_INVITE_MONTHLY === "1" && policyLive(s.grow, nowMs)) || cadenceLive(s, nowMs) || policyComing(s.grow, nowMs) || admin ? { inviteMonthly: !prof.inviteMonthlyOff } : {}),
-      ...(cadenceLive(s, nowMs) || policyComing(s.grow, nowMs) || admin ? { podPicks: !prof.podPicksOff } : {}),
-      ...(cadenceLive(s, nowMs) ? { cadence: true as const } : {}),
+      // Its switch shows once the email can come to them (lib/inviteMonthly.ts monthlyFor), and to an admin before that (they can send it to themselves).
+      ...(((process.env.RN_INVITE_MONTHLY === "1" || cadenceOn()) && covered(s, me.id)) || admin ? { inviteMonthly: !prof.inviteMonthlyOff } : {}),
+      ...(cadenceOn() || admin ? { podPicks: !prof.podPicksOff } : {}),
+      ...(cadenceOn() ? { cadence: true as const } : {}),
       // "Can Merlin's emails name people you know?" (lib/policy/names.ts): only with Google connected and the emails on.
       ...(names ? { names } : {}),
       partners: !prof.partnersOff,
@@ -9107,7 +9104,7 @@ async function fullView(
       sentWith: sentWithShown(s, me.id, nowMs),
       radar: ((x) => x.email !== "off" || x.slack)(radarPrefs(prof)),
       // Notifications: how often the Crystal Ball email comes, and whether it posts to Slack.
-      radarEmail: radarPrefs(prof, cadenceLive(s, nowMs)).email,
+      radarEmail: radarPrefs(prof, cadenceOn()).email,
       radarSlack: radarPrefs(prof).slack,
       proInterest: !!prof.proInterest,
       ...(prof.linkedinRequestedAt ? { linkedinRequestedAt: prof.linkedinRequestedAt } : {}),
@@ -12979,12 +12976,6 @@ export async function perform(
             if (!answerNames(s, me.id, a.names, proven, Date.now())) throw new ActionError("Connect Google first, then answer.");
             return { message: a.names ? "Saved. Merlin's emails to you can name people you know." : "Saved. Merlin's scheduled emails leave your Google account out." };
           }
-          // The screen for Privacy 1.8 (lib/policy/agree.ts). The page says which version it showed, so an old one agrees to nothing.
-          if (typeof a.agree === "string") {
-            if (a.agree === "later") agreeLater(s, me.id, Date.now());
-            else if (!agreeTo(s, me.id, a.agree, "screen", Date.now())) throw new ActionError("That page is out of date. Refresh it and try again.");
-            return { message: "" };
-          }
           if (typeof a.podNames === "boolean") {
             if (!setNames(s, me.id, a.podNames, Date.now())) throw new ActionError("Names can't show in pods yet.");
             return { message: a.podNames ? NAMES_SWITCH.on : NAMES_SWITCH.off };
@@ -13039,7 +13030,7 @@ export async function perform(
               message:
                 choice === "off"
                   ? `The ${FEATURE_NAME} email is off. ${FEATURE_NAME} in the app still lists what's new.`
-                  : `The ${FEATURE_NAME} email comes ${choice === "daily" ? `on mornings when something moved${cadenceLive(s, Date.now()) ? ", up to 3 emails a week in all" : ""}` : choice === "twice" ? "twice a week, Monday and Thursday" : "once a week, on Mondays"}.`,
+                  : `The ${FEATURE_NAME} email comes ${choice === "daily" ? `on mornings when something moved${cadenceOn() ? ", up to 3 emails a week in all" : ""}` : choice === "twice" ? "twice a week, Monday and Thursday" : "once a week, on Mondays"}.`,
             };
           }
           if (typeof a.radar === "boolean") {
@@ -13621,7 +13612,7 @@ export async function perform(
       ...(opts.workflow ? { spent: balBefore - balance(s, me.id) } : {}),
       me: {
         ...shownBalance(balance(s, me.id)), meter: meterFor(s, me.id, nowMs), earned24h: earned, earnResetsAt: resetsAt, held: heldFor(s, me.id), pending: pendingFor(s, me.id), ...((w) => (w.length ? { waitCos: w } : {}))(waitCosFor(s, me.id)), added, unlocked, holdersUnlocked, companiesUnlocked, contactsUnlocked,
-        unlocksLeft: unlockRoom(s, me.id, nowMs).left, freeCompany: freeCompanyLeft(s, me.id, nowMs), ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)), ...((f) => (f ? { freeMove: f } : {}))(freeMoveOf(s, me.id, nowMs)), ...planCounts(s, g, memberIndex(seed, s), me.id, nowMs), started: startedOf(s, me.id, me.email), ...((d) => (d ? { day1: d } : {}))(day1Of(seed, s, me, nowMs)), ...podsMe(s, me.id, nowMs), milestone: milestoneOf(s, me.id, nowMs), sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, exemptPick).earned),
+        unlocksLeft: unlockRoom(s, me.id, nowMs).left, freeCompany: freeCompanyLeft(s, me.id, nowMs), ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)), ...((f) => (f ? { freeMove: f } : {}))(freeMoveOf(s, me.id, nowMs)), ...planCounts(s, g, memberIndex(seed, s), me.id, nowMs), started: startedOf(s, me.id, me.email), ...((d) => (d ? { day1: d } : {}))(day1Of(seed, s, me, nowMs)), ...podsMe(s, me.id), milestone: milestoneOf(s, me.id, nowMs), sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, exemptPick).earned),
       },
     };
   }, { graph: true, ownGraph: GRAPH_WRITERS.has(String(a?.type)) }).catch((e) => {
@@ -14428,9 +14419,8 @@ export async function claimPathFor(engagementPubId: string): Promise<string | nu
  * locked by an open role. `named`: a name from public profiles is on it (Remove my name applies).
  * Never a person's name.
  */
-/** The version signing up agrees to now, for the line beside each sign-up button: only once names may show in pods. */
-export const agreeNow = (s: State, nowMs = Date.now()): { agree?: string } => (namesLive(s, nowMs) ? { agree: POLICY.version } : {});
-export const joinAgree = async () => agreeNow(await loadState());
+/** The version signing up agrees to, for the line beside each sign-up button (app/ui/JoinAgree.tsx). Always said, so every new account records it. */
+export const joinAgree = (): { agree: string } => ({ agree: POLICY.version });
 export interface ClaimPage {
   /** Joining here agrees to this version of the Privacy Policy, and the page says so beside the button. */
   agree?: string;
@@ -14469,7 +14459,7 @@ export async function claimPage(token: unknown, memberToken: string | null, ref?
   const g = viewGraph(seed, s);
   const id = seatForToken(token, seatIdsOf(g));
   const e = id ? g.engagements.get(id) : undefined;
-  const base = { me: me ? { first: firstName(me.name), ...(landingOn() ? { next: s.profiles[me.id]?.onboarded ? ("seat" as const) : ("setup" as const) } : {}) } : null, email: emailEnabled(), inviter: await inviterName(ref).catch(() => null), ...agreeNow(s) };
+  const base = { me: me ? { first: firstName(me.name), ...(landingOn() ? { next: s.profiles[me.id]?.onboarded ? ("seat" as const) : ("setup" as const) } : {}) } : null, email: emailEnabled(), inviter: await inviterName(ref).catch(() => null), ...joinAgree() };
   if (!e) return { ...base, status: "invalid", seat: null };
   const idx = memberIndex(seed, s);
   const tracks = tracksOf(seed, s);
@@ -16862,7 +16852,7 @@ export async function digestList(nowIso: string | undefined, base: string, only?
  */
 export async function sendDigests(nowIso?: string, origin?: string): Promise<number> {
   // RN_EMAIL_CADENCE: the weekly email goes Sundays instead, in each member's own time zone (lib/cadence/run.ts).
-  if (!digestOn() || cadenceLive(await loadState(), nowIso ? Date.parse(nowIso) : Date.now()) || digestRunning) return 0;
+  if (!digestOn() || cadenceOn() || digestRunning) return 0;
   const base = (publicBase() || origin || "").replace(/\/$/, "");
   if (!base) {
     console.error("weekly email not sent: set RN_PUBLIC_URL so it can link back");

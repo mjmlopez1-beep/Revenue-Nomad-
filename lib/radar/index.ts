@@ -63,7 +63,7 @@
  * link in the email or Slack, through /api/radar/go), radar_off (the email turned off: Notifications,
  * Your profile's old switch, or the email's unsubscribe link).
  */
-import { cadenceLive } from "../policy/core";
+import { cadenceOn } from "../cadence/core";
 import { Room, roughBytes } from "../room";
 import { timed } from "../slow";
 import { crystalFromView, shadowCrystal, viewsServe, viewsShadow } from "../views/web";
@@ -1210,7 +1210,7 @@ async function runDay(opts: { now?: string; force?: boolean; origin?: string; fu
   const c = ctxOf(seed, s0, nowMs);
   const counts = observedTransitions(seed, s0);
   const mailOn = emailEnabled();
-  const apart = cadenceLive(s0, nowMs);
+  const apart = cadenceOn();
   for (const m of c.idx.all) {
     try {
       if (!signedIn(c, m.id)) continue;
@@ -1457,7 +1457,7 @@ export async function radarLinkMember(m: unknown, sig: unknown): Promise<{ email
   const member = await memberOfPub(m);
   if (!member || !sigOk(member.id, sig)) return null;
   const s = await loadState();
-  return { email: radarPrefs(s.profiles[member.id], cadenceLive(s, Date.now())).email };
+  return { email: radarPrefs(s.profiles[member.id], cadenceOn()).email };
 }
 
 /** The email was opened (its pixel loaded): radar_opened, once a member a day. */

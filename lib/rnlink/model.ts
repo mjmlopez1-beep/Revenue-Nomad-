@@ -464,8 +464,8 @@ export interface RnLinkRec {
 export interface RnLinkWire {
   /** False: the link is off (RN_PLATFORM and the key), and the page shows nothing. */
   on: boolean;
-  /** found: a Revenue Nomad operator; none: not one; later: Revenue Nomad didn't answer, nothing to show. */
-  status?: "found" | "none" | "later";
+  /** found: a Revenue Nomad operator; none: not one; later: Revenue Nomad didn't answer, nothing to show; ask: Merlin hasn't looked, and does only when they tap (a member from before Privacy 1.8). */
+  status?: "found" | "none" | "later" | "ask";
   /** Linked: the member added their profile (tapped Add to Merlin). */
   linked?: boolean;
   /** Not now was tapped on this card. */
@@ -496,6 +496,9 @@ export const RN_WORDS = {
   add: "Review and add",
   later: "Not now",
   check: "Check again",
+  find: "Find my profile",
+  findLine: "Merlin looks it up with the email you sign in with.",
+  noneYet: "No Revenue Nomad profile has the email you sign in with.",
   checked: "Checked today. Check again tomorrow.",
   sheet: "Your Revenue Nomad profile",
   save: "Add to Merlin",
@@ -504,7 +507,7 @@ export const RN_WORDS = {
   about: "About you",
   dupe: "Already in your seats",
   nothing: "Your Revenue Nomad profile is all on Merlin.",
-  how: "Merlin looks up your sign-in email on Revenue Nomad. Nothing is saved until you tap Add to Merlin. Your rate, availability and badge show only to you.",
+  how: "Merlin looks up your sign-in email on Revenue Nomad. Nothing goes on your Merlin profile until you tap Add to Merlin. Your rate, availability and badge show only to you.",
 } as const;
 
 /** "4 past engagements are ready to add." The card's one line, 12 words or fewer. The badge is never named here. */

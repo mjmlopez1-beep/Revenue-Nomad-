@@ -20,7 +20,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { POLICY_ON } from "./policyOn.mts";
+import { joinedWith18 } from "./policyOn.mts";
 import { ID, PICKABLE, TOK, WORLD_UNSET, worldEnv, writeWorld, type Who } from "./homeLoopWorld.mts";
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -69,7 +69,6 @@ async function main() {
   const t = await import("../lib/table.ts");
   const G = await import("../lib/grow.ts");
   const { homeDay } = await import("../lib/dayList.ts");
-  const { cadenceLive } = await import("../lib/policy/core.ts");
   const { growOf } = await import("../lib/growCore.ts");
   const { radarPrefs } = await import("../lib/radar/types.ts");
   const T = t.tableInternals;
@@ -163,12 +162,12 @@ async function main() {
     check("off: Crystal Ball's default stays every morning, as today", radarPrefs({}).email === "daily" && radarPrefs({ radarEmail: "weekly" }).email === "weekly");
     const me = (await t.buildView(TOK.NEW)).me!;
     check("off: no new switch and no new words for a member", me.cadence === undefined && me.podPicks === undefined && me.inviteMonthly === undefined && me.radarEmail === "daily");
-    check("off: the old weekly email still runs", /if \(!digestOn\(\) \|\| cadenceLive\(await loadState\(\), [^;]*\) \|\| digestRunning\) return 0/.test(read("lib/table.ts")) && /const email = !apart && emailOn && radarEmailDue/.test(read("lib/radar/index.ts")));
+    check("off: the old weekly email still runs", /if \(!digestOn\(\) \|\| cadenceOn\(\) \|\| digestRunning\) return 0/.test(read("lib/table.ts")) && /const email = !apart && emailOn && radarEmailDue/.test(read("lib/radar/index.ts")));
   }
 
   process.env.RN_EMAIL_CADENCE = "1";
-  // The policy that says so has started (scripts/test-policy-notice.mts has what happens before).
-  await mutate((s) => void (growOf(s).policy = structuredClone(POLICY_ON)));
+  // Everyone here joined with Privacy 1.8, until section 4b.
+  await mutate((s) => joinedWith18(s, Object.values(ID)));
   /* ---------- 4. Crystal Ball ---------- */
   console.log("\n4. Crystal Ball");
   {
@@ -319,7 +318,7 @@ async function main() {
     await t.perform(TOK.NEW, { type: "settings", radarSlack: false } as never);
     const st = await S();
     const p = st.profiles;
-    const prefs = (id: string) => radarPrefs(p[id], cadenceLive(st as never, now));
+    const prefs = (id: string) => radarPrefs(p[id], C.cadenceOn());
     check("picking every morning is kept now; turning Slack off alone picks nothing", prefs(ID.DAY1).email === "daily" && p[ID.DAY1].radarPicked === true && prefs(ID.NEW).email === "weekly" && !p[ID.NEW].radarPicked && !p[ID.NEW].radarEmail, [p[ID.DAY1], p[ID.NEW]]);
     delete process.env.RN_EMAIL_CADENCE;
     check("and switched back off, both read every morning, as today", prefs(ID.DAY1).email === "daily" && prefs(ID.NEW).email === "daily");
@@ -364,6 +363,22 @@ async function main() {
     await R.keepTz(TOK.FREE, "Europe/London");
     await R.keepTz(TOK.FREE, "Mars/Base");
     check("the browser's own time zone is kept when Home opens, and only a real one", (await S()).grow.tz[ID.FREE] === "Europe/London" && /keepTz\(token, tz\)/.test(read("app/api/table/route.ts")));
+    // FREE as a member from before Privacy 1.8, for these: the emails as everyone's, on Eastern time, with nothing 1.8 allowed.
+    const was = structuredClone((await S()).grow.agreed[ID.FREE]);
+    await mutate((s) => ((s.grow.tz = {}), void delete s.grow.agreed[ID.FREE]));
+    await R.keepTz(TOK.FREE, "Europe/London");
+    check("a member who joined before Privacy 1.8: their browser's time zone is never kept", !(await S()).grow.tz[ID.FREE]);
+    drop();
+    await clean();
+    await run(MON);
+    check("and Crystal Ball still comes, at 7 in New York", to("FREE").length === 1);
+    drop();
+    await clean();
+    await run(Date.parse("2027-01-20T14:05:00Z"));
+    check("fractionals to invite never go to them", !to("FREE").length && !(await S()).grow.monthly?.[ID.FREE]?.length);
+    await mutate((s) => void (s.grow.agreed[ID.FREE] = was));
+    drop();
+    await clean();
     await mutate((s) => void (s.grow.tz = {}));
   }
 
@@ -429,7 +444,7 @@ async function main() {
     const mondays = d.days.filter((x) => new Date(`${x.day}T00:00:00Z`).getUTCDay() === 1);
     check("the next 4 weeks, by day: counts only, nothing sent", plan.status === 200 && mails.length === 1 && d.looked > 3 && mondays.length >= 3 && mondays.every((x) => x.crystal > 0) && !/Loopmade|made|example|mem_/.test(raw), raw.slice(0, 700));
     check("it says how many members would meet the cap", typeof d.members.capped === "number" && d.days.every((x) => typeof x.capped === "number"));
-    check("a closed account's part goes with it", /g\.monthly, g\.sched, g\.tz, g\.policy\?\.to\]/.test(read("lib/growCore.ts")));
+    check("a closed account's part goes with it", /g\.agreed, g\.monthly, g\.sched, g\.tz\]/.test(read("lib/growCore.ts")));
   }
 }
 

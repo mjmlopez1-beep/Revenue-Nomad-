@@ -10,12 +10,13 @@
  * sources the owner left on (What you share), minus anyone they hid. The rule is applied when a page is served, from the
  * pod as it stands then, so a removal, a no or a leave stops it at once, whatever is cached.
  *
- * Two levels (owner, Dec 22, 2026). Names: the owner agreed to the Privacy Policy that says so (lib/policy/agree.ts), and
- * neither this pod nor their one switch is off (givesNames). It rests on the owner's own agreement alone. A count: how many
- * people, never who, on a yes given before that. An earlier yes to a count said "Never who", so it stays one until they agree.
+ * Two levels (owner, Dec 23, 2026). Names: the owner agreed to that as they joined (Privacy 1.8), or, having joined before,
+ * turned Names in my pods on themselves (lib/policy/agree.ts), and neither this pod nor their one switch is off (givesNames).
+ * It rests on the owner's own yes alone, whoever else is in the pod. A count: how many people, never who, on a yes to a pod
+ * from anyone else. That yes said "Never who", so it stays a count until they turn names on.
  *
- * Flags: RN_PODS turns pods on (off by default: nothing changes). RN_POD_REACH lets names pass, only once Privacy 1.8, which
- * says so, is in effect (podReachOn). Off, or before that day, a pod sees counts only.
+ * Flags: RN_PODS turns pods on (off by default: nothing changes). RN_POD_REACH lets names pass (podReachOn). Off, a pod sees
+ * counts only.
  */
 import type { Icp } from "../tableTypes";
 import { FUNCTIONS } from "../tableFields";
@@ -23,13 +24,13 @@ import { LINE, MANUAL_STAGES, STAGE_WORDS, type ManualStage, type Stage } from "
 
 const envOn = (name: string): boolean => /^(1|on|true|yes)$/i.test((typeof process !== "undefined" ? process.env[name] ?? "" : "").trim());
 export const podsOn = (): boolean => envOn("RN_PODS");
-/** May names pass now? `live`: the Privacy Policy that says so (1.8) is in effect (lib/policy/core.ts policyLive). Before that RN_POD_REACH does nothing. */
-export const podReachOn = (live: boolean): boolean => live && podsOn() && envOn("RN_POD_REACH");
+/** May names pass now, for a member who said yes to that? */
+export const podReachOn = (): boolean => podsOn() && envOn("RN_POD_REACH");
 
-/** What a pod may see before Privacy 1.8 is in effect: a count, never who. Where your data goes says it. */
-export const POD_COUNTS = "If you say yes to a pod, pod-mates who also said yes see how many people you know at each company, and where you know a fractional who worked there. That counts your connections file and Google (saved contacts, calendar and Gmail headers, whichever you connected). They never see who. You can turn it off at any time in What you share.";
-/** What a pod may see from Privacy 1.8 on, as the policy and Where your data goes say it: names once the member agrees. */
-export const POD_SEES = "Names are on once you agree to version 1.8 of the Privacy Policy. The people in your pods then see the name, title and company of people you know, how well you know them, and where you know a fractional who worked there. That covers the files you upload and Google (your contacts, calendar and Gmail headers, whichever you connected when Merlin said so). Pod-mates never see an email address or phone number, and nothing leaves the pod. The name stays hidden for someone at a company in California or outside the US, and someone who asked to be removed never shows. Until you agree, no name shows: a pod you said yes to before sees a count. You can turn names off at any time in Settings or your pod, say no to one pod, or hide anyone in What you share.";
+/** What a pod may see, as Privacy 1.8 and Where your data goes say it: true for a member who joined with 1.8 and for one from before. */
+export const POD_SEES = "The people in your pods see the name, title and company of people you know, how well you know them, and where you know a fractional who worked there. That covers the files you upload and Google (your contacts, calendar and Gmail headers, whichever you connected when Merlin said so). Pod-mates never see an email address or phone number, and nothing leaves the pod. The name stays hidden for someone at a company in California or outside the US, and someone who asked to be removed never shows. You can turn names off at any time in Settings or your pod, say no to one pod, or hide anyone in What you share.";
+/** The same, for a member who joined before 1.8: counts, unless they turn names on. */
+export const POD_BEFORE = "If you joined Merlin before version 1.8, none of those names show unless you turn on Names in my pods yourself. A pod you said yes to sees how many people you know at each company, and where you know a fractional who worked there, never who.";
 
 export const POD_MAX = 8;
 export const PODS_PER_MEMBER = 3;

@@ -13,7 +13,7 @@
  *
  * Privacy (owner spec, Dec 2026). A pod-mate's contacts reach another pod-mate only from the sources the owner left on,
  * never anyone they hid, never anyone who opted out, and never an email or a phone. Names, titles and how well someone is
- * known pass once the owner agreed to Privacy 1.8 (namesFlow, lib/policy/agree.ts), with RN_POD_REACH on and 1.8 in effect.
+ * known pass once the owner said yes to that (namesFlow, lib/policy/agree.ts), with RN_POD_REACH on.
  * Before that a count passes between two who both said yes in that pod. Names of people in California or outside the US
  * stay hidden as they are everywhere else. A locked company stays described, never named: a pod-mate's path opens
  * nothing for anyone else. The rules are applied as each page is served, from the pod as it stands then.
@@ -59,8 +59,8 @@ const DAY = 86_400_000;
 const newId = (p: string) => `${p}${randomBytes(9).toString("base64url")}`;
 type Graph = ReturnType<typeof T.graph>;
 
-/** May names pass between pod-mates now: the flag, and the policy that says so in effect. */
-export const namesOn = (s: State, nowMs: number): boolean => namesLive(s, nowMs);
+/** May names pass between pod-mates now. */
+export const namesOn = (): boolean => namesLive();
 
 /* ---------- the raw reach, per pod ---------- */
 
@@ -209,7 +209,7 @@ async function ctxOf(token: string | null): Promise<Ctx> {
   const me = memberByToken(seed, token, s);
   if (!me) throw new ActionError(SIGNED_OUT);
   const nowMs = Date.now();
-  return { seed, s, me, g: T.graph(seed, s), idx: T.memberIndex(seed, s), tracks: T.tracksOf(seed, s), nowMs, out: namesOut(s, nowMs) };
+  return { seed, s, me, g: T.graph(seed, s), idx: T.memberIndex(seed, s), tracks: T.tracksOf(seed, s), nowMs, out: namesOut(s) };
 }
 const podById = (s: State, id: unknown) => (s.pods?.list ?? []).find((p) => p.id === String(id ?? ""));
 function myPod(x: Ctx, id: unknown): StoredPod {
@@ -471,7 +471,7 @@ function levelsFor(x: Ctx, p: StoredPod, raw: RawPod): Map<string, Levels> {
 }
 
 /** Whose people the viewer may read by name in this pod. */
-const namedBy = (x: Ctx, p: StoredPod) => (mate: string) => namesFlow(p, x.me.id, mate, x.out) || (mate === x.me.id && namesOn(x.s, x.nowMs));
+const namedBy = (x: Ctx, p: StoredPod) => (mate: string) => namesFlow(p, x.me.id, mate, x.out) || (mate === x.me.id && namesOn());
 function lineFor(x: Ctx, level: PodLevel, mate: string | null, best: RawContact | null, named: (mate: string) => boolean, locked: boolean): string {
   if (!mate || level === "none") return "Fits your ideal client";
   const f = firstOf(x, mate);
@@ -572,7 +572,7 @@ export async function podsList(token: string | null) {
   return {
     max: POD_MAX,
     perMember: PODS_PER_MEMBER,
-    reach: namesOn(x.s, x.nowMs),
+    reach: namesOn(),
     defaultName: podNameOf(icp),
     pods: mine.map((p) => {
       const mates = mateViews(x, p);
@@ -676,7 +676,7 @@ function logText(x: Ctx, e: PodLogEntry): string {
 }
 
 /** Changes with every change to the stored pod, and to whose names show in it. */
-const stampOf = (x: Ctx, p: StoredPod) => createHash("sha256").update(`${namesOn(x.s, x.nowMs) ? 1 : 0}|${p.members.map((m) => (x.out(m.id) ? (googleCovered(x.s, m.id) ? 2 : 1) : 0)).join("")}|${JSON.stringify(p)}`).digest("base64url").slice(0, 16);
+const stampOf = (x: Ctx, p: StoredPod) => createHash("sha256").update(`${namesOn() ? 1 : 0}|${p.members.map((m) => (x.out(m.id) ? (googleCovered(x.s, m.id) ? 2 : 1) : 0)).join("")}|${JSON.stringify(p)}`).digest("base64url").slice(0, 16);
 
 export interface PodViewOpts {
   /** How many targets to list (TARGETS_PAGE at least). Totals never depend on it. */
@@ -720,7 +720,7 @@ function cardView(x: Ctx, p: StoredPod, c: BoardCard): CardView {
 export async function podView(token: string | null, id: unknown, opts: PodViewOpts = {}): Promise<PodPageView> {
   const x = await ctxOf(token);
   const p = myPod(x, id);
-  const reach = namesOn(x.s, x.nowMs);
+  const reach = namesOn();
   const raw = await rawFor(x.seed, x.s, p, x.nowMs);
   const { all, withPath, levels } = targetsOf(x, p, raw);
   const members = mateViews(x, p);
@@ -1117,7 +1117,7 @@ export async function shareView(token: string | null) {
   const priv = T.privateMemberKeys(x.seed, x.s);
   let google = 0;
   let file = 0;
-  const on = namesOn(x.s, x.nowMs);
+  const on = namesOn();
   interface Person { key: string; keys: string[]; name: string; title: string; company: string; src: ShareSource[]; co: string; coSay: string }
   const personOf = (c: (typeof contacts)[number]): Person | null => {
     if (!c.companyId) return null;
@@ -1269,8 +1269,8 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
     const lead = (p: StoredPod) => {
       if (p.leader !== me.id) throw new ActionError(`Only ${first(p.leader)} can do that. ${first(p.leader)} leads this pod.`);
     };
-    const on = namesOn(s, nowMs);
-    const out = namesOut(s, nowMs);
+    const on = namesOn();
+    const out = namesOut(s);
     const who = (id: string | undefined) => (!id ? "A pod-mate" : id === me.id ? "You" : first(id));
     /** The stage the member acted on, when their screen said one (an old screen may still say Targets, Active or In). */
     const seen = (v: unknown): BoardColumn | null => (typeof v === "string" && v ? columnOf({ column: v }) : null);
@@ -1735,7 +1735,7 @@ export function podThreads(seed: Seed, s: State, me: Member): ConversationRec[] 
   const out: ConversationRec[] = [];
   let x: Ctx | null = null;
   const nowMs = Date.now();
-  const ctx = () => (x ??= { seed, s, me, g: T.graph(seed, s), idx: T.memberIndex(seed, s), tracks: T.tracksOf(seed, s), nowMs, out: namesOut(s, nowMs) });
+  const ctx = () => (x ??= { seed, s, me, g: T.graph(seed, s), idx: T.memberIndex(seed, s), tracks: T.tracksOf(seed, s), nowMs, out: namesOut(s) });
   for (const p of podsOf(s.pods, me.id)) {
     const read = p.talk.readAt[me.id] ?? "";
     const names = p.members.filter((m) => m.id !== me.id).map((m) => T.firstName(T.memberNameById(seed, s, m.id, me.id)));

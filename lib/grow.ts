@@ -55,7 +55,6 @@ import {
   pairsOf,
 } from "./growCore";
 import { cadenceOn } from "./cadence/core";
-import { cadenceLive } from "./policy/core";
 import { monthlyDue, monthlyFrom, monthlyOn, monthsOf } from "./inviteMonthlyCore";
 
 const DAY = 86_400_000;
@@ -1408,8 +1407,8 @@ export async function growTick(nowMs = Date.now(), origin?: string): Promise<{ j
       // Someone's list couldn't be read (a start still warming up): the very next look tries again.
       if (im.monthlyUnread()) lastMonthlyLook = 0;
     }
-    // The scheduled emails, each in the member's own time zone (lib/cadence, RN_EMAIL_CADENCE=1). Every look: each member's hours are their own. Not before the policy that says so is in effect (lib/policy).
-    if (cadenceLive(await loadState(), nowMs)) out.sent += await (await import("./cadence/run")).scheduledEmails(base, nowMs);
+    // The scheduled emails, each in the member's own time zone (lib/cadence, RN_EMAIL_CADENCE=1). Every look: each member's hours are their own.
+    if (cadenceOn()) out.sent += await (await import("./cadence/run")).scheduledEmails(base, nowMs);
     // The map's bell: someone the member knows joined or added a seat, and new warm paths opened. Hourly, and at once after a join.
     if (joinedNow.length || nowMs - lastMapLook >= 60 * 60_000) {
       lastMapLook = nowMs;

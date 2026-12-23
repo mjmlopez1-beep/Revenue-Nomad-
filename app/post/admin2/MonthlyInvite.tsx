@@ -9,7 +9,6 @@ import { useState, type ReactNode } from "react";
 import type { MonthlyDry } from "@/lib/inviteMonthly";
 import type { SchedDry } from "@/lib/cadence/run";
 import type { SchedKind } from "@/lib/cadence/core";
-import type { PolicyCount } from "@/lib/policy/notice";
 import type { HealthStats } from "@/lib/health";
 import { errorText } from "../../ui/shared";
 
@@ -46,7 +45,7 @@ export function ScheduledCard({ Card, Rows, counts }: { Card: CardOf; Rows: Rows
     setBusy(null);
   };
   return (
-    <Card tag={on ? "On" : "Off for members"} title="Scheduled emails" line={on ? "Each goes in the member's own time zone. A test comes to your email only." : counts?.waits ? "Members get them once the new Privacy Policy starts. A test comes to your email only." : "A test comes to your email only. Members get them once RN_EMAIL_CADENCE is on and the new Privacy Policy has started."} data="scheduled-emails">
+    <Card tag={on ? "On" : "Off for members"} title="Scheduled emails" line={on ? "Each goes in the member's own time zone. A test comes to your email only." : "A test comes to your email only. Members get them once RN_EMAIL_CADENCE is on."} data="scheduled-emails">
       {counts ? <Rows items={[["Crystal Ball sent", n0(counts.crystal)], ["Weekly emails sent", n0(counts.weekly)], ["Pod emails sent", n0(counts.podpicks)]]} /> : null}
       <div style={ROW}>
         {KINDS.map((k) => (
@@ -80,71 +79,6 @@ export function ScheduledCard({ Card, Rows, counts }: { Card: CardOf; Rows: Rows
   );
 }
 
-/** The notice that the Privacy Policy changes (lib/policy): one to the admin, who would be told, and how it went. Counts only. */
-export function PolicyNoticeCard({ Card, Rows, counts }: { Card: CardOf; Rows: RowsOf; counts: HealthStats["policy"] | null }) {
-  const [busy, setBusy] = useState<null | "policy-test" | "policy-count">(null);
-  const [said, setSaid] = useState<{ t: string; bad: boolean } | null>(null);
-  const [who, setWho] = useState<PolicyCount | null>(null);
-  const ask = async (op: "policy-test" | "policy-count") => {
-    setBusy(op);
-    setSaid(null);
-    try {
-      const r = await fetch("/api/admin/invite-monthly", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op }) });
-      const j = (await r.json().catch(() => null)) as { message?: string; count?: PolicyCount; error?: string } | null;
-      if (!r.ok || !j) setSaid({ t: errorText(r.status, j?.error, "That didn't go through. Try again."), bad: true });
-      else if (j.count) setWho(j.count);
-      else setSaid({ t: j.message ?? "Sent.", bad: false });
-    } catch {
-      setSaid({ t: "Merlin couldn't be reached. Check your connection and try again.", bad: true });
-    }
-    setBusy(null);
-  };
-  const line = counts?.live ? "The new policy is in effect." : !counts?.on ? "A test comes to your email only. Members get it once RN_POLICY_NOTICE is on, a week before the new policy starts." : counts.begun ? "It is going out, once to each member." : "It goes a week before the new policy starts, at 9 AM Eastern.";
-  return (
-    <Card tag={counts?.on ? "On" : "Off for members"} title="Privacy policy notice" line={line} data="policy-notice">
-      {counts ? (
-        <Rows
-          items={[
-            ["New policy starts", counts.day ?? "7 days after the last notice"],
-            ["Sent", n0(counts.sent)],
-            ["Waiting", n0(counts.waiting)],
-            ["Refused, to try again", n0(counts.refused)],
-            ["Failed", n0(counts.failed)],
-            ["No answer, may have gone", n0(counts.unknown)],
-          ]}
-        />
-      ) : null}
-      {who ? (
-        <div role="status" data-policy-who>
-          <Rows
-            items={[
-              ["Would be told now", n0(who.members)],
-              ["Closed", n0(who.out.closed)],
-              ["Test accounts", n0(who.out.test)],
-              ["Address not proven", n0(who.out.unproven)],
-              ["Asked for no email ever", n0(who.out.optedOut)],
-              ["Never signed in", n0(who.out.away)],
-            ]}
-          />
-        </div>
-      ) : null}
-      <div style={ROW}>
-        <button type="button" className="ap-btn ghost" disabled={!!busy} onClick={() => void ask("policy-test")} data-policy-test>
-          {busy === "policy-test" ? "Sending…" : "Test policy notice"}
-        </button>
-        <button type="button" className="ap-btn ghost" disabled={!!busy} onClick={() => void ask("policy-count")} data-policy-count>
-          {busy === "policy-count" ? "Counting…" : "Count who gets it"}
-        </button>
-      </div>
-      {said ? (
-        <p className="ap-sub" role={said.bad ? "alert" : "status"}>
-          {said.t}
-        </p>
-      ) : null}
-    </Card>
-  );
-}
-
 export function MonthlyInviteCard({ Card, Rows, counts }: { Card: (p: { tag?: string; title?: ReactNode; line?: ReactNode; children?: ReactNode; data?: string }) => ReactNode; Rows: (p: { items: [ReactNode, ReactNode][] }) => ReactNode; counts: HealthStats["monthlyInvite"] | null }) {
   const [busy, setBusy] = useState<null | "test" | "dry">(null);
   const [said, setSaid] = useState<{ t: string; bad: boolean } | null>(null);
@@ -164,7 +98,7 @@ export function MonthlyInviteCard({ Card, Rows, counts }: { Card: (p: { tag?: st
     setBusy(null);
   };
   return (
-    <Card tag={counts?.on ? "On" : "Off for members"} title="Fractionals to invite, monthly" line={counts?.on ? "It goes on the third Wednesday of the month, in the morning." : "Send it to yourself first. Members get it once RN_INVITE_MONTHLY is on and the new Privacy Policy has started."} data="monthly-invite">
+    <Card tag={counts?.on ? "On" : "Off for members"} title="Fractionals to invite, monthly" line={counts?.on ? "It goes on the third Wednesday, to members who joined with Privacy 1.8." : "Send it to yourself first. Members who joined with Privacy 1.8 get it once RN_INVITE_MONTHLY is on."} data="monthly-invite">
       {counts ? (
         <Rows
           items={[

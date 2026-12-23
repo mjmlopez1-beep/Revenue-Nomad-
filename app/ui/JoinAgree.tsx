@@ -3,7 +3,7 @@
 import { JOIN_AGREE } from "@/lib/policy/words";
 
 /**
- * Beside every button that makes a new account, once names may show in pods: pressing it agrees to the Privacy Policy, and
+ * Beside every button that makes a new account, on every way of joining: pressing it agrees to the Privacy Policy, and
  * what that turns on is said here in plain words. `on`: the version, sent with the join, so an account agrees to a version
  * only when its form showed this line.
  */

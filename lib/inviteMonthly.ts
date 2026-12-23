@@ -37,7 +37,7 @@ import { emailLinker } from "./emailIn";
 import { monthlyInviteEmail, type MonthlyRow } from "./growMail";
 import { logAlert } from "./inbox";
 import { publicBase } from "./links";
-import { policyLive } from "./policy/core";
+import { covered } from "./policy/agree";
 import { warmCrystal } from "./radar";
 import { networkOn } from "./google/types";
 import { mayNameGoogle, ownRead, provenAddress } from "./cadence/own";
@@ -95,7 +95,7 @@ export async function planFor(seed: Seed, s: State, me: Member, nowMs: number, o
   const noMail = new Set([...(s.grow?.noMail ?? []), ...(s.claimPilot?.stopped ?? [])]);
   const past = monthsOf(s.grow, me.id).filter((x) => x.s !== "again");
   const invitedAt = lastInvited(s, me);
-  const google = mayNameGoogle(seed, s, me.id, nowMs);
+  const google = mayNameGoogle(seed, s, me.id);
   // Companies on Merlin still locked to this member: never named, even from their own contact's card.
   let locked: Set<string> | null = null;
   const lockedName = (co: string) => (locked ??= new Set([...g.companies.values()].filter((c) => T.identityHidden(g, s, idx, tracks, me, c.id)).map((c) => normName(c.name)))).has(normName(co));
@@ -209,7 +209,7 @@ let unread = 0;
 export const monthlyUnread = () => unread;
 /**
  * This month's email to every member due one (lib/grow.ts growTick asks hourly on its mornings). Nothing unless
- * RN_INVITE_MONTHLY=1, email is on, it is one of those mornings and the policy that says so is in effect (lib/policy). One member failing never stops the rest. Returns how many went.
+ * RN_INVITE_MONTHLY=1, email is on and it is one of those mornings, and then only members Privacy 1.8 covers (monthlyFor). One member failing never stops the rest. Returns how many went.
  */
 export async function monthlyInvites(base: string, nowMs = Date.now()): Promise<number> {
   const month = monthlyDue(nowMs);
@@ -219,7 +219,6 @@ export async function monthlyInvites(base: string, nowMs = Date.now()): Promise<
   let sent = 0;
   try {
     const s0 = await loadState();
-    if (!policyLive(s0.grow, nowMs)) return 0;
     for (const id of sourced(s0)) {
       try {
         if (await sendOne(id, month, base, nowMs)) sent++;
@@ -238,6 +237,12 @@ export async function monthlyInvites(base: string, nowMs = Date.now()): Promise<
 
 const today = (nowMs: number) => new Date(nowMs).toISOString().slice(0, 10);
 
+/**
+ * May this member get it at all? Only one Privacy 1.8 covers: 1.7 says a connections file is used only to show them their own
+ * ways into companies, and this email reads it for people to invite and sends their names through Merlin's email provider.
+ */
+export const monthlyFor = (s: State, id: string): boolean => covered(s, id);
+
 /** One member's email of one month. lib/cadence/run.ts calls it too, in the member's own time zone. */
 export async function sendOne(id: string, month: string, base: string, nowMs: number): Promise<boolean> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
@@ -247,7 +252,7 @@ export async function sendOne(id: string, month: string, base: string, nowMs: nu
     return !x || (x.s === "again" && x.at.slice(0, 10) < today(nowMs));
   };
   // A full cap is looked at again on the next look, to the end of the three mornings. Nothing is kept until it goes.
-  if (!me || !free(s) || gateOf(seed, s, id, "toinvite", nowMs)) return false;
+  if (!me || !monthlyFor(s, id) || !free(s) || gateOf(seed, s, id, "toinvite", nowMs)) return false;
   const { plan, google } = await planOwn(seed, s, me, nowMs);
   if (!plan.list.length) return false;
   const { mail, stopUrl } = mailFor(seed, s, me, plan, base, nowMs, true);
@@ -276,7 +281,7 @@ export async function sendOne(id: string, month: string, base: string, nowMs: nu
       }
     },
     // Made with their Google contacts: only while they say so and Google is connected, asked as it is kept and right before it goes.
-    ...(google ? { still: (sd: Seed, d: State) => mayNameGoogle(sd, d, id, nowMs) } : {}),
+    ...(google ? { still: (sd: Seed, d: State) => mayNameGoogle(sd, d, id) } : {}),
   });
 }
 
