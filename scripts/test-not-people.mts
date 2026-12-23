@@ -195,6 +195,58 @@ const st = leaderStatus({ fn: "Operations", c: bad as never, now: t0 });
 check("the leader status does not rest on the homepage: not checked yet, never 'none'", st.state === "unchecked", st);
 check("the member is told in Merlin's own words", !/\bwe\b/i.test(JSON.stringify(st)), st);
 
+/* A leader who was hidden, in the member's own sources: an address with no name, someone they met with no title on it. */
+{
+  console.log("\nWhat the member's own sources say about one who was hidden");
+  process.env.RN_GOOGLE = "1";
+  const met = (name: string | null, email: string) => ({ key: email, email, ...(name ? { name } : {}), meetings: 3, both: true, first: iso(60).slice(0, 10), last: iso(7).slice(0, 10), src: ["calendar"] });
+  const at = (site: string, people: ReturnType<typeof met>[]) => ({ domain: site, meetings: 3, last: iso(7).slice(0, 10), people });
+  const before = await t.tableInternals.mutate((d) => {
+    const x = d as unknown as { network?: Record<string, unknown> };
+    const had = { network: x.network };
+    x.network = { ...(x.network ?? {}), m1: {
+      google: { token: "sealed-made-up", email: "sal@example.com", scopes: ["https://www.googleapis.com/auth/calendar.readonly"], connectedAt: iso(40), syncedAt: iso(0), status: "ok" },
+      cal: { at: iso(0), unmatched: 0, real: 4, companies: {
+        c_bad: at("acme-robotics.test", [met(null, "related@acme-robotics.test")]),
+        c_mix: at("brindlecove.test", [met("Dara Winslow", "dara@brindlecove.test"), met("Ned Okafor", "ned@brindlecove.test")]),
+        c_fit: at("zebra.test", [met(null, "tool@zebra.test")]),
+        c_ok: at("oldfield.test", [met("Lena Brandt", "lena@oldfield.test")]),
+      } },
+    } };
+    return had;
+  });
+  const now = await t.loadState();
+  const Net = await import("../lib/google/index");
+  const Known = await import("../lib/paths/index");
+  const Ways = await import("../lib/mcp/ways");
+  const ids = ["c_bad", "c_mix", "c_ok", "c_fit"];
+  const HEADS = /Tool Catalog|Scenario Planner|Related Content|Deal Desk/i;
+  const at1 = async (id: string) => JSON.stringify([await W.wayIn("tok-sal", pub(id)), await Ways.waysIn(ctx, { company_id: pub(id) } as never), await Known.pathsLine(m, pub(id))]);
+  const said1 = Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await at1(id)] as const)));
+  const hit = Object.values(said1).join(" ").match(/.{0,80}(Tool Catalog|Scenario Planner|Related Content|Deal Desk).{0,40}/i)?.[0];
+  check("one who was hidden gives no path, though the member's own sources read like them", !hit, hit);
+  const warm = JSON.stringify(await W.warmView("tok-sal"));
+  check("  nor in Warm paths", !HEADS.test(warm), warm.match(/.{0,80}(Tool Catalog|Scenario Planner|Related Content|Deal Desk).{0,40}/i)?.[0]);
+  const known = JSON.stringify((await Known.knownView("tok-sal") as { asks?: unknown } | null)?.asks ?? []);
+  check("  and no question", !HEADS.test(known) && !/Dara/.test(known), known);
+  const net = (await Net.myNetworkForClaude(m)) as unknown as { companies: { company_id: string; people: number; decision_makers: number }[] };
+  const rowOf = (id: string) => net.companies.find((c) => c.company_id === pub(id));
+  check("  and no entry in My Network", !HEADS.test(JSON.stringify(net)) && !HEADS.test(JSON.stringify(await Net.networkView("tok-sal"))), net);
+  // The records of the leaders the member knows, one hidden and two real: the contact has no title, so only the record can say who decides.
+  const leads = (id: string) => Known.knowsBy(sd, now, m).get(id)?.filter((x) => x.decides).length ?? 0;
+  check("someone the member met decides only by a record that stands: the real leaders do", leads("c_ok") === 1 && rowOf("c_ok")?.decision_makers === 1, [leads("c_ok"), rowOf("c_ok")]);
+  check("  and the one whose title was another company's does not", leads("c_mix") === 1 && rowOf("c_mix")?.people === 2 && rowOf("c_mix")?.decision_makers === 1 && !/Zephyrline/.test(said1.c_mix), [leads("c_mix"), rowOf("c_mix"), said1.c_mix.match(/.{60}Zephyrline/)?.[0]]);
+  // Met by the very name that was taken off, with no title: the hidden record says nothing about them, here or in the count.
+  await t.tableInternals.mutate((d) => {
+    (d as unknown as { network: { m1: { cal: { companies: Record<string, unknown> } } } }).network.m1.cal.companies.c_fit = at("zebra.test", [met("Tool Catalog", "tool@zebra.test")]);
+  });
+  const again = Known.knowsBy(sd, await t.loadState(), m).get("c_fit") ?? [];
+  const row = ((await Net.myNetworkForClaude(m)) as unknown as typeof net).companies.find((c) => c.company_id === pub("c_fit"));
+  check("  met by the very name that was hidden: someone who works there, never one who decides", again.length === 1 && !again[0].decides && row?.people === 1 && row.decision_makers === 0, [again, row]);
+  await t.tableInternals.mutate((d) => void Object.assign(d as object, before));
+  delete process.env.RN_GOOGLE;
+}
+
 console.log("\nA second start, and putting one back");
 await t.tableInternals.mutate((d) => void (d.flags.npSaved = true));
 await t.saved();

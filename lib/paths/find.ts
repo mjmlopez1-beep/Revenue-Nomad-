@@ -375,9 +375,12 @@ export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<
       // Decides there only where Merlin's own decider logic says so (lib/decidesTitle.ts, the company page's rule too): the
       // top of the company or the head of the member's function by title, or on file as a decision maker with no title that says otherwise (mayDecide). Anyone else they
       // know there (a Head of Operations, for a Sales fractional) is a way in who works there, never "who decides".
+      // Both read the company's name and size on file, and the title on their record there where the contact has none.
       const co = w.companies.get(c.companyId);
-      if (decidesByTitle(c.title, me.words.fn, co?.name, co?.size) || (!c.title && leaders.some((l) => l.companyId === c.companyId && decidesByTitle(l.title ?? null, me.words.fn, co?.name, co?.size)))) add(c.companyId, 1, BASE.leads, 1, { kind: "leads" });
-      else if (dmHere && mayDecide(c.title, me.words.fn, co?.name, co?.size)) add(c.companyId, 1, BASE.leads * 0.97, 1, { kind: "leads" });
+      const onRecord = c.title ? [] : leaders.filter((l) => l.companyId === c.companyId && l.title).map((l) => l.title!);
+      const titles = onRecord.length ? onRecord : [c.title];
+      if (titles.some((t) => decidesByTitle(t, me.words.fn, co?.name, co?.size))) add(c.companyId, 1, BASE.leads, 1, { kind: "leads" });
+      else if (dmHere && titles.some((t) => mayDecide(t, me.words.fn, co?.name, co?.size))) add(c.companyId, 1, BASE.leads * 0.97, 1, { kind: "leads" });
       else add(c.companyId, 1, BASE.works, 1, { kind: "works" });
     }
     for (const l of leaders) {
