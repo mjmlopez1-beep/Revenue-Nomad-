@@ -424,17 +424,23 @@ export const mailPlace = (c: { name: string; title?: string | null; line?: strin
 const bigFace = (face: string, title: string, line?: string | null) =>
   `${face}<p class="cb-ink" style="margin:10px 0 0;text-align:center;font-family:${F};font-size:16px;line-height:22px;font-weight:700;color:${MAIL.ink}">${escHtml(oneLine(title))}</p>${line ? `<p class="cb-muted" style="margin:0;text-align:center;font-family:${F};font-size:14px;line-height:20px;color:${MAIL.muted}">${escHtml(oneLine(line))}</p>` : ""}`;
 
+/** A size like 51–200 never breaks across lines, on a page (plain text, joined by U+2060). */
+export const unbroken = (v: string) => v.replace(/(\d)–(\d)/g, "$1\u2060–\u2060$2");
+/** The same in an email, on escaped text: some mail apps draw U+2060 as a box, so a span holds it. */
+const unbrokenHtml = (v: string) => v.replace(/\d[\d,]*–\d[\d,]*/g, '<span style="white-space:nowrap">$&</span>');
+
 /**
  * An email about people, the whole sheet (owner, Dec 22, 2026: an easy read that draws the eye to one button): `top`
  * (mailFace, mailPlace, mailChain), one headline, at most one line of 12 words, what a member wrote, the button, and at
  * most one small line under it. Centred, full-width button on a phone. All but `top` is plain text. 35 words at most,
  * a member's own words aside (scripts/test-mail-look.mts).
  */
-export function mailAsk(o: { top: string; head: string; line?: string | null; quote?: string | null; href: string; button: string; under?: string | null }): string {
+export function mailAsk(o: { top: string; head: string; line?: string | null; quote?: string | null; href: string; button: string; under?: string | null; /** A size like 51–200 stays on one line. */ whole?: boolean }): string {
+  const say = (v: string) => (o.whole ? unbrokenHtml(escHtml(v)) : escHtml(v));
   return [
     o.top,
-    mailH(escHtml(o.head), `margin-top:20px;margin-bottom:${o.line ? 8 : 20}px;font-size:26px;line-height:32px;text-align:center;`),
-    o.line ? mailP(escHtml(o.line), "margin-bottom:20px;text-align:center;") : "",
+    mailH(say(o.head), `margin-top:20px;margin-bottom:${o.line ? 8 : 20}px;font-size:26px;line-height:32px;text-align:center;`),
+    o.line ? mailP(say(o.line), "margin-bottom:20px;text-align:center;") : "",
     o.quote ? mailQuote(escHtml(o.quote).replace(/\n/g, "<br>"), "margin:0 0 20px") : "",
     mailButton(o.href, o.button, "margin:0 auto"),
     o.under ? mailSmall(escHtml(o.under), "margin:16px 0 0;text-align:center;") : "",

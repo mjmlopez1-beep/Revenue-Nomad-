@@ -28,7 +28,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { neverWhy } from "./clay/rules";
 import { claimToken } from "./claimToken";
-import { CLAIM_DAILY_MAX, CLAIM_DEFAULT_N, CLAIM_MIN, CLAIM_QUIET_DAYS, claimSeatEmail, emptyClaimPilot, type ClaimHook, type ClaimPilotState } from "./claimMail";
+import { CLAIM_DAILY_MAX, CLAIM_DEFAULT_N, CLAIM_MIN, CLAIM_QUIET_DAYS, claimSeatEmail, emptyClaimPilot, promiseWords, type ClaimHook, type ClaimPromise, type ClaimPilotState } from "./claimMail";
 import { sendEmailResult, type SendOutcome, type SendOpts } from "./email";
 import { mailKey } from "./grow";
 import { capGive, capRoom, capTake, emptyGrow, fnWords } from "./growCore";
@@ -37,6 +37,7 @@ import { nameKey } from "./personName";
 import { seatRank } from "./starter/store";
 import { STARTER_BY, practiceVerdict, starterPersonId } from "./starter/types";
 import { siteKey } from "./tableFields";
+import { landingOn } from "./landing";
 import { isAdmin, loadSeed, loadState, tableInternals as T, type Seed, type State } from "./table";
 
 const DAY = 86_400_000;
@@ -117,7 +118,7 @@ export const roomToday = (s: State, nowMs: number) => Math.max(0, CLAIM_DAILY_MA
  *  3. looked: members who opened the company's page in the last 30 days (State.lockedViews, and companies opened);
  *  4. control: the seat is there, make sure it's right.
  */
-function claimHooks(seed: Seed, s: State, g: G, idx: ReturnType<typeof T.memberIndex>, nowMs: number): (seat: { fn: string | null; companyId: string }) => ClaimHook {
+function claimCounts(seed: Seed, s: State, g: G, idx: ReturnType<typeof T.memberIndex>, nowMs: number): (seat: { fn: string | null; companyId: string; holder?: string }) => { said: string | null; demand: number; peers: number; looked: number } {
   const tracks = T.tracksOf(seed, s);
   const hiring = new Map<string, Set<string>>();
   const held = new Map<string, Set<string>>();
@@ -143,14 +144,20 @@ function claimHooks(seed: Seed, s: State, g: G, idx: ReturnType<typeof T.memberI
   const counts = (id: string) => !isTest(seed, s, id) && !s.closures?.[id] && !isAdminId(idx, id);
   for (const v of s.lockedViews ?? []) if (v.day >= from.slice(0, 10) && counts(v.memberId)) add(looked, v.companyId, v.memberId);
   for (const l of s.ledger) if (l.reason === "unlock" && l.at >= from && l.ref.endsWith(".identity") && counts(l.memberId)) add(looked, l.ref.slice(0, -".identity".length), l.memberId);
-  return ({ fn, companyId }) => {
+  // `holder`: the member who holds the seat now, never one of the others who held seats there.
+  return ({ fn, companyId, holder }) => {
     const said = fnWords(fn);
     const cos = said && fn ? hiring.get(fn) : undefined;
-    const demand = cos ? cos.size - (cos.has(companyId) ? 1 : 0) : 0;
+    return { said: said || null, demand: cos ? cos.size - (cos.has(companyId) ? 1 : 0) : 0, peers: (held.get(companyId)?.size ?? 0) - (holder && held.get(companyId)?.has(holder) ? 1 : 0), looked: looked.get(companyId)?.size ?? 0 };
+  };
+}
+/** The first of the counts that reaches its minimum. */
+function claimHooks(...a: Parameters<typeof claimCounts>): (seat: { fn: string | null; companyId: string }) => ClaimHook {
+  const of = claimCounts(...a);
+  return (seat) => {
+    const { said, demand, peers, looked: n } = of(seat);
     if (said && demand >= CLAIM_MIN.demand) return { k: "demand", n: demand, fn: said };
-    const peers = held.get(companyId)?.size ?? 0;
     if (peers >= CLAIM_MIN.peers) return { k: "peers", n: peers };
-    const n = looked.get(companyId)?.size ?? 0;
     if (n >= CLAIM_MIN.looked) return { k: "looked", n };
     return { k: "control" };
   };
@@ -452,7 +459,7 @@ export async function claimSend(keys: unknown, base: string, o: { nowMs?: number
         left["weekly email limit"] = (left["weekly email limit"] ?? 0) + 1;
         continue;
       }
-      p.sends[k] = { to: mk, seat: c.seatId, at };
+      p.sends[k] = { to: mk, seat: c.seatId, hook: c.hook.k, at };
       room--;
       picked.push(c);
     }
@@ -548,6 +555,36 @@ export async function claimPilotStatus(nowMs = Date.now()): Promise<ClaimPilotSt
     room: roomToday(s, nowMs),
     max: CLAIM_DAILY_MAX,
   };
+}
+
+/** The claim link's token names this seat. */
+const tokenIs = (token: string, seat: string) => {
+  const want = Buffer.from(claimToken(seat));
+  const got = Buffer.from(token);
+  return !!want.length && want.length === got.length && timingSafeEqual(want, got);
+};
+let counted: { s: State; at: number; of: ReturnType<typeof claimCounts> } | null = null;
+/**
+ * What the claim page says to someone who came from the pilot's email (its ?cm= and the link's own token): the email's fact,
+ * counted now, and their own seat, where a member goes once it is theirs. Null without that email on file, or with RN_LANDING off. Counts
+ * only, never which companies or who. `company`: the seat's company as the page may name it (null: locked).
+ */
+export async function claimPromise(token: unknown, cm: unknown, company: string | null, nowMs = Date.now()): Promise<ClaimPromise | null> {
+  if (!landingOn() || typeof token !== "string" || typeof cm !== "string" || !/^[A-Za-z0-9_-]{16}$/.test(cm)) return null;
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const x = s.claimPilot?.sends[cm];
+  if (!x || x.failed || !tokenIs(token, x.seat)) return null;
+  const g = T.graph(seed, s);
+  const e = g.engagements.get(x.seat);
+  if (!e) return null;
+  // One count of the record for a burst of visits: the same state, a minute at most.
+  if (counted?.s !== s || nowMs - counted.at > 60_000 || nowMs < counted.at) counted = { s, at: nowMs, of: claimCounts(seed, s, g, T.memberIndex(seed, s), nowMs) };
+  const fn = T.fnOf(e, s);
+  const n = counted.of({ fn, companyId: e.companyId, holder: T.seatHolder(s, T.memberIndex(seed, s), e.id, T.valueOf(e, s, "operator"))?.id });
+  // An email sent before the hook was kept: the fact that would lead now, by the email's own order.
+  const k = x.hook ?? (n.said && n.demand >= CLAIM_MIN.demand ? "demand" : n.peers >= CLAIM_MIN.peers ? "peers" : n.looked >= CLAIM_MIN.looked ? "looked" : "control");
+  const w = promiseWords(k, k === "control" ? 0 : n[k], { company, fn: n.said });
+  return { ...w, button: "Open your seat", go: `/?p=seats&seat=${T.pubId(e.id)}` };
 }
 
 /* ---------- "Don't email me again" ---------- */

@@ -137,10 +137,10 @@ export const forgetSights = () => sightKept.clear();
 
 const memo = new WeakMap<State, Room<WarmLayers>>();
 
-/** Connections who show the member their line of sight: they turned it on, linked both ways, at most SIGHT_LINKS_MAX (longest connected first). */
+/** Connections who show the member their line of sight: they turned it on, linked both ways by more than an invite email (Links own), at most SIGHT_LINKS_MAX (longest connected first). */
 export function sightFromOf(s: State, links: Links): string[] {
   return [...links]
-    .filter(([id]) => s.profiles[id]?.sightShare === true)
+    .filter(([id, k]) => s.profiles[id]?.sightShare === true && !k.own)
     .sort((a, b) => a[1].since.localeCompare(b[1].since) || a[0].localeCompare(b[0]))
     .slice(0, SIGHT_LINKS_MAX)
     .map(([id]) => id);

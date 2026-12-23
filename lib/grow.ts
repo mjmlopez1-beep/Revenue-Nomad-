@@ -34,8 +34,9 @@ import { looksLikeTestAccount, threadOfConv } from "./peersCore";
 import type { StoredConversation } from "./messageState";
 import type { FractionalRecFull } from "./tableTypes";
 import { networkOn, type MemberNetwork } from "./google/types";
-import { connectEmail, inviteEmail, knownEmail, podEmail, remindEmail } from "./growMail";
+import { acceptWords, connectEmail, inviteEmail, knownEmail, podEmail, remindEmail } from "./growMail";
 import { connectAskWords, connectDraft, connectLimit, connectStage, connectSubject, connectWhy, type ConnectFrom, type ConnectStage } from "./connectCore";
+import { landingOn } from "./landing";
 import { hiddenMember, isTest, linksOf, madeUp, pairOk } from "./paths/links";
 import { warmLayersOf } from "./paths/layers";
 import { foundFor } from "./paths";
@@ -50,7 +51,7 @@ import {
   CAP_KINDS, MANY_DAILY, ONE_DAILY, REINVITE_DAYS, INVITE_OPEN_DAYS,
   MAP_FACES, MAP_FACE_POOL, MAP_FRESH_DAYS, MAP_TARGET_CHIPS, buildMap, mapRotate, mapWindow, capGive, mapCardWords, capRoom, capTake, cleanEmail, closeDue, expOf, favorWords, fnWords, growOf, initialsOf, inviteReason, inviteStage, knownReason, knownWords, lockedAbout, madeToday, mapBellLine, memberGate, remindDue, sentToday, tileWords,
   type CapKind, type FindSource, type GateStop, type GrowMap, type GrowState, type InviteReason, type KnownSide, type MailInvite, type MapCoIn, type MapFrIn, type MapNudge,
-  withJoinEmail, connectSends,
+  withInviteId, withJoinEmail, connectSends,
   pairsOf,
 } from "./growCore";
 import { cadenceOn } from "./cadence/core";
@@ -840,7 +841,30 @@ export async function openInvite(id: string, nowMs = Date.now()): Promise<{ to: 
       const inv = growOf(s).invites.find((x) => x.id === inv0.id);
       if (inv && !inv.opened) inv.opened = new Date(nowMs).toISOString();
     });
-  return { to: withJoinEmail(inv0.path || "/", inv0.email) };
+  const to = withJoinEmail(inv0.path || "/", inv0.email);
+  return { to: landingOn() ? withInviteId(to, inv0.id) : to };
+}
+
+/** Who an open invite is from, for the page its link opens (RN_LANDING): the email's own face and headline, nothing more. The homepage joins under its own hero, so it takes no headline (JoinFace); the claim page says it. */
+export interface InviteFace {
+  name: string;
+  title: string | null;
+  head: string;
+  /** The email's own button. */
+  cta: string;
+}
+export type JoinFace = Omit<InviteFace, "head">;
+export async function inviteFace(id: unknown, nowMs = Date.now()): Promise<InviteFace | null> {
+  if (!landingOn() || typeof id !== "string" || !id || id.length > 64) return null;
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const inv = s.grow?.invites.find((x) => x.id === id);
+  if (!inv || inviteStage(inv, nowMs) === "closed" || s.closures?.[inv.by] || s.profiles[inv.by]?.nameHidden) return null;
+  const by = T.memberIndex(seed, s).byId.get(inv.by);
+  if (!by) return null;
+  // A Connect names the member and shows no title in its email.
+  if (inv.collab) return { name: by.name, title: null, head: connectSubject(by.name), cta: acceptWords(by.name) };
+  const w = favorWords(favorFor(seed, s, by, { fn: null, seatCos: [] }));
+  return { name: w.who, title: w.title || null, head: w.subject, cta: acceptWords(by.name) };
 }
 
 /** The invite a "Don't email me again" link names is on file. Nothing changes: the link's page asks first. */

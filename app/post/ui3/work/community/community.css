@@ -20,6 +20,8 @@
 .ui3 .w3 .cm3-more { margin-top: 16px; }
 .ui3 .w3 .cm3-side { overflow-y: auto; }
 .ui3 .w3 .cm3-side > .fy-panel { position: static; width: 100% !important; min-width: 0 !important; max-width: none !important; flex: 1 1 auto; height: auto; max-height: none; border: 0; box-shadow: none; }
+.ui3 .w3 .cm3-foot { position: sticky; bottom: 0; z-index: 2; padding: 12px 24px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--m-line); background: var(--m-panel); }
+.ui3 .w3 .cm3-foot .cm3-on { width: 100%; min-height: 48px; }
 .ui3 .w3 .cm3-pan .m-panel-h { padding-bottom: 6px; }
 .ui3 .w3 .cm3-pgroup { margin: 8px 0 24px; }
 .ui3 .w3 .cm3-pgroup h2 { margin-bottom: 10px; }

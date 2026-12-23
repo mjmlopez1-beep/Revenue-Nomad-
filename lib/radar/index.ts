@@ -81,7 +81,7 @@ import { radarAlert } from "./format";
 import { passToken, passesReady, taintState, untaintIfKept } from "./signals";
 // Registers what reads the passes kept across a restart (signals.ts useRestore).
 import "./passFile";
-import { memberMoveFindings } from "../people/fromState";
+import { memberMoveFindings, moveLineCleaner } from "../people/fromState";
 import { asOfOf, companyFacts, detectSignals, detectSignalsSliced, fundingCompanies, observedTransitions, observedTransitionsSliced, recentFills, recordHeadcount, signalDates, standingSignals, standingSignalsSliced, freshPasses, passesFresh, warmPasses, type RawSignal } from "./signals";
 import { deliverable, icpMisses, inIcp, matchWhy, pickDaily, profileOf, signalsFor, icpIsEmpty, type RadarProfile, type Scored } from "./match";
 import { OUT_MAX, isOut, type RadarOutRow } from "./out";
@@ -580,7 +580,11 @@ function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boole
   const ready = !!p.fn;
   const byDay = new Map<string, RadarSentRow[]>();
   if (!ready || !wanted.length) return { p, ready, byDay, raw: [] };
-  const kept = s.radar?.members?.[m.id]?.days ?? {};
+  // A line kept from before never brings back a name only the member's Google account knows (lib/people/fromState.ts).
+  const clean = moveLineCleaner(seed, s, m.id, nowMs);
+  const kept = Object.fromEntries(
+    Object.entries(s.radar?.members?.[m.id]?.days ?? {}).map(([d, rows]) => [d, rows.some((x) => x.kind === "people-move") ? rows.map((x) => (x.kind === "people-move" ? { ...x, l: clean(x.l) } : x)) : rows]),
+  );
   const keptKeys = new Set(Object.values(kept).flatMap((rows) => rows.map((x) => x.k)));
   // Days nothing went out: the signals that happened that day (and never went out another day).
   const fromMs = Math.min(...wanted.map(dayStart));

@@ -175,7 +175,8 @@ for (const k of NEW) {
 }
 {
   const C = await import("../lib/claimMail.ts");
-  check("a claim email's count is its headline, and a count is never said without one", /^6 companies are hiring a fractional sales leader now$/.test(C.claimWords("Halden", { k: "demand", n: 6, fn: "sales" }).head) && !/\d/.test(Object.values(C.claimWords("Halden", { k: "control" })).join(" ")));
+  const said = (h: Parameters<typeof C.claimWords>[1]) => C.claimWords("Halden", h);
+  check("a claim email's count is its one line, under the seat, and a count is never said without one", said({ k: "demand", n: 6, fn: "sales" }).line === "6 companies are hiring a fractional sales leader now." && said({ k: "demand", n: 6, fn: "sales" }).head === "Your Halden seat is on Merlin" && !/\d/.test(Object.values(said({ k: "control" })).join(" ")));
   check("the minimums: 3 companies, 2 fractionals, 5 who looked", C.CLAIM_MIN.demand === 3 && C.CLAIM_MIN.peers === 2 && C.CLAIM_MIN.looked === 5);
 }
 

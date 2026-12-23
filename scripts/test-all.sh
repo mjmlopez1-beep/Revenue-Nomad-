@@ -217,6 +217,8 @@ run market-numbers env MKT_PORT="$PORT" npx tsx scripts/test-market-numbers.mts
 run connected env CONNECTED_PORT="$PORT" npx tsx scripts/test-connected.mts
 # The joined build (scripts/test-joined.mts, owner Dec 22, 2026): seven journeys at 390 and 1280 on made-up members, from set-up to the first note, a morning in month three, one company across every page, a reply to won, earn and spend, Free, and back after 30 days, each checking the connection rules it meets.
 run joined env JOINED_PORT="$PORT" npx tsx scripts/test-joined.mts
+# The first screen after an email's button (scripts/test-landing.mts, lib/landing.ts, RN_LANDING): the invite's join page and the inviter's card after set-up, the claim emails' line counted again, a claim straight into the usual set-up with the seat in it (one, several, or one an admin checks) and on to Home, a referred lead's join page and company, what a connection by invite never opens, nothing more told to whoever holds a forwarded link, off by default, and the lead part behind its own switch (RN_LANDING_LEAD), as it was without it. In process, then at 390 and 1280.
+run landing env LANDING_PORT="$PORT" npx tsx scripts/test-landing.mts
 # Ask Claude or ChatGPT (scripts/test-icp-paste.mts, lib/icpPaste.ts, mockups C1 to C3): the pasted answer read onto Merlin's own picker values, hard (markdown, tables, ranges, other languages, junk, huge and hostile pastes), then the page: one copy button, plain links, one paste field, badges, nothing saved until Looks right. In process.
 run icp-paste npx tsx scripts/test-icp-paste.mts
 # The company field and set-up's companies (scripts/test-company-field.mts): suggestions as you type from a bundled directory, any website shape, and a company new to Merlin added with its website, never refused. In process.
@@ -554,6 +556,8 @@ run svcicons npx tsx scripts/test-service-icons.mts
 run known npx tsx scripts/test-known.mts
 # What a member's Google account may tell anyone (scripts/test-own-names.mts): the member, inside Merlin, and nobody else. You already know each other, and a connection's line of sight from uploaded files only; a pod counts Google only on the member's own yes with the switch on, and lets go at once; Someone you know changed jobs from Google alone in the bell only, in alerts and both kinds of workflow. Each compared with a world without that Google account. Made-up seed, fetch replaced. In process.
 run own-names npx tsx scripts/test-own-names.mts
+# Someone the member worked with who moved (RN_PEOPLE_MOVES=1), known from Google contacts alone (scripts/test-move-names.mts): every email, Slack post, webhook, workflow, connector answer, pod and bell says "Someone you worked with at ...", never a name or title; in the uploaded file or on the seat company's team page too, as before; lines and posts kept from before are cleared
+run move-names npx tsx scripts/test-move-names.mts
 # Workflows (Stage 7b, Beta, RN_WORKFLOWS, lib/workflows): a run's estimate equals what it spends, auto-spend by default, the warning once, the cap that stops and asks (yes runs, no doesn't), Merlin's daily caps, the workflow's name on every ledger line, notes as drafts only, never a locked company or a Californian named, the flag off running nothing, the plan gates, reminders, a signed proposal's Evidence Bank draft, export and purge. In process, on a made-up seed.
 run workflows npx tsx scripts/test-workflows.mts
 # A call ends (lib/calls): a fake Granola MCP server, a fake Fathom API and a fake AI endpoint, in process.

@@ -6,6 +6,8 @@ import "../../rates/rates.css";
 import "../../legal/brand";
 import "./lead.css";
 import { leadLinkPage } from "@/lib/peers";
+import { unbroken } from "@/lib/emailArt";
+import { leadLandingOn } from "@/lib/landing";
 import { RatesShell } from "../../rates/RatesShell";
 
 export const dynamic = "force-dynamic";
@@ -32,10 +34,11 @@ export default async function Page({ params }: { params: Promise<{ key: string }
         </a>
       </RatesShell>
     );
+  const tidy = leadLandingOn();
   return (
-    <RatesShell>
-      <p className="ld-tag">Private to you</p>
-      <h1 className="cl-h">{p.head}</h1>
+    <RatesShell tidy={tidy}>
+      <p className={tidy ? "ld-tag ld-tag-sm" : "ld-tag"}>Private to you</p>
+      <h1 className="cl-h">{tidy ? unbroken(p.head) : p.head}</h1>
       {p.seat && <p className="ld-seat">{p.seat}</p>}
       {p.facts.length > 0 && (
         <ul className="ld-facts" aria-label="About the company">

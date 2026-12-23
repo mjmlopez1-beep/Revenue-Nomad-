@@ -386,6 +386,11 @@ export const takeOpenedGrow = (k: "hi" | "seats" | "invite" | "pick" | "via"): s
   growTaken.add(k);
   return new URLSearchParams(openedWith).get(k);
 };
+/** Your seats opened at one seat (?p=seats&seat=<id>: a seat just claimed from its email, lib/claimPilot.ts claimPromise). */
+export const openedSeat = (): string | null => {
+  const q = new URLSearchParams(openedWith);
+  return q.get("p") === "seats" ? q.get("seat") : null;
+};
 /** My signals (RN_SIGNALS): the app opened on Act now (?p=radar&actnow=1, the Monday summary's link). Read once. */
 let actNowTaken = false;
 export const takeOpenedActNow = (): boolean => {

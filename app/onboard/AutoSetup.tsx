@@ -59,9 +59,10 @@ import { targetFits } from "@/lib/marketFunnel";
 import { coFitFacts } from "@/app/post/model";
 import { SlackStep } from "./SlackStep";
 import { AccountMenu } from "./setupParts";
+import { ClaimedSeats } from "./ClaimedSeats";
 import { RN_FOUND_LINE, RnSheet, rnFound, useRnLink } from "@/app/post/rnlink/RnLink";
 import {
-  NAME_RULE, QUICK_CLIENTS, signsWords, startDraft, startFromDraft, auditPreview, previewLine, icpParts, icpOfChips, auditProposal, chipKey, cleanRoles, clientOn, coKey, confirmPlan, linkName, looksLikeSite, shownTitle, whenWords,
+  NAME_RULE, QUICK_CLIENTS, signsWords, startDraft, startFromDraft, auditPreview, previewLine, icpParts, icpOfChips, auditProposal, chipKey, cleanRoles, clientOn, coKey, confirmPlan, linkName, looksLikeSite, shownTitle, whenWords, claimedFn,
   type AuditPicks, type ClientPick, type RoleRow,
   type AuditInput,
 } from "./audit";
@@ -144,6 +145,9 @@ import { linkSay } from "./profileLink";
 
 export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true, signOut, onHold }: OnboardingProps) {
   const me = view.me!;
+  /** The seat they claimed on the way in (Me.claimed, RN_LANDING): done already, and it says what they do. */
+  const claimed = me.claimed?.length ? me.claimed : null;
+  const seatFn = claimedFn(me);
   const first = (me.name || "").trim().split(/\s+/)[0] || "there";
   /** Back from Slack's page, or Home's step 4: set-up opens there, the rest of set-up already saved. */
   const [slackBack] = useState<string | null>(() => (typeof window === "undefined" ? null : slackReturn()));
@@ -242,7 +246,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   /** What the member's own AI app drafted (set_up_my_merlin): its ideal client and preferences, shown on the review. */
   const [drafted, setDrafted] = useState<AuditInput["drafted"]>(init?.drafted ?? null);
   /** Answer the questions myself (A1b) and the pasted answer's check (C3): every field, nothing saved until Looks right. */
-  const [ideal, setIdeal] = useState<IdealValue>(init?.ideal ?? EMPTY_IDEAL);
+  const [ideal, setIdeal] = useState<IdealValue>(init?.ideal ?? (seatFn ? { ...EMPTY_IDEAL, fn: seatFn } : EMPTY_IDEAL));
   const [found, setFound] = useState<PasteField[] | null>(init?.found ?? null);
   const [paste, setPaste] = useState(init?.paste ?? "");
   const [title, setTitle] = useState<string | null>(init?.title ?? null);
@@ -396,7 +400,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     return { rec, row: { company: rec?.name ?? v.name, title: "", ...(rec || !v.website ? {} : { website: v.website }) } };
   };
   /** A company is given: one picked, or words in a box that Continue takes as typed. */
-  const anyCo = quick.some(Boolean) || quickText.some((t) => t.trim().length > 1);
+  const fnNow = fn ?? seatFn;
+  const anyCo = !!claimed || quick.some(Boolean) || quickText.some((t) => t.trim().length > 1);
   const quickGo = async () => {
     setErr(null);
     // A box with words in it and no pick yet (Continue pressed straight after typing) is taken as typed, never dropped.
@@ -613,10 +618,10 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     setPhase("slack");
   };
   /** Step 4 done (Slack connected, the email chosen) or put off: set-up's entries come off history and Home opens. */
-  const finish = async () => {
+  const finish = async (to?: string) => {
     writeKept(null);
     await rewind();
-    await onDone();
+    await onDone(to);
   };
 
   const address = `${typeof window === "undefined" ? "" : window.location.origin}/api/mcp`;
@@ -659,21 +664,23 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   </span>
                 </p>
               ) : null}
+              {invited ? <HowThis>No bonus is paid when you and {me.invitedBy!.first} join from the same internet connection.</HowThis> : null}
             </div>
             <Art name="trailhead" className="as-art" />
           </div>
+          {claimed ? <ClaimedSeats seats={claimed} /> : null}
           {/* Four ways in (owner, 2026-12-03): the clients, a profile link Merlin reads the name from, or by hand. No file.
               Four tiles of one size (owner, 2026-12-18): same padding, the icon in one place, a one-line title, one short line. A profile
               way opens its link box in a panel under its own row (a phone: right under the tile), so the tiles never change size. */}
           <section className="as-ways" aria-label="How to start">
             <button type="button" className="as-way as-way-top" onClick={() => (setWay(null), setPhase("quick"))} disabled={!!busy}>
               <span className="as-way-ic" aria-hidden>
-                <Ic n="building" />
+                <Ic n="orb" />
               </span>
               <span className="as-way-t">
                 {/* "Fastest" is a tag on the tile's top edge (auto.css position: absolute), so it never changes the tile's height.
                     It comes after the title in the page, so the button's name starts with what it does: "Add your best fractional clients". */}
-                <strong>Add your best fractional clients</strong>
+                <strong>{claimed ? "Add your other fractional clients" : "Add your best fractional clients"}</strong>
                 <span className="m-chip soft sm as-way-chip">Fastest</span>
                 <span>Type up to {QUICK_CLIENTS} companies, by name or website.</span>
               </span>
@@ -836,7 +843,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
           {!ideal.fn ? <p className="m-small as-fine">Pick the function you sell to continue.</p> : null}
         </main>
       ) : phase === "slack" ? (
-        <SlackStep me={me} act={act} back={slackBack} headRef={headRef} onDone={() => void finish()} />
+        <SlackStep me={me} act={act} back={slackBack} headRef={headRef} onDone={(to) => void finish(to)} />
       ) : phase === "connect" ? (
         <main className="as-ai as-step">
           <SetupBar step={STEP_OF.connect} />
@@ -940,18 +947,19 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
           <p className="m-lede">Merlin finds the companies that fit you.</p>
           <fieldset className="as-q">
             <legend>1. What do you do as a fractional?</legend>
-            <p className="m-small as-q-help">Pick one.</p>
+            <p className="m-small as-q-help">{seatFn && !fn ? "From the seat you claimed. Change it if it's wrong." : "Pick one."}</p>
             <div className="as-fn-grid" role="radiogroup" aria-label="What you do as a fractional" onKeyDown={radioKeys}>
               {fns.map((f, i) => (
-                <button key={f} type="button" role="radio" aria-checked={fn === f} tabIndex={radioTab(i, fns.indexOf(fn as (typeof fns)[number]))} className={`as-fn${fn === f ? " on" : ""}`} onClick={() => setFn(f)}>
+                <button key={f} type="button" role="radio" aria-checked={fnNow === f} tabIndex={radioTab(i, fns.indexOf(fnNow as (typeof fns)[number]))} className={`as-fn${fnNow === f ? " on" : ""}`} onClick={() => setFn(f)}>
                   {f}
                 </button>
               ))}
             </div>
           </fieldset>
           <fieldset className="as-q">
-            <legend>2. Your best fractional clients</legend>
-            <p className="m-small as-q-help">Add up to {QUICK_CLIENTS}. Start typing a name, or paste a website.</p>
+            <legend>{claimed ? "2. Your other fractional clients" : "2. Your best fractional clients"}</legend>
+            {claimed ? <ClaimedSeats seats={claimed} /> : null}
+            <p className="m-small as-q-help">{claimed ? <>Add up to {QUICK_CLIENTS} more, or leave these empty.</> : <>Add up to {QUICK_CLIENTS}. Start typing a name, or paste a website.</>}</p>
             <div className="as-cos">
               {quick.map((q, k) => (
                 <CompanyField
@@ -959,7 +967,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   value={q}
                   known={known}
                   label={`Company ${k + 1}`}
-                  placeholder={k === 0 ? "Like Salesforce or salesforce.com" : "Another company (optional)"}
+                  placeholder={k === 0 && !claimed ? "Like Salesforce or salesforce.com" : "Another company (optional)"}
                   onChange={(v) => setQuick((x) => x.map((old, j) => (j === k ? v : old)))}
                   draft={quickText[k]}
                   onDraft={(t) => setQuickText((x) => (x[k] === t ? x : x.map((old, j) => (j === k ? t : old))))}
@@ -989,13 +997,13 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
             <button type="button" className="as-manual" onClick={() => setPhase("start")} disabled={!!busy}>
               Back
             </button>
-            <button type="button" className="m-btn m-btn-primary" onClick={() => void quickGo()} disabled={!fn || !anyCo || !!busy || !ready} aria-busy={!!busy} aria-describedby={!busy && ready && (!fn || !anyCo) ? "as-quick-why" : undefined}>
+            <button type="button" className="m-btn m-btn-primary" onClick={() => void quickGo()} disabled={!fnNow || !anyCo || !!busy || !ready} aria-busy={!!busy} aria-describedby={!busy && ready && (!fnNow || !anyCo) ? "as-quick-why" : undefined}>
               {busy ?? (ready ? "Show me my matches" : "Loading Merlin's companies")}
             </button>
           </div>
-          {!busy && ready && (!fn || !anyCo) ? (
+          {!busy && ready && (!fnNow || !anyCo) ? (
             <p className="m-small as-fine" id="as-quick-why">
-              {!fn && !anyCo ? "Pick what you do and add one company to continue." : !fn ? "Pick what you do to continue." : "Add one company you have worked with to continue."}
+              {!fnNow && !anyCo ? "Pick what you do and add one company to continue." : !fnNow ? "Pick what you do to continue." : "Add one company you have worked with to continue."}
             </p>
           ) : null}
         </main>
@@ -1073,6 +1081,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                           <span>{[c.role || (c.fn ? `Fractional ${c.fn}` : ""), when].filter(Boolean).join(" · ") || c.facts}</span>
                           <span className="m-small">
                             {on ? c.note : c.kind === "found" || c.kind === "yours" ? "Not yours: your name comes off it." : "Left out."}
+                            {c.checking ? <span className="m-chip gold sm as-wait">Being checked</span> : null}
                             {on && c.mayWait ? <span className="m-chip gold sm as-wait">Waits for a check</span> : null}
                           </span>
                           {c.locked ? (
@@ -1098,9 +1107,11 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                             </>
                           ) : null}
                         </span>
-                        <button type="button" className="as-x" aria-pressed={!on} aria-label={on ? `Take off ${c.company}` : `Put back ${c.company}`} onClick={() => toggleClient(c)}>
-                          {on ? <Ic n="x" /> : "Put back"}
-                        </button>
+                        {c.checking ? null : (
+                          <button type="button" className="as-x" aria-pressed={!on} aria-label={on ? `Take off ${c.company}` : `Put back ${c.company}`} onClick={() => toggleClient(c)}>
+                            {on ? <Ic n="x" /> : "Put back"}
+                          </button>
+                        )}
                       </li>
                     );
                   })}

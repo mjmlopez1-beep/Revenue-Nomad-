@@ -53,9 +53,11 @@ export interface JoinFormProps {
   cta?: string;
   /** Joining agrees to this version of the Privacy Policy (View.live.agree): the name step says so beside its button. */
   agree?: string;
+  /** On a phone, the button goes under the field, so the whole address shows (someone's invite or lead). */
+  stack?: boolean;
 }
 
-export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place, hint, cta, agree }: JoinFormProps) {
+export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place, hint, cta, agree, stack }: JoinFormProps) {
   const [step, setStep] = useState<"email" | "name" | "sent">("email");
   // The no-account email links here with the address filled in (?join=<email>#join).
   const [email, setEmail] = useState(() => {
@@ -256,7 +258,7 @@ export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place
       <label className="lp-join-label" htmlFor={`${id}-email`}>
         Your email
       </label>
-      <div className="lp-join-row">
+      <div className={`lp-join-row${stack ? " lp-join-long" : ""}`}>
         <input
           id={`${id}-email`}
           className="input lp-join-input"
