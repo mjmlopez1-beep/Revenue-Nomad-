@@ -472,7 +472,7 @@ interface OwnSighting {
  * Calendar, at a company on Merlin or at none), their contacts file and their LinkedIn connections file. Addresses only,
  * never a message's words. People the member set aside and the member themself are left out.
  */
-function ownSightings(s: State, m: Member): Map<string, OwnSighting[]> {
+export function ownSightings(s: State, m: Member): Map<string, OwnSighting[]> {
   const out = new Map<string, OwnSighting[]>();
   const n = (s as WithPaths).network?.[m.id];
   const self = selfTest(m, n);

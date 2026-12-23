@@ -162,6 +162,10 @@ export interface MemberNetwork {
   gm?: SourceData;
   /** What the member saved through their own Claude (save_my_network). */
   claude?: SourceData & { saves: string[]; named: { id: string; at: string }[]; fractionals?: ClaudeFractional[] };
+  /** Warm paths' "Ask Claude" or "Ask ChatGPT" (RN_WARM2): when the member tapped it. What their app saves in the next ASKED_MS waits for them. ISO. */
+  asked?: string;
+  /** People that save brought in, until the member keeps them in Merlin (keepWaiting). Counted, matched and named nowhere until then. */
+  waiting?: ClaudeWaiting;
   /** When the member saw the result of their first read (the connect moment shows once). ISO. */
   found?: string;
   /** Internal company ids the member said were "Not a seat": those seat guesses stay dismissed. */
@@ -175,6 +179,21 @@ export interface MemberNetwork {
   /** What Merlin set aside at the last read (internal id -> kind), so Crystal Ball reads it without the table. */
   auto?: Record<string, SetKind>;
 }
+
+/** What a member's own Claude or ChatGPT found for them and they have not kept yet: names, titles, companies and dates, never a message. */
+export interface ClaudeWaiting {
+  at: string;
+  /** Internal company id -> the people there, as save_my_network cleans them. */
+  companies: Record<string, NetCompany>;
+  fractionals?: ClaudeFractional[];
+  /** Each save's time: counted in the day's CLAUDE_SAVES_DAILY with the others. */
+  saves: string[];
+}
+/** How long after "Ask Claude" a save waits for the member's Keep. */
+export const ASKED_MS = 2 * 60 * 60_000;
+/** People waiting for a member's Keep, at most; and how long they wait before they are dropped unread. */
+export const WAITING_MAX = 200;
+export const WAITING_DAYS = 30;
 
 /** What the member can say a company is instead of a relationship. */
 export const NOT_REL = ["vendor", "recruiter", "oneoff", "own", "other"] as const;

@@ -14,9 +14,9 @@ import { ActionError, carriedAcross, committedVersion, peopleCarry, fractionalIn
 import { Handoffs } from "../db/claims";
 import { functionOf, siteKey } from "../tableFields";
 import {
-  CLAUDE_ENTRIES_MAX, CLAUDE_FRACTIONALS_MAX, CLAUDE_NEW_DAILY, CLAUDE_SAVES_DAILY, NOT_REL, NOT_REL_MAX, NOT_REL_WORDS, NOT_SEATS_MAX, SEAT_SURE_MEETINGS, SEAT_SURE_MONTHS, companyScore, companyTouch, companyWarmth, isDecisionMaker,
+  ASKED_MS, CLAUDE_ENTRIES_MAX, CLAUDE_FRACTIONALS_MAX, PEOPLE_MAX, WAITING_DAYS, WAITING_MAX, CLAUDE_NEW_DAILY, CLAUDE_SAVES_DAILY, NOT_REL, NOT_REL_MAX, NOT_REL_WORDS, NOT_SEATS_MAX, SEAT_SURE_MEETINGS, SEAT_SURE_MONTHS, companyScore, companyTouch, companyWarmth, isDecisionMaker,
   isFreeMail, mergeCompany, networkIds, networkOn, touchWords, warmthFor, warmthScore, WARMTH_RANK, domainOf, deleteDayOf, goneExpired, seatConfirmFields,
-  type ClaudeFractional, type ClientView, type GoogleLink, type IntroView, type LinkView, type LoosePerson, type LooseView, type MemberNetwork, type NetCompany, type NetCompanyView, type NetPerson, type NetPersonView, type NetworkAnswer,
+  type ClaudeFractional, type ClaudeWaiting, type ClientView, type GoogleLink, type IntroView, type LinkView, type LoosePerson, type LooseView, type MemberNetwork, type NetCompany, type NetCompanyView, type NetPerson, type NetPersonView, type NetworkAnswer,
   type NetworkView, type NotRelWhy, type SeatGuessView, type SetKind, type SetView, type SourceData, type SyncStage,
 } from "./types";
 import { domainName, judgeCompany, personKind, seatPattern } from "./judge";
@@ -36,7 +36,7 @@ import {
 import { seal, unseal } from "./crypto";
 import * as G from "./api";
 import { forgetGrant, sendGrantToken } from "../send";
-import { CLAUDE_FIELDS, RELATIONSHIPS, calendarSource, cleanDate, contactsSource, gmailSource, looksLikeText, makeDirectory, matchDomain, matchOrg, type Directory } from "./compute";
+import { CLAUDE_FIELDS, relationships, calendarSource, cleanDate, contactsSource, gmailSource, looksLikeText, makeDirectory, matchDomain, matchOrg, type Directory } from "./compute";
 
 const DAY = 86_400_000;
 export const WINDOW_MONTHS = 24;
@@ -435,7 +435,7 @@ function forgetIn(s: State, memberId: string, what: "everything" | "google" | "g
   access.delete(`${memberId}:google`);
   // Approve and send's permission (lib/send) is part of the same Google grant: it goes with it.
   forgetGrant(s, memberId);
-  if (what === "google" && n?.claude) netsOf(s)[memberId] = { claude: n.claude };
+  if (what === "google" && (n?.claude || n?.waiting)) netsOf(s)[memberId] = { ...(n.claude ? { claude: n.claude } : {}), ...(n.waiting ? { waiting: n.waiting } : {}), ...(n.asked ? { asked: n.asked } : {}) };
   else delete netsOf(s)[memberId];
 }
 
@@ -451,8 +451,10 @@ const dueToExpire = (n: MemberNetwork, nowMs: number) => [n.google, n.gmail].som
  */
 export async function expireRevoked(nowMs = Date.now(), only?: string): Promise<number> {
   const nets = ((await loadState()) as State & { network?: Record<string, MemberNetwork> }).network ?? {};
+  // People a member never kept (ClaudeWaiting) go after WAITING_DAYS.
+  const old = (n: MemberNetwork) => !!n.waiting && nowMs - Date.parse(n.waiting.at) > WAITING_DAYS * DAY;
   const todo = Object.entries(nets)
-    .filter(([id, n]) => (!only || id === only) && dueToExpire(n, nowMs))
+    .filter(([id, n]) => (!only || id === only) && (dueToExpire(n, nowMs) || old(n)))
     .map(([id]) => id);
   if (!todo.length) return 0;
   return T.mutate((d) => {
@@ -460,6 +462,7 @@ export async function expireRevoked(nowMs = Date.now(), only?: string): Promise<
     for (const id of todo) {
       const n = netOf(d, id);
       if (!n) continue;
+      if (old(n)) delete n.waiting;
       for (const l of [n.google, n.gmail]) if (l?.status === "reconnect" && !l.goneAt) l.goneAt = new Date(nowMs).toISOString();
       if (n.google?.status === "reconnect" && goneExpired(n.google.goneAt, nowMs)) forgetIn(d, id, "google");
       else if (n.gmail?.status === "reconnect" && goneExpired(n.gmail.goneAt, nowMs)) forgetIn(d, id, "gmail");
@@ -487,7 +490,7 @@ const linkView = (l: GoogleLink | undefined): LinkView | null =>
       }
     : null;
 
-const savesToday = (n: MemberNetwork | undefined, nowMs: number) => (n?.claude?.saves ?? []).filter((at) => nowMs - Date.parse(at) < DAY).length;
+const savesToday = (n: MemberNetwork | undefined, nowMs: number) => [...(n?.claude?.saves ?? []), ...(n?.waiting?.saves ?? [])].filter((at) => nowMs - Date.parse(at) < DAY).length;
 
 /** The member's own seats, by company (internal ids): a seat that is theirs, or that they put their name on (still waiting to be confirmed). */
 function heldSeats(seed: Seed, s: State, m: Member, want: Set<string>): Map<string, { id: string; active: boolean }> {
@@ -1183,6 +1186,8 @@ export async function forgetClaude(token: string | null): Promise<NetworkAnswer>
     const n = netOf(s, w.m.id);
     if (!n) return;
     delete n.claude;
+    delete n.waiting;
+    delete n.asked;
     if (!n.google && !n.gmail && !n.cal && !n.con && !n.gm) delete netsOf(s)[w.m.id];
   });
   return (await networkView(token))!;
@@ -1216,6 +1221,117 @@ export async function networkCounts(token: string | null): Promise<{ connected: 
 /* ---------- through the member's own Claude (save_my_network, my_network) ---------- */
 
 export class NetworkProblem extends Error {}
+
+/** The member asked their own Claude or ChatGPT from Warm paths, a short while ago: what it saves waits for their Keep. */
+const waitsForKeep = (n: MemberNetwork | undefined, nowMs: number) => process.env.RN_WARM2 === "1" && !!n?.asked && nowMs - Date.parse(n.asked) < ASKED_MS;
+const waitingPeople = (w: ClaudeWaiting | undefined) => (w ? Object.values(w.companies).reduce((a, x) => a + x.people.length, 0) + (w.fractionals?.length ?? 0) : 0);
+
+/** People from save_my_network into the member's own network, merged with what is there: the one way in, at once or once kept. How many companies took. */
+function putClaude(n: MemberNetwork, incoming: Iterable<[string, NetCompany]>, frs: ClaudeFractional[], at: string, nowMs: number, over: () => void): number {
+  const known = networkIds(n);
+  const cl = (n.claude ??= { at, companies: {}, unmatched: 0, real: 0, saves: [], named: [] });
+  cl.named = cl.named.filter((x) => nowMs - Date.parse(x.at) < DAY);
+  let ok = 0;
+  for (const [id, c0] of incoming) {
+    if (!known.has(id)) {
+      if (cl.named.length >= CLAUDE_NEW_DAILY) {
+        over();
+        continue;
+      }
+      cl.named.push({ id, at });
+    }
+    const c = { ...c0 };
+    const was = cl.companies[id];
+    if (was) {
+      const people = new Map(was.people.map((p) => [p.key, p]));
+      for (const p of c.people) people.set(p.key, p);
+      c.people = [...people.values()].slice(0, 50);
+    }
+    c.people = c.people.slice(0, 8);
+    cl.companies[id] = c;
+    ok++;
+  }
+  if (frs.length) {
+    const key = (x: ClaudeFractional) => x.email ?? x.name.toLowerCase();
+    const fresh = new Set(frs.map(key));
+    cl.fractionals = [...(cl.fractionals ?? []).filter((x) => !fresh.has(key(x))), ...frs].slice(-CLAUDE_FRACTIONALS_MAX);
+  }
+  cl.at = at;
+  cl.real = Object.values(cl.companies).reduce((a, x) => a + x.people.filter((p) => p.both).length, 0);
+  return ok;
+}
+
+/** "Ask Claude" or "Ask ChatGPT" on Warm paths: what the member's app saves next waits for them (ASKED_MS). */
+export async function askedDeeper(token: string | null, nowMs = Date.now()): Promise<void> {
+  const w = await who(token);
+  if (!w) throw new ActionError(SIGNED_OUT);
+  if (!networkOn()) throw new ActionError("Your network isn't on for Merlin yet.");
+  await T.mutate((s) => void ((netsOf(s)[w.m.id] ??= {}).asked = new Date(nowMs).toISOString()));
+}
+
+export interface WaitingPerson {
+  id: string;
+  name: string;
+  title: string | null;
+  /** Internal company id, or null for a fractional at a firm that isn't on Merlin. */
+  companyId: string | null;
+  firm: string | null;
+  rel: string | null;
+  last: string | null;
+}
+const waitId = (memberId: string, at: string, key: string) => createHash("sha256").update(`${memberId}|${at}|${key}`).digest("hex").slice(0, 16);
+/** The people waiting for this member's Keep (their own state only). None past WAITING_DAYS. */
+export function waitingFor(s: State, memberId: string, nowMs = Date.now()): WaitingPerson[] {
+  const w = netOf(s, memberId)?.waiting;
+  if (!w || nowMs - Date.parse(w.at) > WAITING_DAYS * DAY) return [];
+  return [
+    ...Object.entries(w.companies).flatMap(([id, c]) => c.people.map((p) => ({ id: waitId(memberId, id, p.key), name: p.name ?? "", title: p.title ?? null, companyId: id, firm: null, rel: p.rel ?? null, last: p.last ?? null }))),
+    ...(w.fractionals ?? []).map((f) => ({ id: waitId(memberId, "f", f.email ?? f.name.toLowerCase()), name: f.name, title: f.title ?? null, companyId: null, firm: f.company ?? null, rel: "fractional", last: f.last ?? null })),
+  ];
+}
+
+/**
+ * "Keep the right ones": the ticked people join the member's network as a save_my_network entry always has; the rest are
+ * dropped and nothing of them stays. A company past the day's limit of new ones stays waiting.
+ */
+export async function keepWaiting(token: string | null, ids: unknown, nowMs = Date.now()): Promise<{ kept: number; left: number }> {
+  const m = await who(token);
+  if (!m) throw new ActionError(SIGNED_OUT);
+  const pick = new Set((Array.isArray(ids) ? ids : []).slice(0, WAITING_MAX).filter((x): x is string => typeof x === "string"));
+  const at = new Date(nowMs).toISOString();
+  return T.mutate((s) => {
+    const n = netOf(s, m.m.id);
+    const w = n?.waiting;
+    if (!n || !w) return { kept: 0, left: 0 };
+    const rest: ClaudeWaiting = { at: w.at, companies: {}, saves: w.saves };
+    let kept = 0;
+    let left = 0;
+    for (const [id, c] of Object.entries(w.companies)) {
+      const people = c.people.filter((p) => pick.has(waitId(m.m.id, id, p.key)));
+      if (!people.length) continue;
+      const over = !putClaude(n, [[id, { ...sums(people), ...(c.domain ? { domain: c.domain } : {}), people }]], [], at, nowMs, () => undefined);
+      if (over) (rest.companies[id] = { ...c, people }), (left += people.length);
+      else kept += people.length;
+    }
+    const frs = (w.fractionals ?? []).filter((f) => pick.has(waitId(m.m.id, "f", f.email ?? f.name.toLowerCase())));
+    if (frs.length) putClaude(n, [], frs, at, nowMs, () => undefined);
+    kept += frs.length;
+    if (left) n.waiting = rest;
+    else {
+      // The day's saves still count, wherever they went.
+      if (n.claude) n.claude.saves = [...n.claude.saves, ...w.saves].filter((x) => nowMs - Date.parse(x) < DAY).slice(-CLAUDE_SAVES_DAILY);
+      delete n.waiting;
+    }
+    delete n.asked;
+    return { kept, left };
+  });
+}
+/** A company's own numbers, from the people kept there. */
+const sums = (people: NetPerson[]): Omit<NetCompany, "people"> => {
+  const last = people.map((p) => p.last ?? "").sort().pop();
+  const first = people.map((p) => p.first ?? "").filter(Boolean).sort()[0];
+  return { emails: people.reduce((a, p) => a + (p.emails ?? 0), 0), ...(last ? { last } : {}), ...(first ? { first } : {}) };
+};
 
 /**
  * save_my_network: conclusions the member chose to share from their own inbox, read by their own
@@ -1279,7 +1395,7 @@ export async function saveFromClaude(member: Member, entriesRaw: unknown, nowMs 
     const emails = Number.isFinite(Number(e.emails)) ? Math.max(0, Math.min(100_000, Math.round(Number(e.emails)))) : 0;
     const last = cleanDate(e.last_contact, nowMs);
     const first = cleanDate(e.first_contact, nowMs);
-    const rel = typeof e.relationship === "string" && (RELATIONSHIPS as readonly string[]).includes(e.relationship.toLowerCase()) ? e.relationship.toLowerCase() : undefined;
+    const rel = typeof e.relationship === "string" && relationships().includes(e.relationship.toLowerCase()) ? e.relationship.toLowerCase() : undefined;
     const name = typeof e.person_name === "string" ? e.person_name.replace(/\s+/g, " ").trim().slice(0, 80) : "";
     const title = typeof e.person_title === "string" ? e.person_title.replace(/\s+/g, " ").trim().slice(0, 100) : "";
     const c = incoming.get(id) ?? { people: [], ...(host ? { domain: host } : {}) };
@@ -1298,42 +1414,47 @@ export async function saveFromClaude(member: Member, entriesRaw: unknown, nowMs 
     incoming.set(id, c);
   }
   const at = new Date(nowMs).toISOString();
+  const full = `That's ${CLAUDE_SAVES_DAILY} saves today, the most in a day. Save the rest tomorrow.`;
+  // Asked from Warm paths ("Ask Claude"): the people wait for the member to keep the right ones in Merlin, and count nowhere until then.
+  if (waitsForKeep(netOf(s0, member.id), nowMs)) {
+    const waiting = await T.mutate((s) => {
+      const n = (netsOf(s)[member.id] ??= {});
+      if (savesToday(n, nowMs) >= CLAUDE_SAVES_DAILY) throw new NetworkProblem(full);
+      const w = (n.waiting ??= { at, companies: {}, saves: [] });
+      w.at = at;
+      w.saves = [...w.saves.filter((x) => nowMs - Date.parse(x) < DAY), at];
+      let room = WAITING_MAX - waitingPeople(w);
+      for (const [id, c] of incoming) {
+        const people = new Map((w.companies[id]?.people ?? []).map((p) => [p.key, p]));
+        for (const p of c.people) {
+          // Someone with no name can't be shown to keep or leave out.
+          if (!p.name || (!people.has(p.key) && room <= 0) || people.size >= PEOPLE_MAX) continue;
+          if (!people.has(p.key)) room--;
+          people.set(p.key, p);
+        }
+        if (people.size) w.companies[id] = { people: [...people.values()], ...(c.domain ? { domain: c.domain } : {}) };
+      }
+      if (frs.length) {
+        const key = (x: ClaudeFractional) => x.email ?? x.name.toLowerCase();
+        const fresh = new Set(frs.map(key));
+        w.fractionals = [...(w.fractionals ?? []).filter((x) => !fresh.has(key(x))), ...frs].slice(0, Math.max(0, WAITING_MAX - Object.values(w.companies).reduce((a, x) => a + x.people.length, 0)));
+      }
+      return waitingPeople(w);
+    });
+    return {
+      waiting,
+      not_on_merlin: notOnMerlin,
+      skipped,
+      note: "Nothing is saved yet. The member keeps the right ones in Merlin, on Warm Paths. Tell them to open it.",
+    };
+  }
   const matched = await T.mutate((s) => {
-    const nets = netsOf(s);
-    const n = (nets[member.id] ??= {});
-    if (savesToday(n, nowMs) >= CLAUDE_SAVES_DAILY) throw new NetworkProblem(`That's ${CLAUDE_SAVES_DAILY} saves today, the most in a day. Save the rest tomorrow.`);
-    const known = networkIds(n);
+    const n = (netsOf(s)[member.id] ??= {});
+    if (savesToday(n, nowMs) >= CLAUDE_SAVES_DAILY) throw new NetworkProblem(full);
     const cl = (n.claude ??= { at, companies: {}, unmatched: 0, real: 0, saves: [], named: [] });
     cl.saves = [...cl.saves.filter((x) => nowMs - Date.parse(x) < DAY), at];
-    cl.named = cl.named.filter((x) => nowMs - Date.parse(x.at) < DAY);
-    let ok = 0;
-    for (const [id, c] of incoming) {
-      if (!known.has(id)) {
-        if (cl.named.length >= CLAUDE_NEW_DAILY) {
-          skipped.over_todays_limit++;
-          continue;
-        }
-        cl.named.push({ id, at });
-      }
-      const was = cl.companies[id];
-      if (was) {
-        const people = new Map(was.people.map((p) => [p.key, p]));
-        for (const p of c.people) people.set(p.key, p);
-        c.people = [...people.values()].slice(0, 50);
-      }
-      c.people = c.people.slice(0, 8);
-      cl.companies[id] = c;
-      ok++;
-    }
-    if (frs.length) {
-      const key = (x: ClaudeFractional) => (x.email ?? x.name.toLowerCase());
-      const fresh = new Set(frs.map(key));
-      cl.fractionals = [...(cl.fractionals ?? []).filter((x) => !fresh.has(key(x))), ...frs].slice(-CLAUDE_FRACTIONALS_MAX);
-    }
-    cl.at = at;
     cl.unmatched = notOnMerlin;
-    cl.real = Object.values(cl.companies).reduce((a, x) => a + x.people.filter((p) => p.both).length, 0);
-    return ok;
+    return putClaude(n, incoming, frs, at, nowMs, () => skipped.over_todays_limit++);
   });
   const s = await loadState();
   const top = companiesOf(seed, s, netOf(s, member.id), nowMs)

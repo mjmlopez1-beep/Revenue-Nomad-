@@ -432,6 +432,11 @@ export interface Built {
   act: RouteAct;
   email: string | null;
   note: { subject: string; body: string } | null;
+  /** Who the first person is, for the member's own pages (warm2.ts): their contact key, and the member they are (internal ids). */
+  contact: string | null;
+  member: string | null;
+  /** How that person stands with the company, after their first name: "works there". Empty for a note straight to who decides. */
+  there: string;
 }
 
 const hash = (x: string) => createHash("sha256").update(x).digest("hex").slice(0, 16);
@@ -459,6 +464,9 @@ interface Draft {
   src: WaySource;
   /** The member the first person is, if one (internal id). */
   member?: string | null;
+  /** The first person's contact key, when the member knows them, and how they stand with the company. */
+  contact?: string | null;
+  there?: string;
 }
 
 /**
@@ -611,7 +619,9 @@ function draftOf(cx: Cx, p: PathView, companyId: string): Draft | null {
             : c.member
               ? "messages"
               : "seat";
-  return { kind: kindWords(c, y.ev, cx.nowMs, p.kind), nodes, links, tops, decides, firsts, targetFirst, keys, srcs, act, email: p.via.email, note: p.note, tie: p.score / 100, hired, src, member: memberId };
+  const ownSeat = parts.ownSeat ? cx.w.seats.get(parts.ownSeat) : undefined;
+  const there = parts.kind === "leads" || parts.kind === "hired" ? "decides there" : parts.kind === "works" ? "works there" : parts.kind === "seat" || parts.kind === "client" ? (ownSeat?.active ? "works there" : "worked there") : "knows someone there";
+  return { kind: kindWords(c, y.ev, cx.nowMs, p.kind), nodes, links, tops, decides, firsts, targetFirst, keys, srcs, act, email: p.via.email, note: p.note, tie: p.score / 100, hired, src, member: memberId, contact: c?.key ?? null, there };
 }
 
 /** Write to who decides yourself: a note out of the blue. Only when someone who decides is on file. */
@@ -700,6 +710,7 @@ function fellowDrafts(cx: Cx, companyId: string, taken: Set<string>): Draft[] {
       hired: d?.hired ?? 0,
       src: "fellow",
       member: p.member,
+      there: x.active ? "works there" : "worked there",
     });
   }
   return out;
@@ -915,6 +926,9 @@ function build(cx: Cx, companyId: string, d: Draft, sig: Signals, summary: boole
     act: d.act,
     email: d.email,
     note: d.note,
+    contact: d.contact ?? null,
+    member: d.member ?? null,
+    there: d.there ?? "",
   };
 }
 
@@ -1429,6 +1443,32 @@ const wayLineWords = (sp: Split): WarmLine => ({
 });
 
 const warmMemo = new WeakMap<State, Room<WarmView>>();
+/** One way in as warm2.ts reads it: who it goes through (internal keys), never sent to a page as it is. */
+export interface AllWay {
+  id: string;
+  contact: string | null;
+  member: string | null;
+  src: WaySource;
+  raw: number;
+  decides: boolean;
+  there: string;
+}
+/** A company that fits the member and has a need now or a way in, over every company, never only the WARM_MAX rows. */
+export interface AllCo {
+  id: string;
+  visible: boolean;
+  /** An open role in the member's own function (any open role while they have none), and the seat's function: free facts. */
+  openRole: string | null;
+  row: RadarSentRow | null;
+  ways: AllWay[];
+}
+/**
+ * The same pass's whole list, best first, beside the view it was worked out for (kept and dropped with it). Only with
+ * RN_WARM2 on. `fits`: every company that fits, with or without a need or a way in.
+ */
+const allOf = new WeakMap<WarmView, { cos: AllCo[]; fits: number }>();
+export const warmAll = (v: WarmView): { cos: AllCo[]; fits: number } => allOf.get(v) ?? { cos: [], fits: 0 };
+export const warm2On = () => process.env.RN_WARM2 === "1" && pathsOn();
 /**
  * Parts of the state Warm paths (and a company's way in, WAY_BLIND) never read: a commit that touched only these keeps
  * the answers worked out on the state before it (lib/table.ts carriedAcross), as the graph is kept (carryGraph).
@@ -1661,6 +1701,22 @@ function warmBuild(seed: Seed, s: State, m: Member, nowMs: number): { view: Warm
     ball,
     lists: [...listN].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)),
   };
+  if (warm2On()) {
+    // Fit as every list says it (fitBand); with no ideal client set, the member's Crystal Ball, saved view or profile.
+    const fitsMe = (i: number) => (traits[i].asked ? !!traits[i].band && traits[i].band !== "Worth watching" : cores[i].fit.ball || cores[i].fit.view !== null || cores[i].fit.profile);
+    const cos: AllCo[] = [];
+    let fits = 0;
+    for (const { i } of ranked) {
+      if (!fitsMe(i)) continue;
+      fits++;
+      const c = cores[i];
+      const row = L.rows.get(c.id) ?? null;
+      const through = c.routes.filter((b) => b.src !== "direct");
+      if (!row && !c.sig.openRole && !through.length) continue;
+      cos.push({ id: c.id, visible: !!c.name, openRole: c.sig.openRole, row, ways: through.map((b) => ({ id: b.view.id, contact: b.contact, member: b.member, src: b.src, raw: b.raw, decides: b.view.between === 0, there: b.there })) });
+    }
+    allOf.set(view, { cos, fits });
+  }
   return { view, partial: layers.partial };
 }
 

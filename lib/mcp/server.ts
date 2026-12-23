@@ -36,6 +36,7 @@ import { agentCall } from "./log";
 import { publicBase } from "../links";
 import { granolaOn } from "../granola/types";
 import { networkOn } from "../google/types"; // [google network]
+import { relationships } from "../google/compute";
 import { pathsOn } from "../paths";
 import { VOICE_EXCLAMATIONS, VOICE_FORMALITY, VOICE_GREETINGS, VOICE_LENGTHS, VOICE_NAMES, VOICE_OPENERS, VOICE_PHRASES_MAX, VOICE_PHRASE_CHARS, VOICE_SIGNOFFS } from "../voice";
 import { floorWords } from "../rates";
@@ -449,7 +450,7 @@ export function makeServer(ctx: T.Ctx): McpServer {
                 first_contact: z.string().optional().describe("YYYY-MM-DD (or YYYY-MM) of the first email."),
                 both_ways: z.boolean().optional().describe("true when both sides wrote, not only one."),
                 relationship: z
-                  .enum(["client", "former client", "referral partner", "prospect", "peer", "fractional", "other"])
+                  .enum(relationships() as [string, ...string[]])
                   .optional()
                   .describe('"fractional" for someone who works as a fractional, interim or part-time leader. For them, company may be their email address or their own firm, even one not on Merlin.'),
               }),
