@@ -349,7 +349,17 @@ try {
     }));
     check("map: each count reads on one line, clear of its pill's edges", key.length >= 2 && key.every((x) => x.air >= 8 && x.tall < 48 && x.wrap === "nowrap"), key);
     const cut = await p.locator(".w2-map-d em, .w2-map-d strong").evaluateAll((els) => els.filter((e) => /…|\.\.\./.test(e.textContent ?? "") || e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 2).map((e) => e.textContent));
-    check("map: names in whole words, none cut", !cut.length, cut);
+    // A word broken over two lines is cut too, though all its letters show.
+    const broken = await p.locator(".w2-map-d em").evaluateAll((els) => els.flatMap((e) => {
+      const t = e.firstChild as Text;
+      return [...t.data.matchAll(/\S+/g)].filter((m) => {
+        const r = document.createRange();
+        r.setStart(t, m.index);
+        r.setEnd(t, m.index + m[0].length);
+        return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size > 1;
+      }).map((m) => m[0]);
+    }));
+    check("map: names in whole words, none cut", !cut.length && !broken.length, [cut, broken]);
     await look(p, "map", w);
     const meet = p.getByRole("button", { name: "Show people to meet" });
     if (await meet.count()) {

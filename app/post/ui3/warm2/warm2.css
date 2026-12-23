@@ -124,6 +124,8 @@
 .ui3 .w2-map { display: grid; gap: 12px; width: min(620px, 100%); justify-self: center; padding: 12px; }
 .ui3 .w2-map-d { position: relative; width: 100%; aspect-ratio: 340 / 520; max-height: 860px; margin: 0 auto; }
 .ui3 .w2-map .w2-node { width: 74px; margin-left: -37px; }
+/* A first name is one word: past its place before it is cut in two. */
+.ui3 .w2-map .w2-node.person em { max-width: none; width: max-content; overflow-wrap: normal; }
 .ui3 .w2-map button.w2-node { cursor: pointer; border-radius: 10px; }
 .ui3 .w2-map .w2-node.person i { width: 32px; height: 32px; margin-top: -16px; }
 .ui3 .w2-map .w2-node.co i { width: 34px; height: 34px; margin-top: -17px; border-radius: 9px; }
