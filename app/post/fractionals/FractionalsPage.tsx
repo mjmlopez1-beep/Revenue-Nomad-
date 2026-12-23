@@ -70,6 +70,7 @@ import {
   leadTitle,
   leadsWord,
   levelLine,
+  doneStartPlace,
   startPlaceNow,
   startThree,
   takeWantSeat,
@@ -174,6 +175,10 @@ export function FractionalsPage() {
     const r = records.find((x) => x.seats.some((s) => s.id === wantSeat));
     if (r) setPanel({ kind: "card", id: r.id });
   }, [records, wantSeat]);
+  // The address was used: coming back to the page later opens the list.
+  useEffect(() => {
+    if (data && peers) doneStartPlace();
+  }, [data, peers]);
   // A Messages thread's Profile: that member's card, once the directory and Peers are in (a member with no seat joins from Peers).
   const [wantMember] = useState(() => peekWantMember());
   useEffect(() => {
