@@ -74,7 +74,7 @@ export function MessagesPage(p: { onBack: () => void; openCompany: (id: string) 
 
 function MessagesOld({ onBack, openCompany }: { onBack: () => void; openCompany: (id: string) => void }) {
   const phone = useLayout() === "phone";
-  const { list, failed, load, put } = useConversations();
+  const { list, failed, load, put } = useConversations(true);
   const [openId, setOpenId] = useState<string | null>(() => readM());
   const open = list?.find((c) => c.id === openId) ?? null;
   // On a wide screen the newest conversation is open from the start.
