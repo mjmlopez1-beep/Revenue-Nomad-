@@ -228,6 +228,54 @@ async function main() {
   const s0 = await t.loadState();
   check("  and nothing ran", !s0.scan.lastRunAt && !s0.radar?.lastRunAt && !s0.about?.lastRun && !s0.funding?.lastRunAt && !s0.leadersDaily, { scan: s0.scan.lastRunAt, radar: s0.radar?.lastRunAt });
   check("  the alerts' watch, with nobody watching, reads nothing and writes nothing", !s0.alertWatch?.at);
+  // A server that has just started works its pages out before any due work (2026-12-23: the timer gave up on the first look at 30 s).
+  {
+    const g = globalThis as { __merlinWarm?: { run: Promise<void> | null; done: boolean } };
+    const was = g.__merlinWarm ? { ...g.__merlinWarm } : null;
+    let ready!: () => void;
+    Object.assign((g.__merlinWarm ??= { run: null, done: false }), { run: new Promise<void>((r) => (ready = r)), done: false });
+    await import("../lib/warm");
+    const a = await jobs.schedulerTick(real, 60);
+    const look = jobsRuntime.look;
+    check("a look that waits for the pages is answered in time, and goes on", a === null && look?.on === "start", { a, on: look?.on });
+    const visit = jobs.runDueJobs("https://post.example.com", real);
+    check("  a page opened meanwhile, and the timer's next look, join it: never two at once", visit === look?.run && (await jobs.schedulerTick(real, 60)) === null && jobsRuntime.look === look);
+    ready();
+    const done = await visit;
+    check("  it ends once the pages are ready, and the next look is its own", done.scan === false && jobsRuntime.look === null && (await jobs.schedulerTick(real))?.scan === false);
+    jobsRuntime.look = { run: new Promise(() => {}), since: Date.now() - 11 * 60_000, on: "due work" };
+    check("  one stuck for over ten minutes holds nothing up", (await jobs.schedulerTick(real, 5_000)) !== null);
+    Object.assign(g.__merlinWarm!, was ?? { run: null, done: false });
+    // An outside service that never answers: the look is over all the same, its lookups go on behind it, once.
+    const net = globalThis.fetch;
+    let asked = 0;
+    let answer!: () => void;
+    const held = new Promise<void>((r) => (answer = r));
+    globalThis.fetch = (async (u: unknown) => {
+      if (/firecrawl/.test(String(u))) (asked++, await held);
+      return new Response("{}", { status: 200 });
+    }) as typeof fetch;
+    Object.assign(process.env, { RN_HEADCOUNT: "1", FIRECRAWL_API_KEY: "fc-made-up", RN_HEADCOUNT_DAILY: "2" });
+    await t.tableInternals.mutate((d) => {
+      d.values["c_two.linkedin"] = { value: "https://www.linkedin.com/company/two-made-up", by: "m_ada", at: new Date(real).toISOString(), status: "live" } as never;
+      (d.follows ??= {}).m_sal = ["c_two"];
+    });
+    const look2 = await jobs.schedulerTick(real, 5_000);
+    await waitFor(() => asked > 0, 3000);
+    check("an outside service that never answers does not hold the look", look2 !== null && asked === 1, { asked, look2 });
+    await jobs.schedulerTick(real, 5_000);
+    check("  and the next look does not ask it a second time", asked === 1, asked);
+    answer();
+    await new Promise((r) => setTimeout(r, 300));
+    for (const k of ["RN_HEADCOUNT", "FIRECRAWL_API_KEY", "RN_HEADCOUNT_DAILY"]) delete process.env[k];
+    globalThis.fetch = net;
+    await t.tableInternals.mutate((d) => (delete d.follows!.m_sal, delete d.values["c_two.linkedin"], delete d.deptHeadcountRun) as never);
+    const t0 = Date.now();
+    await jobs.part("a hung part", () => new Promise(() => {}), 80);
+    check("  a part of the due work that never settles is left behind", Date.now() - t0 < 2_000);
+    await jobs.part("a failing part", async () => Promise.reject(new Error("made up")));
+    check("  and one that fails stops nothing", true);
+  }
   delete process.env.RN_RADAR;
 
   // The alerts' watch (lib/notify/events.ts afterWatch) rides the scheduler's tick: at most every 15 minutes, never twice at once.

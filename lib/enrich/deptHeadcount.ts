@@ -97,7 +97,11 @@ export interface DeptOpts {
   nowMs?: number;
   /** The crawl worker's spend brake, when it lands: true stops the pass. */
   brake?: () => boolean;
+  /** How long one pass may take (PASS_MAX_MS): what is left waits for the next look. */
+  maxMs?: number;
 }
+/** A slow or silent service never holds a pass past this (and one lookup, which gives up by itself after a minute). */
+export const PASS_MAX_MS = 5 * 60_000;
 
 /** What one pass found: a record per company that answered, and the lookups it spent. */
 export interface DeptFound {
@@ -119,8 +123,9 @@ export async function deptLookups(seed: Seed, s: State, o: DeptOpts = {}): Promi
   const used = s.deptHeadcountRun?.day === day ? s.deptHeadcountRun.n : 0;
   const cap = dailyCap(env);
   const apiKey = env.FIRECRAWL_API_KEY!.trim();
+  const began = performance.now();
   for (const x of dueCompanies(seed, s, nowMs, Math.floor(Math.max(0, cap - used) / 2))) {
-    if (o.brake?.() || used + found.lookups + 2 > cap) break;
+    if (o.brake?.() || used + found.lookups + 2 > cap || performance.now() - began > (o.maxMs ?? PASS_MAX_MS)) break;
     const ask = async (recent: boolean) => {
       found.lookups++;
       const res = await callCapability(

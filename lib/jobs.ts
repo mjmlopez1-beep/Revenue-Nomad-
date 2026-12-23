@@ -30,7 +30,20 @@ const plural = (n: number, one: string, many: string) => `${n0(n)} ${n === 1 ? o
  * lately or not due. `origin` is the app's address for links when RN_PUBLIC_URL isn't set (the
  * scheduler passes the one saved from members' visits). Never throws.
  */
-export async function runDueJobs(origin?: string, nowMs = Date.now()): Promise<Record<JobId, boolean>> {
+export function runDueJobs(origin?: string, nowMs = Date.now()): Promise<Record<JobId, boolean>> {
+  // One look at a time: the timer's, and each page's own, join the one under way. One stuck past LOOK_MAX_MS holds nothing up.
+  const had = jobsRuntime.look;
+  if (had && Date.now() - had.since < LOOK_MAX_MS) return had.run;
+  const look: NonNullable<typeof had> = { since: Date.now(), on: "start", run: Promise.resolve({} as Record<JobId, boolean>) };
+  jobsRuntime.look = look;
+  look.run = lookOnce((x) => (look.on = x), origin, nowMs).finally(() => {
+    if (jobsRuntime.look === look) jobsRuntime.look = null;
+  });
+  return look.run;
+}
+const LOOK_MAX_MS = 10 * 60_000;
+
+async function lookOnce(on: (x: string) => void, origin: string | undefined, nowMs: number): Promise<Record<JobId, boolean>> {
   // The worker (RN_WORKER=1, lib/worker/role.ts) runs its own jobs' checks and nothing else.
   if (inWorker()) {
     const { workerDue } = await import("./worker/beat");
@@ -52,6 +65,7 @@ export async function runDueJobs(origin?: string, nowMs = Date.now()): Promise<R
   const out = Object.fromEntries(JOBS.map((job) => [job, false])) as Record<JobId, boolean>;
   // RN_DB_CLAIMS=leases (lib/db/claims.ts): one process looks for due work at a time, and each job runs under its own lease.
   await alone("ticks", () => dueTicks(origin, nowMs));
+  on("jobs");
   await Promise.all(
     JOBS.map(async (job) => {
       try {
@@ -66,44 +80,63 @@ export async function runDueJobs(origin?: string, nowMs = Date.now()): Promise<R
   return out;
 }
 
+/** How long the look waits for one part of the due work. */
+const PART_MAX_MS = 5 * 60_000;
+/**
+ * One part of the due work, by name: what fails is said and the rest goes on. One that has not settled after `maxMs` is said too,
+ * and the look goes on without it, so a hung wait never holds the look or its lease ("ticks"). The part itself keeps its own guard
+ * (growTick's `ticking`, keepsakeTick's `running`): it is never run twice at once.
+ */
+export async function part(name: string, f: () => Promise<unknown>, maxMs = PART_MAX_MS): Promise<void> {
+  if (jobsRuntime.look) jobsRuntime.look.on = name;
+  let h: ReturnType<typeof setTimeout> | undefined;
+  const run = f().catch((e) => console.error(`${name} check failed`, e instanceof Error ? e.message : "error"));
+  const late = new Promise<void>((ok) => {
+    h = setTimeout(() => (console.error(`jobs: ${name} is still going after ${Math.round(maxMs / 1000)} s, the look goes on without it`), ok()), maxMs);
+  });
+  await Promise.race([run, late]).finally(() => clearTimeout(h));
+}
+
 /** The due work that is no job of its own: each part cheap when nothing is due. Never throws. */
 async function dueTicks(origin: string | undefined, nowMs: number): Promise<void> {
-  // Not a job of its own: Google access removed 30 days ago means Merlin deletes what it read from it (lib/google expireRevoked).
-  await expireGoogle(nowMs);
-  // Nor this: an account closed 30 days ago loses its personal data (lib/account.ts purgeDue). Cheap when nothing is due.
-  await import("./account").then((m) => m.purgeDue(nowMs)).catch((e) => console.error("account purge check failed", e instanceof Error ? e.message : "error"));
-  // Nor this: after a proposal or document went out, the reminders to the signer, the timed alerts and the renewal reminders (lib/close). Cheap when nothing is due.
-  await import("./close/server").then((m) => m.closeTick(origin, nowMs)).catch((e) => console.error("proposal follow-ups check failed", e instanceof Error ? e.message : "error"));
-  // Nor this: the alerts' watch (lib/notify/events.ts afterWatch): a list's seat, leader, fact and funding triggers, Companies you follow, Someone you know. At most every 15 minutes; cheap when nobody watches.
-  await import("./notify/events").then((m) => m.afterWatch(nowMs, origin)).catch((e) => console.error("alerts watch failed", e instanceof Error ? e.message : "error"));
-  // Nor this: growing through members (lib/grow.ts): invites joined, the day-5 reminder and day-8 close, the invite queue, the mutual
-  // sweep (you already know each other) and the map's bell. Cheap when nobody invited or brought in contacts.
-  await import("./grow").then((m) => m.growTick(nowMs, origin)).catch((e) => console.error("grow check failed", e instanceof Error ? e.message : "error"));
-  // Nor this: workflows' reminders that are due go to the bell (lib/workflows, RN_WORKFLOWS). Cheap when none are; nothing while off.
-  await import("./workflows").then((m) => m.workflowTick(nowMs)).catch((e) => console.error("workflow reminders failed", e instanceof Error ? e.message : "error"));
-  // Nor this: My signals (lib/signals, RN_SIGNALS): who entered each member's Act now list sets off their Act now workflows once, and Mondays bring the weekly summary. At most hourly; nothing while off.
-  if (process.env.RN_SIGNALS) await import("./signals").then((m) => m.signalsTick(nowMs, origin)).catch((e) => console.error("signals check failed", e instanceof Error ? e.message : "error"));
-  // Nor this: "A call ends" (lib/calls, RN_CALL_TRIGGERS): calls that ended in members' call recorders since the last look run their call workflows. Every tick (5 minutes) as the backup; the one-minute look (fastTick below) is what makes a draft ready a few minutes after the call. Nothing while off; cheap when nobody has a call workflow on.
-  await import("./calls").then((m) => m.callTick(nowMs, origin)).catch((e) => console.error("call triggers failed", e instanceof Error ? e.message : "error"));
-  // Nor this: notes members approved that are due go from their own Gmail (lib/send, RN_SEND): a scheduled follow-up, or one whose own timer was lost to a restart. Cheap when none are; nothing sent while off,
+  // Google access removed 30 days ago means Merlin deletes what it read from it (lib/google expireRevoked).
+  await part("Google expiry", () => expireGoogle(nowMs));
+  // An account closed 30 days ago loses its personal data (lib/account.ts purgeDue).
+  await part("account purge", async () => (await import("./account")).purgeDue(nowMs));
+  // After a proposal or document went out, the reminders to the signer, the timed alerts and the renewal reminders (lib/close).
+  await part("proposal follow-ups", async () => (await import("./close/server")).closeTick(origin, nowMs));
+  // The alerts' watch (lib/notify/events.ts afterWatch): a list's seat, leader, fact and funding triggers, Companies you follow, Someone you know. At most every 15 minutes.
+  await part("alerts watch", async () => (await import("./notify/events")).afterWatch(nowMs, origin));
+  // Growing through members (lib/grow.ts): invites joined, the day-5 reminder and day-8 close, the invite queue, the mutual
+  // sweep (you already know each other) and the map's bell.
+  await part("grow", async () => (await import("./grow")).growTick(nowMs, origin));
+  // Workflows' reminders that are due go to the bell (lib/workflows, RN_WORKFLOWS). Nothing while off.
+  await part("workflow reminders", async () => (await import("./workflows")).workflowTick(nowMs));
+  // My signals (lib/signals, RN_SIGNALS): who entered each member's Act now list sets off their Act now workflows once, and Mondays bring the weekly summary. At most hourly.
+  if (process.env.RN_SIGNALS) await part("signals", async () => (await import("./signals")).signalsTick(nowMs, origin));
+  // "A call ends" (lib/calls, RN_CALL_TRIGGERS): calls that ended in members' call recorders since the last look run their call workflows. The backup for the one-minute look (fastTick).
+  await part("call triggers", async () => (await import("./calls")).callTick(nowMs, origin));
+  // Notes members approved that are due go from their own Gmail (lib/send, RN_SEND): a scheduled follow-up, or one whose own timer was lost to a restart. Nothing sent while off,
   // but sent records older than 90 days are deleted either way (expireSent).
-  await import("./send").then((m) => m.sendTick(nowMs)).catch((e) => console.error("send check failed", e instanceof Error ? e.message : "error"));
-  // Not a job of its own either: RN_OWNSITES_DRYRUN=N runs the own-sites reader once, in the background, after the server starts.
-  if (dryRunCount() && jobHere("ownsites")) await import("./ownsites/run").then((m) => m.maybeOwnSitesDry()).catch((e) => console.error("ownsites dry run check failed", e instanceof Error ? e.message : "error"));
-  // Nor this: a starter emails run (lib/starter, RN_STARTER=1) the server stopped mid-way carries on from its record. Nothing while off.
-  // Nor this: department headcount for shortlisted companies (lib/enrich/deptHeadcount.ts, RN_HEADCOUNT=1, at most RN_HEADCOUNT_DAILY lookups a day). Nothing while off.
-  if (process.env.RN_HEADCOUNT === "1") await import("./enrich/deptHeadcount").then((m) => m.maybeDeptHeadcount(nowMs)).catch((e) => console.error("headcount check failed", e instanceof Error ? e.name : "error"));
-  if (process.env.RN_STARTER === "1") await import("./starter/run").then((m) => m.maybeStarter()).catch((e) => console.error("starter emails check failed", e instanceof Error ? e.name : "error"));
-  // Nor this: keepsakes (lib/keepsakes, RN_KEEPSAKES): the Reputation Index read from linked Revenue Nomad profiles (RN_REPUTATION_SYNC, each at most
-  // once a day, one at a time), then every member's shelf worked out at most every 10 minutes and stored. Nothing while off.
-  if (process.env.RN_KEEPSAKES) {
-    await import("./keepsakes")
-      .then(async (m) => {
-        void m.reputationTick(nowMs).catch(() => undefined);
-        await m.keepsakeTick(nowMs);
-      })
-      .catch((e) => console.error("keepsakes check failed", e instanceof Error ? e.message : "error"));
-  }
+  await part("send", async () => (await import("./send")).sendTick(nowMs));
+  // RN_OWNSITES_DRYRUN=N runs the own-sites reader once, in the background, after the server starts.
+  if (dryRunCount() && jobHere("ownsites")) await part("ownsites dry run", async () => (await import("./ownsites/run")).maybeOwnSitesDry());
+  // Department headcount for shortlisted companies (lib/enrich/deptHeadcount.ts, RN_HEADCOUNT=1, at most RN_HEADCOUNT_DAILY lookups a day):
+  // in the background. The day's lookups go one after another to an outside service, and the first look after midnight UTC held for them.
+  if (process.env.RN_HEADCOUNT === "1")
+    void import("./enrich/deptHeadcount")
+      .then((m) => alone("headcount", () => m.maybeDeptHeadcount(nowMs)))
+      .catch((e) => console.error("headcount check failed", e instanceof Error ? e.name : "error"));
+  // A starter emails run (lib/starter, RN_STARTER=1) the server stopped mid-way carries on from its record.
+  if (process.env.RN_STARTER === "1") await part("starter emails", async () => (await import("./starter/run")).maybeStarter());
+  // Keepsakes (lib/keepsakes, RN_KEEPSAKES): the Reputation Index read from linked Revenue Nomad profiles (RN_REPUTATION_SYNC, each at most
+  // once a day, one at a time), then every member's shelf worked out at most every 10 minutes and stored.
+  if (process.env.RN_KEEPSAKES)
+    await part("keepsakes", async () => {
+      const m = await import("./keepsakes");
+      void m.reputationTick(nowMs).catch(() => undefined);
+      await m.keepsakeTick(nowMs);
+    });
 }
 
 /** With any member's Google connection on file, delete what a connection whose access was removed 30 days ago read. Never throws. */
@@ -118,11 +151,19 @@ async function expireGoogle(nowMs: number): Promise<void> {
 }
 
 /** The scheduler's look (POST /api/table/jobs from its own timer): run the due checks, with the address saved from members' visits. */
-export async function schedulerTick(nowMs = Date.now()): Promise<Record<JobId, boolean>> {
+export async function schedulerTick(nowMs = Date.now(), answerMs = ANSWER_MS): Promise<Record<JobId, boolean> | null> {
   jobsRuntime.checkedAt = nowMs;
   const s = await loadState();
-  return runDueJobs(s.integrations?.origin ?? undefined, nowMs);
+  const run = runDueJobs(s.integrations?.origin ?? undefined, nowMs);
+  // The timer gives up on an answer after 30 s (lib/scheduler.ts), as long as a server that has just started may wait for its
+  // pages alone (lib/warm.ts afterWarm). The look goes on by itself: null says it is still under way.
+  let h: ReturnType<typeof setTimeout> | undefined;
+  const slow = new Promise<null>((ok) => (h = setTimeout(() => ok(null), answerMs)));
+  const out = await Promise.race([run, slow]).finally(() => clearTimeout(h));
+  if (!out) console.log(`jobs: the look is still going after ${Math.round(answerMs / 1000)} s (${jobsRuntime.look?.on === "start" ? "waiting for what the first pages need" : jobsRuntime.look?.on ?? "done now"})`);
+  return out;
 }
+const ANSWER_MS = 20_000;
 
 /**
  * The scheduler's one-minute look (POST /api/table/jobs?fast=1 from its own fast timer, lib/scheduler.ts): only
