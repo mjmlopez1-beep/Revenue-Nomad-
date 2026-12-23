@@ -482,6 +482,8 @@ run paths3 npx tsx scripts/test-paths3.mts
 run ties npx tsx scripts/test-ties.mts
 # Someone blocked, either way, is never a way in (scripts/test-blockfellow.mts): not as a fellow fractional, through a shared client, as the member's own contact, between a contact and a company, from a company's own record or in Home's moves, with no message offered on their seat; others unchanged, and back when lifted. In process, made-up data.
 run blockfellow npx tsx scripts/test-blockfellow.mts
+# Connect between two members (lib/connectAsk.ts, scripts/test-connectreq.mts): a request and a yes, nothing opens before it; "Not now" is the same as still waiting everywhere the asker can look, asking again, the limits, hiding, blocks and closing included; no email, Slack or message; the export and deletion.
+run connectreq npx tsx scripts/test-connectreq.mts
 # No false precision (owner, 2026-11-25): no member-facing success percentage or predicted timeline on Your way in, Warm paths, Hiring now, Crystal Ball, the workflow step and the connector's ways_in; the score stays inside and members see Warm intro, Good path or Long shot. Pure, no seed.
 run noodds npx tsx scripts/test-noodds.mts
 # Warm paths (lib/paths/ways.ts warmOf, rank.ts, app/post/network/WarmPaths.tsx): the lines placed from the data, all four quadrants, fellow fractionals as routes, the locked-match rule, the file without Google, ways_in with RN_PATHS, the page's words, no export. A made-up seed, in process.

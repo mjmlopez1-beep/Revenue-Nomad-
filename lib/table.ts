@@ -196,7 +196,7 @@ import { signalsFor } from "./signals/flag";
 import { ACTIVATE_INVITERS_PAID, groupSeats, type SeatLink } from "./fractionalsCore";
 // Peers: leads passed, teams and circles (lib/peersCore.ts, lib/peers.ts).
 import { looksLikeTestAccount, type PeersState } from "./peersCore";
-import { connectSends, purgeGrow, type GrowState } from "./growCore";
+import { connectSends, dropAsks, purgeGrow, type GrowState } from "./growCore";
 import { inviteBonusRef, listInvites, podNudge, type PodNudge, type PodPerson } from "./day1";
 import { podReachOn as podReachOnMe, podsForget, podsOn, type PodStore } from "./pods/core";
 import { cleanSentSrc, type SentLinks, type SentSrc } from "./sentWith";
@@ -13018,6 +13018,7 @@ export async function perform(
             const rest = (s.namesHidden ?? []).filter((id) => id !== me.id);
             s.namesHidden = a.nameHidden ? [...rest, me.id] : rest;
             if (!s.namesHidden.length) delete s.namesHidden;
+            if (a.nameHidden) dropAsks(s, me.id, pubId);
             return {
               message: a.nameHidden
                 ? `Your name is hidden on your seats. Everyone else sees "${NAME_HIDDEN}", and your seats and roles still count.`
@@ -13118,6 +13119,7 @@ export async function perform(
             if (show) delete p.partnersOff;
             else p.partnersOff = true;
             s.profiles[me.id] = p;
+            if (!show) dropAsks(s, me.id, pubId);
             return {
               message: show
                 ? "You're in the Fractionals directory. Members see your name, your seats and the clients you serve, free. Never your email."
@@ -13438,6 +13440,7 @@ export async function perform(
           if (prof.fractionals) delete prof.partnersOff;
           else prof.partnersOff = true;
           s.profiles[me.id] = prof;
+          if (!prof.fractionals) dropAsks(s, me.id, pubId);
           personIdxs.delete(g);
           const who = firsts.length ? ` You're connected with ${firsts.length === 1 ? firsts[0] : `${firsts.slice(0, -1).join(", ")} and ${firsts[firsts.length - 1]}`} in Messages.` : "";
           const bonus = mine ? ` You got ${REFERRAL_BONUS} credits for joining, and so did whoever invited you.` : bonusWaits ? ` ${INVITE_PAY_RULE}` : "";
@@ -13647,6 +13650,8 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
     circles: s.peers.circles.map((c) => ({ ...c, posts: c.posts.map((x) => ({ ...x, text: "" })) })),
   };
   const conversations = s.conversations?.map((c) => ({ ...c, messages: c.messages.map((m) => ({ ...m, text: "" })) }));
+  // Connection requests: who is connected leaves. One that waits, and a "Not now", are the two members' own.
+  const grow = s.grow?.connects ? { ...s.grow, connects: s.grow.connects.filter((x) => !!x.yes) } : s.grow;
   // A generic inbox on a one-person site (lib/ownsites ownInvitesOnly) may carry an invite to Merlin and nothing else: never exported.
   const ownEmails = s.ownEmails && Object.fromEntries(Object.entries(s.ownEmails).filter(([, e]) => !ownInvitesOnly(e)));
   // An invite's note is a message a member wrote: it leaves without its text too.
@@ -13670,6 +13675,7 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
     ...(ownEmails ? { ownEmails } : {}),
     ...(seatInvites ? { seatInvites } : {}),
     ...(peers ? { peers } : {}),
+    ...(grow ? { grow } : {}),
     ...(integrations ? { integrations } : {}),
     ledger: s.ledger.map((l) => (l.ref.startsWith("bench.") ? { ...l, ref: "bench" } : l)),
     benchRates,

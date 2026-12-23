@@ -26,6 +26,7 @@
 "billing": 3,
 "blind-confirm": 1,
 "blockfellow": 2,
+"connectreq": 6,
 "burst": 56,
 "buttons": 99,
 "california": 1,

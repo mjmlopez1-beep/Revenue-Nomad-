@@ -10,6 +10,7 @@
  *   GET ?grow=map | ?grow=tile       Your map, and Home's tile
  *   POST grow.invite                 one invite: Merlin sends it ("<Inviter> via Merlin"), or the member does
  *   POST grow.inviteMany             the ones the member picked on the invite screen (up to MANY_DAILY a day)
+ *   POST grow.connect, connectNo     Connect with a member, on Merlin only (lib/connectAsk.ts)
  *   POST grow.offerSeen              the screen was seen or skipped: it doesn't open by itself again until new contacts
  *   growTick                         the scheduler's look: joins, the day-5 reminders, day-8 closes, the queue,
  *                                    the mutual sweep (Flow 2) and the map's bell
@@ -36,6 +37,7 @@ import { networkOn, type MemberNetwork } from "./google/types";
 import { acceptWords, connectEmail, inviteEmail, knownEmail, podEmail, remindEmail } from "./growMail";
 import { connectAskWords, connectDraft, connectLimit, connectStage, connectSubject, connectWhy, type ConnectFrom, type ConnectStage } from "./connectCore";
 import { landingOn } from "./landing";
+import { connectAct } from "./connectAsk";
 import { hiddenMember, isTest, linksOf, madeUp, pairOk } from "./paths/links";
 import { warmLayersOf } from "./paths/layers";
 import { foundFor } from "./paths";
@@ -517,6 +519,7 @@ export async function growOffer(token: string | null, nowMs = Date.now()): Promi
 /* ---------- the actions ---------- */
 
 type GrowAction =
+  | { type: "grow.connect" | "grow.connectNo"; member: string }
   | { type: "grow.invite"; who?: string; email?: string; name?: string; cand?: string; kc?: string; how?: "send" | "copy" | "linkedin" | "gmail"; note?: string }
   | { type: "grow.inviteMany"; ids: string[] | "all" }
   | { type: "grow.offerSeen" };
@@ -535,10 +538,11 @@ function inviteMailOf(seed: Seed, s: State, me: Member, inv: MailInvite, base: s
   return { mail: inviteEmail({ ...fav, link, stopUrl }), stop: stopUrl };
 }
 
-export async function performGrow(token: string | null, raw: { type: string } & Record<string, unknown>, origin?: string): Promise<{ message: string; sent?: number; waiting?: number; id?: string; noAddress?: number; bonus?: number }> {
+export async function performGrow(token: string | null, raw: { type: string } & Record<string, unknown>, origin?: string): Promise<{ message: string; sent?: number; waiting?: number; id?: string; noAddress?: number; bonus?: number; connect?: "asked" | "connected" }> {
   const a = raw as unknown as GrowAction;
   const base = baseUrl(origin);
   const nowMs = Date.now();
+  if (a.type === "grow.connect" || a.type === "grow.connectNo") return connectAct(token, a.type === "grow.connect", String(a.member ?? "").slice(0, 40), nowMs);
   if (a.type === "grow.offerSeen") {
     await T.mutate((s, seed) => {
       const me = memberByToken(seed, token, s);
