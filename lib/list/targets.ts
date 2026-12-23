@@ -40,6 +40,8 @@ const OPEN = 512;
 const WAYS = 1024;
 const WARM = 2048;
 const LOCKED_WAY = 4096;
+/** targetsModel.ts hasWayIn, on the marks: the tab and the "Ways in" filter read the one rule. */
+const ANY_WAY = WAYS | WARM | LOCKED_WAY;
 /** What the record and the member's profile say; the rest is asked again each time (cheap, and it moves on its own). */
 const FROM_RECORD = GOOD | HIRE | ROLE | FITS | CLIENT;
 
@@ -276,7 +278,7 @@ const yoursOf = (infos: readonly CoInfo[]): string[] => infos.filter(isYours).ma
 /** Hiring for the member's expertise, never at a company of their own (targetsModel baseRows): HIRE alone is the record's. */
 const hires = (m: number) => !!(m & HIRE) && !(m & OWN);
 /** targetsModel.ts TAB_HAS, on the marks. */
-const isOpp = (m: number) => !(m & (HIDDEN | CLIENT | OWN)) && (!!(m & HIRE) || (!!(m & GOOD) && !!(m & (WAYS | WARM | LOCKED_WAY))));
+const isOpp = (m: number) => !(m & (HIDDEN | CLIENT | OWN)) && (!!(m & HIRE) || (!!(m & GOOD) && !!(m & ANY_WAY)));
 const isSaved = (m: number) => !!(m & OPEN) || (!!(m & SAVED) && !(m & OWN));
 
 const NEW = 1;
@@ -311,7 +313,7 @@ function passes(m: number, late: number, qf: QF): boolean {
     case "hiring":
       return hires(m);
     case "warm":
-      return !!(m & (WARM | LOCKED_WAY));
+      return !!(m & ANY_WAY);
     case "new":
       return hires(m) && !!(late & NEW);
     case "raised12":

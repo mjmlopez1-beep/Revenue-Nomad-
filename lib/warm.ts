@@ -42,6 +42,33 @@ async function quiet(max = QUIET_MS): Promise<void> {
   }
 }
 
+/** Lists nobody has come for by now are left to the member's own first ask. */
+const LISTS_FOR_MS = 10 * 60_000;
+/**
+ * Pieces of work one at a time, none started while a page is being drawn or within `still` ms of one: pages always go first
+ * (Dec 23, 2026: a page that came while a list was being made took about twice as long). Stops after `max` ms, how many
+ * pieces were done. A piece that fails is the page's to say.
+ */
+export async function behindPages(pieces: readonly (() => Promise<unknown>)[], busy: () => boolean, still = 300, max = LISTS_FOR_MS): Promise<number> {
+  const until = Date.now() + max;
+  let lastPage = Date.now();
+  let did = 0;
+  for (const work of pieces) {
+    for (;;) {
+      if (busy()) lastPage = Date.now();
+      else if (Date.now() - lastPage >= still) break;
+      if (Date.now() >= until) return did;
+      await sleep(50, undefined, { ref: false });
+    }
+    if (Date.now() >= until) return did;
+    await work().catch(() => null);
+    did++;
+    // What came while it ran is seen before the next one starts.
+    await sleep(1, undefined, { ref: false });
+  }
+  return did;
+}
+
 async function run(): Promise<void> {
   const t0 = performance.now();
   const at = () => `${((performance.now() - t0) / 1000).toFixed(1)} s`;
@@ -87,11 +114,11 @@ async function run(): Promise<void> {
     const [{ targetsPage }, { targetsAsk }] = await Promise.all([import("./targetsPage"), import("@/app/post/ui3/targetsModel")]);
     const now = await loadState();
     const people = lately.slice(0, RECENT_LISTS()).map(([id]) => tableInternals.memberIndex(seed, now).byId.get(id)).filter((m) => !!m);
-    for (const m of people) {
-      await quiet(2_000);
-      await targetsPage(m.token, targetsAsk({ tab: "all" })).catch(() => null);
-    }
-    said.push(`lists ${at()}`);
+    const [{ pathsView }, { warmView }] = await Promise.all([import("./paths"), import("./paths/ways")]);
+    // Each member's in three pieces, the parts first: a page that comes meanwhile waits for one of them at most.
+    const pieces = people.flatMap((m) => [() => pathsView(m.token, Date.now()), () => warmView(m.token, Date.now()), () => targetsPage(m.token, targetsAsk({ tab: "all" }))]);
+    const did = await behindPages(pieces, pagesNow);
+    said.push(`lists ${at()}${did < pieces.length ? ` (${Math.floor(did / 3)} of ${people.length})` : ""}`);
     file.startKeeping(() => !pagesNow());
   } catch (e) {
     said.push(`stopped by ${e instanceof Error ? e.name : "an error"}`);

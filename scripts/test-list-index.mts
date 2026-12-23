@@ -388,5 +388,35 @@ async function change(): Promise<void> {
   check("and whoever asked last is among them", TP.targetsStats().made === s0);
   delete process.env.RN_LIST_MB;
 }
+// The lists made ahead after a start (lib/warm.ts): a page always goes first.
+{
+  const { behindPages } = await import("../lib/warm");
+  // Its waits never hold a process open, so the check does.
+  const open = setInterval(() => {}, 1000);
+  let busy = false;
+  let started = 0;
+  let beside = 0;
+  let next = 0;
+  let quietAt = 0;
+  let soon = 0;
+  const piece = async () => {
+    started++;
+    if (busy) beside++;
+    // It looks every 50 ms.
+    if (Date.now() - quietAt < 45) soon++;
+    // A page comes during every second piece, and is drawn for a while after it.
+    if (++next % 2 === 0) {
+      busy = true;
+      setTimeout(() => ((busy = false), (quietAt = Date.now())), 150);
+    }
+    await new Promise((r) => setTimeout(r, 10));
+    if (next === 3) throw new Error("one that fails");
+  };
+  const did = await behindPages(Array.from({ length: 8 }, () => piece), () => busy, 100);
+  check("lists made ahead: no piece starts while a page is drawn, or right after one, and one that fails stops nothing", did === 8 && started === 8 && beside === 0 && soon === 0, { did, started, beside, soon });
+  const never = await behindPages([piece], () => true, 100, 300);
+  check("and with pages asked for all the time, none is made", never === 0 && started === 8, { never, started });
+  clearInterval(open);
+}
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
