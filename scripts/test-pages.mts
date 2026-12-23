@@ -487,6 +487,41 @@ async function pages() {
     if (SHOTS) await shot(p, name, 390, true);
     await p.context().close();
   }
+
+  console.log("\nMute is gone, and one from before is kept");
+  {
+    const mute = async (who: Who, on: unknown) => {
+      const r = await fetch(`${BASE}/api/table`, { method: "POST", headers: { "Content-Type": "application/json", origin: BASE, cookie: `rn_table=${TOK[who]}` }, body: JSON.stringify({ action: { type: "peer.mute", memberId: pub("mem_pages_eli"), ...(on === undefined ? {} : { on }) } }) });
+      return { ok: r.ok, text: await r.text() };
+    };
+    for (const on of [true, undefined, "false", 1]) {
+      const r = await mute("NONE", on);
+      check(`the server refuses a new mute (on: ${JSON.stringify(on)})`, !r.ok && /Mute isn't on Merlin anymore/.test(r.text), r.text.slice(0, 200));
+    }
+    for (const who of ["NONE", "MEETING"] as Who[])
+      for (const w of [390, 1280]) {
+        const p = await open(who, "/?p=fractionals", w, w < 700 ? 844 : 900);
+        const card = p.locator("[data-fx-card]", { hasText: "Eli" }).first();
+        await card.waitFor({ timeout: 30_000 }).catch(() => {});
+        const list = await p.evaluate(() => document.body.textContent ?? "");
+        await card.locator("b").first().click().catch(() => {});
+        await p.waitForSelector(".fy-panel", { timeout: 15_000 }).catch(() => {});
+        await p.waitForTimeout(500);
+        const side = (await p.locator(".fy-panel").first().textContent().catch(() => "")) ?? "";
+        if (SHOTS) await shot(p, `fractional-card-${who === "NONE" ? "plain" : "muted-before"}`, w, true);
+        if (who === "NONE") check(`NONE at ${w}: the card and its page say nothing of Mute`, /Team up on a company/.test(side) && !/mute/i.test(side) && !/\b(un)?muted?\b/i.test(list), side.slice(0, 300));
+        else {
+          check(`MEETING at ${w}: the one they muted shows Unmute`, /Unmute Eli/.test(side), side.slice(0, 300));
+          if (w === 1280) {
+            await p.locator(".fy-panel").getByRole("button", { name: "Unmute Eli" }).click();
+            await p.waitForFunction(() => !/Unmute/.test(document.body.textContent ?? ""), null, { timeout: 15_000 }).catch(() => {});
+            await p.waitForTimeout(6000);
+            check("one tap lifts it, and nothing of Mute is left", !/\b(un)?muted?\b/i.test(await p.evaluate(() => (document.querySelector("main")?.textContent ?? "") + (document.querySelector(".fy-panel")?.textContent ?? ""))));
+          }
+        }
+        await p.context().close();
+      }
+  }
   await browser.close();
   stop();
 

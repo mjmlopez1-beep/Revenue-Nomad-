@@ -10305,7 +10305,7 @@ export async function perform(
   if (typeof a?.type === "string" && a.type.startsWith("message.")) return (await import("./messages")).performMessage(token, a, origin);
   // Your pipeline lives in lib/pipelineActions.ts, loaded the same way.
   if (typeof a?.type === "string" && a.type.startsWith("pipeline.")) return (await import("./pipelineActions")).performPipeline(token, a);
-  // Peers (lib/peers.ts): pass a lead, team up, circles, mute. Loaded the same way.
+  // Peers (lib/peers.ts): pass a lead, team up, circles. Loaded the same way.
   if (typeof a?.type === "string" && a.type.startsWith("peer.")) return (await import("./peers")).performPeer(token, a, origin);
   // Growing through members (lib/grow.ts): an invite as a favor, Invite the fractionals you know, the screen seen.
   if (typeof a?.type === "string" && a.type.startsWith("grow.")) {

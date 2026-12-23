@@ -521,10 +521,6 @@
   flex: 1 1 90px;
   justify-content: center;
 }
-.fy-selnote {
-  font-size: var(--m-fs-14);
-}
-
 /* ----- the table ----- */
 .fy-table {
   min-width: 860px;

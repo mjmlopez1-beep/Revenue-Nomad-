@@ -1715,12 +1715,11 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         return { message: `In your pipeline.${credited ? ` ${first} earns ${PASS_CREDIT} credits for thinking of you.` : ""}`, me: me.id };
       }
       case "peer.mute": {
+        // Mute was removed (owner, Dec 22, 2026). The ones made before keep working until the member lifts them.
+        if (a.on !== false) throw new ActionError("Mute isn't on Merlin anymore. Block them in Messages to stop hearing from them.");
         const them = peer(a.memberId);
-        const list = new Set(p.mutes[me.id] ?? []);
-        if (a.on === false) list.delete(them.id);
-        else list.add(them.id);
-        p.mutes[me.id] = [...list];
-        return { message: a.on === false ? `Unmuted ${firstOf(them.name)}.` : `Muted ${firstOf(them.name)}. Their leads, team-ups and circle posts won't reach you.`, me: me.id };
+        p.mutes[me.id] = (p.mutes[me.id] ?? []).filter((id) => id !== them.id);
+        return { message: `Unmuted ${firstOf(them.name)}.`, me: me.id };
       }
       case "peer.team": {
         const them = peer(a.memberId);

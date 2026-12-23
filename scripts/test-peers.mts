@@ -16,7 +16,7 @@
  *  - pass a lead: the company and its open role's posting open free for the peer alone (no credit
  *    history, another member still locked), the line, the conversation, Home, taking it into the
  *    pipeline, the passer's 5 credits once, a passer who can't see the company, duplicates, the 10 a
- *    day, mute, a win credited to the passer in outcomeStats (leads passed, taken, won);
+ *    day, a mute from before (new ones refused), a win credited to the passer in outcomeStats (leads passed, taken, won);
  *  - team up: the invite (the company unnamed for a peer who can't see it), the shared thread,
  *    both pipeline entries "Teamed with", the shared draft, leaving;
  *  - circles: the offer, joining up to 8, the thread and its unread count on Home, the shared view
@@ -361,8 +361,10 @@ async function main() {
     const lockedGo = await act("mem_ana", { type: "peer.pass", companyId: pub("c_cedar"), memberId: pub("mem_kai") });
     check("a company the passer can't see goes, described to her", /^Referred to Kai\.$/.test(lockedGo.message) && lockedGo.peers?.passesLeft === 0 && !/Cedar/.test(JSON.stringify(lockedGo.peers?.referred ?? [])), lockedGo.message);
     check("the eleventh is refused", /You can refer 10 leads a day/.test((await refused("mem_ana", { type: "peer.pass", companyId: ACME, memberId: pub("mem_gus") })) ?? ""));
-    // Mute.
-    await act("mem_kai", { type: "peer.mute", memberId: pub("mem_ana"), on: true });
+    // Mute was removed (owner, Dec 22, 2026): a new one is refused, one from before keeps working until it is lifted.
+    check("a new mute is refused, whatever `on` says", (await Promise.all([true, undefined, "false", 1].map((on) => refused("mem_kai", { type: "peer.mute", memberId: pub("mem_ana"), on })))).every((r) => /Mute isn't on Merlin anymore/.test(r ?? "")) && !(await t.loadState()).peers!.mutes.mem_kai?.length);
+    await t.tableInternals.mutate((st) => void (st.peers!.mutes.mem_kai = ["mem_ana"]));
+    check("one from before still stops a lead and a team-up", /not taking/i.test((await refused("mem_ana", { type: "peer.pass", companyId: ACME, memberId: pub("mem_kai") })) ?? "") && /not taking team-ups/.test((await refused("mem_ana", { type: "peer.team", companyId: ACME, memberId: pub("mem_kai") })) ?? ""));
     const kaiPicks = (await peers.peerPicks(tok("mem_ana"), ACME, null))!;
     check("a peer who muted you isn't in your picks", !kaiPicks.picks.some((p) => p.first === "Kai"));
     // A second accept by the same peer at the same company never pays twice.
@@ -451,8 +453,10 @@ async function main() {
     check("Ana's Crystal Ball through her circle: Cara holds a seat at Birchway, unnamed and unlinked while locked for Ana", !!way && way.name === null && way.company === null && way.kind === "SaaS company of 51–200 people" && way.now && !JSON.stringify(ana).includes(pub("c_birch")), ana.ways);
     const finn = (await view("mem_finn")).circle!;
     check("Finn's circle view is his own: none of Ana's Crystal Ball, none of anyone's contacts", finn.ways.length === 0 && !JSON.stringify(finn).includes("Lena") && !JSON.stringify(await view("mem_finn")).includes("Birchway Health"));
-    await act("mem_finn", { type: "peer.mute", memberId: pub("mem_cara"), on: true });
+    await t.tableInternals.mutate((st) => void (st.peers!.mutes.mem_finn = ["mem_cara"]));
     check("a muted member's posts don't reach you", (await view("mem_finn")).circle!.posts.length === 0 && (await view("mem_ana")).circle!.posts.length === 1);
+    const lifted = await act("mem_finn", { type: "peer.mute", memberId: pub("mem_cara"), on: false });
+    check("Unmute lifts it, and their posts are back", lifted.message === "Unmuted Cara." && (await view("mem_finn")).circle!.posts.length === 1 && (await view("mem_finn")).muted.length === 0, lifted.message);
     const stats = P.outcomeStats(await t.loadState());
     check("admin counts only: circles, members, posts", stats.circles.n === 1 && stats.circles.members === 8 && stats.circles.posts === 1, stats.circles);
     await act("mem_ota", { type: "peer.circleLeave" });

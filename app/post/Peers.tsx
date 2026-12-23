@@ -279,15 +279,11 @@ function PeerCard({ r, infos }: { r: PeerRec; infos: CoInfo[] }) {
             <button type="button" className="btn btn-sm" onClick={() => setSheet("team")}>
               Team up
             </button>
-            <button
-              type="button"
-              className="pe-mute"
-              onClick={() =>
-                void peersAct({ type: "peer.mute", memberId: r.memberId!, on: !r.muted }).then((x) => toast(x.message, !x.ok))
-              }
-            >
-              {r.muted ? "Unmute" : "Mute"}
-            </button>
+            {r.muted && (
+              <button type="button" className="pe-mute" onClick={() => void peersAct({ type: "peer.mute", memberId: r.memberId!, on: false }).then((x) => toast(x.message, !x.ok))}>
+                Unmute
+              </button>
+            )}
           </>
         ) : r.invite ? (
           <ConnectInvite p={{ who: `r:${r.id}`, name: r.name, fn: r.fn ?? null, path: r.invite.path, at: r.invite.at, n: r.invite.n, connected: r.invite.connected }} me={ui.me.name} />

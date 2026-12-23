@@ -1793,7 +1793,7 @@ export type Action =
    * a pass's or a team's own id. Each answers with the whole PeersView as `peers`.
    *  - pass: pass a lead to a peer (a member), with a note. `roleId`: the open role it is about.
    *    answer: the peer takes it (`take` true: into their pipeline) or not.
-   *  - mute: the member no longer gets leads, team-up invites or circle posts from that member.
+   *  - mute: `on` false alone, which lifts a mute from before the feature was removed (owner, Dec 22, 2026). A new one is refused.
    *  - team: ask a peer to pursue a company together. teamAnswer: join or not. teamLeave: either side.
    *    teamDraft: the shared note draft.
    *  - circleJoin (the circle Merlin proposed, or a new one with `circleId` null), circleLeave,
