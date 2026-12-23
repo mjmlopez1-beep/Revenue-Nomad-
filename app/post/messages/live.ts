@@ -11,12 +11,13 @@ import { loadConversations, loadThread, tellUnread } from "./data";
 import { setLiveUp } from "./liveUp";
 import { sendingIn } from "./outbox";
 
-const FIRST_WAIT = 1_000;
-const MOST_WAIT = 60_000;
+/** A deploy ends every page's line in the same second: they come back one by one over this long. Longer when it fails again. */
+const SPREAD = 20_000;
+const MOST_SPREAD = 60_000;
 /** A tab out of view this long gives its line back. */
 const AWAY_MS = 60_000;
-/** Before the nth try again: longer each time, and never the same moment for every page after a deploy. */
-export const waitFor = (tries: number, r = Math.random()) => Math.round(Math.min(MOST_WAIT, FIRST_WAIT * 2 ** tries) * (0.5 + r));
+/** Before the nth try again: any moment within the spread. The slow check brings messages meanwhile. */
+export const waitFor = (tries: number, r = Math.random()) => Math.round(500 + r * Math.min(MOST_SPREAD, SPREAD * 2 ** tries));
 
 const catchUp = async () => {
   if (getKept().loaded) return loadConversations();

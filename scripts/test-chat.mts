@@ -295,7 +295,16 @@ await wait(30);
 check("a deploy ends every line, so the process can finish", lb.ended && lc.ended && Live.linesOpen() === 0 && /process\.once\("SIGTERM"/.test(route));
 await act(BEN, { type: "message.send", conversationId: "cv_ab", text: "Nobody is listening", cid: "live-note-0002" });
 const Lp = await import("../app/post/messages/live");
-check("the page waits longer each time, a minute and a half at most, and never the same as the next page", Lp.waitFor(0, 0) === 500 && Lp.waitFor(3, 0.5) === 8000 && Lp.waitFor(40, 1) === 90_000 && Lp.waitFor(2, 0.1) !== Lp.waitFor(2, 0.9));
+const back = Array.from({ length: 500 }, () => Lp.waitFor(0));
+const second = Math.max(...Array.from({ length: 21 }, (_, n) => back.filter((ms) => Math.floor(ms / 1000) === n).length));
+check("after a deploy 500 pages come back over 20 seconds, never all in one", second < 60 && Math.max(...back) > 15_000 && Math.max(...back) <= 20_500, { second });
+check("...and wait longer when it fails again, about a minute at most", Lp.waitFor(1, 1) === 40_500 && Lp.waitFor(40, 1) === 60_500);
+const { liveUp, setLiveUp } = await import("../app/post/messages/liveUp");
+const dataTs = readFileSync("app/post/messages/data.ts", "utf8");
+check("no line: the page checks every 15 seconds as before", !liveUp() && /const CHECK_MS = 15_000/.test(dataTs) && /setInterval\(\(\) => \(!liveUp\(\) \|\| /.test(dataTs));
+setLiveUp(true);
+check("a line: only a safety net", liveUp());
+setLiveUp(false);
 delete process.env.RN_CHAT_LIVE;
 
 console.log("\n8. The approved look");
