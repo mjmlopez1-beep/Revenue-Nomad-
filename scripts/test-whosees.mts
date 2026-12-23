@@ -278,18 +278,20 @@ async function main() {
   });
   const N = await import("../lib/notify");
   const E = await import("../lib/notify/events");
+  // The daily alerts go from MORNING_HOUR_UTC on: before that hour, this day's first moment they do.
+  const late = Math.max(Date.now(), new Date().setUTCHours(E.MORNING_HOUR_UTC, 1, 0, 0));
   // Another member writes each paid person's email and phone, and a fact, at every company all of them follow.
   await mutate((s) => {
     const values = s.values as Record<string, unknown>;
-    const at = new Date(Date.now() - 1000).toISOString();
+    const at = new Date(late - 1000).toISOString();
     for (const w of WHO) {
       values[`p_pay_${w}.email`] = { value: mark.email(w), by: "m_hlp", at, status: "live" };
       values[`p_pay_${w}.phone`] = { value: mark.phone(w), by: "m_hlp", at, status: "live" };
       values[`${co(w, "openAt")}.employees`] = { value: "51–200", by: "m_hlp", at, status: "live" };
     }
   });
-  await mailed("the alerts' email", () => E.afterWatch(Date.now(), BASE));
-  await E.afterWatch(Date.now() + 20 * 60_000, BASE);
+  await mailed("the alerts' email", () => E.afterWatch(late, BASE));
+  await E.afterWatch(late + 20 * 60_000, BASE);
   await N.sendTest(tok("pro"), "slack").catch(() => null);
   await N.flushDue().catch(() => 0);
   await N.settled();

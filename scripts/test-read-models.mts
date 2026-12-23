@@ -638,13 +638,18 @@ async function units() {
     if (minMs === undefined) delete process.env.RN_PASS_STALE_MIN_MS;
     else process.env.RN_PASS_STALE_MIN_MS = minMs;
     // A day something went out lists it first, then the day's other signals: the stored answer and the live one alike.
-    await mutate((s) => {
-      setFile(s, true);
-      setDays(s, { [iso(2).slice(0, 10)]: [{ k: "fund:mine:2", c: W.companies[7].id, kind: "funding", l: "Raised about $30M · Money in usually means hiring", b: "Medium", a: iso(2).slice(0, 10) }] });
-    });
-    await buildFor([m.id]);
-    const j = await judge(m.id, "range");
-    const that = j.x.use === "no" ? [] : (j.x.rows.byDay.get(iso(2).slice(0, 10)) ?? []);
+    // The changes above are random and may have made any one company a client, a firm or gone: the first one still listed.
+    let j!: Awaited<ReturnType<typeof judge>>;
+    let that: { k: string; u?: 1 }[] = [];
+    for (let i = 7; i < 40 && that[0]?.k !== "fund:mine:2"; i++) {
+      await mutate((s) => {
+        setFile(s, true);
+        setDays(s, { [iso(2).slice(0, 10)]: [{ k: "fund:mine:2", c: W.companies[i].id, kind: "funding", l: "Raised about $30M · Money in usually means hiring", b: "Medium", a: iso(2).slice(0, 10) }] });
+      });
+      await buildFor([m.id]);
+      j = await judge(m.id, "range");
+      that = j.x.use === "no" ? [] : (j.x.rows.byDay.get(iso(2).slice(0, 10)) ?? []);
+    }
     check("a day something went out: what went out first, then the day's other signals, never sent", that[0]?.k === "fund:mine:2" && !that[0].u && that.length > 1 && that.slice(1).every((x) => x.u), that.slice(0, 3));
     check("a day something went out: the stored answer is the live one", j.x.use === "fresh" && text(j.x.rows) === text(R.crystalModel(seed, j.s, j.m, "range", j.at)), j.x.use);
     await mutate((s) => {
