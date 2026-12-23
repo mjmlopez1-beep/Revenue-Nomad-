@@ -8,6 +8,9 @@
 .na-b { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 20px; border: 0; border-radius: 12px; font: inherit; font-size: 16px; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .na-yes { background: #c9f24d; color: #0b1d18; }
 .na-yes:hover:not(:disabled) { background: #d5f56e; }
+/* A first choice beside a page's own lime button: Home keeps one (ChangesCard.tsx). */
+.na-quiet { background: #ecefed; color: #0b1d18; }
+.na-quiet:hover:not(:disabled) { background: #dfe4e0; }
 .na-no { background: none; color: #4e5c56; font-weight: 600; }
 .na-no:hover:not(:disabled) { color: #0b1d18; text-decoration: underline; text-underline-offset: 3px; }
 .na-b:disabled { opacity: 0.55; cursor: default; }
