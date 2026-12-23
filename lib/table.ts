@@ -69,6 +69,7 @@ import { companyStory as companyStoryOf } from "./outreachStory";
 import { photoShows, picFor } from "./pictureCore";
 import type { SetupDraft } from "./setupDraft";
 import { publicBase } from "./links";
+import { localDay, realZone } from "./localDay";
 import { closeSync, fsyncSync, openSync, promises as fs, renameSync, statSync, writeFileSync } from "fs";
 import path from "path";
 import { gunzipSync } from "zlib";
@@ -756,6 +757,12 @@ export interface State extends MessagingState {
    * Pilot metrics' return visits (lib/funnel.ts). Admins only ever see counts.
    */
   visitDays?: Record<string, { n: number; last: string }>;
+  /**
+   * The last time zone each member's browser sent (an IANA name, keepZone), by member id: what has no browser to ask (the
+   * morning email, Slack, the connector) reads the member's own day by it. Private to them: never in a view, the export
+   * or an admin's panel.
+   */
+  zones?: Record<string, string>;
   /** Each member's last visit (written at most once per 6 hours). */
   seen: Record<string, string>;
   scan: ScanState;
@@ -3423,7 +3430,7 @@ function carryGraph(seed: Seed, a: State, b: State, touched: ReadonlySet<string>
  * reads what those passes read (quietReads) and fails when one of these is.
  */
 const QUIET: ReadonlySet<string> = new Set([
-  "rev", "follows", "visitDays", "firstOpen", "moves", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "digest", "schedule", "signins", "signinWaits",
+  "rev", "follows", "visitDays", "zones", "firstOpen", "moves", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "digest", "schedule", "signins", "signinWaits",
   "emailGrants", "jobRuns", "spend", "leadersRun", "leadersDaily", "ownSitesJob", "starterJob", "personDrafts", "companyNotes", "aiDrafts", "aiUsage", "setupDrafts", "sentLinks", "lockedViews",
 ]);
 export const quietParts = (): string[] => [...QUIET].sort();
@@ -3432,7 +3439,7 @@ const quietWho = new Map<number, ReadonlySet<string> | null>();
 /** Quiet parts that no member's page reads whatever is in them: when jobs ran, what a sweep noted. Every other one is keyed by member. */
 const NOT_BY_MEMBER: ReadonlySet<string> = new Set(["rev", "alertWatch", "digest", "schedule", "signins", "signinWaits", "emailGrants", "jobRuns", "spend", "leadersRun", "leadersDaily", "ownSitesJob", "starterJob"]);
 /** Quiet parts kept as one entry a member, under their id (State's types). Any other quiet part that changes counts as a change for everyone. */
-const BY_MEMBER_ID: ReadonlySet<string> = new Set(["follows", "visitDays", "firstOpen", "moves", "inbox", "alertLog"]);
+const BY_MEMBER_ID: ReadonlySet<string> = new Set(["follows", "visitDays", "zones", "firstOpen", "moves", "inbox", "alertLog"]);
 function noteQuiet(a: State, b: State, touched: ReadonlySet<string> | null, v: number): void {
   let who: Set<string> | null = touched ? new Set<string>() : null;
   for (const k of touched ?? []) {
@@ -3543,7 +3550,7 @@ export async function quietReads(): Promise<{ passes: string[]; tables: string[]
  * scripts/test-fresh.mts checks each of these forces at once, and the quiet ones may be late.
  */
 const FRESH_QUIET = new Set([
-  "follows", "signals", "seen", "ips", "digest", "schedule", "radar", "about", "websites", "lockedViews", "firstOpen", "visitDays",
+  "follows", "signals", "seen", "ips", "digest", "schedule", "radar", "about", "websites", "lockedViews", "firstOpen", "visitDays", "zones",
   "pipeline", "companyNotes", "personDrafts", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "moves", "voice", "setupDrafts",
   "aiDrafts", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox", "routes", "routeStats", "proposals", "documents", "myTemplates",
   "memberSignatures", "evidence", "caseShare", "sentLinks", "fixLog", "findMisses", "signins", "signinWaits", "emailGrants", "tokens", "leadersRun",
@@ -3657,12 +3664,12 @@ export function forcedBy(a: State, b: State, touched: ReadonlySet<string> | null
  * were (lib/fresh.ts noteCommit). They land every few seconds all day, and each used to make every member's table and pages
  * old. A subset of QUIET, checked by scripts/test-fresh.mts.
  */
-const SILENT: ReadonlySet<string> = new Set(["rev", "visitDays", "firstOpen", "alertWatch", "jobRuns", "spend", "schedule", "leadersRun", "leadersDaily", "ownSitesJob", "starterJob", "signins", "signinWaits", "emailGrants"]);
+const SILENT: ReadonlySet<string> = new Set(["rev", "visitDays", "zones", "firstOpen", "alertWatch", "jobRuns", "spend", "schedule", "leadersRun", "leadersDaily", "ownSitesJob", "starterJob", "signins", "signinWaits", "emailGrants"]);
 export const silentParts = (): string[] => [...SILENT].sort();
 /** The members whose own entry of a silent part changed: theirs is never late, whoever wrote it for them (their Claude, a workflow). */
 function silentWho(a: State, b: State): string[] {
   const out = new Set<string>();
-  for (const k of ["visitDays", "firstOpen"] as const) {
+  for (const k of ["visitDays", "zones", "firstOpen"] as const) {
     const x = (a[k] ?? {}) as Record<string, unknown>;
     const y = (b[k] ?? {}) as Record<string, unknown>;
     if (x === y) continue;
@@ -5538,6 +5545,7 @@ function metricsCopy(s: State, ids: Set<string>): State {
     seen: omit(s.seen)!,
     firstOpen: omit(s.firstOpen),
     visitDays: omit(s.visitDays),
+    zones: omit(s.zones),
     ledger: keep(s.ledger)!,
     held: keep(s.held)!,
     signals: keep(s.signals)!,
@@ -6876,6 +6884,8 @@ const NOBODY_BLIND = new Set([
   "workflows",
   // Pilot metrics' usage counts (lib/funnel.ts): when a member first opened a company, and on how many days they came. No record reads them.
   "firstOpen", "visitDays",
+  // The last time zone a member's browser sent: read for their own day only.
+  "zones",
   // What the server keeps for its own running, which no record reads: when each automatic job last ran (lib/schedule.ts),
   // the last run of the leaders and own-sites jobs, the website finder's notes, sign-in links and codes waiting, email
   // grants, and the tokens that work now (a member is found by theirs; Nobody has none).
@@ -8221,19 +8231,23 @@ export function onFileAt(seed: Seed, s: State, memberId: string, companyId: stri
 export async function moveState(
   token: string | null,
   nowMs = Date.now(),
-): Promise<{ hidden: Set<string>; month: number; crystal: "all" | "one" | "used" | null; free: string | null; /** Today's picks already added to the member's targets (lib/pipeline.ts pickedToday), public ids: hidden as moves, kept in their place on Home. */ picked: Set<string>; /** The companies whose move the member marked done (DONE_DAYS), public ids. */ done: Set<string> } | null> {
+  /** The member's time zone when the caller has it from their browser; else the last one kept (zoneOf). */
+  zone: string | null = null,
+): Promise<{ hidden: Set<string>; month: number; crystal: "all" | "one" | "used" | null; free: string | null; /** Today's picks already added to the member's targets (lib/pipeline.ts pickedToday), public ids: hidden as moves, kept in their place on Home. */ picked: Set<string>; /** The companies whose move the member marked done (DONE_DAYS), public ids. */ done: Set<string>; /** Of those, the ones marked done on the member's own day today. */ doneToday: Set<string> } | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
   await prepare(seed, s);
+  const tz = realZone(zone) ?? zoneOf(s, me.id);
   const log = s.moves?.[me.id];
+  const doneIds = Object.entries(log?.done ?? {});
   // A company in their pipeline (lib/pipeline.ts pipelineHidden) lives there, not in today's moves.
   // The member's own clients (a seat of theirs there, past, present or waiting to be confirmed) are never a move either:
   // "the seat may be open again" about their own seat reads as Merlin not knowing them (features audit F14).
   // A lead the member passed to a peer is the peer's now (unless the peer declined it): never a move of the member's (audit d1).
   const passed = (s.peers?.passes ?? []).filter((q) => q.by === me.id && q.status !== "declined").map((q) => q.companyId);
   const hidden = new Set([...movesHidden(log, nowMs), ...pipelineHidden(s.pipeline?.[me.id], nowMs), ...memberOwnCompanyIds(seed, s, me.id), ...passed]);
-  return { hidden: new Set([...hidden].map((id) => pubId(id))), month: movesThisMonth(log, nowMs), crystal: crystalOf(s, me.id, nowMs), free: freeMoveOf(s, me.id, nowMs), picked: new Set(pickedToday(s.pipeline?.[me.id], nowMs).map((e) => pubId(e.companyId))), done: new Set(Object.keys(log?.done ?? {}).map((id) => pubId(id))) };
+  return { hidden: new Set([...hidden].map((id) => pubId(id))), month: movesThisMonth(log, nowMs), crystal: crystalOf(s, me.id, nowMs), free: freeMoveOf(s, me.id, nowMs), picked: new Set(pickedToday(s.pipeline?.[me.id], nowMs, tz).map((e) => pubId(e.companyId))), done: new Set(doneIds.map(([id]) => pubId(id))), doneToday: new Set(doneIds.filter(([, at]) => localDay(Date.parse(at), tz) === localDay(nowMs, tz)).map(([id]) => pubId(id))) };
 }
 
 /**
@@ -13620,8 +13634,9 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
   // The bell's inbox (lines that name what the member opened) and the watch pass's keys and queues are theirs alone too; the alert log (counts) and the alerts' switches stay.
   // A member's outbox (lib/send: who they wrote to, the sealed permission to send) is theirs alone as well.
   // A member's My signals and Act now marks (lib/signals) are theirs alone too.
+  // The time zone a member's browser sent is read for their own day and never leaves.
   // Remove my name requests (the name and email someone typed, the confirmation links) are worked in Pilot metrics and never leave.
-  const { signins: _signins, signinWaits: _signinWaits, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, personDrafts: _personDrafts, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, caseShare: _caseShare, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, forgets: _forgets, pods: _pods, ...rest } = s as State & { paths?: unknown; granola?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const { signins: _signins, signinWaits: _signinWaits, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, personDrafts: _personDrafts, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, caseShare: _caseShare, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, forgets: _forgets, pods: _pods, zones: _zones, ...rest } = s as State & { paths?: unknown; granola?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
   // Peers: who passed what to whom, teams and circles stay; what members wrote in them (a pass's note, a team's draft, a circle post) does not.
   const peers = s.peers && {
     ...s.peers,
@@ -13790,6 +13805,7 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   if (s.lockedViews) s.lockedViews = s.lockedViews.filter((x) => x.memberId !== id);
   del(s.firstOpen);
   del(s.visitDays);
+  del(s.zones);
   if (s.seatInvites) s.seatInvites = s.seatInvites.filter((x) => x.by !== id);
   purgeGrow(s.grow, id);
   if (s.inviteJoins) s.inviteJoins = s.inviteJoins.filter((x) => x.by !== id && x.invitee !== id);
@@ -15085,6 +15101,28 @@ export async function touch(token: string | null | undefined, ip?: string): Prom
     if (newIp) ipWriting.delete(key);
   }
   scheduleJoins(await loadState(), me.id);
+}
+
+/** The member's time zone as their browser last sent it, or UTC when none is known. */
+export const zoneOf = (s: State, memberId: string): string => s.zones?.[memberId] ?? "UTC";
+/** Zones being written right now, by member, so a page's requests together queue one write. */
+const zoneWriting = new Map<string, string>();
+/** Keep the time zone the member's browser sent (State.zones), written only when it is a real one and it changed. */
+export async function keepZone(token: string | null | undefined, raw: unknown): Promise<void> {
+  const tz = realZone(raw);
+  if (!token || !tz) return;
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  if (!me || (zoneWriting.get(me.id) ?? s.zones?.[me.id]) === tz) return;
+  zoneWriting.set(me.id, tz);
+  try {
+    await mutate((d, sd) => {
+      // Signed out or closed since: nothing is kept.
+      if (memberByToken(sd, token, d)?.id === me.id && d.zones?.[me.id] !== tz) (d.zones ??= {})[me.id] = tz;
+    });
+  } finally {
+    if (zoneWriting.get(me.id) === tz) zoneWriting.delete(me.id);
+  }
 }
 
 /* ---------- plans and payments (lib/plan.ts, lib/billing) ---------- */

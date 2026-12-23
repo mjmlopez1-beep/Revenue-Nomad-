@@ -530,6 +530,39 @@ async function inBrowser() {
       await ctx.close();
     }
 
+    // Left open overnight: the page reads the new day by itself at the member's own midnight, and asks nothing before it.
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: "America/New_York" });
+      await ctx.addCookies([{ name: "rn_table", value: TOK.CALM, url: BASE }]);
+      await ctx.addInitScript("window.__name = (f) => f;");
+      const p = await ctx.newPage();
+      await p.clock.install({ time: new Date("2026-12-23T04:50:00Z") });
+      let reads = 0;
+      let zone = "";
+      // The page's clock is made up, so the answer is dated by it.
+      await p.route(/[?&]home=1/, async (r: any) => {
+        reads++;
+        zone = new URL(r.request().url()).searchParams.get("tz") ?? "";
+        const got = await r.fetch();
+        const now = await p.evaluate(() => Date.now());
+        await r.fulfill({ response: got, json: { ...(await got.json()), day: new Intl.DateTimeFormat("sv-SE", { timeZone: "America/New_York" }).format(new Date(now)) } });
+      });
+      await p.goto(`${BASE}/`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await ready(p);
+      await p.waitForLoadState("networkidle").catch(() => {});
+      await p.clock.runFor(8 * 60_000);
+      await p.waitForTimeout(500);
+      const before = reads;
+      // To half a minute past midnight, then time for the answer: the page's minutes pass in a blink here.
+      await p.clock.runFor(Date.parse("2026-12-23T05:00:30Z") - (await p.evaluate(() => Date.now())));
+      await p.waitForTimeout(3000);
+      const after = reads;
+      await p.clock.runFor(30 * 60_000);
+      await p.waitForTimeout(500);
+      check("left open past midnight, Home reads the new day once by itself, and nothing before or after", before >= 1 && after === before + 1 && reads === after && zone === "America/New_York", { before, after, reads, zone });
+      await ctx.close();
+    }
+
     // Add, targets, sent: on a phone and a desktop, each on its own member so both start fresh.
     const loop = async (k: Who, w: number, tag: string) => {
       const { ctx, p } = await open(k, w);
