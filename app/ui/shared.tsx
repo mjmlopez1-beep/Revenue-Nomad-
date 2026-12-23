@@ -27,6 +27,8 @@ export type ActResult = {
   moves?: MovesWire;
   /** An unlock that spent credits: what undoUnlock takes back (ActionResult.undo). */
   undo?: string;
+  /** seatAsk's code (ActionResult.seatCode). */
+  seatCode?: import("@/lib/tableTypes").ActionResult["seatCode"];
 };
 /**
  * Run an action. `quiet`: no toast for the success message (the caller says it). `silentError`:

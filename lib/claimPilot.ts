@@ -366,10 +366,10 @@ export function claimPlan(seed: Seed, s: State, nowMs: number): { list: ClaimCan
   return { list: rows.map(({ rank: _r, ...x }) => x), skipped }; // eslint-disable-line @typescript-eslint/no-unused-vars
 }
 
-/** Where a person's email links: their claim link with the pilot's key, and the stop link. */
-export function linksOf(c: Pick<ClaimCandidate, "token" | "key">, base: string) {
+/** Where a person's email links: their claim link with the pilot's key and the mark that Merlin emailed it to them (lib/table.ts claimMailKey), and the stop link. */
+export function linksOf(c: Pick<ClaimCandidate, "token" | "key" | "seatId" | "email">, base: string) {
   const b = base.replace(/\/+$/, "");
-  return { link: `${b}/claim/${c.token}?cm=${encodeURIComponent(c.key)}`, stopUrl: `${b}/api/claim-mail/stop?i=${encodeURIComponent(c.key)}` };
+  return { link: `${b}/claim/${c.token}?cm=${encodeURIComponent(c.key)}&pk=${T.claimMailKey(c.seatId, c.email)}`, stopUrl: `${b}/api/claim-mail/stop?i=${encodeURIComponent(c.key)}` };
 }
 /** The email for one person, exactly as it is previewed and sent. */
 export function mailOf(c: ClaimCandidate, base: string) {

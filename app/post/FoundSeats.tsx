@@ -1,85 +1,92 @@
 "use client";
 
 /**
- * "Are these yours?" (Me.foundSeats, lib/table.ts foundOf): seats Revenue Nomad found under the
- * member's own name, from public profiles, that nobody has claimed. Until the member answers, other
- * members see ONE card for them (their account, named the way they chose), never a second research
- * profile under the same name.
+ * "Are these yours?" (lib/table.ts foundSeatsOf, owner Dec 23, 2026): seats on file under the member's own name. Nothing is
+ * theirs until they tap Claim, and nobody else sees them as theirs before that.
  *
- * Each seat is ticked to start. "Yes, these are mine" claims the ticked ones (the foundSeats
- * action: the claim rules and the daily claim limit of claimSeat); the unticked ones, and every one
- * on "None of these are me", are "This isn't me", so that record shows again as someone else.
- * A locked company is described by its free facts, never named. Shown on Your seats and on the
- * set-up's seats step.
+ *  - Me.foundSeats: they are proven to be that person. Every seat is listed and checked. "Claim 3 seats" takes the checked
+ *    ones; the rest, or all of them on "None are mine", stay on file as they were and are never offered again.
+ *  - Me.seatAsk: only the name matches. No seat, company or count is shown: a code to the email on file, or an admin. Each
+ *    answer reads the same whether or not an email is on file.
+ *
+ * On Your seats and in set-up (`onAdd` absent there: the form under it is where they add their own).
  */
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { FoundSeat, Me } from "@/lib/tableTypes";
-import type { Act } from "../ui/shared";
+import { CompanyLogo, fmtMonth, type Act } from "../ui/shared";
 import "./foundSeats.css";
 import { withCommas } from "@/lib/withCommas";
 
-const when = (f: FoundSeat) => {
-  const y = (d: string | null) => (d ? d.slice(0, 4) : "");
-  const from = y(f.start);
-  const to = f.now ? "now" : y(f.end);
-  return from && to ? (from === to ? from : `${from} to ${to}`) : from || to || "";
+const dates = (f: FoundSeat) => {
+  const from = f.start ? fmtMonth(f.start) : "";
+  if (f.now) return from ? `Since ${from}` : "Now";
+  const to = f.end ? fmtMonth(f.end) : "";
+  return from && to ? (from === to ? from : `${from} to ${to}`) : from ? `From ${from}` : to ? `Until ${to}` : "";
 };
+const seats = (n: number) => `${withCommas(n)} ${n === 1 ? "seat" : "seats"}`;
 
-/** The seat in a line: its role (or function), and its company or what is known about it. */
-export const foundLine = (f: FoundSeat) =>
-  [f.role || (f.fn ? `Fractional ${f.fn}` : "A fractional seat"), f.company ?? (f.facts ? `A locked company: ${f.facts}` : "A locked company"), when(f)].filter(Boolean).join(" · ");
+type P = { me: Pick<Me, "foundSeats" | "seatAsk">; act: Act; className?: string; onAdd?: () => void };
 
-export function FoundSeats({ me, act, className }: { me: Pick<Me, "foundSeats" | "name">; act: Act; className?: string }) {
-  const list = me.foundSeats ?? [];
+export function FoundSeats(p: P) {
+  const [said, setSaid] = useState<string | null>(null);
+  const cls = p.className ? ` ${p.className}` : "";
+  if (p.me.foundSeats?.length) return <Claim {...p} list={p.me.foundSeats} cls={cls} onSaid={setSaid} />;
+  if (p.me.seatAsk) return <Ask {...p} ask={p.me.seatAsk} cls={cls} onSaid={setSaid} />;
+  return said ? (
+    <p className={`fs-said${cls}`} role="status">
+      {said}
+    </p>
+  ) : null;
+}
+
+function Claim({ list, act, cls, onAdd, onSaid }: P & { list: FoundSeat[]; cls: string; onSaid: (m: string | null) => void }) {
+  const id = useId();
   const [off, setOff] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<"mine" | "notMine" | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [said, setSaid] = useState<string | null>(null);
-  if (!list.length)
-    return said ? (
-      <p className={`fs-said${className ? ` ${className}` : ""}`} role="status">
-        {said}
-      </p>
-    ) : null;
-  const ticked = list.filter((f) => !off.has(f.id)).length;
+  const on = list.filter((f) => !off.has(f.id)).length;
   const answer = async (k: "mine" | "notMine") => {
-    if (busy) return;
-    if (k === "mine" && !ticked) return setErr("Tick at least one seat that's yours, or pick None of these are me.");
+    if (busy || (k === "mine" && !on)) return;
     setErr(null);
     setBusy(k);
-    const r = await act(k === "mine" ? { type: "foundSeats", answer: "mine", skip: [...off] } : { type: "foundSeats", answer: "notMine" }, { quiet: true, silentError: true });
+    const r = await act(k === "mine" ? { type: "foundSeats", answer: "mine", skip: list.filter((f) => off.has(f.id)).map((f) => f.id) } : { type: "foundSeats", answer: "notMine" }, { quiet: true, silentError: true });
     setBusy(null);
     if (!r.ok) return setErr(r.message || "That didn't go through. Try again.");
-    setSaid(r.message);
-    setOff(new Set());
+    onSaid(r.message);
+    // Not theirs: on to the seats they did hold.
+    if (k === "notMine") onAdd?.();
   };
   return (
-    <section className={`fs-box${className ? ` ${className}` : ""}`} aria-labelledby="fs-h">
-      <h2 className="fs-h" id="fs-h">
-        Are these yours?
+    <section className={`fs-box${cls}`} aria-labelledby={`${id}-h`} data-found-seats="list">
+      <span className="m-eyebrow forest fs-label">Seats on file</span>
+      <h2 className="fs-h" id={`${id}-h`}>
+        {list.length === 1 ? "Is this yours?" : "Are these yours?"}
       </h2>
-      <p className="fs-p">
-        Merlin found {list.length === 1 ? "a seat" : `${withCommas(list.length)} seats`} under the name {me.name}. Until you answer, members see one card for you, with your name the way you chose. Untick any that aren&apos;t yours.
-      </p>
       <ul className="fs-list">
         {list.map((f) => {
-          const on = !off.has(f.id);
+          const what = [f.role || (f.fn ? `Fractional ${f.fn}` : "Fractional seat"), dates(f)].filter(Boolean);
           return (
-            <li key={f.id} className="fs-row">
-              <label className="fs-pick">
+            <li key={f.id}>
+              <label className="fs-row">
                 <input
                   type="checkbox"
-                  checked={on}
+                  checked={!off.has(f.id)}
+                  disabled={!!busy}
                   onChange={() =>
                     setOff((o) => {
                       const n = new Set(o);
-                      if (n.has(f.id)) n.delete(f.id);
-                      else n.add(f.id);
+                      if (!n.delete(f.id)) n.add(f.id);
                       return n;
                     })
                   }
                 />
-                <span>{foundLine(f)}</span>
+                <CompanyLogo name={f.company ?? "Company"} domain={null} seed={f.companyId} />
+                <span className="fs-t">
+                  <strong>{f.company ?? "Company name not on file"}</strong>
+                  {what.map((w) => (
+                    <span key={w}>{w}</span>
+                  ))}
+                </span>
               </label>
             </li>
           );
@@ -90,13 +97,137 @@ export function FoundSeats({ me, act, className }: { me: Pick<Me, "foundSeats" |
           {err}
         </p>
       ) : null}
+      {on ? null : (
+        <p className="fs-why" id={`${id}-why`} role="status">
+          Check a seat to claim it.
+        </p>
+      )}
       <div className="fs-acts">
-        <button type="button" className="btn btn-pine btn-sm" disabled={!!busy || !ticked} onClick={() => void answer("mine")}>
-          {busy === "mine" ? "Saving" : ticked === list.length ? (list.length === 1 ? "Yes, this is mine" : "Yes, these are mine") : `Yes, the ${ticked === 1 ? "ticked one is" : `${ticked} ticked are`} mine`}
+        <button type="button" className="btn btn-pine" disabled={!!busy || !on} aria-busy={busy === "mine"} aria-describedby={on ? undefined : `${id}-why`} onClick={() => void answer("mine")}>
+          {busy === "mine" ? "Claiming" : on ? `Claim ${seats(on)}` : "Claim seats"}
         </button>
-        <button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => void answer("notMine")}>
-          {busy === "notMine" ? "Saving" : list.length === 1 ? "This isn't me" : "None of these are me"}
+        <button type="button" className="btn" disabled={!!busy} aria-busy={busy === "notMine"} onClick={() => void answer("notMine")}>
+          {list.length === 1 ? "Not mine" : "None are mine"}
         </button>
+        {onAdd ? (
+          <button type="button" className="fs-link" disabled={!!busy} onClick={onAdd}>
+            Add another seat
+          </button>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+function Ask({ ask, act, cls, onAdd, onSaid }: P & { ask: NonNullable<Me["seatAsk"]>; cls: string; onSaid: (m: string | null) => void }) {
+  const id = useId();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [code, setCode] = useState("");
+  const [again, setAgain] = useState(false);
+  const run = async (k: "send" | "admin" | "no" | "code") => {
+    if (busy) return;
+    if (k === "code" && code.length !== 6) return setErr("Type the 6 numbers from the email.");
+    setErr(null);
+    setAgain(false);
+    setBusy(k);
+    const r = await act(k === "code" ? { type: "seatAsk", op: "code", code } : { type: "seatAsk", op: k }, { quiet: true, silentError: true });
+    setBusy(null);
+    if (!r.ok || (r.seatCode && r.seatCode !== "ok")) {
+      setErr(r.message || "That didn't go through. Try again.");
+      return setCode("");
+    }
+    setCode("");
+    if (k === "send") setAgain(ask.step === "code");
+    if (k === "no") {
+      onSaid(r.message);
+      onAdd?.();
+    }
+  };
+  const b = (k: "send" | "admin" | "no" | "code", label: string, kind = "btn") => (
+    <button type={k === "code" ? "submit" : "button"} className={kind} disabled={!!busy} aria-busy={busy === k} onClick={k === "code" ? undefined : () => void run(k)}>
+      {label}
+    </button>
+  );
+  const error = err ? (
+    <p className="fs-err" role="alert" id={`${id}-e`}>
+      {err}
+    </p>
+  ) : null;
+  const add = onAdd ? (
+    <button type="button" className="fs-link" disabled={!!busy} onClick={onAdd}>
+      Add a seat
+    </button>
+  ) : null;
+  if (ask.step === "wait")
+    return (
+      <section className={`fs-box${cls}`} aria-labelledby={`${id}-h`} data-found-seats="wait">
+        <span className="m-eyebrow gold fs-label">Being checked</span>
+        <h2 className="fs-h" id={`${id}-h`}>
+          An admin is checking your seats
+        </h2>
+        <p className="fs-p">Add your other seats meanwhile.</p>
+        {onAdd ? (
+          <div className="fs-acts">
+            <button type="button" className="btn btn-pine" onClick={onAdd}>
+              Add a seat
+            </button>
+          </div>
+        ) : null}
+      </section>
+    );
+  if (ask.step === "code")
+    return (
+      <form
+        className={`fs-box${cls}`}
+        aria-labelledby={`${id}-h`}
+        data-found-seats="code"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          void run("code");
+        }}
+      >
+        <span className="m-eyebrow forest fs-label">Seats on file</span>
+        <h2 className="fs-h" id={`${id}-h`}>
+          Type your 6-digit code
+        </h2>
+        <p className="fs-p" role="status">
+          {again ? "A new code replaces the last one." : "If Merlin has your email, the code is in your inbox."}
+        </p>
+        <input
+          className="input fs-code"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          maxLength={6}
+          placeholder="123456"
+          aria-label="6-digit code"
+          aria-invalid={!!err}
+          aria-describedby={err ? `${id}-e` : undefined}
+          value={code}
+          onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+        />
+        {error}
+        <div className="fs-acts">
+          {b("code", busy === "code" ? "Checking" : "Check code", "btn btn-pine")}
+          {b("send", "Send again")}
+          {b("admin", "Ask an admin", "fs-link")}
+        </div>
+      </form>
+    );
+  return (
+    <section className={`fs-box${cls}`} aria-labelledby={`${id}-h`} data-found-seats="name">
+      <span className="m-eyebrow forest fs-label">Seats on file</span>
+      <h2 className="fs-h" id={`${id}-h`}>
+        Merlin may already have seats for you
+      </h2>
+      <p className="fs-p">{ask.noMail ? "An admin can check that they are yours." : "Get a code at the email on file to see them."}</p>
+      {error}
+      <div className="fs-acts">
+        {ask.noMail ? b("admin", "Ask an admin", "btn btn-pine") : b("send", busy === "send" ? "Sending" : "Send a code", "btn btn-pine")}
+        {ask.noMail ? null : b("admin", "Ask an admin")}
+        {b("no", "Not me", "fs-link")}
+        {add}
       </div>
     </section>
   );

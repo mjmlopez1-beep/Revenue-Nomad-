@@ -27,6 +27,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { STARTER_BY, starterPersonId } from "../lib/starter/types";
 
 const dir = mkdtempSync(path.join(tmpdir(), "rn-onb-audit-"));
 const DAY = 24 * 60 * 60 * 1000;
@@ -68,7 +69,11 @@ const engagements = [
   ),
 ];
 writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify({ builtAt: ago(30 * DAY), members: [], companies, engagements, contacts: [] }));
-writeFileSync(path.join(dir, "intel.json"), JSON.stringify({ ledger: [], values: {}, unlocks: {}, seen: {}, profiles: {}, members: [] }));
+writeFileSync(path.join(dir, "intel.json"), JSON.stringify({
+  ledger: [],
+  // The address on file for Pat, who signs in with it: that is what lets Merlin list the seats under Pat's name (scripts/test-seat-claim.mts).
+  values: Object.fromEntries(["e_pat_lark", "e_pat_brin"].map((e) => [`${starterPersonId(e)}.email`, { value: "pat.auditqa@example.com", by: STARTER_BY, at: ago(20 * DAY), status: "live" }])),
+  unlocks: {}, seen: {}, profiles: {}, members: [] }));
 
 Object.assign(process.env, {
   RN_DATA_DIR: dir,
@@ -153,6 +158,8 @@ async function main() {
   /* ---------- 2. the proposal from the seats on file ---------- */
   console.log("\nThe proposal from the seats on file");
   const pat = await t.joinMember("Pat Auditqa", "pat.auditqa@example.com", undefined, "10.1.1.1");
+  const signin = await import("../lib/signin");
+  await signin.redeemLink((await signin.createSignIn(pat.id, "join")).token);
   const PAT = pat.token;
   const snap = async () => {
     // The state as it is kept (the export leaves the private parts out), copied so a later change doesn't move it.
@@ -178,12 +185,12 @@ async function main() {
   const counts = SM.idealCounts(infos, pv.me!, { fn: "Sales", icp: A.icpOfChips(pr.chips), before: pr.before.picks, suggested: FV.beforeOrder(infos, "Sales").suggested });
   check("the count on the review is the table's own count for that ideal client", prev.match === counts.match && prev.total === counts.total && prev.match > 0 && prev.match <= prev.total, prev);
   check("the first saved view is named and counted from the same table", prev.view?.name === "Likely to need Sales next" && prev.view.n > 0, prev.view);
-  check("a locked client is described, never named, until it is theirs", pr.clients.every((c) => !/Larkmere|Brindle/.test(JSON.stringify(c))) || pv.companies.some((c) => !c.hidden && /Larkmere/.test(c.name)), pr.clients);
+  check("proven to be that person, each seat is named so they can say if it is theirs", ["Larkmere Analytics", "Brindle Ledger"].every((n) => pr.clients.some((c) => c.company === n && !c.locked)), pr.clients);
   check("a link that names someone else leaves the found seats unticked, with a line saying why", A.auditProposal(infos, pv.me!, { link: "https://profiles.example/in/quin-otherqa" }).clients.every((c) => !c.pre && /names someone else/.test(c.note)));
   check("a link that names them keeps them ticked", A.auditProposal(infos, pv.me!, { link: "https://profiles.example/in/pat-auditqa-7" }).clients.every((c) => c.pre));
 
-  // A locked client is named only by the check Find your seats uses: the member types its exact name or website.
-  check("a seat found by name alone is at a locked company: described, flagged, and the rule is said", pr.clients.every((c) => c.locked === true && !/Larkmere|Brindle/.test(c.company)) && /type its name or website/.test(A.NAME_RULE) && /Find your seats/.test(A.NAME_RULE), pr.clients.map((c) => c.company));
+  // The seats are named because the address they signed in with is the one on file; the companies themselves stay locked.
+  check("naming the seat opens nothing else about the company", pv.companies.filter((c) => /Larkmere|Brindle/.test(c.name)).length === 0, pv.companies.filter((c) => !c.hidden).map((c) => c.name));
   {
     const since = new Date().toISOString();
     const out = await t.perform(PAT, { type: "find", text: "Larkmere Analytics" } as Act, BASE);
@@ -192,10 +199,8 @@ async function main() {
     check("a part of the name opens nothing", (partial as { found?: string }).found === "none", partial);
     const shownPr = A.auditProposal(infos, pv.me!, { country: "United States", named: lark });
     const larkPick = shownPr.clients.find((c) => c.company === "Larkmere Analytics");
-    check("typing its exact name names that client, and only that one", !!larkPick && !larkPick.locked && shownPr.clients.filter((c) => c.locked).length === 1, shownPr.clients.map((c) => [c.company, c.locked]));
+    check("typing its exact name keeps that client, once", !!larkPick && !larkPick.locked && shownPr.clients.filter((c) => c.company === "Larkmere Analytics").length === 1, shownPr.clients.map((c) => [c.company, c.locked]));
     check("its values then read From <company name>", shownPr.chips.find((c) => c.k === "motion" && c.v === "Enterprise sales")?.why === "From Larkmere Analytics", shownPr.chips.filter((c) => c.k === "motion"));
-    const other = A.auditProposal(infos, pv.me!, { named: [{ ...lark[0], id: "c_someone_else" }] });
-    check("another company's name never names it", other.clients.every((c) => c.locked));
   }
   check("on this screen the first view reads Showing signs they may need Sales; its saved name is unchanged", A.signsWords("Sales") === "Showing signs they may need Sales" && prev.view?.name === "Likely to need Sales next");
 
@@ -213,7 +218,7 @@ async function main() {
   const otter = withFile.clients.find((c) => c.company === "Otterby Payments");
   const wex = withFile.clients.find((c) => c.company === "Wexcombe Labs");
   const zen = withFile.clients.find((c) => c.company === "Zennor Holdings");
-  check("a seat Merlin found there under another, unverified name is a claim that waits for a check", otter?.kind === "claim" && otter.mayWait === true && otter.pre && /waits for a check/.test(otter.note), otter);
+  check("a seat Merlin found there under another, unverified name is a claim that waits for a check", otter?.kind === "claim" && otter.mayWait === true && otter.pre && /An admin checks this seat first/.test(otter.note), otter);
   check("a seat Merlin found there with nobody on it becomes theirs", wex?.kind === "claim" && wex.mayWait === false && wex.pre, wex);
   check("a company Merlin does not have is added with their seat, and a full-time job starts unticked", zen?.kind === "add" && zen.companyId === null && zen.pre === false && /New to Merlin/.test(zen.note), zen);
   check("a client already proposed from the seats on file is not proposed twice", withFile.clients.length === 5);

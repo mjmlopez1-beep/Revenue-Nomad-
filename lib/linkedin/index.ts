@@ -384,7 +384,7 @@ export async function exportView(token: string | null, nowMs = Date.now()): Prom
       if (at.some(own)) return null;
       const active = !o.e || o.e >= thisMonth;
       const fields: Record<string, string> = { operator: m.name, ...(o.fn ? { function: o.fn } : {}), role: o.t, ...(o.s ? { start: o.s } : {}), ...(active ? { status: "Active" } : o.e ? { end: o.e } : {}) };
-      const hit = id ? T.claimableSeats(at, s, m, fields)[0] : undefined;
+      const hit = id ? T.claimableFor(seed, s, g, at, m, fields)[0] : undefined;
       return { key: o.k, company: o.c, companyId: id ? T.pubId(id) : null, title: o.t, from: o.s ?? null, to: active ? null : (o.e ?? null), active, kind: o.kind, fn: o.fn, claim: hit ? T.pubId(hit.id) : null, waits: !!id && waiting.has(id) };
     })
     .filter((v): v is NonNullable<typeof v> => !!v);

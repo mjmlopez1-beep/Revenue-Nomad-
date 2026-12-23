@@ -1,19 +1,36 @@
-/* "Are these yours?" (FoundSeats.tsx): seats found under the member's own name. */
+/* "Are these yours?" (FoundSeats.tsx): seats on file under the member's own name. Phone first: every tap is 44 px or more. */
 .fs-box {
+  display: block;
+  max-width: 720px;
   margin: 16px 0 24px;
-  padding: 16px;
+  padding: 20px;
   border: 1px solid var(--line);
   border-radius: var(--r-card);
   background: var(--surface);
 }
+html .fs-box .fs-label {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: #d9ebe2;
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 600;
+  color: #14463a;
+}
+html .fs-box .fs-label.gold {
+  background: #fbe7b8;
+  color: #5c4200;
+}
 .fs-h {
-  font-size: var(--m-fs-16);
-  line-height: 24px;
+  margin-top: 8px;
+  font-size: var(--m-fs-20, 20px);
+  line-height: 28px;
   font-weight: 700;
   letter-spacing: -0.01em;
+  text-wrap: balance;
 }
 .fs-p {
-  max-width: 640px;
   margin-top: 4px;
   font-size: var(--m-fs-14);
   line-height: 20px;
@@ -21,40 +38,93 @@
 }
 .fs-list {
   display: grid;
-  margin: 12px 0 0;
+  gap: 8px;
+  max-width: 640px;
+  margin: 16px 0 0;
   padding: 0;
   list-style: none;
 }
-.fs-row + .fs-row {
-  border-top: 1px solid var(--line);
-}
-.fs-pick {
+.fs-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  font-size: var(--m-fs-14);
-  line-height: 20px;
+  gap: 12px;
+  min-height: 64px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
   cursor: pointer;
 }
-.fs-pick input {
+.fs-row:has(input:checked) {
+  border-color: var(--pine);
+}
+.fs-row:has(input:focus-visible) {
+  outline: 2px solid var(--pine);
+  outline-offset: 2px;
+}
+.fs-row:not(:has(input:checked)) .fs-t {
+  color: var(--body-ink);
+}
+.fs-row input {
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
+  margin: 0;
   accent-color: var(--pine);
+}
+.fs-t {
+  display: grid;
+  min-width: 0;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.fs-t strong {
+  font-size: var(--m-fs-16);
+  line-height: 24px;
+}
+.fs-t span {
+  color: var(--body-ink);
 }
 .fs-acts {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
-  margin-top: 12px;
+  margin-top: 16px;
 }
 .fs-acts .btn {
   min-height: 44px;
 }
-.fs-err {
-  margin-top: 8px;
+.fs-link {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  font: inherit;
   font-size: var(--m-fs-14);
+  font-weight: 600;
+  color: var(--pine);
+  cursor: pointer;
+}
+.fs-link:hover {
+  text-decoration: underline;
+}
+.fs-code {
+  width: 200px;
+  max-width: 100%;
+  min-height: 48px;
+  margin-top: 16px;
+  font-size: 20px;
+  letter-spacing: 0.2em;
+}
+.fs-why,
+.fs-err {
+  margin-top: 12px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.fs-err {
   color: var(--ember-ink);
 }
 .fs-said {
@@ -66,4 +136,14 @@
 /* On the Seats page's Your seats tab (the workbench), inset from its edges. */
 .fs-box.sp-found {
   margin: 16px 24px;
+}
+@media (max-width: 560px) {
+  .fs-box,
+  .fs-box.sp-found {
+    margin-inline: 0;
+    padding: 16px;
+  }
+  .fs-acts {
+    display: grid;
+  }
 }

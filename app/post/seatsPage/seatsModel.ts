@@ -10,8 +10,6 @@
  *   sortEnded        the ended list, the most recent end first
  *   verificationOf   a seat of the member's own: Verified, Waiting for a member, or With an admin
  *   earnedAt         what the member's credit history says they earned at a company, paid and waiting
- *   onFileUnderName  seats on file with the member's own name on them that aren't theirs yet:
- *                    Merlin's guesses that need no calendar (a name from public profiles)
  *   whenWords        "Feb to Dec 2024", "Since Jun 2026"
  */
 import type { CoInfo, Filters, Row } from "../model";
@@ -97,28 +95,6 @@ export function earnedAt(ledger: readonly LedgerRow[], company: string): { paid:
     else paid += l.delta;
   }
   return { paid, waiting };
-}
-
-const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
-
-/**
- * Seats on file whose holder's name, from public profiles and not verified, is the member's own name
- * as written, at a company they can see, that aren't theirs yet and have no claim waiting. Confirming
- * one is the same claim as Verify's "This is me". Nothing here is a guess from anywhere else.
- */
-export function onFileUnderName(infos: readonly CoInfo[], me: Pick<Me, "name">): { i: CoInfo; e: EngagementRec }[] {
-  const name = norm(me.name ?? "");
-  if (name.split(" ").length < 2) return [];
-  const out: { i: CoInfo; e: EngagementRec }[] = [];
-  for (const i of infos) {
-    if (i.c.hidden) continue;
-    for (const e of i.engs) {
-      const op = e.cells.operator;
-      if (e.yours || e.claimWaiting || op?.s !== "value" || !op.unverified) continue;
-      if (norm(op.v) === name) out.push({ i, e });
-    }
-  }
-  return out;
 }
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

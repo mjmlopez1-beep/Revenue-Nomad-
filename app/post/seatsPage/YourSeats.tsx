@@ -8,8 +8,6 @@
  * what is on file beside it, Change and Report, and "This is not my seat".
  *
  * Merlin's guesses are only what Merlin really has (BUILD_PLAN part 6):
- *  - a seat on file whose holder's name, from public profiles, is the member's own name as written
- *    (seatsModel.ts onFileUnderName). Confirm is Verify's "This is me" (claimSeat);
  *  - with Google connected (RN_GOOGLE), a company the member met with for months (lib/google
  *    seatGuessesOf). Confirm is the existing Add with the member as the seat holder, as on today's
  *    page (network/SeatGuesses.tsx), and "Not a seat" is remembered for good.
@@ -33,7 +31,7 @@ import { guessLine } from "../network/SeatGuesses";
 import { ExportSeats } from "../network/ExportPanel";
 import { load as loadNetwork, monthYear, netAct, useNetwork } from "../network/useNetwork";
 import { stripGone, useApp } from "../shell/pages";
-import { earnedAt, onFileUnderName, verificationOf, whenWords } from "./seatsModel";
+import { earnedAt, verificationOf, whenWords } from "./seatsModel";
 import { stepDoneWord, stepWords } from "../journey";
 import { SeatCaseCell, seatCasesFill, evidenceSoon, seatEvidenceOn, useSeatCases } from "../evidence/SeatEvidence";
 import { FoundSeats } from "../FoundSeats";
@@ -43,20 +41,9 @@ import { SeatEditor } from "./SeatEditor";
 import { ServedWith } from "./ServedWith";
 import { takeSeatEdit } from "./seatEdit";
 
-/** A guess as a row: from the member's calendar, or a seat on file under their name. */
-type Guess =
-  | { kind: "cal"; id: string; g: SeatGuessView; info: CoInfo | undefined }
-  | { kind: "name"; id: string; i: CoInfo; e: import("@/lib/tableTypes").EngagementRec };
+/** A guess as a row, from the member's calendar. Seats on file under their name are never guessed at here: FoundSeats asks. */
+type Guess = { id: string; g: SeatGuessView; info: CoInfo | undefined };
 
-const goneKey = (memberId: string) => `sp_notme_${memberId}`;
-const readGone = (memberId: string): string[] => {
-  try {
-    const x = JSON.parse(store.get(goneKey(memberId)) ?? "[]");
-    return Array.isArray(x) ? x.filter((v) => typeof v === "string") : [];
-  } catch {
-    return [];
-  }
-};
 
 const coFacts = (i: CoInfo) => [shown(i.c.cells.industry), shown(i.c.cells.revenue) ?? shown(i.c.cells.employees)].filter(Boolean).join(" · ");
 
@@ -107,7 +94,6 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
   const [finding, setFinding] = useState<boolean>(c.shell.seatSearch);
   const [busy, setBusy] = useState<string | null>(null);
   const [titles, setTitles] = useState<Record<string, string>>({});
-  const [hidden, setHidden] = useState<string[]>(() => readGone(me.id));
   const [calDone, setCalDone] = useState<string[]>([]);
   const [co, setCo] = useState("");
   const [role, setRole] = useState("");
@@ -126,12 +112,9 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
   const guesses: Guess[] = useMemo(() => {
     const byId = new Map(c.infos.map((i) => [i.c.id, i]));
     const out: Guess[] = [];
-    // Seats of a record found under their name are asked together in "Are these yours?" (FoundSeats), not one by one here.
-    const found = new Set((me.foundSeats ?? []).map((f) => f.id));
-    for (const x of onFileUnderName(c.infos, me)) if (!hidden.includes(x.e.id) && !found.has(x.e.id)) out.push({ kind: "name", id: x.e.id, i: x.i, e: x.e });
-    for (const g of net?.seats ?? []) if (!calDone.includes(g.id)) out.push({ kind: "cal", id: `cal:${g.id}`, g, info: byId.get(g.id) });
+    for (const g of net?.seats ?? []) if (!calDone.includes(g.id)) out.push({ id: `cal:${g.id}`, g, info: byId.get(g.id) });
     return out;
-  }, [c.infos, me, hidden, net?.seats, calDone]);
+  }, [c.infos, net?.seats, calDone]);
   const waiting = useMemo(() => waitingSeats(c.infos), [c.infos]);
   const list = sl.list;
   const room = earnRoom(me);
@@ -160,19 +143,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
     setCur(open === id && !at ? "" : id);
   };
 
-  const hideGuess = (id: string, name: string) => {
-    const next = [...hidden, id];
-    setHidden(next);
-    store.set(goneKey(me.id), JSON.stringify(next));
-    setMsg(`Got it. Merlin won't suggest the seat at ${name} again.`);
-  };
-  const confirmName = async (x: Extract<Guess, { kind: "name" }>) => {
-    setBusy(x.id);
-    const r = await ui.act({ type: "claimSeat", engagementId: x.e.id }, { quiet: true });
-    setBusy(null);
-    if (r.ok) setMsg(r.message), setCur(x.e.id);
-  };
-  const confirmCal = async (x: Extract<Guess, { kind: "cal" }>) => {
+  const confirmCal = async (x: Guess) => {
     const g = x.g;
     const t = (titles[x.id] ?? g.role ?? "").trim() || null;
     if (!g.function && !t) return toast("Type your title there first.", true);
@@ -186,7 +157,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
     if (r.id) setCur(r.id);
     void loadNetwork(true);
   };
-  const notSeat = async (x: Extract<Guess, { kind: "cal" }>) => {
+  const notSeat = async (x: Guess) => {
     setBusy(x.id);
     const r = await netAct("not-a-seat", { company: x.g.id });
     setBusy(null);
@@ -254,15 +225,15 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
   const guessRow = (x: Guess, n: number) => {
     const on = open === x.id;
     const hero = first && n === 0 && !list.length;
-    const name = x.kind === "cal" ? x.g.name : x.i.c.name;
-    const i = x.kind === "cal" ? x.info : x.i;
+    const name = x.g.name;
+    const i = x.info;
     const facts = i ? coFacts(i) : "";
-    const fn = x.kind === "cal" ? namedFn(x.g.function) : shown(x.e.cells.function);
-    const looks = x.kind === "cal" ? (titles[x.id] ?? x.g.role ?? (fn ? `Fractional ${fn} seat` : "A fractional seat")) : (shown(x.e.cells.role) ?? (fn ? `${fn} seat` : "A fractional seat"));
-    const when = x.kind === "cal" ? `${monthYear(x.g.from)} to ${x.g.active ? "now" : monthYear(x.g.to)}` : whenWords(x.e) ?? "Dates on file";
-    const earns = x.kind === "cal" ? Object.keys(seatConfirmFields(x.g, me.name, titles[x.id] ?? x.g.role)).length : 0;
-    const earnT = x.kind === "cal" ? (x.g.waits ? `+${earns} when confirmed` : room ? `+${Math.min(earns, room)} now` : "No credit today") : "0 to claim";
-    const earnSub = x.kind === "cal" ? (x.g.waits ? "New to Merlin, so they wait" : "Then 1 for each answer") : "Then 1 for each fact you add";
+    const fn = namedFn(x.g.function);
+    const looks = titles[x.id] ?? x.g.role ?? (fn ? `Fractional ${fn} seat` : "A fractional seat");
+    const when = `${monthYear(x.g.from)} to ${x.g.active ? "now" : monthYear(x.g.to)}`;
+    const earns = Object.keys(seatConfirmFields(x.g, me.name, titles[x.id] ?? x.g.role)).length;
+    const earnT = x.g.waits ? `+${earns} when confirmed` : room ? `+${Math.min(earns, room)} now` : "No credit today";
+    const earnSub = x.g.waits ? "New to Merlin, so they wait" : "Then 1 for each answer";
     return (
       <tr key={x.id} id={`sp-row-${x.id}`} className={`sp-guess${on ? " on" : ""}`}>
         <td className="sp-td-exp">{chev(on, `${on ? "Hide" : "Show"} why Merlin thinks you held a seat at ${name}`, () => toggle(x.id))}</td>
@@ -280,21 +251,21 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
               disabled={!!busy}
               aria-busy={busy === x.id}
               aria-label={`Confirm the seat at ${name}${earns ? `, earns ${earns} credits` : ""}`}
-              onClick={() => void (x.kind === "cal" ? confirmCal(x) : confirmName(x))}
+              onClick={() => void confirmCal(x)}
             >
-              {busy === x.id ? "Saving" : x.kind === "cal" && earns ? `Confirm · +${x.g.waits ? earns : Math.min(earns, room) || earns}` : "Confirm"}
+              {busy === x.id ? "Saving" : earns ? `Confirm · +${x.g.waits ? earns : Math.min(earns, room) || earns}` : "Confirm"}
             </button>
-            <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => void (x.kind === "cal" ? notSeat(x) : hideGuess(x.id, name))}>
-              {x.kind === "cal" ? "Not a seat" : "Not me"}
+            <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => void notSeat(x)}>
+              Not a seat
             </button>
           </span>
-          <span className="sp-sub">{x.kind === "cal" && !x.g.sure ? "Less sure. It may have been a project" : "Nothing is added until you confirm"}</span>
+          <span className="sp-sub">{!x.g.sure ? "Less sure. It may have been a project" : "Nothing is added until you confirm"}</span>
         </td>
         <td>
           <Two t={earnT} sub={earnSub} />
         </td>
         <td>
-          <Two t={x.kind === "cal" ? (x.g.with.length ? plural(x.g.with.length, "person", "people") + " you met" : "None on file yet") : plural(x.e.people.length, "person", "people") + " on file"} tone="muted" />
+          <Two t={x.g.with.length ? plural(x.g.with.length, "person", "people") + " you met" : "None on file yet"} tone="muted" />
         </td>
         {evCol && <td>{guessCase}</td>}
         <td>
@@ -304,22 +275,13 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
     );
   };
   const guessDetail = (x: Guess) => {
-    const name = x.kind === "cal" ? x.g.name : x.i.c.name;
-    const fn = x.kind === "cal" ? namedFn(x.g.function) : shown(x.e.cells.function);
-    const why =
-      x.kind === "cal"
-        ? `Your calendar shows ${guessLine(x.g)}.${x.g.with.length ? ` You met mostly with ${x.g.with.map((p) => [p.name, p.title].filter(Boolean).join(", ")).join(" and ")}.` : ""}`
-        : `Merlin has this seat on file with a name from public profiles that is yours as written: ${me.name}. Nobody has confirmed it yet.`;
-    const does =
-      x.kind === "cal"
-        ? `It puts your name on a ${fn ? `${fn} ` : ""}seat at ${name}, from ${monthYear(x.g.from)}${x.g.active ? ", still active" : ` to ${monthYear(x.g.to)}`}.${x.g.claim ? " Merlin has a seat there with nobody named, so confirming claims that one and never makes a second." : ""} You can change the title, the dates or anything else after.`
-        : `It claims the seat. Your name matches the one on file, so it is verified at once, and it moves to Your seats. You can change anything on it after.`;
-    const earns =
-      x.kind === "cal"
-        ? x.g.waits
-          ? `${name} is new to Merlin, so the credits wait until another member confirms a fact on the seat, or an admin checks it.`
-          : `1 credit for each fact it adds, now. Up to about 12 once you answer the rest.`
-        : `Claiming earns nothing by itself, and you can claim 3 seats a day. Each fact you add to it after earns 1 credit.`;
+    const name = x.g.name;
+    const fn = namedFn(x.g.function);
+    const why = `Your calendar shows ${guessLine(x.g)}.${x.g.with.length ? ` You met mostly with ${x.g.with.map((p) => [p.name, p.title].filter(Boolean).join(", ")).join(" and ")}.` : ""}`;
+    const does = `It puts your name on a ${fn ? `${fn} ` : ""}seat at ${name}, from ${monthYear(x.g.from)}${x.g.active ? ", still active" : ` to ${monthYear(x.g.to)}`}.${x.g.claim ? " Merlin has a seat there with nobody named, so confirming claims that one and never makes a second." : ""} You can change the title, the dates or anything else after.`;
+    const earns = x.g.waits
+      ? `${name} is new to Merlin, so the credits wait until another member confirms a fact on the seat, or an admin checks it.`
+      : `1 credit for each fact it adds, now. Up to about 12 once you answer the rest.`;
     return (
       <tr key={`${x.id}:d`} className="sp-detail-tr">
         <td colSpan={evCol ? 8 : 7}>
@@ -336,19 +298,17 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
                 </div>
               ))}
             </div>
-            {x.kind === "cal" && (
-              <label className="sp-title">
+            <label className="sp-title">
                 <span>Your title there</span>
                 <input className="input" maxLength={80} value={titles[x.id] ?? x.g.role ?? ""} placeholder={fn ? `Fractional VP ${fn}` : "Fractional VP Sales"} onChange={(e) => setTitles((t) => ({ ...t, [x.id]: e.target.value }))} />
                 <span className="sp-sub">Change it here before you confirm, or on the seat after.</span>
               </label>
-            )}
             <p className="sp-fine">
               <IconLock size={13} />
               <span>
                 Only you see this guess. Once you confirm, members see that the company hired a fractional {fn ? `${fn} ` : ""}leader and when.{" "}
                 {me.nameHidden ? "Your name stays hidden." : "Fellow fractionals see your name on it free once they can see the company."}
-                {x.kind === "cal" ? " Who you met, and how often, is never shown." : ""}
+                {" Who you met, and how often, is never shown."}
               </span>
             </p>
           </div>
@@ -479,8 +439,8 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
           </button>
         </div>
       )}
-      {/* "Are these yours?": a record found under their own name, one card for them until they answer (lib/table.ts foundOf). */}
-      <FoundSeats me={me} act={ui.act} className="sp-found" />
+      {/* "Are these yours?": seats on file under their own name, theirs only once they claim them (lib/table.ts foundSeatsOf). */}
+      <FoundSeats me={me} act={ui.act} className="sp-found" onAdd={() => c.openAdd({ mine: true })} />
       <div className={`sp-note${first ? " sp-note-first" : ""}`}>
         <span>
           {first ? (
@@ -488,8 +448,10 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
               <strong className="sp-note-big">Add the seats you have held</strong>
               {step ? `${step}. ` : ""}
               {guesses.length
-                ? `Merlin found ${plural(guesses.length, "seat")} that may be yours: ${guesses.some((g) => g.kind === "name") ? "seats on file under your name" : ""}${guesses.some((g) => g.kind === "name") && guesses.some((g) => g.kind === "cal") ? ", and " : ""}${guesses.some((g) => g.kind === "cal") ? "companies your calendar shows you met with for months" : ""}. Confirm the ones that were, in one tap. Each earns credits and opens ways in.`
-                : "Merlin has no guesses for you yet."}
+                ? `Merlin found ${plural(guesses.length, "seat")} that may be yours: companies your calendar shows you met with for months. Confirm the ones that were, in one tap. Each earns credits and opens ways in.`
+                : me.foundSeats?.length || me.seatAsk
+                  ? null
+                  : "Merlin has no guesses for you yet."}
             </>
           ) : me.nameHidden ? (
             <>

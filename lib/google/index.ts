@@ -1085,7 +1085,7 @@ export function seatGuessesOf(seed: Seed, s: State, m: Member, list: (NetCompany
         claim: null,
       };
       // The seat Confirm would claim, by the Add's own rule: what the card says is what Confirm does.
-      const hit = T.claimableSeats(seatsAt(c.internal), s, m, seatConfirmFields(guess, m.name))[0];
+      const hit = T.claimableFor(seed, s, g, seatsAt(c.internal), m, seatConfirmFields(guess, m.name))[0];
       return hit ? { ...guess, claim: T.pubId(hit.id) } : guess;
     })
     .sort((a, b) => Number(b.sure) - Number(a.sure) || b.meetings - a.meetings || a.name.localeCompare(b.name));

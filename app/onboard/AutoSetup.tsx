@@ -60,6 +60,7 @@ import { coFitFacts } from "@/app/post/model";
 import { SlackStep } from "./SlackStep";
 import { AccountMenu } from "./setupParts";
 import { ClaimedSeats } from "./ClaimedSeats";
+import { FoundSeats } from "../post/FoundSeats";
 import { RN_FOUND_LINE, RnSheet, rnFound, useRnLink } from "@/app/post/rnlink/RnLink";
 import {
   NAME_RULE, QUICK_CLIENTS, signsWords, startDraft, startFromDraft, auditPreview, previewLine, icpParts, icpOfChips, auditProposal, chipKey, cleanRoles, clientOn, coKey, confirmPlan, linkName, looksLikeSite, shownTitle, whenWords, claimedFn,
@@ -958,6 +959,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
           </fieldset>
           <fieldset className="as-q">
             <legend>{claimed ? "2. Your other fractional clients" : "2. Your best fractional clients"}</legend>
+            {/* Seats on file under their name: claimed here, or added below. */}
+            <FoundSeats me={me} act={act} />
             {claimed ? <ClaimedSeats seats={claimed} /> : null}
             <p className="m-small as-q-help">{claimed ? <>Add up to {QUICK_CLIENTS} more, or leave these empty.</> : <>Add up to {QUICK_CLIENTS}. Start typing a name, or paste a website.</>}</p>
             <div className="as-cos">

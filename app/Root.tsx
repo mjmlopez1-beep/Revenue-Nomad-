@@ -883,7 +883,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
       // Follow flips at once; the answer brings the company as the server now has it.
       const flip = a.type === "follow" ? a : null;
       if (flip) setView((v) => (v ? { ...v, companies: v.companies.map((c) => (c.id === flip.companyId ? { ...c, following: flip.on } : c)) } : v));
-      const r = await post<{ message: string; id?: string; capped?: boolean; moves?: ActResult["moves"]; undo?: string } & ActPatch>({ action: a });
+      const r = await post<{ message: string; id?: string; capped?: boolean; moves?: ActResult["moves"]; undo?: string; seatCode?: ActResult["seatCode"] } & ActPatch>({ action: a });
       if (r.error) {
         // Already unlocked for this member, from another device or tab: no mistake. A calm word, and the table as it is now.
         if (alreadyOpen(r.error)) {
@@ -909,7 +909,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
         if (undone) setView((v) => (v ? { ...v, ledger: v.ledger.filter((l) => l.at !== undone) } : v));
         settle(r);
       }
-      return { ok: true, message: r.message, id: r.id, capped: r.capped, ...(r.moves ? { moves: r.moves } : {}), ...(r.undo ? { undo: r.undo } : {}) };
+      return { ok: true, message: r.message, id: r.id, capped: r.capped, ...(r.moves ? { moves: r.moves } : {}), ...(r.undo ? { undo: r.undo } : {}), ...(r.seatCode ? { seatCode: r.seatCode } : {}) };
     },
     [refresh, settle, sync, toast],
   );

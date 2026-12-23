@@ -49,7 +49,7 @@ const seat = (id: string, companyId: string, fields: Record<string, string>) => 
 const engagements = [
   ...Array.from({ length: N }, (_, k) => seat(`e_o${pad(k)}`, `c_o${pad(k)}`, { operator: `Hollis Holder${pad(k)}`, role: "Fractional VP Sales", function: "Sales", start: "2023-02", status: "Ended", end: "2024-05", rate: "$9k/mo", sourced: "Referral" })),
   seat("e_priv", "c_priv", { operator: "Ines Private", role: "Fractional COO", function: "Operations", start: "2022-02", status: "Ended", end: "2022-12" }),
-  // A research seat (public profiles) under Ines's own join name: one fractional, one profile (lib/table.ts foundOf), so her choice holds there too.
+  // A research seat (public profiles) under Ines's own join name: one fractional, one person (lib/table.ts shieldsOf), so her choice holds there too.
   { ...seat("e_privr", "c_privr", { source: "Seat scan", operator: "Ines Private", role: "Fractional COO", function: "Operations", start: "2020-01", status: "Ended", end: "2021-06" }), holderFrom: "public profile", holderKey: "p_0123456789abcdef" },
 ];
 const contacts = [
