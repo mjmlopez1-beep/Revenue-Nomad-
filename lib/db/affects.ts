@@ -29,7 +29,7 @@ export const NAMED_ROWS = 2000;
 
 /** Collections whose rows are kept under a member's id. */
 const BY_MEMBER = new Set([
-  "profiles", "follows", "pipeline", "moves", "ips", "notMine", "firstOpen", "visitDays", "seen", "planOpens", "finds",
+  "profiles", "follows", "pipeline", "moves", "ips", "notMine", "firstOpen", "visitDays", "zones", "seen", "planOpens", "finds",
   "found", "findMisses", "voice", "setupDrafts", "betaWaitlist", "testMarks", "memberSignatures", "myTemplates",
   "aiDrafts", "aiUsage", "evidenceAi", "auditAi", "blocks", "tokens", "messageAi", "inbox",
 ]);
