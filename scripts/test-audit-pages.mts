@@ -121,7 +121,7 @@ console.log("\n7. Fractionals");
   // Owner, Dec 23, 2026: one row of tabs for all of Community, each its own page.
   check("one row of tabs over Community: Messages, Fractionals, Referrals, Pods", (await import("../app/post/ui3/navGroups.ts")).VIEWS.community.map((v) => v.label).join("|") === "Messages|Fractionals|Referrals|Pods");
   check("no second row of tabs on the page", !/<Tabs\b|role="tab"/.test(page + fv + rv));
-  check("every feature kept: the list, muted, referrals, team-ups, circle, teams and referral partners", /<FractionalsView records=/.test(page) && /<MutedList list=\{peers\.muted\} \/>/.test(fv) && /<ReferralsView peers=\{peers\}/.test(page) && /<CircleSection /.test(rv) && /<Teams teams=/.test(rv) && /<Partners groups=/.test(rv) && /<MessagesTab \/>/.test(page));
+  check("every feature kept: the list, muted, referrals, team-ups, circle, teams and referral partners", /<FractionalsView records=/.test(page) && /<MutedList list=\{peers\.muted\} \/>/.test(fv) && /<ReferralsView peers=\{peers\}/.test(page) && /<CircleSection /.test(rv) && /<Teams teams=/.test(rv) && /<Partners groups=/.test(rv) && /k === "w:messages"\) return <Messages \/>/.test(read("app/post/ui3/work/WorkPage.tsx")));
   check("the credit rules sit behind one How credits work link", /<HowThis label="How credits work">/.test(cp) && /\{PASS_CREDIT\} credits/.test(cp) && /\{PASS_DAILY\} referrals a day/.test(cp) && /\{INVITE_EARN_RULE\}/.test(cp));
   check("no credit rule spread over the screen: no chip on Invite, no 5 credits line, the daily limit only when it is near", !/\{INVITE_EARN\}/.test(cp) && !/You earn 5 credits/.test(cp) && /peers\.passesLeft <= 3 &&/.test(rv));
   check("the copy: no dashes", !/[–—]/.test(cp));
