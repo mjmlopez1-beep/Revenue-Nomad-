@@ -348,11 +348,21 @@ const post = (kind: StoredDest["kind"], url: string, a: Alert, now: string) => p
 
 const live = (mine: MemberIntegrations | undefined) => [mine?.slack, mine?.webhook].filter((x): x is StoredDest => !!x && !x.broken);
 
+/** A Crystal Ball post that waited for its window says no name only the member's Google account knows (lib/people/fromState.ts). */
+async function unnamedItems(memberId: string, s: State, items: AlertItem[]): Promise<AlertItem[]> {
+  if (!items.some((x) => x.kind === "radar" && x.day.cards.some((c) => c.kind === "people-move"))) return items;
+  const { moveLineCleaner } = await import("../people/fromState");
+  const clean = moveLineCleaner(await loadSeed(), s, memberId);
+  return items.map((x) =>
+    x.kind !== "radar" ? x : { ...x, day: { ...x.day, cards: x.day.cards.map((c) => (c.kind !== "people-move" ? c : { ...c, headline: clean(c.headline, c.subject ?? c.company ?? ""), ...(c.signal ? { signal: clean(c.signal) } : {}) })) } },
+  );
+}
+
 /** Post one alert of `kind` to every working destination of the member, and record how it went. */
 async function sendNow(memberId: string, kind: AlertKind, items: AlertItem[]): Promise<void> {
   const s = await loadState();
   const mine = s.integrations?.members[memberId];
-  const a = alertFor(items, baseOf(s));
+  const a = alertFor(await unnamedItems(memberId, s, items), baseOf(s));
   const dests = live(mine);
   if (!a || !dests.length) return;
   const now = new Date().toISOString();

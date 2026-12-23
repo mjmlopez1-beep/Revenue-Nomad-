@@ -87,6 +87,7 @@ import { isTuned } from "./tune";
 import { bandOf, noWindow } from "./predict";
 import { isCalendar } from "./signals";
 import { networkWarmth } from "../google/types"; // [google network]
+import { moveLineCleaner } from "../people/fromState";
 import { teamReadAt } from "../leaders/types";
 import { dayOf, rowsOf, viewLine, type CardContext, type MemberSignal } from "./present";
 import { EMAIL_FOLLOW_UPS, renderRadarEmail, type EmailFollowUp } from "./format";
@@ -564,7 +565,11 @@ function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boole
   const ready = !!p.fn;
   const byDay = new Map<string, RadarSentRow[]>();
   if (!ready || !wanted.length) return { p, ready, byDay, raw: [] };
-  const kept = s.radar?.members?.[m.id]?.days ?? {};
+  // A line kept from before never brings back a name only the member's Google account knows (lib/people/fromState.ts).
+  const clean = moveLineCleaner(seed, s, m.id, nowMs);
+  const kept = Object.fromEntries(
+    Object.entries(s.radar?.members?.[m.id]?.days ?? {}).map(([d, rows]) => [d, rows.some((x) => x.kind === "people-move") ? rows.map((x) => (x.kind === "people-move" ? { ...x, l: clean(x.l) } : x)) : rows]),
+  );
   const keptKeys = new Set(Object.values(kept).flatMap((rows) => rows.map((x) => x.k)));
   // Days nothing went out: the signals that happened that day (and never went out another day).
   const fromMs = Math.min(...wanted.map(dayStart));

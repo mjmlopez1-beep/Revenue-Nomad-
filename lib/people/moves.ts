@@ -12,6 +12,8 @@
  *    now writes from another company's domain.
  *  - Never a LinkedIn message's words, never a Sales Navigator id. A person a page marks as in California is never named
  *    (lib/california.ts): "Someone you worked with at Northwind Health". Counts only in logs.
+ *  - A person only the member's Google account knows (googleOnly) is named on that member's own screens (lib/history/view.ts)
+ *    and in no signal: a signal goes by email, Slack, webhook, workflow and connector.
  *
  * Pure: no I/O, nothing from lib/table.ts, so the signals, the warm paths and the checks all read it.
  */
@@ -224,6 +226,20 @@ export interface PersonMove {
   /** When Merlin saw the move (ISO). */
   at: string;
   how: "connections" | "team-page" | "contacts";
+  /** Only the member's Google account knows them: named on the member's own screens alone, never in what leaves Merlin. */
+  googleOnly?: true;
+}
+
+/**
+ * The people Merlin may name to the member beyond their own screens: in a file they uploaded, or listed at one of their
+ * seat companies by its team page or on file there (never one a page marks as in California). By personKey. Pure.
+ */
+export function namedBeyondGoogle(x: MovesInput): Set<string> {
+  const out = new Set(workedWith({ ...x, connections: [], csv: [], google: [] }).filter((w) => !w.hidden).map((w) => w.key));
+  for (const r of x.connections) out.add(personKey(`${r.f} ${r.l}`));
+  for (const r of x.csv) out.add(personKey(r.n));
+  out.delete("");
+  return out;
 }
 
 /**
@@ -283,13 +299,14 @@ export function detectMoves(x: MovesInput): PersonMove[] {
   }
 
   // (iii) A Google contact saved at a seat company now writes from another company's address.
+  const beyond = x.google.length ? namedBeyondGoogle(x) : new Set<string>();
   for (const p of x.google) {
     if (!p.org || !p.name || !fresh(p.at)) continue;
     const from = x.companyByName(p.org);
     if (!from || !seatIds.has(from) || p.companyId === from) continue;
     const k = personKey(p.name);
     if (!k) continue;
-    put({ key: k, name: flat(p.name), fromCompanyId: from, toCompanyId: p.companyId, ...(p.title ? { title: flat(p.title) } : {}), at: p.at, how: "contacts" });
+    put({ key: k, name: flat(p.name), fromCompanyId: from, toCompanyId: p.companyId, ...(p.title ? { title: flat(p.title) } : {}), at: p.at, how: "contacts", ...(beyond.has(k) ? {} : { googleOnly: true as const }) });
   }
   return [...out.values()].sort((a, b) => b.at.localeCompare(a.at) || a.key.localeCompare(b.key));
 }
@@ -326,6 +343,20 @@ export function noteLeftPage(
 export function moveWords(m: Pick<PersonMove, "name" | "title">, from: string, to: string): string {
   const who = m.name ? `${m.name}, who you worked with at ${from},` : `Someone you worked with at ${from}`;
   return `${who} joined ${to}${m.title ? ` as ${m.title}` : ""}.`;
+}
+/** moveWords' line inside a signal, as kept with a delivery or waiting to go: who, their seat company, and where it was read. */
+const NAMED_LINE = /^(Still a good time · )?(.+?), who you worked with at (.+?), joined(?: as .*?)?( · From (?:your own contacts|your own connections file|their team page).*)?$/;
+/**
+ * A line kept from before, without a name only Google knows (and without the title beside it). `may`: the person may
+ * still be named (namedBeyondGoogle). Any other line stays as it is. `lead`: the company's name in front of the line. Pure.
+ */
+export function unnamedLine(line: string, may: (key: string) => boolean, lead = ""): string {
+  if (!line.includes(", who you worked with at ")) return line;
+  const front = lead && line.startsWith(`${lead} `) ? `${lead} ` : "";
+  const m = NAMED_LINE.exec(line.slice(front.length));
+  // Read from their uploaded file or a team page: it stands as it was said.
+  if (!m || (m[4] && !m[4].startsWith(" · From your own contacts")) || may(personKey(m[2]))) return line;
+  return `${front}${m[1] ?? ""}Someone you worked with at ${m[3]} joined${m[4] ?? ""}`;
 }
 /** The warm path's label. */
 export const WORKED_WITH_HERE = "Someone you worked with works here now";
