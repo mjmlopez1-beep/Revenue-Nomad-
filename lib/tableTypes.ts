@@ -1225,6 +1225,8 @@ export interface View {
   }[];
   /** Whether sign-in emails can be sent (an email provider is configured). */
   email: boolean;
+  /** Messages arrive by themselves (RN_CHAT_LIVE, lib/chatLive.ts). */
+  chatLive?: true;
   /**
    * Where a person can write to Revenue Nomad, read from RN_SUPPORT_EMAIL and RN_INTRO_EMAIL at
    * run time (never baked into a build). `support`: sign-in help, questions and feedback.

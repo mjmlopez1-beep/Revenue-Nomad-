@@ -19,6 +19,7 @@ import { stateVersion, memberClientIds, sealStats } from "@/lib/table";
 import type { ActionResult } from "@/lib/tableTypes";
 import { emailEnabled, mailTag, sendEmailResult, type SendOutcome } from "@/lib/email";
 import { localDay, realZone } from "@/lib/localDay";
+import { closeLines } from "@/lib/chatLive";
 import { clientIp, limited } from "@/lib/rateLimit";
 import { connectionOf } from "@/lib/mcp/oauth";
 import { OWN_READS, memberRead } from "@/lib/usageGuard";
@@ -1031,6 +1032,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (body.signOut) {
     const res = NextResponse.json({ ok: true });
     res.cookies.delete(COOKIE);
+    closeLines(req.cookies.get(COOKIE)?.value);
     return res;
   }
 

@@ -123,6 +123,9 @@ function go(member: string, n: Note) {
   lines.set(n.conv, mine);
 }
 
+/** A note of this tab's is on its way there: its answer brings the conversation. */
+export const sendingIn = (conv: string) => lines.has(conv);
+
 export function sendNote(member: string, conv: string, text: string): Note {
   const n: Note = { cid: newCid(), conv, text, at: new Date().toISOString(), state: "sending" };
   change(member, (l) => [...l, n]);

@@ -258,6 +258,8 @@ const REGISTERED: [string, string, string][] = [
   ["CLOSEST_MAX", "lib/evidenceWire.ts", "Cases compared for the closest."],
   ["MESSAGE_LIMITS", "lib/messages.ts", "New conversations and messages a day (refused in words, test-messages2)."],
   ["THREAD_PAGE_MAX", "lib/messages.ts", "Messages of one conversation in one answer (GET ?thread, checked in test-chat). The page asks again for the ones before."],
+  ["LINES_EACH", "lib/chatLive.ts", "Tabs of one member that hear new messages at once (test-chat). The next tab keeps the slow check, so nothing is missed."],
+  ["LINES_ALL", "lib/chatLive.ts", "Lines open together, all members. Past it a tab keeps the slow check."],
   ["ASK_MAX", "lib/agentAsk.ts", "Characters in a question to Merlin."],
   ["MAX_FUNCTIONS", "lib/digest.ts", "Functions the weekly email names."],
   ["MAX_CHECKS", "lib/scan/posting.ts", "Postings checked a run."],

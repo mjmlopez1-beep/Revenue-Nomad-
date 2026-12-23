@@ -99,6 +99,7 @@ const store = new Map<string, string>();
 const heard: Record<string, ((e: unknown) => void)[]> = {};
 Object.assign(globalThis, {
   window: {
+    location: { search: "", pathname: "/", href: "https://post.example.com/" },
     localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) },
     addEventListener: (k: string, f: (e: unknown) => void) => (heard[k] ??= []).push(f),
     removeEventListener: () => {},
@@ -226,7 +227,78 @@ check("too much was missed to join: nothing moves, and Merlin is asked for the r
 S.forget();
 const api = readFileSync("app/api/table/route.ts", "utf8");
 check("a note's answer brings back the last messages only, when the page asks for that", /if \(Number\(body\.tail\) > 0 && out\.conversation\) out\.conversation = partOf\(/.test(api) && /post<ActAnswer>\(\{ action, tail: 40 \}\)/.test(readFileSync("app/post/messages/data.ts", "utf8")));
-console.log("\n7. The approved look");
+console.log("\n7. New messages arrive by themselves (RN_CHAT_LIVE)");
+const Live = await import("../lib/chatLive");
+const R = await import("../app/api/table/live/route");
+const { NextRequest } = await import("next/server");
+const wire = (token: string | null, stop?: AbortSignal) => R.GET(new NextRequest("https://post.example.com/api/table/live", { headers: token ? { cookie: `rn_table=${token}` } : {}, ...(stop ? { signal: stop } : {}) }));
+/** One open line: every event as it came, and whether it ended. */
+const listen = async (token: string) => {
+  const stop = new AbortController();
+  const res = await wire(token, stop.signal);
+  const got = { status: res.status, type: res.headers.get("content-type"), raw: "", ended: false, stop: () => stop.abort(), events: () => [...got.raw.matchAll(/^data: (\{"id.*)$/gm)].map((m) => JSON.parse(m[1]!) as { id: string; kind: string }) };
+  if (res.status === 200)
+    void (async () => {
+      const rd = res.body!.getReader();
+      const dec = new TextDecoder();
+      for (;;) {
+        const { done, value } = await rd.read();
+        if (done) break;
+        got.raw += dec.decode(value);
+      }
+      got.ended = true;
+    })();
+  await wait(20);
+  return got;
+};
+check("off by default: no line, and the page is not told of one", (await wire(ANA)).status === 404 && !("chatLive" in (await T.buildView(ANA))));
+process.env.RN_CHAT_LIVE = "1";
+check("on: the page is told, and a signed-out one is not", (await T.buildView(ANA)).chatLive === true && !("chatLive" in (await T.buildView(null))));
+check("no sign-in, or one nobody has: no line", (await wire(null)).status === 401 && (await wire("nobody")).status === 401);
+const [la, lb, lc] = [await listen(ANA), await listen(BEN), await listen(CLEO)];
+check("signed in: the line opens and says it is ready", la.status === 200 && /^text\/event-stream/.test(la.type ?? "") && /^event: ready/.test(la.raw), la);
+await act(BEN, { type: "message.send", conversationId: "cv_ab", text: "Secret plans for Tuesday", cid: "live-note-0001" });
+await wait(30);
+check("Ben writes: Ana hears which conversation, at once", JSON.stringify(la.events()) === JSON.stringify([{ id: "cv_ab", kind: "new" }]), la.events());
+check("...Ben's own tabs hear it as their own", JSON.stringify(lb.events()) === JSON.stringify([{ id: "cv_ab", kind: "sent" }]), lb.events());
+check("...Cleo, who is in neither, hears nothing", lc.events().length === 0, lc.events());
+check("...and no line carries a word or a name", ![la, lb, lc].some((l) => /Secret|Tuesday|Ben|mem_/.test(l.raw)));
+await act(ANA, { type: "message.read", conversationId: "cv_ab" });
+await wait(30);
+check("Ana reads it: only Ana's tabs hear so", la.events().at(-1)?.kind === "read" && lb.events().length === 1, [la.events(), lb.events()]);
+const benHeard = lb.events().length;
+const mine0 = la.events().length;
+await act(ANA, { type: "message.block", conversationId: "cv_ab" });
+await wait(30);
+check("Ana blocks Ben: Ben hears nothing, then or after", lb.events().length === benHeard && la.events().length > mine0, [la.events(), lb.events()]);
+await act(ANA, { type: "message.unblock", conversationId: "cv_ab" });
+await wait(30);
+const extra = [];
+for (let i = 1; i < Live.LINES_EACH; i++) extra.push(await listen(ANA));
+check(`${Live.LINES_EACH} lines for one member, then the next is refused and nobody else's is touched`, extra.every((l) => l.status === 200) && (await wire(ANA)).status === 429 && Live.linesOpen("mem_ana") === Live.LINES_EACH && (await listen(BEN)).status === 200);
+extra.forEach((l) => l.stop());
+await wait(30);
+check("a closed tab gives its line back", Live.linesOpen("mem_ana") === 1, Live.linesOpen("mem_ana"));
+const table = await import("../app/api/table/route");
+await table.POST(new NextRequest("https://post.example.com/api/table", { method: "POST", headers: { cookie: `rn_table=${ANA}`, "content-type": "application/json" }, body: JSON.stringify({ signOut: true }) }));
+await wait(30);
+check("signing out ends the line, and only that member's", la.ended && Live.linesOpen("mem_ana") === 0 && !lc.ended);
+const route = readFileSync("app/api/table/live/route.ts", "utf8");
+check("the sign-in is checked again at every beat", /setInterval\(\(\) => \{\s*void memberForToken\(token\)\.then\(\s*\(m\) => \(m\?\.id === me\.id \? write\(": keep/.test(route) && Live.BEAT_MS <= 30_000);
+const { closeAccount } = await import("../lib/account");
+const ld = await listen("tok-dov-0001");
+await closeAccount("tok-dov-0001");
+await wait(30);
+check("closing an account ends its lines at once, and it can open no other", ld.status === 200 && ld.ended && Live.linesOpen("mem_dov") === 0 && (await wire("tok-dov-0001")).status === 401);
+Live.closeAllLines();
+await wait(30);
+check("a deploy ends every line, so the process can finish", lb.ended && lc.ended && Live.linesOpen() === 0 && /process\.once\("SIGTERM"/.test(route));
+await act(BEN, { type: "message.send", conversationId: "cv_ab", text: "Nobody is listening", cid: "live-note-0002" });
+const Lp = await import("../app/post/messages/live");
+check("the page waits longer each time, a minute and a half at most, and never the same as the next page", Lp.waitFor(0, 0) === 500 && Lp.waitFor(3, 0.5) === 8000 && Lp.waitFor(40, 1) === 90_000 && Lp.waitFor(2, 0.1) !== Lp.waitFor(2, 0.9));
+delete process.env.RN_CHAT_LIVE;
+
+console.log("\n8. The approved look");
 const th = readFileSync("app/post/messages/Thread.tsx", "utf8");
 const css2 = readFileSync("app/post/messages/messages2.css", "utf8");
 check("people's pictures are round", /\.ms2 \.ms2-av \{[^}]*border-radius: 50%/.test(css2));

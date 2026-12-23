@@ -14,6 +14,7 @@ import { COMPANY_PRICE, COMPANY_PRICE_SAY } from "@/lib/tableFields";
 import { freeCompanyNow, proOpensUsed } from "../display";
 import { CAPPED_SHORT } from "@/lib/priceWords";
 import type { FactRef } from "../model";
+import { liveUp } from "./liveUp";
 import { changedSince, forget, getKept, keepFailed, keepList, keepOlder, keepOne, keepSame, onKept, oneOf, startCheck, type Kept } from "./store";
 
 /* ---------- the unread count ---------- */
@@ -107,10 +108,13 @@ const once = (key: string, go: () => Promise<void>) => {
   reading.set(key, p);
   return p;
 };
-/** A conversation's last messages, fresh. */
-export const loadThread = (id: string, n = 40): Promise<void> =>
-  once(id, async () => {
-    for (let i = 0; i < 3; i++) {
+/** Changed again while it was being read: read once more. */
+const stale = new Set<string>();
+/** A conversation's last messages, fresh. `changed`: Merlin just said it changed, so an answer already on its way may be too old. */
+export const loadThread = (id: string, n = 40, changed = false): Promise<void> => {
+  if (changed && reading.has(id)) stale.add(id);
+  return once(id, async () => {
+    for (let i = 0; i < 5; i++) {
       const from = startCheck();
       const a = await readPart(id, `&n=${n}`);
       if (!a) return;
@@ -118,9 +122,10 @@ export const loadThread = (id: string, n = 40): Promise<void> =>
       if (changedSince(id, from)) continue;
       keepOne(a.conversation);
       tellUnread(a.unread);
-      return;
+      if (!stale.delete(id)) return;
     }
   });
+};
 /** The messages before the first one read so far. */
 export const loadOlder = (id: string): Promise<void> =>
   once(`${id}<`, async () => {
@@ -169,6 +174,8 @@ export function openConversation(openPage: (p: "messages") => void, id: string) 
 
 const NOTHING: Kept = { list: null, loaded: false, failed: null, at: 0 };
 const CHECK_MS = 15_000;
+/** While new messages come by themselves (live.ts), the check is only a safety net. */
+const CHECK_LIVE_MS = 90_000;
 /** The conversations, there at once when they were read before, and checked behind them. */
 export function useConversations(whole = false) {
   const k = useSyncExternalStore(onKept, getKept, () => NOTHING);
@@ -176,7 +183,7 @@ export function useConversations(whole = false) {
     void loadConversations(whole);
     // New replies show up while the page is open, and at once when the member comes back to it.
     const check = () => document.visibilityState === "visible" && void loadConversations(whole);
-    const t = setInterval(check, CHECK_MS);
+    const t = setInterval(() => (!liveUp() || Date.now() - getKept().at >= CHECK_LIVE_MS) && check(), CHECK_MS);
     document.addEventListener("visibilitychange", check);
     window.addEventListener("online", check);
     return () => {
