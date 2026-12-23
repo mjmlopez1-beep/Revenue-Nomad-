@@ -136,6 +136,8 @@ export const state = {
     mem_au: { google: link(true), cal: { at: ago(0), unmatched: 0, real: 1, companies: { [CO.halcyon]: { domain: "ha.example", meetings: 6, last: day(3), people: [person("dana@othermade.example", "Dana Whitmade", "Fractional CFO", 3, 6)] } } } },
   },
   paths: {
+    // Jordan and Bartholomew write to each other on LinkedIn: someone Jordan knows, with a long first name.
+    mem_jo: { lix: { at: ago(40), warm: [{ profileSlug: "bart-tin-made", sent: 2, received: 2, first: day(200), last: day(60) }] } },
     mem_au: {
       linkedin: { at: ago(40), skipped: 0, rows: [{ f: "Noor", l: "Salemade", c: "Fernhill Data", p: "Operations Lead", u: "noor-sale-made", d: "2023-05-05" }] },
       // Nobody answered these: Ruth decides at Halcyon, Theo is on Merlin.

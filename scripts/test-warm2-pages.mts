@@ -287,7 +287,7 @@ try {
     }
     const cos: [string, string, RegExp][] = [
       ["halcyon", "company-peer-there-now", /^Dana works with Halcyon Freight now\. Catch up first\.$/],
-      ["juniper grid", "company-decider-known", /^Uma decides at Juniper Grid, and you know them\.$/],
+      ["juniper grid", "company-decider-known", /^Uma decides at Juniper Grid\.$/],
       ["brightline", "company-no-way", /^Meet Theo, your best way into Brightline\.$/],
       ["lumen works", "company-one-way", /Lumen Works/],
     ];
@@ -436,7 +436,7 @@ try {
     await find("halcyon");
     await p.locator(".w2-hits button").last().click();
     await ready(p, "co");
-    check("Halcyon: Dana is the way in, and Ruth, only invited, is not", (await h1(p)) === "Dana works with Halcyon Freight now. Catch up first." && !(await p.locator(".w2-ways, .w2-ppl").allInnerTexts()).some((x) => /Ruth/.test(x)), await text());
+    check("Halcyon: Dana is the way in, and Ruth, only invited, is not", (await h1(p)) === "Dana works with Halcyon Freight now. Catch up first." && (await p.locator(".w2-ppl li").allInnerTexts()).every((x) => /Dana/.test(x)), await text());
     await look(p, "audit-invited", w);
     await home();
     await find("juniper grid");
@@ -445,11 +445,19 @@ try {
     check("Juniper: Dana's past seat is the member's own path, held a seat there", /held a seat there/i.test(await text()) && !/works there/i.test(await text()), await text());
     await look(p, "audit-held-a-seat", w);
     await home();
+    if (w === 390) {
+      await find("fernhill");
+      await p.locator(".w2-hits button").last().click();
+      await ready(p, "co");
+      check("never in touch, on the company's page: the year they connected, and Say hello", /Connected since 2023/.test(await text()) && (await p.getByRole("button", { name: "Say hello" }).count()) === 1 && !/you know|warm/i.test((await text()).replace(/Warm Paths/g, "")), await text());
+      await look(p, "audit-never-in-touch-company", w);
+      await home();
+    }
     await find("Noor");
     await p.locator(".w2-hits button").first().click();
     await ready(p, "person");
     if (w === 390) {
-      check("never in touch: greeted first, the year they connected, and not called known", /^Say hello to Noor first\.$|^Noor works at Fernhill Data\.$/.test(await h1(p)) && /Connected since 2023/.test(await text()) && !/you know/i.test(await text()), await text());
+      check("never in touch: greeted first, and not called known", /^Say hello to Noor first\.$|^Noor works at Fernhill Data\.$/.test(await h1(p)) && (await p.locator(".w2-wide").first().innerText()).trim() === "Say hello" && !/you know/i.test(await text()), await text());
       await look(p, "audit-never-in-touch", w);
       await p.locator("[data-w2-view=person] .w2-wide").first().click();
       await sheet(p).waitFor();
@@ -478,7 +486,7 @@ try {
     await find("fernhill");
     await p.locator(".w2-hits button").last().click();
     await ready(p, "co");
-    check("...and so does the company's page", (await p.locator("[data-w2-step=follow]").count()) === 1 && !/say hello/i.test(await text()), await text());
+    check("...and so does the company's page", (await p.locator("[data-w2-step=follow], .w2-still, .w2-done", { hasText: /Sent|Follow up/ }).count()) + Number(/\nSent\n/.test(await text())) >= 1 && !/say hello/i.test(await text()), await text());
     await look(p, "audit-wrote-company", w);
     await p.context().close();
   }

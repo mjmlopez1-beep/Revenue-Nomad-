@@ -410,6 +410,8 @@ const coView = (cx: Cx, id: string, x: AllCo | undefined, zone: W2Zone | null): 
 const siteOf = (x: string | null | undefined) => (x ? x.replace(/^https?:\/\//i, "").replace(/^www\./i, "").split("/")[0] || null : null);
 
 const askedHere = (cx: Cx, p: W2Who, id: string) => cx.asks.get(p.id)?.internal === id;
+/** A catch-up or a hello that went a week ago, or has "No reply yet": its follow-up is the step again, never "Sent" for good. */
+const sentHere = (cx: Cx, p: W2Who, id: string) => askedHere(cx, p, id) && !(p.wrote && cx.asks.get(p.id)?.quiet);
 /** Asked at this company, and a week or a "No reply yet" has passed: another way in leads. */
 const stale = (cx: Cx, w: Pick<W2Way, "who" | "asked">) => w.asked && !!cx.asks.get(w.who.id)?.quiet;
 
@@ -421,10 +423,10 @@ function wayView(cx: Cx, co: W2Co, id: string, w: AllWay, p: W2Who, built: Map<s
   const step = b?.view.steps.find((x) => x.note)?.note ?? null;
   const note = step ? { subject: step.subject, body: step.body } : (b?.note ?? (co.name ? askNote(p.first, co.name, sign) : null));
   const wrote = b?.view.wrote || p.wrote?.co === T.pubId(id) ? { wrote: true as const } : {};
-  if (peer) return { route: w.id, who: p, there: w.there, decides: false, peer, ...wrote, asked: askedHere(cx, p, id), note: w.peer && step ? note : co.name ? peerNote(p.first, co.name, sign, !!p.member) : null };
+  if (peer) return { route: w.id, who: p, there: w.there, decides: false, peer, ...wrote, asked: sentHere(cx, p, id), note: w.peer && step ? note : co.name ? peerNote(p.first, co.name, sign, !!p.member) : null };
   const c = w.contact ? (cx.f.contacts.get(w.contact) ?? null) : null;
   const hello = p.rel === "contact" && helloTo(w, c);
-  return { route: w.id, who: p, there: w.there, decides: w.decides, peer, ...wrote, ...(hello ? { hello: true as const } : {}), asked: askedHere(cx, p, id), note: hello ? helloNote(p.first, sign) : note };
+  return { route: w.id, who: p, there: w.there, decides: w.decides, peer, ...wrote, ...(hello ? { hello: true as const } : {}), asked: hello ? sentHere(cx, p, id) : askedHere(cx, p, id), note: hello ? helloNote(p.first, sign) : note };
 }
 
 /** A company as a card: what is new there and the one person to start with. Locked: the person is not said. */
