@@ -147,7 +147,7 @@ const eq = (name: string, got: unknown, want: unknown) => check(name, JSON.strin
   check("Warm Paths' routes pick who decides by the member's function and the company's size", /pickDecider\(ranked, \(x\) => titleOf\(x\.l\.id\), cx\.fn, co \? \(T\.live\(co, cx\.s, "employees"\) \?\? null\) : null, \(x\) => ownSeat\(x\.l\)\)/.test(ways));
   const co = read("app/post/ui3/coIntel.ts");
   check("the company page's hiring manager uses the same ranked heads", /const head = headOf\(leaders, fn\);/.test(co) && /FN_HEADS\[fn\]/.test(co));
-  check("and never falls back to the head of another function on file", /const fits = \(x: CoPerson\) => deciderRank\(recTitle\(x\) \|\| null, fn, small, largeCompany\(size\)\) !== null;/.test(co));
+  check("and never falls back to the head of another function on file", /const stand = \(x: CoPerson\) => deciderRank\(recTitle\(x\) \|\| null, fn, small, largeCompany\(size\), size\);\s+const fits = \(x: CoPerson\) => stand\(x\) !== null;/.test(co));
 }
 
 /* ---------- 5. My Network's counts ---------- */
