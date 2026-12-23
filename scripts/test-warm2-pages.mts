@@ -61,12 +61,14 @@ const G = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
 const servers: ChildProcess[] = [];
 const dirs: string[] = [];
 const PORT0 = Number(process.env.WARM2_PORT ?? 7541);
-async function serve(k: number, env: Record<string, string>, change: (s: Record<string, unknown>) => void = () => {}) {
+async function serve(k: number, env: Record<string, string>, change: (s: Record<string, unknown>, seed: Record<string, unknown>) => void = () => {}) {
   const dir = mkdtempSync(path.join(tmpdir(), "rn-w2p-"));
   dirs.push(dir);
   X.writeWorld(dir);
   const s = JSON.parse(readFileSync(path.join(dir, "intel.json"), "utf8"));
-  change(s);
+  const seed = JSON.parse(readFileSync(path.join(dir, "intel-seed.json"), "utf8"));
+  change(s, seed);
+  writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(seed));
   writeFileSync(path.join(dir, "intel.json"), JSON.stringify(s));
   const base: Record<string, string> = {};
   for (const [n, v] of Object.entries(process.env)) if (v !== undefined && !/^(RN_|DATABASE_URL|GOOGLE_|RESEND_|STRIPE_)/.test(n)) base[n] = v;
@@ -633,6 +635,61 @@ try {
   for (let i = 0; i < 60 && !gmail.length; i++) await sleep(1000);
   check("after the 30 seconds to undo it, one note left, to Noor and nobody else", gmail.length === 1 && /^To: .*noor@fe\.example/m.test(gmail[0] ?? ""), gmail.map((x) => x.slice(0, 200)));
   granted.stop();
+
+  /* on Merlin, connected, and decides: a message. Connected, and in a new job: a message too. Gmail is ready to send, and gets nothing. */
+  console.log("\nConnected on Merlin: messages, never an email");
+  for (const [n, w] of sizes.entries()) {
+    const joined = [["uma", "Uma Deckmade", "CEO"], ["marcus", "Marcus Hillmade", "COO"]] as const;
+    const srv = await serve(4 + n, { RN_WARM2: "1", RN_SEND: "1" }, (s, seed) => {
+      for (const [k, name, title] of joined) {
+        (seed.members as unknown[]).push({ id: `mem_${k}`, name, email: `${k}@othermade.example`, title, token: X.TOK(k) });
+        (s.seen as Record<string, string>)[`mem_${k}`] = X.ago(1);
+        (s.profiles as Record<string, unknown>)[`mem_${k}`] = { title, onboarded: true, linkedin: `https://www.linkedin.com/in/${name.toLowerCase().replace(" ", "-")}-made` };
+        (s.conversations as unknown[]).push({ id: `cv_jo_${k}`, a: "mem_jo", b: `mem_${k}`, about: { companyId: "", engagementId: "" }, kind: "partners", status: "open", createdAt: X.ago(20), readAt: {}, messages: [["mem_jo", 12, "Hello"], [`mem_${k}`, 11, "Hello back"]].map(([by, d, text], i) => ({ id: `cv_jo_${k}_${i}`, by, at: X.ago(d as number), text })) });
+      }
+      s.outbox = { mem_jo: { grant: { token: seal("made-up"), email: "jo@viewmade.example", scopes: ["https://www.googleapis.com/auth/gmail.send"], connectedAt: X.ago(1), status: "ok" }, items: [], sent: [] } };
+    });
+    // Their addresses are in Jordan's own LinkedIn file, so Merlin knows which members they are.
+    await post(srv, "jo", { op: "import", csv: X.LINKEDIN.replace("uma-deckmade-made,,", "uma-deckmade-made,uma@othermade.example,").replace("marcus-hillmade-made,,", "marcus-hillmade-made,marcus@othermade.example,") });
+    const kept = () => JSON.parse(readFileSync(path.join(srv.dir, "intel.json"), "utf8")) as { conversations: { id: string; messages: { by: string; text: string }[] }[]; outbox?: Record<string, { items: unknown[]; sent: unknown[] }> };
+    const sentTo = (k: string) => kept().conversations.find((c) => c.id === `cv_jo_${k}`)!.messages.filter((m) => m.by === "mem_jo").length;
+    const emails = () => gmail.length + (kept().outbox?.mem_jo?.items.length ?? 0) + (kept().outbox?.mem_jo?.sent.length ?? 0);
+    const mail0 = emails();
+    const p = await open(srv, "jo", w);
+    await ready(p);
+    const { find, home } = finder(p);
+    const goes = async (what: string, k: string, first: string, title: string, shot: string) => {
+      const s2 = sheet(p);
+      check(`${what}: the Merlin message opens, with no way to send it by email`, (await s2.locator("h2").first().innerText()) === title && /^Message on Merlin/i.test(await s2.innerText()) && (await s2.locator("[data-w2-send]").evaluateAll((x) => x.map((b) => b.getAttribute("data-w2-send")).join())) === "merlin", await s2.innerText());
+      await look(p, shot, w);
+      const typed = await s2.locator("textarea").inputValue();
+      await sleep(800);
+      check(`${what}: nothing goes before the tap`, sentTo(k) === 1 && emails() === mail0, [sentTo(k), emails()]);
+      await s2.locator("[data-w2-send=merlin]").click();
+      await p.getByText(`${first} has your message.`).waitFor();
+      for (let i = 0; i < 40 && sentTo(k) < 2; i++) await sleep(250);
+      const c = kept().conversations.find((x) => x.id === `cv_jo_${k}`)!;
+      check(`${what}: the tap sends one Merlin message, and no email`, sentTo(k) === 2 && c.messages.at(-1)!.text === typed.trim() && emails() === mail0, [c.messages.at(-1), emails()]);
+      await p.getByRole("button", { name: "Back to Warm Paths" }).click();
+      await sheet(p).waitFor({ state: "detached" });
+    };
+    await find("juniper grid");
+    await p.locator(".w2-hits button").last().click();
+    await ready(p, "co");
+    const uma = p.locator(".w2-ppl li > .m-btn", { hasText: "Uma" });
+    check("a connected person who decides: the button says Message", (await uma.innerText()) === "Message Uma", await p.locator("[data-w2-view]").innerText());
+    await uma.click();
+    await goes("Message Uma", "uma", "Uma", "Message Uma about Juniper Grid.", "note-message-decider");
+    await home();
+    await find("Marcus");
+    await p.locator(".w2-hits button").first().click();
+    await ready(p, "person");
+    check("a connected person in a new job", /Connected on Merlin/.test(await p.locator("[data-w2-view]").innerText()), await p.locator("[data-w2-view]").innerText());
+    await p.getByRole("button", { name: "Say congrats" }).click();
+    await goes("Say congrats", "marcus", "Marcus", "Congratulate Marcus.", "note-congrats-merlin");
+    await p.context().close();
+    srv.stop();
+  }
 
   /* off */
   console.log("\nOff");
