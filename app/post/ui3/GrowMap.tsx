@@ -198,7 +198,7 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
     // Someone they know there who isn't on Merlin yet: invite them and the path gets stronger (the single invite).
     const x = m.nudges.find((y) => y.co === co.id);
     if (x) return { co, name, mid: x.first, midHow: "someone you know there", via: `via ${x.first}, someone you know there`, act: { label: `Invite ${x.first}`, short: "Invite", aria: nudgeWords(x.first), run: () => setNudge(x), nudge: true } };
-    return { co, name, mid: null, midHow: null, via: co.know > 1 ? `via ${n(co.know)} people you know there` : "via someone you know there", act: { label: "Open company", aria: `Open ${name}`, run: () => openCo(co) } };
+    return { co, name, mid: null, midHow: null, via: co.know > 1 ? `via ${n(co.know)} contacts and connections there` : "via a contact or connection there", act: { label: "Open company", aria: `Open ${name}`, run: () => openCo(co) } };
   };
   // The row names the person its button writes to: both come from the company's own record, so "via Dana" never sits beside "Ask Rae".
   const whoOf = (co: MapCo, p: Path, w: DayWay): Partial<Path> => {
@@ -316,7 +316,7 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
       <div className={`gp-grid${paths.length ? "" : " one"}`}>
         <div className="m-panel gp-panel gp-list" ref={listRef}>
           <h2 className="m-h2" id="gp-h">
-            {all ? `All your warm paths (${n(k.paths)})` : "Your strongest warm paths"}
+            {all ? `All your ways in (${n(k.paths)})` : "Your strongest ways in"}
           </h2>
           {paths.length ? (
             <>
@@ -357,7 +357,7 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
             </>
           ) : (
             <p className="gw-note" data-held>
-              {k.paths === 1 ? "Your warm path is at a company you haven't opened yet." : `Your ${n(k.paths)} warm paths are at companies you haven't opened yet.`}
+              {k.paths === 1 ? "Your way in is at a company you haven't opened yet." : `Your ${n(k.paths)} ways in are at companies you haven't opened yet.`}
             </p>
           )}
           {m.partial && (

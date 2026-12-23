@@ -1,6 +1,6 @@
 /**
  * Checks of Connect (owner 2026-12-13, in place of Invite to collaborate): every fractional card or row for someone not
- * on Merlin shows a small "Connect" button (app/post/ConnectInvite.tsx), and the rules behind it (lib/connectCore.ts,
+ * on Merlin shows a small "Invite" button (app/post/ConnectInvite.tsx), and the rules behind it (lib/connectCore.ts,
  * lib/grow.ts, lib/growMail.ts connectEmail, lib/peers.ts inviteeFor, lib/fractionals.ts, lib/table.ts connectOk).
  *
  *   npx tsx scripts/test-connect.mts      exits 1 on any failure
@@ -218,13 +218,13 @@ async function main() {
   check("every look draws Connect: Fractionals (both looks, ui3), seat holders (both looks), Your network, peer search, a warm path", missing.length === 0, missing);
   check("ui3's directory uses the same row action as the new look", /RowAction/.test(read("app/post/ui3/work/community/FractionalsView.tsx")) && /<ConnectInvite\b/.test(read("app/post/fractionals/FractionalsPage.tsx")));
   const ui = read("app/post/ConnectInvite.tsx");
-  check("the button reads Connect, then Connection sent (the date its tooltip), then Connected", /CONNECT_WORDS\.button/.test(ui) && /CONNECT_WORDS\.pending/.test(ui) && /`Sent \$\{fmtStamp\(at\)\}\.`/.test(ui) && /title=\{said \|\| undefined\}/.test(ui) && /ConnectedPill/.test(ui) && C.CONNECT_WORDS.button === "Connect" && C.CONNECT_WORDS.pending === "Connection sent" && C.CONNECT_WORDS.connected === "Connected");
+  check("the button reads Invite, then Invite sent (the date its tooltip), then Connected", /CONNECT_WORDS\.button/.test(ui) && /CONNECT_WORDS\.pending/.test(ui) && /`Sent \$\{fmtStamp\(at\)\}\.`/.test(ui) && /title=\{said \|\| undefined\}/.test(ui) && /ConnectedPill/.test(ui) && C.CONNECT_WORDS.button === "Invite" && C.CONNECT_WORDS.pending === "Invite sent" && C.CONNECT_WORDS.connected === "Connected");
   // Owner, Dec 18: "if they hit Connect, they should just send that invite out. Say, connection sent. And that's it."
   {
     const top = ui.slice(ui.indexOf("export function ConnectInvite("), ui.indexOf("export function ConnectWrite("));
     check("one tap sends: Connect calls sendInvite with the default note, no sheet first", /data-connect=\{p\.who\} data-connect-reach=\{p\.reach\} onClick=\{\(e\) => void send\(e\)\}/.test(top) && /await sendInvite\(\{ who: p\.who, how: "send" \}\)/.test(top) && !/onClick=\{tap\}/.test(top));
-    check("the button turns to Connection sent before the answer is back, and turns back on a failure", /setAt\(new Date\(\)\.toISOString\(\)\);\s*setN\(\(x\) => x \+ 1\);\s*setJust\(true\);\s*const r = await sendInvite/.test(top) && /if \(r\.error\) \{\s*setAt\(was\.at\);\s*setN\(was\.n\);/.test(top));
-    check("only with no address does the sheet open, to ask for one; any other refusal is said", /if \(connectAsks\(r\.error\)\) setOpen\(\{ err: null \}\)/.test(top) && /else toast\(r\.error, true\)/.test(top));
+    check("the button turns to Invite sent before the answer is back, and turns back on a failure", /setAt\(new Date\(\)\.toISOString\(\)\);\s*setN\(\(x\) => x \+ 1\);\s*setJust\(true\);\s*const r = await sendInvite/.test(top) && /if \(r\.error\) \{\s*setAt\(was\.at\);\s*setN\(was\.n\);/.test(top));
+    check("only with no address does the sheet open, to ask for one; any other refusal is said", /if \(r\.member\) return setMember\(r\.member\), toast\(r\.error\);[\s\S]{0,200}if \(connectAsks\(r\.error\)\) setAsked\(true\), setOpen\(\{ err: null \}\)/.test(top) && /else toast\(r\.error, true\)/.test(top));
     check("the server's no-address refusal is the words the card listens for", C.connectAsks(C.connectAskWords("Lee")) && !C.connectAsks("You can send again tomorrow.") && /connectAskWords\(first\)/.test(read("lib/grow.ts")));
     check("writing your own note first is under their card, out of the tap's way", /export function ConnectWrite\(/.test(ui) && />\s*Write your own note\s*</.test(read("app/post/ui3/work/community/FractionalsView.tsx")) && /<ConnectWrite\b/.test(read("app/post/ui3/work/community/FractionalsView.tsx")));
     const css = read("app/post/connectInvite.css");
@@ -285,7 +285,7 @@ async function main() {
     check("so the list shows no Connect on Hal's card (he gets See card)", !!hal && !hal.invite && !hal.onMerlin, hal);
     const ui = read("app/post/ConnectInvite.tsx");
     const top = ui.slice(ui.indexOf("export function ConnectInvite("), ui.indexOf("export function ConnectWrite("));
-    check("reach ask or copy: the tap opens the sheet before anything flips to Connection sent", /if \(p\.reach === "ask" \|\| p\.reach === "copy"\) return setOpen\(\{ err: null \}\);\s*going\.current = true;\s*const was = \{ at, n \};\s*setAt\(new Date/.test(top));
+    check("reach ask or copy: the tap opens the sheet before anything flips to Invite sent", /if \(p\.reach === "ask" \|\| p\.reach === "copy"\) return setOpen\(\{ err: null \}\);\s*going\.current = true;\s*const was = \{ at, n \};\s*setAt\(new Date/.test(top));
     const pages = ["app/post/fractionals/FractionalsPage.tsx", "app/post/Fractionals.tsx", "app/post/ui3/work/community/FractionalsView.tsx"].filter((f) => !/reach: r\.invite\.reach/.test(read(f)));
     check("every Fractionals look passes the card's reach to Connect", pages.length === 0, pages);
   }
@@ -301,7 +301,7 @@ async function main() {
     check("the member's own contacts (their LinkedIn file): Send, said as from your own contacts", !!nKit?.canSend && nKit.connect?.from === "contacts", nKit);
     const nLee = await note("mem_robin", { who: `r:${lee.id}` });
     check("none anywhere: the sheet asks the member to add it", !!nLee && !nLee.canSend && nLee.connect?.ask === true && nLee.connect.from === null, nLee?.connect);
-    check("the sheet says it: Add Lee's email and Merlin sends it for you, with a clear email field", /Add \{first\}&apos;s email and Merlin sends it for you/.test(ui) && /type="email"/.test(ui) && /inputMode="email"/.test(ui));
+    check("the sheet a refused send falls back to says it: Add Lee's email and Merlin sends it for you, with a clear email field", /Add \{first\}&apos;s email and Merlin sends it for you/.test(ui) && /type="email"/.test(ui) && /inputMode="email"/.test(ui));
     check("or the member sends it themselves: Copy note and link, Open my email", /Copy note and link/.test(ui) && /Open my email/.test(ui) && /mailto:\?subject=/.test(ui));
     const page = JSON.stringify([nSam, nAbby, nKit, await fr.fractionalsView("tok-mem_robin"), pv]);
     check("Merlin never shows the address to the member", ![SAM_MAIL, ABBY_MAIL, KIT_MAIL].some((m) => page.includes(m)));
@@ -422,7 +422,7 @@ async function main() {
     check("Abby gets Robin's email at the starter set's address", mAbby?.to === ABBY_MAIL);
     const s1 = await t.loadState();
     const seatInv = (s1.seatInvites ?? []).find((x) => x.by === "mem_robin" && x.engagementId === "e_abby");
-    check("the send reuses Invite to connect's record on her seat, with Robin's note (a claim connects them)", !!seatInv && /I saw we both work fractional/.test(seatInv.note ?? ""), seatInv);
+    check("the send reuses the seat invite's record on her seat, with Robin's note (a claim connects them)", !!seatInv && /I saw we both work fractional/.test(seatInv.note ?? ""), seatInv);
     // She joins through Robin's link, with another address.
     const joined = await t.joinMember("Abby Fairweather", "abby.personal@fairweather-home.co", t.inviteCode("mem_robin"), "10.42.0.7");
     check("she joins through Robin's code", (await t.loadState()).members.find((m) => m.id === joined.id)?.referredBy === "mem_robin");
@@ -495,9 +495,33 @@ async function main() {
     const sheet = read("app/post/ui3/work/community/InviteSheet.tsx");
     check(
       "the Invite a fractional sheet: every member row goes through the shared standing (MemberAct), never a bare Connect",
-      (sheet.match(/<MemberAct m=\{/g) ?? []).length === 2 && !/label="Connect"/.test(sheet) && /label=\{st === "new" \? "Connect" : "Message"\}/.test(sheet) && /standingWords\(mailNote\.member, ALREADY\)/.test(sheet) && /standingWords\(p, ALREADY\)/.test(sheet),
+      (sheet.match(/<MemberAct m=\{/g) ?? []).length === 2 && !/label="Connect"/.test(sheet) && /if \(!m\.connected\) return <MemberConnect /.test(sheet) && /label="Message"/.test(sheet) && /standingWords\(mailNote\.member, ALREADY\)/.test(sheet) && /standingWords\(p, ALREADY\)/.test(sheet),
     );
-    check("Home's invite search and the invite dialog say Connected the same way", /standingWords\(p, "On Merlin already"\)/.test(read("app/post/ui3/JourneyInvite.tsx")) && /standingWords\(\{ connected: m\.linked \}/.test(read("app/post/ui3/InviteKnown.tsx")));
+    // Owner, Dec 23, 2026: Connect asks to connect, Message opens a chat, Invite emails someone who isn't on Merlin.
+    {
+      const { connectTaps } = await import("./connect-words");
+      const { readdirSync } = await import("node:fs");
+      const files = (readdirSync("app", { recursive: true }) as string[]).filter((f) => f.endsWith(".tsx")).map((f) => `app/${f}`);
+      const all = files.flatMap((f) => connectTaps(f, read(f)).map((x) => ({ at: `${f}:${x.line}`, ...x })));
+      const wrong = all.filter((x) => x.does);
+      check("no button that reads Connect opens a chat or sends an email", wrong.length === 0, wrong);
+      const asks = all.filter((x) => x.asks).map((x) => x.at.replace(/:\d+$/, ""));
+      check("and the ones about people ask on Merlin: the shared button, and Home's answer to a request", ["app/post/InviteOne.tsx", "app/post/ui3/HomeLoop.tsx"].every((f) => asks.includes(f)), asks);
+      const says = (code: string) => connectTaps("x.tsx", code).map((x) => x.does ?? "fine").join();
+      check(
+        "the reading catches it: a chat in the tap, behind a function, behind a sheet, by a default label, and an email",
+        says(`const A = () => <button onClick={() => openConversation(ui, id)}>Connect</button>;`) === "a chat" &&
+          says(`function A() { const go = async () => { await post({ type: "message.connect" }); }; return <button onClick={go}>Connect with {first}</button>; }`) === "a chat" &&
+          says(`function A({ label = "Connect" }) { const [open, setOpen] = useState(false); return <><button onClick={() => setOpen(true)}>{label}</button>{open && <Compose to={x} />}</>; }`) === "a chat" &&
+          says(`const A = () => <ConnectButton member={m} label={x ? "Message" : "Connect"} />;`) === "a chat" &&
+          says(`function A() { const send = () => sendInvite({ who }); return <button onClick={() => void send()}>{busy ? "Sending" : "Connect"}</button>; }`) === "an email",
+      );
+      check("and leaves a request, a tool and other words alone", says(`const A = () => <button onClick={() => void connectMember(id)}>Connect</button>;`) === "fine" && says(`const A = () => <button onClick={() => openGoogle()}>Connect</button>;`) === "fine" && says(`const A = () => <button onClick={() => openConversation(ui, id)}>Message</button>;`) === "");
+      const other = files.filter((f) => /<ConnectButton member=[^\n]*label="(?:Say hello|Accept|Connect|Invite)"/.test(read(f)));
+      check("a chat's button reads Message", other.length === 0 && /label = "Message",/.test(read("app/post/Messages.tsx")), other);
+      check("an invite's button reads Invite, then Invite sent", C.CONNECT_WORDS.button === "Invite" && C.CONNECT_WORDS.pending === "Invite sent");
+    }
+    check("Home's invite search and the invite dialog say Connected the same way", /standingWords\(p, "On Merlin already"\)/.test(read("app/post/ui3/JourneyInvite.tsx")) && /p\.onMerlin && !p\.connected \? \(\s*<MemberConnect m=\{p\}/.test(read("app/post/ui3/JourneyInvite.tsx")) && /<MemberConnect m=\{m\}/.test(read("app/post/ui3/InviteKnown.tsx")) && /st === "connected" \? "Connected" : "Request sent"/.test(read("app/post/InviteOne.tsx")));
     check("the directory reads the same words (standingWords)", /standingWords\(\{ connected: r\.connected, thread: peerBy\.get\(keyOf\(r\)\)\?\.thread \}/.test(read("app/post/fractionals/FractionalsPage.tsx")));
     check("a long title wraps to two lines in the invite rows, never cut to one", /\.jri-row-t span \{[^}]*-webkit-line-clamp: 2;[^}]*\}/.test(read("app/post/ui3/journey.css")) && !/\.jri-row-t span \{[^}]*white-space: nowrap/.test(read("app/post/ui3/journey.css")) && /\.gw-person-t span \{[^}]*-webkit-line-clamp: 2;/.test(read("app/post/ui3/grow.css")) && !/\.gw-person-t span, \.ui3 \.gw-person-t small \{[^}]*nowrap/.test(read("app/post/ui3/grow.css")));
   }

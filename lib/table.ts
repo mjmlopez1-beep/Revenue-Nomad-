@@ -117,6 +117,7 @@ import { NAME_CHANGES_MAX, ownTitle, NAME_CHANGES_USED, displayNameProblem, name
 import { neverAName } from "./nameWords";
 import { claimToken, seatForToken } from "./claimToken";
 import { cleanNote, connectText, notePitch } from "./partners";
+import { saidNow } from "./seatNow";
 import type { AccuracyReport, ClientMark, Icp, IcpDropped, IcpKey, IcpLearned } from "./tableTypes";
 import { ICP_KEYS, ICP_NEW_KEYS, ICP_OPTIONS, SALES_LED, SELLS_KEYS, clientWords, criterion, crystalFits, dropValue, icpIsBlank, idealIcp, learnIcp, type ClientFacts, type FitFacts } from "./idealClient";
 import { integrationStats, type IntegrationsState } from "./notify/types";
@@ -4299,6 +4300,9 @@ function connectOk(s: State, g: Graph, idx: MemberIndex, me: Member, seats: EngN
     if (!op || op.status !== "live" || !nameMayShow(op as { location?: unknown })) return false;
     const holder = seatHolder(s, idx, e.id, op);
     if (holder?.id === me.id || (holder && signedIn(s, idx, holder.id))) return false;
+    // Never across a block, either way, whether they have signed in or not: no Connect, and nothing that says why.
+    const known = holder ?? foundMemberOf(s, e);
+    if (known && ((s.blocks?.[me.id] ?? []).includes(known.id) || (s.blocks?.[known.id] ?? []).includes(me.id))) return false;
     const geo = geoOf(g.companies.get(e.companyId), s);
     if (caCompany && inCalifornia(geo.region)) return false;
     if (geo.country && geo.country !== "United States") return false;
@@ -4371,6 +4375,7 @@ function connectInvite(s: State, seed: Seed, g: Graph, invitee: Member, engId: s
         role: live(e, s, "role"),
         fn: fnOf(e, s),
         company: g.companies.get(e.companyId)?.name ?? "the company",
+        now: saidNow(live(e, s, "status"), live(e, s, "start"), live(e, s, "end")),
         myTitle: ip.title || inviter.title,
         myFn: ip.function ?? functionOf(ip.title || inviter.title),
         icp: ip.icp ?? null,
@@ -10339,7 +10344,7 @@ export async function perform(
   token: string | null,
   a: Action,
   origin?: string,
-  opts: { dryRun?: boolean; asMember?: boolean; claimLink?: boolean; ref?: string; workflow?: string } = {},
+  opts: { dryRun?: boolean; asMember?: boolean; claimLink?: boolean; ref?: string; workflow?: string; /** report: the member who added the fact says it is wrong (lib/grow.ts, "Wrong email?"). */ authorWrong?: boolean } = {},
 ): Promise<ActionResult & { spent?: number }> {
   if (a?.type === "scanNow") {
     if (opts.dryRun) throw new ActionError(UNKNOWN_ACTION);
@@ -12075,9 +12080,9 @@ export async function perform(
               peerFree(s, me, node, a.entity, f.key, !hiddenFor((node as EngNode).companyId)) &&
               (s.unlocks[fkey((node as EngNode).companyId, "identity")] ?? []).includes(me.id));
           const own = a.entity === "engagement" && ownSeat(node.id);
-          const canSee = !f.gated || paid || freeFor(a.entity, node.id, f.key);
+          const canSee = !f.gated || paid || freeFor(a.entity, node.id, f.key) || (!!opts.authorWrong && cur?.by === me.id);
           if (!cur || cur.status !== "live" || !canSee) throw new ActionError("There's nothing here to report. You can only report a fact you can see.");
-          if (cur.by === me.id) throw new ActionError("You added this one. Edit it instead of reporting it.");
+          if (cur.by === me.id && !opts.authorWrong) throw new ActionError("You added this one. Edit it instead of reporting it.");
           if (cur.kept?.includes(me.id)) throw new ActionError("An admin reviewed this fact and kept it, so you can't report it again.");
           // A rate shared for the benchmarks only is not a fact on a record, so it doesn't count here.
           if (!paid && !own && !peek(s.ledger).some((l) => l.memberId === me.id && l.reason === "fill" && l.delta > 0 && !l.undone && !l.ref.startsWith("bench.")))
@@ -12100,13 +12105,13 @@ export async function perform(
           // send it to an admin, but two members can't blank the title or the link of a live opening.
           const track = a.entity === "engagement" ? tracks().get(node.id) : undefined;
           const listed = isSystem(cur.by) && !!track && !track.closedAt;
-          // The seat holder's report on their own seat hides the fact for everyone at once.
-          s.values[k] = { ...cur, reporters, status: !listed && (own || reporters.length >= 2) ? "reported" : "live", reportedBy: me.id };
+          // The seat holder's report on their own seat hides the fact for everyone at once, and so does its author's.
+          s.values[k] = { ...cur, reporters, status: !listed && (own || opts.authorWrong || reporters.length >= 2) ? "reported" : "live", reportedBy: me.id };
           s.reportLog.push({ memberId: me.id, ref: k, at: now });
           return {
             message: listed
               ? "Reported. You won't see it now, and an admin will review it. Others still see it while the posting is listed."
-              : own
+              : own || opts.authorWrong
                 ? "Reported. Members won't see it until an admin reviews it."
                 : "Reported. You won't see it now, and an admin will review it.",
             cells: [changed(a.entity, node, f.key)],
@@ -13650,8 +13655,9 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
   // A member's outbox (lib/send: who they wrote to, the sealed permission to send) is theirs alone as well.
   // A member's My signals and Act now marks (lib/signals) are theirs alone too.
   // The time zone a member's browser sent is read for their own day and never leaves.
+  // A member's set-up draft (it can name their clients) and their saved proposal blocks and templates are theirs alone too.
   // Remove my name requests (the name and email someone typed, the confirmation links) are worked in Pilot metrics and never leave.
-  const { signins: _signins, signinWaits: _signinWaits, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, personDrafts: _personDrafts, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, caseShare: _caseShare, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, forgets: _forgets, zones: _zones, pods: _pods, ...rest } = s as State & { paths?: unknown; granola?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const { signins: _signins, signinWaits: _signinWaits, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, personDrafts: _personDrafts, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, caseShare: _caseShare, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, forgets: _forgets, zones: _zones, setupDrafts: _setupDrafts, p3lib: _p3lib, pods: _pods, ...rest } = s as State & { paths?: unknown; granola?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
   // Peers: who passed what to whom, teams and circles stay; what members wrote in them (a pass's note, a team's draft, a circle post) does not.
   const peers = s.peers && {
     ...s.peers,
@@ -13666,6 +13672,15 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
   const grow = s.grow?.connects ? { ...s.grow, connects: s.grow.connects.filter((x) => !!x.yes) } : s.grow;
   // A generic inbox on a one-person site (lib/ownsites ownInvitesOnly) may carry an invite to Merlin and nothing else: never exported.
   const ownEmails = s.ownEmails && Object.fromEntries(Object.entries(s.ownEmails).filter(([, e]) => !ownInvitesOnly(e)));
+  // What a profile keeps of a member's deals (their first note, reply and win, and Day 1's steps through a company and a
+  // note) is their pipeline too: it leaves without them. The rest of the journey's marks stay, so no email goes out twice.
+  const profiles = Object.fromEntries(
+    Object.entries(s.profiles).map(([id, { milestones: _m, journey, ...p }]) => {
+      if (!journey) return [id, p];
+      const { invited: _i, explore: _e, exploreCo: _c, draft: _d, start, ...j } = journey; // eslint-disable-line @typescript-eslint/no-unused-vars
+      return [id, { ...p, journey: { ...j, ...(start ? { start: { at: start.at } } : {}) } }];
+    }),
+  );
   // An invite's note is a message a member wrote: it leaves without its text too.
   const seatInvites = s.seatInvites?.map(({ note: _note, ...x }) => x); // eslint-disable-line @typescript-eslint/no-unused-vars
   // Webhook URLs are secrets (anyone with one can post to that Slack channel): they leave as "connected" only, with no alerts waiting.
@@ -13681,6 +13696,7 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
   const workflows = exportWorkflows(s.workflows);
   return {
     ...rest,
+    profiles,
     ...(workflows ? { workflows } : {}),
     ...(connector ? { connector } : {}),
     ...(conversations ? { conversations } : {}),
@@ -14312,7 +14328,7 @@ export const tableInternals = {
     return pause ? viewGraphSliced(seed, s, pause) : viewGraph(seed, s);
   },
   graphSteps: viewGraphSteps,
-  pauseFor, signedIn, valueOf, live, cellOf, identityHidden, tracksOf, pubId, inboxKey, firstName, ID_KEY,
+  pauseFor, signedIn, isSystem, valueOf, live, cellOf, identityHidden, tracksOf, pubId, inboxKey, firstName, ID_KEY,
   // What every table reads first on a served state (its graph, facts by record, members, fractionals...), worked out in steps and kept.
   prepare: (seed: Seed, s: State): Promise<void> | void => prepare(seed, s),
   // Your network's "Your seat" card: who is already on file at the member's own seat company; the seat a seat guess's Confirm claims.
@@ -14364,7 +14380,7 @@ export const tableInternals = {
 
 /** What Fractionals (lib/fractionals.ts) reads: the fractionals on file, and who bought or shows which. */
 // knownCompanies here is the companies the member sees (seenCompanies: what they know, and what their plan opens).
-export const fractionalInternals = { viewGraph, personIndex, boughtSeat, personShown, invitable, connectOk, connectPath, knownCompanies: seenCompanies, openByStatus, foundOf, stateNow: () => stateCache };
+export const fractionalInternals = { recordId, viewGraph, personIndex, boughtSeat, personShown, invitable, connectOk, connectPath, knownCompanies: seenCompanies, openByStatus, foundOf, stateNow: () => stateCache };
 
 /* ---------- claim links (/claim/<token>) and Remove my name ---------- */
 

@@ -66,6 +66,8 @@ const kept: { v: CloseInboxView | null; mine: InboxView | null; vIn: boolean; mi
 
 /** Where an inbox line opens, from its in-app address: a company's record, or a page. */
 function goHref(href: string, ui: { openCompany: (id: string) => void; openPage: (p: never) => void; me?: { ui2?: boolean; ui3?: boolean } } | null, go: { hiring: () => void; radar: () => void; messages: () => void; alerts: () => void }) {
+  // Home itself: someone wants to connect (lib/grow.ts connectAct).
+  if (href === "/" && ui) return ui.openPage("today" as never);
   const q = new URLSearchParams(href.startsWith("/?") ? href.slice(2) : "");
   const c = q.get("c");
   if (c && ui) return ui.openCompany(c);

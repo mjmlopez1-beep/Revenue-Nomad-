@@ -215,24 +215,24 @@ const paths = async () => {
 let wp = await paths();
 const pellaPath = (l: Path[]) => l.find((w) => w.seat_id === pub("e_pt_pella"));
 // Fellow fractionals are free (PEERS_FREE): Vera sees Alpha, so who held the seat shows, with the next step, at no charge.
-check("connector: who held the seat shows free, with the next step", !!pellaPath(wp) && pellaPath(wp)!.name === P.pella && pellaPath(wp)!.next_step === "Invite to connect", pellaPath(wp));
+check("connector: who held the seat shows free, with the next step", !!pellaPath(wp) && pellaPath(wp)!.name === P.pella && pellaPath(wp)!.next_step === `Invite ${P.pella.split(" ")[0]}`, pellaPath(wp));
 await T.perform(vera.token, { type: "unlock", entity: "engagement", id: pub("e_pt_pella"), field: "operator" }).catch(() => null); // nothing to buy now
 wp = await paths();
 const pp = pellaPath(wp);
 const veraCode = T.inviteCode(vera.id);
 check(
   "connector: after the unlock, Invite to connect with the seat's claim link and the member's invite code",
-  pp?.next_step === "Invite to connect" && pp.invite_link === `https://merlin.example.com/claim/${claimTok("e_pt_pella")}?ref=${veraCode}`,
+  pp?.next_step === `Invite ${P.pella.split(" ")[0]}` && pp.invite_link === `https://merlin.example.com/claim/${claimTok("e_pt_pella")}?ref=${veraCode}`,
   pp,
 );
-check("connector: with the note the app writes, and what happens when they claim it", !!pp?.suggested_note?.startsWith("Hi Pella, you held the fractional CMO seat at Alpha Partner Co.") && pp.suggested_note.includes(pp.invite_link!) && /conversation opens between you/.test(pp.how ?? ""), pp);
+check("connector: with the note the app writes, and what happens when they claim it", !!pp?.suggested_note?.startsWith("Hi Pella, you hold the fractional CMO seat at Alpha Partner Co.") && pp.suggested_note.includes(pp.invite_link!) && /conversation opens between you/.test(pp.how ?? ""), pp);
 check("connector: no Revenue Nomad intro inbox anywhere", !/intro/i.test(JSON.stringify(wp)) && !/ask_revenue_nomad/.test(JSON.stringify(await MCP.getCompany(ctx, { company: "Alpha Partner Co" }))));
 await T.perform(vera.token, { type: "unlock", entity: "engagement", id: pub("e_pt_sam"), field: "operator" }).catch(() => null); // nothing to buy now
 wp = await paths();
 const sp = wp.find((w) => w.seat_id === pub("e_pt_sam"));
-check("connector: a seat holder who is on Merlin reads Message, with the opener", sp?.next_step === "Message Sam" && !sp.invite_link && !!sp.suggested_message?.startsWith("Hi Sam, you held the fractional RevOps Lead seat"), sp);
+check("connector: a seat holder who is on Merlin reads Message, with the opener", sp?.next_step === "Message Sam" && !sp.invite_link && !!sp.suggested_message?.startsWith("Hi Sam, you hold the fractional RevOps Lead seat"), sp);
 const g1 = (await MCP.getCompany(ctx, { company: "Alpha Partner Co" })) as { seats: { id: string; reach_them?: Path }[] };
-check("connector: the seat says the same", g1.seats.find((x) => x.id === pub("e_pt_pella"))?.reach_them?.next_step === "Invite to connect");
+check("connector: the seat says the same", g1.seats.find((x) => x.id === pub("e_pt_pella"))?.reach_them?.next_step === `Invite ${P.pella.split(" ")[0]}`);
 
 console.log("\nPartners at your kind of clients (the member's own view)");
 // A fresh member, so nothing is unlocked yet.

@@ -55,10 +55,12 @@ export interface InviteLike {
   queued?: boolean;
   /** The member sends it themselves: no address Merlin can count. */
   self?: boolean;
+  /** "Wrong email?": it was not this person's, so it is nobody's invite. */
+  wrong?: boolean;
 }
 /** Distinct addresses this member invited from their own network list, sent or queued. */
 export function listInvites(invites: readonly InviteLike[], memberId: string): number {
-  return new Set(invites.filter((x) => x.by === memberId && x.src === "contacts" && !x.self && (!!x.sent || !!x.queued)).map((x) => x.to)).size;
+  return new Set(invites.filter((x) => x.by === memberId && x.src === "contacts" && !x.self && !x.wrong && (!!x.sent || !!x.queued)).map((x) => x.to)).size;
 }
 /** The 10 credits are due now: 5 or more distinct list addresses, and never paid before. */
 export const inviteBonusDue = (invites: readonly InviteLike[], memberId: string, paidBefore: boolean) => !paidBefore && listInvites(invites, memberId) >= INVITE_BONUS_MIN;
@@ -78,7 +80,7 @@ export interface Day1Facts {
  */
 export function day1WarmHead(shown: number, total: number): string {
   const k = shown || total;
-  return k ? `You have warm ways into ${k} ${k === 1 ? "company" : "companies"} that fit` : "Merlin is finding your warm ways in";
+  return k ? `You have ways into ${k} ${k === 1 ? "company" : "companies"} that fit` : "Merlin is finding your ways in";
 }
 
 /**
@@ -166,7 +168,7 @@ export function day1Note(n: NoteIn): { subject: string; body: string; tie: strin
 
 /** "Tomorrow: ..." (owner call b): a reply is promised only when Merlin can see one (Gmail connected and read, headers only). */
 export function replyLine(watch: boolean, to: string | null): string {
-  return watch && to ? `Merlin tells you when ${firstOf(to)} replies.` : "Your next 3 warm ways in.";
+  return watch && to ? `Merlin tells you when ${firstOf(to)} replies.` : "Your next 3 ways in.";
 }
 
 export interface Day1Snap {
@@ -189,7 +191,7 @@ export function day1Rows(start: Day1Snap | null | undefined, now: Required<Omit<
   const s = start ?? {};
   const row = (label: string, from: number | null | undefined, to: number | null): Day1Row | null => (to == null ? null : { label, from: from ?? null, to });
   return [
-    row("Warm ways in", s.warm, now.warm),
+    row("Ways in", s.warm, now.warm),
     row("Fractionals invited", s.invited, now.invited),
     row("Credits", s.credits, now.credits),
     row("Companies in your pipeline", s.pipeline, now.pipeline),

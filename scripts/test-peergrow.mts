@@ -444,17 +444,17 @@ async function main() {
     const m3 = C.buildMap([], [], new Set(["c3"]), 0, n0);
     check("a fractional who leaves: the counts go down", m2.counts.fractionals === 1 && m2.counts.twoWays === 0 && m3.counts.paths === 0 && m3.counts.fractionals === 0, [m2.counts, m3.counts]);
     check("described: industry and size", C.lockedAbout("SaaS", "51–200") === "SaaS, 51–200 people" && C.lockedAbout(null, null) === "A company on Merlin");
-    check("the tile's line", C.tileWords({ fractionals: 9, paths: 40, newWeek: 6 }).line === "Your map: 9 fractionals connected with you, 40 warm paths, +6 this week");
+    check("the tile's line", C.tileWords({ fractionals: 9, paths: 40, newWeek: 6 }).line === "Your map: 9 fractionals connected with you, 40 ways in, +6 this week");
     // Owner decision 2026-12-11: the strongest warm paths rank by the strength of the path first (Connected on Merlin, then
     // You know them, then Their line of sight), then, within a layer, by fit to the ideal client, then the old tie-breaks.
     const rk = (id: string, layer: 1 | 2 | 3, fit: number, sizeMiss = false) => ({ id, name: id, about: "", target: false, layer, via: layer === 2 ? ["f1"] : [], sight: layer === 3 ? ["f1"] : [], know: layer === 1 ? 1 : 0, since: null, fit, sizeMiss });
     const ranked = C.buildMap(frs.slice(0, 1), [rk("sight-fits", 3, 90_000), rk("know-poor", 1, 10), rk("linked-poor", 2, 5), rk("know-fits", 1, 50_000), rk("linked-fits", 2, 40_000), rk("know-small", 1, 90_000, true), rk("sight-poor", 3, 0)], new Set(), 0, n0);
     check("ranking: the strength of the path first, then fit within it (a size outside the ideal client last)", ranked.cos.map((c) => c.id).join() === "linked-fits,linked-poor,know-fits,know-poor,know-small,sight-fits,sight-poor", ranked.cos.map((c) => c.id));
     check("the strongest: the first 5 of that order, and fewer when fewer exist (never empty slots)", C.strongest(ranked.cos).map((c) => c.id).join() === "linked-fits,linked-poor,know-fits,know-poor,know-small" && C.strongest(ranked.cos.slice(0, 2)).length === 2 && C.strongest([]).length === 0);
-    check("See all says the one warm-paths number", C.seeAllWords(63) === "See all 63 warm paths" && C.seeAllWords(1_204) === "See all 1,204 warm paths" && C.seeAllWords(1) === "See your warm path");
+    check("See all says the one warm-paths number", C.seeAllWords(63) === "See all 63 ways in" && C.seeAllWords(1_204) === "See all 1,204 ways in" && C.seeAllWords(1) === "See your way in");
     check("the drawing's heading counts what is drawn", C.topWords(5) === "Your top five, at a glance" && C.topWords(2) === "Your top two, at a glance" && C.topWords(1) === "Your strongest path, at a glance");
     check("Ask <First> on a Connected on Merlin path: a note the member edits, naming the company only as they may see it", C.linkAsk("Dana K.", "Fernhill", "x") === "Hi Dana, Merlin shows you know Fernhill. Would you be open to introducing me to the decision maker there?" && /a company I'm looking at \(SaaS, 11–50 people\)/.test(C.linkAsk("Dana K.", null, "SaaS, 11–50 people")));
-    check("the bell's line", C.mapBellLine("Priya Nair", 6, 2, true) === "Priya Nair joined Merlin. 6 new warm paths opened for you. 2 are on your target list.");
+    check("the bell's line", C.mapBellLine("Priya Nair", 6, 2, true) === "Priya Nair joined Merlin. 6 new ways in opened for you. 2 are on your target list.");
 
     // On the server: Ivy's map from the pairs above (Ann, Cy, Dee) and Quinn, who joined from her invite.
     const v = await G.growMap("tok-mem_ivy");
@@ -488,7 +488,7 @@ async function main() {
     check("the invite screen: no consent footer (minimal text), Invite N fractionals (Day 1), Skip for now, the room line", !/INVITE_CONSENT|data-consent/.test(ik) && /inviteManyButton\(picked\.size\)/.test(ik) && /Skip for now/.test(ik) && /roomWords/.test(ik));
     // Nothing is picked unless the member asked: Home's "Build your network" opens it with the strongest ticked (owner, Dec 16, 2026).
     check("Day 1 (owner 2026-12-19): the best 20 of the member's own list ticked, or what Build your network ticked", /if \(!ticked\?\.length\) setPicked\(new Set\(preTicked\(r\.people\)\)\)/.test(ik) && /useState<ReadonlySet<string>>\(new Set\(ticked \?\? \[\]\)\)/.test(ik) && /setOpen\(\(o\) => o \?\? \{ how: "offer", ticked: \[\] \}\)/.test(ik) && /openInviteKnown\(faces\.map/.test(read("app/post/ui3/GrowTile.tsx")));
-    check("then N invites sent, with See your map", /sentWords/.test(ik) && /See your map/.test(ik));
+    check("then N invites sent, with See warm ways in", /sentWords/.test(ik) && /data-see-warm>\s*See warm ways in/.test(ik));
     check("it opens after Google or the LinkedIn file, and later from Warm Paths' network strip and Home", /growCheck\(\)/.test(read("app/post/ui3/ImportPicker.tsx")) && /openInviteKnown/.test(read("app/post/ui3/Network.tsx")) && /openInviteKnown/.test(read("app/post/ui3/GrowTile.tsx")) && /<InviteKnownHost \/>/.test(read("app/post/TradingPost.tsx")));
     const nw = read("app/post/ui3/Network.tsx");
     check("Warm Paths: the network strip, then the strongest warm paths, then People you know", nw.indexOf("<NetStrip") > 0 && nw.indexOf("<NetStrip") < nw.indexOf("<GrowMap read={map}") && nw.indexOf("<GrowMap read={map}") > 0 && nw.indexOf("<GrowMap read={map}") < nw.indexOf("data-nw-fold="));
@@ -498,7 +498,7 @@ async function main() {
       const fold = nw.slice(nw.indexOf("data-nw-fold="), nw.indexOf("{pop && popP"));
       check("My Network: no four cards and no next move", !/m-kpis/.test(nw) && !/<NextMove\b|function NextMove\(/.test(nw));
       check("My Network: the people and nurture lists sit in one section, closed at first", /const \[folded, setFolded\] = useState\(true\)/.test(nw) && fold.includes("nw-nurture") && fold.includes("nw-main") && /\{!folded && \(/.test(fold));
-      check("its one toggle is the secondary People you know (N)", /className="m-btn m-btn-secondary nw-fold-t" aria-expanded=\{!folded\}/.test(fold) && /People you know \(\{\(knownCount\(k\.known\) \?\? people\.length\)/.test(fold));
+      check("its one toggle is the secondary Contacts and connections (N)", /className="m-btn m-btn-secondary nw-fold-t" aria-expanded=\{!folded\}/.test(fold) && /Contacts and connections \(\{\(knownCount\(k\.known\) \?\? people\.length\)/.test(fold));
       check("nothing in it is lime", fold.length > 200 && !/m-btn-primary/.test(fold));
     }
     check("Connected on Merlin: who worked there only for a seat they held, who works there now for one they hold, else who may know someone there", C.linkHow(true) === "who worked there" && C.linkHow(true, true) === "who works there now" && C.linkHow(false) === "who may know someone there" && /linkHow\(!!co\.seated\?\.includes\(f\.id\), now\)/.test(read("app/post/ui3/GrowMap.tsx")) && !/who has worked with them/.test(read("app/post/ui3/GrowMap.tsx")));
@@ -548,8 +548,8 @@ async function main() {
 
     // 7b. The weekly email's map line: the same counts as the tile, only when something is new, real numbers only.
     const D = await import("../lib/digest.ts");
-    check("the map line's words", C.mapWeekWords({ fractionals: 9, paths: 40, newWeek: 6, newFr: 2 })?.line === "Your map this week: 9 fractionals connected with you, 40 warm paths. New this week: +2 fractionals, +6 warm paths.", C.mapWeekWords({ fractionals: 9, paths: 40, newWeek: 6, newFr: 2 }));
-    check("one of each: singular words", C.mapWeekWords({ fractionals: 1, paths: 1, newWeek: 1, newFr: 0 })?.line === "Your map this week: 1 fractional connected with you, 1 warm path. New this week: +1 warm path.");
+    check("the map line's words", C.mapWeekWords({ fractionals: 9, paths: 40, newWeek: 6, newFr: 2 })?.line === "Your map this week: 9 fractionals connected with you, 40 ways in. New this week: +2 fractionals, +6 ways in.", C.mapWeekWords({ fractionals: 9, paths: 40, newWeek: 6, newFr: 2 }));
+    check("one of each: singular words", C.mapWeekWords({ fractionals: 1, paths: 1, newWeek: 1, newFr: 0 })?.line === "Your map this week: 1 fractional connected with you, 1 way in. New this week: +1 way in.");
     // QA retest, Dec 17, 2026: three different groups, each named for who it counts, never two "you know" counts.
     {
       const FM = await import("../app/post/fractionalsModel.ts");
@@ -564,10 +564,10 @@ async function main() {
       check("Warm Paths' strip names the connected count, and the invite dialog the not-on-Merlin count", /connectedWords\(fractionals\)/.test(read("app/post/ui3/Network.tsx")) && !/you know on Merlin/.test(read("app/post/ui3/Network.tsx")) && /networkHead\(data\.total\)/.test(read("app/post/ui3/InviteKnown.tsx")) && /contactsViewLine\(counts\.know\)/.test(read("app/post/fractionals/FractionalsPage.tsx")));
     }
     check("nothing new this week: no map line", C.mapWeekWords({ fractionals: 9, paths: 40, newWeek: 0, newFr: 0 }) === null && C.mapWeekWords(null) === null);
-    check("never an invented number: new can't exceed the total, and anything that isn't a count is nothing", C.mapWeekWords({ fractionals: 2, paths: 3, newWeek: 99, newFr: 99 })?.line.includes("+2 fractionals, +3 warm paths") === true && C.mapWeekWords({ fractionals: NaN, paths: -4, newWeek: "7" as never, newFr: Infinity }) === null);
+    check("never an invented number: new can't exceed the total, and anything that isn't a count is nothing", C.mapWeekWords({ fractionals: 2, paths: 3, newWeek: 99, newFr: 99 })?.line.includes("+2 fractionals, +3 ways in") === true && C.mapWeekWords({ fractionals: NaN, paths: -4, newWeek: "7" as never, newFr: Infinity }) === null);
     const base = { name: "Ivy Inviter", email: "ivy@example.com", function: "Sales", newRoles: 3, newRolesMine: 2, newRolesMineHidden: 0, byFunction: [{ function: "Sales", n: 2 }, { function: "Marketing", n: 1 }], closedRoles: 0, seatFactsMissing: 0, credits: 12, appUrl: "https://post.example.com/", unsubscribeUrl: "https://post.example.com/api/table/unsubscribe?m=x&s=y", rolesUrl: "https://post.example.com/?v=hiring" };
     const withMap = D.renderDigest({ ...base, map: { fractionals: 9, paths: 40, newWeek: 6, newFr: 2, url: "https://post.example.com/?p=network&k=x" } } as never);
-    check("the weekly email carries the one map line and See your map, in the text and the HTML", withMap.text.includes("Your map this week: 9 fractionals connected with you, 40 warm paths. New this week: +2 fractionals, +6 warm paths.") && withMap.text.includes("See your map: https://post.example.com/?p=network&k=x") && withMap.html.includes("Your map this week: 9 fractionals") && /data-map-line[^>]*>See your map</.test(withMap.html));
+    check("the weekly email carries the one map line and See your map, in the text and the HTML", withMap.text.includes("Your map this week: 9 fractionals connected with you, 40 ways in. New this week: +2 fractionals, +6 ways in.") && withMap.text.includes("See your map: https://post.example.com/?p=network&k=x") && withMap.html.includes("Your map this week: 9 fractionals") && /data-map-line[^>]*>See your map</.test(withMap.html));
     const flat = D.renderDigest({ ...base, map: { fractionals: 9, paths: 40, newWeek: 0, newFr: 0, url: "https://post.example.com/?p=network" } } as never);
     const none = D.renderDigest(base as never);
     check("nothing new on the map, or no map: no map line at all", !/Your map/.test(flat.text + flat.html) && !/Your map/.test(none.text + none.html));

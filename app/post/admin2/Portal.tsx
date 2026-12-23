@@ -411,9 +411,9 @@ function Story({ r, a, up, go, win, setWin }: { r: PortalReport; a: Admin; up: b
       </div>
 
       <Card tag="Needs you" tone="amber" title={needs} line={r.gap.noPipeline ? `${n0(r.gap.walled)} of them hit 0 credits at an unlock. Ask the rest why.` : undefined} data="needs-you">
-        {r.gap.noPipeline ? (
+        {r.attention.some((x) => x.kind === "openedQuiet") ? (
           <button type="button" className="ap-btn" onClick={() => go("members", "openedQuiet")}>
-            See those members
+            Members gone quiet
           </button>
         ) : null}
         <button type="button" className="ap-link" onClick={() => go("tools")}>
@@ -758,8 +758,8 @@ function Growth({ r, a, slots }: { r: PortalReport; a: Admin; slots: Slots }) {
         <Card title="Other ways in" data="ways-in">
           <Rows
             items={[
-              ["Invites to connect sent", n0(h.invites.sent)],
-              ["Joined through an invite to connect", n0(h.invites.joined)],
+              ["Seat holders invited", n0(h.invites.sent)],
+              ["Joined through that invite", n0(h.invites.joined)],
               ["Invite bonus paid", `${plural(h.invites.bonusMembers, "member", "members")}, ${plural(h.invites.bonusCredits, "credit", "credits")}`],
               ["Visits from Sent with Merlin", n0(h.sentLinks?.visits ?? 0)],
               ["Sign-ups from Sent with Merlin", n0(h.sentLinks?.joins ?? 0)],

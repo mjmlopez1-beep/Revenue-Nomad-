@@ -69,7 +69,7 @@ export function linksOf(seed: Seed, s: State, me: Pick<Member, "id">): Links {
     // Connect (lib/connectCore.ts): the person who joined through it is connected with the member too, both ways.
     else if (i.collab && i.joined === me.id) put(i.by, "invited", i.joinedAt ?? i.at);
     // An invite email accepted at the address it went to: the same, both ways, as a Connect. Before the tick marks it too.
-    else if (self && (i.joined === me.id || (!i.joined && !!i.email && self.referredBy === i.by && self.at >= i.at && self.email?.toLowerCase() === i.email.toLowerCase()))) put(i.by, "invited", i.joinedAt ?? self.at, true);
+    else if (self && (i.joined === me.id || (!i.joined && !i.wrong && !!i.email && self.referredBy === i.by && self.at >= i.at && self.email?.toLowerCase() === i.email.toLowerCase()))) put(i.by, "invited", i.joinedAt ?? self.at, true);
   }
   for (const i of s.peers?.invites ?? []) if (i.by === me.id && i.joined) put(i.joined, "invited", i.joinedAt ?? i.at);
   for (const m of s.members) if (m.referredBy === me.id) put(m.id, "invited", m.at);

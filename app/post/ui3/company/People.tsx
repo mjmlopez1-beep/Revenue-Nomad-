@@ -20,7 +20,7 @@ import { useApp } from "../../shell/pages";
 import { Sheet, useUi } from "../../ui";
 import { ENRICH_EMAIL } from "../../clay/Clay";
 import { useAddThem } from "../AddConfirm";
-import { ConnectContacts, HolderAct, HolderBtn, refOf } from "../CompanyPeople";
+import { ConnectContacts, HolderAct, HolderBtn, SeatAsk, refOf } from "../CompanyPeople";
 import { hiringManager, picOf, hireFnOf, linkedInPeople, openRolesOf, seatWays, webLink, type CoPerson, type SeatLine, type SeatWay } from "../coIntel";
 import { Ic } from "../icons";
 import { Av } from "../parts";
@@ -73,6 +73,7 @@ export function PeopleCard({ i, name, record, routes, all, seats, fn, focus, dea
       <h2 className="cop-h2" id="co-people-h">
         {peopleHead(rows.length, name, hidden)}
       </h2>
+      <SeatAsk i={i} seats={seats} />
       <ul className="cop-people">
         {list.map((r) => (
           <Row key={r.key} i={i} r={r} way={r.seat ? ways.get(r.seat.id) ?? null : null} onAsk={onAsk} onLocked={onLocked} onSeat={(id) => setSheet({ k: "seats", at: id })} onDetails={(id) => setSheet({ k: "people", at: id })} />

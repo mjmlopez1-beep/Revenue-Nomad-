@@ -153,7 +153,7 @@ function netResult(st: NonNullable<Me["started"]>, live: JourneyLive): string {
   const fileLine = files.length ? `${andList(files)[0].toUpperCase()}${andList(files).slice(1)}.` : "";
   if (n.google) return [googleAddedWords(n.google), fileLine].filter(Boolean).join(" ");
   // Google is in but its counts aren't read yet: no other count stands in for them.
-  const warm = !st.google && (n.warm ?? 0) > 0 ? many(n.warm!, "warm path", "warm paths") : null;
+  const warm = !st.google && (n.warm ?? 0) > 0 ? many(n.warm!, "way in", "ways in") : null;
   if (!files.length) return warm ? `${warm[0].toUpperCase()}${warm.slice(1)} into companies that fit you.` : "Merlin now shows who you know at companies that fit you, and who can introduce you.";
   const line = andList(warm ? [...files, warm] : files);
   return `${line[0].toUpperCase()}${line.slice(1)}.`;

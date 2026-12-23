@@ -114,7 +114,7 @@ async function main() {
   {
     const d1 = read("app/post/ui3/Day1.tsx");
     check("Day 1's step and count come from the journey (stepOf), never typed in", !/DAY1_STEPS|STEP_N/.test(d1) && /const at = stepOf\(c\.start\.journey, "explore"\)/.test(d1) && /Day 1 · Step \{n\} of \{of\}/.test(d1));
-    check("step 3 never says Merlin is finding warm ways in while the page counts some", D.day1WarmHead(0, 4) === "You have warm ways into 4 companies that fit" && D.day1WarmHead(2, 4) === "You have warm ways into 2 companies that fit" && D.day1WarmHead(0, 0) === "Merlin is finding your warm ways in" && /day1WarmHead\(n, warmTotal\(warm\)\)/.test(d1));
+    check("step 3 never says Merlin is finding warm ways in while the page counts some", D.day1WarmHead(0, 4) === "You have ways into 4 companies that fit" && D.day1WarmHead(2, 4) === "You have ways into 2 companies that fit" && D.day1WarmHead(0, 0) === "Merlin is finding your ways in" && /day1WarmHead\(n, warmTotal\(warm\)\)/.test(d1));
   }
 
   /* ---------- 1. the seven steps ---------- */
@@ -177,7 +177,7 @@ async function main() {
     const v = await t.buildView("tok-mem_alex");
     check("the view says the bonus is paid (the tag goes) and counts the list invites", v.me.day1?.bonus === true && v.me.day1?.invites === 20, v.me.day1);
     check("the invite email's button: Accept Alex's invite", mails.some((m) => /Accept Alex(&#39;|'|’)s invite/.test(m.html) && /Accept Alex's invite/.test(m.text)));
-    check("nothing is sent without the member's tap: the screen sends only what is ticked", /sendInvites\(\[\.\.\.picked\]\)/.test(code("app/post/ui3/InviteKnown.tsx")) && !/sendInvites\(.*"all"/.test(code("app/post/ui3/InviteKnown.tsx")));
+    check("nothing is sent without the member's tap: the screen sends only what is ticked", /const ids = \[\.\.\.picked\]\.filter\(\(id\) => !sentTo\[id\]\);\s*const r = await sendInvites\(ids,/.test(code("app/post/ui3/InviteKnown.tsx")) && !/sendInvites\(.*"all"/.test(code("app/post/ui3/InviteKnown.tsx")));
   }
 
   /* ---------- 3. step 3: the first warm way in ---------- */
@@ -237,7 +237,7 @@ async function main() {
     check("an invite row never says the title twice: Title says Interim CMO is dropped, another reason stays", D.personLine("Interim CMO", "Title says Interim CMO") === "Interim CMO" && D.personLine("Fractional CFO", "Knows 3 of your targets") === "Fractional CFO · Knows 3 of your targets" && D.personLine(null, "Title says CMO") === "Title says CMO");
     {
       const ik = code("app/post/ui3/InviteKnown.tsx");
-      check("the invite rows use personLine, and the consent footer is gone (minimal text)", (ik.match(/personLine\(p\.title, p\.why\[0\]\)/g) ?? []).length === 2 && !/INVITE_CONSENT|data-consent/.test(ik));
+      check("the invite row (one, ticked or searched) uses personLine, and the consent footer is gone (minimal text)", (ik.match(/personLine\(p\.title, p\.why\[0\]\)/g) ?? []).length === 1 && !/INVITE_CONSENT|data-consent/.test(ik));
       const co = code("app/post/ui3/Company.tsx");
       check("Day 1's steps on the company page are its own next step: one card, one lime button (owner, Dec 22, 2026)", !/<Day1Company|day1On/.test(co) && /what: "draft"/.test(code("app/post/ui3/company/Top.tsx")));
       check("Day 1's email step opens the page at its people, where the email says its price", /intent === "day1" && next === "unlock"[^\n]*\? "people"/.test(co) && /See email, \{creditsWord/.test(code("app/post/ui3/company/People.tsx")));
@@ -265,7 +265,7 @@ async function main() {
     const by = (l: string) => rows.find((r) => r.label === l);
     check("the rows: before and after, from real counts", by("Fractionals invited")?.to === 20 && by("Credits")?.from === 25 && by("Credits")?.to === 34 && by("Companies in your pipeline")?.to === 1 && by("Notes sent")?.to === 1, rows);
     check("no snapshot: no made-up before", D.day1Rows(null, { warm: 2, invited: 1, credits: 3, pipeline: 1, sent: 1 }).every((r) => r.from === null));
-    check("no reply watch without Gmail read: the line falls back", v.me.day1?.replyWatch !== true && D.replyLine(false, "Ari Patel") === "Your next 3 warm ways in.");
+    check("no reply watch without Gmail read: the line falls back", v.me.day1?.replyWatch !== true && D.replyLine(false, "Ari Patel") === "Your next 3 ways in.");
     check("with Gmail read: Merlin tells you when Ari replies", D.replyLine(true, "Ari Patel") === "Merlin tells you when Ari replies.");
     check("the reply watch is Merlin's real one (Gmail metadata connected and reading)", /n\.gmail\.status !== "reconnect" && !!n\.gm/.test(read("lib/table.ts")));
   }

@@ -74,7 +74,7 @@ import { closestCase, resultWords } from "../evidence/closest";
 import type { RadarRow } from "../radar/types";
 import { isFullTimeRole, roleKey } from "../matchRules";
 import { countsAsDemand, groupOf, kindLabel, networkGroupTitle } from "../oppKind";
-import { seatGoing } from "../seatNow";
+import { seatGoing, seatSaidNow } from "../seatNow";
 import { MORE_MOVES_LINE, buyerWhat, findBuyer, hiredWords, isBuyer, knowLine, moveWithoutPerson, type FindBuyer } from "../moves";
 import { draftNote, noteFacts } from "../moveNote";
 import { VOICE_FIELDS, VoiceProblem, cleanVoice, styleOf, voiceRows } from "../voice";
@@ -353,7 +353,7 @@ export function reachOf(e: EngagementRec, i: CoInfo, mv: MemberView, base = publ
   const first = firstOf(h.v);
   const me = mv.view.me;
   const linkedin_search = `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(h.v)}`;
-  const words = { first, role: shown(e.cells.role), fn: shown(e.cells.function), company: i.c.name, myTitle: me?.title ?? null, myFn: me?.function ?? null };
+  const words = { first, role: shown(e.cells.role), fn: shown(e.cells.function), company: i.c.name, now: seatSaidNow(e), myTitle: me?.title ?? null, myFn: me?.function ?? null };
   if (h.member)
     return {
       next_step: `Message ${first}`,
@@ -364,7 +364,7 @@ export function reachOf(e: EngagementRec, i: CoInfo, mv: MemberView, base = publ
   if (e.invite) {
     const link = `${base}${e.invite.path}`;
     return {
-      next_step: "Invite to connect",
+      next_step: `Invite ${first}`,
       how: `${first} isn't on Merlin yet. Send them this note with the link. When they claim their seat through it, a conversation opens between you on Merlin, and if they're new to Merlin you both get ${REFERRAL_BONUS} credits.`,
       invite_link: link,
       suggested_note: inviteNote({ ...words, icp: me?.icp ?? null, link }),
@@ -1890,7 +1890,7 @@ export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
                         ? "A hello to the fractional who holds the seat now (sent on Merlin, or by email): never a request for an introduction"
                         : "A first message to the fractional who held the seat (sent on Merlin, or by email)"
                       : facts.kind === "holderInvite"
-                        ? "An invite to connect, with the seat's claim link"
+                        ? "An invite to Merlin, with the seat's claim link"
                         : "A reply to the open role",
               facts: {
                 company: facts.company,

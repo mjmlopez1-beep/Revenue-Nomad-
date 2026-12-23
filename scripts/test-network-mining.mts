@@ -264,7 +264,7 @@ async function main() {
     // A LinkedIn connection with no address: the member sends it on LinkedIn, and the list remembers.
     const li = after.people.find((x) => x.reach === "linkedin" && !x.who)!;
     const note = await G.growNote("tok-hub", { kc: li.id });
-    check("Invite on LinkedIn: the note is drafted, with no address", !!note && !!note.mail && !JSON.stringify(note).includes("@example"), note);
+    check("Message on LinkedIn: the note is drafted, with no address", !!note && !!note.mail && !JSON.stringify(note).includes("@example"), note);
     await G.performGrow("tok-hub", { type: "grow.invite", kc: li.id, how: "linkedin" }, "https://post.example.com");
     check("after the member sends it themselves, they leave the list", !(await G.knownInvite("tok-hub", now))!.people.some((x) => x.id === li.id));
     const noMail = after.people.find((x) => x.reach === "linkedin" && !x.who && x.id !== li.id)!;
@@ -272,7 +272,7 @@ async function main() {
       () => "sent",
       (e: Error) => e.message,
     );
-    check("Invite with no address says what to do", one === `Merlin has no email for ${noMail.name.split(" ")[0]}. Invite them on LinkedIn.`, one);
+    check("Invite with no address says what to do", one === `Add ${noMail.name.split(" ")[0]}'s email and Merlin sends it for you.`, one);
   }
 
   /* ---------- 8. Home's Your map card ---------- */
@@ -283,7 +283,7 @@ async function main() {
     check("the headline states the fact with real numbers", a.head === "You know 340 fractionals. 28 are on Merlin." && a.tab === "Your map", a);
     check("the button reads Build your network, never a count", a.invite === "Build your network" && C.MAP_INVITE === "Build your network");
     const b = w({ known: 340, onMerlin: 28, offered: 300, targets: 4 });
-    check("targets first: You know someone at 4 of your targets.", b.head === "You know someone at 4 of your targets." && b.line === "340 fractionals you know. Invite these 5 to Merlin.", b);
+    check("targets first: You have a way in at 4 of your targets.", b.head === "You have a way in at 4 of your targets." && b.line === "340 fractionals you know. Invite these 5 to Merlin.", b);
     check("the line names the faces as people to invite, with the faces' count", w({ known: 1172, onMerlin: 28, offered: 300, faces: 5 }).line === "Invite these 5 to Merlin. Their clients become your warm paths." && w({ known: 1172, onMerlin: 0, offered: 2, faces: 2, targets: 3 }).line === "1,172 fractionals you know. Invite these 2 to Merlin." && w({ known: 40, onMerlin: 40, offered: 0, targets: 2 }).line === "You know 40 fractionals. 40 are on Merlin." && w({ known: 9, onMerlin: 1, offered: 1, faces: 1 }).line === "Invite this one to Merlin. Their clients become your warm paths.");
     check("the on-Merlin count stays in the headline", a.head.includes("28 are on Merlin.") && w({ known: 9, onMerlin: 0, offered: 1 }).head.includes("None are on Merlin yet."));
     check("no sources: names what to add, no button", w({ sources: false }).head === "Merlin hasn't seen your network yet." && w({ sources: false }).invite === null);

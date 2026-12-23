@@ -34,7 +34,7 @@
   flex: 1 1 auto;
 }
 /* Sent (owner, Dec 18: "It looks so undesigned"): one quiet line, the Connect button's own height and radius, centered,
-   a check and "Connection sent". No grey slab, no second line: the date is the tooltip, and a tap says it. */
+   a check and "Invite sent". No grey slab, no second line: the date is the tooltip, and a tap says it. */
 .cn-pill {
   min-height: 44px;
   min-width: 0;

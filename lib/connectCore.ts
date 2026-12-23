@@ -1,16 +1,22 @@
 /**
- * Connect (owner 2026-12-13, in place of Invite to collaborate): the rules and the words, shared by the server
+ * Three words for reaching a fractional, one meaning each (owner, Dec 23, 2026). scripts/test-connect.mts checks them.
+ *
+ *   Connect   asks someone on Merlin to connect (lib/connectAsk.ts, app/post/InviteOne.tsx MemberConnect). No message, no email.
+ *   Message   opens a chat with someone on Merlin (app/post/Messages.tsx ConnectButton).
+ *   Invite    emails someone who is not on Merlin yet (app/post/ConnectInvite.tsx, app/post/InviteOne.tsx).
+ *
+ * Inviting (owner 2026-12-13, in place of Invite to collaborate): the rules and the words, shared by the server
  * (lib/grow.ts, lib/fractionals.ts, lib/table.ts), the screens (app/post/ConnectInvite.tsx) and the checks
  * (scripts/test-connect.mts). No imports, so every side can read it.
  *
- *   Connect             every fractional card or row for someone not on Merlin, in every look. Never for someone outside
+ *   Invite              every fractional card or row for someone not on Merlin, in every look. Never for someone outside
  *                       the US, in California, who used Remove my name or tapped "Don't invite me again": no button and
  *                       no "Not on Merlin" label there.
- *   One tap             the member taps Connect and Merlin sends their default note at once (owner, Dec 18), from them
+ *   One tap             the member taps Invite and Merlin sends their default note at once (owner, Dec 18), from them
  *                       ("<Member> would like to refer you business"), never showing the address.
  *                       The tap is the member's tap: nothing goes without it. Without an address, a sheet asks the
  *                       member to add one (used only for this invite, kept as the member's own) or to send it themselves.
- *   Connection sent     after a send, for that member, with the date as its tooltip.
+ *   Invite sent         after a send, for that member, with the date as its tooltip.
  *   Send again          once every CONNECT_GAP_HOURS, at most CONNECT_MAX sends per member per person, never after
  *                       "Don't invite me again". The limit is said at the moment it applies.
  *   Connected           they joined through the link: connected on Merlin, on every card, for that member.
@@ -22,8 +28,8 @@ export const CONNECT_GAP_MS = CONNECT_GAP_HOURS * 60 * 60 * 1000;
 export const CONNECT_MAX = 3;
 
 export const CONNECT_WORDS = {
-  button: "Connect",
-  pending: "Connection sent",
+  button: "Invite",
+  pending: "Invite sent",
   /** The same, where a phone's directory row has room for one word beside the name. */
   sent: "Sent",
   again: "Send again",
@@ -36,7 +42,7 @@ export const CONNECT_WORDS = {
 export const connectAskWords = (first: string) => `Add ${first}'s email and Merlin sends it for you.`;
 export const connectAsks = (msg: string | null | undefined) => !!msg && /^Add .+'s email and Merlin sends it for you\.$/.test(msg.trim());
 
-/** What a member's Connect for one person reads now. */
+/** What a member's Invite for one person reads now. */
 export type ConnectStage = "new" | "pending" | "again" | "capped" | "connected";
 
 /** `at`: this member's last send to them, `n`: their sends in total, `connected`: they joined through a link. */

@@ -83,7 +83,7 @@ console.log("\n4. Warm Paths");
 {
   const w = read("app/post/ui3/Warm.tsx");
   // FUNC-4: the chip is the one label of the path's level and hand-offs (lib/paths/rank.ts routeLabel), still one chip and never the route type beside it.
-  check("the path's chip names the kind of way in, never a warmth band beside a relationship band", /const kindWord: string \| null = type && level \? routeLabel\(\{ between, level \}\) : null;/.test(w) && /export function routeLabel\(r: \{ between: number; level: PathLevel \}\): string \{\s*if \(r\.level === "cold"\) return "Direct outreach";/.test(read("lib/paths/rank.ts")) && /\{kindWord\}\s*<\/span>/.test(w) && !/>\s*\{type\}\s*<\/span>/.test(w));
+  check("the path's chip names the kind of way in, never a warmth band beside a relationship band", /const kindWord: string \| null = type && level \? routeLabel\(\{ between, level \}\) : null;/.test(w) && /export function routeLabel\(r: \{ between: number; level: PathLevel \}\): string \{\s*(?:\/\/[^\n]*\n\s*)?if \(r\.level === "cold"\) return r\.between > 0 \? "Long shot" : "Direct outreach";/.test(read("lib/paths/rank.ts")) && /\{kindWord\}\s*<\/span>/.test(w) && !/>\s*\{type\}\s*<\/span>/.test(w));
   check("the route type stays on the page for what reads it", /data-route-type=\{type\}/.test(w));
   check("the picker says Loading the company while it loads, never a lowercase this company", /"Loading the company"/.test(w) && /<b>\{pickName\}<\/b>/.test(w));
 }

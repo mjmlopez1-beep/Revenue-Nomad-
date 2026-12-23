@@ -825,6 +825,8 @@ export interface PeerFind {
   connect?: { path: string; seat?: string; at?: string; n?: number; connected?: true };
   /** On Merlin: connected with the viewer (lib/paths/links.ts), as the Fractionals directory says it (standingOf). */
   connected?: true;
+  /** On Merlin: the viewer asked to connect, and no yes yet. */
+  asked?: true;
   /** On Merlin: the latest conversation with them, and where it stands. */
   thread?: { id: string; words: string };
   /** On Merlin: what Merlin knows of how the viewer knows them, as a first-person sentence ("We've traded emails before."), or none. */

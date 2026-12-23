@@ -760,7 +760,7 @@ export function buildMove(c: CompanyRec, row: RadarRow, know: KnowPerson | undef
     const first = firstOf(way.name);
     if (way.now) return { ...base, do: "holderMessage", title: peerAct(first, !!way.tie && way.tie !== "never"), line: `${first} holds ${seat} now. Ask how it is going and where you can help.` };
     if (way.member) return { ...base, do: "holderMessage", title: "Message the seat holder", line: `${first} held ${seat} and is on Merlin. Ask how the work came about.` };
-    if (way.invite) return { ...base, do: "holderInvite", title: "Invite them to connect", line: `${first} held ${seat} and isn't on Merlin yet. Your note carries their claim link.` };
+    if (way.invite) return { ...base, do: "holderInvite", title: `Invite ${first}`, line: `${first} held ${seat} and isn't on Merlin yet. Your note carries their claim link.` };
     return { ...base, do: "record", title: "Open the company", line: `${first} held ${seat} and isn't on Merlin yet. ${nobody}` };
   }
   if (way.kind === "role") {
@@ -789,7 +789,7 @@ export function buyerNoteMove(c: CompanyRec, b: BuyerOnFile, me: MoveMe, row: Ra
  * their own source says so ("From your LinkedIn since 2023, not met"). Unknown counts as not met.
  */
 export const notMetYet = (k: { warmth?: Warmth | null; last?: string | null; why?: string | null }): boolean =>
-  /\bnot met\b|haven't met/i.test(k.why ?? "") || (!k.warmth && !k.last);
+  /\bnot met\b|never in touch|haven't met/i.test(k.why ?? "") || (!k.warmth && !k.last);
 
 /** What a note to one person needs, whichever page drafts it (the company page, Warm Paths, Companies, My Network). */
 export interface PersonNoteIn {

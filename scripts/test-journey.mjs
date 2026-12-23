@@ -1028,7 +1028,8 @@ async function journeyP() {
   check("…and its steps don't promise a reply or a meeting (they are possible next steps)", dr && !(dr.how ?? []).some((h) => /^\S+ replies$|^You meet /.test(h)) && (dr.how ?? []).some((h) => /may reply|^If .+ replies|^No reply\?/.test(h)), dr?.how);
   const intro = await wayOf("trial", INTRO_K);
   const ir = (intro?.routes ?? []).find((r) => r.between === 1);
-  check("the opening reached through Tatum: one person in between, labelled Warm intro", (ir?.type ?? ir?.way) === "Warm intro" && ir?.nodes?.length === 3 && !!intro?.openRole, ir && { type: ir.type, way: ir.way, nodes: ir.nodes?.length, openRole: intro?.openRole });
+  // The member's LinkedIn file is all there is on Tatum: connected, never in touch. That path is rated lowest and never called warm, by its type or by its band (owner, Dec 23, 2026).
+  check("the opening reached through Tatum: one person in between, never in touch, so Long shot by its type and by its band", ir?.type === "Long shot" && ir?.way === "Long shot" && /never in touch|^You wrote to them/.test(ir?.links?.[0]?.words ?? "") && ir?.nodes?.length === 3 && !!intro?.openRole, ir && { type: ir.type, way: ir.way, nodes: ir.nodes?.length, openRole: intro?.openRole });
   const warm = (await req("GET", "/api/paths?warm=1", { as: "trial" })).json?.warm;
   for (const [k, r] of [[DIRECT_K, dr], [INTRO_K, ir]]) {
     const row = (warm?.rows ?? []).find((x) => x.id === co(k).id);
@@ -1045,14 +1046,14 @@ async function journeyP() {
     await settle(page);
     // The page's filters come with its list.
     await shows(page, () => [...document.querySelectorAll("main button")].some((b) => /^(Warm (intros|ways in)|Ways in \()/.test(b.innerText.trim())), null, 10000);
-    const warmTab = page.getByRole("button", { name: /Warm (intros|ways in)/ }).first();
+    const warmTab = page.getByRole("button", { name: /^Ways in \(/ }).first();
     const all = (await page.locator("main").innerText()).replace(/\s+/g, " ");
     const inTargets = new RegExp(seedCo(DIRECT_K).fields.name).test(all);
     if ((await warmTab.count()) && (await warmTab.isEnabled())) {
       await warmTab.click();
       await page.waitForTimeout(800);
       const txt = await page.locator("main").innerText();
-      // The chip is Warm ways in (people the member knows, directly or through someone): the direct one is there as a note to write yourself, never an intro.
+      // The chip is Ways in (people the member knows, directly or through someone): the direct one is there as a note to write yourself, never an intro.
       const direct3 = new RegExp(seedCo(DIRECT_K).fields.name).test(txt);
       check("the Targets warm filter never calls the CEO known directly an intro", !direct3 || /yourself|Direct connection/.test(txt), txt.slice(0, 300));
       check("…and does count the opening reached through Tatum", new RegExp(seedCo(INTRO_K).fields.name).test(txt) || !new RegExp(seedCo(INTRO_K).fields.name).test(all), txt.slice(0, 300));
