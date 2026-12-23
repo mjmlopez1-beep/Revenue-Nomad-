@@ -322,8 +322,10 @@ async function pages() {
     await settle(p, READY);
     await p.click('[data-co-act="pipeline"]');
     const ok = await p.waitForSelector('[data-co-status="reach"] [data-co-go="way"]', { timeout: 15_000 }).then(() => true, () => false);
-    const v = await look(p);
-    check("the card moves on to the way in, still one lime button", ok && v.lime.join() === "Ask Priya", v.lime);
+    // The way's button is there; its words come with the page's next draw. The last look is the one that counts.
+    let v = await look(p);
+    for (let i = 0; i < 25 && v.lime.join() !== "Ask Priya"; i++) (await p.waitForTimeout(200), (v = await look(p)));
+    check("the card moves on to the way in, still one lime button", ok && v.lime.join() === "Ask Priya", { ok, lime: v.lime });
     await p.click("[data-co-notnow]");
     const nn = await p.waitForSelector('[data-co-status="notnow"]', { timeout: 15_000 }).then(() => true, () => false);
     check("Not now is said, with Reopen it", nn && (await look(p)).lime.join() === "Reopen it");
@@ -395,6 +397,7 @@ async function pages() {
     const nav = await p.evaluate(() => [...document.querySelectorAll(".m-nav .u3-navlist [data-nav]")].map((e) => e.getAttribute("data-nav")));
     check("the sidebar: six places, and nothing the member can't use yet", nav.join() === "today,radar,companies,warm,pipeline,community", nav);
     await p.click(".m-gear");
+    await p.waitForSelector(".u3-gear [role=menuitem]", { timeout: 10_000 }).catch(() => null);
     const gear = await p.evaluate(() => [...document.querySelectorAll(".u3-gear [role=menuitem]")].map((e) => e.textContent!.trim()));
     check("the gear: Plan and credits, Settings, Sign out", gear.join() === "Plan and credits,Settings,Sign out", gear);
     if (SHOTS) await shot(p, "menu", 1280);

@@ -151,6 +151,8 @@ const SKELETON_CSS = `
 @media (max-width:640px){.sk-lpbar{height:56px}.sk-lpbar-in{padding:0 16px}.sk-lpbar .logo-svg{height:40px!important;width:auto!important}}
 .sk-u3{background:#fbf9f4}
 .sk-u3 .sk-rail{width:252px;border-right:0;background:#0b1d18}
+@media (min-width:1101px){.sk-u3 .sk-rail{width:280px}}
+@media (min-width:1600px){.sk-u3 .sk-rail{width:320px}}
 .sk-u3 .sk-rail-top{height:auto;padding:22px 24px 26px}
 .sk-u3 .sk-rail-lines{padding:8px 26px;gap:22px}
 .sk-u3 .sk-rail .sk-line{background:rgba(245,247,246,.13)}
@@ -163,7 +165,7 @@ const SKELETON_CSS = `
 .sk-u3 .sk-line{background:rgba(11,29,24,.1)}
 .sk-u3 .sk-frame{border-color:#dde2df;border-radius:16px;background:#ffffff}
 .sk-u3 .sk-row{border-top-color:rgba(11,29,24,.08)}
-@media (max-width:1100px){.sk-u3 .sk-rail{width:212px}.sk-u3 .sk-top,.sk-u3 .sk-main{padding-left:28px;padding-right:28px}}
+@media (max-width:1100px){.sk-u3 .sk-rail{width:232px}.sk-u3 .sk-top,.sk-u3 .sk-main{padding-left:28px;padding-right:28px}}
 @media (max-width:1023px){.sk-u3 .sk-top{height:58px;padding:0 16px;background:#0b1d18}.sk-u3 .sk-search{display:none}.sk-u3 .sk-main{padding:12px 16px}}
 `;
 

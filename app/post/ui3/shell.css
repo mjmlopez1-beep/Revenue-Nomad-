@@ -204,9 +204,9 @@ html body:has(.tp-app.ui3) .tp-sheet-wrap:has(.ms-over) { z-index: 130 !importan
 /* More of the list below on a short screen: a fade over its foot (Shell.tsx u3-below), so a clipped row reads as "scroll". */
 .ui3 .u3-navlist.u3-below { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); }
 .ui3 .u3-rail .u3-soon-item { padding-left: 12px; }
-/* A narrow sidebar (212px under 1100px) keeps every page's full name: it wraps to a second line, never "Target Com..." (owner audit 2026-12-03, fix 13). */
+/* A narrow sidebar (232px up to 1100px) keeps every page's full name: it wraps to a second line, never "Target Com..." (owner audit 2026-12-03, fix 13). */
 @media (max-width: 1100px) {
-  .ui3 .m-nav .m-nav-item:has(.u3-nl) { height: auto; min-height: 35px; padding-top: 5px; padding-bottom: 5px; }
+  .ui3 .m-nav .m-nav-item:has(.u3-nl) { height: auto; min-height: var(--m-tap); padding-top: 5px; padding-bottom: 5px; }
   .ui3 .m-nav .m-nav-item .u3-nl { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.15; }
 }
 
@@ -254,4 +254,31 @@ html body:has(.tp-app.ui3) .tp-sheet-wrap:has(.ms-over) { z-index: 130 !importan
   /* Four views fit across a phone. */
   .ui3 .u3-views-l:has(.u3-view:nth-child(4)) { display: flex; gap: 0; justify-content: space-between; scrollbar-width: none; }
   .ui3 .u3-views-l:has(.u3-view:nth-child(4)) .u3-view { padding: 0 8px; gap: 5px; }
+}
+
+/* The menu's size (owner, 2026-12-23: "Side Nav feels a little small for the size of the page"; the approved mockup).
+   Up to 1,100px it is as it was. A laptop gets 280px with 18px words; 1,600px and wider gets 320px with 20px words, which
+   is also what a browser zoomed out to 80% reads as. The loading frame (app/Root.tsx .sk-u3 .sk-rail) has the same widths. */
+@media (min-width: 1101px) {
+  .tp-app.ui3 { --m-nav-w: 280px; --nv-rail: 80px; --nv-fs: var(--m-fs-18); --nv-ic: 22px; --nv-row: 48px; --nv-gap: 14px; --nv-pad: 14px; --nv-bd: 26px; --nv-word: 30px; --nv-mark: 26px; --nv-av: 44px; --nv-ric: 24px; --nv-rrow: 48px; }
+  .tp-app.ui3 aside.m-nav:not(.u3-rail) { padding-left: 14px; padding-right: 14px; }
+  .tp-app.ui3 aside.m-nav a.m-brand { font-size: var(--nv-word); }
+  .tp-app.ui3 aside.m-nav a.m-brand::before { width: var(--nv-mark); height: var(--nv-mark); }
+  .tp-app.ui3 aside.m-nav .u3-navlist { gap: 4px; }
+  .tp-app.ui3 aside.m-nav:not(.u3-rail) .m-nav-item { min-height: var(--nv-row); gap: var(--nv-gap); padding-left: var(--nv-pad); padding-right: var(--nv-pad); border-radius: 12px; font-size: var(--nv-fs); }
+  .tp-app.ui3 aside.m-nav .m-nav-item .u3-nl { line-height: 24px; }
+  .tp-app.ui3 aside.m-nav .m-nav-item svg { width: var(--nv-ic); height: var(--nv-ic); }
+  .tp-app.ui3 aside.m-nav .m-nav-item .m-count { font-size: var(--m-fs-16); }
+  .tp-app.ui3 aside.m-nav:not(.u3-rail) .m-nav-item .m-badge { min-width: var(--nv-bd); height: var(--nv-bd); font-size: var(--m-fs-14); }
+  .tp-app.ui3 aside.m-nav .m-user .m-av { --s: var(--nv-av); }
+  .tp-app.ui3 aside.m-nav .m-gear { width: 44px; height: 44px; }
+  .tp-app.ui3 aside.m-nav .m-gear svg { width: 20px; height: 20px; }
+  .tp-app.ui3 aside.m-nav.u3-rail { width: var(--nv-rail); }
+  .tp-app.ui3 aside.m-nav.u3-rail .u3-railbtn { left: calc(50% - 16px); }
+  .tp-app.ui3 aside.m-nav.u3-rail .m-nav-item { width: var(--nv-rrow); min-height: var(--nv-rrow); border-radius: 12px; }
+  .tp-app.ui3 aside.m-nav.u3-rail .m-nav-item svg { width: var(--nv-ric); height: var(--nv-ric); }
+}
+@media (min-width: 1600px) {
+  .tp-app.ui3 { --m-nav-w: 320px; --nv-rail: 88px; --nv-fs: var(--m-fs-20); --nv-ic: 24px; --nv-row: 56px; --nv-gap: 16px; --nv-bd: 28px; --nv-word: 34px; --nv-mark: 30px; --nv-av: 48px; --nv-ric: 26px; --nv-rrow: 56px; }
+  .tp-app.ui3 aside.m-nav:not(.u3-rail) { padding-left: 16px; padding-right: 16px; }
 }
