@@ -180,6 +180,10 @@ if (pw && BUILT) {
     const v = (await (await fetch(`${BASE}/api/table`, { headers: H })).json()) as { companies: { id: string; hidden?: boolean }[] };
     let opened = 0;
     for (const c of v.companies) if (c.hidden && opened < 8 && (await fetch(`${BASE}/api/table`, { method: "POST", headers: H, body: JSON.stringify({ action: { type: "unlock", entity: "company", id: c.id, field: "identity" } }) })).ok) opened++;
+    // Those opened are targets in the pipeline, so their pages show the next step.
+    const mine = v.companies.slice(0, 8).map((c) => c.id);
+    await fetch(`${BASE}/api/table`, { method: "POST", headers: H, body: JSON.stringify({ action: { type: "pipeline.add", companyIds: mine } }) });
+    let findAt = "";
     const coId = v.companies[0]?.id;
 
     const PAGES: [string, string][] = [["today", "/"], ["radar", "/?p=radar"], ["find", "/?p=find"], ["network", "/?p=network"], ["companies", "/?p=table"], ["warm", "/?p=warm"], ["people", "/?t=people"], ["engagements", "/?t=seats"], ["hiring", "/?v=hiring&t=seats"], ["rates", "/?p=rates"], ["pipeline", "/?p=pipeline"], ["yourseats", "/?p=seats"], ["alerts", "/?p=workflows"], ["proposals", "/?p=proposals"], ["contracts", "/?p=contracts"], ["evidence", "/?p=evidence"], ["fractionals", "/?p=peers"], ["messages", "/?p=messages"], ["settings", "/?p=settings"], ["credits", "/?p=credits"], ...(coId ? ([["company", `/?c=${coId}`]] as [string, string][]) : [])];
@@ -305,6 +309,23 @@ if (pw && BUILT) {
           tpl: document.querySelector<HTMLElement>("main[data-template]")?.dataset.template ?? null,
         }));
         check(`${w}: the company page is one record page with no second People list`, !co.switch && co.record && !co.peopleTab && co.tpl === "record", co);
+        // A target nobody decides at on file: its next step has three buttons (Find who decides, Not now, Add who you find), each at least as wide as its words.
+        for (const id of findAt ? [findAt] : mine) {
+          await pg.goto(`${BASE}/?c=${id}`, { waitUntil: "networkidle" });
+          await pg.locator(".cop-top .cop-acts .m-btn").first().waitFor({ timeout: 15_000 }).catch(() => {});
+          if (!(await pg.locator(".cop-top .cop-acts button", { hasText: "Add who you find" }).count())) continue;
+          findAt = id;
+          break;
+        }
+        const acts = await pg.evaluate(() =>
+          [...document.querySelectorAll<HTMLElement>(".cop-top .cop-acts .m-btn")].map((b) => {
+            const r = document.createRange();
+            r.selectNodeContents(b);
+            const [t, x] = [r.getBoundingClientRect(), b.getBoundingClientRect()];
+            return { t: b.innerText.trim(), fits: t.left >= x.left && t.right <= x.right && t.top >= x.top && t.bottom <= x.bottom };
+          }),
+        );
+        check(`${w}: the company's next step with three buttons, every word inside its button`, !!findAt && acts.length === 3 && acts.every((x) => x.fits), acts);
       }
       await ctx.close();
     }
