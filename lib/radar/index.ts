@@ -724,8 +724,13 @@ function readyOrLast(seed: Seed, s: State, m: Member, nowMs: number): { ids: Set
   void warmCrystal(seed, s, m, nowMs).then(() => untaintIfKept(seed, s, nowMs), () => undefined);
   return last;
 }
-function keepBall(m: Member, ids: Set<string>, rows: Map<string, RadarSentRow>) {
-  lastBall.set(m.id, { ids, rows });
+/** The size of what is kept from a member's days, by the days themselves (dayRows keeps one map): measured once, not on every read of them. */
+const ballBytes = new WeakMap<Map<string, RadarSentRow[]>, number>();
+function keepBall(m: Member, byDay: Map<string, RadarSentRow[]>, ids: Set<string>, rows: Map<string, RadarSentRow>) {
+  const ball = { ids, rows };
+  let n = ballBytes.get(byDay);
+  if (n === undefined) ballBytes.set(byDay, (n = roughBytes(ball)));
+  lastBall.set(m.id, ball, n);
 }
 function rowsByCompany(byDay: Map<string, RadarSentRow[]>): Map<string, RadarSentRow> {
   const out = new Map<string, RadarSentRow>();
@@ -740,7 +745,7 @@ export function crystalCompanyIds(seed: Seed, s: State, m: Member, nowMs: number
   }
   const { byDay } = dayRows(ctxOf(seed, s, nowMs), m, keptDays(nowMs), { standing: true });
   const ids = new Set([...byDay.values()].flatMap((rows) => rows.map((x) => x.c)));
-  if (isCommittedState(s)) keepBall(m, ids, rowsByCompany(byDay));
+  if (isCommittedState(s)) keepBall(m, byDay, ids, rowsByCompany(byDay));
   return ids;
 }
 
@@ -767,7 +772,7 @@ export function crystalRowsOf(seed: Seed, s: State, m: Member, nowMs: number): M
   if (last) return last.rows;
   const { byDay } = dayRows(ctxOf(seed, s, nowMs), m, keptDays(nowMs), { standing: true });
   const out = rowsByCompany(byDay);
-  if (isCommittedState(s)) keepBall(m, new Set([...byDay.values()].flatMap((rows) => rows.map((x) => x.c))), out);
+  if (isCommittedState(s)) keepBall(m, byDay, new Set([...byDay.values()].flatMap((rows) => rows.map((x) => x.c))), out);
   return out;
 }
 
@@ -891,6 +896,11 @@ async function radarViewOf(seed: Seed, s: State, m: Member, nowMs: number, dayAs
   const current = byDayIn(widest);
   const count = (d: string) => new Set((current.get(d) ?? []).map((x) => x.c)).size;
   const latest = list.find((d) => count(d) > 0) ?? today;
+  // Each company at the newest of those days that lists it: "3 new companies" over several days never counts one twice.
+  const newestAt = new Map<string, string>();
+  for (const d of list) for (const x of current.get(d) ?? []) if (!newestAt.has(x.c)) newestAt.set(x.c, d);
+  const once = new Map<string, number>();
+  for (const d of newestAt.values()) once.set(d, (once.get(d) ?? 0) + 1);
   const day = inKeep ? asked! : ranged ? today : latest;
   // The page's ranges: each company once, at its latest day in the range, by the signals that happened in it.
   const cut = (n: number) => rangeRows(n === widest ? current : byDayIn(n), kept.slice(0, n));
@@ -966,7 +976,7 @@ async function radarViewOf(seed: Seed, s: State, m: Member, nowMs: number, dayAs
     day,
     today,
     ...(dayAsked != null && dayAsked !== "" && !inKeep ? { expired: true } : {}),
-    days: list.map((d) => ({ day: d, companies: count(d) })),
+    days: list.map((d) => ({ day: d, companies: count(d), once: once.get(d) ?? 0 })),
     ...(ranged ? { range, ranges, since } : {}),
     rows: rows.map(({ co: _co, ...r }) => r), // eslint-disable-line @typescript-eslint/no-unused-vars
     email: emailEnabled() && EMAIL_RE.test(m.email),

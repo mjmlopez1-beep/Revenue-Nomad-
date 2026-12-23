@@ -23,6 +23,7 @@
  *     says when on their seat alone, and someone who asked not to be invited is offered to nobody;
  *  9. a change no graph reads (a follow) keeps the graph, and the tables are still the ones built whole.
  */
+import { diceInt } from "./dice.mjs";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -117,6 +118,19 @@ globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof f
 const realNow = Date.now.bind(Date);
 let skew = 0;
 Date.now = () => realNow() + skew;
+// An admin's table says how full the disk is, measured afresh once a minute while this very check writes to it: held still here, so any
+// difference between two tables is one of the tables'.
+{
+  const { promises: disk } = await import("node:fs");
+  const data = process.env.RN_DATA_DIR!;
+  const lstat = disk.lstat.bind(disk);
+  disk.lstat = (async (p: string, ...a: []) => {
+    const st = await lstat(p, ...a);
+    if (String(p).startsWith(data) && st.isFile()) st.size = 0;
+    return st;
+  }) as typeof disk.lstat;
+  disk.statfs = (async () => ({ blocks: 1000, bfree: 500, bavail: 500, bsize: 4096 })) as unknown as typeof disk.statfs;
+}
 
 let passes = 0;
 let failures = 0;
@@ -146,6 +160,13 @@ async function main() {
       const w = await t.buildView(tok, { asMember, fresh: true });
       if (v.version === w.version || i >= 5) return [v, w] as const;
     }
+  };
+  /** The first place two tables differ (made-up world: nothing of anyone's). */
+  const apart = (v: unknown, w: unknown, at = ""): string => {
+    if (!v || !w || typeof v !== "object" || typeof w !== "object") return `${at} ${JSON.stringify(v)?.slice(0, 200)} <> ${JSON.stringify(w)?.slice(0, 200)}`;
+    const [a, b] = [v, w] as Record<string, unknown>[];
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) return apart(a[k], b[k], `${at}.${k}`);
+    return `${at}: the same in another order`;
   };
   /** Each viewer's table as answered, and built whole: the same JSON, or who differs. Admins also as a member. */
   const parity = async (label: string, toks: string[] = Object.values(TOK)) => {
@@ -348,16 +369,22 @@ async function main() {
   check("and neither built the shared part whole", t.sharedViewStats().builds === sh.builds, [sh, t.sharedViewStats()]);
 
   /* ---------- 4. random things by random members ---------- */
-  let x = 12345;
-  const rnd = (n: number) => (x = (x * 1103515245 + 12345) % 2 ** 31) % n;
+  const SEED = Number(process.env.PARTS_SEED ?? Date.now() % 1_000_000);
+  const rnd = diceInt(SEED);
+  const kinds = new Set<number>();
+  const STEPS = 120;
   const toks = Object.values(TOK);
   const OWN = ["VC-backed", "Bootstrapped", "PE-backed"];
   let wrong = 0;
   let done = 0;
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < STEPS; i++) {
     const tok = toks[rnd(toks.length)];
-    const c = `c_p${rnd(N)}`;
+    const at = rnd(N);
     const kind = rnd(10);
+    // A fact (1, 5) or a person (8) of the admin's own at c_p26, or a seat there they paid to see (6), opens it to them, by rule, and a check
+    // below needs it locked. All else they do goes there too.
+    const spare = (n: number) => (n === 26 && tok === TOK.adm && [1, 5, 6, 8].includes(kind) ? 27 : n);
+    const c = `c_p${spare(at)}`;
     const ok =
       kind === 0 ? await tried(tok, { type: "unlock", entity: "company", id: pub(c), field: "identity" })
       : kind === 1 ? await tried(tok, { type: "fill", entity: "company", id: pub(c), field: "ownership", value: OWN[rnd(3)] })
@@ -365,22 +392,24 @@ async function main() {
       : kind === 3 ? await tried(tok, { type: "verify", entity: "company", id: pub(c), field: rnd(2) ? "industry" : "ownership" })
       : kind === 4 ? await tried(tok, { type: "report", entity: "company", id: pub(c), field: rnd(2) ? "industry" : "ownership" })
       : kind === 5 ? await tried(tok, { type: "fill", entity: "company", id: pub(c), field: "employees", value: "51–200" })
-      : kind === 6 ? await tried(tok, { type: "unlock", entity: "engagement", id: pub(`e_p${rnd(N)}`), field: rnd(2) ? "rate" : "operator" })
+      : kind === 6 ? await tried(tok, { type: "unlock", entity: "engagement", id: pub(`e_p${spare(rnd(N))}`), field: rnd(2) ? "rate" : "operator" })
       : kind === 7 ? (await saveAbout([rnd(N), rnd(N)], i), true)
       : kind === 8 ? await tried(tok, { type: "addPerson", companyId: pub(c), person: { name: `Ann Partsq${String.fromCharCode(97 + (i % 26))}`, title: "VP Sales" } })
       : (await mutate((s) => void (((s.schedule ??= {}) as Record<string, unknown>).partsNote = i)), true);
+    kinds.add(kind);
     if (ok) done++;
     const bad: string[] = [];
     for (const who of toks) {
       const [v, w] = await pair(who);
-      if (JSON.stringify(v) !== JSON.stringify(w)) bad.push(`${who} after step ${i} (kind ${kind} by ${tok})`);
+      if (JSON.stringify(v) !== JSON.stringify(w)) bad.push(`${who} after step ${i} (kind ${kind} by ${tok}): ${apart(v, w)}`);
     }
     if (bad.length) {
       wrong++;
       console.log(`  ${bad.join("; ")}`);
     }
   }
-  check("after each of 70 random things by random members, every viewer's table is the one built whole", wrong === 0 && done >= 30, { wrong, done });
+  check(`after each of ${STEPS} random things by random members, every viewer's table is the one built whole (PARTS_SEED=${SEED})`, wrong === 0 && done >= 30, { wrong, done });
+  check("and each of the ten kinds of thing was asked for", kinds.size === 10, [...kinds]);
   await parity("after the random run");
 
   /* ---------- 5. slices, with changes landing mid-build ---------- */

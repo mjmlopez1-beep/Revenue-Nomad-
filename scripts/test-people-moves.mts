@@ -290,6 +290,35 @@ await t.saveLeaders([teamRead("c_tern", ["Jo Marsh"], iso(NOW)) as never], null,
 s = await t.loadState();
 eq("on: the leaver is remembered at that company", (s.peopleSeen ?? []).map((r) => [r.k, r.companyId]), [["lee brook", "c_tern"]]);
 
+/* ---------- 8b. what every member's answer shares ---------- */
+
+out("\n8b. The shared index: public rows only, the same answers, never written to");
+{
+  const NM = ["Dana Kestrel", "Omar Vell", "Priya Lantern", "Jo Marsh", "Lee Brook", "Ana Thistle"];
+  const CO = ["c_quill", "c_lark", "c_birch", "c_tern"];
+  const at = (i: number) => iso(NOW - ((i * 7) % 120) * DAY);
+  const rows = {
+    leaders: Array.from({ length: 40 }, (_, i) => ({ companyId: CO[(i * 3) % 4], name: NM[(i * 5) % 6], title: `VP ${i}`, seenAt: at(i) })),
+    seen: Array.from({ length: 12 }, (_, i) => ({ k: mv.personKey(NM[i % 6]), n: NM[i % 6], companyId: CO[i % 4], seenAt: at(i + 60), goneAt: at(i) })),
+    people: Array.from({ length: 12 }, (_, i) => ({ companyId: CO[(i + 1) % 4], name: NM[(i + 2) % 6], title: `CFO ${i}` })),
+  };
+  const pub = mv.publicPeople(rows);
+  const plain = (x: unknown): string => JSON.stringify(x, (_, v) => (v instanceof Map ? [...v] : v instanceof Set ? [...v] : v));
+  const before = plain(pub);
+  const RITA = { connections: [{ f: "Secret", l: "Ritason", c: "Quillfeather Analytics", u: "https://www.linkedin.com/in/secret-rita" }], csv: [{ n: "Secret Csvson", c: "Quillfeather Analytics" }], google: [{ companyId: "c_lark", name: "Secret Mailson", org: "Quillfeather Analytics", at: iso(NOW - DAY) }] };
+  const seatSets = [["c_quill"], ["c_tern", "c_quill"], ["c_birch", "c_lark"], []].map((ids) => ids.map((companyId) => ({ companyId })));
+  let same = true;
+  for (const seats of seatSets) for (const mine of [RITA, {}]) {
+    const x = base({ ...rows, seats, ...mine });
+    same &&= plain([mv.workedWith(x), mv.detectMoves(x)]) === plain([mv.workedWith({ ...x, shared: pub }), mv.detectMoves({ ...x, shared: pub })]);
+  }
+  check("each answer is the same with the shared index as worked out alone", same);
+  check("  reading a member's own files never adds to it", plain(pub) === before && !/Secret/.test(plain(pub)));
+  const ritaSees = plain(mv.detectMoves(base({ ...rows, seats: seatSets[0], ...RITA, shared: pub })));
+  const nateSees = plain([mv.workedWith(base({ ...rows, seats: seatSets[0], shared: pub })), mv.detectMoves(base({ ...rows, seats: seatSets[0], shared: pub }))]);
+  check("  after her, a member at the same seat company sees nobody from her files", /Secret Mailson/.test(ritaSees) && !/Secret/.test(nateSees));
+}
+
 /* ---------- 9. privacy ---------- */
 
 out("\n9. Privacy");

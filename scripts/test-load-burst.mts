@@ -27,6 +27,7 @@
  *
  * No private data and no network: every name, company and token is made up, in a temporary folder removed at the end.
  */
+import { dice } from "./dice.mjs";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import http from "node:http";
@@ -229,8 +230,7 @@ if (!existsSync(path.join(ROOT, ".next", "BUILD_ID"))) {
 const dir = mkdtempSync(path.join(tmpdir(), "rn-burst-"));
 const dataDir = path.join(dir, "data");
 mkdirSync(dataDir);
-let x = 11;
-const rnd = () => (x = (x * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+const rnd = dice(11);
 const pick = <T,>(xs: readonly T[]) => xs[Math.floor(rnd() * xs.length)];
 const monthAgo = (n: number) => {
   const d = new Date();
