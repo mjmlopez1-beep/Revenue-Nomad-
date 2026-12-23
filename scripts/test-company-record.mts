@@ -75,7 +75,7 @@ console.log("\nOne way in, in one order");
 console.log("\nThe record alone, when no route names anyone");
 {
   const v = (x: string) => ({ s: "value", v: x, by: null });
-  const seat = { id: "s1", companyId: "c1", yours: false, cells: { operator: v("Gale Pastmade"), function: v("Sales"), role: v("Fractional CRO"), status: v("Ended"), end: v("2026-08") }, people: [] };
+  const seat = { id: "s1", companyId: "c1", yours: false, askable: true, cells: { operator: v("Gale Pastmade"), function: v("Sales"), role: v("Fractional CRO"), status: v("Ended"), end: v("2026-08") }, people: [] };
   const boss = { id: "p1", companyId: "c1", engagementId: null, cells: { name: v("Tom Marshmade"), title: v("Chief Executive Officer"), relationship: v("Decision maker") } };
   const rec = (people: unknown[], hidden = false) => ({ id: "c1", name: "Halcyon Freight", hidden, cells: {}, engagements: [seat], people }) as unknown as CompanyRec;
   const at2 = (r: CompanyRec, routes: RouteView[] = []) => R.wayInTo({ id: "c1", name: "Halcyon Freight", rec: r, ways: { routes, locked: false }, me, today: TODAY });

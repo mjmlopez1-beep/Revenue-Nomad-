@@ -2,7 +2,8 @@
  * Someone the member blocked, or who blocked the member, is never a way in: not as "A fellow fractional on Merlin", not
  * through a client they share, not as their own contact who holds a seat, not as the person between a contact and a company,
  * and with no Message button on the seat they hold. Both directions; another member sees what they saw; lifting it brings
- * all of it back. Everyone and everything here is made up.
+ * all of it back. And it is silent: what the blocked person is given is, byte for byte, what a member with no tie is given
+ * about a holder who isn't on Merlin and can't be invited. Everyone and everything here is made up.
  *
  *   npx tsx scripts/test-blockfellow.mts
  */
@@ -96,6 +97,17 @@ const said = async (who: string) => {
   out.warm = JSON.stringify(((await W.warmView(`tok-${who}`)) as Any) ?? {});
   return out;
 };
+/** Everything the page and the connector hand Ann about each company, whole: her record of it, its ways in, each seat as the connector tells it. */
+const given = async () => {
+  const m = (await T.loadSeed()).members.find((x: Any) => x.id === "mem_ann") as Any;
+  const mv = await V.memberView(m);
+  const out: Record<string, Any> = {};
+  for (const c of ["c_held", "c_client", "c_bridge", "c_alone", "c_share"]) {
+    const info = (mv.infos as Any[]).find((i) => i.c.id === pub(c));
+    out[c] = { rec: info.c, ways: await W.wayIn("tok-mem_ann", pub(c)), seats: info.c.engagements.map((e: Any) => Tools.seatOut(e, info, mv)), warm: Tools.warmPaths(info) };
+  }
+  return out;
+};
 const named = (x: Any) => /Fay|Gus C/.test(JSON.stringify([COS.map((c) => [x[c].via, x[c].line]), x.warm]));
 
 const before = await said("mem_ann");
@@ -118,7 +130,52 @@ for (const [name, blocks] of [["Ann blocked them", { mem_ann: ["mem_fay", "mem_g
   check(`${name}: no message to them is offered on a seat, on the page or in the connector`, COS.every((c) => !now[c].message && !/Message|Invite/.test(now[c].reach)), COS.map((c) => now[c].reach));
   check(`${name}: Ivy, who blocked nobody, sees what Ivy saw`, JSON.stringify(COS.map((c) => (ivy[c]))) === JSON.stringify(await said("mem_ivy").then((x) => COS.map((c) => x[c]))));
 }
-await T.tableInternals.mutate((s: Any) => void delete s.blocks);
+
+/*
+ * Silent. Fay blocks Ann, against a Fay nobody blocked, whom Ann has no tie with: she hasn't signed in and asked not to be
+ * invited. Ann is given the same bytes: no mark, no missing or extra field, no other count.
+ */
+const FAY = `r:${(T.fractionalInternals.personIndex as Any)(T.tableInternals.graph(await T.loadSeed(), await T.loadState()), await T.loadState()).groups.find((x: Any) => x.member === "mem_fay").rid}`;
+const quiet: string[] = [];
+for (const blocks of [{ mem_fay: ["mem_ann"] }, { mem_ann: ["mem_fay"] }]) {
+  await T.tableInternals.mutate((s: Any) => void (s.blocks = structuredClone(blocks)));
+  quiet.push(JSON.stringify(await given()));
+}
+const was = structuredClone({ seen: ((await T.loadState()) as Any).seen.mem_fay, prof: ((await T.loadState()) as Any).profiles.mem_fay });
+await T.tableInternals.mutate((s: Any) => {
+  delete s.blocks;
+  delete s.seen.mem_fay;
+  delete s.profiles.mem_fay;
+  s.grow = { ...(s.grow ?? {}), noInvite: [FAY] };
+});
+const plain = JSON.stringify(await given());
+const apart = (a: string, b: string) => {
+  const k = [...a].findIndex((ch, n) => ch !== b[n]);
+  return a === b ? null : [a.slice(Math.max(0, k - 120), k + 120), b.slice(Math.max(0, k - 120), k + 120)];
+};
+check("silent: the payload names Fay in both, so there is something to compare", /Fay Fellowmade/.test(quiet[0]) && /Fay Fellowmade/.test(plain));
+check("silent: whom Fay blocked is given exactly what a member with no tie is", quiet[0] === plain, apart(quiet[0], plain));
+check("silent: and so is one who blocked Fay", quiet[1] === plain, apart(quiet[1], plain));
+check("silent: nothing in it says block, or no way", !/block|noWay|apart/i.test(quiet[0] + quiet[1]), (quiet[0] + quiet[1]).match(/.{40}(block|noWay|apart).{40}/i)?.[0]);
+await T.tableInternals.mutate((s: Any) => {
+  s.seen.mem_fay = was.seen;
+  s.profiles.mem_fay = was.prof;
+  delete s.grow.noInvite;
+});
+
+// In Messages and over the API: a block reads and refuses as Not now does, in the same words and with the same status.
+const Msg = await import("../lib/messages");
+await Msg.performMessage("tok-mem_ann", { type: "message.start", engagementId: pub("e_held"), text: "Hello, how did you find the work there?" } as Any);
+const conv = structuredClone(((await T.loadState()) as Any).conversations[0]);
+const shut = async (type: string) => {
+  await T.tableInternals.mutate((s: Any) => void ((s.conversations = [structuredClone(conv)]), delete s.blocks));
+  await Msg.performMessage("tok-mem_fay", { type, conversationId: conv.id } as Any);
+  const no = async (a: Any) => Msg.performMessage("tok-mem_ann", { ...a, text: "Hello again" } as Any).then(() => "sent", (e: Any) => [e.name, e.status ?? null, e.message]);
+  return JSON.stringify([await Msg.listConversations("tok-mem_ann"), await no({ type: "message.send", conversationId: conv.id }), await no({ type: "message.start", engagementId: pub("e_held") })]);
+};
+const [notNow, blocked] = [await shut("message.close"), await shut("message.block")];
+check("silent: a blocked conversation, and the refusal in it, are those of any conversation the other side closed", notNow === blocked && /not taking intros/.test(blocked), apart(notNow, blocked) ?? blocked);
+await T.tableInternals.mutate((s: Any) => void ((s.conversations = []), delete s.blocks));
 const after = await said("mem_ann");
 check("lifted: every way in and every message is back", JSON.stringify(COS.map((c) => after[c])) === JSON.stringify(COS.map((c) => before[c])), after);
 
