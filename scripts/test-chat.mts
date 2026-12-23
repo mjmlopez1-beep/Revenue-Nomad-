@@ -168,6 +168,28 @@ check("a note coming in never moves a member who is reading further up: it says 
 check("older notes come in above and what is on the screen stays where it is", /el\.scrollTop \+= now\.h - p\.h;/.test(Th));
 check("a conversation is read only while its page is in front", (Th.match(/document\.visibilityState === "visible"/g) ?? []).length >= 2);
 check("a key press in the box never draws the conversation again", /const Lines = memo\(/.test(Th) && !/useDraft/.test(Th));
+
+console.log("\n5. Kept in memory");
+const S = await import("../app/post/messages/store");
+type Conv = import("../lib/tableTypes").ConversationRec;
+const conv = (id: string, texts: string[], o: Partial<Conv> = {}): Conv => ({ id, started: true, with: { name: id, first: id, title: "" }, about: { companyId: "", engagementId: "", company: "", seat: null, years: null }, messages: texts.map((t, i) => ({ id: `${id}${i}`, mine: false, text: t, at: ago(100 - i) })), unread: 0, status: "open", canSend: true, updatedAt: ago(100 - texts.length), ...o }) as Conv;
+const copyOf = <V,>(v: V): V => JSON.parse(JSON.stringify(v));
+S.keepOne(conv("x", ["one"]));
+check("a conversation a record put there is not the whole list", !S.getKept().loaded && S.getKept().list!.length === 1);
+S.keepList([conv("x", ["one"]), conv("y", ["hi", "there"])], S.startCheck());
+const l1 = S.getKept().list!;
+S.keepList(copyOf([conv("x", ["one"]), conv("y", ["hi", "there"])]).map((c, i) => ({ ...c, updatedAt: l1.find((z) => z.id === c.id)!.updatedAt, messages: l1.find((z) => z.id === c.id)!.messages.map((m) => ({ ...m })), i }) as unknown as Conv).map(({ ...c }) => (delete (c as { i?: number }).i, c)), S.startCheck());
+check("a check with nothing new changes nothing, so nothing is drawn again", S.getKept().list === l1);
+const before = S.startCheck();
+const y = l1.find((c) => c.id === "y")!;
+S.keepOne({ ...y, messages: [...y.messages, { id: "mine", mine: true, text: "Sent now", at: now } as Conv["messages"][0]], updatedAt: now });
+S.keepList([conv("x", ["one"]), y], before);
+check("a check that left before the member's note never takes the note away", S.getKept().list![0]!.messages.at(-1)!.text === "Sent now");
+check("a conversation keeps its own note objects when one more arrives", S.getKept().list![0]!.messages[0] === y.messages[0]);
+S.forget("You're signed out.");
+check("signed out: nothing is kept", S.getKept().list === null && !S.getKept().loaded);
+const D5 = readFileSync("app/post/messages/data.ts", "utf8");
+check("a signed-out answer forgets them, and coming back to the tab checks at once", /r\.status === 401\) return forget\(/.test(D5) && (D5.match(/addEventListener\("visibilitychange"/g) ?? []).length === 2);
 void CLEO;
 
 rmSync(dir, { recursive: true, force: true });

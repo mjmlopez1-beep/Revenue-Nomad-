@@ -75,6 +75,8 @@ type Mode = "thread" | "compose";
 const NO_NOTES: Note[] = [];
 /** The panel about the other person: open on a very wide screen until the member closes it. */
 let detailsOpen: boolean | null = null;
+/** The conversation open last, open again when the member comes back. */
+let lastOpen: string | null = null;
 
 export function Messages2() {
   const app = useApp();
@@ -87,7 +89,8 @@ export function Messages2() {
   const dir = useDirectory();
   const [ai, setAi] = useMessageAi();
   const drafts = useDrafts(me.id);
-  const [sel, setSel] = useState<string | null>(() => readM());
+  const [asked] = useState(() => readM());
+  const [sel, setSel] = useState<string | null>(asked ?? lastOpen);
   const [mode, setMode] = useState<Mode>("thread");
   const [filter, setFilter] = useState<FilterKey>("all");
   // Read while "Unread" was on: it stays in the list until the member looks at another filter.
@@ -98,7 +101,7 @@ export function Messages2() {
   const [reason, setReason] = useState<Reason | null>(null);
   const [toId, setToId] = useState<string | null>(null);
   // Phones: the list, or one conversation or a new message on top of it.
-  const [phoneOpen, setPhoneOpen] = useState(() => !!sel);
+  const [phoneOpen, setPhoneOpen] = useState(!!asked);
 
   const leadMap = useMemo(() => leadsByConversation([...(peers?.inbox ?? []), ...(peers?.sent ?? [])]), [peers?.inbox, peers?.sent]);
   const introMap = useMemo(() => introsByConversation(pipe?.intros), [pipe?.intros]);
@@ -112,6 +115,13 @@ export function Messages2() {
   useEffect(() => {
     if (!phone && list?.length && !sel && m === "thread") setSel(list[0].id);
   }, [phone, list, sel, m]);
+  // Gone from the list (a conversation Merlin no longer shows): the newest one instead.
+  useEffect(() => {
+    if (sel && list && !cur) setSel(null);
+  }, [sel, list, cur]);
+  useEffect(() => {
+    lastOpen = sel;
+  }, [sel]);
   /*
    * The conversation picked earlier but left out by the filter: it is not drawn, and no reply can be written, until the
    * member picks a conversation or shows all. The pick is kept, so Show all brings it back.

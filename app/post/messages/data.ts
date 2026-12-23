@@ -6,7 +6,7 @@
  * kept fresh, the actions (message.*), the unread count for the rail, the tab bar and the bell,
  * the conversation to open first, and how a time reads.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ConversationRec } from "@/lib/tableTypes";
 import type { Me } from "@/lib/tableTypes";
 import { errorText, post } from "../../ui/shared";
@@ -14,6 +14,7 @@ import { COMPANY_PRICE, COMPANY_PRICE_SAY } from "@/lib/tableFields";
 import { freeCompanyNow, proOpensUsed } from "../display";
 import { CAPPED_SHORT } from "@/lib/priceWords";
 import type { FactRef } from "../model";
+import { forget, getKept, keepFailed, keepList, keepOne, onKept, startCheck, type Kept } from "./store";
 
 /* ---------- the unread count ---------- */
 
@@ -40,8 +41,11 @@ export function useUnread(fromView: number | undefined): number {
       } catch {}
     };
     const t = setInterval(tick, 60_000);
+    // Back at this tab: the count is right at once.
+    document.addEventListener("visibilitychange", tick);
     return () => {
       clearInterval(t);
+      document.removeEventListener("visibilitychange", tick);
       window.removeEventListener(UNREAD_EVENT, on);
     };
   }, []);
@@ -61,32 +65,23 @@ export type Act = { type: string; [k: string]: unknown };
 export type ActAnswer = { message?: string; conversation?: ConversationRec; unread?: number; error?: string };
 export const send = (action: Act) => post<ActAnswer>({ action });
 
-/**
- * The viewer's conversations, kept for a short while so a record can say "Open conversation"
- * instead of offering a second opener. The Messages page refreshes it whenever it loads.
- */
-export let known: { at: number; list: ConversationRec[] } | null = null;
-let loading: Promise<ConversationRec[] | null> | null = null;
+/** Conversations are kept in store.ts, so a record can say "Open conversation" instead of offering a second opener. */
 const KNOWN_FRESH = 30_000;
-export const KNOWN_EVENT = "tp-conversations";
-export function remember(list: ConversationRec[]) {
-  known = { at: Date.now(), list };
-  window.dispatchEvent(new CustomEvent(KNOWN_EVENT));
-}
-export function rememberOne(c: ConversationRec) {
-  remember([c, ...(known?.list ?? []).filter((x) => x.id !== c.id)]);
-}
-export async function loadKnown(): Promise<ConversationRec[] | null> {
-  if (known && Date.now() - known.at < KNOWN_FRESH) return known.list;
+export const rememberOne = keepOne;
+let loading: Promise<void> | null = null;
+/** Read the list again. Asked for while it is on its way, it is the same answer. */
+export function loadConversations(): Promise<void> {
   loading ??= (async () => {
+    const from = startCheck();
     try {
       const r = await fetch("/api/table?messages=1", { cache: "no-store" });
       const j = await r.json();
-      if (!r.ok) return null;
-      remember(j.conversations ?? []);
-      return known!.list;
+      if (r.status === 401) return forget(errorText(401, j?.error, "You're signed out. Sign in again to see your messages."));
+      if (!r.ok) return keepFailed(errorText(r.status, j?.error, "Messages didn't load. Try again."));
+      keepList(j.conversations ?? [], from);
+      if (typeof j.unread === "number") tellUnread(j.unread);
     } catch {
-      return null;
+      keepFailed("Merlin couldn't be reached. Check your connection and try again.");
     } finally {
       loading = null;
     }
@@ -96,17 +91,13 @@ export async function loadKnown(): Promise<ConversationRec[] | null> {
 
 /** The conversation about this seat, if the viewer has one (null while unknown or when there is none). */
 export function useConversationAbout(engagementId: string): ConversationRec | null {
-  const pick = () => known?.list.find((c) => c.about.engagementId === engagementId) ?? null;
+  const pick = () => getKept().list?.find((c) => c.about.engagementId === engagementId) ?? null;
   const [c, setC] = useState<ConversationRec | null>(pick);
   useEffect(() => {
-    let live = true;
-    const on = () => live && setC(pick());
-    window.addEventListener(KNOWN_EVENT, on);
-    void loadKnown().then(on);
-    return () => {
-      live = false;
-      window.removeEventListener(KNOWN_EVENT, on);
-    };
+    const on = () => setC(pick());
+    on();
+    if (!getKept().loaded || Date.now() - getKept().at > KNOWN_FRESH) void loadConversations();
+    return onKept(on);
   }, [engagementId]); // eslint-disable-line react-hooks/exhaustive-deps
   return c;
 }
@@ -130,37 +121,25 @@ export function openConversation(openPage: (p: "messages") => void, id: string) 
   openPage("messages");
 }
 
+const NOTHING: Kept = { list: null, loaded: false, failed: null, at: 0 };
+const CHECK_MS = 15_000;
+/** The conversations, there at once when they were read before, and checked behind them. */
 export function useConversations() {
-  const [list, setList] = useState<ConversationRec[] | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-  const load = useCallback(async () => {
-    try {
-      const r = await fetch("/api/table?messages=1", { cache: "no-store" });
-      const j = await r.json();
-      if (!r.ok) return setFailed(errorText(r.status, j?.error, "Messages didn't load. Try again."));
-      setFailed(null);
-      setList(j.conversations ?? []);
-      remember(j.conversations ?? []);
-      if (typeof j.unread === "number") tellUnread(j.unread);
-    } catch {
-      setFailed("Merlin couldn't be reached. Check your connection and try again.");
-    }
-  }, []);
+  const k = useSyncExternalStore(onKept, getKept, () => NOTHING);
   useEffect(() => {
-    void load();
-    // New replies show up while the page is open, without a reload.
-    const t = setInterval(() => document.visibilityState === "visible" && void load(), 15_000);
-    return () => clearInterval(t);
-  }, [load]);
-  /** Put one conversation's new state in the list (the answer to an action). */
-  const put = useCallback((c: ConversationRec) => {
-    rememberOne(c);
-    setList((l) => {
-      const rest = (l ?? []).filter((x) => x.id !== c.id);
-      return [c, ...rest].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    });
+    void loadConversations();
+    // New replies show up while the page is open, and at once when the member comes back to it.
+    const check = () => document.visibilityState === "visible" && void loadConversations();
+    const t = setInterval(check, CHECK_MS);
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("online", check);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("online", check);
+    };
   }, []);
-  return { list, failed, load, put };
+  return { list: k.loaded ? k.list : null, failed: k.failed, load: loadConversations, put: keepOne };
 }
 
 /** The conversation id in the address bar (?m=), from a message email's link. Read once, when the page opens. */
