@@ -7,18 +7,42 @@ import { tableInternals as T, memberSeatCompanyIds, type Seed, type State } from
 import { coKey } from "../notify/known";
 import { movedKeyOf, type WaveInfo } from "../radar/wave1";
 import { stableHash } from "../radar/predict";
-import { detectMoves, namedBeyondGoogle, publicPeople, unnamedLine, workedWith, type LeaderNow, type MovesInput, type NetworkPersonAt, type PersonMove, type PersonOnFile, type PublicPeople, type SeatSpan, type WorkedWith } from "./moves";
+import { detectMoves, namedBeyondGoogle, publicPeopleSteps, unnamedLine, workedWith, type LeaderNow, type MovesInput, type NetworkPersonAt, type PersonMove, type PersonOnFile, type PublicPeople, type SeatSpan, type WorkedWith } from "./moves";
 
 type G = ReturnType<typeof T.graph>;
 
-const sharedKept = new WeakMap<State, { leaders: LeaderNow[]; people: PersonOnFile[]; seen: State["peopleSeen"]; pub: PublicPeople; byName: (name: string) => string | null }>();
-/** What every member's answer reads the same: the leaders team pages list now, the people on file, companies by name. */
-function shared(g: G, s: State) {
+interface Shared {
+  leaders: LeaderNow[];
+  people: PersonOnFile[];
+  seen: State["peopleSeen"];
+  pub: PublicPeople;
+  byName: (name: string) => string | null;
+  /** byName's own list, worked out ahead in steps (else on its first use). */
+  nameSteps: () => Generator<void, void>;
+}
+const sharedKept = new WeakMap<State, Shared>();
+const keptFor = (s: State) => {
   const hit = sharedKept.get(s);
-  if (hit && hit.seen === s.peopleSeen) return hit;
+  return hit && hit.seen === s.peopleSeen ? hit : null;
+};
+/** What every member's answer reads the same: the leaders team pages list now, the people on file, companies by name. */
+function shared(g: G, s: State): Shared {
+  const steps = sharedSteps(g, s);
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+  }
+}
+/** shared in steps: over every leader and person on file, a stop every 128 for the shared pass to give the thread back at. */
+function* sharedSteps(g: G, s: State): Generator<void, Shared> {
+  const hit = keptFor(s);
+  if (hit) return hit;
+  let n = 0;
   const leaders: LeaderNow[] = [];
-  for (const [companyId, rec] of Object.entries(s.leaders ?? {})) {
-    if (!g.companies.has(companyId)) continue;
+  for (const companyId in s.leaders ?? {}) {
+    if ((++n & 127) === 0) yield;
+    const rec = s.leaders![companyId];
+    if (!Object.hasOwn(s.leaders!, companyId) || !g.companies.has(companyId)) continue;
     const seen = new Set<string>();
     for (const l of [...Object.values(rec.functions ?? {}), ...(rec.top ? [rec.top] : [])]) {
       if (!l.name || seen.has(l.name)) continue;
@@ -28,6 +52,7 @@ function shared(g: G, s: State) {
   }
   const people: PersonOnFile[] = [];
   for (const p of g.contacts.values()) {
+    if ((++n & 127) === 0) yield;
     const name = T.live(p, s, "name") ?? p.seedFields.name;
     if (!p.companyId || !name) continue;
     const title = T.live(p, s, "title") ?? p.seedFields.title;
@@ -35,17 +60,26 @@ function shared(g: G, s: State) {
     people.push({ companyId: p.companyId, name, ...(title ? { title } : {}), ...(location ? { location } : {}) });
   }
   let names: Map<string, string> | null = null;
-  const byName = (name: string) => {
-    if (!names) {
-      names = new Map();
-      for (const [id, co] of g.companies) {
-        const k = coKey(co.name);
-        if (k) names.set(k, names.has(k) ? "" : id);
-      }
+  function* nameSteps(): Generator<void, void> {
+    if (names) return;
+    const m = new Map<string, string>();
+    let k = 0;
+    for (const [id, co] of g.companies) {
+      if ((++k & 127) === 0) yield;
+      const key = coKey(co.name);
+      if (key) m.set(key, m.has(key) ? "" : id);
     }
-    return names.get(coKey(name)) || null;
+    names = m;
+  }
+  const byName = (name: string) => {
+    if (!names) for (const steps = nameSteps(); !steps.next().done; );
+    return names!.get(coKey(name)) || null;
   };
-  const out = { leaders, people, seen: s.peopleSeen, pub: publicPeople({ leaders, people, seen: s.peopleSeen ?? [] }), byName };
+  const pub = yield* publicPeopleSteps({ leaders, people, seen: s.peopleSeen ?? [] });
+  // A read of one member's moves may have worked it out between two steps: one is kept.
+  const since = keptFor(s);
+  if (since) return since;
+  const out: Shared = { leaders, people, seen: s.peopleSeen, pub, byName, nameSteps };
   sharedKept.set(s, out);
   return out;
 }
@@ -146,6 +180,7 @@ export function peopleMoveFindings(seed: Seed, s: State, nowMs: number, firms: R
 export function* peopleMoveFindingsSteps(seed: Seed, s: State, nowMs: number, firms: ReadonlySet<string>, hiMs = nowMs): Generator<void, MoveFinding[]> {
   const g = T.graph(seed, s);
   const out: MoveFinding[] = [];
+  yield* (yield* sharedSteps(g, s)).nameSteps();
   for (const m of T.memberIndex(seed, s).all) {
     yield;
     const input = { ...movesInputOf(seed, s, m.id, nowMs), hiMs };
