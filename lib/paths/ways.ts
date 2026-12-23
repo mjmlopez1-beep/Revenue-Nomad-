@@ -1343,6 +1343,7 @@ const coresOf = (cx: Cx, L: Lists, warm: Iterable<string> = [], deferCold = fals
 /** coresOf in steps (lib/radar/steps.ts). */
 function* coresSteps(cx: Cx, L: Lists, warm: Iterable<string> = [], deferCold = false): Generator<void, Core[]> {
   let n = 0;
+  yield;
   const cold = deferCold ? new Map<number, ColdRank>() : undefined;
   const own = ownSeatTest(cx.seed, cx.s, cx.m);
   const held = new Set([...cx.g.engagements.values()].filter(own).map((e) => e.companyId));
@@ -1361,14 +1362,14 @@ function* coresSteps(cx: Cx, L: Lists, warm: Iterable<string> = [], deferCold = 
   // Each company's odds stand on their own, so they are read a few hundred at a time.
   const ids = [...fits.keys()];
   const odds = new Map<string, OddsX>();
-  for (let k = 0; k < ids.length; k += 400) {
-    for (const [id, o] of oddsOf(cx, L, ids.slice(k, k + 400))) odds.set(id, o);
+  for (let k = 0; k < ids.length; k += 200) {
+    for (const [id, o] of oddsOf(cx, L, ids.slice(k, k + 200))) odds.set(id, o);
     yield;
   }
   yield;
   const out: Core[] = [];
   for (const [id, fit] of fits) {
-    if ((++n & 15) === 0) yield;
+    if ((++n & 3) === 0) yield;
     const { all: routes, sig, deferred } = rankedRoutes(cx, id, fitNum(fit), true, cold);
     out.push({ id, name: companyLabel(cx, id), fit, lvl: fitLevel({ ball: fit.ball, view: !!fit.view, profile: fit.profile }), odds: odds.get(id)!, sig, deferred, routes, top: routes[0] });
   }
@@ -1667,7 +1668,7 @@ function* warmSteps(seed: Seed, s: State, m: Member, nowMs: number): Generator<v
   const icp = T.idealIcpOf(cx.seed, cx.s, cx.m.id);
   const traits: ReturnType<typeof fitTraits>[] = [];
   for (const c of cores) {
-    if ((traits.push(fitTraits(cx, icp, c.id, !!c.name)) & STEP_EVERY) === 0) yield;
+    if ((traits.push(fitTraits(cx, icp, c.id, !!c.name)) & 31) === 0) yield;
   }
   const fitC = traits.map((t) => t.matched);
   // Within one fit, the buying signals order them (a role open in the member's function, a fractional hired lately,
@@ -1774,7 +1775,7 @@ function* warmSteps(seed: Seed, s: State, m: Member, nowMs: number): Generator<v
   };
   const kept: WarmRow[] = [];
   for (const r of ranked.slice(0, WARM_MAX)) {
-    if ((kept.push(rowOf(r, kept.length)) & 15) === 0) yield;
+    if ((kept.push(rowOf(r, kept.length)) & 3) === 0) yield;
   }
   yield;
   stepAt("map");

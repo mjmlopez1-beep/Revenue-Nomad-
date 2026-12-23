@@ -44,12 +44,15 @@ const DAY = 86_400_000;
 const h16 = (x: string) => createHash("sha256").update(x).digest("hex").slice(0, 16);
 const firstOf = (name: string) => T.firstName(name);
 
-/** Gives the thread back when it has been held a while: every loop here over the member's companies or people asks it. */
+/**
+ * Gives the thread back when it has been held a while: every loop here over the member's companies or people asks it. In
+ * turn: with many members at once, each one's slice is its own turn of the loop, never all of them back to back.
+ */
 function breath(every = 25) {
   let t = performance.now();
   return async () => {
     if (performance.now() - t < every) return;
-    await handBack();
+    await inTurn();
     t = performance.now();
   };
 }
@@ -84,12 +87,11 @@ function peopleOf(cx: { seed: Seed; s: State; m: Member; f: Found; nowMs: number
   if (had) return had;
   const run = (async () => {
     const out: People = { byId: new Map(), idOf: new Map(), byName: new Map(), words: [], memberOf: new Map(), ofMember: new Map(), known: new Map(), pool: { n: 0, loose: false } };
-    // One person once: by the member they are, else by their full name, whichever of the member's sources hold them.
+    // One person once: a contact is already one across the member's sources (contactsOf), and two of one member are one.
     const once = new Set<string>();
     const next = breath(15);
     const g = T.graph(cx.seed, cx.s);
     const w = worldOf(cx.seed, cx.s, cx.nowMs);
-    const names = new Set<string>();
     const cos = new Set<string>();
     let i = 0;
     for (const c of cx.f.contacts.values()) {
@@ -110,14 +112,13 @@ function peopleOf(cx: { seed: Seed; s: State; m: Member; f: Found; nowMs: number
       if (c.nameKey) out.byName.set(c.nameKey, [...(out.byName.get(c.nameKey) ?? []), c]);
       // At a company on Merlin, or on Merlin themself; never someone only ever asked to connect.
       if ((c.companyId || c.member) && (c.src.some((x) => x !== "messages") || c.msgBoth)) {
-        once.add(mem ? `m:${mem}` : `n:${c.nameKey ?? c.key}`);
-        if (c.nameKey && mem) names.add(c.nameKey);
+        once.add(mem ? `m:${mem}` : c.key);
         if (!out.pool.loose && !metOf(c, cx.nowMs)) out.pool.loose = true;
       }
       out.words.push({ c, w: ` ${fold(c.name)}` });
       if (c.companyId) cos.add(c.companyId);
     }
-    out.pool.n = [...once].filter((k) => !(k.startsWith("n:") && names.has(k.slice(2)))).length;
+    out.pool.n = once.size;
     for (const id of cos) {
       if (++i % 200 === 0) await next();
       if (!cx.f.me.visible(id) || cx.f.me.clients.has(id)) continue;
@@ -189,10 +190,11 @@ export function openAskOf(p: RoutesState[string][string]): { at: string; quiet: 
 }
 
 async function cxOf(token: string | null, nowMs: number): Promise<Cx | null> {
+  // Many members at once: each in turn, the thread given back between them, before and after the reads they share.
+  await inTurn();
   const w = await who(token);
   if (!w) return null;
   const { seed, s, m } = w;
-  // Many members at once: each in turn, the thread given back between them.
   await inTurn();
   const next = breath();
   const view = await warmReady(seed, s, m, nowMs);

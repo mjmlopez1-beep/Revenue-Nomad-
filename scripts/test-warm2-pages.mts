@@ -37,6 +37,8 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
 };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const SHOTS = process.env.SHOTS;
+/** Only these pictures (names, comma separated); every check still runs. */
+const ONLY = (process.env.SHOT_ONLY ?? "").split(",").filter(Boolean);
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
 /* ---------- a fake Google: a token, and Gmail that takes one note ---------- */
@@ -85,7 +87,7 @@ const grant = (k: string, app: string) => ({ id: `g_${k}`, memberId: `mem_${k}`,
 const browser = await pw.chromium.launch();
 const problems: string[] = [];
 async function open(s: Srv, who: string, w: number, before?: (p: Page) => Promise<void>) {
-  const ctx = await browser.newContext({ viewport: { width: w, height: w < 500 ? 844 : 900 }, reducedMotion: "reduce" });
+  const ctx = await browser.newContext({ viewport: { width: w, height: w < 500 ? 844 : 900 }, reducedMotion: "reduce", deviceScaleFactor: Number(process.env.SHOT_SCALE ?? 1) });
   await ctx.addInitScript("window.__name = (f) => f;");
   await ctx.addCookies([{ name: "rn_table", value: X.TOK(who), url: s.url }]);
   // Nothing outside this machine is opened by a tap here.
@@ -117,7 +119,11 @@ async function look(p: Page, name: string, w: number) {
     };
   });
   check(`${name} at ${w}: nothing runs off the side, no cut words, buttons big enough, one main button`, o.over <= 0 && !o.cut.length && !o.small.length && o.lime.length <= 1 && !o.dash, o);
-  if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `${name}-${w}.png`), fullPage: !(await p.locator(".w2-sheet").count()) });
+  if (!SHOTS || (ONLY.length && !ONLY.includes(name))) return;
+  // The phone's tab bar and the toasts stay out of a picture longer than the screen.
+  const bars = await p.addStyleTag({ content: "nav.m-tabbar, .m-tabbar, .m-toast { display: none !important; } .ui3 header { position: static !important; }" });
+  await p.screenshot({ path: path.join(SHOTS, `${name}-${w}.png`), fullPage: !(await p.locator(".w2-sheet").count()) });
+  await bars.evaluate((e) => (e as Element).remove());
 }
 const sizes = [390, 1280];
 const finder = (p: Page) => ({
@@ -156,6 +162,14 @@ try {
       if (k === "li") check("LinkedIn only: never warmest", !/warmest/i.test(await p.locator("[data-w2-view]").innerText()));
       if (w === 1280 && src[k]) check(`${names[k]}: the connect button is a normal width`, (await p.locator("[data-w2-src] .m-btn").first().boundingBox())!.width < 340);
       if (k === "free") check("Free: the locked company is described, never named", !(await p.locator("body").innerText()).includes("Secretqa") && (await p.locator("[data-w2-locked]").count()) === 1);
+      if (w === 1280 && k !== "none") {
+        // The menu's number is the headline's, never another count.
+        const said = Number(/^\d+/.exec(await h1(p))?.[0]);
+        const menu = async () => (await p.locator("nav a, nav button").allInnerTexts()).map((t) => /^\s*Warm Paths\s+(\d+)\s*$/i.exec(t)?.[1]).find(Boolean);
+        for (let i = 0; i < 40 && Number(await menu()) !== said; i++) await sleep(250);
+        check(`${names[k]}: the menu says the page's number`, Number(await menu()) === said, [said, await menu()]);
+      }
+      if (k === "free") check("...and its line starts with a word, not a dot", (await p.locator("[data-w2-locked] .m-small").allInnerTexts()).every((t) => !/^\s*·/.test(t)));
       await look(p, names[k], w);
       await p.context().close();
     }
@@ -200,7 +214,7 @@ try {
     await p.keyboard.press("ArrowDown");
     await p.keyboard.press("Enter");
     await ready(p, "person");
-    check("search by keyboard opens the person, and the heading has the focus", /^Dana can help with \d compan/.test(await h1(p)) && (await p.evaluate(() => document.activeElement?.tagName)) === "H1", [await h1(p), await p.evaluate(() => document.activeElement?.tagName)]);
+    check("search by keyboard opens the person, and the heading has the focus", /^Dana knows \d companies that fit you\.$/.test(await h1(p)) && (await p.evaluate(() => document.activeElement?.tagName)) === "H1", [await h1(p), await p.evaluate(() => document.activeElement?.tagName)]);
     await look(p, "person-connected", w);
     const row = (co: string) => p.locator("[data-w2-view=person] .w2-ppl li", { hasText: co }).locator(".m-btn");
     await row("Halcyon Freight").click();
@@ -223,7 +237,7 @@ try {
       ["Olga", "person-quiet", /^Catch up with Olga first\.$/],
       ["Marcus", "person-moved", /^Say congrats to Marcus first\.$/],
       ["Noor", "person-contact", /^Noor works at Fernhill Data\.$/],
-      ["Gus", "person-contact-fractional", /^Catch up with Gus first\.$/],
+      ["Gus", "person-contact-fractional", /^Say hello to Gus first\.$/],
       ["Ravi", "person-requested", /^Ravi has your request\.$/],
     ];
     for (const [q, name, head] of people) {
@@ -234,6 +248,13 @@ try {
       const frac = name === "person-contact-fractional";
       check(`${name}: ${frac ? "Invite to Merlin is offered" : "no invite, only fractionals outside Merlin get one"}`, (await p.locator("[data-w2-invite]").count()) === (frac ? 1 : 0));
       await look(p, name, w);
+      if (name === "person-requested") {
+        check("requested: the picture, and one next step meanwhile through someone else", (await p.locator(".w2-fan").count()) === 1 && (await p.locator(".w2-next .w2-card").count()) === 1 && !/Ravi/.test(await p.locator(".w2-next .w2-card").innerText()), await p.locator("[data-w2-view]").innerText());
+        await p.locator(".w2-next .w2-card > .m-btn").click();
+        await sheet(p).waitFor();
+        check("...and its button opens the note", true);
+        await p.keyboard.press("Escape");
+      }
       if (name === "person-new") {
         await p.getByRole("button", { name: "Connect with Theo" }).click();
         const text = await sheet(p).locator("textarea").inputValue();
@@ -314,6 +335,16 @@ try {
       return n;
     });
     check("map: no face or logo sits on another", hit === 0, hit);
+    const key = await p.locator(".w2-map-k > *").evaluateAll((els) => els.map((e) => {
+      const r = document.createRange();
+      r.selectNodeContents(e);
+      const b = e.getBoundingClientRect();
+      const t = r.getBoundingClientRect();
+      return { text: (e as HTMLElement).innerText, tall: b.height, air: Math.min(t.left - b.left, b.right - t.right), wrap: getComputedStyle(e).whiteSpace };
+    }));
+    check("map: each count reads on one line, clear of its pill's edges", key.length >= 2 && key.every((x) => x.air >= 8 && x.tall < 48 && x.wrap === "nowrap"), key);
+    const cut = await p.locator(".w2-map-d em, .w2-map-d strong").evaluateAll((els) => els.filter((e) => /…|\.\.\./.test(e.textContent ?? "") || e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 2).map((e) => e.textContent));
+    check("map: names in whole words, none cut", !cut.length, cut);
     await look(p, "map", w);
     const meet = p.getByRole("button", { name: "Show people to meet" });
     if (await meet.count()) {
@@ -327,6 +358,7 @@ try {
     await home();
     check("Go deeper: Claude, which this member connected, and not ChatGPT", (await p.getByRole("button", { name: "Ask Claude" }).count()) === 1 && (await p.getByRole("button", { name: "Ask ChatGPT" }).count()) === 0);
     await p.getByRole("button", { name: "Ask Claude" }).click();
+    check("what is asked reads as words, no tool's name", /Save them to Merlin/.test(await sheet(p).innerText()) && !/save_my_network/.test(await sheet(p).innerText()), await sheet(p).innerText());
     await look(p, "claude-ask", w);
     await p.context().close();
   }
@@ -380,7 +412,7 @@ try {
     await look(p, "note-gmail", w);
     await p.locator("[data-w2-send=gmail]").click();
     await sleep(200);
-    check("the first time: one permission, in plain words", /Let Merlin send from your Gmail\?/.test(await sheet(p).innerText()));
+    check("the first time: one permission, in plain words", /Let Merlin send from your Gmail\?/.test(await sheet(p).innerText()) && /Only emails you tap Send on\. Google asks you once\./.test(await sheet(p).innerText()));
     await look(p, "note-gmail-permission", w);
     await p.getByRole("button", { name: "I'll send it myself" }).click();
     check("refused: their own mail or a copy, never a button that can't work", (await p.locator("[data-w2-send=gmail]").count()) === 0 && (await p.locator("[data-w2-send=copy]").count()) === 1);
@@ -394,6 +426,22 @@ try {
   const granted = await serve(2, { RN_WARM2: "1", RN_SEND: "1" }, (s) => {
     s.outbox = { mem_go: { grant: { token: seal("made-up"), email: "go@viewmade.example", scopes: ["https://www.googleapis.com/auth/gmail.send"], connectedAt: X.ago(1), status: "ok" }, items: [], sent: [] } };
   });
+  /* permission on file from before the yes was asked for (lib/send SendView.ask): this sheet, once */
+  const yes = await open(granted, "go", 390, (x) =>
+    x.route(/\/api\/send(\?|$)/, async (r) => {
+      if (r.request().method() !== "GET") return r.continue();
+      const j = await (await r.fetch()).json();
+      if (j.view) j.view.ask = true;
+      await r.fulfill({ json: j });
+    }),
+  );
+  await ready(yes);
+  await yes.locator(".w2-card", { hasText: "Fernhill Data" }).locator("> .m-btn").click();
+  const before = gmail.length;
+  await yes.locator("[data-w2-send=gmail]").click();
+  await sleep(300);
+  check("permission on file but no yes yet: the one sheet, before anything goes", /Let Merlin send from your Gmail\?/.test(await sheet(yes).innerText()) && gmail.length === before, await sheet(yes).innerText());
+  await yes.context().close();
   for (const w of sizes) {
     const p = await open(granted, "go", w);
     await ready(p);
