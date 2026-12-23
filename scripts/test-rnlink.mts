@@ -140,7 +140,7 @@ const mock = createServer((req, res) => {
   if (u.pathname !== "/api/v1/integrations/operators/lookup") return void res.writeHead(404).end();
   if (req.headers["x-api-key"] !== KEY) return void res.writeHead(401, { "content-type": "application/json" }).end('{"message":"unauthorized"}');
   const json = (status: number, body: unknown, h: Record<string, string> = {}) => void res.writeHead(status, { "content-type": "application/json", ...h }).end(JSON.stringify(body));
-  if (email === "olive.op@example.com" || email === "bev.before@example.com" || SECOND.includes(email)) return json(200, OP_DATA);
+  if (email === "olive.op@example.com" || email === "bev.before@example.com" || email === "cleo@example.com" || SECOND.includes(email)) return json(200, OP_DATA);
   if (email === "upper.case@example.com")
     return json(200, { found: true, profile: { role_category: "sales", headline: null, industries: [], hourly_rate: null, availability: null, reputation_index: { score: null, badge: null, version: "reputation-v4" }, profile_url: null }, engagements: [{ company: "Quarry Lane Made Up", role: "Fractional Sales Lead", start_date: "2023-01-01", end_date: null, is_current: true }], review_summary: null });
   if (email === "bad.key@example.com") return json(401, { message: "unauthorized" });
@@ -165,6 +165,7 @@ const members = [
   Mem("mem_lin", "Lin Linked", "lin@example.com"),
   Mem("mem_kit", "Kit Kept", "kit@example.com"),
   Mem("mem_dov", "Dov Dismissed", "dov@example.com"),
+  Mem("mem_clm", "Cleo Claims", "cleo@example.com"),
   Mem("mem_ada", "Ada Admin", "ada.admin@example.com"),
   Mem("mem_before", "Bev Before", "bev.before@example.com"),
 ];
@@ -174,7 +175,9 @@ const seed = {
   // On the seed's member list, all at example.com: a made-up seed, so the admin portal counts them (lib/testRecords.ts).
   members,
   companies: [{ id: "c_kite", fields: { name: "Kitebright", website: "kitebright.example", industry: "SaaS", employees: "51–200", hq: "Denver, CO" } }],
-  engagements: [{ id: "e_op", companyId: "c_kite", verified: false, fields: { source: "Member success story", operator: "Olive Operator", role: "Fractional Head of RevOps", function: "RevOps", type: "Fractional", start: "2024-06", status: "Active", end: "Ongoing" } }],
+  engagements: [{ id: "e_op", companyId: "c_kite", verified: false, fields: { source: "Member success story", operator: "Olive Operator", role: "Fractional Head of RevOps", function: "RevOps", type: "Fractional", start: "2024-06", status: "Active", end: "Ongoing" } },
+    // Cleo said this one is theirs, with another name on it: an admin checks. Its months are the scan's own guess.
+    { id: "e_clm", companyId: "c_kite", verified: false, holderFrom: "public profile", holderKey: "p_e_clm", fields: { source: "Seat scan", operator: "C. Claimsmade", role: "RevOps consultant", function: "RevOps", type: "Fractional", start: "2021-01", status: "Ended", end: "2021-06" } }],
   contacts: [],
 };
 writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(seed));
@@ -195,6 +198,7 @@ writeFileSync(
     unlocks: {},
     network: Object.fromEntries(SECOND.map((email) => [`mem_${email.slice(0, 3)}`, { google: { email, status: "ok" } }])),
     rnlink: LINKS,
+    names: { claims: [{ memberId: "mem_clm", engagementId: "e_clm", at: ago(DAY / 2), status: "pending" }] },
     seen: Object.fromEntries(members.map((m) => [m.id, ago(DAY)])),
     profiles: Object.fromEntries(members.map((m) => [m.id, { onboarded: true, fractionals: true }])),
   }),
@@ -383,6 +387,28 @@ check("import only from the member's tap: rnImport is called by the route's Add 
 })());
 check("import only from a tap: the page sends Add only from the review's Add to Merlin button", /op: "add"/.test(src("app/post/rnlink/RnReview.tsx")) && !/op: "add"/.test(src("app/post/rnlink/RnLink.tsx")));
 
+/* ---------- 4b. a client they already claimed ---------- */
+console.log("\n4b. One seat for a client they claimed");
+{
+  const kite = async () => (await t.buildView("tok-mem_clm")).companies.filter((c) => c.name === "Kitebright").flatMap((c) => c.engagements.filter((e) => (e as { yours?: boolean }).yours)).length;
+  const added = async () => {
+    const g = await route("mem_clm", "GET");
+    const rows = g.j.rnlink?.review?.seats ?? [];
+    await route("mem_clm", "POST", { op: "add", seats: rows.map((x) => x.key), facts: [] });
+    return rows.find((x) => /kitebright/i.test(x.company));
+  };
+  const n0 = await engsOf("mem_clm");
+  const row = await added();
+  check("claimed, an admin still checking: Revenue Nomad's row for that client is one they have, and adds no seat beside it", (row === undefined || row.dupe) && (await kite()) === 0 && (await engsOf("mem_clm")) === n0 + 2, { row, kite: await kite() });
+  await t.tableInternals.mutate((d) => {
+    d.names!.claims.find((c) => c.memberId === "mem_clm")!.status = "approved";
+    d.values["e_clm.operator"] = { value: "Cleo Claims", by: "mem_clm", memberId: "mem_clm", at: ago(0), status: "live" } as never;
+  });
+  t.tableInternals.memberIndexReset();
+  await added();
+  check("claimed, and approved: one seat at that client", (await kite()) === 1, await kite());
+}
+
 /* ---------- 5. privacy ---------- */
 console.log("\n5. Privacy");
 const otherView = JSON.stringify(await t.buildView("tok-mem_view"));
@@ -396,7 +422,7 @@ check("my_account: another caller sees only their own", JSON.stringify((await ac
 check("my_account: Una linked with no badge (null score)", JSON.stringify((await account("mem_up")).revenueNomad) === JSON.stringify({ linked: true }));
 check("connector: no lookup tool, and nothing in lib/mcp calls the API", !/rnlink|lookupEmail|revenue_nomad_lookup/i.test(src("lib/mcp/server.ts")) && !/lookupEmail|rnLinkFor|rnImport/.test(src("lib/mcp/tools.ts")));
 const rep = P.portalReport(await t.loadSeed(), await t.loadState(), Date.now());
-check("admin portal: counts only (checked, found, imported, seats)", JSON.stringify(rep.rnLink) === JSON.stringify({ on: true, checked: 9, found: 4, imported: 3, seats: 3 }), rep.rnLink);
+check("admin portal: counts only (checked, found, imported, seats)", JSON.stringify(rep.rnLink) === JSON.stringify({ on: true, checked: 10, found: 5, imported: 4, seats: 5 }), rep.rnLink);
 check("admin portal: the tile names no email or person", !/@|Olive|Una|Elite/.test(JSON.stringify(rep.rnLink)) && /data="rn-link"/.test(src("app/post/admin2/Portal.tsx")));
 const rnLines = logged.filter((l) => /rnlink/i.test(l));
 check("logs: only rnlink outcome=<found|none|error|limited>", rnLines.length >= 6 && rnLines.every((l) => /^rnlink outcome=(found|none|error|limited)$/.test(l)), rnLines);

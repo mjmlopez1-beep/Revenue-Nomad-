@@ -822,6 +822,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
             toast(HANDOFF_ASK, false, {
               ms: HANDOFF_MS,
               only: true,
+              flow: true,
               action: { label: HANDOFF_YES, onClick: () => void post<{ message?: string }>({ approveWait: handoff }).then((a) => toast(a.error ?? a.message ?? HANDOFF_DONE, !!a.error)) },
             });
         }

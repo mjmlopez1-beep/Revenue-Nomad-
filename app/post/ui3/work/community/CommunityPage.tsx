@@ -9,7 +9,7 @@
  *                      company) and chips with counts; Ask Merlin sets them from plain words (askFx);
  *                      Cards (expertise, how they complement you, availability, shared clients, how
  *                      you know them) or the compact Directory. A card opens today's card panel
- *                      (Message, Refer a company, Team up, Mute; Seats, Evidence, Connection). Muted
+ *                      (Message, Refer a company, Team up; Seats, Evidence, Connection). Muted
  *                      fractionals at the foot. Initials only: a photo shows only where someone added
  *                      one, and the directory has none, so none is drawn. (Peers who serve your kind
  *                      of client and fellow fractionals you know are the views of those names.)

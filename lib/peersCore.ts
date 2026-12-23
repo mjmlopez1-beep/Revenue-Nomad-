@@ -192,6 +192,8 @@ export interface LeadLink {
   why: string;
   /** The member's way in, only when they ticked it: someone they know there, or a fractional they know who worked there. */
   way?: "know" | "fellow";
+  /** The sender could see the company when they sent it: it opens for the person who joins, as a lead passed in the app does, even if the sender's plan has changed since. */
+  gift?: boolean;
   at: string;
   exp: string;
   /** The member turned it off. */

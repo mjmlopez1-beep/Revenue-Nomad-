@@ -179,6 +179,13 @@ async function pages() {
   check("nobody signed in: refused", (await fetch(`${BASE}/api/table?record=${NORTH}`)).status === 401);
   check("a bad id: nothing comes back", JSON.parse((await get("NONE", "/api/table?record=../../etc")).text).records.length === 0);
 
+  // The reason names the company exactly where the member's own view names it (Dec 22, 2026).
+  const free = await rec("FREE");
+  check("Free, locked: the reason says This company, and nothing on the wire names it", free.name === null && /This company/i.test(free.reason?.line ?? "") && !JSON.stringify(free).includes("Northwind"), free);
+  const tried = await rec("TRIAL");
+  check("the trial, whose lists name it: the reason names it, and the way in stays shut", tried.name === null && /^Northwind Labs/.test(tried.reason?.line ?? "") && tried.wayIn.kind === "locked", tried);
+  check("open to the member: the reason names it", /Northwind Labs/.test((await rec("TARGET")).reason?.line ?? ""));
+
   const browser = await pw.chromium.launch();
   type Page = Record<string, any>;
   const open = async (who: Who, url: string, w = 1280, h = 900): Promise<Page> => {
@@ -281,9 +288,33 @@ async function pages() {
         const bad = SECRET.filter((s) => p.wire.some((x: string) => x.includes(s)) || v.text.includes(s));
         check(`FREE at ${w}: no locked name on the page or in anything sent to it`, bad.length === 0, bad.map((s) => [s, p.wire.find((x: string) => x.includes(s))?.slice(0, 120)]));
       }
+      if (who === "FREE") check(`FREE at ${w}: Why now says This company, as the page's heading does not name it`, await p.evaluate(() => /This company/i.test(document.querySelector("#co-why-h")?.textContent ?? "")), v.text.slice(0, 200));
+      if (who === "TRIAL") {
+        const b = await p.evaluate(() => {
+          const e = document.querySelector<HTMLElement>("[data-co-unlock]")!, l = document.querySelector<HTMLElement>(".cop-left")!;
+          const [x, y] = [e.getBoundingClientRect(), l.getBoundingClientRect()];
+          return { words: e.textContent!.trim(), left: l.textContent!.trim(), under: y.top >= x.bottom, room: e.scrollWidth <= e.clientWidth && x.height < 60 };
+        });
+        check(`TRIAL at ${w}: See who decides, with what is left of today under it`, b.words === "See who decides" && /^\d+ left today$/.test(b.left) && b.under && b.room, b);
+        check(`TRIAL at ${w}: Why now names the company its heading names`, await p.evaluate(() => /Northwind Labs/.test(document.querySelector("#co-why-h")?.textContent ?? "") && /Northwind Labs/.test(document.querySelector("h1.cop-name")?.textContent ?? "")));
+      }
       if (SHOTS) await shot(p, `company-${who.toLowerCase()}`, w);
       await p.context().close();
     }
+
+  console.log("\nFree finds a company by its exact name");
+  {
+    const p = await open("FREE", "/");
+    await p.waitForLoadState("networkidle").catch(() => {});
+    await p.getByRole("combobox", { name: "Search companies, seats and people" }).first().fill("Northwind Labs");
+    const hit = p.locator(".gs-panel").getByText("Found by its exact name").first();
+    await hit.waitFor({ timeout: 20_000 }).catch(() => {});
+    await hit.click().catch(() => {});
+    await settle(p, "#co-why-h");
+    const said = await p.evaluate(() => ({ h1: document.querySelector("h1.cop-name")?.textContent, why: document.querySelector("#co-why-h")?.textContent }));
+    check("the page's heading names it, and so does Why now", said.h1 === "Northwind Labs" && /^Northwind Labs/.test(said.why ?? "") && !/this company/i.test(said.why ?? ""), said);
+    await p.context().close();
+  }
 
   console.log("\nAdd to targets, then the next step, in place");
   {
@@ -455,6 +486,41 @@ async function pages() {
     check(`${name} on a phone: nothing wider than the screen`, wide <= 0, wide);
     if (SHOTS) await shot(p, name, 390, true);
     await p.context().close();
+  }
+
+  console.log("\nMute is gone, and one from before is kept");
+  {
+    const mute = async (who: Who, on: unknown) => {
+      const r = await fetch(`${BASE}/api/table`, { method: "POST", headers: { "Content-Type": "application/json", origin: BASE, cookie: `rn_table=${TOK[who]}` }, body: JSON.stringify({ action: { type: "peer.mute", memberId: pub("mem_pages_eli"), ...(on === undefined ? {} : { on }) } }) });
+      return { ok: r.ok, text: await r.text() };
+    };
+    for (const on of [true, undefined, "false", 1]) {
+      const r = await mute("NONE", on);
+      check(`the server refuses a new mute (on: ${JSON.stringify(on)})`, !r.ok && /Mute isn't on Merlin anymore/.test(r.text), r.text.slice(0, 200));
+    }
+    for (const who of ["NONE", "MEETING"] as Who[])
+      for (const w of [390, 1280]) {
+        const p = await open(who, "/?p=fractionals", w, w < 700 ? 844 : 900);
+        const card = p.locator("[data-fx-card]", { hasText: "Eli" }).first();
+        await card.waitFor({ timeout: 30_000 }).catch(() => {});
+        const list = await p.evaluate(() => document.body.textContent ?? "");
+        await card.locator("b").first().click().catch(() => {});
+        await p.waitForSelector(".fy-panel", { timeout: 15_000 }).catch(() => {});
+        await p.waitForTimeout(500);
+        const side = (await p.locator(".fy-panel").first().textContent().catch(() => "")) ?? "";
+        if (SHOTS) await shot(p, `fractional-card-${who === "NONE" ? "plain" : "muted-before"}`, w, true);
+        if (who === "NONE") check(`NONE at ${w}: the card and its page say nothing of Mute`, /Team up on a company/.test(side) && !/mute/i.test(side) && !/\b(un)?muted?\b/i.test(list), side.slice(0, 300));
+        else {
+          check(`MEETING at ${w}: the one they muted shows Unmute`, /Unmute Eli/.test(side), side.slice(0, 300));
+          if (w === 1280) {
+            await p.locator(".fy-panel").getByRole("button", { name: "Unmute Eli" }).click();
+            await p.waitForFunction(() => !/Unmute/.test(document.body.textContent ?? ""), null, { timeout: 15_000 }).catch(() => {});
+            await p.waitForTimeout(6000);
+            check("one tap lifts it, and nothing of Mute is left", !/\b(un)?muted?\b/i.test(await p.evaluate(() => (document.querySelector("main")?.textContent ?? "") + (document.querySelector(".fy-panel")?.textContent ?? ""))));
+          }
+        }
+        await p.context().close();
+      }
   }
   await browser.close();
   stop();

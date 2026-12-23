@@ -105,6 +105,29 @@ const uploaded = async (puts: string[]) => {
 };
 
 const CHILDREN: Record<string, () => Promise<void>> = {
+  /** A bucket that never answers: the upload is given up on, and logged as a failed backup. */
+  async slowBucket() {
+    const b = await import("../lib/backup");
+    eq("a file going up has 2 minutes and the time a slow line needs: 100 MB, over 10 minutes", [b.s3LimitMs("PUT", 0, true), b.s3LimitMs("PUT", 100_000_000, true)], [120_000, 620_000]);
+    eq("a copy coming down (a restore) has half an hour", b.s3LimitMs("GET", 0, true), 1_800_000);
+    process.env.RN_BACKUP_TIMEOUT_MS = "80";
+    // The give-up timer alone doesn't keep this process running (a server's own port does).
+    const awake = setInterval(() => {}, 1000);
+    globalThis.fetch = ((_u: unknown, init?: RequestInit) => new Promise((_ok, no) => init!.signal!.addEventListener("abort", () => no(init!.signal!.reason)))) as typeof fetch;
+    const said: string[] = [];
+    const was = console.error;
+    console.error = (...a: unknown[]) => void said.push(a.join(" "));
+    const dir = process.env.RN_DATA_DIR!;
+    fsMod.mkdirSync(path.join(dir, "documents", "d1"), { recursive: true });
+    fsMod.writeFileSync(path.join(dir, "documents", "d1", "one.pdf"), "a made-up file");
+    await b.snapshot(dir, "{}");
+    for (const end = Date.now() + 5_000; !said.some((x) => /backup upload failed/.test(x)) && Date.now() < end; ) await new Promise((r) => setTimeout(r, 20));
+    for (const end = Date.now() + 5_000; b.filesUnderWay() && Date.now() < end; ) await new Promise((r) => setTimeout(r, 20));
+    console.error = was;
+    eq("a bucket that never answers is logged as a failed backup", said.some((x) => /^backup upload failed S3 PUT gave up after/.test(x)), true);
+    eq("  and a file is counted as failed, so the next hour tries it again", (await b.backupFiles(dir)).failed, 1);
+    clearInterval(awake);
+  },
   /** Three facts as Ann. The day's backup is written with the first, so it holds one fact and the state file three. */
   async prep() {
     const t: Table = await import("../lib/table");
@@ -926,6 +949,7 @@ console.log("\nA state file that holds no state ({}), with no backup");
 }
 
 console.log("\nHealth checks that come together");
+child("slowBucket", freshDir("slowbucket"), S3_ENV);
 child("healthRace", freshDir("healthrace"));
 
 console.log("\nShared hosts, marked scripts and short titles, on a table");

@@ -155,6 +155,7 @@ const CONNECTIONS = [
 ].join("\r\n");
 const PHONE = "+1 512 555 0199";
 
+const tick2 = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function main() {
   const t = await import("../lib/table.ts");
   const T = t.tableInternals;
@@ -228,6 +229,47 @@ async function main() {
   check("only the leader renames", (await throwsWith(P.podAct(BO, { op: "rename", pod: POD, name: "Mine now" }), /leads this pod/)) && (await P.podAct(JO, { op: "rename", pod: p2, name: "Second pod, renamed" })).message === "Renamed.");
   await P.podAct(JO, { op: "leave", pod: p2 });
   check("anyone can leave; an empty pod goes", (await P.podsList(JO)).pods.length === 2);
+
+  /* ---------- 2b. someone a member blocked ---------- */
+  console.log("\n2b. Someone a member blocked, from both sides");
+  {
+    const blocks = (list: Record<string, string[]>) => T.mutate((s) => void (s.blocks = list));
+    const errOf = (x: Promise<unknown>) => x.then(() => "", (e: Error) => e.message);
+    const start = (await P.podAct(NELL, { op: "start", name: "Nell's pod" })).pod!;
+    await P.podAct(NELL, { op: "invite", pod: start, member: pub("mem_x3") });
+    const X3 = "tok-x3-0001";
+    check("before a block: found by name, and the invite waits", (await P.memberSearch(NELL, start, "di")).members.length === 1 && (await P.podsList(X3)).invites.length === 1, { found: (await P.memberSearch(NELL, start, "di")).members, waits: (await P.podsList(X3)).invites });
+    await blocks({ mem_x3: ["mem_nell"], mem_x4: ["mem_nell"] });
+    check("  blocked after the invite: it is gone for the member who blocked", (await P.podsList(X3)).invites.length === 0);
+    const refused = await errOf(P.podAct(NELL, { op: "invite", pod: start, member: pub("mem_x4") }));
+    const any = await errOf(P.podAct(NELL, { op: "invite", pod: start, member: pub("mem_hugo") }));
+    check("someone they blocked can't invite them, in the same words as any refused invite", !!refused && refused === any, { refused, any });
+    check("  nothing is stored, and a search by name doesn't find them", !(await t.loadState()).pods!.list.find((p) => p.id === start)!.invites.some((i) => i.to === "mem_x4") && (await P.memberSearch(NELL, start, "ed")).members.length === 0);
+    check("  another leader still can", (await P.podAct(JO, { op: "invite", pod: POD, member: pub("mem_x4") })).message.startsWith("Invite sent"));
+    await P.podAct(JO, { op: "uninvite", pod: POD, member: pub("mem_x4") });
+    await blocks({});
+    check("  lifted: the waiting invite is there again, and the leader can invite the other too", (await P.podsList(X3)).invites.length === 1 && (await P.podAct(NELL, { op: "invite", pod: start, member: pub("mem_x4") })).message.startsWith("Invite sent"));
+    await P.podAct(NELL, { op: "leave", pod: start });
+    // In a pod they share: Bo blocked Rita.
+    await blocks({ mem_bo: ["mem_rita"] });
+    await P.podAct(BO, { op: "read", pod: POD });
+    await tick2(5);
+    await P.podAct(RITA, { op: "talk", pod: POD, text: "Words from Rita" });
+    await P.podAct(PRO, { op: "talk", pod: POD, text: "Words from Pat" });
+    const thread = async (tok: string) => (await M.listConversations(tok))!.conversations.find((c) => c.id === `pod_${POD}`)!;
+    const [bo, jo, rita] = await Promise.all([BO, JO, RITA].map((k) => P.podView(k, POD)));
+    const has = (v: typeof bo) => v.talk.some((m) => m.text === "Words from Rita");
+    check("the member who blocked doesn't get their messages; everyone else, the writer too, does", !has(bo) && bo.talk.some((m) => m.text === "Words from Pat") && has(jo) && has(rita), bo.talk);
+    check("  nor are they counted as new, or in what changed", bo.talkNew === 1 && (await P.podsList(BO)).pods.find((p) => p.id === POD)!.talkNew === 1 && !bo.changed.some((c) => /^Rita wrote/.test(c.text)) && jo.changed.some((c) => /^Rita wrote/.test(c.text)), { n: bo.talkNew, changed: bo.changed });
+    const [tb, tj] = [await thread(BO), await thread(JO)];
+    check("  the same in Messages", !tb.messages.some((m) => m.text === "Words from Rita") && tb.unread === 1 && tj.messages.some((m) => m.text === "Words from Rita"));
+    check("  the pod is the same otherwise: the same people, and the writer still reads the other's words", bo.members.length === jo.members.length && (await P.podAct(BO, { op: "talk", pod: POD, text: "Words from Bo" })) !== null && (await P.podView(RITA, POD)).talk.some((m) => m.text === "Words from Bo"));
+    await blocks({});
+    check("  unblocked, the messages are there again", has(await P.podView(BO, POD)));
+    await T.mutate((s) => {
+      s.pods!.list.find((p) => p.id === POD)!.talk = { messages: [], readAt: {} };
+    });
+  }
 
   /* ---------- 3. sharing ---------- */
   console.log("\n3. Sharing");
@@ -482,6 +524,15 @@ async function main() {
   check("read clears it", (await M.listConversations(RITA))?.conversations.find((c) => c.id === `pod_${POD}`)?.unread === 0);
   check("someone outside the pod can't write there", await throwsWith(M.performMessage("tok-x3-0001", { type: "message.send", conversationId: `pod_${POD}`, text: "hi" }), /isn't there/));
   // The intro ask.
+  {
+    // Jordan blocked Pat: an intro ask opens no conversation with Jordan, in the words any closed conversation gets.
+    await T.mutate((s) => void (s.blocks = { mem_jo: ["mem_pro"] }));
+    const n = ((await t.loadState()).conversations ?? []).length;
+    const no = await P.podAct(PRO, { op: "ask", pod: POD, mate: pub("mem_jo"), key: danaKey, company: pub(NORTH) }).then(() => "", (e: Error) => e.message);
+    const st = await t.loadState();
+    check("someone a pod-mate blocked can't ask them for an intro: neutral words, nothing kept", no === "They're not taking intros right now." && (st.conversations ?? []).length === n && !st.pods!.list.find((p) => p.id === POD)!.asks.some((x) => x.to === "mem_jo" && x.by === "mem_pro"), no);
+    await T.mutate((s) => void (s.blocks = {}));
+  }
   const asked = await P.podAct(PRO, { op: "ask", pod: POD, mate: pub("mem_jo"), key: danaKey, company: pub(NORTH) });
   const joMsgs = await M.listConversations(JO);
   const ask = joMsgs?.conversations.find((c) => c.podAsk);

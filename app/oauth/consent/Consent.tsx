@@ -7,6 +7,7 @@
  * Allow or Don't allow sends the browser back to the app.
  */
 import { useCallback, useEffect, useState } from "react";
+import { useKept } from "../../ui/kept";
 import { Brand } from "../../ui/shared";
 import { keepConnect } from "./connectReturn";
 import "./consent.css";
@@ -54,8 +55,8 @@ export default function Consent() {
   const [info, setInfo] = useState<Info | null>(null);
   const [busy, setBusy] = useState<"allow" | "deny" | "signin" | "email" | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [code, setCode] = useState("");
-  const [email, setEmail] = useState("");
+  const code = useKept();
+  const mail = useKept();
   const [sent, setSent] = useState(false);
 
   const load = useCallback(async (r: string) => {
@@ -115,10 +116,11 @@ export default function Consent() {
 
   const signIn = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!code.trim() || !req) return;
+    const v = code.read().trim();
+    if (!v || !req) return;
     setBusy("signin");
     setErr(null);
-    const { ok, data } = await postJson("/api/table", { signIn: code.trim() });
+    const { ok, data } = await postJson("/api/table", { signIn: v });
     setBusy(null);
     if (!ok) {
       setErr(
@@ -127,19 +129,19 @@ export default function Consent() {
       );
       return;
     }
-    setCode("");
+    code.set("");
     await load(req);
   };
 
   const emailLink = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!EMAIL_RE.test(email.trim())) {
+    if (!EMAIL_RE.test(mail.read().trim())) {
       setErr("That doesn't look like an email address. Check it, then try again.");
       return;
     }
     setBusy("email");
     setErr(null);
-    const { ok, data } = await postJson("/api/table", { emailLink: email.trim() });
+    const { ok, data } = await postJson("/api/table", { emailLink: mail.read().trim() });
     setBusy(null);
     if (!ok) setErr((data.error as string) || "That didn't go through. Try again.");
     else setSent(true);
@@ -191,14 +193,15 @@ export default function Consent() {
           <input
             id="cs-code"
             className="input cs-input"
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
+            key="code"
+            {...code.box}
+            onChange={(e) => code.typed(e.target.value)}
             autoComplete="off"
             autoCapitalize="off"
             spellCheck={false}
             placeholder="Paste it here"
           />
-          <button type="submit" className="btn btn-pine cs-wide" disabled={!code.trim()} aria-busy={busy === "signin"}>
+          <button type="submit" className="btn btn-pine cs-wide" disabled={!code.value.trim()} aria-busy={busy === "signin"}>
             {busy === "signin" ? "Signing in" : "Sign in"}
           </button>
         </form>
@@ -212,8 +215,8 @@ export default function Consent() {
               <label className="cs-label" htmlFor="cs-email">
                 Or get your link by email
               </label>
-              <input id="cs-email" className="input cs-input" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" />
-              <button type="submit" className="btn cs-wide" disabled={!email.trim()} aria-busy={busy === "email"}>
+              <input id="cs-email" className="input cs-input" type="email" inputMode="email" autoComplete="email" key="email" {...mail.box} onChange={(e) => mail.typed(e.target.value)} placeholder="you@company.com" />
+              <button type="submit" className="btn cs-wide" disabled={!mail.value.trim()} aria-busy={busy === "email"}>
                 {busy === "email" ? "Sending" : "Email me my link"}
               </button>
             </form>

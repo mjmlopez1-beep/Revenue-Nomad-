@@ -74,7 +74,7 @@ export async function companyRecords(token: string | null, pubs: readonly string
     out.set(
       id,
       companyRecord(
-        { id, name, rec, row, ways: inner ? wayInOf(seed, s, m, inner, nowMs) : null, deal, ask: askOf(pipe.intros, id, deal?.id ?? null, answers), me: patch.me, today },
+        { id, name, called: rec?.shownName ?? null, rec, row, ways: inner ? wayInOf(seed, s, m, inner, nowMs) : null, deal, ask: askOf(pipe.intros, id, deal?.id ?? null, answers), me: patch.me, today },
         rec && row ? buildMove(rec, row, undefined, patch.me).open : null,
         lastOut,
       ),

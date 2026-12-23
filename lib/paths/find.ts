@@ -15,6 +15,7 @@
  * path, then how warm the member is with the person (Hot, Warm, Fading, a LinkedIn connection
  * alone), then how recent it is.
  */
+import { runSync, STEP_EVERY } from "../radar/steps";
 import type { NetSource, Warmth } from "../google/types";
 import type { VoiceStyle } from "../voice";
 import { decidesByTitle } from "../decidesTitle";
@@ -275,7 +276,12 @@ export interface ContactTarget {
  * for an introduction, lib/paths/intro.ts). Contact keys only: a Fractionals directory member reached
  * through a shared client is in byCompany alone.
  */
-export function findAll(w: World, me: Me, contacts: Contact[]): { byCompany: Map<string, { paths: PathView[]; n: number; first: number }>; byContact: Map<string, ContactTarget[]> } {
+type FoundAll = { byCompany: Map<string, { paths: PathView[]; n: number; first: number }>; byContact: Map<string, ContactTarget[]> };
+/** Every way in through these contacts, at once. */
+export const findAll = (w: World, me: Me, contacts: Contact[]): FoundAll => runSync(findAllSteps(w, me, contacts));
+/** findAll in steps (lib/radar/steps.ts), so a large file's ways in can be worked out with the thread given back between them. */
+export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<void, FoundAll> {
+  let step = 0;
   const raws: Raw[] = [];
   const nowIdx = w.nowIdx;
   const yearsAgo = (idx: number | null) => (idx === null ? 3 : Math.max(0, (nowIdx - idx) / 12));
@@ -283,6 +289,7 @@ export function findAll(w: World, me: Me, contacts: Contact[]): { byCompany: Map
   const myPerson = me.person;
 
   for (const c of contacts) {
+    if ((++step & STEP_EVERY) === 0) yield;
     if (c.nameKey && c.nameKey === me.nameKey) continue;
     if (c.member && c.member === me.memberId) continue;
     const tie = linkedTie(c, me, me.nowMs);
@@ -388,6 +395,7 @@ export function findAll(w: World, me: Me, contacts: Contact[]): { byCompany: Map
   const byTarget = new Map<string, Map<string, Raw>>();
   const viaKey = (r: Raw) => ("key" in r.via ? r.via.key : `d:${r.via.directory.key}`);
   for (const r of raws) {
+    if ((++step & 1023) === 0) yield;
     let m = byTarget.get(r.target);
     if (!m) byTarget.set(r.target, (m = new Map()));
     const k = viaKey(r);
@@ -397,6 +405,7 @@ export function findAll(w: World, me: Me, contacts: Contact[]): { byCompany: Map
   const out = new Map<string, { paths: PathView[]; n: number; first: number }>();
   const byContact = new Map<string, ContactTarget[]>();
   for (const [target, m] of byTarget) {
+    if ((++step & STEP_EVERY) === 0) yield;
     const list = [...m.values()].sort((a, b) => a.degree - b.degree || b.q - a.q || viaKey(a).localeCompare(viaKey(b)));
     const name = me.visible(target) ? (w.companies.get(target)?.name ?? null) : null;
     const paths = list.slice(0, COMPANY_PATHS_MAX).map((r, i) => viewOf(r, name, me, `${i}`));

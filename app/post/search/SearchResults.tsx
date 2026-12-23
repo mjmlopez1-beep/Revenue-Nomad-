@@ -27,6 +27,7 @@ export function SearchResults({
   me,
   found,
   finding,
+  holdAdd = false,
   lookup,
   onRetry,
   onOpen,
@@ -39,6 +40,8 @@ export function SearchResults({
   /** Companies found by their exact name or website for this search. */
   found: CoInfo[];
   finding?: boolean;
+  /** That look-up may still find the company: no Add yet (app/ui/find.ts useAddHold). */
+  holdAdd?: boolean;
   /** What the exact lookup for this search came to (nothing until one was asked). */
   lookup?: Lookup | null;
   /** Ask the lookup again (after a failure). */
@@ -60,7 +63,7 @@ export function SearchResults({
   const n = companies.length + g.people.length + g.seats.length;
   const nAll = everyone.companies.length + extra.length + everyone.people.length + everyone.seats.length;
   // No company the member can see has exactly this name or website: offer to add it (searchModel.ts addTarget).
-  const target = !notACompany(text) && !exactCompany([...found, ...infos], text) ? addTarget(text) : null;
+  const target = !holdAdd && !notACompany(text) && !exactCompany([...found, ...infos], text) ? addTarget(text) : null;
 
   const section = <T,>(key: "companies" | "people" | "seats", title: string, list: T[], row: (x: T) => React.ReactNode, keyOf: (x: T) => string) =>
     list.length ? (
@@ -126,13 +129,15 @@ export function SearchResults({
               <button type="button" className="btn btn-sm btn-pine" onClick={() => setIcpOnly(false)}>
                 Show everything
               </button>
-            ) : lookup?.retry && onRetry ? (
-              <button type="button" className="btn btn-sm btn-pine" onClick={onRetry}>
-                Try again
-              </button>
             ) : target ? (
               <button type="button" className="btn btn-lg btn-pine sr-add" onClick={() => onAdd(text)}>
                 Add {target.company.length > 40 ? `${target.company.slice(0, 40)}…` : target.company} to Merlin
+              </button>
+            ) : null}
+            {/* The look-up failed: it can be asked again, and the company can still be added. */}
+            {!(icpOnly && nAll > 0) && lookup?.retry && onRetry ? (
+              <button type="button" className="btn btn-sm btn-outline" onClick={onRetry}>
+                Try again
               </button>
             ) : null}
             <button type="button" className="btn btn-sm btn-outline" onClick={onClear}>
