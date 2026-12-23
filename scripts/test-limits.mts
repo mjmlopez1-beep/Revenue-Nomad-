@@ -334,6 +334,9 @@ const REGISTERED: [string, string, string][] = [
   ["CO_INVESTORS_MAX", "lib/investors/graph.ts", "Co-investors kept from one portfolio card (test-invgraph)."],
   ["MENTIONS_PER_COMPANY_MAX", "lib/investors/graph.ts", "Backer mentions kept per company."],
   ["SEEN_MAX", "lib/people/moves.ts", "Team page leavers kept in all (State.peopleSeen)."],
+  ["MAX_CLIENTS", "lib/starter/again.ts", "Second pass for fractionals: past clients one person is looked for at. No member reaches it."],
+  ["MAX_FAILS", "lib/starter/again.ts", "Second pass for fractionals: failed calls in a row before a data provider is left out of the run. No member reaches it."],
+  ["PERSON_MAX", "lib/starter/again.ts", "Credits one person can cost in the second pass for fractionals, at the listed prices: the admin card's ceiling. No member reaches it."],
 ];
 
 /** The limit-named constants: *_MAX, *_CAP, *_LIMIT(S), *_DAILY, *_PER_DAY, *_PER_WINDOW, MAX_*, and LIMIT(S). */
