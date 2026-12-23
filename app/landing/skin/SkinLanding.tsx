@@ -39,7 +39,8 @@ import { keepFounding } from "../founding";
 import { FOUNDING_HOME_LINE, FOUNDING_PRICE, FOUNDING_TAG, FOUNDING_TITLE, FOUNDING_TRIAL_DAYS, FOUNDING_WAS } from "@/lib/billing/founding";
 import JoinForm from "../JoinForm";
 import SignIn from "../SignIn";
-import { EARLY_TAP, tappedEarly } from "../earlyTap";
+import { useEarlyTap } from "../../ui/earlyTap";
+import { EARLY_TAP } from "../../ui/earlyTapLine";
 import { Questions } from "../Questions";
 import WorksWith from "../WorksWith";
 import { accountNoteOf, contactOf, mailto, signInFailText } from "../contact";
@@ -375,10 +376,8 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
     setTimeout(() => target?.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true }), 350);
   }, []);
   const openSignIn = useCallback((note: string | null = null) => setSignIn({ open: true, note, tone: "info" }), []);
-  // Sign in tapped before this page's code was up: it opens now (earlyTap.ts).
-  useEffect(() => {
-    if (tappedEarly()) openSignIn();
-  }, [openSignIn]);
+  // Sign in tapped before this page's code was up: it opens now.
+  useEarlyTap();
   const closeSignIn = useCallback(() => setSignIn({ open: false, note: null, tone: "info" }), []);
   const supportHref = support ? mailto(support, "Merlin question") : null;
 
@@ -406,7 +405,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
             <a href="#rates">Rates</a>
             <a href="#plans">Plans</a>
             <a href="#faq">Questions</a>
-            <button type="button" className="mk-nav-signin" data-sign-in onClick={() => openSignIn()}>
+            <button type="button" className="mk-nav-signin" data-early onClick={() => openSignIn()}>
               Sign in
             </button>
           </nav>
@@ -620,7 +619,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                 <a href="/data">Where your data goes</a>
                 <a href="/privacy">Privacy</a>
                 <a href="/terms">Terms</a>
-                <button type="button" className="mk-linkbtn" data-sign-in onClick={() => openSignIn()}>
+                <button type="button" className="mk-linkbtn" data-early onClick={() => openSignIn()}>
                   Sign in
                 </button>
               </nav>

@@ -24,6 +24,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import "./claim.css";
 import { Brand, IconCheck, fmtMonth, post, errorText } from "../ui/shared";
 import { useKept } from "../ui/kept";
+import { useEarlyTap } from "../ui/earlyTap";
 import type { ClaimPage } from "@/lib/table";
 import type { InviteFace } from "@/lib/grow";
 import { initials } from "@/lib/initials";
@@ -331,6 +332,8 @@ function How({ found }: { found: "public" | "member" | undefined }) {
 }
 
 export function ClaimView({ token, initial, refCode, mailKey = null, invite = null, support, starter }: { token: string; initial: ClaimPage | null; refCode: string | null; /** The claim email's key (?cm=), while its fact shows. */ mailKey?: string | null; invite?: InviteFace | null; support: string | null; starter: number }) {
+  // Claim it, tapped before this page's code was up: it opens now.
+  useEarlyTap();
   const [info, setInfo] = useState<ClaimPage | null>(initial);
   const [done, setDone] = useState<Done | null>(null);
   // A seat on file under a member who has never signed in: the page opens on signing in (they are a member already).
@@ -769,10 +772,10 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
               </>
             ) : (
               <>
-                <button type="button" className="btn btn-pine btn-lg cl-wide" disabled={!!busy} aria-busy={busy === "signin"} onClick={() => (setMode("join"), setError(null))}>
+                <button type="button" className="btn btn-pine btn-lg cl-wide" disabled={!!busy} aria-busy={busy === "signin"} data-early onClick={() => (setMode("join"), setError(null))}>
                   {busy === "signin" ? "Signing you in" : "Claim it, join free"}
                 </button>
-                <button type="button" className="cl-link" onClick={() => (setMode("signin"), setError(null))}>
+                <button type="button" className="cl-link" data-early onClick={() => (setMode("signin"), setError(null))}>
                   Already on Merlin? Sign in
                 </button>
               </>

@@ -453,8 +453,13 @@ async function walk(br: any, w: number) {
       await b.click();
     }
   };
-  const home = async (p: any, k: string, name: string) => {
+  /** The page itself, not a guess at how long it takes: nothing says it is still loading and the join address is gone. Then four seconds more, so a page that moves on by itself is seen moving. */
+  const settled = async (p: any) => {
+    await p.waitForFunction(() => !/Opening Merlin|Loading/.test(document.body.innerText) && !/[?&]join=/.test(location.search) && !!document.querySelector("h1")?.textContent?.trim(), null, { timeout: 60_000 }).catch(() => null);
     await p.waitForTimeout(4000);
+  };
+  const home = async (p: any, k: string, name: string) => {
+    await settled(p);
     const body = await text(p);
     want(`${k}: set-up ends on Home, with companies to target today`, /to target today/.test(body) && !/[?&](p|c|v)=/.test(p.url()), { at: p.url(), body: body.slice(0, 700) });
     await shot(p, name);
@@ -559,6 +564,12 @@ async function walk(br: any, w: number) {
         want("claim, several seats: an email typed before the page is ready is the one sent", (await act())?.email === "early.claim@example.com", { sent, says: (await text(p)).slice(0, 500) });
       }
       {
+        const { p, go } = await early(claimPath("demand"));
+        await p.getByRole("button", { name: /^Claim it, join free$/ }).click();
+        go();
+        want("claim: tapped before the page is ready, the form opens once it is", await p.locator('.cl-form input[type="email"]').waitFor().then(() => true, () => false), await text(p));
+      }
+      {
         const { p, go, sent } = await early(claimPath("demand"));
         go();
         await p.getByRole("button", { name: /claim|yes|mine/i }).first().click();
@@ -639,7 +650,7 @@ async function walk(br: any, w: number) {
       if (OFF) {
         await shot(p, "demand-2-claimed");
         await p.locator(".cl-card a.btn").click();
-        await p.waitForTimeout(4000);
+        await settled(p);
         await shot(p, "demand-3-next");
         continue;
       }
@@ -688,7 +699,7 @@ async function walk(br: any, w: number) {
       await shot(p, "member-2-claimed");
       await p.locator(".cl-card a.btn").click();
       await p.waitForURL(/p=seats/, { timeout: 20_000 }).catch(() => null);
-      await p.waitForTimeout(4000);
+      await settled(p);
       const body = await text(p);
       want("a member already: their own seat, never set-up again", /p=seats/.test(p.url()) && (await p.evaluate(() => [...document.querySelectorAll<HTMLElement>("main *")].some((e) => !e.children.length && e.innerText === "Redcliff Metrics" && e.getBoundingClientRect().top > 0 && e.getBoundingClientRect().top < innerHeight * 0.75))) && !/set up your Merlin/.test(body), { at: p.url(), body: body.slice(0, 500) });
       await shot(p, "member-3-seat");
@@ -724,7 +735,7 @@ async function walk(br: any, w: number) {
       await join(p, "Lee Novemade");
       await setUp(p, { last: "See Dana's lead", shots: "lead", lead: true });
       if (!OFF) await p.waitForURL(/[?&]c=/, { timeout: 20_000 }).catch(() => null);
-      await p.waitForTimeout(4000);
+      await settled(p);
       const body = await text(p);
       want("lead: after set-up, the lead's company comes first", /[?&]c=/.test(p.url()) && /Fernhill Data/.test(body) && /Dana/.test(body), { at: p.url(), body: body.slice(0, 900) });
       want("lead: the company is open, for free, with nothing left to open", !/Open Fernhill Data to see|left today|Unlock/.test(body.replace(/Trial:.*?left today/g, "")) && !(await p.locator("[data-co-unlock]").count()), body.slice(0, 900));
@@ -758,7 +769,7 @@ async function walk(br: any, w: number) {
         const p = await visit(`/l/${LEADS_ELSE.other}`, TOK.LONG);
         await p.locator("[data-accept]").click();
         await p.waitForURL((u: URL) => u.pathname === "/", { timeout: 20_000 });
-        await p.waitForTimeout(4000);
+        await settled(p);
         const body = await text(p);
         want("lead opened by a member it wasn't sent to: their own Home, never the join page or set-up", !(await p.locator(".mk-hero").count()) && !/set up your Merlin/.test(body) && /Jordan|target today|today/.test(body), { at: p.url(), body: body.slice(0, 500) });
         await shot(p, "else-other");
@@ -776,7 +787,7 @@ async function walk(br: any, w: number) {
         const q = await visit(`/l/${LEADS_ELSE.mine}`, TOK.LONG);
         await q.locator("[data-accept]").click();
         await q.waitForURL(/[?&]c=/, { timeout: 20_000 }).catch(() => null);
-        await q.waitForTimeout(4000);
+        await settled(q);
         const body = await text(q);
         want("lead to a member who is signed in: Accept opens the company, already in their pipeline", /[?&]c=/.test(q.url()) && /Fernhill Data/.test(body) && /Dana/.test(body), { at: q.url(), body: body.slice(0, 900) });
         await shot(q, "else-mine-in");
@@ -802,9 +813,7 @@ async function walk(br: any, w: number) {
         await join(p, "Lee Offmade");
         await setUp(p, { old: true });
         await p.waitForFunction(() => !document.querySelector(".as-slack"));
-        // Home itself, not a guess at how long a server just started takes: its heading is up and the join address is gone.
-        await p.waitForFunction(() => !!document.querySelector("h1")?.textContent?.trim() && !/[?&]join=/.test(location.search), null, { timeout: 60_000 }).catch(() => null);
-        await p.waitForTimeout(4000);
+        await settled(p);
         out.push(at(p), String(await p.locator("[data-arrive]").count()), await text(p, "h1"));
         walks.push(out);
         // Closed before the server stops, so nothing it loads later fails.
