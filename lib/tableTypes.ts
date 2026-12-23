@@ -94,8 +94,6 @@ export type Cell =
        * test the seat holder picker uses, so "Member" always means someone on Merlin now.
        */
       member?: { title: string; you?: boolean };
-      /** Who holds a seat: a name on file that is never offered as a way in to this viewer (one of the two blocked the other). */
-      noWay?: true;
       /**
        * Company About only: the company has an About the viewer can see, but the table leaves its
        * text out (`v` is ""). GET /api/table?about=<companyId> returns the cell whole, as the
@@ -193,6 +191,8 @@ export interface EngagementRec {
    * without the seed key (no claim links).
    */
   invite?: { path: string; at?: string; n?: number; connected?: true };
+  /** A named holder who isn't on Merlin, and whom the viewer can still turn to by name. Left out for anyone who isn't to be asked. */
+  askable?: true;
   /** A seat holder on Merlin whose name the viewer sees here: their picture (lib/pictureCore.ts). Left out otherwise. */
   holderPic?: Pic;
   /**

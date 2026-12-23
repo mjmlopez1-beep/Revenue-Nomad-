@@ -358,23 +358,27 @@ function emailOnFile(people: PersonRec[], name: string): string | null {
   return null;
 }
 
-/** A seat someone held whose holder is on file (named for the member, or locked): the fractional way in. Never the member's own. */
 /** A seat still going in the member's own function: its holder is a peer whose client this is, never a way in (acceptance F4). */
 const rivalSeat = (e: EngagementRec, me: MoveMe) => {
   if (!me.function || cellV(e.cells.function) !== me.function) return false;
   return seatGoing(e);
 };
+/**
+ * A seat someone held whose holder is on file (named for the member, or locked): the fractional way in. Never the member's
+ * own. The server says which named holders the member can turn to (EngagementRec.askable): never someone who asked not to be
+ * invited, nor someone across a block, and nothing here tells one from the other.
+ */
 function holderSeat(c: CompanyRec, me: MoveMe): EngagementRec | null {
   const held = c.engagements.filter((e) => {
-    const op = e.cells.operator as { s: string; member?: { you?: boolean }; noWay?: true } | undefined;
-    return !e.yours && !op?.noWay && !openRoleSeat(e) && !!op && (op.s === "locked" || op.s === "value") && !op.member?.you && !rivalSeat(e, me);
+    const op = e.cells.operator as { s: string; member?: { you?: boolean } } | undefined;
+    return !e.yours && !openRoleSeat(e) && !!op && (op.s === "locked" || (op.s === "value" && (!!op.member || !!e.invite || !!e.askable))) && !op.member?.you && !rivalSeat(e, me);
   });
   if (!held.length) return null;
   const before = new Set(me.before ?? []);
   const rank = (e: EngagementRec) => {
     const op = e.cells.operator as { s: string; member?: unknown };
     // Someone they can write to today, then a name, then a lock.
-    const reach = op.s === "value" ? (op.member ? 0 : e.invite ? 1 : 2) : 3;
+    const reach = op.s === "value" ? (op.member ? 0 : 1) : 3;
     // Someone who works there now, by name, leads (lib/wayIn.ts thereNow).
     return (op.s === "value" && seatGoing(e) ? -10 : 0) + reach * 2 + (before.has(cellV(e.cells.function) ?? "") ? 0 : 1);
   };

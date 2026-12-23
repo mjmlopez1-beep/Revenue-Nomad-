@@ -100,8 +100,14 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
     const [seed, s] = await Promise.all([loadSeed(), loadState()]);
     const m = memberByToken(seed, token, s);
     const idx = T.memberIndex(seed, s);
-    const mails = new Set([...(m ? blockedWith(s, m.id) : [])].flatMap((id) => idx.byId.get(id)?.email?.toLowerCase() ?? []));
-    const seats = new Set((patch.companies ?? []).flatMap((c) => c.engagements.filter((e) => e.cells.operator?.s === "value" && e.cells.operator.noWay).map((e) => e.id)));
+    const gone = m ? blockedWith(s, m.id) : new Set<string>();
+    const mails = new Set([...gone].flatMap((id) => idx.byId.get(id)?.email?.toLowerCase() ?? []));
+    const seats = new Set<string>();
+    if (gone.size)
+      for (const e of T.graph(seed, s).engagements.values()) {
+        const h = T.seatHolder(s, idx, e.id, T.valueOf(e, s, "operator"));
+        if (h && gone.has(h.id)) seats.add(T.pubId(e.id));
+      }
     for (const c of net.companies) {
       // Someone selling to them, a recruiter or an investor, and anyone they said is not a relationship, is not a way in.
       if (c.set) continue;
