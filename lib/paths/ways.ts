@@ -1298,7 +1298,13 @@ function* coresSteps(cx: Cx, L: Lists, warm: Iterable<string> = [], deferCold = 
   }
   for (const id of warm) if (!fits.has(id) && cx.g.companies.has(id) && !held.has(id) && !cx.f.me.clients.has(id)) fits.set(id, { ball: false, view: null, profile: false });
   yield;
-  const odds = oddsOf(cx, L, [...fits.keys()]);
+  // Each company's odds stand on their own, so they are read a few hundred at a time.
+  const ids = [...fits.keys()];
+  const odds = new Map<string, OddsX>();
+  for (let k = 0; k < ids.length; k += 400) {
+    for (const [id, o] of oddsOf(cx, L, ids.slice(k, k + 400))) odds.set(id, o);
+    yield;
+  }
   yield;
   const out: Core[] = [];
   for (const [id, fit] of fits) {
