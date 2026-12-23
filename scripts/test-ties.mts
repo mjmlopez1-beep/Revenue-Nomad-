@@ -202,6 +202,9 @@ for (const [raw, want] of [
   check("get_company says they hold the seat now, never held", (paths[0] as Any).there_now === true && /holds the Growth seat now/.test(String((paths[0] as Any).who)), paths[0]);
   const gc = (await Tools.getCompany(c, { company: pub(CO.beam) })) as Any;
   check("get_company never calls the seat a past one either", !/past/i.test(`${gc.fit} ${gc.fit_reason}`), [gc.fit, gc.fit_reason]);
+  // What counts as small (someone working there now at a small company, on the page: scripts/test-pages.mts).
+  const Ev = await import("../lib/paths/evidence");
+  check("200 people or fewer is the edge, and unknown or open ended is not small", Ev.isSmall("51–200") && Ev.isSmall("200") && !Ev.isSmall("201") && !Ev.isSmall("201–500") && !Ev.isSmall("1,001+") && !Ev.isSmall(null));
   // Warm Paths' rows: the person named is the one the button writes to, at every company.
   for (const [k, id] of Object.entries(CO)) {
     const h = await head(id, k);

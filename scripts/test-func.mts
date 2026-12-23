@@ -172,6 +172,7 @@ async function rules() {
   check("an older answer is read from the link's own words", R.routeLevel({ links: [{ words: "From your LinkedIn since 2023, not met" }] }) === "known" && R.routeLevel({ links: [{ words: "You have never met", none: true }] }) === "cold" && R.routeLevel({ links: [{ words: "6 meetings, last Nov 12" }] }) === "warm");
   check("the strongest level comes first", [..."kcw"].map((x) => ({ k: "known", c: "cold", w: "warm" })[x] as "known").sort(R.compareLevels).join() === "warm,known,cold");
   const P = await import("../lib/paths/ways");
+  const Tie = await import("../lib/paths/ties");
   const warm = (await P.warmView(JO.token)) as { rows: { id: string; name: string | null; via: string | null; wayType: string | null; level?: string | null; src: string | null }[] };
   const rowsW = warm.rows.filter((r) => r.wayType);
   check("every warm-paths row carries its level", rowsW.length > 0 && rowsW.every((r) => r.level === "warm" || r.level === "known" || r.level === "cold"), rowsW.filter((r) => !r.level).length);
@@ -182,8 +183,14 @@ async function rules() {
     const routes = w.routes ?? [];
     routesN += routes.length;
     // A fellow fractional who held a seat and left is last, whatever its level (the one order, lib/company/record.ts).
-    const lv = routes.filter((x) => !/^Held /.test((x.nodes[1] as { sub?: string })?.sub ?? "")).map((x) => R.routeLevel(x));
-    if (lv.some((l, k) => k > 0 && R.compareLevels(lv[k - 1], l) > 0)) mislabeled.push(`order:${r.id}`);
+    // Someone the member knows there themself comes before everyone else (owner, Dec 23, 2026); strongest first inside each group.
+    const rest = routes.filter((x) => !/^Held /.test((x.nodes[1] as { sub?: string })?.sub ?? ""));
+    const own = rest.map((x) => Tie.youKnowFirst(x as never) && x.between <= 1);
+    if (own.some((o, k) => k > 0 && o && !own[k - 1])) mislabeled.push(`ownfirst:${r.id}`);
+    for (const mine of [true, false]) {
+      const lv = rest.filter((_, k) => own[k] === mine).map((x) => R.routeLevel(x));
+      if (lv.some((l, k) => k > 0 && R.compareLevels(lv[k - 1], l) > 0)) mislabeled.push(`order:${r.id}`);
+    }
     for (const x of routes) {
       const label = R.routeLabel({ between: x.between, level: R.routeLevel(x) });
       if (/not met|never met/i.test(x.links[0]?.words ?? "") && /^(Warm intro|Direct connection)$/.test(label)) mislabeled.push(`label:${r.id}`);
