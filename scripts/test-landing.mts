@@ -839,6 +839,9 @@ async function walk(br: any, w: number) {
         await p.locator("[data-accept]").click();
         await p.locator(".mk-hero h1").waitFor();
         await p.waitForTimeout(1200);
+        // The page takes the invite's code (ref) out of the address once it has kept it: read after that, however slow the machine.
+        const gone = await p.waitForFunction(() => !new URLSearchParams(window.location.search).has("ref"), undefined, { timeout: 15_000 }).then(() => true, () => false);
+        if (!gone) want(`lead part off (${i ? "everything off" : "the rest on"}): the invite's code leaves the address within 15 seconds`, false, at(p));
         out.push(at(p), await text(p, ".mk-hero-copy"), String(await p.locator(".mk-hero .lp-join-row").getAttribute("class")));
         await join(p, "Lee Offmade");
         await setUp(p, { old: true });
