@@ -112,6 +112,7 @@ import { alertMatches } from "./mcp/alerts";
 import { HuntError, cleanIcp, savedViewAction, savedViewsOut } from "./hunt";
 import { pillPlace } from "../app/onboard/place";
 import { nameKey, sameName } from "./personName";
+import { chatLiveOn, noteChats } from "./chatLive";
 import { NAME_CHANGES_MAX, ownTitle, NAME_CHANGES_USED, displayNameProblem, nameAsSeenBy, nameForOthers, recentNameChanges, seeLine, tidyDisplayName, type NameChange } from "./memberName";
 import { neverAName } from "./nameWords";
 import { claimToken, seatForToken } from "./claimToken";
@@ -2290,6 +2291,7 @@ async function flush(): Promise<void> {
         if (touched && (touched.has("seen") || touched.has("ips"))) sameCameBy.set(commits, sameCame(committed, next));
         sameCameBy.delete(commits - 64);
         noteQuiet(committed, next, touched, commits);
+        noteChats(committed, next, touched);
         noteFresh(committed, next, touched, commits);
         unsaved += done.length;
         warmShared();
@@ -9293,6 +9295,7 @@ async function fullView(
     ledger,
     reported,
     email: emailEnabled(),
+    ...(me && chatLiveOn() ? { chatLive: true as const } : {}),
     contact: contactInfo(),
     ...(meRec?.ui2 ? { ui2: true } : {}),
     // Every rate on file (Benchmarks.total) is an admin's count only (owner decision 2026-12-13).

@@ -17,7 +17,7 @@
  * gets one email per conversation per hour at most, unless they turned message emails off.
  */
 import { publicBase } from "./links";
-import { randomBytes } from "crypto";
+import { createHash, randomBytes } from "crypto";
 import { ActionError, AdminOnlyError, isAdmin, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { ownTitle } from "./memberName";
 import { photoShows, picFor } from "./pictureCore";
@@ -73,6 +73,9 @@ function cleanText(raw: unknown): string {
   return text;
 }
 
+/** A note's own id, from the page it was written on: letters, digits, - and _, 8 to 40 of them. Anything else counts as none. */
+export const noteId = (raw: unknown): string | undefined => (typeof raw === "string" && /^[A-Za-z0-9_-]{8,40}$/.test(raw) ? raw : undefined);
+
 const lastAt = (c: StoredConversation) => c.messages[c.messages.length - 1]?.at ?? c.createdAt;
 const year = (v: string | null | undefined) => (v && /^\d{4}/.test(v) ? v.slice(0, 4) : null);
 
@@ -108,6 +111,7 @@ function recFor(seed: Seed, s: State, me: Member, c: StoredConversation): Conver
     mine: m.by === me.id,
     at: m.at,
     text: m.removed ? "" : m.text,
+    ...(m.cid && m.by === me.id ? { cid: m.cid } : {}),
     ...(reportedByMe.has(m.id) ? { reported: true } : {}),
     ...(m.removed ? { removed: true } : {}),
   }));
@@ -138,8 +142,24 @@ function recFor(seed: Seed, s: State, me: Member, c: StoredConversation): Conver
   };
 }
 
-/** GET /api/table?messages=1: the viewer's conversations, newest first. */
-export async function listConversations(token: string | null): Promise<{ conversations: ConversationRec[]; unread: number } | null> {
+/** Messages in one part of a conversation, and the most a page can ask for. */
+export const THREAD_PAGE = 40;
+export const THREAD_PAGE_MAX = 200;
+/** A conversation with only its last `n` messages, or the `n` before one of them. */
+export function partOf(c: ConversationRec, n: number, before?: string | null): ConversationRec {
+  const size = Math.min(THREAD_PAGE_MAX, Math.max(1, Math.floor(n) || THREAD_PAGE));
+  const to = before ? c.messages.findIndex((m) => m.id === before) : c.messages.length;
+  if (to < 0) return { ...c, messages: [], earlier: 0 };
+  const from = Math.max(0, to - size);
+  return from || to < c.messages.length ? { ...c, messages: c.messages.slice(from, to), ...(from ? { earlier: from } : {}) } : c;
+}
+
+/**
+ * GET /api/table?messages=1: the viewer's conversations, newest first, whole. The Messages page asks for less (`part`):
+ * the last `tail` messages of each, the last THREAD_PAGE of the newest `warm` and of any with something unread; and
+ * with the last answer's `tag`, only { same } when nothing changed.
+ */
+export async function listConversations(token: string | null, part?: { tail: number; warm: number; tag?: string | null }): Promise<{ conversations: ConversationRec[]; unread: number; tag?: string } | { same: true; unread: number } | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
@@ -153,7 +173,26 @@ export async function listConversations(token: string | null): Promise<{ convers
     convs.push(...podThreads(seed, s, me));
     convs.sort((x, y) => y.updatedAt.localeCompare(x.updatedAt));
   }
-  return { conversations: convs, unread: unreadCount(s, me.id, shown) };
+  const unread = unreadCount(s, me.id, shown);
+  if (!part) return { conversations: convs, unread };
+  const few = convs.map((c, i) => partOf(c, i < part.warm || c.unread ? THREAD_PAGE : part.tail));
+  const tag = createHash("sha1").update(JSON.stringify([few, unread])).digest("base64url").slice(0, 16);
+  return tag === part.tag ? { same: true, unread } : { conversations: few, unread, tag };
+}
+
+/** GET /api/table?thread=ID: one of the viewer's conversations, its last messages or the ones before `before`. Null signed out, "gone" when it isn't theirs. */
+export async function readThread(token: string | null, id: string, n: number, before?: string | null): Promise<{ conversation: ConversationRec; unread: number } | "gone" | null> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  if (!me) return null;
+  const shown = T.conversationShown(seed, s, me.id);
+  const unread = unreadCount(s, me.id, shown);
+  if (id.startsWith("pod_")) {
+    const p = podsOn() ? (await import("./pods")).podThreads(seed, s, me).find((c) => c.id === id) : undefined;
+    return p ? { conversation: partOf(p, n, before), unread } : "gone";
+  }
+  const c = (s.conversations ?? []).find((x) => x.id === id && (x.a === me.id || x.b === me.id) && shown(x));
+  return c ? { conversation: partOf(recFor(seed, s, me, c), n, before), unread } : "gone";
 }
 
 /** GET /api/table?unread=1: just the count, for the badge. */
@@ -279,14 +318,14 @@ export async function afterConnect(conversationId: string, origin?: string): Pro
 
 /* ---------- the actions ---------- */
 
-type Outcome = { message: string; convId?: string; notify?: { to: string; subject: string; text: string; html: string } };
+type Outcome = { message: string; convId?: string; /** The same note again (a retry): it landed before, so nothing is written, emailed or announced. */ again?: true; notify?: { to: string; subject: string; text: string; html: string } };
 
 export async function performMessage(token: string | null, a: MessageAction, origin?: string): Promise<ActionResult> {
   // A pod's group thread (lib/pods): written and read there.
   const podConv = "conversationId" in a && typeof a.conversationId === "string" && a.conversationId.startsWith("pod_") ? a.conversationId.slice(4) : null;
   if (podConv && podsOn() && (a.type === "message.send" || a.type === "message.read")) {
     const P = await import("./pods");
-    await P.podAct(token, a.type === "message.send" ? { op: "talk", pod: podConv, text: (a as { text?: unknown }).text } : { op: "read", pod: podConv });
+    await P.podAct(token, a.type === "message.send" ? { op: "talk", pod: podConv, text: (a as { text?: unknown }).text, cid: noteId((a as { cid?: unknown }).cid) } : { op: "read", pod: podConv });
     const [seed, s] = await Promise.all([loadSeed(), loadState()]);
     const me = memberByToken(seed, token, s);
     const rec = me ? P.podThreads(seed, s, me).find((c) => c.id === a.conversationId) : undefined;
@@ -324,6 +363,7 @@ export async function performMessage(token: string | null, a: MessageAction, ori
       if (open >= MESSAGE_LIMITS.open) throw new ActionError("You have 30 open conversations, which is the limit. Close one with Not now first.");
     };
     /** Write one message from me into `c`, with the limits and the email to the other side. */
+    const cid = "cid" in a ? noteId(a.cid) : undefined;
     const write = (c: StoredConversation, raw: unknown): Outcome => {
       const text = cleanText(raw);
       if (sentToday() >= MESSAGE_LIMITS.sentPerDay) throw new ActionError("That's 60 messages today, which is the limit. Send more tomorrow.");
@@ -341,7 +381,7 @@ export async function performMessage(token: string | null, a: MessageAction, ori
         c.status = "open";
         delete c.closedBy;
       }
-      c.messages.push({ id: newId("m"), by: me.id, at: now, text });
+      c.messages.push({ id: newId("m"), by: me.id, at: now, text, ...(cid ? { cid } : {}) });
       c.readAt[side] = now;
       // The email to the other side: one per conversation per hour, never with an address in it.
       let notify: Outcome["notify"];
@@ -370,6 +410,11 @@ export async function performMessage(token: string | null, a: MessageAction, ori
     };
 
     const run = (): Outcome => {
+      // A retry of a note that landed (the answer was lost on the way back): the same answer, and nothing twice.
+      if (cid) {
+        const had = convs.find((c) => sideOf(c, me.id) && c.messages.some((m) => m.cid === cid && m.by === me.id));
+        if (had) return { message: "Sent.", convId: had.id, again: true };
+      }
       switch (a.type) {
         case "message.start": {
           const engId = [...g.engagements.keys()].find((id) => T.pubId(id) === String(a.engagementId ?? ""));
@@ -514,12 +559,12 @@ export async function performMessage(token: string | null, a: MessageAction, ori
     void sendEmail(n.to, n.subject, n.text, n.html).catch((e) => console.error("message email failed", e));
   }
   // Alerts in Slack for the other side (lib/notify), when a message was written.
-  if (out.convId && (a.type === "message.start" || a.type === "message.send" || a.type === "message.connect")) {
+  if (out.convId && !out.again && (a.type === "message.start" || a.type === "message.send" || a.type === "message.connect")) {
     const id = out.convId;
     void import("./notify/events").then((n) => n.afterMessage(id)).catch((e) => console.error("message alert failed", e));
   }
   // A reply in a conversation the other member started: their pipeline moves to Replied (lib/pipelineActions.ts).
-  if (out.convId && a.type === "message.send") {
+  if (out.convId && !out.again && a.type === "message.send") {
     const id = out.convId;
     void (async () => {
       const c = (await loadState()).conversations?.find((x) => x.id === id);
