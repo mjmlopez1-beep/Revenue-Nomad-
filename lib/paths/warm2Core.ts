@@ -16,7 +16,7 @@
 /** How the member and a person stand. */
 export type Rel = "connected" | "known" | "requested" | "new" | "contact" | "quiet" | "closed";
 
-export type StepKind = "ask" | "connect" | "email" | "write" | "catchup" | "requested" | "asked";
+export type StepKind = "ask" | "connect" | "email" | "write" | "catchup" | "requested" | "asked" | "follow";
 export interface Step {
   kind: StepKind;
   label: string;
@@ -58,6 +58,8 @@ export interface W2Who {
    * Merlin, someone who asked not to be invited, and someone across a block or out of view: nothing tells those apart.
    */
   askable?: true;
+  /** The member's last note to them, on an open deal (lib/paths/wrote.ts): the next step is its follow-up, never a first note. */
+  wrote?: { at: string | null; /** They answered, or more is under way. */ back: boolean; co: string };
   /** The conversation the two already have on Merlin (its id), or null. */
   conversation?: string | null;
 }
@@ -87,12 +89,16 @@ export interface W2Way {
   /** The route's id (types.ts RouteView.id). */
   route: string;
   who: W2Who;
-  /** "works there", "worked there", "decides there", "knows Otis there", "knows someone there" (knowsThere). */
+  /** "works there", "held a seat there", "decides there", "knows Otis there", "knows someone there" (knowsThere). */
   there: string;
   /** They decide there themself: the member writes to them, nobody in between. */
   decides: boolean;
   /** A fellow fractional in a seat there now: this is their client, so the member catches up and never asks them in. */
   peer: boolean;
+  /** Only connected on LinkedIn, never in touch (find.ts neverInTouch): greeted first, asked for nothing. */
+  hello?: true;
+  /** The member wrote to them about this company already (types.ts RouteView.wrote). */
+  wrote?: true;
   /** The member asked them for this company already. */
   asked: boolean;
   note: { subject: string; body: string } | null;
@@ -303,10 +309,12 @@ export const statusOf = (w: Pick<W2Who, "rel" | "title" | "member" | "askable">)
  * The next step with someone. `asked`: the member asked them for this very company. `decides`: the person decides there
  * themself. `google`: Merlin sees the member's Google, so "Email" is a thing they can do here.
  */
-export function stepOf(w: Pick<W2Who, "first" | "rel" | "email"> & { met?: boolean }, o: { asked?: boolean; decides?: boolean; google?: boolean; peer?: boolean } = {}): Step | null {
-  if (o.asked) return { kind: "asked", label: o.peer ? "Sent" : "Asked", still: true };
+export function stepOf(w: Pick<W2Who, "first" | "rel" | "email"> & { met?: boolean; wrote?: W2Who["wrote"] }, o: { asked?: boolean; decides?: boolean; google?: boolean; peer?: boolean; hello?: boolean; wrote?: boolean } = {}): Step | null {
+  if (o.asked) return { kind: "asked", label: o.peer || o.hello ? "Sent" : "Asked", still: true };
+  // A note is with them: its follow-up, never a first note again.
+  if (["connected", "contact", "quiet"].includes(w.rel) && (o.wrote || ((o.peer || o.hello || w.rel === "quiet") && w.wrote))) return { kind: "follow", label: "Follow up" };
   // Their client: whoever knows them already catches up. Someone on Merlin the member is not connected with connects first.
-  if (o.peer && (w.rel === "connected" || w.rel === "contact")) return { kind: "catchup", label: w.met === false ? "Say hello" : "Catch up" };
+  if ((o.peer || (o.hello && w.rel === "contact")) && (w.rel === "connected" || w.rel === "contact")) return { kind: "catchup", label: w.met === false ? "Say hello" : "Catch up" };
   switch (w.rel) {
     case "closed":
       return null;
@@ -323,6 +331,9 @@ export function stepOf(w: Pick<W2Who, "first" | "rel" | "email"> & { met?: boole
       return w.email && o.google && !o.decides ? { kind: "email", label: `Email ${w.first}` } : { kind: "write", label: `Write to ${w.first}` };
   }
 }
+
+/** The step a way in asks for. */
+export const wayStep = (w: W2Way, google = false): Step | null => stepOf(w.who, { asked: w.asked, decides: w.decides, peer: w.peer, hello: w.hello, wrote: w.wrote, google });
 
 /** Ways in, in the order the page shows them: the person who decides, when the member knows them; else as ranked. Someone who never answered goes last. */
 export function orderWays<T extends { decides: boolean; asked: boolean; who: Pick<W2Who, "rel"> }>(ways: readonly T[], stale: (w: T) => boolean = () => false): T[] {
@@ -362,9 +373,11 @@ export const waysHead = (google: boolean) => (google ? "Your warmest ways in" : 
 
 /** "Noor works at Fernhill Data." What is known and no more: sharing an employer is not an introduction. */
 const atCo = (w: Pick<W2Way, "who" | "there">, co: W2Co) => `${w.who.first} ${/\bthere$/.test(w.there) ? `${w.there.replace(/ there$/, "")} at ${coSay(co)}` : `is your way into ${coSay(co)}`}.`;
-export const personHead = (p: Pick<W2Person, "who" | "n" | "peers" | "cos" | "moved">): string => {
+export const personHead = (p: Pick<W2Person, "who" | "n" | "peers" | "cos" | "moved">, nowMs = Date.now()): string => {
   const f = p.who.first;
   if (p.moved) return `Say congrats to ${f} first.`;
+  const w = p.who.wrote;
+  if (w && (p.who.rel === "contact" || p.who.rel === "quiet")) return w.back ? `You and ${f} are already talking.` : `You wrote to ${f}${w.at ? ` ${dayWords(w.at, nowMs)}` : ""}.`;
   switch (p.who.rel) {
     case "requested":
       return `${f} has your request.`;
@@ -382,6 +395,7 @@ export const personHead = (p: Pick<W2Person, "who" | "n" | "peers" | "cos" | "mo
     default: {
       const n = p.n - p.peers;
       const one = p.cos.find((x) => !x.way.peer);
+      if (one?.way.hello && n > 1) return `Say hello to ${f} first.`;
       return !p.n ? (p.who.met ? `${f} is one of your own.` : `Say hello to ${f} first.`) : !n ? (p.who.met ? `Catch up with ${f} first.` : `Say hello to ${f} first.`) : p.peers ? `${f} knows ${plural(p.n, "company", "companies")} that fit you.` : n === 1 && one ? atCo(one.way, one.co) : `${f} could help with ${plural(n, "company", "companies")}.`;
     }
   }

@@ -379,7 +379,7 @@ function Ui3Warm1() {
   const between = route?.between ?? 0;
   // One route type (lib/paths routeTypeOf) for the summary, the graph and the badge: nobody in between is a
   // Direct connection (someone the member knows) or Direct outreach (a cold note), never a Warm intro.
-  const type: RouteType | null = route ? route.type ?? (between === 0 ? (route.src === "direct" || route.links[0]?.words === "You have never met" ? "Direct outreach" : "Direct connection") : route.way) : null;
+  const type: RouteType | null = route ? route.type ?? (between === 0 ? (route.src === "direct" || !!route.links[0]?.none ? "Direct outreach" : "Direct connection") : route.way) : null;
   const cold = type === "Direct outreach";
   const direct = type === "Direct connection" || cold;
   // One label scheme for one path (owner audit 2026-12-03): the chip names the kind of way in, the same words as

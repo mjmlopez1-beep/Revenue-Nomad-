@@ -29,12 +29,15 @@ import { hiddenMember, isTest, linksOf } from "./links";
 import { contactEvidence, tieView } from "./tieLabel";
 import { companyInternalOf, routesOf, warm2On, warmAll, warmReady, wayInOf, type AllCo, type AllWay, type Built } from "./ways";
 import { worldOf } from "./world";
-import { personOfContact, tieToPeer, type Contact } from "./find";
+import { neverInTouch, personsOfContact, tieToPeer, type Contact } from "./find";
+import { personKey } from "./match";
+import { noteSentTo, type Wrote } from "./wrote";
 import type { RoutesState } from "./plan";
+import type { PipelineLog } from "../pipeline";
 import { routeTextOf } from "./types";
 import { catchUpRoute } from "./ties";
 import {
-  QUIET_DAYS, W2_MAP_COS, W2_MAP_PEOPLE, W2_PAGE, W2_SIDE, aOf, askNote, knowsThere, orderWays, peerNote, plural,
+  QUIET_DAYS, W2_MAP_COS, W2_MAP_PEOPLE, W2_PAGE, W2_SIDE, aOf, askNote, helloNote, knowsThere, orderWays, peerNote, plural,
   type OpenAsk, type Rel, type W2Card, type W2Co, type W2Company, type W2Found, type W2Has, type W2Help, type W2Hit, type W2Home, type W2List, type W2Map, type W2Meet, type W2Person, type W2Row, type W2Waiting, type W2Way, type W2Who, type W2Zone,
 } from "./warm2Core";
 
@@ -101,7 +104,7 @@ function peopleOf(cx: { seed: Seed; s: State; m: Member; f: Found; nowMs: number
       out.byId.set(id, c);
       out.idOf.set(c.key, id);
       // The member they are: by their own account, else the one person who holds that seat under their name (find.ts).
-      const mem = c.member ?? w.persons.get(personOfContact(w, c) ?? "")?.member ?? null;
+      const mem = c.member ?? personsOfContact(w, c).map((k) => w.persons.get(k)?.member).find(Boolean) ?? null;
       if (mem && mem !== cx.m.id) {
         out.memberOf.set(c.key, mem);
         // The same member from two of the member's sources is one person here, under the first.
@@ -159,6 +162,8 @@ interface Cx {
   sightings: () => ReturnType<typeof ownSightings>;
   myKinds: Set<string>;
   reach: (memberId: string) => boolean;
+  /** The member's last note to them on an open deal (wrote.ts). */
+  wroteTo: (name: string, member: string | null) => Wrote | null;
   blockedByMe: (memberId: string) => boolean;
   /** Not on Merlin, and may be invited (W2Who.askable). */
   askable: (c: Contact | null, member: string | null) => boolean;
@@ -233,15 +238,19 @@ async function cxOf(token: string | null, nowMs: number): Promise<Cx | null> {
     const ind = T.live(g.companies.get(world.seats.get(x)?.companyId ?? ""), s, "industry");
     if (ind) myKinds.add(ind);
   }
+  // Who the member's deals are written to, once: only they are looked up, never every contact against every deal.
+  const deals = (s as State & { pipeline?: Record<string, PipelineLog> }).pipeline?.[m.id]?.entries ?? [];
+  const toNames = new Set(deals.map((e) => personKey(e.to?.name ?? null)).filter(Boolean));
+  const toMembers = new Set(deals.map((e) => e.to?.memberId).filter(Boolean));
+  const wroteTo: Cx["wroteTo"] = (name, member) => (toMembers.has(member ?? "") || (toNames.size && toNames.has(personKey(name) ?? "")) ? noteSentTo(s, m.id, { name, member }) : null);
   const off = new Set(s.grow?.noInvite ?? []);
   const askable: Cx["askable"] = (c, member) => {
     if (member && (T.signedIn(s, idx, member) || s.closures?.[member] || hiddenMember(s, member) || blocks(member, m.id) || blocks(m.id, member))) return false;
     if (!off.size) return true;
-    const key = (member && world.personOfMember.get(member)) || (c && personOfContact(world, c));
-    const rid = key ? F.personIndex(g, s).groups[Number(key.slice(1))]?.rid : null;
-    return !rid || !off.has(`r:${rid}`);
+    const keys = [...(member ? [world.personOfMember.get(member)] : []), ...(c ? personsOfContact(world, c) : [])];
+    return !keys.some((k) => k && off.has(`r:${F.personIndex(g, s).groups[Number(k.slice(1))]?.rid}`));
   };
-  return { seed, s, m, nowMs, f, people, cos, fits, coOf: new Map(cos.map((c) => [c.id, c])), ties, links: linksOf(seed, s, m), asks, sightings: () => (seen ??= ownSightings(s, m)), myKinds, reach, blockedByMe: (id) => blocks(m.id, id), askable };
+  return { seed, s, m, nowMs, f, people, cos, fits, coOf: new Map(cos.map((c) => [c.id, c])), ties, links: linksOf(seed, s, m), asks, sightings: () => (seen ??= ownSightings(s, m)), myKinds, reach, blockedByMe: (id) => blocks(m.id, id), askable, wroteTo };
 }
 
 /* ---------- one person ---------- */
@@ -291,7 +300,9 @@ function whoOf(cx: Cx, id: string, c: Contact | null, member: string | null): W2
   const got = cx.asks.get(id) ?? null;
   // A catch-up note asks for nothing, so it holds up no ask.
   const sentTo = got && cx.coOf.get(got.internal)?.ways.find((w) => w.id === got.route);
-  const asked = got && !(sentTo && peerOf(sentTo, looksFractional(c?.title ?? null))) ? got : null;
+  const asked = got && !(sentTo && (peerOf(sentTo, looksFractional(c?.title ?? null)) || helloTo(sentTo, c))) ? got : null;
+  const sent = cx.wroteTo(name, member);
+  const wrote = sent ? { at: sent.at, back: sent.back, co: T.pubId(sent.companyId) } : got ? { at: got.at, back: false, co: got.company } : null;
   const title = c?.title ?? (on ? ownTitle(cx.s.profiles[member!]) || null : null);
   return {
     id,
@@ -305,6 +316,7 @@ function whoOf(cx: Cx, id: string, c: Contact | null, member: string | null): W2
     proof: c ? proofOf(c, cx.nowMs) : null,
     met: rel === "connected" || (!!c && metOf(c, cx.nowMs)),
     google: !!c && c.src.length > 0 && c.src.every((x) => x === "google"),
+    ...(wrote ? { wrote } : {}),
     asked: asked && { company: asked.company, name: asked.name, at: asked.at },
     ...(!on && cx.askable(c, member) ? { askable: true as const } : {}),
     ...(on ? { conversation: cx.ties.get(member!)?.conv ?? null } : {}),
@@ -312,6 +324,8 @@ function whoOf(cx: Cx, id: string, c: Contact | null, member: string | null): W2
 }
 /** A fellow fractional in a seat there now, by their own title or the seat itself (a member's own way in is always a seat). */
 const peerOf = (w: Pick<AllWay, "there" | "member" | "decides" | "peer">, fractional: boolean) => !w.decides && (w.peer || (w.there === "works there" && (fractional || !!w.member)));
+/** Someone the member is only connected with on LinkedIn, never in touch, who could only pass them on: greeted first (ties.ts helloRoute). */
+const helloTo = (w: Pick<AllWay, "decides">, c: Contact | null) => !w.decides && !!c && neverInTouch(c);
 const memOf = (cx: Cx, c: Contact) => cx.people.memberOf.get(c.key) ?? c.member ?? null;
 /** The person a way in goes through, by its keys. */
 const wayWho = (cx: Cx, w: Pick<AllWay, "contact" | "member">): W2Who | null => {
@@ -406,8 +420,11 @@ function wayView(cx: Cx, co: W2Co, id: string, w: AllWay, p: W2Who, built: Map<s
   const peer = peerOf(w, p.fractional);
   const step = b?.view.steps.find((x) => x.note)?.note ?? null;
   const note = step ? { subject: step.subject, body: step.body } : (b?.note ?? (co.name ? askNote(p.first, co.name, sign) : null));
-  if (peer) return { route: w.id, who: p, there: w.there, decides: false, peer, asked: askedHere(cx, p, id), note: w.peer && step ? note : co.name ? peerNote(p.first, co.name, sign, !!p.member) : null };
-  return { route: w.id, who: p, there: w.there, decides: w.decides, peer, asked: askedHere(cx, p, id), note };
+  const wrote = b?.view.wrote || p.wrote?.co === T.pubId(id) ? { wrote: true as const } : {};
+  if (peer) return { route: w.id, who: p, there: w.there, decides: false, peer, ...wrote, asked: askedHere(cx, p, id), note: w.peer && step ? note : co.name ? peerNote(p.first, co.name, sign, !!p.member) : null };
+  const c = w.contact ? (cx.f.contacts.get(w.contact) ?? null) : null;
+  const hello = p.rel === "contact" && helloTo(w, c);
+  return { route: w.id, who: p, there: w.there, decides: w.decides, peer, ...wrote, ...(hello ? { hello: true as const } : {}), asked: askedHere(cx, p, id), note: hello ? helloNote(p.first, sign) : note };
 }
 
 /** A company as a card: what is new there and the one person to start with. Locked: the person is not said. */

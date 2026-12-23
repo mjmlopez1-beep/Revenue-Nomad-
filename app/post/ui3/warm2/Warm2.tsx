@@ -13,7 +13,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import {
-  REL_WORDS, W2_PAGE, companyHead, coSay, factOf, homeHead, knownLine, knowsThere, meetLine, nobodyHead, personHead, personLead, plural, statusOf, stepOf, waitingLine, waysHead, waysTitle,
+  REL_WORDS, W2_PAGE, companyHead, coSay, factOf, homeHead, knownLine, knowsThere, meetLine, nobodyHead, personHead, personLead, plural, statusOf, stepOf, waitingLine, wayStep, waysHead, waysTitle,
   type Rel, type W2Card, type W2Co, type W2Company, type W2Help, type W2Home, type W2List, type W2Meet, type W2Person, type W2Row, type W2Way, type W2Who,
   lookedLine,
 } from "@/lib/paths/warm2Core";
@@ -33,6 +33,7 @@ import { takeWarmFocus, useCoActs } from "../data";
 import { PageHead, PageShell } from "../frames";
 import { useUi3Head } from "../head";
 import { Ic } from "../icons";
+import { NextStepSheet } from "../NextStepSheet";
 import { Av, Wait } from "../parts";
 import { CoCard, Face, Fan, Logo, Search, type Act, type FanNode } from "./bits";
 import { staleW2, useW2 } from "./data";
@@ -139,7 +140,7 @@ export function Warm2() {
           {view.v === "plan" ? <LegacyWay company={view.id} phone={c.phone} infos={c.infos} onBack={back} /> : null}
           {view.v === "all" ? <LegacyAll /> : null}
         </div>
-        {job ? <NoteSheet key={`${job.kind}${job.who.id}${job.co?.id ?? ""}`} job={job} onClose={() => setJob(null)} onOther={job.co ? () => (view.v === "co" && view.id === job.co!.id ? undefined : nav.co(job.co!.id)) : undefined} /> : null}
+        {job?.kind === "follow" ? <NextStepSheet id={job.co?.id ?? job.who.wrote!.co} rec={null} onClose={() => (setJob(null), staleW2())} /> : job ? <NoteSheet key={`${job.kind}${job.who.id}${job.co?.id ?? ""}`} job={job} onClose={() => setJob(null)} onOther={job.co ? () => (view.v === "co" && view.id === job.co!.id ? undefined : nav.co(job.co!.id)) : undefined} /> : null}
         {team ? <TeamSheet company={team.company} to={{ id: team.id, first: team.first }} infos={c.infos} onClose={() => (setTeam(null), staleW2())} /> : null}
       </PageShell>
     </>
@@ -161,7 +162,8 @@ interface Nav {
 /** The first step with someone, as the sheet that does it. */
 export function jobOf(way: W2Way, co: W2Co): Job {
   const kind: Record<Rel, Job["kind"]> = { connected: "ask", known: "connect", new: "connect", requested: "connect", contact: "note", quiet: "catchup", closed: "note" };
-  return { kind: way.peer && (way.who.rel === "connected" || way.who.rel === "contact") ? "peer" : kind[way.who.rel], who: way.who, way, co };
+  if (wayStep(way)?.kind === "follow") return { kind: "follow", who: way.who, co: way.wrote ? co : null };
+  return { kind: (way.peer || way.hello) && (way.who.rel === "connected" || way.who.rel === "contact") ? "peer" : kind[way.who.rel], who: way.who, way, co };
 }
 
 /* ---------- connect a source ---------- */
@@ -480,12 +482,15 @@ function Person({ id, nav }: { id: string; nav: Nav }) {
   const ask = w.rel === "connected";
   const best = p.cos[0] ?? null;
   const act = () => {
+    if (follow) return nav.job({ kind: "follow", who: w });
     if (w.rel === "quiet" || p.moved) return nav.job({ kind: "catchup", who: w, joined: p.moved?.name ?? null });
     if (w.rel === "contact") return nav.job(best ? { ...jobOf(best.way, best.co), who: w } : { kind: "catchup", who: w });
     nav.job({ kind: "connect", who: w, help: p.help, co: best?.co ?? null });
   };
   // Connected: the ask is on each company's row. Anyone else: the one first step, above the companies it could open.
-  const main = p.moved && w.rel !== "requested" ? "Say congrats" : w.rel === "known" || w.rel === "new" ? `Connect with ${w.first}` : w.rel === "contact" && (!best || best.way.peer) ? (best?.way.asked ? null : w.met ? "Catch up" : "Say hello") : ask || !step || step.still ? null : step.label;
+  // A note of theirs is out: its follow-up is the step.
+  const follow = !p.moved && !!w.wrote && (w.rel === "contact" || w.rel === "quiet");
+  const main = follow ? `Follow up with ${w.first}` : p.moved && w.rel !== "requested" ? "Say congrats" : w.rel === "known" || w.rel === "new" ? `Connect with ${w.first}` : w.rel === "contact" && (!best || best.way.peer || best.way.hello) ? (best?.way.asked ? null : w.met ? "Catch up" : "Say hello") : ask || !step || step.still ? null : step.label;
   const invite = !w.member && !!w.askable && w.fractional && (w.rel === "contact" || w.rel === "quiet");
   const end: FanNode[] = p.cos.slice(0, 3).map((x) => ({ key: x.co.id, label: coSay(x.co), pic: <Logo co={x.co} s={34} />, tone: x.co.zone ?? "keep" }));
   return (
@@ -499,7 +504,7 @@ function Person({ id, nav }: { id: string; nav: Nav }) {
           {main || invite || p.cos.length ? (
             <section className="m-panel m-panel-b w2-ppl" aria-label={`What ${w.first} could open`}>
               {main ? (
-                <button type="button" className={`m-btn ${same ? "m-btn-secondary" : "m-btn-primary"} w2-wide`} data-w2-step={step?.kind} onClick={act}>
+                <button type="button" className={`m-btn ${same ? "m-btn-secondary" : "m-btn-primary"} w2-wide`} data-w2-step={follow ? "follow" : step?.kind} onClick={act}>
                   {main}
                 </button>
               ) : null}
@@ -510,7 +515,7 @@ function Person({ id, nav }: { id: string; nav: Nav }) {
               ) : null}
               <ul>
                 {p.cos.map((x, k) => {
-                  const s = stepOf(x.way.who, { asked: x.way.asked, decides: x.way.decides, peer: x.way.peer, google });
+                  const s = wayStep(x.way, google);
                   return (
                     <li key={x.co.id}>
                       <button type="button" className="w2-pic" onClick={() => nav.co(x.co.id)} aria-label={`See ${coSay(x.co)}`}>
@@ -612,7 +617,7 @@ function Nobody({ name, nav }: { name: string; nav: Nav }) {
 }
 
 function WayRow({ w, co, lime, google, nav, help }: { w: W2Way; co: W2Co; lime: boolean; google: boolean; nav: Nav; help?: W2Help | null }) {
-  const s = stepOf(w.who, { asked: w.asked, decides: w.decides, peer: w.peer, google });
+  const s = wayStep(w, google);
   // How they know the place, then how the member knows them: the proof, else whether they are on Merlin.
   const line = [cap(w.there), w.who.proof && w.who.rel !== "new" ? w.who.proof : w.who.member || w.who.askable ? REL_WORDS[w.who.rel] : null].filter(Boolean).join(". ");
   return (

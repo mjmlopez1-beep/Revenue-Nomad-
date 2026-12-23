@@ -106,7 +106,7 @@ async function main() {
   for (const r of jo.rows.filter((x) => x.k !== "moved")) check(`row ${r.k}: its list holds ${r.n}`, (await list("jo", r.k)).n === r.n, (await list("jo", r.k)).n);
   check("someone the member knows just joined a company that fits", jo.rows.some((r) => r.k === "moved" && r.title === "Marcus just joined Tidewell"), jo.rows);
   // A company is on a person's page only when the tie there is their own: never "Knows Theo there".
-  const tied = /^(works|worked|decides) there$|^just joined$/;
+  const tied = /^(works there|held a seat there|decides there)$|^just joined$/;
   for (const q of ["dana whit", "Priya", "Theo", "Ravi", "Uma", "Noor", "Bea", "Marcus", "Gus", "Olga"]) {
     const hit = (await search("jo", q)).people[0];
     const x = await person("jo", hit.id);
@@ -124,7 +124,7 @@ async function main() {
   const wrenAt = mapped.companies.find((c) => c.id === pub(X.CO.wren));
   check("Priya only knows Otis at Wrenfield: said so, the next person named by the way itself", viaPriya?.there === "knows Otis there" && K.knowsThere(viaPriya.there) === "Otis", wren.ways.map((x) => [x.who.first, x.there]));
   check("...and the map says it is no tie of Priya's own", !!wrenAt && wrenAt.far.includes(viaPriya!.who.id), wrenAt);
-  check("a tie of their own has nobody in between; someone unnamed stays unnamed", ["decides there", "works there", "worked there"].every((x) => K.knowsThere(x) === null) && K.knowsThere("knows someone there") === "" && K.knowsThere("anything else") === "");
+  check("a tie of their own has nobody in between; someone unnamed stays unnamed", ["decides there", "works there", "held a seat there"].every((x) => K.knowsThere(x) === null) && K.knowsThere("knows someone there") === "" && K.knowsThere("anything else") === "");
   const pine = await company("jo", X.CO.pine);
   check("who hides their name on their seat is never named on the way: knows someone there", pine.ways[0]?.there === "knows someone there" && !/Hana|Hidemade/.test(JSON.stringify(pine)), pine.ways.map((x) => x.there));
   for (const m of (await list("none", "meet")).meet ?? []) check(`${m.who.first} to meet: the count is their page's`, m.why === "stronger" || (await person("none", m.who.id)).n >= m.n);

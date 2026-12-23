@@ -542,6 +542,35 @@ export function holderNameIndex(seed: Seed, s: State): Map<string, string[]> {
   holderNames.set(s, idx);
   return idx;
 }
+/**
+ * The seats under one name, as the people they are. Seats join as one person only on proof (one LinkedIn profile or one
+ * member: lib/table.ts personIndex); records that nothing links stay apart, and only the member's own "Yes, that's them"
+ * (lib/paths/same.ts) covers them together. So: each person the records prove, and every record that could be any of them
+ * beside the one proven person, or on their own when there are two. Nothing is ever joined on Merlin's shared record.
+ */
+const peopleByName = new WeakMap<State, Map<string, { seats: string[]; one: boolean }[]>>();
+export function peopleOfName(seed: Seed, s: State, n: string): { seats: string[]; one: boolean }[] {
+  let per = peopleByName.get(s);
+  if (!per) peopleByName.set(s, (per = new Map()));
+  const hit = per.get(n);
+  if (hit) return hit;
+  const ids = holderNameIndex(seed, s).get(n) ?? [];
+  const pi = F.personIndex(graphOf(seed, s), s);
+  const keys = T.seedHolderKeys(seed);
+  const by = new Map<string, string[]>();
+  for (const id of ids) {
+    const k = String(pi.groupOf.get(id) ?? `s:${id}`);
+    by.set(k, [...(by.get(k) ?? []), id]);
+  }
+  const proven = [...by].filter(([k, seats]) => !!pi.groups[Number(k)]?.member || seats.some((id) => keys.has(id)));
+  const loose = [...by].filter(([k]) => !proven.some(([p]) => p === k));
+  const out = proven.length > 1 ? [...proven.map(([, seats]) => ({ seats, one: true })), ...(loose.length ? [{ seats: loose.flatMap(([, x]) => x), one: loose.length === 1 }] : [])] : ids.length ? [{ seats: ids, one: by.size === 1 }] : [];
+  per.set(n, out);
+  return out;
+}
+/** Every seat an answer about this one covers: the same person's, and the records of that name nothing links. */
+export const seatsWith = (seed: Seed, s: State, n: string, seat: string): string[] => peopleOfName(seed, s, n).find((x) => x.seats.includes(seat))?.seats ?? [];
+
 /** Each member's seats (the seat holder resolves to them), per state: member id -> internal seat ids. */
 const memberSeats = new WeakMap<State, Map<string, string[]>>();
 function memberSeatIndex(seed: Seed, s: State): Map<string, string[]> {
@@ -603,10 +632,7 @@ export function seatMatchesOf(seed: Seed, s: State, m: Member, n: MemberNetwork 
   const pool = poolOf(n);
   // An answer holds for every seat of the one person it was asked about, and for nobody else of that name who comes on file later.
   const said = new Map<string, boolean>();
-  if (n.same?.length) {
-    const of = F.personIndex(g, s).groupOf;
-    for (const x of n.same) for (const id of names.get(x.n) ?? []) if (id === x.seat || (of.has(id) && of.get(id) === of.get(x.seat))) for (const k of x.keys) said.set(`${k}|${id}`, x.yes);
-  }
+  for (const x of n.same ?? []) for (const id of seatsWith(seed, s, x.n, x.seat)) for (const k of x.keys) said.set(`${k}|${id}`, x.yes);
   const out: SeatMatch[] = [];
   const seen = new Set<string>();
   for (const p of pool.values()) {
@@ -615,9 +641,12 @@ export function seatMatchesOf(seed: Seed, s: State, m: Member, n: MemberNetwork 
     const who = p.email ? byEmail.get(p.email.trim().toLowerCase()) : undefined;
     if (who && who.id !== m.id) for (const id of seatsOf.get(who.id) ?? []) cands.push({ id, via: "email" });
     const k = nameMatchKey(p.name);
-    for (const id of (k && names.get(k)) || []) {
+    // A name and a title place someone only when the records hold one person of that name: several unlinked ones are asked about once.
+    const people = k && names.has(k) ? peopleOfName(seed, s, k) : [];
+    const sure = people.length === 1 && people[0].one;
+    for (const id of people.flatMap((x) => x.seats)) {
       const yes = said.get(`g:${p.key}|${id}`);
-      if (yes || (p.title && yes === undefined)) cands.push({ id, via: yes ? "said" : "name" });
+      if (yes || (sure && p.title && yes === undefined)) cands.push({ id, via: yes ? "said" : "name" });
     }
     for (const c of cands) {
       const e = g.engagements.get(c.id);
@@ -1493,6 +1522,14 @@ export async function saveFromClaude(member: Member, entriesRaw: unknown, nowMs 
   };
 }
 
+/** "2 work there, 1 held a fractional seat there until 2020": how each person the member knows is tied to a company, in counts. */
+export function howHere(hows: readonly string[]): string {
+  const n = new Map<string, number>();
+  for (const h of hows) n.set(h, (n.get(h) ?? 0) + 1);
+  const many = (h: string) => h.replace(/^decides/, "decide").replace(/^works/, "work").replace(/^holds a seat/, "hold seats").replace(/^held a fractional seat/, "held fractional seats");
+  return [...n].map(([h, k]) => `${k} ${k === 1 ? h : many(h)}`).join(", ");
+}
+
 /**
  * my_network: the member's own network on Merlin, companies with warmth, and the seats they might
  * have held (the same list Your seats offers to confirm). Never the people's names or emails.
@@ -1502,8 +1539,14 @@ export async function myNetworkForClaude(member: Member, nowMs = Date.now()) {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const n = netOf(s, member.id);
   if (n) await warmCrystal(seed, s, member, nowMs).catch(() => undefined);
-  const list = companiesOf(seed, s, n, nowMs, member);
-  const seats = seatGuessesOf(seed, s, member, list, n, nowMs);
+  // Who the member knows at each company comes from their ways in (lib/paths knowsBy), so the two can never disagree: a
+  // company where nobody has a way in of their own is claimed only as their client, or one they set aside.
+  const paths = await import("../paths");
+  const by = paths.pathsOn() ? paths.knowsBy(seed, s, member, nowMs) : null;
+  const here = (id: string) => (by?.get(id) ?? []).filter((x) => !x.untouched);
+  const all = companiesOf(seed, s, n, nowMs, member);
+  const list = by ? all.filter((c) => here(c.internal).length || c.client || c.set) : all;
+  const seats = seatGuessesOf(seed, s, member, all, n, nowMs);
   const byPub = new Map(list.map((c) => [c.id, c]));
   const warm = warmPaths(list)
     .map((id) => byPub.get(id)!)
@@ -1522,20 +1565,26 @@ export async function myNetworkForClaude(member: Member, nowMs = Date.now()) {
     warm_paths_note:
       "Companies the member knows someone at that fit their profile or are likely to hire their function (Crystal Ball's likelihood, scored live). On Merlin, Your network lists each with the person to write to.",
     google: n?.google ? (n.google.status === "reconnect" ? "Needs reconnecting on Merlin" : "Connected") : "Not connected",
-    companies: list.slice(0, 100).map((c) => ({
+    companies: list.slice(0, 100).map((c) => {
+      const know = by && !c.client && !c.set ? here(c.internal) : null;
+      return ({
       company_id: c.id,
       company: c.name,
       website: c.site,
       warmth: c.warmth,
       last_contact: c.last,
       ...(c.next ? { next_meeting: c.next } : {}),
-      people: c.people.length + c.more,
-      decision_makers: c.people.filter((p) => p.dm).length,
+      people: know ? know.length : c.people.length + c.more,
+      // The person's title on file at that company counts too, never only the one on the member's own contact.
+      decision_makers: know ? know.filter((x) => x.decides).length : c.people.filter((p) => p.dm).length,
+      // How they know the company through each of them: someone who held a seat there years ago is not someone who works there.
+      ...(know?.length ? { how: howHere(know.map((x) => x.how)) } : {}),
       sources: c.src,
       // Merlin's reason can name the person met (a title on their contact): the connector says only what kind it is.
       ...(c.set ? { set_aside: c.set.by === "you" ? `the member said: ${c.set.why.toLowerCase()}` : c.set.kind === "vendor" ? "looks like someone selling to the member" : c.set.kind === "recruiter" ? "looks like a recruiter" : "looks like an investor" } : {}),
       ...(c.client ? { client_now: true } : {}),
-    })),
+    });
+    }),
     // The same guesses Your seats shows as "We think you held these seats" (never who they met there).
     ...(seats.length
       ? {

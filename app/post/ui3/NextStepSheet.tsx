@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import type { CompanyRecord } from "@/lib/company/record";
 import type { DayWay } from "@/lib/dayTypes";
-import { isOpen, type PipelineRec } from "@/lib/pipeline";
+import { isOpen, type FollowUpRec, type PipelineRec } from "@/lib/pipeline";
 import { buildMove } from "@/lib/moves";
 import { firstOf } from "@/lib/partners";
 import { useApp } from "../shell/pages";
@@ -76,7 +76,7 @@ export function NextStepSheet({ id, rec: given, onClose: close, route, onNone }:
     else if (away) (onClose(), none());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [answer, away, closed]);
-  if (route) return <WaySheet id={id} name={rec?.name ?? null} route={route} onClose={onClose} />;
+  if (route) return <WaySheet id={id} name={rec?.name ?? null} route={route} deal={deal} due={due} onClose={onClose} />;
   if (answer || closed || away || (step !== null && opened.current !== null && opened.current !== step)) return null;
   // The introducer said yes: the member's first note to who decides there. Never the same ask again.
   if (deal?.intro?.yes && i && !i.c.hidden) return <CompanyNoteSheet i={i} radar={null} onClose={onClose} />;
@@ -113,7 +113,7 @@ function RecordSheet({ id, way, onClose, onNone }: { id: string; way: DayWay; on
 }
 
 /** The note along a route: the ask to who can introduce the member, or the note to who they know or who decides. */
-function WaySheet({ id, name, route: rid, way, onClose }: { id: string; name: string | null; route: string; /** The record's own way in, when this route is it: with no route loaded, its person still gets a note. */ way?: DayWay; onClose: () => void }) {
+function WaySheet({ id, name, route: rid, way, deal, due, onClose }: { id: string; /** The company's open deal: a route to someone already written to opens its follow-up. */ deal?: ReturnType<typeof dealOf>; due?: FollowUpRec | null; name: string | null; route: string; /** The record's own way in, when this route is it: with no route loaded, its person still gets a note. */ way?: DayWay; onClose: () => void }) {
   const c = useApp();
   const toast = useToast();
   const { data, failed, off } = useWayIn(id);
@@ -142,6 +142,7 @@ function WaySheet({ id, name, route: rid, way, onClose }: { id: string; name: st
   }, [lost]);
   if (toDirect) return <PersonDraftSheet r={{ companyId: id, label: direct.label, named: true, sub: direct.sub ?? undefined }} onClose={onClose} onNone={() => setPlain(true)} />;
   if (!route || !last) return null;
+  if (route.wrote && deal && isOpen(deal.stage) && deal.stage !== "reach") return <FollowUpSheet f={due ?? null} rec={deal} me={c.me} onClose={onClose} />;
   if (peer && seat?.name) return <DraftSheet draft={peer} to={{ name: seat.name, role: seat.what }} hideWarmth onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
   if (warm && k) return <DraftSheet draft={warm} to={{ name: k.name, role: k.title }} hideWarmth={!relOfWarmth(k.warmth)} intro onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
   if (!via && !plain && i && !last.locked && !last.company) return <PersonDraftSheet r={{ companyId: id, label: last.label, named: true, sub: last.sub, how: [route.chain] }} onClose={onClose} onNone={() => setPlain(true)} />;

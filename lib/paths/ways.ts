@@ -34,16 +34,18 @@ import * as P from "../pipeline";
 import { followUpStory, storyNote, storyText } from "../outreachStory";
 import { storyCompanyFor, storyProofOf } from "../table";
 import { peerPicks } from "../peers";
-import { catchUpRoute, headlineRoute, metFirst, peerAct, youKnowFirst } from "./ties";
+import { catchUpRoute, headlineRoute, helloRoute, metFirst, peerAct, youKnowFirst } from "./ties";
 import { seatTitle } from "../seatTitle";
 import { peerWords } from "./words";
-import { PATH_RAW, personOfContact, tieToPeer, type Contact, type WLeader, type WSeat, type World } from "./find";
+import { personKey } from "./match";
+import { noteSentTo } from "./wrote";
+import { PATH_RAW, leadersOfContact, personsOfContact, tieToPeer, type Contact, type WLeader, type WSeat, type World } from "./find";
 import { NearMemo } from "../nearMemo";
 import { dropPinned, factsOf, foundFor, pathsOn, shownName, useFoundBlind, who, type Found } from "./index";
 import { worldOf } from "./world";
 import { useLayersBlind, warmLayersOf, type WarmLayers } from "./layers";
 import {
-  EST, HOW_ESTIMATED, WAY_BANDS, betweenWords, compareLevels, compareRoutes, levelOfEvidence, routeLevel, estRaw, evidenceWords, fitLevel, freshOf, initialsOf, isHigh, linkStrength, bandOf, relBandOf, mapPoint, monthDay, oddsFallback, oddsIdx, placeAxis, roundEst, splitLine, spreadBox, strongestOf, wayBandOf, wayCoarse, companyScore, routeTypeOf,
+  EST, HOW_ESTIMATED, NO_TOUCH, WAY_BANDS, betweenWords, compareLevels, compareRoutes, levelOfEvidence, routeLevel, estRaw, evidenceWords, fitLevel, freshOf, initialsOf, isHigh, linkStrength, bandOf, relBandOf, mapPoint, monthDay, oddsFallback, oddsIdx, placeAxis, roundEst, splitLine, spreadBox, strongestOf, wayBandOf, wayCoarse, companyScore, routeTypeOf,
   type Evidence, type OddsBand, type PathBand, type Split, type Zone,
 } from "./rank";
 import { networkOn } from "../google/types";
@@ -356,7 +358,7 @@ function youEvidence(cx: Cx, c: Contact | null, directory: string | null, bridge
   if (c.vouch) ev.push({ kind: "vouch", rec: /[rR]/.test(c.vouch), theirs: /[re]/.test(c.vouch) });
   if (c.invited) ev.push({ kind: "invited", out: c.invited.out });
   else if (c.src.includes("linkedin")) ev.push({ kind: "linkedin", since: c.connected });
-  together(personOfContact(cx.w, c));
+  for (const pc of personsOfContact(cx.w, c)) together(pc);
   if (c.companyId && cx.myCompanies.has(c.companyId)) {
     const x = cx.myCompanies.get(c.companyId)!;
     ev.push({ kind: "client", active: x.active, endYear: x.active ? null : yearOfIdx(x.to) });
@@ -374,7 +376,7 @@ interface Link {
 const linkOf = (cx: Cx, l: Link): RouteLink => {
   const strength = linkStrength(l.ev, cx.nowMs);
   const top = strongestOf(l.ev, cx.nowMs);
-  return { band: bandOf(strength), rel: relBandOf(l.ev, cx.nowMs), ...(!top || top.kind === "none" ? { none: true } : {}), level: levelOfEvidence(top), strength: Math.round(strength * 100) / 100, words: top ? evidenceWords(top, cx.nowMs, l.at) : evidenceWords({ kind: "none" }, cx.nowMs) };
+  return { band: bandOf(strength), rel: relBandOf(l.ev, cx.nowMs), ...(!top || top.kind === "none" || NO_TOUCH.has(top.kind) ? { none: true } : {}), level: levelOfEvidence(top), strength: Math.round(strength * 100) / 100, words: top ? evidenceWords(top, cx.nowMs, l.at) : evidenceWords({ kind: "none" }, cx.nowMs) };
 };
 const seatEv = (x: WSeat | undefined): Evidence => ({ kind: "seat", active: !!x?.active, endYear: x && !x.active ? yearOfIdx(x.to) : null });
 const reportedEv = (x: WSeat | undefined): Evidence => ({ kind: "reported", active: !!x?.active, endYear: x && !x.active ? yearOfIdx(x.to) : null });
@@ -471,6 +473,10 @@ interface Draft {
   /** The first person's contact key, when the member knows them, and how they stand with the company. */
   contact?: string | null;
   there?: string;
+  /** The person records of this company the member's own contact is: a cold note to one of them is the same person again. */
+  leaders?: string[];
+  /** The seats their person holds or held, for a note already sent to them. */
+  seats?: string[];
   /** Someone who decides is on file there, with nothing that says the last person in between knows them: the route ends at the company. */
   unlinked?: boolean;
 }
@@ -480,9 +486,9 @@ interface Draft {
  * company is their client. Merlin never routes the member through them to it (owner, acceptance
  * F4: never ask a peer to introduce you to their own client, for their own seat).
  */
-function rivalAt(cx: Cx, personKey: string | null | undefined, companyId: string): boolean {
-  if (!personKey || !cx.fn) return false;
-  const p = cx.w.persons.get(personKey);
+function rivalAt(cx: Cx, person: string | null | undefined, companyId: string): boolean {
+  if (!person || !cx.fn) return false;
+  const p = cx.w.persons.get(person);
   return !!p && p.seats.some((id) => {
     const x = cx.w.seats.get(id);
     return !!x && x.active && x.companyId === companyId && x.fn === cx.fn;
@@ -520,8 +526,10 @@ function draftOf(cx: Cx, p: PathView, companyId: string): Draft | null {
   if (!raw) return null;
   const parts = raw.parts;
   const c = raw.contact;
-  // Never through a peer in the member's function to their own current client.
-  if (rivalAt(cx, c ? personOfContact(cx.w, c) : (raw.directory?.key ?? null), companyId)) return null;
+  // A peer in the member's own function at work there: someone the member knows is their own path, to catch up with and
+  // offer help, and it ends with them (owner, Dec 23, 2026). Never on to the client they serve, and never anyone else's way in.
+  const rival = (c ? personsOfContact(cx.w, c) : [raw.directory?.key ?? null]).some((k) => rivalAt(cx, k, companyId));
+  if (rival && !(c && parts.kind === "seat")) return null;
   const you: RouteNode = { role: "you", label: "You", sub: cx.f.me.words.as ? cx.f.me.words.as.charAt(0).toUpperCase() + cx.f.me.words.as.slice(1) : null, initials: "You" };
   const viaSrc: ("google" | "linkedin" | "csv" | "merlin")[] = c ? [...(c.src.includes("google") ? (["google"] as const) : []), ...(c.src.includes("linkedin") ? (["linkedin"] as const) : []), ...(c.src.includes("csv") ? (["csv"] as const) : []), ...(c.member || c.src.includes("messages") ? (["merlin"] as const) : [])] : ["merlin"];
   const y = youEvidence(cx, c, raw.directory?.key ?? null, parts.bridgeId);
@@ -566,10 +574,11 @@ function draftOf(cx: Cx, p: PathView, companyId: string): Draft | null {
     pushLink(y);
     firsts.push(firstOf(p.via.name));
   };
+  const recs = c ? leadersOfContact(cx.w, c).filter((l) => l.companyId === companyId) : [];
   switch (parts.kind) {
     case "leads":
       // On file as a decision maker there while the member's file has them elsewhere: no title from that other company.
-      viaIsTarget(`${p.via.title ?? (parts.elsewhere ? "Decision maker" : "A leader")} · decides`);
+      viaIsTarget(`${p.via.title ?? recs.map((l) => personOf(cx, l.id).title).find(Boolean) ?? (parts.elsewhere ? "Decision maker" : "A leader")} · decides`);
       break;
     case "hired": {
       const fnWords = fnSeat(parts.fn);
@@ -587,13 +596,12 @@ function draftOf(cx: Cx, p: PathView, companyId: string): Draft | null {
     case "seat":
     case "client": {
       const x = parts.ownSeat ? cx.w.seats.get(parts.ownSeat) : undefined;
-      if (x && x.active && cx.fn && x.fn === cx.fn) return null;
       addVia(parts.kind === "client" ? `Peer on Merlin · ${x?.active ? "holds" : "held"} their ${fnSeat(parts.fn)} seat` : `${x?.active ? "Holds" : "Held"} their ${fnSeat(parts.fn)} seat`, x?.active ? "holds" : "held");
       if (x?.active && raw.contact && tieToPeer(raw.contact, cx.nowMs) !== "never") nodes[nodes.length - 1].met = true;
       // The seat by the one title the page's People list has for it (lib/seatTitle.ts).
       nodes[nodes.length - 1].seat = seatTitle(holderOf(cx, parts.ownSeat).role, parts.fn);
       // The seat's own decider, else who decides at the company (the same person Home and Warm Paths name).
-      const hop = lastHop(cx, companyId, parts.ownSeat, !!x?.active);
+      const hop = rival ? { d: null, ofSeat: false, knows: false, unlinked: true } : lastHop(cx, companyId, parts.ownSeat, !!x?.active);
       finish(hop, hop.d && hop.ofSeat ? reportedEv(x) : seatEv(x));
       break;
     }
@@ -653,22 +661,28 @@ function draftOf(cx: Cx, p: PathView, companyId: string): Draft | null {
               ? "messages"
               : "seat";
   const ownSeat = parts.ownSeat ? cx.w.seats.get(parts.ownSeat) : undefined;
-  const there = parts.kind === "leads" || parts.kind === "hired" ? "decides there" : parts.kind === "works" ? "works there" : parts.kind === "seat" || parts.kind === "client" ? (ownSeat?.active ? "works there" : "worked there") : knowsWho(nodes, links);
-  return { kind: kindWords(c, y.ev, cx.nowMs, p.kind), nodes, links, tops, decides, firsts, targetFirst, keys, srcs, act, email: p.via.email, note: p.note, tie: p.score / 100, hired, src, member: memberId, contact: c?.key ?? null, there, unlinked };
+  const there = parts.kind === "leads" || parts.kind === "hired" ? "decides there" : parts.kind === "works" ? "works there" : parts.kind === "seat" || parts.kind === "client" ? (ownSeat?.active ? "works there" : "held a seat there") : knowsWho(nodes, links);
+  return { kind: kindWords(c, y.ev, cx.nowMs, p.kind), nodes, links, tops, decides, firsts, targetFirst, keys, srcs, act, email: p.via.email, note: p.note, tie: p.score / 100, hired, src, member: memberId, contact: c?.key ?? null, there, unlinked, ...(parts.ownSeat ? { seats: [parts.ownSeat] } : {}), ...(recs.length ? { leaders: recs.map((l) => l.id) } : {}) };
 }
 
 /** Write to who decides yourself: a note out of the blue. Only when someone who decides is on file. */
 const coldLink = (cx: Cx) => linkOf(cx, { ev: [{ kind: "none" }], at: null });
+/** What is on file between the member and someone who decides they are not in touch with: an invitation nobody answered, or nothing. */
+const inviteTo = (cx: Cx, leaderId: string): Evidence => {
+  const x = cx.f.invites.find((c) => leadersOfContact(cx.w, c).some((l) => l.id === leaderId));
+  return x ? { kind: "invited", out: x.invited!.out } : { kind: "none" };
+};
 function directDraft(cx: Cx, companyId: string): Draft | null {
   const d = deciderAt(cx, companyId);
   if (!d) return null;
   const t = targetNode(cx, companyId, d);
+  const bare = inviteTo(cx, d.id);
   const you: RouteNode = { role: "you", label: "You", sub: null, initials: "You" };
   return {
     kind: "Write to them yourself",
     nodes: [you, t.node],
-    links: [coldLink(cx)],
-    tops: [{ e: { kind: "none" }, at: null }],
+    links: [linkOf(cx, { ev: [bare], at: null })],
+    tops: [{ e: bare, at: null }],
     decides: true,
     firsts: [],
     targetFirst: t.first,
@@ -739,7 +753,7 @@ function fellowDrafts(cx: Cx, companyId: string, taken: Set<string>): Draft[] {
       hired: d?.hired ?? 0,
       src: "fellow",
       member: p.member,
-      there: x.active ? "works there" : "worked there",
+      there: x.active ? "works there" : "held a seat there",
       unlinked,
     });
   }
@@ -772,13 +786,13 @@ function clause(a: string, b: string, e: Evidence | null, at: string | null, now
     case "linked":
       return `${pair} are connected on Merlin`;
     case "linkedin":
-      return `${pair} are connected on your LinkedIn but haven't met`;
+      return `${pair} are connected on LinkedIn, never in touch`;
     case "limsg":
       return `${pair} have traded ${e.count} ${e.count === 1 ? "message" : "messages"} on LinkedIn${e.last ? `, the last ${monthDay(e.last, nowMs)}` : ""}`;
     case "vouch":
       return e.rec ? (e.theirs ? `${b} recommended you on LinkedIn` : `you recommended ${b} on LinkedIn`) : e.theirs ? `${b} endorsed you on LinkedIn` : `you endorsed ${b} on LinkedIn`;
     case "invited":
-      return `${pair} aren't connected yet: an invitation is waiting on LinkedIn`;
+      return e.out ? `you invited ${b} on LinkedIn, with no answer yet` : `${b} invited you on LinkedIn, and it is waiting for you`;
     case "contact":
       return `${b} is in your contacts, but you haven't met`;
     case "colleague":
@@ -802,14 +816,19 @@ function clause(a: string, b: string, e: Evidence | null, at: string | null, now
 /** The first person is in a seat there now: the member catches up with them, and asks them for nothing (lib/paths/ties.ts). */
 const catchesUp = (d: Draft) => catchUpRoute({ nodes: d.nodes, between: d.nodes.length - 2 });
 /** The person in between knows the next one, on evidence: they can introduce the member. */
-const introduces = (d: Draft, k: number) => !!d.links[k + 1]?.knows;
+const introduces = (d: Draft, k: number) => !!d.links[k + 1]?.knows && !(k === 0 && hello(d));
+/** Through someone the member is only connected with on LinkedIn, never in touch: greeted first. */
+const hello = (d: Draft) => helloRoute({ links: d.links, between: d.nodes.length - 2, src: d.src });
+/** A note to someone the member has never been in touch with, nobody in between. */
+const coldNote = (d: Draft) => d.nodes.length === 2 && (d.src === "direct" || !!d.links[0]?.none);
 
 function whyOf(d: Draft, sig: Signals, nowMs: number): string {
   const between = d.nodes.length - 2;
   if (catchesUp(d)) return `${cap(clause("you", d.firsts[0], d.tops[0]?.e ?? null, d.tops[0]?.at ?? null, nowMs))}. ${cap(d.firsts[0])} is their fractional now, so ${metFirst(d) ? "catch up" : "say hello"} and offer your help.`;
   const t = d.targetFirst;
-  if (between === 0 && d.tops[0]?.e?.kind === "none")
-    return `Nobody in between, so it's quick. But ${t} doesn't know you, so it leans on timing${sig.openRole ? `: the ${lc(sig.openRole).replace(/^open /, "")} is open now` : ""}.`;
+  if (hello(d)) return `${cap(clause("you", d.firsts[0], d.tops[0]?.e ?? null, null, nowMs))}. Say hello first, then ask who to talk to there.`;
+  if (coldNote(d))
+    return `Nobody in between, so it's quick. But ${d.tops[0]?.e && d.tops[0].e.kind !== "none" ? clause("you", t, d.tops[0].e, null, nowMs) : `${t} doesn't know you`}, so it leans on timing${sig.openRole ? `: the ${lc(sig.openRole).replace(/^open /, "")} is open now` : ""}.`;
   const names = [...d.firsts, t];
   const parts: string[] = [];
   for (let k = 0; k < d.links.length; k++) {
@@ -851,7 +870,7 @@ function stepsOfDraft(cx: Cx, d: Draft, companyName: string | null, sig: Signals
   /** The note's button: Open in Gmail only with their address on file; else the note is copied (the page says no email is on file). */
   const mailWords = (email: string | null) => (email ? "Open in Gmail with the note" : "Copy the note");
   if (between === 0) {
-    const direct = d.links[0]?.words === "You have never met";
+    const direct = coldNote(d);
     let noteEmail: string | null = null;
     const r = direct && story ? storyNote({ company: story, me: meS, to: { name: named(t), title: null }, mode: "talk", nowMs: cx.nowMs }) : null;
     if (direct && (!r || !r.ok)) {
@@ -865,7 +884,7 @@ function stepsOfDraft(cx: Cx, d: Draft, companyName: string | null, sig: Signals
     const body = direct && r && r.ok ? `Hi ${named(t) ?? "there"},\n\n${storyText(r.stories[0])}\n\n${sign}` : d.note?.body ?? "";
     void sig;
     void lc;
-    const note: RouteNote = { to: t.startsWith("whoever") ? t : T0, subject: direct && r && r.ok ? r.stories[0].subject : (d.note?.subject ?? `About ${co}`), body, email: direct ? null : d.email };
+    const note: RouteNote = { to: t.startsWith("whoever") ? t : T0, subject: direct && r && r.ok ? r.stories[0].subject : (d.note?.subject ?? `About ${co}`), body, email: d.email };
     out.push({
       n: 1, kind: "ask", who: "Your move", title: `Send ${t} a short note`, detail: direct ? "Built around why now. Sent from your own email." : "You know each other. Keep it short and specific.",
       note, nudge: null, act: d.act.kind === "message" ? d.act : { kind: "note", first: T0 }, primary: d.act.kind === "message" ? `Send to ${T0} on Merlin` : mailWords(note.email), alt: "Edit the note", cant: null,
@@ -921,7 +940,7 @@ export const DIRECT_PLAN = ["Send the note today", "Follow up in 3 business days
 export const DIRECT_PLAN_NO_PAST = ["Send the note today", "Follow up in 3 business days", "No reply? Try another way in"] as const;
 
 /** "Ask Casey for an intro to Robin", or, with nothing that says they know who decides, "Ask Casey who to talk to there". */
-const askTitle = (d: Draft): string => (introduces(d, 0) ? `Ask ${d.firsts[0]} for an intro${d.nodes.length > 3 ? ` to ${d.firsts[1]}` : ""}` : `Ask ${d.firsts[0]} who to talk to there`);
+const askTitle = (d: Draft): string => (hello(d) ? peerAct(d.firsts[0], false) : introduces(d, 0) ? `Ask ${d.firsts[0]} for an intro${d.nodes.length > 3 ? ` to ${d.firsts[1]}` : ""}` : `Ask ${d.firsts[0]} who to talk to there`);
 
 function howOf(d: Draft, pastFractional = false): string[] {
   const between = d.nodes.length - 2;
@@ -929,7 +948,7 @@ function howOf(d: Draft, pastFractional = false): string[] {
   // Nobody in between: the member's own three steps. A reply and a meeting are never promised.
   if (between === 0) return [...(pastFractional ? DIRECT_PLAN : DIRECT_PLAN_NO_PAST)];
   if (catchesUp(d)) return [`You ${metFirst(d) ? "catch up with" : "say hello to"} ${d.firsts[0]}`, `${cap(d.firsts[0])} may reply`, `If ${d.firsts[0]} replies, you set up a call`];
-  const out = [`You ${lc(askTitle(d))}`.replace(/^You Ask/, "You ask")];
+  const out = [`You ${lc(askTitle(d))}`.replace(/^You (Ask|Say)/, (x) => x.toLowerCase().replace("you", "You"))];
   for (let k = 0; k < between; k++) out.push(d.nodes[k + 1]?.at === "holds" ? `You get to know ${d.firsts[k]}` : !introduces(d, k) ? `${cap(d.firsts[k])} may tell you who to talk to` : k === 0 ? `${cap(d.firsts[k])} may introduce you to ${d.firsts[k + 1] ?? t}` : `${cap(d.firsts[k])} may bring you to ${d.firsts[k + 1] ?? t}`);
   out.push(`If ${t} replies, you can meet`);
   return out;
@@ -943,7 +962,31 @@ function linkFrom(e: Evidence | null): string {
   return WAY_SOURCE_WORDS.direct;
 }
 
+/** The member already wrote to the person this route starts with: the deal's follow-up is the step, never a first note. */
+function followUpOf(cx: Cx, companyId: string, d: Draft): RouteView["wrote"] {
+  const n = d.nodes[1];
+  if (!n || n.company) return undefined;
+  const x = noteSentTo(cx.s, cx.m.id, { name: n.locked ? null : n.label, member: d.member ?? null, seats: d.seats }, companyId);
+  return x ? { at: x.at, due: x.due, ...(x.back ? { back: true as const } : {}) } : undefined;
+}
+/** "You wrote to Robin Dec 21. Your follow-up is Dec 24." */
+const wroteLine = (who: string, w: NonNullable<RouteView["wrote"]>, nowMs: number): string =>
+  `${w.back ? `You and ${who} are already talking` : `You wrote to ${who}${w.at ? ` ${monthDay(w.at, nowMs)}` : ""}`}.${w.due ? ` Your follow-up is ${monthDay(w.due, nowMs)}.` : ""}`;
+/** The same route with its first note gone: what is left is the follow-up. */
+function stepsAfterNote(steps: RouteStepView[], who: string, w: NonNullable<RouteView["wrote"]>, peer: boolean, nowMs: number): RouteStepView[] {
+  const nudge = steps.find((x) => x.nudge)?.nudge ?? null;
+  return steps.map((x, k) =>
+    k === 0
+      ? { ...x, title: `Follow up with ${who}`, detail: wroteLine(cap(who), w, nowMs), note: peer ? null : nudge, primary: !peer && nudge ? x.primary : "I followed up", alt: !peer && nudge ? x.alt : null }
+      : k === 1
+        ? { ...x, detail: "A reply isn't certain.", nudge: null }
+        : x,
+  );
+}
+
 function build(cx: Cx, companyId: string, d: Draft, sig: Signals, summary: boolean): Built {
+  const wrote = followUpOf(cx, companyId, d);
+  const who = d.nodes.length > 2 ? d.firsts[0] : d.targetFirst;
   const between = d.nodes.length - 2;
   const raw = estRaw({ links: d.links.map((l) => l.strength), handoffs: between, decides: d.decides, openRole: !!sig.openRole, recentHire: sig.recentHire, fit: sig.fit });
   const est = roundEst(raw);
@@ -953,11 +996,11 @@ function build(cx: Cx, companyId: string, d: Draft, sig: Signals, summary: boole
   const id = `r${hash(`${cx.m.id}|${companyId}|${hops.join(",")}`)}`;
   const src = [...new Set(d.srcs.flat().filter((x): x is "google" | "linkedin" | "csv" => x === "google" || x === "linkedin" || x === "csv"))];
   const short = between === 0 ? `Write to ${d.targetFirst}` : `${cap(d.firsts[0])}'s route`;
-  const links = d.links.map((l, k) => ({ ...l, from: k === 0 ? WAY_SOURCE_WORDS[d.src] : linkFrom(d.tops[k]?.e ?? null) }));
+  const links = d.links.map((l, k) => ({ ...l, ...(k === 0 && wrote && l.none ? { words: wrote.back ? "You are already talking" : `You wrote to them${wrote.at ? ` ${monthDay(wrote.at, cx.nowMs)}` : ""}` } : {}), from: k === 0 ? WAY_SOURCE_WORDS[d.src] : linkFrom(d.tops[k]?.e ?? null) }));
   const view: RouteView = {
     id,
     short,
-    title: between === 0 ? `Write to ${tNode.locked ? d.targetFirst : tNode.label} yourself` : catchesUp(d) ? peerAct(d.nodes[1].locked ? d.firsts[0] : d.nodes[1].label, metFirst(d)) : `Go through ${d.nodes[1].label}`,
+    title: between === 0 ? `Write to ${tNode.locked ? d.targetFirst : tNode.label} yourself` : catchesUp(d) ? peerAct(d.nodes[1].locked ? d.firsts[0] : d.nodes[1].label, metFirst(d)) : hello(d) ? peerAct(d.nodes[1].locked ? d.firsts[0] : d.nodes[1].label, false) : `Go through ${d.nodes[1].label}`,
     kind: d.kind,
     nodes: d.nodes,
     links,
@@ -967,11 +1010,12 @@ function build(cx: Cx, companyId: string, d: Draft, sig: Signals, summary: boole
     est,
     way: wayBandOf(est),
     // One route type for every surface: nobody in between is never a Warm intro.
-    type: routeTypeOf({ est, between, knows: !(d.src === "direct" || d.links[0]?.words === "You have never met") }),
-    why: summary ? "" : whyOf(d, sig, cx.nowMs),
+    type: routeTypeOf({ est, between, knows: !(d.src === "direct" || !!d.links[0]?.none) }),
+    why: summary ? "" : wrote ? wroteLine(cap(who), wrote, cx.nowMs) : whyOf(d, sig, cx.nowMs),
     // A past fractional there (a seat that ended, held by someone other than the member): the third step names them.
-    how: summary ? [] : howOf(d, (cx.engsAt.get(companyId) ?? []).some((id) => ((x) => !!x && !x.active && !cx.mySeats.some((m) => m.id === x.id))(cx.w.seats.get(id)))),
-    steps: summary ? [] : stepsOfDraft(cx, d, name, sig, companyId),
+    how: summary ? [] : wrote ? [`You follow up with ${who}`, `${cap(who)} may reply`, "If they reply, you can meet"] : howOf(d, (cx.engsAt.get(companyId) ?? []).some((id) => ((x) => !!x && !x.active && !cx.mySeats.some((m) => m.id === x.id))(cx.w.seats.get(id)))),
+    steps: summary ? [] : wrote ? stepsAfterNote(stepsOfDraft(cx, d, name, sig, companyId), who, wrote, catchesUp(d), cx.nowMs) : stepsOfDraft(cx, d, name, sig, companyId),
+    ...(wrote ? { wrote } : {}),
     because: "",
     fresh: freshOf(d.tops.map((t) => t.e), cx.nowMs),
     src: d.src,
@@ -1049,7 +1093,9 @@ function rankedRoutes(cx: Cx, companyId: string, fit: number, summary: boolean, 
     return { all: [], sig, deferred };
   }
   const direct = directDraft(cx, companyId);
-  if (direct) drafts.push(direct);
+  // Someone the member knows there who decides has one route, theirs: never a second one that says they never met.
+  const mine = (d: Draft) => d.nodes.length === 2 && (!!direct && (d.leaders ?? []).some((id) => direct.keys[0] === `l:${id}`) || (!!direct && !direct.nodes[1].locked && personKey(d.nodes[1].label) === personKey(direct.nodes[1].label)));
+  if (direct && !drafts.some(mine)) drafts.push(direct);
   const seen = new Set<string>();
   const all: Built[] = [];
   for (const d of drafts) {
@@ -1065,8 +1111,10 @@ function rankedRoutes(cx: Cx, companyId: string, fit: number, summary: boolean, 
   // then the ranking inside a level.
   // Each person the member knows there themself comes first, then the rest, then a long shot through two people (never a
   // headline), then a fellow fractional who left.
-  const place = (b: Built) => (b.src === "fellow" && b.view.between > 0 && b.view.nodes[1]?.at === "held" ? 3 : !headlineRoute(b.view) ? 2 : youKnowFirst(b.view) && b.view.between <= 1 ? 0 : 1);
-  all.sort((a, b) => place(a) - place(b) || compareLevels(routeLevel(a.view), routeLevel(b.view)) || compareRoutes({ raw: a.raw, handoffs: a.view.between, decides: a.view.decides, tie: a.tie }, { raw: b.raw, handoffs: b.view.between, decides: b.view.decides, tie: b.tie }));
+  // Someone the member is only connected with on LinkedIn comes after everyone they have been in touch with, and after who decides.
+  const place = (b: Built) => ((b.src === "fellow" && b.view.between > 0 && b.view.nodes[1]?.at === "held") || (helloRoute(b.view) && !catchUpRoute(b.view)) ? 3 : !headlineRoute(b.view) ? 2 : youKnowFirst(b.view) && b.view.between <= 1 ? 0 : 1);
+  // A note already sent there leads: its follow-up is the next step.
+  all.sort((a, b) => Number(!!b.view.wrote) - Number(!!a.view.wrote) || place(a) - place(b) || compareLevels(routeLevel(a.view), routeLevel(b.view)) || compareRoutes({ raw: a.raw, handoffs: a.view.between, decides: a.view.decides, tie: a.tie }, { raw: b.raw, handoffs: b.view.between, decides: b.view.decides, tie: b.tie }));
   if (!summary) becauseOf(all);
   return { all, sig };
 }
@@ -1293,6 +1341,14 @@ export function routesOf(seed: Seed, s: State, m: Member, id: string, nowMs = Da
   return routesAt(cx, id, fitNum(fitOfCo(cx, L, id))).all;
 }
 
+/** A company's ways in, counted once for the connector (get_company's line and ways_in): through people they know, through LinkedIn connections never in touch, and in all. */
+export function waysTally(seed: Seed, s: State, m: Member, id: string, nowMs = Date.now()): { known: number; untouched: number; all: number } {
+  const all = routesOf(seed, s, m, id, nowMs);
+  const mine = all.filter((b) => b.src !== "direct" && b.src !== "fellow");
+  const known = mine.filter((b) => !b.view.links[0]?.none).length;
+  return { known, untouched: mine.length - known, all: all.length };
+}
+
 /**
  * Of these companies (internal ids), the ones with a warm path in for the member: someone they know, from any of their own
  * sources (Google, the LinkedIn file, a contacts file, messages on Merlin), is there or can introduce them. The one answer
@@ -1313,7 +1369,7 @@ export function warmPathAt(seed: Seed, s: State, m: Member, ids: readonly string
   return out;
 }
 /** A route through someone the member knows: never a cold note, never a fellow fractional they are not connected with. */
-export const isWarmRoute = (r: Pick<RouteView, "src" | "type">): boolean => r.src !== "direct" && r.src !== "fellow" && r.type !== "Direct outreach";
+export const isWarmRoute = (r: Pick<RouteView, "src" | "type" | "links">): boolean => !r.links[0]?.none && r.src !== "direct" && r.src !== "fellow" && r.type !== "Direct outreach";
 
 const viaWords = (v: RouteView | undefined): string | null => {
   if (!v) return null;

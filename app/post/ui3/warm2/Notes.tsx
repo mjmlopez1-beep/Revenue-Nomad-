@@ -26,7 +26,7 @@ import { Ic } from "../icons";
 import { staleW2 } from "./data";
 
 export interface Job {
-  kind: "ask" | "peer" | "connect" | "note" | "catchup" | "invite" | "offer";
+  kind: "ask" | "peer" | "connect" | "note" | "catchup" | "invite" | "offer" | "follow";
   who: W2Who;
   way?: W2Way | null;
   co?: W2Co | null;
@@ -116,7 +116,7 @@ export function NoteSheet({ job, onClose, onOther }: { job: Job; onClose: () => 
   const [permit, setPermit] = useState(false);
   const [selfSend, setSelfSend] = useState(false);
   const finish = (t: typeof done) => (drafts.delete(key), staleW2(), setDone(t));
-  const help = !!way && !way.decides && !way.peer;
+  const help = !!way && !way.decides && !way.peer && !way.hello;
   const sentSelf = useSentAsk(async () => {
     drafts.delete(key);
     if (asking) await markWay(toast, co!.id, { id: way!.route, help, to: { name: who.name, role: who.title, ...(who.google ? { google: true } : {}) } }, true);

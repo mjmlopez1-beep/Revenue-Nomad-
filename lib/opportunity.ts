@@ -79,7 +79,7 @@ export interface OppNext {
 /** The way in as every page can say it (a move's Way, the company page's best route, a Companies row). */
 export type OppWay =
   | { kind: "know"; name: string; title?: string | null; decides: boolean; warm: boolean; met: boolean; history?: string | null }
-  | { kind: "intro"; name: string; target?: string | null; warm: boolean; history?: string | null; /** They hold a seat there now: written to as a peer, never asked for an introduction (lib/paths/ties.ts). */ now?: boolean; /** With `now`: the member has been in touch with them. */ touched?: boolean; /** The evidence says they can introduce the member (lib/paths/ties.ts canIntroduce). */ knows?: boolean }
+  | { kind: "intro"; name: string; target?: string | null; warm: boolean; history?: string | null; /** They hold a seat there now: written to as a peer, never asked for an introduction (lib/paths/ties.ts). */ now?: boolean; /** With `now`: the member has been in touch with them. */ touched?: boolean; /** The evidence says they can introduce the member (lib/paths/ties.ts canIntroduce). */ knows?: boolean; /** Only connected on LinkedIn, never in touch: greeted, never asked for an introduction. */ hello?: boolean }
   /** `connected`: the fractional is a member on Merlin now, so a message reaches them. */
   /**
    * `fn`: the function of the seat they held. `unrelated`: that function is far from the member's (an HR seat for a Sales
@@ -394,10 +394,11 @@ function wayPart(x: OppIn): OppPart {
   switch (w.kind) {
     case "know":
       if (w.decides && w.warm && w.met) return part("Strong", `You know ${w.name}${title(w.title)}, who decides.`);
-      if (w.decides) return part("Some", w.met ? `You know ${w.name}${title(w.title)}, not closely.` : `${w.name}${title(w.title)} is in your contacts, not met.`);
+      if (w.decides) return part("Some", w.met ? `You know ${w.name}${title(w.title)}, not closely.` : `${w.name}${title(w.title)} and you have never been in touch.`);
       return part("Some", `You know ${w.name}${title(w.title)}. Who decides is one step on.`);
     case "intro":
       if (w.now) return part("Some", `${w.name} works there now.`);
+      if (w.hello) return part("Some", `You're connected with ${w.name} on LinkedIn, never in touch.`);
       return part("Some", w.knows ? `${w.name} can introduce you${w.target ? ` to ${w.target}` : ""}.` : `${w.name} may know who to talk to there.`);
     case "holder":
       if (w.unrelated) return part("None", `${w.name ?? "A fractional"} held a ${w.fn ?? "different"} seat there, far from your function.`);
@@ -501,6 +502,7 @@ export function nextOf(x: Pick<OppIn, "way" | "name" | "c">): OppNext {
     case "intro": {
       const f = first(w.name);
       if (w.now) return { kind: "holder", head: `${w.name} works at ${who} now.`, line: w.history ?? null, label: peerAct(f, w.touched) };
+      if (w.hello) return { kind: "holder", head: `You're connected with ${w.name} on LinkedIn.`, line: w.history ?? null, label: peerAct(f, false) };
       if (w.target && nameKey(w.target) === nameKey(w.name)) return { kind: "follow", head: `${w.name} decides at ${who}.`, line: w.history ?? null, label: `Follow up with ${f}` };
       return { kind: "intro", head: w.knows ? `${w.name} can introduce you at ${who}.` : `${w.name} may know who to talk to at ${who}.`, line: w.history ?? null, label: `Ask ${f}` };
     }

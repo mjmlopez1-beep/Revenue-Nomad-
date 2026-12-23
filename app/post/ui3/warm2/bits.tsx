@@ -2,7 +2,7 @@
 
 /** The small parts Warm paths' views share: a company's logo, a person's picture, one card, the search box and the drawing of a way in. */
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { coSay, factOf, plural, shortCo, stepOf, type W2Card, type W2Co, type W2Hit, type W2Way, type W2Who, type W2Zone } from "@/lib/paths/warm2Core";
+import { coSay, factOf, plural, shortCo, wayStep, type W2Card, type W2Co, type W2Hit, type W2Way, type W2Who, type W2Zone } from "@/lib/paths/warm2Core";
 import { CompanyLogo, companyInitials, coTint } from "../../../ui/shared";
 import { useAppMaybe } from "../../shell/pages";
 import { Ic } from "../icons";
@@ -30,7 +30,7 @@ export type Act = (way: W2Way, co: W2Co) => void;
 /** One company: what is new there, the one person to start with, and one button. */
 export function CoCard({ card, lead, google, onAct, onCo }: { card: W2Card; lead: boolean; google: boolean; onAct: Act; onCo: (id: string) => void }) {
   const { co, way } = card;
-  const step = way ? stepOf(way.who, { asked: way.asked, decides: way.decides, peer: way.peer, google }) : null;
+  const step = way ? wayStep(way, google) : null;
   const btn = `m-btn ${lead ? "m-btn-primary" : "m-btn-secondary"}`;
   return (
     <article className={`m-panel w2-card${lead ? " lead" : ""}`} data-w2-co={co.id} data-zone={co.zone ?? ""}>
