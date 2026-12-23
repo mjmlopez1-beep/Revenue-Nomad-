@@ -420,7 +420,8 @@
 .u3p .tg .m-thead > span:nth-child(2) { justify-self: start; }
 
 /* round 6: no clipping at 1280 */
-.u3p .op-main { grid-template-columns: minmax(250px, 1.15fr) minmax(0, 1.5fr) minmax(0, .9fr) 50px auto; }
+/* The signal column is never narrower than its widest chip, so a chip never runs under the fit ring (the wider menu, 2026-12-23). */
+.u3p .op-main { grid-template-columns: minmax(250px, 1.15fr) minmax(0, 1.5fr) minmax(min-content, .9fr) 50px auto; }
 .u3p .nw-rel { display: block; margin-top: 5px; }
 .u3p .nw-list .m-person small { white-space: nowrap; }
 @media (max-width: 1380px) and (min-width: 761px) {
