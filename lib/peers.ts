@@ -1414,6 +1414,24 @@ export async function acceptLeadLink(key: string, nowMs = Date.now()): Promise<s
   });
 }
 
+/**
+ * Accept by someone signed in, on a lead sent to their own address: in their pipeline at once, by the same step as at
+ * sign-in (settleLeadLinks: once, whoever taps twice), and where to see it. Null when it isn't theirs, or it ended: the
+ * page's ordinary answer (acceptLeadLink).
+ */
+export async function acceptOwnLead(key: string, memberId: string, nowMs = Date.now()): Promise<string | null> {
+  const k = String(key ?? "").slice(0, 64);
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const l = (s.peers?.links ?? []).find((y) => y.key === k);
+  const mail = (T.memberIndex(seed, s).byId.get(memberId)?.email ?? "").toLowerCase();
+  if (!l || !mail || l.email !== mail) return null;
+  if (!l.joined && linkStatus(l, nowMs) === "sent") await settleLeadLinks(memberId, l.id);
+  const now = ((await loadState()).peers?.links ?? []).find((y) => y.id === l.id);
+  if (now?.joined !== memberId) return null;
+  // Settled with nothing to add (one of them blocked the other): Home.
+  return now.passId ? `/?c=${T.pubId(now.companyId)}` : "/";
+}
+
 /** The links a member's join settles: their address, else Accept tapped and a join through that sender's code after it. */
 function linkMatches(seed: Seed, s: State, memberId: string): LeadLink[] {
   const idx = T.memberIndex(seed, s);
@@ -1432,18 +1450,19 @@ function linkMatches(seed: Seed, s: State, memberId: string): LeadLink[] {
 
 /**
  * A person a member referred joined (PMF F4): connected with the sender (their pair thread, the reason its first
- * message) and the lead waiting at Target in their pipeline. Run at sign-in. True when something changed.
+ * message) and the lead waiting at Target in their pipeline. Run at sign-in, and at Accept by a member (`only`: that link's id). True when something changed.
  */
-export async function settleLeadLinks(memberId: string): Promise<boolean> {
+export async function settleLeadLinks(memberId: string, only?: string): Promise<boolean> {
   const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
-  if (!linkMatches(seed0, s0, memberId).length) return false;
+  const due = (seed: Seed, s: State) => linkMatches(seed, s, memberId).filter((l) => !only || l.id === only);
+  if (!due(seed0, s0).length) return false;
   await T.mutate((s, seed) => {
     const nowMs = Date.now();
     const now = new Date(nowMs).toISOString();
     const idx = T.memberIndex(seed, s);
     const them = idx.byId.get(memberId);
     if (!them) return;
-    for (const l of linkMatches(seed, s, memberId)) {
+    for (const l of due(seed, s)) {
       l.joined = memberId;
       l.joinedAt = now;
       const sender = idx.byId.get(l.by);

@@ -53,6 +53,7 @@ const { claimToken } = await import("../lib/claimToken");
 const { inviteCode } = await import("../lib/table");
 
 const DANA = "mem_loop_dana";
+const LONG = "mem_loop_long";
 const INV = "ivmadeuptaylor01";
 const LEAD = "leadkeymadeup0000000001";
 /** The same lead to two more people: one opens it with only the lead part off, one with all of it off. */
@@ -212,6 +213,43 @@ async function rules() {
     check(`${k}: the first past client, once, though typed again; its function is set, and nothing is sent for it again`, pr.clients.filter((c) => c.company === same).length === 1 && pr.clients[0].company === same && pr.fn === "Sales" && claimedFn(v.me) === "Sales" && !plan.seats.length, { clients: pr.clients, fn: pr.fn, seats: plan.seats });
   }
 
+  // The quiet link opens a card that is there: an inviter with no seat on file has none.
+  {
+    const { fractionalsView } = (await import("../lib/fractionals")) as any;
+    const links = async (by: string, i: number) => {
+      const m = await joinMember(`Morgan ${["Onemade", "Twomade", "Threemade", "Fourmade"][i]}`, `morgan.${i}@example.com`, inviteCode(by), `10.0.2.${i}`);
+      const more = (await buildView(m.token)).me.arrive?.more ?? null;
+      const card = (await fractionalsView(m.token)).records.some((x: any) => x.memberId === T.pubId(by));
+      return { arrive: more, card };
+    };
+    const bare = await joinMember("Noel Seatlessmade", "noel.seatless@example.com", null, "10.0.2.9");
+    await buildView(bare.token);
+    await T.mutate((s: any) => void ((s.seen ??= {})[bare.id] = new Date().toISOString()));
+    const a = await links(DANA, 0);
+    const b = await links(bare.id, 1);
+    check("the inviter has a card: the quiet link, and the card is listed for the new member", a.card && a.arrive?.label === "See Dana's card", a);
+    check("the inviter has no seats: no card is listed, and no link", !b.card && b.arrive === null, b);
+    const c = await Promise.all(PEERS.map((x, i) => (i < 2 ? links(x.id, i + 2) : null)));
+    check("the link shows exactly when the card is listed", c.filter(Boolean).every((x: any) => x.card === !!x.arrive), c);
+  }
+
+  // Accept by a member who is signed in, on a lead sent to their own address: in their pipeline at once, once.
+  {
+    const { acceptOwnLead } = (await import("../lib/peers")) as any;
+    const at = async () => {
+      const st = await loadState();
+      return { mine: (st.pipeline?.[LONG]?.entries ?? []).filter((e: any) => e.companyId === "c_lpfernhill").length, passes: (st.peers.passes ?? []).filter((q: any) => q.to === LONG && q.companyId === "c_lpfernhill").length, link: st.peers.links.find((l: any) => l.key === LEADS_ELSE.mine), other: st.peers.links.find((l: any) => l.key === LEADS_ELSE.other) };
+    };
+    const was = await at();
+    check("a lead sent to someone else: not theirs to take, and nothing changes", (await acceptOwnLead(LEADS_ELSE.other, LONG)) === null && !(await at()).other.joined && (await at()).mine === was.mine);
+    check("a lead turned off or run out: nothing", (await acceptOwnLead(LEADS_ELSE.off, LONG)) === null && (await acceptOwnLead(LEADS_ELSE.old, LONG)) === null);
+    const tos = await Promise.all([1, 2, 3].map(() => acceptOwnLead(LEADS_ELSE.mine, LONG)));
+    tos.push(await acceptOwnLead(LEADS_ELSE.mine, LONG));
+    const now = await at();
+    check("theirs, tapped four times: in the pipeline once, passed once, and each tap goes to the company", was.mine === 0 && now.mine === 1 && now.passes === was.passes + 1 && now.link.joined === LONG && tos.every((x) => x === `/?c=${T.pubId("c_lpfernhill")}`), { was: [was.mine, was.passes], now: [now.mine, now.passes], tos });
+    check("another member taking it after: nothing", (await acceptOwnLead(LEADS_ELSE.mine, DANA)) === null);
+  }
+
   // The lead part has its own switch: with only that off, a lead is told, accepted and ended as with everything off.
   {
     const { acceptLeadLink, referEmail, settleLeadLinks } = (await import("../lib/peers")) as any;
@@ -271,12 +309,19 @@ async function walk(br: any, w: number) {
   };
   const errors: string[] = [];
   const T = (s: string) => `${w}: ${s}`;
+  let last: any = null;
+  const waits = new Map<unknown, string>();
   const visit = async (u: string, token?: string) => {
     const ctx = await br.newContext({ viewport: { width: w, height: ph ? 844 : 900 }, timezoneId: "UTC", ...(ph ? { isMobile: true, hasTouch: true } : {}) });
     await ctx.route((x: URL) => !x.href.startsWith(BASE) && !/^(data|blob):/.test(x.href), (r: any) => r.abort());
     await ctx.addInitScript("globalThis.__name = (f) => f;");
     if (token) await ctx.addCookies([{ name: "rn_table", value: token, url: BASE }]);
     const p = await ctx.newPage();
+    // What the last page still waits on, for a walk that stops (told in its failure).
+    last = p;
+    waits.clear();
+    p.on("request", (r: any) => waits.set(r, `${r.method()} ${r.url().replace(BASE, "")}`));
+    for (const ev of ["requestfinished", "requestfailed"]) p.on(ev, (r: any) => waits.delete(r));
     p.setDefaultTimeout(20_000);
     p.on("pageerror", (e: Error) => errors.push(`${u}: ${e.message}`));
     p.on("response", (r: any) => r.status() >= 500 && errors.push(`${r.status()} ${r.url()}`));
@@ -563,6 +608,15 @@ async function walk(br: any, w: number) {
         await join(p, "Jordan Loopmade");
         want("lead to someone who is a member already: asked to sign in", await sees(p, /already belongs to a member\. Sign in/), await text(p, ".mk-hero-copy"));
         await shot(p, "else-mine");
+        const q = await visit(`/l/${LEADS_ELSE.mine}`, TOK.LONG);
+        await q.locator("[data-accept]").click();
+        await q.waitForURL(/[?&]c=/, { timeout: 20_000 }).catch(() => null);
+        await q.waitForTimeout(4000);
+        const body = await text(q);
+        want("lead to a member who is signed in: Accept opens the company, already in their pipeline", /[?&]c=/.test(q.url()) && /Fernhill Data/.test(body) && /Dana/.test(body), { at: q.url(), body: body.slice(0, 900) });
+        await shot(q, "else-mine-in");
+        const v = await visit(`/l/${LEADS_ELSE.mine}`, TOK.LONG);
+        want("lead to a member who is signed in: the link then says it is in their pipeline", /This lead is in your pipeline/.test(await text(v)), (await text(v)).slice(0, 300));
       }
     }
     if (on("leadoff") && !OFF) {
@@ -586,6 +640,8 @@ async function walk(br: any, w: number) {
         await p.waitForTimeout(4000);
         out.push(at(p), String(await p.locator("[data-arrive]").count()), await text(p, "h1"));
         walks.push(out);
+        // Closed before the server stops, so nothing it loads later fails.
+        await p.context().close();
       }
       const n = walks[0].findIndex((x, i) => x !== walks[1][i]);
       want("lead part off, the rest on: the lead's page, join page and set-up's end are the same as with everything off", n < 0 && /The fractional world/.test(walks[0][3]) && !/ld=/.test(walks[0][2]), { n, part: walks[0][n], all: walks[1][n], page: walks[0].slice(2) });
@@ -622,6 +678,7 @@ async function walk(br: any, w: number) {
     if (!OFF) check(T("no page error and no failed answer"), !errors.length, errors);
   } catch (e) {
     check(T("the walk finishes"), false, `${String((e as Error).stack ?? e).slice(0, 700)} ${log.slice(-300)}`);
+    if (last) console.log(`  the page: ${last.url()}\n  asked for and not answered: ${[...waits.values()].join(", ") || "nothing"}\n  it says: ${(await text(last).catch(() => "")).slice(0, 600)}`);
   } finally {
     await stop();
     rmSync(d, { recursive: true, force: true });
