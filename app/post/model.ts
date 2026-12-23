@@ -23,6 +23,7 @@ import { isFullTimeRole, onePerKey, roleKey, wantsFullTime } from "@/lib/matchRu
 import { companyHiring, countsAsDemand, groupOf } from "@/lib/oppKind";
 import { rememberLogo } from "@/app/ui/logoIds";
 import { inSlices } from "@/lib/viewWire";
+import { seatGoing } from "@/lib/seatNow";
 
 export type RecordType = "companies" | "engagements" | "people";
 export type Tab = "all" | "repeat" | "hiring" | "following" | "unlocked" | "needs";
@@ -629,10 +630,12 @@ export function recentSeats(i: CoInfo): number {
  * A plain label for how fractional friendly a company is (the score still sorts). Every tier
  * is an outline chip. The solid ember "Hiring now" chip is the record header's alone (see Fit).
  */
-export function fitTier(f: Friendly, engs: number, closedPosting = false): { label: string; cls: string } {
+export function fitTier(f: Friendly, engs: number, closedPosting = false, going = false): { label: string; cls: string } {
   if (f.open) return { label: "Hiring now", cls: "t-hiring" };
   if (f.fractional >= 2 || f.functions.length >= 2) return { label: "Repeat hirer", cls: "t-repeat" };
   if (f.recent) return { label: "Recent seat", cls: "t-recent" };
+  // Someone holds a seat there now, whenever it started: never called a past one (lib/seatNow.ts).
+  if (f.fractional && going) return { label: "Current seat", cls: "t-recent" };
   // A fractional service a firm named counts as a past seat on file, never as a repeat hire.
   if (f.fractional || f.services) return { label: "Past seat", cls: "t-past" };
   // They went looking for a fractional, but nobody is on file in the seat: not a hire, and not a story.
@@ -640,6 +643,9 @@ export function fitTier(f: Friendly, engs: number, closedPosting = false): { lab
   if (engs > 0) return { label: "Full-time only", cls: "t-story" };
   return { label: "No seats", cls: "t-none" };
 }
+
+/** Someone holds a seat there now, by the one rule every page reads (lib/seatNow.ts). */
+export const seatHeldNow = (i: CoInfo): boolean => i.engs.some((e) => !!e.cells.operator && e.cells.operator.s !== "empty" && !isClosedPosting(e) && seatGoing(e));
 
 /** A job posting the scan followed that came down with nobody named in the seat. */
 export const isClosedPosting = (e: EngagementRec) => !!e.closed && e.source === "Demand scan" && !known(e.cells.operator);

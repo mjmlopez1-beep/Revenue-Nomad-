@@ -187,6 +187,10 @@ for (const [raw, want] of [
   for (const fn of ["Sales", "Growth", "Marketing", "RevOps", "Finance", "Customer Success"]) for (const tie of ["well", "quiet", "never"]) if (INTRO_ASK.test(say({ fn, tie, me: { ...me, function: fn } }).body)) check(`${fn}, ${tie}`, false);
   check("whatever the function or the tie, no message to a holder in their seat asks for an introduction", true);
 
+  const { draftMessage } = await import("../lib/messagesDraft");
+  const dm = (now: boolean) => draftMessage({ reason: "intro", to: "Rowan", me: { first: "Avery", name: "Avery Pagesmade", title: "Fractional CRO", clients: null }, seat: "the fractional CGO seat", fn: "Growth", company: "Northbeam Labs", now });
+  check("Messages: \"Ask for an intro\" to a holder in their seat writes the catch-up; to one who left, the ask", /How is it going with them\?/.test(dm(true)) && !INTRO_ASK.test(dm(true)) && !/connect on Merlin/i.test(dm(true)) && /introducing me/.test(dm(false)), dm(true));
+
   /* the connector writes the same one */
   const c = await ctx(ME);
   const d = (await Jobs.draftOutreach(c, { person_id: pub("e_tiesrowan") })) as Any;
@@ -196,6 +200,8 @@ for (const [raw, want] of [
   check("and to one who left, the question about their time there", /introduc/i.test(p.draft?.body ?? "") && /was their Fractional CMO/.test(p.about_them), p);
   const paths = Tools.warmPaths((await (await import("../lib/mcp/view")).memberView(c.member)).infos.find((i: Any) => i.c.id === pub(CO.beam)) as Any);
   check("get_company says they hold the seat now, never held", (paths[0] as Any).there_now === true && /holds the Growth seat now/.test(String((paths[0] as Any).who)), paths[0]);
+  const gc = (await Tools.getCompany(c, { company: pub(CO.beam) })) as Any;
+  check("get_company never calls the seat a past one either", !/past/i.test(`${gc.fit} ${gc.fit_reason}`), [gc.fit, gc.fit_reason]);
   /* Home's move */
   const w = Moves.seatIsCurrent({ cells: { status: { s: "value", v: "Active" } } } as Any);
   check("a move's own check still reads the status", w);

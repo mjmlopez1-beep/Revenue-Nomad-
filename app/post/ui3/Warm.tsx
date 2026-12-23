@@ -277,11 +277,11 @@ function Ui3Warm1() {
                   {`${pastRoutes.length === 1 ? "1 company" : `${numWord(pastRoutes.length)} companies`}${past.tier === "fit" ? " that fit you" : ""} with a past fractional`}
                 </h2>
                 <p className="m-sub" style={{ marginTop: 6 }} data-past-tier={past.tier}>
-                  {past.tier === "fit" ? "They know who decides there. Ask them for an intro." : past.tier === "near" ? "The nearest fits to your ideal client." : "Set your ideal client and this list follows it."}
+                  {past.tier === "fit" ? "They may know who decides there. Merlin drafts the note." : past.tier === "near" ? "The nearest fits to your ideal client." : "Set your ideal client and this list follows it."}
                 </p>
                 <HowThis>
                   {past.tier === "fit"
-                    ? "Open the company, then ask the fractional who held the seat for an introduction. Merlin drafts the ask."
+                    ? "Open the company, then write to the fractional: ask someone who left what it was like, and catch up with someone who is there now."
                     : past.tier === "near"
                       ? "None of the companies that fit your ideal client has a past fractional on file yet. These are the nearest fits."
                       : "Fellow fractionals who held a seat at companies on Merlin."}

@@ -141,7 +141,7 @@ console.log("\nWhy they matter, and warm and direct paths in");
   const w1 = PM.whyTheyMatter({ known: { why: "4 meetings, last in March" } });
   check("someone the member knows: a warm path in, and how", w1[0] === "A warm path in: you know them (4 meetings, last in March).", w1);
   const w2 = PM.whyTheyMatter({ seat: { what: "fractional CTO", active: false, member: true } });
-  check("a fellow fractional who held a seat: a warm path in, why", /^A warm path in: a fellow fractional, once their fractional CTO\. They know who decides and how the company buys, and they're on Merlin\.$/.test(w2[0]), w2);
+  check("a fellow fractional who held a seat: a warm path in, why", /^A warm path in: a fellow fractional, once their fractional CTO\. They may know who decides and how the company buys, and they're on Merlin\.$/.test(w2[0]), w2);
   const w3 = PM.whyTheyMatter({ reportsTo: { role: "fractional CTO", why: "the top of the company, at 11–50 people" }, top: true, title: "CEO", leader: true });
   check("who the role reports to: a direct path in, and why", w3[0] === "A direct path in: a fractional CTO here would report to them (the top of the company, at 11–50 people)." && w3.length === 1, w3);
   check("the hiring leader", PM.whyTheyMatter({ rel: "Hiring for the seat" })[0] === "A direct path in: the hiring leader for the fractional seat.");
