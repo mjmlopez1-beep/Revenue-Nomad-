@@ -130,6 +130,16 @@ async function mine(me: Member, s: State) {
     start: shown(e.cells.start),
     end: shown(e.cells.end) === "Ongoing" ? null : shown(e.cells.end),
   }));
+  // A seat they claimed (the claim email, a public seat) is that client, its months rough: never a second one beside it, while an
+  // admin still checks it (not theirs yet) or after.
+  const claims = [...(s.names?.claims ?? []).filter((c) => c.status !== "declined"), ...(s.seatClaims ?? [])].filter((c) => c.memberId === me.id);
+  if (claims.length) {
+    const g = T.graph(await loadSeed(), s);
+    for (const id of new Set(claims.map((c) => c.engagementId))) {
+      const co = g.companies.get(g.engagements.get(id)?.companyId ?? "");
+      if (co) seats.push({ company: co.name, start: null, end: null, claimed: true });
+    }
+  }
   const p = s.profiles[me.id] ?? {};
   const kept = s.rnlink?.[me.id]?.kept;
   return {

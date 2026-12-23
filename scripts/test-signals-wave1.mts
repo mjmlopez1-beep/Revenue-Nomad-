@@ -443,6 +443,50 @@ async function main() {
   calls = 0;
   f = await DH.deptLookups(seedH, sH as never, { env: { ...on, RN_HEADCOUNT_DAILY: "100" }, fetch: mock, nowMs: t0 + 62 * DAY, brake: () => true });
   check("the spend brake stops the pass", calls === 0 && f.lookups === 0);
+  // A company with no answer, one whose lookup failed, and a refusal of Merlin itself.
+  const sW = JSON.parse(JSON.stringify(sH)) as Any;
+  delete sW.deptHeadcount;
+  delete sW.deptHeadcountRun;
+  const env100 = { ...on, RN_HEADCOUNT_DAILY: "100" };
+  const asked: string[] = [];
+  const by = (answer: (url: string) => Response) =>
+    (async (_u: unknown, init: RequestInit) => {
+      const url = String(JSON.parse(String(init.body)).alexandria.options.company_linkedin_url);
+      asked.push(url.slice(-1));
+      return answer(url);
+    }) as typeof fetch;
+  const mixed = by((u) => (u.endsWith("0") ? Response.json({ success: true, data: { alexandria: [{ error: { code: "NOT_FOUND" } }] } }) : u.endsWith("1") ? new Response("down", { status: 500 }) : (mock as Any)()));
+  f = await DH.deptLookups(seedH, sW as never, { env: env100, fetch: mixed, nowMs: t0 });
+  DH.deptStore(sW as never, f);
+  check("no answer for one and a failure for another: one lookup each, the other three read", f.lookups === 8 && f.recs.length === 3 && f.waits.length === 2, { n: f.lookups, waits: f.waits });
+  asked.length = 0;
+  f = await DH.deptLookups(seedH, sW as never, { env: env100, fetch: mixed, nowMs: t0 + 5 * 60_000 });
+  check("  the next look asks neither again", f.lookups === 0 && asked.length === 0, asked);
+  f = await DH.deptLookups(seedH, sW as never, { env: env100, fetch: mixed, nowMs: t0 + 1.1 * DAY });
+  check("  the failed one is asked again after a day", asked.join("") === "1", asked);
+  DH.deptStore(sW as never, f);
+  asked.length = 0;
+  f = await DH.deptLookups(seedH, sW as never, { env: env100, fetch: mixed, nowMs: t0 + 7.05 * DAY });
+  check("  the one with no answer after a week", asked.includes("0"), asked);
+  delete sW.deptHeadcount;
+  delete sW.deptHeadcountRun;
+  asked.length = 0;
+  const no = by(() => new Response("{}", { status: 402 }));
+  f = await DH.deptLookups(seedH, sW as never, { env: env100, fetch: no, nowMs: t0 });
+  DH.deptStore(sW as never, f);
+  f = await DH.deptLookups(seedH, sW as never, { env: env100, fetch: no, nowMs: t0 + 30 * 60_000 });
+  check("a refusal of Merlin itself stops the pass at once, for an hour, and no company waits for it", asked.length === 1 && f.lookups === 0 && !sW.deptHeadcountRun.wait, { asked, run: sW.deptHeadcountRun });
+  // A server stopped part way: the first company's answer is kept, and only the ones after it are asked by the next server.
+  delete sW.deptHeadcountRun;
+  asked.length = 0;
+  void DH.deptLookups(seedH, sW as never, { env: env100, fetch: ((u: unknown, i: RequestInit) => (asked.length >= 2 ? new Promise(() => {}) : (by(() => (mock as Any)()) as Any)(u, i))) as typeof fetch, nowMs: t0, each: async (one) => DH.deptHold(sW as never, one) });
+  await new Promise((r) => setTimeout(r, 200));
+  const kept = JSON.parse(JSON.stringify(sW)) as Any;
+  check("each company is kept as it is answered, before the next is asked", kept.deptHeadcountRun.n === 2 && Object.keys(kept.deptHeadcountRun.held).join() === "c_h0" && !kept.deptHeadcount, kept.deptHeadcountRun);
+  asked.length = 0;
+  f = await DH.deptLookups(seedH, kept as never, { env: env100, fetch: by(() => (mock as Any)()), nowMs: t0 + 60_000 });
+  check("  the next server asks only for the rest", f.recs.length === 4 && !asked.includes("0"), asked);
+  check("  and puts what was kept in its place", DH.deptPlace(kept as never) === 1 && kept.deptHeadcount.c_h0.dept.sales === 9 && !kept.deptHeadcountRun.held && kept.deptHeadcountRun.n === 2);
   check("the words members read: Merlin's headcount read, the month; never the provider or LinkedIn", SE.DEPT_SAY("2026-12-03T00:00:00Z") === "Merlin's headcount read, Dec 2026" && SE.sellersWords(6) === "About 6 people in sales" && !/linkedin|blitz|firecrawl/i.test(SE.DEPT_SAY("2026-12-03")));
 
   /* ---------- 7. the homepage's tools and marks ---------- */

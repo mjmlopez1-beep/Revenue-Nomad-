@@ -25,6 +25,7 @@ import type { StoredDocument } from "./documents/types";
 import { networkOn } from "./google/types";
 import { gmailTester } from "./google/config";
 import { withCommas } from "./withCommas";
+import { NOT_TAKING } from "./messages";
 import { pushInbox } from "./inbox";
 import { gated, type PlanRecord } from "./plan";
 
@@ -384,7 +385,8 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
     });
   }
   for (const [askerId, other] of Object.entries(s.pipeline ?? {})) {
-    if (askerId === me.id) continue;
+    // What someone the member blocked asked of them isn't shown.
+    if (askerId === me.id || (s.blocks?.[me.id] ?? []).includes(askerId)) continue;
     const won = new Set(other.entries.filter((e) => e.stage === "won").map((e) => e.introId).filter(Boolean) as string[]);
     for (const i of other.intros ?? []) {
       if (i.introducer.memberId !== me.id) continue;
@@ -486,6 +488,8 @@ function peerAt(seed: Seed, s: State, meId: string, companyId: string, name: str
   for (const c of s.conversations ?? []) {
     if ((c.a !== meId && c.b !== meId) || c.about?.companyId !== companyId) continue;
     const other = c.a === meId ? c.b : c.a;
+    // Someone who blocked the asker is never linked to the ask: it stays the asker's own record.
+    if ((s.blocks?.[other] ?? []).includes(meId)) continue;
     const full = T.memberIndex(seed, s).byId.get(other)?.name ?? "";
     if ([full, T.memberNameById(seed, s, other, meId)].some((n) => n.trim().toLowerCase() === key)) return { memberId: other, conversationId: c.id };
   }
@@ -733,6 +737,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         if (!c || (c.a !== me.id && c.b !== me.id)) throw new ActionError("That conversation isn't there anymore.");
         if (!c.about.companyId) throw new ActionError("This conversation is about no company. Ask about a company's seat to log an intro.");
         const other = c.a === me.id ? c.b : c.a;
+        if ((s.blocks?.[other] ?? []).includes(me.id)) throw new ActionError(NOT_TAKING);
         const at0 = c.messages.find((m) => m.by === me.id)?.at;
         const first = T.firstName(idx.byId.get(other)?.name ?? "They");
         const { intro, again } = P.askIntro(log, { introId: newId(), entryId: newId(), companyId: c.about.companyId, introducer: { memberId: other }, nowMs, conversationId: c.id });

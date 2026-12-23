@@ -97,5 +97,23 @@ export function useExactFind(text: string, on: boolean, now = 0, delay = 700, au
     if (now && q.length >= FIND_MIN && !(found && found.q === q && !found.error)) ask(q, !!found?.error);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [now]);
-  return [found && found.q === q ? found : null, () => void (q.length >= FIND_MIN && ask(q, true)), busy !== null && busy === q];
+  // In the pause before it asks, the box is looking too: nothing is said or offered as if the answer were in.
+  const soon = on && q.length >= FIND_MIN && found?.q !== q && !answers.has(keyOf(q)) && (!auto || auto(q)) && !asked.current.some((x) => x.startsWith(keyOf(q)));
+  return [found && found.q === q ? found : null, () => void (q.length >= FIND_MIN && ask(q, true)), soon || (busy !== null && busy === q)];
+}
+
+/** The longest "Add <company> to Merlin" waits for the look-up by exact name. */
+export const ADD_HOLD_MS = 5_000;
+/**
+ * Whether to hold "Add <company> to Merlin" back: while its name is being looked up, so a company already on Merlin is never
+ * offered as new. A look-up that fails, or has no answer after ADD_HOLD_MS, lets it through: nobody is refused.
+ */
+export function useAddHold(finding: boolean, q: string): boolean {
+  const [late, setLate] = useState<string | null>(null);
+  useEffect(() => {
+    if (!finding) return;
+    const h = setTimeout(() => setLate(q), ADD_HOLD_MS);
+    return () => clearTimeout(h);
+  }, [finding, q]);
+  return finding && late !== q;
 }

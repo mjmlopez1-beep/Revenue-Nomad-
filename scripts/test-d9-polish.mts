@@ -230,6 +230,8 @@ if (pw && BUILT) {
     await box.pressSequentially("Brightwater Qaworks", { delay: 30 });
     await pg.waitForTimeout(600);
     const lead = pg.locator(".gs-panel .gs-opt").first();
+    // Changed (Dec 22, 2026): Add waits for the look-up by exact name (scripts/test-search-add.mts).
+    await pg.locator(".gs-panel .gs-add").first().waitFor({ timeout: 10_000 }).catch(() => {});
     check("7. nothing matches: Add Brightwater Qaworks to Merlin is first and big", /Add Brightwater Qaworks to Merlin/.test((await lead.textContent()) ?? "") && /gs-lead/.test((await lead.getAttribute("class")) ?? "") && ((await lead.boundingBox())?.height ?? 0) >= 56, await pg.locator(".gs-panel").textContent());
     check("7. no 'Type a company's full name' and no 'Look up' line", !/full name|Look up/.test((await pg.locator(".gs-panel").textContent()) ?? ""));
     await shot("2-search-add-to-merlin");

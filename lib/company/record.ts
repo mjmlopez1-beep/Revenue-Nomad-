@@ -127,6 +127,9 @@ export function factOf(name: string | null, rec: CompanyRec | null, row: Pick<Ra
   return `${who} ${lowerFirst(line)}.`;
 }
 
+/** A sentence of factOf's written before the reader's own name for the company was known (found by its exact name): with the name. */
+export const withName = (line: string, name: string | null): string => (name ? line.replace(/^This company(?='s | )/, () => name).replace(/ at this company\.$/, () => ` at ${name}.`) : line);
+
 /** The signal's chip: "Signal this week" only when it is one, else its real age. */
 export function signalWords(row: Pick<RadarRow, "sigs" | "kinds">, open: Move["open"], today: string): string {
   const g = leadSignal(row, !!open);
@@ -194,6 +197,8 @@ export interface RecordInput {
   /** Its public id, and its name or null while it is locked for the member. */
   id: string;
   name: string | null;
+  /** What the member's own view calls it while it is locked (CompanyRec.shownName): for the sentence alone, it opens nothing. */
+  called?: string | null;
   rec?: CompanyRec | null;
   row?: RadarRow | null;
   /** Someone the member knows there, from their own sources (lib/movesView.ts). */
@@ -282,10 +287,10 @@ export interface CompanyRecord {
   nextStep: NextStep;
 }
 /** Why now, in one sentence, with its signal's age. Null with no signal and no open role on file. */
-export function reasonOf(x: Pick<RecordInput, "name" | "rec" | "row" | "me" | "today">, open: Move["open"] = null): CompanyRecord["reason"] {
+export function reasonOf(x: Pick<RecordInput, "name" | "called" | "rec" | "row" | "me" | "today">, open: Move["open"] = null): CompanyRecord["reason"] {
   if (!open && !(x.row && (x.row.sigs?.length || x.row.lines.length))) return null;
   const row = x.row ?? { sigs: [], kinds: [], lines: [] };
-  return { line: factOf(x.name, x.rec ?? null, row, open, x.me.function ?? null), signal: signalWords(row, open, x.today) };
+  return { line: factOf(x.name ?? x.called ?? null, x.rec ?? null, row, open, x.me.function ?? null), signal: signalWords(row, open, x.today) };
 }
 export function companyRecord(x: RecordInput, open: Move["open"] = null, lastOut: string | null = null): CompanyRecord {
   const status = statusOf(x.deal ?? null, x.ask ?? null, x.today);

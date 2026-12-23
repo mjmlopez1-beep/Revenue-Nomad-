@@ -246,7 +246,15 @@ async function main() {
         await ctx.addCookies([{ name: "rn_table", value: m.token, url: BASE }]);
         const pg = await ctx.newPage();
         await pg.goto(`${BASE}/`, { waitUntil: "networkidle" }).catch(() => {});
-        await pg.waitForTimeout(3000);
+        // The daily loop itself, up to 20 s, then the page at rest (the same words for 1.5 s, up to 10 s), so a card that comes late is read too.
+        await pg.locator("[data-day-head]").first().waitFor({ timeout: 20_000 }).catch(() => {});
+        let was = "";
+        for (let still = 0, n = 0; still < 3 && n < 20; n++) {
+          await pg.waitForTimeout(500);
+          const at = await pg.locator("main").innerText().catch(() => "");
+          still = at && at === was ? still + 1 : 0;
+          was = at;
+        }
         if (await pg.locator("[data-home-early], .as-ways").count()) early++;
         const text = (await pg.locator("main").innerText().catch(() => "")).replace(/\s+/g, " ");
         const hit = EMPTY.exec(text);

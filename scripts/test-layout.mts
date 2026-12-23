@@ -20,7 +20,7 @@
  *      main button per page.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import Module, { createRequire, register } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -159,6 +159,12 @@ if (pw && BUILT) {
   const seedFile = path.join(dir, "seed.json");
   spawnSync(process.execPath, [path.join(ROOT, "scripts/make-test-seed.mjs"), seedFile], { cwd: ROOT, stdio: "ignore" });
   spawnSync(process.execPath, [path.join(ROOT, "scripts/test-journey.mjs"), "--state", seedFile, path.join(dir, "intel.json")], { cwd: ROOT, stdio: "ignore" });
+  // A company nobody decides at on file: no people, no seats, nobody's connection. Its next step has three buttons.
+  {
+    const s = JSON.parse(readFileSync(seedFile, "utf8"));
+    s.companies.push({ ...s.companies[1], id: "c_qalone", fields: { ...s.companies[1].fields, name: "Lonelyqa Works", website: "lonelyqa.example" } });
+    writeFileSync(seedFile, JSON.stringify(s));
+  }
   const env: NodeJS.ProcessEnv = { ...process.env, RN_INTEL_SEED: seedFile, RN_DATA_DIR: dir, RN_STARTER_CREDITS: "25", RN_ADMIN_EMAILS: "admin-qa@example.com", RN_SCAN_TEST: "1", RN_CRON_SECRET: "qa-cron", RN_LOGO_LOOKUP: "off", RN_FREE_COMPANY: "off", RN_UI3: "on", RN_WORKFLOWS: "1", RN_PROPOSALS2: "1", RN_CONTRACTS2: "1", RN_SCHEDULER: "0", RN_DIGEST: "0" };
   for (const k of ["RESEND_API_KEY", "STRIPE_SECRET_KEY", "RN_BILLING", "RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT"]) delete env[k];
   const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
@@ -177,9 +183,16 @@ if (pw && BUILT) {
     const firsts = ["Alexandrina", "Bartholomew", "Cassiopeia", "Demetrius", "Evangeline", "Fitzgerald", "Gwendolyn", "Hieronymus"];
     const csv = ["First Name,Last Name,URL,Email Address,Company,Position,Connected On", ...firsts.map((f, i) => `${f},Montgomery-Wellingtonqa${i},https://www.linkedin.com/in/qa-layout-${i},${f.toLowerCase()}.qa${i}@example.com,${seed.companies[(i * 5) % seed.companies.length].fields.name},${i % 3 ? "Chief Revenue Officer and Head of Global Partnerships" : "CEO"},0${i + 1} Mar 2024`)];
     await fetch(`${BASE}/api/paths`, { method: "POST", headers: H, body: JSON.stringify({ op: "import", csv: csv.join("\n") }) });
-    const v = (await (await fetch(`${BASE}/api/table`, { headers: H })).json()) as { companies: { id: string; hidden?: boolean }[] };
+    const v = (await (await fetch(`${BASE}/api/table`, { headers: H })).json()) as { companies: { id: string; hidden?: boolean; engagements?: unknown[] }[] };
+    const post = async (action: object) => (await fetch(`${BASE}/api/table`, { method: "POST", headers: H, body: JSON.stringify({ action }) })).ok;
+    // The one company with no seats (the server gives it an id of its own), opened first, while there are credits.
+    const ALONE = v.companies.find((c) => !c.engagements?.length)?.id ?? "";
+    await post({ type: "unlock", entity: "company", id: ALONE, field: "identity" });
     let opened = 0;
-    for (const c of v.companies) if (c.hidden && opened < 8 && (await fetch(`${BASE}/api/table`, { method: "POST", headers: H, body: JSON.stringify({ action: { type: "unlock", entity: "company", id: c.id, field: "identity" } }) })).ok) opened++;
+    for (const c of v.companies) if (c.hidden && c.id !== ALONE && opened < 8 && (await post({ type: "unlock", entity: "company", id: c.id, field: "identity" }))) opened++;
+    // Targets in the pipeline: that one's page shows its next step, and Evidence Bank has companies to match a case study to.
+    check("a company nobody decides at on file is one of the member's targets", await post({ type: "pipeline.add", companyIds: [ALONE] }));
+    await post({ type: "pipeline.add", companyIds: v.companies.slice(0, 8).map((c) => c.id) });
     const coId = v.companies[0]?.id;
 
     const PAGES: [string, string][] = [["today", "/"], ["radar", "/?p=radar"], ["find", "/?p=find"], ["network", "/?p=network"], ["companies", "/?p=table"], ["warm", "/?p=warm"], ["people", "/?t=people"], ["engagements", "/?t=seats"], ["hiring", "/?v=hiring&t=seats"], ["rates", "/?p=rates"], ["pipeline", "/?p=pipeline"], ["yourseats", "/?p=seats"], ["alerts", "/?p=workflows"], ["proposals", "/?p=proposals"], ["contracts", "/?p=contracts"], ["evidence", "/?p=evidence"], ["fractionals", "/?p=peers"], ["messages", "/?p=messages"], ["settings", "/?p=settings"], ["credits", "/?p=credits"], ...(coId ? ([["company", `/?c=${coId}`]] as [string, string][]) : [])];
@@ -305,6 +318,18 @@ if (pw && BUILT) {
           tpl: document.querySelector<HTMLElement>("main[data-template]")?.dataset.template ?? null,
         }));
         check(`${w}: the company page is one record page with no second People list`, !co.switch && co.record && !co.peopleTab && co.tpl === "record", co);
+        // A target nobody decides at on file: its next step has three buttons (Find who decides, Not now, Add who you find), each at least as wide as its words.
+        await pg.goto(`${BASE}/?c=${ALONE}`, { waitUntil: "networkidle" });
+        await pg.locator(".cop-top .cop-acts button", { hasText: "Add who you find" }).waitFor({ timeout: 15_000 }).catch(() => {});
+        const acts = await pg.evaluate(() =>
+          [...document.querySelectorAll<HTMLElement>(".cop-top .cop-acts .m-btn")].map((b) => {
+            const r = document.createRange();
+            r.selectNodeContents(b);
+            const [t, x] = [r.getBoundingClientRect(), b.getBoundingClientRect()];
+            return { t: b.innerText.trim(), fits: t.left >= x.left && t.right <= x.right && t.top >= x.top && t.bottom <= x.bottom };
+          }),
+        );
+        check(`${w}: the company's next step with three buttons, every word inside its button`, acts.length === 3 && acts.every((x) => x.fits), acts);
       }
       await ctx.close();
     }

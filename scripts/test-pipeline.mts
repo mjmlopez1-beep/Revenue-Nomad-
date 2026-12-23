@@ -654,6 +654,22 @@ async function main() {
   const cyv = await view(CY);
   const ofCy = cyv.intros.find((i) => i.id === ask!.id);
   check("Cy sees the ask: who asked and the company, nothing of Ana's pipeline", ofCy?.side === "of-you" && ofCy.who === "Ana M." && cyv.entries.length === 0 && !JSON.stringify(cyv).includes("7731"), ofCy);
+  {
+    // Cy blocked Ana: her asks don't show for Cy, and a new one is refused in the words any closed conversation gets.
+    const kept = structuredClone((await T.loadState()).pipeline!.mem_ana);
+    await T.tableInternals.mutate((s) => void (s.blocks = { mem_cy: ["mem_ana"] }));
+    check("blocked by Cy: Ana's ask is gone from Cy's pipeline and stays in Ana's", !(await view(CY)).intros.some((i) => i.id === ask!.id) && (await view(ANA)).intros.some((i) => i.id === ask!.id));
+    const no = await PA.performPipeline(ANA, { type: "pipeline.intro", conversationId: cv.id } as never).then(() => "", (e: Error) => e.message);
+    check("  an ask in their old conversation is refused, never saying why", no === "They're not taking intros right now.", no);
+    await PA.performPipeline(ANA, { type: "pipeline.sent", companyId: pub("c_pine"), channel: "intro", intro: true, to: { name: "Cy Intro" }, from: "record" } as never).catch(() => null);
+    check("  a note logged by name stays Ana's own: nothing reaches Cy", (await view(CY)).intros.length === 0);
+    await T.tableInternals.mutate((s) => {
+      s.blocks = {};
+      s.pipeline!.mem_ana = kept;
+    });
+    const again = await PA.performPipeline(ANA, { type: "pipeline.intro", conversationId: cv.id } as never).then((x) => x.message, (e: Error) => e.message);
+    check("  lifted: Cy sees the ask again, and Ana can ask", (await view(CY)).intros.some((i) => i.id === ask!.id) && again === "That ask is logged already.", again);
+  }
   check("Bo can't mark it", !!(await refused(PA.performPipeline(BO, { type: "pipeline.introMark", id: ask!.id, status: "made" } as never))));
   r = await PA.performPipeline(CY, { type: "pipeline.introMark", id: ask!.id, status: "made" } as never);
   check("Cy marks it made", /Ana sees the intro is made/.test(r.message), r.message);
@@ -755,7 +771,7 @@ async function main() {
   dead.add("REFRESH-bo-secret");
   await G.syncMember("mem_bo", T0);
   check("Bo: kept 29 days, then deleted by the check the automatic jobs run", (await G.expireRevoked(T0 + 29 * DAY)) === 0 && !!JSON.parse(stateFile()).network?.mem_bo && (await G.expireRevoked(T0 + 30 * DAY)) === 1 && !JSON.parse(stateFile()).network?.mem_bo);
-  check("lib/jobs.ts runs that check with every due check", /expireRevoked\(nowMs\)/.test(src("lib/jobs.ts")) && /await expireGoogle\(nowMs\)/.test(src("lib/jobs.ts")));
+  check("lib/jobs.ts runs that check with every due check", /expireRevoked\(nowMs\)/.test(src("lib/jobs.ts")) && /part\("Google expiry", \(\) => expireGoogle\(nowMs\)\)/.test(src("lib/jobs.ts")));
 
   /* ================= a member without Gmail moves their own pipeline ================= */
   console.log("\nwithout Gmail: Did they reply by email?, and Move to");

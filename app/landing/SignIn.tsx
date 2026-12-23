@@ -12,6 +12,7 @@
  * Opening it adds a history entry, so the back gesture closes it instead of leaving the site.
  */
 import { useEffect, useId, useRef, useState } from "react";
+import { useKept } from "../ui/kept";
 import { IconX, post } from "../ui/shared";
 import { mailto, signInFailText } from "./contact";
 import { useLinkWait } from "./linkWait";
@@ -113,10 +114,10 @@ function LostLink({ support, emailOn }: { support: string | null; emailOn: boole
 }
 
 export default function SignIn({ open, onClose, emailOn, starter, note, noteTone = "info", support, onSignedIn, onJoin }: SignInProps) {
-  const [code, setCode] = useState("");
+  const code = useKept();
   const [codeErr, setCodeErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [mail, setMail] = useState("");
+  const mail = useKept();
   /** "sent": the code step is on screen (just sent, or the member already had a code: `justSent` false). */
   const [mailState, setMailState] = useState<"idle" | "busy" | "sent">("idle");
   const [justSent, setJustSent] = useState(false);
@@ -124,12 +125,15 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
   const [entering, setEntering] = useState(false);
   const [mailErr, setMailErr] = useState<string | null>(null);
   /** The 6-digit code from the sign-in email, for opening Merlin on another device. */
-  const [digits, setDigits] = useState("");
+  const digits = useKept();
   const [digitsErr, setDigitsErr] = useState<string | null>(null);
   const [digitsBusy, setDigitsBusy] = useState(false);
-  const digitsRef = useRef<HTMLInputElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const codeRef = useRef<HTMLInputElement>(null);
+  const digitsRef = digits.el;
+  const codeRef = code.el;
+  /** The panel's first box: the email, or with email off the link or code. */
+  const inputRef = emailOn ? mail.el : code.el;
+  const firstBox = useRef(inputRef);
+  firstBox.current = inputRef;
   /** With email on, pasting the emailed link is folded under PASTE_LABEL. */
   const [pasteOpen, setPasteOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -146,7 +150,7 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
-    const t = setTimeout(() => inputRef.current?.focus(), 30);
+    const t = setTimeout(() => firstBox.current.current?.focus(), 30);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
       if (e.key === "Tab" && panelRef.current) {
@@ -179,14 +183,14 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
   const signIn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    const v = code.trim();
+    const v = code.read().trim();
     if (!v) {
       setCodeErr(emailOn ? "Paste the link from your email first." : "Paste your link first, or the code at the end of it.");
       return;
     }
     // The 6-digit code is not a link: it signs in only with the email it was sent to.
     const six = v.replace(/\s/g, "");
-    const known = mail.trim();
+    const known = mail.read().trim();
     if (emailOn && SIX.test(six) && !EMAIL_RE.test(known)) {
       setCodeErr(CODE_NEEDS_EMAIL);
       return;
@@ -209,12 +213,13 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
   const emailLink = async (e: React.FormEvent) => {
     e.preventDefault();
     if (mailState === "busy") return;
-    const v = mail.trim();
+    const v = mail.read().trim();
     if (!EMAIL_RE.test(v)) {
       setMailErr(v ? "That doesn't look like an email address. Check it for a typo." : "Type the email you joined with.");
       return;
     }
     setMailErr(null);
+    mail.set(v);
     setMailState("busy");
     // The link comes back to the page they asked from (a radar email's day of companies, say): the server keeps only a path in the app.
     const r = await post({ emailLink: v, to: window.location.search ? window.location.pathname + window.location.search : undefined });
@@ -230,13 +235,14 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
 
   /** "Already have a code?": the code step for the email typed, with nothing sent. */
   const haveCode = () => {
-    const v = mail.trim();
+    const v = mail.read().trim();
     if (!EMAIL_RE.test(v)) {
       setMailErr(v ? "That doesn't look like an email address. Check it for a typo." : "Type the email the code went to first.");
       setTimeout(() => inputRef.current?.focus(), 30);
       return;
     }
     setMailErr(null);
+    mail.set(v);
     setMailState("sent");
     setJustSent(false);
     setTimeout(() => digitsRef.current?.focus(), 30);
@@ -245,18 +251,18 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
   const signInWithCode = async (e: React.FormEvent) => {
     e.preventDefault();
     if (digitsBusy) return;
-    const v = digits.replace(/\D/g, "");
+    const v = digits.read().replace(/\D/g, "");
     if (v.length !== 6) {
       setDigitsErr("Type the 6 digits from the email.");
       return;
     }
-    if (!mail.trim()) {
+    if (!mail.read().trim()) {
       setDigitsErr("Type your email first. The code works with the email it went to.");
       return;
     }
     setDigitsBusy(true);
     setDigitsErr(null);
-    const r = await post({ signInCode: { email: mail.trim(), code: v } });
+    const r = await post({ signInCode: { email: mail.read().trim(), code: v } });
     if (r.error) {
       setDigitsBusy(false);
       setDigitsErr(r.error);
@@ -277,7 +283,8 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
               </label>
               <div className="lp-dialog-row">
                 <input
-                  ref={digitsRef}
+                  key="digits"
+                  {...digits.box}
                   id={`${id}-digits`}
                   className="input lp-dialog-input lp-code-input num"
                   inputMode="numeric"
@@ -285,9 +292,7 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
                   pattern="[0-9]*"
                   maxLength={7}
                   placeholder="123456"
-                  value={digits}
-                  onChange={(e) => {
-                    setDigits(e.target.value);
+                  onChange={() => {
                     if (digitsErr) setDigitsErr(null);
                   }}
                   aria-invalid={!!digitsErr}
@@ -344,7 +349,7 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
                   {CODE_SENT}
                 </p>
               ) : null}
-              {codeField(justSent ? "Type the 6-digit code from the email" : `The 6-digit code Merlin sent to ${mail.trim()}`)}
+              {codeField(justSent ? "Type the 6-digit code from the email" : `The 6-digit code Merlin sent to ${mail.value.trim()}`)}
               <button
                 type="button"
                 className="lp-linkbtn"
@@ -352,7 +357,7 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
                 onClick={() => {
                   setMailState("idle");
                   setJustSent(false);
-                  setDigits("");
+                  digits.set("");
                   setDigitsErr(null);
                   setTimeout(() => inputRef.current?.focus(), 30);
                 }}
@@ -367,16 +372,15 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
               </label>
               <div className="lp-dialog-row">
                 <input
-                  ref={inputRef}
+                  key="mail"
+                  {...mail.box}
                   id={`${id}-mail`}
                   className="input lp-dialog-input"
                   type="email"
                   inputMode="email"
                   autoComplete="email"
                   placeholder="you@yourfirm.com"
-                  value={mail}
-                  onChange={(e) => {
-                    setMail(e.target.value);
+                  onChange={() => {
                     if (mailErr) setMailErr(null);
                   }}
                   aria-invalid={!!mailErr}
@@ -421,16 +425,15 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
               </label>
               <div className="lp-dialog-row">
                 <input
-                  ref={emailOn ? codeRef : inputRef}
+                  key="code"
+                  {...code.box}
                   id={`${id}-code`}
                   className="input lp-dialog-input"
                   autoComplete="off"
                   autoCapitalize="off"
                   spellCheck={false}
                   placeholder="Paste it here"
-                  value={code}
-                  onChange={(e) => {
-                    setCode(e.target.value);
+                  onChange={() => {
                     if (codeErr) setCodeErr(null);
                   }}
                   aria-invalid={!!codeErr}

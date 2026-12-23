@@ -329,7 +329,8 @@ function Bank() {
           <WIc n="spark" /> Build this for me
         </button>
         {!wiz && (
-          <button type="button" className="m-btn m-btn-sm m-btn-primary" onClick={() => openWiz()}>
+          // One main button a page: once there is a case study, the closest match's "Use in proposal" is it.
+          <button type="button" className={`m-btn m-btn-sm ${cases.length ? "m-btn-secondary" : "m-btn-primary"}`} onClick={() => openWiz()}>
             <WIc n="plus" /> Add a case study
           </button>
         )}

@@ -30,6 +30,8 @@
 .u3p .cop-all svg { width: 16px; height: 16px; }
 .u3p .cop-all[aria-expanded="true"] svg { transform: rotate(180deg); }
 .u3p .cop-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+/* What is left of today's opens, on its own line under the button. */
+.u3p .cop-acts .cop-left { flex: 0 0 100%; color: var(--m-muted); font-size: var(--m-fs-14); }
 .u3p .cop-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-top: 4px; }
 .u3p .cop-foot-l { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 16px; font-size: var(--m-fs-14); color: var(--m-muted); }
 .u3p .cop-foot-l b { color: var(--m-ink); font-weight: 600; }
@@ -128,8 +130,13 @@
   .u3p .cop-stages li.on { flex: 0 0 auto; padding: 0 22px; }
   .u3p .cop-stages li:not(.on) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .u3p .cop-top-t, .u3p .cop-top .cop-acts { width: 100%; }
-  .u3p .cop-top .cop-acts { flex-wrap: nowrap; }
+  .u3p .cop-top .cop-acts:not(:has(.cop-left)) { flex-wrap: nowrap; }
+  .u3p .cop-acts .cop-left { text-align: center; }
   .u3p .cop-top .cop-acts .m-btn-primary { flex: 1 1 auto; }
+  /* Three buttons: the main one has its own line and the other two share the next, so no button is narrower than its words. */
+  .u3p .cop-top .cop-acts:not(:has(.cop-left)):has(> :nth-child(3)) { flex-wrap: wrap; }
+  .u3p .cop-top .cop-acts:has(> :nth-child(3)) > .m-btn-primary { flex: 1 0 100%; }
+  .u3p .cop-top .cop-acts:has(> :nth-child(3)) > .m-btn-secondary { flex: 1 1 auto; }
   .u3p .cop-way { padding: 14px 8px; }
   .u3p .cop-people .cop-row { column-gap: 10px; padding-left: 50px; }
   .u3p .cop-row .cop-act :is(.m-btn, .btn) { padding: 0 12px; font-size: var(--m-fs-14); }

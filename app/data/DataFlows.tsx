@@ -413,7 +413,7 @@ export function DataFlows({ send = false, pods = null }: { /** Approve and send 
               <li>Your Evidence Bank: remove any case, hide its client, or take it off your card, on the Evidence Bank page.</li>
               <li>Crystal Ball: Reset in Tune puts every weight back, and Bring it back in Not in your ball returns a company you took out.</li>
               <li>Email: the weekly email and message emails each have a switch in Your credits. Crystal Ball emails have an unsubscribe link. Peers emails have a switch in Notifications.</li>
-              <li>Peers: mute a member, or leave a circle.</li>
+              <li>Peers: leave a circle, or block a member in Messages.</li>
               <li>Slack and webhooks: remove them in Integrations.</li>
               <li>Proposal alerts: each one on or off for Slack, email and Merlin in Notifications. Reminders to the person who signs: off for each proposal on its activity page.</li>
               <li>Your name on a seat, and an email read from your own website: take them off at Remove my name, no account needed.</li>

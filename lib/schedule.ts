@@ -216,6 +216,8 @@ export interface JobsRuntime {
   /** Proves a tick request came from this process's own timer. */
   key: string | null;
   checkedAt: number | null;
+  /** The look at what is due that is under way (lib/jobs.ts runDueJobs), and what it is on ("start": waiting for what the first pages need). */
+  look?: { run: Promise<Record<JobId, boolean>>; since: number; on: string } | null;
 }
 export const jobsRuntime: JobsRuntime = ((globalThis as { __merlinJobs?: JobsRuntime }).__merlinJobs ??= { started: false, key: null, checkedAt: null });
 
