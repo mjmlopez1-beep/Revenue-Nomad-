@@ -919,7 +919,7 @@ export interface State extends MessagingState {
   /** Department headcount estimates for shortlisted companies (lib/enrich/deptHeadcount.ts, RN_HEADCOUNT=1). */
   deptHeadcount?: Record<string, import("./enrich/sellers").DeptHeadcount>;
   /** Lookups made today, against RN_HEADCOUNT_DAILY. */
-  deptHeadcountRun?: { day: string; n: number };
+  deptHeadcountRun?: import("./enrich/deptHeadcount").DeptRun;
   /** Each company's employee band as it changed (oldest first), so a crossing of 25 or 50 can be read later. */
   headcount?: Record<string, { band: string; at: string }[]>;
   /** Funding events from SEC Form D filings, matched to companies on file, and each run's counts (lib/funding). No person's name. */

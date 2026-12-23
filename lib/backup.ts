@@ -174,6 +174,16 @@ export const s3Configured = () =>
 const sha256 = (s: string | Buffer) => createHash("sha256").update(s).digest("hex");
 const hmac = (k: Buffer | string, s: string) => createHmac("sha256", k).update(s).digest();
 
+/**
+ * How long one request may take, its answer read: 2 minutes, and for a file going up the time it needs at a slow 200 KB a
+ * second. A copy coming down (a restore) can be any size: 30 minutes. RN_BACKUP_TIMEOUT_MS: tests only.
+ */
+const S3_BASE_MS = 2 * 60_000;
+const S3_BYTES_PER_MS = 200;
+const S3_DOWN_MS = 30 * 60_000;
+export const s3LimitMs = (method: "PUT" | "GET" | "DELETE", bytes: number, object: boolean): number =>
+  Number(process.env.RN_BACKUP_TIMEOUT_MS) || (method === "GET" && object ? S3_DOWN_MS : S3_BASE_MS + Math.ceil(bytes / S3_BYTES_PER_MS));
+
 /** One signed request to the bucket (AWS Signature V4, virtual-hosted or path style). `query`: a listing's parameters (key "" is the bucket itself). */
 async function s3(method: "PUT" | "GET" | "DELETE", key: string, body?: Buffer | string, contentType = "application/json", query: Record<string, string> = {}): Promise<Response> {
   const endpoint = new URL(process.env.RN_BACKUP_S3_ENDPOINT!);
@@ -202,6 +212,7 @@ async function s3(method: "PUT" | "GET" | "DELETE", key: string, body?: Buffer |
   const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256(canonicalRequest)].join("\n");
   const kSigning = hmac(hmac(hmac(hmac(`AWS4${secret}`, date), region), "s3"), "aws4_request");
   const signature = createHmac("sha256", kSigning).update(stringToSign).digest("hex");
+  const limit = s3LimitMs(method, typeof body === "string" ? Buffer.byteLength(body) : (body?.length ?? 0), !!key);
   return fetch(`${endpoint.protocol}//${host}${canonicalUri}${canonicalQuery ? `?${canonicalQuery}` : ""}`, {
     method,
     headers: {
@@ -211,6 +222,9 @@ async function s3(method: "PUT" | "GET" | "DELETE", key: string, body?: Buffer |
       Authorization: `AWS4-HMAC-SHA256 Credential=${keyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
     },
     ...(put ? { body: typeof body === "string" ? body : new Uint8Array(body ?? Buffer.alloc(0)) } : {}),
+    signal: AbortSignal.timeout(limit),
+  }).catch((e) => {
+    throw e instanceof Error && e.name === "TimeoutError" ? new Error(`S3 ${method} gave up after ${Math.round(limit / 1000)} s`) : e;
   });
 }
 
@@ -370,6 +384,8 @@ export function forgetFiles(dataDir: string, prefixes: string[]): Promise<{ dele
     return out;
   });
 }
+/** Files are going up now (the checks wait on it). */
+export const filesUnderWay = () => filesRunning;
 /**
  * Upload each file under proposals/, documents/ and members/ that is new or changed since it
  * last went up (size and time first, then its SHA-256), once, as files/<path>. Nothing while

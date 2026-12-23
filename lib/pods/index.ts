@@ -34,6 +34,7 @@ import { hostOf } from "../companyDirectory";
 import { picFor, photoShows } from "../pictureCore";
 import type { Pic } from "../avatar";
 import type { ConversationRec, Icp } from "../tableTypes";
+import { NOT_TAKING } from "../messages";
 import { STAGE_WORDS, entryAt } from "../pipeline";
 import type { StoredConversation } from "../messageState";
 import {
@@ -121,6 +122,14 @@ function memberShows(s: State, idx: ReturnType<typeof T.memberIndex>, id: string
   const p = s.profiles[id];
   if (p && (p.fractionals === false || p.partnersOff)) return false;
   return !(s.namesHidden ?? []).includes(id);
+}
+
+/** A member someone blocked (in Messages) can't invite them to a pod, and what they write in Talk doesn't show to that someone. */
+const blockedBy = (s: State, owner: string, other: string): boolean => (s.blocks?.[owner] ?? []).includes(other);
+/** A pod's Talk as `viewer` reads it. A pitch notice stays: Merlin words it, and it carries the viewer's own part in the pitch. */
+function talkFor(s: State, p: StoredPod, viewer: string): PodTalkMessage[] {
+  if (!s.blocks?.[viewer]?.length) return p.talk.messages;
+  return p.talk.messages.filter((m) => !!m.pitch || !blockedBy(s, viewer, m.by));
 }
 
 async function knownFrom(s: State, g: Graph, idx: ReturnType<typeof T.memberIndex>, m: Member, nowMs: number, read: () => Promise<ReturnType<typeof contactsOf>["contacts"]>): Promise<Known> {
@@ -540,7 +549,7 @@ export async function podsList(token: string | null) {
   const st = x.s.pods;
   const mine = podsOf(st, x.me.id);
   const icp = T.idealFor(x.seed, x.s, x.me.id).icp;
-  const invites = (st?.list ?? []).filter((p) => invitedNow(p, x.me.id) && !isMember(p, x.me.id));
+  const invites = (st?.list ?? []).filter((p) => invitedNow(p, x.me.id) && !isMember(p, x.me.id) && !blockedBy(x.s, x.me.id, p.invites.find((i) => i.to === x.me.id)!.by));
   return {
     max: POD_MAX,
     perMember: PODS_PER_MEMBER,
@@ -558,8 +567,8 @@ export async function podsList(token: string | null) {
         members: mates.map((m) => ({ id: m.id, name: m.name, pic: m.pic })),
         myShare: p.members.find((m) => m.id === x.me.id)?.share ?? null,
         // Unread Talk, for the switcher's dot, and the pod's last activity, for which pod opens first.
-        talkNew: p.talk.messages.filter((m) => m.by !== x.me.id && m.at > readAt).length,
-        lastAt: lastActivity(p),
+        talkNew: talkFor(x.s, p, x.me.id).filter((m) => m.by !== x.me.id && m.at > readAt).length,
+        lastAt: lastActivity(p, talkFor(x.s, p, x.me.id)),
       };
     }),
     invites: invites.map((p) => ({ id: p.id, name: p.name, from: firstOf(x, p.invites.find((i) => i.to === x.me.id)!.by), fromName: T.memberNameById(x.seed, x.s, p.invites.find((i) => i.to === x.me.id)!.by, x.me.id), size: p.members.length })),
@@ -567,10 +576,10 @@ export async function podsList(token: string | null) {
 }
 
 /** When anything last happened in a pod: a message, a card added or moved, a join, a plan, a pitch, or its start. */
-function lastActivity(p: StoredPod): string {
+function lastActivity(p: StoredPod, talk: PodTalkMessage[]): string {
   let at = p.createdAt;
   const see = (t: string | undefined) => void (t && t > at && (at = t));
-  for (const m of p.talk.messages) see(m.at);
+  for (const m of talk) see(m.at);
   for (const c of p.board.cards) (see(c.at), see(c.moved?.at), see(c.archived?.at));
   for (const e of p.events) see(e.at);
   for (const pl of Object.values(p.plans)) see(pl.at);
@@ -761,7 +770,7 @@ export async function podView(token: string | null, id: unknown, opts: PodViewOp
     // Newest archived first.
     archived: archivedCards(p).sort((a, b) => b.archived!.at.localeCompare(a.archived!.at)).slice(0, 100).map((c) => cardView(x, p, c)),
   };
-  const talk = p.talk.messages.slice(-200).map((m) => ({ id: m.id, who: firstOf(x, m.by), mate: T.pubId(m.by), mine: m.by === x.me.id, at: m.at, text: talkText(x, p, m), pitch: myPitch(x, pitchOf(p, m)) }));
+  const talk = talkFor(x.s, p, x.me.id).slice(-200).map((m) => ({ id: m.id, who: firstOf(x, m.by), mate: T.pubId(m.by), mine: m.by === x.me.id, at: m.at, text: talkText(x, p, m), pitch: myPitch(x, pitchOf(p, m)) }));
   const pitches = p.pitches.map((pt) => ({ id: pt.id, company: coWord(companyRef(x, pt.companyId)), team: pt.team.filter((t) => isMember(p, t.id)).map((t) => ({ name: firstOf(x, t.id), seat: t.seat, hours: t.hours })), at: pt.at, proposal: !!pt.proposalId }));
   // Opened for the viewer: companies a pod-mate reaches and the viewer doesn't, at any step. Never one of the viewer's own.
   const openedAll = reached.filter((t) => t.together > 0 && !t.ties.some((y) => y.mate === meId));
@@ -804,7 +813,7 @@ export async function podView(token: string | null, id: unknown, opts: PodViewOp
     talk,
     pitches,
     needFns,
-    talkNew: p.talk.messages.filter((m) => m.by !== x.me.id && m.at > readAt).length,
+    talkNew: talkFor(x.s, p, x.me.id).filter((m) => m.by !== x.me.id && m.at > readAt).length,
     opened: openedAll.slice(0, 6),
     companiesNew: openedAll.filter((t) => !seenSet.has(t.id)).length,
     changed: changedOf(x, p),
@@ -824,7 +833,7 @@ function changedOf(x: Ctx, p: StoredPod): PodPageView["changed"] {
   for (const pt of p.pitches) out.push({ at: pt.at, mate: by(pt.by), kind: "pitch", text: `${firstOf(x, pt.by)} started a pod proposal for ${coWord(companyRef(x, pt.companyId))}` });
   // Talk: the newest message of each pod-mate, never its words (they are in Talk).
   const lastBy = new Map<string, PodTalkMessage>();
-  for (const m of p.talk.messages) if (m.by !== x.me.id && !m.pitch) lastBy.set(m.by, m);
+  for (const m of talkFor(x.s, p, x.me.id)) if (m.by !== x.me.id && !m.pitch) lastBy.set(m.by, m);
   for (const m of lastBy.values()) out.push({ at: m.at, mate: by(m.by), kind: "talk", text: `${firstOf(x, m.by)} wrote in Talk` });
   return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 8);
 }
@@ -1109,7 +1118,7 @@ export async function memberSearch(token: string | null, id: unknown, q: unknown
   const out: { id: string; name: string; title: string; fn: string | null; pic: Pic; state: "in" | "invited" | "free" }[] = [];
   for (const m of x.idx.all) {
     if (out.length >= 8) break;
-    if (m.id === x.me.id || !memberShows(x.s, x.idx, m.id)) continue;
+    if (m.id === x.me.id || !memberShows(x.s, x.idx, m.id) || blockedBy(x.s, m.id, x.me.id)) continue;
     const name = T.memberNameFor(x.s, m, x.me.id);
     if (!norm(name).includes(t)) continue;
     out.push({ id: T.pubId(m.id), name, title: ownTitle(x.s.profiles[m.id]), fn: fnOfMember(x.s, m), pic: picFor(x.s.profiles[m.id]?.picture, m.id, photoShows(x.s, m.id, x.me.id), T.pubId), state: isMember(p, m.id) ? "in" : p.invites.some((i) => i.to === m.id) ? "invited" : "free" });
@@ -1237,6 +1246,8 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         if (!m || !memberShows(s, idx, m.id)) throw new ActionError("That member isn't on Merlin.");
         if (isMember(p, m.id)) return { message: `${first(m.id)} is in the pod already.`, pod: p.id };
         if (p.invites.some((i) => i.to === m.id)) return { message: `${first(m.id)} is invited already.`, pod: p.id };
+        // They blocked this leader: refused in the words of any member who can't be invited, so the block isn't told.
+        if (blockedBy(s, m.id, me.id)) throw new ActionError("That member isn't on Merlin.");
         if (roomLeft(p) <= 0) throw new ActionError(POD_FULL);
         p.invites.push({ to: m.id, by: me.id, at: now });
         logPush(p, { kind: "invited", who: m.id, by: me.id, at: now });
@@ -1370,6 +1381,8 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         const to = memberOfPub(p, a.mate);
         if (!to || to === me.id) throw new ActionError("That pod-mate isn't in this pod.");
         if (!contactsFlow(p, me.id, to)) throw new ActionError(`${first(to)} isn't sharing who they know with you.`);
+        // Someone the pod-mate blocked opens no conversation with them: the words of any conversation that isn't taken.
+        if (blockedBy(s, to, me.id)) throw new ActionError(NOT_TAKING);
         const co = companyOf(g, a.company);
         const key = String(a.key ?? "").slice(0, 200);
         // What the route warmed; the state may have moved since (another pod-mate picked): the member's last read, never a pass
@@ -1661,7 +1674,8 @@ export function podThreads(seed: Seed, s: State, me: Member): ConversationRec[] 
   for (const p of podsOf(s.pods, me.id)) {
     const read = p.talk.readAt[me.id] ?? "";
     const names = p.members.filter((m) => m.id !== me.id).map((m) => T.firstName(T.memberNameById(seed, s, m.id, me.id)));
-    const last = p.talk.messages[p.talk.messages.length - 1];
+    const talk = talkFor(s, p, me.id);
+    const last = talk[talk.length - 1];
     out.push({
       id: `pod_${p.id}`,
       started: p.leader === me.id,
@@ -1669,8 +1683,8 @@ export function podThreads(seed: Seed, s: State, me: Member): ConversationRec[] 
       pod: { id: p.id, members: names },
       with: { name: p.name, first: p.name, title: `${p.members.length} in this pod` },
       about: { companyId: "", engagementId: "", company: "", seat: null, years: null },
-      messages: p.talk.messages.map((m) => ({ id: m.id, mine: m.by === me.id, at: m.at, text: m.pitch || /^I started a pod proposal for /.test(m.text) ? talkText(ctx(), p, m) : m.text, who: m.by === me.id ? "You" : T.firstName(T.memberNameById(seed, s, m.by, me.id)), pic: picFor(s.profiles[m.by]?.picture, m.by, true, T.pubId) })),
-      unread: p.talk.messages.filter((m) => m.by !== me.id && m.at > read).length,
+      messages: talk.map((m) => ({ id: m.id, mine: m.by === me.id, at: m.at, text: m.pitch || /^I started a pod proposal for /.test(m.text) ? talkText(ctx(), p, m) : m.text, who: m.by === me.id ? "You" : T.firstName(T.memberNameById(seed, s, m.by, me.id)), pic: picFor(s.profiles[m.by]?.picture, m.by, true, T.pubId) })),
+      unread: talk.filter((m) => m.by !== me.id && m.at > read).length,
       status: "open",
       canSend: true,
       updatedAt: last?.at ?? p.createdAt,

@@ -514,7 +514,7 @@ function viewOf(seed: Seed, s: State, me: Member, nowMs: number): PeersView {
   const inbox = x.p.passes.filter((q) => q.to === me.id && !x.blocked(me.id, q.by)).map((q) => leadRec(x, q)).sort((a, b) => b.at.localeCompare(a.at));
   const sent = x.p.passes.filter((q) => q.by === me.id).map((q) => leadRec(x, q)).sort((a, b) => b.at.localeCompare(a.at));
   const teams = x.p.teams
-    .filter((t) => (t.by === me.id || t.with === me.id) && t.status !== "declined" && !(t.status === "ended" && nowMs - Date.parse(t.left?.at ?? t.at) > 30 * DAY))
+    .filter((t) => (t.by === me.id || t.with === me.id) && t.status !== "declined" && !(t.status === "invited" && t.with === me.id && x.blocked(me.id, t.by)) && !(t.status === "ended" && nowMs - Date.parse(t.left?.at ?? t.at) > 30 * DAY))
     .map((t) => teamRec(x, t))
     .sort((a, b) => (a.status === "active" ? 0 : 1) - (b.status === "active" ? 0 : 1) || b.at.localeCompare(a.at));
   const circle = circleOfMember(x.p, me.id);
@@ -566,14 +566,14 @@ function homeOf(seed: Seed, s: State, me: Member, nowMs: number): PeersHome {
     .map((q) => leadRec(x, q))
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, 5);
-  const teams = x.p.teams.filter((t) => t.with === me.id && t.status === "invited").map((t) => teamRec(x, t)).slice(0, 3);
+  const teams = x.p.teams.filter((t) => t.with === me.id && t.status === "invited" && !x.blocked(me.id, t.by)).map((t) => teamRec(x, t)).slice(0, 3);
   const joins = joinsOf(x);
   const c = circleOfMember(x.p, me.id);
   let circle: PeersHome["circle"] = null;
   if (c) {
     const muted = new Set(x.p.mutes[me.id] ?? []);
     const read = c.readAt[me.id] ?? "";
-    const fresh = c.posts.filter((p) => p.by !== me.id && p.at > read && !p.removed && !muted.has(p.by));
+    const fresh = c.posts.filter((p) => p.by !== me.id && p.at > read && !p.removed && !muted.has(p.by) && !x.blocked(me.id, p.by) && !x.blocked(p.by, me.id));
     const last = fresh[fresh.length - 1];
     if (fresh.length) circle = { id: c.id, name: c.name, unread: fresh.length, latest: last ? { first: firstOf(x.idx.byId.get(last.by)?.name ?? ""), text: oneLine(last.text).slice(0, 160) } : null, prompt: promptFor(monthOf(nowMs)) };
   }
@@ -1746,6 +1746,8 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         const t = p.teams.find((y) => y.id === String(a.id ?? "") && y.with === me.id);
         if (!t) throw new ActionError("That team-up isn't there anymore.");
         if (t.status !== "invited") return { message: t.status === "active" ? "You're on this team already." : "That team-up is closed.", me: me.id };
+        // Who asked blocked them since: the ask no longer stands.
+        if (a.join && x.blocked(t.by, me.id)) throw new ActionError("That team-up is closed.");
         const by = x.idx.byId.get(t.by);
         const first = firstOf(by?.name ?? "They");
         t.answeredAt = now;
@@ -1780,7 +1782,8 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
       }
       case "peer.teamDraft": {
         const t = p.teams.find((y) => y.id === String(a.id ?? "") && (y.by === me.id || y.with === me.id));
-        if (!t || t.status !== "active") throw new ActionError("That team isn't active anymore.");
+        // The shared draft is read by both: someone the teammate blocked writes nothing more in it.
+        if (!t || t.status !== "active" || x.blocked(t.by === me.id ? t.with : t.by, me.id)) throw new ActionError("That team isn't active anymore.");
         const text = cleanText(a.text, DRAFT_MAX);
         if (!text) throw new ActionError("Write the note first.");
         t.draft = { text, by: me.id, at: now };

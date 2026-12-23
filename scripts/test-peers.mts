@@ -463,6 +463,77 @@ async function main() {
     check("leaving makes room", (await view("mem_ana")).circle!.size === 7);
   }
 
+  /* ---------- someone a member blocked: no route opens a conversation ---------- */
+  console.log("\nBlocked: Cara blocked Finn, route by route");
+  {
+    const S = () => t.loadState();
+    const blocks = (b: Record<string, string[]>) => t.tableInternals.mutate((d) => void (d.blocks = b));
+    const threads = async () => (await S()).conversations!.filter((c) => [c.a, c.b].includes("mem_finn") && [c.a, c.b].includes("mem_cara"));
+    const told = async () => {
+      const [v, h] = [await view("mem_cara"), (await peers.peersHome(tok("mem_cara")))!];
+      return { leads: v.inbox.filter((l) => l.who.first === "Finn").length + h.leads.filter((l) => l.who.first === "Finn").length, teams: v.teams.filter((x) => x.with.first === "Finn" && x.status === "invited").length + h.teams.filter((x) => x.with.first === "Finn").length, posts: v.circle!.posts.filter((x) => x.who.first === "Finn").length, home: h.circle?.latest?.first === "Finn" };
+    };
+    const quiet = async () => { const x = await told(); return !x.leads && !x.teams && !x.posts && !x.home; };
+    const said = (m: string | null) => !!m && !/block/i.test(m);
+    // Before the block: a team ask from each side, and a post.
+    await act("mem_finn", { type: "unlock", entity: "company", id: ACME, field: "identity" }).catch(() => null);
+    const ask = await act("mem_finn", { type: "peer.team", companyId: pub("c_cedar"), memberId: pub("mem_cara") }).catch((e: Error) => ({ message: e.message }));
+    check("before: Finn asks Cara to team up, and she sees it", /^Asked Cara/.test(ask.message) && (await told()).teams === 2, [ask.message, await told()]);
+    await act("mem_cara", { type: "peer.circleRead" });
+    await settle();
+    await act("mem_finn", { type: "peer.circlePost", text: "Words from Finn" });
+    check("before: his circle post reaches her page and her Home", (await told()).posts === 1 && (await told()).home, await told());
+    const n0 = (await threads()).length;
+    await blocks({ mem_cara: ["mem_finn"] });
+    mails.length = 0;
+    check("blocked: his waiting team ask and his post are gone for her, on her page and her Home", await quiet(), await told());
+    check("  the rest of the circle still reads him", (await view("mem_ana")).circle!.posts.some((x) => x.who.first === "Finn"));
+    const pass = await refused("mem_finn", { type: "peer.pass", companyId: pub("c_cedar"), memberId: pub("mem_cara") });
+    check("a referred lead is refused, in the words for anyone who isn't in Peers", pass === "Cara isn't in Peers right now." && said(pass), pass);
+    const team = await refused("mem_finn", { type: "peer.team", companyId: pub("c_birch"), memberId: pub("mem_cara") });
+    check("a team-up is refused", !!team && said(team), team);
+    const byMail = await refused("mem_finn", { type: "peer.refer", companyId: pub("c_cedar"), name: "Cara Diaz", email: "mem_cara@example.com" });
+    check("a lead by email to her address is refused", !!byMail && said(byMail), byMail);
+    const hello = await refused("mem_finn", { type: "message.connect", memberId: pub("mem_cara"), text: "Hi Cara" });
+    check("a connect request is refused", hello === "They're not taking intros right now.", hello);
+    const mcpPick = await mcp.passLead({ member: (await t.memberForToken(tok("mem_finn")))!, origin: "https://post.example.com" } as never, { company_id: pub("c_cedar"), peer_id: pub("mem_cara"), confirm: true } as never).then(() => null, (e: Error) => e.message);
+    check("the connector's pass_lead is refused", !!mcpPick && said(mcpPick), mcpPick);
+    const circle = (await view("mem_cara")).circle!.id;
+    await act("mem_finn", { type: "peer.circleLeave" });
+    const rejoin = await refused("mem_finn", { type: "peer.circleJoin", circleId: circle });
+    check("her circle isn't offered to him, and joining it is refused", (await view("mem_finn")).offer?.id !== circle && !!rejoin && said(rejoin), rejoin);
+    await settle();
+    check("nothing reached her: no conversation, no email, nothing on her page", (await threads()).length === n0 && !mails.some((m) => m.to === "mem_cara@example.com") && (await quiet()), [n0, (await threads()).length, mails.map((m) => m.to)]);
+
+    // A team they were on when she blocked him: the shared draft is no way to write to her.
+    await blocks({});
+    const tid = (await S()).peers!.teams.find((x) => x.by === "mem_finn" && x.with === "mem_cara" && x.status === "invited")!.id;
+    await act("mem_cara", { type: "peer.teamAnswer", id: tid, join: true });
+    await blocks({ mem_cara: ["mem_finn"] });
+    const draft = await refused("mem_finn", { type: "peer.teamDraft", id: tid, text: "Words from Finn" });
+    check("the team's shared draft takes nothing more from him, and she can still write or leave", !!draft && said(draft) && !(await view("mem_cara")).teams.find((x) => x.id === tid)!.draft!.text.includes("Words from Finn") && !(await refused("mem_cara", { type: "peer.teamDraft", id: tid, text: "Mine" })) && !(await refused("mem_cara", { type: "peer.teamLeave", id: tid })), draft);
+    // Her own ask from before the block: he can't join it now.
+    await t.tableInternals.mutate((d) => void d.peers!.teams.push({ id: "tm_blocked", companyId: "c_birch", by: "mem_cara", with: "mem_finn", status: "invited", at: new Date().toISOString(), conversationId: "none", draft: null }));
+    const late = await refused("mem_finn", { type: "peer.teamAnswer", id: "tm_blocked", join: true });
+    check("her team ask from before the block can't be joined", late === "That team-up is closed.", late);
+    // Both blocked, he lifted his: hers still holds in a conversation he had closed first.
+    await blocks({});
+    const own = await t.perform(tok("mem_finn"), { type: "message.connect", memberId: pub("mem_cara"), text: "Hi Cara" } as never) as { id?: string; conversation?: { id: string } };
+    const cid = own.conversation?.id ?? own.id!;
+    await act("mem_finn", { type: "message.close", conversationId: cid });
+    await act("mem_cara", { type: "message.block", conversationId: cid, on: true });
+    await act("mem_finn", { type: "message.block", conversationId: cid, on: true });
+    await act("mem_finn", { type: "message.block", conversationId: cid, on: false });
+    const back = await refused("mem_finn", { type: "message.send", conversationId: cid, text: "Me again" });
+    check("both blocked and he lifted his: her block still holds", back === "They're not taking intros right now.", back);
+    await blocks({});
+    await t.tableInternals.mutate((d) => {
+      d.peers!.teams = d.peers!.teams.filter((x) => x.id !== "tm_blocked");
+      for (const c of d.conversations!) delete c.blockedBy;
+    });
+    mails.length = 0;
+  }
+
   /* ---------- the Notifications switch ---------- */
   console.log("\nEmail switch");
   {

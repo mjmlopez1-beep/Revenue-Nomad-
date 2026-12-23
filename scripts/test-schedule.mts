@@ -266,7 +266,11 @@ async function main() {
     await jobs.schedulerTick(real, 5_000);
     check("  and the next look does not ask it a second time", asked === 1, asked);
     answer();
-    await new Promise((r) => setTimeout(r, 300));
+    await waitFor(async () => !!(await t.loadState()).deptHeadcountRun?.wait, 3000);
+    await new Promise((r) => setTimeout(r, 50));
+    await jobs.schedulerTick(real, 5_000);
+    await new Promise((r) => setTimeout(r, 200));
+    check("  answered with nothing: saved, and the company waits before it is asked again", asked === 1 && Object.keys((await t.loadState()).deptHeadcountRun?.wait ?? {}).join() === "c_two", { asked, run: (await t.loadState()).deptHeadcountRun });
     for (const k of ["RN_HEADCOUNT", "FIRECRAWL_API_KEY", "RN_HEADCOUNT_DAILY"]) delete process.env[k];
     globalThis.fetch = net;
     await t.tableInternals.mutate((d) => (delete d.follows!.m_sal, delete d.values["c_two.linkedin"], delete d.deptHeadcountRun) as never);
