@@ -365,8 +365,8 @@ const rivalSeat = (e: EngagementRec, me: MoveMe) => {
 };
 function holderSeat(c: CompanyRec, me: MoveMe): EngagementRec | null {
   const held = c.engagements.filter((e) => {
-    const op = e.cells.operator as { s: string; member?: { you?: boolean } } | undefined;
-    return !e.yours && !openRoleSeat(e) && !!op && (op.s === "locked" || op.s === "value") && !op.member?.you && !rivalSeat(e, me);
+    const op = e.cells.operator as { s: string; member?: { you?: boolean }; noWay?: true } | undefined;
+    return !e.yours && !op?.noWay && !openRoleSeat(e) && !!op && (op.s === "locked" || op.s === "value") && !op.member?.you && !rivalSeat(e, me);
   });
   if (!held.length) return null;
   const before = new Set(me.before ?? []);

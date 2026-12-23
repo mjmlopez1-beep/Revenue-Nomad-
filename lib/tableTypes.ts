@@ -94,6 +94,8 @@ export type Cell =
        * test the seat holder picker uses, so "Member" always means someone on Merlin now.
        */
       member?: { title: string; you?: boolean };
+      /** Who holds a seat: a name on file that is never offered as a way in to this viewer (one of the two blocked the other). */
+      noWay?: true;
       /**
        * Company About only: the company has an About the viewer can see, but the table leaves its
        * text out (`v` is ""). GET /api/table?about=<companyId> returns the cell whole, as the

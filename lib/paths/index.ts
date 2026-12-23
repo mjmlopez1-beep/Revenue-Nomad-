@@ -44,7 +44,7 @@ import { askViews, asksOf, namesReady, forgetSame, saySame, sameSaidOf, unsaySam
 import { directoryOf, worldOf } from "./world";
 import { tieWarmth, tieWords, vouchKey } from "../linkedin/warmth";
 import { forgetSource } from "./plan";
-import { linksOf } from "./links";
+import { blockedWith, linksOf } from "./links";
 import { warmLayersOf } from "./layers";
 import { KNOW_WORDS } from "../growCore";
 import {
@@ -659,6 +659,7 @@ function meOf(seed: Seed, s: State, m: Member, nowMs: number, google = true): Me
     nowMs,
     // Warm paths' layer 2 (lib/paths/layers.ts): a way in through a fractional the member is connected with ranks higher.
     linked: new Set(linksOf(seed, s, m).keys()),
+    blocked: blockedWith(s, m.id),
   };
 }
 
