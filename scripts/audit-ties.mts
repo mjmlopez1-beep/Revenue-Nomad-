@@ -84,6 +84,7 @@ for (const k of KINDS) {
     const firsts = v.routes.filter((r: Any) => r.between <= 1).map((r: Any) => r.nodes[1].label);
     if (new Set(firsts).size !== firsts.length) fault("6. one person on two rows", `${at}: ${v.routes.map(say).join(" | ")}`);
     v.routes.forEach((r: Any, i: number) => {
+      if (r.links[0].none && r.src !== "direct" && (r.way === "Warm intro" || (r.between > 0 && (r.way !== "Long shot" || r.type !== "Long shot")))) fault("D. never in touch, and its type and band disagree", `${at}: ${r.type} and ${r.way}, ${say(r)}`);
       const ppl = r.nodes.slice(1).filter((n: Any) => !n.company && !n.locked).map((n: Any) => fold(n.label));
       if (new Set(ppl).size !== ppl.length) fault("6. a person drawn as their own introducer", `${at}: ${say(r)}`);
       const n1 = fold(r.nodes[1].label), w0 = r.links[0].words as string;

@@ -150,7 +150,7 @@ check(
 check("peers: reachable through a fractional on Merlin", JSON.stringify(rowIds(fw, "peers")) === JSON.stringify(["c_cedar"]), rowIds(fw, "peers"));
 check(
   "each row's count is its list's length, said in its words",
-  fw.rows.every((r) => r.text.startsWith(r.ids.length.toLocaleString("en-US")) || /^\d[\d,]* people you know work at /.test(r.text)),
+  fw.rows.every((r) => r.text.startsWith(r.ids.length.toLocaleString("en-US")) || r.text.startsWith(`${r.people} of your contacts and connections work at ${r.ids.length} of them`)),
   fw.rows.map((r) => r.text),
 );
 check(
@@ -160,7 +160,7 @@ check(
 );
 check(
   "know: people and companies both said when they differ",
-  fw.rows.find((r) => r.key === "know")?.text === "3 people you know work at 2 of them",
+  fw.rows.find((r) => r.key === "know")?.text === "3 of your contacts and connections work at 2 of them",
   fw.rows.find((r) => r.key === "know")?.text,
 );
 

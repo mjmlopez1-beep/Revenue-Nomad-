@@ -87,7 +87,8 @@ export function writeWorld(dir: string, t0 = Date.now()): void {
       // Muted before the feature was removed (Dec 22, 2026): MEETING alone has one.
       peers: { passes: [], teams: [], invites: [], circles: [], mutes: { [ID.MEETING]: ["mem_pages_eli"] }, seen: {} },
       paths: Object.fromEntries(WHO.map((k) => [ID[k], { linkedin }])),
-      network: Object.fromEntries(WHO.map((k) => [ID[k], { found: iso(t0 - 5 * DAY), cal }])),
+      // Only on the paid plans: someone the member met there opens the company on Free (lib/paths/opens.ts), and FREE and TRIAL are here to see it locked.
+      network: Object.fromEntries(WHO.filter((k) => k !== "FREE" && k !== "TRIAL").map((k) => [ID[k], { found: iso(t0 - 5 * DAY), cal }])),
       billing: {
         members: {
           ...Object.fromEntries(WHO.filter((k) => k !== "FREE" && k !== "TRIAL").map((k) => [ID[k], pro])),

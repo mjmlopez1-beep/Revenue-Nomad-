@@ -242,8 +242,8 @@ async function main() {
     if (await more.count()) {
       await more.click();
       await net.waitForTimeout(400);
-      const opened = await net.evaluate(() => ({ all: document.querySelector("[data-all-paths]")?.getAttribute("data-all-paths") ?? null, see: document.querySelector<HTMLElement>("[data-see-all]")?.innerText ?? "" }));
-      check("+N more opens every way in, as See all does, and the list is as long as its count", num(opened.all) === W && /^Show your top \d+$/.test(opened.see), opened);
+      const opened = await net.evaluate(() => ({ all: document.querySelector("[data-all-paths]")?.getAttribute("data-all-paths") ?? null, rows: document.querySelectorAll("[data-path-row]").length, held: Number(document.querySelector("[data-held-more]")?.getAttribute("data-held-more") ?? 0), more: Number(document.querySelector("[data-more-paths]")?.getAttribute("data-more-paths") ?? 0), see: document.querySelector<HTMLElement>("[data-see-all]")?.innerText ?? "" }));
+      check("+N more opens every way in, as See all does: the list, and the ones it says are at companies not opened yet, make the count", num(opened.all) === opened.rows && opened.rows + opened.held + opened.more === W && /^Show your top \d+$/.test(opened.see), opened);
     }
   }
   // Logos: where the logo route has one, the map's tiles and the list's draw it (the one logo component); initials only without one.
