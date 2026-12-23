@@ -16,7 +16,7 @@ const seat = (id: string, companyId: string, fn: string, operator: string, start
 const role = (id: string, companyId: string, fn: string) => ({ id, companyId, fields: { source: "Demand scan", function: fn, role: `Fractional VP ${fn}`, status: "Open role", type: "Fractional" } });
 
 export const CO = {
-  halcyon: "c_ha", juniper: "c_ju", fernhill: "c_fe", northwind: "c_no", tidewell: "c_ti", brightline: "c_br", mapleton: "c_ma", cedarrow: "c_ce", locked: "c_lo", lumen: "c_lu", off: "c_of", shut: "c_sh", wren: "c_wr", pine: "c_pi", salt: "c_sa",
+  halcyon: "c_ha", juniper: "c_ju", fernhill: "c_fe", northwind: "c_no", tidewell: "c_ti", brightline: "c_br", mapleton: "c_ma", cedarrow: "c_ce", locked: "c_lo", lumen: "c_lu", off: "c_of", shut: "c_sh", wren: "c_wr", pine: "c_pi", salt: "c_sa", calif: "c_ca",
 } as const;
 const companies = [
   co(CO.halcyon, "Halcyon Freight"), co(CO.juniper, "Juniper Grid"), co(CO.fernhill, "Fernhill Data"), co(CO.northwind, "Northwind Clinics"), co(CO.tidewell, "Tidewell"), co(CO.brightline, "Brightline"),
@@ -25,6 +25,8 @@ const companies = [
   // Does not fit anyone here.
   { id: CO.off, fields: { name: "Offbeat Farm", website: "of.example", industry: "Agriculture", employees: "5,001–10,000", hq: "Oslo, Norway" } },
   co(CO.shut, "Shutterqa"),
+  // In California, where a holder's name from public profiles is not shown; it fits nobody here.
+  { id: CO.calif, fields: { name: "Coastqa Biolabs", website: "ca.example", industry: "Biotech", employees: "5,001–10,000", hq: "San Diego, CA" } },
 ];
 const engagements = [
   role("e_ha_r", CO.halcyon, "Sales"), seat("e_ha_d", CO.halcyon, "Finance", "Dana Whitmade", ym(8), null),
@@ -41,6 +43,9 @@ const engagements = [
   role("e_lo_r", CO.locked, "Sales"),
   // A seat with no start, no end and no status: past in every word, and Vera is still a peer.
   role("e_sa_r", CO.salt, "Sales"), { id: "e_sa_v", companyId: CO.salt, fields: { source: "Published engagement", function: "Finance", role: "Fractional CFO", operator: "Vera Undatemade", type: "Fractional" } },
+  // Two of Pia's seats are known only from public profiles, in California: no page may say who held them, nor what Pia works on because of them.
+  { ...seat("e_of_p", CO.off, "Finance", "Pia Publicmade", ym(30), ym(20)), holderKey: "pia-made" },
+  ...["Finance", "Operations"].map((fn, i) => ({ ...seat(`e_ca_p${i}`, CO.calif, fn, "Pia Publicmade", ym(9), null), holderFrom: "public profile", holderKey: "pia-made" })),
   // A large employer: working there too says nothing about knowing Theo.
   seat("e_of_t", CO.off, "Finance", "Theo Marsmade", ym(9), null),
   // Someone the viewer blocked, someone who blocked the viewer, and someone who keeps out of the directory.
@@ -58,7 +63,7 @@ export const AUDIT = "au";
 export const TOK = (k: string) => `tok-${k}-w2-0001`;
 const others = [
   ["dana", "Dana Whitmade", "Fractional CFO"], ["priya", "Priya Ramade", "Fractional CS Lead"], ["theo", "Theo Marsmade", "Fractional CFO"], ["ravi", "Ravi Penmade", "Fractional RevOps"],
-  ["rex", "Rex Blockmade", "Fractional CFO"], ["bea", "Bea Shunmade", "Fractional CMO"], ["hana", "Hana Hidemade", "Fractional COO"], ["cleo", "Cleo Notmade", "Fractional CMO"], ["hal", "Hal Keepoutmade", "Fractional COO"], ["vera", "Vera Undatemade", "Fractional CFO"],
+  ["rex", "Rex Blockmade", "Fractional CFO"], ["bea", "Bea Shunmade", "Fractional CMO"], ["hana", "Hana Hidemade", "Fractional COO"], ["cleo", "Cleo Notmade", "Fractional CMO"], ["hal", "Hal Keepoutmade", "Fractional COO"], ["pia", "Pia Publicmade", "Fractional CFO"], ["vera", "Vera Undatemade", "Fractional CFO"],
 ] as const;
 export const seed = {
   builtAt: ago(30),

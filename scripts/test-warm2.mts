@@ -192,6 +192,9 @@ async function main() {
   const theo = await person("jo", await idOf("jo", "Theo"));
   check("Theo: never met, and what the member could do for them", theo.who.rel === "new" && !!theo.help && K.personHead(theo) === "Meet Theo before you ask.", theo.who);
   check("Theo: only the public title, never an address", theo.who.email === null);
+  const pia = await person("jo", await idOf("jo", "Pia"));
+  const coast = await company("jo", X.CO.calif);
+  check("Pia: seats known only from public profiles in California tell nothing about them, on their page or the company's", pia.who?.first === "Pia" && !pia.n && !/Coastqa|Biotech/.test(names(pia)) && !/Pia/.test(names(coast)), [pia, coast]);
   const olga = await person("jo", await idOf("jo", "Olga"));
   check("Olga: gone quiet", olga.who.rel === "quiet" && K.personHead(olga) === "Catch up with Olga first.", olga.who);
   const marcus = await person("jo", await idOf("jo", "Marcus"));

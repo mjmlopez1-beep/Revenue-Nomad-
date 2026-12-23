@@ -22,6 +22,7 @@ import { googleConfigured } from "../google/config";
 import { networkOn } from "../google/types";
 import { movesToTell, newLeadersIn } from "../notify/knownView";
 import { ownTitle } from "../memberName";
+import { publicNameOk, seatNameFor } from "../seatName";
 import { looksFractional } from "../growCore";
 import { handBack, inTurn } from "../radar/steps";
 import { foundFor, knownTally, nowClause, ownEmailFor, ownSightings, who, type Found } from "./index";
@@ -443,6 +444,7 @@ function cardOf(cx: Cx, pl: Place): W2Card {
 function helpOf(cx: Cx, member: string): W2Help | null {
   const w = worldOf(cx.seed, cx.s, cx.nowMs);
   const g = T.graph(cx.seed, cx.s);
+  const idx = T.memberIndex(cx.seed, cx.s);
   const p = w.persons.get(w.personOfMember.get(member) ?? "");
   // Only what they show: in the Fractionals directory, on seats that carry their name.
   if (!p?.shown) return null;
@@ -451,7 +453,8 @@ function helpOf(cx: Cx, member: string): W2Help | null {
   for (const id of p.seats) {
     const x = w.seats.get(id);
     const e = g.engagements.get(id);
-    if (!x || !e || T.holderNameHidden(cx.s, e)) continue;
+    // Whose seat it is goes by the one rule (lib/seatName.ts); at a company this member can't see, by the two parts of it that are about the person.
+    if (!x || !e || (cx.f.me.visible(x.companyId) ? !seatNameFor(g, cx.s, cx.m, id, idx) : T.holderNameHidden(cx.s, e, cx.m.id, idx) || (T.valueOf(e, cx.s, "operator")?.pub && !publicNameOk(g, cx.s, x.companyId)))) continue;
     theirs.add(x.companyId);
     const ind = T.live(g.companies.get(x.companyId), cx.s, "industry");
     if (ind && ind !== "Other") kinds.set(ind, (kinds.get(ind) ?? 0) + 1);

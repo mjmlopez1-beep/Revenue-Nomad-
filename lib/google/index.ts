@@ -42,6 +42,7 @@ import { forgetGrant, sendGrantToken } from "../send";
 import { CLAUDE_FIELDS, relationships, calendarSource, cleanDate, contactsSource, gmailSource, looksLikeText, makeDirectory, matchDomain, matchOrg, nameMatchKey, type Directory } from "./compute";
 import { likelyKeys, spelledName } from "../likelyName";
 import { seatNameFor } from "../seatName";
+import { decidesByTitle } from "../decidesTitle";
 import { blockedWith } from "../paths/links";
 export { nameMatchKey };
 
@@ -1629,7 +1630,8 @@ export async function myNetworkForClaude(member: Member, nowMs = Date.now(), mos
       ...(c.next ? { next_meeting: c.next } : {}),
       people: know ? know.length : c.people.length + c.more,
       // The person's title on file at that company counts too, never only the one on the member's own contact.
-      decision_makers: know ? know.filter((x) => x.decides).length : c.people.filter((p) => p.dm).length,
+      // A client, or a company set aside, has no ways in to read: the same rule on each title, with the company and its size.
+      decision_makers: know ? know.filter((x) => x.decides).length : c.people.filter((p) => !p.seat && decidesByTitle(p.title, s.profiles[member.id]?.function, c.name, T.live(g.companies.get(c.internal), s, "employees"))).length,
       // How they know the company through each of them: someone who held a seat there years ago is not someone who works there.
       ...(know?.length ? { how: howHere(know.map((x) => x.how)) } : {}),
       sources: c.src,
