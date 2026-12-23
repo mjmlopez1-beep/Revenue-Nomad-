@@ -942,6 +942,8 @@ function followUpOf(cx: Cx, companyId: string, d: Draft): RouteView["wrote"] {
 /** "You wrote to Robin Dec 21. Your follow-up is Dec 24." */
 const wroteLine = (who: string, w: NonNullable<RouteView["wrote"]>, nowMs: number): string =>
   `${w.back ? `You and ${who} are already talking` : `You wrote to ${who}${w.at ? ` ${monthDay(w.at, nowMs)}` : ""}`}.${w.due ? ` Your follow-up is ${monthDay(w.due, nowMs)}.` : ""}`;
+/** Someone written to leads; a note to the person at the company leads an introduction asked of someone else. */
+const wroteRank = (v: Pick<RouteView, "wrote" | "between">): number => (v.wrote ? (v.between === 0 ? 2 : 1) : 0);
 /** The same route with its first note gone: what is left is the follow-up. */
 function stepsAfterNote(steps: RouteStepView[], who: string, w: NonNullable<RouteView["wrote"]>, peer: boolean, nowMs: number): RouteStepView[] {
   const nudge = steps.find((x) => x.nudge)?.nudge ?? null;
@@ -949,7 +951,7 @@ function stepsAfterNote(steps: RouteStepView[], who: string, w: NonNullable<Rout
     k === 0
       ? { ...x, title: `Follow up with ${who}`, detail: wroteLine(cap(who), w, nowMs), note: peer ? null : nudge, primary: !peer && nudge ? x.primary : "I followed up", alt: !peer && nudge ? x.alt : null }
       : k === 1
-        ? { ...x, detail: "A reply isn't certain.", nudge: null }
+        ? { ...x, detail: "A reply isn't certain." }
         : x,
   );
 }
@@ -1081,7 +1083,7 @@ function rankedRoutes(cx: Cx, companyId: string, fit: number, summary: boolean, 
   // Someone the member is only connected with on LinkedIn comes after everyone they have been in touch with, and after who decides.
   const place = (b: Built) => ((b.src === "fellow" && b.view.between > 0 && b.view.nodes[1]?.at === "held") || (helloRoute(b.view) && !catchUpRoute(b.view)) ? 3 : !headlineRoute(b.view) ? 2 : youKnowFirst(b.view) && b.view.between <= 1 ? 0 : 1);
   // A note already sent there leads: its follow-up is the next step.
-  all.sort((a, b) => Number(!!b.view.wrote) - Number(!!a.view.wrote) || place(a) - place(b) || compareLevels(routeLevel(a.view), routeLevel(b.view)) || compareRoutes({ raw: a.raw, handoffs: a.view.between, decides: a.view.decides, tie: a.tie }, { raw: b.raw, handoffs: b.view.between, decides: b.view.decides, tie: b.tie }));
+  all.sort((a, b) => wroteRank(b.view) - wroteRank(a.view) || place(a) - place(b) || compareLevels(routeLevel(a.view), routeLevel(b.view)) || compareRoutes({ raw: a.raw, handoffs: a.view.between, decides: a.view.decides, tie: a.tie }, { raw: b.raw, handoffs: b.view.between, decides: b.view.decides, tie: b.tie }));
   if (!summary) becauseOf(all);
   return { all, sig };
 }
