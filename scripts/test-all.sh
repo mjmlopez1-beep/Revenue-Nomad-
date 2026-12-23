@@ -484,6 +484,8 @@ run ties npx tsx scripts/test-ties.mts
 run blockfellow npx tsx scripts/test-blockfellow.mts
 # Connect between two members (lib/connectAsk.ts, scripts/test-connectreq.mts): a request and a yes, nothing opens before it; "Not now" is the same as still waiting everywhere the asker can look, asking again, the limits, hiding, blocks and closing included; no email, Slack or message; the export and deletion.
 run connectreq npx tsx scripts/test-connectreq.mts
+# Community as one row of tabs (owner, Dec 23, 2026; scripts/test-commpages.mts): who can open a door and in which order, Connected and its reasons, "Not now" the same as no answer yet end to end, the badge the tabs' numbers added up, old addresses, every action kept; then the pages in Chromium at 1440, 390 and 320 on a made-up world.
+run commpages env COMMPAGES_PORT="$PORT" npx tsx scripts/test-commpages.mts
 # No false precision (owner, 2026-11-25): no member-facing success percentage or predicted timeline on Your way in, Warm paths, Hiring now, Crystal Ball, the workflow step and the connector's ways_in; the score stays inside and members see Warm intro, Good path or Long shot. Pure, no seed.
 run noodds npx tsx scripts/test-noodds.mts
 # Warm paths (lib/paths/ways.ts warmOf, rank.ts, app/post/network/WarmPaths.tsx): the lines placed from the data, all four quadrants, fellow fractionals as routes, the locked-match rule, the file without Google, ways_in with RN_PATHS, the page's words, no export. A made-up seed, in process.

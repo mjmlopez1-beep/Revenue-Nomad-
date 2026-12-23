@@ -60,7 +60,7 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
     ["the Evidence Bank", "app/post/ui3/work/evidence/EvidencePage.tsx"],
     ["Proposals", "app/post/ui3/work/proposals/ProposalsHome.tsx"],
     ["Contracts", "app/post/ui3/work/contracts/ContractsPage.tsx"],
-    ["Community", "app/post/ui3/work/community/CommunityPage.tsx"],
+    ["Community", "app/post/ui3/work/community/pieces.tsx"],
   ];
   for (const [what, f] of uses) check(`1. ${what} links each company with CoLink`, /import \{ CoLink \} from "[./]+CoLink"/.test(src(f)) && /<CoLink\b/.test(src(f)));
   const lk = src("app/post/ui3/Lookalikes.tsx");

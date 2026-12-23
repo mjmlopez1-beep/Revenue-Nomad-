@@ -304,7 +304,7 @@ async function ui2Checks(nm: typeof import("../app/post/navModel"), me: import("
   check("new look: no Find in the rail (retired 2026-12-15)", !keys.includes("find") && !all.some((it) => it.label === "Find"));
   check("new look: the labels are the mockup's", ["Home", "Companies", "People", "Seats", "Crystal Ball", "Hiring now", "Warm paths", "Pipeline", "Proposals", "Contracts", "Evidence Bank", "Fractionals", "Messages", "Alerts and workflows", "Agent access", "Rate benchmarks", "Credits and usage", "Settings"].every((l) => all.some((it) => it.label === l)));
   const pagesOf = new Set(all.map((it) => it.page));
-  const notListed = nm.APP_PAGES2.filter((p) => !pagesOf.has(p) && !["partners", "fractionals", "network", "getin", "integrations", "notifications", "billing", "seats", "pods", "find"].includes(p));
+  const notListed = nm.APP_PAGES2.filter((p) => !pagesOf.has(p) && !["partners", "fractionals", "referrals", "network", "getin", "integrations", "notifications", "billing", "seats", "pods", "find"].includes(p));
   check("new look: every page has its item (old pages under their new home)", notListed.length === 0, notListed);
   // Each link opens its page in the new look.
   const wrong = all.filter((it) => {
@@ -335,7 +335,7 @@ async function ui2Checks(nm: typeof import("../app/post/navModel"), me: import("
         [
           p,
           { page: p },
-          ({ getin: "warm", network: "warm", partners: "fractionals", fractionals: "fractionals", peers: "fractionals", notifications: "alerts", integrations: "settings", billing: "credits", find: "companies" } as Record<string, string>)[p] ?? p,
+          ({ getin: "warm", network: "warm", partners: "fractionals", fractionals: "fractionals", peers: "fractionals", referrals: "fractionals", notifications: "alerts", integrations: "settings", billing: "credits", find: "companies" } as Record<string, string>)[p] ?? p,
         ] as [string, Partial<In2>, string],
     ),
   ];

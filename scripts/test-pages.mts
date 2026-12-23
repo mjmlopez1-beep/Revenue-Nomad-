@@ -501,10 +501,10 @@ async function pages() {
     for (const who of ["NONE", "MEETING"] as Who[])
       for (const w of [390, 1280]) {
         const p = await open(who, "/?p=fractionals", w, w < 700 ? 844 : 900);
-        const card = p.locator("[data-fx-card]", { hasText: "Eli" }).first();
+        const card = p.locator("[data-fx-card], [data-door]", { hasText: "Eli" }).first();
         await card.waitFor({ timeout: 30_000 }).catch(() => {});
         const list = await p.evaluate(() => document.body.textContent ?? "");
-        await card.locator("b").first().click().catch(() => {});
+        await card.locator(".cmx-open").first().click().catch(() => {});
         await p.waitForSelector(".fy-panel", { timeout: 15_000 }).catch(() => {});
         await p.waitForTimeout(500);
         const side = (await p.locator(".fy-panel").first().textContent().catch(() => "")) ?? "";

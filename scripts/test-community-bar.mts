@@ -4,8 +4,8 @@
  * with and RN_UI3=on on the journey's made-up seed and state), the same in Chromium at 1440 and 390:
  *
  *  1. Esc with nothing open stays on the page: the new design's pages are places, not layers over Companies.
- *     A panel on the page (Your card, How credits work) takes Esc first and closes.
- *  2. How credits work opens whole, over the tabs (the band clipped it to a sliver).
+ *     A panel on the page (Your card) takes Esc first and closes.
+ *  2. How credits work opens whole, in place at the foot of the page (owner, Dec 23, 2026).
  *  3. Messages with no conversation: no row of nine zero filters, no search, one primary on a wide screen, and the
  *     page's purpose said once (the band), never again in a second box.
  *  4. Warm Paths before any import says who is missing (your own contacts) and offers Connect your network.
@@ -35,16 +35,15 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
 
 /* ---------- in process ---------- */
 const tp = src("app/post/TradingPost.tsx");
-const cm = src("app/post/ui3/work/community/CommunityPage.tsx");
-const cmCss = src("app/post/ui3/work/community/community.css");
+const cm = src("app/post/ui3/work/community/pieces.tsx") + src("app/post/ui3/work/community/FractionalsView.tsx");
 const ms = src("app/post/messages/Messages2.tsx");
 const msCss = src("app/post/messages.css");
 const warm = src("app/post/ui3/Warm.tsx");
 const fr = src("app/post/Fractionals.tsx");
 
 check("1. Esc with nothing open never leaves a page of the new design", /else if \(page !== "table" && page !== "today" && !ui3\) setPage\(baseRef\.current\);/.test(tp));
-check("1. Your card's panel and How credits work close on Esc themselves", /function Side\([\s\S]{0,400}?useDialog\(onClose\)/.test(cm) && /function HowCredits\(\)[\s\S]{0,500}?useLayer\(ref, \{ on: open, onEscape: \(\) => setOpen\(false\)/.test(cm) && /e\.key === "Escape"/.test(src("app/ui/layer.tsx"))); // on the one overlay system since the QA of Dec 2026 (UX-1); in a browser: scripts/test-overlays.mts
-check("2. How credits work: the band lets the open panel show whole, over the tabs", /\.m-band:has\(\.cm3-how-p\) \{ overflow: visible; z-index: \d+; \}/.test(cmCss));
+check("1. Your card's panel closes on Esc itself", /function Side\([\s\S]{0,400}?useDialog\(onClose\)/.test(cm) && /e\.key === "Escape"/.test(src("app/ui/layer.tsx"))); // on the one overlay system since the QA of Dec 2026 (UX-1); in a browser: scripts/test-overlays.mts
+check("2. How credits work opens in place, nothing over the page", /export const HowCredits = \(\) => \(\s*<HowThis label="How credits work">/.test(cm) && /<HowCredits \/>/.test(cm));
 check("3. Messages with no conversation: no filters or search; New message only on a phone", /const bar = first \? \(\s*phone \? \(/.test(ms) && /\) : null\s*\) : \(\s*<div className="ms2-bar">/.test(ms));
 check("3. Messages in the new design: the band says what it is for, no second box", /const inUi3 = !!useUi3Header\(\);/.test(ms) && /const strip = inUi3 \? null : \(/.test(ms));
 check("4. Warm Paths' empty state says who is missing and offers Connect your network, never Import contacts", /Your own contacts aren't here yet\./.test(warm) && /Merlin doesn't know who you know yet\./.test(warm) && (warm.match(/Connect your network\n/g) ?? []).length === 1 && !/Import contacts/.test(warm));
@@ -94,17 +93,18 @@ async function browser() {
     await pg.getByRole("button", { name: /^How credits work$/ }).first().click();
     await pg.waitForTimeout(500);
     const how = await pg.evaluate(() => {
-      const p = document.querySelector(".cm3-how-p");
+      const p = [...document.querySelectorAll<HTMLElement>(".how-this [data-how]")].find((e) => e.offsetParent);
       if (!p) return null;
+      p.scrollIntoView({ block: "center" });
       const r = p.getBoundingClientRect();
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height - 4, 40));
       return { h: Math.round(r.height), whole: !!hit && p.contains(hit) };
     });
-    check(`2. ${dev}: How credits work shows whole, nothing drawn over it`, !!how && how.whole && how.h > 120, how);
-    await pg.keyboard.press("Escape");
+    check(`2. ${dev}: How credits work shows whole, nothing drawn over it`, !!how && how.whole && how.h > 60, how);
+    await pg.getByRole("button", { name: /^How credits work$/ }).first().click();
     await pg.waitForTimeout(300);
-    check(`1. ${dev}: Esc closes How credits work and stays on the page`, (await pg.locator(".cm3-how-p").count()) === 0 && /p=peers/.test(pg.url()));
-    await pg.getByRole("button", { name: /^Your card$/ }).first().click();
+    check(`2. ${dev}: a second tap closes it`, (await pg.locator(".how-this [data-how]:visible").count()) === 0 && /p=peers/.test(pg.url()));
+    await pg.getByRole("button", { name: /^Your card$/ }).locator("visible=true").first().click();
     await pg.waitForTimeout(500);
     const cardOpen = await pg.locator('[role="dialog"][aria-label="Your card"]').count();
     await pg.keyboard.press("Escape");
