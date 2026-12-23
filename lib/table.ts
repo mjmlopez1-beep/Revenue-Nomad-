@@ -13040,7 +13040,7 @@ export async function perform(
             if (a.leads) delete p.leadsOff;
             else p.leadsOff = true;
             s.profiles[me.id] = p;
-            return { message: a.leads ? "You're open to leads. A company a fractional refers to you opens free for you." : "Leads are off. Nobody can refer you a company until you turn them on again." };
+            return { message: a.leads ? "You're open to leads. A fractional can refer you a company." : "Leads are off. Nobody can refer you a company until you turn them on again." };
           }
           // "Show me in the Fractionals directory" (Referral partners' switch, `partners`, is the same one now).
           const show = typeof a.fractionals === "boolean" ? a.fractionals : typeof a.partners === "boolean" ? a.partners : null;

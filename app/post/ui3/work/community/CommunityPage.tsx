@@ -566,7 +566,7 @@ function FrCard({ r, myFn, know, muted, onOpen, reload, find }: { r: FractionalR
   const menu = [
     { icon: "user" as const, label: "Open their card", onClick: onOpen },
     ...(canWrite ? [{ icon: "pencil" as const, label: "Write your own note", onClick: () => setWrite(true) }] : []),
-    ...(r.memberId ? [{ icon: "team" as const, label: "Refer it to a fractional", sub: r.leads === "off" ? `${firstOf(r)} is not taking leads right now` : "Free for them", disabled: r.leads === "off", onClick: () => setRefer(true) }] : []),
+    ...(r.memberId ? [{ icon: "team" as const, label: "Refer it to a fractional", sub: r.leads === "off" ? `${firstOf(r)} is not taking leads right now` : "Pick a company that fits them", disabled: r.leads === "off", onClick: () => setRefer(true) }] : []),
   ];
   return (
     <section className="cm-card" data-fx-card={r.id} onClick={onOpen} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && onOpen()} aria-label={`${nameOf(r)}, ${leadTitle(r)}`}>
@@ -656,7 +656,8 @@ function Referrals({ peers, openTeam }: { peers: ReturnType<typeof usePeers>["vi
               {lead.who.first} referred {lead.name ?? (lead.kind ? `a ${lead.kind}` : "a company")} to you.
             </b>{" "}
             {lead.line}
-            {lead.note ? ` "${lead.note.slice(0, 90)}"` : ""} It opened free for you.
+            {lead.note ? ` "${lead.note.slice(0, 90)}"` : ""}
+            {lead.opened ? " It opened free for you." : ""}
           </p>
           <div className="w-row" style={{ marginTop: "auto" }}>
             <button type="button" className="w-link" onClick={() => c.openCompany(lead.company)}>
@@ -672,7 +673,7 @@ function Referrals({ peers, openTeam }: { peers: ReturnType<typeof usePeers>["vi
       ) : (
         <div className="cm-ref">
           <span className="w-kicker cm3-k">Referrals for you</span>
-          <p>None waiting. While you are open to leads, a company a fractional refers to you opens free for you.</p>
+          <p>None waiting. While you are open to leads, a fractional can refer you a company.</p>
         </div>
       )}
       {ask ? (
