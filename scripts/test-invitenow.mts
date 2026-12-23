@@ -651,16 +651,17 @@ async function walk(br: any, w: number) {
     await rq.getByText("Connected", { exact: true }).waitFor();
     check(T("one tap: Connected, the headline says so, and still zero emails"), mails.length === sentBefore && /You and Owen are connected\./.test(await h.locator("[data-day-network]").innerText()) && !/wants? to connect/.test(await h.locator("[data-day-network]").innerText()));
     await home("4e-home-connected");
-    // The bell leads to Home, where the row is. Not now takes it away.
+    // The bell leads to Community's Connected, where the request waits first. Not now takes it away.
     await hc.addCookies([{ name: "rn_table", value: "tok-mem_abe", url: BASE }]);
     await p.request.post(`${BASE}/api/table`, { data: { action: { type: "grow.connect", member: asked.members.find((m: any) => m.first === "Abe").id } }, headers: { origin: BASE } });
     await h.goto(`${BASE}/?p=people`, { waitUntil: "domcontentloaded", timeout: 90_000 });
     await h.getByRole("button", { name: /notification/i }).first().click();
     await h.getByText("Owen H. wants to connect").first().click();
-    await rq.waitFor();
-    check(T("the bell line opens Home, with the row to answer"), (await rq.count()) === 1 && (await h.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)));
-    await rq.getByRole("button", { name: "Not now, Owen" }).click();
-    await rq.waitFor({ state: "detached" });
+    const ans = h.locator('[data-conn="asks"] li');
+    await ans.waitFor();
+    check(T("the bell line opens Connected, with the request to answer"), (await ans.count()) === 1 && /Owen wants to connect/.test(await ans.innerText()) && (await h.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)));
+    await ans.getByRole("button", { name: /^Not now/ }).click();
+    await ans.waitFor({ state: "detached" });
     check(T("Not now: the row goes, and no email"), mails.length === sentBefore);
     // A member still in set-up: the row is on their Home too.
     await hc.addCookies([{ name: "rn_table", value: "tok-mem_lia", url: BASE }]);

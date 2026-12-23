@@ -555,6 +555,8 @@ async function main() {
   console.log("\nCopy");
   const files = [...walk(path.join(ROOT, "app/post/ui3/work")).filter((f) => /\.tsx?$/.test(f)), path.join(ROOT, "lib/workflows/simple.ts")];
   const AI = /\b(insights?|leverag\w*|seamless\w*|empower\w*|actionable|supercharge\w*|synerg\w*|unlock (your|new|more|the power))\b/i;
+  /** What the member did themselves in the invite window, never where Merlin got something. */
+  const OWN_ACT: Record<string, string> = { "app/post/ui3/work/community/InviteSheet.tsx": "Sent on LinkedIn." };
   for (const f of files) {
     const src = readFileSync(f, "utf8");
     const rel = path.relative(ROOT, f);
@@ -562,7 +564,7 @@ async function main() {
     check(`${rel}: no em or en dashes`, !/[—–]/.test(src));
     check(`${rel}: no AI words`, !words.some((w) => AI.test(w)), words.filter((w) => AI.test(w)));
     check(`${rel}: no percentages in what it says`, !words.some((w) => /\d\s*%|\bpercent\b/i.test(w)), words.filter((w) => /\d\s*%|\bpercent\b/i.test(w)));
-    check(`${rel}: never names LinkedIn`, !words.some((w) => /linkedin/i.test(w)));
+    check(`${rel}: never names LinkedIn`, !words.some((w) => /linkedin/i.test(w) && w.trim() !== OWN_ACT[rel]), words.filter((w) => /linkedin/i.test(w)));
   }
 
   console.log(`\n${passes} passed, ${failures} failed`);
