@@ -16,7 +16,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Admin3, DoneKey, Person, PersonPage } from "@/lib/admin3";
 import type { PortalReport } from "@/lib/adminPortal";
-import type { View } from "@/lib/tableTypes";
+import type { AdminStats, View } from "@/lib/tableTypes";
 import { Avatar } from "../../ui/Avatar";
 import { OLD_PARTS, OldCards, healthy, type MakeSlots, type SlotKey, type Slots } from "../admin2/Portal";
 import { Ic, type IconName } from "../ui3/icons";
@@ -195,7 +195,7 @@ function numberOf(k: string, a: Admin3): { title: string; what: string } | null 
 }
 const whoOf = (k: string, a: Admin3, by: Map<string, Person>) => (a.counts[k]?.who ?? []).map((id) => by.get(id)).filter((p): p is Person => !!p);
 
-type C = { a: Admin3; by: Map<string, Person>; now: number; view: View; up: boolean };
+type C = { a: Admin3; by: Map<string, Person>; now: number; view: View; stats: AdminStats; up: boolean };
 
 /* ---------- Today ---------- */
 
@@ -213,12 +213,11 @@ function three(list: Person[]): Person[] {
   const firsts = order.map((k) => list.find((p) => p.talk!.kind === k)).filter((p): p is Person => !!p);
   return [...firsts, ...list.filter((p) => !firsts.includes(p))].slice(0, 3);
 }
-const waitingOn = (view: View) => {
-  const x = view.admin!;
+const waitingOn = (x: AdminStats) => {
   return (x.pendingSeats?.length ?? 0) + (x.names?.claims.length ?? 0) + (x.names?.forget?.length ?? 0);
 };
 /** What is wrong with Merlin now, a sentence each. Empty when all is well (healthy, in admin2/Portal). */
-export function wrongWith(x: NonNullable<View["admin"]>, answers: boolean): string[] {
+export function wrongWith(x: AdminStats, answers: boolean): string[] {
   if (healthy(x, answers)) return [];
   const failed = x.errors?.now.errors ?? 0;
   const full = x.storage?.warn ? x.storage.volume : null;
@@ -228,8 +227,8 @@ export function wrongWith(x: NonNullable<View["admin"]>, answers: boolean): stri
     ...(full ? [`Merlin's disk is ${Math.round(full.usedPct)}% full.`] : []),
   ];
 }
-function Today({ a, by, now, view, up: answers }: C) {
-  const wrong = wrongWith(view.admin!, answers);
+function Today({ a, by, now, view, stats, up: answers }: C) {
+  const wrong = wrongWith(stats, answers);
   const up = !wrong.length;
   const w = a.week;
   const moved = w.moved[w.moved.length - 1]?.n ?? 0;
@@ -262,7 +261,7 @@ function Today({ a, by, now, view, up: answers }: C) {
     );
   };
   const h = new Date(now).getHours();
-  const waits = waitingOn(view);
+  const waits = waitingOn(stats);
   return (
     <>
       <Head title={`Good ${h < 12 ? "morning" : h < 18 ? "afternoon" : "evening"}, ${firstOf(view.me?.name ?? "")}.`} line={new Date(now).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })} />
@@ -328,7 +327,7 @@ function Today({ a, by, now, view, up: answers }: C) {
           <ul className="a3-list">
             <NumRow a={a} k="invited" icon="team" title="Joined from an invite this week" />
             <NumRow a={a} k="paying" icon="star" title="Paying now" />
-            {view.admin!.radar?.clicks7 ? <Line icon="mail" title="Clicks from the Crystal Ball email" sub="Last 7 days" n={view.admin!.radar.clicks7} href="#/c/ball" /> : null}
+            {stats.radar?.clicks7 ? <Line icon="mail" title="Clicks from the Crystal Ball email" sub="Last 7 days" n={stats.radar.clicks7} href="#/c/ball" /> : null}
           </ul>
         </div>
         <div className="a3-card">
@@ -642,10 +641,10 @@ function Journey({ a }: C) {
 
 /* ---------- Growth ---------- */
 
-function Growth({ a, by, now, view }: C) {
+function Growth({ a, by, now, stats }: C) {
   const most = Math.max(1, ...a.sources.map((x) => x.n));
   const ready = whoOf("ready", a, by);
-  const radar = view.admin!.radar;
+  const radar = stats.radar;
   const tile = (k: string, label: string) => {
     const who = whoOf(k, a, by);
     const inner = (
@@ -860,7 +859,7 @@ const follow = (e: React.MouseEvent) => {
   goTo(href.slice(2));
 };
 
-export function Portal3({ view, slots: makeSlots }: { view: View; slots: MakeSlots }) {
+export function Portal3({ view, stats, slots: makeSlots }: { view: View; stats: AdminStats; slots: MakeSlots }) {
   const h = useHash() || "today";
   const [page, arg = ""] = h.split("/").map(decodeURIComponent);
   const [data, setData] = useState<{ all: Admin3; up: boolean } | null>(null);
@@ -906,7 +905,7 @@ export function Portal3({ view, slots: makeSlots }: { view: View; slots: MakeSlo
   const by = useMemo(() => new Map((data?.all.people ?? []).map((p) => [p.id, p])), [data]);
   const open = useCallback((id: string) => goTo(`${by.has(id) ? "p" : "account"}/${id}`), [by]);
   const slots = useMemo(() => makeSlots(open, report?.flags), [makeSlots, open, report]);
-  const old: Old = { r: report, a: view.admin!, up: data?.up ?? true, slots, open };
+  const old: Old = { r: report, a: stats, up: data?.up ?? true, slots, open };
   const nameOf = (x: string): string => {
     const [k, v = ""] = x.split("/").map(decodeURIComponent);
     if (k === "p") return by.get(v)?.name ?? "Person";
@@ -917,7 +916,7 @@ export function Portal3({ view, slots: makeSlots }: { view: View; slots: MakeSlo
   };
 
   let body: ReactNode = null;
-  const c: C | null = data ? { a: data.all, by, now: Date.parse(data.all.at), view, up: data.up } : null;
+  const c: C | null = data ? { a: data.all, by, now: Date.parse(data.all.at), view, stats, up: data.up } : null;
   const control = page === "c" ? controlOf(arg) : null;
   if (page === "controls") body = <Controls old={old} />;
   else if (page === "c")

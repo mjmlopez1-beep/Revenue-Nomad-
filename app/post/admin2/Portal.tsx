@@ -3,7 +3,7 @@
 /**
  * The admin portal (owner, Dec 17, 2026, the approved mockups; cleaned up Dec 18, 2026): a dark header with six tabs,
  * phone first, one content width and a card grid. Every number has exactly one home on exactly one tab, and every number
- * comes from the server (lib/adminPortal.ts through GET /api/admin/portal, and View.admin for what the earlier admin page
+ * comes from the server (lib/adminPortal.ts through GET /api/admin/portal, and GET /api/admin/metrics for what the earlier admin page
  * counted). Test accounts are left out of every number; the chip at the top opens them under Members, Test accounts.
  * What the state keeps nothing for sits in one closed "Not measured yet" list on the tab it belongs to, never a card.
  *
@@ -20,7 +20,7 @@
  * closes an account asks in the page first, saying exactly what it will do.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import type { View } from "@/lib/tableTypes";
+import type { AdminStats } from "@/lib/tableTypes";
 import type { AttentionKind, MemberDetail, PortalReport, PortalWindow, WeekRow } from "@/lib/adminPortal";
 import { SOON_KEYS, SOON_PAGE } from "@/lib/soon";
 import { FEATURE_NAME } from "@/lib/radar/types";
@@ -55,7 +55,7 @@ export const OLD_SECTIONS: Record<string, SectionKey> = {
 /** A tab key, old or new, as one of the six tabs; null for anything else. */
 export const sectionOf = (k: string | null | undefined): SectionKey | null => (!k ? null : SECTIONS.some((s) => s.key === k) ? (k as SectionKey) : OLD_SECTIONS[k] ?? null);
 
-type Admin = NonNullable<View["admin"]>;
+type Admin = AdminStats;
 type Data = { report: PortalReport; up: boolean };
 /** The admin tools Admin.tsx draws, each placed in its tab. */
 export type SlotKey = "growth.network" | "members.list" | "members.adds" | "data.accuracy" | "data.requests" | "data.jobs" | "tools.starter" | "tools.tests" | "tools.close" | "tools.jobs";
@@ -1268,8 +1268,8 @@ function readTab(): SectionKey {
   return "story";
 }
 
-export function AdminPortal({ view, slots: makeSlots }: { view: View; slots: MakeSlots }) {
-  const a = view.admin!;
+/** `a`: GET /api/admin/metrics (app/post/Admin.tsx reads it), null until it is in; `failed`: why it is not. */
+export function AdminPortal({ a, failed, slots: makeSlots }: { a: AdminStats | null; failed?: string | null; slots: MakeSlots }) {
   const [tab, setTab] = useState<SectionKey>("story");
   const [member, setMember] = useState<string | null>(null);
   const [focus, setFocus] = useState<AttentionKind | null>(null);
@@ -1315,13 +1315,13 @@ export function AdminPortal({ view, slots: makeSlots }: { view: View; slots: Mak
   const today = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
   let body: ReactNode = null;
-  if (r) {
+  if (r && (a || member || tab === "members" || tab === "tools")) {
     if (member) body = <MemberPage id={member} back={() => (setMember(null), void load())} go={go} at={Date.parse(r.at)} />;
-    else if (tab === "story") body = <Story r={r} a={a} up={data!.up} go={go} win={win} setWin={setWin} />;
-    else if (tab === "growth") body = <Growth r={r} a={a} slots={slots} />;
+    else if (tab === "story") body = <Story r={r} a={a!} up={data!.up} go={go} win={win} setWin={setWin} />;
+    else if (tab === "growth") body = <Growth r={r} a={a!} slots={slots} />;
     else if (tab === "members") body = <Members r={r} open={open} focus={focus} slots={slots} go={go} view={membersView} setView={setMembersView} />;
-    else if (tab === "data") body = <DataQuality r={r} a={a} slots={slots} />;
-    else if (tab === "health") body = <SystemHealth a={a} up={data!.up} />;
+    else if (tab === "data") body = <DataQuality r={r} a={a!} slots={slots} />;
+    else if (tab === "health") body = <SystemHealth a={a!} up={data!.up} />;
     else if (tab === "tools") body = <Tools slots={slots} />;
   } else if (tab === "tools") body = <Tools slots={slots} />;
 
@@ -1344,12 +1344,12 @@ export function AdminPortal({ view, slots: makeSlots }: { view: View; slots: Mak
           <span>{r ? `${plural(r.testCount, "test account is", "test accounts are")} left out of every number` : "Test accounts are left out of every number"}</span>
           <span className="ap-chip-go">View them</span>
         </button>
-        {error ? (
+        {error ?? failed ? (
           <p className="ap-sub" role="status">
-            {error}
+            {error ?? failed}
           </p>
         ) : null}
-        {!r && !error ? <p className="ap-sub">Loading the numbers</p> : null}
+        {!body && !error && !failed ? <p className="ap-sub">Loading the numbers</p> : null}
         {body}
       </div>
     </div>

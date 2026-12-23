@@ -147,6 +147,11 @@ async function main() {
   const C = await import("../lib/stateCopy");
   const TOK = Object.fromEntries(members.map((m) => [m.id.slice(2), m.token])) as Record<"adm" | "pro" | "pro2" | "clo" | "tri" | "fre" | "hol", string>;
   const pub = t.tableInternals.pubId;
+  /** The records kept for a viewer: one member's own (viewerPart), and the admins' (adminViewStats), which an admin's table is put together from. */
+  const viewerStats = () => {
+    const [v, a] = [t.viewerViewStats(), t.adminViewStats()];
+    return { builds: v.builds + a.builds, patches: v.patches + a.patches };
+  };
   const act = (tok: string, a: unknown) => t.perform(tok, a as Parameters<typeof t.perform>[1], BASE);
   const tried = (tok: string, a: unknown) => act(tok, a).then(() => true, () => false);
   const mutate = (f: (s: Record<string, unknown>) => void) => t.tableInternals.mutate(f as never);
@@ -281,9 +286,9 @@ async function main() {
   const a0 = t.adminBlockStats().counts;
   for (let i = 0; i < 4; i++) await t.buildView(TOK.adm);
   check("Pilot metrics are counted once for an admin's loads of one state", t.adminBlockStats().counts === a0, t.adminBlockStats().counts - a0);
-  const w0 = t.viewerViewStats();
+  const w0 = viewerStats();
   for (let i = 0; i < 3; i++) await Promise.all([t.buildView(TOK.adm), t.buildView(TOK.pro)]);
-  check("a viewer's records are built once for their loads of one state", t.viewerViewStats().builds === w0.builds && t.viewerViewStats().patches === w0.patches, t.viewerViewStats());
+  check("a viewer's records are built once for their loads of one state", viewerStats().builds === w0.builds && viewerStats().patches === w0.patches, viewerStats());
 
   /* ---------- 1. their own writes ---------- */
   await act(TOK.adm, { type: "follow", companyId: pub("c_p3"), on: true });
@@ -316,13 +321,13 @@ async function main() {
   /* ---------- 2. what background jobs save ---------- */
   for (const tok of Object.values(TOK)) await t.buildView(tok);
   let sh = t.sharedViewStats();
-  let vw = t.viewerViewStats();
+  let vw = viewerStats();
   const checked0 = (await rec(TOK.fre, "c_p7")).checkedAt ?? null;
   skew += 5_000;
   await saveAbout([7, 8, 9], 1);
   for (const tok of Object.values(TOK)) await t.buildView(tok);
   check("website reads saved by the About job build the shared part from the one before, not whole", t.sharedViewStats().builds === sh.builds && t.sharedViewStats().patches === sh.patches + 1, [sh, t.sharedViewStats()]);
-  check("and each viewer's records from theirs", t.viewerViewStats().builds === vw.builds && t.viewerViewStats().patches > vw.patches, [vw, t.viewerViewStats()]);
+  check("and each viewer's records from theirs", viewerStats().builds === vw.builds && viewerStats().patches > vw.patches, [vw, viewerStats()]);
   const checked1 = (await rec(TOK.fre, "c_p7")).checkedAt ?? null;
   check("the company just read says so in every table (when Merlin last checked it)", !!checked1 && checked1 !== checked0 && (await rec(TOK.adm, "c_p7")).checkedAt === checked1 && (await rec(TOK.pro, "c_p7")).checkedAt === checked1, [checked0, checked1]);
   await parity("after the About job saves website reads");
@@ -336,7 +341,7 @@ async function main() {
   }
 
   sh = t.sharedViewStats();
-  vw = t.viewerViewStats();
+  vw = viewerStats();
   const quiet: [string, (s: Record<string, unknown>) => void][] = [
     ["the scheduler's note", (s) => void (((s.schedule ??= {}) as Record<string, unknown>).partsNote = { at: new Date().toISOString() })],
     ["a member's contacts", (s) => void (((s.network ??= {}) as Record<string, unknown>).m_fre = { people: [], at: new Date().toISOString() })],
@@ -347,14 +352,14 @@ async function main() {
   for (const [what, f] of quiet) {
     await mutate(f);
     for (const tok of Object.values(TOK)) await t.buildView(tok);
-    check(`${what} builds nothing whole`, t.sharedViewStats().builds === sh.builds && t.viewerViewStats().builds === vw.builds, [t.sharedViewStats(), t.viewerViewStats()]);
+    check(`${what} builds nothing whole`, t.sharedViewStats().builds === sh.builds && viewerStats().builds === vw.builds, [t.sharedViewStats(), viewerStats()]);
   }
   await parity("after saves no record reads");
   // A new member, and a member's first sign-in, reach only the seats that name them (Dec 11 release review: each one used to
   // build the shared part whole while every member's table waited): built from the parts before, the same as built whole.
   const nia = await t.joinMember("Nia Partsnew", "nia-parts@example.com", "", "10.1.2.3");
   for (const tok of Object.values(TOK)) await t.buildView(tok);
-  check("a member joining builds neither the shared part nor any viewer's records whole", t.sharedViewStats().builds === sh.builds && t.viewerViewStats().builds === vw.builds, [sh, vw, t.sharedViewStats(), t.viewerViewStats()]);
+  check("a member joining builds neither the shared part nor any viewer's records whole", t.sharedViewStats().builds === sh.builds && viewerStats().builds === vw.builds, [sh, vw, t.sharedViewStats(), viewerStats()]);
   await parity("after a member joins", [...Object.values(TOK), nia.token]);
   // Named on a seat (e_p10's holder): that seat now reads as a member's, in every table.
   const olin = await t.joinMember("Rex Seatholderqp", "rex-parts@example.com", "", "10.1.2.4");
@@ -433,11 +438,11 @@ async function main() {
 
   /* ---------- 7. the clock ---------- */
   for (const tok of toks) await t.buildView(tok);
-  const k0 = t.viewerViewStats().builds;
+  const k0 = viewerStats().builds;
   skew += t.SHARED_KEEP_MS + 1000;
   await saveAbout([1], 999);
   await t.buildView(TOK.adm);
-  check("once a viewer's records are SHARED_KEEP_MS old, they are built whole", t.viewerViewStats().builds === k0 + 1, t.viewerViewStats().builds - k0);
+  check("once a viewer's records are SHARED_KEEP_MS old, they are built whole", viewerStats().builds === k0 + 1, viewerStats().builds - k0);
   await parity("later on");
 
   // Only the last few viewers' records are kept (RN_VIEWER_PARTS): with none kept, every table is still right.

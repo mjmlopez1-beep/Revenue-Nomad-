@@ -75,6 +75,24 @@ try {
   check("on: admins only", (await get("tok-owner")).status === 200 && (await get("tok-p1")).status === 403 && (await get(null)).status === 403 && (await get("tok-owner", "", "; rn_as_member=1")).status === 403 && (await get("tok-p1", "?id=x")).status === 403);
   check("on: an admin's page has the new pages; a member's says nothing of them", (await t.buildView("tok-owner")).admin!.v3 === true && !JSON.stringify(await t.buildView("tok-p1")).includes('"v3"'));
 
+  {
+    // The page learns it from the metrics' own route (app/post/Admin.tsx): the tables it asks for carry none of the block.
+    const M = await import("../app/api/admin/metrics/route");
+    const metrics = async (tok: string, more = "") => {
+      const r = await M.GET(new NextRequest("https://merlin.example.com/api/admin/metrics", { headers: { cookie: `rn_table=${tok}${more}` } }));
+      return { status: r.status, text: await r.text() };
+    };
+    const on = await metrics("tok-owner");
+    delete process.env.RN_ADMIN3;
+    const off = await metrics("tok-owner");
+    process.env.RN_ADMIN3 = "1";
+    const again = await metrics("tok-owner");
+    check("the metrics say the new pages are on, and stop at once when they are off", JSON.parse(on.text).admin.v3 === true && !("v3" in JSON.parse(off.text).admin) && JSON.parse(again.text).admin.v3 === true);
+    const no = [await metrics("tok-p1"), await metrics("tok-owner", "; rn_as_member=1")];
+    check("and say nothing of them to a member, or to an admin looking as one", no.every((r) => r.status === 403 && !r.text.includes("v3")));
+    check("a table made for a page carries no metrics", !("admin" in (await t.buildView("tok-owner", { metrics: false }))));
+  }
+
   /* the promise */
   type S = Awaited<ReturnType<typeof t.loadState>>;
   const seedNow = await t.loadSeed();
@@ -145,7 +163,7 @@ try {
 
   /* the pages draw, and say nothing that isn't recorded */
   const draw = (a: typeof F.a) => {
-    const c = { a, by: new Map(a.people.map((p) => [p.id, p])), now: NOW, view, up: true };
+    const c = { a, by: new Map(a.people.map((p) => [p.id, p])), now: NOW, view, stats: view.admin!, up: true };
     const people = { ...c, seg: "all", setSeg: () => {}, q: "", setQ: () => {}, focus: false };
     return { today: el(UI.PAGES3.Today, c as never), people: el(UI.PAGES3.People, people as never), number: el(UI.PAGES3.NumberPage, { ...c, k: "here" } as never), journey: el(UI.PAGES3.Journey, c as never), growth: el(UI.PAGES3.Growth, c as never) };
   };
