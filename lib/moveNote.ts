@@ -17,10 +17,10 @@ import type { RadarKind, RadarRow } from "./radar/types";
 import { tidyLine } from "./matchRules";
 import { clientKinds, firstOf, myWords, seatWords, sharedLine, type SharedCompanies } from "./partners";
 import { NEUTRAL_VOICE, asSentence, expandContractions, phraseSlot, styleOf, type VoiceFormality, type VoiceProfile, type VoiceStyle } from "./voice";
-import { hiredWords, sinceMonth, type BuyerCtx, type Move, type MoveMe } from "./moves";
+import { hiredWords, knowTie, sinceMonth, type BuyerCtx, type Move, type MoveMe } from "./moves";
 import type { IntroAsk } from "./paths/intro";
 import { historyLines, openingLine, sourceNames, type WarmFacts, type WarmTie } from "./warmNote";
-import { hiringManager, roleWords, storyNote, type StoryLine, type Fix, type Gate, type MemberProof, type Rung, type Story, type StoryCompany, type StoryFact, type StoryIn, type StoryTie, type Trigger } from "./outreachStory";
+import { hiringManager, peerNote, peerTieOf, roleWords, storyNote, type PeerTie, type StoryLine, type Fix, type Gate, type MemberProof, type Rung, type Story, type StoryCompany, type StoryFact, type StoryIn, type StoryTie, type Trigger } from "./outreachStory";
 
 const flat = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
 /** "Hired a ..." -> "hired a ...", "A fractional ..." -> "a fractional ...". "I", "SaaS" and "CRO" stay as they are. */
@@ -55,6 +55,8 @@ export interface NoteFacts {
   pattern?: BuyerCtx | null;
   /** "knowHolder": the seat their own contact holds there ("the Marketing seat"), and whether it is still going. */
   held?: { seat: string; now: boolean } | null;
+  /** "knowHolder", "holderMessage" and "holderInvite": the fractional the note goes to (lib/outreachStory.ts peerNote). */
+  peer?: { now: boolean; fn: string | null; tie: PeerTie; onMerlin: boolean } | null;
   /** "peerInvite": they serve companies in the member's Crystal Ball, named only where the member has them unlocked (lib/partners sharedLine). */
   shared?: SharedCompanies | null;
   /**
@@ -220,7 +222,7 @@ export function noteFacts(m: Move, row: RadarRow, me: MoveMe, origin = "", nowMs
 }
 
 /** The notes the outreach engine writes: every note about a company. Peer notes (a seat holder, an invite, an ask) keep their templates. */
-export const STORY_KINDS: ReadonlySet<NoteKind> = new Set<NoteKind>(["know", "knowHolder", "intro", "buyer", "role", "roleCold", "firstTouch"]);
+export const STORY_KINDS: ReadonlySet<NoteKind> = new Set<NoteKind>(["know", "intro", "buyer", "role", "roleCold", "firstTouch"]);
 
 /**
  * The story's facts for a move: the company's (Move.story, from its record), else what the move itself carries (its open
@@ -278,6 +280,13 @@ function noteFactsBase(m: Move, row: RadarRow, me: MoveMe, origin = "", nowMs = 
   const base = { kind, company: m.name, since: null as string | null, saw: sawClause(row, m.name), me: meFacts, seat: null as string | null, role: null as string | null, link: null as string | null, ...(m.noteFn ? { forFn: m.noteFn } : {}) };
   // Someone in the member's own network: the warm facts on file (lib/warmNote.ts), whatever the note's situation.
   const warm = m.way.kind === "know" ? warmFactsOf(m, base.saw) : null;
+  // A contact of theirs who holds or held a seat there: a peer's note, whatever the tie (lib/outreachStory.ts peerNote).
+  if (kind === "knowHolder" && m.way.kind === "know" && m.way.person.seat) {
+    const p = m.way.person;
+    const st = p.seat!;
+    const tie = knowTie(p, nowMs);
+    return { ...base, saw: null, to: { name: p.name, email: p.email, from: p.email ? (p.unlocked ? "unlocked on Merlin" : "your own contacts") : null }, held: { seat: st.fn && st.fn !== "Other" ? `the ${st.fn} seat` : "the seat", now: st.now }, peer: { now: st.now, fn: st.fn, tie, onMerlin: !!p.src?.includes("messages") } };
+  }
   if (m.way.kind === "know" && m.way.person.notMet) {
     // Someone the member hasn't met: a first touch, never "It's been a little while". With a connection record on file
     // (lib/warmNote.ts), the warm note instead: "It's been a while since we connected", never shared history it lacks.
@@ -287,8 +296,7 @@ function noteFactsBase(m: Move, row: RadarRow, me: MoveMe, origin = "", nowMs = 
   }
   if (m.way.kind === "know") {
     const p = m.way.person;
-    const held = kind === "knowHolder" && p.seat ? { seat: p.seat.fn && p.seat.fn !== "Other" ? `the ${p.seat.fn} seat` : "the seat", now: p.seat.now } : null;
-    return { ...base, to: { name: p.name, email: p.email, from: p.email ? (p.unlocked ? "unlocked on Merlin" : "your own contacts") : null }, since: sinceMonth(p.last, nowMs), role: kind === "role" ? safeRole(m.open?.title) : null, held, warm };
+    return { ...base, to: { name: p.name, email: p.email, from: p.email ? (p.unlocked ? "unlocked on Merlin" : "your own contacts") : null }, since: sinceMonth(p.last, nowMs), role: kind === "role" ? safeRole(m.open?.title) : null, warm };
   }
   if (m.way.kind === "buyer" && m.way.name) {
     const w = m.way;
@@ -297,7 +305,8 @@ function noteFactsBase(m: Move, row: RadarRow, me: MoveMe, origin = "", nowMs = 
   }
   if (m.way.kind === "holder" && m.way.name) {
     const link = kind === "holderInvite" && m.way.invite ? `${origin}${m.way.invite.path}` : null;
-    return { ...base, to: { name: m.way.name, email: m.way.email, from: m.way.email ? "unlocked on Merlin" : null }, seat: seatWords(m.way.role, m.way.fn), link };
+    const w = m.way;
+    return { ...base, saw: null, to: { name: w.name!, email: w.email, from: w.email ? (w.own ? "your own contacts" : "unlocked on Merlin") : null }, seat: seatWords(w.role, w.fn), link, peer: { now: !!w.now, fn: w.fn, tie: w.tie ?? "never", onMerlin: w.member } };
   }
   if (m.way.kind === "role") return { ...base, to: null, role: safeRole(m.way.title) };
   return null;
@@ -363,16 +372,21 @@ function storyTemplate(f: NoteFacts): Template {
   return { ...asTemplate(r.stories[0]), stories: r.stories.map((x) => ({ story: x, t: asTemplate(x) })), facts: r.facts, rung: r.rung, improve: r.improve };
 }
 
+/** The notes to a fractional about a seat of theirs (lib/outreachStory.ts peerNote). */
+const PEER_KINDS: ReadonlySet<NoteKind> = new Set<NoteKind>(["knowHolder", "holderMessage", "holderInvite"]);
+
 /**
  * The note asks a person for help reaching the company (an introduction, or a word from a fractional who held a seat
  * there): once it went, the deal waits on them ("Asked Dana"), and the company itself is not Sent (lib/pipeline.ts askIntro).
  */
-export const noteAsks = (f: Pick<NoteFacts, "kind" | "wantIntro">): boolean =>
+export const noteAsks = (f: Pick<NoteFacts, "kind" | "wantIntro" | "peer">): boolean =>
+  // A catch-up with the fractional who is in a seat there now asks for nothing: nobody is waited on.
+  !(PEER_KINDS.has(f.kind) && f.peer?.now) &&
   ["intro", "introAsk", "ask", "knowHolder", "holderMessage", "holderInvite"].includes(f.kind) || (f.kind === "firstTouch" && !!f.wantIntro);
 
 /** The engine's input for a note: who it goes to (by name, or the posting's hiring manager by role), and how it asks. */
 export function storyInOf(f: NoteFacts, st: NonNullable<NoteFacts["story"]>): StoryIn {
-  const intro = f.kind === "intro" || f.kind === "knowHolder" || f.kind === "role" || (f.kind === "firstTouch" && !!f.wantIntro);
+  const intro = f.kind === "intro" || f.kind === "role" || (f.kind === "firstTouch" && !!f.wantIntro);
   const to = f.to ? { name: f.to.name, title: null } : f.kind === "roleCold" ? { name: null, title: null, role: hiringManager(f.role) } : null;
   return { company: st.company, me: { first: f.me.first, name: f.me.name, as: f.me.as, fn: f.me.fn, proof: st.proof }, to, tie: st.tie ?? null, mode: intro ? "intro" : f.kind === "roleCold" ? "role" : "talk", ...(f.forFn ? { about: f.forFn } : {}) };
 }
@@ -391,30 +405,12 @@ function template(f: NoteFacts): Template {
     ? { casual: `It's been a minute since ${f.since}.`, neutral: `It's been since ${f.since}, which is too long.`, formal: `It's been some time since we last spoke in ${f.since}.` }
     : { casual: "It's been a minute.", neutral: "It's been a little while.", formal: "It's been some time since we last spoke." };
   switch (f.kind) {
+    case "knowHolder":
     case "holderMessage":
     case "holderInvite": {
-      const seat = f.seat ?? "a fractional seat";
-      const kinds = f.me.clients ?? "similar companies";
-      return {
-        subject: `Your seat at ${co}`,
-        sentences: [
-          { casual: `You held ${seat} at ${co}, so you know how they buy.`, neutral: `You held ${seat} at ${co}, so you know how they buy.`, formal: `You held ${seat} at ${co}, so you know how they buy.` },
-          { casual: `I'm ${me} working with ${kinds}.`, neutral: `I'm ${me} and I work with ${kinds}.`, formal: `I'm ${me} and I work with ${kinds}.` },
-          {
-            casual: `I'm looking at ${co}${fn ? ` for ${fn} work` : ""}, the same kind of seat.`,
-            neutral: `I'm looking at ${co}${fn ? ` for ${fn} work` : ""}, the same kind of seat.`,
-            formal: `I'm considering ${co}${fn ? ` for ${fn} work` : ""}, the same kind of seat.`,
-          },
-          {
-            casual: "I'd love ten minutes on how the seat came about, and I'm happy to send referrals your way.",
-            neutral: "I'd value ten minutes on how the seat came about, and I'm glad to send referrals your way.",
-            formal: "I'd value ten minutes on how the seat came about, and I'd be glad to send referrals your way.",
-          },
-          { casual: "Up for swapping notes?", neutral: "Open to swapping notes and referrals?", formal: "Would you be open to comparing notes?" },
-        ],
-        short: [0, 1, 4],
-        ...(f.kind === "holderInvite" && f.link ? { tail: `Your seat is on Merlin, a data exchange for fractional operators. Claim it with this link and we're connected there.\n${f.link}` } : {}),
-      };
+      const x = f.peer ?? { now: false, fn: null, tie: "never" as const, onMerlin: false };
+      const n = peerNote({ company: co || null, now: x.now, fn: x.fn, tie: x.tie, onMerlin: x.onMerlin, me: { first: f.me.first, as: me }, link: f.kind === "holderInvite" ? f.link : null });
+      return { subject: n.subject, sentences: n.sentences, short: n.short, groups: n.groups, noSmalltalk: true, ...(n.tail ? { tail: n.tail } : {}) };
     }
     case "peerInvite": {
       // Fractionals' Invite to connect: a fractional who serves the same kind of clients. `seat` is their side ("RevOps"), when known.
@@ -633,3 +629,20 @@ export function linkedinSearchLink(name: string | null | undefined, company?: st
 }
 /** One address the member can write to, or null (the same rule as the links). */
 export const mailAddress = (to: string | null | undefined): string | null => addr(to) || null;
+
+/** The note to a fractional about a seat of theirs, written from a name on the page alone (app/post/IntroAsk.tsx): the same words as everywhere. */
+export function peerDraft(a: { name: string; company: string | null; now: boolean; fn: string | null; tie?: PeerTie; onMerlin?: boolean; me: { name: string | null; title?: string | null; function: string | null } }, voice: VoiceProfile | null = null): { subject: string; body: string } {
+  const f: NoteFacts = {
+    kind: "holderMessage",
+    company: a.company ?? "",
+    to: { name: a.name, email: null, from: null },
+    since: null,
+    saw: null,
+    me: { first: a.me.name ? firstOf(a.me.name) : "", name: flat(a.me.name), as: myWords(a.me.title, a.me.function), fn: a.me.function, clients: null },
+    seat: null,
+    role: null,
+    link: null,
+    peer: { now: a.now, fn: a.fn, tie: a.tie ?? "never", onMerlin: !!a.onMerlin },
+  };
+  return draftNote(f, voice);
+}

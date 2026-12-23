@@ -21,6 +21,7 @@ import { loadSeed, loadState, memberForToken, firstWinMark, isAdmin, tableIntern
 import { memberView, forgetView, type MemberView } from "./mcp/view";
 import { foundFor, pathsOn } from "./paths";
 import { warmLayersOf } from "./paths/layers";
+import { blockedWith } from "./paths/links";
 import { decidesByTitle } from "./decidesTitle";
 import { opportunity, seatState, oppFn, type OppWay, type Opportunity } from "./opportunity";
 import { FIRST_THREE, rankFirstThree, type F3In } from "./firstThree";
@@ -133,8 +134,9 @@ export async function firstWinInput(member: Member, nowMs = Date.now(), mv?: Mem
   let peersOn = false;
   if (pathsOn()) {
     const found = foundFor(seed, s, member, nowMs);
+    const gone = blockedWith(s, member.id);
     for (const c of found.contacts.values()) {
-      if (!c.companyId || c.member === member.id) continue;
+      if (!c.companyId || c.member === member.id || (c.member && gone.has(c.member))) continue;
       const pub = T.pubId(c.companyId);
       know.set(pub, (know.get(pub) ?? 0) + 1);
       const dm = decidesByTitle(c.title, f);

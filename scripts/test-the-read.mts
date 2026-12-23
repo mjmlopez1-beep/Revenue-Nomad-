@@ -220,7 +220,8 @@ const rLock = readOf({ c: { ...owner, hidden: true }, name: null, fn: "Sales", m
 check("read: a locked company is This company", rLock.head.startsWith("This company "), rLock.head);
 check("read: no function, no read", readOf({ c: owner, name: "Lumenfold", fn: "Other", me: ME, now: NOW }) === null);
 check("read: no proof -> the angle says so", read(owner, { me: { proof: null } }).lines[3].confidence === "Not known");
-const warm = read(owner, { way: { kind: "intro", name: "Jun Park", target: "Ivo Marsh", warm: true } });
+const warm = read(owner, { way: { kind: "intro", name: "Jun Park", target: "Ivo Marsh", warm: true, knows: true } });
+check("read: without evidence that they know each other, nobody can introduce", L(read(owner, { way: { kind: "intro", name: "Jun Park", target: "Ivo Marsh", warm: true } }), 2) === "Ivo Marsh, Head of Sales. Jun Park may know who to talk to there.");
 check("read: the warm path rides on who to approach", L(warm, 2) === "Ivo Marsh, Head of Sales. Jun Park can introduce you.", L(warm, 2));
 
 /* ---------- the Need tooltip ---------- */
@@ -269,7 +270,7 @@ check("wire: a locked company's read never names it", !/Lumenfold/.test(JSON.str
 type RV = Parameters<typeof readRoutesOf>[0] extends readonly (infer X)[] | null | undefined ? X : never;
 const node = (role: "you" | "person" | "target", label: string, sub: string | null = null, o: { locked?: boolean; company?: boolean } = {}) => ({ role, label, sub, initials: "XX", ...o });
 const route = (id: string, nodes: ReturnType<typeof node>[], o: { decides?: boolean; src?: string; none?: boolean } = {}): RV =>
-  ({ id, nodes, between: nodes.length - 2, decides: o.decides ?? false, src: (o.src ?? "linkedin") as never, type: (o.src === "direct" ? "Direct outreach" : "Direct connection") as never, links: [{ none: !!o.none }] as never }) as RV;
+  ({ id, nodes, between: nodes.length - 2, decides: o.decides ?? false, src: (o.src ?? "linkedin") as never, type: (o.src === "direct" ? "Direct outreach" : "Direct connection") as never, links: [{ none: !!o.none }, { knows: nodes.length === 3 }] as never }) as RV;
 const you = node("you", "You");
 const rowanKnown = route("r_rowan", [you, node("target", "Rowan Vale", "Co-founder & CEO · decides")], { decides: true });
 const ivoVia = route("r_ivo", [you, node("person", "Jun Park", "Peer on Merlin"), node("target", "Ivo Marsh", "Head of Sales · decides")], { decides: true });
@@ -277,14 +278,14 @@ const ivoKnown = route("r_ivo_k", [you, node("target", "Ivo Marsh", "Head of Sal
 const rowanCold = route("r_rowan_c", [you, node("target", "Rowan Vale", "Co-founder & CEO · decides")], { decides: true, src: "direct", none: true });
 const rr = (routes: RV[]) => readRoutesOf(routes);
 check("routes: reduced to who each ends at, who stands between, and cold", JSON.stringify(rr([ivoVia, rowanCold])) === JSON.stringify([
-  { id: "r_ivo", to: "Ivo Marsh", toTitle: "Head of Sales", decides: true, via: ["Jun"], cold: false },
-  { id: "r_rowan_c", to: "Rowan Vale", toTitle: "Co-founder & CEO", decides: true, via: [], cold: true },
+  { id: "r_ivo", to: "Ivo Marsh", toTitle: "Head of Sales", decides: true, via: ["Jun"], cold: false, catchUp: false, met: false, knows: true },
+  { id: "r_rowan_c", to: "Rowan Vale", toTitle: "Co-founder & CEO", decides: true, via: [], cold: true, catchUp: false, met: false, knows: false },
 ] satisfies ReadRoute[]), rr([ivoVia, rowanCold]));
 // The owner's bug: "Write to Rowan" beside "Write to Ivo". The warm path to Rowan is now the way to Ivo.
 const g1 = read(owner, { routes: rr([rowanKnown]) });
 check("gap 1: the read keeps Ivo (the Head of Sales) and the warm path is an intro to Ivo via Rowan", g1.approach.name === "Ivo Marsh" && g1.path?.kind === "through" && g1.path.to === "Ivo" && g1.path.via === "Rowan" && g1.path.routeId === "r_rowan", g1.path);
 check("gap 1: the Warm path words name Ivo, never Rowan alone", g1.path?.head === "An intro to Ivo" && g1.path.act === "Ask Rowan", g1.path);
-check("gap 1: Who to approach says the same way in", L(g1, 2) === "Ivo Marsh, Head of Sales. Rowan can introduce you.", L(g1, 2));
+check("gap 1: Who to approach says the same way in", L(g1, 2) === "Ivo Marsh, Head of Sales. You know Rowan there.", L(g1, 2));
 const g2 = read(owner, { routes: rr([rowanKnown, ivoVia]) });
 check("gap 1: a route that ends at Ivo shows first, through Jun", g2.path?.kind === "intro" && g2.path.routeId === "r_ivo" && g2.path.head === "1 introduction to Ivo" && g2.path.act === "Ask Jun" && L(g2, 2) === "Ivo Marsh, Head of Sales. Jun can introduce you.", [g2.path, L(g2, 2)]);
 const g3 = read(owner, { routes: rr([rowanKnown, ivoKnown]) });

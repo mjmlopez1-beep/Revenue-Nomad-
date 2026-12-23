@@ -11,6 +11,9 @@
  *    "Acme's fractional RevOps lead", "the person who held Acme's fractional Sales seat in 2022".
  */
 import { NEUTRAL_VOICE, expandContractions, type VoiceStyle } from "../voice";
+import { peerNote, type PeerNoteIn, type PeerTie } from "../outreachStory";
+import type { Proof } from "./evidence";
+import { peerAct } from "./ties";
 import type { PathKind, PathSource } from "./types";
 
 export interface Who {
@@ -20,6 +23,9 @@ export interface Who {
   src: PathSource[];
   /** Met through Google (meetings or mail), not only saved. */
   met: boolean;
+  /** How well the member knows them (lib/outreachStory.ts peerTieOf), and that they are on Merlin: a peer's note reads both. */
+  tie?: PeerTie;
+  onMerlin?: boolean;
 }
 
 /** "your LinkedIn connection", "you've met", "a member you've messaged", "in your contacts". */
@@ -51,6 +57,8 @@ export interface Parts {
   togetherEnd?: number | null;
   /** hired: "Hiring for the seat" or "Reported to"; a decision maker on a record has none. */
   rel?: string | null;
+  /** 2nd degree: what says the two know each other (lib/paths/evidence.ts). Never found without one. */
+  proof?: Proof;
   /** prevco through one of the company's leaders on Merlin (no seat on the other side). */
   leader?: boolean;
   /** client: the shared client's words. */
@@ -100,8 +108,8 @@ export function lineOf(p: Parts): string {
     case "colleague":
       return p.active ? `${who} works at ${p.bridge}, where ${other(p)} also holds a seat.` : `${who} works at ${p.bridge}, where ${other(p)} holds a seat now.`;
     case "prevco":
-      if (p.leader) return `${who} works at ${p.bridge}, where one of ${poss(p.target)} leaders also worked.`;
-      return p.active ? `${who} works at ${p.bridge}, where ${other(p)} held a seat${inYear(p.year)}.` : `${who} works at ${p.bridge}, where ${other(p)} also held a seat${inYear(p.year)}.`;
+      if (p.leader) return `${who} worked with one of ${poss(p.target)} leaders at ${p.bridge}.`;
+      return `${who} worked with ${other(p)} at ${p.bridge}${p.active ? inYear(p.year) : ""}.`;
     case "client":
       return `You and ${p.who.name} both worked with ${p.shared}. ${p.who.first} ${p.active ? "holds" : "held"} ${poss(p.target)} ${fnSeat(p.fn)} seat${p.active ? " now" : inYear(p.year)}.`;
   }
@@ -116,11 +124,11 @@ export function actionOf(p: Parts): string {
     case "hired":
       return `Write to ${f}. They have brought in a fractional before.`;
     case "seat":
-      return p.active ? `Ask ${f} for an intro to the team.` : `Ask ${f} how it went and who to talk to.`;
+      return p.active ? `${peerAct(f, p.who.tie !== undefined && p.who.tie !== "never")}.` : `Ask ${f} how it went and who to talk to.`;
     case "works":
       return `Ask ${f} who to talk to there.`;
     case "client":
-      return `Message ${f} on Merlin. You share a client.`;
+      return p.active ? `${peerAct(f, p.who.tie !== undefined && p.who.tie !== "never")}. You share a client.` : `Message ${f} on Merlin. You share a client.`;
     default:
       return `Ask ${f} for an intro.`;
   }
@@ -138,10 +146,26 @@ export interface MeWords {
   voice?: VoiceStyle | null;
 }
 
+const signed = (lines: string, first: string, me: MeWords): string => {
+  const v = me.voice ?? NEUTRAL_VOICE;
+  const greet = v.greeting === "none" ? "" : v.greeting.replace("{first}", first);
+  const sign = v.name === "none" ? "" : v.name === "full" ? me.name : me.name.trim().split(/\s+/)[0];
+  const body = [greet, lines, [v.signoff === "none" ? "" : v.signoff, sign].filter(Boolean).join("\n")].filter(Boolean).join("\n\n");
+  return v.contractions ? body : expandContractions(body);
+};
+/** A note to a fractional about a seat of theirs, from the one outreach engine (lib/outreachStory.ts peerNote), in the member's voice. */
+export function peerWords(x: Omit<PeerNoteIn, "me"> & { first: string; me: MeWords; voice?: VoiceStyle | null }): { subject: string; body: string } {
+  const me = { ...x.me, voice: x.voice ?? x.me.voice };
+  const n = peerNote({ company: x.company, now: x.now, fn: x.fn, tie: x.tie, onMerlin: x.onMerlin, me: { first: me.name.trim().split(/\s+/)[0], as: me.as || "a fractional leader" } });
+  const tone = me.voice?.formality ?? "neutral";
+  return { subject: n.subject, body: signed(n.groups.map((g) => g.map((k) => n.sentences[k][tone]).join(" ")).join("\n\n"), x.first, me) };
+}
+
 /** The note to send, in the member's voice: their greeting, their sign-off, their contractions. */
 export function noteOf(p: Parts, me: MeWords): { subject: string; body: string } {
-  const v = me.voice ?? NEUTRAL_VOICE;
   const t = p.target;
+  // They hold or held a seat there: a peer's note, never an ask of someone at work with their own client.
+  if (p.kind === "seat" || (p.kind === "client" && p.active)) return peerWords({ company: t, now: !!p.active, fn: p.fn ?? null, tie: p.who.tie ?? (p.who.met ? "well" : "never"), onMerlin: !!p.who.onMerlin, first: p.who.first, me });
   const I = `I'm ${me.as}${me.clients ? ` working with ${me.clients}` : ""}.`;
   let subject: string;
   let lines: string[];
@@ -154,12 +178,6 @@ export function noteOf(p: Parts, me: MeWords): { subject: string; body: string }
     case "works":
       subject = t ? `Quick question about ${t}` : "A quick question";
       lines = [I, `Would you be open to a quick chat about ${t ?? "your company"}, or to pointing me to the person who leads ${me.fn ?? "this"} there?`];
-      break;
-    case "seat":
-      subject = t ? `Quick question about ${t}` : "A quick question";
-      lines = p.active
-        ? [t ? `You're working with ${t} as their fractional ${p.fn ?? ""} lead.` : `You're a fractional ${p.fn ?? ""} lead at a company I'd like to work with.`, I, `I think there could be room for both of us there. Would you be open to introducing me to the team?`]
-        : [`You held the fractional ${p.fn ?? ""} seat at ${t ?? "a company I'm looking at"}.`.replace("  ", " "), I, `How did it go, and who would you talk to there today?`];
       break;
     case "client":
       subject = p.shared ? `${p.shared}, and a quick hello` : "A quick hello";
@@ -175,23 +193,22 @@ export function noteOf(p: Parts, me: MeWords): { subject: string; body: string }
       const seat = `fractional ${p.fn ?? ""}`;
       // The company is named just before: "their" from here on.
       const why = p.leader
-        ? `I believe one of their leaders worked at ${where}.`
+        ? `I believe you worked with one of their leaders at ${where}.`
         : p.active
           ? p.kind === "overlap"
             ? `I believe you worked with their ${seat} lead at ${where}.`
-            : `I believe their ${seat} lead ${p.kind === "colleague" ? "also works with" : "worked with"} ${where}.`
+            : p.kind === "colleague"
+              ? `I believe their ${seat} lead also works with ${where}.`
+              : `I believe you worked with their ${seat} lead at ${where}.`
           : p.kind === "overlap"
             ? `I believe you worked at ${where} with someone who held their ${seat} seat.`
-            : `I believe someone who held their ${seat} seat ${p.kind === "colleague" ? "works with" : "worked with"} ${where}.`;
+            : p.kind === "colleague"
+              ? `I believe someone who held their ${seat} seat works with ${where}.`
+              : `I believe you worked with someone who held their ${seat} seat at ${where}.`;
       lines = [`Quick ask. ${I}`, `${t ?? "There's a company that"} looks like a strong fit for what I do, and ${why.replace("  ", " ")}`, "Would you be open to introducing us? I'm happy to send a short note you can forward."];
       if (!t) lines[1] = `There's a company I'd like to work with, and ${why.replace("  ", " ")}`;
     }
   }
-  const greet = v.greeting === "none" ? "" : v.greeting.replace("{first}", p.who.first);
-  const sign = v.name === "none" ? "" : v.name === "full" ? me.name : me.name.trim().split(/\s+/)[0];
-  const close = [v.signoff === "none" ? "" : v.signoff, sign].filter(Boolean).join("\n");
-  let body = [greet, lines.join(" "), close].filter(Boolean).join("\n\n");
-  body = body.replace(/ {2,}/g, " ").replace(/ \./g, ".").replace(/ ,/g, ",");
-  if (!v.contractions) body = expandContractions(body);
-  return { subject, body };
+  const text = lines.join(" ").replace(/ {2,}/g, " ").replace(/ \./g, ".").replace(/ ,/g, ",");
+  return { subject, body: signed(text, p.who.first, me) };
 }

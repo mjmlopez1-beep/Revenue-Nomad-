@@ -65,7 +65,7 @@ export async function waysIn(ctx: Ctx, a: { company_id?: string }): Promise<Tool
     routes: out,
     ...(v.plan?.current ? { your_plan: { route_id: v.plan.route, step: `${Math.min(v.plan.step, v.plan.steps)} of ${v.plan.steps}`, done: v.plan.done } } : {}),
     how_merlin_estimates: HOW_ESTIMATED,
-    how_to_use: `way_in is the route's type in words (Direct connection or Direct outreach when nobody is in between; else ${[...WAY_BANDS].reverse().join(", ")}: a Warm intro always has someone to introduce the member), Merlin's read, not a prediction: never turn it into a percentage or a time to a meeting. The member goes with a route on Merlin, in Your way into ${v.name}, where the people they know are named and the notes are drafted. Nothing is sent without them.`,
+    how_to_use: `way_in is the route's type in words (Direct connection or Direct outreach when nobody is in between; else ${[...WAY_BANDS].reverse().join(", ")}: a Warm intro has someone the member knows in between), Merlin's read, not a prediction: never turn it into a percentage or a time to a meeting. The member goes with a route on Merlin, in Your way into ${v.name}, where the people they know are named and the notes are drafted. Nothing is sent without them.`,
   };
 }
 

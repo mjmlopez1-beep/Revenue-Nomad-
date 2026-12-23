@@ -749,7 +749,7 @@ function headlineOf(view: FxView, records: FractionalRec[], rows: FractionalRec[
 function emptyWords(view: FxView, filtered: boolean, anySource: boolean): string {
   if (filtered) return "Nobody matches these filters.";
   if (view === "know") return anySource ? "Nobody in your contacts is on this list yet. Invite them from All." : "Connect your network above, and the fractionals you have already met show here.";
-  if (view === "passed") return "Nobody has referred you a company yet. While you are open to leads, a company a fractional refers to you opens free for you.";
+  if (view === "passed") return "Nobody has referred you a company yet. While you are open to leads, a fractional can refer you one.";
   if (view === "same") return "Say who your clients are, and Merlin finds the fractionals who serve the same kind.";
   return "Nobody on file yet.";
 }
@@ -907,7 +907,7 @@ function LeadsStrip({ peers, first, all, onAll, focus, openTeam }: { peers: Retu
         line={l.line}
         sub={
           l.status === "new"
-            ? `${l.note ? `“${l.note.slice(0, 90)}${l.note.length > 90 ? "…" : ""}” · ` : ""}${timeAgo(l.at)} · Opened free for you`
+            ? `${l.note ? `“${l.note.slice(0, 90)}${l.note.length > 90 ? "…" : ""}” · ` : ""}${timeAgo(l.at)}${l.opened ? " · Opened free for you" : ""}`
             : l.status === "taken"
               ? `${timeAgo(l.at)} · ${l.won ? "You won it" : `In your pipeline${l.stage ? `, at ${l.stage}` : ""}`}`
               : `${timeAgo(l.at)} · You said it is not for you. ${l.who.first} has been told.`
@@ -965,13 +965,13 @@ function LeadsStrip({ peers, first, all, onAll, focus, openTeam }: { peers: Retu
       {col(
         "Referrals for you",
         toItems,
-        first ? (peers ? "" : "") : "Each one opened free for you",
+        "",
         first ? (
           <>
-            <span className="fy-pill">Example</span> A fractional refers you a company with an open role in your function. It opens free for you: take it, or say it is not for you.
+            <span className="fy-pill">Example</span> A fractional refers you a company with an open role in your function. Take it, or say it is not for you.
           </>
         ) : (
-          "No referrals for you yet. While you are open to leads, a company a fractional refers to you opens free for you."
+          "No referrals for you yet. While you are open to leads, a fractional can refer you a company."
         ),
         fresh,
       )}
@@ -979,7 +979,7 @@ function LeadsStrip({ peers, first, all, onAll, focus, openTeam }: { peers: Retu
         "Referrals sent",
         byItems,
         peers.sent.length ? `${peers.sent.length} referred · ${taken} taken · ${won} won${earned ? ` · ${earned} credits earned` : ""}` : `${peers.passesLeft} of 10 referrals left today`,
-        "No referrals sent yet. Open a card and choose Refer it to a fractional. The company opens free for them, and you earn 5 credits when it is taken.",
+        "No referrals sent yet. Open a card and choose Refer it to a fractional. You earn 5 credits when it is taken.",
       )}
     </section>
   );
@@ -1342,7 +1342,7 @@ export function YourCard({ me, mine, first, peers, onClose, onKnow, phone }: { m
             () => void run("dir", me.nameHidden ? { type: "settings", nameHidden: false } : { type: "settings", fractionals: !listed }),
           )}
           {sw("hide", "Hide my name on my seats", !!me.nameHidden, me.nameHidden ? 'On. Seats read "A fractional (name hidden)".' : "Off. Your name shows on your seats.", () => void run("hide", { type: "settings", nameHidden: !me.nameHidden }))}
-          {sw("leads", "Open to leads", me.leads !== false, me.leads !== false ? "On. A company referred to you opens free for you." : "Off. Nobody can refer you a company.", () => void run("leads", { type: "settings", leads: me.leads === false }))}
+          {sw("leads", "Open to leads", me.leads !== false, me.leads !== false ? "On. A fractional can refer you a company." : "Off. Nobody can refer you a company.", () => void run("leads", { type: "settings", leads: me.leads === false }))}
           {close && !evidenceSoonNow() ? (
             sw(
               "ev",

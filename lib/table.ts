@@ -5389,7 +5389,10 @@ function cellOf(s: State, me: Member | null, node: Node | undefined, entity: Ent
     if (key === "operator" && idx) {
       // "Member" only for someone on Merlin now: a seed member we invited who never signed in is just a name.
       const m = seatHolder(s, idx, node!.id, v);
-      if (m && (m.id === me?.id || signedIn(s, idx, m.id))) out.member = { title: m.title ?? "", you: !!me && m.id === me.id };
+      // Never across a block, either way: the seat reads as one whose holder isn't on Merlin and can't be invited, with
+      // nothing that says why (scripts/test-blockfellow.mts compares the two).
+      const apart = !!m && !!me && ((s.blocks?.[me.id] ?? []).includes(m.id) || (s.blocks?.[m.id] ?? []).includes(me.id));
+      if (m && !apart && (m.id === me?.id || signedIn(s, idx, m.id))) out.member = { title: m.title ?? "", you: !!me && m.id === me.id };
       if (mine && entity === "engagement" && (node as EngNode).source === SEAT_SCAN) out.claimed = true;
     }
     return out;
@@ -8693,6 +8696,25 @@ async function fullView(
           er.invite = { path: connectPath(s, idx, me, e, true), ...(at ? { at } : {}), ...(k ? { n: k } : {}), ...(connected ? { connected: true } : {}) };
         });
     }
+    // A named holder not on Merlin is someone to ask, unless they asked not to be invited or are across a block (cellOf left
+    // their "member" out). The record of both is the same (scripts/test-blockfellow.mts).
+    const quiet = new Set(s.grow?.noInvite ?? []);
+    engs.forEach((e, n) => {
+      const er = engRecs[n];
+      const op = er.cells.operator;
+      if (er.yours || op?.s !== "value" || op.member) return;
+      const h = seatHolder(s, idx, e.id, valueOf(e, s, "operator"));
+      if (h && signedIn(s, idx, h.id)) return;
+      // A seat found on public profiles that is a member's: the block holds there too.
+      const f = h ?? foundMemberOf(s, g.engagements.get(e.id));
+      if (f && me && ((s.blocks?.[me.id] ?? []).includes(f.id) || (s.blocks?.[f.id] ?? []).includes(me.id))) return;
+      if (quiet.size) {
+        const pi = personIndex(g, s);
+        const gi = pi.groupOf.get(e.id);
+        if (gi !== undefined && quiet.has(`r:${pi.groups[gi].rid}`)) return;
+      }
+      er.askable = true;
+    });
     // The About is the longest text on a record and only an open record shows it: the table carries a marker, GET ?about= the text.
     if (!withAbout && cells.about?.s === "value") cells.about = ABOUT_LATER();
     const leads = leadsOf(s, c.id, hidden, me?.id);
@@ -13040,7 +13062,7 @@ export async function perform(
             if (a.leads) delete p.leadsOff;
             else p.leadsOff = true;
             s.profiles[me.id] = p;
-            return { message: a.leads ? "You're open to leads. A company a fractional refers to you opens free for you." : "Leads are off. Nobody can refer you a company until you turn them on again." };
+            return { message: a.leads ? "You're open to leads. A fractional can refer you a company." : "Leads are off. Nobody can refer you a company until you turn them on again." };
           }
           // "Show me in the Fractionals directory" (Referral partners' switch, `partners`, is the same one now).
           const show = typeof a.fractionals === "boolean" ? a.fractionals : typeof a.partners === "boolean" ? a.partners : null;

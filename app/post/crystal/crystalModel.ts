@@ -5,6 +5,7 @@
  * the timeline's positions. Never a number for how likely: the band (High, Medium, Low) and a word
  * for each signal's weight (BUILD_PLAN part 8: no numeric score).
  */
+import { peerAct } from "@/lib/paths/ties";
 import { WAY_IN_WORDS, wayInKind } from "@/lib/wayIn";
 import type { Icp } from "@/lib/tableTypes";
 import { STRENGTH_WORD, sigAge, sigIsNew, type RadarKind, type RadarRow, type RadarSigView } from "@/lib/radar/types";
@@ -309,6 +310,16 @@ export function moveOf(row: Pick<RadarRow, "kinds" | "band">, w: WayFacts): { mo
       hasWay: false,
     };
   }
+  if (kind === "holder" && w.open && w.holder && w.holderNow)
+    return {
+      move: peerAct(w.holder, false),
+      way: "Works there now",
+      go: "record",
+      goText: "Draft a note",
+      long: `Ask ${w.holder} how it is going and offer your help.`,
+      wayLong: `${w.holder} holds a fractional seat there now. Fellow fractionals are free to see and to message.`,
+      hasWay: true,
+    };
   if (kind === "holder" && w.open && w.holder)
     return {
       move: `Ask ${w.holder}`,

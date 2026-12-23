@@ -39,6 +39,7 @@ import { landingOn } from "./landing";
 import { hiddenMember, isTest, linksOf, madeUp, pairOk } from "./paths/links";
 import { warmLayersOf } from "./paths/layers";
 import { foundFor } from "./paths";
+import { tieToPeer } from "./paths/find";
 import { contactEvidence, tieCmp, tieView, type TieGrade } from "./paths/tieLabel";
 import type { Evidence } from "./paths/rank";
 import type { CoLayer } from "./paths/layers";
@@ -1014,7 +1015,8 @@ function mapFor(seed: Seed, s: State, me: Member, nowMs: number): MapView {
   // DATA-9: the member's ideal client orders the list (a locked company reads its free facts alone, as its row shows).
   const icp = T.idealIcpOf(seed, s, me.id);
   const one = (v: string | null | undefined) => (v ? [v] : []);
-  const frs: MapFrIn[] = [...L.links].map(([id, k]) => ({ id: T.pubId(id), name: T.memberNameById(seed, s, id, me.id), title: ownTitle(s.profiles[id] ?? {}) || "", why: k.why, since: k.since, shares: L.sightFrom.includes(id) }));
+  const touched = new Set([...foundFor(seed, s, me, nowMs).contacts.values()].filter((c) => c.member && tieToPeer(c, nowMs) !== "never").map((c) => c.member!));
+  const frs: MapFrIn[] = [...L.links].map(([id, k]) => ({ id: T.pubId(id), name: T.memberNameById(seed, s, id, me.id), title: ownTitle(s.profiles[id] ?? {}) || "", why: k.why, since: k.since, shares: L.sightFrom.includes(id), met: touched.has(id) }));
   // The member's best tie on each path (lib/paths/tieLabel.ts), from their own sources: the people they know there
   // (layer 1), those and the fractionals they are connected with who open it (layer 2), or the fractionals who can
   // reach someone there (layer 3). The same people the row names.
@@ -1057,6 +1059,7 @@ function mapFor(seed: Seed, s: State, me: Member, nowMs: number): MapView {
       via: hidden ? [] : x.links.map((m) => T.pubId(m)),
       ...(hidden && x.links.length ? { viaN: x.links.length } : {}),
       seated: hidden ? [] : (x.seated ?? []).map((m) => T.pubId(m)),
+      ...(!hidden && x.now?.length ? { now: x.now.map((m) => T.pubId(m)) } : {}),
       sight: x.sight.map((m) => T.pubId(m)),
       know: x.keys.length,
       since: x.since,

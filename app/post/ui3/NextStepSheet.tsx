@@ -21,7 +21,9 @@ import { useKnown } from "../network/usePaths";
 import { useWayIn } from "../network/useWays";
 import { openConversation } from "../Messages";
 import { relOfWarmth } from "./model";
-import { CompanyNoteSheet } from "./CompanyPeople";
+import { catchUpRoute } from "@/lib/paths/ties";
+import { seatOfName } from "./coIntel";
+import { CompanyNoteSheet, holderDraft, useSeatKnown } from "./CompanyPeople";
 import { DraftSheet, PersonDraftSheet, personNote, useResolved } from "./PersonCard";
 import { askedOf, dealOf } from "./dealState";
 import { useRecord } from "./recordStore";
@@ -92,12 +94,16 @@ const RECORD_WAIT_MS = 6000;
 function RecordSheet({ id, way, onClose, onNone }: { id: string; way: DayWay; onClose: () => void; onNone: () => void }) {
   const c = useApp();
   const i = c.byId.get(id) ?? null;
+  const seat = useMemo(() => (i ? seatOfName(i, way.nodes.find((n) => n.role === "via")?.label) : null), [i, way]);
+  const mine = useSeatKnown(i, seat);
   const draft = useMemo(() => {
     const row = { id, kinds: [], lines: [] };
+    // A fractional in their seat now: the same catch-up note as their card and their row (CompanyPeople.tsx holderDraft).
+    if (i && way.catchUp && seat) return holderDraft(i, seat, "merlin", mine);
     return i && !i.c.hidden ? { m: buildMove(i.c, row, undefined, c.me, true), row } : null;
-  }, [i, id, c.me]);
+  }, [i, id, c.me, way.catchUp, seat, mine]);
   const w = draft?.m.way;
-  const to = w && (w.kind === "holder" || w.kind === "buyer") && w.name ? { name: w.name, role: w.kind === "holder" ? w.role : w.title } : null;
+  const to = w && (w.kind === "holder" || w.kind === "buyer") && w.name ? { name: w.name, role: w.kind === "holder" ? seat?.what ?? w.role : w.title } : null;
   const ok = !!draft && !!to && way.button.endsWith(firstOf(to.name));
   useEffect(() => {
     if (!ok) (onClose(), onNone());
@@ -117,7 +123,11 @@ function WaySheet({ id, name, route: rid, way, onClose }: { id: string; name: st
   const last = route ? route.nodes[route.nodes.length - 1] : null;
   const { k } = useResolved({ companyId: null, label: via?.label ?? null, named: !!via && !via.locked && !via.company });
   const i = c.byId.get(id) ?? null;
-  const warm = useMemo(() => (via && k && i && !i.c.hidden ? personNote(c.me, i, null, k, null, { intro: true, recent: known?.recent ?? null, signal: null }) : null), [via, k, i, c.me, known?.recent]);
+  // In a seat there now: the catch-up note, whoever they are to the member. Never an ask for an introduction.
+  const seat = useMemo(() => (i && via && route && catchUpRoute(route) ? seatOfName(i, via.label) : null), [i, via, route]);
+  const mine = useSeatKnown(i, seat);
+  const peer = useMemo(() => (i && seat ? holderDraft(i, seat, "merlin", mine) : null), [i, seat, mine]);
+  const warm = useMemo(() => (via && !via.at?.startsWith("h") && k && i && !i.c.hidden ? personNote(c.me, i, null, k, null, { intro: true, recent: known?.recent ?? null, signal: null }) : null), [via, k, i, c.me, known?.recent]);
   const [plain, setPlain] = useState(false);
   // The route didn't load (a busy minute, a dropped connection): a note straight to someone needs only their name, and the record has it.
   const direct = way && (way.kind === "know" || way.kind === "write") ? way.nodes.find((n) => n.role === "decides") ?? null : null;
@@ -132,6 +142,7 @@ function WaySheet({ id, name, route: rid, way, onClose }: { id: string; name: st
   }, [lost]);
   if (toDirect) return <PersonDraftSheet r={{ companyId: id, label: direct.label, named: true, sub: direct.sub ?? undefined }} onClose={onClose} onNone={() => setPlain(true)} />;
   if (!route || !last) return null;
+  if (peer && seat?.name) return <DraftSheet draft={peer} to={{ name: seat.name, role: seat.what }} hideWarmth onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
   if (warm && k) return <DraftSheet draft={warm} to={{ name: k.name, role: k.title }} hideWarmth={!relOfWarmth(k.warmth)} intro onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
   if (!via && !plain && i && !last.locked && !last.company) return <PersonDraftSheet r={{ companyId: id, label: last.label, named: true, sub: last.sub, how: [route.chain] }} onClose={onClose} onNone={() => setPlain(true)} />;
   return <AskSheet route={route} company={name ?? "this company"} companyId={id} onClose={onClose} onSent={() => void markRoute(toast, id, route)} />;

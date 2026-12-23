@@ -35,7 +35,7 @@ import type { RadarRow } from "@/lib/radar/types";
 import type { Me } from "@/lib/tableTypes";
 import type { Move } from "@/lib/moves";
 import { buyerCtx, fromGoogle, personNoteMove } from "@/lib/moves";
-import { companyStory } from "@/lib/outreachStory";
+import { companyStory, peerTieOf } from "@/lib/outreachStory";
 import { noteAsks, draftNote, gmailLink, noteFacts, type NoteFacts } from "@/lib/moveNote";
 import { tieOf } from "@/lib/warmNote";
 import { normalizeHq } from "@/lib/geo";
@@ -60,7 +60,7 @@ import { Av } from "./parts";
 import { coTitle, openRole, relOfWarmth, type RelBand } from "./model";
 import { personDraftKey } from "@/lib/personDrafts";
 import { cardOf, creditsWord, earnAmt, earnMark, spendMark, contactHead, contactState, contactSub, earnOf, tenureLine, whyTheyMatter, type Card, type CardCo, type ClayNever, type Contact, type ContactState, type Earn, type Give, type WhyIn } from "./personModel";
-import { isLeaderTitle, nameKey } from "./coIntel";
+import { isLeaderTitle, nameKey, seatOfName } from "./coIntel";
 import { useAddThem, type AddThemIn } from "./AddConfirm";
 import { addedWords } from "./addConfirmModel";
 import { CO_ACT_WORDS } from "./coActs";
@@ -182,6 +182,8 @@ export function personNote(
   const email = k?.email || (em?.s === "value" && em.v ? em.v : opts.email || (em?.s === "locked" ? "locked" : null));
   const r = openRole(i, me.function ?? null);
   const role = r && r.mine ? { seatId: r.e.id, title: r.title } : null;
+  // A seat of theirs at this company: a peer's note (lib/outreachStory.ts peerNote), on their card as on every page.
+  const held = k ? seatOfName(i, k.name) : null;
   return personNoteMove({
     company: { id: i.c.id, name: i.c.name },
     // Someone in the member's own network: the dated tie on file and where they came from, for the warm note and its no-email line.
@@ -194,6 +196,8 @@ export function personNote(
     ctx: buyerCtx(i.c, me, null),
     intro: opts.intro,
     why: opts.why,
+    seat: held ? { id: held.id, fn: held.fn, now: held.active } : null,
+    tie: k ? peerTieOf(k) : undefined,
     signal: opts.signal ?? null,
     recent: opts.recent ?? null,
     // What the note is written from (lib/outreachStory.ts): the company's triggers and facts on the member's own record.

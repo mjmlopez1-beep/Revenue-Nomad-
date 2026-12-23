@@ -99,7 +99,7 @@ check('the line under it: "Since May 2026", never the title again', CI.seatWayDa
 const [past] = CI.seatWays([seat({ active: false, start: "2024-02", end: "2025-11", endYear: "2025", member: true })]);
 check('a past one: "Joshua was their Fractional CMO", "Feb 2024 to Nov 2025 · On Merlin"', past.line === "Joshua was their Fractional CMO" && CI.seatWayDates(past.s) === "Feb 2024 to Nov 2025 · On Merlin", [past.line, CI.seatWayDates(past.s)]);
 const [anon] = CI.seatWays([seat({ name: null, holder: "company" })]);
-check("not named yet: described, never named, the title once", anon.line === "Their current Fractional CMO could open the door." && (anon.line.match(/Fractional/g) ?? []).length === 1, anon.line);
+check("not named yet: described, never named, the title once", anon.line === "Their current Fractional CMO works there now." && (anon.line.match(/Fractional/g) ?? []).length === 1, anon.line);
 const people = src("app/post/ui3/CompanyPeople.tsx");
 check("the company page's row says the normalized title and its dates (seatLineWords), not the raw role", /s\.what/.test(src("app/post/ui3/company/pageModel.ts")) && /seatDates\(s\)/.test(src("app/post/ui3/company/pageModel.ts")) && !/s\.role \?\? \(s\.fn/.test(src("app/post/ui3/company/pageModel.ts")));
 check("the seats panel and the holder card show the normalized title, never s.role raw", !/\{s\.role \?\? \(s\.fn/.test(people) && /s\.role \|\| s\.fn \? s\.what/.test(people));

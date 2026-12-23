@@ -31,7 +31,7 @@ import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
 import { memberRead } from "@/lib/usageGuard";
 import { memberForToken } from "@/lib/table";
-import { companyLayers, companyPaths, deleteConnections, deleteContacts, importConnections, importContacts, knownView, pathsView, setAway } from "@/lib/paths";
+import { companyLayers, companyPaths, deleteConnections, deleteContacts, importConnections, importContacts, knownView, pathsView, setAway, setSame } from "@/lib/paths";
 import { FILE_MAX_BYTES } from "@/lib/paths/types";
 import { getInView, planLines, warmView, wayAct, wayIn, type WayOp } from "@/lib/paths/ways";
 import type { WarmView } from "@/lib/paths/types";
@@ -103,7 +103,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (size > FILE_MAX_BYTES + 4096) return fail("That file is too large. Pick one under 8 MB.", 413);
   const raw = await req.text();
   if (raw.length > FILE_MAX_BYTES + 4096) return fail("That file is too large. Pick one under 8 MB.", 413);
-  type Body = { op?: unknown; csv?: unknown; company?: unknown; do?: unknown; route?: unknown; step?: unknown; answer?: unknown; key?: unknown; on?: unknown; keys?: unknown };
+  type Body = { op?: unknown; csv?: unknown; company?: unknown; do?: unknown; route?: unknown; step?: unknown; answer?: unknown; key?: unknown; on?: unknown; keys?: unknown; seat?: unknown; pick?: unknown };
   let body: Body | null = null;
   try {
     body = parseOwn(raw) as Body;
@@ -129,6 +129,13 @@ export const POST = guarded(async (req: NextRequest) => {
         if (limited(`paths-away:${key}`, 240, 60 * 60_000)) return fail("That's a lot at once. Give it a few minutes.", 429);
         const on = body.on !== false;
         return NextResponse.json({ known: await setAway(token, body.key, on), message: on ? "Set aside. Merlin remembers it on every read." : "Back in People I know." }, { headers: noStore });
+      }
+      case "same": {
+        // "Is this your contact?" (lib/paths/same.ts): the member's yes, no or Undo. The answer names nobody in the log.
+        if (limited(`paths-same:${key}`, 240, 60 * 60_000)) return fail("That's a lot at once. Give it a few minutes.", 429);
+        const undo = body.on === false;
+        const known = await setSame(token, body.seat, body.pick, undo);
+        return NextResponse.json({ known, message: undo ? "Taken back." : body.pick ? "Saved. Only you see this." : "Saved. Merlin won't ask again." }, { headers: noStore });
       }
       case "way": {
         if (limited(`paths-way:${key}`, 120, 60 * 60_000)) return fail("That's a lot at once. Give it a few minutes.", 429);
