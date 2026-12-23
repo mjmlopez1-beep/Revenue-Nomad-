@@ -62,7 +62,6 @@ export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place
     const v = (new URLSearchParams(window.location.search).get("join") ?? "").trim();
     return EMAIL_RE.test(v) ? v : "";
   });
-  const [name, setName] = useState("");
   const [error, setError] = useState<{ text: string; member?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   /** The 6-digit code from the email, for finishing on another device. */
@@ -96,7 +95,7 @@ export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place
     e.preventDefault();
     if (busy) return;
     // The same test a seat holder's name gets, so the member can be matched to seats they held.
-    const n = name.trim().replace(/\s+/g, " ");
+    const n = (nameRef.current?.value ?? "").trim().replace(/\s+/g, " ");
     if (!PERSON_NAME_RE.test(n)) {
       setError({ text: "Add your first and last name, like Jane Smith." });
       return;
@@ -131,7 +130,6 @@ export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place
 
   const reset = () => {
     setStep("email");
-    setName("");
     setError(null);
   };
 
@@ -215,15 +213,17 @@ export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place
         </label>
         <div className="lp-join-row">
           <input
+            // The field keeps its own text and Open Merlin reads it there. Held in state, a name typed while the page was
+            // still busy (a visitor's first seconds) was wiped, and they were asked for it again.
+            key="name"
             ref={nameRef}
             id={`${id}-name`}
             className="input lp-join-input"
             name="name"
             autoComplete="name"
             placeholder="Jane Smith"
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value);
+            defaultValue=""
+            onChange={() => {
               if (error) setError(null);
             }}
             aria-invalid={!!error}
