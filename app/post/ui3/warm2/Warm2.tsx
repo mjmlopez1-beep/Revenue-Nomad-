@@ -103,6 +103,8 @@ export function Warm2() {
   }, [at]);
   useUi3Head([{ label: "Explore" }], "Warm Paths");
 
+  // Kept here, so Back from a company opened on the map is the map again.
+  const [map, setMap] = useState(false);
   const [job, setJob] = useState<Job | null>(null);
   const [team, setTeam] = useState<{ id: string; first: string; company: string | null } | null>(null);
   const nav: Nav = {
@@ -129,7 +131,7 @@ export function Warm2() {
       )}
       <PageShell template="list" legacy={legacy} className={legacy ? (view.v === "all" ? "wp-main" : undefined) : "w2"}>
         <div ref={box} className={legacy ? undefined : "u3-wrap"} data-w2-view={view.v}>
-          {view.v === "home" ? <Home nav={nav} /> : null}
+          {view.v === "home" ? <Home nav={nav} map={map} setMap={setMap} /> : null}
           {view.v === "person" ? <Person key={view.id} id={view.id} nav={nav} /> : null}
           {view.v === "co" ? <Company key={view.id} id={view.id} nav={nav} /> : null}
           {view.v === "nobody" ? <Nobody name={view.name} nav={nav} /> : null}
@@ -230,10 +232,9 @@ const sourceMissing = (h: W2Home) => h.has.reading || h.has.signedOut || (!h.has
 
 /* ---------- home ---------- */
 
-function Home({ nav }: { nav: Nav }) {
+function Home({ nav, map, setMap }: { nav: Nav; map: boolean; setMap: (on: boolean) => void }) {
   const { me } = useApp();
   const r = useW2<W2Home>("home");
-  const [map, setMap] = useState(false);
   const [li, setLi] = useState(false);
   const h = r.data;
   // The sidebar's number is this page's own.

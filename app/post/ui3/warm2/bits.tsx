@@ -175,7 +175,7 @@ export function Fan({ mid, end }: { mid: FanNode[]; end: FanNode[] }) {
   if (m.length === 3 && m[1].next && !m[0].next) [m[0], m[1]] = [m[1], m[0]];
   else if (m.length === 3 && m[1].next && !m[2].next) [m[1], m[2]] = [m[2], m[1]];
   const long = m.some((a) => a.next);
-  const [x0, x1, x2, x3] = long ? [12, 37.5, 62.5, 88] : [12, 50, 50, 86];
+  const [x0, x1, x2, x3] = long ? [12.5, 37.5, 62.5, 87.5] : [12, 50, 50, 86];
   const e = end.slice(0, 3);
   const rows = Math.max(m.length, e.length);
   // The box grows with its rows (warm2.css), so a name never sits under the next picture.

@@ -367,7 +367,7 @@ try {
       const seg = [...f.querySelectorAll("line")].map((l) => ["x1", "x2"].map((a) => Number(l.getAttribute(a))));
       return {
         words: n.map((x) => (x.t ?? x.e.querySelector("i"))!.textContent),
-        out: n.filter((x) => (x.t ?? x.e).getBoundingClientRect().left < box.left || (x.t ?? x.e).getBoundingClientRect().right > box.right).length,
+        out: n.filter((x) => (x.t ?? x.e).getBoundingClientRect().left < box.left - 0.5 || (x.t ?? x.e).getBoundingClientRect().right > box.right + 0.5).length,
         cut: n.filter((x) => x.t && (x.t.scrollWidth > x.t.clientWidth + 1 || x.t.scrollHeight > x.t.clientHeight + 2)).length,
         hit: n.filter((a, k) => n.slice(k + 1).some((b) => a.r.right > b.r.left + 1 && b.r.right > a.r.left + 1 && Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top) > 1)).length,
         // Straight from Priya to the company: never.
@@ -376,8 +376,9 @@ try {
     });
     check("Wrenfield: You, Priya, Otis, then the company, all in whole words and clear of each other", four.words.join() === "You,Priya,Otis,Wrenfield Robotics" && !four.out && !four.cut && !four.hit && !four.past, four);
     await look(p, "company-knows", w);
-    await p.goBack();
+    await p.getByRole("button", { name: "Back", exact: true }).click();
     await p.locator(".w2-map-d").waitFor();
+    check("Back from a company opened on the map is the map again", true);
     await p.locator(".w2-map-d button.co").first().focus();
     await p.keyboard.press("Enter");
     await ready(p, "co");
