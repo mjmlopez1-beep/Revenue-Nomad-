@@ -126,18 +126,6 @@ export interface MailInvite {
 }
 
 /**
- * Connect with someone on Merlin (owner, Dec 23, 2026: "it should just connect them on platform"): `by` asked `to`. Nothing
- * opens for either until `yes`. `no` is kept so they are never asked twice, and `by` is never told.
- */
-export interface ConnectAsk {
-  by: string;
-  to: string;
-  at: string;
-  yes?: string;
-  no?: string;
-}
-
-/**
  * One member's Connect to one person ("r:<record id>"): their sends in total (a Merlin email or one they sent themselves),
  * the last one, and who joined from one of them. A send that failed doesn't count.
  */
@@ -152,6 +140,21 @@ export function connectSends(g: Pick<GrowState, "invites"> | undefined, by: stri
     if (x.joined && !x.other) joined = x.joined;
   }
   return { n, at, joined };
+}
+
+/**
+ * Connect with someone on Merlin (owner, Dec 23, 2026: "it should just connect them on platform"): `by` asked `to`. Nothing
+ * opens for either until `yes`. `no` ("Not now") is kept so they are never asked twice, and `by` is never told: read a
+ * request for the one who asked with askOf and asksBy, never from here.
+ */
+export interface ConnectAsk {
+  by: string;
+  to: string;
+  at: string;
+  yes?: string;
+  no?: string;
+  /** On a "Not now" alone: taken back since (dropAsks), so for the one who asked it is as if they never did. */
+  off?: true;
 }
 
 /** Two members who have each other in the files they uploaded (mutual only). `told`: both were told, with this reason. */
@@ -171,7 +174,7 @@ export interface GrowState {
   invites: MailInvite[];
   /** Mutual pairs found by the sweep (lib/grow.ts). Dropped when either no longer has the other. */
   pairs: KnownPair[];
-  /** Connection requests between members, and their answers. */
+  /** Connection requests between members, and their answers (lib/connectAsk.ts). */
   connects?: ConnectAsk[];
   /** Addresses (one-way hashes) that asked Merlin never to email them. */
   noMail: string[];
@@ -221,28 +224,38 @@ export function purgeGrow(g: GrowState | undefined, id: string): void {
 export const askBellId = (byPub: string) => `connect-ask:${byPub}`;
 /** The two connected on Merlin: one asked and the other said yes. */
 export const connectedPairs = (g: { connects?: ConnectAsk[] } | null | undefined): ConnectAsk[] => (g?.connects ?? []).filter((x) => !!x.yes);
-/** What `by` asked `to`, answered or not. */
-export const askOf = (g: { connects?: ConnectAsk[] } | null | undefined, by: string, to: string): ConnectAsk | undefined => (g?.connects ?? []).find((x) => x.by === by && x.to === to);
+/**
+ * What `by` asked `to`, as `by` may know it: a yes, or still waiting. A "Not now" reads as waiting, and one that would have been
+ * taken back by a block, by hiding or by closing an account reads as never asked, exactly like a request nobody answered.
+ */
+export const askOf = (g: { connects?: ConnectAsk[] } | null | undefined, by: string, to: string): ConnectAsk | undefined => (g?.connects ?? []).find((x) => x.by === by && x.to === to && !x.off);
+/** Everyone `by` asked who hasn't said yes, newest first ("Request sent"). A "Not now" is among them and must never be told apart. */
+export const asksBy = (g: { connects?: ConnectAsk[] } | null | undefined, by: string): Pick<ConnectAsk, "by" | "to" | "at">[] =>
+  (g?.connects ?? []).filter((x) => x.by === by && !x.yes && !x.off).sort((a, b) => b.at.localeCompare(a.at)).map((x) => ({ by: x.by, to: x.to, at: x.at }));
 /** Requests waiting for this member's answer, newest first. */
 export const asksTo = (g: { connects?: ConnectAsk[] } | null | undefined, id: string): ConnectAsk[] =>
   (g?.connects ?? []).filter((x) => x.to === id && !x.yes && !x.no).sort((a, b) => b.at.localeCompare(a.at));
 /** How long a request that got no yes counts toward the open ones. A "Not now" counts like one with no answer, so the limit gives nothing away. */
 export const ASK_DAYS = 90;
 export function askRoom(g: { connects?: ConnectAsk[] } | null | undefined, by: string, nowMs: number, max: { perDay: number; open: number }): "day" | "open" | null {
-  const mine = (g?.connects ?? []).filter((x) => x.by === by);
+  const mine = (g?.connects ?? []).filter((x) => x.by === by && !x.off);
   if (mine.filter((x) => nowMs - Date.parse(x.at) < DAY).length >= max.perDay) return "day";
   return mine.filter((x) => !x.yes && nowMs - Date.parse(x.at) < ASK_DAYS * DAY).length >= max.open ? "open" : null;
 }
 /**
- * Requests with no answer yet that involve this member (with `other`, only between the two) go, with their bell line: a block,
- * hiding or closing an account. A yes and a "Not now" stay. `pub` turns a member's id into the public one.
+ * A block, hiding or closing an account takes back what waits for this member's answer or theirs (with `other`, only between
+ * the two), with its bell line. A yes stays. A "Not now" stays too, marked `off`: gone for whoever asked, as a waiting one is,
+ * and still never asked again of the one who said it. `pub` turns a member's id into the public one.
  */
 export function dropAsks(d: { grow?: GrowState; inbox?: Record<string, { id: string }[]> }, id: string, pub: (id: string) => string, other?: string): void {
   const g = d.grow;
-  const open = (g?.connects ?? []).filter((x) => !x.yes && !x.no && (x.by === id || x.to === id) && (!other || x.by === other || x.to === other));
-  if (!g || !open.length) return;
-  g.connects = g.connects!.filter((x) => !open.includes(x));
-  for (const x of open) dropAskBell(d, x.to, pub(x.by));
+  if (!g?.connects) return;
+  g.connects = g.connects.filter((x) => {
+    if (x.yes || (x.by !== id && x.to !== id) || (other && x.by !== other && x.to !== other)) return true;
+    if (x.no) return (x.off = true);
+    dropAskBell(d, x.to, pub(x.by));
+    return false;
+  });
 }
 export function dropAskBell(d: { inbox?: Record<string, { id: string }[]> }, to: string, byPub: string): void {
   if (d.inbox?.[to]) d.inbox[to] = d.inbox[to].filter((e) => e.id !== askBellId(byPub));

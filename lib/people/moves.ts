@@ -111,11 +111,74 @@ export interface NetworkPersonAt {
   at: string;
 }
 
+/**
+ * What every member's answer reads the same, by company and by name: the leaders team pages list, those they no longer list,
+ * the people on file. Worked out once for a table (publicPeople) and read by each member's, never written to. Nothing a member
+ * gave (connections, contacts, Google) is ever in it: those are read inside that member's own call.
+ */
+export interface PublicPeople {
+  leadersAt: ReadonlyMap<string, readonly Placed<LeaderNow>[]>;
+  leadersBy: ReadonlyMap<string, readonly Placed<LeaderNow>[]>;
+  seenAt: ReadonlyMap<string, readonly Placed<PeopleSeenRow>[]>;
+  peopleAt: ReadonlyMap<string, readonly Placed<PersonOnFile>[]>;
+  /** The companies whose team page lists a name now. */
+  nowAt: ReadonlyMap<string, ReadonlySet<string>>;
+}
+/** A row, its name's key, and its place in the table's own order (kept, so an answer never depends on how it was found). */
+interface Placed<X> {
+  x: X;
+  k: string;
+  i: number;
+}
+export function publicPeople(x: PublicRows): PublicPeople {
+  const g = publicPeopleSteps(x);
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
+}
+type PublicRows = { leaders: readonly LeaderNow[]; seen: readonly PeopleSeenRow[]; people: readonly PersonOnFile[] };
+/** publicPeople in steps: a stop every 128 rows, for the shared pass to give the thread back at (lib/radar/steps.ts). */
+export function* publicPeopleSteps(x: PublicRows): Generator<void, PublicPeople> {
+  let n = 0;
+  const add = <V>(m: Map<string, V[]>, k: string, v: V) => {
+    const l = m.get(k);
+    if (l) l.push(v);
+    else m.set(k, [v]);
+  };
+  const leadersAt = new Map<string, Placed<LeaderNow>[]>();
+  const leadersBy = new Map<string, Placed<LeaderNow>[]>();
+  const nowAt = new Map<string, Set<string>>();
+  for (const [i, l] of x.leaders.entries()) {
+    if ((++n & 127) === 0) yield;
+    const p = { x: l, k: personKey(l.name), i };
+    add(leadersAt, l.companyId, p);
+    if (!p.k) continue;
+    add(leadersBy, p.k, p);
+    nowAt.set(p.k, (nowAt.get(p.k) ?? new Set()).add(l.companyId));
+  }
+  const seenAt = new Map<string, Placed<PeopleSeenRow>[]>();
+  for (const [i, r] of x.seen.entries()) {
+    if ((++n & 127) === 0) yield;
+    add(seenAt, r.companyId, { x: r, k: r.k, i });
+  }
+  const peopleAt = new Map<string, Placed<PersonOnFile>[]>();
+  for (const [i, p] of x.people.entries()) {
+    if ((++n & 127) === 0) yield;
+    add(peopleAt, p.companyId, { x: p, k: personKey(p.name), i });
+  }
+  return { leadersAt, leadersBy, seenAt, peopleAt, nowAt };
+}
+/** The rows under these keys, in the table's own order. */
+const under = <X>(m: ReadonlyMap<string, readonly Placed<X>[]>, keys: Iterable<string>): Placed<X>[] => [...keys].flatMap((k) => m.get(k) ?? []).sort((a, b) => a.i - b.i);
+
 export interface MovesInput {
   seats: SeatSpan[];
   leaders: LeaderNow[];
   seen: PeopleSeenRow[];
   people: PersonOnFile[];
+  /** publicPeople of the three above, when the caller has it (one for every member); else worked out here. */
+  shared?: PublicPeople;
   connections: ConnectionRow[];
   moved: MovedConnection[];
   /** The one-way key a moved row carries for a profile link (lib/radar/wave1.ts). */
@@ -127,6 +190,8 @@ export interface MovesInput {
   /** A company's name. */
   nameOf: (companyId: string) => string;
   nowMs: number;
+  /** The latest a move's own date may be, when that is later than nowMs (the hour's pass, lib/radar/signals.ts hourEnd). */
+  hiMs?: number;
 }
 
 /* ---------- worked with ---------- */
@@ -181,17 +246,15 @@ export function workedWith(x: MovesInput): WorkedWith[] {
     const vals = (seats.get(companyId) ?? []).map((s) => overlaps(s, from, to, x.nowMs));
     return vals.includes(true) ? true : vals.includes(false) && !vals.includes(null) ? false : null;
   };
-  for (const l of x.leaders) {
-    if (!seats.has(l.companyId)) continue;
-    put({ key: personKey(l.name), name: flat(l.name), companyId: l.companyId, ...(l.title ? { title: flat(l.title) } : {}), src: "team-page", overlap: over(l.companyId, monthNo(l.since, false), null), hidden: !!l.california });
+  const pub = x.shared ?? publicPeople(x);
+  for (const { x: l, k } of under(pub.leadersAt, seats.keys())) {
+    put({ key: k, name: flat(l.name), companyId: l.companyId, ...(l.title ? { title: flat(l.title) } : {}), src: "team-page", overlap: over(l.companyId, monthNo(l.since, false), null), hidden: !!l.california });
   }
-  for (const r of x.seen) {
-    if (!seats.has(r.companyId)) continue;
+  for (const { x: r } of under(pub.seenAt, seats.keys())) {
     put({ key: r.k, name: r.n, companyId: r.companyId, ...(r.title ? { title: r.title } : {}), src: "team-page", overlap: over(r.companyId, isoMonth(r.seenAt), isoMonth(r.goneAt)), hidden: !!r.ca });
   }
-  for (const p of x.people) {
-    if (!seats.has(p.companyId)) continue;
-    put({ key: personKey(p.name), name: flat(p.name), companyId: p.companyId, ...(p.title ? { title: flat(p.title) } : {}), src: "people", overlap: null, hidden: californian(p) });
+  for (const { x: p, k } of under(pub.peopleAt, seats.keys())) {
+    put({ key: k, name: flat(p.name), companyId: p.companyId, ...(p.title ? { title: flat(p.title) } : {}), src: "people", overlap: null, hidden: californian(p) });
   }
   for (const r of x.connections) {
     const companyId = r.c ? x.companyByName(r.c) : null;
@@ -246,14 +309,16 @@ export function namedBeyondGoogle(x: MovesInput): Set<string> {
  * The moves of people the member worked with, in the last MOVE_DAYS: each person once (their latest move), never to
  * one of the member's own seat companies. Pure.
  */
-export function detectMoves(x: MovesInput): PersonMove[] {
+export function detectMoves(input: MovesInput): PersonMove[] {
+  const pub = input.shared ?? publicPeople(input);
+  const x = { ...input, shared: pub };
   const seatIds = new Set(x.seats.map((s) => s.companyId));
   const known = workedWith(x);
   const byKey = new Map<string, WorkedWith[]>();
   for (const w of known) byKey.set(w.key, [...(byKey.get(w.key) ?? []), w]);
   const fresh = (iso: string) => {
     const ms = Date.parse(iso);
-    return Number.isFinite(ms) && ms <= x.nowMs && x.nowMs - ms <= MOVE_DAYS * DAY;
+    return Number.isFinite(ms) && ms <= (x.hiMs ?? x.nowMs) && x.nowMs - ms <= MOVE_DAYS * DAY;
   };
   const out = new Map<string, PersonMove>();
   const put = (m: PersonMove) => {
@@ -264,7 +329,7 @@ export function detectMoves(x: MovesInput): PersonMove[] {
 
   // (i) The member's own connections file, upload to upload: the old company is a seat company, the new one is on Merlin.
   const nameOfMoved = new Map<string, ConnectionRow>();
-  for (const r of x.connections) if (r.u) nameOfMoved.set(x.movedKey(r.u), r);
+  if (x.moved.some((m) => m.w && fresh(m.at))) for (const r of x.connections) if (r.u) nameOfMoved.set(x.movedKey(r.u), r);
   for (const m of x.moved) {
     if (!m.w || !fresh(m.at)) continue;
     const from = x.companyByName(m.w);
@@ -276,14 +341,8 @@ export function detectMoves(x: MovesInput): PersonMove[] {
   }
 
   // (ii) A team page lists a known person at another company, and they are no longer listed at the seat company.
-  const nowAt = new Map<string, Set<string>>();
-  for (const l of x.leaders) {
-    const k = personKey(l.name);
-    if (k) nowAt.set(k, (nowAt.get(k) ?? new Set()).add(l.companyId));
-  }
-  for (const l of x.leaders) {
-    const k = personKey(l.name);
-    const was = k ? byKey.get(k) : undefined;
+  for (const { x: l, k } of under(pub.leadersBy, byKey.keys())) {
+    const was = byKey.get(k);
     if (!was || seatIds.has(l.companyId) || !fresh(l.seenAt)) continue;
     // A new leader there (not one who has been there over a year by the page's own words).
     const since = monthNo(l.since, false);
@@ -291,21 +350,23 @@ export function detectMoves(x: MovesInput): PersonMove[] {
     for (const w of was) {
       if (w.src !== "team-page" && w.src !== "people") continue;
       // Still listed at the seat company: the same name at two companies is no move.
-      if (nowAt.get(k)?.has(w.companyId)) continue;
-      const left = x.seen.find((r) => r.k === k && r.companyId === w.companyId);
+      if (pub.nowAt.get(k)?.has(w.companyId)) continue;
+      const left = pub.seenAt.get(w.companyId)?.find((r) => r.k === k)?.x;
       if (left && left.goneAt > l.seenAt) continue;
       put({ key: k, name: w.hidden || l.california ? null : flat(l.name), fromCompanyId: w.companyId, toCompanyId: l.companyId, ...(l.title ? { title: flat(l.title) } : {}), at: l.seenAt, how: "team-page" });
     }
   }
 
   // (iii) A Google contact saved at a seat company now writes from another company's address.
-  const beyond = x.google.length ? namedBeyondGoogle(x) : new Set<string>();
+  // Who may be named is read once, and only when someone moved: it goes through the whole of their connections file.
+  let beyond: Set<string> | null = null;
   for (const p of x.google) {
     if (!p.org || !p.name || !fresh(p.at)) continue;
     const from = x.companyByName(p.org);
     if (!from || !seatIds.has(from) || p.companyId === from) continue;
     const k = personKey(p.name);
     if (!k) continue;
+    beyond ??= namedBeyondGoogle(x);
     put({ key: k, name: flat(p.name), fromCompanyId: from, toCompanyId: p.companyId, ...(p.title ? { title: flat(p.title) } : {}), at: p.at, how: "contacts", ...(beyond.has(k) ? {} : { googleOnly: true as const }) });
   }
   return [...out.values()].sort((a, b) => b.at.localeCompare(a.at) || a.key.localeCompare(b.key));

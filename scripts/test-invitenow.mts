@@ -98,7 +98,7 @@ function world(d: string) {
   ];
   const seenNow = Object.fromEntries(["mem_hub", "mem_jo", "mem_new", ...st.members.map((m: any) => m.id)].map((id) => [id, new Date().toISOString()]));
   st.seen = { ...(st.seen ?? {}), ...seenNow };
-  st.profiles = { ...(st.profiles ?? {}), mem_lia: { linkedin: "https://www.linkedin.com/in/lia-linkmade" }, mem_hid: { nameHidden: true } };
+  st.profiles = { ...(st.profiles ?? {}), mem_lia: { linkedin: "https://www.linkedin.com/in/lia-linkmade" }, mem_hid: { nameHidden: true }, mem_abe: { onboarded: true, title: "Fractional CMO" } };
   st.blocks = { mem_blk: ["mem_hub"] };
   li.push({ f: "Lia", l: "Linkmade", u: "lia-linkmade", d: ago(90).slice(0, 10), p: "Fractional CMO", c: "Lia Advisory" });
   li.push({ f: "Sam", l: "Samename", u: "another-sam", d: ago(90).slice(0, 10), p: "Fractional CMO", c: "Sam Advisory" });

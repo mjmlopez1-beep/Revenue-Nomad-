@@ -22,6 +22,7 @@ import { slugOf } from "./paths/match";
 import { blockedWith, hiddenMember, isTest, linksOf, pairOk } from "./paths/links";
 import { threadOfConv } from "./peersCore";
 import { askOf } from "./growCore";
+import { mayKnow } from "./connectAsk";
 import { sameSaidOf } from "./paths/same";
 import { networkOn, type MemberNetwork, type NetPerson } from "./google/types";
 import { nameMayShow, type PersonPlace } from "./california";
@@ -74,14 +75,6 @@ export interface MemberSeen {
   /** The member asked to connect, and no yes yet ("Request sent"). A "Not now" reads the same: they are never told. */
   asked?: true;
   thread?: { id: string; words: string };
-}
-/**
- * Whether this member may be told that `id` is on Merlin, and could write to them: signed in, in view, no test account,
- * neither blocked the other. Anyone else is never given away (owner, Dec 23, 2026).
- */
-export function mayKnow(seed: Seed, s: State, me: Pick<Member, "id">, id: string): boolean {
-  const idx = T.memberIndex(seed, s);
-  return id !== me.id && idx.byId.has(id) && !s.closures?.[id] && !hiddenMember(s, id) && isTest(seed, s, id) === isTest(seed, s, me.id) && !blockedWith(s, me.id).has(id) && T.signedIn(s, idx, id);
 }
 export function memberSeen(seed: Seed, s: State, me: Pick<Member, "id">, id: string, nowMs: number): MemberSeen | null {
   if (!mayKnow(seed, s, me, id)) return null;

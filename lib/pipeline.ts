@@ -54,6 +54,7 @@
  * The morning email reads dueFollowUps and followUpWords. Pure: no I/O and relative imports only
  * (the server and the app both load it). Ids are made by the caller.
  */
+import { localDay } from "./localDay";
 
 /* ---------- stages and channels ---------- */
 
@@ -299,12 +300,13 @@ export function hideRow(log: PipelineLog, key: string, undo: boolean, nowMs: num
 
 /**
  * Today's picks the member added to their targets (Home's "Add to targets", source "crystal"): public or internal ids are
- * the caller's. Each keeps its place among the day's picks until the UTC day ends (the day Crystal Ball turns on), so the
- * member sees where it went and can undo it. A company added from anywhere else is no pick of the day.
+ * the caller's. Each keeps its place among the day's picks until the member's own day ends in `tz` (the day "Added today"
+ * reads, lib/dayTypes.ts addedWords), so the member sees where it went and can undo it, and the next morning brings new
+ * ones. A company added from anywhere else is no pick of the day.
  */
-export function pickedToday(log: PipelineLog | undefined, nowMs: number): PipelineEntry[] {
-  const day = new Date(nowMs).toISOString().slice(0, 10);
-  return (log?.entries ?? []).filter((e) => e.source === "crystal" && e.via.reach === "you" && e.createdAt.slice(0, 10) === day && (isOpen(e.stage) || e.stage === "won"));
+export function pickedToday(log: PipelineLog | undefined, nowMs: number, tz: string): PipelineEntry[] {
+  const day = localDay(nowMs, tz);
+  return (log?.entries ?? []).filter((e) => e.source === "crystal" && e.via.reach === "you" && localDay(Date.parse(e.createdAt), tz) === day && (isOpen(e.stage) || e.stage === "won"));
 }
 
 export const emptyPipeline = (): PipelineLog => ({ entries: [], intros: [] });

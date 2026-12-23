@@ -16,6 +16,7 @@
  *
  * Pure: no server, no seed, no network. Every person and company is made up.
  */
+import { dice } from "./dice.mjs";
 import { AI_WORD, EM_DASH, MODEL_WORDS, TIRED } from "./copyRules.mts";
 import {
   BANNED,
@@ -332,8 +333,7 @@ for (const { label, i } of ins) {
   check("a role only a member reported is never stated", mr.ok && mr.stories.every((x) => !/role/i.test(`${x.subject} ${allText(x.lines)}`)), mr.ok && mr.stories.map((x) => allText(x.lines)));
 
   // Fuzz: random worlds of public and private facts, every angle, every follow-up.
-  let seed = 20261214;
-  const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const rnd = dice(20261214);
   const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
   const FNS = ["Sales", "RevOps", "Marketing", "Finance", "Customer Success"];
   const IND = ["SaaS", "Fintech", "Healthcare", "Logistics"];

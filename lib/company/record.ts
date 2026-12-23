@@ -138,7 +138,8 @@ export function signalWords(row: Pick<RadarRow, "sigs" | "kinds">, open: Move["o
   // An open role: the day it was posted, else the day Merlin first saw it.
   const day = open?.since?.slice(0, 10) ?? g?.at ?? g?.seen ?? null;
   const age = sigAgeDays(day, today);
-  if (day && age !== null && age >= 0) {
+  // Signals are kept by UTC day and `today` is the member's own: in their evening one from today can carry tomorrow's date.
+  if (day && age !== null && age >= -1) {
     if (age < 7) return "Signal this week";
     // Known by its month alone (kept as the 1st).
     if (!open && day.slice(8, 10) === "01" && sigRuleAge(day, today) !== age) return `Signal in ${shortDay(day).split(" ")[0]}`;

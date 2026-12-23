@@ -206,6 +206,10 @@
   .ui3 .dl-moves b { display: none; }
   .ui3 .dl-joins li { gap: 10px; padding: 8px 0; }
   .ui3 .dl-joins li .m-btn { padding: 0 12px; font-size: var(--m-fs-14); }
+  /* Who wants to connect: the name on its own line, the two answers under it. */
+  .ui3 .dl-joins li[data-request] { flex-wrap: wrap; row-gap: 12px; padding: 12px 0; }
+  .ui3 .dl-joins li > .dl-ans { flex: 1 0 100%; }
+  .ui3 .dl-ans > button { flex: 1; min-height: 44px; }
   .ui3 .dl-next { display: none; }
   .ui3 .dl-q-r { padding-left: 14px; }
   .ui3 .dl-q .dl-link { padding: 0 6px; }

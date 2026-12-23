@@ -29,6 +29,9 @@
  *    client's domain, never a role mailbox. Search credits count whether they find anything or not.
  *  - Nobody with an email on file, nobody tried before (the ledger, State.starterJob.people, keyed
  *    by a one-way hash of the name and domain, or of the name and profile link).
+ *  - The second pass (mode "again", owner, Dec 23, 2026, lib/starter/again.ts): fractionals an earlier run tried without
+ *    keeping an address, once more, by a better way to find their profile (lib/starter/profile.ts). Every rule above holds.
+ *    Someone whose own profile says California or abroad is never looked up again (StarterAttempt.p).
  *  - A credit cap per run, checked before each call at that call's listed price (LOOKUP_PRICE for a
  *    name and domain, PROFILE_PRICE for a profile link).
  *  - Logs and the admin's status carry counts only: never a name, an email or a domain.
@@ -67,7 +70,85 @@ export interface StarterAttempt {
   g: StarterGroup;
   /** Credits the call spent. */
   c: number;
+  /** Their own place keeps them in Merlin: never looked up again by any path. */
+  p?: 1;
 }
+
+/** One person's second try (State.starterJob.again, by one-way key: the person's, whichever path tried them first). */
+export interface AgainAttempt extends StarterAttempt {
+  /** The run that tried them. */
+  r: string;
+  /** Their profile was found. */
+  m?: 1;
+  /** The steps a provider failed at: such a person may be tried in a later run, AGAIN_TRIES times in all. */
+  e?: string[];
+  n?: number;
+}
+export const AGAIN_TRIES = 3;
+/** The trial's size. */
+export const AGAIN_TRIAL = 100;
+
+/** The second pass's steps. "domain", "name", "match" and "enrich" find the profile; the rest find the address. */
+export type AgainStep = "domain" | "name" | "match" | "enrich" | "blitzapi" | "anymailfinder" | "trykitt" | "enrow" | "aiark" | "findymail";
+export interface StepCounts {
+  asked: number;
+  answered: number;
+  kept: number;
+  credits: number;
+}
+/** How each step reads on the admin's card. */
+export const STEP_WORDS: Record<AgainStep, string> = {
+  domain: "Profile by client website", name: "Profile by client name", match: "Profile by link", enrich: "Profile by link, second source",
+  blitzapi: "Email by link (BlitzAPI)", anymailfinder: "Email by link (Anymail Finder)", trykitt: "Email at their firm (Kitt)", enrow: "Email at their firm (Enrow)", aiark: "Email by link (AI Ark)", findymail: "Email at their firm (Findymail)",
+};
+/** A step is judged once the trial asked it this often; it is left out of the full run when it kept fewer than this share. */
+export const STEP_MIN_ASKED = 20;
+export const STEP_MIN_SHARE = 0.02;
+/** The steps a trial shows find almost nothing. Finding the profile by the client's website is the pass itself: never left out. */
+export const weakSteps = (a: AgainCounts | null | undefined): AgainStep[] =>
+  (Object.entries(a?.steps ?? {}) as [AgainStep, StepCounts][]).filter(([k, c]) => k !== "domain" && c.asked >= STEP_MIN_ASKED && c.kept / c.asked < STEP_MIN_SHARE).map(([k]) => k);
+
+/** The second pass's counts. Never a name, an email or a domain. */
+export interface AgainCounts {
+  /** People to try at most. */
+  limit: number;
+  trial: boolean;
+  tried: number;
+  /** Their own profile was found. */
+  matched: number;
+  found: number;
+  /** An address came back, none could be kept. */
+  rejected: number;
+  credits: number;
+  /** Nobody by that name at their client. */
+  noMatch: number;
+  /** The name is at the client as a regular employee. */
+  weak: number;
+  /** Two or more people it could be. */
+  several: number;
+  /** Their profile says California or abroad. */
+  place: number;
+  /** Their profile was found and shows no firm of their own to look at. */
+  noFirm: number;
+  /** People no provider could answer for: they can be tried later. */
+  failed: number;
+  /** Failed calls by provider, and the providers given up on in this run. */
+  errors: Record<string, number>;
+  down: string[];
+  /** Each step: people asked for, answers, emails kept (a profile step: profiles that were theirs), credits. */
+  steps: Partial<Record<AgainStep, StepCounts>>;
+  /** Steps left out because the trial found almost nothing by them. */
+  skipped: AgainStep[];
+  /** The admin typed a cap: the run may go on when the balance can't be read. */
+  capTyped: boolean;
+  reserve: number;
+  /** Credits left at the provider when last read, less what was spent since. Null when it can't be read. */
+  left: number | null;
+  /** Credits this month's budget still allows (lib/worker/spend.ts). */
+  budgetLeft: number | null;
+}
+/** Credits spent for each email found, or null with none found. */
+export const costPerEmail = (a: AgainCounts): number | null => (a.found ? Math.round((10 * a.credits) / a.found) / 10 : null);
 
 export interface StarterCounts {
   /** Companies tried (decision makers) or people considered (fractionals: one each). */
@@ -94,9 +175,9 @@ export interface StarterCounts {
 }
 export const emptyCounts = (): StarterCounts => ({ companies: 0, sent: 0, found: 0, rejected: 0, errors: 0, credits: 0 });
 
-/** pilot, full, or fractionals: fractionals only (profile link first, then firm site) until `target` emails are found or the cap is hit. */
-export type StarterMode = "pilot" | "full" | "fractionals";
-export type StarterStop = "done" | "cap" | "error" | "terms" | "key" | "off" | "target" | "budget";
+/** pilot, full, again (the second pass for fractionals), or fractionals: fractionals only (profile link first, then firm site) until `target` emails are found or the cap is hit. */
+export type StarterMode = "pilot" | "full" | "fractionals" | "again";
+export type StarterStop = "done" | "cap" | "error" | "terms" | "key" | "off" | "target" | "budget" | "credits" | "balance";
 /** Fractionals only: the default number of emails to find (owner, Dec 15, 2026). */
 export const FRACTIONAL_TARGET = 1000;
 
@@ -125,11 +206,17 @@ export interface StarterRun {
   searchesDone?: string[];
   /** Fractionals only: stop once this many fractional emails are found in the run. */
   target?: number;
+  /** The second pass only. */
+  again?: AgainCounts;
 }
 
 /** State.starterJob. */
 export interface StarterState {
   people: Record<string, StarterAttempt>;
+  /** Everyone the second pass tried, by one-way key. */
+  again?: Record<string, AgainAttempt>;
+  /** The last trial of the second pass, for its cost per email and the steps the full run leaves out. */
+  trial?: StarterRun;
   /** Seats whose starter email came by profile link (group fp), for the admin's counts. Seat ids only, never a name. */
   profileSeats?: string[];
   /** Seats whose starter email came by search (group fs), for the admin's counts. Seat ids only. */
@@ -517,7 +604,7 @@ export const junkName = (name: string) =>
   /\b(club|team|group|meet|our|about|contact|home|leadership|services|solutions|careers|news|blog|board|staff|members|welcome|llc|inc|company|partners|association|committee|department)\b/i.test(name);
 
 /** A result's own site, when it can be a firm's: not social, not a directory, not free mail, not a client's. */
-function ownSiteOf(url: string, clients: string[]): string | null {
+export function ownSiteOf(url: string, clients: string[]): string | null {
   let host = "";
   try {
     host = new URL(url).hostname.toLowerCase().replace(/^www\./, "");
@@ -648,11 +735,25 @@ export function groupWords(g: StarterGroup, c: StarterCounts): string {
 }
 /** A run's counts, both groups, in one line, with how it stopped. Counts only: never a name, an email or a domain. */
 export function runWords(r: StarterRun): string {
+  if (r.again) return againWords(r, r.again);
   const by = countsOf(r);
   const spent = by.dm.credits + by.fr.credits + by.fp.credits + by.fs.credits;
   const stop = r.endedAt ? STOP_WORDS[r.stopped ?? "done"] : "Running";
   const mode = r.mode === "pilot" ? "Pilot" : r.mode === "fractionals" ? `Fractionals only (${n0(by.fr.found + by.fp.found + by.fs.found)} of ${n0(r.target ?? FRACTIONAL_TARGET)} found)` : "Full run";
   return `${mode} (${n0(spent)} of ${n0(r.maxCredits)} credits). ${STARTER_GROUPS.map((g) => `${groupWords(g, by[g])}.`).join(" ")} ${stop}.`;
+}
+/** The second pass's counts in words. */
+export function againWords(r: StarterRun, a: AgainCounts): string {
+  const errs = Object.entries(a.errors).filter(([, n]) => n);
+  return [
+    `Second pass${a.trial ? " trial" : ""}.`,
+    `Tried ${n0(a.tried)}, matched ${n0(a.matched)}, emails found ${n0(a.found)} (${pct(a.found, a.tried)}).`,
+    `Credits used ${n0(a.credits)} of ${n0(r.maxCredits)}, credits left ${a.left === null ? "unknown" : n0(a.left)}, budget left ${a.budgetLeft === null ? "unknown" : n0(a.budgetLeft)}. ${costPerEmail(a) === null ? "No email found yet" : `${costPerEmail(a)} credits an email found`}.`,
+    `Not matched: no profile ${n0(a.noMatch)}, an employee by that name ${n0(a.weak)}, two or more people ${n0(a.several)}, California or abroad ${n0(a.place)}, failed ${n0(a.failed)}.`,
+    `Matched without an email kept: no firm of their own ${n0(a.noFirm)}, address not kept ${n0(a.rejected)}.`,
+    ...(errs.length ? [`Failed calls: ${errs.map(([p, n]) => `${p} ${n0(n)}${a.down.includes(p) ? " (skipped for the rest of the run)" : ""}`).join(", ")}.`] : []),
+    `${r.endedAt ? STOP_WORDS[r.stopped ?? "done"] : "Running"}.`,
+  ].join(" ");
 }
 /** A run's counts for every group (a run recorded before the profile path has none for it). */
 export const countsOf = (r: StarterRun): Record<StarterGroup, StarterCounts> => ({ dm: r.by.dm ?? emptyCounts(), fr: r.by.fr ?? emptyCounts(), fp: r.by.fp ?? emptyCounts(), fs: r.by.fs ?? emptyCounts() });
@@ -664,7 +765,9 @@ export const STOP_WORDS: Record<StarterStop, string> = {
   key: "Stopped: the provider key is missing or was refused",
   off: "Stopped: RN_STARTER is off",
   target: "Reached the target",
-  budget: "Stopped: this month's infrastructure budget is close to used (spend brakes)",
+  budget: "Stopped by this month's spending limit, not by the credits left (spend brakes)",
+  credits: "Stopped by the credits left: they are down to the reserve",
+  balance: "Stopped: the credits left can't be read",
 };
 
 export interface StarterProgress {

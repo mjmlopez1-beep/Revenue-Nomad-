@@ -10,8 +10,8 @@
  *   GET ?grow=map | ?grow=tile       Your map, and Home's tile
  *   POST grow.invite                 one invite: Merlin sends it ("<Inviter> via Merlin"), or the member does
  *   POST grow.fix                    "Wrong email?": the same invite again to the right address, once per person
- *   POST grow.connect, connectNo     Connect with a member, on Merlin only: a request, and their yes or "Not now"
  *   POST grow.inviteMany             the ones the member picked on the invite screen (up to MANY_DAILY a day)
+ *   POST grow.connect, connectNo     Connect with a member, on Merlin only (lib/connectAsk.ts)
  *   POST grow.offerSeen              the screen was seen or skipped: it doesn't open by itself again until new contacts
  *   growTick                         the scheduler's look: joins, the day-5 reminders, day-8 closes, the queue,
  *                                    the mutual sweep (Flow 2) and the map's bell
@@ -37,6 +37,7 @@ import { networkOn, type MemberNetwork } from "./google/types";
 import { acceptWords, connectEmail, inviteEmail, knownEmail, podEmail, remindEmail } from "./growMail";
 import { connectAskWords, connectDraft, connectLimit, connectStage, connectSubject, connectWhy, type ConnectFrom, type ConnectStage } from "./connectCore";
 import { landingOn } from "./landing";
+import { connectAct, mayKnow } from "./connectAsk";
 import { blockedWith, hiddenMember, isTest, linksOf, madeUp, pairOk } from "./paths/links";
 import { warmLayersOf } from "./paths/layers";
 import { foundFor } from "./paths";
@@ -49,12 +50,12 @@ import { STARTER_BY } from "./starter/types";
 import { inCalifornia, nameMayShow, type PersonPlace } from "./california";
 import { matchesQuery, mergePeople, rankCandidates, type Candidate, type Merged, type OwnMail, type Skip } from "./growCandidates";
 import { linkedinGo, type LinkedInGo } from "./linkedinLink";
-import { mayKnow, memberOfRecord, memberSeen, minePeople, type KnownMember, type MemberSeen, type SourcesHave } from "./growMine";
+import { memberOfRecord, memberSeen, minePeople, type KnownMember, type MemberSeen, type SourcesHave } from "./growMine";
 import {
   CAP_KINDS, MANY_DAILY, ONE_DAILY, REINVITE_DAYS, INVITE_OPEN_DAYS,
   MAP_FACES, MAP_FACE_POOL, MAP_FRESH_DAYS, MAP_TARGET_CHIPS, buildMap, mapRotate, mapWindow, capGive, mapCardWords, capRoom, capTake, cleanEmail, closeDue, expOf, favorWords, fnWords, growOf, initialsOf, inviteReason, inviteStage, knownReason, knownWords, lockedAbout, madeToday, mapBellLine, memberGate, remindDue, sentToday, tileWords,
   type CapKind, type FindSource, type GateStop, type GrowMap, type GrowState, type InviteReason, type KnownSide, type MailInvite, type MapCoIn, type MapFrIn, type MapNudge,
-  withInviteId, withJoinEmail, connectSends, askBellId, askOf, askRoom, dropAskBell,
+  withInviteId, withJoinEmail, connectSends,
   pairsOf,
 } from "./growCore";
 
@@ -704,6 +705,7 @@ export async function performGrow(token: string | null, raw: { type: string } & 
   const a = raw as unknown as GrowAction;
   const base = baseUrl(origin);
   const nowMs = Date.now();
+  if (a.type === "grow.connect" || a.type === "grow.connectNo") return connectAct(token, a.type === "grow.connect", String(a.member ?? "").slice(0, 40), nowMs);
   if (a.type === "grow.offerSeen") {
     await T.mutate((s, seed) => {
       const me = memberByToken(seed, token, s);
@@ -804,7 +806,6 @@ export async function performGrow(token: string | null, raw: { type: string } & 
     }
     return { message: out.message, id: out.id, ...(out.fix ? { fix: true } : {}) };
   }
-  if (a.type === "grow.connect" || a.type === "grow.connectNo") return connectAct(token, a.type === "grow.connect", String(a.member ?? "").slice(0, 40), nowMs);
   if (a.type === "grow.fix") return fixMail(token, String(a.id ?? "").slice(0, 64), a.email, origin, nowMs);
   if (a.type === "grow.inviteMany") {
     const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
@@ -1028,59 +1029,6 @@ async function fixSaved(token: string | null, seatId: string, old: string, email
   } catch {
     return undefined;
   }
-}
-
-/* ---------- Connect with a member ---------- */
-
-/**
- * One tap on Connect (owner, Dec 23, 2026): the request waits for the other member on Home and in the bell, and their yes
- * connects the two (lib/paths/links.ts). No message, no email, no Slack. Each asking the other is a yes from both. "Not now"
- * takes it away for good: the asker keeps reading "Request sent", here too, and can't ask again.
- */
-async function connectAct(token: string | null, ask: boolean, pub: string, nowMs: number): Promise<GrowDone> {
-  inboxMod ??= await import("./inbox");
-  const { MESSAGE_LIMITS } = await import("./messages");
-  const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
-  const me0 = memberByToken(seed0, token, s0);
-  if (!me0) throw new ActionError(SIGNED_OUT);
-  const id = [...T.memberIndex(seed0, s0).byId.keys()].find((x) => T.pubId(x) === pub);
-  const linked = !!id && linksOf(seed0, s0, me0).has(id);
-  return T.mutate((s, seed): GrowDone => {
-    const me = memberByToken(seed, token, s);
-    if (!me) throw new ActionError(SIGNED_OUT);
-    const g = growOf(s);
-    const now = new Date(nowMs).toISOString();
-    const theirs = id ? askOf(g, id, me.id) : undefined;
-    if (!ask) {
-      if (id && theirs && !theirs.yes && !theirs.no) {
-        theirs.no = now;
-        dropAskBell(s, me.id, T.pubId(id));
-      }
-      return { message: "" };
-    }
-    if (hiddenMember(s, me.id)) throw new ActionError("You're hidden from other members. Show yourself in Fractionals to connect.");
-    if (!id || !mayKnow(seed, s, me, id) || !pairOk(seed, s, me.id, id)) throw new ActionError("Merlin can't connect you with them from here.");
-    const name = T.memberNameById(seed, s, id, me.id);
-    const first = firstOfName(name);
-    if (linked || theirs?.yes || askOf(g, me.id, id)?.yes) return { message: `You and ${first} are connected.`, connect: "connected" };
-    if (theirs) {
-      theirs.yes = now;
-      delete theirs.no;
-      g.connects = g.connects!.filter((x) => !(x.by === me.id && x.to === id));
-      dropAskBell(s, me.id, T.pubId(id));
-      dropAskBell(s, id, T.pubId(me.id));
-      pushBell(s, id, { id: `connect-yes:${T.pubId(me.id)}`, at: now, line: `You and ${T.memberNameById(seed, s, me.id, id)} are connected now`, href: `/?p=network&hi=${encodeURIComponent(T.pubId(me.id))}` });
-      return { message: `You and ${first} are connected.`, connect: "connected" };
-    }
-    if (!askOf(g, me.id, id)) {
-      const full = askRoom(g, me.id, nowMs, { perDay: MESSAGE_LIMITS.newPerDay, open: MESSAGE_LIMITS.open });
-      if (full === "day") throw new ActionError(`You can ask ${MESSAGE_LIMITS.newPerDay} people a day to connect. Ask ${first} tomorrow.`);
-      if (full) throw new ActionError(`${MESSAGE_LIMITS.open} of your requests are waiting, which is the limit.`);
-      (g.connects ??= []).push({ by: me.id, to: id, at: now });
-      pushBell(s, id, { id: askBellId(T.pubId(me.id)), at: now, line: `${T.memberNameById(seed, s, me.id, id)} wants to connect`, href: "/" });
-    }
-    return { message: `${first} sees your request on Merlin.`, connect: "asked" };
-  });
 }
 
 /** "Abby joined Merlin and is now connected with you": the member's bell, once for each person. */
