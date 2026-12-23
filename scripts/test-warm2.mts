@@ -108,7 +108,7 @@ async function main() {
   // One number: the sidebar's is the page's headline.
   for (const k of ["jo", "li", "go", "free"]) check(`${k}: the sidebar says the page's number`, (await W.w2Now(X.TOK(k))) === (await home(k)).now);
   const findRow = jo.rows.find((r) => r.k === "find");
-  if (findRow) check("no way in yet: 'hiring' only when every one of them is", (findRow.line === "Hiring, and you know nobody there") === (await list("jo", "find")).cards.every((c) => /hiring/.test(c.co.need ?? "")), [findRow, (await list("jo", "find")).cards.map((c) => c.co)]);
+  if (findRow) check("no way in yet: 'hiring' only when every one of them is", (findRow.line === "Hiring, but you know nobody") === (await list("jo", "find")).cards.every((c) => /hiring/.test(c.co.need ?? "")), [findRow, (await list("jo", "find")).cards.map((c) => c.co)]);
   // Each person once, however many of the member's sources hold them; one avatar key each, on every screen.
   const seen = new Map<string, Set<string>>();
   const see = (w: { name: string; member: string | null } | undefined) => w && seen.set(w.name, (seen.get(w.name) ?? new Set()).add(w.member ?? "name"));

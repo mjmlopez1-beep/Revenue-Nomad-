@@ -225,7 +225,7 @@ export function NoteSheet({ job, onClose, onOther }: { job: Job; onClose: () => 
   if (permit)
     return (
       <Sheet key="permit" tab="One time only" title="Let Merlin send from your Gmail?" onClose={onClose}>
-        <p className="m-sub">Only emails you tap Send on. Google asks you once.</p>
+        <p className="m-sub">Only emails you tap Send on. Google asks once.</p>
         {approve.err ? <p className="w2-err" role="alert">{approve.err}</p> : null}
         <div className="w2-sheet-b">
           <button type="button" className="m-btn m-btn-primary" disabled={approve.busy} onClick={() => void goMail()}>
