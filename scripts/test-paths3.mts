@@ -96,6 +96,8 @@ const seed = {
     { id: "p_hal_rita", engagementId: "e_hal_fin_casey", source: "Published engagement", fields: { name: "Rita Vance", title: "CFO", relationship: "Reported to" } },
     { id: "p_hal_rita2", engagementId: "e_hal_sales_theo", source: "Published engagement", fields: { name: "Rita Vance", title: "CFO", relationship: "Reported to" } },
     { id: "p_hal_rita3", engagementId: "e_hal_ops_mark", source: "Published engagement", fields: { name: "Rita Vance", title: "CFO", relationship: "Hiring for the seat" } },
+    // Quarry is over 200 people: Ana and Mark know each other because Mark's seat there reported to Ana (lib/paths/evidence.ts).
+    { id: "p_quarry_ana", engagementId: "e_quarry_ops_mark", source: "Published engagement", fields: { name: "Ana Brooks", title: "CFO", relationship: "Reported to", email: "ana@quarrylane.example" } },
     { id: "p_acorn_ceo", companyId: "c_acorn", source: "Published engagement", fields: { name: "Dana Ruiz", title: "CEO", relationship: "Decision maker" } },
   ],
 };

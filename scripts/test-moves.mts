@@ -474,8 +474,9 @@ async function main() {
   tes = await homeMoves(TES);
   const tTall = tes.moves.find((m) => m.id === P.tall)!;
   const tSalt = tes.moves.find((m) => m.id === P.salt)!;
-  check("a seat holder on Merlin: Message the seat holder", tSalt.do === "holderMessage" && tSalt.title === "Message the seat holder" && tSalt.way.kind === "holder" && tSalt.way.name === "Hana H." && tSalt.way.member, tSalt);
-  check("a seat holder not on Merlin yet: Invite them to connect, with the claim link", tCopp.do === "holderInvite" && tCopp.title === "Invite them to connect" && tCopp.way.kind === "holder" && tCopp.way.name === "Pella Quist" && !!tCopp.way.invite?.path.startsWith("/claim/"), tCopp);
+  check("a seat holder there now, on Merlin: catch up with them", tSalt.do === "holderMessage" && tSalt.title === "Catch up with Hana" && tSalt.way.kind === "holder" && tSalt.way.name === "Hana H." && tSalt.way.member, tSalt);
+  // Owner, 2026-12-23: a fractional in a seat there now is a peer to catch up with, on Merlin or not.
+  check("a seat holder there now, not on Merlin yet: catch up with them too", tCopp.do === "holderMessage" && tCopp.title === "Catch up with Pella" && tCopp.way.kind === "holder" && tCopp.way.name === "Pella Quist" && !!tCopp.way.invite?.path.startsWith("/claim/"), tCopp);
   check("an open role: Reply to the open role", tTall.do === "reply" && tTall.title === "Reply to the open role" && tTall.hiring);
   check("Fen sees none of what Tess opened", same((await homeMoves(FRE)).moves, fre.moves));
   // Harborline is Morgan's to see (she knows someone there) but its posting is still locked: without the person, the move is to see the posting, at its usual price.
@@ -584,9 +585,11 @@ async function main() {
   const blueOpen = await recOf(TES, P.blue);
   const noInvite = { ...blueOpen, engagements: blueOpen.engagements.map((e) => ({ ...e, invite: undefined })) } as CompanyRec;
   const bn = M.buildMove(noInvite, await rowFor(TES, P.blue), undefined, tesMe);
-  check("named, not on Merlin, no claim link: says so, and that nobody who hired them is on file", bn.do === "record" && bn.line === "Ivo held their Sales seat and isn't on Merlin yet. Nobody who hired them is on file yet." && !/record has who hired/.test(bn.line) && !/invite/i.test(bn.line), bn.line);
+  check("named, in the seat now, no claim link: catch up, never an invite", bn.do === "holderMessage" && bn.line === "Ivo holds their Sales seat now. Ask how it is going and where you can help." && !/record has who hired/.test(bn.line) && !/invite/i.test(bn.line), bn.line);
   check("and where to look for who decides", !!bn.find && bn.find.label === "Find who runs RevOps at Bluefin Freight");
-  check("a seat holder with a claim link: the invite", M.buildMove(blueOpen, await rowFor(TES, P.blue), undefined, tesMe).do === (blueOpen.engagements[0].invite ? "holderInvite" : "record"));
+  const ended = { ...blueOpen, engagements: blueOpen.engagements.map((e) => ({ ...e, cells: { ...e.cells, status: { s: "value", v: "Ended" }, end: { s: "value", v: "2025-01" } } })) } as CompanyRec;
+  const be = M.buildMove(ended, await rowFor(TES, P.blue), undefined, tesMe);
+  check("a past seat holder with a claim link: the invite; without one, the record", be.do === (blueOpen.engagements[0].invite ? "holderInvite" : "record") && /^Ivo held their Sales seat/.test(be.line), be);
   void blueT;
 
   /* ================= Google off, and not connected ================= */
@@ -662,7 +665,12 @@ async function main() {
     [tes, new Map([[P.copp, await moveAt(TES, P.copp)]])],
   ]);
   const rowOf = (h: Awaited<ReturnType<typeof homeMoves>>, id: string) => h.today.moves!.list.find((w) => w.id === id)?.row ?? extra.get(h)!.get(id)!.row;
-  const moveOf = (h: Awaited<ReturnType<typeof homeMoves>>, id: string) => h.moves.find((m) => m.id === id) ?? extra.get(h)!.get(id)!.move;
+  const moveOf0 = (h: Awaited<ReturnType<typeof homeMoves>>, id: string) => h.moves.find((m) => m.id === id) ?? extra.get(h)!.get(id)!.move;
+  // Pella as someone who left the seat: the invite to connect, with the claim link.
+  const moveOf = (h: Awaited<ReturnType<typeof homeMoves>>, id: string): Move => {
+    const m = moveOf0(h, id);
+    return id === P.copp && m.way.kind === "holder" ? { ...m, do: "holderInvite", way: { ...m.way, now: undefined } } : m;
+  };
   const cases: { name: string; h: Awaited<ReturnType<typeof homeMoves>>; id: string; kind: string; tok: string }[] = [
     { name: "someone you know", h: morNow, id: P.lark, kind: "know", tok: MOR },
     { name: "an open role, to someone you know", h: morNow, id: P.harb, kind: "role", tok: MOR },
@@ -710,7 +718,7 @@ async function main() {
   // facts are missing (where each was then, recent work) are dropped, so this one reads in four sentences, not five.
   check("someone you know: the relationship, the why now, her own function", /^RevOps at Larkfield Robotics\nHi Dana,\n\nIt's been a while since we last (met|emailed|were in touch)\. I'm a fractional Head of RevOps for /.test(text("someone you know")) && !/brought in|back in/.test(text("someone you know")) && /a fractional Head of RevOps/.test(text("someone you know")) && /\n\nMorgan$/.test(text("someone you know")), text("someone you know"));
   check("asking for an intro asks for one", /introduc/i.test(text("asking for an intro")) && /^An introduction at Corvid Health\?\nHi Priya,/.test(text("asking for an intro")), text("asking for an intro"));
-  check("the seat holder: the seat she can see, and no word on what it paid", /You held the fractional CRO seat at Saltmarsh Energy, so you know how they buy\./.test(text("the seat holder on Merlin")) && /^Your seat at Saltmarsh Energy\nHi Hana,/.test(text("the seat holder on Merlin")), text("the seat holder on Merlin"));
+  check("the seat holder: the seat she can see, and no word on what it paid", /^Hello from a fellow fractional\nHi Hana,\n\nI'm Tess, a fractional Head of RevOps, and I saw you hold the fractional Sales seat at Saltmarsh Energy\. How is it going with them\?/.test(text("the seat holder on Merlin")) && !/introduc|connect on Merlin|who decides/i.test(text("the seat holder on Merlin")), text("the seat holder on Merlin"));
   const claim = `${BASE}${(tCopp.way as { invite: { path: string } }).invite.path}`;
   check("an invite to connect ends in the seat's claim link, in every voice", ["plain", ...Object.keys(VOICES)].every((vn) => text("an invite to connect", vn).includes(claim) && /Claim it with this link/.test(text("an invite to connect", vn))), text("an invite to connect"));
   check("an open role: the title without its rate, never a day the posting didn't give", /With your fractional VP RevOps role open, /.test(text("an open role")) && !/9k|since/.test(text("an open role")), text("an open role"));
@@ -853,7 +861,7 @@ async function main() {
   check("its note has a placeholder for the name and no draft of Merlin's", noteOf(P.lark)!.to === "[their first name]" && !("merlin_draft" in noteOf(P.lark)!) && /draft is on Merlin's Home/.test(String((noteOf(P.lark) as unknown as { drafting: string }).drafting)) && !/Hey|Cheers|Hope the week/.test(JSON.stringify(noteOf(P.lark))), noteOf(P.lark));
   check("the facts that aren't the person's stay, so Claude can still help with the wording", same(noteOf(P.lark)!.facts.company, "Larkfield Robotics") && /hired a fractional CRO/.test(String(noteOf(P.lark)!.facts.what_happened)) && same(Object.keys(noteOf(P.lark)!.facts).sort(), ["company", "member", "what_happened"]) && /open_role/.test(JSON.stringify(noteOf(P.harb)!.facts)), noteOf(P.lark)!.facts);
   check("it tells Claude why a name is missing and not to guess one", /calendar and contacts the member connected/.test(tm.how_to_use) && /don't guess/.test(tm.how_to_use) && /\[their first name\]/.test(tm.how_to_use));
-  check("the words without the person are the move's own otherwise", same(M.moveWithoutPerson(mCorv, app.me), { title: "Ask the person you know there for an intro", line: "They aren't the buyer on file, but know the team. Ask for an introduction to whoever owns RevOps." }) && same(M.moveWithoutPerson(tSalt, app.me), { title: tSalt.title, line: tSalt.line }));
+  check("the words without the person are the move's own otherwise", same(M.moveWithoutPerson(mCorv, app.me), { title: "Ask the person you know there for an intro", line: "They aren't the buyer on file, but work there. Ask for an introduction to whoever owns RevOps." }) && same(M.moveWithoutPerson(tSalt, app.me), { title: tSalt.title, line: tSalt.line }));
   check("which sources are Google's: Calendar, Contacts and Gmail, alone or with Claude's; Claude's alone is not", M.fromGoogle(["calendar"]) && M.fromGoogle(["contacts"]) && M.fromGoogle(["gmail"]) && M.fromGoogle(["claude", "contacts"]) && !M.fromGoogle(["claude"]) && M.fromGoogle([]) && M.fromGoogle(null));
 
   // Finn's one person came from what his own Claude saved: the connector gives them back as before.
@@ -946,11 +954,11 @@ async function main() {
   check("and she is no longer listed at companies not on Merlin yet", !nk.loose.some((p) => p.name === "Pella Quist"));
   const kitHome = await homeMoves(KIT);
   const kCopp = kitHome.moves.find((m) => m.id === P.copp);
-  check("the move: You know Pella (Hot), who holds their Marketing seat", !!kCopp && kCopp.way.kind === "know" && kCopp.title === "Message Pella" && kCopp.line === "You know Pella (Hot), who holds their Marketing seat. Ask who decides on RevOps there." && M.knowSeatLine(kCopp.way.person) === "You know Pella (Hot), who holds their Marketing seat.", kCopp && [kCopp.title, kCopp.line]);
+  check("the move: You know Pella (Hot), who holds their Marketing seat", !!kCopp && kCopp.way.kind === "know" && kCopp.title === "Catch up with Pella" && kCopp.line === "You know Pella (Hot), who holds their Marketing seat. Ask how it is going and where you can help." && M.knowSeatLine(kCopp.way.person) === "You know Pella (Hot), who holds their Marketing seat.", kCopp && [kCopp.title, kCopp.line]);
   const kFacts0 = kCopp ? M.noteFacts(kCopp, rowOf0(kitHome, P.copp), kitHome.today.me, BASE) : null;
   const kFacts = kFacts0 ? prove(kFacts0) : null;
   const kDraft = kFacts ? M.draftNote(kFacts, null) : null;
-  check("the draft goes to her, with her address from Kit's own contacts", kFacts?.kind === "knowHolder" && kFacts.to?.email === "pella@quistco.example" && kFacts.to.from === "your own contacts" && /^Hi Pella,\n\n/.test(kDraft!.body) && /introducing me to whoever leads RevOps at /.test(kDraft!.body), kDraft?.body);
+  check("the draft goes to her, with her address from Kit's own contacts", kFacts?.kind === "knowHolder" && kFacts.to?.email === "pella@quistco.example" && kFacts.to.from === "your own contacts" && /^Hi Pella,\n\n/.test(kDraft!.body) && /How is it going with Copperleaf Kitchens\?/.test(kDraft!.body) && !/introduc/i.test(kDraft!.body), kDraft?.body);
   check("the note has no address in its words and no rate", !!kDraft && !/@/.test(kDraft.body) && !RATE.test(kDraft.body));
   // The decoy: a contact with a seat holder's name and a title that isn't a fractional's, nor the seat's function.
   await act(KIT, { type: "unlock", entity: "company", id: P.blue, field: "identity", from: "crystal" });

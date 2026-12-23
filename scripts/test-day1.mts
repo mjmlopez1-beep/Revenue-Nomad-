@@ -231,7 +231,7 @@ async function main() {
     const n0 = D.day1Note({ to: "Ari Patel", company: "Northwind Health", hiring: null, tie: null, me: "Alex Rivera", fn: "CMO" });
     check("no tie on file: the note claims none", n0.tie === null && !/connected|knows|worked|introduc/i.test(n0.body), n0.body);
     const n2 = D.day1Note({ to: "Ari Patel", company: "Northwind Health", hiring: null, tie: knows, me: "Alex Rivera" });
-    check("someone who knows the team: never says they worked together", /Sam Lee, who I am connected with, knows your team\./.test(n2.body) && !/worked|held a/.test(n2.body));
+    check("someone who may know the team: never named in the note, and no tie is claimed", !/Sam Lee|knows your team|worked|held a/.test(n2.body), n2.body);
     const nf = D.day1Note({ to: "Ari Patel", company: "Northwind Health", hiring: null, tie: null, me: "Alex Rivera", fn: "Marketing" });
     check("a function reads as a role: fractional marketing leader, never \"a fractional Marketing\"", nf.subject === "Fractional marketing leader for Northwind Health" && nf.body.includes("I work as a fractional marketing leader") && D.fnSeat("RevOps") === "RevOps leader" && D.fnSeat("CMO") === "CMO", nf);
     check("an invite row never says the title twice: Title says Interim CMO is dropped, another reason stays", D.personLine("Interim CMO", "Title says Interim CMO") === "Interim CMO" && D.personLine("Fractional CFO", "Knows 3 of your targets") === "Fractional CFO · Knows 3 of your targets" && D.personLine(null, "Title says CMO") === "Title says CMO");

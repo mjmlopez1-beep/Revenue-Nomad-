@@ -49,8 +49,8 @@ const YOU = { label: "You" } as RouteView["nodes"][number];
 const node = (label: string, sub?: string, extra = {}) => ({ label, sub, ...extra }) as RouteView["nodes"][number];
 const know = route("know", { src: "network", type: "Existing relationship", nodes: [YOU, node("Lena Ortizmade", "Chief Revenue Officer · decides")] } as never);
 const warm = route("warm", { src: "network", type: "Warm introduction", between: 1, nodes: [YOU, node("Priya Ramanmade", "Knows the CEO"), node("Tom Marshmade", "CEO · decides")] } as never);
-const there = route("there", { src: "fellow", type: "Fractional introduction", between: 1, nodes: [YOU, node("Dana Whitmade", "Holds their Finance seat"), node("Tom Marshmade", "CEO · decides")] } as never);
-const past = route("past", { src: "fellow", type: "Fractional introduction", between: 1, nodes: [YOU, node("Gale Pastmade", "Held their Sales seat"), node("Tom Marshmade", "CEO · decides")] } as never);
+const there = route("there", { src: "fellow", type: "Fractional introduction", between: 1, nodes: [YOU, node("Dana Whitmade", "Holds their Finance seat", { at: "holds" }), node("Tom Marshmade", "CEO · decides")] } as never);
+const past = route("past", { src: "fellow", type: "Fractional introduction", between: 1, nodes: [YOU, node("Gale Pastmade", "Held their Sales seat", { at: "held" }), node("Tom Marshmade", "CEO · decides")] } as never);
 const cold = route("cold", { nodes: [YOU, node("Tom Marshmade", "CEO · decides")] });
 const hiddenCold = route("shut", { nodes: [YOU, node("Their CEO", "decides", { locked: true })] });
 const way = (...routes: RouteView[]) => R.wayInTo({ id: "c1", name: "Halcyon Freight", ways: { routes, locked: false }, me, today: TODAY });
@@ -60,7 +60,7 @@ console.log("\nOne way in, in one order");
   const order = [
     [way(past, cold, there, warm, know), "Write to Lena"],
     [way(past, cold, there, warm), "Ask Priya"],
-    [way(past, cold, there), "Ask Dana"],
+    [way(past, cold, there), "Catch up with Dana"],
     [way(past, cold), "Write to Tom"],
     [way(past, hiddenCold), "See who decides"],
     [way(past), "Ask Gale"],
