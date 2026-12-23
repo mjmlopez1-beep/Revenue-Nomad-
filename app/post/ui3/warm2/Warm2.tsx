@@ -15,7 +15,9 @@ import dynamic from "next/dynamic";
 import {
   REL_WORDS, W2_PAGE, companyHead, coSay, factOf, homeHead, knownLine, meetLine, nobodyHead, personHead, personLead, plural, statusOf, stepOf, waitingLine, waysHead, waysTitle,
   type Rel, type W2Card, type W2Co, type W2Company, type W2Help, type W2Home, type W2List, type W2Meet, type W2Person, type W2Row, type W2Way, type W2Who,
+  lookedLine,
 } from "@/lib/paths/warm2Core";
+import { warmNow } from "../../growStore";
 import { LOCKED_WAYS_WHY } from "@/lib/paths/types";
 import { BrandLogo } from "../../../ui/BrandLogo";
 import { useToast } from "../../../ui/shared";
@@ -234,6 +236,9 @@ function Home({ nav }: { nav: Nav }) {
   const [map, setMap] = useState(false);
   const [li, setLi] = useState(false);
   const h = r.data;
+  // The sidebar's number is this page's own.
+  const now = h?.now;
+  useEffect(() => void (now !== undefined && warmNow.put(now)), [now]);
   const reading = !!h?.has.reading;
   useEffect(() => {
     if (!reading) return;
@@ -479,15 +484,15 @@ function Person({ id, nav }: { id: string; nav: Nav }) {
     nav.job({ kind: "connect", who: w, help: p.help, co: best?.co ?? null });
   };
   // Connected: the ask is on each company's row. Anyone else: the one first step, above the companies it could open.
-  const main = p.moved && w.rel !== "requested" ? "Say congrats" : w.rel === "known" || w.rel === "new" ? `Connect with ${w.first}` : w.rel === "contact" && (!best || best.way.peer) ? (best?.way.asked ? null : "Catch up") : ask || !step || step.still ? null : step.label;
+  const main = p.moved && w.rel !== "requested" ? "Say congrats" : w.rel === "known" || w.rel === "new" ? `Connect with ${w.first}` : w.rel === "contact" && (!best || best.way.peer) ? (best?.way.asked ? null : w.met ? "Catch up" : "Say hello") : ask || !step || step.still ? null : step.label;
   const invite = !w.member && !w.quietly && w.fractional && (w.rel === "contact" || w.rel === "quiet");
   const end: FanNode[] = p.cos.slice(0, 3).map((x) => ({ key: x.co.id, label: coSay(x.co), pic: <Logo co={x.co} s={34} />, tone: x.co.zone ?? "keep" }));
   return (
     <>
       <Who pic={<Face w={w} />} name={w.name} line={statusOf(w)} />
       <PageHead title={personHead(p)} line={personLead(p, google)} />
-      <div className={end.length ? "w2-split" : undefined}>
-        {end.length ? <Fan mid={[{ key: w.id, label: w.first, pic: <Face w={w} s={40} />, tone: w.rel === "new" ? "new" : "warm" }]} end={end} /> : null}
+      <div className={end.length || w.rel === "requested" ? "w2-split" : undefined}>
+        {end.length || w.rel === "requested" ? <Fan mid={[{ key: w.id, label: w.first, pic: <Face w={w} s={40} />, tone: w.rel === "new" || w.rel === "requested" ? "new" : "warm" }]} end={end} /> : null}
         <div className="w2-side">
           {same}
           {main || invite || p.cos.length ? (
@@ -533,6 +538,14 @@ function Person({ id, nav }: { id: string; nav: Nav }) {
                 })}
               </ul>
               {p.n > p.cos.length ? <p className="m-small">{`And ${plural(p.n - p.cos.length, "more company", "more companies")}.`}</p> : null}
+            </section>
+          ) : null}
+          {p.next?.way ? (
+            <section className="w2-next" aria-labelledby="w2-next-h">
+              <h2 className="m-h3" id="w2-next-h">
+                {w.rel === "requested" ? "Go after this one meanwhile." : "Another company to go after."}
+              </h2>
+              <CoCard card={p.next} lead google={google} onAct={nav.act} onCo={nav.co} />
             </section>
           ) : null}
           {p.help ? <HelpCard who={w} help={p.help} nav={nav} /> : null}
@@ -587,12 +600,11 @@ function WatchCard({ co, name, nav, meet }: { co: { id: string } | null; name: s
   );
 }
 
-const lookedLine = (n: number) => (n ? `Merlin looked through ${n === 1 ? "the 1 person" : `${n.toLocaleString("en-US")} people`} you know.` : undefined);
 function Nobody({ name, nav }: { name: string; nav: Nav }) {
   const home = useW2<W2Home>("home");
   return (
     <>
-      <PageHead title={nobodyHead(name)} line={lookedLine(home.data?.known ?? 0)} />
+      <PageHead title={nobodyHead(name)} line={lookedLine(home.data?.known ?? 0, !!home.data?.loose)} />
       <WatchCard co={null} name={name} nav={nav} meet={!!home.data?.rows.some((r) => r.k === "meet")} />
     </>
   );
@@ -658,7 +670,7 @@ function Company({ id, nav }: { id: string; nav: Nav }) {
   return (
     <>
       <Who pic={<Logo co={co} />} name={co.name ?? "This company"} line={decides} onName={open} />
-      <PageHead title={companyHead(v)} line={none ? (lookedLine(v.known) ?? (co.need ? factOf(co) : undefined)) : co.need ? factOf(co) : undefined} />
+      <PageHead title={companyHead(v)} line={none ? (lookedLine(v.known, v.loose) ?? (co.need ? factOf(co) : undefined)) : co.need ? factOf(co) : undefined} />
       <div className={mid.length ? "w2-split" : undefined}>
         {mid.length ? <Fan mid={mid} end={[{ key: co.id, label: coSay(co), pic: <Logo co={co} s={44} />, tone: co.zone ?? "keep" }]} /> : null}
         <div className="w2-side">
@@ -703,7 +715,7 @@ function Company({ id, nav }: { id: string; nav: Nav }) {
           {none && !v.watching ? <WatchCard co={co} name={co.name!} nav={nav} meet={!!home.data?.rows.some((x) => x.k === "meet")} /> : none ? <p className="m-panel m-panel-b w2-pad">You&apos;ll hear when a way in opens.</p> : null}
         </div>
       </div>
-      {cold && v.direct ? <Cold id={co.id} name={co.name!} route={v.direct.route} onClose={() => setCold(false)} onSent={(route) => void markRoute(toast, co.id, route).then(staleW2)} /> : null}
+      {cold && v.direct ? <Cold id={co.id} name={co.name!} route={v.direct.route} onClose={() => setCold(false)} onSent={(route) => void markRoute(toast, co.id, route, true).then(staleW2)} /> : null}
     </>
   );
 }

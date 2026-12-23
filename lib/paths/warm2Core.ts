@@ -47,6 +47,8 @@ export interface W2Who {
   fractional: boolean;
   /** "You met this month", "Connected since 2021". Null when nothing is known. */
   proof: string | null;
+  /** The two have met, written or talked, on file. False: only a connection or an address book entry, so a note says hello first. */
+  met: boolean;
   /** Known only from the member's Google: their name stays on the member's own screens. */
   google: boolean;
   /** An ask still open with them, at any company. */
@@ -135,8 +137,10 @@ export interface W2Row {
 export interface W2Home {
   on: true;
   has: W2Has;
-  /** Everyone the member knows at a company on Merlin, all sources merged. */
+  /** Everyone their ways in are picked from, each person once whatever sources hold them. */
   known: number;
+  /** Some of them are only ever a connection: "contacts and connections", never "people you know". */
+  loose: boolean;
   /** Rows in the LinkedIn file, for "your 1,020 LinkedIn connections" when it is the only source. */
   linkedinRows: number | null;
   /** Companies to go after now, all of them; `cards` is the first page. */
@@ -189,6 +193,8 @@ export interface W2Person {
   peers: number;
   cos: (W2Card & { way: W2Way })[];
   help: W2Help | null;
+  /** Their request is out, or they said not now: the best company to go after meanwhile, through someone else. */
+  next: W2Card | null;
   /** They just moved here (public id and name). */
   moved: { id: string; name: string } | null;
 }
@@ -207,6 +213,7 @@ export interface W2Company {
   direct: { route: string; first: string } | null;
   watching: boolean;
   known: number;
+  loose: boolean;
   closeness: boolean;
 }
 
@@ -264,6 +271,16 @@ export const REL_WORDS: Record<Rel, string> = {
   // Never told as a no.
   closed: "On Merlin",
 };
+/** A company's name on the drawings, in whole words: as many as fit its two lines. The full name is its label and on its page. */
+export function shortCo(name: string, max = 20): string {
+  const w = name.trim().split(/\s+/);
+  let out = w[0] ?? name;
+  for (const x of w.slice(1)) {
+    if (`${out} ${x}`.length > max) break;
+    out = `${out} ${x}`;
+  }
+  return out.replace(/[\s,&-]+(?:and|of|the|for)?$/i, "") || name;
+}
 /** A person's standing in words. Someone the rules keep off the directory for this member is never called "Not on Merlin". */
 export const statusOf = (w: Pick<W2Who, "rel" | "title"> & { quietly?: boolean }) => [w.title?.replace(/\.$/, ""), w.quietly ? null : REL_WORDS[w.rel]].filter(Boolean).join(". ");
 
@@ -271,10 +288,10 @@ export const statusOf = (w: Pick<W2Who, "rel" | "title"> & { quietly?: boolean }
  * The next step with someone. `asked`: the member asked them for this very company. `decides`: the person decides there
  * themself. `google`: Merlin sees the member's Google, so "Email" is a thing they can do here.
  */
-export function stepOf(w: Pick<W2Who, "first" | "rel" | "email">, o: { asked?: boolean; decides?: boolean; google?: boolean; peer?: boolean } = {}): Step | null {
+export function stepOf(w: Pick<W2Who, "first" | "rel" | "email"> & { met?: boolean }, o: { asked?: boolean; decides?: boolean; google?: boolean; peer?: boolean } = {}): Step | null {
   if (o.asked) return { kind: "asked", label: o.peer ? "Sent" : "Asked", still: true };
   // Their client: whoever knows them already catches up. Someone on Merlin the member is not connected with connects first.
-  if (o.peer && (w.rel === "connected" || w.rel === "contact")) return { kind: "catchup", label: "Catch up" };
+  if (o.peer && (w.rel === "connected" || w.rel === "contact")) return { kind: "catchup", label: w.met === false ? "Say hello" : "Catch up" };
   switch (w.rel) {
     case "closed":
       return null;
@@ -298,13 +315,16 @@ export function orderWays<T extends { decides: boolean; asked: boolean; who: Pic
   return ways.map((w, i) => ({ w, i })).sort((a, b) => at(a.w) - at(b.w) || a.i - b.i).map((x) => x.w);
 }
 
-export function knownLine(h: Pick<W2Home, "has" | "known" | "linkedinRows">): string | null {
+/** "14 people you know", or "your 14 contacts and connections" when some of them are only connections. */
+const poolSay = (n: number, loose: boolean) => (loose ? (n === 1 ? "your 1 connection" : `your ${n.toLocaleString("en-US")} contacts and connections`) : `${plural(n, "person", "people")} you know`);
+export const lookedLine = (n: number, loose: boolean) => (n ? `Merlin looked through ${poolSay(n, loose)}.` : undefined);
+export function knownLine(h: Pick<W2Home, "has" | "known" | "loose" | "linkedinRows">): string | null {
   if (!h.known) return null;
   const only = [h.has.google, h.has.linkedin, h.has.csv].filter(Boolean).length === 1;
   if (only && h.has.linkedin) return `Picked from your ${plural(h.linkedinRows ?? h.known, "LinkedIn connection")}.`;
   if (only && h.has.google) return `Picked from your ${plural(h.known, "Google contact")}.`;
   if (only && h.has.csv) return `Picked from ${h.known === 1 ? "1 person" : `${h.known.toLocaleString("en-US")} people`} in your contacts file.`;
-  return `Picked from ${h.known === 1 ? "1 person" : `${h.known.toLocaleString("en-US")} people`} you know.`;
+  return `Picked from ${poolSay(h.known, h.loose)}.`;
 }
 
 export function homeHead(h: Pick<W2Home, "lead" | "now" | "rows" | "fits" | "has">): string {
@@ -342,11 +362,12 @@ export const personHead = (p: Pick<W2Person, "who" | "n" | "peers" | "cos" | "mo
     case "known":
       return `Connect with ${f} first.`;
     case "connected":
-      return p.n > p.peers ? `${f} can help with ${plural(p.n - p.peers, "company", "companies")}.` : p.n ? `Catch up with ${f} first.` : `${f} is one of your own.`;
+      // The count is the picture's and the list's: with a client of theirs among them, not every one is an ask.
+      return p.n > p.peers ? (p.peers ? `${f} knows ${plural(p.n, "company", "companies")} that ${p.n === 1 ? "fits" : "fit"} you.` : `${f} can help with ${plural(p.n, "company", "companies")}.`) : p.n ? `Catch up with ${f} first.` : `${f} is one of your own.`;
     default: {
       const n = p.n - p.peers;
       const one = p.cos.find((x) => !x.way.peer);
-      return !p.n ? `${f} is one of your own.` : !n ? `Catch up with ${f} first.` : n === 1 && one ? atCo(one.way, one.co) : `${f} could help with ${plural(n, "company", "companies")}.`;
+      return !p.n ? `${f} is one of your own.` : !n ? (p.who.met ? `Catch up with ${f} first.` : `Say hello to ${f} first.`) : p.peers ? `${f} knows ${plural(p.n, "company", "companies")} that fit you.` : n === 1 && one ? atCo(one.way, one.co) : `${f} could help with ${plural(n, "company", "companies")}.`;
     }
   }
 };
@@ -368,7 +389,7 @@ export function companyHead(v: Pick<W2Company, "co" | "ways" | "meet" | "closene
   if (v.locked) return v.co.need ? factOf(v.co) : "This company fits you.";
   const w = v.ways[0];
   if (w?.decides) return `${w.who.first} decides at ${co}, and you know them.`;
-  if (w?.peer) return `${w.who.first} works with ${co} now. Catch up first.`;
+  if (w?.peer) return `${w.who.first} works with ${co} now. ${w.who.met ? "Catch up" : "Say hello"} first.`;
   if (w) return v.closeness && v.ways.length > 1 ? `${w.who.first} is your warmest way into ${co}.` : atCo(w, v.co);
   if (v.meet[0]) return `Meet ${v.meet[0].who.first}, your best way into ${co}.`;
   return `Nobody you know works at ${co} yet.`;
@@ -413,10 +434,12 @@ export const peerNote = (first: string, company: string, me: string, onMerlin: b
 });
 export const congratsNote = (first: string, company: string, me: string) => ({ subject: `Congrats on ${company}`, body: `Hi ${first},\n\nCongrats on the new role at ${company}! How is it going so far?\n\nWould love to catch up when things settle.\n\n${me}` });
 export const catchupNote = (first: string, me: string) => ({ subject: "Catching up", body: `Hi ${first},\n\nIt's been a while, and you came to mind this week. How are things going?\n\nWould love to catch up when you have 15 minutes.\n\n${me}` });
+/** To someone the member is only connected with: no "it's been a while". */
+export const helloNote = (first: string, me: string) => ({ subject: "Hello", body: `Hi ${first},\n\nWe're connected, and I don't think we've talked yet. What are you working on these days?\n\nI'd love to hear about it when you have 15 minutes.\n\n${me}` });
 export const askNote = (first: string, company: string, me: string) => ({ subject: `A question about ${company}`, body: `Hi ${first},\n\nI saw something new at ${company} and thought of you. Who would be the right person to talk to there?\n\nThanks either way,\n${me}` });
 export const offerNote = (first: string, company: string) => `Hi ${first}, I know someone at ${company}. Want an introduction?`;
 
 /** What the member's Claude or ChatGPT is asked. Names, dates and how they know each other; never a message. */
 export const DEEPER_PROMPT =
-  "Using Merlin, find people I know at companies that fit me. Check my email and calendar. Save them with save_my_network. Send Merlin only their name, title, company, how we know each other and when we last talked. Never the messages.";
+  "Using Merlin, find people I know at companies that fit me. Check my email and calendar. Save them to Merlin. Send only their name, title, company, how we know each other and when we last talked. Never the messages.";
 export const DEEPER_HOW = (app: string) => `${app} reads your email with the access you gave it, not Merlin. Merlin gets names, dates and how you know each other, never a message. Only you see it.`;

@@ -56,6 +56,8 @@
 .ui3 .w2-all, .ui3 .w2-every { justify-self: center; }
 .ui3 .w2-meets { display: grid; gap: 14px; }
 .ui3 .w2-meets > h2 { margin: 8px 0 0; }
+.ui3 .w2-next { display: grid; gap: 12px; }
+.ui3 .w2-next > h2 { margin: 4px 0 0; }
 .ui3 .w2-face { display: inline-flex; flex: none; border-radius: 50%; }
 .ui3 .w2-face.new { outline: 2px dashed #6c4bc4; outline-offset: 1px; }
 
@@ -120,8 +122,8 @@
 .ui3 .w2-map .w2-node.person i { width: 32px; height: 32px; margin-top: -16px; }
 .ui3 .w2-map .w2-node.co i { width: 34px; height: 34px; margin-top: -17px; border-radius: 9px; }
 .ui3 .w2-map .w2-node.dim { opacity: .28; }
-.ui3 .w2-map-k { display: flex; gap: 8px; }
-.ui3 .w2-map-k .m-btn { flex: 1; min-width: 0; padding: 6px 8px; white-space: normal; }
+.ui3 .w2-map-k { display: flex; flex-wrap: wrap; gap: 8px; }
+.ui3 .w2-map-k .m-btn { flex: 1 0 auto; padding: 6px 14px; white-space: nowrap; }
 .ui3 .w2-map-k i { flex: none; width: 12px; height: 12px; border-radius: 4px; background: #9cc3ae; }
 .ui3 .w2-map-k .go i { background: #f2b63a; }
 .ui3 .w2-map-k .find i { border: 1.5px dashed #56625d; background: none; }

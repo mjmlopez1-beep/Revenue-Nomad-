@@ -6,7 +6,7 @@
  * themselves counts only when they say it went.
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { askNote, catchupNote, congratsNote, connectNote, coSay, dayWords, meetNote, offerNote, type W2Co, type W2Help, type W2Way, type W2Who } from "@/lib/paths/warm2Core";
+import { askNote, catchupNote, congratsNote, connectNote, coSay, dayWords, helloNote, meetNote, offerNote, type W2Co, type W2Help, type W2Way, type W2Who } from "@/lib/paths/warm2Core";
 import { gmailLink, mailtoLink } from "@/lib/moveNote";
 import { myLink, useToast } from "../../../ui/shared";
 import { BrandLogo } from "../../../ui/BrandLogo";
@@ -83,7 +83,7 @@ function startOf(j: Job, me: { name: string; title: string | null }): { subject:
     case "connect":
       return { subject: "", body: j.who.rel === "new" ? meetNote(f, sign, me.title, j.help ?? null) : connectNote(f, sign) };
     case "catchup":
-      return j.joined ? congratsNote(f, j.joined, sign) : catchupNote(f, sign);
+      return j.joined ? congratsNote(f, j.joined, sign) : j.who.met ? catchupNote(f, sign) : helloNote(f, sign);
     case "invite":
       return { subject: "Join me on Merlin", body: `Hi ${f},\n\nI use Merlin to find fractional work and warm introductions. Want to join me there?\n\n${sign}` };
     case "offer":
@@ -119,7 +119,7 @@ export function NoteSheet({ job, onClose, onOther }: { job: Job; onClose: () => 
   const help = !!way && !way.decides && !way.peer;
   const sentSelf = useSentAsk(async () => {
     drafts.delete(key);
-    if (asking) await markWay(toast, co!.id, { id: way!.route, help, to: { name: who.name, role: who.title, ...(who.google ? { google: true } : {}) } });
+    if (asking) await markWay(toast, co!.id, { id: way!.route, help, to: { name: who.name, role: who.title, ...(who.google ? { google: true } : {}) } }, true);
     else if (job.kind !== "invite") toast("Good. Your note is out.");
     staleW2();
     onClose();
@@ -141,7 +141,7 @@ export function NoteSheet({ job, onClose, onOther }: { job: Job; onClose: () => 
       setBusy(false);
       return setErr(r.message || "That didn't go through. Try again.");
     }
-    if (asking) await keepWay(co!.id, way!.route);
+    if (asking) await keepWay(co!.id, way!.route, true);
     setBusy(false);
     finish(
       job.kind === "connect"
@@ -151,7 +151,8 @@ export function NoteSheet({ job, onClose, onOther }: { job: Job; onClose: () => 
   };
   const mail = send.on && !!who.email && !selfSend && !onMerlin;
   const goMail = async () => {
-    if (!send.view?.granted && !permit) return setPermit(true);
+    // Asked once: this sheet, then Google's page. A member from before Privacy 1.8 says yes here even with the permission on file; useApprove keeps it.
+    if ((!send.view?.granted || (send.view as { ask?: true }).ask) && !permit) return setPermit(true);
     const ok = await approve.go(
       {
         key: draftKey(`w2:${key}`, who.email, subject, full),
@@ -161,10 +162,10 @@ export function NoteSheet({ job, onClose, onOther }: { job: Job; onClose: () => 
         body: full,
         kind: "intro",
         company: co?.id ?? null,
-        effect: asking ? { type: "pipeline.sent", companyId: co!.id, from: "network", channel: help ? "intro" : undefined, to: { name: who.google ? null : who.name }, ...(help ? { intro: true } : {}) } as never : null,
+        effect: asking ? { type: "pipeline.sent", companyId: co!.id, from: "network", channel: help ? "intro" : undefined, to: { name: who.google ? null : who.name }, ...(help ? { intro: true } : {}), week: true } as never : null,
       },
       () => {
-        if (asking) void keepWay(co!.id, way!.route).then(staleW2);
+        if (asking) void keepWay(co!.id, way!.route, true).then(staleW2);
         finish({ tab: "Sent from your Gmail", title: `Your email to ${f} is on its way.`, line: null });
       },
     );
@@ -224,7 +225,7 @@ export function NoteSheet({ job, onClose, onOther }: { job: Job; onClose: () => 
   if (permit)
     return (
       <Sheet key="permit" tab="One time only" title="Let Merlin send from your Gmail?" onClose={onClose}>
-        <p className="m-sub">Only emails you tap Send on.</p>
+        <p className="m-sub">Only emails you tap Send on. Google asks you once.</p>
         {approve.err ? <p className="w2-err" role="alert">{approve.err}</p> : null}
         <div className="w2-sheet-b">
           <button type="button" className="m-btn m-btn-primary" disabled={approve.busy} onClick={() => void goMail()}>
@@ -247,7 +248,9 @@ export function NoteSheet({ job, onClose, onOther }: { job: Job; onClose: () => 
         : job.kind === "catchup" || job.kind === "peer"
           ? job.joined
             ? `Congratulate ${f}.`
-            : `Catch up with ${f}.`
+            : who.met
+              ? `Catch up with ${f}.`
+              : `Say hello to ${f}.`
           : job.kind === "invite"
             ? `Invite ${f} to Merlin.`
             : job.kind === "offer"

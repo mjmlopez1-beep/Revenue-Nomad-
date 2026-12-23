@@ -744,6 +744,8 @@ function fellowDrafts(cx: Cx, companyId: string, taken: Set<string>): Draft[] {
 }
 
 const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+/** Business days until Merlin checks back on an ask that went out. */
+const checkBack = (p: Plan.RoutePlan) => (p.week ? P.WARM_FOLLOW_UP_BUSINESS_DAYS : Plan.NUDGE_BUSINESS_DAYS);
 const nudgeDay = (nowMs: number) => P.shortDay(Plan.businessDaysAfter(nowMs, Plan.NUDGE_BUSINESS_DAYS));
 
 /** One link as a clause: what the two share, in plain words. `a` is "you" for the member's own link. */
@@ -1875,7 +1877,7 @@ export function planLinesOf(seed: Seed, s: State, m: Member, nowMs = Date.now())
         : waiting
           ? p.nudge
             ? `You asked ${whoNow} ${daysAgo(lastSent(p) ?? p.at, nowMs)}. No reply yet. A short nudge is drafted.`
-            : `Waiting on ${whoNow}. Merlin checks back with you on ${nudgeOn ?? P.shortDay(Plan.businessDaysAfter(Date.parse(p.log[p.log.length - 1]?.at ?? p.at), Plan.NUDGE_BUSINESS_DAYS))}.`
+            : `Waiting on ${whoNow}. Merlin checks back with you on ${nudgeOn ?? P.shortDay(Plan.businessDaysAfter(Date.parse(p.log[p.log.length - 1]?.at ?? p.at), checkBack(p)))}.`
           : st?.detail ?? "",
       nudgeDue: v.nudgeDue,
       since: v.done ? `All ${p.steps} steps done` : `Step ${Math.min(p.step, p.steps)} of ${p.steps}${waiting ? ` · waiting on ${whoNow} since ${since}` : ""}`,
@@ -1900,7 +1902,7 @@ const daysAgo = (at: string, nowMs: number) => {
 
 /* ---------- what the member does: go, a step's answer, switch ---------- */
 
-export type WayOp = { do: "go"; route: string } | { do: "step"; step: number; answer: Plan.StepOp } | { do: "drop" };
+export type WayOp = { do: "go"; route: string } | { do: "step"; step: number; answer: Plan.StepOp; /** From Warm paths (RN_WARM2): follow up in a week. */ week?: boolean } | { do: "drop" };
 
 /** Public id to internal id, one short pair a company ever read: never larger than the table. */
 const internals = new Map<string, string>();
@@ -1972,6 +1974,10 @@ export async function wayAct(token: string | null, pub: unknown, op: WayOp, nowM
     if (!r) throw new ActionError("The people on this route changed. Pick a route again.");
     if (!Plan.isStepOp(op.answer)) throw new ActionError("That didn't go through. Refresh the page and try again.");
     const at = had.step;
+    if (op.answer === "sent") {
+      if (op.week && warm2On()) had.week = true;
+      else delete had.week;
+    }
     const res = Plan.answer(had, r.view, op.answer, Math.round(Number(op.step)), nowMs);
     if (!res.ok) throw new ActionError(res.refused ?? "That didn't go through.");
     if (res.outcome) {
@@ -1987,8 +1993,8 @@ export async function wayAct(token: string | null, pub: unknown, op: WayOp, nowM
       const to = person.locked || person.company ? {} : { name: person.label, ...(src.includes("google") ? { google: true } : {}) };
       const plId = () => `pl${randomBytes(8).toString("hex")}`;
       // Someone in between was asked for an intro: the deal is Sent and waits on them, with nobody at the company written to (lib/pipeline.ts askIntro).
-      if (r.view.between > 0) P.askIntro(log, { introId: plId(), entryId: plId(), companyId: id, introducer: to, source: "record", nowMs });
-      else P.openEntry(log, { id: plId(), companyId: id, channel, to, source: "record", via: r.act.kind === "note" ? "note" : "message", nowMs });
+      const { entry } = r.view.between > 0 ? P.askIntro(log, { introId: plId(), entryId: plId(), companyId: id, introducer: to, source: "record", nowMs }) : P.openEntry(log, { id: plId(), companyId: id, channel, to, source: "record", via: r.act.kind === "note" ? "note" : "message", nowMs });
+      if (had.week) P.weekOn(entry, nowMs);
     }
     if (res.planB) {
       const b = had.planB ? byId.get(had.planB) ?? null : next([had.route]);
@@ -1999,7 +2005,7 @@ export async function wayAct(token: string | null, pub: unknown, op: WayOp, nowM
     }
     message =
       op.answer === "sent"
-        ? `Step ${at} done. Merlin checks back with you on ${P.shortDay(Plan.businessDaysAfter(nowMs, Plan.NUDGE_BUSINESS_DAYS))}.`
+        ? `Step ${at} done. Merlin checks back with you on ${P.shortDay(Plan.businessDaysAfter(nowMs, checkBack(had)))}.`
         : op.answer === "noreply"
           ? `Got it. Merlin drafted a short nudge for you to send on ${P.shortDay(had.nudge!)}, and reminds you then.`
           : op.answer === "nudged"

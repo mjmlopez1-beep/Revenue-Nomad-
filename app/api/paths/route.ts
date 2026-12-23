@@ -40,7 +40,7 @@ import { FILE_MAX_BYTES } from "@/lib/paths/types";
 import { getInView, planLines, warmView, wayAct, wayIn, type WayOp } from "@/lib/paths/ways";
 import type { WarmView } from "@/lib/paths/types";
 import { suggestAdd, suggestSkip, suggestView } from "@/lib/paths/suggest";
-import { w2Ask, w2Company, w2Found, w2Home, w2Keep, w2List, w2Map, w2Person, w2Search } from "@/lib/paths/warm2";
+import { w2Ask, w2Company, w2Found, w2Home, w2Keep, w2List, w2Map, w2Now, w2Person, w2Search } from "@/lib/paths/warm2";
 import { shareReadPacked, sharedResponse } from "@/lib/readShare";
 import { encodingOf } from "@/lib/compress";
 import { parseOwn } from "@/lib/ownKeys";
@@ -61,6 +61,12 @@ const answer = <T,>(v: T | null, wrap: (v: T) => unknown): Read => (v ? { status
  * answer). The server's own readers (lib/targetsPage.ts, the MCP tools) read warmView itself, whole.
  */
 const slimWarm = <T extends WarmView | { on: false }>(w: T): T => (!w.on ? w : { ...w, rows: (w as WarmView).rows.map(({ fitBand: _b, fresh, ...r }) => ({ ...r, fresh: fresh && { word: fresh.word, days: fresh.days } })) });
+
+/** The sidebar's Warm Paths number is the one its page says: companies to go after now (RN_WARM2). Off, the answer is as it was. */
+const withNow = async <T extends object | null>(token: string | null, v: T): Promise<T> => {
+  const now = v && "warm" in v ? await w2Now(token) : null;
+  return now === null ? v : { ...v, now };
+};
 
 /** The read a GET asks for, worked out (each of them reads the whole table: lib/readShare.ts keeps it shared). */
 function readOf(token: string | null, sp: URLSearchParams): { what: string; work: () => Promise<Read> } {
@@ -88,7 +94,7 @@ function readOf(token: string | null, sp: URLSearchParams): { what: string; work
   if (layers !== null) return { what: `layers=${layers.slice(0, 80)}`, work: async () => answer(await companyLayers(token, layers), (v) => ({ layers: v })) };
   const company = sp.get("company");
   if (company !== null) return { what: `company=${company.slice(0, 80)}`, work: async () => answer(await companyPaths(token, company), (c) => ({ company: c })) };
-  return { what: "view", work: async () => answer(await pathsView(token), (view) => ({ view })) };
+  return { what: "view", work: async () => answer(await withNow(token, await pathsView(token)), (view) => ({ view })) };
 }
 
 export const GET = guarded(async (req: NextRequest) => {
@@ -121,7 +127,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (size > FILE_MAX_BYTES + 4096) return fail("That file is too large. Pick one under 8 MB.", 413);
   const raw = await req.text();
   if (raw.length > FILE_MAX_BYTES + 4096) return fail("That file is too large. Pick one under 8 MB.", 413);
-  type Body = { op?: unknown; csv?: unknown; company?: unknown; do?: unknown; route?: unknown; step?: unknown; answer?: unknown; key?: unknown; on?: unknown; keys?: unknown; q?: unknown; seat?: unknown; pick?: unknown };
+  type Body = { op?: unknown; csv?: unknown; company?: unknown; do?: unknown; route?: unknown; step?: unknown; answer?: unknown; key?: unknown; on?: unknown; keys?: unknown; q?: unknown; seat?: unknown; pick?: unknown; week?: unknown };
   let body: Body | null = null;
   try {
     body = parseOwn(raw) as Body;
@@ -159,7 +165,7 @@ export const POST = guarded(async (req: NextRequest) => {
         if (limited(`paths-way:${key}`, 120, 60 * 60_000)) return fail("That's a lot at once. Give it a few minutes.", 429);
         const d = body.do;
         const op: WayOp | null =
-          d === "go" ? { do: "go", route: String(body.route ?? "").slice(0, 40) } : d === "step" ? { do: "step", step: Number(body.step), answer: String(body.answer ?? "") as never } : d === "drop" ? { do: "drop" } : null;
+          d === "go" ? { do: "go", route: String(body.route ?? "").slice(0, 40) } : d === "step" ? { do: "step", step: Number(body.step), answer: String(body.answer ?? "") as never, ...(body.week === true ? { week: true } : {}) } : d === "drop" ? { do: "drop" } : null;
         if (!op) return fail("That didn't go through. Refresh the page and try again.");
         const r = await wayAct(token, body.company, op);
         return NextResponse.json({ way: r.view, message: r.message }, { headers: noStore });

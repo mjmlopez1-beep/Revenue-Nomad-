@@ -312,6 +312,8 @@ export interface PathsView {
   known?: PeopleCount;
   /** Warm paths, the one number with its layers (lib/paths/layers.ts): the same as the map, Home's tile and the weekly email. */
   warm?: WarmLayerCounts;
+  /** Companies to go after now, the number Warm paths' page says (RN_WARM2, lib/paths/warm2.ts w2Now). Left out while it is off. */
+  now?: number;
 }
 export type PathsAnswer = PathsView | { on: false };
 
@@ -436,7 +438,7 @@ export const NO_LAYERS: WarmLayerCounts = { paths: 0, known: 0, linked: 0, sight
  * The sidebar's Warm Paths count (rel21): the same one number, from GET /api/paths' `warm` (lib/paths/layers.ts
  * warmLayersOf). Null until it is here, or while ways in are off: no badge rather than a different number.
  */
-export const warmPathsTotal = (v: { warm?: WarmLayerCounts } | null | undefined): number | null => (v?.warm ? v.warm.paths : null);
+export const warmPathsTotal = (v: { warm?: WarmLayerCounts; now?: number } | null | undefined): number | null => v?.now ?? (v?.warm ? v.warm.paths : null);
 
 /** The member's own setting: off until they turn it on (Settings, Privacy). */
 export const SIGHT_SETTING = "Let fractionals I'm connected with see where I can help. They never see who I know.";

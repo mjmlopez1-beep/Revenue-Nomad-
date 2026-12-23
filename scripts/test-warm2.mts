@@ -87,6 +87,9 @@ async function main() {
   const every = [note, K.connectNote("A", "B"), ...Object.values(K.congratsNote("A", "C", "B")), ...Object.values(K.catchupNote("A", "B")), ...Object.values(K.askNote("A", "C", "B")), K.offerNote("A", "C"), K.DEEPER_PROMPT, K.DEEPER_HOW("Claude")];
   check("no em dash and no tool words in any note", every.every((x) => !/[\u2013\u2014]|\bAI\b/.test(x)));
   check("what Claude is asked never asks for a message", /Never the messages/.test(K.DEEPER_PROMPT));
+  check("...nor names a tool: Save them to Merlin", /Save them to Merlin\./.test(K.DEEPER_PROMPT) && !/_/.test(K.DEEPER_PROMPT));
+  check("only ever a connection: Say hello, never Catch up", K.stepOf({ first: "Bea", rel: "contact", email: null, met: false }, { peer: true })?.label === "Say hello" && K.stepOf({ first: "Bea", rel: "contact", email: null, met: true }, { peer: true })?.label === "Catch up");
+  check("a drawing's name is whole words, never cut", K.shortCo("Mapleton Regional Clinics") === "Mapleton Regional" && K.shortCo("Halcyon Freight") === "Halcyon Freight" && K.shortCo("Internationalization Partners") === "Internationalization" && K.shortCo("Oak and Ash Construction Group", 9) === "Oak", K.shortCo("Mapleton Regional Clinics"));
 
   /* ---------- home ---------- */
   console.log("\nHome, by what is connected");
@@ -94,7 +97,7 @@ async function main() {
   const card = (h: Home, id: string) => h.cards.find((c) => c.co.id === pub(id));
   check("companies to go after now: a fit, a need and a way in, and the count is all of them", jo.lead === "now" && jo.now === jo.cards.length && jo.cards.every((c) => c.co.zone === "go" && c.co.need && c.way), jo.cards.map((c) => c.co.name));
   check("a company that does not fit is nowhere", ![...jo.cards, ...(await list("jo", "keep")).cards, ...(await list("jo", "find")).cards].some((c) => c.co.name === "Offbeat Farm"));
-  check("the headline and the merged count", K.homeHead(jo) === `${jo.now} companies to go after now.` && K.knownLine(jo) === `Picked from ${jo.known} people you know.`, [K.homeHead(jo), K.knownLine(jo)]);
+  check("the headline and the merged count", K.homeHead(jo) === `${jo.now} companies to go after now.` && jo.loose && K.knownLine(jo) === `Picked from your ${jo.known} contacts and connections.`, [K.homeHead(jo), K.knownLine(jo)]);
   check("the need reads as what is new there", K.factOf(card(jo, X.CO.halcyon)!.co) === "Halcyon Freight is hiring a Fractional VP Sales.");
   check("Dana, connected and there now, leads Halcyon", card(jo, X.CO.halcyon)?.way?.who.first === "Dana" && card(jo, X.CO.halcyon)?.way?.who.rel === "connected");
   check("the member knows who decides at Juniper: writing to them comes first", card(jo, X.CO.juniper)?.way?.decides === true && card(jo, X.CO.juniper)?.way?.who.first === "Uma");
@@ -102,6 +105,18 @@ async function main() {
   check("each row counts what its list holds, and none is empty", jo.rows.every((r) => r.n > 0));
   for (const r of jo.rows.filter((x) => x.k !== "moved")) check(`row ${r.k}: its list holds ${r.n}`, (await list("jo", r.k)).n === r.n, (await list("jo", r.k)).n);
   check("someone the member knows just joined a company that fits", jo.rows.some((r) => r.k === "moved" && r.title === "Marcus just joined Tidewell"), jo.rows);
+  // One number: the sidebar's is the page's headline.
+  for (const k of ["jo", "li", "go", "free"]) check(`${k}: the sidebar says the page's number`, (await W.w2Now(X.TOK(k))) === (await home(k)).now);
+  const findRow = jo.rows.find((r) => r.k === "find");
+  if (findRow) check("no way in yet: 'hiring' only when every one of them is", (findRow.line === "Hiring, and you know nobody there") === (await list("jo", "find")).cards.every((c) => /hiring/.test(c.co.need ?? "")), [findRow, (await list("jo", "find")).cards.map((c) => c.co)]);
+  // Each person once, however many of the member's sources hold them; one avatar key each, on every screen.
+  const seen = new Map<string, Set<string>>();
+  const see = (w: { name: string; member: string | null } | undefined) => w && seen.set(w.name, (seen.get(w.name) ?? new Set()).add(w.member ?? "name"));
+  for (const c of jo.cards) see(c.way?.who);
+  for (const l of ["keep", "asked", "moved", "find"]) for (const c of (await list("jo", l)).cards) see(c.way?.who);
+  for (const id of Object.values(X.CO)) for (const w of (await company("jo", id)).ways ?? []) see(w.who);
+  for (const [n] of seen) see((await person("jo", (await search("jo", n)).people[0].id)).who);
+  check("the same person has the same avatar on every screen", seen.size > 5 && [...seen.values()].every((v) => v.size === 1), [...seen].filter(([, v]) => v.size > 1).map(([n, v]) => [n, [...v]]));
   const li = await home("li");
   check("LinkedIn only: 'Your ways in', never warmest, and the file's own count", K.waysHead(li.has.google || li.has.signedOut) === "Your ways in" && /LinkedIn connections/.test(K.knownLine(li) ?? ""), K.knownLine(li));
   check("...and a company's list is not called warmest", !(await company("li", X.CO.halcyon)).closeness && !/warm/i.test(K.waysTitle(await company("li", X.CO.halcyon)) + K.companyHead(await company("li", X.CO.halcyon))));
@@ -136,7 +151,7 @@ async function main() {
   console.log("\nOne company");
   const hal = await company("jo", X.CO.halcyon);
   check("every way in, and who decides", hal.ways[0].who.first === "Dana" && hal.decider?.label === "Ruth Aldermade", hal);
-  check("Dana holds a seat at Halcyon now: a catch-up, no ask, on every page", hal.ways[0].peer && !!hal.ways[0].note && !/introduc/i.test(hal.ways[0].note!.body) && card(jo, X.CO.halcyon)?.way?.peer === true && K.companyHead(hal) === "Dana works with Halcyon Freight now. Catch up first." && dana.peers === 1 && K.personHead(dana) === `Dana can help with ${dana.n - 1} companies.`, [hal.ways[0], K.companyHead(hal), K.personHead(dana)]);
+  check("Dana holds a seat at Halcyon now: a catch-up, no ask, on every page", hal.ways[0].peer && !!hal.ways[0].note && !/introduc/i.test(hal.ways[0].note!.body) && card(jo, X.CO.halcyon)?.way?.peer === true && K.companyHead(hal) === "Dana works with Halcyon Freight now. Catch up first." && dana.peers === 1 && K.personHead(dana) === `Dana knows ${dana.n} companies that fit you.`, [hal.ways[0], K.companyHead(hal), K.personHead(dana)]);
   check("nobody the member knows decides there: a note straight to them is offered too", hal.direct?.first === "Ruth");
   const jun = await company("jo", X.CO.juniper);
   check("Juniper: Uma, who decides, before Dana, who used to work there", jun.ways[0].who.first === "Uma" && jun.ways.some((x) => x.who.first === "Dana") && jun.direct === null, jun.ways.map((x) => x.who.first));
@@ -179,7 +194,7 @@ async function main() {
   console.log("\nAsks that wait, and ones that can't");
   const ask = async (co: string, route: string) => {
     await Ways.wayAct(X.TOK("jo"), pub(co), { do: "go", route });
-    await Ways.wayAct(X.TOK("jo"), pub(co), { do: "step", step: 1, answer: "sent" });
+    await Ways.wayAct(X.TOK("jo"), pub(co), { do: "step", step: 1, answer: "sent", week: true });
   };
   await ask(X.CO.juniper, jun.ways.find((x) => x.who.first === "Dana")!.route);
   const jun2 = await company("jo", X.CO.juniper);
@@ -243,6 +258,21 @@ async function main() {
   check("...a page still open on them reads as the contact they are now", (await person("go", t0.who.id)).who.rel === "known");
   const t1 = await person("go", (await theoOf()).id);
   check("...yes: known, with the address, and the companies they open are the member's own ways in", t1.who.rel === "known" && t1.who.email === "theo.m@home.example" && !(await asks()).some((a) => a.name === "Theo Marsmade") && (await company("go", X.CO.brightline)).ways.some((w) => w.who.first === "Theo"), t1.who);
+
+  /* ---------- a week, only from here ---------- */
+  console.log("\nFollow up in a week, only for what went out from Warm paths");
+  const Pipe = await import("../lib/pipeline.ts");
+  const dueOf = async (k: string, id: string) => (await t.loadState()).pipeline?.[`mem_${k}`]?.entries.find((e: { companyId: string }) => e.companyId === id)?.due;
+  const now = Date.now();
+  const sent = (k: string, id: string, x: object) => t.perform(X.TOK(k), { type: "pipeline.sent", companyId: pub(id), from: "network", channel: "email", to: { name: "Noor Made" }, ...x } as never, "http://localhost");
+  await sent("li", X.CO.fernhill, { week: true });
+  await sent("li", X.CO.juniper, {});
+  await sent("li", X.CO.cedarrow, { week: true, intro: true });
+  check("from Warm paths: a week on", (await dueOf("li", X.CO.fernhill)) === Pipe.addBusinessDays(now, 5) && (await dueOf("li", X.CO.cedarrow)) === Pipe.addBusinessDays(now, 5), await dueOf("li", X.CO.fernhill));
+  check("from anywhere else: 3 business days, as before", (await dueOf("li", X.CO.juniper)) === Pipe.addBusinessDays(now, 3), await dueOf("li", X.CO.juniper));
+
+  const jt = (await t.loadState()) as unknown as { routes: Record<string, Record<string, { week?: true }>> };
+  check("the plan at a company asked from here checks back in a week too", Object.values(jt.routes.mem_jo ?? {}).some((r) => r.week === true));
 
   /* ---------- nothing of it reaches a pod or a message ---------- */
   const { readFileSync, readdirSync, statSync } = await import("node:fs");

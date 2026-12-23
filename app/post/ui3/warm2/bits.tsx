@@ -2,7 +2,7 @@
 
 /** The small parts Warm paths' views share: a company's logo, a person's picture, one card, the search box and the drawing of a way in. */
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { coSay, factOf, plural, stepOf, type W2Card, type W2Co, type W2Hit, type W2Way, type W2Who, type W2Zone } from "@/lib/paths/warm2Core";
+import { coSay, factOf, plural, shortCo, stepOf, type W2Card, type W2Co, type W2Hit, type W2Way, type W2Who, type W2Zone } from "@/lib/paths/warm2Core";
 import { CompanyLogo, companyInitials, coTint } from "../../../ui/shared";
 import { useAppMaybe } from "../../shell/pages";
 import { Ic } from "../icons";
@@ -195,7 +195,7 @@ export function Fan({ mid, end }: { mid: FanNode[]; end: FanNode[] }) {
       {e.map((a, k) => (
         <span key={a.key} className={`w2-node co ${a.tone}`} style={{ left: "86%", top: `${y(k, e.length)}%` }}>
           <i>{a.pic}</i>
-          <em>{a.label}</em>
+          <em>{shortCo(a.label)}</em>
         </span>
       ))}
     </div>

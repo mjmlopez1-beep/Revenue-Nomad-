@@ -32,7 +32,7 @@ const engagements = [
   seat("e_no_p", CO.northwind, "Customer Success", "Priya Ramade", ym(6), null),
   seat("e_ce_d", CO.cedarrow, "Finance", "Dana Whitmade", ym(60), ym(44)),
   role("e_br_r", CO.brightline, "Sales"), seat("e_br_t", CO.brightline, "Finance", "Theo Marsmade", ym(5), null),
-  role("e_ma_r", CO.mapleton, "Sales"), seat("e_ma_t", CO.mapleton, "Finance", "Theo Marsmade", ym(20), ym(6)),
+  role("e_ma_r", CO.mapleton, "Sales"), seat("e_ma_t", CO.mapleton, "Finance", "Theo Marsmade", ym(20), ym(6)), seat("e_ma_v", CO.mapleton, "RevOps", "Ravi Penmade", ym(26), ym(12)),
   role("e_lo_r", CO.locked, "Sales"),
   // A large employer: working there too says nothing about knowing Theo.
   seat("e_of_t", CO.off, "Finance", "Theo Marsmade", ym(9), null),

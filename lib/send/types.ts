@@ -57,7 +57,7 @@ export const OPEN_STATUSES: readonly SendStatus[] = ["draft", "grant", "queued",
 /** What a sent note does in Merlin, as the same note used by hand would (lib/pipeline.ts rules). */
 export type SendEffect =
   | { type: "move"; id: string; op: "sent"; channel?: "email" | "intro"; to?: { name?: string | null; role?: string | null; google?: boolean }; intro?: boolean }
-  | { type: "pipeline.sent"; companyId: string; channel?: "email" | "intro"; to?: { name?: string | null; role?: string | null; google?: boolean }; from?: "network" | "record"; intro?: boolean }
+  | { type: "pipeline.sent"; companyId: string; channel?: "email" | "intro"; to?: { name?: string | null; role?: string | null; google?: boolean }; from?: "network" | "record"; intro?: boolean; /** Sent from Warm paths: follow up in a week. */ week?: boolean }
   | { type: "pipeline.followed"; id: string };
 
 /** Where the note came from, for the record and the words. */

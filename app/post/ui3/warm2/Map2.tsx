@@ -6,7 +6,7 @@
  * more there are and the list has them all.
  */
 import { useMemo, useState } from "react";
-import { plural, type W2Map, type W2Zone } from "@/lib/paths/warm2Core";
+import { plural, shortCo, type W2Map, type W2Zone } from "@/lib/paths/warm2Core";
 import { Failed } from "../../states";
 import { Av, Wait } from "../parts";
 import { Logo } from "./bits";
@@ -117,7 +117,7 @@ export function MapView({ onPerson, onCo, onAll }: { onPerson: (id: string) => v
             <i>
               <Logo co={c} s={32} />
             </i>
-            <em>{c.name ?? "Locked"}</em>
+            <em>{c.name ? shortCo(c.name) : "Locked"}</em>
           </button>
         ))}
       </div>

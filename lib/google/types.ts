@@ -194,7 +194,7 @@ export interface ClaudeWaiting {
   saves: string[];
 }
 /** How long after "Ask Claude" a save waits for the member's Keep. */
-export const ASKED_MS = 2 * 60 * 60_000;
+export const ASKED_MS = 24 * 60 * 60_000;
 /** People waiting for a member's Keep, at most; and how long they wait before they are dropped unread. */
 export const WAITING_MAX = 200;
 export const WAITING_DAYS = 30;

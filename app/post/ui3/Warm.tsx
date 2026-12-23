@@ -872,12 +872,12 @@ export function LockedWays({ ids, n, lime = true, brief }: { ids: string[]; n: n
                 <label className="wp-locked-pick">
                   <input type="checkbox" checked={on} disabled={!on && take.length >= limit} onChange={(e) => toggle(i.c.id, e.target.checked)} />
                   <b>{coTitle(i)}</b>
-                  {coFacts(i) ? <span className="m-small"> · {coFacts(i)}</span> : null}
+                  {coFacts(i) ? <span className="m-small">{brief ? "" : " · "}{coFacts(i)}</span> : null}
                 </label>
               ) : (
                 <>
                   <b>{coTitle(i)}</b>
-                  {coFacts(i) ? <span className="m-small"> · {coFacts(i)}</span> : null}
+                  {coFacts(i) ? <span className="m-small">{brief ? "" : " · "}{coFacts(i)}</span> : null}
                 </>
               )}
             </li>

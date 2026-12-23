@@ -29,7 +29,7 @@ import { hiddenMember, isTest, linksOf } from "./links";
 import { contactEvidence, tieView } from "./tieLabel";
 import { companyInternalOf, routesOf, warm2On, warmAll, warmReady, wayInOf, type AllCo, type AllWay, type Built } from "./ways";
 import { worldOf } from "./world";
-import { personOfContact, type Contact } from "./find";
+import { personOfContact, tieToPeer, type Contact } from "./find";
 import type { RoutesState } from "./plan";
 import { routeTextOf } from "./types";
 import { catchUpRoute } from "./ties";
@@ -57,6 +57,9 @@ function breath(every = 25) {
 /** A person's own id on the page: ways.ts's hop id, so a plan's first hop is the same id. */
 const hopOf = (memberId: string, key: string) => `h${h16(`${memberId}|${key}`)}`;
 
+/** They have met, written or talked, by the rule a peer's note reads (find.ts tieToPeer). A LinkedIn connection or an address book entry alone has not. */
+const metOf = (c: Contact, nowMs: number) => tieToPeer(c, nowMs) !== "never";
+
 interface People {
   byId: Map<string, Contact>;
   idOf: Map<string, string>;
@@ -69,6 +72,8 @@ interface People {
   ofMember: Map<string, string>;
   /** Industry -> companies (internal ids) the member knows someone at, for what they could offer another fractional. */
   known: Map<string, string[]>;
+  /** How many people the ways in are picked from, each once, and whether some are only a connection. */
+  pool: { n: number; loose: boolean };
 }
 const peopleMemo = new WeakMap<Found, Promise<People>>();
 const fold = (x: string) => x.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
@@ -78,10 +83,13 @@ function peopleOf(cx: { seed: Seed; s: State; m: Member; f: Found; nowMs: number
   const had = peopleMemo.get(cx.f);
   if (had) return had;
   const run = (async () => {
-    const out: People = { byId: new Map(), idOf: new Map(), byName: new Map(), words: [], memberOf: new Map(), ofMember: new Map(), known: new Map() };
+    const out: People = { byId: new Map(), idOf: new Map(), byName: new Map(), words: [], memberOf: new Map(), ofMember: new Map(), known: new Map(), pool: { n: 0, loose: false } };
+    // One person once: by the member they are, else by their full name, whichever of the member's sources hold them.
+    const once = new Set<string>();
     const next = breath(15);
     const g = T.graph(cx.seed, cx.s);
     const w = worldOf(cx.seed, cx.s, cx.nowMs);
+    const names = new Set<string>();
     const cos = new Set<string>();
     let i = 0;
     for (const c of cx.f.contacts.values()) {
@@ -100,9 +108,16 @@ function peopleOf(cx: { seed: Seed; s: State; m: Member; f: Found; nowMs: number
         else out.ofMember.set(mem, id);
       }
       if (c.nameKey) out.byName.set(c.nameKey, [...(out.byName.get(c.nameKey) ?? []), c]);
+      // At a company on Merlin, or on Merlin themself; never someone only ever asked to connect.
+      if ((c.companyId || c.member) && (c.src.some((x) => x !== "messages") || c.msgBoth)) {
+        once.add(mem ? `m:${mem}` : `n:${c.nameKey ?? c.key}`);
+        if (c.nameKey && mem) names.add(c.nameKey);
+        if (!out.pool.loose && !metOf(c, cx.nowMs)) out.pool.loose = true;
+      }
       out.words.push({ c, w: ` ${fold(c.name)}` });
       if (c.companyId) cos.add(c.companyId);
     }
+    out.pool.n = [...once].filter((k) => !(k.startsWith("n:") && names.has(k.slice(2)))).length;
     for (const id of cos) {
       if (++i % 200 === 0) await next();
       if (!cx.f.me.visible(id) || cx.f.me.clients.has(id)) continue;
@@ -276,6 +291,7 @@ function whoOf(cx: Cx, id: string, c: Contact | null, member: string | null): W2
     email: c ? (c.email ?? ownEmailFor(c, cx.sightings())?.email ?? null) : null,
     fractional: looksFractional(title),
     proof: c ? proofOf(c, cx.nowMs) : null,
+    met: rel === "connected" || (!!c && metOf(c, cx.nowMs)),
     google: !!c && c.src.length > 0 && c.src.every((x) => x === "google"),
     asked: asked && { company: asked.company, name: asked.name, at: asked.at },
     ...(member && !on ? { quietly: true as const } : {}),
@@ -528,13 +544,13 @@ export async function w2Home(token: string | null, nowMs = Date.now()): Promise<
   if (w0) rows.push({ k: "wait", n: waiting.length, title: "Waiting for an answer", line: "" });
   if (moved[0]) rows.push({ k: "moved", n: moved.length, title: `${moved[0].first} just joined ${moved[0].name}`, line: "A company that fits you", who: moved[0].id });
   if (keep.length && lead !== "keep") rows.push({ k: "keep", n: keep.length, title: "Companies to keep warm", line: "A way in, no need yet" });
-  if (find.length && lead !== "find") rows.push({ k: "find", n: find.length, title: "Companies with no way in yet", line: "A need, and nobody you know there" });
+  if (find.length && lead !== "find") rows.push({ k: "find", n: find.length, title: "No way in yet", line: find.every((p) => !!p.x.openRole) ? "Hiring, and you know nobody there" : "You know nobody there" });
   if (meet.length && lead !== "meet") rows.push({ k: "meet", n: meet.length, title: "Fractionals to meet", line: "They know companies that fit you" });
   // The number a lead that is not "now" says is its own row's.
   if (lead === "keep") rows.unshift({ k: "keep", n: keep.length, title: "", line: "" });
   if (lead === "find") rows.unshift({ k: "find", n: find.length, title: "", line: "" });
   if (lead === "meet") rows.unshift({ k: "meet", n: meet.length, title: "", line: "" });
-  const tally = knownTally(cx.seed, cx.s, cx.m, nowMs);
+  const files = knownTally(cx.seed, cx.s, cx.m, nowMs).files;
   // Claude and ChatGPT: only an app the member connected, on a plan that opens it, and with a network to save to.
   let deeper: W2Home["deeper"] = null;
   if (networkOn() && (await agentAccessOpen(cx.m.id).catch(() => false))) {
@@ -546,8 +562,9 @@ export async function w2Home(token: string | null, nowMs = Date.now()): Promise<
   return {
     on: true,
     has,
-    known: tally.known,
-    linkedinRows: tally.files.linkedin,
+    known: cx.people.pool.n,
+    loose: cx.people.pool.loose,
+    linkedinRows: files.linkedin,
     now: go.length,
     cards: lead === "now" ? cards : [],
     fits: cx.fits.size,
@@ -560,6 +577,26 @@ export async function w2Home(token: string | null, nowMs = Date.now()): Promise<
     found: waitingFor(cx.s, cx.m.id, nowMs).length,
     deeper,
   };
+}
+
+const nowMemo = new WeakMap<State, Map<string, Promise<number | null>>>();
+/** Companies to go after now: the number the page's headline says, for the sidebar. Null while the page is off. */
+export function w2Now(token: string | null, nowMs = Date.now()): Promise<number | null> {
+  if (!warm2On() || !token) return Promise.resolve(null);
+  return (async () => {
+    const cx = await cxOf(token, nowMs);
+    if (!cx) return null;
+    const per = nowMemo.get(cx.s) ?? new Map<string, Promise<number | null>>();
+    nowMemo.set(cx.s, per);
+    const k = `${cx.m.id}:${new Date(nowMs).toISOString().slice(0, 13)}`;
+    let run = per.get(k);
+    if (!run) {
+      run = placesOf(cx).then((all) => all.filter((p) => p.zone === "go").length);
+      per.set(k, run);
+      run.catch(() => per.delete(k));
+    }
+    return run;
+  })();
 }
 
 /** GET /api/paths?w2=list&k=&from=. One page of a list. */
@@ -608,12 +645,12 @@ export async function w2Person(token: string | null, id: string, nowMs = Date.no
   const cid = (c && cx.people.idOf.get(c.key)) ?? id;
   const me = whoOf(cx, cid, c, member);
   if (!me) return { none: true };
-  const next = breath();
+  const breathe = breath();
   const hits: Place[] = [];
   for (const x of cx.cos) {
     if (!x.visible || !x.ways.some((w) => ((c && w.contact === c.key) || (!!member && w.member === member)))) continue;
     hits.push(placeOf(cx, x));
-    await next();
+    await breathe();
   }
   const mineOf = (pl: Place) => [...pl.own, ...pl.fellows].find(({ w }) => ((c && w.contact === c.key) || (!!member && w.member === member)));
   // Closed: their companies still show, each with the next way in.
@@ -624,7 +661,7 @@ export async function w2Person(token: string | null, id: string, nowMs = Date.no
     const built = new Map(routesOf(cx.seed, cx.s, cx.m, pl.x.id, nowMs).map((b) => [b.view.id, b]));
     const raw = pl.x.ways.find((w) => ((c && w.contact === c.key) || (!!member && w.member === member)))!;
     cos.push({ co, way: wayView(cx, co, pl.x.id, raw, me, built) });
-    await next();
+    await breathe();
   }
   const mv = c ? movedOf(cx).find((x) => x.id === cid) : undefined;
   // Where they just went, first, when Merlin has no way in through them there yet: the note is a congratulation, not an ask.
@@ -632,7 +669,20 @@ export async function w2Person(token: string | null, id: string, nowMs = Date.no
     const co = coView(cx, mv.co, cx.coOf.get(mv.co), "keep");
     cos.unshift({ co, way: { route: "", who: me, there: "just joined", decides: false, peer: false, asked: false, note: null } });
   }
-  return { on: true, who: me, n: Math.max(list.length, cos.length), peers: list.filter((pl) => { const x = mineOf(pl); return !!x && peerOf(x.w, me.fractional); }).length, cos, help: member && cx.reach(member) && me.rel !== "closed" ? helpOf(cx, member) : null, moved: mv ? { id: T.pubId(mv.co), name: mv.name } : null };
+  // Their request is out, or they said not now: the member has something to do meanwhile, through someone else.
+  let next: W2Card | null = null;
+  if (me.rel === "requested" || me.rel === "closed")
+    for (const x of cx.cos) {
+      if (!x.visible || !x.ways.length) continue;
+      const pl = placeOf(cx, x);
+      await breathe();
+      if (pl.zone !== "go" || pl.own.every(({ p }) => p.id === cid)) continue;
+      const card = cardOf(cx, { ...pl, own: pl.own.filter(({ p }) => p.id !== cid) });
+      if (!card.way || card.way.asked) continue;
+      next = card;
+      break;
+    }
+  return { on: true, next, who: me, n: Math.max(list.length, cos.length), peers: list.filter((pl) => { const x = mineOf(pl); return !!x && peerOf(x.w, me.fractional); }).length, cos, help: member && cx.reach(member) && me.rel !== "closed" ? helpOf(cx, member) : null, moved: mv ? { id: T.pubId(mv.co), name: mv.name } : null };
 }
 
 /** GET /api/paths?w2=co&id=. Every way into one company, whether or not it fits. */
@@ -646,7 +696,7 @@ export async function w2Company(token: string | null, pub: string, nowMs = Date.
   const v = wayInOf(cx.seed, cx.s, cx.m, id, nowMs);
   const has = hasOf(cx);
   const kept = cx.coOf.get(id);
-  const base = { on: true as const, watching: v.following, known: knownTally(cx.seed, cx.s, cx.m, nowMs).known, closeness: closeness(has) };
+  const base = { on: true as const, watching: v.following, known: cx.people.pool.n, loose: cx.people.pool.loose, closeness: closeness(has) };
   if (v.locked) return { ...base, co: coView(cx, id, kept, kept ? placeOf(cx, kept).zone : null), locked: true, decider: null, ways: [], more: 0, meet: [], direct: null };
   const built = routesOf(cx.seed, cx.s, cx.m, id, nowMs);
   const x: AllCo = kept ?? { id, visible: true, openRole: v.openRole, row: null, ways: built.filter((b) => b.src !== "direct").map((b) => ({ id: b.view.id, contact: b.contact, member: b.member, src: b.src, raw: b.raw, decides: b.view.between === 0, there: b.there, peer: catchUpRoute(b.view) })) };

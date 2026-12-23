@@ -18,18 +18,18 @@ export function routeTo(route: RouteView): { name: string | null; role: string |
   return { name: who.locked || who.company ? null : who.label, role: who.sub, ...(google ? { google: true } : {}) };
 }
 
-export async function markRoute(toast: Toast, companyId: string, route: RouteView): Promise<void> {
-  await markWay(toast, companyId, { id: route.id, help: route.between > 0, to: routeTo(route) });
+export async function markRoute(toast: Toast, companyId: string, route: RouteView, week = false): Promise<void> {
+  await markWay(toast, companyId, { id: route.id, help: route.between > 0, to: routeTo(route) }, week);
 }
 /** The same from Warm paths' own cards (warm2), which know the way in by its id and the person. */
-export async function markWay(toast: Toast, companyId: string, w: { id: string; help: boolean; to: { name: string | null; role: string | null; google?: boolean } }): Promise<boolean> {
-  const ok = await markAsSent(toast, { type: "pipeline.sent", companyId, from: "network", to: w.to, ...asAsk(w.help) }, () => void wayPost(companyId, { do: "drop" }));
+export async function markWay(toast: Toast, companyId: string, w: { id: string; help: boolean; to: { name: string | null; role: string | null; google?: boolean } }, /** From Warm paths (RN_WARM2): follow up in a week. */ week = false): Promise<boolean> {
+  const ok = await markAsSent(toast, { type: "pipeline.sent", companyId, from: "network", to: w.to, ...asAsk(w.help), ...(week ? { week } : {}) }, () => void wayPost(companyId, { do: "drop" }));
   if (!ok) return false;
-  await keepWay(companyId, w.id);
+  await keepWay(companyId, w.id, week);
   return true;
 }
 /** The way in becomes the member's plan, its first ask out. */
-export async function keepWay(companyId: string, route: string): Promise<void> {
+export async function keepWay(companyId: string, route: string, week = false): Promise<void> {
   const went = await wayPost(companyId, { do: "go", route });
-  if (!went.error) await wayPost(companyId, { do: "step", step: 1, answer: "sent" });
+  if (!went.error) await wayPost(companyId, { do: "step", step: 1, answer: "sent", ...(week ? { week } : {}) });
 }
