@@ -255,6 +255,15 @@ export function inviteLogOf(seed: Pick<Seed, "members">, state: State, tests: { 
   return rows.sort((a, b) => b.at.localeCompare(a.at)).slice(0, INVITE_LOG_MAX);
 }
 
+/** Every invite sent, whatever way it went, and who it brought in. */
+export function sendsOf(s: Pick<State, "grow" | "peers" | "seatInvites">): { by: string; joined: string | null }[] {
+  const sends: { by: string; joined: string | null }[] = [];
+  for (const x of s.grow?.invites ?? []) if (!x.failed) sends.push({ by: x.by, joined: x.joined ?? null });
+  for (const x of s.peers?.invites ?? []) sends.push({ by: x.by, joined: x.joined ?? null });
+  for (const x of s.seatInvites ?? []) sends.push({ by: x.by, joined: (x as { claimedBy?: string }).claimedBy ?? null });
+  return sends;
+}
+
 type ReportFrom = { companies?: { revenue: string | null; fields: Record<string, boolean> }[]; podsOn?: boolean };
 export function portalReport(seed: Pick<Seed, "members">, state: State, nowMs = Date.now(), o: ReportFrom = {}): PortalReport {
   const steps = reportSteps(seed, state, nowMs, o);
@@ -499,10 +508,7 @@ function* reportSteps(seed: Pick<Seed, "members">, state: State, nowMs: number, 
 
   yield;
   /* ---------- the network ---------- */
-  const sends: { by: string; joined: string | null }[] = [];
-  for (const x of s.grow?.invites ?? []) if (!x.failed) sends.push({ by: x.by, joined: x.joined ?? null });
-  for (const x of s.peers?.invites ?? []) sends.push({ by: x.by, joined: x.joined ?? null });
-  for (const x of s.seatInvites ?? []) sends.push({ by: x.by, joined: (x as { claimedBy?: string }).claimedBy ?? null });
+  const sends = sendsOf(s);
   const mine = sends.filter((x) => counted.has(x.by));
   const joinedFrom = new Set(mine.map((x) => x.joined).filter((x): x is string => !!x && counted.has(x)));
   const sentBy = new Set(mine.map((x) => x.by));

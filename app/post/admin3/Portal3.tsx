@@ -7,7 +7,7 @@
  *
  *   Today      people who moved a deal, this week's counts, three people to talk to, what works and what doesn't.
  *   People     everyone, by stage; one person: where they are, the steps they took, what to do next.
- *   Journey    sign-up to paying, who is still here, what the ones who stayed did, value reached.
+ *   Journey    sign-up to paying, who came back, what the ones who stayed did, value reached.
  *   Growth     where people come from, invites, plans, who is close to paying, the Crystal Ball email.
  *   Controls   every tool and report the portal before had, as its own page (app/post/admin2 draws them).
  *
@@ -94,10 +94,10 @@ function PersonRow({ p, line, now, right }: { p: Person; line?: string; now: num
         {right !== undefined ? (
           right
         ) : (
-          <>
+          <span className="a3-rr">
             <span className="a3-ls">{when(p.seen, now)}</span>
             <StageMark p={p} />
-          </>
+          </span>
         )}
         <Chev />
       </a>
@@ -170,8 +170,8 @@ function Bar({ label, n, of, href }: { label: string; n: number; of: number; hre
 
 const NUMBERS: Record<string, { title: string; what: string }> = {
   new: { title: "Joined this week", what: "Signed up since Monday." },
-  here: { title: "Here this week", what: "Last visit was Monday or later." },
-  quiet: { title: "No visit in two weeks", what: "Joined over two weeks ago, and not here since." },
+  here: { title: "Visited this week", what: "Last visit was Monday or later." },
+  quiet: { title: "No visit in two weeks", what: "Joined over two weeks ago, and no visit since." },
   talk: { title: "Worth talking to", what: "Just joined, out of credits, a trial ending, or gone quiet." },
   wall: { title: "Ran out of credits", what: "Reached 0 credits at an unlock, and on Free now." },
   nothing: { title: "Signed up, opened nothing", what: "Has never opened a company." },
@@ -181,9 +181,9 @@ const NUMBERS: Record<string, { title: string; what: string }> = {
   trial: { title: "On a trial", what: "A trial that has not ended." },
   free: { title: "On Free", what: "No trial and no paid plan." },
   paused: { title: "Paused", what: "A plan on pause." },
-  st0: { title: "Joined", what: "Signed up, or on the first member list and here at least once." },
+  st0: { title: "Joined", what: "Signed up, or on the first member list with at least one visit." },
   st1: { title: "Finished set-up", what: "Finished set-up." },
-  st2: { title: "Reached first value", what: "Saved a first company to the pipeline." },
+  st2: { title: "Saved a first company", what: "Put a first company in their pipeline." },
   st3: { title: "Made it a habit", what: "Moved a deal in 3 of the last 4 weeks." },
   st4: { title: "Paying", what: "A live paid plan." },
 };
@@ -217,8 +217,20 @@ const waitingOn = (view: View) => {
   const x = view.admin!;
   return (x.pendingSeats?.length ?? 0) + (x.names?.claims.length ?? 0) + (x.names?.forget?.length ?? 0);
 };
+/** What is wrong with Merlin now, a sentence each. Empty when all is well (healthy, in admin2/Portal). */
+export function wrongWith(x: NonNullable<View["admin"]>, answers: boolean): string[] {
+  if (healthy(x, answers)) return [];
+  const failed = x.errors?.now.errors ?? 0;
+  const full = x.storage?.warn ? x.storage.volume : null;
+  return [
+    ...(answers ? [] : ["Merlin isn't answering."]),
+    ...(failed ? [`Merlin failed to answer ${plural(failed, "time", "times")} in the last 5 minutes.`] : []),
+    ...(full ? [`Merlin's disk is ${Math.round(full.usedPct)}% full.`] : []),
+  ];
+}
 function Today({ a, by, now, view, up: answers }: C) {
-  const up = healthy(view.admin!, answers);
+  const wrong = wrongWith(view.admin!, answers);
+  const up = !wrong.length;
   const w = a.week;
   const moved = w.moved[w.moved.length - 1]?.n ?? 0;
   const top = Math.max(1, ...w.moved.map((x) => x.n));
@@ -275,8 +287,8 @@ function Today({ a, by, now, view, up: answers }: C) {
       </div>
       <section className="a3-tiles a3-t3">
         {tile("New", a.counts.new.n, "new", w.newBefore)}
-        {tile("First value", w.first, null, w.firstBefore)}
-        {tile("Here", a.counts.here.n, "here", null)}
+        {tile("Saved a first company", w.first, null, w.firstBefore)}
+        {tile("Visited", a.counts.here.n, "here", null)}
       </section>
       {talk.length ? (
         <>
@@ -298,7 +310,7 @@ function Today({ a, by, now, view, up: answers }: C) {
                     </div>
                   </div>
                   <h2>{`${p.talk!.why}.`}</h2>
-                  <p className="a3-mut">{`Last here: ${when(p.seen, now).toLowerCase().replace(/^([a-z]{3}) (\d)/, (_, m: string, d: string) => `${m[0].toUpperCase()}${m.slice(1)} ${d}`)}`}</p>
+                  <p className="a3-mut">{`Last visit: ${when(p.seen, now).toLowerCase().replace(/^([a-z]{3}) (\d)/, (_, m: string, d: string) => `${m[0].toUpperCase()}${m.slice(1)} ${d}`)}`}</p>
                   <div className="a3-acts">
                     <a className="a3-btn a3-p" href={`#/p/${p.id}`}>
                       Open story
@@ -331,7 +343,7 @@ function Today({ a, by, now, view, up: answers }: C) {
       <a className="a3-row a3-strip" href={up ? "#/controls" : "#/c/health"} data-a3-strip>
         <Ic n={up ? "check2" : "info"} className="a3-i" />
         <span className="a3-g">
-          <b>{`${up ? "Merlin is running." : "Something in Merlin needs a look."} ${waits ? `${plural(waits, "request waits", "requests wait")} on you.` : "Nothing waits on you."}`}</b>
+          <b>{[wrong.length > 1 ? `${wrong.length} things in Merlin need a look.` : wrong[0] ?? "Merlin is running.", waits ? `${plural(waits, "request waits", "requests wait")} on you.` : up ? "Nothing waits on you." : ""].join(" ").trim()}</b>
         </span>
         <Chev />
       </a>
@@ -375,7 +387,7 @@ function People({ a, now, seg, setSeg, q, setQ, focus }: C & { seg: string; setS
         </div>
         <div className="a3-cols" aria-hidden="true">
           <span>Person</span>
-          <span className="a3-ls">Last here</span>
+          <span className="a3-ls">Last visit</span>
           <span className="a3-stg">Stage</span>
         </div>
         {list.length ? (
@@ -385,7 +397,7 @@ function People({ a, now, seg, setSeg, q, setQ, focus }: C & { seg: string; setS
             ))}
           </ul>
         ) : (
-          <p className="a3-none">{find ? `No one matches “${q.trim()}”.` : "No one here yet."}</p>
+          <p className="a3-none">{find ? `No one matches “${q.trim()}”.` : "No one has joined yet."}</p>
         )}
         {list.length > more ? (
           <div className="a3-acts">
@@ -453,7 +465,7 @@ function PersonP({ id, now }: { id: string; now: number }) {
   const f = firstOf(p.name);
   const t = p.talk ? TONE[p.talk.kind] : p.stage === 4 ? { tag: "Paying", tone: "moss" as const } : { tag: "On the way", tone: "moss" as const };
   const track = p.open ? [0, 1, 2, 3, 4] : [0, 1, 4];
-  const facts: [string, string][] = [...(p.firstOpen !== null ? [mins(p.firstOpen)] : []), [p.credits.now.toLocaleString("en-US"), `credits now, ${p.credits.spent.toLocaleString("en-US")} spent`], ...(p.dealsMoved !== null ? [[String(p.dealsMoved), "steps in the pipeline"] as [string, string]] : [])];
+  const facts: [string, string][] = [...(p.firstOpen !== null ? [mins(p.firstOpen)] : []), [p.credits.now.toLocaleString("en-US"), `credits now, ${p.credits.spent.toLocaleString("en-US")} spent`], ...(p.facts ? [[p.facts.toLocaleString("en-US"), p.facts === 1 ? "fact added" : "facts added"] as [string, string]] : []), ...(p.invited ? [[String(p.invited.sent), `${p.invited.sent === 1 ? "invite" : "invites"} sent, ${p.invited.joined} joined`] as [string, string]] : []), ...(p.dealsMoved !== null ? [[String(p.dealsMoved), "steps in the pipeline"] as [string, string]] : [])];
   const step = (k: DoneKey, at: string | null, yes: boolean) => (
     <li key={k} className={yes ? "a3-y" : ""}>
       <Ic n={yes ? "check" : "dots"} className="a3-i" />
@@ -497,7 +509,7 @@ function PersonP({ id, now }: { id: string; now: number }) {
             </div>
           ) : null}
           <div>
-            <dt>Last here</dt>
+            <dt>Last visit</dt>
             <dd>{when(p.seen, now)}</dd>
           </div>
         </dl>
@@ -554,22 +566,22 @@ function Journey({ a }: C) {
   const ladder: DoneKey[] = ["save", "warm", "note", "reply", "meeting", "proposal", "won"];
   return (
     <>
-      <Head title={`${plural(c[2].n, "person", "people")} reached first value.`} line="Everyone on Merlin now." />
+      <Head title={`${plural(c[2].n, "person", "people")} saved a first company.`} line="Everyone on Merlin now." />
       <article className="a3-card" data-a3-funnel>
         <Tab tone="moss">Sign-up to paying</Tab>
         <ol className="a3-fun">
           {c.map((x, i) => (
             <li key={i}>
-              <Bar label={["Joined", "Finished set-up", "First value", "Habit", "Paying"][i]} n={x.n} of={c[0].n} href={x.who?.length ? `#/n/st${i}` : undefined} />
+              <Bar label={["Joined", "Finished set-up", "Saved a first company", "Habit", "Paying"][i]} n={x.n} of={c[0].n} href={x.who?.length ? `#/n/st${i}` : undefined} />
             </li>
           ))}
         </ol>
-        <What>First value: saved a first company to the pipeline. Habit: moved a deal in 3 of the last 4 weeks. Both are totals, with no names, until Merlin may record members&apos; steps.</What>
+        <What>Saved a first company: put one in their pipeline. Habit: moved a deal in 3 of the last 4 weeks. Both are totals, with no names, until Merlin may record members&apos; steps.</What>
       </article>
       {a.cohorts.length ? (
         <article className="a3-card" data-a3-cohorts>
-          <Tab tone="moss">Who is still here</Tab>
-          <h2>{`${plural(a.cohorts.reduce((n, x) => n + x.here[x.here.length - 1], 0), "recent member was", "recent members were")} here this week.`}</h2>
+          <Tab tone="moss">Who came back</Tab>
+          <h2>{`${plural(a.cohorts.reduce((n, x) => n + x.here[x.here.length - 1], 0), "recent member", "recent members")} visited this week.`}</h2>
           <div className="a3-coh">
             <div className="a3-cr a3-ch">
               <span>Joined</span>
@@ -581,7 +593,7 @@ function Journey({ a }: C) {
               <div className="a3-cr" key={x.week}>
                 <span>{day(x.week)}</span>
                 {x.here.map((n, i) => (
-                  <span key={i} className="a3-cc" role="img" aria-label={`${n} of ${x.joined} here in week ${i + 1}`}>
+                  <span key={i} className="a3-cc" role="img" aria-label={`${n} of ${x.joined} visited in week ${i + 1}`}>
                     {x.joined <= 12 ? (
                       <span className="a3-dots" aria-hidden="true">
                         {Array.from({ length: x.joined }, (_, j) => (
@@ -610,7 +622,7 @@ function Journey({ a }: C) {
               </li>
             ))}
           </ol>
-          <What>People who joined two or more weeks ago and were here this week. A count that could point to one person is left out.</What>
+          <What>People who joined two or more weeks ago and visited this week. A count that could point to one person is left out.</What>
         </article>
       ) : null}
       <article className="a3-card" data-a3-value>
@@ -660,11 +672,11 @@ function Growth({ a, by, now, view }: C) {
           {a.sources.map((s) => (
             <li key={s.key}>
               <Bar label={s.label} n={s.n} of={most} href={`#/n/${s.key}`} />
-              {s.first !== null ? <p className="a3-withheld">{`${s.first} of them reached first value`}</p> : null}
+              {s.first !== null ? <p className="a3-withheld">{`${s.first} of them saved a first company`}</p> : null}
             </li>
           ))}
         </ol>
-        <What>Merlin keeps the invite, the beta link and its tag, and Sent with Merlin. First value shows for a group of 5 or more, and never when it would point to one person.</What>
+        <What>Merlin keeps the invite, the beta link and its tag, and Sent with Merlin. Who saved a first company shows for a group of 5 or more, and never when it would point to one person.</What>
       </article>
       <section className="a3-c2">
         <article className="a3-card">

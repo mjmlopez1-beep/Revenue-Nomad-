@@ -99,6 +99,7 @@ try {
   check("a stage is New, Set up or Paying, and no private step is on a page or in the list of steps not taken", pages.every((p) => [0, 1, 4].includes(p.stage) && !p.open && p.page!.dealsMoved === null && ![...p.page!.done.map((d) => d.key), ...p.page!.todo].some((k) => A.PRIVATE.has(k))));
   check("no company, deal, contact or note leaves the server", !/co_|\bd\d+_|notes|contact"/.test(JSON.stringify(F.a) + JSON.stringify(pages)));
   check("a private count is not given for a small group, for none or for all", A.countFor(3, 4) === null && A.countFor(0, 9) === null && A.countFor(9, 9) === null && A.countFor(4, 9) === 4);
+  check("Journey counts what each step says: saved a first company is the same number wherever it shows", F.a.counts.st2.n === F.a.did.save, [F.a.counts.st2.n, F.a.did.save]);
   check("each source's first value follows that rule", F.a.sources.every((s) => s.first === null || (s.n >= A.GROUP_MIN && s.first > 0 && s.first < s.n)), F.a.sources);
 
   /* what a member agreed to changes nothing: names wait for the privacy page */
@@ -154,7 +155,9 @@ try {
   const E = await count(empty);
   const none = Object.values(draw(E.a)).map((x) => renderToStaticMarkup(x as never)).join("");
   check("every page draws, with 60 people and with nobody", Object.values(html).every((h) => h.length > 200) && !/NaN|undefined|Infinity/.test(Object.values(html).join("") + none), none.match(/.{40}(NaN|undefined|Infinity).{40}/)?.[0]);
-  check("People hides the First value and Habit filters until they can be named", !/data-a3-seg="s2"/.test(html.people) && !/data-a3-seg="s3"/.test(html.people) && /data-a3-seg="s4"/.test(html.people));
+  const adm = (x: object) => ({ errors: { on: true, now: { errors: 0 } }, storage: { warn: false, volume: { usedPct: 12 } }, ...x }) as never;
+  check("the line at the foot of Today names what is wrong", UI.wrongWith(adm({}), true).length === 0 && UI.wrongWith(adm({ storage: { warn: true, volume: { usedPct: 78.2 } } }), true).join() === "Merlin's disk is 78% full." && UI.wrongWith(adm({ errors: { now: { errors: 2 } }, storage: { warn: true, volume: { usedPct: 78.2 } } }), false).length === 3);
+  check("People hides the Saved a first company and Habit filters until they can be named", !/data-a3-seg="s2"/.test(html.people) && !/data-a3-seg="s3"/.test(html.people) && /data-a3-seg="s4"/.test(html.people));
   check("a number without names is no link", !/href="#\/n\/st2"/.test(html.journey) && /href="#\/n\/st0"/.test(html.journey));
   const words = src("app/post/admin3/Portal3.tsx") + src("app/post/admin3/words.ts");
   check("no em dash, and nothing that waits for the record: visits, searches, sign-in failures, Mark fixed, Copy for a fix, Give credits", !/\u2014/.test(words) && !/Mark fixed|Copy for a fix|Give credits|Latest visits|Hollow dot/i.test(words));

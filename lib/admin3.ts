@@ -14,7 +14,7 @@
 import { DONE_WORDS } from "@/app/post/admin3/words";
 import { avIndexOk, avatarIndex } from "./avatar";
 import { planLabel, type MemberPlan } from "./adminMembers";
-import { NOT_ADMIN_PORTAL, advanceTimes, portalFor, weekStart, type AttentionKind, type PortalReport } from "./adminPortal";
+import { NOT_ADMIN_PORTAL, advanceTimes, portalFor, sendsOf, weekStart, type AttentionKind, type PortalReport } from "./adminPortal";
 import { namedStepsInForce } from "./adminPromise";
 import { openedMembers } from "./funnel";
 import { ActionError, countsAsAdded, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, metricsState, testAccountIds, tableInternals as T, type Member, type Seed, type State } from "./table";
@@ -31,7 +31,7 @@ export const QUIET_AFTER_DAYS = 14;
 /** People counted before the thread is given back. */
 const SLICE = 50;
 
-/** New, Set up, First value, Habit, Paying (app/post/admin3/words.ts). */
+/** New, Set up, Saved a first company, Habit, Paying (app/post/admin3/words.ts). */
 export type Stage = 0 | 1 | 2 | 3 | 4;
 
 /** What a person did, by key, in the journey's order. PRIVATE: named only while namedStepsInForce holds; before that, a total. */
@@ -65,6 +65,10 @@ export interface PersonPage extends Person {
   by: { id: string; name: string } | null;
   trialEnds: string | null;
   credits: { now: number; earned: number; spent: number };
+  /** Facts they added. */
+  facts: number;
+  /** Invites they sent, and how many joined. Null when none. */
+  invited: { sent: number; joined: number } | null;
   /** Minutes from joining to the first company opened. */
   firstOpen: number | null;
   done: { key: DoneKey; at: string | null }[];
@@ -141,6 +145,8 @@ interface Row {
   did: Did;
   moves: number[];
   true: Stage;
+  /** Moved a deal in 3 of the last 4 weeks, whatever their plan. */
+  habit: boolean;
   p: Person;
 }
 interface Kept {
@@ -156,6 +162,7 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
   const opened = openedMembers(s);
   const fact = new Map<string, string>();
   const spent = new Map<string, string>();
+  const facts = new Map<string, number>();
   const credit = new Map<string, { earned: number; spent: number }>();
   for (const l of s.ledger) {
     if (l.undone) continue;
@@ -164,6 +171,7 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
     else c.spent -= l.delta;
     credit.set(l.memberId, c);
     const map = countsAsAdded(l) ? fact : l.reason === "unlock" && l.delta < 0 ? spent : null;
+    if (map === fact) facts.set(l.memberId, (facts.get(l.memberId) ?? 0) + 1);
     if (map && !(map.get(l.memberId)! <= l.at)) map.set(l.memberId, l.at);
   }
   await pause?.();
@@ -194,7 +202,7 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
     const isNew = !!joined && nowMs - at(joined) < 2 * DAY;
     const inviter = rec?.referredBy && members.get(rec.referredBy);
     rows.push({
-      m, joined, seen, open, did, moves, true: stage,
+      m, joined, seen, open, did, moves, true: stage, habit: weeks.size >= 3,
       p: {
         id: pub,
         name: s.profiles[id]?.displayName || m.name,
@@ -206,7 +214,7 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
         stage: open || paying ? stage : did.setup ? 1 : 0,
         open,
         line: lineOf(did, open),
-        talk: talk ? { kind: talk.kind, why: talk.why } : isNew ? { kind: "new", why: "Joined in the last two days" } : null,
+        talk: talk ? { kind: talk.kind, why: talk.kind === "wall" ? "Ran out of credits" : /Quiet$/.test(talk.kind) && seen ? `${talk.kind === "proQuiet" ? "Paying, but no" : "No"} visit in ${Math.floor((nowMs - at(seen)) / DAY)} days` : talk.why } : isNew ? { kind: "new", why: "Joined in the last two days" } : null,
         src: !rec ? "First member list" : rec.beta ? (rec.beta.src ? `Beta link: ${rec.beta.src}` : "Beta link") : inviter ? "Invite" : rec.sentFrom ? "Sent with Merlin" : "Signed up, source not known",
       },
     });
@@ -234,9 +242,9 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
     free: named((x) => x.p.plan === "Free"),
     paused: named((x) => x.p.plan === "Paused"),
     st0: named(() => true),
-    st1: named((x) => !!x.did.setup || x.true >= 1),
-    st2: quietly((x) => x.true >= 2),
-    st3: quietly((x) => x.true >= 3),
+    st1: named((x) => !!x.did.setup),
+    st2: quietly((x) => !!x.did.save),
+    st3: quietly((x) => x.habit),
     st4: named((x) => x.true >= 4),
   };
   // Finished set-up counts whoever went further: that would name a pipeline step for someone who skipped set-up.
@@ -245,7 +253,7 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
   const sources: Admin3["sources"] = [];
   for (const label of [...new Set(rows.map((x) => x.p.src))]) {
     const of = rows.filter((x) => x.p.src === label);
-    const n = of.filter((x) => x.true >= 2).length;
+    const n = of.filter((x) => x.did.save).length;
     const key = `src:${sources.length}`;
     counts[key] = { n: of.length, who: of.map((x) => x.p.id) };
     sources.push({ key, label, n: of.length, first: of.every((x) => x.open) ? n : countFor(n, of.length) });
@@ -292,6 +300,7 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
     pods: r.network.podsActive,
     allOpen: rows.every((x) => x.open),
   };
+  const counted = new Set(rows.map((x) => x.m.id));
   const byPub = new Map(rows.map((x) => [x.p.id, x]));
   const page = (pub: string): PersonPage | null => {
     const x = byPub.get(pub);
@@ -300,6 +309,7 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
     const by = recs.get(x.m.id)?.referredBy;
     const inviter = by && members.get(by);
     const c = credit.get(x.m.id) ?? { earned: 0, spent: 0 };
+    const sent = sendsOf(s).filter((v) => v.by === x.m.id);
     const o = at(s.firstOpen?.[x.m.id]) - at(x.joined);
     return {
       ...x.p,
@@ -307,6 +317,8 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
       by: inviter && !s.closures?.[inviter.id] && !tests.has(inviter.id) ? { id: T.pubId(inviter.id), name: s.profiles[inviter.id]?.displayName || inviter.name } : null,
       trialEnds: x.p.plan === "Trial" ? s.billing?.members[x.m.id]?.trialEndsAt ?? null : null,
       credits: { ...c, now: c.earned - c.spent },
+      facts: facts.get(x.m.id) ?? 0,
+      invited: sent.length ? { sent: sent.length, joined: new Set(sent.map((v) => v.joined).filter((v) => !!v && counted.has(v))).size } : null,
       firstOpen: o >= 0 ? Math.round(o / 60_000) : null,
       done: may.filter((key) => x.did[key]).map((key) => ({ key, at: typeof x.did[key] === "string" ? (x.did[key] as string) : null })),
       todo: may.filter((key) => !x.did[key]),

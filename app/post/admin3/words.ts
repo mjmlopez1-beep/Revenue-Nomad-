@@ -2,11 +2,11 @@
 import type { DoneKey, Stage } from "@/lib/admin3";
 import type { AttentionKind } from "@/lib/adminPortal";
 
-export const STAGES = ["New", "Set up", "First value", "Habit", "Paying"] as const;
+export const STAGES = ["New", "Set up", "Saved a first company", "Habit", "Paying"] as const;
 export const DONE_WORDS: Record<DoneKey, string> = {
   setup: "Finished set-up",
   open: "Opened a first company",
-  save: "Saved a company",
+  save: "Saved a first company",
   warm: "Opened a warm path",
   google: "Connected Google",
   linkedin: "Uploaded LinkedIn",

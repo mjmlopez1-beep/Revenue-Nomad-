@@ -215,8 +215,7 @@
   .a3-bars { gap: 4px; }
   .a3-talk .a3-acts .a3-btn { flex: 1; }
   .a3-row { gap: 12px; }
-  .a3-people .a3-row .a3-stg { width: auto; font-size: 0; gap: 0; }
-  .a3-ls, .a3-cols { display: none; }
+  .a3-cols { display: none; }
   .a3-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .a3-chips::-webkit-scrollbar { display: none; }
   .a3-pcard { padding: 20px 16px; gap: 18px; }
@@ -227,7 +226,7 @@
   .a3-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .a3-track span { font-size: 12px; }
   .a3-story p { grid-template-columns: minmax(0,1fr); gap: 4px; }
-  .a3-facts { grid-template-columns: repeat(auto-fit,minmax(90px,1fr)); align-items: start; padding: 16px; }
+  .a3-facts { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; padding: 16px; }
   .a3-facts div+div { border: 0; padding: 0; }
   .a3-facts .a3-big { font-size: 20px; }
   .a3-facts .a3-mut { font-size: 12px; }
@@ -268,7 +267,6 @@ a.a3-row b, .a3-row b { font-weight: 600; }
   .a3-fb0 { min-width: 44px; width: 44px; padding: 0; border: 0; background: none; justify-content: center; color: var(--ink); }
   .a3-fb0 span { display: none; }
   .a3-pbw { width: 100%; justify-items: stretch; }
-  .a3-row .a3-ls { display: none; }
   .a3-role { display: none; }
 }
 .a3-word { font-family: var(--m-f-word); font-size: 26px; line-height: 1; text-transform: lowercase; }
@@ -280,3 +278,14 @@ a.a3-row b, .a3-row b { font-weight: 600; }
 .a3-sh h2 { white-space: nowrap; }
 @media (max-width: 760px) { .a3-sh .a3-mut { font-size: 12px; text-align: right; } }
 .a3-old .btn { white-space: normal; height: auto; }
+.a3-rr { display: contents; }
+/* On a phone a person's stage word sits at the right, the last visit under it; the chips fade where more wait. */
+@media (max-width: 760px) {
+  .a3-rr { display: flex; flex-direction: column-reverse; align-items: flex-end; flex: none; }
+  .a3-rr .a3-stg, .a3-rr .a3-ls { width: auto; }
+  .a3-rr .a3-ls { color: var(--mut); }
+  .a3-rr .a3-pips { display: none; }
+  .a3-chips { margin-right: -8px; padding-right: 40px; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); }
+}
+.a3-old .ap-grid { grid-auto-flow: row dense; }
+@media (max-width: 760px) { .a3-t3 .a3-lbl { min-height: 40px; } }
