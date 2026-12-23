@@ -176,7 +176,7 @@ async function main() {
   check("exclusions kept or set one by one; a saved clients switch from before is dropped", !("clients" in cleaned.exclude) && cleaned.exclude.pipeline === true && cleaned.weekly === true);
   check("dates in words: 3 weeks ago, on Nov 12 style, a month", ST.whenWords("2026-11-09", "2026-11-30") === "3 weeks ago" && ST.whenWords("2026-10-12", "2026-11-30") === "on Oct 12" && ST.whenWords("2026-10-01", "2026-11-30", true) === "in Oct" && ST.whenWords("2026-11-29", "2026-11-30") === "yesterday");
   check("a chip says what happened and when", ST.chipWords({ kind: "seat", fn: "Sales", at: "2026-11-09" }, "2026-11-30") === "Sales seat ended 3 weeks ago" && ST.chipWords({ kind: "funding", at: "2026-11-12" }, "2026-11-30") === "Raised a round on Nov 12");
-  check("the why line: fit, the newest signal, a way in", ST.whyLine("Good opportunity", false, "Sales seat ended 3 weeks ago", { n: 1, first: 1, strength: "Strong" }) === "Good opportunity, sales seat ended 3 weeks ago, you know someone there");
+  check("the why line: fit, the newest signal, a way in", ST.whyLine("Good opportunity", false, "Sales seat ended 3 weeks ago", { n: 1, first: 1, strength: "Strong" }) === "Good opportunity, sales seat ended 3 weeks ago, a contact or connection is there"); // a connection never in touch counts too: never "you know someone" (owner, Dec 23, 2026)
   const sig = (k: string, kind: Parameters<typeof ST.chipWords>[0]["kind"], at: string) => ({ key: k, kind, at });
   const base = { signals: [sig("a", "departure", "2026-11-25")], band: "Good opportunity" as const, client: false, stage: null, hiddenByMember: false, ways: 0 };
   const P = ST.DEFAULT_PREFS();

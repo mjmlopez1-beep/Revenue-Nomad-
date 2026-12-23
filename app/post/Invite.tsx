@@ -16,6 +16,7 @@
  *    it is the first message of the conversation that opens when they claim the seat.
  */
 import { ConnectInvite } from "./ConnectInvite";
+import { seatSaidNow } from "@/lib/seatNow";
 import { shown } from "./model";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { EngagementRec } from "@/lib/tableTypes";
@@ -178,7 +179,7 @@ function InviteSheet({
   const link = `${typeof window === "undefined" ? "" : window.location.origin}${e.invite!.path}`;
   const role = e.cells.role?.s === "value" ? e.cells.role.v : null;
   const fn = e.cells.function?.s === "value" ? e.cells.function.v : null;
-  const [text, setText] = useState(() => inviteNote({ first, role, fn, company, myTitle: ui.me.title, myFn: ui.me.function, icp: ui.me.icp, link }));
+  const [text, setText] = useState(() => inviteNote({ first, role, fn, company, now: seatSaidNow(e), myTitle: ui.me.title, myFn: ui.me.function, icp: ui.me.icp, link }));
   const kept = text.includes(link);
   // The note grows with its text (CSS caps it at half the screen), so the claim link at its end shows.
   const box = useRef<HTMLTextAreaElement>(null);

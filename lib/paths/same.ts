@@ -11,14 +11,18 @@
  * from), goes when those go, is in no answer to anyone else, in no log, and changes nothing on Merlin's shared record.
  */
 import { createHash } from "node:crypto";
-import { holderNameIndex, nameMatchKey, poolOf, selfTest } from "../google";
-import { networkOn, whenWords, type MemberNetwork } from "../google/types";
+import { holderNameIndex, likelyHolderIndex, nameMatchKey, peopleOfName, poolOf, selfTest } from "../google";
+import { likelyKeys, nameInAddress, readsLike, spelledName } from "../likelyName";
+import { mergeCompany, networkIds, networkOn, whenWords, type MemberNetwork, type NetPerson } from "../google/types";
 import { ActionError, fractionalInternals as F, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { seatNameFor } from "../seatName";
 import type { Contact } from "./find";
-import { personOfContact } from "./find";
+import { personsOfContact } from "./find";
 import { ownDomains, placeContact, placeConnection } from "./place";
 import { SAME_MAX, type MemberPaths, type PathsState, type SameAsk, type SameSaid } from "./types";
+import { blockedWith } from "./links";
 import { directoryOf, worldOf } from "./world";
+import { runSync, STEP_EVERY } from "../radar/steps";
 
 type WithPaths = State & { paths?: PathsState; network?: Record<string, MemberNetwork> };
 
@@ -27,6 +31,8 @@ interface Option {
   keys: string[];
   email: string | null;
   line: string;
+  /** The name reads differently ("Bob" and "Robert"), or there is none: asked only when nobody has the exact name. */
+  likely?: true;
 }
 interface Ask {
   /** The seats (internal ids) of the one person on Merlin with this name, at companies the member can see. */
@@ -73,8 +79,13 @@ export async function namesReady(s: State, memberId: string): Promise<void> {
   await read(p?.csv?.rows, (r) => r.n);
 }
 
+const touchOf = (x: NetPerson, nowMs: number): string => (x.last && ((x.meetings ?? 0) > 0 || (x.emails ?? 0) > 0) ? `${(x.meetings ?? 0) > 0 ? "You met" : "You emailed"}, last ${whenWords(x.last.slice(0, 10), nowMs)}` : "In your Google contacts");
+
 /** What to ask the member, worked out from their own sources and the seats they can see by name. `contacts`: who Merlin already matched (contactsOf). */
-export function asksOf(seed: Seed, s: State, m: Member, contacts: readonly Contact[], nowMs = Date.now()): Ask[] {
+export const asksOf = (seed: Seed, s: State, m: Member, contacts: readonly Contact[], nowMs = Date.now()): Ask[] => runSync(asksSteps(seed, s, m, contacts, nowMs));
+/** asksOf in steps (lib/radar/steps.ts), for a reader that gives the thread back between them. */
+export function* asksSteps(seed: Seed, s: State, m: Member, contacts: readonly Contact[], nowMs: number): Generator<void, Ask[]> {
+  let at = 0;
   const n = networkOn() ? (s as WithPaths).network?.[m.id] : undefined;
   const p = (s as WithPaths).paths?.[m.id];
   if (!n && !p?.linkedin?.rows.length && !p?.csv?.rows.length) return [];
@@ -84,22 +95,60 @@ export function asksOf(seed: Seed, s: State, m: Member, contacts: readonly Conta
   const own = ownDomains(m.email);
   const self = selfTest(m, n);
   const away = new Set([...(n?.notPeople ?? []).map((k) => `g:${k}`), ...(p?.away ?? [])]);
+  const likely = likelyHolderIndex(seed, s);
+  const likelyNames = (name: string | null | undefined): string[] => [...new Set(likelyKeys(name).flatMap((x) => [...(likely.get(x) ?? [])]))];
   const found = new Map<string, Option[]>();
   const add = (k: string, o: Option) => {
     if (!o.keys.some((x) => away.has(x))) found.set(k, [...(found.get(k) ?? []), o]);
   };
+  yield;
   if (n)
     for (const x of poolOf(n).values()) {
+      if ((++at & STEP_EVERY) === 0) yield;
+      if (self(x)) continue;
       const k = nameMatchKey(x.name);
-      if (!k || !names.has(k) || self(x)) continue;
-      const touch = x.last && ((x.meetings ?? 0) > 0 || (x.emails ?? 0) > 0) ? `${(x.meetings ?? 0) > 0 ? "You met" : "You emailed"}, last ${whenWords(x.last.slice(0, 10), nowMs)}` : "In your Google contacts";
-      add(k, { keys: [`g:${x.key}`], email: x.email?.toLowerCase() ?? null, line: touch });
+      const ks = k && names.has(k) ? [k] : likelyNames(x.name ?? nameInAddress(x.email));
+      if (!ks.length) continue;
+      const touch = touchOf(x, nowMs);
+      for (const y of ks) add(y, { keys: [`g:${x.key}`], email: x.email?.toLowerCase() ?? null, line: k === y ? touch : `${x.name ?? "No name on this one"}. ${touch}`, ...(k === y ? {} : { likely: true }) });
     }
+  // Someone at the company itself with a first name only, or an address alone, who reads like a fractional on a seat there.
+  if (n) {
+    const g = T.graph(seed, s);
+    for (const id of networkIds(n)) {
+      if ((++at & STEP_EVERY) === 0) yield;
+      const here = w.seatsAt.get(id);
+      if (!here?.length) continue;
+      const holders = new Map<string, string>();
+      for (const x of here) {
+        const v = T.live(g.engagements.get(x.id)!, s, "operator");
+        const k = nameMatchKey(v);
+        if (v && k) holders.set(k, v);
+      }
+      for (const x of mergeCompany(n, id)?.people ?? []) {
+        if (self(x) || nameMatchKey(x.name) || (!x.name && spelledName(x.email))) continue;
+        for (const [k, v] of holders) if (readsLike(x, v) && !(found.get(k) ?? []).some((o) => o.keys.includes(`g:${x.key}`))) add(k, { keys: [`g:${x.key}`], email: x.email?.toLowerCase() ?? null, line: touchOf(x, nowMs), likely: true });
+      }
+    }
+  }
   const li = p?.linkedin?.rows ?? [];
   const csv = p?.csv?.rows ?? [];
   const liBy = byName(li, (r) => `${r.f} ${r.l}`);
   const csvBy = byName(csv, (r) => r.n);
+  // A likely name in the files: "Liz" where the seat says "Elizabeth". Only names the files hold once each are read.
+  for (const [by, file] of [[csvBy, "c"], [liBy, "l"]] as const) for (const [k, rows] of by) {
+    if ((++at & STEP_EVERY) === 0) yield;
+    if (names.has(k)) continue;
+    const i = rows[0];
+    const name = file === "c" ? csv[i].n : `${li[i].f} ${li[i].l}`;
+    for (const y of likelyNames(name)) {
+      const c = file === "c" ? placeContact(w, dir, own, csv[i]) : placeConnection(w, dir, own, m.id, li[i]);
+      // Without an address a likely name in a connections file brings the member nothing: not worth a question.
+      if (c.email) add(y, { keys: [c.key], email: c.email, line: `${name}. ${file === "c" ? "In your contacts file" : "Your LinkedIn connection"}`, likely: true });
+    }
+  }
   for (const k of names.keys()) {
+    if ((++at & STEP_EVERY) === 0) yield;
     for (const i of liBy.get(k) ?? []) {
       const c = placeConnection(w, dir, own, m.id, li[i]);
       add(k, { keys: [c.key], email: c.email, line: li[i].d ? `LinkedIn connection since ${li[i].d!.slice(0, 4)}` : "Your LinkedIn connection" });
@@ -113,25 +162,39 @@ export function asksOf(seed: Seed, s: State, m: Member, contacts: readonly Conta
   const said = sameSaidOf(s, m.id);
   const g = T.graph(seed, s);
   const idx = T.memberIndex(seed, s);
+  yield;
   const known = F.knownCompanies(g, s, idx, m);
+  yield;
   const matched = new Set<string>();
-  for (const c of contacts) if (c.nameKey && found.has(c.nameKey)) for (const x of [personOfContact(w, c)]) if (x && c.email) matched.add(x);
+  // Entries the member already gave to one person of that name are not offered for another.
+  const taken = new Set(said.filter((x) => x.yes).flatMap((x) => x.keys));
+  for (const c of contacts) {
+    if ((++at & STEP_EVERY) === 0) yield;
+    if (c.email && (c.seats?.length || (c.nameKey && (found.has(c.nameKey) || likelyNames(c.name).some((x) => found.has(x))))))
+      for (const x of personsOfContact(w, c)) {
+        if (c.email) matched.add(x);
+      }
+  }
+  const blocked = blockedWith(s, m.id);
   const out: Ask[] = [];
   for (const [k, raw] of found) {
-    const ids = names.get(k)!;
+    if ((++at & STEP_EVERY) === 0) yield;
+    // Each person of that name the records prove is their own question. Records nothing links are one question, and the yes
+    // covers them all (lib/google peopleOfName).
+    for (const { seats: ids } of peopleOfName(seed, s, k)) {
     const people = new Set(ids.map((id) => w.seats.get(id)?.person ?? id));
-    // Two fractionals on Merlin with this name: which of them it would be is a guess, so nothing is asked.
-    if (people.size !== 1) continue;
-    const person = [...people][0];
-    if (matched.has(person) || person === w.personOfMember.get(m.id)) continue;
+    if ([...people].every((x) => matched.has(x)) || people.has(w.personOfMember.get(m.id) ?? "")) continue;
+    // Someone on either side of a block with the member: nothing is asked, and nothing says why.
+    if ([...people].some((x) => blocked.has(w.persons.get(x)?.member ?? ""))) continue;
     const seats = ids.filter((id) => {
       const e = g.engagements.get(id);
-      return !!e && known.has(e.companyId) && T.cellOf(s, m, e, "engagement", "operator", idx).s === "value" && !T.holderNameHidden(s, e);
+      return !!e && known.has(e.companyId) && !!seatNameFor(g, s, m, id, idx);
     });
     if (!seats.length || said.some((x) => x.n === k && ids.includes(x.seat))) continue;
     // One person in several of their sources is one choice: the same address, or one entry without any beside the only address.
     const opts: Option[] = [];
-    for (const o of [...raw].sort((a, b) => Number(!a.email) - Number(!b.email))) {
+    const exact = raw.some((x) => !x.likely);
+    for (const o of raw.filter((x) => !exact || !x.likely).filter((x) => !x.keys.some((y) => taken.has(y))).sort((a, b) => Number(!a.email) - Number(!b.email))) {
       const same = o.email ? opts.find((x) => x.email === o.email) : null;
       if (same) same.keys.push(...o.keys);
       else opts.push({ ...o, keys: [...o.keys] });
@@ -142,8 +205,9 @@ export function asksOf(seed: Seed, s: State, m: Member, contacts: readonly Conta
       mails[0].keys.push(...bare[0].keys);
       opts.splice(opts.indexOf(bare[0]), 1);
     }
-    const name = T.live(g.engagements.get(seats[0])!, s, "operator");
-    if (name) out.push({ seats, n: k, name, options: opts });
+    const name = seatNameFor(g, s, m, seats[0], idx);
+    if (name && opts.length) out.push({ seats, n: k, name, options: opts });
+    }
   }
   return out;
 }

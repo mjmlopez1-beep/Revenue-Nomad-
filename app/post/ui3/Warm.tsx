@@ -254,9 +254,9 @@ export function Ui3Warm() {
         lede={ownNone ? `${NO_OWN_TITLE} ${NO_OWN_LEDE}` : undefined}
         locked={(lime) =>
           lockedN > 0 && lockedIds.length > 0 ? (
-            <section className="m-panel wp-locked" aria-label="Warm paths at locked companies">
+            <section className="m-panel wp-locked" aria-label="Ways in at locked companies">
               <div className="m-panel-b">
-                <b>{`${lockedN === 1 ? "A warm path waits" : `${numWord(lockedN)} warm paths wait`} at ${lockedN === 1 ? "a locked company" : "locked companies"}.`}</b>
+                <b>{`${lockedN === 1 ? "A way in waits" : `${numWord(lockedN)} ways in wait`} at ${lockedN === 1 ? "a locked company" : "locked companies"}.`}</b>
                 <LockedWays ids={lockedIds} n={lockedN} lime={lime} />
               </div>
             </section>
@@ -374,7 +374,7 @@ export function Ui3Warm() {
   const between = route?.between ?? 0;
   // One route type (lib/paths routeTypeOf) for the summary, the graph and the badge: nobody in between is a
   // Direct connection (someone the member knows) or Direct outreach (a cold note), never a Warm intro.
-  const type: RouteType | null = route ? route.type ?? (between === 0 ? (route.src === "direct" || route.links[0]?.words === "You have never met" ? "Direct outreach" : "Direct connection") : route.way) : null;
+  const type: RouteType | null = route ? route.type ?? (between === 0 ? (route.src === "direct" || !!route.links[0]?.none ? "Direct outreach" : "Direct connection") : route.way) : null;
   const cold = type === "Direct outreach";
   const direct = type === "Direct connection" || cold;
   // One label scheme for one path (owner audit 2026-12-03): the chip names the kind of way in, the same words as
@@ -398,7 +398,7 @@ export function Ui3Warm() {
   ) : !route ? (
     lockedN && !rows.length ? (
       // Their own contacts are in, at companies not opened yet (owner beta 2026-12-04): never "Connect your network" again.
-      "People you know can get you into these companies. Open them to see who."
+      "Your contacts and connections are at these companies. Open them to see who."
     ) : pastRoutes.length && !rows.length && !id ? (
       "Connect your network to see who can introduce you."
     ) : (
@@ -458,7 +458,7 @@ export function Ui3Warm() {
                 {pick && (
                   <>
                     <div className="m-menu-scrim" onClick={() => setPick(false)} />
-                    <div className="m-menu wp-menu" role="listbox" aria-label={`Companies with a warm path: ${rows.length}`}>
+                    <div className="m-menu wp-menu" role="listbox" aria-label={`Companies with a way in: ${rows.length}`}>
                       {rows.map((r) => {
                         const ri = c.byId.get(r.id);
                         return (
@@ -845,7 +845,7 @@ export function LockedWays({ ids, n, lime = true }: { ids: string[]; n: number; 
   };
   return (
     <>
-      <span className="m-sub">Someone you know is at {cos.length === 1 ? "this company" : "these companies"}. Open {cos.length === 1 ? "it" : "them"} to see who can introduce you.</span>
+      <span className="m-sub">Open {cos.length === 1 ? "it" : "them"} to see who is there.</span>
       {!free && (
         <span className="m-small" data-locked-why>
           {LOCKED_WAYS_WHY}
@@ -878,7 +878,7 @@ export function LockedWays({ ids, n, lime = true }: { ids: string[]; n: number; 
             </li>
           );
         })}
-        {n > cos.length ? <li className="m-small">and {n - cos.length} more in Companies, under Warm ways in</li> : null}
+        {n > cos.length ? <li className="m-small">and {n - cos.length} more in Companies, under Ways in</li> : null}
       </ul>
       {/* Every one of them, in place (owner beta 2026-12-04: never a list cut at five with nowhere to see the rest). */}
       {cos.length > 5 ? (

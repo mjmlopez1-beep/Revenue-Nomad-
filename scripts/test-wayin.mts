@@ -92,10 +92,11 @@ check("the company page's seat titles read it (coIntel.ts seatWhat)", CI.seatWha
 /* ---------- 2. a fractional who worked there, short ---------- */
 console.log("\n2. A fractional who worked there, short");
 const seat = (over: Partial<import("../app/post/ui3/coIntel").SeatLine>): import("../app/post/ui3/coIntel").SeatLine =>
-  ({ id: "e1", e: { id: "e1", cells: {}, people: [] } as never, fn: "Marketing", role: "Chief Marketing Officer - Fractional", what: seatTitle("Chief Marketing Officer - Fractional", "Marketing"), holder: "named", name: "Joshua Quillqa", active: true, start: "2026-05", end: null, endYear: null, member: false, you: false, invite: null, rival: false, ...over }) as never;
+  ({ id: "e1", e: { id: "e1", cells: {}, people: [], askable: true } as never, fn: "Marketing", role: "Chief Marketing Officer - Fractional", what: seatTitle("Chief Marketing Officer - Fractional", "Marketing"), holder: "named", name: "Joshua Quillqa", active: true, start: "2026-05", end: null, endYear: null, member: false, you: false, invite: null, rival: false, ...over }) as never;
 const [now] = CI.seatWays([seat({})]);
 check('"Joshua is their Fractional CMO", the first name and the title once', now.line === "Joshua is their Fractional CMO", now.line);
 check('the line under it: "Since May 2026", never the title again', CI.seatWayDates(now.s) === "Since May 2026" && !/Fractional|Chief/.test(CI.seatWayDates(now.s) ?? ""), CI.seatWayDates(now.s));
+check("a named holder the server offers nothing for (opted out, or across a block) has no row", CI.seatWays([seat({ e: { id: "e1", cells: {}, people: [] } as never })]).length === 0);
 const [past] = CI.seatWays([seat({ active: false, start: "2024-02", end: "2025-11", endYear: "2025", member: true })]);
 check('a past one: "Joshua was their Fractional CMO", "Feb 2024 to Nov 2025 · On Merlin"', past.line === "Joshua was their Fractional CMO" && CI.seatWayDates(past.s) === "Feb 2024 to Nov 2025 · On Merlin", [past.line, CI.seatWayDates(past.s)]);
 const [anon] = CI.seatWays([seat({ name: null, holder: "company" })]);
@@ -111,7 +112,7 @@ const alharith = { role: "target" as const, label: "Alharith Quillfeatherqa", su
 const R = (over: Partial<RouteView> & Pick<RouteView, "nodes" | "links">): RouteView =>
   ({ id: "r", short: "", title: "", kind: "", chain: "You → them", between: over.nodes.length - 2, decides: true, est: 20, way: "Long shot", type: "Direct outreach", why: "", how: [], steps: [], because: "", ...over }) as RouteView;
 const cold = R({ id: "cold", src: "direct", level: "cold", nodes: [you, alharith], links: [{ band: "Cold", rel: null, none: true, level: "cold", strength: 0.1, words: "You have never met", from: "Merlin's company records" }] });
-const intro = R({ id: "intro", src: "google", level: "warm", type: "Warm intro", nodes: [you, { role: "person", label: "Priya Lanternqa", sub: "VP Operations there", initials: "PL" }, alharith], links: [{ band: "Strong", rel: "Strong", level: "warm", strength: 0.9, words: "4 meetings, last Nov 29", from: "Your Google contacts and calendar" }, { band: "Good", rel: null, level: "warm", strength: 0.6, words: "Work together", from: "Merlin's company records" }] });
+const intro = R({ id: "intro", src: "google", level: "warm", type: "Warm intro", nodes: [you, { role: "person", label: "Priya Lanternqa", sub: "VP Operations there", initials: "PL" }, alharith], links: [{ band: "Strong", rel: "Strong", level: "warm", strength: 0.9, words: "4 meetings, last Nov 29", from: "Your Google contacts and calendar" }, { knows: true, band: "Good", rel: null, level: "warm", strength: 0.6, words: "Work together", from: "Merlin's company records" }] });
 check("a direct note to someone never met is cold; an introduction is not", M.isColdRoute(cold) && !M.isColdRoute(intro));
 check("no count for a cold note alone (never \"1 way in\")", M.wayCount([cold], "Alterionqa") === null, M.wayCount([cold], "Alterionqa"));
 check("only warm routes count", M.wayCount([intro, cold], "Alterionqa") === "1 way in at Alterionqa · to Alharith", M.wayCount([intro, cold], "Alterionqa"));
@@ -138,6 +139,8 @@ const warmHead = M.wayHead({ routes: [cold], holders: joshua });
 check('the warm case\'s headline names who: "Joshua is your warm way in"', warmHead === "Joshua is your warm way in", warmHead);
 check("two named: counted, never a bare them", M.wayHead({ routes: [cold], holders: [{ first: "Joshua", now: true }, { first: "Mara", now: true }], numWord: (n) => String(n) }) === "2 fractionals who worked there know the way in");
 check("a warm route keeps its headline", M.wayHead({ routes: [intro, cold], holders: joshua }) === "One introduction gets you in");
+const unproven = { ...intro, links: intro.links.map((l) => ({ ...l, knows: undefined })) } as RouteView;
+check("with nothing on file that they know each other, the person is the way in, and no introduction is promised", M.wayHead({ routes: [unproven, cold], holders: [] }) === "Priya is your way in", M.wayHead({ routes: [unproven, cold], holders: [] }));
 check("the one decision (lib/wayIn.ts): a fractional there now before who decides, one who left or is locked after", W.wayInKind({ buyer: true, holder: true, thereNow: true }) === "holder" && W.wayInKind({ buyer: true, holder: true }) === "buyer" && W.wayInKind({ know: true, thereNow: true }) === "know" && W.wayInKind({ intro: true, thereNow: true }) === "intro");
 check("the company page's evidence: a holder there now leads a cold note to who decides, one who left does not", OV.wayOfRoute(cold, { name: "Joshua Quillqa", member: false, now: true }, null).kind === "holder" && OV.wayOfRoute(cold, { name: "Joshua Quillqa" }, null).kind === "buyer" && OV.wayOfRoute(cold, null, null).kind === "buyer" && OV.wayOfRoute(intro, { name: "Joshua Quillqa" }, null).kind === "intro");
 check("the company page's summary reads the same decision", CI.companyWayKind({ between: 0, src: "direct" }, 1, true) === "holder" && CI.companyWayKind({ between: 0, src: "direct" }, 1, false) === "buyer");
