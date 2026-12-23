@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import type { CompanyRecord } from "@/lib/company/record";
 import type { PipelineRec, PipelineView } from "@/lib/pipeline";
+import { picTitle } from "@/lib/paths/ties";
 import { sigAgeDays } from "@/lib/radar/types";
 import { useToast } from "../../../ui/shared";
 import { Bone } from "../../bones";
@@ -19,6 +20,7 @@ import { pipelineAct } from "../../pipelineStore";
 import { useApp } from "../../shell/pages";
 import { useUi } from "../../ui";
 import { useCoActs } from "../data";
+import { picOf } from "../coIntel";
 import { Ic } from "../icons";
 import { Av } from "../parts";
 import { PersonBtn } from "../PersonCard";
@@ -173,7 +175,7 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
         </div>
         {chain.length > 1 ? (
           <div className="cop-way" data-co-way={rec.wayIn.kind}>
-            <ol className="cop-chain" aria-label={`Your way into ${name ?? "this company"}`}>
+            <ol className="cop-chain" data-n={chain.length} aria-label={`Your way into ${name ?? "this company"}`}>
               {chain.map((n, k) => (
                 <li key={k} className={n.role}>
                   {n.role === "you" ? (
@@ -189,11 +191,11 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
                   ) : (
                     // A name opens the same card as everywhere.
                     <PersonBtn r={{ companyId: i.c.id, label: n.label, named: true, sub: n.sub }} className="cop-node">
-                      <Av name={n.label} s={40} />
+                      <Av name={n.label} s={40} pic={picOf(i, n.label)} />
                       <b>{n.label}</b>
                     </PersonBtn>
                   )}
-                  {n.sub ? <small>{n.sub}</small> : null}
+                  {n.sub ? <small title={n.sub}>{picTitle(n.sub)}</small> : null}
                 </li>
               ))}
             </ol>

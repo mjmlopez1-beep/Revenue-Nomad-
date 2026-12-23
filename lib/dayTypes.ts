@@ -85,6 +85,8 @@ export interface DayWay {
   route: string | null;
   /** The draft is written from the company's own record (no route): who decides, or who held a seat there. */
   record?: true;
+  /** They hold a seat there now: the member catches up with them and asks for no introduction (lib/paths/ties.ts). */
+  catchUp?: true;
   /** "find": the search that finds them, a link out. */
   href?: string;
 }
@@ -257,6 +259,8 @@ export function firstTarget(d: Pick<HomeDay, "targets" | "follow" | "pipeline" |
 }
 /** The one next step, under the way in: "Next, ask Priya for an intro." The way's own words when there is nothing to do yet. */
 export function nextWords(w: DayWay): string {
+  // A fractional in their seat now, or nothing on file that says they know who decides: the button's own words.
+  if (w.catchUp || (w.kind === "intro" && !/can introduce you\.$|, who knows /.test(w.head))) return `Next, ${w.button.charAt(0).toLowerCase()}${w.button.slice(1)}.`;
   const who = /^(?:Ask|Write to) (.+)$/.exec(w.button)?.[1];
   if (w.kind === "intro" && who) return `Next, ask ${who} for an intro.`;
   if (w.kind === "held" && who) return `Next, ask ${who} who decides.`;
@@ -278,7 +282,7 @@ export function dayHead(d: Pick<HomeDay, "picks" | "targets" | "follow" | "pipel
   if (one) return `Your first target is ${one.co.name}.`;
   // Targets added today and nothing sent yet: the next step is that company (activation, CLAUDE.md).
   const t = d.targets[0];
-  if (t?.co.name && t.added === "Added today" && !d.pipeline.some((s) => s.key !== "reach" && s.deals.length)) return t.way && /^(Ask|Write to) /.test(t.way.button) ? `${t.way.button} about ${t.co.name} next.` : `Write to ${t.co.name} next.`;
+  if (t?.co.name && t.added === "Added today" && !d.pipeline.some((s) => s.key !== "reach" && s.deals.length)) return t.way?.catchUp ? `${t.way.button} at ${t.co.name} next.` : t.way && /^(Ask|Write to) /.test(t.way.button) ? `${t.way.button} about ${t.co.name} next.` : `Write to ${t.co.name} next.`;
   const open = d.picks.filter((p) => p.state === "open").length;
   if (open) return `${cos(d.picks.length)} to target today.`;
   if (d.picks.length) return d.targets.length ? "Today's companies are in your targets. Write to them next." : "Today's companies are done.";
@@ -344,7 +348,7 @@ export function awayWords(a: DayAway | null): string | null {
 /** On a target's card: it is in the pipeline already, and it moves to Sent once the member says the ask or the note went, never on a tap or a copy. */
 export const targetMoves = (name: string | null, w: DayWay | null): string | null => {
   const co = name ?? "This company";
-  return !w ? null : /^Ask /.test(w.button) ? `${co} moves to Sent once you ask.` : /^Write to /.test(w.button) ? `${co} moves to Sent once you send it.` : null;
+  return !w ? null : /^Ask /.test(w.button) ? `${co} moves to Sent once you ask.` : w.catchUp || /^Write to /.test(w.button) ? `${co} moves to Sent once you send it.` : null;
 };
 export const NO_WARM = "No warm path yet";
 /** "Added today", "Added Dec 14". */

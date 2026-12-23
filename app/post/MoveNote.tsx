@@ -50,6 +50,7 @@ import { useKnown } from "./network/usePaths";
 import { useAppMaybe } from "./shell/pages";
 import { Avatar } from "../ui/Avatar";
 import { SentButtons, SentCard, SubjectBox, sentHead, useSentAsk } from "./SentAsk";
+import { seatTitle } from "@/lib/seatTitle";
 import "./movenote.css";
 import { BrandLogo } from "../ui/BrandLogo";
 
@@ -242,7 +243,7 @@ export function NoteSheet({
   const first = to ? firstOf(to.name) : null;
   const way = m.way;
   const holder = way.kind === "holder" ? way : null;
-  const onMerlin = facts.kind === "holderMessage" && !!holder;
+  const onMerlin = facts.kind === "holderMessage" && !!holder?.member;
   const invite = facts.kind === "holderInvite" && holder ? holder : null;
   const linkKept = !invite || !facts.link || body.includes(facts.link);
   // Copied, or opened in their mail: nothing went out yet, so no stage changes. Merlin asks, and one tap says it went
@@ -409,7 +410,7 @@ export function NoteSheet({
                     : buyer
                     ? [[buyer.title, m.name].filter(Boolean).join(", "), buyerWhat(buyer)].filter(Boolean).join(" · ")
                     : holder
-                      ? [holder.role ?? (holder.fn ? `${holder.fn} seat` : "A fractional seat"), m.name, holder.member ? "on Merlin" : "not on Merlin yet"].filter(Boolean).join(" · ")
+                      ? [holder.role || holder.fn ? seatTitle(holder.role, holder.fn) : "A fractional seat", m.name, holder.member ? "on Merlin" : "not on Merlin yet"].filter(Boolean).join(" · ")
                       : m.name}
                 </span>
               </div>

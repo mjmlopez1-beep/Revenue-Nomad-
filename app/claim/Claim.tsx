@@ -23,6 +23,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import "./claim.css";
 import { Brand, IconCheck, fmtMonth, post, errorText } from "../ui/shared";
+import { useKept } from "../ui/kept";
+import { useEarlyTap } from "../ui/earlyTap";
 import type { ClaimPage } from "@/lib/table";
 import type { InviteFace } from "@/lib/grow";
 import { initials } from "@/lib/initials";
@@ -142,8 +144,9 @@ function Activate({
   const id = useId();
   const [skip, setSkip] = useState<Set<string>>(new Set());
   const [show, setShow] = useState(true);
-  const [email, setEmail] = useState("");
-  const [name, setName] = useState("");
+  const mail = useKept();
+  const email = mail.value;
+  const name = useKept();
   const [needName, setNeedName] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -156,12 +159,13 @@ function Activate({
     e?.preventDefault();
     if (busy) return;
     if (!ticked) return setError("Tick at least one seat that's yours, or use This isn't me.");
-    const em = email.trim();
+    const em = mail.read().trim();
     if (!signedIn && !EMAIL_RE.test(em)) return setError(em ? "That doesn't look like an email address. Check it for a typo." : "Type your email first.");
-    if (needName && !NAME_RE.test(name.trim().replace(/\s+/g, " "))) return setError("Add your first and last name, like Jane Smith.");
+    if (needName && !NAME_RE.test(name.read().trim().replace(/\s+/g, " "))) return setError("Add your first and last name, like Jane Smith.");
+    mail.set(em);
     setBusy("activate");
     setError(null);
-    const r = await names<ActivateAnswer>({ op: "activate", t: token, ref: refCode ?? undefined, skip: [...skip], show, ...(signedIn ? {} : { email: em }), ...(needName ? { name: name.trim() } : {}) });
+    const r = await names<ActivateAnswer>({ op: "activate", t: token, ref: refCode ?? undefined, skip: [...skip], show, ...(signedIn ? {} : { email: em }), ...(needName ? { name: name.read().trim() } : {}) });
     setBusy(null);
     if (r.needName) {
       setNeedName(true);
@@ -269,7 +273,7 @@ function Activate({
             <label className="cl-label" htmlFor={`${id}-email`}>
               Your email
             </label>
-            <input id={`${id}-email`} className="input" type="email" inputMode="email" autoComplete="email" placeholder="you@yourfirm.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <input id={`${id}-email`} className="input" type="email" inputMode="email" autoComplete="email" placeholder="you@yourfirm.com" key="email" {...mail.box} />
             <p className="cl-help">To sign you in. Other members never see it.</p>
           </>
         )}
@@ -278,7 +282,7 @@ function Activate({
             <label className="cl-label" htmlFor={`${id}-name`}>
               Your first and last name
             </label>
-            <input id={`${id}-name`} className="input" autoComplete="name" placeholder="Jane Smith" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+            <input id={`${id}-name`} className="input" autoComplete="name" placeholder="Jane Smith" maxLength={80} key="name" {...name.box} />
           </>
         )}
         <label className="cl-show">
@@ -328,16 +332,19 @@ function How({ found }: { found: "public" | "member" | undefined }) {
 }
 
 export function ClaimView({ token, initial, refCode, mailKey = null, invite = null, support, starter }: { token: string; initial: ClaimPage | null; refCode: string | null; /** The claim email's key (?cm=), while its fact shows. */ mailKey?: string | null; invite?: InviteFace | null; support: string | null; starter: number }) {
+  // Claim it, tapped before this page's code was up: it opens now.
+  useEarlyTap();
   const [info, setInfo] = useState<ClaimPage | null>(initial);
   const [done, setDone] = useState<Done | null>(null);
   // A seat on file under a member who has never signed in: the page opens on signing in (they are a member already).
   const [mode, setMode] = useState<"ask" | "join" | "signin" | "sent" | "remove">(initial?.status === "signin" ? "signin" : "ask");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [email, setEmail] = useState("");
-  const [name, setName] = useState("");
-  const [link, setLink] = useState("");
-  const [code, setCode] = useState("");
+  const mail = useKept();
+  const email = mail.value;
+  const name = useKept();
+  const link = useKept();
+  const code = useKept();
   const id = useId();
   const head = useRef<HTMLHeadingElement>(null);
   const q = `t=${encodeURIComponent(token)}${refCode ? `&ref=${encodeURIComponent(refCode)}` : ""}${mailKey ? `&cm=${encodeURIComponent(mailKey)}` : ""}`;
@@ -436,10 +443,11 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
   const join = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    const em = email.trim();
-    const nm = name.trim().replace(/\s+/g, " ");
+    const em = mail.read().trim();
+    const nm = name.read().trim().replace(/\s+/g, " ");
     if (!EMAIL_RE.test(em)) return setError(em ? "That doesn't look like an email address. Check it for a typo." : "Type your email first.");
     if (!NAME_RE.test(nm)) return setError("Add your first and last name, like Jane Smith.");
+    mail.set(em);
     setBusy("join");
     setError(null);
     const r = await names<ClaimAnswer & { sent?: boolean }>({ op: "join", t: token, email: em, name: nm, ref: refCode ?? undefined, cm: mailKey ?? undefined });
@@ -460,7 +468,7 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
   const signIn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    const v = link.trim();
+    const v = link.read().trim();
     if (!v) return setError("Paste the whole sign-in link from your email.");
     setBusy("link");
     setError(null);
@@ -480,8 +488,9 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
   const emailMe = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    const em = email.trim();
+    const em = mail.read().trim();
     if (!EMAIL_RE.test(em)) return setError(em ? "That doesn't look like an email address. Check it for a typo." : "Type your email first.");
+    mail.set(em);
     setBusy("email");
     setError(null);
     const r = await names({ op: "email", t: token, email: em, ref: refCode ?? undefined, cm: mailKey ?? undefined });
@@ -493,11 +502,11 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
   const typeCode = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    const v = code.replace(/\D/g, "");
+    const v = code.read().replace(/\D/g, "");
     if (v.length !== 6) return setError("Type the 6 digits from the email.");
     setBusy("code");
     setError(null);
-    const r = await post({ signInCode: { email: email.trim(), code: v } });
+    const r = await post({ signInCode: { email: mail.read().trim(), code: v } });
     if (r.error) {
       setBusy(null);
       return setError(r.error);
@@ -675,7 +684,7 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
               <label className="cl-label" htmlFor={`${id}-code`}>
                 Opening it on another device? Type the 6-digit code from the email here
               </label>
-              <input id={`${id}-code`} className="input num" inputMode="numeric" autoComplete="one-time-code" maxLength={7} placeholder="123456" value={code} onChange={(e) => setCode(e.target.value)} />
+              <input id={`${id}-code`} className="input num" inputMode="numeric" autoComplete="one-time-code" maxLength={7} placeholder="123456" key="code" {...code.box} />
               {err}
               <button type="submit" className="btn btn-pine btn-lg cl-wide" disabled={!!busy} aria-busy={busy === "code" || busy === "claim"}>
                 {busy === "code" || busy === "claim" ? "Claiming" : "Claim it"}
@@ -687,11 +696,11 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
             <label className="cl-label" htmlFor={`${id}-email`}>
               Your email
             </label>
-            <input id={`${id}-email`} className="input" type="email" inputMode="email" autoComplete="email" placeholder="you@yourfirm.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <input id={`${id}-email`} className="input" type="email" inputMode="email" autoComplete="email" placeholder="you@yourfirm.com" key="email" {...mail.box} />
             <label className="cl-label" htmlFor={`${id}-name`}>
               Your first and last name
             </label>
-            <input id={`${id}-name`} className="input" autoComplete="name" placeholder="Jane Smith" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+            <input id={`${id}-name`} className="input" autoComplete="name" placeholder="Jane Smith" maxLength={80} key="name" {...name.box} />
             <p className="cl-help">Use the name you work under. Other members see it on your seat, and never your email.</p>
             {err}
             <button type="submit" className="btn btn-pine btn-lg cl-wide" disabled={!!busy} aria-busy={busy === "join"}>
@@ -709,7 +718,7 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
                 <label className="cl-label" htmlFor={`${id}-semail`}>
                   Your email
                 </label>
-                <input id={`${id}-semail`} className="input" type="email" inputMode="email" autoComplete="email" placeholder="you@yourfirm.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+                <input id={`${id}-semail`} className="input" type="email" inputMode="email" autoComplete="email" placeholder="you@yourfirm.com" key="email" {...mail.box} />
                 <button type="submit" className="btn btn-pine btn-lg cl-wide" disabled={!!busy} aria-busy={busy === "email"}>
                   {busy === "email" ? "Sending" : "Email me a sign-in link"}
                 </button>
@@ -719,7 +728,7 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
               <label className="cl-label" htmlFor={`${id}-link`}>
                 {info.email ? "Or paste your personal sign-in link" : "Paste your personal sign-in link"}
               </label>
-              <input id={`${id}-link`} className="input raw" inputMode="url" autoComplete="off" autoCapitalize="none" placeholder="The link from your welcome email" value={link} onChange={(e) => setLink(e.target.value)} />
+              <input id={`${id}-link`} className="input raw" inputMode="url" autoComplete="off" autoCapitalize="none" placeholder="The link from your welcome email" key="link" {...link.box} />
               {err}
               <button type="submit" className={`btn btn-lg cl-wide${info.email ? "" : " btn-pine"}`} disabled={!!busy} aria-busy={busy === "link" || busy === "claim"}>
                 {busy === "link" || busy === "claim" ? "Signing in" : holder ? "Sign in" : "Sign in and claim it"}
@@ -763,10 +772,10 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
               </>
             ) : (
               <>
-                <button type="button" className="btn btn-pine btn-lg cl-wide" disabled={!!busy} aria-busy={busy === "signin"} onClick={() => (setMode("join"), setError(null))}>
+                <button type="button" className="btn btn-pine btn-lg cl-wide" disabled={!!busy} aria-busy={busy === "signin"} data-early onClick={() => (setMode("join"), setError(null))}>
                   {busy === "signin" ? "Signing you in" : "Claim it, join free"}
                 </button>
-                <button type="button" className="cl-link" onClick={() => (setMode("signin"), setError(null))}>
+                <button type="button" className="cl-link" data-early onClick={() => (setMode("signin"), setError(null))}>
                   Already on Merlin? Sign in
                 </button>
               </>

@@ -202,6 +202,48 @@ async function main() {
     const cara = await view("mem_cara");
     const lead = cara.inbox.find((l) => l.status === "new");
     check("Cara has it waiting, never named", !!lead && !JSON.stringify(cara.inbox).includes("Cedarline"), cara.inbox);
+    /* What a lead card, its conversation and the connector say: that it opened free only when this lead opened it. */
+    {
+      // The page's stylesheets are the bundler's: nothing here.
+      const { createRequire } = await import("node:module");
+      createRequire(import.meta.url).extensions[".css"] = () => {};
+      const React = (await import("react")).default;
+      (globalThis as { React?: unknown }).React = React;
+      const { renderToStaticMarkup } = await import("react-dom/server");
+      const { LeadCard } = await import("../app/post/Peers");
+      const { UiCtx } = await import("../app/post/ui");
+      const M = await import("../app/post/messages/model");
+      const mcp = await import("../lib/mcp/peers");
+      const says = async (id: string, by: string, leadId: string) => {
+        const l = (await view(id)).inbox.find((y) => y.id === leadId)!;
+        const sent = (await view(by)).sent.find((y) => y.id === leadId)!;
+        const out = (await mcp.leadsPassedToMe({ member: (await t.memberForToken(tok(id)))!, origin: "https://post.example.com" } as never)).passed_to_you as { lead_id: string; opened_free?: boolean }[];
+        const card = renderToStaticMarkup(React.createElement(UiCtx.Provider, { value: { me: {}, busy: new Set() } as never }, React.createElement(LeadCard, { l, openCompany: () => {} })));
+        return { opened: l.opened ?? false, card: /Opened free for you/.test(card), theirs: / is open for you, free/.test(M.contextLine({ with: { first: "Pat" }, about: { companyId: "" } } as never, "lead", l)), mine: /opened free/.test(M.contextLine({ with: { first: "Pat" }, about: { companyId: "" } } as never, "lead", sent)), tool: out.find((y) => y.lead_id === leadId)?.opened_free ?? false };
+      };
+      const shut = await says("mem_cara", "mem_ana", lead!.id);
+      check("still locked for Cara: no card, conversation or tool says it opened", Object.values(shut).every((v) => v === false), shut);
+      const before = await hiddenFor("mem_cara", "c_acme");
+      await act("mem_ana", { type: "peer.pass", companyId: ACME, memberId: pub("mem_cara"), note: "This one is open to me." });
+      const got = (await view("mem_cara")).inbox.find((y) => y.company === ACME)!;
+      const open = await says("mem_cara", "mem_ana", got.id);
+      check("one Ana can see opened for Cara: every one of them says so", before === true && (await hiddenFor("mem_cara", "c_acme")) === false && Object.values(open).every((v) => v === true), { before, open });
+      await t.tableInternals.mutate((st) => void (st.peers!.passes = st.peers!.passes.filter((q) => q.id !== got.id)));
+    }
+    /* Every line in the app that says a referred company opened hangs on that lead; no general line promises it. */
+    {
+      const { globSync } = await import("node:fs");
+      const bad: string[] = [];
+      for (const f of globSync("{app,lib}/**/*.{ts,tsx}", { cwd: process.cwd() })) {
+        const lines = readFileSync(path.join(process.cwd(), f), "utf8").split("\n");
+        lines.forEach((x, i) => {
+          if (/^\s*(\*|\/\/|\/\*)/.test(x)) return;
+          if (/pened free for (you|them)|open for you, free/.test(x) && !/\.opened/.test(x) && !/\.opened/.test(lines[i - 1] ?? "")) bad.push(`${f}:${i + 1}`);
+          if (/refer[^"`]*\bopens free for you|company opens free for (them|the fractional)(?! when)[^"`]*earn|referred to you opens free|"Free for them"/i.test(x)) bad.push(`${f}:${i + 1}`);
+        });
+      }
+      check("no line promises that a referred company opens", !bad.length, bad);
+    }
     const mine = (await view("mem_ana")).referred ?? [];
     check("Leads you referred: described, Sent, never named", mine[0]?.kind === "member" && mine[0]?.status === "sent" && /^A Fintech company/.test(mine[0]?.label ?? "") && !JSON.stringify(mine).includes("Cedarline"), mine);
   }
@@ -297,6 +339,7 @@ async function main() {
   {
     await act("mem_ana", { type: "peer.refer", companyId: ACME, name: "Jo Stone", email: JO, why: "You'd be great as their Finance leader.", way: false });
     const l = (await t.loadState()).peers!.links!.find((y) => y.email === JO)!;
+    check("the link keeps that Ana could see the company when they sent it", l.gift === true, l.gift);
     const to = await peers.acceptLeadLink(l.key);
     const code = new URL(`https://x${to}`).searchParams.get("ref");
     check("Accept: the join with Ana's code, Jo's address filled in", !!to && !!code && to.includes(encodeURIComponent(JO)), to);
@@ -309,10 +352,23 @@ async function main() {
     check("the lead is Jo's, taken, no credit paid", !!pass && pass.to === jo.id && pass.by === "mem_ana" && pass.status === "taken");
     const entry = s.pipeline?.[jo.id]?.entries.find((e) => e.companyId === "c_acme");
     check("waiting at Target in Jo's pipeline, Ana's lead on it", entry?.stage === "reach" && entry.lead?.by === "mem_ana", entry);
+    check("the company is open for Jo, as a lead passed in the app opens it, and for nobody else", (await t.viewPatch(jo.token, [ACME]))?.companies?.find((c) => c.id === ACME)?.hidden === false && pass.opened === true);
     check("connected: Ana and Jo have a thread", !!pass.conversationId && (s.conversations ?? []).some((c) => c.id === pass.conversationId && [c.a, c.b].includes(jo.id) && [c.a, c.b].includes("mem_ana")));
     const ana = (await view("mem_ana")).referred!.find((x) => x.id === l.id)!;
     check("Ana sees Accepted (never Opened)", ana.status === "accepted" && core.REFER_STATUS_WORDS[ana.status] === "Accepted", ana);
     check("  and the page says it is in their pipeline", (await peers.leadLinkPage(l.key))?.state === "joined");
+    // Blocked, by either of them: true while the lead is still in Jo's pipeline, and never "in your pipeline" once it isn't. No word of why.
+    const pageNow = async () => { const p = await peers.leadLinkPage(l.key); return p?.state; };
+    for (const [a, b] of [["mem_ana", jo.id], [jo.id, "mem_ana"]]) {
+      await t.tableInternals.mutate((st) => void (st.blocks = { [a]: [b] }));
+      check(`  ${a === jo.id ? "Jo blocks Ana" : "Ana blocks Jo"}: still in the pipeline, still said`, (await pageNow()) === "joined");
+    }
+    let kept: unknown;
+    await t.tableInternals.mutate((st) => { kept = st.pipeline![jo.id]; delete st.pipeline![jo.id]; });
+    check("  blocked and not in the pipeline: no longer available", (await pageNow()) === "gone");
+    await t.tableInternals.mutate((st) => void (st.blocks = {}));
+    check("  not in the pipeline for any other reason: the same words", (await pageNow()) === "gone");
+    await t.tableInternals.mutate((st) => void (st.pipeline![jo.id] = kept as never));
     check("  and Turn off does nothing now", /accepted it already/.test((await act("mem_ana", { type: "peer.linkOff", id: l.id })).message));
   }
 

@@ -501,7 +501,7 @@ async function main() {
       check("its one toggle is the secondary People you know (N)", /className="m-btn m-btn-secondary nw-fold-t" aria-expanded=\{!folded\}/.test(fold) && /People you know \(\{\(knownCount\(k\.known\) \?\? people\.length\)/.test(fold));
       check("nothing in it is lime", fold.length > 200 && !/m-btn-primary/.test(fold));
     }
-    check("Connected on Merlin: who worked there only for a seat they held, else who can introduce you", C.linkHow(true) === "who worked there" && C.linkHow(false) === "who can introduce you" && /linkHow\(!!co\.seated\?\.includes\(f\.id\)\)/.test(read("app/post/ui3/GrowMap.tsx")) && !/who has worked with them/.test(read("app/post/ui3/GrowMap.tsx")));
+    check("Connected on Merlin: who worked there only for a seat they held, who works there now for one they hold, else who may know someone there", C.linkHow(true) === "who worked there" && C.linkHow(true, true) === "who works there now" && C.linkHow(false) === "who may know someone there" && /linkHow\(!!co\.seated\?\.includes\(f\.id\), now\)/.test(read("app/post/ui3/GrowMap.tsx")) && !/who has worked with them/.test(read("app/post/ui3/GrowMap.tsx")));
     // Owner, 2026-12-11: "It's just a long scroll of companies." The top STRONG_MAX rows, then See all to Warm Paths; no list of every company.
     const gm = read("app/post/ui3/GrowMap.tsx");
     check("Warm Paths: at most 5 rows, then See all N warm paths opens the full list in place", C.STRONG_MAX === 5 && /const paths: Path\[\] = strongest\(m\.cos\)/.test(gm) && /data-see-all>\s*\{all \? `Show your top \$\{paths\.length\}` : seeAllWords\(k\.paths\)\}/.test(gm) && /k\.paths > paths\.length/.test(gm) && !/data-layer-list/.test(gm) && !/byLayer\(/.test(gm));

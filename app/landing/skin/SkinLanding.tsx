@@ -39,6 +39,8 @@ import { keepFounding } from "../founding";
 import { FOUNDING_HOME_LINE, FOUNDING_PRICE, FOUNDING_TAG, FOUNDING_TITLE, FOUNDING_TRIAL_DAYS, FOUNDING_WAS } from "@/lib/billing/founding";
 import JoinForm from "../JoinForm";
 import SignIn from "../SignIn";
+import { useEarlyTap } from "../../ui/earlyTap";
+import { EARLY_TAP } from "../../ui/earlyTapLine";
 import { Questions } from "../Questions";
 import WorksWith from "../WorksWith";
 import { accountNoteOf, contactOf, mailto, signInFailText } from "../contact";
@@ -374,6 +376,8 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
     setTimeout(() => target?.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true }), 350);
   }, []);
   const openSignIn = useCallback((note: string | null = null) => setSignIn({ open: true, note, tone: "info" }), []);
+  // Sign in tapped before this page's code was up: it opens now.
+  useEarlyTap();
   const closeSignIn = useCallback(() => setSignIn({ open: false, note: null, tone: "info" }), []);
   const supportHref = support ? mailto(support, "Merlin question") : null;
 
@@ -387,6 +391,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
 
   return (
     <div className="lp mk" data-skin="merlin">
+      {hydrate ? <script dangerouslySetInnerHTML={{ __html: EARLY_TAP }} /> : null}
       <a className="mk-skip" href="#mk-main">
         Skip to content
       </a>
@@ -400,11 +405,11 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
             <a href="#rates">Rates</a>
             <a href="#plans">Plans</a>
             <a href="#faq">Questions</a>
-            <button type="button" className="mk-nav-signin" onClick={() => openSignIn()}>
+            <button type="button" className="mk-nav-signin" data-early onClick={() => openSignIn()}>
               Sign in
             </button>
           </nav>
-          <button type="button" className={`mk-btn mk-btn-sm mk-btn-primary${invite ? " mk-from-top" : ""}`} onClick={toJoin}>
+          <button type="button" className={`mk-btn mk-btn-sm mk-btn-primary${invite ? " mk-from-top" : ""}`} data-early onClick={toJoin}>
             {cta}
           </button>
         </div>
@@ -555,7 +560,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                   <p className="mk-sum num">{p.key === "free" ? `${starter} credits to start, and 1 for each fact you add.` : p.line}</p>
                   <PlanItems step={ladder[i]} />
                   {/* Dark text on the light cards, light text only on the dark (best) card. Every account starts on the same trial, so the paid cards say only that. */}
-                  <button type="button" className={`mk-btn ${best ? "mk-btn-primary" : "mk-btn-quiet"}`} onClick={toJoin} data-plan-cta={p.key}>
+                  <button type="button" className={`mk-btn ${best ? "mk-btn-primary" : "mk-btn-quiet"}`} data-early onClick={toJoin} data-plan-cta={p.key}>
                     {cta}
                   </button>
                 </article>
@@ -614,7 +619,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                 <a href="/data">Where your data goes</a>
                 <a href="/privacy">Privacy</a>
                 <a href="/terms">Terms</a>
-                <button type="button" className="mk-linkbtn" onClick={() => openSignIn()}>
+                <button type="button" className="mk-linkbtn" data-early onClick={() => openSignIn()}>
                   Sign in
                 </button>
               </nav>

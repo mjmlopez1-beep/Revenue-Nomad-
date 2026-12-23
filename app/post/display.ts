@@ -123,9 +123,11 @@ export const unlockFreeWords = (me: Partial<Pick<Me, "proOpens">>) => (me.proOpe
 
 /**
  * The trial's open button on a company it already names (stress test, Dec 21, 2026: "Unlock" read as if it showed who the
- * company is): it says what opening adds, the posting or the seats, with the people, and what is left of today's opens.
+ * company is): it says what opening adds, in the page's own words. What is left of today's opens is the quiet line under it
+ * (Dec 22, 2026: in the button it ran to the edges on a phone).
  */
-export const trialOpenWords = (left: number, hasRole: boolean) => `${hasRole ? "See posting and people" : "See seats and people"} · ${left} left today`;
+export const TRIAL_OPEN = "See who decides";
+export const trialLeftWords = (left: number) => `${left} left today`;
 
 /** A short open button where space is tight (Every way in's side panel): "Open free" in the trial, its allowance said apart (planStateWords). */
 export const OPEN_FREE_SHORT = "Open free";

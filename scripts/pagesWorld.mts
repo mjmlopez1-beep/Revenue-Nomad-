@@ -81,6 +81,8 @@ export function writeWorld(dir: string, t0 = Date.now()): void {
       seen: Object.fromEntries(WHO.map((k) => [ID[k], iso(t0 - DAY)])),
       profiles: { ...Object.fromEntries(WHO.map((k) => [ID[k], profile])), mem_pages_eli: { function: "Finance", onboarded: true, fractionals: true } },
       pipeline: Object.fromEntries((Object.entries(STAGED) as [Who, string][]).map(([k, s]) => [ID[k], { entries: [deal(k, s, t0)], intros: k === "ASKED" ? [{ id: "pgi1", companyId: CO.north, introducer: { name: "Priya Ramanmade", role: "Account Manager" }, status: "asked", askedAt: iso(t0 - 6 * DAY), entryId: "pgasked1" }] : [] }])),
+      // Muted before the feature was removed (Dec 22, 2026): MEETING alone has one.
+      peers: { passes: [], teams: [], invites: [], circles: [], mutes: { [ID.MEETING]: ["mem_pages_eli"] }, seen: {} },
       paths: Object.fromEntries(WHO.map((k) => [ID[k], { linkedin }])),
       billing: {
         members: {

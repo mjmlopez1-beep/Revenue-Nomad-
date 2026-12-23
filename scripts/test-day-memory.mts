@@ -107,6 +107,23 @@ for (const [name, read] of [
   console.log(`  Home, one state: 100 members ${at.toFixed(0)} MB, 200 members ${end.toFixed(0)} MB`);
   check("Home on one state: 100 more members, no more than 25 MB more held", end - at < 25, { at, end });
 }
+// 4b. A member's last Crystal Ball is measured once for the days it is from: read again and again, its room says what it holds.
+{
+  const R = await import("../lib/radar/index");
+  const s = await T.loadState();
+  const seed = await T.loadSeed();
+  const now = Date.now();
+  R.forgetLastBalls();
+  let said = 0;
+  for (const m of members.slice(0, 10)) {
+    const who = T.memberByToken(seed, m.token, s)!;
+    await R.warmCrystal(seed, s, who, now);
+    for (let k = 0; k < 3; k++) said = k ? said : said + roughBytes({ ids: R.crystalCompanyIds(seed, s, who, now), rows: R.crystalRowsOf(seed, s, who, now) });
+    R.crystalRowsOf(seed, s, who, now);
+  }
+  const room = rooms().find((x) => x.name === "a member's last Crystal Ball")!;
+  check("a member's last Crystal Ball counts for its size, read once or many times", room.n === 10 && said > 100_000 && Math.abs(room.mb - said / 1_048_576) <= 0.1, { room, said: said / 1_048_576 });
+}
 // 5. The rooms.
 {
   const all = rooms();

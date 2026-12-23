@@ -56,6 +56,34 @@ const R = await import("../lib/radar/index");
 const Sg = await import("../lib/radar/signals");
 const seed = await T.loadSeed();
 const s = await T.loadState();
+// 0. A state nobody has read yet: the pass builds its graph in steps (2026-12-23: in one piece it held the thread for over
+// a second at 24,000 companies), and the graph is the one built whole.
+{
+  const I = T.tableInternals as { graph: typeof T.tableInternals.graph; graphSteps: typeof T.tableInternals.graphSteps };
+  const { graph, graphSteps } = I;
+  let steps = 0;
+  let done = false;
+  let whole = 0;
+  I.graphSteps = function* (a, b) {
+    const g = graphSteps(a, b);
+    for (;;) {
+      const r = g.next();
+      if (r.done) return (done = true), r.value;
+      steps++;
+      yield;
+    }
+  };
+  I.graph = (a, b) => (!done && whole++, graph(a, b));
+  const now = Date.now();
+  await Sg.detectSignalsSliced(seed, s, now - 86_400_000, now, [], { own: true });
+  I.graph = graph;
+  I.graphSteps = graphSteps;
+  check("a pass on a state nobody has read builds its graph in steps, never in one piece", done && steps > 5 && !whole, { steps, done, whole });
+  const stepped = graph(seed, s);
+  const plain = graph(seed, { ...s });
+  const flat = (g: typeof plain) => JSON.stringify([[...g.companies], [...g.engagements], [...g.contacts]]);
+  check("the graph in steps is the graph built whole", stepped !== plain && plain.companies.size > 2000 && flat(stepped) === flat(plain), { companies: plain.companies.size });
+}
 const m = T.memberByToken(seed, W.ACTIVE[0].token, s)!;
 const cold = () => Sg.passStats().cold;
 const tryRead = async (name: string, f: () => unknown | Promise<unknown>) => {

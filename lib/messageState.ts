@@ -46,6 +46,8 @@ export interface StoredConversation {
   blockedBy?: string;
   /** It was blocked at some point (pilot metrics count these, unblocked or not). */
   everBlocked?: boolean;
+  /** A block closed it, not a "Not now": it opens again when the block is lifted. */
+  shutByBlock?: true;
   createdAt: string;
   /** The last time each side got an email about it (at most one an hour). */
   notifiedAt?: { a?: string; b?: string };

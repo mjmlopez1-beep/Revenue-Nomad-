@@ -476,7 +476,7 @@ check("RN_STARTER off: a run can't start, and says so", !offStart.ok && /RN_STAR
 const noKey = await run.startStarter({ mode: "pilot", maxCredits: 3000, companies: 100, fractionals: 100 }, { ...opts, env: { RN_STARTER: "1" } });
 check("no provider key: a run can't start, and says which variable to set", !noKey.ok && /FIRECRAWL_API_KEY/.test((noKey as { error: string }).error), noKey);
 check("  nothing was sent, nothing is in the state", sent.length === 0 && !stateOnDisk().starterJob);
-check("the scheduler only checks with RN_STARTER=1", /process\.env\.RN_STARTER === "1"\) await import\("\.\/starter\/run"\)/.test(readFileSync(path.join(ROOT, "lib/jobs.ts"), "utf8")));
+check("the scheduler only checks with RN_STARTER=1", /process\.env\.RN_STARTER === "1"\) await part\("starter emails", async \(\) => \(await import\("\.\/starter\/run"\)\)\.maybeStarter\(\)\)/.test(readFileSync(path.join(ROOT, "lib/jobs.ts"), "utf8")));
 eq("the pilot's sizes: 100 companies, 125 fractionals (75 by firm site, 25 by profile link, 25 by search), 3,000 credits", store.parseStart({ mode: "pilot" }), { mode: "pilot", maxCredits: 3000, companies: 100, fractionals: 75, profiles: 25, searches: 25 });
 eq("fractionals only: no decision makers, every fractional path, until 1,000 found by default", store.parseStart({ mode: "fractionals", maxCredits: 5000 }), { mode: "fractionals", maxCredits: 5000, companies: 0, fractionals: 20000, profiles: 20000, searches: 20000, target: 1000 });
 eq("  a full run takes a number by search too", (store.parseStart({ mode: "full", maxCredits: 500, searches: 9 }) as { searches: number }).searches, 9);

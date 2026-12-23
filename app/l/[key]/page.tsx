@@ -27,10 +27,10 @@ export default async function Page({ params }: { params: Promise<{ key: string }
   if (p.state !== "open")
     return (
       <RatesShell>
-        <h1 className="cl-h">{p.state === "joined" ? "This lead is in your pipeline" : "This link has ended"}</h1>
-        <p className="cl-p">{p.state === "joined" ? "Sign in to see it." : `Ask ${p.from} for a new one.`}</p>
+        <h1 className="cl-h">{p.state === "joined" ? "This lead is in your pipeline" : p.state === "gone" ? "This lead is no longer available" : "This link has ended"}</h1>
+        {p.state !== "gone" && <p className="cl-p">{p.state === "joined" ? "Sign in to see it." : `Ask ${p.from} for a new one.`}</p>}
         <a className="btn btn-pine btn-lg cl-wide" href="/">
-          {p.state === "joined" ? "Open Merlin" : "Find your way in"}
+          {p.state === "joined" || p.state === "gone" ? "Open Merlin" : "Find your way in"}
         </a>
       </RatesShell>
     );

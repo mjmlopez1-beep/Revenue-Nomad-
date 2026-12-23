@@ -13,6 +13,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { GetInView, PlanLine, WayInView } from "@/lib/paths/types";
 import type { StepOp } from "@/lib/paths/plan";
 import { errorText } from "../../ui/shared";
+import { onPathsChanged } from "./usePaths";
 
 export const WAY_EVENT = "rn-way";
 /** Open Your way into a company (its public id), from anywhere in the app. */
@@ -88,6 +89,8 @@ export function useWayIn(company: string | null): Got<WayInView> & { reload: () 
   useEffect(() => {
     setS({ data: null, off: false, failed: false });
     void reload();
+    // Who they know changed (a file, or "Yes, that's them"): the ways in follow it, in place.
+    return onPathsChanged(() => void reload());
   }, [reload]);
   return { ...s, reload, set: (v) => setS({ data: v, off: false, failed: false }) };
 }

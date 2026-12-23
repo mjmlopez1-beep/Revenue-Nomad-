@@ -11,7 +11,7 @@
  * None has a lime button: the top card's is the page's only one.
  */
 import { useMemo, useRef, useState } from "react";
-import type { CompanyRecord } from "@/lib/company/record";
+import { withName, type CompanyRecord } from "@/lib/company/record";
 import { closestCase, resultWords } from "@/lib/evidence/closest";
 import type { PipelineRec } from "@/lib/pipeline";
 import { checkedWords } from "@/lib/provenance";
@@ -76,9 +76,11 @@ export function WhyNow({ i, record, radar: seen, roles: open, fn, onLocked }: { 
     });
   }, [radar, fn, lead]);
   if (!reason && !roles.length) return null;
-  const name = i.c.hidden ? "This company" : i.c.name;
+  // Named wherever the page's own heading names it; a company the member can't name stays "This company".
+  const named = i.c.hidden ? i.c.shownName ?? null : i.c.name;
+  const name = named ?? "This company";
   const list = all ? roles : firstOf(roles, ROLES_SHOWN);
-  const head = won ? `${name} posted a new role: ${roles[0].title}.` : reason?.line ?? `${name} is hiring ${/^[aeiou]/i.test(roles[0].title) ? "an" : "a"} ${roles[0].title}.`;
+  const head = won ? `${name} posted a new role: ${roles[0].title}.` : reason ? withName(reason.line, named) : `${name} is hiring ${/^[aeiou]/i.test(roles[0].title) ? "an" : "a"} ${roles[0].title}.`;
   // One role the headline already names: its day and its link, never its title again.
   const single = roles.length === 1 && head.toLowerCase().includes(roles[0].title.toLowerCase());
   const see = (r: RoleLine) =>

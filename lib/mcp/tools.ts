@@ -38,7 +38,7 @@ import { clientAt, fitCount, fitFor } from "@/app/post/ui3/model";
 const IDEAL_OUT: Record<IcpKey, string> = { industries: "industries", sellsTo: "sells_to", customerSize: "customer_size", businessModel: "business_model", motion: "sales_motion", revenue: "revenue", employees: "employees", dealSize: "deal_size", salesCycle: "sales_cycle", countries: "countries" };
 import { CUSTOMER_SIZES, SELLS_TO_MAX, picksOf, PERSON_BUNDLE, FUNCTIONS, PRICING_MODELS, RN_DEAL_SIZES, RN_EMPLOYEES, RN_INDUSTRIES, RN_MOTIONS, RN_REVENUE, RN_SALES_CYCLES, BUSINESS_MODELS, OWNERSHIP_TYPES, WHY_NOW, END_REASONS, ENGAGEMENT_TYPES, HIRE_REASONS, SOURCED_VIA, STATUSES, RELATIONSHIPS, type Entity } from "../tableFields";
 import {
-  EMPTY_FILTERS, activeCount, applyFilters, countryOf, deriveAll, fitReason, fitTier, friendlyCo, hireOfRow, hiredOn, icpEmpty, icpLabel, isOpenRole, repeatHirer, lastClosedPosting, lockedInEngagement, lockedOf, mySeats, possibleWhy, revenueFirst, revenueFitOf, revenueLine, revenueRangeOf, rowsFor, shown, sortRows,
+  EMPTY_FILTERS, activeCount, applyFilters, countryOf, deriveAll, fitReason, fitTier, friendlyCo, hireOfRow, hiredOn, icpEmpty, icpLabel, isOpenRole, repeatHirer, lastClosedPosting, seatHeldNow, lockedInEngagement, lockedOf, mySeats, possibleWhy, revenueFirst, revenueFitOf, revenueLine, revenueRangeOf, rowsFor, shown, sortRows,
   fractionalLeadFns, fullTimeLead,
   type CoInfo, type FactRef, type Filters, type SortKey,
 } from "@/app/post/model";
@@ -74,6 +74,7 @@ import { closestCase, resultWords } from "../evidence/closest";
 import type { RadarRow } from "../radar/types";
 import { isFullTimeRole, roleKey } from "../matchRules";
 import { countsAsDemand, groupOf, kindLabel, networkGroupTitle } from "../oppKind";
+import { seatGoing } from "../seatNow";
 import { MORE_MOVES_LINE, buyerWhat, findBuyer, hiredWords, isBuyer, knowLine, moveWithoutPerson, type FindBuyer } from "../moves";
 import { draftNote, noteFacts } from "../moveNote";
 import { VOICE_FIELDS, VoiceProblem, cleanVoice, styleOf, voiceRows } from "../voice";
@@ -180,7 +181,7 @@ const missingOf = (cells: Record<string, Cell>, keys: Record<string, string>, sk
 
 /* ---------- records ---------- */
 
-const fitOf = (i: CoInfo) => fitTier(i.c.friendly, i.engs.length, !!lastClosedPosting(i)).label;
+const fitOf = (i: CoInfo) => fitTier(i.c.friendly, i.engs.length, !!lastClosedPosting(i), seatHeldNow(i)).label;
 
 /** One line on why a company sits in its tier (the app's fitTier labels), so a model can say it plainly. */
 export function fitWhy(i: CoInfo): string {
@@ -195,6 +196,8 @@ export function fitWhy(i: CoInfo): string {
       return `Repeat hirer: ${f.fractional} fractional hire${f.fractional === 1 ? "" : "s"} on file${fns > 1 ? ` across ${fns} functions` : ""}.`;
     case "Recent seat":
       return "A fractional seat here started in the last two years.";
+    case "Current seat":
+      return "A fractional holds a seat here now.";
     case "Past seat":
       return f.fractional || !f.services ? "A past fractional seat is on file, none in the last two years." : "A fractional firm named it as a client for a fractional service (not a leadership seat), so it has worked with fractionals before.";
     case "Posting closed":
@@ -417,7 +420,9 @@ export function warmPaths(i: CoInfo, mv?: MemberView, base = publicBase() ?? "")
     const when = [shown(e.cells.start), shown(e.cells.end)].filter(Boolean).join(" to ");
     const withRole = seatBundled(e) && e.cells.role?.s === "locked";
     out.push({
-      who: `Fractional who held the ${shown(e.cells.function) ?? ""} seat${when ? ` (${when})` : ""}`.replace("the  seat", "a seat"),
+      who: `Fractional who ${seatGoing(e) ? "holds" : "held"} the ${shown(e.cells.function) ?? ""} seat${seatGoing(e) ? " now" : ""}${when ? ` (${when})` : ""}`.replace("the  seat", "a seat"),
+      // The one rule every page reads (lib/seatNow.ts): a fellow fractional at work there now, or one who left.
+      there_now: seatGoing(e),
       name: read(h, seatLocked(e, hidden, "operator")),
       ...(h.s === "value" && h.unverified ? { holder_verified: false } : {}),
       seat_id: e.id,
@@ -1844,7 +1849,7 @@ export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
               }
             : way.kind === "holder"
             ? {
-                kind: "the fractional who held a seat",
+                kind: way.now ? "the fractional who holds the seat now: a peer to say hello to, never asked for an introduction" : "the fractional who held a seat",
                 seat: [way.role ? seatTitle(way.role, way.fn) : null, way.fn].filter(Boolean).join(", ") || "A fractional seat",
                 name: way.name ?? (m.hidden ? "on file, opens after the company" : LOCKED),
                 ...(way.name ? { on_merlin: way.member } : {}),
@@ -1871,7 +1876,9 @@ export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
                 facts.kind === "know"
                   ? "A note to someone the member knows there"
                   : facts.kind === "knowHolder"
-                    ? "A note to someone the member knows who holds a seat there, asking who decides"
+                    ? (way.kind === "know" && way.person.seat?.now)
+                      ? "A friendly note to someone the member knows who holds a seat there now: how it is going and an offer of help, never a request for an introduction"
+                      : "A note to someone the member knows who held a seat there, asking what it was like and for an introduction"
                   : facts.kind === "buyer"
                     ? "A first note to the decision maker on file, from the pattern the company fits"
                   : facts.kind === "roleCold" && facts.to
@@ -1879,7 +1886,9 @@ export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
                   : facts.kind === "intro"
                     ? "Asking someone the member knows for an introduction"
                     : facts.kind === "holderMessage"
-                      ? "A first message to the fractional who held the seat (sent on Merlin, or by email)"
+                      ? way.kind === "holder" && way.now
+                        ? "A hello to the fractional who holds the seat now (sent on Merlin, or by email): never a request for an introduction"
+                        : "A first message to the fractional who held the seat (sent on Merlin, or by email)"
                       : facts.kind === "holderInvite"
                         ? "An invite to connect, with the seat's claim link"
                         : "A reply to the open role",

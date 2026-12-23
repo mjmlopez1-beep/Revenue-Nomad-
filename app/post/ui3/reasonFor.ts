@@ -9,7 +9,7 @@ import type { RadarRow } from "@/lib/radar/types";
 import type { Me } from "@/lib/tableTypes";
 import type { CoInfo } from "../model";
 
-export function reasonFor(i: CoInfo, row: RadarRow | null, me: Me, today: string, name: string | null = i.c.hidden ? row?.name ?? null : i.c.name): CompanyRecord["reason"] {
+export function reasonFor(i: CoInfo, row: RadarRow | null, me: Me, today: string, name: string | null = i.c.hidden ? row?.name ?? i.c.shownName ?? null : i.c.name): CompanyRecord["reason"] {
   const move = buildMove(i.c, row ?? { id: i.c.id, kinds: [], lines: [] }, undefined, me, true);
   return reasonOf({ name, rec: i.c, row, me, today }, move.open ?? null);
 }

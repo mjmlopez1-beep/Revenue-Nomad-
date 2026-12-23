@@ -813,6 +813,41 @@ async function main() {
     const mixed = await Promise.all([server.billingAction(DI, "tier", { tier: "pro" }), server.billingAction(DI, "tier", { tier: "close" })].map((p) => p.then((r) => r.message ?? "", (e: Error) => `ERR ${e.message}`)));
     check("[fix4]   a move the other way while one is on its way waits its turn, in plain words", /^You're on Pro now/.test(mixed[0]) && /^ERR (Merlin is still changing your plan|You're on Ultra already)/.test(mixed[1]) && calls.filter((c) => c.method === "POST").length === 1, mixed);
     check("[fix4]   plain Pro again after it", (await meOf(DI)).plan!.tier === "pro");
+    // Stripe never answers: Merlin gives up, says so, and asking again never charges twice.
+    {
+      const net = globalThis.fetch;
+      process.env.STRIPE_TIMEOUT_MS = "80";
+      // The give-up timer alone doesn't keep this process running (a server's own port does).
+      const awake = setInterval(() => {}, 1000);
+      let landed = false;
+      const slow = (lands: boolean) =>
+        (async (input: string | URL | Request, init?: RequestInit) => {
+          const url = String(input);
+          if (!url.includes("/v1/subscriptions/sub_")) return net(input as never, init);
+          calls.push({ url, method: init?.method ?? "GET", body: String(init?.body ?? ""), auth: null, idem: new Headers(init?.headers).get("idempotency-key") });
+          if ((init?.method ?? "GET") === "GET") return Response.json({ id: "sub_w2", metadata: { tier: landed ? "close" : "pro" }, latest_invoice: landed ? "in_2" : "in_1", items: { data: [{ id: "si_test_1", price: { id: landed ? "price_close_year_test" : "price_year_test" } }] } });
+          if (lands) landed = true;
+          return new Promise<Response>((_ok, no) => init!.signal!.addEventListener("abort", () => no(init!.signal!.reason)));
+        }) as typeof fetch;
+      const move = () => server.billingAction(DI, "tier", { tier: "close" }).then((r) => r.message ?? "", (e: Error) => `ERR ${e.message}`);
+      const posts = () => calls.filter((c) => c.method === "POST");
+      calls.length = 0;
+      globalThis.fetch = slow(false);
+      const said = [await move(), await move()];
+      check("Stripe never answers a move: given up on, in plain words, and still on Pro", said.every((m) => /^ERR Merlin couldn't reach the payment service/.test(m)) && (await meOf(DI)).plan!.tier === "pro", said);
+      check("  asked again, the update has the same idempotency key", posts().length === 2 && !!posts()[0].idem && posts()[0].idem === posts()[1].idem, posts().map((c) => c.idem));
+      globalThis.fetch = slow(true);
+      calls.length = 0;
+      const lost = await move();
+      const after = await move();
+      check("the move went through but its answer was lost: asked again, no second update, and they're on Ultra", /^ERR/.test(lost) && /^You're on Ultra now/.test(after) && posts().length === 1 && (await meOf(DI)).plan!.tier === "close", { lost, after, posts: posts().length });
+      globalThis.fetch = (async () => new Response(new ReadableStream({ start: (c) => c.error(new Error("cut off")) }), { status: 200 })) as typeof fetch;
+      check("an answer cut off half way is no answer, never 'no subscription'", (await S.liveSubscriptions("cus_live")) === null);
+      globalThis.fetch = net;
+      delete process.env.STRIPE_TIMEOUT_MS;
+      clearInterval(awake);
+      await server.billingAction(DI, "tier", { tier: "pro" });
+    }
     const noSub = await server.billingAction(CY, "tier", { tier: "close" }).then(() => null, (e: Error) => e.message);
     check("no subscription to move: refused", /no paid plan/.test(noSub ?? ""), noSub);
 

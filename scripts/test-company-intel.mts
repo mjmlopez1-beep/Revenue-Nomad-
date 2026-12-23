@@ -218,7 +218,7 @@ async function main() {
   const fWays = CI.seatWays(fSeats);
   const M = await import("../app/post/ui3/model.ts");
   check("Free: the company is locked and described by its facts, never named", !!ftx.c.hidden && !M.coTitle(ftx).includes("Lattice") && /company/i.test(M.coTitle(ftx)), M.coTitle(ftx));
-  check("Free: a past fractional there is a way in, described, never named, and opens with the company", fWays.length > 0 && fWays.every((x) => !x.s.name && x.act === "company") && fWays.some((x) => /^Their former Fractional (CTO|Technology lead)( \(until 2026\))? could open the door\.$/.test(x.line)), fWays.map((x) => [x.line, x.act]));
+  check("Free: a past fractional there is a way in, described, never named, and opens with the company", fWays.length > 0 && fWays.every((x) => !x.s.name && x.act === "company") && fWays.some((x) => /^Their former Fractional (CTO|Technology lead)( \(until 2026\))? may know who decides\.$/.test(x.line)), fWays.map((x) => [x.line, x.act]));
   check("Free: no holder's name anywhere in what the page reads", !JSON.stringify(fSeats.map((x) => ({ ...x, e: null }))).match(/Oldseatqa|Ledgerqa|Lattice/) && !JSON.stringify(ftx.engs).match(/Oldseatqa|Ledgerqa/));
   check("the people list shows them, current first, one row a person", /const rank = \(s: SeatLine\) => \(s\.active \? 0 : 2\)/.test(rules) && /<HolderAct i=\{i\} w=\{way\}/.test(list));
 

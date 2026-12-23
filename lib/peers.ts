@@ -321,6 +321,7 @@ function leadRec(x: Ctx, q: LeadPass): LeadRec {
     ...(q.conversationId ? { conversationId: q.conversationId } : {}),
     ...(!toMe && q.paid ? { credited: PASS_CREDIT } : {}),
     ...((toMe ? q.status === "new" : q.status === "taken") && (q.answeredAt ?? q.at) > seen ? { fresh: true } : {}),
+    ...(q.opened ? { opened: true as const } : {}),
   };
 }
 
@@ -514,7 +515,7 @@ function viewOf(seed: Seed, s: State, me: Member, nowMs: number): PeersView {
   const inbox = x.p.passes.filter((q) => q.to === me.id && !x.blocked(me.id, q.by)).map((q) => leadRec(x, q)).sort((a, b) => b.at.localeCompare(a.at));
   const sent = x.p.passes.filter((q) => q.by === me.id).map((q) => leadRec(x, q)).sort((a, b) => b.at.localeCompare(a.at));
   const teams = x.p.teams
-    .filter((t) => (t.by === me.id || t.with === me.id) && t.status !== "declined" && !(t.status === "ended" && nowMs - Date.parse(t.left?.at ?? t.at) > 30 * DAY))
+    .filter((t) => (t.by === me.id || t.with === me.id) && t.status !== "declined" && !(t.status === "invited" && t.with === me.id && x.blocked(me.id, t.by)) && !(t.status === "ended" && nowMs - Date.parse(t.left?.at ?? t.at) > 30 * DAY))
     .map((t) => teamRec(x, t))
     .sort((a, b) => (a.status === "active" ? 0 : 1) - (b.status === "active" ? 0 : 1) || b.at.localeCompare(a.at));
   const circle = circleOfMember(x.p, me.id);
@@ -566,14 +567,14 @@ function homeOf(seed: Seed, s: State, me: Member, nowMs: number): PeersHome {
     .map((q) => leadRec(x, q))
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, 5);
-  const teams = x.p.teams.filter((t) => t.with === me.id && t.status === "invited").map((t) => teamRec(x, t)).slice(0, 3);
+  const teams = x.p.teams.filter((t) => t.with === me.id && t.status === "invited" && !x.blocked(me.id, t.by)).map((t) => teamRec(x, t)).slice(0, 3);
   const joins = joinsOf(x);
   const c = circleOfMember(x.p, me.id);
   let circle: PeersHome["circle"] = null;
   if (c) {
     const muted = new Set(x.p.mutes[me.id] ?? []);
     const read = c.readAt[me.id] ?? "";
-    const fresh = c.posts.filter((p) => p.by !== me.id && p.at > read && !p.removed && !muted.has(p.by));
+    const fresh = c.posts.filter((p) => p.by !== me.id && p.at > read && !p.removed && !muted.has(p.by) && !x.blocked(me.id, p.by) && !x.blocked(p.by, me.id));
     const last = fresh[fresh.length - 1];
     if (fresh.length) circle = { id: c.id, name: c.name, unread: fresh.length, latest: last ? { first: firstOf(x.idx.byId.get(last.by)?.name ?? ""), text: oneLine(last.text).slice(0, 160) } : null, prompt: promptFor(monthOf(nowMs)) };
   }
@@ -1349,7 +1350,8 @@ export function referEmail(o: { from: string; head: string; facts: string; line?
 
 /** The open link page (/l/<key>), as a person not on Merlin sees it. Only what the sender could see; never contact details, rates or other members. */
 export interface LeadPage {
-  state: "open" | "expired" | "off" | "joined";
+  /** `joined`: taken, and in their pipeline. `gone`: taken, and not there (never says why). */
+  state: "open" | "expired" | "off" | "joined" | "gone";
   from: string;
   head: string;
   facts: string[];
@@ -1374,8 +1376,9 @@ export async function leadLinkPage(key: string, nowMs = Date.now()): Promise<Lea
   const label = x.companyName(l.companyId) ?? describedOf(x, l.companyId).replace(/^A /, "a ");
   const st = linkStatus(l, nowMs);
   const f = leadFactsOf(x, l.companyId, l.roleId);
+  const inPipe = !!l.joined && (s.pipeline?.[l.joined]?.entries ?? []).some((e) => e.companyId === l.companyId);
   return {
-    state: st === "accepted" ? "joined" : st === "off" ? "off" : st === "expired" ? "expired" : "open",
+    state: st === "accepted" ? (inPipe ? "joined" : "gone") : st === "off" ? "off" : st === "expired" ? "expired" : "open",
     from: first,
     head: `${first} thinks ${label} fits you.`,
     facts: f.facts,
@@ -1414,6 +1417,24 @@ export async function acceptLeadLink(key: string, nowMs = Date.now()): Promise<s
   });
 }
 
+/**
+ * Accept by someone signed in, on a lead sent to their own address: in their pipeline at once, by the same step as at
+ * sign-in (settleLeadLinks: once, whoever taps twice), and where to see it. Null when it isn't theirs, or it ended: the
+ * page's ordinary answer (acceptLeadLink).
+ */
+export async function acceptOwnLead(key: string, memberId: string, nowMs = Date.now()): Promise<string | null> {
+  const k = String(key ?? "").slice(0, 64);
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const l = (s.peers?.links ?? []).find((y) => y.key === k);
+  const mail = (T.memberIndex(seed, s).byId.get(memberId)?.email ?? "").toLowerCase();
+  if (!l || !mail || l.email !== mail) return null;
+  if (!l.joined && linkStatus(l, nowMs) === "sent") await settleLeadLinks(memberId, l.id);
+  const now = ((await loadState()).peers?.links ?? []).find((y) => y.id === l.id);
+  if (now?.joined !== memberId) return null;
+  // Settled with nothing to add (one of them blocked the other): Home.
+  return now.passId ? `/?c=${T.pubId(now.companyId)}` : "/";
+}
+
 /** The links a member's join settles: their address, else Accept tapped and a join through that sender's code after it. */
 function linkMatches(seed: Seed, s: State, memberId: string): LeadLink[] {
   const idx = T.memberIndex(seed, s);
@@ -1432,18 +1453,19 @@ function linkMatches(seed: Seed, s: State, memberId: string): LeadLink[] {
 
 /**
  * A person a member referred joined (PMF F4): connected with the sender (their pair thread, the reason its first
- * message) and the lead waiting at Target in their pipeline. Run at sign-in. True when something changed.
+ * message) and the lead waiting at Target in their pipeline. Run at sign-in, and at Accept by a member (`only`: that link's id). True when something changed.
  */
-export async function settleLeadLinks(memberId: string): Promise<boolean> {
+export async function settleLeadLinks(memberId: string, only?: string): Promise<boolean> {
   const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
-  if (!linkMatches(seed0, s0, memberId).length) return false;
+  const due = (seed: Seed, s: State) => linkMatches(seed, s, memberId).filter((l) => !only || l.id === only);
+  if (!due(seed0, s0).length) return false;
   await T.mutate((s, seed) => {
     const nowMs = Date.now();
     const now = new Date(nowMs).toISOString();
     const idx = T.memberIndex(seed, s);
     const them = idx.byId.get(memberId);
     if (!them) return;
-    for (const l of linkMatches(seed, s, memberId)) {
+    for (const l of due(seed, s)) {
       l.joined = memberId;
       l.joinedAt = now;
       const sender = idx.byId.get(l.by);
@@ -1452,7 +1474,8 @@ export async function settleLeadLinks(memberId: string): Promise<boolean> {
       if (!x.g.companies.has(l.companyId) || x.blocked(memberId, sender.id) || x.blocked(sender.id, memberId)) continue;
       const roleOk = l.roleId && openRolesAt(x, l.companyId).some((e) => e.id === l.roleId) ? l.roleId : undefined;
       const note = [l.why, l.way ? wayTheirs(l.way, firstOf(sender.name)) : ""].filter(Boolean).join(" ");
-      const { q } = startPass(x, them, l.companyId, roleOk, roleOk ? "role" : "record", note, now, !x.hiddenCo(l.companyId));
+      // Opens for them alone, free, exactly as a lead passed in the app: when the sender could see it as they sent it, or can now.
+      const { q } = startPass(x, them, l.companyId, roleOk, roleOk ? "role" : "record", note, now, !!l.gift || !x.hiddenCo(l.companyId));
       l.passId = q.id;
       // Waiting in their pipeline when they finish (spec): taken at once, at Target. No credits change hands here.
       q.status = "taken";
@@ -1637,7 +1660,7 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         const way = a.way ? wayOf(x, coId) : null;
         const at = takeAddress(s, email, nowMs);
         if (!at) throw new ActionError("Merlin has emailed them enough this week.");
-        const l: LeadLink = { id: newId("ll"), key: randomBytes(18).toString("base64url"), by: me.id, companyId: coId, ...(roleId ? { roleId } : {}), name, email, why, ...(way ? { way } : {}), at: now, exp: new Date(nowMs + LINK_DAYS * DAY).toISOString(), sent: at };
+        const l: LeadLink = { id: newId("ll"), key: randomBytes(18).toString("base64url"), by: me.id, companyId: coId, ...(roleId ? { roleId } : {}), name, email, why, ...(way ? { way } : {}), gift: !x.hiddenCo(coId), at: now, exp: new Date(nowMs + LINK_DAYS * DAY).toISOString(), sent: at };
         list.push(l);
         return { message: `Sent. Merlin emailed ${firstOf(name)} the lead.`, me: me.id, out: linkOut(x, l, base) };
       }
@@ -1659,7 +1682,7 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         if (!emailEnabled()) throw new ActionError("Merlin can't send email right now. Try again later.");
         const at = takeAddress(s, l.email, nowMs);
         if (!at) throw new ActionError("Merlin has emailed them enough this week.");
-        const fresh: LeadLink = { ...l, id: newId("ll"), key: randomBytes(18).toString("base64url"), at: now, exp: new Date(nowMs + LINK_DAYS * DAY).toISOString(), sent: at };
+        const fresh: LeadLink = { ...l, gift: !x.hiddenCo(l.companyId), id: newId("ll"), key: randomBytes(18).toString("base64url"), at: now, exp: new Date(nowMs + LINK_DAYS * DAY).toISOString(), sent: at };
         delete fresh.off;
         delete fresh.tapped;
         (p.links ??= []).push(fresh);
@@ -1717,12 +1740,11 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         return { message: `In your pipeline.${credited ? ` ${first} earns ${PASS_CREDIT} credits for thinking of you.` : ""}`, me: me.id };
       }
       case "peer.mute": {
+        // Mute was removed (owner, Dec 22, 2026). The ones made before keep working until the member lifts them.
+        if (a.on !== false) throw new ActionError("Mute isn't on Merlin anymore. Block them in Messages to stop hearing from them.");
         const them = peer(a.memberId);
-        const list = new Set(p.mutes[me.id] ?? []);
-        if (a.on === false) list.delete(them.id);
-        else list.add(them.id);
-        p.mutes[me.id] = [...list];
-        return { message: a.on === false ? `Unmuted ${firstOf(them.name)}.` : `Muted ${firstOf(them.name)}. Their leads, team-ups and circle posts won't reach you.`, me: me.id };
+        p.mutes[me.id] = (p.mutes[me.id] ?? []).filter((id) => id !== them.id);
+        return { message: `Unmuted ${firstOf(them.name)}.`, me: me.id };
       }
       case "peer.team": {
         const them = peer(a.memberId);
@@ -1747,6 +1769,8 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         const t = p.teams.find((y) => y.id === String(a.id ?? "") && y.with === me.id);
         if (!t) throw new ActionError("That team-up isn't there anymore.");
         if (t.status !== "invited") return { message: t.status === "active" ? "You're on this team already." : "That team-up is closed.", me: me.id };
+        // Who asked blocked them since: the ask no longer stands.
+        if (a.join && x.blocked(t.by, me.id)) throw new ActionError("That team-up is closed.");
         const by = x.idx.byId.get(t.by);
         const first = firstOf(by?.name ?? "They");
         t.answeredAt = now;
@@ -1781,7 +1805,8 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
       }
       case "peer.teamDraft": {
         const t = p.teams.find((y) => y.id === String(a.id ?? "") && (y.by === me.id || y.with === me.id));
-        if (!t || t.status !== "active") throw new ActionError("That team isn't active anymore.");
+        // The shared draft is read by both: someone the teammate blocked writes nothing more in it.
+        if (!t || t.status !== "active" || x.blocked(t.by === me.id ? t.with : t.by, me.id)) throw new ActionError("That team isn't active anymore.");
         const text = cleanText(a.text, DRAFT_MAX);
         if (!text) throw new ActionError("Write the note first.");
         t.draft = { text, by: me.id, at: now };

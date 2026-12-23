@@ -3,7 +3,8 @@
  *
  * POST with header x-merlin-tick   the scheduler's own timer (lib/scheduler.ts), from this
  *                                   process only: its key is made at start and never leaves it.
- *                                   Runs each job's due check and answers { started }.
+ *                                   Runs each job's due check and answers { started }, or { going: true }
+ *                                   when the look is still under way after 20 s (it goes on by itself).
  * GET                               admins: the Automatic jobs card ({ jobs, timer }).
  * POST { op: "cadence", job, every, hourUtc }   admins: change a job's cadence (checked here).
  * POST { op: "run", job: "funding" }            admins: "Run now" for the funding filings (the
@@ -77,7 +78,8 @@ export const POST = guarded(async (req: NextRequest) => {
     if (!fromTimer(req)) return NextResponse.json({ error: "Not found." }, { status: 404, headers: noStore });
     // The fast timer's look (every minute): only the call watch, cheap when nobody has a live call workflow.
     if (req.nextUrl.searchParams.get("fast") === "1") return NextResponse.json({ fast: await fastTick() }, { headers: noStore });
-    return NextResponse.json({ started: await schedulerTick() }, { headers: noStore });
+    const started = await schedulerTick();
+    return NextResponse.json(started ? { started } : { going: true }, { headers: noStore });
   }
   const origin = req.headers.get("origin");
   if (origin && origin !== publicOrigin(req) && origin !== req.nextUrl.origin) return fail("That request didn't come from a Merlin page. Reload the page and try again.", 403);

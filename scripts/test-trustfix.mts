@@ -69,7 +69,7 @@ check("1. a count on its way reads Loading, never 0", LS.countText(null) === "Lo
   const nw = src("app/post/ui3/Network.tsx");
   check("1. Warm Paths (My Network is part of it): waits for the table, a failed read says so with Try again", /\(!k\.known && !k\.off && !k\.failed\) \|\| c\.waiting/.test(nw) && /<ListFailed what="Who you know" retry=\{\(\) => void loadKnown\(true\)\} \/>/.test(nw));
   const fy = src("app/post/fractionals/FractionalsPage.tsx");
-  check("1. Fractionals: Directory, Your teams and Muted say Loading until their answer", /Directory · \$\{countText\(data \?/.test(fy) && /Your teams · \$\{countText\(peers \?/.test(fy) && /Muted · \$\{countText\(peers \?/.test(fy) && !/peers\?\.muted\.length \?\? 0/.test(fy));
+  check("1. Fractionals: Directory and Your teams say Loading until their answer, and Muted is there only once the answer has someone in it", /Directory · \$\{countText\(data \?/.test(fy) && /Your teams · \$\{countText\(peers \?/.test(fy) && /peers\?\.muted\.length \? \(\[\["muted", `Muted/.test(fy) && !/peers\?\.muted\.length \?\? 0/.test(fy));
   const ms = src("app/post/messages/Messages2.tsx");
   check("1. Messages: Suggested and Referrals say Loading until their answer", /Suggested · \$\{countText\(peers && dir \? picks\.length : null\)\}/.test(ms) && /Referrals · \$\{countText\(peers \? leads\.length : null\)\}/.test(ms));
   const wf = src("app/post/ui3/work/workflows/WorkflowsPage.tsx");

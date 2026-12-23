@@ -36,7 +36,7 @@ export const MESSAGE_LIMITS = { newPerDay: 5, open: 30, chars: 2000, sentPerDay:
 
 const SIGNED_OUT = "You're signed out. Sign in again to send a message.";
 const GONE = "That conversation isn't there anymore. Open Messages again.";
-const NOT_TAKING = "They're not taking intros right now.";
+export const NOT_TAKING = "They're not taking intros right now.";
 
 type MessageAction = Action;
 
@@ -333,7 +333,8 @@ export async function performMessage(token: string | null, a: MessageAction, ori
       // A test member (lib/testMembers.ts) never writes to a real member, nor a real member to one.
       if (idx.test.has(me.id) !== idx.test.has(otherId)) throw new ActionError("A test member can't write to real members.");
       if ((s.blocks?.[me.id] ?? []).includes(otherId)) throw new ActionError(`You blocked ${first(otherId)}. Unblock them to write again.`);
-      if (c.blockedBy && c.blockedBy !== me.id) throw new ActionError(NOT_TAKING);
+      // The block itself, not only its mark on the conversation (both may have blocked, and one lifted theirs since).
+      if ((c.blockedBy && c.blockedBy !== me.id) || (s.blocks?.[otherId] ?? []).includes(me.id)) throw new ActionError(NOT_TAKING);
       if (c.status === "closed") {
         // The side that said "Not now" can change their mind by writing. The other side can't.
         if (c.closedBy !== me.id) throw new ActionError(NOT_TAKING);
@@ -439,8 +440,21 @@ export async function performMessage(token: string | null, a: MessageAction, ori
           const name = first(otherId);
           if (a.on === false) {
             list.delete(otherId);
-            for (const x of convs) if (x.blockedBy === me.id && (x.a === otherId || x.b === otherId)) delete x.blockedBy;
             s.blocks[me.id] = [...list];
+            // Theirs still stands when they blocked the member too. Else what the block closed opens again; what someone closed with Not now stays closed.
+            const theirs = (s.blocks[otherId] ?? []).includes(me.id);
+            for (const x of convs) {
+              if (!((x.a === me.id && x.b === otherId) || (x.b === me.id && x.a === otherId))) continue;
+              if (theirs) {
+                x.blockedBy = otherId;
+                continue;
+              }
+              delete x.blockedBy;
+              if (!x.shutByBlock) continue;
+              delete x.shutByBlock;
+              x.status = "open";
+              delete x.closedBy;
+            }
             return { message: `Unblocked ${name}.`, convId: c.id };
           }
           list.add(otherId);
@@ -453,6 +467,7 @@ export async function performMessage(token: string | null, a: MessageAction, ori
             if (x.status === "open") {
               x.status = "closed";
               x.closedBy = me.id;
+              x.shutByBlock = true;
             }
           }
           return { message: `Blocked ${name}. They can't start a conversation with you anymore.`, convId: c.id };

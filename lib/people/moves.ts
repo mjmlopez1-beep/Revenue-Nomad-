@@ -130,7 +130,17 @@ interface Placed<X> {
   k: string;
   i: number;
 }
-export function publicPeople(x: { leaders: readonly LeaderNow[]; seen: readonly PeopleSeenRow[]; people: readonly PersonOnFile[] }): PublicPeople {
+export function publicPeople(x: PublicRows): PublicPeople {
+  const g = publicPeopleSteps(x);
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
+}
+type PublicRows = { leaders: readonly LeaderNow[]; seen: readonly PeopleSeenRow[]; people: readonly PersonOnFile[] };
+/** publicPeople in steps: a stop every 128 rows, for the shared pass to give the thread back at (lib/radar/steps.ts). */
+export function* publicPeopleSteps(x: PublicRows): Generator<void, PublicPeople> {
+  let n = 0;
   const add = <V>(m: Map<string, V[]>, k: string, v: V) => {
     const l = m.get(k);
     if (l) l.push(v);
@@ -139,17 +149,24 @@ export function publicPeople(x: { leaders: readonly LeaderNow[]; seen: readonly 
   const leadersAt = new Map<string, Placed<LeaderNow>[]>();
   const leadersBy = new Map<string, Placed<LeaderNow>[]>();
   const nowAt = new Map<string, Set<string>>();
-  x.leaders.forEach((l, i) => {
+  for (const [i, l] of x.leaders.entries()) {
+    if ((++n & 127) === 0) yield;
     const p = { x: l, k: personKey(l.name), i };
     add(leadersAt, l.companyId, p);
-    if (!p.k) return;
+    if (!p.k) continue;
     add(leadersBy, p.k, p);
     nowAt.set(p.k, (nowAt.get(p.k) ?? new Set()).add(l.companyId));
-  });
+  }
   const seenAt = new Map<string, Placed<PeopleSeenRow>[]>();
-  x.seen.forEach((r, i) => add(seenAt, r.companyId, { x: r, k: r.k, i }));
+  for (const [i, r] of x.seen.entries()) {
+    if ((++n & 127) === 0) yield;
+    add(seenAt, r.companyId, { x: r, k: r.k, i });
+  }
   const peopleAt = new Map<string, Placed<PersonOnFile>[]>();
-  x.people.forEach((p, i) => add(peopleAt, p.companyId, { x: p, k: personKey(p.name), i }));
+  for (const [i, p] of x.people.entries()) {
+    if ((++n & 127) === 0) yield;
+    add(peopleAt, p.companyId, { x: p, k: personKey(p.name), i });
+  }
   return { leadersAt, leadersBy, seenAt, peopleAt, nowAt };
 }
 /** The rows under these keys, in the table's own order. */

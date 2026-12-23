@@ -244,7 +244,7 @@ Not called: no AI model provider (except Anthropic's API for Merlin drafting or 
 - Your way in: drop a plan on its page (the deal stays); deleting Google, the LinkedIn import or the contacts CSV deletes the plans through them.
 - The LinkedIn connections file and the contacts CSV: each has its own Delete on People (Bring in who you know) and Your network; it deletes the rows and every way in found from them. Not a relationship on a person, and its Undo, in the person bubble.
 - Email: switches for the weekly email and message emails in Your credits; Crystal Ball's email has its own unsubscribe link. Peers emails have their own switch in Notifications (`Me.peerEmail`).
-- Peers: a member can mute another member, and leave a circle.
+- Peers: a member can leave a circle, and block another member in Messages.
 - Slack and webhooks: removed in Integrations.
 - Proposal alerts: each kind on or off for Slack, email and Merlin in Notifications. Reminders to a signer: off per proposal, on its activity page.
 - A name on a seat, and the email read from their own website with it: `/remove`, no account needed, or Remove my name on a claim link (`lib/table.ts` `ownEmailOff`).

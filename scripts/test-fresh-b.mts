@@ -68,7 +68,7 @@ check("2. Warm Paths with none of the member's own contacts: the title and lede 
 check("2. the past fractionals list never promises N ways in before an import", !/ways in already, before you import anything/.test(warm) && / with a past fractional`/.test(warm));
 check("2. a locked past fractional's row leads with the seat and when, said once that who it is opens with the company", !/" Who it is opens with the company\."/.test(warm) && /Who held each seat opens with the company\./.test(warm));
 check("2. a past fractional not on Merlin: Find them on LinkedIn and the drafted ask (record page and new look)", /<IntroAsk name=\{name\}/.test(seats) && /<IntroAsk ui3 name=\{name\}/.test(people) && !/can't message them here/.test(seats));
-check("2. the ask: names the seat and the company, asks for an introduction to whoever decides, copied by the member", /Would you be open to introducing me\?/.test(ask) && /Find \{first\} on LinkedIn/.test(ask) && /Copy the ask/.test(ask) && !/fetch\(|post\(/.test(ask));
+check("2. the ask: the one engine writes it (a past holder is asked, a current one is caught up with), copied by the member", /peerDraft\(/.test(ask) && /Find \{first\} on LinkedIn/.test(ask) && !/fetch\(|post\(/.test(ask) && /would you be open to introducing me\?/.test(src("lib/outreachStory.ts")));
 check("3. the invite sheet: Their email, opened in the member's own mail (Gmail or another app)", /Their email/.test(inv) && /type="email"/.test(inv) && /gmailLink\(mail\.trim\(\), "Join me on Merlin", message\)/.test(inv) && /href=\{`mailto:\$\{encodeURIComponent\(mail\.trim\(\)\)\}/.test(inv));
 check("3. a name not on file is not an error: it offers the email field and the link", /isn&apos;t on Merlin&apos;s list yet\. Invite them by email above, or copy your link below\./.test(inv) && !/No fractional by that name on file/.test(inv));
 check("3. Copy link says Copied on itself; the other copy says what it copies", /copied === "link" \? "Copied" : "Copy link"/.test(inv) && /Copy a ready message with the link/.test(inv));
@@ -136,7 +136,7 @@ async function browser() {
     /* 4. the header's HQ opens its sheet (the company opened first, as a member would: free on the plan, or its credits) */
     await go(coUrl);
     // A locked company's one button (owner 2026-12-14): "Unlock · 2 credits", or "Unlock free · N left today" on the trial.
-    const open = pg.getByRole("button", { name: /^((Open|Unlock) (free|· \d+ credits?)|See (posting|seats) and people)/i }).first();
+    const open = pg.getByRole("button", { name: /^((Open|Unlock) (free|· \d+ credits?)|See who decides)/i }).first();
     if (await open.count()) {
       await open.click();
       await pg.waitForTimeout(1500);

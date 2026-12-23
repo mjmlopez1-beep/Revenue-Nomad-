@@ -9,7 +9,8 @@
  * (linkWait.ts). An email that already has an account gets a sign-in link ("Welcome back", lib/signin.ts), and
  * this page says the same words either way, so nobody can test which emails are members.
  */
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { useKept } from "../ui/kept";
 import { post } from "../ui/shared";
 import { PERSON_NAME_RE } from "@/lib/tableFields";
 import type { Me } from "@/lib/tableTypes";
@@ -57,37 +58,38 @@ export interface JoinFormProps {
 export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place, hint, cta, stack }: JoinFormProps) {
   const [step, setStep] = useState<"email" | "name" | "sent">("email");
   // The no-account email links here with the address filled in (?join=<email>#join).
-  const [email, setEmail] = useState(() => {
+  const mail = useKept(() => {
     if (typeof window === "undefined") return "";
     const v = (new URLSearchParams(window.location.search).get("join") ?? "").trim();
     return EMAIL_RE.test(v) ? v : "";
   });
-  const [name, setName] = useState("");
+  const email = mail.value;
+  const name = useKept();
   const [error, setError] = useState<{ text: string; member?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   /** The 6-digit code from the email, for finishing on another device. */
-  const [code, setCode] = useState("");
+  const code = useKept();
   const [codeErr, setCodeErr] = useState<string | null>(null);
-  const nameRef = useRef<HTMLInputElement>(null);
   const id = useId();
   // The link opened anywhere (this browser, or another device that approved it): this screen signs itself in.
   useLinkWait(step === "sent" && emailOn, () => onSignedIn());
 
+  const nameField = name.el;
   useEffect(() => {
     if (step !== "name") return;
-    nameRef.current?.focus();
+    nameField.current?.focus();
     // Onboarding opens the moment the join answer lands: its code downloads while the name is typed.
     if (!emailOn) void import("../onboard/Onboarding").catch(() => {});
-  }, [step, emailOn]);
+  }, [step, emailOn, nameField]);
 
   const submitEmail = (e: React.FormEvent) => {
     e.preventDefault();
-    const v = email.trim();
+    const v = mail.read().trim();
     if (!EMAIL_RE.test(v)) {
       setError({ text: v ? "That doesn't look like an email address. Check it for a typo." : "Type your email first." });
       return;
     }
-    setEmail(v);
+    mail.set(v);
     setError(null);
     setStep("name");
   };
@@ -96,7 +98,7 @@ export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place
     e.preventDefault();
     if (busy) return;
     // The same test a seat holder's name gets, so the member can be matched to seats they held.
-    const n = name.trim().replace(/\s+/g, " ");
+    const n = name.read().trim().replace(/\s+/g, " ");
     if (!PERSON_NAME_RE.test(n)) {
       setError({ text: "Add your first and last name, like Jane Smith." });
       return;
@@ -131,14 +133,14 @@ export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place
 
   const reset = () => {
     setStep("email");
-    setName("");
+    name.set("");
     setError(null);
   };
 
   const submitCode = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    const v = code.replace(/\D/g, "");
+    const v = code.read().replace(/\D/g, "");
     if (v.length !== 6) return setCodeErr("Type the 6 digits from the email.");
     setBusy(true);
     setCodeErr(null);
@@ -171,9 +173,9 @@ export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place
               autoComplete="one-time-code"
               maxLength={7}
               placeholder="123456"
-              value={code}
-              onChange={(e) => {
-                setCode(e.target.value);
+              key="code"
+              {...code.box}
+              onChange={() => {
                 if (codeErr) setCodeErr(null);
               }}
               aria-invalid={!!codeErr}
@@ -215,15 +217,14 @@ export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place
         </label>
         <div className="lp-join-row">
           <input
-            ref={nameRef}
+            key="name"
+            {...name.box}
             id={`${id}-name`}
             className="input lp-join-input"
             name="name"
             autoComplete="name"
             placeholder="Jane Smith"
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value);
+            onChange={() => {
               if (error) setError(null);
             }}
             aria-invalid={!!error}
@@ -263,15 +264,15 @@ export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place
           inputMode="email"
           autoComplete="email"
           placeholder="you@yourfirm.com"
-          value={email}
-          onChange={(e) => {
-            setEmail(e.target.value);
+          key="email"
+          {...mail.box}
+          onChange={() => {
             if (error) setError(null);
           }}
           aria-invalid={!!error}
           aria-describedby={error ? `${id}-err` : hint ? `${id}-help` : undefined}
         />
-        <button type="submit" className="btn btn-primary btn-lg lp-join-btn num">
+        <button type="submit" className="btn btn-primary btn-lg lp-join-btn num" data-early>
           {cta ?? `Get ${starter} credits`}
         </button>
       </div>

@@ -28,8 +28,10 @@ import { clayPersonPlace, connectorState, loadSeed, loadState, memberOwnPubIds, 
 import { companyHiring } from "../oppKind";
 import { shown, isDemandRole, isOpenRole, type CoInfo } from "@/app/post/model";
 import { recipientEmail } from "@/app/post/recipientModel";
-import { draftNote, gmailLink, noteFacts, type NoteFacts } from "../moveNote";
-import { companyStory, pickRecipient } from "../outreachStory";
+import { draftNote, gmailLink, noteFacts, peerDraft, type NoteFacts } from "../moveNote";
+import { companyStory, peerTieOf, pickRecipient } from "../outreachStory";
+import { seatGoing } from "../seatNow";
+import { seatTitle } from "../seatTitle";
 import { readOf } from "../read/theRead";
 import { fromGoogle, isBuyer, personNoteMove } from "../moves";
 import { tieOf } from "../warmNote";
@@ -245,7 +247,12 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
   const me = mv.view.me!;
   let i: CoInfo;
   let p = null as CoInfo["people"][number]["p"] | null;
-  if (a.person_id) {
+  // A seat id from get_company's warm_paths is as good as a person's: who holds or held it.
+  const bySeat = a.person_id && !mv.byPerson.has(String(a.person_id)) ? (mv.infos.flatMap((x) => x.engs.map((e) => ({ x, e }))).find(({ e }) => e.id === a.person_id) ?? null) : null;
+  if (bySeat) {
+    i = bySeat.x;
+    if (!i.c.hidden && !shown(bySeat.e.cells.operator)) throw new T.ToolProblem("Nobody is named in that seat for the member yet. get_company says what opens it.");
+  } else if (a.person_id) {
     const found = mv.byPerson.get(String(a.person_id));
     p = found?.people.find((x) => x.p.id === a.person_id)?.p ?? null;
     if (!found || !p) throw new T.ToolProblem("No person with that id. Use get_company or prep_meeting to see the people at a company.");
@@ -271,7 +278,7 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
     };
   const voice = await voiceOf(ctx.member.id);
   const nameCell = p?.cells.name;
-  const full = nameCell?.s === "value" ? nameCell.v : null;
+  const full = nameCell?.s === "value" ? nameCell.v : bySeat ? (shown(bySeat.e.cells.operator) ?? null) : null;
   const myFull = me.name;
   const open = i.engs.filter(isOpenRole)[0];
   const fn = me.function;
@@ -280,9 +287,20 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
   // account: the connector passes no Google person's history on (todays_moves holds the same line).
   const kv = p && pathsOn() ? await knownView(ctx.member.token).catch(() => null) : null;
   const k = kv && "people" in kv ? (kv.people.find((x) => x.record === p!.id && !x.away && !fromGoogle(x.src)) ?? null) : null;
+  // A fractional in a seat there now, whoever asks for the note (a person_id, or a seat id from get_company): the catch-up
+  // every page writes (lib/outreachStory.ts peerNote), never an ask for an introduction and never the note to a buyer.
+  const nk = (v: string | null | undefined) => (v ?? "").trim().toLowerCase();
+  const theirs = full ? i.engs.filter((e) => !isOpenRole(e) && !e.service && !e.yours && nk(shown(e.cells.operator)) === nk(full)) : [];
+  const seatE = theirs.find(seatGoing) ?? bySeat?.e ?? theirs[0] ?? null;
+  const seat = seatE ? { id: seatE.id, fn: shown(seatE.cells.function) ?? null, now: seatGoing(seatE) } : null;
+  const op = seatE?.cells.operator;
+  const onMerlin = op?.s === "value" && !!op.member;
+  const peer = seat && (seat.now || !k) ? peerDraft({ name: full!, company: i.c.name, now: seat.now, fn: seat.fn, tie: peerTieOf(k), onMerlin, me: { name: me.name, title: me.title, function: me.function ?? null } }, voice) : null;
   const warmNote = (() => {
-    if (!k) return null;
+    if (!k || peer) return null;
     const n = personNoteMove({
+      seat,
+      tie: peerTieOf(k),
       company: { id: i.c.id, name: i.c.name },
       known: { name: k.name, title: k.title, email: k.email, warmth: k.warmth, last: k.last, why: k.why, google: false, dm: true, warm: tieOf(k), src: [...k.src], profile: k.profile, record: k.record },
       record: null,
@@ -296,7 +314,7 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
   })();
   // Anyone else: the note to who decides (or, with nobody on file, to the posting's hiring manager), on the same engine.
   const coldNote = (() => {
-    if (warmNote) return null;
+    if (warmNote || peer) return null;
     const role = open && shown(open.cells.role) ? shown(open.cells.role)! : null;
     const myAs = bareFunction(me.title) ? `a fractional ${bareFunction(me.title)} leader` : me.title ? `${/^[aeiou]/i.test(me.title.trim()) ? "an" : "a"} ${me.title.trim()}` : fn ? `a fractional ${fn} leader` : "a fractional leader";
     const f: NoteFacts = {
@@ -313,7 +331,7 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
     };
     return draftNote(f, voice);
   })();
-  const d = (warmNote ?? coldNote)!;
+  const d = (peer ? { ...peer, gate: null, facts: null } : (warmNote ?? coldNote))! as NonNullable<typeof coldNote>;
   const note = { subject: d.subject, body: d.body };
   // "Used in N drafts this week" on the case (Evidence Bank): a ready case this note leans on, once per company a day.
   if (!d.gate) await noteDraftedFor(ctx.member.id, draftCaseIds(d.facts), i.c.id).catch(() => undefined);
@@ -321,7 +339,8 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
   const rcpt = p ? recipientEmail({ record: p, companyId: i.c.id }) : null;
   let gmail: string | null = null;
   let emailWords: string;
-  if (!p) emailWords = "Nobody who decides is on file here yet. If the member knows who it is, add_person adds them (and earns credits); get_company's warm_paths says where to look.";
+  if (bySeat) emailWords = onMerlin ? "They are on Merlin: the member can send this as a message from the company page there." : "The member sends it from the company page on Merlin, or wherever they reach them.";
+  else if (!p) emailWords = "Nobody who decides is on file here yet. If the member knows who it is, add_person adds them (and earns credits); get_company's warm_paths says where to look.";
   else if (!rcpt) {
     const e = p.cells.email;
     emailWords =
@@ -345,7 +364,8 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
     return {
       company_id: i.c.id,
       company: i.c.name,
-      ...(p ? { to: { person_id: p.id, name: full ?? "locked, 1 credit opens this person's name and title together", ...(p.cells.title?.s === "value" ? { title: p.cells.title.v } : {}) } } : {}),
+      ...(bySeat ? { to: { seat_id: bySeat.e.id, name: full } } : {}),
+    ...(p ? { to: { person_id: p.id, name: full ?? "locked, 1 credit opens this person's name and title together", ...(p.cells.title?.s === "value" ? { title: p.cells.title.v } : {}) } } : {}),
       draft: null,
       email: gmail ? "Their email is on file for the member. Once there is a note, the Gmail link opens it as a draft." : emailWords,
       not_enough: { title: d.gate.title, missing: d.gate.missing, fixes: d.gate.fixes.map((x) => x.label) },
@@ -354,9 +374,15 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
   return {
     company_id: i.c.id,
     company: i.c.name,
+    ...(bySeat ? { to: { seat_id: bySeat.e.id, name: full } } : {}),
     ...(p ? { to: { person_id: p.id, name: full ?? "locked, 1 credit opens this person's name and title together", ...(p.cells.title?.s === "value" ? { title: p.cells.title.v } : {}) } } : {}),
     voice: voice ? "The member's saved writing voice" : "No voice saved yet, so a plain neutral voice. save_my_voice learns theirs, with their go-ahead.",
     draft: note,
+    ...(seat && peer
+      ? {
+          about_them: `${full} ${seat.now ? "is" : "was"} their ${seatTitle(shown(seatE!.cells.role) ?? null, seat.fn)}${seat.now ? " now: a fellow fractional at work with their own client. Never add a request for an introduction, or for who decides, to this note" : ""}.${peerTieOf(k) === "never" ? " If the member already knows them, drop the line that introduces the member." : ""}`,
+        }
+      : {}),
     ...((d.variants?.length ?? 0) > 1 ? { other_angles: d.variants!.slice(1).map((x) => ({ angle: x.label, subject: x.subject, body: x.body })) } : {}),
     ...(d.facts?.some((x) => !x.private) ? { rests_on: d.facts.filter((x) => !x.private).map((x) => `${x.from}: ${x.says}`) } : {}),
     ...(d.facts?.some((x) => x.private) ? { for_the_member_only: d.facts.filter((x) => x.private).map((x) => `${x.from}: ${x.says}`) } : {}),
@@ -465,7 +491,7 @@ export function registerJobTools(server: McpServer, ctx: T.Ctx, run: Run): void 
       description:
         "A short first note to a person, or to the decision maker on file at a company, in the member's saved writing voice (my_voice) and from facts on file only. It adds open_in_gmail, Gmail's compose window with the note filled in, only when that person's email is on file and visible to the member and may be written to (never someone in California, outside the US or who opted out); otherwise it says plainly why not and how to get the address (unlock it, or Find their email with Clay in the Merlin app). It never sends: the member sends from their own mail. Read only; spends nothing.",
       inputSchema: {
-        person_id: z.string().optional().describe("The person's id, from get_company or prep_meeting."),
+        person_id: z.string().optional().describe("The person's id, from get_company or prep_meeting, or a seat_id from get_company's warm_paths to write to the fractional in that seat."),
         company: z.string().optional().describe("The company's id, to write to its decision maker on file."),
       },
       annotations: { title: "Draft outreach", ...READ },

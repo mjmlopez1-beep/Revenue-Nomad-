@@ -15,9 +15,12 @@
  * path, then how warm the member is with the person (Hot, Warm, Fading, a LinkedIn connection
  * alone), then how recent it is.
  */
+import { runSync, STEP_EVERY } from "../radar/steps";
 import type { NetSource, Warmth } from "../google/types";
 import type { VoiceStyle } from "../voice";
 import { decidesByTitle } from "../decidesTitle";
+import { peerTieOf, type PeerTie } from "../outreachStory";
+import { tiedByRel } from "./evidence";
 import { nameCo } from "./match";
 import { COMPANY_PATHS_MAX, fromFile, lockedMatchesHidden, type PathKind, type PathSource, type PathView } from "./types";
 import { actionOf, lineOf, noteOf, type MeWords, type Parts, type Who } from "./words";
@@ -43,7 +46,10 @@ export interface WSeat {
   /** Start and end months (monthIdx); `to` is now for a seat still going, the start for a seat with no end on file. */
   from: number | null;
   to: number | null;
+  /** Going now by the one rule every surface reads (lib/seatNow.ts goingNow). */
   active: boolean;
+  /** The record itself says it is going: the only "now" that proves two people were there together. */
+  sure: boolean;
   /** The person (WPerson.key) who holds it. */
   person: string;
 }
@@ -70,6 +76,8 @@ export interface WCompany {
   name: string;
   /** The kind of company, for a bridge the member can't see: "SaaS". */
   kind: string | null;
+  /** 200 people or fewer on file (lib/paths/evidence.ts): two people there at the same time would have met. Absent or false: unknown or larger. */
+  small?: boolean;
 }
 export interface World {
   nowIdx: number;
@@ -95,6 +103,8 @@ export interface World {
 /** Someone the member knows, merged across their own sources. */
 export interface Contact {
   key: string;
+  /** The seat (internal id) the member said this contact holds or held: "Yes, that's them" (lib/paths/same.ts). */
+  said?: string;
   name: string;
   first: string;
   nameKey: string | null;
@@ -165,6 +175,8 @@ export interface Me {
    * them ranks above the same way through a plain contact. Absent in the checks' hand-built worlds: nobody is.
    */
   linked?: ReadonlySet<string>;
+  /** Members on either side of a block with the member (blockedWith in links.ts): never a way in, nor on one. */
+  blocked?: ReadonlySet<string>;
 }
 
 /* ---------- scoring ---------- */
@@ -250,6 +262,25 @@ export function leadersOfContact(w: World, c: Contact): WLeader[] {
 
 const overlaps = (a: WSeat, b: WSeat) => a.from !== null && b.from !== null && a.to !== null && b.to !== null && a.from <= b.to && b.from <= a.to;
 
+/** The people and the leader records on Merlin the member knows themself. */
+export interface Known {
+  persons: ReadonlySet<string>;
+  leaders: ReadonlySet<string>;
+}
+export function* knownSteps(w: World, me: Pick<Me, "nameKey" | "memberId">, contacts: Contact[]): Generator<void, Known> {
+  const persons = new Set<string>();
+  const leaders = new Set<string>();
+  let step = 0;
+  for (const c of contacts) {
+    if ((++step & STEP_EVERY) === 0) yield;
+    if ((c.nameKey && c.nameKey === me.nameKey) || (c.member && c.member === me.memberId)) continue;
+    const p = personOfContact(w, c);
+    if (p) persons.add(p);
+    for (const l of leadersOfContact(w, c)) leaders.add(l.id);
+  }
+  return { persons, leaders };
+}
+
 /**
  * Every way in the member has, by company (internal id), best first, at most COMPANY_PATHS_MAX a
  * company; and how many there are in all at each.
@@ -275,19 +306,29 @@ export interface ContactTarget {
  * for an introduction, lib/paths/intro.ts). Contact keys only: a Fractionals directory member reached
  * through a shared client is in byCompany alone.
  */
-export function findAll(w: World, me: Me, contacts: Contact[]): { byCompany: Map<string, { paths: PathView[]; n: number; first: number }>; byContact: Map<string, ContactTarget[]> } {
+type FoundAll = { byCompany: Map<string, { paths: PathView[]; n: number; first: number }>; byContact: Map<string, ContactTarget[]>; known: Known };
+/** Every way in through these contacts, at once. */
+export const findAll = (w: World, me: Me, contacts: Contact[]): FoundAll => runSync(findAllSteps(w, me, contacts));
+/** findAll in steps (lib/radar/steps.ts), so a large file's ways in can be worked out with the thread given back between them. */
+export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<void, FoundAll> {
+  let step = 0;
   const raws: Raw[] = [];
   const nowIdx = w.nowIdx;
   const yearsAgo = (idx: number | null) => (idx === null ? 3 : Math.max(0, (nowIdx - idx) / 12));
   const skipTarget = (t: string) => me.clients.has(t) || !w.companies.has(t);
   const myPerson = me.person;
+  // Everyone the member knows themself. Each gets their own way in: a path never goes through one of them to another.
+  const known = yield* knownSteps(w, me, contacts);
+  const blockedPerson = (key: string) => !!me.blocked?.size && me.blocked.has(w.persons.get(key)?.member ?? "");
 
   for (const c of contacts) {
+    if ((++step & STEP_EVERY) === 0) yield;
     if (c.nameKey && c.nameKey === me.nameKey) continue;
     if (c.member && c.member === me.memberId) continue;
     const tie = linkedTie(c, me, me.nowMs);
     const pc = personOfContact(w, c);
     if (pc && pc === myPerson) continue;
+    if (me.blocked?.size && ((c.member && me.blocked.has(c.member)) || (pc && blockedPerson(pc)))) continue;
     const add = (target: string, degree: 1 | 2, base: number, rec: number, parts: Raw["parts"]) => {
       if (skipTarget(target)) return;
       raws.push({ target, degree, q: base * tie * rec, parts, via: c });
@@ -323,7 +364,7 @@ export function findAll(w: World, me: Me, contacts: Contact[]): { byCompany: Map
     };
     /** Each other seat X holds at a company other than the bridge: the path's other side. */
     const across = (x: WSeat, b: string, fn: (t: WSeat) => void) => {
-      if (x.person === pc || x.person === myPerson) return;
+      if (x.person === pc || x.person === myPerson || known.persons.has(x.person) || blockedPerson(x.person)) return;
       for (const id of w.persons.get(x.person)?.seats ?? []) {
         const t = w.seats.get(id);
         if (t && t.companyId !== b && t.companyId !== c.companyId) fn(t);
@@ -334,11 +375,12 @@ export function findAll(w: World, me: Me, contacts: Contact[]): { byCompany: Map
       for (const x of w.seatsAt.get(s.companyId) ?? [])
         if (x.id !== s.id && overlaps(s, x))
           across(x, s.companyId, (t) => {
-            const both = s.active && x.active;
+            const both = s.sure && x.sure;
             const end = Math.min(s.to!, x.to!);
             // As recent as the time they shared, and as the tie on the other side to the company.
             add(t.companyId, 2, t.active ? BASE["overlap-now"] : BASE["overlap-past"], recency(both ? 0 : yearsAgo(end)) * (t.active ? 1 : recency(yearsAgo(t.to))), {
               kind: "overlap",
+              proof: "seats",
               bridge: bridgeWords(s.companyId),
               // They held a seat there, so to them it is a client they had.
               bridgeNote: s.companyId === c.companyId || me.visible(s.companyId) ? bridgeWords(s.companyId) : "one of your past clients",
@@ -351,31 +393,40 @@ export function findAll(w: World, me: Me, contacts: Contact[]): { byCompany: Map
               bridgeId: s.companyId,
             });
           });
-    // They work now where someone who holds or held a seat at the target holds one now (colleague) or held one before (prevco).
+    // Someone with a seat now where they work now: they know each other only at a small company, or where one reported to or
+    // hired the other (lib/paths/evidence.ts). A large employer, or one of unknown size, says nothing about who knows whom.
     if (c.companyId) {
       const b = c.companyId;
-      for (const x of w.seatsAt.get(b) ?? [])
+      const small = !!w.companies.get(b)?.small;
+      const tied = new Set(leaders.filter((l) => l.companyId === b && l.seat && tiedByRel(l.rel)).map((l) => l.seat!));
+      for (const x of w.seatsAt.get(b) ?? []) {
+        const proof = tied.has(x.id) ? ("reported" as const) : small && x.sure ? ("small" as const) : null;
+        if (!proof) continue;
         across(x, b, (t) => {
           if (x.active)
-            add(t.companyId, 2, t.active ? BASE["colleague-now"] : BASE["colleague-past"], t.active ? 1 : recency(yearsAgo(t.to)), { kind: "colleague", bridge: bridgeWords(b), fn: t.fn, active: t.active, tYear: yearOf(t.from), otherSeat: t.id, bridgeId: b });
+            add(t.companyId, 2, t.active ? BASE["colleague-now"] : BASE["colleague-past"], t.active ? 1 : recency(yearsAgo(t.to)), { kind: "colleague", proof, bridge: bridgeWords(b), fn: t.fn, active: t.active, tYear: yearOf(t.from), otherSeat: t.id, bridgeId: b });
           else
-            add(t.companyId, 2, t.active ? BASE["prevco-now"] : BASE["prevco-past"], recency(yearsAgo(x.to)) * (t.active ? 1 : recency(yearsAgo(t.to))), { kind: "prevco", bridge: bridgeWords(b), fn: t.fn, active: t.active, year: yearOf(x.from), tYear: yearOf(t.from), otherSeat: t.id, bridgeId: b });
+            add(t.companyId, 2, t.active ? BASE["prevco-now"] : BASE["prevco-past"], recency(yearsAgo(x.to)) * (t.active ? 1 : recency(yearsAgo(t.to))), { kind: "prevco", proof, bridge: bridgeWords(b), fn: t.fn, active: t.active, year: yearOf(x.from), tYear: yearOf(t.from), otherSeat: t.id, bridgeId: b });
         });
-      // ...or where one of the target's leaders on Merlin also worked (the same LinkedIn profile on both records).
-      for (const l of w.leadersAt.get(b) ?? []) {
-        if (!l.slug || l.slug === c.slug) continue;
-        for (const o of w.leadersBySlug.get(l.slug) ?? []) if (o.companyId !== b) add(o.companyId, 2, BASE["prevco-leader"], 0.9, { kind: "prevco", bridge: bridgeWords(b), leader: true, leaderId: o.id, bridgeId: b });
       }
     }
+    // Who their own seat reported to, or who hired them for it, now on file as a leader somewhere else (the same LinkedIn profile).
+    for (const s of mySeats)
+      for (const l of w.leadersAt.get(s.companyId) ?? []) {
+        if (l.seat !== s.id || !tiedByRel(l.rel) || !l.slug || l.slug === c.slug || known.leaders.has(l.id)) continue;
+        for (const o of w.leadersBySlug.get(l.slug) ?? [])
+          if (o.companyId !== s.companyId && !known.leaders.has(o.id)) add(o.companyId, 2, BASE["prevco-leader"], 0.9, { kind: "prevco", proof: "reported", bridge: bridgeWords(s.companyId), bridgeNote: s.companyId === c.companyId || me.visible(s.companyId) ? bridgeWords(s.companyId) : "one of your past clients", leader: true, leaderId: o.id, bridgeId: s.companyId });
+      }
   }
 
   /* 2nd degree through a shared client: a member in the Fractionals directory who serves the target. */
   const mine = myPerson ? (w.persons.get(myPerson)?.seats ?? []).map((id) => w.seats.get(id)!).filter(Boolean) : [];
   for (const s of mine)
     for (const x of w.seatsAt.get(s.companyId) ?? []) {
-      if (x.person === myPerson) continue;
+      // At the same time as the member's own seat there: two seats years apart at one client are not a tie.
+      if (x.person === myPerson || known.persons.has(x.person) || !overlaps(s, x)) continue;
       const d = w.persons.get(x.person);
-      if (!d?.member || !d.shown) continue;
+      if (!d?.member || !d.shown || me.blocked?.has(d.member)) continue;
       for (const id of d.seats) {
         const t = w.seats.get(id);
         if (!t || t.companyId === s.companyId || skipTarget(t.companyId)) continue;
@@ -388,6 +439,7 @@ export function findAll(w: World, me: Me, contacts: Contact[]): { byCompany: Map
   const byTarget = new Map<string, Map<string, Raw>>();
   const viaKey = (r: Raw) => ("key" in r.via ? r.via.key : `d:${r.via.directory.key}`);
   for (const r of raws) {
+    if ((++step & 1023) === 0) yield;
     let m = byTarget.get(r.target);
     if (!m) byTarget.set(r.target, (m = new Map()));
     const k = viaKey(r);
@@ -397,6 +449,7 @@ export function findAll(w: World, me: Me, contacts: Contact[]): { byCompany: Map
   const out = new Map<string, { paths: PathView[]; n: number; first: number }>();
   const byContact = new Map<string, ContactTarget[]>();
   for (const [target, m] of byTarget) {
+    if ((++step & STEP_EVERY) === 0) yield;
     const list = [...m.values()].sort((a, b) => a.degree - b.degree || b.q - a.q || viaKey(a).localeCompare(viaKey(b)));
     const name = me.visible(target) ? (w.companies.get(target)?.name ?? null) : null;
     const paths = list.slice(0, COMPANY_PATHS_MAX).map((r, i) => viewOf(r, name, me, `${i}`));
@@ -411,7 +464,7 @@ export function findAll(w: World, me: Me, contacts: Contact[]): { byCompany: Map
     }
   }
   for (const l of byContact.values()) l.sort((a, b) => b.score - a.score || a.target.localeCompare(b.target));
-  return { byCompany: out, byContact };
+  return { byCompany: out, byContact, known };
 }
 
 
@@ -429,6 +482,10 @@ export interface PathRaw {
 }
 export const PATH_RAW = new WeakMap<PathView, PathRaw>();
 
+/** How well the member knows a contact, for a note to a fellow fractional: from dates and sources on file alone. */
+export const tieToPeer = (c: Contact, nowMs: number): PeerTie =>
+  peerTieOf({ src: c.src, last: c.lastMet ?? c.msgLast ?? null, meetings: c.meetings, emails: c.emails, messages: c.msgCount, liMsgLast: c.liMsg?.last }, nowMs);
+
 function viewOf(r: Raw, target: string | null, me: Me, key: string): PathView {
   const c = "key" in r.via ? r.via : null;
   const d = "directory" in r.via ? r.via : null;
@@ -436,7 +493,7 @@ function viewOf(r: Raw, target: string | null, me: Me, key: string): PathView {
   const first = c?.first ?? name.trim().split(/\s+/)[0];
   // Their title from the member's own file is their title at the company the file has them at: said only where that is the target.
   const title = r.parts.elsewhere ? null : c?.title ?? null;
-  const who: Who = { name, first, title, src: c?.src ?? ["messages"], met: c?.met ?? false };
+  const who: Who = { name, first, title, src: c?.src ?? ["messages"], met: c?.met ?? false, tie: c ? tieToPeer(c, me.nowMs) : "never", onMerlin: !!(c?.member || d) };
   if (d) who.src = [];
   const parts: Parts = { ...r.parts, who, target };
   const score = scoreOf(r.degree, r.q);

@@ -154,7 +154,7 @@ async function main() {
   const free = await T.buildView(FREE, { asMember: true });
   const finfos = deriveAll(free.companies);
   const fways = CI.beforeImportWays(finfos.map((i) => ({ i, fit: UM.fitFor(i, free.me!) })).filter((r) => UM.isGoodFit(r.fit)).map((r) => r.i), "Finance", 5);
-  check("Free: ways in at locked companies too, described and never named", fways.length > 0 && fways.every((w) => w.locked && !w.way.s.name && w.way.act === "company" && /could open the door\.$/.test(w.way.line)), fways.map((w) => [w.way.line, w.locked]));
+  check("Free: ways in at locked companies too, described and never named", fways.length > 0 && fways.every((w) => w.locked && !w.way.s.name && w.way.act === "company" && /^Their former .+ may know who decides\.$/.test(w.way.line)), fways.map((w) => [w.way.line, w.locked]));
   check("Free: the company described by its facts, never its name", fways.every((w) => !/Brightlineqa|Copperqa/.test(UM.coTitle(w.i))), fways.map((w) => UM.coTitle(w.i)));
   check("Free: no holder's name anywhere in what Warm Paths reads", !JSON.stringify(finfos.map((i) => i.engs)).match(/Pastqa|Formerqa|Rivalqa/));
   check("Free: not a current fractional in their function either", !fways.some((w) => w.way.s.active && w.way.s.fn === "Finance"));
@@ -164,7 +164,7 @@ async function main() {
   check("each row: the company (described when locked), the line, the note to them (HolderAct) and See the way in", /<b>\{locked \? coTitle\(pi\) : coName\(pi\)\}<\/b>/.test(warm) && /<HolderAct i=\{pi\} w=\{pw\}/.test(warm) && /See the way in/.test(warm) && /See the company/.test(warm) && !/See what opens it/.test(warm));
   check("the import invitation stays below, saying who is missing and what more it adds, with Connect your network", warm.indexOf("Connect your network", warm.indexOf("data-past-routes")) > 0 && /Your own contacts aren't here yet\./.test(warm) && /CONNECT_WHAT/.test(warm) && /to see who you know\./.test(read("app/post/ui3/importModel.ts")) && !/Import contacts/.test(warm));
   // Short cards (owner, Dec 6, 2026): the lede is one short line; the past fractionals card under it says who knows who decides.
-  check("the lede says it before any import", /"Connect your network to see who can introduce you\."/.test(warm) && /They know who decides there\./.test(warm));
+  check("the lede says it before any import", /"Connect your network to see who can introduce you\."/.test(warm) && /They may know who decides there\./.test(warm));
   check("nothing goes out from the list: the note opens first, and the page says so", /Nothing goes out until you send it yourself\./.test(warm) && !/startSeatMessage|type: "invite"/.test(warm));
 
   /* ---------- 2. One drafted note per person ---------- */
@@ -190,7 +190,7 @@ async function main() {
   const people = read("app/post/ui3/CompanyPeople.tsx");
   const store = read("app/post/personDraftStore.ts");
   check("the note sheet opens the kept version, and keeps every change for that person", /const kept = usePersonDraft\(personKey\);/.test(note) && /useState\(kept\.draft\?\.subject \?\? draft\?\.subject/.test(note) && /keepPersonDraft\(personKey, s, b\)/.test(note) && /onChange=\{\(e\) => change\(subject, e\.target\.value\)\}/.test(note));
-  check("one key on every page: the person card, the company page's people and past fractionals (DraftSheet), Discuss opportunity on Warm Paths (PersonDraftSheet)", /personKey=\{to \? personDraftKey\(draft\.m\.id, to\.name\) : null\}/.test(card) && /<DraftSheet draft=\{n\}/.test(card) && /<DraftSheet draft=\{draft\} to=\{\{ name, role: s\.role \}\}/.test(people) && /<PersonDraftSheet r=\{nodeRef\(target\)\}/.test(warm));
+  check("one key on every page: the person card, the company page's people and past fractionals (DraftSheet), Discuss opportunity on Warm Paths (PersonDraftSheet)", /personKey=\{to \? personDraftKey\(draft\.m\.id, to\.name\) : null\}/.test(card) && /<DraftSheet draft=\{n\}/.test(card) && /<DraftSheet draft=\{draft\} to=\{\{ name, role: s\.what \}\}/.test(people) && /<PersonDraftSheet r=\{nodeRef\(target\)\}/.test(warm));
   check("Request an intro on Warm Paths: the same store, keyed the same way", /const key = note \? personDraftKey\(companyId, note\.to\) : null;/.test(warm) && /usePersonDraft\(key\)/.test(warm) && /keepPersonDraft\(key, s, b\)/.test(warm));
   check("written in the member's voice (the template draft with their saved voice), the member's words never rewritten by it", /draftNote\(facts, voice\)/.test(note) && /if \(body === drafted\.current\.body\) setBody\(draft\.body\)/.test(note));
   check("the store only keeps and reads drafts: it sends nothing", !/\/api\/send|gmail|send\(\{|approve/i.test(store.replace(/async function send\(key: string\)/, "")) && /type: "personDraft", op: "save"/.test(store));

@@ -21,7 +21,7 @@
 import { createHash, createHmac, timingSafeEqual } from "crypto";
 import { PACK_PROPOSALS, PRICES } from "./rules";
 import { FOUNDING_COUPON, FOUNDING_MONTHS, FOUNDING_OFF_CENTS, foundingCheckout } from "./founding";
-import { ownKeys } from "../ownKeys";
+import { parseOwn } from "../ownKeys";
 
 /** A refused or failed call. `status`: Stripe's HTTP status when it answered (404 for something that isn't there). */
 export class StripeError extends Error {
@@ -42,22 +42,34 @@ export function formBody(params: Record<string, string | number | boolean | null
 export const STRIPE_REFUSED = "Checkout didn't open. Nothing was charged. Try again in a minute.";
 export const STRIPE_PORTAL_REFUSED = "Billing didn't open. Nothing was charged. Try again in a minute.";
 
+/** How long one call may take, its answer read (Stripe answers in a second or two). STRIPE_TIMEOUT_MS: tests only. */
+const timeoutMs = () => Number(process.env.STRIPE_TIMEOUT_MS) || 30_000;
 /** One API call. Errors carry Stripe's message (never the key), and nothing about cards is ever sent or logged here. */
 async function call(method: "GET" | "POST", path: string, params: Record<string, string | number | boolean | null | undefined> = {}, idempotencyKey?: string): Promise<Record<string, unknown>> {
   if (!key()) throw new StripeError("Payments aren't set up yet.");
   const body = method === "POST" ? formBody(params) : undefined;
   const qs = method === "GET" && Object.keys(params).length ? `?${formBody(params)}` : "";
   let r: Response;
+  let text: string;
   try {
     r = await fetch(`${apiBase()}/v1/${path}${qs}`, {
       method,
       headers: { Authorization: `Bearer ${key()}`, ...(body ? { "Content-Type": "application/x-www-form-urlencoded" } : {}), ...(idempotencyKey && method === "POST" ? { "Idempotency-Key": idempotencyKey } : {}) },
       body,
+      signal: AbortSignal.timeout(timeoutMs()),
     });
+    // An answer cut off half way is no answer: never read as an empty one ("no subscription").
+    text = await r.text();
   } catch {
     throw new StripeError("Merlin couldn't reach the payment service. Try again in a moment.");
   }
-  const data = (ownKeys(await r.json().catch(() => ({})))) as Record<string, unknown>;
+  let json: unknown = {};
+  try {
+    json = parseOwn(text);
+  } catch {
+    /* not JSON: read as an empty answer */
+  }
+  const data = json as Record<string, unknown>;
   if (!r.ok) {
     const msg = (data.error as { message?: string } | undefined)?.message;
     console.error(`stripe ${method} ${path.split("/")[0]} failed: ${r.status}${msg ? ` ${String(msg).slice(0, 200)}` : ""}`);
@@ -254,6 +266,8 @@ export async function changeTier(subscriptionId: string, tier: "pro" | "close", 
   // tap, two servers): the key names the subscription as it stands now and where it is going. An
   // upgrade makes a new invoice and a move changes the price, so a later move has another key.
   const cur = ((sub.items as { data?: { price?: { id?: string } }[] } | undefined)?.data ?? [])[0]?.price?.id ?? "";
+  // The move went through on a call Merlin gave up waiting for: the plan is there already, so nothing is asked (or charged) again.
+  if (cur === priceFor(tier, interval) && (sub.metadata as { tier?: unknown } | undefined)?.tier === tier) return;
   const latest = typeof sub.latest_invoice === "string" ? sub.latest_invoice : ((sub.latest_invoice as { id?: string } | null | undefined)?.id ?? "");
   const idem = `rn-tier-${createHash("sha256").update([subscriptionId, item, cur, latest, priceFor(tier, interval)].join("|")).digest("hex").slice(0, 40)}`;
   await call(

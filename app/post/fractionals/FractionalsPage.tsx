@@ -12,12 +12,12 @@
  *   The list        a table (Name, Function, Seats held, Companies in common, Industries, Evidence
  *                   shown, Open to leads, and How you know them as an eighth column) or cards, with
  *                   chips that narrow it and Ask Merlin, which sets the chips from plain words
- *   The card        a row opens it on the right: Message, Refer it to a fractional, Team up, Mute, and tabs
+ *   The card        a row opens it on the right: Message, Refer it to a fractional, Team up, and tabs
  *                   Seats, Evidence (only the cases they chose to show, the client hidden) and
  *                   Connection (how you are connected)
  *   Your card       what other members see of you, with the privacy switches, your one line and
  *                   where you are based, Open to leads, and your network
- *   Bottom tabs     Directory, Your teams, Your circle, Muted
+ *   Bottom tabs     Directory, Your teams, Your circle, and Muted for a member who has someone muted from before
  *
  * First visit (the member hasn't chosen to show their card, and has no lead or team yet): the panel
  * opens on Your card, outlined, the view is Serve the same clients as you, and three fractionals who
@@ -136,13 +136,12 @@ export function FractionalsPage() {
   const first = me.fractionals === null && !!peers && own === 0;
   const [view, setView] = useState<FxView | null>(null);
   const viewNow: FxView = view ?? (first && hasIcp ? "same" : "all");
-  const [bottom, setBottom] = useState<Bottom>("dir");
+  const [tapped, setBottom] = useState<Bottom>("dir");
   const [f, setF] = useState<FxFilters>(() => ({ ...fxNone(), chips: addr.diff ? ["diff"] : [] }));
   const [asked, setAsked] = useState<{ said: string[]; unknown: string[] } | null>(null);
   const [askText, setAskText] = useState("");
   const [cards, setCards] = useState(false);
   const [knowCol, setKnowCol] = useState(false);
-  const [sel, setSel] = useState<Set<string>>(new Set());
   const [n, setN] = useState(STEP);
   const [panel, setPanel] = useState<Panel | undefined>(addr.rec ? { kind: "card", id: addr.rec } : undefined);
   const [space, setSpace] = useState<string | null>(null);
@@ -197,6 +196,8 @@ export function FractionalsPage() {
     return m;
   }, [peers]);
   const muted = useMemo(() => new Set((peers?.muted ?? []).map((m) => m.id)), [peers]);
+  // The last one unmuted: their tab goes, and the directory is back.
+  const bottom: Bottom = tapped === "muted" && peers && !peers.muted.length ? "dir" : tapped;
 
   const seatIndex = useMemo(() => {
     const m = new Map<string, SeatAt>();
@@ -473,40 +474,7 @@ export function FractionalsPage() {
     </div>
   );
 
-  /* ----- the bulk bar ----- */
-  const selRecs = rows.filter((r) => sel.has(r.id));
-  const selbar = selRecs.length > 0 && bottom === "dir" && (
-    <div className="wb-selbar" role="toolbar" aria-label="Actions for selected rows">
-      <strong className="wb-sel-n">{selRecs.length} selected</strong>
-      <button
-        type="button"
-        className="wb-sel-btn wb-sel-primary"
-        disabled={!selRecs.some((r) => r.memberId && !muted.has(r.memberId))}
-        onClick={async () => {
-          const ids = selRecs.map((r) => r.memberId).filter((x): x is string => !!x && !muted.has(x));
-          let last = "";
-          for (const id of ids) last = (await peersAct({ type: "peer.mute", memberId: id, on: true })).message;
-          toast(ids.length === 1 ? last : `Muted ${withCommas(ids.length)} fractionals. Their leads, team-ups and circle posts won't reach you.`);
-          setSel(new Set());
-        }}
-      >
-        Mute
-      </button>
-      <span className="fy-selnote">A referral goes to one fractional at a time. Open a card to refer a company.</span>
-      <button type="button" className="wb-sel-clear" onClick={() => setSel(new Set())}>
-        Clear
-      </button>
-    </div>
-  );
-
   /* ----- the table and the cards ----- */
-  const toggleSel = (id: string) =>
-    setSel((s) => {
-      const x = new Set(s);
-      if (x.has(id)) x.delete(id);
-      else x.add(id);
-      return x;
-    });
   const heads: { k: string; name: string; fill: string }[] = [
     { k: "name", name: "Name", fill: `${fill.named}% named` },
     { k: "fn", name: "Function", fill: "100%" },
@@ -527,9 +495,6 @@ export function FractionalsPage() {
       <table className="wb-table fy-table">
         <thead>
           <tr className="wb-head">
-            <th scope="col" className="wb-th-check">
-              <span className="sr-only">Select</span>
-            </th>
             {heads.map((h) => (
               <SortHeader key={h.k} s={fxSort} k={h.k} className={`fy-th-${h.k}`}>
                 {h.name}
@@ -537,7 +502,6 @@ export function FractionalsPage() {
             ))}
           </tr>
           <tr className="wb-fill">
-            <td />
             {heads.map((h) => (
               <td key={h.k} className="wb-fill-td">
                 {h.fill}
@@ -553,10 +517,7 @@ export function FractionalsPage() {
             const lw = leadsWord(r);
             const kn = ctx.know.get(keyOf(r));
             return (
-              <tr key={r.id} className={`${on || sel.has(r.id) ? "wb-on" : ""}${on ? " fy-open" : ""}`} onClick={(e) => !(e.target as HTMLElement).closest("button, a, input") && openCard(r)}>
-                <td className="wb-td-check">
-                  <input type="checkbox" className="wb-check" aria-label={`Select row ${i + 1}`} checked={sel.has(r.id)} onChange={() => toggleSel(r.id)} />
-                </td>
+              <tr key={r.id} className={`${on ? "wb-on" : ""}${on ? " fy-open" : ""}`} onClick={(e) => !(e.target as HTMLElement).closest("button, a, input") && openCard(r)}>
                 <td className="fy-td-name">
                   <span className="fy-namecell">
                     <button type="button" className="fy-namebtn" aria-label={`Open the card of ${nameOf(r)}, row ${i + 1}`} onClick={() => openCard(r)}>
@@ -667,7 +628,8 @@ export function FractionalsPage() {
     ["dir", `Directory · ${countText(data ? records.filter((r) => !r.you).length : null)}`],
     ["teams", `Your teams · ${countText(peers ? teams.length : null)}`],
     ["circle", !peers ? "Your circle · Loading" : peers.circle ? `Your circle · ${circleN}` : "Join a circle"],
-    ["muted", `Muted · ${countText(peers ? peers.muted.length : null)}`],
+    // Mute is gone (owner, Dec 22, 2026). Someone muted before stays muted until Unmute: the tab is there only for a member who has one.
+    ...(peers?.muted.length ? ([["muted", `Muted · ${countText(peers.muted.length)}`]] as [Bottom, string][]) : []),
   ];
   const openTeam = teams.find((t) => t.id === space) ?? null;
   const extra =
@@ -699,7 +661,6 @@ export function FractionalsPage() {
                 {ideal}
                 {network}
                 {starters}
-                {selbar}
                 {empty}
                 {!!rows.length && (cards || phone ? cardList : table)}
                 {more}
@@ -788,7 +749,7 @@ function headlineOf(view: FxView, records: FractionalRec[], rows: FractionalRec[
 function emptyWords(view: FxView, filtered: boolean, anySource: boolean): string {
   if (filtered) return "Nobody matches these filters.";
   if (view === "know") return anySource ? "Nobody in your contacts is on this list yet. Invite them from All." : "Connect your network above, and the fractionals you have already met show here.";
-  if (view === "passed") return "Nobody has referred you a company yet. While you are open to leads, a company a fractional refers to you opens free for you.";
+  if (view === "passed") return "Nobody has referred you a company yet. While you are open to leads, a fractional can refer you one.";
   if (view === "same") return "Say who your clients are, and Merlin finds the fractionals who serve the same kind.";
   return "Nobody on file yet.";
 }
@@ -946,7 +907,7 @@ function LeadsStrip({ peers, first, all, onAll, focus, openTeam }: { peers: Retu
         line={l.line}
         sub={
           l.status === "new"
-            ? `${l.note ? `“${l.note.slice(0, 90)}${l.note.length > 90 ? "…" : ""}” · ` : ""}${timeAgo(l.at)} · Opened free for you`
+            ? `${l.note ? `“${l.note.slice(0, 90)}${l.note.length > 90 ? "…" : ""}” · ` : ""}${timeAgo(l.at)}${l.opened ? " · Opened free for you" : ""}`
             : l.status === "taken"
               ? `${timeAgo(l.at)} · ${l.won ? "You won it" : `In your pipeline${l.stage ? `, at ${l.stage}` : ""}`}`
               : `${timeAgo(l.at)} · You said it is not for you. ${l.who.first} has been told.`
@@ -1004,13 +965,13 @@ function LeadsStrip({ peers, first, all, onAll, focus, openTeam }: { peers: Retu
       {col(
         "Referrals for you",
         toItems,
-        first ? (peers ? "" : "") : "Each one opened free for you",
+        "",
         first ? (
           <>
-            <span className="fy-pill">Example</span> A fractional refers you a company with an open role in your function. It opens free for you: take it, or say it is not for you.
+            <span className="fy-pill">Example</span> A fractional refers you a company with an open role in your function. Take it, or say it is not for you.
           </>
         ) : (
-          "No referrals for you yet. While you are open to leads, a company a fractional refers to you opens free for you."
+          "No referrals for you yet. While you are open to leads, a fractional can refer you a company."
         ),
         fresh,
       )}
@@ -1018,7 +979,7 @@ function LeadsStrip({ peers, first, all, onAll, focus, openTeam }: { peers: Retu
         "Referrals sent",
         byItems,
         peers.sent.length ? `${peers.sent.length} referred · ${taken} taken · ${won} won${earned ? ` · ${earned} credits earned` : ""}` : `${peers.passesLeft} of 10 referrals left today`,
-        "No referrals sent yet. Open a card and choose Refer it to a fractional. The company opens free for them, and you earn 5 credits when it is taken.",
+        "No referrals sent yet. Open a card and choose Refer it to a fractional. You earn 5 credits when it is taken.",
       )}
     </section>
   );
@@ -1163,9 +1124,11 @@ export function CardPanel({
               <button type="button" className="fy-link" onClick={() => setSheet("team")}>
                 <IconUsers size={13} /> Team up on a company
               </button>
-              <button type="button" className="fy-link fy-under" aria-pressed={muted} onClick={() => void peersAct({ type: "peer.mute", memberId: r.memberId!, on: !muted }).then((x) => toast(x.message, !x.ok))}>
-                {muted ? `Unmute ${fnm}` : `Mute ${fnm}`}
-              </button>
+              {muted && (
+                <button type="button" className="fy-link fy-under" onClick={() => void peersAct({ type: "peer.mute", memberId: r.memberId!, on: false }).then((x) => toast(x.message, !x.ok))}>
+                  Unmute {fnm}
+                </button>
+              )}
             </div>
           </>
         ) : (
@@ -1379,7 +1342,7 @@ export function YourCard({ me, mine, first, peers, onClose, onKnow, phone }: { m
             () => void run("dir", me.nameHidden ? { type: "settings", nameHidden: false } : { type: "settings", fractionals: !listed }),
           )}
           {sw("hide", "Hide my name on my seats", !!me.nameHidden, me.nameHidden ? 'On. Seats read "A fractional (name hidden)".' : "Off. Your name shows on your seats.", () => void run("hide", { type: "settings", nameHidden: !me.nameHidden }))}
-          {sw("leads", "Open to leads", me.leads !== false, me.leads !== false ? "On. A company referred to you opens free for you." : "Off. Nobody can refer you a company.", () => void run("leads", { type: "settings", leads: me.leads === false }))}
+          {sw("leads", "Open to leads", me.leads !== false, me.leads !== false ? "On. A fractional can refer you a company." : "Off. Nobody can refer you a company.", () => void run("leads", { type: "settings", leads: me.leads === false }))}
           {close && !evidenceSoonNow() ? (
             sw(
               "ev",
@@ -1479,21 +1442,17 @@ export function MutedList({ list }: { list: { id: string; name: string }[] }) {
   return (
     <div className="fy-extra">
       <h2>Muted</h2>
-      <p className="fy-note">No leads, team asks or circle posts from a muted member reach you. They are not told. Mute someone from their card.</p>
-      {list.length ? (
-        list.map((m) => (
-          <div key={m.id} className="fy-xrow">
-            <span className="fy-lead-t">
-              <strong>{m.name}</strong>
-            </span>
-            <button type="button" className="btn fy-btn-line" onClick={() => void peersAct({ type: "peer.mute", memberId: m.id, on: false }).then((x) => toast(x.message, !x.ok))}>
-              <IconCheck size={13} /> Unmute
-            </button>
-          </div>
-        ))
-      ) : (
-        <p className="fy-sub">Nobody is muted. You hear from every fractional you talk to.</p>
-      )}
+      <p className="fy-note">No leads, team asks or circle posts from a muted member reach you. They are not told.</p>
+      {list.map((m) => (
+        <div key={m.id} className="fy-xrow">
+          <span className="fy-lead-t">
+            <strong>{m.name}</strong>
+          </span>
+          <button type="button" className="btn fy-btn-line" onClick={() => void peersAct({ type: "peer.mute", memberId: m.id, on: false }).then((x) => toast(x.message, !x.ok))}>
+            <IconCheck size={13} /> Unmute
+          </button>
+        </div>
+      ))}
     </div>
   );
 }
