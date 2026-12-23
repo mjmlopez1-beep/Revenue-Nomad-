@@ -838,6 +838,36 @@ span.locked-site {
   width: min(420px, calc(100vw - 40px));
   pointer-events: none;
 }
+/* A note that must never cover a button: a band at the top of the page, above everything on it, not over it. */
+.toast-flow {
+  padding: env(safe-area-inset-top, 0px) 16px 0;
+  background: var(--ink);
+}
+.toast-flow .toast {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 12px 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+@media (max-width: 767px) {
+  .toast-flow .toast-act {
+    flex-wrap: wrap;
+    gap: 4px 12px;
+  }
+  .toast-flow .toast .toast-t {
+    flex: 1 1 calc(100% - 60px);
+    order: 1;
+  }
+  .toast-flow .toast .toast-x {
+    order: 2;
+    margin: -12px -12px auto 0;
+  }
+  .toast-flow .toast .toast-btn {
+    order: 3;
+    margin: 0 0 -6px -10px;
+  }
+}
 /* A question about a note that was open ("Did you send it?"): the sheet asks it itself while it is up, and no other sheet is ever under it. */
 body:has([aria-modal="true"]:not([hidden])) .toast-behind {
   display: none;

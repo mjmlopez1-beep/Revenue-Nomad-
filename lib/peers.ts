@@ -1349,7 +1349,8 @@ export function referEmail(o: { from: string; head: string; facts: string; line?
 
 /** The open link page (/l/<key>), as a person not on Merlin sees it. Only what the sender could see; never contact details, rates or other members. */
 export interface LeadPage {
-  state: "open" | "expired" | "off" | "joined";
+  /** `joined`: taken, and in their pipeline. `gone`: taken, and not there (never says why). */
+  state: "open" | "expired" | "off" | "joined" | "gone";
   from: string;
   head: string;
   facts: string[];
@@ -1374,8 +1375,9 @@ export async function leadLinkPage(key: string, nowMs = Date.now()): Promise<Lea
   const label = x.companyName(l.companyId) ?? describedOf(x, l.companyId).replace(/^A /, "a ");
   const st = linkStatus(l, nowMs);
   const f = leadFactsOf(x, l.companyId, l.roleId);
+  const inPipe = !!l.joined && (s.pipeline?.[l.joined]?.entries ?? []).some((e) => e.companyId === l.companyId);
   return {
-    state: st === "accepted" ? "joined" : st === "off" ? "off" : st === "expired" ? "expired" : "open",
+    state: st === "accepted" ? (inPipe ? "joined" : "gone") : st === "off" ? "off" : st === "expired" ? "expired" : "open",
     from: first,
     head: `${first} thinks ${label} fits you.`,
     facts: f.facts,
@@ -1471,7 +1473,8 @@ export async function settleLeadLinks(memberId: string, only?: string): Promise<
       if (!x.g.companies.has(l.companyId) || x.blocked(memberId, sender.id) || x.blocked(sender.id, memberId)) continue;
       const roleOk = l.roleId && openRolesAt(x, l.companyId).some((e) => e.id === l.roleId) ? l.roleId : undefined;
       const note = [l.why, l.way ? wayTheirs(l.way, firstOf(sender.name)) : ""].filter(Boolean).join(" ");
-      const { q } = startPass(x, them, l.companyId, roleOk, roleOk ? "role" : "record", note, now, !x.hiddenCo(l.companyId));
+      // Opens for them alone, free, exactly as a lead passed in the app: when the sender could see it as they sent it, or can now.
+      const { q } = startPass(x, them, l.companyId, roleOk, roleOk ? "role" : "record", note, now, !!l.gift || !x.hiddenCo(l.companyId));
       l.passId = q.id;
       // Waiting in their pipeline when they finish (spec): taken at once, at Target. No credits change hands here.
       q.status = "taken";
@@ -1656,7 +1659,7 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         const way = a.way ? wayOf(x, coId) : null;
         const at = takeAddress(s, email, nowMs);
         if (!at) throw new ActionError("Merlin has emailed them enough this week.");
-        const l: LeadLink = { id: newId("ll"), key: randomBytes(18).toString("base64url"), by: me.id, companyId: coId, ...(roleId ? { roleId } : {}), name, email, why, ...(way ? { way } : {}), at: now, exp: new Date(nowMs + LINK_DAYS * DAY).toISOString(), sent: at };
+        const l: LeadLink = { id: newId("ll"), key: randomBytes(18).toString("base64url"), by: me.id, companyId: coId, ...(roleId ? { roleId } : {}), name, email, why, ...(way ? { way } : {}), gift: !x.hiddenCo(coId), at: now, exp: new Date(nowMs + LINK_DAYS * DAY).toISOString(), sent: at };
         list.push(l);
         return { message: `Sent. Merlin emailed ${firstOf(name)} the lead.`, me: me.id, out: linkOut(x, l, base) };
       }
@@ -1678,7 +1681,7 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         if (!emailEnabled()) throw new ActionError("Merlin can't send email right now. Try again later.");
         const at = takeAddress(s, l.email, nowMs);
         if (!at) throw new ActionError("Merlin has emailed them enough this week.");
-        const fresh: LeadLink = { ...l, id: newId("ll"), key: randomBytes(18).toString("base64url"), at: now, exp: new Date(nowMs + LINK_DAYS * DAY).toISOString(), sent: at };
+        const fresh: LeadLink = { ...l, gift: !x.hiddenCo(l.companyId), id: newId("ll"), key: randomBytes(18).toString("base64url"), at: now, exp: new Date(nowMs + LINK_DAYS * DAY).toISOString(), sent: at };
         delete fresh.off;
         delete fresh.tapped;
         (p.links ??= []).push(fresh);

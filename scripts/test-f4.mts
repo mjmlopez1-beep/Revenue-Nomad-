@@ -297,6 +297,7 @@ async function main() {
   {
     await act("mem_ana", { type: "peer.refer", companyId: ACME, name: "Jo Stone", email: JO, why: "You'd be great as their Finance leader.", way: false });
     const l = (await t.loadState()).peers!.links!.find((y) => y.email === JO)!;
+    check("the link keeps that Ana could see the company when they sent it", l.gift === true, l.gift);
     const to = await peers.acceptLeadLink(l.key);
     const code = new URL(`https://x${to}`).searchParams.get("ref");
     check("Accept: the join with Ana's code, Jo's address filled in", !!to && !!code && to.includes(encodeURIComponent(JO)), to);
@@ -309,10 +310,23 @@ async function main() {
     check("the lead is Jo's, taken, no credit paid", !!pass && pass.to === jo.id && pass.by === "mem_ana" && pass.status === "taken");
     const entry = s.pipeline?.[jo.id]?.entries.find((e) => e.companyId === "c_acme");
     check("waiting at Target in Jo's pipeline, Ana's lead on it", entry?.stage === "reach" && entry.lead?.by === "mem_ana", entry);
+    check("the company is open for Jo, as a lead passed in the app opens it, and for nobody else", (await t.viewPatch(jo.token, [ACME]))?.companies?.find((c) => c.id === ACME)?.hidden === false && pass.opened === true);
     check("connected: Ana and Jo have a thread", !!pass.conversationId && (s.conversations ?? []).some((c) => c.id === pass.conversationId && [c.a, c.b].includes(jo.id) && [c.a, c.b].includes("mem_ana")));
     const ana = (await view("mem_ana")).referred!.find((x) => x.id === l.id)!;
     check("Ana sees Accepted (never Opened)", ana.status === "accepted" && core.REFER_STATUS_WORDS[ana.status] === "Accepted", ana);
     check("  and the page says it is in their pipeline", (await peers.leadLinkPage(l.key))?.state === "joined");
+    // Blocked, by either of them: true while the lead is still in Jo's pipeline, and never "in your pipeline" once it isn't. No word of why.
+    const pageNow = async () => { const p = await peers.leadLinkPage(l.key); return p?.state; };
+    for (const [a, b] of [["mem_ana", jo.id], [jo.id, "mem_ana"]]) {
+      await t.tableInternals.mutate((st) => void (st.blocks = { [a]: [b] }));
+      check(`  ${a === jo.id ? "Jo blocks Ana" : "Ana blocks Jo"}: still in the pipeline, still said`, (await pageNow()) === "joined");
+    }
+    let kept: unknown;
+    await t.tableInternals.mutate((st) => { kept = st.pipeline![jo.id]; delete st.pipeline![jo.id]; });
+    check("  blocked and not in the pipeline: no longer available", (await pageNow()) === "gone");
+    await t.tableInternals.mutate((st) => void (st.blocks = {}));
+    check("  not in the pipeline for any other reason: the same words", (await pageNow()) === "gone");
+    await t.tableInternals.mutate((st) => void (st.pipeline![jo.id] = kept as never));
     check("  and Turn off does nothing now", /accepted it already/.test((await act("mem_ana", { type: "peer.linkOff", id: l.id })).message));
   }
 

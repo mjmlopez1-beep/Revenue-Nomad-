@@ -107,7 +107,11 @@ function world(d: string, change?: (seed: any, st: any) => void) {
     { ...base, id: "ll_else_late", key: LEADS_ELSE.late, email: "lee.late@example.com" },
     { ...base, id: "ll_else_other", key: LEADS_ELSE.other, email: "lee.other@example.com" },
     { ...base, id: "ll_else_mine", key: LEADS_ELSE.mine, email: "loop-long@example.com" },
+    { ...base, id: "ll_gift", key: "leadkeymadeupgift000001", email: "lee.gift@example.com" },
+    { ...base, id: "ll_gift2", key: "leadkeymadeupgift000002", email: "lee.gift2@example.com", gift: true },
   );
+  // Dana could see the company when they sent this one: it opens for Lee.
+  st.peers.links[0].gift = true;
   change?.(seed, st);
   writeFileSync(sf, JSON.stringify(seed));
   writeFileSync(f, JSON.stringify(st));
@@ -250,6 +254,78 @@ async function rules() {
     check("another member taking it after: nothing", (await acceptOwnLead(LEADS_ELSE.mine, DANA)) === null);
   }
 
+  // The company opens for the person the lead was sent to, exactly as one passed to them in the app: free, once, for them alone.
+  {
+    const { performPeer, acceptOwnLead, settleLeadLinks } = (await import("../lib/peers")) as any;
+    const CO = "c_lpfernhill";
+    const held = async (id: string) => {
+      const st = await loadState();
+      return { keys: Object.entries(st.unlocks).filter(([k, l]: any) => (k.startsWith(CO) || /fernhill/.test(k)) && l.includes(id)).map(([k]) => k).sort(), history: (st.credits?.[id] ?? []).length };
+    };
+    const seen = async (token: string) => {
+      const v = await buildView(token);
+      return { locked: v.companies.find((c: any) => c.id === T.pubId(CO)).hidden, credits: v.me.credits, left: v.me.proOpens?.left ?? null };
+    };
+    // Locked to Dana too: described, never named, and nothing opens, by the link as in the app.
+    const shut = { app: T.accessFor(await loadState(), LONG), pass: (await loadState()).peers.passes.find((q: any) => q.to === LONG && q.companyId === CO), keys: (await held(LONG)).keys };
+    check("a lead whose company is locked to Dana, accepted by Jordan: it opens nothing", !!shut.pass && !shut.pass.opened && !shut.keys.length, shut);
+    // A plan change after sending takes nothing back: Dana could see it when they sent this one.
+    const later = await joinMember("Lee Laterseen", "lee.gift2@example.com", inviteCode(DANA), "10.0.8.2");
+    await settleLeadLinks(later.id);
+    check("Dana could see it when they sent it, and can't now: it still opens", (await seen(later.token)).locked === false);
+    await T.mutate((s: any) => void (s.unlocks[`${CO}.identity`] = [...(s.unlocks[`${CO}.identity`] ?? []), DANA]));
+    const free = await seen(TOK.FREE);
+    await performPeer("tok-loop-dana-0001", { type: "peer.pass", memberId: T.pubId("mem_loop_free"), companyId: T.pubId(CO), note: "Yours." });
+    const app = await held("mem_loop_free");
+    const appSeen = await seen(TOK.FREE);
+    check("passed in the app: the company opens, for no credits", app.keys.includes(`${CO}.identity`) && !appSeen.locked && appSeen.credits === free.credits, { app, free, appSeen });
+    const other = await held(LONG);
+    const m = await joinMember("Lee Giftmade", "lee.gift@example.com", inviteCode(DANA), "10.0.8.1");
+    const before = await seen(m.token);
+    await settleLeadLinks(m.id);
+    const got = await held(m.id);
+    const after = await seen(m.token);
+    check("joined from the link: opens the same as in the app, no more and no less, for no credits", before.locked && !after.locked && JSON.stringify(got.keys) === JSON.stringify(app.keys) && after.credits === before.credits, { got, app, before, after });
+    check("  for them alone", JSON.stringify(await held(LONG)) === JSON.stringify(other));
+    check("  once: signing in again changes nothing", (await settleLeadLinks(m.id)) === false && JSON.stringify(await held(m.id)) === JSON.stringify(got));
+    // A member on the trial, signed in: none of the day's opens are used.
+    await T.mutate((s: any) => void s.peers.links.push({ ...s.peers.links.find((l: any) => l.id === "ll_gift"), id: "ll_gift3", key: "leadkeymadeupgift000003", email: "loop-trial@example.com", joined: undefined, joinedAt: undefined, passId: undefined, tapped: undefined }));
+    const t0 = await seen(TOK.TRIAL);
+    const to = await acceptOwnLead("leadkeymadeupgift000003", "mem_loop_trial");
+    const t1 = await seen(TOK.TRIAL);
+    check("accepted by a member on the trial: open, none of the day's opens used", to === `/?c=${T.pubId(CO)}` && t0.locked && !t1.locked && t1.left === t0.left && t1.left !== null && JSON.stringify((await held("mem_loop_trial")).keys) === JSON.stringify(app.keys), { to, t0, t1 });
+
+    // A lead that ended is never set-up's way on: Lee has the invite's ending instead, or none.
+    const arrive = async (f?: (s: any) => void, undo?: (s: any) => void) => {
+      if (f) await T.mutate((s: any) => void f(s));
+      const a = (await buildView(m.token)).me.arrive as any;
+      if (undo) await T.mutate((s: any) => void undo(s));
+      return a;
+    };
+    const pass = (s: any) => s.peers.passes.find((q: any) => q.id === s.peers.links.find((l: any) => l.id === "ll_gift").passId);
+    const ended = (a: any) => !!a && !a.lead && !/lead/.test(a.more?.label ?? "");
+    const up = await arrive();
+    check("a lead that stands: set-up ends on it", up?.lead === true && up.more?.label === "See Dana's lead", up);
+    const role = "e_lpfernhill";
+    const open = await arrive((s) => void (pass(s).roleId = role));
+    check("  for an open role: the same", open?.lead === true, open);
+    const cases: [string, (s: any) => void, (s: any) => void][] = [
+      ["its role is closed", (s) => void (s.scan.roles[CO].closedAt = iso(0)), (s) => ((s.scan.roles[CO].closedAt = null), void delete pass(s).roleId)],
+      ["they said no to it", (s) => void (pass(s).status = "declined"), (s) => void (pass(s).status = "taken")],
+      ["its company is gone from Merlin", (s) => void (pass(s).companyId = "c_nolongerhere"), (s) => void (pass(s).companyId = CO)],
+      ["Dana closed their account", (s) => void ((s.closures ??= {})[DANA] = { at: iso(0) }), (s) => void delete s.closures[DANA]],
+      ["Dana blocked them", (s) => void ((s.blocks ??= {})[DANA] = [m.id]), (s) => void delete s.blocks[DANA]],
+      ["they blocked Dana", (s) => void ((s.blocks ??= {})[m.id] = [DANA]), (s) => void delete s.blocks[m.id]],
+    ];
+    for (const [k, f, undo] of cases) {
+      const a = await arrive(f, undo);
+      check(`  ${k}: set-up ends as for everyone, with no lead`, ended(a), a);
+      if (/closed their|blocked/.test(k)) check("    and no card of Dana's either", !a?.more, a);
+    }
+    check("  (and it stands again once each is put back)", (await arrive())?.lead === true);
+    await T.mutate((s: any) => void (s.unlocks[`${CO}.identity`] = s.unlocks[`${CO}.identity`].filter((x: string) => x !== DANA)));
+  }
+
   // The lead part has its own switch: with only that off, a lead is told, accepted and ended as with everything off.
   {
     const { acceptLeadLink, referEmail, settleLeadLinks } = (await import("../lib/peers")) as any;
@@ -338,7 +414,7 @@ async function walk(br: any, w: number) {
   const sees = (p: any, re: RegExp, ms = 20_000) => p.waitForFunction(([x, fl]: string[]) => new RegExp(x, fl).test(document.body.innerText.replace(/\s+/g, " ")), [re.source, re.flags], { timeout: ms }).then(() => true, () => false) as Promise<boolean>;
   const want = (name: string, ok: boolean, detail?: unknown) => (OFF ? undefined : check(T(name), ok, detail));
   /** Set-up, to its end (as scripts/test-joined.mts walks it). `own`: the seat they claimed is in it already, so no company is typed. `last`: the last button's words, when it isn't Home. */
-  const setUp = async (p: any, o: { own?: RegExp; last?: string; shots?: string; home?: boolean; lead?: boolean; /** As it was: the daily email leads straight Home. */ old?: boolean } = {}) => {
+  const setUp = async (p: any, o: { own?: RegExp; last?: string; shots?: string; home?: boolean; lead?: boolean; /** As it was: the daily email leads straight Home. */ old?: boolean; /** On the last screen, before its button is tapped. */ atLast?: () => Promise<void> } = {}) => {
     const go = (!o.home && o.last) || "Show me companies";
     const own = !!o.own && !OFF;
     await p.getByRole("button", { name: own ? /Add your other fractional clients/ : /Add your best fractional clients/ }).click();
@@ -373,6 +449,7 @@ async function walk(br: any, w: number) {
       const ends = o.lead ? [o.last!, "Show me companies"] : ["Show me companies", o.last ?? ""];
       want(`${o.shots ?? go}: set-up's last button is ${ends[0]}, ${ends[1] ? `with one quiet link, ${ends[1]}` : "with no other link"}`, lime.join() === ends[0] && quiet.join() === ends[1], { lime, quiet });
       if (o.shots) await shot(p, `${o.shots}-7-last`);
+      await o.atLast?.();
       await b.click();
     }
   };
@@ -413,6 +490,79 @@ async function walk(br: any, w: number) {
     await plain.locator(".mk-hero h1").waitFor();
     const standard = await heroOf(plain);
     await plain.close();
+    // First: its claims need their seats still free (the scenes after it claim them).
+    if (on("kept") && !OFF) {
+      // Typed before the page is ready: its scripts held back, then a slow phone. The box keeps the text, and it is what is sent.
+      const early = async (u: string, slow = 12) => {
+        const p = await visit("/robots.txt");
+        let go = () => {};
+        const ready = new Promise<void>((ok) => (go = ok));
+        await p.route("**/_next/static/**/*.js*", async (r: any) => (await ready, r.continue()));
+        const cdp = await p.context().newCDPSession(p);
+        await cdp.send("Emulation.setCPUThrottlingRate", { rate: slow });
+        const sent: any[] = [];
+        for (const api of ["**/api/table*", "**/api/table/names*"]) await p.route(api, (r: any) => (r.request().method() === "POST" ? (sent.push(r.request().postDataJSON()), r.fulfill({ status: 400, contentType: "application/json", body: '{"error":"Stopped here."}' })) : r.continue()));
+        await p.goto(BASE + u, { waitUntil: "commit" });
+        return { p, go, sent, asked: async (n = 1) => { for (let i = 0; i < 100 && sent.length < n; i++) await p.waitForTimeout(200); return sent; } };
+      };
+      {
+        const { p, go, sent, asked } = await early("/");
+        const box = p.locator('.mk-hero input[type="email"]');
+        await box.fill("early@example.com");
+        go();
+        await p.waitForFunction(() => { const b = document.querySelector(".mk-hero form"); return !!b && Object.keys(b).some((k) => k.startsWith("__reactProps")); });
+        want("join: an email typed before the page is ready stays", (await box.inputValue()) === "early@example.com", await box.inputValue());
+        await p.locator('.mk-hero button[type="submit"]').click();
+        await p.locator('.mk-hero input[autocomplete="name"]').fill("Early Typedmade");
+        await p.locator('.mk-hero button[type="submit"]').click();
+        await asked();
+        want("join: what was typed early is what is sent", sent[0]?.join?.email === "early@example.com" && sent[0]?.join?.name === "Early Typedmade", { sent, says: await text(p, ".mk-hero-copy") });
+        await p.locator(".mk-hero").getByRole("button", { name: "Change email" }).click();
+        want("join: Change email shows the email typed, ready to fix", (await box.inputValue()) === "early@example.com", await box.inputValue());
+        await box.fill("second@example.com");
+        await p.locator('.mk-hero button[type="submit"]').click();
+        want("join: a changed email, and an empty name box", (await sees(p, /Joining as second@example\.com/)) && (await p.locator('.mk-hero input[autocomplete="name"]').inputValue()) === "", await text(p, ".mk-hero-copy"));
+      }
+      {
+        const { p, go, sent, asked } = await early("/");
+        go();
+        await p.getByRole("button", { name: /^Sign in$/ }).first().click();
+        const box = p.locator('.lp-dialog input[placeholder="Paste it here"]');
+        await box.fill("made-up-link-0001");
+        await p.locator(".lp-dialog form button[type=submit]").click();
+        await asked();
+        want("sign in: the link typed is the link sent", sent[0]?.signIn === "made-up-link-0001", { sent, says: await text(p, ".lp-dialog") });
+      }
+      {
+        const { p, go, sent, asked } = await early(claimPath("two"));
+        const box = p.locator('.cl-form input[type="email"]');
+        await box.fill("early.claim@example.com");
+        go();
+        await p.waitForFunction(() => { const b = document.querySelector(".cl-form"); return !!b && Object.keys(b).some((k) => k.startsWith("__reactProps")); });
+        await p.locator('.cl-form button[type="submit"]').click();
+        await p.waitForTimeout(500);
+        const act = async () => (await asked()).find((x) => x?.op === "activate");
+        want("claim, several seats: an email typed before the page is ready is the one sent", (await act())?.email === "early.claim@example.com", { sent, says: (await text(p)).slice(0, 500) });
+      }
+      {
+        const { p, go, sent } = await early(claimPath("demand"));
+        go();
+        await p.getByRole("button", { name: /claim|yes|mine/i }).first().click();
+        await p.locator('.cl-form input[type="email"]').fill("one.claim@example.com");
+        await p.locator('.cl-form input[autocomplete="name"]').fill("Claire Typedmade");
+        await p.locator('.cl-form button[type="submit"]').click();
+        for (let i = 0; i < 100 && !sent.some((x) => x?.op === "join"); i++) await p.waitForTimeout(200);
+        const j = sent.find((x) => x?.op === "join");
+        want("claim: the email and name typed are what is sent", j?.email === "one.claim@example.com" && j?.name === "Claire Typedmade", { sent, says: (await text(p)).slice(0, 500) });
+        await p.getByRole("button", { name: /Already on Merlin\? Sign in/ }).click();
+        const link = p.locator('.cl-form input[inputmode="url"]');
+        want("claim: the sign-in box starts empty, never with the email in it", (await link.inputValue()) === "", await link.inputValue());
+        await link.fill("made-up-link-0002");
+        await p.locator('.cl-form button[type="submit"]').last().click();
+        for (let i = 0; i < 100 && !sent.some((x) => x?.signIn); i++) await p.waitForTimeout(200);
+        want("claim: the link typed is the link sent", sent.some((x) => x?.signIn === "made-up-link-0002"), sent);
+      }
+    }
     if (on("invite")) {
       const p = await visit(`/i/${INV}`);
       await p.locator(".mk-hero h1").waitFor();
@@ -563,6 +713,7 @@ async function walk(br: any, w: number) {
       await p.waitForTimeout(4000);
       const body = await text(p);
       want("lead: after set-up, the lead's company comes first", /[?&]c=/.test(p.url()) && /Fernhill Data/.test(body) && /Dana/.test(body), { at: p.url(), body: body.slice(0, 900) });
+      want("lead: the company is open, for free, with nothing left to open", !/Open Fernhill Data to see|left today|Unlock/.test(body.replace(/Trial:.*?left today/g, "")) && !(await p.locator("[data-co-unlock]").count()), body.slice(0, 900));
       await shot(p, "lead-3-first");
     }
     if (on("leadelse") && !OFF) {
@@ -671,6 +822,42 @@ async function walk(br: any, w: number) {
         const q = await visit(u ? u.pathname + u.search : "/");
         await inSetup(q, "emailed link", /Willowbrook AI Fractional CMO Claimed/);
         await shot(q, "mail-3-setup");
+
+        // The ask about the other device: seen, answerable, and never over a button, from the first screen to the last.
+        const a = await visit("/");
+        const f = a.locator(".mk-hero");
+        await f.locator('input[type="email"]').fill("note.new@example.com");
+        await join(a, "Lee Notemade");
+        await sees(a, /inbox/i);
+        const n = mails.find((x) => String(x.to).includes("note.new@example.com"));
+        const nl = /https?:\/\/[^\s"<>]+[?&]k=[^\s"<>]+/.exec(n?.text ?? "")?.[0] ?? "";
+        const b = await visit("/robots.txt");
+        // The note's 30 seconds, held for the whole walk.
+        await b.addInitScript("{ const t = window.setTimeout; window.setTimeout = (f, ms, ...a) => t(f, ms === 30000 ? 600000 : ms, ...a); }");
+        await b.goto(nl ? BASE + new URL(nl).pathname + new URL(nl).search : BASE);
+        const note = async (where: string) => {
+          await b.locator(".toast", { hasText: /another device/ }).waitFor();
+          const r = await b.evaluate(async () => {
+            const box = document.querySelector<HTMLElement>(".toast .toast-t")!.closest<HTMLElement>(".toast")!;
+            const over = new Set<string>();
+            const end = document.documentElement.scrollHeight;
+            for (let y = 0; y <= end; y += 200) {
+              window.scrollTo(0, y);
+              await new Promise((ok) => requestAnimationFrame(() => ok(0)));
+              const t = box.getBoundingClientRect();
+              for (const e of document.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, [role=button], [role=radio], [role=checkbox]")) {
+                const x = e.getBoundingClientRect();
+                if (!box.contains(e) && x.width > 1 && x.height > 1 && getComputedStyle(e).visibility !== "hidden" && x.left < t.right - 1 && t.left < x.right - 1 && x.top < t.bottom - 1 && t.top < x.bottom - 1) over.add(e.innerText || e.getAttribute("aria-label") || e.tagName);
+              }
+            }
+            window.scrollTo(0, 0);
+            return { over: [...over], says: box.innerText.replace(/\s+/g, " "), wide: document.documentElement.scrollWidth > window.innerWidth };
+          });
+          want(`the note about another device, ${where}: covers no button, and asks with its own`, !r.over.length && !r.wide && /Did you ask for this link on another device just now\? .*Yes, sign it in/.test(r.says), r);
+        };
+        await note("set-up's first screen");
+        await shot(b, "note-1-first");
+        await setUp(b, { atLast: async () => (await note("set-up's last screen"), await shot(b, "note-2-last"), await b.getByRole("button", { name: "Yes, sign it in" }).click(), want("  Yes, sign it in: the other device is told it is signing in", await sees(b, /Your other device is signing in now/)), want("  and it signs in there", await a.locator(".mk-hero").waitFor({ state: "detached" }).then(() => true, () => false))) });
       } finally {
         box.close();
       }
