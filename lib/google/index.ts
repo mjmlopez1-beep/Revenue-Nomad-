@@ -6,6 +6,7 @@
  * builds anything for another member, an admin (Pilot metrics get counts only, networkCounts), the
  * radar's shared model or the weekly email.
  */
+import { tidyTitle } from "../titleTidy";
 import { noOf, Room } from "../room";
 import { timed } from "../slow";
 import { crystalBucket } from "../radar/bucket";
@@ -1465,7 +1466,7 @@ export async function saveFromClaude(member: Member, entriesRaw: unknown, nowMs 
     const raw = String(e.company ?? "").trim();
     if (typeof e.relationship === "string" && e.relationship.toLowerCase() === "fractional" && typeof e.person_name === "string" && e.person_name.trim()) {
       const mail = raw.includes("@") && /^[^\s@<>,]+@[^\s@<>,]+\.[a-z]{2,}$/i.test(raw) ? raw.toLowerCase() : null;
-      const title = typeof e.person_title === "string" ? e.person_title.replace(/\s+/g, " ").trim().slice(0, 100) : "";
+      const title = typeof e.person_title === "string" ? tidyTitle(e.person_title.replace(/\s+/g, " ")).slice(0, 100) : "";
       const emails = Number.isFinite(Number(e.emails)) ? Math.max(0, Math.min(100_000, Math.round(Number(e.emails)))) : 0;
       const last = cleanDate(e.last_contact, nowMs);
       frs.push({ name: e.person_name.replace(/\s+/g, " ").trim().slice(0, 80), ...(title ? { title } : {}), ...(mail ? { email: mail } : raw ? { company: raw.slice(0, 120) } : {}), ...(emails ? { emails } : {}), ...(last ? { last } : {}) });
@@ -1493,7 +1494,7 @@ export async function saveFromClaude(member: Member, entriesRaw: unknown, nowMs 
     const first = cleanDate(e.first_contact, nowMs);
     const rel = typeof e.relationship === "string" && relationships().includes(e.relationship.toLowerCase()) ? e.relationship.toLowerCase() : undefined;
     const name = typeof e.person_name === "string" ? e.person_name.replace(/\s+/g, " ").trim().slice(0, 80) : "";
-    const title = typeof e.person_title === "string" ? e.person_title.replace(/\s+/g, " ").trim().slice(0, 100) : "";
+    const title = typeof e.person_title === "string" ? tidyTitle(e.person_title.replace(/\s+/g, " ")).slice(0, 100) : "";
     const c = incoming.get(id) ?? { people: [], ...(host ? { domain: host } : {}) };
     c.emails = (c.emails ?? 0) + emails;
     if (last && (!c.last || last > c.last)) c.last = last;

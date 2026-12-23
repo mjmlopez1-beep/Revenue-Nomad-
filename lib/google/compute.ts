@@ -9,6 +9,7 @@
  * from Contacts matches only when it is exact (companyKey), names one company, and isn't generic.
  */
 import { siteKey } from "../tableFields";
+import { tidyTitle } from "../titleTidy";
 import { companyKey, isPlaceholderCompany } from "../scan/clean";
 import {
   AUTOMATED_LOCAL, LOOSE_MAX, NAMED_MAX, PEOPLE_MAX, domainOf, isBulkDomain, isDecisionMaker, isFreeMail, warmthScore, workDomain,
@@ -255,7 +256,7 @@ export function contactsSource(saved: GContact[], other: GContact[], dir: Direct
   const add = (c: GContact, isSaved: boolean) => {
     const name = personName(c.names?.[0]?.displayName);
     const org = c.organizations?.[0];
-    const title = cleanText(org?.title, 80);
+    const title = tidyTitle(cleanText(org?.title, 80)) || undefined;
     const orgName = isSaved ? cleanText(org?.name, 80) : undefined;
     const emails = (c.emailAddresses ?? []).map((e) => String(e.value ?? "").trim().toLowerCase()).filter((e) => !!domainOf(e));
     let company: string | null = null;

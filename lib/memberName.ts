@@ -18,6 +18,7 @@
  */
 import { shortName } from "./fractionalsCore";
 import { NAME_HIDDEN } from "./tableFields";
+import { tidyTitle } from "./titleTidy";
 
 /** What a member chose about their name, as the profile keeps it. */
 export interface NamePrefs {
@@ -113,7 +114,7 @@ const TITLE_LIKE_MAX = 60;
  * Empty when they gave none: show the name alone.
  */
 export function ownTitle(prof: { title?: string | null; headline?: string | null } | null | undefined): string {
-  const t = String(prof?.title ?? "").trim();
+  const t = tidyTitle(prof?.title);
   if (t && t !== "Member") return t;
   const h = String(prof?.headline ?? "").replace(/\s+/g, " ").trim();
   if (h && h.length <= TITLE_LIKE_MAX && !/[.!?]$/.test(h)) return h;

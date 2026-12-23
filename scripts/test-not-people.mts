@@ -158,7 +158,7 @@ check("a leader of another company is not this company's top leader", L.c_mix.as
 check("a good record is left as it was", L.c_ok.functions.Sales?.name === "Lena Brandt" && L.c_ok.top?.name === "Ivy Larkspur" && !L.c_ok.aside, L.c_ok);
 check("the news of a false leader goes aside with them, a real one's stays", (s.leaderArrivals ?? []).map((x) => x.companyId).join() === "c_ok" && L.c_bad.aside?.arrivals?.length === 1, s.leaderArrivals);
 const line = said.find((x) => x.startsWith("leaders: false people hidden"));
-check("the log has counts only", line === "leaders: false people hidden 7, team reads that were not a team page 3, at 4 companies, arrivals 1, left because a member has them 4", line);
+check("the log has counts only", line === "leaders: false people hidden 7, team reads that were not a team page 3, at 4 companies, arrivals 1, left because a member has them 4, titles tidied 0", line);
 const once = JSON.stringify(L.c_bad);
 const n = noAside();
 const H = L.c_held;

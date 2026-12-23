@@ -17,6 +17,7 @@
 import { STANDARD_FIELDS, toStandard } from "./industryMap";
 import { NEVER_NAME_REFUSED, neverAName } from "./nameWords";
 import { parseRate } from "./rates";
+import { tidyTitle } from "./titleTidy";
 
 export type Entity = "company" | "engagement" | "contact";
 export type FieldKind = "text" | "url" | "email" | "phone" | "month" | "monthOrOngoing" | "number" | "choice";
@@ -849,7 +850,7 @@ export function cleanValue(f: FieldDef, raw: unknown): { value?: string; error?:
     }
     return { value: slash < 0 ? host : host + u.slice(slash) };
   }
-  const v = cut(whole, 200).trim();
+  const v = cut(f.key === "title" || f.key === "role" ? tidyTitle(whole) : whole, 200).trim();
   if (!v) return { error: "It's still empty. Add something first." };
   switch (f.kind) {
     case "email":
