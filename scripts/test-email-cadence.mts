@@ -444,7 +444,7 @@ async function main() {
     const mondays = d.days.filter((x) => new Date(`${x.day}T00:00:00Z`).getUTCDay() === 1);
     check("the next 4 weeks, by day: counts only, nothing sent", plan.status === 200 && mails.length === 1 && d.looked > 3 && mondays.length >= 3 && mondays.every((x) => x.crystal > 0) && !/Loopmade|made|example|mem_/.test(raw), raw.slice(0, 700));
     check("it says how many members would meet the cap", typeof d.members.capped === "number" && d.days.every((x) => typeof x.capped === "number"));
-    check("a closed account's part goes with it", /g\.agreed, g\.monthly, g\.sched, g\.tz\]/.test(read("lib/growCore.ts")));
+    check("a closed account's part goes with it", /g\.agreed, g\.monthly, g\.sched, g\.tz[,\]]/.test(read("lib/growCore.ts")));
   }
 }
 
