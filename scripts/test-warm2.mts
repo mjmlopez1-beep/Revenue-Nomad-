@@ -372,6 +372,10 @@ async function main() {
     for (const p of Object.values((s as unknown as { routes: Record<string, Record<string, { log: { at: string }[] }>> }).routes.mem_au)) for (const l of p.log) l.at = X.ago(9);
   });
   check("...nine days on the company's page asks for the follow-up", K.wayStep((await company("au", X.CO.fernhill)).ways[0], true)?.kind === "follow", (await company("au", X.CO.fernhill)).ways[0]);
+  // "No reply yet" said there: the step says a nudge is drafted, so it carries it, and the page offers the follow-up.
+  const nr = await Ways.wayAct(X.TOK("au"), pub(X.CO.fernhill), { do: "step", step: 2, answer: "noreply" });
+  const nrStep = nr.view.plan?.current?.steps.find((x) => x.n === 2);
+  check("No reply yet: a nudge is said to be drafted only when the step carries one, and the page offers the follow-up", /^Got it\./.test(nr.message) && !!nrStep && /drafted/i.test(nr.message + JSON.stringify(nr.view.plan!.log)) === !!nrStep.nudge?.body && K.wayStep((await company("au", X.CO.fernhill)).ways[0], true)?.kind === "follow", [nr.message, nrStep]);
   check("a page's heading saved as a person decides nothing: no decision maker is said, and no note to them is offered", fern.decider === null && fern.direct === null, [fern.decider, fern.direct]);
   check("...and is nowhere by name", !/Tool Catalog/.test((await auAll()) + joAll) && !(await search("au", "Tool Catalog")).people.length && !(await search("jo", "Tool Catalog")).people.length);
 

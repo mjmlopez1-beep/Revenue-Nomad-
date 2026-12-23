@@ -1232,7 +1232,7 @@ function logWords(l: Plan.PlanLog, byId: Map<string, RouteView>, est: number): s
     case "intro":
       return between === 0 ? `${cap(last)} replied` : r && catchUpRoute(r) ? `${cap(at(0))} replied` : `${cap(at(step - 2))} introduced you to ${at(step - 1)}`;
     case "noreply":
-      return `No reply yet from ${between === 0 ? last : at(Math.max(0, step - 2))}. Nudge drafted`;
+      return `No reply yet from ${between === 0 ? last : at(Math.max(0, step - 2))}${r && !r.steps[step - 1]?.nudge ? "" : ". Nudge drafted"}`;
     case "nudged":
       return `Nudged ${between === 0 ? last : at(Math.max(0, step - 2))}`;
     case "cant":
@@ -1941,7 +1941,7 @@ export function planLinesOf(seed: Seed, s: State, m: Member, nowMs = Date.now())
         ? "Every step is done. Next: the proposal."
         : waiting
           ? p.nudge
-            ? `You asked ${whoNow} ${daysAgo(lastSent(p) ?? p.at, nowMs)}. No reply yet. A short nudge is drafted.`
+            ? `You asked ${whoNow} ${daysAgo(lastSent(p) ?? p.at, nowMs)}. No reply yet.${st?.nudge ? " A short nudge is drafted." : ""}`
             : `Waiting on ${whoNow}. Merlin checks back with you on ${nudgeOn ?? P.shortDay(Plan.businessDaysAfter(Date.parse(p.log[p.log.length - 1]?.at ?? p.at), checkBack(p)))}.`
           : st?.detail ?? "",
       nudgeDue: v.nudgeDue,
@@ -1953,7 +1953,7 @@ export function planLinesOf(seed: Seed, s: State, m: Member, nowMs = Date.now())
     });
   }
   // Still going first; a nudge due, then a nudge drafted, then the latest.
-  const nudged = (x: PlanLine) => (x.nudgeDue ? 2 : x.now?.kind === "wait" && /nudge is drafted/.test(x.line) ? 1 : 0);
+  const nudged = (x: PlanLine) => (x.nudgeDue ? 2 : x.now?.kind === "wait" && /No reply yet/.test(x.line) ? 1 : 0);
   return out.sort((a, b) => Number(a.done) - Number(b.done) || nudged(b) - nudged(a) || b.updatedAt.localeCompare(a.updatedAt));
 }
 const lastSent = (p: Plan.RoutePlan) => {
@@ -2072,7 +2072,10 @@ export async function wayAct(token: string | null, pub: unknown, op: WayOp, nowM
       op.answer === "sent"
         ? `Step ${at} done. Merlin checks back with you on ${P.shortDay(Plan.businessDaysAfter(nowMs, checkBack(had)))}.`
         : op.answer === "noreply"
-          ? `Got it. Merlin drafted a short nudge for you to send on ${P.shortDay(had.nudge!)}, and reminds you then.`
+          ? // Said as drafted only when the step carries one: with nothing on file to say, or to a peer, there is only the reminder.
+            r.view.steps[at - 1]?.nudge
+            ? `Got it. Merlin drafted a short nudge for you to send on ${P.shortDay(had.nudge!)}, and reminds you then.`
+            : `Got it. Merlin reminds you to follow up on ${P.shortDay(had.nudge!)}.`
           : op.answer === "nudged"
             ? "Nudge logged."
             : op.answer === "booked"
