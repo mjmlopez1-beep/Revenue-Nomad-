@@ -74,7 +74,7 @@ import { closestCase, resultWords } from "../evidence/closest";
 import type { RadarRow } from "../radar/types";
 import { isFullTimeRole, roleKey } from "../matchRules";
 import { countsAsDemand, groupOf, kindLabel, networkGroupTitle } from "../oppKind";
-import { seatGoing } from "../seatNow";
+import { seatGoing, seatSaidNow } from "../seatNow";
 import { MORE_MOVES_LINE, buyerWhat, findBuyer, hiredWords, isBuyer, knowLine, moveWithoutPerson, type FindBuyer } from "../moves";
 import { decidesFor } from "../decidesTitle";
 import { draftNote, noteFacts } from "../moveNote";
@@ -354,7 +354,7 @@ export function reachOf(e: EngagementRec, i: CoInfo, mv: MemberView, base = publ
   const first = firstOf(h.v);
   const me = mv.view.me;
   const linkedin_search = `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(h.v)}`;
-  const words = { first, role: shown(e.cells.role), fn: shown(e.cells.function), company: i.c.name, myTitle: me?.title ?? null, myFn: me?.function ?? null };
+  const words = { first, role: shown(e.cells.role), fn: shown(e.cells.function), company: i.c.name, now: seatSaidNow(e), myTitle: me?.title ?? null, myFn: me?.function ?? null };
   if (h.member)
     return {
       next_step: `Message ${first}`,

@@ -20,6 +20,8 @@ for(const grouped of [true,false]) for(const [k,fn,x] of kinds){const g=grouped?
 mk("c_giant","Giantmart Stores","1,001+");for(const n of ["Mara Grouper","Mara Splitter","Sal Grouper","Sal Splitter"])E.push(seat("eg"+n.replace(" ",""),"c_giant","Marketing",n,{status:"Ended",start:"2019-01",end:"2020-01"},n.includes("Grouper")?(n[0]==="S"?"p_0b0b0b0b01":"p_0b0b0b0b02"):undefined));
 const solo=["c_solo_a","c_solo_b","c_solo_c"].map((id,i)=>mk(id,`Solo${"abc"[i]} Works`));solo.forEach((id,i)=>E.push(seat("eso"+i,id,"RevOps","Nola Addressly",{})));
 C.push(co("c_side","Sidewise Works","1,001+"));E.push(seat("eside","c_side","RevOps","Wyn Sideman",{}));
+const priv=["hid","pub","blk","blkd","dirno"];for(const k of priv){for(const n of ["a","b"]){const id=`c_${k}_${n}`;C.push(co(id,`Priv${k}${n} Works`,"51–200"));if(k==="pub")C[C.length-1].fields.hq=n==="a"?"Los Angeles, CA":"London, United Kingdom";E.push(seat(`e_${k}_${n}`,id,"RevOps",k==="pub"?"Pubby Namesmade":`Priva ${k}holder`,n==="a"?on:{}));}}
+for(const n of ["a","b"])E.find(x=>x.id===`e_pub_${n}`).holderFrom="public profile";
 mk("c_inv","Inviteco Works");mk("c_inv2","Inviteleft Works","11–50");mk("c_li","Linkonly Works","11–50");mk("c_dm","Deciders Works");mk("c_many","Manyways Works");
 const other=mk("c_bridge","Bridgeco Works","11–50");
 P[P.findIndex(p=>p.id==="pc_inv")].fields.linkedin="https://www.linkedin.com/in/inv-one";
@@ -29,15 +31,19 @@ const dir=mkdtempSync(path.join(tmpdir(),"ah-"));
 const st:any=stateOf(t0);
 const cal=(name:string,email:string,title:string,n:number)=>({key:email,email,name,title,meetings:2,months:2,first:d(n+40),last:d(n),src:["calendar"]});
 const people=[cal("Mara Grouper","mara@g.example","Fractional CMO",60),cal("Mara Splitter","mara@s.example","Fractional CMO",60),cal("Sal Grouper","sal@g.example","Fractional CRO",60),cal("Sal Splitter","sal@s.example","Fractional CRO",60)];
+for(const k of priv)if(k!=="pub")people.push({key:`${k}@priv.example`,email:`${k}@priv.example`,...(k==="blk"?{name:"Priva blkholder"}:{}),meetings:1,months:1,first:d(70),last:d(70),src:["calendar"]} as any);
 people.push({key:"nola@solo.example",email:"nola@solo.example",meetings:1,months:1,first:d(70),last:d(70),src:["calendar"]} as any);
-const dmP=[cal("Fern Founderly","fern@cdm.example","Founder & CEO",30),{...cal("Chip Chiefly","chip@cdm.example","",30),title:undefined},{...cal("Bossy Deciderston","bossy@cdm.example","",20),title:undefined}];
-st.network[ME]={google:st.network[ME].google,found:iso(39),cal:{at:iso(0),companies:{c_side:{domain:"cside.example",meetings:1,first:d(70),last:d(70),people:[{key:"wyn@cside.example",email:"wyn@cside.example",meetings:1,months:1,first:d(70),last:d(70),src:["calendar"]}]},c_dm:{domain:"cdm.example",meetings:6,first:d(70),last:d(20),people:dmP}},unmatched:4,real:0,loose:people}};
-(st.profiles??={}).mem_nola={function:"RevOps",onboarded:true,fractionals:true};
+const dmP=[{key:"quill@cdm.example",email:"quill@cdm.example",meetings:1,months:1,first:d(70),last:d(70),src:["calendar"]},cal("Fern Founderly","fern@cdm.example","Founder & CEO",30),{...cal("Chip Chiefly","chip@cdm.example","",30),title:undefined},{...cal("Bossy Deciderston","bossy@cdm.example","",20),title:undefined}];
+st.network[ME]={google:st.network[ME].google,found:iso(39),cal:{at:iso(0),companies:{...Object.fromEntries(["a","b"].map(x=>[`c_pub_${x}`,{domain:`cpub${x}.example`,meetings:1,first:d(70),last:d(70),people:[{key:`pubby@cpub${x}.example`,email:`pubby@cpub${x}.example`,meetings:1,months:1,first:d(70),last:d(70),src:["calendar"]}]}])),c_side:{domain:"cside.example",meetings:1,first:d(70),last:d(70),people:[{key:"wyn@cside.example",email:"wyn@cside.example",meetings:1,months:1,first:d(70),last:d(70),src:["calendar"]}]},c_dm:{domain:"cdm.example",meetings:6,first:d(70),last:d(20),people:dmP}},unmatched:4,real:0,loose:people}};
+// On file as a member, never signed in: "not on Merlin yet" on every page.
+st.profiles??={};
 const li=(f:string,l:string,c:string,p:string)=>({f,l,c,p,d:"2018-01-02",u:`${f}-${l}`.toLowerCase()});
 const many=["Ana","Ben","Cleo","Dov","Eve","Finn","Gus","Hal"].map(f=>li(f,"Manyton","Manyways Works","Account Manager"));
 st.paths={[ME]:{linkedin:{at:iso(5),skipped:0,rows:[li("Strange","Giantson","Giantmart Stores","Buyer"),li("Lin","Kedonly","Linkonly Works","Account Manager"),...many]},lix:{invites:[{u:"inv-one",n:"Bossy Invitecoton",out:true},{u:"inv-two",n:"Bossy Bridgecoton",out:true}]}}};
+st.profiles.mem_hid={function:"RevOps",onboarded:true,nameHidden:true};st.namesHidden=["mem_hid"];st.profiles.mem_dirno={function:"RevOps",fractionals:false};
+st.blocks={...(st.blocks??{}),[ME]:["mem_blk"],mem_blkd:[ME]};
 st.pipeline={[ME]:{entries:[{id:"pl1",companyId:"c_gpast",stage:"sent",channel:"email",source:"move",to:{name:"Bossy Grouplypastton",role:"CEO",memberId:null,seatId:null},dates:{sent:iso(2)},via:{sent:"gmail"},due:d(-3),follow:0,lastOut:iso(2),seen:{},notes:[],log:[],createdAt:iso(2),updatedAt:iso(2)}],intros:[]}};
-writeFileSync(path.join(dir,"intel-seed.json"),JSON.stringify({builtAt:iso(300),members:[{id:ME,name:"Avery Pagesmade",email:"avery@averysales.example",title:"Fractional CRO",token:TOK.me},{id:OTHER,name:"Blake Pagesmade",email:"blake@blakesales.example",title:"Fractional CRO",token:TOK.other},{id:"mem_nola",name:"Nola Addressly",email:"nola@solo.example",title:"Fractional RevOps",token:"tok-mem-nola-0001"}],companies:C,engagements:E,contacts:P}));
+writeFileSync(path.join(dir,"intel-seed.json"),JSON.stringify({builtAt:iso(300),members:[{id:ME,name:"Avery Pagesmade",email:"avery@averysales.example",title:"Fractional CRO",token:TOK.me},{id:OTHER,name:"Blake Pagesmade",email:"blake@blakesales.example",title:"Fractional CRO",token:TOK.other},{id:"mem_nola",name:"Nola Addressly",email:"nola@solo.example",title:"Fractional RevOps",token:"tok-mem-nola-0001"},...priv.filter(k=>k!=="pub").map(k=>({id:`mem_${k}`,name:`Priva ${k}holder`,email:`${k}@priv.example`,title:"Fractional RevOps",token:`tok-mem-${k}-000001`}))],companies:C,engagements:E,contacts:P}));
 writeFileSync(path.join(dir,"intel.json"),JSON.stringify(st));
 Object.assign(process.env,tiesEnv(dir));
 const T:any=await import("../lib/table"),W:any=await import("../lib/paths/ways"),G:any=await import("../lib/google/index"),M:any=await import("../lib/mcp/ways"),P2:any=await import("../lib/paths/index");
@@ -79,7 +85,7 @@ const side = k.asks.find((x: any) => x.name === "Wyn Sideman");
 check("not on Merlin, an address with no name, a company set aside, nobody deciding on file: asked about, never nothing", !!side && !a.c_side.r.length && /yes or no/.test(a.c_side.mcp.waiting_for_the_member ?? ""), [k.asks, names(a.c_side)]);
 const Gaps: any = await import("../lib/paths/gaps");
 const line = Gaps.gapsLine(Gaps.gapsOf(seed, await T.loadState(), me));
-check("the log's count: everyone placed has a way in or a question, and it holds no name, address or company", / 0 with neither$/.test(line) && !/@|\.example|Works|Wyn|Splitter|Avery/.test(line), line);
+check("the log's count: only an address that spells no name is left with neither, and it holds no name, address or company", / 3 with neither\. /.test(line) && /company address, no name: 4 placed, 0 with a way in, 1 asked/.test(line) && /seat by a member's address, never signed in, no name: 3 placed, 3 with a way in/.test(line) && !/@|\.example|Works|Wyn|Splitter|Avery/.test(line), line);
 if (side) await P2.setSame(TOK.me, side.seats[0], side.options[0].token, false);
 for (const q of asks) await P2.setSame(TOK.me, q.seats[0], q.options[0].token, false);
 a = await read();
@@ -87,6 +93,26 @@ check("one yes covers every seat of theirs", split.every((id) => mine(a[id], who
 check("a yes at a company set aside opens their own path", mine(a.c_side, "Wyn Sideman").length === 1, names(a.c_side));
 check("and the question is gone from the connector", split.every((id) => !a[id].mcp.waiting_for_the_member), split.map((id) => a[id].mcp.waiting_for_the_member));
 check("the stored records stay apart", new Set(E.filter((e) => /Splitter/.test(e.fields.operator)).map((e) => T.tableInternals.pubId(e.id))).size === 8);
+
+/* Who stays out. Each check reads everything the member and the connector get about that company, the questions and the network. */
+const said = async (k: string) => { const out: string[] = []; for (const n of ["a", "b"]) { const x = a[`c_${k}_${n}`]; out.push(JSON.stringify([x.v, x.mcp, x.line, x.head, x.net, await Tools.getCompany(ctx, { company: pub(`c_${k}_${n}`) })])); } out.push(JSON.stringify((await P2.knownView(TOK.me)).asks)); return out.join(" "); };
+const hid = await said("hid"), pubS = await said("pub"), dirno = await said("dirno");
+check("a holder who hides their name is named nowhere, though the member met them: no path, no question, not in my_network", !/Priva hid|hidholder/.test(hid) && ["a", "b"].every((n) => !a[`c_hid_${n}`].net && !a[`c_hid_${n}`].r.some((r: any) => r.between > 0)), hid.match(/.{80}hidholder.{40}/)?.[0]);
+check("their seat reads as it does for everyone: A fractional (name hidden)", /A fractional \(name hidden\)/.test(hid));
+check("a name from public profiles in California or outside the United States is in no way in and no question", !/Pubby Namesmade/.test(JSON.stringify([a.c_pub_a.v, a.c_pub_b.v, a.c_pub_a.mcp, a.c_pub_b.mcp, a.c_pub_a.net, a.c_pub_b.net, k.asks])), names(a.c_pub_a));
+check("a member on either side of a block is in no way in, no question and not in my_network, and nothing says why", ["blk", "blkd"].every((x) => ["a", "b"].every((n) => { const y = a[`c_${x}_${n}`]; return !y.net && !y.r.some((r: any) => r.between > 0) && !y.mcp.waiting_for_the_member && !/block/i.test(JSON.stringify([y.v, y.mcp])); })) && !k.asks.some((x: any) => /blk/.test(x.name)), [a.c_blk_a.net, names(a.c_blk_a), names(a.c_blkd_a)]);
+check("nothing says an address has a record on Merlin", ["c_solo_a", "c_dirno_a"].every((id) => !/has an account|address (is|matches)|record on Merlin|matched (by|to)/i.test(JSON.stringify([a[id].v, a[id].mcp, a[id].net]))), dirno.slice(0, 200));
+
+/* What a note says of their seat follows the record. */
+const Pa: any = await import("../lib/partners");
+const cell = (x: any) => ({ cells: Object.fromEntries(Object.entries(x).map(([k, v]) => [k, { s: "value", v }])) });
+const Now: any = await import("../lib/seatNow");
+check("a note says they hold the seat only where the record says so", Now.seatSaidNow(cell(on)) && Now.seatSaidNow(cell({ start: "2026-04" })) && !Now.seatSaidNow(cell(past)) && !Now.seatSaidNow(cell({})) && !Now.seatSaidNow(cell({ start: "2022-01", end: "2023-06" })));
+const words = { first: "Mara", role: "Fractional CMO", fn: "Marketing", company: "Acme", myTitle: "Fractional CRO", myFn: "Sales" };
+check("the opener and the invite say hold or held to match", /you hold the/.test(Pa.seatOpener({ ...words, now: true })) && /you held the/.test(Pa.seatOpener(words)) && /you hold the/.test(Pa.inviteNote({ ...words, now: true, link: "x" })) && /you held the/.test(Pa.inviteNote({ ...words, link: "x" })));
+const sug = async (id: string) => JSON.stringify(await Tools.getCompany(ctx, { company: pub(id) })).match(/you h(?:old|eld) the[^"]{0,40}/g) ?? [];
+const sNow = await sug("c_gnow"), sPast = await sug("c_gpast");
+check("and so does the note the connector drafts", sNow.length > 0 && sNow.every((x) => /hold/.test(x)) && sPast.length > 0 && sPast.every((x) => /held/.test(x)), [sNow, sPast]);
 
 /* A peer in the member's own seat. */
 const peers = ["c_gsamenow", "c_gsameundated", "c_usamenow", "c_usameundated"];

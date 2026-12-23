@@ -39,6 +39,8 @@ import * as G from "./api";
 import { forgetGrant, sendGrantToken } from "../send";
 import { CLAUDE_FIELDS, relationships, calendarSource, cleanDate, contactsSource, gmailSource, looksLikeText, makeDirectory, matchDomain, matchOrg, nameMatchKey, type Directory } from "./compute";
 import { likelyKeys, spelledName } from "../likelyName";
+import { seatNameFor } from "../seatName";
+import { blockedWith } from "../paths/links";
 export { nameMatchKey };
 
 const DAY = 86_400_000;
@@ -656,6 +658,7 @@ export function seatMatchesOf(seed: Seed, s: State, m: Member, n: MemberNetwork 
   }
   const out: SeatMatch[] = [];
   const seen = new Set<string>();
+  const blocked = blockedWith(s, m.id);
   for (const p of pool.values()) {
     if (hidden.has(p.key)) continue;
     const cands: { id: string; via: SeatMatch["via"] }[] = [];
@@ -677,8 +680,9 @@ export function seatMatchesOf(seed: Seed, s: State, m: Member, n: MemberNetwork 
       if (holder?.id === m.id) continue;
       const fn = T.fnOf(e, s);
       if (c.via === "name" && !(FRACTIONAL_TITLE.test(p.title ?? "") || (!!fn && functionOf(p.title) === fn))) continue;
-      // Only a seat holder the member can see by name (bought, free, or a member who shows in the Fractionals directory).
-      if (T.cellOf(s, m, e, "engagement", "operator", idx).s !== "value") continue;
+      // Only a seat holder the member can see by name (lib/seatName.ts: never one who hides it), and nobody on either side of a
+      // block with them. Said nowhere: the seat reads as it does for anyone, and nothing tells the member why.
+      if (!seatNameFor(g, s, m, e.id, idx) || (holder && blocked.has(holder.id))) continue;
       seen.add(`${p.key}|${e.id}`);
       const status = T.live(e, s, "status");
       const end = T.live(e, s, "end");
@@ -817,7 +821,7 @@ function companiesOfNow(seed: Seed, s: State, n: MemberNetwork | undefined, nowM
     const nameOf = new Map<string, string>();
     // One at the company's own website has the name the address spells.
     for (const p of c.people) if (!p.name) nameOf.set(p.key, spelledName(p.email) ?? "");
-    for (const x of seatsHere) if (!x.p.name?.trim().includes(" ")) nameOf.set(x.p.key, T.live(g.engagements.get(x.seat)!, s, "operator") ?? "");
+    for (const x of seatsHere) if (!x.p.name?.trim().includes(" ")) nameOf.set(x.p.key, (m && seatNameFor(g, s, m, x.seat, T.memberIndex(seed, s))) ?? "");
     for (const x of seatsHere) if (!seatOf.has(x.p.key) || (x.now && !seatOf.get(x.p.key)!.now)) seatOf.set(x.p.key, { id: T.pubId(x.seat), fn: x.fn, now: x.now });
     const all = [...c.people, ...seatsHere.map((x) => x.p).filter((p, k, a) => !c.people.some((q) => q.key === p.key) && a.findIndex((q) => q.key === p.key) === k)].filter((p) => !self(p));
     const mine = held.get(id);

@@ -115,6 +115,7 @@ import { NAME_CHANGES_MAX, ownTitle, NAME_CHANGES_USED, displayNameProblem, name
 import { neverAName } from "./nameWords";
 import { claimToken, seatForToken } from "./claimToken";
 import { cleanNote, connectText, notePitch } from "./partners";
+import { saidNow } from "./seatNow";
 import type { AccuracyReport, ClientMark, Icp, IcpDropped, IcpKey, IcpLearned } from "./tableTypes";
 import { ICP_KEYS, ICP_NEW_KEYS, ICP_OPTIONS, SALES_LED, SELLS_KEYS, clientWords, criterion, crystalFits, dropValue, icpIsBlank, idealIcp, learnIcp, type ClientFacts, type FitFacts } from "./idealClient";
 import { integrationStats, type IntegrationsState } from "./notify/types";
@@ -4348,6 +4349,7 @@ function connectInvite(s: State, seed: Seed, g: Graph, invitee: Member, engId: s
         role: live(e, s, "role"),
         fn: fnOf(e, s),
         company: g.companies.get(e.companyId)?.name ?? "the company",
+        now: saidNow(live(e, s, "status"), live(e, s, "start"), live(e, s, "end")),
         myTitle: ip.title || inviter.title,
         myFn: ip.function ?? functionOf(ip.title || inviter.title),
         icp: ip.icp ?? null,
