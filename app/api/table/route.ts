@@ -49,7 +49,7 @@ import { targetsAsk } from "@/app/post/ui3/targetsModel";
 import { tidy, wellFormed } from "@/lib/tableFields";
 import { practiceEmailAtSignIn } from "@/lib/practiceEmail";
 import { SIGNIN_TTL_MS, approveWait, claimWait, createSignIn, isOneTimeToken, newWaitKey, noAccountEmail, oneTimeEmail, redeemCode, redeemLinkFrom, rotateToken } from "@/lib/signin";
-import { listConversations, unreadFor } from "@/lib/messages";
+import { THREAD_PAGE, THREAD_PAGE_MAX, listConversations, partOf, readThread, unreadFor } from "@/lib/messages";
 import { PreviewError, preview } from "@/lib/preview";
 import { returnQuery } from "@/lib/radar";
 import { yourFeature } from "@/lib/radar/types";
@@ -428,6 +428,9 @@ const patchless = (a: Action) =>
  * GET ?preview=1&fn=F&ind=I&country=C&view=all|hiring|notyet   the landing page's "Try it" and example record: counts, sample rows with their companies, never
  *                  a person, email, phone, posting link or rate (lib/preview.ts). 400 on a value not on its list.
  * GET ?messages=1  { conversations, unread }: the viewer's conversations (lib/messages.ts). 401 signed out.
+ *      &tail=N&warm=K  only the last N messages of each, more of the newest K (Conversation.earlier says how many were
+ *      left out), with a tag; &tag=T answers { same: true, unread } while nothing changed.
+ * GET ?thread=ID   { conversation, unread }: one conversation's last messages, &n= how many, &before= the ones before that message.
  * GET ?unread=1    { unread }: conversations with something unread, for the badge.
  * GET ?peers=1     PeersView: the Peers page (lib/peers.ts). ?peers=home: PeersHome, Home's From your peers. ?peers=find&c=ID&q=…[&for=team]: a search in the sheets (PeerFindResult). ?peers=invite&c=ID&who=r:…: the invite step (InviteTo). ?peers=join&q=…: Home's invite search (any fractional by name), ?peers=joinTo&who=r:…: one of them, ready to invite (JoinInvite). ?peers=picks&c=ID[&role=ID][&for=team]:
  *                  PeerPicks, who to pass a company to or team up with. 401 signed out.
@@ -587,8 +590,15 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   }
   // Messages between members (lib/messages.ts): the viewer's conversations, or only the unread count for the badge.
   if (req.nextUrl.searchParams.get("messages") !== null) {
-    const list = await listConversations(token);
+    const q = req.nextUrl.searchParams;
+    const tail = Number(q.get("tail"));
+    const list = await listConversations(token, tail > 0 ? { tail: Math.min(tail, THREAD_PAGE_MAX), warm: Math.min(Number(q.get("warm")) || 0, 10), tag: q.get("tag") } : undefined);
     return list ? sendJson(req, list) : err(SIGNED_OUT_READ, 401);
+  }
+  const thread = req.nextUrl.searchParams.get("thread");
+  if (thread !== null) {
+    const t = await readThread(token, thread, Number(req.nextUrl.searchParams.get("n")) || THREAD_PAGE, req.nextUrl.searchParams.get("before"));
+    return t === null ? err(SIGNED_OUT_READ, 401) : t === "gone" ? err("That conversation isn't there anymore.", 404) : sendJson(req, t);
   }
   if (req.nextUrl.searchParams.get("unread") !== null) {
     const unread = await unreadFor(token);
@@ -1053,6 +1063,8 @@ export const POST = guarded(async (req: NextRequest) => {
     // Anything the action writes to the credit history is dated after this.
     const since = new Date().toISOString();
     const out = await perform(token, action, origin(req), { asMember });
+    // Messages asks for its conversation back in part (body.tail), never the whole of a long one after each note.
+    if (Number(body.tail) > 0 && out.conversation) out.conversation = partOf(out.conversation, Number(body.tail));
     // A seat claimed ties the member to their own record: their practice email goes on it (lib/practiceEmail.ts).
     if (action.type === "claimSeat" || action.type === "foundSeats") await practiceAtSignIn(me.id, false);
     // Set-up done: read the member's clients' websites now, so their ideal client learns how those clients sell.

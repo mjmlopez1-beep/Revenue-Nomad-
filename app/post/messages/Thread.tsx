@@ -17,6 +17,7 @@ import { Ic } from "../ui3/icons";
 import { RowMenu, type MenuItem } from "../ui3/parts";
 import { send, tellUnread, type Act, type ActAnswer } from "./data";
 import { linesOf, timeOf } from "./lines";
+import { oneOf } from "./store";
 import { closedNote, companyWords, contextLine, type Kind } from "./model";
 import { dropNote, retryNote, type Note } from "./outbox";
 import { LeadCard, PodAskCard } from "./cards";
@@ -26,7 +27,7 @@ const NEAR = 48;
 const HOLD_MS = 420;
 
 export function Thread({
-  c, notes, member, role, kind, lead, both, details, onDetails, onBack, onRead, put, composer,
+  c, notes, member, role, kind, lead, both, details, onDetails, onBack, onRead, onOlder, put, composer,
 }: {
   c: ConversationRec;
   notes: Note[];
@@ -40,6 +41,8 @@ export function Thread({
   details: boolean;
   onDetails: () => void;
   onBack?: () => void;
+  /** Read the messages before the first one here. */
+  onOlder: (id: string) => void;
   onRead: (c: ConversationRec) => void;
   put: (c: ConversationRec) => void;
   composer: ReactNode;
@@ -69,7 +72,7 @@ export function Thread({
   /* ----- the reader's place ----- */
   const sc = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
-  const [newAt, setNewAt] = useState<string | null>(() => (c.unread > 0 ? c.messages[c.messages.length - c.unread]?.id ?? null : null));
+  const [newAt, setNewAt] = useState<string | null>(() => (c.unread > 0 ? (c.messages[c.messages.length - c.unread] ?? c.messages[0])?.id ?? null : null));
   const [fresh, setFresh] = useState(0);
   const [far, setFar] = useState(false);
   const was = useRef<{ head?: string; tail?: string; note?: string; h: number } | null>(null);
@@ -138,9 +141,20 @@ export function Thread({
       setFresh(0);
       read.current();
     }
+    if (c.earlier && el.scrollTop < 900) onOlder(c.id);
   };
+  // Too few messages to fill the screen: the ones before them come at once.
+  useEffect(() => {
+    const el = sc.current;
+    if (el && c.earlier && c.messages.length >= 20 && el.scrollHeight < el.clientHeight + 900) onOlder(c.id);
+  }, [c.id, c.earlier, c.messages.length, onOlder]);
 
-  const report = useCallback((m: MessageRec) => void run({ type: "message.report", conversationId: c.id, messageId: m.id }, (r) => r.message && toast(r.message)), [run, c.id, toast]);
+  const report = useCallback((m: MessageRec) => void run({ type: "message.report", conversationId: c.id, messageId: m.id }, (r) => {
+    // One further up is not in the answer: it is marked here.
+    const now = r.error ? undefined : oneOf(c.id);
+    if (now) put({ ...now, messages: now.messages.map((x) => (x.id === m.id ? { ...x, reported: true } : x)) });
+    if (r.message) toast(r.message);
+  }), [run, c.id, put, toast]);
   const copy = useCallback(
     (m: MessageRec) =>
       void navigator.clipboard?.writeText(m.text).then(
@@ -207,7 +221,13 @@ export function Thread({
       )}
       <div ref={sc} className="ms2-sc" tabIndex={0} role="log" aria-label={`Messages with ${first}`} onScroll={onScroll}>
         <div className="ms2-sc-in">
-          <p className="ms2-context">{contextLine(c, kind, lead)}</p>
+          {c.earlier ? (
+            <p className="ms2-older" role="status">
+              Loading earlier messages
+            </p>
+          ) : (
+            <p className="ms2-context">{contextLine(c, kind, lead)}</p>
+          )}
           {c.podAsk && <PodAskCard c={c} put={put} />}
           <Lines messages={c.messages} newAt={newAt} card={card} cardAt={lead?.at ?? null} them={c.with} onCopy={copy} onReport={c.pod ? undefined : report} />
           <Notes notes={notes} member={member} />

@@ -205,6 +205,12 @@ export function Switcher({ all, tctx, people, onOpen, onPerson, onAll, onClose }
             onChange={(e) => (setQ(e.target.value), setAt(0))}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return;
+              // The list under the box is always open, so the layer leaves Escape to it.
+              if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                return onClose();
+              }
               if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();
                 setAt((cur + (e.key === "ArrowDown" ? 1 : rows.length - 1)) % rows.length);

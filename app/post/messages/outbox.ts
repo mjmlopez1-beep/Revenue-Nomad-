@@ -77,7 +77,7 @@ async function post(n: Note): Promise<Answer> {
   const stop = new AbortController();
   const t = setTimeout(() => stop.abort(), TIMEOUT_MS);
   try {
-    const res = await fetch("/api/table", { method: "POST", headers: { "Content-Type": "application/json", "x-rn-answer": "soft" }, signal: stop.signal, body: JSON.stringify({ action: { type: "message.send", conversationId: n.conv, text: n.text, cid: n.cid } }) });
+    const res = await fetch("/api/table", { method: "POST", headers: { "Content-Type": "application/json", "x-rn-answer": "soft" }, signal: stop.signal, body: JSON.stringify({ action: { type: "message.send", conversationId: n.conv, text: n.text, cid: n.cid }, tail: 40 }) });
     const j = await res.json().catch(() => null);
     if (res.ok && j && !j.error) return { ok: true, r: j as Landed };
     // Merlin restarting answers 502 to 504, sometimes with a page instead of an answer: not a refusal.

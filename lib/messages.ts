@@ -17,7 +17,7 @@
  * gets one email per conversation per hour at most, unless they turned message emails off.
  */
 import { publicBase } from "./links";
-import { randomBytes } from "crypto";
+import { createHash, randomBytes } from "crypto";
 import { ActionError, AdminOnlyError, isAdmin, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { ownTitle } from "./memberName";
 import { photoShows, picFor } from "./pictureCore";
@@ -142,8 +142,24 @@ function recFor(seed: Seed, s: State, me: Member, c: StoredConversation): Conver
   };
 }
 
-/** GET /api/table?messages=1: the viewer's conversations, newest first. */
-export async function listConversations(token: string | null): Promise<{ conversations: ConversationRec[]; unread: number } | null> {
+/** Messages in one part of a conversation, and the most a page can ask for. */
+export const THREAD_PAGE = 40;
+export const THREAD_PAGE_MAX = 200;
+/** A conversation with only its last `n` messages, or the `n` before one of them. */
+export function partOf(c: ConversationRec, n: number, before?: string | null): ConversationRec {
+  const size = Math.min(THREAD_PAGE_MAX, Math.max(1, Math.floor(n) || THREAD_PAGE));
+  const to = before ? c.messages.findIndex((m) => m.id === before) : c.messages.length;
+  if (to < 0) return { ...c, messages: [], earlier: 0 };
+  const from = Math.max(0, to - size);
+  return from || to < c.messages.length ? { ...c, messages: c.messages.slice(from, to), ...(from ? { earlier: from } : {}) } : c;
+}
+
+/**
+ * GET /api/table?messages=1: the viewer's conversations, newest first, whole. The Messages page asks for less (`part`):
+ * the last `tail` messages of each, the last THREAD_PAGE of the newest `warm` and of any with something unread; and
+ * with the last answer's `tag`, only { same } when nothing changed.
+ */
+export async function listConversations(token: string | null, part?: { tail: number; warm: number; tag?: string | null }): Promise<{ conversations: ConversationRec[]; unread: number; tag?: string } | { same: true; unread: number } | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
@@ -157,7 +173,26 @@ export async function listConversations(token: string | null): Promise<{ convers
     convs.push(...podThreads(seed, s, me));
     convs.sort((x, y) => y.updatedAt.localeCompare(x.updatedAt));
   }
-  return { conversations: convs, unread: unreadCount(s, me.id, shown) };
+  const unread = unreadCount(s, me.id, shown);
+  if (!part) return { conversations: convs, unread };
+  const few = convs.map((c, i) => partOf(c, i < part.warm || c.unread ? THREAD_PAGE : part.tail));
+  const tag = createHash("sha1").update(JSON.stringify([few, unread])).digest("base64url").slice(0, 16);
+  return tag === part.tag ? { same: true, unread } : { conversations: few, unread, tag };
+}
+
+/** GET /api/table?thread=ID: one of the viewer's conversations, its last messages or the ones before `before`. Null signed out, "gone" when it isn't theirs. */
+export async function readThread(token: string | null, id: string, n: number, before?: string | null): Promise<{ conversation: ConversationRec; unread: number } | "gone" | null> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  if (!me) return null;
+  const shown = T.conversationShown(seed, s, me.id);
+  const unread = unreadCount(s, me.id, shown);
+  if (id.startsWith("pod_")) {
+    const p = podsOn() ? (await import("./pods")).podThreads(seed, s, me).find((c) => c.id === id) : undefined;
+    return p ? { conversation: partOf(p, n, before), unread } : "gone";
+  }
+  const c = (s.conversations ?? []).find((x) => x.id === id && (x.a === me.id || x.b === me.id) && shown(x));
+  return c ? { conversation: partOf(recFor(seed, s, me, c), n, before), unread } : "gone";
 }
 
 /** GET /api/table?unread=1: just the count, for the badge. */

@@ -188,7 +188,7 @@ export function Composer({
       {!consent && merlin && !!text && (
         <div className="ms2-drafted">
           <span className="ms2-drafted-t">
-            <strong>Drafted by Merlin, in your voice.</strong> {draftWords({ ai: merlin === "ai", voiced: !!app.me.voice })}
+            <strong>{app.me.voice ? "Drafted by Merlin, in your voice." : "Drafted by Merlin."}</strong> {draftWords({ ai: merlin === "ai", voiced: !!app.me.voice })}
           </span>
           <button type="button" className="m-btn m-btn-ghost" disabled={!!busy} onClick={() => draft(true)}>
             Shorter

@@ -27,7 +27,7 @@ import { usePeers } from "../peersStore";
 import { usePipeline, pipelineAct } from "../pipelineStore";
 import { PassSheet } from "../PeerSheets";
 import { openFractionalFor } from "../fractionalsModel";
-import { SEAT_LOCKED_FIRST, readM, rememberOne, send, tellUnread, unlockSendCost, unlockSendPrice, useConversations, type ActAnswer } from "./data";
+import { SEAT_LOCKED_FIRST, readM, rememberOne, send, tellUnread, loadOlder, unlockSendCost, unlockSendPrice, useConversations, warmThread, type ActAnswer } from "./data";
 import { useMessageAi } from "./ai";
 import { Composer } from "./Composer";
 import { Details, DetailsLayer, type About } from "./Details";
@@ -128,6 +128,9 @@ export function Messages2() {
    */
   const outside = m === "thread" && !!cur && pickState(cur.id, shown.map((c) => c.id)) === "outside";
   const open = m === "thread" && !outside ? cur : null;
+  useEffect(() => {
+    if (open) warmThread(open.id);
+  }, [open?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const filterLabel = FILTERS.find((f) => f.key === filter)?.label ?? "All";
   const pickFilter = useCallback((f: FilterKey) => {
     setFilter(f);
@@ -397,6 +400,7 @@ export function Messages2() {
         details={details}
         onDetails={toggleDetails}
         onRead={onRead}
+        onOlder={loadOlder}
         put={put}
         onBack={back}
         composer={
@@ -473,7 +477,7 @@ export function Messages2() {
       {passing && <PassSheet company={passing} from="record" infos={app.infos} onClose={() => (setPassing(null), void load())} />}
     </>
   );
-  const listCol = <List all={all} shown={shown} on={phone ? null : open?.id ?? null} filter={filter} setFilter={pickFilter} tctx={tctx} drafts={drafts} notes={notes} onOpen={openThread} onFind={() => setFinding(true)} showAll={showAll} />;
+  const listCol = <List all={all} shown={shown} on={phone ? null : open?.id ?? null} filter={filter} setFilter={pickFilter} tctx={tctx} drafts={drafts} notes={notes} onOpen={openThread} onHover={warmThread} onFind={() => setFinding(true)} showAll={showAll} />;
   const firstNote = <FirstNote picks={dir && peers ? picks : null} seatOf={(p) => seatInfo(p.seat)} onWrite={(p) => writeTo(p.memberId)} onAll={() => app.openPage("fractionals")} />;
 
   if (phone)

@@ -1018,6 +1018,8 @@ export interface ConversationRec {
     years: string | null;
   };
   messages: MessageRec[];
+  /** Asked for in parts (?tail, ?thread): how many older messages were left out. Never there on the whole list. */
+  earlier?: number;
   /** Messages from the other member the viewer hasn't read. */
   unread: number;
   status: "open" | "closed";

@@ -14,7 +14,7 @@ import { COMPANY_PRICE, COMPANY_PRICE_SAY } from "@/lib/tableFields";
 import { freeCompanyNow, proOpensUsed } from "../display";
 import { CAPPED_SHORT } from "@/lib/priceWords";
 import type { FactRef } from "../model";
-import { forget, getKept, keepFailed, keepList, keepOne, onKept, startCheck, type Kept } from "./store";
+import { changedSince, forget, getKept, keepFailed, keepList, keepOlder, keepOne, keepSame, onKept, oneOf, startCheck, type Kept } from "./store";
 
 /* ---------- the unread count ---------- */
 
@@ -63,23 +63,29 @@ export function when(iso: string): string {
 
 export type Act = { type: string; [k: string]: unknown };
 export type ActAnswer = { message?: string; conversation?: ConversationRec; unread?: number; error?: string };
-export const send = (action: Act) => post<ActAnswer>({ action });
+export const send = (action: Act) => post<ActAnswer>({ action, tail: 40 });
 
 /** Conversations are kept in store.ts, so a record can say "Open conversation" instead of offering a second opener. */
 const KNOWN_FRESH = 30_000;
 export const rememberOne = keepOne;
+/** The page asks for the last few messages of each conversation, and more of the newest ones; the rest come as they are opened. */
+const FEW = "tail=3&warm=6";
+let tag: string | null = null;
 let loading: Promise<void> | null = null;
-/** Read the list again. Asked for while it is on its way, it is the same answer. */
-export function loadConversations(): Promise<void> {
+/** Read the list again. Asked for while it is on its way, it is the same answer. `whole`: every message (the old look). */
+export function loadConversations(whole = false): Promise<void> {
   loading ??= (async () => {
     const from = startCheck();
     try {
-      const r = await fetch("/api/table?messages=1", { cache: "no-store" });
+      const r = await fetch(`/api/table?messages=1${whole ? "" : `&${FEW}${tag && getKept().loaded ? `&tag=${tag}` : ""}`}`, { cache: "no-store" });
       const j = await r.json();
       if (r.status === 401) return forget(errorText(401, j?.error, "You're signed out. Sign in again to see your messages."));
       if (!r.ok) return keepFailed(errorText(r.status, j?.error, "Messages didn't load. Try again."));
-      keepList(j.conversations ?? [], from);
       if (typeof j.unread === "number") tellUnread(j.unread);
+      if (j.same) return keepSame();
+      const k = keepList(j.conversations ?? [], from);
+      tag = k.whole ? j.tag ?? null : null;
+      for (const id of k.holes) void loadThread(id, 200);
     } catch {
       keepFailed("Merlin couldn't be reached. Check your connection and try again.");
     } finally {
@@ -88,6 +94,46 @@ export function loadConversations(): Promise<void> {
   })();
   return loading;
 }
+
+const reading = new Map<string, Promise<void>>();
+const readPart = async (id: string, q: string) => {
+  const r = await fetch(`/api/table?thread=${encodeURIComponent(id)}${q}`, { cache: "no-store" });
+  return r.ok ? ((await r.json()) as { conversation: ConversationRec; unread: number }) : null;
+};
+const once = (key: string, go: () => Promise<void>) => {
+  const on = reading.get(key);
+  if (on) return on;
+  const p = go().catch(() => {}).finally(() => reading.delete(key));
+  reading.set(key, p);
+  return p;
+};
+/** A conversation's last messages, fresh. */
+export const loadThread = (id: string, n = 40): Promise<void> =>
+  once(id, async () => {
+    for (let i = 0; i < 3; i++) {
+      const from = startCheck();
+      const a = await readPart(id, `&n=${n}`);
+      if (!a) return;
+      // The member wrote here while it was on its way: ask again, never put the older one back.
+      if (changedSince(id, from)) continue;
+      keepOne(a.conversation);
+      tellUnread(a.unread);
+      return;
+    }
+  });
+/** The messages before the first one read so far. */
+export const loadOlder = (id: string): Promise<void> =>
+  once(`${id}<`, async () => {
+    const before = oneOf(id)?.messages[0]?.id;
+    if (!before || !oneOf(id)?.earlier) return;
+    const a = await readPart(id, `&n=60&before=${encodeURIComponent(before)}`);
+    if (a) keepOlder(id, a.conversation, before);
+  });
+/** Opened, or about to be: the last screens of it, when only a few of its messages are here. */
+export const warmThread = (id: string) => {
+  const c = oneOf(id);
+  if (c?.earlier && c.messages.length < 20) void loadThread(id);
+};
 
 /** The conversation about this seat, if the viewer has one (null while unknown or when there is none). */
 export function useConversationAbout(engagementId: string): ConversationRec | null {
@@ -124,12 +170,12 @@ export function openConversation(openPage: (p: "messages") => void, id: string) 
 const NOTHING: Kept = { list: null, loaded: false, failed: null, at: 0 };
 const CHECK_MS = 15_000;
 /** The conversations, there at once when they were read before, and checked behind them. */
-export function useConversations() {
+export function useConversations(whole = false) {
   const k = useSyncExternalStore(onKept, getKept, () => NOTHING);
   useEffect(() => {
-    void loadConversations();
+    void loadConversations(whole);
     // New replies show up while the page is open, and at once when the member comes back to it.
-    const check = () => document.visibilityState === "visible" && void loadConversations();
+    const check = () => document.visibilityState === "visible" && void loadConversations(whole);
     const t = setInterval(check, CHECK_MS);
     document.addEventListener("visibilitychange", check);
     window.addEventListener("online", check);
@@ -138,8 +184,8 @@ export function useConversations() {
       document.removeEventListener("visibilitychange", check);
       window.removeEventListener("online", check);
     };
-  }, []);
-  return { list: k.loaded ? k.list : null, failed: k.failed, load: loadConversations, put: keepOne };
+  }, [whole]);
+  return { list: k.loaded ? k.list : null, failed: k.failed, load: () => loadConversations(whole), put: keepOne };
 }
 
 /** The conversation id in the address bar (?m=), from a message email's link. Read once, when the page opens. */

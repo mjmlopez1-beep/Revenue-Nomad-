@@ -28,24 +28,30 @@ const set = (p: Partial<Kept>) => {
 };
 
 const sameNote = (a: MessageRec, b: MessageRec) => a.id === b.id && a.text === b.text && a.removed === b.removed && a.reported === b.reported && a.cid === b.cid;
-/** The newer version of a conversation, using the old one's own objects wherever nothing changed, so nothing is drawn twice. */
-export function newer(old: ConversationRec | undefined, c: ConversationRec): ConversationRec {
+/**
+ * The newer version of a conversation, using the old one's own objects wherever nothing changed, so nothing is drawn twice.
+ * Merlin answers with the last messages only (`earlier`: how many it left out); the older ones read before stay in front.
+ * Null when there is a hole between the two: more is needed to join them.
+ */
+export function joined(old: ConversationRec | undefined, c: ConversationRec): ConversationRec | null {
   if (!old) return c;
-  const was = new Map(old.messages.map((m) => [m.id, m]));
-  let same = old.messages.length === c.messages.length;
-  const messages = c.messages.map((m, i) => {
-    const o = was.get(m.id);
-    if (o && sameNote(o, m)) {
-      if (old.messages[i] !== o) same = false;
-      return o;
-    }
-    same = false;
-    return m;
-  });
-  const all = same ? old.messages : messages;
-  const { messages: _a, ...x } = old;
-  const { messages: _b, ...y } = c;
-  return same && JSON.stringify(x) === JSON.stringify(y) ? old : { ...c, messages: all };
+  const was = new Map(old.messages.map((m, i) => [m.id, i]));
+  const at = c.messages.length ? was.get(c.messages[0]!.id) : undefined;
+  if (c.earlier && at === undefined && old.messages.length && !c.messages.some((m) => m.id === old.messages[0]!.id)) return null;
+  const front = c.earlier && at ? old.messages.slice(0, at) : [];
+  const messages = [
+    ...front,
+    ...c.messages.map((m) => {
+      const o = was.get(m.id);
+      return o !== undefined && sameNote(old.messages[o]!, m) ? old.messages[o]! : m;
+    }),
+  ];
+  const earlier = Math.max(0, (c.earlier ?? 0) - front.length);
+  const next: ConversationRec = { ...c, messages: messages.length === old.messages.length && messages.every((m, i) => m === old.messages[i]) ? old.messages : messages };
+  if (earlier) next.earlier = earlier;
+  else delete next.earlier;
+  const bare = (x: ConversationRec) => JSON.stringify(Object.entries({ ...x, messages: 0 }).sort(([a], [b]) => (a < b ? -1 : 1)));
+  return next.messages === old.messages && bare(next) === bare(old) ? old : next;
 }
 
 const sorted = (l: ConversationRec[]) => l.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -54,23 +60,54 @@ let step = 0;
 const did = new Map<string, number>();
 export const startCheck = () => step;
 
-/** The list as Merlin answered it. `from`: startCheck() when it was asked for. */
-export function keepList(l: ConversationRec[], from: number) {
+/**
+ * The list as Merlin answered it. `from`: startCheck() when it was asked for. Says whether every conversation was taken
+ * as it came, and which ones have a hole to fill (they stay as they were until then).
+ */
+export function keepList(l: ConversationRec[], from: number): { whole: boolean; holes: string[] } {
   const old = new Map((kept.list ?? []).map((c) => [c.id, c]));
-  const next = l.map((c) => ((did.get(c.id) ?? 0) > from && old.has(c.id) ? old.get(c.id)! : newer(old.get(c.id), c)));
+  const holes: string[] = [];
+  let whole = true;
+  const next = l.map((c) => {
+    const o = old.get(c.id);
+    if (o && (did.get(c.id) ?? 0) > from) {
+      whole = false;
+      return o;
+    }
+    const j = joined(o, c);
+    if (!j) holes.push(c.id);
+    return j ?? o!;
+  });
   // One started here while the check was on its way.
   const has = new Set(next.map((c) => c.id));
-  for (const [id, n] of did) if (n > from && !has.has(id) && old.has(id)) next.push(old.get(id)!);
+  for (const [id, n] of did)
+    if (n > from && !has.has(id) && old.has(id)) {
+      whole = false;
+      next.push(old.get(id)!);
+    }
   sorted(next);
   const same = kept.loaded && kept.list?.length === next.length && next.every((c, i) => c === kept.list![i]);
   set({ list: same ? kept.list : next, loaded: true, failed: null, at: Date.now() });
+  return { whole: whole && !holes.length, holes };
 }
+/** Nothing changed since the last answer. */
+export const keepSame = () => set({ failed: null, at: Date.now() });
+export const oneOf = (id: string) => kept.list?.find((x) => x.id === id);
 
-/** One conversation's new state: the answer to what the member did. */
+/** One conversation's new state: the answer to what the member did, or its last messages. */
 export function keepOne(c: ConversationRec) {
   did.set(c.id, ++step);
-  const old = kept.list?.find((x) => x.id === c.id);
-  set({ list: sorted([newer(old, c), ...(kept.list ?? []).filter((x) => x.id !== c.id)]) });
+  set({ list: sorted([joined(oneOf(c.id), c) ?? c, ...(kept.list ?? []).filter((x) => x.id !== c.id)]) });
+}
+export const changedSince = (id: string, from: number) => (did.get(id) ?? 0) > from;
+
+/** Older messages, in front of the first one read so far. */
+export function keepOlder(id: string, page: ConversationRec, before: string) {
+  const c = oneOf(id);
+  if (!c || c.messages[0]?.id !== before) return;
+  const { earlier: _, ...rest } = c;
+  const next = { ...rest, messages: [...page.messages, ...c.messages], ...(page.earlier ? { earlier: page.earlier } : {}) };
+  set({ list: kept.list!.map((x) => (x.id === id ? next : x)) });
 }
 
 export const keepFailed = (failed: string) => set({ failed });
