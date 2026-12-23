@@ -1152,9 +1152,10 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
   };
   // A moment the time rules work out (a window opening, a tenure mark, a rehire day): by the pass's moment (`nowMs`, the
   // as-of hour on the shared pass). A moment a record carries (a seat added, a posting seen, a page read, a write): by
-  // `hiMs`, everything committed on the shared pass, so a fact written after the as-of moment shows at once.
+  // `byMs`, the hour's end on the shared pass, so a fact written after the as-of moment shows at once and one dated in the
+  // future (a clock ahead, a wrong date) waits for its hour.
   const inWindow = (ms: number) => Number.isFinite(ms) && ms > sinceMs && ms <= nowMs;
-  const inRec = (ms: number) => Number.isFinite(ms) && ms > sinceMs && ms <= hiMs;
+  const inRec = (ms: number) => Number.isFinite(ms) && ms > sinceMs && ms <= byMs;
 
   stepAt("adjacent");
   // 1. Adjacent hires: leadership seats that came into the table in the window.
@@ -1397,7 +1398,9 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
   // 13. The first wave (lib/radar/wave1.ts): each finding once, in the window Merlin first saw it.
   for (const f of r.waveOf()) {
     if ((++step & STEP_EVERY) === 0) yield;
-    if (f.stateOnly || !inRec(f.atMs)) continue;
+    // Dated by a posting's day, which ends later today: news today all the same, on the shared pass.
+    const today = hiMs > byMs && datedByDay(f.atMs) && f.atMs > sinceMs && f.atMs - nowMs < 86_400_000;
+    if (f.stateOnly || !(today || inRec(f.atMs))) continue;
     push({ key: f.key, kind: f.kind, at: new Date(f.atMs).toISOString(), atMs: f.atMs, happened: f.happened, companyId: f.companyId, engagementId: null, fn: f.fn, title: f.title, w: f.w, ...(f.onlyFor ? { onlyFor: f.onlyFor } : {}), ...(f.notFor ? { notFor: f.notFor } : {}) });
   }
 

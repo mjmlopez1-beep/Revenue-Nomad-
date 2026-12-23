@@ -127,6 +127,21 @@ for (const c of cases) {
 // A leadership gap reads the day its leader left from a departure written this hour, and a finding dated by a posting's day keeps its rule.
 {
   const id = cases[0].id;
+  // The kinds read straight from their records, each kind: written this hour, then dated in the next one.
+  const kinds = { departure: 0, arrival: 0, "sales-build": 0, "team-build": 0, headcount: 0 };
+  const seen = (at: string) => {
+    const s = world(ago(400)) as Any;
+    const c = "c_old";
+    s.leaderDepartures = [{ companyId: c, fn: "Sales", kind: "full-time", level: "VP", at, seenAt: ago(60) }];
+    s.leaderArrivals = [arrival(c, "Finance", "VP", at)];
+    s.salesBuild = { [c]: { n: 9, at, rises: [{ at, from: 2, to: 9 }] } };
+    s.teamBuild = { [c]: { Marketing: { n: 9, at, rises: [{ at, from: 2, to: 9 }] } } };
+    s.headcount = { [c]: [{ band: "11–50", at: ago(100) }, { band: "51–200", at }] };
+    const rows = news(s as never).filter((x) => x.companyId === c);
+    return Object.keys(kinds).map((k) => rows.some((x) => x.kind === k));
+  };
+  check("a departure, an arrival, sales and team hiring and a size band written this hour show at once", seen(iso(WRITTEN)).every(Boolean), seen(iso(WRITTEN)));
+  check("  dated in the next hour, or a month ahead, none does", !seen(iso(NEXT)).some(Boolean) && !seen(ago(-30)).some(Boolean), [seen(iso(NEXT)), seen(ago(-30))]);
   const s = world(iso(WRITTEN)) as Any;
   s.leaders[id] = { ...team(), hashAt: ago(4) };
   s.leaderDepartures = [...(s.leaderDepartures ?? []), { companyId: id, fn: "Finance", kind: "full-time", level: "C-level", at: iso(WRITTEN), seenAt: ago(60) }];
