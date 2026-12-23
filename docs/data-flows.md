@@ -79,6 +79,7 @@ Not called: no AI model provider (except Anthropic's API for Merlin drafting or 
 - Kept in the state: when a member turned it off (`State.grow.steps`), when the card first showed and when they closed it (`State.grow.changes`). Deleted with the account (`purgeGrow`).
 - Who sees it: Revenue Nomad's admins, by name, and only while `recordsNow` holds for that member (`lib/adminPromise.ts`). Before that, and with the switch off, totals only.
 - Where the steps are: two Postgres tables of their own, `steps` (one row a step, 180 days) and `step_weeks` (weekly totals, 25 months), written only with `RN_EVENTS=1` (`lib/steps/store.ts`). What a row may hold is the list in `lib/steps/spec.ts`: 12 events, every field a fixed word or a yes or no; the server refuses anything else. The member's page sends its own to `POST /api/steps`; the signing and public pages send none and are refused. Not in the state file, the mirror or the backup download. The switch off, or the account closed, deletes both tables' rows for that member at once; if Postgres is away, at the next look (`sweepSteps`).
+- What admins read of them (`lib/steps/read.ts`, `GET /api/admin/people`, `RN_ADMIN3`): one member's visits, and the Product page (which features people find, try and use again, where they get stuck). Only members `recordsNow` holds for, asked again at every read. A problem an admin marks fixed keeps its fixed name and the day (`State.stepFixes`), nobody's name.
 - It goes to no outside service.
 
 ## 4. Inside Merlin: Peers

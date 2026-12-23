@@ -958,6 +958,10 @@ run admin3 npx tsx scripts/test-admin3.mts
 # when, THE GATE (the switch off deletes steps and weekly totals, Postgres away or not), closing, 180 days, never on a signing or
 # public page, and no request waits. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
 run steps npx tsx scripts/test-steps.mts
+# What admins read of those steps (scripts/test-admin-steps.mts, lib/steps/read.ts, app/api/admin/people): only people whose steps
+# may be shown, out at once with the switch off; visits, the Product page and a problem worked out by hand; mark fixed; admins only;
+# Postgres away. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
+run admin-steps npx tsx scripts/test-admin-steps.mts
 # Commit versions and the change feed (scripts/test-db-feed.mts, lib/db/version.ts, lib/db/feed.ts): versions larger across
 # killed processes, a clock set back and a lost volume; a reader that follows the feed alone ends with the state exactly over
 # 400 random commits; restarts, outages, another writer, a full resync cut off half way, NOTIFY and pruning; and with the

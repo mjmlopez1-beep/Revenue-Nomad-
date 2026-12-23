@@ -183,7 +183,7 @@ try {
   const W = await import("../app/post/admin3/words");
   check("a beta link reads as a person would say it", W.betaWords("linkedin") === "LinkedIn beta link" && W.betaWords("podcast") === "Podcast beta link" && W.betaWords("founders-club") === "Founders-club beta link" && W.betaWords("") === "Beta link" && F.a.sources.some((x) => x.label === "Podcast beta link"));
   const words = src("app/post/admin3/Portal3.tsx") + src("app/post/admin3/words.ts");
-  check("no em dash, and nothing that waits for the record: visits, searches, sign-in failures, Mark fixed, Copy for a fix, Give credits", !/\u2014/.test(words) && !/Mark fixed|Copy for a fix|Give credits|Latest visits|Hollow dot/i.test(words));
+  check("no em dash, and no Give credits (there is no tool for it)", !/\u2014/.test(words) && !/Give credits|Hollow dot/i.test(words));
 
   /* 1,000 people */
   const big = world(1000) as unknown as S;

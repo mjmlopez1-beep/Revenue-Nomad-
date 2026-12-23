@@ -1,0 +1,215 @@
+/**
+ * What admins read of the steps members take (lib/steps/read.ts, lib/steps/words.ts, app/api/admin/people), against a real Postgres.
+ *
+ *   RN_TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/postgres npx tsx scripts/test-admin-steps.mts
+ *
+ *  1. The words: every step of the list has its own, a problem is the same in SQL as on the page, and none has a percent.
+ *  2. Who: only people whose steps may be seen now. The switch off takes someone out of every list and number at once, with
+ *     their rows still on file; nobody untold, closed or a test account is ever in one.
+ *  3. A person's visits, in order; the Product page's numbers worked out by hand; a problem's people and what they did next.
+ *  4. Mark fixed: out of the list, back when it happens again, undone.
+ *  5. Admins only, on every read and on the one write. Off: nothing. Postgres away: these say so, the rest of the admin answers.
+ *
+ * Everyone is made up. Skips without RN_TEST_DATABASE_URL, except in CI (CI=true), where it fails.
+ */
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import pg from "pg";
+import { NextRequest } from "next/server";
+import { ACTIONS, STEPS } from "../lib/steps/spec";
+import { ACT_WORDS, FEATURES, fixText, problemOf, problemWords, stepWords, visitWords, type Product, type Problem, type StepRow, type Visit } from "../lib/steps/words";
+
+const base = process.env.RN_TEST_DATABASE_URL ?? "";
+if (!base) {
+  console.log("RN_TEST_DATABASE_URL is not set, so what admins read of the steps is not tested here.");
+  process.exit(process.env.CI ? 1 : 0);
+}
+let passed = 0;
+let failed = 0;
+const check = (name: string, ok: boolean, got?: unknown) => {
+  if (ok) passed++;
+  else failed++;
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok || got === undefined ? "" : `\n      got ${JSON.stringify(got)?.slice(0, 900)}`}`);
+};
+const dbName = `adsteps_${process.pid}_${Math.floor(performance.now())}`;
+const admin = new pg.Client({ connectionString: base });
+await admin.connect();
+await admin.query(`CREATE DATABASE ${dbName}`);
+const url = Object.assign(new URL(base), { pathname: `/${dbName}` }).toString();
+const db = new pg.Client({ connectionString: url });
+await db.connect();
+
+const dir = mkdtempSync(path.join(tmpdir(), "rn-adsteps-"));
+const DAY = 86_400_000;
+const MIN = 60_000;
+const NOW = Date.now();
+const ago = (d: number) => new Date(NOW - d * DAY).toISOString();
+const J = (id: string, name: string, more: object = {}) => ({ id, name, email: `${id}@merlin-people.co`, title: "Fractional CMO", token: `tok-${id}`, at: ago(60), proven: true, ...more });
+const TOLD = ["m_ana", "m_ben", "m_cat", "m_dan", "m_test", "m_shut", "m_off"];
+writeFileSync(path.join(dir, "seed.json"), JSON.stringify({ builtAt: ago(90), members: [{ id: "m_admin", name: "Olive Owner", email: "owner@merlin-people.co", title: "Fractional CRO", token: "tok-admin" }], companies: [], engagements: [], contacts: [] }));
+writeFileSync(
+  path.join(dir, "intel.json"),
+  JSON.stringify({
+    companies: [], engagements: [], contacts: [], values: {}, unlocks: {}, verifications: {}, follows: {}, ledger: [], signals: [], referralPaid: [], reportLog: [], held: [], benchRates: [], notMine: {}, tokens: {},
+    members: [J("m_ana", "Ana Told"), J("m_ben", "Ben Told"), J("m_cat", "Cat Told"), J("m_dan", "Dan Told"), J("m_new", "Nia Untold"), J("m_test", "Tess Probe", { test: { plan: "free", by: "m_admin" } }), J("m_shut", "Shay Shut"), J("m_off", "Ola Off")],
+    seen: Object.fromEntries([...TOLD, "m_new"].map((id) => [id, ago(0.1)])),
+    profiles: { m_ana: { onboarded: true }, m_ben: { onboarded: true }, m_cat: { onboarded: true } },
+    closures: { m_shut: { at: ago(1), purgeAt: ago(-20), by: "member" } },
+    grow: { cap: {}, invites: [], pairs: [], noMail: [], noInvite: [], offer: {}, swept: {}, mapSeen: {}, agreed: Object.fromEntries(TOLD.map((id) => [id, { v: "1.9", at: ago(60), how: "join" }])), steps: { off: { m_off: ago(5) } } },
+  }),
+);
+for (const k of Object.keys(process.env)) if (/^(RN_(?!TEST_DATABASE_URL)|DATABASE_URL|RESEND_)/.test(k)) delete process.env[k];
+Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "seed.json"), RN_ADMIN_EMAILS: "owner@merlin-people.co", RN_JOBS: "0", RN_ADMIN3: "1", RN_PUBLIC_URL: "https://merlin.example.com" });
+
+type Row = [member: string, visit: string, daysAgo: number, minute: number, name: string, place: string, data: Record<string, string | boolean>, app?: string];
+const put = async (rows: Row[]) => {
+  for (const [m, v, d, min, name, place, data, app] of rows)
+    await db.query("INSERT INTO steps (at, member, visit, name, place, app, release, word, data) VALUES (to_timestamp($1 / 1000.0), $2, $3, $4, $5, $6, 'abc1234', '', $7)", [NOW - d * DAY + min * MIN, m, v, name, place, app ?? "computer", JSON.stringify(data)]);
+};
+const did = (action: string, ok = true, why?: string) => ({ action, ok, ...(why ? { why } : {}) });
+const V = (m: string, n: number) => `${m.replace(/\W|_/g, "")}visit${String(n).padStart(6, "0")}`;
+
+try {
+  const t = await import("../lib/table");
+  const R = await import("../lib/steps/read");
+  const S = await import("../lib/steps/store");
+  const route = await import("../app/api/admin/people/route");
+  const pub = (id: string) => t.tableInternals.pubId(id);
+  const req = (tok: string | null, q: string, more = "", body?: object) => new NextRequest(`https://merlin.example.com/api/admin/people${q}`, { method: body ? "POST" : "GET", headers: { ...(tok ? { cookie: `rn_table=${tok}${more}` } : {}), "content-type": "application/json", origin: "https://merlin.example.com" }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  const get = async (q = "", tok: string | null = "tok-admin", more = "") => { const r = await route.GET(req(tok, q, more)); return { status: r.status, j: (await r.json()) as any }; }; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const post = async (body: object, tok: string | null = "tok-admin", more = "") => (await route.POST(req(tok, "", more, body))).status;
+  const product = async (now = Date.now()): Promise<Product> => R.productFor(now);
+
+  /* 1. the words */
+  const every: StepRow[] = [];
+  for (const [name, shape] of Object.entries(STEPS) as [StepRow["name"], { must: Record<string, readonly string[] | "bool">; may?: Record<string, readonly string[] | "bool"> }][]) {
+    let all: Record<string, string | boolean>[] = [{}];
+    for (const [k, vals] of Object.entries(shape.must)) all = all.flatMap((o) => (vals === "bool" ? [true, false] : vals).map((v) => ({ ...o, [k]: v as string | boolean })));
+    for (const [k, vals] of Object.entries(shape.may ?? {})) all = [...all, ...(vals === "bool" ? [true, false] : vals).map((v) => ({ ...all[all.length - 1], [k]: v as string | boolean }))];
+    for (const data of all) every.push({ at: ago(1), name, place: "pipeline", data });
+  }
+  const words = every.map((r) => stepWords(r));
+  check("every step the list allows has words of its own", every.length > 100 && words.every((w) => w.title && !/Did something|undefined|A step|Something got/.test(w.title)) && ACTIONS.every((a) => ACT_WORDS[a]?.length === 2), words.filter((w) => /Did something|undefined|A step|Something/.test(w.title)).slice(0, 3));
+  check("no percent, no em dash", !/%|\u2014/.test(JSON.stringify(words)));
+  const allDid = new Set<string>([...ACTIONS, "connect_google", "connect_linkedin", "connect_contacts_file", "aside_warm", "aside_crystal"]);
+  check("every step a feature counts is one that is recorded, in one feature alone", FEATURES.every((f) => f.does.every((d) => allDid.has(d))) && new Set(FEATURES.flatMap((f) => [...f.does])).size === FEATURES.flatMap((f) => [...f.does]).length);
+
+  /* off */
+  check("off: nothing is said of steps, and no table is made", (await get()).j.steps === null && (await get(`?visits=${pub("m_ana")}`)).j.visits.length === 0 && (await get("?product=1")).j.product.since === null && (await db.query("SELECT to_regclass('steps') AS t")).rows[0].t === null);
+  Object.assign(process.env, { RN_EVENTS: "1", DATABASE_URL: url });
+  check("on, with nothing recorded: still nothing", (await get()).j.steps === null);
+  S.noteStep("m_ana", { name: "page", place: "pipeline", data: { empty: false } }, { visit: V("m_ana", 9), app: "phone", at: NOW });
+  await S.flushSteps();
+  check("a real step reaches the page", (await R.visitsFor(pub("m_ana"))).length === 1);
+  await db.query("DELETE FROM steps");
+
+  const sql = await db.query(`SELECT ${R.problemSql()} AS k FROM jsonb_array_elements($1::jsonb) AS x, LATERAL (SELECT x->>'name' AS name, x->>'place' AS place, x->'data' AS data) r`, [JSON.stringify(every)]);
+  check("a problem is the same in SQL as on the page", sql.rows.every((x, i) => x.k === problemOf(every[i])) && sql.rows.some((x) => x.k) && sql.rows.filter((x) => x.k).every((x) => R.isProblemKey(x.k)), sql.rows.map((x, i) => [x.k, problemOf(every[i])]).filter((x) => x[0] !== x[1]).slice(0, 3));
+
+  /* 2 and 3 */
+  const connect = (result: string, why?: string) => ({ what: "google", result, ...(why ? { why } : {}) });
+  await put([
+    // Ana: pipeline on two days, Google failed then connected the next day.
+    ["m_ana", V("m_ana", 1), 6, 0, "session_start", "", { via: "crystal_email" }],
+    ["m_ana", V("m_ana", 1), 6, 1, "page", "pipeline", { empty: false }],
+    ["m_ana", V("m_ana", 1), 6, 2, "did", "", did("add_deal")],
+    ["m_ana", V("m_ana", 1), 6, 5, "connect", "", connect("started")],
+    ["m_ana", V("m_ana", 1), 6, 6, "connect", "", connect("failed", "denied")],
+    ["m_ana", V("m_ana", 2), 5, 0, "session_start", "", { via: "straight" }],
+    ["m_ana", V("m_ana", 2), 5, 1, "did", "", did("move_deal")],
+    ["m_ana", V("m_ana", 2), 5, 2, "connect", "", connect("done")],
+    // Ben: Google failed twice in one visit, then left and never came back.
+    ["m_ben", V("m_ben", 1), 4, 0, "session_start", "", { via: "straight" }, "phone"],
+    ["m_ben", V("m_ben", 1), 4, 1, "connect", "", connect("failed", "denied"), "phone"],
+    ["m_ben", V("m_ben", 1), 4, 3, "connect", "", connect("failed", "expired"), "phone"],
+    // Cat: opened the pipeline and used it once; a search found nothing and she went on; asked from Claude, no visit.
+    ["m_cat", V("m_cat", 1), 3, 0, "page", "pipeline", { empty: true }],
+    ["m_cat", V("m_cat", 1), 3, 1, "did", "", did("add_deal")],
+    ["m_cat", V("m_cat", 1), 3, 2, "search", "table", { found: "none" }],
+    ["m_cat", V("m_cat", 1), 3, 3, "page", "evidence", { empty: true }],
+    ["m_cat", V("m_cat", 1), 3, 4, "set_aside", "", { from: "crystal", reason: "notnow" }],
+    ["m_cat", "", 2, 0, "did", "", did("agent_call"), "connector"],
+    ["m_cat", "", 2, 5, "did", "", did("agent_call"), "connector"],
+    ["m_cat", "", 2, 90, "did", "", did("agent_call"), "connector"],
+    // Dan: left set-up in the middle.
+    ["m_dan", V("m_dan", 1), 3, 0, "setup", "setup", { step: "start" }],
+    ["m_dan", V("m_dan", 1), 3, 2, "setup", "setup", { step: "review" }],
+    // Not to be seen by anyone: a test account, a closed one, one who turned it off, one never told.
+    ...["m_test", "m_shut", "m_off", "m_new"].flatMap((m): Row[] => [[m, V(m, 1), 2, 0, "page", "pipeline", { empty: false }], [m, V(m, 1), 2, 1, "connect", "", connect("failed", "denied")], [m, V(m, 1), 2, 2, "did", "", did("add_deal", false, "server")]]),
+  ]);
+  const hidden = ["m_test", "m_shut", "m_off", "m_new"].map(pub);
+  const d = await product();
+  const f = (k: string) => { const x = d.features.find((y) => y.key === k)!; return [x.found, x.tried, x.again].map((y) => y.length).join(); };
+  check("found, tried, used again, worked out by hand", f("pipeline") === "2,2,1" && f("warm") === "1,1,0" && f("crystal") === "1,1,0" && f("agent") === "1,1,0" && f("messages") === "0,0,0" && d.features[0].key === "pipeline", d.features.map((x) => [x.key, f(x.key)]));
+  check("nobody whose steps may not be seen is in any of it", !hidden.some((h) => JSON.stringify(d).includes(h)) && d.of.recorded === 4 && d.of.all === 6, d.of);
+  const p = (k: string, x = d) => x.problems.find((y) => y.key === k);
+  check("the problems: who and how often", p("connect:google")?.who.length === 2 && p("connect:google")?.times === 3 && p("search")?.times === 1 && p("setup")?.who.join() === pub("m_dan") && !p("did:add_deal") && d.problems[0].key === "connect:google", d.problems);
+  check("opened alone, and why companies were set aside", d.opened.length === 1 && d.opened[0].place === "evidence" && JSON.stringify(d.aside) === JSON.stringify([{ reason: "notnow", n: 1 }]), [d.opened, d.aside]);
+
+  const visits = async (id: string): Promise<Visit[]> => R.visitsFor(pub(id));
+  const [ana, ben, cat] = [await visits("m_ana"), await visits("m_ben"), await visits("m_cat")];
+  check("visits, newest first, each with its steps in order", ana.length === 2 && ana[0].via === "straight" && ana[1].via === "crystal_email" && ana[1].rows.map((r) => r.name).join() === "session_start,page,did,connect,connect");
+  check("a visit in one sentence", visitWords(ben[0]) === "Google didn't connect, twice, then left." && visitWords(ana[0]) === "Moved a deal and connected Google.", [ben, ana].map((v) => visitWords(v[0])));
+  check("steps with no visit go together until 30 quiet minutes", cat.length === 3 && cat.filter((v) => v.app === "connector").map((v) => v.rows.length).join() === "1,2" && new Set(cat.map((v) => v.id)).size === 3, cat.map((v) => [v.id, v.rows.length]));
+  check("no visits for anyone whose steps may not be seen, by any id", (await Promise.all([...hidden, "m_ana", "nobody"].map((h) => R.visitsFor(h)))).every((v) => !v.length));
+
+  const g: Problem = await R.problemFor("connect:google");
+  const w = (id: string) => g.who.find((x) => x.id === pub(id));
+  check("after it: got through later and came back, or left and did not", w("m_ana")?.next === "through" && w("m_ana")?.back === true && w("m_ben")?.next === "left" && w("m_ben")?.back === false && w("m_ben")?.n === 2 && g.who.length === 2, g.who);
+  check("after it: went on with something else", (await R.problemFor("search")).who[0].next === "on");
+  check("by week, and why", g.weeks.length === 6 && g.weeks.reduce((n, x) => n + x.n, 0) === 3 && g.whys[0].why === "denied" && g.whys[0].n === 2);
+  const copy = fixText(g);
+  check("the copy for a fix names nobody", copy.startsWith("Google didn't connect") && /3 times, 2 people/.test(copy) && !/Ana|Ben|m_ana|merlin-people/.test(copy) && ![pub("m_ana"), pub("m_ben")].some((x) => copy.includes(x)), copy);
+  const dirty = JSON.stringify([d, g, ana, ben, cat]);
+  check("no member's own id, email or name is in an answer about steps", !/m_ana|m_ben|m_cat|m_dan|@|Told/.test(dirty));
+
+  /* the switch */
+  await t.tableInternals.mutate((s) => void (((s.grow!.steps ??= {}).off ??= {}).m_ben = new Date().toISOString()));
+  const d2 = await product();
+  check("the switch off: out of every number and list at once, with their rows still on file", !JSON.stringify(d2).includes(pub("m_ben")) && p("connect:google", d2)?.times === 1 && !(await visits("m_ben")).length && !(await R.problemFor("connect:google")).who.some((x) => x.id === pub("m_ben")) && Number((await db.query("SELECT count(*) AS n FROM steps WHERE member = 'm_ben'")).rows[0].n) === 3);
+  await t.tableInternals.mutate((s) => { const st = s.grow!.steps!; delete st.off!.m_ben; (st.back ??= {}).m_ben = new Date(NOW - 1 * DAY).toISOString(); });
+  check("...and back on, nothing from before is shown", !(await visits("m_ben")).length && !JSON.stringify(await product()).includes(pub("m_ben")));
+
+  /* 4. mark fixed */
+  check("mark fixed: out of the list, kept apart", (await post({ problem: "search", fixed: true })) === 200 && !p("search", await product()) && (await product()).fixed.map((x) => x.key).join() === "search");
+  await db.query("INSERT INTO steps (at, member, visit, name, place, app, release, word, data) VALUES (now() + interval '1 second', 'm_cat', 'x', 'search', 'table', 'computer', 'abc1234', '', '{\"found\":\"none\"}')");
+  const again = await product(Date.now() + 120_000);
+  check("it happened again: back in the list, and it says so", p("search", again)?.times === 1 && !!p("search", again)?.back && !again.fixed.length, again.problems);
+  check("undone: every time counts again", (await post({ problem: "search", fixed: false })) === 200 && p("search", await product())?.times === 2);
+  check("only a problem the list can hold", (await post({ problem: "Acme Robotics", fixed: true })) === 400 && (await post({ problem: "did:'; DROP TABLE steps", fixed: true })) === 400 && (await post({ problem: "search" })) === 400 && (await get("?problem=nope")).status === 400);
+
+  /* 5. who may ask */
+  const asks = ["", `?visits=${pub("m_ana")}`, "?product=1", "?problem=search", `?id=${pub("m_ana")}`];
+  const codes = (await Promise.all(asks.flatMap((q) => [get(q, "tok-m_ana"), get(q, null), get(q, "tok-admin", "; rn_as_member=1")]))).map((x) => x.status);
+  check("admins only: every read, and the write", codes.every((c) => c === 403) && (await post({ problem: "search", fixed: true }, "tok-m_ana")) === 403 && (await post({ problem: "search", fixed: true }, null)) === 403 && (await post({ problem: "search", fixed: true }, "tok-admin", "; rn_as_member=1")) === 403, codes);
+  check("on, with steps on file: since when", Date.parse((await get()).j.steps) <= NOW, (await get()).j.steps);
+  const one = async (q: string) => (await get(q)).status;
+  check("every page of it answers an admin", (await Promise.all(asks.map(one))).every((s) => s === 200));
+  delete process.env.RN_ADMIN3;
+  check("RN_ADMIN3 off: not there", (await get("?product=1")).status === 404 && (await post({ problem: "search", fixed: true })) === 404);
+  process.env.RN_ADMIN3 = "1";
+
+  /* Postgres away */
+  await (await import("../lib/db/pool")).closePool();
+  process.env.DATABASE_URL = "postgres://postgres@127.0.0.1:1/none";
+  await t.tableInternals.mutate((s) => void (s.seen.m_ana = new Date().toISOString()));
+  const from = performance.now();
+  const main = await get();
+  const took = performance.now() - from;
+  const vis = await get(`?visits=${pub("m_ana")}`);
+  const pro = await get("?product=1");
+  check("Postgres away: the rest of the admin answers soon, and these say so plainly", main.status === 200 && main.j.all.people.length > 3 && took < 4_000 && vis.status === 400 && /didn't load/.test(vis.j.error) && pro.status === 400 && !/ECONN|postgres/i.test(vis.j.error + pro.j.error), [main.status, Math.round(took), vis.j, pro.j]);
+  void problemWords;
+} catch (e) {
+  failed++;
+  console.log("FAIL  the suite stopped:", e);
+} finally {
+  await (await import("../lib/db/pool")).closePool().catch(() => {});
+  await db.end().catch(() => {});
+  await admin.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`).catch(() => {});
+  await admin.end().catch(() => {});
+  rmSync(dir, { recursive: true, force: true });
+}
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

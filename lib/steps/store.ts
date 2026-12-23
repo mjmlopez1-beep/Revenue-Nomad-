@@ -81,6 +81,8 @@ async function pool(): Promise<Pool> {
   }
   return st.ready;
 }
+/** The same connection for the admin's reads (lib/steps/read.ts). Only while steps are on. */
+export const stepsPool = pool;
 function say(what: string, e: unknown) {
   if (Date.now() - st.saidAt < 60_000) return;
   st.saidAt = Date.now();

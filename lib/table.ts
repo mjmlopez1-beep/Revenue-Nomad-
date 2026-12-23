@@ -1007,6 +1007,8 @@ export interface State extends MessagingState {
    * Unmarking deletes the entry. Account deletion deletes it too.
    */
   testMarks?: Record<string, { at: string; by: string }>;
+  /** Problems the owner marked fixed on the admin's Product page (lib/steps/read.ts): by the problem's fixed key, when. No member in it. */
+  stepFixes?: Record<string, string>;
   /** Documents to sign (lib/documents): each member's own uploads, their fields, signers and audit trails. The PDFs are files on the volume, never here. Private like proposals. */
   documents?: StoredDocument[];
   /** Each member's saved signature (lib/proposals/memberSig.ts), by member id: typed words, or a drawn one's fingerprint (the PNG is a file on the volume). Private like proposals. */

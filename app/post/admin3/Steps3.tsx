@@ -1,0 +1,478 @@
+"use client";
+
+/**
+ * What members did, in the new admin (lib/steps/read.ts): one person's visits, a visit step by step, and the Product page with
+ * its problems. Shown only for people whose steps Merlin may show, and only once steps are on file. Every word is a fixed one
+ * (lib/steps/words.ts): no contact, note, message, search word or company is recorded, so none can be here.
+ */
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { Person } from "@/lib/admin3";
+import { FEATURES, NEXT_WORDS, REASON_WORDS, cameWords, fixText, placeWords, problemOf, problemWords, stepWords, visitWords, type Problem, type Product, type StepRow, type Visit } from "@/lib/steps/words";
+import { Ic, type IconName } from "../ui3/icons";
+import { Bar, Chev, Face, Faces, Head, Line, PersonRow, Tab, What, asked, day, plural } from "./Portal3";
+
+const DAY = 86_400_000;
+/* ---------- times, in the admin's own day ---------- */
+const dayKey = (t: number) => new Date(t).toLocaleDateString("en-CA");
+const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+const dayName = (iso: string, now: number) => {
+  const k = dayKey(Date.parse(iso));
+  return k === dayKey(now) ? "Today" : k === dayKey(now - DAY) ? "Yesterday" : new Date(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+};
+const long = (v: Pick<Visit, "from" | "to">) => {
+  const m = Math.round((Date.parse(v.to) - Date.parse(v.from)) / 60_000);
+  return m < 1 ? "Under a minute" : plural(m, "minute");
+};
+const into = (from: string, at: string) => {
+  const s = Math.max(0, Math.round((Date.parse(at) - Date.parse(from)) / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+
+/* ---------- one person ---------- */
+
+/** A person's visits. Null: not asked, or not here yet. */
+export function useVisits(id: string | null): { list: Visit[] | null; error: string | null } {
+  const [got, setGot] = useState<{ id: string; list: Visit[] | null; error: string | null } | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    let live = true;
+    asked<{ visits: Visit[] }>(`/api/admin/people?visits=${encodeURIComponent(id)}`).then((j) => live && setGot({ id, list: j.visits, error: null }), (e: Error) => live && setGot({ id, list: null, error: e.message }));
+    return () => {
+      live = false;
+    };
+  }, [id]);
+  return got && got.id === id ? got : { list: null, error: null };
+}
+/** The same step many times over, once. */
+function packed(rows: StepRow[]): (StepRow & { n: number })[] {
+  const out: (StepRow & { n: number })[] = [];
+  for (const r of rows) {
+    const last = out[out.length - 1];
+    if (last && last.name === r.name && last.place === r.place && JSON.stringify(last.data) === JSON.stringify(r.data)) last.n++;
+    else out.push({ ...r, n: 1 });
+  }
+  return out;
+}
+const DAYS = 14;
+/** The days they came, and what got in their way. Nothing when there is nothing. */
+export function StuckCard({ id, visits, now }: { id: string; visits: Visit[] | null; now: number }) {
+  if (!visits?.length) return null;
+  const by = new Map<string, { n: number; last: string; visit: string }>();
+  for (const v of visits)
+    for (const r of [...v.rows].reverse()) {
+      const k = Date.parse(r.at) > now - 28 * DAY ? problemOf(r) : null;
+      if (!k) continue;
+      const x = by.get(k);
+      if (x) x.n++;
+      else by.set(k, { n: 1, last: r.at, visit: v.id });
+    }
+  const top = [...by].sort((a, b) => b[1].n - a[1].n).slice(0, 4);
+  const came = new Set(visits.filter((v) => v.app !== "connector").flatMap((v) => [dayKey(Date.parse(v.from)), dayKey(Date.parse(v.to))]));
+  // Only days steps were recorded on can say someone wasn't here.
+  const first = Date.parse(visits[visits.length - 1].from);
+  const days = Array.from({ length: DAYS }, (_, i) => now - (DAYS - 1 - i) * DAY).filter((t) => dayKey(t) >= dayKey(first));
+  const n = days.filter((t) => came.has(dayKey(t))).length;
+  return (
+    <>
+      {top.length ? (
+        <article className="a3-card" data-a3-stuck>
+          <Tab tone="rust">What got in the way</Tab>
+          <ul className="a3-list">
+            {top.map(([k, x]) => (
+              <Line key={k} href={`#/v/${id}/${x.visit}`} icon={problemWords(k).icon} title={problemWords(k).title} sub={`${x.n > 1 ? `${x.n} times` : "Once"}, ${dayName(x.last, now).replace(/^[TY]/, (c) => (/^(Today|Yesterday)$/.test(dayName(x.last, now)) ? c.toLowerCase() : c))}`} />
+            ))}
+          </ul>
+        </article>
+      ) : null}
+      {days.length > 2 ? (
+        <article className="a3-card" data-a3-days>
+          <h2>{`Visited on ${n} of the last ${days.length} days.`}</h2>
+          <div className="a3-days" aria-hidden="true">
+            {days.map((t) => (
+              <i key={t} className={came.has(dayKey(t)) ? "a3-on" : ""} />
+            ))}
+          </div>
+        </article>
+      ) : null}
+    </>
+  );
+}
+const SHOWN = 10;
+export function PersonVisits({ id, visits, error, now }: { id: string; visits: Visit[] | null; error: string | null; now: number }) {
+  const [more, setMore] = useState(SHOWN);
+  if (error) return <p className="a3-mut" role="status">{error}</p>;
+  if (!visits?.length) return null;
+  return (
+    <>
+      <div className="a3-sh">
+        <h2>Latest visits</h2>
+      </div>
+      <div className="a3-card a3-pad0" data-a3-visits>
+        <ul className="a3-list">
+          {visits.slice(0, more).map((v) => {
+            const marks = packed(v.rows).filter((r) => r.name !== "session_start").map((r) => stepWords(r));
+            return (
+              <li key={v.id}>
+                <a className="a3-row a3-vr" href={`#/v/${id}/${v.id}`} data-a3-visit={v.id}>
+                  <span>
+                    <b>{`${dayName(v.from, now)}, ${clock(v.from)}`}</b>
+                    <span className="a3-mut">{long(v)}</span>
+                  </span>
+                  <span>
+                    <b>{visitWords(v)}</b>
+                    <span className="a3-mut">{cameWords(v)}</span>
+                  </span>
+                  <span className="a3-vd" aria-hidden="true">
+                    {marks.slice(-12).map((m, i) => (
+                      <i key={i} className={m.bad ? "a3-bad" : m.good ? "a3-ok" : ""} />
+                    ))}
+                  </span>
+                  <Chev />
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+        {visits.length > more ? (
+          <div className="a3-acts">
+            <button type="button" className="a3-btn" onClick={() => setMore(more + SHOWN)}>{`Show ${Math.min(SHOWN, visits.length - more)} more`}</button>
+          </div>
+        ) : null}
+      </div>
+      <What>Each mark is a step: green got done, red got in the way. Merlin keeps the page, the step and any error. It never keeps a contact, a note, a message, what they searched for, or which company.</What>
+    </>
+  );
+}
+
+/** One visit, step by step. */
+export function VisitPage({ pub, visit, p, now }: { pub: string; visit: string; p: Person | null; now: number }) {
+  const { list, error } = useVisits(pub);
+  const v = list?.find((x) => x.id === visit);
+  if (error) return <Head title="This visit didn't open." line={error} />;
+  if (!list) return <p className="a3-mut" role="status">Loading this visit</p>;
+  if (!v) return <Head title="This visit is gone." />;
+  const rows = packed(v.rows);
+  const last = rows[rows.length - 1];
+  return (
+    <>
+      {p ? (
+        <a className="a3-vh" href={`#/p/${p.id}`}>
+          <Face p={p} s={44} />
+          {p.name}
+        </a>
+      ) : null}
+      <Head title={visitWords(v)} line={[`${dayName(v.from, now)}, ${clock(v.from)}`, long(v), cameWords(v)].filter(Boolean).join(". ") + "."} />
+      <article className="a3-card">
+        <ol className="a3-tl" data-a3-timeline>
+          {rows.map((r, i) => {
+            const w = stepWords(r);
+            return (
+              <li key={i} className={w.bad ? "a3-bad" : ""}>
+                <time dateTime={r.at}>{into(v.from, r.at)}</time>
+                <span className="a3-ib2">
+                  <Ic n={w.icon} className="a3-i" />
+                </span>
+                <span className="a3-g">
+                  <b>{r.n > 1 ? `${w.title}, ${r.n} times` : w.title}</b>
+                  {w.sub ? <span className="a3-mut">{w.sub}</span> : null}
+                </span>
+              </li>
+            );
+          })}
+          {v.app !== "connector" && now - Date.parse(v.to) > 30 * 60_000 ? (
+            <li>
+              <time dateTime={v.to}>{into(v.from, last.at)}</time>
+              <span className="a3-ib2">
+                <Ic n="door" className="a3-i" />
+              </span>
+              <span className="a3-g">
+                <b>Left Merlin</b>
+              </span>
+            </li>
+          ) : null}
+        </ol>
+      </article>
+    </>
+  );
+}
+
+/* ---------- Product ---------- */
+
+const LEVELS = [["found", "Found"], ["tried", "Tried"], ["again", "Used again"]] as const;
+/** The people a page can show, of these ids. */
+const seen = (ids: string[], by: Map<string, Person>) => ids.map((x) => by.get(x)).filter((p): p is Person => !!p);
+/** The people behind one of its numbers: a feature's level, a page only opened, a fact step. */
+function behind(d: Product, [k, level]: [string, string]): { title: string; ids: string[] } | null {
+  const f = d.features.find((x) => x.key === k);
+  const l = LEVELS.find((x) => x[0] === level);
+  if (f && l) return { title: `${l[1]} ${FEATURES.find((x) => x.key === k)!.title}`, ids: f[l[0]] };
+  const o = level === "opened" && d.opened.find((x) => x.place === k);
+  if (o) return { title: `Opened ${placeWords(k)}`, ids: o.who };
+  const t = level === "facts" && d.trust.find((x) => x.key === k);
+  return t ? { title: TRUST[t.key], ids: t.who } : null;
+}
+const TRUST = { report_fact: "Reported a fact as wrong", fix_fact: "Corrected a fact" } as const;
+
+export function ProductPage({ by, product: d, set, now, who }: { by: Map<string, Person>; product: Product | null; set: (p: Product) => void; now: number; who?: [string, string] }) {
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState("");
+  const load = useCallback(() => asked<{ product: Product }>("/api/admin/people?product=1").then((j) => (set(j.product), setError(null)), (e: Error) => setError(e.message)), [set]);
+  useEffect(() => {
+    if (!d) void load();
+  }, [d, load]);
+  if (!d) return error ? <Head title="Product didn't open." line={error} /> : <p className="a3-mut" role="status">Loading what people use</p>;
+  if (who) {
+    const b = behind(d, who);
+    const list = b ? seen(b.ids, by) : [];
+    if (!b) return <Head title="That number is gone." />;
+    return (
+      <>
+        <Head title={`${b.title}.`} line={d.since ? `Since ${day(d.since)}.` : undefined} />
+        <div className="a3-card a3-pad0">
+          <div className="a3-cnt">
+            <b className="a3-big">{list.length}</b>
+            <span>{list.length === 1 ? "person" : "people"}</span>
+          </div>
+          <ul className="a3-list a3-people">
+            {list.map((p) => (
+              <PersonRow key={p.id} p={p} now={now} />
+            ))}
+          </ul>
+        </div>
+      </>
+    );
+  }
+  const top = d.features[0];
+  const most = Math.max(1, ...d.features.map((f) => f.found.length));
+  const name = (k: string) => FEATURES.find((x) => x.key === k)!;
+  const undo = async (key: string) => {
+    setBusy(key);
+    await mark(key, false).then(load, (e: Error) => setError(e.message));
+    setBusy("");
+  };
+  return (
+    <>
+      <Head
+        title={top?.again.length ? `${plural(top.again.length, "person", "people")} used ${name(top.key).title} again.` : "No one has used a feature twice yet."}
+        line={d.since ? `Since ${day(d.since)}. Counts ${d.of.recorded} of ${plural(d.of.all, "person", "people")}: those whose steps Merlin may show.` : undefined}
+      />
+      <article className="a3-card" data-a3-features>
+        <Tab tone="moss">Features</Tab>
+        <div>
+          <div className="a3-fth" aria-hidden="true">
+            <span />
+            {LEVELS.map((l) => (
+              <span key={l[0]}>{l[1]}</span>
+            ))}
+          </div>
+          <ul className="a3-ft">
+            {d.features.map((f) => (
+              <li key={f.key} data-a3-feature={f.key}>
+                <span className="a3-ftn">
+                  <span className="a3-ib2">
+                    <Ic n={name(f.key).icon as IconName} className="a3-i" />
+                  </span>
+                  {name(f.key).title}
+                </span>
+                {LEVELS.map(([k, label], i) => {
+                  const n = f[k].length;
+                  const inner = (
+                    <>
+                      <span>
+                        <b className="a3-num">{n}</b>
+                        <small>{label}</small>
+                      </span>
+                      {n ? <i style={{ width: `${(n / most) * 100}%` }} /> : null}
+                    </>
+                  );
+                  return n ? (
+                    <a key={k} className={`a3-fx a3-l${i + 1}`} href={`#/f/${f.key}/${k}`} aria-label={`${label} ${name(f.key).title}: ${n}`}>
+                      {inner}
+                    </a>
+                  ) : (
+                    <span key={k} className={`a3-fx a3-l${i + 1}`}>{inner}</span>
+                  );
+                })}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <What>Found: opened its page, or did something with it from another page. Tried: did something with it. Used again: did something on two or more days.</What>
+      </article>
+      {d.problems.length ? (
+        <>
+          <div className="a3-sh">
+            <h2>Where people get stuck</h2>
+          </div>
+          <div className="a3-card a3-pad0" data-a3-problems>
+            <ul className="a3-list a3-prob">
+              {d.problems.map((x) => {
+                const w = problemWords(x.key);
+                const list = seen(x.who, by);
+                return (
+                  <li key={x.key}>
+                    <a className="a3-row" href={`#/x/${encodeURIComponent(x.key)}`} data-a3-problem={x.key}>
+                      <span className="a3-ib2 a3-r">
+                        <Ic n={w.icon} className="a3-i" />
+                      </span>
+                      <span className="a3-g">
+                        <b>{w.title}</b>
+                        <span className="a3-mut">{[w.sub, plural(x.times, "time"), x.back ? `back since the fix on ${day(x.back)}` : ""].filter(Boolean).join(", ")}</span>
+                      </span>
+                      <Faces list={list} />
+                      <span className="a3-num">{x.who.length}</span>
+                      <Chev />
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </>
+      ) : null}
+      {d.aside.length || d.trust.length || d.opened.length ? (
+        <section className="a3-c2">
+          {d.aside.length ? (
+            <article className="a3-card" data-a3-aside>
+              <Tab tone="gold">Set aside</Tab>
+              <h2>{`“${REASON_WORDS[d.aside[0].reason] ?? "Another reason"}” is the top reason.`}</h2>
+              <ol className="a3-fun a3-lad">
+                {d.aside.map((x) => (
+                  <li key={x.reason}>
+                    <Bar label={REASON_WORDS[x.reason] ?? "Another reason"} n={x.n} of={d.aside[0].n} />
+                  </li>
+                ))}
+              </ol>
+              <What>People who set a Crystal Ball company aside and said why. Which company is not recorded.</What>
+            </article>
+          ) : null}
+          {d.trust.length || d.opened.length ? (
+            <article className="a3-card" data-a3-also>
+              {d.trust.length ? (
+                <>
+                  <Tab tone="gold">Data trust</Tab>
+                  <ul className="a3-list">
+                    {d.trust.map((x) => (
+                      <Line key={x.key} href={`#/f/${x.key}/facts`} icon={x.key === "fix_fact" ? "pencil" : "flag"} title={TRUST[x.key]} n={x.who.length} />
+                    ))}
+                  </ul>
+                </>
+              ) : null}
+              {d.opened.length ? (
+                <>
+                  <Tab>Also opened</Tab>
+                  <ul className="a3-list">
+                    {d.opened.map((x) => (
+                      <Line key={x.place} href={`#/f/${x.place}/opened`} icon="eye" title={placeWords(x.place)} n={x.who.length} />
+                    ))}
+                  </ul>
+                </>
+              ) : null}
+            </article>
+          ) : null}
+        </section>
+      ) : null}
+      {d.fixed.length ? (
+        <details className="a3-what" data-a3-fixed>
+          <summary>{`${d.fixed.length} marked fixed`}</summary>
+          <ul className="a3-list">
+            {d.fixed.map((x) => (
+              <li key={x.key} className="a3-nx">
+                <span>{`${problemWords(x.key).title}, ${day(x.at)}`}</span>
+                <button type="button" className="a3-btn" disabled={busy === x.key} onClick={() => void undo(x.key)}>
+                  Not fixed
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+      {error ? <p className="a3-mut" role="alert">{error}</p> : null}
+    </>
+  );
+}
+async function mark(problem: string, fixed: boolean): Promise<void> {
+  const r = await fetch("/api/admin/people", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ problem, fixed }) }).catch(() => null);
+  if (!r?.ok) throw new Error(((await r?.json().catch(() => null)) as { error?: string } | null)?.error ?? "That didn't save. Check your connection and try again.");
+}
+
+/** One problem: who, when, and what they did next. */
+export function ProblemPage({ k, by, now, changed }: { k: string; by: Map<string, Person>; now: number; changed: () => void }) {
+  const [x, setX] = useState<Problem | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [say, setSay] = useState("");
+  const load = useCallback(() => asked<{ problem: Problem }>(`/api/admin/people?problem=${encodeURIComponent(k)}`).then((j) => (setX(j.problem), setError(null)), (e: Error) => setError(e.message)), [k]);
+  useEffect(() => {
+    setX(null);
+    setSay("");
+    void load();
+  }, [load]);
+  const next = useMemo(() => (["through", "again", "on", "left"] as const).map((n) => [n, seen((x?.who ?? []).filter((w) => w.next === n).map((w) => w.id), by)] as const).filter((n) => n[1].length), [x, by]);
+  if (error && !x) return <Head title="This problem didn't open." line={error} />;
+  if (!x) return <p className="a3-mut" role="status">Loading this problem</p>;
+  const w = problemWords(x.key);
+  const top = Math.max(1, ...x.weeks.map((q) => q.n));
+  const list = x.who.map((q) => ({ q, p: by.get(q.id) })).filter((q): q is { q: Problem["who"][number]; p: Person } => !!q.p);
+  const gone = list.filter((q) => !q.q.back).length;
+  const fix = async (on: boolean) => {
+    setSay("");
+    await mark(x.key, on).then(() => (changed(), load()), (e: Error) => setSay(e.message));
+  };
+  const copy = () => void navigator.clipboard.writeText(fixText(x)).then(() => setSay("Copied. No names are in it."), () => setSay("Your browser didn't let Merlin copy."));
+  return (
+    <>
+      <Head title={`${w.title}.`} line={`${plural(x.times, "time")}, ${plural(list.length, "person", "people")}, since ${day(x.since)}.${w.sub ? ` ${w.sub}.` : ""}`} />
+      <section className="a3-c2">
+        <article className="a3-card" data-a3-who>
+          <Tab tone="rust">Who</Tab>
+          <h2>{gone ? `${plural(gone, "person has", "people have")} not been back.` : "Everyone has been back."}</h2>
+          <ul className="a3-list">
+            {list.map(({ q, p }) => (
+              <PersonRow key={p.id} p={p} now={now} line={`${NEXT_WORDS[q.next]}. ${q.back ? "Has been back since" : "Not back since"}`} right={q.n > 1 ? <span className="a3-num">{q.n}</span> : null} />
+            ))}
+          </ul>
+        </article>
+        <div className="a3-stack">
+          <article className="a3-card">
+            <Tab tone="rust">By week</Tab>
+            <div className="a3-wk" role="img" aria-label={`Times, by week: ${x.weeks.map((q) => q.n).join(", ")}`}>
+              {x.weeks.map((q, i) => (
+                <span key={q.week}>
+                  <em>{q.n || ""}</em>
+                  <i className={q.n ? "" : "a3-z"} style={{ height: `${Math.max(2, (q.n / top) * 88)}px` }} />
+                  <small>{i === x.weeks.length - 1 ? "Now" : day(q.week)}</small>
+                </span>
+              ))}
+            </div>
+          </article>
+          <article className="a3-card">
+            <Tab>What they did next</Tab>
+            <ul>
+              {next.map(([n, who]) => (
+                <li key={n} className="a3-nx">
+                  {NEXT_WORDS[n]}
+                  <Faces list={who} />
+                </li>
+              ))}
+            </ul>
+          </article>
+          <article className="a3-card" data-a3-fix>
+            <Tab tone={x.fixedAt ? "moss" : ""}>{x.fixedAt ? "Marked fixed" : "Fix it"}</Tab>
+            <h2>{x.fixedAt ? `Marked fixed on ${day(x.fixedAt)}.` : "Hand this to whoever fixes it."}</h2>
+            <div className="a3-acts">
+              <button type="button" className="a3-btn a3-p" onClick={copy}>
+                <Ic n="copy" className="a3-i" />
+                Copy for a fix
+              </button>
+              <button type="button" className="a3-btn" onClick={() => void fix(!x.fixedAt)} data-a3-mark>
+                {x.fixedAt ? "Not fixed" : "Mark fixed"}
+              </button>
+            </div>
+            <p className="a3-mut" role="status">{say}</p>
+            <What>A problem marked fixed leaves the list, and comes back if it happens again. The copy holds counts and fixed words, and nobody&apos;s name.</What>
+          </article>
+        </div>
+      </section>
+    </>
+  );
+}

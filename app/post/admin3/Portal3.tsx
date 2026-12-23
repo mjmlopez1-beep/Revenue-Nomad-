@@ -7,6 +7,7 @@
  *
  *   Today      people who moved a deal, this week's counts, three people to talk to, what works and what doesn't.
  *   People     everyone, by stage; one person: where they are, the steps they took, what to do next.
+ *   Product    what people find, try and use again, and where they get stuck (Steps3.tsx). Only once steps are on file.
  *   Journey    sign-up to paying, who came back, what the ones who stayed did, value reached.
  *   Growth     where people come from, invites, plans, who is close to paying, the Crystal Ball email.
  *   Controls   every tool and report the portal before had, as its own page (app/post/admin2 draws them).
@@ -16,30 +17,32 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Admin3, DoneKey, Person, PersonPage } from "@/lib/admin3";
 import type { PortalReport } from "@/lib/adminPortal";
+import { FEATURES, problemWords, type Product } from "@/lib/steps/words";
 import type { View } from "@/lib/tableTypes";
 import { Avatar } from "../../ui/Avatar";
 import { MonthlyInviteCard, ScheduledCard } from "../admin2/MonthlyInvite";
 import { OLD_PARTS, OldCards, healthy, type MakeSlots, type SlotKey, type Slots } from "../admin2/Portal";
 import { Ic, type IconName } from "../ui3/icons";
 import { MarkIcon } from "../ui3/illustrations";
+import { PersonVisits, ProblemPage, ProductPage, StuckCard, VisitPage, useVisits } from "./Steps3";
 import { goTo, useHash } from "./place";
 import { DONE_WORDS, STAGES, nextFor } from "./words";
 import "./admin3.css";
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
-const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-const when = (iso: string | null, now: number) => {
+export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+export const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+export const when = (iso: string | null, now: number) => {
   if (!iso) return "Not yet";
   const d = Math.floor(now / 86_400_000) - Math.floor(Date.parse(iso) / 86_400_000);
   return d <= 0 ? "Today" : d === 1 ? "Yesterday" : day(iso);
 };
-const firstOf = (name: string) => name.split(/\s+/)[0] || name;
+export const firstOf = (name: string) => name.split(/\s+/)[0] || name;
 const people = (n: number) => (n === 1 ? "person" : "people");
 
 /* ---------- small parts ---------- */
 
-const Face = ({ p, s = 40 }: { p: Pick<Person, "id" | "pic">; s?: number }) => <Avatar name="" id={p.id} pic={{ n: p.pic }} s={s} label="" className="a3-av" />;
-function Faces({ list, max = 4, s = 32 }: { list: Person[]; max?: number; s?: number }) {
+export const Face = ({ p, s = 40 }: { p: Pick<Person, "id" | "pic">; s?: number }) => <Avatar name="" id={p.id} pic={{ n: p.pic }} s={s} label="" className="a3-av" />;
+export function Faces({ list, max = 4, s = 32 }: { list: Person[]; max?: number; s?: number }) {
   if (!list.length) return null;
   return (
     <span className="a3-faces" aria-hidden="true">
@@ -52,15 +55,15 @@ function Faces({ list, max = 4, s = 32 }: { list: Person[]; max?: number; s?: nu
     </span>
   );
 }
-const Tab = ({ tone = "", children }: { tone?: "" | "gold" | "moss" | "rust"; children: ReactNode }) => <span className={`a3-tab${tone ? ` a3-${tone}` : ""}`}>{children}</span>;
-const Chev = () => <Ic n="right" className="a3-i a3-chev" />;
-const Head = ({ title, line }: { title: string; line?: string }) => (
+export const Tab = ({ tone = "", children }: { tone?: "" | "gold" | "moss" | "rust"; children: ReactNode }) => <span className={`a3-tab${tone ? ` a3-${tone}` : ""}`}>{children}</span>;
+export const Chev = () => <Ic n="right" className="a3-i a3-chev" />;
+export const Head = ({ title, line }: { title: string; line?: string }) => (
   <header className="a3-ph">
     <h1>{title}</h1>
     {line ? <p className="a3-mut">{line}</p> : null}
   </header>
 );
-const What = ({ children }: { children: ReactNode }) => (
+export const What = ({ children }: { children: ReactNode }) => (
   <details className="a3-what">
     <summary>What counts</summary>
     <p>{children}</p>
@@ -80,7 +83,7 @@ function StageMark({ p }: { p: Person }) {
     </span>
   );
 }
-function PersonRow({ p, line, now, right }: { p: Person; line?: string; now: number; right?: ReactNode }) {
+export function PersonRow({ p, line, now, right }: { p: Person; line?: string; now: number; right?: ReactNode }) {
   return (
     <li>
       <a className="a3-row" href={`#/p/${p.id}`} data-a3-person={p.id}>
@@ -110,7 +113,7 @@ function NumRow({ k, icon, title, sub, a }: { k: string; icon: IconName; title: 
   const c = a.counts[k];
   return <Line href={c?.who?.length ? `#/n/${k}` : undefined} icon={icon} title={title} sub={sub} n={c?.n ?? 0} />;
 }
-function Line({ href, icon, title, sub, n }: { href?: string; icon?: IconName; title: string; sub?: string; n?: ReactNode }) {
+export function Line({ href, icon, title, sub, n }: { href?: string; icon?: IconName; title: string; sub?: string; n?: ReactNode }) {
   const inner = (
     <>
       {icon ? (
@@ -148,7 +151,7 @@ function Write({ p, className = "a3-btn a3-p" }: { p: Pick<PersonPage, "name" | 
   );
 }
 /** A bar row of a ladder. */
-function Bar({ label, n, of, href }: { label: string; n: number; of: number; href?: string }) {
+export function Bar({ label, n, of, href }: { label: string; n: number; of: number; href?: string }) {
   const inner = (
     <>
       <span className="a3-fl">{label}</span>
@@ -452,14 +455,14 @@ function NumberPage({ k, a, by, now }: C & { k: string }) {
 
 /* ---------- one person ---------- */
 
-const asked = async <T,>(url: string): Promise<T> => {
+export const asked = async <T,>(url: string): Promise<T> => {
   const r = await fetch(url, { headers: { accept: "application/json" } }).catch(() => null);
   const j = (await r?.json().catch(() => null)) as (T & { error?: string }) | null;
   if (!r?.ok || !j) throw new Error(j?.error ?? "Admin didn't load. Check your connection and refresh the page.");
   return j;
 };
 const mins = (n: number): [string, string] => (n < 90 ? [`${n} min`, "to a first company"] : n < 2880 ? [`${Math.round(n / 60)} hours`, "to a first company"] : [`${Math.round(n / 1440)} days`, "to a first company"]);
-function PersonP({ id, now }: { id: string; now: number }) {
+function PersonP({ id, now, steps }: { id: string; now: number; steps: boolean }) {
   const [p, setP] = useState<PersonPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -471,6 +474,8 @@ function PersonP({ id, now }: { id: string; now: number }) {
       live = false;
     };
   }, [id]);
+  // Asked only for someone whose steps may be seen: anyone else's page is what it was.
+  const visits = useVisits(steps && p?.open ? p.id : null);
   if (error) return <Head title="This page didn't open." line={error} />;
   if (!p) return <p className="a3-mut" role="status">Loading this person</p>;
   const f = firstOf(p.name);
@@ -555,15 +560,19 @@ function PersonP({ id, now }: { id: string; now: number }) {
             {p.open ? null : <What>{`${f}'s pipeline, network and notes stay out of this list until Merlin may record their steps.`}</What>}
           </article>
         </div>
-        <article className="a3-card a3-facts">
-          {facts.map((x) => (
-            <div key={x[1]}>
-              <b className="a3-big">{x[0]}</b>
-              <span className="a3-mut">{x[1]}</span>
-            </div>
-          ))}
-        </article>
+        <div className="a3-stack">
+          <article className="a3-card a3-facts">
+            {facts.map((x) => (
+              <div key={x[1]}>
+                <b className="a3-big">{x[0]}</b>
+                <span className="a3-mut">{x[1]}</span>
+              </div>
+            ))}
+          </article>
+          <StuckCard id={p.id} visits={visits.list} now={now} />
+        </div>
       </section>
+      <PersonVisits id={p.id} visits={visits.list} error={visits.error} now={now} />
     </>
   );
 }
@@ -867,6 +876,7 @@ const TABS: { key: string; icon: IconName; label: string }[] = [
   { key: "today", icon: "sun", label: "Today" },
   { key: "people", icon: "person", label: "People" },
   { key: "journey", icon: "route", label: "Journey" },
+  { key: "product", icon: "layers", label: "Product" },
   { key: "growth", icon: "sprout", label: "Growth" },
 ];
 /** A tap on one of the admin's own links: a move inside it, never a new page load. */
@@ -880,8 +890,9 @@ const follow = (e: React.MouseEvent) => {
 
 export function Portal3({ view, slots: makeSlots }: { view: View; slots: MakeSlots }) {
   const h = useHash() || "today";
-  const [page, arg = ""] = h.split("/").map(decodeURIComponent);
-  const [data, setData] = useState<{ all: Admin3; up: boolean } | null>(null);
+  const [page, arg = "", arg2 = ""] = h.split("/").map(decodeURIComponent);
+  const [data, setData] = useState<{ all: Admin3; up: boolean; steps: string | null } | null>(null);
+  const [product, setProduct] = useState<Product | null>(null);
   const [report, setReport] = useState<PortalReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [seg, setSeg] = useState("all");
@@ -903,8 +914,10 @@ export function Portal3({ view, slots: makeSlots }: { view: View; slots: MakeSlo
   const shownTrail = trail.current.length > 4 ? [trail.current[0], ...trail.current.slice(-3)] : trail.current;
   const back = trail.current.length > 1 ? trail.current[trail.current.length - 2] : null;
 
-  const load = useCallback(() => asked<{ all: Admin3; up: boolean }>("/api/admin/people").then((j) => (setData(j), setError(null)), (e: Error) => setError(e.message)), []);
+  const load = useCallback(() => asked<{ all: Admin3; up: boolean; steps: string | null }>("/api/admin/people").then((j) => (setData(j), setError(null)), (e: Error) => setError(e.message)), []);
   useEffect(() => void load(), [load]);
+  // Product is a page only once steps are on file: before that there is nothing it could say.
+  const tabs = data?.steps ? TABS : TABS.filter((t) => t.key !== "product");
   // The old report, for the tools that read it: asked once Controls is opened.
   const controls = page === "controls" || page === "c" || page === "account";
   useEffect(() => {
@@ -931,6 +944,9 @@ export function Portal3({ view, slots: makeSlots }: { view: View; slots: MakeSlo
     if (k === "n") return (data && numberOf(v, data.all)?.title) || "Number";
     if (k === "c") return controlOf(v)?.title ?? "Controls";
     if (k === "account") return "Account";
+    if (k === "v") return "Visit";
+    if (k === "x") return problemWords(v).title;
+    if (k === "f") return FEATURES.find((x) => x.key === v)?.title ?? "People";
     return k.charAt(0).toUpperCase() + k.slice(1);
   };
 
@@ -957,7 +973,11 @@ export function Portal3({ view, slots: makeSlots }: { view: View; slots: MakeSlo
     );
   else if (!c) body = error ? <Head title="Admin didn't open." line={error} /> : <p className="a3-mut" role="status">Loading the numbers</p>;
   else if (page === "people") body = <People {...c} seg={seg} setSeg={setSeg} q={q} setQ={setQ} focus={focus} />;
-  else if (page === "p") body = <PersonP id={arg} now={c.now} />;
+  else if (page === "p") body = <PersonP id={arg} now={c.now} steps={!!data?.steps} />;
+  else if (page === "v") body = <VisitPage pub={arg} visit={arg2} p={by.get(arg) ?? null} now={c.now} />;
+  else if (page === "product" && data?.steps) body = <ProductPage by={by} product={product} set={setProduct} now={c.now} />;
+  else if (page === "f" && data?.steps) body = <ProductPage by={by} product={product} set={setProduct} now={c.now} who={[arg, arg2]} />;
+  else if (page === "x" && data?.steps) body = <ProblemPage k={arg} by={by} now={c.now} changed={() => setProduct(null)} />;
   else if (page === "n") body = <NumberPage {...c} k={arg} />;
   else if (page === "journey") body = <Journey {...c} />;
   else if (page === "growth") body = <Growth {...c} />;
@@ -977,7 +997,7 @@ export function Portal3({ view, slots: makeSlots }: { view: View; slots: MakeSlo
             <MarkIcon color="#f6f2e8" />
             <span className="a3-word">Merlin</span>
           </a>
-          <div>{TABS.map((t) => item(t, "a3-ni"))}</div>
+          <div>{tabs.map((t) => item(t, "a3-ni"))}</div>
           <div className="a3-nf">
             <a className="a3-ni" href="#/controls" aria-current={root === "controls" ? "page" : undefined} data-a3-tab="controls">
               <Ic n="sliders" className="a3-i" />
@@ -1032,7 +1052,7 @@ export function Portal3({ view, slots: makeSlots }: { view: View; slots: MakeSlo
           <main className="a3-main">{body}</main>
         </div>
         <nav className="a3-tabs" aria-label="Admin pages">
-          {TABS.map((t) => item(t, ""))}
+          {tabs.map((t) => item(t, ""))}
         </nav>
       </div>
     </div>
