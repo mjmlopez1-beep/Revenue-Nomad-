@@ -299,12 +299,25 @@ async function contextFor(as, { width = 1363, height = 900, touch = false } = {}
   if (as) await ctx.addCookies([{ name: "rn_table", value: WHO[as].token, url: BASE }]);
   return ctx;
 }
-const WAITERS = ".sk, .tp-allwait, .mv-skel, .td-card-skel, .hm-card-wait, .st-loading";
+const WAITERS = ".sk, .tp-allwait, .mv-skel, .td-card-skel, .hm-card-wait, .st-loading, [data-state=loading], [data-hire-wait], [data-hire-bones]";
 async function settle(page, ms = 8000) {
   await page.waitForLoadState("domcontentloaded").catch(() => {});
   await page.waitForFunction((sel) => !document.querySelector(sel), WAITERS, { timeout: ms }).catch(() => {});
   await page.waitForTimeout(300);
 }
+/**
+ * Wait for what a check is about to read, never only for the loader to go: a page's own code loads after the shell, so there is a
+ * moment with neither. Up to `ms`; a page stuck on its loader is then read as it is, and the check after this fails.
+ */
+const shows = (page, test, arg = null, ms = 20000) => page.waitForFunction(test, arg, { timeout: ms }).then(() => true, () => false);
+/** The page's main part says this (a pattern). */
+const says = (page, re, ms) => shows(page, ([x, f]) => new RegExp(x, f).test((document.querySelector("main")?.innerText ?? "").replace(/\s+/g, " ")), [re.source, re.flags], ms);
+/** Hiring now has these functions picked, and says this. */
+const hiring = (page, fn, re) =>
+  shows(page, ([want, x, f]) => {
+    const on = [...document.querySelectorAll("main .hn2-pill[aria-pressed=true]")].map((e) => e.innerText.replace(/\s+\d[\d,]*$/, "").trim());
+    return on.join() === want && new RegExp(x, f).test((document.querySelector("main")?.innerText ?? "").replace(/\s+/g, " "));
+  }, [fn, re.source, re.flags]);
 /** Click until what it should open shows (a click before the page is ready can do nothing). */
 async function clickFor(page, target, expect, tries = 4) {
   for (let i = 0; i < tries; i++) {
@@ -416,6 +429,7 @@ async function journeyB() {
   const pp = await pctx.newPage();
   await pp.goto(`${BASE}/?c=${co(K + 1).id}`);
   await settle(pp);
+  await pp.getByText(seedCo(K + 1).fields.name).first().waitFor({ timeout: 20000 }).catch(() => {});
   check("Pro: the record shows the company by name with no unlock price", (await pp.getByText(seedCo(K + 1).fields.name).count()) > 0 && (await pp.getByRole("button", { name: /^(Unlock|Open) company for \d+ credits?/ }).count()) === 0);
   await evidence(pp, "pro record no price");
   await pctx.close();
@@ -462,14 +476,17 @@ async function journeyA() {
   const href = `${BASE}/?${v.place}`;
   await page.goto(href);
   await settle(page);
+  await hiring(page, "Sales", /Alert on/);
   const body = (await page.locator("main").innerText()).replace(/\s+/g, " ");
   const picked = async () => (await page.locator("main .hn2-pill[aria-pressed=true]").allInnerTexts()).map((x) => x.replace(/\s+\d[\d,]*$/, "").trim());
   check("opened again, the view's function is back (Sales) and its alert reads on", JSON.stringify(await picked()) === JSON.stringify(["Sales"]) && /Alert on/.test(body), [await picked(), body.slice(0, 400)]);
+  await shows(page, () => !!document.querySelector("main tbody .hn2-fn"));
   const fns = await page.locator("main tbody .hn2-fn").allInnerTexts();
   check("…and it lists only Sales roles", fns.length > 0 && fns.every((x) => x.trim() === "Sales"), fns.slice(0, 8));
   await evidence(page, "saved view opened again");
   await page.reload();
   await settle(page);
+  await hiring(page, "Sales", /Alert on/);
   check("a reload keeps the same view", JSON.stringify(await picked()) === JSON.stringify(["Sales"]) && /Alert on/.test(await page.locator("main").innerText()));
 
   // One new matching role sets it off; one that doesn't match, and the same role again, don't.
@@ -494,9 +511,10 @@ async function journeyA() {
   await page.goto(`${BASE}/`);
   await settle(page);
   const bell = page.getByRole("button", { name: /notification|alert|bell/i }).first();
+  await bell.waitFor({ timeout: 20000 }).catch(() => {});
   if (await bell.count()) {
     await bell.click();
-    await page.waitForTimeout(800);
+    await shows(page, () => /1 new open role/.test(document.body.innerText));
     check("the bell lists the alert", /1 new open role/.test(await page.locator("body").innerText()));
     await evidence(page, "bell with the alert");
     await page.keyboard.press("Escape");
@@ -762,6 +780,7 @@ async function journeyD() {
   check("the signed agreement is listed on Contracts", ct?.on === true && row, JSON.stringify(ct).slice(0, 400));
   await page.goto(`${BASE}/?p=contracts`);
   await settle(page);
+  await page.getByText(seedCo(K).fields.name).first().waitFor({ timeout: 20000 }).catch(() => {});
   check("Contracts shows it in the app", (await page.getByText(seedCo(K).fields.name).count()) > 0);
   await evidence(page, "contracts with the agreement");
   await page.goto(`${BASE}/?p=pipeline`);
@@ -975,6 +994,8 @@ async function journeyP() {
     const page = await ctx.newPage();
     await page.goto(`${BASE}/?t=seats&v=hiring`);
     await settle(page);
+    // The pill on desktop, the button's words on a phone.
+    await shows(page, ([want, words]) => [...document.querySelectorAll("main .hn2-pill[aria-pressed=true]")].some((e) => e.innerText.replace(/\s+\d[\d,]*$/, "").trim() === want) || new RegExp(words).test((document.querySelector("main")?.innerText ?? "").replace(/\s+/g, " ")), [fn, `Function: ${fn}\\b`]);
     heads[fn] = (await page.locator("main").innerText()).replace(/\s+/g, " ").slice(0, 600);
     // Hiring now's redesign (Dec 21, 2026): it opens with their function picked (the button on a phone, the pill on desktop).
     const pickedFns = (await page.locator("main .hn2-pill[aria-pressed=true]").allInnerTexts()).map((x) => x.replace(/\s+\d[\d,]*$/, "").trim());
@@ -1022,6 +1043,8 @@ async function journeyP() {
     const page = await ctx.newPage();
     await page.goto(`${BASE}/?p=table`);
     await settle(page);
+    // The page's filters come with its list.
+    await shows(page, () => [...document.querySelectorAll("main button")].some((b) => /^(Warm (intros|ways in)|Ways in \()/.test(b.innerText.trim())), null, 10000);
     const warmTab = page.getByRole("button", { name: /Warm (intros|ways in)/ }).first();
     const all = (await page.locator("main").innerText()).replace(/\s+/g, " ");
     const inTargets = new RegExp(seedCo(DIRECT_K).fields.name).test(all);
@@ -1086,6 +1109,7 @@ async function journeyP() {
     await act("fin", { type: "pipeline.value", id: d11?.id, value: "4500" });
     await page.reload();
     await settle(page);
+    await says(page, /4,500/);
     check("a deal's value saved, then the page reloaded: it stays ($4,500)", (await dealAt("fin", 11))[0]?.monthly === 4500 && /4,500/.test(await page.locator("main").innerText()));
     await ctx.close();
   }
@@ -1128,6 +1152,7 @@ async function primaryPages() {
   const page = await ctx.newPage();
   await page.goto(`${BASE}/`);
   await settle(page);
+  await shows(page, () => ["today", "radar", "companies", "warm", "pipeline", "community"].every((k) => document.querySelector(`a[data-nav="${k}"]`)));
   PAGES = await page.$$eval("a[data-nav]", (as) => as.map((a) => ({ key: a.dataset.nav, href: a.getAttribute("href"), label: a.innerText.trim().split("\n")[0] })));
   await ctx.close();
   return PAGES;
@@ -1226,6 +1251,8 @@ async function openPage(page, url, rotate = false) {
     await page.goto(url);
     await settle(page);
   }
+  // The page itself, never its loader: what is measured next is what a member uses.
+  await shows(page, (sel) => !document.querySelector(sel) && !!document.querySelector("main")?.innerText.trim(), WAITERS);
 }
 async function journeyR() {
   const places = await primaryPages();
@@ -1374,6 +1401,7 @@ async function journeyK() {
   await settle(page);
   await page.waitForTimeout(800);
   const dealBtn = page.locator("main").getByRole("button", { name: new RegExp(seedCo(13).fields.name) }).first();
+  await dealBtn.waitFor({ timeout: 20000 }).catch(() => {});
   check("a deal card on the pipeline is reachable as a button", (await dealBtn.count()) > 0);
   await dealBtn.focus();
   const opener = await focusInfo(page);

@@ -218,9 +218,17 @@ run connected env CONNECTED_PORT="$PORT" npx tsx scripts/test-connected.mts
 # The joined build (scripts/test-joined.mts, owner Dec 22, 2026): seven journeys at 390 and 1280 on made-up members, from set-up to the first note, a morning in month three, one company across every page, a reply to won, earn and spend, Free, and back after 30 days, each checking the connection rules it meets.
 run joined env JOINED_PORT="$PORT" npx tsx scripts/test-joined.mts
 # The first screen after an email's button (scripts/test-landing.mts, lib/landing.ts, RN_LANDING): the invite's join page and the inviter's card after set-up, the claim emails' line counted again, a claim straight into the usual set-up with the seat in it (one, several, or one an admin checks) and on to Home, a referred lead's join page and company, what a connection by invite never opens, nothing more told to whoever holds a forwarded link, off by default, and the lead part behind its own switch (RN_LANDING_LEAD), as it was without it. In process, then at 390 and 1280.
+<<<<<<< HEAD
 run landing env LANDING_PORT="$PORT" npx tsx scripts/test-landing.mts
 # Inviting a fractional the member knows, email first (scripts/test-invitenow.mts, app/post/InviteOne.tsx, lib/linkedinLink.ts): their email in the row and Merlin sends it, on Merlin's record with a credit only when one is earned, the address the member already has found (a nameless one that spells one person's full name), several to choose from, and LinkedIn second: the note to read, never its home page, sent only on I sent it. In process, then a browser at 390 and 1280.
 run invitenow env INVITENOW_PORT="$PORT" npx tsx scripts/test-invitenow.mts
+=======
+# Four suites of one file (PARTS there): each width in two parts, each with its own server and state, every check in exactly one of them. The file alone, with no options, runs all of it.
+run landing env LANDING_PORT="$PORT" LANDING_PART=1/4 npx tsx scripts/test-landing.mts
+run landing-2 env LANDING_PORT="$PORT" LANDING_PART=2/4 npx tsx scripts/test-landing.mts
+run landing-3 env LANDING_PORT="$PORT" LANDING_PART=3/4 npx tsx scripts/test-landing.mts
+run landing-4 env LANDING_PORT="$PORT" LANDING_PART=4/4 npx tsx scripts/test-landing.mts
+>>>>>>> ad8a80287168dda899b40a1871879bc245bfdae8
 # Ask Claude or ChatGPT (scripts/test-icp-paste.mts, lib/icpPaste.ts, mockups C1 to C3): the pasted answer read onto Merlin's own picker values, hard (markdown, tables, ranges, other languages, junk, huge and hostile pastes), then the page: one copy button, plain links, one paste field, badges, nothing saved until Looks right. In process.
 run icp-paste npx tsx scripts/test-icp-paste.mts
 # The company field and set-up's companies (scripts/test-company-field.mts): suggestions as you type from a bundled directory, any website shape, and a company new to Merlin added with its website, never refused. In process.

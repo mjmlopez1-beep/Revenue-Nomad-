@@ -250,7 +250,10 @@ async function browser() {
       }
       const afterName = await names();
       check(`${tag}: typing "${first}" keeps ${target} and narrows the cards`, narrowed && afterName.includes(target) && afterName.length < all.length + 1 && afterName.length <= all.length, { n: afterName.length, of: all.length });
-      check(`${tag}: the count beside it matches the cards`, (await stateN()) === afterName.length, [await pg.locator("[data-fx-state]").innerText(), afterName.length]);
+      // Read together once the page is still: on a busy machine the cards draw a moment after the count.
+      let pair = [await stateN(), afterName.length];
+      for (let k = 0; k < 20 && pair[0] !== pair[1]; k++) await pg.waitForTimeout(150), (pair = [await stateN(), (await names()).length]);
+      check(`${tag}: the count beside it matches the cards`, pair[0] === pair[1], [await pg.locator("[data-fx-state]").innerText(), pair]);
       await search.fill("zzqxlionel");
       await pg.waitForTimeout(300);
       const empty = pg.locator("[data-fx-empty]");
