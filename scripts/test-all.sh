@@ -86,7 +86,8 @@ run() {
     status=failed
     if [ -n "${SUITE_TIMEOUT:-}" ] && [ "$rc" -eq 124 ]; then note="timed out after ${SUITE_TIMEOUT}s"; fi
     printf 'FAILED  %-12s %s\n' "$name" "$(tail -n 1 "$TMP/$name.out")${note:+ ($note)}"
-    grep -E '^FAIL' "$TMP/$name.out" | cut -c1-300
+    # Each failed check's own line, indented or not, and the line under it that says what it got.
+    awk '/^ *(FAIL|✗|not ok)/ { print; got = 1; next } got && /^ {6}/ { print } { got = 0 }' "$TMP/$name.out" | cut -c1-600 | head -n 60
   fi
   printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$kind" "$status" "$s" "$note" >> "$TMP/results.tsv"
 }
