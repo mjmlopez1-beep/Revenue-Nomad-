@@ -21,6 +21,7 @@
  * company: whoever holds a link sees no other company's name.
  */
 import { useEffect, useId, useRef, useState } from "react";
+import { JoinAgree } from "../ui/JoinAgree";
 import "./claim.css";
 import { Brand, IconCheck, fmtMonth, post, errorText } from "../ui/shared";
 import type { ClaimPage } from "@/lib/table";
@@ -120,7 +121,7 @@ function Activate({
     if (needName && !NAME_RE.test(name.trim().replace(/\s+/g, " "))) return setError("Add your first and last name, like Jane Smith.");
     setBusy("activate");
     setError(null);
-    const r = await names<ActivateAnswer>({ op: "activate", t: token, ref: refCode ?? undefined, skip: [...skip], show, ...(signedIn ? {} : { email: em }), ...(needName ? { name: name.trim() } : {}) });
+    const r = await names<ActivateAnswer>({ op: "activate", t: token, ref: refCode ?? undefined, skip: [...skip], show, ...(signedIn ? {} : { email: em, agree: info.agree }), ...(needName ? { name: name.trim() } : {}) });
     setBusy(null);
     if (r.needName) {
       setNeedName(true);
@@ -245,6 +246,7 @@ function Activate({
         <button type="submit" className="btn btn-pine btn-lg cl-wide" disabled={!!busy} aria-busy={busy === "activate"}>
           {busy === "activate" ? "Activating" : "Activate my profile · free"}
         </button>
+        {!signedIn && <JoinAgree on={info.agree} className="cl-help cl-center" />}
         <p className="cl-help cl-center">
           Your seats move to your profile{first ? `, you're connected with ${first},` : ""} and {first ? "you both earn credits" : "you start with credits"}.{signedIn ? ` Signed in as ${info.me!.first}.` : ""}
         </p>
@@ -379,7 +381,7 @@ export function ClaimView({ token, initial, refCode, support, starter }: { token
     if (!NAME_RE.test(nm)) return setError("Add your first and last name, like Jane Smith.");
     setBusy("join");
     setError(null);
-    const r = await names<ClaimAnswer & { sent?: boolean }>({ op: "join", t: token, email: em, name: nm, ref: refCode ?? undefined });
+    const r = await names<ClaimAnswer & { sent?: boolean }>({ op: "join", t: token, email: em, name: nm, ref: refCode ?? undefined, agree: info?.agree });
     setBusy(null);
     if (r.error) {
       setError(r.error);
@@ -615,6 +617,7 @@ export function ClaimView({ token, initial, refCode, support, starter }: { token
             <button type="submit" className="btn btn-pine btn-lg cl-wide" disabled={!!busy} aria-busy={busy === "join"}>
               {busy === "join" ? "Joining" : info.email ? "Email me my link" : "Join and claim it"}
             </button>
+            <JoinAgree on={info.agree} className="cl-help cl-center" />
             <button type="button" className="cl-link" onClick={() => (setMode("signin"), setError(null))}>
               Already on Merlin? Sign in
             </button>

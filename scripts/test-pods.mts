@@ -202,22 +202,23 @@ async function main() {
   const started = await P.podAct(JO, { op: "start" });
   const POD = started.pod!;
   check("the starter is asked too: nothing of theirs shows until they say yes", (await P.podView(JO, POD)).myShare === null);
-  await P.podAct(JO, { op: "share", pod: POD, on: true, names: true });
+  await P.podAct(JO, { op: "share", pod: POD, on: true });
+  for (const tok of [JO, BO, PRO, RITA, NELL]) await t.perform(tok, { type: "settings", agree: "1.8" } as never);
   check("any member can start one, and leads it", !!POD && (await P.podsList(JO)).pods[0]?.isLeader === true);
   const ids = ["mem_bo", "mem_pro", "mem_rita", "mem_nell", "mem_sam"];
   for (const id of ids) await P.podAct(JO, { op: "invite", pod: POD, member: pub(id) });
   check("only the leader invites", await throwsWith(P.podAct(BO, { op: "invite", pod: POD, member: pub("mem_x0") }), /isn't there|leads/));
   const listBo = await P.podsList(BO);
   check("an invite waits for the member, from the leader", listBo.invites.length === 1 && listBo.invites[0].from === "Jordan");
-  check("someone not invited can't join without the link", await throwsWith(P.podAct("tok-x0-0001", { op: "join", pod: POD, share: true, names: true }), /link doesn't work/));
-  for (const tok of [BO, PRO, RITA, NELL]) await P.podAct(tok, { op: "join", pod: POD, share: true, names: true });
+  check("someone not invited can't join without the link", await throwsWith(P.podAct("tok-x0-0001", { op: "join", pod: POD, share: true }), /link doesn't work/));
+  for (const tok of [BO, PRO, RITA, NELL]) await P.podAct(tok, { op: "join", pod: POD, share: true });
   await P.podAct(SAM, { op: "join", pod: POD, share: null });
   const pv = await P.podView(JO, POD);
   check("6 of 8 people, with 2 spots left", pv.size === 6 && pv.max === 8 && pv.room === 2, { size: pv.size, room: pv.room });
   await P.podAct(JO, { op: "invite", pod: POD, member: pub("mem_x0") });
   await P.podAct(JO, { op: "invite", pod: POD, member: pub("mem_x1") });
   check('up to 8 people, said when it applies ("A pod holds up to 8 people")', await throwsWith(P.podAct(JO, { op: "invite", pod: POD, member: pub("mem_x2") }), /up to 8 people/));
-  check("the link joins too, while there is room", await throwsWith(P.podAct("tok-x2-0001", { op: "join", pod: POD, link: pv.link, share: true, names: true }), /up to 8 people/));
+  check("the link joins too, while there is room", await throwsWith(P.podAct("tok-x2-0001", { op: "join", pod: POD, link: pv.link, share: true }), /up to 8 people/));
   await P.podAct(JO, { op: "uninvite", pod: POD, member: pub("mem_x1") });
   await P.podAct("tok-x2-0001", { op: "join", pod: POD, link: pv.link, share: false });
   check("with room again, the link joins", (await P.podView("tok-x2-0001", POD)).size === 7);
@@ -234,9 +235,9 @@ async function main() {
   console.log("\n3. Sharing");
   const proPod = await P.podView(PRO, POD);
   const north = (v: typeof proPod) => v.targets.find((x) => x.id === pub(NORTH));
-  check("both said yes: Jordan's contact at Northwind is a path for Pat (1 step)", north(proPod)?.label === "1 step" && north(proPod)!.ties.some((x) => x.mate === pub("mem_jo") && x.level === "knows"), north(proPod));
+  check("Jordan agreed: Jordan's contact at Northwind is a path for Pat (1 step)", north(proPod)?.label === "1 step" && north(proPod)!.ties.some((x) => x.mate === pub("mem_jo") && x.level === "knows"), north(proPod));
   const samPod = await P.podView(SAM, POD);
-  check("Sam hasn't answered: Jordan's contacts don't reach Sam", !north(samPod)?.ties.some((x) => x.mate === pub("mem_jo")), north(samPod));
+  check("Sam hasn't agreed: Jordan's own agreement decides, so Jordan's contacts reach Sam", !!north(samPod)?.ties.some((x) => x.mate === pub("mem_jo")), north(samPod));
   const reachPro = await P.reachView(PRO, POD, "", "");
   const reachS = json(reachPro);
   check("Our reach names Dana for Pat, with Jordan as the one who knows her", reachS.includes("Dana Whitfield") && reachPro.companies.some((c) => c.people.some((x) => x.name === "Dana Whitfield" && x.ask?.first === "Jordan")));
@@ -264,19 +265,23 @@ async function main() {
   await P.podAct(JO, { op: "source", source: "file", on: true });
   check("switched back on: it shows again", json(await P.reachView(PRO, POD, "", "")).includes("Dana Whitfield"));
 
-  /* ---------- 3b. a yes to a count is never a yes to names ---------- */
-  console.log("\n3b. Two yeses");
+  /* ---------- 3b. names on by their own agreement ---------- */
+  console.log("\n3b. Agreeing, and what stays off");
   {
-    type Say = "unasked" | "no" | "count" | "count, Not now to names" | "names";
-    const SAYS: Say[] = ["unasked", "no", "count", "count, Not now to names", "names"];
+    type Say = "unasked" | "no" | "count" | "agreed" | "agreed and said yes before" | "agreed, no to this pod" | "agreed, names off, count";
+    const SAYS: Say[] = ["unasked", "no", "count", "agreed", "agreed and said yes before", "agreed, no to this pod", "agreed, names off, count"];
     const say = (id: string, v: Say) =>
       T.mutate((s) => {
         const p = s.pods!.list.find((x) => x.id === POD)!;
         const m = p.members.find((x) => x.id === id)!;
-        m.share = v === "unasked" ? null : v !== "no";
-        delete m.names;
-        if (v === "names") m.names = true;
-        if (v === "count, Not now to names") m.names = false;
+        m.share = v === "unasked" || v === "agreed" ? null : !/^no$|no to/.test(v);
+        const g = (s.grow ??= {} as never) as { agreed?: Record<string, unknown> };
+        g.agreed ??= {};
+        if (/^agreed/.test(v)) g.agreed[id] = { v: "1.8", at: ago(1), how: "screen", google: [] };
+        else delete g.agreed[id];
+        const sh = { ...C.shareOf(s.pods, id) };
+        delete sh.names;
+        s.pods!.share[id] = /names off/.test(v) ? { ...sh, names: false } : sh;
         p.version++;
       });
     const WHO = /Dana|Whitfield|Cora|Deciderqa|"CEO"|\bCEO\b|"CFO"|\bCFO\b|Name hidden|"(Strong|Warm|Established|Dormant|Connected)"/;
@@ -299,15 +304,18 @@ async function main() {
       for (const pro of SAYS) {
         await say("mem_jo", jo);
         await say("mem_pro", pro);
-        const want = jo === "names" && pro === "names" ? "names" : [jo, pro].some((v) => v === "unasked" || v === "no") ? "nothing" : "count";
+        const shows = (v: Say) => v === "agreed" || v === "agreed and said yes before";
+        const counts = (v: Say) => v === "count" || v === "agreed, names off, count";
+        // Names rest on Jordan's own agreement alone. A count still takes a yes from both (showing names is more).
+        const want = shows(jo) ? "names" : counts(jo) && (counts(pro) || shows(pro)) ? "count" : "nothing";
         const l = await level();
         check(`Jordan: ${jo}. Pat: ${pro}. Pat reads ${want}`, l.got === want && l.bare && (want === "names" ? l.asked === "asked" && l.role > 0 : l.asked !== "asked" && l.role === 0), l);
       }
     // Three in one pod: one shares names with Pat, one a count. Nobody counted is named, or told apart.
     await say("mem_jo", "count");
-    await say("mem_pro", "names");
+    await say("mem_pro", "agreed");
     await PA.importConnections(NELL, CONNECTIONS.split("\r\n").slice(0, 2).join("\r\n"));
-    await say("mem_nell", "names");
+    await say("mem_nell", "agreed");
     const mixed = await P.reachView(PRO, POD, "", "");
     const mn = mixed.companies.find((c) => c.id === pub(NORTH));
     check("one pod-mate by name, one as a count, both knowing Dana: only Nell is said to know her, and Jordan's stays a count", mixed.reach && mn?.people.length === 1 && mn.people[0].name === "Dana Whitfield" && mn.people[0].knowers.map((k) => k.first).join() === "Nell" && mn.count === 1 && !json(mixed).includes("Cora"), mn);
@@ -315,12 +323,9 @@ async function main() {
     // The questions, by their own taps.
     await say("mem_jo", "count");
     const v = await P.podView(JO, POD);
-    check("someone who said yes to a count is asked about names once", v.reach && v.myShare === true && v.myNames === null);
-    await P.podAct(JO, { op: "names", pod: POD, on: false });
-    const w = await P.podView(JO, POD);
-    check("Not now keeps the count, and they aren't asked again", w.myShare === true && w.myNames === false && (await level()).got === "count");
-    const yes = await P.podAct(JO, { op: "names", pod: POD, on: true });
-    check("Yes, show them", yes.message === "Pod-mates who also said yes see who you know." && (await level()).got === "names");
+    check("someone who said yes to a count keeps a count until they agree", v.reach && v.myShare === true && v.myNames === false && (await level()).got === "count");
+    const yes = await P.podAct(JO, { op: "names", on: true });
+    check("the one switch on: names show, and the date and version are kept", yes.message === "Your pods see names of people you know." && (await level()).got === "names" && ((await t.loadState()).grow as unknown as { agreed: Record<string, { v: string; how: string }> }).agreed.mem_jo.v === "1.8");
     await P.podAct(PRO, { op: "ask", pod: POD, mate: pub("mem_jo"), key: danaKey, company: pub(NORTH) });
     const line = async (tok: string) => (await M.listConversations(tok))!.conversations.find((c) => c.podAsk)?.podAsk?.line ?? "";
     check("an intro ask says the title while names pass", /CEO/.test(await line(PRO)) && /CEO/.test(await line(JO)), [await line(PRO), await line(JO)]);
@@ -335,24 +340,42 @@ async function main() {
     await P.podAct(JO, { op: "hide", key: danaKey, on: true });
     check("Dana hidden since: the ask says Someone to Pat, and Jordan still reads who", /: Someone at/.test(await line(PRO)) && /CEO/.test(await line(JO)));
     await P.podAct(JO, { op: "hide", key: danaKey, on: false });
-    const off = await P.podAct(JO, { op: "names", pod: POD, on: false });
-    check("names switched off: a count at once, in the ask too", off.message === "Your pod sees a count. Never who." && /: Someone at/.test(await line(PRO)) && (await level()).got === "count");
-    await P.podAct(JO, { op: "names", pod: POD, on: true });
+    const off = await P.podAct(JO, { op: "names", on: false });
+    check("names switched off: a count at once, in the ask too", off.message === "Your pods see no names." && /: Someone at/.test(await line(PRO)) && (await level()).got === "count");
+    await P.podAct(JO, { op: "names", on: true });
     await P.podAct(JO, { op: "share", pod: POD, on: false });
     const none = (await level()).got;
-    await P.podAct(JO, { op: "share", pod: POD, on: true });
-    check("no to the pod, then a yes to a count: names don't come back, and are asked about again", none === "nothing" && (await level()).got === "count" && (await P.podView(JO, POD)).myNames === null);
-    // Privacy 1.8 not in effect: a yes to names counts for nothing, and can't be given.
-    await say("mem_jo", "names");
+    await t.perform(JO, { type: "settings", agree: "1.8" } as never);
+    check("a no to one pod stays a no, agreeing again or not", none === "nothing" && (await level()).got === "nothing");
+    // Privacy 1.8 not in effect: an agreement counts for nothing, and can't be given.
+    for (const id of ["mem_jo", "mem_pro"]) await say(id, "agreed and said yes before");
     await T.mutate((s) => void delete (s.grow as { policy?: unknown }).policy);
     const early = await level();
-    check("before the policy is in effect, two yeses to names are a count", early.got === "count" && early.asked !== "asked", early);
+    check("before the policy is in effect, an agreement shows a count", early.got === "count" && early.asked !== "asked", early);
     await say("mem_jo", "count");
-    await P.podAct(JO, { op: "share", pod: POD, on: true, names: true });
-    check("nor can one be given then", (await throwsWith(P.podAct(JO, { op: "names", pod: POD, on: true }), /yet/)) && (await P.podView(JO, POD)).myNames === null);
-    await T.mutate((s) => void ((s.grow as { policy?: unknown }).policy = structuredClone(POLICY_ON)));
-    await say("mem_jo", "names");
-    await say("mem_pro", "names");
+    const tried = await t.perform(JO, { type: "settings", agree: "1.8" } as never).then(() => "ok", (e: Error) => e.message);
+    const held = () => t.loadState().then((s) => (s.grow as unknown as { agreed: Record<string, unknown> }).agreed.mem_jo);
+    check("nor can one be given then", (await throwsWith(P.podAct(JO, { op: "names", on: true }), /yet/)) && tried !== "ok" && !(await held()), tried);
+    // The notice sent and the version in effect, with no answer: never an agreement.
+    await T.mutate((s) => void ((s.grow as { policy?: unknown }).policy = { ...structuredClone(POLICY_ON), to: { mem_jo: { s: "sent", at: ago(10) } } }));
+    check("a notice sent, and silence: still a count, and the next visit asks", (await level()).got === "count" && (await t.buildView(JO)).me?.agree?.v === "1.8");
+    check("another version named: refused", (await throwsWith(t.perform(JO, { type: "settings", agree: "1.7" } as never), /./)) && !(await held()));
+    // Not now: Merlin opens, names stay off, asked again after a week, once.
+    const real = Date.now;
+    const later = async (days: number) => ((Date.now = () => real() + days * DAY), (await t.buildView(JO)).me?.agree ?? null);
+    try {
+      await t.perform(JO, { type: "settings", agree: "later" } as never);
+      const [same, day6, day8] = [await later(0), await later(6), await later(8)];
+      await t.perform(JO, { type: "settings", agree: "later" } as never);
+      const [after, year] = [await later(8), await later(400)];
+      check("Not now: no question, names off, and one more ask a week later, then never", same === null && day6 === null && day8?.v === "1.8" && after === null && year === null, { same, day6, day8, after, year });
+    } finally {
+      Date.now = real;
+    }
+    check("after Not now twice: still a count", (await level()).got === "count" && !(await held()));
+    await t.perform(JO, { type: "settings", agree: "1.8" } as never);
+    check("agreeing on the screen turns names on, and the question goes", (await level()).got === "names" && (await t.buildView(JO)).me?.agree === null && (await t.buildView(JO)).me?.pods?.names === true);
+    for (const id of ["mem_jo", "mem_pro"]) await say(id, "agreed and said yes before");
   }
 
   /* ---------- 4. Free stays Free ---------- */
@@ -371,7 +394,7 @@ async function main() {
     const jo = pub("mem_jo");
     const askable = JSON.parse(await wire(PRO, `?reach=${POD}`)).reach.companies.find((c: { id: string }) => c.id === pub(NORTH));
     check("Pat, on Pro, reads Dana and the title there over the wire", askable.people.some((x: { name: string; title: string }) => x.name === "Dana Whitfield" && x.title === "CEO") && !askable.knows, askable);
-    const both = (await t.loadState()).pods!.list.find((x) => x.id === POD)!.members.filter((m) => ["mem_jo", "mem_bo"].includes(m.id)).every((m) => m.share && m.names);
+    const both = (await P.podView(JO, POD)).myNames && (await P.podView(BO, POD)).myNames;
     const [pod, reach, mate, byRole, list] = [await wire(BO, `?pod=${POD}`), await wire(BO, `?reach=${POD}`), await wire(BO, `?mate=${jo}&pod=${POD}`), await wire(BO, `?reach=${POD}&role=ceo`), await wire(BO, "")];
     const at = JSON.parse(reach).reach.companies.find((c: { id: string }) => c.id === pub(NORTH));
     const rows = JSON.parse(mate).mate.rows.filter((r: { company: { id: string } }) => r.company.id === pub(NORTH));
@@ -381,7 +404,7 @@ async function main() {
       const cos = [...(j.pod?.targets ?? []), ...(j.pod?.opened ?? []), ...(j.pod?.top ?? []), ...(j.pod?.plans ?? []), ...(j.reach?.companies ?? []), ...(j.mate?.rows ?? [])].filter((c) => c.locked ?? c.company?.locked);
       return !GIVES.test(json(cos));
     };
-    check("Bo and Jordan both said yes to names, and Northwind is locked for Bo: no name, title or tie in any pod answer", both && [pod, reach, mate, byRole, list].every(none), { both, at, rows });
+    check("Bo and Jordan both agreed, and Northwind is locked for Bo: no name, title or tie in any pod answer", both && [pod, reach, mate, byRole, list].every(none), { both, at, rows });
     check('Bo reads that Jordan knows someone there, and nobody to ask by', at?.people.length === 0 && at.knows.map((k: { first: string }) => k.first).join() === "Jordan" && !json(at).includes('"key"'), at);
     check("Jordan's network says it once, with no key", rows.filter((r: { tie: { kind: string } }) => r.tie.kind === "person").length === 1 && rows.some((r: { tie: { title: string }; key: unknown }) => r.tie.title === "Someone" && r.key === null), rows);
     check("a search by title finds no locked company", !JSON.parse(byRole).reach.companies.some((c: { locked: boolean }) => c.locked), byRole);
@@ -422,11 +445,11 @@ async function main() {
   console.log("\n7. Removing, saying no and leaving stop it at once");
   await P.podAct(JO, { op: "share", pod: POD, on: false });
   check("Jordan says no: his contacts stop for Pat at once", !json(await P.reachView(PRO, POD, "", "")).includes("Dana") && !north(await P.podView(PRO, POD))?.ties.some((x) => x.mate === pub("mem_jo")));
-  await P.podAct(JO, { op: "share", pod: POD, on: true, names: true });
+  await P.podAct(JO, { op: "share", pod: POD, on: true });
   check("and come back when he says yes again", json(await P.reachView(PRO, POD, "", "")).includes("Dana Whitfield"));
   await P.podAct(PRO, { op: "share", pod: POD, on: false });
-  check("Pat says no: Pat sees nobody else's contacts either", (await P.reachView(PRO, POD, "", "")).companies.length === 0);
-  await P.podAct(PRO, { op: "share", pod: POD, on: true, names: true });
+  check("Pat says no: Jordan's own agreement still decides what Pat reads", json(await P.reachView(PRO, POD, "", "")).includes("Dana Whitfield"));
+  await P.podAct(PRO, { op: "share", pod: POD, on: true });
 
   /* ---------- 8. inside a client, the board, plans, Talk, the intro ask ---------- */
   console.log("\n8. Inside a client, the board, plans, Talk, the intro ask");
@@ -656,9 +679,10 @@ async function main() {
   // 9. Sharing says what is true for the setting in force.
   const off = C.shareCopy(false);
   const on = C.shareCopy(true);
-  check("9. names off: no line says pod-mates see names, titles or who", [off.ask, off.line, off.sampleLead, off.sampleRest, off.yes, off.switchLabel, off.saidYes, off.reachNote].every((x) => !/\bnames?\b|\btitles?\b|see who you know|show them/i.test(x)) && /count/i.test(off.line) && on.line === "Pod-mates see a name, title and company, Google contacts included. Never an email or phone." && on.ask === "Let your pod see who you know?" && on.yes === "Yes, show them", off);
-  check("9. names off: both places that ask name Google before the tap, in one line of 12 words", off.line === "Pod-mates see a count at each company, Google contacts included. Never who." && (pagesSrc().match(/<h2 className="pd-h2">\{say\.ask\}<\/h2>\s*<p className="pd-line(?: pd-need-line)?">\{say\.line\}<\/p>/g) ?? []).length === 3);
-  check("9. the consent screens, Our reach and What you share read the words for the setting, never fixed ones", !/Pod-mates see a name/.test(pagesSrc()) && !/Let your pod see who you know/.test(pagesSrc()) && (pagesSrc().match(/shareCopy\(/g) ?? []).length >= 5 && !/Names show once names are on/.test(pagesSrc()));
+  check("9. the count's words: no line says pod-mates see names, titles or who", [off.ask, off.line, off.sampleLead!, off.sampleRest!, off.yes, off.switchLabel, off.saidYes, off.reachNote].every((x) => !/\bnames?\b|\btitles?\b|see who you know|show them/i.test(x)) && /count/i.test(off.line), off);
+  check("9. names on: joining says it in plain words beside its button", on.ask === "This pod will see names of people you know" && on.line === "Turn it off any time." && on.yes === "Join the pod" && on.no === "Join without sharing", on);
+  check("9. the count question names Google before the tap, in one line", off.line === "Pod-mates see a count at each company, Google contacts included. Never who." && (pagesSrc().match(/<h2 className="pd-h2">\{say\.ask\}<\/h2>\s*<p className="pd-line(?: pd-need-line)?">\{say\.line\}<\/p>/g) ?? []).length === 2);
+  check("9. the pages read the words for the setting, never fixed ones", !/Pod-mates see a name/.test(pagesSrc()) && !/Let your pod see who you know/.test(pagesSrc()) && !/both said yes/.test(pagesSrc()) && (pagesSrc().match(/shareCopy\(/g) ?? []).length >= 5);
   check("9. the join screen and the list know the setting", (await P.joinPreview(NELL, POD, (await P.podView(JO, POD)).link)).reach === true && (await P.podsList(NELL)).reach === true);
   const shOn = await P.shareView(JO);
   check("9. names on and sharing on: the preview is people from the sources left on", shOn.reach && shOn.sharing && shOn.preview.length > 0 && shOn.previewCounts.length === 0);
@@ -668,7 +692,7 @@ async function main() {
   delete process.env.RN_POD_REACH;
   const shOff = await P.shareView(JO);
   check("9. names off: the preview is counts at companies, no person", shOff.reach === false && shOff.preview.length === 0 && shOff.previewCounts.length > 0 && shOff.previewCounts.every((c) => c.n > 0) && !/Dana|Cora/.test(json({ p: shOff.preview, c: shOff.previewCounts })), shOff.previewCounts);
-  check("9. names off: saying yes is confirmed as counts", (await P.podAct(JO, { op: "share", pod: POD, on: true, names: true })).message === "Your pod sees how many people you know at each company. Never who." && (await P.joinPreview(NELL, POD, (await P.podView(JO, POD)).link)).reach === false);
+  check("9. names off: saying yes is confirmed as counts", (await P.podAct(JO, { op: "share", pod: POD, on: true })).message === "Your pod sees how many people you know at each company. Never who." && (await P.joinPreview(NELL, POD, (await P.podView(JO, POD)).link)).reach === false);
   const mvOff = await P.mateView(PRO, POD, pub("mem_jo"));
   check("9. names off: a pod-mate's network is a count a company, with no title and nothing to ask with", mvOff.rows.filter((r) => r.tie.kind === "person").every((r) => /^\d+ (person|people)$/.test(r.tie.title) && r.key === null) && !/CEO|CFO|Dana|Engineer/.test(json(mvOff)), mvOff.rows.slice(0, 3));
   const jPods = (await P.podsList(JO)).pods.map((p) => p.id);
@@ -677,8 +701,8 @@ async function main() {
   process.env.RN_POD_REACH = "1";
   const shNoneOn = await P.shareView(JO);
   check("9. sharing off for every pod: the preview shows nobody, with names off and with names on", !shNone.sharing && shNone.preview.length + shNone.previewCounts.length === 0 && !shNoneOn.sharing && shNoneOn.preview.length + shNoneOn.previewCounts.length === 0 && C.PREVIEW_OFF === "Nothing. Your pod sharing is off.");
-  check("9. saying no is confirmed truthfully", (await P.podAct(JO, { op: "share", pod: POD, on: false })).message === "Your pod sees nobody you know.");
-  await P.podAct(JO, { op: "share", pod: POD, on: true, names: true });
+  check("9. saying no is confirmed truthfully", (await P.podAct(JO, { op: "share", pod: POD, on: false })).message === "This pod sees nobody you know.");
+  await P.podAct(JO, { op: "share", pod: POD, on: true });
   // 11. The map's plan names its company.
   check("11. the map plans the company the member picked, named on the card: nothing by position", !/Turn this into a plan/.test(mapSrc) && /Plan your way into/.test(mapSrc) && /Pick a company to plan/.test(mapSrc) && /disabled=\{!picked\}/.test(mapSrc) && /Opening the plan/.test(mapSrc) && /The plan didn't open\./.test(mapSrc) && !/company: top\.id/.test(mapSrc));
   // 5. The open pod, tab and screen ride in the address.
@@ -874,8 +898,8 @@ async function main() {
   console.log("\n7b. A removed member stays out: no old link, no old invite, 403 on every pod route");
   const EXPIRED_JO = /^This invite has expired\. Ask Jordan for a new one\.$/;
   check("removed then the old link: the Join screen says the invite has expired, naming the leader", await throwsWith(P.joinPreview(PRO, POD, linkBefore), EXPIRED_JO));
-  check("removed then the old link: joining is refused", await throwsWith(P.podAct(PRO, { op: "join", pod: POD, link: linkBefore, share: true, names: true }), EXPIRED_JO));
-  check("removed then the old invite (no link): refused", await throwsWith(P.podAct(PRO, { op: "join", pod: POD, share: true, names: true }), /link doesn't work/));
+  check("removed then the old link: joining is refused", await throwsWith(P.podAct(PRO, { op: "join", pod: POD, link: linkBefore, share: true }), EXPIRED_JO));
+  check("removed then the old invite (no link): refused", await throwsWith(P.podAct(PRO, { op: "join", pod: POD, share: true }), /link doesn't work/));
   check("removed: still out after every try", (await throwsWith(P.podView(PRO, POD), /isn't there/)) && !(await P.podsList(PRO)).pods.some((p) => p.id === POD) && !(await P.podsList(PRO)).invites.some((p) => p.id === POD));
   check("removed: Talk can't be written from Messages either", await throwsWith(M.performMessage(PRO, { type: "message.send", conversationId: `pod_${POD}`, text: "Still here?" } as never), /isn't there/));
   {
@@ -884,12 +908,12 @@ async function main() {
     const hdr = (tok: string) => ({ "x-forwarded-for": "203.0.113.7", cookie: `rn_table=${tok}` });
     const gets = [`pod=${POD}`, `pod=${POD}&since=abc`, `pod=${POD}&show=120&only=adds`, `reach=${POD}&q=&role=`, `pod=${POD}&mate=${pub("mem_jo")}`, `pod=${POD}&find=jo`, `join=${POD}&link=${encodeURIComponent(linkBefore)}`];
     const ops: Record<string, unknown>[] = [
-      { op: "talk", pod: POD, text: "hello" }, { op: "read", pod: POD }, { op: "share", pod: POD, on: true, names: true }, { op: "card", pod: POD, company: pub(NORTH) },
+      { op: "talk", pod: POD, text: "hello" }, { op: "read", pod: POD }, { op: "share", pod: POD, on: true }, { op: "card", pod: POD, company: pub(NORTH) },
       { op: "plan", pod: POD, company: pub(LARK) }, { op: "step", pod: POD, company: pub(LARK), text: "x", owner: pub("mem_pro") }, { op: "pitch", pod: POD, company: pub(LARK), team: [] },
       { op: "rate", pod: POD, pitch: "x", amount: 100 }, { op: "move", pod: POD, card: "x", column: "sent" }, { op: "archive", pod: POD, card: "x", on: true }, { op: "help", pod: POD, card: "x", on: true },
       { op: "filter", pod: POD, filter: "mine" }, { op: "hideCard", pod: POD, card: "x", on: true }, { op: "need", pod: POD, company: pub(LARK), fns: ["Sales"] }, { op: "shareDeal", pod: POD, company: pub(NORTH) },
       { op: "ask", pod: POD, mate: pub("mem_jo"), key: "k", company: pub(NORTH) }, { op: "leave", pod: POD }, { op: "invite", pod: POD, member: pub("mem_x4") }, { op: "uninvite", pod: POD, member: pub("mem_x4") },
-      { op: "remove", pod: POD, member: pub("mem_bo") }, { op: "rename", pod: POD, name: "Mine" }, { op: "newLink", pod: POD }, { op: "linkOff", pod: POD }, { op: "join", pod: POD, link: linkBefore, share: true, names: true },
+      { op: "remove", pod: POD, member: pub("mem_bo") }, { op: "rename", pod: POD, name: "Mine" }, { op: "newLink", pod: POD }, { op: "linkOff", pod: POD }, { op: "join", pod: POD, link: linkBefore, share: true },
     ];
     const bad: string[] = [];
     const leaks: string[] = [];
@@ -927,8 +951,8 @@ async function main() {
   const l1v = await P.podView(NELL, LP);
   const L1 = l1v.link;
   check(`a new pod's link works for ${C.LINK_DAYS} days`, C.LINK_DAYS === 14 && !!L1 && !!l1v.linkUntil && Math.abs(Date.parse(l1v.linkUntil) - Date.now() - 14 * DAY) < 60_000, l1v.linkUntil);
-  await P.podAct(DI, { op: "join", pod: LP, link: L1, share: true, names: true });
-  await P.podAct(ED, { op: "join", pod: LP, link: L1, share: true, names: true });
+  await P.podAct(DI, { op: "join", pod: LP, link: L1, share: true });
+  await P.podAct(ED, { op: "join", pod: LP, link: L1, share: true });
   const edView = await P.podView(ED, LP);
   check("only the leader is served the link and the activity log", edView.link === "" && edView.linkUntil === null && edView.log.length === 0 && l1v.log.length === 0);
   await P.podAct(DI, { op: "talk", pod: LP, text: "Di's first note" });
@@ -937,20 +961,20 @@ async function main() {
   check("removing Di turns off the link Di joined with", afterRm.link === "" && afterRm.linkUntil === null);
   check("Ed, who joined with the same link, is still in", afterRm.members.some((m) => m.id === pub("mem_x4")));
   const EXPIRED_NELL = /^This invite has expired\. Ask Nell for a new one\.$/;
-  check("remove then rejoin with the old link: refused", (await throwsWith(P.podAct(DI, { op: "join", pod: LP, link: L1, share: true, names: true }), EXPIRED_NELL)) && (await throwsWith(P.podView(DI, LP), /isn't there/)));
+  check("remove then rejoin with the old link: refused", (await throwsWith(P.podAct(DI, { op: "join", pod: LP, link: L1, share: true }), EXPIRED_NELL)) && (await throwsWith(P.podView(DI, LP), /isn't there/)));
   check("someone new with that link: refused too, the invite has expired", await throwsWith(P.joinPreview(ANN, LP, L1), EXPIRED_NELL));
   await P.podAct(NELL, { op: "newLink", pod: LP });
   const L2 = (await P.podView(NELL, LP)).link;
   check("the leader makes a new link", !!L2 && L2 !== L1);
-  check("a new link still doesn't let a removed member back", await throwsWith(P.podAct(DI, { op: "join", pod: LP, link: L2, share: true, names: true }), EXPIRED_NELL));
+  check("a new link still doesn't let a removed member back", await throwsWith(P.podAct(DI, { op: "join", pod: LP, link: L2, share: true }), EXPIRED_NELL));
   check("the new link works for someone else", (await P.joinPreview(BEN, LP, L2)).name === "Link pod");
   await P.podAct(NELL, { op: "invite", pod: LP, member: pub("mem_x3") });
   check("a new invite the leader sends after the removal: Di sees it", (await P.podsList(DI)).invites.some((i) => i.id === LP) && (await P.joinPreview(DI, LP, "")).name === "Link pod");
-  await P.podAct(DI, { op: "join", pod: LP, share: true, names: true });
+  await P.podAct(DI, { op: "join", pod: LP, share: true });
   const diBack = await P.podView(DI, LP);
   check("rejoin with the new invite works", diBack.members.some((m) => m.me) && diBack.talk.some((m) => m.text === "Di's first note"));
   await P.podAct(NELL, { op: "linkOff", pod: LP });
-  check("the leader turns the link off: refused, with the expired words", (await P.podView(NELL, LP)).link === "" && (await throwsWith(P.podAct(BEN, { op: "join", pod: LP, link: L2, share: true, names: true }), EXPIRED_NELL)) && (await throwsWith(P.joinPreview(BEN, LP, L2), EXPIRED_NELL)));
+  check("the leader turns the link off: refused, with the expired words", (await P.podView(NELL, LP)).link === "" && (await throwsWith(P.podAct(BEN, { op: "join", pod: LP, link: L2, share: true }), EXPIRED_NELL)) && (await throwsWith(P.joinPreview(BEN, LP, L2), EXPIRED_NELL)));
   check("only the leader turns a link off or makes one", (await throwsWith(P.podAct(ED, { op: "linkOff", pod: LP }), /Nell leads this pod/)) && (await throwsWith(P.podAct(ED, { op: "newLink", pod: LP }), /Nell leads this pod/)));
   await P.podAct(NELL, { op: "newLink", pod: LP });
   const L3 = (await P.podView(NELL, LP)).link;
@@ -958,9 +982,9 @@ async function main() {
     const p = s.pods!.list.find((x) => x.id === LP)!;
     p.links!.find((l) => l.key === L3)!.exp = ago(1);
   });
-  check("a link past its 14 days: refused, with the expired words, on the Join screen and on Join", (await throwsWith(P.joinPreview(BEN, LP, L3), EXPIRED_NELL)) && (await throwsWith(P.podAct(BEN, { op: "join", pod: LP, link: L3, share: true, names: true }), EXPIRED_NELL)));
+  check("a link past its 14 days: refused, with the expired words, on the Join screen and on Join", (await throwsWith(P.joinPreview(BEN, LP, L3), EXPIRED_NELL)) && (await throwsWith(P.podAct(BEN, { op: "join", pod: LP, link: L3, share: true }), EXPIRED_NELL)));
   check("and the leader sees it as off", (await P.podView(NELL, LP)).link === "");
-  check("a made-up link: refused", await throwsWith(P.podAct(BEN, { op: "join", pod: LP, link: "made-up", share: true, names: true }), /link doesn't work/));
+  check("a made-up link: refused", await throwsWith(P.podAct(BEN, { op: "join", pod: LP, link: "made-up", share: true }), /link doesn't work/));
   await P.podAct(ED, { op: "leave", pod: LP });
   const log = (await P.podView(NELL, LP)).log;
   const texts = log.map((e) => e.text);
@@ -973,7 +997,7 @@ async function main() {
   await T.mutate((s) => {
     const old = (id: string, at: string) => ({ ...C.newPod(id, "Old pod", "mem_rita", null, `oldkey_${id}`, at), links: undefined, removed: undefined, log: undefined });
     s.pods!.list.push(old("pod_oldA", ago(20)) as never, old("pod_oldB", ago(2)) as never);
-    s.pods!.list.find((x) => x.id === "pod_oldB")!.members.push({ id: "mem_x1", at: ago(1), share: true, names: true });
+    s.pods!.list.find((x) => x.id === "pod_oldB")!.members.push({ id: "mem_x1", at: ago(1), share: true });
   });
   check("an old pod's link past 14 days from its start: expired", await throwsWith(P.joinPreview(ANN, "pod_oldA", "oldkey_pod_oldA"), /^This invite has expired\. Ask Rita for a new one\.$/));
   check("an old pod's link inside 14 days: works", (await P.joinPreview(ANN, "pod_oldB", "oldkey_pod_oldB")).name === "Old pod");

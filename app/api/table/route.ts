@@ -13,7 +13,7 @@ const publicBenchLive = async () => {
 import { NextRequest, NextResponse } from "next/server";
 import { MIN_COMPRESS, compressText, encodingOf, type Enc as CompressEnc } from "@/lib/compress";
 import {
-  ABOUT_MAX, ActionError, AdminOnlyError, aboutCells, billingVisit, companyNotesFor, confirmQueueFor, personDraftsFor, setupDraftFor, buildView, exportState, inviterName, isAdmin, joinMember, memberByEmail, memberForToken, partnersView, perform, searchMembers, tableHolds, touch, viewPatch, viewVersion, type Action,
+  ABOUT_MAX, ActionError, AdminOnlyError, aboutCells, billingVisit, companyNotesFor, confirmQueueFor, personDraftsFor, setupDraftFor, buildView, exportState, inviterName, isAdmin, joinAgree, joinMember, memberByEmail, memberForToken, partnersView, perform, searchMembers, tableHolds, touch, viewPatch, viewVersion, type Action,
 } from "@/lib/table";
 import { stateVersion, memberClientIds, sealStats } from "@/lib/table";
 import type { ActionResult } from "@/lib/tableTypes";
@@ -741,7 +741,7 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     // Companies' pages are a member's alone (lib/targetsPage.ts).
     if (req.nextUrl.searchParams.get("targets") !== null) return err("You're signed out. Sign in again to see your companies.", 401);
     // Signed out: no count of every company, seat or open role either (sealStats).
-    const view: View = { ...sealStats(await buildView(null)), live: { workflows: workflowsOn(), google: networkOn() && googleConfigured(), granola: granolaOn(), ...(sendOn() ? { send: true } : {}), ...(soonList().length ? { soon: soonList() } : {}), ...(closeHiddenOn() ? { closeHidden: true as const } : {}), ...(await publicBenchLive()) } };
+    const view: View = { ...sealStats(await buildView(null)), live: { workflows: workflowsOn(), google: networkOn() && googleConfigured(), ...(await joinAgree()), granola: granolaOn(), ...(sendOn() ? { send: true } : {}), ...(soonList().length ? { soon: soonList() } : {}), ...(closeHiddenOn() ? { closeHidden: true as const } : {}), ...(await publicBenchLive()) } };
     return sendJson(req, view, { "x-view-version": view.version ?? "" });
   }
   // Plans (only while billing is live): a trial due to start, or a month's Pro credits, lands before the view is built. Nothing to do costs nothing.
@@ -993,7 +993,7 @@ export const POST = guarded(async (req: NextRequest) => {
       return err("Merlin has sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again in 20 minutes.", 429);
     try {
       // x-cron-secret: only so whoever runs the server can create the first admin while email is off (see joinMember).
-      const m = await joinMember(body.join.name, body.join.email, body.join.ref, ip, req.headers.get("x-cron-secret"), body.join.beta, body.join.sent, body.join.founding);
+      const m = await joinMember(body.join.name, body.join.email, body.join.ref, ip, req.headers.get("x-cron-secret"), body.join.beta, body.join.sent, body.join.founding, body.join.agree);
       if (emailEnabled()) {
         // A one-time link to finish joining (using it proves the address), or for a member, a sign-in link whose
         // email says Welcome back (owner audit 2026-12-03). Same answer here either way, waiting key included.

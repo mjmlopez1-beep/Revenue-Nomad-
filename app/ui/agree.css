@@ -1,0 +1,22 @@
+/* The new Privacy Policy's one screen (AgreeScreen.tsx). */
+.ag { min-height: 100dvh; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; padding: 24px 16px 48px; background: #f4f6f1; }
+.ag-card { box-sizing: border-box; width: 100%; max-width: 520px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 32px; border: 1px solid #d9dfd3; border-radius: 20px; background: #fff; }
+.ag-tab { display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px; border-radius: 7px; background: #2f6149; color: #fbf9f4; font-size: 12px; font-weight: 600; line-height: 1; }
+.ag-card h1 { margin: 0; font-family: var(--m-f-display, inherit); font-size: 28px; font-weight: 800; line-height: 1.2; letter-spacing: -0.015em; color: #0b1d18; text-wrap: balance; }
+.ag-line { margin: 0; font-size: 16px; line-height: 1.45; color: #0b1d18; text-wrap: balance; }
+.ag-acts { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.ag-b { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 24px; border: 0; border-radius: 12px; font: inherit; font-size: 16px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.ag-yes { background: #c9f24d; color: #0b1d18; }
+.ag-yes:hover:not(:disabled) { background: #d5f56e; }
+.ag-no { background: none; border: 1px solid #c6cfc0; color: #0b1d18; font-weight: 600; }
+.ag-no:hover:not(:disabled) { background: #f4f6f1; }
+.ag-b:disabled { opacity: 0.55; cursor: default; }
+.ag-b:focus-visible { outline: 3px solid #0b1d18; outline-offset: 2px; }
+.ag-more { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.ag-more > a { display: inline-flex; align-items: center; min-height: 32px; font-size: 14px; font-weight: 600; color: #2f6149; text-decoration: underline; text-underline-offset: 2px; }
+@media (max-width: 640px) {
+  .ag-card { padding: 24px 20px; }
+  .ag-card h1 { font-size: 24px; }
+  .ag-acts { width: 100%; }
+  .ag-acts .ag-b { flex: 1 1 0; }
+}

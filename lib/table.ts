@@ -83,8 +83,10 @@ import { renderDigest } from "./digest";
 import { MAX_ROLES, collectOpenRoles, scanSources, type ScanSource } from "./scan/collect";
 import { removeScreenedOut } from "./scan/remove";
 import { isBelowLead, isEntryLevel, keepsNonGtm } from "./seniority";
-import { cadenceLive, policyComing, policyLive } from "./policy/core";
+import { POLICY, cadenceLive, policyComing, policyLive } from "./policy/core";
 import { answerNames, namesFor } from "./policy/names";
+import { agreeAsk, agreeLater, agreeTo, namesLive, namesOut, setNames } from "./policy/agree";
+import { NAMES_SWITCH } from "./policy/words";
 import { bestPosting, companyKey, companyNameFlag, isPlaceholderCompany, isTestRecordName, postingRank, sameRoleTitle, textKey, titleWithout, type CompanyNameFlag } from "./scan/clean";
 import { checkPostings, fetchPosting, type PostingFetch } from "./scan/posting";
 import { atsSources, discover, fetchFeed, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
@@ -199,7 +201,7 @@ import { ACTIVATE_INVITERS_PAID, groupSeats, type SeatLink } from "./fractionals
 import { looksLikeTestAccount, type PeersState } from "./peersCore";
 import { connectSends, purgeGrow, type GrowState } from "./growCore";
 import { inviteBonusRef, listInvites, podNudge, type PodNudge, type PodPerson } from "./day1";
-import { podReachOn as podReachOnMe, podsForget, podsOn, type PodStore } from "./pods/core";
+import { podsForget, podsOn, type PodStore } from "./pods/core";
 import { cleanSentSrc, type SentLinks, type SentSrc } from "./sentWith";
 
 import type { MyTemplate, SavedSignature, StoredProposal } from "./proposals/types";
@@ -5582,6 +5584,13 @@ function metricsCopy(s: State, ids: Set<string>): State {
   };
 }
 
+/** Me.pods and Me.agree: whether names show in pods now, whether this member shows theirs, and what the policy screen asks. */
+function podsMe(s: State, id: string, nowMs: number): Pick<Me, "pods" | "agree"> {
+  if (!podsOn()) return {};
+  const reach = namesLive(s, nowMs);
+  // Null once answered: an action's answer is laid over the page's Me, so the question has to go, not only be left out.
+  return { pods: { reach, names: namesOut(s, nowMs)(id) }, ...(reach ? { agree: agreeAsk(s, id, nowMs) } : {}) };
+}
 /** RN_ADMIN_EMAILS as a list, read again whenever the variable changes (a table build asks once a company or more). */
 let adminList: { env: string; emails: string[] } | null = null;
 export function isAdmin(m: Member | null): boolean {
@@ -5619,6 +5628,8 @@ const JOIN_NAME_RE = /^\p{L}[\p{L}'’.-]*(?: \p{L}[\p{L}'’.-]*)+$/u;
  */
 export async function joinMember(
   nameRaw: unknown, emailRaw: unknown, ref?: unknown, ip = "local", operatorSecret?: string | null, betaRaw?: unknown, sentRaw?: unknown, foundingRaw?: unknown,
+  /** The policy version named beside the button they pressed (lib/policy/words.ts JOIN_AGREE), or nothing. */
+  agreeRaw?: unknown,
 ): Promise<Member & { existing?: boolean }> {
   const ipHash = createHash("sha256").update("rn-ip:" + ip).digest("hex").slice(0, 16);
   return mutate((s, seed) => {
@@ -5659,6 +5670,8 @@ export async function joinMember(
     };
     s.members.push(m);
     keepIp(s, m.id, ipHash);
+    // A new member only: an address that has an account was answered above, and its owner agrees for themselves.
+    agreeTo(s, m.id, agreeRaw, "join", Date.now());
     // Joined through /founding while the offer is on (RN_FOUNDING=1, lib/billing/founding.ts): a founding account, so its
     // trial is the founding one and Pro monthly gets the founding price. With the offer off it is a normal join.
     if (foundingRaw === true && foundingOn()) {
@@ -9013,7 +9026,7 @@ async function fullView(
       ...planCounts(s, g, idx, me.id, nowMs),
       started: startedOf(s, me.id, me.email),
       ...((d) => (d ? { day1: d } : {}))(day1Of(seed, s, me, nowMs)),
-      ...(podsOn() ? { pods: { reach: podReachOnMe(policyLive(s.grow, nowMs)) } } : {}),
+      ...podsMe(s, me.id, nowMs),
       milestone: milestoneOf(s, me.id, nowMs),
       sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, pickExempt(s, me.id, ownSeatAt)).earned),
       earned24h: earned,
@@ -12964,6 +12977,16 @@ export async function perform(
             if (!answerNames(s, me.id, a.names, proven, Date.now())) throw new ActionError("Connect Google first, then answer.");
             return { message: a.names ? "Saved. Merlin's emails to you can name people you know." : "Saved. Merlin's scheduled emails leave your Google account out." };
           }
+          // The screen for Privacy 1.8 (lib/policy/agree.ts). The page says which version it showed, so an old one agrees to nothing.
+          if (typeof a.agree === "string") {
+            if (a.agree === "later") agreeLater(s, me.id, Date.now());
+            else if (!agreeTo(s, me.id, a.agree, "screen", Date.now())) throw new ActionError("That page is out of date. Refresh it and try again.");
+            return { message: "" };
+          }
+          if (typeof a.podNames === "boolean") {
+            if (!setNames(s, me.id, a.podNames, Date.now())) throw new ActionError("Names can't show in pods yet.");
+            return { message: a.podNames ? NAMES_SWITCH.on : NAMES_SWITCH.off };
+          }
           if (typeof a.podPicks === "boolean") {
             const p = { ...(s.profiles[me.id] ?? {}) };
             if (a.podPicks) delete p.podPicksOff;
@@ -13596,7 +13619,7 @@ export async function perform(
       ...(opts.workflow ? { spent: balBefore - balance(s, me.id) } : {}),
       me: {
         ...shownBalance(balance(s, me.id)), meter: meterFor(s, me.id, nowMs), earned24h: earned, earnResetsAt: resetsAt, held: heldFor(s, me.id), pending: pendingFor(s, me.id), ...((w) => (w.length ? { waitCos: w } : {}))(waitCosFor(s, me.id)), added, unlocked, holdersUnlocked, companiesUnlocked, contactsUnlocked,
-        unlocksLeft: unlockRoom(s, me.id, nowMs).left, freeCompany: freeCompanyLeft(s, me.id, nowMs), ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)), ...((f) => (f ? { freeMove: f } : {}))(freeMoveOf(s, me.id, nowMs)), ...planCounts(s, g, memberIndex(seed, s), me.id, nowMs), started: startedOf(s, me.id, me.email), ...((d) => (d ? { day1: d } : {}))(day1Of(seed, s, me, nowMs)), ...(podsOn() ? { pods: { reach: podReachOnMe(policyLive(s.grow, nowMs)) } } : {}), milestone: milestoneOf(s, me.id, nowMs), sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, exemptPick).earned),
+        unlocksLeft: unlockRoom(s, me.id, nowMs).left, freeCompany: freeCompanyLeft(s, me.id, nowMs), ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)), ...((f) => (f ? { freeMove: f } : {}))(freeMoveOf(s, me.id, nowMs)), ...planCounts(s, g, memberIndex(seed, s), me.id, nowMs), started: startedOf(s, me.id, me.email), ...((d) => (d ? { day1: d } : {}))(day1Of(seed, s, me, nowMs)), ...podsMe(s, me.id, nowMs), milestone: milestoneOf(s, me.id, nowMs), sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, exemptPick).earned),
       },
     };
   }, { graph: true, ownGraph: GRAPH_WRITERS.has(String(a?.type)) }).catch((e) => {
@@ -14403,7 +14426,12 @@ export async function claimPathFor(engagementPubId: string): Promise<string | nu
  * locked by an open role. `named`: a name from public profiles is on it (Remove my name applies).
  * Never a person's name.
  */
+/** The version signing up agrees to now, for the line beside each sign-up button: only once names may show in pods. */
+export const agreeNow = (s: State, nowMs = Date.now()): { agree?: string } => (namesLive(s, nowMs) ? { agree: POLICY.version } : {});
+export const joinAgree = async () => agreeNow(await loadState());
 export interface ClaimPage {
+  /** Joining here agrees to this version of the Privacy Policy, and the page says so beside the button. */
+  agree?: string;
   status: "invalid" | "open" | "held" | "yours" | "waiting" | "signin";
   /** `ended`: the seat's status is Ended, and `end` its end month or year when on file (the page reads "2023 to 2025", not "since 2023"). */
   seat: { role: string | null; fn: string | null; company: string | null; start: string | null; end?: string | null; ended?: boolean; named: boolean; found: ClaimFound } | null;
@@ -14436,7 +14464,7 @@ export async function claimPage(token: unknown, memberToken: string | null, ref?
   const g = viewGraph(seed, s);
   const id = seatForToken(token, seatIdsOf(g));
   const e = id ? g.engagements.get(id) : undefined;
-  const base = { me: me ? { first: firstName(me.name) } : null, email: emailEnabled(), inviter: await inviterName(ref).catch(() => null) };
+  const base = { me: me ? { first: firstName(me.name) } : null, email: emailEnabled(), inviter: await inviterName(ref).catch(() => null), ...agreeNow(s) };
   if (!e) return { ...base, status: "invalid", seat: null };
   const idx = memberIndex(seed, s);
   const tracks = tracksOf(seed, s);

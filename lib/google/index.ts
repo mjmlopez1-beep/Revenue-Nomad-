@@ -13,6 +13,7 @@ import { noOf, Room } from "../room";
 import { timed } from "../slow";
 import { crystalBucket } from "../radar/bucket";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
+import { coverGoogle, googleLine } from "../policy/agree";
 import { forgetNames } from "../policy/names";
 import { ActionError, carriedAcross, committedVersion, peopleCarry, fractionalInternals as F, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, stateUnder, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { Handoffs } from "../db/claims";
@@ -97,12 +98,12 @@ function directory(seed: Seed, s: State): Directory {
 
 const hashOf = (v: string) => createHash("sha256").update(`rn-google-state:${v}`).digest("hex");
 /** A consent page under way. `own`: a Gmail start on its own OAuth client (GOOGLE_GMAIL_CLIENT_ID), so the callback swaps the code on that client. */
-const states = new Handoffs<{ memberId: string; kind: Kind; from: string; own?: boolean }>("google-state", STATE_TTL_MS);
+const states = new Handoffs<{ memberId: string; kind: Kind; from: string; own?: boolean; /** Their button said their pods see names from it too. */ said?: boolean }>("google-state", STATE_TTL_MS);
 
 export type StartResult = { ok: true; url: string; state: string } | { ok: false; why: "off" | "signed_out" | "not_configured" | "not_allowed" };
 
 /** GET /api/integrations/google/start: the consent page for Calendar and Contacts, or (kind gmail) for Gmail headers. */
-export async function startConnect(token: string | null, origin: string, kind: Kind = "google", from = ""): Promise<StartResult> {
+export async function startConnect(token: string | null, origin: string, kind: Kind = "google", from = "", said = false): Promise<StartResult> {
   if (!networkOn()) return { ok: false, why: "off" };
   if (!googleConfigured()) return { ok: false, why: "not_configured" };
   const w = await who(token);
@@ -112,7 +113,7 @@ export async function startConnect(token: string | null, origin: string, kind: K
   const state = randomBytes(32).toString("base64url");
   // Gmail on its own client (a separate Google Cloud project): its own consent screen, only its own sign-in and gmail.metadata.
   const own = kind === "gmail" && gmailOwnClient();
-  await states.put(hashOf(state), { memberId: w.m.id, kind, from: from === "onboard" ? "onboard" : "", ...(own ? { own: true } : {}) });
+  await states.put(hashOf(state), { memberId: w.m.id, kind, from: from === "onboard" ? "onboard" : "", ...(own ? { own: true } : {}), ...(said && kind === "google" ? { said: true } : {}) });
   const scopes = kind === "gmail" ? gmailScopes(own) : MAIN_SCOPES;
   return { ok: true, url: G.authorizeUrl(kind, scopes, state, origin, kind === "gmail" ? n?.google?.email : undefined, own), state };
 }
@@ -168,6 +169,7 @@ export async function finishConnect(
       const nets = netsOf(s);
       nets[w.m.id] = { ...nets[w.m.id], google: link };
       forgetNames(s, w.m.id);
+      if (got.said) coverGoogle(s, w.m.id, Date.now());
     });
     access.set(`${w.m.id}:google`, { access: t.access, exp: t.expiresAt, sealed: link.token });
   } else {
@@ -1043,6 +1045,7 @@ export async function networkView(token: string | null, nowMs = Date.now()): Pro
     gmail: linkView(n?.gmail),
     gmailOffered: !!n?.google && gmailTester(w.m.email, n.google.email),
     gmailOwnClient: gmailOwnClient(),
+    ...(googleLine(w.s, w.m.id, nowMs) ? { podLine: true as const } : {}),
     claude: n?.claude ? { at: n.claude.at, companies: Object.keys(n.claude.companies).length } : null,
     claudeLeft: Math.max(0, CLAUDE_SAVES_DAILY - savesToday(n, nowMs)),
     syncing: syncing.has(w.m.id),

@@ -18,6 +18,7 @@
  * On a phone the page opens on its list, and a section has a way back to it.
  */
 import { CAP_WORDS } from "@/lib/cadence/core";
+import { NAMES_SWITCH, seenBy } from "@/lib/policy/words";
 import { InvestorsCard } from "../InvestorsCard";
 import { trialEnd } from "@/lib/trialEnd";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -1254,6 +1255,18 @@ function PrivSec({ say }: { say: (t: string, err?: boolean) => void }) {
           busy={busy === "leads"}
           onFlip={() => void flip("leads", { type: "settings", leads: me.leads === false })}
         />
+        {/* The one switch for names in pods: the same one Pod settings has (lib/policy/agree.ts setNames). */}
+        {me.pods?.reach ? (
+          <SwitchRow
+            id="pod-names"
+            t={NAMES_SWITCH.label}
+            d={me.pods.names ? NAMES_SWITCH.on : NAMES_SWITCH.off}
+            note={me.pods.names ? undefined : NAMES_SWITCH.turnOn}
+            on={me.pods.names}
+            busy={busy === "podNames"}
+            onFlip={() => void flip("podNames", { type: "settings", podNames: !me.pods!.names })}
+          />
+        ) : null}
         <SwitchRow
           id="sight-share"
           t={SIGHT_SETTING}
@@ -1280,7 +1293,7 @@ function PrivSec({ say }: { say: (t: string, err?: boolean) => void }) {
         <SideLines
           lines={[
             { k: "Your email", v: "Never shown" },
-            { k: "Contacts and calendar", v: "Only you" },
+            { k: "Contacts and calendar", v: seenBy() },
             { k: "Where you can help", v: me.sightShare ? "Fractionals you're connected with, companies only" : "Only you" },
             { k: `Pipeline and ${sent}s`, v: "You, and the client you send to" },
             { k: "Your voice", v: "Only you" },

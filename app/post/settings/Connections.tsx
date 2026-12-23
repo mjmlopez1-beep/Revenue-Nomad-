@@ -18,6 +18,7 @@
  * Google stays private to the member: only they see what it brings in (Google's Limited Use rules).
  */
 import { Loading } from "../states";
+import { onlyYou, seenBy } from "@/lib/policy/words";
 import { GOOGLE, GRANOLA } from "@/lib/externalSteps";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { IntegrationsView } from "@/lib/notify/types";
@@ -25,7 +26,7 @@ import type { NetworkView } from "@/lib/google/types";
 import { linkedInInWords, type PathsView } from "@/lib/paths/types";
 import type { GranolaStatus } from "@/lib/granola/types";
 import { useToast } from "../../ui/shared";
-import { GoogleG, GooglePolicyLink, startGoogle } from "../network/Network";
+import { GoogleG, GooglePodLine, GooglePolicyLink, startGoogle, useGoogleSaid } from "../network/Network";
 import { NameAsk, NameSwitch } from "../network/NameAsk";
 import { GOOGLE_ERROR_LINE, GOOGLE_PENDING, netAct, NOTICE_WORDS, useReadAgain, type GoogleNotice } from "../network/useNetwork";
 import { loadKnown, useKnown } from "../network/usePaths";
@@ -70,7 +71,7 @@ export const CONN_ICON: Record<ConnKey, Service> = { google: "google", linkedin:
 type Group = "know" | "alerts" | "calls";
 const GROUP_OF: Record<ConnKey, Group> = { google: "know", linkedin: "know", lix: "know", claude: "know", chatgpt: "know", csv: "know", slack: "alerts", hook: "alerts", granola: "calls" };
 const GROUPS: { k: Group; h: string; lead: string }[] = [
-  { k: "know", h: "Who you know", lead: "Each one turns the people you know into warm paths. Only you see them." },
+  { k: "know", h: "Who you know", get lead() { return `Each one turns the people you know into warm paths. ${onlyYou()}`; } },
   { k: "alerts", h: "Where your alerts go", lead: "Merlin posts the alerts you pick. It reads nothing there." },
   { k: "calls", h: "Your calls", lead: "Draft from a call you pick." },
 ];
@@ -134,6 +135,8 @@ export function Connections({ rows, open, setOpen, data, onNotif, flash, newGoog
       case "none":
         return flash(staysOff(r.name, step.why), true);
       case "google":
+        // Their pods see names: its own button, with the line that says so beside it.
+        if (data.net.view?.podLine) return setOpen(r.key);
         setPending(r.key);
         return startGoogle();
       case "slack-oauth":
@@ -285,6 +288,7 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
   const c = useApp();
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
+  const said = useGoogleSaid();
   // Read again now: "Reading…", then the read's real result, never "Done." before it ran (audit b6).
   const readAgain = useReadAgain(data.net.view, flash);
   const nowMs = Date.now();
@@ -303,7 +307,7 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
         <div className="st-detail">
           <div className="st-detail-main">
             <strong className="st-detail-h">Connect Google to bring in who you know</strong>
-            <span>Merlin reads your contacts and calendar, read only, and matches them to companies on Merlin. This is part of Connect your network, and it turns into warm paths. Only you see it.</span>
+            <span>Merlin reads your contacts and calendar, read only, and matches them to companies on Merlin. This is part of Connect your network, and it turns into warm paths. {onlyYou("it")}</span>
             <ol className="st-steps">
               {GOOGLE.steps.map((s) => (
                 <li key={s}>{s}</li>
@@ -312,7 +316,7 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
             {v.configured && !v.verified ? <span className="st-faint">{GOOGLE_PENDING}</span> : null}
             {v.configured ? (
               <span className="st-acts">
-                <button type="button" className="btn btn-pine st-g" onClick={() => startGoogle()}>
+                <button type="button" className="btn btn-pine st-g" onClick={() => startGoogle("", said)}>
                   <GoogleG size={16} /> Connect Google
                 </button>
                 <GooglePolicyLink />
@@ -321,7 +325,7 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
               <span className="st-faint">Google isn&apos;t set up on Merlin yet. Your LinkedIn connections file or a contacts file works without it.</span>
             )}
           </div>
-          <Facts title="WHAT MERLIN KEEPS" rows={[["Per company", "Counts and dates"], ["Per person", "Name, title, email"], ["Seen by", "Only you"], ["Cost", "Free, no credits"]]} />
+          <Facts title="WHAT MERLIN KEEPS" rows={[["Per company", "Counts and dates"], ["Per person", "Name, title, email"], ["Seen by", seenBy()], ["Cost", "Free, no credits"]]} />
           <FeedsBox row={row} />
         </div>
       );
@@ -331,7 +335,7 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
         <div className="st-detail-main">
           <strong className="st-detail-h">Google is connected{g.email ? ` as ${g.email}` : ""}</strong>
           {added && !v.syncing ? <span data-google-added>{googleAddedWords(added)}</span> : null}
-          <span>Merlin reads your contacts and calendar once a day, read only. It keeps counts and dates, never what a meeting or an email was about. Only you see it, and it never feeds another member&apos;s counts.</span>
+          <span>Merlin reads your contacts and calendar once a day, read only. It keeps counts and dates, never what a meeting or an email was about. {onlyYou("it")}{seenBy() === "Only you" ? " None of it feeds another member's counts." : ""}</span>
           {g.status === "reconnect" && (
             <span className="st-warn" role="status">
               Google access was removed{g.goneAt ? ` on ${dayWords(g.goneAt, nowMs)}` : ""}. Reconnect{g.deleteOn ? ` before ${dayWords(`${g.deleteOn}T12:00:00Z`, nowMs)}` : " within 30 days"} or Merlin deletes what it read from Google.
@@ -344,9 +348,12 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
           ) : null}
           <span className="st-acts">
             {g.status === "reconnect" ? (
-              <button type="button" className="btn btn-pine btn-sm st-g" onClick={() => startGoogle()}>
-                <GoogleG size={16} /> Reconnect Google
-              </button>
+              <>
+                <button type="button" className="btn btn-pine btn-sm st-g" onClick={() => startGoogle("", said)}>
+                  <GoogleG size={16} /> Reconnect Google
+                </button>
+                <GooglePodLine />
+              </>
             ) : (
               <button type="button" className="btn btn-sm" disabled={!!busy || v.syncing || readAgain.reading} aria-busy={v.syncing || readAgain.reading} onClick={() => void readAgain.start()}>
                 {v.syncing || readAgain.reading ? "Reading…" : "Read again now"}
@@ -376,7 +383,7 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
             ["At companies on Merlin", (added?.companies ?? 0).toLocaleString("en-US")],
             ...(added?.fit != null ? [["That fit you", added.fit.toLocaleString("en-US")] as [string, ReactNode]] : []),
             ["Last read", g.syncedAt ? dayWords(g.syncedAt, nowMs) : v.syncing ? "Reading now" : "Not yet"],
-            ["Seen by", "Only you"],
+            ["Seen by", seenBy()],
           ]}
         />
         <FeedsBox row={row} />
@@ -423,13 +430,13 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
           <strong className="st-detail-h">{k === "linkedin" ? (info ? "Your LinkedIn connections file is in" : "Add your LinkedIn connections file") : info ? "Your contacts file is in" : "Add a contacts file"}</strong>
           <span>
             {k === "linkedin"
-              ? "Your own copy of your connections, a file LinkedIn gives you. It has each person's name and profile link, and Merlin matches them to the people on Merlin by both. It never asks for your LinkedIn sign-in. Only you see them."
+              ? `Your own copy of your connections, a file LinkedIn gives you. It has each person's name and profile link, and Merlin matches them to the people on Merlin by both. It never asks for your LinkedIn sign-in. ${onlyYou()}`
               : "Any list with a name and a company. You match the columns and see a preview before anything is saved. Only the columns you pick reach Merlin."}
           </span>
           {k === "linkedin" ? (
-            <LinkedInAct paths={data.paths} autoPick={pick} onStop={pick ? onStop : undefined} onAdded={(li) => (onDone?.(), toast(li ? linkedInInWords(li) : "Your LinkedIn file is in. Only you see it."), void loadKnown(true))} />
+            <LinkedInAct paths={data.paths} autoPick={pick} onStop={pick ? onStop : undefined} onAdded={(li) => (onDone?.(), toast(li ? linkedInInWords(li) : `Your LinkedIn file is in. ${onlyYou("it")}`), void loadKnown(true))} />
           ) : (
-            <CsvAct paths={data.paths} wide={!c.phone} autoPick={pick} onStop={pick ? onStop : undefined} onAdded={() => (onDone?.(), toast("Your contacts are in. Only you see them."), void loadKnown(true))} />
+            <CsvAct paths={data.paths} wide={!c.phone} autoPick={pick} onStop={pick ? onStop : undefined} onAdded={() => (onDone?.(), toast(`Your contacts are in. ${onlyYou()}`), void loadKnown(true))} />
           )}
         </div>
         <Facts
@@ -441,9 +448,9 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
                   ...(info.namesOnly ? [["Matched by profile link", (info.byLink ?? 0).toLocaleString("en-US")] as [string, string]] : []),
                   ["At companies on Merlin", info.matched.toLocaleString("en-US")],
                   ["Added", dayWords(info.at, nowMs)],
-                  ["Seen by", "Only you"],
+                  ["Seen by", seenBy()],
                 ]
-              : [["Per person", k === "linkedin" ? "Name, profile link, the date you connected" : "Name, company, title"], ["Seen by", "Only you"], ["Cost", "Free, no credits"]]
+              : [["Per person", k === "linkedin" ? "Name, profile link, the date you connected" : "Name, company, title"], ["Seen by", seenBy()], ["Cost", "Free, no credits"]]
           }
         />
         <FeedsBox row={row} />

@@ -891,6 +891,9 @@ run invite-monthly npx tsx scripts/test-invite-monthly.mts
 run email-cadence npx tsx scripts/test-email-cadence.mts
 # The notice that the Privacy Policy changes (scripts/test-policy-notice.mts, lib/policy, RN_POLICY_NOTICE): every active member once, a refusal retried for that member alone, outside the cap; 1.8 starts 7 days after the last one and never before January 4, 2027, and until then no scheduled email goes, no email names a Google contact and /privacy shows 1.7
 run policy-notice npx tsx scripts/test-policy-notice.mts
+# Agreeing to Privacy 1.8 (scripts/test-policy-agree.mts, lib/policy/agree.ts): kept only from a tap beside its line, with the version in effect;
+# never a notice, silence, an older page or someone else typing the address; Google covered only when its button said so; Not now, one more ask.
+run policy-agree npx tsx scripts/test-policy-agree.mts
 # "Can Merlin's emails name people you know?" (scripts/test-email-names.mts, lib/policy/names.ts, lib/cadence/own.ts): until a member says yes, each
 # scheduled email is the very one they would get had they never connected Google; the answer, kept; off at once; gone with Google, asked again.
 run email-names npx tsx scripts/test-email-names.mts

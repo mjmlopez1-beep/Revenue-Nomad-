@@ -30,6 +30,7 @@ import { sigDayOf, yourFeature } from "@/lib/radar/types";
 import { Logo } from "./ui/Logo";
 import { NavMark } from "./ui/BrandMark";
 import { showPlans } from "@/lib/billing/rules";
+import { setPodsSee } from "@/lib/policy/words";
 import { keepBeta } from "./landing/beta";
 import { sentFromUrl } from "@/lib/sentWith";
 import { keepSent } from "./landing/sent";
@@ -281,6 +282,8 @@ function loadProblem(f: { text: string; status: number; again?: boolean }, retry
 }
 
 const appLoading = () => <Skeleton member />;
+/** The new Privacy Policy, on a member's next visit once it is in effect (Me.agree, lib/policy/agree.ts). */
+const AgreeScreen = dynamic(() => import("./ui/AgreeScreen").then((m) => m.AgreeScreen), { ssr: false, loading: () => <Skeleton member /> });
 const pageLoading = () => <Skeleton member={false} />;
 // Each screen is its own chunk: signed-out visitors never download the app, members never download the landing page.
 /**
@@ -1029,6 +1032,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
 
   // What the plan words follow (lib/soon.ts planShow): Close hidden and what is "Coming soon", from Me, or signed out from View.live.
   if (view) showPlans(view.me ? { closeHidden: !!view.me.closeHidden, soon: view.me.soon?.keys ?? [] } : { closeHidden: !!view.live?.closeHidden, soon: view.live?.soon ?? [] });
+  if (typeof window !== "undefined") setPodsSee(!!view?.me?.pods?.names);
   const Land = SkinLanding;
   // The server saw a sign-in cookie: the app's frame from the first paint, never the landing page's bar.
   const member = drawn === "member" ? true : undefined;
@@ -1050,6 +1054,8 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
     const Ob = onboardingNow ?? Onboarding;
     return <Ob view={view} act={act} onDone={onboarded} onSkip={onSkip} viewReady={viewReady} onHold={holdOnboarding} signOut={signOut} />;
   }
+  // Never over a visit that began in set-up, an emailed message or a new claim: those open first, and this waits for the next one.
+  if (view.me.agree && !firstRun.current && !fromMessageLink.current && !toWelcome) return <AgreeScreen ask={view.me.agree} act={act} />;
   // Done with onboarding before its first table landed: the app's frame until it does. The first screen draws without it.
   if (!viewReady && !partial) return <Skeleton member />;
   // Straight from onboarding, a member with seats under their name starts on those seats.

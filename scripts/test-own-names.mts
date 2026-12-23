@@ -301,11 +301,14 @@ async function main() {
       world((s) => {
         for (const c of seed.companies) s.unlocks[`${c.id}.identity`] = members.map((m) => m.id);
         const p = PC.newPod(POD, "Made up pod", ADA.id, null, "k", ago(5)) as unknown as Any;
-        p.members = [ADA, BEA].map((m) => ({ ...p.members[0], id: m.id, at: ago(5), share: true, names: true }));
+        p.members = [ADA, BEA].map((m) => ({ ...p.members[0], id: m.id, at: ago(5), share: true }));
         s.grow.policy = structuredClone(POLICY_ON);
         s.pods = { list: [p], share: {} };
         s.paths[BEA.id] = file(X);
+        // Both agreed to 1.8 with what they have at Google now, unless the case says otherwise.
+        s.grow.agreed = { [ADA.id]: true, [BEA.id]: true };
         f(s);
+        for (const id of Object.keys(s.grow.agreed)) if (s.grow.agreed[id] === true) s.grow.agreed[id] = { v: "1.8", at: ago(1), how: "screen", google: [s.network[id]?.google?.connectedAt, s.network[id]?.gmail?.connectedAt].filter(Boolean).map((link) => ({ link, at: ago(1) })) };
       });
     /** Everything a member reads of the pod. */
     const seen = async (tok = ADA.token) => {
@@ -318,16 +321,24 @@ async function main() {
     const base = await read(() => {});
     check("someone in Bea's file reaches Ada", base.includes("Xia Sightmade") && !base.includes("Yan"), base.slice(0, 600));
 
-    // 1. Only on their own yes to that pod, with the Google switch on.
+    // 1. Only once they agreed, with the Google switch on and that connection in what they agreed to.
     const goog = (k: "con" | "cal" | "gm" = "con") => (s: Any) => void (s.network[BEA.id] = google(k, X, Y, as(CAM)));
-    for (const k of ["con", "cal", "gm"] as const) check(`Bea said yes, Google on (${k}): her pod counts them`, (await read(goog(k))).includes(DEAL));
+    for (const k of ["con", "cal", "gm"] as const) check(`Bea agreed, Google on (${k}): her pod sees them`, (await read(goog(k))).includes(DEAL));
     check("names on: never an address", !/@|-mail\.co/.test(await read(goog())), (await seen()).match(/.{80}(@|-mail\.co).{20}/)?.[0]);
-    for (const [say, v] of [["no answer", null], ["no", false]] as const) {
-      const without = await read((s) => share(s, BEA.id, v));
-      check(`${say} from Bea: Ada reads the same with her Google and without`, (await read((s) => (goog()(s), share(s, BEA.id, v)))) === without && !without.includes(DEAL));
+    const noAgree = (s: Any, id: string) => void delete s.grow.agreed[id];
+    for (const [say, f] of [["not agreed, no answer to the pod", (s: Any) => (noAgree(s, BEA.id), share(s, BEA.id, null))], ["agreed, and said no to the pod", (s: Any) => share(s, BEA.id, false)]] as const) {
+      const without = await read(f);
+      check(`Bea: ${say}: Ada reads the same with her Google and without`, (await read((s) => (goog()(s), f(s)))) === without && !without.includes(DEAL) && !without.includes("Xia"));
     }
-    const adaNo = await read((s) => share(s, ADA.id, null));
-    check("Ada hasn't said yes: nothing of Bea's Google for Ada", (await read((s) => (goog()(s), share(s, ADA.id, null)))) === adaNo);
+    const counted = await read((s) => (goog()(s), noAgree(s, BEA.id)));
+    check("Bea said yes to a count and hasn't agreed: a count, never who", counted.includes(DEAL) && !/Yan|Xia|"CFO"|"CRO"/.test(counted));
+    check("Ada hasn't agreed: Bea's own agreement decides, so Ada reads who", (await read((s) => (goog()(s), noAgree(s, ADA.id), share(s, ADA.id, null)))).includes("Yan Dealmade"));
+    // Google connected without its line: nothing from it by name, not even that someone is known there. The file still shows.
+    for (const k of ["con", "cal", "gm"] as const) {
+      const bare = (s: Any) => void (s.grow.agreed[BEA.id] = { v: "1.8", at: ago(1), how: "join", google: [{ link: "2020-01-01T00:00:00.000Z", at: ago(1) }] });
+      const out = await read((s) => (goog(k)(s), bare(s)));
+      check(`Google connected without the line (${k}): nothing from it, and the file's people as before`, out === (await read(bare)) && !out.includes(DEAL) && out.includes("Xia Sightmade"));
+    }
     const two = (bea: boolean | null) => (s: Any) => {
       goog()(s);
       const q = structuredClone(s.pods.list[0]);
@@ -335,7 +346,7 @@ async function main() {
       s.pods.list.push(q);
       share(s, BEA.id, bea);
     };
-    check("a yes in one pod is no yes in another", !(await read(two(null))).includes(DEAL) && JSON.stringify(await Pods.podView(ADA.token, "pod_other")).includes(DEAL));
+    check("a no to one pod stays, and the other still sees who", !(await read(two(false))).includes(DEAL) && JSON.stringify(await Pods.podView(ADA.token, "pod_other")).includes(DEAL));
 
     // 2. Names off: a count at a company, and nothing about who or how.
     delete process.env.RN_POD_REACH;

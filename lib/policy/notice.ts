@@ -44,8 +44,8 @@ const kept = (x: string) => x.replace(/ (\S+)$/, "\u00a0$1");
 
 export function policyMail(base: string, day: string): { subject: string; text: string; html: string } {
   const subject = `Merlin's privacy policy changes ${dayWords(day)}`;
-  const line = "Merlin will ask before its emails name people you know.";
-  const pods = "Your pod sees who you know only if you say yes.";
+  const line = "Once you agree, your pod sees names of people you know.";
+  const emails = "Merlin will ask before its emails name them.";
   const under = "Merlin will also keep your browser's time zone, so emails come at the right hour.";
   const cta = "Read what's changing";
   const url = `${base}/privacy?v=${POLICY.version}#changing`;
@@ -53,8 +53,8 @@ export function policyMail(base: string, day: string): { subject: string; text: 
   const from = "From Merlin, by Revenue Nomad.";
   const why = "You get this notice because you have a Merlin account.";
   const note = footerNote();
-  const text = [subject, "", line, pods, "", under, "", `${cta}: ${url}`, "", "--", why, from, ...(note ? [note] : [])].join("\n");
-  const html = mailShell({ title: subject, preheader: line, body: mailAsk({ top: "", head: kept(subject), line: kept(`${line} ${pods}`), href: url, button: cta, under }), link: url, art: "letter", footer: [why, from, note].filter(Boolean).map((x) => escHtml(x as string)) });
+  const text = [subject, "", line, emails, "", under, "", `${cta}: ${url}`, "", "--", why, from, ...(note ? [note] : [])].join("\n");
+  const html = mailShell({ title: subject, preheader: line, body: mailAsk({ top: "", head: kept(subject), line: kept(`${line} ${emails}`), href: url, button: cta, under }), link: url, art: "letter", footer: [why, from, note].filter(Boolean).map((x) => escHtml(x as string)) });
   return { subject, text, html };
 }
 

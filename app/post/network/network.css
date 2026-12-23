@@ -49,6 +49,13 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+.nw-pods {
+  flex-basis: 100%;
+  font-size: var(--m-fs-14);
+  line-height: 19px;
+  color: var(--body-ink);
+  text-wrap: balance;
+}
 .in-card .nw-policy {
   margin-top: 8px;
 }

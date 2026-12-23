@@ -126,6 +126,11 @@
 .mk .btn.btn-primary { background: var(--lime); color: var(--evergreen); border-color: var(--lime); }
 .mk .btn.btn-primary:hover { background: var(--lime-hover); }
 .mk .lp-join-help, .mk .lp-join-who { color: var(--sage); }
+/* What joining turns on: read beside the button, not under it in grey. */
+.mk .lp-join-agree { margin-top: 14px; font-size: 14px; color: var(--bone); }
+.mk .lp-join-agree a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.mk .lp-join-agree b { font-weight: 600; }
+.mk .lp-join-agree + .lp-join-help { margin-top: 8px; }
 /* on the dark ground the error keeps a dark box: the light pink box under light words was unreadable (owner audit 2026-12-04) */
 .mk .lp-join-err { color: #ffc9bc; background: rgba(255, 140, 115, .12); border: 1px solid rgba(255, 160, 140, .4); }
 .mk .lp-join-sent, .mk .lp-join-sent-h { color: var(--bone); }

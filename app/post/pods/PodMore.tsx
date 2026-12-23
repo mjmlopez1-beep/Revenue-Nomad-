@@ -9,6 +9,8 @@ import { HowThis } from "../HowThis";
 import { BOARD_CLOSES, BOARD_COLUMNS, BOARD_FILTERS, CARDS_FULL, LINK_DAYS, NEEDS_PICK, PITCH_PICK, POD_MAX_SAY, ONLY_YOU_RATE, PREVIEW_OFF, RATE_UNITS, STEP_SAY, count, plural, shareCopy, type BoardColumn, type RateUnit, type StepStatus } from "@/lib/pods/core";
 import { findMembers, getMate, getReach, getShare, type CardView, type FoundMember, type MateNetwork, type PodPageView, type ReachResult, type ShareViewData, type TargetView } from "./api";
 import { Back, Failed, Logo, Pill, Stat, Tag, type Go, type Run } from "./parts";
+import { NAMES_SWITCH } from "@/lib/policy/words";
+import { useApp } from "../shell/pages";
 import { FAILED_LOAD, FAILED_SEARCH, latestOnly, type Loaded } from "./live";
 import { LEVEL_SAY } from "./PodViz";
 
@@ -321,7 +323,7 @@ export function Reach({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) 
     return () => search.stop();
   }, [search]);
   const data = res.status === "ok" ? res.data : null;
-  const names = data?.reach ?? (pod.reach && pod.myNames === true);
+  const names = data?.reach ?? pod.reach;
   const cutPeople = !!data && names && data.shown.people < data.total.people;
   const cut = !!data && (cutPeople || data.shown.companies < data.total.companies);
   return (
@@ -760,7 +762,7 @@ export function MateNet({ pod, mate, go, run }: { pod: PodPageView; mate: string
       {err ? <Failed text={err} onRetry={() => void load()} /> : !data ? <p className="pd-wait">Loading</p> : (
         <>
           <h1 className="pd-h1">{`${data.first}'s companies that fit you`}</h1>
-          {data.sharing && data.reach ? <p className="pd-muted">{`Names show because you and ${data.first} both said yes.`}</p> : null}
+          {data.sharing && data.reach ? <p className="pd-muted">{`${data.first} shows this pod names of people they know.`}</p> : null}
           <div className="pd-filters">
             <div className="pd-seg" role="group" aria-label="Which">
               <button type="button" aria-pressed={fits} className={fits ? "on" : ""} onClick={() => setFits(true)}>Fits me</button>
@@ -806,6 +808,7 @@ export function MateNet({ pod, mate, go, run }: { pod: PodPageView; mate: string
 /* ---------- What you share ---------- */
 
 export function Share({ go, run }: { go: Go; run: Run }) {
+  const c = useApp();
   const [d, setD] = useState<ShareViewData | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [q, setQ] = useState("");
@@ -823,16 +826,17 @@ export function Share({ go, run }: { go: Go; run: Run }) {
         <>
           {d.pods.map((p) => (
             <section key={p.id} className="pd-card pd-switchrow">
-              <span className="pd-grow"><b>{shareCopy(false).switchLabel}</b><span className="pd-muted">{p.name}</span></span>
-              <Switch on={p.share === true} label={`${shareCopy(false).switchLabel}: ${p.name}`} onChange={(on) => again({ op: "share", pod: p.id, on })} />
+              <span className="pd-grow"><b>{shareCopy(d.names).switchLabel}</b><span className="pd-muted">{p.name}</span></span>
+              <Switch on={p.share === true || p.names} label={`${shareCopy(d.names).switchLabel}: ${p.name}`} onChange={(on) => again({ op: "share", pod: p.id, on })} />
             </section>
           ))}
-          {d.on ? d.pods.map((p) => (
-            <section key={`names:${p.id}`} className="pd-card pd-switchrow">
-              <span className="pd-grow"><b>{shareCopy(true).switchLabel}</b><span className="pd-muted">{p.name}</span></span>
-              <Switch on={p.names === true} label={`${shareCopy(true).switchLabel}: ${p.name}`} onChange={(on) => again({ op: "names", pod: p.id, on })} />
+          {/* The one switch for names, every pod at once: the same one Settings has. */}
+          {d.on ? (
+            <section className="pd-card pd-switchrow">
+              <span className="pd-grow"><b>{NAMES_SWITCH.label}</b><span className="pd-muted">{d.names ? NAMES_SWITCH.on : NAMES_SWITCH.turnOn}</span></span>
+              <Switch on={d.names} label={NAMES_SWITCH.label} onChange={(on) => void run({ op: "names", on }, () => (void load(), void c.refresh()))} />
             </section>
-          )) : null}
+          ) : null}
           <section className="pd-card">
             <Tag>Sources</Tag>
             <div className="pd-switchrow">

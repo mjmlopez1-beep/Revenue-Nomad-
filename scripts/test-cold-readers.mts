@@ -132,8 +132,8 @@ for (const [name, f] of readers) {
   const started = (await P.podAct(mate.token, { op: "start", name: "Made up pod" })) as { pod?: string };
   const pod = started.pod!;
   await P.podAct(mate.token, { op: "invite", pod, member: pub(W.ACTIVE[0].id) });
-  await P.podAct(tok, { op: "join", pod, share: true, names: true });
-  await P.podAct(mate.token, { op: "share", pod, on: true, names: true });
+  await P.podAct(tok, { op: "join", pod, share: true });
+  await P.podAct(mate.token, { op: "names", on: true });
   const s0 = await T.loadState();
   const mateM = T.memberByToken(seed, mate.token, s0)!;
   const { contactsOf, contactsReady } = await import("../lib/paths");

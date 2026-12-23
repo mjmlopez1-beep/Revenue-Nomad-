@@ -196,7 +196,7 @@ async function main() {
     check("a member with 3 emails this week gets it, and it takes no place under the 3 in 7 days", to.includes(mail(ID.NEW)) && JSON.stringify((await S()).grow.cap) === capWas);
     check("nothing more on the next looks, or after a day", (await looks(GO + 5 * MIN, GO + HOUR)) === 0 && (await run(GO + DAY)) === 0 && mails.length === sent);
     const m = mails[0];
-    check("the words", m.subject === "Merlin's privacy policy changes January 4" && ["Merlin will ask before its emails name people you know.", "Your pod sees who you know only if you say yes.", "Merlin will also keep your browser's time zone, so emails come at the right hour.", "Read what's changing: https://post.example.com/privacy?v=1.8#changing"].every((x) => m.text.includes(x)) && m.html.includes("Read what&#39;s changing"), m.text);
+    check("the words", m.subject === "Merlin's privacy policy changes January 4" && ["Merlin will ask before its emails name them.", "Once you agree, your pod sees names of people you know.", "Merlin will also keep your browser's time zone, so emails come at the right hour.", "Read what's changing: https://post.example.com/privacy?v=1.8#changing"].every((x) => m.text.includes(x)) && m.html.includes("Read what&#39;s changing"), m.text);
     {
       // Names pass in pods only once the version that says so is in effect, whatever the switch says.
       const C = await import("../lib/pods/core.ts");
@@ -211,7 +211,7 @@ async function main() {
       const flagOff = names(START);
       for (const [k, v] of [["RN_PODS", was.p], ["RN_POD_REACH", was.r]] as const) v === undefined ? delete env[k] : (env[k] = v);
       check("names in pods: from the minute 1.8 is in effect, with RN_POD_REACH on, never before and never without members told", on.join() === "false,true,false,false" && !flagOff, { on, flagOff });
-      check("the policy says both yeses", P.POLICY.version === "1.8" && /Say yes to a count/.test(C.POD_SEES) && /Say a separate yes to names/.test(C.POD_SEES) && /never see an email address or phone number/.test(C.POD_SEES));
+      check("the policy says names are on once you agree, and only then", P.POLICY.version === "1.8" && /Names are on once you agree to version 1\.8/.test(C.POD_SEES) && /Until you agree, no name shows/.test(C.POD_SEES) && /never see an email address or phone number/.test(C.POD_SEES));
     }
     check("a notice: no stop link, no header for one, nothing to buy, invite or open but the policy", !m.headers["List-Unsubscribe"] && !/unsubscribe|stop these|upgrade|\bPro\b|invite|\$/i.test(m.text) && [...m.html.matchAll(/<a [^>]*href="([^"]+)"/g)].every((x) => x[1] === "https://post.example.com/privacy?v=1.8#changing" || x[1] === "https://post.example.com/"), [...m.html.matchAll(/href="([^"]+)"/g)].map((x) => x[1]));
     if (process.env.SHOTS) (mkdirSync(process.env.SHOTS, { recursive: true }), writeFileSync(path.join(process.env.SHOTS, "policy-notice.html"), m.html));

@@ -436,7 +436,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                   </div>
                 ) : null}
                 <div className="mk-join" ref={heroForm}>
-                  <JoinForm emailOn={emailOn} starter={starter} onSignedIn={onSignedIn} onMember={openSignIn} place="hero" cta={JOIN_CTA} />
+                  <JoinForm emailOn={emailOn} starter={starter} onSignedIn={onSignedIn} onMember={openSignIn} place="hero" cta={JOIN_CTA} agree={view?.live?.agree} />
                 </div>
               </div>
               <GardenArt />
@@ -584,7 +584,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
               <div>
                 <p className="mk-lead">Happily booked solid with your perfect clients.</p>
                 <div className="mk-join" ref={finalForm}>
-                  <JoinForm emailOn={emailOn} starter={starter} onSignedIn={onSignedIn} onMember={openSignIn} place="final" cta={JOIN_CTA} />
+                  <JoinForm emailOn={emailOn} starter={starter} onSignedIn={onSignedIn} onMember={openSignIn} place="final" cta={JOIN_CTA} agree={view?.live?.agree} />
                 </div>
               </div>
             </div>

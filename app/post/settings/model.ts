@@ -16,6 +16,7 @@ import type { ExportInfo } from "@/lib/linkedin/types";
 import { slackLink, type DestView } from "@/lib/notify/types";
 import type { GranolaStatus } from "@/lib/granola/types";
 import { greetingWords, expandContractions, phraseSlot, asSentence, type VoiceStyle } from "@/lib/voice";
+import { beyond, contactsShown } from "@/lib/policy/words";
 import type { SettingsSection } from "../place";
 import type { ConnKey } from "./at";
 import { APP_NAME, kindOf, type AppKind } from "../agent/kinds";
@@ -209,7 +210,7 @@ export function connRows(x: ConnInput): ConnRow[] {
       since: g ? `Since ${day(g.connectedAt)}${x.google.gmail ? " · Gmail too" : ""}` : "Part of getting started",
       trouble: stopped,
       reads: "Names, companies and titles in your contacts. Who you met, and when, from your calendar.",
-      never: "Read email text or subjects, keep meeting titles or notes, or show your contacts to anyone.",
+      never: `Read email text or subjects, keep meeting titles or notes, or show ${contactsShown()}.`,
       last: x.google.syncing ? "Reading now" : g?.syncedAt ? `Read ${day(g.syncedAt)}` : g ? "Not read yet" : "Nothing yet",
       feeds: [
         { label: "Warm paths", why: "Who can introduce you", page: "warm" },
@@ -238,7 +239,7 @@ export function connRows(x: ConnInput): ConnRow[] {
       trouble: false,
       // LinkedIn's files from December 2026 have names and profile links only.
       reads: "Each connection's name, profile link and the date you connected. Nothing else: LinkedIn's file has no emails, companies or titles.",
-      never: "Ask for your LinkedIn sign-in, contact anyone in it, or show it to another member.",
+      never: `Ask for your LinkedIn sign-in, contact anyone in it, or show it ${beyond()}.`,
       last: li ? `Added ${day(li.at)}` : "Nothing yet",
       feeds: [
         { label: "Warm paths", why: "More ways in", page: "warm" },
@@ -260,7 +261,7 @@ export function connRows(x: ConnInput): ConnRow[] {
         since: lx ? [c.connections ? `${n(c.connections)} connections` : "", c.warm ? `warmth for ${n(c.warm)}` : "", c.positions ? `${n(c.positions)} roles` : "", c.follows ? `${n(c.follows)} to follow` : ""].filter(Boolean).join(" · ") || "Nothing ticked" : "Request it early",
         trouble: false,
         reads: "Connections, invitations, your roles, who you message and how often, who vouched for you, companies you follow, skills, and your posts for your voice if you tick it.",
-        never: "Read your messages' words, logins, receipts, phone numbers or ads data, upload the archive, or show any of it to another member.",
+        never: `Read your messages' words, logins, receipts, phone numbers or ads data, upload the archive, or show any of it ${beyond()}.`,
         last: lx ? `Brought in ${day(lx.at)}` : "Nothing yet",
         feeds: [
           { label: "Warm paths", why: "How warm each way in is", page: "warm" },
@@ -281,7 +282,7 @@ export function connRows(x: ConnInput): ConnRow[] {
       since: cv ? fileLine("csv", cv.rows, cv.matched) : "Optional",
       trouble: false,
       reads: "Only the columns you pick: name, company, title and email.",
-      never: "Read any other column, email anyone on it, or share it with another member.",
+      never: `Read any other column, email anyone on it, or show it ${beyond()}.`,
       last: cv ? `Added ${day(cv.at)}` : "Nothing yet",
       feeds: [
         { label: "Warm paths", why: "More ways in", page: "warm" },
