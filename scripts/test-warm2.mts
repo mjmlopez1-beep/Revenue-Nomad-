@@ -240,6 +240,7 @@ async function main() {
   const t0 = await person("go", (await theoOf()).id);
   check("a contact with the same name only: asked about, and until then Theo is someone new with no email said", !!q && q.options.length === 1 && t0.who.rel === "new" && !t0.who.email, { q, who: t0.who });
   await P.setSame(X.TOK("go"), q!.seats[0], q!.options[0].token, false);
+  check("...a page still open on them reads as the contact they are now", (await person("go", t0.who.id)).who.rel === "known");
   const t1 = await person("go", (await theoOf()).id);
   check("...yes: known, with the address, and the companies they open are the member's own ways in", t1.who.rel === "known" && t1.who.email === "theo.m@home.example" && !(await asks()).some((a) => a.name === "Theo Marsmade") && (await company("go", X.CO.brightline)).ways.some((w) => w.who.first === "Theo"), t1.who);
 

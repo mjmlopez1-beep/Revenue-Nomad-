@@ -85,7 +85,7 @@
 .ui3 .w2-ppl li > .m-btn { flex: none; max-width: 46%; }
 .ui3 .w2-ppl p { margin: 0; }
 .ui3 .w2-ppl .w2-pic { flex: none; align-self: center; border-radius: 50%; }
-.ui3 .w2-wide { width: 100%; }
+.ui3 .w2-wide { width: 100%; max-width: 420px; }
 .ui3 .w2-who { display: flex; align-items: center; gap: 14px; }
 .ui3 .w2-who > span:last-child { min-width: 0; }
 .ui3 .w2-who button { padding: 0; border: 0; background: none; color: var(--m-ink); font: 600 var(--m-fs-16)/22px var(--m-f-text); text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--m-line); }

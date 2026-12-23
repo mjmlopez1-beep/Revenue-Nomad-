@@ -594,7 +594,7 @@ export async function w2Person(token: string | null, id: string, nowMs = Date.no
   if (!warm2On()) return { on: false };
   const cx = await cxOf(token, nowMs);
   if (!cx) return null;
-  const c = cx.people.byId.get(id) ?? null;
+  let c = cx.people.byId.get(id) ?? null;
   let member = c ? memOf(cx, c) : null;
   if (!c) {
     const pub = /^u(.{1,80})$/.exec(id)?.[1];
@@ -602,6 +602,8 @@ export async function w2Person(token: string | null, id: string, nowMs = Date.no
     const w = worldOf(cx.seed, cx.s, nowMs);
     for (const p of pub ? w.persons.values() : []) if (p.member && p.shown && T.pubId(p.member) === pub) member = p.member;
     if (!member || !cx.reach(member) || member === cx.m.id) return { none: true };
+    // A page opened before the member said "Yes, that's them", or brought their contacts in: they are the contact now.
+    c = cx.people.byId.get(cx.people.ofMember.get(member) ?? "") ?? null;
   }
   const cid = (c && cx.people.idOf.get(c.key)) ?? id;
   const me = whoOf(cx, cid, c, member);

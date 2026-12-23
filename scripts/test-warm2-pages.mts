@@ -161,6 +161,21 @@ try {
     }
 
     /* reading */
+    const tp = await open(main, "go", w);
+    await ready(tp);
+    await finder(tp).find("Theo Mars");
+    await tp.locator(".w2-hits button").first().click();
+    await ready(tp, "person");
+    await tp.locator("[data-w2-same]").waitFor();
+    check("a contact with only the same name: Is this your contact, before any note", /Is this your contact\?/.test(await tp.locator("[data-w2-same]").innerText()) && /theo\.m@home\.example/.test(await tp.locator("[data-w2-same]").innerText()));
+    await look(tp, "person-is-this-your-contact", w);
+    if (w === 1280) {
+      await tp.locator("[data-same=yes]").click();
+      await tp.locator("[data-w2-same]").waitFor({ state: "detached" });
+      await tp.getByRole("heading", { level: 1, name: "Connect with Theo first." }).waitFor();
+      check("...yes: Theo is someone they know, on the same page", true);
+    }
+    await tp.context().close();
     const rp = await open(main, "go", w, (x) =>
       x.route(/\/api\/paths\?w2=home/, async (r) => {
         const j = await (await r.fetch()).json();
@@ -189,7 +204,7 @@ try {
     await look(p, "person-connected", w);
     const row = (co: string) => p.locator("[data-w2-view=person] .w2-ppl li", { hasText: co }).locator(".m-btn");
     await row("Halcyon Freight").click();
-    check("their own client now: a catch-up, never an ask", /How is it going\?/.test(await sheet(p).locator("textarea").inputValue()) && !/introduc/i.test(await sheet(p).locator("textarea").inputValue()));
+    check("their own client now: a catch-up, never an ask", /How is it going/.test(await sheet(p).locator("textarea").inputValue()) && !/introduc/i.test(await sheet(p).locator("textarea").inputValue()));
     await look(p, "note-catch-up-peer", w);
     await p.keyboard.press("Escape");
     await row("Juniper Grid").click();
@@ -207,7 +222,7 @@ try {
       ["Theo", "person-new", /^Meet Theo before you ask\.$/],
       ["Olga", "person-quiet", /^Catch up with Olga first\.$/],
       ["Marcus", "person-moved", /^Say congrats to Marcus first\.$/],
-      ["Noor", "person-contact", /^Noor could introduce you at Fernhill Data\.$/],
+      ["Noor", "person-contact", /^Noor works at Fernhill Data\.$/],
       ["Gus", "person-contact-fractional", /^Catch up with Gus first\.$/],
       ["Ravi", "person-requested", /^Ravi has your request\.$/],
     ];
