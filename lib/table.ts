@@ -13654,6 +13654,15 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
   const conversations = s.conversations?.map((c) => ({ ...c, messages: c.messages.map((m) => ({ ...m, text: "" })) }));
   // A generic inbox on a one-person site (lib/ownsites ownInvitesOnly) may carry an invite to Merlin and nothing else: never exported.
   const ownEmails = s.ownEmails && Object.fromEntries(Object.entries(s.ownEmails).filter(([, e]) => !ownInvitesOnly(e)));
+  // What a profile keeps of a member's deals (their first note, reply and win, and Day 1's steps through a company and a
+  // note) is their pipeline too: it leaves without them. The rest of the journey's marks stay, so no email goes out twice.
+  const profiles = Object.fromEntries(
+    Object.entries(s.profiles).map(([id, { milestones: _m, journey, ...p }]) => {
+      if (!journey) return [id, p];
+      const { invited: _i, explore: _e, exploreCo: _c, draft: _d, start, ...j } = journey; // eslint-disable-line @typescript-eslint/no-unused-vars
+      return [id, { ...p, journey: { ...j, ...(start ? { start: { at: start.at } } : {}) } }];
+    }),
+  );
   // An invite's note is a message a member wrote: it leaves without its text too.
   const seatInvites = s.seatInvites?.map(({ note: _note, ...x }) => x); // eslint-disable-line @typescript-eslint/no-unused-vars
   // Webhook URLs are secrets (anyone with one can post to that Slack channel): they leave as "connected" only, with no alerts waiting.
@@ -13669,6 +13678,7 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
   const workflows = exportWorkflows(s.workflows);
   return {
     ...rest,
+    profiles,
     ...(workflows ? { workflows } : {}),
     ...(connector ? { connector } : {}),
     ...(conversations ? { conversations } : {}),
