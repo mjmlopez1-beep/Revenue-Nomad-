@@ -12,7 +12,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type { StarterStatus } from "@/lib/starter/store";
 import type { ImportResult } from "@/lib/starter/import";
-import { FRACTIONAL_TARGET, GROUP_WORDS, PILOT, STARTER_GROUPS, runWords } from "@/lib/starter/types";
+import type { AgainPreview } from "@/lib/starter/again";
+import { AGAIN_TRIAL, FRACTIONAL_TARGET, GROUP_WORDS, PILOT, STARTER_GROUPS, STEP_WORDS, STOP_WORDS, costPerEmail, runWords, type AgainStep, type StarterRun } from "@/lib/starter/types";
 import type { ClaimPilotStatus, ClaimPreview, ClaimSendResult } from "@/lib/claimPilot";
 import { CLAIM_DAILY_MAX, CLAIM_DEFAULT_N } from "@/lib/claimMail";
 
@@ -112,6 +113,7 @@ export function StarterEmails() {
           {off}
         </p>
       )}
+      {st && <SecondPass run={st.current?.again ? st.current : st.last?.again ? st.last : null} trial={st.trial} live={live} disabled={busy || !!off || live} onStart={start} />}
       <div className="tp-tm-form">
         <button
           type="button"
@@ -243,7 +245,7 @@ export function StarterEmails() {
           {n0(st.fractionalEmails.ownSites)} from their own websites).
         </p>
       )}
-      {run && (
+      {run && !run.again && (
         <p className="tp-small" data-starter-status>
           {st?.current && !st.current.endedAt ? "Now: " : "Last run: "}
           {runWords(run)}
@@ -261,6 +263,164 @@ export function StarterEmails() {
       )}
       <ClaimPilot claim={st?.claim ?? null} onStatus={(x) => setSt(x)} />
     </section>
+  );
+}
+
+/**
+ * The second pass for fractionals (lib/starter/again.ts): what it can do and the most it can spend, before anything starts;
+ * then a trial of 100 or everyone, each behind a Yes; then the live counts. Counts only.
+ */
+function SecondPass({ run, trial, live, disabled, onStart }: { run: StarterRun | null; trial: StarterRun | null; live: boolean; disabled: boolean; onStart: (body: Record<string, unknown>) => Promise<void> }) {
+  const [v, setV] = useState<AgainPreview | null>(null);
+  const [cap, setCap] = useState("");
+  const [sure, setSure] = useState<"trial" | "all" | null>(null);
+  useEffect(() => {
+    // Read once, and again when a run ends.
+    if (live) return;
+    let on = true;
+    void fetch(`${API}?again=1`, { headers: { accept: "application/json" } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { preview?: AgainPreview } | null) => on && j?.preview && setV(j.preview))
+      .catch(() => undefined);
+    return () => void (on = false);
+  }, [live]);
+  const a = run?.again;
+  const typed = Number(cap) || 0;
+  const most = (which: "trial" | "all") => {
+    const m = which === "trial" ? v?.mostTrial : v?.most;
+    return m === null || m === undefined ? Math.min(typed, v?.budgetLeft ?? typed) : typed ? Math.min(m, typed) : m;
+  };
+  const cant = Object.entries(v?.cant ?? {}).filter(([, n]) => n).sort((x, y) => (y[1] ?? 0) - (x[1] ?? 0));
+  const blocked = disabled || !v?.can || (v.left === null && !typed) || most("all") <= 0;
+  const t = trial?.again;
+  return (
+    <div style={{ display: "grid", gap: 14, margin: "16px 0 24px" }} data-second-pass>
+      <h3 className="tp-card-h" style={{ fontSize: 17 }}>Second pass for fractionals</h3>
+      {!v && !live && <p className="tp-small muted">Counting who can be tried.</p>}
+      {v && !live && (
+        <>
+          <Numbers
+            rows={[
+              ["People to try", n0(v.can)],
+              ["Credits left", v.left === null ? "Can't be read" : n0(v.left)],
+              ["Kept in reserve", n0(v.reserve)],
+              ["This month's limit leaves", `${n0(v.budgetLeft)} credits`],
+              ["Most it can spend", v.most === null && !typed ? "Type a cap" : n0(most("all"))],
+            ]}
+          />
+          {cant.length > 0 && (
+            <p className="tp-small muted" data-again-cant>
+              Can&apos;t be tried: {cant.map(([why, n]) => `${why} ${n0(n ?? 0)}`).join(", ")}.
+            </p>
+          )}
+          {v.left === null && (
+            <label className="tp-tm-field">
+              <span className="tp-small">The credits left can&apos;t be read. Type the most to spend</span>
+              <input className="input" inputMode="numeric" value={cap} placeholder="For example, 1000" onChange={(e) => setCap(e.target.value.replace(/\D/g, ""))} data-again-cap />
+            </label>
+          )}
+          {sure ? (
+            <div className="tp-ca-confirm" role="group" aria-label="Start the second pass?" data-again-confirm>
+              <p className="tp-small">
+                <strong>
+                  Try {n0(sure === "trial" ? v.trialSize : v.can)} fractionals a second time and spend up to {n0(most(sure))} credits? Nobody is emailed.
+                </strong>
+              </p>
+              <div className="tp-tm-form">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-pine"
+                  disabled={blocked}
+                  onClick={() => {
+                    const trialRun = sure === "trial";
+                    setSure(null);
+                    void onStart({ mode: "again", ...(trialRun ? { trial: true } : {}), ...(typed ? { maxCredits: typed } : {}) });
+                  }}
+                  data-again-yes
+                >
+                  Yes, start it
+                </button>
+                <button type="button" className="btn btn-sm btn-ghost" onClick={() => setSure(null)}>
+                  Not now
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="tp-tm-form">
+              <button type="button" className={`btn btn-sm${t ? "" : " btn-pine"}`} disabled={blocked} onClick={() => setSure("trial")} data-again-trial>
+                Try {AGAIN_TRIAL} first
+              </button>
+              <button type="button" className={`btn btn-sm${t ? " btn-pine" : ""}`} disabled={blocked} onClick={() => setSure("all")} data-again-all>
+                Try all {n0(v.can)}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+      {run && a && (
+        <div style={{ display: "grid", gap: 10 }} data-again-counts>
+          <p className="tp-small" role="status">
+            <strong>
+              {a.trial ? "Trial" : "Second pass"}: {run.endedAt ? STOP_WORDS[run.stopped ?? "done"] : `running, ${n0(a.tried)} of ${n0(a.limit)}`}
+            </strong>
+          </p>
+          <Numbers
+            rows={[
+              ["Tried", n0(a.tried)],
+              ["Matched", n0(a.matched)],
+              ["Emails found", n0(a.found)],
+              ["Credits used", n0(a.credits)],
+              ["Credits left", a.left === null ? "Can't be read" : n0(a.left)],
+              ["Credits an email", costPerEmail(a) === null ? "None yet" : String(costPerEmail(a))],
+            ]}
+          />
+          {Object.values(a.errors).some(Boolean) && (
+            <p className="tp-small" data-again-errors>
+              Failed calls: {Object.entries(a.errors).map(([p, n]) => `${p} ${n0(n)}${a.down.includes(p) ? ", left out of this run" : ""}`).join("; ")}.
+            </p>
+          )}
+          <details className="tp-small">
+            <summary style={{ cursor: "pointer" }}>Each step</summary>
+            <ul className="muted">
+              {(Object.keys(STEP_WORDS) as AgainStep[]).filter((k) => a.steps[k]).map((k) => (
+                <li key={k}>
+                  {STEP_WORDS[k]}: {n0(a.steps[k]!.kept)} of {n0(a.steps[k]!.asked)}, {n0(a.steps[k]!.credits)} credits
+                </li>
+              ))}
+              <li>
+                Not matched: no profile {n0(a.noMatch)}, an employee by that name {n0(a.weak)}, two or more people {n0(a.several)}, California or abroad {n0(a.place)}, failed {n0(a.failed)}
+              </li>
+              <li>
+                Matched, no email: no firm of their own {n0(a.noFirm)}, address not kept {n0(a.rejected)}
+              </li>
+            </ul>
+          </details>
+        </div>
+      )}
+      {t && !live && !a?.trial && (
+        <p className="tp-small" data-again-trial-result>
+          Last trial: {n0(t.found)} emails from {n0(t.tried)} people, {costPerEmail(t) === null ? "none to price" : `${costPerEmail(t)} credits each`}.
+        </p>
+      )}
+      {!live && !!v?.skip.length && (
+        <p className="tp-small" data-again-skip>
+          Steps left out of the full run, the trial found almost nothing by them: {v.skip.map((k) => STEP_WORDS[k]).join(", ")}.
+        </p>
+      )}
+    </div>
+  );
+}
+/** A row of numbers, each under its name. */
+function Numbers({ rows }: { rows: [string, string][] }) {
+  return (
+    <dl style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 10, margin: 0 }}>
+      {rows.map(([k, x]) => (
+        <div key={k}>
+          <dt className="tp-small muted">{k}</dt>
+          <dd style={{ margin: 0, fontWeight: 700, fontSize: 18 }}>{x}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
