@@ -53,7 +53,7 @@ export const PROFILE_PROVIDER = { provider: "anymailfinder", capability: "people
 export type LookupOutcome =
   | { s: "hit"; email: string; verified: boolean; credits: number; company?: string; jobTitle?: string }
   | { s: "miss"; credits: number }
-  | { s: "error"; code: "key" | "terms" | "rate" | "provider" | "network"; credits: number };
+  | { s: "error"; code: "key" | "terms" | "rate" | "provider" | "network"; credits: number; /** The key's own credits are used up. */ spent?: true; /** One provider said it, not the key. */ one?: true };
 
 export interface LookupOpts {
   apiKey: string;
@@ -83,13 +83,13 @@ function verifiedOf(c: Record<string, unknown>): boolean {
   return true;
 }
 /** Credits the call says it spent, else the listed price for a hit (a miss is free). */
-function creditsOf(top: Record<string, unknown> | null, r: Record<string, unknown> | null, hit: boolean, price = LOOKUP_PRICE): number {
+export function creditsOf(top: Record<string, unknown> | null, r: Record<string, unknown> | null, hit: boolean, price = LOOKUP_PRICE): number {
   const meta = obj(top?.metadata) ?? obj(r?.metadata);
   const said = num(r?.creditsUsed) ?? num(r?.credits) ?? num(meta?.creditsUsed) ?? num(top?.creditsUsed);
   return said ?? (hit ? price : 0);
 }
 
-type Called = { ok: true; top: Record<string, unknown>; r: Record<string, unknown> } | { ok: false; out: LookupOutcome };
+export type Called = { ok: true; top: Record<string, unknown>; r: Record<string, unknown> } | { ok: false; out: LookupOutcome };
 
 /** One capability call through the scrape endpoint: its result, or the outcome when there is none to read (an error, a miss by code). */
 export async function callCapability(alexandria: Record<string, unknown>, o: LookupOpts, price: number): Promise<Called> {
@@ -106,7 +106,8 @@ export async function callCapability(alexandria: Record<string, unknown>, o: Loo
     return { ok: false, out: { s: "error", code: "network", credits: 0 } };
   }
   const body = obj(ownKeys(await res.json().catch(() => null)));
-  if (res.status === 401 || res.status === 402 || res.status === 403) return { ok: false, out: { s: "error", code: "key", credits: 0 } };
+  if (res.status === 402) return { ok: false, out: { s: "error", code: "key", credits: 0, spent: true } };
+  if (res.status === 401 || res.status === 403) return { ok: false, out: { s: "error", code: "key", credits: 0 } };
   if (res.status === 429) return { ok: false, out: { s: "error", code: "rate", credits: 0 } };
   if (!res.ok || !body) return { ok: false, out: { s: "error", code: "provider", credits: 0 } };
   const top = obj(body.data) ?? body;
@@ -119,7 +120,7 @@ export async function callCapability(alexandria: Record<string, unknown>, o: Loo
     if (/THIRD_PARTY_DATA_TERMS_REQUIRED/i.test(code)) return { ok: false, out: { s: "error", code: "terms", credits: 0 } };
     if (/NOT_FOUND|NO_RESULT|MISS/i.test(code)) return { ok: false, out: { s: "miss", credits: creditsOf(top, r, false, price) } };
     if (/RATE/i.test(code)) return { ok: false, out: { s: "error", code: "rate", credits: 0 } };
-    if (/AUTH|CREDIT|PAYMENT|UNAUTHORI[ZS]ED/i.test(code)) return { ok: false, out: { s: "error", code: "key", credits: 0 } };
+    if (/AUTH|CREDIT|PAYMENT|UNAUTHORI[ZS]ED/i.test(code)) return { ok: false, out: { s: "error", code: "key", credits: 0, one: true } };
     return { ok: false, out: { s: "error", code: "provider", credits: creditsOf(top, r, false, price) } };
   }
   return { ok: true, top, r };

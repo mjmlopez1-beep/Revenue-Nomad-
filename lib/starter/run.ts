@@ -15,6 +15,7 @@
  *  - Fractionals only (mode "fractionals"): no decision makers; the profile-link path first (the
  *    cheapest), then the firm-site path, then search first, until `target` fractional emails are
  *    found or the cap is hit.
+ *  - The second pass (mode "again") goes its own way: lib/starter/again.ts.
  *  - Before every call the cap is checked at that call's listed price (LOOKUP_PRICE by name and
  *    domain, PROFILE_PRICE by profile link), so the run never spends past it. What each call spent
  *    is recorded.
@@ -32,9 +33,10 @@ import { usdOfCredits } from "../worker/spend";
 import { loadState } from "../table";
 import { findEmailByProfile, findWorkEmail, webSearch, type LookupOutcome, type SearchOutcome } from "./provider";
 import { claimRun, dmTargets, fpTargets, frTargets, fsTargets, newRun, saveOutcomes, type StartParams, type Outcome, type Target } from "./store";
+import { driveAgain, openAgain } from "./again";
 import {
   LOOKUP_PRICE, PROFILE_PRICE, SEARCH_PRICE, acceptEmail, acceptProfileEmail, acceptProfileHit, clientTitled, emptyCounts, emptyStarter, firmDomainFrom, firmFromProfile, firmFromResults,
-  firmQuery, guessFirmDomain, namesakeOk, pickProfile, priceOf, runWords, searchQuery, snippetPlaces, starterEnabled, starterKeySet, starterProgress, type StarterRun, type StarterStop,
+  firmQuery, guessFirmDomain, namesakeOk, pickProfile, priceOf, runWords, searchQuery, snippetPlaces, starterEnabled, starterKeySet, starterProgress, type AgainCounts, type StarterRun, type StarterStop,
 } from "./types";
 
 /** A step of the search path that failed: the person is recorded as failed. */
@@ -61,6 +63,8 @@ export interface RunOpts {
   delayMs?: number;
   rateWaits?: number[];
   log?: (line: string) => void;
+  /** The second pass: how often the credits left are read again (ms). */
+  balanceEveryMs?: number;
   now?: () => string;
 }
 
@@ -216,7 +220,7 @@ async function drive(run: StarterRun, o: RunOpts): Promise<StarterRun> {
     // Before any paid lookup: a snippet that places them in California or abroad keeps them in Merlin.
     if (snippetPlaces(sr.results, t.name).some((location) => neverWhy({ location, companyCountry: "United States", companyRegion: null }))) {
       c.placeSkipped!++;
-      return done({ s: "miss" });
+      return done({ s: "miss", place: true });
     }
     let prof = pickProfile(sr.results, t.name);
     // The namesake guard: a profile that shares no word with their function and names no firm is someone else's.
@@ -389,13 +393,13 @@ function fly(run: StarterRun, o: RunOpts): Promise<StarterRun> {
     async () => {
       starterProgress.running = true;
       try {
-        return await drive(run, o);
+        return await (run.again ? driveAgain(run, o) : drive(run, o));
       } finally {
         starterProgress.running = false;
         flight.__merlinStarterFlight = null;
       }
     },
-    (r) => ({ done: Object.values(r.by).reduce((n, c) => n + (c?.sent ?? 0), 0), failed: Object.values(r.by).reduce((n, c) => n + (c?.errors ?? 0), 0), ...(r.stopped && r.stopped !== "done" ? { stopped: r.stopped } : {}) }),
+    (r) => r.again ? { done: r.again.tried, failed: r.again.failed, ...(r.stopped && r.stopped !== "done" ? { stopped: r.stopped } : {}) } : ({ done: Object.values(r.by).reduce((n, c) => n + (c?.sent ?? 0), 0), failed: Object.values(r.by).reduce((n, c) => n + (c?.errors ?? 0), 0), ...(r.stopped && r.stopped !== "done" ? { stopped: r.stopped } : {}) }),
   );
   return flight.__merlinStarterFlight;
 }
@@ -411,7 +415,14 @@ export async function startStarter(
   const why = cantStart(o.env);
   if (why) return { ok: false, error: why };
   if (flight.__merlinStarterFlight) return { ok: false, error: "A run is going already." };
-  const run = newRun(p, (o.now ?? (() => new Date().toISOString()))());
+  let open: { maxCredits: number; again: AgainCounts } | null = null;
+  if (p.mode === "again") {
+    // The second pass: the credits left are read before it can start.
+    const v = await openAgain(p, o);
+    if ("error" in v) return { ok: false, error: v.error };
+    open = v;
+  }
+  const run = { ...newRun(p, (o.now ?? (() => new Date().toISOString()))()), ...open };
   if (!(await claimRun(run))) return { ok: false, error: "A run is going already." };
   const done = fly(run, o);
   if (!o.wait) done.catch(() => undefined);
