@@ -41,6 +41,9 @@ const li=(f:string,l:string,c:string,p:string)=>({f,l,c,p,d:"2018-01-02",u:`${f}
 const many=["Ana","Ben","Cleo","Dov","Eve","Finn","Gus","Hal"].map(f=>li(f,"Manyton","Manyways Works","Account Manager"));
 st.paths={[ME]:{linkedin:{at:iso(5),skipped:0,rows:[li("Strange","Giantson","Giantmart Stores","Buyer"),li("Lin","Kedonly","Linkonly Works","Account Manager"),...many]},lix:{invites:[{u:"inv-one",n:"Bossy Invitecoton",out:true},{u:"inv-two",n:"Bossy Bridgecoton",out:true}]}}};
 st.profiles.mem_hid={function:"RevOps",onboarded:true,nameHidden:true};st.namesHidden=["mem_hid"];st.profiles.mem_dirno={function:"RevOps",fractionals:false};
+// Blake is on Free, with the same meetings: every company is locked.
+st.billing.members[OTHER]={trialStartedAt:iso(40),trialEndsAt:iso(26),notices:{trialEndedSeen:iso(1)}};
+st.network[OTHER]={google:{...st.network[ME].google,email:"blake@blakesales.example"},found:iso(39),cal:{...st.network[ME].cal}};
 st.blocks={...(st.blocks??{}),[ME]:["mem_blk"],mem_blkd:[ME]};
 st.pipeline={[ME]:{entries:[{id:"pl1",companyId:"c_gpast",stage:"sent",channel:"email",source:"move",to:{name:"Bossy Grouplypastton",role:"CEO",memberId:null,seatId:null},dates:{sent:iso(2)},via:{sent:"gmail"},due:d(-3),follow:0,lastOut:iso(2),seen:{},notes:[],log:[],createdAt:iso(2),updatedAt:iso(2)}],intros:[]}};
 writeFileSync(path.join(dir,"intel-seed.json"),JSON.stringify({builtAt:iso(300),members:[{id:ME,name:"Avery Pagesmade",email:"avery@averysales.example",title:"Fractional CRO",token:TOK.me},{id:OTHER,name:"Blake Pagesmade",email:"blake@blakesales.example",title:"Fractional CRO",token:TOK.other},{id:"mem_nola",name:"Nola Addressly",email:"nola@solo.example",title:"Fractional RevOps",token:"tok-mem-nola-0001"},...priv.filter(k=>k!=="pub").map(k=>({id:`mem_${k}`,name:`Priva ${k}holder`,email:`${k}@priv.example`,title:"Fractional RevOps",token:`tok-mem-${k}-000001`}))],companies:C,engagements:E,contacts:P}));
@@ -101,6 +104,19 @@ check("a holder who hides their name is named nowhere, though the member met the
 check("their seat reads as it does for everyone: A fractional (name hidden)", /A fractional \(name hidden\)/.test(hid));
 check("a name from public profiles in California or outside the United States is in no way in and no question", !/Pubby Namesmade/.test(JSON.stringify([a.c_pub_a.v, a.c_pub_b.v, a.c_pub_a.mcp, a.c_pub_b.mcp, a.c_pub_a.net, a.c_pub_b.net, k.asks])), names(a.c_pub_a));
 check("a member on either side of a block is in no way in, no question and not in my_network, and nothing says why", ["blk", "blkd"].every((x) => ["a", "b"].every((n) => { const y = a[`c_${x}_${n}`]; return !y.net && !y.r.some((r: any) => r.between > 0) && !y.mcp.waiting_for_the_member && !/block/i.test(JSON.stringify([y.v, y.mcp])); })) && !k.asks.some((x: any) => /blk/.test(x.name)), [a.c_blk_a.net, names(a.c_blk_a), names(a.c_blkd_a)]);
+{
+  const V: any = await import("../lib/mcp/view"), CI: any = await import("../app/post/ui3/coIntel");
+  const recs = (await V.memberView(me)).infos as any[];
+  const of = (id: string) => recs.find((r: any) => r.c.id === pub(id));
+  const ways = (id: string) => CI.seatWays(CI.seatsOf(of(id), "Sales"), true);
+  check("and no Connect, Say hello or card for them on the seat, though they never signed in", ["c_blk_a", "c_blkd_a"].every((id) => of(id) && of(id).c.engagements.every((e: any) => !e.invite && !e.askable) && ways(id).length === 0) && ways("c_solo_a").length === 1, ["c_blk_a", "c_blkd_a", "c_solo_a"].map((id) => [id, !!of(id), ways(id).length]));
+}
+{
+  const free = seed.members.find((m: any) => m.id === OTHER)!, fctx: any = { member: free, origin: "https://post.example.com" };
+  const ids = ["c_solo_a", "c_gnow", "c_unow", "c_dirno_a"];
+  const all = JSON.stringify([await G.myNetworkForClaude(free), (await P2.knownView(TOK.other)).asks, await W.warmView(TOK.other), ...(await Promise.all(ids.map(async (id) => [await W.wayIn(TOK.other, pub(id)), await M.waysIn(fctx, { company_id: pub(id) }), await Tools.getCompany(fctx, { company: pub(id) })])))]);
+  check("on Free, a locked company is never named, nor who holds a seat there, though the member met them", !/Soloa Works|Grouplynow Works|Splitlynow Works|Privdirnoa Works|Nola|Addressly|Priva dirno|Mara S|Mara G/.test(all), all.match(/.{120}(Soloa Works|Grouplynow Works|Splitlynow Works|Privdirnoa Works|Nola|Addressly|Priva dirno|Mara S|Mara G).{60}/)?.[0]);
+}
 check("nothing says an address has a record on Merlin", ["c_solo_a", "c_dirno_a"].every((id) => !/has an account|address (is|matches)|record on Merlin|matched (by|to)/i.test(JSON.stringify([a[id].v, a[id].mcp, a[id].net]))), dirno.slice(0, 200));
 
 /* What a note says of their seat follows the record. */
