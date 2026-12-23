@@ -318,16 +318,6 @@ function pageOf(k: Lists, member: string, ask: TargetsAsk, from: number, n: numb
   };
 }
 
-/**
- * The same page when the member's lists are ready, under the same rules, else null. It builds nothing and holds little, so the route
- * answers with it at once: in the view queue it waited behind other members' tables being built (lib/viewQueue.ts).
- */
-export async function targetsReady(token: string | null, ask: TargetsAsk, from = 0, n = TARGETS_PAGE, nowMs = Date.now()): Promise<TargetsAnswer | null> {
-  const m = token && indexOn() ? await memberForToken(token) : null;
-  const k = m && (await readyLists(token!, m.id, nowMs));
-  return k ? pageOf(k, m.id, ask, from, n, nowMs) : null;
-}
-
 /** One page of Companies for `token`'s member, or null when the token is nobody's. */
 export async function targetsPage(token: string | null, ask: TargetsAsk, from = 0, n = TARGETS_PAGE, nowMs = Date.now()): Promise<TargetsAnswer | null> {
   if (!token) return null;

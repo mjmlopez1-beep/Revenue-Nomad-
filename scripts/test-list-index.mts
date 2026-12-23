@@ -171,29 +171,37 @@ async function change(): Promise<void> {
   check(`${n} asks as records change a few at a time (${quick} of 50 lists stood): the same as from nothing`, !wrong.length && quick > 5, wrong.slice(0, 3));
 }
 
-/* ---------- ready lists answer outside the view queue, by the same rules ---------- */
+/* ---------- when a member's kept lists are served as they are, and when they are worked out again ---------- */
 {
   const [m, other] = W.ACTIVE;
   const ask = TM.targetsAsk({ tab: "all" });
   const { forgetReads } = await import("../lib/readShare");
   const strip = (a: unknown) => JSON.stringify(a);
   await TP.targetsPage(m.token, ask);
-  const ready = await TP.targetsReady(m.token, ask);
-  check("lists that are ready answer the very page", !!ready && strip(ready) === strip(await TP.targetsPage(m.token, ask)));
-  check("and nobody's token gets none", (await TP.targetsReady("nobody", ask)) === null && (await TP.targetsReady(null, ask)) === null);
+  /** The page asked for, and whether the kept lists gave it or it was worked out again for the ask. */
+  const asked = async () => {
+    const a = TP.targetsStats();
+    const page = await TP.targetsPage(m.token, ask);
+    const b = TP.targetsStats();
+    return { page, kept: b.kept - a.kept === 1, again: b.kept === a.kept && b.made > a.made };
+  };
+  const first = await TP.targetsPage(m.token, ask);
+  const ready = await asked();
+  check("lists that are ready answer the very page", ready.kept && !!ready.page && strip(ready.page) === strip(first));
+  check("and nobody's token gets none", (await TP.targetsPage("nobody", ask)) === null && (await TP.targetsPage(null, ask)) === null);
   await T.tableInternals.mutate((s: any) => void (s.follows = { ...s.follows, [m.id]: [W.companies[3].id] }));
   // As every write of theirs does, through the app or their assistant (lib/apiGuard.ts, app/api/mcp).
   forgetReads(m.id);
-  check("after the member's own change they are not ready", (await TP.targetsReady(m.token, ask)) === null);
+  check("after the member's own change they are not ready", (await asked()).again);
   await TP.targetsPage(m.token, ask);
   await T.tableInternals.mutate((s: any) => void (s.blocks = { ...(s.blocks ?? {}), [other.id]: [m.id] }));
-  check("nor after one that gates privacy for them", (await TP.targetsReady(m.token, ask)) === null);
+  check("nor after one that gates privacy for them", (await asked()).again);
   await TP.targetsPage(m.token, ask);
   await new Promise((r) => setTimeout(r, 5));
   forgetReads(m.id);
-  check("nor after a write of theirs the state does not show", (await TP.targetsReady(m.token, ask)) === null);
+  check("nor after a write of theirs the state does not show", (await asked()).again);
   TP.forgetTargets(m.id);
-  check("nor before they were ever made", (await TP.targetsReady(m.token, ask)) === null);
+  check("nor before they were ever made", (await asked()).again);
 }
 
 /* ---------- every field there is ---------- */
