@@ -17,7 +17,7 @@ import type { RadarKind, RadarRow } from "./radar/types";
 import { tidyLine } from "./matchRules";
 import { clientKinds, firstOf, myWords, seatWords, sharedLine, type SharedCompanies } from "./partners";
 import { NEUTRAL_VOICE, asSentence, expandContractions, phraseSlot, styleOf, type VoiceFormality, type VoiceProfile, type VoiceStyle } from "./voice";
-import { hiredWords, sinceMonth, type BuyerCtx, type Move, type MoveMe } from "./moves";
+import { hiredWords, knowTie, sinceMonth, type BuyerCtx, type Move, type MoveMe } from "./moves";
 import type { IntroAsk } from "./paths/intro";
 import { historyLines, openingLine, sourceNames, type WarmFacts, type WarmTie } from "./warmNote";
 import { hiringManager, peerNote, peerTieOf, roleWords, storyNote, type PeerTie, type StoryLine, type Fix, type Gate, type MemberProof, type Rung, type Story, type StoryCompany, type StoryFact, type StoryIn, type StoryTie, type Trigger } from "./outreachStory";
@@ -284,7 +284,7 @@ function noteFactsBase(m: Move, row: RadarRow, me: MoveMe, origin = "", nowMs = 
   if (kind === "knowHolder" && m.way.kind === "know" && m.way.person.seat) {
     const p = m.way.person;
     const st = p.seat!;
-    const tie = p.tie ?? peerTieOf({ src: p.src ?? (p.google ? ["google"] : []), last: p.last, meetings: p.meetings, emails: p.emails }, nowMs);
+    const tie = knowTie(p, nowMs);
     return { ...base, saw: null, to: { name: p.name, email: p.email, from: p.email ? (p.unlocked ? "unlocked on Merlin" : "your own contacts") : null }, held: { seat: st.fn && st.fn !== "Other" ? `the ${st.fn} seat` : "the seat", now: st.now }, peer: { now: st.now, fn: st.fn, tie, onMerlin: !!p.src?.includes("messages") } };
   }
   if (m.way.kind === "know" && m.way.person.notMet) {

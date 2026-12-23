@@ -29,7 +29,7 @@ import type { IntroPlanView } from "./intro";
 import type { OddsBand, PathBand, PathLevel, RouteType, WayBand, Zone } from "./rank";
 import type { ExportStore } from "../linkedin/types";
 import type { TieLabel } from "./tieLabel";
-import { canIntroduce, catchUpRoute } from "./ties";
+import { canIntroduce, catchUpRoute, metFirst } from "./ties";
 
 /* ---------- what is kept ---------- */
 
@@ -506,6 +506,8 @@ export interface RouteNode {
   at?: "works" | "holds" | "held";
   /** The seat there by the title every page gives it ("Fractional CGO", lib/seatTitle.ts), when they hold or held one. */
   seat?: string;
+  /** They hold a seat there now, and the member has been in touch with them (lib/outreachStory.ts peerTieOf): "Catch up with", else "Say hello to". */
+  met?: true;
 }
 
 /** One link between two nodes: its strength (0 to 1), its word and what it rests on ("6 messages on Merlin"). */
@@ -804,6 +806,8 @@ export interface RouteText {
   cold: boolean;
   /** The person to go through holds a seat there now: the member catches up with them, never asks for an introduction. */
   catchUp?: true;
+  /** With `catchUp`: the member has been in touch with them ("Catch up with"), else "Say hello to" (lib/paths/ties.ts peerAct). */
+  met?: true;
   /** The evidence says that person can introduce the member to the next one (lib/paths/ties.ts canIntroduce). */
   intro?: true;
 }
@@ -819,7 +823,7 @@ export function routeTextOf(v: Pick<RouteView, "nodes" | "links" | "between" | "
     how: { words: l0.words, rel: l0.rel, from: l0.from ?? null },
     decider: { label: last.label, sub: last.sub, locked: !!last.locked, company: !!last.company },
     cold: v.between === 0 && (v.src === "direct" || !!l0.none),
-    ...(catchUpRoute(v) ? { catchUp: true as const } : {}),
+    ...(catchUpRoute(v) ? { catchUp: true as const, ...(metFirst(v) ? { met: true as const } : {}) } : {}),
     ...(canIntroduce(v) ? { intro: true as const } : {}),
   };
 }

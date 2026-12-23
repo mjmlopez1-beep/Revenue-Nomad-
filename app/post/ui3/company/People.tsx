@@ -6,6 +6,7 @@
  * quiet button. The name opens their card (email, phone, LinkedIn, the note), at the same prices and consent rules as ever;
  * a fractional's line opens their seat in full (claim it, confirm it, add who held it).
  */
+import { peerAct } from "@/lib/paths/ties";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PipelineRec } from "@/lib/pipeline";
 import type { CompanyRecord } from "@/lib/company/record";
@@ -193,7 +194,7 @@ function RowAct({ i, r, pref, way, onAsk, onLocked }: { i: CoInfo; r: PageRow; p
   if (r.route && r.name)
     return (
       <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => onAsk(r.route!)} data-co-ask>
-        {r.catchUp ? "Catch up with" : "Ask"} {first(r.name)}
+        {r.catchUp ? peerAct(first(r.name), r.met) : `Ask ${first(r.name)}`}
       </button>
     );
   if (r.x && pref) return <PersonAct i={i} r={r} pref={pref} />;

@@ -22,6 +22,15 @@ export const youKnowFirst = (r: R): boolean => r.src !== "direct" && r.src !== "
 /** The first person holds a seat there now: the member catches up with them, and never asks them for an introduction. */
 export const catchUpRoute = (r: Pick<RouteView, "nodes" | "between">): boolean => r.between === 1 && r.nodes[1]?.at === "holds";
 
+/**
+ * The words for a fractional in their seat now (owner, Dec 23, 2026): "Catch up with Robin" only for someone the member has
+ * really been in touch with (RouteNode.met, lib/outreachStory.ts peerTieOf), else "Say hello to Robin". The same tie picks
+ * the note, so the button and the note always agree.
+ */
+export const peerAct = (who: string, met: boolean | undefined): string => `${met ? "Catch up with" : "Say hello to"} ${who}`;
+/** The member has been in touch with the first person on the route. */
+export const metFirst = (r: Pick<RouteView, "nodes">): boolean => !!r.nodes[1]?.met;
+
 /** The first person can introduce the member to the next one: they know each other, on evidence. Never a holder in their seat, never a long shot through two people. */
 export const canIntroduce = (r: R): boolean => r.between > 0 && youKnowFirst(r) && !catchUpRoute(r) && !!r.links[1]?.knows && !(r.between > 1 && r.way === "Long shot");
 
@@ -44,7 +53,9 @@ export function wayLine(r: R): string {
   const a = r.nodes[1];
   if (!a) return "";
   const A = named(a) ? firstOf(a.label) : low(a.label);
-  const start = youKnowFirst(r) ? `You know ${A}` : A.charAt(0).toUpperCase() + A.slice(1);
+  // A seat holder never been in touch with is not "known": a bare LinkedIn connection, a row in a file.
+  const known = youKnowFirst(r) && (a.at !== "holds" || !!a.met);
+  const start = known ? `You know ${A}` : A.charAt(0).toUpperCase() + A.slice(1);
   if (r.between === 0) return youKnowFirst(r) ? `${start}.` : `${start} decides there.`;
   const b = r.nodes[2];
   const where = whereOf(a);
@@ -52,7 +63,7 @@ export function wayLine(r: R): string {
   const knows = r.links[1]?.knows && b && !b.company ? `knows ${named(b) ? firstOf(b.label) : low(b.label)}` : null;
   const tail = a.at === "holds" ? where : (knows ?? where);
   if (!tail) return `${start}.`;
-  return youKnowFirst(r) ? `${start}, who ${tail}.` : `${start} ${tail}.`;
+  return known ? `${start}, who ${tail}.` : `${start} ${tail}.`;
 }
 
 /** Letters a line of the route picture holds at 360 wide. */

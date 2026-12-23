@@ -474,9 +474,9 @@ async function main() {
   tes = await homeMoves(TES);
   const tTall = tes.moves.find((m) => m.id === P.tall)!;
   const tSalt = tes.moves.find((m) => m.id === P.salt)!;
-  check("a seat holder there now, on Merlin: catch up with them", tSalt.do === "holderMessage" && tSalt.title === "Catch up with Hana" && tSalt.way.kind === "holder" && tSalt.way.name === "Hana H." && tSalt.way.member, tSalt);
+  check("a seat holder there now, on Merlin, never in touch: say hello", tSalt.do === "holderMessage" && tSalt.title === "Say hello to Hana" && tSalt.way.kind === "holder" && tSalt.way.name === "Hana H." && tSalt.way.member, tSalt);
   // Owner, 2026-12-23: a fractional in a seat there now is a peer to catch up with, on Merlin or not.
-  check("a seat holder there now, not on Merlin yet: catch up with them too", tCopp.do === "holderMessage" && tCopp.title === "Catch up with Pella" && tCopp.way.kind === "holder" && tCopp.way.name === "Pella Quist" && !!tCopp.way.invite?.path.startsWith("/claim/"), tCopp);
+  check("a seat holder there now, not on Merlin yet: say hello too", tCopp.do === "holderMessage" && tCopp.title === "Say hello to Pella" && tCopp.way.kind === "holder" && tCopp.way.name === "Pella Quist" && !!tCopp.way.invite?.path.startsWith("/claim/"), tCopp);
   check("an open role: Reply to the open role", tTall.do === "reply" && tTall.title === "Reply to the open role" && tTall.hiring);
   check("Fen sees none of what Tess opened", same((await homeMoves(FRE)).moves, fre.moves));
   // Harborline is Morgan's to see (she knows someone there) but its posting is still locked: without the person, the move is to see the posting, at its usual price.

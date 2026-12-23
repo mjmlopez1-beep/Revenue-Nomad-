@@ -5,6 +5,7 @@
  * the timeline's positions. Never a number for how likely: the band (High, Medium, Low) and a word
  * for each signal's weight (BUILD_PLAN part 8: no numeric score).
  */
+import { peerAct } from "@/lib/paths/ties";
 import { WAY_IN_WORDS, wayInKind } from "@/lib/wayIn";
 import type { Icp } from "@/lib/tableTypes";
 import { STRENGTH_WORD, sigAge, sigIsNew, type RadarKind, type RadarRow, type RadarSigView } from "@/lib/radar/types";
@@ -311,7 +312,7 @@ export function moveOf(row: Pick<RadarRow, "kinds" | "band">, w: WayFacts): { mo
   }
   if (kind === "holder" && w.open && w.holder && w.holderNow)
     return {
-      move: `Catch up with ${w.holder}`,
+      move: peerAct(w.holder, false),
       way: "Works there now",
       go: "record",
       goText: "Draft a note",

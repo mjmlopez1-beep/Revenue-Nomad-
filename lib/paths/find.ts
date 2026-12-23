@@ -480,7 +480,7 @@ export const PATH_RAW = new WeakMap<PathView, PathRaw>();
 
 /** How well the member knows a contact, for a note to a fellow fractional: from dates and sources on file alone. */
 export const tieToPeer = (c: Contact, nowMs: number): PeerTie =>
-  peerTieOf({ src: c.src.filter((x) => x !== "google" || c.met), last: c.lastMet ?? c.msgLast ?? null, meetings: c.meetings, emails: c.emails, messages: c.msgCount, liMsgLast: c.liMsg?.last }, nowMs);
+  peerTieOf({ src: c.src, last: c.lastMet ?? c.msgLast ?? null, meetings: c.meetings, emails: c.emails, messages: c.msgCount, liMsgLast: c.liMsg?.last }, nowMs);
 
 function viewOf(r: Raw, target: string | null, me: Me, key: string): PathView {
   const c = "key" in r.via ? r.via : null;
