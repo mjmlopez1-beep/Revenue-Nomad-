@@ -716,12 +716,18 @@ export async function foundReady(seed: Seed, s: State, m: Member, nowMs = Date.n
   const run = runSliced(foundSteps(seed, s, m, nowMs, true), "found").finally(() => per!.delete(m.id));
   per.set(m.id, run);
   await run;
+  // Counted for the log from what this read worked out (gaps.ts), after the page: nothing waits for it.
+  void import("./gaps").then((g) => g.noteGaps(seed, s, m, nowMs)).catch(() => undefined);
 }
+
+const foundKey = (m: Member, nowMs: number, google: boolean, hide = lockedMatchesHidden()) => `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}:${networkOn() ? (google ? "g" : "n") : "-"}:${hide ? "h" : "s"}`;
+/** The member's ways in when they were worked out on this very state, else null: nothing is worked out. */
+export const foundOn = (s: State, m: Member, nowMs = Date.now()): Found | null => found.get(s, foundKey(m, nowMs, true)) ?? null;
 
 function* foundSteps(seed: Seed, s: State, m: Member, nowMs: number, google: boolean): Generator<void, Found> {
   // Google's part comes and goes with Your network (RN_GOOGLE): the answer is kept per switch too.
   const hide = lockedMatchesHidden();
-  const k = `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}:${networkOn() ? (google ? "g" : "n") : "-"}:${hide ? "h" : "s"}`;
+  const k = foundKey(m, nowMs, google, hide);
   let hit = found.get(s, k);
   if (!hit) {
     const was = foundCarry.get(k);

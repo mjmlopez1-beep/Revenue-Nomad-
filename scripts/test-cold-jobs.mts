@@ -120,6 +120,24 @@ for (const [name, f] of sync) {
   check(`warmed, ${name}: no pass worked out at once`, cold().cold === c0 && !err, { err, keys: cold().coldKeys });
 }
 
+// The log's count of a member's network (lib/paths/gaps.ts): made from what their own read worked out on this state, never a pass of its own.
+{
+  const G = await import("../lib/paths/gaps");
+  const P = await import("../lib/paths");
+  const c0 = cold().cold;
+  const before = G.gapsSoFar().members;
+  const other = T.memberByToken(seed, W.ACTIVE[1].token, s)!;
+  await G.noteGaps(seed, s, other, Date.now(), 0);
+  const unread = G.gapsSoFar().members;
+  await P.foundReady(seed, s, m);
+  await G.noteGaps(seed, s, m, Date.now(), 0);
+  const one = G.gapsSoFar();
+  await G.noteGaps(seed, s, m, Date.now(), 0);
+  check("the network count: a member whose pages were not read is not worked out for it", unread === before);
+  check("the network count: a member who was read is counted once, no pass worked out", one.members === before + 1 && G.gapsSoFar().members === before + 1 && one.placed > 0 && cold().cold === c0, { one, keys: cold().coldKeys });
+  check("the network count is never run from instrumentation.ts, whose modules would load the state a second time", !readFileSync(path.join(import.meta.dirname, "../instrumentation.ts"), "utf8").includes("paths/gaps"));
+}
+
 // 3. Once warmed, the same reads give the member's real Crystal Ball (the answer from before is never kept).
 {
   const s2 = await T.loadState();
