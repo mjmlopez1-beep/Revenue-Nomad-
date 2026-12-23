@@ -220,7 +220,8 @@ Pilot metrics, Download backup (`GET /api/table?export=1`, admins only) gives a 
 state. It is made for audits, so it leaves things out on purpose: one-time sign-in links,
 and every member's private data: pipelines, proposals, documents, notes on companies, their
 network and Google or Granola connections, writing voice, LinkedIn imports, the text of messages,
-peer notes, AI usage, Evidence Bank, outbox, and who shared each benchmark rate. Members,
+peer notes, AI usage, Evidence Bank, outbox, and who shared each benchmark rate. Set-up drafts, saved proposal blocks and
+templates, and what a profile keeps of a member's deals are left out too, and stay in the server's own backups (A, B and E). Members,
 credits, unlocks, seats, facts, profiles and plans come back exactly (the drill checks this).
 
 To use it, put the file somewhere you can fetch from (for example upload it to the bucket with
