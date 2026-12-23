@@ -33,7 +33,7 @@ import { coFitFacts, shown, isDemandRole, isOpenRole, type CoInfo } from "@/app/
 import { recipientEmail } from "@/app/post/recipientModel";
 import { draftNote, gmailLink, noteFacts, peerDraft, type NoteFacts } from "../moveNote";
 import { companyStory, peerTieOf, pickRecipient } from "../outreachStory";
-import { seatGoing } from "../seatNow";
+import { seatGoing, seatUndated } from "../seatNow";
 import { seatTitle } from "../seatTitle";
 import { readOf } from "../read/theRead";
 import { fromGoogle, isBuyer, personNoteMove } from "../moves";
@@ -313,14 +313,14 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
   const kv = p && pathsOn() ? await knownView(ctx.member.token).catch(() => null) : null;
   const k = kv && "people" in kv ? (kv.people.find((x) => x.record === p!.id && !x.away && !fromGoogle(x.src)) ?? null) : null;
   // A fractional in a seat there now, whoever asks for the note (a person_id, or a seat id from get_company): the catch-up
-  // every page writes (lib/outreachStory.ts peerNote), never an ask for an introduction and never the note to a buyer.
+  // every page writes (lib/outreachStory.ts peerNote), never an ask for an introduction and never the note to a buyer. A seat with no dates on file is the same (lib/seatNow.ts): said as past, asked for nothing.
   const nk = (v: string | null | undefined) => (v ?? "").trim().toLowerCase();
   const theirs = full ? i.engs.filter((e) => !isOpenRole(e) && !e.service && !e.yours && nk(shown(e.cells.operator)) === nk(full)) : [];
   const seatE = theirs.find(seatGoing) ?? bySeat?.e ?? theirs[0] ?? null;
-  const seat = seatE ? { id: seatE.id, fn: shown(seatE.cells.function) ?? null, now: seatGoing(seatE) } : null;
+  const seat = seatE ? { id: seatE.id, fn: shown(seatE.cells.function) ?? null, now: seatGoing(seatE), ...(seatUndated(seatE) ? { undated: true as const } : {}) } : null;
   const op = seatE?.cells.operator;
   const onMerlin = op?.s === "value" && !!op.member;
-  const peer = seat && (seat.now || !k) ? peerDraft({ name: full!, company: i.c.name, now: seat.now, fn: seat.fn, tie: peerTieOf(k), onMerlin, me: { name: me.name, title: me.title, function: me.function ?? null } }, voice) : null;
+  const peer = seat && (seat.now || seat.undated || !k) ? peerDraft({ name: full!, company: i.c.name, now: seat.now, undated: seat.undated, fn: seat.fn, tie: peerTieOf(k), onMerlin, me: { name: me.name, title: me.title, function: me.function ?? null } }, voice) : null;
   const warmNote = (() => {
     if (!k || peer) return null;
     const n = personNoteMove({
@@ -405,7 +405,7 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
     draft: note,
     ...(seat && peer
       ? {
-          about_them: `${full} ${seat.now ? "is" : "was"} their ${seatTitle(shown(seatE!.cells.role) ?? null, seat.fn)}${seat.now ? " now: a fellow fractional at work with their own client. Never add a request for an introduction, or for who decides, to this note" : ""}.${peerTieOf(k) === "never" ? " If the member already knows them, drop the line that introduces the member." : ""}`,
+          about_them: `${full} ${seat.now ? "is" : "was"} their ${seatTitle(shown(seatE!.cells.role) ?? null, seat.fn)}${seat.now ? " now: a fellow fractional at work with their own client. Never add a request for an introduction, or for who decides, to this note" : seat.undated ? ", with no dates on file: they may still be there, so never add a request for an introduction, or for who decides, to this note" : ""}.${peerTieOf(k) === "never" ? " If the member already knows them, drop the line that introduces the member." : ""}`,
         }
       : {}),
     ...((d.variants?.length ?? 0) > 1 ? { other_angles: d.variants!.slice(1).map((x) => ({ angle: x.label, subject: x.subject, body: x.body })) } : {}),

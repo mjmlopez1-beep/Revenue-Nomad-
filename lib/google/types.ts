@@ -585,7 +585,7 @@ export interface NetPersonView {
    * function) or a member by email (lib/google seatMatches). The seat's public id, its function,
    * and whether it is still going. Only this member sees it. Left out otherwise.
    */
-  seat?: { id: string; fn: string | null; now: boolean };
+  seat?: { id: string; fn: string | null; now: boolean; /** No dates on file (lib/seatNow.ts): past, and still a peer. */ undated?: true };
   /** The first meeting or email with them (YYYY-MM-DD), for "47 meetings since Dec 2024". */
   first: string | null;
   /**

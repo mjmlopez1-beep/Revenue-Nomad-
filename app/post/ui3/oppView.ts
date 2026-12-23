@@ -7,7 +7,7 @@ import type { Me } from "@/lib/tableTypes";
 import type { RadarRow } from "@/lib/radar/types";
 import { buildMove, type Move, type MoveWire } from "@/lib/moves";
 import type { RouteView, WarmRow } from "@/lib/paths/types";
-import { canIntroduce, catchUpRoute, helloRoute, metFirst } from "@/lib/paths/ties";
+import { canIntroduce, catchUpRoute, helloRoute, metFirst, thereNow } from "@/lib/paths/ties";
 import { opportunity, wayOfMove, type OppWay, type Opportunity } from "@/lib/opportunity";
 import { coFitFacts, type CoInfo } from "../model";
 
@@ -28,7 +28,7 @@ export function wayOfWarm(warm: WarmRow | null, role: { title: string } | null):
   if (warm && warm.via && warm.src !== "direct" && warm.person) {
     const d = warm.route?.decider;
     if (warm.direct) return { kind: "know", name: warm.person.name, title: warm.person.sub, decides: !d?.company, warm: warm.level === "warm", met: !warm.route?.cold };
-    return { kind: "intro", name: warm.person.name, target: d && !d.locked && !d.company ? d.label : null, warm: warm.level === "warm", ...(warm.route?.catchUp ? { now: true, touched: !!warm.route.met } : {}), ...(warm.route?.intro ? { knows: true } : {}), ...(warm.route?.hello ? { hello: true } : {}) };
+    return { kind: "intro", name: warm.person.name, target: d && !d.locked && !d.company ? d.label : null, warm: warm.level === "warm", ...(warm.route?.catchUp ? { ...(warm.route.past ? { undated: true as const } : { now: true }), touched: !!warm.route.met } : {}), ...(warm.route?.intro ? { knows: true } : {}), ...(warm.route?.hello ? { hello: true } : {}) };
   }
   if (warm && warm.via && warm.src !== "direct") return { kind: "holder", name: null, connected: false };
   if (warm && warm.src === "direct" && warm.person) return { kind: "buyer", name: warm.person.name, title: warm.person.sub };
@@ -37,14 +37,14 @@ export function wayOfWarm(warm: WarmRow | null, role: { title: string } | null):
 export const oppOfRow = (r: { i: CoInfo; warm: WarmRow | null; role: { title: string } | null }, radar: RadarRow | null, me: OppMe, now = Date.now()): Opportunity => build(r.i, radar, wayOfWarm(r.warm, r.role), me, oppName(r.i), now);
 
 /** The company page: its best route (GET /api/paths), else a fractional who held a seat, else an open role. */
-export function wayOfRoute(best: RouteView | null, holder: { name: string | null; member?: boolean; now?: boolean } | null, role: { title: string } | null): OppWay {
+export function wayOfRoute(best: RouteView | null, holder: { name: string | null; member?: boolean; now?: boolean; undated?: true } | null, role: { title: string } | null): OppWay {
   if (best) {
     const last = best.nodes[best.nodes.length - 1];
     const named = (n: typeof last | undefined) => (n && !n.locked && !n.company ? n.label : null);
     const history = best.why && words(best.why) <= 12 ? best.why : null;
     if (best.between > 0) {
       const via = named(best.nodes[1]);
-      if (via) return { kind: "intro", name: via, target: named(last), warm: best.level === "warm", history, ...(catchUpRoute(best) ? { now: true, touched: metFirst(best) } : {}), ...(canIntroduce(best) ? { knows: true } : {}), ...(helloRoute(best) ? { hello: true } : {}) };
+      if (via) return { kind: "intro", name: via, target: named(last), warm: best.level === "warm", history, ...(catchUpRoute(best) ? { ...(thereNow(best) ? { now: true } : { undated: true as const }), touched: metFirst(best) } : {}), ...(canIntroduce(best) ? { knows: true } : {}), ...(helloRoute(best) ? { hello: true } : {}) };
       return { kind: "holder", name: null, connected: false };
     }
     if (best.src !== "direct") {
@@ -55,7 +55,7 @@ export function wayOfRoute(best: RouteView | null, holder: { name: string | null
     if (holder?.name && holder.now) return { kind: "holder", name: holder.name, connected: !!holder.member, now: true };
     return { kind: "buyer", name: named(last), title: last?.sub?.split(" · ")[0] ?? null };
   }
-  if (holder) return { kind: "holder", name: holder.name, connected: !!holder.member, ...(holder.now ? { now: true } : {}) };
+  if (holder) return { kind: "holder", name: holder.name, connected: !!holder.member, ...(holder.now ? { now: true } : holder.undated ? { undated: true as const } : {}) };
   return role ? { kind: "role", title: role.title } : { kind: "none" };
 }
 export const oppOfCompany = (i: CoInfo, radar: RadarRow | null, way: OppWay, me: OppMe, now = Date.now()): Opportunity => build(i, radar, way, me, oppName(i), now);

@@ -34,12 +34,12 @@ import * as P from "../pipeline";
 import { followUpStory, storyNote, storyText } from "../outreachStory";
 import { storyCompanyFor, storyProofOf } from "../table";
 import { peerPicks } from "../peers";
-import { asksFirst, catchUpRoute, headlineRoute, helloRoute, metFirst, peerAct, youKnowFirst } from "./ties";
+import { asksFirst, catchUpRoute, headlineRoute, helloRoute, metFirst, peerAct, peerNode, thereNow, youKnowFirst } from "./ties";
 import { seatTitle } from "../seatTitle";
 import { peerWords } from "./words";
 import { personKey } from "./match";
 import { noteSentTo } from "./wrote";
-import { PATH_RAW, leadersOfContact, personsOfContact, tieToPeer, type Contact, type WLeader, type WSeat, type World } from "./find";
+import { PATH_RAW, leadersOfContact, peerSeat, personsOfContact, tieToPeer, type Contact, type WLeader, type WSeat, type World } from "./find";
 import { NearMemo } from "../nearMemo";
 import { seatNameFor } from "../seatName";
 import { dropPinned, factsOf, foundFor, pathsOn, shownName, useFoundBlind, who, type Found } from "./index";
@@ -473,14 +473,14 @@ interface Draft {
 /**
  * A fellow fractional in the member's own function who holds a seat at this company now: that
  * company is their client. Merlin never routes the member through them to it (owner, acceptance
- * F4: never ask a peer to introduce you to their own client, for their own seat).
+ * F4: never ask a peer to introduce you to their own client, for their own seat). A seat with no dates counts: they may still be there.
  */
 function rivalAt(cx: Cx, person: string | null | undefined, companyId: string): boolean {
   if (!person || !cx.fn) return false;
   const p = cx.w.persons.get(person);
   return !!p && p.seats.some((id) => {
     const x = cx.w.seats.get(id);
-    return !!x && x.active && x.companyId === companyId && x.fn === cx.fn;
+    return peerSeat(x) && x!.companyId === companyId && x!.fn === cx.fn;
   });
 }
 /** Who decides for a seat, else at the company: a seat with nobody on file under it still has the company's decider. */
@@ -586,7 +586,8 @@ function draftOf(cx: Cx, p: PathView, companyId: string): Draft | null {
     case "client": {
       const x = parts.ownSeat ? cx.w.seats.get(parts.ownSeat) : undefined;
       addVia(parts.kind === "client" ? `Peer on Merlin · ${x?.active ? "holds" : "held"} their ${fnSeat(parts.fn)} seat` : `${x?.active ? "Holds" : "Held"} their ${fnSeat(parts.fn)} seat`, x?.active ? "holds" : "held");
-      if (x?.active && raw.contact && tieToPeer(raw.contact, cx.nowMs) !== "never") nodes[nodes.length - 1].met = true;
+      if (x?.undated) nodes[nodes.length - 1].undated = true;
+      if (peerSeat(x) && raw.contact && tieToPeer(raw.contact, cx.nowMs) !== "never") nodes[nodes.length - 1].met = true;
       // The seat by the one title the page's People list has for it (lib/seatTitle.ts).
       nodes[nodes.length - 1].seat = seatTitle(holderOf(cx, parts.ownSeat).role, parts.fn);
       // The seat's own decider, else who decides at the company (the same person Home and Warm Paths name).
@@ -612,10 +613,10 @@ function draftOf(cx: Cx, p: PathView, companyId: string): Draft | null {
       }
       const x = parts.otherSeat ? cx.w.seats.get(parts.otherSeat) : undefined;
       // Never on to the company's current fractional in the member's own function: it is their client.
-      if (x && x.active && cx.fn && x.fn === cx.fn) return null;
+      if (peerSeat(x) && cx.fn && x!.fn === cx.fn) return null;
       const h = holderOf(cx, parts.otherSeat);
       const what = x?.active ? `Their ${fnSeat(parts.fn)} lead` : `Held their ${fnSeat(parts.fn)} seat${parts.tYear ? `, ${parts.tYear}` : ""}`;
-      nodes.push({ role: "person", label: h.name ?? what, sub: h.name ? (h.role ? `${what} · ${h.role}` : what) : null, initials: h.name ? initialsOf(h.name) : "?", at: x?.active ? "holds" : "held", seat: seatTitle(h.role, parts.fn), ...(h.name ? {} : { locked: true }) });
+      nodes.push({ role: "person", label: h.name ?? what, sub: h.name ? (h.role ? `${what} · ${h.role}` : what) : null, initials: h.name ? initialsOf(h.name) : "?", at: x?.active ? "holds" : "held", ...(x?.undated ? { undated: true as const } : {}), seat: seatTitle(h.role, parts.fn), ...(h.name ? {} : { locked: true }) });
       srcs.push(["merlin"]);
       keys.push(`p:${x?.person ?? parts.otherSeat}`);
       firsts.push(h.name ? firstOf(h.name) : lc(what));
@@ -720,7 +721,7 @@ function fellowDrafts(cx: Cx, companyId: string, taken: Set<string>): Draft[] {
     const name = h.name;
     const fnW = fnSeat(x.fn);
     const you: RouteNode = { role: "you", label: "You", sub: null, initials: "You" };
-    const via: RouteNode = { role: "person", label: name ?? "A fellow fractional", sub: `${x.active ? "Holds" : "Held"} their ${fnW} seat`, initials: name ? initialsOf(name) : "?", at: x.active ? "holds" : "held", seat: seatTitle(h.role, x.fn), ...(name ? {} : { locked: true }) };
+    const via: RouteNode = { role: "person", label: name ?? "A fellow fractional", sub: `${x.active ? "Holds" : "Held"} their ${fnW} seat`, initials: name ? initialsOf(name) : "?", at: x.active ? "holds" : "held", ...(x.undated ? { undated: true as const } : {}), seat: seatTitle(h.role, x.fn), ...(name ? {} : { locked: true }) };
     const first = name ? firstOf(name) : "the fellow fractional";
     const { d, ofSeat, knows, unlinked } = lastHop(cx, companyId, x.id, x.active);
     const t = targetNode(cx, companyId, d);
@@ -740,7 +741,7 @@ function fellowDrafts(cx: Cx, companyId: string, taken: Set<string>): Draft[] {
       act: { kind: "message", member: T.pubId(p.member!), first, conversation: cx.convWith.get(p.member!) ?? null },
       email: null,
       // The one engine's note to a fractional about a seat of theirs (lib/outreachStory.ts peerNote).
-      note: peerWords({ company: coName, now: x.active, fn: x.fn, tie: "never", onMerlin: true, first, me: cx.f.me.words, voice: cx.f.me.voice }),
+      note: peerWords({ company: coName, now: x.active, undated: x.undated, fn: x.fn, tie: "never", onMerlin: true, first, me: cx.f.me.words, voice: cx.f.me.voice }),
       tie: 0,
       hired: d?.hired ?? 0,
       src: "fellow",
@@ -805,7 +806,7 @@ function clause(a: string, b: string, e: Evidence | null, at: string | null, now
 }
 
 /** The why line: what each link rests on, the hand-offs, who decides, why now. Two or three sentences. */
-/** The first person is in a seat there now: the member catches up with them, and asks them for nothing (lib/paths/ties.ts). */
+/** The first person is a peer there: the member catches up with them, and asks them for nothing (lib/paths/ties.ts). */
 const catchesUp = (d: Draft) => catchUpRoute({ nodes: d.nodes, between: d.nodes.length - 2 });
 /** The person in between knows the next one, on evidence: they can introduce the member. */
 const introduces = (d: Draft, k: number) => !!d.links[k + 1]?.knows && !(k === 0 && hello(d));
@@ -816,7 +817,7 @@ const coldNote = (d: Draft) => d.nodes.length === 2 && (d.src === "direct" || !!
 
 function whyOf(d: Draft, sig: Signals, nowMs: number): string {
   const between = d.nodes.length - 2;
-  if (catchesUp(d)) return `${cap(clause("you", d.firsts[0], d.tops[0]?.e ?? null, d.tops[0]?.at ?? null, nowMs))}. ${cap(d.firsts[0])} is their fractional now, so ${metFirst(d) ? "catch up" : "say hello"} and offer your help.`;
+  if (catchesUp(d)) return `${cap(clause("you", d.firsts[0], d.tops[0]?.e ?? null, d.tops[0]?.at ?? null, nowMs))}. ${cap(d.firsts[0])} ${thereNow(d) ? "is their fractional now" : "held a fractional seat there"}, so ${metFirst(d) ? "catch up" : "say hello"} and offer your help.`;
   const t = d.targetFirst;
   if (hello(d)) return `${cap(clause("you", d.firsts[0], d.tops[0]?.e ?? null, null, nowMs))}. Say hello first, then ask who to talk to there.`;
   if (coldNote(d))
@@ -894,7 +895,7 @@ function stepsOfDraft(cx: Cx, d: Draft, companyName: string | null, sig: Signals
   if (catchesUp(d)) {
     // A fractional at work with their own client: how it is going and an offer of help, never an ask for an introduction.
     const who = cap(A);
-    out.push({ n: 1, kind: "ask", who: "Your move", title: peerAct(A, metFirst(d)), detail: "Ask how it is going and offer your help.", note: d.note ? { to: A, subject: d.note.subject, body: d.note.body, email: d.email } : null, nudge: null, act: d.act, primary: askWords, alt: "Edit the note", cant: null });
+    out.push({ n: 1, kind: "ask", who: "Your move", title: peerAct(A, metFirst(d)), detail: thereNow(d) ? "Ask how it is going and offer your help." : "Ask how it was and offer your help.", note: d.note ? { to: A, subject: d.note.subject, body: d.note.body, email: d.email } : null, nudge: null, act: d.act, primary: askWords, alt: "Edit the note", cant: null });
     out.push({ n: 2, kind: "wait", who: `Waiting on ${who}`, title: `See if ${A} replies`, detail: `Sent today. A reply isn't certain: Merlin checks back with you on ${nudgeDay(cx.nowMs)}.`, note: null, nudge: null, act: null, primary: `${who} replied`, alt: "No reply yet", cant: `No reply from ${A}` });
     out.push({ n: 3, kind: "meet", who: "Your move", title: `If ${A} replies, set up a call`, detail: "Only if they want to talk. Then pick a time that works.", note: null, nudge: null, act: null, primary: "Call booked", alt: null, cant: null });
     return out;
@@ -907,9 +908,9 @@ function stepsOfDraft(cx: Cx, d: Draft, companyName: string | null, sig: Signals
   for (let k = 0; k < between; k++) {
     const who = d.firsts[k];
     const next = d.firsts[k + 1] ?? t;
-    if (d.nodes[k + 1]?.at === "holds") {
-      // Reached through an introduction, and in a seat there now: a peer to get to know, never asked to pass the member on.
-      out.push({ n: k + 2, kind: "wait", who: `Waiting on ${cap(who)}`, title: `Get to know ${who}`, detail: `If ${cap(d.firsts[k - 1])} introduced you, ask how it is going there and offer your help.`, note: null, nudge: null, act: null, primary: `${cap(who)} and I talked`, alt: "No reply yet", cant: `${cap(who)} can't help` });
+    if (peerNode(d.nodes[k + 1])) {
+      // Reached through an introduction, and in a seat there now (or one with no dates): a peer to get to know, never asked to pass the member on.
+      out.push({ n: k + 2, kind: "wait", who: `Waiting on ${cap(who)}`, title: `Get to know ${who}`, detail: `If ${cap(d.firsts[k - 1])} introduced you, ask how it ${d.nodes[k + 1].at === "holds" ? "is going" : "was"} there and offer your help.`, note: null, nudge: null, act: null, primary: `${cap(who)} and I talked`, alt: "No reply yet", cant: `${cap(who)} can't help` });
       continue;
     }
     if (!introduces(d, k)) {
@@ -941,7 +942,7 @@ function howOf(d: Draft, pastFractional = false): string[] {
   if (between === 0) return [...(pastFractional ? DIRECT_PLAN : DIRECT_PLAN_NO_PAST)];
   if (catchesUp(d)) return [`You ${metFirst(d) ? "catch up with" : "say hello to"} ${d.firsts[0]}`, `${cap(d.firsts[0])} may reply`, `If ${d.firsts[0]} replies, you set up a call`];
   const out = [`You ${lc(askTitle(d))}`.replace(/^You (Ask|Say)/, (x) => x.toLowerCase().replace("you", "You"))];
-  for (let k = 0; k < between; k++) out.push(d.nodes[k + 1]?.at === "holds" ? `You get to know ${d.firsts[k]}` : !introduces(d, k) ? `${cap(d.firsts[k])} may tell you who to talk to` : k === 0 ? `${cap(d.firsts[k])} may introduce you to ${d.firsts[k + 1] ?? t}` : `${cap(d.firsts[k])} may bring you to ${d.firsts[k + 1] ?? t}`);
+  for (let k = 0; k < between; k++) out.push(peerNode(d.nodes[k + 1]) ? `You get to know ${d.firsts[k]}` : !introduces(d, k) ? `${cap(d.firsts[k])} may tell you who to talk to` : k === 0 ? `${cap(d.firsts[k])} may introduce you to ${d.firsts[k + 1] ?? t}` : `${cap(d.firsts[k])} may bring you to ${d.firsts[k + 1] ?? t}`);
   out.push(`If ${t} replies, you can meet`);
   return out;
 }

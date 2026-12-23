@@ -21,7 +21,7 @@
  *   noPathSteps   no warm path: the three next steps (the leader, the company's own pages, a note).
  */
 import { seatTitle } from "@/lib/seatTitle";
-import { goingNow } from "@/lib/seatNow";
+import { seatGoing, seatUndated } from "@/lib/seatNow";
 import { wayInKind, type WayInKind } from "@/lib/wayIn";
 import type { Cell, CompanyRec, EngagementRec, PersonRec } from "@/lib/tableTypes";
 import type { CoInfo } from "../model";
@@ -205,6 +205,8 @@ export interface SeatLine {
   holder: "named" | "locked" | "company" | "hidden" | "nobody";
   name: string | null;
   active: boolean;
+  /** No dates on file (lib/seatNow.ts): said as past, and its holder is still a peer (peerLine). */
+  undated?: true;
   start: string | null;
   end: string | null;
   /** It ended and its end month is a locked fact (the member may open it): never "not on file". */
@@ -251,9 +253,9 @@ export function seatsOf(i: CoLike, myFn: string | null): SeatLine[] {
     const status = val(e.cells.status);
     const endRaw = val(e.cells.end);
     const endLocked = e.cells.end?.s === "locked";
-    // Past only where it ended: an end month (shown or locked) or the record says Ended. A seat with no end and nothing
-    // saying it ended is going, never "Past ... from Jun 2026" (owner release gate 2026-12-04).
-    const active = goingNow(status, endRaw, endLocked);
+    // Past where it ended (an end month, shown or locked, or the record says Ended) and where no dates are on file. A start
+    // with no end is going, never "Past ... from Jun 2026" (owner, Dec 4 and Dec 23, 2026: lib/seatNow.ts).
+    const active = seatGoing(e);
     const end = endRaw && endRaw !== "Ongoing" ? endRaw : null;
     const opV = op?.s === "value" ? op.v.trim() : "";
     const you = !!e.yours || (op?.s === "value" && !!op.member?.you);
@@ -269,6 +271,7 @@ export function seatsOf(i: CoLike, myFn: string | null): SeatLine[] {
       holder: holder === "named" && !name ? "company" : holder,
       name,
       active,
+      ...(seatUndated(e) ? { undated: true as const } : {}),
       start: val(e.cells.start),
       end,
       ...(!active && !end && endLocked ? { endLocked: true } : {}),
@@ -276,7 +279,7 @@ export function seatsOf(i: CoLike, myFn: string | null): SeatLine[] {
       member: !!name && op?.s === "value" && !!op.member && !op.member.you,
       you,
       invite: name && !(op?.s === "value" && op.member) && e.invite ? e.invite : null,
-      rival: active && !!myFn && fn === myFn,
+      rival: (active || seatUndated(e)) && !!myFn && fn === myFn,
       ...(e.unconfirmed ? { unconfirmed: true as const } : {}),
     });
   }
@@ -349,6 +352,9 @@ export function picOf(i: CoInfo, name: string | null | undefined): EngagementRec
   }
   return null;
 }
+
+/** Its holder is a peer to catch up with, never asked for an introduction there: in the seat now, or no dates say they left (lib/seatNow.ts seatPeer). */
+export const peerLine = (s: Pick<SeatLine, "active" | "undated"> | null | undefined): boolean => !!s && (s.active || !!s.undated);
 
 /** The seat a name holds there now, else the latest they held: a fractional's note is a peer's (lib/outreachStory.ts peerNote). */
 export function seatOfName(i: CoInfo, name: string | null | undefined, myFn: string | null = null): SeatLine | null {

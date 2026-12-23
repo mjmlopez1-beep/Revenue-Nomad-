@@ -36,7 +36,7 @@ import { alertMatches, type SavedSearch } from "../mcp/alerts";
 import { clientKinds, myWords } from "../partners";
 import { styleOf, type VoiceProfile } from "../voice";
 import { parseConnections, parseContacts, CSV_PROBLEM_WORDS, CONTACTS_PROBLEM_WORDS } from "./csv";
-import { findAllSteps, isInviteOnly, leadersOfContact, neverInTouch, monthIdx, type Contact, type ContactTarget, type Known, type Me, type World } from "./find";
+import { peerSeat, findAllSteps, isInviteOnly, leadersOfContact, neverInTouch, monthIdx, type Contact, type ContactTarget, type Known, type Me, type World } from "./find";
 import { firstWord, personKey } from "./match";
 import { contactEvidence, tieView } from "./tieLabel";
 import { linkMatch, ownDomains, pathsOn, placeConnection, placeContact, shownName } from "./place";
@@ -669,7 +669,7 @@ function meOf(seed: Seed, s: State, m: Member, nowMs: number, google = true): Me
   const clients = new Set<string>();
   for (const id of person ? (w.persons.get(person)?.seats ?? []) : []) {
     const seat = w.seats.get(id);
-    if (seat?.active) clients.add(seat.companyId);
+    if (peerSeat(seat)) clients.add(seat!.companyId);
   }
   const prof = s.profiles[m.id] ?? {};
   const fn = prof.function && prof.function !== "Other" && prof.function !== "Executive" ? prof.function : null;
@@ -970,8 +970,8 @@ export function introPlansOf(seed: Seed, s: State, m: Member, f: Found, nowMs = 
     const mine: { t: ContactTarget; fit: ListFit; r: number }[] = [];
     for (const t of list) {
       if (held.has(t.target)) continue;
-      // In a seat there now: a peer to catch up with, never someone counted or asked for an introduction there (lib/paths/ties.ts).
-      if (t.degree === 1 && (t.parts.kind === "seat" || t.parts.kind === "client") && t.parts.active) continue;
+      // In a seat there now, or one with no dates: a peer to catch up with, never someone counted or asked for an introduction there (lib/paths/ties.ts).
+      if (t.degree === 1 && (t.parts.kind === "seat" || t.parts.kind === "client") && (t.parts.active || t.parts.undated)) continue;
       const fit = fitOf(t.target);
       // How strong the way in is (its kind, the tie, how recent) times how well the company fits: a likely company through someone two steps away can lead.
       if (fit) mine.push({ t, fit, r: t.q * FIT_WEIGHT(fit) });

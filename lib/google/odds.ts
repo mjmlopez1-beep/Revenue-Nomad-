@@ -16,6 +16,7 @@
  * adjacent hire alone stays under High (UNKNOWN_CAP: nobody here has read who leads the function),
  * so a company reads the same band here as on Crystal Ball's page.
  */
+import { undatedSeat } from "../seatNow";
 import { isCommittedState, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { nameKey } from "../personName";
 import { hireMonth, monthsAgo } from "../hired";
@@ -121,7 +122,8 @@ export function oddsFor(seed: Seed, s: State, ids: Iterable<string>, fn: string 
       if (efn === mine) {
         if (ended && end && monthsAgo(end, nowMs) <= END_FRESH_MONTHS)
           take({ band: bandOf(SEAT_P), score: SEAT_P, why: `Their ${mine} seat ended ${agoWords(monthsAgo(end, nowMs))} · the seat may be open again`, saw: { kind: "seat", line: `Their fractional ${mine} seat ended` } });
-        else if (!ended) take({ band: "Low", score: HELD_SCORE, why: `Has a fractional ${mine} leader now`, saw: null });
+        // No dates at all: nothing says someone leads it now, nor that the seat ended (lib/seatNow.ts). It moves no score.
+        else if (!ended && !undatedSeat(status, T.live(e, s, "start"), T.live(e, s, "end"))) take({ band: "Low", score: HELD_SCORE, why: `Has a fractional ${mine} leader now`, saw: null });
         continue;
       }
       const ym = hireMonth(T.live(e, s, "start"));

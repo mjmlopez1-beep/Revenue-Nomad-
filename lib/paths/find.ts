@@ -48,11 +48,15 @@ export interface WSeat {
   to: number | null;
   /** Going now by the one rule every surface reads (lib/seatNow.ts goingNow). */
   active: boolean;
+  /** No dates and no status (lib/seatNow.ts undatedSeat): past in every word, and its holder may still be there, so they are never asked for an introduction. */
+  undated?: true;
   /** The record itself says it is going: the only "now" that proves two people were there together. */
   sure: boolean;
   /** The person (WPerson.key) who holds it. */
   person: string;
 }
+/** Its holder is a peer: in the seat now, or nothing says they left (lib/seatNow.ts seatPeer). */
+export const peerSeat = (x: Pick<WSeat, "active" | "undated"> | null | undefined): boolean => !!x && (x.active || !!x.undated);
 export interface WPerson {
   key: string;
   /** The member it is, when it is one. */
@@ -360,8 +364,8 @@ export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<
     };
 
     const mySeats = pcs.flatMap((pc) => w.persons.get(pc)?.seats ?? []).map((id) => w.seats.get(id)!).filter(Boolean);
-    // In a seat there now: a peer at work with their own client, whatever else their entry says about that company (their title, their address there).
-    const seatNow = new Set(mySeats.filter((s) => s.active).map((s) => s.companyId));
+    // In a seat there now, or one with no dates: a peer at work with their own client, whatever else their entry says about that company (their title, their address there).
+    const seatNow = new Set(mySeats.filter(peerSeat).map((s) => s.companyId));
     /* 1st degree: where they are now, the seats they held, the seats they hired for. */
     const leaders = leadersOfContact(w, c);
     if (c.companyId && !seatNow.has(c.companyId)) {
@@ -382,7 +386,7 @@ export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<
       } else if (l.rel === "Decision maker" && l.companyId !== c.companyId) add(l.companyId, 1, BASE.leads * 0.9, 0.9, { kind: "leads", elsewhere: true });
     }
     for (const s of mySeats)
-      add(s.companyId, 1, s.active ? BASE["seat-now"] : BASE["seat-past"], s.active ? 1 : recency(yearsAgo(s.to)), { kind: "seat", fn: s.fn, active: s.active, year: yearOf(s.from), ownSeat: s.id });
+      add(s.companyId, 1, s.active ? BASE["seat-now"] : BASE["seat-past"], s.active ? 1 : recency(yearsAgo(s.to)), { kind: "seat", fn: s.fn, active: s.active, ...(s.undated ? { undated: true as const } : {}), year: yearOf(s.from), ownSeat: s.id });
 
     /* 2nd degree through the seats someone else holds or held at the target. */
     const bridgeWords = (b: string) => {
@@ -460,7 +464,7 @@ export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<
         const t = w.seats.get(id);
         if (!t || t.companyId === s.companyId || skipTarget(t.companyId)) continue;
         const shared = me.visible(s.companyId) ? (w.companies.get(s.companyId)?.name ?? "a client") : "a client";
-        raws.push({ target: t.companyId, degree: 2, q: (t.active ? BASE["client-now"] : BASE["client-past"]) * 0.8 * (t.active ? 1 : recency(yearsAgo(t.to))), parts: { kind: "client", shared, fn: t.fn, active: t.active, year: yearOf(t.from), ownSeat: t.id, bridgeId: s.companyId }, via: { directory: d, name: d.shown } });
+        raws.push({ target: t.companyId, degree: 2, q: (t.active ? BASE["client-now"] : BASE["client-past"]) * 0.8 * (t.active ? 1 : recency(yearsAgo(t.to))), parts: { kind: "client", shared, fn: t.fn, active: t.active, ...(t.undated ? { undated: true as const } : {}), year: yearOf(t.from), ownSeat: t.id, bridgeId: s.companyId }, via: { directory: d, name: d.shown } });
       }
     }
 
