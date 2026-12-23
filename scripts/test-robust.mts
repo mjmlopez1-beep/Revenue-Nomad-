@@ -756,6 +756,10 @@ console.log("\nThe API's routes");
     "api/admin/investors",
     // The Members list (lib/adminMembers.ts): an admin's cookie only, never as "See it as a member"; read only, nothing logged.
     "api/admin/members",
+    // Pilot metrics (lib/table.ts adminMetrics): an admin's cookie only, never as "See it as a member"; read only, nothing logged.
+    "api/admin/metrics",
+    // The new admin pages (lib/admin3.ts, RN_ADMIN3): an admin's cookie only, never as "See it as a member"; read only, 404 while off.
+    "api/admin/people",
     // The admin portal's numbers (lib/adminPortal.ts): an admin's cookie only, never as "See it as a member"; read only, nothing logged.
     "api/admin/portal",
     // Reputation Index override (lib/keepsakes): an admin's cookie only, never as "See it as a member"; off with RN_KEEPSAKES.

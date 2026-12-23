@@ -80,7 +80,7 @@ async function build(token: string, member: string, nowMs: number): Promise<Kept
   // When it started: a change of the member's own made while it was worked out leaves it stale.
   const startedAt = Date.now();
   // The pipeline is a list here: a read of it that fails fails the page's (it says so, with Try again), never "0 in your pipeline".
-  const [view, paths, warm, pipe] = await Promise.all([buildView(token), pathsView(token, nowMs).catch(() => null), warmView(token, nowMs).catch(() => null), pipelineViewFor(token, nowMs)]);
+  const [view, paths, warm, pipe] = await Promise.all([buildView(token, { metrics: false }), pathsView(token, nowMs).catch(() => null), warmView(token, nowMs).catch(() => null), pipelineViewFor(token, nowMs)]);
   if (!view.me) throw new Error("signed out");
   const me = view.me;
   const infos = deriveAll(view.companies);
@@ -206,7 +206,7 @@ async function makeLists(token: string, member: string, nowMs: number, was: List
   const startedAt = Date.now();
   const pipeWas = await pipelineOf(member);
   // The pipeline is a list here: a read of it that fails fails the page's (it says so, with Try again), never "0 in your pipeline".
-  const [view, ways, pipe] = await Promise.all([buildView(token, { sharedCodes: true, lists: true }), waysFor(token, member, nowMs), pipelineStagesFor(member, nowMs)]);
+  const [view, ways, pipe] = await Promise.all([buildView(token, { sharedCodes: true, lists: true, metrics: false }), waysFor(token, member, nowMs), pipelineStagesFor(member, nowMs)]);
   if (!view.me) throw new Error("signed out");
   const inPipe = new Set(pipe.entries.filter((e) => !["lost", "notnow"].includes(e.stage)).map((e) => e.company));
   const open = new Set(pipe.entries.filter((e) => isOpen(e.stage)).map((e) => e.company));

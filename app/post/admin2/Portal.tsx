@@ -3,7 +3,7 @@
 /**
  * The admin portal (owner, Dec 17, 2026, the approved mockups; cleaned up Dec 18, 2026): a dark header with six tabs,
  * phone first, one content width and a card grid. Every number has exactly one home on exactly one tab, and every number
- * comes from the server (lib/adminPortal.ts through GET /api/admin/portal, and View.admin for what the earlier admin page
+ * comes from the server (lib/adminPortal.ts through GET /api/admin/portal, and GET /api/admin/metrics for what the earlier admin page
  * counted). Test accounts are left out of every number; the chip at the top opens them under Members, Test accounts.
  * What the state keeps nothing for sits in one closed "Not measured yet" list on the tab it belongs to, never a card.
  *
@@ -19,8 +19,8 @@
  * app/post/Admin.tsx and passed in as slots, each placed in its tab's grid. Anything that spends credits, sends email or
  * closes an account asks in the page first, saying exactly what it will do.
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import type { View } from "@/lib/tableTypes";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import type { AdminStats } from "@/lib/tableTypes";
 import type { AttentionKind, MemberDetail, PortalReport, PortalWindow, WeekRow } from "@/lib/adminPortal";
 import { SOON_KEYS, SOON_PAGE } from "@/lib/soon";
 import { FEATURE_NAME } from "@/lib/radar/types";
@@ -55,7 +55,7 @@ export const OLD_SECTIONS: Record<string, SectionKey> = {
 /** A tab key, old or new, as one of the six tabs; null for anything else. */
 export const sectionOf = (k: string | null | undefined): SectionKey | null => (!k ? null : SECTIONS.some((s) => s.key === k) ? (k as SectionKey) : OLD_SECTIONS[k] ?? null);
 
-type Admin = NonNullable<View["admin"]>;
+type Admin = AdminStats;
 type Data = { report: PortalReport; up: boolean };
 /** The admin tools Admin.tsx draws, each placed in its tab. */
 export type SlotKey = "growth.network" | "members.list" | "members.adds" | "data.accuracy" | "data.requests" | "data.jobs" | "tools.starter" | "tools.tests" | "tools.close" | "tools.jobs";
@@ -93,12 +93,21 @@ const placeName = (k: string) => PLACES[k] ?? ((s) => (s ? s[0].toUpperCase() + 
 
 /* ---------- the parts every tab uses ---------- */
 
+/** Only these cards of a tab (their `data`), each on its own page of the new admin's Controls (app/post/admin3). Null: the whole tab. */
+const Only = createContext<readonly string[] | null>(null);
+/** What has no `data` of its own: part of the whole tab only. */
+function Whole({ children }: { children: ReactNode }) {
+  return useContext(Only) ? null : <>{children}</>;
+}
+
 function Tag({ tone = "", children }: { tone?: "" | "amber" | "lime" | "none"; children: ReactNode }) {
   return <span className={`ap-tag${tone ? ` ${tone}` : ""}`}>{children}</span>;
 }
 
 /** A card: a color tab, one headline, at most one short line, then what it shows. How a number is counted sits behind How this works. */
 function Card({ tag, tone, title, line, how, children, dark, wide, data }: { tag?: string; tone?: "" | "amber" | "lime" | "none"; title?: ReactNode; line?: ReactNode; how?: ReactNode; children?: ReactNode; dark?: boolean; wide?: boolean; data?: string }) {
+  const only = useContext(Only);
+  if (only && !(data && only.includes(data))) return null;
   return (
     <section className={`ap-card${dark ? " dark" : ""}${wide ? " wide" : ""}`} data-ap-card={data}>
       {tag ? <Tag tone={tone}>{tag}</Tag> : null}
@@ -112,11 +121,12 @@ function Card({ tag, tone, title, line, how, children, dark, wide, data }: { tag
 
 /** A tab's part heading, across the whole grid. */
 function Part({ children }: { children: ReactNode }) {
-  return <h2 className="ap-part">{children}</h2>;
+  return <Whole><h2 className="ap-part">{children}</h2></Whole>;
 }
 
 /** What the state keeps nothing for yet: one closed list per tab, each line naming the thing and why. */
 function NotMeasured({ items }: { items: [string, string][] }) {
+  if (useContext(Only)) return null;
   return (
     <details className="ap-card wide ap-nm" data-ap-card="not-measured">
       <summary>Not measured yet</summary>
@@ -479,7 +489,7 @@ function Growth({ r, a, slots }: { r: PortalReport; a: Admin; slots: Slots }) {
   const lv = a.lockedViews;
   return (
     <div className="ap-grid">
-      {h?.retention ? <RetentionSignalsCard r={h.retention} /> : null}
+      {h?.retention ? <Whole><RetentionSignalsCard r={h.retention} /></Whole> : null}
 
       <Part>Week by week</Part>
       <div className="wide">
@@ -1166,9 +1176,11 @@ function DataQuality({ r, a, slots }: { r: PortalReport; a: Admin; slots: Slots 
 
 /* ---------- Health ---------- */
 
+/** Nothing wrong with the site, its answers or the disk. */
+export const healthy = (a: Admin, up: boolean) => up && (a.errors?.now.errors ?? 0) === 0 && !a.storage?.warn;
 function SystemHealth({ a, up }: { a: Admin; up: boolean }) {
   const errs = a.errors?.now.errors ?? 0;
-  const ok = up && errs === 0 && !a.storage?.warn;
+  const ok = healthy(a, up);
   const u = a.health?.usage;
   const ai = a.health?.ai;
   return (
@@ -1256,8 +1268,8 @@ function readTab(): SectionKey {
   return "story";
 }
 
-export function AdminPortal({ view, slots: makeSlots }: { view: View; slots: MakeSlots }) {
-  const a = view.admin!;
+/** `a`: GET /api/admin/metrics (app/post/Admin.tsx reads it), null until it is in; `failed`: why it is not. */
+export function AdminPortal({ a, failed, slots: makeSlots }: { a: AdminStats | null; failed?: string | null; slots: MakeSlots }) {
   const [tab, setTab] = useState<SectionKey>("story");
   const [member, setMember] = useState<string | null>(null);
   const [focus, setFocus] = useState<AttentionKind | null>(null);
@@ -1303,13 +1315,13 @@ export function AdminPortal({ view, slots: makeSlots }: { view: View; slots: Mak
   const today = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
   let body: ReactNode = null;
-  if (r) {
+  if (r && (a || member || tab === "members" || tab === "tools")) {
     if (member) body = <MemberPage id={member} back={() => (setMember(null), void load())} go={go} at={Date.parse(r.at)} />;
-    else if (tab === "story") body = <Story r={r} a={a} up={data!.up} go={go} win={win} setWin={setWin} />;
-    else if (tab === "growth") body = <Growth r={r} a={a} slots={slots} />;
+    else if (tab === "story") body = <Story r={r} a={a!} up={data!.up} go={go} win={win} setWin={setWin} />;
+    else if (tab === "growth") body = <Growth r={r} a={a!} slots={slots} />;
     else if (tab === "members") body = <Members r={r} open={open} focus={focus} slots={slots} go={go} view={membersView} setView={setMembersView} />;
-    else if (tab === "data") body = <DataQuality r={r} a={a} slots={slots} />;
-    else if (tab === "health") body = <SystemHealth a={a} up={data!.up} />;
+    else if (tab === "data") body = <DataQuality r={r} a={a!} slots={slots} />;
+    else if (tab === "health") body = <SystemHealth a={a!} up={data!.up} />;
     else if (tab === "tools") body = <Tools slots={slots} />;
   } else if (tab === "tools") body = <Tools slots={slots} />;
 
@@ -1332,17 +1344,29 @@ export function AdminPortal({ view, slots: makeSlots }: { view: View; slots: Mak
           <span>{r ? `${plural(r.testCount, "test account is", "test accounts are")} left out of every number` : "Test accounts are left out of every number"}</span>
           <span className="ap-chip-go">View them</span>
         </button>
-        {error ? (
+        {error ?? failed ? (
           <p className="ap-sub" role="status">
-            {error}
+            {error ?? failed}
           </p>
         ) : null}
-        {!r && !error ? <p className="ap-sub">Loading the numbers</p> : null}
+        {!body && !error && !failed ? <p className="ap-sub">Loading the numbers</p> : null}
         {body}
       </div>
     </div>
   );
 }
+
+/* ---------- for the new admin (app/post/admin3) ---------- */
+
+/** Some of a tab's cards, or all of it, as they are here. */
+export function OldCards({ only, children }: { only?: readonly string[]; children: ReactNode }) {
+  return (
+    <div className="ap">
+      <Only.Provider value={only ?? null}>{children}</Only.Provider>
+    </div>
+  );
+}
+export const OLD_PARTS = { Growth, Members, DataQuality, SystemHealth, Tools, MemberPage, Card, Rows };
 
 /** Each tab on its own, for scripts/test-admin2.mts (drawn without the shell's fetch). */
 export const PORTAL_SECTIONS = { Story, Growth, Members, DataQuality, SystemHealth, Tools };
