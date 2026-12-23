@@ -6,7 +6,6 @@
  * kit (docs/google-verification.md) quotes it. What the owner or a lawyer still has to check is in
  * that kit, never on this page. Plain words, short sentences.
  */
-import { WORDS as SEND_WORDS } from "@/lib/send/types";
 import { POD_SEES } from "@/lib/pods/core";
 import { POLICY, dayWords } from "@/lib/policy/core";
 import { ContactLine, LegalShell, PRIVACY_BEFORE, PRIVACY_VERSION, type Part } from "../legal/LegalShell";
@@ -95,10 +94,11 @@ export function PrivacyView({ support, send = false, next = true, rn = false }: 
                   </li>
                   {sendOn ? (
                     <li>
-                      Approve and send, on a note. It is off until you tap it for the first time and say yes on Google&apos;s page. The line above the button says: &quot;{SEND_WORDS.ask}&quot;
+                      Approve and send, on a note. It is off until you tap it for the first time and say yes on Google&apos;s page. Merlin says what it turns on before Google asks.
                       Version {PRIVACY_BEFORE} below says Merlin asks Google for read-only access and never sends anything in your Google account. With your yes, that changes in one way: Merlin
                       may send email from your Gmail (gmail.send), and sends only a note you approved, to one person, with 30 seconds to undo, at most 50 a day. A follow-up you
-                      approve for later goes on its day. Before it goes, Merlin checks the thread for a reply: only the From line and the time of later messages. Merlin still never changes or deletes anything in your Google
+                      set for later never goes by itself unless you also let Merlin read your Gmail headers. Then Merlin checks the thread for a reply first: only the From line and the time of
+                      later messages. Without that, Merlin asks you on the day, and nothing goes until you approve it. Merlin still never changes or deletes anything in your Google
                       account, and never reads the text of your email. The note&apos;s text is deleted once it is sent or undone. Merlin keeps who each note went to, when, the company it
                       was about, its subject, Gmail&apos;s message id and thread id, and the note&apos;s Message-ID for 90 days. Stop sending from my Gmail, in Messages, or disconnecting Google takes your yes back, and
                       nothing still waiting goes.
@@ -346,14 +346,18 @@ export function PrivacyView({ support, send = false, next = true, rn = false }: 
                 <li>Each note goes only after you tap Approve and send on it in Merlin, signed in, with 30 seconds to undo. An assistant connected to Merlin can put a note in front of you, never send it.</li>
                 <li>Merlin sends the note as you read it, from your Gmail, so it is in your Sent folder. It sends at most 50 a day for you, and only to an address you can see on Merlin, typed yourself, or have in your own contacts.</li>
                 <li>
-                  For a follow-up you schedule, Merlin checks the thread first: only the From line and the time of later messages, to hold it back if someone replied. Never a
-                  subject, a snippet or the text of any email.
+                  This permission can&apos;t read your email, so Merlin can&apos;t see a reply with it. A follow-up you set for later waits, and Merlin asks you on the day. Nothing goes
+                  until you approve it.
+                </li>
+                <li>
+                  If you also let Merlin read your Gmail headers, a follow-up can go by itself on its day. Merlin checks the thread first: only the From line and the time of later
+                  messages, to hold it back if someone replied. Never a subject, a snippet or the text of any email.
                 </li>
                 <li>
                   Merlin keeps who each note went to, when, the company it was about, its subject (so a follow-up can go in the same thread), Gmail&apos;s message id and
                   thread id, and the note&apos;s Message-ID, for 90 days, then deletes them. The note&apos;s text is deleted once it is sent or undone.
                 </li>
-                <li>Stop sending from my Gmail, in Messages, removes the permission here and at Google. Disconnecting Google removes it too.</li>
+                <li>Stop sending from my Gmail, in Messages, deletes Merlin&apos;s key for sending, and nothing goes without a new yes from you. Your Calendar and Contacts stay connected, so Google may still list the permission. Disconnecting Google removes it there too.</li>
               </ul>
             </>
           )}

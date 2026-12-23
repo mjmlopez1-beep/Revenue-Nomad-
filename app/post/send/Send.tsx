@@ -15,8 +15,8 @@
  *
  * With RN_SEND off none of these draws anything (useSend says off), so every page is as before.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { UNDO_MS, WORDS, cleanAddress, firstOf, whenWords, workMorning, type ApproveInput, type SendEffect, type SendItemView, type SendKind } from "@/lib/send/types";
+import { useId, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { UNDO_MS, WORDS, canWait, cleanAddress, firstOf, whenWords, workMorning, type ApproveInput, type SendEffect, type SendItemView, type SendKind } from "@/lib/send/types";
 import { useToast } from "../../ui/shared";
 import { copyText } from "../hooks";
 import { Sheet } from "../ui";
@@ -132,7 +132,7 @@ export const SendIcon = () => (
 );
 
 /** The To field for an address the member types (when Merlin has none for them). */
-export function ToInput({ id, value, onChange, name }: { id: string; value: string; onChange: (v: string) => void; name?: string | null }) {
+export function ToInput({ id, value, onChange, name, from }: { id: string; value: string; onChange: (v: string) => void; name?: string | null; /** Where the address is from, on its own line under it. */ from?: ReactNode }) {
   return (
     <div className="mn-field sd-to">
       <label className="mn-k" htmlFor={id}>
@@ -149,8 +149,41 @@ export function ToInput({ id, value, onChange, name }: { id: string; value: stri
         value={value}
         maxLength={254}
         onChange={(e) => onChange(e.target.value)}
+        aria-describedby={from ? `${id}-from` : undefined}
       />
+      {from ? (
+        <span className="mn-from" id={`${id}-from`}>
+          {from}
+        </span>
+      ) : null}
     </div>
+  );
+}
+
+/** Under Approve and send: the other ways the note can go, behind one quiet link. Without `tuck` they stay in place, as before. */
+export function OtherWays({ tuck, children }: { tuck: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  // On a phone the buttons open under the finger: a double tap on the link must not press one of them (Mark as sent).
+  const [still, setStill] = useState(false);
+  useEffect(() => {
+    if (!still) return;
+    const t = setTimeout(() => setStill(false), 500);
+    return () => clearTimeout(t);
+  }, [still]);
+  const id = useId();
+  if (!tuck) return <>{children}</>;
+  return (
+    <>
+      <button type="button" className="mn-other sd-ways-b" aria-expanded={open} aria-controls={id} data-other-ways onClick={() => (setStill(!open), setOpen(!open))}>
+        Other ways to send
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      <div id={id} className="sd-ways mn-acts" hidden={!open} style={still ? { pointerEvents: "none" } : undefined}>
+        {children}
+      </div>
+    </>
   );
 }
 
@@ -158,7 +191,7 @@ export function ToInput({ id, value, onChange, name }: { id: string; value: stri
 export type When = "now" | "1" | "3";
 export function WhenPick({ value, onChange, first, can }: { value: When; onChange: (v: When) => void; first: string; can: boolean }) {
   const now = Date.now();
-  if (!can) return <p className="sd-when-none">Merlin can wait for a reply only with your Gmail connected. This one goes when you approve it.</p>;
+  if (!can) return <p className="sd-when-none">This one goes when you approve it.</p>;
   return (
     <div className="sd-when" role="radiogroup" aria-label="When it goes">
       {(
@@ -224,10 +257,12 @@ export interface SendDraft {
 
 /** To, Subject and the note, all editable, then Approve and send. While it waits: the same note with Undo. */
 export function SendSheet({
-  d, title, onClose, item: given, onQueued,
+  d, title, why, onClose, item: given, onQueued,
 }: {
   d: SendDraft;
   title?: string;
+  /** Why it waits for the member's tap (a held note). */
+  why?: string | null;
   onClose: () => void;
   item?: SendItemView | null;
   /** The note was approved (queued or scheduled). */
@@ -270,13 +305,15 @@ export function SendSheet({
     }
   }, [live?.status, live?.sendAt, tick]);
   const first = firstOf(d.toName, to);
+  const gmail = gmailLink(cleanAddress(to), subject, body);
+  const wait = canWait(s.view, d.company, to, subject);
   const draft = (): ApproveInput | string => {
     const addr = cleanAddress(to);
     if (!to.trim()) return WORDS.noAddress;
     if (!addr) return WORDS.badAddress;
     if (!subject.trim()) return "Add a subject.";
     if (!body.trim()) return "The note is empty.";
-    return { key: d.key, to: addr, toName: d.toName ?? null, subject, body, kind: d.kind, company: d.company ?? null, pipelineId: d.pipelineId ?? null, effect: d.effect ?? null, at: d.followUp ? whenAt(when) : null, id: d.id ?? null };
+    return { key: d.key, to: addr, toName: d.toName ?? null, subject, body, kind: d.kind, company: d.company ?? null, pipelineId: d.pipelineId ?? null, effect: d.effect ?? null, at: d.followUp && wait ? whenAt(when) : null, id: d.id ?? null };
   };
   if (!s.on) return null;
   const waiting = live && (live.status === "queued" || live.status === "sending");
@@ -318,7 +355,7 @@ export function SendSheet({
             ) : live?.status === "scheduled" ? (
               <>
                 <span className="sd-going" role="status">
-                  Set to go {live.sendAt ? whenWords(live.sendAt) : "later"} if {first} hasn&apos;t replied
+                  {live.asks ? `Merlin asks you ${live.sendAt ? whenWords(live.sendAt) : "later"}` : `Set to go ${live.sendAt ? whenWords(live.sendAt) : "later"} if ${first} hasn't replied`}
                 </span>
                 <button type="button" className="btn mn-go" onClick={() => void undo()}>
                   Cancel it
@@ -329,16 +366,17 @@ export function SendSheet({
                 <button type="button" className="btn btn-pine mn-go sd-approve" disabled={a.busy} aria-busy={a.busy} onClick={() => void a.go(draft(), (it) => (setMine(it), onQueued?.(it)))}>
                   <SendIcon /> {a.busy ? "Sending" : WORDS.approve}
                 </button>
-                {gmailLink(cleanAddress(to), subject, body) ? (
-                  <a className="btn mn-go" href={gmailLink(cleanAddress(to), subject, body)!} target="_blank" rel="noreferrer">
+                {gmail ? null : <NoEmail first={d.toName ? first : null} />}
+                <OtherWays tuck={!!gmail}>
+                {gmail ? (
+                  <a className="btn mn-go" href={gmail} target="_blank" rel="noreferrer">
                     <BrandLogo brand="gmail" size={16} named /> Open in Gmail
                   </a>
-                ) : (
-                  <NoEmail first={d.toName ? first : null} />
-                )}
+                ) : null}
                 <button type="button" className="btn mn-go" onClick={() => void copyText(body).then((ok) => toast(ok ? "Note copied." : "That didn't copy. Select the note and copy it yourself.", !ok))}>
                   Copy note
                 </button>
+                </OtherWays>
               </>
             )}
           </div>
@@ -352,6 +390,7 @@ export function SendSheet({
     >
       <div className="mn">
         {live?.byAgent && !waiting && !done && <p className="mn-now sd-agent">An agent drafted this for you. It goes only when you approve it here.</p>}
+        {why && !live && <p className="mn-now sd-agent">{why}</p>}
         <div className="mn-fields">
           {waiting || done || live?.status === "scheduled" ? (
             <div className="mn-field">
@@ -374,7 +413,7 @@ export function SendSheet({
           </label>
           <textarea ref={box} id={`sd-bd-${d.key}`} className="mn-body" value={(waiting ? live.body : null) ?? body} readOnly={!!(waiting || done)} rows={8} maxLength={5000} onChange={(e) => setBody(e.target.value)} />
         </div>
-        {d.followUp && !live && <WhenPick value={when} onChange={setWhen} first={first} can={!!s.view?.replyCheck} />}
+        {d.followUp && !live && <WhenPick value={when} onChange={setWhen} first={first} can={wait} />}
         {live?.status === "held" || live?.status === "failed" || live?.status === "replied" ? (
           <p className="mn-warn" role="alert">
             {live.note}
@@ -508,8 +547,8 @@ export function Outbox() {
           {x.companyName ? <span className="sd-row-co"> · {x.companyName}</span> : null}
         </span>
         <span className="sd-row-s">
-          <span className={`sd-tag sd-tag-${x.status}`}>{statusWords(x)}</span>
-          {x.status === "scheduled" && x.sendAt ? ` ${whenWords(x.sendAt)} if no reply` : x.status === "sent" ? ` ${ago(x.sentAt)}` : x.byAgent && x.status === "draft" ? " Drafted by an agent" : ""}
+          <span className={`sd-tag sd-tag-${x.status}`}>{x.status === "held" && x.note ? x.note : statusWords(x)}</span>
+          {x.status === "scheduled" && x.sendAt ? ` ${whenWords(x.sendAt)}${x.asks ? ", Merlin asks you first" : " if no reply"}` : x.status === "sent" ? ` ${ago(x.sentAt)}` : x.byAgent && x.status === "draft" ? " Drafted by an agent" : ""}
           {x.threaded ? " · Same thread" : ""}
         </span>
       </button>
@@ -579,6 +618,7 @@ export function Outbox() {
           item={open.status === "draft" || open.status === "held" || open.status === "grant" ? null : open}
           d={{ key: open.key, kind: open.kind, to: open.to, toName: open.toName, subject: open.subject ?? "", body: open.body ?? "", company: open.company, pipelineId: open.pipelineId, id: open.status === "draft" ? open.id : null }}
           title={open.byAgent && open.status === "draft" ? "A note waiting for your approval" : undefined}
+          why={open.status === "held" ? open.note : null}
           onClose={() => setOpen(null)}
         />
       )}

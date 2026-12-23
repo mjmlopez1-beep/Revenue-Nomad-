@@ -29,7 +29,7 @@ import { pushInbox } from "../inbox";
 import { gmailMessageId, gmailReplied, gmailSend } from "./gmail";
 import { newMessageId, rawOf } from "./mime";
 import {
-  BODY_MAX, DAILY_CAP, GRANT_WAIT_MS, KEEP_SENT_DAYS, OPEN_STATUSES, OUTBOX_MAX, SCOPE_SEND, SEND_ENV, SUBJECT_MAX, UNDO_MS, WORDS, cleanAddress, firstOf,
+  BODY_MAX, DAILY_CAP, GRANT_WAIT_MS, KEEP_SENT_DAYS, OPEN_STATUSES, OUTBOX_MAX, SCOPE_SEND, SEND_ENV, SUBJECT_MAX, UNDO_MS, WORDS, bareSubject, cleanAddress, firstOf,
   type ApproveInput, type SendEffect, type SendItemView, type SendKind, type SendStatus, type SendView,
 } from "./types";
 
@@ -91,6 +91,8 @@ export interface MemberOutbox {
   grant?: GoogleLink;
   /** A member who joined before Privacy 1.8 said yes to sending from their Gmail: when. Goes with the permission. */
   yes?: { at: string };
+  /** They took the permission to send back (Stop sending from my Gmail, or Disconnect Google): when. Gone with a new yes. */
+  stopped?: { at: string };
   items: OutboxItem[];
   /** When each note went (ISO), the last day's worth: the cap. */
   sent: string[];
@@ -323,6 +325,7 @@ export async function finishGrant(
   await T.mutate((d) => {
     const b = ensureBox(d, m.id);
     b.grant = link;
+    delete b.stopped;
     if (!covered(d, m.id)) b.yes = { at: iso(nowMs) };
     // Every note that waited on the permission (approved by the member's tap) now gets its 30 seconds to undo.
     for (const x of b.items) {
@@ -363,7 +366,6 @@ export function cleanEffect(v: unknown): SendEffect | null {
   if (e.type === "pipeline.followed" && typeof e.id === "string") return { type: "pipeline.followed", id: e.id.slice(0, 80) };
   return null;
 }
-const bareSubject = (v: string | null | undefined) => String(v ?? "").replace(/^\s*((re|fwd?)\s*:\s*)+/i, "").trim().toLowerCase();
 
 export interface ApproveAnswer {
   item: SendItemView;
@@ -614,8 +616,9 @@ async function repliedSince(s: State, memberId: string, it: OutboxItem, mine: Se
   if (e && e.stage !== it.stageAt && LATER.includes(e.stage) && LATER.indexOf(e.stage) > LATER.indexOf(String(it.stageAt ?? ""))) return true;
   if (e?.dates?.replied && Date.parse(e.dates.replied) > since) return true;
   const ml = metaLink(s, memberId);
-  // No thread from Merlin to look in: Gmail headers (Your pipeline's own detection, above) are the check when connected.
-  if (!it.threadId || !ml) return ml || netOf(s, memberId)?.gm ? false : null;
+  // Only Gmail's headers, read now, in the thread of the note before can say nobody replied. Without that permission
+  // (gmail.send alone can't read mail), or with no such thread, Merlin can't tell, and never takes that for a no.
+  if (!it.threadId || !ml) return null;
   const prevSent = boxOf(s, memberId)?.items.find((x) => x.threadId === it.threadId && x.status === "sent" && x.messageId === it.inReplyTo);
   const after = Date.parse(prevSent?.sentAt ?? it.approvedAt ?? it.createdAt);
   const acc = await accessWith(ml.key, ml.link, ml.kind, ml.own);
@@ -788,13 +791,18 @@ async function sendOne(memberId: string, id: string, nowMs: number): Promise<boo
     });
   const m = memberOf(seed, s, memberId);
   if (!m) return void (await settle("cancelled", "Your account is closed, so it wasn't sent.")), false;
-  if (!grantOk(b)) return void (await settle("held", "Google's permission to send is gone. Tap Approve and send to give it again.", { status: "held" })), false;
+  /** Held for the member's own tap, text kept. A follow-up set for later is put in front of them on its day. */
+  const hold = (note: string) =>
+    T.mutate((d) => {
+      const x = boxOf(d, memberId)?.items.find((y) => y.id === id);
+      if (!x) return;
+      Object.assign(x, { status: "held", note });
+      if (x.ifNoReply) pushInbox(d as never, memberId, [{ id: `send:ready:${id}:${x.approvedAt ?? ""}`, at: iso(nowMs), kind: "workflow", line: WORDS.ready(firstOf(x.toName, x.to)), sub: WORDS.readySub, href: "/?p=messages" }]);
+    });
+  if (!grantOk(b)) return void (await hold("Google's permission to send is gone. Tap Approve and send to give it again.")), false;
   // No yes of theirs to sending (they joined before Privacy 1.8): nothing goes, whatever permission is on file.
-  if (!sendFor(s, memberId)) return void (await settle("held", WORDS.askFirst, { status: "held" })), false;
-  if (sentToday(b, nowMs) >= DAILY_CAP) return void (await T.mutate((d) => {
-    const x = boxOf(d, memberId)?.items.find((y) => y.id === id);
-    if (x) Object.assign(x, { status: "held", note: WORDS.cap });
-  })), false;
+  if (!sendFor(s, memberId)) return void (await hold(WORDS.askFirst)), false;
+  if (sentToday(b, nowMs) >= DAILY_CAP) return void (await hold(WORDS.cap)), false;
   const problem = addressProblem(seed, s, m, it.to);
   if (problem) return void (await settle("cancelled", problem)), false;
   const mine = new Set([m.email, b.grant!.email, netOf(s, memberId)?.google?.email, netOf(s, memberId)?.gmail?.email].map((x) => String(x ?? "").toLowerCase()).filter(Boolean));
@@ -802,14 +810,11 @@ async function sendOne(memberId: string, id: string, nowMs: number): Promise<boo
     let r: boolean | null;
     try {
       r = await repliedSince(s, memberId, it, mine);
-    } catch (e) {
-      r = e instanceof GoogleError && e.code === "invalid_grant" ? null : null;
+    } catch {
+      r = null;
     }
     if (r === null) {
-      await T.mutate((d) => {
-        const x = boxOf(d, memberId)?.items.find((y) => y.id === id);
-        if (x) Object.assign(x, { status: "held", note: "Merlin couldn't check for a reply, so it held your follow-up. Send it now or cancel it." });
-      });
+      await hold(WORDS.replyAsk(firstOf(it.toName, it.to)));
       return false;
     }
     if (r) {
@@ -893,6 +898,7 @@ function viewOf(seed: Seed, s: State, m: Member, x: OutboxItem): SendItemView {
     id: x.id, key: x.key, status: x.status, to: x.to, toName: x.toName, subject: x.subject, body: x.body, kind: x.kind,
     company: x.companyId ? T.pubId(x.companyId) : null, companyName: visible ? g.companies.get(x.companyId!)!.name : null, pipelineId: x.pipelineId,
     createdAt: x.createdAt, sendAt: x.sendAt, sentAt: x.sentAt, threaded: !!x.threadId && !!x.inReplyTo, byAgent: !!x.byAgent, note: x.note ?? null,
+    ...(x.status === "scheduled" && x.ifNoReply && !(x.threadId && metaLink(s, m.id)) ? { asks: true as const } : {}),
     ...((x.status === "queued" || x.status === "sending") && (x.tries ?? 0) > 0 ? { retrying: true as const } : {}),
   };
 }
@@ -914,7 +920,7 @@ export async function sendViewFor(memberId: string, nowMs = Date.now()): Promise
     from: grantOk(b) ? b!.grant!.email || null : null,
     today: sentToday(b, nowMs),
     cap: DAILY_CAP,
-    replyCheck: !!metaLink(s, memberId) || !!netOf(s, memberId)?.gm,
+    replyCheck: !!metaLink(s, memberId),
     items: items.map((x) => viewOf(seed, s, m, x)),
     threads,
   };
@@ -971,6 +977,7 @@ export function forgetGrant(s: State, memberId: string, why = "Google is disconn
     disarm(x.id);
   }
   if (b) {
+    if (b.grant || b.yes) b.stopped = { at: iso(Date.now()) };
     delete b.grant;
     delete b.yes;
   }
@@ -984,14 +991,27 @@ export function sendGrantToken(s: State, memberId: string): string | null {
 }
 
 /**
- * The member's own "Stop sending from my Gmail": the permission goes here and at Google. Notes that
- * wait (the 30 seconds, a scheduled follow-up) are held, never sent without it.
+ * Whether the permission to send is one Google grant with Calendar and Contacts (or Gmail headers on the main client):
+ * the same Google account. Google revokes a grant whole, so revoking it would disconnect those too.
+ */
+function sharesGrant(s: State, memberId: string): boolean {
+  const n = netOf(s, memberId);
+  const from = boxOf(s, memberId)?.grant?.email?.toLowerCase();
+  return [n?.google, n?.gmail?.ownClient ? undefined : n?.gmail].some((l) => !!l && l.status !== "reconnect" && (!from || !l.email || l.email.toLowerCase() === from));
+}
+/**
+ * The member's own "Stop sending from my Gmail": Merlin deletes its token for sending and the yes, and keeps when they
+ * stopped (MemberOutbox.stopped). Calendar and Contacts stay connected: nothing is revoked at Google while they share the
+ * grant (Disconnect Google revokes it all). With nothing else on it, it is revoked at Google now. Notes that wait (the
+ * 30 seconds, a scheduled follow-up) are held, never sent without a new yes.
  */
 export async function stopSending(token: string | null): Promise<{ message: string; view: SendView }> {
   if (!sendOn()) throw new ActionError("Sending isn't on.");
   const { m } = await who(token);
   const t = await T.mutate((d) => {
-    return forgetGrant(d, m.id, "You stopped Merlin sending from your Gmail");
+    const shared = sharesGrant(d, m.id);
+    const was = forgetGrant(d, m.id, "You stopped Merlin sending from your Gmail");
+    return shared ? null : was;
   });
   if (t) await revoke(t).catch(() => false);
   return { message: "Done. Merlin can't send from your Gmail now. Your notes stay here as drafts.", view: await sendViewFor(m.id) };

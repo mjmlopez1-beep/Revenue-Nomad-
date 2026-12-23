@@ -23,8 +23,9 @@ import { copyText } from "./hooks";
 import { Sheet } from "./ui";
 import { askedOf } from "./ui3/dealState";
 import { loadPipeline, markFollowed } from "./pipelineStore";
-import { SendAsk, SendIcon, SendPromise, ToInput, WhenPick, draftKey, useApprove, whenAt, type When } from "./send/Send";
+import { OtherWays, SendAsk, SendIcon, SendPromise, ToInput, WhenPick, draftKey, useApprove, whenAt, type When } from "./send/Send";
 import { useSend, whenSent } from "./send/sendStore";
+import { canWait } from "@/lib/send/types";
 import { NoEmail } from "./NoEmail";
 import { useEmailWays, useRecipientEmail } from "./recipient";
 import { SentButtons, SentCard, SubjectBox, sentHead, useSentAsk } from "./SentAsk";
@@ -74,6 +75,7 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
   const toAddr = to ?? thread?.to ?? own?.email ?? "";
   const [when, setWhen] = useState<When>("now");
   const subjectOut = thread && subject === draft.subject ? `Re: ${thread.subject.replace(/^\s*re:\s*/i, "")}` : subject;
+  const wait = canWait(send.view, rec.company, toAddr, subjectOut);
   const approveIt = () =>
     void approve.go(
       !toAddr.trim() ? "Add their email address to send it." : !subject.trim() ? "Add a subject." : !body.trim() ? "The note is empty." : {
@@ -86,7 +88,7 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
         company: rec.company,
         pipelineId: rec.id,
         effect: { type: "pipeline.followed", id: rec.id },
-        at: whenAt(when),
+        at: wait ? whenAt(when) : null,
       },
       (it) => {
         whenSent(it.id, () => void loadPipeline(true));
@@ -95,6 +97,8 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
     );
   // Open in Gmail: To (the last note's address, or one typed), the subject and the follow-up; never an empty To.
   const gmail = gmailLink(toAddr, send.on ? subjectOut : subject, body);
+  // Approve and send is the one main button: the other ways sit behind one link, as in the first note's sheet.
+  const tuck = send.on && !!gmail;
   const box = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const t = box.current;
@@ -113,6 +117,11 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
     if (await copyText(body)) used("Follow-up copied.");
     else toast("That didn't copy. Select the note and copy it yourself.", true);
   };
+  const markSent = (
+    <button type="button" className={`btn ${tuck ? "mn-go" : "mn-done"}`} onClick={() => (sent(), onClose())}>
+      Mark as sent
+    </button>
+  );
   if (sentAsk.open)
     return (
       <Sheet title={sentHead(toFirst)} onClose={sentAsk.close} dialog className="mn-sheet" footer={<SentButtons onYes={sentAsk.yes} onNotYet={sentAsk.notYet} />}>
@@ -154,11 +163,7 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
                 <SendIcon /> {approve.busy ? "Sending" : "Approve and send"}
               </button>
             )}
-            {gmail ? (
-              <a className={`btn${send.on ? "" : " btn-pine"} mn-go`} href={gmail} target="_blank" rel="noreferrer" onClick={() => used()}>
-                <BrandLogo brand="gmail" size={16} named /> Open in Gmail
-              </a>
-            ) : (
+            {!gmail && (
               <NoEmail
                 look="sheet"
                 first={toFirst}
@@ -171,6 +176,12 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
                 onUsed={() => used()}
               />
             )}
+            <OtherWays tuck={tuck}>
+            {gmail ? (
+              <a className={`btn${send.on ? "" : " btn-pine"} mn-go`} href={gmail} target="_blank" rel="noreferrer" onClick={() => used()}>
+                <BrandLogo brand="gmail" size={16} named /> Open in Gmail
+              </a>
+            ) : null}
             <button type="button" className="btn mn-go" onClick={() => void copy()}>
               Copy note
             </button>
@@ -179,6 +190,8 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
                 Another mail app
               </a>
             )}
+            {tuck && markSent}
+            </OtherWays>
           </div>
           <div className="mn-last">
             <p className="mn-promise">
@@ -200,9 +213,7 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
                 They replied
               </button>
             ) : null}
-            <button type="button" className="btn mn-done" onClick={() => (sent(), onClose())}>
-              Mark as sent
-            </button>
+            {!tuck && markSent}
           </div>
         </div>
       }
@@ -222,8 +233,7 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
           ) : null}
         </div>
         <div className="mn-fields">
-          <ToInput id="fu-to" value={toAddr} onChange={setTo} name={to0} />
-          {send.on && thread && toAddr.trim().toLowerCase() === thread.to ? <span className="mn-from">Goes in the same Gmail thread as your last note</span> : null}
+          <ToInput id="fu-to" value={toAddr} onChange={setTo} name={to0} from={send.on && thread && toAddr.trim().toLowerCase() === thread.to ? "Goes in the same Gmail thread as your last note" : null} />
           <div className="mn-field">
             <label className="mn-k" htmlFor="fu-subject">
               Subject
@@ -235,7 +245,7 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
           </label>
           <textarea ref={box} id="fu-body" className="mn-body" value={body} rows={6} maxLength={2000} onChange={(e) => setBody(e.target.value)} />
         </div>
-        {send.on && <WhenPick value={when} onChange={setWhen} first={toFirst ?? "they"} can={!!send.view?.replyCheck} />}
+        {send.on && <WhenPick value={when} onChange={setWhen} first={toFirst ?? "they"} can={wait} />}
         {approve.err && (
           <p className="mn-warn" role="alert">
             {approve.err}

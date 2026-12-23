@@ -7,7 +7,7 @@
  * POST { op: "cancel", id }         Undo, or Cancel a scheduled follow-up, a held note or an agent's draft
  * POST { op: "answer", id, went }   "Did your note go out?": yes (it counts as sent) or no (it waits for a new tap)
  * POST { op: "dismiss", id }        clear a closed note from the list
- * POST { op: "revoke" }             stop sending from their Gmail: the permission goes, here and at Google
+ * POST { op: "revoke" }             stop sending from their Gmail: Merlin deletes its permission; Calendar and Contacts stay
  *
  * With RN_SEND off: GET answers { view: null } and every POST 404, so nothing changes anywhere. A request with a bearer token (the connector, any
  * agent) is refused: approving and sending are a signed-in tap in the app, never a tool. A POST must

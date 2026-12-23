@@ -88,7 +88,7 @@ const SERVICES: Service[] = [
 
 /** Approve and send (lib/send, RN_SEND): what Google gets and why, added to Google's row while it is on. */
 const SEND_GETS =
-  " With Approve and send on, only after a member taps Approve and send the first time, beside a line that says what it does, and says yes at Google: permission to send email from their Gmail (gmail.send). Merlin then sends each note the member approved, as they read it, from their own Gmail, and asks only for the Message-ID of the note it sent and the From line and time of later messages in that thread, to hold a follow-up back when someone replied. Never a message's subject, snippet or text.";
+  " With Approve and send on, only after a member taps Approve and send the first time, beside a line that says what it does, and says yes at Google: permission to send email from their Gmail (gmail.send). Merlin then sends each note the member approved, as they read it, from their own Gmail. For a member who also let Merlin read Gmail headers, it asks for the Message-ID of the note it sent and the From line and time of later messages in that thread, to hold a follow-up back when someone replied. Never a message's subject, snippet or text.";
 const SEND_WHY = " And to send the notes that member approves, from their own Gmail. Merlin sends only what the member approves.";
 /** The Revenue Nomad link (lib/rnlink, RN_PLATFORM): listed while it is on. */
 const RN_SERVICE: Service = {

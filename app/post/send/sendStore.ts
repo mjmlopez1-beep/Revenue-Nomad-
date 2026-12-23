@@ -84,7 +84,7 @@ export async function answerSend(id: string, went: boolean): Promise<{ ok: true;
 export async function dismissSend(id: string) {
   await post({ op: "dismiss", id });
 }
-/** Stop Merlin sending from this Gmail: the permission is removed at Google too. */
+/** Stop Merlin sending from this Gmail. Calendar and Contacts stay connected (lib/send stopSending). */
 export async function stopSending(): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
   const r = await post<{ message: string }>({ op: "revoke" });
   return r.ok ? { ok: true, message: r.j.message } : r;

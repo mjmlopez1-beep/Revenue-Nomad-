@@ -109,6 +109,8 @@ export interface SendItemView {
   byAgent: boolean;
   /** Why it was held, failed or not sent, in plain words. */
   note: string | null;
+  /** Set for later, and Merlin can't see whether they replied: on its day the member is asked, it never goes by itself. */
+  asks?: true;
   /** Gmail was busy and Merlin tries again in a minute (sendDue): the person's row and pipeline card say "Sending… retrying" (audit b7). */
   retrying?: true;
 }
@@ -124,7 +126,7 @@ export interface SendView {
   /** Sent in the last 24 hours, and the cap. */
   today: number;
   cap: number;
-  /** Merlin can see a reply (Gmail headers are connected): a follow-up can wait for one. */
+  /** Merlin may read Gmail headers: a follow-up in the thread of a note it sent can wait for a reply (canWait). */
   replyCheck: boolean;
   items: SendItemView[];
   /** Per company public id: the address and subject of the latest note Merlin sent there, for a follow-up in the same thread. */
@@ -156,6 +158,10 @@ export const WORDS = {
   locked: "That address belongs to someone you haven't opened on Merlin. Open their email first, or send from your own mail.",
   hidden: "Merlin can't send to that person. Send from your own mail if you know them.",
   replied: (first: string) => `${first} replied, so Merlin didn't send your follow-up.`,
+  /** A follow-up set for later that Merlin can't send by itself: in Messages and the inbox on its day. */
+  ready: (first: string) => `Your follow-up to ${first} is ready to send.`,
+  readySub: "Approve it in Messages.",
+  replyAsk: (first: string) => `Has ${first} replied? If not, tap Approve and send.`,
   unsure: (first: string) => `Did your note to ${first} go out?`,
   /** Under it: where to look. */
   unsureLook: "Look in your Gmail Sent folder, then tell Merlin.",
@@ -177,6 +183,13 @@ export const firstOf = (name: string | null | undefined, email?: string | null) 
   const local = String(email ?? "").split("@")[0];
   return local || "them";
 };
+
+export const bareSubject = (v: string | null | undefined) => String(v ?? "").replace(/^\s*((re|fwd?)\s*:\s*)+/i, "").trim().toLowerCase();
+/** Whether a follow-up can wait for a reply: Merlin may read the headers, and it goes in the thread of the last note Merlin sent there. */
+export function canWait(v: SendView | null | undefined, company: string | null | undefined, to: string, subject: string): boolean {
+  const th = company ? v?.threads[company] : null;
+  return !!v?.replyCheck && !!th && th.to === to.trim().toLowerCase() && bareSubject(th.subject) === bareSubject(subject);
+}
 
 /** A plain address check: one @, a dot in the domain, no spaces, no brackets. */
 export function cleanAddress(raw: unknown): string | null {
