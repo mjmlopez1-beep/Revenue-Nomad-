@@ -22,10 +22,11 @@ import type { KnownInvite } from "@/lib/grow";
 import { roomWords, sentWords, type FindSource } from "@/lib/growCore";
 import { INVITE_BONUS_TAG, INVITE_SHOWN, creditsNowWords, inviteManyButton, networkHead, personLine, preTicked, tickedWords } from "@/lib/day1";
 import { matchesQuery } from "@/lib/growCandidates";
-import { standingWords } from "@/lib/peersCore";
+import { standingOf, standingWords } from "@/lib/peersCore";
+import type { MemberSeen } from "@/lib/growMine";
 import type { Candidate } from "@/lib/growCandidates";
 import { GROW_CHECK_EVENT, INVITE_KNOWN_EVENT, loadGrowOffer, loadKnownInvite, offerSeen, sendInvite, sendInvites } from "../growStore";
-import { EmailInvite, LinkedInInvite, MailPick, doneOf, firstOf, useInviteNote, type InviteDone } from "../InviteOne";
+import { EmailInvite, LinkedInInvite, MailPick, MemberConnect, WrongEmail, doneOf, firstOf, useInviteNote, type InviteDone } from "../InviteOne";
 import { takeOpenedGrow, useApp } from "../shell/pages";
 import { Ic } from "./icons";
 import { Av, Chip } from "./parts";
@@ -68,7 +69,7 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
   const [err, setErr] = useState<string | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set(ticked ?? []));
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<{ sent: number; waiting: number; bonus: number; credits: number } | null>(null);
+  const [done, setDone] = useState<{ sent: number; waiting: number; bonus: number; credits: number; members: MemberSeen[] } | null>(null);
   const [allShown, setAllShown] = useState(false);
   const [q, setQ] = useState("");
   const [said, setSaid] = useState<string | null>(null);
@@ -117,7 +118,7 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
     const r = await sendInvites(ids, Object.fromEntries(Object.entries(mails).filter(([id]) => ids.includes(id))));
     setBusy(false);
     if (r.error) return setErr(r.error);
-    setDone({ sent: r.sent ?? 0, waiting: r.waiting ?? 0, bonus: r.bonus ?? 0, credits: before + (r.bonus ?? 0) });
+    setDone({ sent: r.sent ?? 0, waiting: r.waiting ?? 0, bonus: r.bonus ?? 0, credits: before + (r.bonus ?? 0), members: r.members ?? [] });
     c.refresh?.();
   };
   const rowDone = (id: string, d: InviteDone) => {
@@ -139,8 +140,19 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
         ...(data.have.claude === null ? [] : [{ k: "claude" as const, on: data.have.claude, ask: !data.have.claude && data.have.claudeLinked }]),
       ].filter((x) => !x.on)
     : [];
+  // On Merlin already: Connect, with no box, no email field and no LinkedIn, and never counted as an invite.
+  const memberRows = members.length > 0 && (
+    <>
+      <h3 className="gw-sub">In your contacts, on Merlin</h3>
+      <ul className="gw-people" aria-label="Fractionals in your contacts on Merlin">
+        {members.map((m) => (
+          <MemberRow key={m.id} m={{ id: m.id, name: m.name, first: m.first, ...(m.linked ? { connected: true as const } : {}), ...(m.asked ? { asked: true as const } : {}), ...(m.thread ? { thread: m.thread } : {}) }} title={m.title} lone={finding && members.length === 1 && !people.length} />
+        ))}
+      </ul>
+    </>
+  );
   const room = data ? roomWords(data.room, want) : null;
-  const sw = done ? sentWords(done.sent, done.waiting) : null;
+  const sw = done ? (done.members.length && !done.sent && !done.waiting ? { head: "On Merlin already", more: null } : sentWords(done.sent, done.waiting)) : null;
   return (
     <div className="m-scrim ui3 u3 gw-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} className="m-sheet gw-sheet" role="dialog" aria-modal="true" aria-labelledby={hid} data-invite-known>
@@ -169,6 +181,13 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
               </>
             ) : null}
             {sw.more && <p className="gw-note">{sw.more}</p>}
+            {done && done.members.length > 0 && (
+              <ul className="gw-people" aria-label="On Merlin already">
+                {done.members.map((m) => (
+                  <MemberRow key={m.id} m={m} />
+                ))}
+              </ul>
+            )}
             <button type="button" className="m-btn m-btn-primary gw-wide" onClick={toWarm} data-see-warm>
               See warm ways in
             </button>
@@ -226,13 +245,14 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
                 {said}
               </p>
             )}
+            {finding && memberRows}
             <ul className="gw-people" aria-label="Fractionals you know">
               {shownPeople.map((p) => (
                 <PersonRow
                   key={p.id}
                   p={p}
                   finding={finding}
-                  lone={finding && people.length === 1}
+                  lone={finding && people.length === 1 && !members.length}
                   on={picked.has(p.id)}
                   toggle={() => toggle(p.id)}
                   open={openRow === p.id}
@@ -252,30 +272,8 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
                 Show all {people.length}
               </button>
             )}
-            {q && !people.length && <AddByEmail typed={q} onSent={(m) => setSaid(m)} />}
-            {members.length > 0 && (
-              <>
-                <h3 className="gw-sub">In your contacts, on Merlin</h3>
-                <ul className="gw-people" aria-label="Fractionals in your contacts on Merlin">
-                  {members.map((m) => (
-                    <li key={m.id} data-standing={m.linked ? "connected" : "new"}>
-                      <div className="gw-person">
-                        <Av name={m.name} s={40} />
-                        <span className="gw-person-t">
-                          <b>{m.name}</b>
-                          {m.title && <span>{m.title}</span>}
-                          {/* As the Fractionals directory says it (lib/peersCore.ts standingWords): never Connect to someone already connected. */}
-                          <small>{standingWords({ connected: m.linked }, "Not connected yet")}</small>
-                        </span>
-                        <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => (onClose(), c.openPage(m.linked ? "warm" : "fractionals"))}>
-                          {m.linked ? "See your map" : "Connect"}
-                        </button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
+            {!finding && memberRows}
+            {q && !people.length && !members.length && <AddByEmail typed={q} onSent={(m) => setSaid(m)} />}
             {!finding && missing.length > 0 && <FindMore find={missing} onLeave={onClose} />}
             {!finding && mailable.length > 0 && (
               <div className="gw-foot">
@@ -321,6 +319,8 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
 function PersonRow({ p, finding, lone, on, toggle, open, setOpen, mail, setMail, done, onDone }: { p: Candidate; finding: boolean; /** The only one found: Invite is the green button. */ lone: boolean; on: boolean; toggle: () => void; open: boolean; setOpen: (o: boolean) => void; mail?: string; setMail: (e: string) => void; done?: InviteDone; onDone: (d: InviteDone) => void }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  /** Joined since the list was drawn: the send says so, and Connect takes the row. */
+  const [member, setMember] = useState<MemberSeen | null>(null);
   const has = p.reach === "email";
   const first = firstOf(p.name);
   const who = (
@@ -339,9 +339,11 @@ function PersonRow({ p, finding, lone, on, toggle, open, setOpen, mail, setMail,
     setErr(null);
     const r = await sendInvite({ kc: p.id, how: "send", ...(mail ? { email: mail } : {}) });
     setBusy(false);
+    if (r.member) return setMember(r.member);
     if (r.error) return setErr(r.error);
     onDone(doneOf(r));
   };
+  if (member) return <MemberRow m={member} />;
   const several = has && !done && (p.mails ?? 0) > 1;
   return (
     <li data-grade={p.grade} data-reach={p.reach} data-open={open ? "1" : undefined}>
@@ -396,6 +398,28 @@ function PersonRow({ p, finding, lone, on, toggle, open, setOpen, mail, setMail,
           </p>
         )}
         {open && !done && <RowMore p={p} mail={mail} setMail={(e) => (setMail(e), setOpen(false))} onDone={onDone} />}
+        {done?.fix && (
+          <div className="gw-more">
+            <WrongEmail id={done.fix} name={p.name} />
+          </div>
+        )}
+      </div>
+    </li>
+  );
+}
+
+/** A member the member knows: where the two stand, as the Fractionals directory says it, and Connect. */
+function MemberRow({ m, title, lone }: { lone?: boolean; m: MemberSeen; title?: string }) {
+  return (
+    <li data-standing={standingOf(m)} data-known-member>
+      <div className="gw-person">
+        <Av name={m.name} s={40} />
+        <span className="gw-person-t">
+          <b>{m.name}</b>
+          {title && <span>{title}</span>}
+          {!m.connected && !m.asked && <small>{standingWords(m, "On Merlin already")}</small>}
+        </span>
+        <MemberConnect m={m} className={`m-btn ${lone ? "m-btn-primary" : "m-btn-secondary"} m-btn-sm`} />
       </div>
     </li>
   );
@@ -409,8 +433,9 @@ function RowMore({ p, mail, setMail, onDone }: { p: Candidate; mail?: string; se
   if (p.reach === "email") return <div className="gw-more">{n?.mails ? <MailPick name={p.name} mails={n.mails} value={mail ?? n.mails[0].email} onPick={setMail} /> : <p className="gw-note">{note ? "Their emails didn't load. Try again." : "Getting their emails…"}</p>}</div>;
   return (
     <div className="gw-more">
-      <EmailInvite t={t} name={p.name} note={note} onDone={onDone} />
-      <LinkedInInvite t={t} name={p.name} note={note} onSent={() => onDone(doneOf({}))} />
+      <EmailInvite t={t} name={p.name} note={note} onDone={onDone}>
+        <LinkedInInvite t={t} name={p.name} note={note} onSent={() => onDone(doneOf({}))} />
+      </EmailInvite>
     </div>
   );
 }

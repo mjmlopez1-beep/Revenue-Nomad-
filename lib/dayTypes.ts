@@ -156,7 +156,8 @@ export interface DayJoin {
   id: string;
   name: string;
   first: string;
-  kind: "accepted" | "asks";
+  /** accepted: joined from their invite. asks: wrote to them. request: tapped Connect, and waits for a yes. */
+  kind: "accepted" | "asks" | "request";
   /** "Fractional CMO · Yesterday" */
   sub: string;
 }
@@ -336,7 +337,8 @@ export const networkHead = (n: number) => `${n0(n)} ${n === 1 ? "fractional" : "
 export function joinsHead(xs: readonly Pick<DayJoin, "kind">[]): string {
   const yes = xs.filter((x) => x.kind === "accepted").length;
   const asks = xs.length - yes;
-  return yes ? `${n0(yes)} ${yes === 1 ? "person" : "people"} accepted your invite.` : `${n0(asks)} ${asks === 1 ? "fractional wants" : "fractionals want"} to connect.`;
+  // Someone waiting for a yes leads.
+  return yes && !xs.some((x) => x.kind === "request") ? `${n0(yes)} ${yes === 1 ? "person" : "people"} accepted your invite.` : `${n0(asks)} ${asks === 1 ? "fractional wants" : "fractionals want"} to connect.`;
 }
 export const podTitle = (p: Pick<DayPod, "who">) => `You, ${p.who.map((x) => x.first).join(" and ")} would make a good pod.`;
 /** "While you were away: 2 replies, 5 new companies." Only what is not zero; null when nothing changed. */

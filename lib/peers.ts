@@ -33,7 +33,7 @@ import { ownTitle } from "./memberName";
 import { publicBase } from "./links";
 import { referRefusal, sendToAddress, takeAddress, type JoinFace } from "./grow";
 import { leadLandingOn } from "./landing";
-import { withJoinEmail } from "./growCore";
+import { askOf, asksTo, withJoinEmail } from "./growCore";
 import { ActionError, inviteCode, fractionalInternals as F, isAdmin, carriedAcross, committedVersion, isCommittedState, loadSeed, loadState, memberByToken, normName, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { HIDDEN_COMPANY, REFERRAL_BONUS, functionOf } from "./tableFields";
 import { fractionalRecords, memberRecords } from "./fractionals";
@@ -42,7 +42,7 @@ import { crystalCompanyIds, warmCrystal } from "./radar";
 import { contactsOf } from "./paths";
 import { personOfContact } from "./paths/find";
 import { worldOf } from "./paths/world";
-import { linksOf } from "./paths/links";
+import { linksOf, pairOk } from "./paths/links";
 import { connectTie, type TieSignals } from "./connectCore";
 import { networkOn } from "./google/types";
 import { emailEnabled, escHtml, footerNote, mailAsk, mailChain, mailFace, mailFootLink, mailShell, oneLine, sendEmail } from "./email";
@@ -966,7 +966,7 @@ function joinFindOf(seed: Seed, s: State, me: Member, qRaw: string, nowMs: numbe
     // conversation, or neither. The search never offers Connect to someone already connected.
     const t = threadOf(x, m.id);
     const tie = tieFor(seed, s, me, { memberId: m.id }, nowMs);
-    hits.push({ id: T.pubId(m.id), name, first: firstOf(name), initials: initialsOf(name), title, fn, why: "On Merlin already", best: false, onMerlin: true, ...(links.has(m.id) ? { connected: true as const } : {}), ...(t ? { thread: { id: t.id, words: t.words } } : {}), ...(tie ? { tie } : {}), score: match * 10 + 1 });
+    hits.push({ id: T.pubId(m.id), name, first: firstOf(name), initials: initialsOf(name), title, fn, why: "On Merlin already", best: false, onMerlin: true, ...(links.has(m.id) ? { connected: true as const } : ((q) => (q && !q.yes ? { asked: true as const } : {}))(askOf(s.grow, me.id, m.id))), ...(t ? { thread: { id: t.id, words: t.words } } : {}), ...(tie ? { tie } : {}), score: match * 10 + 1 });
   }
   const mine = (x.p.invites ?? []).filter((i) => i.by === me.id);
   const marked = new Set(s.profiles[me.id]?.journey?.invited ?? []);
@@ -2028,11 +2028,13 @@ export async function homeNetwork(token: string | null, o: { cos: { id: string; 
   const row = (kind: DayJoin["kind"], id: string, at: string): DayJoin & { at: string } => ({ key: `${kind}:${T.pubId(id)}`, id: T.pubId(id), name: x.nameOf(id), first: firstOf(x.nameOf(id)), kind, sub: [x.titleOf(id) || (x.fnOfMember(id) ? `Fractional ${x.fnOfMember(id)}` : ""), when(at)].filter(Boolean).join(" \u00b7 "), at });
   const wrote = (id: string) => (s.conversations ?? []).some((c) => (c.a === me.id || c.b === me.id) && (c.a === id || c.b === id) && c.messages.some((m) => m.by === me.id));
   const joined = (s.inviteJoins ?? []).filter((j) => j.by === me.id && !j.skip && fresh(j.at) && x.peerOk(j.invitee) && !wrote(j.invitee)).map((j) => row("accepted", j.invitee, j.at));
+  // Connect, tapped by someone on Merlin: waits for this member's yes for as long as it takes.
+  const requests = asksTo(s.grow, me.id).filter((q) => x.peerOk(q.by) && pairOk(seed, s, q.by, me.id)).map((q) => row("request", q.by, q.at));
   const asks = (s.conversations ?? [])
-    .filter((c) => c.kind === "partners" && c.b === me.id && c.status === "open" && x.peerOk(c.a) && !wrote(c.a) && !!c.messages.length && fresh(x.lastAt(c)) && !joined.some((j) => j.id === T.pubId(c.a)))
+    .filter((c) => c.kind === "partners" && c.b === me.id && c.status === "open" && x.peerOk(c.a) && !wrote(c.a) && !!c.messages.length && fresh(x.lastAt(c)) && !joined.some((j) => j.id === T.pubId(c.a)) && !requests.some((j) => j.id === T.pubId(c.a)))
     .map((c) => row("asks", c.a, x.lastAt(c)));
   const newest = (a: { at: string }, b: { at: string }) => b.at.localeCompare(a.at);
-  const joins = [...joined.sort(newest), ...asks.sort(newest)].map(({ at: _at, ...j }): DayJoin => j); // eslint-disable-line @typescript-eslint/no-unused-vars
+  const joins = [...requests, ...joined.filter((j) => !requests.some((q) => q.id === j.id)).sort(newest), ...asks.sort(newest)].map(({ at: _at, ...j }): DayJoin => j); // eslint-disable-line @typescript-eslint/no-unused-vars
 
   // One pod: two people the viewer already knows, each in a function neither of the other two has. Only for someone in no pod.
   let pod: DayPod | null = null;

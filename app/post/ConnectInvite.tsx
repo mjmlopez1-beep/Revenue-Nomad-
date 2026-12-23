@@ -24,7 +24,8 @@ import { copyText } from "./hooks";
 import { fmtStamp } from "./RoleDate";
 import { loadGrowNote, sendInvite } from "./growStore";
 import { Sheet } from "./ui";
-import { InviteOneSheet, KEEP_WORDS, LinkedInInvite, SHARE_WORDS } from "./InviteOne";
+import type { MemberSeen } from "@/lib/growMine";
+import { InviteOneSheet, KEEP_WORDS, LinkedInInvite, MemberConnect, MemberFound, SHARE_WORDS } from "./InviteOne";
 import "./connectInvite.css";
 
 /** The note with the member's own link after it, for their own email or a copy. */
@@ -78,6 +79,8 @@ export function ConnectInvite({ p, me, className = "", onDone, stop }: { p: Conn
   const going = useRef(false);
   /** The send said there is no address: the sheet asks for one. */
   const [asked, setAsked] = useState(false);
+  /** On Merlin already, found by the send: nothing went, and the button connects them there. */
+  const [member, setMember] = useState<MemberSeen | null>(null);
   const btn = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     setAt(p.at);
@@ -90,6 +93,12 @@ export function ConnectInvite({ p, me, className = "", onDone, stop }: { p: Conn
   }, [just]);
   const stage = connectStage({ at, n, connected: p.connected }, Date.now());
   if (stage === "connected") return <ConnectedPill className={className} />;
+  if (member)
+    return (
+      <span onClick={(e) => stop && e.stopPropagation()}>
+        <MemberConnect m={member} className={`btn cn-btn ${className}`} />
+      </span>
+    );
   const first = firstOf(p.name);
   /** The one tap: sent now, in the button, with the default note. */
   const send = async (e: MouseEvent) => {
@@ -108,6 +117,7 @@ export function ConnectInvite({ p, me, className = "", onDone, stop }: { p: Conn
       setAt(was.at);
       setN(was.n);
       setJust(false);
+      if (r.member) return setMember(r.member), toast(r.error);
       // No address anywhere: the sheet asks for one. Merlin can't email now: the sheet offers the note to copy.
       if (connectAsks(r.error)) setAsked(true), setOpen({ err: null });
       else if (/Copy the note|open your email/i.test(r.error)) setOpen({ err: r.error });
@@ -244,6 +254,8 @@ function ConnectSheet({
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(err0);
+  /** On Merlin already, found by the send: Connect takes the place of every way to invite. */
+  const [member, setMember] = useState<MemberSeen | null>(null);
   /** Repeat taps while a send or a copy goes are ignored at once, before the buttons have redrawn. */
   const going = useRef(false);
   const [copying, setCopying] = useState(false);
@@ -283,6 +295,7 @@ function ConnectSheet({
     });
     setBusy(false);
     going.current = false;
+    if (r.member) return setMember(r.member);
     if (r.error) return setErr(r.error);
     // The button behind the sheet says it: "Connection sent".
     onDone();
@@ -300,6 +313,7 @@ function ConnectSheet({
         toast(`Copied. Paste it wherever you can reach ${first}.`);
       }
       const r = await sendInvite({ who: p.who, how });
+      if (r.member) return setMember(r.member);
       if (r.error) return setErr(r.error);
       onDone();
     } finally {
@@ -310,6 +324,12 @@ function ConnectSheet({
   const subject = c?.subject ?? `${me ?? "A fractional"} would like to refer you business`;
   const mailto = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(withLink(text, link))}`;
   const title = stage === "new" ? `Connect with ${first}` : limit ? CONNECT_WORDS.pending : `Send again to ${first}`;
+  if (member)
+    return (
+      <Sheet title={`Connect with ${member.first}`} onClose={onClose} dialog className="cn-sheet" restore={restore}>
+        <MemberFound m={member} />
+      </Sheet>
+    );
   return (
     <Sheet title={title} onClose={onClose} dialog className="cn-sheet" restore={restore}>
       <div className="cn">

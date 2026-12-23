@@ -448,8 +448,8 @@ async function browser() {
         standing === "connected" ? /Connected/.test(known) && !/Already on Merlin/.test(known) && (await btn("Connect")) === 0 && (await btn("Message")) === 1 : standing === "talking" ? (await btn("Message")) === 1 && (await btn("Connect")) === 0 : standing === "new" && /Already on Merlin/.test(known) && (await btn("Connect")) === 1,
         { standing, text: known.slice(0, 300) },
       );
-      // Connect on someone already on Merlin opens the message sheet ABOVE the invite sheet, where it can be used (owner, Dec 17:
-      // it opened behind the drawer and could not be tapped). Found by email among the seed's members: the first who is "new".
+      // Connect on someone already on Merlin is one tap, on Merlin, with no email (owner, Dec 23, 2026). Found by email among
+      // the seed's members: the first who is "new".
       {
         let hit: string | null = null;
         for (const m of seed.members.slice(40, 90)) {
@@ -464,29 +464,8 @@ async function browser() {
         check(`${tag}: some member on Merlin shows Connect in the invite sheet`, !!hit);
         if (hit) {
           await sheet.locator("[data-on-merlin='1']").first().getByRole("button", { name: "Connect" }).click();
-          const msg = pg.locator(".ms-compose");
-          await msg.waitFor({ timeout: 4000 }).catch(() => {});
-          check(`${tag}: Connect opens the message sheet`, (await msg.count()) === 1);
-          if (await msg.count()) {
-            const topmost = await pg.evaluate(() => {
-              const el = document.querySelector<HTMLElement>(".ms-compose")!;
-              const r = el.getBoundingClientRect();
-              const at = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 200));
-              const ta = el.querySelector("textarea")!.getBoundingClientRect();
-              const atTa = document.elementFromPoint(ta.left + ta.width / 2, ta.top + ta.height / 2);
-              return { sheetOnTop: !!at && !!at.closest(".ms-compose"), fieldOnTop: !!atTa && !!atTa.closest(".ms-compose") };
-            });
-            check(`${tag}: the message sheet is the topmost thing at its centre and at its text box, never behind the invite sheet`, topmost.sheetOnTop && topmost.fieldOnTop, topmost);
-            await msg.locator("textarea").focus();
-            await pg.keyboard.press("Control+End");
-            await pg.keyboard.type(" ok");
-            await pg.waitForTimeout(150);
-            check(`${tag}: and it takes typing`, /ok$/.test(await msg.locator("textarea").inputValue()), (await msg.locator("textarea").inputValue()).slice(-40));
-            check(`${tag}: the message names how they know each other or says it plainly, with no leftover template marks`, !/[{}]|undefined|null/.test(await msg.locator("textarea").inputValue()));
-            await pg.keyboard.press("Escape");
-            await settle();
-            check(`${tag}: Esc closes the message sheet only; the invite sheet stays`, (await pg.locator(".ms-compose").count()) === 0 && (await sheet.count()) === 1);
-          }
+          await sheet.locator("[data-member-connect='asked']").first().waitFor({ timeout: 6000 }).catch(() => {});
+          check(`${tag}: Connect says Request sent on the row, and the invite sheet stays`, /Request sent/.test(await sheet.locator("[data-on-merlin='1']").first().innerText()) && (await pg.locator(".ms-compose").count()) === 0 && (await sheet.count()) === 1);
         }
         // Two words narrow at once: "<first> <last initial>" shows only people whose first name and last name start so.
         const parts = (hit ?? who.name).split(" ");

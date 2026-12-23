@@ -30,7 +30,8 @@ import { inviteUrl } from "../../../earnBack";
 import { findToInvite } from "../../../peersStore";
 import { loadGrowNote, sendInvite } from "../../../growStore";
 import { FavorCard } from "../../JourneyInvite";
-import { KEEP_WORDS, LinkedInInvite, SHARE_WORDS } from "../../../InviteOne";
+import type { MemberSeen } from "@/lib/growMine";
+import { KEEP_WORDS, LinkedInInvite, MemberConnect, SHARE_WORDS, WrongEmail } from "../../../InviteOne";
 import { Av } from "../parts";
 import { WIc } from "../icons";
 import "../../journey.css";
@@ -60,6 +61,10 @@ type Invitee = {
   note: GrowNote | null;
   state: "ready" | "sending" | "sent" | "failed";
   said: string | null;
+  /** On Merlin already, found by the send: Connect on the row. */
+  member?: MemberSeen;
+  /** Just sent to a typed address: "Wrong email?" corrects it. */
+  fix?: string;
 };
 
 const firstWord = (n: string | null | undefined) => (n ?? "").trim().split(/\s+/)[0] || "";
@@ -158,7 +163,7 @@ export function InviteSheetBody() {
     for (const x of toSend) {
       patch(x.key, { state: "sending", said: null });
       const r = await inviteApi.send(x.who ? { who: x.who, ...(x.email.trim() ? { email: x.email.trim(), ...(x.note?.shares ? { share: true } : {}) } : {}), how: "send" } : { email: x.email, how: "send" });
-      patch(x.key, r.error ? { state: "failed", said: r.error } : { state: "sent", said: r.message || "Sent." });
+      patch(x.key, r.error ? { state: "failed", said: r.error, member: r.member } : { state: "sent", said: r.message || "Sent.", ...(r.fix && r.id ? { fix: r.id } : {}) });
       if (!r.error) void c.act({ type: "journeyMark", what: "invite", ...(x.who ? { who: x.who } : {}) }, { quiet: true, silentError: true });
     }
     setSending(false);
@@ -295,6 +300,8 @@ export function InviteSheetBody() {
                         : x.said ?? (!x.note ? "Getting it ready…" : x.who ? (x.email.trim() ? "To the email you typed" : x.note.canSend ? "Merlin has their email. It stays private." : x.note.why ?? "Merlin needs their email") : x.note.why ?? "To the email you typed")}
                   </span>
                 </span>
+                {x.member && <MemberConnect m={x.member} named />}
+                {x.fix && <span className="ivs-fix"><WrongEmail id={x.fix} name={x.name ?? "them"} /></span>}
                 {x.state === "ready" && (
                   <button type="button" className="m-iconbtn sm plain" aria-label={`Remove ${x.name ?? x.email}`} onClick={() => (x.who && added.current.delete(x.who), setList((l) => l.filter((y) => y.key !== x.key)))}>
                     <WIc n="x" />
@@ -329,7 +336,7 @@ export function InviteSheetBody() {
               </span>
             </div>
           )}
-          {allDone ? (
+          {list.every((x) => x.member) ? null : allDone ? (
             <div className="jri-acts ivs-done" role="status" data-invite-done>
               <p className="ivs-done-h">
                 <WIc n="check" />
@@ -378,16 +385,16 @@ export function InviteSheetBody() {
 }
 
 /**
- * Someone on Merlin, on a row: never an invite. As the Fractionals directory has it (lib/peersCore.ts standingOf):
- * connected or already talking, Message (their conversation when there is one); neither, Connect.
+ * Someone on Merlin, on a row: never an invite. Connected, Message (their conversation when there is one); else Connect, in
+ * one tap and on Merlin only (InviteOne.tsx MemberConnect).
  */
-function MemberAct({ m }: { m: { id: string; first: string; connected?: boolean; thread?: { id: string } | null; tie?: string } }) {
-  const st = standingOf(m);
+function MemberAct({ m }: { m: { id: string; name: string; first: string; connected?: true; asked?: true; thread?: { id: string } | null; tie?: string } }) {
+  if (!m.connected) return <MemberConnect key={m.id} m={{ id: m.id, name: m.name, first: m.first, ...(m.asked ? { asked: m.asked } : {}) }} />;
   return (
     <ConnectButton
       member={{ id: m.id, first: m.first }}
       conversationId={m.thread?.id ?? null}
-      label={st === "new" ? "Connect" : "Message"}
+      label="Message"
       className="m-btn m-btn-secondary m-btn-sm jri-go"
       tie={m.tie ?? null}
       over

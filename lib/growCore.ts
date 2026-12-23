@@ -112,6 +112,29 @@ export interface MailInvite {
   nk?: string;
   /** Connect: the email didn't go out. Not counted as a send. */
   failed?: true;
+  /** The member typed this address: only their word that it is this person's. */
+  typed?: true;
+  /**
+   * "Wrong email?" (grow.fix): the member said this address isn't the person's. Still one of their sends, and nothing else: no
+   * reminder, and whoever joins from it is not this person and is not connected by it.
+   */
+  wrong?: true;
+  /** Sent in place of a wrong one. */
+  fixes?: string;
+  /** Whoever joined at an address nobody is sure of (lib/grow.ts provenMail) goes by another name: they joined from this invite, and they are not the person it was for. */
+  other?: true;
+}
+
+/**
+ * Connect with someone on Merlin (owner, Dec 23, 2026: "it should just connect them on platform"): `by` asked `to`. Nothing
+ * opens for either until `yes`. `no` is kept so they are never asked twice, and `by` is never told.
+ */
+export interface ConnectAsk {
+  by: string;
+  to: string;
+  at: string;
+  yes?: string;
+  no?: string;
 }
 
 /**
@@ -126,7 +149,7 @@ export function connectSends(g: Pick<GrowState, "invites"> | undefined, by: stri
     if (x.by !== by || x.rec !== key || x.failed) continue;
     n++;
     if (!at || x.at > at) at = x.at;
-    if (x.joined) joined = x.joined;
+    if (x.joined && !x.other) joined = x.joined;
   }
   return { n, at, joined };
 }
@@ -148,6 +171,8 @@ export interface GrowState {
   invites: MailInvite[];
   /** Mutual pairs found by the sweep (lib/grow.ts). Dropped when either no longer has the other. */
   pairs: KnownPair[];
+  /** Connection requests between members, and their answers. */
+  connects?: ConnectAsk[];
   /** Addresses (one-way hashes) that asked Merlin never to email them. */
   noMail: string[];
   /** People ("r:<record id>") who tapped "Don't invite me again" in an Invite to collaborate: no member can invite them again, in any way. */
@@ -186,7 +211,41 @@ export function purgeGrow(g: GrowState | undefined, id: string): void {
   g.invites = (g.invites ?? []).filter((x) => x.by !== id);
   for (const x of g.invites) if (x.joined === id) delete x.joined;
   g.pairs = (g.pairs ?? []).filter((x) => x.a !== id && x.b !== id);
-  for (const r of [g.cap, g.offer, g.swept, g.mapSeen]) if (r) delete r[id];
+  if (g.connects) g.connects = g.connects.filter((x) => x.by !== id && x.to !== id);
+  for (const r of [g.cap, g.offer, g.swept, g.mapSeen, g.own]) if (r) delete r[id];
+}
+
+/* ---------- Connect, between two members ---------- */
+
+/** The bell line's id for a request, from the asker's public id. */
+export const askBellId = (byPub: string) => `connect-ask:${byPub}`;
+/** The two connected on Merlin: one asked and the other said yes. */
+export const connectedPairs = (g: { connects?: ConnectAsk[] } | null | undefined): ConnectAsk[] => (g?.connects ?? []).filter((x) => !!x.yes);
+/** What `by` asked `to`, answered or not. */
+export const askOf = (g: { connects?: ConnectAsk[] } | null | undefined, by: string, to: string): ConnectAsk | undefined => (g?.connects ?? []).find((x) => x.by === by && x.to === to);
+/** Requests waiting for this member's answer, newest first. */
+export const asksTo = (g: { connects?: ConnectAsk[] } | null | undefined, id: string): ConnectAsk[] =>
+  (g?.connects ?? []).filter((x) => x.to === id && !x.yes && !x.no).sort((a, b) => b.at.localeCompare(a.at));
+/** How long a request that got no yes counts toward the open ones. A "Not now" counts like one with no answer, so the limit gives nothing away. */
+export const ASK_DAYS = 90;
+export function askRoom(g: { connects?: ConnectAsk[] } | null | undefined, by: string, nowMs: number, max: { perDay: number; open: number }): "day" | "open" | null {
+  const mine = (g?.connects ?? []).filter((x) => x.by === by);
+  if (mine.filter((x) => nowMs - Date.parse(x.at) < DAY).length >= max.perDay) return "day";
+  return mine.filter((x) => !x.yes && nowMs - Date.parse(x.at) < ASK_DAYS * DAY).length >= max.open ? "open" : null;
+}
+/**
+ * Requests with no answer yet that involve this member (with `other`, only between the two) go, with their bell line: a block,
+ * hiding or closing an account. A yes and a "Not now" stay. `pub` turns a member's id into the public one.
+ */
+export function dropAsks(d: { grow?: GrowState; inbox?: Record<string, { id: string }[]> }, id: string, pub: (id: string) => string, other?: string): void {
+  const g = d.grow;
+  const open = (g?.connects ?? []).filter((x) => !x.yes && !x.no && (x.by === id || x.to === id) && (!other || x.by === other || x.to === other));
+  if (!g || !open.length) return;
+  g.connects = g.connects!.filter((x) => !open.includes(x));
+  for (const x of open) dropAskBell(d, x.to, pub(x.by));
+}
+export function dropAskBell(d: { inbox?: Record<string, { id: string }[]> }, to: string, byPub: string): void {
+  if (d.inbox?.[to]) d.inbox[to] = d.inbox[to].filter((e) => e.id !== askBellId(byPub));
 }
 
 /* ---------- the cap ---------- */
@@ -235,7 +294,7 @@ export function inviteStage(inv: MailInvite, nowMs: number): InviteStage {
 }
 /** The one reminder is due: the email went out, they haven't joined, it is day REMIND_DAY or later and the link is still open. */
 export const remindDue = (inv: MailInvite, nowMs: number) =>
-  !!inv.sent && !inv.self && !inv.collab && !inv.reminded && !inv.joined && !inv.closed && nowMs >= Date.parse(inv.at) + REMIND_DAY * DAY && nowMs < expOf(inv.at);
+  !!inv.sent && !inv.self && !inv.collab && !inv.wrong && !inv.reminded && !inv.joined && !inv.closed && nowMs >= Date.parse(inv.at) + REMIND_DAY * DAY && nowMs < expOf(inv.at);
 /** The link closes on day 8: it was open INVITE_OPEN_DAYS days and they didn't join. */
 export const closeDue = (inv: MailInvite, nowMs: number) => !inv.closed && !inv.joined && nowMs >= expOf(inv.at);
 /** Invites a member made from one path in the last 24 hours (queued ones count: the member asked for them). */
@@ -478,8 +537,8 @@ export function knownWords(o: { name: string; title: string | null; justJoined: 
 
 /* ---------- your map ---------- */
 
-export type KnowWhy = "mutual" | "invited" | "partner";
-export const KNOW_WORDS: Record<KnowWhy, string> = { mutual: "In both your contacts", invited: "Joined from your invite", partner: "Referral partner" };
+export type KnowWhy = "mutual" | "invited" | "partner" | "asked";
+export const KNOW_WORDS: Record<KnowWhy, string> = { mutual: "In both your contacts", invited: "Joined from your invite", partner: "Referral partner", asked: "Connected on Merlin" };
 
 /** Companies the map lists, at most (strongest first); every count is over all of them. */
 export const MAP_COS_MAX = 200;

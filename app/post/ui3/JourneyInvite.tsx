@@ -26,7 +26,8 @@ import { useToast } from "../../ui/shared";
 import { useApp } from "../shell/pages";
 import { WARM_OPENS } from "@/lib/paths/types";
 import { copyText } from "../hooks";
-import { EmailInvite, LinkedInInvite } from "../InviteOne";
+import type { MemberSeen } from "@/lib/growMine";
+import { EmailInvite, LinkedInInvite, MemberConnect, MemberFound } from "../InviteOne";
 import { linkedinGo } from "@/lib/linkedinLink";
 import { inviteMessage, inviteUrl } from "../earnBack";
 import { findToInvite, loadJoinInvite } from "../peersStore";
@@ -133,7 +134,9 @@ export function JourneyInvite() {
           Their email
         </label>
         <input id={mailId} className="input jri-in" type="email" inputMode="email" placeholder="name@company.com" value={mail} onChange={(e) => setMail(e.target.value)} autoComplete="off" />
-        {mailOk ? (
+        {mailOk && mailNote?.member ? (
+          <MemberFound key={mailNote.member.id} m={mailNote.member} />
+        ) : mailOk ? (
           <>
             {mailNote && <FavorCard note={mailNote} sent={mailSent} />}
             <div className="jri-acts">
@@ -141,6 +144,8 @@ export function JourneyInvite() {
                 <SendButton
                   onSend={async () => {
                     const r = await sendInvite({ email: mail.trim(), how: "send" });
+                    // Joined since the note was drawn: Connect takes the note's place.
+                    if (r.member) return setMailNote((n) => n && { ...n, member: r.member });
                     if (r.error) return toast(r.error, true);
                     setMailSent(r.message);
                     mark();
@@ -209,7 +214,9 @@ export function JourneyInvite() {
                       <b>{p.name}</b>
                       <span>{p.title || p.why}</span>
                     </span>
-                    {p.onMerlin ? (
+                    {p.onMerlin && !p.connected ? (
+                      <MemberConnect m={p} />
+                    ) : p.onMerlin ? (
                       // Where the member stands with them, as the Fractionals directory says it: "Connected", the conversation, or "On Merlin already".
                       <span className="jri-chip" data-standing={standingOf(p)}>
                         {standingWords(p, "On Merlin already")}
@@ -272,6 +279,8 @@ function PickedInvite({ who, marked, onCopy, onUsed, onBack }: { who: PeerFind; 
   const [favor, setFavor] = useState<GrowNote | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const [sendErr, setSendErr] = useState<string | null>(null);
+  /** On Merlin already, found by the send: Connect takes the place of every way to invite. */
+  const [member, setMember] = useState<MemberSeen | null>(null);
   const noteId = useId();
   useEffect(() => {
     let live = true;
@@ -301,7 +310,9 @@ function PickedInvite({ who, marked, onCopy, onUsed, onBack }: { who: PeerFind; 
           <span>{marked || who.invited ? "Invited" : who.title || who.why}</span>
         </span>
       </div>
-      {err ? (
+      {member ? (
+        <MemberFound m={member} />
+      ) : err ? (
         <p className="jri-err" role="alert">
           {err}
         </p>
@@ -320,6 +331,7 @@ function PickedInvite({ who, marked, onCopy, onUsed, onBack }: { who: PeerFind; 
                     onSend={async () => {
                       setSendErr(null);
                       const r = await sendInvite({ who: who.id, how: "send" });
+                      if (r.member) return setMember(r.member);
                       if (r.error) return setSendErr(r.error);
                       setSent(r.message);
                       onUsed();

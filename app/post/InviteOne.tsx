@@ -7,7 +7,10 @@
  *   EmailInvite      "Pat's email" and Send invite, in the row. Enter sends. Merlin sends the invite with the member's own
  *                    link, by the rules every invite has (lib/grow.ts). A line under it says what happens to the address:
  *                    on Merlin's record, where other members can unlock it ("+1 credit" when one is really earned), or for this
- *                    invite only. An address of a member already on Merlin offers Connect.
+ *                    invite only. An address of a member already on Merlin sends nothing and offers MemberConnect.
+ *   MemberConnect    someone on Merlin already (owner, Dec 23, 2026: "just connect them on platform"): one tap asks
+ *                    them, on Merlin only ("Request sent"), and their yes on Home connects the two. No message, no email.
+ *   WrongEmail       "Wrong email?" on an invite that just went to a typed address: once, to the right one.
  *   LinkedInInvite   second, and quiet: a small sheet with the note and the join link to read, "Copy and open LinkedIn", then
  *                    "Paste it into your message". LinkedIn documents no link that opens or fills a message, so none is claimed.
  *                    The invite counts as sent only on "I sent it", never when the page opens.
@@ -16,10 +19,9 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { GrowNote } from "@/lib/grow";
 import { linkedinGo, type LinkedInGo } from "@/lib/linkedinLink";
-import { standingOf } from "@/lib/peersCore";
+import type { MemberSeen } from "@/lib/growMine";
 import { copyText } from "./hooks";
-import { loadGrowNote, sendInvite } from "./growStore";
-import { ConnectButton } from "./Messages";
+import { connectMember, fixInvite, loadGrowNote, sendInvite } from "./growStore";
 import { Sheet } from "./ui";
 import "./inviteOne.css";
 
@@ -34,19 +36,23 @@ export interface InviteDone {
   saved: boolean;
   earned: number;
   bonus: number;
+  /** The invite just sent to a typed address: "Wrong email?" corrects it. */
+  fix?: string;
 }
 const EMAIL_RE = /^[^\s@<>,]+@[^\s@<>,]+\.[a-z]{2,}$/i;
 export const BAD_EMAIL = "Check the email. It looks like pat@company.com.";
 export const firstOf = (name: string) => name.trim().split(/\s+/)[0] || "them";
+const mailHint = (first: string) => `${first.toLowerCase().replace(/[^a-z]/g, "") || "pat"}@company.com`;
 /** What happens to the address, in a few words, before it is sent. */
 export const SHARE_WORDS = "Saved to Merlin. Other members can unlock it.";
 export const KEEP_WORDS = "Used only for this invite.";
 
-export const doneOf = (r: { waiting?: number; saved?: boolean; earned?: number; bonus?: number }): InviteDone => ({
+export const doneOf = (r: { waiting?: number; saved?: boolean; earned?: number; bonus?: number; id?: string; fix?: true }): InviteDone => ({
   words: r.waiting ? "Invite goes out by tomorrow" : "Invited",
   saved: !!r.saved,
   earned: r.earned ?? 0,
   bonus: r.bonus ?? 0,
+  ...(r.fix && r.id ? { fix: r.id } : {}),
 });
 
 /** The invite's note for one person, read when their row or sheet opens. */
@@ -64,13 +70,140 @@ export function useInviteNote(t: InviteWho, preload?: GrowNote): GrowNote | { er
   return note;
 }
 
-export function EmailInvite({ t, name, note, onDone, onAddress }: { t: InviteWho; name: string; note: GrowNote | { error: string } | null; onDone: (d: InviteDone) => void; /** Fills in the address without a send (a sheet with its own Send). */ onAddress?: (email: string) => void }) {
+/**
+ * Connect, for someone on Merlin already: one tap asks them, on Merlin only. Nothing here asks for or uses an email. `named`:
+ * "Connect with Jo", where the row is about someone else (an address that turned out to be Jo's).
+ */
+export function MemberConnect({ m, named = false, className = "m-btn m-btn-secondary m-btn-sm" }: { m: MemberSeen; named?: boolean; className?: string }) {
+  const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState<"asked" | "connected" | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const st = now ?? (m.connected ? "connected" : m.asked ? "asked" : "new");
+  const go = async () => {
+    if (busy) return;
+    setBusy(true);
+    setErr(null);
+    const r = await connectMember(m.id);
+    setBusy(false);
+    if (r.error) return setErr(r.error);
+    setNow(r.connect ?? "asked");
+  };
+  return (
+    <span className="iv1-con" data-member-connect={st}>
+      {st !== "new" ? (
+        <span className="iv1-done" role="status">
+          {st === "connected" ? "Connected" : "Request sent"}
+        </span>
+      ) : (
+        <button type="button" className={className} disabled={busy} onClick={() => void go()} aria-label={`Connect with ${m.first}`}>
+          {busy ? "Connecting…" : `Connect${named ? ` with ${m.first}` : ""}`}
+        </button>
+      )}
+      {err && (
+        <span className="iv1-err" role="alert">
+          {err}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** An invite that turned out to be for a member: who it is, and Connect in place of every way to invite them. */
+export function MemberFound({ m }: { m: MemberSeen }) {
+  return (
+    <div className="iv1-found" data-member-found>
+      <p className="iv1-ok" role="status">
+        {m.name} is on Merlin already.
+      </p>
+      <MemberConnect m={m} named className="m-btn m-btn-primary" />
+    </div>
+  );
+}
+
+/** "Wrong email?" on an invite that just went to a typed address: the field again, once, and the invite goes to the right one. */
+export function WrongEmail({ id: invite, name }: { id: string; name: string }) {
+  const id = useId();
+  const first = firstOf(name);
+  const [step, setStep] = useState<"link" | "open" | "done">("link");
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [member, setMember] = useState<MemberSeen | null>(null);
+  const [said, setSaid] = useState("");
+  const going = useRef(false);
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (step === "open") box.current?.focus();
+  }, [step]);
+  const send = async () => {
+    if (going.current) return;
+    const v = email.trim();
+    if (!EMAIL_RE.test(v)) {
+      setErr(v ? BAD_EMAIL : `Type ${first}'s email first.`);
+      box.current?.focus();
+      return;
+    }
+    going.current = true;
+    setBusy(true);
+    setErr(null);
+    const r = await fixInvite(invite, v);
+    going.current = false;
+    setBusy(false);
+    if (r.member) return setMember(r.member);
+    if (r.error) return setErr(r.error);
+    setSaid(`${r.waiting ? "The new invite goes out by tomorrow." : `Sent to ${v}.`}${r.fixed === "review" ? " Merlin checks the old one." : ""}`);
+    setStep("done");
+  };
+  if (step === "done")
+    return (
+      <p className="iv1-ok iv1-fixed" role="status" data-wrong-email="done">
+        {said}
+      </p>
+    );
+  if (step === "link")
+    return (
+      <button type="button" className="iv1-li" onClick={() => setStep("open")} data-wrong-email="link">
+        Wrong email?
+      </button>
+    );
+  if (member) return <MemberFound m={member} />;
+  return (
+    <form className="iv1-mail" noValidate onSubmit={(e) => (e.preventDefault(), void send())} data-wrong-email="open">
+      <label htmlFor={id}>{first}&apos;s right email</label>
+      <span className="iv1-line">
+        <input
+          ref={box}
+          id={id}
+          type="email"
+          inputMode="email"
+          enterKeyHint="send"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder={mailHint(first)}
+          value={email}
+          onChange={(e) => (setEmail(e.target.value), setErr(null))}
+          aria-invalid={!!err}
+          aria-describedby={`${id}-w`}
+        />
+        <button type="submit" className="m-btn m-btn-primary" disabled={busy}>
+          {busy ? "Sending…" : "Send invite"}
+        </button>
+      </span>
+      <span className={err ? "iv1-err" : "iv1-why"} id={`${id}-w`} role={err ? "alert" : undefined}>
+        {err ?? "You can correct an email once."}
+      </span>
+    </form>
+  );
+}
+
+export function EmailInvite({ t, name, note, onDone, onAddress, children }: { t: InviteWho; name: string; note: GrowNote | { error: string } | null; onDone: (d: InviteDone) => void; /** Fills in the address without a send (a sheet with its own Send). */ onAddress?: (email: string) => void; /** Message on LinkedIn, second: gone once the address turns out to be a member's. */ children?: ReactNode }) {
   const id = useId();
   const first = firstOf(name);
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [member, setMember] = useState<GrowNote["member"] | null>(null);
+  const [member, setMember] = useState<MemberSeen | null>(null);
   const going = useRef(false);
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => box.current?.focus({ preventScroll: false }), []);
@@ -93,9 +226,8 @@ export function EmailInvite({ t, name, note, onDone, onAddress }: { t: InviteWho
     // Added to Merlin only when the line under the field said so.
     const r = await sendInvite({ ...t, email: v, how: "send", ...(shares ? { share: true } : {}) });
     if (r.error) {
-      // Someone already on Merlin: Connect in its place, for the members this one may be shown (lib/grow.ts growNote).
-      const m = /on Merlin already/.test(r.error) ? await loadGrowNote({ email: v }) : null;
-      if (m && !("error" in m) && m.member) setMember(m.member);
+      // On Merlin already: nothing went, and Connect takes the button's place, for whoever owns the address.
+      if (r.member) setMember(r.member);
       setErr(r.error);
       setBusy(false);
       going.current = false;
@@ -118,7 +250,7 @@ export function EmailInvite({ t, name, note, onDone, onAddress }: { t: InviteWho
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
-          placeholder={`${first.toLowerCase().replace(/[^a-z]/g, "") || "pat"}@company.com`}
+          placeholder={mailHint(first)}
           value={email}
           onChange={(e) => (setEmail(e.target.value), setErr(null), setMember(null))}
           aria-invalid={!!err && !member}
@@ -126,7 +258,7 @@ export function EmailInvite({ t, name, note, onDone, onAddress }: { t: InviteWho
           data-invite-email
         />
         {member ? (
-          <ConnectButton member={{ id: member.id, first: member.first }} conversationId={member.thread?.id ?? null} label={`${standingOf(member) === "new" ? "Connect with" : "Message"} ${member.first}`} className="m-btn m-btn-primary" over />
+          <MemberConnect m={member} named className="m-btn m-btn-primary" />
         ) : (
           <button type="submit" className="m-btn m-btn-primary" disabled={busy} data-invite-send-one>
             {busy ? "Sending…" : "Send invite"}
@@ -158,6 +290,7 @@ export function EmailInvite({ t, name, note, onDone, onAddress }: { t: InviteWho
           ))}
         </span>
       )}
+      {!member && children}
     </form>
   );
 }
@@ -275,8 +408,9 @@ export function InviteOneSheet({ t, name, onClose, restore, onDone }: { t: Invit
   return (
     <Sheet title={`Invite ${firstOf(name)} to Merlin`} onClose={onClose} dialog className="iv1-over" restore={restore}>
       <div className="ui3 u3 iv1-sheet" data-invite-one-sheet>
-        <EmailInvite t={t} name={name} note={note} onDone={onDone} />
-        <LinkedInInvite t={t} name={name} note={note} onSent={() => onDone(doneOf({}))} />
+        <EmailInvite t={t} name={name} note={note} onDone={onDone}>
+          <LinkedInInvite t={t} name={name} note={note} onSent={() => onDone(doneOf({}))} />
+        </EmailInvite>
       </div>
     </Sheet>
   );
