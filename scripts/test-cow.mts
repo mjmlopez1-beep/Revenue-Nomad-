@@ -24,7 +24,7 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || detail === undefined ? "" : `: ${JSON.stringify(detail).slice(0, 800)}`}`);
 };
 
-const rnd = dice(3);
+let rnd = dice(3);
 const int = (n: number) => Math.floor(rnd() * n);
 type J = Record<string, unknown> | unknown[];
 
@@ -51,8 +51,8 @@ function walk(root: J, steps: number): J {
 
 /** One random change, the same choices (from the same seed) on the draft and on the copy. */
 function change(root: J, seedX: number) {
-  const save = x;
-  x = seedX;
+  const save = rnd;
+  rnd = dice(seedX);
   const ops = 1 + int(4);
   for (let n = 0; n < ops; n++) {
     const at = walk(root, int(4));
@@ -84,7 +84,7 @@ function change(root: J, seedX: number) {
       else o[k] = `t${int(9)}`;
     }
   }
-  x = save;
+  rnd = save;
 }
 
 const hasDraft = (v: unknown, seen: Set<unknown>): boolean => {
