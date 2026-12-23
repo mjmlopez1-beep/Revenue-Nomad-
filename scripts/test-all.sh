@@ -389,6 +389,8 @@ run not-people npx tsx scripts/test-not-people.mts
 # Who decides when it is the COO: up to 200 people for every function, above that or with no size RevOps and Operations only,
 # the same on every page, path, tool and email (lib/decidesTitle.ts cooDecides).
 run coo npx tsx scripts/test-coo.mts
+# A person's title has no stray comma, dash or bullet at its ends, saved or new, on every page and answer (lib/titleTidy.ts).
+run title-tidy npx tsx scripts/test-title-tidy.mts
 # Own sites (lib/ownsites, scripts/add-own-sites.mjs): the import (US only, California out, person keys only, counts only), which address is theirs (a name match with first initial forms, nicknames with the last name, their own bio page, obfuscations, a generic inbox only on a one-person site and then invites only: never on a table, the connector or the export, never another domain), robots.txt, the 5-page cap, same site only, the start-up dry run's counts-only log, the switch off and on, 1 credit after the name, Invite to connect and claim outreach, the connector, Remove my name, Undo, the job's row. A mock server on $PORT.
 run ownsites env OWNSITES_PORT="$PORT" npx tsx scripts/test-ownsites.mts
 # Starter emails (lib/starter): an admin-only run that finds verified work emails, a fake provider, made-up data.

@@ -158,6 +158,7 @@ import {
   LEADERS_SOURCE, LEADER_RELATIONSHIP, REAL_PEOPLE_VERSION, type LeaderFn, type LeaderHow, type LeaderTop,
 } from "./leaders/types";
 import { mergeFunctions, mergeTop } from "./leaders/pick";
+import { tidyTitle, tidyTitleAt } from "./titleTidy";
 import { TOP_SEAT, falseLeaders, noAside, oneTitle, pageHeading, putBack, setAside } from "./leaders/real";
 import { likelyEmail } from "./leaders/likely";
 import { companyFunding, fundingAdminStats, fundingProgress, type FundingState } from "./funding/types";
@@ -1264,6 +1265,8 @@ export function loadSeed(): Promise<Seed> {
   if (seedCache && Date.now() - seedCache.at < 60_000) return Promise.resolve(seedCache.seed);
   return (seedReading ??= readSeed().finally(() => (seedReading = null)));
 }
+/** Titles tidied in the seed as it was last read, for the start-up line. */
+let seedTitles = 0;
 async function readSeed(): Promise<Seed> {
   if (seedDown && Date.now() < seedDown.until) throw seedDown.error;
   /*
@@ -1360,9 +1363,43 @@ async function readSeed(): Promise<Seed> {
       else delete r.fields[k];
     }
   }
+  // Titles without a stray comma, dash or bullet at their ends (lib/titleTidy.ts); one with nothing left is no title.
+  seedTitles = 0;
+  for (const p of out.contacts ?? []) if (tidyTitleAt(p.fields, "title")) seedTitles++;
+  for (const e of out.engagements) if (tidyTitleAt(e.fields, "role")) seedTitles++;
+  for (const m of out.members) if (tidyTitleAt(m, "title", true)) seedTitles++;
   for (const x of out.rateIndex ?? []) if (x.revenue) x.revenue = currentValue("revenue", x.revenue);
   seedCache = { seed: out, at: Date.now(), fp };
   return seedCache.seed;
+}
+
+/**
+ * Titles already in the state, tidied where they are kept (lib/titleTidy.ts): people's titles and seats' roles, members' own,
+ * the website reader's leaders, and the title column of a member's own files and Google contacts. How many changed. A
+ * saved fact with nothing left stays in the file and reads as no title (valueOf). Safe to run again: it finds none.
+ */
+function tidyTitles(s: State): number {
+  let n = 0;
+  const at = (o: object | null | undefined, key: string, keep = false) => {
+    if (tidyTitleAt(o, key, keep)) n++;
+  };
+  for (const k in s.values) if (k.endsWith(".title") || k.endsWith(".role")) at(s.values[k], "value", true);
+  for (const m of s.members) at(m, "title", true);
+  for (const p of Object.values(s.profiles)) at(p, "title");
+  for (const r of Object.values(s.leaders ?? {})) for (const l of [r.top, ...Object.values(r.functions)]) at(l, "title", true);
+  for (const r of s.peopleSeen ?? []) at(r, "title");
+  for (const p of Object.values((s as State & { paths?: Record<string, import("./paths/types").MemberPaths> }).paths ?? {})) {
+    for (const r of p.linkedin?.rows ?? []) at(r, "p");
+    for (const r of p.csv?.rows ?? []) at(r, "t");
+  }
+  // A member's Google contacts and what they saved: every person's title, wherever their source keeps it.
+  const walk = (x: unknown) => {
+    if (!x || typeof x !== "object") return;
+    if (!Array.isArray(x)) at(x, "title");
+    for (const y of Object.values(x)) if (y && typeof y === "object") walk(y);
+  };
+  walk(s.network);
+  return n;
 }
 
 const EMPTY_STATE = (): State => ({
@@ -1870,6 +1907,7 @@ export async function loadState(): Promise<State> {
     // What an older reader of company websites took for people (a page's heading, a list of who a product is for, someone who
     // leads another company) is moved aside in its own record, so nothing shows or counts it (lib/leaders/real.ts). Nothing is
     // deleted. Counts only in the log, never a name.
+    const titles = tidyTitles(s) + (seedNow ? seedTitles : 0);
     if (seedNow && s.leaders) {
       const n = noAside();
       const moved = new Set<string>();
@@ -1889,8 +1927,8 @@ export async function loadState(): Promise<State> {
       const falseSeen = (r: { n: string; title?: string; companyId: string }) => !!s.leaders![r.companyId] && (pageHeading(r.n) || (!!r.title && !oneTitle(r.title)));
       for (const r of (s.peopleSeen ?? []).filter(falseSeen)) ((s.leaders[r.companyId].aside ??= {}).seen ??= []).push(r);
       if (s.peopleSeen?.some(falseSeen)) s.peopleSeen = s.peopleSeen.filter((r) => !falseSeen(r));
-      if (n.companies || kept) console.log(`leaders: false people hidden ${n.people}, team reads that were not a team page ${n.teamReads}, at ${n.companies} companies, arrivals ${news.length}, left because a member has them ${kept}`);
-    }
+      if (n.companies || kept || titles) console.log(`leaders: false people hidden ${n.people}, team reads that were not a team page ${n.teamReads}, at ${n.companies} companies, arrivals ${news.length}, left because a member has them ${kept}, titles tidied ${titles}`);
+    } else if (titles) console.log(`leaders: titles tidied ${titles}`);
     // Open roles filed as Executive or with no function, before the scan knew the functions outside GTM, take the one their title names.
     if (seedNow) {
       const remapped = remapScanFunctions(s, seedNow);
@@ -4996,12 +5034,18 @@ function byField<K extends Keyed>(s: State, which: K, id: string, field: string)
   if (served(s) && !readByKey && !field.includes(".")) return byRecord(s, which).get(id)?.get(field);
   return (s[which] as Record<string, State[K][string]>)[fkey(id, field)];
 }
+/** A person's title and a seat's role: read without stray punctuation at their ends (lib/titleTidy.ts). Nothing left is no title. */
+const TITLE_FIELDS: ReadonlySet<string> = new Set(["title", "role"]);
+const titleOf = (v: FieldValue): FieldValue | null => {
+  const t = tidyTitle(v.value);
+  return t === v.value ? v : t ? { ...v, value: t } : null;
+};
 /** Effective value: a runtime value wins over the seed value. */
 function valueOf(node: Node | undefined, s: State, field: string): FieldValue | null {
   if (!node) return null;
   const v = byField(s, "values", node.id, field);
-  if (v) return v.status === "removed" ? null : v;
-  const sv = node.seedFields[field];
+  if (v) return v.status === "removed" ? null : TITLE_FIELDS.has(field) ? titleOf(v) : v;
+  const sv = TITLE_FIELDS.has(field) ? tidyTitle(node.seedFields[field]) : node.seedFields[field];
   if (!sv) return null;
   // A seat holder named from public profiles says so (FieldValue.pub).
   return field === "operator" && (node as EngNode).holderFrom === PUBLIC_PROFILE ? { value: sv, by: "seed", at: "", status: "live", pub: true } : { value: sv, by: "seed", at: "", status: "live" };
@@ -11931,7 +11975,7 @@ export async function perform(
             p.function = a.function || undefined;
           }
           if (a.goal !== undefined) p.goal = String(a.goal).slice(0, 40) || undefined;
-          if (a.title !== undefined) p.title = stripInvisible(a.title).trim().slice(0, 80) || undefined;
+          if (a.title !== undefined) p.title = tidyTitle(stripInvisible(a.title)).slice(0, 80) || undefined;
           if (a.icp !== undefined) {
             try {
               const had = p.icp;
@@ -17706,7 +17750,7 @@ function leaderPeople(seed: Seed, s: State, g: Graph) {
       if (g.contacts.has(id)) continue;
       const node: PersonNode = {
         id,
-        seedFields: { name: l.name, title: l.title, relationship: LEADER_RELATIONSHIP },
+        seedFields: { name: l.name, title: tidyTitle(l.title), relationship: LEADER_RELATIONSHIP },
         companyId: cid,
         engagementId: null,
         source: LEADERS_SOURCE,

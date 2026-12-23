@@ -17,6 +17,7 @@ import { LEADER_LEVELS, type LeaderHow, type LeaderKind, type LeaderLevel } from
 import { parseOwn } from "../ownKeys";
 import { oneTitle, pageHeading, pageSort, peoplePage, pressPage } from "./real";
 import { namesOtherCompany } from "../titleCompany";
+import { tidyTitle } from "../titleTidy";
 
 /**
  * One function's leader read on a page. `date`: the press release's day ("2024-11-05") or month, to
@@ -191,7 +192,7 @@ export function keptName(raw: string | undefined): string | undefined {
 function keptTitle(raw: string): string {
   const t = cleanText(raw).replace(/\s+/g, " ");
   const d = new RegExp(String.raw`\s*[,|·–—-]?\s*\b(?:${MONTH_RE}\s+\d{1,2}\b|\d{1,2}\s+${MONTH_RE}|(?:19|20)\d{2}-\d{2}).*$`, "i").exec(t);
-  return (d ? t.slice(0, d.index) : t).replace(/[\s,;:|·–—-]+$/, "").trim().slice(0, 90);
+  return tidyTitle(d ? t.slice(0, d.index) : t).slice(0, 90);
 }
 /** The person a press line names, from the words between the verb and the title: "Jane Doe", "veteran Jane Doe", "Jane Doe, a 20-year veteran,". */
 function pressName(raw: string): string | undefined {
