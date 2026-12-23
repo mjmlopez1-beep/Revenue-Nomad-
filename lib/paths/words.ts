@@ -13,6 +13,7 @@
 import { NEUTRAL_VOICE, expandContractions, type VoiceStyle } from "../voice";
 import { peerNote, type PeerNoteIn, type PeerTie } from "../outreachStory";
 import type { Proof } from "./evidence";
+import { peerAct } from "./ties";
 import type { PathKind, PathSource } from "./types";
 
 export interface Who {
@@ -123,11 +124,11 @@ export function actionOf(p: Parts): string {
     case "hired":
       return `Write to ${f}. They have brought in a fractional before.`;
     case "seat":
-      return p.active ? `Catch up with ${f}.` : `Ask ${f} how it went and who to talk to.`;
+      return p.active ? `${peerAct(f, p.who.tie !== undefined && p.who.tie !== "never")}.` : `Ask ${f} how it went and who to talk to.`;
     case "works":
       return `Ask ${f} who to talk to there.`;
     case "client":
-      return p.active ? `Catch up with ${f}. You share a client.` : `Message ${f} on Merlin. You share a client.`;
+      return p.active ? `${peerAct(f, p.who.tie !== undefined && p.who.tie !== "never")}. You share a client.` : `Message ${f} on Merlin. You share a client.`;
     default:
       return `Ask ${f} for an intro.`;
   }

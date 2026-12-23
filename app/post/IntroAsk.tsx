@@ -9,6 +9,7 @@
  */
 import { useState } from "react";
 import { peerDraft } from "@/lib/moveNote";
+import { peerAct } from "@/lib/paths/ties";
 import { peerTieOf } from "@/lib/outreachStory";
 import type { KnownPersonView } from "@/lib/paths/types";
 import type { VoiceProfile } from "@/lib/voice";
@@ -43,7 +44,7 @@ export function IntroAsk({ name, fn, now, company, me, known = null, ui3 = false
           Find {first} on LinkedIn
         </a>
         <button type="button" className={secondary} aria-expanded={open} onClick={() => setOpen((x) => !x)} data-intro-ask-draft>
-          {open ? "Hide the note" : now ? `Catch up with ${first}` : `Draft the ask to ${first}`}
+          {open ? "Hide the note" : now ? peerAct(first, peerTieOf(known) !== "never") : `Draft the ask to ${first}`}
         </button>
       </span>
       {open && (

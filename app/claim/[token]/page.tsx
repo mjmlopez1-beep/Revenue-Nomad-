@@ -4,6 +4,7 @@ import { STARTER_CREDITS, claimPage, contactInfo, type ClaimPage } from "@/lib/t
 import { claimPromise } from "@/lib/claimPilot";
 import { inviteFace, type InviteFace } from "@/lib/grow";
 import "../../legal/brand";
+import { EARLY_TAP } from "../../ui/earlyTapLine";
 import { ClaimView } from "../Claim";
 
 export const dynamic = "force-dynamic";
@@ -31,5 +32,10 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   } catch (e) {
     console.error("claim page could not be read", e);
   }
-  return <ClaimView token={String(token ?? "").slice(0, 64)} initial={info} refCode={ref} mailKey={info?.promise ? cm : null} invite={invite} support={contactInfo().support} starter={STARTER_CREDITS} />;
+  return (
+    <>
+      <script dangerouslySetInnerHTML={{ __html: EARLY_TAP }} />
+      <ClaimView token={String(token ?? "").slice(0, 64)} initial={info} refCode={ref} mailKey={info?.promise ? cm : null} invite={invite} support={contactInfo().support} starter={STARTER_CREDITS} />
+    </>
+  );
 }

@@ -60,7 +60,7 @@ console.log("\nOne way in, in one order");
   const order = [
     [way(past, cold, there, warm, know), "Write to Lena"],
     [way(past, cold, there, warm), "Ask Priya"],
-    [way(past, cold, there), "Catch up with Dana"],
+    [way(past, cold, there), "Say hello to Dana"],
     [way(past, cold), "Write to Tom"],
     [way(past, hiddenCold), "See who decides"],
     [way(past), "Ask Gale"],

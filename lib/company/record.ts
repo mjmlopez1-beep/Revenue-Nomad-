@@ -18,7 +18,7 @@
  */
 import type { CompanyRec } from "../tableTypes";
 import { linkedInPeopleSearch, wayIn, type KnowPerson, type Move, type MoveMe } from "../moves";
-import { canIntroduce, catchUpRoute, headlineRoute, wayLine } from "../paths/ties";
+import { canIntroduce, catchUpRoute, headlineRoute, metFirst, peerAct, wayLine } from "../paths/ties";
 import type { RouteNode, RouteView, WayInView } from "../paths/types";
 import { STAGE_WORDS, isOpen, shortDay, type IntroRec, type PipelineRec, type Stage } from "../pipeline";
 import { sigAgeDays, sigRuleAge, type RadarRow, type RadarSigView } from "../radar/types";
@@ -178,7 +178,7 @@ export function routeWay(name: string | null, v: Pick<WayInView, "routes" | "loc
   const introBy = (r: RouteView): DayWay => {
     const p = r.nodes[1];
     const f = firstName(p.label);
-    if (catchUpRoute(r)) return { kind: "intro", nodes: nodes(r), head: isWarmRoute(r) ? `You know ${p.label}, who works there now.` : `${p.label} works there now.`, button: `Catch up with ${f}`, route: r.id, catchUp: true };
+    if (catchUpRoute(r)) return { kind: "intro", nodes: nodes(r), head: isWarmRoute(r) && metFirst(r) ? `You know ${p.label}, who works there now.` : `${p.label} works there now.`, button: peerAct(f, metFirst(r)), route: r.id, catchUp: true };
     // "Can introduce you" only where the two know each other, on evidence; else what they are there.
     const head = canIntroduce(r) ? (r.between > 1 ? wayLine(r) : `${p.label} can introduce you.`) : isWarmRoute(r) ? wayLine(r) : `${p.label} ${past(r) ? "held a seat there" : "works there now"}.`;
     return { kind: isWarmRoute(r) || !past(r) ? "intro" : "held", nodes: nodes(r), head, button: `Ask ${f}`, route: r.id };
@@ -233,7 +233,7 @@ function recordWay(x: RecordInput): DayWay | null {
       kind: "held",
       nodes: [you, { label: w.name, sub: `${w.now ? "Holds" : "Held"} ${w.fn && w.fn !== "Other" ? `their ${w.fn} seat` : "a seat there"}`, role: "via" }, { label: "Who decides", sub: null, role: "decides" }],
       head: w.now ? `${w.name} works there now.` : `${w.name} held a seat there.`,
-      button: w.now ? `Catch up with ${firstName(w.name)}` : `Ask ${firstName(w.name)}`,
+      button: w.now ? peerAct(firstName(w.name), false) : `Ask ${firstName(w.name)}`,
       route: null,
       record: true,
       ...(w.now ? { catchUp: true as const } : {}),

@@ -500,6 +500,8 @@ export interface MapFrIn {
   since: string;
   /** They turned on "Let fractionals I'm connected with see where I can help". */
   shares?: boolean;
+  /** The member has been in touch with them (lib/outreachStory.ts peerTieOf): "Catch up with", else "Say hello to". */
+  met?: boolean;
 }
 /** One company with a warm path (lib/paths/layers.ts), as the member may see it. */
 export interface MapCoIn {
@@ -551,6 +553,8 @@ export interface MapFr {
   title: string;
   why: string;
   isNew: boolean;
+  /** The member has been in touch with them. */
+  met?: boolean;
   /** Companies they open (layer 2, public ids). */
   cos: string[];
   /** Companies they can reach someone at and show the member (layer 3): a count. */
@@ -637,6 +641,7 @@ export function buildMap(frsIn: MapFrIn[], cosIn: MapCoIn[], own: Set<string>, h
     title: f.title,
     why: KNOW_WORDS[f.why],
     isNew: fresh(f.since),
+    ...(f.met ? { met: true } : {}),
     cos: all.filter((c) => c.layer === 2 && c.via.includes(f.id)).map((c) => c.id),
     sees: all.filter((c) => c.sight.includes(f.id)).length,
   }));

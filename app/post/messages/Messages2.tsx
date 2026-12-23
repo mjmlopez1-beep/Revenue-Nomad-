@@ -634,7 +634,7 @@ export function Messages2() {
           {leads.length ? leads.slice(0, 20).map((l) => <LeadRow key={l.id} l={l} />) : <LeadRow example />}
           <div className="ms2-note-box">
             <strong>{passLeft}</strong>
-            <span>Referring costs no credits. The company opens free for the fractional you pick, and you earn 5 credits when they take it.</span>
+            <span>Referring costs no credits. You earn 5 credits when they take it.</span>
           </div>
           {ctxCo && app.byId.get(ctxCo) && !app.byId.get(ctxCo)!.c.hidden && (
             <button type="button" className="ms2-btn ms2-btn-line" onClick={() => setPassing(ctxCo)}>
@@ -977,7 +977,7 @@ function LeadCard({ l, first }: { l: LeadRec; first: string }) {
         {l.name ? initials(l.name) : "?"}
       </span>
       <div className="ms2-lead-main">
-        <span className="ms2-label">{inn ? `Referred to you by ${first} · open for you, free` : `Referred to ${first}`}</span>
+        <span className="ms2-label">{inn ? `Referred to you by ${first}${l.opened ? " · open for you, free" : ""}` : `Referred to ${first}`}</span>
         {l.name ? (
           <button type="button" className="ms2-lead-name" onClick={() => app.openCompany(l.company)}>
             {name}
@@ -1114,7 +1114,7 @@ function ComposePane({
                 ? "Nothing yet."
                 : aboutSeat
                   ? toSeat?.named
-                    ? `Their ${toSeat.role ?? "fractional"} seat at ${toSeat.info!.c.name}.${composeReason === "intro" && toSeat.now ? ` ${to.first} is there now, so this is a catch-up.` : ""}`
+                    ? `Their ${toSeat.role ?? "fractional"} seat at ${toSeat.info!.c.name}.${composeReason === "intro" && toSeat.now ? ` ${to.first} is there now, so this note asks for nothing.` : ""}`
                     : `Their ${toSeat?.role ?? "fractional"} seat at a company that is still locked for you.`
                   : (reason === "intro" || reason === "q") && !to.seat
                     ? `No seat of ${to.first}'s is on file yet. A first note between fellow fractionals.`

@@ -10,7 +10,7 @@
  */
 import type { KnownPersonView, PlanLine, RouteLink, RouteNode, RouteView, WarmRow } from "@/lib/paths/types";
 import { monthWords } from "@/lib/warmNote";
-import { catchUpRoute } from "@/lib/paths/ties";
+import { catchUpRoute, metFirst, peerAct } from "@/lib/paths/ties";
 
 const DAY = 86_400_000;
 
@@ -191,7 +191,7 @@ export function primaryOf(r: Pick<RouteView, "nodes" | "between" | "src" | "type
   const p1 = connectorOf(r);
   const t = targetOf(r);
   if (cool) return { kind: "checkin", label: "Draft a check-in" };
-  if (p1 && catchUpRoute(r)) return { kind: "checkin", label: p1.locked ? "Catch up with them" : `Catch up with ${firstOf(p1)}` };
+  if (p1 && catchUpRoute(r)) return { kind: "checkin", label: peerAct(p1.locked ? "them" : firstOf(p1), metFirst(r)) };
   if (r.between >= 1 && p1) return { kind: "intro", label: p1.locked ? "Ask for an intro" : `Ask ${firstOf(p1)}` };
   if (t && !t.locked && !t.company) return { kind: "direct", label: `Write to ${firstOf(t)}` };
   return { kind: "note", label: "Write a note" };

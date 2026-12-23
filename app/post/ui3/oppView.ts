@@ -7,7 +7,7 @@ import type { Me } from "@/lib/tableTypes";
 import type { RadarRow } from "@/lib/radar/types";
 import { buildMove, type Move, type MoveWire } from "@/lib/moves";
 import type { RouteView, WarmRow } from "@/lib/paths/types";
-import { canIntroduce, catchUpRoute } from "@/lib/paths/ties";
+import { canIntroduce, catchUpRoute, metFirst } from "@/lib/paths/ties";
 import { opportunity, wayOfMove, type OppWay, type Opportunity } from "@/lib/opportunity";
 import { coFitFacts, type CoInfo } from "../model";
 
@@ -28,7 +28,7 @@ export function wayOfWarm(warm: WarmRow | null, role: { title: string } | null):
   if (warm && warm.via && warm.src !== "direct" && warm.person) {
     const d = warm.route?.decider;
     if (warm.direct) return { kind: "know", name: warm.person.name, title: warm.person.sub, decides: !d?.company, warm: warm.level === "warm", met: !warm.route?.cold };
-    return { kind: "intro", name: warm.person.name, target: d && !d.locked && !d.company ? d.label : null, warm: warm.level === "warm", ...(warm.route?.catchUp ? { now: true } : {}), ...(warm.route?.intro ? { knows: true } : {}) };
+    return { kind: "intro", name: warm.person.name, target: d && !d.locked && !d.company ? d.label : null, warm: warm.level === "warm", ...(warm.route?.catchUp ? { now: true, touched: !!warm.route.met } : {}), ...(warm.route?.intro ? { knows: true } : {}) };
   }
   if (warm && warm.via && warm.src !== "direct") return { kind: "holder", name: null, connected: false };
   if (warm && warm.src === "direct" && warm.person) return { kind: "buyer", name: warm.person.name, title: warm.person.sub };
@@ -44,7 +44,7 @@ export function wayOfRoute(best: RouteView | null, holder: { name: string | null
     const history = best.why && words(best.why) <= 12 ? best.why : null;
     if (best.between > 0) {
       const via = named(best.nodes[1]);
-      if (via) return { kind: "intro", name: via, target: named(last), warm: best.level === "warm", history, ...(catchUpRoute(best) ? { now: true } : {}), ...(canIntroduce(best) ? { knows: true } : {}) };
+      if (via) return { kind: "intro", name: via, target: named(last), warm: best.level === "warm", history, ...(catchUpRoute(best) ? { now: true, touched: metFirst(best) } : {}), ...(canIntroduce(best) ? { knows: true } : {}) };
       return { kind: "holder", name: null, connected: false };
     }
     if (best.src !== "direct") {

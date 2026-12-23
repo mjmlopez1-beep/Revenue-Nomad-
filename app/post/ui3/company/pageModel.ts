@@ -13,7 +13,7 @@
 import type { CompanyRecord } from "@/lib/company/record";
 import { agoWords, firstName } from "@/lib/company/record";
 import type { DayNode, DayWay } from "@/lib/dayTypes";
-import { wayLine, youKnowFirst } from "@/lib/paths/ties";
+import { metFirst, wayLine, youKnowFirst } from "@/lib/paths/ties";
 import type { RouteView } from "@/lib/paths/types";
 import { LINE, STAGE_WORDS, shortDay, type PipelineRec, type Stage } from "@/lib/pipeline";
 import type { Cell } from "@/lib/tableTypes";
@@ -143,6 +143,8 @@ export interface PageRow {
   route: string | null;
   /** They hold a seat there now: "Catch up with Robin", never "Ask Robin". */
   catchUp?: true;
+  /** With `catchUp`: the member has been in touch with them ("Catch up with"), else "Say hello to". */
+  met?: boolean;
 }
 const first = (n: string) => n.trim().split(/\s+/)[0] || n;
 const shortDates = (s: SeatLine) => (s.active ? "there now" : seatDates(s) ?? "before");
@@ -207,6 +209,7 @@ export function peopleRows(x: PeopleIn): PageRow[] {
   for (const r of via) if (!routeOf.has(nameKey(r.nodes[1].label))) routeOf.set(nameKey(r.nodes[1].label), r);
   const rank = (s: SeatLine) => (s.active ? 0 : 2) + (s.name ? 0 : 1);
   const seats = x.seats.filter((s) => !s.you && s.holder !== "nobody").map((s, n) => ({ s, n })).sort((a, b) => rank(a.s) - rank(b.s) || a.n - b.n).map((y) => y.s);
+  const metOf = (k: string | null) => !!k && !!routeOf.get(k) && metFirst(routeOf.get(k)!);
   const putSeats = (some: readonly SeatLine[], known = false) => {
     for (const s of some) {
       const k = s.name ? nameKey(s.name) : null;
@@ -214,14 +217,14 @@ export function peopleRows(x: PeopleIn): PageRow[] {
       if (had) {
         if (!had.seat) {
           had.seat = s;
-          if (s.active) had.catchUp = true;
+          if (s.active) Object.assign(had, { catchUp: true, met: metOf(k) });
           had.why = `${had.why}, ${seatLineWords(s, 0)}`;
         }
         continue;
       }
       const more = k ? seats.filter((o) => o !== s && o.name && nameKey(o.name) === k).length : 0;
       const role = s.role || s.fn ? s.what : "fractional";
-      put({ key: `s:${s.id}`, kind: "seat", name: s.name, label: s.name ?? (s.holder === "hidden" ? "A fractional, name hidden" : `Their ${s.active ? "current" : "former"} ${role}`), why: `${known ? "You know them. " : ""}${cap(seatLineWords(s, more, !!s.name || s.holder === "hidden"))}`, x: null, seat: s, route: k ? routeOf.get(k)?.id ?? null : null, ...(s.active ? { catchUp: true as const } : {}) });
+      put({ key: `s:${s.id}`, kind: "seat", name: s.name, label: s.name ?? (s.holder === "hidden" ? "A fractional, name hidden" : `Their ${s.active ? "current" : "former"} ${role}`), why: `${known && (!s.active || metOf(k)) ? "You know them. " : ""}${cap(seatLineWords(s, more, !!s.name || s.holder === "hidden"))}`, x: null, seat: s, route: k ? routeOf.get(k)?.id ?? null : null, ...(s.active ? { catchUp: true as const, met: metOf(k) } : {}) });
     }
   };
   // A seat holder the member knows themself comes before anyone who only leads to them.
