@@ -56,6 +56,8 @@ const DANA = "mem_loop_dana";
 const INV = "ivmadeuptaylor01";
 const LEAD = "leadkeymadeup0000000001";
 /** The same lead to two more people: one opens it with only the lead part off, one with all of it off. */
+/** Leads that go another way: turned off, run out, turned off after Accept, opened by a member, and sent to an address that is a member's now. */
+const LEADS_ELSE = { off: "leadkeymadeupoff0000001", old: "leadkeymadeupold0000001", late: "leadkeymadeuplate000001", other: "leadkeymadeupother00001", mine: "leadkeymadeupmine000001" };
 const LEADS_OFF = ["leadkeymadeup0000000002", "leadkeymadeup0000000003"];
 /** The seats the claim emails went to: [id, company, function, role, name, the fact the email led with, its key]. */
 const SEATS = {
@@ -97,6 +99,14 @@ function world(d: string, change?: (seed: any, st: any) => void) {
   st.grow.pairs = [...(st.grow.pairs ?? []), { a: DANA, b: "mem_loop_leah", at: iso(-20), files: true }];
   st.peers.links = [{ id: "ll_madeup", key: LEAD, by: DANA, companyId: "c_lpfernhill", name: "Lee Novemade", email: "lee.new@example.com", why: "They need a sales lead this quarter.", way: "know", at: iso(-1), exp: iso(6), sent: iso(-1) }];
   LEADS_OFF.forEach((key, i) => st.peers.links.push({ ...st.peers.links[0], id: `ll_madeup${i}`, key, email: `lee.off${i}@example.com` }));
+  const base = st.peers.links[0];
+  st.peers.links.push(
+    { ...base, id: "ll_else_off", key: LEADS_ELSE.off, email: "lee.gone@example.com", off: iso(-0.5) },
+    { ...base, id: "ll_else_old", key: LEADS_ELSE.old, email: "lee.old@example.com", exp: iso(-0.5) },
+    { ...base, id: "ll_else_late", key: LEADS_ELSE.late, email: "lee.late@example.com" },
+    { ...base, id: "ll_else_other", key: LEADS_ELSE.other, email: "lee.other@example.com" },
+    { ...base, id: "ll_else_mine", key: LEADS_ELSE.mine, email: "loop-long@example.com" },
+  );
   change?.(seed, st);
   writeFileSync(sf, JSON.stringify(seed));
   writeFileSync(f, JSON.stringify(st));
@@ -509,6 +519,51 @@ async function walk(br: any, w: number) {
       const body = await text(p);
       want("lead: after set-up, the lead's company comes first", /[?&]c=/.test(p.url()) && /Fernhill Data/.test(body) && /Dana/.test(body), { at: p.url(), body: body.slice(0, 900) });
       await shot(p, "lead-3-first");
+    }
+    if (on("leadelse") && !OFF) {
+      for (const k of ["off", "old"] as const) {
+        const p = await visit(`/l/${LEADS_ELSE[k]}`);
+        const body = await text(p, ".cl-card");
+        want(`lead ${k === "off" ? "turned off" : "run out"}: the page says it ended and who to ask, with no Accept and no company`, /^This link has ended Ask Dana for a new one\./.test(body) && !(await p.locator("[data-accept]").count()) && !/Fernhill|SaaS/.test(await p.content()), body);
+        await shot(p, `else-${k}`);
+      }
+      {
+        const p = await visit(`/l/${LEADS_ELSE.late}`);
+        await p.locator("[data-accept]").click();
+        await p.locator(".mk-hero h1").waitFor();
+        const r = await fetch(`${BASE}/api/table`, { method: "POST", headers: { "content-type": "application/json", cookie: "rn_table=tok-loop-dana-0001", origin: BASE }, body: JSON.stringify({ action: { type: "peer.linkOff", id: "ll_else_late" } }) });
+        want("(Dana turns it off after Accept)", r.ok, await r.text().then((x) => x.slice(0, 200)));
+        await p.reload();
+        await p.locator(".mk-hero h1").waitFor();
+        await p.waitForTimeout(1200);
+        want("lead turned off after Accept: the ordinary join page", (await heroOf(p)) === standard && !/See the lead/.test(await text(p)), await text(p, ".mk-hero-copy"));
+        await shot(p, "else-late-1-join");
+        if (!(await p.locator('.mk-hero input[type="email"]').inputValue())) await p.locator('.mk-hero input[type="email"]').fill("lee.late@example.com");
+        await join(p, "Lee Latemade");
+        await setUp(p, { last: "See Dana's card", shots: "else-late", home: true });
+        await home(p, "lead turned off after Accept", "else-late-9-home");
+      }
+      {
+        // Signed in already, and the lead was sent to someone else.
+        const p = await visit(`/l/${LEADS_ELSE.other}`, TOK.LONG);
+        await p.locator("[data-accept]").click();
+        await p.waitForURL((u: URL) => u.pathname === "/", { timeout: 20_000 });
+        await p.waitForTimeout(4000);
+        const body = await text(p);
+        want("lead opened by a member it wasn't sent to: their own Home, never the join page or set-up", !(await p.locator(".mk-hero").count()) && !/set up your Merlin/.test(body) && /Jordan|target today|today/.test(body), { at: p.url(), body: body.slice(0, 500) });
+        await shot(p, "else-other");
+      }
+      {
+        // Sent to an address that is a member's now, opened signed out: told to sign in, never a second account.
+        const p = await visit(`/l/${LEADS_ELSE.mine}`);
+        await p.locator("[data-accept]").click();
+        const f = p.locator(".mk-hero");
+        await f.locator("h1").waitFor();
+        await p.waitForTimeout(1200);
+        await join(p, "Jordan Loopmade");
+        want("lead to someone who is a member already: asked to sign in", await sees(p, /already belongs to a member\. Sign in/), await text(p, ".mk-hero-copy"));
+        await shot(p, "else-mine");
+      }
     }
     if (on("leadoff") && !OFF) {
       // The lead part off (the rest on), then everything off: the same lead, step by step, on two servers.
