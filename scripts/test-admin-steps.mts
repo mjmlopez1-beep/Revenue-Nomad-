@@ -63,9 +63,11 @@ for (const k of Object.keys(process.env)) if (/^(RN_(?!TEST_DATABASE_URL)|DATABA
 Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "seed.json"), RN_ADMIN_EMAILS: "owner@merlin-people.co", RN_JOBS: "0", RN_ADMIN3: "1", RN_PUBLIC_URL: "https://merlin.example.com" });
 
 type Row = [member: string, visit: string, daysAgo: number, minute: number, name: string, place: string, data: Record<string, string | boolean>, app?: string];
+/** Noon in New York or near it, today: a visit here never runs past midnight, whenever this runs. */
+const NOON = new Date(NOW).setUTCHours(17, 0, 0, 0);
 const put = async (rows: Row[]) => {
   for (const [m, v, d, min, name, place, data, app] of rows)
-    await db.query("INSERT INTO steps (at, member, visit, name, place, app, release, word, data) VALUES (to_timestamp($1 / 1000.0), $2, $3, $4, $5, $6, 'abc1234', '', $7)", [NOW - d * DAY + min * MIN, m, v, name, place, app ?? "computer", JSON.stringify(data)]);
+    await db.query("INSERT INTO steps (at, member, visit, name, place, app, release, word, data) VALUES (to_timestamp($1 / 1000.0), $2, $3, $4, $5, $6, 'abc1234', '', $7)", [NOON - d * DAY + min * MIN, m, v, name, place, app ?? "computer", JSON.stringify(data)]);
 };
 const did = (action: string, ok = true, why?: string) => ({ action, ok, ...(why ? { why } : {}) });
 const V = (m: string, n: number) => `${m.replace(/\W|_/g, "")}visit${String(n).padStart(6, "0")}`;

@@ -10,6 +10,7 @@
  *
  * Postgres does the counting; a slow or dead one makes these fail alone, and every other admin page stands.
  */
+import { DEFAULT_TZ } from "../cadence/core";
 import { stepsKeptFrom } from "../policy/steps";
 import { namedStepsOk } from "../adminPromise";
 import { ActionError, isCommittedState, loadSeed, loadState, testAccountIds, tableInternals as T, type Seed, type State } from "../table";
@@ -146,7 +147,7 @@ async function readProduct(seed: Seed, s: State, nowMs: number): Promise<Product
     ...(["report_fact", "fix_fact"] as const).map((w): [string, string] => [`trust_${w}`, w]),
   ];
   const used = await p.query(
-    `WITH ${MINE}, w AS (SELECT member, (at AT TIME ZONE 'UTC')::date AS d, CASE
+    `WITH ${MINE}, w AS (SELECT member, (at AT TIME ZONE '${DEFAULT_TZ}')::date AS d, CASE
         WHEN name = 'page' THEN 'page_' || place
         WHEN name = 'did' AND data->>'ok' = 'true' THEN data->>'action'
         WHEN name = 'set_aside' THEN 'aside_' || (data->>'from')
