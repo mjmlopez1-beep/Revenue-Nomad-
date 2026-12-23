@@ -731,13 +731,16 @@ async function main() {
       // From the address (a new member's first card), the page may take longer than that to load on a slow phone: still opened, once.
       const g = globalThis as any;
       const [had, t0] = [g.window, Date.now()];
-      g.window = { location: { search: "?p=peers&who=m_y&first=1" } };
+      g.window = { location: { search: "?p=peers&who=m_y&first=1&fr=r_y&fs=s_y" } };
       const am = (await import(`../app/post/fractionalsModel.ts?${"start"}=1`)) as any;
       if (had === undefined) delete g.window;
       else g.window = had;
       const slow = [am.peekWantMember(t0 + 60_000), am.isFirstCard("m_y")];
       am.doneWantMember();
       check("a new member's first card opens on a page that took a minute to load, once", slow[0] === "m_y" && slow[1] === true && am.peekWantMember(t0 + 60_000) === null, slow);
+      const at = [am.startPlaceNow(t0 + 60_000), am.startPlaceNow(t0 + 60_000)];
+      am.doneStartPlace();
+      check("an old link's record (?fr=) and seat (?fs=) wait as long, for a page mounted twice, and are used once", at.every((x) => x.rec === "r_y" && x.seat === "s_y") && am.startPlaceNow(t0 + 60_000).rec === null, at);
     }
     check("the Open to leads cell", fm.leadsWord({ onMerlin: true, leads: "open" }) === "Open" && fm.leadsWord({ onMerlin: true, leads: "off" }) === "Not now" && fm.leadsWord({ onMerlin: false }) === "Not yet");
   }
