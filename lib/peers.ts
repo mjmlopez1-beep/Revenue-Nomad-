@@ -1038,12 +1038,14 @@ export function inviteeFor(
   invite: NonNullable<FractionalRec["invite"]>;
   /** How the member knows them, when Merlin holds a true signal (lib/connectCore.ts connectTie). */
   tie: string | null;
+  /** Their LinkedIn profile, only where the member has it already (reachOf). */
+  profile: string | null;
 } | null {
   const x = ctxOf(seed, s, me, nowMs);
   const hit = inviteeOf(seed, s, x, who, nowMs, true);
   if (!hit) return null;
   const e = x.g.engagements.get(hit.seatId);
-  const { to, mine } = reachOf(seed, s, x, hit.rec.id, hit.seatId, hit.name, nowMs);
+  const { to, mine, profile } = reachOf(seed, s, x, hit.rec.id, hit.seatId, hit.name, nowMs);
   const seatCos = [...new Set(hit.rec.seats.map((st) => x.pubCompany.get(st.co)).filter((v): v is string => !!v))];
   const seats = hit.rec.seats.map((st) => x.pubSeat.get(st.id)).filter((v): v is string => !!v);
   const held = to ?? heldEmail(s, x, hit.seatId, hit.name);
@@ -1058,10 +1060,17 @@ export function inviteeFor(
     seatCos,
     seats,
     seatId: hit.seatId,
+    profile,
     company: e && !x.hiddenCo(e.companyId) ? x.companyName(e.companyId) : null,
     invite: hit.rec.invite!,
     tie: tieFor(seed, s, me, { rid: hit.rec.id }, nowMs),
   };
+}
+
+/** Of these records ("r:<record id>"), the ones an invite can go to by email now: an address in the member's own contacts, or one Merlin holds. Only yes or no, never the address. */
+export function heldAmong(seed: Seed, s: State, me: Member, whos: ReadonlySet<string>, nowMs: number): Set<string> {
+  const recs = recsOf(seed, s, me, nowMs).filter((r) => whos.has(`r:${r.id}`));
+  return new Set([...connectAddresses(seed, s, me, recs, nowMs)].filter(([, a]) => !!a?.email).map(([id]) => `r:${id}`));
 }
 
 /**

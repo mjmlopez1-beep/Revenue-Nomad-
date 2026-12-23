@@ -301,7 +301,7 @@ async function main() {
     check("the member's own contacts (their LinkedIn file): Send, said as from your own contacts", !!nKit?.canSend && nKit.connect?.from === "contacts", nKit);
     const nLee = await note("mem_robin", { who: `r:${lee.id}` });
     check("none anywhere: the sheet asks the member to add it", !!nLee && !nLee.canSend && nLee.connect?.ask === true && nLee.connect.from === null, nLee?.connect);
-    check("the sheet says it: Add Lee's email and Merlin sends it for you, with a clear email field", /Add \{first\}&apos;s email and Merlin sends it for you/.test(ui) && /type="email"/.test(ui) && /inputMode="email"/.test(ui));
+    check("the sheet a refused send falls back to says it: Add Lee's email and Merlin sends it for you, with a clear email field", /Add \{first\}&apos;s email and Merlin sends it for you/.test(ui) && /type="email"/.test(ui) && /inputMode="email"/.test(ui));
     check("or the member sends it themselves: Copy note and link, Open my email", /Copy note and link/.test(ui) && /Open my email/.test(ui) && /mailto:\?subject=/.test(ui));
     const page = JSON.stringify([nSam, nAbby, nKit, await fr.fractionalsView("tok-mem_robin"), pv]);
     check("Merlin never shows the address to the member", ![SAM_MAIL, ABBY_MAIL, KIT_MAIL].some((m) => page.includes(m)));

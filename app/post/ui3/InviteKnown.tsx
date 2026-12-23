@@ -6,9 +6,11 @@
  * and from Home's Your map card ("Build your network", with the strongest ticked).
  *
  * Everyone in the member's own sources Merlin reads as a fractional (lib/growMine.ts, lib/fractionalSignals.ts), strongest
- * first, each with why. Someone with an address (theirs, or one Merlin holds for a seat holder) gets a box; someone
- * known only from LinkedIn gets "Invite on LinkedIn" (the note copied, their profile opened). Members found in their
- * sources show as "On Merlin". "Name or email" narrows the list as the member types. Nothing is sent without their tap.
+ * first, each with why. Someone with an address (theirs, or one Merlin holds for a seat holder) gets a box, and the
+ * member's pick when their own sources have several. Someone with none gets Invite: their name or the button opens one
+ * field in the row, "Pat's email", and Merlin sends it, with a quiet Message on LinkedIn under it (../InviteOne.tsx).
+ * "Name or email" narrows the list as the member types, and then every row is one person with one button, Invite: no
+ * boxes, no count of ticks. Members found in their sources show as "On Merlin". Nothing is sent without their tap.
  * Never a dead end: with nobody to offer, it names the sources Merlin doesn't have yet and offers "Add by name or email".
  *
  * Day 1's step 2 (lib/day1.ts, owner 2026-12-19): "23 fractionals in your network", the best 20 ticked for them, the green
@@ -21,7 +23,9 @@ import { roomWords, sentWords, type FindSource } from "@/lib/growCore";
 import { INVITE_BONUS_TAG, INVITE_SHOWN, creditsNowWords, inviteManyButton, networkHead, personLine, preTicked, tickedWords } from "@/lib/day1";
 import { matchesQuery } from "@/lib/growCandidates";
 import { standingWords } from "@/lib/peersCore";
-import { GROW_CHECK_EVENT, INVITE_KNOWN_EVENT, loadGrowOffer, loadGrowNote, loadKnownInvite, offerSeen, sendInvite, sendInvites } from "../growStore";
+import type { Candidate } from "@/lib/growCandidates";
+import { GROW_CHECK_EVENT, INVITE_KNOWN_EVENT, loadGrowOffer, loadKnownInvite, offerSeen, sendInvite, sendInvites } from "../growStore";
+import { EmailInvite, LinkedInInvite, MailPick, doneOf, firstOf, useInviteNote, type InviteDone } from "../InviteOne";
 import { takeOpenedGrow, useApp } from "../shell/pages";
 import { Ic } from "./icons";
 import { Av, Chip } from "./parts";
@@ -68,6 +72,10 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
   const [allShown, setAllShown] = useState(false);
   const [q, setQ] = useState("");
   const [said, setSaid] = useState<string | null>(null);
+  /** The row whose field is open, the ones invited here, and the address picked for someone with several. */
+  const [openRow, setOpenRow] = useState<string | null>(null);
+  const [sentTo, setSentTo] = useState<Record<string, InviteDone>>({});
+  const [mails, setMails] = useState<Record<string, string>>({});
   useEffect(() => {
     if (preload) return;
     let live = true;
@@ -86,7 +94,9 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
   const all = useMemo(() => data?.people ?? [], [data]);
   const people = useMemo(() => all.filter((p) => matchesQuery(p, null, q)), [all, q]);
   const members = useMemo(() => (data?.members ?? []).filter((m) => matchesQuery({ name: m.name, title: m.title, why: [] }, null, q)), [data, q]);
-  const mailable = all.filter((p) => p.reach === "email");
+  const mailable = all.filter((p) => p.reach === "email" && !sentTo[p.id]);
+  /** Looking for someone: one person a row, one button each. */
+  const finding = !!q.trim();
   const want = picked.size;
   const shownPeople = allShown || q ? people : people.slice(0, INVITE_SHOWN);
   const allOn = mailable.length > 0 && mailable.every((p) => picked.has(p.id));
@@ -103,25 +113,18 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
     setErr(null);
     if (!picked.size) return setBusy(false);
     const before = c.me.credits;
-    const r = await sendInvites([...picked]);
+    const ids = [...picked].filter((id) => !sentTo[id]);
+    const r = await sendInvites(ids, Object.fromEntries(Object.entries(mails).filter(([id]) => ids.includes(id))));
     setBusy(false);
     if (r.error) return setErr(r.error);
     setDone({ sent: r.sent ?? 0, waiting: r.waiting ?? 0, bonus: r.bonus ?? 0, credits: before + (r.bonus ?? 0) });
     c.refresh?.();
   };
-  /** LinkedIn only: the note goes to the clipboard, their profile opens, and the invite is kept as the member's own. */
-  // The profile opens from the link itself (a real <a target="_blank">, button audit #9): Merlin's tab never moves.
-  const viaLinkedIn = async (id: string) => {
-    const n = await loadGrowNote({ kc: id });
-    if ("error" in n) return setErr(n.error);
-    const r = await sendInvite({ kc: id, how: "linkedin" });
-    if (r.error) return setErr(r.error);
-    try {
-      await navigator.clipboard.writeText(`${n.note}\n\n${n.link}`);
-      setSaid("Your note is copied. Paste it in a LinkedIn message.");
-    } catch {
-      setSaid(`Send this link on LinkedIn: ${n.link}`);
-    }
+  const rowDone = (id: string, d: InviteDone) => {
+    setSentTo((x) => ({ ...x, [id]: d }));
+    setOpenRow(null);
+    setPicked((x) => (x.has(id) ? new Set([...x].filter((y) => y !== id)) : x));
+    if (d.earned || d.bonus) c.refresh?.();
   };
   // Day 1 goes on: the warm ways in Merlin found (step 3).
   const toWarm = () => {
@@ -203,7 +206,7 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
                 </Chip>
               </span>
             )}
-            {mailable.length > 0 && (
+            {!finding && mailable.length > 0 && (
               <div className="gw-selall">
                 <label>
                   <input type="checkbox" checked={allOn} onChange={selectAll} data-select-all />
@@ -225,37 +228,23 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
             )}
             <ul className="gw-people" aria-label="Fractionals you know">
               {shownPeople.map((p) => (
-                <li key={p.id} data-grade={p.grade} data-reach={p.reach}>
-                  {p.reach === "email" ? (
-                    <label className={`gw-person${picked.has(p.id) ? " on" : ""}`}>
-                      <input type="checkbox" checked={picked.has(p.id)} onChange={() => toggle(p.id)} />
-                      <Av name={p.name} s={40} />
-                      <span className="gw-person-t">
-                        <b>{p.name}</b>
-                        <span>{personLine(p.title, p.why[0])}</span>
-                      </span>
-                    </label>
-                  ) : (
-                    <div className="gw-person">
-                      <Av name={p.name} s={40} />
-                      <span className="gw-person-t">
-                        <b>{p.name}</b>
-                        <span>{personLine(p.title, p.why[0])}</span>
-                      </span>
-                      {p.reach === "linkedin" && (
-                        p.linkedin ? (
-                          <a className="m-btn m-btn-secondary m-btn-sm" href={p.linkedin} target="_blank" rel="noopener noreferrer" onClick={() => void viaLinkedIn(p.id)} data-invite-linkedin>
-                            Invite on LinkedIn
-                          </a>
-                        ) : (
-                          <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void viaLinkedIn(p.id)} data-invite-linkedin>
-                            Invite on LinkedIn
-                          </button>
-                        )
-                      )}
-                    </div>
-                  )}
-                </li>
+                <PersonRow
+                  key={p.id}
+                  p={p}
+                  finding={finding}
+                  lone={finding && people.length === 1}
+                  on={picked.has(p.id)}
+                  toggle={() => toggle(p.id)}
+                  open={openRow === p.id}
+                  setOpen={(o) => setOpenRow(o ? p.id : null)}
+                  mail={mails[p.id]}
+                  setMail={(e) => {
+                    setMails((m) => ({ ...m, [p.id]: e }));
+                    if (!finding) setPicked((x) => new Set([...x, p.id]));
+                  }}
+                  done={sentTo[p.id]}
+                  onDone={(d) => rowDone(p.id, d)}
+                />
               ))}
             </ul>
             {!allShown && !q && people.length > INVITE_SHOWN && (
@@ -287,7 +276,8 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
                 </ul>
               </>
             )}
-            {mailable.length > 0 && (
+            {!finding && missing.length > 0 && <FindMore find={missing} onLeave={onClose} />}
+            {!finding && mailable.length > 0 && (
               <div className="gw-foot">
                 {room && (
                   <p className="gw-room" role="status" data-more-tomorrow>
@@ -300,9 +290,16 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
                   </p>
                 )}
                 <div className="gw-acts">
-                  <button type="button" className="m-btn m-btn-primary gw-wide" disabled={busy || !data.canSend || !picked.size} onClick={() => void send()} data-invite-many>
-                    {busy ? "Sending…" : inviteManyButton(picked.size)}
-                  </button>
+                  {/* Nobody ticked: the button ticks them, never a grey one that says to. */}
+                  {picked.size ? (
+                    <button type="button" className="m-btn m-btn-primary gw-wide" disabled={busy || !data.canSend} onClick={() => void send()} data-invite-many>
+                      {busy ? "Sending…" : inviteManyButton(picked.size)}
+                    </button>
+                  ) : (
+                    <button type="button" className="m-btn m-btn-primary gw-wide" onClick={() => setPicked(new Set(mailable.map((p) => p.id)))} data-tick-all>
+                      {mailable.length === 1 ? `Tick ${firstOf(mailable[0].name)}` : `Tick all ${mailable.length.toLocaleString("en-US")}`}
+                    </button>
+                  )}
                   <button type="button" className="m-btn m-btn-ghost gw-wide" onClick={onClose} data-skip>
                     Skip for now
                   </button>
@@ -313,6 +310,107 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * One fractional on the list. A box for someone an email can go to; while the member is looking for someone, Invite in its
+ * place, one tap. With no address on file, Invite (or their name) opens the field for one.
+ */
+function PersonRow({ p, finding, lone, on, toggle, open, setOpen, mail, setMail, done, onDone }: { p: Candidate; finding: boolean; /** The only one found: Invite is the green button. */ lone: boolean; on: boolean; toggle: () => void; open: boolean; setOpen: (o: boolean) => void; mail?: string; setMail: (e: string) => void; done?: InviteDone; onDone: (d: InviteDone) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const has = p.reach === "email";
+  const first = firstOf(p.name);
+  const who = (
+    <>
+      <Av name={p.name} s={40} />
+      <span className="gw-person-t">
+        <b>{p.name}</b>
+        <span>{personLine(p.title, p.why[0])}</span>
+      </span>
+    </>
+  );
+  /** Found by name, with an address: one tap sends it. */
+  const go = async () => {
+    if (busy) return;
+    setBusy(true);
+    setErr(null);
+    const r = await sendInvite({ kc: p.id, how: "send", ...(mail ? { email: mail } : {}) });
+    setBusy(false);
+    if (r.error) return setErr(r.error);
+    onDone(doneOf(r));
+  };
+  const several = has && !done && (p.mails ?? 0) > 1;
+  return (
+    <li data-grade={p.grade} data-reach={p.reach} data-open={open ? "1" : undefined}>
+      <div className={`gw-row${on && !finding && !done ? " on" : ""}${open ? " open" : ""}`}>
+        {done ? (
+          <div className="gw-person" data-row-invited>
+            {who}
+            <span className="gw-got" role="status">
+              <Chip kind="forest" sm>
+                <Ic n="check" /> {done.words}
+              </Chip>
+              {done.earned > 0 && (
+                <b data-row-earned>
+                  +{done.earned} {done.earned === 1 ? "credit" : "credits"}
+                </b>
+              )}
+            </span>
+          </div>
+        ) : has && !finding ? (
+          <label className="gw-person">
+            <input type="checkbox" checked={on} onChange={toggle} />
+            {who}
+          </label>
+        ) : (
+          <div className="gw-person">
+            {has ? (
+              who
+            ) : (
+              <button type="button" className="gw-who" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`Invite ${p.name}`}>
+                {who}
+              </button>
+            )}
+            {!open || has ? (
+              <button type="button" className={`m-btn ${lone || open ? "m-btn-primary" : "m-btn-secondary"} m-btn-sm`} disabled={busy} onClick={() => (has ? void go() : setOpen(true))} aria-label={`Invite ${p.name}`} data-row-invite>
+                {busy ? "Sending…" : "Invite"}
+              </button>
+            ) : (
+              <button type="button" className="m-iconbtn sm plain" onClick={() => setOpen(false)} aria-label={`Close ${first}'s invite`}>
+                <Ic n="x" />
+              </button>
+            )}
+          </div>
+        )}
+        {several && !open && (
+          <button type="button" className="iv1-li gw-several" onClick={() => setOpen(true)} data-several>
+            {mail ? `To ${mail}` : `${p.mails} emails for ${first}`}
+          </button>
+        )}
+        {err && (
+          <p className="iv1-err" role="alert">
+            {err}
+          </p>
+        )}
+        {open && !done && <RowMore p={p} mail={mail} setMail={(e) => (setMail(e), setOpen(false))} onDone={onDone} />}
+      </div>
+    </li>
+  );
+}
+
+/** Under an open row: the field for their email, or the member's own addresses for them to pick from; then LinkedIn. */
+function RowMore({ p, mail, setMail, onDone }: { p: Candidate; mail?: string; setMail: (e: string) => void; onDone: (d: InviteDone) => void }) {
+  const t = { kc: p.id };
+  const note = useInviteNote(t);
+  const n = note && !("error" in note) ? note : null;
+  if (p.reach === "email") return <div className="gw-more">{n?.mails ? <MailPick name={p.name} mails={n.mails} value={mail ?? n.mails[0].email} onPick={setMail} /> : <p className="gw-note">{note ? "Their emails didn't load. Try again." : "Getting their emails…"}</p>}</div>;
+  return (
+    <div className="gw-more">
+      <EmailInvite t={t} name={p.name} note={note} onDone={onDone} />
+      <LinkedInInvite t={t} name={p.name} note={note} onSent={() => onDone(doneOf({}))} />
     </div>
   );
 }

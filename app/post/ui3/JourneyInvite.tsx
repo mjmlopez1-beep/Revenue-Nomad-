@@ -7,7 +7,7 @@
  *
  *  1. Find a fractional you know, by name: the same people Team up and Refer it find (lib/peers.ts joinFind),
  *     members on Merlin (On Merlin already) and fractionals not on it yet. For one of those: Copy invite, Find
- *     them on LinkedIn (the invite copied first), and Open in Gmail only when their address is known to the
+ *     Message on LinkedIn (the note to copy, then their profile, ../InviteOne.tsx), and Open in Gmail only when their address is known to the
  *     member (it goes into the Gmail link, never on screen).
  *  2. Your invite link: Copy, Post it on LinkedIn (LinkedIn's own share page with the link) and Copy the message.
  *
@@ -23,10 +23,11 @@ import { REFERRAL_BONUS } from "@/lib/tableFields";
 import { FIND_MIN, inviteText, standingOf, standingWords, type JoinInvite, type PeerFind, type PeerFindResult } from "@/lib/peersCore";
 import { gmailLink } from "@/lib/moveNote";
 import { useToast } from "../../ui/shared";
-import { noEmailWords } from "../NoEmail";
 import { useApp } from "../shell/pages";
 import { WARM_OPENS } from "@/lib/paths/types";
 import { copyText } from "../hooks";
+import { EmailInvite, LinkedInInvite } from "../InviteOne";
+import { linkedinGo } from "@/lib/linkedinLink";
 import { inviteMessage, inviteUrl } from "../earnBack";
 import { findToInvite, loadJoinInvite } from "../peersStore";
 import { loadGrowNote, sendInvite } from "../growStore";
@@ -288,7 +289,9 @@ function PickedInvite({ who, marked, onCopy, onUsed, onBack }: { who: PeerFind; 
   const link = to ? `${window.location.origin}${to.link}` : "";
   const text = inviteText(note, link);
   const gmail = to?.to ? gmailLink(to.to, "Join me on Merlin", text) : null;
-  const li = to?.profile && /^https:\/\/([a-z]{2,3}\.)?linkedin\.com\/in\//i.test(to.profile) ? to.profile : `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent([who.name, to?.company].filter(Boolean).join(" "))}`;
+  const li = linkedinGo({ link: to?.profile, name: who.name, company: to?.company });
+  /** No address anywhere: the member adds one, and Merlin sends it. */
+  const asks = !!favor?.connect?.ask;
   return (
     <div className="jri-pick" data-invite-pick>
       <div className="jri-row jri-row-on">
@@ -332,6 +335,18 @@ function PickedInvite({ who, marked, onCopy, onUsed, onBack }: { who: PeerFind; 
               <p className="jri-l">Or send it yourself</p>
             </>
           )}
+          {asks && !sent && (
+            <>
+              <EmailInvite t={{ who: who.id }} name={who.name} note={favor} onDone={(d) => (setSent(d.words), onUsed())} />
+              <p className="jri-l">Or send it yourself</p>
+            </>
+          )}
+          {asks && sent && (
+            <p className="jri-favor-sent" role="status">
+              <Ic n="check" />
+              {sent}
+            </p>
+          )}
           <label className="jri-l" htmlFor={noteId}>
             Your note to {to.first}
           </label>
@@ -340,7 +355,7 @@ function PickedInvite({ who, marked, onCopy, onUsed, onBack }: { who: PeerFind; 
           <div className="jri-acts">
             <button
               type="button"
-              className={`m-btn ${favor?.canSend ? "m-btn-secondary" : "m-btn-primary"}`}
+              className={`m-btn ${favor?.canSend || asks ? "m-btn-secondary" : "m-btn-primary"}`}
               data-copy-invite
               onClick={() => {
                 void sendInvite({ who: who.id, how: "copy" });
@@ -350,20 +365,7 @@ function PickedInvite({ who, marked, onCopy, onUsed, onBack }: { who: PeerFind; 
               <Ic n="copy" />
               Copy invite
             </button>
-            <a
-              className="m-btn m-btn-secondary"
-              href={li}
-              target="_blank"
-              rel="noopener noreferrer"
-              data-find-linkedin
-              onClick={() => {
-                void sendInvite({ who: who.id, how: "linkedin" });
-                void copyText(text).then((ok) => ok && onUsed());
-              }}
-              title={`Copies your invite and opens ${to.profile ? `${to.first}'s LinkedIn` : `a LinkedIn search for ${to.name}`}. Nothing is sent.`}
-            >
-              Find {to.first} on LinkedIn
-            </a>
+            <LinkedInInvite t={{ who: who.id }} name={who.name} text={text} go={li} onSent={onUsed} className="m-btn m-btn-secondary" />
             {gmail && (
               <a
                 className="m-btn m-btn-secondary"
@@ -380,7 +382,6 @@ function PickedInvite({ who, marked, onCopy, onUsed, onBack }: { who: PeerFind; 
               </a>
             )}
           </div>
-          {!gmail && <p className="jri-muted" role="status">{noEmailWords(to.first)} Copy the invite, or find them on LinkedIn and paste it there.</p>}
         </>
       )}
       <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={onBack}>

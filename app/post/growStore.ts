@@ -44,9 +44,11 @@ export const loadGrowMap = () =>
 export const loadGrowTile = () => get<{ counts: MapCounts; words: { head: string; why?: string; fr: string; paths: string; week: string | null; layers?: string | null; line: string }; card: MapCard }>({ grow: "tile" }, "Your map didn't load.");
 export const loadGrowOffer = () => get<{ offer: boolean; n: number }>({ grow: "offer" }, "");
 
-export const sendInvite = (a: { who?: string; email?: string; name?: string; cand?: string; kc?: string; how: "send" | "copy" | "linkedin" | "gmail"; note?: string }) =>
-  post<{ message: string; id?: string }>({ action: { type: "grow.invite", ...a } });
-export const sendInvites = (ids: string[] | "all") => post<{ message: string; sent?: number; waiting?: number; noAddress?: number; bonus?: number }>({ action: { type: "grow.inviteMany", ids } });
+export const sendInvite = (a: { who?: string; email?: string; name?: string; cand?: string; kc?: string; how: "send" | "copy" | "linkedin" | "gmail"; note?: string; share?: boolean }) =>
+  post<{ message: string; id?: string; sent?: number; waiting?: number; bonus?: number; saved?: boolean; earned?: number }>({ action: { type: "grow.invite", ...a } });
+/** `mails`: the address the member picked for someone with several, by id. */
+export const sendInvites = (ids: string[] | "all", mails: Record<string, string> = {}) =>
+  post<{ message: string; sent?: number; waiting?: number; noAddress?: number; bonus?: number }>({ action: { type: "grow.inviteMany", ids, ...(Object.keys(mails).length ? { mails } : {}) } });
 export const offerSeen = () => post<{ message: string }>({ action: { type: "grow.offerSeen" } });
 
 /** Open Invite the fractionals you know from anywhere on the page (InviteKnownHost listens), with these people ticked (Home's "Build your network"). */

@@ -19,6 +19,7 @@ import { contactsReady } from "./paths";
 import { personOfContact } from "./paths/find";
 import { worldOf } from "./paths/world";
 import { slugOf } from "./paths/match";
+import { sameSaidOf } from "./paths/same";
 import { networkOn, type MemberNetwork, type NetPerson } from "./google/types";
 import { nameMayShow, type PersonPlace } from "./california";
 import { isFreeMail, isStarterPersonId } from "./starter/types";
@@ -184,6 +185,7 @@ export async function minePeople(
 
   // 2. Google (Contacts, Calendar, Gmail headers) and what their own Claude or ChatGPT saved, at companies on Merlin and at none.
   const net = networkOn() ? S.network?.[me.id] : undefined;
+  const notThem = new Set(sameSaidOf(s, me.id).filter((x) => !x.yes).flatMap((x) => x.keys));
   if (net)
     for (const k of ["con", "cal", "gm", "claude"] as const) {
       const src = net[k];
@@ -205,6 +207,9 @@ export async function minePeople(
       };
       for (const [cid, co] of Object.entries(src.companies ?? {})) for (const p of co.people ?? []) one(p, g.companies.get(cid)?.name ?? null);
       for (const p of src.loose ?? []) one(p, null);
+      // Kept for their name alone (a seat holder's, met or written to once): the same person when the member knows them another way.
+      // Never one the member said isn't them ("Is this your contact?", lib/paths/same.ts).
+      for (const p of src.sameName ?? []) if (!notThem.has(`g:${p.key}`)) one(p, null);
     }
   for (const p of net?.claude?.fractionals ?? []) add({ src: "claude", name: p.name, email: p.email ?? null, title: p.title ?? null, company: p.company ?? null, emails: p.emails ?? 0, last: p.last ?? null, claude: true });
 

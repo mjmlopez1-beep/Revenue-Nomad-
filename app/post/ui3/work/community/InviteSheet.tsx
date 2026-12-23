@@ -30,6 +30,7 @@ import { inviteUrl } from "../../../earnBack";
 import { findToInvite } from "../../../peersStore";
 import { loadGrowNote, sendInvite } from "../../../growStore";
 import { FavorCard } from "../../JourneyInvite";
+import { KEEP_WORDS, LinkedInInvite, SHARE_WORDS } from "../../../InviteOne";
 import { Av } from "../parts";
 import { WIc } from "../icons";
 import "../../journey.css";
@@ -156,7 +157,7 @@ export function InviteSheetBody() {
     setSending(true);
     for (const x of toSend) {
       patch(x.key, { state: "sending", said: null });
-      const r = await inviteApi.send(x.who ? { who: x.who, ...(x.email.trim() ? { email: x.email.trim() } : {}), how: "send" } : { email: x.email, how: "send" });
+      const r = await inviteApi.send(x.who ? { who: x.who, ...(x.email.trim() ? { email: x.email.trim(), ...(x.note?.shares ? { share: true } : {}) } : {}), how: "send" } : { email: x.email, how: "send" });
       patch(x.key, r.error ? { state: "failed", said: r.error } : { state: "sent", said: r.message || "Sent." });
       if (!r.error) void c.act({ type: "journeyMark", what: "invite", ...(x.who ? { who: x.who } : {}) }, { quiet: true, silentError: true });
     }
@@ -302,6 +303,9 @@ export function InviteSheetBody() {
                 {x.who && x.state === "ready" && x.note && (needsMail(x) || x.email !== "" || x.note.canSend) && (
                   <MailFor x={x} needs={needsMail(x)} set={(email) => patch(x.key, { email })} />
                 )}
+                {x.who && x.state === "ready" && x.note?.connect?.ask && (
+                  <LinkedInInvite t={{ who: x.who }} name={x.name ?? "them"} note={x.note} onSent={() => patch(x.key, { state: "sent", said: "Sent on LinkedIn." })} />
+                )}
               </li>
             ))}
           </ul>
@@ -408,7 +412,7 @@ function MailFor({ x, needs, set }: { x: Invitee; needs: boolean; set: (email: s
         {firstWord(x.name) ? `${firstWord(x.name)}'s email` : "Their email"}
       </label>
       <input id={id} className="input jri-in" type="email" inputMode="email" autoComplete="off" placeholder="pat@company.com" value={x.email} onChange={(e) => set(e.target.value)} aria-invalid={bad} data-invite-mail />
-      {bad && <span className="jri-err">Like pat@company.com.</span>}
+      {bad ? <span className="jri-err">Like pat@company.com.</span> : x.note?.connect?.ask && <span className="iv1-why">{x.note.shares ? SHARE_WORDS : KEEP_WORDS}</span>}
     </span>
   );
 }
