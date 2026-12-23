@@ -134,6 +134,10 @@
   .u3p .cop-top .cop-acts:not(:has(.cop-left)) { flex-wrap: nowrap; }
   .u3p .cop-acts .cop-left { text-align: center; }
   .u3p .cop-top .cop-acts .m-btn-primary { flex: 1 1 auto; }
+  /* Three buttons: the main one has its own line and the other two share the next, so no button is narrower than its words. */
+  .u3p .cop-top .cop-acts:not(:has(.cop-left)):has(> :nth-child(3)) { flex-wrap: wrap; }
+  .u3p .cop-top .cop-acts:has(> :nth-child(3)) > .m-btn-primary { flex: 1 0 100%; }
+  .u3p .cop-top .cop-acts:has(> :nth-child(3)) > .m-btn-secondary { flex: 1 1 auto; }
   .u3p .cop-way { padding: 14px 6px; }
   .u3p .cop-chain li { padding: 0 3px; }
   /* Four people on a phone: one under the other, so every name and title has room for whole words. */
