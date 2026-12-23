@@ -245,6 +245,8 @@ run first-three npx tsx scripts/test-first-three.mts
 run company-record npx tsx scripts/test-company-record.mts
 # Home, the daily loop (scripts/test-home-loop.mts, owner 2026-12-21, the approved mockup): one server-built list for the day; every count is its list's length; add to targets, Undo, Not now, act and hide each move the company to the right place; opening a draft never marks a note sent; money only as typed; empty sections absent; loading shows no zeros; Free's answer names no locked company; the meeting question never with a calendar connected; a member a year in; Crystal Ball's order is Home's. In process, then Chromium at 390, 820, 1280 and 1800 on a server of its own, a made-up world (scripts/homeLoopWorld.mts).
 run home-loop env HOME_LOOP_PORT="$PORT" npx tsx scripts/test-home-loop.mts
+# The day turns over at the member's own midnight (scripts/test-local-day.mts, owner 2026-12-23): companies added at 9am, 8pm and 11:59pm keep their places until then, the next morning brings the next three, and Home, Crystal Ball, todays_moves, Today and the morning email agree, in Eastern, Sydney, both daylight saving nights and with no zone known; the zone is kept, checked, private and gone with the account. In process, on its own clock.
+run local-day npx tsx scripts/test-local-day.mts
 # The persona walk's findings fixed at the root (scripts/test-persona-fixes.mts): onboarding's hiring count and Crystal Ball's
 # day-one open roles from one rule, Home's heading and card from one count with Since your last visit, the trial's Open all
 # estimate, warm paths at locked companies named as the plan describes them with one action, the contributor's seat form,
@@ -290,6 +292,8 @@ run radar-ranges npx tsx scripts/test-radar-ranges.mts
 # Daily coverage and the signal matrix (lib/radar/coverage.ts, lib/radar/matrix.ts, docs/signal-matrix.md): every function counted, members with no function, Other or no ideal client not ready; high, building and warming tiers (a standing state never high intent); the day as the run makes it (sent before today not counted again, sent today still is, the cap); the counts add up; pure and read-only; the matrix's sources permitted and no licensed dataset; the gap ranking; the audit script prints counts only and writes nothing. In process, on a made-up seed.
 run signal-coverage npx tsx scripts/test-signal-coverage.mts
 run signals-wave1 npx tsx scripts/test-signals-wave1.mts
+# What was written this hour shows this hour (lib/radar/signals.ts hourEnd): each kind written half past the hour is in the hour's pass, dated as at that moment; dated in the next hour, it waits for it.
+run signals-now npx tsx scripts/test-signals-now.mts
 # Today before the table (GET ?today=1, lib/today.ts): the view's own Me, Crystal Ball's top 4, today's moves with records exactly as the table builds them (its locks with them), under 20 KB, the "Since Tuesday" counts. In process.
 run today npx tsx scripts/test-today.mts
 # Your three moves today (lib/moves.ts, lib/movesView.ts), the drafted note, the writing voice (lib/voice.ts, save_my_voice, my_voice, todays_moves) and Home's one-time Pro welcome: which three and in what order (someone you know, a seat holder or an open role, nothing), each plan, Google on, off and not connected, a move's record and person the member's own table's and network's, Done and Snooze (the next best, 7 days, the month's count, Undo, others untouched), every note template in every voice never with a locked name, a rate or another member's data, mail links with an address only when the member has it, what a voice refuses, todays_moves the same as Home, ?today=1 under its size, the welcome once. In process, billing live with made-up Stripe settings, fetch replaced.
@@ -954,6 +958,9 @@ run cow npx tsx scripts/test-cow.mts
 run own-keys npx tsx scripts/test-own-keys.mts
 run own-keys-doors npx tsx scripts/test-own-keys-doors.mts
 run kept-words npx tsx scripts/test-kept-words.mts
+
+# The tests' random numbers (scripts/dice.mjs, the one generator): no going round within a million, every size even, and no script with its own.
+run dice node scripts/test-dice.mjs
 
 # CI's jobs together run every suite above exactly once (scripts/test-ci-shards.mjs, scripts/ci-shards.mjs, .github/workflows/ci.yml): no
 # suite dropped or run twice, and the job "test" fails when one is missing, skipped, failed or never reported.

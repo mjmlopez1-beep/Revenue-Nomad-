@@ -10,6 +10,7 @@
  *
  *   npx tsx scripts/test-cold-passes.mts
  */
+import { dice } from "./dice.mjs";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { FNS, makeWorld } from "./perf-world.mts";
@@ -55,6 +56,34 @@ const R = await import("../lib/radar/index");
 const Sg = await import("../lib/radar/signals");
 const seed = await T.loadSeed();
 const s = await T.loadState();
+// 0. A state nobody has read yet: the pass builds its graph in steps (2026-12-23: in one piece it held the thread for over
+// a second at 24,000 companies), and the graph is the one built whole.
+{
+  const I = T.tableInternals as { graph: typeof T.tableInternals.graph; graphSteps: typeof T.tableInternals.graphSteps };
+  const { graph, graphSteps } = I;
+  let steps = 0;
+  let done = false;
+  let whole = 0;
+  I.graphSteps = function* (a, b) {
+    const g = graphSteps(a, b);
+    for (;;) {
+      const r = g.next();
+      if (r.done) return (done = true), r.value;
+      steps++;
+      yield;
+    }
+  };
+  I.graph = (a, b) => (!done && whole++, graph(a, b));
+  const now = Date.now();
+  await Sg.detectSignalsSliced(seed, s, now - 86_400_000, now, [], { own: true });
+  I.graph = graph;
+  I.graphSteps = graphSteps;
+  check("a pass on a state nobody has read builds its graph in steps, never in one piece", done && steps > 5 && !whole, { steps, done, whole });
+  const stepped = graph(seed, s);
+  const plain = graph(seed, { ...s });
+  const flat = (g: typeof plain) => JSON.stringify([[...g.companies], [...g.engagements], [...g.contacts]]);
+  check("the graph in steps is the graph built whole", stepped !== plain && plain.companies.size > 2000 && flat(stepped) === flat(plain), { companies: plain.companies.size });
+}
 const m = T.memberByToken(seed, W.ACTIVE[0].token, s)!;
 const cold = () => Sg.passStats().cold;
 const tryRead = async (name: string, f: () => unknown | Promise<unknown>) => {
@@ -141,17 +170,18 @@ await tryRead("an unlock from Crystal Ball", async () => {
 // departures, arrivals, a company's leaders, a seat ended, a sign-in); a fact written after the hour's start shows with
 // the refresh, never an hour later.
 const settled = async () => {
+  const busy = () => Sg.refreshStats().running || Sg.refreshStats().waiting;
   for (let k = 0; k < 600; k++) {
     await new Promise((r) => setTimeout(r, 25));
-    if (!Sg.refreshStats().running) {
+    if (!busy()) {
       await new Promise((r) => setTimeout(r, 100));
-      if (!Sg.refreshStats().running) return;
+      if (!busy()) return;
     }
   }
 };
 {
   const DAY = 86_400_000;
-  const rnd = ((x) => () => ((x = (x * 1103515245 + 12345) % 2 ** 31), x / 2 ** 31))(7);
+  const rnd = dice(7);
   const pick = <X,>(xs: X[]) => xs[Math.floor(rnd() * xs.length)];
   const ids = W.companies.map((c) => c.id);
   const bad: string[] = [];

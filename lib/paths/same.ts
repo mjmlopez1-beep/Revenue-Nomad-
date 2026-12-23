@@ -22,6 +22,7 @@ import { ownDomains, placeContact, placeConnection } from "./place";
 import { SAME_MAX, type MemberPaths, type PathsState, type SameAsk, type SameSaid } from "./types";
 import { blockedWith } from "./links";
 import { directoryOf, worldOf } from "./world";
+import { runSync, STEP_EVERY } from "../radar/steps";
 
 type WithPaths = State & { paths?: PathsState; network?: Record<string, MemberNetwork> };
 
@@ -81,7 +82,10 @@ export async function namesReady(s: State, memberId: string): Promise<void> {
 const touchOf = (x: NetPerson, nowMs: number): string => (x.last && ((x.meetings ?? 0) > 0 || (x.emails ?? 0) > 0) ? `${(x.meetings ?? 0) > 0 ? "You met" : "You emailed"}, last ${whenWords(x.last.slice(0, 10), nowMs)}` : "In your Google contacts");
 
 /** What to ask the member, worked out from their own sources and the seats they can see by name. `contacts`: who Merlin already matched (contactsOf). */
-export function asksOf(seed: Seed, s: State, m: Member, contacts: readonly Contact[], nowMs = Date.now()): Ask[] {
+export const asksOf = (seed: Seed, s: State, m: Member, contacts: readonly Contact[], nowMs = Date.now()): Ask[] => runSync(asksSteps(seed, s, m, contacts, nowMs));
+/** asksOf in steps (lib/radar/steps.ts), for a reader that gives the thread back between them. */
+export function* asksSteps(seed: Seed, s: State, m: Member, contacts: readonly Contact[], nowMs: number): Generator<void, Ask[]> {
+  let at = 0;
   const n = networkOn() ? (s as WithPaths).network?.[m.id] : undefined;
   const p = (s as WithPaths).paths?.[m.id];
   if (!n && !p?.linkedin?.rows.length && !p?.csv?.rows.length) return [];
@@ -97,8 +101,10 @@ export function asksOf(seed: Seed, s: State, m: Member, contacts: readonly Conta
   const add = (k: string, o: Option) => {
     if (!o.keys.some((x) => away.has(x))) found.set(k, [...(found.get(k) ?? []), o]);
   };
+  yield;
   if (n)
     for (const x of poolOf(n).values()) {
+      if ((++at & STEP_EVERY) === 0) yield;
       if (self(x)) continue;
       const k = nameMatchKey(x.name);
       const ks = k && names.has(k) ? [k] : likelyNames(x.name ?? nameInAddress(x.email));
@@ -110,6 +116,7 @@ export function asksOf(seed: Seed, s: State, m: Member, contacts: readonly Conta
   if (n) {
     const g = T.graph(seed, s);
     for (const id of networkIds(n)) {
+      if ((++at & STEP_EVERY) === 0) yield;
       const here = w.seatsAt.get(id);
       if (!here?.length) continue;
       const holders = new Map<string, string>();
@@ -129,9 +136,10 @@ export function asksOf(seed: Seed, s: State, m: Member, contacts: readonly Conta
   const liBy = byName(li, (r) => `${r.f} ${r.l}`);
   const csvBy = byName(csv, (r) => r.n);
   // A likely name in the files: "Liz" where the seat says "Elizabeth". Only names the files hold once each are read.
-  for (const [by, file] of [[csvBy, "c"], [liBy, "l"]] as const) for (const [k, at] of by) {
+  for (const [by, file] of [[csvBy, "c"], [liBy, "l"]] as const) for (const [k, rows] of by) {
+    if ((++at & STEP_EVERY) === 0) yield;
     if (names.has(k)) continue;
-    const i = at[0];
+    const i = rows[0];
     const name = file === "c" ? csv[i].n : `${li[i].f} ${li[i].l}`;
     for (const y of likelyNames(name)) {
       const c = file === "c" ? placeContact(w, dir, own, csv[i]) : placeConnection(w, dir, own, m.id, li[i]);
@@ -140,6 +148,7 @@ export function asksOf(seed: Seed, s: State, m: Member, contacts: readonly Conta
     }
   }
   for (const k of names.keys()) {
+    if ((++at & STEP_EVERY) === 0) yield;
     for (const i of liBy.get(k) ?? []) {
       const c = placeConnection(w, dir, own, m.id, li[i]);
       add(k, { keys: [c.key], email: c.email, line: li[i].d ? `LinkedIn connection since ${li[i].d!.slice(0, 4)}` : "Your LinkedIn connection" });
@@ -153,18 +162,23 @@ export function asksOf(seed: Seed, s: State, m: Member, contacts: readonly Conta
   const said = sameSaidOf(s, m.id);
   const g = T.graph(seed, s);
   const idx = T.memberIndex(seed, s);
+  yield;
   const known = F.knownCompanies(g, s, idx, m);
+  yield;
   const matched = new Set<string>();
   // Entries the member already gave to one person of that name are not offered for another.
   const taken = new Set(said.filter((x) => x.yes).flatMap((x) => x.keys));
-  for (const c of contacts)
+  for (const c of contacts) {
+    if ((++at & STEP_EVERY) === 0) yield;
     if (c.email && (c.seats?.length || (c.nameKey && (found.has(c.nameKey) || likelyNames(c.name).some((x) => found.has(x))))))
       for (const x of personsOfContact(w, c)) {
         if (c.email) matched.add(x);
       }
+  }
   const blocked = blockedWith(s, m.id);
   const out: Ask[] = [];
   for (const [k, raw] of found) {
+    if ((++at & STEP_EVERY) === 0) yield;
     // Each person of that name the records prove is their own question. Records nothing links are one question, and the yes
     // covers them all (lib/google peopleOfName).
     for (const { seats: ids } of peopleOfName(seed, s, k)) {

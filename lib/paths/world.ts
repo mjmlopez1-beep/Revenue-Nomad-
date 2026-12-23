@@ -28,7 +28,7 @@ const memo = new WeakMap<State, { month: number; w: World }>();
 export const WORLD_BLIND: ReadonlySet<string> = new Set([
   "pipeline", "routes", "routeStats", "moves", "ledger", "follows", "signals", "inbox", "personDrafts", "companyNotes",
   // What a visit writes (lib/table.ts touch), beside `seen` and `ips`: the world asks of those only whether a member ever came.
-  "visitDays", "firstOpen", "inviteJoins", "sentLinks", "signins", "jobRuns",
+  "visitDays", "zones", "firstOpen", "inviteJoins", "sentLinks", "signins", "jobRuns",
 ]);
 let last: { seed: Seed; ver: number; month: number; w: World } | null = null;
 

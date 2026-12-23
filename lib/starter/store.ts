@@ -33,9 +33,10 @@ import { siteKey } from "../tableFields";
 import { loadSeed, loadState, tableInternals as T, type Seed, type State } from "../table";
 import type { Icp } from "../tableTypes";
 import { ownInvitesOnly } from "../ownsites/types";
+import { giveWay } from "../stateCopy";
 import {
   FRACTIONAL_TARGET, FULL_MAX, PER_COMPANY, countsOf, junkName, PILOT, STARTER_BY, STARTER_GROUPS, emptyCounts, emptyStarter, isFreeMail, pickDecisionMakers, profileLink, starterPersonId,
-  type StarterAttempt, type StarterGroup, type StarterMode, type StarterRun, type StarterState,
+  type AgainAttempt, AGAIN_TRIES, type StarterAttempt, type StarterGroup, type StarterMode, type StarterRun, type StarterState,
 } from "./types";
 
 type G = ReturnType<typeof T.graph>;
@@ -50,6 +51,9 @@ export const personKey = (name: string, domain: string) => createHash("sha256").
 export const searchKey = (name: string, holder: string) => createHash("sha256").update(`starter-search:${nameKey(name)}|${holder}`).digest("base64url").slice(0, 24);
 /** The ledger's one-way key for a fractional asked for by profile link: no name, no link in it. */
 export const profileKey = (name: string, link: string) => createHash("sha256").update(`starter-profile:${nameKey(name)}|${link.toLowerCase()}`).digest("base64url").slice(0, 24);
+
+/** The ledger's one-way key for a person's second try: from the name and the person key, whichever path tried them first. */
+export const againKey = (name: string, holder: string) => createHash("sha256").update(`starter-again:${nameKey(name)}|${holder}`).digest("base64url").slice(0, 24);
 
 export interface Target {
   g: StarterGroup;
@@ -250,7 +254,7 @@ export async function frTargets(o: { skip?: Iterable<string>; limit?: number } =
     }
     if (!pick) continue;
     const key = personKey(pick.name, domain);
-    if (job.people[key] || skip.has(key)) continue;
+    if (job.people[key] || skip.has(key) || job.again?.[againKey(pick.name, k)]?.p) continue;
     rows.push({ g: "fr", key, seatId: pick.seatId, companyId: pick.companyId, name: pick.name, domain, now: pick.now });
   }
   rows.sort((a, b) => b.now - a.now || a.key.localeCompare(b.key));
@@ -282,6 +286,8 @@ function profileOfHolder(s: State, seats: { seatId: string; companyId: string }[
   return { link: links.size === 1 ? [...links][0] : null, email };
 }
 
+const whyWords = (why: NonNullable<ReturnType<typeof neverWhy>>): CantWhy => (why === "california" ? "in California" : why === "abroad" ? "outside the United States" : "asked to be removed");
+
 /** One seat holder with no firm website on file, every person-level rule applied (fpTargets, fsTargets). */
 interface Holder {
   /** The seed's person key, or "seat:<id>": no name in it. */
@@ -295,7 +301,22 @@ interface Holder {
   clientNames: string[];
   /** The function of the seat picked. */
   fn: string | null;
+  /** Their own firm's domain on file (only with `sites`). */
+  site?: string;
+  /** Where they hold or held the seats read here: each company once, a current seat first. */
+  held: HeldAt[];
+  /** How many seats they hold or held. */
+  seats: number;
 }
+export interface HeldAt {
+  companyId: string;
+  domain: string | null;
+  name: string;
+  current: boolean;
+}
+
+/** Why a fractional can't be tried in the second pass, for the admin's counts. */
+export type CantWhy = "email on file" | "in California" | "outside the United States" | "asked to be removed" | "out of view" | "name can't be searched" | "same name at the same company" | "not in the first pass yet" | "second try done";
 
 /**
  * Seat holders with no firm website on file (none in Seed.ownSites, none the own-site job found),
@@ -305,15 +326,17 @@ interface Holder {
  * they hold or held a seat), and the person's own place on those records. Their seats are one
  * person's by the seed's person key, else the seat alone.
  */
-async function holdersWithoutSite(): Promise<{ job: StarterState; holders: Holder[] }> {
+async function holdersWithoutSite(o: { sites?: boolean; note?: (why: CantWhy) => void } = {}): Promise<{ job: StarterState; holders: Holder[] }> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-  const g = T.graph(seed, s);
+  const g = o.sites ? await T.graphSliced(seed, s) : T.graph(seed, s);
+  const note = o.note ?? (() => undefined);
   const job = s.starterJob ?? emptyStarter();
   const priv = T.privateMemberKeys(seed, s);
   const links = seed.ownSites ?? {};
   const keys = T.seedHolderKeys(seed);
   const groups = new Map<string, string[]>();
   for (const e of g.engagements.values()) {
+    if (o.sites) await giveWay(10);
     const v = T.valueOf(e, s, "operator");
     if (!v?.pub || v.status !== "live") continue;
     const k = keys.get(e.id) ?? `seat:${e.id}`;
@@ -323,6 +346,7 @@ async function holdersWithoutSite(): Promise<{ job: StarterState; holders: Holde
   }
   const byCompany = new Map<string, PNode[]>();
   for (const p of g.contacts.values()) {
+    if (o.sites) await giveWay(10);
     const l = byCompany.get(p.companyId);
     if (l) l.push(p);
     else byCompany.set(p.companyId, [p]);
@@ -330,6 +354,7 @@ async function holdersWithoutSite(): Promise<{ job: StarterState; holders: Holde
   // Every seat by its holder's name, for the companies where they hold or held a seat (a member's own seats included).
   const seatsByName = new Map<string, string[]>();
   for (const e of g.engagements.values()) {
+    if (o.sites) await giveWay(10);
     const n = T.live(e, s, "operator");
     if (!n) continue;
     const k = nameKey(n);
@@ -339,13 +364,26 @@ async function holdersWithoutSite(): Promise<{ job: StarterState; holders: Holde
   }
   const holders: Holder[] = [];
   for (const [k, seats] of groups) {
+    // The second pass reads everyone at once: the thread is given back as it goes.
+    if (o.sites) await giveWay(10);
     const own = s.ownSitesJob?.people[k];
-    if (own && (own.s === "removed" || own.s === "undone")) continue;
+    if (own && (own.s === "removed" || own.s === "undone")) {
+      note("out of view");
+      continue;
+    }
     const link = links[k];
-    if (link && ownDomain(link.site || (own && !own.dry ? own.site : undefined))) continue;
-    if (own && !own.dry && ownDomain(own.site)) continue;
-    if (s.ownEmails?.[k] && !s.ownEmails[k].pending) continue;
-    if (seats.some((id) => s.values[`${starterPersonId(id)}.email`])) continue;
+    const linked = link ? ownDomain(link.site || (own && !own.dry ? own.site : undefined)) : null;
+    if (linked && !o.sites) continue;
+    if (own && !own.dry && ownDomain(own.site) && !linked) {
+      // A website the own-site job found, on no path of the first pass.
+      note("not in the first pass yet");
+      continue;
+    }
+    if ((s.ownEmails?.[k] && !s.ownEmails[k].pending) || seats.some((id) => s.values[`${starterPersonId(id)}.email`])) {
+      note("email on file");
+      continue;
+    }
+    let cant: CantWhy = "name can't be searched";
     let pick: { seatId: string; companyId: string; name: string; now: number } | null = null;
     const named: { seatId: string; companyId: string; name: string; now: number }[] = [];
     for (const seatId of seats) {
@@ -353,29 +391,47 @@ async function holdersWithoutSite(): Promise<{ job: StarterState; holders: Holde
       const v = T.valueOf(e, s, "operator");
       if (!e || !v?.pub || v.status !== "live") continue;
       const name = v.value.trim();
-      if (!name || name.split(/\s+/).length < 2 || priv.has(nameKey(name))) continue;
+      if (!name || name.split(/\s+/).length < 2) continue;
+      if (priv.has(nameKey(name))) {
+        cant = "out of view";
+        continue;
+      }
       const geo = T.geoOf(g.companies.get(e.companyId), s);
-      if (neverWhy({ companyCountry: geo.country ?? null, companyRegion: geo.region ?? null, optedOut: T.leaderOff(s, e.companyId, name) })) continue;
+      const why = neverWhy({ companyCountry: geo.country ?? null, companyRegion: geo.region ?? null, optedOut: T.leaderOff(s, e.companyId, name) });
+      if (why) {
+        cant = whyWords(why);
+        continue;
+      }
       const now = seatRank(e, s);
       named.push({ seatId, companyId: e.companyId, name, now });
       if (!pick || now > pick.now) pick = { seatId, companyId: e.companyId, name, now };
     }
-    if (!pick) continue;
+    if (!pick) {
+      note(cant);
+      continue;
+    }
     const name = pick.name;
     const held = named.filter((x) => nameKey(x.name) === nameKey(name));
     const prof = profileOfHolder(s, held, name, byCompany);
-    if (prof.email) continue;
+    if (prof.email) {
+      note("email on file");
+      continue;
+    }
     // The person's own place on any record by their name there: California or abroad keeps them in Merlin.
-    let never = false;
+    let never: CantWhy | null = null;
     for (const { companyId } of held)
       for (const p of byCompany.get(companyId) ?? []) {
         const nv = T.valueOf(p, s, "name");
         if (!p.own && nv?.status === "live" && nameKey(nv.value) === nameKey(name)) {
           const geo = T.geoOf(g.companies.get(companyId), s);
-          if (neverWhy({ ...placeOf(p, s), companyCountry: geo.country ?? null, companyRegion: geo.region ?? null, optedOut: T.leaderOff(s, companyId, name) })) never = true;
+          const why = neverWhy({ ...placeOf(p, s), companyCountry: geo.country ?? null, companyRegion: geo.region ?? null, optedOut: T.leaderOff(s, companyId, name) });
+          if (why) never = whyWords(why);
         }
       }
-    if (never) continue;
+    if (never) {
+      note(never);
+      continue;
+    }
     const clients = new Set<string>();
     const clientNames = new Set<string>();
     for (const companyId of new Set([...seats.map((id) => g.engagements.get(id)?.companyId ?? ""), ...(seatsByName.get(nameKey(name)) ?? [])])) {
@@ -385,9 +441,17 @@ async function holdersWithoutSite(): Promise<{ job: StarterState; holders: Holde
       const cn = T.live(c, s, "name");
       if (cn) clientNames.add(cn);
     }
+    const heldAt = new Map<string, HeldAt>();
+    if (o.sites)
+      for (const h of [...held].sort((x, y) => y.now - x.now)) {
+        if (heldAt.has(h.companyId)) continue;
+        const c = g.companies.get(h.companyId);
+        const d = siteKey(T.live(c, s, "website"));
+        heldAt.set(h.companyId, { companyId: h.companyId, domain: d && !d.includes("/") ? d : null, name: T.live(c, s, "name") ?? "", current: h.now === 2 });
+      }
     const pe = g.engagements.get(pick.seatId);
     const fn = pe ? (T.fnOf(pe, s) ?? null) : null;
-    holders.push({ k, name, pick: { seatId: pick.seatId, companyId: pick.companyId, now: pick.now }, link: prof.link, clients: [...clients], clientNames: [...clientNames], fn });
+    holders.push({ k, name, pick: { seatId: pick.seatId, companyId: pick.companyId, now: pick.now }, link: prof.link, clients: [...clients], clientNames: [...clientNames], fn, ...(linked ? { site: linked } : {}), held: [...heldAt.values()], seats: held.length });
   }
   return { job, holders };
 }
@@ -404,7 +468,7 @@ export async function fpTargets(o: { skip?: Iterable<string>; limit?: number } =
   for (const h of holders) {
     if (!h.link) continue;
     const key = profileKey(h.name, h.link);
-    if (job.people[key] || skip.has(key) || job.people[searchKey(h.name, h.k)]) continue;
+    if (job.people[key] || skip.has(key) || job.people[searchKey(h.name, h.k)] || job.again?.[againKey(h.name, h.k)]?.p) continue;
     rows.push({ g: "fp", key, seatId: h.pick.seatId, companyId: h.pick.companyId, name: h.name, domain: "", link: h.link, clients: h.clients, now: h.pick.now });
   }
   rows.sort((a, b) => b.now - a.now || a.key.localeCompare(b.key));
@@ -424,11 +488,105 @@ export async function fsTargets(o: { skip?: Iterable<string>; limit?: number } =
   for (const h of holders) {
     if (h.link || junkName(h.name)) continue;
     const key = searchKey(h.name, h.k);
-    if (job.people[key] || skip.has(key)) continue;
+    if (job.people[key] || skip.has(key) || job.again?.[againKey(h.name, h.k)]?.p) continue;
     rows.push({ g: "fs", key, seatId: h.pick.seatId, companyId: h.pick.companyId, name: h.name, domain: "", clients: h.clients, clientNames: h.clientNames, current: h.pick.now === 2, fn: h.fn, now: h.pick.now });
   }
   rows.sort((a, b) => b.now - a.now || a.key.localeCompare(b.key));
   return rows.slice(0, o.limit ?? rows.length).map(({ now: _n, ...t }) => t); // eslint-disable-line @typescript-eslint/no-unused-vars
+}
+
+/** Someone to try a second time (mode "again"). */
+export interface AgainTarget extends Target {
+  /** The person's key on the seed, for the rules asked again right before anything is sent. */
+  k: string;
+  site?: string;
+  held: HeldAt[];
+  /** The providers the first pass asked by this very profile link or firm website: not asked the same thing again. */
+  asked: { link?: string; site?: string };
+  /** An earlier second try a provider failed at. */
+  before?: AgainAttempt;
+}
+
+/**
+ * The second pass's people: every fractional the rules let through (holdersWithoutSite, with a firm website or without)
+ * with no email on file, whose entry in the ledger is a miss, not kept or failed. Never someone the ledger marks by
+ * place, never two people of one name at one company, and nobody twice, except someone a provider failed at (in a later
+ * run, AGAIN_TRIES times in all). In a seat now first, then ended in the last 12 months, then several seats, then the
+ * rest. `spread` picks evenly through that order: a trial is a fair sample of everyone.
+ */
+export async function againTargets(o: { limit?: number; skip?: ReadonlySet<string>; run?: string; spread?: boolean } = {}): Promise<{ targets: AgainTarget[]; can: number; cant: Partial<Record<CantWhy, number>> }> {
+  const cant: Partial<Record<CantWhy, number>> = {};
+  const note = (why: CantWhy) => void (cant[why] = (cant[why] ?? 0) + 1);
+  const { job, holders } = await holdersWithoutSite({ sites: true, note });
+  // How many people hold a seat at each company under each name.
+  const same = new Map<string, number>();
+  const at = (h: Holder, c: HeldAt) => `${nameKey(h.name)}|${c.companyId}`;
+  for (const h of holders) {
+    await giveWay(10);
+    for (const c of h.held) same.set(at(h, c), (same.get(at(h, c)) ?? 0) + 1);
+  }
+  const rows: (AgainTarget & { rank: number })[] = [];
+  for (const h of holders) {
+    await giveWay(10);
+    const tried = [
+      h.site ? { g: "fr" as const, a: job.people[personKey(h.name, h.site)] } : null,
+      h.link ? { g: "fp" as const, a: job.people[profileKey(h.name, h.link)] } : null,
+      { g: "fs" as const, a: job.people[searchKey(h.name, h.k)] },
+    ].filter((x): x is { g: "fr" | "fp" | "fs"; a: StarterAttempt } => !!x?.a);
+    const key = againKey(h.name, h.k);
+    const before = job.again?.[key];
+    if (tried.some((x) => x.a.p) || before?.p) {
+      note("in California");
+      continue;
+    }
+    if (tried.some((x) => x.a.s === "hit") || (before && (before.s !== "error" || (before.n ?? 1) >= AGAIN_TRIES || before.r === o.run))) {
+      note("second try done");
+      continue;
+    }
+    if (!tried.length) {
+      note(junkName(h.name) ? "name can't be searched" : "not in the first pass yet");
+      continue;
+    }
+    if (junkName(h.name)) {
+      note("name can't be searched");
+      continue;
+    }
+    if (h.held.some((c) => (same.get(at(h, c)) ?? 0) > 1)) {
+      note("same name at the same company");
+      continue;
+    }
+    if (o.skip?.has(key)) continue;
+    const g = tried[0].g;
+    const answered = (x: { a: StarterAttempt } | undefined) => !!x && x.a.s !== "error";
+    // By link: the profile link path, or the search path at an ended seat (at a current one it never asked by link).
+    const byLink = answered(tried.find((x) => x.g === "fp")) || (answered(tried.find((x) => x.g === "fs")) && h.pick.now !== 2);
+    rows.push({
+      g, key, k: h.k, seatId: h.pick.seatId, companyId: h.pick.companyId, name: h.name, domain: "", clients: h.clients, clientNames: h.clientNames, current: h.pick.now === 2, fn: h.fn, held: h.held,
+      ...(h.link ? { link: h.link } : {}),
+      ...(h.site ? { site: h.site } : {}),
+      asked: { ...(byLink && h.link ? { link: h.link } : {}), ...(answered(tried.find((x) => x.g === "fr")) && h.site ? { site: h.site } : {}) },
+      ...(before ? { before } : {}),
+      rank: h.pick.now === 2 ? 0 : h.pick.now === 1 ? 1 : h.seats > 1 ? 2 : 3,
+    });
+  }
+  rows.sort((a, b) => a.rank - b.rank || a.key.localeCompare(b.key));
+  const want = Math.min(o.limit ?? rows.length, rows.length);
+  const picked = o.spread ? Array.from({ length: want }, (_, i) => rows[Math.floor((i * rows.length) / want)]) : rows.slice(0, want);
+  return { targets: picked.map(({ rank: _r, ...t }) => t), can: rows.length, cant }; // eslint-disable-line @typescript-eslint/no-unused-vars
+}
+
+const privOf = new WeakMap<State, Set<string>>();
+/** The rules that can change while a run goes, asked again right before anything is sent: opted out, out of view, an email on file. */
+export async function mayAskAgain(t: AgainTarget): Promise<boolean> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  let priv = privOf.get(s);
+  if (!priv) privOf.set(s, (priv = T.privateMemberKeys(seed, s)));
+  if (priv.has(nameKey(t.name))) return false;
+  if (t.held.some((h) => T.leaderOff(s, h.companyId, t.name))) return false;
+  const own = s.ownSitesJob?.people[t.k];
+  if (own && (own.s === "removed" || own.s === "undone")) return false;
+  if (s.ownEmails?.[t.k] && !s.ownEmails[t.k].pending) return false;
+  return !t.seatId || !s.values[`${starterPersonId(t.seatId)}.email`];
 }
 
 /* ---------- writing ---------- */
@@ -441,6 +599,47 @@ export interface Outcome {
   email?: string;
   /** fs: the public profile link the search found, put on their starter record (never in the ledger). */
   link?: string;
+  /** Their own place keeps them in Merlin: never looked up again. */
+  place?: boolean;
+}
+/** One person's second try. */
+export interface AgainOutcome extends Outcome {
+  matched: boolean;
+  /** The steps a provider failed at. */
+  failed?: string[];
+}
+/** The run's record: kept while it goes, the last one once it ends. */
+function keepRun(job: StarterState, run: StarterRun) {
+  if (run.endedAt) {
+    job.last = structuredClone(run);
+    job.current = null;
+  } else job.current = structuredClone(run);
+  if (run.endedAt && run.again?.trial) job.trial = structuredClone(run);
+}
+
+/** Store a batch of the second pass, as saveOutcomes does: the ledger (its own part), each kept address and found profile link, the run's counts. */
+export function saveAgain(outs: AgainOutcome[], run: StarterRun, now: string): Promise<void> {
+  return T.mutate((s) => {
+    const job = (s.starterJob ??= emptyStarter());
+    const again = (job.again ??= {});
+    for (const o of outs) {
+      const n = (again[o.t.key]?.n ?? 0) + 1;
+      again[o.t.key] = { s: o.s, at: now, g: o.t.g, c: o.credits, r: run.id, ...(o.matched ? { m: 1 as const } : {}), ...(o.place ? { p: 1 as const } : {}), ...(n > 1 ? { n } : {}), ...(o.s === "error" && o.failed?.length ? { e: o.failed } : {}) };
+      if (o.place || !o.t.seatId) continue;
+      const id = starterPersonId(o.t.seatId);
+      if (o.link) {
+        // The first pass's link stood on a name alone: the profile that shows their client is the better one. A member's own is never touched.
+        const at = s.values[`${id}.linkedin`];
+        if (!at || (at.by === STARTER_BY && at.value !== o.link)) s.values[`${id}.linkedin`] = { value: o.link, by: STARTER_BY, at: now, status: "live" };
+      }
+      if (o.s !== "hit" || !o.email || s.values[`${id}.email`]) continue;
+      s.values[`${id}.email`] = { value: o.email, by: STARTER_BY, at: now, status: "live" };
+      if (!(s.starterSeats ??= []).includes(o.t.seatId)) s.starterSeats.push(o.t.seatId);
+      const list = o.t.g === "fp" ? (job.profileSeats ??= []) : o.t.g === "fs" ? (job.searchSeats ??= []) : null;
+      if (list && !list.includes(o.t.seatId)) list.push(o.t.seatId);
+    }
+    keepRun(job, run);
+  });
 }
 
 /**
@@ -453,7 +652,7 @@ export function saveOutcomes(outs: Outcome[], run: StarterRun | null, nowIso?: s
     const now = nowIso ?? new Date().toISOString();
     const job = (s.starterJob ??= emptyStarter());
     for (const o of outs) {
-      job.people[o.t.key] = { s: o.s, at: now, g: o.t.g, c: o.credits };
+      job.people[o.t.key] = { s: o.s, at: now, g: o.t.g, c: o.credits, ...(o.place ? { p: 1 as const } : {}) };
       if (o.t.g === "fs" && o.link && o.t.seatId) {
         const lk = `${starterPersonId(o.t.seatId)}.linkedin`;
         if (!s.values[lk]) s.values[lk] = { value: o.link, by: STARTER_BY, at: now, status: "live" };
@@ -473,19 +672,20 @@ export function saveOutcomes(outs: Outcome[], run: StarterRun | null, nowIso?: s
         if (o.t.g === "fs" && !(job.searchSeats ??= []).includes(o.t.seatId)) job.searchSeats.push(o.t.seatId);
       }
     }
-    if (run) {
-      if (run.endedAt) {
-        job.last = structuredClone(run);
-        job.current = null;
-      } else job.current = structuredClone(run);
-    }
+    if (run) keepRun(job, run);
   });
 }
 
 /** Parse an admin's start request: a pilot (fixed sizes) or a full run with a chosen cap. Null with the words why. */
-export type StartParams = { mode: StarterMode; maxCredits: number; companies: number; fractionals: number; profiles: number; searches?: number; target?: number };
-export function parseStart(raw: { mode?: unknown; maxCredits?: unknown; companies?: unknown; fractionals?: unknown; profiles?: unknown; searches?: unknown; target?: unknown }): StartParams | { error: string } {
+export type StartParams = { mode: StarterMode; maxCredits: number; companies: number; fractionals: number; profiles: number; searches?: number; target?: number; trial?: boolean };
+export function parseStart(raw: { trial?: unknown; mode?: unknown; maxCredits?: unknown; companies?: unknown; fractionals?: unknown; profiles?: unknown; searches?: unknown; target?: unknown }): StartParams | { error: string } {
   if (raw.mode === "pilot") return { mode: "pilot", maxCredits: PILOT.maxCredits, companies: PILOT.companies, fractionals: PILOT.fractionals, profiles: PILOT.profiles, searches: PILOT.searches };
+  if (raw.mode === "again") {
+    // The second pass: everyone it can try, or the trial's 100. A cap is the admin's choice: none typed, the balance and the budget are the limit.
+    const typed = raw.maxCredits === undefined || raw.maxCredits === null || raw.maxCredits === "" ? null : Number(raw.maxCredits);
+    if (typed !== null && !(Number.isInteger(typed) && typed > 0)) return { error: "Type the most credits to spend as a whole number, or leave it empty." };
+    return { mode: "again", maxCredits: typed === null ? 0 : Math.min(typed, FULL_MAX.maxCredits), companies: 0, fractionals: 0, profiles: 0, ...(raw.trial === true ? { trial: true } : {}) };
+  }
   if (raw.mode !== "full" && raw.mode !== "fractionals") return { error: "Pick Pilot, Full run or Fractionals only." };
   const int = (x: unknown, max: number) => {
     const n = typeof x === "number" ? x : Number.parseInt(String(x ?? ""), 10);
@@ -555,6 +755,8 @@ export interface StarterStatus {
    * (both paths) and the ones read from their own firm's website (lib/ownsites). Counts only.
    */
   fractionalEmails: { starter: number; ownSites: number; total: number; goal: number };
+  /** The last trial of the second pass, for its cost per email found. */
+  trial: StarterRun | null;
 }
 
 /** Counts for the admin's card. Never a name, an email or a domain; company ids stay inside the run's record for resuming, and are left out here. */
@@ -577,5 +779,5 @@ export async function starterStatus(o: { enabled: boolean; keySet: boolean; runn
   const starter = onFile.fr + onFile.fp + onFile.fs;
   const fractionalEmails = { starter, ownSites, total: starter + ownSites, goal: FRACTIONAL_TARGET };
   const strip = (r: StarterRun | null) => (r ? { ...r, by: countsOf(r), companiesDone: [], fractionalsDone: [], profilesDone: [], searchesDone: [] } : null);
-  return { ...o, current: strip(job.current), last: strip(job.last), ledger, onFile, fractionalEmails };
+  return { ...o, current: strip(job.current), last: strip(job.last), trial: strip(job.trial ?? null), ledger, onFile, fractionalEmails };
 }

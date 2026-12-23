@@ -3,11 +3,12 @@
 /**
  * Home's day in the page (lib/dayTypes.ts HomeDay): read from GET /api/table?home=1 and drawn as it came. A tap shows at
  * once (dayTypes.ts `after`, the server's own words on the same lists), its save goes out, and the day is read again; a
- * refusal takes the tap back and says why. The server's answer always wins: the page never ranks or counts.
+ * refusal takes the tap back and says why. The server's answer always wins: the page never ranks or counts. When the
+ * member's own day turns over on screen, it is read again by itself.
  */
 import { useEffect, useSyncExternalStore } from "react";
 import { after, type DayTap, type HomeDay } from "@/lib/dayTypes";
-import { memberTimeZone } from "@/lib/localDay";
+import { localDay, memberTimeZone } from "@/lib/localDay";
 
 interface Pending {
   id: number;
@@ -32,6 +33,22 @@ const tell = () => {
 };
 /** A day this old is read again when Home shows. */
 const STALE_MS = 60_000;
+/** How often the page looks at its own clock while Home is on screen. It asks the server nothing. */
+const CLOCK_MS = 20_000;
+/** Reads asked for one new day: a server a little behind the member's clock still answers with the old one. */
+const TURNS_MAX = 6;
+let turn = { day: "", n: 0, at: 0 };
+/**
+ * The member's day turned over under a page left open: read it again. Once; if the answer is still the old day (or the read
+ * failed), again after 1, 2, 4... minutes, a few times and no more. `shownDay`: the day on the page.
+ */
+export function dayTurned(shownDay: string | null, today: string, nowMs: number): boolean {
+  if (!shownDay || shownDay === today) return false;
+  if (turn.day !== today) turn = { day: today, n: 0, at: 0 };
+  if (turn.n >= TURNS_MAX || (turn.n && nowMs - turn.at < STALE_MS * 2 ** (turn.n - 1))) return false;
+  turn = { day: today, n: turn.n + 1, at: nowMs };
+  return true;
+}
 
 /** Read the day again. Reads can overlap: only the newest one that started lands. */
 export async function loadDay(): Promise<void> {
@@ -93,9 +110,15 @@ export function useDay(on: boolean, since: string | null = null): { day: HomeDay
     if (!on) return;
     if (since) sinceAt = since;
     if (!base || Date.now() - readAt > STALE_MS) void loadDay();
-    const back = () => document.visibilityState === "visible" && Date.now() - readAt > STALE_MS && void loadDay();
+    const turned = () => dayTurned(base?.day ?? null, localDay(), Date.now());
+    const back = () => document.visibilityState === "visible" && (Date.now() - readAt > STALE_MS || turned()) && void loadDay();
+    // Left open overnight and never hidden: a clock, not one timer set for midnight, since a sleeping computer stops timers.
+    const clock = setInterval(() => document.visibilityState === "visible" && turned() && void loadDay(), CLOCK_MS);
     document.addEventListener("visibilitychange", back);
-    return () => document.removeEventListener("visibilitychange", back);
+    return () => {
+      clearInterval(clock);
+      document.removeEventListener("visibilitychange", back);
+    };
   }, [on, since]);
   return { day, failed: f };
 }

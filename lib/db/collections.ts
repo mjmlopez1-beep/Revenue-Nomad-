@@ -49,7 +49,7 @@ const SHARED_ARRAYS = [
   "leaderDepartures", "leaderArrivals", "peopleSeen", "proposals", "documents", "messageReports", "signins", "signinWaits",
 ];
 const SHARED_RECORDS = [
-  "confirms", "ips", "fixes", "notMine", "shares", "firstOpen", "visitDays", "seen", "ownEmails", "emailHistory",
+  "confirms", "ips", "fixes", "notMine", "shares", "firstOpen", "visitDays", "zones", "seen", "ownEmails", "emailHistory",
   "planOpens", "finds", "leaders", "leadersRemoved", "leaderReports", "found", "findMisses", "seatPrivate", "salesBuild",
   "teamBuild", "careerRoles", "pe", "needReports", "sellers", "deptHeadcount", "headcount", "voice", "setupDrafts",
   "betaWaitlist", "testMarks", "memberSignatures", "myTemplates", "aiDrafts", "aiUsage", "evidenceAi", "auditAi",

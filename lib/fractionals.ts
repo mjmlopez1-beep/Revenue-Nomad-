@@ -72,7 +72,7 @@ const bases = new WeakMap<object, Base[]>();
  */
 export const BASE_BLIND: ReadonlySet<string> = new Set([
   "pipeline", "routes", "routeStats", "moves", "ledger", "follows", "signals", "inbox", "personDrafts", "companyNotes",
-  "visitDays", "firstOpen", "inviteJoins", "sentLinks", "signins", "jobRuns",
+  "visitDays", "zones", "firstOpen", "inviteJoins", "sentLinks", "signins", "jobRuns",
 ]);
 let lastBase: { seed: Seed; g: object; ver: number; out: Base[] } | null = null;
 
