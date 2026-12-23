@@ -34,7 +34,7 @@ import type { RoutesState } from "./plan";
 import { routeTextOf } from "./types";
 import { catchUpRoute } from "./ties";
 import {
-  QUIET_DAYS, W2_MAP_COS, W2_MAP_PEOPLE, W2_PAGE, W2_SIDE, aOf, askNote, orderWays, peerNote, plural,
+  QUIET_DAYS, W2_MAP_COS, W2_MAP_PEOPLE, W2_PAGE, W2_SIDE, aOf, askNote, knowsThere, orderWays, peerNote, plural,
   type OpenAsk, type Rel, type W2Card, type W2Co, type W2Company, type W2Found, type W2Has, type W2Help, type W2Hit, type W2Home, type W2List, type W2Map, type W2Meet, type W2Person, type W2Row, type W2Waiting, type W2Way, type W2Who, type W2Zone,
 } from "./warm2Core";
 
@@ -331,7 +331,7 @@ function needOf(cx: Cx, id: string, x: AllCo | undefined): string | null {
  * Their own tie to the company: they decide there, work or worked there. "Knows Theo there" is someone else's tie: a way to
  * ask on the company's page, never a company of theirs (their page, their count, a line on the map).
  */
-const hasTie = (w: Pick<AllWay, "there">) => /^(decides|works|worked) there$/.test(w.there);
+const hasTie = (w: Pick<AllWay, "there">) => knowsThere(w.there) === null;
 
 /** One person at one company: their best way in, and the best one that is their own tie, when they have one. */
 interface At {
@@ -809,22 +809,26 @@ export async function w2Map(token: string | null, nowMs = Date.now()): Promise<W
   const cos: W2Map["companies"] = [];
   const named = places.filter((p) => p.x.visible && p.zone);
   const line = [...named.filter((p) => p.zone === "go"), ...named.filter((p) => p.zone === "keep")];
-  for (const pl of line) for (const { p } of pl.own.filter((x) => x.tie).slice(0, 3)) allPeople.add(p.id);
+  // Whoever works or worked there first; then who only knows someone there, on a line of its own (Map2.tsx).
+  const onMap = (pl: Place) => [...pl.own.filter((x) => x.tie), ...pl.own.filter((x) => !x.tie)].slice(0, 3);
+  for (const pl of line) for (const { p } of onMap(pl)) allPeople.add(p.id);
   // Room is kept for the companies nobody reaches yet: they are why the member looks for people to meet.
   const cold = named.filter((p) => p.zone === "find").slice(0, 3);
   for (const pl of line) {
     if (cos.length >= W2_MAP_COS - cold.length) break;
     const via: string[] = [];
-    for (const { p } of pl.own.filter((x) => x.tie).slice(0, 3)) {
+    const far: string[] = [];
+    for (const { p, tie } of onMap(pl)) {
       if (!people.has(p.id)) {
         if (people.size >= W2_MAP_PEOPLE) continue;
         people.set(p.id, { id: p.id, member: p.member, name: p.name, first: p.first, isNew: false });
       }
       via.push(p.id);
+      if (!tie) far.push(p.id);
     }
-    if (via.length) cos.push({ ...coView(cx, pl.x.id, pl.x, pl.zone), via });
+    if (via.length) cos.push({ ...coView(cx, pl.x.id, pl.x, pl.zone), via, far });
   }
-  for (const pl of cold) cos.push({ ...coView(cx, pl.x.id, pl.x, "find"), via: [] });
+  for (const pl of cold) cos.push({ ...coView(cx, pl.x.id, pl.x, "find"), via: [], far: [] });
   // People to meet, beside the companies of theirs the map already shows.
   const shown = new Map(cos.map((c) => [c.id, c]));
   for (const m of meetsOf(cx, places).slice(0, 40)) {
@@ -837,7 +841,7 @@ export async function w2Map(token: string | null, nowMs = Date.now()): Promise<W
   return {
     on: true,
     people: [...people.values()],
-    companies: cos.map(({ id, name, site, facts, zone, via }) => ({ id, name, site, facts, zone, via })),
+    companies: cos.map(({ id, name, site, facts, zone, via, far }) => ({ id, name, site, facts, zone, via, far })),
     counts,
     more: { people: Math.max(0, allPeople.size - [...people.values()].filter((p) => !p.isNew).length), companies: Math.max(0, places.filter((p) => p.zone).length - cos.length) },
   };

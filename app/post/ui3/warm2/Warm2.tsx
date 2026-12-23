@@ -13,7 +13,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import {
-  REL_WORDS, W2_PAGE, companyHead, coSay, factOf, homeHead, knownLine, meetLine, nobodyHead, personHead, personLead, plural, statusOf, stepOf, waitingLine, waysHead, waysTitle,
+  REL_WORDS, W2_PAGE, companyHead, coSay, factOf, homeHead, knownLine, knowsThere, meetLine, nobodyHead, personHead, personLead, plural, statusOf, stepOf, waitingLine, waysHead, waysTitle,
   type Rel, type W2Card, type W2Co, type W2Company, type W2Help, type W2Home, type W2List, type W2Meet, type W2Person, type W2Row, type W2Way, type W2Who,
   lookedLine,
 } from "@/lib/paths/warm2Core";
@@ -33,7 +33,7 @@ import { takeWarmFocus, useCoActs } from "../data";
 import { PageHead, PageShell } from "../frames";
 import { useUi3Head } from "../head";
 import { Ic } from "../icons";
-import { Wait } from "../parts";
+import { Av, Wait } from "../parts";
 import { CoCard, Face, Fan, Logo, Search, type Act, type FanNode } from "./bits";
 import { staleW2, useW2 } from "./data";
 import { DeeperCard, FoundCard } from "./Deeper";
@@ -661,7 +661,10 @@ function Company({ id, nav }: { id: string; nav: Nav }) {
         </button>
       </>
     );
-  const mid: FanNode[] = [...v.ways.map((w) => ({ w, t: "warm" as const })), ...v.meet.map((w) => ({ w, t: "new" as const }))].slice(0, 3).map(({ w, t }) => ({ key: w.who.id, label: w.who.first, pic: <Face w={w.who} s={40} />, tone: t }));
+  const mid: FanNode[] = [...v.ways.map((w) => ({ w, t: "warm" as const })), ...v.meet.map((w) => ({ w, t: "new" as const }))].slice(0, 3).map(({ w, t }) => {
+    const next = knowsThere(w.there);
+    return { key: w.who.id, label: w.who.first, pic: <Face w={w.who} s={40} />, tone: t, ...(next === null ? {} : { next: { label: next || "Someone there", pic: <Av name={next || "?"} s={40} /> } }) };
+  });
   const none = !v.ways.length && !v.meet.length;
   const asked = v.ways.some((w) => w.asked);
   // The first one there is something to do with wears the page's one lime.

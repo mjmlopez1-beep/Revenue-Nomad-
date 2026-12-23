@@ -356,6 +356,28 @@ try {
       await meet.click();
       await look(p, "map-meet", w);
     }
+    // Priya only knows Otis at Wrenfield: a dashed last line here, and the whole way on the company's page.
+    const lines = await p.locator(".w2-map-d line").evaluateAll((els) => els.map((e) => ({ k: e.getAttribute("class") ?? "", dash: getComputedStyle(e).strokeDasharray })));
+    check("map: who only knows someone there has a dashed last line, every other company line is solid", lines.some((l) => /far/.test(l.k)) && lines.every((l) => (l.dash !== "none") === /far|first/.test(l.k)) && (await p.locator(".w2-far").innerText()).trim() === "Knows someone there", lines);
+    await p.locator(".w2-map-d button.co", { hasText: "Wrenfield" }).click();
+    await ready(p, "co");
+    const four = await p.locator(".w2-fan").evaluate((f) => {
+      const box = f.getBoundingClientRect();
+      const n = [...f.querySelectorAll(".w2-node")].map((e) => ({ e, r: e.getBoundingClientRect(), i: e.querySelector("i")!.getBoundingClientRect(), t: e.querySelector("em") }));
+      const seg = [...f.querySelectorAll("line")].map((l) => ["x1", "x2"].map((a) => Number(l.getAttribute(a))));
+      return {
+        words: n.map((x) => (x.t ?? x.e.querySelector("i"))!.textContent),
+        out: n.filter((x) => (x.t ?? x.e).getBoundingClientRect().left < box.left || (x.t ?? x.e).getBoundingClientRect().right > box.right).length,
+        cut: n.filter((x) => x.t && (x.t.scrollWidth > x.t.clientWidth + 1 || x.t.scrollHeight > x.t.clientHeight + 2)).length,
+        hit: n.filter((a, k) => n.slice(k + 1).some((b) => a.r.right > b.r.left + 1 && b.r.right > a.r.left + 1 && Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top) > 1)).length,
+        // Straight from Priya to the company: never.
+        past: seg.filter(([a, b]) => a > 30 && a < 45 && b > 80).length,
+      };
+    });
+    check("Wrenfield: You, Priya, Otis, then the company, all in whole words and clear of each other", four.words.join() === "You,Priya,Otis,Wrenfield Robotics" && !four.out && !four.cut && !four.hit && !four.past, four);
+    await look(p, "company-knows", w);
+    await p.goBack();
+    await p.locator(".w2-map-d").waitFor();
     await p.locator(".w2-map-d button.co").first().focus();
     await p.keyboard.press("Enter");
     await ready(p, "co");

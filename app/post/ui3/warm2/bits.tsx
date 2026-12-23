@@ -161,10 +161,21 @@ export interface FanNode {
   label: string;
   pic: ReactNode;
   tone: "warm" | "new" | W2Zone;
+  /** Who this person knows there, when they never worked there themself: drawn between them and the company. */
+  next?: { label: string; pic: ReactNode };
 }
-/** You on the left, up to 3 in the middle, up to 3 on the right; every middle one leads to every right one. The list beside it says the same in words. */
+/**
+ * You on the left, up to 3 people, up to 3 companies; every person leads to every company, through who they know there when
+ * they have no tie of their own. A solid line into a company means that person decides, works or worked there; You to someone
+ * new is dashed. The list beside it says the same in words.
+ */
 export function Fan({ mid, end }: { mid: FanNode[]; end: FanNode[] }) {
-  const m = mid.slice(0, 3);
+  const m = mid.slice(0, 3).map((a, k) => ({ ...a, line: a.tone === "new" ? "new" : k ? "" : "warm" }));
+  // Of three, a straight line runs through the middle: a longer way there would sit under its neighbour's.
+  if (m.length === 3 && m[1].next && !m[0].next) [m[0], m[1]] = [m[1], m[0]];
+  else if (m.length === 3 && m[1].next && !m[2].next) [m[1], m[2]] = [m[2], m[1]];
+  const long = m.some((a) => a.next);
+  const [x0, x1, x2, x3] = long ? [12, 37.5, 62.5, 88] : [12, 50, 50, 86];
   const e = end.slice(0, 3);
   const rows = Math.max(m.length, e.length);
   // The box grows with its rows (warm2.css), so a name never sits under the next picture.
@@ -172,28 +183,37 @@ export function Fan({ mid, end }: { mid: FanNode[]; end: FanNode[] }) {
   const mid0 = (top + last) / 2;
   const y = (k: number, n: number) => (n === 1 ? mid0 : top + (k * (last - top)) / (n - 1));
   return (
-    <div className={`m-panel w2-fan r${rows}`} aria-hidden="true">
+    <div className={`m-panel w2-fan r${rows}${long ? " long" : ""}`} aria-hidden="true">
       <svg viewBox="0 0 100 100" preserveAspectRatio="none">
         {m.map((a, k) => (
-          <g key={a.key} className={a.tone === "new" ? "new" : k ? "" : "warm"}>
-            <line x1="12" y1={mid0} x2="50" y2={y(k, m.length)} />
+          <g key={a.key} className={a.line}>
+            <line className="first" x1={x0} y1={mid0} x2={x1} y2={y(k, m.length)} />
+            {a.next ? <line x1={x1} y1={y(k, m.length)} x2={x2} y2={y(k, m.length)} /> : null}
             {e.map((b, j) => (
-              <line key={b.key} x1="50" y1={y(k, m.length)} x2="86" y2={y(j, e.length)} />
+              <line key={b.key} x1={a.next ? x2 : x1} y1={y(k, m.length)} x2={x3} y2={y(j, e.length)} />
             ))}
           </g>
         ))}
       </svg>
-      <span className="w2-node you" style={{ left: "12%", top: `${mid0}%` }}>
+      <span className="w2-node you" style={{ left: `${x0}%`, top: `${mid0}%` }}>
         <i>You</i>
       </span>
       {m.map((a, k) => (
-        <span key={a.key} className={`w2-node ${a.tone}`} style={{ left: "50%", top: `${y(k, m.length)}%` }}>
+        <span key={a.key} className={`w2-node ${a.tone}`} style={{ left: `${x1}%`, top: `${y(k, m.length)}%` }}>
           <i>{a.pic}</i>
           <em>{a.label}</em>
         </span>
       ))}
+      {m.map((a, k) =>
+        a.next ? (
+          <span key={a.key} className="w2-node next" style={{ left: `${x2}%`, top: `${y(k, m.length)}%` }}>
+            <i>{a.next.pic}</i>
+            <em>{a.next.label}</em>
+          </span>
+        ) : null,
+      )}
       {e.map((a, k) => (
-        <span key={a.key} className={`w2-node co ${a.tone}`} style={{ left: "86%", top: `${y(k, e.length)}%` }}>
+        <span key={a.key} className={`w2-node co ${a.tone}`} style={{ left: `${x3}%`, top: `${y(k, e.length)}%` }}>
           <i>{a.pic}</i>
           <em>{shortCo(a.label)}</em>
         </span>

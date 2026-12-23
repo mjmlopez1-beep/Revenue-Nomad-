@@ -39,6 +39,11 @@ export function MapView({ onPerson, onCo, onAll }: { onPerson: (id: string) => v
     return meet && !l.fresh.some((p) => p.id === id);
   };
   const people = [...l.people, ...(meet ? l.fresh : [])];
+  // Someone with no company of their own on file opens the company they lead to: the whole way there is drawn on its page.
+  const openPerson = (id: string) => {
+    const at = l.cos.filter((c) => c.via.includes(id));
+    return at.length && at.every((c) => c.far.includes(id)) ? onCo(at[0].id) : onPerson(id);
+  };
   const pos = (id: string) => ({ left: `${(l.at.get(id)!.x / W) * 100}%`, top: `${(l.at.get(id)!.y / H) * 100}%` });
   const zoneSay = (z: W2Zone | null) => ZONES.find(([k]) => k === z)?.[1] ?? "";
   const more = [d.more.people ? `${d.more.people.toLocaleString("en-US")} more ${d.more.people === 1 ? "person" : "people"}` : null, d.more.companies ? plural(d.more.companies, "more company", "more companies") : null].filter(Boolean).join(" and ");
@@ -48,14 +53,14 @@ export function MapView({ onPerson, onCo, onAll }: { onPerson: (id: string) => v
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
           {people.map((p) => {
             const a = l.at.get(p.id)!;
-            return <line key={p.id} x1={CX} y1={CY} x2={a.x} y2={a.y} className={`${p.isNew ? "new" : "me"}${dim(p.id) ? " dim" : ""}`} />;
+            return <line key={p.id} x1={CX} y1={CY} x2={a.x} y2={a.y} className={`${p.isNew ? "new first" : "me"}${dim(p.id) ? " dim" : ""}`} />;
           })}
           {l.cos.flatMap((c) =>
             c.via.map((v) => {
               const p = people.find((x) => x.id === v);
               const a = p && l.at.get(p.id);
               const b = l.at.get(c.id)!;
-              return p && a ? <line key={`${c.id}${v}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className={`${p.isNew ? "new" : c.zone ?? ""}${dim(c.id, c.via) || dim(p.id) ? " dim" : ""}`} /> : null;
+              return p && a ? <line key={`${c.id}${v}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className={`${c.far.includes(v) ? "far" : p.isNew ? "new" : c.zone ?? ""}${dim(c.id, c.via) || dim(p.id) ? " dim" : ""}`} /> : null;
             }),
           )}
         </svg>
@@ -63,7 +68,7 @@ export function MapView({ onPerson, onCo, onAll }: { onPerson: (id: string) => v
           <i>You</i>
         </span>
         {people.map((p) => (
-          <button key={p.id} type="button" className={`w2-node person ${p.isNew ? "new" : "warm"}${dim(p.id) ? " dim" : ""}`} style={pos(p.id)} onClick={() => onPerson(p.id)} aria-label={`${p.name}${p.isNew ? ", new to you" : ""}`} title={p.name}>
+          <button key={p.id} type="button" className={`w2-node person ${p.isNew ? "new" : "warm"}${dim(p.id) ? " dim" : ""}`} style={pos(p.id)} onClick={() => openPerson(p.id)} aria-label={`${p.name}${p.isNew ? ", new to you" : ""}`} title={p.name}>
             <i>
               <Av name={p.name} s={30} id={p.member} />
             </i>
@@ -71,7 +76,7 @@ export function MapView({ onPerson, onCo, onAll }: { onPerson: (id: string) => v
           </button>
         ))}
         {l.cos.map((c) => (
-          <button key={c.id} type="button" className={`w2-node co ${c.zone ?? ""}${dim(c.id, c.via) ? " dim" : ""}`} style={pos(c.id)} onClick={() => onCo(c.id)} aria-label={`${c.name ?? "Locked company"}, ${zoneSay(c.zone)}`} title={c.name ?? undefined}>
+          <button key={c.id} type="button" className={`w2-node co ${c.zone ?? ""}${dim(c.id, c.via) ? " dim" : ""}`} style={pos(c.id)} onClick={() => onCo(c.id)} aria-label={`${c.name ?? "Locked company"}, ${zoneSay(c.zone)}${c.far.length && c.far.length === c.via.length ? ", through someone who knows someone there" : ""}`} title={c.name ?? undefined}>
             <i>
               <Logo co={c} s={32} />
             </i>
@@ -92,6 +97,12 @@ export function MapView({ onPerson, onCo, onAll }: { onPerson: (id: string) => v
         </button>
         ) : null}
       </div>
+      {l.cos.some((c) => c.far.length) ? (
+        <p className="m-small w2-far">
+          <i aria-hidden="true" />
+          Knows someone there
+        </p>
+      ) : null}
       {more ? (
         <p className="w2-more">
           {`And ${more}.`}

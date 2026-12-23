@@ -117,8 +117,14 @@ async function main() {
   const mapped = (await W.w2Map(X.TOK("jo"))) as MapV;
   for (const x of mapped.people) {
     const theirs = new Set((await person("jo", x.id)).cos.map((c) => c.co.id));
-    check(`map: every line from ${x.first} is a company on their page`, mapped.companies.filter((c) => c.via.includes(x.id)).every((c) => theirs.has(c.id)));
+    check(`map: every solid line from ${x.first} is a company on their page, and no other`, mapped.companies.filter((c) => c.via.includes(x.id)).every((c) => c.far.includes(x.id) !== theirs.has(c.id)));
   }
+  const wren = await company("jo", X.CO.wren);
+  const viaPriya = wren.ways.find((x) => x.who.first === "Priya");
+  const wrenAt = mapped.companies.find((c) => c.id === pub(X.CO.wren));
+  check("Priya only knows Otis at Wrenfield: said so, the next person named by the way itself", viaPriya?.there === "knows Otis there" && K.knowsThere(viaPriya.there) === "Otis", wren.ways.map((x) => [x.who.first, x.there]));
+  check("...and the map says it is no tie of Priya's own", !!wrenAt && wrenAt.far.includes(viaPriya!.who.id), wrenAt);
+  check("a tie of their own has nobody in between; someone unnamed stays unnamed", ["decides there", "works there", "worked there"].every((x) => K.knowsThere(x) === null) && K.knowsThere("knows someone there") === "" && K.knowsThere("anything else") === "");
   for (const m of (await list("none", "meet")).meet ?? []) check(`${m.who.first} to meet: the count is their page's`, m.why === "stronger" || (await person("none", m.who.id)).n >= m.n);
   // A full map on a computer, at its shortest (warm2.css, 400px): nobody and nothing sits on anyone else.
   const ML = await import("../app/post/ui3/warm2/mapLayout.ts");

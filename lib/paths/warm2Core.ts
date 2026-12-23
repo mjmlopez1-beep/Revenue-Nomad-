@@ -72,12 +72,19 @@ export interface W2Co {
 }
 export type W2Zone = "go" | "keep" | "find";
 
+/** The next person on a way whose first one never worked there: "Otis" of "knows Otis there", "" when no name may be said, null when they decide, work or worked there themself. */
+export function knowsThere(there: string): string | null {
+  if (/^(decides|works|worked) there$/.test(there)) return null;
+  const who = /^knows (.+) there$/.exec(there)?.[1] ?? "";
+  return who === "someone" ? "" : who;
+}
+
 /** One person who can get the member into one company. */
 export interface W2Way {
   /** The route's id (types.ts RouteView.id). */
   route: string;
   who: W2Who;
-  /** "works there", "worked there", "decides there", "knows someone there". */
+  /** "works there", "worked there", "decides there", "knows Otis there", "knows someone there" (knowsThere). */
   there: string;
   /** They decide there themself: the member writes to them, nobody in between. */
   decides: boolean;
@@ -227,7 +234,11 @@ export interface W2Hit {
 export interface W2Map {
   on: true;
   people: { id: string; member: string | null; name: string; first: string; isNew: boolean }[];
-  companies: (Pick<W2Co, "id" | "name" | "site" | "facts" | "zone"> & { via: string[] })[];
+  companies: (Pick<W2Co, "id" | "name" | "site" | "facts" | "zone"> & {
+    via: string[];
+    /** Those of `via` with no tie of their own there: they know someone who has one. Never drawn as a solid line. */
+    far: string[];
+  })[];
   counts: Record<W2Zone, number>;
   /** People and companies the map leaves out. */
   more: { people: number; companies: number };

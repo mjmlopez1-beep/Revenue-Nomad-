@@ -16,11 +16,12 @@ const seat = (id: string, companyId: string, fn: string, operator: string, start
 const role = (id: string, companyId: string, fn: string) => ({ id, companyId, fields: { source: "Demand scan", function: fn, role: `Fractional VP ${fn}`, status: "Open role", type: "Fractional" } });
 
 export const CO = {
-  halcyon: "c_ha", juniper: "c_ju", fernhill: "c_fe", northwind: "c_no", tidewell: "c_ti", brightline: "c_br", mapleton: "c_ma", cedarrow: "c_ce", locked: "c_lo", lumen: "c_lu", off: "c_of", shut: "c_sh",
+  halcyon: "c_ha", juniper: "c_ju", fernhill: "c_fe", northwind: "c_no", tidewell: "c_ti", brightline: "c_br", mapleton: "c_ma", cedarrow: "c_ce", locked: "c_lo", lumen: "c_lu", off: "c_of", shut: "c_sh", wren: "c_wr",
 } as const;
 const companies = [
   co(CO.halcyon, "Halcyon Freight"), co(CO.juniper, "Juniper Grid"), co(CO.fernhill, "Fernhill Data"), co(CO.northwind, "Northwind Clinics"), co(CO.tidewell, "Tidewell"), co(CO.brightline, "Brightline"),
   co(CO.mapleton, "Mapleton Regional Logistics Partners"), co(CO.cedarrow, "Cedarrow"), co(CO.locked, "Secretqa Vault"), co(CO.lumen, "Lumen Works"),
+  co(CO.wren, "Wrenfield Robotics"),
   // Does not fit anyone here.
   { id: CO.off, fields: { name: "Offbeat Farm", website: "of.example", industry: "Agriculture", employees: "5,001–10,000", hq: "Oslo, Norway" } },
   co(CO.shut, "Shutterqa"),
@@ -30,6 +31,8 @@ const engagements = [
   role("e_ju_r", CO.juniper, "Sales"), seat("e_ju_d", CO.juniper, "Finance", "Dana Whitmade", ym(30), ym(10)),
   role("e_fe_r", CO.fernhill, "Sales"),
   seat("e_no_p", CO.northwind, "Customer Success", "Priya Ramade", ym(6), null),
+  // Otis worked beside Priya at Northwind and has a seat at Wrenfield now: Priya knows them there, and never worked there.
+  { ...seat("e_no_o", CO.northwind, "Finance", "Otis Linkmade", ym(20), ym(2)), holderKey: "otis-made" }, role("e_wr_r", CO.wren, "Sales"), { ...seat("e_wr_o", CO.wren, "Finance", "Otis Linkmade", ym(9), null), holderKey: "otis-made" },
   seat("e_ce_d", CO.cedarrow, "Finance", "Dana Whitmade", ym(60), ym(44)),
   role("e_br_r", CO.brightline, "Sales"), seat("e_br_t", CO.brightline, "Finance", "Theo Marsmade", ym(5), null),
   role("e_ma_r", CO.mapleton, "Sales"), seat("e_ma_t", CO.mapleton, "Finance", "Theo Marsmade", ym(20), ym(6)), seat("e_ma_v", CO.mapleton, "RevOps", "Ravi Penmade", ym(26), ym(12)),
