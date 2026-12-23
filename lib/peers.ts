@@ -31,7 +31,8 @@ import { randomBytes } from "crypto";
 import { initials } from "./initials";
 import { ownTitle } from "./memberName";
 import { publicBase } from "./links";
-import { referRefusal, sendToAddress, takeAddress } from "./grow";
+import { referRefusal, sendToAddress, takeAddress, type JoinFace } from "./grow";
+import { leadLandingOn } from "./landing";
 import { withJoinEmail } from "./growCore";
 import { ActionError, inviteCode, fractionalInternals as F, isAdmin, carriedAcross, committedVersion, isCommittedState, loadSeed, loadState, memberByToken, normName, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { HIDDEN_COMPANY, REFERRAL_BONUS, functionOf } from "./tableFields";
@@ -44,7 +45,7 @@ import { worldOf } from "./paths/world";
 import { linksOf } from "./paths/links";
 import { connectTie, type TieSignals } from "./connectCore";
 import { networkOn } from "./google/types";
-import { MAIL, emailEnabled, escHtml, footerNote, mailButton, mailH, mailP, mailShell, oneLine, sendEmail } from "./email";
+import { emailEnabled, escHtml, footerNote, mailAsk, mailChain, mailFace, mailFootLink, mailShell, oneLine, sendEmail } from "./email";
 import { NOTIFICATIONS_PATH, emailLinker } from "./emailIn";
 import { settingsLink } from "./messages";
 import { STAGE_WORDS, emptyPipeline, entryAt, isOpen, openEntry, openLead } from "./pipeline";
@@ -1323,31 +1324,26 @@ function linkOut(x: Ctx, l: LeadLink, base: string): LinkOut {
   const f = leadFactsOf(x, l.companyId, l.roleId);
   const facts = [f.facts.length ? `${label.charAt(0).toUpperCase()}${label.slice(1)}: ${f.facts.join(", ")}.` : "", f.seat ? `${f.seat}.` : ""].filter(Boolean).join(" ");
   const stop = `${base}/api/grow/stop?${new URLSearchParams({ i: l.id })}`;
-  const mail = referEmail({ from: x.me.name, head: `${first} thinks ${label} fits you`, facts, why: l.why, link: `${base}/l/${l.key}`, stopUrl: stop });
+  const mail = referEmail({ from: x.me.name, head: `${first} thinks ${label} fits you`, facts, line: f.seat ? `${label.charAt(0).toUpperCase()}${label.slice(1)} is ${f.seat.charAt(0).toLowerCase()}${f.seat.slice(1)}.` : "", why: l.why, link: `${base}/l/${l.key}`, stopUrl: stop });
   return { id: l.id, to: l.email, at: l.sent!, stop, mail };
 }
 
 /** The email a person not on Merlin gets (page 3 mock, "A lead passed to you"). One email, no reminder. Never an address. */
-export function referEmail(o: { from: string; head: string; facts: string; why: string; link: string; stopUrl: string }) {
+export function referEmail(o: { from: string; head: string; facts: string; line?: string; why: string; link: string; stopUrl: string }) {
   const first = firstOf(o.from);
   const head = oneLine(o.head).slice(0, 160);
   const facts = oneLine(o.facts).slice(0, 300);
   const why = oneLine(o.why).slice(0, WHY_MAX);
   const link = oneLine(o.link);
   const stop = oneLine(o.stopUrl);
-  const small = `A private page, no account needed. Open for ${LINK_DAYS} days.`;
+  const small = "A private page, no account needed.";
+  const line = oneLine(o.line ?? "").slice(0, 140);
   const foot1 = `${first} asked Merlin to send you this. No reminder follows.`;
-  const foot2 = "Merlin is where fractionals refer work to each other and collaborate, from Revenue Nomad.";
+  const foot2 = "Merlin, where fractionals send each other work. From Revenue Nomad.";
   const foot = footerNote();
-  const text = [head, "", ...(facts ? [facts, ""] : []), ...(why ? [`"${why}" ${first}`, ""] : []), "See the lead:", link, "", small, "", "--", foot1, "Don't email me again:", stop, foot2, ...(foot ? [foot] : [])].join("\n");
-  const body = [
-    mailH(escHtml(head)),
-    ...(facts ? [mailP(escHtml(facts), "margin-bottom:24px;")] : []),
-    ...(why ? [`<p style="margin:0 0 24px;padding:12px 16px;border-left:3px solid ${MAIL.ember};background:${MAIL.page};font-family:${MAIL.font};font-size:16px;line-height:24px;color:${MAIL.ink}">&ldquo;${escHtml(why)}&rdquo; ${escHtml(first)}</p>`] : []),
-    mailButton(link, "See the lead", "margin:0 0 16px"),
-    mailP(escHtml(small)),
-  ].join("\n");
-  const html = mailShell({ title: head, preheader: facts || head, body, link, footer: [escHtml(foot1), `<a href="${escHtml(stop)}">Don't email me again</a>`, escHtml(foot2), foot ? escHtml(foot) : ""] });
+  const text = [head, "", ...(line ? [line, ""] : []), ...(facts ? [facts, ""] : []), ...(why ? [`"${why}" ${first}`, ""] : []), `${SEE_LEAD}:`, link, "", small, "", "--", foot1, "Don't email me again:", stop, foot2, ...(foot ? [foot] : [])].join("\n");
+  const body = mailAsk({ top: mailFace({ name: oneLine(o.from).slice(0, 60) }), head, line: line || facts || null, quote: why || null, href: link, button: SEE_LEAD, under: small, whole: leadLandingOn() });
+  const html = mailShell({ title: head, preheader: why || facts || head, body, link, footer: [escHtml(foot1), mailFootLink(stop, "Don't email me again"), escHtml(foot2), foot ? escHtml(foot) : ""] });
   return { subject: head, text, html, fromName: `${oneLine(o.from).slice(0, 60)} via Merlin` };
 }
 
@@ -1392,6 +1388,20 @@ export async function leadLinkPage(key: string, nowMs = Date.now()): Promise<Lea
   };
 }
 
+/** The email's button on a referred lead. */
+const SEE_LEAD = "See the lead";
+/** Who an open lead link is from, for the join page after Accept (RN_LANDING_LEAD): the sender's name and title, and the email's own button. */
+export async function leadFace(key: unknown, nowMs = Date.now()): Promise<JoinFace | null> {
+  if (!leadLandingOn() || typeof key !== "string") return null;
+  const p = await leadLinkPage(key, nowMs);
+  if (p?.state !== "open") return null;
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const by = (s.peers?.links ?? []).find((y) => y.key === key)!.by;
+  const m = T.memberIndex(seed, s).byId.get(by);
+  if (!m || s.profiles[by]?.nameHidden) return null;
+  return { name: oneLine(m.name).slice(0, 60), title: ownTitle(s.profiles[by] ?? {}) || (m as { title?: string }).title || null, cta: SEE_LEAD };
+}
+
 /** Accept on the page: marked tapped (a join through the sender's code then matches), and where the join starts. Null when it can't be accepted. */
 export async function acceptLeadLink(key: string, nowMs = Date.now()): Promise<string | null> {
   const k = String(key ?? "").slice(0, 64);
@@ -1399,7 +1409,8 @@ export async function acceptLeadLink(key: string, nowMs = Date.now()): Promise<s
     const l = (s.peers?.links ?? []).find((y) => y.key === k);
     if (!l || linkStatus(l, nowMs) !== "sent") return null;
     l.tapped ??= new Date(nowMs).toISOString();
-    return withJoinEmail(`/?ref=${inviteCode(l.by)}`, l.email);
+    // `ld`: the join page says who it is from (leadFace).
+    return withJoinEmail(`/?ref=${inviteCode(l.by)}${leadLandingOn() ? `&ld=${encodeURIComponent(k)}` : ""}`, l.email);
   });
 }
 
@@ -1462,7 +1473,7 @@ export async function settleLeadLinks(memberId: string): Promise<boolean> {
 /* ---------- the emails ---------- */
 
 const why = "You get these when a peer refers a company to you or asks you to team up. Turn them off in Notifications on Merlin.";
-const from = "Merlin is a data exchange for fractional operators, from Revenue Nomad.";
+const from = "Merlin, from Revenue Nomad.";
 
 /** "Ana referred Acme to you: open Sales role, posted $9k/mo", with her note and a link that signs the peer in. Never an email address. */
 export function leadEmail(o: { line: string; first: string; note: string; link: string; settingsUrl?: string }) {
@@ -1472,16 +1483,11 @@ export function leadEmail(o: { line: string; first: string; note: string; link: 
   const link = oneLine(o.link);
   const settings = oneLine(o.settingsUrl);
   const subject = line;
-  const lead = `${first} thought of you. It's free to open, a gift from a peer: no credits.`;
+  const lead = `${first} thought of you.`;
   const foot = footerNote();
   const text = [line, "", lead, ...(note ? ["", note] : []), "", "See it and take it into your pipeline with this link. It signs you in once and works for 7 days.", link, "", "--", why, ...(settings ? ["Notifications", settings] : []), from, ...(foot ? [foot] : [])].join("\n");
-  const body = [
-    mailH(escHtml(line)),
-    mailP(escHtml(lead), "margin-bottom:24px;"),
-    ...(note ? [`<p style="margin:0 0 24px;padding:12px 16px;border-left:3px solid ${MAIL.ember};background:${MAIL.page};font-family:${MAIL.font};font-size:16px;line-height:24px;color:${MAIL.ink}">${escHtml(note)}</p>`] : []),
-    mailButton(link, "See the referral", "margin:0 0 16px"),
-  ].join("\n");
-  const html = mailShell({ title: subject, preheader: lead, body, link, footer: [escHtml(why), settingsLink(settings), escHtml(from), foot ? escHtml(foot) : ""] });
+  const body = mailAsk({ top: mailFace({ name: first }), head: line, line: note ? null : lead, quote: note || null, href: link, button: "See the referral" });
+  const html = mailShell({ title: subject, preheader: note || lead, body, link, footer: [escHtml(why), settingsLink(settings), escHtml(from), foot ? escHtml(foot) : ""] });
   return { subject, text, html };
 }
 
@@ -1493,15 +1499,11 @@ export function teamEmail(o: { first: string; company: string; pair: string; not
   const link = oneLine(o.link);
   const settings = oneLine(o.settingsUrl);
   const subject = `${first} wants to team up on ${company}`;
-  const lead = `${o.pair} You'd share a thread, a note draft and the proposal.`;
+  const lead = oneLine(o.pair);
   const foot = footerNote();
   const text = [subject, "", lead, ...(note ? ["", note] : []), "", "Say yes or not now with this link. It signs you in once and works for 7 days.", link, "", "--", why, ...(settings ? ["Notifications", settings] : []), from, ...(foot ? [foot] : [])].join("\n");
-  const body = [
-    mailH(escHtml(subject)),
-    mailP(escHtml(lead), "margin-bottom:24px;"),
-    ...(note ? [`<p style="margin:0 0 24px;padding:12px 16px;border-left:3px solid ${MAIL.ember};background:${MAIL.page};font-family:${MAIL.font};font-size:16px;line-height:24px;color:${MAIL.ink}">${escHtml(note)}</p>`] : []),
-    mailButton(link, "Open the team space", "margin:0 0 16px"),
-  ].join("\n");
+  const place = /^an? /i.test(company) ? { name: company.charAt(0).toUpperCase() + company.slice(1), mark: "\u2605" } : { name: company, company: true };
+  const body = mailAsk({ top: mailChain([{ name: "You", you: true }, { name: first }, place]), head: subject, line: o.pair, quote: note || null, href: link, button: "Open the team space" });
   const html = mailShell({ title: subject, preheader: lead, body, link, footer: [escHtml(why), settingsLink(settings), escHtml(from), foot ? escHtml(foot) : ""] });
   return { subject, text, html };
 }

@@ -500,6 +500,14 @@ export interface Me {
    */
   invitedBy?: { first: string; both: boolean };
   /**
+   * Set-up's last screen (RN_LANDING, lib/landing.ts): its button is "Show me companies", to Home. `more`, for a member an
+   * email brought: a quiet second link to the inviter's card. `lead` (RN_LANDING_LEAD): they came for a lead a fractional referred to them, so
+   * `more` is that lead and the screen's button, and "Show me companies" is the quiet link.
+   */
+  arrive?: { more?: { href: string; label: string }; lead?: true };
+  /** The seats they claimed before set-up, while it isn't finished (RN_LANDING): set-up shows them as done. */
+  claimed?: ClaimedSeat[];
+  /**
    * The invite loop, for the inviter: fractionals who joined from their invite and that the app
    * hasn't shown them yet (newest last, the last 30 days). `id` is the invitee's public id, for
    * the joinedSeen action. `both`: they both get REFERRAL_BONUS when the invitee finishes set-up
@@ -2102,6 +2110,12 @@ export interface FoundSeat {
   now: boolean;
   company: string | null;
   facts: string;
+}
+
+/** One seat of Me.claimed. `companyId`: the company's public id. `checking`: an admin checks the claim first. */
+export interface ClaimedSeat extends FoundSeat {
+  companyId: string;
+  checking?: true;
 }
 
 /** The owner's data accuracy report: counts only, never a name, a website or an About. */

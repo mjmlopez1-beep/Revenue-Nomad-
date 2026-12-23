@@ -181,10 +181,11 @@ async function main() {
   {
     const w = C.favorWords({ inviter: "Ivy Inviter", title: "Fractional VP Sales", clients: "SaaS companies", theirFn: "Marketing", reason: { k: "seat", co: "Openfield Robotics" }, first: "Pat", bonus: 10 });
     check("the subject: <Name> wants to be able to send you work", w.subject === "Ivy wants to be able to send you work" || w.subject === "Ivy Inviter wants to be able to send you work", w.subject);
-    check("the favor in the lead: who they are, who they work with, the function", /Ivy Inviter is a Fractional VP Sales\./.test(w.lead) && /works with SaaS companies/.test(w.lead) && /marketing leadership/i.test(w.lead), w.lead);
-    check("the reason, first choice: a company you both held seats at", w.reason === "You both held seats at companies like Openfield Robotics.", w.reason);
+    check("who it is from: their name and title, beside their face", w.who === "Ivy Inviter" && w.title === "Fractional VP Sales", w);
+    check("the one line, first choice: a company you both held seats at", w.line === "You both held seats at companies like Openfield Robotics.", w.line);
+    check("  with no reason, who they work with; with neither, no line", C.favorWords({ inviter: "Ivy Inviter", title: null, clients: "SaaS companies", theirFn: null, reason: null, bonus: 10 }).line === "Ivy works with SaaS companies." && C.favorWords({ inviter: "Ivy Inviter", title: null, clients: null, theirFn: null, reason: null, bonus: 10 }).line === null);
     check("the reason, in order: a shared seat, then the same kind of client, then the inviter's client type", C.inviteReason({ sharedCos: ["A"], sharedInd: ["SaaS"], clients: "x" })?.k === "seat" && C.inviteReason({ sharedCos: [], sharedInd: ["SaaS"], clients: "x" })?.k === "client" && C.inviteReason({ sharedCos: [], sharedInd: [], clients: "SaaS companies" })?.k === "type" && C.inviteReason({ sharedCos: [], sharedInd: [], clients: null }) === null);
-    check("the foot: open 7 days, 10 credits each on the first fact", /open for 7 days/.test(w.foot) && /10 credits/.test(w.foot) && /first fact/.test(w.foot), w.foot);
+    check("no mechanics in the email: no days, no credits", !/credits|7 days/.test(JSON.stringify([w.subject, w.line])), w);
     check("from <Inviter> via Merlin", w.from === "Ivy Inviter via Merlin", w.from);
     const em = M.inviteEmail({ inviter: "Ivy Inviter", title: "Fractional VP Sales", clients: "SaaS companies", theirFn: "Marketing", reason: { k: "type", clients: "SaaS companies" }, first: "Pat", bonus: 10, link: "https://post.example.com/i/x", stopUrl: "https://post.example.com/api/grow/stop?i=x" });
     check("the email: Accept Ivy's invite, its link, Don't email me again, no em dash, no tool words", /Accept Ivy(&#39;|'|’)s invite/.test(em.html) && em.html.includes("/i/x") && /Don(&#39;|'|’)t email me again/.test(em.html) && ![em.html, em.text, em.subject].some((x) => /—|\bAI\b/.test(x)), em.subject);
@@ -243,9 +244,9 @@ async function main() {
     {
       const C = await import("../lib/growCore.ts");
       const bare = C.favorWords({ inviter: "Ivy Inviter", title: null, clients: null, theirFn: null, reason: null, first: "Pat", bonus: 10 });
-      check("[fix4] the note with no clients named says whose: one of my clients", bare.note.includes("I want to be able to send you work when one of my clients needs someone like you.") && !/one of them/.test(bare.note) && bare.lead.includes("when one of Ivy's clients needs someone like you.") && !/one of them/.test(bare.lead), bare);
+      check("[fix4] the note with no clients named says whose: one of my clients", bare.note.includes("I want to be able to send you work when one of my clients needs someone like you.") && !/one of them/.test(bare.note), bare);
       const withC = C.favorWords({ inviter: "Ivy Inviter", title: null, clients: "SaaS companies", theirFn: "Marketing", reason: null, first: "Pat", bonus: 10 });
-      check("[fix4]   with clients named, one of them follows them", withC.note.includes("I work with SaaS companies and want to be able to send you work when one of them needs marketing leadership.") && withC.lead.includes("Ivy works with SaaS companies and wants to be able to send you work when one of them needs marketing leadership."), withC);
+      check("[fix4]   with clients named, one of them follows them", withC.note.includes("I work with SaaS companies and want to be able to send you work when one of them needs marketing leadership."), withC);
       const named = C.closedWords("Ivy Inviter");
       const anon = C.closedWords(null);
       check("[fix4] a closed invite names the inviter", named.lead.endsWith("Ask Ivy for a new one.") && named.credit === "You can still join on your own. Ivy only gets the credits from a new invite.", named);
@@ -407,10 +408,10 @@ async function main() {
     check("Bo hears nothing, and Ivy hears nothing about Bo", bell("mem_bo").length === 0 && !bell("mem_ivy").some((x) => x.id.includes(pub("mem_bo"))));
     check("the bell opens Say hi on Warm Paths (its ?p=network link redirects)", bell("mem_ivy").every((x) => x.href.startsWith("/?p=network&hi=")));
     const fl = mails.slice(b0);
-    check("the email goes through the cap: one each way at most", fl.every((m) => /is on Merlin/.test(m.subject)) && fl.length >= 2 && fl.length <= 4, fl.map((m) => [m.to, m.subject]));
+    check("the email goes through the cap: one each way at most", fl.every((m) => /^You and \S+ know each other$/.test(m.subject)) && fl.length >= 2 && fl.length <= 4, fl.map((m) => [m.to, m.subject]));
     const kw = C.knownWords({ name: "Ann Mutual", title: "Fractional CMO", justJoined: true, reason: "You both work with SaaS companies." });
-    const ke = M.knownEmail({ name: "Ann Mutual", title: "Fractional CMO", justJoined: true, reason: "You both work with SaaS companies.", hiUrl: "https://x/hi", seatsUrl: "https://x/seats" });
-    check("the words: Say hi (sends nothing by itself) and See Ann's seats", ke.html.includes("Say hi") && ke.html.includes("See Ann") && ke.html.includes("seats") && /already know each other/.test(kw.head), kw);
+    const ke = M.knownEmail({ name: "Ann Mutual", title: "Fractional CMO", justJoined: true, reason: "You both work with SaaS companies.", hiUrl: "https://x/hi" });
+    check("the words: one button, Say hi (sends nothing by itself)", ke.html.includes("Say hi") && !ke.html.includes("See Ann") && kw.subject === "You and Ann know each other" && ke.subject === kw.subject, kw);
     await G.sweepMember("mem_ivy", true, "https://post.example.com", now());
     check("told once: a second look says nothing again", (((await load()) as { inbox?: Record<string, unknown[]> }).inbox?.mem_ivy ?? []).filter((x) => (x as { id: string }).id.startsWith("known-pair:")).length === bell("mem_ivy").length);
     const gm = read("app/post/ui3/GrowMap.tsx");
@@ -582,17 +583,17 @@ async function main() {
     // 7c. Every growth email keeps the live release's header: the compact pine bar with the "merlin" wordmark, no pictures.
     const inv = M.inviteEmail({ inviter: "Ivy Inviter", title: "Fractional VP Sales", clients: null, theirFn: null, reason: null, first: null, bonus: 10, link: "https://post.example.com/i/x", stopUrl: "https://post.example.com/api/grow/stop?i=x" });
     const rem = M.remindEmail({ inviter: "Ivy Inviter", daysLeft: 2, link: "https://post.example.com/i/x", stopUrl: "https://post.example.com/api/grow/stop?i=x" });
-    const kn = M.knownEmail({ name: "Ann Mutual", title: null, justJoined: false, reason: "You both work with SaaS companies.", hiUrl: "https://x/hi", seatsUrl: "https://x/seats" });
+    const kn = M.knownEmail({ name: "Ann Mutual", title: null, justJoined: false, reason: "You both work with SaaS companies.", hiUrl: "https://x/hi" });
     const { mailHeader } = await import("../lib/emailArt.ts");
     // As the frame sets it (artShell folds blank lines).
-    const bar = mailHeader("https://post.example.com").replace(/\n{2,}/g, "\n");
-    check("every growth email: the compact pine wordmark bar, the same as the live release's, and no image", [inv, rem, kn].every((m) => m.html.includes(bar) && m.html.includes(">merlin</span>") && !/<img\b/i.test(m.html) && !/background-image:url/i.test(m.html)));
+    const bar = (origin: string) => mailHeader(origin).replace(/\n{2,}/g, "\n");
+    check("every growth email: the compact pine wordmark bar, the same as the live release's, and no image", [[inv, "https://post.example.com"], [rem, "https://post.example.com"], [kn, "https://x"]].every(([m, at]: any) => m.html.includes(bar(at)) && m.html.includes(">merlin</span>") && !/<img\b/i.test(m.html) && !/background-image:url/i.test(m.html)));
 
-    // 7d. The story: stop cold pitching, warm paths through fractionals you know, where it fits.
+    // 7d. The story ("Stop cold pitching") stays on the map; the emails say one thing and have one button (owner, Dec 22, 2026).
     check("the story's words", C.COLD_LINE === "Stop cold pitching. A warm path through a fractional you know beats cold outreach.");
-    check("the growth emails tell it: the invite, the reminder, you already know each other", [inv, rem, kn].every((m) => /cold pitch/i.test(m.text) && /warm path/i.test(m.text)));
+    check("the growth emails leave it out: one line and a button", [inv, rem, kn].every((m) => !/cold pitch/i.test(m.text)));
     // My Network's strongest warm paths say what they are and stop there (owner, 2026-12-11): the invite screen and Home's tile tell the story.
-    // Home's Your map card states a fact instead (owner, Dec 16, 2026): the story stays in the emails and the tile's words.
+    // Home's Your map card states a fact instead (owner, Dec 16, 2026): the story stays in the tile's words (the emails left it out on Dec 22, 2026).
     check("Home's card says what invites do, in one line, not the slogan", C.tileWords({ fractionals: 1, paths: 1, newWeek: 0 }).why === "Stop cold pitching. Go in warm through fractionals you know." && !/COLD_STOP|t\.words\.why/.test(read("app/post/ui3/GrowTile.tsx")) && C.mapCardWords({ known: 40, onMerlin: 3, offered: 20, targets: 0, sources: true }).line === "Invite these 5 to Merlin. Their clients become your warm paths.");
     const owner = ["The fractional world. Connected.", "Your next Fractional client is looking for you.", "More operators move into fractional work every year. Cut through noise and stand out.", "Real rates, shared."];
     const landing = ["app/landing/skin/SkinLanding.tsx"].map((p) => { try { return read(p); } catch { return ""; } }).join("\n");

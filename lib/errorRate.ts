@@ -13,6 +13,7 @@
  * each answer's status read when it finishes. Next's own files, static files and the health check are not counted.
  * The state sits on globalThis, because instrumentation and the route handlers are separate bundles in one process.
  */
+import { escHtml, mailButton, mailH, mailList, mailP, mailShell } from "./email";
 
 export const WINDOW_MS = 5 * 60_000;
 export const BUCKET_MS = 10_000;
@@ -123,8 +124,9 @@ export function alertMail(r: { rate: number; requests: number; errors: number; t
   const link = `${origin.replace(/\/+$/, "")}/?p=metrics`;
   const subject = `Merlin: ${pct(r.rate)} of answers failed in the last 5 minutes`;
   const lines = r.top.map((x) => `${x.path}: ${x.n} failed`);
+  const lead = `${r.errors} of ${r.requests} answers in the last 5 minutes were server errors (${pct(r.rate)}).`;
   const text = [
-    `${r.errors} of ${r.requests} answers in the last 5 minutes were server errors (${pct(r.rate)}).`,
+    lead,
     "",
     "Failing most:",
     ...(lines.length ? lines : ["No path on file."]),
@@ -133,14 +135,8 @@ export function alertMail(r: { rate: number; requests: number; errors: number; t
     "",
     "Merlin sends this at most once an hour.",
   ].join("\n");
-  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  const html = [
-    `<p>${r.errors} of ${r.requests} answers in the last 5 minutes were server errors (<b>${pct(r.rate)}</b>).</p>`,
-    "<p>Failing most:</p>",
-    `<ul>${(lines.length ? lines : ["No path on file."]).map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`,
-    `<p><a href="${esc(link)}">Open Health</a></p>`,
-    "<p>Merlin sends this at most once an hour.</p>",
-  ].join("\n");
+  const body = [mailH(`${pct(r.rate)} of answers failed`), mailP(escHtml(lead)), mailP("Failing most:", "margin-bottom:8px;font-weight:700;"), mailList(lines.length ? lines : ["No path on file."]), mailButton(link, "Open Health", "margin:8px 0 0")].join("\n");
+  const html = mailShell({ title: subject, preheader: lines[0] ?? lead, body, link, footer: ["Merlin sends this at most once an hour."] });
   return { subject, text, html, link };
 }
 

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { STARTER_CREDITS, claimPage, contactInfo, type ClaimPage } from "@/lib/table";
+import { claimPromise } from "@/lib/claimPilot";
+import { inviteFace, type InviteFace } from "@/lib/grow";
 import "../../legal/brand";
 import { ClaimView } from "../Claim";
 
@@ -17,11 +19,17 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const { token } = await params;
   const q = await searchParams;
   const ref = typeof q.ref === "string" ? q.ref.slice(0, 40) : null;
+  const cm = typeof q.cm === "string" ? q.cm : null;
   let info: ClaimPage | null = null;
+  let invite: InviteFace | null = null;
   try {
     info = await claimPage(token, (await cookies()).get("rn_table")?.value ?? null, ref);
+    // What the email said, on its own page (RN_LANDING): the claim email's fact counted again, or who the invite is from.
+    const promise = cm ? await claimPromise(token, cm, info.seat?.company ?? null) : null;
+    if (promise) info = { ...info, promise };
+    invite = q.iv ? await inviteFace(q.iv) : null;
   } catch (e) {
     console.error("claim page could not be read", e);
   }
-  return <ClaimView token={String(token ?? "").slice(0, 64)} initial={info} refCode={ref} support={contactInfo().support} starter={STARTER_CREDITS} />;
+  return <ClaimView token={String(token ?? "").slice(0, 64)} initial={info} refCode={ref} mailKey={info?.promise ? cm : null} invite={invite} support={contactInfo().support} starter={STARTER_CREDITS} />;
 }

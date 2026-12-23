@@ -14,7 +14,7 @@
  * table shows has its logo; a locked one has neither, and its button opens the day's companies.
  */
 import { MAIL, escHtml as esc, footerNote, mailButton, oneLine } from "../email";
-import { artOrigin, artShell, iconArt, mailImg, mailWordmark, type IconArt } from "../emailArt";
+import { artOrigin, artShell, iconArt, mailImg, mailLockup, type IconArt } from "../emailArt";
 import { COMPANY_PRICE_SAY } from "../tableFields";
 import type { Alert, AlertEntry } from "../notify/format";
 import { FEATURE_NAME, MORE_MOVES_LINE, RADAR_STILL, STRENGTH_WORD, YOUR_FEATURE, likelyWord, type RadarBand, type RadarCard, type RadarDay, type RadarEvery, type RadarItem, type RadarKind } from "./types";
@@ -463,7 +463,7 @@ export function renderRadarEmail(m: RadarMail): { subject: string; text: string;
   const F = MAIL.font;
   // Evergreen as a colour and as a one-colour background image: Gmail's apps recolour the first in dark mode, not the second.
   const pineBg = `background-color:${MAIL.pine};background-image:linear-gradient(${MAIL.pine},${MAIL.pine})`;
-  const lockup = mailWordmark(origin);
+  const lockup = mailLockup(origin);
   const top = `<tr><td bgcolor="${MAIL.pine}" class="cb-gut" style="padding:20px 24px 0;${pineBg};border-radius:14px 14px 0 0">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
 <td valign="middle" style="font-family:${F};font-size:17px;line-height:24px;font-weight:800;color:${MAIL.bone}">${lockup}</td>

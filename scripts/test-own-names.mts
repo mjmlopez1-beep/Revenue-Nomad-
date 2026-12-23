@@ -149,7 +149,7 @@ async function main() {
   await tick();
   const both = await told();
   const mail = mailsNow();
-  check("both files: both are told, by bell and one email each", both !== silent && mail.length === 2 && [ADA, BEA].every((m) => mail.some((x) => x.to[0] === m.email && /is on Merlin/.test(x.subject))) && JSON.parse(both).ada.length === 1 && JSON.parse(both).bea.length === 1, both);
+  check("both files: both are told, by bell and one email each", both !== silent && mail.length === 2 && [ADA, BEA].every((m) => mail.some((x) => x.to[0] === m.email && /^You and \w+ know each other$/.test(x.subject))) && JSON.parse(both).ada.length === 1 && JSON.parse(both).bea.length === 1, both);
   for (const a of KINDS)
     for (const b of KINDS) {
       await world((s) => (knows(s, ADA, as(BEA), a), knows(s, BEA, as(ADA), b)));

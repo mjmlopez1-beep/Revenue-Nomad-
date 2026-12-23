@@ -41,6 +41,11 @@ export const MAIL = {
   serif: "Georgia,'Times New Roman',Times,serif",
 } as const;
 
+/** A person's initials sit on one of these (the app's own avatar colours), in evergreen: each at least 11 to 1. */
+export const MAIL_FACES = ["#F6DBA6", "#CFE8DC", "#E4E0D2", "#DCE4F4", "#F1D9E2"] as const;
+/** A company's letters sit on one of these (the app's lettered tiles), in white: each at least 5 to 1. */
+export const MAIL_TILES = ["#24344F", "#2E6B4F", "#7A3E8E", "#9A4312", "#8E2F48", "#3B4A92", "#1F6580", "#58621C", "#6B5233"] as const;
+
 export const escHtml = (s: unknown) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 /** One line of text: no control characters, no line breaks. */

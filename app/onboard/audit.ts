@@ -248,6 +248,8 @@ export interface ClientPick {
    * member types its exact name or website (the lookup Find your seats uses), or once the seat is theirs.
    */
   locked?: boolean;
+  /** Claimed already, and an admin checks it first (Me.claimed): shown, never taken off or sent again. */
+  checking?: boolean;
 }
 
 export interface IcpChip {
@@ -334,6 +336,16 @@ function clientsOf(infos: CoInfo[], me: Me, a: AuditInput, fn: string | null, li
     });
     atCo.add(s.i.c.id);
   }
+  // A claim an admin still checks (Me.claimed): theirs to see, nothing waits on it, and nothing is sent for it again.
+  const waiting = (me.claimed ?? []).filter((x) => x.checking && !out.some((c) => c.seatId === x.id));
+  for (const x of waiting) {
+    out.push({
+      key: `y:${x.id}`, kind: "yours", checking: true, company: x.company ?? (x.facts ? `A ${x.facts.split(" · ")[0]} company` : "A company on Merlin"), companyId: x.companyId, seatId: x.id,
+      role: x.role ?? (x.fn ? `Fractional ${x.fn}` : "A fractional seat"), fn: x.fn, start: x.start, end: x.end, current: x.now, facts: x.facts, note: CHECKING_NOTE, mayWait: false, pre: true,
+    });
+    atCo.add(x.companyId);
+  }
+  const waitingNames = new Set(waiting.flatMap((x) => (x.company ? [coKey(x.company)] : [])));
   const namedById = new Map((a.named ?? []).filter((c) => c && !c.hidden && c.name).map((c) => [c.id, c]));
   for (const f of me.foundSeats ?? []) {
     const at = infoOfSeat(infos, f.id);
@@ -361,7 +373,7 @@ function clientsOf(infos: CoInfo[], me: Me, a: AuditInput, fn: string | null, li
     if (!k || seen.has(k)) continue;
     seen.add(k);
     const c = (r.companyId ? infoById.get(r.companyId)?.c : undefined) ?? byName.get(coKey(r.company)) ?? (r.website ? byHost.get(r.website) : undefined) ?? null;
-    if (c && atCo.has(c.id)) continue;
+    if (c ? atCo.has(c.id) : (!!r.companyId && atCo.has(r.companyId)) || waitingNames.has(coKey(r.company))) continue;
     const rfn = functionOf(r.title) ?? fn;
     const at = c ? seatsAt(c, namedFn(rfn)).claim.find((e) => !e.yours) ?? null : null;
     const info = c ? infoById.get(c.id) ?? null : null;
@@ -422,12 +434,19 @@ function beforeAtClients(infos: CoInfo[], clients: ClientPick[], fn: string | nu
 const midName = (n: string) => n.replace(/^(An?) /, (m) => m.toLowerCase());
 const fromWords = (from: string[]) => `From ${from.slice(0, 2).map(midName).join(", ")}${from.length > 2 ? ` and ${from.length - 2} more` : ""}`;
 
+/** Beside a claimed seat an admin checks first. */
+export const CHECKING_NOTE = "An admin checks the name. Then the seat is yours.";
+/** What a claimed seat's function is (Me.claimed): its title's, else the one on file. Null with none. */
+export const claimedFn = (me: Pick<Me, "claimed">): string | null =>
+  fnFromTitles((me.claimed ?? []).map((x) => x.role ?? "")) ?? (me.claimed ?? []).map((x) => x.fn).find((f): f is string => !!f && f !== "Other" && FUNCTIONS.includes(f)) ?? null;
+
 /** Everything Merlin proposes from what it holds, with the member's changes on the review applied. */
 export function auditProposal(infos: CoInfo[], me: Me, a: AuditInput = {}, p: AuditPicks = {}): Proposal {
   const linkOk = linkAgrees(a.link, me.name);
   const mine = mySeats(infos, me);
-  const titles = [...mine.map((s) => shown(s.e.cells.role) ?? ""), ...(me.foundSeats ?? []).map((f) => f.role ?? ""), ...(a.roles ?? []).filter((r) => readsAsClientWork(r.title)).map((r) => r.title), realTitle(me.title)].filter(Boolean);
-  const fnsOnFile = [...mine.map((s) => shown(s.e.cells.function)), ...(me.foundSeats ?? []).map((f) => f.fn)].filter((f): f is string => !!f && FUNCTIONS.includes(f) && f !== "Other");
+  const waits = (me.claimed ?? []).filter((x) => x.checking);
+  const titles = [...mine.map((s) => shown(s.e.cells.role) ?? ""), ...waits.map((x) => x.role ?? ""), ...(me.foundSeats ?? []).map((f) => f.role ?? ""), ...(a.roles ?? []).filter((r) => readsAsClientWork(r.title)).map((r) => r.title), realTitle(me.title)].filter(Boolean);
+  const fnsOnFile = [...mine.map((s) => shown(s.e.cells.function)), ...waits.map((x) => x.fn), ...(me.foundSeats ?? []).map((f) => f.fn)].filter((f): f is string => !!f && FUNCTIONS.includes(f) && f !== "Other");
   const picked = a.fn && FUNCTIONS.includes(a.fn) ? a.fn : null;
   const had = me.function && FUNCTIONS.includes(me.function) ? me.function : null;
   const read = fnFromTitles(titles) ?? (fnsOnFile.length ? [...new Set(fnsOnFile)].sort((x, y) => fnsOnFile.filter((f) => f === y).length - fnsOnFile.filter((f) => f === x).length)[0] : null);
@@ -590,7 +609,7 @@ export function confirmPlan(infos: CoInfo[], me: Me, pr: Proposal, p: AuditPicks
   }
   for (const c of pr.clients) {
     const on = clientOn(c, p);
-    if (c.kind === "yours" && !on) seats.push({ type: "notMine", engagementId: c.seatId! });
+    if (c.kind === "yours" && !on && !c.checking) seats.push({ type: "notMine", engagementId: c.seatId! });
     if (c.kind === "claim" && on) seats.push({ type: "claimSeat", engagementId: c.seatId! });
     if (c.kind === "add" && on) {
       const fields: Record<string, string> = { status: c.current ? "Active" : "Ended", ...(c.fn && FUNCTIONS.includes(c.fn) ? { function: c.fn } : {}), ...(c.role ? { role: c.role } : {}), operator: me.name.trim() };

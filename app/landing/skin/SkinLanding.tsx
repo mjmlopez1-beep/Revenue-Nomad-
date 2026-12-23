@@ -43,6 +43,7 @@ import { Questions } from "../Questions";
 import WorksWith from "../WorksWith";
 import { accountNoteOf, contactOf, mailto, signInFailText } from "../contact";
 import type { LandingProps } from "./landingCtx";
+import { initials as initialsOf } from "@/lib/initials";
 import StoryStage from "./StoryStage";
 import LandingPreview from "./LandingPreview";
 import type { PublicBench } from "@/lib/tableTypes";
@@ -293,7 +294,7 @@ type SignInState = { open: boolean; note: string | null; tone: "info" | "error" 
 /** Came through the beta link: kept in this browser (beta.ts), or on /beta now. */
 const betaHere = () => typeof window !== "undefined" && (!!betaNow() || window.location.pathname.replace(/\/+$/, "") === "/beta");
 
-export default function SkinLanding({ view, onSignedIn, signInError = null, signInNote = null, beta: betaPage = false, founding = false, hydrate = false }: LandingProps) {
+export default function SkinLanding({ view, onSignedIn, signInError = null, signInNote = null, beta: betaPage = false, founding = false, hydrate = false, invite = null }: LandingProps) {
   const [signIn, setSignIn] = useState<SignInState>(() =>
     signInError
       ? { open: true, note: signInFailText(signInError, "clicked"), tone: "error" }
@@ -362,6 +363,8 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
     if (signInError) setSignIn({ open: true, note: signInFailText(signInError, "clicked"), tone: "error" });
   }, [signInError]);
 
+  // Someone's own invite: every button that joins says the email's words.
+  const cta = invite?.cta ?? JOIN_CTA;
   const toJoin = useCallback(() => {
     setSignIn({ open: false, note: null, tone: "info" });
     const mid = window.innerHeight / 2;
@@ -401,8 +404,8 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
               Sign in
             </button>
           </nav>
-          <button type="button" className="mk-btn mk-btn-sm mk-btn-primary" onClick={toJoin}>
-            {JOIN_CTA}
+          <button type="button" className={`mk-btn mk-btn-sm mk-btn-primary${invite ? " mk-from-top" : ""}`} onClick={toJoin}>
+            {cta}
           </button>
         </div>
       </header>
@@ -418,12 +421,24 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                     {accountNote}
                   </p>
                 ) : null}
+                {invite ? (
+                  <div className="mk-from" data-invite-face>
+                    <span className="mk-from-av" aria-hidden="true">
+                      {initialsOf(invite.name)}
+                    </span>
+                    <span>
+                      <strong>{invite.name}</strong>
+                      {invite.title ? <span>{invite.title}</span> : null}
+                    </span>
+                  </div>
+                ) : null}
+                {/* One hero for everyone, an invite's or a lead's link too (owner, Dec 22, 2026). */}
                 <h1 className="mk-display">The fractional world. Connected.</h1>
                 <p className="mk-lead">Know who is likely to hire, what they pay and who can open the door.</p>
-                {inviter ? (
+                {inviter && !invite ? (
                   <div className="mk-panel">
                     <p>
-                      {inviter} invited you. Add one fact to a company on Merlin and you both get <span className="num">{REFERRAL_BONUS}</span> credits.
+                      {inviter} invited you. You both get <span className="num">{REFERRAL_BONUS}</span> credits when you finish set-up.
                     </p>
                     <p className="mk-small">The bonus doesn&apos;t apply when you join from the same internet connection as {inviter}.</p>
                   </div>
@@ -436,7 +451,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                   </div>
                 ) : null}
                 <div className="mk-join" ref={heroForm}>
-                  <JoinForm emailOn={emailOn} starter={starter} onSignedIn={onSignedIn} onMember={openSignIn} place="hero" cta={JOIN_CTA} />
+                  <JoinForm emailOn={emailOn} starter={starter} onSignedIn={onSignedIn} onMember={openSignIn} place="hero" cta={cta} stack={!!invite} />
                 </div>
               </div>
               <GardenArt />
@@ -447,7 +462,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
         </section>
 
         <StoryStage />
-        <LandingPreview onJoin={toJoin} />
+        <LandingPreview onJoin={toJoin} cta={cta} />
 
         <section className="mk-numbers mk-dark" id="rates" aria-labelledby="numbers-h" aria-busy={!s}>
           <div className="mk-wrap">
@@ -541,7 +556,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                   <PlanItems step={ladder[i]} />
                   {/* Dark text on the light cards, light text only on the dark (best) card. Every account starts on the same trial, so the paid cards say only that. */}
                   <button type="button" className={`mk-btn ${best ? "mk-btn-primary" : "mk-btn-quiet"}`} onClick={toJoin} data-plan-cta={p.key}>
-                    {JOIN_CTA}
+                    {cta}
                   </button>
                 </article>
                 );
@@ -584,7 +599,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
               <div>
                 <p className="mk-lead">Happily booked solid with your perfect clients.</p>
                 <div className="mk-join" ref={finalForm}>
-                  <JoinForm emailOn={emailOn} starter={starter} onSignedIn={onSignedIn} onMember={openSignIn} place="final" cta={JOIN_CTA} />
+                  <JoinForm emailOn={emailOn} starter={starter} onSignedIn={onSignedIn} onMember={openSignIn} place="final" cta={cta} stack={!!invite} />
                 </div>
               </div>
             </div>

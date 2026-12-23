@@ -348,12 +348,12 @@ async function main() {
     check("the drafted note names no function Robin doesn't share (Sam is RevOps, Robin Marketing)", !!nSam?.note && nSam.note.startsWith("Hi Sam,") && !/fractional in /.test(nSam.note) && /\n\nRobin$/.test(nSam.note), nSam?.note);
     const nKit = await note("mem_robin", { who: `r:${kit.id}` });
     check("with no tie it names the function they share (Kit and Robin, Marketing): here Kit is in Robin's LinkedIn, so the note says that and the preview's reason keeps the function", !!nKit?.note && /connected on LinkedIn/.test(nKit.note) && /both work fractional in Marketing/.test(nKit.connect?.reason ?? ""), { note: nKit?.note, reason: nKit?.connect?.reason });
-    check("the preview shows the subject: who it's from", nSam?.connect?.subject === "Robin Kearney would like to refer you fractional business on Merlin", nSam?.connect?.subject);
+    check("the preview shows the subject: who it's from", nSam?.connect?.subject === "Robin Kearney would like to refer you business", nSam?.connect?.subject);
     const before = mails.length;
     await send("mem_robin", { who: `r:${sam.id}`, how: "send", note: myNote });
     const m = mails[before];
     check("one email, to the address Merlin holds", mails.length === before + 1 && m?.to === SAM_MAIL, mails.map((x) => x.to));
-    check("the subject says who it's from", m?.subject === "Robin Kearney would like to refer you fractional business on Merlin", m?.subject);
+    check("the subject says who it's from", m?.subject === "Robin Kearney would like to refer you business", m?.subject);
     check("from Robin Kearney via Merlin", !!m && /Robin Kearney via Merlin/.test(m.from), m?.from);
     check("the member's note, word for word", !!m && m.text.includes("Want to connect there?") && m.html.includes("Want to connect there?"));
     check("why they'd connect, in the email too", !!m && m.text.includes("You and Robin both held fractional seats at Brightloom Learning."), m?.text);

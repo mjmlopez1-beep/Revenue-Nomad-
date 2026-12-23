@@ -75,7 +75,7 @@ function readFn(): string | null {
   }
 }
 
-export default function LandingPreview({ onJoin }: { onJoin: () => void }) {
+export default function LandingPreview({ onJoin, cta = "Find your way in" }: { onJoin: () => void; /** An invite's own button, as the rest of the page says it. */ cta?: string }) {
   const box = useRef<HTMLElement>(null);
   const ctl = useRef<AbortController | null>(null);
   const [near, setNear] = useState(false);
@@ -199,7 +199,7 @@ export default function LandingPreview({ onJoin }: { onJoin: () => void }) {
           <div className="mk-pv-foot">
             {more > 0 ? <p className="mk-pv-more num">{fmt(more)} more on Merlin.</p> : null}
             <button type="button" className="mk-btn mk-btn-primary" onClick={onJoin}>
-              Find your way in
+              {cta}
             </button>
           </div>
         </div>

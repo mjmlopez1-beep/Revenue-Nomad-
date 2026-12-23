@@ -33,8 +33,9 @@ import { looksLikeTestAccount, threadOfConv } from "./peersCore";
 import type { StoredConversation } from "./messageState";
 import type { FractionalRecFull } from "./tableTypes";
 import { networkOn, type MemberNetwork } from "./google/types";
-import { connectEmail, inviteEmail, knownEmail, podEmail, remindEmail } from "./growMail";
+import { acceptWords, connectEmail, inviteEmail, knownEmail, podEmail, remindEmail } from "./growMail";
 import { connectAskWords, connectDraft, connectLimit, connectStage, connectSubject, connectWhy, type ConnectFrom, type ConnectStage } from "./connectCore";
+import { landingOn } from "./landing";
 import { hiddenMember, isTest, linksOf, madeUp, pairOk } from "./paths/links";
 import { warmLayersOf } from "./paths/layers";
 import { foundFor } from "./paths";
@@ -49,7 +50,7 @@ import {
   CAP_KINDS, MANY_DAILY, ONE_DAILY, REINVITE_DAYS, INVITE_OPEN_DAYS,
   MAP_FACES, MAP_FACE_POOL, MAP_FRESH_DAYS, MAP_TARGET_CHIPS, buildMap, mapRotate, mapWindow, capGive, mapCardWords, capRoom, capTake, cleanEmail, closeDue, expOf, favorWords, fnWords, growOf, initialsOf, inviteReason, inviteStage, knownReason, knownWords, lockedAbout, madeToday, mapBellLine, memberGate, remindDue, sentToday, tileWords,
   type CapKind, type FindSource, type GateStop, type GrowMap, type GrowState, type InviteReason, type KnownSide, type MailInvite, type MapCoIn, type MapFrIn, type MapNudge,
-  withJoinEmail, connectSends,
+  withInviteId, withJoinEmail, connectSends,
   pairsOf,
 } from "./growCore";
 
@@ -160,7 +161,8 @@ export interface GrowNote {
   canSend: boolean;
   /** Why Send isn't offered, when it isn't. */
   why: string | null;
-  mail: { from: string; subject: string; head: string; lead: string; reason: string | null; foot: string };
+  /** The email as it goes: who from, the subject (its headline too), the member's title by their face, the one line under it. */
+  mail: { from: string; subject: string; title: string | null; line: string | null };
   /** The note to copy when the member sends it themselves (their own link goes after it). */
   note: string;
   link: string;
@@ -201,7 +203,7 @@ function noteOf(seed: Seed, s: State, me: Member, target: Target, nowMs: number)
     name: target.name,
     canSend: !!target.email && emailEnabled() && !why,
     why: !target.email ? null : why ?? (emailEnabled() ? null : "Merlin can't send email right now. Copy the note and link, or open your email."),
-    mail: { from: w.from, subject: w.subject, head: w.head, lead: w.lead, reason: w.reason, foot: w.foot },
+    mail: { from: w.from, subject: w.subject, title: w.title || null, line: w.line },
     note,
     link: target.path,
   };
@@ -791,7 +793,30 @@ export async function openInvite(id: string, nowMs = Date.now()): Promise<{ to: 
       const inv = growOf(s).invites.find((x) => x.id === inv0.id);
       if (inv && !inv.opened) inv.opened = new Date(nowMs).toISOString();
     });
-  return { to: withJoinEmail(inv0.path || "/", inv0.email) };
+  const to = withJoinEmail(inv0.path || "/", inv0.email);
+  return { to: landingOn() ? withInviteId(to, inv0.id) : to };
+}
+
+/** Who an open invite is from, for the page its link opens (RN_LANDING): the email's own face and headline, nothing more. The homepage joins under its own hero, so it takes no headline (JoinFace); the claim page says it. */
+export interface InviteFace {
+  name: string;
+  title: string | null;
+  head: string;
+  /** The email's own button. */
+  cta: string;
+}
+export type JoinFace = Omit<InviteFace, "head">;
+export async function inviteFace(id: unknown, nowMs = Date.now()): Promise<InviteFace | null> {
+  if (!landingOn() || typeof id !== "string" || !id || id.length > 64) return null;
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const inv = s.grow?.invites.find((x) => x.id === id);
+  if (!inv || inviteStage(inv, nowMs) === "closed" || s.closures?.[inv.by] || s.profiles[inv.by]?.nameHidden) return null;
+  const by = T.memberIndex(seed, s).byId.get(inv.by);
+  if (!by) return null;
+  // A Connect names the member and shows no title in its email.
+  if (inv.collab) return { name: by.name, title: null, head: connectSubject(by.name), cta: acceptWords(by.name) };
+  const w = favorWords(favorFor(seed, s, by, { fn: null, seatCos: [] }));
+  return { name: w.who, title: w.title || null, head: w.subject, cta: acceptWords(by.name) };
 }
 
 /** The invite a "Don't email me again" link names is on file. Nothing changes: the link's page asks first. */
@@ -928,7 +953,7 @@ async function tellKnown(to: string, about: string, reason: string, base: string
   const { emailLinker, NOTIFICATIONS_PATH } = await import("./emailIn");
   const link = emailLinker(seed, s, to, base, nowMs);
   const pub = encodeURIComponent(T.pubId(about));
-  const mail = knownEmail({ name, title: ownTitle(prof) || null, justJoined: !!joinedAt && nowMs - Date.parse(joinedAt) < 30 * DAY, reason, hiUrl: link(`/?p=network&hi=${pub}`), seatsUrl: link(`/?p=network&seats=${pub}`), settingsUrl: link(NOTIFICATIONS_PATH) });
+  const mail = knownEmail({ name, title: ownTitle(prof) || null, justJoined: !!joinedAt && nowMs - Date.parse(joinedAt) < 30 * DAY, reason, hiUrl: link(`/?p=network&hi=${pub}`), settingsUrl: link(NOTIFICATIONS_PATH) });
   await sendCapped(to, "known", mail, {}, nowMs);
 }
 

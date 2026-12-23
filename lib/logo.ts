@@ -736,10 +736,11 @@ const BLANK_GIF = Uint8Array.from(Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAA
  * No logo, for the page's own <img> and SVG <image> (Sec-Fetch-Dest: image): Chromium logs a 204 to an image as a
  * failed request, so the picture gets a 1 by 1 transparent GIF instead, which loads, and the image layer (CompanyLogo,
  * TileLogo: a picture under 16 px wide is no logo) draws the initial tile. The same caching as the 204; any other
- * caller (a fetch, a test) still gets the 204.
+ * caller (a fetch, a test) still gets the 204. An email's picture (?mail=1) gets the 204 too: the mail app then shows the
+ * alt text, the company's letters on its tile (lib/emailArt.ts mailTile), where the blank picture would show an empty one.
  */
 export const noLogoFor = (req: Request, keep: boolean): Response =>
-  req.headers.get("sec-fetch-dest") === "image"
+  req.headers.get("sec-fetch-dest") === "image" && !/[?&]mail=1\b/.test(req.url)
     ? new Response(BLANK_GIF.slice(0), {
         status: 200,
         headers: { "content-type": "image/gif", "content-length": String(BLANK_GIF.byteLength), "cache-control": keep ? "public, max-age=3600" : "no-store", "x-logo": "none", "x-content-type-options": "nosniff" },

@@ -13,7 +13,8 @@ export const RATES_LINE = "Real rates, shared.";
 /** Every button that starts joining says this (app/landing/skin/SkinLanding.tsx JOIN_CTA). */
 const JOIN = "Find your way in";
 
-export function RatesShell({ children }: { children: ReactNode }) {
+/** `tidy`: the foot's links wrap without a line that starts on a dot (a referred lead's page, RN_LANDING_LEAD). */
+export function RatesShell({ children, tidy = false }: { children: ReactNode; tidy?: boolean }) {
   return (
     <div className="cl">
       <header className="cl-top">
@@ -23,9 +24,18 @@ export function RatesShell({ children }: { children: ReactNode }) {
       </header>
       <main className="cl-main df-main">
         <article className="cl-card df-card">{children}</article>
-        <p className="cl-foot">
-          <a href="/rates">Rates by function</a>{"\u00a0· "}<a href="/data">Where your data goes</a>{"\u00a0· "}<a href="/privacy">Privacy</a>{"\u00a0· "}<a href="/terms">Terms</a>
-        </p>
+        {tidy ? (
+          <p className="cl-foot cl-foot-tidy">
+            <a href="/rates">Rates by function</a> <span className="cl-dot">· </span>
+            <a href="/data">Where your data goes</a> <span className="cl-dot">· </span>
+            <a href="/privacy">Privacy</a> <span className="cl-dot">· </span>
+            <a href="/terms">Terms</a>
+          </p>
+        ) : (
+          <p className="cl-foot">
+            <a href="/rates">Rates by function</a>{"\u00a0· "}<a href="/data">Where your data goes</a>{"\u00a0· "}<a href="/privacy">Privacy</a>{"\u00a0· "}<a href="/terms">Terms</a>
+          </p>
+        )}
       </main>
     </div>
   );

@@ -349,8 +349,8 @@ export interface FavorIn {
 }
 
 /**
- * The invite as a favor (the owner's mock-up): the subject, the headline, the lead, the reason line
- * and the small print of the email, and the note the member copies when Merlin has no address.
+ * The invite as a favor: the subject (the headline too), who it is from, and the one line under the headline, and the
+ * note the member copies when Merlin has no address.
  */
 export function favorWords(o: FavorIn) {
   const who = flat(o.inviter) || "A fractional";
@@ -359,38 +359,24 @@ export function favorWords(o: FavorIn) {
   const need = fnWords(o.theirFn);
   const needs = need ? `needs ${need} leadership` : "needs someone like you";
   const clients = o.reason?.k === "type" ? null : flat(o.clients) || null;
-  // "one of them" only right after the clients it means; with none named, the clients are said outright.
-  const when = clients ? `when one of them ${needs}` : `when one of ${first}'s clients ${needs}`;
   const subject = `${first} wants to be able to send you work`;
-  const head = `${first} added you as a referral partner`;
-  const lead = [
-    title ? `${who} is ${an(title)} ${title}.` : `${who} is a fractional leader on Merlin.`,
-    clients ? `${first} works with ${clients} and wants to be able to send you work ${when}.` : `${first} wants to be able to send you work ${when}.`,
-  ].join(" ");
   const reason = !o.reason ? null : o.reason.k === "seat" ? `You both held seats at companies like ${o.reason.co}.` : o.reason.k === "client" ? `You both work with ${o.reason.ind} companies.` : `${first} works with ${o.reason.clients}.`;
-  const foot = `Your invite is open for ${INVITE_OPEN_DAYS} days. You both get ${o.bonus} credits when you add your first fact.`;
-  // The story, in the invitee's terms: fractionals on Merlin go in warm through each other instead of cold pitching.
-  const story = `${COLD_STOP} On Merlin, fractionals open doors for each other: every company a fractional you know held a seat at is a warm path in.`;
+  // The one line under the headline: why these two, else who the inviter works with, else nothing (owner, Dec 22, 2026).
+  const line = reason ?? (clients ? `${first} works with ${clients}.` : null);
   const mine = !o.reason ? null : o.reason.k === "seat" ? `We both held seats at ${o.reason.co}.` : o.reason.k === "client" ? `We both work with ${o.reason.ind} companies.` : null;
   const hi = o.first ? `Hi ${firstOf(o.first)},` : "Hi,";
   const iWork = o.reason?.k === "type" ? `I work with ${o.reason.clients} and want` : clients ? `I work with ${clients} and want` : "I want";
   const note = [hi, `I added you as a referral partner on Merlin. ${iWork} to be able to send you work ${o.reason?.k === "type" || clients ? `when one of them ${needs}` : `when one of my clients ${needs}`}.`, mine, `Join with my link and finish set-up, and we both get ${o.bonus} credits. The link is open for ${INVITE_OPEN_DAYS} days.`]
     .filter(Boolean)
     .join(" ");
-  return { subject, head, lead, reason, story, foot, note, from: `${who} via Merlin` };
+  return { subject, who, title, line, note, from: `${who} via Merlin` };
 }
 
-/** The reminder on day REMIND_DAY: the same favor, shorter. */
+/** The reminder on day REMIND_DAY: the day it closes, and the same favor. */
 export function remindWords(o: { inviter: string; daysLeft: number }) {
   const first = firstOf(o.inviter);
   const left = Math.max(1, o.daysLeft);
-  return {
-    subject: `${first}'s invite closes in ${left} ${left === 1 ? "day" : "days"}`,
-    head: `${first} still wants to be able to send you work`,
-    lead: `${first} added you as a referral partner on Merlin. The invite is open for ${left} more ${left === 1 ? "day" : "days"}.`,
-    story: `${COLD_STOP} Join and every company ${first} held a seat at is a warm path for you, and yours are for ${first}.`,
-    foot: "This is the only reminder Merlin sends for this invite.",
-  };
+  return { subject: `${first}'s invite closes in ${left} ${left === 1 ? "day" : "days"}`, line: `${first} wants to be able to send you work.` };
 }
 
 /**
@@ -415,6 +401,13 @@ export function withJoinEmail(path: string, email?: string | null): string {
   const [rest, hash = ""] = path.split("#");
   if (/[?&]join=/.test(rest)) return path;
   return `${rest}${rest.includes("?") ? "&" : "?"}join=${encodeURIComponent(e)}${hash ? `#${hash}` : ""}`;
+}
+
+/** The invite's id on the page its link opens (RN_LANDING, lib/grow.ts inviteFace): `iv=`. */
+export function withInviteId(path: string, id: string): string {
+  if (!path.startsWith("/")) return path;
+  const [rest, hash = ""] = path.split("#");
+  return `${rest}${rest.includes("?") ? "&" : "?"}iv=${encodeURIComponent(id)}${hash ? `#${hash}` : ""}`;
 }
 
 /** The one line under the invite screen's button: what Merlin will do with the people picked (the member's tap is the consent). */
@@ -474,15 +467,11 @@ export function knownReason(me: KnownSide, them: KnownSide): string | null {
 export function knownWords(o: { name: string; title: string | null; justJoined: boolean; reason: string }) {
   const name = flat(o.name);
   const first = firstOf(name);
-  const title = flat(o.title);
   return {
-    subject: `${name} is on Merlin`,
-    head: `You and ${first} already know each other`,
-    lead: `${name} ${o.justJoined ? "just joined Merlin" : "is on Merlin"}.${title ? ` ${first} is ${an(title)} ${title}.` : ""}`,
+    subject: `You and ${first} know each other`,
+    joined: `${name} ${o.justJoined ? "just joined Merlin" : "is on Merlin"}.`,
     reason: o.reason,
-    story: `Fractionals who know each other open warm paths, so neither of you has to cold pitch. Say hi and see which of ${first}'s companies you can go into warm.`,
     hi: "Say hi",
-    seats: `See ${first}'s seats`,
     bell: `You and ${first} already know each other`,
   };
 }

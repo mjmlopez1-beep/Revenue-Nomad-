@@ -2,11 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { ActionError, activateByToken, claimByToken, claimPage, forgetAsk, forgetConfirm, joinMember, memberByEmail, memberForToken, nameOffByToken, nameOffSeat, seatNameForJoin } from "@/lib/table";
 import { clientIp, limited } from "@/lib/rateLimit";
 import { guarded } from "@/lib/apiGuard";
-import { emailEnabled, escHtml, footerNote, mailButton, mailLinkLine, mailP, mailH, mailShell, mailSmall, mailTag, sendEmailResult } from "@/lib/email";
+import { emailEnabled, mailTag, sendEmailResult } from "@/lib/email";
+import { forgetEmail } from "@/lib/forgetMail";
 import { createSignIn, oneTimeEmail } from "@/lib/signin";
 import { tidy } from "@/lib/tableFields";
 import { isClaimToken } from "@/lib/claimToken";
 import { practiceEmailAtSignIn } from "@/lib/practiceEmail";
+import { claimPromise } from "@/lib/claimPilot";
 import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +17,9 @@ export const dynamic = "force-dynamic";
  * Claim links and Remove my name (lib/table.ts claimPage and the functions after it). Every answer
  * that touches a person's name is the same whoever asks, and none names anyone.
  *
- * GET  ?t=TOKEN[&ref=CODE]              the claim page's seat, as claimPage says (status, free facts only).
+ * GET  ?t=TOKEN[&ref=CODE][&cm=KEY]     the claim page's seat, as claimPage says (status, free facts only). With the claim
+ *                                       email's key, the fact it led with, counted now (claimPromise). `cm` on a POST only
+ *                                       comes back in the link this sends, so the page it opens says the same.
  * POST { op: "claim", t, ref }          signed in: claim the seat (claimSeat, with the name rule). With the invite
  *                                       code from the link (ref), the claim connects them with whoever sent it
  *                                       (Invite to connect). A seat that is theirs already just connects.
@@ -49,24 +53,6 @@ const FORGET_ANSWER =
 /** A confirmation link opened: the same whatever came off. */
 const FORGET_DONE = "Done. If your name was on Merlin at that company, on a seat or read from the company's website, it's off now and stays off. Anyone who paid to see it got their credit back.";
 const FORGET_STALE = "That link has expired or was used already. Ask again from the Remove my name page and Merlin sends a new one.";
-
-/** The email that confirms a Remove my name request: one button, nothing about what is on file. */
-function forgetEmail(link: string) {
-  const subject = "Confirm: remove your name from Merlin";
-  const lead = "Someone asked us to take your name off Merlin at a company. If it was you, confirm and it comes off at once.";
-  const why = "You got this because this address was given on Merlin's Remove my name page. If it wasn't you, ignore this email and nothing changes. The link works for 7 days.";
-  const note = footerNote();
-  const text = ["Hi,", "", lead, "", link, "", "--", why, ...(note ? [note] : [])].join("\n");
-  const body = [
-    mailP("Hi,"),
-    mailH("Confirm your request"),
-    mailP(escHtml(lead), "margin-bottom:24px;"),
-    mailButton(link, "Remove my name", "margin:0 0 24px"),
-    mailSmall("If the button doesn&#39;t work, paste this link into your browser."),
-    mailLinkLine(link, "margin:0"),
-  ].join("\n");
-  return { subject, text, html: mailShell({ title: subject, preheader: lead, body, link, footer: [escHtml(why), note ? escHtml(note) : ""] }) };
-}
 
 const origin = (req: NextRequest) =>
   process.env.RN_PUBLIC_URL?.replace(/\/$/, "") ||
@@ -113,7 +99,8 @@ export const GET = guarded(async (req: NextRequest) => {
   if (limited(`claimget:${ip}`, 120, 60_000)) return err(SLOW, 429);
   const t = req.nextUrl.searchParams.get("t");
   const page = await claimPage(t, req.cookies.get(COOKIE)?.value ?? null, req.nextUrl.searchParams.get("ref"));
-  return NextResponse.json(page, { headers: { "cache-control": "no-store" } });
+  const promise = await claimPromise(t, req.nextUrl.searchParams.get("cm"), page.seat?.company ?? null).catch(() => null);
+  return NextResponse.json(promise ? { ...page, promise } : page, { headers: { "cache-control": "no-store" } });
 });
 
 export const POST = guarded(async (req: NextRequest) => {
@@ -160,6 +147,7 @@ export const POST = guarded(async (req: NextRequest) => {
   const t = body.t;
   if (!isClaimToken(t)) return err(BAD_LINK);
   const ref = refOf(body.ref);
+  const cm = typeof body.cm === "string" && /^[A-Za-z0-9_-]{16}$/.test(body.cm) ? `&cm=${body.cm}` : "";
 
   if (op === "notme" || op === "remove") {
     if (limited(`nameoff:${ip}`, 20, 60 * 60_000)) return err(SLOW, 429);
@@ -227,7 +215,7 @@ export const POST = guarded(async (req: NextRequest) => {
     try {
       const m = await joinMember(name, email, ref, ip);
       if (emailEnabled()) {
-        const more = `${skip.length ? `&skip=${encodeURIComponent(skip.join(","))}` : ""}${show ? "" : "&show=0"}`;
+        const more = `${skip.length ? `&skip=${encodeURIComponent(skip.join(","))}` : ""}${show ? "" : "&show=0"}${cm}`;
         await sendBack(req, m, m.existing ? "signin" : "join", t, ref, more);
         return NextResponse.json({ ok: true, sent: true }, { headers: { "cache-control": "no-store" } });
       }
@@ -256,7 +244,7 @@ export const POST = guarded(async (req: NextRequest) => {
     const email = String(body.email ?? "").trim().toLowerCase().slice(0, 120);
     if (limited(`email:${email}`, 3, 20 * 60_000)) return err("Merlin has sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again in 20 minutes.", 429);
     const m = await memberByEmail(email);
-    if (m?.email) await sendBack(req, m, "signin", t, ref);
+    if (m?.email) await sendBack(req, m, "signin", t, ref, cm);
     return NextResponse.json({ ok: true, sent: true, message: "If that email is on Merlin, a link is on its way. Open it and the seat is yours." }, { headers: { "cache-control": "no-store" } });
   }
 
@@ -269,7 +257,7 @@ export const POST = guarded(async (req: NextRequest) => {
       // ?ref= came with the link: the invite counts the way an invite link's does.
       const m = await joinMember(tidy(body.name, 80), email, ref, ip);
       if (emailEnabled()) {
-        await sendBack(req, m, m.existing ? "signin" : "join", t, ref);
+        await sendBack(req, m, m.existing ? "signin" : "join", t, ref, cm);
         return NextResponse.json({ ok: true, sent: true }, { headers: { "cache-control": "no-store" } });
       }
       // In at once: the seat is claimed now, or the claim waits for an admin (the name on it isn't theirs). A claim that can't go through still leaves them signed in, with the reason.
