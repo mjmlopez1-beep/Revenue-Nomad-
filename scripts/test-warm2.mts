@@ -157,6 +157,9 @@ async function main() {
   check("someone who blocked the member is only the member's own contact: no Merlin status, no way to message, no hint", beaP.who?.rel === "contact" && beaP.who.member === null && !/Merlin/.test(K.statusOf(beaP.who)) && !/Merlin|block/i.test(bea.status), beaP.who);
   check("someone who keeps out of the directory is nowhere for a member who does not know them", !names(await all("go")).includes("Hidemade") && !joAll.includes("Hidemade"));
   check("...and a person's page can't be opened by guessing their public id", names(await W.w2Person(X.TOK("jo"), `u${pub("mem_hana")}`)) === '{"none":true}' && names(await W.w2Person(X.TOK("jo"), `u${pub("mem_rex")}`)) === '{"none":true}' && names(await W.w2Person(X.TOK("jo"), `u${pub("mem_bea")}`)) === '{"none":true}');
+  const hal1 = (await search("jo", "Hal Keep")).people[0];
+  const halP = await person("jo", hal1?.id ?? "");
+  check("...and in the member's own file they are only the member's own contact, with nothing of Merlin", ["contact", "quiet"].includes(halP.who?.rel) && halP.who.member === null && !/Merlin/.test(hal1.status), halP.who);
   check("another member's contacts are never in an answer", !names(await all("none")).includes("Salemade") && !names(await all("li")).includes("Quietmade"));
   const fr = await home("free");
   const lock = await company("free", X.CO.locked);

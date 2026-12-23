@@ -224,6 +224,7 @@ const REGISTERED: [string, string, string][] = [
   ["NOT_REL_MAX", "lib/google/types.ts", "'Not a relationship' marks kept."],
   ["CLAUDE_SAVES_DAILY", "lib/google/types.ts", "Saves from the member's assistant a day (refused in words)."],
   ["CLAUDE_ENTRIES_MAX", "lib/google/types.ts", "Entries one save takes."],
+  ["WAITING_MAX", "lib/google/types.ts", "People a member's own Claude found that wait for their Keep."],
   ["CLAUDE_NEW_DAILY", "lib/google/types.ts", "New entries a day from the member's assistant."],
   ["NOT_SEATS_MAX", "lib/google/types.ts", "'Not a seat' marks kept."],
   ["DRAFT_CLIENTS_MAX", "lib/setupDraft.ts", "Clients in a set-up draft."],

@@ -46,7 +46,7 @@ export type Viewer = (typeof VIEWERS)[number];
 export const TOK = (k: string) => `tok-${k}-w2-0001`;
 const others = [
   ["dana", "Dana Whitmade", "Fractional CFO"], ["priya", "Priya Ramade", "Fractional CS Lead"], ["theo", "Theo Marsmade", "Fractional CFO"], ["ravi", "Ravi Penmade", "Fractional RevOps"],
-  ["rex", "Rex Blockmade", "Fractional CFO"], ["bea", "Bea Shunmade", "Fractional CMO"], ["hana", "Hana Hidemade", "Fractional COO"], ["cleo", "Cleo Notmade", "Fractional CMO"],
+  ["rex", "Rex Blockmade", "Fractional CFO"], ["bea", "Bea Shunmade", "Fractional CMO"], ["hana", "Hana Hidemade", "Fractional COO"], ["cleo", "Cleo Notmade", "Fractional CMO"], ["hal", "Hal Keepoutmade", "Fractional COO"],
 ] as const;
 export const seed = {
   builtAt: ago(30),
@@ -85,6 +85,8 @@ export const LINKEDIN = [
   "Lock,Friendmade,https://www.linkedin.com/in/lock-friendmade-made,,Secretqa Vault,COO,02 Jan 2023",
   "Rex,Blockmade,https://www.linkedin.com/in/rex-blockmade-made,,Shutterqa,Fractional CFO,02 Jan 2023",
   "Bea,Shunmade,https://www.linkedin.com/in/bea-shunmade-made,,Shutterqa,Fractional CMO,02 Jan 2023",
+  // Keeps out of the directory, and in the member's own file.
+  "Hal,Keepoutmade,https://www.linkedin.com/in/hal-keepoutmade-made,hal@othermade.example,Lumen Works,Fractional COO,02 Jan 2020",
   "Uma,Deckmade,https://www.linkedin.com/in/uma-deckmade-made,,Juniper Grid,CEO,02 Jan 2023",
 ].join("\r\n");
 /** The columns a member picks of their own contacts file (lib/paths/csv.ts). */
@@ -100,7 +102,7 @@ export const state = {
   seen: Object.fromEntries(seed.members.map((m) => [m.id, ago(1)])),
   profiles: Object.fromEntries([
     ...VIEWERS.map((k) => [`mem_${k}`, { function: "Sales", title: "Fractional VP Sales", onboarded: true, fractionals: true, icp: { industries: ["SaaS"], employees: ["51–200"], revenue: [], countries: [], motion: [] } }]),
-    ...others.map(([k, , title]) => [`mem_${k}`, { fractionals: k !== "hana", title, onboarded: true }]),
+    ...others.map(([k, , title]) => [`mem_${k}`, { fractionals: k !== "hana" && k !== "hal", title, onboarded: true }]),
   ]),
   blocks: { mem_jo: ["mem_rex"], mem_bea: ["mem_jo"] },
   conversations: [
