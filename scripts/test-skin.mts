@@ -160,7 +160,7 @@ async function main() {
   check("the brand's root (.mk, data-skin)", /class="lp mk" data-skin="merlin"/.test(h1));
   check("two join forms (hero and closing)", (h1.match(/lp-join-input/g) ?? []).length === 2, (h1.match(/lp-join-input/g) ?? []).length);
   // Owner audit 2026-12-03: one label on every button that starts joining, "Find your way in" (was "Get 25 credits" on the forms).
-  check("the join forms' buttons say Find your way in, like the header's", (h1.match(/lp-join-btn num">Find your way in</g) ?? []).length === 2 && !/Get 25 credits/.test(w1));
+  check("the join forms' buttons say Find your way in, like the header's", (h1.match(/lp-join-btn num" data-early="true">Find your way in</g) ?? []).length === 2 && !/Get 25 credits/.test(w1));
   check("Sign in is offered", /Sign in/.test(w1));
   check("the trial is the rules' (14 days, named after Pro while Close is hidden)", TRIAL_DAYS === 14 && w1.includes(`${TRIAL_DAYS}-day Pro trial`) && !/21-day/.test(w1), w1.match(/\d+-day [A-Za-z]+ trial/g));
   // Owner, 2026-12-03: Close is back on the homepage as "Coming soon", with no price and no button.
@@ -217,7 +217,7 @@ async function main() {
   check("Close shown: still no beta price, the normal Ultra trial in the panel", !/\$39\.50|\$29\.50|\d+% off|half price/i.test(w3) && w3.includes("joining the Merlin beta. The 14-day Ultra trial, no card."));
   check("Google on: Works with names it", /Google/.test(w3));
   // The plans' buttons (launch audit 2026-12-02): dark text on the light cards, light only on the dark best card; every account starts on the same trial.
-  const ctas = (h: string) => [...h.matchAll(/<button type="button" class="mk-btn ([\w-]+)" data-plan-cta="(\w+)">([^<]+)</g)].map((m) => ({ cls: m[1], plan: m[2], say: m[3] }));
+  const ctas = (h: string) => [...h.matchAll(/<button type="button" class="mk-btn ([\w-]+)" data-early="true" data-plan-cta="(\w+)">([^<]+)</g)].map((m) => ({ cls: m[1], plan: m[2], say: m[3] }));
   const c3 = ctas(h3);
   // Owner audit 2026-12-03: every plan card's button says Find your way in (was Start free and Try free for 14 days).
   check("plans' buttons: every card says Find your way in", c3.length === 3 && c3.every((c) => c.say === "Find your way in"), c3);
