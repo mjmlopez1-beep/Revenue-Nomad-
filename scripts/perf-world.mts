@@ -22,7 +22,8 @@ const LAST = ["Ardenpf", "Bexleypf", "Corranpf", "Delmontpf", "Everlypf", "Farro
 
 export type PerfMember = { id: string; name: string; email: string; title: string; token: string };
 
-export function makeWorld(opts: { companies?: number; history?: boolean } = {}) {
+/** `seated: "active"`: only the 25 who sign in hold seats, for a suite that works every member out from nothing many times. */
+export function makeWorld(opts: { companies?: number; history?: boolean; seated?: "all" | "active" } = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), "rn-perf-"));
   const dataDir = path.join(dir, "data");
   mkdirSync(dataDir);
@@ -42,7 +43,8 @@ export function makeWorld(opts: { companies?: number; history?: boolean } = {}) 
   const contacts: Record<string, unknown>[] = [];
   for (let i = 0; i < N; i++) {
     const fn = pick(FNS);
-    const member = i < 600 ? members[i % members.length] : null;
+    const m = i % members.length;
+    const member = i < 600 && (opts.seated !== "active" || (m >= 100 && m < 125)) ? members[m] : null;
     engagements.push({
       id: `e_pf${i}`,
       companyId: `c_pf${i}`,
