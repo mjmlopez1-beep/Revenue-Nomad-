@@ -19,8 +19,17 @@ export function routeTo(route: RouteView): { name: string | null; role: string |
 }
 
 export async function markRoute(toast: Toast, companyId: string, route: RouteView): Promise<void> {
-  const ok = await markAsSent(toast, { type: "pipeline.sent", companyId, from: "network", to: routeTo(route), ...asAsk(route.between > 0) }, () => void wayPost(companyId, { do: "drop" }));
-  if (!ok) return;
-  const went = await wayPost(companyId, { do: "go", route: route.id });
+  await markWay(toast, companyId, { id: route.id, help: route.between > 0, to: routeTo(route) });
+}
+/** The same from Warm paths' own cards (warm2), which know the way in by its id and the person. */
+export async function markWay(toast: Toast, companyId: string, w: { id: string; help: boolean; to: { name: string | null; role: string | null; google?: boolean } }): Promise<boolean> {
+  const ok = await markAsSent(toast, { type: "pipeline.sent", companyId, from: "network", to: w.to, ...asAsk(w.help) }, () => void wayPost(companyId, { do: "drop" }));
+  if (!ok) return false;
+  await keepWay(companyId, w.id);
+  return true;
+}
+/** The way in becomes the member's plan, its first ask out. */
+export async function keepWay(companyId: string, route: string): Promise<void> {
+  const went = await wayPost(companyId, { do: "go", route });
   if (!went.error) await wayPost(companyId, { do: "step", step: 1, answer: "sent" });
 }

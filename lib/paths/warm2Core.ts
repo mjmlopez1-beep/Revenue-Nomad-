@@ -61,6 +61,8 @@ export interface W2Co {
   id: string;
   /** Null while the company is locked for the member. */
   name: string | null;
+  /** Its website's domain, for its logo; null while locked. */
+  site: string | null;
   facts: string;
   /** What happens there now, after the name: "is hiring a Fractional VP Sales". Null with nothing. */
   need: string | null;
@@ -145,8 +147,9 @@ export interface W2Home {
   leadCards: W2Card[];
   rows: W2Row[];
   meet: W2Meet[];
-  /** Locked companies with a way in from the member's own files: a count. */
+  /** Locked companies with a way in from the member's own files: a count, and the first of them (public ids). */
   locked: number;
+  lockedIds: string[];
   /** People a member's Claude or ChatGPT found that wait on their Keep. */
   found: number;
   /** The member can ask Claude or ChatGPT from here: their plan opens it. */
@@ -211,7 +214,7 @@ export interface W2Hit {
 export interface W2Map {
   on: true;
   people: { id: string; name: string; first: string; isNew: boolean }[];
-  companies: (Pick<W2Co, "id" | "name" | "facts" | "zone"> & { via: string[] })[];
+  companies: (Pick<W2Co, "id" | "name" | "site" | "facts" | "zone"> & { via: string[] })[];
   counts: Record<W2Zone, number>;
   /** People and companies the map leaves out. */
   more: { people: number; companies: number };

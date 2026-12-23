@@ -60,6 +60,7 @@ import type { RouteNode } from "@/lib/paths/types";
 import { SendRetry } from "../send/SendRetry";
 import { CoLink } from "../CoLink";
 
+const Warm2 = dynamic(() => import("./warm2/Warm2").then((m) => m.Warm2), { ssr: false, loading: () => <Wait big line="Finding your warm paths" shape="list" head="Warm Paths" /> });
 const LegacyWarm = dynamic(() => import("../network/WarmPaths").then((m) => m.WarmPaths), { ssr: false, loading: () => <Wait line="Loading every way in" shape="table" /> });
 const LegacyWay = dynamic(() => import("../network/Ways").then((m) => m.WayInPage), { ssr: false, loading: () => <Wait line="Loading your way in" shape="list" /> });
 
@@ -73,6 +74,10 @@ export const NO_OWN_TITLE = "To get introduced, connect your network.";
 export const NO_OWN_LEDE = "Until then you can write to who decides.";
 
 export function Ui3Warm() {
+  // Warm paths that starts with who to go after now (RN_WARM2, warm2/Warm2.tsx); off, the page below exactly as it is.
+  return useApp().me.warm2 ? <Warm2 /> : <Ui3Warm1 />;
+}
+function Ui3Warm1() {
   const c = useApp();
   const me = c.me;
   const toast = useToast();

@@ -1,0 +1,684 @@
+"use client";
+
+/**
+ * Warm Paths (RN_WARM2): who to go after now, and the first step with the person who can get the member in. The answers come
+ * from lib/paths/warm2.ts; the words and which step fits whom from lib/paths/warm2Core.ts. Views:
+ *   home     the companies to go after now, one search box, List or Map, one ask for a missing source, More ways to look
+ *   person   who they can help with, and the first step with them
+ *   co       every way into one company, warmest first
+ *   nobody   a company nobody the member knows is at
+ *   list     one row of More ways to look, whole
+ *   plan     the step-by-step plan (network/Ways.tsx), as before
+ */
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
+import {
+  REL_WORDS, W2_PAGE, companyHead, coSay, factOf, homeHead, knownLine, meetLine, nobodyHead, personHead, personLead, plural, statusOf, stepOf, waitingLine, waysHead, waysTitle,
+  type Rel, type W2Card, type W2Co, type W2Company, type W2Help, type W2Home, type W2List, type W2Meet, type W2Person, type W2Row, type W2Way, type W2Who,
+} from "@/lib/paths/warm2Core";
+import { BrandLogo } from "../../../ui/BrandLogo";
+import { useToast } from "../../../ui/shared";
+import { startGoogle } from "../../network/Network";
+import { useWayIn } from "../../network/useWays";
+import { TeamSheet } from "../../PeerSheets";
+import { useApp } from "../../shell/pages";
+import { Failed } from "../../states";
+import { AskSheet, LockedWays } from "../Warm";
+import { markRoute } from "../askRoute";
+import { takeWarmFocus, useCoActs } from "../data";
+import { PageHead, PageShell } from "../frames";
+import { useUi3Head } from "../head";
+import { Ic } from "../icons";
+import { Wait } from "../parts";
+import { CoCard, Face, Fan, Logo, Search, type Act, type FanNode } from "./bits";
+import { staleW2, useW2 } from "./data";
+import { DeeperCard, FoundCard } from "./Deeper";
+import { MapView } from "./Map2";
+import { NoteSheet, type Job } from "./Notes";
+import "../auditPages.css";
+import "./warm2.css";
+
+const ImportPicker = dynamic(() => import("../ImportPicker").then((m) => m.ImportPicker), { ssr: false });
+const LegacyWay = dynamic(() => import("../../network/Ways").then((m) => m.WayInPage), { ssr: false, loading: () => <Wait line="Loading your way in" shape="list" /> });
+const LegacyAll = dynamic(() => import("../../network/WarmPaths").then((m) => m.WarmPaths), { ssr: false, loading: () => <Wait line="Loading every company" shape="table" /> });
+
+type ListK = W2Row["k"] | "now";
+type View = { v: "home" } | { v: "person"; id: string } | { v: "co"; id: string } | { v: "nobody"; name: string } | { v: "list"; k: ListK } | { v: "plan"; id: string } | { v: "all" };
+
+export function Warm2() {
+  const c = useApp();
+  const [focus] = useState(() => takeWarmFocus());
+  const named = focus?.id ?? c.shell.wayCo;
+  const [stack, setStack] = useState<View[]>(() => (named ? [{ v: "home" }, { v: "co", id: named }] : [{ v: "home" }]));
+  const view = stack[stack.length - 1];
+  const go = (v: View) => setStack((s) => [...s, v]);
+  const back = () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
+  // A company named by the address (?w=), and the menu's Warm Paths, which drops it.
+  const had = useRef(c.shell.wayCo);
+  useEffect(() => {
+    const w = c.shell.wayCo;
+    if (w === had.current) return;
+    had.current = w;
+    setStack(w ? [{ v: "home" }, { v: "co", id: w }] : [{ v: "home" }]);
+  }, [c.shell.wayCo]);
+  // Each view starts at its top, with its heading read out.
+  const box = useRef<HTMLDivElement>(null);
+  const first = useRef(true);
+  const at = JSON.stringify(view);
+  useEffect(() => {
+    if (first.current) return void (first.current = false);
+    window.scrollTo(0, 0);
+    box.current?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
+  }, [at]);
+  useUi3Head([{ label: "Explore" }], "Warm Paths");
+
+  const [job, setJob] = useState<Job | null>(null);
+  const [team, setTeam] = useState<{ id: string; first: string; company: string | null } | null>(null);
+  const nav: Nav = {
+    person: (id) => go({ v: "person", id }),
+    co: (id) => go({ v: "co", id }),
+    nobody: (name) => go({ v: "nobody", name }),
+    list: (k) => go({ v: "list", k }),
+    plan: (id) => go({ v: "plan", id }),
+    all: () => go({ v: "all" }),
+    job: setJob,
+    team: setTeam,
+    act: (way, co) => setJob(jobOf(way, co)),
+  };
+  const legacy = view.v === "plan" || view.v === "all";
+  return (
+    <>
+      {stack.length > 1 && (
+        <div className="u3 u3-backbar">
+          <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={back}>
+            <Ic n="back" />
+            Back
+          </button>
+        </div>
+      )}
+      <PageShell template="list" legacy={legacy} className={legacy ? (view.v === "all" ? "wp-main" : undefined) : "w2"}>
+        <div ref={box} className={legacy ? undefined : "u3-wrap"} data-w2-view={view.v}>
+          {view.v === "home" ? <Home nav={nav} /> : null}
+          {view.v === "person" ? <Person key={view.id} id={view.id} nav={nav} /> : null}
+          {view.v === "co" ? <Company key={view.id} id={view.id} nav={nav} /> : null}
+          {view.v === "nobody" ? <Nobody name={view.name} nav={nav} /> : null}
+          {view.v === "list" ? <List key={view.k} k={view.k} nav={nav} /> : null}
+          {view.v === "plan" ? <LegacyWay company={view.id} phone={c.phone} infos={c.infos} onBack={back} /> : null}
+          {view.v === "all" ? <LegacyAll /> : null}
+        </div>
+        {job ? <NoteSheet key={`${job.kind}${job.who.id}${job.co?.id ?? ""}`} job={job} onClose={() => setJob(null)} onOther={job.co ? () => (view.v === "co" && view.id === job.co!.id ? undefined : nav.co(job.co!.id)) : undefined} /> : null}
+        {team ? <TeamSheet company={team.company} to={{ id: team.id, first: team.first }} infos={c.infos} onClose={() => (setTeam(null), staleW2())} /> : null}
+      </PageShell>
+    </>
+  );
+}
+
+interface Nav {
+  person: (id: string) => void;
+  co: (id: string) => void;
+  nobody: (name: string) => void;
+  list: (k: ListK) => void;
+  plan: (id: string) => void;
+  all: () => void;
+  job: (j: Job) => void;
+  team: (t: { id: string; first: string; company: string | null }) => void;
+  act: Act;
+}
+
+/** The first step with someone, as the sheet that does it. */
+export function jobOf(way: W2Way, co: W2Co): Job {
+  const kind: Record<Rel, Job["kind"]> = { connected: "ask", known: "connect", new: "connect", requested: "connect", contact: "note", quiet: "catchup", closed: "note" };
+  return { kind: kind[way.who.rel], who: way.who, way, co };
+}
+
+/* ---------- connect a source ---------- */
+
+/** The one ask for a source that is missing, below the answers (above them only when Google signed out). */
+function Source({ h, onLinkedin }: { h: W2Home; onLinkedin: () => void }) {
+  const { has } = h;
+  const g = (label: string, lime = true) => (
+    <button type="button" className={`m-btn ${lime ? "m-btn-primary" : "m-btn-secondary"}`} onClick={() => startGoogle()}>
+      <BrandLogo brand="google" size={18} named />
+      {label}
+    </button>
+  );
+  const li = (lime: boolean) => (
+    <button type="button" className={`m-btn ${lime ? "m-btn-primary" : "m-btn-secondary"}`} onClick={onLinkedin}>
+      <BrandLogo brand="linkedin" size={18} named />
+      Add LinkedIn connections
+    </button>
+  );
+  if (has.reading)
+    return (
+      <section className="m-panel m-panel-b w2-src warm" aria-live="polite" data-w2-src="reading">
+        <p className="w2-tab gold">Connecting</p>
+        <h2 className="m-h3">Merlin is reading your Google contacts.</h2>
+        <p className="m-sub">Usually a minute or two. You can keep working.</p>
+      </section>
+    );
+  if (has.signedOut)
+    return (
+      <section className="m-panel m-panel-b w2-src warm" data-w2-src="signedout">
+        <p className="w2-tab gold">Google signed out</p>
+        <h2 className="m-h3">Sign in again to see everyone you know.</h2>
+        <div className="w2-btns">{g("Reconnect Google")}</div>
+      </section>
+    );
+  if (!has.google && !has.linkedin && !has.csv)
+    return (
+      <section className="m-panel m-panel-b w2-src warm" data-w2-src="none">
+        <p className="w2-tab gold">Start here</p>
+        <h2 className="m-h3">Find the people you already know.</h2>
+        <div className="w2-btns">
+          {has.canGoogle ? g("Connect Google") : null}
+          {li(!has.canGoogle)}
+        </div>
+      </section>
+    );
+  if (!has.google && has.canGoogle)
+    return (
+      <section className="m-panel m-panel-b w2-src" data-w2-src="google">
+        <p className="w2-tab gold">Add Google</p>
+        <h2 className="m-h3">See who you know best.</h2>
+        <p className="m-sub">Google shows who you met lately.</p>
+        <div className="w2-btns">{g("Connect Google", false)}</div>
+      </section>
+    );
+  if (!has.linkedin)
+    return (
+      <section className="m-panel m-panel-b w2-src" data-w2-src="linkedin">
+        <p className="w2-tab gold">Add LinkedIn</p>
+        <h2 className="m-h3">Find more people you know.</h2>
+        <p className="m-sub">LinkedIn shows where everyone works now.</p>
+        <div className="w2-btns">{li(false)}</div>
+      </section>
+    );
+  return null;
+}
+const sourceMissing = (h: W2Home) => h.has.reading || h.has.signedOut || (!h.has.google && h.has.canGoogle) || !h.has.linkedin;
+
+/* ---------- home ---------- */
+
+function Home({ nav }: { nav: Nav }) {
+  const r = useW2<W2Home>("home");
+  const [map, setMap] = useState(false);
+  const [li, setLi] = useState(false);
+  const h = r.data;
+  const reading = !!h?.has.reading;
+  useEffect(() => {
+    if (!reading) return;
+    const t = setInterval(staleW2, 8000);
+    return () => clearInterval(t);
+  }, [reading]);
+  if (!h) return r.failed ? <Failed what="Your warm paths" line={r.failed} retry={r.reload} /> : <Wait big line="Finding your warm paths" shape="list" head="Warm Paths" />;
+  const bare = !h.has.google && !h.has.linkedin && !h.has.csv && !h.has.signedOut && !h.has.reading;
+  const cards = h.lead === "now" ? h.cards : h.leadCards;
+  const n = h.lead === "now" ? h.now : (h.rows.find((x) => x.k === h.lead)?.n ?? 0);
+  const rows = h.rows.filter((x) => x.title);
+  // One lime button on the screen: a source that must come first, else the first card.
+  const srcFirst = bare || h.has.signedOut;
+  return (
+    <>
+      <PageHead title={homeHead(h)} line={bare ? undefined : knownLine(h)} />
+      {srcFirst ? <Source h={h} onLinkedin={() => setLi(true)} /> : null}
+      <Search onPerson={nav.person} onCo={nav.co} onNobody={nav.nobody} />
+      {cards.length ? (
+        <>
+          <div className="w2-bar">
+            <p>{h.lead === "find" ? "They have a need now" : waysHead(h.has.google || h.has.signedOut)}</p>
+            <div className="w2-seg" role="group" aria-label="How to see them">
+              <button type="button" aria-pressed={!map} onClick={() => setMap(false)}>
+                List
+              </button>
+              <button type="button" aria-pressed={map} onClick={() => setMap(true)}>
+                Map
+              </button>
+            </div>
+          </div>
+          {map ? (
+            <MapView onPerson={nav.person} onCo={nav.co} onAll={() => setMap(false)} />
+          ) : (
+            <>
+              <Cards cards={cards} google={h.has.google} nav={nav} lime={!srcFirst} />
+              {n > cards.length ? (
+                <button type="button" className="m-btn m-btn-secondary w2-all" onClick={() => nav.list(h.lead as ListK)}>
+                  {`See all ${n.toLocaleString("en-US")}`}
+                </button>
+              ) : null}
+            </>
+          )}
+        </>
+      ) : null}
+      {(bare || h.lead === "meet") && h.meet.length ? (
+        <section className="w2-meets" aria-labelledby="w2-meet-h">
+          <h2 className="m-h3" id="w2-meet-h">
+            {bare ? "These fractionals already know some of them." : "Not in your network yet"}
+          </h2>
+          <Meets list={h.meet} nav={nav} bare={bare} />
+        </section>
+      ) : null}
+      {h.lockedIds.length ? (
+        <section className="m-panel m-panel-b w2-src wp-locked" aria-label="Warm paths at locked companies" data-w2-locked={h.locked}>
+          <p className="w2-tab gold">Locked for now</p>
+          <h2 className="m-h3">{`${plural(h.locked, "more company has", "more companies have")} a way in.`}</h2>
+          <LockedWays ids={h.lockedIds} n={h.locked} lime={!cards.length && !srcFirst} />
+        </section>
+      ) : null}
+      {h.found ? <FoundCard n={h.found} /> : !srcFirst && sourceMissing(h) ? <Source h={h} onLinkedin={() => setLi(true)} /> : !srcFirst && h.deeper ? <DeeperCard on={h.deeper} /> : null}
+      {rows.length ? (
+        <section className="m-panel m-panel-b w2-rows" aria-labelledby="w2-rows-h">
+          <h2 className="m-h3" id="w2-rows-h">
+            More ways to look
+          </h2>
+          <ul>
+            {rows.map((x) => (
+              <li key={x.k}>
+                <button type="button" data-w2-row={x.k} onClick={() => (x.k === "moved" && x.who ? nav.person(x.who) : nav.list(x.k))}>
+                  <span className={`w2-n ${x.k}`} aria-hidden="true">
+                    {x.k === "moved" ? <Ic n="user" /> : x.n > 999 ? "999+" : x.n}
+                  </span>
+                  <span>
+                    <b>{x.title}</b>
+                    <small>{x.line}</small>
+                  </span>
+                  <Ic n="right" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {!bare ? (
+        <button type="button" className="m-btn m-btn-ghost w2-every" onClick={nav.all}>
+          Every company that fits you
+          <Ic n="arrow" />
+        </button>
+      ) : null}
+      {li ? <ImportPicker start="linkedin" onClose={() => (setLi(false), staleW2())} backLabel="Back to Warm Paths" /> : null}
+    </>
+  );
+}
+
+function Cards({ cards, google, nav, lime }: { cards: W2Card[]; google: boolean; nav: Nav; lime: boolean }) {
+  return (
+    <div className={`w2-cards${cards.length === 4 || cards.length === 2 ? " two" : ""}`}>
+      {cards.map((x, k) => (
+        <CoCard key={x.co.id} card={x} lead={lime && k === 0} google={google} onAct={nav.act} onCo={nav.co} />
+      ))}
+    </div>
+  );
+}
+
+function Meets({ list, nav, bare }: { list: W2Meet[]; nav: Nav; bare?: boolean }) {
+  return (
+    <div className="w2-cards">
+      {list.map((m) => (
+        <article key={m.who.id} className="m-panel w2-card" data-w2-meet={m.why}>
+          <p className="w2-via">
+            <Face w={m.who} s={44} />
+            <span>
+              <b>{m.who.name}</b>
+              {m.who.title ? <small>{m.who.title}</small> : null}
+            </span>
+          </p>
+          <h3 className="m-h3">{bare && m.why !== "now" ? `${m.who.first} knows ${plural(m.n, "company that fits", "companies that fit")} you.` : meetLine(m)}</h3>
+          <div className="w2-pair">
+            <button type="button" className="m-btn m-btn-secondary" onClick={() => nav.person(m.who.id)}>
+              See who
+            </button>
+            <button type="button" className="m-btn m-btn-secondary" onClick={() => nav.job({ kind: "connect", who: m.who, help: m.help })}>
+              Connect
+            </button>
+          </div>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+/* ---------- one list, whole ---------- */
+
+const LIST_LINE: Partial<Record<ListK, string>> = { keep: "They fit you and you know someone there.", find: "They have a need now." };
+function List({ k, nav }: { k: ListK; nav: Nav }) {
+  const [from, setFrom] = useState(0);
+  const r = useW2<W2List>(`list&k=${k}&from=${from}`);
+  const home = useW2<W2Home>("home");
+  const d = r.data;
+  if (!d) return r.failed ? <Failed what="This list" line={r.failed} retry={r.reload} /> : <Wait big line="Loading the list" shape="list" head="Warm Paths" />;
+  const head = k === "wait" ? `${plural(d.n, "person has", "people have")} your note.` : homeHead({ lead: k === "moved" ? "now" : k, now: d.n, rows: [{ k, n: d.n, title: "", line: "" } as W2Row], fits: 0, has: { google: false, linkedin: true, csv: false, signedOut: false, canGoogle: false, reading: false } });
+  const last = from + W2_PAGE >= d.n;
+  return (
+    <>
+      <PageHead title={d.n ? head : "Nothing is left on this list."} line={d.n ? LIST_LINE[k] : undefined} />
+      {d.cards.length ? <Cards cards={d.cards} google={!!home.data?.has.google} nav={nav} lime /> : null}
+      {d.meet.length ? <Meets list={d.meet} nav={nav} /> : null}
+      {d.waiting.length ? (
+        <section className="m-panel m-panel-b w2-ppl" aria-label="Waiting for an answer">
+          <ul>
+            {d.waiting.map((w) => (
+              <li key={`${w.kind}${w.who?.id ?? ""}${w.co?.id ?? ""}`}>
+                {w.who ? <Face w={w.who} /> : w.co ? <Logo co={w.co} /> : null}
+                <span>
+                  <b>{waitingLine(w, Date.now())}</b>
+                  <small>{w.co ? `About ${coSay(w.co)}` : "To connect on Merlin"}</small>
+                </span>
+                <button type="button" className="m-btn m-btn-secondary" onClick={() => (w.co ? nav.co(w.co.id) : w.who ? nav.person(w.who.id) : undefined)}>
+                  {w.quiet && w.co ? "Try another way" : w.co ? "See company" : `See ${w.who?.first ?? "them"}`}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {from > 0 || !last ? (
+        <nav className="w2-pages" aria-label="Pages">
+          <button type="button" className="m-btn m-btn-secondary" disabled={!from} onClick={() => (setFrom(Math.max(0, from - W2_PAGE)), window.scrollTo(0, 0))}>
+            Previous
+          </button>
+          <span className="m-small">{`${from + 1} to ${Math.min(d.n, from + W2_PAGE)} of ${d.n.toLocaleString("en-US")}`}</span>
+          <button type="button" className="m-btn m-btn-secondary" disabled={last} onClick={() => (setFrom(from + W2_PAGE), window.scrollTo(0, 0))}>
+            Next
+          </button>
+        </nav>
+      ) : null}
+    </>
+  );
+}
+
+/* ---------- one person ---------- */
+
+const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+const Who = ({ pic, name, line, onName }: { pic: ReactNode; name: string; line: string | null; onName?: () => void }) => (
+  <div className="w2-who">
+    {pic}
+    <span>
+      {onName ? (
+        <button type="button" onClick={onName}>
+          {name}
+        </button>
+      ) : (
+        <b>{name}</b>
+      )}
+      {line ? <small>{line}</small> : null}
+    </span>
+  </div>
+);
+
+function HelpCard({ who, help, nav }: { who: W2Who; help: W2Help; nav: Nav }) {
+  if (!help.co && !help.kind) return null;
+  const on = who.rel === "connected" && !!who.member;
+  return (
+    <section className="m-panel m-panel-b w2-src" data-w2-help>
+      <p className="w2-tab dark">{`You could help ${who.first}`}</p>
+      <h2 className="m-h3">{help.co ? `You know ${help.co.name}.` : `You both serve ${help.kind} companies.`}</h2>
+      {help.co ? <p className="m-sub">{`Fits the clients ${who.first} serves`}</p> : null}
+      {on ? (
+        <div className="w2-btns">
+          <button type="button" className="m-btn m-btn-secondary" onClick={() => nav.team({ id: who.member!, first: who.first, company: help.co?.id ?? null })}>
+            Team up
+          </button>
+          {help.co ? (
+            <button type="button" className="m-btn m-btn-secondary" onClick={() => nav.job({ kind: "offer", who, help })}>
+              Offer an intro
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function Person({ id, nav }: { id: string; nav: Nav }) {
+  const r = useW2<W2Person>(`person&id=${encodeURIComponent(id)}`);
+  const home = useW2<W2Home>("home");
+  const google = !!home.data?.has.google;
+  const p = r.data;
+  if (r.gone) return <PageHead title="Merlin can't show this person now." line="Go back and pick someone else." />;
+  if (!p) return r.failed ? <Failed what="This person" line={r.failed} retry={r.reload} /> : <Wait big line="Loading who they can help with" shape="list" head="Warm Paths" />;
+  const w = p.who;
+  const step = stepOf(w, { google });
+  const ask = w.rel === "connected";
+  const best = p.cos[0] ?? null;
+  const act = () => {
+    if (w.rel === "quiet" || p.moved) return nav.job({ kind: "catchup", who: w, joined: p.moved?.name ?? null });
+    if (w.rel === "contact") return nav.job(best ? { kind: "note", who: w, way: best.way, co: best.co } : { kind: "catchup", who: w });
+    nav.job({ kind: "connect", who: w, help: p.help, co: best?.co ?? null });
+  };
+  // Connected: the ask is on each company's row. Anyone else: the one first step, above the companies it could open.
+  const main = p.moved && w.rel !== "requested" ? "Say congrats" : w.rel === "known" || w.rel === "new" ? `Connect with ${w.first}` : w.rel === "contact" && !best ? "Catch up" : ask || !step || step.still ? null : step.label;
+  const invite = !w.member && !w.quietly && w.fractional && (w.rel === "contact" || w.rel === "quiet");
+  const end: FanNode[] = p.cos.slice(0, 3).map((x) => ({ key: x.co.id, label: coSay(x.co), pic: <Logo co={x.co} s={34} />, tone: x.co.zone ?? "keep" }));
+  return (
+    <>
+      <Who pic={<Face w={w} />} name={w.name} line={statusOf(w)} />
+      <PageHead title={personHead(p)} line={personLead(p, google)} />
+      <div className={end.length ? "w2-split" : undefined}>
+        {end.length ? <Fan mid={[{ key: w.id, label: w.first, pic: <Face w={w} s={40} />, tone: w.rel === "new" ? "new" : "warm" }]} end={end} /> : null}
+        <div className="w2-side">
+          {main || invite || p.cos.length ? (
+            <section className="m-panel m-panel-b w2-ppl" aria-label={`What ${w.first} could open`}>
+              {main ? (
+                <button type="button" className="m-btn m-btn-primary w2-wide" data-w2-step={step?.kind} onClick={act}>
+                  {main}
+                </button>
+              ) : null}
+              {invite ? (
+                <button type="button" className={`m-btn ${main ? "m-btn-secondary" : "m-btn-primary"} w2-wide`} data-w2-invite onClick={() => nav.job({ kind: "invite", who: w })}>
+                  Invite to Merlin
+                </button>
+              ) : null}
+              <ul>
+                {p.cos.map((x, k) => {
+                  const s = stepOf(x.way.who, { asked: x.way.asked, decides: x.way.decides, google });
+                  return (
+                    <li key={x.co.id}>
+                      <button type="button" className="w2-pic" onClick={() => nav.co(x.co.id)} aria-label={`See ${coSay(x.co)}`}>
+                        <Logo co={x.co} />
+                      </button>
+                      <span>
+                        <b>{x.co.name ?? "Locked company"}</b>
+                        <small>{cap(x.way.there)}</small>
+                      </span>
+                      {s?.kind === "asked" ? (
+                        <span className="w2-done" role="status">
+                          <Ic n="check" />
+                          Asked
+                        </span>
+                      ) : ask && s ? (
+                        <button type="button" className={`m-btn ${k ? "m-btn-secondary" : "m-btn-primary"}`} onClick={() => nav.act(x.way, x.co)}>
+                          {s.label}
+                        </button>
+                      ) : w.rel === "closed" ? (
+                        <button type="button" className="m-btn m-btn-secondary" onClick={() => nav.co(x.co.id)}>
+                          See other ways
+                        </button>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+              {p.n > p.cos.length ? <p className="m-small">{`And ${plural(p.n - p.cos.length, "more company", "more companies")}.`}</p> : null}
+            </section>
+          ) : null}
+          {p.help ? <HelpCard who={w} help={p.help} nav={nav} /> : null}
+        </div>
+      </div>
+    </>
+  );
+}
+
+/* ---------- one company ---------- */
+
+function WatchCard({ co, name, nav, meet }: { co: { id: string } | null; name: string; nav: Nav; meet: boolean }) {
+  const { follow } = useCoActs();
+  const c = useApp();
+  const toast = useToast();
+  const [on, setOn] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const watch = async () => {
+    if (busy) return;
+    setBusy(true);
+    let id = co?.id ?? null;
+    if (!id) {
+      // A company Merlin doesn't have yet: the member says it exists, so it is added, then watched.
+      const site = /\.[a-z]{2,}$/i.test(name);
+      const r = await c.act({ type: "add", entity: "company", fields: site ? { website: name } : { name } } as never, { quiet: true, silentError: true });
+      id = ((r as { ids?: string[]; id?: string }).id ?? (r as { ids?: string[] }).ids?.[0]) || null;
+      if (!id) {
+        setBusy(false);
+        return toast(r.message || "That didn't go through. Try again.", true);
+      }
+    }
+    const f = await follow(id, true);
+    setBusy(false);
+    if (f.ok !== false) (setOn(true), staleW2());
+  };
+  return (
+    <section className="m-panel m-panel-b w2-src" data-w2-watch={on ? "on" : "off"}>
+      <h2 className="m-h3">{on ? "You'll hear when a way in opens." : "Hear about the first way in."}</h2>
+      <div className="w2-btns">
+        {on ? null : (
+          <button type="button" className="m-btn m-btn-primary" disabled={busy} onClick={() => void watch()}>
+            {`Watch ${name}`}
+          </button>
+        )}
+        {meet ? (
+          <button type="button" className="m-btn m-btn-secondary" onClick={() => nav.list("meet")}>
+            Meet more fractionals
+          </button>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+const lookedLine = (n: number) => (n ? `Merlin looked through ${n === 1 ? "the 1 person" : `${n.toLocaleString("en-US")} people`} you know.` : undefined);
+function Nobody({ name, nav }: { name: string; nav: Nav }) {
+  const home = useW2<W2Home>("home");
+  return (
+    <>
+      <PageHead title={nobodyHead(name)} line={lookedLine(home.data?.known ?? 0)} />
+      <WatchCard co={null} name={name} nav={nav} meet={!!home.data?.rows.some((r) => r.k === "meet")} />
+    </>
+  );
+}
+
+function WayRow({ w, co, lime, google, nav, help }: { w: W2Way; co: W2Co; lime: boolean; google: boolean; nav: Nav; help?: W2Help | null }) {
+  const s = stepOf(w.who, { asked: w.asked, decides: w.decides, google });
+  const line = [cap(w.there), w.who.quietly ? null : REL_WORDS[w.who.rel], w.who.proof].filter(Boolean).join(". ");
+  return (
+    <li data-w2-way={w.who.rel}>
+      <button type="button" className="w2-pic" onClick={() => nav.person(w.who.id)} aria-label={`See ${w.who.name}`}>
+        <Face w={w.who} />
+      </button>
+      <span>
+        <b>{w.who.name}</b>
+        <small>{line}</small>
+      </span>
+      {!s ? null : s.still ? (
+        <span className="w2-done" role="status">
+          <Ic n="check" />
+          {s.label}
+        </span>
+      ) : (
+        <button type="button" className={`m-btn ${lime ? "m-btn-primary" : "m-btn-secondary"}`} data-w2-step={s.kind} onClick={() => nav.job({ ...jobOf(w, co), help })}>
+          {s.label}
+        </button>
+      )}
+    </li>
+  );
+}
+
+function Company({ id, nav }: { id: string; nav: Nav }) {
+  const c = useApp();
+  const toast = useToast();
+  const r = useW2<W2Company>(`co&id=${encodeURIComponent(id)}`);
+  const home = useW2<W2Home>("home");
+  const v = r.data;
+  const [cold, setCold] = useState(false);
+  const google = !!home.data?.has.google;
+  if (r.gone) return <PageHead title="Merlin can't show this company now." line="Go back and pick another one." />;
+  if (!v) return r.failed ? <Failed what="This company" line={r.failed} retry={r.reload} /> : <Wait big line="Looking for every way in" shape="list" head="Warm Paths" />;
+  const co = v.co;
+  const decides = v.decider ? `Decides: ${[v.decider.label, v.decider.sub].filter(Boolean).join(", ")}` : co.facts || null;
+  const open = () => c.openCompany(co.id);
+  if (v.locked)
+    return (
+      <>
+        <Who pic={<Logo co={co} />} name="Locked company" line={co.facts || null} />
+        <PageHead title={companyHead(v)} line="Who can get you in shows once the company is open." />
+        <button type="button" className="m-btn m-btn-primary" onClick={open}>
+          See the company
+        </button>
+      </>
+    );
+  const mid: FanNode[] = [...v.ways.map((w) => ({ w, t: "warm" as const })), ...v.meet.map((w) => ({ w, t: "new" as const }))].slice(0, 3).map(({ w, t }) => ({ key: w.who.id, label: w.who.first, pic: <Face w={w.who} s={40} />, tone: t }));
+  const none = !v.ways.length && !v.meet.length;
+  const asked = v.ways.some((w) => w.asked);
+  // The first one there is something to do with wears the page's one lime.
+  const limeAt = v.ways.findIndex((w) => stepOf(w.who, { asked: w.asked })?.still === undefined && w.who.rel !== "closed");
+  const needSrc = none && !!home.data && !home.data.has.google && home.data.has.canGoogle;
+  return (
+    <>
+      <Who pic={<Logo co={co} />} name={co.name ?? "This company"} line={decides} onName={open} />
+      <PageHead title={companyHead(v)} line={none ? (lookedLine(v.known) ?? (co.need ? factOf(co) : undefined)) : co.need ? factOf(co) : undefined} />
+      <div className={mid.length ? "w2-split" : undefined}>
+        {mid.length ? <Fan mid={mid} end={[{ key: co.id, label: coSay(co), pic: <Logo co={co} s={44} />, tone: co.zone ?? "keep" }]} /> : null}
+        <div className="w2-side">
+          {!none || v.direct ? (
+            <section className="m-panel m-panel-b w2-ppl" aria-label="Ways in">
+              {!none ? <h2 className="m-h3">{v.ways.length ? waysTitle(v) : "Your way in"}</h2> : null}
+              {!none ? (
+                <ul>
+                  {v.ways.map((w, k) => (
+                    <WayRow key={w.route} w={w} co={co} lime={k === limeAt} google={google} nav={nav} />
+                  ))}
+                  {v.meet.map((w, k) => (
+                    <WayRow key={w.route} w={w} co={co} lime={limeAt < 0 && !k} google={google} nav={nav} help={w.help} />
+                  ))}
+                </ul>
+              ) : null}
+              {v.more ? <p className="m-small">{`And ${v.more.toLocaleString("en-US")} more ${v.more === 1 ? "person" : "people"} you know.`}</p> : null}
+              {v.direct ? (
+                <button type="button" className="m-btn m-btn-secondary w2-wide" data-w2-step="cold" onClick={() => setCold(true)}>
+                  {`Write to ${v.direct.first}`}
+                </button>
+              ) : null}
+              {asked ? (
+                <button type="button" className="m-btn m-btn-ghost w2-wide" onClick={() => nav.plan(co.id)}>
+                  See your plan
+                </button>
+              ) : null}
+            </section>
+          ) : null}
+          {needSrc ? (
+            <section className="m-panel m-panel-b w2-src" data-w2-src="google">
+              <p className="w2-tab gold">Add Google</p>
+              <h2 className="m-h3">Google may show someone you know there.</h2>
+              <div className="w2-btns">
+                <button type="button" className="m-btn m-btn-secondary" onClick={() => startGoogle()}>
+                  <BrandLogo brand="google" size={18} named />
+                  Connect Google
+                </button>
+              </div>
+            </section>
+          ) : null}
+          {none && !v.watching ? <WatchCard co={co} name={co.name!} nav={nav} meet={!!home.data?.rows.some((x) => x.k === "meet")} /> : none ? <p className="m-panel m-panel-b w2-pad">You&apos;ll hear when a way in opens.</p> : null}
+        </div>
+      </div>
+      {cold && v.direct ? <Cold id={co.id} name={co.name!} route={v.direct.route} onClose={() => setCold(false)} onSent={(route) => void markRoute(toast, co.id, route).then(staleW2)} /> : null}
+    </>
+  );
+}
+
+/** The note straight to who decides: Your way in's own draft (Warm.tsx AskSheet), unchanged. */
+function Cold({ id, name, route, onClose, onSent }: { id: string; name: string; route: string; onClose: () => void; onSent: (r: Parameters<typeof markRoute>[2]) => void }) {
+  const way = useWayIn(id);
+  const toast = useToast();
+  const r = useMemo(() => way.data?.routes.find((x) => x.id === route) ?? null, [way.data, route]);
+  const lost = way.failed || way.off || (!!way.data && !r);
+  useEffect(() => {
+    if (lost) (toast("That note isn't ready. Try again.", true), onClose());
+  }, [lost]); // eslint-disable-line react-hooks/exhaustive-deps
+  return r ? <AskSheet route={r} company={name} companyId={id} onClose={onClose} onSent={() => onSent(r)} /> : null;
+}

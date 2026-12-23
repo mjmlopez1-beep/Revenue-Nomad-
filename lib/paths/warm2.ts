@@ -174,10 +174,11 @@ async function cxOf(token: string | null, nowMs: number): Promise<Cx | null> {
   const g = T.graph(seed, s);
   const idx = T.memberIndex(seed, s);
   const blocks = (a: string, b: string) => (s.blocks?.[a] ?? []).includes(b);
+  const ties = tiesOf(s, m.id);
   const okMemo = new Map<string, boolean>();
   const reach = (id: string) => {
     let v = okMemo.get(id);
-    if (v === undefined) okMemo.set(id, (v = idx.byId.has(id) && !s.closures?.[id] && !hiddenMember(s, id) && !blocks(id, m.id) && !blocks(m.id, id) && T.signedIn(s, idx, id) && (!isTest(seed, s, id) || isTest(seed, s, m.id))));
+    if (v === undefined) okMemo.set(id, (v = idx.byId.has(id) && !s.closures?.[id] && !hiddenMember(s, id) && (!s.profiles[id]?.partnersOff || ties.has(id)) && !blocks(id, m.id) && !blocks(m.id, id) && T.signedIn(s, idx, id) && (!isTest(seed, s, id) || isTest(seed, s, m.id))));
     return v;
   };
   const asks: Cx["asks"] = new Map();
@@ -196,7 +197,7 @@ async function cxOf(token: string | null, nowMs: number): Promise<Cx | null> {
     const ind = T.live(g.companies.get(world.seats.get(x)?.companyId ?? ""), s, "industry");
     if (ind) myKinds.add(ind);
   }
-  return { seed, s, m, nowMs, f, people, cos, fits, coOf: new Map(cos.map((c) => [c.id, c])), ties: tiesOf(s, m.id), links: linksOf(seed, s, m), asks, sightings: () => (seen ??= ownSightings(s, m)), myKinds, reach, blockedByMe: (id) => blocks(m.id, id) };
+  return { seed, s, m, nowMs, f, people, cos, fits, coOf: new Map(cos.map((c) => [c.id, c])), ties, links: linksOf(seed, s, m), asks, sightings: () => (seen ??= ownSightings(s, m)), myKinds, reach, blockedByMe: (id) => blocks(m.id, id) };
 }
 
 /* ---------- one person ---------- */
@@ -312,8 +313,10 @@ function placeOf(cx: Cx, x: AllCo): Place {
 
 const coView = (cx: Cx, id: string, x: AllCo | undefined, zone: W2Zone | null): W2Co => {
   const c = T.graph(cx.seed, cx.s).companies.get(id);
-  return { id: T.pubId(id), name: cx.f.me.visible(id) ? (c?.name ?? null) : null, facts: [T.live(c, cx.s, "industry"), T.live(c, cx.s, "employees")].filter(Boolean).join(" · "), need: needOf(cx, id, x), zone };
+  return { id: T.pubId(id), name: cx.f.me.visible(id) ? (c?.name ?? null) : null, site: cx.f.me.visible(id) ? siteOf(T.live(c, cx.s, "website")) : null, facts: [T.live(c, cx.s, "industry"), T.live(c, cx.s, "employees")].filter(Boolean).join(" · "), need: needOf(cx, id, x), zone };
 };
+
+const siteOf = (x: string | null | undefined) => (x ? x.replace(/^https?:\/\//i, "").replace(/^www\./i, "").split("/")[0] || null : null);
 
 const askedHere = (cx: Cx, p: W2Who, id: string) => cx.asks.get(p.id)?.internal === id;
 /** Asked at this company, and a week or a "No reply yet" has passed: another way in leads. */
@@ -522,6 +525,7 @@ export async function w2Home(token: string | null, nowMs = Date.now()): Promise<
     rows,
     meet: meet.slice(0, 3),
     locked: cx.f.lockedWays.size,
+    lockedIds: [...cx.f.lockedWays].slice(0, 20).map((x) => T.pubId(x)),
     found: waitingFor(cx.s, cx.m.id, nowMs).length,
     deeper,
   };
@@ -718,7 +722,7 @@ export async function w2Map(token: string | null, nowMs = Date.now()): Promise<W
   return {
     on: true,
     people: [...people.values()],
-    companies: cos.map(({ id, name, facts, zone, via }) => ({ id, name, facts, zone, via })),
+    companies: cos.map(({ id, name, site, facts, zone, via }) => ({ id, name, site, facts, zone, via })),
     counts,
     more: { people: Math.max(0, allPeople.size - [...people.values()].filter((p) => !p.isNew).length), companies: Math.max(0, places.filter((p) => p.zone).length - cos.length) },
   };

@@ -1,0 +1,199 @@
+"use client";
+
+/** The small parts Warm paths' views share: a company's logo, a person's picture, one card, the search box and the drawing of a way in. */
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { coSay, factOf, plural, stepOf, type W2Card, type W2Co, type W2Hit, type W2Way, type W2Who, type W2Zone } from "@/lib/paths/warm2Core";
+import { CompanyLogo, companyInitials, coTint } from "../../../ui/shared";
+import { useAppMaybe } from "../../shell/pages";
+import { Ic } from "../icons";
+import { Av, CoLogo } from "../parts";
+import { searchW2 } from "./data";
+
+export function Logo({ co, s = 44 }: { co: Pick<W2Co, "id" | "name" | "site">; s?: number }) {
+  const i = useAppMaybe()?.byId.get(co.id);
+  if (i) return <CoLogo i={i} s={s} name={co.name} />;
+  const t = coTint(co.name ?? co.id);
+  return (
+    <span className={`m-logo${co.name ? "" : " locked"}`} data-initials={co.name ? companyInitials(co.name) : undefined} style={{ "--s": `${s}px`, "--fs": "14px", ...(co.name ? { "--mt-bg": t.background, "--mt-fg": t.color } : {}) } as CSSProperties} aria-hidden="true">
+      <CompanyLogo name={co.name ?? "Locked company"} domain={co.site} hidden={!co.name} seed={co.id} />
+    </span>
+  );
+}
+export const Face = ({ w, s = 44 }: { w: Pick<W2Who, "name" | "member" | "id"> & { rel?: W2Who["rel"] }; s?: number }) => (
+  <span className={`w2-face${w.rel === "new" ? " new" : ""}`}>
+    <Av name={w.name} s={s} id={w.member} />
+  </span>
+);
+
+export type Act = (way: W2Way, co: W2Co) => void;
+
+/** One company: what is new there, the one person to start with, and one button. */
+export function CoCard({ card, lead, google, onAct, onCo }: { card: W2Card; lead: boolean; google: boolean; onAct: Act; onCo: (id: string) => void }) {
+  const { co, way } = card;
+  const step = way ? stepOf(way.who, { asked: way.asked, decides: way.decides, google }) : null;
+  const btn = `m-btn ${lead ? "m-btn-primary" : "m-btn-secondary"}`;
+  return (
+    <article className={`m-panel w2-card${lead ? " lead" : ""}`} data-w2-co={co.id} data-zone={co.zone ?? ""}>
+      <button type="button" className="w2-card-h" onClick={() => onCo(co.id)} aria-label={`See ${coSay(co)}`}>
+        <Logo co={co} />
+      </button>
+      <h2 className="m-h3">{factOf(co)}</h2>
+      {way ? (
+        <p className="w2-via">
+          <Face w={way.who} s={36} />
+          <span>
+            <b>{`${way.who.first} ${way.there}`}</b>
+            {way.who.proof ? <small>{way.who.proof}</small> : null}
+          </span>
+        </p>
+      ) : null}
+      {!way || !step ? (
+        <button type="button" className={btn} onClick={() => onCo(co.id)}>
+          {co.name ? "See options" : "See the company"}
+        </button>
+      ) : step.still ? (
+        <p className="w2-still">
+          <span role="status">
+            <Ic n="check" />
+            {step.label}
+          </span>
+          <button type="button" className="m-btn m-btn-ghost" onClick={() => onCo(co.id)}>
+            See company
+          </button>
+        </p>
+      ) : (
+        <button type="button" className={btn} data-w2-step={step.kind} onClick={() => onAct(way, co)}>
+          {step.label}
+        </button>
+      )}
+    </article>
+  );
+}
+
+/** One search box for people and companies. A company takes a name or a website, in any form. */
+export function Search({ onPerson, onCo, onNobody }: { onPerson: (id: string) => void; onCo: (id: string) => void; onNobody: (typed: string) => void }) {
+  const [q, setQ] = useState("");
+  const [hit, setHit] = useState<W2Hit | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [at, setAt] = useState(-1);
+  const seq = useRef(0);
+  const box = useRef<HTMLDivElement>(null);
+  const id = useId();
+  useEffect(() => {
+    const n = ++seq.current;
+    const t = q.trim();
+    setAt(-1);
+    if (t.length < 2) return setHit(null), setErr(null);
+    const wait = setTimeout(async () => {
+      const r = await searchW2(t);
+      if (n === seq.current) setHit(r.hit), setErr(r.error);
+    }, 180);
+    return () => clearTimeout(wait);
+  }, [q]);
+  useEffect(() => {
+    if (!open) return;
+    const out = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("pointerdown", out);
+    return () => document.removeEventListener("pointerdown", out);
+  }, [open]);
+  const rows: { key: string; head: string | null; pic: ReactNode; title: string; line: string; go: () => void }[] = [
+    ...(hit?.people ?? []).map((p, k) => ({ key: `p${p.id}`, head: k ? null : "People", pic: <Av name={p.name} s={36} />, title: p.name, line: [p.status, p.n ? plural(p.n, "company", "companies") : null].filter(Boolean).join(". "), go: () => onPerson(p.id) })),
+    ...(hit?.companies ?? []).map((c, k) => ({ key: `c${c.co.id}`, head: k ? null : "Companies", pic: <Logo co={c.co} s={36} />, title: c.co.name ?? "Locked company", line: c.through ? `Through ${c.through}` : c.co.facts, go: () => onCo(c.co.id) })),
+    ...(hit?.unknown ? [{ key: "none", head: null, pic: <Ic n="search" />, title: `Find a way into ${hit.unknown}`, line: "Merlin looks through everyone you know", go: () => onNobody(hit.unknown!) }] : []),
+  ];
+  const pick = (k: number) => rows[k] && (setOpen(false), rows[k].go());
+  const show = open && q.trim().length >= 2;
+  return (
+    <div className="w2-search" ref={box} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setOpen(false)}>
+      <Ic n="search" />
+      <input
+        type="search"
+        role="combobox"
+        aria-label="Search a person or company"
+        aria-expanded={show}
+        aria-controls={`${id}-l`}
+        aria-activedescendant={show && at >= 0 ? `${id}-${at}` : undefined}
+        aria-autocomplete="list"
+        autoComplete="off"
+        spellCheck={false}
+        placeholder="Search a person or company"
+        maxLength={120}
+        value={q}
+        onFocus={() => setOpen(true)}
+        onChange={(e) => (setQ(e.target.value), setOpen(true))}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            setOpen(true);
+            if (rows.length) setAt((x) => (x + (e.key === "ArrowDown" ? 1 : x < 0 ? 0 : -1) + rows.length) % rows.length);
+          } else if (e.key === "Enter") (e.preventDefault(), pick(at < 0 ? 0 : at));
+          else if (e.key === "Escape" && show) (e.stopPropagation(), setOpen(false));
+        }}
+      />
+      {show && (
+        <div className="w2-hits">
+          <ul id={`${id}-l`} role="listbox" aria-label="People and companies">
+            {rows.map((r, k) => (
+              <li key={r.key} role="presentation">
+                {r.head ? <span className="w2-hits-h" aria-hidden="true">{r.head}</span> : null}
+                <button type="button" role="option" id={`${id}-${k}`} aria-selected={k === at} tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(k)}>
+                  {r.pic}
+                  <span>
+                    <b>{r.title}</b>
+                    {r.line ? <small>{r.line}</small> : null}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {!hit ? <p role="status">{err ?? "Looking"}</p> : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------- the drawing: You, a person, a company ---------- */
+
+export interface FanNode {
+  key: string;
+  label: string;
+  pic: ReactNode;
+  tone: "warm" | "new" | W2Zone;
+}
+/** You on the left, up to 3 in the middle, up to 3 on the right; every middle one leads to every right one. The list beside it says the same in words. */
+export function Fan({ mid, end }: { mid: FanNode[]; end: FanNode[] }) {
+  const m = mid.slice(0, 3);
+  const e = end.slice(0, 3);
+  const y = (k: number, n: number) => (n === 1 ? 46 : 18 + (k * 58) / (n - 1));
+  return (
+    <div className="m-panel w2-fan" aria-hidden="true">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+        {m.map((a, k) => (
+          <g key={a.key} className={a.tone === "new" ? "new" : k ? "" : "warm"}>
+            <line x1="12" y1="46" x2="50" y2={y(k, m.length)} />
+            {e.map((b, j) => (
+              <line key={b.key} x1="50" y1={y(k, m.length)} x2="86" y2={y(j, e.length)} />
+            ))}
+          </g>
+        ))}
+      </svg>
+      <span className="w2-node you" style={{ left: "12%", top: "46%" }}>
+        <i>You</i>
+      </span>
+      {m.map((a, k) => (
+        <span key={a.key} className={`w2-node ${a.tone}`} style={{ left: "50%", top: `${y(k, m.length)}%` }}>
+          <i>{a.pic}</i>
+          <em>{a.label}</em>
+        </span>
+      ))}
+      {e.map((a, k) => (
+        <span key={a.key} className={`w2-node co ${a.tone}`} style={{ left: "86%", top: `${y(k, e.length)}%` }}>
+          <i>{a.pic}</i>
+          <em>{a.label}</em>
+        </span>
+      ))}
+    </div>
+  );
+}
