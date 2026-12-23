@@ -63,7 +63,8 @@ export const takeWantSeat = () => {
  */
 // The app opened on a member's card (?p=peers&who=, Me.arrive): the same, from the address.
 const START_WHO = ((q) => (q.get("p") === "peers" ? q.get("who") : null))(new URLSearchParams(START));
-let wantMember: { id: string; at: number } | null = START_WHO ? { id: START_WHO, at: START_AT } : null;
+// It waits as long as a slow phone takes to load the page: past 15 seconds a new member used to land on the list instead.
+let wantMember: { id: string; at: number; ms: number } | null = START_WHO ? { id: START_WHO, at: START_AT, ms: 180_000 } : null;
 /** That card is a new member's first screen: one button on it goes on to the companies. Once. */
 let firstCard = !!START_WHO && new URLSearchParams(START).get("first") === "1";
 export const isFirstCard = (memberId: string | null | undefined): boolean => firstCard && !!memberId && memberId === START_WHO;
@@ -71,9 +72,9 @@ export const doneFirstCard = () => {
   firstCard = false;
 };
 export const openFractionalFor = (memberId: string, nowMs = Date.now()) => {
-  wantMember = { id: memberId, at: nowMs };
+  wantMember = { id: memberId, at: nowMs, ms: 15_000 };
 };
-export const peekWantMember = (nowMs = Date.now()): string | null => (wantMember && nowMs - wantMember.at < 15_000 ? wantMember.id : null);
+export const peekWantMember = (nowMs = Date.now()): string | null => (wantMember && nowMs - wantMember.at < wantMember.ms ? wantMember.id : null);
 export const doneWantMember = () => {
   wantMember = null;
 };
