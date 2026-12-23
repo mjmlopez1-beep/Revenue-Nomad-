@@ -17,6 +17,7 @@
 import { radarView } from "./radar";
 import { networkView } from "./google";
 import { loadSeed, loadState, memberByToken, moveState, pinFreeMove, tableInternals as T, viewPatch } from "./table";
+import { blockedWith } from "./paths/links";
 import { companyInternalOf, warmPathAt } from "./paths/ways";
 import { foundReady } from "./paths";
 import { noWarmPath, warmLayersKept } from "./paths/layers";
@@ -94,13 +95,20 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
   if (!patch) return null;
   const net = await networkView(token).catch(() => null);
   const know = new Map<string, KnowPerson>();
-  if (net && net.on)
+  if (net && net.on) {
+    // Nor is anyone on either side of a block with the member: by their address, or by the seat they hold.
+    const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+    const m = memberByToken(seed, token, s);
+    const idx = T.memberIndex(seed, s);
+    const mails = new Set([...(m ? blockedWith(s, m.id) : [])].flatMap((id) => idx.byId.get(id)?.email?.toLowerCase() ?? []));
+    const seats = new Set((patch.companies ?? []).flatMap((c) => c.engagements.filter((e) => e.cells.operator?.s === "value" && e.cells.operator.noWay).map((e) => e.id)));
     for (const c of net.companies) {
       // Someone selling to them, a recruiter or an investor, and anyone they said is not a relationship, is not a way in.
       if (c.set) continue;
-      const p = knowFrom(c.people.filter((x) => !x.hidden));
+      const p = knowFrom(c.people.filter((x) => !x.hidden && !(x.email && mails.has(x.email.toLowerCase())) && !(x.seat && seats.has(x.seat.id))));
       if (p) know.set(c.id, p);
     }
+  }
   const byId = new Map((patch.companies ?? []).map((c) => [c.id, c]));
   const warm = await warmFor(token, [...byId.keys()], nowMs);
   const candsOf = (rs: RadarRow[]) =>

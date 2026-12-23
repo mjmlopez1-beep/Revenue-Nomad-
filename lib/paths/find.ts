@@ -175,6 +175,8 @@ export interface Me {
    * them ranks above the same way through a plain contact. Absent in the checks' hand-built worlds: nobody is.
    */
   linked?: ReadonlySet<string>;
+  /** Members on either side of a block with the member (blockedWith in links.ts): never a way in, nor on one. */
+  blocked?: ReadonlySet<string>;
 }
 
 /* ---------- scoring ---------- */
@@ -317,6 +319,7 @@ export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<
   const myPerson = me.person;
   // Everyone the member knows themself. Each gets their own way in: a path never goes through one of them to another.
   const known = yield* knownSteps(w, me, contacts);
+  const blockedPerson = (key: string) => !!me.blocked?.size && me.blocked.has(w.persons.get(key)?.member ?? "");
 
   for (const c of contacts) {
     if ((++step & STEP_EVERY) === 0) yield;
@@ -325,6 +328,7 @@ export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<
     const tie = linkedTie(c, me, me.nowMs);
     const pc = personOfContact(w, c);
     if (pc && pc === myPerson) continue;
+    if (me.blocked?.size && ((c.member && me.blocked.has(c.member)) || (pc && blockedPerson(pc)))) continue;
     const add = (target: string, degree: 1 | 2, base: number, rec: number, parts: Raw["parts"]) => {
       if (skipTarget(target)) return;
       raws.push({ target, degree, q: base * tie * rec, parts, via: c });
@@ -360,7 +364,7 @@ export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<
     };
     /** Each other seat X holds at a company other than the bridge: the path's other side. */
     const across = (x: WSeat, b: string, fn: (t: WSeat) => void) => {
-      if (x.person === pc || x.person === myPerson || known.persons.has(x.person)) return;
+      if (x.person === pc || x.person === myPerson || known.persons.has(x.person) || blockedPerson(x.person)) return;
       for (const id of w.persons.get(x.person)?.seats ?? []) {
         const t = w.seats.get(id);
         if (t && t.companyId !== b && t.companyId !== c.companyId) fn(t);
@@ -422,7 +426,7 @@ export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<
       // At the same time as the member's own seat there: two seats years apart at one client are not a tie.
       if (x.person === myPerson || known.persons.has(x.person) || !overlaps(s, x)) continue;
       const d = w.persons.get(x.person);
-      if (!d?.member || !d.shown) continue;
+      if (!d?.member || !d.shown || me.blocked?.has(d.member)) continue;
       for (const id of d.seats) {
         const t = w.seats.get(id);
         if (!t || t.companyId === s.companyId || skipTarget(t.companyId)) continue;

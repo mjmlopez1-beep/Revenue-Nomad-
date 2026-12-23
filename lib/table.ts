@@ -5389,7 +5389,10 @@ function cellOf(s: State, me: Member | null, node: Node | undefined, entity: Ent
     if (key === "operator" && idx) {
       // "Member" only for someone on Merlin now: a seed member we invited who never signed in is just a name.
       const m = seatHolder(s, idx, node!.id, v);
-      if (m && (m.id === me?.id || signedIn(s, idx, m.id))) out.member = { title: m.title ?? "", you: !!me && m.id === me.id };
+      // Never across a block, either way: with no "member" there is no Message button, here or in the connector.
+      const apart = !!m && !!me && ((s.blocks?.[me.id] ?? []).includes(m.id) || (s.blocks?.[m.id] ?? []).includes(me.id));
+      if (apart) out.noWay = true;
+      if (m && !apart && (m.id === me?.id || signedIn(s, idx, m.id))) out.member = { title: m.title ?? "", you: !!me && m.id === me.id };
       if (mine && entity === "engagement" && (node as EngNode).source === SEAT_SCAN) out.claimed = true;
     }
     return out;
