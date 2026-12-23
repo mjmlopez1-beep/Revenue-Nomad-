@@ -21,6 +21,7 @@
  *   noPathSteps   no warm path: the three next steps (the leader, the company's own pages, a note).
  */
 import { seatTitle } from "@/lib/seatTitle";
+import { goingNow } from "@/lib/seatNow";
 import { wayInKind, type WayInKind } from "@/lib/wayIn";
 import type { Cell, CompanyRec, EngagementRec, PersonRec } from "@/lib/tableTypes";
 import type { CoInfo } from "../model";
@@ -236,7 +237,7 @@ export function seatsOf(i: CoLike, myFn: string | null): SeatLine[] {
     const endLocked = e.cells.end?.s === "locked";
     // Past only where it ended: an end month (shown or locked) or the record says Ended. A seat with no end and nothing
     // saying it ended is going, never "Past ... from Jun 2026" (owner release gate 2026-12-04).
-    const active = status === "Active" || endRaw === "Ongoing" || (!endRaw && !endLocked && status !== "Ended");
+    const active = goingNow(status, endRaw, endLocked);
     const end = endRaw && endRaw !== "Ongoing" ? endRaw : null;
     const opV = op?.s === "value" ? op.v.trim() : "";
     const you = !!e.yours || (op?.s === "value" && !!op.member?.you);
@@ -303,7 +304,7 @@ export function seatWayDates(s: Pick<SeatLine, "start" | "end" | "active" | "mem
 export type SeatAct = "merlin" | "invite" | "profile" | "see" | "company";
 export interface SeatWay {
   s: SeatLine;
-  /** "Ana was their Fractional CTO", "Their current Fractional CMO could open the door." */
+  /** "Ana was their Fractional CTO", "Their current Fractional CMO works there now." */
   line: string;
   act: SeatAct;
 }
@@ -355,8 +356,8 @@ export function seatWays(seats: SeatLine[], /** The People list: a fractional th
     const line = s.name
       ? `${firstWord(s.name)} ${s.active ? "is" : "was"} their ${s.what}`
       : s.active
-        ? `Their current ${s.what} could open the door.`
-        : `Their former ${s.what}${s.endYear ? ` (until ${s.endYear})` : ""} could open the door.`;
+        ? `Their current ${s.what} works there now.`
+        : `Their former ${s.what}${s.endYear ? ` (until ${s.endYear})` : ""} may know who decides.`;
     const act: SeatAct = s.name ? (s.member ? "merlin" : s.invite ? "invite" : "profile") : s.holder === "locked" ? "see" : "company";
     out.push({ s, line, act });
   }
@@ -384,7 +385,7 @@ export function pastFractionalRoutes<C extends CoLike>(cos: readonly C[], myFn: 
 export interface BeforeWay<C> {
   i: C;
   way: SeatWay;
-  /** The company is locked: the way in is described ("Their former fractional CTO could open the door"), and who it is opens with the company. */
+  /** The company is locked: the way in is described ("Their former fractional CTO may know who decides"), and who it is opens with the company. */
   locked: boolean;
 }
 

@@ -896,6 +896,8 @@ export function introPlansOf(seed: Seed, s: State, m: Member, f: Found, nowMs = 
     const mine: { t: ContactTarget; fit: ListFit; r: number }[] = [];
     for (const t of list) {
       if (held.has(t.target)) continue;
+      // In a seat there now: a peer to catch up with, never someone counted or asked for an introduction there (lib/paths/ties.ts).
+      if (t.degree === 1 && (t.parts.kind === "seat" || t.parts.kind === "client") && t.parts.active) continue;
       const fit = fitOf(t.target);
       // How strong the way in is (its kind, the tie, how recent) times how well the company fits: a likely company through someone two steps away can lead.
       if (fit) mine.push({ t, fit, r: t.q * FIT_WEIGHT(fit) });

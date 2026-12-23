@@ -450,7 +450,7 @@ export async function hiringCompany(token: string | null, pub: string, opts: { a
           const how = (p.emails ?? 0) > 0 ? `You emailed ${p.emails} ${p.emails === 1 ? "time" : "times"}` : (p.meetings ?? 0) > 0 ? `You met ${p.meetings} ${p.meetings === 1 ? "time" : "times"}` : "In your network";
           ways.push({ key: `k${ways.length}`, name: p.name, sub: [how, p.title].filter(Boolean).join(" \u00b7 "), google });
         }
-        for (const mid of x.links) ways.push({ key: `l${ways.length}`, name: T.memberNameById(R.seed, R.s, mid, R.member.id), sub: x.seated?.includes(mid) ? "Fractional \u00b7 held a seat here" : "Fractional on Merlin", google: false });
+        for (const mid of x.links) ways.push({ key: `l${ways.length}`, name: T.memberNameById(R.seed, R.s, mid, R.member.id), sub: x.now?.includes(mid) ? "Fractional \u00b7 works here now" : x.seated?.includes(mid) ? "Fractional \u00b7 held a seat here" : "Fractional on Merlin", google: false });
         for (const mid of x.sight) ways.push({ key: `s${ways.length}`, name: (T.memberNameById(R.seed, R.s, mid, R.member.id).split(" ")[0] || "A fractional"), sub: "Fractional \u00b7 knows someone here", google: false });
       }
     } else if (f.lockedWays.has(id)) warmN = 1;

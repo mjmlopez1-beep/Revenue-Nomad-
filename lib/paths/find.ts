@@ -46,7 +46,10 @@ export interface WSeat {
   /** Start and end months (monthIdx); `to` is now for a seat still going, the start for a seat with no end on file. */
   from: number | null;
   to: number | null;
+  /** Going now by the one rule every surface reads (lib/seatNow.ts goingNow). */
   active: boolean;
+  /** The record itself says it is going: the only "now" that proves two people were there together. */
+  sure: boolean;
   /** The person (WPerson.key) who holds it. */
   person: string;
 }
@@ -368,7 +371,7 @@ export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<
       for (const x of w.seatsAt.get(s.companyId) ?? [])
         if (x.id !== s.id && overlaps(s, x))
           across(x, s.companyId, (t) => {
-            const both = s.active && x.active;
+            const both = s.sure && x.sure;
             const end = Math.min(s.to!, x.to!);
             // As recent as the time they shared, and as the tie on the other side to the company.
             add(t.companyId, 2, t.active ? BASE["overlap-now"] : BASE["overlap-past"], recency(both ? 0 : yearsAgo(end)) * (t.active ? 1 : recency(yearsAgo(t.to))), {
@@ -393,7 +396,7 @@ export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<
       const small = !!w.companies.get(b)?.small;
       const tied = new Set(leaders.filter((l) => l.companyId === b && l.seat && tiedByRel(l.rel)).map((l) => l.seat!));
       for (const x of w.seatsAt.get(b) ?? []) {
-        const proof = tied.has(x.id) ? ("reported" as const) : small && x.active ? ("small" as const) : null;
+        const proof = tied.has(x.id) ? ("reported" as const) : small && x.sure ? ("small" as const) : null;
         if (!proof) continue;
         across(x, b, (t) => {
           if (x.active)

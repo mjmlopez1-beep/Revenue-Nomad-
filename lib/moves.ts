@@ -24,6 +24,7 @@
  */
 import { seatTitle, shortSeatRole } from "./seatTitle";
 import { wayInKind } from "./wayIn";
+import { seatGoing } from "./seatNow";
 import { roleAgoWords } from "./roleDates";
 import type { CompanyRec, EngagementRec, Icp, PersonRec } from "./tableTypes";
 import { FREE_LIST_MAX, type RadarBand, type RadarRow } from "./radar/types";
@@ -360,9 +361,7 @@ function emailOnFile(people: PersonRec[], name: string): string | null {
 /** A seat still going in the member's own function: its holder is a peer whose client this is, never a way in (acceptance F4). */
 const rivalSeat = (e: EngagementRec, me: MoveMe) => {
   if (!me.function || cellV(e.cells.function) !== me.function) return false;
-  const status = cellV(e.cells.status);
-  const end = cellV(e.cells.end);
-  return status === "Active" || end === "Ongoing";
+  return seatGoing(e);
 };
 function holderSeat(c: CompanyRec, me: MoveMe): EngagementRec | null {
   const held = c.engagements.filter((e) => {
@@ -376,7 +375,7 @@ function holderSeat(c: CompanyRec, me: MoveMe): EngagementRec | null {
     // Someone they can write to today, then a name, then a lock.
     const reach = op.s === "value" ? (op.member ? 0 : e.invite ? 1 : 2) : 3;
     // Someone who works there now, by name, leads (lib/wayIn.ts thereNow).
-    return (op.s === "value" && seatIsCurrent(e) ? -10 : 0) + reach * 2 + (before.has(cellV(e.cells.function) ?? "") ? 0 : 1);
+    return (op.s === "value" && seatGoing(e) ? -10 : 0) + reach * 2 + (before.has(cellV(e.cells.function) ?? "") ? 0 : 1);
   };
   return held
     .map((e, k) => ({ e, k }))
@@ -484,7 +483,7 @@ export function buyerCtx(c: CompanyRec, me: Pick<MoveMe, "function">, seat: Enga
   };
 }
 
-/** A seat going now, by its own record: its status says Active. Ended, closed, or no status on file is not current. */
+/** The record says outright that the seat is going (its status is Active): what a note to the company may state as a fact. Whether a holder is there now, on every page, is lib/seatNow.ts seatGoing. */
 export const seatIsCurrent = (e: Pick<EngagementRec, "cells">): boolean => cellV(e.cells.status) === "Active";
 
 /**
@@ -617,7 +616,7 @@ export function wayIn(c: CompanyRec, row: RadarRow, know: KnowPerson | undefined
   // The one decision every page shares (lib/wayIn.ts): someone they know, then a fractional who works there now, by name,
   // then who decides, then a fractional who held a seat there, then the open role.
   const seatOp = seat?.cells.operator as { s: string; v?: string } | undefined;
-  const kind = wayInKind({ know: !!know && !c.hidden, buyer: !!buyer, holder: !!seat, thereNow: !decidesFirst && !c.hidden && !!seat && seatIsCurrent(seat) && seatOp?.s === "value" && !!flat(seatOp.v), role: !!role });
+  const kind = wayInKind({ know: !!know && !c.hidden, buyer: !!buyer, holder: !!seat, thereNow: !decidesFirst && !c.hidden && !!seat && seatGoing(seat) && seatOp?.s === "value" && !!flat(seatOp.v), role: !!role });
   if (kind === "know") return { kind: "know", person: know! };
   if (kind === "buyer") return buyerWay(buyer!, c, me);
   if (kind === "holder" && seat) {
@@ -632,7 +631,7 @@ export function wayIn(c: CompanyRec, row: RadarRow, know: KnowPerson | undefined
       member: !!name && !!op.member,
       invite: name && !op.member && seat.invite ? seat.invite : null,
       email: name ? emailOnFile([...seat.people, ...c.people], name) : null,
-      ...(seatIsCurrent(seat) ? { now: true } : {}),
+      ...(seatGoing(seat) ? { now: true } : {}),
       ...(buyer ? { buyerOnFile: true as const } : {}),
     };
   }
@@ -716,7 +715,7 @@ export function buildMove(c: CompanyRec, row: RadarRow, know: KnowPerson | undef
     if (p.seat) return { ...base, do: "message", title: `Message ${first}`, line: `${knowSeatLine(p)} Ask who decides${fnWord ? ` on ${fnWord}` : ""} there.` };
     // Without a title on file nobody can say they aren't the buyer: write to them.
     if (p.dm || !p.title) return { ...base, do: "message", title: `Message ${first}`, line: "A short note you can edit. You send it from your own email." };
-    return { ...base, do: "intro", title: `Ask ${first} for an intro`, line: `${first} isn't the buyer on file, but knows the team. Ask for an introduction${fnWord ? ` to whoever owns ${fnWord}` : ""}.` };
+    return { ...base, do: "intro", title: `Ask ${first} for an intro`, line: `${first} isn't the buyer on file, but works there. Ask for an introduction${fnWord ? ` to whoever owns ${fnWord}` : ""}.` };
   }
   if (way.kind === "buyer") {
     const who = way.rel === "Hiring for the seat" ? "who hired them" : "who decides";
@@ -1021,7 +1020,7 @@ export function moveWithoutPerson(m: Pick<Move, "do" | "way" | "title" | "line">
   const fn = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
   if (m.do === "reply") return { title: "Reply to the open role", line: "Apply through the posting, and let the person you know there know you did." };
   if (m.do === "intro")
-    return { title: "Ask the person you know there for an intro", line: `They aren't the buyer on file, but know the team. Ask for an introduction${fn ? ` to whoever owns ${fn}` : ""}.` };
+    return { title: "Ask the person you know there for an intro", line: `They aren't the buyer on file, but work there. Ask for an introduction${fn ? ` to whoever owns ${fn}` : ""}.` };
   if (m.do === "message") return { title: "Message the person you know there", line: "A short note you can edit. You send it from your own email." };
   return { title: m.title, line: m.line };
 }

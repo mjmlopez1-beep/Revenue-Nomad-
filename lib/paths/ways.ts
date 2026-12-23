@@ -34,6 +34,7 @@ import { followUpStory, storyNote, storyText } from "../outreachStory";
 import { storyCompanyFor, storyProofOf } from "../table";
 import { peerPicks } from "../peers";
 import { catchUpRoute, headlineRoute, youKnowFirst } from "./ties";
+import { seatTitle } from "../seatTitle";
 import { peerWords } from "./words";
 import { PATH_RAW, personOfContact, type Contact, type WLeader, type WSeat, type World } from "./find";
 import { NearMemo } from "../nearMemo";
@@ -328,7 +329,7 @@ function youEvidence(cx: Cx, c: Contact | null, directory: string | null, bridge
       for (const b of cx.mySeats) {
         if (a.companyId !== b.companyId || a.from === null || b.from === null || a.to === null || b.to === null) continue;
         if (a.from <= b.to && b.from <= a.to) {
-          ev.push({ kind: "together", active: a.active && b.active, endYear: a.active && b.active ? null : yearOfIdx(Math.min(a.to, b.to)) });
+          ev.push({ kind: "together", active: a.sure && b.sure, endYear: a.sure && b.sure ? null : yearOfIdx(Math.min(a.to, b.to)) });
           at ??= companyLabel(cx, a.companyId);
         }
       }
@@ -493,7 +494,8 @@ const deciderFor = (cx: Cx, seatId: string | null | undefined, companyId: string
 function lastHop(cx: Cx, companyId: string, seatId: string | null | undefined, holdsNow: boolean): { d: Decider | null; ofSeat: boolean; knows: boolean; unlinked: boolean } {
   const { d, ofSeat } = deciderFor(cx, seatId, companyId);
   if (!d) return { d: null, ofSeat: false, knows: false, unlinked: false };
-  const knows = ofSeat || !!cx.w.companies.get(companyId)?.small;
+  // Someone who left may never have met who decides there now: only a relationship on file links them.
+  const knows = ofSeat || (holdsNow && !!cx.w.companies.get(companyId)?.small);
   if (cx.f.known.leaders.has(d.id) || (!knows && !holdsNow)) return { d: null, ofSeat: false, knows: false, unlinked: true };
   return { d, ofSeat, knows, unlinked: false };
 }
@@ -572,6 +574,8 @@ function draftOf(cx: Cx, p: PathView, companyId: string): Draft | null {
       const x = parts.ownSeat ? cx.w.seats.get(parts.ownSeat) : undefined;
       if (x && x.active && cx.fn && x.fn === cx.fn) return null;
       addVia(parts.kind === "client" ? `Peer on Merlin · ${x?.active ? "holds" : "held"} their ${fnSeat(parts.fn)} seat` : `${x?.active ? "Holds" : "Held"} their ${fnSeat(parts.fn)} seat`, x?.active ? "holds" : "held");
+      // The seat by the one title the page's People list has for it (lib/seatTitle.ts).
+      nodes[nodes.length - 1].seat = seatTitle(holderOf(cx, parts.ownSeat).role, parts.fn);
       // The seat's own decider, else who decides at the company (the same person Home and Warm Paths name).
       const hop = lastHop(cx, companyId, parts.ownSeat, !!x?.active);
       finish(hop, hop.d && hop.ofSeat ? reportedEv(x) : seatEv(x));
@@ -598,7 +602,7 @@ function draftOf(cx: Cx, p: PathView, companyId: string): Draft | null {
       if (x && x.active && cx.fn && x.fn === cx.fn) return null;
       const h = holderOf(cx, parts.otherSeat);
       const what = x?.active ? `Their ${fnSeat(parts.fn)} lead` : `Held their ${fnSeat(parts.fn)} seat${parts.tYear ? `, ${parts.tYear}` : ""}`;
-      nodes.push({ role: "person", label: h.name ?? what, sub: h.name ? (h.role ? `${what} · ${h.role}` : what) : null, initials: h.name ? initialsOf(h.name) : "?", at: x?.active ? "holds" : "held", ...(h.name ? {} : { locked: true }) });
+      nodes.push({ role: "person", label: h.name ?? what, sub: h.name ? (h.role ? `${what} · ${h.role}` : what) : null, initials: h.name ? initialsOf(h.name) : "?", at: x?.active ? "holds" : "held", seat: seatTitle(h.role, parts.fn), ...(h.name ? {} : { locked: true }) });
       srcs.push(["merlin"]);
       keys.push(`p:${x?.person ?? parts.otherSeat}`);
       firsts.push(h.name ? firstOf(h.name) : lc(what));
@@ -691,7 +695,7 @@ function fellowDrafts(cx: Cx, companyId: string, taken: Set<string>): Draft[] {
     const name = h.name;
     const fnW = fnSeat(x.fn);
     const you: RouteNode = { role: "you", label: "You", sub: null, initials: "You" };
-    const via: RouteNode = { role: "person", label: name ?? "A fellow fractional", sub: `${x.active ? "Holds" : "Held"} their ${fnW} seat`, initials: name ? initialsOf(name) : "?", at: x.active ? "holds" : "held", ...(name ? {} : { locked: true }) };
+    const via: RouteNode = { role: "person", label: name ?? "A fellow fractional", sub: `${x.active ? "Holds" : "Held"} their ${fnW} seat`, initials: name ? initialsOf(name) : "?", at: x.active ? "holds" : "held", seat: seatTitle(h.role, x.fn), ...(name ? {} : { locked: true }) };
     const first = name ? firstOf(name) : "the fellow fractional";
     const { d, ofSeat, knows, unlinked } = lastHop(cx, companyId, x.id, x.active);
     const t = targetNode(cx, companyId, d);

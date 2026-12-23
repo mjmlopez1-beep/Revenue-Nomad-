@@ -309,6 +309,16 @@ export function moveOf(row: Pick<RadarRow, "kinds" | "band">, w: WayFacts): { mo
       hasWay: false,
     };
   }
+  if (kind === "holder" && w.open && w.holder && w.holderNow)
+    return {
+      move: `Catch up with ${w.holder}`,
+      way: "Works there now",
+      go: "record",
+      goText: "Draft a note",
+      long: `Ask ${w.holder} how it is going and offer your help.`,
+      wayLong: `${w.holder} holds a fractional seat there now. Fellow fractionals are free to see and to message.`,
+      hasWay: true,
+    };
   if (kind === "holder" && w.open && w.holder)
     return {
       move: `Ask ${w.holder}`,

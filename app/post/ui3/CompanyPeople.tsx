@@ -188,11 +188,12 @@ export function HolderReach({ i, s, compact = false, gmail = null }: { i: CoInfo
         </span>
         {!compact && <small className="gk-n">{canAdd ? "Only you see this email. Merlin has it only if you add it." : "Only you see this email."}</small>}
         <span className="gk-a">
-          <a className="m-btn m-btn-secondary m-btn-sm" href={gmail ?? `mailto:${mine}`} {...(gmail ? { target: "_blank", rel: "noopener noreferrer" } : {})} data-use-it title={gmail ? "Opens Gmail with their email and your note. Nothing is sent until you send it." : "Opens your mail app with their email. Nothing is sent until you send it."}>
+          {/* In the seat now: "Catch up with Robin" under this opens the same note, with this address. One button for it. */}
+          {!s.active && <a className="m-btn m-btn-secondary m-btn-sm" href={gmail ?? `mailto:${mine}`} {...(gmail ? { target: "_blank", rel: "noopener noreferrer" } : {})} data-use-it title={gmail ? "Opens Gmail with their email and your note. Nothing is sent until you send it." : "Opens your mail app with their email. Nothing is sent until you send it."}>
             <Ic n="mail" />
             {/* Name the move (button audit #33): "Email Melissa", never a bare "Use it". */}
             Email {firstName || "them"}
-          </a>
+          </a>}
           {canAdd && fact && <AddToMerlin fact={fact} value={mine} earn={earn} first={firstName} field="email" />}
         </span>
       </div>
@@ -322,7 +323,7 @@ function HolderCard({ at, i, w, onRecord, onClose }: { at: HTMLElement; i: CoInf
         )}
         <span className="pc-st-a">
           <HolderAct i={i} w={w} onRecord={() => (onClose(), onRecord())} />
-          {gmail && !ownEmail && (
+          {gmail && !ownEmail && !s.active && (
             <a className="m-btn m-btn-secondary m-btn-sm" href={gmail} target="_blank" rel="noopener noreferrer" data-gmail>
               <Ic n="mail" />
               Open in Gmail
@@ -385,7 +386,7 @@ export function HolderAct({ i, w, onRecord, quiet = false }: { i: CoInfo; w: Pic
           Catch up with {first(name)}
         </button>
         {!quiet && s.invite && !s.member && <ConnectInvite p={{ who: `s:${s.id}`, name, fn: s.fn ?? null, path: s.invite.path, at: s.invite.at, n: s.invite.n, connected: s.invite.connected }} me={ui.me.name} />}
-        {draft && <DraftSheet draft={draft} to={{ name, role: s.role }} hideWarmth onClose={() => setDraft(null)} onAgent={() => (setDraft(null), c.openPage("agent"))} />}
+        {draft && <DraftSheet draft={draft} to={{ name, role: s.what }} hideWarmth onClose={() => setDraft(null)} onAgent={() => (setDraft(null), c.openPage("agent"))} />}
       </>
     );
   // Not on Merlin: find them on LinkedIn, with the ask for an introduction drafted (fresh-eyes new-cmo-warm-intro-2).
@@ -398,7 +399,7 @@ export function HolderAct({ i, w, onRecord, quiet = false }: { i: CoInfo; w: Pic
         <Ic n={w.act === "merlin" ? "chat" : "plus"} />
         {w.act === "merlin" ? (quiet ? `Message ${first(name)}` : "Message on Merlin") : s.invite?.at ? "Invite again" : "Invite to connect"}
       </button>
-      {draft && <DraftSheet draft={draft} to={{ name, role: s.role }} hideWarmth onClose={() => setDraft(null)} onAgent={() => (setDraft(null), c.openPage("agent"))} />}
+      {draft && <DraftSheet draft={draft} to={{ name, role: s.what }} hideWarmth onClose={() => setDraft(null)} onAgent={() => (setDraft(null), c.openPage("agent"))} />}
     </>
   );
 }

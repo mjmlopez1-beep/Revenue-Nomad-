@@ -29,6 +29,7 @@ import type { IntroPlanView } from "./intro";
 import type { OddsBand, PathBand, PathLevel, RouteType, WayBand, Zone } from "./rank";
 import type { ExportStore } from "../linkedin/types";
 import type { TieLabel } from "./tieLabel";
+import { canIntroduce, catchUpRoute } from "./ties";
 
 /* ---------- what is kept ---------- */
 
@@ -503,6 +504,8 @@ export interface RouteNode {
   company?: boolean;
   /** What they are at the company itself: they work there, hold a fractional seat there now, or held one. */
   at?: "works" | "holds" | "held";
+  /** The seat there by the title every page gives it ("Fractional CGO", lib/seatTitle.ts), when they hold or held one. */
+  seat?: string;
 }
 
 /** One link between two nodes: its strength (0 to 1), its word and what it rests on ("6 messages on Merlin"). */
@@ -799,10 +802,14 @@ export interface RouteText {
   decider: { label: string; sub: string | null; locked: boolean; company: boolean };
   /** Nobody in between and the member has never met them: a note out of the blue. */
   cold: boolean;
+  /** The person to go through holds a seat there now: the member catches up with them, never asks for an introduction. */
+  catchUp?: true;
+  /** The evidence says that person can introduce the member to the next one (lib/paths/ties.ts canIntroduce). */
+  intro?: true;
 }
 
 /** A route's text (RouteText) from the route itself: the same words whether Warm Paths has the drawing or only the list. */
-export function routeTextOf(v: Pick<RouteView, "nodes" | "links" | "between" | "src">): RouteText | null {
+export function routeTextOf(v: Pick<RouteView, "nodes" | "links" | "between" | "src" | "type" | "way">): RouteText | null {
   const last = v.nodes[v.nodes.length - 1];
   const l0 = v.links[0];
   if (!last || !l0 || v.nodes.length < 2) return null;
@@ -812,6 +819,8 @@ export function routeTextOf(v: Pick<RouteView, "nodes" | "links" | "between" | "
     how: { words: l0.words, rel: l0.rel, from: l0.from ?? null },
     decider: { label: last.label, sub: last.sub, locked: !!last.locked, company: !!last.company },
     cold: v.between === 0 && (v.src === "direct" || !!l0.none),
+    ...(catchUpRoute(v) ? { catchUp: true as const } : {}),
+    ...(canIntroduce(v) ? { intro: true as const } : {}),
   };
 }
 

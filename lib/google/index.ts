@@ -13,6 +13,7 @@ import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { ActionError, carriedAcross, committedVersion, peopleCarry, fractionalInternals as F, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { Handoffs } from "../db/claims";
 import { functionOf, siteKey } from "../tableFields";
+import { goingNow } from "../seatNow";
 import {
   CLAUDE_ENTRIES_MAX, CLAUDE_FRACTIONALS_MAX, CLAUDE_NEW_DAILY, CLAUDE_SAVES_DAILY, NOT_REL, NOT_REL_MAX, NOT_REL_WORDS, NOT_SEATS_MAX, SEAT_SURE_MEETINGS, SEAT_SURE_MONTHS, companyScore, companyTouch, companyWarmth, isDecisionMaker,
   isFreeMail, mergeCompany, networkIds, networkOn, touchWords, warmthFor, warmthScore, WARMTH_RANK, domainOf, deleteDayOf, goneExpired, seatConfirmFields,
@@ -628,7 +629,7 @@ export function seatMatchesOf(seed: Seed, s: State, m: Member, n: MemberNetwork 
       seen.add(`${p.key}|${e.id}`);
       const status = T.live(e, s, "status");
       const end = T.live(e, s, "end");
-      out.push({ company: e.companyId, seat: e.id, fn, now: status === "Active" || (status !== "Ended" && (!end || end === "Ongoing")), p, via: c.via });
+      out.push({ company: e.companyId, seat: e.id, fn, now: goingNow(status, end), p, via: c.via });
     }
   }
   return out;

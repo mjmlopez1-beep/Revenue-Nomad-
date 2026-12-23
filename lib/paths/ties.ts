@@ -28,16 +28,17 @@ export const canIntroduce = (r: R): boolean => r.between > 0 && youKnowFirst(r) 
 /** A route through two people that Merlin rates a long shot: listed, never a headline. */
 export const headlineRoute = (r: R): boolean => !(r.between > 1 && r.way === "Long shot");
 
-/** "who works there", "who holds their fractional Marketing seat now", or null. */
+/** "works there", "is their Fractional CMO now", or null. */
 const whereOf = (n: RouteNode): string | null => {
   if (n.at === "works") return "works there";
+  if (n.seat && n.seat !== "Fractional") return n.at === "holds" ? `is their ${n.seat} now` : `was their ${n.seat}`;
   const seat = /^(?:.*· )?(?:Holds|Held) (their .+? seat)/i.exec(n.sub ?? "")?.[1] ?? "a seat there";
   return n.at === "holds" ? `holds ${seat} now` : n.at === "held" ? `held ${seat}` : null;
 };
 
 /**
  * The route's first link and the next, in one sentence: "You know Casey, who knows Robin." It says "knows" only when the link
- * has the evidence, else what the first person is there: "You know Robin, who holds their fractional Marketing seat now."
+ * has the evidence, else what the first person is there: "You know Robin, who is their Fractional CMO now."
  */
 export function wayLine(r: R): string {
   const a = r.nodes[1];

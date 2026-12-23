@@ -1057,6 +1057,7 @@ function mapFor(seed: Seed, s: State, me: Member, nowMs: number): MapView {
       via: hidden ? [] : x.links.map((m) => T.pubId(m)),
       ...(hidden && x.links.length ? { viaN: x.links.length } : {}),
       seated: hidden ? [] : (x.seated ?? []).map((m) => T.pubId(m)),
+      ...(!hidden && x.now?.length ? { now: x.now.map((m) => T.pubId(m)) } : {}),
       sight: x.sight.map((m) => T.pubId(m)),
       know: x.keys.length,
       since: x.since,

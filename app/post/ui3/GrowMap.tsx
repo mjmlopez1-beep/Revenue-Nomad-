@@ -28,6 +28,7 @@ import { usePipeline } from "../pipelineStore";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { MapView } from "@/lib/grow";
 import { SIGHT_MAP_LINE, linkAsk, linkHow, nudgeWords, seeAllWords, sightAsk, sightWords, strongest, topWords, type MapCo, type MapFr, type MapNudge } from "@/lib/growCore";
+import { peerDraft } from "@/lib/moveNote";
 import type { GrowNote } from "@/lib/grow";
 import { LAYER_WORDS, type WarmLayer } from "@/lib/paths/types";
 import { TIE_HINT } from "@/lib/paths/tieLabel";
@@ -178,8 +179,9 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
     const name = co.name ?? co.about;
     if (co.layer === 2) {
       const f = pick(co, co.via);
+      const now = !!f && !!co.now?.includes(f.id);
       if (f)
-        return { co, name, mid: f.name, midHow: linkHow(!!co.seated?.includes(f.id)), midFr: f, via: `via ${f.name}, ${linkHow(!!co.seated?.includes(f.id))}`, act: { label: `Ask ${firstOf(f.name)}`, short: "Ask", aria: `Ask ${f.name} about ${name}`, run: () => setFr({ f, say: linkAsk(f.name, co.name, co.about) }) } };
+        return { co, name, mid: f.name, midHow: linkHow(!!co.seated?.includes(f.id), now), midFr: f, via: `via ${f.name}, ${linkHow(!!co.seated?.includes(f.id), now)}`, act: { label: now ? `Catch up with ${firstOf(f.name)}` : `Ask ${firstOf(f.name)}`, short: now ? "Catch up" : "Ask", aria: now ? `Catch up with ${f.name}` : `Ask ${f.name} about ${name}`, run: () => setFr({ f, say: now ? peerDraft({ name: f.name, company: co.name, now: true, fn: null, tie: "well", onMerlin: true, me: c.me }, c.me.voice ?? null).body : linkAsk(f.name, co.name, co.about) }) } };
       return { co, name, mid: null, midHow: null, via: "via a fractional you're connected with", act: { label: "Open company", aria: `Open ${name}`, run: () => openCo(co) } };
     }
     if (co.layer === 3) {

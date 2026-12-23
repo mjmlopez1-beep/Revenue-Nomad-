@@ -99,7 +99,7 @@ export function emailOnFile(cell: { s: string; from?: string } | null | undefine
 /* ---------- the tie (owner call c) ---------- */
 
 /** How the member's warm way in is tied to the company, as Merlin sees it, and nothing more. */
-export type TieKind = "held" | "works" | "knows";
+export type TieKind = "held" | "holds" | "works" | "knows";
 export interface Tie {
   kind: TieKind;
   /** The person, as the member may see them. */
@@ -107,17 +107,17 @@ export interface Tie {
 }
 /**
  * From the warm list's row: a fractional who held a seat there (the fellow and seat sources), someone the member knows
- * who is there (nobody in between), or someone who can introduce them (one or more in between). Null without a named person.
+ * who is there (nobody in between), or someone one or more steps away. Null without a named person.
  */
-export function tieOf(r: { src?: string | null; direct?: boolean; person?: { name: string } | null; route?: { through?: { label: string; locked: boolean } | null } | null }): Tie | null {
+export function tieOf(r: { src?: string | null; direct?: boolean; person?: { name: string } | null; route?: { catchUp?: boolean; through?: { label: string; locked: boolean } | null } | null }): Tie | null {
   const name = r.person?.name ?? (r.route?.through && !r.route.through.locked ? r.route.through.label : null);
   if (!name || !r.src || r.src === "direct") return null;
-  if (r.src === "fellow" || r.src === "seat") return { kind: "held", name };
-  return { kind: r.direct ? "works" : "knows", name };
+  if (r.src === "fellow" || r.src === "seat") return { kind: r.route?.catchUp ? "holds" : "held", name };
+  return { kind: r.direct ? "works" : r.route?.catchUp ? "holds" : "knows", name };
 }
 /** The tie in a short line, as the warm list says it: "Dana Kim held a seat there." */
 export function tieLine(t: Tie): string {
-  return t.kind === "held" ? `${t.name} held a seat there.` : t.kind === "works" ? `${t.name} works there.` : `${t.name} knows the team there.`;
+  return t.kind === "held" ? `${t.name} held a seat there.` : t.kind === "holds" ? `${t.name} holds a seat there now.` : t.kind === "works" ? `${t.name} works there.` : `${t.name} may know who to talk to there.`;
 }
 
 /* ---------- step 6: the note ---------- */
@@ -146,10 +146,11 @@ export function fnSeat(fn: string): string {
   return /\b(leader|lead|head|officer|director|manager)$/i.test(word) ? word : `${word} leader`;
 }
 /** The tie in the note's own words: what Merlin sees, nothing invented. */
-export function tieSentence(t: Tie, company: string): string {
+export function tieSentence(t: Tie, company: string): string | null {
   if (t.kind === "held") return `${t.name} held a fractional seat at ${company}, and we are connected.`;
   if (t.kind === "works") return `${t.name} on your team and I are connected.`;
-  return `${t.name}, who I am connected with, knows your team.`;
+  // A fractional at work there now is never named to their own client, and who someone else knows there is not on file.
+  return null;
 }
 /** The drafted note (the member edits it before it goes). */
 export function day1Note(n: NoteIn): { subject: string; body: string; tie: string | null } {

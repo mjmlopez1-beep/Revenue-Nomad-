@@ -151,7 +151,7 @@ export function signalWords(row: Pick<RadarRow, "sigs" | "kinds">, open: Move["o
 /* ---------- the way in ---------- */
 
 /** "CRO · decides" reads "CRO"; "Decides" says nothing the node's place doesn't. */
-const subOf = (n: RouteNode): string | null => shortTitle(n.sub?.replace(/\s*·\s*decides\b.*$/i, "").replace(/^(decides|whoever decides)\b.*$/i, "").trim() || null);
+const subOf = (n: RouteNode): string | null => (n.seat ? (n.at === "held" ? n.seat.replace(/^Fractional\b/, "Past") : n.seat) : null) ?? shortTitle(n.sub?.replace(/\s*·\s*decides\b.*$/i, "").replace(/^(decides|whoever decides)\b.*$/i, "").trim() || null);
 /** "Chief Revenue Officer" reads "CRO", as it does everywhere a card is small (lib/seatTitle.ts). */
 const shortTitle = (t: string | null): string | null => (t && /^(chief|vice president)\b/i.test(t) ? shortSeatRole(t) || t : t);
 const isNamed = (n: RouteNode | undefined): boolean => !!n && !n.locked && !n.company;
@@ -163,7 +163,9 @@ export function routeWay(name: string | null, v: Pick<WayInView, "routes" | "loc
   if (!name || v?.locked) return { kind: "locked", nodes: [], head: "The ways in open with the company.", button: "Open the company", route: null };
   const routes = v?.routes ?? [];
   const last = (r: RouteView) => r.nodes[r.nodes.length - 1];
-  const nodes = (r: RouteView): DayWay["nodes"] => [you, ...r.nodes.slice(1).map((n, k, all) => ({ label: n.company ? "Who decides" : n.label, sub: n.company ? null : subOf(n), role: k === all.length - 1 ? ("decides" as const) : ("via" as const) }))];
+  // Someone who left, with nothing on file that ties them to who decides now: the picture ends with them.
+  const shown = (r: RouteView) => (r.nodes[r.nodes.length - 2]?.at === "held" && !r.links[r.links.length - 1]?.knows ? r.nodes.slice(1, -1) : r.nodes.slice(1));
+  const nodes = (r: RouteView): DayWay["nodes"] => [you, ...shown(r).map((n, k, all) => ({ label: n.company ? "Who decides" : n.label, sub: n.company ? null : subOf(n), role: k === all.length - 1 && all.length === r.nodes.length - 1 ? ("decides" as const) : ("via" as const) }))];
 
   const know = routes.find((r) => r.between === 0 && isWarmRoute(r) && isNamed(last(r)));
   if (know) {
