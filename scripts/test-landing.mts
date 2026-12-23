@@ -828,6 +828,8 @@ async function walk(br: any, w: number) {
         await shot(q, "else-mine-in");
         const v = await visit(`/l/${LEADS_ELSE.mine}`, TOK.LONG);
         want("lead to a member who is signed in: the link then says it is in their pipeline", /This lead is in your pipeline/.test(await text(v)), (await text(v)).slice(0, 300));
+        // Closed before the server stops (the next part starts its own), so nothing it loads later fails.
+        for (const x of [p, q, v]) await x.context().close();
       }
     }
     if (on("leadoff") && !OFF) {
