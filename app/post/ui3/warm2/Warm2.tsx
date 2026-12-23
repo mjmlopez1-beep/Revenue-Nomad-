@@ -87,9 +87,13 @@ export function Warm2() {
     const seen = new MutationObserver(() => (document.activeElement === document.body || !document.activeElement) && head());
     seen.observe(el, { childList: true, subtree: true });
     const stop = () => seen.disconnect();
-    window.addEventListener("pointerdown", stop, { once: true });
-    window.addEventListener("keydown", stop, { once: true });
+    // After this tap or key has finished: the one that opened the view must not count as moving on.
+    const t = setTimeout(() => {
+      window.addEventListener("pointerdown", stop, { once: true });
+      window.addEventListener("keydown", stop, { once: true });
+    }, 0);
     return () => {
+      clearTimeout(t);
       stop();
       window.removeEventListener("pointerdown", stop);
       window.removeEventListener("keydown", stop);
@@ -594,7 +598,8 @@ function Nobody({ name, nav }: { name: string; nav: Nav }) {
 
 function WayRow({ w, co, lime, google, nav, help }: { w: W2Way; co: W2Co; lime: boolean; google: boolean; nav: Nav; help?: W2Help | null }) {
   const s = stepOf(w.who, { asked: w.asked, decides: w.decides, peer: w.peer, google });
-  const line = [cap(w.there), w.who.quietly ? null : REL_WORDS[w.who.rel], w.who.proof].filter(Boolean).join(". ");
+  // How they know the place, then how the member knows them: the proof, else whether they are on Merlin.
+  const line = [cap(w.there), w.who.proof && w.who.rel !== "new" ? w.who.proof : w.who.quietly ? null : REL_WORDS[w.who.rel]].filter(Boolean).join(". ");
   return (
     <li data-w2-way={w.who.rel}>
       <button type="button" className="w2-pic" onClick={() => nav.person(w.who.id)} aria-label={`See ${w.who.name}`}>

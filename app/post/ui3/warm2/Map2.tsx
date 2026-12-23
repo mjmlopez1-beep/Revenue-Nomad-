@@ -57,7 +57,7 @@ export function layout(d: Pick<W2Map, "people" | "companies">) {
     const o = ring[Math.floor((ts[0] + ts[ts.length - 1]) / 2)];
     const o2 = ring[Math.ceil((ts[0] + ts[ts.length - 1]) / 2)];
     const t = Math.atan2((o.y + o2.y) / 2 - CY, (o.x + o2.x) / 2 - CX);
-    at.set(p.id, { x: CX + 82 * near * Math.cos(t), y: CY + (near < 1 ? 78 : 124) * Math.sin(t) });
+    at.set(p.id, { x: CX + 74 * near * Math.cos(t), y: CY + (near < 1 ? 78 : 124) * Math.sin(t) });
   });
   fresh.forEach((p, k) => {
     const c = d.companies.find((x) => x.via.includes(p.id));
