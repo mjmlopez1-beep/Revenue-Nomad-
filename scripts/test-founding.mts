@@ -204,7 +204,7 @@ async function main() {
   check("Me.plan says founding for the founding member only", fioMe.plan?.founding === true && !("founding" in (norMe.plan ?? {})));
   const jf = readFileSync(path.join(process.cwd(), "app/landing/JoinForm.tsx"), "utf8");
   const rt = readFileSync(path.join(process.cwd(), "app/api/table/route.ts"), "utf8");
-  check("the join form carries the founding mark like the beta one, and the API passes it to joinMember", /founding \? \{ founding: true \} : \{\}/.test(jf) && /body\.join\.founding\)/.test(rt));
+  check("the join form carries the founding mark like the beta one, and the API passes it to joinMember", /founding \? \{ founding: true \} : \{\}/.test(jf) && /joinMember\([^;]*body\.join\.founding, body\.join\.agree\)/.test(rt));
 
   /* ---------- 3 and 4. the coupon and checkout ---------- */
   console.log("\nThe coupon, made once");
