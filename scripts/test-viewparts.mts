@@ -416,6 +416,7 @@ async function main() {
   process.env.RN_VIEW_SLICE_MS = "0.0001";
   let raced = 0;
   let same = 0;
+  const other: string[] = [];
   for (let i = 0; i < 12; i++) {
     const who = toks[i % toks.length];
     const before = t.viewVersion();
@@ -426,8 +427,9 @@ async function main() {
     const [v] = await Promise.all([p, q]);
     if (v.version === before && t.viewVersion() !== before) raced++;
     if (v.version !== before || JSON.stringify(v) === want) same++;
+    else other.push(`${who} at ${i}: ${apart(v, JSON.parse(want))}`);
   }
-  check("a build that a change lands in the middle of answers for the state it began on, whole", same === 12 && raced >= 6, { same, raced });
+  check("a build that a change lands in the middle of answers for the state it began on, whole", same === 12 && raced >= 6, { same, raced, other });
   await parity("in slices");
   delete process.env.RN_VIEW_SLICE_MS;
 
@@ -504,22 +506,40 @@ async function main() {
       if (JSON.stringify({ ...got, version: null }) === JSON.stringify({ ...want, version: null })) read++;
     }
     // A whole rebuild of the shared parts (every few minutes) keeps each record that reads the same, and with it its bytes and blocks.
-    const one = Object.values(TOK)[0];
-    const v0 = await t.buildView(one, { sharedCodes: true });
-    await packedViewGzip(v0);
-    const m0 = blockStats().made;
-    const b0 = t.sharedViewStats().builds + t.openViewStats().builds;
-    await t.rebuildParts();
-    const v1 = await t.buildView(one, { sharedCodes: true });
-    const kept = v1.companies.filter((c) => new Set(v0.companies).has(c)).length;
-    await packedViewGzip(v1);
-    check("the shared parts built whole again: records that read the same are the ones kept, and few blocks are made again", t.sharedViewStats().builds + t.openViewStats().builds > b0 && kept > 0 && blockStats().made - m0 <= 3, { kept, of: v1.companies.length, made: blockStats().made - m0 });
+    // Asked as every kind of member, and measured against the same table asked for twice with no rebuild between: a member's own companies
+    // are built for each ask, and a block holding one is made again. How many blocks that is hangs on where the records' own hashes end
+    // them, and the records hold dates counted from now: 4 in one run of many (2026-12-23), where a fixed limit of 3 stood.
+    const ask = async (token: string) => {
+      const v = await t.buildView(token, { sharedCodes: true });
+      const was = blockStats().made;
+      await packedViewGzip(v);
+      return { recs: v.companies, made: blockStats().made - was };
+    };
+    const newIn = (a: unknown[], b: unknown[]) => ((had) => b.flatMap((c, i) => (had.has(c) ? [] : [i])).join())(new Set(a));
+    const wrong = [];
+    let asked = 0;
+    // One member at a time, start to end: the last few blocks that begin with a record are kept, so another member's asks in between can push one out.
+    for (const [who, token] of Object.entries(TOK)) {
+      const a = await ask(token);
+      const b = await ask(token);
+      if (!b.recs.length) continue;
+      const b0 = [t.sharedViewStats().builds, t.openViewStats().builds];
+      await t.rebuildParts();
+      const c = await ask(token);
+      const own = newIn(a.recs, b.recs);
+      const now = newIn(b.recs, c.recs);
+      const built = t.sharedViewStats().builds > b0[0] && t.openViewStats().builds > b0[1];
+      asked++;
+      if (!built || now !== own || own.split(",").length >= b.recs.length || c.made > b.made) wrong.push({ who, built, ownWas: own, own: now, madeWas: b.made, made: c.made });
+    }
+    check("the shared parts built whole again: every record but a member's own companies is the one kept, and no more blocks are made than with no rebuild", asked >= 6 && !wrong.length, { asked, wrong });
     const st = blockStats();
     {
       // The same with zstd frames, where this Node has it: several frames, read as one.
       const zl = (await import("node:zlib")) as unknown as { zstdDecompressSync?: (b: Uint8Array) => Buffer };
       const { codecFor } = await import("../lib/viewGzip.ts");
       if (zl.zstdDecompressSync) {
+        const v1 = await t.buildView(Object.values(TOK)[0], { sharedCodes: true });
         const z = (await packedViewGzip(v1, "zstd")).body;
         const g = gunzipSync((await packedViewGzip(v1)).body);
         // Node reads one frame at a time: each is read apart here (Chromium's reading of the whole is checked in the page suites).
