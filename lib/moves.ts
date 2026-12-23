@@ -22,6 +22,7 @@
  *
  * Pure: no I/O and relative imports only (lib/table.ts's side and the app both load it).
  */
+import { CONTACT_PRICE, CONTACT_SAY } from "./priceWords";
 import { seatTitle, shortSeatRole } from "./seatTitle";
 import { wayInKind } from "./wayIn";
 import { peerAct } from "./paths/ties";
@@ -208,7 +209,7 @@ export type Way =
       /** Name and title: one purchase. Null while it is locked. */
       name: string | null;
       title: string | null;
-      /** Their email: the address once the member unlocked it, "locked" (1 credit, after the name), or null (none on file). */
+      /** Their email: the address once the member unlocked it, "locked" (CONTACT_PRICE, after the name), or null (none on file). */
       email: string | "locked" | null;
       /** What a note to them may say about the company: free facts only. */
       ctx: BuyerCtx;
@@ -736,7 +737,7 @@ export function buildMove(c: CompanyRec, row: RadarRow, know: KnowPerson | undef
         ...base,
         do: "seeBuyer",
         title: `See ${who}`,
-        line: `1 credit shows their name and title${way.email === "locked" ? ", and their email is 1 more" : ""}. Your note is drafted for you then.`,
+        line: `1 credit shows their name and title${way.email === "locked" ? `, and their email is ${CONTACT_PRICE} more` : ""}. Your note is drafted for you then.`,
       };
     }
     const first = firstOf(way.name);
@@ -745,7 +746,7 @@ export function buildMove(c: CompanyRec, row: RadarRow, know: KnowPerson | undef
     const what = `${first}${way.title ? `, ${way.title},` : ""} ${buyerWhat(way)}.`;
     const reach =
       way.email === "locked"
-        ? "Their email is 1 credit on the record. The note is ready either way."
+        ? `Their email is ${CONTACT_SAY} on the record. The note is ready either way.`
         : way.email
           ? "A short note to their email on file. You send it from your own mail."
           : "No email on file. Copy the note and send it where you reach them.";

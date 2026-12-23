@@ -103,7 +103,7 @@ export function PrivacyView({ support, send = false }: { support: string | null;
             <li>
               What your Clay finds, if you connect Clay: the work email your own Clay account found for a person, kept encrypted as your private contact data,
               with when. It is private to you until you add it: Merlin uses it for your own drafts, workflows and invites, and only when you tap Add to Merlin does it
-              go into the exchange, as a fact you added that earns a credit like any other. Nothing is added without your tap, and members can&apos;t export it. Your Clay access tokens are kept encrypted too, with the
+              go into the exchange, as a fact you added that earns credits like any other. Nothing is added without your tap, and members can&apos;t export it. Your Clay access tokens are kept encrypted too, with the
               masked name of your Clay workspace. Clay on Merlin stays off until Revenue Nomad switches it on.
             </li>
             <li>

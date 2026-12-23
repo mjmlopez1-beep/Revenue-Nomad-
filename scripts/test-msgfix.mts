@@ -74,7 +74,7 @@ console.log("\n2. One plan-aware price");
     const p = planPrice(trialOpen, what);
     check(`trial: a ${what} at an open company is free`, p.free && !/credit/i.test(p.tag), p);
   }
-  check("contact (email or phone) is 1 credit on every plan", [pro, trialOpen, free].every((m) => planPrice(m, "contact").credits === 1));
+  check("contact (email or phone) is 3 credits on every plan", [pro, trialOpen, free].every((m) => planPrice(m, "contact").credits === 3));
   check("Free: a fact at an open company came with it, 0 credits", planPrice(free, "fact").credits === 0 && planPrice(free, "fact").tag === "Open with the company");
   check("Free: a company is 3 credits", planPrice(free, "company").credits === 3);
   check("Free: a fact at a closed company names the company first", /Opens with the company \(3 credits\)/.test(planPrice(free, "fact", { companyOpen: false }).tag));

@@ -19,6 +19,7 @@
  * from GET /api/evidence/closest, free); on Free and Pro they show with the Close pill and open the
  * upgrade, never hidden.
  */
+import { CONTACT_EARN_SAY, CONTACT_PRICE } from "@/lib/priceWords";
 import { evidencePlan } from "@/lib/billing/rules";
 import type { Me } from "@/lib/tableTypes";
 import type { RecordType } from "../model";
@@ -87,7 +88,7 @@ const fmt = (n: number) => n.toLocaleString("en-US");
 
 /**
  * People's tools (People.dc.html): Enrich runs the person's own locks (the name and title as one,
- * then email, phone and public profile, 1 credit a row each, quoted first) and "Match to my
+ * then email and phone, CONTACT_PRICE a row each, and the public profile, quoted first) and "Match to my
  * contacts"; Sources are the member's own (Google, their LinkedIn connections file, a CSV, Gmail
  * through their own agent), each independent; Actions add to the pipeline, draft notes, watch for a
  * new decider. Left out: "Ask Merlin, a column Merlin researches" (nothing on the server backs it)
@@ -100,8 +101,8 @@ function peopleItems(ctx: ToolCtx): ToolItem[] {
   const pro = proNow(ctx.me);
   return [
     { id: "pp-dm", tab: "enrich", label: "Decision maker", sub: "Name and title of who hires, in one unlock", cost: rowPriceShort(), tone: "paid", do: { kind: "run", col: "name" } },
-    { id: "pp-email", tab: "enrich", label: "Work email", sub: "Needs the name first. Add it, earn a credit", cost: rowPriceShort(), tone: "paid", do: { kind: "run", col: "email" } },
-    { id: "pp-phone", tab: "enrich", label: "Phone number", sub: "A direct line, where a member shared one", cost: rowPriceShort(), tone: "paid", do: { kind: "run", col: "phone" } },
+    { id: "pp-email", tab: "enrich", label: "Work email", sub: `Needs the name first. Add it, earn ${CONTACT_EARN_SAY}`, cost: rowPriceShort(CONTACT_PRICE), tone: "paid", do: { kind: "run", col: "email" } },
+    { id: "pp-phone", tab: "enrich", label: "Phone number", sub: "A direct line, where a member shared one", cost: rowPriceShort(CONTACT_PRICE), tone: "paid", do: { kind: "run", col: "phone" } },
     { id: "pp-profile", tab: "enrich", label: "Public profile", sub: "A link to their public profile, where one is on file", cost: rowPriceShort(), tone: "paid", do: { kind: "run", col: "linkedin" } },
     { id: "pp-open", tab: "enrich", label: "Open these companies", sub: "Their people open after the company", cost: co.cost, tone: co.tone, do: { kind: "run", col: "company" } },
     { id: "pp-match", tab: "enrich", label: "Match to my contacts", sub: "Fills How you know them and Last touch", cost: any ? "Free" : "Connect first", tone: any ? "free" : "gate", do: { kind: "connect", source: src.googleOn && !src.google ? "google" : "linkedin" } },

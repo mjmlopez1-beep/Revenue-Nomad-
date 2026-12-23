@@ -17,7 +17,7 @@ import { PeopleSection, RecordEnvProvider, SeatsSection, recordEnv } from "../..
 import { openSeatView } from "../../seatsPage/seatEdit";
 import { useMedia } from "../../hooks";
 import { useApp } from "../../shell/pages";
-import { Sheet, useUi } from "../../ui";
+import { ContactUnlock, Sheet, useUi } from "../../ui";
 import { ENRICH_EMAIL } from "../../clay/Clay";
 import { useAddThem } from "../AddConfirm";
 import { ConnectContacts, HolderAct, HolderBtn, SeatAsk, refOf } from "../CompanyPeople";
@@ -217,9 +217,9 @@ function PersonAct({ i, r, pref }: { i: CoInfo; r: PageRow; pref: PersonRef }) {
   const f = r.name ? first(r.name) : null;
   if (s.k === "unlock" && s.via === "self" && p)
     return (
-      <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void ui.unlock({ entity: "contact", id: p.id, field: "email" })} title="Merlin asks before it spends, and you can undo it." data-co-email="unlock">
-        See email, {creditsWord(s.price ?? 1)}
-      </button>
+      <span data-co-email="unlock">
+        <ContactUnlock id={p.id} field="email" who={f} named />
+      </span>
     );
   if (s.k === "unlock" && s.via === "name")
     return (

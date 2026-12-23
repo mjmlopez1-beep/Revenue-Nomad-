@@ -8,6 +8,7 @@
  * Also here, because the top bar is always on screen: "Questions and feedback" (the help sheet,
  * from the account menu or the ? key) and the Undo toast's host.
  */
+import { LOW_CREDITS } from "@/lib/priceWords";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject, Fragment } from "react";
 import type { LedgerRow, Me, View } from "@/lib/tableTypes";
 import { Brand, IconPlus, IconSearch, IconX, copyMyLink, timeAgo, useToast } from "../ui/shared";
@@ -86,7 +87,7 @@ export function CreditsPill({
   /** Why the limit binds today (ledger.ts unlockLimitLine): the tooltip beside "25 unlocks left today". */
   unlockTip?: string | null;
 }) {
-  const low = me.credits <= 3 && !quiet;
+  const low = me.credits <= LOW_CREDITS && !quiet;
   const owed = me.owed ?? 0;
   // The pill is the balance alone (trust audit, 2026-12-04). The trial's companies left today and Free's day's unlocks are
   // in its title here, and said at the action they apply to.
@@ -122,7 +123,7 @@ export function CreditsPill({
             ? owedText(owed)
             : me.credits <= 0
               ? "You're out of credits. Add a fact you know and you earn one, or top up."
-              : me.credits <= 3
+              : me.credits <= LOW_CREDITS
                 ? "You're running low. Add a fact you know and you earn a credit, or top up."
                 : leftWords
                   ? trialLeft
@@ -215,7 +216,7 @@ export function CreditsPopover({
       <CreditsMeterBar me={me} variant="pop" />
       <div className="tp-credpop-top">
         <div>
-          <div className={`tp-credpop-n num${me.credits <= 3 ? " low" : ""}`}>{me.credits}</div>
+          <div className={`tp-credpop-n num${me.credits <= LOW_CREDITS ? " low" : ""}`}>{me.credits}</div>
           <div className="tp-credpop-l">{me.credits === 1 ? "credit" : "credits"} to spend</div>
         </div>
         <div className="tp-credpop-earn">

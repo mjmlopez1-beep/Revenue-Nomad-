@@ -5,8 +5,8 @@
  *   1. google-what-changed-1  what Google added is counted one way (app/post/network/googleAdded.ts) and said in the
  *                             same words on Home, Settings › Connections, Warm Paths and My Network
  *   2. google-what-changed-2  Google is "your Google contacts and calendar", never "mail"
- *   3. new-cmo-warm-intro-3   a locked email reads "Jules's email: 1 credit to see it." on the way in and in the note
- *   4. trial-decider-email-1  the trial's open toast says emails and phone numbers still cost 1 credit each
+ *   3. new-cmo-warm-intro-3   a locked email reads "Jules's email: 3 credits to see it." on the way in and in the note
+ *   4. trial-decider-email-1  the trial's open toast says emails and phone numbers still cost 3 credits each
  *   5. new-cmo-warm-intro-4   a locked company whose name shows never says its name is locked
  *   6. cross-brand            facts come "From Merlin's own research"; set-up names the fractional directory profile
  *   7. new-cmo-warm-intro-7   inside the trial no other plan is named, and nothing says "everything" while emails cost
@@ -19,6 +19,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { transformSync } from "esbuild";
+import { CONTACT_SAY } from "../lib/priceWords";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const read = (f: string) => readFileSync(path.join(root, f), "utf8");
@@ -33,13 +34,13 @@ const check = (name: string, ok: boolean, extra?: unknown) => {
 };
 const eq = (name: string, got: unknown, want: unknown) => check(name, JSON.stringify(got) === JSON.stringify(want), { got, want });
 /** A pure arrow function exported from a source file, run without the file's imports. */
-const fnFrom = (file: string, name: string) => {
+const fnFrom = (file: string, name: string, uses: Record<string, unknown> = {}) => {
   const src = read(file);
   const at = src.indexOf(`export const ${name} = `);
   if (at < 0) throw new Error(`${name} not in ${file}`);
   const end = src.indexOf(";\n", at);
   const js = transformSync(src.slice(at + "export ".length, end + 1), { loader: "ts" }).code;
-  return new Function(`${js} return ${name};`)();
+  return new Function(...Object.keys(uses), `${js} return ${name};`)(...Object.values(uses));
 };
 
 /* ---------- 1 and 2. what Google added, one count, one sentence ---------- */
@@ -105,26 +106,26 @@ const fnFrom = (file: string, name: string) => {
 
 /* ---------- 3. a locked email, one line ---------- */
 {
-  const lockedEmailWords = fnFrom("app/post/NoEmail.tsx", "lockedEmailWords") as (f: string | null) => string;
-  eq("the line", lockedEmailWords("Jules"), "Jules's email: 1 credit to see it.");
-  eq("no first name", lockedEmailWords(null), "Their email: 1 credit to see it.");
+  const lockedEmailWords = ((f: string | null) => fnFrom("app/post/NoEmail.tsx", "lockedEmailWords", { CONTACT_SAY })(f)) as (f: string | null) => string;
+  eq("the line", lockedEmailWords("Jules"), "Jules's email: 3 credits to see it.");
+  eq("no first name", lockedEmailWords(null), "Their email: 3 credits to see it.");
   const ne = read("app/post/NoEmail.tsx");
-  check("the note's no-email line says it when the email is locked", /\{locked \? lockedEmailWords\(first\) : noEmailWords\(first\)\}/.test(ne) && /See the email · 1 credit/.test(ne));
+  check("the note's no-email line says it when the email is locked", /\{locked \? heldEmailWords\(first\) : noEmailWords\(first\)\}/.test(ne) && /<ContactUnlock id=\{personId\} field="email"/.test(ne));
   check("the note's To says it", /\$\{lockedEmailWords\(first\)\} Or copy the note\./.test(read("app/post/MoveNote.tsx")) && !/is on Merlin: unlock it for 1 credit/.test(read("app/post/MoveNote.tsx")));
   const wi = read("app/post/company/sections/WayIn.tsx");
-  check("the company's way in says it", /lockedEmailWords\(firstOfName\(name\)\)/.test(wi) && !/Their email is on file/.test(wi));
+  check("the company's way in says it", /Their email is on Merlin\. The note is ready either way\./.test(wi) && !/Their email is on file/.test(wi));
 }
 
 /* ---------- 4 and 7. the trial says what it gives ---------- */
 {
   const T = await import("../lib/table");
   const line = T.proOpenLine(39);
-  eq("the trial's toast line", line, "Free in your trial. Emails and phone numbers are 1 credit each, where one is on file. 39 of today's 40 companies left.");
-  check("the last one says so too", /Emails and phone numbers are 1 credit each, where one is on file\. That was the last of today's 40/.test(T.proOpenLine(0)));
+  eq("the trial's toast line", line, "Free in your trial. Emails and phone numbers are 3 credits each, where one is on file. 39 of today's 40 companies left.");
+  check("the last one says so too", /Emails and phone numbers are 3 credits each, where one is on file\. That was the last of today's 40/.test(T.proOpenLine(0)));
   const tbl = read("lib/table.ts");
   check("the open toast never says everything is open", /message = only \? `Opened \$\{named\}\. \$\{line\}`/.test(tbl) && !/opened with everything on \$\{trialCos/.test(tbl) && !/`Opened \$\{named\} with everything/.test(tbl));
   const F = await import("../lib/tableFields");
-  check("the trial's rule names what costs a credit, not everything", F.TRIAL_RULE === "Your trial opens up to 40 companies a day, free. Only emails and phone numbers cost a credit each, where one is on file." && !/everything/.test(F.TRIAL_RULE));
+  check("the trial's rule names what costs a credit, not everything", F.TRIAL_RULE === "Your trial opens up to 40 companies a day, free. Only emails and phone numbers cost credits, where one is on file." && !/everything/.test(F.TRIAL_RULE));
   eq("the trial in set-up, without a plan's name", F.trialWords(14), "Your 14-day trial");
   const auto = read("app/onboard/AutoSetup.tsx");
   check("set-up's Your setup: no Close trial", /\{trialWords\((?:plan\?\.founding \? FOUNDING_TRIAL_DAYS : )?TRIAL_DAYS\)\} starts when you confirm, no card\. \{TRIAL_RULE\}/.test(auto) && !/TRIAL_LABEL/.test(auto));

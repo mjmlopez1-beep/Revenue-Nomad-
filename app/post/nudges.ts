@@ -14,6 +14,7 @@
  *   - the trial line is showing (useTrialShowing): the top bar's Upgrade pill steps back while it does,
  *   - mergeToastText: two toasts from one action read as one sentence.
  */
+import { LOW_CREDITS } from "@/lib/priceWords";
 import { trialEndLine } from "@/lib/trialEnd";
 import { createElement as h, useEffect, useSyncExternalStore } from "react";
 import type { PlanView } from "@/lib/tableTypes";
@@ -50,7 +51,7 @@ export interface NudgeInput {
 }
 
 /** At or under this balance, the credits line is the nudge. */
-export const LOW_CREDITS = 3;
+export { LOW_CREDITS };
 
 const credits = (n: number) => `${n} ${n === 1 ? "credit" : "credits"}`;
 

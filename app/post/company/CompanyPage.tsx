@@ -35,7 +35,7 @@ import { COMPANY_GTM, fitReason, fnGap, namedFn, shown, type CoInfo, type SeatIn
 import { Pro, useUi } from "../ui";
 import { planPrice } from "../price";
 import { planKind, proOpensUsed } from "../display";
-import { cappedCount } from "@/lib/priceWords";
+import { cappedCount, CONTACT_SAY } from "@/lib/priceWords";
 import { Fit } from "../Tables";
 import { plural, useMedia } from "../hooks";
 import { CrystalOpen } from "../CrystalOpen";
@@ -353,7 +353,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
       <div className="co-gate">
         <span className="co-gate-h">
           <strong>Still locked after that</strong>
-          <span className="co-sub">1 credit each</span>
+          <span className="co-sub">{CONTACT_SAY} each</span>
         </span>
         <ul>
           <li>A person&apos;s email</li>
@@ -444,10 +444,10 @@ export function CompanyRecord(props: CompanyRecordProps) {
                   {planPrice(ui.me, "person", { companyOpen: !c.hidden }).free || planPrice(ui.me, "person", { companyOpen: !c.hidden }).capped
                     ? c.hidden
                       ? `${plural(peopleN, "person is", "people are")} on file. Their names and titles open free with the company.`
-                      : "Names and titles are free on your plan. An email or phone number is 1 credit. Tap a name to see what's on file."
+                      : `Names and titles are free on your plan. An email or phone number is ${CONTACT_SAY}. Tap a name to see what's on file.`
                     : c.hidden
                       ? `${plural(peopleN, "person is", "people are")} on file. Their names and titles open with the company.`
-                      : "An email or phone number is 1 credit. Tap a name to see what's on file."}
+                      : `An email or phone number is ${CONTACT_SAY}. Tap a name to see what's on file.`}
                 </span>
               </div>
               {peopleN === 0 && <p className="co-sub">Nobody is on file here yet.{c.hidden ? "" : " Add someone you know and earn a credit for each fact."}</p>}

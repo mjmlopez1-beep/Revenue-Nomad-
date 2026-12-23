@@ -403,7 +403,7 @@ async function main() {
   check("the record's way in lists who hired the seat, its name and title one purchase at 1 credit", /Hired their fractional/.test(wayLocked) && /1 credit/.test(wayLocked) && !/Find who runs/.test(wayLocked), wayLocked.slice(0, 500));
   const namedHirer = withSeatHirer({ name: { s: "value", v: "Gale Hirer", ver: 0 }, title: { s: "value", v: "CEO", ver: 0 }, email: { s: "locked", ver: 0 } });
   const wayNamed = text(render(fa.table.me, React.createElement(D.YourWayIn, { i: namedHirer, seats: D.wayInSeatsOf(namedHirer, "RevOps") })));
-  check("named: a drafted note to them, and their email at 1 credit", /Gale Hirer · CEO/.test(wayNamed) && /Draft a note to Gale/.test(wayNamed) && /See Gale's email · 1 credit/.test(wayNamed), wayNamed.slice(0, 500));
+  check("named: a drafted note to them, and their email at 3 credits", /Gale Hirer · CEO/.test(wayNamed) && /Draft a note to Gale/.test(wayNamed) && /Unlock email for 3 credits/.test(wayNamed), wayNamed.slice(0, 500));
   const { CellUiCtx } = await import("../app/post/ui.tsx");
   const drawerText = (i: unknown) =>
     text(renderToStaticMarkup(React.createElement(UiCtx.Provider, { value: uiFor(fa.table.me) as never }, React.createElement(CellUiCtx.Provider, { value: uiFor(fa.table.me) as never }, React.createElement(D.Drawer, { i, focus: null, onClose: noop, onStep: noop, pos: null, phone: false } as never)))));

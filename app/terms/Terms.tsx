@@ -15,7 +15,7 @@ import { planShow } from "@/lib/soon";
 import { EARN_CAP, OPEN_LINE, REFERRAL_BONUS, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import { SENDER_DUTY } from "@/lib/proposals/types";
 import { ContactLine, LegalShell, TERMS_VERSION, type Part } from "../legal/LegalShell";
-import { EARN_WINDOW } from "@/lib/priceWords";
+import { EARN_WINDOW, COMPANY_SAY, CONTACT_EARN_SAY, CONTACT_SAY, OTHER_EARN_SAY } from "@/lib/priceWords";
 
 /** Revenue Nomad is registered in Connecticut: its law governs these terms. */
 export const GOVERNING_LAW = "the State of Connecticut";
@@ -105,7 +105,7 @@ export function TermsView({ support, starter }: { support: string | null; starte
             <li>
               <h3 className="df-h3">Free</h3>
               <p>
-                {starter} credits to start. You earn 1 credit for each missing fact you add, and 1 for confirming a fact another member added (the first {CONFIRM_FIRST} members for a new fact, then 1 member every {CONFIRM_MONTHS} months once it is verified), up to {EARN_CAP} {EARN_WINDOW}. {CONFIRM_WRONG_RULE} {FREE_SAVED_VIEWS} saved view with the weekly email, the
+                {starter} credits to start. You earn {CONTACT_EARN_SAY} for each missing email or phone number you add, {OTHER_EARN_SAY} for any other missing fact, and 1 for confirming a fact another member added (the first {CONFIRM_FIRST} members for a new fact, then 1 member every {CONFIRM_MONTHS} months once it is verified), up to {EARN_CAP} {EARN_WINDOW}. {CONFIRM_WRONG_RULE} {FREE_SAVED_VIEWS} saved view with the weekly email, the
                 median rates in the benchmarks. Agent access, connecting your own assistant to Merlin, is not included: it is on {planShow().closeHidden ? TIER_NAME.pro : `${TIER_NAME.pro} and ${TIER_NAME.close}`}.
               </p>
             </li>
@@ -134,7 +134,7 @@ export function TermsView({ support, starter }: { support: string | null; starte
             )}
           </ul>
           <p className="cl-p">
-            {OPEN_LINE} On Free, seeing a locked fact costs 1 credit and unlocking a company costs 2. When a trial ends without a paid plan, or a paid plan
+            {OPEN_LINE} On every plan, a person&apos;s email or phone number costs {CONTACT_SAY}, once their company is open to you. On Free, opening a company costs {COMPANY_SAY} and shows everything on it but rates, emails and phone numbers. When a trial ends without a paid plan, or a paid plan
             ends, the companies it opened lock again, except ones you paid credits for, added to or held a seat at. On Free a company where you know someone on Merlin&apos;s record, or where a
             fractional you are connected with on Merlin worked, is open with no credit while that stays true. Merlin shows the cost before you spend. Credits are a way to use Merlin. They have no cash value,
             and can&apos;t be sold, transferred or exchanged for money. Credits you earned for a fact that turns out not to be true, or that you take back, can be taken back.

@@ -1,7 +1,7 @@
 /**
  * Starter emails (lib/starter): Merlin's starter set. An admin-only job, run on the server, that
  * finds verified work emails for decision makers at companies on file and for fractionals (seat
- * holders) on file, and stores them as contact facts by STARTER_BY. Members reveal one for 1 credit
+ * holders) on file, and stores them as contact facts by STARTER_BY. Members reveal one for CONTACT_PRICE
  * like any other email; a member who confirms or corrects one earns as usual.
  *
  * The owner's rules, each enforced in code (lib/starter/store.ts and run.ts) and checked by

@@ -35,7 +35,7 @@ import { RoleDate, datesAreStatus, statusText } from "./RoleDate";
 import { useFitWhy } from "./Hunt";
 import { VerifyName } from "./Verify";
 import { companyLater, fnChipPlan, freeCompanyNow, proOpensUsed } from "./display";
-import { CAPPED_SHORT } from "@/lib/priceWords";
+import { CAPPED_SHORT, CONTACT_SAY } from "@/lib/priceWords";
 import { leadPhrase, monthYear, type LeadLine } from "@/lib/leaders/types";
 import { Chip, LIKELIHOOD_TONE, type Likelihood } from "../ui/system";
 import { SortHeader, type SortCol, type Sorter } from "../ui/sortable";
@@ -838,7 +838,7 @@ const HEAD: Record<string, { id: string; label: string; cls?: string; tip?: stri
   ],
   people: [
     { id: "company", label: "Company", cls: "tp-sticky w-co", sort: "name" },
-    { id: "name", label: "Name and title", cls: "w-name", sort: "title", tip: "A person's name and title, shown together. Free on Pro and on your trial once the company is open; on Free, 1 credit opens both. Email and phone are 1 credit each on every plan." },
+    { id: "name", label: "Name and title", cls: "w-name", sort: "title", tip: `A person's name and title, shown together. Free on Pro and on your trial once the company is open; on Free, 1 credit opens both. Email and phone are ${CONTACT_SAY} each on every plan.` },
     { id: "relationship", label: "Relationship", cls: "w-rel", tip: "Their part in hiring the fractional" },
     { id: "linkedin", label: "LinkedIn", cls: "w-li" },
     { id: "email", label: "Email", cls: "w-email" },

@@ -11,7 +11,7 @@ import { FOUNDING_PRICE } from "@/lib/billing/founding";
 import { SCAN_ROLE_FREE } from "./prices";
 import { FEATURE_NAME } from "@/lib/radar/types";
 import { RATE_FLOOR, RATE_INDEX_FLOOR } from "@/lib/rates";
-import { COMPANY_SAY, CREDIT_RULES, EARN_WINDOW } from "@/lib/priceWords";
+import { COMPANY_SAY, CREDIT_RULES, EARN_WINDOW, CONTACT_EARN, CONTACT_SAY } from "@/lib/priceWords";
 
 /** Unlocks an account gets in its first 24 hours, then in any 24 hours after (the server's limits). */
 const DAY_ONE_UNLOCKS = 25;
@@ -84,7 +84,7 @@ export function faqItems(starter: number, intro = false, scanRoleFree = SCAN_ROL
     ],
     [
       "What does a hiring contact cost?",
-      "A person's name, title and profile link open with the company. Their email and phone are 1 credit each, where one is on file, once the company is open. Emails and phone numbers come from fellow fractionals and Merlin's starter set. How they relate to the seat, like Decision maker, is free.",
+      `A person's name, title and profile link open with the company. Their email and phone are ${CONTACT_SAY} each, where one is on file, once the company is open. Emails and phone numbers come from fellow fractionals and Merlin's starter set. How they relate to the seat, like Decision maker, is free.`,
     ],
     [
       "How do alerts work?",
@@ -169,7 +169,7 @@ export function faqItems(starter: number, intro = false, scanRoleFree = SCAN_ROL
     ],
     [
       "What does it cost?",
-      `There's a Free plan: you start with ${starter} credits, earn 1 for each fact you add, and your first move each day opens free, with all but rates, emails and phones. Other companies are ${COMPANY_PRICE_SAY}. ${OPEN_SHORT} Pro is $${PRICES.month} a month or $${PRICES.year} a year${hidden && !cts ? ", and it sends your own contracts for e-signature" : ""}. ${hidden ? "" : cts ? `Ultra adds more workflows${ev ? "" : " and the Evidence Bank"}: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year. ` : props || ev ? `Ultra adds your own contracts sent for e-signature and signed: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year. ` : `Ultra adds proposals drafted from your call, sent and signed, and the Evidence Bank: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year. `}${(props && !cts) || ev ? `${[props && !cts ? "Proposals" : "", ev ? "Evidence Bank" : ""].filter(Boolean).join(" and ")} ${props && !cts && ev ? "are" : "is"} coming soon. ` : ""}${live.founding ? `Founding members pay $${FOUNDING_PRICE} a month for their first year. ` : ""}Every new member starts with a ${live.founding ? TRIAL_LABEL.replace(/^\d+-day/, `${FOUNDING_TRIAL_DAYS}-day`) : TRIAL_LABEL}, no card needed. It opens up to ${TRIAL_OPENS_DAILY} companies a day and ends into Free on its own. A top-up is $${PRICES.topup} for ${TOPUP_CREDITS} credits, on any plan.`,
+      `There's a Free plan: you start with ${starter} credits, earn 1 for each fact you add (${CONTACT_EARN} for an email or phone), and your first move each day opens free, with all but rates, emails and phones. Other companies are ${COMPANY_PRICE_SAY}. ${OPEN_SHORT} Pro is $${PRICES.month} a month or $${PRICES.year} a year${hidden && !cts ? ", and it sends your own contracts for e-signature" : ""}. ${hidden ? "" : cts ? `Ultra adds more workflows${ev ? "" : " and the Evidence Bank"}: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year. ` : props || ev ? `Ultra adds your own contracts sent for e-signature and signed: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year. ` : `Ultra adds proposals drafted from your call, sent and signed, and the Evidence Bank: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year. `}${(props && !cts) || ev ? `${[props && !cts ? "Proposals" : "", ev ? "Evidence Bank" : ""].filter(Boolean).join(" and ")} ${props && !cts && ev ? "are" : "is"} coming soon. ` : ""}${live.founding ? `Founding members pay $${FOUNDING_PRICE} a month for their first year. ` : ""}Every new member starts with a ${live.founding ? TRIAL_LABEL.replace(/^\d+-day/, `${FOUNDING_TRIAL_DAYS}-day`) : TRIAL_LABEL}, no card needed. It opens up to ${TRIAL_OPENS_DAILY} companies a day and ends into Free on its own. A top-up is $${PRICES.topup} for ${TOPUP_CREDITS} credits, on any plan.`,
     ],
   ];
   return items.filter((x): x is [string, string] => x !== null);

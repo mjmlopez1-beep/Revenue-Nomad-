@@ -17,6 +17,8 @@ import {
 } from "@/lib/table";
 import { stateVersion, memberClientIds, sealStats } from "@/lib/table";
 import type { ActionResult } from "@/lib/tableTypes";
+import { isContactDetail } from "@/lib/priceWords";
+import { sayContactPrice } from "@/lib/contactPriceSeen";
 import { emailEnabled, mailTag, sendEmailResult, type SendOutcome } from "@/lib/email";
 import { localDay, realZone } from "@/lib/localDay";
 import { closeLines } from "@/lib/chatLive";
@@ -1060,11 +1062,14 @@ export const POST = guarded(async (req: NextRequest) => {
     if (action?.type === "unlockMany" && !!(action as { quote?: unknown }).quote) {
       const quote = await quoteUnlock(token, action.items, { asMember, ...(action.from === "crystal" ? { from: "crystal" as const } : {}) });
       if (!quote) return err(SIGNED_OUT, 401);
+      if (((action as { items?: { field?: string }[] }).items ?? []).some((t) => isContactDetail(String(t?.field ?? "")))) sayContactPrice(me.id); // the quote is today's price
       return sendJson(req, { message: "", quote, version: viewVersion() });
     }
     // Anything the action writes to the credit history is dated after this.
     const since = new Date().toISOString();
-    const out = await perform(token, action, origin(req), { asMember });
+    // The price of an email or phone the page showed: never charged more than that (lib/contactPriceSeen.ts).
+    const shown = action?.type === "unlock" || action?.type === "unlockMany" ? { shownContact: Number(action.contactPrice) || 0 } : {};
+    const out = await perform(token, action, origin(req), { asMember, ...shown });
     // Messages asks for its conversation back in part (body.tail), never the whole of a long one after each note.
     if (Number(body.tail) > 0 && out.conversation) out.conversation = partOf(out.conversation, Number(body.tail));
     // A seat claimed ties the member to their own record: their practice email goes on it (lib/practiceEmail.ts).

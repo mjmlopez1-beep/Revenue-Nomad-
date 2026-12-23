@@ -13,7 +13,7 @@
  *  4. Google already knows: an email in the member's own Google contacts shows on the person ("In your Google
  *     contacts"), with Use it and Add it to Merlin. Only that member's answers carry it: never another member's
  *     view, their contacts, or the exchange, until the member taps Add it to Merlin. Then it is a typed fact: it
- *     earns 1 credit and other members see it locked, as any fact.
+ *     earns 3 credits and other members see it locked, as any fact.
  *  5. A fellow fractional who held a seat there, whom the member knows from Google: listed apart (holders), with
  *     their email, for that member alone.
  *
@@ -179,7 +179,7 @@ async function main() {
   // holder's email line, with the find-email button, is in their person view.
   check("Fractionals who held seats here: the person view carries the holder's email line (HolderReach); the rows don't", !/<HolderReach i=\{i\} s=\{w\.s\}/.test(people) && /<HolderReach i=\{i\} s=\{s\} gmail=\{gmail\} \/>/.test(people));
   check("a seat holder not on Merlin: the find-email button by the seat (kind s), Enrich email, switched off with why where never", /<ClayButton f=\{f\} kind="s" id=\{s\.id\} field="email" who=\{firstName\} never=\{clayNeverOf\(cardCo\(i\)\)\} label=\{ENRICH_EMAIL\} \/>/.test(people));
-  check("beside it, Add their email where Merlin holds their record", /^\s*Add their email$/m.test(people) && /data-add-email \{\.\.\.earnMark\(earnAmt\(earn\), "Add their email"\)\} onClick=\{\(e\) => ui\.edit\(e\.currentTarget, fact\)\}/.test(people));
+  check("beside it, Add their email where Merlin holds their record", /^\s*Add their email$/m.test(people) && /data-add-email \{\.\.\.earnMark\(earnAmt\(earn, "email", ui\.me\), "Add their email"\)\} onClick=\{\(e\) => ui\.edit\(e\.currentTarget, fact\)\}/.test(people));
   check("the full record's rows and Each person: the button whether or not Clay is on", /const clayOn = !!clay && entity === "contact";/.test(src("app/post/company/sections/Facts.tsx")));
   check("the note sheets (and Home's Find their email step, which opens the target's record): No email on file always has the button for a target", !/if \(!status\?\.on\) return null;/.test(src("app/post/NoEmail.tsx").split("function NoEmailClay")[1] ?? "x"));
   const css = src("app/post/clay/clay.css");
@@ -213,7 +213,7 @@ async function main() {
   const before = await creditsOf(ANN);
   const r = await T.perform(ANN, { type: "fill", entity: "contact", id: JOHN, field: "email", value: JOHN_EMAIL });
   const after = await creditsOf(ANN);
-  check("Ann taps Add it to Merlin: it is added, and earns her 1 credit", after === before + 1, { before, after, r });
+  check("Ann taps Add it to Merlin: it is added, and earns her 3 credits", after === before + 3, { before, after, r });
   const viewB1 = await T.buildView(BEN);
   const cellB = viewB1.companies.find((x) => x.id === pub("c_acme"))!.people.find((x) => x.id === JOHN)!.cells.email;
   check("now Ben sees a fact on Merlin as any other: locked until he opens it (never the value for free)", cellB?.s === "locked" && !JSON.stringify(viewB1).includes(JOHN_EMAIL), cellB);

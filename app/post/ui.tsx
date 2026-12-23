@@ -13,7 +13,7 @@
  * back to the control that opened it. The landing page's sign-in dialog is the pattern.
  */
 import { confirmHelp, confirmPrice, verifiedWords } from "@/lib/confirmWords";
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { Action, Cell, Me } from "@/lib/tableTypes";
 import { COMPANY_PRICE, COMPANY_PRICE_SAY, INVITE_EARN, RATES_PRO, RATES_PRO_SAY, RN_INDUSTRIES, cleanValue, seatNameWho, fieldDef, picksJoin, picksOf, type FieldDef } from "@/lib/tableFields";
@@ -27,7 +27,7 @@ import { owedLine } from "./ledger";
 import { MonthYear } from "./MonthYear";
 import { ProOffer, sendSignal, type ProWhere } from "./ProOffer";
 import { CreditsWall, GetCredits, UpgradeNote, openPlans } from "./Billing";
-import { CAPPED_PRO, CAPPED_SHORT, PRICE_SAY } from "@/lib/priceWords";
+import { CAPPED_PRO, CAPPED_SHORT, PRICE_SAY, CONTACT_PRICE, earnsOf, isContactDetail, priceOf } from "@/lib/priceWords";
 import { InvitePanel } from "./Invite";
 import { SEAT_YIELD, tappedWhat, wallBack } from "./earnBack";
 import { companyLater, freeCompanyNow, marksConfirmed, proOpensUsed, unlockFreeWords } from "./display";
@@ -240,14 +240,17 @@ export function earnsNow(me: Me, t: FactRef): boolean {
   return !(pickLimited(t) && me.sellEarnLeft === 0);
 }
 
+/** What adding this fact earns right now: an email or phone CONTACT_EARN, any other 1, and never more than is left of today's cap. */
+export const addEarns = (me: Me, t: { field: string }) => Math.max(0, Math.min(earnsOf(t.field), me.earnCap - me.earned24h));
+
 /** The "+ Add" button on an empty fact. Its name says what it adds and that it earns. */
-function AddBtn({ label, what, earn, onAdd }: { label: string; what: string; earn: boolean; onAdd: () => void }) {
+function AddBtn({ label, what, earn, onAdd }: { label: string; what: string; earn: number; onAdd: () => void }) {
   return (
-    <button type="button" className="add" aria-label={`Add ${what}${earn ? ", earns 1 credit" : ""}`} onClick={(e) => (e.stopPropagation(), onAdd())}>
+    <button type="button" className="add" aria-label={`Add ${what}${earn ? `, earns ${plural(earn, "credit")}` : ""}`} onClick={(e) => (e.stopPropagation(), onAdd())}>
       + {label}
-      {earn && (
+      {earn > 0 && (
         <span className="plus1" aria-hidden>
-          +1
+          +{earn}
         </span>
       )}
     </button>
@@ -265,7 +268,7 @@ export function EditPill({ fact, label, onPick }: { fact: FactRef; label?: strin
       <AddBtn
         label={label ?? (f ? shortLabel(f) : fact.field)}
         what={factWhat(fact)}
-        earn={earnsNow(ui.me, fact)}
+        earn={earnsNow(ui.me, fact) ? addEarns(ui.me, fact) : 0}
         onAdd={() => {
           if (!ref.current) return;
           onPick?.();
@@ -433,8 +436,8 @@ export function ZeroCredits({ anchor, id, onClose, need = 1 }: { anchor: HTMLEle
  * is added to the label where one lock stands for more ("Unlock company"). At the day's unlock
  * limit (Me.unlocksLeft 0, credits left) it reads "Unlocks again tomorrow".
  */
-/** What a lock costs: a company is COMPANY_PRICE, any other fact 1 credit. */
-export const lockCost = (t: { field: string }) => (t.field === "identity" ? COMPANY_PRICE : 1);
+/** What a lock costs: a company is COMPANY_PRICE, an email or phone CONTACT_PRICE, any other fact 1 credit. */
+export const lockCost = (t: { field: string }) => priceOf(t.field);
 /** A lock's price: "1 credit", "2 credits", and the free company of the day "free · 1 left today". */
 const creditsSay = (n: number) => (n === 0 ? "free · 1 left today" : n === 1 ? "1 credit" : `${n} credits`);
 /** Short of a lock's price: "Get 1 credit", "Get 2 credits". It opens the three ways to get them (GetCredits). */
@@ -522,6 +525,83 @@ function Lock({
         </>
       )}
     </button>
+  );
+}
+
+/** "Added by Merlin", "From a fellow fractional, Mar 2026": where a locked email or phone came from, small under its row's label. Null for anything else. */
+export const contactSource = (t: { entity: string; field: string }, cell: Cell | undefined): string | null => (cell?.s === "locked" && t.entity === "contact" && isContactDetail(t.field) ? lockSource(cell) || null : null);
+
+/**
+ * The one button for a locked email or phone, everywhere one is (owner, Dec 23, 2026): the list card, People, the company page, the
+ * person bubble, the note and the tables. "Unlock for 3 credits", in the quiet button style; "3 credits" where a table cell is narrow
+ * (contactUnlock.css, loaded by TradingPost). With too few credits it says what to get and opens the ways to get them. Merlin asks before it spends.
+ */
+export function ContactUnlock({
+  id,
+  field,
+  who,
+  named,
+  at,
+  cell,
+  boxRef,
+  onTap,
+}: {
+  id: string;
+  field: "email" | "phone";
+  /** Their first name, for the button's spoken name. */
+  who?: string | null;
+  /** Nothing beside it says "Email" or "Phone": the button does ("Unlock email for 3 credits"). */
+  named?: boolean;
+  /** The company, where the row does not say it. */
+  at?: string;
+  cell?: Cell;
+  boxRef?: RefObject<HTMLSpanElement | null>;
+  onTap?: () => void;
+}) {
+  // In a row or cell its own Ui; the note and the ways in can render outside one.
+  const cellUi = useContext(CellUiCtx);
+  const full = useUiMaybe();
+  const ui = (cellUi ?? full)!;
+  const own = useRef<HTMLSpanElement>(null);
+  const ref = boxRef ?? own;
+  const [zero, setZero] = useState(false);
+  const k = cellKey(id, field);
+  const flags = useCellFlags(k);
+  const credits = ui.me.credits;
+  // Enough credits came in while the ways to get them were open: they close.
+  useEffect(() => {
+    if (credits >= CONTACT_PRICE) setZero(false);
+  }, [credits]);
+  const broke = credits < CONTACT_PRICE;
+  const later = !broke && ui.me.unlocksLeft === 0;
+  const price = plural(CONTACT_PRICE, "credit");
+  const get = getCreditsWords(CONTACT_PRICE);
+  const what = `${who ? `${who}'s` : "their"} ${field}${at ? ` at ${at}` : ""}`;
+  const source = cell?.s === "locked" ? lockSource(cell) : "";
+  const say = later ? "You've used today's opens. Opens again tomorrow" : broke ? `${get} to unlock ${what}` : `Unlock ${what} for ${price}`;
+  const word = field === "email" ? "Unlock email" : "Unlock phone";
+  return (
+    <span className="tp-cell cu" data-cell={k} ref={ref}>
+      <button
+        type="button"
+        className={`btn btn-sm cu-btn${later ? " later" : ""}`}
+        data-contact-unlock={field}
+        disabled={flags.busy}
+        aria-busy={flags.busy}
+        aria-label={flags.busy ? word : say}
+        title={`${say}.${source ? ` ${source}.` : ""}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onTap?.();
+          if (!broke) return void ui.unlock({ entity: "contact", id, field }, { onWall: () => setZero(true) });
+          sendSignal("wall", field);
+          setZero(true);
+        }}
+      >
+        <span aria-hidden>{flags.busy ? "Unlocking" : later ? "Opens tomorrow" : broke ? get : <><span className="cu-long">Unlock {named ? `${field} ` : ""}for </span>{price}</>}</span>
+      </button>
+      {zero && ref.current && <ZeroCredits anchor={ref.current} id={id} need={CONTACT_PRICE} onClose={() => setZero(false)} />}
+    </span>
   );
 }
 
@@ -627,6 +707,8 @@ export function FactCell({
         </span>
       );
     case "locked": {
+      // An email or phone: the one clean button (ContactUnlock). Where it came from sits under the row's label (contactSource).
+      if (t.entity === "contact" && isContactDetail(t.field)) return <ContactUnlock id={t.id} field={t.field as "email" | "phone"} at={at} cell={cell} boxRef={ref} onTap={() => (refocus.current = !!ref.current?.contains(document.activeElement))} />;
       // No rates on Free (owner decision, Dec 16, 2026): never a price, one short tag where the rate would be.
       if (cell.pro)
         return (
@@ -703,7 +785,7 @@ export function FactCell({
         );
       return (
         <span className={cls} data-cell={k} ref={ref}>
-          <AddBtn label={addLabel} what={at ? `${factWhat(t)} at ${at}` : factWhat(t)} earn={earnsNow(ui.me, t)} onAdd={() => ref.current && ui.edit(ref.current, t)} />
+          <AddBtn label={addLabel} what={at ? `${factWhat(t)} at ${at}` : factWhat(t)} earn={earnsNow(ui.me, t) ? addEarns(ui.me, t) : 0} onAdd={() => ref.current && ui.edit(ref.current, t)} />
         </span>
       );
     case "reported": {
@@ -1912,7 +1994,7 @@ export function FactEditor({
     : capped
       ? "No credit today"
       : earns
-        ? "Earns 1 credit"
+        ? `Earns ${plural(addEarns(ui.me, t), "credit")}`
         : "No credit for this one today";
   const seat = t.entity === "engagement" && t.field === "operator";
   const dirty = !saving && value.trim() !== "" && value.trim() !== (initial ?? "").trim();

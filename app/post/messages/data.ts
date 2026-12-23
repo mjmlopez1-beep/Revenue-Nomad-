@@ -12,7 +12,7 @@ import type { Me } from "@/lib/tableTypes";
 import { errorText, post } from "../../ui/shared";
 import { COMPANY_PRICE, COMPANY_PRICE_SAY } from "@/lib/tableFields";
 import { freeCompanyNow, proOpensUsed } from "../display";
-import { CAPPED_SHORT } from "@/lib/priceWords";
+import { CAPPED_SHORT, creditsSay, priceOf } from "@/lib/priceWords";
 import type { FactRef } from "../model";
 import { liveUp } from "./liveUp";
 import { changedSince, forget, getKept, keepFailed, keepList, keepOlder, keepOne, keepSame, onKept, oneOf, startCheck, type Kept } from "./store";
@@ -211,11 +211,11 @@ export function readM(): string | null {
 
 /** The server's refusal when who held a seat is still locked for the member (lib/messages.ts message.start). */
 export const SEAT_LOCKED_FIRST = /^Unlock who held this seat first/;
-/** "Unlock and send"'s price: a company free on a free open, else its price; any other fact 1 credit. */
+/** "Unlock and send"'s price: a company free on a free open, else its price; any other fact its own price (priceOf). */
 /** The same in credits: what the one question before Unlock and send asks for. */
-export const unlockSendCost = (me: Me, t: FactRef): number => (t.field === "identity" ? (freeCompanyNow(me) ? 0 : COMPANY_PRICE) : 1);
+export const unlockSendCost = (me: Me, t: FactRef): number => (t.field === "identity" ? (freeCompanyNow(me) ? 0 : COMPANY_PRICE) : priceOf(t.field));
 export function unlockSendPrice(me: Me, t: FactRef): string {
   if (t.field === "identity") return proOpensUsed(me) ? CAPPED_SHORT.toLowerCase() : freeCompanyNow(me) ? "free" : COMPANY_PRICE_SAY;
-  return "1 credit";
+  return creditsSay(priceOf(t.field));
 }
 

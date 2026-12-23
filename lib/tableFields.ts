@@ -299,19 +299,19 @@ export const COMPANY_PRICE_SAY = `${COMPANY_PRICE} credits`;
  * Close see everything on Merlin with no credit and no daily cap: company names, websites, logos
  * and LinkedIn pages, every seat fact, who held each seat and the role, rates, end months, people's
  * names, titles and LinkedIn profiles, decision makers and postings. Only a person's email and phone
- * cost 1 credit each (PAID_DETAILS), and those exist only where a fellow fractional or Merlin's starter set (lib/starter) added them.
+ * cost credits (PAID_DETAILS, lib/priceWords.ts CONTACT_PRICE each), and those exist only where a fellow fractional or Merlin's starter set (lib/starter) added them.
  * The trial is like Pro for up to TRIAL_OPENS_DAILY companies a UTC day, each opened in full. Free
  * is unchanged: credits are give to get (lib/table.ts accessOf).
  */
 export const TRIAL_OPENS_DAILY = 40;
-/** The facts that still cost 1 credit on Pro and Close (and in the trial): a person's email and phone. */
+/** The facts that still cost credits (CONTACT_PRICE each) on Pro and Close (and in the trial): a person's email and phone. */
 export const PAID_DETAILS = ["email", "phone"] as const;
 /** The one line, everywhere the plans are described (landing, billing, Credits, onboarding, the connector). */
 export const OPEN_LINE = "Pro opens everything. Credits are only for email and phone numbers, which come from fellow fractionals and Merlin's starter set.";
 /** OPEN_LINE's short form, for anywhere past the plans themselves (said once in full, under the plans). */
 export const OPEN_SHORT = "On Pro, only email and phone numbers cost credits.";
 /** The trial's rule, said beside OPEN_LINE. */
-export const TRIAL_RULE = `Your trial opens up to ${TRIAL_OPENS_DAILY} companies a day, free. Only emails and phone numbers cost a credit each, where one is on file.`;
+export const TRIAL_RULE = `Your trial opens up to ${TRIAL_OPENS_DAILY} companies a day, free. Only emails and phone numbers cost credits, where one is on file.`;
 /** The trial in one line, without naming a plan (fresh-eyes new-cmo-warm-intro-7): "Your 14-day trial". */
 export const trialWords = (days: number) => `Your ${days}-day trial`;
 /** @deprecated The old name: companies a UTC day the trial opens in full (TRIAL_OPENS_DAILY). */

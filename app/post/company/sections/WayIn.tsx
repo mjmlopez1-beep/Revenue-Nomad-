@@ -9,7 +9,7 @@ import type { CompanyRec, EngagementRec } from "@/lib/tableTypes";
 import { SEAT_BUNDLE, NAME_HIDDEN } from "@/lib/tableFields";
 import { IconExternal, fmtMonth, useToast } from "../../../ui/shared";
 import { AFTER_COMPANY, cellKey, shown, waitWords, type CoInfo } from "../../model";
-import { QuietLock, useUi } from "../../ui";
+import { ContactUnlock, QuietLock, useUi } from "../../ui";
 import { WayInPeople, wayInFrom } from "../../network/Network";
 import { useNetCompany } from "../../network/useNetwork";
 import { WarmthChip } from "../../network/parts";
@@ -18,7 +18,6 @@ import { bestBuyer, buyerNoteMove, buyersOf, buyerWhat, findBuyer, knowSeatLine,
 import { asAsk, markAsSent } from "../../pipelineStore";
 import { emailOnFile, firstOfName, openRole } from "./env";
 import { PairLock } from "./Facts";
-import { lockedEmailWords } from "../../NoEmail";
 import { AddPersonForm } from "./People";
 import { Reach } from "./Seats";
 
@@ -76,19 +75,10 @@ export function WayInBuyer({ i, b, onDraft }: { i: CoInfo; b: BuyerOnFile; onDra
               Draft a note to {firstOfName(name)}
             </button>
             {email?.s === "locked" && (
-              <button type="button" className="btn btn-sm" disabled={emailBusy} aria-busy={emailBusy} onClick={() => void ui.unlock({ entity: "contact", id: b.p.id, field: "email" })}>
-                {/* One label for seeing an email (button audit #15): "See Gale's email · 1 credit". */}
-                {emailBusy ? (
-                  "Opening"
-                ) : (
-                  <>
-                    See {firstOfName(name) ? `${firstOfName(name)}'s` : "their"} email · <span data-spend="1 credit">1 credit</span>
-                  </>
-                )}
-              </button>
+              <ContactUnlock id={b.p.id} field="email" who={firstOfName(name) || null} named />
             )}
             <span className="tp-reach-note">
-              {email?.s === "value" ? "The note goes to their email on file. You send it from your own mail." : email?.s === "locked" ? `${lockedEmailWords(firstOfName(name))} The note is ready either way.` : "No email on file. Copy the note and send it where you reach them."}
+              {email?.s === "value" ? "The note goes to their email on file. You send it from your own mail." : email?.s === "locked" ? "Their email is on Merlin. The note is ready either way." : "No email on file. Copy the note and send it where you reach them."}
             </span>
           </div>
         </>

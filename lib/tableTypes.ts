@@ -389,7 +389,7 @@ export interface Me {
    * id. Null when there is none (always sent, so an action's Me clears it).
    */
   milestone?: { kind: "sent" | "replied" | "won"; company: string; at: string } | null;
-  /** Pro and Close, billing live: everything opens with no credit and no daily cap, except a person's email and phone (1 credit each). */
+  /** Pro and Close, billing live: everything opens with no credit and no daily cap, except a person's email and phone (CONTACT_PRICE each). */
   openAll?: true;
   /** Get started: a first note went out (a deal at Sent, an invite or a conversation), and Google or LinkedIn connections are in. */
   /** Pods are on (RN_PODS). `reach`: names pass between pod-mates (RN_POD_REACH); otherwise counts only. */
@@ -1464,8 +1464,9 @@ export type Action =
    * `from: "crystal"` (a company's own unlock, field identity, from Crystal Ball or the Today card):
    * the server checks the company is in the member's Crystal Ball. Trial and Pro open it for 0
    * credits; Free opens one a UTC day in full (Me.crystal). Refused for a company not in it.
+   * `contactPrice`: what the page says an email or phone costs. One is never charged more than the page showed (lib/contactPriceSeen.ts).
    */
-  | { type: "unlock"; entity: Entity; id: string; field: string; from?: "crystal" }
+  | { type: "unlock"; entity: Entity; id: string; field: string; from?: "crystal"; contactPrice?: number }
   /**
    * The email finder, a member's private tool: show this member the email Merlin found for a person (Cell.find), free.
    * Only they ever see it (State.finds): never another member, the exchange or the connector for anyone else.
@@ -1480,7 +1481,7 @@ export type Action =
   /** A company record was opened (any company): the usage funnel's first open, written once a member (State.firstOpen). */
   | { type: "companyOpened"; companyId: string }
   /**
-   * Unlock several facts in one go (e.g. a whole engagement). Costs 1 credit each. A hidden
+   * Unlock several facts in one go (e.g. a whole engagement). Costs what each costs (lib/priceWords.ts priceOf). A hidden
    * company is one purchase with the role, posting and rate of each open role there: asking for
    * the company (`identity`), or such a role, posting or rate, buys all of them for 1 credit. At a
    * company the member can see, an open role's role, posting and rate are one purchase too.
@@ -1491,7 +1492,7 @@ export type Action =
    * `{ quote: UnlockQuote }`, worked out by the same unlock run as a dry run (lib/unlockQuote.ts),
    * in batches of UNLOCK_BATCH, naming any limit that stops part of the run.
    */
-  | { type: "unlockMany"; items: { entity: Entity; id: string; field: string }[]; from?: "crystal"; quote?: boolean }
+  | { type: "unlockMany"; items: { entity: Entity; id: string; field: string }[]; from?: "crystal"; quote?: boolean; contactPrice?: number }
   /**
    * Take back an unlock just made (`at`: the ActionResult.undo the unlock answered with). Within
    * UNLOCK_UNDO_MS only, and only while nothing came after it (another credit spent or earned, a

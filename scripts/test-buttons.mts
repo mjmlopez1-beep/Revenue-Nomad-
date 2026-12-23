@@ -68,18 +68,18 @@ console.log("1. The source, one check per fix");
   check("#14 Locked pair: opens again tomorrow, not unlocks", /Opens again tomorrow/.test(src("app/post/LockedPair.tsx")) && !/Unlocks again/.test(src("app/post/LockedPair.tsx")));
 
   const pc = src("app/post/ui3/PersonCard.tsx");
-  check("#15 Person card: seeing an email or a phone is See, never Unlock", /See \{first \?/.test(pc) && !/>\s*Unlock (email|phone)/.test(pc));
+  check("#15 Person card: a locked email or phone is the one ContactUnlock", /<ContactUnlock id=\{fact\.id\} field=\{s\.field\}/.test(pc) && !/>\s*Unlock (email|phone)/.test(pc));
   check("#15 Person card: Open name and title", /Open name and title/.test(pc));
   check("#33 Person card: the call link says Call, the email link says Email", /Call \{first \?\? "them"\}/.test(pc) && /Email \{who \|\| "them"\}/.test(pc) && /Email \{firstName \|\| "them"\}/.test(src("app/post/ui3/CompanyPeople.tsx")));
-  check("#15 Way in: See Gale's email, never Their email", /See \{firstOfName\(name\) \?/.test(src("app/post/company/sections/WayIn.tsx")) && !/Their email · </.test(src("app/post/company/sections/WayIn.tsx")));
-  check("#15 No email: See their email · 1 credit", /See the email · 1 credit/.test(src("app/post/NoEmail.tsx")) && /See their email · 1 credit/.test(src("app/post/Moves.tsx")));
+  check("#15 Way in: the same button, never Their email", /<ContactUnlock id=\{b\.p\.id\} field="email"/.test(src("app/post/company/sections/WayIn.tsx")) && !/Their email · </.test(src("app/post/company/sections/WayIn.tsx")));
+  check("#15 No email and Moves: the same button", /<ContactUnlock id=\{personId\}/.test(src("app/post/NoEmail.tsx")) && /<ContactUnlock id=\{way\.personId\}/.test(src("app/post/Moves.tsx")));
 
   check("#16 One label for finding an email: Find Owen's email", findEmailSay("Owen") === "Find Owen's email" && findEmailSay("") === "Find their email" && findEmailSay(undefined) === "Find their email", [findEmailSay("Owen"), findEmailSay("")]);
   check("#16 Clay's own words use the same label", CLAY_WORDS.tip === "Find their email" && /Find their email/.test(CLAY_WORDS.connected), CLAY_WORDS);
   check("#16 The Clay button's visible text and its label agree", !/aria-label=\{`Find email/.test(src("app/post/clay/Clay.tsx")));
 
   const d1 = src("app/post/ui3/Day1.tsx");
-  check("#17 out of credits at the email step: the row's See email goes through the one unlock, which says how to get credits when short", /See email, \{creditsWord/.test(src("app/post/ui3/company/People.tsx")) && /The wall: out of credits at a locked fact/.test(readFileSync("app/post/ui.tsx", "utf8")));
+  check("#17 out of credits at the email step: the row's unlock goes through the one unlock, which says how to get credits when short", /<ContactUnlock id=\{p\.id\}/.test(src("app/post/ui3/company/People.tsx")) && /The wall: out of credits at a locked fact/.test(readFileSync("app/post/ui.tsx", "utf8")));
   // The one onboarding (agent-onboard) kept the rule in its own words: the email and the note each say they copied, or what to do.
   check("#18 Copy says it copied, or says what to do", /record\("Note copied\."\)/.test(src("app/post/MoveNote.tsx")) && /Select the note and copy it yourself\./.test(src("app/post/MoveNote.tsx")));
 

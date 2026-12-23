@@ -42,7 +42,7 @@ const seed = {
     { id: "mem_d", name: "Drew Doe", email: "drew@twins.example", title: "Fractional COO", token: "tok-d-000000001" },
     { id: "mem_e", name: "Drew Doe", email: "drew.e@twins.example", title: "Fractional COO", token: "tok-e-000000001" },
     { id: "mem_t", name: "Tess Trial", email: "tess@trial.example", title: "Fractional COO", token: "tok-t-000000001" },
-    // Pro: every company and who decides open free, so Find their email (1 credit) is the step that spends (acceptance F21).
+    // Pro: every company and who decides open free, so Find their email (3 credits) is the step that spends (acceptance F21).
     { id: "mem_p", name: "Pat Pro", email: "pat@pro.example", title: "Fractional COO", token: "tok-p-000000001" },
   ],
   companies: [
@@ -366,14 +366,14 @@ async function main() {
   const proCfg = { ...SM.SIMPLE_DEFAULT, scope: { kind: "list" as const, list: "al_mem_p0001" }, email: true, follow: { ...SM.SIMPLE_DEFAULT.follow, reply: false, followup: false } };
   check("Simple mode has Find their email: off by default, and a saved workflow without it reads back the same", SM.SIMPLE_DEFAULT.email === false && !SM.compileSimple(SM.SIMPLE_DEFAULT).nodes.some((x) => x.id === "s_email") && SM.parseSimple(SM.compileSimple(SM.SIMPLE_DEFAULT))?.email === false);
   check("…on, it is a real step after who decides, and reads back on", SM.compileSimple(proCfg).nodes.some((x) => x.id === "s_email" && x.type === "find.email") && SM.parseSimple(SM.compileSimple(proCfg))?.email === true);
-  const pw = await routeP("POST", { op: "save", name: "Email who decides", mode: "simple", cap: 1, version: SM.compileSimple(proCfg) });
-  check("Pro saves a Simple workflow with Find their email and a limit of 1", !!pw.id, pw);
+  const pw = await routeP("POST", { op: "save", name: "Email who decides", mode: "simple", cap: 3, version: SM.compileSimple(proCfg) });
+  check("Pro saves a Simple workflow with Find their email and a limit of 3", !!pw.id, pw);
   const plist = await routeP("GET");
   const pItem = (plist.workflows as { id: string; ceiling: number }[]).find((x) => x.id === pw.id);
   const pPrices = plist.prices as { company: number; person: number; detail?: number };
-  check("on Pro only the email costs: the company and who decides are free, the email 1 credit", pPrices.companyFull === 0 && pPrices.person === 0 && pPrices.detail === 1, pPrices);
+  check("on Pro only the email costs: the company and who decides are free, the email 3 credits", pPrices.companyFull === 0 && pPrices.person === 0 && pPrices.detail === 3, pPrices);
   const pOne = (await routeP("GET", undefined, `?id=${pw.id}`)) as { draftCheck?: { ceiling: number } };
-  check("…so the workflow's ceiling is 1 credit a run (the spending panel shows the limit)", pOne.draftCheck?.ceiling === 1 && (pItem?.ceiling ?? 0) === 0, { pOne: pOne.draftCheck, pItem });
+  check("…so the workflow's ceiling is 3 credits a run (the spending panel shows the limit)", pOne.draftCheck?.ceiling === 3 && (pItem?.ceiling ?? 0) === 0, { pOne: pOne.draftCheck, pItem });
   check("the runner is on: the page may say Live", plist.running === true);
   await routeP("POST", { op: "live", id: pw.id });
   await routeP("POST", { op: "on", id: pw.id, on: true });
@@ -383,17 +383,17 @@ async function main() {
   await W.runEvents([pEv("seat:p1", "c_ember")]);
   await settle();
   const p1 = (await pRuns())[0];
-  check("a run under the limit spends the email's 1 credit, and the email is open", !!p1 && p1.spent === 1 && p1.nodes.find((x) => x.node === "s_email")?.status === "done" && pBal0 - T.balance(await t.loadState(), "mem_p") === 1, p1?.nodes.map((x) => [x.node, x.status, x.note, x.credits]));
-  check("…the ledger line carries the workflow's name", (await t.loadState()).ledger.some((l) => l.memberId === "mem_p" && l.wf === "Email who decides" && l.delta === -1));
+  check("a run under the limit spends the email's 3 credits, and the email is open", !!p1 && p1.spent === 3 && p1.nodes.find((x) => x.node === "s_email")?.status === "done" && pBal0 - T.balance(await t.loadState(), "mem_p") === 3, p1?.nodes.map((x) => [x.node, x.status, x.note, x.credits]));
+  check("…the ledger line carries the workflow's name", (await t.loadState()).ledger.some((l) => l.memberId === "mem_p" && l.wf === "Email who decides" && l.delta === -3));
   await W.runEvents([pEv("seat:p2", "c_fjord")]);
   await settle();
   const p2 = (await pRuns())[0];
-  check("at the limit the next run spends nothing and waits for the member's yes", !!p2 && p2.id !== p1?.id && p2.status === "waiting" && p2.wait?.kind === "cap" && p2.spent === 0 && p2.nodes.find((x) => x.node === "s_email")?.status === "waiting" && pBal0 - T.balance(await t.loadState(), "mem_p") === 1, p2?.nodes.map((x) => [x.node, x.status, x.note]));
-  check("…asked in-app, with the credit a yes would spend", ((await t.loadState()).inbox?.mem_p ?? []).some((b) => b.ask?.run === p2?.id && b.ask.credits === 1));
+  check("at the limit the next run spends nothing and waits for the member's yes", !!p2 && p2.id !== p1?.id && p2.status === "waiting" && p2.wait?.kind === "cap" && p2.spent === 0 && p2.nodes.find((x) => x.node === "s_email")?.status === "waiting" && pBal0 - T.balance(await t.loadState(), "mem_p") === 3, p2?.nodes.map((x) => [x.node, x.status, x.note]));
+  check("…asked in-app, with the credits a yes would spend", ((await t.loadState()).inbox?.mem_p ?? []).some((b) => b.ask?.run === p2?.id && b.ask.credits === 3));
   const pYes = await routeP("POST", { op: "answer", run: p2!.id, yes: true });
   await settle();
   const p2b = (await pRuns()).find((r) => r.id === p2!.id);
-  check("…yes spends exactly what it asked, and the run carries on", !pYes.error && p2b?.spent === 1 && p2b.nodes.find((x) => x.node === "s_email")?.status === "done" && pBal0 - T.balance(await t.loadState(), "mem_p") === 2, { pYes, nodes: p2b?.nodes.map((x) => [x.node, x.status]) });
+  check("…yes spends exactly what it asked, and the run carries on", !pYes.error && p2b?.spent === 3 && p2b.nodes.find((x) => x.node === "s_email")?.status === "done" && pBal0 - T.balance(await t.loadState(), "mem_p") === 6, { pYes, nodes: p2b?.nodes.map((x) => [x.node, x.status]) });
   // RN_WORKFLOWS off (acceptance F2): the page is told nothing runs, so it never says Live.
   delete process.env.RN_WORKFLOWS;
   const offList = await routeP("GET");

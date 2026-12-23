@@ -11,12 +11,12 @@
  * The one exception is the radar's day (`signals`, Radar.tsx): each card says what happened there
  * and carries its own button, Unlock company for a locked company, Open for one the member knows.
  */
-import { memo } from "react";
+import { Fragment, memo } from "react";
 import type { EngagementRec, Me } from "@/lib/tableTypes";
 import { COMPANY_PRICE_SAY } from "@/lib/tableFields";
 import { AddPill, CompanyLogo, IconLock, IconStar, LockedName, LockedSite, fmtMonth, val } from "../ui/shared";
 import { bestFit, cardSeat, coverOf, hireOfRow, isOpenRole, personBothLocked, personCoverOf, personNoun, isUnheldOpenRole, known, seatBothLocked, seatNoun, seatWhat, type HireCtx, type Row, type Tab } from "./model";
-import { YourSeat, earnNote, useCellUi } from "./ui";
+import { YourSeat, contactSource, earnNote, useCellUi } from "./ui";
 import { Fit, FnChips, HeldBy, HireLine, LOCKED_TIP, RowFact, SignalLines, UnlockedTag, type SignalRows } from "./Tables";
 import { RoleDate } from "./RoleDate";
 import { freeCompanyNow, proOpensUsed, unlockFreeWords } from "./display";
@@ -84,10 +84,13 @@ function Head({ r, right, onOpen, noWhy }: { r: Row; right?: React.ReactNode; on
   );
 }
 
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+function Fact({ label, sub, children }: { label: string; /** Small, under the label: where a locked email came from. */ sub?: string | null; children: React.ReactNode }) {
   return (
     <div className="tp-pfact">
-      <span className="tp-pfact-l">{label}</span>
+      <span className="tp-pfact-l">
+        {label}
+        {sub && <small className="cu-src">{sub}</small>}
+      </span>
       {children}
     </div>
   );
@@ -127,7 +130,7 @@ function firmo(c: Row["i"]["c"]): string[] {
 function FirmoLine({ c, note }: { c: Row["i"]["c"]; note?: string | null }) {
   const line = firmo(c);
   if (note) line.push(note);
-  return <div className="tp-pcard-line">{line.length ? line.join(" · ") : <span className="tp-faint">No industry, size, revenue or HQ on file yet</span>}</div>;
+  return <div className="tp-pcard-line">{line.length ? line.map((x, k) => <Fragment key={x}>{k > 0 && " · "}<span>{x}</span></Fragment>) : <span className="tp-faint">No industry, size, revenue or HQ on file yet</span>}</div>;
 }
 
 /**
@@ -409,8 +412,13 @@ const PersonCard = memo(function PersonCard({ r, onOpen }: { r: Row; onOpen: (r:
           <RowFact t={t("name")} at={at} cell={p.cells.name} cover={personCoverOf(i, r.e, p, "name")} noun={personNoun(p.cells, "name")} />
         </Fact>
         {p.cells.email?.s !== "empty" && p.cells.email && (
-          <Fact label="Email">
+          <Fact label="Email" sub={contactSource(t("email"), p.cells.email)}>
             <RowFact t={t("email")} at={at} cell={p.cells.email} cover={personCoverOf(i, r.e, p, "email")} />
+          </Fact>
+        )}
+        {p.cells.phone?.s !== "empty" && p.cells.phone && (
+          <Fact label="Phone" sub={contactSource(t("phone"), p.cells.phone)}>
+            <RowFact t={t("phone")} at={at} cell={p.cells.phone} cover={personCoverOf(i, r.e, p, "phone")} />
           </Fact>
         )}
       </div>

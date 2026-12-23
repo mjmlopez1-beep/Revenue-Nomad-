@@ -76,7 +76,8 @@ import { gunzipSync } from "zlib";
 import { createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "crypto";
 import { iconDomains } from "./companyIcons";
 import { BENCH_RATE_HELP, RATE_FLOOR, RATE_INDEX_FLOOR, RATE_RANGE_FLOOR, parseRate, readRate } from "./rates";
-import { CONTACT_PRICE, creditsSay } from "./priceWords";
+import { CONTACT_EARN, CONTACT_PRICE, CONTACT_SAY, OTHER_PRICE, creditsSay, earnsOfRef, isContactDetail, priceOf } from "./priceWords";
+import { contactPriceMoved, sayContactPrice, wasToldContactPrice } from "./contactPriceSeen";
 import { BACKUP_FILE, holdUploads, readMaybeGzip, snapshot } from "./backup";
 import { storageReportCached } from "./storage";
 import { emailEnabled, sendEmail, setMailBlock } from "./email";
@@ -3302,7 +3303,7 @@ function refundPaid(s: State, k: string, now: string, why?: LedgerEntry["why"]):
   for (const m of new Set(s.unlocks[k] ?? [])) {
     const paid = net.get(m) ?? 0;
     if (paid <= 0) continue;
-    // All of it: 1 credit for a fact, COMPANY_PRICE for a company.
+    // All of it, whatever it cost that day (an email opened before Dec 23, 2026 was 1).
     s.ledger.push({ memberId: m, delta: paid, reason: "refund", ref: k, at: now, ...(why ? { why } : {}) });
     n++;
   }
@@ -4082,8 +4083,9 @@ function releaseHeld(s: State, memberId: string, now: string): void {
       continue;
     }
     const room = Math.max(0, EARN_CAP - earning(s, memberId, Date.parse(now)).earned);
-    const pay = Math.min(h.delta, room);
-    // A fact's own credit (a confirmed seat's, held at the cap) goes on its own 0 row, so the fact counts once.
+    // A fact's own credits (a confirmed seat's, held at the cap) go on its own 0 row in one go, so the fact counts once: an
+    // email's 3 wait until all 3 fit.
+    const pay = h.reason === "fill" || h.reason === "verify" ? (room >= h.delta ? h.delta : 0) : Math.min(h.delta, room);
     if (pay > 0 && (h.reason === "fill" || h.reason === "verify")) payFillRow(s, memberId, h.ref, pay, now, h.reason);
     else if (pay > 0) s.ledger.push({ memberId, delta: pay, reason: h.reason, ref: h.ref, at: now });
     if (h.delta > pay) keep.push({ ...h, delta: h.delta - pay });
@@ -4113,7 +4115,7 @@ function refCompany(s: State, g: Graph, ref: string): string | null {
   return p?.companyId ?? g.engagements.get(p?.engagementId ?? "")?.companyId ?? s.contacts.find((x) => x.id === id)?.companyId ?? null;
 }
 
-/** Facts waiting on a seat of theirs to be confirmed, still standing: what "+N when confirmed" counts. */
+/** Credits of the facts waiting on a seat of theirs to be confirmed, still standing: what "+N when confirmed" counts. */
 /**
  * Companies (public ids) where the member's own seat at a company new to Merlin waits to be
  * confirmed (State.pendingSeats): a fact they add there earns its credit only once the seat is
@@ -4126,7 +4128,7 @@ function waitCosFor(s: State, memberId: string): string[] {
 function pendingFor(s: State, memberId: string): number {
   let n = 0;
   for (const l of linesOf(s, memberId))
-    if (l.memberId === memberId && l.why === "pending" && !l.undone && s.values[l.ref]?.status === "live" && (l.reason === "fill" ? s.values[l.ref].by === memberId : l.reason === "verify" && (s.verifications[l.ref] ?? []).includes(memberId))) n++;
+    if (l.memberId === memberId && l.why === "pending" && !l.undone && s.values[l.ref]?.status === "live" && (l.reason === "fill" ? s.values[l.ref].by === memberId : l.reason === "verify" && (s.verifications[l.ref] ?? []).includes(memberId))) n += l.reason === "fill" ? earnsOfRef(l.ref) : 1;
   return n;
 }
 
@@ -4152,10 +4154,11 @@ function confirmSeat(s: State, g: Graph, engId: string, now: string): number {
       continue;
     }
     const room = Math.max(0, EARN_CAP - earning(s, p.memberId, Date.parse(now)).earned);
-    if (room > 0) payFillRow(s, p.memberId, l.ref, 1, now, l.reason === "verify" ? "verify" : "fill");
+    const worth = l.reason === "verify" ? 1 : earnsOfRef(l.ref);
+    if (room >= worth) payFillRow(s, p.memberId, l.ref, worth, now, l.reason === "verify" ? "verify" : "fill");
     else {
       delete l.why;
-      s.held.push({ memberId: p.memberId, delta: 1, reason: l.reason === "verify" ? "verify" : "fill", ref: l.ref, at: now });
+      s.held.push({ memberId: p.memberId, delta: worth, reason: l.reason === "verify" ? "verify" : "fill", ref: l.ref, at: now });
     }
     n++;
   }
@@ -4451,11 +4454,12 @@ function pickExempt(s: State, memberId: string, seatAt: Set<string>): (companyId
 function unlockRoom(s: State, memberId: string, nowMs: number): { left: number; firstDay: boolean } {
   let used = 0;
   // Counted in credits: a company (COMPANY_PRICE) counts as that many unlocks, so day one's limit stays the starter credits.
+  // An email or phone counts as one, whatever it costs (CONTACT_PRICE): the price went up, the number a member may open in a day did not go down.
   // The free company of the day counts the same as a paid one. A company opened free from Crystal Ball doesn't count (the member's own Crystal Ball bounds those),
   // and nor do the trial's opens (TRIAL_OPENS_DAILY bounds those), or the free opens Pro had before it opened everything.
   for (const l of linesOf(s, memberId))
     if (l.memberId === memberId && l.reason === "unlock" && nowMs - Date.parse(l.at) < DAY && !CRYSTAL_WHY.has(l.why ?? "") && l.why !== "plan" && !(l.why === "free" && planOpenAt(s, memberId, l.at)))
-      used += l.why === "free" ? COMPANY_PRICE : Math.max(1, -l.delta);
+      used += l.why === "free" ? COMPANY_PRICE : isContactRef(l.ref) ? 1 : Math.max(1, -l.delta);
   const joinedAt = s.members.find((m) => m.id === memberId)?.at;
   const firstDay = !!joinedAt && nowMs - Date.parse(joinedAt) < DAY;
   return { left: Math.max(0, (firstDay ? NEW_MEMBER_UNLOCK_MAX : UNLOCK_DAILY_MAX) - used), firstDay };
@@ -4506,7 +4510,7 @@ const proOpens = (s: State, memberId: string, nowMs: number) => accessFor(s, mem
 /**
  * What a member's plan opens (tableFields OPEN_LINE), with billing live:
  *   "open"     Pro and Close: everything on Merlin shows, with no credit and no daily cap, except a
- *              person's email and phone (PAID_DETAILS, 1 credit each, where one is on file).
+ *              person's email and phone (PAID_DETAILS, CONTACT_PRICE each, where one is on file).
  *   "trial"    the trial: the same, at companies the member opened in the trial (State.planOpens, up
  *              to TRIAL_OPENS_DAILY a UTC day) or already knows (knownCompanies). Others stay locked.
  *   "credits"  Free, and every member while billing isn't live: credits, give to get, as before.
@@ -4712,7 +4716,8 @@ function day1Of(seed: Seed, s: State, me: Member & { at?: string }, nowMs: numbe
  * action's answer. A fact still waiting for the member's seat to be confirmed is not counted until it is paid.
  */
 export const countsAsAdded = (l: Pick<LedgerEntry, "reason" | "undone" | "why">) => l.reason === "fill" && !l.undone && l.why !== "pending";
-const isContactUnlock = (l: LedgerEntry) => l.reason === "unlock" && l.delta < 0 && (l.ref.endsWith(".email") || l.ref.endsWith(".phone"));
+const isContactRef = (ref: string) => ref.endsWith(".email") || ref.endsWith(".phone");
+const isContactUnlock = (l: LedgerEntry) => l.reason === "unlock" && l.delta < 0 && isContactRef(l.ref);
 /** Company unlocks from Crystal Ball (LedgerEntry.why): they cost nothing and the day's limit doesn't count them. */
 const CRYSTAL_WHY = new Set(["crystal", "crystalFull"]);
 /**
@@ -4779,7 +4784,7 @@ export const trialOpensOver = (left: number) =>
 /** The trial: said after a company opened in full (TRIAL_OPENS_DAILY a day), with how many are left today. */
 export const PRO_OPEN_FREE = "Free in your trial.";
 /** What still costs a credit in the trial (PAID_DETAILS), said with every trial open: never "everything" while an email is locked. */
-export const TRIAL_PAID_SAY = "Emails and phone numbers are 1 credit each, where one is on file.";
+export const TRIAL_PAID_SAY = `Emails and phone numbers are ${CONTACT_SAY} each, where one is on file.`;
 export const proOpenLine = (left: number) =>
   left > 0
     ? `${PRO_OPEN_FREE} ${TRIAL_PAID_SAY} ${left} of today's ${TRIAL_OPENS_DAILY} companies left.`
@@ -6251,7 +6256,7 @@ const BUNDLE_FIELDS = ["posting", "rate"];
  * who holds one of them sees the other at no charge, a title added later included. Holding means
  * paying for either, or having added the name (whoever added a person knows who they are). Adding
  * only the title does not open the name, or adding a title would buy a name and earn a credit at
- * once. Their email, phone and LinkedIn stay 1 credit each, and open only once the member can see
+ * once. Their LinkedIn stays 1 credit, their email and phone CONTACT_PRICE each, and open only once the member can see
  * the name and title (PERSON_DETAILS, knowsPerson in perform). True when `me` holds the other half.
  */
 function holdsPersonPartner(s: State, me: Member | null, node: Node | undefined, entity: Entity, key: string): boolean {
@@ -10233,8 +10238,6 @@ const CLAIM_WAITING = "You said this seat is yours, and an admin is checking it.
 export const NAME_FIRST = "Unlock their name and title first.";
 /** Adding a person's details or title while their name is locked to the member. */
 export const NAME_FIRST_ADD = "Unlock their name and title first. Then you can add what you know about them.";
-/** A person's email or phone, on every plan: "1 credit". */
-const CONTACT_SAY = creditsSay(CONTACT_PRICE);
 /** Unlocking a person or a seat holder at a company that is still locked to the member. */
 export const COMPANY_FIRST = "Unlock the company first.";
 /** A person's email or phone at a company still locked to the member (owner decision, Dec 16, 2026): never part of a company unlock, and only after it. */
@@ -10335,7 +10338,7 @@ export async function perform(
   token: string | null,
   a: Action,
   origin?: string,
-  opts: { dryRun?: boolean; asMember?: boolean; claimLink?: boolean; ref?: string; workflow?: string } = {},
+  opts: { dryRun?: boolean; asMember?: boolean; claimLink?: boolean; ref?: string; workflow?: string; /** The price of an email or phone the member was shown (0: the page did not say). Checked before one is charged. */ shownContact?: number } = {},
 ): Promise<ActionResult & { spent?: number }> {
   if (a?.type === "scanNow") {
     if (opts.dryRun) throw new ActionError(UNKNOWN_ACTION);
@@ -10430,6 +10433,9 @@ export async function perform(
   }
   // Suggested additions from the member's own files (lib/paths/suggest.ts): worked out again inside the change, never from the page.
   const suggestMod = a?.type === "suggestAdd" ? await import("./paths/suggest") : null;
+  // The member was told today's price of an email or phone a moment ago, on a page that still shows the old one: read once, before the change.
+  const teller = opts.shownContact !== undefined ? (await memberForToken(token))?.id ?? null : null;
+  const toldPrice = !!teller && wasToldContactPrice(teller);
   const out = await mutate((s, seed): ActionResult & { refused?: string; connected?: string; connectedAll?: string[] } => {
     const me = memberByToken(seed, token, s);
     if (!me) throw new ActionError("You're signed out. Sign in again to add, confirm or unlock.");
@@ -10577,7 +10583,7 @@ export async function perform(
       }
       for (const m of s.unlocks[k] ?? []) {
         const pk = `${m} ${k}`;
-        // What they paid for it, all of it: 1 credit for a fact, COMPANY_PRICE for a company.
+        // What they paid for it, all of it, whatever it cost that day (an email opened before Dec 23, 2026 was 1).
         const paid = paidUnlocks.get(pk) ?? 0;
         if (paid <= 0) continue;
         s.ledger.push({ memberId: m, delta: paid, reason: "refund", ref: k, at: now });
@@ -10600,7 +10606,7 @@ export async function perform(
         const back = peek(s.ledger).filter((l) => l.memberId === cur.by && l.ref === k && l.reason === "reversal").reduce((n, l) => n + l.delta, 0);
         taken = Math.max(0, paid + back);
         if (taken > 0) s.ledger.push({ memberId: cur.by, delta: -taken, reason: "reversal", ref: k, at: now, ...(why ? { why } : {}) });
-        s.held = s.held.filter((h) => !(h.reason === "confirm" && h.ref === k));
+        s.held = s.held.filter((h) => !(h.ref === k && (h.reason === "confirm" || (h.reason === "fill" && h.memberId === cur.by))));
       }
       refundUnlockers(k);
       // Proven wrong (a review or an admin removed it; never the adder taking it back): every member paid in the last
@@ -10688,8 +10694,12 @@ export async function perform(
       const co = refCompany(s, g, ref);
       return !!co && (co === pendingCo || (s.pendingSeats ?? []).some((p) => p.memberId === me.id && p.companyId === co));
     };
-    /** Facts this action saved that wait for a seat to be confirmed. */
+    /** Credits of the facts this action saved that wait for a seat to be confirmed. */
     let pendingNow = 0;
+    /** An email or phone that earned part of its credits, as the day's cap had less left: what it earned, of what. */
+    let partPaid: { got: number; of: number } | null = null;
+    /** An email or phone saved for no credit, as Merlin already holds it (heldContact). */
+    let paidOnce: "email" | "phone" | null = null;
     /**
      * Pay a fill, within the rolling 24 hour cap. Records a 0 entry when it earns nothing (so a
      * later reversal knows). Two limits sit beside the cap, and a fill past either hard limit is
@@ -10697,8 +10707,8 @@ export async function perform(
      *  - a company's pick-list answers: SELL_EARN_MAX earn a day, SELL_SAVE_MAX save a day.
      *  - FILL_DAILY_MAX facts a day on records, not counting the member's own seats.
      */
-    const awardFill = (ref: string) => {
-      let earns = true;
+    const awardFill = (ref: string, already = false) => {
+      let earns = !already;
       if (!ref.startsWith("bench.")) {
         if (isPickRef(ref) && !exemptPick(refRecord(ref))) {
           const sell = sellToday(s, me.id, nowMs, exemptPick);
@@ -10711,11 +10721,14 @@ export async function perform(
       }
       // At a company where the member's own new seat waits to be confirmed: no credit yet, paid when it is (confirmSeat).
       if (!ref.startsWith("bench.") && waitsAt(ref)) {
-        s.ledger.push({ memberId: me.id, delta: 0, reason: "fill", ref, at: now, why: "pending" });
-        pendingNow++;
+        s.ledger.push({ memberId: me.id, delta: 0, reason: "fill", ref, at: now, ...(already ? {} : { why: "pending" as const }) });
+        if (!already) pendingNow += earnsOfRef(ref);
         return 0;
       }
-      const d = earns && EARN_CAP - earning(s, me.id, nowMs).earned > 0 ? 1 : 0;
+      // What this fact is worth (an email or phone CONTACT_EARN, any other 1), or what is left of the day's cap when that is less.
+      const worth = earnsOfRef(ref);
+      const d = earns ? Math.max(0, Math.min(worth, EARN_CAP - earning(s, me.id, nowMs).earned)) : 0;
+      if (d > 0 && d < worth) partPaid = { got: d, of: worth };
       s.ledger.push({ memberId: me.id, delta: d, reason: "fill", ref, at: now });
       return d;
     };
@@ -10726,6 +10739,25 @@ export async function perform(
      * action saves. A locked end the member can't see is never compared against, so a refusal
      * gives nothing away about it.
      */
+    /**
+     * An email or phone Merlin already holds pays nothing when it is added again (owner decision, Dec 23, 2026): the same
+     * one on file for anyone else, the one the member's own email finder showed them here for free, or one that was
+     * taken off this record as wrong (`before`; the member's own, taken back by them and typed again, still pays).
+     */
+    const heldContact = (node: Node, key: ProveField, value: string, before?: FieldValue, foundHere?: string | null): boolean => {
+      const same = proveNorm(key, value);
+      if (!same) return false;
+      const is = (v: { value: string } | null | undefined) => !!v && proveNorm(key, v.value) === same;
+      const k = fkey(node.id, key);
+      if (before?.status === "removed" && is(before) && !(before.by === me.id && peek(s.ledger).some((l) => l.memberId === me.id && l.ref === k && l.reason === "fill" && l.undone))) return true;
+      if (foundHere && is({ value: foundHere })) return true;
+      for (const q of g.contacts.values()) {
+        if (q.id === node.id || (key === "email" && likelyGuess(q, s))) continue;
+        const v = valueOf(q, s, key);
+        if (v && v.status !== "removed" && is(v)) return true;
+      }
+      return false;
+    };
     const seatCheck = (node: Node, key: string, value: string, pending: Record<string, string>) => {
       const track = tracks().get(node.id);
       const val = (k: string) => (k === key ? value : pending[k] ?? live(node, s, k));
@@ -10784,6 +10816,8 @@ export async function perform(
       if (error) throw new ActionError(`${f.label}. ${error}`);
       // A likely email (from the pattern of the emails on file) is no fact: the member who knows the real one adds it, and earns for it.
       const guess = entity === "contact" && key === "email" && likelyGuess(node, s);
+      /** The address the email finder showed this member here, free: typing it back in is not adding one. */
+      const foundHere = guess && s.finds?.[me.id]?.[node.id] ? valueOf(node, s, key)?.value ?? null : null;
       if (guess) delete s.verifications[fkey(node.id, key)];
       const cur = guess ? null : valueOf(node, s, key);
       // Claiming a seat from the seat scan: once, by its own fractional, a few a day, and for no credit (see claimSeat).
@@ -10829,6 +10863,7 @@ export async function perform(
       // Only an account that counts (trustOf) closes the role. Anyone else's name is kept, and
       // the role stays open for everyone until the scan sees its posting come down.
       const claimsRole = openPosted && !cur;
+      const before = s.values[k];
       if (claimsRole && (s.roleClaims ?? []).some((c) => c.memberId === me.id && nowMs - Date.parse(c.at) < DAY))
         throw new ActionError("You marked an open role as yours in the last 24 hours. You can do that once a day.");
       const fillsRole = claimsRole && trusted(me.id);
@@ -10877,13 +10912,18 @@ export async function perform(
       if (cur && !overStarter) return 0; // editing your own value, or correcting your seat, earns nothing extra
       if (entity === "engagement" && key === "rate" && movePrivateRate(node.id, k)) return 0; // already paid as a benchmark-only rate
       const waited = pendingNow;
-      const d = awardFill(k);
-      // No credit because it waits for the seat to be confirmed is not the daily cap.
-      if (!d && pendingNow === waited) capped = true;
+      const again = entity === "contact" && isContactDetail(key) && heldContact(node, key as ProveField, value!, before, foundHere);
+      const d = awardFill(k, again);
+      if (again) paidOnce = key as ProveField;
+      // No credit because it waits for the seat to be confirmed, or because Merlin already holds it, is not the daily cap.
+      if (!d && pendingNow === waited && !again) capped = true;
       return d;
     };
     /** What to say when the daily limit stopped a credit. `some`: part of this change did earn. */
     const capNote = (some = false) => {
+      const once = paidOnce ? ` Merlin pays once for each ${paidOnce === "email" ? "email" : "phone number"}, so this one earned nothing.` : "";
+      if (once) return once;
+      if (partPaid) return ` An email or phone earns ${partPaid.of}, and ${partPaid.got} ${partPaid.got === 1 ? "was" : "were"} left of today's ${EARN_CAP}.`;
       if (!capped) return "";
       // Under the daily cap, so the reason was the pick-list limit: say that, and what still earns.
       if (sellCapped && earning(s, me.id, nowMs).earned < EARN_CAP)
@@ -11296,7 +11336,7 @@ export async function perform(
            * for 0 credits and outside the day's unlock limit. A request for more companies than today still opens is
            * refused whole (nothing is spent), in words that say how many still open: the bulk quote (lib/unlockQuote.ts)
            * then offers the ones that fit. What else the request asked for at those companies opens with them
-           * (planSees), except a person's email and phone, 1 credit each as on Pro.
+           * (planSees), except a person's email and phone, CONTACT_PRICE each as on Pro.
            */
           const trialCos = new Set<string>();
           if (acc === "trial") {
@@ -11334,7 +11374,7 @@ export async function perform(
             if (a.type === "unlock") throw new ActionError(acc === "open" ? "Nothing here is locked on your plan, so no credit was spent." : "Nothing here is locked, so no credit was spent.");
             return { message: "You can already see all of these, so no credits were spent." };
           }
-          // What this unlock costs: 1 credit per fact, with each open role one purchase, and COMPANY_PRICE for each company.
+          // What this unlock costs (priceOf): COMPANY_PRICE for each company, CONTACT_PRICE for each email or phone, and 1 credit for any other fact, with each open role one purchase.
           // A company opened from Crystal Ball on Trial or Pro (crystalFree) costs nothing and isn't counted toward the day's limit.
           const fromBall = (t: { field: string; node: Node }) => t.field === "identity" && crystalFree.has(t.node.id);
           /** A company the trial opens in full in this request (trialCos): 0 credits, not counted toward the day's limit. */
@@ -11343,8 +11383,9 @@ export async function perform(
           const opensLeft = acc === "credits" ? freeCompaniesLeft(s, me.id, nowMs) : 0;
           const freeKs = new Set(todo.filter((t) => t.field === "identity" && !fromBall(t)).slice(0, opensLeft).map((t) => t.k));
           const freeK = freeKs.size ? [...freeKs][0] : null;
-          const units = (t: { field: string; node: Node }) => (fromBall(t) || fromTrial(t) ? 0 : t.field === "identity" ? COMPANY_PRICE : 1);
-          const cost = (t: { k: string; field: string; node: Node }) => (freeKs.has(t.k) ? 0 : units(t));
+          const units = (t: { field: string; node: Node }) => (fromBall(t) || fromTrial(t) ? 0 : t.field === "identity" ? COMPANY_PRICE : OTHER_PRICE);
+          /** What this one costs: the day's unlock limit counts it as `units`, an email or phone as one. */
+          const cost = (t: { k: string; field: string; node: Node }) => (freeKs.has(t.k) || !units(t) ? 0 : priceOf(t.field));
           const need = todo.reduce((n, t) => n + cost(t), 0);
           const room = todo.reduce((n, t) => n + units(t), 0);
           if (room) {
@@ -11353,7 +11394,7 @@ export async function perform(
             const bal = balance(s, me.id);
             // Out of credits (0, or owing after a removal) is the wall whatever the daily limit says.
             // Short of credits comes first too, unless the limit binds as tightly (earning more wouldn't help then).
-            if (need && (bal <= 0 || (bal < need && bal < left))) {
+            if (need && (bal <= 0 || (bal < need && (bal < left || room <= left)))) {
               const msg = bal > 0 ? `That needs ${need} credits and you have ${bal}. Add a missing fact to earn more.` : "You're out of credits. Add a missing fact to earn one.";
               // The wall: counted for the pilot, so the refusal is returned (a throw would drop the count).
               if (!addSignal(s, me.id, "wall", "server", now)) throw new ActionError(msg);
@@ -11373,6 +11414,9 @@ export async function perform(
               );
             }
           }
+          // A page that still says an old price (two tabs, one left open): never charged more than it showed. It is told the
+          // new price, and the next tap opens it (lib/contactPriceSeen.ts).
+          if (opts.shownContact !== undefined && !opts.dryRun && opts.shownContact < CONTACT_PRICE && !toldPrice && todo.some((t) => isContactDetail(t.field) && cost(t))) throw new PriceMoved();
           for (const t of todo) {
             // The trial's opens: a line for the credit history, and the open kept apart from paid unlocks (State.planOpens).
             if (fromTrial(t)) {
@@ -11451,7 +11495,7 @@ export async function perform(
             const only = todo.length === trialCos.size && !free.length;
             const named = trialCos.size === 1 ? g.companies.get([...trialCos][0])?.name ?? "the company" : `${trialCos.size} companies`;
             const line = proOpenLine(trialOpensLeft(s, me.id, nowMs));
-            // Never "with everything on it": a person's email and phone still cost 1 credit each (fresh-eyes trial-decider-email-1).
+            // Never "with everything on it": a person's email and phone still cost CONTACT_PRICE each (fresh-eyes trial-decider-email-1).
             message = only ? `Opened ${named}. ${line}` : `${message} ${named === "the company" ? "The company" : named} opened. ${line}`;
           }
           if (ballOpened) message += ` ${ballOpened === 1 ? "The company" : `${ballOpened} companies`} opened free from your ${FEATURE_NAME}.`;
@@ -13493,7 +13537,7 @@ export async function perform(
                 ? `You've unlocked ${NEW_MEMBER_UNLOCK_MAX} facts today, the day-one limit. Your ${bal} credit${bal === 1 ? " is" : "s are"} here tomorrow.`
                 : `You've reached today's unlock limit. The limit is ${UNLOCK_DAILY_MAX} unlocks in 24 hours.`,
             );
-          s.ledger.push({ memberId: me.id, delta: -1, reason: "unlock", ref: k, at: now });
+          s.ledger.push({ memberId: me.id, delta: -OTHER_PRICE, reason: "unlock", ref: k, at: now });
           s.unlocks[k] = [...(s.unlocks[k] ?? []), me.id];
           const name = live(lockedSeats[0], s, "operator") ?? "them";
           return {
@@ -13584,6 +13628,10 @@ export async function perform(
     };
   }, { graph: true, ownGraph: GRAPH_WRITERS.has(String(a?.type)) }).catch((e) => {
     if (e instanceof DryRun) return e.result;
+    if (e instanceof PriceMoved) {
+      if (teller) sayContactPrice(teller);
+      throw new ActionError(contactPriceMoved());
+    }
     throw e;
   });
   if (out.refused) throw new ActionError(out.refused);
@@ -13608,6 +13656,8 @@ export async function perform(
     void import("./radar").then((r) => r.afterRadarChange()).catch((e) => console.error("radar instant failed", e));
   return out;
 }
+/** An email or phone was about to cost more than the member's page showed (opts.shownContact). Thrown so the change is dropped. */
+class PriceMoved extends Error {}
 /** What a dry run would have done (perform with dryRun). Thrown so the change is dropped. */
 class DryRun extends Error {
   constructor(readonly result: ActionResult & { spent: number; refused?: string }) {
@@ -17471,7 +17521,7 @@ function seatsByKey(seed: Seed): Map<string, string[]> {
 /**
  * The seat holder's email from their own firm's website (State.ownEmails, lib/ownsites), as a
  * person on each of their seats: the seat holder, their name as the seat shows it (it opens with
- * who held the seat, never apart), and the email, 1 credit once the name shows, like anyone's. Only
+ * who held the seat, never apart), and the email, CONTACT_PRICE once the name shows, like anyone's. Only
  * with RN_OWNSITES=1 (graph() calls this only then), never a dry run's find (pending), only for a
  * person the import linked (Seed.ownSites: the United States, never California), only on a seat
  * whose name from public profiles still stands (not claimed by a member, not taken off with Remove
@@ -17513,7 +17563,7 @@ function ownSitePeople(seed: Seed, s: State, g: Graph) {
 /**
  * The fractional's email from Merlin's starter set (State.starterSeats), as a person on the seat the
  * job chose: the seat holder, their name as the seat shows it (it opens with who held the seat, as
- * an own-site record does), and the email, 1 credit once the name shows. Only while the seat's name
+ * an own-site record does), and the email, CONTACT_PRICE once the name shows. Only while the seat's name
  * from public profiles stands (not claimed, not taken off) and the names switch shows it, never for
  * a member whose own choice keeps them out of view.
  */

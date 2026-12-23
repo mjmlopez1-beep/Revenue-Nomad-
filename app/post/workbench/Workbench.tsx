@@ -10,6 +10,7 @@
 import { memo, useState, type ReactNode } from "react";
 import { IconChevron } from "../../ui/shared";
 import { SortHeader, type Sorter } from "../../ui/sortable";
+import { CONTACT_EARN } from "@/lib/priceWords";
 import type { RecordType, Row, SortKey } from "../model";
 import { allBlank, type ColumnDef } from "./columns";
 import { companyCell, personCell, seatCell } from "./cells";
@@ -105,7 +106,7 @@ export function Workbench({ type, rows, cols: picked, mine, selected, onPick, on
     <div className="wb-scroll" data-earn-line={earns ? "1" : undefined}>
       {hidden.length || earns ? (
         <p className="wb-lead">
-          {earns ? <span className="wb-lead-earn">+1 credit for each fact you add.</span> : null}
+          {earns ? <span className="wb-lead-earn">+1 credit for each fact you add, +{CONTACT_EARN} for an email or phone.</span> : null}
           {hidden.length ? <span data-hidden-cols>{`${hidden.map((c) => c.label).join(", ")}: none in view yet.`}</span> : null}
         </p>
       ) : null}

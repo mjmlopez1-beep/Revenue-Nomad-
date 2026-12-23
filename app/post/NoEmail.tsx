@@ -5,19 +5,20 @@
  * on file for the member (lib/moveNote.ts gmailLink is null then). Never a bare Gmail, never an empty To.
  * It says so plainly and offers the one right next step:
  *
- *   on Merlin, locked     Unlock it · 1 credit (the record's own unlock: it quotes, asks first, offers Undo)
+ *   on Merlin, locked     Unlock it (ContactUnlock: the record's own unlock: it quotes, asks first, offers Undo)
  *   not on Merlin yet     Find <first name> on LinkedIn (owner audit 2026-12-03): the note is copied and a LinkedIn
  *                         people search for their name and company opens in a new tab, by the member's tap only;
- *                         "Add their email" (+1 credit) when the member knows it (the record's own add-a-fact
+ *                         "Add their email" (CONTACT_EARN) when the member knows it (the record's own add-a-fact
  *                         editor); the find-email button (the member's own Clay, their credits, the result
  *                         private to them), always: not connected, it says how to connect Clay
  *   a fellow member       Message on Merlin, where the page has it
  *
  * Copy the note stays beside it on every page that shows this. Nothing is sent from here.
  */
+import { CONTACT_SAY } from "@/lib/priceWords";
 import { useState, type ReactNode } from "react";
 import { linkedinSearchLink } from "@/lib/moveNote";
-import { useUiMaybe } from "./ui";
+import { ContactUnlock, useUiMaybe } from "./ui";
 import { copyText } from "./hooks";
 import { CLAY_NEVER_WORDS, earnAmt, earnMark, earnOf, type ClayNever } from "./ui3/personModel";
 import { ClayAdd, ClayButton, ClayValue, useClayFind } from "./clay/Clay";
@@ -30,17 +31,19 @@ export const CLAY_FIND_EMAIL = "Find email with Clay";
 /** "No email yet for Dana." */
 export const noEmailWords = (first: string | null | undefined) => `No email yet for ${first?.trim() || "them"}.`;
 /**
- * "Dana's email: 1 credit to see it." The one line for an email on Merlin that is locked for the member, wherever it is
+ * "Dana's email: 3 credits to see it." (CONTACT_SAY). The one line for an email on Merlin that is locked for the member, wherever it is
  * said (the company's ways in, the note's To, this line): never "on file" on one screen and "no email" on the next
  * (fresh-eyes new-cmo-warm-intro-3).
  */
-export const lockedEmailWords = (first: string | null | undefined) => `${first?.trim() ? `${first.trim()}'s` : "Their"} email: 1 credit to see it.`;
+export const lockedEmailWords = (first: string | null | undefined) => `${first?.trim() ? `${first.trim()}'s` : "Their"} email: ${CONTACT_SAY} to see it.`;
+/** The same beside the button that opens it, which says the price: "Dana's email is on Merlin." */
+export const heldEmailWords = (first: string | null | undefined) => `${first?.trim() ? `${first.trim()}'s` : "Their"} email is on Merlin.`;
 
 export interface NoEmailProps {
   first: string | null | undefined;
   /** The person's record on Merlin (PersonRec.id), when there is one at a company the member can see. */
   personId?: string | null;
-  /** Their email is on Merlin, locked for this member (1 credit opens it). */
+  /** Their email is on Merlin, locked for this member (CONTACT_PRICE opens it). */
   locked?: boolean;
   /** Their name shows and their company is open: Enrich with Clay may be offered. */
   clay?: boolean;
@@ -91,13 +94,11 @@ function NoEmailLine({ first, personId, locked, clay, clayAt, also, look = "clas
           <rect x="3" y="5" width="18" height="14" rx="2" />
           <path d="m3 7 9 6 9-6" />
         </svg>
-        {locked ? lockedEmailWords(first) : noEmailWords(first)}
+        {locked ? heldEmailWords(first) : noEmailWords(first)}
       </span>
       <span className="ne-a">
         {locked && personId && ui ? (
-          <button type="button" className={btn} title="It's on Merlin. Merlin quotes the price and asks before it spends, and you can undo it." onClick={() => void ui.unlock({ entity: "contact", id: personId, field: "email" })}>
-            See the email · 1 credit
-          </button>
+          <ContactUnlock id={personId} field="email" who={first} />
         ) : null}
         {!locked && find ? <FindOnLinkedIn find={find} first={first ?? null} btn={btn} onUsed={onUsed} /> : null}
         {canAdd ? <AddEmail personId={personId!} companyId={addAt!} first={first ?? null} btn={btn} /> : null}
@@ -111,9 +112,9 @@ function NoEmailLine({ first, personId, locked, clay, clayAt, also, look = "clas
 /**
  * The note sheet's no-email block: why, in one line, then the options as big buttons in a sensible order, never a dead end.
  *
- *   1. find the email   on Merlin and locked: "See Dana's email · 1 credit"; empty, and the email finder can look: "Find email · free"
+ *   1. find the email   on Merlin and locked: "Unlock for 3 credits" (ContactUnlock); empty, and the email finder can look: "Find email · free"
  *   2. Enrich with Clay only when the member connected Clay (someone Merlin never sends to Clay: one line saying why, no button)
- *   3. Add their email  their record's email is empty and the member knows it (+1 credit, the record's own editor)
+ *   3. Add their email  their record's email is empty and the member knows it (CONTACT_EARN, the record's own editor)
  *   4. Copy note        always
  *   5. their LinkedIn   "Open Dana's LinkedIn" with their profile from the member's own file, else "Find Dana on LinkedIn"
  *
@@ -139,13 +140,13 @@ function NoEmailSheet({ first, personId, locked, clayAt, find, onUsed, why, find
           <rect x="3" y="5" width="18" height="14" rx="2" />
           <path d="m3 7 9 6 9-6" />
         </svg>
-        <span>{locked ? lockedEmailWords(first) : why || noEmailWords(first)}</span>
+        <span>{locked ? heldEmailWords(first) : why || noEmailWords(first)}</span>
       </span>
       <span className="ne-a">
         {canSee ? (
-          <button type="button" className="ne-btn ne-primary ne-wide" data-ne-opt="see" title="It's on Merlin. Merlin quotes the price and asks before it spends, and you can undo it." onClick={() => void ui!.unlock({ entity: "contact", id: personId!, field: "email" })}>
-            See {first?.trim() ? `${first.trim()}'s` : "their"} email · 1 credit
-          </button>
+          <span className="ne-wide" data-ne-opt="see">
+            <ContactUnlock id={personId!} field="email" who={first} />
+          </span>
         ) : null}
         {canFind ? (
           <button
@@ -226,7 +227,7 @@ export function FindOnLinkedIn({ find, first, btn, onUsed }: { find: NonNullable
   );
 }
 
-/** "Add their email" (+1 credit): the record's own add-a-fact editor, in place. What it earns is what the server pays (earnOf). */
+/** "Add their email" (CONTACT_EARN): the record's own add-a-fact editor, in place. What it earns is what the server pays (earnOf). */
 function AddEmail({ personId, companyId, first, btn }: { personId: string; companyId: string; first: string | null; btn: string }) {
   const ui = useUiMaybe();
   if (!ui) return null;
@@ -236,7 +237,7 @@ function AddEmail({ personId, companyId, first, btn }: { personId: string; compa
       type="button"
       className={btn.startsWith("m-btn") ? "m-give" : btn}
       data-add-email
-      {...earnMark(earnAmt(earn), `Add ${first ? `${first}'s` : "their"} email`)}
+      {...earnMark(earnAmt(earn, "email", ui.me), `Add ${first ? `${first}'s` : "their"} email`)}
       onClick={(e) => ui.edit(e.currentTarget, { entity: "contact", id: personId, field: "email" })}
     >
       Add their email

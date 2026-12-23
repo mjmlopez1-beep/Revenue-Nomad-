@@ -29,6 +29,7 @@
  * be turned off from the account menu (WCAG 2.1.4), for speech input and for anyone who
  * types into the page by accident.
  */
+import { CONTACT_EARN, CONTACT_PRICE, LOW_CREDITS, priceOf } from "@/lib/priceWords";
 import { POD_KEYS } from "./pods/live";
 import { chipCount, hiringScoped } from "@/lib/countRules";
 import { setTargetsMode } from "./ui3/targetsMode";
@@ -119,6 +120,7 @@ import { useNetwork } from "./network/useNetwork"; // [google network]
 import { googleAdded } from "./network/googleAdded";
 import { usePaths } from "./network/usePaths";
 import "./post.css";
+import "./contactUnlock.css";
 
 /*
  * The Add form loads on its own, and so do the pages a member opens now and then (shell/pages.tsx):
@@ -618,7 +620,10 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
    */
   const earnShut = !!me.earnResetsAt || me.earned24h >= me.earnCap;
   const cellKeyOfMe = [
-    me.credits > 0,
+    // Up to the dearest lock (a company, an email or phone): with fewer credits than its price a lock says what to get.
+    Math.max(0, Math.min(me.credits, LOW_CREDITS)),
+    // What an added email or phone would pay, near the day's cap (addEarns).
+    Math.min(CONTACT_EARN, me.earnCap - me.earned24h),
     me.unlocksLeft === 0,
     earnShut,
     me.earnResetsAt ?? "",
@@ -1194,10 +1199,10 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const flagOn = (which: "busy" | "flash", keys: string[]) => cellFlags.set((f) => ({ [which]: new Set([...f[which], ...keys]) }));
   const flagOff = (which: "busy" | "flash", keys: string[]) => cellFlags.set((f) => ({ [which]: new Set([...f[which]].filter((k) => !keys.includes(k))) }));
   /**
-   * What an unlock will likely cost, before the server says: a company COMPANY_PRICE (free while a free open is left, or from Crystal Ball), any other fact 1.
+   * What an unlock will likely cost, before the server says: a company COMPANY_PRICE (free while a free open is left, or from Crystal Ball), an email or phone CONTACT_PRICE, any other fact 1.
    * An open role's posting at a locked company buys the company (buysCompany), so it is quoted as the company.
    */
-  const costOf = (t: FactRef, from?: "crystal") => (t.field === "identity" || buysCompany(ownerOf.get(t.id), t) ? (from === "crystal" || freeCompanyNow(me) ? 0 : COMPANY_PRICE) : 1);
+  const costOf = (t: FactRef, from?: "crystal") => (t.field === "identity" || buysCompany(ownerOf.get(t.id), t) ? (from === "crystal" || freeCompanyNow(me) ? 0 : COMPANY_PRICE) : priceOf(t.field));
   const whatOf = (t: FactRef) => spendWhat(buysCompany(ownerOf.get(t.id), t) ? { entity: "company", id: t.id, field: "identity" } : t);
   /** Ask first when the spend calls for it (the session's first, or 2 credits or more): false when the member says Not now. */
   const confirmSpend = async (cost: number, what: string) => !needsSpendConfirm(cost) || me.credits < cost || (await askSpend({ cost, what, credits: me.credits }));
@@ -1214,7 +1219,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (!opts?.asked && !(await confirmSpend(costOf(t, opts?.from), whatOf(t)))) return false;
     flagOn("busy", [k]);
     // The question stays up and busy until the server answers, with "Still working…" past 8 s (audit b18).
-    const r = await holdSpend(act({ type: "unlock", entity: t.entity, id: t.id, field: t.field, ...(opts?.from ? { from: opts.from } : {}) }, { quiet: true, silentError: true }));
+    const r = await holdSpend(act({ type: "unlock", contactPrice: CONTACT_PRICE, entity: t.entity, id: t.id, field: t.field, ...(opts?.from ? { from: opts.from } : {}) }, { quiet: true, silentError: true }));
     flagOff("busy", [k]);
     if (!r.ok) {
       // Out of credits on the server (the balance here was behind another tab): the zero-credits popover says what to add, not a red toast.
@@ -1223,7 +1228,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       return false;
     }
     // A plain unlock speaks through the cell. One that bought more (the company, the role, the posting and the rate) or cost nothing says so.
-    const plain = /^Unlocked [^,]+ for 1 credit\.$/.test(r.message) && !/ and /.test(r.message);
+    const plain = /^Unlocked [^,]+ for \d+ credits?\.$/.test(r.message) && !/ and /.test(r.message);
     // A member's first unlock is a moment: its toast carries the open lock (Fractions, quiet on a dark surface).
     const first = firstUnlock ? { art: <Spot name="unlocked" size={44} on="pine" ember /> } : undefined;
     // Credits spent: the toast always comes, with Undo. Day 1's card (quiet) says it in place: "1 credit used · 35 → 34".
@@ -1244,7 +1249,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     const cost = opts?.cost ?? items.reduce((n, t) => n + costOf(t), 0);
     if (!opts?.confirmed && !(await confirmSpend(cost, items.length === 1 ? whatOf(items[0]) : `these ${items.length} facts`))) return false;
     flagOn("busy", keys);
-    const r = await holdSpend(act({ type: "unlockMany", items: items.map(({ entity, id, field }) => ({ entity, id, field })) }, { quiet: true }));
+    const r = await holdSpend(act({ type: "unlockMany", contactPrice: CONTACT_PRICE, items: items.map(({ entity, id, field }) => ({ entity, id, field })) }, { quiet: true }));
     flagOff("busy", keys);
     if (r.ok && r.undo) spent(r.message, r.undo);
     else if (r.ok && r.message) toast(r.message);
@@ -2085,7 +2090,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const slotCapped = !!slotMe.earnResetsAt || slotMe.earned24h >= slotMe.earnCap;
   // The guidance slot holds one thing: credits running out, then a waiting invite bonus, then Get started, then the first-visit strip.
   const guide: "credits" | "invite" | "check" | "intro" | null =
-    slotMe.credits <= 3 || slotCapped
+    slotMe.credits <= LOW_CREDITS || slotCapped
       ? "credits"
       : slotMe.invitePending && slotMe.added === 0
         ? "invite"
@@ -2117,7 +2122,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const recordHot = recordOpen && !!drawerInfo && drawerInfo.c.friendly.open > 0;
   // A phone record covers the page: only its own chip and its own balance are on screen.
   const cardShown = !!move && onScreen === "table" && !(phone && recordOpen);
-  const lowShown = me.credits <= 3 && !cardShown;
+  const lowShown = me.credits <= LOW_CREDITS && !cardShown;
   const emberTaken = (cardShown ? 1 : 0) + (recordHot ? 1 : 0) + (lowShown ? 1 : 0);
   const seeOpenRoles = () => {
     setPage("table");
@@ -4239,7 +4244,7 @@ function CreditLine({ me, onShowAdd, label, inCard }: { me: Me; onShowAdd: () =>
     const held = me.held > 0 ? ` ${plural(me.held, "bonus credit is", "bonus credits are")} waiting for then.` : "";
     text = `${me.credits <= 0 ? `You're out of credits, and you've earned today's ${me.earnCap}.` : `You've earned today's ${me.earnCap} credits.`} You can earn again ${atTime(me.earnResetsAt)}.${held}`;
     action = false;
-  } else if (me.credits > 3) return null;
+  } else if (me.credits > LOW_CREDITS) return null;
   else text = `${me.credits <= 0 ? "You're out of credits." : `You have ${plural(me.credits, "credit")} left.`} Add a fact you know and you earn one${me.credits <= 0 ? " back" : ""}.`;
   if (inCard)
     return (

@@ -13,6 +13,7 @@
  * (California, outside the US, opted out), Clay's error: each in plain words under the value. No
  * Share button: what Clay finds stays the member's own.
  */
+import { CONTACT_EARN_SAY } from "@/lib/priceWords";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Cell } from "@/lib/tableTypes";
 import type { ClayField, ClayKind } from "@/lib/clay/types";
@@ -21,7 +22,7 @@ import { useToast } from "../../ui/shared";
 import { copyText } from "../hooks";
 import { CLAY_NOTICE_WORDS, CLAY_SETTINGS, clayFinding, clayValueOf, disconnectClay, findWithClay, loadClay, rememberTap, startClay, takeClayNotice, takeWaitingTap, useClay } from "../clayClient";
 import { Sheet, useUi } from "../ui";
-import { CLAY_NEVER_WORDS, earnAmt, earnMark, earnOf, type ClayNever } from "../ui3/personModel";
+import { CLAY_NEVER_WORDS, creditsWord, earnAmt, earnMark, earnOf, type ClayNever } from "../ui3/personModel";
 import "./clay.css";
 
 /** Clay's own mark (its colours, never changed), as the brand files give it. */
@@ -299,7 +300,7 @@ export function ClayValue({ value, label, add }: { value: string; label: string;
 }
 
 /**
- * "Add to Merlin" with its +1 credit coin, right in the box that shows what the member's own Clay found (owner decision
+ * "Add to Merlin" with its coin (CONTACT_EARN), right in the box that shows what the member's own Clay found (owner decision
  * 2026-12-05): one tap puts it in the record's empty slot as if they typed it (perform "fill": the day's cap and every
  * rule a typed fact has). Private to them until that tap; nothing is added without it. `at`: the company, for what it earns.
  */
@@ -308,12 +309,13 @@ export function ClayAdd({ fact, value, at, who }: { fact: { entity: "contact"; i
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const earn = earnOf(ui.me, { entity: "contact", field: fact.field, companyId: at.companyId, own: at.own });
+  const amt = earnAmt(earn, fact.field, ui.me);
   return (
     <button
       type="button"
       className="m-give cy-add"
       data-clay-add={fact.field}
-      {...earnMark(earnAmt(earn), `Add ${who ? `${who}'s` : "their"} ${fact.field} to Merlin`)}
+      {...earnMark(amt, `Add ${who ? `${who}'s` : "their"} ${fact.field} to Merlin`)}
       disabled={busy}
       aria-busy={busy}
       title="Shares it on Merlin, where other members can open it. Only when you tap."
@@ -321,7 +323,7 @@ export function ClayAdd({ fact, value, at, who }: { fact: { entity: "contact"; i
         setBusy(true);
         const r = await ui.act({ type: "fill", ...fact, value }, { quiet: true });
         setBusy(false);
-        if (r.ok) toast(earn === "credit" ? "Added. +1 credit" : earn === "later" ? "Added. It earns 1 credit once it's checked." : "Added to Merlin.");
+        if (r.ok) toast(!amt ? "Added to Merlin." : amt.later ? `Added. It earns ${creditsWord(amt.credits)} once it's checked.` : `Added. +${creditsWord(amt.credits)}`);
       }}
     >
       {busy ? "Adding" : "Add to Merlin"}

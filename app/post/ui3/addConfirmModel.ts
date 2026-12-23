@@ -15,6 +15,7 @@
  *   confirmRequest the actions sent on the tap, and only then: addPerson for someone new, a fill per fact for a
  *                  record on file. The server validates as it always does (cleanValue, the daily cap).
  */
+import { earnsOf } from "@/lib/priceWords";
 import type { Action, Me, PersonRec } from "@/lib/tableTypes";
 import { junkContact } from "@/lib/junkContact";
 import { earnOf, type Earn, type EarnAmt } from "./personModel";
@@ -148,7 +149,7 @@ export const rowEarn = (me: ConfirmMe, w: AddWho, field: ConfirmField): Earn | n
 export function confirmTotal(me: ConfirmMe, w: AddWho, rows: readonly ConfirmRow[]): { n: number; credits: number; later: boolean; room: number } {
   const sent = sentRows(rows);
   const room = me.earnResetsAt ? 0 : Math.max(0, me.earnCap - me.earned24h);
-  const earning = sent.filter((r) => rowEarn(me, w, r.field) !== null).length;
+  const earning = sent.reduce((n, r) => n + (rowEarn(me, w, r.field) !== null ? earnsOf(r.field) : 0), 0);
   return { n: sent.length, credits: Math.min(earning, room), later: !!me.waitCos?.includes(w.companyId), room };
 }
 

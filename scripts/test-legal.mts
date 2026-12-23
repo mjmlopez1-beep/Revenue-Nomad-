@@ -160,7 +160,8 @@ async function main() {
   // Both documents share one effective date: Privacy 1.4 (Clay) moved it to November 25, 2026; the Terms stay 1.2.
   // Terms 1.3 (December 3, 2026): agent access is on Pro and Close (none on Free), and Close counts new proposals (15 a month, 3 in a trial, a pack of 10 for $15).
   // Privacy 1.7 moved the shared effective date to December 15, 2026; the Terms stay 1.3.
-  check("the Terms are 1.3, effective with Privacy 1.7 on December 15, 2026", TERMS_VERSION === "1.3" && LEGAL_EFFECTIVE === "2026-12-15" && LEGAL_EFFECTIVE_WORDS === "December 15, 2026" && tt.includes("Version 1.3") && !tt.includes("Version 1.2"));
+  // Terms 1.4 (December 23, 2026): an email or phone costs 3 credits and one added earns 3, and a company on Free is stated at its real price.
+  check("the Terms are 1.4, effective with Privacy 1.7 on December 23, 2026", TERMS_VERSION === "1.4" && LEGAL_EFFECTIVE === "2026-12-23" && LEGAL_EFFECTIVE_WORDS === "December 23, 2026" && tt.includes("Version 1.4") && !tt.includes("Version 1.3") && /email or phone number costs 3 credits/.test(tt) && /opening a company costs 3 credits/.test(tt));
   check(
     ULTRA
       ? "Terms 1.3: agent access is not on Free, and the proposal count and pack are stated"
