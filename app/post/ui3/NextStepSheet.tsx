@@ -103,7 +103,7 @@ function RecordSheet({ id, way, onClose, onNone }: { id: string; way: DayWay; on
     return i && !i.c.hidden ? { m: buildMove(i.c, row, undefined, c.me, true), row } : null;
   }, [i, id, c.me, way.catchUp, seat, mine]);
   const w = draft?.m.way;
-  const to = w && (w.kind === "holder" || w.kind === "buyer") && w.name ? { name: w.name, role: w.kind === "holder" ? w.role : w.title } : null;
+  const to = w && (w.kind === "holder" || w.kind === "buyer") && w.name ? { name: w.name, role: w.kind === "holder" ? seat?.what ?? w.role : w.title } : null;
   const ok = !!draft && !!to && way.button.endsWith(firstOf(to.name));
   useEffect(() => {
     if (!ok) (onClose(), onNone());
@@ -142,7 +142,7 @@ function WaySheet({ id, name, route: rid, way, onClose }: { id: string; name: st
   }, [lost]);
   if (toDirect) return <PersonDraftSheet r={{ companyId: id, label: direct.label, named: true, sub: direct.sub ?? undefined }} onClose={onClose} onNone={() => setPlain(true)} />;
   if (!route || !last) return null;
-  if (peer && seat?.name) return <DraftSheet draft={peer} to={{ name: seat.name, role: seat.role }} hideWarmth onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
+  if (peer && seat?.name) return <DraftSheet draft={peer} to={{ name: seat.name, role: seat.what }} hideWarmth onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
   if (warm && k) return <DraftSheet draft={warm} to={{ name: k.name, role: k.title }} hideWarmth={!relOfWarmth(k.warmth)} intro onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
   if (!via && !plain && i && !last.locked && !last.company) return <PersonDraftSheet r={{ companyId: id, label: last.label, named: true, sub: last.sub, how: [route.chain] }} onClose={onClose} onNone={() => setPlain(true)} />;
   return <AskSheet route={route} company={name ?? "this company"} companyId={id} onClose={onClose} onSent={() => void markRoute(toast, id, route)} />;

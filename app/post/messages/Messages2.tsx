@@ -37,6 +37,7 @@ import { PASS_CREDIT, type LeadRec, type PeerRec } from "@/lib/peersCore";
 import { STAGE_WORDS, type PipelineRec } from "@/lib/pipeline";
 import { bestBuyer } from "@/lib/moves";
 import { clientKinds, seatWords } from "@/lib/partners";
+import { seatGoing } from "@/lib/seatNow";
 import { draftMessage, draftWords, type DraftFacts, type DraftReason } from "@/lib/messagesDraft";
 import { HIDDEN_COMPANY } from "@/lib/tableFields";
 import { IconChevron, IconPlus, IconSearch, LockedName, TileLogo, errorText, initials, useToast, val } from "../../ui/shared";
@@ -258,13 +259,13 @@ export function Messages2() {
     const e = info?.engs.find((x) => x.id === s.engagementId) ?? null;
     const role = e ? val(e.cells.role) : null;
     const fn = e ? val(e.cells.function) : null;
-    return { info, named: !!info && !info.c.hidden, words: seatWords(role, fn), role: role ?? (fn ? `Fractional ${fn}` : null) };
+    return { info, named: !!info && !info.c.hidden, words: seatWords(role, fn), role: role ?? (fn ? `Fractional ${fn}` : null), fn, now: !!e && seatGoing(e) };
   };
   const toSeat = seatInfo(to?.seat ?? null);
   const composeReason: DraftReason = reason === "intro" || reason === "q" ? (to?.seat ? reason : "peer") : reason === "lead" ? "lead" : "peer";
   const composeFacts = (r: DraftReason, p: Pick | null): DraftFacts => {
     const si = seatInfo(p?.seat ?? null);
-    return { reason: r, to: p?.first ?? "", me: meFacts, seat: si?.words ?? null, company: si?.named ? si.info!.c.name : null };
+    return { reason: r, to: p?.first ?? "", me: meFacts, seat: si?.words ?? null, company: si?.named ? si.info!.c.name : null, fn: si?.fn ?? null, now: !!si?.now };
   };
   const voice = me.voice ?? null;
   const startWith = (r: Reason, idx = toI) => {
@@ -340,7 +341,7 @@ export function Messages2() {
       put(c);
       rememberOne(c);
       // An intro request is logged on the conversation, so a made intro and a win there are credited to it.
-      if (composeReason === "intro") void pipelineAct({ type: "pipeline.intro", conversationId: c.id });
+      if (composeReason === "intro" && !toSeat?.now) void pipelineAct({ type: "pipeline.intro", conversationId: c.id });
       setJustSent(c.id);
       setReason(null);
       openThread(c.id);
@@ -1036,7 +1037,7 @@ function ComposePane({
   reason: Reason | null;
   onReason: (r: Reason) => void;
   to: Pick | null;
-  toSeat: { named: boolean; info: { c: { id: string; name: string } } | null; words: string; role: string | null } | null;
+  toSeat: { named: boolean; info: { c: { id: string; name: string } } | null; words: string; role: string | null; now: boolean } | null;
   composeReason: DraftReason;
   opensLeft: number | null;
   onOpenCompany: (id: string) => void;
@@ -1113,7 +1114,7 @@ function ComposePane({
                 ? "Nothing yet."
                 : aboutSeat
                   ? toSeat?.named
-                    ? `Their ${toSeat.role ?? "fractional"} seat at ${toSeat.info!.c.name}.`
+                    ? `Their ${toSeat.role ?? "fractional"} seat at ${toSeat.info!.c.name}.${composeReason === "intro" && toSeat.now ? ` ${to.first} is there now, so this is a catch-up.` : ""}`
                     : `Their ${toSeat?.role ?? "fractional"} seat at a company that is still locked for you.`
                   : (reason === "intro" || reason === "q") && !to.seat
                     ? `No seat of ${to.first}'s is on file yet. A first note between fellow fractionals.`

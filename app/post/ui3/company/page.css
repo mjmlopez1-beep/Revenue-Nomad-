@@ -147,6 +147,11 @@
   .u3p .cop-row .cop-act :is(.m-btn, .btn) { padding: 0 12px; font-size: var(--m-fs-14); }
   /* "Catch up with Rowan" is a long button: under the name, so the name and what they do keep the whole line. */
   .u3p .cop-people .cop-row { row-gap: 0; }
+  /* The name and the line under it keep their 44px taps and read as two lines of one block: the name sits at the foot of its
+     tap, the line's own reaches a little past its words. */
+  .u3p .cop-row.cop-row button.cop-who { display: flex; align-items: flex-end; min-height: 44px; margin-top: -14px; }
+  .u3p .cop-row.cop-row button.cop-why-b { min-height: 0; }
+  .u3p .cop-row.cop-row button.cop-why-b::after { content: ""; position: absolute; inset: -2px 0 -8px; }
   .u3p .cop-row :is(.cop-who, .cop-why) { grid-column: 1 / -1; }
   .u3p .cop-row .cop-act { grid-column: 1 / -1; grid-row: 3; justify-content: flex-start; margin-top: 8px; }
   .u3p .cop-row .cop-act:empty { display: none; }

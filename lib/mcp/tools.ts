@@ -38,7 +38,7 @@ import { clientAt, fitCount, fitFor } from "@/app/post/ui3/model";
 const IDEAL_OUT: Record<IcpKey, string> = { industries: "industries", sellsTo: "sells_to", customerSize: "customer_size", businessModel: "business_model", motion: "sales_motion", revenue: "revenue", employees: "employees", dealSize: "deal_size", salesCycle: "sales_cycle", countries: "countries" };
 import { CUSTOMER_SIZES, SELLS_TO_MAX, picksOf, PERSON_BUNDLE, FUNCTIONS, PRICING_MODELS, RN_DEAL_SIZES, RN_EMPLOYEES, RN_INDUSTRIES, RN_MOTIONS, RN_REVENUE, RN_SALES_CYCLES, BUSINESS_MODELS, OWNERSHIP_TYPES, WHY_NOW, END_REASONS, ENGAGEMENT_TYPES, HIRE_REASONS, SOURCED_VIA, STATUSES, RELATIONSHIPS, type Entity } from "../tableFields";
 import {
-  EMPTY_FILTERS, activeCount, applyFilters, countryOf, deriveAll, fitReason, fitTier, friendlyCo, hireOfRow, hiredOn, icpEmpty, icpLabel, isOpenRole, repeatHirer, lastClosedPosting, lockedInEngagement, lockedOf, mySeats, possibleWhy, revenueFirst, revenueFitOf, revenueLine, revenueRangeOf, rowsFor, shown, sortRows,
+  EMPTY_FILTERS, activeCount, applyFilters, countryOf, deriveAll, fitReason, fitTier, friendlyCo, hireOfRow, hiredOn, icpEmpty, icpLabel, isOpenRole, repeatHirer, lastClosedPosting, seatHeldNow, lockedInEngagement, lockedOf, mySeats, possibleWhy, revenueFirst, revenueFitOf, revenueLine, revenueRangeOf, rowsFor, shown, sortRows,
   fractionalLeadFns, fullTimeLead,
   type CoInfo, type FactRef, type Filters, type SortKey,
 } from "@/app/post/model";
@@ -181,7 +181,7 @@ const missingOf = (cells: Record<string, Cell>, keys: Record<string, string>, sk
 
 /* ---------- records ---------- */
 
-const fitOf = (i: CoInfo) => fitTier(i.c.friendly, i.engs.length, !!lastClosedPosting(i)).label;
+const fitOf = (i: CoInfo) => fitTier(i.c.friendly, i.engs.length, !!lastClosedPosting(i), seatHeldNow(i)).label;
 
 /** One line on why a company sits in its tier (the app's fitTier labels), so a model can say it plainly. */
 export function fitWhy(i: CoInfo): string {
@@ -196,6 +196,8 @@ export function fitWhy(i: CoInfo): string {
       return `Repeat hirer: ${f.fractional} fractional hire${f.fractional === 1 ? "" : "s"} on file${fns > 1 ? ` across ${fns} functions` : ""}.`;
     case "Recent seat":
       return "A fractional seat here started in the last two years.";
+    case "Current seat":
+      return "A fractional holds a seat here now.";
     case "Past seat":
       return f.fractional || !f.services ? "A past fractional seat is on file, none in the last two years." : "A fractional firm named it as a client for a fractional service (not a leadership seat), so it has worked with fractionals before.";
     case "Posting closed":
