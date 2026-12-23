@@ -432,12 +432,13 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                     </span>
                   </div>
                 ) : null}
-                <h1 className={invite ? "mk-display mk-from-h" : "mk-display"}>{invite?.head ?? "The fractional world. Connected."}</h1>
-                {invite ? null : <p className="mk-lead">Know who is likely to hire, what they pay and who can open the door.</p>}
+                {/* One hero for everyone, an invite's or a lead's link too (owner, Dec 22, 2026). */}
+                <h1 className="mk-display">The fractional world. Connected.</h1>
+                <p className="mk-lead">Know who is likely to hire, what they pay and who can open the door.</p>
                 {inviter && !invite ? (
                   <div className="mk-panel">
                     <p>
-                      {inviter} invited you. Add one fact to a company on Merlin and you both get <span className="num">{REFERRAL_BONUS}</span> credits.
+                      {inviter} invited you. You both get <span className="num">{REFERRAL_BONUS}</span> credits when you finish set-up.
                     </p>
                     <p className="mk-small">The bonus doesn&apos;t apply when you join from the same internet connection as {inviter}.</p>
                   </div>

@@ -664,6 +664,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   </span>
                 </p>
               ) : null}
+              {invited ? <HowThis>No bonus is paid when you and {me.invitedBy!.first} join from the same internet connection.</HowThis> : null}
             </div>
             <Art name="trailhead" className="as-art" />
           </div>
@@ -674,7 +675,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
           <section className="as-ways" aria-label="How to start">
             <button type="button" className="as-way as-way-top" onClick={() => (setWay(null), setPhase("quick"))} disabled={!!busy}>
               <span className="as-way-ic" aria-hidden>
-                <Ic n="building" />
+                <Ic n="orb" />
               </span>
               <span className="as-way-t">
                 {/* "Fastest" is a tag on the tile's top edge (auto.css position: absolute), so it never changes the tile's height.

@@ -20,7 +20,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<Sea
   const start = rootStart(sp, (n) => jar.get(n)?.value);
   // The query, for a member's frame: it waits in the shape of the page the address names (app/post/boneOf.ts).
   const where = start === "member" ? `?${new URLSearchParams(Object.entries(sp).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : []))).toString()}` : "";
-  // An invite's (RN_LANDING) or a referred lead's link (RN_LANDING_LEAD): the page opens on who it is from, in the server's own HTML.
-  const invite = start !== "landing" ? null : sp.iv ? await inviteFace(sp.iv).catch(() => null) : sp.ld ? await leadFace(sp.ld).catch(() => null) : null;
+  // An invite's (RN_LANDING) or a referred lead's link (RN_LANDING_LEAD): who it is from, over the homepage's own hero, in the server's own HTML.
+  const face = start !== "landing" ? null : sp.iv ? await inviteFace(sp.iv).catch(() => null) : sp.ld ? await leadFace(sp.ld).catch(() => null) : null;
+  const invite = face ? { name: face.name, title: face.title, cta: face.cta } : null;
   return <Root start={start} look={start === "member" ? rootLook() : null} where={where} landing={start === "landing" ? <ServerLanding plans={{ closeHidden: closeHiddenOn(), soon: soonList() }} invite={invite} /> : undefined} />;
 }

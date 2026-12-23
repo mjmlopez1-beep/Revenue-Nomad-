@@ -147,7 +147,7 @@ async function rules() {
 
   const { leadFace } = await import("../lib/peers");
   const lf = await leadFace(LEAD);
-  check("a referred lead: the sender, the email's headline and its button, no company named", !!lf && lf.name === "Dana Whitmade" && lf.cta === "See the lead" && /^Dana/.test(lf.head) && !/Fernhill/.test(JSON.stringify(lf)), lf);
+  check("a referred lead: the sender and the email's button, and nothing else", !!lf && lf.name === "Dana Whitmade" && lf.cta === "See the lead" && Object.keys(lf).sort().join() === "cta,name,title" && !/Fernhill/.test(JSON.stringify(lf)), lf);
   check("no lead by that key: nothing", (await leadFace("leadkeynotonfile")) === null);
 
   // The invited person joins with the address it went to; someone it was forwarded to joins with another.
@@ -352,18 +352,33 @@ async function walk(br: any, w: number) {
   try {
     if (!(await boot())) return check(T("the server starts"), false, log.slice(-800));
 
+    // The homepage's own hero, as a visitor sees it: an invite's and a lead's join page say the same.
+    const heroOf = async (p: any) => `${await text(p, ".mk-hero h1")} | ${await text(p, ".mk-hero .mk-lead")}`;
+    const plain = await visit("/");
+    await plain.locator(".mk-hero h1").waitFor();
+    const standard = await heroOf(plain);
+    await plain.close();
     if (on("invite")) {
       const p = await visit(`/i/${INV}`);
       await p.locator(".mk-hero h1").waitFor();
       await p.waitForTimeout(1200);
       const hero = await text(p, ".mk-hero-copy");
-      want("invite: the join page opens on Dana and the email's headline", /^DW Dana Whitmade.*Dana wants to be able to send you work/.test(hero), hero);
+      want("invite: the join page is the homepage's hero, word for word, under Dana", /^The fractional world\. Connected\. \| Know who is likely to hire/.test(standard) && (await heroOf(p)) === standard && /^DW Dana Whitmade.*The fractional world/.test(hero) && !/wants to|Dana thinks/.test(await p.content()), { hero, standard });
       const top = await p.locator("a:visible, button:visible").evaluateAll((els: HTMLElement[]) => els.map((e) => e.innerText.trim()).filter((x) => /^Find your way in|invite/i.test(x)));
       want("invite: every join button is the email's own", top.length > 0 && top.every((x: string) => x === "Accept Dana's invite"), top);
-      want("invite: no credits before the promise", !/credits/i.test(hero.split("send you work")[0]) && !/Add one fact/.test(hero), hero);
+      want("invite: no credits before the promise", !/credits/i.test(hero), hero);
       await shot(p, "invite-1-join");
       await join(p, "Taylor Newmade");
       await p.getByRole("button", { name: /Add your best fractional clients/ }).waitFor();
+      if (!OFF) {
+        const ic = await p.evaluate(() => [...document.querySelectorAll(".as-way")].map((e) => ({ t: e.querySelector("strong")?.textContent, d: e.querySelector(".as-way-ic svg")?.innerHTML ?? "", w: e.querySelector(".as-way-ic")!.getBoundingClientRect().width })));
+        want("set-up's first way in has the crystal ball, in a tile like the others", /cx="12" cy="10.5" r="6.5"/.test(ic[0].d) && ic[0].w === ic[1].w, ic.map((x: any) => [x.t, x.w, x.d.slice(0, 60)]));
+        const how = p.locator(".as-hero-t [data-how]");
+        const shut = !(await how.isVisible());
+        await p.locator(".as-hero-t .how-this-b").click();
+        want("set-up says both get 10 credits, and How this works says when no bonus is paid", /You both get 10 credits when you finish set-up/.test(await text(p, ".as-invite")) && shut && (await how.innerText()) === "No bonus is paid when you and Dana join from the same internet connection.", await text(p, ".as-hero-t"));
+        await p.locator(".as-hero-t .how-this-b").click();
+      }
       await shot(p, "invite-2-setup");
       // The phone taps the quiet link; the desktop, the button everyone has.
       const main = !OFF && w !== 390;
@@ -484,7 +499,7 @@ async function walk(br: any, w: number) {
       await p.locator(".mk-hero h1").waitFor();
       await p.waitForTimeout(1200);
       const lh = await text(p, ".mk-hero-copy");
-      want("lead: the join page is the email again: Dana, its headline, See the lead", /^DW Dana Whitmade Fractional CFO Dana.*See the lead$/.test(lh) && !(await p.getByRole("button", { name: "Find your way in", exact: true }).count()) && !/Fernhill/.test(lh), lh);
+      want("lead: the join page is the homepage's hero under Dana, with See the lead", (await heroOf(p)) === standard && /^DW Dana Whitmade Fractional CFO The fractional world.*See the lead$/.test(lh) && !(await p.getByRole("button", { name: "Find your way in", exact: true }).count()) && !/Fernhill/.test(lh), lh);
       if (!OFF) want("lead: the join field shows the whole address", await p.locator('.mk-hero input[type="email"]').evaluate((e: HTMLInputElement) => e.value.length > 5 && e.scrollWidth <= e.clientWidth));
       await shot(p, "lead-2-join");
       await join(p, "Lee Novemade");

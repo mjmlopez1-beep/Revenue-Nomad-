@@ -797,7 +797,7 @@ export async function openInvite(id: string, nowMs = Date.now()): Promise<{ to: 
   return { to: landingOn() ? withInviteId(to, inv0.id) : to };
 }
 
-/** Who an open invite is from, for the page its link opens (RN_LANDING): the email's own face and headline, nothing more. */
+/** Who an open invite is from, for the page its link opens (RN_LANDING): the email's own face and headline, nothing more. The homepage joins under its own hero, so it takes no headline (JoinFace); the claim page says it. */
 export interface InviteFace {
   name: string;
   title: string | null;
@@ -805,6 +805,7 @@ export interface InviteFace {
   /** The email's own button. */
   cta: string;
 }
+export type JoinFace = Omit<InviteFace, "head">;
 export async function inviteFace(id: unknown, nowMs = Date.now()): Promise<InviteFace | null> {
   if (!landingOn() || typeof id !== "string" || !id || id.length > 64) return null;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);

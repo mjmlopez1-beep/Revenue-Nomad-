@@ -109,7 +109,7 @@
 .mk-garden-stop { position: absolute; padding: 0 .5em .3em 0; border-bottom: 1.5px solid var(--lime); font: 600 max(13px, 2.5cqi)/.9 var(--sans); color: var(--bone); white-space: nowrap; text-shadow: 0 0 .25em var(--evergreen), 0 0 .12em var(--evergreen); pointer-events: none; }
 .mk-garden-you { padding: 0; margin-right: .5em; border: 0; transform: translateY(-55%); }
 .mk-note { margin-bottom: 20px; padding: 12px 16px; border-radius: 12px; background: var(--canopy); border: 1px solid var(--line-dark); color: var(--bone); font-size: 15px; }
-/* who an invite email's link is from (RN_LANDING): their face, name and title over the email's own headline */
+/* who an invite email's link is from (RN_LANDING): their face, name and title over the homepage's hero */
 .mk-from { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; font-size: 16px; line-height: 1.35; color: var(--sage); }
 .mk-from strong { display: block; color: var(--bone); font-size: 18px; }
 .mk-from-av { display: inline-grid; place-items: center; flex: none; width: 56px; height: 56px; border-radius: 50%; background: var(--lime); color: var(--evergreen); font: 800 20px/1 var(--sans); }
@@ -120,7 +120,6 @@
   .mk .lp-join-long .lp-join-btn { width: 100%; }
   .mk .mk-from-top { display: none; }
 }
-.mk .mk-from-h { font-size: clamp(38px, 5.2vw, 76px); }
 .mk-panel { margin-top: 24px; padding: 16px 18px; border-radius: 14px; background: var(--canopy); border: 1px solid var(--line-dark); border-left: 3px solid var(--gold); color: var(--bone); font-size: 16px; }
 .mk-panel strong { color: var(--bone); }
 .mk-panel .mk-small { margin-top: 6px; }
