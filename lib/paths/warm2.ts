@@ -16,7 +16,7 @@
  * back as it goes (breath).
  */
 import { createHash } from "crypto";
-import { ActionError, agentAccessOpen, companyMatches, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { ActionError, agentAccessOpen, companyMatches, fractionalInternals as F, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { askedDeeper, isSyncing, keepWaiting, waitingFor } from "../google";
 import { googleConfigured } from "../google/config";
 import { networkOn } from "../google/types";
@@ -160,6 +160,8 @@ interface Cx {
   myKinds: Set<string>;
   reach: (memberId: string) => boolean;
   blockedByMe: (memberId: string) => boolean;
+  /** Not on Merlin, and may be invited (W2Who.askable). */
+  askable: (c: Contact | null, member: string | null) => boolean;
 }
 
 function tiesOf(s: State, me: string): Map<string, Tie> {
@@ -231,7 +233,15 @@ async function cxOf(token: string | null, nowMs: number): Promise<Cx | null> {
     const ind = T.live(g.companies.get(world.seats.get(x)?.companyId ?? ""), s, "industry");
     if (ind) myKinds.add(ind);
   }
-  return { seed, s, m, nowMs, f, people, cos, fits, coOf: new Map(cos.map((c) => [c.id, c])), ties, links: linksOf(seed, s, m), asks, sightings: () => (seen ??= ownSightings(s, m)), myKinds, reach, blockedByMe: (id) => blocks(m.id, id) };
+  const off = new Set(s.grow?.noInvite ?? []);
+  const askable: Cx["askable"] = (c, member) => {
+    if (member && (T.signedIn(s, idx, member) || s.closures?.[member] || hiddenMember(s, member) || blocks(member, m.id) || blocks(m.id, member))) return false;
+    if (!off.size) return true;
+    const key = (member && world.personOfMember.get(member)) || (c && personOfContact(world, c));
+    const rid = key ? F.personIndex(g, s).groups[Number(key.slice(1))]?.rid : null;
+    return !rid || !off.has(`r:${rid}`);
+  };
+  return { seed, s, m, nowMs, f, people, cos, fits, coOf: new Map(cos.map((c) => [c.id, c])), ties, links: linksOf(seed, s, m), asks, sightings: () => (seen ??= ownSightings(s, m)), myKinds, reach, blockedByMe: (id) => blocks(m.id, id), askable };
 }
 
 /* ---------- one person ---------- */
@@ -296,7 +306,7 @@ function whoOf(cx: Cx, id: string, c: Contact | null, member: string | null): W2
     met: rel === "connected" || (!!c && metOf(c, cx.nowMs)),
     google: !!c && c.src.length > 0 && c.src.every((x) => x === "google"),
     asked: asked && { company: asked.company, name: asked.name, at: asked.at },
-    ...(member && !on ? { quietly: true as const } : {}),
+    ...(!on && cx.askable(c, member) ? { askable: true as const } : {}),
     ...(on ? { conversation: cx.ties.get(member!)?.conv ?? null } : {}),
   };
 }
@@ -767,7 +777,7 @@ export async function w2Search(token: string | null, raw: unknown, nowMs = Date.
     for (const { c } of ranked) {
       if (people.length >= 5) break;
       const w = whoOf(cx, cx.people.idOf.get(c.key)!, c, memOf(cx, c));
-      if (w && !people.some((x) => x.id === w.id)) people.push({ id: w.id, member: w.member, name: w.name, first: w.first, status: w.quietly ? (w.title ?? w.proof ?? "") : REL_WORDS[w.rel], n: n.get(c.key) ?? 0 });
+      if (w && !people.some((x) => x.id === w.id)) people.push({ id: w.id, member: w.member, name: w.name, first: w.first, status: w.member || w.askable ? REL_WORDS[w.rel] : (w.title ?? w.proof ?? ""), n: n.get(c.key) ?? 0 });
     }
     // A fractional in the directory they have not met, once their own people are listed.
     if (people.length < 5) {

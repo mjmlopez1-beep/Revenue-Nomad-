@@ -53,8 +53,11 @@ export interface W2Who {
   google: boolean;
   /** An ask still open with them, at any company. */
   asked: OpenAsk | null;
-  /** They are on Merlin and out of the member's reach (hidden, or a block): only what the member's own sources say, and nothing about Merlin. */
-  quietly?: true;
+  /**
+   * They aren't on Merlin and can be invited, by the rule of a seat's own `askable` (tableTypes.ts). Left out for someone on
+   * Merlin, someone who asked not to be invited, and someone across a block or out of view: nothing tells those apart.
+   */
+  askable?: true;
   /** The conversation the two already have on Merlin (its id), or null. */
   conversation?: string | null;
 }
@@ -293,7 +296,7 @@ export function shortCo(name: string, max = 20): string {
   return out.replace(/[\s,&-]+(?:and|of|the|for)?$/i, "") || name;
 }
 /** A person's standing in words. Someone the rules keep off the directory for this member is never called "Not on Merlin". */
-export const statusOf = (w: Pick<W2Who, "rel" | "title"> & { quietly?: boolean }) => [w.title?.replace(/\.$/, ""), w.quietly ? null : REL_WORDS[w.rel]].filter(Boolean).join(". ");
+export const statusOf = (w: Pick<W2Who, "rel" | "title" | "member" | "askable">) => [w.title?.replace(/\.$/, ""), w.member || w.askable ? REL_WORDS[w.rel] : null].filter(Boolean).join(". ");
 
 /**
  * The next step with someone. `asked`: the member asked them for this very company. `decides`: the person decides there

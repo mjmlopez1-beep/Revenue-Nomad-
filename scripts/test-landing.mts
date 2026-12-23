@@ -453,8 +453,13 @@ async function walk(br: any, w: number) {
       await b.click();
     }
   };
-  const home = async (p: any, k: string, name: string) => {
+  /** The page itself, not a guess at how long it takes: nothing says it is still loading and the join address is gone. Then four seconds more, so a page that moves on by itself is seen moving. */
+  const settled = async (p: any) => {
+    await p.waitForFunction(() => !/Opening Merlin|Loading/.test(document.body.innerText) && !/[?&]join=/.test(location.search) && !!document.querySelector("h1")?.textContent?.trim(), null, { timeout: 60_000 }).catch(() => null);
     await p.waitForTimeout(4000);
+  };
+  const home = async (p: any, k: string, name: string) => {
+    await settled(p);
     const body = await text(p);
     want(`${k}: set-up ends on Home, with companies to target today`, /to target today/.test(body) && !/[?&](p|c|v)=/.test(p.url()), { at: p.url(), body: body.slice(0, 700) });
     await shot(p, name);
@@ -534,6 +539,50 @@ async function walk(br: any, w: number) {
         want("sign in: the link typed is the link sent", sent[0]?.signIn === "made-up-link-0001", { sent, says: await text(p, ".lp-dialog") });
       }
       {
+        // Tapped before any of the page's code is there: never lost. And a tap elsewhere after it means they moved on.
+        const { p, go } = await early("/");
+        await p.getByRole("button", { name: /^Sign in$/ }).first().click();
+        go();
+        want("sign in: tapped before the page is ready, the box opens once it is", await p.locator(".lp-dialog").waitFor().then(() => true, () => false), await text(p, "body"));
+        const q = await early("/");
+        await q.p.getByRole("button", { name: /^Sign in$/ }).first().click();
+        await q.p.locator('.mk-hero input[type="email"]').click();
+        q.go();
+        await q.p.waitForFunction(() => { const b = document.querySelector(".mk-hero form"); return !!b && Object.keys(b).some((k) => k.startsWith("__reactProps")); });
+        await q.p.waitForTimeout(500);
+        want("sign in: then a tap on the email box, and the box stays closed", (await q.p.locator(".lp-dialog").count()) === 0);
+      }
+      {
+        // The hero's own button, tapped before any of the page's code is there: the email step moves on once, with the email typed.
+        const { p, go, sent, asked } = await early("/");
+        let loads = 0;
+        p.on("request", (r: any) => void (r.isNavigationRequest() && r.frame() === p.mainFrame() && loads++));
+        await p.locator('.mk-hero input[type="email"]').fill("early.tap@example.com");
+        const tap = p.locator('.mk-hero form button[type="submit"]');
+        await tap.click();
+        await tap.click();
+        want("join: an early tap never loads the page again, nor puts the email in its address", loads === 0 && !/early\.tap/.test(p.url()), { loads, url: p.url() });
+        go();
+        const name = p.locator('.mk-hero input[autocomplete="name"]');
+        want("join: tapped before the page is ready, the name step opens once it is, with the email typed", (await name.waitFor().then(() => true, () => false)) && (await sees(p, /Joining as early\.tap@example\.com/)), await text(p, ".mk-hero-copy"));
+        await p.waitForTimeout(500);
+        want("join: tapped twice, it moves one step: nothing sent, no name asked for yet", sent.length === 0 && (await p.locator(".mk-hero .lp-join-err").count()) === 0, { sent, says: await text(p, ".mk-hero-copy") });
+        await name.fill("Tapped Earlymade");
+        await p.locator('.mk-hero form button[type="submit"]').click();
+        await asked();
+        await p.waitForTimeout(500);
+        want("join: and the join goes out once", sent.filter((x) => x?.join).length === 1 && sent[0].join.email === "early.tap@example.com", sent);
+        const q = await early("/");
+        await q.p.locator('.mk-hero input[type="email"]').fill("early.key@example.com");
+        await q.p.locator('.mk-hero input[type="email"]').press("Enter");
+        q.go();
+        want("join: Enter pressed early does the same", (await q.p.locator('.mk-hero input[autocomplete="name"]').waitFor().then(() => true, () => false)) && q.sent.length === 0, await text(q.p, ".mk-hero-copy"));
+        const r = await early("/");
+        await r.p.locator('.mk-hero form button[type="submit"]').click();
+        r.go();
+        want("join: an early tap with no email asks for it", await r.p.locator(".mk-hero .lp-join-err", { hasText: "Type your email first." }).waitFor().then(() => true, () => false), await text(r.p, ".mk-hero-copy"));
+      }
+      {
         const { p, go, sent, asked } = await early(claimPath("two"));
         const box = p.locator('.cl-form input[type="email"]');
         await box.fill("early.claim@example.com");
@@ -543,6 +592,12 @@ async function walk(br: any, w: number) {
         await p.waitForTimeout(500);
         const act = async () => (await asked()).find((x) => x?.op === "activate");
         want("claim, several seats: an email typed before the page is ready is the one sent", (await act())?.email === "early.claim@example.com", { sent, says: (await text(p)).slice(0, 500) });
+      }
+      {
+        const { p, go } = await early(claimPath("demand"));
+        await p.getByRole("button", { name: /^Claim it, join free$/ }).click();
+        go();
+        want("claim: tapped before the page is ready, the form opens once it is", await p.locator('.cl-form input[type="email"]').waitFor().then(() => true, () => false), await text(p));
       }
       {
         const { p, go, sent } = await early(claimPath("demand"));
@@ -625,7 +680,7 @@ async function walk(br: any, w: number) {
       if (OFF) {
         await shot(p, "demand-2-claimed");
         await p.locator(".cl-card a.btn").click();
-        await p.waitForTimeout(4000);
+        await settled(p);
         await shot(p, "demand-3-next");
         continue;
       }
@@ -674,7 +729,7 @@ async function walk(br: any, w: number) {
       await shot(p, "member-2-claimed");
       await p.locator(".cl-card a.btn").click();
       await p.waitForURL(/p=seats/, { timeout: 20_000 }).catch(() => null);
-      await p.waitForTimeout(4000);
+      await settled(p);
       const body = await text(p);
       want("a member already: their own seat, never set-up again", /p=seats/.test(p.url()) && (await p.evaluate(() => [...document.querySelectorAll<HTMLElement>("main *")].some((e) => !e.children.length && e.innerText === "Redcliff Metrics" && e.getBoundingClientRect().top > 0 && e.getBoundingClientRect().top < innerHeight * 0.75))) && !/set up your Merlin/.test(body), { at: p.url(), body: body.slice(0, 500) });
       await shot(p, "member-3-seat");
@@ -710,7 +765,7 @@ async function walk(br: any, w: number) {
       await join(p, "Lee Novemade");
       await setUp(p, { last: "See Dana's lead", shots: "lead", lead: true });
       if (!OFF) await p.waitForURL(/[?&]c=/, { timeout: 20_000 }).catch(() => null);
-      await p.waitForTimeout(4000);
+      await settled(p);
       const body = await text(p);
       want("lead: after set-up, the lead's company comes first", /[?&]c=/.test(p.url()) && /Fernhill Data/.test(body) && /Dana/.test(body), { at: p.url(), body: body.slice(0, 900) });
       want("lead: the company is open, for free, with nothing left to open", !/Open Fernhill Data to see|left today|Unlock/.test(body.replace(/Trial:.*?left today/g, "")) && !(await p.locator("[data-co-unlock]").count()), body.slice(0, 900));
@@ -744,7 +799,7 @@ async function walk(br: any, w: number) {
         const p = await visit(`/l/${LEADS_ELSE.other}`, TOK.LONG);
         await p.locator("[data-accept]").click();
         await p.waitForURL((u: URL) => u.pathname === "/", { timeout: 20_000 });
-        await p.waitForTimeout(4000);
+        await settled(p);
         const body = await text(p);
         want("lead opened by a member it wasn't sent to: their own Home, never the join page or set-up", !(await p.locator(".mk-hero").count()) && !/set up your Merlin/.test(body) && /Jordan|target today|today/.test(body), { at: p.url(), body: body.slice(0, 500) });
         await shot(p, "else-other");
@@ -762,7 +817,7 @@ async function walk(br: any, w: number) {
         const q = await visit(`/l/${LEADS_ELSE.mine}`, TOK.LONG);
         await q.locator("[data-accept]").click();
         await q.waitForURL(/[?&]c=/, { timeout: 20_000 }).catch(() => null);
-        await q.waitForTimeout(4000);
+        await settled(q);
         const body = await text(q);
         want("lead to a member who is signed in: Accept opens the company, already in their pipeline", /[?&]c=/.test(q.url()) && /Fernhill Data/.test(body) && /Dana/.test(body), { at: q.url(), body: body.slice(0, 900) });
         await shot(q, "else-mine-in");
@@ -788,7 +843,7 @@ async function walk(br: any, w: number) {
         await join(p, "Lee Offmade");
         await setUp(p, { old: true });
         await p.waitForFunction(() => !document.querySelector(".as-slack"));
-        await p.waitForTimeout(4000);
+        await settled(p);
         out.push(at(p), String(await p.locator("[data-arrive]").count()), await text(p, "h1"));
         walks.push(out);
         // Closed before the server stops, so nothing it loads later fails.

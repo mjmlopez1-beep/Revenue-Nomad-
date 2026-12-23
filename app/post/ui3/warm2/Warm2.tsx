@@ -486,7 +486,7 @@ function Person({ id, nav }: { id: string; nav: Nav }) {
   };
   // Connected: the ask is on each company's row. Anyone else: the one first step, above the companies it could open.
   const main = p.moved && w.rel !== "requested" ? "Say congrats" : w.rel === "known" || w.rel === "new" ? `Connect with ${w.first}` : w.rel === "contact" && (!best || best.way.peer) ? (best?.way.asked ? null : w.met ? "Catch up" : "Say hello") : ask || !step || step.still ? null : step.label;
-  const invite = !w.member && !w.quietly && w.fractional && (w.rel === "contact" || w.rel === "quiet");
+  const invite = !w.member && !!w.askable && w.fractional && (w.rel === "contact" || w.rel === "quiet");
   const end: FanNode[] = p.cos.slice(0, 3).map((x) => ({ key: x.co.id, label: coSay(x.co), pic: <Logo co={x.co} s={34} />, tone: x.co.zone ?? "keep" }));
   return (
     <>
@@ -614,7 +614,7 @@ function Nobody({ name, nav }: { name: string; nav: Nav }) {
 function WayRow({ w, co, lime, google, nav, help }: { w: W2Way; co: W2Co; lime: boolean; google: boolean; nav: Nav; help?: W2Help | null }) {
   const s = stepOf(w.who, { asked: w.asked, decides: w.decides, peer: w.peer, google });
   // How they know the place, then how the member knows them: the proof, else whether they are on Merlin.
-  const line = [cap(w.there), w.who.proof && w.who.rel !== "new" ? w.who.proof : w.who.quietly ? null : REL_WORDS[w.who.rel]].filter(Boolean).join(". ");
+  const line = [cap(w.there), w.who.proof && w.who.rel !== "new" ? w.who.proof : w.who.member || w.who.askable ? REL_WORDS[w.who.rel] : null].filter(Boolean).join(". ");
   return (
     <li data-w2-way={w.who.rel}>
       <button type="button" className="w2-pic" onClick={() => nav.person(w.who.id)} aria-label={`See ${w.who.name}`}>

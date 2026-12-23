@@ -476,6 +476,10 @@ run lix npx tsx scripts/test-linkedin-export.mts
 run paths3 npx tsx scripts/test-paths3.mts
 # Who really knows whom: evidence behind every way in, one path a person, "Is this your contact?", the catch-up with a fractional in their seat, and the answer's privacy.
 run ties npx tsx scripts/test-ties.mts
+# Someone blocked, either way, is never a way in (scripts/test-blockfellow.mts): not as a fellow fractional, through a shared client, as the member's own contact, between a contact and a company, from a company's own record or in Home's moves, with no message offered on their seat; others unchanged, and back when lifted. In process, made-up data.
+run blockfellow npx tsx scripts/test-blockfellow.mts
+# The same with the new Warm paths on (RN_WARM2=1): each of its pages is, byte for byte, the one a member with no tie is given.
+run blockfellow-warm2 env RN_WARM2=1 npx tsx scripts/test-blockfellow.mts
 # No false precision (owner, 2026-11-25): no member-facing success percentage or predicted timeline on Your way in, Warm paths, Hiring now, Crystal Ball, the workflow step and the connector's ways_in; the score stays inside and members see Warm intro, Good path or Long shot. Pure, no seed.
 run noodds npx tsx scripts/test-noodds.mts
 # Warm paths (lib/paths/ways.ts warmOf, rank.ts, app/post/network/WarmPaths.tsx): the lines placed from the data, all four quadrants, fellow fractionals as routes, the locked-match rule, the file without Google, ways_in with RN_PATHS, the page's words, no export. A made-up seed, in process.

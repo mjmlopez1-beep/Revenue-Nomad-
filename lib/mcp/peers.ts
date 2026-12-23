@@ -6,7 +6,7 @@
  *                         member already talks to. People from the member's own Google or LinkedIn
  *                         are never named here, only counted (the app shows them to the member).
  *   pass_lead             without confirm it refers nothing and says what would happen; with confirm true it refers.
- *   leads_passed_to_me    referrals for the member (the company opens free for them), and the referrals they sent.
+ *   leads_passed_to_me    referrals for the member (opened_free when the company opened for them), and the referrals they sent.
  */
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
@@ -47,6 +47,7 @@ function leadOut(l: LeadRec): ToolOut {
     status: l.status === "new" ? "waiting for an answer" : l.status === "taken" ? "taken into the pipeline" : "turned down",
     ...(l.won ? { won: true } : {}),
     ...(l.side === "to-you" && l.stage ? { pipeline_stage: l.stage } : {}),
+    ...(l.side === "to-you" && l.opened ? { opened_free: true } : {}),
     passed: l.at.slice(0, 10),
   };
 }
@@ -63,7 +64,7 @@ export async function listPeers(ctx: Ctx): Promise<ToolOut> {
     ...(privately ? { more_you_already_know: `${privately} more fractionals the member knows from their own contacts. They see them in Peers on Merlin; their names stay there.` } : {}),
     ...(v.circle ? { circle: { name: v.circle.name, members: v.circle.members.filter((m) => !m.you).map((m) => `${m.first}${m.fn ? ` (${m.fn})` : ""}`), this_months_prompt: v.circle.prompt } } : {}),
     passes_left_today: v.passesLeft,
-    how_to_use: `Peers are fellow fractionals on Merlin. To refer a company that isn't the member's fit to a peer, call pass_lead (it asks first). It opens free for the peer, and the member earns ${PASS_CREDIT} credits when the peer takes it. Messaging and referring cost nothing.`,
+    how_to_use: `Peers are fellow fractionals on Merlin. To refer a company that isn't the member's fit to a peer, call pass_lead (it asks first). It opens free for the peer when the member can see it, and the member earns ${PASS_CREDIT} credits when the peer takes it. Messaging and referring cost nothing.`,
   };
 }
 
@@ -127,7 +128,7 @@ export async function leadsPassedToMe(ctx: Ctx): Promise<ToolOut> {
     // Leads you referred (PMF F4): to members and by email. Never an address, never "opened".
     you_referred: (v.referred ?? []).map((r) => ({ to: r.first, company: r.name ?? r.label, by_email: r.kind === "link", status: REFER_STATUS_WORDS[r.status], referred: r.at.slice(0, 10) })),
     how_to_use:
-      "A company a peer referred opens free for the member: no credits. The member takes it into their pipeline, or not, in Peers on Merlin. A referral they took waits at Target (pipeline_stage) until their note goes out, then Merlin moves it to Sent by itself.",
+      "A referral with opened_free opened its company for the member: no credits. Without it, the member sees the company by their own plan. The member takes it into their pipeline, or not, in Peers on Merlin. A referral they took waits at Target (pipeline_stage) until their note goes out, then Merlin moves it to Sent by itself.",
   };
 }
 
@@ -169,7 +170,7 @@ export function registerPeerTools(server: McpServer, ctx: Ctx, run: Run): void {
     "leads_passed_to_me",
     {
       title: "Referrals for you",
-      description: "Referrals for the member: companies peers referred to them (each opens free for them), and the referrals the member sent, with what came of each. A referral the member took shows its stage in their pipeline: Target until their note goes out, then Sent and on. Costs nothing.",
+      description: "Referrals for the member: companies peers referred to them (opened_free on each one that opened for them), and the referrals the member sent, with what came of each. A referral the member took shows its stage in their pipeline: Target until their note goes out, then Sent and on. Costs nothing.",
       inputSchema: {},
       annotations: { title: "Referrals for you", ...READ },
     },

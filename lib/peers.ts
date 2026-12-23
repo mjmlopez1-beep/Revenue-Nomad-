@@ -321,6 +321,7 @@ function leadRec(x: Ctx, q: LeadPass): LeadRec {
     ...(q.conversationId ? { conversationId: q.conversationId } : {}),
     ...(!toMe && q.paid ? { credited: PASS_CREDIT } : {}),
     ...((toMe ? q.status === "new" : q.status === "taken") && (q.answeredAt ?? q.at) > seen ? { fresh: true } : {}),
+    ...(q.opened ? { opened: true as const } : {}),
   };
 }
 

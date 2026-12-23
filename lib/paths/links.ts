@@ -28,6 +28,12 @@ export function isTest(seed: Seed, s: State, id: string): boolean {
   const m = idx.byId.get(id);
   return idx.test.has(id) || (!!m && looksLikeTestAccount(m, madeUp(seed)));
 }
+/** Everyone the member blocked, and everyone who blocked them. */
+export function blockedWith(s: State, id: string): Set<string> {
+  const out = new Set(s.blocks?.[id] ?? []);
+  for (const o in s.blocks ?? {}) if (s.blocks![o].includes(id)) out.add(o);
+  return out;
+}
 /** Two members who may be linked: both on Merlin, signed in, in view, no test account, neither blocked the other. */
 export const pairOk = (seed: Seed, s: State, a: string, b: string) => {
   const idx = T.memberIndex(seed, s);

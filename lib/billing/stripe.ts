@@ -21,7 +21,7 @@
 import { createHash, createHmac, timingSafeEqual } from "crypto";
 import { PACK_PROPOSALS, PRICES } from "./rules";
 import { FOUNDING_COUPON, FOUNDING_MONTHS, FOUNDING_OFF_CENTS, foundingCheckout } from "./founding";
-import { ownKeys } from "../ownKeys";
+import { parseOwn } from "../ownKeys";
 
 /** A refused or failed call. `status`: Stripe's HTTP status when it answered (404 for something that isn't there). */
 export class StripeError extends Error {
@@ -65,11 +65,11 @@ async function call(method: "GET" | "POST", path: string, params: Record<string,
   }
   let json: unknown = {};
   try {
-    json = JSON.parse(text);
+    json = parseOwn(text);
   } catch {
     /* not JSON: read as an empty answer */
   }
-  const data = ownKeys(json) as Record<string, unknown>;
+  const data = json as Record<string, unknown>;
   if (!r.ok) {
     const msg = (data.error as { message?: string } | undefined)?.message;
     console.error(`stripe ${method} ${path.split("/")[0]} failed: ${r.status}${msg ? ` ${String(msg).slice(0, 200)}` : ""}`);

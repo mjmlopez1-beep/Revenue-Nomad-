@@ -687,7 +687,8 @@ function directDraft(cx: Cx, companyId: string): Draft | null {
  * Through a fellow fractional who holds or held a seat there and is in the Fractionals directory
  * (free to every member), whom the member hasn't met: what Merlin sees before the member brings in
  * anyone they know. One route a person (their latest seat there), never the member themself, never
- * someone already on another route here, never a fractional who hides their name on their seats. At
+ * someone already on another route here, never a fractional who hides their name on their seats, never one on either
+ * side of a block with the member. At
  * a company the member can't see, the person is unnamed (its routes open with the company).
  */
 function fellowDrafts(cx: Cx, companyId: string, taken: Set<string>): Draft[] {
@@ -695,7 +696,7 @@ function fellowDrafts(cx: Cx, companyId: string, taken: Set<string>): Draft[] {
   const bestOf = new Map<string, WSeat>();
   for (const x of cx.w.seatsAt.get(companyId) ?? []) {
     const p = cx.w.persons.get(x.person);
-    if (!p?.member || !p.shown || p.member === cx.m.id || x.person === cx.f.me.person || taken.has(p.member)) continue;
+    if (!p?.member || !p.shown || cx.f.me.blocked?.has(p.member) || p.member === cx.m.id || x.person === cx.f.me.person || taken.has(p.member)) continue;
     // A fellow fractional in the member's function who holds a seat here now: their client, never a way in.
     if (rivalAt(cx, x.person, companyId)) continue;
     const was = bestOf.get(p.key);

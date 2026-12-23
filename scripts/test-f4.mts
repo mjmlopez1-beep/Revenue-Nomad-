@@ -202,6 +202,48 @@ async function main() {
     const cara = await view("mem_cara");
     const lead = cara.inbox.find((l) => l.status === "new");
     check("Cara has it waiting, never named", !!lead && !JSON.stringify(cara.inbox).includes("Cedarline"), cara.inbox);
+    /* What a lead card, its conversation and the connector say: that it opened free only when this lead opened it. */
+    {
+      // The page's stylesheets are the bundler's: nothing here.
+      const { createRequire } = await import("node:module");
+      createRequire(import.meta.url).extensions[".css"] = () => {};
+      const React = (await import("react")).default;
+      (globalThis as { React?: unknown }).React = React;
+      const { renderToStaticMarkup } = await import("react-dom/server");
+      const { LeadCard } = await import("../app/post/Peers");
+      const { UiCtx } = await import("../app/post/ui");
+      const M = await import("../app/post/messages/model");
+      const mcp = await import("../lib/mcp/peers");
+      const says = async (id: string, by: string, leadId: string) => {
+        const l = (await view(id)).inbox.find((y) => y.id === leadId)!;
+        const sent = (await view(by)).sent.find((y) => y.id === leadId)!;
+        const out = (await mcp.leadsPassedToMe({ member: (await t.memberForToken(tok(id)))!, origin: "https://post.example.com" } as never)).passed_to_you as { lead_id: string; opened_free?: boolean }[];
+        const card = renderToStaticMarkup(React.createElement(UiCtx.Provider, { value: { me: {}, busy: new Set() } as never }, React.createElement(LeadCard, { l, openCompany: () => {} })));
+        return { opened: l.opened ?? false, card: /Opened free for you/.test(card), theirs: / is open for you, free/.test(M.contextLine({ with: { first: "Pat" }, about: { companyId: "" } } as never, "lead", l)), mine: /opened free/.test(M.contextLine({ with: { first: "Pat" }, about: { companyId: "" } } as never, "lead", sent)), tool: out.find((y) => y.lead_id === leadId)?.opened_free ?? false };
+      };
+      const shut = await says("mem_cara", "mem_ana", lead!.id);
+      check("still locked for Cara: no card, conversation or tool says it opened", Object.values(shut).every((v) => v === false), shut);
+      const before = await hiddenFor("mem_cara", "c_acme");
+      await act("mem_ana", { type: "peer.pass", companyId: ACME, memberId: pub("mem_cara"), note: "This one is open to me." });
+      const got = (await view("mem_cara")).inbox.find((y) => y.company === ACME)!;
+      const open = await says("mem_cara", "mem_ana", got.id);
+      check("one Ana can see opened for Cara: every one of them says so", before === true && (await hiddenFor("mem_cara", "c_acme")) === false && Object.values(open).every((v) => v === true), { before, open });
+      await t.tableInternals.mutate((st) => void (st.peers!.passes = st.peers!.passes.filter((q) => q.id !== got.id)));
+    }
+    /* Every line in the app that says a referred company opened hangs on that lead; no general line promises it. */
+    {
+      const { globSync } = await import("node:fs");
+      const bad: string[] = [];
+      for (const f of globSync("{app,lib}/**/*.{ts,tsx}", { cwd: process.cwd() })) {
+        const lines = readFileSync(path.join(process.cwd(), f), "utf8").split("\n");
+        lines.forEach((x, i) => {
+          if (/^\s*(\*|\/\/|\/\*)/.test(x)) return;
+          if (/pened free for (you|them)|open for you, free/.test(x) && !/\.opened/.test(x) && !/\.opened/.test(lines[i - 1] ?? "")) bad.push(`${f}:${i + 1}`);
+          if (/refer[^"`]*\bopens free for you|company opens free for (them|the fractional)(?! when)[^"`]*earn|referred to you opens free|"Free for them"/i.test(x)) bad.push(`${f}:${i + 1}`);
+        });
+      }
+      check("no line promises that a referred company opens", !bad.length, bad);
+    }
     const mine = (await view("mem_ana")).referred ?? [];
     check("Leads you referred: described, Sent, never named", mine[0]?.kind === "member" && mine[0]?.status === "sent" && /^A Fintech company/.test(mine[0]?.label ?? "") && !JSON.stringify(mine).includes("Cedarline"), mine);
   }
