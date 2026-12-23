@@ -228,6 +228,9 @@ try {
     if (!x.ok) odd.push([rows, x.p.seen, x.list.map((v) => [v.id, v.from, v.to]), x.bad]);
   }
   check("...for 25 made-up weeks more, in any order", !odd.length, odd[0]);
+  const looked = await gus([[at(1, "17:00"), "1", "connect", no], [at(1, "17:01"), "1", "page", { empty: false }]], at(1, "17:00"));
+  const went = await gus([[at(1, "17:00"), "1", "connect", no], [at(1, "17:01"), "1", "did", did("add_deal")]], at(1, "17:00"));
+  check("a visit that ends \"then left\" reads as left on the problem's page too", /, then left\.$/.test(visitWords(looked.list[0])) && looked.bad?.next === "left" && !/left/.test(visitWords(went.list[0])) && went.bad?.next === "on", [visitWords(looked.list[0]), looked.bad, visitWords(went.list[0]), went.bad]);
   const line = (ms: number[]) => U.timesWhen({ n: ms.length, first: new Date(Math.min(...ms)).toISOString(), last: new Date(Math.max(...ms)).toISOString() }, NOW);
   check("how often, in words: last only when the times are on several days", line([at(1, "17:00"), at(1, "18:00"), at(4, "17:00")]) === "3 times, last yesterday" && line([at(1, "17:00"), at(1, "18:00")]) === "2 times, yesterday" && line([at(1, "17:00")]) === "Once, yesterday" && /^2 times, last \w{3}, \w{3} \d+$/.test(line([at(3, "17:00"), at(4, "17:00")])));
   const did1 = await gus([[at(2, "17:00"), "1", "connect", { what: "linkedin", result: "done" }]], at(2, "17:00"));

@@ -250,7 +250,7 @@ export async function problemFor(key: unknown, nowMs = Date.now()): Promise<Prob
     if (x) x.n++;
     else last.set(h.member, { ...h, n: 1 });
   }
-  // What came after each person's last time: the same thing again, or done, or anything at all.
+  // What came after each person's last time: the same thing again, or done, or anything more than a look at a page (visitWords says "then left" by the same rule).
   const [kind, word = ""] = key.split(":");
   const same = kind === "connect" ? "r.name = 'connect' AND r.data->>'what' = $5" : kind === "did" ? "r.name = 'did' AND r.data->>'action' = $5" : kind === "search" ? "r.name = 'search' AND $5 = ''" : "false AND $5 = ''";
   const done = kind === "connect" ? "r.data->>'result' = 'done'" : kind === "did" ? "r.data->>'ok' = 'true'" : kind === "search" ? "r.data->>'found' <> 'none'" : "false";
@@ -259,7 +259,7 @@ export async function problemFor(key: unknown, nowMs = Date.now()): Promise<Prob
     ? (
         await p.query(
           `WITH ${MINE}, l AS (SELECT * FROM unnest($3::text[], $4::float8[], $6::text[]) AS t(m, a, v))
-           SELECT l.m, bool_or(${same} AND ${done}) AS through, bool_or(${same} AND r.visit = l.v) AS again, bool_or(r.visit = l.v AND r.name <> 'session_start') AS went
+           SELECT l.m, bool_or(${same} AND ${done}) AS through, bool_or(${same} AND r.visit = l.v) AS again, bool_or(r.visit = l.v AND r.name NOT IN ('session_start', 'page')) AS went
            FROM l JOIN r ON r.member = l.m AND r.at > to_timestamp(l.a / 1000.0) + interval '1 millisecond' GROUP BY 1`,
           [...a, L.map((x) => x.member), L.map((x) => x.at), word, L.map((x) => x.visit)],
         )

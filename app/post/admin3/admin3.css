@@ -318,7 +318,7 @@ a.a3-fx:hover b { text-decoration: underline; }
 .a3-fx.a3-l2 i { background: var(--d2); }
 .a3-fx.a3-l3 i { background: var(--d1); }
 .a3-fx small { display: none; }
-.a3-wk { display: grid; grid-template-columns: repeat(6,1fr); gap: 12px; align-items: end; }
+.a3-wk { display: grid; grid-template-columns: repeat(5,1fr); gap: 12px; align-items: end; }
 .a3-wk span { display: grid; justify-items: center; gap: 6px; }
 .a3-wk em { font-style: normal; font-size: 14px; font-weight: 600; }
 .a3-wk i { width: 24px; border-radius: 4px 4px 0 0; background: var(--d1); }
