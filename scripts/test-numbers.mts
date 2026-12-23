@@ -170,7 +170,8 @@ async function main() {
   check(`Home says the server's count (${K}), or none`, mapWaits || loop ? !/([\d,]+)\s+(?:people|person) you already know\b/.test(homeT) : m1(homeT, /([\d,]+)\s+(?:people|person) you already know\b/) === K, homeT.match(/.*you (already )?know.*/g));
   // My Network is part of Warm Paths (owner, 2026-12-11): /?p=network opens it, and its strip and People you know (N) say the count.
   const stripPeople = num(await net.locator('[data-net-strip] [data-n="people"]').first().innerText({ timeout: 3000 }).catch(() => null));
-  check(`Warm Paths says it too, twice (its strip and People you know)`, stripPeople === K && m1(netT, /People you know\s+\(?([\d,]+)/) === K, { stripPeople, lines: netT.match(/.*eople you know.*/g) });
+  // A total counts LinkedIn connections never in touch, so its label is "contacts and connections" (owner, Dec 23, 2026; lib/countRules.ts peopleWords).
+  check(`Warm Paths says it too, twice (its strip and Contacts and connections)`, stripPeople === K && m1(netT, /Contacts and connections\s+\(?([\d,]+)/) === K, { stripPeople, lines: netT.match(/.*(?:ontacts and connections|eople you know).*(?:\n.*){0,3}/g) });
   check(`Settings, Connections says it over the files' own counts`, num(await conn.getAttribute("[data-known-all]", "data-known-all").catch(() => null)) === K && /in all\. Each card counts its own/.test(connT), connT.match(/.*you know.*/g));
   const pk = { of: num(await people.getAttribute("[data-known-of]", "data-known-of").catch(() => null)), listed: num(await people.getAttribute("[data-known-of]", "data-known-listed").catch(() => null)) };
   check(`People lists a part of it and says so ("${pk.listed} of ${pk.of}")`, pk.of === K && pk.listed !== null && pk.listed < K && pk.listed === known?.listed, { pk, known });
@@ -178,7 +179,7 @@ async function main() {
   await people.waitForTimeout(800);
   const part = await people.locator("[data-known-part]").first().innerText().catch(() => "");
   const rowsKnown = await people.evaluate(() => /([\d,]+) of ([\d,]+) rows/.exec(document.body.innerText)?.[2] ?? null);
-  check("People I know says where the rest are, and lists the part it counts", new RegExp(`^${pk.listed} of the ${K} people you know at companies on Merlin are in this list\\. ${known?.atLocked} are at companies still locked for you\\.`).test(part) && (rowsKnown === null || num(rowsKnown) === pk.listed), { part, rowsKnown });
+  check("People I know says where the rest are, and lists the part it counts", new RegExp(`^${pk.listed} of the ${K} contacts and connections at companies on Merlin are in this list\\. ${known?.atLocked} are at companies still locked for you\\.`).test(part) && (rowsKnown === null || num(rowsKnown) === pk.listed), { part, rowsKnown });
 
   console.log("\n2. Warm paths");
   const navWarm = await home.evaluate(() => {
@@ -186,14 +187,17 @@ async function main() {
     return a ? (a as HTMLElement).innerText.replace(/\s+/g, " ").trim() : null;
   });
   check(`the menu says the server's count (${W})`, m1(navWarm ?? "", /Warm Paths ([\d,]+)/) === W, navWarm);
-  check("Warm Paths says it", num(await warmP.locator('[data-net-strip] [data-n="paths"]').first().innerText({ timeout: 3000 }).catch(() => null)) === W && m1(warmT, /([\d,]+) warm paths?\b/) === W, warmT.match(/.*warm path.*/g)?.slice(0, 4));
+  check("Warm Paths says it", num(await warmP.locator('[data-net-strip] [data-n="paths"]').first().innerText({ timeout: 3000 }).catch(() => null)) === W && m1(warmT, /([\d,]+) ways? in\b/) === W, warmT.match(/.*(?:ways? in|warm path).*/g)?.slice(0, 4));
+  // The same rule: a total with a connection never in touch in it says "ways in" and "contacts and connections" on every page.
+  const oldWords = Object.entries({ Home: homeT, "My Network": netT, "Warm Paths": warmT, People: await text(people), Settings: connT }).flatMap(([p, t]) => (t.match(/.*\b[\d,]+ (?:warm paths?|warm ways? in|(?:people|person) you know)\b.*/g) ?? []).map((l) => `${p}: ${l}`));
+  check("no page calls that total warm, or people you know", oldWords.length === 0, oldWords);
   const mapPaths = num(await net.locator('[data-map-counts] [data-n="paths"]').first().innerText({ timeout: 3000 }).catch(() => null));
   check("/?p=network opens Warm Paths, and it says it", mapPaths === W, mapPaths);
   // Owner, 2026-12-11 ("only show the stuff that's important"): the strongest warm paths, at most five, ranked by the
-  // strength of the path (Connected on Merlin, then You know them, then Their line of sight), then See all with the count.
+  // strength of the path (Connected on Merlin, then Through your contacts, then Their line of sight), then See all with the count.
   const strong = await net.evaluate(() => ({ layers: [...document.querySelectorAll<HTMLElement>("[data-path-row]")].map((r) => Number(r.dataset.layer)), all: document.querySelector<HTMLElement>("[data-see-all]")?.innerText ?? "", long: document.querySelectorAll("[data-layer-list], .gm-lists").length }));
   const tier = (l: number) => ({ 2: 0, 1: 1, 3: 2 })[l as 1 | 2 | 3] ?? 9;
-  check("Warm Paths: at most 5 strongest warm paths, the strongest layer first, then See all with the same count", strong.layers.length >= 1 && strong.layers.length <= 5 && strong.layers.every((l, i, a) => !i || tier(a[i - 1]) <= tier(l)) && m1(strong.all, /See all ([\d,]+) warm paths/) === W, strong);
+  check("Warm Paths: at most 5 strongest ways in, the strongest layer first, then See all with the same count", strong.layers.length >= 1 && strong.layers.length <= 5 && strong.layers.every((l, i, a) => !i || tier(a[i - 1]) <= tier(l)) && m1(strong.all, /See all ([\d,]+) ways in/) === W, strong);
   check("Warm Paths: no long list of every company until See all", strong.long === 0, strong.long);
   // The map and the list are one (owner, 2026-12-11: "Why isn't relationship map interactive? Also no logos."): a row
   // hovered or focused lights its path on the map and fades the rest; a map node hovered lights its row; a company node
@@ -238,8 +242,8 @@ async function main() {
     if (await more.count()) {
       await more.click();
       await net.waitForTimeout(400);
-      const opened = await net.evaluate(() => ({ all: document.querySelector("[data-all-paths]")?.getAttribute("data-all-paths") ?? null, see: document.querySelector<HTMLElement>("[data-see-all]")?.innerText ?? "" }));
-      check("+N more opens every warm path, as See all does", opened.all !== null && /^Show your top \d+$/.test(opened.see), opened);
+      const opened = await net.evaluate(() => ({ all: document.querySelector("[data-all-paths]")?.getAttribute("data-all-paths") ?? null, rows: document.querySelectorAll("[data-path-row]").length, held: Number(document.querySelector("[data-held-more]")?.getAttribute("data-held-more") ?? 0), more: Number(document.querySelector("[data-more-paths]")?.getAttribute("data-more-paths") ?? 0), see: document.querySelector<HTMLElement>("[data-see-all]")?.innerText ?? "" }));
+      check("+N more opens every way in, as See all does: the list, and the ones it says are at companies not opened yet, make the count", num(opened.all) === opened.rows && opened.rows + opened.held + opened.more === W && /^Show your top \d+$/.test(opened.see), opened);
     }
   }
   // Logos: where the logo route has one, the map's tiles and the list's draw it (the one logo component); initials only without one.
@@ -263,9 +267,13 @@ async function main() {
   const every = await warmP.locator("[data-every-way]").first().innerText().catch(() => "");
   check("Every way in says it counts every company on the map, warm or not (never called fit)", new RegExp(`^Every way in: ${warm?.fitting.toLocaleString("en-US")} compan(y|ies) on your map, warm or not$`).test(every.trim()), every);
   // Home's Your map card (owner, Dec 16, 2026) states it as a fact: "You know 340 fractionals. 28 are on Merlin." (or the
-  // card's set-up words before any source; with targets, "You know someone at 4 of your targets." and the line "340
+  // card's set-up words before any source; with targets, "You have a way in at 4 of your targets.", never "You know
+  // someone" since a connection never in touch counts too (Dec 23, 2026), and the line "340
   // fractionals you know. Invite these 5 to Merlin.", Dec 19, 2026); My Network keeps its count's label.
-  check("Home's map counts the fractionals you know and those on Merlin, in those words", (mapWaits || /You know [\d,]+ fractionals?\. (?:[\d,]+ (?:is|are) on Merlin|None are on Merlin yet)\./.test(homeT) || /You know someone at [\d,]+ of your targets\.[\s\S]*[\d,]+ fractionals? you know\. Invite (?:these [\d,]+|this one) to Merlin\./.test(homeT) || /Merlin hasn't seen your network yet\.|No fractionals in your sources yet\./.test(homeT)) && /fractionals? connected with you/.test(netT), homeT.match(/.*(?:fractional|network).*/g));
+  check("Home's map counts the fractionals you know and those on Merlin, in those words", (mapWaits || /You know [\d,]+ fractionals?\. (?:[\d,]+ (?:is|are) on Merlin|None are on Merlin yet)\./.test(homeT) || /You have a way in at [\d,]+ of your targets\.[\s\S]*[\d,]+ fractionals? you know\. Invite (?:these [\d,]+|this one) to Merlin\./.test(homeT) || /Merlin hasn't seen your network yet\.|No fractionals in your sources yet\./.test(homeT)) && /fractionals? connected with you/.test(netT), homeT.match(/.*(?:fractional|network|your targets).*/g));
+  const wayTargets = m1(homeT, /You have a way in at ([\d,]+) of your targets\./);
+  const chips = { all: num(await home.locator("[data-map-targets]").first().getAttribute("data-map-targets", { timeout: 1000 }).catch(() => null)) };
+  check("and the targets it counts are the ones it lists", mapWaits || wayTargets === null || wayTargets === chips.all, { wayTargets, chips });
 
   console.log("\n3. Getting started");
   const doneOf = (t: string) => /(\d+) of (\d+) done/.exec(t)?.slice(1, 3).join("/") ?? null;

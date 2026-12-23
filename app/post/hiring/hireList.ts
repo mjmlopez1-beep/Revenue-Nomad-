@@ -141,7 +141,7 @@ export function lockedName(industry: string | null | undefined): string {
 export const lockedTitle = (fn: string | null | undefined) => (fn ? `Fractional ${fn} role` : "Fractional role");
 
 /** "3 warm paths", "1 warm path", "No warm path yet". */
-export const warmWords = (n: number) => (n > 0 ? `${n.toLocaleString("en-US")} warm ${n === 1 ? "path" : "paths"}` : "No warm path yet");
+export const warmWords = (n: number) => (n > 0 ? `${n.toLocaleString("en-US")} ${n === 1 ? "way" : "ways"} in` : "No way in yet");
 /** "412 open roles", "1 open role". */
 export const rolesWords = (n: number) => `${n.toLocaleString("en-US")} open ${n === 1 ? "role" : "roles"}`;
 /** "Showing 50 of 412". */

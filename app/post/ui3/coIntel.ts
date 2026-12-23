@@ -347,6 +347,8 @@ export function seatWays(seats: SeatLine[], /** The People list: a fractional th
   const seen = new Set<string>();
   for (const s of seats) {
     if (s.you || (s.rival && !(peers && s.name)) || s.holder === "nobody" || s.holder === "hidden") continue;
+    // Named, but not someone the member can turn to (they asked not to be invited, or a block): the seat reads, with no button.
+    if (s.name && !s.member && !s.invite && !s.e.askable) continue;
     if (s.name) {
       const k = nameKey(s.name);
       if (seen.has(k)) continue;

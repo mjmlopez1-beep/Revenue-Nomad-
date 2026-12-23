@@ -175,7 +175,8 @@ const shut = async (type: string) => {
 };
 const [notNow, blocked] = [await shut("message.close"), await shut("message.block")];
 check("silent: a blocked conversation, and the refusal in it, are those of any conversation the other side closed", notNow === blocked && /not taking intros/.test(blocked), apart(notNow, blocked) ?? blocked);
-await T.tableInternals.mutate((s: Any) => void ((s.conversations = []), delete s.blocks));
+// The first message sent above opened a deal: with it gone too, the page is as it was.
+await T.tableInternals.mutate((s: Any) => void ((s.conversations = []), delete s.blocks, delete s.pipeline));
 const after = await said("mem_ann");
 check("lifted: every way in and every message is back", JSON.stringify(COS.map((c) => after[c])) === JSON.stringify(COS.map((c) => before[c])), after);
 

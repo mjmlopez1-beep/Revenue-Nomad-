@@ -29,7 +29,7 @@ import type { IntroPlanView } from "./intro";
 import type { OddsBand, PathBand, PathLevel, RouteType, WayBand, Zone } from "./rank";
 import type { ExportStore } from "../linkedin/types";
 import type { TieLabel } from "./tieLabel";
-import { canIntroduce, catchUpRoute, metFirst } from "./ties";
+import { canIntroduce, catchUpRoute, helloRoute, metFirst } from "./ties";
 
 /* ---------- what is kept ---------- */
 
@@ -175,7 +175,7 @@ export const WARM_OPENS = {
 /** Why the ways in that wait at locked companies did not open them: the limit, said where it applies. */
 export const LOCKED_WAYS_WHY = "A company opens free when someone you know is on Merlin's record there. These don't have that yet, so they stay locked.";
 /** The count line for matches held back at locked companies, or null for none. */
-export const lockedKnowWords = (n: number) => (n > 0 ? `You know someone at ${n} locked ${n === 1 ? "company" : "companies"}. Open ${n === 1 ? "it" : "them"} to see who.` : null);
+export const lockedKnowWords = (n: number) => (n > 0 ? `You have a contact or connection at ${n} locked ${n === 1 ? "company" : "companies"}. Open ${n === 1 ? "it" : "them"} to see who.` : null);
 /** The same for ways in held back at locked companies. */
 /**
  * Warm paths' counts, all in one unit: companies in the ranked list the page holds (the best
@@ -204,7 +204,7 @@ export function warmCounts(rows: readonly (Pick<WarmRow, "zone" | "ball" | "list
 
 /** How many locked companies with a held way in Warm Paths names (WarmView.lockedAt). */
 export const LOCKED_AT_MAX = 25;
-export const lockedWaysWords = (n: number) => (n > 0 ? `You have a way in at ${n} locked ${n === 1 ? "company" : "companies"} through people you know. Open ${n === 1 ? "it" : "them"} to see who.` : null);
+export const lockedWaysWords = (n: number) => (n > 0 ? `You have a way in at ${n} locked ${n === 1 ? "company" : "companies"} through your contacts and connections. Open ${n === 1 ? "it" : "them"} to see who.` : null);
 
 /**
  * The kinds of way in, strongest first.
@@ -390,6 +390,8 @@ export interface KnownView {
    * listed apart from `people` (they don't work there), for the seat holder's card. The member's own, like `people`.
    */
   holders?: KnownPersonView[];
+  /** LinkedIn invitations nobody has answered: no tie, never in `people` or a count. Said as a plain fact on the person record it is. */
+  invited?: { record: string; fact: string }[];
   /** "Is this your contact?" (lib/paths/same.ts): fractionals whose name one of the member's own contacts has, waiting for a yes or no. */
   asks?: SameAsk[];
   /** What each source brought, as counts. */
@@ -416,7 +418,7 @@ export interface CompanyPathsView {
  *   3 Their line of sight   a fractional the member is connected with can reach someone there (they turned it on). Never who.
  */
 export type WarmLayer = 1 | 2 | 3;
-export const LAYER_WORDS: Record<WarmLayer, string> = { 1: "You know them", 2: "Connected on Merlin", 3: "Their line of sight" };
+export const LAYER_WORDS: Record<WarmLayer, string> = { 1: "Through your contacts", 2: "Connected on Merlin", 3: "Their line of sight" };
 
 /**
  * Warm paths, the one number (the map, Home's tile, the weekly email, the bell, Ways in): companies with a warm way in,
@@ -458,7 +460,11 @@ export interface CompanyLayerView {
 
 /* ---------- words the app shares ---------- */
 
-/** "2 ways in through people you know": Crystal Ball's chip. */
+/** "You have 2 LinkedIn connections there." The ones the member has not been in touch with. Null with none. */
+export const untouchedWords = (n: number): string | null => (n > 0 ? `You have ${n} LinkedIn ${n === 1 ? "connection" : "connections"} there.` : null);
+/** "2 ways in": a count with LinkedIn connections never in touch in it never says "people you know" (Crystal Ball's chip, Smart ways in). */
+export const waysInWords = (n: number) => `${n} ${n === 1 ? "way" : "ways"} in`;
+/** "2 ways in through people you know": only of ways through someone the member has been in touch with (lib/paths/ways.ts waysTally `known`). */
 export const waysWords = (n: number) => `${n} ${n === 1 ? "way" : "ways"} in through people you know`;
 
 /**
@@ -592,6 +598,11 @@ export interface RouteStepView {
 }
 
 export interface RouteView {
+  /**
+   * The member already wrote to the person this route starts with (their open deal there, lib/pipeline.ts): the next step is
+   * the deal's follow-up, never a first note. `at` and `due` are days; `due` is null with no follow-up set.
+   */
+  wrote?: { at: string | null; due: string | null; /** They answered, or a meeting or proposal is under way. */ back?: true };
   /** Stable across answers (a hash of who it goes through): what a plan keeps. */
   id: string;
   /** "Casey's route", "Write to Rita". */
@@ -808,12 +819,16 @@ export interface RouteText {
   catchUp?: true;
   /** With `catchUp`: the member has been in touch with them ("Catch up with"), else "Say hello to" (lib/paths/ties.ts peerAct). */
   met?: true;
+  /** The member already wrote to them (RouteView.wrote). */
+  wrote?: RouteView["wrote"];
+  /** The member is only connected with them on LinkedIn, never in touch: "Say hello to", never an intro ask (lib/paths/ties.ts helloRoute). */
+  hello?: true;
   /** The evidence says that person can introduce the member to the next one (lib/paths/ties.ts canIntroduce). */
   intro?: true;
 }
 
 /** A route's text (RouteText) from the route itself: the same words whether Warm Paths has the drawing or only the list. */
-export function routeTextOf(v: Pick<RouteView, "nodes" | "links" | "between" | "src" | "type" | "way">): RouteText | null {
+export function routeTextOf(v: Pick<RouteView, "nodes" | "links" | "between" | "src" | "type" | "way" | "wrote">): RouteText | null {
   const last = v.nodes[v.nodes.length - 1];
   const l0 = v.links[0];
   if (!last || !l0 || v.nodes.length < 2) return null;
@@ -824,6 +839,8 @@ export function routeTextOf(v: Pick<RouteView, "nodes" | "links" | "between" | "
     decider: { label: last.label, sub: last.sub, locked: !!last.locked, company: !!last.company },
     cold: v.between === 0 && (v.src === "direct" || !!l0.none),
     ...(catchUpRoute(v) ? { catchUp: true as const, ...(metFirst(v) ? { met: true as const } : {}) } : {}),
+    ...(v.wrote ? { wrote: v.wrote } : {}),
+    ...(helloRoute(v) ? { hello: true as const } : {}),
     ...(canIntroduce(v) ? { intro: true as const } : {}),
   };
 }

@@ -54,10 +54,10 @@ export function warmSourceLine(src: { google: boolean; linkedin: number | null; 
   const num = (x: number) => x.toLocaleString("en-US");
   const locked = n.locked ?? 0;
   const head = n.fit
-    ? `${num(n.fit)} ${n.fit === 1 ? "company that fits you has" : "companies that fit you have"} a warm path${locked ? `, and ${num(locked)} more ${locked === 1 ? "waits" : "wait"} until you open ${locked === 1 ? "it" : "them"}` : ""}`
+    ? `${num(n.fit)} ${n.fit === 1 ? "company that fits you has" : "companies that fit you have"} a way in${locked ? `, and ${num(locked)} more ${locked === 1 ? "waits" : "wait"} until you open ${locked === 1 ? "it" : "them"}` : ""}`
     : locked
-      ? `People you know can get you into ${num(locked)} ${locked === 1 ? "company" : "companies"} you haven't opened yet`
-      : "No warm paths yet";
+      ? `Your contacts and connections open a way into ${num(locked)} ${locked === 1 ? "company" : "companies"} you haven't opened yet`
+      : "No ways in yet";
   const where = from.length ? `, from ${andList(from)}.` : ".";
   const more = !missing.length ? " Every source is connected: new paths show as your network grows." : on.length ? ` ${((x) => x.charAt(0).toUpperCase() + x.slice(1))(andList(missing.map((k) => ADD_WORDS[k])))} for more.` : " Connect Google, your LinkedIn file or a contacts file to find them.";
   if (n.google && on.length === 1 && on[0] === "google") {
@@ -67,11 +67,11 @@ export function warmSourceLine(src: { google: boolean; linkedin: number | null; 
   // rel22: the one layered number (GET /api/paths' warm, the sidebar's and the map's), told first; the part still locked after it.
   if (n.total) {
     const t = n.total.paths, h = n.total.held;
-    const lead = t ? `${num(t)} ${t === 1 ? "company has" : "companies have"} a warm path${where}` : `No warm paths yet${where}`;
+    const lead = t ? `${num(t)} ${t === 1 ? "company has" : "companies have"} a way in${where}` : `No ways in yet${where}`;
     const wait = t && h ? ` ${h === t ? (t === 1 ? "It waits" : "They all wait") : `${num(h)} of them ${h === 1 ? "waits" : "wait"}`} until you open ${h === 1 ? "it" : "them"}.` : "";
-    const allT = n.knownCos && n.knownCos > t ? ` You know someone at ${num(n.knownCos)} companies in all.` : "";
+    const allT = n.knownCos && n.knownCos > t ? ` You have contacts or connections at ${num(n.knownCos)} companies in all.` : "";
     return { line: `${lead}${wait}${more}${allT}`, missing };
   }
-  const all = n.knownCos && n.knownCos > n.fit + locked ? ` You know someone at ${num(n.knownCos)} companies in all.` : "";
+  const all = n.knownCos && n.knownCos > n.fit + locked ? ` You have contacts or connections at ${num(n.knownCos)} companies in all.` : "";
   return { line: `${head}${where}${more}${all}`, missing };
 }

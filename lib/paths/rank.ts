@@ -63,7 +63,7 @@ export type Evidence =
   /** A fractional the member is connected with on Merlin, both sides linked (warm paths' layer 2, lib/paths/links.ts). */
   | { kind: "linked" }
   /** A connection in the member's own LinkedIn import, and nothing else: weak. */
-  | { kind: "linkedin"; since: string | null }
+  | { kind: "linkedin"; since: string | null; /** Mail or a meeting with someone of this name is on file, not proven to be them: nothing says "never in touch". */ maybe?: boolean }
   /** Messages on LinkedIn between the two, from the member's own export: how many, both ways or not, and the last day. Never the words. */
   | { kind: "limsg"; count: number; both: boolean; last: string | null }
   /** One recommended (rec) or endorsed the other on LinkedIn, from the member's own export. `theirs`: they vouched for the member. */
@@ -85,7 +85,7 @@ export type Evidence =
   /** Into the company: they work there. */
   | { kind: "works" }
   /** The two have never met: a note out of the blue. */
-  | { kind: "none" };
+  | { kind: "none"; /** Someone of this name is in the member's own mail or calendar, not proven to be them: "never met" is not said. */ maybe?: boolean };
 
 const DAY = 86_400_000;
 const daysSince = (day: string | null | undefined, nowMs: number) => {
@@ -179,6 +179,11 @@ export function linkStrength(evidence: readonly Evidence[], nowMs: number): numb
   for (const e of evidence) best = Math.max(best, evidenceStrength(e, nowMs));
   return best < 0 ? evidenceStrength({ kind: "none" }, nowMs) : best;
 }
+/**
+ * What the member's first ask counts for. Someone they are only connected with, never in touch, is a note out of the blue: it scores
+ * as one, so the band beside "Long shot" is never "Warm intro" and the map never puts it on the warm side.
+ */
+export const askStrength = (strength: number, noTouch: boolean): number => (noTouch ? Math.min(strength, evidenceStrength({ kind: "none" }, 0)) : strength);
 export const rateStep = (evidence: readonly Evidence[], nowMs: number): PathBand => bandOf(linkStrength(evidence, nowMs));
 
 /**
@@ -302,6 +307,7 @@ export const WAY_BAND_HINT: Record<WayBand, string> = {
 export type RouteType = "Direct connection" | "Direct outreach" | WayBand;
 export const ROUTE_TYPES: readonly RouteType[] = ["Direct outreach", "Long shot", "Good path", "Warm intro", "Direct connection"];
 export function routeTypeOf(r: { est: number; between: number; knows: boolean }): RouteType {
+  if (!r.knows && r.between > 0) return "Long shot";
   if (r.between <= 0) return r.knows ? "Direct connection" : "Direct outreach";
   return wayBandOf(r.est);
 }
@@ -325,12 +331,14 @@ export const PATH_LEVELS: readonly PathLevel[] = ["warm", "known", "cold"];
 export const PATH_LEVEL_WORDS: Record<PathLevel, string> = { warm: "Warm", known: "Known, not met", cold: "Cold" };
 export const PATH_LEVEL_HINT: Record<PathLevel, string> = {
   warm: "Warm: you have a real tie to the first person on this path.",
-  known: "Known: they are in your contacts or your LinkedIn, and you have not met yet.",
+  known: "Known: they are in your contacts, and you have not met yet.",
   cold: "Cold: nobody you know is on this path, so it is a note out of the blue.",
 };
-const KNOWN_ONLY: ReadonlySet<Evidence["kind"]> = new Set(["linkedin", "contact", "invited"]);
+/** Nothing has ever passed between them: a bare LinkedIn connection, an unanswered invitation (owner, Dec 23, 2026). */
+export const NO_TOUCH: ReadonlySet<Evidence["kind"]> = new Set(["linkedin", "invited"]);
+const KNOWN_ONLY: ReadonlySet<Evidence["kind"]> = new Set(["contact"]);
 /** The level of one link, from the strongest thing it rests on (null: nothing at all). */
-export const levelOfEvidence = (top: Evidence | null | undefined): PathLevel => (!top || top.kind === "none" ? "cold" : KNOWN_ONLY.has(top.kind) ? "known" : "warm");
+export const levelOfEvidence = (top: Evidence | null | undefined): PathLevel => (!top || top.kind === "none" || NO_TOUCH.has(top.kind) ? "cold" : KNOWN_ONLY.has(top.kind) ? "known" : "warm");
 /**
  * A route's level: its first link's (how the member knows the first person). An answer from before links carried
  * a level is read from the link's own words, which say "not met" and "never met" in full.
@@ -349,7 +357,8 @@ export const compareLevels = (a: PathLevel, b: PathLevel) => LEVEL_RANK[b] - LEV
  * path; a path through (or to) someone the member has not met says so; a cold note is Direct outreach.
  */
 export function routeLabel(r: { between: number; level: PathLevel }): string {
-  if (r.level === "cold") return "Direct outreach";
+  // Through someone the member is only connected with on LinkedIn: listed, rated lowest.
+  if (r.level === "cold") return r.between > 0 ? "Long shot" : "Direct outreach";
   if (r.between <= 0) return r.level === "warm" ? "Direct connection" : "In your contacts, not met";
   return r.level === "warm" ? "Warm intro" : "Intro through a contact, not met";
 }
@@ -677,13 +686,13 @@ export function evidenceWords(e: Evidence, nowMs: number, at?: string | null): s
     case "linked":
       return "Connected on Merlin";
     case "linkedin":
-      return `From your LinkedIn${y(e.since) ? ` since ${y(e.since)}` : ""}, not met`;
+      return `Connected${y(e.since) ? ` since ${y(e.since)}` : " on LinkedIn"}${e.maybe ? "" : ", never in touch"}`;
     case "limsg":
       return `${e.count} LinkedIn ${e.count === 1 ? "message" : "messages"}${e.both ? " both ways" : ""}${e.last ? `, last ${monthDay(e.last, nowMs)}` : ""}`;
     case "vouch":
       return e.rec ? (e.theirs ? "Recommended you on LinkedIn" : "You recommended them on LinkedIn") : e.theirs ? "Endorsed you on LinkedIn" : "You endorsed them on LinkedIn";
     case "invited":
-      return e.out ? "You invited them on LinkedIn, not connected yet" : "Invited you on LinkedIn, not connected yet";
+      return e.out ? "You invited them on LinkedIn" : "Invited you on LinkedIn";
     case "contact":
       return "In your contacts, not met";
     case "colleague":
@@ -699,6 +708,6 @@ export function evidenceWords(e: Evidence, nowMs: number, at?: string | null): s
     case "works":
       return "Works there";
     case "none":
-      return "You have never met";
+      return e.maybe ? "Someone of this name is in your mail or calendar" : "You have never met";
   }
 }

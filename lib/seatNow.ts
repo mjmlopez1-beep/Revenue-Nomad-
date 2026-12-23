@@ -19,3 +19,12 @@ const val = (c: CellLike) => (c && c.s === "value" && typeof c.v === "string" &&
 /** The same, from a seat's cells as a member sees them. */
 export const seatGoing = (e: { cells: Record<string, unknown> }): boolean =>
   goingNow(val(e.cells.status as CellLike), val(e.cells.end as CellLike), (e.cells.end as CellLike)?.s === "locked");
+
+/**
+ * A note may tell someone "you hold the seat": going, and the record gives a reason to say so (its status, "Ongoing", or a
+ * start month with no end). A seat with no dates and no status says nothing either way, so a note never claims it is theirs now.
+ */
+export const saidNow = (status: string | null | undefined, start: string | null | undefined, end: string | null | undefined, endLocked = false): boolean =>
+  goingNow(status, end, endLocked) && (statedNow(status, end) || !!start);
+export const seatSaidNow = (e: { cells: Record<string, unknown> }): boolean =>
+  saidNow(val(e.cells.status as CellLike), val(e.cells.start as CellLike), val(e.cells.end as CellLike), (e.cells.end as CellLike)?.s === "locked");
