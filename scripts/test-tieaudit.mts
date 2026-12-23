@@ -19,6 +19,7 @@ const kinds:[string,string,any][]=[["now","Marketing",on],["undated","Marketing"
 for(const grouped of [true,false]) for(const [k,fn,x] of kinds){const g=grouped?"g":"u";const id=`c_${g}${k.toLowerCase()}`;mk(id,`${grouped?"Grouply":"Splitly"}${k} Works`);E.push(seat("e"+id,id,fn,fn==="Sales"?`Sal ${grouped?"Grouper":"Splitter"}`:`Mara ${grouped?"Grouper":"Splitter"}`,x,grouped?(fn==="Sales"?"p_0b0b0b0b01":"p_0b0b0b0b02"):undefined));}
 mk("c_giant","Giantmart Stores","1,001+");for(const n of ["Mara Grouper","Mara Splitter","Sal Grouper","Sal Splitter"])E.push(seat("eg"+n.replace(" ",""),"c_giant","Marketing",n,{status:"Ended",start:"2019-01",end:"2020-01"},n.includes("Grouper")?(n[0]==="S"?"p_0b0b0b0b01":"p_0b0b0b0b02"):undefined));
 const solo=["c_solo_a","c_solo_b","c_solo_c"].map((id,i)=>mk(id,`Solo${"abc"[i]} Works`));solo.forEach((id,i)=>E.push(seat("eso"+i,id,"RevOps","Nola Addressly",{})));
+C.push(co("c_side","Sidewise Works","1,001+"));E.push(seat("eside","c_side","RevOps","Wyn Sideman",{}));
 mk("c_inv","Inviteco Works");mk("c_inv2","Inviteleft Works","11–50");mk("c_li","Linkonly Works","11–50");mk("c_dm","Deciders Works");mk("c_many","Manyways Works");
 const other=mk("c_bridge","Bridgeco Works","11–50");
 P[P.findIndex(p=>p.id==="pc_inv")].fields.linkedin="https://www.linkedin.com/in/inv-one";
@@ -30,7 +31,7 @@ const cal=(name:string,email:string,title:string,n:number)=>({key:email,email,na
 const people=[cal("Mara Grouper","mara@g.example","Fractional CMO",60),cal("Mara Splitter","mara@s.example","Fractional CMO",60),cal("Sal Grouper","sal@g.example","Fractional CRO",60),cal("Sal Splitter","sal@s.example","Fractional CRO",60)];
 people.push({key:"nola@solo.example",email:"nola@solo.example",meetings:1,months:1,first:d(70),last:d(70),src:["calendar"]} as any);
 const dmP=[cal("Fern Founderly","fern@cdm.example","Founder & CEO",30),{...cal("Chip Chiefly","chip@cdm.example","",30),title:undefined},{...cal("Bossy Deciderston","bossy@cdm.example","",20),title:undefined}];
-st.network[ME]={google:st.network[ME].google,found:iso(39),cal:{at:iso(0),companies:{c_dm:{domain:"cdm.example",meetings:6,first:d(70),last:d(20),people:dmP}},unmatched:4,real:0,loose:people}};
+st.network[ME]={google:st.network[ME].google,found:iso(39),cal:{at:iso(0),companies:{c_side:{domain:"cside.example",meetings:1,first:d(70),last:d(70),people:[{key:"wyn@cside.example",email:"wyn@cside.example",meetings:1,months:1,first:d(70),last:d(70),src:["calendar"]}]},c_dm:{domain:"cdm.example",meetings:6,first:d(70),last:d(20),people:dmP}},unmatched:4,real:0,loose:people}};
 (st.profiles??={}).mem_nola={function:"RevOps",onboarded:true,fractionals:true};
 const li=(f:string,l:string,c:string,p:string)=>({f,l,c,p,d:"2018-01-02",u:`${f}-${l}`.toLowerCase()});
 const many=["Ana","Ben","Cleo","Dov","Eve","Finn","Gus","Hal"].map(f=>li(f,"Manyton","Manyways Works","Account Manager"));
@@ -73,10 +74,17 @@ check("met by calendar, an address with no name, undated seats in another functi
 check("while the question waits, the connector says why there is no way in through them, and names nobody", split.every((id) => /yes or no/.test(a[id].mcp.waiting_for_the_member ?? "") && !/Splitter|splitter|@/.test(a[id].mcp.waiting_for_the_member)), split.map((id) => a[id].mcp.waiting_for_the_member));
 const k: any = await P2.knownView(TOK.me);
 const asks = k.asks.filter((x: any) => /Splitter$/.test(x.name));
-check("and asked once a person, whatever the number of seats", asks.length === 2 && k.asks.length === 2, k.asks);
+check("and asked once a person, whatever the number of seats", asks.length === 2 && k.asks.length === 3, k.asks);
+const side = k.asks.find((x: any) => x.name === "Wyn Sideman");
+check("not on Merlin, an address with no name, a company set aside, nobody deciding on file: asked about, never nothing", !!side && !a.c_side.r.length && /yes or no/.test(a.c_side.mcp.waiting_for_the_member ?? ""), [k.asks, names(a.c_side)]);
+const Gaps: any = await import("../lib/paths/gaps");
+const line = Gaps.gapsLine(Gaps.gapsOf(seed, await T.loadState(), me));
+check("the log's count: everyone placed has a way in or a question, and it holds no name, address or company", / 0 with neither$/.test(line) && !/@|\.example|Works|Wyn|Splitter|Avery/.test(line), line);
+if (side) await P2.setSame(TOK.me, side.seats[0], side.options[0].token, false);
 for (const q of asks) await P2.setSame(TOK.me, q.seats[0], q.options[0].token, false);
 a = await read();
 check("one yes covers every seat of theirs", split.every((id) => mine(a[id], who(id)).length === 1), split.map((id) => names(a[id])));
+check("a yes at a company set aside opens their own path", mine(a.c_side, "Wyn Sideman").length === 1, names(a.c_side));
 check("and the question is gone from the connector", split.every((id) => !a[id].mcp.waiting_for_the_member), split.map((id) => a[id].mcp.waiting_for_the_member));
 check("the stored records stay apart", new Set(E.filter((e) => /Splitter/.test(e.fields.operator)).map((e) => T.tableInternals.pubId(e.id))).size === 8);
 

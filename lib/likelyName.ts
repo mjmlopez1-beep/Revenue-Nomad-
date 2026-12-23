@@ -41,3 +41,27 @@ export function nameInAddress(email: string | null | undefined): string | null {
   const m = /^([a-z]{2,})[._-]([a-z]{2,})@/i.exec(String(email ?? "").trim());
   return m ? `${m[1]} ${m[2]}`.toLowerCase() : null;
 }
+
+/** Addresses shared by a team or a system, however a person's name looks: never read as someone's name. */
+const SHARED = /^(info|hello|hi|hey|team|sales|support|help|admin|office|contact|billing|accounts?|finance|hr|people|jobs|careers|talent|recruiting|press|media|events?|marketing|legal|security|ops|operations|service|services|customer|success|partners?|partnerships|no|reply|do|not|noreply|calendar|invites?|meet|meetings?|bookings?|scheduling|the|my|web|mail|dev|test)$/;
+/** The full name an address spells, as a name: "xena.pell@acme.example" is "Xena Pell". Null for anything less plain, or a team's address. */
+export function spelledName(email: string | null | undefined): string | null {
+  const n = nameInAddress(email);
+  if (!n || n.split(" ").some((w) => SHARED.test(w))) return null;
+  return n.split(" ").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+}
+/**
+ * At one company: someone with a first name only, or an address with none, reads like this person there ("Xena", "xena@",
+ * "xpell@", "xenap@"). Only to ask.
+ */
+export function readsLike(person: { name?: string | null; email?: string | null }, full: string): boolean {
+  const p = parts(full);
+  if (!p) return false;
+  const firsts = [p.first, ...(FIRSTS.get(p.first) ?? [])];
+  const isFirst = (w: string) => firsts.includes(w) || (FIRSTS.get(w) ?? []).some((x) => firsts.includes(x));
+  const named = words(person.name ?? "");
+  if (named.length) return named.length === 1 && isFirst(named[0]);
+  const local = words(String(person.email ?? "").split("@")[0]).join("");
+  if (local.length < 2 || SHARED.test(local)) return false;
+  return isFirst(local) || p.lasts.some((l) => [l, p.first + l, p.first[0] + l, p.first + l[0]].includes(local));
+}

@@ -46,6 +46,9 @@ export async function register() {
       /* a warning never stops the server starting */
     }
   }
+  // How many people My Network places with no way in and no question (lib/paths/gaps.ts): numbers only, once, after the first pages are ready.
+  if (process.env.NEXT_PHASE !== "phase-production-build" && process.env.NODE_ENV === "production")
+    setTimeout(() => void import("./lib/paths/gaps").then((g) => g.sayGaps()).catch(() => {}), 180_000).unref?.();
   // Putting the uploaded files back from the bucket after a lost volume (docs/RESTORE-RUNBOOK.md): set
   // RN_RESTORE_FILES=1, restart, read the log's FILES RESTORED line, then remove the variable.
   if (process.env.RN_RESTORE_FILES === "1" && process.env.NEXT_PHASE !== "phase-production-build") {

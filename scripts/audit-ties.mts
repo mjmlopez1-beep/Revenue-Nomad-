@@ -93,7 +93,7 @@ for (const k of KINDS) {
       if (/never in touch/.test(w0) && names.google.has(n1)) fault("1. never in touch, with mail or meetings on file", `${at}: ${say(r)}`);
       if (/invited/i.test(w0) && r.between > 0) fault("C. an unanswered invitation used as a way in", `${at}: ${say(r)}`);
       if (r.links[0].none && /can introduce|\byou know\b/i.test(`${r.why} ${r.how.join(" ")}`)) fault("D. never in touch, called someone they know", `${at}: ${r.why} ${r.how.join(" ")}`);
-      for (const l of r.links.slice(1)) if (l.knows && /works? together|worked together|same company/i.test(l.words) && size.get(co) === "1,001+" && !/seat/i.test(l.words)) fault("1. knows, on a shared employer of over 1,000", `${at}: ${say(r)}`);
+      for (const l of r.links.slice(1)) if (l.knows && /works? together|worked together|same company/i.test(l.words) && W0.seed.companies.some((q: Any) => q.fields.employees === "1,001+" && l.words.includes(`at ${q.fields.name}`) && l.words.endsWith(q.fields.name)) && !/seat/i.test(l.words)) fault("1. knows, on a shared employer of over 1,000", `${at}: ${say(r)}`);
       if (r.between >= 2 && r.links[1]?.knows) { const c = x.li.find((q: Any) => fold(`${q.f} ${q.l}`) === n1); const cid = c && W0.seed.companies.find((q: Any) => q.fields.name === c.c)?.id; if (cid && size.get(cid) === "1,001+") fault("1. an introduction through a very large shared employer", `${at}: ${say(r)}`); }
       for (const n of r.nodes.slice(1)) {
         const st = (seatsAt.get(co) ?? []).find((e) => fold(e.operator) === fold(n.label));

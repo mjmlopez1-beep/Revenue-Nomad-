@@ -463,14 +463,23 @@ export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<
 
   /* The best way through each person at each company, best first. */
   const byTarget = new Map<string, Map<string, Raw>>();
-  const viaKey = (r: Raw) => ("key" in r.via ? r.via.key : `d:${r.via.directory.key}`);
+  // One person with two addresses is one way in: the contact the member has been in touch with, then the better way.
+  const personAt = new Map<string, string | null>();
+  const viaKey = (r: Raw) => {
+    if (!("key" in r.via)) return `d:${r.via.directory.key}`;
+    const c = r.via;
+    let p = personAt.get(c.key);
+    if (p === undefined) personAt.set(c.key, (p = personOfContact(w, c)));
+    return p ? `p:${p}` : c.key;
+  };
+  const touched = (r: Raw) => Number("key" in r.via && !neverInTouch(r.via));
   for (const r of raws) {
     if ((++step & 1023) === 0) yield;
     let m = byTarget.get(r.target);
     if (!m) byTarget.set(r.target, (m = new Map()));
     const k = viaKey(r);
     const was = m.get(k);
-    if (!was || r.degree < was.degree || (r.degree === was.degree && r.q > was.q)) m.set(k, r);
+    if (!was || r.degree < was.degree || (r.degree === was.degree && (touched(r) > touched(was) || (touched(r) === touched(was) && r.q > was.q)))) m.set(k, r);
   }
   const out = new Map<string, { paths: PathView[]; n: number; first: number }>();
   const byContact = new Map<string, ContactTarget[]>();

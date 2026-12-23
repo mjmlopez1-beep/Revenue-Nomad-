@@ -414,10 +414,12 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now(), 
   if (n)
     // With the member: their own contacts who hold a seat they can see by name are placed at those companies ("You know this person").
     for (const co of cos) {
-      if (co.set) continue;
+      if (co.set?.by === "you") continue;
       for (const p of co.people) {
+        // Merlin set the company aside (someone selling, a recruiter): only a fractional in a seat there is still theirs.
+        if (co.set && !p.seat) continue;
         // Someone who came as an address alone, matched to a seat holder: at every company they have that seat's name (lib/google companiesOf).
-        const pname = p.name ?? (p.seat ? null : nameByKey.get(p.key)) ?? null;
+        const pname = (p.seat ? null : nameByKey.get(p.key)) ?? p.name ?? null;
         if (p.hidden || !pname || self(p)) continue;
         const email = p.email?.toLowerCase() ?? null;
         // Someone placed here only as the seat holder they are ("You know this person"): the seat, not a job here.
