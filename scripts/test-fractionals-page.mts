@@ -452,20 +452,28 @@ async function browser() {
       // the seed's members: the first who is "new".
       {
         let hit: string | null = null;
+        // Already asked in an earlier pass over this world (Connect is kept now, so each pass uses someone up).
+        let before: string | null = null;
+        let tried = 0;
         for (const m of seed.members.slice(40, 90)) {
           if (m.email === who.email) continue;
           await find.fill(m.email);
           await sheet.locator("[data-on-merlin='1']").first().waitFor({ timeout: 2500 }).catch(() => {});
-          if ((await sheet.locator("[data-on-merlin='1']").first().getAttribute("data-standing").catch(() => null)) === "new" && (await sheet.locator("[data-on-merlin='1']").first().getByRole("button", { name: "Connect" }).count())) {
+          const on = sheet.locator("[data-on-merlin='1']").first();
+          if (!(await on.count())) continue;
+          if ((await on.getAttribute("data-standing")) === "connected" || (await on.locator("[data-member-connect='asked']").count())) before = m.name;
+          if ((await on.getAttribute("data-standing")) === "new" && (await on.getByRole("button", { name: "Connect" }).count())) {
             hit = m.name;
             break;
           }
+          // Enough to know: this pass has nobody new left.
+          if (before && tried++ > 5) break;
         }
-        check(`${tag}: some member on Merlin shows Connect in the invite sheet`, !!hit);
+        check(`${tag}: some member on Merlin shows Connect in the invite sheet, or Request sent from before`, !!hit || !!before);
         if (hit) {
           await sheet.locator("[data-on-merlin='1']").first().getByRole("button", { name: "Connect" }).click();
-          await sheet.locator("[data-member-connect='asked']").first().waitFor({ timeout: 6000 }).catch(() => {});
-          check(`${tag}: Connect says Request sent on the row, and the invite sheet stays`, /Request sent/.test(await sheet.locator("[data-on-merlin='1']").first().innerText()) && (await pg.locator(".ms-compose").count()) === 0 && (await sheet.count()) === 1, { row: (await sheet.locator("[data-on-merlin='1']").first().innerText()).slice(0, 200), compose: await pg.locator(".ms-compose").count(), sheets: await sheet.count() });
+          await sheet.locator("[data-member-connect='asked'], [data-member-connect='connected']").first().waitFor({ timeout: 6000 }).catch(() => {});
+          check(`${tag}: Connect says Request sent on the row (Connected when they had asked first), and the invite sheet stays`, /Request sent|\nConnected$/.test(await sheet.locator("[data-on-merlin='1']").first().innerText()) && (await pg.locator(".ms-compose").count()) === 0 && (await sheet.count()) === 1, { row: (await sheet.locator("[data-on-merlin='1']").first().innerText()).slice(0, 200), compose: await pg.locator(".ms-compose").count(), sheets: await sheet.count() });
         }
         // Two words narrow at once: "<first> <last initial>" shows only people whose first name and last name start so.
         const parts = (hit ?? who.name).split(" ");
