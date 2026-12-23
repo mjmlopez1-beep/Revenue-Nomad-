@@ -115,7 +115,7 @@ export const state = {
   profiles: Object.fromEntries([
     ...VIEWERS.map((k) => [`mem_${k}`, { function: "Sales", title: "Fractional VP Sales", onboarded: true, fractionals: true, icp: { industries: ["SaaS"], employees: ["51–200"], revenue: [], countries: [], motion: [] } }]),
     ["mem_au", { function: "Sales", title: "Fractional VP Sales", onboarded: true, fractionals: true, icp: { industries: ["SaaS"], employees: ["51–200"], revenue: [], countries: [], motion: [] } }],
-    ...others.map(([k, , title]) => [`mem_${k}`, { fractionals: k !== "hana" && k !== "hal", title, onboarded: true, ...(k === "theo" ? { linkedinUrl: "https://www.linkedin.com/in/theo-mars-made" } : {}) }]),
+    ...others.map(([k, , title]) => [`mem_${k}`, { fractionals: k !== "hana" && k !== "hal", title, onboarded: true, ...(k === "theo" ? { linkedin: "https://www.linkedin.com/in/theo-mars-made" } : {}) }]),
   ]),
   blocks: { mem_jo: ["mem_rex"], mem_bea: ["mem_jo"] },
   conversations: [

@@ -421,6 +421,67 @@ try {
     await look(p, "claude-ask", w);
     await p.context().close();
   }
+  /* what an audit of real companies found */
+  console.log("\nThe audit's rules");
+  for (const w of sizes) {
+    const p = await open(main, X.AUDIT, w);
+    await ready(p);
+    const text = () => p.locator("[data-w2-view]").innerText();
+    check("home: nobody with an unanswered invite, and no page heading, is on it", !/Ruth|Theo|Tool Catalog/.test((await text()).split("More ways to look")[0]), await text());
+    await look(p, "audit-home", w);
+    const { find, home } = finder(p);
+    await find("Tool Catalog");
+    check("a page heading saved as a person is not found", !/Tool Catalog/.test(await p.locator(".w2-hits b").allInnerTexts().then((x) => x.join()).catch(() => "")));
+    await home();
+    await find("halcyon");
+    await p.locator(".w2-hits button").last().click();
+    await ready(p, "co");
+    check("Halcyon: Dana is the way in, and Ruth, only invited, is not", (await h1(p)) === "Dana works with Halcyon Freight now. Catch up first." && !(await p.locator(".w2-ways, .w2-ppl").allInnerTexts()).some((x) => /Ruth/.test(x)), await text());
+    await look(p, "audit-invited", w);
+    await home();
+    await find("juniper grid");
+    await p.locator(".w2-hits button").last().click();
+    await ready(p, "co");
+    check("Juniper: Dana's past seat is the member's own path, held a seat there", /held a seat there/i.test(await text()) && !/works there/i.test(await text()), await text());
+    await look(p, "audit-held-a-seat", w);
+    await home();
+    await find("Noor");
+    await p.locator(".w2-hits button").first().click();
+    await ready(p, "person");
+    if (w === 390) {
+      check("never in touch: greeted first, the year they connected, and not called known", /^Say hello to Noor first\.$|^Noor works at Fernhill Data\.$/.test(await h1(p)) && /Connected since 2023/.test(await text()) && !/you know/i.test(await text()), await text());
+      await look(p, "audit-never-in-touch", w);
+      await p.locator("[data-w2-view=person] .w2-wide").first().click();
+      await sheet(p).waitFor();
+      const t = `${await sheet(p).innerText()} ${await sheet(p).locator("textarea").inputValue()}`;
+      check("...the note says hello and asks for nothing", /Say hello to Noor/.test(t) && !/introduc|right person/i.test(t), t);
+      await p.locator("[data-w2-send=copy]").click();
+      await p.locator("[data-sent-yes]").click();
+      await sleep(1500);
+      await p.keyboard.press("Escape");
+      const done = p.getByRole("button", { name: "Back to Warm Paths" });
+      if (await done.count()) await done.click();
+      await home();
+      await find("Noor");
+      await p.locator(".w2-hits button").first().click();
+      await ready(p, "person");
+    }
+    check("a note sent: their page says so and offers the follow-up, never a first note", /^You wrote to Noor/.test(await h1(p)) && (await p.getByRole("button", { name: "Follow up with Noor" }).count()) === 1 && !/say hello/i.test(await text()), await text());
+    await look(p, "audit-wrote", w);
+    await p.getByRole("button", { name: "Follow up with Noor" }).click();
+    await p.locator("[role=dialog]").waitFor();
+    check("...and its button opens the follow-up", /Noor/.test(await p.locator("[role=dialog]").innerText()), await p.locator("[role=dialog]").innerText());
+    await sleep(600);
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `audit-follow-up-${w}.png`) });
+    await p.keyboard.press("Escape");
+    await home();
+    await find("fernhill");
+    await p.locator(".w2-hits button").last().click();
+    await ready(p, "co");
+    check("...and so does the company's page", (await p.locator("[data-w2-step=follow]").count()) === 1 && !/say hello/i.test(await text()), await text());
+    await look(p, "audit-wrote-company", w);
+    await p.context().close();
+  }
   main.stop();
 
   /* people their Claude found, and Gmail on without permission yet */
