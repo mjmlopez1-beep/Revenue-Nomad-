@@ -15,6 +15,7 @@
  * It makes and drops databases of its own. Without RN_TEST_DATABASE_URL it skips, except in CI (CI=true), where it fails.
  * Counts only: every id and name is made up.
  */
+import { diceInt } from "./dice.mjs";
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -159,13 +160,7 @@ async function feed() {
   await db.connect();
   const one = async (sql: string, args: unknown[] = []) => (await db.query(sql, args)).rows[0];
 
-  let x = 11;
-  const rnd = (n: number) => {
-    x = (x + 0x6d2b79f5) | 0;
-    let t = Math.imul(x ^ (x >>> 15), 1 | x);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return Math.floor((((t ^ (t >>> 14)) >>> 0) / 2 ** 32) * n);
-  };
+  const rnd = diceInt(11);
   const M = Array.from({ length: 12 }, (_, i) => `mem_f${i}`);
   const at = (i: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString();
   let tick = 0;

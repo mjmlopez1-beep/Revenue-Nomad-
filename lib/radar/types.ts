@@ -501,6 +501,14 @@ export interface RadarSigView {
   weight?: "Strong" | "Some" | "Light";
 }
 
+/** A day's companies, and those no newer day lists (`once`): what a count over several days adds up. */
+export interface RadarDayCount {
+  day: string;
+  companies: number;
+  once?: number;
+}
+/** How many companies those days list, each once however many of the days list it. */
+export const companiesIn = (days: readonly RadarDayCount[], on: (day: string) => boolean): number => days.reduce((n, d) => (on(d.day) ? n + (d.once ?? d.companies) : n), 0);
 /**
  * GET /api/table?radar=1[&day=YYYY-MM-DD]: one day's companies (the latest day with any, with no
  * day), what Home, Today's moves and the connect moment read. With &range= (the page): a range of
@@ -526,7 +534,7 @@ export interface RadarView {
    * The last RADAR_VIEW_DAYS days, today first, with how many companies each has: what counts
    * what is new since the member last looked (Home's "Since your last visit", the menu's count).
    */
-  days: { day: string; companies: number }[];
+  days: RadarDayCount[];
   /** With &range= only: the range shown, or null for one day (a day's link that is still kept). */
   range?: RadarRange | null;
   /** With &range= only: each range with how many companies it lists (the switcher), Today first. */

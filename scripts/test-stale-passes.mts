@@ -18,7 +18,7 @@ let failed = 0;
 const check = (name: string, ok: unknown, more?: unknown) => {
   if (ok) passed++;
   else failed++;
-  console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || more === undefined ? "" : `: ${JSON.stringify(more).slice(0, 600)}`}`);
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || more === undefined ? "" : `: ${JSON.stringify(more).slice(0, 1500)}`}`);
 };
 
 const W = makeWorld({ companies: 3000, history: true });
@@ -62,12 +62,15 @@ const freshIds = async (i: number) => {
   const m = T.memberByToken(seed, W.ACTIVE[i].token, s)!;
   return JSON.stringify([...new Set([...R.dayRowsFresh(seed, s, m, Date.now()).byDay.values()].flatMap((rows) => rows.map((x) => x.c)))].sort());
 };
+/** Until the refresh for the last commit is in: asked for by a read, none under way and none waiting for its gap (a pass from before is rightly served until then). */
 const settle = async () => {
+  await idsNow(0);
+  const busy = () => Sg.refreshStats().running || Sg.refreshStats().waiting;
   for (let k = 0; k < 400; k++) {
     await new Promise((r) => setTimeout(r, 50));
-    if (!Sg.refreshStats().running) {
+    if (!busy()) {
       await new Promise((r) => setTimeout(r, 400));
-      if (!Sg.refreshStats().running) return;
+      if (!busy()) return;
     }
   }
 };
@@ -151,9 +154,17 @@ const ownMs = (): number => {
   await settle();
   const s = await T.loadState();
   const t = Date.now();
+  const [was, wasRefresh] = [Sg.staleStats(), Sg.refreshStats()];
   const app = JSON.stringify(await Sg.detectSignalsSliced(seed, s, t - 31 * DAY, t));
   const fresh = JSON.stringify(Sg.detectCheck.asOf(seed, s, t - 31 * DAY, t));
-  check("commits stopped: the pass served equals a fresh pass as of the hour", app === fresh);
+  // This failed once and never again: a failure says which pass, at what minute and for which version, whether it was one from before, and where it differs.
+  let at = 0;
+  if (app !== fresh) while (app[at] === fresh[at]) at++;
+  check("commits stopped: the pass served equals a fresh pass as of the hour", app === fresh, {
+    pass: "signals of the last 31 days", minute: new Date(t).toISOString().slice(0, 16), endMinute: new Date().toISOString().slice(0, 16),
+    version: T.viewVersion(s), versionNow: T.viewVersion(await T.loadState()), staleBefore: was, staleAfter: Sg.staleStats(), refreshBefore: wasRefresh, refreshAfter: Sg.refreshStats(),
+    lengths: [app.length, fresh.length], served: app.slice(Math.max(0, at - 80), at + 120), fresh: fresh.slice(Math.max(0, at - 80), at + 120),
+  });
   const same = [];
   for (const i of [0, 1, 2, 3]) same.push((await idsNow(i)) === (await freshIds(i)));
   check("commits stopped: each member's Crystal Ball equals one worked out fresh", same.every(Boolean), same);

@@ -26,6 +26,7 @@ import { companyFacts } from "../radar/signals";
 import { icpIsEmpty, inIcp, warmthMultiplier } from "../radar/match";
 import { crystalCompanyIds, warmCrystal } from "../radar";
 import { passesFresh, passToken } from "../radar/signals";
+import { runSync, STEP_EVERY } from "../radar/steps";
 const tokenIds = new WeakMap<object, number>();
 let tokenNext = 0;
 const tokenId = (t: object) => tokenIds.get(t) ?? (tokenIds.set(t, ++tokenNext), tokenNext);
@@ -639,7 +640,10 @@ export function poolOf(n: MemberNetwork): Map<string, NetPerson> {
  * they can see), never their own seats. It reads this member's network and nothing of anyone else's, and it is
  * shown to them alone (networkView); the connector never names these people.
  */
-export function seatMatchesOf(seed: Seed, s: State, m: Member, n: MemberNetwork | undefined): SeatMatch[] {
+export const seatMatchesOf = (seed: Seed, s: State, m: Member, n: MemberNetwork | undefined): SeatMatch[] => runSync(seatMatchSteps(seed, s, m, n));
+/** seatMatchesOf in steps (lib/radar/steps.ts), for a reader that gives the thread back between them. */
+export function* seatMatchSteps(seed: Seed, s: State, m: Member, n: MemberNetwork | undefined): Generator<void, SeatMatch[]> {
+  let at = 0;
   if (!n) return [];
   const g = graphOf(seed, s);
   const idx = T.memberIndex(seed, s);
@@ -661,6 +665,7 @@ export function seatMatchesOf(seed: Seed, s: State, m: Member, n: MemberNetwork 
   const seen = new Set<string>();
   const blocked = blockedWith(s, m.id);
   for (const p of pool.values()) {
+    if ((at++ & STEP_EVERY) === 0) yield;
     if (hidden.has(p.key)) continue;
     const cands: { id: string; via: SeatMatch["via"] }[] = [];
     const who = p.email ? byEmail.get(p.email.trim().toLowerCase()) : undefined;
@@ -758,6 +763,12 @@ export function companiesOf(seed: Seed, s: State, n: MemberNetwork | undefined, 
     memo.by.set(k, (kept = { b, list }));
   }
   return kept.list;
+}
+/** The member's company list when it is already kept for this state, else null: nothing is worked out. */
+export function companiesKept(seed: Seed, s: State, n: MemberNetwork, nowMs: number, m: Member): CompaniesList | null {
+  if (!isCommittedState(s)) return null;
+  const kept = companiesMemoOf(seed, s).by.get(`${noOf(n)}:${noOf(m)}`);
+  return kept && kept.b === crystalBucket(m.id, nowMs) ? kept.list : null;
 }
 type CompaniesList = (NetCompanyView & { internal: string })[];
 type CompaniesMemo = { seed: Seed; /** By the network and the member as they stand (noOf): a sync makes a new one, and the old goes last. */ by: Room<{ b: number; list: CompaniesList }> };

@@ -1547,7 +1547,7 @@ const warmMemo = new WeakMap<State, Room<WarmView>>();
  * keeps everyone's answers too (carriedAcross `came`); someone here for the first time does not.
  */
 export const WAY_BLIND: ReadonlySet<string> = new Set([
-  "ledger", "held", "signals", "ips", "lockedViews", "firstOpen", "visitDays", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "digest",
+  "ledger", "held", "signals", "ips", "lockedViews", "firstOpen", "visitDays", "zones", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "digest",
   "schedule", "reportLog", "referralPaid", "fixLog", "signins", "signinWaits", "emailGrants", "tokens", "aiUsage", "aiDrafts", "messageAi", "evidenceAi",
   "auditAi", "outbox", "companyNotes", "personDrafts", "websites", "moves", "found", "findMisses", "integrations", "inviteJoins", "setupDrafts",
   "granola", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "leadersRun", "leadersDaily", "ownSitesJob",

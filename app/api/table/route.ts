@@ -13,11 +13,12 @@ const publicBenchLive = async () => {
 import { NextRequest, NextResponse } from "next/server";
 import { MIN_COMPRESS, compressText, encodingOf, type Enc as CompressEnc } from "@/lib/compress";
 import {
-  ABOUT_MAX, ActionError, AdminOnlyError, aboutCells, billingVisit, companyNotesFor, confirmQueueFor, personDraftsFor, setupDraftFor, buildView, exportState, inviterName, isAdmin, joinMember, memberByEmail, memberForToken, partnersView, perform, searchMembers, tableHolds, touch, viewPatch, viewVersion, type Action,
+  ABOUT_MAX, ActionError, AdminOnlyError, aboutCells, billingVisit, companyNotesFor, confirmQueueFor, personDraftsFor, setupDraftFor, buildView, exportState, inviterName, isAdmin, joinMember, keepZone, memberByEmail, memberForToken, partnersView, perform, searchMembers, tableHolds, touch, viewPatch, viewVersion, zoneOf, loadState, type Action,
 } from "@/lib/table";
 import { stateVersion, memberClientIds, sealStats } from "@/lib/table";
 import type { ActionResult } from "@/lib/tableTypes";
 import { emailEnabled, mailTag, sendEmailResult, type SendOutcome } from "@/lib/email";
+import { localDay, realZone } from "@/lib/localDay";
 import { clientIp, limited } from "@/lib/rateLimit";
 import { connectionOf } from "@/lib/mcp/oauth";
 import { OWN_READS, memberRead } from "@/lib/usageGuard";
@@ -498,7 +499,9 @@ export const GET = guarded(async (req: NextRequest) => {
   // Every read counts against the member's limits, a shared one too (the limits come first, then the work is shared).
   const stop = readLimits(req, who);
   if (stop) return stop;
-  return sharedResponse(await shareResponse(who, key, () => tableGet(req, true), pageLane(req) ? "page" : "read"));
+  // A page of the member's day is never handed on past their own midnight (lib/localDay.ts).
+  const day = pageLane(req) ? `|${localDay(Date.now(), realZone(req.nextUrl.searchParams.get("tz")) ?? zoneOf(await loadState(), who))}` : "";
+  return sharedResponse(await shareResponse(who, key + day, () => tableGet(req, true), pageLane(req) ? "page" : "read"));
 });
 
 // Page loads: per member when signed in (PAGE_LOADS_MEMBER), per address when not (PAGE_LOADS_IP), so a member
@@ -688,8 +691,9 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     if (!token) return err("You're signed out. Sign in again to see this company.", 401);
     const ids = record.split(",").map((x) => x.trim()).filter((x) => /^[A-Za-z0-9_-]{1,80}$/.test(x)).slice(0, 50);
     const tz = req.nextUrl.searchParams.get("tz");
+    void keepZone(token, tz).catch((e) => console.error("time zone not saved", e));
     const { companyRecords } = await import("@/lib/company/records");
-    const m = await companyRecords(token, ids, { tz: tz && /^[A-Za-z0-9_+\-/]{1,64}$/.test(tz) ? tz : null });
+    const m = await companyRecords(token, ids, { tz });
     return sendJson(req, { records: [...m.values()] }, { "cache-control": "no-store" });
   }
   if (req.nextUrl.searchParams.get("partners") !== null) {
@@ -778,7 +782,9 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   if (req.nextUrl.searchParams.get("home") !== null) {
     const tz = req.nextUrl.searchParams.get("tz");
     const since = req.nextUrl.searchParams.get("since");
-    const d = await homeDay(token, tz && /^[A-Za-z0-9_+\-/]{1,64}$/.test(tz) ? tz : null, Date.now(), /^\d{4}-\d\d-\d\dT[\d:.]{5,12}Z$/.test(since ?? "") ? since : null);
+    // The member's own day, for what has no browser to ask: the morning email, Slack, Crystal Ball's page, the connector.
+    void keepZone(token, tz).catch((e) => console.error("time zone not saved", e));
+    const d = await homeDay(token, tz, Date.now(), /^\d{4}-\d\d-\d\dT[\d:.]{5,12}Z$/.test(since ?? "") ? since : null);
     return d ? sendJson(req, d, { "cache-control": "no-store" }) : err("You're signed out. Sign in again to see your day.", 401);
   }
   // ?compact=2 (the page asks for it): put together from blocks compressed once for everyone, as gzip. Anyone who can't take gzip gets ?compact=1's.
