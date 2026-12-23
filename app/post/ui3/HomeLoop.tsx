@@ -29,9 +29,11 @@ import { openContract } from "../contracts/open";
 import { CoLogo, Av, ownClick } from "./parts";
 import { Bone } from "../bones";
 import { Ic } from "./icons";
+import { MemberConnect } from "../InviteOne";
 import { ConnectButton, openConversation } from "../Messages";
 import { act as podAct } from "../pods/api";
 import { askedOf } from "./dealState";
+import { connectMember, connectNotNow } from "../growStore";
 import { NextStepSheet } from "./NextStep";
 import { icpIsBlank } from "@/lib/idealClient";
 import { useMedia } from "../hooks";
@@ -153,6 +155,7 @@ function FirstTarget({ day, t }: { day: HomeDay; t: DayTarget }) {
         </div>
       ) : null}
       {all && more ? <Picks day={openPicks(day)} n={0} /> : null}
+      <Requests />
       {slack && !slack.done ? (
         <div className="dl-row1 quiet" data-first-slack>
           <span>Get daily picks in Slack</span>
@@ -601,6 +604,11 @@ function Network({ net, n }: { net: DayNetwork; n: number }) {
   const c = useApp();
   const [all, setAll] = useState(false);
   const { connect, joins, pod } = net;
+  // Said yes to here: the headline stops saying they want to connect the moment they are connected.
+  const [met, setMet] = useState<string[]>([]);
+  const open = joins.filter((j) => !met.includes(j.key));
+  const last = joins.find((j) => j.key === met[met.length - 1]);
+  const joinWords = open.length || !last ? joinsHead(open.length ? open : joins) : `You and ${last.first} are connected.`;
   const lead = connect.length ? "connect" : joins.length ? "joins" : "pod";
   const small = useMedia(PHONE);
   const [more, setMore] = useState(false);
@@ -610,7 +618,7 @@ function Network({ net, n }: { net: DayNetwork; n: number }) {
     <section className="m-panel dl-box dl-net" aria-labelledby="dl-net" data-day-network={connect.length}>
       <div className="dl-line">
         <Head n={n} tab="Your Fractional Network" cls="moss" id="dl-net">
-          {lead === "connect" ? networkHead(connect.length) : lead === "joins" ? joinsHead(joins) : podTitle(pod!)}
+          {lead === "connect" ? networkHead(connect.length) : lead === "joins" ? joinWords : podTitle(pod!)}
         </Head>
       </div>
       {connect.length ? (
@@ -626,7 +634,7 @@ function Network({ net, n }: { net: DayNetwork; n: number }) {
               </span>
               <h3 className="dl-h3">{p.head}</h3>
               {p.sub ? <p className="dl-mut">{p.sub}</p> : null}
-              <ConnectButton member={{ id: p.id, first: p.first }} className="m-btn m-btn-primary" shared={p.shared.length ? { names: p.shared } : null} />
+              <MemberConnect m={p} className="m-btn m-btn-primary" />
             </li>
           ))}
         </ul>
@@ -641,18 +649,18 @@ function Network({ net, n }: { net: DayNetwork; n: number }) {
         <div className="dl-net-b">
           {joins.length ? (
             <div className="dl-joins" data-day-joins={joins.length}>
-              {lead === "joins" ? null : <h3 className="dl-h3 big">{joinsHead(joins)}</h3>}
+              {lead === "joins" ? null : <h3 className="dl-h3 big">{joinWords}</h3>}
               <ul className="dl-rows">
-                {shown.map((j) => (
+                {shown.map((j) => j.kind === "request" ? <RequestRow key={j.key} j={j} yes={() => setMet((m) => [...m, j.key])} /> : (
                   <li key={j.key} data-join={j.kind}>
                     <Av name={j.name} s={38} />
                     <span>
                       <b>
-                        {j.name} {j.kind === "accepted" ? "accepted" : "wants to connect"}
+                        {j.name} {j.kind === "accepted" ? "accepted" : "wrote to you"}
                       </b>
                       <small>{j.sub}</small>
                     </span>
-                    <ConnectButton member={{ id: j.id, first: j.first }} label={j.kind === "accepted" ? "Say hello" : "Accept"} className="m-btn m-btn-secondary" opener={j.kind === "accepted" ? `Hi ${j.first}, good to see you on Merlin. What kind of clients are you looking for?` : `Hi ${j.first}, happy to connect. What kind of clients are you looking for?`} />
+                    <ConnectButton member={{ id: j.id, first: j.first }} className="m-btn m-btn-secondary" conversationId={j.chat ?? null} opener={`Hi ${j.first}, good to see you on Merlin. What kind of clients are you looking for?`} />
                   </li>
                 ))}
               </ul>
@@ -677,6 +685,76 @@ function Network({ net, n }: { net: DayNetwork; n: number }) {
         </button>
       </div>
     </section>
+  );
+}
+
+/** Who wants to connect, where Home isn't the full day yet (set-up, the first target): the bell leads here, so the answer is here. */
+export function Requests() {
+  const [open] = useState(() => new Set<string>());
+  const day = useDay(true).day;
+  const rows = (day?.network?.joins ?? []).filter((j) => j.kind === "request");
+  // Answered with a yes, a row stays as "Connected" until Home is opened again: the day read after it no longer has it.
+  const [seen, setSeen] = useState<DayNetwork["joins"]>([]);
+  useEffect(() => {
+    const add = rows.filter((j) => !open.has(j.key));
+    add.forEach((j) => open.add(j.key));
+    if (add.length) setSeen((s) => [...s, ...add]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [day]);
+  if (!seen.length) return null;
+  return (
+    <section className="m-panel dl-box dl-net" aria-label={joinsHead(seen)} data-day-requests={seen.length}>
+      <div className="dl-joins">
+        <ul className="dl-rows">
+          {seen.map((j) => (
+            <RequestRow key={j.key} j={j} gone={() => setSeen((s) => s.filter((x) => x.key !== j.key))} />
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+/** Someone on Merlin tapped Connect: one tap connects the two, and "Not now" takes the row away for good. They are never told. */
+function RequestRow({ j, gone, yes: met }: { j: DayNetwork["joins"][number]; gone?: () => void; yes?: () => void }) {
+  const toast = useToast();
+  const [st, setSt] = useState<"open" | "busy" | "connected" | "gone">("open");
+  const answer = async (yes: boolean) => {
+    if (st === "busy") return;
+    setSt("busy");
+    const r = await (yes ? connectMember(j.id) : connectNotNow(j.id));
+    if (r.error) return setSt("open"), toast(r.error, true);
+    setSt(yes ? "connected" : "gone");
+    if (yes) met?.();
+    // "Connected" stays on the row until Home is opened again.
+    if (!yes) gone?.(), void loadDay();
+  };
+  if (st === "gone") return null;
+  return (
+    <li data-join="request" data-request={st}>
+      <Av name={j.name} s={38} />
+      <span>
+        <b>
+          {j.name}
+          {st === "connected" ? null : " wants to connect"}
+        </b>
+        <small>{j.sub}</small>
+      </span>
+      {st === "connected" ? (
+        <strong className="dl-yes" role="status">
+          Connected
+        </strong>
+      ) : (
+        <span className="dl-ans">
+          <button type="button" className="dl-link" disabled={st === "busy"} onClick={() => void answer(false)} aria-label={`Not now, ${j.first}`}>
+            Not now
+          </button>
+          <button type="button" className="m-btn m-btn-primary" disabled={st === "busy"} onClick={() => void answer(true)} aria-label={`Connect with ${j.first}`}>
+            Connect
+          </button>
+        </span>
+      )}
+    </li>
   );
 }
 

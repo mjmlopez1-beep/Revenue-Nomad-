@@ -250,7 +250,10 @@ async function browser() {
       }
       const afterName = await names();
       check(`${tag}: typing "${first}" keeps ${target} and narrows the cards`, narrowed && afterName.includes(target) && afterName.length < all.length + 1 && afterName.length <= all.length, { n: afterName.length, of: all.length });
-      check(`${tag}: the count beside it matches the cards`, (await stateN()) === afterName.length, [await pg.locator("[data-fx-state]").innerText(), afterName.length]);
+      // Read together once the page is still: on a busy machine the cards draw a moment after the count.
+      let pair = [await stateN(), afterName.length];
+      for (let k = 0; k < 20 && pair[0] !== pair[1]; k++) await pg.waitForTimeout(150), (pair = [await stateN(), (await names()).length]);
+      check(`${tag}: the count beside it matches the cards`, pair[0] === pair[1], [await pg.locator("[data-fx-state]").innerText(), pair]);
       await search.fill("zzqxlionel");
       await pg.waitForTimeout(300);
       const empty = pg.locator("[data-fx-empty]");
@@ -352,27 +355,27 @@ async function browser() {
       await pg.keyboard.press("Escape");
       await settle();
       check(`${tag}: Esc closes it and stays on the page`, (await pg.locator('[role="dialog"]').count()) === 0 && /p=fractionals|p=peers/.test(pg.url()));
-      // Connect is one tap (owner, Dec 18): it reads Connection sent at once, with no sheet; only with no address
+      // Invite is one tap (owner, Dec 18): it reads Invite sent at once, with no sheet; only with no address
       // anywhere does a sheet open, asking for one.
-      const connect = pg.locator("[data-fx-card] .cm-act-main button", { hasText: /^Connect$/ }).first();
+      const connect = pg.locator("[data-fx-card] .cm-act-main button", { hasText: /^Invite$/ }).first();
       if (await connect.count()) {
-        const id = await pg.evaluate(() => [...document.querySelectorAll("[data-fx-card]")].find((c) => /^Connect$/.test((c.querySelector(".cm-act-main button") as HTMLElement)?.innerText.trim() ?? ""))?.getAttribute("data-fx-card") ?? "");
-        await pg.locator(`[data-fx-card="${id}"] .cm-act-main button`, { hasText: /^Connect$/ }).click();
+        const id = await pg.evaluate(() => [...document.querySelectorAll("[data-fx-card]")].find((c) => /^Invite$/.test((c.querySelector(".cm-act-main button") as HTMLElement)?.innerText.trim() ?? ""))?.getAttribute("data-fx-card") ?? "");
+        await pg.locator(`[data-fx-card="${id}"] .cm-act-main button`, { hasText: /^Invite$/ }).click();
         const one = pg.locator(`[data-fx-card="${id}"] .cm-act-main`);
-        const sentNow = /Connection sent/.test(await one.innerText().catch(() => ""));
+        const sentNow = /Invite sent/.test(await one.innerText().catch(() => ""));
         await settle();
         await pg.waitForTimeout(800);
         const dialogs = await pg.locator('[role="dialog"]').count();
         const asks = dialogs >= 1 && (await pg.locator('[role="dialog"] input[type="email"]').count()) >= 1;
-        const sent = /Connection sent/.test(await one.innerText().catch(() => ""));
-        // A refusal (the server can't invite them from here): the button turns back to Connect and the reason is said.
-        const back = /^Connect$/.test((await one.innerText().catch(() => "")).trim());
+        const sent = /Invite sent/.test(await one.innerText().catch(() => ""));
+        // A refusal (the server can't invite them from here): the button turns back to Invite and the reason is said.
+        const back = /^Invite$/.test((await one.innerText().catch(() => "")).trim());
         const said = (await pg.locator('[role="status"], [role="alert"]').allInnerTexts()).some((x: string) => /can't|cannot|won't|didn't/i.test(x));
-        // The list said what the tap does (lib/grow.ts connectReach): send reads Connection sent at once with no sheet; ask
+        // The list said what the tap does (lib/grow.ts connectReach): send reads Invite sent at once with no sheet; ask
         // opens the ask for their email, and copy the sheet with why, both with nothing flashed as sent first.
         const reach = await pg.locator(`[data-fx-card="${id}"] [data-connect-reach]`).getAttribute("data-connect-reach").catch(() => null);
         check(
-          `${tag}: Connect does what its card says on one tap (reach ${reach}): send reads Connection sent with no sheet; with no address the ask opens and nothing flashes as sent`,
+          `${tag}: Invite does what its card says on one tap (reach ${reach}): send reads Invite sent with no sheet; with no address the ask opens and nothing flashes as sent`,
           reach === "send" ? sentNow && sent && dialogs === 0 : reach === "ask" ? asks && !sentNow : reach === "copy" ? dialogs >= 1 && !sentNow : false,
           { reach, sentNow, sent, dialogs, asks, back, said },
         );
@@ -413,7 +416,7 @@ async function browser() {
       const find = sheet.locator("[data-invite-find]");
       check(`${tag}: the invite opens on one field, Name or email`, (await sheet.getByLabel("Name or email").count()) === 1);
       // Someone not on Merlin, by name (a seat holder on the cards).
-      const notOn = await pg.evaluate(() => [...document.querySelectorAll("[data-fx-card]")].find((c) => /^Connect$/.test((c.querySelector(".cm-act-main") as HTMLElement)?.innerText.trim()))?.querySelector(".cm-card-h b")?.textContent ?? null);
+      const notOn = await pg.evaluate(() => [...document.querySelectorAll("[data-fx-card]")].find((c) => /^Invite$/.test((c.querySelector(".cm-act-main") as HTMLElement)?.innerText.trim()))?.querySelector(".cm-card-h b")?.textContent ?? null);
       if (notOn) {
         await find.fill(notOn.split(" ")[0]);
         await sheet.locator("[data-invite-found] li").first().waitFor({ timeout: 6000 }).catch(() => {});
@@ -440,53 +443,40 @@ async function browser() {
       await find.fill(other.email);
       await sheet.locator("[data-on-merlin]").first().waitFor({ timeout: 6000 }).catch(() => {});
       const known = await sheet.innerText();
-      // Where the member stands with them, as the directory says it: Connected (Message), a conversation (Message), or Already on Merlin (Connect).
+      // Where the member stands with them, as the directory says it: Connected (Message), a conversation (Message), or Already on Merlin (Connect, or Request sent once they were asked).
       const standing = await sheet.locator("[data-on-merlin='1']").first().getAttribute("data-standing").catch(() => null);
       const btn = (name: string) => sheet.locator("[data-on-merlin='1']").first().getByRole("button", { name }).count();
       check(
         `${tag}: a member's email: their standing as the directory has it, never an invite`,
-        standing === "connected" ? /Connected/.test(known) && !/Already on Merlin/.test(known) && (await btn("Connect")) === 0 && (await btn("Message")) === 1 : standing === "talking" ? (await btn("Message")) === 1 && (await btn("Connect")) === 0 : standing === "new" && /Already on Merlin/.test(known) && (await btn("Connect")) === 1,
+        standing === "connected" ? /Connected/.test(known) && !/Already on Merlin/.test(known) && (await btn("Connect")) === 0 && (await btn("Message")) === 1 : standing === "talking" ? (await btn("Message")) === 1 && (await btn("Connect")) === 0 : standing === "new" && /Already on Merlin/.test(known) && (await btn("Message")) === 0 && (await btn("Connect")) === (/Request sent/.test(known) ? 0 : 1),
         { standing, text: known.slice(0, 300) },
       );
-      // Connect on someone already on Merlin opens the message sheet ABOVE the invite sheet, where it can be used (owner, Dec 17:
-      // it opened behind the drawer and could not be tapped). Found by email among the seed's members: the first who is "new".
+      // Connect on someone already on Merlin is one tap, on Merlin, with no email (owner, Dec 23, 2026). Found by email among
+      // the seed's members: the first who is "new".
       {
         let hit: string | null = null;
+        // Already asked in an earlier pass over this world (Connect is kept now, so each pass uses someone up).
+        let before: string | null = null;
+        let tried = 0;
         for (const m of seed.members.slice(40, 90)) {
           if (m.email === who.email) continue;
           await find.fill(m.email);
           await sheet.locator("[data-on-merlin='1']").first().waitFor({ timeout: 2500 }).catch(() => {});
-          if ((await sheet.locator("[data-on-merlin='1']").first().getAttribute("data-standing").catch(() => null)) === "new" && (await sheet.locator("[data-on-merlin='1']").first().getByRole("button", { name: "Connect" }).count())) {
+          const on = sheet.locator("[data-on-merlin='1']").first();
+          if (!(await on.count())) continue;
+          if ((await on.getAttribute("data-standing")) === "connected" || (await on.locator("[data-member-connect='asked']").count())) before = m.name;
+          if ((await on.getAttribute("data-standing")) === "new" && (await on.getByRole("button", { name: "Connect" }).count())) {
             hit = m.name;
             break;
           }
+          // Enough to know: this pass has nobody new left.
+          if (before && tried++ > 5) break;
         }
-        check(`${tag}: some member on Merlin shows Connect in the invite sheet`, !!hit);
+        check(`${tag}: some member on Merlin shows Connect in the invite sheet, or Request sent from before`, !!hit || !!before);
         if (hit) {
           await sheet.locator("[data-on-merlin='1']").first().getByRole("button", { name: "Connect" }).click();
-          const msg = pg.locator(".ms-compose");
-          await msg.waitFor({ timeout: 4000 }).catch(() => {});
-          check(`${tag}: Connect opens the message sheet`, (await msg.count()) === 1);
-          if (await msg.count()) {
-            const topmost = await pg.evaluate(() => {
-              const el = document.querySelector<HTMLElement>(".ms-compose")!;
-              const r = el.getBoundingClientRect();
-              const at = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 200));
-              const ta = el.querySelector("textarea")!.getBoundingClientRect();
-              const atTa = document.elementFromPoint(ta.left + ta.width / 2, ta.top + ta.height / 2);
-              return { sheetOnTop: !!at && !!at.closest(".ms-compose"), fieldOnTop: !!atTa && !!atTa.closest(".ms-compose") };
-            });
-            check(`${tag}: the message sheet is the topmost thing at its centre and at its text box, never behind the invite sheet`, topmost.sheetOnTop && topmost.fieldOnTop, topmost);
-            await msg.locator("textarea").focus();
-            await pg.keyboard.press("Control+End");
-            await pg.keyboard.type(" ok");
-            await pg.waitForTimeout(150);
-            check(`${tag}: and it takes typing`, /ok$/.test(await msg.locator("textarea").inputValue()), (await msg.locator("textarea").inputValue()).slice(-40));
-            check(`${tag}: the message names how they know each other or says it plainly, with no leftover template marks`, !/[{}]|undefined|null/.test(await msg.locator("textarea").inputValue()));
-            await pg.keyboard.press("Escape");
-            await settle();
-            check(`${tag}: Esc closes the message sheet only; the invite sheet stays`, (await pg.locator(".ms-compose").count()) === 0 && (await sheet.count()) === 1);
-          }
+          await sheet.locator("[data-member-connect='asked'], [data-member-connect='connected']").first().waitFor({ timeout: 6000 }).catch(() => {});
+          check(`${tag}: Connect says Request sent on the row (Connected when they had asked first), and the invite sheet stays`, /Request sent|\nConnected$/.test(await sheet.locator("[data-on-merlin='1']").first().innerText()) && (await pg.locator(".ms-compose").count()) === 0 && (await sheet.count()) === 1, { row: (await sheet.locator("[data-on-merlin='1']").first().innerText()).slice(0, 200), compose: await pg.locator(".ms-compose").count(), sheets: await sheet.count() });
         }
         // Two words narrow at once: "<first> <last initial>" shows only people whose first name and last name start so.
         const parts = (hit ?? who.name).split(" ");

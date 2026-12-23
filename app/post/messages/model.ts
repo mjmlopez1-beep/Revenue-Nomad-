@@ -164,7 +164,7 @@ export function contextLine(c: ConversationRec, k: Kind, lead?: LeadRec | null):
   if (c.podAsk) return c.podAsk.mine ? `You asked ${first} for an intro. Nothing goes out until ${first} makes it.` : `${first} in your pod asked you for an intro. Free on every plan.`;
   switch (k) {
     case "peer":
-      return c.started ? `You found ${first} in the Fractionals directory.` : `${first} found you in the Fractionals directory and wants to connect.`;
+      return c.started ? `You found ${first} in the Fractionals directory.` : `${first} found you in the Fractionals directory and wrote to you.`;
     case "invite":
       return c.started ? `${first} claimed their seat at ${co} through your invite. You are connected as referral partners.` : `You claimed your seat at ${co} through ${first}'s invite. You are connected as referral partners.`;
     case "team":

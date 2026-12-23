@@ -1820,6 +1820,11 @@ export type Action =
   | { type: "grow.invite"; who?: string; email?: string; name?: string; how?: "send" | "copy" | "linkedin" | "gmail"; note?: string }
   | { type: "grow.inviteMany"; ids: string[] | "all" }
   | { type: "grow.offerSeen" }
+  /** "Wrong email?" on an invite just sent to a typed address: `id` is that invite, `email` the right one. */
+  | { type: "grow.fix"; id: string; email: string }
+  /** Connect with a member (a public id), on Merlin only: a request they answer on Home. connectNo is their "Not now". */
+  | { type: "grow.connect"; member: string }
+  | { type: "grow.connectNo"; member: string }
   | { type: "peer.pass"; companyId: string; memberId: string; note?: string; /** PMF F4: share the member's way in. */ way?: boolean; roleId?: string | null; from?: "crystal" | "role" | "record" | "deal" | "connector" }
   | { type: "peer.answer"; id: string; take: boolean; /** "Not for me": the reason picked (lib/peersCore.ts DECLINE_WHYS). */ why?: string }
   | { type: "peer.mute"; memberId: string; on: boolean }

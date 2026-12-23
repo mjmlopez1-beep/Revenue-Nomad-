@@ -30,7 +30,7 @@
 import { Room } from "../room";
 import { fractionalInternals as F, isCommittedState, tableInternals as T, type Member, type Seed, type State } from "../table";
 import type { World, WLeader } from "./find";
-import { pairsOf } from "../growCore";
+import { connectedPairs, pairsOf } from "../growCore";
 import { linksOf, pairOk } from "./links";
 import { nameCo, personKey } from "./match";
 import { ownDomains, pathsOn, placeConnection, placeContact } from "./place";
@@ -69,6 +69,7 @@ export function personOpens(w: World, p: { nameKey: string | null; companyId: st
 export function bothWays(s: State, a: string, b: string): boolean {
   const pair = (x: string, y: string) => (x === a && y === b) || (x === b && y === a);
   if (pairsOf(s.grow).some((p) => pair(p.a, p.b))) return true;
+  if (connectedPairs(s.grow).some((c) => pair(c.by, c.to))) return true;
   if ((s.grow?.invites ?? []).some((i) => !!i.joined && pair(i.by, i.joined))) return true;
   if ((s.peers?.invites ?? []).some((i) => !!i.joined && pair(i.by, i.joined))) return true;
   if (s.members.some((m) => !!m.referredBy && pair(m.referredBy, m.id))) return true;

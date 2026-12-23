@@ -6,13 +6,13 @@
  * takes the place of the old "Not on Merlin" label.
  *
  *   Tap        sends it (owner, Dec 18). With an email Merlin holds or one in the member's own contacts, Merlin sends the
- *              member's default note at once and never shows the address: the button reads "Connection sent" before
+ *              member's default note at once and never shows the address: the button reads "Invite sent" before
  *              the answer is back, and turns back with the reason if it fails. Where the list knows there is no address
  *              (`reach`, lib/grow.ts connectReach), the tap opens the sheet at once. Without one, the sheet asks the member
- *              to add it ("Add Abby's email and Merlin sends it for you"), used only for this invite and kept as the
- *              member's own, or to copy the note and link, or open their email. Writing their own note first is in
+ *              for it, one field and Send invite, saying what happens to the address, with Message on LinkedIn second
+ *              (InviteOne.tsx, the same everywhere a member invites). Writing their own note first is in
  *              the card's "..." menu (ConnectWrite).
- *   After      "Connection sent", one quiet line the size of the button; the date is its tooltip. "Send again" after 24 hours, 3 sends in all, never
+ *   After      "Invite sent", one quiet line the size of the button; the date is its tooltip. "Send again" after 24 hours, 3 sends in all, never
  *              after "Don't invite me again". The limit is said at the moment it applies.
  *   Joined     "Connected" on every card for that member.
  */
@@ -24,6 +24,8 @@ import { copyText } from "./hooks";
 import { fmtStamp } from "./RoleDate";
 import { loadGrowNote, sendInvite } from "./growStore";
 import { Sheet } from "./ui";
+import type { MemberSeen } from "@/lib/growMine";
+import { InviteOneSheet, KEEP_WORDS, LinkedInInvite, MemberConnect, MemberFound, SHARE_WORDS } from "./InviteOne";
 import "./connectInvite.css";
 
 /** The note with the member's own link after it, for their own email or a copy. */
@@ -63,9 +65,9 @@ export function ConnectedPill({ className = "" }: { className?: string }) {
 }
 
 /**
- * One tap (owner, Dec 18: "if they hit Connect, they should just send that invite out. Say, connection sent. And that's
- * it."): the Connect tap is the member's tap. Merlin sends the default note at once and the button turns into
- * "Connection sent" before the answer is back. A failure turns it back and says why. Only when Merlin has no address
+ * One tap (owner, Dec 18: "if they hit Connect" (Invite since Dec 23), "they should just send that invite out. Say, connection sent. And that's
+ * it."): the Invite tap is the member's tap. Merlin sends the default note at once and the button turns into
+ * "Invite sent" before the answer is back. A failure turns it back and says why. Only when Merlin has no address
  * for them does the sheet open, to ask for one. Writing their own note first is in the card's "..." menu (ConnectWrite).
  */
 export function ConnectInvite({ p, me, className = "", onDone, stop }: { p: ConnectWho; me: string | null; className?: string; onDone?: () => void; stop?: boolean }) {
@@ -75,6 +77,10 @@ export function ConnectInvite({ p, me, className = "", onDone, stop }: { p: Conn
   const [n, setN] = useState<number>(p.n ?? (p.at ? 1 : 0));
   const [just, setJust] = useState(false);
   const going = useRef(false);
+  /** The send said there is no address: the sheet asks for one. */
+  const [asked, setAsked] = useState(false);
+  /** On Merlin already, found by the send: nothing went, and the button connects them there. */
+  const [member, setMember] = useState<MemberSeen | null>(null);
   const btn = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     setAt(p.at);
@@ -87,12 +93,18 @@ export function ConnectInvite({ p, me, className = "", onDone, stop }: { p: Conn
   }, [just]);
   const stage = connectStage({ at, n, connected: p.connected }, Date.now());
   if (stage === "connected") return <ConnectedPill className={className} />;
+  if (member)
+    return (
+      <span onClick={(e) => stop && e.stopPropagation()}>
+        <MemberConnect m={member} className={`btn cn-btn ${className}`} />
+      </span>
+    );
   const first = firstOf(p.name);
   /** The one tap: sent now, in the button, with the default note. */
   const send = async (e: MouseEvent) => {
     if (stop) e.stopPropagation();
     if (going.current) return;
-    // No address Merlin can email: straight to the sheet that asks for one (or says why), never "Connection sent" first.
+    // No address Merlin can email: straight to the sheet that asks for one (or says why), never "Invite sent" first.
     if (p.reach === "ask" || p.reach === "copy") return setOpen({ err: null });
     going.current = true;
     const was = { at, n };
@@ -105,15 +117,25 @@ export function ConnectInvite({ p, me, className = "", onDone, stop }: { p: Conn
       setAt(was.at);
       setN(was.n);
       setJust(false);
+      if (r.member) return setMember(r.member), toast(r.error);
       // No address anywhere: the sheet asks for one. Merlin can't email now: the sheet offers the note to copy.
-      if (connectAsks(r.error)) setOpen({ err: null });
+      if (connectAsks(r.error)) setAsked(true), setOpen({ err: null });
       else if (/Copy the note|open your email/i.test(r.error)) setOpen({ err: r.error });
       else toast(r.error, true);
       return;
     }
     onDone?.();
   };
-  const sheet = open && (
+  const sentNow = () => {
+    setAt(new Date().toISOString());
+    setN((x) => x + 1);
+    setJust(true);
+    setOpen(null);
+    onDone?.();
+  };
+  const sheet = open && (p.reach === "ask" || asked) ? (
+    <InviteOneSheet t={{ who: p.who }} name={p.name} onClose={() => setOpen(null)} restore={() => btn.current} onDone={sentNow} />
+  ) : open && (
     <ConnectSheet
       p={p}
       me={me}
@@ -123,13 +145,7 @@ export function ConnectInvite({ p, me, className = "", onDone, stop }: { p: Conn
       err0={open.err}
       onClose={() => setOpen(null)}
       restore={() => btn.current}
-      onDone={() => {
-        setAt(new Date().toISOString());
-        setN((x) => x + 1);
-        setJust(true);
-        setOpen(null);
-        onDone?.();
-      }}
+      onDone={sentNow}
     />
   );
   if (stage === "new")
@@ -238,6 +254,8 @@ function ConnectSheet({
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(err0);
+  /** On Merlin already, found by the send: Connect takes the place of every way to invite. */
+  const [member, setMember] = useState<MemberSeen | null>(null);
   /** Repeat taps while a send or a copy goes are ignored at once, before the buttons have redrawn. */
   const going = useRef(false);
   const [copying, setCopying] = useState(false);
@@ -260,6 +278,8 @@ function ConnectSheet({
   const canSend = !limit && note !== null && note !== "failed" && note.canSend;
   const why = !limit && note && note !== "failed" && !note.canSend && !ask ? note.why : null;
   const empty = !text.trim();
+  /** The address they add goes on Merlin's record of the person, and the hint under the field says so. */
+  const shares = ask && !!note && note !== "failed" && !!note.shares;
   const typed = email.trim();
   const typedOk = EMAIL_RE.test(typed);
   const send = async () => {
@@ -271,12 +291,13 @@ function ConnectSheet({
       who: p.who,
       how: "send",
       note: text,
-      ...(ask ? { email: typed } : {}),
+      ...(ask ? { email: typed, ...(shares ? { share: true } : {}) } : {}),
     });
     setBusy(false);
     going.current = false;
+    if (r.member) return setMember(r.member);
     if (r.error) return setErr(r.error);
-    // The button behind the sheet says it: "Connection sent".
+    // The button behind the sheet says it: "Invite sent".
     onDone();
   };
   const own = async (how: "gmail" | "copy") => {
@@ -292,6 +313,7 @@ function ConnectSheet({
         toast(`Copied. Paste it wherever you can reach ${first}.`);
       }
       const r = await sendInvite({ who: p.who, how });
+      if (r.member) return setMember(r.member);
       if (r.error) return setErr(r.error);
       onDone();
     } finally {
@@ -301,7 +323,13 @@ function ConnectSheet({
   };
   const subject = c?.subject ?? `${me ?? "A fractional"} would like to refer you business`;
   const mailto = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(withLink(text, link))}`;
-  const title = stage === "new" ? `Connect with ${first}` : limit ? CONNECT_WORDS.pending : `Send again to ${first}`;
+  const title = stage === "new" ? `Invite ${first}` : limit ? CONNECT_WORDS.pending : `Send again to ${first}`;
+  if (member)
+    return (
+      <Sheet title={`Connect with ${member.first}`} onClose={onClose} dialog className="cn-sheet" restore={restore}>
+        <MemberFound m={member} />
+      </Sheet>
+    );
   return (
     <Sheet title={title} onClose={onClose} dialog className="cn-sheet" restore={restore}>
       <div className="cn">
@@ -359,7 +387,7 @@ function ConnectSheet({
                   aria-describedby={`${id}-email-h`}
                 />
                 <small id={`${id}-email-h`} className="cn-hint">
-                  Used only for this invite. It stays yours and nobody else sees it.
+                  {shares ? SHARE_WORDS : KEEP_WORDS}
                 </small>
               </div>
             ) : (
@@ -391,6 +419,7 @@ function ConnectSheet({
               <button type="button" className="btn btn-lg cn-secondary" data-connect-copy disabled={empty || copying} aria-busy={copying} onClick={() => void own("copy")}>
                 {copying ? "Copying" : "Copy note and link"}
               </button>
+              {note && note !== "failed" && <LinkedInInvite t={{ who: p.who }} name={p.name} text={withLink(text, link)} go={note.linkedin} onSent={onDone} className="btn btn-lg cn-secondary" />}
               {/* Merlin sends it, from its own address, for the member: their own email is the way out only when Merlin can't. */}
               {!canSend && !ask && (
                 <a className="btn btn-lg cn-secondary" data-connect-mail href={empty ? undefined : mailto} aria-disabled={empty} onClick={() => !empty && void own("gmail")}>

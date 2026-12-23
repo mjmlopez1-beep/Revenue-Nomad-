@@ -198,7 +198,7 @@ import { signalsFor } from "./signals/flag";
 import { ACTIVATE_INVITERS_PAID, groupSeats, type SeatLink } from "./fractionalsCore";
 // Peers: leads passed, teams and circles (lib/peersCore.ts, lib/peers.ts).
 import { looksLikeTestAccount, type PeersState } from "./peersCore";
-import { connectSends, purgeGrow, type GrowState } from "./growCore";
+import { connectSends, dropAsks, purgeGrow, type GrowState } from "./growCore";
 import { inviteBonusRef, listInvites, podNudge, type PodNudge, type PodPerson } from "./day1";
 import { podReachOn as podReachOnMe, podsForget, podsOn, type PodStore } from "./pods/core";
 import { cleanSentSrc, type SentLinks, type SentSrc } from "./sentWith";
@@ -10410,7 +10410,7 @@ export async function perform(
   token: string | null,
   a: Action,
   origin?: string,
-  opts: { dryRun?: boolean; asMember?: boolean; claimLink?: boolean; ref?: string; workflow?: string } = {},
+  opts: { dryRun?: boolean; asMember?: boolean; claimLink?: boolean; ref?: string; workflow?: string; /** report: the member who added the fact says it is wrong (lib/grow.ts, "Wrong email?"). */ authorWrong?: boolean } = {},
 ): Promise<ActionResult & { spent?: number }> {
   if (a?.type === "scanNow") {
     if (opts.dryRun) throw new ActionError(UNKNOWN_ACTION);
@@ -12146,9 +12146,9 @@ export async function perform(
               peerFree(s, me, node, a.entity, f.key, !hiddenFor((node as EngNode).companyId)) &&
               (s.unlocks[fkey((node as EngNode).companyId, "identity")] ?? []).includes(me.id));
           const own = a.entity === "engagement" && ownSeat(node.id);
-          const canSee = !f.gated || paid || freeFor(a.entity, node.id, f.key);
+          const canSee = !f.gated || paid || freeFor(a.entity, node.id, f.key) || (!!opts.authorWrong && cur?.by === me.id);
           if (!cur || cur.status !== "live" || !canSee) throw new ActionError("There's nothing here to report. You can only report a fact you can see.");
-          if (cur.by === me.id) throw new ActionError("You added this one. Edit it instead of reporting it.");
+          if (cur.by === me.id && !opts.authorWrong) throw new ActionError("You added this one. Edit it instead of reporting it.");
           if (cur.kept?.includes(me.id)) throw new ActionError("An admin reviewed this fact and kept it, so you can't report it again.");
           // A rate shared for the benchmarks only is not a fact on a record, so it doesn't count here.
           if (!paid && !own && !peek(s.ledger).some((l) => l.memberId === me.id && l.reason === "fill" && l.delta > 0 && !l.undone && !l.ref.startsWith("bench.")))
@@ -12171,13 +12171,13 @@ export async function perform(
           // send it to an admin, but two members can't blank the title or the link of a live opening.
           const track = a.entity === "engagement" ? tracks().get(node.id) : undefined;
           const listed = isSystem(cur.by) && !!track && !track.closedAt;
-          // The seat holder's report on their own seat hides the fact for everyone at once.
-          s.values[k] = { ...cur, reporters, status: !listed && (own || reporters.length >= 2) ? "reported" : "live", reportedBy: me.id };
+          // The seat holder's report on their own seat hides the fact for everyone at once, and so does its author's.
+          s.values[k] = { ...cur, reporters, status: !listed && (own || opts.authorWrong || reporters.length >= 2) ? "reported" : "live", reportedBy: me.id };
           s.reportLog.push({ memberId: me.id, ref: k, at: now });
           return {
             message: listed
               ? "Reported. You won't see it now, and an admin will review it. Others still see it while the posting is listed."
-              : own
+              : own || opts.authorWrong
                 ? "Reported. Members won't see it until an admin reviews it."
                 : "Reported. You won't see it now, and an admin will review it.",
             cells: [changed(a.entity, node, f.key)],
@@ -13101,6 +13101,7 @@ export async function perform(
             const rest = (s.namesHidden ?? []).filter((id) => id !== me.id);
             s.namesHidden = a.nameHidden ? [...rest, me.id] : rest;
             if (!s.namesHidden.length) delete s.namesHidden;
+            if (a.nameHidden) dropAsks(s, me.id, pubId);
             return {
               message: a.nameHidden
                 ? `Your name is hidden on your seats. Everyone else sees "${NAME_HIDDEN}", and your seats and roles still count.`
@@ -13201,6 +13202,7 @@ export async function perform(
             if (show) delete p.partnersOff;
             else p.partnersOff = true;
             s.profiles[me.id] = p;
+            if (!show) dropAsks(s, me.id, pubId);
             return {
               message: show
                 ? "You're in the Fractionals directory. Members see your name, your seats and the clients you serve, free. Never your email."
@@ -13521,6 +13523,7 @@ export async function perform(
           if (prof.fractionals) delete prof.partnersOff;
           else prof.partnersOff = true;
           s.profiles[me.id] = prof;
+          if (!prof.fractionals) dropAsks(s, me.id, pubId);
           personIdxs.delete(g);
           const who = firsts.length ? ` You're connected with ${firsts.length === 1 ? firsts[0] : `${firsts.slice(0, -1).join(", ")} and ${firsts[firsts.length - 1]}`} in Messages.` : "";
           const bonus = mine ? ` You got ${REFERRAL_BONUS} credits for joining, and so did whoever invited you.` : bonusWaits ? ` ${INVITE_PAY_RULE}` : "";
@@ -13731,6 +13734,8 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
     circles: s.peers.circles.map((c) => ({ ...c, posts: c.posts.map((x) => ({ ...x, text: "" })) })),
   };
   const conversations = s.conversations?.map((c) => ({ ...c, messages: c.messages.map((m) => ({ ...m, text: "" })) }));
+  // Connection requests: who is connected leaves. One that waits, and a "Not now", are the two members' own.
+  const grow = s.grow?.connects ? { ...s.grow, connects: s.grow.connects.filter((x) => !!x.yes) } : s.grow;
   // A generic inbox on a one-person site (lib/ownsites ownInvitesOnly) may carry an invite to Merlin and nothing else: never exported.
   const ownEmails = s.ownEmails && Object.fromEntries(Object.entries(s.ownEmails).filter(([, e]) => !ownInvitesOnly(e)));
   // What a profile keeps of a member's deals (their first note, reply and win, and Day 1's steps through a company and a
@@ -13764,6 +13769,7 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
     ...(ownEmails ? { ownEmails } : {}),
     ...(seatInvites ? { seatInvites } : {}),
     ...(peers ? { peers } : {}),
+    ...(grow ? { grow } : {}),
     ...(integrations ? { integrations } : {}),
     ledger: s.ledger.map((l) => (l.ref.startsWith("bench.") ? { ...l, ref: "bench" } : l)),
     benchRates,
@@ -14388,7 +14394,7 @@ export const tableInternals = {
     return pause ? viewGraphSliced(seed, s, pause) : viewGraph(seed, s);
   },
   graphSteps: viewGraphSteps,
-  pauseFor, signedIn, valueOf, live, cellOf, identityHidden, tracksOf, pubId, inboxKey, firstName, ID_KEY,
+  pauseFor, signedIn, isSystem, valueOf, live, cellOf, identityHidden, tracksOf, pubId, inboxKey, firstName, ID_KEY,
   // What every table reads first on a served state (its graph, facts by record, members, fractionals...), worked out in steps and kept.
   prepare: (seed: Seed, s: State): Promise<void> | void => prepare(seed, s),
   // Your network's "Your seat" card: who is already on file at the member's own seat company; the seat a seat guess's Confirm claims.
@@ -14440,7 +14446,7 @@ export const tableInternals = {
 
 /** What Fractionals (lib/fractionals.ts) reads: the fractionals on file, and who bought or shows which. */
 // knownCompanies here is the companies the member sees (seenCompanies: what they know, and what their plan opens).
-export const fractionalInternals = { viewGraph, personIndex, boughtSeat, personShown, invitable, connectOk, connectPath, knownCompanies: seenCompanies, openByStatus, foundOf, stateNow: () => stateCache };
+export const fractionalInternals = { recordId, viewGraph, personIndex, boughtSeat, personShown, invitable, connectOk, connectPath, knownCompanies: seenCompanies, openByStatus, foundOf, stateNow: () => stateCache };
 
 /* ---------- claim links (/claim/<token>) and Remove my name ---------- */
 
