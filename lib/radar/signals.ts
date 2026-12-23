@@ -543,7 +543,8 @@ let refreshRunning = false;
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 let refreshLast = 0;
 let refreshRuns = 0;
-export const refreshStats = () => ({ runs: refreshRuns, running: refreshRunning });
+/** `waiting`: one is due and waits for its gap; until it is in, passes from before are rightly served. */
+export const refreshStats = () => ({ runs: refreshRuns, running: refreshRunning, waiting: !!refreshTimer });
 function scheduleRefresh(seed: Seed, s: State, nowMs: number) {
   if (!refreshWant || refreshWant.s !== s || refreshWant.nowMs < nowMs) refreshWant = { seed, s, nowMs };
   if (refreshRunning || refreshTimer) return;

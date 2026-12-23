@@ -62,12 +62,15 @@ const freshIds = async (i: number) => {
   const m = T.memberByToken(seed, W.ACTIVE[i].token, s)!;
   return JSON.stringify([...new Set([...R.dayRowsFresh(seed, s, m, Date.now()).byDay.values()].flatMap((rows) => rows.map((x) => x.c)))].sort());
 };
+/** Until the refresh for the last commit is in: asked for by a read, none under way and none waiting for its gap (a pass from before is rightly served until then). */
 const settle = async () => {
+  await idsNow(0);
+  const busy = () => Sg.refreshStats().running || Sg.refreshStats().waiting;
   for (let k = 0; k < 400; k++) {
     await new Promise((r) => setTimeout(r, 50));
-    if (!Sg.refreshStats().running) {
+    if (!busy()) {
       await new Promise((r) => setTimeout(r, 400));
-      if (!Sg.refreshStats().running) return;
+      if (!busy()) return;
     }
   }
 };
