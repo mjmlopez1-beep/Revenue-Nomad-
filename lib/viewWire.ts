@@ -332,6 +332,13 @@ function ownCodes(v: View): (c: CompanyRec) => CompanyRec {
     return c;
   };
 }
+/** One packed company with the member's own code in its invite links, for an answer that carries no View.codes (lib/targetsPage.ts). A copy where there is one to change. */
+export function packedOwn(w: CompanyRec, codes: View["codes"]): CompanyRec {
+  if (!codes || codes.from === codes.to || !w.engagements.some((e) => e.invite)) return w;
+  const from = `?ref=${encodeURIComponent(codes.from)}`;
+  const to = `?ref=${encodeURIComponent(codes.to)}`;
+  return { ...w, engagements: w.engagements.map((e) => (e.invite ? { ...e, invite: { ...e.invite, path: e.invite.path.split(from).join(to) } } : e)) };
+}
 /** A packed view whole again, in place (it was just parsed). A full view comes back as it is. */
 export function unpackView(v: View): View {
   if (!(v as View & { packed?: boolean }).packed) return v;

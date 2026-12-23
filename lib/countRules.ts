@@ -28,7 +28,7 @@
  */
 import { isRecruiterPosting, openRole } from "@/app/post/ui3/model";
 import { coFitFacts, isHiringRole, isFirm, isOpenRole, namedFn, shown, type CoInfo } from "@/app/post/model";
-import { crystalFits, icpIsBlank, nearIcp } from "./idealClient";
+import { crystalFits, icpIsBlank, nearIcp, type FitFacts } from "./idealClient";
 import { ownCompanyIds } from "./matchRules";
 import { isLeadOpening, roleGeoOk } from "./roleLevel";
 import { minFitOk } from "./fitFloor";
@@ -116,18 +116,25 @@ export type HiringMe = { function?: string | null; icp?: Icp | null; ui3Hidden?:
  */
 export function hiringNowTest(i: CoInfo, me: HiringMe): "fit" | "close" | "outside" | null {
   if (isFirm(i.c)) return null;
+  if (!hiringRole(i, me)) return null;
+  return hiringFit(me.icp, coFitFacts(i.c));
+}
+/** The role's part of hiringNowTest: a role open for the member's function that is one to count. */
+export function hiringRole(i: CoInfo, me: HiringMe): boolean {
   const fn = countedFn(me.function ?? null);
   const r = openRole(i, me.function ?? null);
   // A leader's opening only (lib/roleLevel.ts, owner Dec 21, 2026): r.mine is a lead-level title in the function, still
   // listed. A title that names a place outside the member's countries ("VP Sales, EMEA") is not hiring for them.
-  if (!r || (fn && !r.mine)) return null;
-  if (!roleGeoOk(shown(r.e.cells.role), me.icp?.countries)) return null;
-  if (icpIsBlank(me.icp)) return "fit";
-  const facts = coFitFacts(i.c);
+  if (!r || (fn && !r.mine)) return false;
+  return roleGeoOk(shown(r.e.cells.role), me.icp?.countries);
+}
+/** The ideal client's part of hiringNowTest: what the company's facts say, whatever its role (lib/list/targets.ts asks it once for facts that read the same). */
+export function hiringFit(icp: Icp | null | undefined, facts: FitFacts): "fit" | "close" | "outside" {
+  if (icpIsBlank(icp)) return "fit";
   // The first three's minimum fit (lib/firstThree.ts minFitOk): a company where too little of the ideal client is on file
   // to say it fits is close, never counted as a fit.
-  if (crystalFits(me.icp, facts)) return minFitOk(me.icp, facts) ? "fit" : "close";
-  return nearIcp(me.icp, facts) ? "close" : "outside";
+  if (crystalFits(icp, facts)) return minFitOk(icp, facts) ? "fit" : "close";
+  return nearIcp(icp, facts) ? "close" : "outside";
 }
 
 /**

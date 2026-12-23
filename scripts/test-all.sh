@@ -480,6 +480,9 @@ run warm npx tsx scripts/test-warm.mts
 run warmopen npx tsx scripts/test-warmopen.mts
 # The outside audit's warm path and slow start (scripts/test-warmfix.mts): the route in words (who, how you know them, who decides, one action) before the drawing and while it is slow or failed, Home's ready claim from the same row, reads that never hang, the Crystal Ball passes worked out once a load, and the startup times under the measured level (scripts/bench-startup.mts, a made-up seed of real size). In process.
 run warmfix npx tsx scripts/test-warmfix.mts
+# Companies' lists from the index (scripts/test-list-index.mts, lib/list/targets.ts): the same companies, order and counts as the rules worked
+# out from every row, over random members, asks and changes; every field of a member and a company from the types, one at a time; the page byte for byte.
+run list-index npx tsx scripts/test-list-index.mts
 # What a kept pass can hold (scripts/test-pack.mts, lib/radar/pack.ts): every field of every type in it, generated from the types themselves,
 # written and read back exactly; a field added later of a type the packer can't hold fails here; what can't be held is said by field names, never a value.
 run pack npx tsx scripts/test-pack.mts
