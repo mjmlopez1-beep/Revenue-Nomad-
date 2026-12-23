@@ -860,7 +860,7 @@ export function NetStrip({
         )}
       </p>
       )}
-      <ul className="ws-src" aria-label="Where your warm paths come from">
+      <ul className="ws-src" aria-label="Where your ways in come from">
         {src.map((x) => (
           <li key={x.k} data-src={x.k} data-on={x.on ? "1" : "0"}>
             {x.on ? (

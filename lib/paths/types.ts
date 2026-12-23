@@ -418,7 +418,7 @@ export interface CompanyPathsView {
  *   3 Their line of sight   a fractional the member is connected with can reach someone there (they turned it on). Never who.
  */
 export type WarmLayer = 1 | 2 | 3;
-export const LAYER_WORDS: Record<WarmLayer, string> = { 1: "Contacts and connections", 2: "Connected on Merlin", 3: "Their line of sight" };
+export const LAYER_WORDS: Record<WarmLayer, string> = { 1: "Through your contacts", 2: "Connected on Merlin", 3: "Their line of sight" };
 
 /**
  * Warm paths, the one number (the map, Home's tile, the weekly email, the bell, Ways in): companies with a warm way in,
@@ -462,7 +462,9 @@ export interface CompanyLayerView {
 
 /** "You have 2 LinkedIn connections there." The ones the member has not been in touch with. Null with none. */
 export const untouchedWords = (n: number): string | null => (n > 0 ? `You have ${n} LinkedIn ${n === 1 ? "connection" : "connections"} there.` : null);
-/** "2 ways in through people you know": Crystal Ball's chip. */
+/** "2 ways in": a count with LinkedIn connections never in touch in it never says "people you know" (Crystal Ball's chip, Smart ways in). */
+export const waysInWords = (n: number) => `${n} ${n === 1 ? "way" : "ways"} in`;
+/** "2 ways in through people you know": only of ways through someone the member has been in touch with (lib/paths/ways.ts waysTally `known`). */
 export const waysWords = (n: number) => `${n} ${n === 1 ? "way" : "ways"} in through people you know`;
 
 /**
