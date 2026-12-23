@@ -29,7 +29,8 @@ import { closestCase, proofFitLine } from "./evidence/closest";
 import { leaderStatus, rolesInFn } from "./read/leaderStatus";
 import { isLeadOpening, roleClass, roleGeoOk } from "./roleLevel";
 import type { CompanyCareers } from "./read/careers";
-import { RECRUITER_ROLE, openRoleSeat, type Move } from "./moves";
+import { RECRUITER_ROLE, knowTie, openRoleSeat, type Move } from "./moves";
+import { peerAct } from "./paths/ties";
 import { companyHiring } from "./oppKind";
 import { seatGoing } from "./seatNow";
 
@@ -78,13 +79,13 @@ export interface OppNext {
 /** The way in as every page can say it (a move's Way, the company page's best route, a Companies row). */
 export type OppWay =
   | { kind: "know"; name: string; title?: string | null; decides: boolean; warm: boolean; met: boolean; history?: string | null }
-  | { kind: "intro"; name: string; target?: string | null; warm: boolean; history?: string | null; /** They hold a seat there now: caught up with, never asked for an introduction (lib/paths/ties.ts). */ now?: boolean; /** The evidence says they can introduce the member (lib/paths/ties.ts canIntroduce). */ knows?: boolean }
+  | { kind: "intro"; name: string; target?: string | null; warm: boolean; history?: string | null; /** They hold a seat there now: written to as a peer, never asked for an introduction (lib/paths/ties.ts). */ now?: boolean; /** With `now`: the member has been in touch with them. */ touched?: boolean; /** The evidence says they can introduce the member (lib/paths/ties.ts canIntroduce). */ knows?: boolean }
   /** `connected`: the fractional is a member on Merlin now, so a message reaches them. */
   /**
    * `fn`: the function of the seat they held. `unrelated`: that function is far from the member's (an HR seat for a Sales
    * member), so the fractional is a weak way in (owner, Dec 21, 2026): never Some, and ranked as no path.
    */
-  | { kind: "holder"; name: string | null; connected: boolean; fn?: string | null; unrelated?: true; now?: boolean }
+  | { kind: "holder"; name: string | null; connected: boolean; fn?: string | null; unrelated?: true; now?: boolean; /** With `now`: the member has been in touch with them (lib/paths/ties.ts peerAct). */ touched?: boolean }
   | { kind: "buyer"; name: string | null; title?: string | null }
   | { kind: "role"; title?: string | null }
   | { kind: "none" };
@@ -499,12 +500,12 @@ export function nextOf(x: Pick<OppIn, "way" | "name" | "c">): OppNext {
     }
     case "intro": {
       const f = first(w.name);
-      if (w.now) return { kind: "holder", head: `${w.name} works at ${who} now.`, line: w.history ?? null, label: `Catch up with ${f}` };
+      if (w.now) return { kind: "holder", head: `${w.name} works at ${who} now.`, line: w.history ?? null, label: peerAct(f, w.touched) };
       if (w.target && nameKey(w.target) === nameKey(w.name)) return { kind: "follow", head: `${w.name} decides at ${who}.`, line: w.history ?? null, label: `Follow up with ${f}` };
       return { kind: "intro", head: w.knows ? `${w.name} can introduce you at ${who}.` : `${w.name} may know who to talk to at ${who}.`, line: w.history ?? null, label: `Ask ${f}` };
     }
     case "holder":
-      if (w.name && w.now) return { kind: "holder", head: `${w.name} holds a seat at ${who} now.`, line: w.connected ? `${first(w.name)} is on Merlin now.` : null, label: `Catch up with ${first(w.name)}` };
+      if (w.name && w.now) return { kind: "holder", head: `${w.name} holds a seat at ${who} now.`, line: w.connected ? `${first(w.name)} is on Merlin now.` : null, label: peerAct(first(w.name), w.touched) };
       return w.name
         ? { kind: "holder", head: `${w.name} held a seat at ${who}.`, line: w.connected ? `${first(w.name)} is on Merlin now.` : null, label: `Ask ${first(w.name)} about ${x.name ?? "the company"}` }
         : { kind: "holder", head: `A fractional held a seat at ${who}.`, line: null, label: "Ask who held it" };
@@ -554,12 +555,14 @@ export function wayOfMove(m: Pick<Move, "way">, me?: { function: string | null }
   const w = m.way;
   if (w.kind === "know") {
     const p = w.person;
+    // In a seat there now: a peer's note, never an ask for an introduction, however well the member knows them.
+    if (p.seat?.now) return { kind: "intro", name: p.name, warm: p.warmth === "Hot" || p.warmth === "Warm", now: true, touched: knowTie(p) !== "never" };
     const met = !p.notMet && (p.meetings > 0 || p.emails > 0 || !!p.last);
     return { kind: "know", name: p.name, title: p.title, decides: p.dm, warm: p.warmth === "Hot" || p.warmth === "Warm", met };
   }
   if (w.kind === "holder") {
     const unrelated = !!me && holderUnrelated(w.fn, me.function);
-    return { kind: "holder", name: w.name, connected: !!w.member, fn: w.fn, ...(w.now ? { now: true } : {}), ...(unrelated ? { unrelated: true as const } : {}) };
+    return { kind: "holder", name: w.name, connected: !!w.member, fn: w.fn, ...(w.now ? { now: true, touched: !!w.tie && w.tie !== "never" } : {}), ...(unrelated ? { unrelated: true as const } : {}) };
   }
   if (w.kind === "buyer") return { kind: "buyer", name: w.name, title: w.title };
   if (w.kind === "role") return { kind: "role", title: w.title };

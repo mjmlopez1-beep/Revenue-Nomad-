@@ -1849,7 +1849,7 @@ export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
               }
             : way.kind === "holder"
             ? {
-                kind: way.now ? "the fractional who holds the seat now: a peer to catch up with, never asked for an introduction" : "the fractional who held a seat",
+                kind: way.now ? "the fractional who holds the seat now: a peer to say hello to, never asked for an introduction" : "the fractional who held a seat",
                 seat: [way.role ? seatTitle(way.role, way.fn) : null, way.fn].filter(Boolean).join(", ") || "A fractional seat",
                 name: way.name ?? (m.hidden ? "on file, opens after the company" : LOCKED),
                 ...(way.name ? { on_merlin: way.member } : {}),
@@ -1877,7 +1877,7 @@ export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
                   ? "A note to someone the member knows there"
                   : facts.kind === "knowHolder"
                     ? (way.kind === "know" && way.person.seat?.now)
-                      ? "A catch-up with someone the member knows who holds a seat there now: how it is going and an offer of help, never a request for an introduction"
+                      ? "A friendly note to someone the member knows who holds a seat there now: how it is going and an offer of help, never a request for an introduction"
                       : "A note to someone the member knows who held a seat there, asking what it was like and for an introduction"
                   : facts.kind === "buyer"
                     ? "A first note to the decision maker on file, from the pattern the company fits"
@@ -1887,7 +1887,7 @@ export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
                     ? "Asking someone the member knows for an introduction"
                     : facts.kind === "holderMessage"
                       ? way.kind === "holder" && way.now
-                        ? "A catch-up with the fractional who holds the seat now (sent on Merlin, or by email): never a request for an introduction"
+                        ? "A hello to the fractional who holds the seat now (sent on Merlin, or by email): never a request for an introduction"
                         : "A first message to the fractional who held the seat (sent on Merlin, or by email)"
                       : facts.kind === "holderInvite"
                         ? "An invite to connect, with the seat's claim link"

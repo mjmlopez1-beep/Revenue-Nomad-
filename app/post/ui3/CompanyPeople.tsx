@@ -19,6 +19,7 @@ import type { Move } from "@/lib/moves";
 import { buyerCtx } from "@/lib/moves";
 import { clientKinds, myWords } from "@/lib/partners";
 import { draftNote, gmailLink, noteFacts, sawClause, type NoteFacts } from "@/lib/moveNote";
+import { peerAct } from "@/lib/paths/ties";
 import { companyStory, peerTieOf } from "@/lib/outreachStory";
 import { useApp } from "../shell/pages";
 import { useUi } from "../ui";
@@ -384,7 +385,7 @@ export function HolderAct({ i, w, onRecord, quiet = false }: { i: CoInfo; w: Pic
     return (
       <>
         <button type="button" className={`m-btn m-btn-sm ${quiet || asking ? "m-btn-secondary" : "m-btn-primary"}`} onClick={() => setDraft(holderDraft(i, s, "merlin", known))} title={`A note to ${first(name)} in your voice. Nothing goes out until you send it.`} data-catch-up>
-          Catch up with {first(name)}
+          {peerAct(first(name), peerTieOf(known) !== "never")}
         </button>
         {!quiet && s.invite && !s.member && <ConnectInvite p={{ who: `s:${s.id}`, name, fn: s.fn ?? null, path: s.invite.path, at: s.invite.at, n: s.invite.n, connected: s.invite.connected }} me={ui.me.name} />}
         {draft && <DraftSheet draft={draft} to={{ name, role: s.what }} hideWarmth onClose={() => setDraft(null)} onAgent={() => (setDraft(null), c.openPage("agent"))} />}

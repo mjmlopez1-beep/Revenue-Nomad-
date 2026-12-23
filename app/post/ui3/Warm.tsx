@@ -281,7 +281,7 @@ function Ui3Warm1() {
                 </p>
                 <HowThis>
                   {past.tier === "fit"
-                    ? "Open the company, then write to the fractional: ask someone who left what it was like, and catch up with someone who is there now."
+                    ? "Open the company, then write to the fractional: ask someone who left what it was like, and say hello to someone who is there now."
                     : past.tier === "near"
                       ? "None of the companies that fit your ideal client has a past fractional on file yet. These are the nearest fits."
                       : "Fellow fractionals who held a seat at companies on Merlin."}

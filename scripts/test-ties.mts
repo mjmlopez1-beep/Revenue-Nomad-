@@ -37,6 +37,11 @@ const Now = await import("../lib/seatNow");
 const Note = await import("../lib/moveNote");
 const Moves = await import("../lib/moves");
 const Google = await import("../lib/google/index");
+const RT = await import("../lib/paths/types");
+const Opp = await import("../lib/opportunity");
+const OppV = await import("../app/post/ui3/oppView");
+const Rel = await import("../app/post/ui3/relmapModel");
+const Mod = await import("../app/post/ui3/model");
 const Jobs = await import("../lib/mcp/jobs");
 const Tools = await import("../lib/mcp/tools");
 const McpWays = await import("../lib/mcp/ways");
@@ -74,7 +79,21 @@ const INTRO_ASK = /introduc(?:e|ing|tion)[^.?!]*\?|\bintro\b|who (?:decides|owns
   const past = { ...base, nodes: [{ label: "You" }, { label: "Kit Larchmade", at: "held", seat: "Fractional CMO", sub: "Held their fractional Marketing seat" }, { label: "Wren Oakmade" }] } as Any;
   const now = { ...past, nodes: [{ label: "You" }, { ...past.nodes[1], at: "holds" }, { label: "Wren Oakmade" }] } as Any;
   check("no evidence, no claim: a past holder is said by their seat", Tie.wayLine(past) === "You know Kit, who was their Fractional CMO." && !Tie.canIntroduce(past), Tie.wayLine(past));
-  check("a holder in their seat is caught up with and never introduces", Tie.catchUpRoute(now) && !Tie.canIntroduce({ ...now, links: [{ words: "x" }, { words: "y", knows: true }] }) && Tie.wayLine(now) === "You know Kit, who is their Fractional CMO now.", Tie.wayLine(now));
+  check("a holder in their seat is caught up with and never introduces", Tie.catchUpRoute(now) && !Tie.canIntroduce({ ...now, links: [{ words: "x" }, { words: "y", knows: true }] }) && Tie.wayLine(now) === "Kit is their Fractional CMO now." && Tie.wayLine({ ...now, nodes: [now.nodes[0], { ...now.nodes[1], met: true }, now.nodes[2]] }) === "You know Kit, who is their Fractional CMO now.", Tie.wayLine(now));
+  // Owner, Dec 23, 2026: "Catch up with" only for someone the member has been in touch with, else "Say hello to". One answer everywhere.
+  const met = { ...now, nodes: [now.nodes[0], { ...now.nodes[1], met: true }, now.nodes[2]] } as Any;
+  const says = (r: Any): string[] => {
+    const rt = RT.routeTextOf(r);
+    const opp = Opp.nextOf({ way: OppV.wayOfRoute({ ...r, level: "warm" }, null, null), name: "Acme", c: {} as Any });
+    return [Rec.routeWay("Acme", { routes: [r], locked: false } as Any, "Sales")?.button, Rel.primaryOf(r, null).label, Mod.routeLines(rt, "Acme").act, Mod.askOf({ direct: false, hiringNow: false, src: "linkedin", route: rt } as Any, "Kit").l, opp.label].map(String);
+  };
+  check("never in touch: Say hello to Kit on the card, the map, Warm Paths and Companies", says(now).every((x) => x === "Say hello to Kit"), says(now));
+  check("in touch: Catch up with Kit on the same surfaces", says(met).every((x) => x === "Catch up with Kit"), says(met));
+  const who = (tie: string | undefined): Any => ({ kind: "holder", seatId: "s", fn: "Sales", role: null, name: "Kit Larchmade", member: true, invite: null, email: null, now: true, ...(tie ? { tie } : {}) });
+  check("a move's summary follows the same tie", ([["well", "Catch up with Kit"], ["quiet", "Catch up with Kit"], ["never", "Say hello to Kit"], [undefined, "Say hello to Kit"]] as const).every(([t, w]) => Opp.nextOf({ way: Opp.wayOfMove({ way: who(t) } as Any), name: "Acme", c: {} as Any }).label === w));
+  const person = (x: Any): Any => ({ way: { kind: "know", person: { name: "Kit Larchmade", title: "Fractional CRO", email: null, warmth: "New", last: null, meetings: 0, emails: 0, dm: false, google: false, src: ["linkedin"], seat: { id: "s", fn: "Sales", now: true }, ...x } } });
+  const opp = (x: Any) => Opp.nextOf({ way: Opp.wayOfMove(person(x)), name: "Acme", c: {} as Any }).label;
+  check("someone they know in the seat now is never asked for an intro", opp({}) === "Say hello to Kit" && opp({ meetings: 2, last: "2026-12-01" }) === "Catch up with Kit", [opp({}), opp({ meetings: 2 })]);
   check("two or more in between and a long shot: no introduction, no headline", !Tie.canIntroduce({ ...past, between: 2, way: "Long shot", links: [{ words: "x" }, { words: "y", knows: true }, { words: "z" }] } as Any) && !Tie.headlineRoute({ ...past, between: 2, way: "Long shot" } as Any));
 }
 for (const [raw, want] of [
@@ -123,6 +142,9 @@ for (const [raw, want] of [
   check("now the direct tie is the way in, first: You, the holder, who decides", chains(v)[0] === "You > Rowan Ellismade > Marlow Fennmade", chains(v));
   const h = await head(CO.beam, "Northbeam Labs");
   check("the card catches up with them", h.catchUp === true && h.button === "Catch up with Rowan" && h.head === "You know Rowan Ellismade, who works there now." && !/introduce/i.test(JSON.stringify(h)), h);
+  // The button and the note read one tie, on every route to someone in their seat now.
+  const all = (await Promise.all([CO.beam, CO.quill, CO.fern].map((c) => way(c)))).flatMap((x: Any) => x.routes).filter((r: Any) => Tie.catchUpRoute(r) && r.steps[0]?.note);
+  check("the button and the note agree: only Say hello introduces the member", all.length > 0 && all.every((r: Any) => /\b(?:I'm|I am) [A-Z]\w+, a/.test(r.steps[0].note.body) === r.steps[0].title.startsWith("Say hello to ")), all.map((r: Any) => [r.steps[0].title, r.steps[0].note.body]));
   check("their seat has the title the People list has", h.nodes[1].sub === "Fractional CGO", h.nodes);
   const n = await counts();
   check("the count follows: one way in at Northbeam", n[pub(CO.beam)]?.n === 1, n[pub(CO.beam)]);

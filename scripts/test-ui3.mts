@@ -283,7 +283,7 @@ async function main() {
     check("F19: the member knows who decides: Write to them, never an intro", M.askOf({ direct: true, hiringNow: true, src: "linkedin" }, "Ana").l === "Write to Ana" && M.askOf({ direct: true, hiringNow: false, src: "google" }).l === "Write a note");
     check("F19: a cold note is Write to them", M.askOf({ direct: true, hiringNow: true, src: "direct" }, "Dana").l === "Write to Dana");
     const net = read("app/post/ui3/Network.tsx");
-    check("F19: My Network's action for someone who decides is Write to them, and its menu never offers them an intro", /if \(x\.dm\) return x\.demand \? \{ \.\.\.write, k: "discuss" \} : write;/.test(net) && /a\.k !== "intro" && !a\.l\.startsWith\("Catch up"\) && x\.demand && !x\.dm/.test(net));
+    check("F19: My Network's action for someone who decides is Write to them, and its menu never offers them an intro", /if \(x\.dm\) return x\.demand \? \{ \.\.\.write, k: "discuss" \} : write;/.test(net) && /a\.k !== "intro" && !\(x\.i && seatOfName\(x\.i, x\.p\.name\)\?\.active\) && x\.demand && !x\.dm/.test(net));
     // F6: Crystal Ball's purple feed has no posted role; a row with only a role is not in it.
     const rows = [
       { id: "r1", kinds: ["role"], lines: ["New open role: VP Sales"], sigs: [{ kind: "role", line: "New open role: VP Sales" }], h: [0, 1] },

@@ -278,8 +278,8 @@ const ivoKnown = route("r_ivo_k", [you, node("target", "Ivo Marsh", "Head of Sal
 const rowanCold = route("r_rowan_c", [you, node("target", "Rowan Vale", "Co-founder & CEO · decides")], { decides: true, src: "direct", none: true });
 const rr = (routes: RV[]) => readRoutesOf(routes);
 check("routes: reduced to who each ends at, who stands between, and cold", JSON.stringify(rr([ivoVia, rowanCold])) === JSON.stringify([
-  { id: "r_ivo", to: "Ivo Marsh", toTitle: "Head of Sales", decides: true, via: ["Jun"], cold: false, catchUp: false, knows: true },
-  { id: "r_rowan_c", to: "Rowan Vale", toTitle: "Co-founder & CEO", decides: true, via: [], cold: true, catchUp: false, knows: false },
+  { id: "r_ivo", to: "Ivo Marsh", toTitle: "Head of Sales", decides: true, via: ["Jun"], cold: false, catchUp: false, met: false, knows: true },
+  { id: "r_rowan_c", to: "Rowan Vale", toTitle: "Co-founder & CEO", decides: true, via: [], cold: true, catchUp: false, met: false, knows: false },
 ] satisfies ReadRoute[]), rr([ivoVia, rowanCold]));
 // The owner's bug: "Write to Rowan" beside "Write to Ivo". The warm path to Rowan is now the way to Ivo.
 const g1 = read(owner, { routes: rr([rowanKnown]) });

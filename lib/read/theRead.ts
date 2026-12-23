@@ -21,7 +21,7 @@ import type { MemberProof, PickedProof } from "../outreachStory";
 import { closestCase, resultWords } from "../evidence/closest";
 import type { OppWay } from "../opportunity";
 import type { RouteView } from "../paths/types";
-import { canIntroduce, catchUpRoute } from "../paths/ties";
+import { canIntroduce, catchUpRoute, metFirst, peerAct } from "../paths/ties";
 import type { CompanyCareers } from "./careers";
 import { leaderTitle } from "./careers";
 import { dayWords, fnWord, leadFnOf, leaderIn, leaderStatus, tenureWords, type Confidence, type LeaderStatus } from "./leaderStatus";
@@ -111,6 +111,8 @@ export interface ReadRoute {
   cold: boolean;
   /** The first person on it holds a seat there now: caught up with, never asked for an introduction (lib/paths/ties.ts). */
   catchUp?: boolean;
+  /** With `catchUp`: the member has been in touch with them. */
+  met?: boolean;
   /** The evidence says the first person can introduce the member (lib/paths/ties.ts canIntroduce). */
   knows?: boolean;
 }
@@ -147,6 +149,7 @@ export function readRoutesOf(routes: readonly RouteLike[] | null | undefined): R
       via: r.nodes.slice(1, -1).map((n) => (shownLabel(n) ?? "").split(" ")[0]).filter(Boolean),
       cold: routeCold(r),
       catchUp: catchUpRoute(r),
+      met: metFirst(r),
       knows: canIntroduce(r),
     };
   });
@@ -269,7 +272,7 @@ function personIdOf(c: ReadIn["c"], name: string): string | null {
 function warmTo(way: OppWay | null | undefined, name: string | null): string | null {
   if (!way) return null;
   if (way.kind === "know") return name && nameKey(way.name) === nameKey(name) ? "You know them" : `You know ${way.name} there`;
-  if (way.kind === "intro") return way.now ? `You know ${way.name}, who works there now` : way.knows ? `${way.name} can introduce you` : `${way.name} may know who to talk to there`;
+  if (way.kind === "intro") return way.now ? (way.touched ? `You know ${way.name}, who works there now` : `${way.name} works there now`) : way.knows ? `${way.name} can introduce you` : `${way.name} may know who to talk to there`;
   if (way.kind === "holder" && way.name) return `${way.name} ${way.now ? "holds a seat there now" : "held a seat there"}`;
   return null;
 }
@@ -431,14 +434,14 @@ export function readOf(x: ReadIn): Read | null {
       const f = P.split(" ")[0];
       const r1 = warmRoute(P);
       const rw = rs.find((r) => !r.cold && (!!r.to || r.via.length > 0)) ?? null;
-      if (r1?.catchUp) path = { kind: "through", to: f, via: r1.via[0] ?? null, routeId: r1.id, head: r1.via[0] ? `${r1.via[0]} works there now` : "A fractional works there now", act: r1.via[0] ? `Catch up with ${r1.via[0]}` : "Catch up with them" };
+      if (r1?.catchUp) path = { kind: "through", to: f, via: r1.via[0] ?? null, routeId: r1.id, head: r1.via[0] ? `${r1.via[0]} works there now` : "A fractional works there now", act: peerAct(r1.via[0] ?? "them", r1.met) };
       else if (r1)
         path = r1.via.length
           ? { kind: "intro", to: f, via: r1.via[0], routeId: r1.id, head: !r1.knows ? `A way toward ${f}` : r1.via.length === 1 ? `1 introduction to ${f}` : `${r1.via.length} introductions to ${f}`, act: `Ask ${r1.via[0]}` }
           : { kind: "know", to: f, via: null, routeId: r1.id, head: `You know ${f}`, act: `Write to ${f}` };
       else if (rw) {
         const via = rw.via[0] ?? rw.to!.split(" ")[0];
-        path = { kind: "through", to: f, via, routeId: rw.id, head: rw.catchUp ? `${via} works there now` : rw.knows || !rw.via.length ? `An intro to ${f}` : `A way toward ${f}`, act: rw.catchUp ? `Catch up with ${via}` : rw.via.length ? `Go through ${via}` : `Ask ${via}` };
+        path = { kind: "through", to: f, via, routeId: rw.id, head: rw.catchUp ? `${via} works there now` : rw.knows || !rw.via.length ? `An intro to ${f}` : `A way toward ${f}`, act: rw.catchUp ? peerAct(via, rw.met) : rw.via.length ? `Go through ${via}` : `Ask ${via}` };
       } else path = { kind: "cold", to: f, via: null, routeId: rs.find((r) => same(r, P))?.id ?? null, head: `Write to ${f} directly`, act: `Write to ${f}` };
       approach.warm = path.kind === "know" ? "You know them" : path.kind === "cold" ? null : (r1 ?? rw)?.catchUp ? `${path.via} works there now` : (r1 ?? rw)?.knows ? `${path.via} can introduce you` : !r1 && rw && !rw.via.length ? `You know ${path.via} there` : `${path.via} may know who to talk to`;
     }

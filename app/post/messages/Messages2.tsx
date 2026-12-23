@@ -1114,7 +1114,7 @@ function ComposePane({
                 ? "Nothing yet."
                 : aboutSeat
                   ? toSeat?.named
-                    ? `Their ${toSeat.role ?? "fractional"} seat at ${toSeat.info!.c.name}.${composeReason === "intro" && toSeat.now ? ` ${to.first} is there now, so this is a catch-up.` : ""}`
+                    ? `Their ${toSeat.role ?? "fractional"} seat at ${toSeat.info!.c.name}.${composeReason === "intro" && toSeat.now ? ` ${to.first} is there now, so this note asks for nothing.` : ""}`
                     : `Their ${toSeat?.role ?? "fractional"} seat at a company that is still locked for you.`
                   : (reason === "intro" || reason === "q") && !to.seat
                     ? `No seat of ${to.first}'s is on file yet. A first note between fellow fractionals.`

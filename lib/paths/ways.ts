@@ -34,10 +34,10 @@ import * as P from "../pipeline";
 import { followUpStory, storyNote, storyText } from "../outreachStory";
 import { storyCompanyFor, storyProofOf } from "../table";
 import { peerPicks } from "../peers";
-import { catchUpRoute, headlineRoute, youKnowFirst } from "./ties";
+import { catchUpRoute, headlineRoute, metFirst, peerAct, youKnowFirst } from "./ties";
 import { seatTitle } from "../seatTitle";
 import { peerWords } from "./words";
-import { PATH_RAW, personOfContact, type Contact, type WLeader, type WSeat, type World } from "./find";
+import { PATH_RAW, personOfContact, tieToPeer, type Contact, type WLeader, type WSeat, type World } from "./find";
 import { NearMemo } from "../nearMemo";
 import { dropPinned, factsOf, foundFor, pathsOn, shownName, useFoundBlind, who, type Found } from "./index";
 import { worldOf } from "./world";
@@ -589,6 +589,7 @@ function draftOf(cx: Cx, p: PathView, companyId: string): Draft | null {
       const x = parts.ownSeat ? cx.w.seats.get(parts.ownSeat) : undefined;
       if (x && x.active && cx.fn && x.fn === cx.fn) return null;
       addVia(parts.kind === "client" ? `Peer on Merlin · ${x?.active ? "holds" : "held"} their ${fnSeat(parts.fn)} seat` : `${x?.active ? "Holds" : "Held"} their ${fnSeat(parts.fn)} seat`, x?.active ? "holds" : "held");
+      if (x?.active && raw.contact && tieToPeer(raw.contact, cx.nowMs) !== "never") nodes[nodes.length - 1].met = true;
       // The seat by the one title the page's People list has for it (lib/seatTitle.ts).
       nodes[nodes.length - 1].seat = seatTitle(holderOf(cx, parts.ownSeat).role, parts.fn);
       // The seat's own decider, else who decides at the company (the same person Home and Warm Paths name).
@@ -804,7 +805,7 @@ const introduces = (d: Draft, k: number) => !!d.links[k + 1]?.knows;
 
 function whyOf(d: Draft, sig: Signals, nowMs: number): string {
   const between = d.nodes.length - 2;
-  if (catchesUp(d)) return `${cap(clause("you", d.firsts[0], d.tops[0]?.e ?? null, d.tops[0]?.at ?? null, nowMs))}. ${cap(d.firsts[0])} is their fractional now, so catch up and offer your help.`;
+  if (catchesUp(d)) return `${cap(clause("you", d.firsts[0], d.tops[0]?.e ?? null, d.tops[0]?.at ?? null, nowMs))}. ${cap(d.firsts[0])} is their fractional now, so ${metFirst(d) ? "catch up" : "say hello"} and offer your help.`;
   const t = d.targetFirst;
   if (between === 0 && d.tops[0]?.e?.kind === "none")
     return `Nobody in between, so it's quick. But ${t} doesn't know you, so it leans on timing${sig.openRole ? `: the ${lc(sig.openRole).replace(/^open /, "")} is open now` : ""}.`;
@@ -881,7 +882,7 @@ function stepsOfDraft(cx: Cx, d: Draft, companyName: string | null, sig: Signals
   if (catchesUp(d)) {
     // A fractional at work with their own client: how it is going and an offer of help, never an ask for an introduction.
     const who = cap(A);
-    out.push({ n: 1, kind: "ask", who: "Your move", title: `Catch up with ${A}`, detail: "Ask how it is going and offer your help.", note: d.note ? { to: A, subject: d.note.subject, body: d.note.body, email: d.email } : null, nudge: null, act: d.act, primary: askWords, alt: "Edit the note", cant: null });
+    out.push({ n: 1, kind: "ask", who: "Your move", title: peerAct(A, metFirst(d)), detail: "Ask how it is going and offer your help.", note: d.note ? { to: A, subject: d.note.subject, body: d.note.body, email: d.email } : null, nudge: null, act: d.act, primary: askWords, alt: "Edit the note", cant: null });
     out.push({ n: 2, kind: "wait", who: `Waiting on ${who}`, title: `See if ${A} replies`, detail: `Sent today. A reply isn't certain: Merlin checks back with you on ${nudgeDay(cx.nowMs)}.`, note: null, nudge: null, act: null, primary: `${who} replied`, alt: "No reply yet", cant: `No reply from ${A}` });
     out.push({ n: 3, kind: "meet", who: "Your move", title: `If ${A} replies, set up a call`, detail: "Only if they want to talk. Then pick a time that works.", note: null, nudge: null, act: null, primary: "Call booked", alt: null, cant: null });
     return out;
@@ -926,7 +927,7 @@ function howOf(d: Draft, pastFractional = false): string[] {
   const t = d.targetFirst;
   // Nobody in between: the member's own three steps. A reply and a meeting are never promised.
   if (between === 0) return [...(pastFractional ? DIRECT_PLAN : DIRECT_PLAN_NO_PAST)];
-  if (catchesUp(d)) return [`You catch up with ${d.firsts[0]}`, `${cap(d.firsts[0])} may reply`, `If ${d.firsts[0]} replies, you set up a call`];
+  if (catchesUp(d)) return [`You ${metFirst(d) ? "catch up with" : "say hello to"} ${d.firsts[0]}`, `${cap(d.firsts[0])} may reply`, `If ${d.firsts[0]} replies, you set up a call`];
   const out = [`You ${lc(askTitle(d))}`.replace(/^You Ask/, "You ask")];
   for (let k = 0; k < between; k++) out.push(d.nodes[k + 1]?.at === "holds" ? `You get to know ${d.firsts[k]}` : !introduces(d, k) ? `${cap(d.firsts[k])} may tell you who to talk to` : k === 0 ? `${cap(d.firsts[k])} may introduce you to ${d.firsts[k + 1] ?? t}` : `${cap(d.firsts[k])} may bring you to ${d.firsts[k + 1] ?? t}`);
   out.push(`If ${t} replies, you can meet`);
@@ -955,7 +956,7 @@ function build(cx: Cx, companyId: string, d: Draft, sig: Signals, summary: boole
   const view: RouteView = {
     id,
     short,
-    title: between === 0 ? `Write to ${tNode.locked ? d.targetFirst : tNode.label} yourself` : catchesUp(d) ? `Catch up with ${d.nodes[1].locked ? d.firsts[0] : d.nodes[1].label}` : `Go through ${d.nodes[1].label}`,
+    title: between === 0 ? `Write to ${tNode.locked ? d.targetFirst : tNode.label} yourself` : catchesUp(d) ? peerAct(d.nodes[1].locked ? d.firsts[0] : d.nodes[1].label, metFirst(d)) : `Go through ${d.nodes[1].label}`,
     kind: d.kind,
     nodes: d.nodes,
     links,

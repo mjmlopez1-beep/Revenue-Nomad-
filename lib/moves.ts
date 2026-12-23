@@ -24,6 +24,7 @@
  */
 import { seatTitle, shortSeatRole } from "./seatTitle";
 import { wayInKind } from "./wayIn";
+import { peerAct } from "./paths/ties";
 import { seatGoing } from "./seatNow";
 import { roleAgoWords } from "./roleDates";
 import type { CompanyRec, EngagementRec, Icp, PersonRec } from "./tableTypes";
@@ -33,7 +34,7 @@ import { firstOf } from "./partners";
 import { shortName } from "./fractionalsCore";
 import { sourceLine, type WarmTie } from "./warmNote";
 import type { PathSource } from "./paths/types";
-import { companyStory, titleFit, type MemberProof, type PeerTie, type StoryCompany } from "./outreachStory";
+import { companyStory, peerTieOf, titleFit, type MemberProof, type PeerTie, type StoryCompany } from "./outreachStory";
 import { companyHiring } from "./oppKind";
 import { RECRUITER_ROLE, isLeadOpening, openRoleSeat } from "./roleLevel";
 
@@ -639,6 +640,10 @@ export function wayIn(c: CompanyRec, row: RadarRow, know: KnowPerson | undefined
   return { kind: "none" };
 }
 
+/** How well the member knows someone in their network, for a peer's note and its button: one answer for both. */
+export const knowTie = (p: KnowPerson, nowMs = Date.now()): PeerTie =>
+  p.tie ?? peerTieOf({ src: p.src ?? (p.google ? ["google"] : []), last: p.last, meetings: p.meetings, emails: p.emails }, nowMs);
+
 /** An open role as a way in (exported for Hiring now, which drafts to the role the member picked). */
 export function roleWay(e: EngagementRec): Extract<Way, { kind: "role" }> {
   const fn = cellV(e.cells.function);
@@ -711,7 +716,7 @@ export function buildMove(c: CompanyRec, row: RadarRow, know: KnowPerson | undef
     const first = firstOf(p.name);
     if (role) return { ...base, do: "reply", title: "Reply to the open role", line: `Apply through the posting, and let ${first} know you did.` };
     // Their own contact holds a seat here: they know how the company buys.
-    if (p.seat?.now) return { ...base, do: "message", title: `Catch up with ${first}`, line: `${knowSeatLine(p)} Ask how it is going and where you can help.` };
+    if (p.seat?.now) return { ...base, do: "message", title: peerAct(first, knowTie(p) !== "never"), line: `${knowSeatLine(p, knowTie(p) !== "never")} Ask how it is going and where you can help.` };
     if (p.seat) return { ...base, do: "message", title: `Message ${first}`, line: `${knowSeatLine(p)} Ask who decides${fnWord ? ` on ${fnWord}` : ""} there.` };
     // Without a title on file nobody can say they aren't the buyer: write to them.
     if (p.dm || !p.title) return { ...base, do: "message", title: `Message ${first}`, line: "A short note you can edit. You send it from your own email." };
@@ -749,7 +754,7 @@ export function buildMove(c: CompanyRec, row: RadarRow, know: KnowPerson | undef
     const nobody = way.buyerOnFile ? "Who decides is on file too." : "Nobody who hired them is on file yet.";
     if (!way.name) return { ...base, do: "seeHolder", title: "See who held the seat", line: `1 credit shows who held it. ${nobody}` };
     const first = firstOf(way.name);
-    if (way.now) return { ...base, do: "holderMessage", title: `Catch up with ${first}`, line: `${first} holds ${seat} now. Ask how it is going and where you can help.` };
+    if (way.now) return { ...base, do: "holderMessage", title: peerAct(first, !!way.tie && way.tie !== "never"), line: `${first} holds ${seat} now. Ask how it is going and where you can help.` };
     if (way.member) return { ...base, do: "holderMessage", title: "Message the seat holder", line: `${first} held ${seat} and is on Merlin. Ask how the work came about.` };
     if (way.invite) return { ...base, do: "holderInvite", title: "Invite them to connect", line: `${first} held ${seat} and isn't on Merlin yet. Your note carries their claim link.` };
     return { ...base, do: "record", title: "Open the company", line: `${first} held ${seat} and isn't on Merlin yet. ${nobody}` };
@@ -886,9 +891,10 @@ export function moveSent(m: Pick<Move, "way" | "do">): { channel: "email" | "mer
 }
 
 /** "You know Pat (Hot), who holds their Marketing seat." */
-export function knowSeatLine(p: Pick<KnowPerson, "name" | "warmth" | "seat">): string {
+export function knowSeatLine(p: Pick<KnowPerson, "name" | "warmth" | "seat">, /** They have been in touch: else "Pat holds their Marketing seat." */ met = true): string {
   const s = p.seat;
   const seat = s?.fn && s.fn !== "Other" ? `their ${s.fn} seat` : "a seat there";
+  if (!met) return `${firstOf(p.name)} ${s && !s.now ? "held" : "holds"} ${seat}.`;
   return `You know ${firstOf(p.name)} (${p.warmth}), who ${s && !s.now ? "held" : "holds"} ${seat}.`;
 }
 
