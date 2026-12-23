@@ -91,7 +91,10 @@ console.log("\n3. One loading, one empty, one error state");
 console.log("\n4. Six type sizes and 8px spacing");
 {
   const g = read("app/globals.css");
-  check("six type tokens", [12, 14, 16, 20, 28, 40].every((n) => new RegExp(`--m-fs-${n}: ${n}px`).test(g)) && !/--m-fs-(?!12|14|16|20|28|40)\d+/.test(g));
+  check("six type tokens", [12, 14, 16, 20, 28, 40].every((n) => new RegExp(`--m-fs-${n}: ${n}px`).test(g)) && !/--m-fs-(?!12|14|16|18|20|28|40)\d+/.test(g));
+  // The side menu alone has its own sizes on a laptop and a wide screen (the approved menu, owner, 2026-12-23): 18px words, and the wordmark.
+  const users18 = walk("app", /\.(css|tsx)$/).filter((f) => f !== "app/globals.css" && /--m-fs-18/.test(read(f)));
+  check("18px is the side menu's alone", /--m-fs-18: 18px/.test(g) && users18.join() === "app/post/ui3/shell.css" && (read("app/post/ui3/shell.css").match(/var\(--m-fs-18\)/g) ?? []).length === 1, users18);
   check("spacing tokens in 8px steps", [1, 2, 3, 4, 5, 6].every((n) => new RegExp(`--m-sp-${n}: ${n * 8}px`).test(g)) && /--m-tap: 44px/.test(g));
   const stray: string[] = [];
   for (const f of ["app/globals.css", ...walk("app/post", /\.css$/)]) {
@@ -99,6 +102,7 @@ console.log("\n4. Six type sizes and 8px spacing");
     for (const m of src.matchAll(/font-size:\s*([^;}\n]+)/g)) {
       const v = m[1].trim().replace(/\s*!important$/, "");
       if (/^var\(--m-fs-(12|14|16|20|28|40)\)$/.test(v) || /^var\(--fs, (12|14|16|20|28|40)px\)$/.test(v) || /^(inherit|0|1em|100%)$/.test(v) || SIX.includes(v)) continue;
+      if (/^var\(--nv-(fs|word)\)$/.test(v) && /ui3\/shell\.css$/.test(f)) continue;
       // A proposal deck is the member's document, scaled with its slide (cqw), not the app's type.
       if (/cqw$/.test(v) && /deck\.css$/.test(f)) continue;
       stray.push(`${f}: ${v}`);
