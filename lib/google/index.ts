@@ -13,7 +13,7 @@ import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { ActionError, carriedAcross, committedVersion, peopleCarry, fractionalInternals as F, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { Handoffs } from "../db/claims";
 import { functionOf, siteKey } from "../tableFields";
-import { goingNow } from "../seatNow";
+import { goingNow, undatedSeat } from "../seatNow";
 import {
   CLAUDE_ENTRIES_MAX, CLAUDE_FRACTIONALS_MAX, CLAUDE_NEW_DAILY, CLAUDE_SAVES_DAILY, NOT_REL, NOT_REL_MAX, NOT_REL_WORDS, NOT_SEATS_MAX, SEAT_SURE_MEETINGS, SEAT_SURE_MONTHS, companyScore, companyTouch, companyWarmth, isDecisionMaker,
   isFreeMail, mergeCompany, networkIds, networkOn, touchWords, warmthFor, warmthScore, WARMTH_RANK, domainOf, deleteDayOf, goneExpired, seatConfirmFields,
@@ -504,8 +504,8 @@ const linkView = (l: GoogleLink | undefined): LinkView | null =>
 const savesToday = (n: MemberNetwork | undefined, nowMs: number) => (n?.claude?.saves ?? []).filter((at) => nowMs - Date.parse(at) < DAY).length;
 
 /** The member's own seats, by company (internal ids): a seat that is theirs, or that they put their name on (still waiting to be confirmed). */
-function heldSeats(seed: Seed, s: State, m: Member, want: Set<string>): Map<string, { id: string; active: boolean }> {
-  const held = new Map<string, { id: string; active: boolean }>();
+function heldSeats(seed: Seed, s: State, m: Member, want: Set<string>): Map<string, { id: string; active: boolean; undated?: true }> {
+  const held = new Map<string, { id: string; active: boolean; undated?: true }>();
   if (!want.size) return held;
   const g = graphOf(seed, s);
   const idx = T.memberIndex(seed, s);
@@ -514,9 +514,11 @@ function heldSeats(seed: Seed, s: State, m: Member, want: Set<string>): Map<stri
     const v = T.valueOf(e, s, "operator");
     if (!v || v.status !== "live") continue;
     if (v.memberId === m.id || T.seatHolder(s, idx, e.id, v)?.id === m.id) {
-      const active = T.live(e, s, "status") !== "Ended";
+      const active = goingNow(T.live(e, s, "status"), T.live(e, s, "start"), T.live(e, s, "end"));
+      // Their own seat with no dates is past, and they may still be there: the company stays set aside, never called a client now.
+      const undated = undatedSeat(T.live(e, s, "status"), T.live(e, s, "start"), T.live(e, s, "end"));
       const was = held.get(e.companyId);
-      if (!was || (active && !was.active)) held.set(e.companyId, { id: T.pubId(e.id), active });
+      if (!was || (active && !was.active)) held.set(e.companyId, { id: T.pubId(e.id), active, ...(undated ? { undated: true as const } : {}) });
     }
   }
   return held;
@@ -607,6 +609,8 @@ export interface SeatMatch {
   seat: string;
   fn: string | null;
   now: boolean;
+  /** No dates on file (lib/seatNow.ts): past, and still a peer. */
+  undated?: true;
   p: NetPerson;
   /** "said": the member told Merlin this contact is them (lib/paths/same.ts). */
   via: "name" | "email" | "said";
@@ -683,7 +687,7 @@ export function seatMatchesOf(seed: Seed, s: State, m: Member, n: MemberNetwork 
       seen.add(`${p.key}|${e.id}`);
       const status = T.live(e, s, "status");
       const end = T.live(e, s, "end");
-      out.push({ company: e.companyId, seat: e.id, fn, now: goingNow(status, end), p, via: c.via });
+      out.push({ company: e.companyId, seat: e.id, fn, now: goingNow(status, T.live(e, s, "start"), end), ...(undatedSeat(status, T.live(e, s, "start"), end) ? { undated: true as const } : {}), p, via: c.via });
     }
   }
   return out;
@@ -794,7 +798,7 @@ function companiesOfNow(seed: Seed, s: State, n: MemberNetwork | undefined, nowM
   const icp = ideal && !icpIsEmpty(ideal) ? ideal : null;
   const odds = m ? oddsFor(seed, s, ids, fn, nowMs, icp, m) : new Map();
   const ball = m ? crystalIdsOf(seed, s, m, nowMs) : new Set<string>();
-  const held = m ? heldSeats(seed, s, m, new Set(ids)) : new Map<string, { id: string; active: boolean }>();
+  const held = m ? heldSeats(seed, s, m, new Set(ids)) : new Map<string, { id: string; active: boolean; undated?: true }>();
   const hiddenPeople = new Set(n.notPeople ?? []);
   const isRel = new Set(n.isRel ?? []);
   // The member is never one of their own people (their address at a client, their own name).
@@ -819,7 +823,7 @@ function companiesOfNow(seed: Seed, s: State, n: MemberNetwork | undefined, nowM
     // One at the company's own website has the name the address spells.
     for (const p of c.people) if (!p.name) nameOf.set(p.key, spelledName(p.email) ?? "");
     for (const x of seatsHere) if (!x.p.name?.trim().includes(" ")) nameOf.set(x.p.key, (m && seatNameFor(g, s, m, x.seat, T.memberIndex(seed, s))) ?? "");
-    for (const x of seatsHere) if (!seatOf.has(x.p.key) || (x.now && !seatOf.get(x.p.key)!.now)) seatOf.set(x.p.key, { id: T.pubId(x.seat), fn: x.fn, now: x.now });
+    for (const x of seatsHere) if (!seatOf.has(x.p.key) || (x.now && !seatOf.get(x.p.key)!.now)) seatOf.set(x.p.key, { id: T.pubId(x.seat), fn: x.fn, now: x.now, ...(x.undated ? { undated: true as const } : {}) });
     const all = [...c.people, ...seatsHere.map((x) => x.p).filter((p, k, a) => !c.people.some((q) => q.key === p.key) && a.findIndex((q) => q.key === p.key) === k)].filter((p) => !self(p));
     const mine = held.get(id);
     // At their own seat: who is already on file there, so the seat's suggestions say what Add would do.
@@ -844,13 +848,13 @@ function companiesOfNow(seed: Seed, s: State, n: MemberNetwork | undefined, nowM
         : null;
     const pattern = seatPattern(c, nowMs);
     const client: ClientView | null =
-      (pattern?.active && !said) || mine?.active
+      (pattern?.active && !said) || mine?.active || mine?.undated
         ? {
             from: pattern?.from ?? c.months?.[0] ?? (c.first ?? "").slice(0, 7),
             to: pattern?.to ?? c.months?.[c.months.length - 1] ?? (c.last ?? "").slice(0, 7),
             meetings: c.meetings ?? 0,
             months: pattern?.months ?? (c.months?.length ?? 0),
-            active: true,
+            active: !!pattern?.active || !!mine?.active,
             seat: mine?.id ?? null,
           }
         : null;
@@ -1498,7 +1502,7 @@ export async function myNetworkForClaude(member: Member, nowMs = Date.now(), mos
       sources: c.src,
       // Merlin's reason can name the person met (a title on their contact): the connector says only what kind it is.
       ...(c.set ? { set_aside: c.set.by === "you" ? `the member said: ${c.set.why.toLowerCase()}` : c.set.kind === "vendor" ? "looks like someone selling to the member" : c.set.kind === "recruiter" ? "looks like a recruiter" : "looks like an investor" } : {}),
-      ...(c.client ? { client_now: true } : {}),
+      ...(c.client?.active ? { client_now: true } : {}),
     });
     }),
     ...(more.length ? { from_your_other_sources: more.slice(0, most) } : {}),

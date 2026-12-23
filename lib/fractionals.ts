@@ -26,6 +26,7 @@
  *    the ids for its own sums (fractionalRecords, for Peers), and wireSeats takes them off.
  * Never a person key, a source id, an email, or a member's Google network.
  */
+import { goingNow, statedNow } from "./seatNow";
 import { cardCases } from "./evidenceWire";
 import { keepsakesOn, publicShelf } from "./keepsakes/compute";
 import { repSyncOn } from "./keepsakes/reputation";
@@ -76,18 +77,9 @@ export const BASE_BLIND: ReadonlySet<string> = new Set([
 let lastBase: { seed: Seed; g: object; ver: number; out: Base[] } | null = null;
 
 /** Going now as the record says it: Active, or an end of Ongoing (never a guess from a blank). */
-const knownNow = (s: State, e: Parameters<typeof T.live>[0]) => {
-  const status = T.live(e, s, "status");
-  if (status === "Ended") return false;
-  return status === "Active" || T.live(e, s, "end") === "Ongoing";
-};
-const isCurrent = (s: State, e: Parameters<typeof T.live>[0]) => {
-  const status = T.live(e, s, "status");
-  const end = T.live(e, s, "end");
-  if (status === "Ended") return false;
-  if (status === "Active") return true;
-  return !end || end === "Ongoing";
-};
+const knownNow = (s: State, e: Parameters<typeof T.live>[0]) => statedNow(T.live(e, s, "status"), T.live(e, s, "end"));
+/** Going now by the one rule (lib/seatNow.ts): a seat with no dates at all is past. */
+const isCurrent = (s: State, e: Parameters<typeof T.live>[0]) => goingNow(T.live(e, s, "status"), T.live(e, s, "start"), T.live(e, s, "end"));
 
 export function baseOf(seed: Seed, s: State): Base[] {
   const g = F.viewGraph(seed, s);

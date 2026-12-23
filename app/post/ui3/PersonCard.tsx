@@ -196,7 +196,7 @@ export function personNote(
     ctx: buyerCtx(i.c, me, null),
     intro: opts.intro,
     why: opts.why,
-    seat: held ? { id: held.id, fn: held.fn, now: held.active } : null,
+    seat: held ? { id: held.id, fn: held.fn, now: held.active, ...(held.undated ? { undated: true as const } : {}) } : null,
     tie: k ? peerTieOf(k) : undefined,
     signal: opts.signal ?? null,
     recent: opts.recent ?? null,

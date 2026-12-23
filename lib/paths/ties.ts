@@ -4,7 +4,8 @@
  *
  *   A link says "knows" only with evidence (RouteLink.knows, set in lib/paths/ways.ts from lib/paths/evidence.ts).
  *   A sentence names the next person on the route, never the one after.
- *   A fractional who is in a seat there now is a peer to catch up with, never someone to ask for an introduction.
+ *   A fractional who is in a seat there now is a peer to catch up with, never someone to ask for an introduction. So is one
+ *   whose seat has no dates on file: said as "held a seat there", and they may still be there (lib/seatNow.ts).
  *
  * Pure, relative type imports only: the app and the server read it.
  */
@@ -22,8 +23,12 @@ export const youKnowFirst = (r: R): boolean => r.src !== "direct" && r.src !== "
 /** Someone the member is only connected with on LinkedIn, never in touch: said as that, greeted first, and never "you know". */
 export const helloRoute = (r: Pick<RouteView, "links" | "between" | "src">): boolean => r.between > 0 && r.src !== "direct" && r.src !== "fellow" && !!r.links[0]?.none;
 
-/** The first person holds a seat there now: the member catches up with them, and never asks them for an introduction. */
-export const catchUpRoute = (r: Pick<RouteView, "nodes" | "between">): boolean => r.between === 1 && r.nodes[1]?.at === "holds";
+/** They hold a seat there now, or one with no dates on file: a peer, never asked for an introduction (RouteNode.undated, from lib/seatNow.ts). */
+export const peerNode = (n: Pick<RouteNode, "at" | "undated"> | undefined): boolean => n?.at === "holds" || !!n?.undated;
+/** The first person is a peer there: the member catches up with them, and never asks them for an introduction. Whether they are there now is `thereNow`. */
+export const catchUpRoute = (r: Pick<RouteView, "nodes" | "between">): boolean => r.between === 1 && peerNode(r.nodes[1]);
+/** The first person holds a seat there now: the only time a page says "works there now". */
+export const thereNow = (r: Pick<RouteView, "nodes">): boolean => r.nodes[1]?.at === "holds";
 
 /**
  * The words for a fractional in their seat now (owner, Dec 23, 2026): "Catch up with Robin" only for someone the member has
@@ -61,14 +66,14 @@ export function wayLine(r: R): string {
   if (!a) return "";
   const A = named(a) ? firstOf(a.label) : low(a.label);
   // A seat holder never been in touch with is not "known": a bare LinkedIn connection, a row in a file.
-  const known = youKnowFirst(r) && (a.at !== "holds" || !!a.met);
+  const known = youKnowFirst(r) && (!peerNode(a) || !!a.met);
   const start = known ? `You know ${A}` : helloRoute(r) ? `You're connected with ${A}` : A.charAt(0).toUpperCase() + A.slice(1);
   if (r.between === 0) return youKnowFirst(r) ? `${start}.` : `${start} decides there.`;
   const b = r.nodes[2];
   const where = whereOf(a);
   // A seat of their own there is said by the seat: who they know there is a guess unless it is on file.
   const knows = r.links[1]?.knows && b && !b.company ? `knows ${named(b) ? firstOf(b.label) : low(b.label)}` : null;
-  const tail = a.at === "holds" ? where : (knows ?? where);
+  const tail = peerNode(a) ? where : (knows ?? where);
   if (!tail) return `${start}.`;
   return known || helloRoute(r) ? `${start}, who ${tail}.` : `${start} ${tail}.`;
 }
@@ -104,8 +109,8 @@ export function picTitle(raw: string | null | undefined): string | null {
 }
 
 /** The person a way in starts with, as a row names them beside its button (Warm Paths): never someone else than the button's. */
-export function wayPerson(w: { kind: string; nodes: readonly { label: string; sub: string | null }[]; catchUp?: true }): { name: string; how: string | null } | null {
+export function wayPerson(w: { kind: string; nodes: readonly { label: string; sub: string | null }[]; catchUp?: true; past?: true }): { name: string; how: string | null } | null {
   const x = w.kind === "know" || w.kind === "intro" || w.kind === "held" ? w.nodes[1] : undefined;
   if (!x || x.label === "Who decides") return null;
-  return { name: x.label, how: w.catchUp ? "who works there now" : picTitle(x.sub) };
+  return { name: x.label, how: w.catchUp && !w.past ? "who works there now" : picTitle(x.sub) };
 }

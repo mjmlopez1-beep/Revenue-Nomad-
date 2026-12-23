@@ -878,6 +878,8 @@ export interface PeerNoteIn {
   company: string | null;
   /** The seat is theirs now. */
   now: boolean;
+  /** The seat has no dates on file (lib/seatNow.ts): said as past, and since they may still be there, the note never asks for an introduction. */
+  undated?: boolean;
   /** "fractional Marketing", or null. */
   fn: string | null;
   tie: PeerTie;
@@ -919,11 +921,17 @@ export function peerNote(x: PeerNoteIn): PeerNote {
     neutral: "I'm happy to help bring you in anywhere I can too.",
     formal: "I'd be glad to help bring you in anywhere I can as well.",
   };
-  const tail = x.link ? `${x.now ? "Your" : "Your past"} seat is on Merlin, where fractionals share what they know. Claim it with this link and we're connected there.\n${x.link}` : null;
-  if (x.now) {
+  const tail = x.link ? `${x.now || x.undated ? "Your" : "Your past"} seat is on Merlin, where fractionals share what they know. Claim it with this link and we're connected there.\n${x.link}` : null;
+  if (x.now || x.undated) {
     const how = x.company ? `How is it going with ${x.company}?` : "How is it going with your client?";
-    const open: PeerTone =
-      x.tie === "never"
+    const heldAt = `I saw you held ${x.fn && x.fn !== "Other" ? `a fractional ${x.fn} seat` : "a fractional seat"} ${at}. How was it working with them?`;
+    const open: PeerTone = !x.now
+      ? x.tie === "never"
+        ? one(`${intro}, and ${heldAt}`)
+        : x.tie === "quiet"
+          ? { casual: `It's been a while, and I'd love to catch up. ${heldAt}`, neutral: `It's been a while, and I'd like to catch up. ${heldAt}`, formal: `It's been some time, and I'd like to catch up. ${heldAt}` }
+          : one(heldAt)
+      : x.tie === "never"
         ? one(`${intro}, and I saw you hold ${seat} ${at}. How is it going with them?`)
         : x.tie === "quiet"
           ? { casual: `It's been a while, and I'd love to catch up. ${how}`, neutral: `It's been a while, and I'd like to catch up. ${how}`, formal: `It's been some time, and I'd like to catch up. ${how}` }
@@ -937,7 +945,7 @@ export function peerNote(x: PeerNoteIn): PeerNote {
       x.tie === "never"
         ? { casual: `Up for a quick call?${connect ? " Let's connect on Merlin too." : ""}`, neutral: `Would you be open to a short call?${connect ? " It would be good to connect on Merlin too." : ""}`, formal: `Would you be open to a short call?${connect ? " It would be good to connect on Merlin as well." : ""}` }
         : { casual: `Let's set up a call${connect ? " and connect on Merlin" : ""}.`, neutral: `Let's set up a call${connect ? " and connect on Merlin" : ""}.`, formal: `Shall we set up a call${connect ? " and connect on Merlin" : ""}?` };
-    return { subject: x.tie === "never" ? "Hello from a fellow fractional" : x.company ? `How is it going with ${x.company}?` : "Catching up", sentences: [open, help, bring, call], short: [0, 1, 3], groups: [[0], [1, 2], [3]], tail };
+    return { subject: x.tie === "never" ? "Hello from a fellow fractional" : !x.now ? (x.company ? `Your time at ${x.company}` : "Catching up") : x.company ? `How is it going with ${x.company}?` : "Catching up", sentences: [open, help, bring, call], short: [0, 1, 3], groups: [[0], [1, 2], [3]], tail };
   }
   const open: PeerTone =
     x.tie === "never"

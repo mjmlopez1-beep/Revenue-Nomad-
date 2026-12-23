@@ -120,7 +120,7 @@ export interface SeatWords {
   role?: string | null;
   fn?: string | null;
   company: string;
-  /** The record says the seat is theirs now (lib/seatNow.ts seatSaidNow): "you hold", never "you held". */
+  /** The record says the seat is theirs now (lib/seatNow.ts seatGoing): "you hold", never "you held". */
   now?: boolean;
   /** The member writing: their title, function and Ideal Fractional Profile. */
   myTitle?: string | null;

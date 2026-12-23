@@ -115,7 +115,7 @@ import { NAME_CHANGES_MAX, ownTitle, NAME_CHANGES_USED, displayNameProblem, name
 import { neverAName } from "./nameWords";
 import { claimToken, seatForToken } from "./claimToken";
 import { cleanNote, connectText, notePitch } from "./partners";
-import { saidNow } from "./seatNow";
+import { goingNow } from "./seatNow";
 import type { AccuracyReport, ClientMark, Icp, IcpDropped, IcpKey, IcpLearned } from "./tableTypes";
 import { ICP_KEYS, ICP_NEW_KEYS, ICP_OPTIONS, SALES_LED, SELLS_KEYS, clientWords, criterion, crystalFits, dropValue, icpIsBlank, idealIcp, learnIcp, type ClientFacts, type FitFacts } from "./idealClient";
 import { integrationStats, type IntegrationsState } from "./notify/types";
@@ -4325,7 +4325,7 @@ function connectInvite(s: State, seed: Seed, g: Graph, invitee: Member, engId: s
         role: live(e, s, "role"),
         fn: fnOf(e, s),
         company: g.companies.get(e.companyId)?.name ?? "the company",
-        now: saidNow(live(e, s, "status"), live(e, s, "start"), live(e, s, "end")),
+        now: goingNow(live(e, s, "status"), live(e, s, "start"), live(e, s, "end")),
         myTitle: ip.title || inviter.title,
         myFn: ip.function ?? functionOf(ip.title || inviter.title),
         icp: ip.icp ?? null,
@@ -9028,7 +9028,7 @@ async function fullView(
             fn: fnOf(e, s),
             start: live(e, s, "start"),
             end: end && end !== "Ongoing" ? end : null,
-            now: status !== "Ended" && (status === "Active" || !end || end === "Ongoing"),
+            now: goingNow(status, live(e, s, "start"), end),
             company: identityHidden(g, s, idx, tracks, me, e.companyId) ? null : c?.name ?? null,
             facts: [live(c, s, "industry"), live(c, s, "employees"), geo.region ?? geo.country].filter(Boolean).join(" · "),
           };
@@ -13961,7 +13961,7 @@ function memberClients(seed: Seed, s: State, memberId: string): ClientFacts[] {
     if (!e || !c) continue;
     const status = live(e, s, "status");
     const end = live(e, s, "end");
-    const current = status !== "Ended" && (status === "Active" || !end || end === "Ongoing");
+    const current = goingNow(status, live(e, s, "start"), end);
     const facts = fitFactsOf(c, s);
     // As of when they worked there: the seat's own revenue and headcount win over today's.
     const revThen = live(e, s, "revenue");
@@ -14447,7 +14447,7 @@ function personPage(seed: Seed, s: State, g: Graph, e: EngNode, locked: boolean,
           fn: fnOf(x, s),
           start: live(x, s, "start"),
           end: end && end !== "Ongoing" ? end : null,
-          now: status !== "Ended" && (status === "Active" || !end || end === "Ongoing"),
+          now: goingNow(status, live(x, s, "start"), end),
           company: x.id === e.id && !locked ? g.companies.get(x.companyId)?.name ?? null : null,
           facts: facts(x),
           link: x.id === e.id,
@@ -15528,7 +15528,7 @@ function claimedSeatsOf(seed: Seed, s: State, g: Graph, idx: MemberIndex, tracks
         fn: fnOf(e, s),
         start: live(e, s, "start"),
         end: end && end !== "Ongoing" ? end : null,
-        now: status !== "Ended" && (status === "Active" || !end || end === "Ongoing"),
+        now: goingNow(status, live(e, s, "start"), end),
         company: named ? co.name : null,
         facts: [live(co, s, "industry"), live(co, s, "employees"), geo.region ?? geo.country].filter(Boolean).join(" · "),
         ...(yours ? {} : { checking: true as const }),

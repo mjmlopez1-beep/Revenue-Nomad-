@@ -44,6 +44,7 @@
  * stage (revenue when the seat started, else the company's band now), the ownership type, the
  * company's recent fractional leadership seats, and, for an ended seat, why it ended.
  */
+import { undatedSeat } from "../seatNow";
 import { carriedAcross, committedVersion, isCommittedState, loadState, sameRecords, tableInternals as T, touchedBetween, type Seed, type State } from "../table";
 import { isFullTimeRole } from "../matchRules";
 import { FRACTIONAL_TYPES } from "../tableFields";
@@ -830,7 +831,7 @@ function readShared(seed: Seed, s: State, nowMs: number) {
     if (!h) {
       h = [
         ...new Set(
-          [...(byCompany.get(companyId) ?? []).filter((e) => isHireRaw(e, s, tracks) && !seatEnded(e, s, nowMs)).map((e) => named(T.fnOf(e, s))), ...leadsKind(companyId)].filter((x): x is string => !!x),
+          [...(byCompany.get(companyId) ?? []).filter((e) => isHireRaw(e, s, tracks) && !seatEnded(e, s, nowMs) && !undatedSeat(T.live(e, s, "status"), T.live(e, s, "start"), T.live(e, s, "end"))).map((e) => named(T.fnOf(e, s))), ...leadsKind(companyId)].filter((x): x is string => !!x),
         ),
       ];
       activeMemo.set(companyId, h);

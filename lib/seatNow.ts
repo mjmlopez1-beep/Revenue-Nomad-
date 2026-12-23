@@ -1,30 +1,40 @@
 /**
- * One answer to "is this seat going now", for every surface (the company page, the routes, Home, the notes and the
- * connector): the page said "there now" while the connector said "held" for the same seat.
+ * One answer to "is this seat going now", for every surface (the company page, the routes, Home, the notes, the scores, the
+ * connector and the public pages). The page once said "there now" while the connector said "held" for the same seat.
  *
- * A seat is past only where the record says it ended: its status, or an end month (shown, or behind a lock). A seat with
- * no end and nothing saying it ended is going (owner, Dec 4, 2026). `stated` is the narrower question, whether the record
- * says so outright: only that may stand as proof that two people were there at the same time.
+ * The owner's rule (Dec 23, 2026, in place of the Dec 4 rule for a seat with no dates at all):
+ *   Its status says Ended, or it has an end month (shown, or behind a lock): past.
+ *   Its status says Active, its end says Ongoing, or it has a start and no end: now.
+ *   No start, no end and no status: past everywhere, because people often won't know old dates. Never "now" or "current".
+ *
+ * A seat with no dates at all is also `undated`: it is said as past, but its holder may still be there. So they are a fellow
+ * fractional to say hello to, and never someone to ask for an introduction to that company (seatPeer). It says nothing about
+ * the company either: not that it has a leader now, nor that a seat ended or is open again.
+ *
+ * `stated` is the narrower question, whether the record says "going" outright: only that proves two people were there at once.
  */
-export function goingNow(status: string | null | undefined, end: string | null | undefined, endLocked = false): boolean {
-  if (status === "Ended" || status === "Closed") return false;
-  if (status === "Active" || statedOngoing(end)) return true;
-  return !end && !endLocked;
+type Fact = string | null | undefined;
+const statedOngoing = (end: Fact) => (end ?? "").trim().toLowerCase() === "ongoing";
+const overBy = (status: Fact) => status === "Ended" || status === "Closed";
+export const statedNow = (status: Fact, end: Fact): boolean => !overBy(status) && (status === "Active" || statedOngoing(end));
+
+export function goingNow(status: Fact, start: Fact, end: Fact, endLocked = false): boolean {
+  if (overBy(status)) return false;
+  return statedNow(status, end) || (!!start && !end && !endLocked);
 }
-const statedOngoing = (end: string | null | undefined) => (end ?? "").trim().toLowerCase() === "ongoing";
-export const statedNow = (status: string | null | undefined, end: string | null | undefined): boolean => status !== "Ended" && status !== "Closed" && (status === "Active" || statedOngoing(end));
+/** No start, no end and nothing that says whether it is going: past in every word, and its holder may still be there. */
+export const undatedSeat = (status: Fact, start: Fact, end: Fact, endLocked = false): boolean => !overBy(status) && status !== "Active" && !start && !end && !endLocked;
 
 type CellLike = { s: string; v?: string } | null | undefined;
+type SeatCells = { cells: Record<string, unknown> };
 const val = (c: CellLike) => (c && c.s === "value" && typeof c.v === "string" && c.v ? c.v : null);
+const facts = (e: SeatCells): [Fact, Fact, Fact, boolean] => {
+  const [status, start, end] = [e.cells.status, e.cells.start, e.cells.end] as CellLike[];
+  // A start behind a lock is still a start.
+  return [val(status), val(start) ?? (start?.s === "locked" ? "locked" : null), val(end), end?.s === "locked"];
+};
 /** The same, from a seat's cells as a member sees them. */
-export const seatGoing = (e: { cells: Record<string, unknown> }): boolean =>
-  goingNow(val(e.cells.status as CellLike), val(e.cells.end as CellLike), (e.cells.end as CellLike)?.s === "locked");
-
-/**
- * A note may tell someone "you hold the seat": going, and the record gives a reason to say so (its status, "Ongoing", or a
- * start month with no end). A seat with no dates and no status says nothing either way, so a note never claims it is theirs now.
- */
-export const saidNow = (status: string | null | undefined, start: string | null | undefined, end: string | null | undefined, endLocked = false): boolean =>
-  goingNow(status, end, endLocked) && (statedNow(status, end) || !!start);
-export const seatSaidNow = (e: { cells: Record<string, unknown> }): boolean =>
-  saidNow(val(e.cells.status as CellLike), val(e.cells.start as CellLike), val(e.cells.end as CellLike), (e.cells.end as CellLike)?.s === "locked");
+export const seatGoing = (e: SeatCells): boolean => goingNow(...facts(e));
+export const seatUndated = (e: SeatCells): boolean => undatedSeat(...facts(e));
+/** Its holder is a peer: caught up with, never asked for an introduction there. In the seat now, or no dates say they left. */
+export const seatPeer = (e: SeatCells): boolean => seatGoing(e) || seatUndated(e);
