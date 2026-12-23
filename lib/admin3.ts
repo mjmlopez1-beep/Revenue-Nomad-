@@ -18,6 +18,8 @@ import { planLabel, type MemberPlan } from "./adminMembers";
 import { NOT_ADMIN_PORTAL, advanceTimes, portalFor, sendsOf, weekStart, type AttentionKind, type PortalReport } from "./adminPortal";
 import { namedStepsOk } from "./adminPromise";
 import { openedMembers } from "./funnel";
+import { dayStart, lastVisitAt, mondayKey, type Span } from "./steps/clock";
+import { newestVisits } from "./steps/read";
 import { ActionError, countsAsAdded, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, metricsState, testAccountIds, tableInternals as T, type Member, type Seed, type State } from "./table";
 
 /** The new pages show only with this on. Off: the portal as it was. */
@@ -157,8 +159,8 @@ interface Kept {
   page: (pub: string) => PersonPage | null;
 }
 
-/** The people and the counts. `pause` gives the thread back between slices of people. */
-export async function countPeople(seed: Pick<Seed, "members">, state: State, r: PortalReport, nowMs: number, pause?: (() => Promise<unknown> | unknown) | null): Promise<Kept> {
+/** The people and the counts. `newest`: each one's newest recorded visit (lib/steps/read.ts). `pause` gives the thread back between slices of people. */
+export async function countPeople(seed: Pick<Seed, "members">, state: State, r: PortalReport, nowMs: number, pause?: (() => Promise<unknown> | unknown) | null, newest: ReadonlyMap<string, Span> = new Map()): Promise<Kept> {
   const s = metricsState(state, seed.members);
   const tests = testAccountIds(seed.members, state);
   const recs = new Map(s.members.map((m) => [m.id, m]));
@@ -181,6 +183,8 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
   await pause?.();
   const why = new Map(r.attention.map((x) => [x.memberId, x]));
   const monday = weekStart(nowMs);
+  // Visits go by New York days, as every page says them (lib/steps/clock.ts).
+  const visitMonday = dayStart(mondayKey(nowMs));
   const members = new Map([...seed.members, ...s.members].map((m) => [m.id, m]));
   const rows: Row[] = [];
   let k = 0;
@@ -198,7 +202,7 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
     const paying = plan === "Pro" || plan === "Ultra";
     const stage: Stage = paying ? 4 : weeks.size >= 3 ? 3 : did.save ? 2 : did.setup ? 1 : 0;
     const joined = rec?.at ?? null;
-    const seen = s.seen[id] ?? null;
+    const seen = lastVisitAt(s.seen[id], newest.get(id));
     const pub = T.pubId(id);
     const pic = s.profiles[id]?.picture;
     const talk = why.get(pub);
@@ -244,7 +248,7 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
   const since = (iso: string | null, t: number) => at(iso) >= t && at(iso) <= nowMs;
   const counts: Record<string, Count> = {
     new: named((x) => since(x.joined, monday)),
-    here: named((x) => since(x.seen, monday)),
+    here: named((x) => since(x.seen, visitMonday)),
     quiet: named((x) => !(nowMs - at(x.seen) < QUIET_AFTER_DAYS * DAY) && !(nowMs - at(x.joined) < QUIET_AFTER_DAYS * DAY)),
     talk: named((x) => !!x.p.talk),
     wall: named((x) => x.p.talk?.kind === "wall"),
@@ -281,7 +285,7 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
   const before = (t: number) => t >= monday - WEEK && t <= nowMs - WEEK;
   const moved = Array.from({ length: 6 }, (_, i) => monday - (5 - i) * WEEK).map((w) => ({ week: new Date(w).toISOString().slice(0, 10), n: total(rows, (x) => x.moves.some((t) => t >= w && t < w + WEEK)) }));
   const old = rows.filter((x) => x.joined && nowMs - at(x.joined) >= 2 * WEEK);
-  const stay = old.filter((x) => since(x.seen, monday));
+  const stay = old.filter((x) => since(x.seen, visitMonday));
   const stayOpen = stay.every((x) => x.open);
   const stayed = stay.length >= GROUP_MIN
     ? { of: stay.length, did: KEYS.flatMap((key) => { const n = isPriv(key) ? total(stay, (x) => !!x.did[key]) : stay.filter((x) => x.did[key]).length; const say = isPriv(key) && !stayOpen ? countFor(n, stay.length) : n; return say ? [{ key, n: say }] : []; }).sort((a, b) => b.n - a.n).slice(0, 6) }
@@ -362,7 +366,7 @@ async function forAdmin(token: string | null, nowMs: number): Promise<Kept> {
   const env = process.env.RN_ADMIN_EMAILS || "";
   const hit = isCommittedState(s) ? kept.get(s) : undefined;
   if (hit && hit.seed === seed && hit.env === env && nowMs >= hit.at && nowMs - hit.at < KEEP_MS) return hit.p;
-  const p = portalFor(token, nowMs).then((r) => countPeople(seed, s, r, nowMs, () => new Promise((f) => setImmediate(f))));
+  const p = Promise.all([portalFor(token, nowMs), newestVisits(nowMs)]).then(([r, v]) => countPeople(seed, s, r, nowMs, () => new Promise((f) => setImmediate(f)), v));
   if (isCommittedState(s)) {
     kept.set(s, { seed, env, at: nowMs, p });
     p.catch(() => kept.get(s)?.p === p && kept.delete(s));

@@ -119,6 +119,7 @@ const times = (n: number) => (n === 2 ? "twice" : `${n} times`);
 /** A visit in one sentence, by fixed rules: what stopped them, else what they got done, else what they looked at. */
 export function visitWords(v: Pick<Visit, "rows" | "app">): string {
   const said = v.rows.map((r) => ({ r, w: stepWords(r) }));
+  if (!said.length) return "Opened Merlin. No steps recorded.";
   const real = said.filter((x) => x.r.name !== "session_start");
   if (!real.length) return "Opened Merlin and left.";
   const done = [...new Set(said.filter((x) => x.w.good && !(x.r.name === "did" && x.r.data.action === "agent_call")).map((x) => x.w.title.replace(/, (2 to 5|over 5) at once$/, "")))];

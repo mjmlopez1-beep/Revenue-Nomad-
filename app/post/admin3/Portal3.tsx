@@ -24,33 +24,29 @@ import { MonthlyInviteCard, ScheduledCard } from "../admin2/MonthlyInvite";
 import { OLD_PARTS, OldCards, healthy, type MakeSlots, type SlotKey, type Slots } from "../admin2/Portal";
 import { Ic, type IconName } from "../ui3/icons";
 import { MarkIcon } from "../ui3/illustrations";
-import { PersonVisits, ProblemPage, ProductPage, StuckCard, VisitPage, useVisits } from "./Steps3";
+import { PersonVisits, ProblemPage, ProductPage, StuckCard, VisitPage, stepsTaken, useVisits } from "./Steps3";
+import { day, when } from "@/lib/steps/clock";
 import { goTo, useHash } from "./place";
 import { DONE_WORDS, STAGES, nextFor } from "./words";
 import "./admin3.css";
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
-export const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-export const when = (iso: string | null, now: number) => {
-  if (!iso) return "Not yet";
-  const d = Math.floor(now / 86_400_000) - Math.floor(Date.parse(iso) / 86_400_000);
-  return d <= 0 ? "Today" : d === 1 ? "Yesterday" : day(iso);
-};
 export const firstOf = (name: string) => name.split(/\s+/)[0] || name;
 const people = (n: number) => (n === 1 ? "person" : "people");
 
 /* ---------- small parts ---------- */
 
 export const Face = ({ p, s = 40 }: { p: Pick<Person, "id" | "pic">; s?: number }) => <Avatar name="" id={p.id} pic={{ n: p.pic }} s={s} label="" className="a3-av" />;
-export function Faces({ list, max = 4, s = 32 }: { list: Person[]; max?: number; s?: number }) {
+export function Faces({ list, n = list.length, max = 4, s = 32 }: { list: Person[]; /** Everyone counted, named here or not: the faces and the number after them make it. */ n?: number; max?: number; s?: number }) {
   if (!list.length) return null;
+  const more = n - Math.min(list.length, max);
   return (
     <span className="a3-faces" aria-hidden="true">
       {list.slice(0, max).map((p) => (
         <Face key={p.id} p={p} s={s} />
       ))}
-      {list.length > max ? (
-        <span className="a3-av a3-more" style={{ "--s": `${s}px` } as React.CSSProperties}>{`+${list.length - max}`}</span>
+      {more > 0 ? (
+        <span className="a3-av a3-more" style={{ "--s": `${s}px` } as React.CSSProperties}>{`+${more}`}</span>
       ) : null}
     </span>
   );
@@ -271,14 +267,14 @@ function Today({ a, by, now, view, stats, up: answers }: C) {
   const waits = waitingOn(stats);
   return (
     <>
-      <Head title={`Good ${h < 12 ? "morning" : h < 18 ? "afternoon" : "evening"}, ${firstOf(view.me?.name ?? "")}.`} line={new Date(now).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })} />
+      <Head title={`Good ${h < 12 ? "morning" : h < 18 ? "afternoon" : "evening"}, ${firstOf(view.me?.name ?? "")}.`} line={new Date(now).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "America/New_York" })} />
       <section className="a3-hero" data-a3-hero>
         <div>
           <span className="a3-big a3-xl">{moved.toLocaleString("en-US")}</span>
           <h2>{moved === 1 ? "person moved a deal this week." : "people moved a deal this week."}</h2>
           {movers.length ? (
             <a className="a3-movers" href="#/n/moved" aria-label="Who moved a deal this week">
-              <Faces list={movers} max={6} s={40} />
+              <Faces list={movers} n={moved} max={6} s={40} />
             </a>
           ) : null}
         </div>
@@ -460,7 +456,7 @@ export const asked = async <T,>(url: string): Promise<T> => {
   if (!r?.ok || !j) throw new Error(j?.error ?? "Admin didn't load. Check your connection and refresh the page.");
   return j;
 };
-const mins = (n: number): [string, string] => (n < 90 ? [`${n} min`, "to a first company"] : n < 2880 ? [`${Math.round(n / 60)} hours`, "to a first company"] : [`${Math.round(n / 1440)} days`, "to a first company"]);
+const mins = (n: number): [string, string] => (n < 90 ? [`${n} min`, "to opening a first company"] : n < 2880 ? [`${Math.round(n / 60)} hours`, "to opening a first company"] : [`${Math.round(n / 1440)} days`, "to opening a first company"]);
 function PersonP({ id, now, steps }: { id: string; now: number; steps: boolean }) {
   const [p, setP] = useState<PersonPage | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -481,11 +477,12 @@ function PersonP({ id, now, steps }: { id: string; now: number; steps: boolean }
   const t = p.talk ? TONE[p.talk.kind] : p.stage === 4 ? { tag: "Paying", tone: "moss" as const } : { tag: "On the way", tone: "moss" as const };
   const track = p.open ? [0, 1, 2, 3, 4] : [0, 1, 4];
   const facts: [string, string][] = [...(p.firstOpen !== null ? [mins(p.firstOpen)] : []), [p.credits.now.toLocaleString("en-US"), `credits now, ${p.credits.spent.toLocaleString("en-US")} spent`], ...(p.facts ? [[p.facts.toLocaleString("en-US"), p.facts === 1 ? "fact added" : "facts added"] as [string, string]] : []), ...(p.invited ? [[String(p.invited.sent), `${p.invited.sent === 1 ? "invite" : "invites"} sent, ${p.invited.joined} joined`] as [string, string]] : []), ...(p.dealsMoved !== null ? [[String(p.dealsMoved), "steps in the pipeline"] as [string, string]] : [])];
-  const step = (k: DoneKey, at: string | null, yes: boolean) => (
+  const taken = stepsTaken(p, visits.list);
+  const step = (k: DoneKey, at: string | null, yes: boolean, off = false) => (
     <li key={k} className={yes ? "a3-y" : ""}>
       <Ic n={yes ? "check" : "dots"} className="a3-i" />
       <span>{DONE_WORDS[k]}</span>
-      <span className="a3-mut">{at ? day(at) : ""}</span>
+      <span className="a3-mut">{[at ? day(at) : "", off ? "removed since" : ""].filter(Boolean).join(", ")}</span>
     </li>
   );
   return (
@@ -525,7 +522,7 @@ function PersonP({ id, now, steps }: { id: string; now: number; steps: boolean }
           ) : null}
           <div>
             <dt>Last visit</dt>
-            <dd>{when(p.seen, now)}</dd>
+            <dd>{when(visits.list?.[0]?.from ?? p.seen, now)}</dd>
           </div>
         </dl>
         <ol className="a3-track" style={{ gridTemplateColumns: `repeat(${track.length}, 1fr)` }} aria-label={`Stage: ${STAGES[p.stage]}`}>
@@ -549,11 +546,11 @@ function PersonP({ id, now, steps }: { id: string; now: number; steps: boolean }
           </article>
           <article className="a3-card">
             <Tab tone="moss">Steps taken</Tab>
-            {p.done.length ? <ul className="a3-done">{p.done.map((d) => step(d.key, d.at, true))}</ul> : <p>{`${f} has only signed up so far.`}</p>}
-            {p.todo.length ? (
+            {taken.done.length ? <ul className="a3-done">{taken.done.map((d) => step(d.key, d.at, true, d.off))}</ul> : <p>{`${f} has only signed up so far.`}</p>}
+            {taken.todo.length ? (
               <details className="a3-what">
-                <summary>{`${plural(p.todo.length, "step")} not taken`}</summary>
-                <ul className="a3-done">{p.todo.map((k) => step(k, null, false))}</ul>
+                <summary>{`${plural(taken.todo.length, "step")} not taken`}</summary>
+                <ul className="a3-done">{taken.todo.map((k) => step(k, null, false))}</ul>
               </details>
             ) : null}
             {p.open ? null : <What>{`${f}'s pipeline, network and notes stay out of this list until Merlin may record their steps.`}</What>}

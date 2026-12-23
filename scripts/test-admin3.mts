@@ -197,6 +197,14 @@ try {
   const adm = (x: object) => ({ errors: { on: true, now: { errors: 0 } }, storage: { warn: false, volume: { usedPct: 12 } }, ...x }) as never;
   check("the line at the foot of Today names what is wrong", UI.wrongWith(adm({}), true).length === 0 && UI.wrongWith(adm({ storage: { warn: true, volume: { usedPct: 78.2 } } }), true).join() === "Merlin's disk is 78% full." && UI.wrongWith(adm({ errors: { now: { errors: 2 } }, storage: { warn: true, volume: { usedPct: 78.2 } } }), false).length === 3);
   check("People hides the Saved a first company and Habit filters until they can be named", !/data-a3-seg="s2"/.test(html.people) && !/data-a3-seg="s3"/.test(html.people) && /data-a3-seg="s4"/.test(html.people));
+  // Some may be named and some not (told: everyone but the last 9): the faces and the number after them make the headline.
+  const some = await count(told(Array.from({ length: 60 }, (_, i) => i).filter((i) => i > 8), { }));
+  const hero = renderToStaticMarkup(draw(some.a).today as never).match(/data-a3-hero.*?<\/section>/s)![0];
+  const faces = (h: string) => (h.match(/class="[^"]*\ba3-av\b(?![^"]*a3-more)/g) ?? []).length + Number(h.match(/>\+(\d+)</)?.[1] ?? 0);
+  const inWeek = some.a.week.moved.at(-1)!.n;
+  check("Today's faces and the number after them are as many as the headline says, named or not", inWeek === some.a.counts.moved.n && inWeek > some.a.counts.moved.who!.length && some.a.counts.moved.who!.length > 0 && faces(hero) === inWeek, [inWeek, some.a.counts.moved.who!.length, faces(hero)]);
+  const [un, out] = [some.a.people.filter((x) => !x.open).length, inWeek - some.a.counts.moved.who!.length];
+  check("...and what is left of the headline is some of a group of 5 or more, never one of them", un >= A.GROUP_MIN && out > 0 && out < un, [out, un]);
   check("a number without names is no link", !/href="#\/n\/st2"/.test(html.journey) && /href="#\/n\/st0"/.test(html.journey));
   const W = await import("../app/post/admin3/words");
   check("a beta link reads as a person would say it", W.betaWords("linkedin") === "LinkedIn beta link" && W.betaWords("podcast") === "Podcast beta link" && W.betaWords("founders-club") === "Founders-club beta link" && W.betaWords("") === "Beta link" && F.a.sources.some((x) => x.label === "Podcast beta link"));

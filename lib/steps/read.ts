@@ -14,15 +14,13 @@ import { DEFAULT_TZ } from "../cadence/core";
 import { stepsKeptFrom } from "../policy/steps";
 import { namedStepsOk } from "../adminPromise";
 import { ActionError, isCommittedState, loadSeed, loadState, testAccountIds, tableInternals as T, type Seed, type State } from "../table";
+import { PROBLEM_WEEKS, dayStart, lastVisitAt, mondayKey, stepsFrom, withSeen, type Span } from "./clock";
 import { VISIT_QUIET_MS } from "./spec";
 import { stepsOn } from "./env";
 import { stepsPool } from "./store";
 import { FEATURES, JUST_OPENED, problemWords, type Problem, type Product, type StepRow, type Visit } from "./words";
 
 const DAY = 86_400_000;
-/** The Product page looks at the last four weeks; one problem at the last six. */
-export const PRODUCT_DAYS = 28;
-const PROBLEM_WEEKS = 6;
 /** A person's latest steps read for their visits. */
 const ROWS_MAX = 3_000;
 const SETUP_LEFT_MS = DAY;
@@ -75,6 +73,29 @@ export async function stepsSince(nowMs = Date.now()): Promise<string | null> {
 
 /* ---------- one person ---------- */
 
+/**
+ * When the newest visit of each of these people started, and when anything was last recorded: as visitsFrom splits them, in SQL.
+ * scripts/test-admin-steps.mts holds the two together.
+ */
+async function spansOf(who: Map<string, number>): Promise<Map<string, Span>> {
+  if (!who.size) return new Map();
+  const r = await (await stepsPool()).query(
+    `WITH l AS (SELECT k.m, k.f, x.at FROM unnest($1::text[], $2::float8[]) AS k(m, f)
+       CROSS JOIN LATERAL (SELECT at FROM steps s WHERE s.member = k.m AND s.at >= to_timestamp(k.f / 1000.0) ORDER BY at DESC LIMIT 1) x),
+     w AS (SELECT s.member, s.at, s.visit, s.app FROM l JOIN steps s ON s.member = l.m AND s.at >= greatest(to_timestamp(l.f / 1000.0), l.at - interval '1 day')),
+     v AS (SELECT member, min(at) AS at FROM w WHERE visit <> '' GROUP BY member, visit
+       UNION ALL SELECT member, at FROM (SELECT member, at, lag(at) OVER (PARTITION BY member, app ORDER BY at) AS p FROM w WHERE visit = '') q WHERE p IS NULL OR at - p > $3 * interval '1 millisecond')
+     SELECT v.member, max(v.at) AS f, max(l.at) AS t FROM v JOIN l ON l.m = v.member GROUP BY 1`,
+    [[...who.keys()], [...who.values()], VISIT_QUIET_MS],
+  );
+  return new Map(r.rows.map((x) => [x.member as string, { from: +new Date(x.f), to: +new Date(x.t) }]));
+}
+/** The newest recorded visit of everyone whose steps may be seen. Never waits long, never throws: without it, "last seen" stands alone. */
+export async function newestVisits(nowMs = Date.now()): Promise<Map<string, Span>> {
+  if (!stepsOn()) return new Map();
+  const ask = (async () => { const { seed, s } = await now0(); return spansOf(whoNow(seed, s, nowMs)); })();
+  return Promise.race([ask.catch(() => new Map<string, Span>()), new Promise<Map<string, Span>>((r) => void setTimeout(() => r(new Map()), 1_500).unref?.())]);
+}
 /** Rows, oldest first, as visits, newest first. Steps with no visit of their own go together until 30 quiet minutes. */
 export function visitsFrom(rows: (StepRow & { visit: string; app: string })[]): Visit[] {
   const open = new Map<string, Visit>();
@@ -107,7 +128,7 @@ export async function visitsFor(pub: string, nowMs = Date.now()): Promise<Visit[
   );
   const v = visitsFrom(r.rows.reverse().map((x) => ({ at: iso(x.at), visit: x.visit, name: x.name, place: x.place, app: x.app, data: x.data })));
   // The oldest one read may be cut at its start.
-  return r.rows.length === ROWS_MAX && v.length > 1 ? v.slice(0, -1) : v;
+  return withSeen(r.rows.length === ROWS_MAX && v.length > 1 ? v.slice(0, -1) : v, s.seen[id]);
 }
 
 /* ---------- the product ---------- */
@@ -133,7 +154,7 @@ async function readProduct(seed: Seed, s: State, nowMs: number): Promise<Product
   const out: Product = { since: null, of: { recorded: 0, all }, features: FEATURES.map((f) => ({ key: f.key, found: [], tried: [], again: [] })), opened: [], problems: [], aside: [], trust: [], fixed: Object.entries(fixes).map(([key, at]) => ({ key, at })) };
   if (!stepsOn() || !who.size) return out;
   const p = await stepsPool();
-  const a = args(who, nowMs - PRODUCT_DAYS * DAY);
+  const a = args(who, stepsFrom(nowMs));
   const pub = (id: string) => T.pubId(id);
 
   const first = (await p.query(`WITH ${MINE} SELECT min(at) AS at, count(DISTINCT member) AS n FROM r`, a)).rows[0];
@@ -215,8 +236,7 @@ export async function problemFor(key: unknown, nowMs = Date.now()): Promise<Prob
   if (!isProblemKey(key) || !stepsOn()) throw new ActionError("That problem isn't in the list anymore.");
   const { seed, s } = await now0();
   const who = whoNow(seed, s, nowMs);
-  const monday = (t: number) => { const d = new Date(t); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); };
-  const from = monday(nowMs) - (PROBLEM_WEEKS - 1) * 7 * DAY;
+  const from = stepsFrom(nowMs);
   const a = args(who, from);
   const p = await stepsPool();
   type Hit = { member: string; at: number; visit: string; place: string; app: string; release: string; why: string | null };
@@ -239,12 +259,15 @@ export async function problemFor(key: unknown, nowMs = Date.now()): Promise<Prob
     ? (
         await p.query(
           `WITH ${MINE}, l AS (SELECT * FROM unnest($3::text[], $4::float8[], $6::text[]) AS t(m, a, v))
-           SELECT l.m, bool_or(${same} AND ${done}) AS through, bool_or(${same} AND r.visit = l.v) AS again, bool_or(r.visit = l.v AND r.name <> 'session_start') AS went, bool_or(r.visit <> l.v AND r.visit <> '') AS back
+           SELECT l.m, bool_or(${same} AND ${done}) AS through, bool_or(${same} AND r.visit = l.v) AS again, bool_or(r.visit = l.v AND r.name <> 'session_start') AS went
            FROM l JOIN r ON r.member = l.m AND r.at > to_timestamp(l.a / 1000.0) + interval '1 millisecond' GROUP BY 1`,
           [...a, L.map((x) => x.member), L.map((x) => x.at), word, L.map((x) => x.visit)],
         )
       ).rows
     : [];
+  // Back: a visit that began after the last time, by the same rule as "Last visit".
+  const spans = await spansOf(new Map(L.map((x) => [x.member, who.get(x.member)!])));
+  const back = (x: Hit) => Date.parse(lastVisitAt(s.seen[x.member], spans.get(x.member)) ?? "") > x.at;
   const next = new Map(after.map((x) => [x.m as string, x]));
   const tally = <K extends string>(f: (h: Hit) => string | null, k: K) => {
     const m = new Map<string, number>();
@@ -255,8 +278,8 @@ export async function problemFor(key: unknown, nowMs = Date.now()): Promise<Prob
     key,
     since: new Date(hits.length ? Math.min(...hits.map((h) => h.at)) : from).toISOString(),
     times: hits.length,
-    who: L.map((x) => { const n = next.get(x.member); return { id: T.pubId(x.member), n: x.n, last: new Date(x.at).toISOString(), visit: x.visit, next: n?.through ? "through" as const : n?.again ? "again" as const : n?.went ? "on" as const : "left" as const, back: !!n?.back }; }),
-    weeks: Array.from({ length: PROBLEM_WEEKS }, (_, i) => from + i * 7 * DAY).map((w) => ({ week: new Date(w).toISOString().slice(0, 10), n: hits.filter((h) => h.at >= w && h.at < w + 7 * DAY).length })),
+    who: L.map((x) => { const n = next.get(x.member); return { id: T.pubId(x.member), n: x.n, last: new Date(x.at).toISOString(), visit: x.visit, next: n?.through ? "through" as const : n?.again ? "again" as const : n?.went ? "on" as const : "left" as const, back: back(x) }; }),
+    weeks: Array.from({ length: PROBLEM_WEEKS }, (_, i) => PROBLEM_WEEKS - 1 - i).map((i) => ({ week: mondayKey(nowMs, i), n: hits.filter((h) => h.at >= dayStart(mondayKey(nowMs, i)) && (!i || h.at < dayStart(mondayKey(nowMs, i - 1)))).length })),
     places: tally((h) => h.place, "place"),
     whys: tally((h) => h.why, "why"),
     apps: tally((h) => h.app, "app"),

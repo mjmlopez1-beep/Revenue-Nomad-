@@ -6,19 +6,12 @@
  * (lib/steps/words.ts): no contact, note, message, search word or company is recorded, so none can be here.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { Person } from "@/lib/admin3";
+import type { DoneKey, Person, PersonPage } from "@/lib/admin3";
 import { FEATURES, NEXT_WORDS, REASON_WORDS, cameWords, fixText, placeWords, problemOf, problemWords, stepWords, visitWords, type Problem, type Product, type StepRow, type Visit } from "@/lib/steps/words";
 import { Ic, type IconName } from "../ui3/icons";
-import { Bar, Chev, Face, Faces, Head, Line, PersonRow, Tab, What, asked, day, plural } from "./Portal3";
+import { Bar, Chev, Face, Faces, Head, Line, PersonRow, Tab, What, asked, plural } from "./Portal3";
+import { clock, day, dayKey, dayName, daysBefore, stepsFrom } from "@/lib/steps/clock";
 
-const DAY = 86_400_000;
-/* ---------- times, in the admin's own day ---------- */
-const dayKey = (t: number) => new Date(t).toLocaleDateString("en-CA");
-const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-const dayName = (iso: string, now: number) => {
-  const k = dayKey(Date.parse(iso));
-  return k === dayKey(now) ? "Today" : k === dayKey(now - DAY) ? "Yesterday" : new Date(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
-};
 const long = (v: Pick<Visit, "from" | "to">) => {
   const m = Math.round((Date.parse(v.to) - Date.parse(v.from)) / 60_000);
   return m < 1 ? "Under a minute" : plural(m, "minute");
@@ -53,25 +46,45 @@ function packed(rows: StepRow[]): (StepRow & { n: number })[] {
   }
   return out;
 }
+/**
+ * Steps taken, with what their visits add: the day they connected Google or LinkedIn (the member's own record keeps none), and one
+ * they connected and have since taken away, which the visit still shows.
+ */
+export function stepsTaken(p: Pick<PersonPage, "done" | "todo">, visits: Visit[] | null): { done: { key: DoneKey; at: string | null; off?: true }[]; todo: DoneKey[] } {
+  const on = (whats: string[]) => (visits ?? []).flatMap((v) => v.rows).filter((r) => r.name === "connect" && r.data.result === "done" && whats.includes(String(r.data.what))).map((r) => r.at).sort()[0] ?? null;
+  const at: Partial<Record<DoneKey, string | null>> = { google: on(["google"]), linkedin: on(["linkedin", "contacts_file"]) };
+  return {
+    done: [...p.done.map((d) => ({ ...d, at: d.at ?? at[d.key] ?? null })), ...p.todo.filter((k) => at[k]).map((k) => ({ key: k, at: at[k]!, off: true as const }))],
+    todo: p.todo.filter((k) => !at[k]),
+  };
+}
+/** "3 times, last yesterday", or "3 times, yesterday" when all were that day. */
+export function timesWhen(x: { n: number; first: string; last: string }, now: number): string {
+  const d = dayName(x.last, now).replace(/^(Today|Yesterday)$/, (w) => w.toLowerCase());
+  return x.n === 1 ? `Once, ${d}` : `${x.n} times, ${dayKey(x.first) === dayKey(x.last) ? "" : "last "}${d}`;
+}
 const DAYS = 14;
+/** The last 14 days, each with whether a visit began on it. None from before the first one on file: nobody was looking then. */
+export function dayStrip(visits: Visit[], now: number): { key: string; came: boolean }[] {
+  const came = new Set(visits.map((v) => dayKey(v.from)));
+  const first = [...came].sort()[0] ?? "";
+  return Array.from({ length: DAYS }, (_, i) => daysBefore(dayKey(now), DAYS - 1 - i)).filter((k) => first && k >= first).map((key) => ({ key, came: came.has(key) }));
+}
 /** The days they came, and what got in their way. Nothing when there is nothing. */
 export function StuckCard({ id, visits, now }: { id: string; visits: Visit[] | null; now: number }) {
   if (!visits?.length) return null;
-  const by = new Map<string, { n: number; last: string; visit: string }>();
+  const by = new Map<string, { n: number; first: string; last: string; visit: string }>();
   for (const v of visits)
     for (const r of [...v.rows].reverse()) {
-      const k = Date.parse(r.at) > now - 28 * DAY ? problemOf(r) : null;
+      const k = Date.parse(r.at) >= stepsFrom(now) ? problemOf(r) : null;
       if (!k) continue;
       const x = by.get(k);
-      if (x) x.n++;
-      else by.set(k, { n: 1, last: r.at, visit: v.id });
+      if (x) (x.n++, (x.first = r.at));
+      else by.set(k, { n: 1, first: r.at, last: r.at, visit: v.id });
     }
   const top = [...by].sort((a, b) => b[1].n - a[1].n).slice(0, 4);
-  const came = new Set(visits.filter((v) => v.app !== "connector").flatMap((v) => [dayKey(Date.parse(v.from)), dayKey(Date.parse(v.to))]));
-  // Only days steps were recorded on can say someone wasn't here.
-  const first = Date.parse(visits[visits.length - 1].from);
-  const days = Array.from({ length: DAYS }, (_, i) => now - (DAYS - 1 - i) * DAY).filter((t) => dayKey(t) >= dayKey(first));
-  const n = days.filter((t) => came.has(dayKey(t))).length;
+  const days = dayStrip(visits, now);
+  const n = days.filter((d) => d.came).length;
   return (
     <>
       {top.length ? (
@@ -79,7 +92,7 @@ export function StuckCard({ id, visits, now }: { id: string; visits: Visit[] | n
           <Tab tone="rust">What got in the way</Tab>
           <ul className="a3-list">
             {top.map(([k, x]) => (
-              <Line key={k} href={`#/v/${id}/${x.visit}`} icon={problemWords(k).icon} title={problemWords(k).title} sub={`${x.n > 1 ? `${x.n} times` : "Once"}, ${dayName(x.last, now).replace(/^[TY]/, (c) => (/^(Today|Yesterday)$/.test(dayName(x.last, now)) ? c.toLowerCase() : c))}`} />
+              <Line key={k} href={`#/v/${id}/${x.visit}`} icon={problemWords(k).icon} title={problemWords(k).title} sub={timesWhen(x, now)} />
             ))}
           </ul>
         </article>
@@ -88,8 +101,8 @@ export function StuckCard({ id, visits, now }: { id: string; visits: Visit[] | n
         <article className="a3-card" data-a3-days>
           <h2>{`Visited on ${n} of the last ${days.length} days.`}</h2>
           <div className="a3-days" aria-hidden="true">
-            {days.map((t) => (
-              <i key={t} className={came.has(dayKey(t)) ? "a3-on" : ""} />
+            {days.map((d) => (
+              <i key={d.key} className={d.came ? "a3-on" : ""} />
             ))}
           </div>
         </article>
@@ -116,7 +129,7 @@ export function PersonVisits({ id, visits, error, now }: { id: string; visits: V
                 <a className="a3-row a3-vr" href={`#/v/${id}/${v.id}`} data-a3-visit={v.id}>
                   <span>
                     <b>{`${dayName(v.from, now)}, ${clock(v.from)}`}</b>
-                    <span className="a3-mut">{long(v)}</span>
+                    <span className="a3-mut">{v.rows.length ? long(v) : ""}</span>
                   </span>
                   <span>
                     <b>{visitWords(v)}</b>
@@ -139,7 +152,7 @@ export function PersonVisits({ id, visits, error, now }: { id: string; visits: V
           </div>
         ) : null}
       </div>
-      <What>Each mark is a step: green got done, red got in the way. Merlin keeps the page, the step and any error. It never keeps a contact, a note, a message, what they searched for, or which company.</What>
+      <What>Days and times are New York's. Each mark is a step: green got done, red got in the way. Merlin keeps the page, the step and any error. It never keeps a contact, a note, a message, what they searched for, or which company.</What>
     </>
   );
 }
@@ -161,8 +174,8 @@ export function VisitPage({ pub, visit, p, now }: { pub: string; visit: string; 
           {p.name}
         </a>
       ) : null}
-      <Head title={visitWords(v)} line={[`${dayName(v.from, now)}, ${clock(v.from)}`, long(v), cameWords(v)].filter(Boolean).join(". ") + "."} />
-      <article className="a3-card">
+      <Head title={visitWords(v)} line={[`${dayName(v.from, now)}, ${clock(v.from)}`, v.rows.length ? long(v) : "", cameWords(v)].filter(Boolean).join(". ") + "."} />
+      {rows.length ? <article className="a3-card">
         <ol className="a3-tl" data-a3-timeline>
           {rows.map((r, i) => {
             const w = stepWords(r);
@@ -179,7 +192,7 @@ export function VisitPage({ pub, visit, p, now }: { pub: string; visit: string; 
               </li>
             );
           })}
-          {v.app !== "connector" && now - Date.parse(v.to) > 30 * 60_000 ? (
+          {last && v.app !== "connector" && now - Date.parse(v.to) > 30 * 60_000 ? (
             <li>
               <time dateTime={v.to}>{into(v.from, last.at)}</time>
               <span className="a3-ib2">
@@ -191,7 +204,7 @@ export function VisitPage({ pub, visit, p, now }: { pub: string; visit: string; 
             </li>
           ) : null}
         </ol>
-      </article>
+      </article> : null}
     </>
   );
 }
@@ -319,7 +332,7 @@ export function ProductPage({ by, product: d, set, now, who }: { by: Map<string,
                         <b>{w.title}</b>
                         <span className="a3-mut">{[w.sub, plural(x.times, "time"), x.back ? `back since the fix on ${day(x.back)}` : ""].filter(Boolean).join(", ")}</span>
                       </span>
-                      <Faces list={list} />
+                      <Faces list={list} n={x.who.length} />
                       <span className="a3-num">{x.who.length}</span>
                       <Chev />
                     </a>
@@ -347,28 +360,28 @@ export function ProductPage({ by, product: d, set, now, who }: { by: Map<string,
             </article>
           ) : null}
           {d.trust.length || d.opened.length ? (
-            <article className="a3-card" data-a3-also>
+            <div className="a3-stack">
               {d.trust.length ? (
-                <>
+                <article className="a3-card" data-a3-trust>
                   <Tab tone="gold">Data trust</Tab>
                   <ul className="a3-list">
                     {d.trust.map((x) => (
                       <Line key={x.key} href={`#/f/${x.key}/facts`} icon={x.key === "fix_fact" ? "pencil" : "flag"} title={TRUST[x.key]} n={x.who.length} />
                     ))}
                   </ul>
-                </>
+                </article>
               ) : null}
               {d.opened.length ? (
-                <>
+                <article className="a3-card" data-a3-also>
                   <Tab>Also opened</Tab>
                   <ul className="a3-list">
                     {d.opened.map((x) => (
                       <Line key={x.place} href={`#/f/${x.place}/opened`} icon="eye" title={placeWords(x.place)} n={x.who.length} />
                     ))}
                   </ul>
-                </>
+                </article>
               ) : null}
-            </article>
+            </div>
           ) : null}
         </section>
       ) : null}

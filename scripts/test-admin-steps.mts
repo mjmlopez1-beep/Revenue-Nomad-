@@ -8,17 +8,25 @@
  *     their rows still on file; nobody untold, closed or a test account is ever in one.
  *  3. A person's visits, in order; the Product page's numbers worked out by hand; a problem's people and what they did next.
  *  4. Mark fixed: out of the list, back when it happens again, undone.
- *  5. Admins only, on every read and on the one write. Off: nothing. Postgres away: these say so, the rest of the admin answers.
+ *  5. A person's page adds up: their last visit is the newest visit listed, the last lit day, and what a problem's page says
+ *     of them, by New York's days, whichever of the two places that know of a visit is behind; and their steps taken hold what a visit shows.
+ *  6. Admins only, on every read and on the one write. Off: nothing. Postgres away: these say so, the rest of the admin answers.
  *
  * Everyone is made up. Skips without RN_TEST_DATABASE_URL, except in CI (CI=true), where it fails.
  */
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import Module, { register } from "node:module";
 import pg from "pg";
 import { NextRequest } from "next/server";
 import { ACTIONS, STEPS } from "../lib/steps/spec";
 import { ACT_WORDS, FEATURES, fixText, problemOf, problemWords, stepWords, visitWords, type Product, type Problem, type StepRow, type Visit } from "../lib/steps/words";
+
+(Module as unknown as { _extensions: Record<string, (m: { exports: unknown }) => void> })._extensions[".css"] = (m) => {
+  m.exports = {};
+};
+register(`data:text/javascript,${encodeURIComponent('export async function load(url, ctx, next) { return /\\.css(\\?|$)/.test(url) ? { format: "module", source: "", shortCircuit: true } : next(url, ctx); }')}`);
 
 const base = process.env.RN_TEST_DATABASE_URL ?? "";
 if (!base) {
@@ -53,7 +61,7 @@ writeFileSync(
   JSON.stringify({
     companies: [], engagements: [], contacts: [], values: {}, unlocks: {}, verifications: {}, follows: {}, ledger: [], signals: [], referralPaid: [], reportLog: [], held: [], benchRates: [], notMine: {}, tokens: {},
     members: [J("m_ana", "Ana Told"), J("m_ben", "Ben Told"), J("m_cat", "Cat Told"), J("m_dan", "Dan Told"), J("m_new", "Nia Untold"), J("m_test", "Tess Probe", { test: { plan: "free", by: "m_admin" } }), J("m_shut", "Shay Shut"), J("m_off", "Ola Off")],
-    seen: Object.fromEntries([...TOLD, "m_new"].map((id) => [id, ago(0.1)])),
+    seen: Object.fromEntries([...TOLD, "m_new"].map((id) => [id, ago(9)])),
     profiles: { m_ana: { onboarded: true }, m_ben: { onboarded: true }, m_cat: { onboarded: true } },
     closures: { m_shut: { at: ago(1), purgeAt: ago(-20), by: "member" } },
     grow: { cap: {}, invites: [], pairs: [], noMail: [], noInvite: [], offer: {}, swept: {}, mapSeen: {}, agreed: Object.fromEntries(TOLD.map((id) => [id, { v: "1.9", at: ago(60), how: "join" }])), steps: { off: { m_off: ago(5) } } },
@@ -76,6 +84,7 @@ try {
   const t = await import("../lib/table");
   const R = await import("../lib/steps/read");
   const S = await import("../lib/steps/store");
+  const C = await import("../lib/steps/clock");
   const route = await import("../app/api/admin/people/route");
   const pub = (id: string) => t.tableInternals.pubId(id);
   const req = (tok: string | null, q: string, more = "", body?: object) => new NextRequest(`https://merlin.example.com/api/admin/people${q}`, { method: body ? "POST" : "GET", headers: { ...(tok ? { cookie: `rn_table=${tok}${more}` } : {}), "content-type": "application/json", origin: "https://merlin.example.com" }, ...(body ? { body: JSON.stringify(body) } : {}) });
@@ -160,7 +169,7 @@ try {
   const w = (id: string) => g.who.find((x) => x.id === pub(id));
   check("after it: got through later and came back, or left and did not", w("m_ana")?.next === "through" && w("m_ana")?.back === true && w("m_ben")?.next === "left" && w("m_ben")?.back === false && w("m_ben")?.n === 2 && g.who.length === 2, g.who);
   check("after it: went on with something else", (await R.problemFor("search")).who[0].next === "on");
-  check("by week, and why", g.weeks.length === 6 && g.weeks.reduce((n, x) => n + x.n, 0) === 3 && g.whys[0].why === "denied" && g.whys[0].n === 2);
+  check("by week, and why", g.weeks.length === C.PROBLEM_WEEKS && g.weeks.reduce((n, x) => n + x.n, 0) === 3 && g.whys[0].why === "denied" && g.whys[0].n === 2);
   const copy = fixText(g);
   check("the copy for a fix names nobody", copy.startsWith("Google didn't connect") && /3 times, 2 people/.test(copy) && !/Ana|Ben|m_ana|merlin-people/.test(copy) && ![pub("m_ana"), pub("m_ben")].some((x) => copy.includes(x)), copy);
   const dirty = JSON.stringify([d, g, ana, ben, cat]);
@@ -181,7 +190,55 @@ try {
   check("undone: every time counts again", (await post({ problem: "search", fixed: false })) === 200 && p("search", await product())?.times === 2);
   check("only a problem the list can hold", (await post({ problem: "Acme Robotics", fixed: true })) === 400 && (await post({ problem: "did:'; DROP TABLE steps", fixed: true })) === 400 && (await post({ problem: "search" })) === 400 && (await get("?problem=nope")).status === 400);
 
-  /* 5. who may ask */
+  /* 5. one person's page adds up */
+  const A = await import("../lib/admin3");
+  const U = await import("../app/post/admin3/Steps3");
+  const at = (day: number, clock: string) => Date.parse(`${C.daysBefore(C.dayKey(NOW), day)}T00:00:00Z`) + (Number(clock.split(":")[0]) * 60 + Number(clock.split(":")[1])) * MIN;
+  /** Gus's steps, each [ms, visit, name, data, app], and when they were last seen. New York is 4 or 5 hours behind UTC: times are given in UTC. */
+  let asked = 0;
+  const gus = async (rows: [number, string, string, object, string?][], seen: number) => {
+    await db.query("DELETE FROM steps WHERE member = 'm_gus'");
+    for (const [ms, visit, name, data, app] of rows) await db.query("INSERT INTO steps (at, member, visit, name, place, app, release, word, data) VALUES (to_timestamp($1 / 1000.0), 'm_gus', $2, $3, '', $4, 'abc1234', '', $5)", [ms, visit && V("m_gus", Number(visit)), name, app ?? "computer", JSON.stringify(data)]);
+    await t.tableInternals.mutate((s) => void (s.seen.m_gus = new Date(seen).toISOString()));
+    const now = NOW + ++asked;
+    const [p, list] = [await A.personFor("tok-admin", pub("m_gus"), now), await R.visitsFor(pub("m_gus"), now)];
+    const bad = rows.some((r) => (r[3] as { result?: string }).result === "failed") ? (await R.problemFor("connect:google", now)).who.find((x) => x.id === pub("m_gus")) : undefined;
+    const strip = U.dayStrip(list, now);
+    const after = list.filter((v) => bad && Date.parse(v.from) > Date.parse(bad.last)).length > 0;
+    return { p, list, bad, strip, says: C.when(p.seen, now), ok: p.seen === list[0]?.from && C.when(p.seen, now) === C.when(list[0].from, now) && strip.filter((d) => d.came).at(-1)?.key === C.dayKey(p.seen!) && (!bad || bad.back === after) };
+  };
+  await t.tableInternals.mutate((s) => { s.members.push(J("m_gus", "Gus Told") as never); s.grow!.agreed!.m_gus = { v: "1.9", at: ago(60), how: "join" } as never; });
+  const no = connect("failed", "denied");
+  const same = await gus([[at(4, "17:00"), "1", "connect", no], [at(1, "17:00"), "2", "session_start", { via: "straight" }], [at(1, "17:05"), "2", "connect", no], [at(1, "17:09"), "2", "connect", no]], at(1, "12:00"));
+  check("last visit, the newest visit, the lit days and the problem's page agree: last seen kept hours before the visit", same.ok && same.says === "Yesterday" && same.bad?.back === false && same.bad.n === 3 && same.strip.filter((d) => d.came).length === 2 && same.strip.at(-1)?.came === false, same);
+  const later = await gus([[at(2, "17:00"), "1", "connect", no]], at(1, "17:00"));
+  check("...seen again later with nothing recorded: that is a visit too, everywhere", later.ok && later.list.length === 2 && visitWords(later.list[0]) === "Opened Merlin. No steps recorded." && later.bad?.back === true && later.says === "Yesterday", later);
+  const night = await gus([[at(1, "03:50"), "1", "session_start", { via: "straight" }], [at(1, "05:20"), "1", "connect", no]], at(1, "05:21"));
+  check("...a visit past midnight in New York belongs to the day it started", night.ok && night.list.length === 1 && C.dayKey(night.p.seen!) === C.daysBefore(C.dayKey(NOW), 2) && night.strip.length === 3, night);
+  const claude = await gus([[at(3, "17:00"), "1", "connect", no], [at(1, "17:00"), "", "did", did("agent_call"), "connector"], [at(1, "17:20"), "", "did", did("agent_call"), "connector"]], at(1, "17:00"));
+  check("...and asking from Claude or ChatGPT is a visit", claude.ok && claude.list.length === 2 && claude.bad?.back === true && claude.says === "Yesterday", claude);
+  let seed = 11;
+  const rnd = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+  const odd = [];
+  for (let i = 0; i < 25; i++) {
+    // Visits of up to 3 hours, at any time of day, some at once: a page visit has its own id, a connector's steps have none.
+    const start = [0, 1, 2, 3].map(() => at(1 + rnd(3), "00:00") + rnd(1430) * MIN);
+    const rows = Array.from({ length: 2 + rnd(9) }, (): [number, string, string, object, string?] => { const v = rnd(4); return [start[v] + rnd(180) * MIN, v ? String(v) : "", ...(rnd(3) ? (["page", { empty: false }] as const) : (["connect", no] as const)), v ? "computer" : "connector"]; });
+    const x = await gus(rows, at(2, "02:00") + rnd(2700) * MIN);
+    if (!x.ok) odd.push([rows, x.p.seen, x.list.map((v) => [v.id, v.from, v.to]), x.bad]);
+  }
+  check("...for 25 made-up weeks more, in any order", !odd.length, odd[0]);
+  const line = (ms: number[]) => U.timesWhen({ n: ms.length, first: new Date(Math.min(...ms)).toISOString(), last: new Date(Math.max(...ms)).toISOString() }, NOW);
+  check("how often, in words: last only when the times are on several days", line([at(1, "17:00"), at(1, "18:00"), at(4, "17:00")]) === "3 times, last yesterday" && line([at(1, "17:00"), at(1, "18:00")]) === "2 times, yesterday" && line([at(1, "17:00")]) === "Once, yesterday" && /^2 times, last \w{3}, \w{3} \d+$/.test(line([at(3, "17:00"), at(4, "17:00")])));
+  const did1 = await gus([[at(2, "17:00"), "1", "connect", { what: "linkedin", result: "done" }]], at(2, "17:00"));
+  const now1 = U.stepsTaken(did1.p, did1.list);
+  await t.tableInternals.mutate((s) => void (((s as never as { paths: Record<string, object> }).paths ??= {}).m_gus = { linkedin: { at: ago(2), rows: [], skipped: 0 } }));
+  const kept1 = U.stepsTaken(await A.personFor("tok-admin", pub("m_gus"), NOW + ++asked), did1.list).done.filter((x) => x.key === "linkedin");
+  check("connected LinkedIn in a visit: in Steps taken with its day, and said to be removed when it was", now1.done.some((x) => x.key === "linkedin" && x.off && x.at === did1.list[0].from) && !now1.todo.includes("linkedin") && kept1.length === 1 && !kept1[0].off && kept1[0].at === did1.list[0].from, [now1, kept1]);
+  const [list5, page5] = [p("connect:google", await product()), await R.problemFor("connect:google")];
+  check("a problem has the same people and times on the Product page and on its own, and its weeks add up to them", list5?.times === page5.times && [...list5!.who].sort().join() === page5.who.map((x) => x.id).sort().join() && page5.weeks.reduce((n, x) => n + x.n, 0) === page5.times, [list5, page5.times, page5.weeks]);
+
+  /* 6. who may ask */
   const asks = ["", `?visits=${pub("m_ana")}`, "?product=1", "?problem=search", `?id=${pub("m_ana")}`];
   const codes = (await Promise.all(asks.flatMap((q) => [get(q, "tok-m_ana"), get(q, null), get(q, "tok-admin", "; rn_as_member=1")]))).map((x) => x.status);
   check("admins only: every read, and the write", codes.every((c) => c === 403) && (await post({ problem: "search", fixed: true }, "tok-m_ana")) === 403 && (await post({ problem: "search", fixed: true }, null)) === 403 && (await post({ problem: "search", fixed: true }, "tok-admin", "; rn_as_member=1")) === 403, codes);
