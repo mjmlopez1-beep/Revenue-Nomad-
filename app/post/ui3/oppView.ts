@@ -51,8 +51,8 @@ export function wayOfRoute(best: RouteView | null, holder: { name: string | null
       const who = named(last);
       if (who) return { kind: "know", name: who, title: last.sub?.split(" · ")[0] ?? null, decides: best.decides, warm: best.level === "warm", met: !best.links[0]?.none, history };
     }
-    // Only a fractional who works there now, by name, leads a note to who decides (lib/wayIn.ts thereNow).
-    if (holder?.name && holder.now) return { kind: "holder", name: holder.name, connected: !!holder.member, now: true };
+    // Only a fractional who works there now, by name (or whose seat has no dates, said as past), leads a note to who decides (lib/wayIn.ts thereNow).
+    if (holder?.name && (holder.now || holder.undated)) return { kind: "holder", name: holder.name, connected: !!holder.member, ...(holder.now ? { now: true } : { undated: true as const }) };
     return { kind: "buyer", name: named(last), title: last?.sub?.split(" · ")[0] ?? null };
   }
   if (holder) return { kind: "holder", name: holder.name, connected: !!holder.member, ...(holder.now ? { now: true } : holder.undated ? { undated: true as const } : {}) };

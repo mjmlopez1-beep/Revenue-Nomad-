@@ -48,13 +48,23 @@ for (const fn of FNS) {
   out.balls[fn] = R.crystalModel(seed, s, me, "range", at).raw?.length ?? null;
   out[`ball ${fn}`] = [...R.crystalModel(seed, s, me, "range", at).byDay.values()].flat().map((r: Any) => [r.companyId ?? r.id, r.score ?? null]);
 }
-const mv: Any = await MV.movesFor(TOKEN.all, { nowMs: at });
-out.moves = (mv?.moves ?? []).map((x: Any) => x.companyId ?? x.move?.companyId ?? x.id);
+// Home's three moves for every kind of member in every function, with the way in each one is led by.
+const D: Any = await import("../lib/paths/ways");
+out.moves = {};
+for (const k of ["google", "none", "all"] as const) for (const fn of FNS) {
+  s.profiles[MEM[k]] = { ...s.profiles[MEM[k]], function: fn };
+  R.forgetDayRows(); R.forgetLastBalls();
+  const mv: Any = await MV.movesFor(TOKEN[k], { nowMs: at });
+  out.moves[`${k} ${fn}`] = (mv?.moves ?? []).map((x: Any) => `${x.companyId ?? x.move?.companyId ?? x.id} ${x.way?.kind ?? ""}`);
+}
+// Warm Paths' order, for the member with every source.
+const wv: Any = await D.warmView(TOKEN.all);
+out.warm = (wv.rows ?? []).map((r: Any) => `${r.id} ${r.level} ${r.best}`);
 const b = F.baseOf(seed, s);
 out.people = b.length;
 out.peopleNow = b.filter((x: Any) => x.nowKnown.size).length;
 out.seatsNowInDirectory = b.reduce((n: number, x: Any) => n + x.nowKnown.size, 0);
 writeFileSync(process.argv[2], JSON.stringify(out));
-console.log(JSON.stringify({ ...out, now: out.now.length, odds: undefined, ...Object.fromEntries(FNS.map((f) => [`ball ${f}`, out[`ball ${f}`].length])) }));
+console.log(JSON.stringify({ ...out, warm: out.warm.length, now: out.now.length, odds: undefined, ...Object.fromEntries(FNS.map((f) => [`ball ${f}`, out[`ball ${f}`].length])) }));
 rmSync(dir, { recursive: true, force: true });
 process.exit(0);

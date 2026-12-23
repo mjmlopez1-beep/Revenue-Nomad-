@@ -11,7 +11,8 @@
  * fractional to say hello to, and never someone to ask for an introduction to that company (seatPeer). It says nothing about
  * the company either: not that it has a leader now, nor that a seat ended or is open again.
  *
- * `stated` is the narrower question, whether the record says "going" outright: only that proves two people were there at once.
+ * So there are two answers, both here and nowhere else: how a seat reads (goingNow, seatGoing) and how it ranks (ranksNow,
+ * seatRanksNow). `stated` is the narrower question, whether the record says "going" outright: only that proves two people were there at once.
  */
 type Fact = string | null | undefined;
 const statedOngoing = (end: Fact) => (end ?? "").trim().toLowerCase() === "ongoing";
@@ -36,5 +37,13 @@ const facts = (e: SeatCells): [Fact, Fact, Fact, boolean] => {
 /** The same, from a seat's cells as a member sees them. */
 export const seatGoing = (e: SeatCells): boolean => goingNow(...facts(e));
 export const seatUndated = (e: SeatCells): boolean => undatedSeat(...facts(e));
-/** Its holder is a peer: caught up with, never asked for an introduction there. In the seat now, or no dates say they left. */
-export const seatPeer = (e: SeatCells): boolean => seatGoing(e) || seatUndated(e);
+/**
+ * The second answer: how a seat ranks (owner's rule applied, Dec 23, 2026). A seat with no dates is said as past, and keeps
+ * the place a seat going now has on Warm Paths and in Home's moves: people often won't know old dates, and someone the member
+ * knows should not sink for it. The place says nothing by itself: no word, chip or count may read "now" from it. Where two
+ * would tie, a seat that is going comes first. A seat with a real end ranks as past.
+ */
+export const ranksNow = (status: Fact, start: Fact, end: Fact, endLocked = false): boolean => goingNow(status, start, end, endLocked) || undatedSeat(status, start, end, endLocked);
+export const seatRanksNow = (e: SeatCells): boolean => ranksNow(...facts(e));
+/** Its holder is a peer: caught up with, never asked for an introduction there. In the seat now, or no dates say they left: the same seats. */
+export const seatPeer = seatRanksNow;
