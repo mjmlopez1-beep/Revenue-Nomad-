@@ -105,6 +105,7 @@ import { NudgeSlot, pickSlotNudge } from "./nudges";
 import { COMPANY_PRICE, COMPANY_PRICE_SAY, FIND_HINT, FIND_MIN, FOUND_NOTE, REFERRAL_BONUS } from "@/lib/tableFields";
 import { joinedLine } from "@/lib/notify/inviteWords";
 import { unlockLimitLine } from "./ledger";
+import { leaveRecording, setRecording, step as tellStep, stepPlace } from "./recorder";
 import { BillingPage, CloseEndingBanner, PaymentBanner, PlansHost, ProTag, TrialBanner, TrialSummaryCard, buyTopup, openPlans, paidThanks } from "./Billing";
 import { FREE_SAVED_VIEWS, planName } from "@/lib/billing/rules";
 import { freeCompanyNow } from "./display";
@@ -533,6 +534,11 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   /** The page level with the table under a record or a page (Today or the table): where Back and a page's own Back go. */
   const baseRef = useRef<"today" | "table">(page === "today" ? "today" : "table");
   if (page === "today" || page === "table") baseRef.current = page;
+  // "Let Merlin record what I do" (app/post/recorder.ts): only while the server says it is recording for this member.
+  useEffect(() => {
+    setRecording(!!me.steps?.rec);
+  }, [me.steps?.rec]);
+  useEffect(() => leaveRecording, []);
   const toBase = useStable(() => setPage(baseRef.current));
   /** This visit opened on Today: the one-time lines (a bonus paid, who joined) are said there, not over the table too. */
   const [openedToday] = useState(page === "today");
@@ -559,6 +565,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         ? { id: place0.c, rowKey: place0.c, focus: null }
         : null,
   );
+  useEffect(() => stepPlace(drawer ? "company" : page === "metrics" ? "admin" : page), [page, !!drawer]);
   const [addOpts, setAddOpts] = useState<AddOpts | null>(null);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [pop, setPop] = useState<"credits" | "menu" | null>(null);
@@ -1141,6 +1148,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (q.get("paid") !== "1" || q.get("p")) return;
     // The plan just bought, by name: Stripe's return says which (plan=close), else the plan as it reads now.
     const bought = q.get("plan");
+    tellStep("plan", { stage: "paid" });
     toast(paidThanks(me.plan && (bought === "close" || bought === "pro") ? { ...me.plan, paidTier: bought } : me.plan));
     try {
       const u = new URL(window.location.href);

@@ -207,7 +207,7 @@ export function purgeGrow(g: GrowState | undefined, id: string): void {
   g.invites = (g.invites ?? []).filter((x) => x.by !== id);
   for (const x of g.invites) if (x.joined === id) delete x.joined;
   g.pairs = (g.pairs ?? []).filter((x) => x.a !== id && x.b !== id);
-  for (const r of [g.cap, g.offer, g.swept, g.mapSeen, g.nameOk, g.agreed, g.monthly, g.sched, g.tz, g.changes, g.steps?.off]) if (r) delete r[id];
+  for (const r of [g.cap, g.offer, g.swept, g.mapSeen, g.nameOk, g.agreed, g.monthly, g.sched, g.tz, g.changes, g.steps?.off, g.steps?.back]) if (r) delete r[id];
 }
 
 /* ---------- the cap ---------- */

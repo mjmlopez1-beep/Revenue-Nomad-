@@ -396,6 +396,7 @@ export function placeToasts(el: HTMLElement, reset = false) {
   el.style.bottom = "auto";
 }
 
+import { stepHook } from "./stepHook";
 import { useRef } from "react"; // [ux ws3] toasts from one action merge
 import { TOAST_MERGE_MS, mergeToastText } from "../post/nudges"; // [ux ws3]
 
@@ -461,6 +462,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       const plain = !err && !opts?.action;
       const prev = lastPlain.current;
       setSaid({ id, text });
+      if (err) stepHook.step?.("error_shown", { code: "message" });
       if (opts?.only) {
         lastPlain.current = null;
         setToast({ id, text, err, action: opts.action, flow: opts.flow });

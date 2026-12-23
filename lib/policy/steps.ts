@@ -20,6 +20,8 @@ export const STEPS_SINCE = "1.9";
 export interface StepsStore {
   /** Turned off, and when. */
   off?: Record<string, string>;
+  /** Turned back on, and when: nothing from before that moment is kept. */
+  back?: Record<string, string>;
 }
 type Has = { grow?: GrowState };
 
@@ -45,6 +47,9 @@ export function recordsNow(s: Has, id: string, nowMs: number): boolean {
   return !!day && nowMs >= startOf(day);
 }
 
+/** Nothing recorded before this moment is kept: when they turned it back on. 0: never off. */
+export const stepsKeptFrom = (s: Has, id: string): number => Date.parse(s.grow?.steps?.back?.[id] ?? "") || 0;
+
 /** Me.steps: the switch, and the day it starts when that is still to come. */
 export interface MeSteps {
   on: boolean;
@@ -52,13 +57,15 @@ export interface MeSteps {
   now?: true;
   /** The day it starts. Absent with `now` too: they weren't shown the card yet. */
   from?: string;
+  /** The page tells the server the steps it sees (app/post/recorder.ts). */
+  rec?: true;
 }
-export function stepsFor(s: Has, id: string, nowMs: number): MeSteps {
+export function stepsFor(s: Has, id: string, nowMs: number, storing = false): MeSteps {
   const on = !stepsOff(s, id);
   const day = joinedKnowing(s, id) ? null : stepsDay(s, id);
   return {
     on,
-    ...(recordsNow(s, id, nowMs) ? { now: true as const } : on && day ? { from: day } : {}),
+    ...(recordsNow(s, id, nowMs) ? { now: true as const, ...(storing ? { rec: true as const } : {}) } : on && day ? { from: day } : {}),
   };
 }
 
@@ -66,6 +73,8 @@ const storeOf = (d: { grow?: GrowState }): StepsStore => (growOf(d).steps ??= {}
 /** The switch, in a draft state. */
 export function setSteps(d: Has, id: string, on: boolean, nowMs: number): void {
   const st = storeOf(d);
-  if (on) delete st.off?.[id];
-  else (st.off ??= {})[id] = new Date(nowMs).toISOString();
+  if (on) {
+    if (st.off?.[id]) (st.back ??= {})[id] = new Date(nowMs).toISOString();
+    delete st.off?.[id];
+  } else (st.off ??= {})[id] = new Date(nowMs).toISOString();
 }

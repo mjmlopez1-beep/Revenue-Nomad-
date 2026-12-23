@@ -155,6 +155,8 @@ export async function closeAccount(
     const sub = s.billing?.members[id];
     return { email: m.email, name: m.name, id, by, removed, sub: sub?.subscriptionId && !sub.cancelAt ? sub.subscriptionId : null };
   });
+  // The steps recorded about them go at once, weekly totals too (lib/steps/store.ts), not after the 30 days.
+  await (await import("./steps/store")).wipeStepsSoon(out.id);
   // Counts only, never a name.
   if (out.by === "admin") console.log(`account closed by an admin; companies removed with it: ${out.removed}`);
   // A paid plan stops renewing (Stripe: cancel at the period's end). Best effort: the closure stands either way.
@@ -290,6 +292,8 @@ export async function afterPurge(done: ReturnType<typeof T.purgeMember>[]): Prom
       await Promise.all(sends.map((id) => removeSealedPdf(id)));
     }
     if (done.length) {
+      const { wipeStepsSoon } = await import("./steps/store");
+      for (const d of done) await wipeStepsSoon(d.memberId);
       // Their folder: the saved signature and their picture (lib/picture.ts).
       const { removeMemberFiles } = await import("./proposals/files");
       await Promise.all(done.map((d) => removeMemberFiles(d.memberId)));

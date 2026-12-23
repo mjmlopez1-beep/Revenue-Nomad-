@@ -940,6 +940,10 @@ run db-claims npx tsx scripts/test-db-claims.mts
 # Money given once with the order of steps forced (scripts/test-db-money.mts, lib/db/claims.ts beginMoney): one process stopped, or killed, at each
 # step while the other asks for the same credits; a slow and a cut-off holder; an older file put back.
 run db-money npx tsx scripts/test-db-money.mts
+# The steps members take (scripts/test-steps.mts, lib/steps, RN_EVENTS, Privacy 1.9): the list of what may be stored, who and from
+# when, THE GATE (the switch off deletes steps and weekly totals, Postgres away or not), closing, 180 days, never on a signing or
+# public page, and no request waits. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
+run steps npx tsx scripts/test-steps.mts
 # Commit versions and the change feed (scripts/test-db-feed.mts, lib/db/version.ts, lib/db/feed.ts): versions larger across
 # killed processes, a clock set back and a lost volume; a reader that follows the feed alone ends with the state exactly over
 # 400 random commits; restarts, outages, another writer, a full resync cut off half way, NOTIFY and pruning; and with the

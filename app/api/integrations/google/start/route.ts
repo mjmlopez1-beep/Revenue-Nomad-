@@ -8,6 +8,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
+import { connectStep, noteStepFor } from "@/lib/steps/store";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
 import { startConnect } from "@/lib/google";
@@ -26,6 +27,7 @@ export const GET = guarded(async (req: NextRequest) => {
   const kind = req.nextUrl.searchParams.get("gmail") === "1" ? "gmail" : "google";
   const out = await startConnect(token, origin, kind, req.nextUrl.searchParams.get("from") ?? "", req.nextUrl.searchParams.get("pods") === "1");
   if (!out.ok) return out.why === "off" ? NextResponse.redirect(`${origin}/`, { status: 303, headers: noStore }) : back(out.why === "signed_out" || out.why === "not_configured" ? "" : "&google=failed");
+  noteStepFor(token, connectStep("google", "started"));
   const res = NextResponse.redirect(out.url, { status: 302, headers: noStore });
   res.cookies.set(STATE_COOKIE, out.state, { httpOnly: true, sameSite: "lax", secure: origin.startsWith("https://"), path: STATE_COOKIE_PATH, maxAge: 600 });
   return res;

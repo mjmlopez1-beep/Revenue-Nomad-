@@ -88,6 +88,7 @@ import { cadenceOn } from "./cadence/core";
 import { answerNames, namesFor } from "./policy/names";
 import { changesFor, markChanges } from "./policy/changes";
 import { recordsNow, setSteps, stepsFor } from "./policy/steps";
+import { stepsOn } from "./steps/env";
 import { agreeAtJoin, covered, namesLive, namesOut, setNames } from "./policy/agree";
 import { NAMES_SWITCH, STEPS_SWITCH } from "./policy/words";
 import { bestPosting, companyKey, companyNameFlag, isPlaceholderCompany, isTestRecordName, postingRank, sameRoleTitle, textKey, titleWithout, type CompanyNameFlag } from "./scan/clean";
@@ -9050,7 +9051,7 @@ async function fullView(
       started: startedOf(s, me.id, me.email),
       ...((d) => (d ? { day1: d } : {}))(day1Of(seed, s, me, nowMs)),
       ...podsMe(s, me.id),
-      steps: stepsFor(s, me.id, nowMs),
+      steps: stepsFor(s, me.id, nowMs, stepsOn()),
       ...((c) => (c.length ? { changes: c } : {}))(changesFor(s, me.id, nowMs)),
       milestone: milestoneOf(s, me.id, nowMs),
       sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, pickExempt(s, me.id, ownSeatAt)).earned),
@@ -13655,6 +13656,11 @@ export async function perform(
     if (e instanceof DryRun) return e.result;
     throw e;
   });
+  // "Let Merlin record what I do" off: what was recorded goes now (lib/steps/store.ts), not at the next look.
+  if (a?.type === "settings" && (a as { steps?: unknown }).steps === false) {
+    const me = await memberForToken(token);
+    if (me) await (await import("./steps/store")).wipeStepsSoon(me.id);
+  }
   if (out.refused) throw new ActionError(out.refused);
   // A claim through an invite opened a conversation: the inviter hears about it the way they hear about a message (lib/messages.ts).
   const carried = out as { connected?: string };

@@ -27,6 +27,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { loadState, meterNow, tableInternals, type State } from "../table";
 import { connectorLine } from "../creditsMeter";
+import { noteStep } from "../steps/store";
 import { upgradeUrl } from "../plan";
 import { emptyConnector } from "./types";
 import {
@@ -146,6 +147,7 @@ export async function flushAgentLog(): Promise<void> {
 
 /** Add a row (written with the next batch). */
 export function record(memberId: string, row: AgentLogRow): void {
+  noteStep(memberId, { name: "did", data: { action: "agent_call", ok: row.o === "ok" || row.o === "asked" } }, { app: "connector" });
   const list = waiting.get(memberId) ?? [];
   list.push(row);
   waiting.set(memberId, list);

@@ -11,6 +11,8 @@ const publicBenchLive = async () => {
   }
 };
 import { NextRequest, NextResponse } from "next/server";
+import { stepsOf } from "@/lib/steps/actions";
+import { noteStep } from "@/lib/steps/store";
 import { MIN_COMPRESS, compressText, encodingOf, type Enc as CompressEnc } from "@/lib/compress";
 import {
   ABOUT_MAX, ActionError, AdminOnlyError, aboutCells, billingVisit, companyNotesFor, confirmQueueFor, personDraftsFor, setupDraftFor, buildView, exportState, inviterName, isAdmin, joinAgree, joinMember, memberByEmail, memberForToken, partnersView, perform, searchMembers, tableHolds, touch, viewPatch, viewVersion, type Action,
@@ -1048,6 +1050,7 @@ export const POST = guarded(async (req: NextRequest) => {
     // Anything the action writes to the credit history is dated after this.
     const since = new Date().toISOString();
     const out = await perform(token, action, origin(req), { asMember });
+    for (const x of stepsOf(action, true)) noteStep(me.id, x);
     // A seat claimed ties the member to their own record: their practice email goes on it (lib/practiceEmail.ts).
     if (action.type === "claimSeat" || action.type === "foundSeats") await practiceAtSignIn(me.id, false);
     // Set-up done: read the member's clients' websites now, so their ideal client learns how those clients sell.
@@ -1068,6 +1071,7 @@ export const POST = guarded(async (req: NextRequest) => {
     }
     return sendJson(req, { ...out, ...patch, me: { ...patch.me, ...out.me } });
   } catch (e) {
+    for (const x of stepsOf(action, false, e instanceof ActionError ? "refused" : "server")) noteStep(me.id, x);
     if (e instanceof AdminOnlyError) return err(e.message, 403);
     if (e instanceof ActionError) return err(e.message);
     throw e;
