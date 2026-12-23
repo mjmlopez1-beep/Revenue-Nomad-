@@ -1112,7 +1112,7 @@ type DetectEntry =
   // An adjacent hire's window opening again: the first opening in the window, for a seat on file before the window.
   | { pick: "open"; base: RawSignal; at: number; opens: number[] };
 /** The format of a stored pass (DetectEntry): a pass stored under another number is worked out again. */
-export const DETECT_FORMAT = 1;
+export const DETECT_FORMAT = 2;
 function pickOf(e: Exclude<DetectEntry, RawSignal>, since: number): RawSignal | null {
   if (e.pick === "end") return e.byEnd && e.endAt > since ? e.byEnd : e.byStatus && e.statusAt > since ? e.byStatus : null;
   if (e.at > since) return null;

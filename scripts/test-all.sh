@@ -558,6 +558,8 @@ run svcicons npx tsx scripts/test-service-icons.mts
 run known npx tsx scripts/test-known.mts
 # What a member's Google account may tell anyone (scripts/test-own-names.mts): the member, inside Merlin, and nobody else. You already know each other, and a connection's line of sight from uploaded files only; a pod counts Google only on the member's own yes with the switch on, and lets go at once; Someone you know changed jobs from Google alone in the bell only, in alerts and both kinds of workflow. Each compared with a world without that Google account. Made-up seed, fetch replaced. In process.
 run own-names npx tsx scripts/test-own-names.mts
+# Someone the member worked with who moved (RN_PEOPLE_MOVES=1), known from Google contacts alone (scripts/test-move-names.mts): every email, Slack post, webhook, workflow, connector answer, pod and bell says "Someone you worked with at ...", never a name or title; in the uploaded file or on the seat company's team page too, as before; lines and posts kept from before are cleared
+run move-names npx tsx scripts/test-move-names.mts
 # Workflows (Stage 7b, Beta, RN_WORKFLOWS, lib/workflows): a run's estimate equals what it spends, auto-spend by default, the warning once, the cap that stops and asks (yes runs, no doesn't), Merlin's daily caps, the workflow's name on every ledger line, notes as drafts only, never a locked company or a Californian named, the flag off running nothing, the plan gates, reminders, a signed proposal's Evidence Bank draft, export and purge. In process, on a made-up seed.
 run workflows npx tsx scripts/test-workflows.mts
 # A call ends (lib/calls): a fake Granola MCP server, a fake Fathom API and a fake AI endpoint, in process.
