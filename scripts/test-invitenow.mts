@@ -350,7 +350,7 @@ async function rules() {
   const h1 = await homeAsks("tok-mem_lia");
   check("they see it on Home", h1.length === 1 && h1[0].id === pub("mem_hub") && h1[0].name === "Owen H.", h1);
   const b1 = await bell("mem_lia", "connect-ask:");
-  check("and in the bell", b1.length === 1 && b1[0].line === "Owen H. wants to connect" && b1[0].href === "/", b1);
+  check("and in the bell", b1.length === 1 && b1[0].line === "Owen H. wants to connect" && b1[0].href === "/?p=peers&conn=1", b1);
   check("nothing opens before their yes, either way", !(await linkOf("mem_hub", "mem_lia")) && !(await linkOf("mem_lia", "mem_hub")) && !bothWays(await st(), "mem_hub", "mem_lia"));
   await ask("mem_lia");
   check("a second tap keeps one request and one bell line", (await st()).grow.connects.length === 1 && (await bell("mem_lia", "connect-ask:")).length === 1);

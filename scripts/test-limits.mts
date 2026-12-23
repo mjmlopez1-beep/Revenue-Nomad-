@@ -134,6 +134,8 @@ const REGISTERED: [string, string, string][] = [
   ["STATES_MAX", "lib/notify/slackApp.ts", "Slack OAuth states kept in memory."],
   ["MAX_PASTE", "lib/icpPaste.ts", "Characters of a pasted Claude or ChatGPT answer set-up reads; the rest is cut (checked in test-icp-paste: a huge paste)."],
   ["CLAUDE_FRACTIONALS_MAX", "lib/google/types.ts", "Fractionals a member's own Claude or ChatGPT saves with save_my_network (relationship fractional); past it the oldest are dropped."],
+  ["FIRST_ONLY_MAX", "lib/growCandidates.ts", "People in the member's sources who can share a first name before an address holding only that name says nothing about any of them (test-network-mining, test-tieaudit)."],
+  ["MAYBE_MAX", "lib/growCandidates.ts", "Addresses a fractional's row asks about when it isn't sure they are theirs; the rest are not offered."],
   ["KEEP_MAX", "lib/readShare.ts", "Answers kept a few seconds for the same read (and KEEP_BYTES in all)."],
   ["SLACK_LIMITS", "lib/notify/format.ts", "Slack Block Kit's own limits."],
   ["DISPLAY_NAME_MAX", "lib/memberName.ts", "Characters in a member's display name."],
