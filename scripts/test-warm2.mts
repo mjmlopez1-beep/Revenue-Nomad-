@@ -310,6 +310,30 @@ async function main() {
   const jt = (await t.loadState()) as unknown as { routes: Record<string, Record<string, { week?: true }>> };
   check("the plan at a company asked from here checks back in a week too", Object.values(jt.routes.mem_jo ?? {}).some((r) => r.week === true));
 
+  /* ---------- what an audit of real companies found ---------- */
+  console.log("\nThe audit's rules");
+  const auAll = async () => names([await home("au"), ...(await Promise.all(["now", "keep", "find", "wait"].map((l) => list("au", l)))), await W.w2Map(X.TOK("au")), ...(await Promise.all(Object.values(X.CO).map((id) => company("au", id))))]);
+  const au = await home("au");
+  const auHal = await company("au", X.CO.halcyon);
+  check("an unanswered invite is no way in: Ruth decides at Halcyon and is on none of its ways", auHal.ways.length === 1 && auHal.ways[0].who.first === "Dana" && !(await search("au", "Ruth")).people.length, auHal.ways.map((w) => w.who.name));
+  const auTheo = (await search("au", "Theo Mars")).people[0];
+  check("...nor an introducer: Theo is still someone new, and Brightline has no way in", (await person("au", auTheo.id)).who.rel === "new" && !(await company("au", X.CO.brightline)).ways.length, auTheo);
+  check("...and neither is counted", au.known === 2, au.known);
+  const fern = await company("au", X.CO.fernhill);
+  const noor = fern.ways[0];
+  check("a connection never in touch: shown with the year, greeted first, asked for nothing", noor.who.proof === "Connected since 2023" && !noor.who.met && noor.hello === true && K.wayStep(noor, true)?.label === "Say hello" && !/introduc|right person|who (decides|leads)/i.test(noor.note?.body ?? "x introduc"), noor);
+  check("...and never called known or warm, on their page or the company's", !/know|warm/i.test(K.companyHead(fern) + K.waysTitle(fern) + K.personHead(await person("au", noor.who.id))), [K.companyHead(fern), K.waysTitle(fern), K.personHead(await person("au", noor.who.id))]);
+  const auDana = await person("au", (await search("au", "dana whit")).people[0].id);
+  const seatAt = Object.fromEntries(auDana.cos.map((c) => [c.co.name, c.way.there]));
+  check("someone met with seats at several companies: their own path at each, and a past one is held a seat there", seatAt["Halcyon Freight"] === "works there" && seatAt["Juniper Grid"] === "held a seat there" && seatAt["Cedarrow"] === "held a seat there", seatAt);
+  for (const id of [X.CO.juniper, X.CO.cedarrow]) check("...and the company's page says the same, with nobody in between", (await company("au", id)).ways.some((w) => w.who.first === "Dana" && w.there === "held a seat there"), (await company("au", id)).ways.map((w) => w.there));
+  await sent("au", X.CO.fernhill, { to: { name: "Noor Salemade" } });
+  const wroteP = await person("au", noor.who.id);
+  const wroteC = await company("au", X.CO.fernhill);
+  check("a note sent: their page and the company's say follow up, never a first note", !!wroteP.who.wrote && /^You wrote to Noor/.test(K.personHead(wroteP)) && K.wayStep(wroteC.ways[0], true)?.kind === "follow" && !/say hello/i.test(K.personHead(wroteP) + K.companyHead(wroteC)), [wroteP.who.wrote, K.personHead(wroteP), K.companyHead(wroteC)]);
+  check("...on the home page and the lists too", [...(await home("au")).cards, ...(await list("au", "keep")).cards].filter((c) => c.way?.who.first === "Noor").every((c) => K.wayStep(c.way!)?.kind === "follow"));
+  check("a page's heading saved as a person is nowhere", !/Tool Catalog/.test((await auAll()) + joAll + names(await search("au", "Tool Catalog"))) && !(await search("jo", "Tool Catalog")).people.length);
+
   /* ---------- nothing of it reaches a pod or a message ---------- */
   const { readFileSync, readdirSync, statSync } = await import("node:fs");
   const files = (d: string): string[] => readdirSync(d).flatMap((f) => ((p) => (statSync(p).isDirectory() ? files(p) : [p]))(path.join(d, f)));

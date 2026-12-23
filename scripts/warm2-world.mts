@@ -51,6 +51,8 @@ function VIEW_NAME(k: string) {
 }
 export const VIEWERS = ["jo", "li", "go", "csv", "none", "out", "free"] as const;
 export type Viewer = (typeof VIEWERS)[number];
+/** One more viewer, for what an audit of real companies found: an unanswered invite, a connection never in touch, someone met with several past seats. */
+export const AUDIT = "au";
 export const TOK = (k: string) => `tok-${k}-w2-0001`;
 const others = [
   ["dana", "Dana Whitmade", "Fractional CFO"], ["priya", "Priya Ramade", "Fractional CS Lead"], ["theo", "Theo Marsmade", "Fractional CFO"], ["ravi", "Ravi Penmade", "Fractional RevOps"],
@@ -60,12 +62,13 @@ export const seed = {
   builtAt: ago(30),
   members: [
     ...VIEWERS.map((k) => ({ id: `mem_${k}`, name: VIEW_NAME(k), email: `${k}@viewmade.example`, title: "Fractional VP Sales", token: TOK(k) })),
+    { id: "mem_au", name: "Avery Auditmade", email: "au@viewmade.example", title: "Fractional VP Sales", token: TOK(AUDIT) },
     ...others.map(([k, name, title]) => ({ id: `mem_${k}`, name, email: `${k}@othermade.example`, title, token: TOK(k) })),
   ],
   companies,
   engagements,
   contacts: [
-    { id: "p_ha", companyId: CO.halcyon, source: "Published engagement", fields: { name: "Ruth Aldermade", title: "CEO", relationship: "Decision maker" } },
+    { id: "p_ha", companyId: CO.halcyon, source: "Published engagement", fields: { name: "Ruth Aldermade", title: "CEO", relationship: "Decision maker", linkedin: "https://www.linkedin.com/in/ruth-alder-made" } },
     { id: "p_br", companyId: CO.brightline, source: "Published engagement", fields: { name: "Ira Cobbmade", title: "CEO", relationship: "Decision maker" } },
     { id: "p_ju", companyId: CO.juniper, source: "Published engagement", fields: { name: "Uma Deckmade", title: "CEO", relationship: "Decision maker" } },
   ],
@@ -107,11 +110,12 @@ const conv = (id: string, a: string, b: string, msgs: [string, number, string][]
 export const state = {
   ledger: [] as unknown[],
   values: {},
-  unlocks: { "p_ha.name": VIEWERS.filter((k) => k !== "free").map((k) => `mem_${k}`), ...Object.fromEntries(Object.values(CO).filter((id) => id !== CO.locked).map((id) => [`${id}.identity`, VIEWERS.filter((k) => k !== "free").map((k) => `mem_${k}`)])) },
+  unlocks: { "p_ha.name": [...VIEWERS.filter((k) => k !== "free"), AUDIT].map((k) => `mem_${k}`), ...Object.fromEntries(Object.values(CO).filter((id) => id !== CO.locked).map((id) => [`${id}.identity`, [...VIEWERS.filter((k) => k !== "free"), AUDIT].map((k) => `mem_${k}`)])) },
   seen: Object.fromEntries(seed.members.map((m) => [m.id, ago(1)])),
   profiles: Object.fromEntries([
     ...VIEWERS.map((k) => [`mem_${k}`, { function: "Sales", title: "Fractional VP Sales", onboarded: true, fractionals: true, icp: { industries: ["SaaS"], employees: ["51–200"], revenue: [], countries: [], motion: [] } }]),
-    ...others.map(([k, , title]) => [`mem_${k}`, { fractionals: k !== "hana" && k !== "hal", title, onboarded: true }]),
+    ["mem_au", { function: "Sales", title: "Fractional VP Sales", onboarded: true, fractionals: true, icp: { industries: ["SaaS"], employees: ["51–200"], revenue: [], countries: [], motion: [] } }],
+    ...others.map(([k, , title]) => [`mem_${k}`, { fractionals: k !== "hana" && k !== "hal", title, onboarded: true, ...(k === "theo" ? { linkedinUrl: "https://www.linkedin.com/in/theo-mars-made" } : {}) }]),
   ]),
   blocks: { mem_jo: ["mem_rex"], mem_bea: ["mem_jo"] },
   conversations: [
@@ -119,13 +123,24 @@ export const state = {
     conv("cv_jo_ravi", "mem_jo", "mem_ravi", [["mem_jo", 2, "Hello"]]),
     conv("cv_jo_cleo", "mem_jo", "mem_cleo", [["mem_jo", 9, "Hello"]], { status: "closed", closedBy: "mem_cleo" }),
   ],
-  leaders: { [CO.tidewell]: { functions: { Operations: { name: "Marcus Hillmade", title: "COO", at: ago(3) } } } },
+  leaders: { [CO.tidewell]: { functions: { Operations: { name: "Marcus Hillmade", title: "COO", at: ago(3) } } },
+    // What an older reader of a company's website took for a person: a menu's heading.
+    [CO.fernhill]: { at: ago(3), pages: 1, functions: { Sales: { name: "Tool Catalog", title: "VP Sales", at: ago(3) } } },
+  },
   leaderArrivals: [{ companyId: CO.tidewell, fn: "Operations", at: ago(3) }],
   network: {
     mem_jo: { google: link(true), cal: cal("jo") },
     // A contact with Theo's exact name and nothing else: Merlin asks, never guesses.
     mem_go: { google: link(true), cal: cal("go"), con: { at: ago(0), companies: {}, unmatched: 1, real: 0, sameName: [{ key: "theo.m@home.example", email: "theo.m@home.example", name: "Theo Marsmade", src: ["contacts"] }] } },
     mem_out: { google: link(false), cal: cal("out") },
+    mem_au: { google: link(true), cal: { at: ago(0), unmatched: 0, real: 1, companies: { [CO.halcyon]: { domain: "ha.example", meetings: 6, last: day(3), people: [person("dana@othermade.example", "Dana Whitmade", "Fractional CFO", 3, 6)] } } } },
+  },
+  paths: {
+    mem_au: {
+      linkedin: { at: ago(40), skipped: 0, rows: [{ f: "Noor", l: "Salemade", c: "Fernhill Data", p: "Operations Lead", u: "noor-sale-made", d: "2023-05-05" }] },
+      // Nobody answered these: Ruth decides at Halcyon, Theo is on Merlin.
+      lix: { at: ago(40), warm: [], invites: [{ u: "ruth-alder-made", n: "Ruth Aldermade", out: true }, { u: "theo-mars-made", n: "Theo Marsmade", out: true }] },
+    },
   },
   names: {},
   connector: { alerts: {}, grants: [] },
