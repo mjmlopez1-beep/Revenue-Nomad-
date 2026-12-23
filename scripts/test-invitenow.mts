@@ -649,21 +649,31 @@ async function walk(br: any, w: number) {
     await home("4d-home-row");
     await rq.getByRole("button", { name: "Connect with Owen" }).click();
     await rq.getByText("Connected", { exact: true }).waitFor();
-    check(T("one tap: Connected, and still zero emails"), mails.length === sentBefore);
+    check(T("one tap: Connected, the headline says so, and still zero emails"), mails.length === sentBefore && /You and Owen are connected\./.test(await h.locator("[data-day-network]").innerText()) && !/wants? to connect/.test(await h.locator("[data-day-network]").innerText()));
     await home("4e-home-connected");
-    // A member still in set-up: the bell leads to Home, and the row is there too. Not now takes it away.
+    // The bell leads to Home, where the row is. Not now takes it away.
     await hc.addCookies([{ name: "rn_table", value: "tok-mem_abe", url: BASE }]);
     await p.request.post(`${BASE}/api/table`, { data: { action: { type: "grow.connect", member: asked.members.find((m: any) => m.first === "Abe").id } }, headers: { origin: BASE } });
     await h.goto(`${BASE}/?p=people`, { waitUntil: "domcontentloaded", timeout: 90_000 });
     await h.getByRole("button", { name: /notification/i }).first().click();
     await h.getByText("Owen H. wants to connect").first().click();
-    await h.locator("[data-home-early] [data-request]").waitFor();
-    check(T("in set-up too: the bell line opens Home, with the row to answer"), (await rq.count()) === 1 && (await h.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)));
-    await rq.scrollIntoViewIfNeeded();
-    await home("4f-home-setup");
+    await rq.waitFor();
+    check(T("the bell line opens Home, with the row to answer"), (await rq.count()) === 1 && (await h.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)));
     await rq.getByRole("button", { name: "Not now, Owen" }).click();
     await rq.waitFor({ state: "detached" });
-    check(T("Not now: the row goes, nothing left behind, no email"), (await h.locator("[data-day-requests]").count()) === 0 && mails.length === sentBefore);
+    check(T("Not now: the row goes, and no email"), mails.length === sentBefore);
+    // A member still in set-up: the row is on their Home too.
+    await hc.addCookies([{ name: "rn_table", value: "tok-mem_lia", url: BASE }]);
+    await h.goto(`${BASE}/`, { waitUntil: "domcontentloaded", timeout: 90_000 });
+    await h.getByRole("button", { name: "Not now", exact: true }).first().click();
+    const early = h.locator("[data-home-early] [data-request]");
+    await early.waitFor();
+    await early.scrollIntoViewIfNeeded();
+    check(T("in set-up too: the row is on Home"), (await early.count()) === 1 && (await h.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)));
+    await home("4f-home-setup");
+    await early.getByRole("button", { name: "Not now, Owen" }).click();
+    await early.waitFor({ state: "detached" });
+    check(T("answered there, nothing is left behind"), (await h.locator("[data-day-requests]").count()) === 0 && mails.length === sentBefore);
     stuck = stuckHub;
     await hc.close();
     const after = (await (await p.request.get(`${BASE}/api/table?grow=note&email=jo.joined@example.com`)).json()) as any;

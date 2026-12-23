@@ -1069,6 +1069,8 @@ export function inviteeFor(
 
 /** Of these records ("r:<record id>"), the ones an invite can go to by email now: an address in the member's own contacts, or one Merlin holds. Only yes or no, never the address. */
 export function heldAmong(seed: Seed, s: State, me: Member, whos: ReadonlySet<string>, nowMs: number): Set<string> {
+  // Nobody to look up: the directory is never built for it.
+  if (!whos.size) return new Set();
   const recs = recsOf(seed, s, me, nowMs).filter((r) => whos.has(`r:${r.id}`));
   return new Set([...connectAddresses(seed, s, me, recs, nowMs)].filter(([, a]) => !!a?.email).map(([id]) => `r:${id}`));
 }

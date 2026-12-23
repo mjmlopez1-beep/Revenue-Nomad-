@@ -440,12 +440,12 @@ async function browser() {
       await find.fill(other.email);
       await sheet.locator("[data-on-merlin]").first().waitFor({ timeout: 6000 }).catch(() => {});
       const known = await sheet.innerText();
-      // Where the member stands with them, as the directory says it: Connected (Message), a conversation (Message), or Already on Merlin (Connect).
+      // Where the member stands with them, as the directory says it: Connected (Message), a conversation (Message), or Already on Merlin (Connect, or Request sent once they were asked).
       const standing = await sheet.locator("[data-on-merlin='1']").first().getAttribute("data-standing").catch(() => null);
       const btn = (name: string) => sheet.locator("[data-on-merlin='1']").first().getByRole("button", { name }).count();
       check(
         `${tag}: a member's email: their standing as the directory has it, never an invite`,
-        standing === "connected" ? /Connected/.test(known) && !/Already on Merlin/.test(known) && (await btn("Connect")) === 0 && (await btn("Message")) === 1 : standing === "talking" ? (await btn("Message")) === 1 && (await btn("Connect")) === 0 : standing === "new" && /Already on Merlin/.test(known) && (await btn("Connect")) === 1,
+        standing === "connected" ? /Connected/.test(known) && !/Already on Merlin/.test(known) && (await btn("Connect")) === 0 && (await btn("Message")) === 1 : standing === "talking" ? (await btn("Message")) === 1 && (await btn("Connect")) === 0 : standing === "new" && /Already on Merlin/.test(known) && (await btn("Message")) === 0 && (await btn("Connect")) === (/Request sent/.test(known) ? 0 : 1),
         { standing, text: known.slice(0, 300) },
       );
       // Connect on someone already on Merlin is one tap, on Merlin, with no email (owner, Dec 23, 2026). Found by email among
@@ -465,7 +465,7 @@ async function browser() {
         if (hit) {
           await sheet.locator("[data-on-merlin='1']").first().getByRole("button", { name: "Connect" }).click();
           await sheet.locator("[data-member-connect='asked']").first().waitFor({ timeout: 6000 }).catch(() => {});
-          check(`${tag}: Connect says Request sent on the row, and the invite sheet stays`, /Request sent/.test(await sheet.locator("[data-on-merlin='1']").first().innerText()) && (await pg.locator(".ms-compose").count()) === 0 && (await sheet.count()) === 1);
+          check(`${tag}: Connect says Request sent on the row, and the invite sheet stays`, /Request sent/.test(await sheet.locator("[data-on-merlin='1']").first().innerText()) && (await pg.locator(".ms-compose").count()) === 0 && (await sheet.count()) === 1, { row: (await sheet.locator("[data-on-merlin='1']").first().innerText()).slice(0, 200), compose: await pg.locator(".ms-compose").count(), sheets: await sheet.count() });
         }
         // Two words narrow at once: "<first> <last initial>" shows only people whose first name and last name start so.
         const parts = (hit ?? who.name).split(" ");

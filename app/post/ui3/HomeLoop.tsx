@@ -603,6 +603,11 @@ function Network({ net, n }: { net: DayNetwork; n: number }) {
   const c = useApp();
   const [all, setAll] = useState(false);
   const { connect, joins, pod } = net;
+  // Said yes to here: the headline stops saying they want to connect the moment they are connected.
+  const [met, setMet] = useState<string[]>([]);
+  const open = joins.filter((j) => !met.includes(j.key));
+  const last = joins.find((j) => j.key === met[met.length - 1]);
+  const joinWords = open.length || !last ? joinsHead(open.length ? open : joins) : `You and ${last.first} are connected.`;
   const lead = connect.length ? "connect" : joins.length ? "joins" : "pod";
   const small = useMedia(PHONE);
   const [more, setMore] = useState(false);
@@ -612,7 +617,7 @@ function Network({ net, n }: { net: DayNetwork; n: number }) {
     <section className="m-panel dl-box dl-net" aria-labelledby="dl-net" data-day-network={connect.length}>
       <div className="dl-line">
         <Head n={n} tab="Your Fractional Network" cls="moss" id="dl-net">
-          {lead === "connect" ? networkHead(connect.length) : lead === "joins" ? joinsHead(joins) : podTitle(pod!)}
+          {lead === "connect" ? networkHead(connect.length) : lead === "joins" ? joinWords : podTitle(pod!)}
         </Head>
       </div>
       {connect.length ? (
@@ -643,9 +648,9 @@ function Network({ net, n }: { net: DayNetwork; n: number }) {
         <div className="dl-net-b">
           {joins.length ? (
             <div className="dl-joins" data-day-joins={joins.length}>
-              {lead === "joins" ? null : <h3 className="dl-h3 big">{joinsHead(joins)}</h3>}
+              {lead === "joins" ? null : <h3 className="dl-h3 big">{joinWords}</h3>}
               <ul className="dl-rows">
-                {shown.map((j) => j.kind === "request" ? <RequestRow key={j.key} j={j} /> : (
+                {shown.map((j) => j.kind === "request" ? <RequestRow key={j.key} j={j} yes={() => setMet((m) => [...m, j.key])} /> : (
                   <li key={j.key} data-join={j.kind}>
                     <Av name={j.name} s={38} />
                     <span>
@@ -710,7 +715,7 @@ export function Requests() {
 }
 
 /** Someone on Merlin tapped Connect: one tap connects the two, and "Not now" takes the row away for good. They are never told. */
-function RequestRow({ j, gone }: { j: DayNetwork["joins"][number]; gone?: () => void }) {
+function RequestRow({ j, gone, yes: met }: { j: DayNetwork["joins"][number]; gone?: () => void; yes?: () => void }) {
   const toast = useToast();
   const [st, setSt] = useState<"open" | "busy" | "connected" | "gone">("open");
   const answer = async (yes: boolean) => {
@@ -719,6 +724,7 @@ function RequestRow({ j, gone }: { j: DayNetwork["joins"][number]; gone?: () => 
     const r = await (yes ? connectMember(j.id) : connectNotNow(j.id));
     if (r.error) return setSt("open"), toast(r.error, true);
     setSt(yes ? "connected" : "gone");
+    if (yes) met?.();
     // "Connected" stays on the row until Home is opened again.
     if (!yes) gone?.(), void loadDay();
   };
@@ -728,7 +734,8 @@ function RequestRow({ j, gone }: { j: DayNetwork["joins"][number]; gone?: () => 
       <Av name={j.name} s={38} />
       <span>
         <b>
-          {j.name} {st === "connected" ? "and you are connected" : "wants to connect"}
+          {j.name}
+          {st === "connected" ? null : " wants to connect"}
         </b>
         <small>{j.sub}</small>
       </span>

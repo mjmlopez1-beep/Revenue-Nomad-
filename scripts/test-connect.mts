@@ -224,7 +224,7 @@ async function main() {
     const top = ui.slice(ui.indexOf("export function ConnectInvite("), ui.indexOf("export function ConnectWrite("));
     check("one tap sends: Connect calls sendInvite with the default note, no sheet first", /data-connect=\{p\.who\} data-connect-reach=\{p\.reach\} onClick=\{\(e\) => void send\(e\)\}/.test(top) && /await sendInvite\(\{ who: p\.who, how: "send" \}\)/.test(top) && !/onClick=\{tap\}/.test(top));
     check("the button turns to Connection sent before the answer is back, and turns back on a failure", /setAt\(new Date\(\)\.toISOString\(\)\);\s*setN\(\(x\) => x \+ 1\);\s*setJust\(true\);\s*const r = await sendInvite/.test(top) && /if \(r\.error\) \{\s*setAt\(was\.at\);\s*setN\(was\.n\);/.test(top));
-    check("only with no address does the sheet open, to ask for one; any other refusal is said", /if \(connectAsks\(r\.error\)\) setOpen\(\{ err: null \}\)/.test(top) && /else toast\(r\.error, true\)/.test(top));
+    check("only with no address does the sheet open, to ask for one; any other refusal is said", /if \(r\.member\) return setMember\(r\.member\), toast\(r\.error\);[\s\S]{0,200}if \(connectAsks\(r\.error\)\) setAsked\(true\), setOpen\(\{ err: null \}\)/.test(top) && /else toast\(r\.error, true\)/.test(top));
     check("the server's no-address refusal is the words the card listens for", C.connectAsks(C.connectAskWords("Lee")) && !C.connectAsks("You can send again tomorrow.") && /connectAskWords\(first\)/.test(read("lib/grow.ts")));
     check("writing your own note first is in the card's ... menu, out of the tap's way", /export function ConnectWrite\(/.test(ui) && /label: "Write your own note"/.test(read("app/post/ui3/work/community/CommunityPage.tsx")) && /<ConnectWrite\b/.test(read("app/post/ui3/work/community/CommunityPage.tsx")));
     const css = read("app/post/connectInvite.css");
@@ -495,9 +495,9 @@ async function main() {
     const sheet = read("app/post/ui3/work/community/InviteSheet.tsx");
     check(
       "the Invite a fractional sheet: every member row goes through the shared standing (MemberAct), never a bare Connect",
-      (sheet.match(/<MemberAct m=\{/g) ?? []).length === 2 && !/label="Connect"/.test(sheet) && /label=\{st === "new" \? "Connect" : "Message"\}/.test(sheet) && /standingWords\(mailNote\.member, ALREADY\)/.test(sheet) && /standingWords\(p, ALREADY\)/.test(sheet),
+      (sheet.match(/<MemberAct m=\{/g) ?? []).length === 2 && !/label="Connect"/.test(sheet) && /if \(!m\.connected\) return <MemberConnect /.test(sheet) && /label="Message"/.test(sheet) && /standingWords\(mailNote\.member, ALREADY\)/.test(sheet) && /standingWords\(p, ALREADY\)/.test(sheet),
     );
-    check("Home's invite search and the invite dialog say Connected the same way", /standingWords\(p, "On Merlin already"\)/.test(read("app/post/ui3/JourneyInvite.tsx")) && /standingWords\(\{ connected: m\.linked \}/.test(read("app/post/ui3/InviteKnown.tsx")));
+    check("Home's invite search and the invite dialog say Connected the same way", /standingWords\(p, "On Merlin already"\)/.test(read("app/post/ui3/JourneyInvite.tsx")) && /p\.onMerlin && !p\.connected \? \(\s*<MemberConnect m=\{p\}/.test(read("app/post/ui3/JourneyInvite.tsx")) && /<MemberConnect m=\{m\}/.test(read("app/post/ui3/InviteKnown.tsx")) && /st === "connected" \? "Connected" : "Request sent"/.test(read("app/post/InviteOne.tsx")));
     check("the directory reads the same words (standingWords)", /standingWords\(\{ connected: r\.connected, thread: peerBy\.get\(keyOf\(r\)\)\?\.thread \}/.test(read("app/post/fractionals/FractionalsPage.tsx")));
     check("a long title wraps to two lines in the invite rows, never cut to one", /\.jri-row-t span \{[^}]*-webkit-line-clamp: 2;[^}]*\}/.test(read("app/post/ui3/journey.css")) && !/\.jri-row-t span \{[^}]*white-space: nowrap/.test(read("app/post/ui3/journey.css")) && /\.gw-person-t span \{[^}]*-webkit-line-clamp: 2;/.test(read("app/post/ui3/grow.css")) && !/\.gw-person-t span, \.ui3 \.gw-person-t small \{[^}]*nowrap/.test(read("app/post/ui3/grow.css")));
   }
