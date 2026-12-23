@@ -81,6 +81,8 @@ export interface ApproveInput {
   at?: string | null;
   /** Approving a note an agent queued: its id. */
   id?: string | null;
+  /** A member who joined before Privacy 1.8 tapped beside WORDS.ask: their yes to sending, kept once Google's page says yes too. */
+  yes?: boolean;
 }
 
 /** One item as the member's app sees it. */
@@ -115,6 +117,8 @@ export interface SendView {
   on: true;
   /** The member gave Google's permission to send. */
   granted: boolean;
+  /** They joined before Privacy 1.8 and have not said yes to sending: the first tap asks, with WORDS.ask beside the button (lib/send sendFor). */
+  ask?: true;
   /** The Google address it sends from, when known. */
   from: string | null;
   /** Sent in the last 24 hours, and the cap. */
@@ -137,6 +141,12 @@ export const WORDS = {
   promiseMore: "Nothing goes out until you tap Approve and send, and you have 30 seconds to undo it. Merlin never reads your email.",
   /** The promise while Gmail is not connected yet (features audit F33/17): never "from your own Gmail" before it is. */
   promiseConnect: "Your Gmail is not connected yet. Approve and send asks Google once, then sends only what you approve. Or copy the note and send it yourself.",
+  /** The same place, for a member who joined before Privacy 1.8 and has not said yes: what the first tap turns on. */
+  ask: "Merlin sends this note from your Gmail when you approve it. Google asks you once.",
+  /** On a page of theirs that shows a note without the sheet: the tap opens the sheet, which asks. */
+  askSmall: "Nothing goes until you approve it.",
+  /** An approval of theirs that never came from beside that line. */
+  askFirst: "Open the note in Messages and tap Approve and send there.",
   queued: (first: string) => `Sending to ${first} from your Gmail in 30 seconds.`,
   undone: "Undone. Nothing was sent.",
   cap: `You've sent ${DAILY_CAP} notes from Merlin in the last 24 hours. That's the daily limit, so this one waits. Send it tomorrow, or from your own mail now.`,

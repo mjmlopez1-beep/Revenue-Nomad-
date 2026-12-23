@@ -6,6 +6,7 @@
  * kit (docs/google-verification.md) quotes it. What the owner or a lawyer still has to check is in
  * that kit, never on this page. Plain words, short sentences.
  */
+import { WORDS as SEND_WORDS } from "@/lib/send/types";
 import { POD_SEES } from "@/lib/pods/core";
 import { POLICY, dayWords } from "@/lib/policy/core";
 import { ContactLine, LegalShell, PRIVACY_BEFORE, PRIVACY_VERSION, type Part } from "../legal/LegalShell";
@@ -75,7 +76,8 @@ const CHANGES = [
  * covers everyone who joined before: its words stay as they were published (scripts/fixtures/privacy-1.7.txt), with what a
  * member may since turn on said above them, apart.
  */
-export function PrivacyView({ support, send = false, next = true, rn = false }: { support: string | null; /** Approve and send is on (lib/send sendOn): the extra Google permission is listed. Never in 1.7, whose members can't use it. */ send?: boolean; next?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean }) {
+export function PrivacyView({ support, send = false, next = true, rn = false }: { support: string | null; /** Approve and send is on (lib/send sendOn): the extra Google permission is listed. In 1.7 only among what a member may turn on. */ send?: boolean; next?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean }) {
+  const sendOn = send;
   send = send && next;
   const parts: Part[] = [
     ...(next
@@ -91,6 +93,17 @@ export function PrivacyView({ support, send = false, next = true, rn = false }: 
                   <li>
                     Names in my pods, in Settings and in your pod. It is off unless you turn it on. Then it works like this. {POD_SEES} While it is off, a pod you said yes to sees how many people you know at each company, and where you know a fractional who worked there, never who.
                   </li>
+                  {sendOn ? (
+                    <li>
+                      Approve and send, on a note. It is off until you tap it for the first time and say yes on Google&apos;s page. The line above the button says: &quot;{SEND_WORDS.ask}&quot;
+                      Version {PRIVACY_BEFORE} below says Merlin asks Google for read-only access and never sends anything in your Google account. With your yes, that changes in one way: Merlin
+                      may send email from your Gmail (gmail.send), and sends only a note you approved, to one person, with 30 seconds to undo, at most 50 a day. A follow-up you
+                      approve for later goes on its day. Before it goes, Merlin checks the thread for a reply: only the From line and the time of later messages. Merlin still never changes or deletes anything in your Google
+                      account, and never reads the text of your email. The note&apos;s text is deleted once it is sent or undone. Merlin keeps who each note went to, when, the company it
+                      was about, its subject, Gmail&apos;s message id and thread id, and the note&apos;s Message-ID for 90 days. Stop sending from my Gmail, in Messages, or disconnecting Google takes your yes back, and
+                      nothing still waiting goes.
+                    </li>
+                  ) : null}
                   {rn ? (
                     <li>
                       Find my profile, in Settings. Merlin looks for your Revenue Nomad profile only when you tap it, and sends only the email you sign in with, to Revenue

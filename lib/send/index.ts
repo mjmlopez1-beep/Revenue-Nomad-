@@ -40,10 +40,13 @@ const GONE = "That note isn't in your outbox anymore.";
 /** On with RN_SEND=1 and Google's OAuth client set up. Off: no route answers, no tool, no button. */
 export const sendOn = () => process.env[SEND_ENV] === "1" && googleConfigured();
 /**
- * On for this member: Privacy 1.8 covers them (lib/policy/agree.ts). A member who joined before is on 1.7, which says Merlin
- * never sends anything from their Google account, so for them it is as if it were off: no button, no tool, no request to Google.
+ * On for this member: Privacy 1.8 covers them (lib/policy/agree.ts), or they turned it on themselves. A member who joined
+ * before is on 1.7, which says Merlin never sends anything from their Google account. For them it is off until their first
+ * tap on Approve and send, beside WORDS.ask, and a yes on Google's page (MemberOutbox.yes). Nothing else asks them: the
+ * connector and workflows act as if it were off. It holds only with the permission it came with, and goes with it.
  */
-export const sendFor = (s: State, memberId: string): boolean => sendOn() && covered(s, memberId);
+export const sendFor = (s: State, memberId: string): boolean => sendOn() && (covered(s, memberId) || saidYes(boxOf(s, memberId)));
+const saidYes = (b: MemberOutbox | undefined) => !!b?.yes && grantOk(b);
 
 /* ---------- what is kept ---------- */
 
@@ -81,9 +84,13 @@ export interface OutboxItem {
   tries?: number;
   /** When it was claimed to be handed to Gmail: past STUCK_MS with nobody sending it, nobody knows whether it went (unsure). */
   sendingAt?: string | null;
+  /** Approved beside WORDS.ask, by a member Privacy 1.8 doesn't cover: when. */
+  yes?: string;
 }
 export interface MemberOutbox {
   grant?: GoogleLink;
+  /** A member who joined before Privacy 1.8 said yes to sending from their Gmail: when. Goes with the permission. */
+  yes?: { at: string };
   items: OutboxItem[];
   /** When each note went (ISO), the last day's worth: the cap. */
   sent: string[];
@@ -241,9 +248,9 @@ export const cleanBack = (v: unknown) => {
 export async function startGrant(token: string | null, itemId: unknown, back: unknown, origin: string): Promise<{ url: string; state: string }> {
   if (!sendOn()) throw new ActionError("Sending isn't on.");
   const { s, m } = await who(token);
-  if (!sendFor(s, m.id)) throw new ActionError("Sending isn't on.");
   const it = boxOf(s, m.id)?.items.find((x) => x.id === String(itemId ?? ""));
   if (!it || it.status !== "grant") throw new ActionError(GONE);
+  if (!sendFor(s, m.id) && !it.yes) throw new ActionError(WORDS.askFirst);
   const state = randomBytes(32).toString("base64url");
   await states.put(hashOf(state), { memberId: m.id, itemId: it.id, back: cleanBack(back) });
   const hint = boxOf(s, m.id)?.grant?.email || netOf(s, m.id)?.google?.email || m.email;
@@ -291,7 +298,9 @@ export async function finishGrant(
   const base = { back: got.back, id: got.itemId };
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const m = token ? memberByToken(seed, token, s) : null;
-  if (!m || m.id !== got.memberId || !sendFor(s, m.id)) return { outcome: "sendfailed", ...base };
+  // A member 1.8 doesn't cover: only for the note they approved beside the line that says what it turns on.
+  const may = (st: State, id: string) => covered(st, id) || !!boxOf(st, id)?.items.find((x) => x.id === got.itemId)?.yes;
+  if (!m || m.id !== got.memberId || !may(s, m.id)) return { outcome: "sendfailed", ...base };
   if (q.error) return { outcome: q.error === "access_denied" ? "senddenied" : "sendfailed", ...base };
   const code = String(q.code ?? "");
   if (!code || code.length > 1000) return { outcome: "sendfailed", ...base };
@@ -314,6 +323,7 @@ export async function finishGrant(
   await T.mutate((d) => {
     const b = ensureBox(d, m.id);
     b.grant = link;
+    if (!covered(d, m.id)) b.yes = { at: iso(nowMs) };
     // Every note that waited on the permission (approved by the member's tap) now gets its 30 seconds to undo.
     for (const x of b.items) {
       if (x.status !== "grant") continue;
@@ -367,8 +377,9 @@ export interface ApproveAnswer {
 export async function approve(token: string | null, raw: ApproveInput, nowMs = Date.now()): Promise<ApproveAnswer> {
   if (!sendOn()) throw new ActionError("Sending isn't on.");
   const { seed, s, m } = await who(token);
-  if (!sendFor(s, m.id)) throw new ActionError("Sending isn't on.");
   const a = (raw && typeof raw === "object" ? raw : {}) as Partial<ApproveInput>;
+  // Their first: only from beside the line that says what it turns on.
+  if (!sendFor(s, m.id) && a.yes !== true) throw new ActionError(WORDS.askFirst);
   const key = flat(a.key, 160);
   if (!key) throw new ActionError("That draft has no key. Open it again.");
   const subject = flat(a.subject, SUBJECT_MAX + 1);
@@ -420,7 +431,9 @@ export async function approve(token: string | null, raw: ApproveInput, nowMs = D
     it.ifNoReply = !!at;
     it.stageAt = pipelineId ? d.pipeline?.[m.id]?.entries.find((x) => x.id === pipelineId)?.stage ?? null : null;
     it.sendAt = iso(at ?? nowMs + UNDO_MS);
-    it.status = !grantOk(b) ? "grant" : at ? "scheduled" : "queued";
+    const ask = !sendFor(d, m.id);
+    if (ask) it.yes = iso(nowMs);
+    it.status = ask || !grantOk(b) ? "grant" : at ? "scheduled" : "queued";
     if (!base) b.items.push(it);
     return { it, again: false };
   });
@@ -775,8 +788,9 @@ async function sendOne(memberId: string, id: string, nowMs: number): Promise<boo
     });
   const m = memberOf(seed, s, memberId);
   if (!m) return void (await settle("cancelled", "Your account is closed, so it wasn't sent.")), false;
-  if (!covered(s, memberId)) return void (await settle("held", "Merlin can't send from your Gmail. Send this one from your own email.", { status: "held" })), false;
   if (!grantOk(b)) return void (await settle("held", "Google's permission to send is gone. Tap Approve and send to give it again.", { status: "held" })), false;
+  // No yes of theirs to sending (they joined before Privacy 1.8): nothing goes, whatever permission is on file.
+  if (!sendFor(s, memberId)) return void (await settle("held", WORDS.askFirst, { status: "held" })), false;
   if (sentToday(b, nowMs) >= DAILY_CAP) return void (await T.mutate((d) => {
     const x = boxOf(d, memberId)?.items.find((y) => y.id === id);
     if (x) Object.assign(x, { status: "held", note: WORDS.cap });
@@ -896,6 +910,7 @@ export async function sendViewFor(memberId: string, nowMs = Date.now()): Promise
   return {
     on: true,
     granted: grantOk(b),
+    ...(sendFor(s, memberId) ? {} : { ask: true as const }),
     from: grantOk(b) ? b!.grant!.email || null : null,
     today: sentToday(b, nowMs),
     cap: DAILY_CAP,
@@ -905,10 +920,10 @@ export async function sendViewFor(memberId: string, nowMs = Date.now()): Promise
   };
 }
 
-/** Null: sending isn't on for this member, so every page draws as it does without it. */
+/** Null: sending isn't on, so every page draws as it does without it. A member who has yet to say yes sees the button (`ask`). */
 export async function sendView(token: string | null): Promise<SendView | null> {
-  const { s, m } = await who(token);
-  if (!sendFor(s, m.id)) return null;
+  const { m } = await who(token);
+  if (!sendOn()) return null;
   // Due notes go on page loads too (the scheduler's timer is the other way, and each note's own timer).
   void sendDue(Date.now(), m.id).catch(() => {});
   return sendViewFor(m.id);
@@ -943,11 +958,22 @@ export async function sendTick(nowMs = Date.now()): Promise<number> {
   return sendDue(nowMs);
 }
 
-/** Disconnect Google (lib/google forgetIn): the permission to send goes with it. */
-export function forgetGrant(s: State, memberId: string): string | null {
+/**
+ * The permission to send goes (Disconnect Google, lib/google forgetIn; Stop sending from my Gmail), and a yes to it with it.
+ * Notes that wait (the 30 seconds, a scheduled follow-up) are held, never sent without a new tap.
+ */
+export function forgetGrant(s: State, memberId: string, why = "Google is disconnected"): string | null {
   const b = boxOf(s, memberId);
   const t = b?.grant ? unseal(b.grant.token) : null;
-  if (b) delete b.grant;
+  for (const x of b?.items ?? []) {
+    if (x.status !== "queued" && x.status !== "scheduled" && x.status !== "grant") continue;
+    Object.assign(x, { status: "held", note: `${why}, so this one waits. Approve it again to give the permission back.` });
+    disarm(x.id);
+  }
+  if (b) {
+    delete b.grant;
+    delete b.yes;
+  }
   access.delete(`${memberId}:send`);
   return t;
 }
@@ -965,15 +991,7 @@ export async function stopSending(token: string | null): Promise<{ message: stri
   if (!sendOn()) throw new ActionError("Sending isn't on.");
   const { m } = await who(token);
   const t = await T.mutate((d) => {
-    const b = boxOf(d, m.id);
-    for (const x of b?.items ?? []) {
-      if (x.status === "queued" || x.status === "scheduled" || x.status === "grant") {
-        x.status = "held";
-        x.note = "You stopped Merlin sending from your Gmail, so this one waits. Approve it again to give the permission back.";
-        disarm(x.id);
-      }
-    }
-    return forgetGrant(d, m.id);
+    return forgetGrant(d, m.id, "You stopped Merlin sending from your Gmail");
   });
   if (t) await revoke(t).catch(() => false);
   return { message: "Done. Merlin can't send from your Gmail now. Your notes stay here as drafts.", view: await sendViewFor(m.id) };

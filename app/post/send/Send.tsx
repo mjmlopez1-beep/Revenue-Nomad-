@@ -62,7 +62,8 @@ export function useApprove() {
     if (typeof d === "string") return setErr(d), false;
     setBusy(true);
     setErr(null);
-    const r = await approveDraft(d);
+    // The sheet of every tap here says WORDS.ask above the button while they have yet to say yes (SendAsk).
+    const r = await approveDraft(d, !!sendSnap().view?.ask);
     if (!r.ok) {
       setBusy(false);
       setErr(r.error);
@@ -181,6 +182,7 @@ export const whenAt = (w: When) => (w === "now" ? null : workMorning(Date.now(),
 export function SendPromise({ off, more, small }: { off: ReactNode; more?: boolean; /** One quiet line under a page's own note. */ small?: boolean }) {
   const s = useSend();
   if (s.status !== "on") return <>{off}</>;
+  if (s.view?.ask) return small ? <span className="nw-small sd-small">{WORDS.askSmall}</span> : null; // SendAsk says it, beside the button
   if (!s.view?.granted) return small ? <span className="nw-small sd-small">{WORDS.promiseConnect}</span> : <span>{WORDS.promiseConnect}</span>;
   if (small) return <span className="nw-small sd-small">{WORDS.promise} Nothing goes until you approve it, and you can undo it for 30 seconds.</span>;
   return (
@@ -189,6 +191,15 @@ export function SendPromise({ off, more, small }: { off: ReactNode; more?: boole
       {more && <span className="mn-promise-more"> {WORDS.promiseMore}</span>}
     </span>
   );
+}
+/** Directly above Approve and send, for a member who joined before Privacy 1.8 and has yet to say yes: what the tap turns on. */
+export function SendAsk() {
+  const s = useSend();
+  return s.on && s.view?.ask ? (
+    <p className="sd-asks" data-send-ask>
+      {WORDS.ask}
+    </p>
+  ) : null;
 }
 /** True while sending is on (for a page that changes a line of its own). */
 export const useSendOn = () => useSend().on;
@@ -286,6 +297,7 @@ export function SendSheet({
       className="mn-sheet sd-sheet"
       footer={
         <div className="mn-foot">
+          {!done && !waiting && live?.status !== "scheduled" && <SendAsk />}
           <div className="mn-acts">
             {done ? (
               <span className="sd-sent" role="status">
@@ -332,13 +344,7 @@ export function SendSheet({
           </div>
           <div className="mn-last">
             <p className="mn-promise">
-              {s.view?.granted ? (
-                <span>
-                  <b>{WORDS.promise}</b> <span className="mn-promise-more">{WORDS.promiseMore}</span>
-                </span>
-              ) : (
-                <span>{WORDS.promiseConnect}</span>
-              )}
+              <SendPromise off={null} more />
             </p>
           </div>
         </div>

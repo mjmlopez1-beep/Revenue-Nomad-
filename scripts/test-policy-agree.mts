@@ -233,10 +233,10 @@ async function main() {
     await t.perform(TOK.LONG, { type: "settings", podNames: true } as never);
     const s = (await S()) as never;
     check("LONG from before has names on in pods, NEW joined with 1.8", !!A.agreementOf(s, ID.LONG) && !A.covered(s, ID.LONG) && A.covered(s, ID.NEW));
-    check("sending from Gmail: 1.7 says never, so only a member of 1.8", !Se.sendFor(s, ID.LONG) && Se.sendFor(s, ID.NEW) && (await Se.sendView(TOK.LONG)) === null && (await Se.sendView(TOK.NEW)) !== null);
+    check("sending from Gmail: 1.7 says never, so off for LONG until their own first tap (scripts/test-send.mts)", !Se.sendFor(s, ID.LONG) && Se.sendFor(s, ID.NEW) && (await Se.sendView(TOK.LONG))?.ask === true && !(await Se.sendView(TOK.NEW))?.ask);
     const refused = await Se.approve(TOK.LONG, { to: "x@example.com", subject: "a", body: "b" } as never).then(() => "sent", (e: Error) => e.message);
     const asked = await Se.startGrant(TOK.LONG, null, "/", "https://post.example.com").then(() => "asked", (e: Error) => e.message);
-    check("and the server refuses the tap and the permission too", refused !== "sent" && asked !== "asked" && !(await S()).outbox?.[ID.LONG]?.items?.length, [refused, asked]);
+    check("and with no yes the server refuses the note and the permission too", refused !== "sent" && asked !== "asked" && !(await S()).outbox?.[ID.LONG]?.items?.length, [refused, asked]);
     check("Fractionals to invite: only a member of 1.8", !M.monthlyFor(s, ID.LONG) && M.monthlyFor(s, ID.NEW));
     check("names from Google in emails: a member from before is never asked, and an answer isn't taken", (await me(TOK.LONG)).names === undefined && (await t.perform(TOK.LONG, { type: "settings", names: true } as never).then(() => "saved", () => "no")) === "no" && Na.nameYes((await S()) as never, ID.LONG) === false && (await me(TOK.NEW)).names?.ask === true, [(await me(TOK.LONG)).names, (await me(TOK.NEW)).names]);
     for (const tok of [TOK.LONG, TOK.NEW]) await Ca.keepTz(tok, "America/Chicago");

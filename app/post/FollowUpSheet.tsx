@@ -23,7 +23,7 @@ import { copyText } from "./hooks";
 import { Sheet } from "./ui";
 import { askedOf } from "./ui3/dealState";
 import { loadPipeline, markFollowed } from "./pipelineStore";
-import { SendIcon, SendPromise, ToInput, WhenPick, draftKey, useApprove, whenAt, type When } from "./send/Send";
+import { SendAsk, SendIcon, SendPromise, ToInput, WhenPick, draftKey, useApprove, whenAt, type When } from "./send/Send";
 import { useSend, whenSent } from "./send/sendStore";
 import { NoEmail } from "./NoEmail";
 import { useEmailWays, useRecipientEmail } from "./recipient";
@@ -147,6 +147,7 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
       className="mn-sheet"
       footer={
         <div className="mn-foot">
+          <SendAsk />
           <div className="mn-acts">
             {send.on && (
               <button type="button" className="btn btn-pine mn-go sd-approve" disabled={approve.busy} aria-busy={approve.busy} onClick={approveIt}>

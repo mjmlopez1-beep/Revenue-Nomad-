@@ -39,7 +39,7 @@ import { WarmthChip, type Strength } from "../ui/system";
 import type { IntroPlanView } from "@/lib/paths/intro";
 import { moveSent } from "@/lib/moves";
 import type { SendEffect, SendItemView, SendKind } from "@/lib/send/types";
-import { SendIcon, SendPromise, ToInput, draftKey, useApprove } from "./send/Send";
+import { SendAsk, SendIcon, SendPromise, ToInput, draftKey, useApprove } from "./send/Send";
 import { useSend, whenSent } from "./send/sendStore";
 import { asAsk, loadPipeline } from "./pipelineStore";
 import { clearPersonDraft, flushPersonDraft, keepPersonDraft, usePersonDraft } from "./personDraftStore";
@@ -319,6 +319,7 @@ export function NoteSheet({
       className="mn-sheet"
       footer={
         <div className="mn-foot">
+          <SendAsk />
           <div className="mn-acts">
             {posting && (
               <a className="btn btn-pine mn-go" href={posting} target="_blank" rel="noreferrer">

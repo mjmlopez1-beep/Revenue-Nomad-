@@ -53,6 +53,8 @@ const seed = {
   members: [
     { id: "mem_jordan", name: "Jordan Avery", email: "jordan@averyadvisory.example", title: "Fractional CRO", token: "tok-jordan-0001" },
     { id: "mem_bo", name: "Bo Other", email: "bo.other@example.org", title: "Fractional CMO", token: "tok-bo-0001" },
+    // Joined before Privacy 1.8: sending is off for them until their own first tap says yes.
+    { id: "mem_early", name: "Eve Early", email: "eve.early@example.net", title: "Fractional CFO", token: "tok-early-0001" },
   ],
   companies: [
     { id: "c_cedar", fields: { name: "Cedar and Pine Software", website: "https://www.cedarpine.example", industry: "SaaS", employees: "51–200" } },
@@ -71,7 +73,7 @@ const trial = { trialStartedAt: iso(NOW - 3 * DAY), trialEndsAt: iso(NOW + 11 * 
 writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(seed));
 writeFileSync(
   path.join(dir, "intel.json"),
-  JSON.stringify({ grow: growJoined(seed.members.map((m) => m.id)),
+  JSON.stringify({ grow: growJoined(seed.members.map((m) => m.id).filter((id) => id !== "mem_early")),
     ledger: [],
     values: {},
     // Jordan opened Cedar and Pine, Dana's name and email, and Cal's (whom the California rule hides anyway). Lee's email and Halcyon stay locked.
@@ -88,7 +90,7 @@ writeFileSync(
     },
     seen: { mem_jordan: iso(NOW - DAY), mem_bo: iso(NOW - DAY) },
     profiles: { mem_jordan: { onboarded: true, function: "Sales", title: "Fractional CRO" }, mem_bo: { onboarded: true, function: "Marketing", title: "Fractional CMO" } },
-    billing: { members: { mem_jordan: trial, mem_bo: trial }, events: [], payments: [], ended: [] },
+    billing: { members: { mem_jordan: trial, mem_bo: trial, mem_early: trial }, events: [], payments: [], ended: [] },
   }),
 );
 
@@ -101,6 +103,7 @@ const CODES: Record<string, { refresh: string; scope: string; email: string }> =
   "code-send": { refresh: "REFRESH-send-very-secret", scope: `openid email ${SCOPE_SEND} ${SCOPE_META}`, email: "jordan@averyadvisory.example" },
   // Unticked on the consent page: no gmail.send.
   "code-nosend": { refresh: "REFRESH-nosend", scope: "openid email", email: "jordan@averyadvisory.example" },
+  "code-early": { refresh: "REFRESH-early-send", scope: `openid email ${SCOPE_SEND}`, email: "eve.early@example.net" },
   "code-bo": { refresh: "REFRESH-bo-send", scope: `openid email ${SCOPE_SEND}`, email: "bo.other@example.org" },
 };
 type Sent = { id: string; threadId: string; raw: string; text: string; at: number };
@@ -463,6 +466,72 @@ async function main() {
   }
   await T.mutate((d, sd) => T.purgeMember(d, sd, "mem_jordan", iso(Date.now())));
   check("closing the account deletes the outbox", !box());
+
+  /* ---------- 10. a member who joined before Privacy 1.8 ---------- */
+  console.log("\nA member who joined before 1.8: off until their own yes");
+  {
+    const EVE = "tok-early-0001";
+    type Box = { yes?: { at: string }; grant?: unknown; items: { id: string; status: string; body: string | null }[] };
+    const eb = () => (JSON.parse(stateFile()) as { outbox?: Record<string, Box> }).outbox?.mem_early;
+    const item = (id: string) => eb()!.items.find((x) => x.id === id)!;
+    const note = (key: string, more: object = {}) => draft({ key, to: "pat@friendly.example", toName: "Pat Lowe", company: null, effect: null, ...more });
+    const S0 = async () => S.sendFor(await t.loadState(), "mem_early");
+    const from = sentMail.length;
+    const v = (await route("GET", undefined, {}, EVE)).j.view as { ask?: true; granted: boolean };
+    check("their button shows, and the page knows to say what the first tap turns on", v.ask === true && !v.granted && !(await S.sendView(BO))!.ask);
+    check("the line: one line, names the note, whose Gmail, and that Google asks", types.WORDS.ask === "Merlin sends this note from your Gmail when you approve it. Google asks you once." && types.WORDS.ask.split(" ").length <= 16);
+    const bare = await route("POST", { op: "approve", draft: note("eve:bare") }, {}, EVE);
+    const later0 = await route("POST", { op: "approve", draft: note("eve:bare2", { at: iso(Date.now() + 2 * DAY) }) }, {}, EVE);
+    check("no yes: an approval that never came from beside the line is refused, a follow-up for later too, and nothing is kept", bare.status === 400 && later0.status === 400 && !eb()?.items.length, [bare.j, later0.j]);
+    check("no yes: the connector and a workflow can't queue one either", !(await S0()) && !(await toolNames("mem_early")).includes("queue_note") && !!(await problem(S.queueFromAgent({ id: "mem_early" } as never, { subject: "a", body: "b" }))) && !!(await problem(S.queueFromWorkflow("mem_early", { key: "wf:1:a", to: "", subject: "a", body: "b" }))));
+    // Notes that reached the outbox some other way, with Google's permission on file, now and scheduled: held, never sent.
+    await T.mutate((d) => {
+      const o = (d as unknown as { outbox: Record<string, unknown> }).outbox;
+      const x = { key: "k", to: "pat@friendly.example", toName: null, subject: "s", body: "b", kind: "other", companyId: null, pipelineId: null, effect: null, createdAt: iso(Date.now()), approvedAt: iso(Date.now()), sendAt: iso(Date.now()), sentAt: null };
+      o.mem_early = { grant: { ...(o.mem_bo as { grant?: object } | undefined)?.grant, token: "g1.x", email: "", scopes: [SCOPE_SEND], connectedAt: iso(Date.now()), status: "ok" }, sent: [], items: [{ ...x, id: "sdq", status: "queued" }, { ...x, id: "sds", key: "k2", status: "scheduled", ifNoReply: true }] };
+    });
+    await S.sendDue(Date.now() + 60_000);
+    check("no yes: a queued note and a due follow-up are held, whatever permission is on file", sentMail.length === from && item("sdq").status === "held" && item("sds").status === "held");
+    await T.mutate((d) => void delete (d as unknown as { outbox: Record<string, unknown> }).outbox.mem_early);
+
+    // The tap beside the line, then no at Google.
+    const tap = async (key: string, more: object = {}) => (await route("POST", { op: "approve", draft: note(key, { yes: true, ...more }) }, {}, EVE)).j as { item: { id: string; status: string }; grant: string | null };
+    const google2 = async (id: string, code: string | null, error: string | null = null) => {
+      const g = await S.startGrant(EVE, id, "/?p=today", ORIGIN);
+      return S.finishGrant(EVE, { state: g.state, code, error }, g.state, ORIGIN);
+    };
+    const n1 = await tap("eve:1");
+    check("the first tap waits on Google, and is no yes by itself", n1.item.status === "grant" && !!n1.grant && !eb()!.yes && !(await S0()));
+    const no = await google2(n1.item.id, null, "access_denied");
+    await S.sendDue(Date.now() + 60_000);
+    check("no on Google's page: still off, nothing sent", no.outcome === "senddenied" && !eb()!.yes && !(await S0()) && sentMail.length === from);
+    const n2 = await tap("eve:1");
+    const yes = await google2(n2.item.id, "code-early");
+    check("yes on Google's page: kept with its date", yes.outcome === "send" && Math.abs(Date.now() - Date.parse(eb()!.yes!.at)) < 60_000 && (await S0()) && !(await S.sendView(EVE))!.ask);
+    await S.sendDue(Date.now() + 31_000, "mem_early");
+    check("and the one note goes, once", sentMail.length === from + 1 && item(n2.item.id).status === "sent");
+    await S.sendDue(Date.now() + 90_000);
+    check("nothing else goes with it: the next note takes its own tap", sentMail.length === from + 1);
+    check("the yes is to sending alone: 1.8 still doesn't cover them", !(await t.loadState()).grow?.agreed?.mem_early);
+
+    // Taking it back: by Stop sending, then by Disconnect Google.
+    for (const [how, off] of [["Stop sending from my Gmail", () => route("POST", { op: "revoke" }, {}, EVE)], ["Disconnect Google", () => T.mutate((d) => void S.forgetGrant(d, "mem_early"))]] as [string, () => Promise<unknown>][]) {
+      const at = Date.now() + 2 * DAY;
+      const fu = (await route("POST", { op: "approve", draft: note(`eve:later:${how}`, { at: iso(at) }) }, {}, EVE)).j as { item: { id: string; status: string } };
+      const was = sentMail.length;
+      await off();
+      check(`${how}: the yes goes, the scheduled follow-up is held with its text`, fu.item.status === "scheduled" && !eb()!.yes && !eb()!.grant && !(await S0()) && item(fu.item.id).status === "held" && !!item(fu.item.id).body);
+      await S.sendDue(at + 60_000);
+      check(`${how}: and it never goes at its time`, sentMail.length === was && item(fu.item.id).status === "held");
+      check(`${how}: the next tap asks again`, (await S.sendView(EVE))!.ask === true && (await route("POST", { op: "approve", draft: note(`eve:bare:${how}`) }, {}, EVE)).status === 400);
+      const n3 = await tap(`eve:again:${how}`);
+      await google2(n3.item.id, "code-early");
+      await S.sendDue(at + 60_000);
+      check(`${how}: a new yes sends the new note, never the one held before`, sentMail.length === was + 1 && item(n3.item.id).status === "sent" && item(fu.item.id).status === "held");
+    }
+    const UI = readFileSync(path.join(process.cwd(), "app/post/send/Send.tsx"), "utf8");
+    check("the page passes the yes only while it shows the line", /approveDraft\(d, !!sendSnap\(\)\.view\?\.ask\)/.test(UI) && /<SendAsk \/>\}\s*<div className="mn-acts">/.test(UI) && ["app/post/MoveNote.tsx", "app/post/FollowUpSheet.tsx"].every((f) => /<SendAsk \/>\s*<div className="mn-acts">/.test(readFileSync(path.join(process.cwd(), f), "utf8"))));
+  }
 
   console.log("\n[p1flow] every tap in the app carries the app's header");
   const { readdirSync, statSync } = await import("node:fs");

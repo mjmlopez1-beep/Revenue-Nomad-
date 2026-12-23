@@ -17,10 +17,12 @@ import { CLOSE_ADDS, PLANS, PLAN_ROWS, plansShown, rowsShown } from "../lib/bill
 import { closeHiddenOn, soonList } from "../lib/soon";
 import { SENDER_DUTY } from "../lib/proposals/types";
 import { MAIN_SCOPES, SCOPE_GMAIL } from "../lib/google/config";
-import { GOOGLE_POLICY_URL, LIMITED_USE } from "../app/privacy/Privacy";
+import React, { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { GOOGLE_POLICY_URL, LIMITED_USE, PrivacyView } from "../app/privacy/Privacy";
 import { DISPUTE_COURTS, GOVERNING_LAW, PRO_LEAVES_OUT_SAY, SIGN_LINK_DAYS } from "../app/terms/Terms";
 import { LEGAL_EFFECTIVE, LEGAL_EFFECTIVE_WORDS, PRIVACY_BEFORE, PRIVACY_VERSION, TERMS_VERSION } from "../app/legal/LegalShell";
-import { SCOPE_SEND } from "../lib/send/types";
+import { SCOPE_SEND, WORDS as SEND_WORDS } from "../lib/send/types";
 import { POLICY, dayWords } from "../lib/policy/core";
 
 const BASE = (process.env.BASE || "http://localhost:4600").replace(/\/+$/, "");
@@ -38,6 +40,7 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
   else failures++;
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${!ok && detail !== undefined ? `\n     ${String(typeof detail === "string" ? detail : JSON.stringify(detail)).slice(0, 300)}` : ""}`);
 };
+(globalThis as { React?: unknown }).React = React;
 const src = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
 /** The page's words, as a reader sees them: tags out, entities decoded, spaces folded. */
@@ -88,6 +91,13 @@ async function main() {
     const [now7, then7] = [end(fold(lines.slice(at).join(" "))), end(fold(was))];
     const k = [...then7].findIndex((c, i) => c !== now7[i]);
     check("1.7 is word for word as it was published", at > 0 && then7.length > 20_000 && now7 === then7, [now7.length, then7.length, now7.slice(k - 60, k + 120), then7.slice(k - 60, k + 120)]);
+  }
+  {
+    // Sending from Gmail (RN_SEND): 1.7 as published says never, so what turning it on changes is said above it, and only while it can be turned on.
+    const on = textOf(renderToStaticMarkup(createElement(PrivacyView, { support: null, next: false, send: true })));
+    const [top, was] = [on.slice(0, on.indexOf("Everything below is version 1.7")), on.slice(on.indexOf("Everything below is version 1.7"))];
+    check("1.7 with sending on: what the first tap turns on, the line beside the button, and what it changes in 1.7", top.includes(`The line above the button says: "${SEND_WORDS.ask}"`) && top.includes("It is off until you tap it for the first time and say yes on Google's page.") && top.includes("never sends anything in your Google account. With your yes, that changes in one way") && top.includes("disconnecting Google takes your yes back"), top.slice(-1500));
+    check("1.7 as published is the same with sending on, and with it off nothing about it shows", was.includes("It never changes, sends or deletes anything in your Google account.") && !was.includes("gmail.send") && !ot.includes("gmail.send"));
   }
   check("what a 1.7 member may turn on is said above it, apart: names in pods off until they do, a count until then", ot.includes("What you can turn on yourself") && ot.includes(`It is off unless you turn it on. Then it works like this. ${POD_SEES} While it is off, a pod you said yes to sees how many people you know at each company, and where you know a fractional who worked there, never who.`) && ot.includes("Everything below is version 1.7 as it was published."));
   check(
