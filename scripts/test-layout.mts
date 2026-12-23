@@ -221,6 +221,8 @@ if (pw && BUILT) {
             if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim())) continue;
             const cs = getComputedStyle(el);
             if (cs.visibility === "hidden" || cs.opacity === "0" || el.closest(".sr-only,[aria-hidden='true']")) continue;
+            // The side menu's words and wordmark have their own approved sizes (18 and 30px here; owner, 2026-12-23). Nothing else does.
+            if (el.matches("aside.m-nav .u3-nl") ? cs.fontSize === "18px" : el.matches("aside.m-nav .u3-bw") && cs.fontSize === "30px") continue;
             if (cs.fontSize !== "0px" && !SIX.includes(cs.fontSize)) off.push(`${cs.fontSize} ${el.tagName}.${String(el.className).slice(0, 40)} "${el.textContent!.trim().slice(0, 20)}"`);
           }
           const title = document.querySelector<HTMLElement>(".lt-title");
