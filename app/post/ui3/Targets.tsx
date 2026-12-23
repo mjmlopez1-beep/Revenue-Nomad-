@@ -67,7 +67,7 @@ import { shown } from "../model";
 const Workbench = dynamic(() => import("../shell/workbenchPage").then((m) => m.WorkbenchPage), { ssr: false, loading: () => <Wait line="Loading the full table" shape="table" pills /> });
 
 import { countedFn, hiringLine } from "@/lib/countRules";
-import { QF_WORDS, idealTileWords, targetsScoped, targetsWords, type QF, type TabK, type Tile } from "./targetsModel";
+import { QF_WORDS, hasWayIn, idealTileWords, targetsScoped, targetsWords, type QF, type TabK, type Tile } from "./targetsModel";
 import { SendRetry } from "../send/SendRetry";
 // The labels and icons; the server counts and applies the same tests (targetsModel.ts QF_TESTS, checked to agree).
 const QFS: { k: QF; l: string; ic: IconName; f: (r: TRow) => boolean }[] = [
@@ -76,7 +76,7 @@ const QFS: { k: QF; l: string; ic: IconName; f: (r: TRow) => boolean }[] = [
   { k: "fit", l: "Matches most of your ideal client", ic: "diamond", f: (r) => isGoodFit(r.fit) },
   { k: "hiring", l: "Hiring now", ic: "brief", f: (r) => r.hire },
   // A way in waiting at a locked company counts too (TRow.lockedWay): who it is shows once the company is open.
-  { k: "warm", l: "Ways in", ic: "route", f: (r) => isWarm(r.warm) || r.lockedWay },
+  { k: "warm", l: "Ways in", ic: "route", f: (r) => hasWayIn(r) },
   { k: "new", l: "New this week", ic: "calnew", f: (r) => r.hire && !!r.role?.fresh },
   // Raises from SEC filings (CompanyRec.funding): a public-source fact, free.
   { k: "raised12", l: "Raised in 12 months", ic: "coin", f: (r) => raisedWithin(r.i.c.funding, 12, Date.now()) },

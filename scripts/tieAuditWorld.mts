@@ -86,6 +86,7 @@ export function buildWorld(n = 24_000, each = 12, t0 = Date.now(), seedNo = 7) {
   const truth: Truth[] = [];
   const src = Object.fromEntries(KINDS.map((k) => [k, { events: [] as any[], saved: [] as any[], other: [] as any[], mail: [] as any[], li: [] as any[], csv: [] as any[], invites: [] as any[] }])); // eslint-disable-line @typescript-eslint/no-explicit-any
   const deals: Record<string, any[]> = {}; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const intros: Record<string, any[]> = {}; // eslint-disable-line @typescript-eslint/no-explicit-any
   const blocks: Record<string, string[]> = {};
   const members: any[] = KINDS.map((k) => ({ id: MEM[k], name: `Audit ${k.charAt(0).toUpperCase()}${k.slice(1)}made`, email: `${k}@audit${k}.example`, title: "Fractional CRO", token: TOKEN[k] })); // eslint-disable-line @typescript-eslint/no-explicit-any
   const profiles: Record<string, any> = {}; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -164,6 +165,8 @@ export function buildWorld(n = 24_000, each = 12, t0 = Date.now(), seedNo = 7) {
         const co = fresh(), p = bossOf[co]; (deals[MEM[k]] ??= []).push({ id: `pla${truth.length}`, companyId: co, stage: "sent", channel: "email", source: "move", to: { name: p, role: "CEO", memberId: null, seatId: null }, dates: { sent: iso(2) }, via: { sent: "gmail" }, due: day(-3), follow: 0, lastOut: iso(2), seen: {}, notes: [], log: [], createdAt: iso(2), updatedAt: iso(2) }); t({ kind: k, co, what: "a note already sent", name: p, want: "wrote", role: "decides" }); }
     }
     if (l(k)) {
+      { // an introduction already asked for: the deal waits on the person asked, and names nobody at the company
+        const co = fresh(), p = person(), id = `pla${truth.length}`; link(k, p, co, "Account Executive"); (intros[MEM[k]] ??= []).push({ id: `int${id}`, companyId: co, introducer: { name: p, role: "introducer" }, status: "asked", askedAt: iso(2), entryId: id }); (deals[MEM[k]] ??= []).push({ id, companyId: co, stage: "sent", channel: "intro", source: "network", to: {}, introId: `int${id}`, dates: { sent: iso(2) }, via: { sent: "note" }, due: day(-3), follow: 0, lastOut: iso(2), seen: {}, notes: [], log: [], createdAt: iso(2), updatedAt: iso(2) }); t({ kind: k, co, what: "an introduction already asked for", name: p, want: "wrote", role: "works" }); }
       { const co = fresh(), p = person(), e = at(p, dom(co)); link(k, p, co, "Account Manager", 2016, e); t({ kind: k, co, what: "connected, works there", name: p, want: "notouch", role: "works", email: e }); }
       { const co = fresh(), p = bossOf[co]; link(k, p, co, "CEO"); t({ kind: k, co, what: "connected, decides there", name: p, want: "notouch", role: "decides" }); }
       { // a holder by their profile link
@@ -196,7 +199,7 @@ export function buildWorld(n = 24_000, each = 12, t0 = Date.now(), seedNo = 7) {
   const seed = { builtAt: iso(300), members, companies, engagements, contacts };
   const state = {
     ledger: [], values: {}, unlocks: {}, seen: Object.fromEntries(members.map((m) => [m.id, iso(1)])), profiles, paths, network, blocks,
-    pipeline: Object.fromEntries(Object.entries(deals).map(([m, entries]) => [m, { entries, intros: [] }])),
+    pipeline: Object.fromEntries(Object.entries(deals).map(([m, entries]) => [m, { entries, intros: intros[m] ?? [] }])),
     billing: { members: Object.fromEntries(members.map((m) => [m.id, pro])), events: [], payments: [], ended: [] },
   };
   return { seed, state, truth, nameOf, bossOf, sources: src };

@@ -1023,14 +1023,14 @@ async function journeyP() {
     const page = await ctx.newPage();
     await page.goto(`${BASE}/?p=table`);
     await settle(page);
-    const warmTab = page.getByRole("button", { name: /Warm (intros|ways in)/ }).first();
+    const warmTab = page.getByRole("button", { name: /^Ways in \(/ }).first();
     const all = (await page.locator("main").innerText()).replace(/\s+/g, " ");
     const inTargets = new RegExp(seedCo(DIRECT_K).fields.name).test(all);
     if ((await warmTab.count()) && (await warmTab.isEnabled())) {
       await warmTab.click();
       await page.waitForTimeout(800);
       const txt = await page.locator("main").innerText();
-      // The chip is Warm ways in (people the member knows, directly or through someone): the direct one is there as a note to write yourself, never an intro.
+      // The chip is Ways in (people the member knows, directly or through someone): the direct one is there as a note to write yourself, never an intro.
       const direct3 = new RegExp(seedCo(DIRECT_K).fields.name).test(txt);
       check("the Targets warm filter never calls the CEO known directly an intro", !direct3 || /yourself|Direct connection/.test(txt), txt.slice(0, 300));
       check("…and does count the opening reached through Tatum", new RegExp(seedCo(INTRO_K).fields.name).test(txt) || !new RegExp(seedCo(INTRO_K).fields.name).test(all), txt.slice(0, 300));
