@@ -12,7 +12,7 @@ import { siteKey } from "../tableFields";
 import { tidyTitle } from "../titleTidy";
 import { companyKey, isPlaceholderCompany } from "../scan/clean";
 import {
-  AUTOMATED_LOCAL, LOOSE_MAX, NAMED_MAX, PEOPLE_MAX, domainOf, isBulkDomain, isDecisionMaker, isFreeMail, warmthScore, workDomain,
+  AUTOMATED_LOCAL, LOOSE_MAX, NAMED_MAX, PEOPLE_MAX, domainOf, isBulkDomain, isFreeMail, warmthScore, workDomain,
   type LoosePerson, type NetCompany, type NetPerson, type NetSource, type SourceData,
 } from "./types";
 import { personKind } from "./judge";
@@ -442,5 +442,4 @@ const MAIL_PREFIX = /(^|[^a-z0-9])(re|fwd?|fw)\s?:/i;
 /** A value that reads like email text rather than a name, a title or a domain. */
 export const looksLikeText = (v: string, max: number) => v.length > max || /[\r\n]/.test(v) || MAIL_WORDS.test(v) || MAIL_PREFIX.test(v);
 
-export { isDecisionMaker };
 export type { NetSource };

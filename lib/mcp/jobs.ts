@@ -49,6 +49,7 @@ import { listProposals } from "../proposals/store";
 import { publicBase } from "../links";
 import { alertMatches, type SavedSearch } from "./alerts";
 import { memberView } from "./view";
+import { calledDecider, sizeOnFile } from "../decidesTitle";
 import { tidyLine } from "../matchRules";
 import { waysIn } from "./ways";
 import { draftCaseIds, noteDraftedFor } from "../evidence/store";
@@ -327,7 +328,7 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
       seat,
       tie: peerTieOf(k),
       company: { id: i.c.id, name: i.c.name },
-      known: { name: k.name, title: k.title, email: k.email, warmth: k.warmth, last: k.last, why: k.why, google: false, dm: true, warm: tieOf(k), src: [...k.src], profile: k.profile, record: k.record },
+      known: { name: k.name, title: k.title, email: k.email, warmth: k.warmth, last: k.last, why: k.why, google: false, dm: calledDecider(k.title, fn, i.c.name, sizeOnFile(i.c)), warm: tieOf(k), src: [...k.src], profile: k.profile, record: k.record },
       record: null,
       email: null,
       role: open && shown(open.cells.role) ? { seatId: open.id, title: shown(open.cells.role)! } : null,

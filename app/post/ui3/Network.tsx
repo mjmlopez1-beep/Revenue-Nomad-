@@ -139,7 +139,7 @@ function noteFor(x: Person, a: Act, me: Me, recent: string | null = null): { m: 
   const rec = x.i && x.p.record ? x.i.people.find((q) => q.p.id === x.p.record)?.p ?? null : null;
   // Never the reply note: it says "I applied", and the member may not have. The card's own signal and the member's recent
   // work go into the warm note (lib/warmNote.ts): an open role reaches it as the company's role, emerging demand as a clause.
-  return personNote(me, x.i, rec, x.p, null, { intro: a.k === "intro", dm: x.dm, why: x.demand?.line ?? null, signal: x.demand?.k === "emerge" ? signalOf(x.demand.line) : null, recent });
+  return personNote(me, x.i, rec, x.p, null, { intro: a.k === "intro", why: x.demand?.line ?? null, signal: x.demand?.k === "emerge" ? signalOf(x.demand.line) : null, recent });
 }
 
 /**

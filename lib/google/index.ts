@@ -16,7 +16,7 @@ import { Handoffs } from "../db/claims";
 import { functionOf, siteKey } from "../tableFields";
 import { goingNow, undatedSeat } from "../seatNow";
 import {
-  ASKED_MS, CLAUDE_ENTRIES_MAX, CLAUDE_FRACTIONALS_MAX, PEOPLE_MAX, WAITING_DAYS, WAITING_MAX, CLAUDE_NEW_DAILY, CLAUDE_SAVES_DAILY, NOT_REL, NOT_REL_MAX, NOT_REL_WORDS, NOT_SEATS_MAX, SEAT_SURE_MEETINGS, SEAT_SURE_MONTHS, companyScore, companyTouch, companyWarmth, isDecisionMaker,
+  ASKED_MS, CLAUDE_ENTRIES_MAX, CLAUDE_FRACTIONALS_MAX, PEOPLE_MAX, WAITING_DAYS, WAITING_MAX, CLAUDE_NEW_DAILY, CLAUDE_SAVES_DAILY, NOT_REL, NOT_REL_MAX, NOT_REL_WORDS, NOT_SEATS_MAX, SEAT_SURE_MEETINGS, SEAT_SURE_MONTHS, companyScore, companyTouch, companyWarmth,
   isFreeMail, mergeCompany, networkIds, networkOn, touchWords, warmthFor, warmthScore, WARMTH_RANK, domainOf, deleteDayOf, goneExpired, seatConfirmFields,
   type ClaudeFractional, type ClaudeWaiting, type ClientView, type GoogleLink, type IntroView, type LinkView, type LoosePerson, type LooseView, type MemberNetwork, type NetCompany, type NetCompanyView, type NetPerson, type NetPersonView, type NetworkAnswer,
   type NetworkView, type NotRelWhy, type SeatGuessView, type SetKind, type SetView, type SourceData, type SyncStage,
@@ -714,7 +714,7 @@ const personView = (p: NetPerson, hidden: Set<string>, domain: string | undefine
   meetings: p.meetings ?? 0,
   emails: p.emails ?? 0,
   both: !!p.both,
-  dm: calledDecider(p.title, at.fn, at.company, at.size, isDecisionMaker),
+  dm: calledDecider(p.title, at.fn, at.company, at.size),
   rel: p.rel ?? null,
   src: p.src,
   key: p.key,

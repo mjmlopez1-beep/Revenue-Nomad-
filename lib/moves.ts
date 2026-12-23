@@ -29,8 +29,8 @@ import { seatGoing, seatPeer, seatRanksNow, seatUndated } from "./seatNow";
 import { roleAgoWords } from "./roleDates";
 import type { CompanyRec, EngagementRec, Icp, PersonRec } from "./tableTypes";
 import { FREE_LIST_MAX, type RadarBand, type RadarRow } from "./radar/types";
-import { decidesFor, sizeOnFile } from "./decidesTitle";
-import { isDecisionMaker, type NetSource, type Warmth } from "./google/types";
+import { calledDecider, decidesFor, sizeOnFile } from "./decidesTitle";
+import { type NetSource, type Warmth } from "./google/types";
 import { firstOf } from "./partners";
 import { shortName } from "./fractionalsCore";
 import { sourceLine, type WarmTie } from "./warmNote";
@@ -467,7 +467,7 @@ export function bestBuyer(c: Pick<CompanyRec, "people" | "engagements">, fn: str
     (b.e && fn && cellV(b.e.cells.function) === fn ? 0 : 10) +
     // The title closest to the member's function: a CRO for Sales, a CFO for Finance (lib/outreachStory.ts titleFit).
     titleFit(cellV(b.p.cells.title), fn) * 3 +
-    (isDecisionMaker(cellV(b.p.cells.title)) ? 0 : 1);
+    (calledDecider(cellV(b.p.cells.title), fn, co, size) ? 0 : 1);
   return all.map((b, k) => ({ b, k })).sort((x, y) => rank(x.b) - rank(y.b) || x.k - y.k)[0].b;
 }
 

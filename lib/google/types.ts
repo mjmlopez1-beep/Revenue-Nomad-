@@ -356,13 +356,6 @@ export const WARMTH_RANK: Record<Warmth, number> = { Hot: 0, Warm: 1, Fading: 2,
 /** Crystal Ball's chip, in words: "You know someone · Warm". The same grades Your network shows. */
 export const knowWords = (w: Warmth) => `You know someone · ${w}`;
 
-/* ---------- decision makers ---------- */
-
-const DM_TITLE =
-  /\b(ceo|cfo|coo|cro|cmo|cto|cpo|cio|cco|chief|founder|co-?founder|owner|president|managing (director|partner)|general manager|gm|vp|svp|evp|vice president|head of|partner|principal)\b/i;
-/** A title that reads like someone who hires or signs: CEO, Founder, CRO, CFO, VP, Head of... */
-export const isDecisionMaker = (title: string | null | undefined) => !!title && DM_TITLE.test(title) && !/\bassistant|\bexecutive assistant|\bea to\b|\bintern\b/i.test(title);
-
 /* ---------- domains ---------- */
 
 const FREE_MAIL = new Set(

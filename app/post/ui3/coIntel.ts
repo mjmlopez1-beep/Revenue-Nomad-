@@ -72,7 +72,7 @@ const recTitle = (x: CoPerson): string => (x.titleMine ? "" : (x.title ?? ""));
 
 /** Relationships that make someone on file a decider. */
 const DECIDES = /^(decision maker|hiring for the seat)$/i;
-/** Leadership titles (lib/google/types isDecisionMaker, kept the same). */
+/** Leadership titles: who is listed as a leader. Never who decides for the member (lib/decidesTitle.ts). */
 const LEAD_TITLE = /\b(ceo|cfo|coo|cro|cmo|cto|cpo|cio|cco|chro|chief|founder|co-?founder|owner|president|managing (director|partner)|general manager|gm|vp|svp|evp|vice president|head of|partner|principal)\b/i;
 const NOT_LEAD = /\bassistant|\bexecutive assistant|\bea to\b|\bintern\b/i;
 export const isLeaderTitle = (t: string | null | undefined) => !!t && LEAD_TITLE.test(t) && !NOT_LEAD.test(t);

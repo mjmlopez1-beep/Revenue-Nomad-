@@ -191,10 +191,14 @@ export function decidesByTitle(title: string | null | undefined, fn: string | nu
   return !!head && head.test(wholeOf(title, fn));
 }
 
+/** A title that reads like someone who hires or signs, whatever they lead. Kept to this file: every page asks calledDecider, with the member's function. */
+const LEADER_TITLE = /\b(ceo|cfo|coo|cro|cmo|cto|cpo|cio|cco|chief|founder|co-?founder|owner|president|managing (director|partner)|general manager|gm|vp|svp|evp|vice president|head of|partner|principal)\b/i;
+const leaderTitle = (title: string | null | undefined): boolean => !!title && LEADER_TITLE.test(title) && !/\bassistant|\bexecutive assistant|\bea to\b|\bintern\b/i.test(title);
+
 /**
  * Who a page may call a decision maker by title alone (My Network's label, its filter and count, a move's way in): the same
  * answer as decidesByTitle, for the member's function. Someone who decides for another function reads by their title only.
- * A member with no function set (or "Other") keeps the page's own reading of a leader's title, `unset`.
+ * A member with no function set (or "Other") gets any leader's title; `unset` is a page's own reading of one.
  */
-export const calledDecider = (title: string | null | undefined, fn: string | null | undefined, company: string | null | undefined, size: string | null | undefined, unset: (title: string | null | undefined) => boolean): boolean =>
+export const calledDecider = (title: string | null | undefined, fn: string | null | undefined, company: string | null | undefined, size: string | null | undefined, unset: (title: string | null | undefined) => boolean = leaderTitle): boolean =>
   fn && fn !== "Other" ? decidesByTitle(title, fn, company, size) : unset(title);

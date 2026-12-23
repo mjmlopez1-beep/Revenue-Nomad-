@@ -49,8 +49,14 @@ check("the COO goes before a head of something else, and alone is who decides", 
 
 /* ---------- every surface ---------- */
 
+/** Three companies in today's Crystal Ball for each member: up to 200 people, above it, and no size on file. */
+const TODAY = [2, 3, 6];
+const today = new Date().toISOString().slice(0, 10);
+const ballOf = (m: string, fn: string) => ({ sent: {}, days: { [today]: TODAY.map((i) => ({ k: `t:${m}:c_${i}:f`, c: `c_${i}`, a: today, kind: "funding", l: `Raised a Series A · ${fn} usually comes next`, b: "High", w: `Series A raised 3 weeks ago · ${fn} usually follows in 2–6 months` })) } });
+
 const dir = mkdtempSync(path.join(tmpdir(), "rn-coo-"));
 const iso = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
+const icp = { industries: ["SaaS"], employees: [], revenue: [], countries: [], motion: [] };
 const NAMES = ["Larkspur Tools", "Quillmoor Labs", "Fernhill Works", "Brindlecove", "Pinecrest Kit", "Halcyon Dyes", "Wrenfield"];
 const SIZES = ["1–10", "11–50", "51–200", "201–500", "501–1,000", "1,001+", null];
 const FIRST = ["Ada", "Bea", "Cal", "Dov", "Eli", "Fay", "Gus"];
@@ -84,8 +90,9 @@ writeFileSync(
   JSON.stringify({
     ledger: [], values: {}, unlocks: open, names: {}, conversations: [], connector: { alerts: {}, grants: [] },
     seen: { m_sal: iso(1), m_ora: iso(1), m_nil: iso(1) },
-    profiles: { m_sal: { function: "Sales", title: "Fractional VP Sales", onboarded: true }, m_ora: { function: "Operations", title: "Fractional VP Operations", onboarded: true }, m_nil: { title: "Fractional", onboarded: true } },
+    profiles: { m_sal: { function: "Sales", title: "Fractional VP Sales", onboarded: true, icp }, m_ora: { function: "Operations", title: "Fractional VP Operations", onboarded: true, icp }, m_nil: { title: "Fractional", onboarded: true } },
     paths: { m_sal: li, m_ora: li },
+    radar: { lastRunAt: null, lastRunDay: null, members: { m_sal: ballOf("m_sal", "Sales"), m_ora: ballOf("m_ora", "Operations"), m_nil: ballOf("m_nil", "Sales") }, seen: {}, stats: { runs: 0, sent: 0, emails: 0, slack: 0, instant: 0 } },
     network: { m_sal: net, m_ora: net, m_nil: net },
   }),
 );
@@ -95,12 +102,14 @@ globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof f
 
 const t = await import("../lib/table");
 const { memberView } = await import("../lib/mcp/view");
-const { bestBuyer } = await import("../lib/moves");
+const { bestBuyer, buildMove, knowFrom } = await import("../lib/moves");
+const { wayOfMove } = await import("../lib/opportunity");
+const { movesFor } = await import("../lib/movesView");
 const CI = await import("../app/post/ui3/coIntel");
 const W = await import("../lib/paths/ways");
 const Ix = await import("../lib/paths/index");
 const { waysIn } = await import("../lib/mcp/ways");
-const { getCompany, myNetwork } = await import("../lib/mcp/tools");
+const { getCompany, myNetwork, todaysMoves } = await import("../lib/mcp/tools");
 const { networkView } = await import("../lib/google");
 const { firstWinInput } = await import("../lib/firstWinView");
 const O = { origin: "https://post.example.com" };
@@ -150,6 +159,23 @@ for (const who of [{ id: "m_sal", tok: "tok-sal", fn: "Sales", title: "Fractiona
   const met = (id: string, name: RegExp) => net1.companies.find((c) => c.id === pub(id))?.people.find((p) => name.test(p.name ?? ""));
   await surface("My Network: the COO is called a decision maker", (id) => CI.contactDecides("Chief Operating Officer", at(id), who.fn));
   await surface("  and so on the member's Google list", (id) => met(id, /Overbeck/)?.dm);
+  // Home's move through the person they know there: the tag beside the name, the next step, and what the card's evidence says.
+  type GP = Parameters<typeof knowFrom>[0][number];
+  const moveAt = (id: string, title?: string) => {
+    const ps = (net1.companies.find((c) => c.id === pub(id))?.people ?? []) as unknown as GP[];
+    return buildMove(at(id).c, { id: pub(id), kinds: ["people"], lines: ["A new hire"] } as never, knowFrom(ps), mv.view.me as never);
+  };
+  await surface("Home's moves: the Decision maker tag", (id) => { const w = moveAt(id).way; return w.kind === "know" && w.person.dm; });
+  await surface("  and the next step: a message, never an ask for an introduction", (id) => moveAt(id).do === "message");
+  await surface("  and what the card's evidence says", (id) => { const w = wayOfMove(moveAt(id), mv.view.me as never); return w.kind === "know" && w.decides; });
+  const wire = await movesFor(who.tok);
+  const tm = (await todaysMoves({ member: m, ...O } as never)) as unknown as { moves?: { company_id: string; way_in: { kind: string; decision_maker?: boolean } }[]; structuredContent?: { moves: { company_id: string; way_in: { kind: string; decision_maker?: boolean } }[] } };
+  const said = tm.moves ?? tm.structuredContent?.moves ?? [];
+  const three = TODAY.map((i) => { const w = wire?.moves.find((x) => x.id === pub(ids[i]))?.way; const y = said.find((x) => x.company_id === pub(ids[i]))?.way_in; return [w?.kind === "know" ? w.person.dm : null, y?.decision_maker ?? null]; });
+  check("  and as served today, on Home and as todays_moves' decision_maker: 51 to 200, above 200, no size", same(three, TODAY.map((i) => [who.want[i], who.want[i]])), three);
+  // Two who hired there: the one whose title decides for the member goes first.
+  const hirers = (id: string) => ({ ...at(id).c, engagements: [], people: ["Chief Technology Officer", "COO"].map((x, k) => ({ id: `h${k}`, engagementId: null, cells: { name: { s: "value", v: `Hirer ${k}` }, title: { s: "value", v: x }, relationship: { s: "value", v: "Hiring for the seat" } } })) });
+  await surface("the buyer among two who hired there", (id) => bestBuyer(hirers(id) as never, who.fn)?.p.id === "h1");
   const other = await per((id) => CI.contactDecides("Chief Technology Officer", at(id), who.fn) || CI.contactDecides("Head of People", at(id), who.fn));
   check("  a leader of another function is not, at any size: their title alone", other.every((x) => !x), other);
   check("  and the head of the member's own function is, at every size", ids.every((id) => CI.contactDecides(who.title.replace("Fractional ", ""), at(id), who.fn) && CI.contactDecides("CEO", at(id), who.fn)));
@@ -169,6 +195,9 @@ console.log("\nA member with no function set keeps today's reading of a leader's
     check(`My Network, function ${fn ?? "not set"}: any leader's title at any size, never a manager or a fractional`, !yes.length && !no.length, { yes, no });
   }
   const v = (await networkView("tok-nil")) as { companies: { people: { dm: boolean }[] }[] };
+  const co0 = (await networkView("tok-nil")) as unknown as { companies: { id: string; people: Parameters<typeof knowFrom>[0] }[] };
+  const mvs = ids.map((id) => buildMove(co(id).c, { id: pub(id), kinds: ["people"], lines: ["A new hire"] } as never, knowFrom(co0.companies.find((c) => c.id === pub(id))!.people), mv.view.me as never));
+  check("and on Home's moves: tagged, a message, and the evidence says so", mvs.every((x) => x.way.kind === "know" && x.way.person.dm && x.do === "message" && (wayOfMove(x, mv.view.me as never) as { decides?: boolean }).decides), mvs.map((x) => x.way));
   check("and the same on their Google list", v.companies.length === ids.length && v.companies.every((c) => c.people.every((p) => p.dm)), v.companies);
 }
 rmSync(dir, { recursive: true, force: true });
