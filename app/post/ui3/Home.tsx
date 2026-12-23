@@ -185,12 +185,12 @@ function LoopHome() {
   return (
     <PageShell template="summary">
       <div className="u3-wrap" data-home-loop>
+        {/* Merlin will record the steps they take: first on the page, until they close it or turn it off (StepsCard.tsx). */}
+        <StepsCard c={c} />
         <HomeLoop since={hp.sinceAt} />
         <div className="dl-under">
           {/* Fractionals the member invited from a Team up or Refer it sheet who joined: the team-up or referral waiting for them. */}
           <InviteJoins />
-          {/* Merlin will record the steps they take: said once, until they close it (StepsCard.tsx). */}
-          <StepsCard c={c} />
           {/* Google is connected: may the emails name people they know? Asked once (NameAsk.tsx). */}
           <NameAsk at="home" c={c} />
           {/* The trial's end is a limit at the moment it applies. */}

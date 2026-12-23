@@ -33,3 +33,4 @@
 .na-x:focus-visible { outline: 3px solid #0b1d18; outline-offset: 2px; }
 a.na-b { text-decoration: none; }
 @media (max-width: 640px) { .na-close { padding-right: 18px; } }
+.u3-wrap[data-home-loop] > .na { margin: 12px 0 16px; }

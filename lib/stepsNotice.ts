@@ -23,7 +23,7 @@ export const NOT_ADMIN_STEPS = "Only an admin can send this email.";
 export const STEPS_SEND_MAX = 40;
 
 const NEVER = ["Your contacts", "Your notes and messages", "What you search for", "Which companies are in your pipeline"];
-const WHY = "Merlin sends this once to every member, because its Privacy Policy changes. Merlin is a data exchange for fractional operators, from Revenue Nomad.";
+const WHY = "Merlin sends this once, because its Privacy Policy changes. Merlin is a data exchange for fractional operators, from Revenue Nomad.";
 
 /** The email. `day`: ISO, the day it starts for this member. `base`: the site. */
 export function stepsEmail(o: { day: string; base: string }) {
@@ -31,7 +31,7 @@ export function stepsEmail(o: { day: string; base: string }) {
   const settings = `${o.base}/?p=settings&sec=priv`;
   const policy = `${o.base}/privacy#steps`;
   const subject = `From ${day}, Merlin records the steps you take`;
-  const what = "The pages you open and what you do there, such as saving a company. Revenue Nomad uses them to fix what gets in your way.";
+  const what = "The pages you open and what you do there, such as saving a company. Revenue Nomad's admins see them, to fix what gets in your way.";
   const off = "You can turn it off now, or any time. Merlin then deletes what it recorded.";
   const text = [subject, "", what, "", "Merlin never records:", ...NEVER.map((x) => `- ${x}`), "", off, "", `Choose on or off: ${settings}`, `See what changes: ${policy}`, "", "--", WHY].join("\n");
   const note = footerNote();
@@ -41,7 +41,7 @@ export function stepsEmail(o: { day: string; base: string }) {
     link: settings,
     body: [
       mailLabel("Privacy"),
-      mailH(escHtml(subject)),
+      mailH(escHtml(subject).replace("steps you take", "steps you&nbsp;take")),
       mailP(escHtml(what)),
       mailP("<strong>Merlin never records:</strong>", "margin-bottom:8px;"),
       mailList(NEVER),
