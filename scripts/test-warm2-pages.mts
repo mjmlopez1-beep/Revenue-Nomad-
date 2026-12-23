@@ -336,6 +336,10 @@ try {
       return n;
     });
     check("map: no face or logo sits on another", hit === 0, hit);
+    if (w === 1280) {
+      const low = await p.evaluate(() => (scrollTo(0, 0), Math.max(...[...document.querySelectorAll(".w2-map-k .m-btn, .w2-map-d .w2-node")].map((e) => e.getBoundingClientRect().bottom))) / innerHeight);
+      check("map: all of it and its buttons on one screen", low <= 1, low);
+    }
     const key = await p.locator(".w2-map-k > *").evaluateAll((els) => els.map((e) => {
       const r = document.createRange();
       r.selectNodeContents(e);

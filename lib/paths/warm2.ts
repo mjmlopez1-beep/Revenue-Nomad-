@@ -327,11 +327,24 @@ function needOf(cx: Cx, id: string, x: AllCo | undefined): string | null {
   return open ?? said;
 }
 
+/**
+ * Their own tie to the company: they decide there, work or worked there. "Knows Theo there" is someone else's tie: a way to
+ * ask on the company's page, never a company of theirs (their page, their count, a line on the map).
+ */
+const hasTie = (w: Pick<AllWay, "there">) => /^(decides|works|worked) there$/.test(w.there);
+
+/** One person at one company: their best way in, and the best one that is their own tie, when they have one. */
+interface At {
+  w: AllWay;
+  p: W2Who;
+  tie: AllWay | null;
+}
 interface Place {
   x: AllCo;
   /** The member's own ways in, best first, and through members they have not met. */
-  own: { w: AllWay; p: W2Who }[];
-  fellows: { w: AllWay; p: W2Who }[];
+  own: At[];
+  /** Only with a tie of their own: nobody meets someone new to reach a third person. */
+  fellows: At[];
   zone: W2Zone | null;
 }
 /** Where a company stands for the member. Who said they can't help there is left out; nobody is told. */
@@ -341,16 +354,23 @@ function placeOf(cx: Cx, x: AllCo): Place {
   const own: Place["own"] = [];
   const fellows: Place["fellows"] = [];
   const seen = new Set<string>();
+  const kept = new Map<string, At>();
   // Whoever can't help there can't by another of the member's sources either.
   if (cant.size) for (const w of x.ways) if (cant.has(w.id)) seen.add(wayWho(cx, w)?.id ?? "");
   for (const w of x.ways) {
     const p = wayWho(cx, w);
     if (!p || p.rel === "closed" || cant.has(w.id)) continue;
     // One person once, on their best way in: a contact who is also a member there is not a second person to meet.
+    const was = kept.get(p.id);
+    if (was && !was.tie && hasTie(w)) was.tie = w;
     if (seen.has(p.id)) continue;
+    const at: At = { w, p, tie: hasTie(w) ? w : null };
+    if (isOwn(p.rel)) own.push(at);
+    else if (!p.member) continue;
+    else if (at.tie) fellows.push(at);
+    else continue;
     seen.add(p.id);
-    if (isOwn(p.rel)) own.push({ w, p });
-    else if (p.member) fellows.push({ w, p });
+    kept.set(p.id, at);
   }
   const need = !!x.row || !!x.openRole;
   // A way in held back until the company is open is counted (WarmView.lockedWays) and never placed here as "no way in".
@@ -648,20 +668,22 @@ export async function w2Person(token: string | null, id: string, nowMs = Date.no
   const me = whoOf(cx, cid, c, member);
   if (!me) return { none: true };
   const breathe = breath();
+  const isMe = (w: AllWay) => (!!c && w.contact === c.key) || (!!member && w.member === member);
   const hits: Place[] = [];
   for (const x of cx.cos) {
-    if (!x.visible || !x.ways.some((w) => ((c && w.contact === c.key) || (!!member && w.member === member)))) continue;
+    if (!x.visible || !x.ways.some((w) => isMe(w) && hasTie(w))) continue;
     hits.push(placeOf(cx, x));
     await breathe();
   }
-  const mineOf = (pl: Place) => [...pl.own, ...pl.fellows].find(({ w }) => ((c && w.contact === c.key) || (!!member && w.member === member)));
+  // Only companies they have a tie of their own to (hasTie).
+  const mineOf = (pl: Place) => [...pl.own, ...pl.fellows].find((x) => x.p.id === cid && x.tie)?.tie ?? null;
   // Closed: their companies still show, each with the next way in.
   const list = me.rel === "closed" ? hits : hits.filter((pl) => !!mineOf(pl));
   const cos: W2Person["cos"] = [];
   for (const pl of list.slice(0, W2_SIDE)) {
     const co = coView(cx, pl.x.id, pl.x, pl.zone);
     const built = new Map(routesOf(cx.seed, cx.s, cx.m, pl.x.id, nowMs).map((b) => [b.view.id, b]));
-    const raw = pl.x.ways.find((w) => ((c && w.contact === c.key) || (!!member && w.member === member)))!;
+    const raw = mineOf(pl) ?? pl.x.ways.find((w) => isMe(w) && hasTie(w))!;
     cos.push({ co, way: wayView(cx, co, pl.x.id, raw, me, built) });
     await breathe();
   }
@@ -684,7 +706,7 @@ export async function w2Person(token: string | null, id: string, nowMs = Date.no
       next = card;
       break;
     }
-  return { on: true, next, who: me, n: Math.max(list.length, cos.length), peers: list.filter((pl) => { const x = mineOf(pl); return !!x && peerOf(x.w, me.fractional); }).length, cos, help: member && cx.reach(member) && me.rel !== "closed" ? helpOf(cx, member) : null, moved: mv ? { id: T.pubId(mv.co), name: mv.name } : null };
+  return { on: true, next, who: me, n: Math.max(list.length, cos.length), peers: list.filter((pl) => { const w = mineOf(pl); return !!w && peerOf(w, me.fractional); }).length, cos, help: member && cx.reach(member) && me.rel !== "closed" ? helpOf(cx, member) : null, moved: mv ? { id: T.pubId(mv.co), name: mv.name } : null };
 }
 
 /** GET /api/paths?w2=co&id=. Every way into one company, whether or not it fits. */
@@ -737,7 +759,7 @@ export async function w2Search(token: string | null, raw: unknown, nowMs = Date.
     const parts = q.split(" ").filter(Boolean);
     const hit = cx.people.words.filter((x) => parts.every((p) => x.w.includes(` ${p}`)));
     const n = new Map<string, number>();
-    for (const x of cx.cos) if (x.visible) for (const k of new Set(x.ways.map((w) => w.contact))) if (k) n.set(k, (n.get(k) ?? 0) + 1);
+    for (const x of cx.cos) if (x.visible) for (const k of new Set(x.ways.filter(hasTie).map((w) => w.contact))) if (k) n.set(k, (n.get(k) ?? 0) + 1);
     // Whoever opens the most comes first; the rest in the order of their names, by plain letters (a big file matches thousands).
     const ranked = hit.map((x) => ({ c: x.c, w: x.w, k: n.get(x.c.key) ?? 0 })).sort((a, b) => b.k - a.k || (a.w < b.w ? -1 : a.w > b.w ? 1 : 0));
     await handBack();
@@ -755,7 +777,7 @@ export async function w2Search(token: string | null, raw: unknown, nowMs = Date.
         if (!p.member || !p.shown || p.member === cx.m.id || !parts.every((t) => ` ${fold(p.shown!)}`.includes(` ${t}`))) continue;
         if (cx.people.ofMember.has(p.member)) continue;
         const w = whoOf(cx, `u${T.pubId(p.member)}`, null, p.member);
-        if (w && !had.has(w.id)) people.push({ id: w.id, member: w.member, name: w.name, first: w.first, status: REL_WORDS[w.rel], n: cx.cos.filter((x) => x.visible && x.ways.some((y) => y.member === p.member)).length });
+        if (w && !had.has(w.id)) people.push({ id: w.id, member: w.member, name: w.name, first: w.first, status: REL_WORDS[w.rel], n: cx.cos.filter((x) => x.visible && x.ways.some((y) => y.member === p.member && hasTie(y))).length });
       }
     }
   }
@@ -787,13 +809,13 @@ export async function w2Map(token: string | null, nowMs = Date.now()): Promise<W
   const cos: W2Map["companies"] = [];
   const named = places.filter((p) => p.x.visible && p.zone);
   const line = [...named.filter((p) => p.zone === "go"), ...named.filter((p) => p.zone === "keep")];
-  for (const pl of line) for (const { p } of pl.own.slice(0, 3)) allPeople.add(p.id);
+  for (const pl of line) for (const { p } of pl.own.filter((x) => x.tie).slice(0, 3)) allPeople.add(p.id);
   // Room is kept for the companies nobody reaches yet: they are why the member looks for people to meet.
   const cold = named.filter((p) => p.zone === "find").slice(0, 3);
   for (const pl of line) {
     if (cos.length >= W2_MAP_COS - cold.length) break;
     const via: string[] = [];
-    for (const { p } of pl.own.slice(0, 3)) {
+    for (const { p } of pl.own.filter((x) => x.tie).slice(0, 3)) {
       if (!people.has(p.id)) {
         if (people.size >= W2_MAP_PEOPLE) continue;
         people.set(p.id, { id: p.id, member: p.member, name: p.name, first: p.first, isNew: false });

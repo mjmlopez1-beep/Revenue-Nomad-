@@ -105,6 +105,34 @@ async function main() {
   check("each row counts what its list holds, and none is empty", jo.rows.every((r) => r.n > 0));
   for (const r of jo.rows.filter((x) => x.k !== "moved")) check(`row ${r.k}: its list holds ${r.n}`, (await list("jo", r.k)).n === r.n, (await list("jo", r.k)).n);
   check("someone the member knows just joined a company that fits", jo.rows.some((r) => r.k === "moved" && r.title === "Marcus just joined Tidewell"), jo.rows);
+  // A company is on a person's page only when the tie there is their own: never "Knows Theo there".
+  const tied = /^(works|worked|decides) there$|^just joined$/;
+  for (const q of ["dana whit", "Priya", "Theo", "Ravi", "Uma", "Noor", "Bea", "Marcus", "Gus", "Olga"]) {
+    const hit = (await search("jo", q)).people[0];
+    const x = await person("jo", hit.id);
+    check(`${q}: every company on their page is their own tie, and the counts agree`, x.cos.every((c) => tied.test(c.way.there)) && x.n === x.cos.length && (x.moved || hit.n === x.n), { n: x.n, search: hit.n, cos: x.cos.map((c) => [c.co.name, c.way.there]) });
+  }
+  const ravi = await person("jo", (await search("jo", "Ravi")).people[0].id);
+  check("Ravi worked at Mapleton with Theo: Theo's Brightline is not a company of Ravi's", ravi.cos.length === 1 && /^Mapleton/.test(ravi.cos[0].co.name ?? ""), ravi.cos.map((c) => c.co.name));
+  const mapped = (await W.w2Map(X.TOK("jo"))) as MapV;
+  for (const x of mapped.people) {
+    const theirs = new Set((await person("jo", x.id)).cos.map((c) => c.co.id));
+    check(`map: every line from ${x.first} is a company on their page`, mapped.companies.filter((c) => c.via.includes(x.id)).every((c) => theirs.has(c.id)));
+  }
+  for (const m of (await list("none", "meet")).meet ?? []) check(`${m.who.first} to meet: the count is their page's`, m.why === "stronger" || (await person("none", m.who.id)).n >= m.n);
+  // A full map on a computer, at its shortest (warm2.css, 400px): nobody and nothing sits on anyone else.
+  const ML = await import("../app/post/ui3/warm2/mapLayout.ts");
+  let hits = 0;
+  for (let r = 0; r < 140; r++) {
+    const n = 2 + (r % 7);
+    const c = Math.max(n + 3, K.W2_MAP_COS - (r % 5));
+    const ps = Array.from({ length: n }, (_, i) => ({ id: `p${i}`, isNew: false }));
+    const cs = Array.from({ length: c }, (_, i) => ({ id: `c${i}`, via: i >= c - 3 ? [] : [`p${i < n ? i : ((i * 7 + r * 3) % 97) % n}`] }));
+    const k = 400 / ML.WIDE.H;
+    const box = [...ML.layout({ people: ps, companies: cs } as never, ML.WIDE).at].map(([id, s]) => ({ x: s.x, y: s.y * k, w: id[0] === "p" ? 20 : 30, up: 17, dn: id[0] === "p" ? 34 : 52 }));
+    box.forEach((a, i) => box.slice(i + 1).forEach((b) => (hits += Number(Math.abs(a.x - b.x) < a.w + b.w - 4 && a.y - a.up < b.y + b.dn - 3 && b.y - b.up < a.y + a.dn - 3))));
+  }
+  check("a full map on a computer: no name or face sits on another", hits === 0, hits);
   // One number: the sidebar's is the page's headline.
   for (const k of ["jo", "li", "go", "free"]) check(`${k}: the sidebar says the page's number`, (await W.w2Now(X.TOK(k))) === (await home(k)).now);
   const findRow = jo.rows.find((r) => r.k === "find");

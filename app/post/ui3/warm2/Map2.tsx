@@ -7,72 +7,30 @@
  */
 import { useMemo, useState } from "react";
 import { plural, shortCo, type W2Map, type W2Zone } from "@/lib/paths/warm2Core";
+import { useMedia } from "../../hooks";
 import { Failed } from "../../states";
 import { Av, Wait } from "../parts";
 import { Logo } from "./bits";
 import { useW2 } from "./data";
+import { TALL, WIDE, layout } from "./mapLayout";
 
-const W = 340;
-const H = 520;
-const CX = W / 2;
-const CY = H / 2 - 8;
+const WIDE_AT = "(min-width: 1000px)";
 const ZONES: [W2Zone, string][] = [
   ["go", "Go now"],
   ["keep", "Keep warm"],
   ["find", "Find a way"],
 ];
 
-interface Spot {
-  x: number;
-  y: number;
-}
-/** Points at even steps around an oval, from the top: even by angle would crowd its long sides. */
-function around(n: number, rx: number, ry: number): (Spot & { t: number })[] {
-  const M = 720;
-  const pts = Array.from({ length: M + 1 }, (_, k) => {
-    const t = (k / M) * 2 * Math.PI - Math.PI / 2;
-    return { t, x: CX + rx * Math.cos(t), y: CY + ry * Math.sin(t) };
-  });
-  const run = [0];
-  for (let k = 1; k <= M; k++) run.push(run[k - 1] + Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y));
-  return Array.from({ length: n }, (_, k) => pts[run.findIndex((d) => d >= (k / n) * run[M])]);
-}
-
-export function layout(d: Pick<W2Map, "people" | "companies">) {
-  const mine = d.people.filter((p) => !p.isNew);
-  const fresh = d.people.filter((p) => p.isNew);
-  const isMine = new Set(mine.map((p) => p.id));
-  // Each company sits by the first person who opens it, so lines stay short and seldom cross.
-  const home = (via: string[]) => mine.findIndex((p) => p.id === via.find((v) => isMine.has(v)));
-  const cos = d.companies.map((c) => ({ c, h: home(c.via) })).sort((a, b) => (a.h < 0 ? 99 : a.h) - (b.h < 0 ? 99 : b.h));
-  const ring = around(Math.max(cos.length, 1), 134, 206);
-  const at = new Map<string, Spot>();
-  cos.forEach(({ c }, k) => at.set(c.id, ring[k]));
-  const people = mine
-    .map((p, k) => ({ p, ts: cos.flatMap((x, n) => (x.h === k ? [n] : [])) }))
-    .filter((x) => x.ts.length);
-  people.forEach(({ p, ts }, k) => {
-    const near = people.length > 5 && k % 2 ? 0.66 : 1;
-    // The oval's own step at the middle of their companies, a third of the way out.
-    const o = ring[Math.floor((ts[0] + ts[ts.length - 1]) / 2)];
-    const o2 = ring[Math.ceil((ts[0] + ts[ts.length - 1]) / 2)];
-    const t = Math.atan2((o.y + o2.y) / 2 - CY, (o.x + o2.x) / 2 - CX);
-    at.set(p.id, { x: CX + 74 * near * Math.cos(t), y: CY + (near < 1 ? 78 : 124) * Math.sin(t) });
-  });
-  fresh.forEach((p, k) => {
-    const c = d.companies.find((x) => x.via.includes(p.id));
-    const o = c && at.get(c.id);
-    if (o) at.set(p.id, { x: CX + (o.x - CX) * 0.52 + (k % 2 ? 22 : -10), y: CY + (o.y - CY) * 0.62 });
-  });
-  return { at, people: people.map((x) => x.p), fresh: fresh.filter((p) => at.has(p.id)), cos: cos.map((x) => x.c) };
-}
-
 export function MapView({ onPerson, onCo, onAll }: { onPerson: (id: string) => void; onCo: (id: string) => void; onAll: () => void }) {
   const r = useW2<W2Map>("map");
   const [only, setOnly] = useState<W2Zone | null>(null);
   const [meet, setMeet] = useState(false);
   const d = r.data;
-  const l = useMemo(() => (d ? layout(d) : null), [d]);
+  const sh = useMedia(WIDE_AT) ? WIDE : TALL;
+  const { W, H } = sh;
+  const CX = W / 2;
+  const CY = H / 2 - 8;
+  const l = useMemo(() => (d ? layout(d, sh) : null), [d, sh]);
   if (!d || !l) return r.failed ? <Failed what="The map" line={r.failed} retry={r.reload} /> : <Wait line="Drawing your map" shape="lines" rows={6} />;
   if (!l.cos.length) return <p className="m-panel m-panel-b w2-pad">No company is on your map yet.</p>;
   const dim = (id: string, via?: string[]): boolean => {
@@ -87,7 +45,7 @@ export function MapView({ onPerson, onCo, onAll }: { onPerson: (id: string) => v
   return (
     <section className="m-panel w2-map" aria-label="Your map">
       <div className="w2-map-d" role="group" aria-label="You, the people you know and the companies they open">
-        <svg viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
           {people.map((p) => {
             const a = l.at.get(p.id)!;
             return <line key={p.id} x1={CX} y1={CY} x2={a.x} y2={a.y} className={`${p.isNew ? "new" : "me"}${dim(p.id) ? " dim" : ""}`} />;
@@ -128,12 +86,12 @@ export function MapView({ onPerson, onCo, onAll }: { onPerson: (id: string) => v
             {`${d.counts[z].toLocaleString("en-US")} ${t}`}
           </button>
         ))}
-      </div>
-      {l.fresh.length ? (
+        {l.fresh.length ? (
         <button type="button" className="m-btn m-btn-secondary w2-wide" aria-pressed={meet} onClick={() => (setOnly(null), setMeet(!meet))}>
           {meet ? "Hide new people" : "Show people to meet"}
         </button>
-      ) : null}
+        ) : null}
+      </div>
       {more ? (
         <p className="w2-more">
           {`And ${more}.`}

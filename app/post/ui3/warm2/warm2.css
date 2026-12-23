@@ -145,8 +145,16 @@
 .ui3 .w2-keep label > span:nth-child(2) { flex: 1; min-width: 0; }
 .ui3 .w2-keep input { flex: none; width: 24px; height: 24px; accent-color: #1f5c46; }
 
+@media (min-width: 1000px) {
+  /* The whole map and its buttons on one screen: what the page above it and the buttons under it leave. Under 400px a full map's names would touch. */
+  .ui3 .w2-map { width: 100%; }
+  .ui3 .w2-map-d { aspect-ratio: auto; height: clamp(400px, calc(100vh - 440px), 560px); max-height: none; }
+  .ui3 .w2-map-k { justify-content: center; }
+  .ui3 .w2-map-k .m-btn { flex: 0 0 auto; width: auto; }
+}
 @media (max-width: 1100px) { .ui3 .w2-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ui3 .w2-split { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 700px) {
+  .ui3 .w2-map-k .w2-wide { flex-basis: 100%; }
   .ui3 .w2-cards, .ui3 .w2-cards.two, .ui3 .w2-cards.one { grid-template-columns: minmax(0, 1fr); }
   .ui3 .w2-fan.r3 { height: 310px; }
   .ui3 .w2-map-k .m-btn { gap: 6px; }
