@@ -74,7 +74,7 @@ const INTRO_ASK = /introduc(?:e|ing|tion)[^.?!]*\?|\bintro\b|who (?:decides|owns
 {
   const r = (await way(CO.quill)).routes.find((x: Any) => x.nodes[1]?.label === "Emery Forgemade");
   const line = Tie.wayLine(r);
-  check('"knows" names the next person, never the one after', line === "You know Emery, who knows Sasha." && !/Ines/.test(line), line);
+  check('"knows" names the next person, never the one after', line === "You're connected with Emery, who knows Sasha." && !/Ines/.test(line), line);
   const base = { src: "linkedin", type: "Good path", way: "Good path", between: 1, links: [{ words: "x" }, { words: "y" }] };
   const past = { ...base, nodes: [{ label: "You" }, { label: "Kit Larchmade", at: "held", seat: "Fractional CMO", sub: "Held their fractional Marketing seat" }, { label: "Wren Oakmade" }] } as Any;
   const now = { ...past, nodes: [{ label: "You" }, { ...past.nodes[1], at: "holds" }, { label: "Wren Oakmade" }] } as Any;
@@ -241,8 +241,8 @@ for (const [raw, want] of [
 /* ---------- 8. one rule, every count ---------- */
 {
   const n = await counts();
-  const all = await Promise.all(Object.values(CO).map(async (id) => ({ id, n: n[pub(id)]?.n ?? 0, warm: ((await way(id))?.routes ?? []).filter((r: Any) => Tie.youKnowFirst(r)).length })));
-  check("a company counts a way in exactly when its page shows one through someone the member knows", all.every((x) => x.n > 0 === x.warm > 0), all);
+  const all = await Promise.all(Object.values(CO).map(async (id) => ({ id, n: n[pub(id)]?.n ?? 0, warm: ((await way(id))?.routes ?? []).filter((r: Any) => r.between > 0 && r.src !== "fellow").length })));
+  check("a company counts a way in exactly when its page shows one through a contact or connection of the member's", all.every((x) => x.n > 0 === x.warm > 0), all);
   const a = (await Tools.myAccount(await ctx(ME))) as Any;
   const line = String(a.smart_ways_in ?? "");
   const cos = ((await W.warmView(TOK.me)) as Any).warmCount.companies as number;

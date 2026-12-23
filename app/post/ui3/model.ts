@@ -13,7 +13,7 @@
  *   relBand      a relationship band (Strong, Good, Fading, Cold) only where the app derives one
  *                (mail and calendar, messages on Merlin); null otherwise, and nothing is shown.
  */
-import { peerAct } from "@/lib/paths/ties";
+import { followAct, peerAct } from "@/lib/paths/ties";
 import { fnWord, leadFnOf, leaderStatus, leaderWords, type LeaderIn } from "@/lib/read/leaderStatus";
 import { roleAgoWords } from "@/lib/roleDates";
 import { initials } from "@/lib/initials";
@@ -378,6 +378,9 @@ export function routeLines(t: RouteText, company: string): { who: string; whoSub
   const dSub = t.decider.sub && !opens ? t.decider.sub.replace(/ · decides$/, "").replace(/^decides$/, "") : "";
   const decider = t.decider.company ? `No decision maker listed at ${company} yet.` : `${t.decider.label}${dSub ? `, ${dSub},` : ""} decides at ${company}.${opens ? " Their name opens on the record." : ""}`;
   const howLine = howWords(t.how) ?? "";
+  const one = t.through ?? (t.decider.company ? null : t.decider);
+  if (t.wrote && one) return { who: `${followAct(one.label)}.`, whoSub: one.sub, how: howLine, decider, act: followAct(one.locked ? "them" : first(one.label)), to: t.through ? "through" : "decider" };
+  if (t.through && t.hello && !t.catchUp) return { who: `${peerAct(t.through.label, false)}.`, whoSub: t.through.sub, how: howLine, decider, act: peerAct(t.through.locked ? "them" : first(t.through.label), false), to: "through" };
   if (t.through)
     return { who: t.catchUp ? `${peerAct(t.through.label, t.met)}.` : `Go through ${t.through.label}.`, whoSub: t.through.sub, how: howLine, decider, act: t.catchUp ? peerAct(t.through.locked ? "them" : first(t.through.label), t.met) : t.through.locked ? "Ask for an intro" : `Ask ${first(t.through.label)}`, to: "through" };
   const named = !t.decider.locked && !t.decider.company;
@@ -422,6 +425,8 @@ export function writeToWords(n: { label: string; locked?: boolean; company?: boo
  * in between is "Ask Dana"; whoever decides is "Write to Ana", known or not, never an intro to themself.
  */
 export function askOf(w: Pick<WarmRow, "direct" | "hiringNow" | "src"> & Partial<Pick<WarmRow, "route">>, first?: string | null): { k: "intro" | "discuss" | "reconnect" | "write"; l: string } {
+  if (w.route?.wrote) return { k: "reconnect", l: followAct(first ?? "them") };
+  if (w.route?.hello && !w.route.catchUp) return { k: "write", l: peerAct(first ?? "them", false) };
   if (w.route?.catchUp) return { k: "reconnect", l: peerAct(first ?? "them", w.route.met) };
   if (!w.direct) return { k: "intro", l: first ? `Ask ${first}` : "Ask for an intro" };
   if (w.src === "direct") return { k: "write", l: first ? `Write to ${first}` : "Write to them" };

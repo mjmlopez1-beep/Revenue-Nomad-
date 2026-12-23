@@ -241,14 +241,14 @@ function Payoff({ kind }: { kind: AppKind }) {
           {base && !landed ? <span className="st-faint">Waiting for {name}. The numbers update here by themselves.</span> : null}
           <dl>
             <div>
-              <dt>People you know at companies on Merlin</dt>
+              <dt>Contacts and connections at companies on Merlin</dt>
               <dd>
                 {n(counts.people)}
                 {more("people") ? <em> {n(more("people"))} new</em> : null}
               </dd>
             </div>
             <div>
-              <dt>Companies you know people at</dt>
+              <dt>Companies they are at</dt>
               <dd>
                 {n(counts.companies)}
                 {more("companies") ? <em> {n(more("companies"))} new</em> : null}

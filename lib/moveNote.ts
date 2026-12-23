@@ -441,6 +441,12 @@ function template(f: NoteFacts): Template {
     }
     case "ask": {
       // Asking someone who can introduce the member to companies they know: what Merlin knows is who they are, never who they know.
+      // A fellow fractional is never asked for their own clients (owner, Dec 23, 2026): the catch-up, help first, in the owner's words.
+      if (f.via === "fractional") {
+        const n = peerNote({ company: null, now: true, fn: null, tie: "well", onMerlin: true, me: { first: f.me.first, as: me } });
+        const help = "et me know if you have any projects I can support you on, or if you need help with anything outside your focus.";
+        return { subject: "Catching up", sentences: [since, { casual: `L${help}`, neutral: `L${help}`, formal: `Please l${help}` }, ...n.sentences.slice(2)], short: [0, 1, 3] };
+      }
       const where = f.via === "investor" ? "across the companies you back" : "through your clients";
       return {
         subject: "An introduction?",

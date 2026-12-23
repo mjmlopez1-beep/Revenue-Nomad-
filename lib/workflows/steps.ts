@@ -174,7 +174,7 @@ export async function stepWay(seed: Seed, s: State, m: Member, companyId: string
   const direct = routes.length !== all.length;
   if (!routes.length) return { ok: true, note: direct ? "No warm way in on file yet. You can write to who decides yourself." : "No way in on file yet. Warm paths fills in as your sources grow." };
   const best = routes[0].view;
-  return { ok: true, note: `${routes.length === 1 ? "1 way in" : `${routes.length} ways in`} through people you know. The strongest: ${best.kind.charAt(0).toLowerCase()}${best.kind.slice(1)}, ${best.way.toLowerCase()}.` };
+  return { ok: true, note: `${routes.length === 1 ? "1 way in" : `${routes.length} ways in`} through your contacts and connections. The strongest: ${best.kind.charAt(0).toLowerCase()}${best.kind.slice(1)}, ${best.way.toLowerCase()}.` };
 }
 
 /** The route Warm Paths offers when nobody stands between: a cold note from the member. */

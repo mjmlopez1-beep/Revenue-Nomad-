@@ -20,8 +20,8 @@ import { took } from "./slow";
 import { movesFor, ledBy, warmFor, type MovesAnswer } from "./movesView";
 import { buildMove, moveFacts } from "./moves";
 import { radarView } from "./radar";
-import { sigAgeDays } from "./radar/types";
-import { committedVersion, loadSeed, loadState, memberByToken } from "./table";
+import { companiesIn, sigAgeDays, type RadarDayCount } from "./radar/types";
+import { committedVersion, loadSeed, loadState, memberByToken, zoneOf } from "./table";
 import type { Me } from "./tableTypes";
 import { pipelineViewFor } from "./pipelineActions";
 import { FOLLOW_UP_BUSINESS_DAYS, LINE, dayOf, isOpen, monthlyValue, shortDay, wonActive, type PipelineEntry, type PipelineRec, type PipelineView, type Stage } from "./pipeline";
@@ -31,7 +31,7 @@ import { agoWords as ago, askLine, askOf, factOf, firstName as first, signalWord
 import { homeNetwork } from "./peers";
 import { handBack } from "./radar/steps";
 import { icpIsBlank } from "./idealClient";
-import { localDay } from "./localDay";
+import { localDay, realZone } from "./localDay";
 import { movesIn as caseReads } from "./caseShare/store";
 import { moveHead, moveLine } from "./caseShare/types";
 import { soonFor } from "./soon";
@@ -48,14 +48,17 @@ const KEEP_MS = 60_000;
 const kept = new Room<{ at: number; v: HomeDay | null }>("Home: the day", 300, 12);
 const flights = new Map<string, { at: number; v: Promise<HomeDay | null> }>();
 
-/** The member's day. Null when the token is nobody's. */
-export async function homeDay(token: string | null, tz: string | null = null, nowMs = Date.now(), since: string | null = null): Promise<HomeDay | null> {
+/** The member's day, in their browser's time zone (`zone`), else the last one it sent. Null when the token is nobody's. */
+export async function homeDay(token: string | null, zone: string | null = null, nowMs = Date.now(), since: string | null = null): Promise<HomeDay | null> {
   if (!token) return null;
-  const s = await loadState();
-  const k = `${committedVersion(s)}|${token}|${tz ?? ""}|${since ?? ""}`;
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const m = memberByToken(seed, token, s);
+  if (!m) return null;
+  const tz = realZone(zone) ?? zoneOf(s, m.id);
+  const k = `${committedVersion(s)}|${token}|${tz}|${since ?? ""}`;
   const hit = flights.get(k) ?? kept.get(k);
-  if (hit && Math.abs(nowMs - hit.at) < KEEP_MS && localDay(nowMs, tz ?? "UTC") === localDay(hit.at, tz ?? "UTC") && dayOf(nowMs) === dayOf(hit.at)) return hit.v;
-  const v = build(token, tz ?? "UTC", nowMs, since);
+  if (hit && Math.abs(nowMs - hit.at) < KEEP_MS && localDay(nowMs, tz) === localDay(hit.at, tz) && dayOf(nowMs) === dayOf(hit.at)) return hit.v;
+  const v = build(token, tz, nowMs, since);
   const f = { at: nowMs, v };
   flights.set(k, f);
   try {
@@ -76,7 +79,7 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
   const pipe = await pipelineViewFor(token, nowMs);
   if (!pipe) return null;
   lap("pipeline");
-  const mv = await movesFor(token, { nowMs });
+  const mv = await movesFor(token, { nowMs, tz });
   if (!mv) return null;
   lap("picks");
   const week = mv.radar.ready ? await radarView(token, null, new Date(nowMs).toISOString(), "7d") : null;
@@ -110,7 +113,7 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
   const day: HomeDay = {
     day: today,
     ready: mv.radar.ready,
-    picks: picksOf(mv, pipe, nowMs),
+    picks: picksOf(mv, pipe, today),
     more: mv.wire.more ?? 0,
     targets,
     follow: followOf(pipe, raw, today, nowMs, { off: new Set(Object.keys(log?.off ?? {})), cases: soonFor("evidence", m.email) ? [] : caseReads(s, m.id, nowMs), tz, answers }),
@@ -125,24 +128,23 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
 }
 
 /** What changed since the member's last visit, two weeks or more ago: replies, meetings and companies Crystal Ball brought. */
-export function awayOf(pipe: Pick<PipelineView, "entries">, days: readonly { day: string; companies: number }[], since: string | null, nowMs: number): DayAway | null {
+export function awayOf(pipe: Pick<PipelineView, "entries">, days: readonly RadarDayCount[], since: string | null, nowMs: number): DayAway | null {
   const at = Date.parse(since ?? "");
   if (!Number.isFinite(at) || nowMs - at < AWAY_DAYS * 86_400_000) return null;
   const iso = new Date(at).toISOString();
   const n = (k: "replied" | "meeting") => pipe.entries.filter((e) => (e.dates[k] ?? "") > iso).length;
   // The same count as "new in Crystal Ball" since a visit (lib/today.ts).
-  const companies = days.filter((d) => d.day >= iso.slice(0, 10)).reduce((k, d) => k + d.companies, 0);
+  const companies = companiesIn(days, (d) => d >= iso.slice(0, 10));
   return { days: Math.floor((nowMs - at) / 86_400_000), replies: n("replied"), meetings: n("meeting"), companies };
 }
 
 /* ---------- 1. the picks ---------- */
 
-function picksOf(mv: MovesAnswer, pipe: PipelineView, nowMs: number): DayPick[] {
+function picksOf(mv: MovesAnswer, pipe: PipelineView, today: string): DayPick[] {
   const me: Me = mv.me;
   const recs = new Map(mv.recs.map((c) => [c.id, c] as const));
   const free = me.crystal === "one" || me.crystal === "used";
   const capped = !!me.proOpens && me.proOpens.left <= 0;
-  const utc = dayOf(nowMs);
   return mv.picks.flatMap(({ wire: w, added }): DayPick[] => {
     const rec = recs.get(w.id) ?? null;
     const deal = added ? pipe.entries.find((e) => e.company === w.id && e.source === "crystal") ?? null : null;
@@ -159,7 +161,7 @@ function picksOf(mv: MovesAnswer, pipe: PipelineView, nowMs: number): DayPick[] 
         facts: name ? null : (rec && moveFacts(rec)) || null,
         head: factOf(name, rec, w.row, move?.open ?? null, me.function ?? null),
         fits: !icpIsBlank(me.icp ?? null),
-        signal: signalWords(w.row, move?.open ?? null, utc),
+        signal: signalWords(w.row, move?.open ?? null, today),
         warm: !!w.warm,
         state: !added ? "open" : deal!.stage === "reach" && deal!.intro?.status !== "asked" ? "added" : "moved",
         ...(deal && (deal.stage === "reach" || deal.stage === "sent") && deal.intro?.status === "asked" ? { asked: true as const } : {}),

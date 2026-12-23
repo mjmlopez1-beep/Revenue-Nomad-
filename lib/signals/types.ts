@@ -337,7 +337,7 @@ const lowerFirst = (v: string) => (/^[A-Z](?![A-Z])/.test(v) ? v.charAt(0).toLow
 /** Why a company is on the list, in one line: its fit, its newest signal, and a way in when there is one. */
 export function whyLine(band: FitBand, client: boolean, first: string, way: ActNowRow["way"]): string {
   const fit = client ? "Your client" : band;
-  const w = way && way.n > 0 ? (way.first > 0 ? "you know someone there" : "you have a way in") : null;
+  const w = way && way.n > 0 ? (way.first > 0 ? "a contact or connection is there" : "you have a way in") : null;
   return [fit, lowerFirst(first), w].filter(Boolean).join(", ");
 }
 

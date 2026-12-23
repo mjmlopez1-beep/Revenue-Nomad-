@@ -222,7 +222,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
     { name: "Seat", fill: "Title and dates" },
     { name: "Verification", fill: list.length ? `${verN} of ${list.length} verified` : `${gSum} to confirm` },
     { name: "Earned", fill: `${plural(earnedAll, "credit")} so far` },
-    { name: "Warm paths it created", fill: plural(waysAll, "warm path") },
+    { name: "Ways in it created", fill: plural(waysAll, "way in", "ways in") },
     ...(evCol ? [{ name: "Evidence case", fill: seatCasesFill(cases, seatIds, close, evPlan) }] : []),
     { name: "Your rate", fill: "You choose who sees it" },
   ];

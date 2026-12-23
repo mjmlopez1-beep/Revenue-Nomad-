@@ -16,6 +16,7 @@ import {
   type LoosePerson, type NetCompany, type NetPerson, type NetSource, type SourceData,
 } from "./types";
 import { personKind } from "./judge";
+import { foldLetters, likelyKeys, nameInAddress } from "../likelyName";
 
 /* ---------- the companies to match against ---------- */
 
@@ -24,16 +25,13 @@ export interface Directory {
   bySite: Map<string, string>;
   /** companyKey(name) -> company id, or null when two companies share it. */
   byName: Map<string, string | null>;
-  /** The names of fractionals on seats (nameMatchKey): a contact with one of these names is kept for the member to say yes or no to. */
+  /** The names of fractionals on seats, as lib/likelyName.ts reads them: a contact with one of these names is kept for the member to say yes or no to. */
   holders?: ReadonlySet<string>;
 }
 
 /** A name as matching reads it: accents and case folded, first and last word only ("Pat J. Lee" -> "pat lee"). Null for a one-word name. */
 export function nameMatchKey(name: string | null | undefined): string | null {
-  const w = String(name ?? "")
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
+  const w = foldLetters(String(name ?? "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase())
     .split(/[^a-z]+/)
     .filter(Boolean);
   if (w.length < 2 || w[0].length < 2 || w[w.length - 1].length < 2) return null;
@@ -121,8 +119,8 @@ function finish(accs: Map<string, Acc>, companies: Map<string, NetCompany>, nowM
   const loose: LoosePerson[] = [];
   const named: NetPerson[] = [];
   const byName = (p: NetPerson) => {
-    const k = dir?.holders?.size ? nameMatchKey(p.name) : null;
-    if (k && p.email && dir!.holders!.has(k)) named.push(p);
+    if (!dir?.holders?.size || !p.email) return;
+    if (likelyKeys(p.name ?? nameInAddress(p.email)).some((k) => dir.holders!.has(k))) named.push(p);
   };
   for (const a of accs.values()) {
     if (!a.company) {

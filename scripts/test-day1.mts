@@ -114,7 +114,7 @@ async function main() {
   {
     const d1 = read("app/post/ui3/Day1.tsx");
     check("Day 1's step and count come from the journey (stepOf), never typed in", !/DAY1_STEPS|STEP_N/.test(d1) && /const at = stepOf\(c\.start\.journey, "explore"\)/.test(d1) && /Day 1 · Step \{n\} of \{of\}/.test(d1));
-    check("step 3 never says Merlin is finding warm ways in while the page counts some", D.day1WarmHead(0, 4) === "You have warm ways into 4 companies that fit" && D.day1WarmHead(2, 4) === "You have warm ways into 2 companies that fit" && D.day1WarmHead(0, 0) === "Merlin is finding your warm ways in" && /day1WarmHead\(n, warmTotal\(warm\)\)/.test(d1));
+    check("step 3 never says Merlin is finding warm ways in while the page counts some", D.day1WarmHead(0, 4) === "You have ways into 4 companies that fit" && D.day1WarmHead(2, 4) === "You have ways into 2 companies that fit" && D.day1WarmHead(0, 0) === "Merlin is finding your ways in" && /day1WarmHead\(n, warmTotal\(warm\)\)/.test(d1));
   }
 
   /* ---------- 1. the seven steps ---------- */
@@ -265,7 +265,7 @@ async function main() {
     const by = (l: string) => rows.find((r) => r.label === l);
     check("the rows: before and after, from real counts", by("Fractionals invited")?.to === 20 && by("Credits")?.from === 25 && by("Credits")?.to === 34 && by("Companies in your pipeline")?.to === 1 && by("Notes sent")?.to === 1, rows);
     check("no snapshot: no made-up before", D.day1Rows(null, { warm: 2, invited: 1, credits: 3, pipeline: 1, sent: 1 }).every((r) => r.from === null));
-    check("no reply watch without Gmail read: the line falls back", v.me.day1?.replyWatch !== true && D.replyLine(false, "Ari Patel") === "Your next 3 warm ways in.");
+    check("no reply watch without Gmail read: the line falls back", v.me.day1?.replyWatch !== true && D.replyLine(false, "Ari Patel") === "Your next 3 ways in.");
     check("with Gmail read: Merlin tells you when Ari replies", D.replyLine(true, "Ari Patel") === "Merlin tells you when Ari replies.");
     check("the reply watch is Merlin's real one (Gmail metadata connected and reading)", /n\.gmail\.status !== "reconnect" && !!n\.gm/.test(read("lib/table.ts")));
   }

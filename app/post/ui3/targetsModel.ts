@@ -190,7 +190,7 @@ export function askOfKey(key: string): TargetsAsk | null {
 export const QF_WORDS: Record<QF, { l: string; is: string; are: string }> = {
   fit: { l: "Matches most of your ideal client", is: "matches most of your ideal client", are: "match most of your ideal client" },
   hiring: { l: "Hiring now", is: "is hiring now", are: "are hiring now" },
-  warm: { l: "Warm ways in", is: "has a warm way in", are: "have a warm way in" },
+  warm: { l: "Ways in", is: "has a way in", are: "have a way in" },
   new: { l: "New this week", is: "has a new role this week", are: "have a new role this week" },
   raised12: { l: "Raised in 12 months", is: "raised money in the last 12 months", are: "raised money in the last 12 months" },
   raised36: { l: "Raised in 3 years", is: "raised money in the last 3 years", are: "raised money in the last 3 years" },

@@ -375,7 +375,7 @@ async function main() {
   const casual = MN.draftNote(facts(dana2.ask), { greeting: "Hey {first},", signoff: "Cheers,", name: "first", length: "short", formality: "casual", contractions: true, exclamations: "never", emoji: false, opener: "direct", phrases: [] });
   check("in a short casual voice too: three sentences, the ask kept", casual.body.startsWith("Hey Dana,") && /Any chance you'd introduce me to Riley Stone\?/.test(casual.body), casual.body);
   const generic = MN.draftNote(facts(null));
-  check("with nothing specific the note is the general ask", /You see a lot of teams/.test(generic.body) && generic.subject === "An introduction?");
+  check("with nothing specific a note to a fellow fractional offers help, and never asks for their clients", /projects I can support you on/.test(generic.body) && !/your clients|intro/i.test(generic.body) && generic.subject === "Catching up", generic);
   const all6 = JSON.stringify(await plans());
   check("never a person key or an internal id in the answer", !/p_(riley|dana|quinn|pat|jamie|lou|toni)fake|"c_acme"|e_acme_revops|"e_/.test(all6));
   check("Bo has no one: Ana's people are hers alone", (await plans(BO)).length === 0);
@@ -392,7 +392,7 @@ async function main() {
   const exp = JSON.stringify(await t.exportState());
   check("the admin export leaves every member's LinkedIn out", !exp.includes("Lee Park") && !exp.includes("lee-park-fake") && !exp.includes('"paths"'));
   const gc = await tools.getCompany({ member: await member("mem_ana"), origin: ORIGIN }, { company: pub("c_acme") });
-  check("the connector says how many, never who", typeof gc.ways_in_through_people_you_know === "string" && /^You have \d+ ways in through people you know\. Open the company in Merlin/.test(gc.ways_in_through_people_you_know as string) && !NAMES.some((x) => JSON.stringify(gc).includes(x)), gc.ways_in_through_people_you_know);
+  check("the connector says how many, never who", typeof gc.ways_in_through_people_you_know === "string" && /^You have 1 way in through people you know\. You have 2 LinkedIn connections there\. Open the company in Merlin/.test(gc.ways_in_through_people_you_know as string) && !NAMES.some((x) => JSON.stringify(gc).includes(x)), gc.ways_in_through_people_you_know);
   const acc = await tools.myAccount({ member: await member("mem_ana"), origin: ORIGIN });
   check("my_account: a count only", typeof acc.smart_ways_in === "string" && !NAMES.some((x) => JSON.stringify(acc).includes(x)), acc.smart_ways_in);
   const gcBo = await tools.getCompany({ member: await member("mem_bo"), origin: ORIGIN }, { company: pub("c_acme") });

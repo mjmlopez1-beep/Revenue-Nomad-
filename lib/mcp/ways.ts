@@ -17,7 +17,8 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { loadSeed, loadState } from "../table";
-import { companyInternalOf, routesOf, wayInOf } from "../paths/ways";
+import { companyInternalOf, routesOf, wayInOf, waysTally } from "../paths/ways";
+import { asksAt } from "../paths";
 import { HOW_ESTIMATED, WAY_BANDS, betweenWords } from "../paths/rank";
 import { ToolProblem, type Ctx, type ToolOut } from "./tools";
 
@@ -38,6 +39,7 @@ export async function waysIn(ctx: Ctx, a: { company_id?: string }): Promise<Tool
     };
   const built = routesOf(seed, s, ctx.member, id);
   const srcOf = new Map(built.map((b) => [b.view.id, b.srcs]));
+  const waiting = await asksAt(seed, s, ctx.member, id);
   const out = v.routes.map((r, k) => {
     const srcs = srcOf.get(r.id) ?? [];
     // People from the member's own Google or LinkedIn are never named here.
@@ -59,10 +61,16 @@ export async function waysIn(ctx: Ctx, a: { company_id?: string }): Promise<Tool
       steps: r.steps.map((st) => say(st.title)),
     };
   });
+  const n = waysTally(seed, s, ctx.member, id);
   return {
     company: v.name,
     company_id: v.id,
+    ways_in: n.all,
+    ways_in_through_people_you_know: n.known,
+    ...(n.untouched ? { linkedin_connections_never_in_touch: n.untouched } : {}),
+    ...(n.all > out.length ? { more_on_merlin: n.all - out.length } : {}),
     routes: out,
+    ...(waiting ? { waiting_for_the_member: `${waiting === 1 ? "Someone" : `${waiting} people`} who ${waiting === 1 ? "holds or held a seat" : "hold or held seats"} here may be in the member's own calendar, mail or contacts. The member says yes or no on ${v.name}'s page on Merlin, and a yes opens a way in of their own.` } : {}),
     ...(v.plan?.current ? { your_plan: { route_id: v.plan.route, step: `${Math.min(v.plan.step, v.plan.steps)} of ${v.plan.steps}`, done: v.plan.done } } : {}),
     how_merlin_estimates: HOW_ESTIMATED,
     how_to_use: `way_in is the route's type in words (Direct connection or Direct outreach when nobody is in between; else ${[...WAY_BANDS].reverse().join(", ")}: a Warm intro has someone the member knows in between), Merlin's read, not a prediction: never turn it into a percentage or a time to a meeting. The member goes with a route on Merlin, in Your way into ${v.name}, where the people they know are named and the notes are drafted. Nothing is sent without them.`,
