@@ -396,7 +396,8 @@ try {
     await p.locator(".w2-keep li").first().waitFor();
     await look(p, "claude-keep", w);
     if (w === 1280) {
-      await p.locator(".w2-keep input").first().uncheck();
+      await p.locator(".w2-keep input").first().click();
+      await p.waitForFunction(() => !document.querySelector<HTMLInputElement>(".w2-keep input")!.checked, null, { timeout: 3000 });
       check("the button counts the ticks", (await p.getByRole("button", { name: "Keep 2 people" }).count()) === 1);
       await p.getByRole("button", { name: "Keep 2 people" }).click();
       await sheet(p).waitFor({ state: "detached" });
