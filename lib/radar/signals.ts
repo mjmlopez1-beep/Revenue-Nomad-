@@ -792,6 +792,8 @@ function readTable(seed: Seed, s: State, nowMs: number, hiMs = nowMs) {
 }
 /** readTable for a pass in steps: the first wave (the reading's one long part) is worked out in steps too. */
 function* readTableSteps(seed: Seed, s: State, nowMs: number, hiMs = nowMs): Generator<void, TableRead> {
+  stepAt("graph");
+  yield* T.graphSteps(seed, s);
   stepAt("read");
   const r = readTable(seed, s, nowMs, hiMs);
   yield;
@@ -1465,6 +1467,8 @@ const recentFillsSliced = (seed: Seed, s: State, nowMs: number) => {
 };
 function* recentFillsSteps(seed: Seed, s: State, nowMs: number): Generator<void, Map<string, { fn: string; ym: string }[]>> {
   let step = 0;
+  stepAt("graph");
+  yield* T.graphSteps(seed, s);
   stepAt("read");
   const r = readTable(seed, s, nowMs, hourEnd(nowMs));
   stepAt("fills");

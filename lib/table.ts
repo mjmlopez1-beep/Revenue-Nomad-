@@ -2802,10 +2802,23 @@ function graph(seed: Seed, s: State): Graph {
   while (!r.done) r = steps.next();
   return r.value;
 }
+const GRAPH_SLICE_MS = 20;
+/** True once GRAPH_SLICE_MS have gone by since it last said so. */
+const graphDue = () => {
+  let since = performance.now();
+  return () => {
+    const now = performance.now();
+    if (now - since < GRAPH_SLICE_MS) return false;
+    since = now;
+    return true;
+  };
+};
 function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
   // A draft a change is making (mutate): read as it is now, with no draft made for each record read (lib/cow.ts readOf).
   s = readOf(s);
   let step = 0;
+  // Inside a long loop: a stop only once GRAPH_SLICE_MS have gone by, so a caller that waits a turn at each never waits more turns than the work is worth.
+  const due = graphDue();
   const g: Graph = { companies: new Map(), engagements: new Map(), contacts: new Map() };
   // A firm in the seed (an admin added its name after the seed was built) is left out, unless a member holds a seat there.
   const firms = seedFirmIds(seed);
@@ -2829,12 +2842,22 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
     }
     return !memberHoldsSeat(s, seats);
   };
-  for (const c of seed.companies) if (!out.has(c.id) && placeholderOut(c.id, c.fields.name ?? "")) out.add(c.id);
-  for (const c of s.companies) if (!out.has(c.id) && placeholderOut(c.id, c.name)) out.add(c.id);
+  for (const c of seed.companies) {
+    if ((++step & 127) === 0 && due()) yield;
+    if (!out.has(c.id) && placeholderOut(c.id, c.fields.name ?? "")) out.add(c.id);
+  }
+  for (const c of s.companies) {
+    if ((++step & 127) === 0 && due()) yield;
+    if (!out.has(c.id) && placeholderOut(c.id, c.name)) out.add(c.id);
+  }
   yield;
   // The name shown is the brand alone, capitalised (lib/companyDisplayName.ts, owner audit 2026-12-03): the stored name is kept as it was.
-  for (const c of seed.companies) if (!out.has(c.id)) g.companies.set(c.id, { id: c.id, seedFields: correctedFields(c, s), name: displayCompanyName(c.fields.name ?? "") });
+  for (const c of seed.companies) {
+    if ((++step & 127) === 0 && due()) yield;
+    if (!out.has(c.id)) g.companies.set(c.id, { id: c.id, seedFields: correctedFields(c, s), name: displayCompanyName(c.fields.name ?? "") });
+  }
   for (const c of s.companies) {
+    if ((++step & 127) === 0 && due()) yield;
     if (g.companies.has(c.id) || out.has(c.id)) continue;
     // A name a member typed is shown as they typed it ("TEST - delete me" stays whole, never "TEST"): only a name read
     // off a website or a scan has a tagline to drop (CLAUDE.md: when a member tells us about their own work, we take it).
@@ -2886,7 +2909,7 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
   }
   // Leaders named on each company's own website: decision makers on the record, like any other person there.
   yield;
-  if (s.leaders) leaderPeople(seed, s, g);
+  if (s.leaders) yield* leaderPeople(seed, s, g);
   yield;
   // Everyone on file at each company, for the same person on two records there (samePersonHeld).
   const atCompany = new Map<string, PersonNode[]>();
@@ -3305,8 +3328,7 @@ const keptGraphs = new WeakSet<Graph>();
 async function viewGraphSliced(seed: Seed, s: State, pause: () => Promise<void> | void): Promise<Graph> {
   const hit = viewGraphs.get(s);
   if (hit && hit.seed === seed) return hit.g;
-  graphBuilds++;
-  const steps = graphSteps(seed, s);
+  const steps = viewGraphSteps(seed, s);
   let stretch = performance.now();
   let r = steps.next();
   while (!r.done) {
@@ -3316,11 +3338,21 @@ async function viewGraphSliced(seed: Seed, s: State, pause: () => Promise<void> 
     r = steps.next();
   }
   took("graph", stretch);
+  return r.value;
+}
+/** viewGraph in steps, for a pass that is one itself (lib/radar/signals.ts, runSliced): the kept graph, or built and kept. */
+function* viewGraphSteps(seed: Seed, s: State): Generator<void, Graph> {
+  if (!served(s)) return graph(seed, s);
+  const hit = viewGraphs.get(s);
+  if (hit && hit.seed === seed) return hit.g;
+  graphBuilds++;
+  const g = yield* graphSteps(seed, s);
+  // Built whole by a reader that could not wait, between two steps: that one is kept.
   const now = viewGraphs.get(s);
   if (now && now.seed === seed) return now.g;
-  viewGraphs.set(s, { seed, g: r.value });
-  keptGraphs.add(r.value);
-  return r.value;
+  viewGraphs.set(s, { seed, g });
+  keptGraphs.add(g);
+  return g;
 }
 /**
  * A draft inside mutate() whose changes so far reach none of `reads` (top-level parts): the served state it was made
@@ -14245,6 +14277,7 @@ export const tableInternals = {
     const pause = pauseFor(s);
     return pause ? viewGraphSliced(seed, s, pause) : viewGraph(seed, s);
   },
+  graphSteps: viewGraphSteps,
   pauseFor, signedIn, valueOf, live, cellOf, identityHidden, tracksOf, pubId, inboxKey, firstName, ID_KEY,
   // What every table reads first on a served state (its graph, facts by record, members, fractionals...), worked out in steps and kept.
   prepare: (seed: Seed, s: State): Promise<void> | void => prepare(seed, s),
@@ -17556,11 +17589,14 @@ const likelyGuess = (node: Node, s: State) => !!(node as PersonNode).likely && !
  * added again. Then a likely email for each leader with none, from the pattern of the emails
  * members added at the company's domain (lib/leaders/likely.ts).
  */
-function leaderPeople(seed: Seed, s: State, g: Graph) {
+function* leaderPeople(seed: Seed, s: State, g: Graph): Generator<void, void, void> {
+  let step = 0;
+  const due = graphDue();
   let priv: Set<string> | null = null;
   let byCompany: Map<string, PersonNode[]> | null = null;
   const added: PersonNode[] = [];
   for (const [cid, rec] of Object.entries(s.leaders ?? {})) {
+    if ((++step & 127) === 0 && due()) yield;
     if (!rec.top && !Object.values(rec.functions).some((l) => l.name)) continue;
     const c = g.companies.get(cid);
     if (!c || !namesAllowedAt(c, s)) continue;
@@ -17595,6 +17631,7 @@ function leaderPeople(seed: Seed, s: State, g: Graph) {
   }
   // A likely email: at least LIKELY_MIN emails members added at the company's own domain, all one pattern.
   for (const node of added) {
+    if ((++step & 127) === 0 && due()) yield;
     if (byField(s, "values", node.id, "email")) continue;
     const domain = siteKey(live(g.companies.get(node.companyId), s, "website"));
     if (!domain || domain.includes("/")) continue;
