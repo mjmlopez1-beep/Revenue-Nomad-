@@ -4,7 +4,8 @@
 import { useRef, useState, type ReactNode } from "react";
 import type { FractionalRec } from "@/lib/tableTypes";
 import type { Pic } from "@/lib/avatar";
-import { STAGE_WORDS, type PipelineRec } from "@/lib/pipeline";
+import { introSays } from "../IntroLine";
+import { STAGE_WORDS, type IntroRec, type PipelineRec } from "@/lib/pipeline";
 import { bestBuyer } from "@/lib/moves";
 import { HIDDEN_COMPANY } from "@/lib/tableFields";
 import { Avatar } from "../../ui/Avatar";
@@ -19,8 +20,12 @@ import { CoMark } from "../ui3/work/parts";
 export interface About {
   who: { id?: string; name: string; first: string; title: string; pic?: Pic };
   rec: FractionalRec | null;
+  /** What they do, and where. */
+  role: string;
   /** The company in question, when there is one: what it is here, its words when the member can't see it, and the seat. */
   co: { id: string; label: string; words: string; seat: string } | null;
+  /** An intro asked for here, and where it stands. */
+  intro: IntroRec | null;
   /** The company both know (its name), said on its row. */
   both: string | null;
 }
@@ -39,7 +44,7 @@ export function Details({ x, entries, onProfile, onPass, onClose }: { x: About; 
         <Avatar className="ms2-av" name={x.who.name} id={x.who.id} pic={x.rec?.pic ?? x.who.pic} px={44} label="" />
         <div className="ms2-who">
           <h2>{x.who.name}</h2>
-          <span>{x.who.title || x.rec?.title || ""}</span>
+          <span>{x.role}</span>
         </div>
         <button type="button" className="ms2-ib" aria-label="Close" onClick={onClose}>
           <Ic n="x" />
@@ -57,12 +62,12 @@ export function Details({ x, entries, onProfile, onPass, onClose }: { x: About; 
             <button key={s.co} type="button" className="ms2-co-row" onClick={() => app.openCompany(s.co!)}>
               <CoMark i={info} s={44} />
               <b>{info!.c.name}</b>
-              <span>{info!.c.name === x.both ? "You know them too." : s.now ? "There now." : "Before."}</span>
+              <span>{info!.c.name === x.both ? "You know them too." : s.now ? "Works there now." : "Worked there before."}</span>
             </button>
           ))}
         </section>
       )}
-      {x.co && <Company x={x.co} entries={entries} onPass={onPass} />}
+      {x.co && <Company x={x.co} intro={x.intro ? introSays(x.intro, x.who.first) : ""} entries={entries} onPass={onPass} />}
     </>
   );
 }
@@ -78,7 +83,7 @@ export function DetailsLayer({ children, onClose, label }: { children: ReactNode
   );
 }
 
-function Company({ x, entries, onPass }: { x: NonNullable<About["co"]>; entries: PipelineRec[]; onPass: (id: string) => void }) {
+function Company({ x, intro, entries, onPass }: { x: NonNullable<About["co"]>; intro: string; entries: PipelineRec[]; onPass: (id: string) => void }) {
   const app = useApp();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -125,6 +130,12 @@ function Company({ x, entries, onPass }: { x: NonNullable<About["co"]>; entries:
             <dd>
               <FactCell t={{ entity: "contact", id: buyer.p.id, field: "email" }} cell={buyer.p.cells.email} at={name} />
             </dd>
+          </>
+        )}
+        {intro && (
+          <>
+            <dt>Intro</dt>
+            <dd>{intro}</dd>
           </>
         )}
         {entry && (

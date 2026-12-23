@@ -509,7 +509,7 @@
   min-height: 44px;
 }
 
-/* The new look's parts other pages draw too (IntroLine.tsx, alerts/Workflows.tsx). Its page is messages/messages2.css. */
+/* The new look's parts other pages draw too (alerts/Workflows.tsx). Its page is messages/messages2.css. */
 .tp-app .tp-main-page.ms2-host {
   padding: 0;
   max-width: none;
@@ -519,34 +519,6 @@
 .tp-phone .tp-main-page.ms2-host {
   padding: 0 0 48px;
   overflow: visible;
-}
-.ms2-btn {
-  height: 36px;
-  padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--body-ink);
-  font-size: var(--m-fs-14);
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  white-space: nowrap;
-}
-.ms2-btn:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-.ms2-btn-pine {
-  border-color: var(--pine);
-  background: var(--pine);
-  color: #fff;
-  font-weight: 700;
-}
-.ms2-btn-pine:hover:not(:disabled) {
-  background: var(--pine-hover);
 }
 .ms2-earn {
   align-self: flex-start;
@@ -569,24 +541,4 @@
   border-radius: 999px;
   padding: 2px 8px;
   white-space: nowrap;
-}
-.ms2-intro {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  padding: 7px 18px;
-  background: #f5f7f6;
-  border-bottom: 1px solid var(--line);
-  line-height: 20px;
-  color: var(--ink);
-}
-.ms2-intro svg {
-  color: var(--pine);
-}
-.ms2-intro.made {
-  background: #e7ede8;
-}
-.ms2-intro-t {
-  flex: 1 1 240px;
 }

@@ -12,8 +12,10 @@ import { Avatar } from "../../ui/Avatar";
 import { useToast } from "../../ui/shared";
 import { useApp } from "../shell/pages";
 import { openWay } from "../network/useWays";
-import { IntroLine } from "../IntroLine";
+import { useIntro } from "../IntroLine";
+import type { CoInfo } from "../model";
 import { Ic } from "../ui3/icons";
+import { CoMark } from "../ui3/work/parts";
 import { RowMenu, type MenuItem } from "../ui3/parts";
 import { send, tellUnread, type Act, type ActAnswer } from "./data";
 import { linesOf, timeOf } from "./lines";
@@ -27,12 +29,14 @@ const NEAR = 48;
 const HOLD_MS = 420;
 
 export function Thread({
-  c, notes, member, role, kind, lead, both, details, onDetails, onBack, onRead, onOlder, put, composer,
+  c, notes, member, role, bothCo, kind, lead, both, details, onDetails, onBack, onRead, onOlder, put, composer,
 }: {
   c: ConversationRec;
   notes: Note[];
   member: string;
-  /** What they do, from their card, when the conversation has no title for them. */
+  /** The company both know, for its logo. */
+  bothCo: CoInfo | null;
+  /** What they do, and where when they are there now and the member can see the company. */
   role: string;
   kind: Kind;
   lead: LeadRec | null;
@@ -166,7 +170,8 @@ export function Thread({
   const card = useMemo(() => (lead ? <LeadCard l={lead} first={c.with.first} /> : null), [lead, c.with.first]);
 
   const co = lead ? lead.company : c.about.companyId;
-  const menu: MenuItem[] = [];
+  const intro = useIntro(c);
+  const menu: MenuItem[] = [...intro];
   if (co) menu.push({ icon: "building", label: "Open the company", onClick: () => app.openCompany(co) });
   if (!c.pod && !c.podAsk && c.status === "open" && !c.blocked && !c.started) menu.push({ icon: "door", label: "Not now", sub: `${c.with.first} sees you are not taking intros.`, onClick: () => void run({ type: "message.close", conversationId: c.id }, say) });
   if (!c.pod) menu.push(c.blocked ? { icon: "check", label: `Unblock ${c.with.first}`, onClick: () => void run({ type: "message.block", conversationId: c.id, on: false }, say) } : { icon: "hide", label: `Block ${c.with.first}`, onClick: () => setAsking(true) });
@@ -184,11 +189,12 @@ export function Thread({
         <Avatar className="ms2-av" name={c.with.name} id={c.with.id} pic={c.with.pic} px={44} label="" />
         <div className="ms2-who">
           <h2 id={`${id}-h`}>{c.with.name}</h2>
-          <span>{c.pod ? (c.pod.members.length ? `You, ${c.pod.members.join(", ")}` : "Just you so far") : c.with.title || role}</span>
+          <span>{c.pod ? (c.pod.members.length ? `You, ${c.pod.members.join(", ")}` : "Just you so far") : role || c.with.title}</span>
         </div>
         {both && !details && (
           <button type="button" className="ms2-both" onClick={onDetails}>
-            You both know {both}
+            <CoMark i={bothCo} name={both} s={28} />
+            <span>You both know {both}</span>
           </button>
         )}
         {c.pod ? (
@@ -204,10 +210,11 @@ export function Thread({
       </header>
       {both && (
         <button type="button" className="ms2-strip" onClick={onDetails}>
-          You both know {both} <Ic n="right" />
+          <CoMark i={bothCo} name={both} s={28} />
+          <span>You both know {both}</span>
+          <Ic n="right" />
         </button>
       )}
-      {(kind === "intro" || kind === "q") && !c.podAsk && <IntroLine c={c} bar />}
       {asking && !c.blocked && (
         <div className="ms2-ask" role="group" aria-label={`Block ${c.with.first}?`}>
           <span>Block {c.with.first}? They can&apos;t write to you, and this conversation closes.</span>

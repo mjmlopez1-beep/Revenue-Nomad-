@@ -359,12 +359,23 @@ export function Messages2() {
   const whoId = m === "compose" ? to?.memberId : open?.with.id;
   const rec = whoId ? recByMember.get(whoId) ?? null : null;
   const both = (whoId && [...(peers?.serve ?? []), ...(peers?.know ?? [])].find((p) => (p.memberId ?? p.id) === whoId)?.both[0]) || null;
+  const named = (id?: string) => {
+    const i = id ? app.byId.get(id) : undefined;
+    return i && !i.c.hidden ? i : null;
+  };
+  const coNamed = (name: string | null) => (name ? (rec?.seats ?? []).map((s) => named(s.co)).find((i) => i?.c.name === name) ?? null : null);
+  // "Fractional CFO at Halcyon Freight": only where they are now, at a company open to the member.
+  const title = (m === "compose" ? to?.title : open?.with.title) || rec?.title || "";
+  const nowAt = [...(rec?.seats ?? [])].filter((s) => s.now && named(s.co)).sort((a, b) => Number(b.co === open?.about.companyId) - Number(a.co === open?.about.companyId))[0];
+  const role = title && nowAt && !/ at /.test(title) ? `${title} at ${named(nowAt.co)!.c.name}` : title;
   const coId = m === "compose" ? to?.seat?.companyId : open ? (lead ? lead.company : open.about.companyId) : null;
   const about: About | null = (open && !open.pod) || (m === "compose" && to)
     ? {
         who: open ? open.with : { id: to!.memberId, name: to!.name, first: to!.first, title: to!.title, pic: to!.pic },
         rec,
         both,
+        role,
+        intro: open ? introMap.get(open.id) ?? null : null,
         co: coId ? { id: coId, label: lead ? (lead.side === "to-you" ? "Referred to you" : "You referred") : "The company in question", words: open ? companyWords(open, lead) : "", seat: open && !lead ? [open.about.seat, open.about.years].filter(Boolean).join(", ") : open ? lead?.role ?? "" : toSeat?.role ?? "" } : null,
       }
     : null;
@@ -393,7 +404,8 @@ export function Messages2() {
         c={open}
         notes={openNotes}
         member={me.id}
-        role={rec?.title ?? ""}
+        role={role}
+        bothCo={coNamed(both)}
         kind={kind!}
         lead={lead}
         both={both}

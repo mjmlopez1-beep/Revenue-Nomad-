@@ -226,6 +226,13 @@ check("too much was missed to join: nothing moves, and Merlin is asked for the r
 S.forget();
 const api = readFileSync("app/api/table/route.ts", "utf8");
 check("a note's answer brings back the last messages only, when the page asks for that", /if \(Number\(body\.tail\) > 0 && out\.conversation\) out\.conversation = partOf\(/.test(api) && /post<ActAnswer>\(\{ action, tail: 40 \}\)/.test(readFileSync("app/post/messages/data.ts", "utf8")));
+console.log("\n7. The approved look");
+const th = readFileSync("app/post/messages/Thread.tsx", "utf8");
+const css2 = readFileSync("app/post/messages/messages2.css", "utf8");
+check("people's pictures are round", /\.ms2 \.ms2-av \{[^}]*border-radius: 50%/.test(css2));
+check("the intro ask is in the More menu, never a strip over the thread", /useIntro\(c\)/.test(th) && !/IntroLine c=/.test(th) && /label: "Log an intro ask"/.test(readFileSync("app/post/IntroLine.tsx", "utf8")));
+check("\"at\" a company only where they are now and the member can see it", /filter\(\(s\) => s\.now && named\(s\.co\)\)/.test(readFileSync("app/post/messages/Messages2.tsx", "utf8")));
+check("the Ctrl+K list closes on Escape", /e\.key === "Escape"\) \{\s*e\.preventDefault\(\);\s*e\.stopPropagation\(\);\s*return onClose\(\)/.test(readFileSync("app/post/messages/List.tsx", "utf8")));
 void CLEO;
 
 rmSync(dir, { recursive: true, force: true });
