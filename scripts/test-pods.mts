@@ -244,6 +244,8 @@ async function main() {
     check("  nothing is stored, and a search by name doesn't find them", !(await t.loadState()).pods!.list.find((p) => p.id === start)!.invites.some((i) => i.to === "mem_x4") && (await P.memberSearch(NELL, start, "ed")).members.length === 0);
     check("  another leader still can", (await P.podAct(JO, { op: "invite", pod: POD, member: pub("mem_x4") })).message.startsWith("Invite sent"));
     await P.podAct(JO, { op: "uninvite", pod: POD, member: pub("mem_x4") });
+    await blocks({});
+    check("  lifted: the waiting invite is there again, and the leader can invite the other too", (await P.podsList(X3)).invites.length === 1 && (await P.podAct(NELL, { op: "invite", pod: start, member: pub("mem_x4") })).message.startsWith("Invite sent"));
     await P.podAct(NELL, { op: "leave", pod: start });
     // In a pod they share: Bo blocked Rita.
     await blocks({ mem_bo: ["mem_rita"] });

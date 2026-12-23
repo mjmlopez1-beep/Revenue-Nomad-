@@ -667,6 +667,8 @@ async function main() {
       s.blocks = {};
       s.pipeline!.mem_ana = kept;
     });
+    const again = await PA.performPipeline(ANA, { type: "pipeline.intro", conversationId: cv.id } as never).then((x) => x.message, (e: Error) => e.message);
+    check("  lifted: Cy sees the ask again, and Ana can ask", (await view(CY)).intros.some((i) => i.id === ask!.id) && again === "That ask is logged already.", again);
   }
   check("Bo can't mark it", !!(await refused(PA.performPipeline(BO, { type: "pipeline.introMark", id: ask!.id, status: "made" } as never))));
   r = await PA.performPipeline(CY, { type: "pipeline.introMark", id: ask!.id, status: "made" } as never);
