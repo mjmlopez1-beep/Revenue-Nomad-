@@ -101,7 +101,7 @@ async function main() {
   /* ----- the words ----- */
   check("a locked company is described, never named", L.lockedName("Fintech") === "A fintech company" && L.lockedName("Insurance") === "An insurance company" && L.lockedName("SaaS") === "A SaaS company" && L.lockedName(null) === "This company");
   check("a locked company's role, by its function", L.lockedTitle("RevOps") === "Fractional RevOps role" && L.lockedTitle(null) === "Fractional role");
-  check("warm paths in words", L.warmWords(3) === "3 warm paths" && L.warmWords(1) === "1 warm path" && L.warmWords(0) === "No warm path yet");
+  check("ways in, in words: the count holds connections never in touch, so it never says warm", L.warmWords(3) === "3 ways in" && L.warmWords(1) === "1 way in" && L.warmWords(0) === "No way in yet");
   check("the count, the foot and the function button", L.rolesWords(412) === "412 open roles" && L.rolesWords(1) === "1 open role" && L.showingWords(50, 1412) === "Showing 50 of 1,412" && L.fnPickWords([]) === "All" && L.fnPickWords(["Legal"]) === "Legal" && L.fnPickWords(["Sales", "RevOps"]) === "2 picked");
   check("the empty list names what was asked", L.emptyWords({ q: "biotech", fns: ["Legal"], chips: [] }) === "No Legal roles match \u201cbiotech\u201d" && L.emptyWords({ q: "", fns: [], chips: ["fresh"] }) === "No roles match these filters" && L.emptyWords({ q: "", fns: [], chips: [] }) === "No open roles right now");
   check("rates in words", L.rateWords("$175/hr") === "$175 an hour" && L.rateWords("$12,000 a month") === "$12,000 a month");
