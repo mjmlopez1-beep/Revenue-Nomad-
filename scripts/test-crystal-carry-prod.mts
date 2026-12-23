@@ -15,8 +15,9 @@ import { rmSync } from "node:fs";
 import { makeWorld } from "./perf-world.mts";
 
 const PROD_FLAGS = ["RN_PEOPLE_MOVES", "RN_INVESTOR_GRAPH", "RN_INVESTOR_HISTORY", "RN_INVESTORS", "RN_PODS", "RN_UI3", "RN_GOOGLE", "RN_HEADCOUNT", "RN_FUNDING", "RN_ABOUT", "RN_WEBSITES", "RN_STARTER", "RN_OWNSITES", "RN_LEADERS"];
-const W = makeWorld({ companies: 1200, history: true });
-Object.assign(process.env, W.env("http://127.0.0.1:1"), { RN_SLOW: "off" }, Object.fromEntries(PROD_FLAGS.map((f) => [f, "1"])));
+const W = makeWorld({ companies: 1200, history: true, seated: "active" });
+Object.assign(process.env, W.env("http://127.0.0.1:1"), { RN_SLOW: "off", RN_PASS_STALE_MIN_MS: "600000" }, Object.fromEntries(PROD_FLAGS.map((f) => [f, "1"])));
+// (No pass counts as slow here: on a busy machine a slow one is rightly served from before, and this compares exact answers.)
 globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
 process.once("exit", () => rmSync(W.dir, { recursive: true, force: true }));
 
@@ -123,6 +124,18 @@ await mutate((s) => {
   check("facts on people likewise, and never every fact", personReads.length > 0 && personOutside.length === 0 && valueScans === 0, { reads: personReads.length, personOutside: personOutside.slice(0, 2), valueScans });
 }
 
+/** The companies of every member's seats, now: most people added below are away from them. */
+const seatCompanies = async () => {
+  const s = await T.loadState();
+  return new Set(T.tableInternals.memberIndex(seed, s).all.flatMap((m) => [...T.memberSeatCompanyIds(seed, s, m.id)]));
+};
+
+/** Companies the page lists (their public ids) where no member holds a seat. */
+const awayFrom = (seats: ReadonlySet<string>) => {
+  const theirs = new Set([...seats].map((id) => T.tableInternals.pubId(id)));
+  return pub.filter((p) => !theirs.has(p));
+};
+
 /* ---------- 2. carried across people away from every seat company, not at one ---------- */
 const sameAsFresh = async (label: string, expectCarry: boolean) => {
   const s = await T.loadState();
@@ -138,21 +151,19 @@ const sameAsFresh = async (label: string, expectCarry: boolean) => {
 {
   const s0 = await T.loadState();
   for (const id of members) R.dayRowsKept(seed, s0, memberOf(s0, id), NOW);
-  // The companies of every member's seats, to add people away from them.
-  const seatCos = new Set<string>();
-  for (const m of T.tableInternals.memberIndex(seed, s0).all) for (const id of T.memberSeatCompanyIds(seed, s0, m.id)) seatCos.add(id);
+  const seatCos = await seatCompanies();
+  const far = W.companies.slice(400).map((c) => c.id).filter((id) => !seatCos.has(id));
   check("the seat company is a member's seat company", seatCos.has(SEAT));
-  const g = T.tableInternals.graph(seed, s0);
-  const away = pub.filter((p) => !seatCos.has(p)).slice(0, 4);
+  const away = awayFrom(seatCos);
   for (let i = 0; i < 3; i++) await T.perform(tokenOf.get(W.WRITER.id)!, { type: "addPerson", companyId: away[i], engagementId: null, person: { name: `Made Upperson${String.fromCharCode(97 + i)}`, title: "VP Sales" } } as never, "http://127.0.0.1:1");
   const k1 = await sameAsFresh("three people added away from every seat company", true);
   check("and A's days still hold the people move", k1[0].includes("people-move"));
   // A person named as the mover, but away from every seat company: no move can come of it, so carried.
   await mutate((s) => {
-    s.contacts = [...arr(s, "contacts"), { id: "p_madeup_far", companyId: W.companies[400].id, engagementId: null, by: W.WRITER.id, at: iso(NOW) }];
+    s.contacts = [...arr(s, "contacts"), { id: "p_madeup_far", companyId: far[0], engagementId: null, by: W.WRITER.id, at: iso(NOW) }];
     s.values = { ...obj(s, "values"), "p_madeup_far.name": { value: "Quinn Movingpf", status: "live", at: iso(NOW), by: W.WRITER.id } };
   });
-  await sameAsFresh("a person with the mover's name away from every seat company", seatCos.has(W.companies[400].id) ? false : true);
+  await sameAsFresh("a person with the mover's name away from every seat company", true);
   // At the seat company: the person can be someone A worked with, so worked out again.
   await mutate((s) => {
     s.contacts = [...arr(s, "contacts"), { id: "p_madeup_seatmate", companyId: SEAT, engagementId: null, by: W.WRITER.id, at: iso(NOW) }];
@@ -163,14 +174,16 @@ const sameAsFresh = async (label: string, expectCarry: boolean) => {
   await mutate((s) => void (s.values = { ...obj(s, "values"), "p_madeup_mover.title": { value: "Head of Sales", status: "live", at: iso(NOW), by: W.WRITER.id } }));
   await sameAsFresh("a fact on a person at a member's seat company, alone (no person added)", false);
   await mutate((s) => {
-    s.contacts = [...arr(s, "contacts"), { id: "p_madeup_far2", companyId: W.companies[401].id, engagementId: null, by: W.WRITER.id, at: iso(NOW) }];
+    s.contacts = [...arr(s, "contacts"), { id: "p_madeup_far2", companyId: far[1], engagementId: null, by: W.WRITER.id, at: iso(NOW) }];
     s.values = { ...obj(s, "values"), "p_madeup_mover.title": { value: "CRO", status: "live", at: iso(NOW), by: W.WRITER.id } };
   });
   await sameAsFresh("a person added far away and a fact on the mover in one commit", false);
   // Taking the mover away: worked out again, and the move is gone from the days worked out anew.
   await mutate((s) => void (s.contacts = arr(s, "contacts").filter((p) => p.id !== "p_madeup_mover")));
   const k2 = await sameAsFresh("the mover taken off the seat company", false);
-  check("and with the mover gone the move is gone too", !k2[0].includes("people-move"));
+  // A may have other moves from other seats: Quinn's is the one that goes.
+  const quinn = movesOf(seed, await T.loadState(), A, NOW).filter((m) => m.toCompanyId === NEWCO && m.fromCompanyId === SEAT);
+  check("and with the mover gone the move is gone too", k1[0].includes("Quinn Movingpf") && !k2[0].includes("Quinn Movingpf") && !quinn.length, { before: k1[0].includes("Quinn Movingpf"), after: k2[0].includes("Quinn Movingpf"), quinn });
 }
 
 /* ---------- 3. Google companies: what they read of people, with production's flags ---------- */
@@ -230,7 +243,7 @@ const sameAsFresh = async (label: string, expectCarry: boolean) => {
   check("nor any fact on a person, and never every fact", personOutside.length === 0 && valueScans === 0, { personOutside: personOutside.slice(0, 2), valueScans });
   G.companiesOf(seed, s, net(s), NOW, memberOf(s, B));
   const c0 = G.companiesStats().carried;
-  const at = pub.slice(20, 23);
+  const at = awayFrom(await seatCompanies()).slice(20);
   for (let i = 0; i < 2; i++) await T.perform(tokenOf.get(W.WRITER.id)!, { type: "addPerson", companyId: at[i], engagementId: null, person: { name: `Made Googleperson${String.fromCharCode(97 + i)}`, title: "VP Sales" } } as never, "http://127.0.0.1:1");
   const s2 = await T.loadState();
   const kept = JSON.stringify(G.companiesOf(seed, s2, net(s2), NOW, memberOf(s2, B)));

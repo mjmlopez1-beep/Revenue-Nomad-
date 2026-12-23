@@ -213,6 +213,7 @@ Not called: no AI model provider (except Anthropic's API for Merlin drafting or 
 | `RN_GOOGLE=1` | off unless set | The Google network: no page, no tool, no Google calls. | `lib/google/types.ts` `networkOn` |
 | `RN_CALL_TRIGGERS=1` | off unless set | "A call ends" workflows: no trigger in the builder, no recipes, nothing read from a call recorder, no `get_call_pack` tool. Needs `RN_WORKFLOWS=1` and a call recorder (`RN_GRANOLA=1` or `RN_FATHOM=1`). | `lib/calls/index.ts` `callTriggersOn` |
 | `RN_FATHOM=1` | off unless set | Fathom: no row in Settings, Connections, no calls to Fathom. | `lib/calls/fathom.ts` `fathomOn` |
+| `RN_CHAT_LIVE=1` | off unless set | New messages show by themselves (server-sent events on `/api/table/live`: a conversation's id and the kind of change, to its own members only, never a word of it). Off: the page checks every 15 seconds, and `/api/table/live` answers 404. | `lib/chatLive.ts` `chatLiveOn` |
 | `RN_WORKFLOWS=1` | off unless set | Workflows (Beta): the Workflows tab says Coming soon, nothing saves, runs or spends, and Messages shows no drafts. | `lib/workflows/run.ts` `workflowsOn` |
 | `RN_SUGGEST=on` | off unless set | Suggested additions from your connections: no list, no add (`lib/paths/suggest.ts`). | `lib/paths/suggest.ts` `suggestOn` |
 | `RN_PATHS=off` | on | The member's own LinkedIn file and contacts CSV, People I know, ways in and Your way in, all together. With it on they work with or without Google. | `lib/paths/index.ts` `pathsOn` |

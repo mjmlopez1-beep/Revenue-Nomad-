@@ -133,8 +133,8 @@ export function draftMessage(f: DraftFacts, voice?: VoiceProfile | VoiceStyle | 
 
 /** What the "Drafted by Merlin" line says about how the draft was written. */
 export function draftWords(o: { ai: boolean; voiced: boolean }): string {
-  if (o.ai) return "Merlin wrote it from this conversation, in your voice. Merlin never reads your email.";
+  if (o.ai) return "Written from this conversation. Merlin never reads your email.";
   return o.voiced
-    ? "Drafted from a template in your voice. No drafting allowance used. Merlin never reads your email."
-    : "Drafted from a template. Describe how you write in Settings, Voice, and every draft follows it. Merlin never reads your email.";
+    ? "From a template, no allowance used. Merlin never reads your email."
+    : "From a template. Merlin never reads your email.";
 }

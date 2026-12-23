@@ -116,6 +116,13 @@ check("frame: the new design's frame draws its own mark, the brand's", /<NavMark
 check("frame: the look is this browser's last one, else the server's switches", /readLook/.test(skel) && /: look;/.test(skel) && /writeLook\(f\.view\.me\)/.test(root) && /writeLook\(r\.view\.me\)/.test(root));
 check("frame: the server hands the look to the frame", /look=\{start === "member" \? rootLook\(\) : null\}/.test(read("app/page.tsx")) && /look=\{start === "member" \? rootLook\(\) : null\}/.test(read("app/beta/page.tsx")));
 check("frame: its sidebar is the app's evergreen, its width the app's", /\.sk-u3 \.sk-rail\{width:252px;border-right:0;background:#0b1d18\}/.test(root) && /--m-nav: #0b1d18/.test(read("app/post/ui3/ui3.css")) && /--m-nav-w: 252px/.test(read("app/post/ui3/ui3.css")));
+{
+  // The menu's width at each screen size (owner, 2026-12-23) is written twice: the app's and the loading frame's. They agree, so nothing moves as the app opens.
+  const sh = read("app/post/ui3/shell.css"), ui = read("app/post/ui3/ui3.css");
+  const app = [/max-width: 1100px\) \{\s*\.ui3 \{ --m-nav-w: (\d+)px/.exec(ui)?.[1], /min-width: 1101px\) \{\s*\.tp-app\.ui3 \{ --m-nav-w: (\d+)px/.exec(sh)?.[1], /min-width: 1600px\) \{\s*\.tp-app\.ui3 \{ --m-nav-w: (\d+)px/.exec(sh)?.[1]];
+  const frame = [/max-width:1100px\)\{\.sk-u3 \.sk-rail\{width:(\d+)px/.exec(root)?.[1], /min-width:1101px\)\{\.sk-u3 \.sk-rail\{width:(\d+)px/.exec(root)?.[1], /min-width:1600px\)\{\.sk-u3 \.sk-rail\{width:(\d+)px/.exec(root)?.[1]];
+  check("frame: the menu is as wide while loading as after, at every size (232, 280, 320)", app.join() === "232,280,320" && frame.join() === app.join());
+}
 check("frame: the look hint holds no member data", /me\.ui2 && me\.ui3 \? "u3s" : "-"/.test(root));
 const bm = read("app/ui/BrandMark.tsx");
 check("frame: NavMark is the new brand's mark on dark, or the new design's", /export function NavMark/.test(bm) && /\/brand\/skin\/mark-on-dark\.svg/.test(bm));

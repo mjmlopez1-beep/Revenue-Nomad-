@@ -13,8 +13,8 @@ import { pipelineViewFor } from "../pipelineActions";
 import type { IntroRec, PipelineRec, PipelineView } from "../pipeline";
 import { radarView } from "../radar";
 import type { RadarRow } from "../radar/types";
-import { localDay } from "../localDay";
-import { loadSeed, loadState, memberByToken, tableInternals as T, viewPatch, type Seed, type State } from "../table";
+import { localDay, realZone } from "../localDay";
+import { loadSeed, loadState, memberByToken, tableInternals as T, viewPatch, zoneOf, type Seed, type State } from "../table";
 import { askOf, companyRecord, type AskAnswer, type CompanyRecord } from "./record";
 
 const nameKey = (n: string) => n.toLowerCase().replace(/\s+/g, " ").trim();
@@ -60,7 +60,7 @@ export async function companyRecords(token: string | null, pubs: readonly string
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const m = memberByToken(seed, token, s);
   if (!m) return out;
-  const today = localDay(nowMs, o.tz ?? "UTC");
+  const today = localDay(nowMs, realZone(o.tz) ?? zoneOf(s, m.id));
   const recs = new Map((patch.companies ?? []).map((c) => [c.id, c] as const));
   const answers = askAnswers(seed, s, m.id, pipe.intros);
   for (const id of ids) {

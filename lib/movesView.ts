@@ -58,12 +58,16 @@ export interface MovesAnswer {
  * then crystalList puts them on top of Crystal Ball in this order). On Free the first move is today's free move, pinned
  * for the day (MoveLog.free) so the server opens that one company free and no other. On Pro and the trial, a company
  * that arrived after the morning (RadarRow.live) is a new move after the first three.
+ *
+ * "Today" for what the member added or marked done is their own calendar day (lib/localDay.ts): in `tz`, their browser's,
+ * when the caller has it (Home), else in the last zone their browser sent (lib/table.ts zoneOf), so the morning email,
+ * Slack, Crystal Ball's page and the connector turn over when Home does.
  */
-export async function movesFor(token: string | null, opts: { rv?: RadarView | null; nowMs?: number } = {}): Promise<MovesAnswer | null> {
+export async function movesFor(token: string | null, opts: { rv?: RadarView | null; nowMs?: number; tz?: string | null } = {}): Promise<MovesAnswer | null> {
   const nowMs = opts.nowMs ?? Date.now();
   const rv = opts.rv ?? (await radarView(token));
   if (!rv) return null;
-  const st = await moveState(token, nowMs);
+  const st = await moveState(token, nowMs, opts.tz);
   if (!st) return null;
   // The day's companies in Crystal Ball's order, without the ones done or snoozed, a few more than are shown so the best ways in can lead.
   // Hiring now highest (owner, Dec 16, 2026): a company with an open role in the member's function is always a candidate.
@@ -75,9 +79,9 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
   let liveRows = st.crystal === "all" ? open.filter((r) => r.live).slice(0, MOVE_CANDIDATES) : [];
   // The first three (lib/firstThree.ts, owner Dec 21, 2026) read the latest day and then what Crystal Ball holds in its
   // own range (the list its page and onboarding show), so a leader's opening posted last week is not lost to an Account
-  // Executive posting that arrived today. A day whose moves were all marked done stays done; one the member said Not now to,
+  // Executive posting that arrived today. A day whose moves were all marked done stays done until the member's day ends; one the member said Not now to,
   // or added to their targets, gives way to the next ranked company.
-  if (rv.ready && !(rv.rows.length && rv.rows.every((r) => st.done.has(r.id)))) {
+  if (rv.ready && !(rv.rows.length && rv.rows.every((r) => st.done.has(r.id)) && rv.rows.some((r) => st.doneToday.has(r.id)))) {
     const ranged = await radarView(token, null, new Date(nowMs).toISOString(), "auto").catch(() => null);
     const have = new Set([...rows, ...liveRows].map((r) => r.id));
     const more = hiringFirst((ranged?.rows ?? []).filter((r) => seen(r) && !have.has(r.id))).slice(0, MOVE_CANDIDATES);

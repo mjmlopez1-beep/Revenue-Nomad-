@@ -76,7 +76,11 @@ function stretchDone(name: string, t0: number, from: string) {
   }
 }
 
-/** Run the steps to the end, giving the thread back every SLICE_MS. `name`: the pass, for the log (a fixed name). */
+/**
+ * Run the steps to the end, giving the thread back every SLICE_MS. `name`: the pass, for the log (a fixed name). Passes under
+ * way together take one slice each turn of the loop (inTurn): with handBack every one of them ran in the same turn, a hold of
+ * a slice for each member waiting.
+ */
 export async function runSliced<T>(g: Generator<void, T>, name = "pass"): Promise<T> {
   const slice = SLICE_MS();
   stepName = "";
@@ -93,7 +97,7 @@ export async function runSliced<T>(g: Generator<void, T>, name = "pass"): Promis
     if (performance.now() - t0 >= slice) {
       stretchDone(name, t0, from);
       from = step;
-      await handBack();
+      await inTurn();
       t0 = performance.now();
     } else from = step;
   }

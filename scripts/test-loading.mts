@@ -205,8 +205,16 @@ try {
     await api.settle(1500, 20_000);
     const badge = () => page.evaluate(() => document.querySelector('[data-nav="radar"] .m-badge')?.textContent ?? null);
     const settled = await badge();
-    const tiles = await page.evaluate(() => ({ all: document.querySelectorAll("main .m-logo:not(.locked)").length, named: document.querySelectorAll("main .m-logo[data-initials]").length }));
-    ok("UX-5 logo tiles of named companies carry their initials, so the tile is never blank", tiles.all > 0 && tiles.named === tiles.all, JSON.stringify(tiles));
+    // The admin is sent every name: a screen of named companies whatever the made-up seed holds. On a Free member's page each may rightly be locked.
+    const seen = await browser.newContext({ viewport: { width: 1350, height: 896 } });
+    await seen.addCookies([{ name: "rn_table", value: srv.adminCookie, url: srv.base }]);
+    const named = await seen.newPage();
+    await named.goto(srv.base + "/?v=all&t=all", { waitUntil: "commit" });
+    await named.waitForFunction(() => document.querySelectorAll("main .m-logo:not(.locked)").length >= 5, null, { timeout: 60_000 }).catch(() => null);
+    const tilesOn = (p: import("playwright").Page) => p.evaluate(() => ({ all: document.querySelectorAll("main .m-logo:not(.locked)").length, named: document.querySelectorAll("main .m-logo[data-initials]").length }));
+    const [tiles, mine] = [await tilesOn(named), await tilesOn(page)];
+    ok("UX-5 logo tiles of named companies carry their initials, so the tile is never blank", tiles.all >= 5 && tiles.named === tiles.all && mine.named === mine.all, JSON.stringify({ tiles, mine }));
+    await seen.close();
     if (settled) {
       const free = await hold(/\/api\/table\?(radar=1|compact=2)/, 3000);
       await page.reload({ waitUntil: "commit" });

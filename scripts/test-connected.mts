@@ -309,7 +309,8 @@ async function twoMembers(br: import("playwright").Browser, BASE: string) {
     await two.locator(".u3-gearbtn, [aria-label*='ettings']").first().click();
     await two.getByRole("menuitem", { name: "Sign out" }).click();
     // Email sign-in is off here, so Merlin asks first (their link is the only way back): the account's menu, then the question.
-    await two.getByRole("menuitem", { name: "Sign out" }).click();
+    // In that menu by name: on a slow machine the gear's own menu is still there for a moment, and took the second click.
+    await two.locator(".tp-menu").getByRole("menuitem", { name: "Sign out" }).click();
     await two.locator(".tp-menu-ask button", { hasText: "Sign out" }).click();
     const out = await two.waitForFunction((n) => !(window as unknown as { __held?: string }).__held && document.body.innerText.length > 200 && !document.body.innerText.includes(n), b.me, { timeout: 30_000 }).then(() => true, () => false);
     check(`${b.me} signs out: the front page, a new page with nothing in memory`, out && !(await words(two)).includes(b.secret) && new URL(two.url()).search === "", two.url());

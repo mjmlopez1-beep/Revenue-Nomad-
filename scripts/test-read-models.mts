@@ -570,6 +570,13 @@ async function units() {
   {
     // One member's own connections file: a signal for them alone, gone the moment they delete the file.
     const m = W.ACTIVE[5];
+    // The random changes above may have given this member a sent list two days ago, the day the file's rows are dated. A day
+    // whose list went out shows that list as it went out and nothing later, so the count here would be 0, live and stored
+    // alike. Their sent lists are cleared first, so what is checked is the file.
+    await mutate((s) => {
+      const r = obj(s, "radar") as { members?: Record<string, unknown> };
+      s.radar = { ...r, members: { ...r.members, [m.id]: { sent: {}, days: {} } } };
+    });
     await mutate((s) => void (s.paths = { ...obj(s, "paths"), [m.id]: { linkedin: { at: iso(), rows: [], moved: Array.from({ length: 200 }, (_, i) => ({ k: `mv${i}`, c: `Perfco ${i} Labs`, p: "Chief Executive Officer", at: iso(2) })) } } }));
     await buildFor(kept);
     const moved = async (id: string) => {

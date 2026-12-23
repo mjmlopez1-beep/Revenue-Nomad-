@@ -352,6 +352,28 @@ async function browser() {
       await pg.keyboard.press("Escape");
       await settle();
       check(`${tag}: Esc closes it and stays on the page`, (await pg.locator('[role="dialog"]').count()) === 0 && /p=fractionals|p=peers/.test(pg.url()));
+      // An old link to a record, or to the record a seat is on, opens that card. Once: back on the page later, the list.
+      {
+        const other = await pg.context().newPage();
+        const dir = (await other.request.get(`${BASE}/api/table?fractionals=1`).then((r: any) => r.json())) as { records: FractionalRec[] };
+        const all = FM.onePerPerson(dir.records).filter((r) => !r.you);
+        const seated = all.find((r) => r.seats.length && r.id !== all[0].id)!;
+        const links = [["fr", all[0].id, all[0]], ["fs", "e_openseat", seated]] as const;
+        // A seat carries its id only where its company is open to the viewer (none is on this seed): this one is given its id on the way.
+        await other.route("**/api/table?fractionals=1*", async (route: any) => {
+          const res = await route.fetch();
+          const v = await res.json();
+          for (const r of v.records ?? []) if (r.id === seated.id) r.seats = [{ id: "e_openseat", co: "c_openco", now: r.seats[0].now }, ...r.seats.slice(1)];
+          await route.fulfill({ response: res, json: v });
+        });
+        const card = other.locator('[role="dialog"][aria-label^="Card of"]');
+        for (const [k, v, rec] of links) {
+          await other.goto(`${BASE}/?p=peers&${k}=${v}`);
+          const came = await card.waitFor({ timeout: 60_000 }).then(() => true, () => false);
+          check(`${tag}: an old link (?${k}=) opens that fractional's card`, came && (await card.getAttribute("aria-label")) === `Card of ${rec.name ?? "A fractional"}`, { came, says: came ? await card.getAttribute("aria-label") : null });
+        }
+        await other.close();
+      }
       // Connect is one tap (owner, Dec 18): it reads Connection sent at once, with no sheet; only with no address
       // anywhere does a sheet open, asking for one.
       const connect = pg.locator("[data-fx-card] .cm-act-main button", { hasText: /^Connect$/ }).first();

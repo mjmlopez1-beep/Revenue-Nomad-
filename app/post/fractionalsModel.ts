@@ -32,11 +32,16 @@ export function startPlace(): { diff: boolean; rec: string | null; seat: string 
 /**
  * The same address for the new look's page (fractionals/FractionalsPage.tsx), read without using it
  * up: the shell can mount that page twice while it settles on its key (?p=partners becomes peers),
- * so the address counts for the first moments after the app loads, and no later.
+ * so the address counts until the page has its records (doneStartPlace), as long as a slow phone takes to load them, and no later.
  */
 const START_AT = Date.now();
+const START_MS = 180_000;
+let startDone = false;
+export const doneStartPlace = () => {
+  startDone = true;
+};
 export function startPlaceNow(nowMs = Date.now()): ReturnType<typeof startPlace> {
-  if (nowMs - START_AT > 15_000) return { diff: false, rec: null, seat: null, welcome: false, m: null };
+  if (startDone || nowMs - START_AT > START_MS) return { diff: false, rec: null, seat: null, welcome: false, m: null };
   const was = startUsed;
   startUsed = false;
   const out = startPlace();
@@ -64,7 +69,7 @@ export const takeWantSeat = () => {
 // The app opened on a member's card (?p=peers&who=, Me.arrive): the same, from the address.
 const START_WHO = ((q) => (q.get("p") === "peers" ? q.get("who") : null))(new URLSearchParams(START));
 // It waits as long as a slow phone takes to load the page: past 15 seconds a new member used to land on the list instead.
-let wantMember: { id: string; at: number; ms: number } | null = START_WHO ? { id: START_WHO, at: START_AT, ms: 180_000 } : null;
+let wantMember: { id: string; at: number; ms: number } | null = START_WHO ? { id: START_WHO, at: START_AT, ms: START_MS } : null;
 /** That card is a new member's first screen: one button on it goes on to the companies. Once. */
 let firstCard = !!START_WHO && new URLSearchParams(START).get("first") === "1";
 export const isFirstCard = (memberId: string | null | undefined): boolean => firstCard && !!memberId && memberId === START_WHO;

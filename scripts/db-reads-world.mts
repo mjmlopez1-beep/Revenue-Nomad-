@@ -3,17 +3,13 @@
  * production's (about 58,000 rows). Every name, company and text is made up. Each member's private words carry their own
  * mark (`mark(id)`), so a row that reaches the wrong member is seen in the answer.
  */
+import { diceInt } from "./dice.mjs";
+
 type Obj = Record<string, any>;
 export const mark = (id: string) => `<<${id}>>`;
 
 export function makeState(size = 1, seed = 5) {
-  let x = seed;
-  const rnd = (n: number) => {
-    x = (x + 0x6d2b79f5) | 0;
-    let t = Math.imul(x ^ (x >>> 15), 1 | x);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return Math.floor((((t ^ (t >>> 14)) >>> 0) / 2 ** 32) * n);
-  };
+  const rnd = diceInt(seed);
   const n = (k: number) => Math.max(12, Math.round(k * size));
   const members = Array.from({ length: n(280) }, (_, i) => `mem_r${i}`);
   const who = () => members[rnd(members.length)];
