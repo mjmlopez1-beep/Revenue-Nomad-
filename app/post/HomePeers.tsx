@@ -2,8 +2,8 @@
 
 /**
  * Home's "From your peers", above Since your last visit (GET ?peers=home, lib/peers.ts peersHome):
- * referrals for the member ("Ana referred Acme to you: open Sales role, posted $9k/mo", opened free for
- * them) with Take it, leads of theirs a peer took since they last looked, team-up asks, and new posts
+ * referrals for the member ("Ana referred Acme to you: open Sales role, posted $9k/mo", and that
+ * it opened free, when it did) with Take it, leads of theirs a peer took since they last looked, team-up asks, and new posts
  * in their circle's thread. Nothing at all when there is nothing.
  *
  * First, fractionals the member invited from a Team up or Refer it sheet who joined (JoinRec): "Sam joined
@@ -126,7 +126,9 @@ export function FromYourPeers({ openCompany }: { openCompany: (id: string) => vo
                   <b>{l.line}</b>
                 </p>
                 {l.note && <p className="pe-lead-note">&ldquo;{l.note}&rdquo;</p>}
-                <p className="pe-muted pe-lead-meta">{timeAgo(l.at)} · Opened free for you, a gift from a peer</p>
+                <p className="pe-muted pe-lead-meta">{timeAgo(l.at)}
+                  {l.opened ? " · Opened free for you, a gift from a peer" : ""}
+                </p>
                 <div className="pe-row">
                   <button type="button" className="btn btn-sm btn-pine" aria-busy={busy === l.id} onClick={() => void take(l.id, true)}>
                     Take it

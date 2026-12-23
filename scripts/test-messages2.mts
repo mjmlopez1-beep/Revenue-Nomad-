@@ -139,8 +139,8 @@ check("the list head counts conversations and unread", M.listHead(list) === "9 c
 const lines = list.flatMap((c) => [M.aboutLine(c, M.kindOf(c, ctx), leads.get(c.id)), M.contextLine(c, M.kindOf(c, ctx), leads.get(c.id)), M.rowAbout(c, M.kindOf(c, ctx), leads.get(c.id))]);
 check("every line is plain words, never the hidden placeholder", lines.every(plain) && !lines.some((l) => l.includes(HIDDEN_COMPANY)), lines.filter((l) => !plain(l) || l.includes(HIDDEN_COMPANY)));
 check("about a seat: whose seat it is, by who started it", M.aboutLine(list[0], "intro") === "About their Fractional CRO seat at Halcyon Freight, 2025 to 2026." && M.aboutLine(list[1], "q") === "About your Fractional CRO seat at Halcyon Freight, 2025 to 2026.");
-check("a lead passed to you says it opened for you alone", M.contextLine(list[2], "lead", { ...leads.get("cv_lead")!, name: "Acme" }).includes("Acme is open for you, free, and for nobody else"));
-check("  locked to them still (it was locked to the sender too): never says it is open", !/open/.test(M.contextLine(list[2], "lead", { ...leads.get("cv_lead")!, name: null })));
+check("a lead passed to you says it opened for you alone", M.contextLine(list[2], "lead", { ...leads.get("cv_lead")!, name: "Acme", opened: true }).includes("Acme is open for you, free, and for nobody else"));
+check("  locked to them still (it was locked to the sender too): never says it is open", !/open/.test(M.contextLine(list[2], "lead", { ...leads.get("cv_lead")!, name: null })) && !/open/.test(M.contextLine(list[2], "lead", { ...leads.get("cv_lead")!, name: "Acme" })));
 const cn = M.closedNote(list[6]);
 check("not taking intros: said plainly, nothing wrong with the note, other ways in offered", cn?.text === "Rita is not taking intros right now. Nothing is wrong with your note." && cn.alt === true, cn);
 check("blocked and Not now say so", /^You blocked Rita\./.test(M.closedNote(list[7])!.text) && /^You said not now\./.test(M.closedNote(conv({ id: "y", status: "closed", closedBy: "you" }))!.text) && M.closedNote(list[0]) === null);
