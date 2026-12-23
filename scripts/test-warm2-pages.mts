@@ -209,6 +209,7 @@ try {
     await find("da");
     await look(p, "search", w);
     await p.keyboard.press("Escape");
+    await p.locator(".w2-hits").waitFor({ state: "detached", timeout: 2000 }).catch(() => {});
     check("Escape closes the results", (await p.locator(".w2-hits").count()) === 0);
     await find("Dana Whit");
     await p.keyboard.press("ArrowDown");
