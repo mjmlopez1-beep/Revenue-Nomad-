@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
+import { bodyOf } from "@/lib/ownKeys";
 import { limited } from "@/lib/rateLimit";
 import { ActionError, isAdmin, memberForToken } from "@/lib/table";
 import { schedDry, sendSchedTest } from "@/lib/cadence/run";
@@ -27,7 +28,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!me || !isAdmin(me)) return err(NOT_ADMIN_MONTHLY, 403);
   if (req.cookies.get("rn_as_member")?.value === "1") return err("You're seeing Merlin as a member. Switch back to the admin view first.", 403);
   if (limited(`invite-monthly:${me.id}`, 20, 60 * 60_000)) return err("That's 20 in an hour, which is the limit. Try again later.", 429);
-  const body = (await req.json().catch(() => null)) as { op?: unknown; kind?: unknown } | null;
+  const body = (await bodyOf(req).catch(() => null)) as { op?: unknown; kind?: unknown } | null;
   try {
     if (body?.op === "test" && SCHED_KINDS.includes(body.kind as SchedKind)) return NextResponse.json(await sendSchedTest(token, body.kind as SchedKind, publicOrigin(req)), { headers: NO_STORE });
     if (body?.op === "plan") return NextResponse.json({ plan: await schedDry(token) }, { headers: NO_STORE });
