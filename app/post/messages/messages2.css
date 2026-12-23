@@ -1,0 +1,32 @@
+/* Messages: the typing box and the notes on their way. */
+.ms2-composer { flex: none; position: relative; display: grid; gap: 8px; padding: 8px max(20px, calc((100% - 820px) / 2)) 14px; border: 0; background: none; }
+.ms2-cx { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px; align-items: end; padding: 6px; background: var(--m-panel, #fff); border: 1px solid var(--m-line-2, #86938d); border-radius: 16px; transition: border-color .1s; }
+.ms2-cx:focus-within { border-color: var(--m-ink, #0b1d18); box-shadow: 0 0 0 3px rgba(11, 29, 24, .08); }
+.ms2 .ms2-input, .ms2-layer .ms2-input { display: block; width: 100%; min-width: 0; height: 44px; min-height: 44px; max-height: 212px; margin: 0; padding: 10px; border: 0; outline: 0; box-shadow: none; resize: none; background: none; font: inherit; font-size: 16px; line-height: 24px; color: var(--m-ink, #0b1d18); }
+.ms2-input::placeholder { color: var(--m-muted, #5b6a64); opacity: 1; }
+.ms2 .ms2-cx > .m-btn, .ms2-layer .ms2-cx > .m-btn { height: 44px; min-height: 44px; padding: 0 16px; }
+.ms2-send[aria-disabled="true"] { background: var(--m-bone, #ecefed); color: var(--m-muted, #5b6a64); }
+.ms2-hint { margin: -2px 4px 0; height: 16px; font-size: 12px; line-height: 16px; text-align: right; color: var(--m-muted, #5b6a64); visibility: hidden; }
+.ms2-cx:focus-within + .ms2-hint.tip, .ms2-hint.left { visibility: visible; }
+.ms2-msg.failed .ms2-bubble { background: var(--m-panel, #fff); color: var(--m-ink, #0b1d18); border: 1px solid var(--m-rust, #a63d1c); }
+.ms2-notsent { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 10px; margin-top: 4px; font-size: 14px; font-weight: 600; color: var(--m-rust, #a63d1c); }
+.ms2-tag.ms2-tag-bad { background: none; color: var(--m-rust, #a63d1c); }
+@media (max-width: 760px) {
+  .ms2-composer { padding: 6px 8px 8px; }
+  .ms2-hint:not(.left) { display: none; }
+}
+.ms2-drafted {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 6px 6px 6px 12px;
+  background: #e7ede8;
+  border-radius: 8px;
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+  color: var(--ink);
+}
+.ms2-drafted-t {
+  flex: 1 1 260px;
+}

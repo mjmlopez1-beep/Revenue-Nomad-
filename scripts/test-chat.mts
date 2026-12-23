@@ -1,0 +1,160 @@
+/**
+ * Messages you can trust (lib/messages.ts, app/post/messages/outbox.ts): a note is never lost and never sent twice.
+ * Made-up members in a temporary data dir; the email service is a fake and nothing leaves the machine.
+ *
+ *   npx tsx scripts/test-chat.mts
+ */
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+const dir = mkdtempSync(path.join(tmpdir(), "rn-chat-"));
+const now = new Date().toISOString();
+const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+const PEOPLE = ["ana", "ben", "cleo", "dov"];
+writeFileSync(
+  path.join(dir, "intel-seed.json"),
+  JSON.stringify({
+    builtAt: ago(43_200),
+    members: PEOPLE.map((p) => ({ id: `mem_${p}`, name: `${p[0]!.toUpperCase()}${p.slice(1)} Example`, email: `${p}@example.com`, title: "Fractional CRO", token: `tok-${p}-0001` })),
+    companies: [], engagements: [], contacts: [],
+  }),
+);
+const LONG = 130;
+writeFileSync(
+  path.join(dir, "intel.json"),
+  JSON.stringify({
+    ledger: [], values: {}, unlocks: {}, seen: Object.fromEntries(PEOPLE.map((p) => [`mem_${p}`, now])),
+    conversations: [
+      { id: "cv_ab", a: "mem_ana", b: "mem_ben", about: { companyId: "", engagementId: "" }, kind: "partners", messages: [{ id: "m1", by: "mem_ben", at: ago(60), text: "Hello Ana" }], startedAt: ago(60), updatedAt: ago(60), status: "open", readAt: {}, emailedAt: {} },
+      { id: "cv_ac", a: "mem_cleo", b: "mem_ana", about: { companyId: "", engagementId: "" }, kind: "partners", messages: Array.from({ length: LONG }, (_, i) => ({ id: `l${i}`, by: i % 3 ? "mem_cleo" : "mem_ana", at: ago(5000 - i), text: `Note ${i}` })), startedAt: ago(5000), updatedAt: ago(4800), status: "open", readAt: { mem_ana: now }, emailedAt: {} },
+    ],
+  }),
+);
+Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "intel-seed.json"), RN_STARTER_CREDITS: "25", RN_LOGO_LOOKUP: "off", RN_PUBLIC_URL: "https://post.example.com", RESEND_API_KEY: "test-key", RN_EMAIL_FROM: "Merlin <post@example.com>" });
+for (const k of ["RN_EMAIL_API_URL", "RN_DIGEST", "RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_BILLING", "RN_CHAT_LIVE"]) delete process.env[k];
+
+const mails: string[] = [];
+/** What /api/table answers in the page's part of the test. */
+let page: (body: { action: Record<string, string> }) => Promise<Response> = async () => new Response("{}");
+globalThis.fetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
+  if (String(url) === "/api/table") return page(JSON.parse(String(init?.body)));
+  if (String(url) === "https://api.resend.com/emails") mails.push(JSON.parse(String(init?.body)).to[0]);
+  return new Response("{}", { status: 200 });
+}) as typeof fetch;
+
+let passes = 0, failures = 0;
+const check = (name: string, ok: boolean, detail?: unknown) => {
+  if (ok) passes++;
+  else failures++;
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || detail === undefined ? "" : `: ${JSON.stringify(detail).slice(0, 400)}`}`);
+};
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+const T = await import("../lib/table");
+const M = await import("../lib/messages");
+const pub = T.tableInternals.pubId;
+const [ANA, BEN, CLEO] = PEOPLE.map((p) => `tok-${p}-0001`) as [string, string, string];
+type Ans = { ok: boolean; error?: string; conversation?: import("../lib/tableTypes").ConversationRec; unread?: number };
+const act = async (token: string, a: Record<string, unknown>): Promise<Ans> => {
+  try {
+    return { ok: true, ...(await T.perform(token, a as never, "https://post.example.com")) } as Ans;
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+};
+const convs = async () => (await T.loadState()).conversations!;
+const stored = async (id: string) => (await convs()).find((c) => c.id === id)!;
+
+console.log("\n1. The same note again is one note");
+const AB = "cv_ab";
+const CID = "note-0001-aaaa";
+const one = await act(ANA, { type: "message.send", conversationId: AB, text: "First", cid: CID });
+await wait(30);
+const mailed = mails.length;
+const two = await act(ANA, { type: "message.send", conversationId: AB, text: "First", cid: CID });
+await wait(30);
+check("sent again with the same id: success, and one message", one.ok && two.ok && (await stored("cv_ab")).messages.length === 2, two);
+check("and no second email", mailed === 1 && mails.length === 1, mails);
+check("the sender's page sees its id; the other side never does", one.conversation?.messages.at(-1)?.cid === CID && !JSON.stringify(await M.listConversations(BEN)).includes(CID));
+await act(ANA, { type: "message.send", conversationId: AB, text: "First", cid: "note-0002-aaaa" });
+check("the same words with a new id are a new message (people do say OK twice)", (await stored("cv_ab")).messages.length === 3);
+await act(BEN, { type: "message.send", conversationId: AB, text: "Mine", cid: CID });
+check("another member's note with the same id is theirs, not a repeat", (await stored("cv_ab")).messages.at(-1)!.by === "mem_ben");
+for (const bad of ["short", "x".repeat(41), "has spaces in it", 7]) await act(ANA, { type: "message.send", conversationId: AB, text: "Odd id", cid: bad });
+check("an id that is no id is left out, and the note still goes", (await stored("cv_ab")).messages.filter((m) => m.text === "Odd id" && !m.cid).length === 4);
+const twice = await Promise.all([1, 2, 3].map(() => act(ANA, { type: "message.send", conversationId: AB, text: "At once", cid: "note-0003-aaaa" })));
+check("three at the same moment: one message, three yeses", twice.every((r) => r.ok) && (await stored("cv_ab")).messages.filter((m) => m.text === "At once").length === 1);
+const s1 = await act(ANA, { type: "message.connect", memberId: pub("mem_dov"), text: "Hi Dov", cid: "note-0004-aaaa" });
+const s2 = await act(ANA, { type: "message.connect", memberId: pub("mem_dov"), text: "Hi Dov", cid: "note-0004-aaaa" });
+check("a first note sent again opens no second conversation and writes no second message", s1.ok && s2.ok && s1.conversation?.id === s2.conversation?.id && s2.conversation?.messages.length === 1, s2);
+let n = 0;
+while (n < 80 && (await act(ANA, { type: "message.send", conversationId: AB, text: `Fill ${n}`, cid: `fill-${String(n).padStart(6, "0")}` })).ok) n++;
+const over = await act(ANA, { type: "message.send", conversationId: AB, text: "Over", cid: "note-0005-aaaa" });
+const again = await act(ANA, { type: "message.send", conversationId: AB, text: "First", cid: CID });
+check("at the day's limit a new note is refused, and one that landed before still answers yes", !over.ok && /60 messages today/.test(over.error ?? "") && again.ok, { over, again });
+
+console.log("\n2. The page's notes on their way");
+const store = new Map<string, string>();
+const heard: Record<string, ((e: unknown) => void)[]> = {};
+Object.assign(globalThis, {
+  window: {
+    localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) },
+    addEventListener: (k: string, f: (e: unknown) => void) => (heard[k] ??= []).push(f),
+    removeEventListener: () => {},
+  },
+});
+const O = await import("../app/post/messages/outbox");
+O.TRIES_MS.splice(0, 9, 0, 5, 5);
+const box = () => JSON.parse(store.get("rn-msg-outbox:me") ?? "[]") as import("../app/post/messages/outbox").Note[];
+const asked: string[] = [];
+const ok = () => new Response(JSON.stringify({ unread: 0 }), { status: 200 });
+page = async (b) => (asked.push(b.action.text!), await wait(b.action.text === "slow" ? 25 : 1), ok());
+O.sendNote("me", "c1", "slow");
+O.sendNote("me", "c1", "quick");
+check("both show at once, kept in this browser, before any answer", box().map((x) => `${x.text}:${x.state}`).join() === "slow:sending,quick:sending", box());
+await wait(60);
+check("they land in the order they were written, then leave", asked.join() === "slow,quick" && !box().length, { asked, box: box() });
+let tries: string[] = [];
+page = async (b) => { tries.push(b.action.cid!); throw new TypeError("offline"); };
+const lost = O.sendNote("me", "c1", "On a train");
+await wait(80);
+check("no connection: tried three times with one id, then Not sent with why, the words kept", tries.length === 3 && new Set(tries).size === 1 && box()[0]?.state === "failed" && box()[0]?.text === "On a train" && /connection/.test(box()[0]?.why ?? ""), box());
+page = async (b) => (tries.push(b.action.cid!), ok());
+O.resumeNotes("me", true);
+await wait(30);
+check("the connection is back: it goes by itself, with the same id", !box().length && tries.at(-1) === lost.cid);
+tries = [];
+page = async (b) => (tries.push(b.action.cid!), new Response(JSON.stringify({ ok: false, error: "That's 60 messages today.", status: 400 }), { status: 200 }));
+const no = O.sendNote("me", "c1", "Too many");
+await wait(30);
+check("Merlin says no: asked once, and its reason is shown", tries.length === 1 && box()[0]?.why === "That's 60 messages today." && !box()[0]?.net, box());
+O.resumeNotes("me", true);
+await wait(20);
+check("a refusal never goes again by itself", tries.length === 1);
+O.dropNote("me", no.cid);
+check("Delete takes it away", !box().length);
+const kept = (text: string, at: string) => ({ cid: `kept-${text}-0001`, conv: "c1", text, at, state: "sending" });
+store.set("rn-msg-outbox:you", JSON.stringify([kept("fresh", ago(1)), kept("old", ago(60))]));
+page = async (b) => (tries.push(b.action.text!), ok());
+O.resumeNotes("you");
+await wait(30);
+const left = JSON.parse(store.get("rn-msg-outbox:you") ?? "[]");
+check("after a reload a note a minute old goes again; an hour old waits for the member", tries.at(-1) === "fresh" && left.length === 1 && left[0].text === "old" && left[0].state === "failed", left);
+page = async () => new Response("<html>", { status: 502 });
+O.sendNote("me", "c9", "While Merlin restarts");
+await wait(60);
+check("Merlin restarting counts as no answer: Not sent, and it goes again later", box()[0]?.net === true && /didn't answer/.test(box()[0]?.why ?? ""), box());
+O.dropNote("me", box()[0]!.cid);
+
+console.log("\n3. The typing box");
+const C = readFileSync("app/post/messages/Composer.tsx", "utf8");
+check("Enter sends, Shift and Enter makes a line, and Enter that picks a word does neither", /e\.key !== "Enter" \|\| e\.shiftKey \|\| e\.altKey \|\| e\.nativeEvent\.isComposing/.test(C));
+check("on a phone the return key makes a line", /if \(touch && !e\.metaKey && !e\.ctrlKey\) return;/.test(C) && /enterKeyHint=\{touch \? "enter" : "send"\}/.test(C));
+check("Enter never spends: a send that opens something first only moves to its button", /if \(sendText && ok\) button\.current\?\.focus\(\);/.test(C));
+check("the box is emptied before the send, and nothing ever puts old words back", /clear\(\);\s*setErr\(null\);[\s\S]{0,120}void onSend\(words\);\s*return;/.test(C) && !/setDraft\([^)]*was/.test(C));
+void CLEO;
+
+rmSync(dir, { recursive: true, force: true });
+console.log(`\n${passes} passed, ${failures} failed`);
+process.exit(failures ? 1 : 0);

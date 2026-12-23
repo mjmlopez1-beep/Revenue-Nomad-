@@ -42,7 +42,7 @@ const write = (k: string, v: string): boolean => {
 /** Kept when the member changes: about the browser or how the visitor came, never about a member. */
 const DEVICE = new Set([NOW, LAST, "tp_look", "tp_member", "tp_ref", "tp_sent", "tp_beta", "rn_art3", "rn_connect"]);
 /** Kept too: the key names its member (or a paper only its owner can open), so nobody else's page ever reads it. */
-const OWNED = ["rn-msg-drafts:", "rn-proposal-unsaved:", "tp_counts_", "tp_journey_", "tp_confirm_skip_", "tp_day1_done_", "tp_check_done_"];
+const OWNED = ["rn-msg-drafts:", "rn-msg-outbox:", "rn-proposal-unsaved:", "tp_counts_", "tp_journey_", "tp_confirm_skip_", "tp_day1_done_", "tp_check_done_"];
 export const keptOnSwitch = (key: string): boolean => DEVICE.has(key) || OWNED.some((p) => key.startsWith(p));
 
 /** Everything the last member left that does not name them goes: a new key is cleared unless it is listed above. */

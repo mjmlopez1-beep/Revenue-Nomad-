@@ -32,15 +32,15 @@ import { countText } from "../loadState";
 import { WorkflowDrafts } from "../alerts/Workflows";
 import { Outbox } from "../send/Send";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { ConversationRec, FractionalRec, FractionalsView, MessageRec } from "@/lib/tableTypes";
+import type { ConversationRec, FractionalRec, FractionalsView } from "@/lib/tableTypes";
 import { PASS_CREDIT, type LeadRec, type PeerRec } from "@/lib/peersCore";
 import { STAGE_WORDS, type PipelineRec } from "@/lib/pipeline";
 import { bestBuyer } from "@/lib/moves";
 import { clientKinds, seatWords } from "@/lib/partners";
 import { seatGoing } from "@/lib/seatNow";
-import { draftMessage, draftWords, type DraftFacts, type DraftReason } from "@/lib/messagesDraft";
+import { draftMessage, type DraftFacts, type DraftReason } from "@/lib/messagesDraft";
 import { HIDDEN_COMPANY } from "@/lib/tableFields";
-import { IconChevron, IconPlus, IconSearch, LockedName, TileLogo, errorText, initials, useToast, val } from "../../ui/shared";
+import { IconChevron, IconPlus, IconSearch, LockedName, TileLogo, initials, useToast, val } from "../../ui/shared";
 import { FactCell, askSpend, needsSpendConfirm, spendWhat, tellCapped, useLayer, useUi } from "../ui";
 import { companyOpensNow } from "../price";
 import type { FactRef } from "../model";
@@ -54,16 +54,19 @@ import { openFractionalFor } from "../fractionalsModel";
 import { openWay } from "../network/useWays";
 import { IntroLine } from "../IntroLine";
 import { SEAT_LOCKED_FIRST, readM, rememberOne, send, tellUnread, unlockSendCost, unlockSendPrice, useConversations, when, type Act, type ActAnswer } from "./data";
+import { useMessageAi } from "./ai";
+import { Composer } from "./Composer";
+import { dropNote, newCid, onLanded, retryNote, sendNote, useOutbox, type Note } from "./outbox";
 import { setDraft, useDrafts } from "./drafts";
 import {
   EXAMPLE_ROWS, FILTERS, KINDS, aboutLine, matchCountLine, noneHead, pickState, scopeWords, closedNote, companyWords, contextLine, filterCounts, inFilter, introsByConversation, isClosed, kindOf, lastLine, leadStatus, leadsByConversation, listHead, matches, rowAbout,
   type FilterKey, type Kind, type ThreadCtx,
 } from "./model";
 import "../messages.css";
+import "./messages2.css";
 import { withCommas } from "@/lib/withCommas";
 import { CO_ACT_WORDS } from "../ui3/coActs";
 
-const MAX = 2000;
 const PASS_DAILY = 10;
 const TINTS = ["#E3E8F7", "#E8F3EE", "#FFE7A8", "#F3E8F5", "#DDF0F7", "#FBE3D6"];
 const tint = (s: string) => TINTS[[...s].reduce((n, ch) => n + ch.charCodeAt(0), 0) % TINTS.length];
@@ -89,37 +92,6 @@ function useDirectory(): FractionalRec[] | null {
     };
   }, []);
   return d;
-}
-
-/** Whether Merlin can draft here (lib/messagesAi.ts MessageAiView). */
-interface AiView {
-  ai: "off" | "plan" | "on";
-  agreed: boolean;
-  usedUp: { words: string; link: string } | null;
-  consent: string;
-}
-function useMessageAi(): [AiView | null, (v: AiView) => void] {
-  const [v, setV] = useState<AiView | null>(null);
-  useEffect(() => {
-    let live = true;
-    void fetch("/api/messages", { cache: "no-store" })
-      .then((r) => (r.ok ? (r.json() as Promise<AiView>) : null))
-      .then((j) => live && setV(j))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, []);
-  return [v, setV];
-}
-async function aiPost(body: Record<string, unknown>): Promise<{ text?: string; ai?: AiView; error?: string; link?: string; status: number }> {
-  try {
-    const r = await fetch("/api/messages", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-    const j = await r.json().catch(() => ({}));
-    return r.ok ? { ...j, status: r.status } : { error: errorText(r.status, j.error, "The draft didn't come back. Try again."), link: j.link, status: r.status };
-  } catch {
-    return { error: "Merlin couldn't be reached. Check your connection and try again.", status: 0 };
-  }
 }
 
 /** A fractional to write to: a member on Merlin, why they are suggested, and a seat of theirs to write about. */
@@ -313,8 +285,17 @@ export function Messages2() {
   const toLocked = composeReason !== "peer" && composeReason !== "lead" && !!to?.seat && !!toSeat && !toSeat.named;
   const needNow: FactRef | null = needs ?? (toLocked && to?.seat ? { entity: "company", id: to.seat.companyId, field: "identity" } : null);
   useEffect(() => setNeeds(null), [toI, reason]);
-  const [pending, setPending] = useState<Record<string, MessageRec[]>>({});
-  const pendingSeq = useRef(0);
+  // Notes on their way (outbox.ts): each shows in its conversation until Merlin has it, and stays there, with why, if it did not go.
+  const outbox = useOutbox(me.id);
+  const notesOf = (c: ConversationRec): Note[] => outbox.filter((n) => n.conv === c.id && !c.messages.some((x) => x.cid === n.cid));
+  useEffect(
+    () =>
+      onLanded((r) => {
+        if (r.conversation) put(r.conversation);
+        if (typeof r.unread === "number") tellUnread(r.unread);
+      }),
+    [put],
+  );
   const sendNew = async (text: string): Promise<string | null> => {
     if (!to) return "Pick who to write to under Suggested.";
     if (needNow) {
@@ -330,7 +311,12 @@ export function Messages2() {
       setNeeds(null);
     }
     const seatMsg = (composeReason === "intro" || composeReason === "q") && to.seat;
-    const r: ActAnswer = await send(seatMsg ? { type: "message.start", engagementId: to.seat!.engagementId, text } : { type: "message.connect", memberId: to.memberId, text });
+    // The draft keeps the note's id: Send again after a dropped answer is the same note, never a second one.
+    const d = drafts["new"];
+    const cidFor = seatMsg ? to.seat!.engagementId : to.memberId;
+    const cid = d?.cid && d.cidFor === cidFor && d.text.trim() === text ? d.cid : newCid();
+    setDraft(me.id, "new", { text, merlin: d?.merlin ?? null, ...(d?.auto ? { auto: true } : {}), cid, cidFor });
+    const r: ActAnswer = await send(seatMsg ? { type: "message.start", engagementId: to.seat!.engagementId, text, cid } : { type: "message.connect", memberId: to.memberId, text, cid });
     if (r.error && seatMsg && SEAT_LOCKED_FIRST.test(r.error)) {
       setNeeds({ entity: "engagement", id: to.seat!.engagementId, field: "operator" });
       return `To write to ${to.first}, unlock who held this seat first. Your message is kept.`;
@@ -349,16 +335,8 @@ export function Messages2() {
     toast(r.message || "Sent.");
     return null;
   };
-  const sendReply = async (c: ConversationRec, text: string): Promise<string | null> => {
-    // Instant: the message shows the moment Send is tapped, marked Sending until Merlin has it (owner, Dec 18, 2026).
-    const tmp: MessageRec = { id: `pending-${++pendingSeq.current}`, mine: true, at: new Date().toISOString(), text, pending: true };
-    setPending((p) => ({ ...p, [c.id]: [...(p[c.id] ?? []), tmp] }));
-    const drop = () => setPending((p) => ({ ...p, [c.id]: (p[c.id] ?? []).filter((x) => x.id !== tmp.id) }));
-    const r = await send({ type: "message.send", conversationId: c.id, text });
-    if (r.conversation) put(r.conversation);
-    drop();
-    if (r.error) return r.error;
-    if (typeof r.unread === "number") tellUnread(r.unread);
+  const sendReply = (c: ConversationRec, text: string): null => {
+    sendNote(me.id, c.id, text);
     setJustSent(null);
     return null;
   };
@@ -429,6 +407,7 @@ export function Messages2() {
               const k = kindOf(c, tctx);
               const on = m === "thread" && c.id === open?.id;
               const draft = drafts[c.id]?.text;
+              const note = notesOf(c).at(-1);
               return (
                 <li key={c.id}>
                   <button type="button" className={`ms2-row${on ? " on" : ""}${c.unread ? " unread" : ""}`} aria-current={on ? "true" : undefined} onClick={() => openThread(c.id)}>
@@ -442,9 +421,11 @@ export function Messages2() {
                         <KindPill k={k} />
                         <span className="ms2-row-about">{rowAbout(c, k, tctx.leads.get(c.id))}</span>
                       </span>
-                      <span className="ms2-row-last">{lastLine(c, draft)}</span>
+                      <span className="ms2-row-last">{note ? `You: ${note.text}` : lastLine(c, draft)}</span>
                     </span>
-                    {c.unread > 0 ? (
+                    {note?.state === "failed" ? (
+                      <span className="ms2-tag ms2-tag-bad">Not sent</span>
+                    ) : c.unread > 0 ? (
                       <span className="ms2-dot num" aria-label={`${c.unread} unread`}>
                         {c.unread}
                       </span>
@@ -492,7 +473,9 @@ export function Messages2() {
     ) : m === "thread" && open ? (
       <ThreadPane
         key={open.id}
-        c={pending[open.id]?.length ? { ...open, messages: [...open.messages, ...pending[open.id]!] } : open}
+        c={open}
+        notes={notesOf(open)}
+        member={me.id}
         kind={kind!}
         lead={lead}
         justSent={justSent === open.id}
@@ -500,11 +483,11 @@ export function Messages2() {
         onBack={phone ? () => setPhoneOpen(false) : undefined}
         composer={
           <Composer
+            key={open.id}
             k={open.id}
             label={open.pod ? "Write to your pod" : `Reply to ${open.with.first}`}
             to={open.pod ? "Your pod" : open.with.first}
             canSend={open.canSend}
-            rows={phone ? 2 : 4}
             ai={ai}
             setAi={setAi}
             conversationId={open.id}
@@ -523,8 +506,9 @@ export function Messages2() {
                 short,
               )
             }
-            onSend={(t) => sendReply(open, t)}
+            onSend={async (t) => sendReply(open, t)}
             instant
+            focus={!phone}
           />
         }
       />
@@ -547,7 +531,6 @@ export function Messages2() {
             label={to ? `Your message to ${to.first}` : "Your message"}
             to={to?.first ?? ""}
             canSend={!!to}
-            rows={phone ? 5 : 4}
             ai={null}
             setAi={setAi}
             conversationId={null}
@@ -766,7 +749,7 @@ function PhoneLayer({ children, onClose }: { children: ReactNode; onClose: () =>
 
 /* ---------- one conversation ---------- */
 
-function ThreadPane({ c, kind, lead, justSent, put, composer, onBack }: { c: ConversationRec; kind: Kind; lead: LeadRec | null; justSent: boolean; put: (c: ConversationRec) => void; composer: ReactNode; onBack?: () => void }) {
+function ThreadPane({ c, notes, member, kind, lead, justSent, put, composer, onBack }: { c: ConversationRec; notes: Note[]; member: string; kind: Kind; lead: LeadRec | null; justSent: boolean; put: (c: ConversationRec) => void; composer: ReactNode; onBack?: () => void }) {
   const app = useApp();
   const toast = useToast();
   const id = useId();
@@ -774,7 +757,7 @@ function ThreadPane({ c, kind, lead, justSent, put, composer, onBack }: { c: Con
   const [err, setErr] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const count = c.messages.length;
+  const count = c.messages.length + notes.length;
   useEffect(() => {
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
@@ -861,11 +844,11 @@ function ThreadPane({ c, kind, lead, justSent, put, composer, onBack }: { c: Con
                 <span />
               </div>
             )}
-            <div className={`ms2-msg${msg.mine ? " mine" : ""}${msg.pending ? " pending" : ""}`} data-pending={msg.pending ? "" : undefined}>
+            <div className={`ms2-msg${msg.mine ? " mine" : ""}`}>
               {c.pod && !msg.mine && msg.who && <div className="ms2-msg-who">{msg.who}</div>}
               <div className={`ms2-bubble${msg.removed ? " removed" : ""}`}>{msg.removed ? "Removed by an admin." : msg.text}</div>
               <div className="ms2-msg-foot">
-                <span className="num">{msg.pending ? "Sending" : when(msg.at)}</span>
+                <span className="num">{when(msg.at)}</span>
                 {msg.removed ? (
                   <span>An admin removed this message.</span>
                 ) : msg.reported ? (
@@ -879,6 +862,24 @@ function ThreadPane({ c, kind, lead, justSent, put, composer, onBack }: { c: Con
                 )}
               </div>
             </div>
+          </div>
+        ))}
+        {notes.map((n) => (
+          <div key={n.cid} className={`ms2-msg mine${n.state === "failed" ? " failed" : " pending"}`} data-pending={n.state === "sending" ? "" : undefined}>
+            <div className="ms2-bubble">{n.text}</div>
+            {n.state === "sending" ? (
+              <div className="ms2-msg-foot">Sending</div>
+            ) : (
+              <div className="ms2-notsent" role="alert">
+                <span>Not sent. {n.why}</span>
+                <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => retryNote(member, n.cid)}>
+                  Try again
+                </button>
+                <button type="button" className="ms2-link" onClick={() => dropNote(member, n.cid)}>
+                  Delete
+                </button>
+              </div>
+            )}
           </div>
         ))}
         {note ? (
@@ -1169,172 +1170,6 @@ function ComposePane({
       </div>
       {composer}
     </section>
-  );
-}
-
-/* ---------- the composer ---------- */
-
-function Composer({
-  k, label, to, canSend, rows, ai, setAi, conversationId, template, onSend, sendText, instant,
-}: {
-  /** The draft's key: a conversation id, or "new". */
-  k: string;
-  label: string;
-  to: string;
-  canSend: boolean;
-  rows: number;
-  ai: AiView | null;
-  setAi: (v: AiView) => void;
-  /** Merlin drafts only a reply in a conversation. */
-  conversationId: string | null;
-  template: (short: boolean) => string;
-  /** null when sent, else the words to show ("" for a quiet stop, such as No to the spend question). */
-  onSend: (text: string) => Promise<string | null>;
-  sendText?: string;
-  /** A reply: the box clears the moment Send is tapped and the message shows at once; a failure puts the words back. */
-  instant?: boolean;
-}) {
-  const app = useApp();
-  const id = useId();
-  const drafts = useDrafts(app.me.id);
-  const d = drafts[k] ?? null;
-  const text = d?.text ?? "";
-  const [busy, setBusy] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [consent, setConsent] = useState(false);
-  // "Use the template" once: this composer drafts from the template until the page opens again.
-  const [noAi, setNoAi] = useState(false);
-  const len = [...text].length;
-  const ok = canSend && !!text.trim() && len <= MAX && !busy;
-  const aiOn = !!conversationId && ai?.ai === "on" && !ai.usedUp && !noAi;
-  const put = (t: string, merlin: "template" | "ai" | null, auto = false) => setDraft(app.me.id, k, { text: t, merlin, auto });
-  const viaAi = async (short: boolean, agree = false) => {
-    setBusy("ai");
-    setErr(null);
-    const r = await aiPost({ op: "draft", conversationId, short, ...(agree ? { agree: true } : {}) });
-    setBusy(null);
-    if (r.ai) setAi(r.ai);
-    if (r.status === 428) return setConsent(true);
-    if (r.error) return setErr(r.error);
-    setConsent(false);
-    if (r.text) put(r.text, "ai", true);
-  };
-  const draft = (short: boolean) => {
-    setErr(null);
-    if (aiOn && ai?.agreed) return void viaAi(short);
-    if (aiOn && !ai?.agreed) return setConsent(true);
-    put(template(short), "template", true);
-  };
-  const submit = async () => {
-    if (!ok) return;
-    if (instant) {
-      // Cleared before anything is awaited, so a second tap finds an empty box (never a double send).
-      const words = text.trim();
-      const was = d;
-      setErr(null);
-      setDraft(app.me.id, k, null);
-      const r = await onSend(words);
-      if (r !== null) {
-        if (was) setDraft(app.me.id, k, was);
-        if (r) setErr(r);
-      }
-      return;
-    }
-    setBusy("send");
-    setErr(null);
-    const r = await onSend(text.trim());
-    setBusy(null);
-    if (r === null) setDraft(app.me.id, k, null);
-    else if (r) setErr(r);
-  };
-  const tooLong = len > MAX;
-  return (
-    <form
-      className="ms2-composer"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <div className="ms2-composer-top">
-        <label htmlFor={`${id}-t`}>{label}</label>
-        <span className={`ms2-count num${tooLong ? " bad" : ""}`} id={`${id}-n`}>
-          {tooLong ? `That is ${len.toLocaleString("en-US")} characters. Keep it to 2,000.` : len > MAX - 200 ? `${MAX - len} characters left` : `${len.toLocaleString("en-US")} of 2,000 characters`}
-        </span>
-      </div>
-      <textarea
-        id={`${id}-t`}
-        className="ms2-input"
-        rows={rows}
-        value={text}
-        placeholder={to ? `Write to ${to === "Your pod" ? "your pod" : to}, or let Merlin draft it` : "Pick who to write to, or let Merlin draft it"}
-        maxLength={MAX}
-        onChange={(e) => {
-          put(e.target.value, d?.merlin ?? null, false);
-          if (err) setErr(null);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-            e.preventDefault();
-            void submit();
-          }
-        }}
-        aria-invalid={!!err || tooLong}
-        aria-describedby={`${id}-n${err ? ` ${id}-e` : ""}`}
-      />
-      {consent && aiOn && (
-        <div className="ms2-drafted" role="group" aria-label="Draft with Merlin">
-          <span className="ms2-drafted-t">{ai?.consent}</span>
-          <button type="button" className="ms2-btn ms2-btn-mint" disabled={!!busy} onClick={() => void viaAi(false, true)}>
-            Agree and draft
-          </button>
-          <button type="button" className="ms2-btn ms2-btn-mint" disabled={!!busy} onClick={() => (setConsent(false), setNoAi(true), put(template(false), "template", true))}>
-            Use the template
-          </button>
-        </div>
-      )}
-      {!consent && d?.merlin && !!text && (
-        <div className="ms2-drafted">
-          <span className="ms2-drafted-t">
-            <strong>Drafted by Merlin, in your voice.</strong> {draftWords({ ai: d.merlin === "ai", voiced: !!app.me.voice })}
-          </span>
-          <button type="button" className="ms2-btn ms2-btn-mint" disabled={!!busy} onClick={() => draft(true)}>
-            Shorter
-          </button>
-          <button type="button" className="ms2-btn ms2-btn-mint" disabled={!!busy} onClick={() => setDraft(app.me.id, k, null)}>
-            Start over
-          </button>
-          <button type="button" className="ms2-link" onClick={() => app.openProfile()}>
-            Edit your voice
-          </button>
-        </div>
-      )}
-      {ai?.usedUp && conversationId && ai.ai === "on" && (
-        <p className="ms2-small ms2-muted">
-          {ai.usedUp.words} Draft with Merlin uses the template until then.{" "}
-          <a href={ai.usedUp.link} className="ms2-link">
-            Add proposals
-          </a>
-        </p>
-      )}
-      {err && (
-        <p className="ms2-err" id={`${id}-e`} role="alert">
-          {err}
-        </p>
-      )}
-      <div className="ms2-composer-acts">
-        <button type="button" className="ms2-merlin m-btn m-btn-secondary" disabled={!!busy} aria-busy={busy === "ai"} onClick={() => draft(false)}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-            <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6" />
-          </svg>
-          {busy === "ai" ? "Drafting" : "Draft with Merlin"}
-        </button>
-        <span className="ms2-privacy">{to ? `${to} sees your name and title, never your email or phone. ` : ""}Drafting and sending cost no credits. Ctrl and Enter sends.</span>
-        <button type="submit" className="ms2-send m-btn m-btn-primary" aria-disabled={!ok} disabled={busy === "send"} aria-busy={busy === "send"}>
-          {busy === "send" ? "Sending" : sendText ?? "Send"}
-        </button>
-      </div>
-    </form>
   );
 }
 

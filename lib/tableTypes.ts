@@ -981,8 +981,8 @@ export interface MessageRec {
   reported?: boolean;
   /** An admin removed it after a report. `text` is then empty. */
   removed?: boolean;
-  /** Client only: tapped Send, not yet confirmed by the server (shown at once, marked Sending). */
-  pending?: boolean;
+  /** The viewer's own messages: the id the page gave the note (message.send `cid`), so it knows which one landed. */
+  cid?: string;
 }
 
 /**
@@ -1786,10 +1786,11 @@ export type Action =
    * Messages between members (lib/messages.ts). Start one with the holder of a seat the viewer
    * can see (unlocked, or free) who has signed in. `engagementId` and `conversationId` are public ids.
    */
-  | { type: "message.start"; engagementId: string; text: string }
+  /** `cid`: the note's own id, made where it was written. The same id sent again (a retry) is the same note, never a second one. */
+  | { type: "message.start"; engagementId: string; text: string; cid?: string }
   /** Connect with a member listed in Referral partners (PartnersView.members): a conversation about no seat. `memberId` is a public id. */
-  | { type: "message.connect"; memberId: string; text: string }
-  | { type: "message.send"; conversationId: string; text: string }
+  | { type: "message.connect"; memberId: string; text: string; cid?: string }
+  | { type: "message.send"; conversationId: string; text: string; cid?: string }
   /** "Not now": closes it. The other side sees that they aren't taking intros right now. */
   | { type: "message.close"; conversationId: string }
   /** Block (or unblock) the other member: they can't start a conversation with the viewer, and this one closes. */
