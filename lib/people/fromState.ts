@@ -7,15 +7,15 @@ import { tableInternals as T, memberSeatCompanyIds, type Seed, type State } from
 import { coKey } from "../notify/known";
 import { movedKeyOf, type WaveInfo } from "../radar/wave1";
 import { stableHash } from "../radar/predict";
-import { detectMoves, workedWith, type LeaderNow, type MovesInput, type NetworkPersonAt, type PersonMove, type PersonOnFile, type SeatSpan, type WorkedWith } from "./moves";
+import { detectMoves, publicPeople, workedWith, type LeaderNow, type MovesInput, type NetworkPersonAt, type PersonMove, type PersonOnFile, type PublicPeople, type SeatSpan, type WorkedWith } from "./moves";
 
 type G = ReturnType<typeof T.graph>;
 
-const sharedKept = new WeakMap<State, { leaders: LeaderNow[]; people: PersonOnFile[]; byName: (name: string) => string | null }>();
+const sharedKept = new WeakMap<State, { leaders: LeaderNow[]; people: PersonOnFile[]; seen: State["peopleSeen"]; pub: PublicPeople; byName: (name: string) => string | null }>();
 /** What every member's answer reads the same: the leaders team pages list now, the people on file, companies by name. */
 function shared(g: G, s: State) {
   const hit = sharedKept.get(s);
-  if (hit) return hit;
+  if (hit && hit.seen === s.peopleSeen) return hit;
   const leaders: LeaderNow[] = [];
   for (const [companyId, rec] of Object.entries(s.leaders ?? {})) {
     if (!g.companies.has(companyId)) continue;
@@ -45,7 +45,7 @@ function shared(g: G, s: State) {
     }
     return names.get(coKey(name)) || null;
   };
-  const out = { leaders, people, byName };
+  const out = { leaders, people, seen: s.peopleSeen, pub: publicPeople({ leaders, people, seen: s.peopleSeen ?? [] }), byName };
   sharedKept.set(s, out);
   return out;
 }
@@ -85,6 +85,7 @@ export function movesInputOf(seed: Seed, s: State, memberId: string, nowMs: numb
     leaders: sh.leaders,
     seen: s.peopleSeen ?? [],
     people: sh.people,
+    shared: sh.pub,
     connections: paths?.linkedin?.rows ?? [],
     moved: paths?.linkedin?.moved ?? [],
     movedKey: movedKeyOf,
