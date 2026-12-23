@@ -4,13 +4,18 @@
  *
  * Every read here is for the signed-in member's own entry in State.network. Nothing in this file
  * builds anything for another member, an admin (Pilot metrics get counts only, networkCounts), the
- * radar's shared model or the weekly email.
+ * radar's shared model or the weekly email. One thing leaves the app: Merlin's scheduled emails to the
+ * member alone may name people from their own saved contacts, only with that member's yes and while Google
+ * is connected (lib/policy/names.ts, lib/cadence/own.ts; owner, Dec 22, 2026, Privacy 1.8). Never an address, never
+ * anything from Gmail headers or a meeting, and never Slack, a webhook, the connector or a log.
  */
 import { noOf, Room } from "../room";
 import { timed } from "../slow";
 import { crystalBucket } from "../radar/bucket";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
-import { ActionError, carriedAcross, committedVersion, peopleCarry, fractionalInternals as F, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { coverGoogle, googleLine } from "../policy/agree";
+import { forgetNames } from "../policy/names";
+import { ActionError, carriedAcross, committedVersion, peopleCarry, fractionalInternals as F, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, stateUnder, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { Handoffs } from "../db/claims";
 import { functionOf, siteKey } from "../tableFields";
 import { goingNow } from "../seatNow";
@@ -85,6 +90,7 @@ function graphOf(seed: Seed, s: State) {
 }
 const dirs = new WeakMap<State, Directory>();
 function directory(seed: Seed, s: State): Directory {
+  s = stateUnder(s);
   let d = dirs.get(s);
   if (!d) {
     const g = graphOf(seed, s);
@@ -98,12 +104,12 @@ function directory(seed: Seed, s: State): Directory {
 
 const hashOf = (v: string) => createHash("sha256").update(`rn-google-state:${v}`).digest("hex");
 /** A consent page under way. `own`: a Gmail start on its own OAuth client (GOOGLE_GMAIL_CLIENT_ID), so the callback swaps the code on that client. */
-const states = new Handoffs<{ memberId: string; kind: Kind; from: string; own?: boolean }>("google-state", STATE_TTL_MS);
+const states = new Handoffs<{ memberId: string; kind: Kind; from: string; own?: boolean; /** Their button said their pods see names from it too. */ said?: boolean }>("google-state", STATE_TTL_MS);
 
 export type StartResult = { ok: true; url: string; state: string } | { ok: false; why: "off" | "signed_out" | "not_configured" | "not_allowed" };
 
 /** GET /api/integrations/google/start: the consent page for Calendar and Contacts, or (kind gmail) for Gmail headers. */
-export async function startConnect(token: string | null, origin: string, kind: Kind = "google", from = ""): Promise<StartResult> {
+export async function startConnect(token: string | null, origin: string, kind: Kind = "google", from = "", said = false): Promise<StartResult> {
   if (!networkOn()) return { ok: false, why: "off" };
   if (!googleConfigured()) return { ok: false, why: "not_configured" };
   const w = await who(token);
@@ -113,7 +119,7 @@ export async function startConnect(token: string | null, origin: string, kind: K
   const state = randomBytes(32).toString("base64url");
   // Gmail on its own client (a separate Google Cloud project): its own consent screen, only its own sign-in and gmail.metadata.
   const own = kind === "gmail" && gmailOwnClient();
-  await states.put(hashOf(state), { memberId: w.m.id, kind, from: from === "onboard" ? "onboard" : "", ...(own ? { own: true } : {}) });
+  await states.put(hashOf(state), { memberId: w.m.id, kind, from: from === "onboard" ? "onboard" : "", ...(own ? { own: true } : {}), ...(said && kind === "google" ? { said: true } : {}) });
   const scopes = kind === "gmail" ? gmailScopes(own) : MAIN_SCOPES;
   return { ok: true, url: G.authorizeUrl(kind, scopes, state, origin, kind === "gmail" ? n?.google?.email : undefined, own), state };
 }
@@ -168,6 +174,8 @@ export async function finishConnect(
     await T.mutate((s) => {
       const nets = netsOf(s);
       nets[w.m.id] = { ...nets[w.m.id], google: link };
+      forgetNames(s, w.m.id);
+      if (got.said) coverGoogle(s, w.m.id, Date.now());
     });
     access.set(`${w.m.id}:google`, { access: t.access, exp: t.expiresAt, sealed: link.token });
   } else {
@@ -244,6 +252,7 @@ async function markGone(memberId: string, kind: Kind, connectedAt: string, nowMs
     if (l && l.connectedAt === connectedAt) {
       l.status = "reconnect";
       l.goneAt ??= new Date(nowMs).toISOString();
+      if (kind === "google") forgetNames(s, memberId);
     }
   });
 }
@@ -448,6 +457,8 @@ function forgetIn(s: State, memberId: string, what: "everything" | "google" | "g
     return;
   }
   access.delete(`${memberId}:google`);
+  // Their yes to emails that name people they know was about this account.
+  forgetNames(s, memberId);
   // Approve and send's permission (lib/send) is part of the same Google grant: it goes with it.
   forgetGrant(s, memberId);
   if (what === "google" && n?.claude) netsOf(s)[memberId] = { claude: n.claude };
@@ -1125,6 +1136,7 @@ export async function networkView(token: string | null, nowMs = Date.now()): Pro
     gmail: linkView(n?.gmail),
     gmailOffered: !!n?.google && gmailTester(w.m.email, n.google.email),
     gmailOwnClient: gmailOwnClient(),
+    ...(googleLine(w.s, w.m.id) ? { podLine: true as const } : {}),
     claude: n?.claude ? { at: n.claude.at, companies: Object.keys(n.claude.companies).length } : null,
     claudeLeft: Math.max(0, CLAUDE_SAVES_DAILY - savesToday(n, nowMs)),
     syncing: syncing.has(w.m.id),

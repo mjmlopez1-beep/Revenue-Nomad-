@@ -5,6 +5,7 @@
  *                                    member's switch, hidden or test, then the 3-a-week cap. Past it, nothing
  *                                    is sent and the caller's bell line stands.
  *   GET ?grow=note&who=r:…|&email=…  the invite as a favor, drafted for one person (the member reads it first)
+ *   GET ?grow=known&pick=…&via=monthly  the same from the monthly email: the people it showed first
  *   GET ?grow=known                  Invite the fractionals you know: the people offered, nothing picked
  *   GET ?grow=offer                  whether that screen should open by itself (new contacts since last time)
  *   GET ?grow=map | ?grow=tile       Your map, and Home's tile
@@ -54,6 +55,8 @@ import {
   withInviteId, withJoinEmail, connectSends,
   pairsOf,
 } from "./growCore";
+import { cadenceOn } from "./cadence/core";
+import { monthlyDue, monthlyFrom, monthlyOn, monthsOf } from "./inviteMonthlyCore";
 
 const DAY = 86_400_000;
 const firstOfName = (n: string) => n.split(" ")[0] || "them";
@@ -94,7 +97,7 @@ const baseUrl = (origin?: string) => (publicBase() || origin || "").replace(/\/+
 /** The member's own switch for this email. Alerts, Crystal Ball and signals check their own switches before they get here. */
 const offFor = (s: State, id: string, kind: CapKind) => {
   const p = s.profiles[id] ?? {};
-  return kind === "digest" ? !!p.digestOff : kind === "joined" ? !!p.messageEmailOff : kind === "known" || kind === "pod" ? !!p.peerEmailOff : false;
+  return kind === "digest" ? !!p.digestOff : kind === "joined" ? !!p.messageEmailOff : kind === "known" || kind === "pod" ? !!p.peerEmailOff : kind === "toinvite" ? !!p.peerEmailOff || !!p.inviteMonthlyOff : kind === "podpicks" ? !!p.peerEmailOff || !!p.podPicksOff : false;
 };
 /** Why this member gets no capped email of this kind now, or null. Reads only. */
 export function gateOf(seed: Seed, s: State, memberId: string, kind: CapKind, nowMs: number): GateStop | "cap" | null {
@@ -107,20 +110,26 @@ export function gateOf(seed: Seed, s: State, memberId: string, kind: CapKind, no
 /**
  * The one gate for Merlin's own emails to a member (the weekly email, alerts, Crystal Ball, signals, invite
  * joins, Flow 2): their switch, hidden or test, then a place under the cap, taken before the send and given
- * back when the send fails. "sent", or why not. The caller's bell line stands either way.
+ * back when the send fails. "sent", or why not. The caller's bell line stands either way. `still`: what must yet be true
+ * of the member right before it goes, or "changed" and nothing is sent.
  */
-export async function sendCapped(memberId: string, kind: CapKind, mail: { subject: string; text: string; html: string }, opts: SendOpts = {}, nowMs = Date.now()): Promise<"sent" | "off" | "cap" | GateStop | "failed"> {
+export async function sendCapped(memberId: string, kind: CapKind, mail: { subject: string; text: string; html: string }, opts: SendOpts = {}, nowMs = Date.now(), still?: (seed: Seed, s: State) => boolean): Promise<"sent" | "off" | "cap" | "changed" | GateStop | "failed"> {
   if (!emailEnabled()) return "off";
   if (!CAP_KINDS.includes(kind)) return "failed";
-  const got = await T.mutate((s, seed): { to: string; at: string } | { stop: GateStop | "cap" } => {
+  const got = await T.mutate((s, seed): { to: string; at: string } | { stop: GateStop | "cap" | "changed" } => {
     const stop = gateOf(seed, s, memberId, kind, nowMs);
     if (stop) return { stop };
+    if (still && !still(seed, s)) return { stop: "changed" };
     const g = growOf(s);
     if (!capTake(g, memberId, nowMs)) return { stop: "cap" };
     const list = g.cap[memberId];
     return { to: T.memberIndex(seed, s).byId.get(memberId)!.email, at: list[list.length - 1] };
   });
   if ("stop" in got) return got.stop;
+  if (still && !still(await loadSeed(), await loadState())) {
+    await T.mutate((s) => void capGive(growOf(s), memberId, got.at));
+    return "changed";
+  }
   const ok = await sendEmail(got.to, mail.subject, mail.text, mail.html, opts).catch(() => false);
   if (!ok) {
     await T.mutate((s) => void capGive(growOf(s), memberId, got.at));
@@ -403,7 +412,7 @@ const filesPart = (stamp: string | undefined) => (stamp ? stamp.split("|").slice
 const candId = (memberId: string, key: string) => createHash("sha256").update(`rn-grow-cand:${memberId}:${key}`).digest("base64url").slice(0, 16);
 
 /** A candidate as the server keeps them: the address (the member's own, else none) and their record key stay here. */
-type HeldCandidate = Candidate & { email: string | null; key: string };
+export type HeldCandidate = Candidate & { email: string | null; key: string; slug: string | null; file: Merged["file"]; saved: Merged["saved"] };
 
 /**
  * Whether any member invited this person in the last REINVITE_DAYS (or an older invite is still open). The member's own
@@ -434,8 +443,21 @@ function invitedTest(s: State, me: Member, nowMs: number) {
   };
 }
 
+/** When this member last invited someone (ms), in any way, or 0. The same person as invitedTest reads them. */
+export function lastInvited(s: State, me: Member): (m: { email: string | null; key: string; name: string }) => number {
+  const mine = (s.grow?.invites ?? []).filter((x) => x.by === me.id && !x.failed);
+  return (m) => {
+    const to = [m.email ? mailKey(m.email) : "", selfKeyOf(m.key)];
+    const nk = m.key.startsWith("r:") ? nameKeyOf(m.name) : null;
+    return Math.max(0, ...mine.filter((x) => to.includes(x.to) || x.rec === m.key || (!!nk && x.nk === nk)).map((x) => Date.parse(x.at)));
+  };
+}
+
+/** Every id one person can have on this member's invite screen: the key can change as their sources do (an address arrives). */
+export const candIds = (me: Member, c: Pick<HeldCandidate, "id" | "email" | "slug">) => [c.id, ...(c.email ? [candId(me.id, `e:${c.email}`)] : []), ...(c.slug ? [candId(me.id, `u:${c.slug.toLowerCase()}`)] : [])];
+
 /** Everyone the member knows who works as a fractional, from their own sources (lib/growMine.ts), graded and ranked. */
-async function candidatesOf(
+export async function candidatesOf(
   seed: Seed,
   s: State,
   me: Member,
@@ -445,7 +467,7 @@ async function candidatesOf(
   const g = s.grow;
   const mined = await minePeople(seed, s, me, nowMs, o);
   const merged = mergePeople(mined.people, { firmDomains: mined.firmDomains, self: me.email, nowMs });
-  const off = new Set(g?.noMail ?? []);
+  const off = new Set([...(g?.noMail ?? []), ...(s.claimPilot?.stopped ?? [])]);
   const noInvite = new Set(g?.noInvite ?? []);
   const invited = invitedTest(s, me, nowMs);
   const byId = new Map<string, Merged>();
@@ -461,7 +483,7 @@ async function candidatesOf(
   });
   // Members found in their sources are offered as "On Merlin, connect" (mined.members), counted with the fractionals they know.
   const found = merged.filter((m) => !m.member).length + mined.members.length;
-  return { list: r.people.map((c) => ({ ...c, email: byId.get(c.id)?.email ?? null, key: byId.get(c.id)?.key ?? c.id })), found, skipped: r.skipped, members: mined.members, have: mined.have };
+  return { list: r.people.map((c) => ({ ...c, email: byId.get(c.id)?.email ?? null, key: byId.get(c.id)?.key ?? c.id, slug: byId.get(c.id)?.slug ?? null, file: byId.get(c.id)?.file ?? null, saved: byId.get(c.id)?.saved ?? null })), found, skipped: r.skipped, members: mined.members, have: mined.have };
 }
 
 /** GET ?grow=known: Invite the fractionals you know. */
@@ -485,22 +507,43 @@ export interface KnownInvite {
   skipped: Record<Skip, number>;
   /** People offered in all (before `q` and `limit`). */
   total: number;
+  /** Opened from the monthly email: the people it showed who can still be invited, in its order. They are first in `people`, none ticked. */
+  first?: string[];
+  /** What the email said beside each of them, by id. */
+  said?: Record<string, string>;
 }
 
-export async function knownInvite(token: string | null, nowMs = Date.now(), q: { q?: string | null; limit?: number | null } = {}): Promise<KnownInvite | null> {
+/** `pick`: the ids the monthly email's button carries (lib/inviteMonthly.ts), put first. `monthly`: count the button as opened. */
+export async function knownInvite(token: string | null, nowMs = Date.now(), q: { q?: string | null; limit?: number | null; pick?: string | null; monthly?: boolean } = {}): Promise<KnownInvite | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
   const c = await candidatesOf(seed, s, me, nowMs, { granola: true });
   const text = String(q.q ?? "").slice(0, 80);
   const limit = Math.max(1, Math.min(500, Math.floor(Number(q.limit) || 500)));
-  const people = c.list
+  const pick = q.pick ? new Set(String(q.pick).slice(0, 200).split(".").filter(Boolean)) : null;
+  // The email's people in the email's order, each once.
+  const ahead = pick ? [...new Set([...pick].flatMap((id) => c.list.find((x) => candIds(me, x).includes(id)) ?? []))] : [];
+  const said = pick ? Object.fromEntries(await (await import("./inviteMonthly")).monthlyLines(seed, s, me, pick, nowMs)) : {};
+  const people = [...ahead, ...c.list.filter((x) => !ahead.includes(x))]
     .filter((x) => matchesQuery(x, x.email, text))
     .slice(0, limit)
-    .map(({ email: _e, key: _k, ...x }) => x); // eslint-disable-line @typescript-eslint/no-unused-vars
+    .map(({ email: _e, key: _k, slug: _s, file: _f, saved: _v, ...x }) => x); // eslint-disable-line @typescript-eslint/no-unused-vars
   const room = Math.max(0, MANY_DAILY - madeToday(s.grow?.invites ?? [], me.id, "contacts", nowMs));
+  if (q.monthly) await monthlyOpened(me.id, s, nowMs);
   const members = text ? c.members.filter((m) => matchesQuery({ name: m.name, title: m.title, why: [] }, null, text)) : c.members;
-  return { people, room, onMerlin: linksOf(seed, s, me).size, sources: !!stampOf(s, me.id), canSend: emailEnabled(), members, have: c.have, found: c.found, skipped: c.skipped, total: c.list.length };
+  return { people, room, onMerlin: linksOf(seed, s, me).size, sources: !!stampOf(s, me.id), canSend: emailEnabled(), members, have: c.have, found: c.found, skipped: c.skipped, total: c.list.length, ...(pick ? { first: ahead.map((x) => x.id), said } : {}) };
+}
+
+/** The monthly email's button was opened: once for each email. */
+async function monthlyOpened(id: string, s: State, nowMs: number) {
+  const due = (g: GrowState | undefined) => monthsOf(g, id).filter((x) => x.s === "sent").pop();
+  const now = due(s.grow);
+  if (!now || now.opened) return;
+  await T.mutate((d) => {
+    const x = due(d.grow);
+    if (x && !x.opened) x.opened = new Date(nowMs).toISOString();
+  });
 }
 
 /** GET ?grow=offer: open the invite screen by itself? Only once after new contacts, and only with someone to offer. */
@@ -517,8 +560,8 @@ export async function growOffer(token: string | null, nowMs = Date.now()): Promi
 /* ---------- the actions ---------- */
 
 type GrowAction =
-  | { type: "grow.invite"; who?: string; email?: string; name?: string; cand?: string; kc?: string; how?: "send" | "copy" | "linkedin" | "gmail"; note?: string }
-  | { type: "grow.inviteMany"; ids: string[] | "all" }
+  | { type: "grow.invite"; who?: string; email?: string; name?: string; cand?: string; kc?: string; how?: "send" | "copy" | "linkedin" | "gmail"; note?: string; monthly?: boolean }
+  | { type: "grow.inviteMany"; ids: string[] | "all"; monthly?: boolean }
   | { type: "grow.offerSeen" };
 
 interface Outgoing {
@@ -575,6 +618,8 @@ export async function performGrow(token: string | null, raw: { type: string } & 
       }
       const note = typeof a.note === "string" ? a.note.replace(/\r/g, "").trim().slice(0, 2000) : "";
       // Connect, kept for the person: their seats (each seat row reads it) and a one-way hash of their name (the join).
+      const mm = a.monthly ? monthlyFrom(g, me.id, nowMs) : null;
+      const from = mm ? { mm } : {};
       const conn = key ? { rec: key, collab: true as const, ...(t.seats?.length ? { seats: t.seats } : {}), ...(t.name ? { nk: nameKeyOf(t.name) } : {}) } : {};
       if (key && t.seatId) keepSeatInvite(s, me.id, t.seatId, at, note);
       if (how !== "send") {
@@ -586,7 +631,7 @@ export async function performGrow(token: string | null, raw: { type: string } & 
           const had = g.invites.find((x) => x.by === me.id && x.to === k && x.self && inviteStage(x, nowMs) === "open");
           if (had) return { message: "", id: had.id };
         }
-        const inv: MailInvite = { id: newId(), by: me.id, to: k, src: "one", at, self: true, path: t.path, ...conn };
+        const inv: MailInvite = { id: newId(), by: me.id, to: k, src: "one", at, self: true, path: t.path, ...conn, ...from };
         g.invites.push(inv);
         return { message: "", id: inv.id };
       }
@@ -605,6 +650,7 @@ export async function performGrow(token: string | null, raw: { type: string } & 
         at,
         path: t.path,
         ...conn,
+        ...from,
         ...(key && note ? { note } : {}),
       };
       if (!capTake(g, addrKey(t.email), nowMs)) throw new ActionError("Merlin has emailed them enough this week. Copy the note and link, or open your email.");
@@ -668,11 +714,12 @@ export async function performGrow(token: string | null, raw: { type: string } & 
       const sends: Outgoing[] = [];
       let waiting = 0;
       const at = new Date(nowMs).toISOString();
+      const mm = a.monthly ? monthlyFrom(g, me.id, nowMs) : null;
       for (const { c, email, path, rec } of go) {
         const k = mailKey(email);
         // Picked twice, invited by the member since the screen was drawn, or someone's invite still open: once only.
         if (invitedTest(s, me, nowMs)({ email, key: c.key, name: c.name }) || (rec && g.noInvite?.includes(rec)) || g.noMail.includes(k)) continue;
-        const inv: MailInvite = { id: newId(), by: me.id, to: k, email, name: c.name, src: "contacts", at, path, ...(rec ? { rec, nk: nameKeyOf(c.name) } : {}) };
+        const inv: MailInvite = { id: newId(), by: me.id, to: k, email, name: c.name, src: "contacts", at, path, ...(rec ? { rec, nk: nameKeyOf(c.name) } : {}), ...(mm ? { mm } : {}) };
         if (room > 0 && capTake(g, addrKey(email), nowMs)) {
           inv.sent = at;
           room--;
@@ -1085,6 +1132,12 @@ export function mapCountsOf(seed: Seed, s: State, me: Member, nowMs: number): Gr
   return mapFor(seed, s, me, nowMs).counts;
 }
 
+/** The same, saying whether some connections' lines of sight were still being worked out: an email never says a count that isn't finished. */
+export function mapCountsNow(seed: Seed, s: State, me: Member, nowMs: number): { counts: GrowMap["counts"]; partial: boolean } {
+  const m = mapFor(seed, s, me, nowMs);
+  return { counts: m.counts, partial: !!m.partial };
+}
+
 /** Home's "Your map" card, beside the map's counts (owner, Dec 16, 2026: the payoff and the next move, lib/growCore.ts mapCardWords). */
 export interface MapCard {
   tab: string;
@@ -1172,6 +1225,7 @@ let ticking = false;
 let lastSweep = 0;
 let lastMapLook = 0;
 let lastPodLook = 0;
+let lastMonthlyLook = 0;
 /**
  * Day 3: "Build your first pod" to each member whose nudge is due (lib/table.ts podFor), once ever (Profile.journey.podMailed),
  * through the capped sender: their own switch (the fractionals-you-know emails), hidden and test members, then 3 a week. A
@@ -1348,6 +1402,16 @@ export async function growTick(nowMs = Date.now(), origin?: string): Promise<{ j
       lastPodLook = nowMs;
       out.sent += await podMails(base, nowMs);
     }
+    // "Fractionals to invite", once a month (lib/inviteMonthly.ts, RN_INVITE_MONTHLY=1): hourly on its mornings only.
+    if (!cadenceOn() && monthlyOn() && monthlyDue(nowMs) && nowMs - lastMonthlyLook >= 60 * 60_000) {
+      lastMonthlyLook = nowMs;
+      const im = await import("./inviteMonthly");
+      out.sent += await im.monthlyInvites(base, nowMs);
+      // Someone's list couldn't be read (a start still warming up): the very next look tries again.
+      if (im.monthlyUnread()) lastMonthlyLook = 0;
+    }
+    // The scheduled emails, each in the member's own time zone (lib/cadence, RN_EMAIL_CADENCE=1). Every look: each member's hours are their own.
+    if (cadenceOn()) out.sent += await (await import("./cadence/run")).scheduledEmails(base, nowMs);
     // The map's bell: someone the member knows joined or added a seat, and new warm paths opened. Hourly, and at once after a join.
     if (joinedNow.length || nowMs - lastMapLook >= 60 * 60_000) {
       lastMapLook = nowMs;

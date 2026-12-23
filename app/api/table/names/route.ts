@@ -213,7 +213,7 @@ export const POST = guarded(async (req: NextRequest) => {
     const typed = tidy(body.name, 80);
     const name = typed || (await seatNameForJoin(t)) || "";
     try {
-      const m = await joinMember(name, email, ref, ip);
+      const m = await joinMember(name, email, ref, ip, null, undefined, undefined, undefined, body.agree);
       if (emailEnabled()) {
         const more = `${skip.length ? `&skip=${encodeURIComponent(skip.join(","))}` : ""}${show ? "" : "&show=0"}${cm}`;
         await sendBack(req, m, m.existing ? "signin" : "join", t, ref, more);
@@ -255,7 +255,7 @@ export const POST = guarded(async (req: NextRequest) => {
     if (emailEnabled() && limited(`email:${email}`, 3, 20 * 60_000)) return err("Merlin has sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again in 20 minutes.", 429);
     try {
       // ?ref= came with the link: the invite counts the way an invite link's does.
-      const m = await joinMember(tidy(body.name, 80), email, ref, ip);
+      const m = await joinMember(tidy(body.name, 80), email, ref, ip, null, undefined, undefined, undefined, body.agree);
       if (emailEnabled()) {
         await sendBack(req, m, m.existing ? "signin" : "join", t, ref, cm);
         return NextResponse.json({ ok: true, sent: true }, { headers: { "cache-control": "no-store" } });

@@ -17,6 +17,9 @@
  * ?p=integrations is Connections, Google's return (?p=network&google=…) is Connections at Google.
  * On a phone the page opens on its list, and a section has a way back to it.
  */
+import { CAP_WORDS } from "@/lib/cadence/core";
+import { dayWords } from "@/lib/policy/core";
+import { NAMES_SWITCH, STEPS_SWITCH, seenBy } from "@/lib/policy/words";
 import { InvestorsCard } from "../InvestorsCard";
 import { trialEnd } from "@/lib/trialEnd";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -55,7 +58,7 @@ import { alertOn } from "../getStarted";
 import { planLine } from "../navModel";
 import { CARD_LINE_MAX, CARD_CITY_MAX } from "../fractionalsModel";
 import { alertGroups, type ChanKey, type Row } from "../alerts/model";
-import { onSettingsAt, takeSettingsAt, takeSlackNotice, atOf, type ConnKey } from "./at";
+import { onSettingsAt, settingsAt, takeSettingsAt, takeSlackNotice, atOf, type ConnKey } from "./at";
 import { RADAR_FREQ, SET_LIST, secLead, chipCall, connRows, listsLine, notifRows, sampleNote, secName, type SecKey, type NotifCall } from "./model";
 import { Connections, googleNoticeWords, type ConnData } from "./Connections";
 import { useClay } from "../clayClient";
@@ -110,13 +113,13 @@ type VoiceDraft = { v: VoiceStyle; phrases: string[] };
 type Drafts = { profile?: ProfileDraft; ideal?: IdealDraft; voice?: VoiceDraft };
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-let arrived: { flash: Flash; at: number } | null = null;
+let arrived: { flash: Flash; at: number; google: boolean } | null = null;
 /** Google's or Slack's answer from the address, taken once and kept for a few seconds. */
 function arrivedNotice(): Flash {
   if (!arrived) {
     const g = takeNotice();
     const s = takeSlackNotice();
-    arrived = { flash: g ? { t: googleNoticeWords(g), err: g !== "connected" && g !== "gmail" } : s ? { t: SLACK_WORDS[s], err: s !== "connected" && s !== "confirm" } : null, at: Date.now() };
+    arrived = { flash: g ? { t: googleNoticeWords(g), err: g !== "connected" && g !== "gmail" } : s ? { t: SLACK_WORDS[s], err: s !== "connected" && s !== "confirm" } : null, at: Date.now(), google: g === "connected" };
   }
   return Date.now() - arrived.at < 5000 ? arrived.flash : null;
 }
@@ -124,7 +127,7 @@ function arrivedNotice(): Flash {
 export function SettingsPage() {
   const c = useApp();
   const me = c.me;
-  const [land] = useState(() => takeSettingsAt() ?? (typeof window === "undefined" ? { sec: null, open: null } : atOf(window.location.search)));
+  const [land] = useState(() => settingsAt() ?? (typeof window === "undefined" ? { sec: null, open: null } : atOf(window.location.search)));
   /*
    * A first visit: nothing of the member's own here beyond their sign-up answers (the ideal client
    * comes from sign-up): no one line, voice, alert, seat or source yet. Read once: what the member
@@ -134,14 +137,27 @@ export function SettingsPage() {
   const first = own === 0;
   const [sec, setSec] = useState<SecKey | null>(() => land.sec ?? (c.phone ? null : first ? "ideal" : "conn"));
   const [open, setOpen] = useState<ConnKey | null>(land.open);
+  useEffect(() => void takeSettingsAt(), []);
+  // The switch they were sent to: in view, with the keyboard on it.
+  const [toSwitch, setToSwitch] = useState(land.at ?? null);
+  useEffect(() => {
+    const b = toSwitch ? document.getElementById(toSwitch) : null;
+    if (!b) return;
+    b.scrollIntoView({ block: "center" });
+    b.focus({ preventScroll: true });
+    setToSwitch(null);
+  });
   const [flash, setFlash] = useState<Flash>(null);
   const [drafts, setDrafts] = useState<Drafts>({});
+  /** Back from connecting Google: the card asks what the emails may do with it (network/NameAsk.tsx). */
+  const [newGoogle, setNewGoogle] = useState(false);
   const say = (t: string, err = false) => setFlash({ t, err });
 
   // The answers the member came back with (Google's and Slack's), once (kept a moment, as the shell may draw the page twice while it loads).
   useEffect(() => {
     const n = arrivedNotice();
     if (n) setFlash(n);
+    if (n && arrived?.google) setNewGoogle(true);
   }, []);
   // openSettings while the page is on screen: go there.
   useEffect(
@@ -151,6 +167,7 @@ export function SettingsPage() {
         if (!at) return;
         if (at.sec) setSec(at.sec);
         if (at.open) setOpen(at.open);
+        setToSwitch(at.at ?? null);
         setFlash(null);
       }),
     [],
@@ -367,6 +384,7 @@ export function SettingsPage() {
           data={{ net: { view: net.view, off: net.off }, paths, lix: lixView?.info ?? null, integ, setInteg, granola: gr.status, apps, reloadApps: loadApps }}
           onNotif={() => go("notif")}
           flash={say}
+          newGoogle={newGoogle}
         />
       )}
       {sec === "notif" && <NotifSec integ={integ} setInteg={setInteg} say={say} onSlack={() => go("conn", "slack")} />}
@@ -1026,7 +1044,7 @@ function NotifSec({ integ, setInteg, say, onSlack }: { integ: IntegrationsView |
       <div className="st-col">
         <Chips
           label="Crystal Ball email"
-          hint="Never on a day with nothing new"
+          hint={me.cadence ? CAP_WORDS.replace(/\.$/, "") : "Never on a day with nothing new"}
           options={RADAR_FREQ.map((f) => [f.key, f.label] as const)}
           on={(v) => radarEmail === v}
           pick={(v) => void run("freq", { via: "act", action: { type: "settings", radarEmail: v } })}
@@ -1226,6 +1244,18 @@ function PrivSec({ say }: { say: (t: string, err?: boolean) => void }) {
   return (
     <div className="st-body">
       <div className="st-col">
+        {/* First: the card on Home opens here (ChangesCard.tsx). */}
+        {me.steps ? (
+          <SwitchRow
+            id="steps"
+            t={STEPS_SWITCH.label}
+            d={STEPS_SWITCH.what}
+            note={!me.steps.on ? STEPS_SWITCH.off : me.steps.now ? undefined : me.steps.from ? STEPS_SWITCH.from(dayWords(me.steps.from, true)) : STEPS_SWITCH.soon}
+            on={me.steps.on}
+            busy={busy === "steps"}
+            onFlip={() => void flip("steps", { type: "settings", steps: !me.steps!.on })}
+          />
+        ) : null}
         <SwitchRow
           t="Show me in the Fractionals directory"
           d="Members see your full name, title, seats and the clients you serve, free. Never your email."
@@ -1249,6 +1279,18 @@ function PrivSec({ say }: { say: (t: string, err?: boolean) => void }) {
           busy={busy === "leads"}
           onFlip={() => void flip("leads", { type: "settings", leads: me.leads === false })}
         />
+        {/* The one switch for names in pods: the same one Pod settings has (lib/policy/agree.ts setNames). */}
+        {me.pods?.reach ? (
+          <SwitchRow
+            id="pod-names"
+            t={NAMES_SWITCH.label}
+            d={me.pods.names ? NAMES_SWITCH.on : NAMES_SWITCH.off}
+            note={me.pods.names ? undefined : NAMES_SWITCH.turnOn}
+            on={me.pods.names}
+            busy={busy === "podNames"}
+            onFlip={() => void flip("podNames", { type: "settings", podNames: !me.pods!.names })}
+          />
+        ) : null}
         <SwitchRow
           id="sight-share"
           t={SIGHT_SETTING}
@@ -1275,7 +1317,7 @@ function PrivSec({ say }: { say: (t: string, err?: boolean) => void }) {
         <SideLines
           lines={[
             { k: "Your email", v: "Never shown" },
-            { k: "Contacts and calendar", v: "Only you" },
+            { k: "Contacts and calendar", v: seenBy() },
             { k: "Where you can help", v: me.sightShare ? "Fractionals you're connected with, companies only" : "Only you" },
             { k: `Pipeline and ${sent}s`, v: "You, and the client you send to" },
             { k: "Your voice", v: "Only you" },

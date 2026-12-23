@@ -138,7 +138,15 @@ async function main() {
   const withLix = model.connRows({ google: null, paths: { linkedin: file, csv: null, lix: { at: d(1), uses: ["know", "warm"], files: ["connections", "messages"], counts: { connections: 40, warm: 12 } } }, integ: null, granola: null, apps: null, nowMs: NOW });
   const lixRow = withLix.find((r) => r.key === "lix");
   check("the LinkedIn data export has its own row after the connections file: what came in, when, and Remove", withLix.map((r) => r.key).slice(0, 3).join(",") === "linkedin,lix,csv" && !!lixRow && lixRow.since === "40 connections · warmth for 12" && lixRow.last === "Brought in yesterday" && !!lixRow.remove && /messages' words/.test(lixRow.never) && /upload the archive/.test(lixRow.never), lixRow);
-  check("Google stays the member's own: only they see it", /Only you see it, and it never feeds another member/.test(code("Connections.tsx")) && /Seen by", "Only you"/.test(code("Connections.tsx")));
+  {
+    // Who sees it, as it is: only them, or their pods too once they agreed (lib/policy/words.ts).
+    const w = await import("../lib/policy/words.ts");
+    const alone = [w.onlyYou("it"), w.seenBy(), w.notShown()].join("|");
+    w.setPodsSee(true);
+    const pods = [w.onlyYou("it"), w.seenBy(), w.notShown()].join("|");
+    w.setPodsSee(false);
+    check("Google stays the member's own, and their pods' once they agreed: the page says which", /\["Seen by", seenBy\(\)\]/.test(code("Connections.tsx")) && alone === "Only you see it.|Only you|Show it to another member" && pods === "Only you and your pods see it.|You and your pods|Show it outside your pods", { alone, pods });
+  }
   check("each Remove is that source's own delete", JSON.stringify(model.REMOVE) === JSON.stringify({ google: { via: "google", op: "disconnect" }, linkedin: { via: "paths", op: "delete" }, lix: { via: "export", op: "remove" }, csv: { via: "paths", op: "deleteCsv" }, slack: { via: "integrations", body: { op: "remove", field: "slack" } }, hook: { via: "integrations", body: { op: "remove", field: "webhook" } }, granola: { via: "granola", op: "disconnect" }, claude: { via: "oauth", op: "revoke" }, chatgpt: { via: "oauth", op: "revoke" } }));
   check("the deletes they mirror are still those (Your network, the files, Integrations, Granola, Connected apps)", /netAct\("disconnect"\)/.test(src("app/post/network/Network.tsx")) && /pathsAct\("delete"\)/.test(cp) && /pathsAct\("deleteCsv"\)/.test(cp) && /op: "remove", field: "slack"/.test(src("app/post/Integrations.tsx")) && /op: "remove", field: "webhook"/.test(src("app/post/Integrations.tsx")) && /disconnectKey\(\)/.test(src("app/post/GranolaSection.tsx")) && /revoke: app\.id/.test(src("app/post/ConnectedApps.tsx")));
   check("a card's Remove runs runRemove(REMOVE[key]), Claude's and ChatGPT's on that app's grants only", /runRemove\(REMOVE\[r\.key\], appsFor\(r\.key\)\)/.test(code("Connections.tsx")) && JSON.stringify(model.appsOf([{ name: "Claude" }, { name: "Claude Code" }, { name: "ChatGPT" }], "claude")) === JSON.stringify([{ name: "Claude" }]));
@@ -261,7 +269,12 @@ async function main() {
   // Owner audit, Dec 11 2026: Getting started comes out of the settings menu. Home and its journey keep the one list and count.
   check("Settings carries no Getting started list: it lives on Home and its journey", !/journeyCount|st-meter|Getting started/.test(page.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")));
   const text = (x: string) => x.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/\s+/g, " ");
-  const draw = (ctx: unknown) => renderToStaticMarkup(React.createElement(AppCtxProvider, { value: ctx as never }, React.createElement(SettingsPage)));
+  // As on the screen: once drawn, the page has taken where it was sent (an effect, which a still render doesn't run).
+  const draw = (ctx: unknown) => {
+    const html = renderToStaticMarkup(React.createElement(AppCtxProvider, { value: ctx as never }, React.createElement(SettingsPage)));
+    at.takeSettingsAt();
+    return html;
+  };
   const expect: Record<string, RegExp[]> = {
     profile: [/One line about you/, /YOUR CARD IN FRACTIONALS/, /Save profile/],
     ideal: [/Your function/, /Industries/, /WHAT THIS CHANGES/, /Save ideal client/],

@@ -142,6 +142,7 @@ const FIND_MAX = 8;
 
 export { LINK_SHAPE, LINK_NOT_LINKEDIN, LINK_NOT_RN, linkShaped, linkSay } from "./profileLink";
 import { linkSay } from "./profileLink";
+import { leaveRecording, setRecording, step, stepPlace } from "@/app/post/recorder";
 
 export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true, signOut, onHold }: OnboardingProps) {
   const me = view.me!;
@@ -160,6 +161,13 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     return d ? { id: me.id, phase: "quick", roles: [], link: "", fn: d.fn, country: d.country, picks: {}, hide: !!me.nameHidden, quick: [0, 1, 2].map((k) => typedCompany(d.companies[k] ?? "")), quickText: ["", "", ""] } : null;
   });
   const [phase, setScreen] = useState<Phase>(init?.phase ?? "start");
+  // Set-up's own screens, by name (app/post/recorder.ts): only while the server records for this member (Me.steps.rec).
+  useEffect(() => {
+    setRecording(!!me.steps?.rec);
+    stepPlace("setup");
+    return leaveRecording;
+  }, [me.steps?.rec]);
+  useEffect(() => step("setup", { step: phase }), [phase, me.steps?.rec]);
   /*
    * History (owner audit 2026-12-04): each screen past "Pick one way to start" is a history entry, so the phone's back
    * gesture and the browser's Back step back to the start instead of leaving Merlin. A reload that resumes past the
@@ -322,6 +330,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const notNow = async () => {
     if (busy) return;
     setBusy("Opening Merlin");
+    step("setup", { step: "later" });
     onSkip?.();
     // What they gave so far goes to the server too, so Finish set-up shows it in any browser (this one keeps the whole screen).
     const draft = startDraft({ fn, country, companies: [...quick.map((q, k) => q?.name ?? quickText[k] ?? ""), ...roles.map((r) => r.company)] });
@@ -619,6 +628,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   };
   /** Step 4 done (Slack connected, the email chosen) or put off: set-up's entries come off history and Home opens. */
   const finish = async (to?: string) => {
+    step("setup", { step: "done" });
     writeKept(null);
     await rewind();
     await onDone(to);

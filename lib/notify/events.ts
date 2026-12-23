@@ -32,6 +32,7 @@ const ASKABLE = new Set(["roles", "hire", "seat", "fact", "funding"]);
 /** A batch of alerts in Slack: one question about all of them, naming nothing. */
 const WATCH_ASK = "Using Merlin: what changed at the companies on my alerts, and which one should I act on first? Prep me and draft a first note.";
 import { emailEnabled } from "../email";
+import { mayNameGoogle } from "../cadence/own";
 import { emailLinker } from "../emailIn";
 import { alertOnPlan } from "../billing/rules";
 import { BATCH_WINDOW_MS } from "./types";
@@ -604,11 +605,13 @@ async function watchPass(nowMs: number, origin?: string): Promise<{ looked: bool
         }
       }
       if (w.known.on && leaders.length) {
+        // Known from Google alone: the bell, and their own email once they said yes to it. Never Slack.
+        const yes = mayNameGoogle(seed, s, m.id);
         for (const mv of movesToTell(s, m, g, leaders)) {
           const name = named(mv.leader.companyId);
           lines.push({
             id: `known:${mv.leader.key}`, alert: "known", name: "Someone you know changed jobs", at: mv.leader.at, kind: "known", trigger: "known",
-            line: knownLine(mv, name, name ? null : lockedWords(g, s, mv.leader.companyId)), sub: "From your own contacts", href: href(mv.leader.companyId), email: w.known.email && !mv.inApp, slack: w.known.slack && !mv.inApp, bell: w.known.bell, every: "instant",
+            line: knownLine(mv, name, name ? null : lockedWords(g, s, mv.leader.companyId)), sub: "From your own contacts", href: href(mv.leader.companyId), email: w.known.email && (!mv.inApp || (yes && mv.saved)), ...(mv.inApp ? { yes: true as const } : {}), slack: w.known.slack && !mv.inApp, bell: w.known.bell, every: "instant",
           });
         }
       }
@@ -644,7 +647,7 @@ async function watchPass(nowMs: number, origin?: string): Promise<{ looked: bool
         const now: Job = { memberId, email: [], slack: [], every: "instant" };
         for (const l of fresh) {
           const plan = alertOnPlan({ every: l.every, slack: !!l.slack }, free, l.trigger === "follows" || l.trigger === "known" ? "watch" : l.trigger);
-          const q: QueuedLine = { id: l.id, at: l.at, kind: l.kind, line: l.line, sub: l.sub, href: l.href, alert: l.alert, name: l.name, email: !!l.email, slack: plan.slack };
+          const q: QueuedLine = { id: l.id, at: l.at, kind: l.kind, line: l.line, sub: l.sub, href: l.href, alert: l.alert, name: l.name, email: !!l.email, slack: plan.slack, ...(l.yes ? { yes: true as const } : {}) };
           if (!q.email && !q.slack) continue;
           if (plan.every === "instant") {
             if (q.email) now.email.push(q);
@@ -689,11 +692,15 @@ async function watchPass(nowMs: number, origin?: string): Promise<{ looked: bool
       // (never a person's line: Someone you know, a new leader), in the words the member already reads.
       const ask = agentAsk(s1.billing?.members[m.id], nowMs);
       const askOf = (l: QueuedLine) => (ask && ASKABLE.has(l.kind) ? askAboutLine(l.line) : undefined);
-      if (j.email.length && base && emailEnabled() && /@/.test(m.email ?? "")) {
+      const emailed = async (all: QueuedLine[]): Promise<void> => {
+        // A yes taken back, or Google gone, since the line was kept: it stays in the bell.
+        const now1 = await loadState();
+        const lines = mayNameGoogle(seed, now1, m.id) ? all : all.filter((l) => !l.yes);
+        if (!lines.length || !base || !emailEnabled() || !/@/.test(m.email ?? "")) return;
         try {
           const linker = emailLinker(seed, s1, m.id, base, nowMs);
           const byAlert = new Map<string, { name: string; lines: QueuedLine[] }>();
-          for (const l of j.email) {
+          for (const l of lines) {
             const gr = byAlert.get(l.alert) ?? { name: l.name, lines: [] };
             gr.lines.push(l);
             byAlert.set(l.alert, gr);
@@ -709,14 +716,19 @@ async function watchPass(nowMs: number, origin?: string): Promise<{ looked: bool
             unsubscribeUrl,
           });
           // The one gate for Merlin's own emails (lib/grow.ts): past the 3-a-week cap the bell line above is all they get.
-          if ((await (await import("../grow")).sendCapped(m.id, "alert", mail, { unsubscribeUrl })) === "sent") {
+          const still = lines.some((l) => l.yes) ? (sd: Seed, st: State) => mayNameGoogle(sd, st, m.id) : undefined;
+          const went = await (await import("../grow")).sendCapped(m.id, "alert", mail, { unsubscribeUrl }, Date.now(), still);
+          // Taken back while it was being made: the rest of it goes, without what rested on the yes.
+          if (went === "changed") return emailed(lines.filter((l) => !l.yes));
+          if (went === "sent") {
             out.emails++;
             await T.mutate((d) => logAlert(d, m.id, [...byAlert].map(([alert, gr]) => ({ at: new Date().toISOString(), alert, kind: "watch", channel: "email" as const, count: gr.lines.length }))));
           }
         } catch (e) {
           console.error("watch email failed for one member", e);
         }
-      }
+      };
+      await emailed(j.email);
       if (j.slack.length) {
         const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
         const counts = new Map<string, number>();

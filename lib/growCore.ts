@@ -26,10 +26,15 @@
  *  member is connected with (buildMap). Real counts only.
  */
 
+import type { Agreement } from "./policy/agree";
+import type { ChangesSeen } from "./policy/changes";
+import type { StepsStore } from "./policy/steps";
 import { mergePeople, rankCandidates, type Candidate, type SourcePerson } from "./growCandidates";
 import { LAYER_WORDS, type WarmLayer } from "./paths/types";
 import { isFresh, tieRank, type TieLabel } from "./paths/tieLabel";
 import { initials } from "./initials";
+import type { MonthSent } from "./inviteMonthlyCore";
+import type { Sched } from "./cadence/core";
 
 /* ---------- the story ---------- */
 
@@ -64,8 +69,8 @@ const DAY = 86_400_000;
 /* ---------- what is kept (State.grow) ---------- */
 
 /** Which of Merlin's own emails a send is. Every one of them counts toward the cap. */
-export type CapKind = "digest" | "alert" | "radar" | "signals" | "joined" | "known" | "invite" | "remind" | "pod";
-export const CAP_KINDS: readonly CapKind[] = ["digest", "alert", "radar", "signals", "joined", "known", "invite", "remind", "pod"];
+export type CapKind = "digest" | "alert" | "radar" | "signals" | "joined" | "known" | "invite" | "remind" | "pod" | "toinvite" | "podpicks";
+export const CAP_KINDS: readonly CapKind[] = ["digest", "alert", "radar", "signals", "joined", "known", "invite", "remind", "pod", "toinvite", "podpicks"];
 /** Emails that never count and are never stopped by the cap. Said here so nobody routes one through it. */
 export const CAP_EXEMPT = ["sign-in", "receipts and billing", "proposals and documents to sign", "messages members write to each other"] as const;
 
@@ -110,6 +115,8 @@ export interface MailInvite {
   seats?: string[];
   /** Connect: a one-way hash of their name (lib/grow.ts nameKeyOf), so a join through the member's link with another address still connects them. */
   nk?: string;
+  /** The month of the "Fractionals to invite" email whose button the member sent it from ("2027-01", lib/inviteMonthly.ts). For Admin's count. */
+  mm?: string;
   /** Connect: the email didn't go out. Not counted as a send. */
   failed?: true;
 }
@@ -163,6 +170,20 @@ export interface GrowState {
   swept: Record<string, string>;
   /** Member id -> the map's companies they were last told about (public ids), for the bell when new ones open. */
   mapSeen: Record<string, { at: string; cos: string[]; frs: string[] }>;
+  /** Member id -> their "Fractionals to invite" emails, oldest first (lib/inviteMonthly.ts): the month, and who each showed. */
+  monthly?: Record<string, MonthSent[]>;
+  /** Member id -> their other scheduled emails (lib/cadence, RN_EMAIL_CADENCE), oldest first: which, its slot, how it went. */
+  sched?: Record<string, Sched[]>;
+  /** Member id -> the time zone their browser last opened Merlin in, so the scheduled emails come in their own morning. Only while RN_EMAIL_CADENCE is on. */
+  tz?: Record<string, string>;
+  /** Member id -> may Merlin's emails name people from their Google contacts: their answer, when, and to which policy (lib/policy/names.ts). */
+  nameOk?: Record<string, { ok: boolean; at: string; v: string; link: string }>;
+  /** Member id -> their yes to names in pods (lib/policy/agree.ts): as they joined, with Privacy 1.8, or with the switch alone. When, and the Google connections it covers. */
+  agreed?: Record<string, Agreement>;
+  /** "Let Merlin record what I do" (lib/policy/steps.ts): who turned it off. */
+  steps?: StepsStore;
+  /** Member id -> what is new in their settings: when each change was first on their screen, and when they closed it (lib/policy/changes.ts). */
+  changes?: Record<string, ChangesSeen>;
 }
 /** The pairs that count. */
 export const pairsOf = (g: { pairs?: KnownPair[] } | null | undefined): KnownPair[] => (g?.pairs ?? []).filter((p) => p.files);
@@ -186,7 +207,7 @@ export function purgeGrow(g: GrowState | undefined, id: string): void {
   g.invites = (g.invites ?? []).filter((x) => x.by !== id);
   for (const x of g.invites) if (x.joined === id) delete x.joined;
   g.pairs = (g.pairs ?? []).filter((x) => x.a !== id && x.b !== id);
-  for (const r of [g.cap, g.offer, g.swept, g.mapSeen]) if (r) delete r[id];
+  for (const r of [g.cap, g.offer, g.swept, g.mapSeen, g.nameOk, g.agreed, g.monthly, g.sched, g.tz, g.changes, g.steps?.off, g.steps?.back]) if (r) delete r[id];
 }
 
 /* ---------- the cap ---------- */

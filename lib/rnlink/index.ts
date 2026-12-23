@@ -1,8 +1,8 @@
 /**
  * The Revenue Nomad link, server side (lib/rnlink/model.ts has the rules, lib/rnlink/client.ts the API).
  *
- * Merlin looks up only the signed-in member's own verified addresses: their sign-in email, then the Google account they
- * connected (lib/google, an address Google verified). Never another person, never a list, never from the connector.
+ * Merlin looks up one address only: the signed-in member's own sign-in email. The address of a Google account they connect
+ * is never sent to Revenue Nomad (or anywhere else). Never another person, never a list, never from the connector.
  * Each member's answer is kept 7 days in State.rnlink (not found too); Check again asks once more, at most once a day.
  * A lookup Revenue Nomad didn't answer (an error, a limit) is kept nowhere and asked again after RETRY_MS.
  *
@@ -24,6 +24,7 @@ import {
 import type { Action } from "../tableTypes";
 import { FUNCTIONS } from "../tableFields";
 import { cleanIcp } from "../hunt";
+import { covered } from "../policy/agree";
 import { lookupEmail, rnLinkOn } from "./client";
 import {
   availabilityWords,
@@ -45,27 +46,13 @@ export const RETRY_MS = 10 * 60_000;
 const retryAt = new Map<string, number>();
 const flights = new Map<string, Promise<void>>();
 
-/** The member's own verified addresses: the sign-in email, then the Google account they connected. */
-export function ownEmails(
-  s: State,
-  me: Pick<Member, "id" | "email">,
-): string[] {
-  const out: string[] = [];
-  const add = (e: unknown) => {
-    const t = typeof e === "string" ? e.trim().toLowerCase() : "";
-    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t) && !out.includes(t)) out.push(t);
-  };
-  add(me.email);
-  const g = (
-    s.network?.[me.id] as
-      | { google?: { email?: string; status?: string } }
-      | undefined
-  )?.google;
-  if (g && g.status !== "reconnect") add(g.email);
-  return out.slice(0, 2);
+/** The one address Merlin looks up: the member's sign-in email. Never one learned from a connection (Google). */
+export function signInEmail(me: Pick<Member, "email">): string | null {
+  const t = typeof me.email === "string" ? me.email.trim().toLowerCase() : "";
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t) ? t : null;
 }
 
-/** Ask Revenue Nomad about the member's own addresses and keep the answer. An error or a limit keeps nothing. */
+/** Ask Revenue Nomad about the member's sign-in email and keep the answer. An error or a limit keeps nothing. */
 async function check(
   me: Member,
   manual: boolean,
@@ -74,15 +61,12 @@ async function check(
   const prev = flights.get(me.id);
   if (prev) return prev;
   const run = (async () => {
-    const s = await loadState();
     let found: RnLinkRec["data"] | null = null;
-    for (const email of ownEmails(s, me)) {
+    const email = signInEmail(me);
+    if (email) {
       const r = await lookupEmail(email);
-      if (r.outcome === "found") {
-        found = r.data;
-        break;
-      }
-      if (r.outcome !== "none") {
+      if (r.outcome === "found") found = r.data;
+      else if (r.outcome !== "none") {
         retryAt.set(me.id, nowMs + RETRY_MS);
         return;
       }
@@ -91,9 +75,16 @@ async function check(
     const at = new Date(nowMs).toISOString();
     await T.mutate((d) => {
       const was = d.rnlink?.[me.id];
+      // A link the member made before the sign-in email was the only one asked about: "none" for that email leaves it as it is.
+      if (!found && was?.mine) {
+        was.at = at;
+        if (manual) was.manualAt = at;
+        return;
+      }
       const rec: RnLinkRec = { ...(was ?? {}), at, found: !!found };
       if (found) rec.data = found;
       else delete rec.data;
+      delete rec.mine;
       if (manual) rec.manualAt = at;
       // Linked: Check again brings their badge up to date, the one thing they asked to keep that changes on its own.
       if (found && rec.imported && rec.kept?.badge) {
@@ -161,7 +152,7 @@ const hasNew = (r: Review) =>
 
 /**
  * GET /api/rnlink: the member's own link. Off: { on: false } and nothing fetched. A lookup older than 7 days (or none)
- * is asked for here; `again` is Check again (once a day). Null when the token is nobody's.
+ * is asked for here, for a member Privacy 1.8 covers; `again` is Check again (once a day). Null when the token is nobody's.
  */
 export async function rnLinkFor(
   token: string | null,
@@ -176,11 +167,13 @@ export async function rnLinkFor(
   const canCheck =
     !was?.manualAt || nowMs - Date.parse(was.manualAt) >= CHECK_MS;
   const stale = !was || !(nowMs - Date.parse(was.at) < CACHE_MS);
-  if ((o.again && canCheck) || (stale && !((retryAt.get(me.id) ?? 0) > nowMs)))
+  // By itself only for a member Privacy 1.8 covers, which says so. Anyone from before: when they tap, never on their visit.
+  const byItself = covered(s0, me.id);
+  if ((o.again && canCheck) || (byItself && stale && !((retryAt.get(me.id) ?? 0) > nowMs)))
     await check(me, !!o.again && canCheck, nowMs);
   const s = await loadState();
   const rec = s.rnlink?.[me.id];
-  if (!rec) return { on: true, status: "later", canCheck: false };
+  if (!rec?.at) return byItself ? { on: true, status: "later", canCheck: false } : { on: true, status: "ask", canCheck: true };
   const linked = !!rec.imported;
   const badge =
     linked && rec.kept?.badge
@@ -387,7 +380,7 @@ export function rnLinkCounts(
 ): { checked: number; found: number; imported: number; seats: number } {
   const out = { checked: 0, found: 0, imported: 0, seats: 0 };
   for (const [id, r] of Object.entries(s.rnlink ?? {})) {
-    if (!counted.has(id)) continue;
+    if (!counted.has(id) || !r.at) continue;
     out.checked++;
     if (r.found) out.found++;
     if (r.imported) {

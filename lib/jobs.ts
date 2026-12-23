@@ -101,8 +101,12 @@ export async function part(name: string, f: () => Promise<unknown>, maxMs = PART
 async function dueTicks(origin: string | undefined, nowMs: number): Promise<void> {
   // Google access removed 30 days ago means Merlin deletes what it read from it (lib/google expireRevoked).
   await part("Google expiry", () => expireGoogle(nowMs));
+  // A Revenue Nomad answer the member added nothing from goes 30 days after the lookup (lib/rnlink/expire.ts).
+  await part("Revenue Nomad expiry", async () => (await import("./rnlink/expire")).expireUnlinked(nowMs));
   // An account closed 30 days ago loses its personal data (lib/account.ts purgeDue).
   await part("account purge", async () => (await import("./account")).purgeDue(nowMs));
+  // The steps members take (lib/steps, RN_EVENTS): whatever may no longer be kept goes, and what is past its time becomes weekly totals. Nothing while none were ever stored.
+  await part("steps", async () => (await import("./steps/store")).sweepSteps(nowMs));
   // After a proposal or document went out, the reminders to the signer, the timed alerts and the renewal reminders (lib/close).
   await part("proposal follow-ups", async () => (await import("./close/server")).closeTick(origin, nowMs));
   // The alerts' watch (lib/notify/events.ts afterWatch): a list's seat, leader, fact and funding triggers, Companies you follow, Someone you know. At most every 15 minutes.

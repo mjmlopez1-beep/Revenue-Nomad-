@@ -81,6 +81,8 @@ export interface ApproveInput {
   at?: string | null;
   /** Approving a note an agent queued: its id. */
   id?: string | null;
+  /** A member who joined before Privacy 1.8 tapped beside WORDS.ask: their yes to sending, kept once Google's page says yes too. */
+  yes?: boolean;
 }
 
 /** One item as the member's app sees it. */
@@ -107,6 +109,8 @@ export interface SendItemView {
   byAgent: boolean;
   /** Why it was held, failed or not sent, in plain words. */
   note: string | null;
+  /** Set for later, and Merlin can't see whether they replied: on its day the member is asked, it never goes by itself. */
+  asks?: true;
   /** Gmail was busy and Merlin tries again in a minute (sendDue): the person's row and pipeline card say "Sending… retrying" (audit b7). */
   retrying?: true;
 }
@@ -115,12 +119,14 @@ export interface SendView {
   on: true;
   /** The member gave Google's permission to send. */
   granted: boolean;
+  /** They joined before Privacy 1.8 and have not said yes to sending: the first tap asks, with WORDS.ask beside the button (lib/send sendFor). */
+  ask?: true;
   /** The Google address it sends from, when known. */
   from: string | null;
   /** Sent in the last 24 hours, and the cap. */
   today: number;
   cap: number;
-  /** Merlin can see a reply (Gmail headers are connected): a follow-up can wait for one. */
+  /** Merlin may read Gmail headers: a follow-up in the thread of a note it sent can wait for a reply (canWait). */
   replyCheck: boolean;
   items: SendItemView[];
   /** Per company public id: the address and subject of the latest note Merlin sent there, for a follow-up in the same thread. */
@@ -137,6 +143,12 @@ export const WORDS = {
   promiseMore: "Nothing goes out until you tap Approve and send, and you have 30 seconds to undo it. Merlin never reads your email.",
   /** The promise while Gmail is not connected yet (features audit F33/17): never "from your own Gmail" before it is. */
   promiseConnect: "Your Gmail is not connected yet. Approve and send asks Google once, then sends only what you approve. Or copy the note and send it yourself.",
+  /** The same place, for a member who joined before Privacy 1.8 and has not said yes: what the first tap turns on. */
+  ask: "Merlin sends this note from your Gmail when you approve it. Google asks you once.",
+  /** On a page of theirs that shows a note without the sheet: the tap opens the sheet, which asks. */
+  askSmall: "Nothing goes until you approve it.",
+  /** An approval of theirs that never came from beside that line. */
+  askFirst: "Open the note in Messages and tap Approve and send there.",
   queued: (first: string) => `Sending to ${first} from your Gmail in 30 seconds.`,
   undone: "Undone. Nothing was sent.",
   cap: `You've sent ${DAILY_CAP} notes from Merlin in the last 24 hours. That's the daily limit, so this one waits. Send it tomorrow, or from your own mail now.`,
@@ -146,6 +158,10 @@ export const WORDS = {
   locked: "That address belongs to someone you haven't opened on Merlin. Open their email first, or send from your own mail.",
   hidden: "Merlin can't send to that person. Send from your own mail if you know them.",
   replied: (first: string) => `${first} replied, so Merlin didn't send your follow-up.`,
+  /** A follow-up set for later that Merlin can't send by itself: in Messages and the inbox on its day. */
+  ready: (first: string) => `Your follow-up to ${first} is ready to send.`,
+  readySub: "Approve it in Messages.",
+  replyAsk: (first: string) => `Has ${first} replied? If not, tap Approve and send.`,
   unsure: (first: string) => `Did your note to ${first} go out?`,
   /** Under it: where to look. */
   unsureLook: "Look in your Gmail Sent folder, then tell Merlin.",
@@ -167,6 +183,13 @@ export const firstOf = (name: string | null | undefined, email?: string | null) 
   const local = String(email ?? "").split("@")[0];
   return local || "them";
 };
+
+export const bareSubject = (v: string | null | undefined) => String(v ?? "").replace(/^\s*((re|fwd?)\s*:\s*)+/i, "").trim().toLowerCase();
+/** Whether a follow-up can wait for a reply: Merlin may read the headers, and it goes in the thread of the last note Merlin sent there. */
+export function canWait(v: SendView | null | undefined, company: string | null | undefined, to: string, subject: string): boolean {
+  const th = company ? v?.threads[company] : null;
+  return !!v?.replyCheck && !!th && th.to === to.trim().toLowerCase() && bareSubject(th.subject) === bareSubject(subject);
+}
 
 /** A plain address check: one @, a dot in the domain, no spaces, no brackets. */
 export function cleanAddress(raw: unknown): string | null {

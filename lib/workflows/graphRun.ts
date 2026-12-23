@@ -1196,11 +1196,11 @@ async function sendNode(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
     put(cx, n, "waiting", "Test: waits for your tap. Approving a test sends nothing.", 0, { output: preview });
     return pause(cx, { kind: "send", node: n.id, expires: iso(cx.nowMs + days * DAY) });
   }
-  const { sendOn, queueFromWorkflow } = await import("../send");
+  const { sendFor, queueFromWorkflow } = await import("../send");
   // One key for this step on this visit: its note, its draft and its notification. A second pass of the same step
   // (a restart, a retry) finds them and makes none again.
   const visitKey = `${run.id}:${n.id}:${run.visits[n.id]}`;
-  if (!sendOn()) {
+  if (!sendFor(await loadState(), m.id)) {
     // Deal desk's drafts are in Messages already (the step that wrote them put them there): no second copy.
     if (run.item["Draft in Messages"] === true) {
       put(cx, n, "skipped", "Sending from your Gmail isn't switched on yet. The note is a draft in Messages: nothing was sent.", 0, { out: "skipped", output: preview });

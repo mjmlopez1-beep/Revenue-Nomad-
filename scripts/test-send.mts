@@ -21,6 +21,7 @@
  *  9. Records, Health counts, the export, Stop sending, sent records deleted after 90 days, account
  *     closure; no token or text in a log.
  */
+import { growJoined } from "./policyOn.mts";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -52,6 +53,8 @@ const seed = {
   members: [
     { id: "mem_jordan", name: "Jordan Avery", email: "jordan@averyadvisory.example", title: "Fractional CRO", token: "tok-jordan-0001" },
     { id: "mem_bo", name: "Bo Other", email: "bo.other@example.org", title: "Fractional CMO", token: "tok-bo-0001" },
+    // Joined before Privacy 1.8: sending is off for them until their own first tap says yes.
+    { id: "mem_early", name: "Eve Early", email: "eve.early@example.net", title: "Fractional CFO", token: "tok-early-0001" },
   ],
   companies: [
     { id: "c_cedar", fields: { name: "Cedar and Pine Software", website: "https://www.cedarpine.example", industry: "SaaS", employees: "51–200" } },
@@ -70,7 +73,7 @@ const trial = { trialStartedAt: iso(NOW - 3 * DAY), trialEndsAt: iso(NOW + 11 * 
 writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(seed));
 writeFileSync(
   path.join(dir, "intel.json"),
-  JSON.stringify({
+  JSON.stringify({ grow: growJoined(seed.members.map((m) => m.id).filter((id) => id !== "mem_early")),
     ledger: [],
     values: {},
     // Jordan opened Cedar and Pine, Dana's name and email, and Cal's (whom the California rule hides anyway). Lee's email and Halcyon stay locked.
@@ -87,7 +90,7 @@ writeFileSync(
     },
     seen: { mem_jordan: iso(NOW - DAY), mem_bo: iso(NOW - DAY) },
     profiles: { mem_jordan: { onboarded: true, function: "Sales", title: "Fractional CRO" }, mem_bo: { onboarded: true, function: "Marketing", title: "Fractional CMO" } },
-    billing: { members: { mem_jordan: trial, mem_bo: trial }, events: [], payments: [], ended: [] },
+    billing: { members: { mem_jordan: trial, mem_bo: trial, mem_early: trial }, events: [], payments: [], ended: [] },
   }),
 );
 
@@ -100,6 +103,7 @@ const CODES: Record<string, { refresh: string; scope: string; email: string }> =
   "code-send": { refresh: "REFRESH-send-very-secret", scope: `openid email ${SCOPE_SEND} ${SCOPE_META}`, email: "jordan@averyadvisory.example" },
   // Unticked on the consent page: no gmail.send.
   "code-nosend": { refresh: "REFRESH-nosend", scope: "openid email", email: "jordan@averyadvisory.example" },
+  "code-early": { refresh: "REFRESH-early-send", scope: `openid email ${SCOPE_SEND}`, email: "eve.early@example.net" },
   "code-bo": { refresh: "REFRESH-bo-send", scope: `openid email ${SCOPE_SEND}`, email: "bo.other@example.org" },
 };
 type Sent = { id: string; threadId: string; raw: string; text: string; at: number };
@@ -210,8 +214,8 @@ async function main() {
   const cedar = T.pubId("c_cedar");
   const locked = T.pubId("c_locked");
   const member = async (id: string) => (await t.memberById(id))!;
-  const toolNames = async (id: string) => Object.keys((mcp.makeServer({ member: await member(id), origin: ORIGIN }) as unknown as { _registeredTools: Record<string, unknown> })._registeredTools);
-  const toolsOf = async (id: string) => (mcp.makeServer({ member: await member(id), origin: ORIGIN }) as unknown as { _registeredTools: Record<string, { description?: string; handler?: (a: unknown, x: unknown) => Promise<{ content: { text: string }[] }> }> })._registeredTools;
+  const toolNames = async (id: string) => Object.keys((mcp.makeServer({ member: await member(id), origin: ORIGIN, send: S.sendFor(await t.loadState(), id) }) as unknown as { _registeredTools: Record<string, unknown> })._registeredTools);
+  const toolsOf = async (id: string) => (mcp.makeServer({ member: await member(id), origin: ORIGIN, send: S.sendFor(await t.loadState(), id) }) as unknown as { _registeredTools: Record<string, { description?: string; handler?: (a: unknown, x: unknown) => Promise<{ content: { text: string }[] }> }> })._registeredTools;
   const problem = async (p: Promise<unknown>) => p.then(() => null).catch((e: Error) => e);
   const route = async (method: "GET" | "POST", body?: unknown, h: Record<string, string> = {}, token: string | null = JORDAN) => {
     const req = new NextRequest(`${ORIGIN}/api/send`, {
@@ -260,7 +264,7 @@ async function main() {
   check("off: every POST is 404", (await route("POST", { op: "approve", draft: draft() })).status === 404 && (await route("POST", { op: "revoke" })).status === 404);
   check("off: approve refuses on the server too", !!(await problem(S.approve(JORDAN, draft()))));
   check("off: the connector has no queue_note", !(await toolNames("mem_jordan")).includes("queue_note"));
-  check("off: the connector still says Merlin never sends", /Merlin never sends a note for a member/.test(String((mcp.makeServer({ member: await member("mem_jordan"), origin: ORIGIN }) as unknown as { server: { _instructions?: string } }).server._instructions ?? mcp.INSTRUCTIONS)));
+  check("off: the connector still says Merlin never sends", /Merlin never sends a note for a member/.test(String((mcp.makeServer({ member: await member("mem_jordan"), origin: ORIGIN, send: S.sendFor(await t.loadState(), "mem_jordan") }) as unknown as { server: { _instructions?: string } }).server._instructions ?? mcp.INSTRUCTIONS)));
   check("off: /data and /privacy name no send permission", !renderToStaticMarkup(React.createElement(DF.DataFlows)).includes("gmail.send") && !renderToStaticMarkup(React.createElement(PV.PrivacyView, { support: null })).includes("Approve and send"));
   check("off: no FAQ about sending", !FAQ.faqItems(25, false, undefined, { google: true }).some(([q]) => /send email for me/.test(q)));
   check("off: no Health rows", H.sendRows(await t.loadState(), NOW).length === 0);
@@ -403,7 +407,7 @@ async function main() {
   const names = Object.keys(tools);
   check("no tool approves, schedules or sends a note", !names.some((n) => /approve|send_note|send_email|send_message|undo/.test(n)), names.filter((n) => /send|approve/.test(n)));
   check("queue_note's description says it never sends and only the member's tap does", /It never sends/.test(tools.queue_note.description ?? "") && /No tool can approve, schedule or send a note/.test(tools.queue_note.description ?? ""));
-  const instr = String((mcp.makeServer({ member: await member("mem_jordan"), origin: ORIGIN }) as unknown as { server: { _instructions?: string } }).server._instructions ?? "");
+  const instr = String((mcp.makeServer({ member: await member("mem_jordan"), origin: ORIGIN, send: S.sendFor(await t.loadState(), "mem_jordan") }) as unknown as { server: { _instructions?: string } }).server._instructions ?? "");
   check("the connector's instructions say Merlin sends only on the member's tap", /Merlin sends a note only when the member taps Approve and send in the Merlin app/.test(instr) && !/Merlin never sends a note for a member/.test(instr));
   const q = await tools.queue_note.handler!({ to: "dana@cedarpine.example", to_name: "Dana Whitfield", subject: "From my assistant", body: "Hi Dana, a note my assistant drafted.", company_id: cedar }, {});
   const qj = JSON.parse(q.content[0].text) as { queued?: boolean; sent?: boolean; note_id?: string };
@@ -432,8 +436,18 @@ async function main() {
   check("no token, code or note text in any log line", !logged.some((l) => /REFRESH-|ACCESS-|code-send|Would 20 minutes|one more nudge/.test(l)), logged.filter((l) => /REFRESH-|ACCESS-|code-send|Would 20 minutes|one more nudge/.test(l)));
   const sv = JSON.stringify(await S.sendView(JORDAN));
   check("a sent note's text is not kept (only while it waits)", !sv.includes("Would 20 minutes") && !stateFile().includes("Would 20 minutes"));
+  // Calendar and Contacts are on the same Google grant, which Google revokes whole: Stop must leave them connected.
+  type Net = { network?: Record<string, { google?: { token: string; email: string; scopes: string[]; connectedAt: string; status: string } }> };
+  await T.mutate((d) => {
+    const g = (d as unknown as { outbox: Record<string, { grant: { token: string; email: string } }> }).outbox.mem_jordan.grant;
+    const n = ((d as unknown as Net).network ??= {});
+    n.mem_jordan = { ...n.mem_jordan, google: { token: g.token, email: g.email, scopes: ["https://www.googleapis.com/auth/calendar.events.readonly"], connectedAt: iso(Date.now()), status: "ok" } };
+  });
   const stop = await route("POST", { op: "revoke" });
-  check("Stop sending from my Gmail: the permission goes, here and at Google", stop.status === 200 && !box()!.grant && revoked.includes("REFRESH-send-very-secret") && (stop.j.view as { granted: boolean }).granted === false);
+  const kept = ((await t.loadState()) as unknown as Net).network?.mem_jordan?.google;
+  check("Stop sending from my Gmail: Merlin's token for sending goes, and when they stopped is kept", stop.status === 200 && !box()!.grant && !!(box() as unknown as { stopped?: { at: string } }).stopped?.at && (stop.j.view as { granted: boolean }).granted === false);
+  check("and Calendar and Contacts stay connected: nothing is revoked at Google", kept?.status === "ok" && !revoked.includes("REFRESH-send-very-secret"), revoked);
+  await T.mutate((d) => void delete (d as unknown as Net).network!.mem_jordan.google);
   const after = await S.approve(JORDAN, draft({ key: "after-stop" }));
   check("after Stop, the next tap asks Google again", after.item.status === "grant" && !!after.grant);
   const no = await S.startGrant(JORDAN, after.item.id, "/?p=messages", ORIGIN);
@@ -462,6 +476,131 @@ async function main() {
   }
   await T.mutate((d, sd) => T.purgeMember(d, sd, "mem_jordan", iso(Date.now())));
   check("closing the account deletes the outbox", !box());
+
+  /* ---------- 10. a member who joined before Privacy 1.8 ---------- */
+  console.log("\nA member who joined before 1.8: off until their own yes");
+  {
+    const EVE = "tok-early-0001";
+    type Box = { yes?: { at: string }; grant?: unknown; items: { id: string; status: string; body: string | null }[] };
+    const eb = () => (JSON.parse(stateFile()) as { outbox?: Record<string, Box> }).outbox?.mem_early;
+    const item = (id: string) => eb()!.items.find((x) => x.id === id)!;
+    const note = (key: string, more: object = {}) => draft({ key, to: "pat@friendly.example", toName: "Pat Lowe", company: null, effect: null, ...more });
+    const S0 = async () => S.sendFor(await t.loadState(), "mem_early");
+    const from = sentMail.length;
+    const v = (await route("GET", undefined, {}, EVE)).j.view as { ask?: true; granted: boolean };
+    check("their button shows, and the page knows to say what the first tap turns on", v.ask === true && !v.granted && !(await S.sendView(BO))!.ask);
+    check("the line: one line, names the note, whose Gmail, and that Google asks", types.WORDS.ask === "Merlin sends this note from your Gmail when you approve it. Google asks you once." && types.WORDS.ask.split(" ").length <= 16);
+    const bare = await route("POST", { op: "approve", draft: note("eve:bare") }, {}, EVE);
+    const later0 = await route("POST", { op: "approve", draft: note("eve:bare2", { at: iso(Date.now() + 2 * DAY) }) }, {}, EVE);
+    check("no yes: an approval that never came from beside the line is refused, a follow-up for later too, and nothing is kept", bare.status === 400 && later0.status === 400 && !eb()?.items.length, [bare.j, later0.j]);
+    check("no yes: the connector and a workflow can't queue one either", !(await S0()) && !(await toolNames("mem_early")).includes("queue_note") && !!(await problem(S.queueFromAgent({ id: "mem_early" } as never, { subject: "a", body: "b" }))) && !!(await problem(S.queueFromWorkflow("mem_early", { key: "wf:1:a", to: "", subject: "a", body: "b" }))));
+    // Notes that reached the outbox some other way, with Google's permission on file, now and scheduled: held, never sent.
+    await T.mutate((d) => {
+      const o = (d as unknown as { outbox: Record<string, unknown> }).outbox;
+      const x = { key: "k", to: "pat@friendly.example", toName: null, subject: "s", body: "b", kind: "other", companyId: null, pipelineId: null, effect: null, createdAt: iso(Date.now()), approvedAt: iso(Date.now()), sendAt: iso(Date.now()), sentAt: null };
+      o.mem_early = { grant: { ...(o.mem_bo as { grant?: object } | undefined)?.grant, token: "g1.x", email: "", scopes: [SCOPE_SEND], connectedAt: iso(Date.now()), status: "ok" }, sent: [], items: [{ ...x, id: "sdq", status: "queued" }, { ...x, id: "sds", key: "k2", status: "scheduled", ifNoReply: true }] };
+    });
+    await S.sendDue(Date.now() + 60_000);
+    check("no yes: a queued note and a due follow-up are held, whatever permission is on file", sentMail.length === from && item("sdq").status === "held" && item("sds").status === "held");
+    await T.mutate((d) => void delete (d as unknown as { outbox: Record<string, unknown> }).outbox.mem_early);
+
+    // The tap beside the line, then no at Google.
+    const tap = async (key: string, more: object = {}) => (await route("POST", { op: "approve", draft: note(key, { yes: true, ...more }) }, {}, EVE)).j as { item: { id: string; status: string }; grant: string | null };
+    const google2 = async (id: string, code: string | null, error: string | null = null) => {
+      const g = await S.startGrant(EVE, id, "/?p=today", ORIGIN);
+      return S.finishGrant(EVE, { state: g.state, code, error }, g.state, ORIGIN);
+    };
+    const n1 = await tap("eve:1");
+    check("the first tap waits on Google, and is no yes by itself", n1.item.status === "grant" && !!n1.grant && !eb()!.yes && !(await S0()));
+    const no = await google2(n1.item.id, null, "access_denied");
+    await S.sendDue(Date.now() + 60_000);
+    check("no on Google's page: still off, nothing sent", no.outcome === "senddenied" && !eb()!.yes && !(await S0()) && sentMail.length === from);
+    const n2 = await tap("eve:1");
+    const yes = await google2(n2.item.id, "code-early");
+    check("yes on Google's page: kept with its date", yes.outcome === "send" && Math.abs(Date.now() - Date.parse(eb()!.yes!.at)) < 60_000 && (await S0()) && !(await S.sendView(EVE))!.ask);
+    await S.sendDue(Date.now() + 31_000, "mem_early");
+    check("and the one note goes, once", sentMail.length === from + 1 && item(n2.item.id).status === "sent");
+    await S.sendDue(Date.now() + 90_000);
+    check("nothing else goes with it: the next note takes its own tap", sentMail.length === from + 1);
+    check("the yes is to sending alone: 1.8 still doesn't cover them", !(await t.loadState()).grow?.agreed?.mem_early);
+
+    // A follow-up set for later, with gmail.send alone: Merlin can't see a reply, so it is never sent by itself.
+    {
+      type Bx = { grant: { scopes: string[] } };
+      const edit = (f: (b: Bx, d: Record<string, Record<string, unknown>>) => void) => T.mutate((d) => f((d as unknown as { outbox: Record<string, Bx> }).outbox.mem_early, d as never));
+      const told = async () => JSON.stringify(((await t.loadState()) as unknown as { inbox?: Record<string, unknown> }).inbox?.mem_early ?? "");
+      const plan = async (key: string, more: object = {}) => {
+        const at = Date.now() + 2 * DAY;
+        const r = (await route("POST", { op: "approve", draft: note(key, { kind: "followup", at: iso(at), ...more }) }, {}, EVE)).j as { item: { id: string; status: string; asks?: true; threaded: boolean } };
+        return { it: r.item, at };
+      };
+      const n0 = sentMail.length;
+      check("gmail.send alone: the page offers no wait for a reply", (await S.sendView(EVE))!.replyCheck === false);
+      const f1 = await plan("eve:fu1");
+      check("one set for later says Merlin asks first", f1.it.status === "scheduled" && f1.it.asks === true);
+      const reads = () => calls.filter((c) => c.path.includes("/threads/")).length;
+      const r0 = reads();
+      await S.sendDue(f1.at + 1000, "mem_early");
+      check("on its day: not sent, held with its text, and Gmail is not asked to read", sentMail.length === n0 && item(f1.it.id).status === "held" && !!item(f1.it.id).body && reads() === r0);
+      check("and it is put in front of the member to approve", (await told()).includes("Your follow-up to Pat is ready to send.") && (await S.sendView(EVE))!.items.find((x) => x.id === f1.it.id)!.note === "Has Pat replied? If not, tap Approve and send.");
+      await S.sendDue(f1.at + 5 * DAY, "mem_early");
+      check("it never goes later either, without a tap", sentMail.length === n0);
+      const tap1 = (await route("POST", { op: "approve", draft: note("eve:fu1", { kind: "followup" }) }, {}, EVE)).j as { item: { id: string; status: string } };
+      await S.sendDue(Date.now() + 31_000, "mem_early");
+      check("the member's tap sends it, once", tap1.item.id === f1.it.id && sentMail.length === n0 + 1 && item(f1.it.id).status === "sent");
+      // What Merlin read from Gmail headers before, with that access gone since, is no check.
+      await edit((_, d) => void ((d.network ??= {}).mem_early = { gm: { companies: {}, loose: [] }, gmail: { token: "g1.x", email: "eve.early@example.net", scopes: [SCOPE_META], connectedAt: iso(Date.now()), status: "reconnect" } }));
+      const f2 = await plan("eve:fu2");
+      await S.sendDue(f2.at + 1000, "mem_early");
+      check("old header data with the access gone: held, not sent", sentMail.length === n0 + 1 && item(f2.it.id).status === "held");
+      await edit((_, d) => void delete d.network!.mem_early);
+      // With Gmail headers too: the thread is read, a reply holds it back, and none lets it go.
+      await edit((b) => void b.grant.scopes.push(SCOPE_META));
+      const f3 = await plan("eve:fu3", { subject: "A subject of its own" });
+      await S.sendDue(f3.at + 1000, "mem_early");
+      check("header access, but no thread from Merlin to look in: held, not sent", sentMail.length === n0 + 1 && item(f3.it.id).status === "held");
+      const f4 = await plan("eve:fu4");
+      check("header access and a thread: it may wait for a reply", f4.it.threaded && !f4.it.asks && (await S.sendView(EVE))!.replyCheck === true);
+      const th = (item(f4.it.id) as unknown as { threadId: string }).threadId;
+      replies.push({ threadId: th, from: "Pat Lowe <pat@friendly.example>", at: Date.now() + DAY });
+      await S.sendDue(f4.at + 1000, "mem_early");
+      check("they replied: cancelled, not sent", sentMail.length === n0 + 1 && item(f4.it.id).status === "replied");
+      replies.length = 0;
+      const f5 = await plan("eve:fu5");
+      await S.sendDue(f5.at + 1000, "mem_early");
+      check("no reply in the thread: it goes on its day", sentMail.length === n0 + 2 && item(f5.it.id).status === "sent");
+      const f6 = await plan("eve:fu6");
+      await edit((b) => void (b.grant.scopes = b.grant.scopes.filter((x) => x !== SCOPE_META)));
+      check("header access gone after it was set: the page says Merlin asks first", (await S.sendView(EVE))!.items.find((x) => x.id === f6.it.id)!.asks === true);
+      await S.sendDue(f6.at + 1000, "mem_early");
+      check("and on its day it is held, not sent", sentMail.length === n0 + 2 && item(f6.it.id).status === "held");
+    }
+
+    // Taking it back: by Stop sending, then by Disconnect Google.
+    for (const [how, off] of [["Stop sending from my Gmail", () => route("POST", { op: "revoke" }, {}, EVE)], ["Disconnect Google", () => T.mutate((d) => void S.forgetGrant(d, "mem_early"))]] as [string, () => Promise<unknown>][]) {
+      const at = Date.now() + 2 * DAY;
+      const fu = (await route("POST", { op: "approve", draft: note(`eve:later:${how}`, { at: iso(at) }) }, {}, EVE)).j as { item: { id: string; status: string } };
+      const was = sentMail.length;
+      await off();
+      check(`${how}: the yes goes, the scheduled follow-up is held with its text`, fu.item.status === "scheduled" && !eb()!.yes && !eb()!.grant && !(await S0()) && item(fu.item.id).status === "held" && !!item(fu.item.id).body);
+      await S.sendDue(at + 60_000);
+      check(`${how}: and it never goes at its time`, sentMail.length === was && item(fu.item.id).status === "held");
+      check(`${how}: the next tap asks again`, (await S.sendView(EVE))!.ask === true && (await route("POST", { op: "approve", draft: note(`eve:bare:${how}`) }, {}, EVE)).status === 400);
+      const n3 = await tap(`eve:again:${how}`);
+      await google2(n3.item.id, "code-early");
+      await S.sendDue(at + 60_000);
+      check(`${how}: a new yes sends the new note, never the one held before`, sentMail.length === was + 1 && item(n3.item.id).status === "sent" && item(fu.item.id).status === "held");
+    }
+    check("sending was the only thing on that Google grant: Stop revokes it at Google too", revoked.includes("REFRESH-early-send"), revoked);
+    const UI = readFileSync(path.join(process.cwd(), "app/post/send/Send.tsx"), "utf8");
+    check("the page passes the yes only while it shows the line", /approveDraft\(d, !!sendSnap\(\)\.view\?\.ask\)/.test(UI) && /<SendAsk \/>\}\s*<div className="mn-acts">/.test(UI) && ["app/post/MoveNote.tsx", "app/post/FollowUpSheet.tsx"].every((f) => /<SendAsk \/>\s*<div className="mn-acts">/.test(readFileSync(path.join(process.cwd(), f), "utf8"))));
+  }
+  for (const f of ["app/post/MoveNote.tsx", "app/post/FollowUpSheet.tsx", "app/post/send/Send.tsx"]) {
+    const src = readFileSync(path.join(process.cwd(), f), "utf8");
+    const at = src.indexOf("<OtherWays tuck={");
+    const inside = src.slice(at, src.indexOf("</OtherWays>", at));
+    check(`${f}: Approve and send stands alone, and Open in Gmail and Copy note wait behind Other ways to send`, at > 0 && inside.includes("Open in Gmail") && inside.includes("Copy note") && !inside.includes("sd-approve"));
+  }
 
   console.log("\n[p1flow] every tap in the app carries the app's header");
   const { readdirSync, statSync } = await import("node:fs");

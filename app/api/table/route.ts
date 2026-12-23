@@ -11,9 +11,11 @@ const publicBenchLive = async () => {
   }
 };
 import { NextRequest, NextResponse } from "next/server";
+import { stepsOf } from "@/lib/steps/actions";
+import { noteStep } from "@/lib/steps/store";
 import { MIN_COMPRESS, compressText, encodingOf, type Enc as CompressEnc } from "@/lib/compress";
 import {
-  ABOUT_MAX, ActionError, AdminOnlyError, aboutCells, billingVisit, companyNotesFor, confirmQueueFor, personDraftsFor, setupDraftFor, buildView, exportState, inviterName, isAdmin, joinMember, keepZone, memberByEmail, memberForToken, partnersView, perform, searchMembers, tableHolds, touch, viewPatch, viewVersion, zoneOf, loadState, type Action,
+  ABOUT_MAX, ActionError, AdminOnlyError, aboutCells, billingVisit, companyNotesFor, confirmQueueFor, personDraftsFor, setupDraftFor, buildView, exportState, inviterName, isAdmin, joinAgree, joinMember, keepZone, memberByEmail, memberForToken, partnersView, perform, searchMembers, tableHolds, touch, viewPatch, viewVersion, zoneOf, loadState, type Action,
 } from "@/lib/table";
 import { stateVersion, memberClientIds, sealStats } from "@/lib/table";
 import type { ActionResult } from "@/lib/tableTypes";
@@ -628,7 +630,7 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
       gr === "note"
         ? await g.growNote(token, { who: q.get("who"), email: q.get("email"), name: q.get("name"), cand: q.get("cand"), kc: q.get("kc") })
         : gr === "known"
-          ? await g.knownInvite(token, Date.now(), { q: q.get("q"), limit: q.get("limit") ? Number(q.get("limit")) : null })
+          ? await g.knownInvite(token, Date.now(), { q: q.get("q"), limit: q.get("limit") ? Number(q.get("limit")) : null, pick: q.get("pick"), monthly: q.get("via") === "monthly" })
           : gr === "offer"
             ? await g.growOffer(token)
             : gr === "tile"
@@ -756,7 +758,7 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     // Companies' pages are a member's alone (lib/targetsPage.ts).
     if (req.nextUrl.searchParams.get("targets") !== null) return err("You're signed out. Sign in again to see your companies.", 401);
     // Signed out: no count of every company, seat or open role either (sealStats).
-    const view: View = { ...sealStats(await buildView(null)), live: { workflows: workflowsOn(), google: networkOn() && googleConfigured(), granola: granolaOn(), ...(sendOn() ? { send: true } : {}), ...(soonList().length ? { soon: soonList() } : {}), ...(closeHiddenOn() ? { closeHidden: true as const } : {}), ...(await publicBenchLive()) } };
+    const view: View = { ...sealStats(await buildView(null)), live: { workflows: workflowsOn(), google: networkOn() && googleConfigured(), ...joinAgree(), granola: granolaOn(), ...(sendOn() ? { send: true } : {}), ...(soonList().length ? { soon: soonList() } : {}), ...(closeHiddenOn() ? { closeHidden: true as const } : {}), ...(await publicBenchLive()) } };
     return sendJson(req, view, { "x-view-version": view.version ?? "" });
   }
   // Plans (only while billing is live): a trial due to start, or a month's Pro credits, lands before the view is built. Nothing to do costs nothing.
@@ -796,6 +798,7 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     // The member's own day, for what has no browser to ask: the morning email, Slack, Crystal Ball's page, the connector.
     void keepZone(token, tz).catch((e) => console.error("time zone not saved", e));
     const d = await homeDay(token, tz, Date.now(), /^\d{4}-\d\d-\d\dT[\d:.]{5,12}Z$/.test(since ?? "") ? since : null);
+    if (d) void import("@/lib/cadence/run").then((m) => m.keepTz(token, tz)).catch(() => {});
     return d ? sendJson(req, d, { "cache-control": "no-store" }) : err("You're signed out. Sign in again to see your day.", 401);
   }
   // ?compact=2 (the page asks for it): put together from blocks compressed once for everyone, as gzip. Anyone who can't take gzip gets ?compact=1's.
@@ -1009,7 +1012,7 @@ export const POST = guarded(async (req: NextRequest) => {
       return err("Merlin has sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again in 20 minutes.", 429);
     try {
       // x-cron-secret: only so whoever runs the server can create the first admin while email is off (see joinMember).
-      const m = await joinMember(body.join.name, body.join.email, body.join.ref, ip, req.headers.get("x-cron-secret"), body.join.beta, body.join.sent, body.join.founding);
+      const m = await joinMember(body.join.name, body.join.email, body.join.ref, ip, req.headers.get("x-cron-secret"), body.join.beta, body.join.sent, body.join.founding, body.join.agree);
       if (emailEnabled()) {
         // A one-time link to finish joining (using it proves the address), or for a member, a sign-in link whose
         // email says Welcome back (owner audit 2026-12-03). Same answer here either way, waiting key included.
@@ -1067,6 +1070,7 @@ export const POST = guarded(async (req: NextRequest) => {
     const out = await perform(token, action, origin(req), { asMember });
     // Messages asks for its conversation back in part (body.tail), never the whole of a long one after each note.
     if (Number(body.tail) > 0 && out.conversation) out.conversation = partOf(out.conversation, Number(body.tail));
+    for (const x of stepsOf(action, true)) noteStep(me.id, x);
     // A seat claimed ties the member to their own record: their practice email goes on it (lib/practiceEmail.ts).
     if (action.type === "claimSeat" || action.type === "foundSeats") await practiceAtSignIn(me.id, false);
     // Set-up done: read the member's clients' websites now, so their ideal client learns how those clients sell.
@@ -1087,6 +1091,7 @@ export const POST = guarded(async (req: NextRequest) => {
     }
     return sendJson(req, { ...out, ...patch, me: { ...patch.me, ...out.me } });
   } catch (e) {
+    for (const x of stepsOf(action, false, e instanceof ActionError ? "refused" : "server")) noteStep(me.id, x);
     if (e instanceof AdminOnlyError) return err(e.message, 403);
     if (e instanceof ActionError) return err(e.message);
     throw e;

@@ -30,10 +30,17 @@ export interface GraphWay {
   person?: { name: string | null; title?: string; at: string };
 }
 
-/** The two types for one member: worked-with first (a person beats a shared owner), then by how many backers are shared. */
+/**
+ * The two types for one member: worked-with first (a person beats a shared owner), then by how many backers are shared.
+ * Someone only the member's Google account knows (lib/people/moves.ts googleOnly) has no name and no title here: these are
+ * for the connector too.
+ */
 export function graphWays(x: { sisters?: readonly SisterCompany[]; moves?: readonly PersonMove[]; inIcp: (companyId: string) => boolean }): GraphWay[] {
   const out: GraphWay[] = [];
-  for (const m of x.moves ?? []) out.push({ companyId: m.toCompanyId, kind: "worked-with", outside: !x.inIcp(m.toCompanyId), via: [m.fromCompanyId], person: { name: m.name, ...(m.title ? { title: m.title } : {}), at: m.at } });
+  for (const m of x.moves ?? []) {
+    const named = !m.googleOnly;
+    out.push({ companyId: m.toCompanyId, kind: "worked-with", outside: !x.inIcp(m.toCompanyId), via: [m.fromCompanyId], person: { name: named ? m.name : null, ...(named && m.title ? { title: m.title } : {}), at: m.at } });
+  }
   for (const c of x.sisters ?? []) out.push({ companyId: c.companyId, kind: "backer", outside: !x.inIcp(c.companyId), via: c.via, firmIds: c.firmIds });
   return out;
 }

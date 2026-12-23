@@ -4,6 +4,7 @@
  * each part off. Public, no account needed. The same content, with notes for the owner, is in
  * docs/data-flows.md: keep the two in step. Phone first. Its styles are imported by page.tsx.
  */
+import { POD_BEFORE, POD_SEES } from "@/lib/pods/core";
 import { GRANOLA } from "@/lib/externalSteps";
 import { Brand } from "../ui/shared";
 import { DISCLOSURE_LONG, disclosureText, signedDisclosureText } from "@/lib/close/types";
@@ -53,7 +54,7 @@ const SERVICES: Service[] = [
   },
   {
     who: "Resend (email)",
-    gets: "Each email Merlin sends: the address, the subject and the text. Sign-in links and codes, a note that a member wrote to you with the first 200 characters of their message, a lead or a team-up a fellow fractional sent you through Peers with their note, the weekly email, Crystal Ball emails, plan notices, proposals and their reminders to the person who signs, and proposal alerts to the member who sent it.",
+    gets: "Each email Merlin sends: the address, the subject and the text. Sign-in links and codes, a note that a member wrote to you with the first 200 characters of their message, a lead or a team-up a fellow fractional sent you through Peers with their note, the weekly email, Crystal Ball emails, plan notices, proposals and their reminders to the person who signs, and proposal alerts to the member who sent it. For a member who joined with version 1.8 of the Privacy Policy, that includes names from the connections file they upload and, with their yes, from their Google contacts, in emails sent only to them.",
     why: "Sending Merlin's email.",
   },
   {
@@ -87,13 +88,21 @@ const SERVICES: Service[] = [
 
 /** Approve and send (lib/send, RN_SEND): what Google gets and why, added to Google's row while it is on. */
 const SEND_GETS =
-  " With Approve and send on, and only after the member taps Approve and send the first time and says yes at Google: permission to send email from their Gmail (gmail.send). Merlin then sends each note the member approved, as they read it, from their own Gmail, and asks only for the Message-ID of the note it sent and the From line and time of later messages in that thread, to hold a follow-up back when someone replied. Never a message's subject, snippet or text.";
+  " With Approve and send on, only after a member taps Approve and send the first time, beside a line that says what it does, and says yes at Google: permission to send email from their Gmail (gmail.send). Merlin then sends each note the member approved, as they read it, from their own Gmail. For a member who also let Merlin read Gmail headers, it asks for the Message-ID of the note it sent and the From line and time of later messages in that thread, to hold a follow-up back when someone replied. Never a message's subject, snippet or text.";
 const SEND_WHY = " And to send the notes that member approves, from their own Gmail. Merlin sends only what the member approves.";
-const servicesFor = (send: boolean) => (send ? SERVICES.map((x) => (x.who === "Google" ? { ...x, gets: x.gets + SEND_GETS, why: x.why + SEND_WHY } : x)) : SERVICES);
+/** The Revenue Nomad link (lib/rnlink, RN_PLATFORM): listed while it is on. */
+const RN_SERVICE: Service = {
+  who: "Revenue Nomad's profile service",
+  gets: "The email address the member signs in with, and nothing else. Merlin keeps a copy of what it uses from the answer: past clients with role and dates, function, one line, industries, hourly rate, badge and score, and the link to the profile page. The copy is replaced at the next lookup, and deleted 30 days after the last one if the member adds nothing from it, or else with the account.",
+  why: "To find the member's own Revenue Nomad profile, so they can add it to Merlin.",
+  when: "During set-up and on later visits, before the member taps anything, at most about once a week unless they ask sooner. For a member who joined before version 1.8 of the Privacy Policy: only when they tap Find my profile.",
+};
+const servicesFor = (send: boolean, rn: boolean) => [...googleSend(send), ...(rn ? [RN_SERVICE] : [])];
+const googleSend = (send: boolean) => (send ? SERVICES.map((x) => (x.who === "Google" ? { ...x, gets: x.gets + SEND_GETS, why: x.why + SEND_WHY } : x)) : SERVICES);
 
-export function DataFlows({ send = false, pods = null }: { /** Approve and send is on (lib/send sendOn). */ send?: boolean; /** Pods are on (lib/pods/core.ts): what a pod-mate may see. */ pods?: "counts" | "names" | null } = {}) {
+export function DataFlows({ send = false, pods = false, rn = false }: { /** Approve and send is on (lib/send sendOn). */ send?: boolean; /** Pods are on (lib/pods/core.ts). */ pods?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean } = {}) {
   /** The one way another member sees anything of who a member knows. */
-  const inPod = pods ? ` The one exception is a pod you said yes to: your pod-mates see ${pods === "names" ? "a name, title and company, never an email address or phone number" : "how many people you know at each company, never who"}. Turn it off at any time.` : "";
+  const inPod = pods ? ` The one exception is pods. ${POD_SEES} ${POD_BEFORE}` : "";
   return (
     <div className="cl">
       <header className="cl-top">
@@ -144,7 +153,8 @@ export function DataFlows({ send = false, pods = null }: { /** Approve and send 
             <p className="cl-p">No. Text Merlin sends to Anthropic&apos;s API for a draft is not used to train its models, and Merlin sends nothing to any other model provider.</p>
             <p className="cl-p">
               Google user data is used under the Google API Services User Data Policy, including its Limited Use requirements. It is never sold, never used for ads and
-              never used to train AI models. It is used only to show a member their own network, and is never shown to another member or an admin.{inPod} Merlin never reads
+              never used to train AI models. It is used only to show a member their own network, on Merlin and in Merlin&apos;s emails to that member alone, and is
+              never shown to another member or an admin.{inPod} Merlin never reads
               an email&apos;s text or subject, or a meeting&apos;s title.
             </p>
           </section>
@@ -158,7 +168,7 @@ export function DataFlows({ send = false, pods = null }: { /** Approve and send 
               company&apos;s own website and sent from Merlin&apos;s own address.
             </p>
             <ul className="df-list">
-              {servicesFor(send).map((s) => (
+              {servicesFor(send, rn).map((s) => (
                 <li key={s.who}>
                   <h3 className="df-h3">{s.who}</h3>
                   <p>
@@ -287,7 +297,7 @@ export function DataFlows({ send = false, pods = null }: { /** Approve and send 
               new leader on a company&apos;s website, a fact, or a raise as its SEC filing says it, Merlin tells you by email, in Slack or in the bell, as you
               set it. The bell keeps your newest 200 lines: what happened, when, and where it opens. A company you haven&apos;t opened is described, never
               named. Someone you know changed jobs reads only your own contacts and matches a whole name and a new company, never a guess.
-              Someone only your Google account knows is told in the bell and in Merlin, never by email or in Slack.
+              Someone only your Google account knows is told in the bell and in Merlin, never in Slack, and by email only with your yes.
             </p>
             <p className="cl-p">
               Merlin also counts the alerts it sends, by channel and number, for 90 days, so the page can say how many went since your last visit. The count
@@ -308,7 +318,7 @@ export function DataFlows({ send = false, pods = null }: { /** Approve and send 
             </p>
             <p className="cl-p">
               Nothing is ever sent to a client or a contact: a note is a draft in Messages, for you to copy. A run&apos;s line describes a company you
-              haven&apos;t opened, never names it, and never names someone in California. A name from your Google account stays on your own screens. Only you
+              haven&apos;t opened, never names it, and never names someone in California. In a workflow, a name from your Google account stays on your own screens. Only you
               see your workflows and their runs; Revenue Nomad&apos;s copy for admins keeps the workflows themselves and none of their runs or drafts. They are
               deleted with your personal data when you close your account.
             </p>
@@ -439,6 +449,10 @@ export function DataFlows({ send = false, pods = null }: { /** Approve and send 
               <li>Payments: off unless turned on.</li>
             </ul>
             <p className="cl-p">An admin can also set each automatic job to off in Pilot metrics.</p>
+            <p className="cl-p">
+              The record of the steps you take in Merlin has its own switch too: Let Merlin record what I do, in Settings under Privacy. It stays on Merlin&apos;s own server and goes to no
+              outside service. <a href="/privacy#steps">What it holds, who sees it and when it starts</a>.
+            </p>
           </section>
 
           <p className="cl-help">

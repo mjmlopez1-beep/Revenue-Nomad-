@@ -20,6 +20,7 @@ import { limited } from "@/lib/rateLimit";
 import { isAdmin, memberForToken } from "@/lib/table";
 import { mirrorModule } from "@/lib/db/hook";
 import { readsStatus } from "@/lib/data/ask";
+import { stepsStatus } from "@/lib/steps/store";
 import { claimsOn, claimsStatus, forgetMoney, moneyBehind } from "@/lib/db/claims";
 import { moneyInState } from "@/lib/billing/server";
 import { bodyOf } from "@/lib/ownKeys";
@@ -50,7 +51,8 @@ export const GET = guarded(async (req: NextRequest) => {
   const reads = readsStatus();
   const status = claimsStatus();
   const claims = status && { ...status, ...(claimsOn("money") ? { missing: await moneyBehind(moneyInState).catch(() => null) } : {}) };
-  return NextResponse.json(m ? { ...m.mirrorStatus(), ...(reads.on ? { reads } : {}), ...(claims ? { claims } : {}) } : { on: false, ...(claims ? { claims } : {}) }, { headers: NO_STORE });
+  const steps = stepsStatus();
+  return NextResponse.json(m ? { ...m.mirrorStatus(), ...(reads.on ? { reads } : {}), ...(claims ? { claims } : {}), ...(steps ? { steps } : {}) } : { on: false, ...(claims ? { claims } : {}), ...(steps ? { steps } : {}) }, { headers: NO_STORE });
 });
 
 export const POST = guarded(async (req: NextRequest) => {

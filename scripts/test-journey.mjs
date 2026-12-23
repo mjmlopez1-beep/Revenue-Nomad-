@@ -70,6 +70,8 @@ if (process.argv[2] === "--state") {
   const trial = { trialStartedAt: ago(11 * DAY), trialEndsAt: ahead(10 * DAY), notices: { trialStartedSeen: ago(DAY) } };
   const ids = Object.keys(ROLES).map((k) => m(k).id);
   const state = {
+    // They joined with Privacy 1.8 (lib/policy/agree.ts covered), which sending from their own Gmail takes.
+    grow: { cap: {}, invites: [], pairs: [], noMail: [], noInvite: [], offer: {}, swept: {}, mapSeen: {}, agreed: Object.fromEntries(ids.map((id) => [id, { v: "1.8", at: ago(DAY), how: "join", google: [] }])) },
     ledger: [],
     values: {},
     unlocks: {},
@@ -318,6 +320,43 @@ const hiring = (page, fn, re) =>
     const on = [...document.querySelectorAll("main .hn2-pill[aria-pressed=true]")].map((e) => e.innerText.replace(/\s+\d[\d,]*$/, "").trim());
     return on.join() === want && new RegExp(x, f).test((document.querySelector("main")?.innerText ?? "").replace(/\s+/g, " "));
   }, [fn, re.source, re.flags]);
+/**
+ * A page opened on a slow machine: `slow` (part of an address) answers seconds late. Until its data is here the page says it is
+ * loading, and never one of `wrong` (what it says with nothing saved); then `want` shows, waited for, and named when it doesn't come.
+ */
+async function slowPage(page, name, { url, slow, wrong, want, ms = 4000 }) {
+  const late = async (route) => {
+    await new Promise((r) => setTimeout(r, ms));
+    await route.continue().catch(() => {});
+  };
+  const on = (u) => u.href.includes(slow);
+  await page.route(on, late);
+  const seen = [];
+  await page.goto(`${BASE}${url}`, { waitUntil: "domcontentloaded" });
+  const until = Date.now() + 30000;
+  let shown = false;
+  while (!shown && Date.now() < until) {
+    const x = await page.evaluate((sel) => ({ wait: !!document.querySelector(sel), empty: !!document.querySelector('nav[aria-label="Pages"]') && !document.querySelector("main") && !document.querySelector(sel), text: document.querySelector("main")?.innerText ?? "" }), WAITERS).catch(() => null);
+    if (x) {
+      seen.push(x);
+      shown = want.test(x.text);
+    }
+    if (!shown) await page.waitForTimeout(100);
+  }
+  await page.unroute(on, late);
+  const before = seen.filter((x) => !want.test(x.text));
+  check(`${name}, slow: it says it is loading while it waits`, before.some((x) => x.wait), before.slice(-3));
+  const lied = before.find((x) => wrong.test(x.text));
+  check(`${name}, slow: it never says there is nothing while it waits`, !lied, lied?.text.slice(0, 300));
+  // Two looks in a row: the moment between two drawings of the page is not an empty page.
+  check(`${name}, slow: the page's place is never empty beside the menu`, !before.some((x, i) => x.empty && before[i + 1]?.empty), before.filter((x) => x.empty).length);
+  check(`${name}, slow: then it shows what is saved`, shown, seen.at(-1)?.text.slice(0, 300));
+}
+/** Whether a page's own words come, waited for: its code and its data load after the shell, later on a busy machine. */
+const comes = async (page, re, ms = 20000) => {
+  const ok = await page.waitForFunction(({ s, f }) => new RegExp(s, f).test(document.querySelector("main")?.innerText ?? ""), { s: re.source, f: re.flags }, { timeout: ms }).then(() => true, () => false);
+  return { ok, text: ok ? "" : (await page.locator("main").innerText().catch(() => "(no page)")).replace(/\s+/g, " ").slice(0, 300) };
+};
 /** Click until what it should open shows (a click before the page is ready can do nothing). */
 async function clickFor(page, target, expect, tries = 4) {
   for (let i = 0; i < tries; i++) {
@@ -780,9 +819,12 @@ async function journeyD() {
   check("the signed agreement is listed on Contracts", ct?.on === true && row, JSON.stringify(ct).slice(0, 400));
   await page.goto(`${BASE}/?p=contracts`);
   await settle(page);
-  await page.getByText(seedCo(K).fields.name).first().waitFor({ timeout: 20000 }).catch(() => {});
-  check("Contracts shows it in the app", (await page.getByText(seedCo(K).fields.name).count()) > 0);
+  const named = new RegExp(seedCo(K).fields.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const inApp = await comes(page, named);
+  check("Contracts shows it in the app", inApp.ok, inApp.text);
   await evidence(page, "contracts with the agreement");
+  await slowPage(page, "Contracts", { url: "/?p=contracts", slow: "/api/contracts", wrong: /Nothing sent for signature yet|0 documents/i, want: named });
+  await slowPage(page, "Contracts' code", { url: "/?p=contracts", slow: "/_next/static/chunks/", wrong: /Nothing sent for signature yet|0 documents/i, want: named, ms: 1000 });
   await page.goto(`${BASE}/?p=pipeline`);
   await settle(page);
   await evidence(page, "pipeline won");
@@ -1107,11 +1149,13 @@ async function journeyP() {
     await evidence(page, "pipeline priced and unpriced");
     // Save and reload: a value changed on the card stays.
     const d11 = (await dealAt("fin", 11))[0];
-    await act("fin", { type: "pipeline.value", id: d11?.id, value: "4500" });
+    const saved = await act("fin", { type: "pipeline.value", id: d11?.id, value: "4500" });
+    check("a deal's value is saved: the answer has it, and the next read too", saved.status === 200 && (await dealAt("fin", 11))[0]?.monthly === 4500, { status: saved.status, error: saved.json?.error });
     await page.reload();
     await settle(page);
-    await says(page, /4,500/);
-    check("a deal's value saved, then the page reloaded: it stays ($4,500)", (await dealAt("fin", 11))[0]?.monthly === 4500 && /4,500/.test(await page.locator("main").innerText()));
+    const kept = await comes(page, /4,500/);
+    check("a deal's value saved, then the page reloaded: it stays ($4,500)", kept.ok, kept.text);
+    await slowPage(page, "Pipeline", { url: "/?p=pipeline", slow: "/api/table?pipeline=1", wrong: /Board \(open\)\s*0|Open\s+\$0/i, want: /4,500/ });
     await ctx.close();
   }
 

@@ -18,6 +18,7 @@ import type { Admin3, DoneKey, Person, PersonPage } from "@/lib/admin3";
 import type { PortalReport } from "@/lib/adminPortal";
 import type { View } from "@/lib/tableTypes";
 import { Avatar } from "../../ui/Avatar";
+import { MonthlyInviteCard, ScheduledCard } from "../admin2/MonthlyInvite";
 import { OLD_PARTS, OldCards, healthy, type MakeSlots, type SlotKey, type Slots } from "../admin2/Portal";
 import { Ic, type IconName } from "../ui3/icons";
 import { MarkIcon } from "../ui3/illustrations";
@@ -189,6 +190,8 @@ const NUMBERS: Record<string, { title: string; what: string }> = {
 };
 function numberOf(k: string, a: Admin3): { title: string; what: string } | null {
   if (NUMBERS[k]) return NUMBERS[k];
+  if (k === "moved") return { title: "Moved a deal this week", what: "Moved a deal on in their pipeline since Monday." };
+  if (k.startsWith("did:")) return { title: DONE_WORDS[k.slice(4) as DoneKey] ?? "A step", what: "Everyone who took this step, at any time." };
   if (k.startsWith("src:")) return { title: a.sources.find((x) => x.key === k)?.label ?? "Where they came from", what: "How each person first reached the sign-up page." };
   if (k.startsWith("by:")) return { title: `Invited by ${a.inviters.find((x) => `by:${x.id}` === k)?.name ?? "a member"}`, what: "Joined from this person's invite." };
   return null;
@@ -235,6 +238,7 @@ function Today({ a, by, now, view, up: answers }: C) {
   const moved = w.moved[w.moved.length - 1]?.n ?? 0;
   const top = Math.max(1, ...w.moved.map((x) => x.n));
   const talk = whoOf("talk", a, by);
+  const movers = whoOf("moved", a, by);
   const tile = (label: string, n: number, k: string | null, before: number | null) => {
     const who = k ? whoOf(k, a, by) : [];
     const d = before === null ? null : n - before;
@@ -270,6 +274,11 @@ function Today({ a, by, now, view, up: answers }: C) {
         <div>
           <span className="a3-big a3-xl">{moved.toLocaleString("en-US")}</span>
           <h2>{moved === 1 ? "person moved a deal this week." : "people moved a deal this week."}</h2>
+          {movers.length ? (
+            <a className="a3-movers" href="#/n/moved" aria-label="Who moved a deal this week">
+              <Faces list={movers} max={6} s={40} />
+            </a>
+          ) : null}
         </div>
         <div className="a3-bars" role="img" aria-label={`People who moved a deal, by week: ${w.moved.map((x) => x.n).join(", ")}`}>
           {w.moved.map((x, i) => (
@@ -416,13 +425,15 @@ function NumberPage({ k, a, by, now }: C & { k: string }) {
   const n = numberOf(k, a);
   const who = whoOf(k, a, by);
   if (!n) return <Head title="That number is gone." />;
+  const all = Math.max(a.counts[k]?.n ?? 0, who.length);
   return (
     <>
       <Head title={`${n.title}.`} />
       <div className="a3-card a3-pad0">
         <div className="a3-cnt">
-          <b className="a3-big">{who.length}</b>
-          <span>{people(who.length)}</span>
+          <b className="a3-big">{all}</b>
+          <span>{people(all)}</span>
+          {all > who.length ? <span className="a3-mut">{`${who.length} shown by name`}</span> : null}
         </div>
         {who.length ? (
           <ul className="a3-list a3-people">
@@ -434,7 +445,7 @@ function NumberPage({ k, a, by, now }: C & { k: string }) {
           <p className="a3-none">No one yet.</p>
         )}
       </div>
-      <What>{n.what}</What>
+      <What>{`${n.what}${all > who.length ? " The others stay a number until Merlin may show their steps by name." : ""}`}</What>
     </>
   );
 }
@@ -559,6 +570,9 @@ function PersonP({ id, now }: { id: string; now: number }) {
 
 /* ---------- Journey ---------- */
 
+/** Some steps may be shown by name and some not: what the totals leave out. */
+const HELD = "Names show for people whose steps Merlin may show. When only a few others are left, they are left out of the total too.";
+
 function Journey({ a }: C) {
   const c = [0, 1, 2, 3, 4].map((i) => a.counts[`st${i}`]);
   const widest = Math.max(1, ...a.cohorts.map((x) => x.here.length));
@@ -576,7 +590,10 @@ function Journey({ a }: C) {
             </li>
           ))}
         </ol>
-        <What>Saved a first company: put one in their pipeline. Habit: moved a deal in 3 of the last 4 weeks. Both are totals, with no names, until Merlin may record members&apos; steps.</What>
+        <What>
+          Saved a first company: put one in their pipeline. Habit: moved a deal in 3 of the last 4 weeks.
+          {a.allOpen && a.someOpen ? null : a.someOpen ? ` ${HELD}` : " Both are totals, with no names, until Merlin may record members' steps."}
+        </What>
       </article>
       {a.cohorts.length ? (
         <article className="a3-card" data-a3-cohorts>
@@ -631,7 +648,7 @@ function Journey({ a }: C) {
         <ol className="a3-fun a3-lad">
           {ladder.map((k) => (
             <li key={k}>
-              <Bar label={DONE_WORDS[k]} n={a.did[k]} of={a.people.length} />
+              <Bar label={DONE_WORDS[k]} n={a.did[k]} of={a.people.length} href={a.counts[`did:${k}`]?.who?.length ? `#/n/did:${k}` : undefined} />
             </li>
           ))}
         </ol>
@@ -780,6 +797,7 @@ export const CONTROLS: { group: string; items: Control[] }[] = [
     group: "Emails",
     items: [
       { key: "starter", icon: "mail", title: "Starter and claim your seat emails", draw: slot("tools.starter") },
+      { key: "scheduled", icon: "cal", title: "Scheduled emails", draw: ({ a }) => <OldCards><ScheduledCard Card={OLD_PARTS.Card} Rows={OLD_PARTS.Rows} counts={a.health?.scheduled ?? null} /><MonthlyInviteCard Card={OLD_PARTS.Card} Rows={OLD_PARTS.Rows} counts={a.health?.monthlyInvite ?? null} /></OldCards> },
       { key: "ball", icon: "orb", title: "Crystal Ball and weekly emails", draw: growth("radar", "digest") },
       { key: "slack", icon: "chat", title: "Alerts in Slack", draw: growth("slack") },
     ],

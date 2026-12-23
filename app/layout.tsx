@@ -6,6 +6,7 @@ import "@fontsource-variable/plus-jakarta-sans/wght.css";
 import "./globals.css";
 // Sortable table headers (app/ui/sortable.tsx), here so the component stays free of a CSS import (the in-process tests load it).
 import "./ui/sortable.css";
+import { StyleLoad } from "./StyleLoad";
 import { siteUrl } from "@/lib/site";
 import { SKIN_ATTR } from "@/lib/skin";
 import { PUBLIC_TITLE } from "./landing/title";
@@ -56,7 +57,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     // The brand on every page (docs/brand.md): data-skin is what globals.css and the app's stylesheets hang the brand's
     // type, colours and buttons on; data-brand the same for the public pages (app/legal/brand.css).
     <html lang="en" data-skin={SKIN_ATTR} data-brand={SKIN_ATTR} suppressHydrationWarning>
-      <body>{children}</body>
+      <body>
+        <StyleLoad />
+        {children}
+      </body>
     </html>
   );
 }

@@ -289,3 +289,4 @@ a.a3-row b, .a3-row b { font-weight: 600; }
 }
 .a3-old .ap-grid { grid-auto-flow: row dense; }
 @media (max-width: 760px) { .a3-t3 .a3-lbl { min-height: 40px; } }
+.a3-movers { display: inline-flex; min-height: 44px; align-items: center; }

@@ -11,6 +11,8 @@
  * sources show as "On Merlin". "Name or email" narrows the list as the member types. Nothing is sent without their tap.
  * Never a dead end: with nobody to offer, it names the sources Merlin doesn't have yet and offers "Add by name or email".
  *
+ * From the monthly email ("Pick who to invite", lib/inviteMonthly.ts): the people it showed come first and nobody is ticked.
+ *
  * Day 1's step 2 (lib/day1.ts, owner 2026-12-19): "23 fractionals in your network", the best 20 ticked for them, the green
  * tag with the credit rule (5 or more earns 10 credits, once), Select all, and "Invite 20 fractionals". After the send:
  * "20 invites sent", "+10 credits" and the balance now. Minimal text (owner): no box on how any of it works.
@@ -21,7 +23,7 @@ import { roomWords, sentWords, type FindSource } from "@/lib/growCore";
 import { INVITE_BONUS_TAG, INVITE_SHOWN, creditsNowWords, inviteManyButton, networkHead, personLine, preTicked, tickedWords } from "@/lib/day1";
 import { matchesQuery } from "@/lib/growCandidates";
 import { standingWords } from "@/lib/peersCore";
-import { GROW_CHECK_EVENT, INVITE_KNOWN_EVENT, loadGrowOffer, loadGrowNote, loadKnownInvite, offerSeen, sendInvite, sendInvites } from "../growStore";
+import { GROW_CHECK_EVENT, INVITE_KNOWN_EVENT, loadGrowOffer, loadGrowNote, loadKnownInvite, offerSeen, sendInvite, sendInvites, sendMonthlyInvites } from "../growStore";
 import { takeOpenedGrow, useApp } from "../shell/pages";
 import { Ic } from "./icons";
 import { Av, Chip } from "./parts";
@@ -29,8 +31,11 @@ import { useDialog } from "./work/parts";
 import { FindMore } from "./FindMore";
 import "./grow.css";
 
+/** The monthly email's button: the people it showed, and whether it counts (an admin's test doesn't). */
+type FromMail = { pick: string; monthly: boolean };
+
 export function InviteKnownHost() {
-  const [open, setOpen] = useState<null | { how: "asked" | "offer"; ticked: string[] }>(null);
+  const [open, setOpen] = useState<null | { how: "asked" | "offer"; ticked: string[]; mail?: FromMail }>(null);
   const check = useCallback(() => {
     void loadGrowOffer().then((r) => {
       if ("error" in r || !r.offer) return;
@@ -40,7 +45,11 @@ export function InviteKnownHost() {
     });
   }, []);
   useEffect(() => {
-    if (takeOpenedGrow("invite") === "known") setOpen({ how: "asked", ticked: [] });
+    if (takeOpenedGrow("invite") === "known") {
+      const pick = takeOpenedGrow("pick");
+      const monthly = takeOpenedGrow("via") === "monthly";
+      setOpen({ how: "asked", ticked: [], ...(pick ? { mail: { pick, monthly } } : {}) });
+    }
     else check();
     const ask = (e: Event) => {
       const t = (e as CustomEvent<{ ticked?: unknown }>).detail?.ticked;
@@ -53,10 +62,10 @@ export function InviteKnownHost() {
       window.removeEventListener(GROW_CHECK_EVENT, check);
     };
   }, [check]);
-  return open ? <InviteKnown ticked={open.ticked} onClose={() => setOpen(null)} /> : null;
+  return open ? <InviteKnown ticked={open.ticked} mail={open.mail} onClose={() => setOpen(null)} /> : null;
 }
 
-export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void; preload?: KnownInvite; ticked?: string[] }) {
+export function InviteKnown({ onClose, preload, ticked, mail }: { onClose: () => void; preload?: KnownInvite; ticked?: string[]; mail?: FromMail }) {
   const c = useApp();
   const ref = useDialog(onClose);
   const hid = useId();
@@ -71,10 +80,12 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
   useEffect(() => {
     if (preload) return;
     let live = true;
-    void loadKnownInvite().then((r) => {
+    void loadKnownInvite(mail ?? {}).then((r) => {
       if (!live) return;
       if ("error" in r) return setErr(r.error);
       setData(r);
+      // From the monthly email: the people it showed are first, and the member picks.
+      if (mail) return;
       // Day 1: the best of their own network list ticked for them, unless a card asked for certain people.
       if (!ticked?.length) setPicked(new Set(preTicked(r.people)));
     });
@@ -103,7 +114,7 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
     setErr(null);
     if (!picked.size) return setBusy(false);
     const before = c.me.credits;
-    const r = await sendInvites([...picked]);
+    const r = mail?.monthly ? await sendMonthlyInvites([...picked]) : await sendInvites([...picked]);
     setBusy(false);
     if (r.error) return setErr(r.error);
     setDone({ sent: r.sent ?? 0, waiting: r.waiting ?? 0, bonus: r.bonus ?? 0, credits: before + (r.bonus ?? 0) });
@@ -114,7 +125,7 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
   const viaLinkedIn = async (id: string) => {
     const n = await loadGrowNote({ kc: id });
     if ("error" in n) return setErr(n.error);
-    const r = await sendInvite({ kc: id, how: "linkedin" });
+    const r = await sendInvite({ kc: id, how: "linkedin", ...(mail?.monthly ? { monthly: true } : {}) });
     if (r.error) return setErr(r.error);
     try {
       await navigator.clipboard.writeText(`${n.note}\n\n${n.link}`);
@@ -232,7 +243,7 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
                       <Av name={p.name} s={40} />
                       <span className="gw-person-t">
                         <b>{p.name}</b>
-                        <span>{personLine(p.title, p.why[0])}</span>
+                        <span>{data.said?.[p.id] ?? personLine(p.title, p.why[0])}</span>
                       </span>
                     </label>
                   ) : (
@@ -240,7 +251,7 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
                       <Av name={p.name} s={40} />
                       <span className="gw-person-t">
                         <b>{p.name}</b>
-                        <span>{personLine(p.title, p.why[0])}</span>
+                        <span>{data.said?.[p.id] ?? personLine(p.title, p.why[0])}</span>
                       </span>
                       {p.reach === "linkedin" && (
                         p.linkedin ? (

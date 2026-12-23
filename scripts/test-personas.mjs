@@ -52,11 +52,13 @@ if (process.argv[2] === "--state") {
   const ended = { trialStartedAt: ago(30 * DAY), trialEndsAt: ago(9 * DAY), notices: { trialEndedSeen: ago(8 * DAY) } };
   const paid = (tier, n) => ({ trialStartedAt: ago(60 * DAY), trialEndsAt: ago(39 * DAY), subscriptionId: `sub_persona_${n}`, customerId: `cus_persona_${n}`, proUntil: ahead(20 * DAY), paidSince: ago(39 * DAY), interval: "month", tier, invoiceId: `in_persona_${n}`, periodStart: ago(10 * DAY), cents: tier === "close" ? 7900 : 5900, notices: { proWelcomeSeen: ago(30 * DAY) } });
   const trial = { trialStartedAt: ago(4 * DAY), trialEndsAt: ahead(10 * DAY), notices: { trialStartedSeen: ago(3 * DAY) } };
-  const state = { ledger: [], values: {}, unlocks: {}, seen: {}, profiles: {}, aiDrafts: {}, billing: { members: {}, events: [], payments: [], ended: [] } };
+  // They joined with Privacy 1.8 (lib/policy/agree.ts covered), which sending from their own Gmail takes.
+  const state = { grow: { cap: {}, invites: [], pairs: [], noMail: [], noInvite: [], offer: {}, swept: {}, mapSeen: {}, agreed: {} }, ledger: [], values: {}, unlocks: {}, seen: {}, profiles: {}, aiDrafts: {}, billing: { members: {}, events: [], payments: [], ended: [] } };
   let n = 0;
   for (const [role, idx] of Object.entries(ROLES))
     for (const i of idx) {
       const id = seed.members[i].id;
+      state.grow.agreed[id] = { v: "1.8", at: ago(30 * DAY), how: "join", google: [] };
       // Pro is back after a week away; everyone else was here yesterday.
       state.seen[id] = ago(role === "pro" ? 8 * DAY : DAY);
       state.profiles[id] =

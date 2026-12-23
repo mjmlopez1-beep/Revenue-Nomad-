@@ -33,6 +33,21 @@ const alertOff = async (q: URLSearchParams) => (await import("@/lib/notify/event
 /** The radar email's link carries r=radar (and its own signature, lib/radar radarSig): it sets the radar's email, not the weekly email. */
 const isRadar = (q: URLSearchParams) => q.get("r") === "radar";
 
+/** The monthly "Fractionals to invite" email's link carries r=toinvite and its own signature (lib/inviteMonthly.ts): it stops that email alone. */
+const isMonthly = (q: URLSearchParams) => q.get("r") === "toinvite";
+const monthly = () => import("@/lib/inviteMonthly");
+const MONTHLY_BAD = () => page("That link didn't work", "It may have been cut off in your email. You can turn any email off yourself in Notifications.", 400, { href: NOTIFICATIONS, label: "Open Notifications" });
+const monthlyDone = () => page("Fractionals to invite is off", "Merlin won't send you that monthly email again. Turn it back on in Notifications.", 200, { href: NOTIFICATIONS, label: "Open Notifications" });
+
+/** The weekly email on its Sunday schedule and the pod email (lib/cadence/run.ts): r=weekly and r=podpicks, each its own signature and its own switch. */
+const schedOf = (q: URLSearchParams): "weekly" | "podpicks" | null => ((r) => (r === "weekly" || r === "podpicks" ? r : null))(q.get("r"));
+const sched = () => import("@/lib/cadence/run");
+const SCHED: Record<"weekly" | "podpicks", { ask: string; what: string; off: string; done: string }> = {
+  weekly: { ask: "Stop the weekly email?", what: "It is Merlin's Sunday email: new roles in your function and what is new on your map. One tap and it stops.", off: "The weekly email is off", done: "Merlin won't send you the weekly email again. Turn it back on in Notifications." },
+  podpicks: { ask: "Stop emails about pods?", what: "It is Merlin's monthly email about a pod that fits you. One tap and it stops.", off: "Emails about pods are off", done: "Merlin won't email you about pods that fit again. Turn it back on in Notifications." },
+};
+const schedDone = (k: "weekly" | "podpicks") => page(SCHED[k].off, SCHED[k].done, 200, { href: NOTIFICATIONS, label: "Open Notifications" });
+
 /**
  * The radar email's unsubscribe page, before anything changes: "Send it weekly instead" first, then
  * "Turn it off". Each is a form that posts back here with do=weekly or do=off. Slack is set apart.
@@ -105,6 +120,25 @@ export const GET = guarded(async (req: NextRequest) => {
     if (who.email === "off") return page(`${FEATURE_NAME} emails are off`, `Merlin won't email you ${FEATURE_NAME}. Turn it back on, or choose how often it comes, in Notifications.`, 200, { href: NOTIFICATIONS, label: "Open Notifications" });
     return radarChoice(q, who.email);
   }
+  const kind = schedOf(q);
+  if (kind) {
+    if (!(await (await sched()).schedStopValid(q.get("m"), q.get("s"), kind))) return MONTHLY_BAD();
+    return html(confirmPageHtml({ title: SCHED[kind].ask, body: SCHED[kind].what, button: "Stop this email", action: selfAction(q), keep: "Nothing has changed yet. To keep the email, close this page.", foot: `Choose every email Merlin sends you in <a href="${NOTIFICATIONS}">Notifications</a>.` }), 200);
+  }
+  if (isMonthly(q)) {
+    if (!(await (await monthly()).monthlyStopValid(q.get("m"), q.get("s")))) return MONTHLY_BAD();
+    return html(
+      confirmPageHtml({
+        title: "Stop Fractionals to invite?",
+        body: "It is Merlin's monthly email of fractionals you know who aren't on Merlin yet. One tap and it stops.",
+        button: "Stop this email",
+        action: selfAction(q),
+        keep: "Nothing has changed yet. To keep the email, close this page.",
+        foot: `Choose every email Merlin sends you in <a href="${NOTIFICATIONS}">Notifications</a>.`,
+      }),
+      200,
+    );
+  }
   if (!(await unsubscribeValid(q.get("m"), q.get("s")))) return WEEKLY_BAD();
   return html(
     confirmPageHtml({
@@ -141,8 +175,12 @@ export const POST = guarded(async (req: NextRequest) => {
       const names = await alertOff(q);
       return names ? alertDone(names) : ALERT_BAD();
     }
+    const kind = schedOf(q);
+    if (kind) return (await (await sched()).schedStop(q.get("m"), q.get("s"), kind)) ? schedDone(kind) : MONTHLY_BAD();
+    if (isMonthly(q)) return (await (await monthly()).monthlyStop(q.get("m"), q.get("s"))) ? monthlyDone() : MONTHLY_BAD();
     return (await unsubscribe(q.get("m"), q.get("s"))) ? weeklyDone() : WEEKLY_BAD();
   }
-  const done = isAlert(q) ? !!(await alertOff(q)) : isRadar(q) ? await setRadarEmail(q.get("m"), q.get("s"), "off") : await unsubscribe(q.get("m"), q.get("s"));
+  const one = schedOf(q);
+  const done = one ? await (await sched()).schedStop(q.get("m"), q.get("s"), one) : isAlert(q) ? !!(await alertOff(q)) : isMonthly(q) ? await (await monthly()).monthlyStop(q.get("m"), q.get("s")) : isRadar(q) ? await setRadarEmail(q.get("m"), q.get("s"), "off") : await unsubscribe(q.get("m"), q.get("s"));
   return new NextResponse(null, { status: done ? 200 : 400, headers: { "cache-control": "no-store" } });
 }, paused);

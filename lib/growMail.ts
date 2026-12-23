@@ -9,10 +9,12 @@
  *   knownEmail    Flow 2: "You and Marcus already know each other", to both members of a mutual pair,
  *                 with the real reason. Say hi opens a message on Merlin; it sends nothing by itself.
  *
+ *   monthlyInviteEmail  once a month: the fractionals a member knows who aren't on Merlin yet, to that member (lib/inviteMonthly.ts).
+ *
  * Every invite email says why it came, that Merlin sends one reminder at most, and has a one-tap
  * "Don't email me again" (List-Unsubscribe too). Never anyone's email address in the words.
  */
-import { escHtml, footerNote, mailAsk, mailChain, mailFace, mailFootLink, mailQuote, mailShell, oneLine } from "./email";
+import { MAIL, escHtml, footerNote, mailAsk, mailAvatar, mailButton, mailChain, mailFace, mailFootLink, mailH, mailLabel, mailQuote, mailShell, mailSmall, oneLine } from "./email";
 import { favorWords, firstOf, knownWords, remindWords, type FavorIn } from "./growCore";
 import { CONNECT_MAX, connectSubject } from "./connectCore";
 
@@ -23,7 +25,7 @@ export function acceptWords(inviter: string): string {
   const first = oneLine(String(inviter ?? "")).split(" ")[0];
   return first ? `Accept ${first}'s invite` : "Accept the invite";
 }
-const FROM = "Merlin, where fractionals send each other work. From Revenue Nomad.";
+export const FROM = "Merlin, where fractionals send each other work. From Revenue Nomad.";
 
 function foot(lines: string[], stopUrl?: string, settingsUrl?: string, stopWords = "Don't email me again") {
   const note = footerNote();
@@ -114,5 +116,38 @@ export function podEmail(o: { head: string; joined: { name: string; title?: stri
   const text = [subject, "", POD_LINE, "", ...o.joined.slice(0, 5).map((p) => `${oneLine(p.name)}${p.title ? `, ${oneLine(p.title)}` : ""}`), "", `Build your pod: ${link}`, "", ...f.text].join("\n");
   const body = mailAsk({ top: mailChain([{ name: "You", you: true }, ...shown.map((p) => ({ name: oneLine(p.name), line: p.title }))]), head: subject, line: POD_LINE, href: link, button: "Build your pod" });
   const html = mailShell({ title: subject, preheader: `${head}.`, body, link, art: "letter", footer: f.html });
+  return { subject, text, html };
+}
+
+/** One line of the monthly email: someone named with their role and a true reason, or people described ("A fractional CFO in your contacts", with a `mark` for the round). */
+export interface MonthlyRow {
+  name: string;
+  line: string | null;
+  mark?: string;
+}
+/** "5 fractionals you know aren't on Merlin yet": the subject and the headline. */
+export const monthlyHead = (n: number) => (n === 1 ? "1 fractional you know isn't on Merlin yet" : `${n.toLocaleString("en-US")} fractionals you know aren't on Merlin yet`);
+
+/** "Fractionals to invite", once a month (lib/inviteMonthly.ts decides who is in it, who is named and every reason). It sends nothing by itself. */
+export function monthlyInviteEmail(o: { n: number; rows: MonthlyRow[]; more: number; first: string | null; url: string; stopUrl: string }) {
+  const subject = monthlyHead(o.n);
+  const more = o.more > 0 ? `and ${o.more.toLocaleString("en-US")} more` : "";
+  const cta = "Pick who to invite";
+  const link = oneLine(o.url);
+  const f = foot(["You get this once a month. Only you see your contacts."], o.stopUrl, undefined, "Stop this email");
+  const text = [subject, "", ...o.rows.map((r) => `- ${oneLine(r.name)}${r.line ? `, ${oneLine(r.line)}` : ""}`), ...(more ? [`  ${more}`] : []), "", `${cta}: ${link}`, "", ...f.text].join("\n");
+  const face = (r: MonthlyRow) =>
+    r.mark === undefined
+      ? mailAvatar(r.name)
+      : `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td class="cb-callout" width="44" height="44" align="center" valign="middle" bgcolor="${MAIL.voltSoft}" style="width:44px;height:44px;border-radius:22px;background-color:${MAIL.voltSoft};font-family:${MAIL.font};font-size:${r.mark.length > 2 ? 13 : 15}px;line-height:18px;font-weight:800;color:${MAIL.ink}">${escHtml(r.mark)}</td></tr></table>`;
+  const row = (r: MonthlyRow) => `<tr><td class="cb-line" width="44" valign="middle" style="width:44px;padding:12px 0;border-bottom:1px solid ${MAIL.line}">${face(r)}</td><td class="cb-line" valign="middle" style="padding:12px 0 12px 14px;border-bottom:1px solid ${MAIL.line};font-family:${MAIL.font}"><span class="cb-ink" style="font-size:16px;line-height:22px;font-weight:700;color:${MAIL.ink}">${escHtml(oneLine(r.name))}</span>${r.line ? `<br><span class="cb-muted" style="font-size:14px;line-height:20px;color:${MAIL.muted}">${escHtml(oneLine(r.line))}</span>` : ""}</td></tr>`;
+  const body = [
+    mailLabel("Your contacts"),
+    mailH(escHtml(subject)),
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 ${more ? 10 : 20}px">${o.rows.map(row).join("\n")}</table>`,
+    more ? mailSmall(escHtml(more), "margin:0 0 20px;") : "",
+    mailButton(link, cta, "margin:0"),
+  ].join("\n");
+  const html = mailShell({ title: subject, preheader: o.first ?? "Pick the ones you want to invite.", body, link, art: "letter", footer: f.html });
   return { subject, text, html };
 }

@@ -178,9 +178,9 @@ export async function minePeople(
   for (const r of paths?.linkedin?.rows ?? []) {
     const name = `${r.f ?? ""} ${r.l ?? ""}`.trim();
     const slug = slugOf(r.u ? (r.u.includes("/") ? r.u : `https://www.linkedin.com/in/${r.u}`) : null) ?? r.u ?? null;
-    add({ src: "linkedin", name, email: r.e ?? null, title: r.p ?? null, company: r.c ?? null, slug, last: r.d ?? null, away: !!slug && w.caSlugs.has(slug) });
+    add({ src: "linkedin", file: true, name, email: r.e ?? null, title: r.p ?? null, company: r.c ?? null, slug, last: r.d ?? null, away: !!slug && w.caSlugs.has(slug) });
   }
-  for (const r of paths?.csv?.rows ?? []) add({ src: "csv", name: r.n, email: r.e ?? null, title: r.t ?? null, company: r.c ?? null });
+  for (const r of paths?.csv?.rows ?? []) add({ src: "csv", file: true, name: r.n, email: r.e ?? null, title: r.t ?? null, company: r.c ?? null });
 
   // 2. Google (Contacts, Calendar, Gmail headers) and what their own Claude or ChatGPT saved, at companies on Merlin and at none.
   const net = networkOn() ? S.network?.[me.id] : undefined;
@@ -193,6 +193,7 @@ export async function minePeople(
         if (notRel) return;
         add({
           src: GOOGLE_SRC[k],
+          ...(k === "con" && p.saved ? { saved: true as const } : {}),
           name: p.name ?? null,
           email: p.email ?? null,
           title: p.title ?? null,

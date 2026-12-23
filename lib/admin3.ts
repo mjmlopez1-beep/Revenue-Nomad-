@@ -3,19 +3,20 @@
  * GET /api/admin/people answers it, admins only. Counted from the saved state when asked; nothing is stored.
  *
  * The promise (lib/adminPromise.ts, the privacy page): totals only for what a member does in private. So
- *   - a person is named beside a pipeline step, a warm path, a note or a connected account only while namedStepsInForce says
- *     the privacy page tells members so (it doesn't yet);
- *   - until then those steps are counts of everyone, with nobody behind them, and a person's stage is New, Set up or Paying;
+ *   - a person is named beside a pipeline step, a warm path, a note or a connected account only while namedStepsOk holds for
+ *     them (they joined with Privacy 1.9, or their 14 days are over, and their switch is on);
+ *   - before that those steps are counts of everyone, with nobody behind them, and a person's stage is New, Set up or Paying;
+ *   - while some may be named and some not, a total never says what the rest did by taking the named ones away (total);
  *   - no such count is given for a group small enough, or nearly whole enough, to name someone (countFor).
  * What an admin could always see by name stays: joining, plan, last visit, first company opened, unlocks, facts, invites, credits.
  *
  * What Merlin doesn't record has no line here. Test and team accounts and closed ones are in no number (metricsState).
  */
-import { DONE_WORDS } from "@/app/post/admin3/words";
+import { DONE_WORDS, betaWords } from "@/app/post/admin3/words";
 import { avIndexOk, avatarIndex } from "./avatar";
 import { planLabel, type MemberPlan } from "./adminMembers";
 import { NOT_ADMIN_PORTAL, advanceTimes, portalFor, sendsOf, weekStart, type AttentionKind, type PortalReport } from "./adminPortal";
-import { namedStepsInForce } from "./adminPromise";
+import { namedStepsOk } from "./adminPromise";
 import { openedMembers } from "./funnel";
 import { ActionError, countsAsAdded, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, metricsState, testAccountIds, tableInternals as T, type Member, type Seed, type State } from "./table";
 
@@ -34,7 +35,7 @@ const SLICE = 50;
 /** New, Set up, Saved a first company, Habit, Paying (app/post/admin3/words.ts). */
 export type Stage = 0 | 1 | 2 | 3 | 4;
 
-/** What a person did, by key, in the journey's order. PRIVATE: named only while namedStepsInForce holds; before that, a total. */
+/** What a person did, by key, in the journey's order. PRIVATE: named only while namedStepsOk holds; before that, a total. */
 const KEYS = ["setup", "open", "save", "warm", "google", "linkedin", "invite", "fact", "credits", "email", "note", "reply", "meeting", "proposal", "won"] as const;
 export type DoneKey = (typeof KEYS)[number];
 export const PRIVATE: ReadonlySet<DoneKey> = new Set(["save", "warm", "google", "linkedin", "email", "note", "reply", "meeting", "proposal", "won"]);
@@ -86,7 +87,7 @@ export interface Admin3 {
   people: Person[];
   /** Test and team accounts left out. */
   hidden: number;
-  /** By key: new, here, quiet, talk, wall, nothing, invited, paying, trial, free, paused, ready, st0..st4, src:<n>, by:<id>. */
+  /** By key: new, here, quiet, talk, wall, nothing, invited, paying, trial, free, paused, ready, st0..st4, moved, did:<step>, src:<n>, by:<id>. */
   counts: Record<string, Count>;
   week: { from: string; moved: { week: string; n: number }[]; newBefore: number; first: number; firstBefore: number };
   /** Everyone who did each thing, all time. */
@@ -101,6 +102,8 @@ export interface Admin3 {
   pods: number | null;
   /** Everyone's pipeline steps may show by name now: a list of part of them would read as all. */
   allOpen: boolean;
+  /** Some of them may. */
+  someOpen: boolean;
 }
 
 /** A private count for a group whose people can be looked up: null when it would say who. */
@@ -187,7 +190,7 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
     // The first member list counts once they have been here.
     if (!rec && !s.seen[id]) continue;
     if (++k % SLICE === 0) await pause?.();
-    const open = namedStepsInForce(nowMs);
+    const open = namedStepsOk(state, id, nowMs);
     const did = didOf(s, id, m.email, { fact, spent, opened });
     const moves = (s.pipeline?.[id]?.entries ?? []).flatMap(advanceTimes).filter((t) => t <= nowMs);
     const plan = planLabel(s.billing?.members[id], nowMs);
@@ -215,7 +218,7 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
         open,
         line: lineOf(did, open),
         talk: talk ? { kind: talk.kind, why: talk.kind === "wall" ? "Ran out of credits" : /Quiet$/.test(talk.kind) && seen ? `${talk.kind === "proQuiet" ? "Paying, but no" : "No"} visit in ${Math.floor((nowMs - at(seen)) / DAY)} days` : talk.why } : isNew ? { kind: "new", why: "Joined in the last two days" } : null,
-        src: !rec ? "First member list" : rec.beta ? (rec.beta.src ? `Beta link: ${rec.beta.src}` : "Beta link") : inviter ? "Invite" : rec.sentFrom ? "Sent with Merlin" : "Signed up, source not known",
+        src: !rec ? "First member list" : rec.beta ? betaWords(rec.beta.src) : inviter ? "Invite" : rec.sentFrom ? "Sent with Merlin" : "Signed up, source not known",
       },
     });
   }
@@ -225,8 +228,19 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
     const who = ids(f);
     return { n: who.length, who };
   };
-  /** A private count: its people only when every one of them, and everyone left out of it, may be named. */
-  const quietly = (f: (x: Row) => boolean): Count => ({ n: rows.filter(f).length, who: rows.length && rows.every((x) => x.open) ? ids(f) : null });
+  const allOpen = rows.every((x) => x.open);
+  const someOpen = rows.some((x) => x.open);
+  /**
+   * A private total. Nobody may be named: everyone. Some may: those not named are counted with them only as a group too large
+   * to point to one (countFor), else left out, since taking the named away from the total would say what the few others did.
+   */
+  const total = (of: Row[], f: (x: Row) => boolean): number => {
+    if (!someOpen) return of.filter(f).length;
+    const rest = of.filter((x) => !x.open);
+    return of.filter((x) => x.open && f(x)).length + (countFor(rest.filter(f).length, rest.length) ?? 0);
+  };
+  /** A private count, with the people behind it who may be named. */
+  const quietly = (f: (x: Row) => boolean): Count => ({ n: total(rows, f), who: someOpen ? ids((x) => x.open && f(x)) : null });
   const since = (iso: string | null, t: number) => at(iso) >= t && at(iso) <= nowMs;
   const counts: Record<string, Count> = {
     new: named((x) => since(x.joined, monday)),
@@ -247,28 +261,30 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
     st3: quietly((x) => x.habit),
     st4: named((x) => x.true >= 4),
   };
+  for (const key of KEYS) if (isPriv(key)) counts[`did:${key}`] = quietly((x) => !!x.did[key]);
+  counts.moved = quietly((x) => x.moves.some((t) => t >= monday));
   // Finished set-up counts whoever went further: that would name a pipeline step for someone who skipped set-up.
   if (counts.st1.n !== rows.filter((x) => x.did.setup || x.p.stage === 4).length) counts.st1 = { n: counts.st1.n, who: null };
 
   const sources: Admin3["sources"] = [];
   for (const label of [...new Set(rows.map((x) => x.p.src))]) {
     const of = rows.filter((x) => x.p.src === label);
-    const n = of.filter((x) => x.did.save).length;
+    const n = total(of, (x) => !!x.did.save);
     const key = `src:${sources.length}`;
     counts[key] = { n: of.length, who: of.map((x) => x.p.id) };
-    sources.push({ key, label, n: of.length, first: of.every((x) => x.open) ? n : countFor(n, of.length) });
+    sources.push({ key, label, n: of.length, first: of.every((x) => x.open) ? n : of.some((x) => x.open) && n ? n : countFor(n, of.length) });
   }
   sources.sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
   for (const v of r.network.inviters) counts[`by:${v.memberId}`] = named((x) => { const by = recs.get(x.m.id)?.referredBy; return !!by && T.pubId(by) === v.memberId; });
 
   const firstSave = (x: Row) => (typeof x.did.save === "string" ? at(x.did.save) : NaN);
   const before = (t: number) => t >= monday - WEEK && t <= nowMs - WEEK;
-  const moved = Array.from({ length: 6 }, (_, i) => monday - (5 - i) * WEEK).map((w) => ({ week: new Date(w).toISOString().slice(0, 10), n: rows.filter((x) => x.moves.some((t) => t >= w && t < w + WEEK)).length }));
+  const moved = Array.from({ length: 6 }, (_, i) => monday - (5 - i) * WEEK).map((w) => ({ week: new Date(w).toISOString().slice(0, 10), n: total(rows, (x) => x.moves.some((t) => t >= w && t < w + WEEK)) }));
   const old = rows.filter((x) => x.joined && nowMs - at(x.joined) >= 2 * WEEK);
   const stay = old.filter((x) => since(x.seen, monday));
-  const allOpen = stay.every((x) => x.open);
+  const stayOpen = stay.every((x) => x.open);
   const stayed = stay.length >= GROUP_MIN
-    ? { of: stay.length, did: KEYS.flatMap((key) => { const n = stay.filter((x) => x.did[key]).length; const say = isPriv(key) && !allOpen ? countFor(n, stay.length) : n; return say ? [{ key, n: say }] : []; }).sort((a, b) => b.n - a.n).slice(0, 6) }
+    ? { of: stay.length, did: KEYS.flatMap((key) => { const n = isPriv(key) ? total(stay, (x) => !!x.did[key]) : stay.filter((x) => x.did[key]).length; const say = isPriv(key) && !stayOpen ? countFor(n, stay.length) : n; return say ? [{ key, n: say }] : []; }).sort((a, b) => b.n - a.n).slice(0, 6) }
     : null;
   const cohorts: Admin3["cohorts"] = [];
   for (let w = monday - 5 * WEEK; w <= monday; w += WEEK) {
@@ -288,17 +304,18 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
       from: new Date(monday).toISOString().slice(0, 10),
       moved,
       newBefore: rows.filter((x) => before(at(x.joined))).length,
-      first: rows.filter((x) => firstSave(x) >= monday && firstSave(x) <= nowMs).length,
-      firstBefore: rows.filter((x) => before(firstSave(x))).length,
+      first: total(rows, (x) => firstSave(x) >= monday && firstSave(x) <= nowMs),
+      firstBefore: total(rows, (x) => before(firstSave(x))),
     },
-    did: Object.fromEntries(KEYS.map((key) => [key, rows.filter((x) => x.did[key]).length])) as Record<DoneKey, number>,
+    did: Object.fromEntries(KEYS.map((key) => [key, isPriv(key) ? total(rows, (x) => !!x.did[key]) : rows.filter((x) => x.did[key]).length])) as Record<DoneKey, number>,
     stayed,
     cohorts,
     sources,
     inviters: r.network.inviters.map((v) => ({ id: v.memberId, name: v.name, sent: v.sent, joined: v.joined })),
     invites: { sent: r.network.invites.invited, joined: r.network.invites.accepted },
     pods: r.network.podsActive,
-    allOpen: rows.every((x) => x.open),
+    allOpen,
+    someOpen,
   };
   const counted = new Set(rows.map((x) => x.m.id));
   const byPub = new Map(rows.map((x) => [x.p.id, x]));

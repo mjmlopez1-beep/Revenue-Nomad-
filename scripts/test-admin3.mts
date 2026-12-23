@@ -4,7 +4,7 @@
  *  - THE PROMISE: a member's pipeline, network and notes never reach an admin by name while Merlin may not record their
  *    steps (lib/adminPromise.ts). Checked by taking all of it away and seeing that nothing said about a person changes;
  *  - a count that could point to one person is not given; a number with people opens exactly those people;
- *  - no agreement by a member changes that: names wait for the privacy page to say so;
+ *  - names come member by member, when Merlin may record their steps, and a total never says what the few others did;
  *  - every card and tool of the portal before is still reached, and every page draws, on an empty Merlin too;
  *  - 1,000 made-up members are counted without holding the server up (SLOW_MS at a time).
  * In process, on a made-up state. Every person here is made up.
@@ -102,11 +102,32 @@ try {
   check("Journey counts what each step says: saved a first company is the same number wherever it shows", F.a.counts.st2.n === F.a.did.save, [F.a.counts.st2.n, F.a.did.save]);
   check("each source's first value follows that rule", F.a.sources.every((s) => s.first === null || (s.n >= A.GROUP_MIN && s.first > 0 && s.first < s.n)), F.a.sources);
 
-  /* what a member agreed to changes nothing: names wait for the privacy page */
-  const open = structuredClone(full) as S;
-  open.grow!.agreed = { mem_p6: { v: "1.9", at: ago(1), how: "join" } } as never;
-  const O = await count(open);
-  check("nobody's private steps show by name, whatever they agreed to, while the page says totals only", O.a.people.every((p) => !p.open) && !O.a.allOpen && O.a.counts.st2.who === null && O.a.counts.st3.who === null);
+  /* names come member by member: joined with Privacy 1.9, or 14 full days after the card, with the switch on (lib/policy/steps.ts) */
+  const told = (who: number[], more: object = {}) => {
+    const x = structuredClone(full) as S;
+    x.grow!.agreed = Object.fromEntries(who.map((i) => [`mem_p${i}`, { v: "1.9", at: ago(1), how: "join" }])) as never;
+    Object.assign(x.grow!, more);
+    return x;
+  };
+  const pubOf = (i: number) => t.tableInternals.pubId(`mem_p${i}`);
+  const O = await count(told([6]));
+  const six = O.page(pubOf(6))!;
+  check("told, and theirs to show: their pipeline steps are on their page with a date, and no company is", six.open && ["save", "note", "reply", "meeting"].every((k) => six.done.some((d) => d.key === k && d.at)) && six.dealsMoved !== null && !/co_|d6_/.test(JSON.stringify(six)));
+  const rest = (k: typeof F) => said(k).filter((p) => p.id !== pubOf(6));
+  check("...and everyone else's page is exactly as it was", JSON.stringify(rest(O)) === JSON.stringify(rest(F)));
+  check("...they alone stand behind the private numbers", ["did:save", "did:meeting", "st2"].every((k) => O.a.counts[k].who?.join() === pubOf(6)) && O.a.counts["did:save"].n > 1 && O.a.someOpen && !O.a.allOpen, O.a.counts["did:save"]);
+  const card = { changes: { mem_p6: { shown: { steps: new Date(NOW - 13 * DAY).toISOString() } } } };
+  check("inside their 14 days nothing about them changes", JSON.stringify(said(await count(told([], card)))) === JSON.stringify(said(F)) && (await count(told([], card))).a.counts["did:save"].who === null);
+  check("...and after them their steps show", (await count(told([], card), NOW + 3 * DAY)).page(pubOf(6))!.open);
+  check("the switch off puts them back", JSON.stringify(said(await count(told([6], { steps: { off: { mem_p6: ago(0) } } })))) === JSON.stringify(said(F)));
+  // All but three may be named: a total that counted the three would say, by what is left, what they did.
+  const three = [0, 3, 1];
+  const nearly = told(Array.from({ length: 60 }, (_, i) => i).filter((i) => !three.includes(i)));
+  const without = structuredClone(nearly) as S;
+  for (const i of three) delete without.pipeline![`mem_p${i}`];
+  const [G, H2] = [await count(nearly), await count(without)];
+  const nums = (k: typeof F) => JSON.stringify([k.a.counts, k.a.did, k.a.week, k.a.stayed, k.a.sources]);
+  check("the last few with their steps to themselves are in no private total: with or without their deals, every number is the same", nums(G) === nums(H2) && G.a.did.save > 5);
 
   /* the numbers agree */
   const who = Object.entries(F.a.counts).filter(([, c]) => c.who);
@@ -159,6 +180,8 @@ try {
   check("the line at the foot of Today names what is wrong", UI.wrongWith(adm({}), true).length === 0 && UI.wrongWith(adm({ storage: { warn: true, volume: { usedPct: 78.2 } } }), true).join() === "Merlin's disk is 78% full." && UI.wrongWith(adm({ errors: { now: { errors: 2 } }, storage: { warn: true, volume: { usedPct: 78.2 } } }), false).length === 3);
   check("People hides the Saved a first company and Habit filters until they can be named", !/data-a3-seg="s2"/.test(html.people) && !/data-a3-seg="s3"/.test(html.people) && /data-a3-seg="s4"/.test(html.people));
   check("a number without names is no link", !/href="#\/n\/st2"/.test(html.journey) && /href="#\/n\/st0"/.test(html.journey));
+  const W = await import("../app/post/admin3/words");
+  check("a beta link reads as a person would say it", W.betaWords("linkedin") === "LinkedIn beta link" && W.betaWords("podcast") === "Podcast beta link" && W.betaWords("founders-club") === "Founders-club beta link" && W.betaWords("") === "Beta link" && F.a.sources.some((x) => x.label === "Podcast beta link"));
   const words = src("app/post/admin3/Portal3.tsx") + src("app/post/admin3/words.ts");
   check("no em dash, and nothing that waits for the record: visits, searches, sign-in failures, Mark fixed, Copy for a fix, Give credits", !/\u2014/.test(words) && !/Mark fixed|Copy for a fix|Give credits|Latest visits|Hollow dot/i.test(words));
 

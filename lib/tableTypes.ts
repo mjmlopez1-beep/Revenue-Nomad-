@@ -10,6 +10,8 @@ import type { RadarStats } from "./radar/types";
 import type { CompanyLeads, LeadersRunSummary } from "./leaders/types";
 import type { CompanyFunding, FundingAdminStats } from "./funding/types";
 import type { HealthStats } from "./health";
+import type { MeChange } from "./policy/changes";
+import type { MeSteps } from "./policy/steps";
 import type { StorageReport } from "./storage";
 import type { Freshness, UsageFunnel } from "./funnel";
 import type { MovesWire } from "./moves";
@@ -392,8 +394,8 @@ export interface Me {
   /** Pro and Close, billing live: everything opens with no credit and no daily cap, except a person's email and phone (1 credit each). */
   openAll?: true;
   /** Get started: a first note went out (a deal at Sent, an invite or a conversation), and Google or LinkedIn connections are in. */
-  /** Pods are on (RN_PODS). `reach`: names pass between pod-mates (RN_POD_REACH); otherwise counts only. */
-  pods?: { reach: boolean };
+  /** Pods are on (RN_PODS). `reach`: names may pass in pods (RN_POD_REACH); otherwise counts only. `names`: this member's show. */
+  pods?: { reach: boolean; names: boolean };
   started?: {
     note: boolean;
     network: boolean;
@@ -539,6 +541,18 @@ export interface Me {
   messageEmail?: boolean;
   /** An email when a peer passes them a lead or asks them to team up (on unless they turned it off). */
   peerEmail?: boolean;
+  /** "Fractionals to invite, once a month" (on unless they turned it off). Absent while Merlin doesn't send it. */
+  inviteMonthly?: boolean;
+  /** "A pod that fits, once a month" (on unless they turned it off). Absent while Merlin doesn't send it. */
+  podPicks?: boolean;
+  /** Merlin's emails to them may name people from their Google contacts (lib/policy/names.ts). Absent: nothing to answer. `ask`: not answered yet. */
+  names?: { on: boolean; ask?: true };
+  /** "Let Merlin record what I do" (lib/policy/steps.ts): the switch, the day it starts, and whether Home has the card. */
+  steps?: MeSteps;
+  /** What is new in their settings and not closed yet: the card on Home (app/post/ChangesCard.tsx). */
+  changes?: MeChange[];
+  /** RN_EMAIL_CADENCE is on: Crystal Ball comes Mondays unless they picked, the weekly email Sundays (lib/cadence). */
+  cadence?: true;
   /** Listed for other members in Referral partners (on unless they turned it off in Your profile). */
   partners?: boolean;
   /**
@@ -1170,7 +1184,7 @@ export interface View {
    * names only those. Workflows (RN_WORKFLOWS, Beta), Google (RN_GOOGLE with a Google client) and
    * Granola (RN_GRANOLA=1). Older servers leave `granola` out.
    */
-  live?: { workflows: boolean; google: boolean; granola?: boolean; /** Approve and send (lib/send, RN_SEND). */ send?: boolean; /** "Coming soon" features (lib/soon.ts, RN_SOON): the landing page names them with the tag and does not sell them. */ soon?: import("./soon").SoonKey[]; /** Close hidden (RN_CLOSE_HIDDEN): Free and Pro only. */ closeHidden?: true; /** With it, the live rate benchmark (aggregates only), when a function reaches the floor. */ bench?: PublicBench };
+  live?: { workflows: boolean; google: boolean; /** Signing up agrees to this version of the Privacy Policy, and the form says so (lib/policy/words.ts JOIN_AGREE). */ agree?: string; granola?: boolean; /** Approve and send (lib/send, RN_SEND). */ send?: boolean; /** "Coming soon" features (lib/soon.ts, RN_SOON): the landing page names them with the tag and does not sell them. */ soon?: import("./soon").SoonKey[]; /** Close hidden (RN_CLOSE_HIDDEN): Free and Pro only. */ closeHidden?: true; /** With it, the live rate benchmark (aggregates only), when a function reaches the floor. */ bench?: PublicBench };
   /** The view is drawn in the new look (Me.ui2, lib/ui2.ts). Left out with the flag off. */
   ui2?: boolean;
   me: Me | null;
@@ -1674,7 +1688,7 @@ export type Action =
    * (false), only while RN_UI2 is optin; `stripOff` dismisses a page's "what this page is for"
    * strip and `stripOn` brings it back (Profile.stripsOff).
    */
-  | { type: "settings"; digest?: boolean; messageEmail?: boolean; peerEmail?: boolean; partners?: boolean; fractionals?: boolean; nameHidden?: boolean; sightShare?: boolean; headline?: string; city?: string; leads?: boolean; sentWith?: boolean; radar?: boolean; radarEmail?: "daily" | "twice" | "weekly" | "off"; radarSlack?: boolean; ui2?: boolean; stripOff?: string; stripOn?: string; ui3?: boolean; ui3Save?: { id: string; on: boolean }; ui3Hide?: { id: string; on: boolean }; keepsakeSeen?: string[]; rnProfile?: string }
+  | { type: "settings"; digest?: boolean; messageEmail?: boolean; peerEmail?: boolean; inviteMonthly?: boolean; podPicks?: boolean; names?: boolean; podNames?: boolean; steps?: boolean; changesShown?: string[]; changesClosed?: string[]; partners?: boolean; fractionals?: boolean; nameHidden?: boolean; sightShare?: boolean; headline?: string; city?: string; leads?: boolean; sentWith?: boolean; radar?: boolean; radarEmail?: "daily" | "twice" | "weekly" | "off"; radarSlack?: boolean; ui2?: boolean; stripOff?: string; stripOn?: string; ui3?: boolean; ui3Save?: { id: string; on: boolean }; ui3Hide?: { id: string; on: boolean }; keepsakeSeen?: string[]; rnProfile?: string }
   /**
    * Fractionals: "Unlock · 1 credit" on a fractional not on Merlin yet (FractionalRec.id). The same
    * purchase as who held one of their seats: every seat of theirs then shows who held it, with the role.
@@ -1817,8 +1831,8 @@ export type Action =
    *    circlePost (this month's thread), circleRead.
    *  - seen: From your peers on Home was seen.
    */
-  | { type: "grow.invite"; who?: string; email?: string; name?: string; how?: "send" | "copy" | "linkedin" | "gmail"; note?: string }
-  | { type: "grow.inviteMany"; ids: string[] | "all" }
+  | { type: "grow.invite"; who?: string; email?: string; name?: string; how?: "send" | "copy" | "linkedin" | "gmail"; note?: string; monthly?: boolean }
+  | { type: "grow.inviteMany"; ids: string[] | "all"; monthly?: boolean }
   | { type: "grow.offerSeen" }
   | { type: "peer.pass"; companyId: string; memberId: string; note?: string; /** PMF F4: share the member's way in. */ way?: boolean; roleId?: string | null; from?: "crystal" | "role" | "record" | "deal" | "connector" }
   | { type: "peer.answer"; id: string; take: boolean; /** "Not for me": the reason picked (lib/peersCore.ts DECLINE_WHYS). */ why?: string }

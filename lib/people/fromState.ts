@@ -183,8 +183,16 @@ export function* peopleMoveFindingsSteps(seed: Seed, s: State, nowMs: number, fi
   yield* (yield* sharedSteps(g, s)).nameSteps();
   for (const m of T.memberIndex(seed, s).all) {
     yield;
-    const input = { ...movesInputOf(seed, s, m.id, nowMs), hiMs };
-    if (!input.seats.length) continue;
+    out.push(...memberMoveFindings(seed, s, m.id, nowMs, firms, hiMs));
+  }
+  return out;
+}
+/** One member's. */
+export function memberMoveFindings(seed: Seed, s: State, memberId: string, nowMs: number, firms: ReadonlySet<string>, hiMs = nowMs): MoveFinding[] {
+  const g = T.graph(seed, s);
+  const out: MoveFinding[] = [];
+  const input = { ...movesInputOf(seed, s, memberId, nowMs), hiMs };
+  if (input.seats.length) {
     for (const mv of detectMoves(input)) {
       if (firms.has(mv.toCompanyId) || !g.companies.has(mv.toCompanyId)) continue;
       const atMs = Date.parse(mv.at);
@@ -193,12 +201,12 @@ export function* peopleMoveFindingsSteps(seed: Seed, s: State, nowMs: number, fi
       const who = mv.name && !mv.googleOnly ? `${mv.name}, who you worked with at ${from},` : `Someone you worked with at ${from}`;
       const day = dayWords(mv.at);
       out.push({
-        key: `pmove:${T.pubId(mv.toCompanyId)}:${stableHash(`${m.id}|${mv.key}`).toString(36)}`,
+        key: `pmove:${T.pubId(mv.toCompanyId)}:${stableHash(`${memberId}|${mv.key}`).toString(36)}`,
         companyId: mv.toCompanyId,
         title: title ?? null,
         atMs,
         happened: mv.at.slice(0, 10),
-        onlyFor: m.id,
+        onlyFor: memberId,
         w: {
           what: title ? `${who} joined as {t}` : `${who} joined`,
           alt: "a new role",

@@ -30,3 +30,9 @@ export function nextFor(kind: AttentionKind | "new" | null, stage: Stage, first:
   if (kind === "new") return `Say hello to ${first}.`;
   return stage === 4 ? `Ask ${first} for a quote.` : `Nothing for ${first} today.`;
 }
+/** A beta link by its tag, as a person would say it: "LinkedIn beta link". */
+const TAGS: Record<string, string> = { linkedin: "LinkedIn", youtube: "YouTube", tiktok: "TikTok", x: "X", podcast: "Podcast", newsletter: "Newsletter", email: "Email", slack: "Slack", webinar: "Webinar" };
+export const betaWords = (tag?: string | null): string => {
+  const t = (tag ?? "").trim();
+  return t ? `${Object.prototype.hasOwnProperty.call(TAGS, t.toLowerCase()) ? TAGS[t.toLowerCase()] : t.charAt(0).toUpperCase() + t.slice(1)} beta link` : "Beta link";
+};

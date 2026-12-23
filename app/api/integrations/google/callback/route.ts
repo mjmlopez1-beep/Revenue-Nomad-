@@ -8,6 +8,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
+import { connectStep, noteStepFor } from "@/lib/steps/store";
 import { publicOrigin } from "@/lib/mcp/http";
 import { finishConnect } from "@/lib/google";
 import { STATE_COOKIE, STATE_COOKIE_PATH } from "@/lib/google/config";
@@ -35,6 +36,7 @@ export const GET = guarded(async (req: NextRequest) => {
     req.cookies.get(STATE_COOKIE)?.value ?? null,
     origin,
   );
+  noteStepFor(req.cookies.get(COOKIE)?.value, connectStep("google", outcome));
   const res = NextResponse.redirect(`${origin}/?p=network&google=${outcome}`, { status: 303, headers: { ...noStore, "referrer-policy": "no-referrer" } });
   res.cookies.set(STATE_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: origin.startsWith("https://"), path: STATE_COOKIE_PATH, maxAge: 0 });
   return res;

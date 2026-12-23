@@ -128,7 +128,7 @@ serve() {
   if grep -q '^COLD PASS ' "$TMP/$name.server.log" 2> /dev/null; then
     fails=$((fails + 1))
     printf 'FAILED  %-12s %s\n' "$name-cold" "a pass worked out at once on the server: $(grep -c '^COLD PASS ' "$TMP/$name.server.log")x $(grep '^COLD PASS ' "$TMP/$name.server.log" | sort | uniq -c | tr -s ' ' | tr '\n' ';' | cut -c1-200)"
-    printf '%s\t%s\t%s\t%s\t%s\n' "$name-cold" serve failed 0 "cold pass on the server" >> "$TMP/results.tsv"
+    printf '%s\t%s\t%s\t%s\t%s\n' "$name-cold" "serve" failed 0 "cold pass on the server" >> "$TMP/results.tsv"
   fi
   rm -rf "$TMP/data-$name"
 }
@@ -441,8 +441,12 @@ run adminclose npx tsx scripts/test-admin-close.mts
 run adminmembers npx tsx scripts/test-admin-members.mts
 # The admin portal (lib/adminPortal.ts, lib/table.ts testAccountsOf, app/api/admin/portal, app/api/admin/test-accounts, app/post/admin2): one test-account rule (made as a test member, an address that can't receive mail, the owner's and the team's accounts, marked by hand) that every admin number respects, the owner's account in no number, mark and unmark (the product unchanged for them), each number on a made-up state worked out by hand, 403 for members, signed out and "See it as a member", no invented number on an empty state, the gradient funnel, and every earlier admin tool still reachable. In process.
 run admin2 npx tsx scripts/test-admin2.mts
-# What the privacy page promises about admins (lib/adminPromise.ts): while it says usage is counted as totals only, nothing beside a member's name in the portal, the members list or the download comes from their pipeline, network or notes; test and team accounts keep their steps, a mark by hand opens nobody's. In process, on a made-up seed.
+# What the privacy page promises about admins (lib/adminPromise.ts): until a member is told their steps are recorded, nothing beside a member's name in the portal, the members list or the download comes from their pipeline, network or notes; test and team accounts keep their steps, a mark by hand opens nobody's. In process, on a made-up seed.
 run adminpromise npx tsx scripts/test-admin-promise.mts
+# What is new in the privacy settings and "Let Merlin record what I do" (lib/policy/changes.ts, lib/policy/steps.ts): one card on Home for every change not closed, its buttons and the X, who may be recorded and from when (14 full days after the card was on their screen, never without it), an admin looking as a member marks nothing, the switch. In process, on made-up people.
+run changes npx tsx scripts/test-changes.mts
+# The same card in Chromium (scripts/test-changes-web.mts), phone and desk: marked only once it is really on the member's screen, never by an admin looking as a member; See settings, Not now, the X, a second device.
+run changes-web npx tsx scripts/test-changes-web.mts
 # The one-time removal of the audit's test records (DATA-5: lib/testCleanup.ts, lib/testCleanupCore.ts, loadState, lib/backup.ts snapshotBefore): on a made-up state with the targets under made-up ids and look-alikes that must stay, the backup first (and nothing changed when it can't be written), every target gone with what hangs on it, the look-alikes untouched, a second run and a resumed run counted once, one log line of counts; going forward, no test company named to a real member in a list, Peers or the connector. In process.
 run cleanup npx tsx scripts/test-cleanup.mts
 # Plans and payments (lib/plan.ts, lib/billing): the trial and its extension, pause, cancel, the Stripe webhook (signature, each event, once), monthly credits and top-ups, Free's limits on and off, nothing changed with billing off. Fetch replaced: nothing reaches Stripe.
@@ -638,6 +642,8 @@ run coldpasses npx tsx scripts/test-cold-passes.mts
 run coldjobs npx tsx scripts/test-cold-jobs.mts
 # Every reader of a member's Crystal Ball warms first (scripts/test-cold-readers.mts, RN_STRICT_PASSES=1): Home, the table, Crystal Ball, Companies' records, Warm paths, a company's ways in, Fractionals, peers, pipeline, Home's counts, first win, hiring now, Your network, the connector, Act now, the jobs and one by one grow's mutual sweep, the people a member knows, a pod's share view, the first-pod email, the weekly email and the Crystal Ball run (its emails and Slack), each on a state whose passes are not ready with no last answer on hand; a cold start with real companies never reads an empty ball. In process, made-up world.
 run coldreaders npx tsx scripts/test-cold-readers.mts
+# On a cold start no scheduled email reads "not ready yet" as "nothing for this member" (scripts/test-cold-emails.mts, RN_STRICT_PASSES=1): each warms first, a look that can't be ready marks nothing, and the next one sends.
+run coldemails npx tsx scripts/test-cold-emails.mts
 # Crystal Ball's shared passes from before while the newest state's are worked out (scripts/test-stale-passes.mts): under commits nobody waits on a pass; once commits stop every reader equals a fresh answer; a closure, a firm in review, a name taken down, an opt-out, a privacy setting, a company removed or merged never served from before; a member's own acts from the current state on the next read. In process, made-up world.
 run stalepasses npx tsx scripts/test-stale-passes.mts
 # No stretch of the thread over 200 ms in Crystal Ball's passes in steps on a world shaped like production's table (scripts/test-stretch.mts, scripts/bench-stretch.mts), under the Dockerfile's heap cap; the slow log names a long stretch by pass and step and counts the collector. In process, made-up world.
@@ -908,6 +914,16 @@ run db-mirror env MIRROR_PORT="$PORT" npx tsx scripts/test-db-mirror.mts
 # as a fractional firm (a member's Add, the worker's About save) leaving in that commit, credits earned kept, and the next start
 # matching with nothing removed on load; Postgres ahead of the file named in the start-up resync by collection and count.
 run db-restart env RESTART_PORT="$PORT" npx tsx scripts/test-db-restart.mts
+# "Fractionals to invite", once a month (scripts/test-invite-monthly.mts, lib/inviteMonthly.ts): the third Wednesday, who is listed and who is named (never someone known only from Google), once a member a month whenever the process ends, the cap, the button and the invite screen, one tap to stop, off by default, the admin's test and dry run. In process and child processes, a fake mailer on 127.0.0.1.
+run invite-monthly npx tsx scripts/test-invite-monthly.mts
+# The scheduled emails on the member's own clock (scripts/test-email-cadence.mts, lib/cadence, RN_EMAIL_CADENCE): Crystal Ball Mondays with Home's own picks, the weekly email Sundays, a pod that fits and fractionals to invite once a month; time zones and clock changes, the order under 3 in 7 days, the changeover, never twice, one tap to stop each, off by default, the admin's tests and 4-week count. In process, every email caught.
+run email-cadence npx tsx scripts/test-email-cadence.mts
+# Who Privacy 1.8 covers (scripts/test-policy-agree.mts, lib/policy/agree.ts): everyone who joins, by every way of joining; never a member from before,
+# whose names show only while their own switch is on; pods with both kinds, both ways round; what waits for 1.8, member by member; no notice, no date.
+run policy-agree npx tsx scripts/test-policy-agree.mts
+# "Can Merlin's emails name people you know?" (scripts/test-email-names.mts, lib/policy/names.ts, lib/cadence/own.ts): until a member says yes, each
+# scheduled email is the very one they would get had they never connected Google; the answer, kept; off at once; gone with Google, asked again.
+run email-names npx tsx scripts/test-email-names.mts
 # The read models (scripts/test-read-models.mts, lib/views/README.md): members' Crystal Ball answers worked out by the worker and kept in
 # Postgres. Over 90 rounds of random changes a fresh answer is the live one byte for byte; a plan ending, an account closed, a company
 # taken out or renamed and a file deleted take effect on the very next answer, and Free never gets a locked company's name; a member's
@@ -938,6 +954,10 @@ run db-money npx tsx scripts/test-db-money.mts
 # The new admin (scripts/test-admin3.mts, lib/admin3.ts, RN_ADMIN3): off by default, admins only, no member's pipeline, network or
 # notes by name before Merlin may record their steps, every old card and tool still reached, 1,000 members never over 50 ms at a time.
 run admin3 npx tsx scripts/test-admin3.mts
+# The steps members take (scripts/test-steps.mts, lib/steps, RN_EVENTS, Privacy 1.9): the list of what may be stored, who and from
+# when, THE GATE (the switch off deletes steps and weekly totals, Postgres away or not), closing, 180 days, never on a signing or
+# public page, and no request waits. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
+run steps npx tsx scripts/test-steps.mts
 # Commit versions and the change feed (scripts/test-db-feed.mts, lib/db/version.ts, lib/db/feed.ts): versions larger across
 # killed processes, a clock set back and a lost volume; a reader that follows the feed alone ends with the state exactly over
 # 400 random commits; restarts, outages, another writer, a full resync cut off half way, NOTIFY and pruning; and with the

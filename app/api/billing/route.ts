@@ -15,6 +15,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
+import { noteStepFor } from "@/lib/steps/store";
 import { ActionError } from "@/lib/table";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
@@ -44,6 +45,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!op || !OPS.has(op)) return fail("That didn't go through. Refresh the page and try again.");
   if (limited(`billing:${token.slice(-16)}`, 20, 10 * 60_000)) return fail("That's a lot of tries in a few minutes. Give it a moment, then try again.", 429);
   try {
+    if (op === "checkout" || op === "founding") noteStepFor(token, { name: "plan", data: { stage: "checkout" } });
     return NextResponse.json(await billingAction(token, op, { interval: body!.interval, tier: body!.tier }, publicOrigin(req)), { headers: noStore });
   } catch (e) {
     // A cookie that names nobody is signed out too: 401, as with no cookie at all.
