@@ -495,7 +495,7 @@ check(
   check("day one: the limit binds and says so", unlockLimitLine({ credits: 7, unlocksLeft: 3 }, unlocks(22), t) === "You can unlock 3 more facts today. New accounts can unlock 25 facts on day one.");
   check("after day one: no day-one line", unlockLimitLine({ credits: 30, unlocksLeft: 2 }, unlocks(98), t) === "You can unlock 2 more facts today.");
   check("at the limit with credits left", /^You've used today's unlocks\. Your credits are here tomorrow\./.test(unlockLimitLine({ credits: 4, unlocksLeft: 0 }, unlocks(25), t) ?? ""));
-  check("owed reads in credits and clears with adds", owedLine(0) === null && owedLine(undefined) === null && owedLine(1) === "You owe 1 credit. A fact you added was removed after you spent what it earned. The next fact you add clears it." && /The next 3 facts you add clear it\.$/.test(owedLine(3) ?? ""));
+  check("owed reads in credits and clears with adds", owedLine(0) === null && owedLine(undefined) === null && owedLine(1) === "You owe 1 credit. A fact you added was removed after you spent what it earned. The next credit you earn clears it." && /The next 3 credits you earn clear it\.$/.test(owedLine(3) ?? ""));
 }
 
 /* ---------- facet counts: each row read once, the same counts as one test per option ---------- */

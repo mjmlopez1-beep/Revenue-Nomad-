@@ -117,6 +117,6 @@ export function unlockLimitLine(me: Pick<Me, "credits" | "unlocksLeft"> & Partia
 export function owedLine(owed: number | undefined): string | null {
   if (!owed || owed <= 0) return null;
   return `You owe ${owed} ${owed === 1 ? "credit" : "credits"}. A fact you added was removed after you spent what it earned. ${
-    owed === 1 ? "The next fact you add clears it." : `The next ${owed} facts you add clear it.`
+    owed === 1 ? "The next credit you earn clears it." : `The next ${owed} credits you earn clear it.`
   }`;
 }

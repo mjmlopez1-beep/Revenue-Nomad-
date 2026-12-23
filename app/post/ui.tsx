@@ -35,6 +35,7 @@ import { useOpenSay } from "./ui3/head";
 import type { AddWho } from "./ui3/addConfirmModel";
 import { spendMark } from "./ui3/personModel";
 import { CreditButton } from "./CreditButton";
+import { HowThis } from "./HowThis";
 
 /** "company": a search found nothing, so the form opens on adding that company, its name or website filled in. */
 export type AddMode = "engagement" | "person" | "facts" | "company";
@@ -333,8 +334,8 @@ export const owedText = (owed: number) => owedLine(owed) ?? "";
 
 /**
  * Shown instead of spending at 0 credits (the server's "You're out of credits" refusal, never
- * the first-day unlock limit). It names the fact the member tapped and the quickest way to earn
- * a credit for it: their own seats when something is missing there, else finding a seat they
+ * the first-day unlock limit). Its title names what the member tapped and its price ("Tom's email needs 3 credits"), one line says
+ * what they have and what is missing, then the buttons. The quickest way to earn, behind "How this works": their own seats when something is missing there, else finding a seat they
  * held (the search on Your seats, up to ~12 credits a seat), then an invite with its message
  * ready to send, then facts on this company if they know it. Your seats offers the way back to
  * this fact once they have a credit (wallBack). A popover on desktop, a sheet on phones.
@@ -347,13 +348,15 @@ export function ZeroCredits({ anchor, id, onClose, need = 1 }: { anchor: HTMLEle
   const one = ui.seats.n === 1;
   const owed = ui.me.owed ?? 0;
   const phone = ui.layout === "phone";
-  const short = Math.max(1, need - Math.max(0, ui.me.credits));
-  const title = ui.me.credits > 0 && need > ui.me.credits ? `This needs ${need} credits` : "You're out of credits";
-  const aCredit = short === 1 ? (ui.me.credits > 0 ? "one more credit" : "a credit") : `${short} credits`;
+  const short = Math.max(1, need - Math.max(0, ui.me.credits) + owed);
   const [inviting, setInviting] = useState(false);
   // The lock that was tapped is its cell (a record's "Unlock company" button has none: the company).
   const [key] = useState(() => anchor.closest("[data-cell]")?.getAttribute("data-cell") ?? null);
+  // Named: "Tom's email needs 3 credits". The company, or a fact with no short name, says so.
   const what = tappedWhat(key);
+  const who = ui.firstNameOf?.(id);
+  const subject = /^their /.test(what) && who ? what.replace(/^their/, `${who}'s`) : /^(their|this) \S+( \S+)?$/.test(what) ? what : "this fact";
+  const title = `${subject[0].toUpperCase()}${subject.slice(1)} needs ${plural(need, "credit")}`;
   const toSeats = (search: boolean) => () => {
     wallBack.set({ id, key, search });
     onClose();
@@ -377,13 +380,16 @@ export function ZeroCredits({ anchor, id, onClose, need = 1 }: { anchor: HTMLEle
     );
   const held = (ui.seats.held ?? 0) > 0 ? ` ${HELD_WORDS}` : "";
   ways.push({ label: `Invite a fractional. ${INVITE_EARN}`, go: () => setInviting(true) });
-  const lead = earn.capped
-    ? `To see ${what}, you need ${aCredit}. You've earned today's ${ui.me.earnCap}, and you can earn again ${atTime(ui.me.earnResetsAt)}.`
+  const have = owed > 0 ? `You owe ${owed}.` : `You have ${Math.max(0, ui.me.credits)}.`;
+  const line = earn.capped ? `${have} You can earn again ${atTime(ui.me.earnResetsAt)}.` : `${have} Earn ${short} more to unlock it.`;
+  // How to earn them, behind "How this works" (short cards: a title, one line, the buttons).
+  const how = earn.capped
+    ? `You've earned today's ${ui.me.earnCap} credits.`
     : ui.seats.missing > 0
-      ? `To see ${what}, earn ${aCredit} first. ${plural(ui.seats.missing, "thing is", "things are")} still missing on your ${one ? "seat" : "seats"}, and each one you add earns a credit.${held}`
+      ? `${plural(ui.seats.missing, "thing is", "things are")} still missing on your ${one ? "seat" : "seats"}, and each one you add earns credits.${held}`
       : known
-        ? `To see ${what}, earn ${aCredit} first. Add a missing fact at a company you've opened: each one earns a credit now.${held}`
-        : `To see ${what}, earn ${aCredit} first. Find ${ui.seats.n > 0 ? "another seat" : "a seat"} you held and claim it. Each answer you add there earns a credit, ${SEAT_YIELD}.${held}`;
+        ? `Add a missing fact at a company you've opened. Each one earns credits now.${held}`
+        : `Find ${ui.seats.n > 0 ? "another seat" : "a seat"} you held and claim it. Each answer you add there earns credits, ${SEAT_YIELD}.${held}`;
   const pills = facts.length > 0 && !inviting && (
     <>
       <p className="tp-small muted">If you know this company, add one of these.</p>
@@ -397,8 +403,7 @@ export function ZeroCredits({ anchor, id, onClose, need = 1 }: { anchor: HTMLEle
   );
   const body = (
     <>
-      <p className="tp-zero-t">{lead}</p>
-      {owed > 0 && <p className="tp-small">{owedText(owed)}</p>}
+      <p className="tp-zero-t">{line}</p>
       {inviting ? (
         <>
           <InvitePanel fn={ui.me.function} code={ui.me.inviteCode} />
@@ -416,6 +421,10 @@ export function ZeroCredits({ anchor, id, onClose, need = 1 }: { anchor: HTMLEle
         </>
       )}
       {pills}
+      <HowThis>
+        <p>{how}</p>
+        {owed > 0 && <p>{owedText(owed)}</p>}
+      </HowThis>
     </>
   );
   if (phone)

@@ -993,7 +993,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
             <li>
               If a fact you unlocked is removed after review, you get the credit
               back. If one you added is removed, its credit is taken back, and
-              the next fact you add clears anything you owe.
+              the next credits you earn clear what you owe.
             </li>
           </ul>
         )}
