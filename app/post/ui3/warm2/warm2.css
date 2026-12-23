@@ -147,7 +147,7 @@
 @media (max-width: 700px) {
   .ui3 .w2-cards, .ui3 .w2-cards.two, .ui3 .w2-cards.one { grid-template-columns: minmax(0, 1fr); }
   .ui3 .w2-fan.r3 { height: 310px; }
-  .ui3 .w2-map-k .m-btn { gap: 6px; font-size: 13px; }
+  .ui3 .w2-map-k .m-btn { gap: 6px; }
   .ui3 .u3-backbar.w2-back { padding: 8px 4px 0; }
   .ui3 .w2-btns { display: grid; width: 100%; }
   .ui3 .w2-all { width: 100%; }
