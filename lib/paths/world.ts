@@ -107,7 +107,7 @@ export function worldOf(seed: Seed, s: State, nowMs = Date.now()): World {
     const nameKey = personKey(T.live(p, s, "name"));
     const slug = slugOf(T.live(p, s, "linkedin"));
     if (!nameKey && !slug) continue;
-    const l: WLeader = { id: p.id, companyId: p.companyId, nameKey, slug, rel: T.live(p, s, "relationship"), seat: p.engagementId ?? null };
+    const l: WLeader = { id: p.id, companyId: p.companyId, nameKey, slug, rel: T.live(p, s, "relationship"), title: T.live(p, s, "title") ?? null, seat: p.engagementId ?? null };
     push(leadersAt, p.companyId, l);
     if (slug && placeCalifornian(p.seedFields)) caSlugs.add(slug);
     else if (slug) push(leadersBySlug, slug, l);

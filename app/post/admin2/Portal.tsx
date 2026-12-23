@@ -412,9 +412,9 @@ function Story({ r, a, up, go, win, setWin }: { r: PortalReport; a: Admin; up: b
       </div>
 
       <Card tag="Needs you" tone="amber" title={needs} line={r.gap.noPipeline ? `${n0(r.gap.walled)} of them hit 0 credits at an unlock. Ask the rest why.` : undefined} data="needs-you">
-        {r.gap.noPipeline ? (
+        {r.attention.some((x) => x.kind === "openedQuiet") ? (
           <button type="button" className="ap-btn" onClick={() => go("members", "openedQuiet")}>
-            See those members
+            Members gone quiet
           </button>
         ) : null}
         <button type="button" className="ap-link" onClick={() => go("tools")}>

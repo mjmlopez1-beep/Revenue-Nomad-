@@ -33,6 +33,8 @@ The same content as the public page at `/data` (`app/data/DataFlows.tsx`), with 
 
 The browser only talks to Merlin: the app loads no outside scripts, fonts (they are bundled), analytics or icons. Company icons used to come from Google's and DuckDuckGo's favicon services in the member's browser, and from Clearbit's autocomplete on the server by company name. That is gone: the server reads each icon from the company's own website and serves it from `/api/logo/<company id>` (`lib/logo.ts`).
 
+The time zone the browser reports goes to Merlin as Home or a company opens (`lib/table.ts` `keepZone`). The last one is kept (`State.zones`), so the member's days in Merlin and in its emails follow their own day. Merlin shows it to nobody else, and it is deleted when the account is (Privacy 1.7, line added December 23, 2026).
+
 Every outside host the server calls, from `lib/` and `app/api/`:
 
 | Service | Hosts | What it receives | Why | When |

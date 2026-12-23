@@ -35,6 +35,7 @@ import { useUi, ZeroCredits, usePine } from "./ui";
 import { companyLater, freeCompanyNow, unlockFreeWords } from "./display";
 import { MessageButton } from "./Messages";
 import { InviteConnect } from "./Invite";
+import { seatSaidNow } from "@/lib/seatNow";
 import { CrystalOpen } from "./CrystalOpen";
 import { CRYSTAL_USED_UNLOCK, TODAY_MAX_BYTES, TODAY_ROWS, isTodayAnswer, radarSince, type TodayAnswer, type TodayData } from "./todayModel";
 import "./today.css";
@@ -269,7 +270,7 @@ function WarmPath({ i, seat, onOpen }: { i: CoInfo; seat: ReturnType<typeof warm
     );
   } else if (holder && op?.s === "value" && op.member) {
     line = `${holder} held their ${fn ?? ""} seat, and is on Merlin.`.replace("  ", " ");
-    action = <MessageButton engagementId={seat.id} name={holder} company={i.c.name} role={shown(seat.cells.role)} fn={fn} />;
+    action = <MessageButton engagementId={seat.id} name={holder} company={i.c.name} role={shown(seat.cells.role)} fn={fn} now={seatSaidNow(seat)} />;
   } else if (holder && seat.invite) {
     line = `${holder} held their ${fn ?? ""} seat. They aren't on Merlin yet.`.replace("  ", " ");
     action = <InviteConnect e={seat} name={holder} company={i.c.name} />;

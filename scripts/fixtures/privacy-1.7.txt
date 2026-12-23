@@ -7,6 +7,7 @@ What we collect and where it comes from
 From you, when you are a member
 Your account: your email address, your name, and the sign-in links and codes Merlin emails you.
 Your profile: your title, your function, your goal, the clients you serve and the kind of client you look for, and your choices on emails and alerts.
+Your time zone: the last one your browser reported, kept so your days in Merlin and in its emails follow your own day.
 What you add to the exchange: facts about companies, seats, people and rates. These are your contributions. See "What other members see" below.
 Your messages to other members, and the reports you make about a message.
 Your pipeline: the companies you reached out to, its stages, your notes and follow-ups.
