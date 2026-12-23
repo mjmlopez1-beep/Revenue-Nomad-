@@ -564,7 +564,7 @@ export function PassButton({ company, role, from, className = "btn btn-sm", open
   if (onClose) return shown ? <PassSheet company={company} role={role ?? null} from={from} onClose={onClose} /> : null;
   return (
     <>
-      <button type="button" className={className} onClick={() => setOpen(true)} title="Not your fit? Refer it to a fractional, free for them.">
+      <button type="button" className={className} onClick={() => setOpen(true)} title="Not your fit? Refer it to a fractional.">
         Refer it
       </button>
       {open && <PassSheet company={company} role={role ?? null} from={from} onClose={() => setOpen(false)} />}

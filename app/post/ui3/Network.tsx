@@ -53,6 +53,9 @@ import { agoWords, coName, initialsOf, isGoodFit, numWord, plural, predicted, re
 import { latestAt, sigShown } from "../crystal/crystalModel";
 import { oppTitle } from "./Home";
 import { leaderOfRec } from "@/lib/read/leaderStatus";
+import { seatOfName } from "./coIntel";
+import { peerAct } from "@/lib/paths/ties";
+import { peerTieOf } from "@/lib/outreachStory";
 import { GiveChips, PersonBtn, cardCo, personNote, useClayBack, type PersonRef } from "./PersonCard";
 import { personGives } from "./personModel";
 import { signalOf, sourceLine } from "@/lib/warmNote";
@@ -123,6 +126,8 @@ const quiet = (x: Person) => x.tie === "Established" || x.tie === "Dormant";
 function actionOf(x: Person): Act {
   const who = x.p.name.trim().split(/\s+/)[0] || "them";
   const write: Act = { k: "reconnect", l: `Write to ${who}`, ic: "send" };
+  // A fractional in a seat there now: a peer to catch up with (lib/paths/ties.ts), the note personNote writes them.
+  if (x.i && seatOfName(x.i, x.p.name)?.active) return { ...write, l: peerAct(who, peerTieOf(x.p) !== "never") };
   if (x.dm) return x.demand ? { ...write, k: "discuss" } : write;
   if (quiet(x)) return write;
   return x.demand ? { k: "intro", l: `Ask ${who}`, ic: "send" } : write;
@@ -569,7 +574,7 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
                                 title={x.p.name}
                                 items={[
                                   ...(a.k !== "reconnect" ? [{ icon: "cal" as IconName, label: `Write to ${x.p.name.trim().split(/\s+/)[0]}`, sub: "A drafted catch-up note", disabled: !x.i || x.i.c.hidden, onClick: () => act(x, { k: "reconnect", l: "Write", ic: "send" }) }] : []),
-                                  ...(a.k !== "intro" && x.demand && !x.dm ? [{ icon: "send" as IconName, label: `Ask ${x.p.name.trim().split(/\s+/)[0]}`, sub: "A drafted ask in your voice", disabled: !x.i || x.i.c.hidden, onClick: () => act(x, { k: "intro", l: "Ask", ic: "send" }) }] : []),
+                                  ...(a.k !== "intro" && !(x.i && seatOfName(x.i, x.p.name)?.active) && x.demand && !x.dm ? [{ icon: "send" as IconName, label: `Ask ${x.p.name.trim().split(/\s+/)[0]}`, sub: "A drafted ask in your voice", disabled: !x.i || x.i.c.hidden, onClick: () => act(x, { k: "intro", l: "Ask", ic: "send" }) }] : []),
                                   ...(x.i ? [{ icon: "building" as IconName, label: "Open company", sub: "Fit, need, who you know", onClick: () => c.openCompany(x.i!.c.id) }] : []),
                                   ...(x.i && !x.i.c.hidden ? [{ icon: "route" as IconName, label: "Find my warmest introduction", sub: "Every way in there", onClick: () => (setWarmFocus(x.i!.c.id), c.openPage("warm")) }] : []),
                                   {

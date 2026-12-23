@@ -12,6 +12,7 @@ import { openFractionalAt } from "../../fractionalsModel";
 import { VerifyName } from "../../Verify";
 import { useRef, useState } from "react";
 import type { ActionResult, EngagementRec, PersonRec } from "@/lib/tableTypes";
+import { seatGoing } from "@/lib/seatNow";
 import { SEAT_BUNDLE, NAME_HIDDEN, sourceWithDate } from "@/lib/tableFields";
 import { IconCheck, IconPlus, fmtMonth, post } from "../../../ui/shared";
 import { AFTER_COMPANY, ENG_FIELDS, OPEN_ROLE_BUNDLE, seatBundled, seatMissingCount, shown } from "../../model";
@@ -65,7 +66,7 @@ export function Reach({ e, name, member, emailTo, known = false, more = true }: 
       ) : (
         // Not on Merlin and no claim link: a way in only with an action (fresh-eyes new-cmo-warm-intro-2). Find them on
         // LinkedIn, and the ask for an introduction drafted for them to copy. Nothing is sent from here.
-        li && <IntroAsk name={name} what={shown(e.cells.role) ?? (shown(e.cells.function) ? `fractional ${shown(e.cells.function)} lead` : null)} company={env.company} myFn={ui.me.function} myName={ui.me.name} />
+        li && <IntroAsk name={name} fn={shown(e.cells.function)} now={seatGoing(e)} company={env.company} me={ui.me} />
       )}
       {!member && (
         <span className="tp-reach-note">
@@ -77,7 +78,9 @@ export function Reach({ e, name, member, emailTo, known = false, more = true }: 
               ? emailTo
                 ? "The address is from your own contacts."
                 : `You know ${first}, so reach them the way you usually do.`
-              : `Find ${first} on LinkedIn and ask for an introduction to whoever decides.`}
+              : seatGoing(e)
+                ? `Find ${first} on LinkedIn and ask how it is going there.`
+                : `Find ${first} on LinkedIn and ask what it was like there.`}
         </span>
       )}
       {more && (

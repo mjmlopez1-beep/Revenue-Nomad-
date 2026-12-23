@@ -7,6 +7,7 @@ import type { Me } from "@/lib/tableTypes";
 import type { RadarRow } from "@/lib/radar/types";
 import { buildMove, type Move, type MoveWire } from "@/lib/moves";
 import type { RouteView, WarmRow } from "@/lib/paths/types";
+import { canIntroduce, catchUpRoute, metFirst } from "@/lib/paths/ties";
 import { opportunity, wayOfMove, type OppWay, type Opportunity } from "@/lib/opportunity";
 import { coFitFacts, type CoInfo } from "../model";
 
@@ -27,7 +28,7 @@ export function wayOfWarm(warm: WarmRow | null, role: { title: string } | null):
   if (warm && warm.via && warm.src !== "direct" && warm.person) {
     const d = warm.route?.decider;
     if (warm.direct) return { kind: "know", name: warm.person.name, title: warm.person.sub, decides: !d?.company, warm: warm.level === "warm", met: !warm.route?.cold };
-    return { kind: "intro", name: warm.person.name, target: d && !d.locked && !d.company ? d.label : null, warm: warm.level === "warm" };
+    return { kind: "intro", name: warm.person.name, target: d && !d.locked && !d.company ? d.label : null, warm: warm.level === "warm", ...(warm.route?.catchUp ? { now: true, touched: !!warm.route.met } : {}), ...(warm.route?.intro ? { knows: true } : {}) };
   }
   if (warm && warm.via && warm.src !== "direct") return { kind: "holder", name: null, connected: false };
   if (warm && warm.src === "direct" && warm.person) return { kind: "buyer", name: warm.person.name, title: warm.person.sub };
@@ -43,7 +44,7 @@ export function wayOfRoute(best: RouteView | null, holder: { name: string | null
     const history = best.why && words(best.why) <= 12 ? best.why : null;
     if (best.between > 0) {
       const via = named(best.nodes[1]);
-      if (via) return { kind: "intro", name: via, target: named(last), warm: best.level === "warm", history };
+      if (via) return { kind: "intro", name: via, target: named(last), warm: best.level === "warm", history, ...(catchUpRoute(best) ? { now: true, touched: metFirst(best) } : {}), ...(canIntroduce(best) ? { knows: true } : {}) };
       return { kind: "holder", name: null, connected: false };
     }
     if (best.src !== "direct") {
@@ -51,10 +52,10 @@ export function wayOfRoute(best: RouteView | null, holder: { name: string | null
       if (who) return { kind: "know", name: who, title: last.sub?.split(" · ")[0] ?? null, decides: best.decides, warm: best.level === "warm", met: !best.links[0]?.none, history };
     }
     // Only a fractional who works there now, by name, leads a note to who decides (lib/wayIn.ts thereNow).
-    if (holder?.name && holder.now) return { kind: "holder", name: holder.name, connected: !!holder.member };
+    if (holder?.name && holder.now) return { kind: "holder", name: holder.name, connected: !!holder.member, now: true };
     return { kind: "buyer", name: named(last), title: last?.sub?.split(" · ")[0] ?? null };
   }
-  if (holder) return { kind: "holder", name: holder.name, connected: !!holder.member };
+  if (holder) return { kind: "holder", name: holder.name, connected: !!holder.member, ...(holder.now ? { now: true } : {}) };
   return role ? { kind: "role", title: role.title } : { kind: "none" };
 }
 export const oppOfCompany = (i: CoInfo, radar: RadarRow | null, way: OppWay, me: OppMe, now = Date.now()): Opportunity => build(i, radar, way, me, oppName(i), now);

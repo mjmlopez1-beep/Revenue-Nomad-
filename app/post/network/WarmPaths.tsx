@@ -25,6 +25,7 @@
  */
 import { warmLine } from "@/lib/countRules";
 import { beyond, onlyYou } from "@/lib/policy/words";
+import { catchUpRoute, metFirst, peerAct } from "@/lib/paths/ties";
 import { fitCountWords, fitMissingWords } from "@/lib/idealClient";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { RouteType, WayBand, Zone } from "@/lib/paths/rank";
@@ -683,7 +684,7 @@ function WarmTable({ rows, ex, cur, onPick }: { rows: WarmRow[]; ex: boolean; cu
       wpFit: { kind: "number", get: (r) => w(r)?.fit ?? null },
       wpWhy: { get: (r) => (w(r) && w(r)!.best !== null ? w(r)!.band : null) },
       wpFresh: { kind: "date", get: (r) => (w(r)?.fresh?.days != null ? now - w(r)!.fresh!.days! * 86_400_000 : null) },
-      wpNext: { get: (r) => (w(r) ? (w(r)!.locked ? "Open the company" : w(r)!.plan ? "Open your plan" : w(r)!.best === null ? "Find a way in" : "Ask for an intro") : null) },
+      wpNext: { get: (r) => (w(r) ? (w(r)!.locked ? "Open the company" : w(r)!.plan ? "Open your plan" : w(r)!.best === null ? "Find a way in" : w(r)!.route?.catchUp ? (w(r)!.route!.met ? "Catch up" : "Say hello") : w(r)!.direct ? "Write to them" : "Ask for an intro") : null) },
     };
   }, [byRow]);
   const colSort = useWorkbenchSort(tRows, cols, "warm", wpSorts);
@@ -752,7 +753,7 @@ function WarmTable({ rows, ex, cur, onPick }: { rows: WarmRow[]; ex: boolean; cu
               else onPick(w.id, { note: w.best !== null });
             }}
           >
-            {w.locked ? "Open the company" : w.plan ? "Open your plan" : w.best === null ? "Find a way in" : "Ask for an intro"}
+            {w.locked ? "Open the company" : w.plan ? "Open your plan" : w.best === null ? "Find a way in" : w.route?.catchUp ? (w.route.met ? "Catch up" : "Say hello") : w.direct ? "Write to them" : "Ask for an intro"}
           </button>
         );
     }
@@ -1025,7 +1026,7 @@ function Aside({ r, noteOpen, setNote, onSources }: { r: WarmRow; noteOpen: bool
             <>
               <span className="wp-acts">
                 <button type="button" className="btn btn-pine btn-lg" aria-expanded={noteOpen} onClick={() => setNote(!noteOpen)}>
-                  {direct ? `Draft a note to ${pFirst}` : `Ask ${pFirst} for an intro`}
+                  {direct ? `Draft a note to ${pFirst}` : rt && catchUpRoute(rt) ? peerAct(pFirst, metFirst(rt)) : `Ask ${pFirst} for an intro`}
                 </button>
                 <button type="button" className="btn btn-lg" onClick={() => c.openCompany(r.id)}>
                   Open the record

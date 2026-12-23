@@ -18,6 +18,7 @@ import { forgetNames } from "../policy/names";
 import { ActionError, carriedAcross, committedVersion, peopleCarry, fractionalInternals as F, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, stateUnder, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { Handoffs } from "../db/claims";
 import { functionOf, siteKey } from "../tableFields";
+import { goingNow } from "../seatNow";
 import {
   CLAUDE_ENTRIES_MAX, CLAUDE_FRACTIONALS_MAX, CLAUDE_NEW_DAILY, CLAUDE_SAVES_DAILY, NOT_REL, NOT_REL_MAX, NOT_REL_WORDS, NOT_SEATS_MAX, SEAT_SURE_MEETINGS, SEAT_SURE_MONTHS, companyScore, companyTouch, companyWarmth, isDecisionMaker,
   isFreeMail, mergeCompany, networkIds, networkOn, touchWords, warmthFor, warmthScore, WARMTH_RANK, domainOf, deleteDayOf, goneExpired, seatConfirmFields,
@@ -41,7 +42,8 @@ import {
 import { seal, unseal } from "./crypto";
 import * as G from "./api";
 import { forgetGrant, sendGrantToken } from "../send";
-import { CLAUDE_FIELDS, RELATIONSHIPS, calendarSource, cleanDate, contactsSource, gmailSource, looksLikeText, makeDirectory, matchDomain, matchOrg, type Directory } from "./compute";
+import { CLAUDE_FIELDS, RELATIONSHIPS, calendarSource, cleanDate, contactsSource, gmailSource, looksLikeText, makeDirectory, matchDomain, matchOrg, nameMatchKey, type Directory } from "./compute";
+export { nameMatchKey };
 
 const DAY = 86_400_000;
 export const WINDOW_MONTHS = 24;
@@ -265,7 +267,8 @@ export async function syncMember(memberId: string, nowMs = Date.now()): Promise<
     const n = netOf(s, memberId);
     if (!m || !n) return { ok: false, error: "gone" };
     const own = ownDomains(m, n);
-    const dir = directory(seed, s);
+    // Someone whose name a fractional on a seat has is kept even with no title and no company, to ask "Is this your contact?" (lib/paths/same.ts).
+    const dir: Directory = { ...directory(seed, s), holders: new Set(holderNameIndex(seed, s).keys()) };
     const from = nowMs - WINDOW_MONTHS * 30.44 * DAY;
     const out: { cal?: SourceData; con?: SourceData; gm?: SourceData; google?: { at?: string; error?: string }; gmail?: { at?: string; error?: string } } = {};
     let error: string | undefined;
@@ -404,7 +407,7 @@ function peopleOf(srcs: (SourceData | undefined)[]): { names: Set<string>; email
   const emails = new Set<string>();
   for (const src of srcs) {
     if (!src) continue;
-    for (const p of [...Object.values(src.companies).flatMap((c) => c.people), ...(src.loose ?? [])]) {
+    for (const p of [...Object.values(src.companies).flatMap((c) => c.people), ...(src.loose ?? []), ...(src.sameName ?? [])]) {
       if (p.name) names.add(p.name.trim().toLowerCase());
       if (p.email) emails.add(p.email.trim().toLowerCase());
     }
@@ -426,6 +429,13 @@ function peopleOf(srcs: (SourceData | undefined)[]): { names: Set<string>; email
  * with it, and so does a plan for a way in whose route went through someone from Google (State.routes).
  * The LinkedIn import (State.paths) is the member's own upload, with its own Delete.
  */
+/** What the member said about a contact goes with the contact (lib/paths/same.ts): only answers about people still in their network stay. */
+function pruneSame(n: MemberNetwork): void {
+  if (!n.same) return;
+  const left = poolOf({ ...n });
+  n.same = n.same.map((x) => ({ ...x, keys: x.keys.filter((k) => left.has(k.slice(2))) })).filter((x) => x.keys.length);
+  if (!n.same.length) delete n.same;
+}
 function forgetIn(s: State, memberId: string, what: "everything" | "google" | "gmail") {
   const n = netOf(s, memberId);
   const gmailOnly = what === "gmail";
@@ -438,6 +448,7 @@ function forgetIn(s: State, memberId: string, what: "everything" | "google" | "g
     if (n) {
       delete n.gmail;
       delete n.gm;
+      pruneSame(n);
     }
     return;
   }
@@ -521,23 +532,12 @@ function heldSeats(seed: Seed, s: State, m: Member, want: Set<string>): Map<stri
 
 /* ---------- "You know this person": the member's own contacts who hold a seat ---------- */
 
-/** A name as matching reads it: accents and case folded, first and last word only ("Pat J. Lee" -> "pat lee"). Null for a one-word name. */
-export function nameMatchKey(name: string | null | undefined): string | null {
-  const w = String(name ?? "")
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .split(/[^a-z]+/)
-    .filter(Boolean);
-  if (w.length < 2 || w[0].length < 2 || w[w.length - 1].length < 2) return null;
-  return `${w[0]} ${w[w.length - 1]}`;
-}
 /** A title that reads like a fractional's own: fractional, interim, part-time, an advisor, a consultant, "fCMO". */
 export const FRACTIONAL_TITLE = /\b(fractional|interim|part[- ]time|advis[eo]r|advisory|consultant|consulting|freelance|outsourced|on[- ]demand|f(cmo|cro|cfo|coo|cto|cpo))\b/i;
 
 /** Seat holder names on file, by nameMatchKey, per state: internal seat ids. Names come only from the seats on file (US seats for names from public profiles, as the seat files give them). */
 const holderNames = new WeakMap<State, Map<string, string[]>>();
-function holderNameIndex(seed: Seed, s: State): Map<string, string[]> {
+export function holderNameIndex(seed: Seed, s: State): Map<string, string[]> {
   let idx = holderNames.get(s);
   if (idx) return idx;
   idx = new Map();
@@ -572,7 +572,20 @@ export interface SeatMatch {
   fn: string | null;
   now: boolean;
   p: NetPerson;
-  via: "name" | "email";
+  /** "said": the member told Merlin this contact is them (lib/paths/same.ts). */
+  via: "name" | "email" | "said";
+}
+
+const pools = new WeakMap<MemberNetwork, Map<string, NetPerson>>();
+/** Everyone in the member's network once, by key: at companies on Merlin or at none. */
+export function poolOf(n: MemberNetwork): Map<string, NetPerson> {
+  let pool = pools.get(n);
+  if (pool) return pool;
+  pool = new Map();
+  for (const id of networkIds(n)) for (const p of mergeCompany(n, id)?.people ?? []) if (!pool.has(p.key)) pool.set(p.key, p);
+  for (const p of mergedLoose(n, true)) if (!pool.has(p.key)) pool.set(p.key, p);
+  pools.set(n, pool);
+  return pool;
 }
 
 /**
@@ -580,7 +593,8 @@ export interface SeatMatch {
  * on Merlin or not) who hold or held a seat, matched two ways:
  *   - by name: first and last name the same, accents and case folded, and their title reads like a
  *     fractional's or is in the seat's function (so a common name alone never matches);
- *   - by email: the address is a Merlin member's, and the seat is theirs.
+ *   - by email: the address is a Merlin member's, and the seat is theirs;
+ *   - because the member said so ("Yes, that's them", lib/paths/same.ts). A "No" stops the name from ever matching.
  * Only seats the member can see by name (the seat holder's cell is a value for them, at a company
  * they can see), never their own seats. It reads this member's network and nothing of anyone else's, and it is
  * shown to them alone (networkView); the connector never names these people.
@@ -594,18 +608,25 @@ export function seatMatchesOf(seed: Seed, s: State, m: Member, n: MemberNetwork 
   const known = F.knownCompanies(g, s, idx, m);
   const hidden = new Set(n.notPeople ?? []);
   const byEmail = new Map(idx.all.filter((x) => x.email).map((x) => [x.email.trim().toLowerCase(), x]));
-  const pool = new Map<string, NetPerson>();
-  for (const id of networkIds(n)) for (const p of mergeCompany(n, id)?.people ?? []) if (!pool.has(p.key)) pool.set(p.key, p);
-  for (const p of mergedLoose(n)) if (!pool.has(p.key)) pool.set(p.key, p);
+  const pool = poolOf(n);
+  // An answer holds for every seat of the one person it was asked about, and for nobody else of that name who comes on file later.
+  const said = new Map<string, boolean>();
+  if (n.same?.length) {
+    const of = F.personIndex(g, s).groupOf;
+    for (const x of n.same) for (const id of names.get(x.n) ?? []) if (id === x.seat || (of.has(id) && of.get(id) === of.get(x.seat))) for (const k of x.keys) said.set(`${k}|${id}`, x.yes);
+  }
   const out: SeatMatch[] = [];
   const seen = new Set<string>();
   for (const p of pool.values()) {
     if (hidden.has(p.key)) continue;
-    const cands: { id: string; via: "name" | "email" }[] = [];
+    const cands: { id: string; via: SeatMatch["via"] }[] = [];
     const who = p.email ? byEmail.get(p.email.trim().toLowerCase()) : undefined;
     if (who && who.id !== m.id) for (const id of seatsOf.get(who.id) ?? []) cands.push({ id, via: "email" });
     const k = nameMatchKey(p.name);
-    if (k && p.title) for (const id of names.get(k) ?? []) cands.push({ id, via: "name" });
+    for (const id of (k && names.get(k)) || []) {
+      const yes = said.get(`g:${p.key}|${id}`);
+      if (yes || (p.title && yes === undefined)) cands.push({ id, via: yes ? "said" : "name" });
+    }
     for (const c of cands) {
       const e = g.engagements.get(c.id);
       if (!e || seen.has(`${p.key}|${e.id}`) || !known.has(e.companyId)) continue;
@@ -619,7 +640,7 @@ export function seatMatchesOf(seed: Seed, s: State, m: Member, n: MemberNetwork 
       seen.add(`${p.key}|${e.id}`);
       const status = T.live(e, s, "status");
       const end = T.live(e, s, "end");
-      out.push({ company: e.companyId, seat: e.id, fn, now: status === "Active" || (status !== "Ended" && (!end || end === "Ongoing")), p, via: c.via });
+      out.push({ company: e.companyId, seat: e.id, fn, now: goingNow(status, end), p, via: c.via });
     }
   }
   return out;
@@ -891,11 +912,11 @@ function introsOf(list: NetCompanyView[], loose: LooseView[]): IntroView[] {
 }
 
 /** The member's people at no company on Merlin, merged across sources (as their sources keep them). */
-function mergedLoose(n: MemberNetwork | undefined): LoosePerson[] {
+function mergedLoose(n: MemberNetwork | undefined, named = false): LoosePerson[] {
   if (!n) return [];
   const by = new Map<string, LoosePerson>();
   for (const src of [n.cal, n.con, n.gm]) {
-    for (const p of src?.loose ?? []) {
+    for (const p of named ? [...(src?.loose ?? []), ...(src?.sameName ?? [])] : src?.loose ?? []) {
       const was = by.get(p.key);
       if (!was) {
         by.set(p.key, { ...p, src: [...p.src] });
@@ -1195,6 +1216,7 @@ export async function forgetClaude(token: string | null): Promise<NetworkAnswer>
     const n = netOf(s, w.m.id);
     if (!n) return;
     delete n.claude;
+    pruneSame(n);
     if (!n.google && !n.gmail && !n.cal && !n.con && !n.gm) delete netsOf(s)[w.m.id];
   });
   return (await networkView(token))!;

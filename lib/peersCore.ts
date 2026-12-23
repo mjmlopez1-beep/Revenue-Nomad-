@@ -589,6 +589,8 @@ export interface LeadRec {
   credited?: number;
   /** The recipient hasn't seen it on Home yet. */
   fresh?: boolean;
+  /** This referral opened the company for the peer (LeadPass.opened). Absent when it was locked to the sender too, or the peer could see it already. */
+  opened?: true;
 }
 
 export interface TeamRec {

@@ -532,7 +532,7 @@ async function main() {
   check("search_companies returns companies with ids, fit and locked counts, and no total with no filter (owner decision 2026-12-13)", s1.out?.companies?.length > 0 && !("total" in s1.out) && s1.out.companies.every((c) => c.id && c.fit && typeof c.locked_facts === "number"), Object.keys(s1.out ?? {}));
   const scores = s1.out?.companies.map((c) => c.fit_score) ?? [];
   check("ranked best fit first, as the table", scores.every((v, i) => i === 0 || scores[i - 1] >= v), scores);
-  const TIERS = ["Hiring now", "Repeat hirer", "Recent seat", "Past seat", "Posting closed", "Full-time only", "No seats"];
+  const TIERS = ["Hiring now", "Repeat hirer", "Recent seat", "Current seat", "Past seat", "Posting closed", "Full-time only", "No seats"];
   check("every company's fit is one of the app's tiers, with a one-line reason", s1.out?.companies?.every((c) => TIERS.includes(c.fit) && typeof c.fit_reason === "string" && c.fit_reason.length > 10), s1.out?.companies?.[0]);
   const s2 = await tool(at, "search_companies", { query: coName, limit: 5 });
   const coRow = s2.out?.companies?.[0];

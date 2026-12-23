@@ -283,7 +283,7 @@ async function main() {
     check("F19: the member knows who decides: Write to them, never an intro", M.askOf({ direct: true, hiringNow: true, src: "linkedin" }, "Ana").l === "Write to Ana" && M.askOf({ direct: true, hiringNow: false, src: "google" }).l === "Write a note");
     check("F19: a cold note is Write to them", M.askOf({ direct: true, hiringNow: true, src: "direct" }, "Dana").l === "Write to Dana");
     const net = read("app/post/ui3/Network.tsx");
-    check("F19: My Network's action for someone who decides is Write to them, and its menu never offers them an intro", /if \(x\.dm\) return x\.demand \? \{ \.\.\.write, k: "discuss" \} : write;/.test(net) && /a\.k !== "intro" && x\.demand && !x\.dm/.test(net));
+    check("F19: My Network's action for someone who decides is Write to them, and its menu never offers them an intro", /if \(x\.dm\) return x\.demand \? \{ \.\.\.write, k: "discuss" \} : write;/.test(net) && /a\.k !== "intro" && !\(x\.i && seatOfName\(x\.i, x\.p\.name\)\?\.active\) && x\.demand && !x\.dm/.test(net));
     // F6: Crystal Ball's purple feed has no posted role; a row with only a role is not in it.
     const rows = [
       { id: "r1", kinds: ["role"], lines: ["New open role: VP Sales"], sigs: [{ kind: "role", line: "New open role: VP Sales" }], h: [0, 1] },
@@ -320,7 +320,7 @@ async function main() {
     check("F1: the graph weighs a link by rel only; any other link is drawn as connected", /l\.rel \? SW\[l\.rel\]/.test(read("app/post/ui3/Graph.tsx")) && !/SW\[l\.band\]/.test(read("app/post/ui3/Graph.tsx")));
     check("F28: the headline never reads 'the company at <company>', and a cold route is not 'closer than you think'", !/"the company" :/.test(wp) && /cold \? "Start with a direct note\."/.test(wp));
     check("F32: My Network's card, chip and line count fellow fractionals one way", /fellow: !!p\.member,/.test(net) && /k: "member", l: "Fellow fractionals", f: \(x\) => x\.fellow/.test(net) && !/plural\(warm\.directory/.test(net));
-    check("F33: the company page never calls a fellow fractional someone the member knows", /r\.src === "fellow" \? `\$\{n\.sub \?\? "A fellow fractional"\}, knows/.test(read("app/post/ui3/company/pageModel.ts")) && !/Nobody yet, but you're connected/.test(co));
+    check("F33: the company page never calls a fellow fractional someone the member knows", /r\.src === "fellow" \? n\.sub \?\? "A fellow fractional" : wayLine\(r\)/.test(read("app/post/ui3/company/pageModel.ts")) && !/Nobody yet, but you're connected/.test(co));
   }
 
   /* ---------- Phase 2 (p2nav): navigation, Plan and billing, Import contacts, Crystal Ball's scale, Companies, Warm Paths ---------- */

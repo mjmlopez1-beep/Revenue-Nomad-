@@ -14,6 +14,7 @@ import dynamic from "next/dynamic";
 import { FOLLOW_SHOWN, JOINS_SHOWN, LOGOS_SHOWN, NOTHING_TODAY, NO_WARM, PHONE_FOLLOW, PHONE_LOGOS, PHONE_SHOWN, TARGETS_SHOWN, awayWords, dayHead, emptyDay, emptyWords, firstTarget, morePicks, nextWords, openPicks, followHead, hasPipeline, joinsHead, landsNext, landsWords, networkHead, pipelineHead, podTitle, signalsButton, stageMoney, targetMoves, targetsHead, unvalued, unvaluedLine, wonWords, type DayCo, type DayFollow, type DayNetwork, type DayPick, type DayTarget, type DayWay, type HomeDay } from "@/lib/dayTypes";
 import { STAGE_WORDS, type PipelineView } from "@/lib/pipeline";
 import { MORE_MOVES_LINE } from "@/lib/moves";
+import { picTitle } from "@/lib/paths/ties";
 import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
 import { followUpHref } from "@/lib/caseShare/types";
 import type { CoInfo } from "../model";
@@ -437,7 +438,7 @@ function TargetCard({ t, first = false }: { t: DayTarget; first?: boolean }) {
             <li key={k} className={x.role}>
               {x.role === "you" ? <span className="dl-you">You</span> : <Av name={x.label} s={38} hid={/^(Who decides|Their )/.test(x.label)} />}
               <b>{x.label}</b>
-              {x.sub ? <small>{x.sub}</small> : null}
+              {x.sub ? <small>{picTitle(x.sub)}</small> : null}
             </li>
           ))}
         </ol>

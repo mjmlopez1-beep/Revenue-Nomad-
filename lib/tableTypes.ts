@@ -191,6 +191,8 @@ export interface EngagementRec {
    * without the seed key (no claim links).
    */
   invite?: { path: string; at?: string; n?: number; connected?: true };
+  /** A named holder who isn't on Merlin, and whom the viewer can still turn to by name. Left out for anyone who isn't to be asked. */
+  askable?: true;
   /** A seat holder on Merlin whose name the viewer sees here: their picture (lib/pictureCore.ts). Left out otherwise. */
   holderPic?: Pic;
   /**

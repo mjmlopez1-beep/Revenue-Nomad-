@@ -90,7 +90,7 @@ async function inProcess() {
   check("a warm path leads: fit, a signal and a warm path come before fit and a signal", d0.picks[0].warm && d0.picks[1].warm && !d0.picks[2].warm, d0.picks.map((p) => [p.co.name, p.warm]));
   check("each pick's headline is one fact with the company in it", d0.picks.every((p) => p.head.startsWith(p.co.name!) && /\.$/.test(p.head) && !/—/.test(p.head)), d0.picks.map((p) => p.head));
   check("the chips are true: fits, this week's signal, a warm path only from someone they know", d0.picks.every((p) => p.fits && p.signal === "Signal this week"), d0.picks.map((p) => p.signal));
-  check("a target from last week is waiting, through the fractional who is there now", d0.targets.length === 1 && d0.targets[0].way?.kind === "intro" && d0.targets[0].way.button === "Ask Dana" && d0.targets[0].way.nodes.map((n) => n.label).join(" > ") === "You > Dana Whitmade > Ana Reyesmade", d0.targets[0]);
+  check("a target from last week is waiting, through the fractional who is there now", d0.targets.length === 1 && d0.targets[0].way?.kind === "intro" && d0.targets[0].way.button === "Say hello to Dana" && D.targetMoves("Acme", d0.targets[0].way) === "Acme moves to Sent once you send it." && d0.targets[0].way.nodes.map((n) => n.label).join(" > ") === "You > Dana Whitmade > Ana Reyesmade", d0.targets[0]);
   check("nothing due: Follow up is empty, so the page leaves it out", d0.follow.length === 0);
   const nudge = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
   const row = (at: string | null, kind = "funding") => ({ kinds: [kind], lines: [], sigs: [{ kind, line: "Raised a Series B · Money in usually means hiring", ...(at ? { at } : {}) }] }) as never;
@@ -296,7 +296,7 @@ async function inProcess() {
   check("the ties kept across a tap are the ones worked out again", keptNet === JSON.stringify((await day("LONG")).network));
   const other = JSON.stringify((await day("NEW")).network);
   const nw = (await day("NEW")).network!;
-  check("someone who is the way in on a target card above is never offered again below", (await day("NEW")).targets.some((t) => t.way?.button === "Ask Dana") && !nw.connect.some((p) => p.first === "Dana") && nw.connect.length === 5, nw.connect.map((p) => p.name));
+  check("someone who is the way in on a target card above is never offered again below", (await day("NEW")).targets.some((t) => t.way?.button === "Say hello to Dana") && !nw.connect.some((p) => p.first === "Dana") && nw.connect.length === 5, nw.connect.map((p) => p.name));
   check("another member's invites, conversations and pod stay theirs", !/accepted|asks|Leah/.test(other) && (await day("NEW")).network!.pod === null);
   check("nobody is told what a stranger's own contacts, targets or pipeline hold", !/Marisol|Juniper Grid|Alder/.test(other + JSON.stringify(nt)));
   {

@@ -193,7 +193,7 @@ check("SWARM: knows the buyer, never asked for an intro", !/intro/i.test(nx(SAM,
 check('who decides is in their files, not met: "Write to Sam"', nx({ ...SAM, met: false } as OppWay).label === "Write to Sam");
 check('knows someone who is not the buyer: "Ask Dana for an intro"', nx({ kind: "know", name: "Dana Cole", decides: false, warm: true, met: true }).label === "Ask Dana for an intro");
 const intro = nx({ kind: "intro", name: "Dana Cole", target: "Rita Vance", warm: true });
-check('an introducer: "Ask Dana for an intro", and who opens the door', intro.label === "Ask Dana for an intro" && intro.head === "Dana Cole can open the door at Northwind Clinics.", intro);
+check('someone toward who decides, with nothing that says they know each other: "Ask Dana", and no introduction claimed', intro.label === "Ask Dana" && intro.head === "Dana Cole may know who to talk to at Northwind Clinics.", intro);
 const holder = nx({ kind: "holder", name: "Lena Ruiz", connected: true }, "Northwind");
 check('a connected fractional held a seat: "Ask Lena about Northwind"', holder.label === "Ask Lena about Northwind" && holder.head === "Lena Ruiz held a seat at Northwind." && holder.line === "Lena is on Merlin now.", holder);
 check("a holder with no name the member can see", nx({ kind: "holder", name: null, connected: false }).label === "Ask who held it");

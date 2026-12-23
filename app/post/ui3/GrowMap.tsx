@@ -28,6 +28,9 @@ import { usePipeline } from "../pipelineStore";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { MapView } from "@/lib/grow";
 import { SIGHT_MAP_LINE, linkAsk, linkHow, nudgeWords, seeAllWords, sightAsk, sightWords, strongest, topWords, type MapCo, type MapFr, type MapNudge } from "@/lib/growCore";
+import { peerDraft } from "@/lib/moveNote";
+import { peerAct, wayPerson } from "@/lib/paths/ties";
+import type { DayWay } from "@/lib/dayTypes";
 import type { GrowNote } from "@/lib/grow";
 import { LAYER_WORDS, type WarmLayer } from "@/lib/paths/types";
 import { TIE_HINT } from "@/lib/paths/tieLabel";
@@ -178,8 +181,9 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
     const name = co.name ?? co.about;
     if (co.layer === 2) {
       const f = pick(co, co.via);
+      const now = !!f && !!co.now?.includes(f.id);
       if (f)
-        return { co, name, mid: f.name, midHow: linkHow(!!co.seated?.includes(f.id)), midFr: f, via: `via ${f.name}, ${linkHow(!!co.seated?.includes(f.id))}`, act: { label: `Ask ${firstOf(f.name)}`, short: "Ask", aria: `Ask ${f.name} about ${name}`, run: () => setFr({ f, say: linkAsk(f.name, co.name, co.about) }) } };
+        return { co, name, mid: f.name, midHow: linkHow(!!co.seated?.includes(f.id), now), midFr: f, via: `via ${f.name}, ${linkHow(!!co.seated?.includes(f.id), now)}`, act: { label: now ? peerAct(firstOf(f.name), f.met) : `Ask ${firstOf(f.name)}`, short: now ? (f.met ? "Catch up" : "Say hello") : "Ask", aria: now ? peerAct(f.name, f.met) : `Ask ${f.name} about ${name}`, run: () => setFr({ f, say: now ? peerDraft({ name: f.name, company: co.name, now: true, fn: null, tie: f.met ? "well" : "never", onMerlin: true, me: c.me }, c.me.voice ?? null).body : linkAsk(f.name, co.name, co.about) }) } };
       return { co, name, mid: null, midHow: null, via: "via a fractional you're connected with", act: { label: "Open company", aria: `Open ${name}`, run: () => openCo(co) } };
     }
     if (co.layer === 3) {
@@ -196,6 +200,12 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
     if (x) return { co, name, mid: x.first, midHow: "someone you know there", via: `via ${x.first}, someone you know there`, act: { label: `Invite ${x.first}`, short: "Invite", aria: nudgeWords(x.first), run: () => setNudge(x), nudge: true } };
     return { co, name, mid: null, midHow: null, via: co.know > 1 ? `via ${n(co.know)} people you know there` : "via someone you know there", act: { label: "Open company", aria: `Open ${name}`, run: () => openCo(co) } };
   };
+  // The row names the person its button writes to: both come from the company's own record, so "via Dana" never sits beside "Ask Rae".
+  const whoOf = (co: MapCo, p: Path, w: DayWay): Partial<Path> => {
+    const x = wayPerson(w);
+    if (!x || x.name === p.mid) return {};
+    return { mid: x.name, midHow: x.how, midRef: { companyId: co.id, label: x.name, named: true, how: [] }, midFr: undefined, via: `via ${x.name}${x.how ? `, ${x.how}` : ""}` };
+  };
   const pathOf = (co: MapCo): Path => {
     const p = { ...pathOf0(co), line: lineOf(co, pathOf0(co).midFr ?? null) };
     if (co.locked) return p;
@@ -205,7 +215,7 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
     const rec = step.records.get(co.id) ?? null;
     const words = stepWords(rec, deal);
     if (words && (pastTarget(deal) || askedOf(deal))) return { ...p, status: dealWord(deal), act: { label: words, aria: `${words} at ${p.name}`, run: () => step.go(co.id) } };
-    if (words && rec && co.layer === 1 && !p.act.nudge && (rec.wayIn.route || rec.wayIn.record)) return { ...p, act: { label: words, aria: `${words} at ${p.name}`, run: () => step.go(co.id) } };
+    if (words && rec && co.layer === 1 && !p.act.nudge && (rec.wayIn.route || rec.wayIn.record)) return { ...p, ...whoOf(co, p, rec.wayIn), act: { label: words, aria: `${words} at ${p.name}`, run: () => step.go(co.id) } };
     return p;
   };
   const paths: Path[] = strongest(m.cos).map(pathOf);

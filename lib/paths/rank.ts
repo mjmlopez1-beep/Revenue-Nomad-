@@ -288,7 +288,7 @@ export const isWayBand = (x: unknown): x is WayBand => typeof x === "string" && 
 export const wayCoarse = (est: number | null) => (est === null ? null : wayBandIdx(wayBandOf(est)));
 /** What a band means, in a line. */
 export const WAY_BAND_HINT: Record<WayBand, string> = {
-  "Warm intro": "Someone who knows them well can introduce you.",
+  "Warm intro": "Someone you know well is close to who decides.",
   "Good path": "A real way in, with a hand-off or a weaker link.",
   "Long shot": "Worth a try, but nobody close vouches for you yet.",
 };

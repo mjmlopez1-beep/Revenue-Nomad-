@@ -10,6 +10,7 @@
  * Merlin writes a draft only behind the drafting switch, with the member's agreement and while
  * their AI usage lasts (lib/messagesAi.ts). Everything here is pure, relative imports only.
  */
+import { peerNote } from "./outreachStory";
 import { NEUTRAL_VOICE, asSentence, expandContractions, phraseSlot, styleOf, type VoiceProfile, type VoiceStyle } from "./voice";
 
 /** Why a member writes. The three reasons members message each other, a reply, and a first note between fellow fractionals. */
@@ -25,6 +26,10 @@ export interface DraftFacts {
   me: { first: string; name: string; title: string | null; clients: string | null };
   /** "the fractional CMO seat": the seat in question, as the member sees it. */
   seat?: string | null;
+  /** They hold that seat now: a fellow fractional at work with their own client, caught up with and never asked for an introduction. */
+  now?: boolean;
+  /** The seat's function, for that catch-up. */
+  fn?: string | null;
   /** The company, only when the member can see its name; else null and the words never name it. */
   company?: string | null;
   /** A reply: what the conversation is, and who started it (the member, or the other side). */
@@ -49,14 +54,20 @@ function template(f: DraftFacts): { long: string[]; short: number[] } {
   const me = asWho(f.me.title);
   const kinds = f.me.clients ? ` I work with ${f.me.clients}.` : "";
   switch (f.reason) {
-    case "intro":
+    case "intro": {
+      // The one catch-up every page writes (lib/outreachStory.ts peerNote), for a holder in their seat now.
+      if (f.now) {
+        const n = peerNote({ company: f.company ?? null, now: true, fn: f.fn ?? null, tie: "never", onMerlin: true, me: { first: flat(f.me.first), as: me } });
+        return { long: n.sentences.map((x) => x.neutral), short: n.short };
+      }
       return {
         long: [`I'm writing because you held ${at(f)}.`, `I'm ${me}.${kinds}`, `They look ready for someone in my seat.`, `Would you be open to introducing me to the person who hires there?`],
         short: [0, 3],
       };
+    }
     case "q":
       return {
-        long: [`I'm writing because you held ${at(f)}.`, `I'm ${me}, and I'm talking to a company a lot like it.`, `What did the CEO care about most in your first 90 days?`],
+        long: [`I'm writing because you ${f.now ? "hold" : "held"} ${at(f)}.`, `I'm ${me}, and I'm talking to a company a lot like it.`, `What did the CEO care about most in your first 90 days?`],
         short: [0, 2],
       };
     case "lead":

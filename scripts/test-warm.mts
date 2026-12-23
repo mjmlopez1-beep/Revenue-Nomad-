@@ -247,7 +247,8 @@ async function main() {
   check("the fellow's route reaches who managed the seat, and says they decide", !!fr && fr.decides && fr.nodes[2].role === "target" && !/Nobody who decides/.test(fr.why), [fr?.nodes[2], fr?.why]);
   const cedar = (await W.wayIn(JO, pub(IDS[1]))) as import("../lib/paths/types.ts").WayInView;
   const cf = cedar.routes.find((r) => r.src === "fellow");
-  check("a seat with nobody on file under it still reaches the company's decider: one source with the cold note (acceptance F18)", !!cf && cf.decides && !/Nobody who decides/.test(cf.why) && cf.nodes[2].label === cedar.routes.find((r) => r.src === "direct")?.nodes[1].label, cedar.routes.map((r) => [r.src, r.chain, r.why]));
+  // Owner, 2026-12-23: Rita left Cedar's seat in the past, and nothing on file ties Rita to who decides there: no line between them.
+  check("a past seat never reaches the company's decider without a relationship on file; the cold note still does", !!cf && !cf.links[1].knows && !cf.decides && cf.why === "Rita is a peer on Merlin. Rita can tell you who to talk to there." && !!cedar.routes.find((r) => r.src === "direct")?.decides, cedar.routes.map((r) => [r.src, r.chain, r.why]));
   check("its ask is a message on Merlin, drafted, and nothing is sent", fr?.steps[0].act?.kind === "message" && !!fr.steps[0].note?.body && /fellow fractional/.test(fr.steps[0].note.subject), fr?.steps[0]);
   check("who decides is said as the member may see them", !!fr && fr.nodes[2].role === "target");
 

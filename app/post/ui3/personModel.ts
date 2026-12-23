@@ -518,7 +518,9 @@ export interface WhyIn {
 export function whyTheyMatter(x: WhyIn): string[] {
   const out: string[] = [];
   if (x.known) out.push(`A warm path in: you know them${x.known.why ? ` (${x.known.why.replace(/\.$/, "")})` : ""}.`);
-  if (x.seat) out.push(`A warm path in: a fellow fractional, ${x.seat.active ? "their" : "once their"} ${x.seat.what}. They know who decides and how the company buys${x.seat.member ? ", and they're on Merlin" : ""}.`);
+  // In the seat now: a peer, never a way to who decides (lib/paths/ties.ts).
+  if (x.seat?.active) out.push(`A fellow fractional, their ${x.seat.what} now${x.seat.member ? ", and on Merlin" : ""}. You can help each other.`);
+  else if (x.seat) out.push(`A warm path in: a fellow fractional, once their ${x.seat.what}. They may know who decides and how the company buys${x.seat.member ? ", and they're on Merlin" : ""}.`);
   if (x.reportsTo) out.push(`A direct path in: a ${x.reportsTo.role} here would report to them${x.reportsTo.why ? ` (${x.reportsTo.why})` : ""}.`);
   const rel = (x.rel ?? "").toLowerCase();
   if (rel === "hiring for the seat") out.push("A direct path in: the hiring leader for the fractional seat.");

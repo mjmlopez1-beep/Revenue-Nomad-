@@ -409,7 +409,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
               Sign in
             </button>
           </nav>
-          <button type="button" className={`mk-btn mk-btn-sm mk-btn-primary${invite ? " mk-from-top" : ""}`} onClick={toJoin}>
+          <button type="button" className={`mk-btn mk-btn-sm mk-btn-primary${invite ? " mk-from-top" : ""}`} data-early onClick={toJoin}>
             {cta}
           </button>
         </div>
@@ -560,7 +560,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                   <p className="mk-sum num">{p.key === "free" ? `${starter} credits to start, and 1 for each fact you add.` : p.line}</p>
                   <PlanItems step={ladder[i]} />
                   {/* Dark text on the light cards, light text only on the dark (best) card. Every account starts on the same trial, so the paid cards say only that. */}
-                  <button type="button" className={`mk-btn ${best ? "mk-btn-primary" : "mk-btn-quiet"}`} onClick={toJoin} data-plan-cta={p.key}>
+                  <button type="button" className={`mk-btn ${best ? "mk-btn-primary" : "mk-btn-quiet"}`} data-early onClick={toJoin} data-plan-cta={p.key}>
                     {cta}
                   </button>
                 </article>

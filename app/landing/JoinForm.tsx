@@ -276,7 +276,7 @@ export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place
           aria-invalid={!!error}
           aria-describedby={error ? `${id}-err` : hint ? `${id}-help` : undefined}
         />
-        <button type="submit" className="btn btn-primary btn-lg lp-join-btn num">
+        <button type="submit" className="btn btn-primary btn-lg lp-join-btn num" data-early>
           {cta ?? `Get ${starter} credits`}
         </button>
       </div>

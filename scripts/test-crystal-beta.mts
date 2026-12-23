@@ -105,7 +105,7 @@ check("only a homepage-declared icon may use it (manifests stay on the site)", /
 /* ---------- 4. warm paths empty ---------- */
 console.log("\n4. An empty warm-paths state shows the connect button");
 check("the button, as the owner wrote it", /data-connect-contacts[\s\S]{0,80}?<Ic n="plus" \/>\s*Connect your network\s*</.test(people));
-check("the company page: with nobody the member knows there, Connect your network", /const knowsNobody = [^\n]*r\.kind === "via" \|\| r\.x\?\.k/.test(readFileSync("app/post/ui3/company/People.tsx", "utf8")) && /knowsNobody \? <ConnectContacts/.test(readFileSync("app/post/ui3/company/People.tsx", "utf8")));
+check("the company page: with nobody the member knows there, Connect your network", /const knowsNobody = [^\n]*r\.kind === "via" \|\| r\.route \|\| r\.x\?\.k/.test(readFileSync("app/post/ui3/company/People.tsx", "utf8")) && /knowsNobody \? <ConnectContacts/.test(readFileSync("app/post/ui3/company/People.tsx", "utf8")));
 check("the button opens the existing import picker, with the member's own Claude or ChatGPT", /<ImportPicker assistant title="Connect your network"/.test(people) && /data-connect-contacts/.test(people));
 check("the picker: Google, the LinkedIn file and a contacts file (as before), plus Agent access when asked", /IMPORT_SOURCES\.map/.test(picker) && /\{assistant && \(/.test(picker) && /c\.openPage\("agent"\)/.test(picker) && /Your Claude or ChatGPT/.test(picker));
 check("  never on a locked company", /const knowsNobody = !hidden/.test(readFileSync("app/post/ui3/company/People.tsx", "utf8")));

@@ -61,8 +61,10 @@ const DANA = "tok-loop-dana-0001";
 const internal = (name: string) => [...PICKABLE, ...DEALS].find((x) => x[1] === name)![0] as string;
 /** The company walked: the member knows who decides there (Lena, from their LinkedIn file), so every page draws it. */
 const CO = "Juniper Grid";
-/** The company an intro is asked at: Dana, a fellow fractional, works there now. */
+/** Dana, a fellow fractional, works there now. */
 const ASKED = "Halcyon Freight";
+/** The company an intro is asked at in the pages: Priya works there. */
+const INTRO = "Northwind Labs";
 const WALK: Stage[] = ["reach", "sent", "replied", "meeting", "proposal", "won", "lost", "notnow"];
 
 async function inProcess() {
@@ -110,7 +112,7 @@ async function inProcess() {
   const recs = await R.companyRecords(tok, all);
   const firstOf = (s: string) => s.split(" ")[0];
   const patch = (await T.viewPatch(tok, all, { max: all.length }))!;
-  for (const [name, who] of [["Northwind Labs", "Ask Priya"], ["Brightline Health", "Write to Ivo"], [CO, "Write to Lena"], [ASKED, "Ask Dana"]] as const) check(`${name}: ${who}`, recs.get(id(name))?.wayIn.button === who, recs.get(id(name))?.wayIn);
+  for (const [name, who] of [["Northwind Labs", "Ask Priya"], ["Brightline Health", "Write to Ivo"], [CO, "Write to Lena"], [ASKED, "Catch up with Dana"]] as const) check(`${name}: ${who}`, recs.get(id(name))?.wayIn.button === who, recs.get(id(name))?.wayIn);
   const wrong: string[] = [];
   for (const c of patch.companies ?? []) {
     const r = recs.get(c.id);
@@ -450,51 +452,63 @@ async function inBrowser() {
       await pg.waitForTimeout(800);
       check("Undo: Target again", (await at(CO)).stage === "reach");
 
-      // The same on the ask sheet, which sits higher than a note's.
-      const calHome = (await (await realFetch(`${BASE}/api/table?pipeline=1`, { headers: { cookie: `rn_table=${TOK.CAL}` } })).json()) as PipelineView;
+      // The same on the ask sheet, which sits higher than a note's: Warm Paths opens it for a fellow fractional who is not one of the member's own contacts.
+      const north = (await import("../lib/table")).tableInternals.pubId(internal(INTRO));
       const ctx2 = await br.newContext({ viewport: { width: w, height: h }, timezoneId: "UTC", ...(ph ? { isMobile: true, hasTouch: true } : {}) });
       await ctx2.grantPermissions(["clipboard-read", "clipboard-write"], { origin: BASE });
-      await ctx2.addCookies([{ name: "rn_table", value: TOK.CAL, url: BASE }]);
+      await ctx2.addCookies([{ name: "rn_table", value: TOK.LONG, url: BASE }]);
       await ctx2.route((u) => !u.href.startsWith(BASE) && !u.href.startsWith("data:") && !u.href.startsWith("blob:"), (r) => r.abort());
       const p2 = await ctx2.newPage();
       p2.setDefaultTimeout(30_000);
-      await p2.goto(`${BASE}/?c=${calHome.entries.find((e) => e.name === ASKED)!.company}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
-      await p2.locator(".cop-top [data-co-go]", { hasText: "Ask Dana" }).waitFor();
-      await p2.locator(".cop-top [data-co-go]").click();
+      await p2.goto(`${BASE}/?p=warm&w=${north}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await p2.locator("main button", { hasText: "Via Owen" }).first().click();
+      await p2.locator("main button.m-btn-primary", { hasText: "Say hello to Owen" }).first().click();
       await p2.locator(".wp-ask").getByRole("button", { name: "Copy note" }).waitFor();
       await footer("the ask", p2);
       const subj = p2.locator(".wp-ask .sa-subject");
-      await subj.fill("Halcyon Freight: a question from a fellow fractional about who decides there and what they need next");
+      await subj.fill("Northwind Labs: a question from a fellow fractional about who decides there and what they need next");
       check("a long subject wraps, none of it out of sight", await subj.evaluate((e) => e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1));
       await p2.locator(".wp-ask").getByRole("button", { name: "Copy note" }).click();
       await p2.locator("[data-sent-yes]").waitFor();
-      check("the ask sheet asks it itself, with no bar over it", (await p2.locator(".wp-ask h2").innerText()) === "Did you send the note to Dana?" && !(await p2.locator(".toast").filter({ visible: true }).count()));
+      check("the ask sheet asks it itself, with no bar over it", (await p2.locator(".wp-ask h2").innerText()) === "Did you send the note to Owen?" && !(await p2.locator(".toast").filter({ visible: true }).count()));
       await footer("the ask's question", p2);
       await p2.locator("[data-sent-yes]").click();
       check("...and the ask sheet closes, never turning into a nudge", await p2.locator(".mn-sheet, .wp-ask").first().waitFor({ state: "detached", timeout: 15_000 }).then(() => true, () => false));
       await p2.locator(".toast-btn", { hasText: "Undo" }).click();
-      check("...and Undo there brings Ask Dana back", await p2.locator(".cop-top [data-co-go]", { hasText: "Ask Dana" }).waitFor({ timeout: 15_000 }).then(() => true, () => false));
+      check("...and Undo there brings Say hello to Owen back", await p2.locator("main button.m-btn-primary", { hasText: "Say hello to Owen" }).first().waitFor({ timeout: 15_000 }).then(() => true, () => false));
       await ctx2.close();
 
-      // Rule 9: an ask is "Asked Dana" on every page, and is never drafted again.
-      const h0 = await at(ASKED);
+      // A fractional in their seat there now is written to, never asked: the deal says so, and Undo takes it back.
+      const d0 = await at(ASKED);
+      await go(`/?c=${d0.company}`);
+      await sees(".cop-top", "Catch up with Dana");
+      await pg.locator(".cop-top [data-co-go]").click();
+      await pg.locator(".mn-sheet").getByRole("button", { name: "Copy note" }).first().click();
+      await pg.locator("[data-sent-yes]").click();
+      check("a catch-up sent: You wrote to Dana, never You asked", (await sees(".cop-top", "You wrote to Dana")) && !(await at(ASKED)).intro, [await said(".cop-top"), (await at(ASKED)).intro]);
+      await pg.locator(".toast-btn", { hasText: "Undo" }).click();
+      check("...and Undo there brings Catch up with Dana back", await sees(".cop-top", "Catch up with Dana"), await said(".cop-top"));
+
+      // Rule 9: an ask is "Asked Priya" on every page, and is never drafted again.
+      await api({ type: "pipeline.add", companyIds: [north] });
+      const h0 = await at(INTRO);
       await go(`/?c=${h0.company}`);
-      await sees(".cop-top", "Ask Dana");
+      await sees(".cop-top", "Ask Priya");
       await pg.locator(".cop-top [data-co-go]").click();
       await pg.locator(".mn-sheet, .wp-ask").getByRole("button", { name: "Copy note" }).first().click();
       await pg.locator("[data-sent-yes]").waitFor();
-      check("the ask copied: still not asked, still at Target", (await at(ASKED)).intro?.status !== "asked" && (await at(ASKED)).stage === "reach");
+      check("the ask copied: still not asked, still at Target", (await at(INTRO)).intro?.status !== "asked" && (await at(INTRO)).stage === "reach");
       await pg.locator("[data-sent-yes]").click();
       check("...and the sheet closes, never turning into a nudge", await pg.locator(".mn-sheet, .wp-ask").first().waitFor({ state: "detached", timeout: 15_000 }).then(() => true, () => false), await said(".mn-sheet, .wp-ask"));
-      check("the ask sent: Asked Dana, on the company page at once", await sees(".cop-top", "You asked Dana"), [await said(".cop-top"), await said(".toast")]);
-      const h1 = await at(ASKED);
+      check("the ask sent: Asked Priya, on the company page at once", await sees(".cop-top", "You asked Priya"), [await said(".cop-top"), await said(".toast")]);
+      const h1 = await at(INTRO);
       check("...at Sent, with a nudge day", h1.stage === "sent" && h1.intro?.status === "asked" && !!h1.due, h1);
       await pg.keyboard.press("Escape");
       await go("/?p=pipeline");
       if (ph) await pg.locator(".pl-ph-stages button", { hasText: "Sent" }).click();
-      check("...on the deal's card", await sees(`[data-deal="${h1.id}"]`, "Nudge Dana"), await said(`[data-deal="${h1.id}"]`));
+      check("...on the deal's card", await sees(`[data-deal="${h1.id}"]`, "Nudge Priya"), await said(`[data-deal="${h1.id}"]`));
       await pg.getByRole("tab", { name: /^Intros/ }).click();
-      check("...and in Intros, with the day to nudge", (await sees(".pl-intros", `at ${ASKED}`)) && (await sees(".pl-intros", "Nudge them")), await said(".pl-intros"));
+      check("...and in Intros, with the day to nudge", (await sees(".pl-intros", `at ${INTRO}`)) && (await sees(".pl-intros", "Nudge them")), await said(".pl-intros"));
       await pg.getByRole("tab", { name: /^Board/ }).click();
       const intro = h1.intro!.id;
 
@@ -532,6 +546,7 @@ async function inBrowser() {
 
       // The ask is put away, so the next width starts from the same place.
       await api({ type: "pipeline.introMark", id: intro, status: "declined" });
+      await api({ type: "pipeline.remove", id: h1.id });
 
       // Rule 13: the pipeline read fails, and Home says so.
       await pg.route("**/api/table?pipeline=1*", (r) => r.abort());

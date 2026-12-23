@@ -553,6 +553,36 @@ async function walk(br: any, w: number) {
         want("sign in: then a tap on the email box, and the box stays closed", (await q.p.locator(".lp-dialog").count()) === 0);
       }
       {
+        // The hero's own button, tapped before any of the page's code is there: the email step moves on once, with the email typed.
+        const { p, go, sent, asked } = await early("/");
+        let loads = 0;
+        p.on("request", (r: any) => void (r.isNavigationRequest() && r.frame() === p.mainFrame() && loads++));
+        await p.locator('.mk-hero input[type="email"]').fill("early.tap@example.com");
+        const tap = p.locator('.mk-hero form button[type="submit"]');
+        await tap.click();
+        await tap.click();
+        want("join: an early tap never loads the page again, nor puts the email in its address", loads === 0 && !/early\.tap/.test(p.url()), { loads, url: p.url() });
+        go();
+        const name = p.locator('.mk-hero input[autocomplete="name"]');
+        want("join: tapped before the page is ready, the name step opens once it is, with the email typed", (await name.waitFor().then(() => true, () => false)) && (await sees(p, /Joining as early\.tap@example\.com/)), await text(p, ".mk-hero-copy"));
+        await p.waitForTimeout(500);
+        want("join: tapped twice, it moves one step: nothing sent, no name asked for yet", sent.length === 0 && (await p.locator(".mk-hero .lp-join-err").count()) === 0, { sent, says: await text(p, ".mk-hero-copy") });
+        await name.fill("Tapped Earlymade");
+        await p.locator('.mk-hero form button[type="submit"]').click();
+        await asked();
+        await p.waitForTimeout(500);
+        want("join: and the join goes out once", sent.filter((x) => x?.join).length === 1 && sent[0].join.email === "early.tap@example.com", sent);
+        const q = await early("/");
+        await q.p.locator('.mk-hero input[type="email"]').fill("early.key@example.com");
+        await q.p.locator('.mk-hero input[type="email"]').press("Enter");
+        q.go();
+        want("join: Enter pressed early does the same", (await q.p.locator('.mk-hero input[autocomplete="name"]').waitFor().then(() => true, () => false)) && q.sent.length === 0, await text(q.p, ".mk-hero-copy"));
+        const r = await early("/");
+        await r.p.locator('.mk-hero form button[type="submit"]').click();
+        r.go();
+        want("join: an early tap with no email asks for it", await r.p.locator(".mk-hero .lp-join-err", { hasText: "Type your email first." }).waitFor().then(() => true, () => false), await text(r.p, ".mk-hero-copy"));
+      }
+      {
         const { p, go, sent, asked } = await early(claimPath("two"));
         const box = p.locator('.cl-form input[type="email"]');
         await box.fill("early.claim@example.com");

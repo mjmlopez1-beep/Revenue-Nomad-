@@ -859,3 +859,103 @@ export function plainNote(s: Story, to: StoryTo | null, myFirst: string): string
   const first = flat(to?.name).split(" ")[0];
   return [`${first ? `Hi ${first},` : "Hi there,"}`, storyText(s), myFirst].filter(Boolean).join("\n\n");
 }
+
+/* ---------- to a fellow fractional about a client of theirs ---------- */
+
+/**
+ * A note to a fractional who is in a seat at the company now, or held one there (owner, Dec 23, 2026). The one in the seat
+ * is a peer at work with their own client: the note asks how it is going, offers help on their projects and with anything
+ * outside their focus, offers to bring them in too, and suggests a call and connecting on Merlin. It never asks them for an
+ * introduction or who decides, and never offers the member for the work they are there to do. Someone who left may be asked
+ * what it was like, and for an introduction.
+ *
+ * Every page, the plans along a route and the connector's draft_outreach write it from here, in the member's own voice
+ * (lib/moveNote.ts, lib/paths/words.ts).
+ */
+export type PeerTie = "well" | "quiet" | "never";
+export interface PeerNoteIn {
+  /** The company by name, or null while it is locked for the member. */
+  company: string | null;
+  /** The seat is theirs now. */
+  now: boolean;
+  /** "fractional Marketing", or null. */
+  fn: string | null;
+  tie: PeerTie;
+  /** Already connected with the member on Merlin, or a member there: no "connect on Merlin" line. */
+  onMerlin: boolean;
+  /** The member: their first name, and "a fractional CRO". */
+  me: { first: string; as: string };
+  /** The seat's claim link, for an invite: it is how they connect. */
+  link?: string | null;
+}
+type PeerTone = { casual: string; neutral: string; formal: string };
+export interface PeerNote {
+  subject: string;
+  sentences: PeerTone[];
+  /** The sentences a short voice keeps. */
+  short: number[];
+  groups: number[][];
+  tail: string | null;
+}
+
+/** Quiet: nothing between them for this many days. */
+export const QUIET_DAYS = 180;
+/** How well the member knows them, from dates and sources on file. Only what is on file: a bare LinkedIn connection has not met. */
+export function peerTieOf(k: { src: readonly string[]; last?: string | null; meetings?: number; emails?: number; messages?: number; liMsgLast?: string | null } | null | undefined, nowMs = Date.now()): PeerTie {
+  if (!k) return "never";
+  const last = [k.last, k.liMsgLast].filter((x): x is string => !!x).sort().pop() ?? null;
+  if (last) return (nowMs - Date.parse(`${last.slice(0, 10)}T12:00:00Z`)) / 86_400_000 > QUIET_DAYS ? "quiet" : "well";
+  return (k.meetings ?? 0) > 0 || (k.emails ?? 0) > 0 || (k.messages ?? 0) > 0 || k.src.includes("google") || k.src.includes("messages") ? "well" : "never";
+}
+
+export function peerNote(x: PeerNoteIn): PeerNote {
+  const one = (t: string): PeerTone => ({ casual: t, neutral: t, formal: t });
+  const seat = x.fn && x.fn !== "Other" ? `the fractional ${x.fn} seat` : "a fractional seat";
+  const at = x.company ? `at ${x.company}` : "at a company I follow";
+  const intro = `I'm ${x.me.first}, ${x.me.as}`;
+  const connect = !x.onMerlin && !x.link;
+  const bring: PeerTone = {
+    casual: "Happy to help bring you in anywhere I can too.",
+    neutral: "I'm happy to help bring you in anywhere I can too.",
+    formal: "I'd be glad to help bring you in anywhere I can as well.",
+  };
+  const tail = x.link ? `${x.now ? "Your" : "Your past"} seat is on Merlin, where fractionals share what they know. Claim it with this link and we're connected there.\n${x.link}` : null;
+  if (x.now) {
+    const how = x.company ? `How is it going with ${x.company}?` : "How is it going with your client?";
+    const open: PeerTone =
+      x.tie === "never"
+        ? one(`${intro}, and I saw you hold ${seat} ${at}. How is it going with them?`)
+        : x.tie === "quiet"
+          ? { casual: `It's been a while, and I'd love to catch up. ${how}`, neutral: `It's been a while, and I'd like to catch up. ${how}`, formal: `It's been some time, and I'd like to catch up. ${how}` }
+          : one(how);
+    const help: PeerTone = {
+      casual: "Let me know if you have any projects I can support you on, or if they need help with anything outside your focus.",
+      neutral: "Let me know if you have any projects I can support you on, or if they need help with anything outside your focus.",
+      formal: "Please let me know if you have any projects I can support you on, or if they need help with anything outside your focus.",
+    };
+    const call: PeerTone =
+      x.tie === "never"
+        ? { casual: `Up for a quick call?${connect ? " Let's connect on Merlin too." : ""}`, neutral: `Would you be open to a short call?${connect ? " It would be good to connect on Merlin too." : ""}`, formal: `Would you be open to a short call?${connect ? " It would be good to connect on Merlin as well." : ""}` }
+        : { casual: `Let's set up a call${connect ? " and connect on Merlin" : ""}.`, neutral: `Let's set up a call${connect ? " and connect on Merlin" : ""}.`, formal: `Shall we set up a call${connect ? " and connect on Merlin" : ""}?` };
+    return { subject: x.tie === "never" ? "Hello from a fellow fractional" : x.company ? `How is it going with ${x.company}?` : "Catching up", sentences: [open, help, bring, call], short: [0, 1, 3], groups: [[0], [1, 2], [3]], tail };
+  }
+  const open: PeerTone =
+    x.tie === "never"
+      ? one(`${intro}, and I saw you held ${seat} ${at}.`)
+      : x.tie === "quiet"
+        ? { casual: `It's been a while, and I'd love to catch up. I saw you held ${seat} ${at}.`, neutral: `It's been a while, and I'd like to catch up. I saw you held ${seat} ${at}.`, formal: `It's been some time, and I'd like to catch up. I saw you held ${seat} ${at}.` }
+        : one(`I saw you held ${seat} ${at}.`);
+  const them = x.company ? `the team at ${x.company}` : "the team there";
+  return {
+    subject: x.company ? `Your time at ${x.company}` : "A quick question",
+    sentences: [
+      open,
+      one("What was it like working with them?"),
+      { casual: `I'd love to meet ${them}. If it feels right, would you introduce me?`, neutral: `I'd like to meet ${them}. If it feels right to you, would you be open to introducing me?`, formal: `I'd like to meet ${them}. If it feels right to you, would you be willing to introduce me?` },
+      { ...bring, neutral: `${bring.neutral}${connect ? " It would be good to connect on Merlin too." : ""}` },
+    ],
+    short: [0, 1, 2],
+    groups: [[0, 1], [2], [3]],
+    tail,
+  };
+}

@@ -142,9 +142,9 @@ export function howThey(f: IntroFacts): string {
       if (f.other) return `${f.first} works at ${f.bridge}, where ${f.other}, who ${f.active ? "holds" : "held"} ${seat}, holds a seat now.`;
       return `${f.first} works at ${f.bridge}, where ${f.active ? `${poss(T)} ${fnSeat(f.fn)} lead` : `the person who held ${seat}`} holds a seat now.`;
     case "prevco":
-      if (f.leader) return `${f.first} works at ${f.bridge}, where ${f.other ? `${f.other}, one of ${poss(T)} leaders,` : `one of ${poss(T)} leaders`} also worked.`;
-      if (f.other) return `${f.first} works at ${f.bridge}, where ${f.other}, who ${f.active ? "holds" : "held"} ${seat}, held a seat before.`;
-      return `${f.first} works at ${f.bridge}, where the person who ${f.active ? "holds" : "held"} ${seat} held a seat before.`;
+      if (f.leader) return `${f.first} worked with ${f.other ? `${f.other}, one of ${poss(T)} leaders,` : `one of ${poss(T)} leaders`} at ${f.bridge}.`;
+      if (f.other) return `${f.first} worked with ${f.other}, who ${f.active ? "holds" : "held"} ${seat}, at ${f.bridge}.`;
+      return `${f.first} worked with the person who ${f.active ? "holds" : "held"} ${seat} at ${f.bridge}.`;
     case "client":
       return `${f.first} serves ${at} too.`;
   }
@@ -170,8 +170,8 @@ export function howYou(f: IntroFacts & { company: string }): string {
     case "colleague":
       return f.other ? `${f.other} works with you at ${where} and is also at ${T}${role || ` in the ${fnSeat(f.fn)} seat`}.` : `Someone you work with at ${where} also holds the ${fnSeat(f.fn)} seat at ${T}.`;
     case "prevco":
-      if (f.leader) return f.other ? `${f.other}, one of the leaders at ${T}, worked at ${where} too.` : `One of the leaders at ${T} worked at ${where} too.`;
-      return f.other ? `${f.other} held a seat at ${where} and is at ${T} now${role}.` : `Someone who held a seat at ${where} is at ${T} now.`;
+      if (f.leader) return f.other ? `You worked with ${f.other}, one of the leaders at ${T}, at ${where}.` : `You worked with one of the leaders at ${T} at ${where}.`;
+      return f.other ? `You worked with ${f.other} at ${where}. ${f.other} ${f.active ? "is now at" : "was at"} ${T}${role}.` : `You worked at ${where} with the person who ${f.active ? "now holds" : "held"} the ${fnSeat(f.fn)} seat at ${T}.`;
     case "client":
       return `You work with ${T} too.`;
   }
@@ -184,7 +184,7 @@ export const askPerson = (f: IntroFacts) => (f.degree === 2 && f.other ? f.other
 export function whyLine(strength: string, count: number): string {
   // "47 meetings since Dec 2024, last Oct 23 · Strong" -> "47 meetings since Dec 2024": the card says the rest beside it.
   const counts = strength.replace(/ · [A-Za-z ]+$/, "").replace(/, last [^·]+$/, "");
-  return count > 0 ? `${counts} · can introduce you to ${count} ${count === 1 ? "company" : "companies"} that fit your ideal client` : counts;
+  return count > 0 ? `${counts} · can introduce you to ${count} ${count === 1 ? "company that fits" : "companies that fit"} your ideal client` : counts;
 }
 
 /** When there is nothing specific: what the UI says beside the generic note. */
