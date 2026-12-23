@@ -334,6 +334,7 @@ async function main() {
   const wroteP = await person("au", noor.who.id);
   const wroteC = await company("au", X.CO.fernhill);
   check("a note sent: their page and the company's say follow up, never a first note", !!wroteP.who.wrote && /^You wrote to Noor/.test(K.personHead(wroteP)) && K.wayStep(wroteC.ways[0], true)?.label === "Sent" && !/say hello/i.test(K.personHead(wroteP) + K.companyHead(wroteC)), [wroteP.who.wrote, K.personHead(wroteP), K.companyHead(wroteC)]);
+  check("...and what waits says they wrote, not asked", (await home("au")).rows.find((r) => r.k === "wait")?.line === "You wrote to Noor", (await home("au")).rows);
   check("...on the home page and the lists too", [...(await home("au")).cards, ...(await list("au", "keep")).cards].filter((c) => c.way?.who.first === "Noor").every((c) => K.wayStep(c.way!)?.label === "Sent"));
   await T.mutate((s) => {
     for (const p of Object.values((s as unknown as { routes: Record<string, Record<string, { log: { at: string }[] }>> }).routes.mem_au)) for (const l of p.log) l.at = X.ago(9);

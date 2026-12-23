@@ -527,7 +527,7 @@ function waitingOf(cx: Cx): W2Waiting[] {
     const person = c ? whoOf(cx, cx.people.idOf.get(c.key) ?? p.hops[0], c, memOf(cx, c)) : w ? wayWho(cx, w) : null;
     // They said not now, or are out of the member's reach: nothing to wait for, and nothing said.
     if ((c || w) && (!person || person.rel === "closed")) continue;
-    out.push({ kind: "ask", ...(w && person && peerOf(w, person.fractional) ? { peer: true } : {}), who: person, co: coView(cx, co, x, null), at: a.at, quiet: a.quiet || cx.nowMs - Date.parse(a.at) > QUIET_DAYS * DAY });
+    out.push({ kind: "ask", ...(w && person && (peerOf(w, person.fractional) || helloTo(w, c ?? null)) ? { peer: true } : {}), who: person, co: coView(cx, co, x, null), at: a.at, quiet: a.quiet || cx.nowMs - Date.parse(a.at) > QUIET_DAYS * DAY });
   }
   const has = new Set(out.map((x) => x.who?.member).filter(Boolean));
   const known = new Map([...cx.people.ofMember].map(([mem, id]) => [mem, { id, c: cx.people.byId.get(id)! }]));

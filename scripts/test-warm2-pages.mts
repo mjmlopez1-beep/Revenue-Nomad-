@@ -428,6 +428,7 @@ try {
     await ready(p);
     const text = () => p.locator("[data-w2-view]").innerText();
     check("home: nobody with an unanswered invite, and no page heading, is on it", !/Ruth|Theo|Tool Catalog/.test((await text()).split("More ways to look")[0]), await text());
+    check("home: ways in that hold a connection never in touch are not called the warmest, and a hello is not an ask", /Your ways in/.test(await text()) && !/warmest|You asked Noor/i.test(await text()), await text());
     await look(p, "audit-home", w);
     const { find, home } = finder(p);
     await find("Tool Catalog");

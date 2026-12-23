@@ -265,7 +265,7 @@ function Home({ nav, map, setMap }: { nav: Nav; map: boolean; setMap: (on: boole
       {cards.length ? (
         <>
           <div className="w2-bar">
-            <p>{h.lead === "find" ? "They have a need now" : waysHead((h.has.google || h.has.signedOut) && !!h.cards[0]?.way?.who.met)}</p>
+            <p>{h.lead === "find" ? "They have a need now" : waysHead((h.has.google || h.has.signedOut) && h.cards.every((x) => !x.way || x.way.who.met))}</p>
             <div className="w2-seg" role="group" aria-label="How to see them">
               <button type="button" aria-pressed={!map} onClick={() => setMap(false)}>
                 List
