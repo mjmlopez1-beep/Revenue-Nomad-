@@ -226,3 +226,23 @@ export async function awayAct(key: string, on: boolean): Promise<{ message?: str
     return { error: "Merlin couldn't be reached. Check your connection and try again." };
   }
 }
+
+/**
+ * The member's answer to "Is this your contact?" (lib/paths/same.ts): the option's token for yes, null for no, or `undo`.
+ * Who they know comes back with it; their ways in and every company record on screen are read again, since both follow it.
+ */
+export async function sameAct(seat: string, pick: string | null, undo = false): Promise<{ message?: string; error?: string }> {
+  try {
+    const r = await fetch("/api/paths", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "same", seat, pick, ...(undo ? { on: false } : {}) }) });
+    const j = (await r.json().catch(() => ({}))) as { known?: KnownView | { on: false }; message?: string; error?: string };
+    if (j.known && "people" in j.known) kset({ known: j.known });
+    if (r.ok) {
+      void loadPaths(true);
+      changed.forEach((f) => f());
+      tableOwed();
+    }
+    return r.ok ? { message: j.message } : { error: errorText(r.status, j.error, "That didn't go through. Try again.") };
+  } catch {
+    return { error: "Merlin couldn't be reached. Check your connection and try again." };
+  }
+}

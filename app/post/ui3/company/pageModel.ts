@@ -13,6 +13,7 @@
 import type { CompanyRecord } from "@/lib/company/record";
 import { agoWords, firstName } from "@/lib/company/record";
 import type { DayNode, DayWay } from "@/lib/dayTypes";
+import { wayLine, youKnowFirst } from "@/lib/paths/ties";
 import type { RouteView } from "@/lib/paths/types";
 import { LINE, STAGE_WORDS, shortDay, type PipelineRec, type Stage } from "@/lib/pipeline";
 import type { Cell } from "@/lib/tableTypes";
@@ -140,6 +141,8 @@ export interface PageRow {
   seat: SeatLine | null;
   /** The route that goes through them, for "Ask Priya". */
   route: string | null;
+  /** They hold a seat there now: "Catch up with Robin", never "Ask Robin". */
+  catchUp?: true;
 }
 const first = (n: string) => n.trim().split(/\s+/)[0] || n;
 const shortDates = (s: SeatLine) => (s.active ? "there now" : seatDates(s) ?? "before");
@@ -202,6 +205,27 @@ export function peopleRows(x: PeopleIn): PageRow[] {
   const there = new Map(x.all.flatMap((p) => (p.name ? [[nameKey(p.name), p] as const] : [])));
   const routeOf = new Map<string, RouteView>();
   for (const r of via) if (!routeOf.has(nameKey(r.nodes[1].label))) routeOf.set(nameKey(r.nodes[1].label), r);
+  const rank = (s: SeatLine) => (s.active ? 0 : 2) + (s.name ? 0 : 1);
+  const seats = x.seats.filter((s) => !s.you && s.holder !== "nobody").map((s, n) => ({ s, n })).sort((a, b) => rank(a.s) - rank(b.s) || a.n - b.n).map((y) => y.s);
+  const putSeats = (some: readonly SeatLine[]) => {
+    for (const s of some) {
+      const k = s.name ? nameKey(s.name) : null;
+      const had = k ? by.get(k) : null;
+      if (had) {
+        if (!had.seat) {
+          had.seat = s;
+          if (s.active) had.catchUp = true;
+          had.why = `${had.why}, ${seatLineWords(s, 0)}`;
+        }
+        continue;
+      }
+      const more = k ? seats.filter((o) => o !== s && o.name && nameKey(o.name) === k).length : 0;
+      const role = s.role || s.fn ? s.what : "fractional";
+      put({ key: `s:${s.id}`, kind: "seat", name: s.name, label: s.name ?? (s.holder === "hidden" ? "A fractional, name hidden" : `Their ${s.active ? "current" : "former"} ${role}`), why: cap(seatLineWords(s, more, !!s.name || s.holder === "hidden")), x: null, seat: s, route: k ? routeOf.get(k)?.id ?? null : null, ...(s.active ? { catchUp: true as const } : {}) });
+    }
+  };
+  // A seat holder the member knows themself comes before anyone who only leads to them.
+  putSeats(seats.filter((s) => s.name && ((r) => !!r && youKnowFirst(r))(routeOf.get(nameKey(s.name)))));
   for (const [k, r] of routeOf) {
     const had = by.get(k);
     if (had) {
@@ -211,32 +235,15 @@ export function peopleRows(x: PeopleIn): PageRow[] {
     // A fractional who held a seat there is said by their seat, below; the ask is on that row.
     if (seatNames.has(k)) continue;
     const n = r.nodes[1];
-    const last = r.nodes[r.nodes.length - 1];
-    const f = first(n.label);
-    const knows = last.locked || last.company || last === n ? "who decides" : first(last.label);
-    put({ key: `v:${k}`, kind: "via", name: n.label, label: n.label, why: r.src === "fellow" ? `${n.sub ?? "A fellow fractional"}, knows ${knows}` : `You know ${f}, ${f} knows ${knows}`, x: there.get(k) ?? null, seat: null, route: r.id });
+    put({ key: `v:${k}`, kind: "via", name: n.label, label: n.label, // Names the next person on the route only, and says "knows" only on evidence (lib/paths/ties.ts).
+      why: r.src === "fellow" ? n.sub ?? "A fellow fractional" : wayLine(r).replace(/\.$/, ""), x: there.get(k) ?? null, seat: null, route: r.id });
   }
 
   // Someone the member knows there who does not decide.
   for (const p of x.all) if (!p.leader && p !== x.decides && p.k && !(p.name && by.has(nameKey(p.name)))) put(personOf(p));
 
   // Fractionals there now, then before: one row a person, their other seats counted on it.
-  const rank = (s: SeatLine) => (s.active ? 0 : 2) + (s.name ? 0 : 1);
-  const seats = x.seats.filter((s) => !s.you && s.holder !== "nobody").map((s, n) => ({ s, n })).sort((a, b) => rank(a.s) - rank(b.s) || a.n - b.n).map((y) => y.s);
-  for (const s of seats) {
-    const k = s.name ? nameKey(s.name) : null;
-    const had = k ? by.get(k) : null;
-    if (had) {
-      if (!had.seat) {
-        had.seat = s;
-        had.why = `${had.why}, ${seatLineWords(s, 0)}`;
-      }
-      continue;
-    }
-    const more = k ? seats.filter((o) => o !== s && o.name && nameKey(o.name) === k).length : 0;
-    const role = s.role || s.fn ? s.what : "fractional";
-    put({ key: `s:${s.id}`, kind: "seat", name: s.name, label: s.name ?? (s.holder === "hidden" ? "A fractional, name hidden" : `Their ${s.active ? "current" : "former"} ${role}`), why: cap(seatLineWords(s, more, !!s.name || s.holder === "hidden")), x: null, seat: s, route: k && routeOf.get(k)?.id === x.way.route ? x.way.route : null });
-  }
+  putSeats(seats);
 
   for (const p of x.all) if (!out.some((r) => r.x === p) && !(p.name && by.has(nameKey(p.name)))) put(personOf(p));
   return out;

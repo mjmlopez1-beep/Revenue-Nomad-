@@ -11,6 +11,7 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { CompanyRecord } from "@/lib/company/record";
 import { usePipeline } from "../pipelineStore";
+import { onPathsChanged } from "../network/usePaths";
 
 /** The most companies one read asks for (the server's own cap). */
 export const RECORDS_MAX = 50;
@@ -64,6 +65,9 @@ function ask(ids: readonly string[], again = false) {
   for (const id of ids) if (again || !asked.has(id)) want.add(id);
   if (want.size && !timer) timer = setTimeout(() => void flush(), 30);
 }
+
+// Who the member knows changed (a file, or "Yes, that's them"): every record on hand names its way in from it.
+onPathsChanged(() => ask([...recs.keys()].slice(-RECORDS_MAX), true));
 
 /** Read this company again now: the member changed something on it, or tapped Try again. */
 export function askAgain(id: string): void {

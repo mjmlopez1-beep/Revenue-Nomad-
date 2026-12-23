@@ -172,6 +172,8 @@ export interface MemberNetwork {
   isRel?: string[];
   /** People (their key, an email) the member said are not a relationship. */
   notPeople?: string[];
+  /** Contacts from Google the member said are, or are not, a fractional on a seat (lib/paths/same.ts). Goes with the Google data. */
+  same?: import("../paths/types").SameSaid[];
   /** What Merlin set aside at the last read (internal id -> kind), so Crystal Ball reads it without the table. */
   auto?: Record<string, SetKind>;
 }

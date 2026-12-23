@@ -9,14 +9,16 @@
  *   wayInTo(input)                  the person, why, the button
  *   nextStepOf(status, way, ...)    one step, its label and its day
  *
- * The way in, in order: someone the member knows who decides; someone who can introduce them (someone they know, then a
- * fractional who works there now); who decides, named; who decides, not named yet; and only then a fractional who held a
+ * The way in, in order: someone the member knows who decides; someone they know at the company or in its seat (a fractional in
+ * their seat now is someone to catch up with, never asked for an introduction); someone who can introduce them, on evidence
+ * (lib/paths/ties.ts), never a long shot through two people; a fractional who works there now; who decides, named; who decides, not named yet; and only then a fractional who held a
  * seat there. A past holder is never first while someone who decides or can introduce them is on file.
  *
  * lib/company/records.ts builds the input on the server, with the member's own locks. scripts/test-company-record.mts.
  */
 import type { CompanyRec } from "../tableTypes";
 import { linkedInPeopleSearch, wayIn, type KnowPerson, type Move, type MoveMe } from "../moves";
+import { canIntroduce, catchUpRoute, headlineRoute, wayLine } from "../paths/ties";
 import type { RouteNode, RouteView, WayInView } from "../paths/types";
 import { STAGE_WORDS, isOpen, shortDay, type IntroRec, type PipelineRec, type Stage } from "../pipeline";
 import { sigAgeDays, sigRuleAge, type RadarRow, type RadarSigView } from "../radar/types";
@@ -170,17 +172,18 @@ export function routeWay(name: string | null, v: Pick<WayInView, "routes" | "loc
     return { kind: "know", nodes: nodes(know), head: t && t.length <= 24 && !/\b(hired|managed)\b/i.test(t) ? `You know the ${t} directly.` : `You know ${firstName(p.label)} directly.`, button: `Write to ${firstName(p.label)}`, route: know.id };
   }
   const through = (r: RouteView) => r.between > 0 && isNamed(r.nodes[1]);
-  const past = (r: RouteView) => /\bheld\b/i.test(r.nodes[1]?.sub ?? "");
+  const past = (r: RouteView) => r.nodes[1]?.at === "held";
   const introBy = (r: RouteView): DayWay => {
     const p = r.nodes[1];
-    const there = /^(Holds|Works there)\b|\bthere$|\bholds their\b/i.test(p.sub ?? "") && !past(r);
-    // Someone they know can introduce them; a fractional they have not met is said by what they are there.
-    const head = isWarmRoute(r) || (!there && !past(r)) ? `${p.label} can introduce you.` : there ? `${p.label} works there now.` : `${p.label} held a seat there.`;
-    return { kind: isWarmRoute(r) || !past(r) ? "intro" : "held", nodes: nodes(r), head, button: `Ask ${firstName(p.label)}`, route: r.id };
+    const f = firstName(p.label);
+    if (catchUpRoute(r)) return { kind: "intro", nodes: nodes(r), head: isWarmRoute(r) ? `You know ${p.label}, who works there now.` : `${p.label} works there now.`, button: `Catch up with ${f}`, route: r.id, catchUp: true };
+    // "Can introduce you" only where the two know each other, on evidence; else what they are there.
+    const head = canIntroduce(r) ? (r.between > 1 ? wayLine(r) : `${p.label} can introduce you.`) : isWarmRoute(r) ? wayLine(r) : `${p.label} ${past(r) ? "held a seat there" : "works there now"}.`;
+    return { kind: isWarmRoute(r) || !past(r) ? "intro" : "held", nodes: nodes(r), head, button: `Ask ${f}`, route: r.id };
   };
   // Someone they know first, and the fewest people in between; a fractional who is there now after.
   const near = (xs: RouteView[]) => xs.find((r) => r.between === 1) ?? xs[0];
-  const intro = near(routes.filter((r) => through(r) && isWarmRoute(r))) ?? near(routes.filter((r) => through(r) && r.src === "fellow" && !past(r)));
+  const intro = near(routes.filter((r) => through(r) && isWarmRoute(r) && headlineRoute(r))) ?? near(routes.filter((r) => through(r) && r.src === "fellow" && !past(r)));
   if (intro) return introBy(intro);
   const cold = routes.filter((r) => r.between === 0 && !last(r).company);
   const named = cold.find((r) => isNamed(last(r)));
@@ -226,11 +229,12 @@ function recordWay(x: RecordInput): DayWay | null {
   if (w.kind === "holder" && w.name)
     return {
       kind: "held",
-      nodes: [you, { label: w.name, sub: w.fn && w.fn !== "Other" ? `Held their ${w.fn} seat` : "Held a seat there", role: "via" }, { label: "Who decides", sub: null, role: "decides" }],
-      head: `${w.name} held a seat there.`,
-      button: `Ask ${firstName(w.name)}`,
+      nodes: [you, { label: w.name, sub: `${w.now ? "Holds" : "Held"} ${w.fn && w.fn !== "Other" ? `their ${w.fn} seat` : "a seat there"}`, role: "via" }, { label: "Who decides", sub: null, role: "decides" }],
+      head: w.now ? `${w.name} works there now.` : `${w.name} held a seat there.`,
+      button: w.now ? `Catch up with ${firstName(w.name)}` : `Ask ${firstName(w.name)}`,
       route: null,
       record: true,
+      ...(w.now ? { catchUp: true as const } : {}),
     };
   return null;
 }
@@ -270,7 +274,7 @@ export function nextStepOf(x: { name: string | null; status: CompanyStatus; way:
   const late = deal && isLate(deal, x.today) ? nextOf(deal, x.today).late : 0;
   if (ask?.waiting) return { key: "answer", label: "Read the answer", due, late };
   if (ask?.state === "asked") return { key: "nudge", label: `Nudge ${firstName(ask.who)}`, due, late };
-  if (x.status.key === "reach") return { key: x.way.kind === "intro" || x.way.kind === "held" ? "ask" : x.way.kind === "find" ? "find" : x.way.kind === "locked" ? "open" : "write", label: x.way.button, due: null, late: 0 };
+  if (x.status.key === "reach") return { key: x.way.catchUp ? "write" : x.way.kind === "intro" || x.way.kind === "held" ? "ask" : x.way.kind === "find" ? "find" : x.way.kind === "locked" ? "open" : "write", label: x.way.button, due: null, late: 0 };
   if (!isOpen(x.status.key)) return NONE;
   if (deal && waitsOnMember(deal, x.lastOut)) return { key: "reply", label: deal.to.name ? `Reply to ${firstName(deal.to.name)}` : "Write back", due, late };
   return { key: "follow", label: "Follow up", due, late };

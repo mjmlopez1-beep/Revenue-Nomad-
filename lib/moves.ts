@@ -32,7 +32,7 @@ import { firstOf } from "./partners";
 import { shortName } from "./fractionalsCore";
 import { sourceLine, type WarmTie } from "./warmNote";
 import type { PathSource } from "./paths/types";
-import { companyStory, titleFit, type MemberProof, type StoryCompany } from "./outreachStory";
+import { companyStory, titleFit, type MemberProof, type PeerTie, type StoryCompany } from "./outreachStory";
 import { companyHiring } from "./oppKind";
 import { RECRUITER_ROLE, isLeadOpening, openRoleSeat } from "./roleLevel";
 
@@ -64,6 +64,8 @@ export interface KnowPerson {
    * a seat holder the member can see by name (lib/google seatMatches). The seat's public id.
    */
   seat?: { id: string; fn: string | null; now: boolean };
+  /** How well the member knows a seat holder, for a peer's note (lib/outreachStory.ts peerTieOf), when the page worked it out. */
+  tie?: PeerTie;
   /**
    * The member hasn't met them (a LinkedIn connection or a contacts file, with no meeting, email or
    * message on file): the note is a first touch, never "It's been a little while" (lib/moveNote firstTouch).
@@ -181,6 +183,12 @@ export type Way =
       invite: { path: string; at?: string; n?: number; connected?: true } | null;
       /** Their address, only when a person on file there has their name and the member unlocked the email. */
       email: string | null;
+      /** The seat is theirs now: a fellow fractional at work with their own client, never asked for an introduction. */
+      now?: boolean;
+      /** How well the member knows them (lib/outreachStory.ts peerTieOf). Left out: never met. */
+      tie?: PeerTie;
+      /** `email` is from the member's own contacts, not unlocked on Merlin. */
+      own?: true;
       /** Someone who decides is on file too (lib/wayIn.ts: after a fractional who works there now). */
       buyerOnFile?: true;
     }
@@ -624,6 +632,7 @@ export function wayIn(c: CompanyRec, row: RadarRow, know: KnowPerson | undefined
       member: !!name && !!op.member,
       invite: name && !op.member && seat.invite ? seat.invite : null,
       email: name ? emailOnFile([...seat.people, ...c.people], name) : null,
+      ...(seatIsCurrent(seat) ? { now: true } : {}),
       ...(buyer ? { buyerOnFile: true as const } : {}),
     };
   }
@@ -703,6 +712,7 @@ export function buildMove(c: CompanyRec, row: RadarRow, know: KnowPerson | undef
     const first = firstOf(p.name);
     if (role) return { ...base, do: "reply", title: "Reply to the open role", line: `Apply through the posting, and let ${first} know you did.` };
     // Their own contact holds a seat here: they know how the company buys.
+    if (p.seat?.now) return { ...base, do: "message", title: `Catch up with ${first}`, line: `${knowSeatLine(p)} Ask how it is going and where you can help.` };
     if (p.seat) return { ...base, do: "message", title: `Message ${first}`, line: `${knowSeatLine(p)} Ask who decides${fnWord ? ` on ${fnWord}` : ""} there.` };
     // Without a title on file nobody can say they aren't the buyer: write to them.
     if (p.dm || !p.title) return { ...base, do: "message", title: `Message ${first}`, line: "A short note you can edit. You send it from your own email." };
@@ -740,6 +750,7 @@ export function buildMove(c: CompanyRec, row: RadarRow, know: KnowPerson | undef
     const nobody = way.buyerOnFile ? "Who decides is on file too." : "Nobody who hired them is on file yet.";
     if (!way.name) return { ...base, do: "seeHolder", title: "See who held the seat", line: `1 credit shows who held it. ${nobody}` };
     const first = firstOf(way.name);
+    if (way.now) return { ...base, do: "holderMessage", title: `Catch up with ${first}`, line: `${first} holds ${seat} now. Ask how it is going and where you can help.` };
     if (way.member) return { ...base, do: "holderMessage", title: "Message the seat holder", line: `${first} held ${seat} and is on Merlin. Ask how the work came about.` };
     if (way.invite) return { ...base, do: "holderInvite", title: "Invite them to connect", line: `${first} held ${seat} and isn't on Merlin yet. Your note carries their claim link.` };
     return { ...base, do: "record", title: "Open the company", line: `${first} held ${seat} and isn't on Merlin yet. ${nobody}` };
@@ -807,6 +818,9 @@ export interface PersonNoteIn {
   recent?: string | null;
   /** The company's story facts (lib/outreachStory.ts companyStory), from the page's own record of it. */
   story?: StoryCompany | null;
+  /** A fractional seat of theirs at this company, and how well the member knows them: a peer's note (lib/outreachStory.ts peerNote). */
+  seat?: { id: string; fn: string | null; now: boolean } | null;
+  tie?: PeerTie;
 }
 
 /**
@@ -817,6 +831,9 @@ export interface PersonNoteIn {
 export function personNoteMove(a: PersonNoteIn): { m: Move; row: RadarRow } | null {
   const { company: co, known: k, record: r, role } = a;
   if (!k && !r) return null;
+  // A fractional in a seat there now is caught up with: never asked for an introduction, never told about an open role.
+  const st = a.seat ?? null;
+  if (st?.now && k) return { m: { id: co.id, name: co.name, hidden: false, facts: "", hiring: false, open: null, band: null, why: "", title: "", line: "", way: { kind: "know", person: { name: k.name, title: k.title, email: k.email || (a.email && a.email !== "locked" ? a.email : null), warmth: k.warmth ?? "Cold", last: k.last, meetings: 0, emails: 0, dm: false, google: k.google, notMet: notMetYet(k), seat: st, ...(a.tie ? { tie: a.tie } : {}), ...(!k.email && a.email && a.email !== "locked" ? { unlocked: true } : {}), ...(k.src?.length ? { src: k.src } : {}), ...(k.gsrc?.length ? { gsrc: k.gsrc } : {}), ...(k.profile ? { profile: k.profile } : {}), ...(k.record ? { record: k.record } : {}) } }, do: "message" }, row: { id: co.id, kinds: [], lines: [] } };
   const row: RadarRow = role ? { id: co.id, kinds: ["role"], lines: [`Open role: ${role.title}`] } : { id: co.id, kinds: [], lines: [] };
   const open: Move["open"] = role ? { kind: "role", seatId: role.seatId, title: role.title, fn: null, since: null, posting: null } : null;
   const base = { id: co.id, name: co.name, hidden: false, facts: "", hiring: !!role, open, band: null, why: a.why ?? "", title: "", line: "", ...(a.signal ? { signal: a.signal } : {}), ...(a.recent ? { recent: a.recent } : {}), ...(a.story ? { story: a.story } : {}) };
@@ -830,7 +847,9 @@ export function personNoteMove(a: PersonNoteIn): { m: Move; row: RadarRow } | nu
       ...(k.gsrc?.length ? { gsrc: k.gsrc } : {}),
       ...(k.profile ? { profile: k.profile } : {}),
       ...(k.record ? { record: k.record } : {}),
+      ...(st ? { seat: st, ...(a.tie ? { tie: a.tie } : {}) } : {}),
     };
+    if (st) return { m: { ...base, hiring: false, open: null, way: { kind: "know", person }, do: "message" }, row };
     return { m: { ...base, why: a.why ?? (role ? "" : "You know someone here."), way: { kind: "know", person }, do: a.intro ? "intro" : "message" }, row };
   }
   const p = r!;

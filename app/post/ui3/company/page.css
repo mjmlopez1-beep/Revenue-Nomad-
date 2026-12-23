@@ -56,8 +56,9 @@
 .u3p .cop-chain { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .u3p .cop-chain li { position: relative; display: grid; justify-items: center; align-content: start; gap: 2px; padding: 0 6px; text-align: center; }
 .u3p .cop-chain li + li::before { content: ""; position: absolute; top: 20px; left: -14px; width: 28px; height: 2px; background: var(--m-gold); }
-.u3p .cop-chain b { margin-top: 6px; font-size: var(--m-fs-14); line-height: 1.25; font-weight: 700; overflow-wrap: anywhere; }
-.u3p .cop-chain small { font-size: var(--m-fs-14); line-height: 1.3; color: var(--m-muted); overflow-wrap: anywhere; }
+.u3p .cop-chain b { margin-top: 6px; font-size: var(--m-fs-14); line-height: 1.25; font-weight: 700; overflow-wrap: break-word; }
+/* Whole words, on two short lines at most: a long title ends in an ellipsis, never in the middle of a word. */
+.u3p .cop-chain small { font-size: var(--m-fs-14); line-height: 1.3; color: var(--m-muted); overflow-wrap: break-word; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 100%; }
 .u3p .cop-chain .cop-node { text-align: center; display: grid; justify-items: center; gap: 2px; border: 0; padding: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
 .u3p .cop-node:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .u3p .cop-you { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--m-forest); color: var(--m-on-forest); font-size: var(--m-fs-14); font-weight: 700; }

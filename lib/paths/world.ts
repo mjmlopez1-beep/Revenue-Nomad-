@@ -12,6 +12,7 @@
 import { carriedAcross, committedVersion, fractionalInternals as F, tableInternals as T, type Seed, type State } from "../table";
 import { makeDirectory, type Directory } from "../google/compute";
 import { monthIdx, type WCompany, type WLeader, type WPerson, type WSeat, type World } from "./find";
+import { isSmall } from "./evidence";
 import { nameCo, personKey, slugOf } from "./match";
 import { operatorsOf } from "./operators";
 import { californian } from "../california";
@@ -56,7 +57,7 @@ export function worldOf(seed: Seed, s: State, nowMs = Date.now()): World {
   const shownName = new Map(ops.filter((o) => o.memberId && o.directory).map((o) => [o.memberId!, o.name]));
 
   const companies = new Map<string, WCompany>();
-  for (const c of g.companies.values()) companies.set(c.id, { id: c.id, name: c.name, kind: T.live(c, s, "industry") });
+  for (const c of g.companies.values()) companies.set(c.id, { id: c.id, name: c.name, kind: T.live(c, s, "industry"), small: isSmall(T.live(c, s, "employees")) });
 
   const seats = new Map<string, WSeat>();
   const seatsAt = new Map<string, WSeat[]>();

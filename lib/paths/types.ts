@@ -87,12 +87,34 @@ export interface MemberPaths {
   csv?: ContactsStore;
   /** People the member said are "Not a relationship": their own keys (KnownPersonView.key), at most AWAY_MAX. */
   away?: string[];
+  /** Contacts from these files the member said are, or are not, a fractional on a seat (lib/paths/same.ts), at most SAME_MAX. */
+  same?: SameSaid[];
   /** When the member uploaded a file (ISO), the last IMPORTS_DAILY: the daily limit. Not derived from any file. */
   imports?: string[];
   /** Suggested additions (lib/paths/suggest.ts, RN_SUGGEST): the member's "no" and "added" keys, one-way hashes, never a name. */
   suggest?: { skip: string[]; added: string[] };
   /** Their LinkedIn data export (lib/linkedin): only the derived parts of each use they ticked. */
   lix?: ExportStore;
+}
+
+/** The member's answer to "Is this your contact?" (lib/paths/same.ts): the seat, the name it was asked about, and which of their own contacts. Theirs alone. */
+export interface SameSaid {
+  /** Internal seat id. */
+  seat: string;
+  /** The name both had, as names are matched. */
+  n: string;
+  /** The member's own contact keys: "g:" from Google, "l:" LinkedIn, "c:" their contacts file. */
+  keys: string[];
+  yes: boolean;
+  at: string;
+}
+export const SAME_MAX = 500;
+/** One question for the page: a fractional on a seat, and the member's own contacts with the same name. */
+export interface SameAsk {
+  /** Public seat ids of theirs the member can see. */
+  seats: string[];
+  name: string;
+  options: { token: string; email: string | null; line: string }[];
 }
 
 /** State.paths: member id -> what they uploaded. Nobody else's answer ever reads another member's entry. */
@@ -331,6 +353,8 @@ export interface KnownPersonView {
   away: boolean;
   /** Seats (public ids) the member's own contact matched as their holder ("You know this person"), at companies they can see. */
   seats?: string[];
+  /** The member said this contact is the fractional on those seats ("Yes, that's them"). */
+  said?: true;
   /** Which of the member's Google sources they came from (Contacts, Gmail, Calendar), for the exact source line. */
   gsrc?: NetSource[];
   /** The day they connected on LinkedIn (YYYY-MM-DD), from the member's own connections file. */
@@ -365,6 +389,8 @@ export interface KnownView {
    * listed apart from `people` (they don't work there), for the seat holder's card. The member's own, like `people`.
    */
   holders?: KnownPersonView[];
+  /** "Is this your contact?" (lib/paths/same.ts): fractionals whose name one of the member's own contacts has, waiting for a yes or no. */
+  asks?: SameAsk[];
   /** What each source brought, as counts. */
   sources: { google: boolean; linkedin: number | null; csv: number | null; messages: number };
   /**
@@ -473,8 +499,10 @@ export interface RouteNode {
   initials: string;
   /** The name is behind a lock (the label says what they are instead). */
   locked?: boolean;
-  /** The last node is the company itself (nobody who decides is on file). */
+  /** The last node is the company itself (nobody who decides is on file, or nothing says the one before knows them). */
   company?: boolean;
+  /** What they are at the company itself: they work there, hold a fractional seat there now, or held one. */
+  at?: "works" | "holds" | "held";
 }
 
 /** One link between two nodes: its strength (0 to 1), its word and what it rests on ("6 messages on Merlin"). */
@@ -493,6 +521,8 @@ export interface RouteLink {
   level?: PathLevel;
   strength: number;
   words: string;
+  /** The two know each other, on evidence (lib/paths/evidence.ts): without it no page says "knows" or "can introduce you" (lib/paths/ties.ts). */
+  knows?: true;
   /** Where Merlin knows it from, in a few words: "Your Google contacts and calendar", "Seats on Merlin". */
   from?: string;
 }

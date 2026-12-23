@@ -19,6 +19,7 @@ import { pipelineAct } from "../../pipelineStore";
 import { useApp } from "../../shell/pages";
 import { useUi } from "../../ui";
 import { useCoActs } from "../data";
+import { picOf } from "../coIntel";
 import { Ic } from "../icons";
 import { Av } from "../parts";
 import { PersonBtn } from "../PersonCard";
@@ -189,7 +190,7 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
                   ) : (
                     // A name opens the same card as everywhere.
                     <PersonBtn r={{ companyId: i.c.id, label: n.label, named: true, sub: n.sub }} className="cop-node">
-                      <Av name={n.label} s={40} />
+                      <Av name={n.label} s={40} pic={picOf(i, n.label)} />
                       <b>{n.label}</b>
                     </PersonBtn>
                   )}

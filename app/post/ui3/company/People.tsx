@@ -20,7 +20,7 @@ import { Sheet, useUi } from "../../ui";
 import { ENRICH_EMAIL } from "../../clay/Clay";
 import { useAddThem } from "../AddConfirm";
 import { ConnectContacts, HolderAct, HolderBtn, refOf } from "../CompanyPeople";
-import { hiringManager, hireFnOf, linkedInPeople, openRolesOf, seatWays, webLink, type CoPerson, type SeatLine, type SeatWay } from "../coIntel";
+import { hiringManager, picOf, hireFnOf, linkedInPeople, openRolesOf, seatWays, webLink, type CoPerson, type SeatLine, type SeatWay } from "../coIntel";
 import { Ic } from "../icons";
 import { Av } from "../parts";
 import { DraftBtn, PersonBtn, addInOf, cardCo, useEmailState, type PersonRef } from "../PersonCard";
@@ -54,7 +54,7 @@ export function PeopleCard({ i, name, record, routes, all, seats, fn, focus, dea
   const hireFn = useMemo(() => hireFnOf(i, fn), [i, fn]);
   const hm = useMemo(() => hiringManager(all, hireFn, shown(i.c.cells.employees), !!hireFn && openRolesOf(i).some((r) => r.fn === hireFn)), [all, hireFn, i]);
   const rows = useMemo(() => peopleRows({ all, decides: hm.person, seats, routes, way: record?.wayIn ?? { nodes: [], route: null }, with: deal && deal.stage !== "reach" ? deal.to : null, hidden }), [all, hm.person, seats, routes, record, deal, hidden]);
-  const ways = useMemo(() => new Map(seatWays(seats).map((w) => [w.s.id, w])), [seats]);
+  const ways = useMemo(() => new Map(seatWays(seats, true).map((w) => [w.s.id, w])), [seats]);
   const atFocus = focus ? rows.findIndex((r) => r.x?.p?.id === focus || r.seat?.id === focus) : -1;
   const list = open ? rows : firstOf(rows, PEOPLE_SHOWN, atFocus);
   const mine = seats.filter((s) => s.you);
@@ -151,7 +151,8 @@ function RecordSheet({ i, at, onClose }: { i: CoInfo; at: { k: "seats" | "people
 function Row({ i, r, way, onAsk, onLocked, onSeat, onDetails }: { i: CoInfo; r: PageRow; way: SeatWay | null; onAsk: (route: string) => void; onLocked: () => void; onSeat: (id: string) => void; onDetails: (id: string) => void }) {
   const s = r.seat;
   const ref: PersonRef | null = r.x ? { ...refOf(i, r.x), ...(r.x.p ? { onDetails: () => onDetails(r.x!.p!.id) } : {}) } : r.kind === "via" ? { companyId: null, label: r.label, named: true, sub: r.why } : null;
-  const face = <Av name={r.name ?? ""} s={40} hid={!r.name} pic={s && r.name ? s.e.holderPic : null} />;
+  // One person, one picture: the same as in the way in above and on their card (coIntel.ts picOf).
+  const face = <Av name={r.name ?? ""} s={40} hid={!r.name} pic={s && r.name ? s.e.holderPic : picOf(i, r.name)} />;
   const who = ref ? (
     <PersonBtn r={ref} className="cop-who">
       {face}
@@ -192,13 +193,13 @@ function RowAct({ i, r, pref, way, onAsk, onLocked }: { i: CoInfo; r: PageRow; p
   if (r.route && r.name)
     return (
       <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => onAsk(r.route!)} data-co-ask>
-        Ask {first(r.name)}
+        {r.catchUp ? "Catch up with" : "Ask"} {first(r.name)}
       </button>
     );
   if (r.x && pref) return <PersonAct i={i} r={r} pref={pref} />;
   if (!way) return null;
   // Not on Merlin and no claim link: their card has the ways to reach them.
-  if (way.act === "profile" && r.name)
+  if (way.act === "profile" && r.name && !way.s.active)
     return (
       <HolderBtn i={i} w={way} onRecord={onLocked} className="m-btn m-btn-secondary m-btn-sm">
         Reach {first(r.name)}

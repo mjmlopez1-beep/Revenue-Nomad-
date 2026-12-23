@@ -23,6 +23,7 @@
 import { seatTitle } from "@/lib/seatTitle";
 import { wayInKind, type WayInKind } from "@/lib/wayIn";
 import type { Cell, CompanyRec, EngagementRec, PersonRec } from "@/lib/tableTypes";
+import type { CoInfo } from "../model";
 import type { KnownPersonView } from "@/lib/paths/types";
 import { FN_HEADS, decidesByTitle, deciderRank, largeCompany, smallCompany } from "@/lib/decidesTitle";
 import { withCommas } from "@/lib/withCommas";
@@ -321,11 +322,30 @@ export function companyWayKind(best: { between: number; src?: string } | null | 
  * member's own seat, never a current fractional in their own function, never a seat with nobody
  * on file, and never a name the record doesn't show.
  */
-export function seatWays(seats: SeatLine[]): SeatWay[] {
+/** The picture of whoever goes by this name at the company, from their seat there: every page draws the same one. */
+export function picOf(i: CoInfo, name: string | null | undefined): EngagementRec["holderPic"] | null {
+  if (!name) return null;
+  const k = nameKey(name);
+  for (const e of i.c.engagements) {
+    const op = e.cells.operator as { s: string; v?: string } | undefined;
+    if (e.holderPic && op?.s === "value" && op.v && nameKey(op.v) === k) return e.holderPic;
+  }
+  return null;
+}
+
+/** The seat a name holds there now, else the latest they held: a fractional's note is a peer's (lib/outreachStory.ts peerNote). */
+export function seatOfName(i: CoInfo, name: string | null | undefined, myFn: string | null = null): SeatLine | null {
+  if (!name || i.c.hidden) return null;
+  const k = nameKey(name);
+  const mine = seatsOf(i, myFn).filter((s) => !s.you && s.name && nameKey(s.name) === k);
+  return mine.find((s) => s.active) ?? mine[0] ?? null;
+}
+
+export function seatWays(seats: SeatLine[], /** The People list: a fractional there now in the member's own function is on it too, to catch up with. Never a way in. */ peers = false): SeatWay[] {
   const out: SeatWay[] = [];
   const seen = new Set<string>();
   for (const s of seats) {
-    if (s.you || s.rival || s.holder === "nobody" || s.holder === "hidden") continue;
+    if (s.you || (s.rival && !(peers && s.name)) || s.holder === "nobody" || s.holder === "hidden") continue;
     if (s.name) {
       const k = nameKey(s.name);
       if (seen.has(k)) continue;
