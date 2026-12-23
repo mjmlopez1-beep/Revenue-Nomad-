@@ -207,7 +207,7 @@ export function peopleRows(x: PeopleIn): PageRow[] {
   for (const r of via) if (!routeOf.has(nameKey(r.nodes[1].label))) routeOf.set(nameKey(r.nodes[1].label), r);
   const rank = (s: SeatLine) => (s.active ? 0 : 2) + (s.name ? 0 : 1);
   const seats = x.seats.filter((s) => !s.you && s.holder !== "nobody").map((s, n) => ({ s, n })).sort((a, b) => rank(a.s) - rank(b.s) || a.n - b.n).map((y) => y.s);
-  const putSeats = (some: readonly SeatLine[]) => {
+  const putSeats = (some: readonly SeatLine[], known = false) => {
     for (const s of some) {
       const k = s.name ? nameKey(s.name) : null;
       const had = k ? by.get(k) : null;
@@ -221,11 +221,11 @@ export function peopleRows(x: PeopleIn): PageRow[] {
       }
       const more = k ? seats.filter((o) => o !== s && o.name && nameKey(o.name) === k).length : 0;
       const role = s.role || s.fn ? s.what : "fractional";
-      put({ key: `s:${s.id}`, kind: "seat", name: s.name, label: s.name ?? (s.holder === "hidden" ? "A fractional, name hidden" : `Their ${s.active ? "current" : "former"} ${role}`), why: cap(seatLineWords(s, more, !!s.name || s.holder === "hidden")), x: null, seat: s, route: k ? routeOf.get(k)?.id ?? null : null, ...(s.active ? { catchUp: true as const } : {}) });
+      put({ key: `s:${s.id}`, kind: "seat", name: s.name, label: s.name ?? (s.holder === "hidden" ? "A fractional, name hidden" : `Their ${s.active ? "current" : "former"} ${role}`), why: `${known ? "You know them. " : ""}${cap(seatLineWords(s, more, !!s.name || s.holder === "hidden"))}`, x: null, seat: s, route: k ? routeOf.get(k)?.id ?? null : null, ...(s.active ? { catchUp: true as const } : {}) });
     }
   };
   // A seat holder the member knows themself comes before anyone who only leads to them.
-  putSeats(seats.filter((s) => s.name && ((r) => !!r && youKnowFirst(r))(routeOf.get(nameKey(s.name)))));
+  putSeats(seats.filter((s) => s.name && ((r) => !!r && youKnowFirst(r))(routeOf.get(nameKey(s.name)))), true);
   for (const [k, r] of routeOf) {
     const had = by.get(k);
     if (had) {

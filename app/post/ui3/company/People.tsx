@@ -65,7 +65,7 @@ export function PeopleCard({ i, name, record, routes, all, seats, fn, focus, dea
   // With no LinkedIn page on file, their website's front page (never a deep page that may have moved).
   const site = !hm.person && !hidden && !find ? webLink(shown(i.c.cells.website)) : null;
   if (hidden && !rows.length) return null;
-  const knowsNobody = !hidden && !rows.some((r) => r.kind === "via" || r.x?.k);
+  const knowsNobody = !hidden && !rows.some((r) => r.kind === "via" || r.route || r.x?.k);
   return (
     <section className="m-panel cop-card" id={sectionId("people")} aria-labelledby="co-people-h" data-co-people={rows.length}>
       <p className="m-eyebrow cop-label">People</p>

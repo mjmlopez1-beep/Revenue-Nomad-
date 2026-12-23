@@ -365,6 +365,8 @@ export function HolderAct({ i, w, onRecord, quiet = false }: { i: CoInfo; w: Pic
   const s = w.s;
   const name = s.name;
   const known = useHolderKnown(i, s);
+  // One lime button on the card: the question above, while it waits.
+  const asking = !!useSameAsk(i, s);
   // A locked company's seat holder opens with the company, by the head's one Unlock button: no button of its own (owner 2026-12-14).
   if (w.act === "company") return null;
   if (w.act === "see")
@@ -379,7 +381,7 @@ export function HolderAct({ i, w, onRecord, quiet = false }: { i: CoInfo; w: Pic
   if (s.active)
     return (
       <>
-        <button type="button" className={`m-btn m-btn-sm ${quiet ? "m-btn-secondary" : "m-btn-primary"}`} onClick={() => setDraft(holderDraft(i, s, "merlin", known))} title={`A note to ${first(name)} in your voice. Nothing goes out until you send it.`} data-catch-up>
+        <button type="button" className={`m-btn m-btn-sm ${quiet || asking ? "m-btn-secondary" : "m-btn-primary"}`} onClick={() => setDraft(holderDraft(i, s, "merlin", known))} title={`A note to ${first(name)} in your voice. Nothing goes out until you send it.`} data-catch-up>
           Catch up with {first(name)}
         </button>
         {!quiet && s.invite && !s.member && <ConnectInvite p={{ who: `s:${s.id}`, name, fn: s.fn ?? null, path: s.invite.path, at: s.invite.at, n: s.invite.n, connected: s.invite.connected }} me={ui.me.name} />}

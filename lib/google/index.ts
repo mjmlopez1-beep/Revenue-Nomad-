@@ -36,7 +36,8 @@ import {
 import { seal, unseal } from "./crypto";
 import * as G from "./api";
 import { forgetGrant, sendGrantToken } from "../send";
-import { CLAUDE_FIELDS, RELATIONSHIPS, calendarSource, cleanDate, contactsSource, gmailSource, looksLikeText, makeDirectory, matchDomain, matchOrg, type Directory } from "./compute";
+import { CLAUDE_FIELDS, RELATIONSHIPS, calendarSource, cleanDate, contactsSource, gmailSource, looksLikeText, makeDirectory, matchDomain, matchOrg, nameMatchKey, type Directory } from "./compute";
+export { nameMatchKey };
 
 const DAY = 86_400_000;
 export const WINDOW_MONTHS = 24;
@@ -256,7 +257,8 @@ export async function syncMember(memberId: string, nowMs = Date.now()): Promise<
     const n = netOf(s, memberId);
     if (!m || !n) return { ok: false, error: "gone" };
     const own = ownDomains(m, n);
-    const dir = directory(seed, s);
+    // Someone whose name a fractional on a seat has is kept even with no title and no company, to ask "Is this your contact?" (lib/paths/same.ts).
+    const dir: Directory = { ...directory(seed, s), holders: new Set(holderNameIndex(seed, s).keys()) };
     const from = nowMs - WINDOW_MONTHS * 30.44 * DAY;
     const out: { cal?: SourceData; con?: SourceData; gm?: SourceData; google?: { at?: string; error?: string }; gmail?: { at?: string; error?: string } } = {};
     let error: string | undefined;
@@ -395,7 +397,7 @@ function peopleOf(srcs: (SourceData | undefined)[]): { names: Set<string>; email
   const emails = new Set<string>();
   for (const src of srcs) {
     if (!src) continue;
-    for (const p of [...Object.values(src.companies).flatMap((c) => c.people), ...(src.loose ?? [])]) {
+    for (const p of [...Object.values(src.companies).flatMap((c) => c.people), ...(src.loose ?? []), ...(src.sameName ?? [])]) {
       if (p.name) names.add(p.name.trim().toLowerCase());
       if (p.email) emails.add(p.email.trim().toLowerCase());
     }
@@ -518,17 +520,6 @@ function heldSeats(seed: Seed, s: State, m: Member, want: Set<string>): Map<stri
 
 /* ---------- "You know this person": the member's own contacts who hold a seat ---------- */
 
-/** A name as matching reads it: accents and case folded, first and last word only ("Pat J. Lee" -> "pat lee"). Null for a one-word name. */
-export function nameMatchKey(name: string | null | undefined): string | null {
-  const w = String(name ?? "")
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .split(/[^a-z]+/)
-    .filter(Boolean);
-  if (w.length < 2 || w[0].length < 2 || w[w.length - 1].length < 2) return null;
-  return `${w[0]} ${w[w.length - 1]}`;
-}
 /** A title that reads like a fractional's own: fractional, interim, part-time, an advisor, a consultant, "fCMO". */
 export const FRACTIONAL_TITLE = /\b(fractional|interim|part[- ]time|advis[eo]r|advisory|consultant|consulting|freelance|outsourced|on[- ]demand|f(cmo|cro|cfo|coo|cto|cpo))\b/i;
 
@@ -580,7 +571,7 @@ export function poolOf(n: MemberNetwork): Map<string, NetPerson> {
   if (pool) return pool;
   pool = new Map();
   for (const id of networkIds(n)) for (const p of mergeCompany(n, id)?.people ?? []) if (!pool.has(p.key)) pool.set(p.key, p);
-  for (const p of mergedLoose(n)) if (!pool.has(p.key)) pool.set(p.key, p);
+  for (const p of mergedLoose(n, true)) if (!pool.has(p.key)) pool.set(p.key, p);
   pools.set(n, pool);
   return pool;
 }
@@ -606,9 +597,12 @@ export function seatMatchesOf(seed: Seed, s: State, m: Member, n: MemberNetwork 
   const hidden = new Set(n.notPeople ?? []);
   const byEmail = new Map(idx.all.filter((x) => x.email).map((x) => [x.email.trim().toLowerCase(), x]));
   const pool = poolOf(n);
+  // An answer holds for every seat of the one person it was asked about, and for nobody else of that name who comes on file later.
   const said = new Map<string, boolean>();
-  // An answer holds for every seat under the name it was asked about: the same one person.
-  for (const x of n.same ?? []) if (names.get(x.n)?.includes(x.seat)) for (const k of x.keys) said.set(`${k}|${x.n}`, x.yes);
+  if (n.same?.length) {
+    const of = F.personIndex(g, s).groupOf;
+    for (const x of n.same) for (const id of names.get(x.n) ?? []) if (id === x.seat || (of.has(id) && of.get(id) === of.get(x.seat))) for (const k of x.keys) said.set(`${k}|${id}`, x.yes);
+  }
   const out: SeatMatch[] = [];
   const seen = new Set<string>();
   for (const p of pool.values()) {
@@ -617,8 +611,10 @@ export function seatMatchesOf(seed: Seed, s: State, m: Member, n: MemberNetwork 
     const who = p.email ? byEmail.get(p.email.trim().toLowerCase()) : undefined;
     if (who && who.id !== m.id) for (const id of seatsOf.get(who.id) ?? []) cands.push({ id, via: "email" });
     const k = nameMatchKey(p.name);
-    const yes = k ? said.get(`g:${p.key}|${k}`) : undefined;
-    if (k && (yes || (p.title && yes === undefined))) for (const id of names.get(k) ?? []) cands.push({ id, via: yes ? "said" : "name" });
+    for (const id of (k && names.get(k)) || []) {
+      const yes = said.get(`g:${p.key}|${id}`);
+      if (yes || (p.title && yes === undefined)) cands.push({ id, via: yes ? "said" : "name" });
+    }
     for (const c of cands) {
       const e = g.engagements.get(c.id);
       if (!e || seen.has(`${p.key}|${e.id}`) || !known.has(e.companyId)) continue;
@@ -904,11 +900,11 @@ function introsOf(list: NetCompanyView[], loose: LooseView[]): IntroView[] {
 }
 
 /** The member's people at no company on Merlin, merged across sources (as their sources keep them). */
-function mergedLoose(n: MemberNetwork | undefined): LoosePerson[] {
+function mergedLoose(n: MemberNetwork | undefined, named = false): LoosePerson[] {
   if (!n) return [];
   const by = new Map<string, LoosePerson>();
   for (const src of [n.cal, n.con, n.gm]) {
-    for (const p of src?.loose ?? []) {
+    for (const p of named ? [...(src?.loose ?? []), ...(src?.sameName ?? [])] : src?.loose ?? []) {
       const was = by.get(p.key);
       if (!was) {
         by.set(p.key, { ...p, src: [...p.src] });

@@ -8,6 +8,7 @@
  *
  * Pure, relative type imports only: the app and the server read it.
  */
+import { shorten } from "../seatTitle";
 import type { RouteNode, RouteView } from "./types";
 
 type R = Pick<RouteView, "nodes" | "links" | "between" | "src" | "type" | "way">;
@@ -51,4 +52,33 @@ export function wayLine(r: R): string {
   const tail = a.at === "holds" ? where : (knows ?? where);
   if (!tail) return `${start}.`;
   return youKnowFirst(r) ? `${start}, who ${tail}.` : `${start} ${tail}.`;
+}
+
+/** Letters a line of the route picture holds at 360 wide. */
+const PIC_LINE = 13;
+/**
+ * A title under a face in the route picture: one or two short lines of whole words at phone width. "Co-Founder and Chief
+ * Executive Officer" is "Co-Founder and CEO", "Holds their fractional Growth seat" is "Fractional Growth". The full title is
+ * on the person's card.
+ */
+export function picTitle(raw: string | null | undefined): string | null {
+  let t = String(raw ?? "").split("·")[0].replace(/\s+/g, " ").trim();
+  if (!t) return null;
+  const seat = /^(Holds|Held) their (?:fractional )?(.+?) seat$/i.exec(t);
+  if (seat) t = /^holds$/i.test(seat[1]) ? `Fractional ${seat[2]}` : `Past ${seat[2]}`;
+  t = shorten(t).split(/[,|;(]|\s[-–]\s/)[0].trim();
+  const words = t.split(" ");
+  const kept: string[] = [];
+  let line = 0;
+  let len = 0;
+  for (const w of words) {
+    if (len && len + 1 + w.length > PIC_LINE) {
+      if (line === 1) break;
+      line = 1;
+      len = w.length;
+    } else len += (len ? 1 : 0) + w.length;
+    kept.push(w);
+  }
+  while (kept.length < words.length && kept.length > 1 && /^(of|and|for|the|&|to|in|at)$/i.test(kept[kept.length - 1])) kept.pop();
+  return kept.join(" ") + (kept.length < words.length ? "…" : "");
 }
