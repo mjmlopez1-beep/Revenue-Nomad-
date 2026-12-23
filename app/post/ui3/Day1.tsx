@@ -21,12 +21,11 @@ import { usePipeline, pipelineAct } from "../pipelineStore";
 import { useApprove, useSendOn, draftKey } from "../send/Send";
 import { BrandLogo } from "../../ui/BrandLogo";
 import { NoEmail } from "../NoEmail";
-import { coPeople, reportLine, type CoPerson } from "./coIntel";
+import { deciderOf, type CoPerson } from "./coIntel";
 import { useTargets, warmList, warmTotal, useWarmShared } from "./data";
 import { Av, Chip } from "./parts";
 import { Ic } from "./icons";
 import { useDialog } from "./work/parts";
-import type { CoInfo } from "../model";
 import "./day1.css";
 
 /** "DAY 1 · STEP 3 OF 7" with its bar: the number and the count from the journey itself (journey.ts stepOf), never typed in. */
@@ -45,13 +44,6 @@ export function Day1Head({ n, of }: { n: number; of: number }) {
   );
 }
 
-/** Who decides at a company, from what is on file (coIntel.ts reportLine): the person the member's seat reports to, else the top. */
-export function deciderOf(i: CoInfo, fn: string | null, title: string | null): CoPerson | null {
-  const all = coPeople(i, undefined);
-  const r = reportLine(all, fn, title, i.c.cells.employees?.s === "value" ? i.c.cells.employees.v : null);
-  const p = r?.to ?? r?.top ?? null;
-  return p && p.name ? p : null;
-}
 /** Their email cell, and whether it is open for the member now. */
 function emailOf(p: CoPerson | null): { ready: boolean; open: string | null } {
   const cell = p?.p?.cells.email;

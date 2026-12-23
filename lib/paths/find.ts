@@ -80,6 +80,8 @@ export interface WCompany {
   kind: string | null;
   /** 200 people or fewer on file (lib/paths/evidence.ts): two people there at the same time would have met. Absent or false: unknown or larger. */
   small?: boolean;
+  /** Employees on file, for who decides there (lib/decidesTitle.ts). */
+  size?: string | null;
 }
 export interface World {
   nowIdx: number;
@@ -367,9 +369,9 @@ export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<
       // Decides there only where Merlin's own decider logic says so (lib/decidesTitle.ts, the company page's rule too): the
       // top of the company or the head of the member's function by title, or on file as a decision maker with no title that says otherwise (mayDecide). Anyone else they
       // know there (a Head of Operations, for a Sales fractional) is a way in who works there, never "who decides".
-      const coName = w.companies.get(c.companyId)?.name;
-      if (decidesByTitle(c.title, me.words.fn, coName) || (!c.title && leaders.some((l) => l.companyId === c.companyId && decidesByTitle(l.title ?? null, me.words.fn, coName)))) add(c.companyId, 1, BASE.leads, 1, { kind: "leads" });
-      else if (dmHere && mayDecide(c.title, me.words.fn, coName)) add(c.companyId, 1, BASE.leads * 0.97, 1, { kind: "leads" });
+      const co = w.companies.get(c.companyId);
+      if (decidesByTitle(c.title, me.words.fn, co?.name, co?.size) || (!c.title && leaders.some((l) => l.companyId === c.companyId && decidesByTitle(l.title ?? null, me.words.fn, co?.name, co?.size)))) add(c.companyId, 1, BASE.leads, 1, { kind: "leads" });
+      else if (dmHere && mayDecide(c.title, me.words.fn, co?.name, co?.size)) add(c.companyId, 1, BASE.leads * 0.97, 1, { kind: "leads" });
       else add(c.companyId, 1, BASE.works, 1, { kind: "works" });
     }
     for (const l of leaders) {

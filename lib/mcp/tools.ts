@@ -76,7 +76,7 @@ import { isFullTimeRole, roleKey } from "../matchRules";
 import { countsAsDemand, groupOf, kindLabel, networkGroupTitle } from "../oppKind";
 import { seatGoing, seatSaidNow } from "../seatNow";
 import { MORE_MOVES_LINE, buyerWhat, findBuyer, hiredWords, isBuyer, knowLine, moveWithoutPerson, type FindBuyer } from "../moves";
-import { decidesFor } from "../decidesTitle";
+import { decidesFor, sizeOnFile } from "../decidesTitle";
 import { draftNote, noteFacts } from "../moveNote";
 import { VOICE_FIELDS, VoiceProblem, cleanVoice, styleOf, voiceRows } from "../voice";
 import { saveSetupDraft, saveVoice, setupDone, voiceOf } from "../table";
@@ -446,7 +446,7 @@ export function warmPaths(i: CoInfo, mv?: MemberView, base = publicBase() ?? "")
       name: read(p.cells.name, personLocked(p, hidden, "name")),
       person_id: p.id,
       // A decision maker at the company, or the exec who hired or managed a fractional on a seat (lib/moves isBuyer): the buyer, as the app counts them.
-      ...(isBuyer(p, !!e) && decidesFor(p, mv?.view.me?.function ?? null, i.c.name) ? { decision_maker: true } : {}),
+      ...(isBuyer(p, !!e) && decidesFor(p, mv?.view.me?.function ?? null, i.c.name, sizeOnFile(i.c)) ? { decision_maker: true } : {}),
       ...(p.cells.name.s === "locked" ? (hidden ? { unlock_first: company } : { unlock: { entity: "person", id: p.id, field: "name" }, opens: "their name and title, 1 credit" }) : {}),
     });
   }

@@ -19,7 +19,7 @@
  * its rate by its state ("Rates are on Pro"), and its ways in and who decides by their count.
  */
 import { functionOf } from "./tableFields";
-import { decidesFor } from "./decidesTitle";
+import { decidesFor, sizeOnFile } from "./decidesTitle";
 import { memberRecs, stateVersion, tableInternals as T, type MemberRecs } from "./table";
 import type { CompanyRec, EngagementRec } from "./tableTypes";
 import { lastWrite } from "./readShare";
@@ -472,7 +472,7 @@ export async function hiringCompany(token: string | null, pub: string, opts: { a
   const people = i.people.map((x) => x.p);
   const prof = R.s.profiles[R.member.id];
   const myFn = prof?.function ?? functionOf(prof?.title || R.member.title);
-  const deciders = people.filter((p) => DECIDE.has(shown(p.cells.relationship) ?? "") && decidesFor(p, myFn, c.name));
+  const deciders = people.filter((p) => DECIDE.has(shown(p.cells.relationship) ?? "") && decidesFor(p, myFn, c.name, sizeOnFile(c)));
   const list = (deciders.length ? deciders : people).slice(0, 4);
   const decides = {
     n: (deciders.length ? deciders : people).length,

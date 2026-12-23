@@ -1,6 +1,6 @@
 "use client";
 
-import { decidesFor } from "@/lib/decidesTitle";
+import { decidesFor, sizeOnFile } from "@/lib/decidesTitle";
 import { PageShell } from "./frames";
 
 /**
@@ -468,7 +468,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
   const known = useKnown().known;
   const mine = (known?.people ?? []).filter((p) => p.company === i.c.id && !p.away).slice(0, 2);
   const { deal, inPipe, lockedAdd, opening, openAndAdd, addPipe, acts } = usePipeAdd(i);
-  const dec = i.c.hidden || mine.length ? null : i.people.find((x) => x.p.cells.name?.s === "value" && /decision maker|hiring/i.test(x.p.cells.relationship?.s === "value" ? x.p.cells.relationship.v : "") && decidesFor(x.p, c.me.function, i.c.name)) ?? null;
+  const dec = i.c.hidden || mine.length ? null : i.people.find((x) => x.p.cells.name?.s === "value" && /decision maker|hiring/i.test(x.p.cells.relationship?.s === "value" ? x.p.cells.relationship.v : "") && decidesFor(x.p, c.me.function, i.c.name, sizeOnFile(i.c))) ?? null;
   // The way in, by the one decision Home, the table view and the company page share (lib/wayIn.ts): someone they know, then a
   // fractional who works there now, who decides, then one who held a seat there (named only where the record shows the name).
   const holders = i.c.hidden ? [] : i.engs.filter((e) => !e.yours && e.cells.operator?.s === "value" && shown(e.cells.status) !== "Open role");
