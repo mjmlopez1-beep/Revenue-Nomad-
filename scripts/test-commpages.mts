@@ -191,7 +191,7 @@ try {
     const x = JSON.stringify((await t.exportState()).grow?.connects ?? []);
     check("the export holds neither", !x.includes("mem_way") && !x.includes("mem_nay"));
     const V = src("app/post/ui3/work/community/FractionalsView.tsx");
-    check("the page reads both lists from the server's own words, and says Request sent for each", /peers\.asked\.map\(\(p\) => person\(p, `Waiting for \$\{p\.first\}`, p\.title, <span className="cmx-sent">Request sent/.test(V) && !/connects/.test(V));
+    check("the page reads both lists from the server's own words, and says Request sent for each", /asked\.map\(\(p\) => person\(p, `Waiting for \$\{p\.first\}`, p\.title, <span className="cmx-sent">Request sent/.test(V) && !/connects/.test(V));
     check("the server reads asksTo and asksBy, never the kept requests", /asksTo\(x\.s\.grow, x\.me\.id\)/.test(src("lib/peers.ts")) && /asksBy\(x\.s\.grow, x\.me\.id\)/.test(src("lib/peers.ts")) && !/\.connects/.test(src("lib/peers.ts")));
     // Hiding took Asa's request back: they ask again.
     await act("grow.connect", "mem_ask", HUB);
@@ -276,9 +276,13 @@ async function browser() {
   s.peers.passes = [p1("lpmaya", "mem_loop_maya", me, "c_lpbrightline", 1, "new", "They need a sales lead before marketing."), p1("lpowen", me, "mem_loop_owen", "c_lpporthaven", 6, "taken", "Needs a finance lead.")];
   s.peers.teams = [];
   s.grow ??= {};
-  s.grow.pairs = [{ a: me, b: "mem_loop_dana", at: iso(20), files: true }];
-  s.grow.connects = [{ by: "mem_loop_leah", to: me, at: iso(1) }];
-  // Dana (in each other's contacts) and Leah (a request that waits) wrote to the member and have not chosen how their names show.
+  s.grow.connects = [{ by: me, to: "mem_loop_dana", at: iso(21), yes: iso(20) }, { by: "mem_loop_leah", to: me, at: iso(1) }, { by: "mem_loop_theo", to: me, at: iso(2) }];
+  // Casey is connected with nobody, and has two members in their own contacts: Maya chose her full name, Dana has not chosen.
+  const own = s.paths[H.ID.CAL].linkedin;
+  const inFile = (name: string, c: string, p: string) => ({ f: name.split(" ")[0], l: name.split(" ")[1], c, p, d: "2024-02-02", u: `${name.split(" ")[0].toLowerCase()}-in-file` });
+  s.paths[H.ID.CAL] = { ...s.paths[H.ID.CAL], linkedin: { ...own, rows: [...own.rows, inFile("Maya Chenmade", "Brightline Health", "Fractional CMO"), inFile("Dana Whitmade", "Halcyon Freight", "Fractional CFO")] } };
+  for (const id of ["mem_loop_theo"]) delete s.profiles[id].fractionals;
+  // Dana (said yes to the member's request) and Leah (a request that waits) wrote to the member and have not chosen how their names show.
   for (const id of ["mem_loop_dana", "mem_loop_leah"]) delete s.profiles[id].fractionals;
   const people = JSON.parse(readFileSync(path.join(served, "intel-seed.json"), "utf8")).members;
   const whole = (id: string) => people.find((m: any) => m.id === id).name as string;
@@ -354,9 +358,24 @@ async function browser() {
         await p.getByRole("button", { name: "Open pipeline" }).waitFor({ timeout: 15_000 });
         check("Take it: in the pipeline, with Open pipeline and Thank Maya", /is in your pipeline\.$/.test(await h1()) && (await p.getByRole("button", { name: "Thank Maya" }).count()) === 1, await h1());
         await go("?p=peers&conn=1", '[data-conn="asks"]');
-        await p.locator('[data-conn="asks"]').getByRole("button", { name: "Not now" }).click();
-        await p.locator('[data-conn="asks"]').waitFor({ state: "detached", timeout: 15_000 });
+        const asks = p.locator('[data-conn="asks"] li');
+        await asks.filter({ hasText: "Leah" }).getByRole("button", { name: "Not now" }).click();
+        await asks.filter({ hasText: "Leah" }).waitFor({ state: "detached", timeout: 15_000 });
         check("Not now takes the request off the page", !/Leah/.test(await p.locator(".cmx-conn").innerText()));
+        // Theo has not chosen how his name shows: short while he asks, in full from the yes on.
+        const theo = whole("mem_loop_theo");
+        const card = async () => {
+          await p.locator(".cmx-conn .cmx-open", { hasText: "Theo" }).first().click();
+          const t = await p.getByRole("dialog").first().innerText();
+          await p.keyboard.press("Escape");
+          await p.waitForTimeout(500);
+          return t;
+        };
+        const was = await card();
+        await asks.filter({ hasText: "Theo" }).getByRole("button", { name: /^Connect/ }).click();
+        const now = await p.locator('[data-conn="connected"] li', { hasText: theo }).first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
+        const after = now ? await card() : "";
+        check("a yes turns Theo G. into his full name, on the list and on his card", was.includes("Theo G.") && !was.includes(theo) && now && after.includes(theo), { was: was.slice(0, 80), now, after: after.slice(0, 80) });
       }
       if (w === 1440) {
         // A wide monitor: one, two or three cards fill the row, never an empty column (owner's rule on card rows).
@@ -395,6 +414,28 @@ async function browser() {
         await p.setViewportSize({ width: w, height: h });
       }
       if (w !== 320) {
+        // Nobody connected yet: people the member knows, in their contacts first, each with Connect.
+        const z = await b.newContext({ viewport: { width: w, height: h }, timezoneId: "UTC", ...(w < 500 ? { isMobile: true, hasTouch: true } : {}) });
+        await z.addInitScript("window.__name = (f) => f;");
+        await z.addCookies([{ name: "rn_table", value: H.TOK.CAL, url: BASE }]);
+        const zp = await z.newPage();
+        await zp.goto(`${BASE}/?p=peers&conn=1`, { waitUntil: "domcontentloaded" });
+        await zp.locator('[data-conn="known"] li').first().waitFor({ timeout: 60_000 });
+        // The once-only offer to invite people from their file may open over the page: closed, as a member would.
+        await zp.locator(".gw-scrim").waitFor({ timeout: 6_000 }).then(() => zp.keyboard.press("Escape"), () => undefined);
+        await zp.locator(".gw-scrim").waitFor({ state: "detached" });
+        const rows = () => zp.locator('[data-conn="known"] li').evaluateAll((els: HTMLElement[]) => els.map((e) => ({ name: e.querySelector(".cmx-open")!.textContent!.trim(), pill: e.querySelector(".cmx-pill")?.textContent ?? "", act: e.querySelector(".cmx-go")!.textContent!.trim(), top: Math.round(e.getBoundingClientRect().top) })));
+        const first = await rows();
+        const inContacts = first.filter((x: any) => x.pill === "In your contacts");
+        check(`${w}: nobody connected yet lists up to 5 people they know, in their contacts first, each with Connect`, first.length >= 2 && first.length <= 5 && inContacts.length === (w === 1440 ? 2 : 1) && first.slice(0, inContacts.length).every((x: any) => x.pill === "In your contacts") && first.every((x: any) => /^Connect/.test(x.act)), first);
+        if (w === 1440) {
+          check("1440: Dana has not chosen, so she shows short beside Maya in full", first.some((x: any) => x.name === "Dana W.") && first.some((x: any) => x.name === whole("mem_loop_maya")), first);
+          await zp.locator('[data-conn="known"] li', { hasText: "Dana W." }).getByRole("button", { name: /^Connect/ }).click();
+          await zp.locator('[data-conn="known"] li', { hasText: "Dana W." }).getByText("Request sent").waitFor({ timeout: 15_000 });
+          const then = await rows();
+          check("1440: asked, the row says Request sent where it stands, still short, and no other row moves", then.map((x: any) => x.name).join() === first.map((x: any) => x.name).join() && then.every((x: any, i: number) => Math.abs(x.top - first[i].top) < 2) && (await zp.locator('[data-conn="waiting"]').count()) === 0, then);
+        } else check(`${w}: the one asked before waits under it, still by the short name`, /Waiting for Dana/.test(await zp.locator('[data-conn="waiting"]').innerText()) && !(await zp.locator("main").innerText()).includes(whole("mem_loop_dana")));
+        await z.close();
         for (const [k, name] of Object.entries(NAMES)) {
           await go("?p=messages", ".ms2-rows");
           const row = p.locator(".ms2-rows button", { hasText: name }).first();

@@ -200,6 +200,20 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
   const waiting = inConnected ? !peers && !peersFailed : !ready && !failed;
   const head = waiting ? null : fractionalsHead({ view: viewOn, doors: doors.length, rows: all.length, scoped, connected: conns ? conns.length : null });
   const noneYet = inConnected && conns?.length === 0 && !peers?.asks?.length;
+  // Nobody connected yet: up to 5 on Merlin the member already knows, the people in their contacts first, then same clients.
+  // Kept as drawn, so a row that was just asked says "Request sent" where it stands and no other row moves under the tap.
+  const kept = useRef<{ q: string; ids: string[] } | null>(null);
+  const known = (() => {
+    if (!noneYet || !data || !peers) return [];
+    const byId = new Map(records.map((r) => [r.id, r]));
+    if (kept.current?.q !== q) {
+      const asked = new Set((peers.asked ?? []).map((p) => p.id));
+      const open = (r: FractionalRec) => !!r.memberId && !!r.name && !r.you && !r.locked && !r.connected && !muted.has(r.memberId) && !asked.has(r.memberId);
+      const inOrder = [...fxRows(textRecs, "know", fxNone(), ctx), ...fxRows(textRecs, "same", fxNone(), ctx)].filter(open);
+      kept.current = { q, ids: [...new Set(inOrder.map((r) => r.id))].slice(0, 5) };
+    }
+    return kept.current.ids.flatMap((id) => byId.get(id) ?? []);
+  })();
   const row = (r: FractionalRec) => <Row key={r.id} r={r} same={!!r.fits} known={ctx.know.has(keyOf(r))} muted={!!r.memberId && muted.has(r.memberId)} onOpen={() => setOpen(r.id)} reload={load} />;
 
   return (
@@ -252,7 +266,7 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
             {v.n != null ? ` (${num(v.n)})` : ""}
           </button>
         ))}
-        <button type="button" aria-haspopup="dialog" data-fx-filters onClick={() => setFilters(true)}>
+        <button type="button" className="m-fchip" aria-haspopup="dialog" data-fx-filters onClick={() => setFilters(true)}>
           All filters{onN ? ` (${onN} on)` : ""}
         </button>
       </div>
@@ -281,7 +295,20 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
       </span>
 
       {inConnected ? (
-        <Connected peers={peers} failed={peersFailed} q={q} openMember={openMember} reload={load} />
+        <>
+          {noneYet && !data && !failed && <CpWait line="Loading people you know" />}
+          {known.length > 0 && (
+            <section className="cmx-sec" aria-label="People you know" data-conn="known">
+              <span className="cmx-tab">People you know</span>
+              <ul className="cmx-list">
+                {known.map((r) => (
+                  <Row key={r.id} r={r} same={!!r.fits} known={ctx.know.has(keyOf(r))} knownFirst muted={false} onOpen={() => setOpen(r.id)} reload={load} act={<MemberConnect id={r.memberId!} first={firstOf(r)} peers={peers!} reload={load} row />} />
+                ))}
+              </ul>
+            </section>
+          )}
+          <Connected peers={peers} failed={peersFailed} q={q} openMember={openMember} reload={load} shown={known.map((r) => r.memberId!)} />
+        </>
       ) : !data && failed ? (
         <Failed what="Fellow fractionals" error="Merlin couldn't be reached. Check your connection and try again." retry={() => void load()} />
       ) : !ready || !data ? (
@@ -469,10 +496,16 @@ function useConnect(reload?: () => Promise<void>) {
   };
   return { busy, run };
 }
-function MemberConnect({ id, first, peers, reload }: { id: string; first: string; peers: NonNullable<Peers>; reload: () => Promise<void> }) {
+function MemberConnect({ id, first, peers, reload, row }: { id: string; first: string; peers: NonNullable<Peers>; reload: () => Promise<void>; row?: boolean }) {
   const { busy, run } = useConnect(reload);
   if (peers.connected?.some((p) => p.id === id)) return null;
   if (peers.asked?.some((p) => p.id === id)) return <span className="cmx-sent">Request sent</span>;
+  if (row)
+    return (
+      <button type="button" className="m-btn m-btn-secondary" disabled={!!busy} onClick={() => void run(id, first, true)} data-member-connect>
+        Connect<span className="w-sr"> with {first}</span>
+      </button>
+    );
   return (
     <button type="button" className="fy-link" disabled={!!busy} onClick={() => void run(id, first, true)} data-member-connect>
       <WIc n="plus" /> Connect with {first}
@@ -562,10 +595,10 @@ function seatSaid(r: FractionalRec, byId: ReturnType<typeof useApp>["byId"]): st
     }
   return null;
 }
-function Row({ r, same, known, muted, onOpen, reload }: { r: FractionalRec; same: boolean; known: boolean; muted: boolean; onOpen: () => void; reload: () => Promise<void> }) {
+function Row({ r, same, known, knownFirst, muted, onOpen, reload, act }: { r: FractionalRec; same: boolean; known: boolean; knownFirst?: boolean; muted: boolean; onOpen: () => void; reload: () => Promise<void>; act?: ReactNode }) {
   const c = useApp();
   const said = seatSaid(r, c.byId);
-  const pill = muted ? { t: "Muted" } : same && r.onMerlin ? { t: "Same clients", on: true } : known ? { t: "In your contacts" } : !r.onMerlin && r.invite ? { t: "Not on Merlin yet" } : same ? { t: "Same clients", on: true } : null;
+  const pill = muted ? { t: "Muted" } : knownFirst && known ? { t: "In your contacts" } : same && r.onMerlin ? { t: "Same clients", on: true } : known ? { t: "In your contacts" } : !r.onMerlin && r.invite ? { t: "Not on Merlin yet" } : same ? { t: "Same clients", on: true } : null;
   return (
     <li data-fx-card={r.id}>
       <Av name={r.locked ? "?" : nameOf(r)} s={44} id={r.memberId ?? r.id} pic={r.pic} hid={r.locked} />
@@ -577,7 +610,7 @@ function Row({ r, same, known, muted, onOpen, reload }: { r: FractionalRec; same
       </div>
       {pill ? <span className={`cmx-pill${pill.on ? "" : " off"}`}>{pill.t}</span> : <span className="cmx-nopill" />}
       <div className="cmx-go">
-        <PersonAction r={r} reload={reload} onOpen={onOpen} />
+        {act ?? <PersonAction r={r} reload={reload} onOpen={onOpen} />}
       </div>
     </li>
   );
@@ -590,10 +623,12 @@ function Row({ r, same, known, muted, onOpen, reload }: { r: FractionalRec; same
  * waits on top until they answer it; one they sent waits under the list. Someone who said Not now reads the same as
  * someone who hasn't answered: nothing here tells the two apart.
  */
-function Connected({ peers, failed, q, openMember, reload }: { peers: Peers; failed: boolean; q: string; openMember: (id: string) => void; reload: () => Promise<void> }) {
+function Connected({ peers, failed, q, openMember, reload, shown }: { shown: string[]; peers: Peers; failed: boolean; q: string; openMember: (id: string) => void; reload: () => Promise<void> }) {
   const { busy, run } = useConnect(reload);
   if (!peers) return failed ? <Failed what="Your connections" error="Merlin couldn't be reached. Check your connection and try again." retry={() => window.location.reload()} /> : <CpWait line="Loading your connections" />;
   const all = peers.connected ?? [];
+  // Asked just now from People you know: that row says so already.
+  const asked = (peers.asked ?? []).filter((p) => !shown.includes(p.id));
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const hit = (p: ConnectedPerson) => {
     const has = `${p.name} ${p.title} ${p.fn ?? ""}`.toLowerCase().split(/[\s,.()/&-]+/);
@@ -661,10 +696,10 @@ function Connected({ peers, failed, q, openMember, reload }: { peers: Peers; fai
           )}
         </section>
       )}
-      {!!peers.asked?.length && (
+      {asked.length > 0 && (
         <section className="cmx-sec" aria-label="Waiting" data-conn="waiting">
           <span className="cmx-tab">Waiting</span>
-          <ul className="cmx-list conn">{peers.asked.map((p) => person(p, `Waiting for ${p.first}`, p.title, <span className="cmx-sent">Request sent</span>))}</ul>
+          <ul className="cmx-list conn">{asked.map((p) => person(p, `Waiting for ${p.first}`, p.title, <span className="cmx-sent">Request sent</span>))}</ul>
         </section>
       )}
     </div>
