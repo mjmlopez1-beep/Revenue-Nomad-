@@ -16,6 +16,13 @@ export const POLICY = {
   between: { version: "1.8", effective: "2026-12-23" },
 } as const;
 
+/**
+ * How long until something deleted is gone from every backup too, as the policy says it. NOT PROVEN YET (Dec 23, 2026): the app's
+ * volume and the database keep weekly copies 27 days, but the database also has a monthly schedule of 89 days, and one copy of the
+ * volume never expires. True once both are gone; otherwise this is 90.
+ */
+export const BACKUPS_GONE_DAYS = 30;
+
 /** Version `v` is `least` or a later one. "1.10" comes after "1.9". */
 export function atLeast(v: string | undefined, least: string): boolean {
   if (!/^\d+\.\d+$/.test(v ?? "")) return false;

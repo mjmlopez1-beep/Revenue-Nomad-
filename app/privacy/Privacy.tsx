@@ -7,9 +7,9 @@
  * that kit, never on this page. Plain words, short sentences.
  */
 import { POD_SEES } from "@/lib/pods/core";
-import { POLICY, dayWords } from "@/lib/policy/core";
+import { BACKUPS_GONE_DAYS, POLICY, dayWords } from "@/lib/policy/core";
 import { STEPS_NOTICE_DAYS, STEPS_START } from "@/lib/policy/steps";
-import { STEPS_SWITCH } from "@/lib/policy/words";
+import { IP_WORDS, IP_WORDS_17, STEPS_SWITCH } from "@/lib/policy/words";
 import { ContactLine, LegalShell, PRIVACY_BEFORE, PRIVACY_VERSION, type Part } from "../legal/LegalShell";
 import { NAME_HIDDEN, seatNameWho } from "@/lib/tableFields";
 
@@ -282,8 +282,13 @@ export function PrivacyView({ support, send = false, next = true, rec = next, rn
           <h3 className="df-h3">When you use the site</h3>
           <p className="cl-p">
             Merlin sets a sign-in cookie for members, short-lived cookies while you connect Google or Slack, and on a signing page the reader cookie above. It saves a few preferences in your browser&apos;s own
-            storage. It uses your IP address, in memory only, to limit how often requests can be made. Merlin loads no outside scripts, fonts, analytics, trackers or ad tags.{rec ? " Merlin keeps its own record of how members use it, on its own server." : ""}
+            storage. {next ? IP_WORDS : IP_WORDS_17} Merlin loads no outside scripts, fonts, analytics, trackers or ad tags.{rec ? " Merlin keeps its own record of how members use it, on its own server." : ""}
           </p>
+          {next ? null : (
+            <p className="cl-p" data-corrected>
+              Corrected {STARTS}: {IP_WORDS}
+            </p>
+          )}
         </>
       ),
     },
@@ -302,7 +307,7 @@ export function PrivacyView({ support, send = false, next = true, rec = next, rn
                   <li>When it starts: as you join, if you joined with this version. If you joined before, {STEPS_WHEN}. Until then Merlin counts how it is used as totals only.</li>
                   <li>How long Merlin keeps it: 180 days step by step, then weekly totals for up to 25 months.</li>
                   <li>
-                    How to turn it off: &quot;{STEPS_SWITCH.label}&quot;, in <a href="/?p=settings&sec=priv">Settings, under Privacy</a>. From that moment nothing is recorded, and what was recorded is deleted.
+                    How to turn it off: &quot;{STEPS_SWITCH.label}&quot;, in <a href="/?p=settings&sec=priv">Settings, under Privacy</a>. From that moment nothing is recorded, and what was recorded is deleted at once. Copies in Merlin&apos;s backups are gone within {BACKUPS_GONE_DAYS} days.
                   </li>
                 </ul>
                 <p className="cl-p">
@@ -599,7 +604,7 @@ export function PrivacyView({ support, send = false, next = true, rec = next, rn
           </li>
           <li>
             Backups: Merlin keeps daily copies on its own server for 14 days and off-site copies for 30 days, then deletes them. Data you deleted, including what came from
-            Google, is gone from every copy within 30 days.
+            Google, is gone from every copy within {BACKUPS_GONE_DAYS} days.
           </li>
         </ul>
       ),

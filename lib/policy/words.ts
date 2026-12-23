@@ -8,6 +8,12 @@ export const JOIN_AGREE = { lead: "By joining, you agree to the", line: "Your po
  * "Let Merlin record what I do" (lib/policy/steps.ts): the switch in Settings and the one card on Home. `soon`: Merlin hasn't
  * written to this member about it. `day` reads "January 18".
  */
+/** What Merlin does with an IP address (lib/rateLimit.ts, State.ips), as the policy says it from 1.8 on and as the correction in 1.7. */
+export const IP_WORDS =
+  "Merlin uses your IP address, in memory only, to limit how often requests can be made. It also keeps a scrambled form of the last 5 networks you used Merlin from, only to check that an invite went to someone else, until your personal data is deleted.";
+/** 1.7 as published, which members agreed to: it stays as it was, with the correction under it. */
+export const IP_WORDS_17 = "It uses your IP address, in memory only, to limit how often requests can be made.";
+
 export const STEPS_SWITCH = {
   label: "Let Merlin record what I do",
   what: "The pages you open and the steps you take. Never your contacts, notes, messages or searches.",
