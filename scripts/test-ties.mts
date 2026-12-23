@@ -110,11 +110,12 @@ for (const [raw, want] of [
 /* ---------- 3. one answer to "is it going now" ---------- */
 {
   const g = Now.goingNow;
-  check("a seat with no end and nothing saying it ended is going; an end month, a locked one, Ended or Closed is past", g(null, null) && g("Active", null) && g(null, "Ongoing") && !g(null, "2024-08") && !g(null, null, true) && !g("Ended", null) && !g("Closed", null));
+  check("Active, Ongoing, or a start and no end is going; an end month, a locked one, Ended or Closed is past", g("Active", null, null) && g(null, null, "Ongoing") && g(null, "2024-02", null) && !g(null, "2024-02", "2024-08") && !g(null, "2024-02", null, true) && !g("Ended", "2024-02", null) && !g("Closed", null, null));
+  check("no start, no end and no status is past, and undated; nothing else is undated (owner, Dec 23, 2026)", !g(null, null, null) && Now.undatedSeat(null, null, null) && !Now.undatedSeat("Active", null, null) && !Now.undatedSeat("Ended", null, null) && !Now.undatedSeat(null, "2024-02", null) && !Now.undatedSeat(null, null, "2024-08") && !Now.undatedSeat(null, null, "Ongoing") && !Now.undatedSeat(null, null, null, true));
   check("only a record that says so proves two people were there together", !Now.statedNow(null, null) && Now.statedNow("Active", null) && Now.statedNow(null, "Ongoing"));
   const e = (status: string | null, end: string | null) => ({ id: "e", cells: { operator: { s: "value", v: "Rowan Ellismade" }, ...(status ? { status: { s: "value", v: status } } : {}), ...(end ? { end: { s: "value", v: end } } : { end: { s: "empty" } }) }, people: [] });
   const cases = [["Active", null], [null, null], [null, "2024-08"], ["Ended", null], [null, "Ongoing"]] as const;
-  check("the page and the connector read the same rule", cases.every(([s, x]) => Co.seatsOf({ c: { id: "c", people: [] }, engs: [e(s, x)] } as Any, "Sales")[0]?.active === Now.seatGoing(e(s, x) as Any)));
+  check("the page and the connector read the same rule", cases.every(([s, x]) => { const l = Co.seatsOf({ c: { id: "c", people: [] }, engs: [e(s, x)] } as Any, "Sales")[0]; return l?.active === Now.seatGoing(e(s, x) as Any) && !!l?.undated === Now.seatUndated(e(s, x) as Any) && Co.peerLine(l) === Now.seatPeer(e(s, x) as Any); }));
 }
 
 /* ---------- 4. "Is this your contact?" ---------- */

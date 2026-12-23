@@ -154,7 +154,7 @@ check("nothing says an address has a record on Merlin", ["c_solo_a", "c_dirno_a"
 const Pa: any = await import("../lib/partners");
 const cell = (x: any) => ({ cells: Object.fromEntries(Object.entries(x).map(([k, v]) => [k, { s: "value", v }])) });
 const Now: any = await import("../lib/seatNow");
-check("a note says they hold the seat only where the record says so", Now.seatSaidNow(cell(on)) && Now.seatSaidNow(cell({ start: "2026-04" })) && !Now.seatSaidNow(cell(past)) && !Now.seatSaidNow(cell({})) && !Now.seatSaidNow(cell({ start: "2022-01", end: "2023-06" })));
+check("a note says they hold the seat only where the record says so", Now.seatGoing(cell(on)) && Now.seatGoing(cell({ start: "2026-04" })) && !Now.seatGoing(cell(past)) && !Now.seatGoing(cell({})) && !Now.seatGoing(cell({ start: "2022-01", end: "2023-06" })));
 const words = { first: "Mara", role: "Fractional CMO", fn: "Marketing", company: "Acme", myTitle: "Fractional CRO", myFn: "Sales" };
 check("the opener and the invite say hold or held to match", /you hold the/.test(Pa.seatOpener({ ...words, now: true })) && /you held the/.test(Pa.seatOpener(words)) && /you hold the/.test(Pa.inviteNote({ ...words, now: true, link: "x" })) && /you held the/.test(Pa.inviteNote({ ...words, link: "x" })));
 const sug = async (id: string) => JSON.stringify(await Tools.getCompany(ctx, { company: pub(id) })).match(/you h(?:old|eld) the[^"]{0,40}/g) ?? [];
@@ -209,6 +209,29 @@ check("nor is a hello to someone never in touch", !hey.asked && hey.to === "Lin 
 check("someone who left, asked for an introduction, still is one", ask.asked && ask.channel === "intro", ask);
 a = await read();
 check("and the follow-up to the catch-up asks for no introduction", !/intro(duc|\b)/i.test(JSON.stringify([a.c_gsamenow.r[0].steps.map((x: any) => [x.title, x.detail, x.primary, x.note, x.nudge]), a.c_gsamenow.head.head, a.c_gsamenow.head.button])) && /Sal/.test(a.c_gsamenow.head.button), [a.c_gsamenow.head, a.c_gsamenow.r[0].steps]);
+
+/* A seat with no dates (owner, Dec 23, 2026): past in every word, and its holder is still a peer, never asked for an introduction. */
+{
+  const ids = ["c_gundated", "c_uundated", "c_gsameundated", "c_usameundated"];
+  const full = (id: string) => (/same/.test(id) ? "Sal " : "Mara ") + (id.startsWith("c_g") ? "Grouper" : "Splitter");
+  const rt = (id: string) => mine(a[id], full(id))[0];
+  const all = (id: string) => JSON.stringify([rt(id), a[id].head, a[id].mcp.routes.filter((r: any) => /held a|Mara|Sal/.test(JSON.stringify(r)))]);
+  if (process.env.SHOW) for (const id of ids) console.log(id, JSON.stringify([a[id].head, rt(id)], null, 1));
+  check("undated: they held a seat there, never works or holds one now", ids.every((id) => rt(id).nodes[1].at === "held" && rt(id).nodes[1].undated && /held a seat there/.test(a[id].head.head) && !/there now|holds (a|their)|is their|works there/i.test(all(id))), ids.map((id) => [a[id].head, all(id).match(/.{40}(there now|holds (a|their)|is their|works there).{20}/i)?.[0]]));
+  check("undated: caught up with, by the note the owner approved", ids.every((id) => /^Catch up with /.test(a[id].head.button) && /I saw you held a fractional \w+ seat at .+\. How was it working with them\?/.test(rt(id).steps[0].note?.body ?? "") && /outside your focus/.test(rt(id).steps[0].note?.body ?? "")), ids.map((id) => [a[id].head.button, rt(id).steps[0].note]));
+  check("undated: nothing asks them for an introduction, or who decides", ids.every((id) => !/intro(duc|\b)|who decides|hiring there/i.test(JSON.stringify([rt(id).title, rt(id).how, rt(id).steps.map((x: any) => [x.title, x.detail, x.note, x.primary])]))), ids.map((id) => [rt(id).title, rt(id).how, rt(id).steps]));
+  check("undated: the button is the one a fractional there now gets", rt("c_gundated").steps[0].primary === mine(a.c_gnow, "Mara Grouper")[0].steps[0].primary, [rt("c_gundated").steps[0].primary, mine(a.c_gnow, "Mara Grouper")[0].steps[0]]);
+  const u = await kept("c_gundated", rt("c_gundated"));
+  a = await read();
+  check("undated: a note sent is no ask, and its follow-up asks for no introduction", !u.asked && u.channel !== "intro" && !/intro(duc|\b)/i.test(JSON.stringify([rt("c_gundated").steps.map((x: any) => [x.title, x.detail, x.note, x.nudge, x.primary]), a.c_gundated.head.head, a.c_gundated.head.button])), [u, rt("c_gundated").steps, a.c_gundated.head]);
+  const gone = mine(a.c_upast, "Mara Splitter")[0];
+  check("a real end date: they can still be asked, as before", !!gone && gone.nodes[1].at === "held" && !gone.nodes[1].undated && /^Ask /.test(gone.steps[0].title) && /introduc/i.test(JSON.stringify(gone.steps[0])), gone?.steps?.[0]);
+  const co = await Tools.getCompany(ctx, { company: pub("c_gundated") });
+  const wp = (co.ways_in_there ?? co.warm_paths ?? co.ways_in ?? co.your_way_in ?? []) as any;
+  check("undated: the connector says held, not there now", JSON.stringify(co).includes('"there_now":false') && !/"there_now":true|holds the/.test(JSON.stringify(co)), JSON.stringify(wp).slice(0, 600));
+  const dr = await (await import("../lib/mcp/jobs") as any).draftOutreach(ctx, { company: pub("c_gundated"), person_id: T.tableInternals.pubId("ec_gundated") }).catch((e: any) => ({ error: String(e) }));
+  check("undated: the connector's note is the same, and says not to ask", /How was it working with them/.test(JSON.stringify(dr)) && /never add a request for an introduction/.test(JSON.stringify(dr)) && !/open to (an )?intro|introducing me/i.test(JSON.stringify(dr.draft)), dr);
+}
 
 console.log(failed ? `${failed} FAILED` : "all tieaudit checks passed");
 process.exit(failed ? 1 : 0);
