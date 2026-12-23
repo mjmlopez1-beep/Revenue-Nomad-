@@ -12,8 +12,8 @@
  */
 import { createHash } from "node:crypto";
 import { holderNameIndex, likelyHolderIndex, nameMatchKey, peopleOfName, poolOf, selfTest } from "../google";
-import { likelyKeys, nameInAddress } from "../likelyName";
-import { networkOn, whenWords, type MemberNetwork } from "../google/types";
+import { likelyKeys, nameInAddress, readsLike, spelledName } from "../likelyName";
+import { mergeCompany, networkIds, networkOn, whenWords, type MemberNetwork, type NetPerson } from "../google/types";
 import { ActionError, fractionalInternals as F, tableInternals as T, type Member, type Seed, type State } from "../table";
 import type { Contact } from "./find";
 import { personsOfContact } from "./find";
@@ -76,6 +76,8 @@ export async function namesReady(s: State, memberId: string): Promise<void> {
   await read(p?.csv?.rows, (r) => r.n);
 }
 
+const touchOf = (x: NetPerson, nowMs: number): string => (x.last && ((x.meetings ?? 0) > 0 || (x.emails ?? 0) > 0) ? `${(x.meetings ?? 0) > 0 ? "You met" : "You emailed"}, last ${whenWords(x.last.slice(0, 10), nowMs)}` : "In your Google contacts");
+
 /** What to ask the member, worked out from their own sources and the seats they can see by name. `contacts`: who Merlin already matched (contactsOf). */
 export function asksOf(seed: Seed, s: State, m: Member, contacts: readonly Contact[], nowMs = Date.now()): Ask[] {
   const n = networkOn() ? (s as WithPaths).network?.[m.id] : undefined;
@@ -99,9 +101,27 @@ export function asksOf(seed: Seed, s: State, m: Member, contacts: readonly Conta
       const k = nameMatchKey(x.name);
       const ks = k && names.has(k) ? [k] : likelyNames(x.name ?? nameInAddress(x.email));
       if (!ks.length) continue;
-      const touch = x.last && ((x.meetings ?? 0) > 0 || (x.emails ?? 0) > 0) ? `${(x.meetings ?? 0) > 0 ? "You met" : "You emailed"}, last ${whenWords(x.last.slice(0, 10), nowMs)}` : "In your Google contacts";
+      const touch = touchOf(x, nowMs);
       for (const y of ks) add(y, { keys: [`g:${x.key}`], email: x.email?.toLowerCase() ?? null, line: k === y ? touch : `${x.name ?? "No name on this one"}. ${touch}`, ...(k === y ? {} : { likely: true }) });
     }
+  // Someone at the company itself with a first name only, or an address alone, who reads like a fractional on a seat there.
+  if (n) {
+    const g = T.graph(seed, s);
+    for (const id of networkIds(n)) {
+      const here = w.seatsAt.get(id);
+      if (!here?.length) continue;
+      const holders = new Map<string, string>();
+      for (const x of here) {
+        const v = T.live(g.engagements.get(x.id)!, s, "operator");
+        const k = nameMatchKey(v);
+        if (v && k) holders.set(k, v);
+      }
+      for (const x of mergeCompany(n, id)?.people ?? []) {
+        if (self(x) || nameMatchKey(x.name) || (!x.name && spelledName(x.email))) continue;
+        for (const [k, v] of holders) if (readsLike(x, v) && !(found.get(k) ?? []).some((o) => o.keys.includes(`g:${x.key}`))) add(k, { keys: [`g:${x.key}`], email: x.email?.toLowerCase() ?? null, line: touchOf(x, nowMs), likely: true });
+      }
+    }
+  }
   const li = p?.linkedin?.rows ?? [];
   const csv = p?.csv?.rows ?? [];
   const liBy = byName(li, (r) => `${r.f} ${r.l}`);

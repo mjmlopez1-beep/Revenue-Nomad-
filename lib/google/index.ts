@@ -38,7 +38,7 @@ import { seal, unseal } from "./crypto";
 import * as G from "./api";
 import { forgetGrant, sendGrantToken } from "../send";
 import { CLAUDE_FIELDS, relationships, calendarSource, cleanDate, contactsSource, gmailSource, looksLikeText, makeDirectory, matchDomain, matchOrg, nameMatchKey, type Directory } from "./compute";
-import { likelyKeys } from "../likelyName";
+import { likelyKeys, spelledName } from "../likelyName";
 export { nameMatchKey };
 
 const DAY = 86_400_000;
@@ -813,9 +813,11 @@ function companiesOfNow(seed: Seed, s: State, n: MemberNetwork | undefined, nowM
       first: seatsHere.map((x) => x.p.first).filter(Boolean).sort()[0],
     };
     const seatOf = new Map<string, { id: string; fn: string | null; now: boolean }>();
-    // A calendar guest often comes as an address alone. Matched to a seat holder the member can see, they have the seat's name.
+    // A calendar guest often comes as an address alone, or a first name. Matched to a seat holder the member can see, they have the seat's name.
     const nameOf = new Map<string, string>();
-    for (const x of seatsHere) if (!x.p.name) nameOf.set(x.p.key, T.live(g.engagements.get(x.seat)!, s, "operator") ?? "");
+    // One at the company's own website has the name the address spells.
+    for (const p of c.people) if (!p.name) nameOf.set(p.key, spelledName(p.email) ?? "");
+    for (const x of seatsHere) if (!x.p.name?.trim().includes(" ")) nameOf.set(x.p.key, T.live(g.engagements.get(x.seat)!, s, "operator") ?? "");
     for (const x of seatsHere) if (!seatOf.has(x.p.key) || (x.now && !seatOf.get(x.p.key)!.now)) seatOf.set(x.p.key, { id: T.pubId(x.seat), fn: x.fn, now: x.now });
     const all = [...c.people, ...seatsHere.map((x) => x.p).filter((p, k, a) => !c.people.some((q) => q.key === p.key) && a.findIndex((q) => q.key === p.key) === k)].filter((p) => !self(p));
     const mine = held.get(id);

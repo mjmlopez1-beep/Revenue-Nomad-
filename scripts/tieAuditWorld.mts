@@ -131,6 +131,21 @@ export function buildWorld(n = 24_000, each = 12, t0 = Date.now(), seedNo = 7) {
         meet(k, undefined, e);
         for (let j = 0; j < 3; j++) { const co = fresh(j < 2); seat(co, p, fn, linked ? { hk: key } : {}); t({ kind: k, co, what: `calendar only, an address with no name, undated ${fn} seats at three companies${linked ? "" : ", unlinked records"}`, name: p, want: "own", role: "holds", fn, email: e }); }
       }
+      { // not on Merlin, met by calendar at the company's own address: no name, a first name only, or the whole name in the address
+        const plant = (what: string, first: string | undefined, local: (n: string) => string, want: Truth["want"], big = false) => {
+          const co = big ? giant() : fresh(false), p = person(), e = `${local(p.toLowerCase())}@${dom(co)}`;
+          if (big && truth.some((x) => x.co === co)) return;
+          seat(co, p, "RevOps", {}); meet(k, first ? p.split(" ")[0] : undefined, e);
+          t({ kind: k, co, what: `calendar only, not on Merlin: ${what}`, name: p, seatName: p, want, role: "holds", fn: "RevOps", email: e });
+        };
+        plant("a first name", "y", (n) => n.split(" ")[0], "ask"); plant("no name, a first name in the address", undefined, (n) => n.split(" ")[0], "ask");
+        plant("no name, an initial and surname in the address", undefined, (n) => n[0] + n.split(" ")[1], "ask"); plant("no name, both names in the address", undefined, (n) => n.replace(" ", "."), "own");
+        plant("a first name, a company set aside", "y", (n) => n.split(" ")[0], "ask", true); plant("no name, a company set aside", undefined, (n) => n.split(" ")[0], "ask", true);
+      }
+      { // one person met at two addresses
+        const co = fresh(), two = fresh(), p = person(), key = hk(); seat(co, p, "RevOps", { hk: key }); seat(two, p, "RevOps", { ...PAST, hk: key });
+        meet(k, p, at(p, dom(co))); meet(k, p, at(p, dom(two))); t({ kind: k, co, what: "met at the addresses of two companies they hold seats at", name: p, want: "own", role: "holds", fn: "RevOps", email: at(p, dom(co)) });
+      }
       { // records nothing links: asked once
         const co = fresh(), two = fresh(), p = person(), e = at(p, "splitfirm" + truth.length + ".example");
         seat(co, p, "Marketing", NOW); seat(two, p, "Marketing", PAST); other(k, p, e);
@@ -143,7 +158,7 @@ export function buildWorld(n = 24_000, each = 12, t0 = Date.now(), seedNo = 7) {
       { const last = person("Maren").split(" ")[1]; variant("a middle name", `Maren Lou ${last}`, `Maren ${last}`, `mid${truth.length}.example`); }
       { const last = person().split(" ")[1]; variant("accents", `Zoë ${last}é`, `Zoe ${last}e`, `acc${truth.length}.example`); }
       { const last = person("Soren").split(" ")[1]; variant("a letter with a stroke", `Søren ${last}`, `Soren ${last}`, `str${truth.length}.example`); }
-      { const last = person().split(" ")[1], was = person("Kaya").split(" ")[1]; variant("a changed surname, both kept", `Kaya ${was}-${last}`, `Kaya ${was}`, `sur${truth.length}.example`); }
+      { const last = person("Kaya").split(" ")[1], was = person("Kaya").split(" ")[1]; variant("a changed surname, both kept", `Kaya ${was}-${last}`, `Kaya ${was}`, `sur${truth.length}.example`); }
       { const p = person(), co = fresh(), e = at(p, `noname${truth.length}.example`); seat(co, p, "Marketing", NOW); meet(k, undefined, e); t({ kind: k, co, what: "an address with no name on it", name: p, seatName: p, want: "ask", role: "holds", fn: "Marketing", email: e }); }
       { // the decider, known at an old work address
         const old = fresh(), co = fresh(), p = bossOf[co], e = at(p, dom(old)); meet(k, p, e);
