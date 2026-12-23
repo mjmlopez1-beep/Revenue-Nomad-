@@ -179,6 +179,11 @@ export function linkStrength(evidence: readonly Evidence[], nowMs: number): numb
   for (const e of evidence) best = Math.max(best, evidenceStrength(e, nowMs));
   return best < 0 ? evidenceStrength({ kind: "none" }, nowMs) : best;
 }
+/**
+ * What the member's first ask counts for. Someone they are only connected with, never in touch, is a note out of the blue: it scores
+ * as one, so the band beside "Long shot" is never "Warm intro" and the map never puts it on the warm side.
+ */
+export const askStrength = (strength: number, noTouch: boolean): number => (noTouch ? Math.min(strength, evidenceStrength({ kind: "none" }, 0)) : strength);
 export const rateStep = (evidence: readonly Evidence[], nowMs: number): PathBand => bandOf(linkStrength(evidence, nowMs));
 
 /**

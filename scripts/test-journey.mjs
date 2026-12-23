@@ -1007,7 +1007,8 @@ async function journeyP() {
   check("…and its steps don't promise a reply or a meeting (they are possible next steps)", dr && !(dr.how ?? []).some((h) => /^\S+ replies$|^You meet /.test(h)) && (dr.how ?? []).some((h) => /may reply|^If .+ replies|^No reply\?/.test(h)), dr?.how);
   const intro = await wayOf("trial", INTRO_K);
   const ir = (intro?.routes ?? []).find((r) => r.between === 1);
-  check("the opening reached through Tatum: one person in between, labelled Warm intro", (ir?.type ?? ir?.way) === "Warm intro" && ir?.nodes?.length === 3 && !!intro?.openRole, ir && { type: ir.type, way: ir.way, nodes: ir.nodes?.length, openRole: intro?.openRole });
+  // The member's LinkedIn file is all there is on Tatum: connected, never in touch. That path is rated lowest and never called warm, by its type or by its band (owner, Dec 23, 2026).
+  check("the opening reached through Tatum: one person in between, never in touch, so Long shot by its type and by its band", ir?.type === "Long shot" && ir?.way === "Long shot" && /never in touch/.test(ir?.links?.[0]?.words ?? "") && ir?.nodes?.length === 3 && !!intro?.openRole, ir && { type: ir.type, way: ir.way, nodes: ir.nodes?.length, openRole: intro?.openRole });
   const warm = (await req("GET", "/api/paths?warm=1", { as: "trial" })).json?.warm;
   for (const [k, r] of [[DIRECT_K, dr], [INTRO_K, ir]]) {
     const row = (warm?.rows ?? []).find((x) => x.id === co(k).id);

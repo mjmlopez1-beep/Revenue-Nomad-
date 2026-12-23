@@ -422,7 +422,7 @@ async function main() {
   check("Pat at Larkspur: one message over a year ago and an endorsement, in words, no band", kp("Pat Lee")?.warmth === null && /1 LinkedIn message/.test(kp("Pat Lee")!.why) && /Endorsed you/.test(kp("Pat Lee")!.why), kp("Pat Lee"));
   check("...and the export still orders who comes first: Dana (messages both ways) before Riley (an invitation)", kv.people.findIndex((p) => p.name === "Dana Reyes") < kv.people.findIndex((p) => p.name === "Riley Quinn"), kv.people.map((p) => p.name));
   check("Alex, whom the member recommended, is at least Good", kp("Alex Kim")?.warmth === "Warm" || kp("Alex Kim") === undefined, kp("Alex Kim"));
-  check("Riley (a pending invitation) is placed at Cedar by profile link alone, marked invited, weaker than a connection", !!kp("Riley Quinn") && /Invited you on LinkedIn, not connected yet/.test(kp("Riley Quinn")!.why) && kp("Riley Quinn")!.company === pub("c_cedar"), kp("Riley Quinn"));
+  check("Riley (a pending invitation) is placed at Cedar by profile link alone, marked invited, weaker than a connection", !!kp("Riley Quinn") && kp("Riley Quinn")!.why.startsWith("Invited you on LinkedIn · 2 LinkedIn messages") && !/connected/i.test(`${kp("Riley Quinn")!.why} ${kp("Riley Quinn")!.tieLine}`) && kp("Riley Quinn")!.company === pub("c_cedar"), kp("Riley Quinn"));
   check("Sky (invited, in California by her own location) is never placed or named", !kp("Sky Moss"));
   check("Lou (invited, on file nowhere) is no way in", !kp("Lou Nobody"));
   const cedar = ((await P.companyPaths(JORDAN, pub("c_cedar"))) as import("../lib/paths/types.ts").CompanyPathsView).paths;

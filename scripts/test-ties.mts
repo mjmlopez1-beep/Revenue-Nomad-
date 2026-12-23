@@ -250,6 +250,25 @@ for (const [raw, want] of [
   check("the connector's smart_ways_in counts what Warm Paths counts", new RegExp(`\\b${cos}\\b`).test(line), { line, cos });
 }
 
+/* ---------- 8b. a path never contradicts itself: its type and its band ---------- */
+{
+  const R = await import("../lib/paths/rank");
+  const bad: unknown[] = [];
+  let quiet = 0;
+  for (const id of Object.values(CO) as string[]) {
+    const v = (await W.wayIn(TOK.me, pub(id))) as Any;
+    for (const r of v?.routes ?? []) {
+      if (!r.links[0]?.none || r.src === "direct") continue;
+      quiet++;
+      if (r.way === "Warm intro" || (r.between > 0 && (r.type !== "Long shot" || r.way !== "Long shot"))) bad.push({ id, chain: r.chain, type: r.type, way: r.way });
+    }
+  }
+  check("someone never in touch: no path through them is a Long shot by its type and a Warm intro by its band", quiet > 0 && bad.length === 0, { quiet, bad });
+  // The best case there is: the strongest link after them, an open role, a recent hire, the best fit.
+  const top = R.roundEst(R.estRaw({ links: [R.askStrength(R.evidenceStrength({ kind: "linkedin", since: "2026-01-01" }, Date.parse("2026-12-23")), true), 1], handoffs: 1, decides: true, openRole: true, recentHire: true, fit: 3 }));
+  check("even with everything else in its favour, that path's band is Long shot", R.wayBandOf(top) === "Long shot", top);
+}
+
 /* ---------- 9. it goes with its source ---------- */
 {
   // The LinkedIn file goes: only answers about its people go with it.

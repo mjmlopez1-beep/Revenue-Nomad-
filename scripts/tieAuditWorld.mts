@@ -7,6 +7,7 @@
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { calendarSource, contactsSource, gmailSource, makeDirectory, nameMatchKey } from "../lib/google/compute";
+import { dice } from "./dice.mjs";
 
 const DAY = 86_400_000;
 export const KINDS = ["google", "linkedin", "csv", "all", "none"] as const;
@@ -34,16 +35,6 @@ export interface Truth {
   seatName?: string;
 }
 
-function rng(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 const A = ["Bar", "Cor", "Dal", "Fen", "Gar", "Hol", "Kel", "Lan", "Mor", "Nor", "Pel", "Quin", "Ros", "Sal", "Tar", "Ver", "Wil", "Yar", "Zel", "Bri"];
 const B = ["ber", "da", "fi", "go", "li", "ma", "ni", "po", "ra", "se", "ti", "vo", "wen", "xo", "ye", "zu"];
 const Z = ["made", "worth", "ton", "field", "ley", "wick", "brook", "stead", "ford", "by", "mont", "den"];
@@ -52,7 +43,7 @@ export const SIZES = ["1–10", "11–50", "51–200", "201–500", "501–1,000
 const FNS = ["Sales", "Marketing", "RevOps", "Finance", "Operations", "People", "Product", "Growth", "Customer Success"];
 
 export function buildWorld(n = 24_000, each = 12, t0 = Date.now(), seedNo = 7) {
-  const r = rng(seedNo);
+  const r = dice(seedNo);
   const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)];
   const iso = (d: number) => new Date(t0 - d * DAY).toISOString();
   const day = (d: number) => iso(d).slice(0, 10);

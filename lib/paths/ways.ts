@@ -45,7 +45,7 @@ import { dropPinned, factsOf, foundFor, pathsOn, shownName, useFoundBlind, who, 
 import { worldOf } from "./world";
 import { useLayersBlind, warmLayersOf, type WarmLayers } from "./layers";
 import {
-  EST, HOW_ESTIMATED, NO_TOUCH, WAY_BANDS, betweenWords, compareLevels, compareRoutes, levelOfEvidence, routeLevel, estRaw, evidenceWords, fitLevel, freshOf, initialsOf, isHigh, linkStrength, bandOf, relBandOf, mapPoint, monthDay, oddsFallback, oddsIdx, placeAxis, roundEst, splitLine, spreadBox, strongestOf, wayBandOf, wayCoarse, companyScore, routeTypeOf,
+  EST, HOW_ESTIMATED, NO_TOUCH, askStrength, WAY_BANDS, betweenWords, compareLevels, compareRoutes, levelOfEvidence, routeLevel, estRaw, evidenceWords, fitLevel, freshOf, initialsOf, isHigh, linkStrength, bandOf, relBandOf, mapPoint, monthDay, oddsFallback, oddsIdx, placeAxis, roundEst, splitLine, spreadBox, strongestOf, wayBandOf, wayCoarse, companyScore, routeTypeOf,
   type Evidence, type OddsBand, type PathBand, type Split, type Zone,
 } from "./rank";
 import { networkOn } from "../google/types";
@@ -958,7 +958,7 @@ function build(cx: Cx, companyId: string, d: Draft, sig: Signals, summary: boole
   const wrote = followUpOf(cx, companyId, d);
   const who = d.nodes.length > 2 ? d.firsts[0] : d.targetFirst;
   const between = d.nodes.length - 2;
-  const raw = estRaw({ links: d.links.map((l) => l.strength), handoffs: between, decides: d.decides, openRole: !!sig.openRole, recentHire: sig.recentHire, fit: sig.fit });
+  const raw = estRaw({ links: d.links.map((l, k) => (k === 0 ? askStrength(l.strength, !!l.none) : l.strength)), handoffs: between, decides: d.decides, openRole: !!sig.openRole, recentHire: sig.recentHire, fit: sig.fit });
   const est = roundEst(raw);
   const name = summary ? null : companyLabel(cx, companyId);
   const tNode = d.nodes[d.nodes.length - 1];
