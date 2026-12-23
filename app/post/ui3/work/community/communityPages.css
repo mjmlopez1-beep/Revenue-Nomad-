@@ -55,6 +55,8 @@
 .ui3 .cmx .cmx-doors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .ui3 .cmx .cmx-doors[data-n="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ui3 .cmx .cmx-doors[data-n="1"] { grid-template-columns: minmax(0, 1fr); }
+/* Referral partners, opened: one, two or three fill the row at any width. */
+.ui3 .w3.cmx .cm-partners { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
 .ui3 .cmx .cmx-doors > .cmx-card { display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: 14px; padding: 20px; }
 .ui3 .cmx .cmx-chain { display: flex; padding: 14px 4px; border-radius: 12px; background: var(--m-bg); }
 .ui3 .cmx .warm .cmx-chain { background: rgba(255, 255, 255, .7); }

@@ -463,7 +463,7 @@ export function FractionalsPage() {
             </div>
             <span className="fy-why">{whyLine(r, peerBy.get(keyOf(r)))}</span>
             <div className="fy-three-acts">
-              {r.memberId && <ConnectButton member={{ id: r.memberId, first: firstOfRec(r) }} conversationId={r.conversationId} label="Say hello" className="btn fy-btn-line" shared={sharedOf(r)} />}
+              {r.memberId && <ConnectButton member={{ id: r.memberId, first: firstOfRec(r) }} conversationId={r.conversationId} label="Message" className="btn fy-btn-line" shared={sharedOf(r)} />}
               <button type="button" className="btn" onClick={() => openCard(r)}>
                 See card
               </button>
@@ -487,7 +487,7 @@ export function FractionalsPage() {
   ];
   const shown = rows.slice(0, n);
   const subOf = (r: FractionalRec) =>
-    // Not on Merlin: the row's own button is Connect (RowAction), and where nobody can connect with them the line is their
+    // Not on Merlin: the row's own button invites them (RowAction), and where nobody can invite them the line is their
     // title, a neutral fact. Never a "Not on Merlin" label.
     !r.onMerlin ? (r.invite?.connected ? "Connected" : leadTitle(r)) : r.memberId && muted.has(r.memberId) ? "Muted" : standingWords({ connected: r.connected, thread: peerBy.get(keyOf(r))?.thread }, r.name && /\.$/.test(r.name) ? "First name only for now" : "On Merlin");
   const table = (
@@ -837,7 +837,7 @@ export function RowAction({ r, reload, wide }: { r: FractionalRec; reload: () =>
         See who · free
       </button>
     );
-  // Connect (app/post/ConnectInvite.tsx): "Connect" (one tap sends it), then "Connection sent", then "Connected".
+  // Inviting (app/post/ConnectInvite.tsx): one tap emails someone who is not on Merlin; the words are lib/connectCore.ts CONNECT_WORDS.
   if (r.invite && r.name)
     return <ConnectInvite p={{ who: `r:${r.id}`, name: r.name, fn: r.fn, path: r.invite.path, at: r.invite.at, n: r.invite.n, connected: r.invite.connected, reach: r.invite.reach }} me={ui.me.name} className={wide ? "fy-wide" : ""} onDone={() => void reload()} stop />;
   return null;
@@ -1104,7 +1104,7 @@ export function CardPanel({
         <CardShelf shelf={r.keepsakes} first={r.first ?? r.name?.split(" ")[0]} />
         <div className="fy-tags">
           {!r.onMerlin ? (
-            // Connect is the button below (RowAction); where nobody can connect with them, no label at all.
+            // Inviting them is the button below (RowAction); where nobody can invite them, no label at all.
             null
           ) : (
             <>

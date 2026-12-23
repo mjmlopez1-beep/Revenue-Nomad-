@@ -499,7 +499,7 @@ const NoOne = ({ title, children }: { title: string; children?: ReactNode }) => 
 );
 
 const canNote = (r: FractionalRec) => !r.memberId && !!r.invite && !!r.name && ["new", "again"].includes(connectStage(r.invite, Date.now()));
-/** Writing your own note before Connect (Connect itself sends on one tap): under their card, for someone not on Merlin yet. */
+/** Writing your own note before the invite (the button itself sends on one tap): under their card, for someone not on Merlin yet. */
 function OwnNote({ r, reload }: { r: FractionalRec; reload: () => Promise<void> }) {
   const me = useApp().me;
   const [write, setWrite] = useState(false);
@@ -514,7 +514,7 @@ function OwnNote({ r, reload }: { r: FractionalRec; reload: () => Promise<void> 
   );
 }
 
-/** The one button: Message (on Merlin), Connect or See who (not on Merlin), else See card. Never a row with no button. */
+/** The one button: Message (on Merlin), Invite or See who (not on Merlin), else See card. Never a row with no button. */
 function PersonAction({ r, reload, onOpen, label, cls = "m-btn m-btn-secondary" }: { r: FractionalRec; reload: () => Promise<void>; onOpen: () => void; label?: string; cls?: string }) {
   if (r.memberId) return <ConnectButton member={{ id: r.memberId, first: firstOf(r) }} conversationId={r.conversationId} label={label ?? <Message first={firstOf(r)} />} className={cls} shared={sharedOf(r)} />;
   if ((r.locked && !r.onMerlin) || (r.invite && r.name)) return <RowAction r={r} reload={reload} wide />;

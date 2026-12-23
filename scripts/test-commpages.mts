@@ -358,6 +358,42 @@ async function browser() {
         await p.locator('[data-conn="asks"]').waitFor({ state: "detached", timeout: 15_000 });
         check("Not now takes the request off the page", !/Leah/.test(await p.locator(".cmx-conn").innerText()));
       }
+      if (w === 1440) {
+        // A wide monitor: one, two or three cards fill the row, never an empty column (owner's rule on card rows).
+        await p.setViewportSize({ width: 2560, height: 1300 });
+        await go("?p=peers", "[data-door]");
+        const fills = async (n: number) =>
+          p.evaluate((n: number) => {
+            const row = document.querySelector<HTMLElement>("[data-doors]")!;
+            const first = row.querySelector("[data-door]")!;
+            const had = row.innerHTML;
+            row.replaceChildren(...Array.from({ length: n }, () => first.cloneNode(true)));
+            row.dataset.n = String(n);
+            const r = row.getBoundingClientRect();
+            const cards = [...row.children].map((c) => c.getBoundingClientRect());
+            const ok = cards.length === n && Math.abs(cards[0].left - r.left) < 2 && Math.abs(cards[n - 1].right - r.right) < 2 && new Set(cards.map((c) => Math.round(c.top))).size === 1;
+            const wide = [...document.querySelectorAll("main .cmx-list")].every((l) => Math.abs(l.getBoundingClientRect().right - r.right) < 2);
+            row.innerHTML = had;
+            return ok && wide;
+          }, n);
+        for (const n of [1, 2, 3]) check(`2560: ${n} door card${n > 1 ? "s fill" : " fills"} the row`, await fills(n));
+        await go("?p=referrals", "[data-lead]");
+        await p.locator('[data-way="partners"] .cmx-go button').click();
+        await p.locator(".cm-partners .cm-pcard").first().waitFor({ timeout: 15_000 });
+        for (const n of [1, 2, 3]) {
+          const ends = await p.evaluate((n: number) => {
+            const row = document.querySelector<HTMLElement>(".cm-partners")!;
+            const first = row.firstElementChild!;
+            const had = row.innerHTML;
+            row.replaceChildren(...Array.from({ length: n }, () => first.cloneNode(true)));
+            const out = { row: Math.round(row.getBoundingClientRect().right), last: Math.round(row.lastElementChild!.getBoundingClientRect().right) };
+            row.innerHTML = had;
+            return out;
+          }, n);
+          check(`2560: ${n} referral partner${n > 1 ? "s fill" : " fills"} the row`, Math.abs(ends.row - ends.last) < 2, ends);
+        }
+        await p.setViewportSize({ width: w, height: h });
+      }
       if (w !== 320) {
         for (const [k, name] of Object.entries(NAMES)) {
           await go("?p=messages", ".ms2-rows");
