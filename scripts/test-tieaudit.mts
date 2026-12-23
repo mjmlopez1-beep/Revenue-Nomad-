@@ -22,6 +22,8 @@ const solo=["c_solo_a","c_solo_b","c_solo_c"].map((id,i)=>mk(id,`Solo${"abc"[i]}
 C.push(co("c_side","Sidewise Works","1,001+"));E.push(seat("eside","c_side","RevOps","Wyn Sideman",{}));
 const priv=["hid","pub","blk","blkd","dirno"];for(const k of priv){for(const n of ["a","b"]){const id=`c_${k}_${n}`;C.push(co(id,`Priv${k}${n} Works`,"51–200"));if(k==="pub")C[C.length-1].fields.hq=n==="a"?"Los Angeles, CA":"London, United Kingdom";E.push(seat(`e_${k}_${n}`,id,"RevOps",k==="pub"?"Pubby Namesmade":`Priva ${k}holder`,n==="a"?on:{}));}}
 for(const n of ["a","b"])E.find(x=>x.id===`e_pub_${n}`).holderFrom="public profile";
+// An open Sales leader's role at three of them, so Home has a reason to name a way in there.
+for(const id of ["c_solo_a","c_blk_a","c_blkd_a"])E.push({id:`ro_${id}`,companyId:id,verified:true,fields:{source:"Demand scan",function:"Sales",type:"Fractional",role:"Fractional VP Sales",status:"Open role",start:iso(6).slice(0,7),posting:`https://jobs.example.com/${id}`}});
 mk("c_inv","Inviteco Works");mk("c_inv2","Inviteleft Works","11–50");mk("c_li","Linkonly Works","11–50");mk("c_dm","Deciders Works");mk("c_many","Manyways Works");
 const other=mk("c_bridge","Bridgeco Works","11–50");
 P[P.findIndex(p=>p.id==="pc_inv")].fields.linkedin="https://www.linkedin.com/in/inv-one";
@@ -110,6 +112,35 @@ check("a member on either side of a block is in no way in, no question and not i
   const of = (id: string) => recs.find((r: any) => r.c.id === pub(id));
   const ways = (id: string) => CI.seatWays(CI.seatsOf(of(id), "Sales"), true);
   check("and no Connect, Say hello or card for them on the seat, though they never signed in", ["c_blk_a", "c_blkd_a"].every((id) => of(id) && of(id).c.engagements.every((e: any) => !e.invite && !e.askable) && ways(id).length === 0) && ways("c_solo_a").length === 1, ["c_blk_a", "c_blkd_a", "c_solo_a"].map((id) => [id, !!of(id), ways(id).length]));
+}
+/* Someone across a block who never signed in, on every other surface: Warm Paths, Home, the first win, the weekly email, the connector and the directory. */
+{
+  const Mv: any = await import("../lib/movesView"), Fw: any = await import("../lib/firstWinView"), Jobs: any = await import("../lib/mcp/jobs"), Fr: any = await import("../lib/fractionals"), Pe: any = await import("../lib/peers"), Dg: any = await import("../lib/digest");
+  const ids = ["c_blk_a", "c_blkd_a", "c_solo_a"], who = { c_blk_a: /blkholder/i, c_blkd_a: /blkdholder/i, c_solo_a: /Nola/ } as Record<string, RegExp>;
+  const day = (id: string) => ({ ready: true, day: iso(0).slice(0, 10), rows: [{ id: pub(id), kinds: ["role"], lines: ["Posted a fractional Sales role"], sigs: [{ k: "role", kind: "role", line: "Posted a fractional Sales role", at: iso(3).slice(0, 10) }] }] });
+  const s0: any = await T.loadState();
+  const kept = s0.pipeline[ME].entries.slice();
+  const got: Record<string, Record<string, string>> = {};
+  for (const id of ids) {
+    // The member's one target, so Home, the email and the connector have every reason to name a way in there.
+    s0.pipeline[ME].entries = [{ ...kept[0], id: "pt", companyId: id, stage: "reach", to: null, dates: {}, via: {}, due: null, lastOut: null, log: [] }];
+    const dir = JSON.stringify(((await Fr.fractionalsView(TOK.me)).records ?? []).filter((r: any) => r.invite || r.team).map((r: any) => r.name));
+    const mail = (await T.digestList(iso(0), "https://post.example.com")).filter((x: any) => x.memberId === ME).map((x: any) => Dg.renderDigest(x.data).text).join("\n");
+    const target = s0.pipeline[ME].entries;
+    // Home's moves are for companies not in the pipeline yet.
+    s0.pipeline[ME].entries = [];
+    const mv: any = await Mv.movesFor(TOK.me, { rv: day(id) });
+    s0.pipeline[ME].entries = target;
+    got[id] = {
+      warm: JSON.stringify(await W.warmView(TOK.me)), home: JSON.stringify([mv?.moves?.map((m: any) => m.way), mv?.wire]), first: JSON.stringify((await Fw.firstWinInput(me)).x), mail, directory: dir,
+      peers: JSON.stringify(await Pe.homeNetwork(TOK.me, { cos: [{ id: pub(id), target: true }] })), ways_in: JSON.stringify(await M.waysIn(ctx, { company_id: pub(id) })),
+      todays_moves: JSON.stringify(await Tools.todaysMoves(ctx)), draft_outreach: JSON.stringify(await Jobs.draftOutreach(ctx, { company: pub(id) })),
+    };
+  }
+  s0.pipeline[ME].entries = kept;
+  const named = (id: string) => Object.entries(got[id]).filter(([, t]) => who[id].test(t)).map(([k, t]) => [k, t.match(new RegExp(`.{0,120}(${who[id].source}).{0,80}`, "i"))?.[0]]);
+  check("someone across a block who never signed in is offered nowhere: Warm Paths, Home, the first win, the email, the directory, ways_in, today's moves or a drafted note", !named("c_blk_a").length && !named("c_blkd_a").length, [named("c_blk_a"), named("c_blkd_a")]);
+  check("while the same person without a block is", ["warm", "home", "ways_in"].every((k) => named("c_solo_a").some(([x]) => x === k)) && /Wyn Sideman/.test(got.c_blk_a.directory), named("c_solo_a").map(([k]) => k));
 }
 {
   const free = seed.members.find((m: any) => m.id === OTHER)!, fctx: any = { member: free, origin: "https://post.example.com" };
