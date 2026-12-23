@@ -10,6 +10,7 @@ import type { RadarStats } from "./radar/types";
 import type { CompanyLeads, LeadersRunSummary } from "./leaders/types";
 import type { CompanyFunding, FundingAdminStats } from "./funding/types";
 import type { HealthStats } from "./health";
+import type { MeChange } from "./policy/changes";
 import type { MeSteps } from "./policy/steps";
 import type { StorageReport } from "./storage";
 import type { Freshness, UsageFunnel } from "./funnel";
@@ -548,6 +549,8 @@ export interface Me {
   names?: { on: boolean; ask?: true };
   /** "Let Merlin record what I do" (lib/policy/steps.ts): the switch, the day it starts, and whether Home has the card. */
   steps?: MeSteps;
+  /** What is new in their settings and not closed yet: the card on Home (app/post/ChangesCard.tsx). */
+  changes?: MeChange[];
   /** RN_EMAIL_CADENCE is on: Crystal Ball comes Mondays unless they picked, the weekly email Sundays (lib/cadence). */
   cadence?: true;
   /** Listed for other members in Referral partners (on unless they turned it off in Your profile). */
@@ -1679,7 +1682,7 @@ export type Action =
    * (false), only while RN_UI2 is optin; `stripOff` dismisses a page's "what this page is for"
    * strip and `stripOn` brings it back (Profile.stripsOff).
    */
-  | { type: "settings"; digest?: boolean; messageEmail?: boolean; peerEmail?: boolean; inviteMonthly?: boolean; podPicks?: boolean; names?: boolean; podNames?: boolean; steps?: boolean; stepsSeen?: true; partners?: boolean; fractionals?: boolean; nameHidden?: boolean; sightShare?: boolean; headline?: string; city?: string; leads?: boolean; sentWith?: boolean; radar?: boolean; radarEmail?: "daily" | "twice" | "weekly" | "off"; radarSlack?: boolean; ui2?: boolean; stripOff?: string; stripOn?: string; ui3?: boolean; ui3Save?: { id: string; on: boolean }; ui3Hide?: { id: string; on: boolean }; keepsakeSeen?: string[]; rnProfile?: string }
+  | { type: "settings"; digest?: boolean; messageEmail?: boolean; peerEmail?: boolean; inviteMonthly?: boolean; podPicks?: boolean; names?: boolean; podNames?: boolean; steps?: boolean; changesShown?: string[]; changesClosed?: string[]; partners?: boolean; fractionals?: boolean; nameHidden?: boolean; sightShare?: boolean; headline?: string; city?: string; leads?: boolean; sentWith?: boolean; radar?: boolean; radarEmail?: "daily" | "twice" | "weekly" | "off"; radarSlack?: boolean; ui2?: boolean; stripOff?: string; stripOn?: string; ui3?: boolean; ui3Save?: { id: string; on: boolean }; ui3Hide?: { id: string; on: boolean }; keepsakeSeen?: string[]; rnProfile?: string }
   /**
    * Fractionals: "Unlock · 1 credit" on a fractional not on Merlin yet (FractionalRec.id). The same
    * purchase as who held one of their seats: every seat of theirs then shows who held it, with the role.

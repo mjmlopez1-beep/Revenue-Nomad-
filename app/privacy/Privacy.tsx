@@ -8,7 +8,7 @@
  */
 import { POD_SEES } from "@/lib/pods/core";
 import { BACKUPS_GONE_DAYS, POLICY, dayWords } from "@/lib/policy/core";
-import { STEPS_NOTICE_DAYS, STEPS_START } from "@/lib/policy/steps";
+import { STEPS_NOTICE_DAYS } from "@/lib/policy/steps";
 import { IP_WORDS, IP_WORDS_17, STEPS_SWITCH } from "@/lib/policy/words";
 import { ContactLine, LegalShell, PRIVACY_BEFORE, PRIVACY_VERSION, type Part } from "../legal/LegalShell";
 import { NAME_HIDDEN, seatNameWho } from "@/lib/tableFields";
@@ -63,9 +63,8 @@ const RN_USE =
 
 const STARTS = dayWords(POLICY.starts, true);
 const STARTS_18 = dayWords(POLICY.between.effective, true);
-const STEPS_DAY = dayWords(STEPS_START, true);
 /** When the steps part starts for someone who joined before 1.9, in every version. */
-const STEPS_WHEN = `from ${STEPS_DAY}, and never sooner than ${STEPS_NOTICE_DAYS} days after Merlin emails you about it`;
+const STEPS_WHEN = `${STEPS_NOTICE_DAYS} days after Merlin first shows you the card about it`;
 /** What version 1.8 changed, in short, under "Changes to this policy". */
 const CHANGES = [
   `Pods. ${POD_SEES}`,
@@ -97,7 +96,7 @@ export function PrivacyView({ support, send = false, next = true, rec = next, rn
             body: (
               <>
                 <p className="cl-p">
-                  Merlin will record the steps you take in it, {STEPS_WHEN}. You can turn that off now, in Settings under Privacy. <a href="/privacy#steps">What it records, who sees it and how
+                  Merlin will record the steps you take in it, starting {STEPS_WHEN}. You can turn that off now, in Settings under Privacy. <a href="/privacy#steps">What it records, who sees it and how
                   long it is kept</a> is in version {PRIVACY_VERSION}. Until your day comes, Merlin counts how it is used as totals only.
                 </p>
               </>
@@ -304,7 +303,7 @@ export function PrivacyView({ support, send = false, next = true, rec = next, rn
                   <li>What it records: the pages you open, the steps you take, such as &quot;Saved a company&quot; or &quot;Added a company to the pipeline&quot;, when, whether you were on a phone or a computer, and any error you see.</li>
                   <li>What it never records: anything you type, your contacts, your notes, your messages, what you search for, or which companies are in your pipeline.</li>
                   <li>Who sees it: Revenue Nomad&apos;s admins, beside your name. Never another member, and never an analytics or ad company.</li>
-                  <li>When it starts: as you join, if you joined with this version. If you joined before, {STEPS_WHEN}. Until then Merlin counts how it is used as totals only.</li>
+                  <li>When it starts: as you join, if you joined with this version. If you joined before this version, {STEPS_WHEN}. Until then Merlin counts how it is used as totals only.</li>
                   <li>How long Merlin keeps it: 180 days step by step, then weekly totals for up to 25 months.</li>
                   <li>
                     How to turn it off: &quot;{STEPS_SWITCH.label}&quot;, in <a href="/?p=settings&sec=priv">Settings, under Privacy</a>. From that moment nothing is recorded, and what was recorded is deleted at once. Copies in Merlin&apos;s backups are gone within {BACKUPS_GONE_DAYS} days.
@@ -685,7 +684,7 @@ export function PrivacyView({ support, send = false, next = true, rec = next, rn
           <>
             This version covers people who agreed to it when they joined Merlin, from {STARTS}. If you joined before,{" "}
             <a href={`/privacy?v=${POLICY.between.version}`}>version {POLICY.between.version}</a> or <a href={`/privacy?v=${PRIVACY_BEFORE}`}>version {PRIVACY_BEFORE}</a> covers you, with{" "}
-            <a href="#steps">The steps you take in Merlin</a> {STEPS_WHEN}.
+            <a href="#steps">The steps you take in Merlin</a> starting {STEPS_WHEN}.
           </>
         ) : next ? (
           <>

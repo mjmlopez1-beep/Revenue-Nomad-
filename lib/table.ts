@@ -86,7 +86,8 @@ import { isBelowLead, isEntryLevel, keepsNonGtm } from "./seniority";
 import { POLICY } from "./policy/core";
 import { cadenceOn } from "./cadence/core";
 import { answerNames, namesFor } from "./policy/names";
-import { recordsNow, seeSteps, setSteps, stepsFor } from "./policy/steps";
+import { changesFor, markChanges } from "./policy/changes";
+import { recordsNow, setSteps, stepsFor } from "./policy/steps";
 import { agreeAtJoin, covered, namesLive, namesOut, setNames } from "./policy/agree";
 import { NAMES_SWITCH, STEPS_SWITCH } from "./policy/words";
 import { bestPosting, companyKey, companyNameFlag, isPlaceholderCompany, isTestRecordName, postingRank, sameRoleTitle, textKey, titleWithout, type CompanyNameFlag } from "./scan/clean";
@@ -9050,6 +9051,7 @@ async function fullView(
       ...((d) => (d ? { day1: d } : {}))(day1Of(seed, s, me, nowMs)),
       ...podsMe(s, me.id),
       steps: stepsFor(s, me.id, nowMs),
+      ...((c) => (c.length ? { changes: c } : {}))(changesFor(s, me.id, nowMs)),
       milestone: milestoneOf(s, me.id, nowMs),
       sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, pickExempt(s, me.id, ownSeatAt)).earned),
       earned24h: earned,
@@ -13009,8 +13011,9 @@ export async function perform(
             setSteps(s, me.id, a.steps, nowMs);
             return { message: a.steps ? (recordsNow(s, me.id, nowMs) ? STEPS_SWITCH.turnedOn : "On.") : STEPS_SWITCH.turnedOff };
           }
-          if (a.stepsSeen === true) {
-            seeSteps(s, me.id, nowMs);
+          // The card about what is new: on their screen, or closed. An admin looking at Merlin as a member marks nothing.
+          if (a.changesShown || a.changesClosed) {
+            if (!(opts.asMember && isAdmin(me))) markChanges(s, me.id, a.changesClosed ?? a.changesShown, !!a.changesClosed, nowMs);
             return { message: "" };
           }
           if (typeof a.podPicks === "boolean") {

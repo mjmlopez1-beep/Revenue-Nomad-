@@ -93,13 +93,13 @@ try {
     check("made in Admin, no-mail and the team's own accounts keep their steps", ["mem_made", "mem_nomail", "mem_owner"].every((id) => steps(id) > 0), ["mem_made", "mem_nomail", "mem_owner"].map(steps));
     check("a mark by hand doesn't open a member's steps", steps("mem_marked") === 0, steps("mem_marked"));
     // The wording comes into force member by member (lib/policy/steps.ts).
-    const told = (at: number, more: object = {}) => ({ ...s, grow: { ...s.grow!, steps: { told: { mem_ana: { at: new Date(at).toISOString(), day: "2027-01-18", ok: true } }, ...more } } }) as unknown as S;
-    const mail = Date.parse("2026-12-28T15:00:00Z");
-    const start = Date.parse("2027-01-18T12:00:00Z");
+    const told = (at: number, more: object = {}) => ({ ...s, grow: { ...s.grow!, changes: { mem_ana: { shown: { steps: new Date(at).toISOString() } } }, steps: more } }) as unknown as S;
+    const cardAt = Date.parse("2026-12-28T15:00:00Z");
+    const start = Date.parse("2027-01-12T12:00:00Z");
     const named = (x: S, id: string, at: number) => P.memberDetail(seed, x, id, at)!.timeline.filter((e) => DEAL.test(e.what) || e.what === "Won a client").length;
-    check("emailed, the day before: still totals only", named(told(mail), "mem_ana", start - 1) === 0);
-    check("their day: their own steps show, with no company named, and nobody else's do", named(told(mail), "mem_ana", start) > 0 && !JSON.stringify(P.memberDetail(seed, told(mail), "mem_ana", start)).includes("co_") && named(told(mail), "mem_pro", start) === 0);
-    check("they turned it off: totals only again", named(told(mail, { off: { mem_ana: ago(0) } }), "mem_ana", start) === 0);
+    check("shown the card, the day before: still totals only", named(told(cardAt), "mem_ana", start - 1) === 0);
+    check("their day: their own steps show, with no company named, and nobody else's do", named(told(cardAt), "mem_ana", start) > 0 && !JSON.stringify(P.memberDetail(seed, told(cardAt), "mem_ana", start)).includes("co_") && named(told(cardAt), "mem_pro", start) === 0);
+    check("they turned it off: totals only again", named(told(cardAt, { off: { mem_ana: ago(0) } }), "mem_ana", start) === 0);
     check("the totals still count deals", P.portalReport(seed, s, t0).windows.all.deals === 4, P.portalReport(seed, s, t0).windows.all);
   }
 

@@ -24,7 +24,6 @@ import { DISPUTE_COURTS, GOVERNING_LAW, PRO_LEAVES_OUT_SAY, SIGN_LINK_DAYS } fro
 import { LEGAL_EFFECTIVE, LEGAL_EFFECTIVE_WORDS, PRIVACY_BEFORE, PRIVACY_VERSION, TERMS_VERSION } from "../app/legal/LegalShell";
 import { SCOPE_SEND, WORDS as SEND_WORDS } from "../lib/send/types";
 import { POLICY, dayWords } from "../lib/policy/core";
-import { STEPS_START } from "../lib/policy/steps";
 import { IP_WORDS, IP_WORDS_17, STEPS_SWITCH } from "../lib/policy/words";
 
 const BASE = (process.env.BASE || "http://localhost:4600").replace(/\/+$/, "");
@@ -83,13 +82,13 @@ async function main() {
   const n8 = await get("/privacy?v=1.8");
   const ob8 = bodyOf(n8.html);
   const ot8 = textOf(n8.html);
-  const WHEN = `from ${dayWords(STEPS_START, true)}, and never sooner than 14 days after Merlin emails you about it`;
-  check("1.9 says whom it covers, which version covers everyone from before, and links both", pt.includes(`This version covers people who agreed to it when they joined Merlin, from ${dayWords(POLICY.starts, true)}. If you joined before, version 1.8 or version 1.7 covers you, with The steps you take in Merlin ${WHEN}.`) && pt.includes("It doesn't cover anyone who joined before. For them only the steps part is new") && pb.includes('href="/privacy?v=1.7"') && pb.includes('href="/privacy?v=1.8"'), pt.slice(0, 500));
+  const WHEN = "14 days after Merlin first shows you the card about it";
+  check("1.9 says whom it covers, which version covers everyone from before, and links both", pt.includes(`This version covers people who agreed to it when they joined Merlin, from ${dayWords(POLICY.starts, true)}. If you joined before, version 1.8 or version 1.7 covers you, with The steps you take in Merlin starting ${WHEN}.`) && pt.includes("It doesn't cover anyone who joined before. For them only the steps part is new") && pb.includes('href="/privacy?v=1.7"') && pb.includes('href="/privacy?v=1.8"'), pt.slice(0, 500));
   check("1.8 says whom it covers and links 1.7", n8.status === 200 && ot8.includes("Version 1.8") && ot8.includes("This version covers people who agreed to it when they joined Merlin, from December 23, 2026 until version 1.9. If you joined before, version 1.7 covers you."), ot8.slice(0, 500));
-  check("1.7 and 1.8 say what changes for them, when, that it can be turned off now, and that until then it is totals only", [ot, ot8].every((x) => x.includes(`Merlin will record the steps you take in it, ${WHEN}. You can turn that off now, in Settings under Privacy.`) && x.includes("Until your day comes, Merlin counts how it is used as totals only.")));
+  check("1.7 and 1.8 say what changes for them, when, that it can be turned off now, and that until then it is totals only", [ot, ot8].every((x) => x.includes(`Merlin will record the steps you take in it, starting ${WHEN}. You can turn that off now, in Settings under Privacy.`) && x.includes("Until your day comes, Merlin counts how it is used as totals only.")));
   check(
     "1.9 says what is recorded, what never is, who sees it, when it starts, how long it stays and how to turn it off",
-    ["the pages you open, the steps you take", "What it never records: anything you type, your contacts, your notes, your messages, what you search for, or which companies are in your pipeline.", "Revenue Nomad's admins, beside your name. Never another member, and never an analytics or ad company.", "as you join, if you joined with this version. If you joined before, " + WHEN, "180 days step by step, then weekly totals for up to 25 months.", STEPS_SWITCH.label, "From that moment nothing is recorded, and what was recorded is deleted at once. Copies in Merlin's backups are gone within 30 days.", "your credits and what earned or spent them, the facts you added", "when you last visited", "the record of the steps you took", "never what is in it"].every((x) => pt.includes(x)) &&
+    ["the pages you open, the steps you take", "What it never records: anything you type, your contacts, your notes, your messages, what you search for, or which companies are in your pipeline.", "Revenue Nomad's admins, beside your name. Never another member, and never an analytics or ad company.", "as you join, if you joined with this version. If you joined before this version, " + WHEN, "180 days step by step, then weekly totals for up to 25 months.", STEPS_SWITCH.label, "From that moment nothing is recorded, and what was recorded is deleted at once. Copies in Merlin's backups are gone within 30 days.", "your credits and what earned or spent them, the facts you added", "when you last visited", "the record of the steps you took", "never what is in it"].every((x) => pt.includes(x)) &&
       !/To count how Merlin is used, as totals only/.test(pt) && [ot, ot8].every((x) => /To count how Merlin is used, as totals only/.test(x)),
   );
   check("1.7 says whom it covers, its own day, and never that 1.8 covers them", n7.status === 200 && ot.includes("Version 1.7") && ot.includes(`Effective ${LEGAL_EFFECTIVE_WORDS}`) && ot.includes("This version covers members who joined Merlin before version 1.8") && !/you agree(d)? to version 1\.8|1\.8 covers/i.test(ot), ot.slice(0, 500));

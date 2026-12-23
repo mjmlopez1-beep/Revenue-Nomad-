@@ -58,7 +58,7 @@ import { alertOn } from "../getStarted";
 import { planLine } from "../navModel";
 import { CARD_LINE_MAX, CARD_CITY_MAX } from "../fractionalsModel";
 import { alertGroups, type ChanKey, type Row } from "../alerts/model";
-import { onSettingsAt, takeSettingsAt, takeSlackNotice, atOf, type ConnKey } from "./at";
+import { onSettingsAt, settingsAt, takeSettingsAt, takeSlackNotice, atOf, type ConnKey } from "./at";
 import { RADAR_FREQ, SET_LIST, secLead, chipCall, connRows, listsLine, notifRows, sampleNote, secName, type SecKey, type NotifCall } from "./model";
 import { Connections, googleNoticeWords, type ConnData } from "./Connections";
 import { useClay } from "../clayClient";
@@ -127,7 +127,7 @@ function arrivedNotice(): Flash {
 export function SettingsPage() {
   const c = useApp();
   const me = c.me;
-  const [land] = useState(() => takeSettingsAt() ?? (typeof window === "undefined" ? { sec: null, open: null } : atOf(window.location.search)));
+  const [land] = useState(() => settingsAt() ?? (typeof window === "undefined" ? { sec: null, open: null } : atOf(window.location.search)));
   /*
    * A first visit: nothing of the member's own here beyond their sign-up answers (the ideal client
    * comes from sign-up): no one line, voice, alert, seat or source yet. Read once: what the member
@@ -137,6 +137,16 @@ export function SettingsPage() {
   const first = own === 0;
   const [sec, setSec] = useState<SecKey | null>(() => land.sec ?? (c.phone ? null : first ? "ideal" : "conn"));
   const [open, setOpen] = useState<ConnKey | null>(land.open);
+  useEffect(() => void takeSettingsAt(), []);
+  // The switch they were sent to: in view, with the keyboard on it.
+  const [toSwitch, setToSwitch] = useState(land.at ?? null);
+  useEffect(() => {
+    const b = toSwitch ? document.getElementById(toSwitch) : null;
+    if (!b) return;
+    b.scrollIntoView({ block: "center" });
+    b.focus({ preventScroll: true });
+    setToSwitch(null);
+  });
   const [flash, setFlash] = useState<Flash>(null);
   const [drafts, setDrafts] = useState<Drafts>({});
   /** Back from connecting Google: the card asks what the emails may do with it (network/NameAsk.tsx). */
@@ -157,6 +167,7 @@ export function SettingsPage() {
         if (!at) return;
         if (at.sec) setSec(at.sec);
         if (at.open) setOpen(at.open);
+        setToSwitch(at.at ?? null);
         setFlash(null);
       }),
     [],
@@ -1233,7 +1244,7 @@ function PrivSec({ say }: { say: (t: string, err?: boolean) => void }) {
   return (
     <div className="st-body">
       <div className="st-col">
-        {/* First: the email about it and the card on Home both open here. */}
+        {/* First: the card on Home opens here (ChangesCard.tsx). */}
         {me.steps ? (
           <SwitchRow
             id="steps"

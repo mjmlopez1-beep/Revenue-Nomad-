@@ -4,7 +4,7 @@
  * date. It is decided member by member (agree.ts covered), never by the calendar.
  *
  * Version 1.9 is 1.8 with one part more, the steps a member takes in Merlin (#steps on the page). That part is for everyone,
- * from the day Merlin's email about it names, never sooner (lib/policy/steps.ts). A yes to 1.8 or to a later version is a
+ * 14 days after Merlin's card about it was on their screen, never sooner (lib/policy/steps.ts). A yes to 1.8 or to a later version is a
  * yes to what 1.8 says.
  */
 export const POLICY = {
@@ -17,7 +17,7 @@ export const POLICY = {
 } as const;
 
 /**
- * How long until something deleted is gone from every backup too, as the policy says it. NOT PROVEN YET (Dec 23, 2026): the app's
+ * How long until something deleted is gone from every backup too, as the policy says it. NOT TRUE YET (Dec 23, 2026; the owner said yes to both fixes): the app's
  * volume and the database keep weekly copies 27 days, but the database also has a monthly schedule of 89 days, and one copy of the
  * volume never expires. True once both are gone; otherwise this is 90.
  */

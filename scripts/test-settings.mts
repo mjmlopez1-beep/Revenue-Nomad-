@@ -269,7 +269,12 @@ async function main() {
   // Owner audit, Dec 11 2026: Getting started comes out of the settings menu. Home and its journey keep the one list and count.
   check("Settings carries no Getting started list: it lives on Home and its journey", !/journeyCount|st-meter|Getting started/.test(page.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")));
   const text = (x: string) => x.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/\s+/g, " ");
-  const draw = (ctx: unknown) => renderToStaticMarkup(React.createElement(AppCtxProvider, { value: ctx as never }, React.createElement(SettingsPage)));
+  // As on the screen: once drawn, the page has taken where it was sent (an effect, which a still render doesn't run).
+  const draw = (ctx: unknown) => {
+    const html = renderToStaticMarkup(React.createElement(AppCtxProvider, { value: ctx as never }, React.createElement(SettingsPage)));
+    at.takeSettingsAt();
+    return html;
+  };
   const expect: Record<string, RegExp[]> = {
     profile: [/One line about you/, /YOUR CARD IN FRACTIONALS/, /Save profile/],
     ideal: [/Your function/, /Industries/, /WHAT THIS CHANGES/, /Save ideal client/],

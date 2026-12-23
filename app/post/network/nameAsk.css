@@ -3,7 +3,7 @@
 .na-t { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .na-tab { display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px; border-radius: 7px; background: #2f6149; color: #fbf9f4; font-size: 12px; font-weight: 600; line-height: 1; }
 .na h2.na-h { margin: 0; font-family: var(--m-f-display, inherit); font-size: 20px; font-weight: 800; line-height: 1.25; letter-spacing: -0.01em; color: #0b1d18; text-wrap: balance; }
-.na-l { margin: 0; font-size: 14px; line-height: 1.4; color: #4e5c56; }
+.na-l { margin: 0; text-wrap: balance; font-size: 14px; line-height: 1.4; color: #4e5c56; }
 .na-acts { display: flex; align-items: center; gap: 8px; }
 .na-b { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 20px; border: 0; border-radius: 12px; font: inherit; font-size: 16px; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .na-yes { background: #c9f24d; color: #0b1d18; }
@@ -26,7 +26,7 @@
   .na-acts { width: 100%; }
   .na-acts .na-b { flex: 1 0 auto; padding: 0 14px; }
 }
-/* A card with a close button (StepsCard.tsx). */
+/* A card with a close button (ChangesCard.tsx). */
 .na-close { position: relative; padding-right: 72px; }
 .na-x { position: absolute; top: 8px; right: 8px; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 12px; background: none; color: #4e5c56; cursor: pointer; }
 .na-x:hover:not(:disabled) { background: #eef1e9; color: #0b1d18; }

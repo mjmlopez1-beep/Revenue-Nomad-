@@ -5,8 +5,8 @@
 /** Sign up, under the button. */
 export const JOIN_AGREE = { lead: "By joining, you agree to the", line: "Your pod sees names of people you know, and Merlin records the steps you take. Turn either off any time." } as const;
 /**
- * "Let Merlin record what I do" (lib/policy/steps.ts): the switch in Settings and the one card on Home. `soon`: Merlin hasn't
- * written to this member about it. `day` reads "January 18".
+ * "Let Merlin record what I do" (lib/policy/steps.ts): the switch in Settings. `soon`: this member hasn't been
+ * shown the card about it (lib/policy/changes.ts). `day` reads "January 18, 2027".
  */
 /** What Merlin does with an IP address (lib/rateLimit.ts, State.ips), as the policy says it from 1.8 on and as the correction in 1.7. */
 export const IP_WORDS =
@@ -17,20 +17,14 @@ export const IP_WORDS_17 = "It uses your IP address, in memory only, to limit ho
 export const STEPS_SWITCH = {
   label: "Let Merlin record what I do",
   what: "The pages you open and the steps you take. Never your contacts, notes, messages or searches.",
-  soon: "Nothing is recorded yet. Merlin emails you 14 days before it starts.",
+  soon: "Nothing is recorded yet. Merlin shows you a card 14 days before it starts.",
   from: (day: string) => `Starts ${day}.`,
   off: "Nothing is recorded.",
   turnedOn: "On. Merlin records the steps you take, never what you type.",
   turnedOff: "Off. Merlin records nothing you do, and deleted what it had.",
 } as const;
-export const STEPS_CARD = {
-  tab: "Privacy",
-  head: (day: string | null) => (day ? "Merlin will record the steps you take." : "Merlin records the steps you take."),
-  line: (day: string | null) => `${day ? `From ${day}. ` : ""}Never your contacts, notes, messages or searches.`,
-  see: "See what changes",
-  off: "Turn off",
-  close: "Close",
-} as const;
+/** The card on Home for whatever is new in their settings. */
+export const CHANGES_CARD = { tab: "Privacy", head: "Your privacy settings are updated.", see: "See settings", later: "Not now", close: "Close" } as const;
 /** Beside each Connect Google, for a member whose pods see names. */
 export const GOOGLE_POD_LINE = "Your pod sees names from Google too. Turn it off any time.";
 /** The one switch, in Settings and on the pod. */
