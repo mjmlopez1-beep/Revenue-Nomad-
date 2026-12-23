@@ -34,6 +34,7 @@ import { hostOf } from "../companyDirectory";
 import { picFor, photoShows } from "../pictureCore";
 import type { Pic } from "../avatar";
 import type { ConversationRec, Icp } from "../tableTypes";
+import { NOT_TAKING } from "../messages";
 import { STAGE_WORDS, entryAt } from "../pipeline";
 import type { StoredConversation } from "../messageState";
 import {
@@ -1380,6 +1381,8 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         const to = memberOfPub(p, a.mate);
         if (!to || to === me.id) throw new ActionError("That pod-mate isn't in this pod.");
         if (!contactsFlow(p, me.id, to)) throw new ActionError(`${first(to)} isn't sharing who they know with you.`);
+        // Someone the pod-mate blocked opens no conversation with them: the words of any conversation that isn't taken.
+        if (blockedBy(s, to, me.id)) throw new ActionError(NOT_TAKING);
         const co = companyOf(g, a.company);
         const key = String(a.key ?? "").slice(0, 200);
         // What the route warmed; the state may have moved since (another pod-mate picked): the member's last read, never a pass

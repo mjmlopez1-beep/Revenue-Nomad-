@@ -36,7 +36,7 @@ export const MESSAGE_LIMITS = { newPerDay: 5, open: 30, chars: 2000, sentPerDay:
 
 const SIGNED_OUT = "You're signed out. Sign in again to send a message.";
 const GONE = "That conversation isn't there anymore. Open Messages again.";
-const NOT_TAKING = "They're not taking intros right now.";
+export const NOT_TAKING = "They're not taking intros right now.";
 
 type MessageAction = Action;
 
@@ -344,7 +344,8 @@ export async function performMessage(token: string | null, a: MessageAction, ori
       // A test member (lib/testMembers.ts) never writes to a real member, nor a real member to one.
       if (idx.test.has(me.id) !== idx.test.has(otherId)) throw new ActionError("A test member can't write to real members.");
       if ((s.blocks?.[me.id] ?? []).includes(otherId)) throw new ActionError(`You blocked ${first(otherId)}. Unblock them to write again.`);
-      if (c.blockedBy && c.blockedBy !== me.id) throw new ActionError(NOT_TAKING);
+      // The block itself, not only its mark on the conversation (both may have blocked, and one lifted theirs since).
+      if ((c.blockedBy && c.blockedBy !== me.id) || (s.blocks?.[otherId] ?? []).includes(me.id)) throw new ActionError(NOT_TAKING);
       if (c.status === "closed") {
         // The side that said "Not now" can change their mind by writing. The other side can't.
         if (c.closedBy !== me.id) throw new ActionError(NOT_TAKING);

@@ -393,6 +393,15 @@ async function main() {
   check("read clears it", (await M.listConversations(RITA))?.conversations.find((c) => c.id === `pod_${POD}`)?.unread === 0);
   check("someone outside the pod can't write there", await throwsWith(M.performMessage("tok-x3-0001", { type: "message.send", conversationId: `pod_${POD}`, text: "hi" }), /isn't there/));
   // The intro ask.
+  {
+    // Jordan blocked Pat: an intro ask opens no conversation with Jordan, in the words any closed conversation gets.
+    await T.mutate((s) => void (s.blocks = { mem_jo: ["mem_pro"] }));
+    const n = ((await t.loadState()).conversations ?? []).length;
+    const no = await P.podAct(PRO, { op: "ask", pod: POD, mate: pub("mem_jo"), key: danaKey, company: pub(NORTH) }).then(() => "", (e: Error) => e.message);
+    const st = await t.loadState();
+    check("someone a pod-mate blocked can't ask them for an intro: neutral words, nothing kept", no === "They're not taking intros right now." && (st.conversations ?? []).length === n && !st.pods!.list.find((p) => p.id === POD)!.asks.some((x) => x.to === "mem_jo" && x.by === "mem_pro"), no);
+    await T.mutate((s) => void (s.blocks = {}));
+  }
   const asked = await P.podAct(PRO, { op: "ask", pod: POD, mate: pub("mem_jo"), key: danaKey, company: pub(NORTH) });
   const joMsgs = await M.listConversations(JO);
   const ask = joMsgs?.conversations.find((c) => c.podAsk);
