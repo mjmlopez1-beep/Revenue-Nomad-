@@ -23,6 +23,8 @@ import { TestMembers } from "./AdminTestMembers";
 import { CloseAccounts } from "./AdminCloseAccount";
 import { MembersListCard } from "./AdminMembers";
 import { StarterEmails } from "./AdminStarter";
+import { Portal3 } from "./admin3/Portal3";
+import { goTo, useHash } from "./admin3/place";
 import { AdminPortal, type Slots } from "./admin2/Portal";
 import { SortHeader, useSort, type SortCol } from "../ui/sortable";
 
@@ -911,6 +913,18 @@ function toolSlots(view: View, refresh: () => Promise<void>, open: (memberId: st
 /** The admin portal (app/post/admin2/Portal.tsx), with the admin tools in their tabs. Admins only (View.admin). */
 export function Admin({ view, refresh }: { view: View; refresh: () => Promise<void> }) {
   const slots = useCallback((open: (memberId: string) => void, flags?: Record<string, { opened: boolean }>) => toolSlots(view, refresh, open, flags), [view, refresh]);
+  const at = useHash();
   if (!view.admin) return null;
-  return <AdminPortal view={view} slots={slots} />;
+  // The new pages (RN_ADMIN3), with the portal before one tap away until every item has its home (#/old).
+  if (view.admin.v3 && at !== "old") return <Portal3 view={view} slots={slots} />;
+  return (
+    <>
+      {view.admin.v3 ? (
+        <button type="button" className="ap-btn ghost" onClick={() => goTo("controls")} data-a3-new>
+          Back to the new admin
+        </button>
+      ) : null}
+      <AdminPortal view={view} slots={slots} />
+    </>
+  );
 }

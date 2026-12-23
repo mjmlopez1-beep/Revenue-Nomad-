@@ -1,0 +1,32 @@
+/** The new admin's fixed words (app/post/admin3). No server code here: lib/admin3.ts gives the keys. */
+import type { DoneKey, Stage } from "@/lib/admin3";
+import type { AttentionKind } from "@/lib/adminPortal";
+
+export const STAGES = ["New", "Set up", "First value", "Habit", "Paying"] as const;
+export const DONE_WORDS: Record<DoneKey, string> = {
+  setup: "Finished set-up",
+  open: "Opened a first company",
+  save: "Saved a company",
+  warm: "Opened a warm path",
+  google: "Connected Google",
+  linkedin: "Uploaded LinkedIn",
+  invite: "Invited a fractional",
+  fact: "Added a fact",
+  credits: "Spent credits",
+  email: "Found a contact's email",
+  note: "Sent a note",
+  reply: "Got a reply",
+  meeting: "Booked a meeting",
+  proposal: "Sent a proposal",
+  won: "Won a client",
+};
+/** What the owner does next for this person, by fixed rules. */
+export function nextFor(kind: AttentionKind | "new" | null, stage: Stage, first: string): string {
+  if (kind === "trialEnding") return `Write to ${first} before the trial ends.`;
+  if (kind === "wall") return `Ask ${first} what they wanted to unlock.`;
+  if (kind === "openedQuiet") return `Ask ${first} what got in the way.`;
+  if (kind === "proQuiet") return `Ask ${first} what would bring them back.`;
+  if (kind === "nothingOpened") return `Offer ${first} ten minutes together.`;
+  if (kind === "new") return `Say hello to ${first}.`;
+  return stage === 4 ? `Ask ${first} for a quote.` : `Nothing for ${first} today.`;
+}

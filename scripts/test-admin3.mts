@@ -1,0 +1,203 @@
+/**
+ * The new admin (RN_ADMIN3; lib/admin3.ts, app/api/admin/people, app/post/admin3):
+ *  - off: no people route and nothing about it in the page; on: admins only;
+ *  - THE PROMISE: a member's pipeline, network and notes never reach an admin by name while Merlin may not record their
+ *    steps (lib/adminPromise.ts). Checked by taking all of it away and seeing that nothing said about a person changes;
+ *  - a count that could point to one person is not given; a number with people opens exactly those people;
+ *  - no agreement by a member changes that: names wait for the privacy page to say so;
+ *  - every card and tool of the portal before is still reached, and every page draws, on an empty Merlin too;
+ *  - 1,000 made-up members are counted without holding the server up (SLOW_MS at a time).
+ * In process, on a made-up state. Every person here is made up.
+ */
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import Module, { register } from "node:module";
+
+(Module as unknown as { _extensions: Record<string, (m: { exports: unknown }) => void> })._extensions[".css"] = (m) => {
+  m.exports = {};
+};
+register(`data:text/javascript,${encodeURIComponent('export async function load(url, ctx, next) { return /\\.css(\\?|$)/.test(url) ? { format: "module", source: "", shortCircuit: true } : next(url, ctx); }')}`);
+
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const dir = mkdtempSync(path.join(tmpdir(), "rn-admin3-"));
+const DAY = 86_400_000;
+const NOW = Date.now();
+const ago = (d: number) => new Date(NOW - d * DAY).toISOString();
+const SLOW_MS = 50;
+let passed = 0;
+let failed = 0;
+const check = (name: string, ok: boolean, got?: unknown) => {
+  if (ok) passed++;
+  else failed++;
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok || got === undefined ? "" : `\n      got ${JSON.stringify(got)?.slice(0, 700)}`}`);
+};
+
+const entry = (id: string, created: number, dates: Record<string, number> = {}) => ({ id, companyId: `co_${id}`, stage: "sent", channel: "email", to: {}, source: "you", dates: { reach: ago(created), ...Object.fromEntries(Object.entries(dates).map(([k, v]) => [k, ago(v)])) }, via: {}, due: null, follow: 0, lastOut: ago(created), seen: {}, notes: [], log: [], createdAt: ago(created), updatedAt: ago(created) });
+/** n made-up members and what they did. */
+function world(n: number) {
+  const id = (i: number) => `mem_p${i}`;
+  const members = Array.from({ length: n }, (_, i) => ({ id: id(i), name: `Person ${String.fromCharCode(65 + (i % 26))}${i}`, email: `p${i}@merlin-people.co`, title: "Fractional CMO", token: `tok-p${i}`, at: ago(i % 40), proven: true, ...(i % 5 === 1 ? { referredBy: id(i - 1) } : i % 5 === 2 ? { beta: { at: ago(i % 40), src: "podcast" } } : {}) }));
+  const pick = <T,>(f: (i: number) => T | null) => Object.fromEntries(members.flatMap((m, i) => ((v) => (v === null ? [] : [[m.id, v]]))(f(i)))) as Record<string, T>;
+  return {
+    companies: [], engagements: [], contacts: [], values: {}, unlocks: {}, verifications: {}, follows: {}, referralPaid: [], reportLog: [], held: [], benchRates: [], notMine: {}, tokens: {},
+    members,
+    profiles: pick((i) => (i % 4 ? { onboarded: true, ...(i % 6 === 0 ? { journey: { explore: true } } : {}) } : null)),
+    seen: pick((i) => ago((i % 40) * (i % 3 === 0 ? 1 : 0.02))),
+    firstOpen: pick((i) => (i % 7 ? new Date(Date.parse(ago(i % 40)) + 5 * 60_000).toISOString() : null)),
+    pipeline: pick((i) => (i % 3 === 0 ? { entries: Array.from({ length: 1 + (i % 9) }, (_, k) => entry(`d${i}_${k}`, (i % 40) * 0.9, i % 6 === 0 ? { sent: (i % 40) * 0.8, replied: (i % 40) * 0.6, meeting: (i % 40) * 0.5 } : {})), intros: [] } : null)),
+    network: pick((i) => (i % 8 === 0 ? { google: { connectedAt: ago(1) } } : null)),
+    ledger: members.flatMap((m, i) => [{ memberId: m.id, delta: 10, reason: "welcome", ref: `w${i}`, at: m.at }, ...(i % 4 === 0 ? [{ memberId: m.id, delta: 1, reason: "fill", ref: `co_f${i}.industry`, at: ago((i % 40) * 0.7) }] : []), ...(i % 5 === 0 ? [{ memberId: m.id, delta: -3, reason: "unlock", ref: `co_u${i}.identity`, at: ago((i % 40) * 0.7) }] : [])]),
+    signals: members.filter((_, i) => i % 11 === 0).map((m) => ({ memberId: m.id, name: "wall", at: ago(1) })),
+    grow: { cap: {}, invites: [], pairs: [], noMail: [], noInvite: [], offer: {}, swept: {}, mapSeen: {}, agreed: {} },
+  };
+}
+const seed = { builtAt: ago(90), members: [{ id: "mem_owner", name: "Olive Owner", email: "owner-a3@merlin-people.co", title: "Fractional CRO", token: "tok-owner" }], companies: [], engagements: [], contacts: [] };
+writeFileSync(path.join(dir, "seed.json"), JSON.stringify(seed));
+writeFileSync(path.join(dir, "intel.json"), JSON.stringify(world(60)));
+for (const k of Object.keys(process.env)) if (/^(RN_|DATABASE_URL|RESEND_)/.test(k)) delete process.env[k];
+Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "seed.json"), RN_ADMIN_EMAILS: "owner-a3@merlin-people.co", RN_JOBS: "0", RN_PUBLIC_URL: "https://merlin.example.com" });
+
+try {
+  const { NextRequest } = await import("next/server");
+  const t = await import("../lib/table");
+  const A = await import("../lib/admin3");
+  const P = await import("../lib/adminPortal");
+  const route = await import("../app/api/admin/people/route");
+  const get = async (tok: string | null, q = "", more = "") => {
+    const r = await route.GET(new NextRequest(`https://merlin.example.com/api/admin/people${q}`, { headers: tok ? { cookie: `rn_table=${tok}${more}` } : {} }));
+    return { status: r.status, j: (await r.json()) as any }; // eslint-disable-line @typescript-eslint/no-explicit-any
+  };
+
+  /* off, and for whom */
+  check("off: the route is not there, for an admin too, and the page is told nothing", (await get("tok-owner")).status === 404 && !("v3" in (await t.buildView("tok-owner")).admin!));
+  process.env.RN_ADMIN3 = "1";
+  check("on: admins only", (await get("tok-owner")).status === 200 && (await get("tok-p1")).status === 403 && (await get(null)).status === 403 && (await get("tok-owner", "", "; rn_as_member=1")).status === 403 && (await get("tok-p1", "?id=x")).status === 403);
+  check("on: an admin's page has the new pages; a member's says nothing of them", (await t.buildView("tok-owner")).admin!.v3 === true && !JSON.stringify(await t.buildView("tok-p1")).includes('"v3"'));
+
+  /* the promise */
+  type S = Awaited<ReturnType<typeof t.loadState>>;
+  const seedNow = await t.loadSeed();
+  const count = async (s: S, now = NOW) => A.countPeople(seedNow, s, P.portalReport(seedNow, s, now), now);
+  const full = structuredClone(await t.loadState()) as S;
+  const bare = structuredClone(full) as S;
+  bare.pipeline = {};
+  (bare as unknown as { network: object }).network = {};
+  for (const p of Object.values(bare.profiles)) delete (p as { journey?: unknown }).journey;
+  const F = await count(full);
+  const B = await count(bare);
+  const said = (k: typeof F) => k.a.people.map((p) => ({ ...p, page: k.page(p.id) }));
+  check("there is something to keep: the totals see pipelines, networks and warm paths", F.a.did.save > 5 && F.a.did.meeting > 0 && F.a.did.google > 0 && F.a.did.warm > 0 && B.a.did.save === 0);
+  check("THE PROMISE: with every pipeline, network and warm path taken away, nothing said about any person changes", JSON.stringify(said(F)) === JSON.stringify(said(B)));
+  const nameless = (k: typeof F) => Object.fromEntries(Object.entries(k.a.counts).map(([x, c]) => [x, c.who && [...c.who].sort()]));
+  const fa = nameless(F);
+  const ba = nameless(B);
+  const moved = Object.keys(fa).filter((k) => JSON.stringify(fa[k]) !== JSON.stringify(ba[k]) && fa[k] !== null);
+  check("...nor who stands behind any number", moved.length === 0, moved);
+  check("first value and habit are totals with nobody behind them", F.a.counts.st2.n > 5 && F.a.counts.st2.who === null && F.a.counts.st3.who === null);
+  const pages = said(F);
+  check("a stage is New, Set up or Paying, and no private step is on a page or in the list of steps not taken", pages.every((p) => [0, 1, 4].includes(p.stage) && !p.open && p.page!.dealsMoved === null && ![...p.page!.done.map((d) => d.key), ...p.page!.todo].some((k) => A.PRIVATE.has(k))));
+  check("no company, deal, contact or note leaves the server", !/co_|\bd\d+_|notes|contact"/.test(JSON.stringify(F.a) + JSON.stringify(pages)));
+  check("a private count is not given for a small group, for none or for all", A.countFor(3, 4) === null && A.countFor(0, 9) === null && A.countFor(9, 9) === null && A.countFor(4, 9) === 4);
+  check("each source's first value follows that rule", F.a.sources.every((s) => s.first === null || (s.n >= A.GROUP_MIN && s.first > 0 && s.first < s.n)), F.a.sources);
+
+  /* what a member agreed to changes nothing: names wait for the privacy page */
+  const open = structuredClone(full) as S;
+  open.grow!.agreed = { mem_p6: { v: "1.9", at: ago(1), how: "join" } } as never;
+  const O = await count(open);
+  check("nobody's private steps show by name, whatever they agreed to, while the page says totals only", O.a.people.every((p) => !p.open) && !O.a.allOpen && O.a.counts.st2.who === null && O.a.counts.st3.who === null);
+
+  /* the numbers agree */
+  const who = Object.entries(F.a.counts).filter(([, c]) => c.who);
+  const ids = new Set(F.a.people.map((p) => p.id));
+  check("every number with people is as many as its people, each once, each with a page", who.length > 12 && who.every(([, c]) => c.who!.length === c.n && new Set(c.who).size === c.n && c.who!.every((x) => ids.has(x))), who.filter(([, c]) => c.who!.length !== c.n).map(([k]) => k));
+  check("the admin's own account is in no number", !F.a.people.some((p) => p.name === "Olive Owner") && F.a.hidden === 1 && F.a.counts.st0.n === 60);
+  check("the funnel never grows on its way down", [1, 2, 3].every((i) => F.a.counts[`st${i}`].n <= F.a.counts[`st${i - 1}`].n));
+  check("people who moved a deal this week is the portal's own number for the week", F.a.week.moved.at(-1)!.n === P.portalReport(seedNow, full, NOW).weeks.at(-1)!.advancing);
+  const pid = F.a.people[0].id;
+  check("one person's page, and a plain line for someone who isn't there", (await get("tok-owner", `?id=${encodeURIComponent(pid)}`)).j.person?.id === pid && (await get("tok-owner", "?id=nobody")).status === 400);
+
+  /* nothing the old portal had is lost */
+  const React = await import("react");
+  (globalThis as { React?: unknown }).React = React;
+  const el = React.createElement;
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const UI = await import("../app/post/admin3/Portal3");
+  const src = (f: string) => readFileSync(path.join(ROOT, f), "utf8");
+  const old = src("app/post/admin2/Portal.tsx");
+  const slotKeys = [...old.match(/export type SlotKey = ([^;]+);/)![1].matchAll(/"([\w.]+)"/g)].map((m) => m[1]);
+  const view = await t.buildView("tok-owner");
+  const report = (await P.portalFor("tok-owner")) as never;
+  const slots = Object.fromEntries(slotKeys.map((k) => [k, el("i", { "data-slot": k })]));
+  const items = UI.CONTROLS.flatMap((g) => g.items);
+  const drawn = Object.fromEntries(items.map((x) => [x.key, renderToStaticMarkup(el("div", null, x.draw({ r: report, a: view.admin!, up: true, slots, open: () => {} } as never)) as never)]));
+  const all = Object.values(drawn).join("");
+  check("every tool the portal before drew has a page in Controls", slotKeys.length === 10 && slotKeys.every((k) => all.includes(`data-slot="${k}"`)), slotKeys.filter((k) => !all.includes(`data-slot="${k}"`)));
+  const { PORTAL_SECTIONS: S0 } = await import("../app/post/admin2/Portal");
+  const cards = (h: string) => [...h.matchAll(/data-ap-card="([^"]+)"/g)].map((m) => m[1]);
+  const before = [el(S0.Growth, { r: report, a: view.admin!, slots: {} } as never), el(S0.DataQuality, { r: report, a: view.admin!, slots: {} } as never), el(S0.SystemHealth, { a: view.admin!, up: true } as never), el(S0.Tools, { slots: {} } as never), el(S0.Members, { r: report, open: () => {}, focus: null, slots: {}, go: () => {}, view: "test", setView: () => {} } as never)].flatMap((x) => cards(renderToStaticMarkup(x as never)));
+  const lost = [...new Set(before)].filter((k) => !cards(all).includes(k));
+  check("every card of Growth, Data, Health, Tools and Test accounts is on a page in Controls", before.length > 30 && !lost.length, lost);
+  check("no control is empty, and each has a name of its own", items.every((x) => drawn[x.key].length > 30) && new Set(items.map((x) => x.key)).size === items.length, items.filter((x) => drawn[x.key].length <= 30).map((x) => x.key));
+  check("a control that shows some cards shows only those", cards(drawn.invites).join() === "invite-log" && cards(drawn.backup).join() === "backup" && cards(drawn.slack).every((k) => k === "slack"), [cards(drawn.invites), cards(drawn.backup)]);
+  check("the old pages stay one tap away", /href="#\/old"/.test(src("app/post/admin3/Portal3.tsx")) && /at !== "old"/.test(src("app/post/Admin.tsx")));
+
+  /* the pages draw, and say nothing that isn't recorded */
+  const draw = (a: typeof F.a) => {
+    const c = { a, by: new Map(a.people.map((p) => [p.id, p])), now: NOW, view, up: true };
+    const people = { ...c, seg: "all", setSeg: () => {}, q: "", setQ: () => {}, focus: false };
+    return { today: el(UI.PAGES3.Today, c as never), people: el(UI.PAGES3.People, people as never), number: el(UI.PAGES3.NumberPage, { ...c, k: "here" } as never), journey: el(UI.PAGES3.Journey, c as never), growth: el(UI.PAGES3.Growth, c as never) };
+  };
+  const html = Object.fromEntries(Object.entries(draw(F.a)).map(([k, x]) => [k, renderToStaticMarkup(x as never)]));
+  const empty = structuredClone(full) as S;
+  Object.assign(empty, { members: [], pipeline: {}, seen: {}, ledger: [], signals: [], firstOpen: {}, profiles: {} });
+  const E = await count(empty);
+  const none = Object.values(draw(E.a)).map((x) => renderToStaticMarkup(x as never)).join("");
+  check("every page draws, with 60 people and with nobody", Object.values(html).every((h) => h.length > 200) && !/NaN|undefined|Infinity/.test(Object.values(html).join("") + none), none.match(/.{40}(NaN|undefined|Infinity).{40}/)?.[0]);
+  check("People hides the First value and Habit filters until they can be named", !/data-a3-seg="s2"/.test(html.people) && !/data-a3-seg="s3"/.test(html.people) && /data-a3-seg="s4"/.test(html.people));
+  check("a number without names is no link", !/href="#\/n\/st2"/.test(html.journey) && /href="#\/n\/st0"/.test(html.journey));
+  const words = src("app/post/admin3/Portal3.tsx") + src("app/post/admin3/words.ts");
+  check("no em dash, and nothing that waits for the record: visits, searches, sign-in failures, Mark fixed, Copy for a fix, Give credits", !/\u2014/.test(words) && !/Mark fixed|Copy for a fix|Give credits|Latest visits|Hollow dot/i.test(words));
+
+  /* 1,000 people */
+  const big = world(1000) as unknown as S;
+  P.portalReport(seedNow, structuredClone(big) as S, NOW);
+  const report0 = P.portalReport(seedNow, big, NOW);
+  let last = performance.now();
+  let worst = 0;
+  const pause = () => {
+    worst = Math.max(worst, performance.now() - last);
+    return new Promise<void>((r) => setImmediate(() => ((last = performance.now()), r())));
+  };
+  const runs: { all: number; held: number }[] = [];
+  for (let i = 0; i < 5; i++) {
+    worst = 0;
+    const s0 = structuredClone(big) as S;
+    const from = (last = performance.now());
+    await A.countPeople(seedNow, s0, report0, NOW, pause);
+    await pause();
+    runs.push({ all: performance.now() - from, held: worst });
+  }
+  const mid = (k: "all" | "held") => +runs.map((r) => r[k]).sort((a, b) => a - b)[2].toFixed(1);
+  const rep: { all: number; held: number }[] = [];
+  for (let i = 0; i < 5; i++) {
+    worst = 0;
+    const s0 = structuredClone(big) as S;
+    await new Promise((r) => setImmediate(r));
+    const from = (last = performance.now());
+    await P.portalReportSliced(seedNow, s0, NOW, {}, pause);
+    await pause();
+    rep.push({ all: performance.now() - from, held: worst });
+  }
+  const midR = (k: "all" | "held") => +rep.map((r) => r[k]).sort((a, b) => a - b)[2].toFixed(1);
+  check("the report in slices is the report", JSON.stringify(await P.portalReportSliced(seedNow, big, NOW, {}, pause)) === JSON.stringify(report0));
+  console.log(`\n1,000 members, middle of 5 runs: people and counts ${mid("all")} ms in all, at most ${mid("held")} ms at a time; the report they read ${midR("all")} ms in all, at most ${midR("held")} ms at a time.\n`);
+  check(`1,000 members: never more than ${SLOW_MS} ms at a time`, mid("held") <= SLOW_MS && midR("held") <= SLOW_MS, { runs, rep });
+} catch (e) {
+  failed++;
+  console.log("FAIL  the suite stopped:", e);
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

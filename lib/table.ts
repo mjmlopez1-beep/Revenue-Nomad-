@@ -9196,7 +9196,7 @@ async function fullView(
     ...(me && scan && admin && wholeTop
       ? {
           // Test members (State.members[].test) are left out of every number here (metricsState).
-          admin: await adminBlock(seed, s, g, idx, tracks, nowMs, scan, entityOf, storage, visits, pause),
+          admin: { ...(await adminBlock(seed, s, g, idx, tracks, nowMs, scan, entityOf, storage, visits, pause)), ...(process.env.RN_ADMIN3 === "1" ? { v3: true as const } : {}) },
           reportedMessages: reportedMessages(s, memberName),
         }
       : {}),

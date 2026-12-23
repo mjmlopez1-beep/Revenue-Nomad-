@@ -1,5 +1,6 @@
 "use client";
 
+import "../admin3/place";
 import { HiringWait } from "../hiring/HireBones";
 import type { BoneShape } from "../bones";
 import { Loading } from "../states";
