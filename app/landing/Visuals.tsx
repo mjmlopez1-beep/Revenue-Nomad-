@@ -112,7 +112,7 @@ function ReachOut({ onJoin }: { onJoin?: () => void }) {
           Message the seat holder
         </button>
         <button type="button" className="lp-fake-btn" onClick={onJoin}>
-          Invite to connect
+          Invite
         </button>
       </div>
     </div>

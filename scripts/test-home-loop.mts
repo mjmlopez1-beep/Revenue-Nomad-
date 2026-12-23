@@ -285,10 +285,10 @@ async function inProcess() {
   check("each has one true reason, the closest to a target first", same(nt.connect.map((p) => p.head), ["Owen works with Ashgrove Works now.", "Maya worked at Brightline Health.", "Theo and Dana both worked at Cedarrow Stack.", "Nadia serves the same buyers as you."]) && same(nt.connect.map((p) => p.sub), ["Ashgrove Works is one of your targets.", "You have no warm path there yet.", "You know Dana.", "Nadia covers RevOps. You cover Sales."]), nt.connect);
   check("never he or she", !/\b(he|she|him|her|his|hers)\b/i.test(nt.connect.map((p) => `${p.head} ${p.sub}`).join(" ")));
   check("someone they talk with already is not a stranger to connect with", !nt.connect.some((p) => /Dana Whitmade|Marcus|Elise|Leah/.test(p.name)));
-  check("who accepted the invite, newest first, then who wrote to connect", same(nt.joins.map((j) => [j.first, j.kind]), [["Marcus", "accepted"], ["Elise", "accepted"], ["Leah", "asks"]]) && D.joinsHead(nt.joins) === "2 people accepted your invite." && D.joinsHead(nt.joins.slice(2)) === "1 fractional wants to connect.", nt.joins);
+  check("who accepted the invite, newest first, then who wrote", same(nt.joins.map((j) => [j.first, j.kind]), [["Marcus", "accepted"], ["Elise", "accepted"], ["Leah", "asks"]]) && D.joinsHead(nt.joins) === "2 people accepted your invite." && D.joinsHead(nt.joins.slice(2)) === "1 fractional wrote to you." && D.joinsHead([...nt.joins, { kind: "request" }]) === "1 fractional wants to connect." && !!nt.joins[2].chat, nt.joins);
   check("one pod: two people they know, three functions", D.podTitle(nt.pod!) === "You, Dana and Marcus would make a good pod." && new Set([nt.pod!.fn, ...nt.pod!.who.map((w) => w.fn)]).size === 3, nt.pod);
   await T.perform(TOK.LONG, { type: "message.connect", memberId: nt.joins[0].id, text: "Good to see you here." } as never);
-  check("Say hello, sent: the row is done", !(await day("LONG")).network!.joins.some((j) => j.first === "Marcus"));
+  check("Message, sent: the row is done", !(await day("LONG")).network!.joins.some((j) => j.first === "Marcus"));
   const PE = await import("../lib/peers");
   await act("LONG", { type: "pipeline.add", companyIds: [idOf("Mapleton Cloud")] });
   const keptNet = JSON.stringify((await day("LONG")).network);
@@ -300,6 +300,30 @@ async function inProcess() {
   const nw = (await day("NEW")).network!;
   check("someone who is the way in on a target card above is never offered again below", (await day("NEW")).targets.some((t) => t.way?.button === "Say hello to Dana") && !nw.connect.some((p) => p.first === "Dana") && nw.connect.length === 5, nw.connect.map((p) => p.name));
   check("another member's invites, conversations and pod stay theirs", !/accepted|asks|Leah/.test(other) && (await day("NEW")).network!.pod === null);
+  {
+    const [seedNow, stNow] = await Promise.all([T.loadSeed(), T.loadState()]);
+    // A card's Connect asks on Merlin (owner, Dec 23, 2026): no message, no email, and the card says so after a reload.
+    const { loadState } = await import("../lib/table");
+    const chats = async () => (await loadState()).conversations?.reduce((n, c) => n + 1 + c.messages.length, 0) ?? 0;
+    let calls = 0;
+    const was = globalThis.fetch;
+    globalThis.fetch = (async () => (calls++, new Response("{}", { status: 200 }))) as typeof fetch;
+    const c0 = await chats();
+    const who = nw.connect[1];
+    const ans = (await T.perform(TOK.NEW, { type: "grow.connect", member: who.id } as never, BASE)) as { connect?: string };
+    const n1 = (await day("NEW")).network!;
+    check("Connect on a card: a request, no chat, no email", ans.connect === "asked" && (await chats()) === c0 && calls === 0, { ans, calls });
+    check("the card stays where it was, and reads Request sent after a reload", same(n1.connect.map((x) => [x.id, !!x.asked]), nw.connect.map((x) => [x.id, x.id === who.id])), n1.connect);
+    const theirs = seedNow.members.find((m) => T.tableInternals.pubId(m.id) === who.id)?.token ?? "";
+    {
+      const mine = T.tableInternals.pubId(T.memberByToken(seedNow, TOK.NEW, stNow)!.id);
+      const row = (await homeDay(theirs, "UTC"))?.network;
+      check("they see the request in their list, never as a suggestion too", !!row?.joins.some((j) => j.kind === "request" && j.id === mine) && !row.connect.some((x) => x.id === mine), row);
+      await T.perform(theirs, { type: "grow.connectNo", member: mine } as never, BASE);
+      check("their Not now changes nothing here, and they are not offered the member again", same((await day("NEW")).network!.connect, n1.connect) && !(await homeDay(theirs, "UTC"))?.network?.connect.some((x) => x.id === mine));
+    }
+    globalThis.fetch = was;
+  }
   check("nobody is told what a stranger's own contacts, targets or pipeline hold", !/Marisol|Juniper Grid|Alder/.test(other + JSON.stringify(nt)));
   {
     await T.tableInternals.mutate((s) => ((s.profiles.mem_loop_owen!.fractionals = false), (s.namesHidden ??= []).push("mem_loop_maya"), (s.profiles.mem_loop_maya!.nameHidden = true)));
@@ -791,6 +815,39 @@ async function inBrowser() {
       await shot(f.p, "5-failed-desktop");
       errors.splice(0, errors.length, ...errors.filter((e) => !/home=1/.test(e)));
       await f.ctx.close();
+    }
+    // A card's Connect, tapped on a phone and on a desktop: a request, in place, with no sheet, no message and no email.
+    {
+      const xs = [];
+      for (const w of [390, 1440]) xs.push({ w, ...(await open("LONG", w)) });
+      const cardOf = (p: any) => p.locator("[data-connect]").first();
+      for (const { w, p } of xs) {
+        await ready(p);
+        await p.waitForTimeout(700);
+        await cardOf(p).scrollIntoViewIfNeeded();
+        check(`${w}: a suggested fractional's button reads Connect`, (await cardOf(p).getByRole("button").innerText()).trim() === "Connect");
+        if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+        if (SHOTS) await p.locator("[data-day-network]").screenshot({ path: path.join(SHOTS, `6-connect-before-${w}.png`) });
+      }
+      for (const { w, p } of xs) {
+        const sent: string[] = [];
+        p.on("request", (q: any) => q.method() === "POST" && /\/api\/table/.test(q.url()) && sent.push(String(q.postData() ?? "")));
+        const h0 = (await cardOf(p).boundingBox())!.height;
+        await cardOf(p).getByRole("button").click();
+        await cardOf(p).locator("[data-member-connect='asked']").waitFor({ timeout: 15_000 });
+        const types = sent.flatMap((b) => /"type":"((?:grow|message|invite)[^"]*)"/.exec(b)?.[1] ?? []);
+        check(`${w}: one tap: Request sent, in place, and nothing else went`, (await cardOf(p).locator("[data-member-connect]").innerText()).trim() === "Request sent" && same(types, ["grow.connect"]) && (await p.locator('[role="dialog"]').count()) === 0, types);
+        check(`${w}: the card keeps its size, nothing cut off`, Math.abs((await cardOf(p).boundingBox())!.height - h0) < 4 && (await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)), [h0, await cardOf(p).boundingBox()]);
+        if (SHOTS) await p.locator("[data-day-network]").screenshot({ path: path.join(SHOTS, `6-connect-after-${w}.png`) });
+      }
+      const re = await open("LONG", 1440);
+      await ready(re.p);
+      check("after a reload: still Request sent", (await cardOf(re.p).locator("[data-member-connect='asked']").count()) === 1);
+      check("who wrote: Message, never Accept", /wrote to you/.test(await re.p.locator("[data-join='asks']").innerText()) && (await re.p.locator("[data-join='asks'] button").innerText()).trim() === "Message");
+      await re.p.locator("[data-join='asks'] button").click();
+      await re.p.getByText("Your fractional network", { exact: false }).first().waitFor({ state: "detached", timeout: 3000 }).catch(() => {});
+      check("it opens the chat they wrote in", /p=messages/.test(re.p.url()), re.p.url());
+      for (const x of [...xs, re]) await x.ctx.close();
     }
     check("no page error and no 5xx", !errors.length, errors);
     await browser.close();

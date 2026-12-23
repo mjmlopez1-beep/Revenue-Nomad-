@@ -1094,6 +1094,8 @@ export const POST = guarded(async (req: NextRequest) => {
   } catch (e) {
     for (const x of stepsOf(action, false, e instanceof ActionError ? "refused" : "server")) noteStep(me.id, x);
     if (e instanceof AdminOnlyError) return err(e.message, 403);
+    // An invite to someone who is a member already (lib/grow.ts OnMerlinError): refused, with where the member stands with them.
+    if (e instanceof ActionError && "member" in e) return NextResponse.json({ error: e.message, member: e.member }, { status: 400 });
     if (e instanceof ActionError) return err(e.message);
     throw e;
   }

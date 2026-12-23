@@ -1527,6 +1527,8 @@ async function journeyX() {
     const page = await ctx.newPage();
     for (const p of pages) {
       await openPage(page, BASE + p.href, true);
+      // The page, not its loading bars (a tall column of them has nothing to focus yet).
+      await settle(page, 30000);
       await page.addScriptTag({ content: src });
       const res = await page.evaluate(async () => {
         const r = await window.axe.run(document, { resultTypes: ["violations"] });

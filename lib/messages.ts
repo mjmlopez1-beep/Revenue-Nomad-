@@ -30,6 +30,7 @@ import type { Action, ActionResult, ConversationRec, MessageRec } from "./tableT
 import { emptyPipeline, openEntry } from "./pipeline";
 import { podAskTitle, podsOn } from "./pods/core";
 import { namesOut } from "./policy/agree";
+import { dropAsks } from "./growCore";
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -505,6 +506,7 @@ export async function performMessage(token: string | null, a: MessageAction, ori
           }
           list.add(otherId);
           s.blocks[me.id] = [...list];
+          dropAsks(s, me.id, T.pubId, otherId);
           // Every open conversation with them closes. They see that you're not taking intros.
           for (const x of convs) {
             if (!((x.a === me.id && x.b === otherId) || (x.b === me.id && x.a === otherId))) continue;

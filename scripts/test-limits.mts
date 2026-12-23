@@ -135,6 +135,8 @@ const REGISTERED: [string, string, string][] = [
   ["MAX_BYTES", "lib/keepsakes/reputation.ts", "Bytes read from one Revenue Nomad profile page; past it the read stops and the score is kept as it was."],
   ["MAX_FAILURES", "lib/notify/index.ts", "Slack delivery failures before a link is marked broken."],
   ["KNOWN_MAX", "lib/notify/knownView.ts", "Job changes Home lists."],
+  ["FIRST_ONLY_MAX", "lib/growCandidates.ts", "People who may share a first name before an address with only that name suggests none of them (checked in test-invitenow)."],
+  ["MAYBE_MAX", "lib/growCandidates.ts", "Addresses from the member's own contacts offered for one person in the invite window; they pick or type another."],
   ["STATES_MAX", "lib/notify/slackApp.ts", "Slack OAuth states kept in memory."],
   ["MAX_PASTE", "lib/icpPaste.ts", "Characters of a pasted Claude or ChatGPT answer set-up reads; the rest is cut (checked in test-icp-paste: a huge paste)."],
   ["CLAUDE_FRACTIONALS_MAX", "lib/google/types.ts", "Fractionals a member's own Claude or ChatGPT saves with save_my_network (relationship fractional); past it the oldest are dropped."],

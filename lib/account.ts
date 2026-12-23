@@ -28,6 +28,7 @@ import { forgetFathomIn } from "./calls/fathom";
 import { isLeavingReason } from "./leaving";
 import { readOf } from "./cow";
 import { orphanCompanies, removeOrphans } from "./orphanCompanies";
+import { dropAsks } from "./growCore";
 import {
   ActionError,
   CLOSURE_DAYS,
@@ -146,6 +147,8 @@ export async function closeAccount(
     (s.closures ??= {})[id] = { at, purgeAt, by, restore: hashKey(key), ...(m.email ? { mail: mailHashOf(m.email) } : {}), ...(leaving ? { leaving } : {}) };
     if (leaving) (s.profiles[id] ??= {}).leaving = { ...leaving, kind: "close" };
     rotate(s, seed, id);
+    // Connection requests they sent or have waiting go now; who they are connected with waits with the account.
+    dropAsks(s, id, T.pubId);
     // A Granola connection (lib/granola: a key, or a sign-in's tokens, revoked at Granola too) is deleted at once, not after the 30 days: restored, the member connects it again.
     forgetGranolaIn(s, id);
     // A Clay connection and what the member's Clay found (lib/clay) too: tokens revoked at Clay.

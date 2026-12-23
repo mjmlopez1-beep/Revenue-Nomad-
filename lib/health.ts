@@ -507,7 +507,7 @@ export function retentionSignals(o: Pick<HealthInput, "s" | "nowMs" | "memberIds
       signalOf("weeklyActive", "Active in the last 7 days", { op: "over", pct: 50 }, activeN, ids.length, "Members who did anything Merlin keeps a time for, a visit included."),
       signalOf("clientTalk", "A real client conversation in the last 90 days", { op: "over", pct: 60 }, talkN, talkN === null ? null : ids.length, "A reply Merlin detected on a deal (Gmail or Merlin messages), or a meeting from the calendar."),
       signalOf("factsWrong", "Facts reported wrong", { op: "under", pct: 1 }, wrong, facts, "Facts with a report an admin didn't turn down, of every fact on file."),
-      signalOf("invited", "Invited another fractional within 90 days of joining", { op: "over", pct: 30 }, invitedN, ripe90.length, "Members who joined at least 90 days ago. An invite to connect, to Merlin, or sent from Home."),
+      signalOf("invited", "Invited another fractional within 90 days of joining", { op: "over", pct: 30 }, invitedN, ripe90.length, "Members who joined at least 90 days ago. An invite to a seat holder, to Merlin, or sent from Home."),
       signalOf("leftUnhappy", "Left unhappy", { op: "under", pct: 10 }, unhappy, everyone, "Said Merlin didn't get them results, too expensive, or something else, of everyone who joined or left."),
     ],
     leftGood: { n: left.size - unhappy, of: everyone },
@@ -758,7 +758,7 @@ function insights(
   else {
     const claimed = (s.seatInvites ?? []).filter((x) => !!x.claimedBy).length;
     const p = pct(claimed, h.invites.sent);
-    const x: Insight = { text: `${p}% of invites to connect are taken up.`, detail: `${claimed} of ${plural(h.invites.sent, "invite", "invites")} from ${plural(inviters, "member", "members")} ended with the seat claimed.`, effect: Math.abs(p - 12) };
+    const x: Insight = { text: `${p}% of invites to seat holders are taken up.`, detail: `${claimed} of ${plural(h.invites.sent, "invite", "invites")} from ${plural(inviters, "member", "members")} ended with the seat claimed.`, effect: Math.abs(p - 12) };
     if (p >= 20) working.push(x);
     else if (p < 5) notWorking.push(x);
   }
