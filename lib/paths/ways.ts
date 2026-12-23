@@ -579,7 +579,8 @@ function draftOf(cx: Cx, p: PathView, companyId: string): Draft | null {
     }
     case "works": {
       addVia(p.via.title ? `${p.via.title} there` : "Works there", "works");
-      const h = lastHop(cx, companyId, null, false);
+      // They work there now, and so does who decides: at 200 people or fewer they have met. Anywhere larger the route ends at the company.
+      const h = lastHop(cx, companyId, null, !!cx.w.companies.get(companyId)?.small);
       finish(h, h.d ? { kind: "colleague" } : { kind: "works" });
       break;
     }
