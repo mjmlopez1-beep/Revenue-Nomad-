@@ -3,7 +3,7 @@
  * (scripts/bench-views.mts, scripts/perf-measure.mts, scripts/test-loading.mts). Every name, company and token in it
  * is invented. Nothing here reads real data.
  */
-import { dice } from "./dice.mjs";
+import { dice, letters } from "./dice.mjs";
 import { writeFileSync, statSync } from "node:fs";
 import path from "node:path";
 
@@ -26,7 +26,7 @@ export function madeUp(dataDir: string, seedFile: string, n = 7400) {
   const FNS = ["Marketing", "Sales", "Finance", "RevOps", "Operations", "Technology"];
   const FIRST = ["Ari", "Bea", "Cy", "Di", "Ed", "Flo", "Gus", "Hal", "Ida", "Jem", "Kit", "Lou", "Max", "Nan", "Oz", "Pam", "Quin", "Ros", "Sol", "Tam"];
   const LAST = ["Ardenqv", "Bexleyqv", "Corranqv", "Delmontqv", "Everlyqv", "Farrowqv", "Galtqv", "Haleqv", "Ivesqv", "Jessopqv", "Kerrowqv", "Lanyardqv", "Morrowqv", "Nettleqv"];
-  const members = Array.from({ length: 280 }, (_, i) => ({ id: `mem_v${i}`, name: `${FIRST[i % 20]} Viewqv${i}`, email: i === 0 ? MADE_UP_ADMIN : `v${i}@example.com`, title: `Fractional ${pick(FNS)} lead`, token: `tok-views-${i}-x0000` }));
+  const members = Array.from({ length: 280 }, (_, i) => ({ id: `mem_v${i}`, name: `${FIRST[i % 20]} Viewqv${letters(i)}`, email: i === 0 ? MADE_UP_ADMIN : `v${i}@example.com`, title: `Fractional ${pick(FNS)} lead`, token: `tok-views-${i}-x0000` }));
   const companies = Array.from({ length: n }, (_, i) => ({
     id: `c_v${i}`,
     fields: { name: `Viewco ${i} Labs`, website: `viewco${i}.example`, industry: pick(IND), employees: pick(EMP), revenue: pick(REV), hq: pick(HQ), linkedin: `https://www.linkedin.com/company/viewco${i}` },

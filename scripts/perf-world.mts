@@ -7,7 +7,7 @@
  *  - a state with history, so a save is as big as production's (several MB): about 12,000 facts members added,
  *    15,000 unlocks, 4,000 confirmations and 30,000 credit lines (PERF_HISTORY=0 leaves it out).
  */
-import { dice } from "./dice.mjs";
+import { dice, letters } from "./dice.mjs";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -36,7 +36,7 @@ export function makeWorld(opts: { companies?: number; history?: boolean } = {}) 
   };
   const N = opts.companies ?? Number(process.env.PERF_COMPANIES ?? 7400);
   const history = opts.history ?? process.env.PERF_HISTORY !== "0";
-  const members: PerfMember[] = Array.from({ length: 280 }, (_, i) => ({ id: `mem_pf${i}`, name: `${FIRST[i % 16]} Perfpf${i}`, email: `pf${i}@example.com`, title: `Fractional ${FNS[i % FNS.length]} lead`, token: `tok-perf-${i}-made-up-0000` }));
+  const members: PerfMember[] = Array.from({ length: 280 }, (_, i) => ({ id: `mem_pf${i}`, name: `${FIRST[i % 16]} Perfpf${letters(i)}`, email: `pf${i}@example.com`, title: `Fractional ${FNS[i % FNS.length]} lead`, token: `tok-perf-${i}-made-up-0000` }));
   const companies = Array.from({ length: N }, (_, i) => ({ id: `c_pf${i}`, fields: { name: `Perfco ${i} Labs`, website: `perfco${i}.example`, industry: pick(IND), employees: pick(EMP), revenue: pick(REV), hq: pick(HQ) } }));
   const engagements: { id: string; companyId: string; verified: boolean; fields: Record<string, string> }[] = [];
   const contacts: Record<string, unknown>[] = [];

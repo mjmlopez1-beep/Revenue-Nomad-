@@ -25,7 +25,7 @@
  * Prints p50 and p95 of each, in milliseconds, and the first payload's size. --json prints one
  * JSON line instead (scripts/test-warmfix.mts reads it).
  */
-import { dice } from "./dice.mjs";
+import { dice, letters } from "./dice.mjs";
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -63,7 +63,7 @@ function madeUpSeed(): { file: string } {
   const FIRST = ["Ari", "Bea", "Cy", "Di", "Ed", "Flo", "Gus", "Hal", "Ida", "Jem", "Kit", "Lou", "Max", "Nan", "Oz", "Pam", "Quin", "Ros", "Sol", "Tam"];
   const LAST = ["Ardenqb", "Bexleyqb", "Corranqb", "Delmontqb", "Everlyqb", "Farrowqb", "Galtqb", "Haleqb", "Ivesqb", "Jessopqb", "Kerrowqb", "Lanyardqb", "Morrowqb", "Nettleqb"];
   const N = 7400;
-  const members = Array.from({ length: 280 }, (_, i) => ({ id: `mem_b${i}`, name: `${FIRST[i % 20]} Benchqb${i}`, email: `b${i}@example.com`, title: `Fractional ${pick(FNS)} lead`, token: `tok-bench-${i}-x0000` }));
+  const members = Array.from({ length: 280 }, (_, i) => ({ id: `mem_b${i}`, name: `${FIRST[i % 20]} Benchqb${letters(i)}`, email: `b${i}@example.com`, title: `Fractional ${pick(FNS)} lead`, token: `tok-bench-${i}-x0000` }));
   const companies = Array.from({ length: N }, (_, i) => ({
     id: `c_b${i}`,
     fields: { name: `Benchco ${i} Labs`, website: `benchco${i}.example`, industry: pick(IND), employees: pick(EMP), revenue: pick(REV), hq: pick(HQ), linkedin: `https://www.linkedin.com/company/benchco${i}` },
