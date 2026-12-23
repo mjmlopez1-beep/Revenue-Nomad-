@@ -135,7 +135,7 @@ async function main() {
   const lines = first?.route ? model.routeLines(first.route, first.name!) : null;
   check(
     "the three lines read plainly: Go through, how you know them, who decides, and one action",
-    !!lines && /^Go through /.test(lines.who) && lines.how.length > 3 && / decides at /.test(lines.decider) && /^(Ask|Write to) \w+/.test(lines.act),
+    !!lines && /^(Go through|Catch up with) /.test(lines.who) && lines.how.length > 3 && / decides at /.test(lines.decider) && /^(Ask|Write to|Catch up with) \w+/.test(lines.act),
     lines,
   );
   const direct = model.routeLines({ through: null, how: { words: "You have never met", rel: null, from: null }, decider: { label: "Their CEO", sub: "CEO · decides", locked: true, company: false }, cold: true }, "Acmeqa");
@@ -197,7 +197,7 @@ async function main() {
   check("the page draws while the drawing is still on its way", /data-text-route=/.test(html), html.slice(0, 300));
   check("the route in words is on the page, above where the drawing goes", at(/data-text-route=/) >= 0 && at(/data-map-state=/) > at(/data-text-route=/), { text: at(/data-text-route=/), map: at(/data-map-state=/) });
   check("...with who to go through, how the member knows them and who decides, from the list alone", !!lines && text(html).includes(lines.who) && text(html).includes(lines.decider), text(html).slice(0, 600));
-  check("...and its one action, Ask or Write to them", /data-route-act[^>]*>[\s\S]*?(Ask|Write)/.test(html));
+  check("...and its one action, Ask or Write to them", /data-route-act[^>]*>[\s\S]*?(Ask|Write|Catch up)/.test(html));
   check("no drawing yet: the map waits, the words don't", /data-map-state="loading"/.test(html) && !/class="gr-/.test(html));
   const slow = render(React.createElement(WarmPage.MapWait, { state: "slow", hasText: true, onRetry: noop }));
   check(`slow: after ${WarmPage.MAP_SLOW_MS} ms the page says so, and the route in words stays (it is outside the map's place)`, text(slow).includes("The map is taking a while. Here is your way in.") && WarmPage.MAP_SLOW_MS <= 5000);

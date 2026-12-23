@@ -264,10 +264,11 @@ async function main() {
   check("colleague: Rae (Google) works at Northwind, where Acme's past Sales seat holder holds a seat now", colleague?.via.name === "Rae Kim" && /held this company's fractional Sales seat in 2021 holds a seat now/.test(colleague.line), colleague?.line);
   const prev = acme.find((p) => p.kind === "prevco" && p.via.name === "Casey Fox");
   const viaBright = acme.find((p) => p.kind === "prevco" && p.via.name === "José Núñez");
-  check("prevco: Casey works at Fig, where one of Acme's leaders also worked (the same LinkedIn profile on both records)", prev?.via.name === "Casey Fox" && /where one of this company's leaders also worked/.test(prev.line), prev?.line);
-  check("prevco: José works at Brightloop (his own company, so it is named), where Acme's RevOps lead held a seat in 2022", viaBright?.line === "José Núñez (your LinkedIn connection) works at Brightloop, where this company's fractional RevOps lead held a seat in 2022.", viaBright?.line);
+  // Owner, 2026-12-23: sharing an employer is not knowing each other. Fig is 201 to 500 people, and José joined Brightloop's file after Riley had left.
+  check("prevco: Casey at Fig (over 200 people, where one of Acme's leaders also worked) is no way in", !prev, prev?.line);
+  check("prevco: José works at Brightloop now, where Acme's RevOps lead held a seat until 2023: nothing says they overlapped, so no way in", !viaBright, viaBright?.line);
   check("every 1st degree path above every 2nd, and the scores say so", acme.every((p, i) => i === 0 || acme[i - 1].score >= p.score) && Math.min(...acme.filter((p) => p.degree === 1).map((p) => p.score)) > Math.max(...acme.filter((p) => p.degree === 2).map((p) => p.score)));
-  check("among 2nd degree, the lead there now through a recent overlap first; an old seat holder and a leader's old record after", acme.filter((p) => p.degree === 2)[0]?.kind === "overlap" && acme.findIndex((p) => p.kind === "overlap") < acme.findIndex((p) => p.via.name === "Rae Kim") && acme.findIndex((p) => p.via.name === "Rae Kim") < acme.findIndex((p) => p.via.name === "Casey Fox"), kinds(acme));
+  check("among 2nd degree, the lead there now through a recent overlap first; an old seat holder after", acme.filter((p) => p.degree === 2)[0]?.kind === "overlap" && acme.findIndex((p) => p.kind === "overlap") < acme.findIndex((p) => p.via.name === "Rae Kim"), kinds(acme));
   check("Dana's best way to Acme is through Acme's lead now (Brightloop, 2023), not through an Acme seat that ended in 2022", /fractional RevOps lead at /.test(acme.find((p) => p.via.name === "Dana Reyes")!.line), acme.find((p) => p.via.name === "Dana Reyes")!.line);
 
   const cedar = await at("c_cedar");
@@ -276,7 +277,7 @@ async function main() {
   check("hired: Morgan Blake hired Dune's fractional Marketing lead (the same LinkedIn profile as the person on file)", dune.some((p) => p.kind === "hired" && p.via.name === "Morgan Blake" && /hired Dune Analytics' fractional Marketing lead/.test(p.line)), dune.map((p) => p.line));
   const gale = await at("c_gale");
   const client = gale.find((p) => p.kind === "client");
-  check("client: Sam Ortiz (Fractionals directory) and Ana both worked with Elm; Sam holds Gale's Marketing seat", !!client && client.via.name === "Sam Ortiz" && /^You and Sam Ortiz both worked with .+\. Sam holds this company's fractional Marketing seat now\.$/.test(client.line) && client.action === "Message Sam on Merlin. You share a client.", client);
+  check("client: Sam Ortiz (Fractionals directory) and Ana both worked with Elm; Sam holds Gale's Marketing seat", !!client && client.via.name === "Sam Ortiz" && /^You and Sam Ortiz both worked with .+\. Sam holds this company's fractional Marketing seat now\.$/.test(client.line) && client.action === "Catch up with Sam. You share a client." && !/introduc/i.test(client.note.body), client);
   const bright = await at("c_bright");
   check("works and a past seat at Brightloop: Sky works there (a Head of Growth is not the head of Sales), Dana held its Sales seat", bright.some((p) => p.via.name === "Sky Moss" && p.kind === "works") && bright.some((p) => p.via.name === "Dana Reyes" && p.kind === "seat" && /held this company's fractional Sales seat in 2023/.test(p.line)), bright.map((p) => p.line));
   const north = await at("c_north");
@@ -344,15 +345,16 @@ async function main() {
   check("who Dana worked with there is named once Ana sees the company (fellow fractionals are free), and the bridge she can't see is its kind", danaAcme.name === "Acme Robotics" && danaAcme.how === "Dana worked with Riley Stone at a SaaS company. Riley Stone holds Acme Robotics' fractional RevOps seat now.", danaAcme.how);
   const rae = await planOf("g:rae@northwind.example");
   check("how strong each relationship is, said plainly: Rae from Ana's own calendar, Dana from her LinkedIn file", !!rae && /^6 meetings since [A-Z][a-z]{2} \d{4}, last [A-Z][a-z]{2} \d+ · Strong$/.test(rae.strength) && /^LinkedIn connection since 2023 · Not met yet$/.test(dana!.strength), [rae?.strength, dana?.strength]);
-  check("\"Why Rae\": the counts and how many companies in her profile", /^6 meetings since [A-Z][a-z]{2} \d{4} · can introduce you to 2 companies that fit your ideal client$/.test(rae!.why) && rae!.count === 2, rae?.why);
+  check("\"Why Rae\": the counts and how many companies in her profile", /^6 meetings since [A-Z][a-z]{2} \d{4} · can introduce you to 1 company that fits your ideal client$/.test(rae!.why) && rae!.count === 1, rae?.why);
   check("Rae works where Acme's past Sales lead holds a seat now, said as it is, named and whose seat they held", rae!.targets.some((x) => x.how === "Rae works at Northwind Labs, where Quinn Hart, who held Acme Robotics' fractional Sales seat, holds a seat now."), rae!.targets.map((x) => x.how));
-  check("at a company Ana can't see yet, the seat holder stays unnamed", rae!.targets.some((x) => x.how === "Rae works at Northwind Labs, where the person who held this company's fractional Sales seat holds a seat now."), rae!.targets.map((x) => x.how));
+  // Dana holds a seat at Northwind beside Rae too, and Ana knows Dana herself: a route never goes through one of them to the other.
+  check("Rae never leads to Dana, whom Ana knows herself", !rae!.targets.some((x) => /Dana/.test(x.how) || x.id === pub("c_bright")), rae!.targets.map((x) => x.how));
   const pat = await planOf("l:pat-sample-fake");
-  const patCedar = pat?.targets.find((x) => x.id === pub("c_cedar"));
-  // Owner decision 2026-12-10 (lib/paths/opens.ts): Pat, in Ana's own file by profile link, holds Cedar's seat, so Cedar is open to
-  // Ana at no credit. Before the decision it was locked here ("Open it for 2 credits", never named).
-  check("Pat holds the seat at Cedar, in Ana's Crystal Ball: her warm path opens it, so it is named and nothing is asked to open it", !!patCedar && patCedar.name === "Cedar Health" && patCedar.open === null && patCedar.inWords === "In your Crystal Ball" && patCedar.how === "Pat holds Cedar Health's fractional Finance seat now.", patCedar);
-  check("with a company it may name, the note has something specific to ask", pat!.ask !== null && pat!.locked === 0, { ask: pat!.ask, locked: pat!.locked });
+  // Owner, 2026-12-23: Pat is in Cedar's seat now, so Pat is someone to catch up with, never someone counted or asked for an introduction there.
+  check("Pat holds the seat at Cedar now: never listed as someone who can introduce Ana there", !pat?.targets.some((x) => x.id === pub("c_cedar")), pat?.targets);
+  // Owner decision 2026-12-10 (lib/paths/opens.ts): Pat, in Ana's own file by profile link, holds Cedar's seat, so Cedar is open to Ana at no credit.
+  const patAt = (await at("c_cedar")).find((x) => x.via.name === "Pat Sample");
+  check("Cedar is open through Pat, named, with a catch-up and no ask", !!patAt && /holds Cedar Health's fractional Finance seat now/.test(patAt.line) && patAt.action === "Catch up with Pat." && !/introduc/i.test(patAt.note.body), patAt);
   check("only companies in her own list: never a filler, never her own clients (Elm, a past seat; Ivy Works, now)", (await plans()).every((x) => x.targets.every((t) => ![pub("c_elm"), pub("c_ivy"), pub("c_fill0")].includes(t.id))));
   check("best first: within a person, by the way in times the fit (a Crystal Ball company above a saved view's)", (await plans()).every((x) => x.targets.every((t, i) => i === 0 || x.targets[i - 1].score >= t.score)) && (await plans())[0].targets[0].inWords === "In your Crystal Ball");
   // Ana opens who holds Acme's RevOps seat: now Riley is named, in the page and in the note.

@@ -440,7 +440,7 @@ export function readOf(x: ReadIn): Read | null {
         const via = rw.via[0] ?? rw.to!.split(" ")[0];
         path = { kind: "through", to: f, via, routeId: rw.id, head: rw.catchUp ? `${via} works there now` : rw.knows || !rw.via.length ? `An intro to ${f}` : `A way toward ${f}`, act: rw.catchUp ? `Catch up with ${via}` : rw.via.length ? `Go through ${via}` : `Ask ${via}` };
       } else path = { kind: "cold", to: f, via: null, routeId: rs.find((r) => same(r, P))?.id ?? null, head: `Write to ${f} directly`, act: `Write to ${f}` };
-      approach.warm = path.kind === "know" ? "You know them" : path.kind === "cold" ? null : (r1 ?? rw)?.catchUp ? `${path.via} works there now` : (r1 ?? rw)?.knows ? `${path.via} can introduce you` : `${path.via} may know who to talk to`;
+      approach.warm = path.kind === "know" ? "You know them" : path.kind === "cold" ? null : (r1 ?? rw)?.catchUp ? `${path.via} works there now` : (r1 ?? rw)?.knows ? `${path.via} can introduce you` : !r1 && rw && !rw.via.length ? `You know ${path.via} there` : `${path.via} may know who to talk to`;
     }
   } else {
     approach.warm = warmTo(x.way, approach.name);
