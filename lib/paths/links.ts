@@ -1,10 +1,11 @@
 /**
  * Who a member is connected with on Merlin (rel20, layer 2 of warm paths): fractionals on Merlin linked to the
- * member both ways, by one of three reasons (lib/growCore.ts KnowWhy):
+ * member both ways, by one of four reasons (lib/growCore.ts KnowWhy):
  *
  *   mutual   each has the other in the files they uploaded, never by their Google (the sweep, lib/grow.ts sweepMember)
  *   invited  joined from the member's invite (or the member joined from theirs)
  *   partner  a lead passed or a team-up asked, either way
+ *   asked    one tapped Connect and the other said yes. A request with no answer links nobody.
  *
  * Only members still on Merlin and in view: one who left, hid, is a test account, or is blocked either way is not
  * linked. Read by the map (lib/grow.ts), the paths engine (lib/paths/index.ts meOf: a path through a linked member
@@ -13,7 +14,7 @@
 import { Room } from "../room";
 import { tableInternals as T, type Member, type Seed, type State } from "../table";
 import { looksLikeTestAccount } from "../peersCore";
-import { pairsOf, type KnowWhy } from "../growCore";
+import { connectedPairs, pairsOf, type KnowWhy } from "../growCore";
 import { landingOn } from "../landing";
 
 /** The checks' made-up seeds: every member with an address is at example.com, so example.com is no sign of a test account there. */
@@ -72,6 +73,7 @@ export function linksOf(seed: Seed, s: State, me: Pick<Member, "id">): Links {
   for (const m of s.members) if (m.referredBy === me.id) put(m.id, "invited", m.at);
   for (const q of s.peers?.passes ?? []) if (q.by === me.id || q.to === me.id) put(q.by === me.id ? q.to : q.by, "partner", q.at);
   for (const t of s.peers?.teams ?? []) if ((t.by === me.id || t.with === me.id) && t.status !== "declined") put(t.by === me.id ? t.with : t.by, "partner", t.at);
+  for (const c of connectedPairs(s.grow)) if (c.by === me.id || c.to === me.id) put(c.by === me.id ? c.to : c.by, "asked", c.yes);
   // Only fractionals still on Merlin and in view: one who left, hid, or is blocked either way counts no longer.
   for (const id of [...out.keys()]) {
     const ok = pairOk(seed, s, me.id, id) || (out.get(id)!.why === "partner" && T.memberIndex(seed, s).byId.has(id) && !s.closures?.[id] && !isTest(seed, s, id));
