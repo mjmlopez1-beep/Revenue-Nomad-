@@ -178,7 +178,7 @@ async function main() {
     // /founding is the root's own page (owner, 2026-12-19: "Just make it a clone of the homepage today"): the same Root and
     // ServerLanding as app/page.tsx, with one prop, founding, that is false while the offer is off (the plain homepage).
     const homeSrc = readFileSync(path.join(process.cwd(), "app/page.tsx"), "utf8");
-    const sameBits = [/import Root from "\.\.?\/Root";/, /import ServerLanding from "\.\.?\/landing\/skin\/ServerLanding";/, /const start = rootStart\(sp, \(n\) => jar\.get\(n\)\?\.value\);/, /landing=\{start === "landing" \? <ServerLanding plans=\{\{ closeHidden: closeHiddenOn\(\), soon: soonList\(\) \}\} \/> : undefined\}/];
+    const sameBits = [/import Root from "\.\.?\/Root";/, /import ServerLanding from "\.\.?\/landing\/skin\/ServerLanding";/, /const start = rootStart\(sp, \(n\) => jar\.get\(n\)\?\.value\);/, /landing=\{start === "landing" \? <ServerLanding plans=\{\{ closeHidden: closeHiddenOn\(\), soon: soonList\(\) \}\}(?: invite=\{invite\})? \/> : undefined\}/];
     check("/founding draws the homepage itself: the same Root, rootStart and ServerLanding as app/page.tsx", sameBits.every((r) => r.test(pageSrc) && r.test(homeSrc)));
     check("its only difference is founding={founding}, from foundingOn() (off: the plain homepage, never a broken page)", /const founding = foundingOn\(\);/.test(pageSrc) && /founding=\{founding\}/.test(pageSrc) && !/founding/.test(homeSrc));
     check("no separate founding page UI is left (FoundingPage.tsx and founding.css are gone)", !existsSync(path.join(process.cwd(), "app/founding/FoundingPage.tsx")) && !existsSync(path.join(process.cwd(), "app/founding/founding.css")));

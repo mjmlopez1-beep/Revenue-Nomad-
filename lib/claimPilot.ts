@@ -7,7 +7,8 @@
  *  - An admin picks how many (CLAIM_DEFAULT_N, up to what is left of CLAIM_DAILY_MAX today, UTC) and
  *    reads every email first (claimPreview). Nothing is sent until the admin taps Send, and only the
  *    people that preview showed are sent (claimSend takes the preview's keys). The email sent is
- *    built by the same function from the same record, so it is the email previewed, word for word.
+ *    built by the same function from the record as it is when it is sent: word for word the one previewed, unless a
+ *    count in its headline has moved since (claimHooks: every number is worked out at the moment it goes).
  *  - Never: a member (by address, a seat a member holds or waits to claim, a member who keeps out of
  *    view by name), California, outside the United States, opted out (Remove my name, the own-sites
  *    job's removal, "Don't email me again" from any Merlin email), a role mailbox, an address at a
@@ -27,15 +28,17 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { neverWhy } from "./clay/rules";
 import { claimToken } from "./claimToken";
-import { CLAIM_DAILY_MAX, CLAIM_DEFAULT_N, CLAIM_QUIET_DAYS, claimSeatEmail, emptyClaimPilot, type ClaimPilotState } from "./claimMail";
+import { CLAIM_DAILY_MAX, CLAIM_DEFAULT_N, CLAIM_MIN, CLAIM_QUIET_DAYS, claimSeatEmail, emptyClaimPilot, promiseWords, type ClaimHook, type ClaimPromise, type ClaimPilotState } from "./claimMail";
 import { sendEmailResult, type SendOutcome, type SendOpts } from "./email";
 import { mailKey } from "./grow";
-import { capGive, capRoom, capTake, emptyGrow } from "./growCore";
+import { capGive, capRoom, capTake, emptyGrow, fnWords } from "./growCore";
+import { hiddenMember, isTest } from "./paths/links";
 import { nameKey } from "./personName";
 import { seatRank } from "./starter/store";
 import { STARTER_BY, practiceVerdict, starterPersonId } from "./starter/types";
 import { siteKey } from "./tableFields";
-import { loadSeed, loadState, tableInternals as T, type Seed, type State } from "./table";
+import { landingOn } from "./landing";
+import { isAdmin, loadSeed, loadState, tableInternals as T, type Seed, type State } from "./table";
 
 const DAY = 86_400_000;
 const US = "United States";
@@ -70,11 +73,14 @@ export interface ClaimCandidate {
   email: string;
   name: string;
   company: string;
+  /** The company's public id, for its logo (GET /api/logo/<id>). */
+  logoId: string;
   title: string | null;
   fn: string | null;
   start: string | null;
   end: string | null;
   current: boolean;
+  hook: ClaimHook;
   token: string;
 }
 
@@ -101,6 +107,65 @@ export function sentToday(s: State, nowMs: number): number {
   return Object.values(s.claimPilot?.sends ?? {}).filter((x) => !x.failed && dayOf(x.at) === today).length;
 }
 export const roomToday = (s: State, nowMs: number) => Math.max(0, CLAIM_DAILY_MAX - sentToday(s, nowMs));
+
+/**
+ * What leads each email: the strongest true reason to claim, in the owner's order (Dec 22, 2026), from the record now.
+ * Worked out once a plan. A count under its minimum (CLAIM_MIN) is never said: the next reason is.
+ *  1. demand: companies with an open fractional role in their function at a direct client now (as every count of
+ *     companies hiring: never a listing through an intermediary, below the seniority bar or not seen lately), their own
+ *     company left out;
+ *  2. peers: other members who held a seat at that company, in view, no test account;
+ *  3. looked: members who opened the company's page in the last 30 days (State.lockedViews, and companies opened);
+ *  4. control: the seat is there, make sure it's right.
+ */
+function claimCounts(seed: Seed, s: State, g: G, idx: ReturnType<typeof T.memberIndex>, nowMs: number): (seat: { fn: string | null; companyId: string; holder?: string }) => { said: string | null; demand: number; peers: number; looked: number } {
+  const tracks = T.tracksOf(seed, s);
+  const hiring = new Map<string, Set<string>>();
+  const held = new Map<string, Set<string>>();
+  const add = (m: Map<string, Set<string>>, k: string, v: string) => void (m.get(k) ?? m.set(k, new Set()).get(k)!).add(v);
+  const shows = new Map<string, boolean>();
+  const inView = (id: string) => {
+    let v = shows.get(id);
+    if (v === undefined) shows.set(id, (v = idx.byId.has(id) && !s.closures?.[id] && !hiddenMember(s, id) && !isTest(seed, s, id)));
+    return v;
+  };
+  for (const e of g.engagements.values()) {
+    const t = tracks.get(e.id);
+    if (T.hiringRole(g, e, s, tracks) && !T.offBarRole(e, s, tracks, true) && !(t && T.isUnseen(t))) {
+      const fn = T.fnOf(e, s);
+      if (fn) add(hiring, fn, e.companyId);
+      continue;
+    }
+    const who = T.seatHolder(s, idx, e.id, T.valueOf(e, s, "operator"));
+    if (who && inView(who.id)) add(held, e.companyId, who.id);
+  }
+  const from = new Date(nowMs - 30 * DAY).toISOString();
+  const looked = new Map<string, Set<string>>();
+  const counts = (id: string) => !isTest(seed, s, id) && !s.closures?.[id] && !isAdminId(idx, id);
+  for (const v of s.lockedViews ?? []) if (v.day >= from.slice(0, 10) && counts(v.memberId)) add(looked, v.companyId, v.memberId);
+  for (const l of s.ledger) if (l.reason === "unlock" && l.at >= from && l.ref.endsWith(".identity") && counts(l.memberId)) add(looked, l.ref.slice(0, -".identity".length), l.memberId);
+  // `holder`: the member who holds the seat now, never one of the others who held seats there.
+  return ({ fn, companyId, holder }) => {
+    const said = fnWords(fn);
+    const cos = said && fn ? hiring.get(fn) : undefined;
+    return { said: said || null, demand: cos ? cos.size - (cos.has(companyId) ? 1 : 0) : 0, peers: (held.get(companyId)?.size ?? 0) - (holder && held.get(companyId)?.has(holder) ? 1 : 0), looked: looked.get(companyId)?.size ?? 0 };
+  };
+}
+/** The first of the counts that reaches its minimum. */
+function claimHooks(...a: Parameters<typeof claimCounts>): (seat: { fn: string | null; companyId: string }) => ClaimHook {
+  const of = claimCounts(...a);
+  return (seat) => {
+    const { said, demand, peers, looked: n } = of(seat);
+    if (said && demand >= CLAIM_MIN.demand) return { k: "demand", n: demand, fn: said };
+    if (peers >= CLAIM_MIN.peers) return { k: "peers", n: peers };
+    if (n >= CLAIM_MIN.looked) return { k: "looked", n };
+    return { k: "control" };
+  };
+}
+const isAdminId = (idx: ReturnType<typeof T.memberIndex>, id: string) => {
+  const m = idx.byId.get(id);
+  return !!m && isAdmin(m);
+};
 
 /**
  * Everyone the pilot may email now, best first (a seat that's going first, then the most recent),
@@ -152,6 +217,7 @@ export function claimPlan(seed: Seed, s: State, nowMs: number): { list: ClaimCan
     people.set(email, p);
   }
 
+  const hookOf = claimHooks(seed, s, g, idx, nowMs);
   const skipped: Partial<Record<ClaimSkip, number>> = {};
   const skip = (why: ClaimSkip) => {
     skipped[why] = (skipped[why] ?? 0) + 1;
@@ -285,11 +351,13 @@ export function claimPlan(seed: Seed, s: State, nowMs: number): { list: ClaimCan
       email: p.email,
       name,
       company,
+      logoId: T.pubId(e.companyId),
       title: T.live(e, s, "role"),
       fn: T.fnOf(e, s) ?? null,
       start: T.live(e, s, "start"),
       end: T.live(e, s, "end"),
       current: pick.rank === 2 && !/^(Ended|Closed)$/.test(st ?? ""),
+      hook: hookOf({ fn: T.fnOf(e, s) ?? null, companyId: e.companyId }),
       token,
       rank: pick.rank,
     });
@@ -305,7 +373,7 @@ export function linksOf(c: Pick<ClaimCandidate, "token" | "key">, base: string) 
 }
 /** The email for one person, exactly as it is previewed and sent. */
 export function mailOf(c: ClaimCandidate, base: string) {
-  return claimSeatEmail({ name: c.name, company: c.company, title: c.title, fn: c.fn, start: c.start, end: c.end, current: c.current, ...linksOf(c, base) });
+  return claimSeatEmail({ name: c.name, company: c.company, title: c.title, fn: c.fn, start: c.start, end: c.end, current: c.current, hook: c.hook, logo: `${base.replace(/\/+$/, "")}/api/logo/${encodeURIComponent(c.logoId)}?mail=1`, ...linksOf(c, base) });
 }
 
 /** One email in the admin's preview: the key (to send it), the subject and the body, text and HTML. No address. */
@@ -391,7 +459,7 @@ export async function claimSend(keys: unknown, base: string, o: { nowMs?: number
         left["weekly email limit"] = (left["weekly email limit"] ?? 0) + 1;
         continue;
       }
-      p.sends[k] = { to: mk, seat: c.seatId, at };
+      p.sends[k] = { to: mk, seat: c.seatId, hook: c.hook.k, at };
       room--;
       picked.push(c);
     }
@@ -487,6 +555,36 @@ export async function claimPilotStatus(nowMs = Date.now()): Promise<ClaimPilotSt
     room: roomToday(s, nowMs),
     max: CLAIM_DAILY_MAX,
   };
+}
+
+/** The claim link's token names this seat. */
+const tokenIs = (token: string, seat: string) => {
+  const want = Buffer.from(claimToken(seat));
+  const got = Buffer.from(token);
+  return !!want.length && want.length === got.length && timingSafeEqual(want, got);
+};
+let counted: { s: State; at: number; of: ReturnType<typeof claimCounts> } | null = null;
+/**
+ * What the claim page says to someone who came from the pilot's email (its ?cm= and the link's own token): the email's fact,
+ * counted now, and their own seat, where a member goes once it is theirs. Null without that email on file, or with RN_LANDING off. Counts
+ * only, never which companies or who. `company`: the seat's company as the page may name it (null: locked).
+ */
+export async function claimPromise(token: unknown, cm: unknown, company: string | null, nowMs = Date.now()): Promise<ClaimPromise | null> {
+  if (!landingOn() || typeof token !== "string" || typeof cm !== "string" || !/^[A-Za-z0-9_-]{16}$/.test(cm)) return null;
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const x = s.claimPilot?.sends[cm];
+  if (!x || x.failed || !tokenIs(token, x.seat)) return null;
+  const g = T.graph(seed, s);
+  const e = g.engagements.get(x.seat);
+  if (!e) return null;
+  // One count of the record for a burst of visits: the same state, a minute at most.
+  if (counted?.s !== s || nowMs - counted.at > 60_000 || nowMs < counted.at) counted = { s, at: nowMs, of: claimCounts(seed, s, g, T.memberIndex(seed, s), nowMs) };
+  const fn = T.fnOf(e, s);
+  const n = counted.of({ fn, companyId: e.companyId, holder: T.seatHolder(s, T.memberIndex(seed, s), e.id, T.valueOf(e, s, "operator"))?.id });
+  // An email sent before the hook was kept: the fact that would lead now, by the email's own order.
+  const k = x.hook ?? (n.said && n.demand >= CLAIM_MIN.demand ? "demand" : n.peers >= CLAIM_MIN.peers ? "peers" : n.looked >= CLAIM_MIN.looked ? "looked" : "control");
+  const w = promiseWords(k, k === "control" ? 0 : n[k], { company, fn: n.said });
+  return { ...w, button: "Open your seat", go: `/?p=seats&seat=${T.pubId(e.id)}` };
 }
 
 /* ---------- "Don't email me again" ---------- */

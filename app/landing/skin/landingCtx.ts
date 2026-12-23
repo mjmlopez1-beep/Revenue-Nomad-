@@ -7,6 +7,7 @@
  */
 import { createContext } from "react";
 import type { View } from "../../ui/shared";
+import type { JoinFace } from "@/lib/grow";
 
 export interface LandingProps {
   /**
@@ -29,6 +30,8 @@ export interface LandingProps {
   founding?: boolean;
   /** The server drew this page (lib/rootStart.ts): the first render matches its HTML, and what only this browser knows comes after. */
   hydrate?: boolean;
+  /** An invite email's link opened this page (RN_LANDING): who it is from, and the email's own button. */
+  invite?: JoinFace | null;
 }
 
 export const LandingCtx = createContext<LandingProps | null>(null);

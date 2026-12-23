@@ -10,7 +10,7 @@
  * Never the signer's email address, never what Merlin can't see.
  */
 import type { Alert } from "../notify/format";
-import { escHtml, footerNote, mailButton, mailCallout, mailFootLink, mailH, mailP, mailQuote, mailShell, mailSmall, oneLine } from "../email";
+import { escHtml, footerNote, mailButton, mailCallout, mailFootLink, mailH, mailP, mailQuote, mailShell, oneLine } from "../email";
 import { andList, firstName, minSentence, minWords, ordinal } from "./activity";
 import type { CloseAlertKind, DeviceKind, InboxItem, Suggestion } from "./types";
 
@@ -116,10 +116,11 @@ export function alertWords(f: AlertFacts, notifications: string): AlertOut {
   const first = firstName(signer) || "They";
   const what = f.what === "document" ? "document" : "proposal";
   const foot = { html: memberFoot(notifications), text: textFoot(notifications) };
-  const mail = (subject: string, lead: string, bodyHtml: string[], bodyText: string[], button: string) => ({
+  // The email shows the subject as its headline, one line (`say`, else the lead; "" for none) and the button. The text part says it all.
+  const mail = (subject: string, lead: string, bodyHtml: string[], bodyText: string[], button: string, o: { say?: string } = {}) => ({
     subject,
     text: [`Hi,`, "", lead, ...bodyText, "", `${button}: ${f.url}`, "", ...foot.text].join("\n"),
-    html: mailShell({ title: subject, preheader: lead, body: [mailP(escHtml(lead)), ...bodyHtml, mailButton(f.url, button, "margin:8px 0 0")].join("\n"), link: f.url, art: "proposal", footer: foot.html }),
+    html: mailShell({ title: subject, preheader: o.say || lead, body: [mailH(escHtml(subject)), o.say === "" ? "" : mailP(escHtml(o.say ?? lead)), ...bodyHtml, mailButton(f.url, button, "margin:8px 0 0")].filter(Boolean).join("\n"), link: f.url, art: "proposal", footer: foot.html }),
   });
   switch (f.kind) {
     case "open": {
@@ -127,17 +128,18 @@ export function alertWords(f: AlertFacts, notifications: string): AlertOut {
       const line = ["First open", f.device ? DEVICE[f.device] : "", f.afterMs !== undefined ? afterWords(f.afterMs) : ""].filter(Boolean).join(", ") + ".";
       return {
         slack: { kind: "proposal", count: 1, headline, lines: [line], url: f.url, button: "See activity", footer: "Proposal alerts from Merlin. Change them in Notifications." },
-        email: mail(headline, `${headline}. ${line}`, [], [], "See activity"),
+        email: mail(headline, `${headline}. ${line}`, [], [], "See activity", { say: line }),
         inbox: { kind: "open", item: f.item, head: "Opened", text: company ? `for ${shortCo(company)}` : `your ${what}` },
       };
     }
     case "reader": {
       const nth = ordinal(f.readerN ?? 2);
       const read = f.read?.length ? `read ${andList(f.read.slice(0, 3))}` : "opened it";
+      const say = `A ${nth} person${company ? ` at ${shortCo(company)}` : ""} ${read}.`;
       const line = `A ${nth} person${company ? ` at ${shortCo(company)}` : ""} ${read}${f.device ? ` ${DEVICE[f.device]}` : ""}. ${first} may have shared it.`;
       return {
         slack: { kind: "proposal", count: 1, headline: "Someone new opened it", lines: [line], url: f.url, button: "See activity", footer: "Proposal alerts from Merlin. Change them in Notifications." },
-        email: mail(`Someone new opened your ${what}${company ? ` for ${company}` : ""}`, line, [], [], "See activity"),
+        email: mail(`Someone new opened your ${what}${company ? ` for ${company}` : ""}`, `${say} ${f.device ? `It was opened ${DEVICE[f.device]}. ` : ""}${first} may have shared it.`, [], [], "See activity", { say }),
         inbox: { kind: "reader", item: f.item, head: "New reader:", text: `a ${nth} person${company ? ` at ${shortCo(company)}` : ""}` },
       };
     }
@@ -170,9 +172,7 @@ export function alertWords(f: AlertFacts, notifications: string): AlertOut {
           lead,
           [
             mailCallout(tiles, "page"),
-            lookedLine ? mailSmall("What they looked at") + mailP(escHtml(lookedLine)) : "",
-            mailP(`<strong>${escHtml(s.when)}.</strong> ${escHtml(s.why)}`),
-            s.draft ? mailSmall("Suggested follow-up") + mailQuote(escHtml(s.draft)) : "",
+            s.draft ? mailQuote(escHtml(s.draft), "margin:0 0 20px") : "",
           ],
           [
             "",
@@ -183,6 +183,7 @@ export function alertWords(f: AlertFacts, notifications: string): AlertOut {
             ...(s.draft ? ["", `Suggested follow-up: "${s.draft}"`] : []),
           ],
           "Open in Merlin",
+          { say: s.why },
         ),
         inbox: { kind: "engaged", item: f.item, head: head.inbox, text: whenShort(s.when) },
       };
@@ -253,7 +254,7 @@ export function alertWords(f: AlertFacts, notifications: string): AlertOut {
       const line = `${r.terms ? `${r.terms} ` : ""}A good moment to propose the next term. Start the renewal: Merlin copies the signed proposal as a new draft, with the dates moved on.`;
       return {
         slack: { kind: "proposal", count: 1, headline, lines: [line], url: `${f.url}&renew=1`, button: "Start the renewal", footer: "Proposal alerts from Merlin. Change them in Notifications." },
-        email: { ...mail(headline, `${company ? `${company}: ` : ""}the term ends ${r.endWords}.`, [mailH(escHtml(headline)), mailP(escHtml(line))], ["", line], "Start the renewal"), subject: headline },
+        email: { ...mail(headline, `${company ? `${company}: ` : ""}the term ends ${r.endWords}.`, [], ["", line], "Start the renewal", { say: `The term ends ${r.endWords}.` }), subject: headline },
         inbox: { kind: "renewal", item: f.item, head: "Renewal:", text: `${company || cut(f.title, 80)} ends ${r.endWords}` },
       };
     }

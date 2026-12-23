@@ -7,7 +7,7 @@
  */
 import { loadState, tableInternals as T, type JoinNews } from "../table";
 import { REFERRAL_BONUS } from "../tableFields";
-import { emailEnabled, escHtml, footerNote, mailButton, mailFootLink, mailH, mailP, mailShell, oneLine } from "../email";
+import { emailEnabled, escHtml, footerNote, mailAsk, mailFace, mailFootLink, mailShell, oneLine } from "../email";
 import { addSignIn } from "../signin";
 import { NOTIFICATIONS_PATH, emailLinker } from "../emailIn";
 import { joinedHeadline } from "./format";
@@ -22,18 +22,13 @@ export function joinedEmail(o: { first: string; both: boolean; bonus: number; li
   const first = oneLine(o.first).slice(0, 40) || "A fractional";
   const subject = joinedHeadline(first);
   const lead = o.both ? `You both get ${o.bonus} credits when ${first} finishes set-up.` : `Thanks for bringing ${first} in.`;
-  const why = "Merlin tells you once for each fractional who joins from your invite. Turn these off with message emails in Notifications on Merlin.";
-  const from = "Merlin is a data exchange for fractional operators, from Revenue Nomad.";
+  const why = "Merlin tells you once for each fractional who joins from your invite. Turn these off in Notifications.";
+  const from = "Merlin, from Revenue Nomad.";
   const note = footerNote();
   const link = oneLine(o.link);
   const settings = oneLine(o.settingsUrl);
   const text = [`${subject}.`, "", lead, "", "Open Merlin with this link. It signs you in once and works for 7 days.", link, "", "--", why, ...(settings ? ["Notifications", settings] : []), from, ...(note ? [note] : [])].join("\n");
-  const body = [
-    mailH(`${escHtml(first)} is on Merlin`),
-    mailP(`${escHtml(first)} joined from your invite.`, "margin-bottom:16px;"),
-    mailP(escHtml(lead), "margin-bottom:24px;"),
-    mailButton(link, "Open Merlin", "margin:0 0 16px"),
-  ].join("\n");
+  const body = mailAsk({ top: mailFace({ name: first }), head: `${first} joined from your invite`, line: lead, href: link, button: "Open Merlin" });
   const html = mailShell({ title: subject, preheader: lead.slice(0, 120), body, link, art: "letter", footer: [escHtml(why), /^https?:\/\//i.test(settings) ? mailFootLink(settings, "Notifications") : "", escHtml(from), note ? escHtml(note) : ""] });
   return { subject, text, html };
 }

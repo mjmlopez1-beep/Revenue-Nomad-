@@ -927,7 +927,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
    * first view with them, which the table opens on), so the app opens at once. Anything else
    * onboarding sent on its own comes with one download in the background (skipped when one just landed).
    */
-  const onboarded = useCallback(() => {
+  const onboarded = useCallback((to?: string) => {
     setObHold(false);
     setResumeSetup(false);
     // The link that brought them (a company, a page) opens now that set-up is done, unless set-up chose a place itself.
@@ -942,6 +942,8 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
         }
       } catch {}
     }
+    // The quiet link on set-up's last screen (Me.arrive.more). A load of its own: each page reads its address once, as the app opens.
+    if (to) return window.location.assign(to);
     if (Date.now() - lastLoad.current > 1500) sync();
   }, [sync]);
   /**

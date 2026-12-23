@@ -144,7 +144,7 @@ async function inProcess() {
   check("a described row reads by its facts", describedHead({ industry: "SaaS", region: "Texas" }) === "A SaaS company in Texas" && describedHead({ industry: "Edtech", region: null }) === "An Edtech company");
   check("an open row says when it was posted, a seat when it started", /^Hiring a fractional sales leader · Posted/.test(describedWhat({ kind: "open", when: ago(3).slice(0, 10) }, "Sales")) && describedWhat({ kind: "hired", when: "2025-03" }, "Marketing") === "Fractional CMO seat since Mar 2025");
   const landing = readFileSync("app/landing/skin/SkinLanding.tsx", "utf8");
-  check("the landing page draws the preview from its own file", landing.includes('import LandingPreview from "./LandingPreview";') && landing.includes("<LandingPreview onJoin={toJoin} />"));
+  check("the landing page draws the preview from its own file", landing.includes('import LandingPreview from "./LandingPreview";') && landing.includes("<LandingPreview onJoin={toJoin} cta={cta} />"));
   check("the owner's lines stay on the landing page", ["The fractional world. Connected.", "Real rates, shared."].every((l) => landing.includes(l)));
   const pvSrc = readFileSync("app/landing/skin/LandingPreview.tsx", "utf8");
   check("the preview asks the server only once near the screen (IntersectionObserver)", pvSrc.includes("IntersectionObserver") && pvSrc.includes("/api/preview"));

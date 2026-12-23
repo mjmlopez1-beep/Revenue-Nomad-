@@ -115,7 +115,7 @@ async function main() {
   const rootSrc = read("app/Root.tsx");
   check("Root draws the brand's landing page (SkinLanding) for every visitor; the old Landing is gone", /const Land = SkinLanding;/.test(rootSrc) && !/landing\/Landing"/.test(rootSrc) && (() => { try { read("app/landing/Landing.tsx"); return false; } catch { return true; } })());
   // Phase 2: the server draws the landing page for a visitor (lib/rootStart.ts), so its words are in the HTML.
-  check("the server places the landing page itself for a visitor (ServerLanding), Root gives it its props, the same node before and after the view", /landing=\{start === "landing" \? <ServerLanding plans=\{\{ closeHidden: closeHiddenOn\(\), soon: soonList\(\) \}\} \/> : undefined\}/.test(read("app/page.tsx")) && /landing=\{start === "landing" \? <ServerLanding plans=\{\{ closeHidden: closeHiddenOn\(\), soon: soonList\(\) \}\} \/> : undefined\}/.test(read("app/beta/page.tsx")) && /<LandingCtx\.Provider value=\{\{ view: view \?\? null, onSignedIn: joined/.test(rootSrc));
+  check("the server places the landing page itself for a visitor (ServerLanding), Root gives it its props, the same node before and after the view", /landing=\{start === "landing" \? <ServerLanding plans=\{\{ closeHidden: closeHiddenOn\(\), soon: soonList\(\) \}\}(?: invite=\{invite\})? \/> : undefined\}/.test(read("app/page.tsx")) && /landing=\{start === "landing" \? <ServerLanding plans=\{\{ closeHidden: closeHiddenOn\(\), soon: soonList\(\) \}\} \/> : undefined\}/.test(read("app/beta/page.tsx")) && /<LandingCtx\.Provider value=\{\{ view: view \?\? null, onSignedIn: joined/.test(rootSrc));
   {
     const RS = await import("../lib/rootStart");
     const ck = (m: Record<string, string>) => (n: string) => m[n];
@@ -445,7 +445,7 @@ async function main() {
   const eimgs = shell.match(/<img [^>]*>/g) ?? [];
   check("email: the wordmark is live text, no logo image", />merlin<\/span>/.test(shell) && !/merlin@2x/.test(shell));
   // owner 2026-12-08: with images blocked the picture header was a big empty dark block.
-  check("email: the header is a compact evergreen bar in text, with no picture behind it", /class="cb-gut cb-bar"/.test(shell) && !/\/email\/header\//.test(shell) && !/ background="|background-image:url\(/.test(shell) && !eimgs.length);
+  check("email: the header is a compact evergreen bar in text, with no strip behind it and the 24 pixel mark as its only picture", /class="cb-gut cb-bar"/.test(shell) && (shell.match(/url\(/g) ?? []).length === 1 && /class="cb-mark" width="24" height="24"[^>]*url\('https:\/\/post\.example\.com\/email\/brand\/mark@2x\.png/.test(shell) && !/\/email\/header\//.test(shell) && !/ background="|background-image:url\(/.test(shell) && !eimgs.length);
   check("email: every <img> has alt, width and height", eimgs.every((x) => / alt="[^"]*"/.test(x) && / width="\d+"/.test(x) && / height="\d+"/.test(x)), eimgs);
 
   /* ---------- 8. the live benchmark (aggregates only) ---------- */

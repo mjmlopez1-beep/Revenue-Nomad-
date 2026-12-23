@@ -160,14 +160,14 @@ for (const [name, art, m] of MAILS) {
   check(`${name}: no old volt or pine anywhere (the brand's lime and evergreen only)`, !/#2EE59D|#073F2F/i.test(html));
   check(`${name}: a plain-text twin and a subject`, m.text.length > 40 && m.subject.length > 5 && !/<[a-z]/i.test(m.text));
   check(`${name}: no em dash in the words`, !/—/.test(m.text) && !/—|&mdash;/.test(html));
-  check(`${name}: the footer is on the page, small and muted`, /<p class="cb-muted" style="margin:0 0 6px;[^"]*font-size:12px;line-height:18px/.test(html));
+  check(`${name}: the footer is on the page, small and muted`, /<p class="cb-muted" style="margin:0 0 4px;[^"]*font-size:12px;line-height:18px/.test(html));
   if (OUT) writeFileSync(join(OUT, `email-${name}.html`), html);
 }
 {
   const imgs = cb.html.match(/<img [^>]*>/g) ?? [];
   check("Crystal Ball: the same wordmark in text, no hero picture (owner 2026-12-08: with images blocked the picture header was a big empty dark block), no header strip", !cb.html.includes(LOCKUP) && />merlin<\/span>/.test(cb.html) && !/hero-(morning|quiet)@2x\.png/.test(cb.html) && !imgs.some((x) => /hero-|merlin@2x/.test(x)) && !cb.html.includes("/email/header/"), imgs.slice(0, 2));
   check("Crystal Ball: every <img> has alt, width and height", imgs.every((x) => / alt="[^"]*"/.test(x) && / width="\d+"/.test(x) && / height="\d+"/.test(x)), imgs);
-  check("Crystal Ball: its big button is the brand's lime", /<td bgcolor="#C9F24D" class="cb-cta" style="border-radius:8px;background-color:#C9F24D"><a [^>]*>See all 3 companies</.test(cb.html), cb.html.match(/See all[^<]*/)?.[0]);
+  check("Crystal Ball: its big button is the brand's lime", /<td bgcolor="#C9F24D" class="cb-cta" style="border-radius:10px;background-color:#C9F24D;mso-padding-alt:14px 24px"><a [^>]*>See all 3 companies</.test(cb.html), cb.html.match(/See all[^<]*/)?.[0]);
   if (OUT) writeFileSync(join(OUT, "email-crystalball.html"), cb.html);
 }
 {

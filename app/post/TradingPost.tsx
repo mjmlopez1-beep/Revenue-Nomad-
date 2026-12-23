@@ -138,7 +138,7 @@ const preloadLater = (admin: boolean) => {
 };
 import "./nav.css";
 import { Spot, type SpotKind } from "../ui/fractions/lazy";
-import { AppCtxProvider, opensTable, pageDef, preloadPages, preloadUi2, tableSlotOf, type AppCtx, type ShellPage } from "./shell/pages";
+import { openedSeat, AppCtxProvider, opensTable, pageDef, preloadPages, preloadUi2, tableSlotOf, type AppCtx, type ShellPage } from "./shell/pages";
 import { atOf as settingsAtOf, openSettings } from "./settings/at";
 import { setPeopleStart } from "./people/start";
 // The new design (RN_UI3, lib/ui3.ts): its shell and pages load on their own, only while it is on.
@@ -538,7 +538,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const [openedToday] = useState(page === "today");
   /** Draw again after Back or Forward changed only a page's own screen in the address (Proposals at Contracts). */
   const [, setAddrTick] = useState(0);
-  const [seatFocus, setSeatFocus] = useState<string | null>(null);
+  const [seatFocus, setSeatFocus] = useState<string | null>(openedSeat);
   /** Why Your seats is open: the fact the zero-credits wall was asked for (the way back once they earn), and whether its search comes first. */
   const [seatCtx, setSeatCtx] = useState<{ back: WallBack | null; search: boolean }>({ back: null, search: false });
   /** The invite message, in a sheet (Get started step 3, the account menu). */

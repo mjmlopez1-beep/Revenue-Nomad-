@@ -6,7 +6,7 @@
  * A member who said "Not now" to "Are you looking for a new client?" gets the soft form: staying
  * on Free is a fine answer, a pause is there, and nothing pushes.
  */
-import { MAIL, escHtml, footerNote, mailButton, mailH, mailList, mailP, mailShell, oneLine } from "../email";
+import { MAIL, escHtml, footerNote, mailButton, mailCallout, mailH, mailList, mailP, mailShell, oneLine } from "../email";
 import { closeHidden, CLOSE_STOPS, PRICES, PRO_STORY, PRO_STORY_BARE, PRO_STORY_PRO, PRO_STORY_SOON, TOPUP_CREDITS, TRIAL_NAME, keepVerb, keepWords, paidName, type Tier } from "./rules";
 import { FOUNDING_PRICE_LINE } from "./founding";
 import { COMPANY_PRICE_SAY, functionOf } from "../tableFields";
@@ -159,7 +159,7 @@ export function trialEndingEmail(o: { first: string; days: number; notLooking: b
     : keepLine(o.keep, o).replace("After it ends", "After that");
   const offer = o.notLooking ? `If your book fills up again later, Pro is a click away.` : `${priceWords(o.rateLine, o)} ${ONE_CLIENT}`;
   const text = [`Hi ${first},`, "", `Your Merlin ${TRIAL_NAME} ends ${when}.`, "", lead, "", offer, "", link, "", "--", WHY].join("\n");
-  const html = shell(subject, lead, [mailP(`Hi ${escHtml(first)},`), mailH(escHtml(subject)), mailP(escHtml(lead)), mailP(escHtml(offer), "margin-bottom:24px;"), mailButton(link, o.notLooking ? "Open Merlin" : keepWords(o.keep ?? "pro"), "margin:0 0 8px")], link);
+  const html = shell(subject, lead, [mailH(escHtml(subject)), mailP(escHtml(lead)), mailCallout(escHtml(offer), "sand", "margin:0 0 24px"), mailButton(link, o.notLooking ? "Open Merlin" : keepWords(o.keep ?? "pro"), "margin:0 0 8px")], link);
   return { subject, text, html };
 }
 
@@ -182,13 +182,13 @@ export function trialReceiptEmail(o: { first: string; days: number; counts: Valu
     subject,
     lead,
     [
-      mailP(`Hi ${escHtml(first)},`),
       mailH(escHtml(subject)),
       mailP(escHtml(lead), lines.length ? "margin-bottom:8px;" : ""),
       ...(lines.length ? [listHtml(lines)] : []),
+      mailButton(link, keepWords(o.keep ?? "pro"), "margin:8px 0 24px"),
       mailP(escHtml(loss), "font-weight:700;"),
-      mailP(escHtml(after), "margin-bottom:24px;"),
-      mailButton(link, keepWords(o.keep ?? "pro"), "margin:0 0 8px"),
+      mailP(escHtml(keepLine(o.keep, o))),
+      mailCallout(escHtml(`${priceWords(o.rateLine, o)} ${ONE_CLIENT}`), "sand", "margin:0"),
     ],
     link,
   );
@@ -210,7 +210,7 @@ export function trialEndedEmail(o: { first: string; counts: ValueCounts; notLook
   const html = shell(
     subject,
     lead,
-    [mailP(`Hi ${escHtml(first)},`), mailH(subject), mailP(escHtml(lead)), ...(got ? [mailP(escHtml(got), "margin-bottom:8px;font-weight:700;"), listHtml(lines)] : []), mailP(escHtml(offer), "margin-bottom:24px;"), mailButton(link, o.notLooking ? "Open Merlin" : "See the plans", "margin:0 0 8px")],
+    [mailH(subject), mailP(escHtml(lead)), ...(got ? [mailP(escHtml(got), "margin-bottom:8px;font-weight:700;"), listHtml(lines)] : []), mailButton(link, o.notLooking ? "Open Merlin" : "See the plans", "margin:8px 0 24px"), mailP(escHtml(offer), "margin-bottom:0;")],
     link,
   );
   return { subject, text, html };
@@ -227,7 +227,7 @@ export function renewalEmail(o: { first: string; counts: ValueCounts; interval: 
   const lead = `${name} renewed. Here's what the last ${o.interval} gave you.`;
   const none = `A quiet stretch. ${name} keeps watching your markets, and a pause is there in Plan and billing if your book is full.`;
   const text = [`Hi ${first},`, "", lead, "", ...(lines.length ? lines.map((l) => `- ${l}`) : [none]), "", link, "", "--", WHY].join("\n");
-  const html = shell(subject, lead, [mailP(`Hi ${escHtml(first)},`), mailH(subject), mailP(escHtml(lead)), lines.length ? listHtml(lines) : mailP(escHtml(none)), mailButton(link, "Open Merlin", "margin:0 0 8px")], link);
+  const html = shell(subject, lead, [mailH(subject), mailP(escHtml(lead)), lines.length ? listHtml(lines) : mailP(escHtml(none)), mailButton(link, "Open Merlin", "margin:0 0 8px")], link);
   return { subject, text, html };
 }
 
@@ -243,7 +243,7 @@ export function paymentFailedEmail(o: { first: string; link: string; tier?: Tier
   const lead = `Your payment didn't go through. Update your card to keep ${name}.`;
   const body = `${name} carries on while the payment is tried again over the next few days. If it can't be paid, ${name} ends and you're on Free. Open Plan and billing and choose Update your card. It opens Stripe, where your card is kept. Merlin never sees it.`;
   const text = [`Hi ${first},`, "", lead, "", body, "", link, "", "--", WHY].join("\n");
-  const html = shell(subject, lead, [mailP(`Hi ${escHtml(first)},`), mailH(escHtml(lead)), mailP(escHtml(body), "margin-bottom:24px;"), mailButton(link, "Update your card", "margin:0 0 8px")], link);
+  const html = shell(subject, lead, [mailH(escHtml(lead)), mailButton(link, "Update your card", "margin:8px 0 24px"), mailP(escHtml(body), "margin-bottom:0;")], link);
   return { subject, text, html };
 }
 
@@ -259,6 +259,6 @@ export function closeEndingEmail(o: { first: string; days: number; endsOn: strin
   const lead = `Your ${TRIAL_NAME} ends ${when}, on ${o.endsOn}. You're on Pro, so then ${CLOSE_STOPS}.`;
   const offer = `To keep them, upgrade to Ultra: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year, on the plan you have. Nothing else changes.`;
   const text = [`Hi ${first},`, "", lead, "", offer, "", link, "", "--", WHY].join("\n");
-  const html = shell(subject, lead, [mailP(`Hi ${escHtml(first)},`), mailH(escHtml(subject)), mailP(escHtml(lead)), mailP(escHtml(offer), "margin-bottom:24px;"), mailButton(link, "Upgrade to Ultra", "margin:0 0 8px")], link);
+  const html = shell(subject, lead, [mailH(escHtml(subject)), mailP(escHtml(lead)), mailButton(link, "Upgrade to Ultra", "margin:8px 0 24px"), mailP(escHtml(offer), "margin-bottom:0;")], link);
   return { subject, text, html };
 }

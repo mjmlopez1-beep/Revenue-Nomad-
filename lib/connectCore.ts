@@ -7,7 +7,7 @@
  *                       the US, in California, who used Remove my name or tapped "Don't invite me again": no button and
  *                       no "Not on Merlin" label there.
  *   One tap             the member taps Connect and Merlin sends their default note at once (owner, Dec 18), from them
- *                       ("<Member> would like to refer you fractional business on Merlin"), never showing the address.
+ *                       ("<Member> would like to refer you business"), never showing the address.
  *                       The tap is the member's tap: nothing goes without it. Without an address, a sheet asks the
  *                       member to add one (used only for this invite, kept as the member's own) or to send it themselves.
  *   Connection sent     after a send, for that member, with the date as its tooltip.
@@ -56,7 +56,7 @@ export function connectLimit(stage: ConnectStage): string | null {
 }
 
 /** The email's subject: who it's from, in their own name. */
-export const connectSubject = (memberName: string) => `${flat(memberName).slice(0, 80) || "A fractional"} would like to refer you fractional business on Merlin`;
+export const connectSubject = (memberName: string) => `${flat(memberName).slice(0, 80) || "A fractional"} would like to refer you business`;
 
 /**
  * What Merlin already knows of how the member knows one person, counts and dates only (never a word of any message):

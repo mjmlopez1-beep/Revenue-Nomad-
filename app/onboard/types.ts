@@ -9,8 +9,8 @@ export interface OnboardingProps {
   act: Act;
   /** Sign out from set-up's account menu (app/onboard/setupParts.tsx AccountMenu). */
   signOut?: () => Promise<void> | void;
-  /** Call when the member finishes (after the profile action marks them onboarded). */
-  onDone: () => Promise<void> | void;
+  /** `to`: the quiet link on set-up's last screen (Me.arrive.more), instead of Home. Call when the member finishes (after the profile action marks them onboarded). */
+  onDone: (to?: string) => Promise<void> | void;
   /** Called first when the member finishes or puts set-up off, before the profile action reloads the view. */
   onSkip?: () => void;
   /**
