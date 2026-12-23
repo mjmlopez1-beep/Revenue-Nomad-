@@ -312,7 +312,7 @@ async function main() {
   check("and Peers' test rule doesn't see it as a test account", !links.isTest(seed, sM, "mem_jmark"));
   check("admins are never hidden from members' lists", idxM.all.some((m) => m.id === "mem_owner") && idxM.all.some((m) => m.id === "mem_jteam"));
   const detail = await getPortal({ token: OWNER, q: `?member=${pub("mem_jmark")}` });
-  check("its page: Counted no, marked, what it did (joined, a first open, a deal)", detail.status === 200 && detail.j.member.counted === false && detail.j.member.marked && detail.j.member.timeline.some((e: Obj) => e.what === "Added a company to the pipeline") && detail.j.member.timeline.some((e: Obj) => e.what === "Joined Merlin"), detail.j);
+  check("its page: Counted no, marked, what it did (joined, a first open), and no deal of theirs (lib/adminPromise.ts)", detail.status === 200 && detail.j.member.counted === false && detail.j.member.marked && !detail.j.member.timeline.some((e: Obj) => /pipeline|outreach|reply|meeting|Won/.test(e.what)) && detail.j.member.timeline.some((e: Obj) => e.what === "Joined Merlin"), detail.j);
   const unmarked = await postMark({ token: OWNER, body: { memberId: pub("mem_jmark"), mark: false } });
   const sU = await t.loadState();
   check("unmarked: counted again, the mark deleted", unmarked.status === 200 && unmarked.j.member.counted === true && !sU.testMarks, { j: unmarked.j, m: sU.testMarks });
