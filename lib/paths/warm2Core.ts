@@ -77,7 +77,7 @@ export type W2Zone = "go" | "keep" | "find";
 
 /** The next person on a way whose first one never worked there: "Otis" of "knows Otis there", "" when no name may be said, null when they decide, work or worked there themself. */
 export function knowsThere(there: string): string | null {
-  if (/^(decides|works|worked) there$/.test(there)) return null;
+  if (/^(decides|works|worked|holds a seat|held a seat) there$/.test(there)) return null;
   const who = /^knows (.+) there$/.exec(there)?.[1] ?? "";
   return who === "someone" ? "" : who;
 }
@@ -236,7 +236,8 @@ export interface W2Hit {
 
 export interface W2Map {
   on: true;
-  people: { id: string; member: string | null; name: string; first: string; isNew: boolean }[];
+  /** met: false for a connection or an address book entry only, never drawn as warm. */
+  people: { id: string; member: string | null; name: string; first: string; isNew: boolean; met: boolean }[];
   companies: (Pick<W2Co, "id" | "name" | "site" | "facts" | "zone"> & {
     via: string[];
     /** Those of `via` with no tie of their own there: they know someone who has one. Never drawn as a solid line. */
@@ -381,7 +382,7 @@ export const personHead = (p: Pick<W2Person, "who" | "n" | "peers" | "cos" | "mo
     default: {
       const n = p.n - p.peers;
       const one = p.cos.find((x) => !x.way.peer);
-      return !p.n ? `${f} is one of your own.` : !n ? (p.who.met ? `Catch up with ${f} first.` : `Say hello to ${f} first.`) : p.peers ? `${f} knows ${plural(p.n, "company", "companies")} that fit you.` : n === 1 && one ? atCo(one.way, one.co) : `${f} could help with ${plural(n, "company", "companies")}.`;
+      return !p.n ? (p.who.met ? `${f} is one of your own.` : `Say hello to ${f} first.`) : !n ? (p.who.met ? `Catch up with ${f} first.` : `Say hello to ${f} first.`) : p.peers ? `${f} knows ${plural(p.n, "company", "companies")} that fit you.` : n === 1 && one ? atCo(one.way, one.co) : `${f} could help with ${plural(n, "company", "companies")}.`;
     }
   }
 };
@@ -402,14 +403,14 @@ export function companyHead(v: Pick<W2Company, "co" | "ways" | "meet" | "closene
   const co = coSay(v.co);
   if (v.locked) return v.co.need ? factOf(v.co) : "This company fits you.";
   const w = v.ways[0];
-  if (w?.decides) return `${w.who.first} decides at ${co}, and you know them.`;
+  if (w?.decides) return `${w.who.first} decides at ${co}${w.who.met ? ", and you know them" : ""}.`;
   if (w?.peer) return `${w.who.first} works with ${co} now. ${w.who.met ? "Catch up" : "Say hello"} first.`;
-  if (w) return v.closeness && v.ways.length > 1 ? `${w.who.first} is your warmest way into ${co}.` : atCo(w, v.co);
+  if (w) return v.closeness && w.who.met && v.ways.length > 1 ? `${w.who.first} is your warmest way into ${co}.` : atCo(w, v.co);
   if (v.meet[0]) return `Meet ${v.meet[0].who.first}, your best way into ${co}.`;
   return `Nobody you know works at ${co} yet.`;
 }
 export const nobodyHead = (company: string) => `Nobody you know works at ${company} yet.`;
-export const waysTitle = (v: Pick<W2Company, "ways" | "closeness">) => (v.ways.length === 1 ? "Your way in" : v.closeness ? "Warmest first" : "Who can help");
+export const waysTitle = (v: Pick<W2Company, "ways" | "closeness">) => (v.ways.length === 1 ? "Your way in" : v.closeness && v.ways[0]?.who.met ? "Warmest first" : "Who can help");
 
 export const meetLine = (m: Pick<W2Meet, "who" | "why" | "n" | "co">): string =>
   m.why === "now"

@@ -49,7 +49,7 @@ export function MapView({ onPerson, onCo, onAll }: { onPerson: (id: string) => v
   const more = [d.more.people ? `${d.more.people.toLocaleString("en-US")} more ${d.more.people === 1 ? "person" : "people"}` : null, d.more.companies ? plural(d.more.companies, "more company", "more companies") : null].filter(Boolean).join(" and ");
   return (
     <section className="m-panel w2-map" aria-label="Your map">
-      <div className="w2-map-d" role="group" aria-label="You, the people you know and the companies they open">
+      <div className="w2-map-d" role="group" aria-label="You, your people and the companies they open">
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
           {people.map((p) => {
             const a = l.at.get(p.id)!;
@@ -68,7 +68,7 @@ export function MapView({ onPerson, onCo, onAll }: { onPerson: (id: string) => v
           <i>You</i>
         </span>
         {people.map((p) => (
-          <button key={p.id} type="button" className={`w2-node person ${p.isNew ? "new" : "warm"}${dim(p.id) ? " dim" : ""}`} style={pos(p.id)} onClick={() => openPerson(p.id)} aria-label={`${p.name}${p.isNew ? ", new to you" : ""}`} title={p.name}>
+          <button key={p.id} type="button" className={`w2-node person ${p.isNew ? "new" : p.met ? "warm" : "own"}${dim(p.id) ? " dim" : ""}`} style={pos(p.id)} onClick={() => openPerson(p.id)} aria-label={`${p.name}${p.isNew ? ", new to you" : ""}`} title={p.name}>
             <i>
               <Av name={p.name} s={30} id={p.member} />
             </i>

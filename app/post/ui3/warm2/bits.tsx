@@ -160,7 +160,8 @@ export interface FanNode {
   key: string;
   label: string;
   pic: ReactNode;
-  tone: "warm" | "new" | W2Zone;
+  /** own: someone of the member's they never met or wrote with, so never drawn as warm. */
+  tone: "warm" | "own" | "new" | W2Zone;
   /** Who this person knows there, when they never worked there themself: drawn between them and the company. */
   next?: { label: string; pic: ReactNode };
 }
@@ -170,7 +171,7 @@ export interface FanNode {
  * new is dashed. The list beside it says the same in words.
  */
 export function Fan({ mid, end }: { mid: FanNode[]; end: FanNode[] }) {
-  const m = mid.slice(0, 3).map((a, k) => ({ ...a, line: a.tone === "new" ? "new" : k ? "" : "warm" }));
+  const m = mid.slice(0, 3).map((a, k) => ({ ...a, line: a.tone === "new" ? "new" : k || a.tone !== "warm" ? "" : "warm" }));
   // Of three, a straight line runs through the middle: a longer way there would sit under its neighbour's.
   if (m.length === 3 && m[1].next && !m[0].next) [m[0], m[1]] = [m[1], m[0]];
   else if (m.length === 3 && m[1].next && !m[2].next) [m[1], m[2]] = [m[2], m[1]];

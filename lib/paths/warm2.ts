@@ -831,7 +831,7 @@ export async function w2Map(token: string | null, nowMs = Date.now()): Promise<W
     for (const { p, tie } of onMap(pl)) {
       if (!people.has(p.id)) {
         if (people.size >= W2_MAP_PEOPLE) continue;
-        people.set(p.id, { id: p.id, member: p.member, name: p.name, first: p.first, isNew: false });
+        people.set(p.id, { id: p.id, member: p.member, name: p.name, first: p.first, isNew: false, met: p.met });
       }
       via.push(p.id);
       if (!tie) far.push(p.id);
@@ -845,7 +845,7 @@ export async function w2Map(token: string | null, nowMs = Date.now()): Promise<W
     if ([...people.values()].filter((p) => p.isNew).length >= 3) break;
     const at = named.filter((pl) => shown.has(T.pubId(pl.x.id)) && pl.fellows.some((f) => f.p.id === m.who.id));
     if (!at.length) continue;
-    people.set(m.who.id, { id: m.who.id, member: m.who.member, name: m.who.name, first: m.who.first, isNew: true });
+    people.set(m.who.id, { id: m.who.id, member: m.who.member, name: m.who.name, first: m.who.first, isNew: true, met: false });
     for (const pl of at) shown.get(T.pubId(pl.x.id))!.via.push(m.who.id);
   }
   return {

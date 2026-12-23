@@ -263,7 +263,7 @@ function Home({ nav, map, setMap }: { nav: Nav; map: boolean; setMap: (on: boole
       {cards.length ? (
         <>
           <div className="w2-bar">
-            <p>{h.lead === "find" ? "They have a need now" : waysHead(h.has.google || h.has.signedOut)}</p>
+            <p>{h.lead === "find" ? "They have a need now" : waysHead((h.has.google || h.has.signedOut) && !!h.cards[0]?.way?.who.met)}</p>
             <div className="w2-seg" role="group" aria-label="How to see them">
               <button type="button" aria-pressed={!map} onClick={() => setMap(false)}>
                 List
@@ -377,7 +377,7 @@ function Meets({ list, nav, bare }: { list: W2Meet[]; nav: Nav; bare?: boolean }
 
 /* ---------- one list, whole ---------- */
 
-const LIST_LINE: Partial<Record<ListK, string>> = { keep: "They fit you and you know someone there.", find: "They have a need now." };
+const LIST_LINE: Partial<Record<ListK, string>> = { keep: "They fit you and you have a way in.", find: "They have a need now." };
 function List({ k, nav }: { k: ListK; nav: Nav }) {
   const [from, setFrom] = useState(0);
   const r = useW2<W2List>(`list&k=${k}&from=${from}`);
@@ -493,7 +493,7 @@ function Person({ id, nav }: { id: string; nav: Nav }) {
       <Who pic={<Face w={w} />} name={w.name} line={statusOf(w)} />
       <PageHead title={personHead(p)} line={personLead(p, google)} />
       <div className={end.length || w.rel === "requested" ? "w2-split" : undefined}>
-        {end.length || w.rel === "requested" ? <Fan mid={[{ key: w.id, label: w.first, pic: <Face w={w} s={40} />, tone: w.rel === "new" || w.rel === "requested" ? "new" : "warm" }]} end={end} /> : null}
+        {end.length || w.rel === "requested" ? <Fan mid={[{ key: w.id, label: w.first, pic: <Face w={w} s={40} />, tone: w.rel === "new" || w.rel === "requested" ? "new" : w.met ? "warm" : "own" }]} end={end} /> : null}
         <div className="w2-side">
           {same}
           {main || invite || p.cos.length ? (
@@ -662,7 +662,7 @@ function Company({ id, nav }: { id: string; nav: Nav }) {
         </button>
       </>
     );
-  const mid: FanNode[] = [...v.ways.map((w) => ({ w, t: "warm" as const })), ...v.meet.map((w) => ({ w, t: "new" as const }))].slice(0, 3).map(({ w, t }) => {
+  const mid: FanNode[] = [...v.ways.map((w) => ({ w, t: w.who.met ? ("warm" as const) : ("own" as const) })), ...v.meet.map((w) => ({ w, t: "new" as const }))].slice(0, 3).map(({ w, t }) => {
     const next = knowsThere(w.there);
     return { key: w.who.id, label: w.who.first, pic: <Face w={w.who} s={40} />, tone: t, ...(next === null ? {} : { next: { label: next || "Someone there", pic: <Av name={next || "?"} s={40} /> } }) };
   });
@@ -691,7 +691,7 @@ function Company({ id, nav }: { id: string; nav: Nav }) {
                   ))}
                 </ul>
               ) : null}
-              {v.more ? <p className="m-small">{`And ${v.more.toLocaleString("en-US")} more ${v.more === 1 ? "person" : "people"} you know.`}</p> : null}
+              {v.more ? <p className="m-small">{`And ${v.more.toLocaleString("en-US")} more ${v.more === 1 ? "person" : "people"}.`}</p> : null}
               {v.direct ? (
                 <button type="button" className="m-btn m-btn-secondary w2-wide" data-w2-step="cold" onClick={() => setCold(true)}>
                   {`Write to ${v.direct.first}`}
