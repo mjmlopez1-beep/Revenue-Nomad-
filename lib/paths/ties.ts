@@ -84,3 +84,10 @@ export function picTitle(raw: string | null | undefined): string | null {
   // A word joiner on each side of a hyphen: "Co-Founder" never breaks in the middle.
   return kept.join(" ").replace(/(\p{L})-(\p{L})/gu, "$1\u2060-\u2060$2") + (kept.length < words.length ? "…" : "");
 }
+
+/** The person a way in starts with, as a row names them beside its button (Warm Paths): never someone else than the button's. */
+export function wayPerson(w: { kind: string; nodes: readonly { label: string; sub: string | null }[]; catchUp?: true }): { name: string; how: string | null } | null {
+  const x = w.kind === "know" || w.kind === "intro" || w.kind === "held" ? w.nodes[1] : undefined;
+  if (!x || x.label === "Who decides") return null;
+  return { name: x.label, how: w.catchUp ? "who works there now" : picTitle(x.sub) };
+}

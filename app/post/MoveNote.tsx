@@ -50,6 +50,7 @@ import { useKnown } from "./network/usePaths";
 import { useAppMaybe } from "./shell/pages";
 import { Avatar } from "../ui/Avatar";
 import { SentButtons, SentCard, SubjectBox, sentHead, useSentAsk } from "./SentAsk";
+import { seatTitle } from "@/lib/seatTitle";
 import "./movenote.css";
 import { BrandLogo } from "../ui/BrandLogo";
 
@@ -409,7 +410,7 @@ export function NoteSheet({
                     : buyer
                     ? [[buyer.title, m.name].filter(Boolean).join(", "), buyerWhat(buyer)].filter(Boolean).join(" · ")
                     : holder
-                      ? [holder.role ?? (holder.fn ? `${holder.fn} seat` : "A fractional seat"), m.name, holder.member ? "on Merlin" : "not on Merlin yet"].filter(Boolean).join(" · ")
+                      ? [holder.role || holder.fn ? seatTitle(holder.role, holder.fn) : "A fractional seat", m.name, holder.member ? "on Merlin" : "not on Merlin yet"].filter(Boolean).join(" · ")
                       : m.name}
                 </span>
               </div>

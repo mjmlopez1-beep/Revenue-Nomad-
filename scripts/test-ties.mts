@@ -202,6 +202,12 @@ for (const [raw, want] of [
   check("get_company says they hold the seat now, never held", (paths[0] as Any).there_now === true && /holds the Growth seat now/.test(String((paths[0] as Any).who)), paths[0]);
   const gc = (await Tools.getCompany(c, { company: pub(CO.beam) })) as Any;
   check("get_company never calls the seat a past one either", !/past/i.test(`${gc.fit} ${gc.fit_reason}`), [gc.fit, gc.fit_reason]);
+  // Warm Paths' rows: the person named is the one the button writes to, at every company.
+  for (const [k, id] of Object.entries(CO)) {
+    const h = await head(id, k);
+    const p = Tie.wayPerson(h);
+    if (p) check(`the row at ${k} names the person its button writes to`, h.button.endsWith(p.name.split(" ")[0]), [p.name, h.button]);
+  }
   /* Home's move */
   const w = Moves.seatIsCurrent({ cells: { status: { s: "value", v: "Active" } } } as Any);
   check("a move's own check still reads the status", w);
