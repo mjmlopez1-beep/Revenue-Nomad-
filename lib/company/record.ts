@@ -18,7 +18,7 @@
  */
 import type { CompanyRec } from "../tableTypes";
 import { linkedInPeopleSearch, wayIn, type KnowPerson, type Move, type MoveMe } from "../moves";
-import { canIntroduce, catchUpRoute, headlineRoute, metFirst, peerAct, wayLine } from "../paths/ties";
+import { canIntroduce, catchUpRoute, followAct, headlineRoute, helloRoute, metFirst, peerAct, wayLine } from "../paths/ties";
 import type { RouteNode, RouteView, WayInView } from "../paths/types";
 import { STAGE_WORDS, isOpen, shortDay, type IntroRec, type PipelineRec, type Stage } from "../pipeline";
 import { sigAgeDays, sigRuleAge, type RadarRow, type RadarSigView } from "../radar/types";
@@ -28,7 +28,7 @@ import { isLate, nextOf } from "../../app/post/pipeline/model";
 import type { DayWay } from "../dayTypes";
 
 /** A route through someone the member knows: never a cold note, never a fellow fractional they are not connected with. */
-const isWarmRoute = (r: Pick<RouteView, "src" | "type">): boolean => r.src !== "direct" && r.src !== "fellow" && r.type !== "Direct outreach";
+const isWarmRoute = (r: Pick<RouteView, "src" | "type" | "links">): boolean => !r.links[0]?.none && r.src !== "direct" && r.src !== "fellow" && r.type !== "Direct outreach";
 
 /* ---------- the status ---------- */
 
@@ -167,11 +167,20 @@ export function routeWay(name: string | null, v: Pick<WayInView, "routes" | "loc
   const shown = (r: RouteView) => (r.nodes[r.nodes.length - 2]?.at === "held" && !r.links[r.links.length - 1]?.knows ? r.nodes.slice(1, -1) : r.nodes.slice(1));
   const nodes = (r: RouteView): DayWay["nodes"] => [you, ...shown(r).map((n, k, all) => ({ label: n.company ? "Who decides" : n.label, sub: n.company ? null : subOf(n), role: k === all.length - 1 && all.length === r.nodes.length - 1 ? ("decides" as const) : ("via" as const) }))];
 
+  // A note already went out there: its follow-up comes before any other way in.
+  const wrote = routes.find((r) => r.wrote && isNamed(r.nodes[1]));
+  if (wrote) {
+    const p = wrote.nodes[1];
+    const f = firstName(p.label);
+    const at = wrote.wrote!.at;
+    return { kind: wrote.between > 0 ? "intro" : "write", nodes: nodes(wrote), head: wrote.wrote!.back ? `You and ${p.label} are already talking.` : `You wrote to ${p.label}${at ? ` ${shortDay(at)}` : ""}.`, button: followAct(f), route: wrote.id };
+  }
+
   const know = routes.find((r) => r.between === 0 && isWarmRoute(r) && isNamed(last(r)));
   if (know) {
     const p = last(know);
     const t = subOf(p);
-    return { kind: "know", nodes: nodes(know), head: t && t.length <= 24 && !/\b(hired|managed)\b/i.test(t) ? `You know the ${t} directly.` : `You know ${firstName(p.label)} directly.`, button: `Write to ${firstName(p.label)}`, route: know.id };
+    return { kind: "know", nodes: nodes(know), head: t && t.length <= 24 && !/\b(hired|managed)\b|^(a leader|decision maker)$/i.test(t) ? `You know the ${t} directly.` : `You know ${firstName(p.label)} directly.`, button: `Write to ${firstName(p.label)}`, route: know.id };
   }
   const through = (r: RouteView) => r.between > 0 && isNamed(r.nodes[1]);
   const past = (r: RouteView) => r.nodes[1]?.at === "held";
@@ -179,13 +188,14 @@ export function routeWay(name: string | null, v: Pick<WayInView, "routes" | "loc
     const p = r.nodes[1];
     const f = firstName(p.label);
     if (catchUpRoute(r)) return { kind: "intro", nodes: nodes(r), head: isWarmRoute(r) && metFirst(r) ? `You know ${p.label}, who works there now.` : `${p.label} works there now.`, button: peerAct(f, metFirst(r)), route: r.id, catchUp: true };
+    if (helloRoute(r)) return { kind: "intro", nodes: nodes(r), head: wayLine(r), button: peerAct(f, false), route: r.id };
     // "Can introduce you" only where the two know each other, on evidence; else what they are there.
     const head = canIntroduce(r) ? (r.between > 1 ? wayLine(r) : `${p.label} can introduce you.`) : isWarmRoute(r) ? wayLine(r) : `${p.label} ${past(r) ? "held a seat there" : "works there now"}.`;
     return { kind: isWarmRoute(r) || !past(r) ? "intro" : "held", nodes: nodes(r), head, button: `Ask ${f}`, route: r.id };
   };
   // Someone they know first, and the fewest people in between; a fractional who is there now after.
   const near = (xs: RouteView[]) => xs.find((r) => r.between === 1) ?? xs[0];
-  const intro = near(routes.filter((r) => through(r) && isWarmRoute(r) && headlineRoute(r))) ?? near(routes.filter((r) => through(r) && r.src === "fellow" && !past(r)));
+  const intro = near(routes.filter((r) => through(r) && isWarmRoute(r) && headlineRoute(r))) ?? near(routes.filter((r) => through(r) && (r.src === "fellow" || helloRoute(r)) && (r.src === "fellow" ? !past(r) : catchUpRoute(r))));
   if (intro) return introBy(intro);
   const cold = routes.filter((r) => r.between === 0 && !last(r).company);
   const named = cold.find((r) => isNamed(last(r)));
@@ -194,6 +204,9 @@ export function routeWay(name: string | null, v: Pick<WayInView, "routes" | "loc
   // Someone who held a seat there and left: only when nobody who decides and nobody nearer is on file.
   const held = near(routes.filter((r) => through(r) && r.src === "fellow"));
   if (held) return introBy(held);
+  // Only connected on LinkedIn, never in touch: the last way in, still theirs to greet.
+  const hello = near(routes.filter((r) => through(r) && helloRoute(r)));
+  if (hello) return introBy(hello);
   return { kind: "find", nodes: [you, { label: "Who decides", sub: null, role: "decides" }], head: "Nobody who decides is on file yet.", button: "Find who decides", route: null, href: linkedInPeopleSearch(name, fn && fn !== "Other" && fn !== "Executive" ? fn : null) };
 }
 

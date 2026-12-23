@@ -36,7 +36,7 @@ import { alertMatches, type SavedSearch } from "../mcp/alerts";
 import { clientKinds, myWords } from "../partners";
 import { styleOf, type VoiceProfile } from "../voice";
 import { parseConnections, parseContacts, CSV_PROBLEM_WORDS, CONTACTS_PROBLEM_WORDS } from "./csv";
-import { findAllSteps, leadersOfContact, monthIdx, type Contact, type ContactTarget, type Known, type Me, type World } from "./find";
+import { findAllSteps, isInviteOnly, leadersOfContact, neverInTouch, monthIdx, type Contact, type ContactTarget, type Known, type Me, type World } from "./find";
 import { firstWord, personKey } from "./match";
 import { contactEvidence, tieView } from "./tieLabel";
 import { linkMatch, ownDomains, pathsOn, placeConnection, placeContact, shownName } from "./place";
@@ -48,7 +48,7 @@ import { blockedWith, linksOf } from "./links";
 import { warmLayersOf } from "./layers";
 import { KNOW_WORDS } from "../growCore";
 import {
-  AWAY_MAX, FILE_MAX_BYTES, IMPORTS_DAILY, TARGETS_MAX, addedWords, connectionKey, contactKey, fromFile, newCount, lockedMatchesHidden, lockedWaysWords, namesOnlyWords, waysWords,
+  AWAY_MAX, FILE_MAX_BYTES, IMPORTS_DAILY, TARGETS_MAX, addedWords, connectionKey, contactKey, fromFile, newCount, lockedMatchesHidden, lockedWaysWords, namesOnlyWords, untouchedWords, waysWords,
   type CompanyLayerView, type CompanyPathsView, type ContactRow, type KnownPersonView, type KnownView, type LinkedInRow, type MemberPaths, type PathsAnswer, type PathsState, type PathView, type TargetView,
 } from "./types";
 import { EMPTY_SOURCES, warmLine, type PeopleCount } from "../countRules";
@@ -472,7 +472,7 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now(), 
     const tie = tieWords(lw, vf, nowMs);
     put({
       key: `i:${inv.u}`, name, first: firstWord(name), nameKey: personKey(name), title: null, companyId: link.companyId, email: null, slug: inv.u, linkedin: linkedinUrl(inv.u),
-      src: ["linkedin"], warmth: tieWarmth(lw, vf, nowMs), why: [inv.out ? "You invited them on LinkedIn, not connected yet" : "Invited you on LinkedIn, not connected yet", tie].filter(Boolean).join(" · "), met: false,
+      src: ["linkedin"], warmth: tieWarmth(lw, vf, nowMs), why: [inv.out ? "You invited them on LinkedIn" : "Invited you on LinkedIn", tie].filter(Boolean).join(" · "), met: false,
       connected: null, member: link.member, invited: { out: inv.out },
       ...(lw ? { liMsg: { sent: lw.sent, received: lw.received, first: lw.first, last: lw.last } } : {}),
       ...(vf ? { vouch: vf } : {}),
@@ -600,6 +600,8 @@ export interface Found {
   /** The people and leader records on Merlin the member knows themself: a route never goes through one of them to another. */
   known: Known;
   contacts: Map<string, Contact>;
+  /** LinkedIn invitations nobody has answered (isInviteOnly): no tie, kept only to say so on the person. */
+  invites: Contact[];
   matched: number;
   csvMatched: number;
   /** LinkedIn connections placed by their profile link alone (linkMatch). A count only. */
@@ -721,7 +723,8 @@ function* foundSteps(seed: Seed, s: State, m: Member, nowMs: number, google: boo
     stepAt("me");
     // Someone the member said is not a relationship is no way in.
     const away = awayOf(s, m.id);
-    const contacts = got.contacts.filter((c) => !isAway(c, away));
+    const near = got.contacts.filter((c) => !isAway(c, away));
+    const contacts = near.filter((c) => !isInviteOnly(c));
     const me = meOf(seed, s, m, nowMs, google);
     const world = worldOf(seed, s, nowMs);
     yield;
@@ -747,7 +750,7 @@ function* foundSteps(seed: Seed, s: State, m: Member, nowMs: number, google: boo
       const keep = files.has(k) ? l.filter((t) => me.visible(t.target)) : l;
       if (keep.length) byContact.set(k, keep);
     }
-    hit = { byCompany, byContact, known: all.known, contacts: new Map(contacts.map((c) => [c.key, c])), matched: got.matched, csvMatched: got.csvMatched, byLink: got.byLink, me, lockedWays };
+    hit = { byCompany, byContact, known: all.known, invites: near.filter(isInviteOnly), contacts: new Map(contacts.map((c) => [c.key, c])), matched: got.matched, csvMatched: got.csvMatched, byLink: got.byLink, me, lockedWays };
     const ver = committedVersion(s);
     // A draft's is kept too, for the change that reads it more than once: it goes with the next two states.
     found.set(s, k, hit);
@@ -785,6 +788,40 @@ export function knownTally(seed: Seed, s: State, m: Member, nowMs = Date.now()):
     if (c.companyId) for (const x of c.src) bySource[x] = (bySource[x] ?? 0) + 1;
   }
   return { known: listed + atLocked, listed, atLocked, bySource, files: { linkedin: p?.linkedin ? p.linkedin.rows.length : null, csv: p?.csv ? p.csv.rows.length : null } };
+}
+
+/** Someone the member knows at a company, as the ways in there have them: the one answer behind my_network and the paths. */
+export interface KnowsHere {
+  key: string;
+  /** "decides there", "works there", "holds a seat there now", "held a fractional seat there until 2020". */
+  how: string;
+  decides: boolean;
+  /** Only connected on LinkedIn, never in touch: a way in, never someone they know. */
+  untouched: boolean;
+}
+const knowsMemo = new WeakMap<Found, Map<string, KnowsHere[]>>();
+/** Everyone in the member's own contacts with a way in of their own at each company (internal id), from the ways in themselves. */
+export function knowsBy(seed: Seed, s: State, m: Member, nowMs = Date.now()): Map<string, KnowsHere[]> {
+  const f = foundFor(seed, s, m, nowMs);
+  let hit = knowsMemo.get(f);
+  if (hit) return hit;
+  hit = new Map();
+  const w = worldOf(seed, s, nowMs);
+  for (const [key, list] of f.byContact) {
+    const c = f.contacts.get(key);
+    if (!c) continue;
+    for (const t of list) {
+      if (t.degree !== 1) continue;
+      const end = t.parts.ownSeat ? (w.seats.get(t.parts.ownSeat)?.to ?? null) : null;
+      const decides = t.parts.kind === "leads" || t.parts.kind === "hired";
+      const how = decides ? "decides there" : t.parts.kind !== "seat" ? "works there" : t.parts.active ? "holds a seat there now" : `held a fractional seat there${end !== null ? ` until ${Math.floor(end / 12)}` : ""}`;
+      const l = hit.get(t.target) ?? [];
+      l.push({ key, how, decides, untouched: neverInTouch(c) });
+      hit.set(t.target, l);
+    }
+  }
+  knowsMemo.set(f, hit);
+  return hit;
 }
 
 /** Saved views a company matches by free facts: an open role or a seat there in the view's function, the company's facts in its lists. */
@@ -1044,10 +1081,13 @@ export async function companyPaths(token: string | null, companyPub: unknown, no
 export async function pathsLine(member: Member, companyPub: string, nowMs = Date.now()): Promise<{ ways_in_through_people_you_know?: string }> {
   if (!pathsOn()) return {};
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-  const f = foundFor(seed, s, member, nowMs);
-  for (const [id, x] of f.byCompany)
-    if (T.pubId(id) === companyPub && x.n > 0) return { ways_in_through_people_you_know: `You have ${waysWords(x.n)}. Open the company in Merlin to see who and how.` };
-  return {};
+  const { companyInternalOf, waysTally } = await import("./ways");
+  const id = companyInternalOf(seed, s, companyPub);
+  if (!id) return {};
+  // The same routes ways_in lists, counted by the same function: never a second number.
+  const n = waysTally(seed, s, member, id, nowMs);
+  const said = [n.known ? `You have ${waysWords(n.known)}.` : "", untouchedWords(n.untouched)].filter(Boolean).join(" ");
+  return said ? { ways_in_through_people_you_know: `${said} Open the company in Merlin to see who and how.` } : {};
 }
 
 /**

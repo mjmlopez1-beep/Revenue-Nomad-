@@ -1401,6 +1401,14 @@ export async function saveFromClaude(member: Member, entriesRaw: unknown, nowMs 
   };
 }
 
+/** "2 work there, 1 held a fractional seat there until 2020": how each person the member knows is tied to a company, in counts. */
+export function howHere(hows: readonly string[]): string {
+  const n = new Map<string, number>();
+  for (const h of hows) n.set(h, (n.get(h) ?? 0) + 1);
+  const many = (h: string) => h.replace(/^decides/, "decide").replace(/^works/, "work").replace(/^holds a seat/, "hold seats").replace(/^held a fractional seat/, "held fractional seats");
+  return [...n].map(([h, k]) => `${k} ${k === 1 ? h : many(h)}`).join(", ");
+}
+
 /**
  * my_network: the member's own network on Merlin, companies with warmth, and the seats they might
  * have held (the same list Your seats offers to confirm). Never the people's names or emails.
@@ -1410,8 +1418,14 @@ export async function myNetworkForClaude(member: Member, nowMs = Date.now()) {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const n = netOf(s, member.id);
   if (n) await warmCrystal(seed, s, member, nowMs).catch(() => undefined);
-  const list = companiesOf(seed, s, n, nowMs, member);
-  const seats = seatGuessesOf(seed, s, member, list, n, nowMs);
+  // Who the member knows at each company comes from their ways in (lib/paths knowsBy), so the two can never disagree: a
+  // company where nobody has a way in of their own is claimed only as their client, or one they set aside.
+  const paths = await import("../paths");
+  const by = paths.pathsOn() ? paths.knowsBy(seed, s, member, nowMs) : null;
+  const here = (id: string) => (by?.get(id) ?? []).filter((x) => !x.untouched);
+  const all = companiesOf(seed, s, n, nowMs, member);
+  const list = by ? all.filter((c) => here(c.internal).length || c.client || c.set) : all;
+  const seats = seatGuessesOf(seed, s, member, all, n, nowMs);
   const byPub = new Map(list.map((c) => [c.id, c]));
   const warm = warmPaths(list)
     .map((id) => byPub.get(id)!)
@@ -1430,20 +1444,26 @@ export async function myNetworkForClaude(member: Member, nowMs = Date.now()) {
     warm_paths_note:
       "Companies the member knows someone at that fit their profile or are likely to hire their function (Crystal Ball's likelihood, scored live). On Merlin, Your network lists each with the person to write to.",
     google: n?.google ? (n.google.status === "reconnect" ? "Needs reconnecting on Merlin" : "Connected") : "Not connected",
-    companies: list.slice(0, 100).map((c) => ({
+    companies: list.slice(0, 100).map((c) => {
+      const know = by && !c.client && !c.set ? here(c.internal) : null;
+      return ({
       company_id: c.id,
       company: c.name,
       website: c.site,
       warmth: c.warmth,
       last_contact: c.last,
       ...(c.next ? { next_meeting: c.next } : {}),
-      people: c.people.length + c.more,
-      decision_makers: c.people.filter((p) => p.dm).length,
+      people: know ? know.length : c.people.length + c.more,
+      // The person's title on file at that company counts too, never only the one on the member's own contact.
+      decision_makers: know ? know.filter((x) => x.decides).length : c.people.filter((p) => p.dm).length,
+      // How they know the company through each of them: someone who held a seat there years ago is not someone who works there.
+      ...(know?.length ? { how: howHere(know.map((x) => x.how)) } : {}),
       sources: c.src,
       // Merlin's reason can name the person met (a title on their contact): the connector says only what kind it is.
       ...(c.set ? { set_aside: c.set.by === "you" ? `the member said: ${c.set.why.toLowerCase()}` : c.set.kind === "vendor" ? "looks like someone selling to the member" : c.set.kind === "recruiter" ? "looks like a recruiter" : "looks like an investor" } : {}),
       ...(c.client ? { client_now: true } : {}),
-    })),
+    });
+    }),
     // The same guesses Your seats shows as "We think you held these seats" (never who they met there).
     ...(seats.length
       ? {

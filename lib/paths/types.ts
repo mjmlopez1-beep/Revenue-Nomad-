@@ -29,7 +29,7 @@ import type { IntroPlanView } from "./intro";
 import type { OddsBand, PathBand, PathLevel, RouteType, WayBand, Zone } from "./rank";
 import type { ExportStore } from "../linkedin/types";
 import type { TieLabel } from "./tieLabel";
-import { canIntroduce, catchUpRoute, metFirst } from "./ties";
+import { canIntroduce, catchUpRoute, helloRoute, metFirst } from "./ties";
 
 /* ---------- what is kept ---------- */
 
@@ -459,6 +459,8 @@ export interface CompanyLayerView {
 /* ---------- words the app shares ---------- */
 
 /** "2 ways in through people you know": Crystal Ball's chip. */
+/** "1 LinkedIn connection there has never been in touch with you." Null with none. */
+export const untouchedWords = (n: number): string | null => (n > 0 ? `You have ${n} LinkedIn ${n === 1 ? "connection" : "connections"} there you were never in touch with.` : null);
 export const waysWords = (n: number) => `${n} ${n === 1 ? "way" : "ways"} in through people you know`;
 
 /**
@@ -592,6 +594,11 @@ export interface RouteStepView {
 }
 
 export interface RouteView {
+  /**
+   * The member already wrote to the person this route starts with (their open deal there, lib/pipeline.ts): the next step is
+   * the deal's follow-up, never a first note. `at` and `due` are days; `due` is null with no follow-up set.
+   */
+  wrote?: { at: string | null; due: string | null; /** They answered, or a meeting or proposal is under way. */ back?: true };
   /** Stable across answers (a hash of who it goes through): what a plan keeps. */
   id: string;
   /** "Casey's route", "Write to Rita". */
@@ -808,12 +815,16 @@ export interface RouteText {
   catchUp?: true;
   /** With `catchUp`: the member has been in touch with them ("Catch up with"), else "Say hello to" (lib/paths/ties.ts peerAct). */
   met?: true;
+  /** The member already wrote to them (RouteView.wrote). */
+  wrote?: RouteView["wrote"];
+  /** The member is only connected with them on LinkedIn, never in touch: "Say hello to", never an intro ask (lib/paths/ties.ts helloRoute). */
+  hello?: true;
   /** The evidence says that person can introduce the member to the next one (lib/paths/ties.ts canIntroduce). */
   intro?: true;
 }
 
 /** A route's text (RouteText) from the route itself: the same words whether Warm Paths has the drawing or only the list. */
-export function routeTextOf(v: Pick<RouteView, "nodes" | "links" | "between" | "src" | "type" | "way">): RouteText | null {
+export function routeTextOf(v: Pick<RouteView, "nodes" | "links" | "between" | "src" | "type" | "way" | "wrote">): RouteText | null {
   const last = v.nodes[v.nodes.length - 1];
   const l0 = v.links[0];
   if (!last || !l0 || v.nodes.length < 2) return null;
@@ -824,6 +835,8 @@ export function routeTextOf(v: Pick<RouteView, "nodes" | "links" | "between" | "
     decider: { label: last.label, sub: last.sub, locked: !!last.locked, company: !!last.company },
     cold: v.between === 0 && (v.src === "direct" || !!l0.none),
     ...(catchUpRoute(v) ? { catchUp: true as const, ...(metFirst(v) ? { met: true as const } : {}) } : {}),
+    ...(v.wrote ? { wrote: v.wrote } : {}),
+    ...(helloRoute(v) ? { hello: true as const } : {}),
     ...(canIntroduce(v) ? { intro: true as const } : {}),
   };
 }

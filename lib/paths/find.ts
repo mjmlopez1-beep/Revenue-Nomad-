@@ -68,6 +68,8 @@ export interface WLeader {
   slug: string | null;
   /** The relationship on file (free): Decision maker, Hiring for the seat, Reported to... */
   rel: string | null;
+  /** Their title on file at this company. */
+  title?: string | null;
   /** The seat it is on, for Hiring for the seat and Reported to. */
   seat: string | null;
 }
@@ -157,6 +159,19 @@ export interface Contact {
   /** Where their email came from among the member's own sources (KnownPersonView.emailFrom). */
   emailFrom?: "linkedin" | "csv" | "contacts" | "gmail" | "calendar" | "messages" | null;
 }
+
+/**
+ * A LinkedIn invitation nobody has answered, and nothing else on file: not a tie (owner, Dec 23, 2026). Never someone the
+ * member knows, never counted, never a way in or on one. The invitation itself is said as a plain fact on the person.
+ */
+export const isInviteOnly = (c: Contact): boolean =>
+  !!c.invited && !c.msgCount && !c.liMsg && !c.vouch && !c.meetings && !c.emails && !c.warmth && !c.src.some((x) => x !== "linkedin");
+/**
+ * A LinkedIn connection with nothing else on file: connected, never in touch. A way in, but a cold one: never "you know" and
+ * never "can introduce you", and always after someone the member has really been in touch with.
+ */
+export const neverInTouch = (c: Contact): boolean =>
+  !c.invited && !c.msgCount && !c.liMsg && !c.vouch && !c.meetings && !c.emails && !c.warmth && !c.src.some((x) => x !== "linkedin");
 
 export interface Me {
   memberId: string;
@@ -350,7 +365,7 @@ export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<
       // Decides there only where Merlin's own decider logic says so (lib/decidesTitle.ts, the company page's rule too): the
       // top of the company or the head of the member's function by title, or on file as a decision maker. Anyone else they
       // know there (a Head of Operations, for a Sales fractional) is a way in who works there, never "who decides".
-      if (decidesByTitle(c.title, me.words.fn)) add(c.companyId, 1, BASE.leads, 1, { kind: "leads" });
+      if (decidesByTitle(c.title, me.words.fn) || (!c.title && leaders.some((l) => l.companyId === c.companyId && decidesByTitle(l.title ?? null, me.words.fn)))) add(c.companyId, 1, BASE.leads, 1, { kind: "leads" });
       else if (dmHere) add(c.companyId, 1, BASE.leads * 0.97, 1, { kind: "leads" });
       else add(c.companyId, 1, BASE.works, 1, { kind: "works" });
     }

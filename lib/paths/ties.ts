@@ -19,6 +19,9 @@ const named = (n: RouteNode | undefined): boolean => !!n && !n.locked && !n.comp
 /** The member knows the first person themself (their own contacts, files or messages). */
 export const youKnowFirst = (r: R): boolean => r.src !== "direct" && r.src !== "fellow" && !r.links[0]?.none;
 
+/** Someone the member is only connected with on LinkedIn, never in touch: said as that, greeted first, and never "you know". */
+export const helloRoute = (r: Pick<RouteView, "links" | "between" | "src">): boolean => r.between > 0 && r.src !== "direct" && r.src !== "fellow" && !!r.links[0]?.none;
+
 /** The first person holds a seat there now: the member catches up with them, and never asks them for an introduction. */
 export const catchUpRoute = (r: Pick<RouteView, "nodes" | "between">): boolean => r.between === 1 && r.nodes[1]?.at === "holds";
 
@@ -28,6 +31,8 @@ export const catchUpRoute = (r: Pick<RouteView, "nodes" | "between">): boolean =
  * the note, so the button and the note always agree.
  */
 export const peerAct = (who: string, met: boolean | undefined): string => `${met ? "Catch up with" : "Say hello to"} ${who}`;
+/** After a note went out: the one button for the person it went to. */
+export const followAct = (who: string): string => `Follow up with ${who}`;
 /** The member has been in touch with the first person on the route. */
 export const metFirst = (r: Pick<RouteView, "nodes">): boolean => !!r.nodes[1]?.met;
 
@@ -55,7 +60,7 @@ export function wayLine(r: R): string {
   const A = named(a) ? firstOf(a.label) : low(a.label);
   // A seat holder never been in touch with is not "known": a bare LinkedIn connection, a row in a file.
   const known = youKnowFirst(r) && (a.at !== "holds" || !!a.met);
-  const start = known ? `You know ${A}` : A.charAt(0).toUpperCase() + A.slice(1);
+  const start = known ? `You know ${A}` : helloRoute(r) ? `You're connected with ${A} on LinkedIn` : A.charAt(0).toUpperCase() + A.slice(1);
   if (r.between === 0) return youKnowFirst(r) ? `${start}.` : `${start} decides there.`;
   const b = r.nodes[2];
   const where = whereOf(a);
@@ -63,7 +68,7 @@ export function wayLine(r: R): string {
   const knows = r.links[1]?.knows && b && !b.company ? `knows ${named(b) ? firstOf(b.label) : low(b.label)}` : null;
   const tail = a.at === "holds" ? where : (knows ?? where);
   if (!tail) return `${start}.`;
-  return known ? `${start}, who ${tail}.` : `${start} ${tail}.`;
+  return known || helloRoute(r) ? `${start}, who ${tail}.` : `${start} ${tail}.`;
 }
 
 /** Letters a line of the route picture holds at 360 wide. */
