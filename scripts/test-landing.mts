@@ -534,6 +534,20 @@ async function walk(br: any, w: number) {
         want("sign in: the link typed is the link sent", sent[0]?.signIn === "made-up-link-0001", { sent, says: await text(p, ".lp-dialog") });
       }
       {
+        // Tapped before any of the page's code is there: never lost. And a tap elsewhere after it means they moved on.
+        const { p, go } = await early("/");
+        await p.getByRole("button", { name: /^Sign in$/ }).first().click();
+        go();
+        want("sign in: tapped before the page is ready, the box opens once it is", await p.locator(".lp-dialog").waitFor().then(() => true, () => false), await text(p, "body"));
+        const q = await early("/");
+        await q.p.getByRole("button", { name: /^Sign in$/ }).first().click();
+        await q.p.locator('.mk-hero input[type="email"]').click();
+        q.go();
+        await q.p.waitForFunction(() => { const b = document.querySelector(".mk-hero form"); return !!b && Object.keys(b).some((k) => k.startsWith("__reactProps")); });
+        await q.p.waitForTimeout(500);
+        want("sign in: then a tap on the email box, and the box stays closed", (await q.p.locator(".lp-dialog").count()) === 0);
+      }
+      {
         const { p, go, sent, asked } = await early(claimPath("two"));
         const box = p.locator('.cl-form input[type="email"]');
         await box.fill("early.claim@example.com");
@@ -788,6 +802,8 @@ async function walk(br: any, w: number) {
         await join(p, "Lee Offmade");
         await setUp(p, { old: true });
         await p.waitForFunction(() => !document.querySelector(".as-slack"));
+        // Home itself, not a guess at how long a server just started takes: its heading is up and the join address is gone.
+        await p.waitForFunction(() => !!document.querySelector("h1")?.textContent?.trim() && !/[?&]join=/.test(location.search), null, { timeout: 60_000 }).catch(() => null);
         await p.waitForTimeout(4000);
         out.push(at(p), String(await p.locator("[data-arrive]").count()), await text(p, "h1"));
         walks.push(out);
