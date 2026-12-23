@@ -62,7 +62,7 @@ export function CpWait({ line, cards, rows = 4 }: { line: string; cards?: "doors
           {[0, 1, 2].map((n) => (
             <div key={n} className="cmx-card">
               <span className="cmx-bone" style={{ width: 88, height: 26 }} />
-              <span className="cmx-bone" style={{ width: "80%", height: 24 }} />
+              <span className="cmx-bone cmx-bone-line" style={{ height: 24 }} />
               <span className="cmx-bone" style={{ height: 118 }} />
               <span className="cmx-bone" style={{ height: 44 }} />
             </div>

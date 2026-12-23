@@ -146,10 +146,11 @@ async function main() {
   /* ---------- the registry: each page is built and drawn ---------- */
   console.log("\nThe pages");
   const wp = readFileSync(path.join(ROOT, "app/post/ui3/work/WorkPage.tsx"), "utf8");
-  const want: Record<string, string> = { proposals: "w:proposals", contracts: "w:contracts", evidence: "w:evidence", fractionals: "w:fractionals", peers: "w:fractionals", partners: "w:fractionals", messages: "w:messages", pipeline: "w:pipeline", alerts: "w:workflows" };
+  const want: Record<string, string> = { proposals: "w:proposals", contracts: "w:contracts", evidence: "w:evidence", fractionals: "w:fractionals", peers: "w:fractionals", partners: "w:fractionals", messages: "w:messages", referrals: "w:referrals", pipeline: "w:pipeline", alerts: "w:workflows" };
   for (const [page, key] of Object.entries(want)) check(`today's "${page}" opens ${key} under RN_UI3=on`, pages.ui3WorkKey(page) === key);
   check("no other page is taken over", pages.ui3WorkKey("today") === null && pages.ui3WorkKey("table") === null && pages.ui3WorkKey("credits") === null);
-  for (const key of pages.UI3_WORK_BUILT) check(`${key} has its component`, key === "w:fractionals" || key === "w:messages" ? /k === "w:fractionals" \|\| k === "w:messages"/.test(wp) : wp.includes(`"${key}": dynamic(`));
+  // Changed (owner, Dec 23, 2026): Referrals is Community's fourth tab, drawn by the same component.
+  for (const key of pages.UI3_WORK_BUILT) check(`${key} has its component`, ["w:fractionals", "w:referrals", "w:messages"].includes(key) ? /k === "w:fractionals" \|\| k === "w:referrals" \|\| k === "w:messages"/.test(wp) : wp.includes(`"${key}": dynamic(`));
   const head = readFileSync(path.join(ROOT, "app/post/ui3/head.ts"), "utf8");
   check("the shell's built list carries the work pages", /UI3_BUILT: readonly Ui3PageKey\[\] = \[[^\]]*\.\.\.UI3_WORK_BUILT/.test(head));
 
