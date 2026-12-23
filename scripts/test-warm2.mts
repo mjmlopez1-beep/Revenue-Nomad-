@@ -125,6 +125,8 @@ async function main() {
   check("Priya only knows Otis at Wrenfield: said so, the next person named by the way itself", viaPriya?.there === "knows Otis there" && K.knowsThere(viaPriya.there) === "Otis", wren.ways.map((x) => [x.who.first, x.there]));
   check("...and the map says it is no tie of Priya's own", !!wrenAt && wrenAt.far.includes(viaPriya!.who.id), wrenAt);
   check("a tie of their own has nobody in between; someone unnamed stays unnamed", ["decides there", "works there", "worked there"].every((x) => K.knowsThere(x) === null) && K.knowsThere("knows someone there") === "" && K.knowsThere("anything else") === "");
+  const pine = await company("jo", X.CO.pine);
+  check("who hides their name on their seat is never named on the way: knows someone there", pine.ways[0]?.there === "knows someone there" && !/Hana|Hidemade/.test(JSON.stringify(pine)), pine.ways.map((x) => x.there));
   for (const m of (await list("none", "meet")).meet ?? []) check(`${m.who.first} to meet: the count is their page's`, m.why === "stronger" || (await person("none", m.who.id)).n >= m.n);
   // A full map on a computer, at its shortest (warm2.css, 400px): nobody and nothing sits on anyone else.
   const ML = await import("../app/post/ui3/warm2/mapLayout.ts");

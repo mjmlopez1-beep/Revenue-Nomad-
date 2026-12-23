@@ -361,7 +361,7 @@ try {
     check("map: who only knows someone there has a dashed last line, every other company line is solid", lines.some((l) => /far/.test(l.k)) && lines.every((l) => (l.dash !== "none") === /far|first/.test(l.k)) && (await p.locator(".w2-far").innerText()).trim() === "Knows someone there", lines);
     await p.locator(".w2-map-d button.co", { hasText: "Wrenfield" }).click();
     await ready(p, "co");
-    const four = await p.locator(".w2-fan").evaluate((f) => {
+    const drawn = () => p.locator(".w2-fan").evaluate((f) => {
       const box = f.getBoundingClientRect();
       const n = [...f.querySelectorAll(".w2-node")].map((e) => ({ e, r: e.getBoundingClientRect(), i: e.querySelector("i")!.getBoundingClientRect(), t: e.querySelector("em") }));
       const seg = [...f.querySelectorAll("line")].map((l) => ["x1", "x2"].map((a) => Number(l.getAttribute(a))));
@@ -374,11 +374,32 @@ try {
         past: seg.filter(([a, b]) => a > 30 && a < 45 && b > 80).length,
       };
     });
+    const four = await drawn();
     check("Wrenfield: You, Priya, Otis, then the company, all in whole words and clear of each other", four.words.join() === "You,Priya,Otis,Wrenfield Robotics" && !four.out && !four.cut && !four.hit && !four.past, four);
     await look(p, "company-knows", w);
     await p.getByRole("button", { name: "Back", exact: true }).click();
     await p.locator(".w2-map-d").waitFor();
     check("Back from a company opened on the map is the map again", true);
+    // Bartholomew only knows someone at Pinecrest, who hides their name, and has no company of their own on the map: the tap on them is the whole way there.
+    await p.locator(".w2-map-d button.person", { hasText: "Bartholomew" }).click();
+    await ready(p, "co");
+    const far = await drawn();
+    check("map: a tap on someone with no company of their own opens the whole way", far.words.join() === "You,Bartholomew,Someone there,Pinecrest Foods", far);
+    check("Pinecrest: who hides their name is 'Someone there', all four whole and clear of each other", !far.out && !far.cut && !far.hit && !far.past && !/Hana|Hidemade/.test(await p.locator("[data-w2-view]").innerText()), far);
+    const long = await p.locator(".w2-ppl li > .m-btn", { hasText: "Bartholomew" }).evaluate((e) => {
+      const r = document.createRange();
+      r.selectNodeContents(e);
+      const [b, t, n] = [e.getBoundingClientRect(), r.getBoundingClientRect(), e.parentElement!.querySelector("b")!];
+      const words = document.createRange();
+      // The longest word of the name beside it, on one line.
+      words.setStart(n.firstChild!, 0);
+      words.setEnd(n.firstChild!, "Bartholomew".length);
+      return { text: e.textContent, air: Math.min(t.left - b.left, b.right - t.right, t.top - b.top, b.bottom - t.bottom), off: Math.abs(t.left - b.left - (b.right - t.right)), lines: words.getClientRects().length };
+    });
+    check("a long first name stays inside its button, centred, and whole beside it", /^(Write to|Email) Bartholomew$/.test(long.text ?? "") && long.air >= 2 && long.off < 4 && long.lines === 1, long);
+    await look(p, "company-someone", w);
+    await p.getByRole("button", { name: "Back", exact: true }).click();
+    await p.locator(".w2-map-d").waitFor();
     await p.locator(".w2-map-d button.co").first().focus();
     await p.keyboard.press("Enter");
     await ready(p, "co");
