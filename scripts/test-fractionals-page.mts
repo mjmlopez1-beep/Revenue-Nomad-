@@ -543,6 +543,9 @@ async function browser() {
     await ctx.addCookies([{ name: "rn_table", value: who.token, url: BASE }]);
     const pg = await ctx.newPage();
     let many = false;
+    // The directory's answer is held until the check has read the page, so a busy machine can't skip the state it checks.
+    let letGo = () => {};
+    const held = new Promise<void>((r) => (letGo = r));
     // Letters only: one card a person is by name, and a name's digits don't count (fractionalsModel.ts onePerPerson).
     const alpha = (i: number) => String(i).split("").map((d) => "abcdefghij"[Number(d)]).join("");
     await pg.route("**/api/table?fractionals=1*", async (route: any) => {
@@ -551,12 +554,14 @@ async function browser() {
       if (many) {
         const base = j.records.filter((r: FractionalRec) => !r.you);
         j.records = [...j.records.filter((r: FractionalRec) => r.you), ...Array.from({ length: 250 }, (_, i) => ({ ...base[i % base.length], id: `${base[i % base.length].id}x${i}`, name: `Made Up${alpha(i)}qa`, first: "Made", memberId: undefined, invite: undefined }))];
-      } else await new Promise((r) => setTimeout(r, 3500));
+      } else await held;
       await route.fulfill({ response: res, json: j });
     });
     await pg.goto(`${BASE}/?p=fractionals`, { waitUntil: "domcontentloaded" });
-    await pg.waitForTimeout(1500);
+    // The line itself, up to 15 s: the page's own frame may still be loading before it.
+    await pg.locator("main").getByText(/Finding fractionals|Loading fellow fractionals/).first().waitFor({ timeout: 15_000 }).catch(() => {});
     const early = await pg.locator("main").innerText();
+    letGo();
     check("slow network: while the list loads it says so, never 0 or Nobody matches", /Finding fractionals|Loading fellow fractionals/.test(early) && !/Nobody matches|No fractional matches|\(0\)/.test(early.split("Find fractionals")[1] ?? ""), early.slice(0, 400));
     await pg.locator("[data-fx-card]").first().waitFor({ timeout: 15_000 });
     check("slow network: then the cards come", (await pg.locator("[data-fx-card]").count()) > 0);
