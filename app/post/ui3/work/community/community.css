@@ -96,3 +96,5 @@
 /* Leads you referred (PMF F4): one line each, with its one action. */
 .cm-refd { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .cm-refd p { margin: 0; flex: 1 1 auto; }
+.ui3 .ivs-fix { flex: 1 1 100%; padding-left: 48px; }
+@media (max-width: 760px) { .ui3 .ivs-fix { padding-left: 0; } }

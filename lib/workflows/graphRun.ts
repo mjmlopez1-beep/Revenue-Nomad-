@@ -846,10 +846,10 @@ async function newNode(cx: Cx, n: G.GNode): Promise<void> {
     case "act.invite": {
       const to = G.fill(String(s0.to ?? ""), run.item) || String(run.item.Seat ?? "");
       if (!to) return void put(cx, n, "skipped", "Pick the seat whose holder to invite.");
-      if (cx.test) return void put(cx, n, "done", "Test: would invite them to connect on Merlin. Nothing was sent.");
+      if (cx.test) return void put(cx, n, "done", "Test: would invite them to Merlin. Nothing was sent.");
       const { perform } = await import("../table");
       await perform(m.token, { type: "invite", engagementId: to, note: G.fill(String(s0.note ?? ""), run.item) } as never);
-      return void put(cx, n, "done", "Invited them to connect on Merlin, with your note.");
+      return void put(cx, n, "done", "Invited them to Merlin, with your note.");
     }
     case "find.match": {
       // Match by website: free. A locked company is described, never named, until a step opens it.

@@ -264,7 +264,7 @@ async function main() {
     // A LinkedIn connection with no address: the member sends it on LinkedIn, and the list remembers.
     const li = after.people.find((x) => x.reach === "linkedin" && !x.who)!;
     const note = await G.growNote("tok-hub", { kc: li.id });
-    check("Invite on LinkedIn: the note is drafted, with no address", !!note && !!note.mail && !JSON.stringify(note).includes("@example"), note);
+    check("Message on LinkedIn: the note is drafted, with no address", !!note && !!note.mail && !JSON.stringify(note).includes("@example"), note);
     await G.performGrow("tok-hub", { type: "grow.invite", kc: li.id, how: "linkedin" }, "https://post.example.com");
     check("after the member sends it themselves, they leave the list", !(await G.knownInvite("tok-hub", now))!.people.some((x) => x.id === li.id));
     const noMail = after.people.find((x) => x.reach === "linkedin" && !x.who && x.id !== li.id)!;
@@ -272,7 +272,7 @@ async function main() {
       () => "sent",
       (e: Error) => e.message,
     );
-    check("Invite with no address says what to do", one === `Merlin has no email for ${noMail.name.split(" ")[0]}. Invite them on LinkedIn.`, one);
+    check("Invite with no address says what to do", one === `Add ${noMail.name.split(" ")[0]}'s email and Merlin sends it for you.`, one);
   }
 
   /* ---------- 8. Home's Your map card ---------- */

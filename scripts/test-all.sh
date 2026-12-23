@@ -86,7 +86,8 @@ run() {
     status=failed
     if [ -n "${SUITE_TIMEOUT:-}" ] && [ "$rc" -eq 124 ]; then note="timed out after ${SUITE_TIMEOUT}s"; fi
     printf 'FAILED  %-12s %s\n' "$name" "$(tail -n 1 "$TMP/$name.out")${note:+ ($note)}"
-    grep -E '^FAIL' "$TMP/$name.out" | cut -c1-300
+    # Each failed check's own line, indented or not, and the line under it that says what it got.
+    awk '/^ *(FAIL|✗|not ok)/ { print; got = 1; next } got && /^ {6}/ { print } { got = 0 }' "$TMP/$name.out" | cut -c1-600 | head -n 60
   fi
   printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$kind" "$status" "$s" "$note" >> "$TMP/results.tsv"
 }
@@ -223,6 +224,8 @@ run landing env LANDING_PORT="$PORT" LANDING_PART=1/4 npx tsx scripts/test-landi
 run landing-2 env LANDING_PORT="$PORT" LANDING_PART=2/4 npx tsx scripts/test-landing.mts
 run landing-3 env LANDING_PORT="$PORT" LANDING_PART=3/4 npx tsx scripts/test-landing.mts
 run landing-4 env LANDING_PORT="$PORT" LANDING_PART=4/4 npx tsx scripts/test-landing.mts
+# Inviting a fractional the member knows, email first (scripts/test-invitenow.mts, app/post/InviteOne.tsx, lib/linkedinLink.ts): their email in the row and Merlin sends it, on Merlin's record with a credit only when one is earned, the address the member already has found (a nameless one that spells one person's full name), several to choose from, and LinkedIn second: the note to read, never its home page, sent only on I sent it. In process, then a browser at 390 and 1280.
+run invitenow env INVITENOW_PORT="$PORT" npx tsx scripts/test-invitenow.mts
 # Ask Claude or ChatGPT (scripts/test-icp-paste.mts, lib/icpPaste.ts, mockups C1 to C3): the pasted answer read onto Merlin's own picker values, hard (markdown, tables, ranges, other languages, junk, huge and hostile pastes), then the page: one copy button, plain links, one paste field, badges, nothing saved until Looks right. In process.
 run icp-paste npx tsx scripts/test-icp-paste.mts
 # The company field and set-up's companies (scripts/test-company-field.mts): suggestions as you type from a bundled directory, any website shape, and a company new to Merlin added with its website, never refused. In process.
@@ -493,6 +496,8 @@ run tieaudit npx tsx scripts/test-tieaudit.mts
 run audit-ties npx tsx scripts/audit-ties.mts --small
 # Someone blocked, either way, is never a way in (scripts/test-blockfellow.mts): not as a fellow fractional, through a shared client, as the member's own contact, between a contact and a company, from a company's own record or in Home's moves, with no message offered on their seat; others unchanged, and back when lifted. In process, made-up data.
 run blockfellow npx tsx scripts/test-blockfellow.mts
+# Connect between two members (lib/connectAsk.ts, scripts/test-connectreq.mts): a request and a yes, nothing opens before it; "Not now" is the same as still waiting everywhere the asker can look, asking again, the limits, hiding, blocks and closing included; no email, Slack or message; the export and deletion.
+run connectreq npx tsx scripts/test-connectreq.mts
 # No false precision (owner, 2026-11-25): no member-facing success percentage or predicted timeline on Your way in, Warm paths, Hiring now, Crystal Ball, the workflow step and the connector's ways_in; the score stays inside and members see Warm intro, Good path or Long shot. Pure, no seed.
 run noodds npx tsx scripts/test-noodds.mts
 # Warm paths (lib/paths/ways.ts warmOf, rank.ts, app/post/network/WarmPaths.tsx): the lines placed from the data, all four quadrants, fellow fractionals as routes, the locked-match rule, the file without Google, ways_in with RN_PATHS, the page's words, no export. A made-up seed, in process.

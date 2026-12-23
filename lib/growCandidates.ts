@@ -8,6 +8,8 @@
  * in touch with. Nothing is sent without the member's tap.
  */
 import { WEIGHTS, abroadByEmail, domainSignal, gradeOf, meetTitleSignal, titleSignals, type Grade, type Signal } from "./fractionalSignals";
+import { foldLetters, spelledName } from "./likelyName";
+import { profileSlugOf } from "./linkedinLink";
 
 /** Where Merlin saw someone, in the member's own sources. */
 export type SourceKey = "linkedin" | "contacts" | "calendar" | "gmail" | "granola" | "claude" | "csv";
@@ -67,11 +69,23 @@ export interface Candidate {
   /** On Merlin's record: invite through the person's record (POST grow.invite { who }). */
   who: string | null;
   last: string | null;
+  /** More than one address of theirs is in the member's own sources: how many. The most recent is used, and the member can switch. */
+  mails?: number;
+}
+
+/** One of the member's own addresses for someone, with their last contact there. */
+export interface OwnMail {
+  email: string;
+  last: string | null;
 }
 
 /** A person merged across sources, as the ranking reads them (the address kept for the server only). */
-export interface Merged extends Omit<Candidate, "id" | "initials"> {
+export interface Merged extends Omit<Candidate, "id" | "initials" | "mails"> {
   email: string | null;
+  /** Every address of theirs in the member's own sources, the most recent contact first. */
+  own: OwnMail[];
+  /** Addresses that may be theirs (a first name alone, or a name two people share): asked, never used by themselves. */
+  maybe: string[];
   slug: string | null;
   member: string | null;
   away: boolean;
@@ -115,6 +129,19 @@ function touchWhy(src: Set<SourceKey>, meetings: number, emails: number, first: 
   if (src.has("csv")) return "In your contacts file";
   return `In your ${SOURCE_WORDS[[...src][0] ?? "contacts"]}`;
 }
+
+/** A name's first and last word, letters only ("Søren O'Neil, CPA" is soren, oneil). Null for a one-word name. */
+function firstLast(name: unknown): [string, string] | null {
+  const w = foldLetters(flat(name).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase())
+    .replace(/\([^)]*\)|,.*$/g, " ")
+    .split(/\s+/)
+    .map((x) => x.replace(/[^a-z]/g, ""))
+    .filter(Boolean);
+  return w.length >= 2 && w[0].length >= 2 && w[w.length - 1].length >= 2 && !flat(name).includes("@") ? [w[0], w[w.length - 1]] : null;
+}
+/** At most this many people share a first name before an address with only that name says nothing about any of them. */
+const FIRST_ONLY_MAX = 3;
+const MAYBE_MAX = 3;
 
 /**
  * Merge sightings into people: the same record, address or profile link, then the same full name where the two hold
@@ -179,6 +206,10 @@ export function mergePeople(people: readonly SourcePerson[], o: { firmDomains?: 
       }
     }
   }
+  // Then an address with no name beside it (a calendar guest, someone they email): "pat.lee@" or "patlee@" joins Pat Lee
+  // when exactly one person in the member's sources has that full name. A name two people share, or a first name alone,
+  // is asked, never joined (the rule of the member's own ties, lib/likelyName.ts).
+  const maybe = askNameless(people, find, join, self);
   const groups = new Map<number, SourcePerson[]>();
   people.forEach((p, i) => {
     const r = find(i);
@@ -187,11 +218,13 @@ export function mergePeople(people: readonly SourcePerson[], o: { firmDomains?: 
     else groups.set(r, [p]);
   });
   const out: Merged[] = [];
-  for (const g of groups.values()) {
+  for (const [root, g] of groups) {
     const name = flat(g.map((p) => p.name).find((n) => flat(n).includes(" ") && !flat(n).includes("@")) ?? g.find((p) => p.name)?.name ?? "").slice(0, 80);
     if (!name || name.includes("@")) continue;
     // The address: the member's own sources first (contacts, Gmail, calendar, files), never their own.
-    const emails = [...new Set(g.map((p) => cleanMail(p.email)).filter((e): e is string => !!e && e !== self))];
+    // Several: the one with the most recent contact.
+    const own = ownMails(g, self);
+    const emails = own.map((x) => x.email);
     if (self && g.some((p) => cleanMail(p.email) === self)) continue;
     const email = emails[0] ?? null;
     const slug = g.find((p) => p.slug)?.slug ?? null;
@@ -244,14 +277,84 @@ export function mergePeople(people: readonly SourcePerson[], o: { firmDomains?: 
       grade,
       score,
       reach: rec || email ? "email" : slug ? "linkedin" : "none",
-      linkedin: slug ? `https://www.linkedin.com/in/${slug}` : null,
+      linkedin: profileSlugOf(slug) ? `https://www.linkedin.com/in/${encodeURIComponent(profileSlugOf(slug)!)}/` : null,
       who: rec?.key ?? null,
       last,
       email,
+      own,
+      maybe: (maybe.get(root) ?? []).filter((e) => !emails.includes(e)).slice(0, MAYBE_MAX),
       slug,
       member: g.find((p) => p.member)?.member ?? null,
       away: g.some((p) => p.away) || !!rec?.away || emails.some(abroadByEmail),
     });
+  }
+  return out;
+}
+
+/** One person's addresses, the most recent contact first; with no date, the one they meet and write to most, then as found. */
+function ownMails(g: readonly SourcePerson[], self: string | null): OwnMail[] {
+  const by = new Map<string, OwnMail & { n: number }>();
+  for (const p of g) {
+    const e = cleanMail(p.email);
+    if (!e || e === self) continue;
+    const last = dayOf(p.last);
+    const n = Math.floor(Number(p.meetings) || 0) + Math.floor(Number(p.emails) || 0);
+    const had = by.get(e);
+    if (!had) by.set(e, { email: e, last, n });
+    else {
+      if (last && (!had.last || last > had.last)) had.last = last;
+      had.n = Math.max(had.n, n);
+    }
+  }
+  return [...by.values()].sort((a, b) => (b.last ?? "").localeCompare(a.last ?? "") || b.n - a.n).map(({ email, last }) => ({ email, last }));
+}
+
+/**
+ * Addresses with no full name beside them, against the people who have one. Joins in place (the caller's union), and
+ * answers the addresses to ask about, by person, the most recent first.
+ */
+function askNameless(people: readonly SourcePerson[], find: (i: number) => number, join: (a: number, b: number) => void, self: string | null): Map<number, string[]> {
+  const byFull = new Map<string, Set<number>>();
+  const byFirst = new Map<string, Set<number>>();
+  const named = new Set<number>();
+  /** Known to Merlin by their own address, link or record: never joined to anyone by the look of an address. */
+  const known = new Set<number>();
+  const put = (m: Map<string, Set<number>>, k: string, r: number) => void (m.get(k) ?? m.set(k, new Set()).get(k)!).add(r);
+  people.forEach((p, i) => {
+    const r = find(i);
+    if (p.record || p.member) known.add(r);
+    const n = firstLast(p.name);
+    if (!n) return;
+    named.add(r);
+    put(byFull, `${n[0]} ${n[1]}`, r);
+    put(byFull, `${n[0]}${n[1]}`, r);
+    put(byFirst, n[0], r);
+  });
+  const joins: [number, number][] = [];
+  const asks: { r: number; e: string; last: string }[] = [];
+  const seen = new Set<string>();
+  people.forEach((p, i) => {
+    const e = cleanMail(p.email);
+    const r = find(i);
+    if (!e || e === self || named.has(r) || known.has(r) || seen.has(e)) return;
+    seen.add(e);
+    const local = e.split("@")[0].replace(/\+.*$/, "");
+    // The name beside it, when there is one word of it, has to be their first name too.
+    const one = flat(p.name).includes("@") ? "" : foldLetters(flat(p.name).toLowerCase()).replace(/[^a-z]/g, "");
+    const spelled = spelledName(`${local}@x`)?.toLowerCase() ?? (/^[a-z]{5,}$/.test(local) ? local : null);
+    const full = [...((spelled && byFull.get(spelled)) || [])].filter((x) => !one || (byFirst.get(one)?.has(x) ?? false));
+    if (full.length === 1) return void joins.push([i, full[0]]);
+    const last = dayOf(p.last) ?? "";
+    if (full.length) return void full.forEach((x) => asks.push({ r: x, e, last }));
+    const first = /^[a-z]{2,}$/.test(local) ? byFirst.get(local) : undefined;
+    if (first && first.size <= FIRST_ONLY_MAX) first.forEach((x) => asks.push({ r: x, e, last }));
+  });
+  for (const [a, b] of joins) join(a, b);
+  const out = new Map<number, string[]>();
+  for (const x of asks.sort((a, b) => b.last.localeCompare(a.last))) {
+    const r = find(x.r);
+    const l = out.get(r) ?? out.set(r, []).get(r)!;
+    if (!l.includes(x.e)) l.push(x.e);
   }
   return out;
 }
@@ -277,8 +380,8 @@ export function rankCandidates(
       skipped[why]++;
       continue;
     }
-    const { email: _e, slug: _s, member: _m, away: _a, key, ...c } = m; // eslint-disable-line @typescript-eslint/no-unused-vars
-    people.push({ id: o.idOf(key), initials: initialsOf(m.name), ...c });
+    const { email: _e, own, maybe: _y, slug: _s, member: _m, away: _a, key, ...c } = m; // eslint-disable-line @typescript-eslint/no-unused-vars
+    people.push({ id: o.idOf(key), initials: initialsOf(m.name), ...c, ...(own.length > 1 ? { mails: own.length } : {}) });
   }
   people.sort((a, b) => b.score - a.score || (b.last ?? "").localeCompare(a.last ?? "") || a.name.localeCompare(b.name));
   return { people, skipped };

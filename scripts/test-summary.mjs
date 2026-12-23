@@ -33,7 +33,8 @@ function summarize(dir, totalSeconds) {
     const file = path.join(dir, `${name}.out`);
     const out = existsSync(file) ? readFileSync(file, "utf8") : "";
     const lines = out.split("\n");
-    const fails = lines.filter((l) => /^FAIL\b/.test(l));
+    // A failed check's line, indented or not, with the line under it that says what it got.
+    const fails = lines.flatMap((l, i) => (/^ *(?:FAIL\b|✗|not ok\b)/.test(l) ? [`${l.trim()}${/^ {6}/.test(lines[i + 1] ?? "") ? ` (${lines[i + 1].trim()})` : ""}`] : []));
     const skips = lines.map((l) => l.trim()).filter((l) => /^SKIP\b/.test(l));
     let passed = null;
     let failed = null;

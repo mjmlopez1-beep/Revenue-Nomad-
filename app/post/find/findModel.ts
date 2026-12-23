@@ -507,8 +507,8 @@ export function fractionalRow(x: FractionalRec): PreviewRow {
     c2: `${seats} ${seats === 1 ? "seat" : "seats"} on file`,
     c3: x.clients?.line ?? "",
     c3muted: !x.clients,
-    // Someone not on Merlin: Connect is on their card. The column says only what has happened ("Connected", "Connection sent").
-    sig: x.onMerlin ? (x.connected ? "Connected" : "Member") : x.invite?.connected ? "Connected" : x.invite?.at ? "Connection sent" : null,
+    // Someone not on Merlin: Invite is on their card. The column says only what has happened ("Connected", "Invite sent").
+    sig: x.onMerlin ? (x.connected ? "Connected" : "Member") : x.invite?.connected ? "Connected" : x.invite?.at ? "Invite sent" : null,
   };
 }
 
