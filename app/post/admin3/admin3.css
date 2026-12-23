@@ -14,7 +14,7 @@
 .a3-app { display: flex; min-height: 100vh; }
 .a3-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .a3-nav { width: 280px; flex: none; background: var(--forest); color: var(--navi); padding: 24px 14px 16px; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; }
-.a3-ni { display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 0 14px; margin-bottom: 4px; border-radius: 12px; font-size: 18px; font-weight: 500; }
+.a3-ni { display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 0 14px; margin-bottom: 4px; border-radius: 12px; font-size: 16px; font-weight: 500; }
 .a3-ni svg { width: 22px; height: 22px; }
 .a3-ni:hover { background: rgba(246,242,232,.07); color: var(--navh); }
 .a3-ni[aria-current], .a3-ni[data-on] { background: var(--nava); color: var(--navh); font-weight: 600; }
@@ -60,7 +60,7 @@
 .a3-big { font-size: 40px; line-height: 1; font-weight: 800; letter-spacing: -.03em; }
 .a3-num { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .a3-hero { display: grid; grid-template-columns: minmax(0,1fr) 400px; gap: 32px; background: var(--forest); color: #fff; border-radius: 20px; padding: 32px; align-items: end; }
-.a3-hero .a3-xl { font-size: 88px; color: var(--act); }
+.a3-hero .a3-xl { font-size: 40px; color: var(--act); }
 .a3-hero h2 { color: #fff; font-size: 28px; font-weight: 700; margin: 8px 0 20px; }
 .a3-hero .a3-av { box-shadow: 0 0 0 3px var(--forest); }
 .a3-hero:hover, .a3-tile:hover { filter: brightness(1.02); }
@@ -190,8 +190,8 @@
   .a3-back svg { width: 22px; height: 22px; }
   .a3-main { padding: 20px 16px 104px; gap: 16px; }
   :where(.a3) h1 { font-size: 28px; line-height: 1.15; }
-  .a3-h2, .a3-sh h2 { font-size: 24px; }
-  .a3-big { font-size: 32px; }
+  .a3-h2, .a3-sh h2 { font-size: 20px; }
+  .a3-big { font-size: 28px; }
   .a3-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); position: fixed; left: 0; right: 0; bottom: 0; background: var(--forest); color: var(--navi); padding: 6px 4px 10px; z-index: 6; }
   .a3-tabs a { display: grid; justify-items: center; gap: 3px; font-size: 12px; font-weight: 600; padding: 8px 0; border-radius: 10px; }
   .a3-tabs a svg { width: 22px; height: 22px; }
@@ -209,8 +209,7 @@
   .a3-t3 .a3-faces .a3-more { display: none; }
   .a3-t3 .a3-lbl { font-size: 14px; align-content: start; }
   .a3-hero { grid-template-columns: minmax(0,1fr); padding: 20px; gap: 24px; }
-  .a3-hero .a3-xl { font-size: 64px; }
-  .a3-hero h2 { font-size: 24px; margin: 4px 0 16px; }
+  .a3-hero h2 { font-size: 20px; margin: 4px 0 16px; }
   .a3-hero .a3-av { --s: 36px!important; }
   .a3-bars { gap: 4px; }
   .a3-talk .a3-acts .a3-btn { flex: 1; }
@@ -269,7 +268,7 @@ a.a3-row b, .a3-row b { font-weight: 600; }
   .a3-pbw { width: 100%; justify-items: stretch; }
   .a3-role { display: none; }
 }
-.a3-word { font-family: var(--m-f-word); font-size: 26px; line-height: 1; text-transform: lowercase; }
+.a3-word { font-family: var(--m-f-word); font-size: 28px; line-height: 1; text-transform: lowercase; }
 .a3-brand, .a3-pbrand { gap: 12px; }
 .a3-brand .m-markic svg, .a3-pbrand .m-markic svg { height: 28px; width: auto; display: block; }
 /* The old cards inside a control: the page has its own way back, and a card alone on its row fills it. */
@@ -329,7 +328,7 @@ a.a3-fx:hover b { text-decoration: underline; }
 .a3-nx { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; font-weight: 600; }
 .a3-ib2 + .a3-g + .a3-faces { flex: none; }
 @media (max-width: 760px) {
-  .a3-tabs a { font-size: 11px; }
+  .a3-tabs a { font-size: 12px; }
   .a3-vr { grid-template-columns: minmax(0,1fr) 18px; gap: 4px 12px; padding: 12px; }
   .a3-vr > span:first-child { grid-column: 1; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
   .a3-vr > span:nth-child(2) { grid-row: 2; grid-column: 1; }
