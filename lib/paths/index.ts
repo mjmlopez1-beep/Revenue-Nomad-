@@ -409,17 +409,21 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now(), 
   const self = selfTest(m, n);
   const g0 = T.graph(seed, s);
   const seatIdOf = (companyId: string, pub: string) => [...g0.engagements.values()].find((e) => e.companyId === companyId && T.pubId(e.id) === pub)?.id ?? null;
-  if (networkOn() && n && from.google !== false)
+  const cos = networkOn() && n && from.google !== false ? companiesOf(seed, s, n, nowMs, m) : [];
+  const nameByKey = new Map(cos.flatMap((co) => co.people.filter((p) => p.seat && p.name).map((p) => [p.key, p.name!] as const)));
+  if (n)
     // With the member: their own contacts who hold a seat they can see by name are placed at those companies ("You know this person").
-    for (const co of companiesOf(seed, s, n, nowMs, m)) {
+    for (const co of cos) {
       if (co.set) continue;
       for (const p of co.people) {
-        if (p.hidden || !p.name || self(p)) continue;
+        // Someone who came as an address alone, matched to a seat holder: at every company they have that seat's name (lib/google companiesOf).
+        const pname = p.name ?? (p.seat ? null : nameByKey.get(p.key)) ?? null;
+        if (p.hidden || !pname || self(p)) continue;
         const email = p.email?.toLowerCase() ?? null;
         // Someone placed here only as the seat holder they are ("You know this person"): the seat, not a job here.
         const seat = p.seat ? seatIdOf(co.internal, p.seat.id) : null;
         put({
-          key: `g:${p.key}`, name: p.name, first: firstWord(p.name), nameKey: personKey(p.name), title: p.title, companyId: seat ? null : co.internal, email, slug: null, linkedin: null,
+          key: `g:${p.key}`, name: pname, first: firstWord(pname), nameKey: personKey(pname), title: p.title, companyId: seat ? null : co.internal, email, slug: null, linkedin: null,
           ...(seat ? { seats: [seat] } : {}),
           ...(saidOf.has(`g:${p.key}`) ? { said: saidOf.get(`g:${p.key}`)! } : {}),
           src: ["google"], warmth: p.warmth, shown: (p.meetings > 0 || p.emails > 0) && p.last ? p.warmth : null, why: p.why, met: p.meetings > 0 || p.emails > 0, connected: null, member: email ? (w.memberByEmail.get(email) ?? null) : null,
@@ -616,6 +620,8 @@ export interface Found {
   /** The people and leader records on Merlin the member knows themself: a route never goes through one of them to another. */
   known: Known;
   contacts: Map<string, Contact>;
+  /** The names in the member's own mail and calendar, wherever each was placed: nothing says "never met" of one of them. */
+  heard: ReadonlySet<string>;
   /** LinkedIn invitations nobody has answered (isInviteOnly): no tie, kept only to say so on the person. */
   invites: Contact[];
   matched: number;
@@ -766,7 +772,7 @@ function* foundSteps(seed: Seed, s: State, m: Member, nowMs: number, google: boo
       const keep = files.has(k) ? l.filter((t) => me.visible(t.target)) : l;
       if (keep.length) byContact.set(k, keep);
     }
-    hit = { byCompany, byContact, known: all.known, invites: near.filter(isInviteOnly), contacts: new Map(contacts.map((c) => [c.key, c])), matched: got.matched, csvMatched: got.csvMatched, byLink: got.byLink, me, lockedWays };
+    hit = { byCompany, byContact, known: all.known, invites: near.filter(isInviteOnly), heard: heardNames((s as WithPaths).network?.[m.id]), contacts: new Map(contacts.map((c) => [c.key, c])), matched: got.matched, csvMatched: got.csvMatched, byLink: got.byLink, me, lockedWays };
     const ver = committedVersion(s);
     // A draft's is kept too, for the change that reads it more than once: it goes with the next two states.
     found.set(s, k, hit);
@@ -839,6 +845,13 @@ export function knowsBy(seed: Seed, s: State, m: Member, nowMs = Date.now()): Ma
   knowsMemo.set(f, hit);
   return hit;
 }
+
+/** How many seat holders at this company wait for the member's "Is this your contact?" (same.ts): no way in goes through them until then. */
+export const asksAt = async (seed: Seed, s: State, m: Member, companyId: string): Promise<number> => {
+  await namesReady(s, m.id);
+  const g = T.graph(seed, s);
+  return asksOf(seed, s, m, [...foundFor(seed, s, m, Date.now()).contacts.values()]).filter((a) => a.seats.some((id) => g.engagements.get(id)?.companyId === companyId)).length;
+};
 
 /** Saved views a company matches by free facts: an open role or a seat there in the view's function, the company's facts in its lists. */
 export function viewsMatching(seed: Seed, s: State, views: SavedSearch[], companyId: string): string | null {

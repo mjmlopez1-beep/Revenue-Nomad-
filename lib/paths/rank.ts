@@ -85,7 +85,7 @@ export type Evidence =
   /** Into the company: they work there. */
   | { kind: "works" }
   /** The two have never met: a note out of the blue. */
-  | { kind: "none" };
+  | { kind: "none"; /** Someone of this name is in the member's own mail or calendar, not proven to be them: "never met" is not said. */ maybe?: boolean };
 
 const DAY = 86_400_000;
 const daysSince = (day: string | null | undefined, nowMs: number) => {
@@ -703,6 +703,6 @@ export function evidenceWords(e: Evidence, nowMs: number, at?: string | null): s
     case "works":
       return "Works there";
     case "none":
-      return "You have never met";
+      return e.maybe ? "Someone of this name is in your mail or calendar" : "You have never met";
   }
 }
