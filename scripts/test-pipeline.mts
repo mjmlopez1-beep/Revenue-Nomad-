@@ -755,7 +755,7 @@ async function main() {
   dead.add("REFRESH-bo-secret");
   await G.syncMember("mem_bo", T0);
   check("Bo: kept 29 days, then deleted by the check the automatic jobs run", (await G.expireRevoked(T0 + 29 * DAY)) === 0 && !!JSON.parse(stateFile()).network?.mem_bo && (await G.expireRevoked(T0 + 30 * DAY)) === 1 && !JSON.parse(stateFile()).network?.mem_bo);
-  check("lib/jobs.ts runs that check with every due check", /expireRevoked\(nowMs\)/.test(src("lib/jobs.ts")) && /part("Google expiry", () => expireGoogle\(nowMs\)/.test(src("lib/jobs.ts")));
+  check("lib/jobs.ts runs that check with every due check", /expireRevoked\(nowMs\)/.test(src("lib/jobs.ts")) && /part\("Google expiry", \(\) => expireGoogle\(nowMs\)\)/.test(src("lib/jobs.ts")));
 
   /* ================= a member without Gmail moves their own pipeline ================= */
   console.log("\nwithout Gmail: Did they reply by email?, and Move to");
