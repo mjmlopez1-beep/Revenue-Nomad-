@@ -42,7 +42,7 @@ import { forgetGrant, sendGrantToken } from "../send";
 import { CLAUDE_FIELDS, relationships, calendarSource, cleanDate, contactsSource, gmailSource, looksLikeText, makeDirectory, matchDomain, matchOrg, nameMatchKey, type Directory } from "./compute";
 import { likelyKeys, spelledName } from "../likelyName";
 import { seatNameFor } from "../seatName";
-import { decidesByTitle } from "../decidesTitle";
+import { calledDecider } from "../decidesTitle";
 import { blockedWith } from "../paths/links";
 export { nameMatchKey };
 
@@ -703,7 +703,8 @@ export function* seatMatchSteps(seed: Seed, s: State, m: Member, n: MemberNetwor
   return out;
 }
 
-const personView = (p: NetPerson, hidden: Set<string>, domain: string | undefined, nowMs: number) => ({
+/** `at`: the member's function, and the company with its size, for who decides there. */
+const personView = (p: NetPerson, hidden: Set<string>, domain: string | undefined, nowMs: number, at: { fn: string | null; company: string; size: string | null }) => ({
   name: p.name ?? null,
   title: p.title ?? null,
   email: p.email ?? null,
@@ -713,7 +714,7 @@ const personView = (p: NetPerson, hidden: Set<string>, domain: string | undefine
   meetings: p.meetings ?? 0,
   emails: p.emails ?? 0,
   both: !!p.both,
-  dm: isDecisionMaker(p.title),
+  dm: calledDecider(p.title, at.fn, at.company, at.size, isDecisionMaker),
   rel: p.rel ?? null,
   src: p.src,
   key: p.key,
@@ -845,15 +846,15 @@ function companiesOfNow(seed: Seed, s: State, n: MemberNetwork | undefined, nowM
     // At their own seat: who is already on file there, so the seat's suggestions say what Add would do.
     const onFile = m && mine ? T.onFileAt(seed, s, m.id, id) : null;
     const score = companyScore({ ...c, people: all }, nowMs);
+    const facts = { industry: T.live(node, s, "industry"), employees: T.live(node, s, "employees") };
     const people = all
       .map((p) => ({ p, sc: warmthScore(p, nowMs), w: warmthFor(p, nowMs) }))
       .sort((a, b) => WARMTH_RANK[a.w] - WARMTH_RANK[b.w] || b.sc - a.sc || (b.p.last ?? "").localeCompare(a.p.last ?? ""))
       // A seat holder is the fractional there, not someone who decides: a "Fractional CMO" title is no decision maker's.
       .map(({ p }) => {
         const f = onFile && p.name ? onFile(p.name) : null;
-        return { ...personView(p, hiddenPeople, c.domain, nowMs), ...(nameOf.get(p.key) ? { name: nameOf.get(p.key)! } : {}), ...(seatOf.has(p.key) ? { seat: seatOf.get(p.key)!, dm: false } : {}), ...(f ? { onFile: f } : {}) };
+        return { ...personView(p, hiddenPeople, c.domain, nowMs, { fn, company: node.name, size: facts.employees ?? null }), ...(nameOf.get(p.key) ? { name: nameOf.get(p.key)! } : {}), ...(seatOf.has(p.key) ? { seat: seatOf.get(p.key)!, dm: false } : {}), ...(f ? { onFile: f } : {}) };
       });
-    const facts = { industry: T.live(node, s, "industry"), employees: T.live(node, s, "employees") };
     const said = n.notRel?.[id];
     // A company known only through a seat holder isn't judged by the people met there (there are none).
     const judged = merged ? judgeCompany(c, facts, { mine: !!mine, nowMs }) : null;
@@ -1630,8 +1631,8 @@ export async function myNetworkForClaude(member: Member, nowMs = Date.now(), mos
       ...(c.next ? { next_meeting: c.next } : {}),
       people: know ? know.length : c.people.length + c.more,
       // The person's title on file at that company counts too, never only the one on the member's own contact.
-      // A client, or a company set aside, has no ways in to read: the same rule on each title, with the company and its size.
-      decision_makers: know ? know.filter((x) => x.decides).length : c.people.filter((p) => !p.seat && decidesByTitle(p.title, s.profiles[member.id]?.function, c.name, T.live(g.companies.get(c.internal), s, "employees"))).length,
+      // A client, or a company set aside, has no ways in to read: the same rule on each title (personView's dm).
+      decision_makers: know ? know.filter((x) => x.decides).length : c.people.filter((p) => p.dm).length,
       // How they know the company through each of them: someone who held a seat there years ago is not someone who works there.
       ...(know?.length ? { how: howHere(know.map((x) => x.how)) } : {}),
       sources: c.src,

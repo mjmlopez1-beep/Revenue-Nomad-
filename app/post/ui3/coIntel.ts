@@ -26,7 +26,7 @@ import { wayInKind, type WayInKind } from "@/lib/wayIn";
 import type { Cell, CompanyRec, EngagementRec, PersonRec } from "@/lib/tableTypes";
 import type { CoInfo } from "../model";
 import type { KnownPersonView } from "@/lib/paths/types";
-import { FN_HEADS, cooDecides, decidesByTitle, deciderRank, isTopTitle, largeCompany, mayDecide, sizeOnFile, smallCompany } from "@/lib/decidesTitle";
+import { FN_HEADS, calledDecider, cooDecides, decidesByTitle, deciderRank, isTopTitle, largeCompany, mayDecide, sizeOnFile, smallCompany } from "@/lib/decidesTitle";
 import { namesOtherCompany } from "@/lib/titleCompany";
 import { withCommas } from "@/lib/withCommas";
 
@@ -76,6 +76,12 @@ const DECIDES = /^(decision maker|hiring for the seat)$/i;
 const LEAD_TITLE = /\b(ceo|cfo|coo|cro|cmo|cto|cpo|cio|cco|chro|chief|founder|co-?founder|owner|president|managing (director|partner)|general manager|gm|vp|svp|evp|vice president|head of|partner|principal)\b/i;
 const NOT_LEAD = /\bassistant|\bexecutive assistant|\bea to\b|\bintern\b/i;
 export const isLeaderTitle = (t: string | null | undefined) => !!t && LEAD_TITLE.test(t) && !NOT_LEAD.test(t);
+/** Whom My Network calls a decision maker while the member has no function set. */
+const DM_TITLE = /\b(ceo|cfo|cro|coo|cmo|cto|chief|founder|co-founder|president|owner|managing director|general manager|vp|vice president|head of|partner)\b/i;
+const FRACTIONAL_TITLE = /\b(fractional|interim|advisor|consultant)\b/i;
+/** My Network's "Decision makers": a contact who decides for the member's function where they work (lib/decidesTitle.ts calledDecider). */
+export const contactDecides = (title: string | null | undefined, i: CoLike | null, fn: string | null | undefined): boolean =>
+  calledDecider(title, fn, i && !i.c.hidden ? i.c.name : null, i ? sizeOnFile(i.c) : null, (t) => !!t && DM_TITLE.test(t) && !FRACTIONAL_TITLE.test(t));
 
 /**
  * Everyone at the company the member can see a row for: each record on file (in the record's order),

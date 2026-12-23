@@ -190,3 +190,11 @@ export function decidesByTitle(title: string | null | undefined, fn: string | nu
   const head = fn ? HEAD_TITLE[fn] : undefined;
   return !!head && head.test(wholeOf(title, fn));
 }
+
+/**
+ * Who a page may call a decision maker by title alone (My Network's label, its filter and count, a move's way in): the same
+ * answer as decidesByTitle, for the member's function. Someone who decides for another function reads by their title only.
+ * A member with no function set (or "Other") keeps the page's own reading of a leader's title, `unset`.
+ */
+export const calledDecider = (title: string | null | undefined, fn: string | null | undefined, company: string | null | undefined, size: string | null | undefined, unset: (title: string | null | undefined) => boolean): boolean =>
+  fn && fn !== "Other" ? decidesByTitle(title, fn, company, size) : unset(title);

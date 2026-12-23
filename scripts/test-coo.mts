@@ -62,13 +62,14 @@ writeFileSync(
     members: [
       { id: "m_sal", name: "Sal Seller", email: "sal@example.com", title: "Fractional VP Sales", token: "tok-sal" },
       { id: "m_ora", name: "Ora Ops", email: "ora@example.com", title: "Fractional VP Operations", token: "tok-ora" },
+      { id: "m_nil", name: "Nil Nofunction", email: "nil@example.com", title: "Fractional", token: "tok-nil" },
     ],
     companies: NAMES.map((name, i) => ({ id: ids[i], fields: { name, website: `coo${i}.test`, industry: "SaaS", hq: "Austin, TX", ...(SIZES[i] ? { employees: SIZES[i] } : {}) } })),
     engagements: [],
     contacts: NAMES.map((_, i) => ({ id: `p_${i}`, companyId: ids[i], source: "Published engagement", fields: { name: `${FIRST[i]} Tarnlow`, title: "COO", relationship: "Decision maker", email: `${FIRST[i].toLowerCase()}@coo${i}.test` } })).concat(NAMES.map((_, i) => ({ id: `p_h${i}`, companyId: ids[i], source: "Published engagement", fields: { name: `${FIRST[i]} Wexcombe`, title: "Head of People", relationship: "Worked with", email: "" } }))),
   }),
 );
-const open = Object.fromEntries(ids.flatMap((id, i) => [[`${id}.identity`, ["m_sal", "m_ora"]], [`p_${i}.name`, ["m_sal", "m_ora"]], [`p_h${i}.name`, ["m_sal", "m_ora"]], [`p_${i}.email`, ["m_sal", "m_ora"]]]));
+const open = Object.fromEntries(ids.flatMap((id, i) => [[`${id}.identity`, ["m_sal", "m_ora", "m_nil"]], [`p_${i}.name`, ["m_sal", "m_ora", "m_nil"]], [`p_h${i}.name`, ["m_sal", "m_ora", "m_nil"]], [`p_${i}.email`, ["m_sal", "m_ora", "m_nil"]]]));
 // Each member's own LinkedIn file has another COO at every company.
 const rows = NAMES.map((c, i) => ({ f: `${FIRST[i]}a`, l: "Overbeck", c, p: "Chief Operating Officer", d: "2024-02-02", u: `overbeck-${i}-fake` }));
 const li = { linkedin: { at: iso(1), rows } };
@@ -82,10 +83,10 @@ writeFileSync(
   path.join(dir, "intel.json"),
   JSON.stringify({
     ledger: [], values: {}, unlocks: open, names: {}, conversations: [], connector: { alerts: {}, grants: [] },
-    seen: { m_sal: iso(1), m_ora: iso(1) },
-    profiles: { m_sal: { function: "Sales", title: "Fractional VP Sales", onboarded: true }, m_ora: { function: "Operations", title: "Fractional VP Operations", onboarded: true } },
+    seen: { m_sal: iso(1), m_ora: iso(1), m_nil: iso(1) },
+    profiles: { m_sal: { function: "Sales", title: "Fractional VP Sales", onboarded: true }, m_ora: { function: "Operations", title: "Fractional VP Operations", onboarded: true }, m_nil: { title: "Fractional", onboarded: true } },
     paths: { m_sal: li, m_ora: li },
-    network: { m_sal: net, m_ora: net },
+    network: { m_sal: net, m_ora: net, m_nil: net },
   }),
 );
 Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "intel-seed.json"), RN_ID_SECRET: "coo-test", RN_LOGO_LOOKUP: "off", RN_DIGEST: "0", RN_GOOGLE: "1", RN_PUBLIC_URL: "https://post.example.com" });
@@ -100,6 +101,7 @@ const W = await import("../lib/paths/ways");
 const Ix = await import("../lib/paths/index");
 const { waysIn } = await import("../lib/mcp/ways");
 const { getCompany, myNetwork } = await import("../lib/mcp/tools");
+const { networkView } = await import("../lib/google");
 const { firstWinInput } = await import("../lib/firstWinView");
 const O = { origin: "https://post.example.com" };
 const { hiringCompany } = await import("../lib/hiringNow");
@@ -143,11 +145,31 @@ for (const who of [{ id: "m_sal", tok: "tok-sal", fn: "Sales", title: "Fractiona
   const known = (await myNetwork({ member: m, ...O } as never)) as unknown as { companies?: { company_id: string; people: number; decision_makers: number }[]; structuredContent?: { companies: { company_id: string; people: number; decision_makers: number }[] } };
   const listed = known.companies ?? known.structuredContent?.companies ?? [];
   check("my_network lists all seven, with the one person met at each", listed.length === ids.length && listed.every((c) => c.people === 1), listed);
+  // The label: My Network's own list, and the same person on Google's list (Today's moves, find_clients and Paths read that one).
+  const net1 = (await networkView(who.tok)) as { companies: { id: string; people: { name: string | null; title: string | null; dm: boolean }[] }[] };
+  const met = (id: string, name: RegExp) => net1.companies.find((c) => c.id === pub(id))?.people.find((p) => name.test(p.name ?? ""));
+  await surface("My Network: the COO is called a decision maker", (id) => CI.contactDecides("Chief Operating Officer", at(id), who.fn));
+  await surface("  and so on the member's Google list", (id) => met(id, /Overbeck/)?.dm);
+  const other = await per((id) => CI.contactDecides("Chief Technology Officer", at(id), who.fn) || CI.contactDecides("Head of People", at(id), who.fn));
+  check("  a leader of another function is not, at any size: their title alone", other.every((x) => !x), other);
+  check("  and the head of the member's own function is, at every size", ids.every((id) => CI.contactDecides(who.title.replace("Fractional ", ""), at(id), who.fn) && CI.contactDecides("CEO", at(id), who.fn)));
   await surface("my_network: the count of who decides", (id) => listed.find((c) => c.company_id === pub(id))?.decision_makers === 1);
   const { x } = await firstWinInput(m, Date.now(), mv);
   await surface("the count of deciders they know in their network", (id) => x.decide.get(pub(id)));
   await surface("a note's greeting", (id) => deciderName(m, pub(id)));
   await surface("who a workflow's email goes to", (id) => deciderContact(m, pub(id)));
+}
+console.log("\nA member with no function set keeps today's reading of a leader's title");
+{
+  const mv = await memberView((await t.memberById("m_nil"))!);
+  const co = (id: string) => mv.byId.get(pub(id))!;
+  for (const fn of [null, "Other"]) {
+    const yes = ["COO", "Chief Technology Officer", "VP People", "CEO"].filter((x) => !ids.every((id) => CI.contactDecides(x, co(id), fn)));
+    const no = ["Operations Manager", "Fractional COO"].filter((x) => ids.some((id) => CI.contactDecides(x, co(id), fn)));
+    check(`My Network, function ${fn ?? "not set"}: any leader's title at any size, never a manager or a fractional`, !yes.length && !no.length, { yes, no });
+  }
+  const v = (await networkView("tok-nil")) as { companies: { people: { dm: boolean }[] }[] };
+  check("and the same on their Google list", v.companies.length === ids.length && v.companies.every((c) => c.people.every((p) => p.dm)), v.companies);
 }
 rmSync(dir, { recursive: true, force: true });
 console.log(`\n${failed ? "FAILED" : "OK"}: ${passed} passed, ${failed} failed`);

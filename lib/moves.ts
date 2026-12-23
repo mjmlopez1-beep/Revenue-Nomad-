@@ -52,7 +52,7 @@ export interface KnowPerson {
   last: string | null;
   meetings: number;
   emails: number;
-  /** The title reads like a decision maker's (lib/google isDecisionMaker, the one flag). */
+  /** They decide for the member's function there (lib/decidesTitle.ts calledDecider). */
   dm: boolean;
   /**
    * They came from the member's Google account (Calendar, Contacts or Gmail are among their

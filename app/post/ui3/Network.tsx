@@ -53,7 +53,7 @@ import { agoWords, coName, initialsOf, isGoodFit, numWord, plural, predicted, re
 import { latestAt, sigShown } from "../crystal/crystalModel";
 import { oppTitle } from "./Home";
 import { leaderOfRec } from "@/lib/read/leaderStatus";
-import { seatOfName, peerLine } from "./coIntel";
+import { contactDecides, seatOfName, peerLine } from "./coIntel";
 import { peerAct } from "@/lib/paths/ties";
 import { peerTieOf } from "@/lib/outreachStory";
 import { GiveChips, PersonBtn, cardCo, personNote, useClayBack, type PersonRef } from "./PersonCard";
@@ -78,8 +78,6 @@ type QF = "hire" | "emerge" | "strong" | "dormant";
 type Src = "google" | "file" | "messages" | "member";
 type Act = { k: "intro" | "discuss" | "reconnect"; l: string; ic: IconName };
 
-const DM_TITLE = /\b(ceo|cfo|cro|coo|cmo|cto|chief|founder|co-founder|president|owner|managing director|general manager|vp|vice president|head of|partner)\b/i;
-const FRACTIONAL_TITLE = /\b(fractional|interim|advisor|consultant)\b/i;
 
 interface Person {
   p: KnownPersonView;
@@ -235,7 +233,7 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
           const own = !!p.company && clientCos.has(p.company);
           const demand = own ? null : tr?.role && tr.hire ? { k: "hire" as const, line: tr.role.title } : rr ? ((lead) => ({ k: "emerge" as const, line: rr.lines[0] ? sigShown({ kind: rr.kinds[0], line: rr.lines[0] }, fn, lead).split(" · ")[0] : oppTitle(rr, fn, lead) }))(leaderOfRec(i?.c, fn)) : null;
           // A fellow fractional is a fellow member on Merlin: the one count on the card, the chip and the line below (acceptance F32).
-          return { p, i, band: relOfWarmth(p.warmth), tie: p.tie ?? null, demand, dm: !!p.title && DM_TITLE.test(p.title) && !FRACTIONAL_TITLE.test(p.title), client: own, fellow: !!p.member, t: tr };
+          return { p, i, band: relOfWarmth(p.warmth), tie: p.tie ?? null, demand, dm: contactDecides(p.title, i, me.function), client: own, fellow: !!p.member, t: tr };
         }),
     [k.known, c.byId, byT, radarOf, clientCos, fn],
   );

@@ -565,7 +565,7 @@ export interface NetPersonView {
   meetings: number;
   emails: number;
   both: boolean;
-  /** Title reads like a decision maker. */
+  /** They decide there for the member's function (lib/decidesTitle.ts calledDecider). */
   dm: boolean;
   rel: string | null;
   src: NetSource[];
