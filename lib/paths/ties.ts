@@ -31,6 +31,8 @@ export const catchUpRoute = (r: Pick<RouteView, "nodes" | "between">): boolean =
  * the note, so the button and the note always agree.
  */
 export const peerAct = (who: string, met: boolean | undefined): string => `${met ? "Catch up with" : "Say hello to"} ${who}`;
+/** The route's first note asks someone in between for an introduction or who to talk to. A catch-up or a hello asks for nothing: it is kept as written to them, never as an ask. */
+export const asksFirst = (r: Pick<RouteView, "nodes" | "links" | "between" | "src">): boolean => r.between > 0 && !catchUpRoute(r) && !helloRoute(r);
 /** After a note went out: the one button for the person it went to. */
 export const followAct = (who: string): string => `Follow up with ${who}`;
 /** The member has been in touch with the first person on the route. */

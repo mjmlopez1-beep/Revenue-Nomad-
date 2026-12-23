@@ -33,7 +33,7 @@ import * as P from "../pipeline";
 import { followUpStory, storyNote, storyText } from "../outreachStory";
 import { storyCompanyFor, storyProofOf } from "../table";
 import { peerPicks } from "../peers";
-import { catchUpRoute, headlineRoute, helloRoute, metFirst, peerAct, youKnowFirst } from "./ties";
+import { asksFirst, catchUpRoute, headlineRoute, helloRoute, metFirst, peerAct, youKnowFirst } from "./ties";
 import { seatTitle } from "../seatTitle";
 import { peerWords } from "./words";
 import { personKey } from "./match";
@@ -1192,7 +1192,7 @@ function logWords(l: Plan.PlanLog, byId: Map<string, RouteView>, est: number): s
     case "planb":
       return r ? `Plan B: ${r.short}` : "Moved to plan B";
     case "sent":
-      return between === 0 ? `Note sent to ${last}` : r && catchUpRoute(r) ? `Wrote to ${at(0)}` : `Asked ${at(0)} for an intro`;
+      return between === 0 ? `Note sent to ${last}` : r && !asksFirst(r) ? `Wrote to ${at(0)}` : `Asked ${at(0)} for an intro`;
     case "intro":
       return between === 0 ? `${cap(last)} replied` : r && catchUpRoute(r) ? `${cap(at(0))} replied` : `${cap(at(step - 2))} introduced you to ${at(step - 1)}`;
     case "noreply":
@@ -1910,11 +1910,11 @@ export async function wayAct(token: string | null, pub: unknown, op: WayOp, nowM
       const log = ((s.pipeline ??= {})[w.m.id] ??= P.emptyPipeline());
       const src = r.srcs[0] ?? [];
       const person = r.view.nodes[1];
-      const channel: P.Channel = r.act.kind === "message" || r.act.kind === "invite" ? "merlin" : r.view.between === 0 ? "email" : "intro";
+      const channel: P.Channel = r.act.kind === "message" || r.act.kind === "invite" ? "merlin" : !asksFirst(r.view) ? "email" : "intro";
       const to = person.locked || person.company ? {} : { name: person.label, ...(src.includes("google") ? { google: true } : {}) };
       const plId = () => `pl${randomBytes(8).toString("hex")}`;
       // Someone in between was asked for an intro: the deal is Sent and waits on them, with nobody at the company written to (lib/pipeline.ts askIntro).
-      if (r.view.between > 0) P.askIntro(log, { introId: plId(), entryId: plId(), companyId: id, introducer: to, source: "record", nowMs });
+      if (asksFirst(r.view)) P.askIntro(log, { introId: plId(), entryId: plId(), companyId: id, introducer: to, source: "record", nowMs });
       else P.openEntry(log, { id: plId(), companyId: id, channel, to, source: "record", via: r.act.kind === "note" ? "note" : "message", nowMs });
     }
     if (res.planB) {

@@ -148,5 +148,20 @@ const sent = a.c_gpast.r[0];
 check("after a note went out the route is its follow-up, on the deal's day", sent.wrote && sent.steps[0].title === "Follow up with Bossy" && /You wrote to Bossy .*Your follow-up is /.test(sent.steps[0].detail) && a.c_gpast.head.button === "Follow up with Bossy", [sent.steps[0], a.c_gpast.head]);
 check("and never says they never met", !/never met|short note/i.test(JSON.stringify([sent.links, sent.why, sent.how, a.c_gpast.mcp.routes[0]])), [sent.links, sent.why, sent.how, a.c_gpast.mcp.routes[0]]);
 
+/* A catch-up or a hello is kept as a note written to them, never as an ask for an introduction, so its follow-up asks for none. */
+const kept = async (id: string, r: any) => {
+  await W.wayAct(TOK.me, pub(id), { do: "go", route: r.id });
+  await W.wayAct(TOK.me, pub(id), { do: "step", step: 1, answer: "sent" });
+  const log = (await T.loadState()).pipeline[ME];
+  const e = log.entries.find((x: any) => x.companyId === id);
+  return { asked: (log.intros ?? []).some((x: any) => x.companyId === id), channel: e?.channel, to: e?.to?.name };
+};
+const up = await kept("c_gsamenow", mine(a.c_gsamenow, "Sal Grouper")[0]), hey = await kept("c_li", lin), ask = await kept("c_giant", mine(a.c_giant, "Mara Grouper")[0]);
+check("a catch-up sent is no ask for an introduction", !up.asked && up.to === "Sal Grouper" && up.channel !== "intro", up);
+check("nor is a hello to someone never in touch", !hey.asked && hey.to === "Lin Kedonly" && hey.channel !== "intro", hey);
+check("someone who left, asked for an introduction, still is one", ask.asked && ask.channel === "intro", ask);
+a = await read();
+check("and the follow-up to the catch-up asks for no introduction", !/intro(duc|\b)/i.test(JSON.stringify([a.c_gsamenow.r[0].steps.map((x: any) => [x.title, x.detail, x.primary, x.note, x.nudge]), a.c_gsamenow.head.head, a.c_gsamenow.head.button])) && /Sal/.test(a.c_gsamenow.head.button), [a.c_gsamenow.head, a.c_gsamenow.r[0].steps]);
+
 console.log(failed ? `${failed} FAILED` : "all tieaudit checks passed");
 process.exit(failed ? 1 : 0);
