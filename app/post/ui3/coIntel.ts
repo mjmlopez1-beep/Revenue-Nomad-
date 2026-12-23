@@ -26,7 +26,7 @@ import { wayInKind, type WayInKind } from "@/lib/wayIn";
 import type { Cell, CompanyRec, EngagementRec, PersonRec } from "@/lib/tableTypes";
 import type { CoInfo } from "../model";
 import type { KnownPersonView } from "@/lib/paths/types";
-import { FN_HEADS, decidesByTitle, deciderRank, isTopTitle, largeCompany, mayDecide, smallCompany } from "@/lib/decidesTitle";
+import { FN_HEADS, cooDecides, decidesByTitle, deciderRank, isTopTitle, largeCompany, mayDecide, sizeOnFile, smallCompany } from "@/lib/decidesTitle";
 import { namesOtherCompany } from "@/lib/titleCompany";
 import { withCommas } from "@/lib/withCommas";
 
@@ -127,6 +127,8 @@ const headOf = (leaders: CoPerson[], fn: string | null): CoPerson | null => {
   const rank = (x: CoPerson) => list.findIndex((r) => r.test(recTitle(x)));
   return leaders.filter((x) => rank(x) >= 0 && !isTopTitle(recTitle(x))).sort((p, q) => rank(p) - rank(q))[0] ?? null;
 };
+/** The COO, who decides for every function at a company of up to 200 people on file (lib/decidesTitle.ts cooDecides). */
+const cooOf = (leaders: CoPerson[], size: string | null): CoPerson | null => leaders.find((x) => cooDecides(recTitle(x), size)) ?? null;
 /** A C-level or top title: someone in it reports to the CEO. */
 const C_LEVEL = /\b(c[a-z]{1,2}o|chief)\b/i;
 /** Sizes where the CEO hires and manages a fractional directly: up to 50 people. */
@@ -166,7 +168,21 @@ export function reportLine(list: CoPerson[], fn: string | null, title: string | 
     to = top;
     why = `the top of the company, with no head of ${fn ?? "your function"} on file`;
   }
-  return { top: top ?? leaders.find((x) => !!x.name) ?? leaders[0], to, why };
+  // Nobody at the top on file, nor the head of the function: the COO, where the COO decides for it.
+  const coo = cooOf(leaders, size);
+  if (!to && coo) {
+    to = coo;
+    why = "the COO, at a company of up to 200 people";
+  }
+  return { top: top ?? coo ?? leaders.find((x) => !!x.name) ?? leaders[0], to, why };
+}
+
+/** Who decides at a company, from what is on file: the person the member's seat reports to, else the top. Never a leader the one rule says doesn't decide for them (lib/decidesTitle.ts). */
+export function deciderOf(i: CoInfo, fn: string | null, title: string | null): CoPerson | null {
+  const size = sizeOnFile(i.c);
+  const r = reportLine(coPeople(i, undefined), fn, title, size);
+  const p = r?.to ?? r?.top ?? null;
+  return p && p.name && (p === r?.to || mayDecide(recTitle(p) || null, fn, i.c.name, size)) ? p : null;
 }
 
 /* ---------- the fractional seats on file ---------- */
@@ -509,14 +525,17 @@ export function hiringManager(list: CoPerson[], fn: string | null, size: string 
   // people Warm Paths' routes end on (lib/paths/ways.ts deciderAt), so this page never says Merlin doesn't know who hires
   // while a route there names their decision maker (owner release gate 2026-12-04).
   // Never the head of another function (a CTO marked as a decision maker, for a Marketing fractional: owner beta 2026-12-04).
-  const fits = (x: CoPerson) => deciderRank(recTitle(x) || null, fn, small, largeCompany(size)) !== null;
-  const onFile = leaders.find((x) => /^hiring for the seat$/i.test(x.rel ?? "") && fits(x)) ?? leaders.find((x) => /^decision maker$/i.test(x.rel ?? "") && fits(x)) ?? null;
+  const stand = (x: CoPerson) => deciderRank(recTitle(x) || null, fn, small, largeCompany(size), size);
+  const fits = (x: CoPerson) => stand(x) !== null;
+  // Best first, as the routes rank them (lib/decidesTitle.ts pickDecider).
+  const stands = (x: CoPerson) => stand(x) ?? 99;
+  const onFile = leaders.find((x) => /^hiring for the seat$/i.test(x.rel ?? "") && fits(x)) ?? leaders.filter((x) => /^decision maker$/i.test(x.rel ?? "") && fits(x)).sort((a, b) => stands(a) - stands(b))[0] ?? cooOf(leaders, size);
   // At a small company (up to 50 people) the CEO first: they hire and manage the fractional (lib/decidesTitle.ts deciderRank).
   // Elsewhere the head of the member's function first, then the CEO where the company is not an enterprise (owner beta
   // 2026-12-04: at a company of 1,000+, a Marketing fractional writes to the CMO, never the CEO or the CTO).
   const large = largeCompany(size);
   const person = (small ? (top ?? head) : (head ?? (large ? null : top))) ?? onFile;
-  const role = person ? (person === head ? `the head of ${fn}` : person === top ? "the top of the company" : "their decision maker on file") : fn && large ? `the head of ${fn}` : fn && !small ? `the head of ${fn}, or the CEO` : "the CEO or founder";
+  const role = person ? (person === head ? `the head of ${fn}` : person === top ? "the top of the company" : person && cooDecides(recTitle(person), size) ? "the COO" : "their decision maker on file") : fn && large ? `the head of ${fn}` : fn && !small ? `the head of ${fn}, or the CEO` : "the CEO or founder";
   const why = fn ? (fromRoles ? `Their open roles are in ${fn}.` : `You work in ${fn}.`) : null;
   return { person, role, why };
 }
@@ -560,7 +579,7 @@ export interface PathPerson {
  * Someone the member knows who also decides by Merlin's record is a warm path (tagged Decides). Someone only in the
  * member's own contacts is never tagged Decides, Top or Your role reports here. From what is on file only.
  */
-export function pathsIn(list: CoPerson[], line: ReportLine | null, ways: SeatWay[], fn: string | null = null): { warm: PathPerson[]; seats: SeatWay[]; direct: PathPerson[]; rest: CoPerson[] } {
+export function pathsIn(list: CoPerson[], line: ReportLine | null, ways: SeatWay[], fn: string | null = null, size: string | null = null): { warm: PathPerson[]; seats: SeatWay[]; direct: PathPerson[]; rest: CoPerson[] } {
   const tagsOf = (x: CoPerson): PathPerson["tags"] => {
     const t: PathPerson["tags"] = [];
     if (x.k) t.push("known");
@@ -569,7 +588,7 @@ export function pathsIn(list: CoPerson[], line: ReportLine | null, ways: SeatWay
     // Someone the member knows decides only by Merlin's own rule (lib/decidesTitle.ts, the one Warm Paths' routes use):
     // a Head of Operations they know, for a Sales fractional, is a way in, never tagged Decides.
     // Only by what Merlin's record says: someone only in the member's own contacts is "You know them", never Decides.
-    else if (x.k ? !!x.p && ((!!x.rel && DECIDES.test(x.rel) && mayDecide(recTitle(x) || null, fn)) || decidesByTitle(val(x.p.cells.title), fn)) : x.leader && mayDecide(recTitle(x) || null, fn)) t.push("decides");
+    else if (x.k ? !!x.p && ((!!x.rel && DECIDES.test(x.rel) && mayDecide(recTitle(x) || null, fn, null, size)) || decidesByTitle(val(x.p.cells.title), fn, null, size)) : x.leader && mayDecide(recTitle(x) || null, fn, null, size)) t.push("decides");
     if (line?.to?.key === x.key) t.push("reports");
     return t;
   };

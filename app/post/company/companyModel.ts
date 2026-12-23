@@ -8,7 +8,7 @@ import type { Cell, EngagementRec } from "@/lib/tableTypes";
 import { STAGE_WORDS, type PipelineRec, type Stage } from "@/lib/pipeline";
 import { isOpenSeat, shown, type CoInfo } from "../model";
 import { bestBuyer } from "@/lib/moves";
-import { decidesFor } from "@/lib/decidesTitle";
+import { decidesFor, sizeOnFile } from "@/lib/decidesTitle";
 import { roleDateWords } from "@/lib/roleDates";
 import { CO_ACT_WORDS } from "../ui3/coActs";
 import { proposalsSoonNow } from "@/lib/soon";
@@ -212,7 +212,7 @@ export function nextMoveOf(i: CoInfo, deal: PipelineRec | null, o: { freeOpen: b
     const fn = shown(member.cells.function);
     return { title: `Message ${n}`, body: `${first(n)} held their ${fn ? `${fn} ` : ""}seat and is on Merlin. A fractional who worked there is the warmest way in, and messaging is free.`, go: "ways", btn: `Write to ${first(n)}` };
   }
-  const buyer = i.people.find(({ p }) => p.cells.name?.s === "value" && ["Decision maker", "Hiring for the seat", "Reported to"].includes(shown(p.cells.relationship) ?? "") && decidesFor(p, o.fn, i.c.name));
+  const buyer = i.people.find(({ p }) => p.cells.name?.s === "value" && ["Decision maker", "Hiring for the seat", "Reported to"].includes(shown(p.cells.relationship) ?? "") && decidesFor(p, o.fn, i.c.name, sizeOnFile(i.c)));
   if (buyer && buyer.p.cells.name?.s === "value") {
     const n = buyer.p.cells.name.v;
     const t = shown(buyer.p.cells.title);

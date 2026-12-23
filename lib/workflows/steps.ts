@@ -11,7 +11,7 @@
  *   evidence          Evidence Bank's own save (Close)
  * Nothing here names a locked company, a person, or anyone from the member's Google account.
  */
-import { decidesFor } from "../decidesTitle";
+import { decidesFor, sizeOnFile } from "../decidesTitle";
 import { randomBytes } from "node:crypto";
 import { ActionError, perform, tableInternals as T, type Member, type Seed, type State } from "../table";
 import type { Action } from "../tableTypes";
@@ -58,7 +58,7 @@ export async function paidPlan(m: Member, companyPub: string | null, keys: WfSte
       .filter(({ p }) => {
         const n = p.cells.name as { s?: string } | undefined;
         const rel = cellV(p.cells.relationship);
-        return (n?.s === "value" || n?.s === "locked") && rel !== null && rel in BUYER_RANK && decidesFor(p, mv.view.me?.function, i.c.name);
+        return (n?.s === "value" || n?.s === "locked") && rel !== null && rel in BUYER_RANK && decidesFor(p, mv.view.me?.function, i.c.name, sizeOnFile(i.c));
       })
       .sort((a, b) => BUYER_RANK[cellV(a.p.cells.relationship)!] - BUYER_RANK[cellV(b.p.cells.relationship)!])[0];
   let nameTaken = false;
@@ -74,7 +74,7 @@ export async function paidPlan(m: Member, companyPub: string | null, keys: WfSte
         .filter(({ p }) => {
           const n = p.cells.name as { s?: string } | undefined;
           const rel = cellV(p.cells.relationship);
-          return (n?.s === "value" || n?.s === "locked") && rel !== null && rel in BUYER_RANK && decidesFor(p, mv.view.me?.function, i.c.name);
+          return (n?.s === "value" || n?.s === "locked") && rel !== null && rel in BUYER_RANK && decidesFor(p, mv.view.me?.function, i.c.name, sizeOnFile(i.c));
         })
         .sort((a, b) => BUYER_RANK[cellV(a.p.cells.relationship)!] - BUYER_RANK[cellV(b.p.cells.relationship)!]);
       const b = buyers[0];
@@ -188,7 +188,7 @@ export async function deciderName(m: Member, companyPub: string | null): Promise
   const i = mv.byId.get(companyPub);
   if (!i || i.c.hidden) return null;
   const b = i.people
-    .filter(({ p }) => (p.cells.name as { s?: string } | undefined)?.s === "value" && (cellV(p.cells.relationship) ?? "") in BUYER_RANK && decidesFor(p, mv.view.me?.function, i.c.name))
+    .filter(({ p }) => (p.cells.name as { s?: string } | undefined)?.s === "value" && (cellV(p.cells.relationship) ?? "") in BUYER_RANK && decidesFor(p, mv.view.me?.function, i.c.name, sizeOnFile(i.c)))
     .sort((a, b2) => BUYER_RANK[cellV(a.p.cells.relationship)!] - BUYER_RANK[cellV(b2.p.cells.relationship)!])[0];
   return b ? cellV(b.p.cells.name) : null;
 }
@@ -206,7 +206,7 @@ export async function deciderContact(m: Member, companyPub: string | null): Prom
   if (!i || i.c.hidden) return null;
   const open = (c: unknown) => (c as { s?: string } | undefined)?.s === "value";
   const b = i.people
-    .filter(({ p }) => open(p.cells.name) && open(p.cells.email) && (cellV(p.cells.relationship) ?? "") in BUYER_RANK && decidesFor(p, mv.view.me?.function, i.c.name))
+    .filter(({ p }) => open(p.cells.name) && open(p.cells.email) && (cellV(p.cells.relationship) ?? "") in BUYER_RANK && decidesFor(p, mv.view.me?.function, i.c.name, sizeOnFile(i.c)))
     .sort((a, b2) => BUYER_RANK[cellV(a.p.cells.relationship)!] - BUYER_RANK[cellV(b2.p.cells.relationship)!])[0];
   const email = b ? cellV(b.p.cells.email) : null;
   return b && email && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? { name: cellV(b.p.cells.name)!, email } : null;
