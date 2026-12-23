@@ -1018,6 +1018,8 @@ async function journeyP() {
     const page = await ctx.newPage();
     await page.goto(`${BASE}/?t=seats&v=hiring`);
     await settle(page);
+    // The page's own data, not a guess at how long it takes.
+    await page.locator("main .hn2-pill").first().waitFor({ timeout: 30000 }).catch(() => {});
     heads[fn] = (await page.locator("main").innerText()).replace(/\s+/g, " ").slice(0, 600);
     // Hiring now's redesign (Dec 21, 2026): it opens with their function picked (the button on a phone, the pill on desktop).
     const pickedFns = (await page.locator("main .hn2-pill[aria-pressed=true]").allInnerTexts()).map((x) => x.replace(/\s+\d[\d,]*$/, "").trim());
@@ -1500,6 +1502,8 @@ async function journeyX() {
     const page = await ctx.newPage();
     for (const p of pages) {
       await openPage(page, BASE + p.href, true);
+      // The page, not its loading bars (a tall column of them has nothing to focus yet).
+      await settle(page, 30000);
       await page.addScriptTag({ content: src });
       const res = await page.evaluate(async () => {
         const r = await window.axe.run(document, { resultTypes: ["violations"] });
