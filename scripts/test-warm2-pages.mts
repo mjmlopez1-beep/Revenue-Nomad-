@@ -308,7 +308,7 @@ try {
         const said = await go.innerText();
         await go.click();
         const head = await sheet(p).locator("h2").first().innerText();
-        check("someone on Merlin who decides: Message, on the button and the sheet, and it goes as a message", said === "Message Uma" && head === "Message Uma about Juniper Grid." && (await sheet(p).locator("[data-w2-send=merlin]").innerText()) === "Send message", [said, head]);
+        check("someone not on Merlin who decides: a note from the member's own email, never Message or Connect", /^(Write to|Email) Uma$/.test(said) && head === "Write to Uma." && !(await sheet(p).locator("[data-w2-send=merlin]").count()), [said, head]);
         await p.keyboard.press("Escape");
       }
       await home();
