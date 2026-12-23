@@ -110,7 +110,7 @@ async function inProcess() {
   const recs = await R.companyRecords(tok, all);
   const firstOf = (s: string) => s.split(" ")[0];
   const patch = (await T.viewPatch(tok, all, { max: all.length }))!;
-  for (const [name, who] of [["Northwind Labs", "Ask Priya"], ["Brightline Health", "Write to Ivo"], [CO, "Write to Lena"], [ASKED, "Ask Dana"]] as const) check(`${name}: ${who}`, recs.get(id(name))?.wayIn.button === who, recs.get(id(name))?.wayIn);
+  for (const [name, who] of [["Northwind Labs", "Ask Priya"], ["Brightline Health", "Write to Ivo"], [CO, "Write to Lena"], [ASKED, "Catch up with Dana"]] as const) check(`${name}: ${who}`, recs.get(id(name))?.wayIn.button === who, recs.get(id(name))?.wayIn);
   const wrong: string[] = [];
   for (const c of patch.companies ?? []) {
     const r = recs.get(c.id);
@@ -459,7 +459,7 @@ async function inBrowser() {
       const p2 = await ctx2.newPage();
       p2.setDefaultTimeout(30_000);
       await p2.goto(`${BASE}/?c=${calHome.entries.find((e) => e.name === ASKED)!.company}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
-      await p2.locator(".cop-top [data-co-go]", { hasText: "Ask Dana" }).waitFor();
+      await p2.locator(".cop-top [data-co-go]", { hasText: "Catch up with Dana" }).waitFor();
       await p2.locator(".cop-top [data-co-go]").click();
       await p2.locator(".wp-ask").getByRole("button", { name: "Copy note" }).waitFor();
       await footer("the ask", p2);
@@ -473,13 +473,13 @@ async function inBrowser() {
       await p2.locator("[data-sent-yes]").click();
       check("...and the ask sheet closes, never turning into a nudge", await p2.locator(".mn-sheet, .wp-ask").first().waitFor({ state: "detached", timeout: 15_000 }).then(() => true, () => false));
       await p2.locator(".toast-btn", { hasText: "Undo" }).click();
-      check("...and Undo there brings Ask Dana back", await p2.locator(".cop-top [data-co-go]", { hasText: "Ask Dana" }).waitFor({ timeout: 15_000 }).then(() => true, () => false));
+      check("...and Undo there brings Catch up with Dana back", await p2.locator(".cop-top [data-co-go]", { hasText: "Catch up with Dana" }).waitFor({ timeout: 15_000 }).then(() => true, () => false));
       await ctx2.close();
 
       // Rule 9: an ask is "Asked Dana" on every page, and is never drafted again.
       const h0 = await at(ASKED);
       await go(`/?c=${h0.company}`);
-      await sees(".cop-top", "Ask Dana");
+      await sees(".cop-top", "Catch up with Dana");
       await pg.locator(".cop-top [data-co-go]").click();
       await pg.locator(".mn-sheet, .wp-ask").getByRole("button", { name: "Copy note" }).first().click();
       await pg.locator("[data-sent-yes]").waitFor();
