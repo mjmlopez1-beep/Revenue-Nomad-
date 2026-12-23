@@ -1342,7 +1342,7 @@ export const isWarmRoute = (r: Pick<RouteView, "src" | "type" | "links">): boole
 const viaWords = (v: RouteView | undefined): string | null => {
   if (!v) return null;
   const people = v.nodes.slice(1);
-  if (v.between === 0) return `Write to ${people[0].label}`;
+  if (v.between === 0) return `${v.wrote ? "Follow up with" : "Write to"} ${people[0].label}`;
   return `Through ${people[0].label}, then ${people[1].locked ? lc(people[1].label) : people[1].label}`;
 };
 
