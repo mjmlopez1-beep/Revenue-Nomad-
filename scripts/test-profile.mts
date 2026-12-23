@@ -240,7 +240,8 @@ async function main() {
   check("never another member's name (anti-impersonation)", !!taken && /Another member goes by that name/.test(taken), taken);
   const r1 = await t.perform(JORDAN, { type: "displayName", name: "Jordan Avery-Lane" });
   const jv = await t.buildView(JORDAN);
-  check("a change saves and says how it shows", /Other members see Jordan A\. You can/.test(r1.message) && !/\.\./.test(r1.message) && jv.me?.name === "Jordan Avery-Lane" && jv.me?.nameChangesLeft === 2, [r1.message, jv.me?.name, jv.me?.nameChangesLeft]);
+  // Changed (owner, Dec 23, 2026: "Yes full names"): members they are connected with see the full name, so the line says who sees which.
+  check("a change saves and says how it shows", /Members you're connected with see your full name\. Others see Jordan A\. You can/.test(r1.message) && !/\.\./.test(r1.message) && jv.me?.name === "Jordan Avery-Lane" && jv.me?.nameChangesLeft === 2, [r1.message, jv.me?.name, jv.me?.nameChangesLeft]);
   check("every change is logged on the profile", (await t.loadState()).profiles.mem_jordan.nameLog?.length === 1);
   check("others see the new name by the same rule", (await t.searchMembers("tok-mem_theo", "Jordan"))[0]?.name === "Jordan A.");
   await t.perform(JORDAN, { type: "displayName", name: "Jordan Avery" });

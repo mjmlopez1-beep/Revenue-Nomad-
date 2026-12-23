@@ -371,7 +371,7 @@ export async function growNote(token: string | null, q: { who?: string | null; e
   if (typed) {
     const m = [...seed.members, ...s.members].find((x) => x.email && x.email.trim().toLowerCase() === typed && x.id !== me.id && !s.closures?.[x.id]);
     if (m && !hiddenMember(s, m.id)) {
-      const name = T.memberNameFor(s, m, me.id);
+      const name = T.memberNameFor(seed, s, m, me.id);
       // Where the member stands with them, by the directory's own rules: Connected (lib/paths/links.ts), a conversation, or neither.
       let conv: StoredConversation | undefined;
       for (const c of s.conversations ?? []) if ((c.a === me.id && c.b === m.id) || (c.b === me.id && c.a === m.id)) if (!conv || convAt(conv) < convAt(c)) conv = c;

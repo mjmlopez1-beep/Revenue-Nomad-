@@ -64,7 +64,7 @@ export function PartnersSwitch() {
           ? "You're out of the directory. Members you already talk to can still write to you."
           : ui.me.fractionals === true
             ? "Members see your name, your seats and the clients you serve, free, and can message you. Never your email."
-            : "You show as your first name and last initial until you choose. On, members see your name, your seats and the clients you serve, free, and can message you. Never your email."}{" "}
+            : "Until you choose, members you're connected with see your full name, and others see your first name and last initial. On, members see your name, your seats and the clients you serve, free, and can message you. Never your email."}{" "}
         {seatNameWho(ui.me.fractionals ?? null)}{" "}
         {!ui.me.nameHidden && (
           <a className="tp-flink" href="#hide-my-name" onClick={(e) => (e.preventDefault(), document.getElementById("hide-my-name")?.focus())}>

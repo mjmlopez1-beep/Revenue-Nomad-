@@ -64,7 +64,7 @@ export async function connectAct(token: string | null, ask: boolean, pub: string
       g.connects = g.connects!.filter((x) => !(x.by === me.id && x.to === id));
       dropAskBell(s, me.id, T.pubId(id));
       dropAskBell(s, id, T.pubId(me.id));
-      bell(id, { id: `connect-yes:${T.pubId(me.id)}`, line: `You and ${T.memberNameById(seed, s, me.id, id)} are connected now`, href: `/?p=network&hi=${encodeURIComponent(T.pubId(me.id))}` });
+      bell(id, { id: `connect-yes:${T.pubId(me.id)}`, line: `You and ${T.memberNameById(seed, s, me.id, null)} are connected now`, href: `/?p=network&hi=${encodeURIComponent(T.pubId(me.id))}` });
       return { message: `You and ${first} are connected.`, connect: "connected" };
     }
     if (!mine) {

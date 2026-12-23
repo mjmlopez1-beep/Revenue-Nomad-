@@ -8,7 +8,7 @@
  *    Function (Any, Different from yours, Same as yours, or one function), Level, On Merlin, Region.
  *  - The line at the top: "N fractionals serve companies like yours. M are on Merlin."
  */
-import { nameForOthers } from "@/lib/memberName";
+import { NOT_CHOSEN_SEE, nameForOthers } from "@/lib/memberName";
 import { NAME_HIDDEN } from "@/lib/tableFields";
 import type { FractionalRec, Pic } from "@/lib/tableTypes";
 import { LEVELS, levelRank, shortCountry } from "@/lib/fractionalsCore";
@@ -456,7 +456,7 @@ export function cardName(me: { name: string; fractionals?: boolean | null; nameH
   if (me.nameHidden) return { name: NAME_HIDDEN, state: "Out of the directory, and your seats show no name." };
   if (me.fractionals === true) return { name, state: "This is what a member sees, free." };
   if (me.fractionals === false) return { name: `${name}, not listed`, state: "No member sees this card. People you already talk to can still write." };
-  return { name, state: "Until you choose, members see your first name and last initial." };
+  return { name, state: NOT_CHOSEN_SEE };
 }
 
 /* ---------- Ask Merlin, by rules (BUILD_PLAN F4): words to a view and chips, the rest said back ---------- */

@@ -16,6 +16,8 @@ import { tableInternals as T, type Member, type Seed, type State } from "../tabl
 import { looksLikeTestAccount } from "../peersCore";
 import { connectedPairs, pairsOf, type KnowWhy } from "../growCore";
 import { landingOn } from "../landing";
+import { readOf } from "../cow";
+import { keepsNameBack } from "../memberName";
 
 /** The checks' made-up seeds: every member with an address is at example.com, so example.com is no sign of a test account there. */
 export const madeUp = (seed: Seed) => ((l) => l.length > 0 && l.every((m) => /@example\.com$/i.test(m.email)))(seed.members.filter((m) => !!m.email));
@@ -81,4 +83,37 @@ export function linksOf(seed: Seed, s: State, me: Pick<Member, "id">): Links {
   }
   per.set(me.id, out);
   return out;
+}
+
+/* ---------- whose full name a member sees ---------- */
+
+/**
+ * The state with only the referrals the other person took and the team-ups they accepted. linksOf counts one as soon as
+ * it is sent, so a stranger could refer a company just to read a name: for names, both have to have taken part.
+ */
+const tookPart = new WeakMap<State, State>();
+function bothTookPart(s: State): State {
+  let out = tookPart.get(s);
+  if (!out) {
+    const p = s.peers;
+    // "ended" is a team both were in: one taken back before an answer reads "declined" (lib/peers.ts peer.teamLeave).
+    out = p ? { ...s, peers: { ...p, passes: (p.passes ?? []).filter((q) => q.status === "taken"), teams: (p.teams ?? []).filter((t) => t.status === "active" || t.status === "ended") } } : s;
+    tookPart.set(s, out);
+  }
+  return out;
+}
+
+/**
+ * Whether `viewer` sees `id`'s full name because the two are connected (owner, Dec 23, 2026: "Yes full names"):
+ * linksOf ties them, both took part, and `id` doesn't keep their name back. It ends with the link: a block either way,
+ * a name hidden, an account closed. A request to connect with no yes gives nothing away: unanswered and "Not now" are
+ * the same here, no link. Read through lib/table.ts memberNameFor, never on its own.
+ */
+export function seesFullName(seed: Seed, s0: State, viewer: string, id: string): boolean {
+  if (viewer === id || keepsNameBack(s0.profiles[id])) return false;
+  // Inside a change: the state as it is now, so nothing kept for a draft is read after it moved on.
+  const s = readOf(s0);
+  const link = linksOf(seed, s, { id: viewer }).get(id);
+  if (!link || !pairOk(seed, s, viewer, id)) return false;
+  return link.why !== "partner" || linksOf(seed, bothTookPart(s), { id: viewer }).has(id);
 }

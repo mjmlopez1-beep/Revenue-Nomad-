@@ -288,7 +288,7 @@ function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now(), member
     // A member on Merlin is named the way they chose (lib/memberName.ts: full only when they show in the directory,
     // else first name and last initial), whoever looks and whatever seat of theirs the viewer sees. Their own card, in full.
     const asMember = !!b.member && b.on;
-    const name = !(full || short) ? null : asMember ? T.memberNameFor(s, b.member!, me.id) : you ? b.name : full ? b.name : shortName(b.name);
+    const name = !(full || short) ? null : asMember ? T.memberNameFor(seed, s, b.member!, me.id) : you ? b.name : full ? b.name : shortName(b.name);
     const stated = b.member && (optedIn || you || short) ? clientsFromIcp(prof?.icp) : null;
     const clients = stated ?? (b.cos.some((c) => c.industry || c.employees || c.revenue || c.country) ? b.fromSeats : null);
     // The title: a member's own (they said it), else their newest seat's role once the viewer sees it.

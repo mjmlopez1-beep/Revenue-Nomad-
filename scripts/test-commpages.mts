@@ -119,8 +119,8 @@ try {
     const internal = [...Object.keys(PEOPLE), HUB].filter((id) => JSON.stringify(v).includes(`"${id}"`));
     check("no internal id, email or phone is on the page", !internal.length && !/@example\.com|"phone"|"email"/.test(JSON.stringify([v.connected, v.asks, v.asked])), internal);
     check("newest first, each person once", new Set(v.connected!.map((p) => p.id)).size === v.connected!.length && v.connected![0].id === pub("mem_tme"), v.connected!.map((p) => p.first));
-    const map = (await G.growMap(tok(HUB)))?.map ?? null;
-    check("Warm Paths' number is the same list's length", !map || map.counts.fractionals === v.connected!.length, [map?.counts, v.connected!.length]);
+    const map = await G.growMap(tok(HUB));
+    check("Warm Paths' number is the same list's length", map?.counts.fractionals === v.connected!.length, [map?.counts, v.connected!.length]);
     const them = await view("mem_ref");
     check("the other side reads it from theirs", them.connected!.find((p) => p.id === pub(HUB))?.why === "you-referred");
   }
