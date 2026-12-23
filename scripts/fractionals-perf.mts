@@ -9,7 +9,7 @@
  * Prints the first build for a member (the shared groups and the member's records), then the median
  * of 10 more for other members, and how many records and how large the answer is.
  */
-import { dice } from "./dice.mjs";
+import { dice, letters } from "./dice.mjs";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -26,7 +26,7 @@ const FIRST = ["Ari", "Bea", "Cy", "Di", "Ed", "Flo", "Gus", "Hal", "Ida", "Jem"
 const LAST = ["Arden", "Bexley", "Corran", "Delmont", "Everly", "Farrow", "Galt", "Hale", "Ives", "Jessop", "Kerrow", "Lanyard", "Morrow", "Nettle", "Orwin", "Pell", "Quarry", "Rook", "Stave", "Tarn"];
 
 const companies = Array.from({ length: 7400 }, (_, i) => ({ id: `c_p${i}`, fields: { name: `Perfco ${i} Labs`, website: `perfco${i}.example`, industry: pick(IND), employees: pick(EMP), revenue: pick(REV), hq: pick(HQ) } }));
-const members = Array.from({ length: 280 }, (_, i) => ({ id: `mem_p${i}`, name: `${pick(FIRST)} Member${i}`, email: `m${i}@example.com`, title: pick(ROLES)[0], token: `tok-p${i}` }));
+const members = Array.from({ length: 280 }, (_, i) => ({ id: `mem_p${i}`, name: `${pick(FIRST)} Member${letters(i)}`, email: `m${i}@example.com`, title: pick(ROLES)[0], token: `tok-p${i}` }));
 const engagements: Record<string, unknown>[] = [];
 const keyOf = (n: number) => `p_${n.toString(16).padStart(20, "0")}`;
 // 7,700 current seats: 4,100 named (3,550 from public profiles, the rest members' own), the rest unnamed.

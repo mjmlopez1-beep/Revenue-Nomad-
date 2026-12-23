@@ -87,6 +87,7 @@ import { isTuned } from "./tune";
 import { bandOf, noWindow } from "./predict";
 import { isCalendar } from "./signals";
 import { networkWarmth } from "../google/types"; // [google network]
+import { moveLineCleaner } from "../people/fromState";
 import { teamReadAt } from "../leaders/types";
 import { dayOf, rowsOf, viewLine, type CardContext, type MemberSignal } from "./present";
 import { EMAIL_FOLLOW_UPS, renderRadarEmail, type EmailFollowUp } from "./format";
@@ -564,7 +565,11 @@ function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boole
   const ready = !!p.fn;
   const byDay = new Map<string, RadarSentRow[]>();
   if (!ready || !wanted.length) return { p, ready, byDay, raw: [] };
-  const kept = s.radar?.members?.[m.id]?.days ?? {};
+  // A line kept from before never brings back a name only the member's Google account knows (lib/people/fromState.ts).
+  const clean = moveLineCleaner(seed, s, m.id, nowMs);
+  const kept = Object.fromEntries(
+    Object.entries(s.radar?.members?.[m.id]?.days ?? {}).map(([d, rows]) => [d, rows.some((x) => x.kind === "people-move") ? rows.map((x) => (x.kind === "people-move" ? { ...x, l: clean(x.l) } : x)) : rows]),
+  );
   const keptKeys = new Set(Object.values(kept).flatMap((rows) => rows.map((x) => x.k)));
   // Days nothing went out: the signals that happened that day (and never went out another day).
   const fromMs = Math.min(...wanted.map(dayStart));
@@ -886,6 +891,11 @@ async function radarViewOf(seed: Seed, s: State, m: Member, nowMs: number, dayAs
   const current = byDayIn(widest);
   const count = (d: string) => new Set((current.get(d) ?? []).map((x) => x.c)).size;
   const latest = list.find((d) => count(d) > 0) ?? today;
+  // Each company at the newest of those days that lists it: "3 new companies" over several days never counts one twice.
+  const newestAt = new Map<string, string>();
+  for (const d of list) for (const x of current.get(d) ?? []) if (!newestAt.has(x.c)) newestAt.set(x.c, d);
+  const once = new Map<string, number>();
+  for (const d of newestAt.values()) once.set(d, (once.get(d) ?? 0) + 1);
   const day = inKeep ? asked! : ranged ? today : latest;
   // The page's ranges: each company once, at its latest day in the range, by the signals that happened in it.
   const cut = (n: number) => rangeRows(n === widest ? current : byDayIn(n), kept.slice(0, n));
@@ -961,7 +971,7 @@ async function radarViewOf(seed: Seed, s: State, m: Member, nowMs: number, dayAs
     day,
     today,
     ...(dayAsked != null && dayAsked !== "" && !inKeep ? { expired: true } : {}),
-    days: list.map((d) => ({ day: d, companies: count(d) })),
+    days: list.map((d) => ({ day: d, companies: count(d), once: once.get(d) ?? 0 })),
     ...(ranged ? { range, ranges, since } : {}),
     rows: rows.map(({ co: _co, ...r }) => r), // eslint-disable-line @typescript-eslint/no-unused-vars
     email: emailEnabled() && EMAIL_RE.test(m.email),

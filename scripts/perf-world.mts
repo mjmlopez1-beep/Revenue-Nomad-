@@ -7,7 +7,7 @@
  *  - a state with history, so a save is as big as production's (several MB): about 12,000 facts members added,
  *    15,000 unlocks, 4,000 confirmations and 30,000 credit lines (PERF_HISTORY=0 leaves it out).
  */
-import { dice } from "./dice.mjs";
+import { dice, letters } from "./dice.mjs";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -22,7 +22,8 @@ const LAST = ["Ardenpf", "Bexleypf", "Corranpf", "Delmontpf", "Everlypf", "Farro
 
 export type PerfMember = { id: string; name: string; email: string; title: string; token: string };
 
-export function makeWorld(opts: { companies?: number; history?: boolean } = {}) {
+/** `seated: "active"`: only the 25 who sign in hold seats, for a suite that works every member out from nothing many times. */
+export function makeWorld(opts: { companies?: number; history?: boolean; seated?: "all" | "active" } = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), "rn-perf-"));
   const dataDir = path.join(dir, "data");
   mkdirSync(dataDir);
@@ -36,13 +37,14 @@ export function makeWorld(opts: { companies?: number; history?: boolean } = {}) 
   };
   const N = opts.companies ?? Number(process.env.PERF_COMPANIES ?? 7400);
   const history = opts.history ?? process.env.PERF_HISTORY !== "0";
-  const members: PerfMember[] = Array.from({ length: 280 }, (_, i) => ({ id: `mem_pf${i}`, name: `${FIRST[i % 16]} Perfpf${i}`, email: `pf${i}@example.com`, title: `Fractional ${FNS[i % FNS.length]} lead`, token: `tok-perf-${i}-made-up-0000` }));
+  const members: PerfMember[] = Array.from({ length: 280 }, (_, i) => ({ id: `mem_pf${i}`, name: `${FIRST[i % 16]} Perfpf${letters(i)}`, email: `pf${i}@example.com`, title: `Fractional ${FNS[i % FNS.length]} lead`, token: `tok-perf-${i}-made-up-0000` }));
   const companies = Array.from({ length: N }, (_, i) => ({ id: `c_pf${i}`, fields: { name: `Perfco ${i} Labs`, website: `perfco${i}.example`, industry: pick(IND), employees: pick(EMP), revenue: pick(REV), hq: pick(HQ) } }));
   const engagements: { id: string; companyId: string; verified: boolean; fields: Record<string, string> }[] = [];
   const contacts: Record<string, unknown>[] = [];
   for (let i = 0; i < N; i++) {
     const fn = pick(FNS);
-    const member = i < 600 ? members[i % members.length] : null;
+    const m = i % members.length;
+    const member = i < 600 && (opts.seated !== "active" || (m >= 100 && m < 125)) ? members[m] : null;
     engagements.push({
       id: `e_pf${i}`,
       companyId: `c_pf${i}`,

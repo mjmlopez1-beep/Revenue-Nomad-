@@ -21,3 +21,10 @@ export function diceInt(seed) {
   const roll = dice(seed);
   return (n) => Math.floor(roll() * n);
 }
+
+/**
+ * A number as letters ("aab"), to tell made-up people apart by name: Merlin reads a name by its letters alone (lib/table.ts normName),
+ * so "Ana Perf1" and "Ana Perf17" are one name, and a seat under a name two members share is neither's.
+ * @param {number} i @returns {string}
+ */
+export const letters = (i) => [676, 26, 1].map((d) => String.fromCharCode(97 + (Math.floor(i / d) % 26))).join("");

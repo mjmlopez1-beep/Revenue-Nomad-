@@ -5,7 +5,7 @@
  * owner is a seed member and an admin; a few accounts are test accounts (made as tests, .invalid, the team), so the
  * test-account rule always has something to leave out, as it does in production. Every name, address and token is made up.
  */
-import { dice } from "./dice.mjs";
+import { dice, letters } from "./dice.mjs";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -42,7 +42,7 @@ export function makeAdminWorld(o: { companies?: number; people?: number; seedMem
   const FIRST = ["Ari", "Bea", "Cy", "Di", "Ed", "Flo", "Gus", "Hal", "Ida", "Jem", "Kit", "Lou", "Max", "Nan", "Oz", "Pam"];
   const LAST = ["Ardenap", "Bexleyap", "Corranap", "Delmontap", "Everlyap", "Farrowap", "Galtap", "Haleap"];
 
-  const seedMembers = Array.from({ length: SM }, (_, i) => ({ id: `mem_ap${i}`, name: `${FIRST[i % 16]} Adminperf${i}`, email: `ap${i}@example.com`, title: `Fractional ${FNS[i % FNS.length]} lead`, token: `tok-adminperf-${i}-made-up-0000` }));
+  const seedMembers = Array.from({ length: SM }, (_, i) => ({ id: `mem_ap${i}`, name: `${FIRST[i % 16]} Adminperf${letters(i)}`, email: `ap${i}@example.com`, title: `Fractional ${FNS[i % FNS.length]} lead`, token: `tok-adminperf-${i}-made-up-0000` }));
   seedMembers[0] = { ...seedMembers[0], email: OWNER_EMAIL, token: OWNER_TOKEN, name: "Olive Ownerap" };
   // A seed member whose name says test: a test account by the rule. (Every seed address stays at example.com, as a
   // made-up seed's do, so example.com alone marks nobody.)
@@ -66,7 +66,7 @@ export function makeAdminWorld(o: { companies?: number; people?: number; seedMem
   // Site sign-ups: most real, a few test accounts (made as tests, .invalid, the team).
   const joined = Array.from({ length: J }, (_, i) => ({
     id: `mem_apj${i}`,
-    name: `${FIRST[i % 16]} Joinap${i}`,
+    name: `${FIRST[i % 16]} Joinap${letters(i)}`,
     email: i === 0 ? TEAM_EMAIL : i % 97 === 5 ? `j${i}@mail.invalid` : `apj${i}@example.com`,
     title: "Fractional COO",
     token: `tok-adminperf-j${i}-made-up-0000`,

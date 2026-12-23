@@ -7,15 +7,15 @@ import { tableInternals as T, memberSeatCompanyIds, type Seed, type State } from
 import { coKey } from "../notify/known";
 import { movedKeyOf, type WaveInfo } from "../radar/wave1";
 import { stableHash } from "../radar/predict";
-import { detectMoves, workedWith, type LeaderNow, type MovesInput, type NetworkPersonAt, type PersonMove, type PersonOnFile, type SeatSpan, type WorkedWith } from "./moves";
+import { detectMoves, namedBeyondGoogle, publicPeople, unnamedLine, workedWith, type LeaderNow, type MovesInput, type NetworkPersonAt, type PersonMove, type PersonOnFile, type PublicPeople, type SeatSpan, type WorkedWith } from "./moves";
 
 type G = ReturnType<typeof T.graph>;
 
-const sharedKept = new WeakMap<State, { leaders: LeaderNow[]; people: PersonOnFile[]; byName: (name: string) => string | null }>();
+const sharedKept = new WeakMap<State, { leaders: LeaderNow[]; people: PersonOnFile[]; seen: State["peopleSeen"]; pub: PublicPeople; byName: (name: string) => string | null }>();
 /** What every member's answer reads the same: the leaders team pages list now, the people on file, companies by name. */
 function shared(g: G, s: State) {
   const hit = sharedKept.get(s);
-  if (hit) return hit;
+  if (hit && hit.seen === s.peopleSeen) return hit;
   const leaders: LeaderNow[] = [];
   for (const [companyId, rec] of Object.entries(s.leaders ?? {})) {
     if (!g.companies.has(companyId)) continue;
@@ -45,7 +45,7 @@ function shared(g: G, s: State) {
     }
     return names.get(coKey(name)) || null;
   };
-  const out = { leaders, people, byName };
+  const out = { leaders, people, seen: s.peopleSeen, pub: publicPeople({ leaders, people, seen: s.peopleSeen ?? [] }), byName };
   sharedKept.set(s, out);
   return out;
 }
@@ -85,6 +85,7 @@ export function movesInputOf(seed: Seed, s: State, memberId: string, nowMs: numb
     leaders: sh.leaders,
     seen: s.peopleSeen ?? [],
     people: sh.people,
+    shared: sh.pub,
     connections: paths?.linkedin?.rows ?? [],
     moved: paths?.linkedin?.moved ?? [],
     movedKey: movedKeyOf,
@@ -100,6 +101,16 @@ export function movesInputOf(seed: Seed, s: State, memberId: string, nowMs: numb
 export const workedWithOf = (seed: Seed, s: State, memberId: string, nowMs = Date.now()): WorkedWith[] => workedWith(movesInputOf(seed, s, memberId, nowMs));
 /** The moves of people one member worked with, in the last 90 days (theirs alone). */
 export const movesOf = (seed: Seed, s: State, memberId: string, nowMs = Date.now()): PersonMove[] => detectMoves(movesInputOf(seed, s, memberId, nowMs));
+
+/**
+ * What clears a kept line of a name only the member's Google account knows (moves.ts unnamedLine): lines kept with a
+ * delivery, and posts still waiting to go, say what they said when they were made. The member's records are read once,
+ * and only when a line names someone.
+ */
+export function moveLineCleaner(seed: Seed, s: State, memberId: string, nowMs = Date.now()): (line: string, lead?: string) => string {
+  let may: Set<string> | null = null;
+  return (line, lead) => unnamedLine(line, (k) => (may ??= namedBeyondGoogle(movesInputOf(seed, s, memberId, nowMs))).has(k), lead);
+}
 
 /** One people-move finding, ready for Crystal Ball (lib/radar/signals.ts): for one member alone. */
 export interface MoveFinding {
@@ -118,7 +129,8 @@ const dayWords = (iso: string) => `${MON[Number(iso.slice(5, 7)) - 1]} ${Number(
 /**
  * Every member's people moves as Crystal Ball findings (kind "people-move"): one per member and person, at the new
  * company, for that member alone, inside or outside their ideal client (lib/radar/match.ts tags it). Never at a firm
- * kept for review or one of the member's own seat companies.
+ * kept for review or one of the member's own seat companies. Someone only their Google account knows is not named here, nor
+ * their title given: these words go out by email, Slack, webhook, workflow and connector.
  */
 export function peopleMoveFindings(seed: Seed, s: State, nowMs: number, firms: ReadonlySet<string>): MoveFinding[] {
   const g = peopleMoveFindingsSteps(seed, s, nowMs, firms);
@@ -131,28 +143,29 @@ export function peopleMoveFindings(seed: Seed, s: State, nowMs: number, firms: R
  * peopleMoveFindings in steps (lib/radar/steps.ts): one member's moves at a time, giving the thread back between them in
  * the watch's pass (every member's moves read the leaders and people on file: seconds at once on a large table).
  */
-export function* peopleMoveFindingsSteps(seed: Seed, s: State, nowMs: number, firms: ReadonlySet<string>): Generator<void, MoveFinding[]> {
+export function* peopleMoveFindingsSteps(seed: Seed, s: State, nowMs: number, firms: ReadonlySet<string>, hiMs = nowMs): Generator<void, MoveFinding[]> {
   const g = T.graph(seed, s);
   const out: MoveFinding[] = [];
   for (const m of T.memberIndex(seed, s).all) {
     yield;
-    const input = movesInputOf(seed, s, m.id, nowMs);
+    const input = { ...movesInputOf(seed, s, m.id, nowMs), hiMs };
     if (!input.seats.length) continue;
     for (const mv of detectMoves(input)) {
       if (firms.has(mv.toCompanyId) || !g.companies.has(mv.toCompanyId)) continue;
       const atMs = Date.parse(mv.at);
       const from = input.nameOf(mv.fromCompanyId);
-      const who = mv.name ? `${mv.name}, who you worked with at ${from},` : `Someone you worked with at ${from}`;
+      const title = mv.googleOnly ? undefined : mv.title;
+      const who = mv.name && !mv.googleOnly ? `${mv.name}, who you worked with at ${from},` : `Someone you worked with at ${from}`;
       const day = dayWords(mv.at);
       out.push({
         key: `pmove:${T.pubId(mv.toCompanyId)}:${stableHash(`${m.id}|${mv.key}`).toString(36)}`,
         companyId: mv.toCompanyId,
-        title: mv.title ?? null,
+        title: title ?? null,
         atMs,
         happened: mv.at.slice(0, 10),
         onlyFor: m.id,
         w: {
-          what: mv.title ? `${who} joined as {t}` : `${who} joined`,
+          what: title ? `${who} joined as {t}` : `${who} joined`,
           alt: "a new role",
           short: `Someone you worked with at ${from} joined (${day})`,
           src: mv.how === "connections" ? `From your own connections file, ${day}` : mv.how === "contacts" ? `From your own contacts, ${day}` : `From their team page, read ${day}`,
