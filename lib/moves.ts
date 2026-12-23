@@ -25,7 +25,7 @@
 import { seatTitle, shortSeatRole } from "./seatTitle";
 import { wayInKind } from "./wayIn";
 import { peerAct } from "./paths/ties";
-import { seatGoing, seatPeer, seatUndated } from "./seatNow";
+import { seatGoing, seatPeer, seatRanksNow, seatUndated } from "./seatNow";
 import { roleAgoWords } from "./roleDates";
 import type { CompanyRec, EngagementRec, Icp, PersonRec } from "./tableTypes";
 import { FREE_LIST_MAX, type RadarBand, type RadarRow } from "./radar/types";
@@ -382,8 +382,8 @@ function holderSeat(c: CompanyRec, me: MoveMe): EngagementRec | null {
     const op = e.cells.operator as { s: string; member?: unknown };
     // Someone they can write to today, then a name, then a lock.
     const reach = op.s === "value" ? (op.member ? 0 : 1) : 3;
-    // Someone who works there now, by name, leads (lib/wayIn.ts thereNow).
-    return (op.s === "value" && seatGoing(e) ? -10 : 0) + reach * 2 + (before.has(cellV(e.cells.function) ?? "") ? 0 : 1);
+    // Someone who works there now, by name, leads (lib/wayIn.ts leads); one with no dates keeps that place, after a seat that is going.
+    return (op.s === "value" && seatRanksNow(e) ? -10 : 0) + (seatUndated(e) ? 0.1 : 0) + reach * 2 + (before.has(cellV(e.cells.function) ?? "") ? 0 : 1);
   };
   return held
     .map((e, k) => ({ e, k }))
@@ -626,7 +626,7 @@ export function wayIn(c: CompanyRec, row: RadarRow, know: KnowPerson | undefined
   // The one decision every page shares (lib/wayIn.ts): someone they know, then a fractional who works there now, by name,
   // then who decides, then a fractional who held a seat there, then the open role.
   const seatOp = seat?.cells.operator as { s: string; v?: string } | undefined;
-  const kind = wayInKind({ know: !!know && !c.hidden, buyer: !!buyer, holder: !!seat, thereNow: !decidesFirst && !c.hidden && !!seat && seatGoing(seat) && seatOp?.s === "value" && !!flat(seatOp.v), role: !!role });
+  const kind = wayInKind({ know: !!know && !c.hidden, buyer: !!buyer, holder: !!seat, thereNow: !decidesFirst && !c.hidden && !!seat && seatRanksNow(seat) && seatOp?.s === "value" && !!flat(seatOp.v), role: !!role });
   if (kind === "know") return { kind: "know", person: know! };
   if (kind === "buyer") return buyerWay(buyer!, c, me);
   if (kind === "holder" && seat) {

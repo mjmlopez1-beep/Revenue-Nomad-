@@ -165,7 +165,7 @@ function cxBuild(seed: Seed, s: State, m: Member, nowMs: number): Cx {
   const myCompanies = new Map<string, WSeat>();
   for (const x of mySeats) {
     const was = myCompanies.get(x.companyId);
-    if (!was || (x.to ?? 0) > (was.to ?? 0) || x.active) myCompanies.set(x.companyId, x);
+    if (!was || (x.to ?? 0) > (was.to ?? 0) || x.ranks) myCompanies.set(x.companyId, x);
   }
   const { seatLeaders, directory, engsAt } = lookupsFor(w, g);
   const convWith = new Map<string, string>();
@@ -332,7 +332,7 @@ function youEvidence(cx: Cx, c: Contact | null, directory: string | null, bridge
     const theirs = directory ? (cx.w.persons.get(directory)?.seats ?? []).map((id) => cx.w.seats.get(id)).filter((x) => x && x.companyId === bridge) : [];
     const mine = cx.mySeats.filter((x) => x.companyId === bridge);
     together(directory);
-    ev.push({ kind: "peer", shared: { active: theirs.some((x) => x!.active) && mine.some((x) => x.active), year: null } });
+    ev.push({ kind: "peer", shared: { active: theirs.some((x) => x!.active) && mine.some((x) => x.active), year: null, ...(theirs.some(peerSeat) && mine.some(peerSeat) ? { ranks: true as const } : {}) } });
     return { ev, at };
   }
   if ((c.meetings ?? 0) > 0 || (c.emails ?? 0) > 0) ev.push({ kind: "met", meetings: c.meetings ?? 0, emails: c.emails ?? 0, both: c.both, last: c.lastMet ?? null });
@@ -350,7 +350,7 @@ function youEvidence(cx: Cx, c: Contact | null, directory: string | null, bridge
   for (const pc of personsOfContact(cx.w, c)) together(pc);
   if (c.companyId && cx.myCompanies.has(c.companyId)) {
     const x = cx.myCompanies.get(c.companyId)!;
-    ev.push({ kind: "client", active: x.active, endYear: x.active ? null : yearOfIdx(x.to) });
+    ev.push({ kind: "client", active: x.active, endYear: x.active ? null : yearOfIdx(x.to), ...keeps(x) });
     at ??= companyLabel(cx, c.companyId);
   }
   // Warmth from the member's own Claude with no counts: what it says, never above Good.
@@ -367,8 +367,10 @@ const linkOf = (cx: Cx, l: Link): RouteLink => {
   const top = strongestOf(l.ev, cx.nowMs);
   return { band: bandOf(strength), rel: relBandOf(l.ev, cx.nowMs), ...(!top || top.kind === "none" || NO_TOUCH.has(top.kind) ? { none: true } : {}), level: levelOfEvidence(top), strength: Math.round(strength * 100) / 100, words: top ? evidenceWords(top, cx.nowMs, l.at) : evidenceWords({ kind: "none" }, cx.nowMs) };
 };
-const seatEv = (x: WSeat | undefined): Evidence => ({ kind: "seat", active: !!x?.active, endYear: x && !x.active ? yearOfIdx(x.to) : null });
-const reportedEv = (x: WSeat | undefined): Evidence => ({ kind: "reported", active: !!x?.active, endYear: x && !x.active ? yearOfIdx(x.to) : null });
+/** No dates on file: as strong as a seat going now, never said as one (lib/seatNow.ts). */
+const keeps = (x: WSeat | undefined) => (x?.ranks && !x.active ? { ranks: true as const } : {});
+const seatEv = (x: WSeat | undefined): Evidence => ({ kind: "seat", active: !!x?.active, endYear: x && !x.active ? yearOfIdx(x.to) : null, ...keeps(x) });
+const reportedEv = (x: WSeat | undefined): Evidence => ({ kind: "reported", active: !!x?.active, endYear: x && !x.active ? yearOfIdx(x.to) : null, ...keeps(x) });
 
 /** The kind of way in, as a card says it. */
 function kindWords(c: Contact | null, ev: Evidence[], nowMs: number, kind: PathView["kind"]): string {
@@ -468,6 +470,8 @@ interface Draft {
   seats?: string[];
   /** Someone who decides is on file there, with nothing that says the last person in between knows them: the route ends at the company. */
   unlinked?: boolean;
+  /** Their seat has no dates and someone who decides is on file: the route ends at the company and claims nobody, and keeps the place it would have if the seat were going (lib/seatNow.ts ranksNow). */
+  keepsPlace?: boolean;
 }
 
 /**
@@ -495,12 +499,13 @@ const deciderFor = (cx: Cx, seatId: string | null | undefined, companyId: string
  * file. A fractional in their seat now still leads to who decides in the picture, with no claim that they know them. Anyone
  * else's route ends at the company, and someone the member knows themself has a route of their own.
  */
-function lastHop(cx: Cx, companyId: string, seatId: string | null | undefined, holdsNow: boolean): { d: Decider | null; ofSeat: boolean; knows: boolean; unlinked: boolean } {
+function lastHop(cx: Cx, companyId: string, seatId: string | null | undefined, holdsNow: boolean): { d: Decider | null; ofSeat: boolean; knows: boolean; unlinked: boolean; keepsPlace?: true } {
   const { d, ofSeat } = deciderFor(cx, seatId, companyId);
   if (!d) return { d: null, ofSeat: false, knows: false, unlinked: false };
   // Someone who left may never have met who decides there now: only a relationship on file links them.
   const knows = ofSeat || (holdsNow && !!cx.w.companies.get(companyId)?.small);
-  if (cx.f.known.leaders.has(d.id) || (!knows && !holdsNow)) return { d: null, ofSeat: false, knows: false, unlinked: true };
+  if (cx.f.known.leaders.has(d.id)) return { d: null, ofSeat: false, knows: false, unlinked: true };
+  if (!knows && !holdsNow) return { d: null, ofSeat: false, knows: false, unlinked: true, ...(peerSeat(seatId ? cx.w.seats.get(seatId) : null) ? { keepsPlace: true as const } : {}) };
   return { d, ofSeat, knows, unlinked: false };
 }
 
@@ -537,9 +542,11 @@ function draftOf(cx: Cx, p: PathView, companyId: string): Draft | null {
   let targetFirst = "whoever decides";
   let hired = 0;
   let unlinked = false;
+  let keepsPlace = false;
   const finish = (h: ReturnType<typeof lastHop>, last: Evidence | null) => {
     const d = h.d;
     unlinked = h.unlinked;
+    keepsPlace = !!h.keepsPlace;
     const t = targetNode(cx, companyId, d);
     if (last) pushLink({ ev: [last], at: null }, h.knows);
     nodes.push(t.node);
@@ -652,7 +659,7 @@ function draftOf(cx: Cx, p: PathView, companyId: string): Draft | null {
               : "seat";
   const ownSeat = parts.ownSeat ? cx.w.seats.get(parts.ownSeat) : undefined;
   const there = parts.kind === "leads" || parts.kind === "hired" ? "decides there" : parts.kind === "works" ? "works there" : parts.kind === "seat" || parts.kind === "client" ? (ownSeat?.active ? "works there" : "held a seat there") : knowsWho(nodes, links);
-  return { kind: kindWords(c, y.ev, cx.nowMs, p.kind), nodes, links, tops, decides, firsts, targetFirst, keys, srcs, act, email: p.via.email, note: p.note, tie: p.score / 100, hired, src, member: memberId, contact: c?.key ?? null, there, unlinked, ...(parts.ownSeat ? { seats: [parts.ownSeat] } : {}), ...(recs.length ? { leaders: recs.map((l) => l.id) } : {}) };
+  return { kind: kindWords(c, y.ev, cx.nowMs, p.kind), nodes, links, tops, decides, firsts, targetFirst, keys, srcs, act, email: p.via.email, note: p.note, tie: p.score / 100, hired, src, member: memberId, contact: c?.key ?? null, there, unlinked, ...(keepsPlace ? { keepsPlace } : {}), ...(parts.ownSeat ? { seats: [parts.ownSeat] } : {}), ...(recs.length ? { leaders: recs.map((l) => l.id) } : {}) };
 }
 
 /** Write to who decides yourself: a note out of the blue. Only when someone who decides is on file. */
@@ -707,7 +714,7 @@ function fellowDrafts(cx: Cx, companyId: string, taken: Set<string>): Draft[] {
     // A fellow fractional in the member's function who holds a seat here now: their client, never a way in.
     if (rivalAt(cx, x.person, companyId)) continue;
     const was = bestOf.get(p.key);
-    if (!was || (x.active && !was.active) || (x.active === was.active && (x.to ?? 0) > (was.to ?? 0))) bestOf.set(p.key, x);
+    if (!was || (x.ranks && !was.ranks) || (x.ranks === was.ranks && x.active && !was.active) || (x.ranks === was.ranks && x.active === was.active && (x.to ?? 0) > (was.to ?? 0))) bestOf.set(p.key, x);
   }
   if (!bestOf.size) return out;
   const visible = cx.f.me.visible(companyId);
@@ -723,7 +730,7 @@ function fellowDrafts(cx: Cx, companyId: string, taken: Set<string>): Draft[] {
     const you: RouteNode = { role: "you", label: "You", sub: null, initials: "You" };
     const via: RouteNode = { role: "person", label: name ?? "A fellow fractional", sub: `${x.active ? "Holds" : "Held"} their ${fnW} seat`, initials: name ? initialsOf(name) : "?", at: x.active ? "holds" : "held", ...(x.undated ? { undated: true as const } : {}), seat: seatTitle(h.role, x.fn), ...(name ? {} : { locked: true }) };
     const first = name ? firstOf(name) : "the fellow fractional";
-    const { d, ofSeat, knows, unlinked } = lastHop(cx, companyId, x.id, x.active);
+    const { d, ofSeat, knows, unlinked, keepsPlace } = lastHop(cx, companyId, x.id, x.active);
     const t = targetNode(cx, companyId, d);
     const l1: Link = { ev: [{ kind: "peer" }], at: null };
     const l2: Link = { ev: [d && ofSeat ? reportedEv(x) : seatEv(x)], at: null };
@@ -748,6 +755,7 @@ function fellowDrafts(cx: Cx, companyId: string, taken: Set<string>): Draft[] {
       member: p.member,
       there: x.active ? "works there" : "held a seat there",
       unlinked,
+      ...(keepsPlace ? { keepsPlace } : {}),
     });
   }
   return out;
@@ -981,7 +989,7 @@ function build(cx: Cx, companyId: string, d: Draft, sig: Signals, summary: boole
   const wrote = followUpOf(cx, companyId, d);
   const who = d.nodes.length > 2 ? d.firsts[0] : d.targetFirst;
   const between = d.nodes.length - 2;
-  const raw = estRaw({ links: d.links.map((l) => l.strength), handoffs: between, decides: d.decides, openRole: !!sig.openRole, recentHire: sig.recentHire, fit: sig.fit });
+  const raw = estRaw({ links: d.links.map((l) => l.strength), handoffs: between, decides: d.decides || !!d.keepsPlace, openRole: !!sig.openRole, recentHire: sig.recentHire, fit: sig.fit });
   const est = roundEst(raw);
   const name = summary ? null : companyLabel(cx, companyId);
   const tNode = d.nodes[d.nodes.length - 1];
@@ -1105,7 +1113,7 @@ function rankedRoutes(cx: Cx, companyId: string, fit: number, summary: boolean, 
   // Each person the member knows there themself comes first, then the rest, then a long shot through two people (never a
   // headline), then a fellow fractional who left.
   // Someone the member is only connected with on LinkedIn comes after everyone they have been in touch with, and after who decides.
-  const place = (b: Built) => ((b.src === "fellow" && b.view.between > 0 && b.view.nodes[1]?.at === "held") || (helloRoute(b.view) && !catchUpRoute(b.view)) ? 3 : !headlineRoute(b.view) ? 2 : youKnowFirst(b.view) && b.view.between <= 1 ? 0 : 1);
+  const place = (b: Built) => ((b.src === "fellow" && b.view.between > 0 && b.view.nodes[1]?.at === "held" && !peerNode(b.view.nodes[1])) || (helloRoute(b.view) && !catchUpRoute(b.view)) ? 3 : !headlineRoute(b.view) ? 2 : youKnowFirst(b.view) && b.view.between <= 1 ? 0 : 1);
   // A note already sent there leads: its follow-up is the next step.
   all.sort((a, b) => Number(!!b.view.wrote) - Number(!!a.view.wrote) || place(a) - place(b) || compareLevels(routeLevel(a.view), routeLevel(b.view)) || compareRoutes({ raw: a.raw, handoffs: a.view.between, decides: a.view.decides, tie: a.tie }, { raw: b.raw, handoffs: b.view.between, decides: b.view.decides, tie: b.tie }));
   if (!summary) becauseOf(all);
@@ -1753,7 +1761,9 @@ function* warmSteps(seed: Seed, s: State, m: Member, nowMs: number): Generator<v
     if (c.fit.view) listN.set(c.fit.view, (listN.get(c.fit.view) ?? 0) + 1);
     return { i, id: T.pubId(c.id), zone, score: (top ? top.raw * 100 : 0) + (high ? 30 : 0) + fitF[i] * 4 + oddsIdx(c.odds.band) * 3 + (c.sig.openRole ? 4 : 0) };
   });
-  ranked.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+  // Two that tie: a seat that is going comes before one with no dates (lib/seatNow.ts).
+  const undated = (i: number) => Number(!!cores[i].top?.view.nodes[1]?.undated);
+  ranked.sort((a, b) => b.score - a.score || undated(a.i) - undated(b.i) || a.id.localeCompare(b.id));
   yield;
   stepAt("rows");
   const rowOf = ({ i, id, zone }: (typeof ranked)[number], rank: number): WarmRow => {

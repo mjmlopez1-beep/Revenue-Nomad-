@@ -26,7 +26,7 @@
  *    the ids for its own sums (fractionalRecords, for Peers), and wireSeats takes them off.
  * Never a person key, a source id, an email, or a member's Google network.
  */
-import { goingNow, statedNow } from "./seatNow";
+import { goingNow } from "./seatNow";
 import { cardCases } from "./evidenceWire";
 import { keepsakesOn, publicShelf } from "./keepsakes/compute";
 import { repSyncOn } from "./keepsakes/reputation";
@@ -50,7 +50,7 @@ interface Base {
   on: boolean;
   seats: string[];
   current: Set<string>;
-  /** Seats known to be going now: Active, or an end of Ongoing. A seat with neither status nor end is not counted as now (the cards' counts). */
+  /** Seats going now (the cards' counts), by the one rule (lib/seatNow.ts). */
   nowKnown: Set<string>;
   fn: string | null;
   level: Level | null;
@@ -76,9 +76,7 @@ export const BASE_BLIND: ReadonlySet<string> = new Set([
 ]);
 let lastBase: { seed: Seed; g: object; ver: number; out: Base[] } | null = null;
 
-/** Going now as the record says it: Active, or an end of Ongoing (never a guess from a blank). */
-const knownNow = (s: State, e: Parameters<typeof T.live>[0]) => statedNow(T.live(e, s, "status"), T.live(e, s, "end"));
-/** Going now by the one rule (lib/seatNow.ts): a seat with no dates at all is past. */
+/** Going now by the one rule (lib/seatNow.ts): Active, Ongoing, or a start and no end. A seat with no dates at all is past. */
 const isCurrent = (s: State, e: Parameters<typeof T.live>[0]) => goingNow(T.live(e, s, "status"), T.live(e, s, "start"), T.live(e, s, "end"));
 
 export function baseOf(seed: Seed, s: State): Base[] {
@@ -124,7 +122,7 @@ export function baseOf(seed: Seed, s: State): Base[] {
       on: !!member && T.signedIn(s, idx, member.id),
       seats: ordered,
       current,
-      nowKnown: new Set(engs.filter((e) => knownNow(s, e)).map((e) => e.id)),
+      nowKnown: current,
       fn,
       level,
       fns,

@@ -50,13 +50,15 @@ export interface WSeat {
   active: boolean;
   /** No dates and no status (lib/seatNow.ts undatedSeat): past in every word, and its holder may still be there, so they are never asked for an introduction. */
   undated?: true;
+  /** It ranks as a seat going now (lib/seatNow.ts ranksNow): going, or no dates on file. */
+  ranks: boolean;
   /** The record itself says it is going: the only "now" that proves two people were there together. */
   sure: boolean;
   /** The person (WPerson.key) who holds it. */
   person: string;
 }
-/** Its holder is a peer: in the seat now, or nothing says they left (lib/seatNow.ts seatPeer). */
-export const peerSeat = (x: Pick<WSeat, "active" | "undated"> | null | undefined): boolean => !!x && (x.active || !!x.undated);
+/** Its holder is a peer, and it keeps the place of a seat going now (lib/seatNow.ts ranksNow): never read as "now" in words. */
+export const peerSeat = (x: Pick<WSeat, "ranks"> | null | undefined): boolean => !!x?.ranks;
 export interface WPerson {
   key: string;
   /** The member it is, when it is one. */
@@ -382,11 +384,11 @@ export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<
       if (seatNow.has(l.companyId)) continue;
       if (l.seat && (l.rel === "Hiring for the seat" || l.rel === "Reported to")) {
         const s = w.seats.get(l.seat);
-        add(l.companyId, 1, BASE.hired, recency(s?.active ? 0 : yearsAgo(s?.to ?? s?.from ?? null)), { kind: "hired", fn: s?.fn ?? null, rel: l.rel, year: s?.active ? null : yearOf(s?.from ?? null), ownSeat: l.seat, active: !!s?.active, ...(l.companyId !== c.companyId ? { elsewhere: true } : {}) });
+        add(l.companyId, 1, BASE.hired, recency(s?.ranks ? 0 : yearsAgo(s?.to ?? s?.from ?? null)), { kind: "hired", fn: s?.fn ?? null, rel: l.rel, year: s?.active ? null : yearOf(s?.from ?? null), ownSeat: l.seat, active: !!s?.active, ...(l.companyId !== c.companyId ? { elsewhere: true } : {}) });
       } else if (l.rel === "Decision maker" && l.companyId !== c.companyId) add(l.companyId, 1, BASE.leads * 0.9, 0.9, { kind: "leads", elsewhere: true });
     }
     for (const s of mySeats)
-      add(s.companyId, 1, s.active ? BASE["seat-now"] : BASE["seat-past"], s.active ? 1 : recency(yearsAgo(s.to)), { kind: "seat", fn: s.fn, active: s.active, ...(s.undated ? { undated: true as const } : {}), year: yearOf(s.from), ownSeat: s.id });
+      add(s.companyId, 1, s.ranks ? BASE["seat-now"] : BASE["seat-past"], s.ranks ? 1 : recency(yearsAgo(s.to)), { kind: "seat", fn: s.fn, active: s.active, ...(s.undated ? { undated: true as const } : {}), year: yearOf(s.from), ownSeat: s.id });
 
     /* 2nd degree through the seats someone else holds or held at the target. */
     const bridgeWords = (b: string) => {
@@ -411,7 +413,7 @@ export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<
             const both = s.sure && x.sure;
             const end = Math.min(s.to!, x.to!);
             // As recent as the time they shared, and as the tie on the other side to the company.
-            add(t.companyId, 2, t.active ? BASE["overlap-now"] : BASE["overlap-past"], recency(both ? 0 : yearsAgo(end)) * (t.active ? 1 : recency(yearsAgo(t.to))), {
+            add(t.companyId, 2, t.ranks ? BASE["overlap-now"] : BASE["overlap-past"], recency(both ? 0 : yearsAgo(end)) * (t.ranks ? 1 : recency(yearsAgo(t.to))), {
               kind: "overlap",
               proof: "seats",
               bridge: bridgeWords(s.companyId),
@@ -437,9 +439,9 @@ export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<
         if (!proof) continue;
         across(x, b, (t) => {
           if (x.active)
-            add(t.companyId, 2, t.active ? BASE["colleague-now"] : BASE["colleague-past"], t.active ? 1 : recency(yearsAgo(t.to)), { kind: "colleague", proof, bridge: bridgeWords(b), fn: t.fn, active: t.active, tYear: yearOf(t.from), otherSeat: t.id, bridgeId: b });
+            add(t.companyId, 2, t.ranks ? BASE["colleague-now"] : BASE["colleague-past"], t.ranks ? 1 : recency(yearsAgo(t.to)), { kind: "colleague", proof, bridge: bridgeWords(b), fn: t.fn, active: t.active, tYear: yearOf(t.from), otherSeat: t.id, bridgeId: b });
           else
-            add(t.companyId, 2, t.active ? BASE["prevco-now"] : BASE["prevco-past"], recency(yearsAgo(x.to)) * (t.active ? 1 : recency(yearsAgo(t.to))), { kind: "prevco", proof, bridge: bridgeWords(b), fn: t.fn, active: t.active, year: yearOf(x.from), tYear: yearOf(t.from), otherSeat: t.id, bridgeId: b });
+            add(t.companyId, 2, t.ranks ? BASE["prevco-now"] : BASE["prevco-past"], recency(yearsAgo(x.to)) * (t.ranks ? 1 : recency(yearsAgo(t.to))), { kind: "prevco", proof, bridge: bridgeWords(b), fn: t.fn, active: t.active, year: yearOf(x.from), tYear: yearOf(t.from), otherSeat: t.id, bridgeId: b });
         });
       }
     }
@@ -464,7 +466,7 @@ export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<
         const t = w.seats.get(id);
         if (!t || t.companyId === s.companyId || skipTarget(t.companyId)) continue;
         const shared = me.visible(s.companyId) ? (w.companies.get(s.companyId)?.name ?? "a client") : "a client";
-        raws.push({ target: t.companyId, degree: 2, q: (t.active ? BASE["client-now"] : BASE["client-past"]) * 0.8 * (t.active ? 1 : recency(yearsAgo(t.to))), parts: { kind: "client", shared, fn: t.fn, active: t.active, ...(t.undated ? { undated: true as const } : {}), year: yearOf(t.from), ownSeat: t.id, bridgeId: s.companyId }, via: { directory: d, name: d.shown } });
+        raws.push({ target: t.companyId, degree: 2, q: (t.ranks ? BASE["client-now"] : BASE["client-past"]) * 0.8 * (t.ranks ? 1 : recency(yearsAgo(t.to))), parts: { kind: "client", shared, fn: t.fn, active: t.active, ...(t.undated ? { undated: true as const } : {}), year: yearOf(t.from), ownSeat: t.id, bridgeId: s.companyId }, via: { directory: d, name: d.shown } });
       }
     }
 

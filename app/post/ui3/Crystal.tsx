@@ -33,7 +33,7 @@ import { crystalButton, pipeAddable } from "../todayModel";
 import { useUi } from "../ui";
 import { shown, type CoInfo } from "../model";
 import { wayInKind } from "@/lib/wayIn";
-import { seatGoing } from "@/lib/seatNow";
+import { seatGoing, seatRanksNow } from "@/lib/seatNow";
 import { useUi3Head } from "./head";
 import { pipeAddedToast, useCoActs } from "./data";
 import { useTargetIds } from "../pipelineStore";
@@ -472,9 +472,9 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
   // The way in, by the one decision Home, the table view and the company page share (lib/wayIn.ts): someone they know, then a
   // fractional who works there now, who decides, then one who held a seat there (named only where the record shows the name).
   const holders = i.c.hidden ? [] : i.engs.filter((e) => !e.yours && e.cells.operator?.s === "value" && shown(e.cells.status) !== "Open role");
-  const holder = holders.find(seatGoing) ?? holders[0] ?? null;
+  const holder = holders.find(seatGoing) ?? holders.find(seatRanksNow) ?? holders[0] ?? null;
   const record = useRecord(i.c.hidden ? null : i.c.id);
-  const wayKind = wayInKind({ know: mine.length > 0, buyer: !!dec, holder: !!holder, thereNow: !!holder && seatGoing(holder) });
+  const wayKind = wayInKind({ know: mine.length > 0, buyer: !!dec, holder: !!holder, thereNow: !!holder && seatRanksNow(holder) });
   return (
     <div className={`op${open ? " open" : ""}${r.fresh ? " fresh" : ""}`} data-card={row.id}>
       {/* The whole card opens the record (owner beta 2026-12-03: "I click it, it does nothing"): the name's button stretches

@@ -267,7 +267,7 @@ async function main() {
   {
     // People you know: People lists a part of the one count and says which.
     const w = R.knownPartWords(18, { known: 38, atLocked: 14 });
-    check("people you know: People's list is a part of the one count, and says where the rest are", w === "18 of the 38 people you know at companies on Merlin are in this list. 14 are at companies still locked for you. 6 are outside the list or filters in use." && R.knownPartWords(38, { known: 38, atLocked: 0 }) === null && R.knownPartWords(1, { known: 2, atLocked: 1 }) === "1 of the 2 people you know at companies on Merlin is in this list. 1 is at a company still locked for you.", w);
+    check("people you know: People's list is a part of the one count, and says where the rest are", w === "18 of the 38 contacts and connections at companies on Merlin are in this list. 14 are at companies still locked for you. 6 are outside the list or filters in use." && R.knownPartWords(38, { known: 38, atLocked: 0 }) === null && R.knownPartWords(1, { known: 2, atLocked: 1 }) === "1 of the 2 contacts and connections at companies on Merlin is in this list. 1 is at a company still locked for you.", w);
     check("people you know: People and Settings read the server's one count", /known\.known\?\.count/.test(rd("app/post/people/People.tsx")) && /data-known-of/.test(rd("app/post/people/People.tsx")) && /useKnown\(\)\.known\?\.count\?\.known/.test(rd("app/post/settings/Connections.tsx")));
   }
   {
@@ -278,7 +278,7 @@ async function main() {
     const t = G.tileWords({ fractionals: 0, paths: 4, newWeek: 0 });
     // Owner screenshot audit 2026-12-11: "0 fractionals you know" beside "712 you know". The layers are warm paths and say so.
     const lay = G.layerLine({ known: 712, linked: 0, sight: 0, held: 0 });
-    check("fractionals: the tile's layer line counts warm paths by who opens them, never a second bare 'you know' count", lay === "712 through someone you know" && !/^\d[\d,]* you know\b/.test(lay ?? "") && G.layerLine({ known: 2, linked: 3, sight: 1 }) === "2 through someone you know, 3 through a fractional on Merlin, 1 in a fractional's line of sight", lay);
+    check("fractionals: the tile's layer line counts warm paths by who opens them, never a second bare 'you know' count", lay === "712 through your contacts and connections" && !/^\d[\d,]* you know\b/.test(lay ?? "") && G.layerLine({ known: 2, linked: 3, sight: 1 }) === "2 through your contacts and connections, 3 through a fractional on Merlin, 1 in a fractional's line of sight", lay);
     check("fractionals: Home's map counts the ones connected with the member, and says so", t.fr === "fractionals connected with you" && /0 fractionals connected with you/.test(t.line) && /connectedWords\(fractionals\)/.test(rd("app/post/ui3/Network.tsx")) && !/you know on Merlin/.test(rd("app/post/ui3/Network.tsx")), t); // Warm Paths' strip (Network.tsx NetStrip) says it now
   }
   {
