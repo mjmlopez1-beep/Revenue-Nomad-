@@ -1,86 +1,19 @@
 /* Community in the new design (RN_UI3): extras on work.css's .cm-* classes. */
 .ui3 .w3 .cm3-body { margin-top: 16px; }
-.ui3 .w3 .cm3-k { display: inline-flex; align-items: center; gap: 6px; }
-.ui3 .w3 .cm3-k svg { width: 15px; height: 15px; }
 .ui3 .w3 .cm3-k.gold { color: var(--m-gold-ink); } .ui3 .w3 .cm3-k.am { color: var(--m-am-ink); } .ui3 .w3 .cm3-k.forest { color: var(--m-forest-ink); }
-.ui3 .w3 .cm3-tools { align-items: center; margin-bottom: 8px; }
-.ui3 .w3 .cm3-views { margin: 0; }
-.ui3 .w3 .cm-ask svg { width: 16px; height: 16px; flex: none; }
-.ui3 .w3 .cm3-chips { margin: 0 0 12px; }
-.ui3 .w3 .cm3-chips .m-chip[aria-pressed="true"] { background: var(--m-action); border-color: var(--m-action); color: var(--m-on-action); }
-.ui3 .w3 .cm3-count { margin: 4px 0 12px; }
 .ui3 .w3 .m-seg button { height: 34px; padding: 0 16px; border-radius: 9px; font-size: var(--m-fs-14); font-weight: 600; color: var(--m-muted); }
 .ui3 .w3 .m-seg button[aria-pressed="true"] { background: var(--m-ink); color: #ffffff; box-shadow: none; }
-.ui3 .w3 .cm-card:focus-visible, .ui3 .w3 .cm-dir .m-tr:focus-visible { outline: 2px solid var(--m-focus); outline-offset: 2px; }
-.ui3 .w3 .cm3-avail { font-size: var(--m-fs-14); font-weight: 600; color: var(--m-muted); }
-.ui3 .w3 .cm3-avail.on { color: var(--m-forest-ink); }
-.ui3 .w3 .cm3-line { font-size: var(--m-fs-14); color: var(--m-ink-2); line-height: 1.45; }
-.ui3 .w3 .cm-comp svg { width: 16px; height: 16px; flex: none; }
-.ui3 .w3 .cm3-sub { display: block; font-size: var(--m-fs-14); color: var(--m-muted); }
-.ui3 .w3 .cm3-more { margin-top: 16px; }
 .ui3 .w3 .cm3-side { overflow-y: auto; }
 .ui3 .w3 .cm3-side > .fy-panel { position: static; width: 100% !important; min-width: 0 !important; max-width: none !important; flex: 1 1 auto; height: auto; max-height: none; border: 0; box-shadow: none; }
 .ui3 .w3 .cm3-foot { position: sticky; bottom: 0; z-index: 2; padding: 12px 24px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--m-line); background: var(--m-panel); }
 .ui3 .w3 .cm3-foot .cm3-on { width: 100%; min-height: 48px; }
-.ui3 .w3 .cm3-pan .m-panel-h { padding-bottom: 6px; }
 .ui3 .w3 .cm3-pgroup { margin: 8px 0 24px; }
 .ui3 .w3 .cm3-pgroup h2 { margin-bottom: 10px; }
 .ui3 .w3 .cm3-pco { display: block; font-size: var(--m-fs-16); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ui3 .w3 .cm3-msgs { margin-top: -6px; }
 .ui3 .w3.w3-cm-messages .cm3-body { margin-top: 10px; }
-@media (max-width: 760px) {
-  .ui3 .w3 .cm3-tools .cm-ask { flex: 1 1 100%; max-width: none; }
-}
 
-/* Owner audit 2026-12-03: two tabs (Find fractionals, Referrals) and one How credits work link. */
-.ui3 .w3 .cm3-circle { margin-bottom: 24px; }
-.ui3 .w3 .cm3-partners > h2 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 12px; }
-.ui3 .w3 .cm3-muted { margin-top: 24px; }
-.ui3 .w3 .cm3-how { position: relative; display: inline-flex; align-items: center; }
-/* The band clips its art (overflow hidden) and isolates its stacking: while How credits work is open, let it show whole over the tabs below (audit 2026-12-04: it was cut to a sliver). */
-.ui3 .w3.w3-cm > .m-band:has(.cm3-how-p) { overflow: visible; z-index: 30; }
-.ui3 .w3 .cm3-how-p { position: absolute; top: calc(100% + 8px); left: 0; z-index: 20; width: min(380px, calc(100vw - 32px)); padding: 16px 16px 12px; box-shadow: var(--m-sh-2); }
-.ui3 .w3 .cm3-how-p ul { margin: 0 0 8px; padding-left: 16px; display: grid; gap: 8px; font-size: var(--m-fs-14); line-height: 1.45; color: var(--m-ink-2); }
-/* In the page head's actions, at the right edge (layout3's one-line headings): it opens to the left, never past the screen. */
-@media (min-width: 761px) { .ui3 .w3 .lt-acts .cm3-how-p { left: auto; right: 0; } }
-@media (max-width: 760px) { .ui3 .w3 .cm3-how-p { position: fixed; left: 16px; right: 16px; top: auto; bottom: 88px; width: auto; } }
-
-/* One search box (owner, Dec 16): filters as you type, understands a sentence, Enter keeps what it understood. */
-.ui3 .w3 .cm-find { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 8px 0 16px; margin: 0 0 10px; border-radius: 14px; background: var(--m-panel); border: 1px solid var(--m-line-2, var(--m-line)); box-shadow: var(--m-sh-1); max-width: 760px; }
-.ui3 .w3 .cm-find:focus-within { border-color: var(--m-ink); }
-.ui3 .w3 .cm-find svg { width: 18px; height: 18px; flex: none; color: var(--m-muted); }
-.ui3 .w3 .cm-find input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; font-size: var(--m-fs-16); color: var(--m-ink); text-overflow: ellipsis; }
-.ui3 .w3 .cm-find input::-webkit-search-cancel-button { display: none; }
-.ui3 .w3 .cm-find-x { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border: 0; border-radius: 99px; background: transparent; color: var(--m-muted); cursor: pointer; }
-.ui3 .w3 .cm-find-x:hover { background: var(--m-wash, rgba(0,0,0,.05)); color: var(--m-ink); }
-.ui3 .w3 .cm-heard { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
-.ui3 .w3 .cm-heard-chip { display: inline-flex; align-items: center; gap: 6px; background: var(--m-am-wash); border-color: transparent; color: var(--m-ink); }
-.ui3 .w3 .cm-heard-chip svg, .ui3 .w3 .cm3-chips .m-chip svg { width: 12px; height: 12px; }
-.ui3 .w3 .cm3-views { margin: 0 0 10px; }
-
-/* Every card the same five parts, lined up across a row (subgrid), one button and the menu at the foot. */
-.ui3 .w3 .cm-cards { grid-auto-rows: auto; }
-.ui3 .w3 .cm-card { display: grid; grid-template-rows: subgrid; grid-row: span 5; row-gap: 12px; align-content: start; }
-.ui3 .w3 .cm-card-h small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ui3 .w3 .cm-card-h b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ui3 .w3 .cm3-avail { display: block; min-height: 1.4em; }
-.ui3 .w3 .cm-card-tags { min-height: 0; align-content: start; }
-.ui3 .w3 .cm-comp { margin: 0; }
-.ui3 .w3 .cm-comp:empty { display: block; }
-.ui3 .w3 .cm-card-f { align-self: end; margin-top: 0; }
-.ui3 .w3 .cm-act { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
-.ui3 .w3 .cm-act-main { min-width: 0; display: flex; }
-.ui3 .w3 .cm-act-main > *, .ui3 .w3 .cm-act-main .cn-sent { flex: 1 1 auto; min-width: 0; }
-.ui3 .w3 .cm-act-main :is(.m-btn, .btn) { width: 100%; height: 44px; justify-content: center; }
-.ui3 .w3 .cm-act-main .cn-sent { display: flex; gap: 8px; }
-.ui3 .w3 .cm-act-main .cn-sent > .btn { flex: 1 1 auto; width: auto; }
-.ui3 .w3 .cm-act .m-more { width: 44px; height: 44px; }
 .ui3 .w3 .pr3-empty[data-fx-empty] { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-@media (max-width: 760px) {
-  .ui3 .w3 .cm-find { max-width: none; }
-  .ui3 .w3 .cm3-views { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .ui3 .w3 .cm3-views .m-fchip { flex: none; }
-}
 
 /* Invite a fractional: one field, a list, a preview, Send. */
 .ui3 .ivs-field { display: grid; gap: 8px; }
@@ -93,6 +26,3 @@
 .ivs-done { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
 .ivs-done-h { display: flex; align-items: center; gap: 8px; margin: 0; padding: 12px 16px; border-radius: 12px; background: var(--m-forest-wash, #e7ede8); color: var(--m-ink, #0b1d18); font-weight: 700; font-size: var(--m-fs-16); }
 
-/* Leads you referred (PMF F4): one line each, with its one action. */
-.cm-refd { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.cm-refd p { margin: 0; flex: 1 1 auto; }

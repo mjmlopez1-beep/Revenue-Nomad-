@@ -5,9 +5,9 @@
  * work together (referral partners, their circle, their teams), each opened in place.
  */
 import { useMemo, useState, type ReactNode } from "react";
-import { PASS_DAILY, REFER_STATUS_WORDS, type LeadRec, type PeersView, type ReferredRec, type TeamRec } from "@/lib/peersCore";
+import { PASS_DAILY, type ConnectedPerson, type LeadRec, type PeersView, type TeamRec } from "@/lib/peersCore";
 import { withCommas } from "@/lib/withCommas";
-import { timeAgo, useToast } from "../../../../ui/shared";
+import { useToast } from "../../../../ui/shared";
 import { CoLink } from "../../../CoLink";
 import { InviteConnect } from "../../../Invite";
 import { ConnectButton } from "../../../Messages";
@@ -25,33 +25,10 @@ import { ViewsAct } from "../../viewsAct";
 import { CoMark, Failed } from "../parts";
 import { WIc } from "../icons";
 import { shortTitle } from "./doors";
+import { an, coOf, daysAgo, low, referralsHead, referredHead, referredLine } from "./heads";
 import { Chain, CpWait, HowCredits } from "./pieces";
 
 const FEW = 3;
-const an = (w: string) => (/^[aeiou]/i.test(w) || /^(SVP|HR|MD)\b/.test(w) ? "an" : "a");
-/** A company the member can name, else described by what they may see ("A Fintech company"). */
-const coOf = (l: { name: string | null; kind: string | null }) => l.name ?? (l.kind ? `${an(l.kind) === "an" ? "An" : "A"} ${l.kind}` : "A company");
-const low = (t: string) => (/^An? /.test(t) ? t[0].toLowerCase() + t.slice(1) : t);
-
-/** The page's one headline: what is waiting, else what was just taken, else that nothing is. */
-export function referralsHead(x: { leads: { who: { first: string } }[]; asks: { with: { first: string } }[]; taken: { name: string | null; kind: string | null } | null }): string {
-  if (x.taken) return `${coOf(x.taken)} is in your pipeline.`;
-  if (x.leads.length > 1) return `${x.leads.length} companies were referred to you.`;
-  if (x.leads.length) return `${x.leads[0].who.first} referred a company to you.`;
-  if (x.asks.length > 1) return `${x.asks.length} fractionals want to pitch with you.`;
-  if (x.asks.length) return `${x.asks[0].with.first} wants to pitch with you.`;
-  return "No referrals are waiting for you.";
-}
-/** Under You referred: the last one that paid, else how many went out. */
-export function referredHead(sent: Pick<LeadRec, "credited" | "who" | "at" | "answeredAt">[], n: number): string {
-  const paid = sent.filter((l) => (l.credited ?? 0) > 0).sort((a, b) => (b.answeredAt ?? b.at).localeCompare(a.answeredAt ?? a.at))[0];
-  if (paid) return `${paid.who.first} took your referral. You earned ${plural(paid.credited!, "credit")}.`;
-  return n ? `You referred ${plural(n, "company", "companies")}.` : "Refer a company that isn't your fit.";
-}
-/** Where a referral the member sent stands, in one line. */
-export const referredLine = (l: Pick<ReferredRec, "status" | "first" | "at">, ago: (iso: string) => string = timeAgo): string =>
-  l.status === "pipeline" ? `In ${l.first}'s pipeline` : l.status === "sent" ? `Sent ${ago(l.at)}` : l.status === "expired" ? "The link expired" : l.status === "off" ? "The link is turned off" : REFER_STATUS_WORDS[l.status];
-
 export function ReferralsView({ peers, failed, openTeam }: { peers: PeersView | null; failed: string | null; openTeam: (id: string) => void }) {
   const c = useApp();
   const toast = useToast();
@@ -70,6 +47,7 @@ export function ReferralsView({ peers, failed, openTeam }: { peers: PeersView | 
   const answer = async (l: LeadRec, take: boolean, why?: string) => {
     if ((await run(l.id, { type: "peer.answer", id: l.id, take, ...(why ? { why } : {}) })) && take) setTaken(l);
   };
+  const whoIs = (l: LeadRec) => peers?.connected?.find((p) => p.id === l.who.id);
   const isOff = !peers && !!failed;
   return (
     <>
@@ -78,8 +56,8 @@ export function ReferralsView({ peers, failed, openTeam }: { peers: PeersView | 
           <WIc n="plus" /> Refer a company
         </button>
       </ViewsAct>
-      <h1 className="cp-h1" tabIndex={-1}>
-        {peers ? referralsHead({ leads, asks, taken }) : isOff ? "Referrals" : <span className="cp-bone cp-bone-h1"><span className="w-sr">Referrals</span></span>}
+      <h1 className="cmx-h1" tabIndex={-1}>
+        {peers ? referralsHead({ leads, asks, taken }) : isOff ? "Referrals" : <span className="cmx-bone cmx-bone-h1"><span className="w-sr">Referrals</span></span>}
       </h1>
       {isOff ? (
         <Failed what="Your referrals" error="Merlin couldn't be reached. Check your connection and try again." retry={() => window.location.reload()} />
@@ -88,10 +66,10 @@ export function ReferralsView({ peers, failed, openTeam }: { peers: PeersView | 
       ) : (
         <>
           {(taken || leads.length > 0 || asks.length > 0) && (
-            <div className="cp-waiting" data-waiting>
-              {taken && <LeadCard key={taken.id} l={peers.inbox.find((x) => x.id === taken.id) ?? taken} taken first busy={false} onAnswer={() => undefined} />}
+            <div className="cmx-waiting" data-waiting>
+              {taken && <LeadCard key={taken.id} who={whoIs(taken)} l={peers.inbox.find((x) => x.id === taken.id) ?? taken} taken first busy={false} onAnswer={() => undefined} />}
               {leads.map((l, i) => (
-                <LeadCard key={l.id} l={l} first={!taken && i === 0} busy={busy === l.id} onAnswer={(take, why) => void answer(l, take, why)} />
+                <LeadCard key={l.id} who={whoIs(l)} l={l} first={!taken && i === 0} busy={busy === l.id} onAnswer={(take, why) => void answer(l, take, why)} />
               ))}
               {asks.map((t, i) => (
                 <AskCard key={t.id} t={t} first={!taken && !leads.length && i === 0} busy={busy === t.id} onAnswer={(join) => void run(t.id, { type: "peer.teamAnswer", id: t.id, join })} onOpen={() => openTeam(t.id)} />
@@ -100,7 +78,7 @@ export function ReferralsView({ peers, failed, openTeam }: { peers: PeersView | 
           )}
           <Referred peers={peers} busy={busy} run={run} onRefer={() => setRefer(true)} />
           <Together peers={peers} openTeam={openTeam} />
-          <div className="cp-foot">
+          <div className="cmx-foot">
             <HowCredits />
           </div>
         </>
@@ -112,7 +90,7 @@ export function ReferralsView({ peers, failed, openTeam }: { peers: PeersView | 
 
 /* ---------------- waiting for the member ---------------- */
 
-function LeadCard({ l, taken, first, busy, onAnswer }: { l: LeadRec; taken?: boolean; first: boolean; busy: boolean; onAnswer: (take: boolean, why?: string) => void }) {
+function LeadCard({ l, who, taken, first, busy, onAnswer }: { l: LeadRec; /** Them on the Connected list (a referral ties the two): their title and picture. */ who?: ConnectedPerson; taken?: boolean; first: boolean; busy: boolean; onAnswer: (take: boolean, why?: string) => void }) {
   const c = useApp();
   const i = c.byId.get(l.company) ?? null;
   const co = coOf(l);
@@ -121,12 +99,12 @@ function LeadCard({ l, taken, first, busy, onAnswer }: { l: LeadRec; taken?: boo
   const title = role?.title.replace(/ role$/i, " leader") ?? null;
   const line = l.note ? `"${l.note}"` : l.opened ? `${co} opened free for you.` : null;
   return (
-    <section className="cp-card warm cp-ref" data-lead={l.id}>
-      <div className="cp-ref-t">
-        <span className="cp-tab gold">Referral for you</span>
-        <h2 className="cp-h2">{title ? `${co} is hiring ${an(title)} ${title}.` : `${co} is yours if you want it.`}</h2>
-        {line && <p className="cp-note">{line}</p>}
-        <div className="cp-acts">
+    <section className="cmx-card warm cmx-ref" data-lead={l.id}>
+      <div className="cmx-ref-t">
+        <span className="cmx-tab gold">Referral for you</span>
+        <h2 className="cmx-h2">{title ? `${co} is hiring ${an(title)} ${title}.` : `${co} is yours if you want it.`}</h2>
+        {line && <p className="cmx-note">{line}</p>}
+        <div className="cmx-acts">
           {taken ? (
             <>
               <button type="button" className={`m-btn ${first ? "m-btn-primary" : "m-btn-secondary"}`} onClick={() => c.openPage("pipeline")}>
@@ -144,7 +122,7 @@ function LeadCard({ l, taken, first, busy, onAnswer }: { l: LeadRec; taken?: boo
           )}
         </div>
       </div>
-      <Chain who={l.who} title={undefined} company={l.name ?? "Locked company"} i={i} id={l.company} />
+      <Chain who={{ ...l.who, pic: who?.pic }} title={who ? shortTitle(who.title) : undefined} company={l.name ?? "Locked company"} i={i} id={l.company} />
     </section>
   );
 }
@@ -153,18 +131,18 @@ function AskCard({ t, first, busy, onAnswer, onOpen }: { t: TeamRec; first: bool
   const c = useApp();
   const co = coOf(t);
   return (
-    <section className="cp-card warm cp-ref" data-ask={t.id}>
-      <div className="cp-ref-t">
-        <span className="cp-tab moss">Team-up ask</span>
-        <h2 className="cp-h2">
+    <section className="cmx-card warm cmx-ref" data-ask={t.id}>
+      <div className="cmx-ref-t">
+        <span className="cmx-tab moss">Team-up ask</span>
+        <h2 className="cmx-h2">
           {t.with.first} asks to team up on {low(co)}.
         </h2>
         {t.me.fn && t.with.fn && t.me.fn !== t.with.fn && (
-          <p className="cp-note">
+          <p className="cmx-note">
             {t.with.fn} and {t.me.fn}, one pitch.
           </p>
         )}
-        <div className="cp-acts">
+        <div className="cmx-acts">
           <button type="button" className={`m-btn ${first ? "m-btn-primary" : "m-btn-secondary"}`} disabled={busy} onClick={() => onAnswer(true)}>
             Team up
           </button>
@@ -186,18 +164,20 @@ function AskCard({ t, first, busy, onAnswer, onOpen }: { t: TeamRec; first: bool
 function Referred({ peers, busy, run, onRefer }: { peers: PeersView; busy: string | null; run: (id: string, a: Parameters<typeof peersAct>[0]) => Promise<boolean>; onRefer: () => void }) {
   const c = useApp();
   const [all, setAll] = useState(false);
-  const list = peers.referred ?? [];
   const sentBy = new Map(peers.sent.map((l) => [l.id, l]));
+  // The ones that paid first (the headline says the last of them), then newest first as the server lists them.
+  const paidOf = (id: string) => ((sentBy.get(id)?.credited ?? 0) > 0 ? 1 : 0);
+  const list = [...(peers.referred ?? [])].sort((a, b) => paidOf(b.id) - paidOf(a.id));
   return (
-    <section className="cp-sec" data-referred aria-labelledby="cp-referred-h">
-      <span className="cp-tab moss">You referred</span>
-      <h2 className="cp-h2" id="cp-referred-h">
+    <section className="cmx-sec" data-referred aria-labelledby="cmx-referred-h">
+      <span className="cmx-tab moss">You referred</span>
+      <h2 className="cmx-h2" id="cmx-referred-h">
         {referredHead(peers.sent, list.length)}
       </h2>
       {/* The daily limit at the moment it applies, never as a standing rule. */}
-      {peers.passesLeft <= 3 && <p className="cp-mut">{peers.passesLeft === 0 ? "No referrals left today. More tomorrow." : `${peers.passesLeft} of ${PASS_DAILY} referrals left today.`}</p>}
+      {peers.passesLeft <= 3 && <p className="cmx-mut">{peers.passesLeft === 0 ? "No referrals left today. More tomorrow." : `${peers.passesLeft} of ${PASS_DAILY} referrals left today.`}</p>}
       {list.length > 0 && (
-        <ul className="cp-list">
+        <ul className="cmx-list">
           {(all ? list : list.slice(0, FEW)).map((l) => {
             const paid = sentBy.get(l.id)?.credited ?? 0;
             const who = sentBy.get(l.id)?.who;
@@ -205,16 +185,16 @@ function Referred({ peers, busy, run, onRefer }: { peers: PeersView; busy: strin
             return (
               <li key={l.id} data-refd={l.status}>
                 <CoMark i={l.company ? c.byId.get(l.company) ?? null : null} name={l.name ?? l.label} s={44} />
-                <div className="cp-who">
+                <div className="cmx-who">
                   <b>
                     {l.label} to {l.first}
                   </b>
-                  <span>{referredLine(l)}</span>
+                  <span>{referredLine(l, daysAgo)}</span>
                 </div>
-                {pill ? <span className={`cp-pill${paid ? "" : " off"}`}>{pill}</span> : <span className="cp-nopill" />}
-                <div className="cp-go">
+                {pill ? <span className={`cmx-pill${paid ? "" : " off"}`}>{pill}</span> : <span className="cmx-nopill" />}
+                <div className="cmx-go">
                   {l.kind === "member" && who ? (
-                    <ConnectButton member={{ id: who.id, first: who.first }} conversationId={l.conversationId ?? sentBy.get(l.id)?.conversationId} label={<>Message<span className="cp-wide"> {who.first}</span></>} className="m-btn m-btn-secondary" />
+                    <ConnectButton member={{ id: who.id, first: who.first }} conversationId={l.conversationId ?? sentBy.get(l.id)?.conversationId} label={<span>Message<span className="cmx-wide"> {who.first}</span></span>} className="m-btn m-btn-secondary" />
                   ) : l.kind === "link" && l.status === "sent" ? (
                     <button type="button" className="m-btn m-btn-secondary" disabled={busy === l.id} onClick={() => void run(l.id, { type: "peer.linkOff", id: l.id })}>
                       Turn off
@@ -230,13 +210,13 @@ function Referred({ peers, busy, run, onRefer }: { peers: PeersView; busy: strin
           })}
         </ul>
       )}
-      <div className="cp-acts">
+      <div className="cmx-acts">
         {list.length > FEW && (
           <button type="button" className="m-btn m-btn-secondary" aria-expanded={all} onClick={() => setAll((x) => !x)}>
             {all ? "Show fewer" : `See all ${withCommas(list.length)}`}
           </button>
         )}
-        <button type="button" className="m-btn m-btn-secondary cp-phone" onClick={onRefer}>
+        <button type="button" className="m-btn m-btn-secondary cmx-phone" onClick={onRefer}>
           <WIc n="plus" /> Refer a company
         </button>
       </div>
@@ -254,30 +234,30 @@ function Together({ peers, openTeam }: { peers: PeersView; openTeam: (id: string
   const n = partners.groups.reduce((s, g) => s + g.seats.length, 0);
   const row = (k: Way, icon: "people" | "users" | "flag", title: string, sub: string, label: string, body: ReactNode, go?: () => void) => (
     <li key={k} data-way={k} className={on === k ? "on" : undefined}>
-      <span className="cp-ic" aria-hidden>
+      <span className="cmx-ic" aria-hidden>
         <WIc n={icon} />
       </span>
-      <div className="cp-who">
+      <div className="cmx-who">
         <b>{title}</b>
         <span>{sub}</span>
       </div>
-      <span className="cp-nopill" />
-      <div className="cp-go">
+      <span className="cmx-nopill" />
+      <div className="cmx-go">
         <button type="button" className="m-btn m-btn-secondary" {...(go ? {} : { "aria-expanded": on === k })} onClick={go ?? (() => setOn(on === k ? null : k))}>
           {on === k ? "Close" : label}
         </button>
       </div>
-      {on === k && <div className="cp-in w3-host">{body}</div>}
+      {on === k && <div className="cmx-in w3-host">{body}</div>}
     </li>
   );
   const live = peers.teams.length;
   return (
-    <section className="cp-sec" aria-labelledby="cp-together-h">
-      <span className="cp-tab">Work together</span>
-      <h2 className="cp-h2" id="cp-together-h">
+    <section className="cmx-sec" aria-labelledby="cmx-together-h">
+      <span className="cmx-tab">Work together</span>
+      <h2 className="cmx-h2" id="cmx-together-h">
         Find people to refer to and pitch with.
       </h2>
-      <ul className="cp-list">
+      <ul className="cmx-list">
         {!c.me.icp
           ? row("partners", "people", "Say who your clients are", "Referral partners", "Set ideal client", null, c.openProfile)
           : row("partners", "people", c.waiting ? "Finding seats at your kind of company" : n ? `${plural(n, "seat")} at companies that fit your ideal client` : "No seats at your kind of company yet", "Referral partners", "See partners", <Partners groups={partners.groups} fits={partners.fits} />)}
@@ -291,12 +271,12 @@ function Together({ peers, openTeam }: { peers: PeersView; openTeam: (id: string
 /** Who held seats in other functions at companies that fit the member's ideal client. Names they haven't opened stay locked. */
 function Partners({ groups, fits }: { groups: ReturnType<typeof partnerGroups>["groups"]; fits: number }) {
   const c = useApp();
-  if (!groups.length) return <p className="cp-mut">{fits ? `${plural(fits, "company fits", "companies fit")} your ideal client. Their seats aren't on file yet.` : "No company on file fits your ideal client yet."}</p>;
+  if (!groups.length) return <p className="cmx-mut">{fits ? `${plural(fits, "company fits", "companies fit")} your ideal client. Their seats aren't on file yet.` : "No company on file fits your ideal client yet."}</p>;
   return (
     <>
       {groups.map((g) => (
         <section key={g.fn} className="cm3-pgroup" aria-label={g.fn}>
-          <h3 className="cp-h3">
+          <h3 className="cmx-h3">
             {g.fn} ({withCommas(g.seats.length + g.unnamed)})
           </h3>
           <div className="cm-partners">
@@ -326,7 +306,7 @@ function Partners({ groups, fits }: { groups: ReturnType<typeof partnerGroups>["
               );
             })}
           </div>
-          {g.unnamed > 0 && <p className="cp-mut">{withCommas(g.unnamed)} more with nobody named yet.</p>}
+          {g.unnamed > 0 && <p className="cmx-mut">{withCommas(g.unnamed)} more with nobody named yet.</p>}
         </section>
       ))}
     </>

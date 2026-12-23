@@ -532,6 +532,8 @@ export interface PeerRec {
   /** A member's public id, or a fractional record's id for someone not on Merlin yet. */
   id: string;
   memberId?: string;
+  /** A member's picture, the same one everywhere they show. */
+  pic?: import("./avatar").Pic;
   name: string;
   first: string;
   initials: string;

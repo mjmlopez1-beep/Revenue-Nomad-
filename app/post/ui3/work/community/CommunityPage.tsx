@@ -48,7 +48,7 @@ function CommunityPages({ tab }: { tab: "fractionals" | "referrals" }) {
   const records = useMemo(() => markSelf(directoryRecords(data?.records ?? [], data ? (peers ?? null) : null), { name: c.me.name, fn: c.me.function }), [data, peers, c.me.name, c.me.function]);
   const openTeam = (peers?.teams ?? []).find((t) => t.id === space) ?? null;
   return (
-    <WorkMain group="Community" title={tab === "referrals" ? "Referrals" : "Fractionals"} cls={`w3-cm w3-cm-${tab} cp`}>
+    <WorkMain group="Community" title={tab === "referrals" ? "Referrals" : "Fractionals"} cls={`w3-cm w3-cm-${tab} cmx`}>
       {tab === "referrals" ? (
         <ReferralsView peers={peers} failed={peersFailed} openTeam={setSpace} />
       ) : (

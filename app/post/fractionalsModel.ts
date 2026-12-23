@@ -10,7 +10,7 @@
  */
 import { nameForOthers } from "@/lib/memberName";
 import { NAME_HIDDEN } from "@/lib/tableFields";
-import type { FractionalRec } from "@/lib/tableTypes";
+import type { FractionalRec, Pic } from "@/lib/tableTypes";
 import { LEVELS, levelRank, shortCountry } from "@/lib/fractionalsCore";
 import { CONTACTS_VIEW } from "@/lib/growCore";
 
@@ -674,6 +674,7 @@ export interface PeerLike {
   /** Peers says they serve the viewer's kind of client. */
   fits?: boolean;
   conversationId?: string;
+  pic?: Pic;
 }
 
 /**
@@ -707,6 +708,7 @@ export function withPeers(records: FractionalRec[], peers: PeerLike[], unlisted:
       clients: null,
       fits: !!p.fits,
       ...(p.conversationId ? { conversationId: p.conversationId } : {}),
+      ...(p.pic ? { pic: p.pic } : {}),
     });
   }
   return out;
@@ -777,11 +779,13 @@ export function onePerPerson<R extends FractionalRec>(records: readonly R[]): R[
 
 /** What the directory reads off Peers: who it suggests, who the viewer knows, and the leads and teams between them. */
 export interface PeersLike {
-  serve: { memberId?: string; name: string; first?: string; title?: string; fn: string | null; why?: string; thread?: { id: string } | null }[];
-  know: { memberId?: string; name: string; first?: string; title?: string; fn: string | null; thread?: { id: string } | null }[];
+  serve: { memberId?: string; pic?: Pic; name: string; first?: string; title?: string; fn: string | null; why?: string; thread?: { id: string } | null }[];
+  know: { memberId?: string; pic?: Pic; name: string; first?: string; title?: string; fn: string | null; thread?: { id: string } | null }[];
   inbox: { who: { id: string; name: string; first: string }; conversationId?: string }[];
   sent: { who: { id: string; name: string; first: string }; conversationId?: string }[];
   teams: { with: { id: string; name: string; first: string; title?: string; fn: string | null } }[];
+  /** Who they are connected with: the picture of someone only a referral or a team brings in. */
+  connected?: { id: string; pic?: Pic | null }[];
   unlisted?: string[];
 }
 
@@ -794,11 +798,12 @@ export interface PeersLike {
 export function directoryRecords<R extends FractionalRec>(records: readonly R[], peers: PeersLike | null): FractionalRec[] {
   const list: FractionalRec[] = onePerPerson(records);
   if (!peers) return list;
+  const picBy = new Map((peers.connected ?? []).map((p) => [p.id, p.pic ?? undefined]));
   const extra: PeerLike[] = [
     ...peers.serve.map((p) => ({ ...p, memberId: p.memberId ?? "", fits: !!p.why && /clients like yours|Crystal Ball/.test(p.why), conversationId: p.thread?.id })),
     ...peers.know.map((p) => ({ ...p, memberId: p.memberId ?? "", conversationId: p.thread?.id })),
-    ...[...peers.inbox, ...peers.sent].map((l) => ({ memberId: l.who.id, name: l.who.name, first: l.who.first, fn: null, conversationId: l.conversationId })),
-    ...peers.teams.map((t) => ({ memberId: t.with.id, name: t.with.name, first: t.with.first, title: t.with.title, fn: t.with.fn })),
+    ...[...peers.inbox, ...peers.sent].map((l) => ({ memberId: l.who.id, name: l.who.name, first: l.who.first, fn: null, conversationId: l.conversationId, pic: picBy.get(l.who.id) })),
+    ...peers.teams.map((t) => ({ memberId: t.with.id, name: t.with.name, first: t.with.first, title: t.with.title, fn: t.with.fn, pic: picBy.get(t.with.id) })),
   ];
   return withPeers(list, extra, peers.unlisted ?? []);
 }

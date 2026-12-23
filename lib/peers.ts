@@ -263,7 +263,7 @@ function peerCard(x: Ctx, memberId: string | null, rec: FractionalRec | undefine
   const both = [...new Set((rec?.seats ?? []).map((st) => x.companyName(x.pubCompany.get(st.co) ?? "")).filter((n): n is string => !!n))].slice(0, 4);
   const card: PeerRec = {
     id: memberId ? T.pubId(memberId) : rec?.id ?? "",
-    ...(memberId ? { memberId: T.pubId(memberId) } : {}),
+    ...(memberId ? { memberId: T.pubId(memberId), pic: picOf(x, memberId) } : {}),
     name,
     first: firstOf(name),
     initials: initialsOf(name),
@@ -451,11 +451,12 @@ function memberOfContact(seed: Seed, s: State, c: ReturnType<typeof contactsOf>[
 
 /* ---------- who the member is connected with ---------- */
 
+/** Their picture, as the directory shows it: a photo or a logo only while they show in Fractionals. */
+const picOf = (x: Ctx, id: string) => picFor(x.prof(id).picture, id, x.prof(id).fractionals === true, T.pubId);
 /** A member as the Connected view names them: the way they chose to show to other members, their own title and picture. */
 function personOf(x: Ctx, id: string): ConnectedPerson {
   const name = x.nameOf(id);
-  const pr = x.prof(id);
-  return { id: T.pubId(id), name, first: firstOf(name), title: x.titleOf(id), fn: x.fnOfMember(id), pic: picFor(pr.picture, id, pr.fractionals === true, T.pubId) };
+  return { id: T.pubId(id), name, first: firstOf(name), title: x.titleOf(id), fn: x.fnOfMember(id), pic: picOf(x, id) };
 }
 /** Which way round a connection came about, read from the referral, the team or the invite that made it. */
 function whyOf(x: Ctx, id: string, link: { why: string; since: string }): ConnectedWhy {

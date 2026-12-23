@@ -30,7 +30,7 @@ export function Side({ onClose, label, foot, children }: { onClose: () => void; 
 export function Chain({ who, title, company, i, id }: { who: { name: string; first: string; id?: string | null; pic?: Pic | null }; title?: string; company: string; i: CoInfo | null; id: string }) {
   const { me } = useApp();
   return (
-    <ol className="cp-chain" aria-label={`You, ${who.first}, ${company}`}>
+    <ol className="cmx-chain" aria-label={`You, ${who.first}, ${company}`}>
       <li>
         <Av name={me.name} s={44} pic={me.picture} />
         <b>You</b>
@@ -41,7 +41,7 @@ export function Chain({ who, title, company, i, id }: { who: { name: string; fir
         {title && <small>{title}</small>}
       </li>
       <li>
-        <CoLink id={id} className="cp-chain-co" label={`Open ${company}`}>
+        <CoLink id={id} className="cmx-chain-co" label={`Open ${company}`}>
           <CoMark i={i} name={company} s={44} />
           <b>{company}</b>
         </CoLink>
@@ -53,33 +53,33 @@ export function Chain({ who, title, company, i, id }: { who: { name: string; fir
 /** Quiet shapes in the place of what is on its way: the same heights as what takes their place. */
 export function CpWait({ line, cards, rows = 4 }: { line: string; cards?: "doors" | "referral"; rows?: number }) {
   return (
-    <div className="cp-wait" aria-busy="true">
+    <div className="cmx-wait" aria-busy="true">
       <span className="w-sr" role="status">
         {line}
       </span>
       {cards === "doors" && (
-        <div className="cp-doors" aria-hidden>
+        <div className="cmx-doors" aria-hidden>
           {[0, 1, 2].map((n) => (
-            <div key={n} className="cp-card">
-              <span className="cp-bone" style={{ width: 88, height: 26 }} />
-              <span className="cp-bone" style={{ width: "80%", height: 24 }} />
-              <span className="cp-bone" style={{ height: 118 }} />
-              <span className="cp-bone" style={{ height: 44 }} />
+            <div key={n} className="cmx-card">
+              <span className="cmx-bone" style={{ width: 88, height: 26 }} />
+              <span className="cmx-bone" style={{ width: "80%", height: 24 }} />
+              <span className="cmx-bone" style={{ height: 118 }} />
+              <span className="cmx-bone" style={{ height: 44 }} />
             </div>
           ))}
         </div>
       )}
-      {cards === "referral" && <div className="cp-card" style={{ height: 256 }} aria-hidden />}
-      <ul className="cp-list" aria-hidden>
+      {cards === "referral" && <div className="cmx-card" style={{ height: 256 }} aria-hidden />}
+      <ul className="cmx-list" aria-hidden>
         {Array.from({ length: rows }, (_, n) => (
           <li key={n}>
-            <span className="cp-bone" style={{ width: 44, height: 44, borderRadius: 99 }} />
-            <span className="cp-who">
-              <span className="cp-bone" style={{ width: 160, height: 18 }} />
-              <span className="cp-bone" style={{ width: 220, height: 14, marginTop: 6 }} />
+            <span className="cmx-bone" style={{ width: 44, height: 44, borderRadius: 99 }} />
+            <span className="cmx-who">
+              <span className="cmx-bone" style={{ width: 160, height: 18 }} />
+              <span className="cmx-bone" style={{ width: 220, height: 14, marginTop: 6 }} />
             </span>
             <span />
-            <span className="cp-bone" style={{ width: 124, height: 44 }} />
+            <span className="cmx-bone" style={{ width: 124, height: 44 }} />
           </li>
         ))}
       </ul>

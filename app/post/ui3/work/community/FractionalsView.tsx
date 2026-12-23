@@ -32,7 +32,8 @@ import { ViewsAct } from "../../viewsAct";
 import { Av, Failed, Sheet } from "../parts";
 import { WIc } from "../icons";
 import { InviteSheetBody } from "./InviteSheet";
-import { doorLine, doorsHead, doorsOf, seatWords, shortTitle, type Door } from "./doors";
+import { fractionalsHead } from "./heads";
+import { doorLine, doorsOf, seatWords, shortTitle, type Door } from "./doors";
 import { Chain, CpWait, HowCredits, Side } from "./pieces";
 
 type Peers = ReturnType<typeof usePeers>["view"];
@@ -46,19 +47,6 @@ const CHIP_WORDS: Record<string, string> = { unlocked: "Opened by you" };
 const PICK_WORDS = { fn: "Function", level: "Level", industry: "Industry they serve", region: "Region they serve" } as const;
 type Pick = keyof typeof PICK_WORDS;
 const num = (n: number) => n.toLocaleString("en-US");
-
-/** The page's one headline: what the member is looking at, with its own count. */
-export function fractionalsHead(x: { view: View; doors: number; rows: number; scoped: boolean; connected: number | null }): string {
-  if (x.view === "connected") return x.connected ? `You're connected with ${plural(x.connected, "fractional")}.` : x.connected === 0 ? "You're not connected with a fractional yet." : "Your connections";
-  if (!x.scoped && x.doors) return doorsHead(x.doors);
-  if (!x.scoped || !x.rows) return "Meet other fractionals.";
-  const one = x.rows === 1;
-  const n = plural(x.rows, "fractional");
-  if (x.view === "same") return `${n} ${one ? "serves" : "serve"} the same clients as you.`;
-  if (x.view === "know") return `${n} ${one ? "is" : "are"} in your contacts.`;
-  if (x.view === "passed") return `${n} referred you a company.`;
-  return `${n} ${one ? "matches" : "match"} your search.`;
-}
 
 export function FractionalsView({ records, data, failed, load, peers, peersFailed, startConnected }: { records: FractionalRec[]; data: ReturnType<typeof useFractionals>["data"]; failed: ReturnType<typeof useFractionals>["failed"]; load: () => Promise<void>; peers: Peers; peersFailed: boolean; /** Counts up each time another page asks for the Connected list. */ startConnected: number }) {
   const c = useApp();
@@ -221,16 +209,16 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
           Your card
         </button>
       </ViewsAct>
-      <div className="cp-hd">
-        <h1 className="cp-h1" tabIndex={-1} aria-busy={waiting || undefined}>
-          {head ?? (failed && !data ? "Meet other fractionals." : <span className="cp-bone cp-bone-h1"><span className="w-sr">Fractionals</span></span>)}
+      <div className="cmx-hd">
+        <h1 className="cmx-h1" tabIndex={-1} aria-busy={waiting || undefined}>
+          {head ?? (failed && !data ? "Meet other fractionals." : <span className="cmx-bone cmx-bone-h1"><span className="w-sr">Fractionals</span></span>)}
         </h1>
         <button type="button" className={`m-btn ${noneYet ? "m-btn-primary" : "m-btn-secondary"}`} onClick={() => setInvite(true)} title={INVITE_EARN_RULE}>
           <WIc n="plus" /> Invite a fractional
         </button>
       </div>
       <form
-        className="cp-find"
+        className="cmx-find"
         role="search"
         onSubmit={(e) => {
           e.preventDefault();
@@ -252,12 +240,12 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
           onKeyDown={(e) => e.key === "Escape" && text && (e.stopPropagation(), clearSearch())}
         />
         {text && (
-          <button type="button" className="cp-find-x" aria-label="Clear search" onClick={clearSearch}>
+          <button type="button" className="cmx-find-x" aria-label="Clear search" onClick={clearSearch}>
             <WIc n="x" />
           </button>
         )}
       </form>
-      <div className="cp-chips" role="group" aria-label="Show">
+      <div className="cmx-chips" role="group" aria-label="Show">
         {views.map((v) => (
           <button key={v.k} type="button" data-fx-view={v.k} aria-pressed={viewOn === v.k} onClick={() => onView(v.k)}>
             {v.label}
@@ -269,9 +257,9 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
         </button>
       </div>
       {(parts.length > 0 || onN > 0) && (
-        <div className="cp-on" role="group" aria-label="Filters on">
+        <div className="cmx-on" role="group" aria-label="Filters on">
           {parts.length > 0 && (
-            <span className="cp-on-heard" data-fx-understood>
+            <span className="cmx-on-heard" data-fx-understood>
               {parts.map((p) => (
                 <Off key={p.kind + p.key} label={p.label} go={() => dropPart(p)} />
               ))}
@@ -301,7 +289,7 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
       ) : (
         <>
           {showDoors && (
-            <div className="cp-doors" data-doors data-n={doors.length}>
+            <div className="cmx-doors" data-doors data-n={doors.length}>
               {doors.map((d, i) => (
                 <DoorCard key={d.r.id} d={d} first={i === 0} onOpen={() => setOpen(d.r.id)} reload={load} />
               ))}
@@ -347,36 +335,36 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
               )}
             </NoOne>
           ) : rows.length > 0 ? (
-            <section className="cp-sec" aria-label={scoped ? "Fractionals" : "Everyone"}>
+            <section className="cmx-sec" aria-label={scoped ? "Fractionals" : "Everyone"}>
               {!scoped && (
                 <>
-                  <span className="cp-tab">Everyone</span>
-                  <h2 className="cp-h2">{showDoors ? "More fractionals, best fit first." : "All fractionals, best fit first."}</h2>
+                  <span className="cmx-tab">Everyone</span>
+                  <h2 className="cmx-h2">{showDoors ? "More fractionals, best fit first." : "All fractionals, best fit first."}</h2>
                 </>
               )}
-              <ul className="cp-list" data-fx-list>
+              <ul className="cmx-list" data-fx-list>
                 {shown.map(row)}
               </ul>
             </section>
           ) : null}
           <div ref={end} aria-hidden />
           {rows.length > n && (
-            <button type="button" className="m-btn m-btn-secondary cp-more" onClick={() => setN((x) => x + STEP)}>
+            <button type="button" className="m-btn m-btn-secondary cmx-more" onClick={() => setN((x) => x + STEP)}>
               Show {Math.min(STEP, rows.length - n)} more
             </button>
           )}
         </>
       )}
       {!inConnected && peers && peers.muted.length > 0 && (
-        <div className="cp-muted w3-host" data-muted>
+        <div className="cmx-muted w3-host" data-muted>
           <MutedList list={peers.muted} />
         </div>
       )}
-      <div className="cp-foot">
-        <button type="button" className="m-btn m-btn-secondary cp-phone" onClick={() => setYou(true)}>
+      <div className="cmx-foot">
+        <button type="button" className="m-btn m-btn-secondary cmx-phone" onClick={() => setYou(true)}>
           Your card
         </button>
-        <HowCredits />
+        {!inConnected && <HowCredits />}
       </div>
 
       {you && (
@@ -400,7 +388,7 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
                 Clear all
               </button>
               <button type="button" className="m-btn m-btn-primary" onClick={() => setFilters(false)}>
-                Show {plural(all.length, "fractional")}
+                {scoped ? `Show ${plural(all.length, "fractional")}` : "Show everyone"}
               </button>
             </>
           }
@@ -437,9 +425,9 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
               <button type="button" className="m-btn m-btn-primary cm3-on" data-first-on onClick={() => (doneFirstCard(), setOpen(null), c.openPage("today"))}>
                 Show me companies
               </button>
-            ) : (
+            ) : canNote(openRec) ? (
               <OwnNote r={openRec} reload={load} />
-            )
+            ) : null
           }
         >
           <CardPanel
@@ -484,7 +472,7 @@ function useConnect(reload?: () => Promise<void>) {
 function MemberConnect({ id, first, peers, reload }: { id: string; first: string; peers: NonNullable<Peers>; reload: () => Promise<void> }) {
   const { busy, run } = useConnect(reload);
   if (peers.connected?.some((p) => p.id === id)) return null;
-  if (peers.asked?.some((p) => p.id === id)) return <span className="cp-sent">Request sent</span>;
+  if (peers.asked?.some((p) => p.id === id)) return <span className="cmx-sent">Request sent</span>;
   return (
     <button type="button" className="fy-link" disabled={!!busy} onClick={() => void run(id, first, true)} data-member-connect>
       <WIc n="plus" /> Connect with {first}
@@ -493,28 +481,29 @@ function MemberConnect({ id, first, peers, reload }: { id: string; first: string
 }
 
 const Off = ({ label, go }: { label: string; go: () => void }) => (
-  <button type="button" className="cp-off" aria-label={`Remove ${label}`} onClick={go}>
+  <button type="button" className="cmx-off" aria-label={`Remove ${label}`} onClick={go}>
     {label} <WIc n="x" />
   </button>
 );
 const FilterGroup = ({ title, children }: { title: string; children: ReactNode }) => (
-  <div className="cp-fg" role="group" aria-label={title}>
+  <div className="cmx-fg" role="group" aria-label={title}>
     <h3>{title}</h3>
-    <div className="cp-chips wrap">{children}</div>
+    <div className="cmx-chips wrap">{children}</div>
   </div>
 );
 const NoOne = ({ title, children }: { title: string; children?: ReactNode }) => (
-  <div className="cp-card" data-fx-empty>
-    <h2 className="cp-h3">{title}</h2>
-    {children && <div className="cp-acts">{children}</div>}
+  <div className="cmx-card" data-fx-empty>
+    <h2 className="cmx-h3">{title}</h2>
+    {children && <div className="cmx-acts">{children}</div>}
   </div>
 );
 
+const canNote = (r: FractionalRec) => !r.memberId && !!r.invite && !!r.name && ["new", "again"].includes(connectStage(r.invite, Date.now()));
 /** Writing your own note before Connect (Connect itself sends on one tap): under their card, for someone not on Merlin yet. */
 function OwnNote({ r, reload }: { r: FractionalRec; reload: () => Promise<void> }) {
   const me = useApp().me;
   const [write, setWrite] = useState(false);
-  if (r.memberId || !r.invite || !r.name || !["new", "again"].includes(connectStage(r.invite, Date.now()))) return null;
+  if (!r.invite || !r.name) return null;
   return (
     <>
       <button type="button" className="m-btn m-btn-secondary" onClick={() => setWrite(true)} data-own-note>
@@ -536,9 +525,9 @@ function PersonAction({ r, reload, onOpen, label, cls = "m-btn m-btn-secondary" 
   );
 }
 const Message = ({ first }: { first: string }) => (
-  <>
+  <span>
     Message<span className="w-sr"> {first}</span>
-  </>
+  </span>
 );
 
 /** A fractional who can open a door: where, the way in, and the message. */
@@ -548,15 +537,15 @@ function DoorCard({ d, first, onOpen, reload }: { d: Door; first: boolean; onOpe
   const locked = !i || (i.c.hidden && !i.c.shownName);
   const f = firstOf(d.r);
   return (
-    <section className={`cp-card cp-door${first ? " first" : ""}`} data-door={d.kind} data-door-who={d.r.id} data-door-co={d.co} data-door-now={d.now ? "1" : "0"}>
-      <span className={`cp-tab${d.kind === "hiring" ? " gold" : ""}`}>{d.kind === "target" ? "Your target" : "Hiring now"}</span>
-      <h2 className="cp-h3">
-        <button type="button" className="cp-open" onClick={onOpen} aria-haspopup="dialog">
+    <section className={`cmx-card cmx-door${first ? " first" : ""}`} data-door={d.kind} data-door-who={d.r.id} data-door-co={d.co} data-door-now={d.now ? "1" : "0"}>
+      <span className={`cmx-tab${d.kind === "hiring" ? " gold" : ""}`}>{d.kind === "target" ? "Your target" : "Hiring now"}</span>
+      <h2 className="cmx-h3">
+        <button type="button" className="cmx-open" onClick={onOpen} aria-haspopup="dialog">
           {doorLine(f, locked ? null : coName(i), d.now)}
         </button>
       </h2>
-      <Chain who={{ name: nameOf(d.r), first: f, id: d.r.id, pic: d.r.pic }} title={shortTitle(leadTitle(d.r))} company={locked ? "Locked company" : coName(i)} i={i} id={d.co} />
-      <div className="cp-go">
+      <Chain who={{ name: nameOf(d.r), first: f, id: d.r.memberId ?? d.r.id, pic: d.r.pic }} title={shortTitle(leadTitle(d.r))} company={locked ? "Locked company" : coName(i)} i={i} id={d.co} />
+      <div className="cmx-go">
         <PersonAction r={d.r} reload={reload} onOpen={onOpen} label={`Message ${f}`} cls={`m-btn ${first ? "m-btn-primary" : "m-btn-secondary"}`} />
       </div>
     </section>
@@ -579,15 +568,15 @@ function Row({ r, same, known, muted, onOpen, reload }: { r: FractionalRec; same
   const pill = muted ? { t: "Muted" } : same && r.onMerlin ? { t: "Same clients", on: true } : known ? { t: "In your contacts" } : !r.onMerlin && r.invite ? { t: "Not on Merlin yet" } : same ? { t: "Same clients", on: true } : null;
   return (
     <li data-fx-card={r.id}>
-      <Av name={r.locked ? "?" : nameOf(r)} s={44} id={r.id} pic={r.pic} hid={r.locked} />
-      <div className="cp-who">
-        <button type="button" className="cp-open" onClick={onOpen} aria-haspopup="dialog">
+      <Av name={r.locked ? "?" : nameOf(r)} s={44} id={r.memberId ?? r.id} pic={r.pic} hid={r.locked} />
+      <div className="cmx-who">
+        <button type="button" className="cmx-open" onClick={onOpen} aria-haspopup="dialog">
           {nameOf(r)}
         </button>
         <span>{[leadTitle(r), said].filter(Boolean).join(" · ")}</span>
       </div>
-      {pill ? <span className={`cp-pill${pill.on ? "" : " off"}`}>{pill.t}</span> : <span className="cp-nopill" />}
-      <div className="cp-go">
+      {pill ? <span className={`cmx-pill${pill.on ? "" : " off"}`}>{pill.t}</span> : <span className="cmx-nopill" />}
+      <div className="cmx-go">
         <PersonAction r={r} reload={reload} onOpen={onOpen} />
       </div>
     </li>
@@ -614,8 +603,8 @@ function Connected({ peers, failed, q, openMember, reload }: { peers: Peers; fai
   const person = (p: ConnectedPerson, name: string, sub: ReactNode, end: ReactNode) => (
     <li key={p.id} data-connected={p.id}>
       <Av name={p.name} s={44} id={p.id} pic={p.pic} />
-      <div className="cp-who">
-        <button type="button" className="cp-open" onClick={() => openMember(p.id)} aria-haspopup="dialog">
+      <div className="cmx-who">
+        <button type="button" className="cmx-open" onClick={() => openMember(p.id)} aria-haspopup="dialog">
           {name}
         </button>
         <span>{sub}</span>
@@ -624,11 +613,11 @@ function Connected({ peers, failed, q, openMember, reload }: { peers: Peers; fai
     </li>
   );
   return (
-    <div className="cp-conn">
+    <div className="cmx-conn">
       {!!peers.asks?.length && (
-        <section className="cp-sec" aria-label="Needs your answer" data-conn="asks">
-          <span className="cp-tab gold">Needs your answer</span>
-          <ul className="cp-list conn">
+        <section className="cmx-sec" aria-label="Needs your answer" data-conn="asks">
+          <span className="cmx-tab gold">Needs your answer</span>
+          <ul className="cmx-list conn">
             {peers.asks.map((p, i) =>
               person(
                 p,
@@ -648,34 +637,34 @@ function Connected({ peers, failed, q, openMember, reload }: { peers: Peers; fai
         </section>
       )}
       {all.length > 0 && (
-        <section className="cp-sec" aria-label="Connected" data-conn="connected">
-          <span className="cp-tab">Connected</span>
+        <section className="cmx-sec" aria-label="Connected" data-conn="connected">
+          <span className="cmx-tab">Connected</span>
           {list.length ? (
-            <ul className="cp-list conn">
+            <ul className="cmx-list conn">
               {list.map((p) =>
                 person(
                   p,
                   p.name,
                   <>
                     {p.title}
-                    {p.title && <i className="cp-dot"> · </i>}
-                    <span className="cp-why">{connectedLine(p.why, p.first)}</span>
+                    {p.title && <i className="cmx-dot"> · </i>}
+                    <span className="cmx-why">{connectedLine(p.why, p.first)}</span>
                   </>,
-                  <div className="cp-go">
+                  <div className="cmx-go">
                     <ConnectButton member={{ id: p.id, first: p.first }} conversationId={p.conversationId} label={<Message first={p.first} />} className="m-btn m-btn-secondary" />
                   </div>,
                 ),
               )}
             </ul>
           ) : (
-            <p className="cp-mut">Nobody you&apos;re connected with matches &quot;{q.trim()}&quot;.</p>
+            <p className="cmx-mut">Nobody you&apos;re connected with matches &quot;{q.trim()}&quot;.</p>
           )}
         </section>
       )}
       {!!peers.asked?.length && (
-        <section className="cp-sec" aria-label="Waiting" data-conn="waiting">
-          <span className="cp-tab">Waiting</span>
-          <ul className="cp-list conn">{peers.asked.map((p) => person(p, `Waiting for ${p.first}`, p.title, <span className="cp-sent">Request sent</span>))}</ul>
+        <section className="cmx-sec" aria-label="Waiting" data-conn="waiting">
+          <span className="cmx-tab">Waiting</span>
+          <ul className="cmx-list conn">{peers.asked.map((p) => person(p, `Waiting for ${p.first}`, p.title, <span className="cmx-sent">Request sent</span>))}</ul>
         </section>
       )}
     </div>

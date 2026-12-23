@@ -12,7 +12,7 @@
  *   The list        a table (Name, Function, Seats held, Companies in common, Industries, Evidence
  *                   shown, Open to leads, and How you know them as an eighth column) or cards, with
  *                   chips that narrow it and Ask Merlin, which sets the chips from plain words
- *   The card        a row opens it on the right: Message, Refer it to a fractional, Team up, and tabs
+ *   The card        a row opens it on the right: Message, Refer a company, Team up, and tabs
  *                   Seats, Evidence (only the cases they chose to show, the client hidden) and
  *                   Connection (how you are connected)
  *   Your card       what other members see of you, with the privacy switches, your one line and
@@ -101,8 +101,8 @@ const TINTS = ["#E3E8F7", "#E8F3EE", "#FFE7A8", "#F3E8F5", "#DDF0F7", "#FBE3D6"]
 const tintOf = (id: string) => TINTS[[...id].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 7) % TINTS.length];
 
 /** A fractional's picture (app/ui/Avatar.tsx): the one they chose where their card shows, else the Nomad for them; a lock while the name is locked. */
-function Face({ r, size = 32 }: { r: Pick<FractionalRec, "id" | "initials" | "locked" | "name" | "pic">; size?: number }) {
-  return <Avatar className="fy-av" name={r.name ?? r.initials ?? "?"} id={r.id} pic={r.pic} hid={!r.initials} px={size} label="" style={{ width: size, height: size, flexBasis: size }} />;
+function Face({ r, size = 32 }: { r: Pick<FractionalRec, "id" | "memberId" | "initials" | "locked" | "name" | "pic">; size?: number }) {
+  return <Avatar className="fy-av" name={r.name ?? r.initials ?? "?"} id={r.memberId ?? r.id} pic={r.pic} hid={!r.initials} px={size} label="" style={{ width: size, height: size, flexBasis: size }} />;
 }
 
 const nameOf = (r: FractionalRec) => r.name ?? "A fractional";
@@ -853,7 +853,7 @@ export function PassButtonFor({ r, className = "btn fy-btn-line", open: shown, o
   return (
     <>
       <button type="button" className={className} disabled={off} title={off ? `${firstOfRec(r)} is not taking leads right now.` : undefined} onClick={() => setOpen(true)}>
-        Refer it to a fractional
+        Refer a company
       </button>
       {open && <PassSheet from="record" to={{ id: r.memberId, first: firstOfRec(r) }} infos={c.infos} onClose={() => setOpen(false)} />}
     </>
@@ -979,7 +979,7 @@ function LeadsStrip({ peers, first, all, onAll, focus, openTeam }: { peers: Retu
         "Referrals sent",
         byItems,
         peers.sent.length ? `${peers.sent.length} referred · ${taken} taken · ${won} won${earned ? ` · ${earned} credits earned` : ""}` : `${peers.passesLeft} of 10 referrals left today`,
-        "No referrals sent yet. Open a card and choose Refer it to a fractional. You earn 5 credits when it is taken.",
+        "No referrals sent yet. Open a card and choose Refer a company. You earn 5 credits when it is taken.",
       )}
     </section>
   );
