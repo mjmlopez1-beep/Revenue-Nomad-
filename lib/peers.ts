@@ -1349,7 +1349,8 @@ export function referEmail(o: { from: string; head: string; facts: string; line?
 
 /** The open link page (/l/<key>), as a person not on Merlin sees it. Only what the sender could see; never contact details, rates or other members. */
 export interface LeadPage {
-  state: "open" | "expired" | "off" | "joined";
+  /** `joined`: taken, and in their pipeline. `gone`: taken, and not there (never says why). */
+  state: "open" | "expired" | "off" | "joined" | "gone";
   from: string;
   head: string;
   facts: string[];
@@ -1374,8 +1375,9 @@ export async function leadLinkPage(key: string, nowMs = Date.now()): Promise<Lea
   const label = x.companyName(l.companyId) ?? describedOf(x, l.companyId).replace(/^A /, "a ");
   const st = linkStatus(l, nowMs);
   const f = leadFactsOf(x, l.companyId, l.roleId);
+  const inPipe = !!l.joined && (s.pipeline?.[l.joined]?.entries ?? []).some((e) => e.companyId === l.companyId);
   return {
-    state: st === "accepted" ? "joined" : st === "off" ? "off" : st === "expired" ? "expired" : "open",
+    state: st === "accepted" ? (inPipe ? "joined" : "gone") : st === "off" ? "off" : st === "expired" ? "expired" : "open",
     from: first,
     head: `${first} thinks ${label} fits you.`,
     facts: f.facts,
@@ -1414,6 +1416,24 @@ export async function acceptLeadLink(key: string, nowMs = Date.now()): Promise<s
   });
 }
 
+/**
+ * Accept by someone signed in, on a lead sent to their own address: in their pipeline at once, by the same step as at
+ * sign-in (settleLeadLinks: once, whoever taps twice), and where to see it. Null when it isn't theirs, or it ended: the
+ * page's ordinary answer (acceptLeadLink).
+ */
+export async function acceptOwnLead(key: string, memberId: string, nowMs = Date.now()): Promise<string | null> {
+  const k = String(key ?? "").slice(0, 64);
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const l = (s.peers?.links ?? []).find((y) => y.key === k);
+  const mail = (T.memberIndex(seed, s).byId.get(memberId)?.email ?? "").toLowerCase();
+  if (!l || !mail || l.email !== mail) return null;
+  if (!l.joined && linkStatus(l, nowMs) === "sent") await settleLeadLinks(memberId, l.id);
+  const now = ((await loadState()).peers?.links ?? []).find((y) => y.id === l.id);
+  if (now?.joined !== memberId) return null;
+  // Settled with nothing to add (one of them blocked the other): Home.
+  return now.passId ? `/?c=${T.pubId(now.companyId)}` : "/";
+}
+
 /** The links a member's join settles: their address, else Accept tapped and a join through that sender's code after it. */
 function linkMatches(seed: Seed, s: State, memberId: string): LeadLink[] {
   const idx = T.memberIndex(seed, s);
@@ -1432,18 +1452,19 @@ function linkMatches(seed: Seed, s: State, memberId: string): LeadLink[] {
 
 /**
  * A person a member referred joined (PMF F4): connected with the sender (their pair thread, the reason its first
- * message) and the lead waiting at Target in their pipeline. Run at sign-in. True when something changed.
+ * message) and the lead waiting at Target in their pipeline. Run at sign-in, and at Accept by a member (`only`: that link's id). True when something changed.
  */
-export async function settleLeadLinks(memberId: string): Promise<boolean> {
+export async function settleLeadLinks(memberId: string, only?: string): Promise<boolean> {
   const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
-  if (!linkMatches(seed0, s0, memberId).length) return false;
+  const due = (seed: Seed, s: State) => linkMatches(seed, s, memberId).filter((l) => !only || l.id === only);
+  if (!due(seed0, s0).length) return false;
   await T.mutate((s, seed) => {
     const nowMs = Date.now();
     const now = new Date(nowMs).toISOString();
     const idx = T.memberIndex(seed, s);
     const them = idx.byId.get(memberId);
     if (!them) return;
-    for (const l of linkMatches(seed, s, memberId)) {
+    for (const l of due(seed, s)) {
       l.joined = memberId;
       l.joinedAt = now;
       const sender = idx.byId.get(l.by);
@@ -1452,7 +1473,8 @@ export async function settleLeadLinks(memberId: string): Promise<boolean> {
       if (!x.g.companies.has(l.companyId) || x.blocked(memberId, sender.id) || x.blocked(sender.id, memberId)) continue;
       const roleOk = l.roleId && openRolesAt(x, l.companyId).some((e) => e.id === l.roleId) ? l.roleId : undefined;
       const note = [l.why, l.way ? wayTheirs(l.way, firstOf(sender.name)) : ""].filter(Boolean).join(" ");
-      const { q } = startPass(x, them, l.companyId, roleOk, roleOk ? "role" : "record", note, now, !x.hiddenCo(l.companyId));
+      // Opens for them alone, free, exactly as a lead passed in the app: when the sender could see it as they sent it, or can now.
+      const { q } = startPass(x, them, l.companyId, roleOk, roleOk ? "role" : "record", note, now, !!l.gift || !x.hiddenCo(l.companyId));
       l.passId = q.id;
       // Waiting in their pipeline when they finish (spec): taken at once, at Target. No credits change hands here.
       q.status = "taken";
@@ -1637,7 +1659,7 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         const way = a.way ? wayOf(x, coId) : null;
         const at = takeAddress(s, email, nowMs);
         if (!at) throw new ActionError("Merlin has emailed them enough this week.");
-        const l: LeadLink = { id: newId("ll"), key: randomBytes(18).toString("base64url"), by: me.id, companyId: coId, ...(roleId ? { roleId } : {}), name, email, why, ...(way ? { way } : {}), at: now, exp: new Date(nowMs + LINK_DAYS * DAY).toISOString(), sent: at };
+        const l: LeadLink = { id: newId("ll"), key: randomBytes(18).toString("base64url"), by: me.id, companyId: coId, ...(roleId ? { roleId } : {}), name, email, why, ...(way ? { way } : {}), gift: !x.hiddenCo(coId), at: now, exp: new Date(nowMs + LINK_DAYS * DAY).toISOString(), sent: at };
         list.push(l);
         return { message: `Sent. Merlin emailed ${firstOf(name)} the lead.`, me: me.id, out: linkOut(x, l, base) };
       }
@@ -1659,7 +1681,7 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         if (!emailEnabled()) throw new ActionError("Merlin can't send email right now. Try again later.");
         const at = takeAddress(s, l.email, nowMs);
         if (!at) throw new ActionError("Merlin has emailed them enough this week.");
-        const fresh: LeadLink = { ...l, id: newId("ll"), key: randomBytes(18).toString("base64url"), at: now, exp: new Date(nowMs + LINK_DAYS * DAY).toISOString(), sent: at };
+        const fresh: LeadLink = { ...l, gift: !x.hiddenCo(l.companyId), id: newId("ll"), key: randomBytes(18).toString("base64url"), at: now, exp: new Date(nowMs + LINK_DAYS * DAY).toISOString(), sent: at };
         delete fresh.off;
         delete fresh.tapped;
         (p.links ??= []).push(fresh);
