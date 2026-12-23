@@ -1,0 +1,240 @@
+/**
+ * Checks of Warm paths that starts with who to go after now (RN_WARM2, lib/paths/warm2.ts and warm2Core.ts), on the
+ * made-up world in scripts/warm2-world.mts:
+ *
+ *   npx tsx scripts/test-warm2.mts
+ *
+ * No private data, no network. What each person's standing makes the first step, what each connected source changes, search,
+ * locked companies, blocks and hidden members, asks that wait and asks nobody can help with, the people a member's own
+ * Claude found waiting for their Keep, and the switch off leaving today's answers as they are.
+ */
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import * as X from "./warm2-world.mts";
+
+let passed = 0;
+let failed = 0;
+const check = (name: string, ok: boolean, detail?: unknown) => {
+  ok ? passed++ : failed++;
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || detail === undefined ? "" : `: ${JSON.stringify(detail)}`.slice(0, 900)}`);
+};
+const dir = mkdtempSync(path.join(tmpdir(), "rn-warm2-"));
+X.writeWorld(dir);
+for (const k of ["RN_PATHS", "RN_SUGGEST", "RESEND_API_KEY", "RN_BILLING", "RN_SEND", "RN_SCAN_TEST", "RN_BACKUP_S3_ENDPOINT", "RN_GOOGLE_API_TEST"]) delete process.env[k];
+Object.assign(process.env, X.ENV, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "intel-seed.json"), RN_WARM2: "1", RN_STARTER_CREDITS: "25" });
+
+type C = typeof import("../lib/paths/warm2Core.ts");
+type Home = import("../lib/paths/warm2Core.ts").W2Home;
+type Co = import("../lib/paths/warm2Core.ts").W2Company;
+type Person = import("../lib/paths/warm2Core.ts").W2Person;
+type List = import("../lib/paths/warm2Core.ts").W2List;
+type Hit = import("../lib/paths/warm2Core.ts").W2Hit;
+type MapV = import("../lib/paths/warm2Core.ts").W2Map;
+
+async function main() {
+  const K: C = await import("../lib/paths/warm2Core.ts");
+  const W = await import("../lib/paths/warm2.ts");
+  const P = await import("../lib/paths/index.ts");
+  const Ways = await import("../lib/paths/ways.ts");
+  const t = await import("../lib/table.ts");
+  const G = await import("../lib/google/index.ts");
+  const T = t.tableInternals;
+  const pub = (id: string) => T.pubId(id);
+  const home = async (k: string) => (await W.w2Home(X.TOK(k))) as Home;
+  const company = async (k: string, id: string) => (await W.w2Company(X.TOK(k), pub(id))) as Co;
+  const person = async (k: string, id: string) => (await W.w2Person(X.TOK(k), id)) as Person;
+  const list = async (k: string, l: string) => (await W.w2List(X.TOK(k), l, 0)) as List;
+  const search = async (k: string, q: string) => (await W.w2Search(X.TOK(k), q)) as Hit;
+
+  /* ---------- the switch off ---------- */
+  console.log("\nThe switch off");
+  const names = (v: unknown) => JSON.stringify(v);
+  const stable = (v: unknown) => names(v).replace(/"at":"[^"]+"/g, "");
+  delete process.env.RN_WARM2;
+  await P.importConnections(X.TOK("jo"), X.LINKEDIN);
+  const offWarm = stable(await Ways.warmView(X.TOK("jo")));
+  const offView = (await t.getTable?.(X.TOK("jo")).catch(() => null)) as { me?: object } | null;
+  for (const [n, v] of [["home", await W.w2Home(X.TOK("jo"))], ["list", await W.w2List(X.TOK("jo"), "now", 0)], ["person", await W.w2Person(X.TOK("jo"), "x")], ["company", await W.w2Company(X.TOK("jo"), pub(X.CO.halcyon))], ["search", await W.w2Search(X.TOK("jo"), "Dana")], ["map", await W.w2Map(X.TOK("jo"))], ["found", await W.w2Found(X.TOK("jo"))]] as const)
+    check(`off: ${n} answers only that it is off`, names(v) === '{"on":false}', v);
+  for (const f of [() => W.w2Ask(X.TOK("jo")), () => W.w2Keep(X.TOK("jo"), [])]) check("off: nothing can be asked or kept", await f().then(() => false, (e: Error) => /isn't on/.test(e.message)));
+  const RELS = (await import("../lib/google/compute.ts")).relationships;
+  check("off: the relationships a member's Claude may save are the ones before", !RELS().includes("introduced you before") && RELS().length === 7);
+  process.env.RN_WARM2 = "1";
+  check("on: Warm paths' own list is the same answer, to the letter", stable(await Ways.warmView(X.TOK("jo"))) === offWarm);
+  if (offView?.me) check("off: the member's own record says nothing of it", !("warm2" in offView.me));
+
+  for (const k of ["li", "free"]) await P.importConnections(X.TOK(k), X.LINKEDIN);
+  await P.importContacts(X.TOK("csv"), X.CSV);
+
+  /* ---------- the words ---------- */
+  console.log("\nThe first step, by how they stand");
+  const w = (rel: import("../lib/paths/warm2Core.ts").Rel, email: string | null = null) => ({ first: "Dana", rel, email });
+  const S = (rel: Parameters<typeof w>[0], o: Parameters<C["stepOf"]>[1] = {}, email: string | null = null) => K.stepOf(w(rel, email), o);
+  check("connected: ask on Merlin", S("connected")?.label === "Ask Dana" && S("connected")?.kind === "ask");
+  check("connected and decides: write, nobody in between", S("connected", { decides: true })?.label === "Write to Dana");
+  check("on Merlin, not connected: connect", S("known")?.kind === "connect" && S("new")?.kind === "connect");
+  check("asked to connect: nothing more to tap", S("requested")?.still === true);
+  check("not on Merlin: email with Google and an address, else write", S("contact", { google: true }, "a@b.example")?.label === "Email Dana" && S("contact", {}, "a@b.example")?.label === "Write to Dana" && S("contact", { google: true })?.label === "Write to Dana");
+  check("gone quiet: catch up", S("quiet")?.label === "Catch up");
+  check("said not now: no step, and no word of it", S("closed") === null && !/no|declin|refus/i.test(K.REL_WORDS.closed));
+  check("asked already: Asked", S("connected", { asked: true })?.kind === "asked");
+  const note = K.meetNote("Theo", "Jordan", "Fractional VP Sales", { co: { id: "x", name: "Fernhill Data" }, kind: "SaaS" });
+  check("never met: the note says how the member could help and asks for nothing", /Happy to introduce you/.test(note) && !/introduc(e|ing) me|would you be open|could you/i.test(note), note);
+  const every = [note, K.connectNote("A", "B"), ...Object.values(K.congratsNote("A", "C", "B")), ...Object.values(K.catchupNote("A", "B")), ...Object.values(K.askNote("A", "C", "B")), K.offerNote("A", "C"), K.DEEPER_PROMPT, K.DEEPER_HOW("Claude")];
+  check("no em dash and no tool words in any note", every.every((x) => !/[\u2013\u2014]|\bAI\b/.test(x)));
+  check("what Claude is asked never asks for a message", /Never the messages/.test(K.DEEPER_PROMPT));
+
+  /* ---------- home ---------- */
+  console.log("\nHome, by what is connected");
+  const jo = await home("jo");
+  const card = (h: Home, id: string) => h.cards.find((c) => c.co.id === pub(id));
+  check("companies to go after now: a fit, a need and a way in, and the count is all of them", jo.lead === "now" && jo.now === jo.cards.length && jo.cards.every((c) => c.co.zone === "go" && c.co.need && c.way), jo.cards.map((c) => c.co.name));
+  check("a company that does not fit is nowhere", ![...jo.cards, ...(await list("jo", "keep")).cards, ...(await list("jo", "find")).cards].some((c) => c.co.name === "Offbeat Farm"));
+  check("the headline and the merged count", K.homeHead(jo) === `${jo.now} companies to go after now.` && K.knownLine(jo) === `Picked from ${jo.known} people you know.`, [K.homeHead(jo), K.knownLine(jo)]);
+  check("the need reads as what is new there", K.factOf(card(jo, X.CO.halcyon)!.co) === "Halcyon Freight is hiring a Fractional VP Sales.");
+  check("Dana, connected and there now, leads Halcyon", card(jo, X.CO.halcyon)?.way?.who.first === "Dana" && card(jo, X.CO.halcyon)?.way?.who.rel === "connected");
+  check("the member knows who decides at Juniper: writing to them comes first", card(jo, X.CO.juniper)?.way?.decides === true && card(jo, X.CO.juniper)?.way?.who.first === "Uma");
+  check("Noor is not on Merlin, and has the address the member's Google holds", card(jo, X.CO.fernhill)?.way?.who.rel === "contact" && card(jo, X.CO.fernhill)?.way?.who.email === "noor@fe.example");
+  check("each row counts what its list holds, and none is empty", jo.rows.every((r) => r.n > 0));
+  for (const r of jo.rows.filter((x) => x.k !== "moved")) check(`row ${r.k}: its list holds ${r.n}`, (await list("jo", r.k)).n === r.n, (await list("jo", r.k)).n);
+  check("someone the member knows just joined a company that fits", jo.rows.some((r) => r.k === "moved" && r.title === "Marcus just joined Tidewell"), jo.rows);
+  const li = await home("li");
+  check("LinkedIn only: 'Your ways in', never warmest, and the file's own count", K.waysHead(li.has.google || li.has.signedOut) === "Your ways in" && /LinkedIn connections/.test(K.knownLine(li) ?? ""), K.knownLine(li));
+  check("...and a company's list is not called warmest", !(await company("li", X.CO.halcyon)).closeness && !/warm/i.test(K.waysTitle(await company("li", X.CO.halcyon)) + K.companyHead(await company("li", X.CO.halcyon))));
+  const go = await home("go");
+  check("Google only", go.has.google && !go.has.linkedin && K.waysHead(true) === "Your warmest ways in" && /Google contact/.test(K.knownLine(go) ?? ""));
+  const csv = await home("csv");
+  check("a contacts file only", csv.has.csv && !csv.has.google && csv.now > 0 && /in your contacts file/.test(K.knownLine(csv) ?? ""), K.knownLine(csv));
+  const out = await home("out");
+  check("Google signed out: said, and what it had still shows", out.has.signedOut && !out.has.google && out.now > 0);
+  const none = await home("none");
+  check("nothing connected: how many fit, who already knows some, and no made-up number", none.lead === "none" && none.known === 0 && none.now === 0 && none.fits > 0 && none.meet.length > 0 && K.homeHead(none) === `${none.fits} companies fit you. See who can get you in.` && K.knownLine(none) === null, none);
+
+  /* ---------- people ---------- */
+  console.log("\nPeople");
+  const idOf = async (k: string, q: string) => (await search(k, q)).people[0]?.id ?? "";
+  const dana = await person("jo", await idOf("jo", "dana whit"));
+  check("Dana: connected, the companies they can help with, and the ask's note names nobody's contacts", dana.who.rel === "connected" && dana.n >= 2 && dana.cos.every((c) => !!c.way.note), dana.cos.map((c) => c.co.name));
+  const priya = await person("jo", await idOf("jo", "Priya"));
+  check("Priya: on Merlin and known, not connected yet", priya.who.rel === "known" && K.personHead(priya) === "Connect with Priya first.", priya.who);
+  const theo = await person("jo", await idOf("jo", "Theo"));
+  check("Theo: never met, and what the member could do for them", theo.who.rel === "new" && !!theo.help && K.personHead(theo) === "Meet Theo before you ask.", theo.who);
+  check("Theo: only the public title, never an address", theo.who.email === null);
+  const olga = await person("jo", await idOf("jo", "Olga"));
+  check("Olga: gone quiet", olga.who.rel === "quiet" && K.personHead(olga) === "Catch up with Olga first.", olga.who);
+  const marcus = await person("jo", await idOf("jo", "Marcus"));
+  check("Marcus: congratulate first, on the company they joined", marcus.moved?.name === "Tidewell" && marcus.cos[0]?.co.name === "Tidewell" && K.personHead(marcus) === "Say congrats to Marcus first.", marcus);
+  const waiting = await list("jo", "wait");
+  check("Ravi: a request waits", waiting.waiting.some((x) => x.kind === "connect" && x.who?.first === "Ravi"), waiting.waiting);
+  check("Cleo said not now: nowhere in what waits, and never told", !names(waiting).includes("Cleo"));
+
+  /* ---------- companies ---------- */
+  console.log("\nOne company");
+  const hal = await company("jo", X.CO.halcyon);
+  check("every way in, and who decides", hal.ways[0].who.first === "Dana" && hal.decider?.label === "Ruth Aldermade", hal);
+  check("nobody the member knows decides there: a note straight to them is offered too", hal.direct?.first === "Ruth");
+  const jun = await company("jo", X.CO.juniper);
+  check("Juniper: Uma, who decides, before Dana, who used to work there", jun.ways[0].who.first === "Uma" && jun.ways.some((x) => x.who.first === "Dana") && jun.direct === null, jun.ways.map((x) => x.who.first));
+  const bri = await company("jo", X.CO.brightline);
+  check("a decision maker whose name isn't open yet is not named", bri.decider?.named === false && !names(bri).includes("Cobbmade"), bri.decider);
+  check("no way in: meet the member who could open it", !bri.ways.length && bri.meet[0]?.who.first === "Theo" && K.companyHead(bri) === "Meet Theo, your best way into Brightline.");
+
+  /* ---------- search ---------- */
+  console.log("\nSearch");
+  for (const q of ["halcyon", "ha.example", "https://www.ha.example/about", "HALCYON fre"]) check(`"${q}" finds Halcyon Freight`, (await search("jo", q)).companies.some((c) => c.co.id === pub(X.CO.halcyon)), await search("jo", q));
+  check("a company says who gets the member in", (await search("jo", "halcyon")).companies[0]?.through === "Dana");
+  check("a person by any word of their name", (await search("jo", "sale")).people.some((p) => p.name === "Noor Salemade"));
+  check("nobody and nothing: the typed words come back to look into", (await search("jo", "Zzyx Unknownmade")).unknown === "Zzyx Unknownmade");
+
+  /* ---------- privacy ---------- */
+  console.log("\nPrivacy");
+  const all = async (k: string) => [await home(k), ...(await Promise.all(["now", "keep", "find", "meet", "wait"].map((l) => list(k, l)))), await W.w2Map(X.TOK(k)), await company(k, X.CO.shut), await search(k, "Rex"), await search(k, "Hana"), await search(k, "Bea")];
+  const joAll = names(await all("jo"));
+  check("someone the member blocked is nowhere, though they are in the member's own file", !joAll.includes("Blockmade"));
+  const bea = (await search("jo", "Bea")).people[0];
+  const beaP = await person("jo", bea?.id ?? "");
+  check("someone who blocked the member is only the member's own contact: no Merlin status, no way to message, no hint", beaP.who?.rel === "contact" && beaP.who.member === null && !/Merlin/.test(K.statusOf(beaP.who)) && !/Merlin|block/i.test(bea.status), beaP.who);
+  check("someone who keeps out of the directory is nowhere for a member who does not know them", !names(await all("go")).includes("Hidemade") && !joAll.includes("Hidemade"));
+  check("...and a person's page can't be opened by guessing their public id", names(await W.w2Person(X.TOK("jo"), `u${pub("mem_hana")}`)) === '{"none":true}' && names(await W.w2Person(X.TOK("jo"), `u${pub("mem_rex")}`)) === '{"none":true}' && names(await W.w2Person(X.TOK("jo"), `u${pub("mem_bea")}`)) === '{"none":true}');
+  check("another member's contacts are never in an answer", !names(await all("none")).includes("Salemade") && !names(await all("li")).includes("Quietmade"));
+  const fr = await home("free");
+  const lock = await company("free", X.CO.locked);
+  const frAll = names(await all("free")) + names(lock) + names(await search("free", "Lock")) + names(await search("free", "lo.example"));
+  check("a locked company is described, never named, and nobody on the way into it is", !frAll.includes("Secretqa") && !frAll.includes('"lo.example"') && lock.locked && !lock.ways.length && !lock.decider, lock);
+  check("...its page is counted, not hidden", fr.locked > 0 && fr.lockedIds.length > 0);
+  const lockP = (await search("free", "Friendmade")).people[0];
+  check("...and the member's own contact there says no company", !!lockP && !names(await person("free", lockP.id)).includes("Secretqa"));
+  check("no internal id leaves the server", !/"(c_[a-z]{2}|mem_[a-z]+|e_[a-z_]+)"/.test(joAll + frAll), /"(c_[a-z]{2}|mem_[a-z]+|e_[a-z_]+)"/.exec(joAll + frAll)?.[0]);
+  check("nothing anywhere counts who gives and who gets", !/gave|given|owed|received|tally/i.test(joAll));
+
+  /* ---------- asks ---------- */
+  console.log("\nAsks that wait, and ones that can't");
+  const ask = async (co: string, route: string) => {
+    await Ways.wayAct(X.TOK("jo"), pub(co), { do: "go", route });
+    await Ways.wayAct(X.TOK("jo"), pub(co), { do: "step", step: 1, answer: "sent" });
+  };
+  await ask(X.CO.juniper, jun.ways.find((x) => x.who.first === "Dana")!.route);
+  const jun2 = await company("jo", X.CO.juniper);
+  check("asked: Dana reads Asked at Juniper", jun2.ways.find((x) => x.who.first === "Dana")?.asked === true, jun2.ways);
+  const hal2 = await company("jo", X.CO.halcyon);
+  check("...and at Halcyon the page knows Dana still has an open ask", hal2.ways[0].who.asked?.company === pub(X.CO.juniper) && !hal2.ways[0].asked);
+  check("...and it waits in the list", (await list("jo", "wait")).waiting.some((x) => x.kind === "ask" && x.who?.first === "Dana"));
+  await T.mutate((s) => {
+    for (const p of Object.values((s as unknown as { routes: Record<string, Record<string, { log: { k: string; at: string }[] }>> }).routes.mem_jo)) for (const l of p.log) l.at = X.ago(9);
+  });
+  const quiet = (await list("jo", "wait")).waiting.find((x) => x.kind === "ask");
+  check("nine days on: another way is the better next step", quiet?.quiet === true && (await company("jo", X.CO.juniper)).ways[0].who.first === "Uma", quiet);
+  await ask(X.CO.halcyon, hal.ways[0].route);
+  await Ways.wayAct(X.TOK("jo"), pub(X.CO.halcyon), { do: "step", step: 2, answer: "cant" });
+  const hal3 = await company("jo", X.CO.halcyon);
+  check("Dana can't help there: gone from the ways in, and nothing says so", !hal3.ways.some((x) => x.who.first === "Dana") && !/can't help|said no|declin/i.test(names(hal3)), hal3.ways);
+
+  /* ---------- the map ---------- */
+  console.log("\nThe map");
+  const map = (await W.w2Map(X.TOK("jo"))) as MapV;
+  check("within its limits, with how many more", map.people.filter((p) => !p.isNew).length <= K.W2_MAP_PEOPLE && map.companies.length <= K.W2_MAP_COS && map.more.companies >= 0);
+  check("every line on it ends at someone on it", map.companies.every((c) => c.via.every((v) => map.people.some((p) => p.id === v))));
+
+  /* ---------- Claude ---------- */
+  console.log("\nWhat the member's own Claude found");
+  const mem = (await t.memberForToken(X.TOK("jo")))!;
+  const entry = (name: string, company: string, more: object = {}) => ({ company, person_name: name, person_title: "COO", relationship: "introduced you before", emails: 9, last_contact: X.ago(100).slice(0, 10), both_ways: true, ...more });
+  const before = await P.pathsView(X.TOK("jo"));
+  const direct = await G.saveFromClaude(mem, [entry("Direct Savemade", "lu.example")] as never);
+  check("saved outside this flow: in at once, as before", !("waiting" in (direct as object)) && names((await loadS()).network?.mem_jo?.claude).includes("Direct Savemade"), direct);
+  await W.w2Ask(X.TOK("jo"));
+  const held = (await G.saveFromClaude(mem, [entry("Kit Foundmade", "no.example"), entry("Lee Foundmade", "ce.example"), entry("Sly Foundmade", "lo.example")] as never)) as { waiting?: number };
+  check("asked from Warm paths: the people wait", held.waiting === 3, held);
+  const h2 = await home("jo");
+  check("...and count nowhere until kept", h2.found === 3 && !names((await loadS()).network?.mem_jo?.claude).includes("Foundmade") && !(await search("jo", "Foundmade")).people.length && names(await P.pathsView(X.TOK("jo"))).length >= names(before).length - 1 && !names(await P.pathsView(X.TOK("jo"))).includes("Foundmade"));
+  const found = (await W.w2Found(X.TOK("jo"))) as { list: import("../lib/paths/warm2Core.ts").W2Found[] };
+  check("...the list says who and how, and never names a locked company", found.list.length === 3 && found.list.some((x) => /Introduced you to a client before/.test(x.line)) && !names(found).includes("Secretqa"), found);
+  check("a message's words are refused, waiting or not", await G.saveFromClaude(mem, [{ ...entry("Bo Foundmade", "no.example"), snippet: "Hi, thanks for the call" }] as never).then(() => false, () => true));
+  check("nobody else can keep or see them", ((await W.w2Found(X.TOK("li"))) as { list: unknown[] }).list.length === 0 && (await W.w2Keep(X.TOK("li"), found.list.map((x) => x.id))).kept === 0);
+  const kept = await W.w2Keep(X.TOK("jo"), found.list.filter((x) => x.name.startsWith("Kit")).map((x) => x.id));
+  const after = await loadS();
+  check("kept: Kit counts, the rest are gone and nothing of them stays", kept.kept === 1 && names(after.network?.mem_jo?.claude).includes("Kit Foundmade") && !names(after).includes("Lee Foundmade") && !names(after).includes("Sly Foundmade") && !after.network?.mem_jo?.waiting, kept);
+  check("...and Kit is found by name", (await search("jo", "Kit Found")).people.length === 1);
+  const later = await G.saveFromClaude(mem, [entry("Max Aftermade", "no.example")] as never);
+  check("after the Keep, a save is in at once again", !("waiting" in (later as object)), later);
+
+  /* ---------- nothing of it reaches a pod or a message ---------- */
+  const { readFileSync, readdirSync, statSync } = await import("node:fs");
+  const files = (d: string): string[] => readdirSync(d).flatMap((f) => ((p) => (statSync(p).isDirectory() ? files(p) : [p]))(path.join(d, f)));
+  const users = files("lib").concat(files("app")).filter((f) => /\.tsx?$/.test(f) && /paths\/warm2"/.test(readFileSync(f, "utf8")));
+  check("only Warm paths' own route reads it: never an email, Slack, a webhook, the connector or a pod", users.join() === "app/api/paths/route.ts", users);
+  const src = ["lib/paths/warm2.ts", "app/post/ui3/warm2/data.ts", "app/post/ui3/warm2/Warm2.tsx", "app/post/ui3/warm2/Notes.tsx"].map((f) => readFileSync(f, "utf8")).join("\n");
+  check("nothing it reads is written to a log", !/console\./.test(src));
+
+  async function loadS() {
+    return t.loadState();
+  }
+}
+main()
+  .catch((e) => (failed++, console.error(e)))
+  .finally(() => {
+    rmSync(dir, { recursive: true, force: true });
+    console.log(`\n${passed} passed, ${failed} failed`);
+    process.exit(failed ? 1 : 0);
+  });

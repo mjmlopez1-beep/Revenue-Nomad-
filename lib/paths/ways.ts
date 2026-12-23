@@ -1466,8 +1466,8 @@ export interface AllCo {
  * The same pass's whole list, best first, beside the view it was worked out for (kept and dropped with it). Only with
  * RN_WARM2 on. `fits`: every company that fits, with or without a need or a way in.
  */
-const allOf = new WeakMap<WarmView, { cos: AllCo[]; fits: number }>();
-export const warmAll = (v: WarmView): { cos: AllCo[]; fits: number } => allOf.get(v) ?? { cos: [], fits: 0 };
+const allOf = new WeakMap<WarmView, { cos: AllCo[]; fits: Set<string> }>();
+export const warmAll = (v: WarmView): { cos: AllCo[]; fits: Set<string> } => allOf.get(v) ?? { cos: [], fits: new Set() };
 export const warm2On = () => process.env.RN_WARM2 === "1" && pathsOn();
 /**
  * Parts of the state Warm paths (and a company's way in, WAY_BLIND) never read: a commit that touched only these keeps
@@ -1705,11 +1705,11 @@ function warmBuild(seed: Seed, s: State, m: Member, nowMs: number): { view: Warm
     // Fit as every list says it (fitBand); with no ideal client set, the member's Crystal Ball, saved view or profile.
     const fitsMe = (i: number) => (traits[i].asked ? !!traits[i].band && traits[i].band !== "Worth watching" : cores[i].fit.ball || cores[i].fit.view !== null || cores[i].fit.profile);
     const cos: AllCo[] = [];
-    let fits = 0;
+    const fits = new Set<string>();
     for (const { i } of ranked) {
       if (!fitsMe(i)) continue;
-      fits++;
       const c = cores[i];
+      fits.add(c.id);
       const row = L.rows.get(c.id) ?? null;
       const through = c.routes.filter((b) => b.src !== "direct");
       if (!row && !c.sig.openRole && !through.length) continue;

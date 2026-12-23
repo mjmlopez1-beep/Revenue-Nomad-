@@ -19,7 +19,7 @@ import {
 import { BrandLogo } from "../../../ui/BrandLogo";
 import { useToast } from "../../../ui/shared";
 import { startGoogle } from "../../network/Network";
-import { useWayIn } from "../../network/useWays";
+import { WAY_EVENT, useWayIn } from "../../network/useWays";
 import { TeamSheet } from "../../PeerSheets";
 import { useApp } from "../../shell/pages";
 import { Failed } from "../../states";
@@ -61,6 +61,15 @@ export function Warm2() {
     had.current = w;
     setStack(w ? [{ v: "home" }, { v: "co", id: w }] : [{ v: "home" }]);
   }, [c.shell.wayCo]);
+  // "See your way in" pressed while this page is up: the shell keeps the page, so it opens the company here.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const to = (e as CustomEvent<string>).detail;
+      if (typeof to === "string" && to) setStack((x) => (x[x.length - 1].v === "co" && (x[x.length - 1] as { id: string }).id === to ? x : [...x, { v: "co", id: to }]));
+    };
+    window.addEventListener(WAY_EVENT, on);
+    return () => window.removeEventListener(WAY_EVENT, on);
+  }, []);
   // Each view starts at its top, with its heading read out.
   const box = useRef<HTMLDivElement>(null);
   const first = useRef(true);
@@ -484,7 +493,7 @@ function Person({ id, nav }: { id: string; nav: Nav }) {
                           <Ic n="check" />
                           Asked
                         </span>
-                      ) : ask && s ? (
+                      ) : ask && s && x.way.route ? (
                         <button type="button" className={`m-btn ${k ? "m-btn-secondary" : "m-btn-primary"}`} onClick={() => nav.act(x.way, x.co)}>
                           {s.label}
                         </button>
@@ -522,8 +531,8 @@ function WatchCard({ co, name, nav, meet }: { co: { id: string } | null; name: s
     if (!id) {
       // A company Merlin doesn't have yet: the member says it exists, so it is added, then watched.
       const site = /\.[a-z]{2,}$/i.test(name);
-      const r = await c.act({ type: "add", entity: "company", fields: site ? { website: name } : { name } } as never, { quiet: true, silentError: true });
-      id = ((r as { ids?: string[]; id?: string }).id ?? (r as { ids?: string[] }).ids?.[0]) || null;
+      const r = await c.act({ type: "add", company: name, ...(site ? { website: name } : {}) }, { quiet: true, silentError: true });
+      id = r.id ?? null;
       if (!id) {
         setBusy(false);
         return toast(r.message || "That didn't go through. Try again.", true);

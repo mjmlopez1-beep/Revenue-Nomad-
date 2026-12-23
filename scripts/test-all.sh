@@ -477,6 +477,8 @@ run paths3 npx tsx scripts/test-paths3.mts
 # No false precision (owner, 2026-11-25): no member-facing success percentage or predicted timeline on Your way in, Warm paths, Hiring now, Crystal Ball, the workflow step and the connector's ways_in; the score stays inside and members see Warm intro, Good path or Long shot. Pure, no seed.
 run noodds npx tsx scripts/test-noodds.mts
 # Warm paths (lib/paths/ways.ts warmOf, rank.ts, app/post/network/WarmPaths.tsx): the lines placed from the data, all four quadrants, fellow fractionals as routes, the locked-match rule, the file without Google, ways_in with RN_PATHS, the page's words, no export. A made-up seed, in process.
+# Warm paths that starts with who to go after now (RN_WARM2): each standing, each source, search, locks, blocks, asks, Keep.
+run warm2 npx tsx scripts/test-warm2.mts
 run warm npx tsx scripts/test-warm.mts
 # On Free a company the member has a real warm path into is open, at no credit, and locks again when the path goes (owner decision 2026-12-10).
 run warmopen npx tsx scripts/test-warmopen.mts
