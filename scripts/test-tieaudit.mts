@@ -116,7 +116,8 @@ check("a member on either side of a block is in no way in, no question and not i
 /* Someone across a block who never signed in, on every other surface: Warm Paths, Home, the first win, the weekly email, the connector and the directory. */
 {
   const Mv: any = await import("../lib/movesView"), Fw: any = await import("../lib/firstWinView"), Jobs: any = await import("../lib/mcp/jobs"), Fr: any = await import("../lib/fractionals"), Pe: any = await import("../lib/peers"), Dg: any = await import("../lib/digest");
-  const ids = ["c_blk_a", "c_blkd_a", "c_solo_a"], who = { c_blk_a: /blkholder/i, c_blkd_a: /blkdholder/i, c_solo_a: /Nola/ } as Record<string, RegExp>;
+  const same = ["c_gnow", "c_gundated", "c_gpast"];
+  const ids = ["c_blk_a", "c_blkd_a", "c_solo_a", ...same], who = { c_blk_a: /blkholder/i, c_blkd_a: /blkdholder/i, c_solo_a: /Nola/ } as Record<string, RegExp>;
   const day = (id: string) => ({ ready: true, day: iso(0).slice(0, 10), rows: [{ id: pub(id), kinds: ["role"], lines: ["Posted a fractional Sales role"], sigs: [{ k: "role", kind: "role", line: "Posted a fractional Sales role", at: iso(3).slice(0, 10) }] }] });
   const s0: any = await T.loadState();
   const kept = s0.pipeline[ME].entries.slice();
@@ -140,6 +141,21 @@ check("a member on either side of a block is in no way in, no question and not i
   s0.pipeline[ME].entries = kept;
   const named = (id: string) => Object.entries(got[id]).filter(([, t]) => who[id].test(t)).map(([k, t]) => [k, t.match(new RegExp(`.{0,120}(${who[id].source}).{0,80}`, "i"))?.[0]]);
   check("someone across a block who never signed in is offered nowhere: Warm Paths, Home, the first win, the email, the directory, ways_in, today's moves or a drafted note", !named("c_blk_a").length && !named("c_blkd_a").length, [named("c_blk_a"), named("c_blkd_a")]);
+  /* One person, three seats: now, no dates, ended. Every surface that names them says the same time of the seat, and only the ended one is asked for an introduction. */
+  const wv: any = await W.warmView(TOK.me);
+  const rows = (id: string) => (wv.rows ?? wv.companies ?? []).filter((r: any) => (r.id ?? r.company ?? r.companyId) === pub(id));
+  const said = async (id: string) => ({
+    page: JSON.stringify(a[id].head), route: JSON.stringify(mine(a[id], "Mara Grouper")[0]), warm: JSON.stringify(rows(id)), ways_in: got[id].ways_in, draft: got[id].draft_outreach,
+    get_company: JSON.stringify(((c: any) => [c.warm_paths, c.way_in, c.ways_in, c.your_ways_in])(await Tools.getCompany(ctx, { company: pub(id) }))),
+  }) as Record<string, string>;
+  const five: Record<string, Record<string, string>> = {};
+  for (const id of same) five[id] = await said(id);
+  /* One person, three seats (now, no dates, ended): every surface says the same time of the seat, and only the ended one is asked for an introduction. */
+  const NOWISH = /works there now|seat there now|holds (a|their|the)\b|you hold the|"there_now":true|going now/i, PASTISH = /\bheld\b|"there_now":false/i;
+  const wrong = same.flatMap((id) => Object.entries(five[id]).filter(([, t]) => (id === "c_gnow" ? PASTISH : NOWISH).test(t)).map(([k, t]) => [id, k, t.match(id === "c_gnow" ? PASTISH : NOWISH)?.[0]]));
+  const told = same.map((id) => Object.values(five[id]).filter((t) => (id === "c_gnow" ? NOWISH : PASTISH).test(t)).length);
+  check("one person, one time of the seat: the page, the path, Warm Paths, ways_in and get_company", !wrong.length && told[0] === 5 && told[1] === 5 && told[2] >= 4, [wrong, told]);
+  check("and only one with a real end date is asked", ["c_gnow", "c_gundated"].every((id) => rows(id)[0]?.route.catchUp && !/Ask someone|Ask Mara|who to talk to/.test(Object.values(five[id]).join(" "))) && !rows("c_gpast")[0]?.route.catchUp && /Ask someone you know/.test(five.c_gpast.ways_in), same.map((id) => rows(id)[0]?.route));
   check("while the same person without a block is", ["warm", "home", "ways_in"].every((k) => named("c_solo_a").some(([x]) => x === k)) && /Wyn Sideman/.test(got.c_blk_a.directory), named("c_solo_a").map(([k]) => k));
 }
 {
