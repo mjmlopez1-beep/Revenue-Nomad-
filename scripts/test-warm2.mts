@@ -72,7 +72,8 @@ async function main() {
   const w = (rel: import("../lib/paths/warm2Core.ts").Rel, email: string | null = null) => ({ first: "Dana", rel, email });
   const S = (rel: Parameters<typeof w>[0], o: Parameters<C["stepOf"]>[1] = {}, email: string | null = null) => K.stepOf(w(rel, email), o);
   check("connected: ask on Merlin", S("connected")?.label === "Ask Dana" && S("connected")?.kind === "ask");
-  check("connected and decides: write, nobody in between", S("connected", { decides: true })?.label === "Write to Dana");
+  check("connected and decides: message them, nobody in between", S("connected", { decides: true })?.label === "Message Dana");
+  check("Connect only for someone on Merlin and not connected, Message only for someone connected", (["connected", "known", "requested", "new", "contact", "quiet", "closed"] as const).every((rel) => [{}, { decides: true }, { google: true }, { google: true, decides: true }, { peer: true }, { hello: true }].every((o) => { const l = S(rel, o, "a@b.example")?.label ?? ""; return (!/^Connect/.test(l) || rel === "known" || rel === "new") && (!/^Message/.test(l) || rel === "connected") && (!/^(Write to|Email)/.test(l) || rel === "contact"); })));
   check("on Merlin, not connected: connect", S("known")?.kind === "connect" && S("new")?.kind === "connect");
   check("asked to connect: nothing more to tap", S("requested")?.still === true);
   check("not on Merlin: email with Google and an address, else write", S("contact", { google: true }, "a@b.example")?.label === "Email Dana" && S("contact", {}, "a@b.example")?.label === "Write to Dana" && S("contact", { google: true })?.label === "Write to Dana");

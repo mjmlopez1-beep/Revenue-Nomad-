@@ -130,7 +130,13 @@ const finder = (p: Page) => ({
   find: async (q: string) => {
     await p.fill(".w2-search input", q);
     await p.locator(".w2-hits button, .w2-hits p").first().waitFor();
-    await sleep(700);
+    // Settled: the same answers for 700 ms (a busy machine takes longer over the first of them).
+    for (let was = "", same = 0, k = 0; same < 7 && k < 100; k++) {
+      await sleep(100);
+      const now = await p.locator(".w2-hits").innerText().catch(() => "");
+      same = now && now !== "Looking" && now === was ? same + 1 : 0;
+      was = now;
+    }
   },
   home: async () => {
     const b = p.getByRole("button", { name: "Back", exact: true });
@@ -297,6 +303,14 @@ try {
       await ready(p, "co");
       check(`${name}: its headline`, head.test(await h1(p)), await h1(p));
       await look(p, name, w);
+      if (name === "company-decider-known") {
+        const go = p.locator(".w2-ppl li > .m-btn", { hasText: "Uma" });
+        const said = await go.innerText();
+        await go.click();
+        const head = await sheet(p).locator("h2").first().innerText();
+        check("someone on Merlin who decides: Message, on the button and the sheet, and it goes as a message", said === "Message Uma" && head === "Message Uma about Juniper Grid." && (await sheet(p).locator("[data-w2-send=merlin]").innerText()) === "Send message", [said, head]);
+        await p.keyboard.press("Escape");
+      }
       await home();
     }
     const odd = `Zzyx Unknownmade ${w}`;

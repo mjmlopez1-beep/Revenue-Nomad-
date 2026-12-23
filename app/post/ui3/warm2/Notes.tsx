@@ -101,7 +101,7 @@ export function NoteSheet({ job, onClose, onOther }: { job: Job; onClose: () => 
   const { who, way, co } = job;
   const f = who.first;
   const asking = (job.kind === "ask" || job.kind === "note" || job.kind === "peer") && !!co && !!way;
-  const onMerlin = !!who.member && (job.kind === "ask" || job.kind === "peer" || job.kind === "connect" || job.kind === "offer");
+  const onMerlin = !!who.member && (job.kind === "ask" || job.kind === "peer" || job.kind === "connect" || job.kind === "offer" || (job.kind === "catchup" && who.rel === "connected"));
   const key = `${job.kind}:${who.id}:${co?.id ?? ""}`;
   const [first] = useState(() => drafts.get(key) ?? startOf(job, { name: c.me.name ?? "", title: c.me.title ?? null }));
   const [subject, setSubject] = useState(first.subject);
@@ -240,7 +240,7 @@ export function NoteSheet({ job, onClose, onOther }: { job: Job; onClose: () => 
 
   const title =
     job.kind === "ask" || (job.kind === "note" && help)
-      ? `Ask ${f} about ${co ? coSay(co) : "an intro"}.`
+      ? `${way?.decides ? "Message" : "Ask"} ${f} about ${co ? coSay(co) : "an intro"}.`
       : job.kind === "connect"
         ? who.rel === "new"
           ? `Tell ${f} why you're reaching out.`
@@ -255,7 +255,7 @@ export function NoteSheet({ job, onClose, onOther }: { job: Job; onClose: () => 
             ? `Invite ${f} to Merlin.`
             : job.kind === "offer"
               ? `Offer ${f} an introduction.`
-              : `Write to ${f}.`;
+              : `${onMerlin ? "Message" : "Write to"} ${f}.`;
   const g = who.email && !onMerlin ? gmailLink(who.email, subject, full) : null;
   const ask = () => (invited("gmail"), sentSelf.ask());
   return (

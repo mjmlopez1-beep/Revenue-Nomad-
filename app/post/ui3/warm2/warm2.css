@@ -1,6 +1,9 @@
 /* Warm Paths, the page that starts with who to go after now (warm2/Warm2.tsx). Colors, type and buttons are the new design's own. */
 .ui3 .w2 h1, .ui3 .w2 h2, .ui3 .w2 h3 { text-wrap: balance; }
 .ui3 .w2 h1:focus { outline: none; }
+/* The page headline, as Home sets it (homeLoop.css .dl-h1). */
+.ui3 .w2.w2 .lt-head h1.lt-title { font: 800 var(--m-fs-40)/1.15 var(--m-f-display); letter-spacing: -0.02em; }
+@media (max-width: 760px) { .ui3 .w2.w2 .lt-head h1.lt-title { font-size: var(--m-fs-28); } }
 .ui3 .w2 .lt-head { margin-bottom: 0; }
 .ui3 .w2 .lt-head .lt-title { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 .ui3 .w2 .u3-wrap, .ui3 .w2-side { display: grid; gap: 16px; align-content: start; min-width: 0; }
@@ -120,9 +123,13 @@
 .ui3 .w2-node.co.go i { box-shadow: 0 0 0 2.5px #f2b63a; }
 .ui3 .w2-node.co.keep i { box-shadow: 0 0 0 2.5px #9cc3ae; }
 .ui3 .w2-node.co.find i { outline: 2px dashed #8c9792; outline-offset: 1px; }
-.ui3 .w2-node em { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 100%; margin-top: 5px; border-radius: 4px; background: rgba(255, 255, 255, .86); font: 600 12px/15px var(--m-f-text); overflow-wrap: anywhere; text-align: center; }
+.ui3 .w2-node em { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 100%; margin-top: 5px; font: 600 12px/15px var(--m-f-text); overflow-wrap: anywhere; text-align: center;
+  /* An outline on the letters, never a box: a line runs up to its tile, and a name takes no bite out of the logo beside it. */
+  text-shadow: 1px 0 var(--m-panel), -1px 0 var(--m-panel), 0 1px var(--m-panel), 0 -1px var(--m-panel), 1px 1px var(--m-panel), -1px 1px var(--m-panel), 1px -1px var(--m-panel), -1px -1px var(--m-panel), 0 0 3px var(--m-panel), 0 0 3px var(--m-panel); }
 .ui3 .w2-map { display: grid; gap: 12px; width: min(620px, 100%); justify-self: center; padding: 12px; }
-.ui3 .w2-map-d { position: relative; width: 100%; aspect-ratio: 340 / 520; max-height: 860px; margin: 0 auto; }
+.ui3 .w2-map-d { position: relative; width: 100%; aspect-ratio: 340 / 520; max-height: 860px; margin: 0 auto; isolation: isolate; }
+/* A face or a logo sits over the outline of its neighbor's name, never under it. */
+.ui3 .w2-map .w2-node i { position: relative; z-index: 1; }
 .ui3 .w2-map .w2-node { width: 74px; margin-left: -37px; }
 /* A first name is one word: past its place before it is cut in two. */
 .ui3 .w2-map .w2-node.person em { max-width: none; width: max-content; overflow-wrap: normal; }

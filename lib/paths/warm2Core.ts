@@ -323,7 +323,8 @@ export function stepOf(w: Pick<W2Who, "first" | "rel" | "email"> & { met?: boole
     case "quiet":
       return { kind: "catchup", label: "Catch up" };
     case "connected":
-      return { kind: "ask", label: o.decides ? `Write to ${w.first}` : `Ask ${w.first}` };
+      // On Merlin a note is a message: "Message" opens a chat, "Connect" sends a request, "Invite" emails someone not on Merlin.
+      return { kind: "ask", label: o.decides ? `Message ${w.first}` : `Ask ${w.first}` };
     case "known":
     case "new":
       return { kind: "connect", label: "Connect" };
