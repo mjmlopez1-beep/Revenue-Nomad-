@@ -5903,6 +5903,8 @@ export function noteInvestorRun(at: string, last?: NonNullable<InvestorsState["l
 export const CO_MATCH_MIN = 3;
 /** At most this many companies on file a company field offers for a partial name. */
 export const CO_MATCH_MAX = 3;
+/** Each company's name as companyMatches compares it, once: every letter typed looks at all of them. */
+const foldedCo = new WeakMap<CompanyNode, { name: string; whole: string }>();
 /**
  * The company field's "is it one of these?" (GET /api/table/lookup?name=): companies on file whose name starts with
  * what the member typed, or has a word that does ("quill" meets Quill Analytics), so a past client they type is the
@@ -5929,8 +5931,11 @@ export async function companyMatches(token: string | null, text: unknown): Promi
       if (hostOf(live(c, s, "website")) === site && !companyFirm(c.name)) hits.push({ c, rank: 0 });
       continue;
     }
-    const whole = foldName(c.name);
-    const rank = whole === q ? 0 : whole.startsWith(q) ? 1 : c.name.split(/[^\p{L}\p{N}]+/u).some((w) => foldName(w).startsWith(q)) ? 2 : -1;
+    let f = foldedCo.get(c);
+    if (f?.name !== c.name) foldedCo.set(c, (f = { name: c.name, whole: foldName(c.name) }));
+    const { whole } = f;
+    // A word of the name can only start with it when the whole name has it: most names stop here.
+    const rank = whole === q ? 0 : whole.startsWith(q) ? 1 : whole.includes(q) && c.name.split(/[^\p{L}\p{N}]+/u).some((w) => foldName(w).startsWith(q)) ? 2 : -1;
     if (rank >= 0 && !companyFirm(c.name)) hits.push({ c, rank });
   }
   hits.sort((a, b) => a.rank - b.rank || a.c.name.length - b.c.name.length || a.c.name.localeCompare(b.c.name));
