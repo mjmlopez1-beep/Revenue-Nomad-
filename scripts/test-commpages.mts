@@ -298,6 +298,7 @@ async function browser() {
     b = await pw.chromium.launch();
     for (const [w, h] of [[1440, 900], [390, 844], [320, 700]] as const) {
       const ctx = await b.newContext({ viewport: { width: w, height: h }, timezoneId: "UTC", ...(w < 500 ? { isMobile: true, hasTouch: true } : {}) });
+      await ctx.addInitScript("window.__name = (f) => f;");
       await ctx.addCookies([{ name: "rn_table", value: H.TOK.LONG, url: BASE }]);
       const p = await ctx.newPage();
       const errs: string[] = [];
@@ -332,6 +333,9 @@ async function browser() {
       await p.locator("[data-fx-filters]").click();
       check(`${w}: All filters opens every filter`, (await p.locator("[data-fx-chip]").count()) >= 8 && (await p.locator("[data-fx-pick]").count()) > 2);
       await p.keyboard.press("Escape");
+      await p.locator("[data-fx-chip]").first().waitFor({ state: "detached", timeout: 15_000 });
+      // Closing it steps the address back; the next page waits for that.
+      await p.waitForTimeout(500);
       await go("?p=peers&lead=lpmaya", "[data-lead]");
       check(`${w}: a referral's old address opens Referrals`, (await h1()) === "Maya referred a company to you.", await h1());
       await fits("Referrals");

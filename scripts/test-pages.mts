@@ -102,7 +102,8 @@ async function rules() {
   check("every page of the old menu has a place now", old.every((k) => placed.has(k)), old.filter((k) => !placed.has(k)));
   const inTwo = new Set<string>([...N.PHONE_TABS, ...N.PHONE_MORE.flatMap((g) => g.keys), ...N.VIEWS.companies.map((v) => v.key), "hiring"]);
   check("on a phone every page is two taps away or fewer", old.every((k) => inTwo.has(k)), old.filter((k) => !inTwo.has(k)));
-  check("Community is Messages, Fractionals and Pods", N.viewsFor("fractionals", () => true).map((v) => v.label).join() === "Messages,Fractionals,Pods" && N.viewsFor("messages", (k) => k !== "pods").length === 2);
+  // Changed (owner, Dec 23, 2026): one row of four, Referrals its own.
+  check("Community is Messages, Fractionals, Referrals and Pods", N.viewsFor("fractionals", () => true).map((v) => v.label).join() === "Messages,Fractionals,Referrals,Pods" && N.viewsFor("messages", (k) => k !== "pods").length === 3);
   check("Companies is Companies, People and Seats", N.viewsFor("people", () => true).map((v) => v.label).join() === "Companies,People,Seats");
   check("a page inside Settings, and the rates, have the way back", N.backOf("yourseats") === "settings" && N.backOf("alerts") === "settings" && N.backOf("rates") === "pipeline" && N.backOf("companies") === null && N.backOf("hiring") === null);
   check("the breadcrumb says the place, then the page", ((x) => x.crumbs.map((c) => c.label).join() === "Companies" && x.title === "People")(N.menuCrumbs("people", [], "People", (k) => N.UI3_LABEL[k] ?? k)));

@@ -192,6 +192,7 @@ async function browser() {
       const phone = dev === "390";
       const tag = `${plan} ${dev}`;
       const ctx = await br.newContext({ viewport: vp, ...(phone ? { isMobile: true, hasTouch: true } : {}) });
+      await ctx.addInitScript("window.__name = (f) => f;");
       await ctx.addCookies([{ name: "rn_table", value: who.token, url: BASE }]);
       const pg = await ctx.newPage();
       const errs: string[] = [];
@@ -258,6 +259,7 @@ async function browser() {
       await search.fill("zzqxlionel");
       await pg.waitForTimeout(300);
       const empty = pg.locator("[data-fx-empty]");
+      await empty.waitFor({ timeout: 10_000 }).catch(() => undefined);
       check(`${tag}: a word that matches nobody: one line and Clear search`, (await empty.count()) === 1 && /No fractional matches "zzqxlionel"\./.test(await empty.innerText()) && (await empty.getByRole("button", { name: "Clear search" }).count()) === 1);
       await empty.getByRole("button", { name: "Clear search" }).click();
       await settle();
@@ -538,6 +540,7 @@ async function browser() {
   {
     const who = seed.members[61];
     const ctx = await br.newContext({ viewport: { width: 1440, height: 1000 } });
+      await ctx.addInitScript("window.__name = (f) => f;");
     await ctx.addCookies([{ name: "rn_table", value: who.token, url: BASE }]);
     const pg = await ctx.newPage();
     let many = false;
