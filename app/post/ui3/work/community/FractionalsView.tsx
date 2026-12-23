@@ -214,6 +214,12 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
     }
     return kept.current.ids.flatMap((id) => byId.get(id) ?? []);
   })();
+  // Their title as the All list says it: their own, else what this member may see of their seats (the server's own record).
+  const titleOf = (p: ConnectedPerson) => {
+    const r = records.find((x) => x.memberId === p.id);
+    const t = { title: p.title || (r?.title ?? ""), fn: p.fn ?? r?.fn ?? null };
+    return t.title || t.fn ? leadTitle(t) : "";
+  };
   const row = (r: FractionalRec) => <Row key={r.id} r={r} same={!!r.fits} known={ctx.know.has(keyOf(r))} muted={!!r.memberId && muted.has(r.memberId)} onOpen={() => setOpen(r.id)} reload={load} />;
 
   return (
@@ -296,10 +302,10 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
 
       {inConnected ? (
         <>
-          {noneYet && !data && !failed && <CpWait line="Loading people you know" />}
+          {noneYet && !data && !failed && <CpWait line="Loading people to connect with" />}
           {known.length > 0 && (
-            <section className="cmx-sec" aria-label="People you know" data-conn="known">
-              <span className="cmx-tab">People you know</span>
+            <section className="cmx-sec" aria-label="People to connect with" data-conn="known">
+              <span className="cmx-tab">People to connect with</span>
               <ul className="cmx-list">
                 {known.map((r) => (
                   <Row key={r.id} r={r} same={!!r.fits} known={ctx.know.has(keyOf(r))} knownFirst muted={false} onOpen={() => setOpen(r.id)} reload={load} act={<MemberConnect id={r.memberId!} first={firstOf(r)} peers={peers!} reload={load} row />} />
@@ -307,7 +313,7 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
               </ul>
             </section>
           )}
-          <Connected peers={peers} failed={peersFailed} q={q} openMember={openMember} reload={load} shown={known.map((r) => r.memberId!)} />
+          <Connected peers={peers} failed={peersFailed} q={q} openMember={openMember} reload={load} shown={known.map((r) => r.memberId!)} titleOf={titleOf} />
         </>
       ) : !data && failed ? (
         <Failed what="Fellow fractionals" error="Merlin couldn't be reached. Check your connection and try again." retry={() => void load()} />
@@ -623,11 +629,11 @@ function Row({ r, same, known, knownFirst, muted, onOpen, reload, act }: { r: Fr
  * waits on top until they answer it; one they sent waits under the list. Someone who said Not now reads the same as
  * someone who hasn't answered: nothing here tells the two apart.
  */
-function Connected({ peers, failed, q, openMember, reload, shown }: { shown: string[]; peers: Peers; failed: boolean; q: string; openMember: (id: string) => void; reload: () => Promise<void> }) {
+function Connected({ peers, failed, q, openMember, reload, shown, titleOf }: { shown: string[]; titleOf: (p: ConnectedPerson) => string; peers: Peers; failed: boolean; q: string; openMember: (id: string) => void; reload: () => Promise<void> }) {
   const { busy, run } = useConnect(reload);
   if (!peers) return failed ? <Failed what="Your connections" error="Merlin couldn't be reached. Check your connection and try again." retry={() => window.location.reload()} /> : <CpWait line="Loading your connections" />;
   const all = peers.connected ?? [];
-  // Asked just now from People you know: that row says so already.
+  // Asked just now from People to connect with: that row says so already.
   const asked = (peers.asked ?? []).filter((p) => !shown.includes(p.id));
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const hit = (p: ConnectedPerson) => {
@@ -657,7 +663,7 @@ function Connected({ peers, failed, q, openMember, reload, shown }: { shown: str
               person(
                 p,
                 `${p.first} wants to connect`,
-                p.title,
+                titleOf(p),
                 <div className="two">
                   <button type="button" className={`m-btn ${i ? "m-btn-secondary" : "m-btn-primary"}`} disabled={busy === p.id} onClick={() => void run(p.id, p.first, true)}>
                     Connect<span className="w-sr"> with {p.first}</span>
@@ -681,8 +687,8 @@ function Connected({ peers, failed, q, openMember, reload, shown }: { shown: str
                   p,
                   p.name,
                   <>
-                    {p.title}
-                    {p.title && <i className="cmx-dot"> · </i>}
+                    {titleOf(p)}
+                    {titleOf(p) && <i className="cmx-dot"> · </i>}
                     <span className="cmx-why">{connectedLine(p.why, p.first)}</span>
                   </>,
                   <div className="cmx-go">
@@ -699,7 +705,7 @@ function Connected({ peers, failed, q, openMember, reload, shown }: { shown: str
       {asked.length > 0 && (
         <section className="cmx-sec" aria-label="Waiting" data-conn="waiting">
           <span className="cmx-tab">Waiting</span>
-          <ul className="cmx-list conn">{asked.map((p) => person(p, `Waiting for ${p.first}`, p.title, <span className="cmx-sent">Request sent</span>))}</ul>
+          <ul className="cmx-list conn">{asked.map((p) => person(p, `Waiting for ${p.first}`, titleOf(p), <span className="cmx-sent">Request sent</span>))}</ul>
         </section>
       )}
     </div>

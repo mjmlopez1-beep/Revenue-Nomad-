@@ -191,7 +191,7 @@ try {
     const x = JSON.stringify((await t.exportState()).grow?.connects ?? []);
     check("the export holds neither", !x.includes("mem_way") && !x.includes("mem_nay"));
     const V = src("app/post/ui3/work/community/FractionalsView.tsx");
-    check("the page reads both lists from the server's own words, and says Request sent for each", /asked\.map\(\(p\) => person\(p, `Waiting for \$\{p\.first\}`, p\.title, <span className="cmx-sent">Request sent/.test(V) && !/connects/.test(V));
+    check("the page reads both lists from the server's own words, and says Request sent for each", /asked\.map\(\(p\) => person\(p, `Waiting for \$\{p\.first\}`, titleOf\(p\), <span className="cmx-sent">Request sent/.test(V) && !/connects/.test(V));
     check("the server reads asksTo and asksBy, never the kept requests", /asksTo\(x\.s\.grow, x\.me\.id\)/.test(src("lib/peers.ts")) && /asksBy\(x\.s\.grow, x\.me\.id\)/.test(src("lib/peers.ts")) && !/\.connects/.test(src("lib/peers.ts")));
     // Hiding took Asa's request back: they ask again.
     await act("grow.connect", "mem_ask", HUB);
@@ -337,6 +337,8 @@ async function browser() {
       await p.locator("[data-conn]").first().waitFor();
       const inTab = Number((await p.locator('[data-fx-view="connected"]').innerText()).match(/\((\d+)\)/)?.[1]);
       check(`${w}: Connected (N) is its rows, and the headline says it`, inTab === (await p.locator('[data-conn="connected"] li').count()) && (await h1()).includes(`connected with ${inTab} fractional`), [inTab, await h1()]);
+      const dana = await p.locator('[data-conn="connected"] li', { hasText: whole("mem_loop_dana") }).innerText();
+      check(`${w}: a connected row says their title, as the All list does`, /Fractional CFO/.test(dana) && /Connected on Merlin/.test(dana), dana);
       check(`${w}: a request waits on top, with nothing under Waiting to show`, (await p.locator("[data-conn]").first().getAttribute("data-conn")) === "asks" && (await p.locator('[data-conn="waiting"]').count()) === 0 && /Leah wants to connect/.test(await p.locator('[data-conn="asks"]').innerText()));
       await fits("Connected");
       await p.locator("[data-fx-filters]").click();
