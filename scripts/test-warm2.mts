@@ -340,7 +340,8 @@ async function main() {
     for (const p of Object.values((s as unknown as { routes: Record<string, Record<string, { log: { at: string }[] }>> }).routes.mem_au)) for (const l of p.log) l.at = X.ago(9);
   });
   check("...nine days on the company's page asks for the follow-up", K.wayStep((await company("au", X.CO.fernhill)).ways[0], true)?.kind === "follow", (await company("au", X.CO.fernhill)).ways[0]);
-  check("a page's heading saved as a person is nowhere", !/Tool Catalog/.test((await auAll()) + joAll + names(await search("au", "Tool Catalog"))) && !(await search("jo", "Tool Catalog")).people.length);
+  check("a page's heading saved as a person decides nothing: no decision maker is said, and no note to them is offered", fern.decider === null && fern.direct === null, [fern.decider, fern.direct]);
+  check("...and is nowhere by name", !/Tool Catalog/.test((await auAll()) + joAll) && !(await search("au", "Tool Catalog")).people.length && !(await search("jo", "Tool Catalog")).people.length);
 
   /* ---------- nothing of it reaches a pod or a message ---------- */
   const { readFileSync, readdirSync, statSync } = await import("node:fs");

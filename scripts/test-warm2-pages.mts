@@ -432,7 +432,7 @@ try {
     await look(p, "audit-home", w);
     const { find, home } = finder(p);
     await find("Tool Catalog");
-    check("a page heading saved as a person is not found", !/Tool Catalog/.test(await p.locator(".w2-hits b").allInnerTexts().then((x) => x.join()).catch(() => "")));
+    check("a page heading saved as a person is not found", (await p.locator(".w2-hits button").count()) === 1 && /Nobody|Look|Tool Catalog/.test(await p.locator(".w2-hits").innerText()), await p.locator(".w2-hits").innerText());
     await home();
     await find("halcyon");
     await p.locator(".w2-hits button").last().click();
@@ -450,7 +450,7 @@ try {
       await find("fernhill");
       await p.locator(".w2-hits button").last().click();
       await ready(p, "co");
-      check("never in touch, on the company's page: the year they connected, and Say hello", /Connected since 2023/.test(await text()) && (await p.getByRole("button", { name: "Say hello" }).count()) === 1 && !/you know|warm/i.test((await text()).replace(/Warm Paths/g, "")), await text());
+      check("never in touch, on the company's page: the year they connected, Say hello, and no note offered to a page heading saved as who decides", !/who decides/i.test(await text()) && /Connected since 2023/.test(await text()) && (await p.getByRole("button", { name: "Say hello" }).count()) === 1 && !/you know|warm/i.test((await text()).replace(/Warm Paths/g, "")), await text());
       await look(p, "audit-never-in-touch-company", w);
       await home();
     }

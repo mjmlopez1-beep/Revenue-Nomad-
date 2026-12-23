@@ -125,7 +125,7 @@ export const state = {
   ],
   leaders: { [CO.tidewell]: { functions: { Operations: { name: "Marcus Hillmade", title: "COO", at: ago(3) } } },
     // What an older reader of a company's website took for a person: a menu's heading.
-    [CO.fernhill]: { at: ago(3), pages: 1, functions: { Sales: { name: "Tool Catalog", title: "VP Sales", at: ago(3) } } },
+    [CO.fernhill]: { status: "found", checkedAt: ago(3), pages: 2, functions: { Sales: { level: "vp", kind: "full-time", how: "team page", url: "https://fe.example/team", seenAt: ago(3), name: "Tool Catalog", title: "VP Sales" } }, top: { level: "c-level", kind: "full-time", how: "team page", url: "https://fe.example/team", seenAt: ago(3), name: "Tool Catalog", title: "CEO", rank: 1 } },
   },
   leaderArrivals: [{ companyId: CO.tidewell, fn: "Operations", at: ago(3) }],
   network: {
