@@ -15,6 +15,8 @@ import { functionOf, PERSON_NAME_RE } from "../tableFields";
 import { neverAName } from "../nameWords";
 import { LEADER_LEVELS, type LeaderHow, type LeaderKind, type LeaderLevel } from "./types";
 import { parseOwn } from "../ownKeys";
+import { oneTitle, pageHeading, pageSort, peoplePage, pressPage } from "./real";
+import { namesOtherCompany } from "../titleCompany";
 
 /**
  * One function's leader read on a page. `date`: the press release's day ("2024-11-05") or month, to
@@ -172,8 +174,8 @@ const initialOnly = (w: string) => /^\p{L}\.?$/u.test(w);
 /** A person's name: 2 to 4 words, each capitalised (or a particle), letters only, with a first and a last name of 2 letters or more (never a fragment). */
 export function looksLikeName(s: string): boolean {
   const t = tidyName(s);
-  // A page's words (NAME_STOP), a greeting or a heading ("Welcome Read", lib/nameWords.ts) is no name.
-  if (t.length < 4 || t.length > 40 || NAME_STOP.test(t) || neverAName(t)) return false;
+  // A page's words (NAME_STOP), a greeting or a heading ("Welcome Read", lib/nameWords.ts; "Tool Catalog", real.ts) is no name.
+  if (t.length < 4 || t.length > 40 || NAME_STOP.test(t) || neverAName(t) || pageHeading(t)) return false;
   const words = t.split(" ");
   if (words.length < 2 || words.length > 4) return false;
   if (initialOnly(words[0]) || initialOnly(words[words.length - 1])) return false;
@@ -202,6 +204,8 @@ function pressName(raw: string): string | undefined {
 function titleLine(s: string): ReturnType<typeof classifyAll> {
   const t = s.trim();
   if (!t || t.length > 90 || t.split(/\s+/).length > 10) return [];
+  // Their own single job title: never a list of who something is for ("For: VP Strategy, Chief of Staff, COO").
+  if (!oneTitle(t)) return [];
   if (/[.!?]\s*\S/.test(t) || /\b(?:is|was|has|have|leads|led|joined|joins|brings|oversees|serves|spent|worked|appoints?|appointed|names|named|promotes|promoted|hires|hired|welcomes|welcomed|announces)\b/i.test(t)) return [];
   return classifyAll(t);
 }
@@ -411,7 +415,7 @@ function pressIn(text: string, url: string, date: string | null, names?: Set<str
 
 /** A line that reads as anyone's title on a team card, a CEO's or a founder's too (they lead no function here). */
 const ANY_TITLE = /\b(?:chief|officer|c[a-z]{1,3}o|president|chair(?:man|woman|person)?|founder|co-founder|partner|vp|vice president|svp|evp|head|director|lead|manager|general counsel|principal)\b/i;
-const anyTitle = (s: string) => s.length <= 90 && s.split(/\s+/).length <= 10 && !/[.!?]\s*\S/.test(s) && ANY_TITLE.test(s);
+const anyTitle = (s: string) => s.length <= 90 && s.split(/\s+/).length <= 10 && !/[.!?]\s*\S/.test(s) && ANY_TITLE.test(s) && oneTitle(s);
 
 /** Name-and-title cards on a page (a name line beside a title line, or "Jane Doe, CEO"), counted only. */
 export function personCards(html: string): number {
@@ -434,10 +438,20 @@ export function personCards(html: string): number {
  * Every leader on a page. `release`: the page is one press release, so its own date dates every
  * appointment on it; on any other page (a press index, a team page) a line's date is the one
  * nearest it. Team cards and JSON-LD give "team page"; appointment lines give "press release".
+ *
+ * Only what lib/leaders/real.ts lets be a person: cards and JSON-LD on a page of the company's people (a team, leadership
+ * or about page, never a homepage or a product page), appointment lines anywhere but those two, a real name with one
+ * person's own title, and never a title at another company (`company` is whose site this is).
  */
-export function extractLeaders(html: string, url: string, release = false, names?: Set<string>, stats?: { cards: number }): Candidate[] {
+export function extractLeaders(html: string, url: string, release = false, names?: Set<string>, stats?: { cards: number }, company?: string | null): Candidate[] {
+  const got = [...(peoplePage(url, html) ? cardLeaders(html, url, names, stats, company) : []), ...(pressPage(url, release) ? pressLeaders(html, url, release, names) : [])];
+  return got.filter((c) => !c.title || (oneTitle(c.title) && !namesOtherCompany(c.title, company)));
+}
+
+/** The leaders on a page's name-and-title cards and in its JSON-LD. */
+function cardLeaders(html: string, url: string, names?: Set<string>, stats?: { cards: number }, company?: string | null): Candidate[] {
   const out: Candidate[] = [];
-  // Person cards of any title (a CEO and a founder too): two or more make the page a team page, whatever its address says.
+  // Person cards of any title (a CEO and a founder too): two or more make an about page a team page.
   if (stats) stats.cards += personCards(html);
   // JSON-LD Person: a name and a jobTitle.
   for (const d of jsonLd(html)) {
@@ -447,6 +461,10 @@ export function extractLeaders(html: string, url: string, release = false, names
       const job = typeof o.jobTitle === "string" ? o.jobTitle : Array.isArray(o.jobTitle) && typeof o.jobTitle[0] === "string" ? o.jobTitle[0] : "";
       if (!name.trim() || !job) return;
       addNames(names, name);
+      // A heading's words or a list of titles is no person, and one who works for another organization is not theirs.
+      const org = (Array.isArray(o.worksFor) ? o.worksFor[0] : o.worksFor) as { name?: unknown } | string | undefined;
+      const works = typeof org === "string" ? (/^https?:/i.test(org) ? "" : org) : typeof org?.name === "string" ? org.name : "";
+      if (pageHeading(name) || !oneTitle(job) || (works && namesOtherCompany(`CEO at ${works}`, company))) return;
       const since = typeof o.startDate === "string" ? dateIn(o.startDate) : null;
       const who = keptName(name);
       for (const c of classifyAll(job)) out.push({ ...c, ...(since ? { since: monthOf(since) } : {}), how: "team page", url, ...(who ? { name: who, title: keptTitle(job) } : {}) });
@@ -512,6 +530,12 @@ export function extractLeaders(html: string, url: string, release = false, names
   };
   for (const [name, title] of altCards(html)) extra(title, name);
   for (const [name, title] of scriptCards(html)) extra(title, name);
+  return out;
+}
+
+/** The leaders a page's appointment lines name ("Acme appoints Jane Doe as Chief Revenue Officer"). */
+function pressLeaders(html: string, url: string, release: boolean, names?: Set<string>): Candidate[] {
+  const out: Candidate[] = [];
   // Press lines, in running text (inline tags joined back).
   const text = linesOf(html, false);
   if (release) {
@@ -558,8 +582,11 @@ export function linkKind(url: URL, text: string): LinkKind | null {
   path = path.replace(/[_/]+/g, " ");
   const words = `${path} ${text}`;
   if (NOT_A_PAGE.test(url.pathname) || CAREERS.test(words)) return null;
+  // A product, pricing or customer page is never read for people, whatever its words say ("Team planning").
+  const sort = pageSort(url.href);
+  if (sort === "sells") return null;
   if (APPOINT.test(words) && LEAD_WORDS.test(words)) return "release";
-  if (TEAM.test(words)) return "team";
+  if (TEAM.test(words) && sort !== "reads") return "team";
   if (PRESS_WORDS.test(words)) return "press";
   if (ABOUT.test(words)) return "about";
   return null;

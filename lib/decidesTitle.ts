@@ -5,11 +5,14 @@
  * another says Merlin doesn't know who hires there (owner release gate 2026-12-04).
  *
  * Someone decides by title only when the company page's hiring-manager logic would pick them:
- * the top of the company (CEO, president, founder, owner, managing director), or the head of the
- * member's own function (a CRO or VP of Sales for a Sales fractional). Any other leader (a Head of
- * Operations for a Sales fractional) is someone the member knows who works there: a way in, not
- * the one who decides. Pure string work, no Node imports.
+ * the top of the company (CEO, president, founder, owner, managing director), or the head of
+ * the member's own function (a CRO or VP of Sales for a Sales fractional). Any other leader (a Head of
+ * Operations, a Director of Software Engineering or a nonprofit's Director of Development, for a Sales
+ * fractional) is someone who works there: a way in, not the one who decides. Nor is someone whose title
+ * says they lead another company ("CEO, Other Co", lib/titleCompany.ts). Pure string work, no Node imports.
  */
+import { functionOf } from "./tableFields";
+import { namesOtherCompany } from "./titleCompany";
 
 /** The top of the company: CEO first, then president, then a founder or owner. */
 export const TOP_TITLE = /\b(ceo|chief executive|president|founder|co-?founder|owner|managing director)\b/i;
@@ -44,6 +47,21 @@ export const HEAD_TITLE: Record<string, RegExp> = Object.fromEntries(Object.entr
 /** Any head of a function or C-level title: someone who decides for their own function. */
 const ANY_HEAD = /\b(c[a-z]{1,2}o|chief|(s|e)?vp|vice president|head of|general counsel|controller)\b/i;
 
+/** Part of a function, not the function ("Head of Sales Engineering", "VP Sales Development"): for these seats their head is not the head of Sales or Marketing. */
+const PART_OF: Record<string, RegExp> = {
+  Sales: /\bsales (engineering|operations|ops|enablement|development|training|strategy|support|recruiting|tax)\b/gi,
+  Marketing: /\bmarketing (operations|ops|analytics|technology|automation|science)\b/gi,
+};
+/** The functions whose people may decide for a seat in another ("a Sales Director, for an Enablement seat"). A seat's own function always may. */
+const FAMILY: Record<string, string[]> = {
+  Enablement: ["Sales", "RevOps"], "AI GTM": ["Sales", "Marketing", "RevOps", "Growth"], "Product Marketing": ["Marketing", "Product"], Growth: ["Marketing"], Marketing: ["Growth"],
+  RevOps: ["Sales", "Operations"], Partnerships: ["Sales"], "Customer Success": ["Sales"],
+};
+/** A leader's title, whatever they lead. */
+const LEADS_SOMETHING = /\b(director|manager|lead|leader|head|supervisor|superintendent|dean|principal|counsel|officer|chair\w*)\b/i;
+/** A leader's title with nothing named that they lead ("Director", "Executive Director", "General Manager"): it doesn't say they can't decide. */
+const BARE_LEADER = /^\s*(?:the\s+)?(?:(?:executive|senior|sr\.?|general|company)\s+)*(?:director|manager|leader|lead|principal|chair\w*)\s*$/i;
+
 /** Sizes where the CEO hires and manages a fractional directly: up to 50 people ("11-50", "1–10"). "1,000+" is not small. */
 export function smallCompany(size: string | null | undefined): boolean {
   const m = /(\d[\d,]*)\s*[–-]\s*(\d[\d,]*)/.exec(size ?? "");
@@ -59,12 +77,15 @@ export function largeCompany(size: string | null | undefined): boolean {
  * Where someone on file stands as the person a fractional in `fn` writes to: lower is better, null for the head of another
  * function (the CTO, for a Marketing fractional) who never is. At a small company (up to 50 people) the top of the company
  * first; then the head of the member's function (in FN_HEADS order), then someone on file as deciding with no title that says otherwise, then the top of a
- * mid-size company or one whose size is not on file. The top of a company of 1,000 or more is not who a fractional writes to (null). With no function, everyone stands the same (0) and the caller's own order holds.
+ * mid-size company or one whose size is not on file. The top of a company of 1,000 or more is not who a fractional writes to (null). The COO is a head of RevOps and Operations only (FN_HEADS). With no function, everyone stands the same (0) and the caller's own order holds.
+ *
+ * A title that says otherwise: a leader of something else, by the function their title names ("Director, Software
+ * Engineering", for Sales) or with one no function holds ("Director of Development").
  */
 export function deciderRank(title: string | null | undefined, fn: string | null | undefined, small: boolean, large = false): number | null {
   const heads = fn ? FN_HEADS[fn] : undefined;
   if (!heads) return 0;
-  const t = (title ?? "").replace(/\b(fractional|interim)\b/gi, "");
+  const t = wholeOf((title ?? "").replace(/\b(fractional|interim)\b/gi, ""), fn);
   if (NOT_DECIDER.test(title ?? "")) return 40;
   const k = heads.findIndex((r) => r.test(t));
   // At a small company the CEO hires and manages the fractional directly: first, then the head of the function.
@@ -72,6 +93,11 @@ export function deciderRank(title: string | null | undefined, fn: string | null 
   // The CEO first at a small company; at a larger one, never (whoever decides there instead); mid-size or size not on file, after the heads.
   if (isTopTitle(t)) return small ? 0 : large ? null : 30;
   if (ANY_HEAD.test(t)) return null;
+  // They lead a part of the function ("Head of Sales Engineering"), not the function.
+  if (PART_OF[fn!] && t !== (title ?? "").replace(/\b(fractional|interim)\b/gi, "")) return null;
+  const f = functionOf(t);
+  if (f && f !== "Executive" && f !== "Other") return f === fn || FAMILY[fn!]?.includes(f) ? 20 : null;
+  if (!f && LEADS_SOMETHING.test(t) && !BARE_LEADER.test(t)) return null;
   return 20;
 }
 
@@ -96,16 +122,53 @@ export function pickDecider<T>(
   return ok[0]?.x ?? null;
 }
 
+/**
+ * Whether someone Merlin has on file as deciding at `company` may be offered as who decides for a member in `fn`: the CEO,
+ * a founder or whoever leads that function (the COO, for RevOps and Operations), or someone whose title doesn't say. Never the head of something else,
+ * an assistant, or someone whose title says they lead another company.
+ */
+export function mayDecide(title: string | null | undefined, fn: string | null | undefined, company?: string | null): boolean {
+  if (!title) return true;
+  if (namesOtherCompany(title, company) || NOT_DECIDER.test(title)) return false;
+  if (NO_LEADER.test(title) && !isTopTitle(title) && !ANY_HEAD.test(title) && !LEADS_SOMETHING.test(title)) return false;
+  return deciderRank(title, fn, false) !== null;
+}
+
+/**
+ * Whether a person on a company's record may be offered as who decides for a member in `fn`, by the title and relationship
+ * the member sees (mayDecide). Someone who hired a fractional there, or had one report to them, may whatever they lead;
+ * nobody may whose title says they lead another company.
+ */
+export function decidesFor(p: { cells: Record<string, unknown> }, fn: string | null | undefined, company?: string | null): boolean {
+  const v = (c: unknown) => {
+    const x = c as { s?: string; v?: unknown } | undefined;
+    return x?.s === "value" && typeof x.v === "string" ? x.v : null;
+  };
+  const [rel, title] = [v(p.cells.relationship), v(p.cells.title)];
+  if (rel === "Hiring for the seat" || rel === "Reported to") return !namesOtherCompany(title, company);
+  return mayDecide(title, fn, company);
+}
+
+/** Someone who does the work and leads nobody ("Sales Associate", "Account Executive"), unless the title also names something they lead ("Associate Director of Sales"). */
+const NO_LEADER = /\b(associate|representative|rep|sdr|bdr|coordinator|specialist|analyst|account executive|clerk|technician)\b/i;
 /** Titles that never decide on a hire there, whatever else they say. */
 const NOT_DECIDER = /\b(assistant|intern|fractional|interim|advisor|adviser|consultant)\b|\bea to\b/i;
 
-/** The title is the top of the company ("Vice President" is not a president). */
-export const isTopTitle = (title: string | null | undefined): boolean => !!title && TOP_TITLE.test(title.replace(/\bvice[\s-]+president\b/gi, ""));
+/** A title without the parts of `fn` it names: what is left says whether they head the function itself. */
+const wholeOf = (t: string, fn: string | null | undefined) => (fn && PART_OF[fn] ? t.replace(PART_OF[fn], " ") : t);
 
-/** Someone the member knows decides there, by their title and the member's function (null: the top of the company only). */
-export function decidesByTitle(title: string | null | undefined, fn: string | null | undefined): boolean {
-  if (!title || NOT_DECIDER.test(title)) return false;
+/** Words that hold a top title without being one: a vice president, a product owner, someone who works for the CEO. */
+const NOT_TOP = /\bvice[\s-]+president\b|\b(?:product|process|business|project|service|system|data|platform|risk|account|technical) owner\b|\b(?:to|for) (?:the |our )?(?:ceo|president|founders?|owner|chief executive)\b|\boffice of (?:the )?(?:ceo|president|founders?|chief executive)\b|\b(?:ceo|president|founder)['’]s office\b/gi;
+/** The title is the top of the company ("Vice President" is not a president, "Product Owner" owns no company, "Chief of Staff to the CEO" is not the CEO). */
+export const isTopTitle = (title: string | null | undefined): boolean => !!title && TOP_TITLE.test(title.replace(NOT_TOP, ""));
+
+/**
+ * Someone the member knows decides there, by their title and the member's function (null: the top of the company only).
+ * `company`: where they are on file; a title that names another company leads that one, never this one.
+ */
+export function decidesByTitle(title: string | null | undefined, fn: string | null | undefined, company?: string | null): boolean {
+  if (!title || NOT_DECIDER.test(title) || namesOtherCompany(title, company)) return false;
   if (isTopTitle(title)) return true;
   const head = fn ? HEAD_TITLE[fn] : undefined;
-  return !!head && head.test(title);
+  return !!head && head.test(wholeOf(title, fn));
 }

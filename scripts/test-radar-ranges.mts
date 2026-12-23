@@ -66,7 +66,7 @@ writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(seed));
 
 const LINE = {
   role: "New open role: Fractional VP Sales · In your function, at a company in your profile",
-  hire: "Just hired a fractional Marketing leader · Marketing usually comes before Sales. No fractional Sales leader on Merlin. We haven't checked their team page yet",
+  hire: "Just hired a fractional Marketing leader · Marketing usually comes before Sales. No fractional Sales leader on Merlin. Their team page is not checked yet",
   end: "A fractional Sales seat just ended · Their kind of seat opened up",
 };
 const WHY = { High: "Open now", Medium: "Fractional CMO hired 2 months ago · Sales usually follows in 4–9 months", Low: "Fractional CFO hired 8 months ago · Sales usually follows in 1–4 months" };

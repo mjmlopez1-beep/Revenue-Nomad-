@@ -201,7 +201,7 @@ const table = await import("../lib/table");
 const { runLeaders } = await import("../lib/leaders/run");
 const types = await import("../lib/leaders/types");
 const stateOnDisk = () => JSON.parse(readFileSync(path.join(dir, "intel.json"), "utf8"));
-eq("the reader is at version 4, so every company read before is read again in the daily batches", types.READER_VERSION, 4);
+eq("the reader is at version 5, so every company read before is read again in the daily batches", types.READER_VERSION, 5);
 const run1 = await runLeaders({ fetch: fo, delayMs: 0, now: at(0), scope: "all" });
 const st = stateOnDisk();
 eq("the run counts the named leaders it kept (Acme 3, Merge 2, Mail 1, Mix 1, One 1, Priv 1, Press 1)", run1.named, 10);

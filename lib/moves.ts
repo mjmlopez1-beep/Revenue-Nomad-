@@ -29,6 +29,7 @@ import { seatGoing } from "./seatNow";
 import { roleAgoWords } from "./roleDates";
 import type { CompanyRec, EngagementRec, Icp, PersonRec } from "./tableTypes";
 import { FREE_LIST_MAX, type RadarBand, type RadarRow } from "./radar/types";
+import { decidesFor } from "./decidesTitle";
 import { isDecisionMaker, type NetSource, type Warmth } from "./google/types";
 import { firstOf } from "./partners";
 import { shortName } from "./fractionalsCore";
@@ -452,9 +453,10 @@ export function buyerAt(c: CompanyRec, name: string | null | undefined): Extract
   return p ? buyerWay({ p, e: null, rel: null }, c, { function: null } as MoveMe) : null;
 }
 
-/** The buyer to reach first: one the member can see by name, then who hired the seat, then a seat in the member's function, then a title that decides. */
+/** The buyer to reach first: one the member can see by name, then who hired the seat, then a seat in the member's function, then a title that decides. Null when only leaders of other functions are on file (decidesFor). */
 export function bestBuyer(c: Pick<CompanyRec, "people" | "engagements">, fn: string | null | undefined): BuyerOnFile | null {
-  const all = buyersOf(c, { others: true });
+  const co = (c as { name?: string | null }).name ?? null;
+  const all = buyersOf(c, { others: true }).filter((b) => decidesFor(b.p, fn, co));
   if (!all.length) return null;
   const rank = (b: BuyerOnFile) =>
     (b.p.cells.name?.s === "value" ? 0 : 1000) +

@@ -139,7 +139,7 @@ export async function firstWinInput(member: Member, nowMs = Date.now(), mv?: Mem
       if (!c.companyId || c.member === member.id || (c.member && gone.has(c.member))) continue;
       const pub = T.pubId(c.companyId);
       know.set(pub, (know.get(pub) ?? 0) + 1);
-      const dm = decidesByTitle(c.title, f);
+      const dm = decidesByTitle(c.title, f, v.byId.get(pub)?.c.name);
       if (dm) decide.set(pub, (decide.get(pub) ?? 0) + 1);
       const warm = c.warmth === "Hot" || c.warmth === "Warm";
       const rank = (dm ? 4 : 0) + (c.met ? 2 : 0) + (warm ? 1 : 0);

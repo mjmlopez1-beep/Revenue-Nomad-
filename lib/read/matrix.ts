@@ -23,8 +23,8 @@
  *   15  no-leader-at-scale     none        nothing in the fn        51+ people        founder    gap
  *   (* the function's leader when one is in place, else the founder)
  *
- * "First seats": the postings say it is the first hire, Crystal Ball saw the first full-time roles posted, or one role in
- * the function is open and no team is named. Each kit's words are per function (KITS), with a plain fallback for any
+ * "First seats": the postings say it is the first hire, Crystal Ball saw the first full-time roles posted, or, at a company
+ * of up to 50 people with nobody in the function on file, one role in it is open and no team is named. Each kit's words are per function (KITS), with a plain fallback for any
  * function not listed. Pure, no imports beyond types.
  */
 import type { LeaderState } from "./leaderStatus";

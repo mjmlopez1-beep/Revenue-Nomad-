@@ -33,6 +33,7 @@
  *     never sends and writes nothing but the run itself. Fair use: 25 runs a workflow a day, 50
  *     tests, three failures in a row turn the workflow off, a loop runs at most 3 more times.
  */
+import { decidesFor } from "../decidesTitle";
 import { RATES_PRO, RATES_PRO_SAY } from "../tableFields";
 import { loadSeed, loadState, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { emailEnabled, sendEmail } from "../email";
@@ -216,11 +217,12 @@ async function clayEmailStep(cx: Cx, n: G.GNode): Promise<void> {
   if (!run.event.company) return void put(cx, n, "skipped", "Nothing to find: this isn't about a company.");
   const { memberView, forgetView } = await import("../mcp/view");
   forgetView(m.id);
-  const i = (await memberView(m)).byId.get(run.event.company);
+  const mv = await memberView(m);
+  const i = mv.byId.get(run.event.company);
   if (!i) return void put(cx, n, "skipped", "That company isn't on Merlin anymore.");
   const rank: Record<string, number> = { "Hiring for the seat": 0, "Decision maker": 1, "Reported to": 2 };
   const v = (c: unknown) => ((c as { s?: string; v?: unknown } | undefined)?.s === "value" ? String((c as { v: unknown }).v) : null);
-  const buyers = i.people.filter(({ p }) => (v(p.cells.relationship) ?? "") in rank).sort((a, b) => rank[v(a.p.cells.relationship)!] - rank[v(b.p.cells.relationship)!]);
+  const buyers = i.people.filter(({ p }) => (v(p.cells.relationship) ?? "") in rank && decidesFor(p, mv.view.me?.function, i.c.name)).sort((a, b) => rank[v(a.p.cells.relationship)!] - rank[v(b.p.cells.relationship)!]);
   const b = buyers[0]?.p;
   if (!b) return void put(cx, n, "skipped", "Nobody who decides is on file there yet.");
   const name = v(b.cells.name);

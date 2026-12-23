@@ -1627,6 +1627,8 @@ export type Action =
   | { type: "adminRemove"; entity: Entity; id: string; field: string }
   /** Admins: remove every fact this member added (`memberId` is a public id), their benchmark-only rates and the empty records left behind. */
   | { type: "adminRemoveMember"; memberId: string }
+  /** Admins: who the clean-up of company websites hid at a company (no `seat`), or put one back ("Sales", "top"). `companyId` is a public id. */
+  | { type: "adminLeaderBack"; companyId: string; seat?: string }
   /**
    * Share a rate for the benchmarks only. It counts in the medians and is never shown with the
    * member's name or the seat. Earns 1 credit (inside the daily cap). One per seat, at most 3

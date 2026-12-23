@@ -168,11 +168,11 @@ console.log("\nWhy they matter, and warm and direct paths in");
   check("someone the member knows who isn't the top or the head of their function is never tagged Decides", gs.warm.length === 2 && gs.warm.every((x) => !x.tags.includes("decides")), gs.warm.map((x) => [x.x.key, x.tags]));
   const DT = await import("../lib/decidesTitle");
   check("the shared rule: the top of the company or the head of the member's function decides, a Vice President is no president", DT.decidesByTitle("CEO", null) && DT.decidesByTitle("VP of Sales", "Sales") && !DT.decidesByTitle("Head of Operations", "Sales") && !DT.decidesByTitle("Vice President, Operations", null) && !DT.decidesByTitle("Fractional CEO", null));
-  check("direct paths in: who the role reports to first (a C-level fractional reports to the CEO), the hiring leader, then other leaders", g.direct.map((x) => x.x.key).join() === "r:ceo,r:hire,r:vp" && g.direct[0].tags.includes("reports") && g.direct[0].tags.includes("top") && g.direct[1].tags.includes("hiring") && g.direct[2].tags.includes("decides"), g.direct.map((x) => [x.x.key, x.tags]));
+  check("direct paths in: who the role reports to first (a C-level fractional reports to the CEO), the hiring leader; the head of another function (a VP Engineering, for Finance) is not who decides", g.direct.map((x) => x.x.key).join() === "r:ceo,r:hire" && g.direct[0].tags.includes("reports") && g.direct[0].tags.includes("top") && g.direct[1].tags.includes("hiring"), g.direct.map((x) => [x.x.key, x.tags]));
   const lineHead = CI.reportLine(list, "Technology", "Fractional Engineering Lead", "201–500");
   const g2 = CI.pathsIn(list, lineHead, []);
   check("not a C-level seat at a bigger company: the head of the member's function is who the role reports to", g2.direct[0].x.key === "r:vp" && g2.direct[0].tags.includes("reports") && g2.direct[1].x.key === "r:ceo", g2.direct.map((x) => [x.x.key, x.tags]));
-  check("everyone else on file is listed after them", g.rest.map((x) => x.key).join() === "r:ops");
+  check("everyone else on file is listed after them", g.rest.map((x) => x.key).join() === "r:ops,r:vp");
   const people = src("app/post/ui3/CompanyPeople.tsx");
   // Owner beta 2026-12-03: the panel is "Who decides here": the likely hiring manager, decision makers, people the member knows,
   // fellow fractionals who held seats, then others on file.

@@ -8,6 +8,7 @@ import type { Cell, EngagementRec } from "@/lib/tableTypes";
 import { STAGE_WORDS, type PipelineRec, type Stage } from "@/lib/pipeline";
 import { isOpenSeat, shown, type CoInfo } from "../model";
 import { bestBuyer } from "@/lib/moves";
+import { decidesFor } from "@/lib/decidesTitle";
 import { roleDateWords } from "@/lib/roleDates";
 import { CO_ACT_WORDS } from "../ui3/coActs";
 import { proposalsSoonNow } from "@/lib/soon";
@@ -184,7 +185,7 @@ export function noteBuyerOf(i: CoInfo, fn: string | null = null): string | null 
   return b && b.p.cells.name?.s === "value" ? b.p.id : null;
 }
 
-export function nextMoveOf(i: CoInfo, deal: PipelineRec | null, o: { freeOpen: boolean; due?: string | null }): NextMoveCard {
+export function nextMoveOf(i: CoInfo, deal: PipelineRec | null, o: { freeOpen: boolean; due?: string | null; fn?: string | null }): NextMoveCard {
   const c = i.c;
   if (c.hidden)
     return {
@@ -199,7 +200,7 @@ export function nextMoveOf(i: CoInfo, deal: PipelineRec | null, o: { freeOpen: b
     // Draft a note opens the note itself, to who decides, never a trip to another tab (fresh-eyes new-cmo-warm-intro-1).
     // At the first stage the button says Draft a note, so it drafts the note: to who decides when named, else the page says why in place.
     if (deal.stage === "reach" && p.go === "ways" && !c.hidden) {
-      const to = noteBuyerOf(i);
+      const to = noteBuyerOf(i, o.fn ?? null);
       return { title: deal.next ? deal.next.replace(/\.$/, "") : p.label, body: [deal.how, o.due].filter(Boolean).join(". ") || `It is at ${STAGE_WORDS[deal.stage]} in your pipeline.`, go: "draft", draftId: to ?? undefined, btn: p.label, due };
     }
     return { title: deal.next ? deal.next.replace(/\.$/, "") : p.label, body: [deal.how, o.due].filter(Boolean).join(". ") || `It is at ${STAGE_WORDS[deal.stage]} in your pipeline.`, go: p.go, btn: p.label, due };
@@ -211,7 +212,7 @@ export function nextMoveOf(i: CoInfo, deal: PipelineRec | null, o: { freeOpen: b
     const fn = shown(member.cells.function);
     return { title: `Message ${n}`, body: `${first(n)} held their ${fn ? `${fn} ` : ""}seat and is on Merlin. A fractional who worked there is the warmest way in, and messaging is free.`, go: "ways", btn: `Write to ${first(n)}` };
   }
-  const buyer = i.people.find(({ p }) => p.cells.name?.s === "value" && ["Decision maker", "Hiring for the seat", "Reported to"].includes(shown(p.cells.relationship) ?? ""));
+  const buyer = i.people.find(({ p }) => p.cells.name?.s === "value" && ["Decision maker", "Hiring for the seat", "Reported to"].includes(shown(p.cells.relationship) ?? "") && decidesFor(p, o.fn, i.c.name));
   if (buyer && buyer.p.cells.name?.s === "value") {
     const n = buyer.p.cells.name.v;
     const t = shown(buyer.p.cells.title);

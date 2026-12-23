@@ -76,6 +76,7 @@ import { isFullTimeRole, roleKey } from "../matchRules";
 import { countsAsDemand, groupOf, kindLabel, networkGroupTitle } from "../oppKind";
 import { seatGoing } from "../seatNow";
 import { MORE_MOVES_LINE, buyerWhat, findBuyer, hiredWords, isBuyer, knowLine, moveWithoutPerson, type FindBuyer } from "../moves";
+import { decidesFor } from "../decidesTitle";
 import { draftNote, noteFacts } from "../moveNote";
 import { VOICE_FIELDS, VoiceProblem, cleanVoice, styleOf, voiceRows } from "../voice";
 import { saveSetupDraft, saveVoice, setupDone, voiceOf } from "../table";
@@ -445,7 +446,7 @@ export function warmPaths(i: CoInfo, mv?: MemberView, base = publicBase() ?? "")
       name: read(p.cells.name, personLocked(p, hidden, "name")),
       person_id: p.id,
       // A decision maker at the company, or the exec who hired or managed a fractional on a seat (lib/moves isBuyer): the buyer, as the app counts them.
-      ...(isBuyer(p, !!e) ? { decision_maker: true } : {}),
+      ...(isBuyer(p, !!e) && decidesFor(p, mv?.view.me?.function ?? null, i.c.name) ? { decision_maker: true } : {}),
       ...(p.cells.name.s === "locked" ? (hidden ? { unlock_first: company } : { unlock: { entity: "person", id: p.id, field: "name" }, opens: "their name and title, 1 credit" }) : {}),
     });
   }
@@ -796,7 +797,7 @@ export async function searchCompanies(ctx: Ctx, a: SearchArgs): Promise<ToolOut>
         ? `${ledFullTimeWords(notYet!, led)}${led.how === "members" ? "" : " (company website)"}`
         : r.i.c.leads?.teamAt
           ? `No ${notYet} leader on their team page (checked ${monthYear(r.i.c.leads.teamAt)})`
-          : `No fractional ${notYet} leader on Merlin. We haven't checked their team page yet`;
+          : `No fractional ${notYet} leader on Merlin. Their team page is not checked yet`;
       const fit = range ? revenueFitOf(f, r.i.c) : null;
       const why = fit === "possible" ? possibleWhy(f, r.i.c) : null;
       return { ...companySummary(r.i, mv), ...(fit ? { revenue_fit: fit } : {}), ...(why ? { revenue_note: why } : {}), ...(e ? { recent_hire: recentHireOut(r.i, e) } : {}), ...(notYet ? { no_function_yet_note: note } : {}) };

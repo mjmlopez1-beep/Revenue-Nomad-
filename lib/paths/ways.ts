@@ -53,6 +53,7 @@ import { useGoogleBlind } from "../google";
 import * as Plan from "./plan";
 import { lockedMatchesHidden, routeTextOf } from "./types";
 import { pickDecider } from "../decidesTitle";
+import { namesOtherCompany } from "../titleCompany";
 import type { WarmCount } from "../countRules";
 import { ICP_KEYS, ICP_WORDS, fitOrder, practiceFit, type FitFacts, type PracticeFit } from "../idealClient";
 import type { Icp } from "../tableTypes";
@@ -285,15 +286,17 @@ const hiredBy = (cx: Cx, leaderId: string) => {
  */
 function pickLeader(cx: Cx, companyId: string) {
   const leaders = cx.w.leadersAt.get(companyId) ?? [];
-  const ranked = leaders
-    .filter((x) => x.rel === "Decision maker" || (x.rel && HIRE_RELS.has(x.rel)))
-    .map((l) => ({ l, n: hiredBy(cx, l.id) }))
-    .sort((a, b) => b.n - a.n || Number(b.l.rel === "Decision maker") - Number(a.l.rel === "Decision maker") || a.l.id.localeCompare(b.l.id));
   const co = cx.g.companies.get(companyId);
   const titleOf = (id: string) => {
     const p = cx.g.contacts.get(id);
     return p ? (T.live(p, cx.s, "title") ?? null) : null;
   };
+  const ranked = leaders
+    // "CEO, Other Co" leads the other company, whatever record they are on (lib/titleCompany.ts).
+    .filter((x) => !namesOtherCompany(titleOf(x.id), co?.name))
+    .filter((x) => x.rel === "Decision maker" || (x.rel && HIRE_RELS.has(x.rel)))
+    .map((l) => ({ l, n: hiredBy(cx, l.id) }))
+    .sort((a, b) => b.n - a.n || Number(b.l.rel === "Decision maker") - Number(a.l.rel === "Decision maker") || a.l.id.localeCompare(b.l.id));
   // Someone on file under a seat in the member's own function (who it reported to, who hired for it) decides for it, whatever their title.
   const ownSeat = (l: WLeader) => !!l.seat && !!l.rel && HIRE_RELS.has(l.rel) && cx.w.seats.get(l.seat)?.fn === cx.fn;
   const top = pickDecider(ranked, (x) => titleOf(x.l.id), cx.fn, co ? (T.live(co, cx.s, "employees") ?? null) : null, (x) => ownSeat(x.l));
