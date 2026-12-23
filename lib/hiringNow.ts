@@ -18,6 +18,8 @@
  * Nothing locked leaves here: a locked company has no name, no domain and no logo, its role reads by its function,
  * its rate by its state ("Rates are on Pro"), and its ways in and who decides by their count.
  */
+import { functionOf } from "./tableFields";
+import { decidesFor } from "./decidesTitle";
 import { memberRecs, stateVersion, tableInternals as T, type MemberRecs } from "./table";
 import type { CompanyRec, EngagementRec } from "./tableTypes";
 import { lastWrite } from "./readShare";
@@ -468,7 +470,9 @@ export async function hiringCompany(token: string | null, pub: string, opts: { a
 
   // Who decides: the people on file who decide or hire there, by name and title as the member may see them.
   const people = i.people.map((x) => x.p);
-  const deciders = people.filter((p) => DECIDE.has(shown(p.cells.relationship) ?? ""));
+  const prof = R.s.profiles[R.member.id];
+  const myFn = prof?.function ?? functionOf(prof?.title || R.member.title);
+  const deciders = people.filter((p) => DECIDE.has(shown(p.cells.relationship) ?? "") && decidesFor(p, myFn, c.name));
   const list = (deciders.length ? deciders : people).slice(0, 4);
   const decides = {
     n: (deciders.length ? deciders : people).length,

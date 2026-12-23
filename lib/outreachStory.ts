@@ -406,8 +406,8 @@ export function companyStory(c: CompanyRec, row: RadarRow | null | undefined, fn
       const m = /grew from ([\d,]+) to ([\d,]+) people/i.exec(g.line);
       if (m) out.push({ id: "t:growth", kind: "growth", fn: null, day: at, from: Number(m[1].replace(/,/g, "")), to: Number(m[2].replace(/,/g, "")), from_label: "Headcount on file", field: "signal:headcount" });
     } else if (g.kind === "sales-build" && (!fn || fn === "Sales" || fn === "RevOps" || fn === "Enablement")) {
-      const m = /posted (\d+) full-time sales roles/i.exec(g.line);
-      out.push({ id: "t:salesbuild", kind: "salesBuild", fn: "Sales", day: at, to: m ? Number(m[1]) : null, from_label: "Sales roles posted", field: "signal:sales-build" });
+      const m = /posted (?:(\d+) full-time sales roles|a full-time sales role\b)/i.exec(g.line);
+      out.push({ id: "t:salesbuild", kind: "salesBuild", fn: "Sales", day: at, to: m ? Number(m[1] ?? 1) : null, from_label: "Sales roles posted", field: "signal:sales-build" });
     }
   }
   const raise = c.funding?.last ?? null;
@@ -515,7 +515,7 @@ function leadClause(t: Trigger, nowMs: number): string {
     case "growth":
       return t.from && t.to ? `With the team growing from ${t.from} to ${t.to} people` : "With the team growing";
     case "salesBuild":
-      return t.to ? `With ${t.to} full-time sales roles to fill` : "With your first full-time sales roles to fill";
+      return t.to === 1 ? "With a full-time sales role to fill" : t.to ? `With ${t.to} full-time sales roles to fill` : "With your first full-time sales roles to fill";
   }
 }
 
@@ -539,7 +539,7 @@ function plainNow(t: Trigger, nowMs: number): string {
     case "growth":
       return t.from && t.to ? `I'm writing because the team grew from ${t.from} to ${t.to} people.` : "I'm writing because the team is growing.";
     case "salesBuild":
-      return t.to ? `I'm writing because you're hiring ${t.to} full-time sales roles.` : "I'm writing because you're hiring your first full-time sales roles.";
+      return t.to === 1 ? "I'm writing because you're hiring for a full-time sales role." : t.to ? `I'm writing because you're hiring ${t.to} full-time sales roles.` : "I'm writing because you're hiring your first full-time sales roles.";
   }
 }
 
@@ -783,7 +783,7 @@ function newsLine(t: Trigger, nowMs: number): string {
     case "growth":
       return t.to ? `the team grew to ${t.to} people` : "the team grew";
     case "salesBuild":
-      return t.to ? `you opened ${t.to} full-time sales roles` : "you opened your first full-time sales roles";
+      return t.to === 1 ? "you opened a full-time sales role" : t.to ? `you opened ${t.to} full-time sales roles` : "you opened your first full-time sales roles";
     default:
       return plainNow(t, nowMs).replace(/^I'm writing because /, "").replace(/\.$/, "");
   }

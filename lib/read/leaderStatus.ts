@@ -22,6 +22,7 @@
  * Pure: type-only imports from the record and relative imports only.
  */
 import type { CompanyRec, PersonRec } from "../tableTypes";
+import { smallCompany } from "../decidesTitle";
 import { KNOWN_DAYS, leadsReadAt, pageWords, roleLabel, sinceWords, type CompanyLeads, type LeadLine } from "../leaders/types";
 import { leaderTitle, roleFnOf, type CompanyCareers, type CareerRoleView } from "./careers";
 
@@ -129,7 +130,7 @@ export function leaderIn(title: string | null | undefined, fn: string): { ok: bo
 
 export interface LeaderIn {
   fn: string;
-  c: Pick<CompanyRec, "people" | "engagements"> & Partial<Pick<CompanyRec, "leads" | "hidden">> & { careers?: CompanyCareers | null };
+  c: Pick<CompanyRec, "people" | "engagements"> & Partial<Pick<CompanyRec, "leads" | "hidden" | "cells">> & { careers?: CompanyCareers | null };
   now: number;
 }
 
@@ -253,7 +254,8 @@ export function leaderStatus(x: LeaderIn): LeaderStatus {
   if (leadPosting || fracSeat) {
     const title = leadPosting ? leadPosting.title : cellV(fracSeat!.cells.role as { s: string; v?: string } | undefined) ?? `Fractional ${lf} leader`;
     const day = leadPosting ? leadPosting.day : fracSeat!.posted ?? fracSeat!.opened ?? null;
-    const first = !!noneWhy;
+    // "Their first" only at a company of up to 50 people: at a bigger one, a page that lists nobody says nothing of who came before.
+    const first = !!noneWhy && smallCompany(cellV(x.c.cells?.employees as { s: string; v?: string } | undefined));
     return {
       ...base,
       ...pageOf,

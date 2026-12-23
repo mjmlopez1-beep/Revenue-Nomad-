@@ -9,6 +9,11 @@
  *                        more); the first letter capitalised when the name starts in lowercase and is not
  *                        a brand written that way (eBay, iCIMS, monday.com).
  *
+ *   tidyCompanyName      a name pasted or read with a link's own words on it, on any name, a member's own too (live audit,
+ *                        Dec 2026: "acme.com/ (opens in new tab)" was a company's name): the note for a screen reader
+ *                        dropped, and a web address ("https://www.acme.com/") as the name in it ("Acme"). A name with
+ *                        neither comes back as it was: "monday.com" and "TEST - delete me" stay whole.
+ *
  * Display only: what is stored is never rewritten here (lib/table.ts graph() shows the clean name and
  * keeps the stored one as it was). A name that doesn't fit the rules comes back as it was.
  */
@@ -49,9 +54,34 @@ function capitalised(name: string): string {
   return first.toUpperCase() + name.slice(1);
 }
 
+/** What a link says for a screen reader, copied along with its text. */
+const LINK_NOTE = /\s*[([]?\s*\b(?:external link[,;:]?\s*)?(?:opens?|opening)\s+(?:in|an?)\s+(?:an?\s+)?(?:new|external|another)\s+(?:browser\s+)?(?:tab|window|site)\b\.?\s*[)\]]?/gi;
+/** A whole web address: a scheme, "www." or a path says it is one, never a brand that is its domain ("monday.com"). */
+const ADDRESS = /^(?:https?:\/\/(?:www\.)?|www\.)?((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,})(?:[/?#]\S*)?$/i;
+
+/** A name without a link's own words on it (see the header). */
+export function tidyCompanyName(raw: string | null | undefined): string {
+  const was = (raw ?? "").replace(/\s+/g, " ").trim();
+  if (!was) return raw ?? "";
+  const name = was.replace(LINK_NOTE, " ").replace(/\s+/g, " ").trim();
+  // Nothing but the note: it is all there is, so it stays.
+  if (!name) return was;
+  const m = ADDRESS.exec(name);
+  if (!m || name.toLowerCase() === m[1].toLowerCase()) return name;
+  const parts = m[1].toLowerCase().split(".");
+  // The name in the address: the part before its ending ("shop.acme.co.uk" is acme).
+  const tail = parts.length > 2 && /^(?:co|com|org|net|ac|gov)$/.test(parts[parts.length - 2]) ? 3 : 2;
+  const label = parts[Math.max(0, parts.length - tail)];
+  return label
+    .split(/[-_]/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
+}
+
 /** The brand name to show for a stored company name (see the header). */
 export function displayCompanyName(raw: string | null | undefined): string {
   const name = (raw ?? "").replace(/\s+/g, " ").trim();
   if (!name) return raw ?? "";
-  return capitalised(brandHead(name));
+  return capitalised(brandHead(tidyCompanyName(name)));
 }

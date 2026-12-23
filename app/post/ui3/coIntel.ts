@@ -26,7 +26,8 @@ import { wayInKind, type WayInKind } from "@/lib/wayIn";
 import type { Cell, CompanyRec, EngagementRec, PersonRec } from "@/lib/tableTypes";
 import type { CoInfo } from "../model";
 import type { KnownPersonView } from "@/lib/paths/types";
-import { FN_HEADS, decidesByTitle, deciderRank, largeCompany, smallCompany } from "@/lib/decidesTitle";
+import { FN_HEADS, decidesByTitle, deciderRank, isTopTitle, largeCompany, mayDecide, smallCompany } from "@/lib/decidesTitle";
+import { namesOtherCompany } from "@/lib/titleCompany";
 import { withCommas } from "@/lib/withCommas";
 
 /** What these read of a company (CoInfo's own fields). */
@@ -91,8 +92,8 @@ export function coPeople(i: CoLike, known: readonly KnownPersonView[] | null | u
     const title = val(p.cells.title) ?? (name ? k?.title ?? null : null);
     const titleMine = !val(p.cells.title) && !!title;
     const rel = val(p.cells.relationship);
-    // A leader by the record only: the member's own title for them (their import) never makes a record a decider.
-    return { key: `r:${p.id}`, p, e, k, name, title, rel, leader: (!!rel && DECIDES.test(rel)) || isLeaderTitle(val(p.cells.title)), ...(titleMine ? { titleMine: true as const } : {}) };
+    // A leader by the record only, and of this company ("CEO, Other Co" leads the other one: lib/titleCompany.ts): the member's own title for them (their import) never makes a record a decider.
+    return { key: `r:${p.id}`, p, e, k, name, title, rel, leader: ((!!rel && DECIDES.test(rel)) || isLeaderTitle(val(p.cells.title))) && !namesOtherCompany(val(p.cells.title), i.c.name), ...(titleMine ? { titleMine: true as const } : {}) };
   });
   if (i.c.hidden) return out;
   for (const k of mine) {
@@ -108,7 +109,7 @@ export function coPeople(i: CoLike, known: readonly KnownPersonView[] | null | u
 
 /** Leaders first (the top of the company first), then people the member knows, then the rest; otherwise as listed. */
 export function leadersFirst(list: CoPerson[]): CoPerson[] {
-  const rank = (x: CoPerson) => (x.leader ? (TOP.test(recTitle(x)) ? 0 : 1) : x.k ? 2 : 3) * 10 + (x.name ? 0 : 1);
+  const rank = (x: CoPerson) => (x.leader ? (isTopTitle(recTitle(x)) ? 0 : 1) : x.k ? 2 : 3) * 10 + (x.name ? 0 : 1);
   return list
     .map((x, n) => ({ x, n }))
     .sort((a, b) => rank(a.x) - rank(b.x) || a.n - b.n)
@@ -117,15 +118,14 @@ export function leadersFirst(list: CoPerson[]): CoPerson[] {
 
 /* ---------- who decides, and who the role reports to ---------- */
 
-/** The top of the company: CEO first, then president, then a founder or owner. */
-const TOP = /\b(ceo|chief executive|president|founder|co-?founder|owner|managing director)\b/i;
+/** The top of the company, best first: the CEO, then the president, then a founder or owner (isTopTitle says who is one). */
 const TOP_RANK = [/\b(ceo|chief executive)\b/i, /\bpresident\b/i, /\b(co-?founder|founder)\b/i, /\b(owner|managing director)\b/i];
 /** The best head of `fn` on file, by the one list Warm Paths' routes use (lib/decidesTitle.ts FN_HEADS) (a CMO before a VP of Marketing before a CRO, for Marketing), never the top of the company. */
 const headOf = (leaders: CoPerson[], fn: string | null): CoPerson | null => {
   const list = fn ? FN_HEADS[fn] : undefined;
   if (!list) return null;
   const rank = (x: CoPerson) => list.findIndex((r) => r.test(recTitle(x)));
-  return leaders.filter((x) => rank(x) >= 0 && !TOP.test(recTitle(x))).sort((p, q) => rank(p) - rank(q))[0] ?? null;
+  return leaders.filter((x) => rank(x) >= 0 && !isTopTitle(recTitle(x))).sort((p, q) => rank(p) - rank(q))[0] ?? null;
 };
 /** A C-level or top title: someone in it reports to the CEO. */
 const C_LEVEL = /\b(c[a-z]{1,2}o|chief)\b/i;
@@ -148,7 +148,7 @@ export interface ReportLine {
 export function reportLine(list: CoPerson[], fn: string | null, title: string | null, size: string | null): ReportLine | null {
   const leaders = list.filter((x) => x.leader);
   if (!leaders.length) return null;
-  const tops = leaders.filter((x) => TOP.test(recTitle(x)));
+  const tops = leaders.filter((x) => isTopTitle(recTitle(x)));
   const topOf = (re: RegExp) => tops.find((x) => re.test(recTitle(x))) ?? null;
   const top = TOP_RANK.map(topOf).find(Boolean) ?? tops[0] ?? null;
   const head = headOf(leaders, fn);
@@ -503,7 +503,7 @@ export interface HiringManager {
 export function hiringManager(list: CoPerson[], fn: string | null, size: string | null, fromRoles: boolean): HiringManager {
   const leaders = list.filter((x) => x.leader);
   const head = headOf(leaders, fn);
-  const top = TOP_RANK.map((re) => leaders.find((x) => re.test(recTitle(x)))).find(Boolean) ?? null;
+  const top = TOP_RANK.map((re) => leaders.find((x) => isTopTitle(recTitle(x)) && re.test(recTitle(x)))).find(Boolean) ?? null;
   const small = smallCo(size);
   // With no head or top of the company by title: who is on file as hiring for the seat or as a decision maker, the same
   // people Warm Paths' routes end on (lib/paths/ways.ts deciderAt), so this page never says Merlin doesn't know who hires
@@ -564,12 +564,12 @@ export function pathsIn(list: CoPerson[], line: ReportLine | null, ways: SeatWay
   const tagsOf = (x: CoPerson): PathPerson["tags"] => {
     const t: PathPerson["tags"] = [];
     if (x.k) t.push("known");
-    if (line?.top?.key === x.key && TOP.test(recTitle(x))) t.push("top");
+    if (line?.top?.key === x.key && isTopTitle(recTitle(x))) t.push("top");
     if (/^hiring for the seat$/i.test(x.rel ?? "")) t.push("hiring");
     // Someone the member knows decides only by Merlin's own rule (lib/decidesTitle.ts, the one Warm Paths' routes use):
     // a Head of Operations they know, for a Sales fractional, is a way in, never tagged Decides.
     // Only by what Merlin's record says: someone only in the member's own contacts is "You know them", never Decides.
-    else if (x.k ? !!x.p && ((!!x.rel && DECIDES.test(x.rel)) || decidesByTitle(val(x.p.cells.title), fn)) : x.leader) t.push("decides");
+    else if (x.k ? !!x.p && ((!!x.rel && DECIDES.test(x.rel) && mayDecide(recTitle(x) || null, fn)) || decidesByTitle(val(x.p.cells.title), fn)) : x.leader && mayDecide(recTitle(x) || null, fn)) t.push("decides");
     if (line?.to?.key === x.key) t.push("reports");
     return t;
   };

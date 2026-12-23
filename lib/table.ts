@@ -85,7 +85,7 @@ import { removeScreenedOut } from "./scan/remove";
 import { isBelowLead, isEntryLevel, keepsNonGtm } from "./seniority";
 import { bestPosting, companyKey, companyNameFlag, isPlaceholderCompany, isTestRecordName, postingRank, sameRoleTitle, textKey, titleWithout, type CompanyNameFlag } from "./scan/clean";
 import { checkPostings, fetchPosting, type PostingFetch } from "./scan/posting";
-import { atsSources, discover, fetchFeed, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
+import { GUESS_RULE, atsSources, discover, fetchFeed, recheckGuesses, type AtsBoard, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
 import { careersView, noteCareerRoles, type CareerRec, type RawRole } from "./read/careers";
 import {
   ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, REFERRAL_LIMIT, INVITE_PAY_RULE, cleanValue, fieldDef, functionOf, MARKETING_WORK, NOT_GTM_DESPITE_WORDS,
@@ -155,9 +155,10 @@ import { ACTIVE_DAYS, CRYSTAL_DAYS, byTier, refreshDays, tiersOn, type Tier } fr
 import {
   REFRESH_DAYS as LEADERS_REFRESH_DAYS, RETRY_DAYS as LEADERS_RETRY_DAYS, KNOWN_DAYS as LEADERS_KNOWN_DAYS, DAILY_BATCH as LEADERS_DAILY_BATCH, READER_VERSION as LEADERS_READER_VERSION, leadersEnabled, leadersProgress, fnKnow, memberRoles, reportsOf, teamReadAt, teamEvidence, pageKey, leaderDepartureOk, CONFIRM_MEMBERS, type TeamMiss,
   type CompanyLeads, type LeadLine, type LeaderReport, type LeadersOutcome, type LeadersRecord, type LeadersRunSummary, type LeadersTarget,
-  LEADERS_SOURCE, LEADER_RELATIONSHIP, type LeaderFn, type LeaderHow, type LeaderTop,
+  LEADERS_SOURCE, LEADER_RELATIONSHIP, REAL_PEOPLE_VERSION, type LeaderFn, type LeaderHow, type LeaderTop,
 } from "./leaders/types";
 import { mergeFunctions, mergeTop } from "./leaders/pick";
+import { noAside, setAside } from "./leaders/real";
 import { likelyEmail } from "./leaders/likely";
 import { companyFunding, fundingAdminStats, fundingProgress, type FundingState } from "./funding/types";
 import { raisesByCompany, raisesInState } from "./funding/raises";
@@ -219,7 +220,7 @@ import { ui3Me, ui3Setting } from "./ui3";
 import { errorHealth } from "./errorRate";
 import { inCalifornia, nameMayShow } from "./california";
 import { CONFIRM_CLAWBACK_DAYS, CONFIRM_SYSTEM_SAY, CONTACT_SEEN_SAY, PROVE_LIMIT_SAY, PROVE_MISS_SAY, PROVE_TRIES, proveNorm, proveOk, type ProveField } from "./confirmWords";
-import { displayCompanyName } from "./companyDisplayName";
+import { displayCompanyName, tidyCompanyName } from "./companyDisplayName";
 import { isTestConversation, madeUpMembers } from "./testRecords";
 import { cleanupLine, cleanupOff, cleanupTargets, noCounts, planCleanup, planEmpty, type CleanupMark, type CleanupPart } from "./testCleanupCore";
 import { outOfRoom } from "./keptDir";
@@ -636,6 +637,8 @@ interface ScanState {
   boards?: Record<string, BoardHealth>;
   /** Career feeds of companies on Merlin, by website domain: the board found, or when none was (lib/scan/sources/ats.ts). */
   ats?: AtsCache;
+  /** What was read from a board that turned out to be another company's (checkGuess), by the domain it was filed under: kept, read by nothing. */
+  atsAside?: Record<string, { board: AtsBoard; at: string; roles?: CareerRec; sales?: SalesBuildRecord; team?: Record<string, SalesBuildRecord> }>;
 }
 interface StoredBenchRate {
   id: string;
@@ -1864,6 +1867,25 @@ export async function loadState(): Promise<State> {
       if (e instanceof Unavailable) throw e;
       console.error(`Fractional firm cleanup skipped: ${e instanceof Error ? e.message : String(e)}`);
     }
+    // What an older reader of company websites took for people (a page's heading, a list of who a product is for, someone who
+    // leads another company) is moved aside in its own record, so nothing shows or counts it (lib/leaders/real.ts). Nothing is
+    // deleted. Counts only in the log, never a name.
+    if (seedNow && s.leaders) {
+      const n = noAside();
+      const moved = new Set<string>();
+      for (const [id, rec] of Object.entries(s.leaders)) if (setAside(rec, stateCo.get(id) ?? seedCo.get(id)?.name, n)) moved.add(id);
+      // "A new leader" said of one of them goes aside with them: every signal reads State.leaderArrivals.
+      const falseNews = (x: { companyId: string; fn: string }) => {
+        const a = moved.has(x.companyId) ? s.leaders![x.companyId].aside : undefined;
+        return !!a && (x.fn === "Executive" ? !!a.top : !!a.functions?.[x.fn]);
+      };
+      const news = moved.size ? (s.leaderArrivals ?? []).filter(falseNews) : [];
+      if (news.length) {
+        for (const x of news) (s.leaders[x.companyId].aside!.arrivals ??= []).push(x);
+        s.leaderArrivals = s.leaderArrivals!.filter((x) => !falseNews(x));
+      }
+      if (n.companies) console.log(`leaders: false people hidden ${n.people}, team reads that were not a team page ${n.teamReads}, at ${n.companies} companies, arrivals ${news.length}`);
+    }
     // Open roles filed as Executive or with no function, before the scan knew the functions outside GTM, take the one their title names.
     if (seedNow) {
       const remapped = remapScanFunctions(s, seedNow);
@@ -2839,7 +2861,7 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
     // A name a member typed is shown as they typed it ("TEST - delete me" stays whole, never "TEST"): only a name read
     // off a website or a scan has a tagline to drop (CLAUDE.md: when a member tells us about their own work, we take it).
     const typed = c.by !== "scan" && c.by !== "review";
-    const node: CompanyNode = { id: c.id, seedFields: { name: c.name }, name: typed ? c.name.replace(/\s+/g, " ").trim() || c.name : displayCompanyName(c.name) };
+    const node: CompanyNode = { id: c.id, seedFields: { name: c.name }, name: typed ? tidyCompanyName(c.name) : displayCompanyName(c.name) };
     if (c.by === "scan") researchFill(seed, s, node);
     g.companies.set(c.id, node);
   }
@@ -5801,7 +5823,7 @@ function portfolioResolver(seed: Seed, s: State, nowIso: string): CoResolve {
       return c ? c.id : null;
     },
     create: (raw, site) => {
-      const name = tidy(raw, COMPANY_NAME_MAX);
+      const name = tidy(tidyCompanyName(tidy(raw, COMPANY_NAME_MAX)), COMPANY_NAME_MAX);
       if (name.length < 2 || !keyOfCompany(name) || placeholderName(name) || companyFirm(name)) return null;
       const id = newId("c", name);
       s.companies.push({ id, name, by: INVESTOR_BY, at: nowIso });
@@ -11437,7 +11459,7 @@ export async function perform(
           if (a.companyId && a.operatorMemberId === "me" && !pickedCo) throw new ActionError(gone("company"));
           const typedName = pickedCo ? pickedCo.name : a.company;
           if ([...stripInvisible(String(typedName ?? "")).trim()].length > COMPANY_NAME_MAX) throw new ActionError(`Keep the company's name to ${COMPANY_NAME_MAX} characters.`);
-          const name = tidy(typedName, COMPANY_NAME_MAX);
+          const name = tidy(pickedCo ? typedName : tidyCompanyName(tidy(typedName, COMPANY_NAME_MAX)), COMPANY_NAME_MAX);
           if (name.length < 2) throw new ActionError("What's the company called?");
           if (!keyOfCompany(name)) throw new ActionError("That doesn't read as a company name. Type the name the company goes by.");
           if (name.toLowerCase() === HIDDEN_COMPANY.toLowerCase() || name.toLowerCase() === "hidden company") throw new ActionError("That's Merlin's placeholder for a company you haven't unlocked. Type the real name.");
@@ -14788,6 +14810,9 @@ function leaderNameOff(s: State, g: Graph, companyId: string, name: string, now:
       delete rec.top;
       off = 1;
     }
+    // What was moved aside (lib/leaders/real.ts setAside) keeps no name they asked to take off either.
+    for (const [fn, l] of Object.entries(rec.aside?.functions ?? {})) if (l.name && sameName(l.name, name)) delete rec.aside!.functions![fn];
+    if (rec.aside?.top && sameName(rec.aside.top.name, name)) delete rec.aside.top;
   }
   // Their record on Merlin: what members added to it and paid for goes with it, the credit back.
   const pid = leaderPersonId(companyId, name);
@@ -16418,6 +16443,29 @@ export function noteCareers(d: State, seed: Seed, byDomain: Map<string, RawRole[
   return added;
 }
 
+/** Let go of boards that are another company's: the domain is looked up again later, and what their feed gave moves aside. Counts only in the log. */
+function dropBoards(d: State, seed: Seed, boards: Map<string, AtsBoard>, at: string): void {
+  const ids = new Map<string, string>();
+  for (const c of graph(seed, d).companies.values()) {
+    const host = hostOf(live(c, d, "website"));
+    if (host && !ids.has(host)) ids.set(host, c.id);
+  }
+  const aside = (d.scan.atsAside ??= {});
+  let roles = 0;
+  for (const [domain, board] of boards) {
+    (d.scan.ats ??= {})[domain] = { at };
+    const id = ids.get(domain);
+    const [r, s, t] = id ? [d.careerRoles?.[id], d.salesBuild?.[id], d.teamBuild?.[id]] : [];
+    roles += r?.roles.length ?? 0;
+    aside[domain] = { board, at, ...(r ? { roles: r } : {}), ...(s ? { sales: s } : {}), ...(t ? { team: t } : {}) };
+    if (!id) continue;
+    if (r) delete d.careerRoles![id];
+    if (s) delete d.salesBuild![id];
+    if (t) delete d.teamBuild![id];
+  }
+  console.log(`career feeds: ${boards.size} boards were another company's, hidden with ${roles} roles`);
+}
+
 /**
  * Career-page sources for this run (lib/scan/sources/ats.ts): discovery for the companies that are
  * due, then one source per applicant tracking system over every board found so far. `save` keeps
@@ -16430,8 +16478,12 @@ export async function careerSources(opts: { feed?: FeedFetch; site?: SiteFetch; 
   const companies = careerCompanies(seed, s);
   const cache = s.scan.ats ?? {};
   const fresh = await discover(companies, cache, { fetch: opts.feed ?? fetchFeed, site: opts.site, now, max: opts.max });
-  const all = { ...cache, ...fresh };
   const byDomain = new Map(companies.map((c) => [c.domain.toLowerCase(), c]));
+  // A board guessed under an older rule is checked again before it is read: another company's is let go, with what it gave.
+  const checked = await recheckGuesses(cache, (d) => byDomain.get(d), opts.feed ?? fetchFeed);
+  const notTheirs = new Map([...checked].filter(([, ok]) => !ok).map(([d]) => [d, cache[d].board!]));
+  const all = { ...cache, ...fresh };
+  for (const d of notTheirs.keys()) all[d] = { at: new Date(now).toISOString() };
   const boards = Object.entries(all).flatMap(([d, e]) => (e.board && byDomain.has(d) ? [{ board: e.board, company: byDomain.get(d)! }] : []));
   const gone = new Set<string>();
   const sales = new Map<string, number>();
@@ -16443,7 +16495,9 @@ export async function careerSources(opts: { feed?: FeedFetch; site?: SiteFetch; 
       const at = new Date(now).toISOString();
       const ats = (d.scan.ats ??= {});
       Object.assign(ats, fresh);
+      for (const [x, ok] of checked) if (ok && ats[x]?.board) ats[x].rule = GUESS_RULE;
       for (const x of gone) ats[x] = { at };
+      if (notTheirs.size) dropBoards(d, seedD, notTheirs, at);
       if (sales.size) noteSalesHires(d, seedD, sales, at);
       if (teams.size) noteTeamHires(d, seedD, teams, at);
       if (roles.size) noteCareers(d, seedD, roles, at);
@@ -17842,8 +17896,10 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
           const topName = (t: LeaderTop | undefined) => (t && t.rank === 0 && t.name ? t.name.toLowerCase().replace(/[^a-z]+/g, " ").trim() : "");
           if (topName(prev.top) && topName(o.top) && topName(prev.top) !== topName(o.top))
             s.leaderArrivals.push({ companyId: o.companyId, fn: "Executive", kind: o.top!.kind, level: "C-level", at: now });
+          const olderRead = (prev.by ?? 1) < REAL_PEOPLE_VERSION;
           for (const [fn, l] of Object.entries(o.functions)) {
-            if (prev.functions[fn] || !FUNCTIONS.includes(fn) || fn === "Other") continue;
+            // A seat an older reader filled with a page's heading (LeadersRecord.aside) is no first read to compare with.
+            if (prev.functions[fn] || (olderRead && prev.aside?.functions?.[fn]) || !FUNCTIONS.includes(fn) || fn === "Other") continue;
             const since = /^\d{4}(-\d{2})?$/.test(l.since ?? "") ? l.since! : undefined;
             const sinceMs = since ? Date.UTC(Number(since.slice(0, 4)), since.length > 4 ? Number(since.slice(5, 7)) - 1 : 11, 1) : NaN;
             if (Number.isFinite(sinceMs) && nowMs - sinceMs > 365 * DAY_MS) continue;
@@ -17861,9 +17917,9 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
         const named: Pick<LeadersRecord, "functions" | "top"> = { functions, top: mergeTop(prev?.top, o.top) };
         o.named = keepNamesWhereAllowed(s, seed, g.companies.get(o.companyId), o.companyId, named, priv);
         all[o.companyId] = {
-          status: found ? "found" : "none", checkedAt: now, ok: true, v: LEADERS_READER_VERSION, hash, hashAt, functions, ...(found ? {} : { why: o.why ?? "no leaders found" }), ...counts, readAt: now, ...(teamAt ? { teamAt } : {}),
+          status: found ? "found" : "none", checkedAt: now, ok: true, v: LEADERS_READER_VERSION, by: LEADERS_READER_VERSION, hash, hashAt, functions, ...(found ? {} : { why: o.why ?? "no leaders found" }), ...counts, readAt: now, ...(teamAt ? { teamAt } : {}),
           ...(teamUrl ? { teamUrl } : {}), ...(teamMiss ? { teamMiss } : {}),
-          ...(named.top ? { top: named.top } : {}),
+          ...(named.top ? { top: named.top } : {}), ...(prev?.aside ? { aside: prev.aside } : {}),
         };
         payLeaderBack(s, o.companyId, functions, now);
       } else {
@@ -17881,9 +17937,9 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
         keepNamesWhereAllowed(s, seed, g.companies.get(o.companyId), o.companyId, named, priv);
         o.named = 0;
         all[o.companyId] = {
-          status: kept ? "found" : o.status, checkedAt: now, ok: false, v: LEADERS_READER_VERSION, ...(kept && prev?.hash ? { hash: prev.hash, ...(prev.hashAt ? { hashAt: prev.hashAt } : {}) } : {}), functions, ...(o.why ? { why: o.why } : {}), ...counts,
+          status: kept ? "found" : o.status, checkedAt: now, ok: false, v: LEADERS_READER_VERSION, by: LEADERS_READER_VERSION, ...(kept && prev?.hash ? { hash: prev.hash, ...(prev.hashAt ? { hashAt: prev.hashAt } : {}) } : {}), functions, ...(o.why ? { why: o.why } : {}), ...counts,
           ...(readAt ? { readAt } : {}), ...(teamAt ? { teamAt } : {}), ...(teamAt && prev?.teamUrl ? { teamUrl: prev.teamUrl } : {}), ...(prev?.teamMiss ? { teamMiss: prev.teamMiss } : {}),
-          ...(named.top ? { top: named.top } : {}),
+          ...(named.top ? { top: named.top } : {}), ...(prev?.aside ? { aside: prev.aside } : {}),
         };
       }
       n++;

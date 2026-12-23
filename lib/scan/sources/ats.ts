@@ -10,8 +10,11 @@
  *     one of the systems names the board. Found this way, the board is the company's.
  *  2. else the board names a company would pick: its domain's name ("acme" for acme.com) and its
  *     squeezed name ("acmerobotics"). A guessed board counts only when the feed shows it is this
- *     company's: the board's own name matches (Greenhouse, Workable, SmartRecruiters), or a
- *     posting names the company or its domain (Lever, Ashby, Personio, which give no board name).
+ *     company's (checkGuess): the board's own name is the company's whole name (Greenhouse, Workable,
+ *     SmartRecruiters), or a posting names the company's own domain (or its name of two words or
+ *     more, on a board that gives none), and its postings don't live on another company's site. A
+ *     similar name is not enough (live audit, Dec 2026: another company's roles joined to one named
+ *     nearly the same). A board guessed under an older rule is checked again (GUESS_RULE).
  *     Teamtailor is never guessed: its feed names nothing to confirm it by, so only a link counts.
  *
  * Each feed's postings go through the scan's usual screen (lib/scan/collect.ts): fractional or
@@ -45,6 +48,8 @@ export interface AtsEntry {
   at: string;
   /** How the board was found: a link on the company's site, or a guessed name the feed confirmed. */
   via?: "site" | "guess";
+  /** The rule a guessed board last passed (GUESS_RULE). Missing: the first one (1). */
+  rule?: number;
 }
 export type AtsCache = Record<string, AtsEntry>;
 export interface AtsCompany {
@@ -56,6 +61,8 @@ export interface AtsCompany {
 /** A GET that never throws: the status (0 on a network error or timeout) and the body. */
 export type FeedFetch = (url: string) => Promise<{ status: number; text: string }>;
 
+/** The rule a guessed board passes (checkGuess). A guess kept under an older one is checked again on the next run. */
+export const GUESS_RULE = 2;
 /** Companies looked up for the first time (or again) in one run. At 30 a weekly run, the 6,000-odd companies with a site took years to cover; 150 takes under a year. */
 export const DISCOVER_PER_RUN = 150;
 /** A company with no feed found is looked up again after this long. */
@@ -194,21 +201,33 @@ export function slugCandidates(c: AtsCompany): string[] {
   return [...new Set([label, squeezed, hyphen])].filter((s) => s.length >= 2 && SLUG.test(s)).slice(0, 3);
 }
 
-/** Names of one company match: squeezed, with a trailing Inc, Labs, HQ and the like set aside, or the domain's name. */
-function nameMatches(boardName: unknown, c: AtsCompany): boolean {
-  const core = (s: string) => squeeze(cleanCompany(s).replace(/^the\s+/i, "").replace(/\s+(?:labs?|technolog(?:y|ies)|software|hq|app|ai|io|co|company|group)$/i, ""));
-  const b = core(String(boardName ?? ""));
-  if (b.length < 2) return false;
-  const label = squeeze(c.domain.split(".")[0]);
-  return b === core(c.name) || b === squeeze(c.name) || b === label;
+/** A board's name is the company's whole name ("Acme Robotics, Inc." and "The Acme Robotics"), never a part of it or a similar one ("Acme", "Acme Labs"). */
+function sameWholeName(name: unknown, c: AtsCompany): boolean {
+  const whole = (s: string) => squeeze(cleanCompany(s).replace(/^the\s+/i, ""));
+  const b = whole(String(name ?? ""));
+  return b.length >= 2 && b === whole(c.name);
 }
-
-/** A posting's text names the company or its domain. */
-const mentions = (text: string, c: AtsCompany) => {
-  const t = text.toLowerCase();
-  const name = cleanCompany(c.name).toLowerCase();
-  return (name.length >= 3 && t.includes(name)) || t.includes(c.domain.toLowerCase());
+const bareHost = (h: string) => h.toLowerCase().replace(/^www\./, "");
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** The text names the company's own domain ("acme.com", "careers.acme.com", "jobs@acme.com"), never one that only ends or starts with it ("getacme.com"). */
+const namesDomain = (text: string, c: AtsCompany) => new RegExp(`(?:^|[^a-z0-9-])${esc(bareHost(c.domain))}(?![a-z0-9-]|\\.[a-z0-9])`, "i").test(text);
+/** The text says the company's name, whole, where the name is two words or more: one word is in too many other names. */
+const namesCompany = (text: string, c: AtsCompany) => {
+  const name = cleanCompany(c.name);
+  return /\S\s+\S/.test(name) && new RegExp(`(?:^|[^\\p{L}\\p{N}])${esc(name)}(?![\\p{L}\\p{N}])`, "iu").test(text);
 };
+/** Another company's own site, when a posting lives on one: not one of the systems' addresses, and not the company's own domain. */
+function otherSite(url: string, c: AtsCompany): boolean {
+  let host: string;
+  try {
+    host = bareHost(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+  if (/(?:^|\.)(?:greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|smartrecruiters\.com|recruitee\.com|personio\.(?:de|com)|breezy\.hr|teamtailor\.com)$/.test(host)) return false;
+  const own = bareHost(c.domain);
+  return host !== own && !host.endsWith(`.${own}`) && !own.endsWith(`.${host}`);
+}
 
 /* ---------- the feeds ---------- */
 
@@ -431,20 +450,35 @@ export function parseFeed(b: AtsBoard, body: unknown, c: AtsCompany): ScanRawJob
 
 /* ---------- discovery ---------- */
 
-/** Whether a guessed board's feed shows it is this company's (see the file's note). */
-async function confirmGuess(b: AtsBoard, c: AtsCompany, fetch: FeedFetch): Promise<boolean> {
+/** Whether a guessed board's feed shows it is this company's (see the file's note). "unknown": the feed didn't answer, which says nothing. */
+export async function checkGuess(b: AtsBoard, c: AtsCompany, fetch: FeedFetch): Promise<"yes" | "no" | "unknown"> {
+  let name: string | null = null;
   if (b.ats === "greenhouse") {
-    const r = await fetch(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(b.slug)}`);
-    if (r.status !== 200) return false;
-    return nameMatches(obj(json(r.text)).name, c);
+    const n = await fetch(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(b.slug)}`);
+    if (n.status !== 200) return n.status === 404 || n.status === 410 ? "no" : "unknown";
+    name = str(obj(json(n.text)).name);
+    // Neither the company's whole name nor its domain's: someone else's, with nothing more to read.
+    if (!sameWholeName(name, c) && squeeze(cleanCompany(name)) !== squeeze(bareHost(c.domain).split(".")[0])) return "no";
   }
   const r = await fetch(feedUrl(b));
-  if (r.status !== 200) return false;
+  // Greenhouse gave the board's name: with its postings unread, that name alone decides.
+  if (r.status !== 200) return name !== null ? (sameWholeName(name, c) ? "yes" : "no") : r.status === 404 || r.status === 410 ? "no" : "unknown";
   const body = feedBody(b, r.text);
-  const name = boardName(b, body);
-  if (name !== null) return nameMatches(name, c);
+  name ??= boardName(b, body);
   const jobs = parseFeed(b, body, c) ?? [];
-  return jobs.some((j) => mentions(`${j.description ?? ""} ${j.url}`, c));
+  if (jobs.some((j) => otherSite(j.url, c))) return "no";
+  if (name !== null && sameWholeName(name, c)) return "yes";
+  const text = jobs.map((j) => `${j.description ?? ""} ${j.url}`);
+  if (text.some((t) => namesDomain(t, c))) return "yes";
+  return name === null && text.some((t) => namesCompany(t, c)) ? "yes" : "no";
+}
+const confirmGuess = async (b: AtsBoard, c: AtsCompany, fetch: FeedFetch) => (await checkGuess(b, c, fetch)) === "yes";
+
+/** The guessed boards on file that an older rule let in, checked again: what each domain's check said, for the ones that answered. */
+export async function recheckGuesses(cache: AtsCache, companyOf: (domain: string) => AtsCompany | undefined, fetch: FeedFetch = fetchFeed, budgetMs = DISCOVER_BUDGET_MS): Promise<Map<string, boolean>> {
+  const due = Object.entries(cache).filter(([d, e]) => e.board && e.via === "guess" && (e.rule ?? 1) < GUESS_RULE && companyOf(d));
+  const said = await pool(due, CONCURRENCY, ([d, e]) => checkGuess(e.board!, companyOf(d)!, fetch).catch(() => "unknown" as const), Date.now() + budgetMs);
+  return new Map(due.flatMap(([d], i) => (said[i] === "yes" || said[i] === "no" ? [[d, said[i] === "yes"] as [string, boolean]] : [])));
 }
 
 /** The feed answers as that system's feed (any number of postings). */
@@ -517,7 +551,7 @@ export async function discover(companies: AtsCompany[], cache: AtsCache, opts: {
   due.forEach((c, i) => {
     const f = found[i];
     if (f === undefined) return; // not reached in this run's time: tried next run
-    out[c.domain.toLowerCase()] = f ? { board: f.board, at, via: f.via } : { at };
+    out[c.domain.toLowerCase()] = f ? { board: f.board, at, via: f.via, ...(f.via === "guess" ? { rule: GUESS_RULE } : {}) } : { at };
   });
   return out;
 }

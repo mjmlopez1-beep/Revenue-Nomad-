@@ -15,6 +15,9 @@
  *
  * Pure: type-only imports and relative imports only.
  */
+import { isTopTitle } from "../decidesTitle";
+import { functionOf } from "../tableFields";
+import { namesOtherCompany } from "../titleCompany";
 import type { CompanyRec } from "../tableTypes";
 import type { RadarRow } from "../radar/types";
 import type { MemberProof, PickedProof } from "../outreachStory";
@@ -160,7 +163,6 @@ const cellV = (c: { s: string; v?: string } | undefined): string | null => (c &&
 const nameKey = (v: string | null | undefined) => flat(v).normalize("NFKD").toLowerCase().replace(/[^a-z]+/g, " ").trim();
 const a = (w: string) => (/^[aeiou]/i.test(w) && !/^(?:one|uni|use)/i.test(w) ? "an" : "a");
 const FRACTIONAL = /\b(?:fractional|interim|part[- ]time|contract|freelance)\b/i;
-const TOP = /\b(?:ceo|chief executive|founder|co-founder|cofounder|president|owner|managing director)\b/i;
 const RANK: Record<Confidence, number> = { Confirmed: 3, Likely: 2, "One read": 1, "Not known": 0 };
 const least = (...cs: Confidence[]): Confidence => cs.reduce((m, c) => (RANK[c] < RANK[m] ? c : m), "Confirmed" as Confidence);
 
@@ -233,11 +235,19 @@ function hiringOf(roles: readonly RoleLine[], fn: string, c: ReadIn["c"], row: R
   const ics = mine.filter((r) => !r.lead && !r.fractional);
   const cues = (c.careers?.roles ?? []).filter((r) => r.fn && (r.fn === fn || r.fn === leadFnOf(fn))).map((r) => r.cues ?? {});
   const sb = ["Sales", "Enablement", "RevOps", "AI GTM"].includes(fn) ? salesBuildOf(row) : null;
-  const firstCue = cues.some((x) => x.first || x.founder);
+  // "First" is said only at a company of up to 50 people with nobody in the function on file: a company of 1,000 with one
+  // open sales role is not hiring its first (live audit, Dec 2026). From 51 to 200 people only the posting's own words
+  // ("our first sales hire") say it, and past 200, or with no size on file, nothing does but Crystal Ball's own line.
+  const stage = stageOf(cellV(c.cells.employees as { s: string; v?: string }));
+  const inFn = (c.people ?? []).some((p) => {
+    const t = cellV(p.cells.title as { s: string; v?: string });
+    return !!t && functionOf(t) === fn && !leaderIn(t, fn).ok && !isTopTitle(t);
+  });
+  const firstCue = stage !== "scale" && cues.some((x) => x.first || (x.founder && stage === "early"));
   const teamCue = cues.some((x) => x.team !== undefined);
   if (frac) return { kind: "fractional", ics, leadRole, frac, first: false };
   if (ics.length || sb) {
-    const first = firstCue || (!!sb?.first && !teamCue) || (ics.length === 1 && !teamCue && !sb);
+    const first = firstCue || (!!sb?.first && !teamCue) || (stage === "early" && !inFn && ics.length === 1 && !teamCue && !sb);
     return { kind: first ? "first" : "team", ics, leadRole, frac: null, first };
   }
   if (leadRole) return { kind: "leader", ics, leadRole, frac: null, first: false };
@@ -251,11 +261,11 @@ interface Person {
   name: string;
   title: string;
 }
-function topPerson(c: ReadIn["c"]): Person | null {
+function topPerson(c: ReadIn["c"], company: string | null): Person | null {
   for (const p of c.people ?? []) {
     const name = cellV(p.cells.name as { s: string; v?: string });
     const title = cellV(p.cells.title as { s: string; v?: string });
-    if (name && title && TOP.test(title)) return { id: p.id, name, title };
+    if (name && title && isTopTitle(title) && !namesOtherCompany(title, company)) return { id: p.id, name, title };
   }
   return null;
 }
@@ -393,7 +403,7 @@ export function readOf(x: ReadIn): Read | null {
   };
 
   /* Who to approach: the leader when one is in place, else the founder or CEO. */
-  const top = topPerson(x.c);
+  const top = topPerson(x.c, x.name);
   let approach: Read["approach"];
   /** The line without its warm path, which follows from the way in below. */
   let wl: Omit<ReadLine, "label">;

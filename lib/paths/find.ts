@@ -18,7 +18,7 @@
 import { runSync, STEP_EVERY } from "../radar/steps";
 import type { NetSource, Warmth } from "../google/types";
 import type { VoiceStyle } from "../voice";
-import { decidesByTitle } from "../decidesTitle";
+import { decidesByTitle, mayDecide } from "../decidesTitle";
 import { peerTieOf, type PeerTie } from "../outreachStory";
 import { tiedByRel } from "./evidence";
 import { nameCo } from "./match";
@@ -339,10 +339,10 @@ export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<
     if (c.companyId) {
       const dmHere = leaders.some((l) => l.companyId === c.companyId && l.rel === "Decision maker");
       // Decides there only where Merlin's own decider logic says so (lib/decidesTitle.ts, the company page's rule too): the
-      // top of the company or the head of the member's function by title, or on file as a decision maker. Anyone else they
+      // top of the company or the head of the member's function by title, or on file as a decision maker with no title that says otherwise (mayDecide). Anyone else they
       // know there (a Head of Operations, for a Sales fractional) is a way in who works there, never "who decides".
-      if (decidesByTitle(c.title, me.words.fn)) add(c.companyId, 1, BASE.leads, 1, { kind: "leads" });
-      else if (dmHere) add(c.companyId, 1, BASE.leads * 0.97, 1, { kind: "leads" });
+      if (decidesByTitle(c.title, me.words.fn, w.companies.get(c.companyId)?.name)) add(c.companyId, 1, BASE.leads, 1, { kind: "leads" });
+      else if (dmHere && mayDecide(c.title, me.words.fn, w.companies.get(c.companyId)?.name)) add(c.companyId, 1, BASE.leads * 0.97, 1, { kind: "leads" });
       else add(c.companyId, 1, BASE.works, 1, { kind: "works" });
     }
     for (const l of leaders) {

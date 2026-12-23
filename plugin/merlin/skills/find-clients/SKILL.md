@@ -9,7 +9,7 @@ Companies worth the member's time, ranked, each with why it fits and how to get 
 
 ## Tools, in this order
 
-1. `find_clients`: the bundled job. Pass the member's filters if they gave any (function, industry, employees, revenue, hq, limit). It ranks companies hiring in the member's function now first, then those that hired fractionals in other functions but not theirs yet, each with a reason and the best way in.
+1. `find_clients`: the bundled job. Pass the member's filters if they gave any (function, industry, employees, revenue, hq, limit). It ranks companies that fit the member's ideal client first, and in each group those hiring in the member's function now, then those that hired fractionals in other functions but not theirs yet, each with a reason and the best way in.
 2. If the member wants more depth on the list, `search_companies`, `list_open_roles` and `ways_in` (one company at a time) refine it.
 
 ## What to show
