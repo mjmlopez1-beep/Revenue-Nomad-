@@ -24,7 +24,7 @@
  *              again folds it. Nothing is picked until the member taps.
  */
 import { warmLine } from "@/lib/countRules";
-import { catchUpRoute, metFirst, peerAct } from "@/lib/paths/ties";
+import { canIntroduce, catchUpRoute, followAct, helloRoute, metFirst, peerAct } from "@/lib/paths/ties";
 import { fitCountWords, fitMissingWords } from "@/lib/idealClient";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { RouteType, WayBand, Zone } from "@/lib/paths/rank";
@@ -1025,7 +1025,7 @@ function Aside({ r, noteOpen, setNote, onSources }: { r: WarmRow; noteOpen: bool
             <>
               <span className="wp-acts">
                 <button type="button" className="btn btn-pine btn-lg" aria-expanded={noteOpen} onClick={() => setNote(!noteOpen)}>
-                  {direct ? `Draft a note to ${pFirst}` : rt && catchUpRoute(rt) ? peerAct(pFirst, metFirst(rt)) : `Ask ${pFirst} for an intro`}
+                  {rt?.wrote ? followAct(pFirst) : direct ? `Draft a note to ${pFirst}` : rt && (catchUpRoute(rt) || helloRoute(rt)) ? peerAct(pFirst, metFirst(rt)) : rt && !canIntroduce(rt) ? `Ask ${pFirst}` : `Ask ${pFirst} for an intro`}
                 </button>
                 <button type="button" className="btn btn-lg" onClick={() => c.openCompany(r.id)}>
                   Open the record

@@ -21,7 +21,7 @@ import type { MemberProof, PickedProof } from "../outreachStory";
 import { closestCase, resultWords } from "../evidence/closest";
 import type { OppWay } from "../opportunity";
 import type { RouteView } from "../paths/types";
-import { canIntroduce, catchUpRoute, metFirst, peerAct } from "../paths/ties";
+import { canIntroduce, catchUpRoute, helloRoute, metFirst, peerAct } from "../paths/ties";
 import type { CompanyCareers } from "./careers";
 import { leaderTitle } from "./careers";
 import { dayWords, fnWord, leadFnOf, leaderIn, leaderStatus, tenureWords, type Confidence, type LeaderStatus } from "./leaderStatus";
@@ -147,7 +147,8 @@ export function readRoutesOf(routes: readonly RouteLike[] | null | undefined): R
       toTitle: title && !/^decides$/i.test(title) && !/^whoever/i.test(title) ? title : null,
       decides: r.decides,
       via: r.nodes.slice(1, -1).map((n) => (shownLabel(n) ?? "").split(" ")[0]).filter(Boolean),
-      cold: routeCold(r),
+      // Only connected on LinkedIn, never in touch: not a path the read leads with.
+      cold: routeCold(r) || helloRoute(r),
       catchUp: catchUpRoute(r),
       met: metFirst(r),
       knows: canIntroduce(r),

@@ -443,6 +443,8 @@ run adminclose npx tsx scripts/test-admin-close.mts
 run adminmembers npx tsx scripts/test-admin-members.mts
 # The admin portal (lib/adminPortal.ts, lib/table.ts testAccountsOf, app/api/admin/portal, app/api/admin/test-accounts, app/post/admin2): one test-account rule (made as a test member, an address that can't receive mail, the owner's and the team's accounts, marked by hand) that every admin number respects, the owner's account in no number, mark and unmark (the product unchanged for them), each number on a made-up state worked out by hand, 403 for members, signed out and "See it as a member", no invented number on an empty state, the gradient funnel, and every earlier admin tool still reachable. In process.
 run admin2 npx tsx scripts/test-admin2.mts
+# What the privacy page promises about admins (lib/adminPromise.ts): while it says usage is counted as totals only, nothing beside a member's name in the portal, the members list or the download comes from their pipeline, network or notes; test and team accounts keep their steps, a mark by hand opens nobody's. In process, on a made-up seed.
+run adminpromise npx tsx scripts/test-admin-promise.mts
 # The one-time removal of the audit's test records (DATA-5: lib/testCleanup.ts, lib/testCleanupCore.ts, loadState, lib/backup.ts snapshotBefore): on a made-up state with the targets under made-up ids and look-alikes that must stay, the backup first (and nothing changed when it can't be written), every target gone with what hangs on it, the look-alikes untouched, a second run and a resumed run counted once, one log line of counts; going forward, no test company named to a real member in a list, Peers or the connector. In process.
 run cleanup npx tsx scripts/test-cleanup.mts
 # Plans and payments (lib/plan.ts, lib/billing): the trial and its extension, pause, cancel, the Stripe webhook (signature, each event, once), monthly credits and top-ups, Free's limits on and off, nothing changed with billing off. Fetch replaced: nothing reaches Stripe.
@@ -487,6 +489,8 @@ run lix npx tsx scripts/test-linkedin-export.mts
 run paths3 npx tsx scripts/test-paths3.mts
 # Who really knows whom: evidence behind every way in, one path a person, "Is this your contact?", the catch-up with a fractional in their seat, and the answer's privacy.
 run ties npx tsx scripts/test-ties.mts
+run tieaudit npx tsx scripts/test-tieaudit.mts
+run audit-ties npx tsx scripts/audit-ties.mts --small
 # Someone blocked, either way, is never a way in (scripts/test-blockfellow.mts): not as a fellow fractional, through a shared client, as the member's own contact, between a contact and a company, from a company's own record or in Home's moves, with no message offered on their seat; others unchanged, and back when lifted. In process, made-up data.
 run blockfellow npx tsx scripts/test-blockfellow.mts
 # Connect between two members (lib/connectAsk.ts, scripts/test-connectreq.mts): a request and a yes, nothing opens before it; "Not now" is the same as still waiting everywhere the asker can look, asking again, the limits, hiding, blocks and closing included; no email, Slack or message; the export and deletion.

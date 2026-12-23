@@ -12,7 +12,7 @@ import { openFractionalAt } from "../../fractionalsModel";
 import { VerifyName } from "../../Verify";
 import { useRef, useState } from "react";
 import type { ActionResult, EngagementRec, PersonRec } from "@/lib/tableTypes";
-import { seatGoing } from "@/lib/seatNow";
+import { seatGoing, seatSaidNow } from "@/lib/seatNow";
 import { SEAT_BUNDLE, NAME_HIDDEN, sourceWithDate } from "@/lib/tableFields";
 import { IconCheck, IconPlus, fmtMonth, post } from "../../../ui/shared";
 import { AFTER_COMPANY, ENG_FIELDS, OPEN_ROLE_BUNDLE, seatBundled, seatMissingCount, shown } from "../../model";
@@ -50,6 +50,7 @@ export function Reach({ e, name, member, emailTo, known = false, more = true }: 
           company={env.company}
           role={shown(e.cells.role)}
           fn={shown(e.cells.function)}
+          now={seatSaidNow(e)}
           // Named for this search only: the company opens first (free on a free open), then the message goes.
           unlockFirst={env.found && env.companyId ? { entity: "company", id: env.companyId, field: "identity" } : null}
         />

@@ -275,7 +275,7 @@ async function main() {
   const mr = JSON.stringify(await MCP.waysIn({ member: jo, origin: ORIGIN }, { company_id: pub(IDS[0]) }));
   check("the connector's ways_in works without Google: the file's person is someone you know, the fellow fractional is named", /someone you know/.test(mk) && !mk.includes("Mara") && mr.includes("Rita Okafor"), [mk.slice(0, 300), mr.slice(0, 300)]);
   check("...and a locked company stays closed there", /"routes":\[\]/.test(ml) && !ml.includes("Owen") && !ml.includes(NAMES[12]));
-  check("the connector says how each link is connected, never a band Merlin did not derive", !/"links":\[[^\]]*"(Strong|Good|Fading|Cold)"/.test(mk + mr) && /From your LinkedIn since 2021, not met/.test(mk), mk.slice(0, 400));
+  check("the connector says how each link is connected, never a band Merlin did not derive", !/"links":\[[^\]]*"(Strong|Good|Fading|Cold)"/.test(mk + mr) && /Connected since 2021, never in touch/.test(mk), mk.slice(0, 400));
   const server = readFileSync(new URL("../lib/mcp/server.ts", import.meta.url), "utf8");
   check("ways_in is registered with ways in on (RN_PATHS), not only with RN_GOOGLE", /if \(pathsOn\(\)\) registerWayTools\(server, ctx, run\)/.test(server) && !/if \(networkOn\(\)\) registerWayTools/.test(server));
 
@@ -333,7 +333,7 @@ async function main() {
     const mk = (id: string, hidden: boolean, op: string | null, end: string) => ({
       c: { id, hidden, cells: {}, name: hidden ? "" : `Co ${id}` },
       people: [],
-      engs: [{ id: `e_${id}`, cells: { ...(op ? { operator: { s: "value", v: op, ver: 1 } } : {}), function: { s: "value", v: "Finance", ver: 1 }, role: { s: "value", v: "Fractional CFO", ver: 1 }, status: { s: "value", v: "Ended", ver: 1 }, start: { s: "value", v: "2024-01", ver: 1 }, end: { s: "value", v: end, ver: 1 } }, people: [] }],
+      engs: [{ id: `e_${id}`, ...(op ? { askable: true } : {}), cells: { ...(op ? { operator: { s: "value", v: op, ver: 1 } } : {}), function: { s: "value", v: "Finance", ver: 1 }, role: { s: "value", v: "Fractional CFO", ver: 1 }, status: { s: "value", v: "Ended", ver: 1 }, start: { s: "value", v: "2024-01", ver: 1 }, end: { s: "value", v: end, ver: 1 } }, people: [] }],
     }) as never;
     const got = CI.pastFractionalRoutes([mk("a", false, "Ana Ruiz", "2026-03"), mk("b", true, "Hidden Name", "2025-01"), mk("c", false, null, "2025-01")], "Sales");
     check("P2.8 before any import: a past fractional at an open company is a way in, by name; a locked company or a seat with nobody named is not", got.length === 1 && got[0].way.line === "Ana was their Fractional CFO", got.map((x) => x.way.line));

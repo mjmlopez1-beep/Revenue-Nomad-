@@ -74,7 +74,7 @@ const INTRO_ASK = /introduc(?:e|ing|tion)[^.?!]*\?|\bintro\b|who (?:decides|owns
 {
   const r = (await way(CO.quill)).routes.find((x: Any) => x.nodes[1]?.label === "Emery Forgemade");
   const line = Tie.wayLine(r);
-  check('"knows" names the next person, never the one after', line === "You know Emery, who knows Sasha." && !/Ines/.test(line), line);
+  check('"knows" names the next person, never the one after', line === "You're connected with Emery, who knows Sasha." && !/Ines/.test(line), line);
   const base = { src: "linkedin", type: "Good path", way: "Good path", between: 1, links: [{ words: "x" }, { words: "y" }] };
   const past = { ...base, nodes: [{ label: "You" }, { label: "Kit Larchmade", at: "held", seat: "Fractional CMO", sub: "Held their fractional Marketing seat" }, { label: "Wren Oakmade" }] } as Any;
   const now = { ...past, nodes: [{ label: "You" }, { ...past.nodes[1], at: "holds" }, { label: "Wren Oakmade" }] } as Any;
@@ -241,13 +241,32 @@ for (const [raw, want] of [
 /* ---------- 8. one rule, every count ---------- */
 {
   const n = await counts();
-  const all = await Promise.all(Object.values(CO).map(async (id) => ({ id, n: n[pub(id)]?.n ?? 0, warm: ((await way(id))?.routes ?? []).filter((r: Any) => Tie.youKnowFirst(r)).length })));
-  check("a company counts a way in exactly when its page shows one through someone the member knows", all.every((x) => x.n > 0 === x.warm > 0), all);
+  const all = await Promise.all(Object.values(CO).map(async (id) => ({ id, n: n[pub(id)]?.n ?? 0, warm: ((await way(id))?.routes ?? []).filter((r: Any) => r.between > 0 && r.src !== "fellow").length })));
+  check("a company counts a way in exactly when its page shows one through a contact or connection of the member's", all.every((x) => x.n > 0 === x.warm > 0), all);
   const a = (await Tools.myAccount(await ctx(ME))) as Any;
   const line = String(a.smart_ways_in ?? "");
   const cos = ((await W.warmView(TOK.me)) as Any).warmCount.companies as number;
   check("Warm Paths never counts a company the shared rule gives no way into", cos >= 1 && cos <= Object.values(n).filter((x: Any) => x.n > 0).length, { cos, n });
   check("the connector's smart_ways_in counts what Warm Paths counts", new RegExp(`\\b${cos}\\b`).test(line), { line, cos });
+}
+
+/* ---------- 8b. a path never contradicts itself: its type and its band ---------- */
+{
+  const R = await import("../lib/paths/rank");
+  const bad: unknown[] = [];
+  let quiet = 0;
+  for (const id of Object.values(CO) as string[]) {
+    const v = (await W.wayIn(TOK.me, pub(id))) as Any;
+    for (const r of v?.routes ?? []) {
+      if (!r.links[0]?.none || r.src === "direct") continue;
+      quiet++;
+      if (r.way === "Warm intro" || (r.between > 0 && (r.type !== "Long shot" || r.way !== "Long shot"))) bad.push({ id, chain: r.chain, type: r.type, way: r.way });
+    }
+  }
+  check("someone never in touch: no path through them is a Long shot by its type and a Warm intro by its band", quiet > 0 && bad.length === 0, { quiet, bad });
+  // The best case there is: the strongest link after them, an open role, a recent hire, the best fit.
+  const top = R.roundEst(R.estRaw({ links: [R.askStrength(R.evidenceStrength({ kind: "linkedin", since: "2026-01-01" }, Date.parse("2026-12-23")), true), 1], handoffs: 1, decides: true, openRole: true, recentHire: true, fit: 3 }));
+  check("even with everything else in its favour, that path's band is Long shot", R.wayBandOf(top) === "Long shot", top);
 }
 
 /* ---------- 9. it goes with its source ---------- */
