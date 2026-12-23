@@ -6828,7 +6828,7 @@ async function keptCheck(seed: Seed, s: State, me: Member, asMember: boolean, v:
     const [a, b] = [plain(r), plain(now.get(r.id))];
     if (a === b) continue;
     differ++;
-    const found = differsAt(JSON.parse(a), JSON.parse(b));
+    const found = differsAt(parseOwn(a), parseOwn(b));
     for (const f of found.size ? found : ["order"]) at.add(f);
   }
   const wrong = [...at].some((f) => !clockField(f));
