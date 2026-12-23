@@ -1907,6 +1907,8 @@ export async function loadState(): Promise<State> {
     persisted = s;
     stateDown = null;
     if (cleanupDue) setImmediate(() => void import("./testCleanup").then((m) => m.runTestCleanup()).catch(() => console.error("Test records cleanup could not start.")));
+    // Served from stateCache from here: a promise kept for good would hold the start-up state for as long as the process runs.
+    stateLoading = null;
     return s;
   })().catch(stateFailed);
   return stateLoading;
@@ -6630,7 +6632,8 @@ function friendliness(g: Graph, s: State, tracks: Tracks, companyId: string, eng
  * the seed changes. Signed-out visitors who arrive while the counts are being rebuilt wait for
  * that one build.
  */
-let statsCache: { s: State; seed: Seed; stats: View["stats"]; at: number } | null = null;
+/** The version, not the state: the state it was counted on is let go with the next commit. */
+let statsCache: { version: string; seed: Seed; stats: View["stats"]; at: number } | null = null;
 /** How long the signed-out counts and the landing preview's companies are kept, whatever changes meanwhile. */
 const ANON_FRESH = 5 * 60 * 1000;
 let anonBuild: { s: State; seed: Seed; p: Promise<View> } | null = null;
@@ -6707,7 +6710,7 @@ export async function buildView(token: string | null, opts: { asMember?: boolean
   }
   if (me) return timed("table.full:all", () => fullView(seed, s, me, !!opts.asMember && isAdmin(me)));
   if (statsCache && statsCache.seed === seed && Date.now() - statsCache.at < ANON_FRESH)
-    return { demo: !!seed.demo, me: null, companies: [], stats: statsCache.stats, ledger: [], reported: [], email: emailEnabled(), contact: contactInfo(), version: viewVersion(statsCache.s) };
+    return { demo: !!seed.demo, me: null, companies: [], stats: statsCache.stats, ledger: [], reported: [], email: emailEnabled(), contact: contactInfo(), version: statsCache.version };
   return anonView(seed, s);
 }
 
@@ -9120,7 +9123,7 @@ async function fullView(
   const scanAll = scanSummary(g, s, tracks, nowMs, meRec?.function ?? null);
   stats.openedWeek = scanAll.opened7;
   // A build of a few companies counts only those: it never stands in for the signed-out counts.
-  if (!only) statsCache = { s, seed, stats, at: nowMs };
+  if (!only) statsCache = { version: viewVersion(s), seed, stats, at: nowMs };
   if (forPreview && !only) anonCompanies = { s, seed, list: forPreview, at: nowMs };
   const scan = me ? scanAll : null;
   took("view.scan", stretch);
