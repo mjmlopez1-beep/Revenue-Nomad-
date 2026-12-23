@@ -1,0 +1,392 @@
+/**
+ * Companies' lists from the index (lib/list/targets.ts) against the rules they were made from (app/post/ui3/targetsModel.ts,
+ * worked out from every row): the same companies in the same order and the same counts, for random members and asks, while the
+ * table changes under them and the index carries over what did not change. Then every field of the member and of a company,
+ * generated from the types, one at a time: a field a rule starts to read can't be left out of the index silently.
+ * And the page itself (lib/targetsPage.ts), index on and off. Made-up world, in process, no server.
+ *
+ *   npx tsx scripts/test-list-index.mts [--rounds 40]
+ */
+import { dice } from "./dice.mjs";
+import { rmSync } from "node:fs";
+import path from "node:path";
+import { makeWorld, productionShape } from "./perf-world.mts";
+import { samples, typeIn, type Walk } from "./type-samples.mts";
+
+let passed = 0;
+let failed = 0;
+const check = (name: string, ok: unknown, more?: unknown) => {
+  if (ok) passed++;
+  else failed++;
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || more === undefined ? "" : `: ${JSON.stringify(more)?.slice(0, 900)}`}`);
+};
+const args = process.argv.slice(2);
+const ROUNDS = Number(args[args.indexOf("--rounds") + 1]) || 40;
+const SEED = Number(process.env.LIST_SEED ?? Date.now() % 1_000_000);
+const rnd = dice(SEED);
+const int = (n: number) => Math.floor(rnd() * n);
+const pick = <T,>(xs: readonly T[]) => xs[int(xs.length)];
+const some = <T,>(xs: readonly T[], n: number) => Array.from({ length: int(n + 1) }, () => pick(xs));
+
+const W = makeWorld({ companies: 1200, history: true });
+productionShape(W);
+Object.assign(process.env, W.env("http://127.0.0.1:1"), { RN_DATA_DIR: W.dataDir, RN_SLOW: "off" });
+process.once("exit", () => rmSync(W.dir, { recursive: true, force: true }));
+const T = await import("../lib/table");
+const TM = await import("../app/post/ui3/targetsModel");
+const L = await import("../lib/list/targets");
+const TP = await import("../lib/targetsPage");
+const PM = await import("../app/post/model");
+const { ICP_OPTIONS } = await import("../lib/idealClient");
+const { FUNCTIONS } = await import("../lib/tableFields");
+type Me = import("../lib/tableTypes").Me;
+type CompanyRec = import("../lib/tableTypes").CompanyRec;
+type ListInput = import("../lib/list/targets").ListInput;
+type MemberList = import("../lib/list/targets").MemberList;
+const tables = T.tableInternals;
+
+const asks = () => {
+  const names = ["perfco 7", "labs", "saas", "austin", "zz no such", "11–50", "marketing", "a"];
+  return TM.targetsAsk({ tab: pick(TM.TABS), tile: pick(TM.TILES), q: rnd() < 0.5 ? "" : pick(names), qf: rnd() < 0.5 ? null : pick(TM.QFS_KEYS) });
+};
+/** Both ways, for one ask. Null when they are the same. */
+function differ(list: MemberList, old: ReturnType<typeof TM.targetLists>, infos: ReturnType<typeof PM.deriveAll>, me: Me, ask: ReturnType<typeof asks>, now: number) {
+  const o = TM.targetsList(old, ask, now);
+  const oc = TM.targetsCounts(old, o.base, o.rows.length, infos, me, now);
+  const n = L.listAsk(list, me, ask, now);
+  const ids = Array.from(n.rows, (k) => list.companies[k].id);
+  const want = o.rows.map((r) => r.i.c.id);
+  if (ids.join() !== want.join()) return { ask, rows: [ids.length, want.length], first: ids.findIndex((x, i) => x !== want[i]) };
+  if (JSON.stringify(n.counts, Object.keys(oc).sort()) !== JSON.stringify(oc, Object.keys(oc).sort()) || JSON.stringify(n.counts.qf) !== JSON.stringify(oc.qf) || JSON.stringify(n.counts.tabs) !== JSON.stringify(oc.tabs)) return { ask, counts: n.counts, want: oc };
+  const at = n.rows.length ? int(n.rows.length) : -1;
+  if (at >= 0) {
+    const { wire } = L.rowAt(list, n.rows[at]);
+    const w = o.rows[at];
+    const same = JSON.stringify(wire) === JSON.stringify({ id: w.i.c.id, own: w.own, ways: w.ways, warm: w.warm, lockedWay: w.lockedWay, inPipe: w.inPipe, open: w.open });
+    if (!same) return { ask, wire, want: w.i.c.id };
+  }
+  return null;
+}
+const oldLists = (infos: ReturnType<typeof PM.deriveAll>, me: Me, x: ListInput) => TM.targetLists(TM.targetRows(TM.baseRows(infos, me), me, x));
+
+/** A member as the page has them, with a random profile and lists. */
+function someone(me: Me, companies: readonly CompanyRec[]): Me {
+  const ids = companies.map((c) => c.id);
+  const opts = (k: keyof typeof ICP_OPTIONS) => some((ICP_OPTIONS[k] ?? []) as string[], 3);
+  const icp = rnd() < 0.2 ? undefined : { industries: opts("industries"), employees: opts("employees"), revenue: opts("revenue"), countries: some(["United States", "Canada", "United Kingdom"], 2), ...(rnd() < 0.3 ? { sellsTo: opts("sellsTo") } : {}) };
+  return { ...me, function: rnd() < 0.15 ? null : pick(FUNCTIONS as readonly string[]), icp, ui3Saved: some(ids, 6), ui3Hidden: some(ids, 8), clients: some(ids, 4).map((id) => ({ ...(me.clients?.[0] ?? {}), id })) } as unknown as Me;
+}
+function ways(companies: readonly CompanyRec[]): ListInput {
+  const ids = companies.map((c) => c.id);
+  const n = rnd() < 0.2 ? 0 : 120;
+  const inPipe = new Set(some(ids, 12));
+  return {
+    counts: rnd() < 0.15 ? null : Object.fromEntries(some(ids, n).map((id) => [id, { n: int(4), first: int(3) }])),
+    warm: rnd() < 0.15 ? null : (some(ids, n).map((id) => ({ id, via: rnd() < 0.7 ? "Someone" : null, src: rnd() < 0.3 ? "direct" : "linkedin" })) as never),
+    lockedAt: rnd() < 0.15 ? null : some(ids, n),
+    inPipe,
+    open: new Set([...inPipe].filter(() => rnd() < 0.6)),
+  };
+}
+
+console.log(`seed ${SEED}`);
+const now = Date.now();
+const seed = await T.loadSeed();
+const g = tables.graph(seed, await T.loadState());
+const engs = [...g.engagements.keys()];
+/** One change to the table by somebody: a fact, a person's follow, a seat's end, an unlock, a leader. */
+async function change(): Promise<void> {
+  const co = pick(W.companies).id;
+  const by = pick(W.ACTIVE).id;
+  const at = new Date().toISOString();
+  await tables.mutate((s) => {
+    const live = (value: string) => ({ value, by, at, status: "live" }) as never;
+    switch (int(6)) {
+      case 0: s.values[`${co}.${pick(["industry", "employees", "revenue"])}`] = live(pick(["SaaS", "Fintech", "51–200", "$5M–$20M"])); break;
+      case 1: s.values[`${co}.name`] = live(`Renamed ${int(1000)} ${pick(["Labs", "Works", "Ápex"])}`); break;
+      case 2: s.follows = { ...s.follows, [by]: [...new Set([...(s.follows?.[by] ?? []), co])] }; break;
+      case 3: s.values[`${pick(engs)}.status`] = live(pick(["Ended", "Active", "Open role"])); break;
+      case 4: s.values[`${pick(engs)}.function`] = live(pick(FUNCTIONS as readonly string[])); break;
+      default: s.unlocks = { ...s.unlocks, [`${co}.*`]: [...(s.unlocks[`${co}.*`] ?? []), by] } as never;
+    }
+  });
+}
+
+/* ---------- random members, asks and changes ---------- */
+{
+  const wrong: unknown[] = [];
+  let n = 0;
+  const held = new Map<string, { list: MemberList; me: Me; x: ListInput }>();
+  for (let r = 0; r < ROUNDS; r++) {
+    for (let k = int(4); k > 0; k--) await change();
+    for (const m of [pick(W.ACTIVE), pick(W.ACTIVE)]) {
+      const v = await T.buildView(m.token);
+      const infos = PM.deriveAll(v.companies);
+      const had = held.get(m.id);
+      // Half the time the same member and lists as before (what the index carries over), else another profile.
+      const me = had && rnd() < 0.5 ? ({ ...v.me!, function: had.me.function, icp: had.me.icp, clients: had.me.clients, ui3Saved: had.me.ui3Saved, ui3Hidden: had.me.ui3Hidden } as Me) : someone(v.me!, v.companies);
+      const x = had && rnd() < 0.5 ? had.x : ways(v.companies);
+      const list = L.memberList(v.companies, me, x, had?.list ?? null, now);
+      held.set(m.id, { list, me, x });
+      const old = oldLists(infos, me, x);
+      for (let a = 0; a < 12; a++) {
+        n++;
+        const d = differ(list, old, infos, me, asks(), now);
+        if (d) wrong.push({ member: m.id, round: r, ...d });
+      }
+    }
+  }
+  check(`${n} random asks over a changing table: the same rows in the same order, and the same counts`, !wrong.length, wrong.slice(0, 3));
+}
+
+/* ---------- a few records changed, one after another ---------- */
+{
+  // The index asks about the changed records alone when all else is as it was (memberList): the same as made from nothing.
+  const wrong: unknown[] = [];
+  let quick = 0;
+  let n = 0;
+  for (const m of W.ACTIVE.slice(0, 5)) {
+    let v = await T.buildView(m.token);
+    const me = someone(v.me!, v.companies);
+    const x = ways(v.companies);
+    let list = L.memberList(v.companies, me, x, null, now);
+    L.listAsk(list, me, TM.targetsAsk({ tab: "all" }), now);
+    for (let r = 0; r < 10; r++) {
+      await change();
+      v = await T.buildView(m.token);
+      // Its own record of a change too: a follow, a name nobody else has, funding.
+      const k = int(v.companies.length);
+      const companies = v.companies.map((c, j) => (j === k ? ({ ...c, ...pick([{ following: !c.following }, { hidden: !c.hidden }, { funding: undefined }, { name: "Aaa Moved" }, { engagements: [] }]) } as CompanyRec) : c));
+      const next = L.memberList(companies, me, { ...x, inPipe: new Set(x.inPipe), open: new Set(x.open) }, list, now);
+      if (next.lists === list.lists) quick++;
+      list = next;
+      const old = oldLists(PM.deriveAll(companies), me, x);
+      for (let a = 0; a < 6; a++) {
+        n++;
+        const d = differ(list, old, PM.deriveAll(companies), me, asks(), now);
+        if (d) wrong.push({ member: m.id, round: r, ...d });
+      }
+    }
+  }
+  check(`${n} asks as records change a few at a time (${quick} of 50 lists stood): the same as from nothing`, !wrong.length && quick > 5, wrong.slice(0, 3));
+}
+
+/* ---------- when a member's kept lists are served as they are, and when they are worked out again ---------- */
+{
+  const [m, other] = W.ACTIVE;
+  const ask = TM.targetsAsk({ tab: "all" });
+  const { forgetReads } = await import("../lib/readShare");
+  const strip = (a: unknown) => JSON.stringify(a);
+  await TP.targetsPage(m.token, ask);
+  /** The page asked for, and whether the kept lists gave it or it was worked out again for the ask. */
+  const asked = async () => {
+    const a = TP.targetsStats();
+    const page = await TP.targetsPage(m.token, ask);
+    const b = TP.targetsStats();
+    return { page, kept: b.kept - a.kept === 1, again: b.kept === a.kept && b.made > a.made };
+  };
+  const first = await TP.targetsPage(m.token, ask);
+  const ready = await asked();
+  check("lists that are ready answer the very page", ready.kept && !!ready.page && strip(ready.page) === strip(first));
+  check("and nobody's token gets none", (await TP.targetsPage("nobody", ask)) === null && (await TP.targetsPage(null, ask)) === null);
+  await T.tableInternals.mutate((s: any) => void (s.follows = { ...s.follows, [m.id]: [W.companies[3].id] }));
+  // As every write of theirs does, through the app or their assistant (lib/apiGuard.ts, app/api/mcp).
+  forgetReads(m.id);
+  check("after the member's own change they are not ready", (await asked()).again);
+  await TP.targetsPage(m.token, ask);
+  await T.tableInternals.mutate((s: any) => void (s.blocks = { ...(s.blocks ?? {}), [other.id]: [m.id] }));
+  check("nor after one that gates privacy for them", (await asked()).again);
+  await TP.targetsPage(m.token, ask);
+  await new Promise((r) => setTimeout(r, 5));
+  forgetReads(m.id);
+  check("nor after a write of theirs the state does not show", (await asked()).again);
+  TP.forgetTargets(m.id);
+  check("nor before they were ever made", (await asked()).again);
+}
+
+/* ---------- every field there is ---------- */
+{
+  const m = W.ACTIVE[2];
+  const v = await T.buildView(m.token);
+  const co = v.companies.slice(0, 60);
+  const me0 = someone(v.me!, co);
+  const x = ways(co);
+  const all = TM.TABS.flatMap((tab) => [null, ...TM.QFS_KEYS].map((qf) => TM.targetsAsk({ tab, qf })));
+  /** Null: the same; undefined: the old rules can't read this value either. */
+  const same = (companies: CompanyRec[], me: Me, was: MemberList | null) => {
+    let old: ReturnType<typeof oldLists>;
+    const infos = (() => {
+      try {
+        const i = PM.deriveAll(companies);
+        old = oldLists(i, me, x);
+        for (const a of all) TM.targetsCounts(old, TM.targetsList(old, a, now).base, 0, i, me, now);
+        return i;
+      } catch {
+        return null;
+      }
+    })();
+    if (!infos) return undefined;
+    const list = L.memberList(companies, me, x, was, now);
+    for (const a of all) {
+      const d = differ(list, old!, infos, me, a, now);
+      if (d) return d;
+    }
+    return null;
+  };
+  const walk = (type: string, one: (field: string, value: unknown) => ReturnType<typeof same>) => {
+    const { checker, type: t } = typeIn(path.resolve("lib/tableTypes.ts"), type);
+    const wrong: unknown[] = [];
+    let tried = 0;
+    let unread = 0;
+    const fields = checker.getPropertiesOfType(t).map((p) => p.name);
+    for (const p of checker.getPropertiesOfType(t)) {
+      const w: Walk = { names: new Set(), bad: [] };
+      const xs = samples(checker, checker.getTypeOfSymbol(p), w, p.name).slice(0, 40);
+      for (const value of [undefined, ...xs]) {
+        const d = one(p.name, value);
+        if (d === undefined) unread++;
+        else tried++;
+        if (d) wrong.push({ field: p.name, ...d });
+      }
+    }
+    return { wrong, tried, unread, fields };
+  };
+  const was = L.memberList(co, me0, x, null, now);
+  const mine = walk("Me", (f, value) => same(co, { ...me0, [f]: value } as Me, was));
+  check(`every field of the member at its other values, one at a time (${mine.fields.length} fields, ${mine.tried} values): the lists never keep an answer from before`, mine.fields.length > 40 && mine.tried > 200 && !mine.wrong.length, mine.wrong.slice(0, 3));
+  const rec = walk("CompanyRec", (f, value) => same([{ ...co[0], [f]: value } as CompanyRec, ...co.slice(1)], me0, was));
+  check(`every field of a company at its other values (${rec.fields.length} fields, ${rec.tried} values)`, rec.fields.length > 15 && rec.tried > 60 && !rec.wrong.length, rec.wrong.slice(0, 3));
+  // Again for a member whose ideal client and function are that company's own, where one field is all that parts a fit from none.
+  const c0 = co.find((c) => PM.deriveAll([c])[0].engs.some((e) => e.source === "Demand scan" && !e.closed)) ?? co[0];
+  const f0 = PM.coFitFacts(c0);
+  const fn0 = PM.deriveAll([c0])[0].fnState.hiring[0] ?? null;
+  const me1 = { ...me0, function: fn0, icp: { industries: f0.industries, employees: f0.employees, revenue: f0.revenue, countries: f0.countries }, clients: [], ui3Hidden: [] } as unknown as Me;
+  const rest = co.filter((c) => c !== c0);
+  const l1 = L.memberList([c0, ...rest], me1, x, null, now);
+  const fitN = L.listAsk(l1, me1, TM.targetsAsk({ tab: "all" }), now).counts.fit;
+  const rec1 = walk("CompanyRec", (f, value) => same([{ ...c0, [f]: value } as CompanyRec, ...rest], me1, l1));
+  check(`the same for a member the company fits in every part (${fitN} fit)`, !!fitN && !rec1.wrong.length, rec1.wrong.slice(0, 3));
+  // Fields a rule reads of a company that its type does not name (read through a cast): found by reading, and tried the same way.
+  const cast = new Set<string>();
+  const seen = new Proxy(c0 as object, { get: (o, k, r) => (typeof k === "string" && cast.add(k), Reflect.get(o, k, r)) }) as CompanyRec;
+  oldLists(PM.deriveAll([seen]), me1, x);
+  TM.targetsCounts(oldLists(PM.deriveAll([seen]), me1, x), [], 0, PM.deriveAll([seen]), me1, now);
+  const extra = [...cast].filter((k) => !rec.fields.includes(k));
+  const odd = extra.flatMap((k) => [true, false, "x", 1].map((v) => ({ field: k, d: same([{ ...c0, [k]: v } as CompanyRec, ...rest], me1, l1) }))).filter((o) => o.d);
+  check(`and the fields read without the type naming them (${extra.join(", ") || "none"})`, cast.size > 5 && !odd.length, odd.slice(0, 2));
+  // What the rules read of the member is what the index keys on.
+  const read = new Set<string>();
+  const spy = new Proxy(me0 as object, { get: (t, k, r) => (typeof k === "string" && read.add(k), Reflect.get(t, k, r)), has: (t, k) => (typeof k === "string" && read.add(k), Reflect.has(t, k)) }) as Me;
+  const infos = PM.deriveAll(co);
+  const old = oldLists(infos, spy, x);
+  TM.targetsCounts(old, old.all, old.all.length, infos, spy, now);
+  const known = new Set<string>([...L.PRACTICE_FIELDS, ...L.LIST_FIELDS]);
+  check("the rules read nothing of the member that the index does not key on", read.size >= 4 && [...read].every((k) => known.has(k)), [...read].filter((k) => !known.has(k)));
+}
+
+/* ---------- the page, both ways ---------- */
+{
+  const wrong: unknown[] = [];
+  let n = 0;
+  for (let r = 0; r < 12; r++) {
+    if (r % 2) await change();
+    const m = W.ACTIVE[r % 9];
+    for (let k = 0; k < 4; k++) {
+      const a = asks();
+      const from = pick([0, 0, 50, 900]);
+      const size = pick([50, 50, 200, 7]);
+      TP.forgetTargets(m.id);
+      process.env.RN_LIST_INDEX = "off";
+      const x = await TP.targetsPage(m.token, a, from, size);
+      delete process.env.RN_LIST_INDEX;
+      const y = await TP.targetsPage(m.token, a, from, size);
+      n++;
+      if (JSON.stringify(x) !== JSON.stringify(y)) wrong.push({ m: m.id, a, from, x: JSON.stringify(x)?.slice(0, 200), y: JSON.stringify(y)?.slice(0, 200) });
+    }
+  }
+  check(`${n} pages: byte for byte the answer worked out from every row`, !wrong.length, wrong.slice(0, 2));
+  // Free never gets a locked company's name, asked straight after a member who sees it.
+  const bodies = new Map<string, string>();
+  for (const m of W.ACTIVE.slice(0, 6)) bodies.set(m.id, JSON.stringify(await TP.targetsPage(m.token, TM.targetsAsk({ tab: "all" }), 0, 200)));
+  const lockedNames: string[] = [];
+  for (const m of W.ACTIVE.slice(0, 6)) {
+    const v = await T.buildView(m.token);
+    const gg = tables.graph(seed, await T.loadState());
+    const byPub = new Map([...gg.companies.values()].map((c) => [tables.pubId(c.id), c.name]));
+    for (const c of v.companies) if (c.hidden && !c.shownName && byPub.get(c.id) && bodies.get(m.id)!.includes(`"${byPub.get(c.id)}"`)) lockedNames.push(c.id);
+  }
+  check("no page carries the name of a company locked for its member", !lockedNames.length, lockedNames.slice(0, 5));
+}
+/* ---------- kept for everyone who asks ---------- */
+{
+  const s0 = TP.targetsStats();
+  for (let k = 0; k < 2; k++) for (const m of W.ACTIVE) await TP.targetsPage(m.token, TM.targetsAsk({ tab: "all" }));
+  const s1 = TP.targetsStats();
+  check("25 members' lists are all kept: a second round works none out", s1.members >= 25 && s1.kept - s0.kept >= 25 && s1.made - s0.made <= 25, [s0, s1]);
+  // A member's own change is in their next answer.
+  const m = W.ACTIVE[4];
+  const v = await T.buildView(m.token);
+  const c = v.companies.find((x) => !x.following && !x.hidden) ?? v.companies.find((x) => !x.following)!;
+  const before = (await TP.targetsPage(m.token, TM.targetsAsk({ tab: "watching" }), 0, 200))!;
+  await T.perform(m.token, { type: "follow", companyId: c.id, on: true } as never, "http://127.0.0.1:1");
+  (await import("../lib/readShare")).forgetReads(m.id);
+  const after = (await TP.targetsPage(m.token, TM.targetsAsk({ tab: "watching" }), 0, 200))!;
+  check("a member's own change is in their very next answer", !before.companies.some((x) => x.id === c.id) && after.companies.some((x) => x.id === c.id));
+}
+/* ---------- ways in from before are replaced on the same visit ---------- */
+{
+  const PG = await import("../app/post/ui3/targetsPages");
+  const all = TM.targetsAsk({ tab: "all" });
+  const real = Date.now;
+  let off = 0;
+  Date.now = () => real() + off;
+  const m = W.ACTIVE[6];
+  // The ways in kept two minutes ago, and a change by somebody else since: a person who decides, at a company.
+  TP.forgetTargets(m.id);
+  await TP.targetsPage(m.token, all, 0, 50, Date.now());
+  const co = W.companies[7].id;
+  await tables.mutate((s) => void (s.values[`${co}.industry`] = { value: "Fintech", by: W.WRITER.id, at: new Date().toISOString(), status: "live" } as never));
+  off = 120_000;
+  const visit = Date.now();
+  const first = (await TP.targetsPage(m.token, all, 0, 50, Date.now()))!;
+  check("ways in from before the visit say so in its first answer", PG.waysFromBefore(first.targets.waysAge, Date.now() - visit), first.targets.waysAge);
+  let now2 = first;
+  let asks2 = 0;
+  // As the page does: again after each wait, until the ways in it has were worked out on this visit.
+  for (const wait of PG.WAYS_WAITS_MS) {
+    if (!PG.waysFromBefore(now2.targets.waysAge, Date.now() - visit)) break;
+    await new Promise((r) => setTimeout(r, 1500));
+    off += wait - 1500;
+    asks2++;
+    now2 = (await TP.targetsPage(m.token, all, 0, 50, Date.now()))!;
+  }
+  check(`and the page asking behind them has this visit's (${asks2} asks)`, asks2 > 0 && !PG.waysFromBefore(now2.targets.waysAge, Date.now() - visit), [asks2, now2.targets.waysAge]);
+  TP.forgetTargets(m.id);
+  const clean = (await TP.targetsPage(m.token, all, 0, 50, Date.now()))!;
+  check("which are the ones worked out from nothing", JSON.stringify(clean.targets.rows) === JSON.stringify(now2.targets.rows) && JSON.stringify(clean.targets.counts) === JSON.stringify(now2.targets.counts));
+  check("the page's waits outlast the server's minute between two of a member's", PG.WAYS_WAITS_MS.reduce((a, b) => a + b, 0) > 60_000 + 10_000);
+  Date.now = real;
+}
+/* ---------- a cap on the memory ---------- */
+{
+  const all = TM.targetsAsk({ tab: "all" });
+  for (const m of W.ACTIVE) await TP.targetsPage(m.token, all);
+  const full = TP.targetsStats();
+  const cap = full.bytes * 0.4;
+  process.env.RN_LIST_MB = String(cap / 1e6);
+  let most = 0;
+  for (let k = 0; k < 2; k++)
+    for (const m of W.ACTIVE) {
+      TP.forgetTargets(m.id);
+      await TP.targetsPage(m.token, all);
+      most = Math.max(most, TP.targetsStats().bytes);
+    }
+  const s = TP.targetsStats();
+  check("the lists of everyone together stay under their cap in bytes, the last ones here kept", full.members >= 25 && most <= cap && s.members >= 5 && s.members < 15, { full, cap, most, s });
+  const s0 = TP.targetsStats().made;
+  await TP.targetsPage(W.ACTIVE.at(-1)!.token, all);
+  check("and whoever asked last is among them", TP.targetsStats().made === s0);
+  delete process.env.RN_LIST_MB;
+}
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

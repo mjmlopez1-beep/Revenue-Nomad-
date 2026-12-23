@@ -33,12 +33,12 @@ const AT_ONCE = 8;
  *
  * A block is made at the quick level first: some of a member's hold a record of their own and are never used again. The
  * second time one is found it is shared, and is made again at the hard level, once, in the background: the same bytes
- * when read, smaller, for everyone after.
+ * when read, smaller, for everyone after (gzip alone: zstd at 9 takes 14 MB of working space a block for 4% less).
  */
 export type { Codec };
 const CODECS: Record<Codec, { records: number; fast: number; hard: number }> = {
   gzip: { records: 64, fast: 6, hard: 9 },
-  zstd: { records: 1024, fast: 6, hard: 9 },
+  zstd: { records: 1024, fast: 6, hard: 6 },
 };
 /**
  * zstd only where frames end to end are known to be read as one: Chromium's browsers (Chrome, Edge, Android's; tried

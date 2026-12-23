@@ -15,6 +15,8 @@
  *     the loader ends by itself or offers Try again, and Try again loads the list.
  *   - FUNC-9: with the list's answer held back, a new tab on Companies never shows an empty state or the last
  *     list's count: it says it is loading until the answer is here.
+ *   - Ways in worked out before the visit are drawn at once and replaced by this visit's on the same page: no reload, no
+ *     empty list in between, and no more asking once they are here.
  *   - UX-17: with the answer held back, another range on Crystal Ball keeps the page (the range buttons stay, the one
  *     tapped is pressed), dims the list, and never swaps the page for the whole-page loader.
  *   - UX-5: a full load shows one loading look (the page in bones: app/post/states.tsx Loading), never gray rows or skeleton lines before it; the
@@ -203,6 +205,32 @@ try {
     ok("FUNC-9 no empty state before the answer", !/No companies match|No opportunities yet|Nothing here yet/.test(mid.text), mid.head.slice(0, 80));
     await free();
     await page.waitForFunction(() => !/Loading/.test(document.querySelector(".tg-h")?.textContent ?? "Loading"), null, { timeout: 15_000 }).catch(() => null);
+  }
+
+  // ---- ways in from before the visit are replaced on it (lib/targetsPage.ts waysAge) ----
+  {
+    const p2 = await ctx.newPage();
+    let asked = 0;
+    await p2.route(/\/api\/table\?targets=1/, async (route) => {
+      const r = await route.fetch();
+      const j = (await r.json()) as { targets: { rows: { ways: unknown; warm: unknown; lockedWay: boolean }[]; waysAge?: number } };
+      asked++;
+      Object.assign(j.targets.rows[0], { ways: { n: asked === 1 ? 41 : 57, first: 1 }, warm: null, lockedWay: false });
+      if (asked === 1) j.targets.waysAge = 300_000;
+      else delete j.targets.waysAge;
+      await route.fulfill({ response: r, json: j });
+    });
+    await p2.goto(`${srv.base}/?v=all&t=companies`);
+    const before = await p2.getByText("41 ways in").first().waitFor({ timeout: 20_000 }).then(() => true, () => false);
+    await p2.evaluate(`window.__same = 1; window.__least = 1e9; window.__t = setInterval(function () { window.__least = Math.min(window.__least, document.querySelector("main").innerText.length); }, 50); window.__len = document.querySelector("main").innerText.length;`);
+    const after = await p2.getByText("57 ways in").first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
+    const st = (await p2.evaluate("({ same: window.__same, least: window.__least, len: window.__len })")) as { same?: number; least: number; len: number };
+    ok("ways in from before the visit are drawn at once, then this visit's take their place", before && after && !(await p2.getByText("41 ways in").count()), JSON.stringify({ before, after, asked }));
+    ok("on the same page: no reload, and the list never emptied", st.same === 1 && st.least > st.len * 0.7, JSON.stringify(st));
+    const n = asked;
+    await p2.waitForTimeout(9_000);
+    ok("and once they are here the page stops asking", asked === n, `${n} then ${asked}`);
+    await p2.close();
   }
 
   // ---- REL-2: 20 times from a company page to Companies, a tap while it loads ----
