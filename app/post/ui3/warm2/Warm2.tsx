@@ -137,7 +137,7 @@ interface Nav {
 /** The first step with someone, as the sheet that does it. */
 export function jobOf(way: W2Way, co: W2Co): Job {
   const kind: Record<Rel, Job["kind"]> = { connected: "ask", known: "connect", new: "connect", requested: "connect", contact: "note", quiet: "catchup", closed: "note" };
-  return { kind: kind[way.who.rel], who: way.who, way, co };
+  return { kind: way.peer && (way.who.rel === "connected" || way.who.rel === "contact") ? "peer" : kind[way.who.rel], who: way.who, way, co };
 }
 
 /* ---------- connect a source ---------- */
@@ -223,7 +223,9 @@ function Home({ nav }: { nav: Nav }) {
   const bare = !h.has.google && !h.has.linkedin && !h.has.csv && !h.has.signedOut && !h.has.reading;
   const cards = h.lead === "now" ? h.cards : h.leadCards;
   const n = h.lead === "now" ? h.now : (h.rows.find((x) => x.k === h.lead)?.n ?? 0);
-  const rows = h.rows.filter((x) => x.title);
+  // Few strong ways in: the people who could open more come up onto the page, so it never ends at one card.
+  const meetHere = h.meet.length > 0 && (bare || h.lead === "meet" || cards.length < 3);
+  const rows = h.rows.filter((x) => x.title && !(x.k === "meet" && meetHere && x.n <= h.meet.length));
   // One lime button on the screen: a source that must come first, else the first card.
   const srcFirst = bare || h.has.signedOut;
   return (
@@ -258,10 +260,10 @@ function Home({ nav }: { nav: Nav }) {
           )}
         </>
       ) : null}
-      {(bare || h.lead === "meet") && h.meet.length ? (
+      {meetHere ? (
         <section className="w2-meets" aria-labelledby="w2-meet-h">
           <h2 className="m-h3" id="w2-meet-h">
-            {bare ? "These fractionals already know some of them." : "Not in your network yet"}
+            {bare ? "These fractionals already know some of them." : h.lead === "meet" ? "Not in your network yet" : "Meet someone who opens more doors."}
           </h2>
           <Meets list={h.meet} nav={nav} bare={bare} />
         </section>
@@ -310,7 +312,7 @@ function Home({ nav }: { nav: Nav }) {
 
 function Cards({ cards, google, nav, lime }: { cards: W2Card[]; google: boolean; nav: Nav; lime: boolean }) {
   return (
-    <div className={`w2-cards${cards.length === 4 || cards.length === 2 ? " two" : ""}`}>
+    <div className={`w2-cards${cards.length === 4 || cards.length === 2 ? " two" : cards.length === 1 ? " one" : ""}`}>
       {cards.map((x, k) => (
         <CoCard key={x.co.id} card={x} lead={lime && k === 0} google={google} onAct={nav.act} onCo={nav.co} />
       ))}
@@ -450,11 +452,11 @@ function Person({ id, nav }: { id: string; nav: Nav }) {
   const best = p.cos[0] ?? null;
   const act = () => {
     if (w.rel === "quiet" || p.moved) return nav.job({ kind: "catchup", who: w, joined: p.moved?.name ?? null });
-    if (w.rel === "contact") return nav.job(best ? { kind: "note", who: w, way: best.way, co: best.co } : { kind: "catchup", who: w });
+    if (w.rel === "contact") return nav.job(best ? { ...jobOf(best.way, best.co), who: w } : { kind: "catchup", who: w });
     nav.job({ kind: "connect", who: w, help: p.help, co: best?.co ?? null });
   };
   // Connected: the ask is on each company's row. Anyone else: the one first step, above the companies it could open.
-  const main = p.moved && w.rel !== "requested" ? "Say congrats" : w.rel === "known" || w.rel === "new" ? `Connect with ${w.first}` : w.rel === "contact" && !best ? "Catch up" : ask || !step || step.still ? null : step.label;
+  const main = p.moved && w.rel !== "requested" ? "Say congrats" : w.rel === "known" || w.rel === "new" ? `Connect with ${w.first}` : w.rel === "contact" && (!best || best.way.peer) ? (best?.way.asked ? null : "Catch up") : ask || !step || step.still ? null : step.label;
   const invite = !w.member && !w.quietly && w.fractional && (w.rel === "contact" || w.rel === "quiet");
   const end: FanNode[] = p.cos.slice(0, 3).map((x) => ({ key: x.co.id, label: coSay(x.co), pic: <Logo co={x.co} s={34} />, tone: x.co.zone ?? "keep" }));
   return (
@@ -478,7 +480,7 @@ function Person({ id, nav }: { id: string; nav: Nav }) {
               ) : null}
               <ul>
                 {p.cos.map((x, k) => {
-                  const s = stepOf(x.way.who, { asked: x.way.asked, decides: x.way.decides, google });
+                  const s = stepOf(x.way.who, { asked: x.way.asked, decides: x.way.decides, peer: x.way.peer, google });
                   return (
                     <li key={x.co.id}>
                       <button type="button" className="w2-pic" onClick={() => nav.co(x.co.id)} aria-label={`See ${coSay(x.co)}`}>
@@ -573,7 +575,7 @@ function Nobody({ name, nav }: { name: string; nav: Nav }) {
 }
 
 function WayRow({ w, co, lime, google, nav, help }: { w: W2Way; co: W2Co; lime: boolean; google: boolean; nav: Nav; help?: W2Help | null }) {
-  const s = stepOf(w.who, { asked: w.asked, decides: w.decides, google });
+  const s = stepOf(w.who, { asked: w.asked, decides: w.decides, peer: w.peer, google });
   const line = [cap(w.there), w.who.quietly ? null : REL_WORDS[w.who.rel], w.who.proof].filter(Boolean).join(". ");
   return (
     <li data-w2-way={w.who.rel}>

@@ -30,7 +30,7 @@ export type Act = (way: W2Way, co: W2Co) => void;
 /** One company: what is new there, the one person to start with, and one button. */
 export function CoCard({ card, lead, google, onAct, onCo }: { card: W2Card; lead: boolean; google: boolean; onAct: Act; onCo: (id: string) => void }) {
   const { co, way } = card;
-  const step = way ? stepOf(way.who, { asked: way.asked, decides: way.decides, google }) : null;
+  const step = way ? stepOf(way.who, { asked: way.asked, decides: way.decides, peer: way.peer, google }) : null;
   const btn = `m-btn ${lead ? "m-btn-primary" : "m-btn-secondary"}`;
   return (
     <article className={`m-panel w2-card${lead ? " lead" : ""}`} data-w2-co={co.id} data-zone={co.zone ?? ""}>

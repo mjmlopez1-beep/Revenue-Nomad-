@@ -33,7 +33,7 @@ import { personOfContact, type Contact } from "./find";
 import type { RoutesState } from "./plan";
 import { routeTextOf } from "./types";
 import {
-  QUIET_DAYS, W2_MAP_COS, W2_MAP_PEOPLE, W2_PAGE, W2_SIDE, aOf, askNote, orderWays, plural,
+  QUIET_DAYS, W2_MAP_COS, W2_MAP_PEOPLE, W2_PAGE, W2_SIDE, aOf, askNote, orderWays, peerNote, plural,
   type OpenAsk, type Rel, type W2Card, type W2Co, type W2Company, type W2Found, type W2Has, type W2Help, type W2Hit, type W2Home, type W2List, type W2Map, type W2Meet, type W2Person, type W2Row, type W2Waiting, type W2Way, type W2Who, type W2Zone,
 } from "./warm2Core";
 
@@ -138,7 +138,7 @@ interface Cx {
   ties: Map<string, Tie>;
   links: ReturnType<typeof linksOf>;
   /** Person's page id -> their latest open ask. */
-  asks: Map<string, OpenAsk & { quiet: boolean; internal: string }>;
+  asks: Map<string, OpenAsk & { quiet: boolean; internal: string; route: string }>;
   sightings: () => ReturnType<typeof ownSightings>;
   myKinds: Set<string>;
   reach: (memberId: string) => boolean;
@@ -202,7 +202,7 @@ async function cxOf(token: string | null, nowMs: number): Promise<Cx | null> {
     if (!a || !id || !g.companies.has(co)) continue;
     const was = asks.get(id);
     if (was && was.at >= a.at) continue;
-    asks.set(id, { internal: co, company: T.pubId(co), name: f.me.visible(co) ? (g.companies.get(co)?.name ?? null) : null, at: a.at, quiet: a.quiet || nowMs - Date.parse(a.at) > QUIET_DAYS * DAY });
+    asks.set(id, { internal: co, route: p.route, company: T.pubId(co), name: f.me.visible(co) ? (g.companies.get(co)?.name ?? null) : null, at: a.at, quiet: a.quiet || nowMs - Date.parse(a.at) > QUIET_DAYS * DAY });
   }
   let seen: ReturnType<typeof ownSightings> | null = null;
   const mine = world.personOfMember.get(m.id);
@@ -258,7 +258,10 @@ function whoOf(cx: Cx, id: string, c: Contact | null, member: string | null): W2
   const shown = member ? w.persons.get(w.personOfMember.get(member) ?? "")?.shown : null;
   const name = c?.name ?? shown ?? null;
   if (!name) return null;
-  const asked = cx.asks.get(id) ?? null;
+  const got = cx.asks.get(id) ?? null;
+  // A catch-up note asks for nothing, so it holds up no ask.
+  const sentTo = got && cx.coOf.get(got.internal)?.ways.find((w) => w.id === got.route);
+  const asked = got && !(sentTo && peerOf(sentTo, looksFractional(c?.title ?? null))) ? got : null;
   const title = c?.title ?? (on ? ownTitle(cx.s.profiles[member!]) || null : null);
   return {
     id,
@@ -276,6 +279,8 @@ function whoOf(cx: Cx, id: string, c: Contact | null, member: string | null): W2
     ...(on ? { conversation: cx.ties.get(member!)?.conv ?? null } : {}),
   };
 }
+/** A fellow fractional in a seat there now, by their own title or the seat itself (a member's own way in is always a seat). */
+const peerOf = (w: Pick<AllWay, "there" | "member" | "decides">, fractional: boolean) => w.there === "works there" && !w.decides && (fractional || !!w.member);
 const memOf = (cx: Cx, c: Contact) => cx.people.memberOf.get(c.key) ?? c.member ?? null;
 /** The person a way in goes through, by its keys. */
 const wayWho = (cx: Cx, w: Pick<AllWay, "contact" | "member">): W2Who | null => {
@@ -347,9 +352,11 @@ function wayView(cx: Cx, co: W2Co, id: string, w: AllWay, p: W2Who, built: Map<s
   const b = built?.get(w.id);
   const sign = firstOf(cx.m.name);
   // The ask's own note: the route's first step as Your way in drafts it, in the member's voice.
+  const peer = peerOf(w, p.fractional);
   const step = b?.view.steps.find((x) => x.note)?.note ?? null;
   const note = step ? { subject: step.subject, body: step.body } : (b?.note ?? (co.name ? askNote(p.first, co.name, sign) : null));
-  return { route: w.id, who: p, there: w.there, decides: w.decides, asked: askedHere(cx, p, id), note };
+  if (peer) return { route: w.id, who: p, there: w.there, decides: false, peer, asked: askedHere(cx, p, id), note: co.name ? peerNote(p.first, co.name, sign, !!p.member) : null };
+  return { route: w.id, who: p, there: w.there, decides: w.decides, peer, asked: askedHere(cx, p, id), note };
 }
 
 /** A company as a card: what is new there and the one person to start with. Locked: the person is not said. */
@@ -450,7 +457,7 @@ function waitingOf(cx: Cx): W2Waiting[] {
     const person = c ? whoOf(cx, cx.people.idOf.get(c.key) ?? p.hops[0], c, memOf(cx, c)) : w ? wayWho(cx, w) : null;
     // They said not now, or are out of the member's reach: nothing to wait for, and nothing said.
     if ((c || w) && (!person || person.rel === "closed")) continue;
-    out.push({ kind: "ask", who: person, co: coView(cx, co, x, null), at: a.at, quiet: a.quiet || cx.nowMs - Date.parse(a.at) > QUIET_DAYS * DAY });
+    out.push({ kind: "ask", ...(w && person && peerOf(w, person.fractional) ? { peer: true } : {}), who: person, co: coView(cx, co, x, null), at: a.at, quiet: a.quiet || cx.nowMs - Date.parse(a.at) > QUIET_DAYS * DAY });
   }
   const has = new Set(out.map((x) => x.who?.member).filter(Boolean));
   const known = new Map([...cx.people.ofMember].map(([mem, id]) => [mem, { id, c: cx.people.byId.get(id)! }]));
@@ -532,7 +539,7 @@ export async function w2Home(token: string | null, nowMs = Date.now()): Promise<
     const apps = { claude: /claude/i.test(names), chatgpt: /chatgpt|openai/i.test(names) };
     if (apps.claude || apps.chatgpt) deeper = apps;
   }
-  if (w0) rows.find((r) => r.k === "wait")!.line = w0.who ? (w0.kind === "ask" ? `You asked ${w0.who.first}` : `You asked to connect with ${w0.who.first}`) : "You wrote to who decides";
+  if (w0) rows.find((r) => r.k === "wait")!.line = w0.who ? (w0.kind === "ask" ? `You ${w0.peer ? "wrote to" : "asked"} ${w0.who.first}` : `You asked to connect with ${w0.who.first}`) : "You wrote to who decides";
   return {
     on: true,
     has,
@@ -618,9 +625,9 @@ export async function w2Person(token: string | null, id: string, nowMs = Date.no
   // Where they just went, first, when Merlin has no way in through them there yet: the note is a congratulation, not an ask.
   if (mv && !cos.some((x) => x.co.id === T.pubId(mv.co))) {
     const co = coView(cx, mv.co, cx.coOf.get(mv.co), "keep");
-    cos.unshift({ co, way: { route: "", who: me, there: "just joined", decides: false, asked: false, note: null } });
+    cos.unshift({ co, way: { route: "", who: me, there: "just joined", decides: false, peer: false, asked: false, note: null } });
   }
-  return { on: true, who: me, n: Math.max(list.length, cos.length), cos, help: member && cx.reach(member) && me.rel !== "closed" ? helpOf(cx, member) : null, moved: mv ? { id: T.pubId(mv.co), name: mv.name } : null };
+  return { on: true, who: me, n: Math.max(list.length, cos.length), peers: list.filter((pl) => { const x = mineOf(pl); return !!x && peerOf(x.w, me.fractional); }).length, cos, help: member && cx.reach(member) && me.rel !== "closed" ? helpOf(cx, member) : null, moved: mv ? { id: T.pubId(mv.co), name: mv.name } : null };
 }
 
 /** GET /api/paths?w2=co&id=. Every way into one company, whether or not it fits. */

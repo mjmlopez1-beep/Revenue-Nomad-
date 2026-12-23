@@ -30,6 +30,7 @@ const engagements = [
   role("e_ju_r", CO.juniper, "Sales"), seat("e_ju_d", CO.juniper, "Finance", "Dana Whitmade", ym(30), ym(10)),
   role("e_fe_r", CO.fernhill, "Sales"),
   seat("e_no_p", CO.northwind, "Customer Success", "Priya Ramade", ym(6), null),
+  seat("e_ce_d", CO.cedarrow, "Finance", "Dana Whitmade", ym(60), ym(44)),
   role("e_br_r", CO.brightline, "Sales"), seat("e_br_t", CO.brightline, "Finance", "Theo Marsmade", ym(5), null),
   role("e_ma_r", CO.mapleton, "Sales"), seat("e_ma_t", CO.mapleton, "Finance", "Theo Marsmade", ym(20), ym(6)),
   role("e_lo_r", CO.locked, "Sales"),

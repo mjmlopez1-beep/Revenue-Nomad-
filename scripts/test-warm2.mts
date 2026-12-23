@@ -78,6 +78,9 @@ async function main() {
   check("not on Merlin: email with Google and an address, else write", S("contact", { google: true }, "a@b.example")?.label === "Email Dana" && S("contact", {}, "a@b.example")?.label === "Write to Dana" && S("contact", { google: true })?.label === "Write to Dana");
   check("gone quiet: catch up", S("quiet")?.label === "Catch up");
   check("said not now: no step, and no word of it", S("closed") === null && !/no|declin|refus/i.test(K.REL_WORDS.closed));
+  check("a fractional in the seat there now: catch up, never ask", S("connected", { peer: true })?.label === "Catch up" && S("contact", { peer: true, google: true }, "a@b.example")?.label === "Catch up" && S("known", { peer: true })?.kind === "connect" && S("connected", { peer: true, asked: true })?.label === "Sent");
+  const pn = K.peerNote("Ron", "Acme", "Jordan", false).body;
+  check("...the note asks how it goes, offers help both ways, a call and Merlin, and never an introduction", /How is it going\?/.test(pn) && /glad to help/.test(pn) && /bring you in/.test(pn) && /set up a call and connect on Merlin/.test(pn) && !/introduc|room for|who decides/i.test(pn), pn);
   check("asked already: Asked", S("connected", { asked: true })?.kind === "asked");
   const note = K.meetNote("Theo", "Jordan", "Fractional VP Sales", { co: { id: "x", name: "Fernhill Data" }, kind: "SaaS" });
   check("never met: the note says how the member could help and asks for nothing", /Happy to introduce you/.test(note) && !/introduc(e|ing) me|would you be open|could you/i.test(note), note);
@@ -133,6 +136,7 @@ async function main() {
   console.log("\nOne company");
   const hal = await company("jo", X.CO.halcyon);
   check("every way in, and who decides", hal.ways[0].who.first === "Dana" && hal.decider?.label === "Ruth Aldermade", hal);
+  check("Dana holds a seat at Halcyon now: a catch-up, no ask, on every page", hal.ways[0].peer && !!hal.ways[0].note && !/introduc/i.test(hal.ways[0].note!.body) && card(jo, X.CO.halcyon)?.way?.peer === true && K.companyHead(hal) === "Dana works with Halcyon Freight now. Catch up first." && dana.peers === 1 && K.personHead(dana) === `Dana can help with ${dana.n - 1} companies.`, [hal.ways[0], K.companyHead(hal), K.personHead(dana)]);
   check("nobody the member knows decides there: a note straight to them is offered too", hal.direct?.first === "Ruth");
   const jun = await company("jo", X.CO.juniper);
   check("Juniper: Uma, who decides, before Dana, who used to work there", jun.ways[0].who.first === "Uma" && jun.ways.some((x) => x.who.first === "Dana") && jun.direct === null, jun.ways.map((x) => x.who.first));

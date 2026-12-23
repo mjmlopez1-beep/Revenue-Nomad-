@@ -79,6 +79,8 @@ export interface W2Way {
   there: string;
   /** They decide there themself: the member writes to them, nobody in between. */
   decides: boolean;
+  /** A fellow fractional in a seat there now: this is their client, so the member catches up and never asks them in. */
+  peer: boolean;
   /** The member asked them for this company already. */
   asked: boolean;
   note: { subject: string; body: string } | null;
@@ -162,6 +164,8 @@ export interface W2Waiting {
   who: W2Who | null;
   co: W2Co | null;
   at: string;
+  /** They got a catch-up note, not an ask. */
+  peer?: boolean;
   /** Long enough without an answer that another way in is the better next step. */
   quiet: boolean;
 }
@@ -181,6 +185,8 @@ export interface W2Person {
   who: W2Who;
   /** Companies that fit the member this person can get them into, best first; `n` in all. */
   n: number;
+  /** Of those, where they hold the seat now: their client, so never an ask. */
+  peers: number;
   cos: (W2Card & { way: W2Way })[];
   help: W2Help | null;
   /** They just moved here (public id and name). */
@@ -265,8 +271,10 @@ export const statusOf = (w: Pick<W2Who, "rel" | "title"> & { quietly?: boolean }
  * The next step with someone. `asked`: the member asked them for this very company. `decides`: the person decides there
  * themself. `google`: Merlin sees the member's Google, so "Email" is a thing they can do here.
  */
-export function stepOf(w: Pick<W2Who, "first" | "rel" | "email">, o: { asked?: boolean; decides?: boolean; google?: boolean } = {}): Step | null {
-  if (o.asked) return { kind: "asked", label: "Asked", still: true };
+export function stepOf(w: Pick<W2Who, "first" | "rel" | "email">, o: { asked?: boolean; decides?: boolean; google?: boolean; peer?: boolean } = {}): Step | null {
+  if (o.asked) return { kind: "asked", label: o.peer ? "Sent" : "Asked", still: true };
+  // Their client: whoever knows them already catches up. Someone on Merlin the member is not connected with connects first.
+  if (o.peer && (w.rel === "connected" || w.rel === "contact")) return { kind: "catchup", label: "Catch up" };
   switch (w.rel) {
     case "closed":
       return null;
@@ -317,7 +325,7 @@ export function homeHead(h: Pick<W2Home, "lead" | "now" | "rows" | "fits" | "has
 /** Closeness is known only from Google or messages on Merlin: without Google the list is never called warmest. */
 export const waysHead = (google: boolean) => (google ? "Your warmest ways in" : "Your ways in");
 
-export const personHead = (p: Pick<W2Person, "who" | "n" | "cos" | "moved">): string => {
+export const personHead = (p: Pick<W2Person, "who" | "n" | "peers" | "cos" | "moved">): string => {
   const f = p.who.first;
   if (p.moved) return `Say congrats to ${f} first.`;
   switch (p.who.rel) {
@@ -332,9 +340,12 @@ export const personHead = (p: Pick<W2Person, "who" | "n" | "cos" | "moved">): st
     case "known":
       return `Connect with ${f} first.`;
     case "connected":
-      return p.n ? `${f} can help with ${plural(p.n, "company", "companies")}.` : `${f} is one of your own.`;
-    default:
-      return p.n === 1 ? `${f} could introduce you at ${coSay(p.cos[0].co)}.` : p.n ? `${f} could help with ${plural(p.n, "company", "companies")}.` : `${f} is one of your own.`;
+      return p.n > p.peers ? `${f} can help with ${plural(p.n - p.peers, "company", "companies")}.` : p.n ? `Catch up with ${f} first.` : `${f} is one of your own.`;
+    default: {
+      const n = p.n - p.peers;
+      const one = p.cos.find((x) => !x.way.peer);
+      return !p.n ? `${f} is one of your own.` : !n ? `Catch up with ${f} first.` : n === 1 && one ? `${f} could introduce you at ${coSay(one.co)}.` : `${f} could help with ${plural(n, "company", "companies")}.`;
+    }
   }
 };
 export const personLead = (p: Pick<W2Person, "who" | "help" | "n">, hasGoogle: boolean): string | null => {
@@ -355,6 +366,7 @@ export function companyHead(v: Pick<W2Company, "co" | "ways" | "meet" | "closene
   if (v.locked) return v.co.need ? factOf(v.co) : "This company fits you.";
   const w = v.ways[0];
   if (w?.decides) return `${w.who.first} decides at ${co}, and you know them.`;
+  if (w?.peer) return `${w.who.first} works with ${co} now. Catch up first.`;
   if (w) return v.closeness && v.ways.length > 1 ? `${w.who.first} is your warmest way into ${co}.` : `${w.who.first} could introduce you at ${co}.`;
   if (v.meet[0]) return `Meet ${v.meet[0].who.first}, your best way into ${co}.`;
   return `Nobody you know works at ${co} yet.`;
@@ -380,7 +392,7 @@ export function dayWords(at: string, nowMs: number): string {
   const x = new Date(t);
   return d < 7 ? `on ${x.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" })}` : `on ${x.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}`;
 }
-export const waitingLine = (w: Pick<W2Waiting, "kind" | "who" | "at">, nowMs: number) => (!w.who ? `You wrote to who decides ${dayWords(w.at, nowMs)}` : w.kind === "ask" ? `You asked ${w.who.first} ${dayWords(w.at, nowMs)}` : `You asked to connect with ${w.who.first} ${dayWords(w.at, nowMs)}`);
+export const waitingLine = (w: Pick<W2Waiting, "kind" | "who" | "at" | "peer">, nowMs: number) => (w.who && w.peer ? `You wrote to ${w.who.first} ${dayWords(w.at, nowMs)}` : !w.who ? `You wrote to who decides ${dayWords(w.at, nowMs)}` : w.kind === "ask" ? `You asked ${w.who.first} ${dayWords(w.at, nowMs)}` : `You asked to connect with ${w.who.first} ${dayWords(w.at, nowMs)}`);
 
 /* ---------- the notes ---------- */
 
@@ -392,6 +404,11 @@ export function meetNote(first: string, me: string, as: string | null, help: W2H
   const offer = help?.co ? ` I know someone at ${help.co.name}, which looks like your kind of client. Happy to introduce you.` : " Happy to send work your way when it fits you better than me.";
   return `Hi ${first}, ${why}${offer}\n\n${me}`;
 }
+/** To a fellow fractional in a seat there now: how it goes, help both ways, a call. Never an ask to be brought in. */
+export const peerNote = (first: string, company: string, me: string, onMerlin: boolean) => ({
+  subject: `How is it going at ${company}?`,
+  body: `Hi ${first},\n\nI saw you're working with ${company}. How is it going?\n\nIf they need anything outside your focus, I'm glad to help. I'm also happy to bring you in where I can.\n\nWant to set up a call${onMerlin ? "" : " and connect on Merlin"}?\n\n${me}`,
+});
 export const congratsNote = (first: string, company: string, me: string) => ({ subject: `Congrats on ${company}`, body: `Hi ${first},\n\nCongrats on the new role at ${company}! How is it going so far?\n\nWould love to catch up when things settle.\n\n${me}` });
 export const catchupNote = (first: string, me: string) => ({ subject: "Catching up", body: `Hi ${first},\n\nIt's been a while, and you came to mind this week. How are things going?\n\nWould love to catch up when you have 15 minutes.\n\n${me}` });
 export const askNote = (first: string, company: string, me: string) => ({ subject: `An intro at ${company}`, body: `Hi ${first},\n\nI saw something new at ${company} and thought of you. Would you be open to introducing me to whoever decides there?\n\nThanks either way,\n${me}` });

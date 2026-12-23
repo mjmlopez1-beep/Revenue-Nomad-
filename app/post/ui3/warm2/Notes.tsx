@@ -23,7 +23,7 @@ import { Ic } from "../icons";
 import { staleW2 } from "./data";
 
 export interface Job {
-  kind: "ask" | "connect" | "note" | "catchup" | "invite" | "offer";
+  kind: "ask" | "peer" | "connect" | "note" | "catchup" | "invite" | "offer";
   who: W2Who;
   way?: W2Way | null;
   co?: W2Co | null;
@@ -82,8 +82,8 @@ export function NoteSheet({ job, onClose, onOther }: { job: Job; onClose: () => 
   const approve = useApprove();
   const { who, way, co } = job;
   const f = who.first;
-  const asking = (job.kind === "ask" || job.kind === "note") && !!co && !!way;
-  const onMerlin = !!who.member && (job.kind === "ask" || job.kind === "connect" || job.kind === "offer");
+  const asking = (job.kind === "ask" || job.kind === "note" || job.kind === "peer") && !!co && !!way;
+  const onMerlin = !!who.member && (job.kind === "ask" || job.kind === "peer" || job.kind === "connect" || job.kind === "offer");
   const key = `${job.kind}:${who.id}:${co?.id ?? ""}`;
   const [first] = useState(() => drafts.get(key) ?? startOf(job, { name: c.me.name ?? "", title: c.me.title ?? null }));
   const [subject, setSubject] = useState(first.subject);
@@ -93,12 +93,12 @@ export function NoteSheet({ job, onClose, onOther }: { job: Job; onClose: () => 
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState<{ tab: string; title: string; line: string | null } | null>(null);
   // Someone the member asked and who has not answered: one ask at a time is kinder, and their call.
-  const open = asking && who.asked && who.asked.company !== co!.id ? who.asked : null;
+  const open = asking && job.kind !== "peer" && who.asked && who.asked.company !== co!.id ? who.asked : null;
   const [anyway, setAnyway] = useState(false);
   const [permit, setPermit] = useState(false);
   const [selfSend, setSelfSend] = useState(false);
   const finish = (t: typeof done) => (drafts.delete(key), staleW2(), setDone(t));
-  const help = !!way && !way.decides;
+  const help = !!way && !way.decides && !way.peer;
   const sentSelf = useSentAsk(async () => {
     drafts.delete(key);
     if (asking) await markWay(toast, co!.id, { id: way!.route, help, to: { name: who.name, role: who.title, ...(who.google ? { google: true } : {}) } });
@@ -226,7 +226,7 @@ export function NoteSheet({ job, onClose, onOther }: { job: Job; onClose: () => 
         ? who.rel === "new"
           ? `Tell ${f} why you're reaching out.`
           : `Connect with ${f}.`
-        : job.kind === "catchup"
+        : job.kind === "catchup" || job.kind === "peer"
           ? job.joined
             ? `Congratulate ${f}.`
             : `Catch up with ${f}.`
