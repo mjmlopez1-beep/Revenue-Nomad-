@@ -15,7 +15,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FractionalRec } from "@/lib/tableTypes";
 import { useApp } from "../../../shell/pages";
 import { TeamSpace } from "../../../PeerSheets";
-import { takePeersWant, usePeers } from "../../../peersStore";
+import { takePeersWant, usePeers, useWants } from "../../../peersStore";
 import { useFractionals } from "../../../Fractionals";
 import { directoryRecords, markSelf, seatsLine } from "../../../fractionalsModel";
 import { WorkMain } from "../parts";
@@ -38,11 +38,12 @@ function CommunityPages({ tab }: { tab: "fractionals" | "referrals" }) {
   const [space, setSpace] = useState<string | null>(null);
   const [connected, setConnected] = useState(0);
   // Where the page before asked to land: a team's space, or the Connected list (Warm Paths' number).
+  const wants = useWants();
   useEffect(() => {
     const w = takePeersWant();
     if (w?.team) setSpace(w.team);
     if (w?.view === "connected") setConnected((n) => n + 1);
-  }, []);
+  }, [wants]);
   // The one list every count of fractionals reads (fractionalsModel.ts directoryRecords), Messages' "See all N" too.
   const records = useMemo(() => markSelf(directoryRecords(data?.records ?? [], data ? (peers ?? null) : null), { name: c.me.name, fn: c.me.function }), [data, peers, c.me.name, c.me.function]);
   const openTeam = (peers?.teams ?? []).find((t) => t.id === space) ?? null;

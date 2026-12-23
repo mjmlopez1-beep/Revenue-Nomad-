@@ -121,11 +121,18 @@ let want: PeersWant | null = (() => {
   if (typeof window === "undefined") return null;
   const q = new URLSearchParams(window.location.search);
   if (q.get("p") !== "peers" && q.get("p") !== "referrals") return null;
+  // The bell's "wants to connect" and Warm Paths' number open the Connected list.
+  if (q.get("conn")) return { view: "connected" };
   return q.get("team") ? { team: q.get("team")! } : q.get("lead") ? { lead: q.get("lead")! } : null;
 })();
-export const openPeersAt = (w: PeersWant) => {
+let wants = 0;
+export const openPeersAt = (w: PeersWant | null) => {
   want = w;
+  wants++;
+  tell();
 };
+/** Counts up each time a place is asked for, so a page already on screen goes there too. */
+export const useWants = () => useSyncExternalStore(sub, () => wants, () => 0);
 export const takePeersWant = () => {
   const w = want;
   want = null;

@@ -3668,7 +3668,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         crystal: (drawer!.returnTo === "radar" && radarList.some((r) => r.i.c.id === drawerInfo!.c.id)) || (drawer!.returnTo === "today" && todayIds.has(drawerInfo!.c.id)),
         crumbs:
           drawer!.returnTo && !drawer!.over && drawer!.returnTo !== "table"
-            ? [{ label: "Home", href: pageHref("today"), go: goHome }, { label: pageTitle(drawer!.returnTo, ui2, ui3), href: pageHref(drawer!.returnTo as AppPage), go: closeDrawer }]
+            ? [{ label: "Home", href: pageHref("today"), go: goHome }, { label: pageTitle(drawer!.returnTo, ui2, ui3), href: pageHref(drawer!.returnTo as AppPageKey), go: closeDrawer }]
             : // One crumb per name: the new design's list is Companies in both places, so it is said once.
               [...headCrumbs.filter((x) => x.label !== headTitle), { label: headTitle, href: urlRef.current.replace(/([?&])c=[^&]*&?/, "$1").replace(/[?&]$/, "") || "/", go: closeDrawer }],
       }

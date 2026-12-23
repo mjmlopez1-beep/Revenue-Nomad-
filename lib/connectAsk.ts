@@ -78,7 +78,7 @@ export async function connectAct(token: string | null, ask: boolean, pub: string
         delete had.off;
       } else {
         g.connects.push({ by: me.id, to: id, at: now });
-        bell(id, { id: askBellId(T.pubId(me.id)), line: `${T.memberNameById(seed, s, me.id, id)} wants to connect`, href: "/" });
+        bell(id, { id: askBellId(T.pubId(me.id)), line: `${T.memberNameById(seed, s, me.id, id)} wants to connect`, href: "/?p=peers&conn=1" });
       }
     }
     return { message: `${first} sees your request on Merlin.`, connect: "asked" };

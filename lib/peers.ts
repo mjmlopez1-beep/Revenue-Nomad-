@@ -43,6 +43,7 @@ import { contactsOf } from "./paths";
 import { personOfContact } from "./paths/find";
 import { worldOf } from "./paths/world";
 import { linksOf, pairOk } from "./paths/links";
+import { asksBy, asksTo } from "./growCore";
 import { picFor } from "./pictureCore";
 import { connectTie, type TieSignals } from "./connectCore";
 import { networkOn } from "./google/types";
@@ -487,6 +488,13 @@ export function connectedOf(x: Ctx): ConnectedRec[] {
     });
 }
 
+/** The requests to connect that wait: theirs for the member's answer, and the member's own. Read through asksTo and asksBy only (lib/growCore.ts). */
+export function connectWaits(x: Ctx): { asks: ConnectedPerson[]; asked: ConnectedPerson[] } {
+  const links = linksOf(x.seed, x.s, x.me);
+  const list = (ids: string[]) => ids.filter((id) => !links.has(id) && pairOk(x.seed, x.s, x.me.id, id)).map((id) => personOf(x, id));
+  return { asks: list(asksTo(x.s.grow, x.me.id).map((a) => a.by)), asked: list(asksBy(x.s.grow, x.me.id).map((a) => a.to)) };
+}
+
 /* ---------- the views ---------- */
 
 function viewOf(seed: Seed, s: State, me: Member, nowMs: number): PeersView {
@@ -585,6 +593,7 @@ function viewOf(seed: Seed, s: State, me: Member, nowMs: number): PeersView {
     muted: (x.p.mutes[me.id] ?? []).filter((id) => x.idx.byId.has(id)).map((id) => ({ id: T.pubId(id), name: x.nameOf(id) })),
     ...(unlisted.length ? { unlisted } : {}),
     connected: connectedOf(x),
+    ...connectWaits(x),
   };
 }
 

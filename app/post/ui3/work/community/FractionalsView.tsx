@@ -19,7 +19,8 @@ import { useToast } from "../../../../ui/shared";
 import { useApp } from "../../../shell/pages";
 import { ConnectButton } from "../../../Messages";
 import { ConnectWrite } from "../../../ConnectInvite";
-import type { usePeers } from "../../../peersStore";
+import { loadPeers, type usePeers } from "../../../peersStore";
+import { connectMember, connectNotNow } from "../../../growStore";
 import { sharedOf, type SeatAt, type useFractionals } from "../../../Fractionals";
 import { CardPanel, MutedList, RowAction, YourCard } from "../../../fractionals/FractionalsPage";
 import { FX_CHIPS, FX_VIEWS, doneFirstCard, doneWantMember, isFirstCard, peekWantMember, fxAny, fxChipCounts, fxDropPart, fxFind, fxFlip, fxMerge, fxNone, fxPickers, fxRows, fxSearch, fxStateWords, fxViewCounts, keyOf, leadTitle, type FxChip, type FxCtx, type FxFilters, type FxPart, type FxView } from "../../../fractionalsModel";
@@ -210,7 +211,7 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
   const viewOn: View = inConnected ? "connected" : viewNow;
   const waiting = inConnected ? !peers && !peersFailed : !ready && !failed;
   const head = waiting ? null : fractionalsHead({ view: viewOn, doors: doors.length, rows: all.length, scoped, connected: conns ? conns.length : null });
-  const noneYet = inConnected && conns?.length === 0;
+  const noneYet = inConnected && conns?.length === 0 && !peers?.asks?.length;
   const row = (r: FractionalRec) => <Row key={r.id} r={r} same={!!r.fits} known={ctx.know.has(keyOf(r))} muted={!!r.memberId && muted.has(r.memberId)} onOpen={() => setOpen(r.id)} reload={load} />;
 
   return (
@@ -292,7 +293,7 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
       </span>
 
       {inConnected ? (
-        <Connected peers={peers} failed={peersFailed} q={q} openMember={openMember} />
+        <Connected peers={peers} failed={peersFailed} q={q} openMember={openMember} reload={load} />
       ) : !data && failed ? (
         <Failed what="Fellow fractionals" error="Merlin couldn't be reached. Check your connection and try again." retry={() => void load()} />
       ) : !ready || !data ? (
@@ -459,10 +460,35 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
             waiting={c.waiting}
             reload={load}
             phone={c.phone}
+            connect={openRec.memberId && !openRec.connected && peers ? <MemberConnect id={openRec.memberId} first={firstOf(openRec)} peers={peers} reload={load} /> : null}
           />
         </Side>
       )}
     </>
+  );
+}
+
+/** Connect with a member on Merlin itself: a request, or the yes to theirs (lib/connectAsk.ts). No email is asked for or sent. */
+function useConnect(reload?: () => Promise<void>) {
+  const toast = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
+  const run = async (id: string, first: string, yes: boolean) => {
+    setBusy(id);
+    const r = yes ? await connectMember(id) : await connectNotNow(id);
+    if (!r.error) await Promise.all([loadPeers(true), yes ? reload?.() : undefined]);
+    setBusy(null);
+    toast(r.error ?? (yes ? r.message ?? "" : `${first} is not told.`), !!r.error);
+  };
+  return { busy, run };
+}
+function MemberConnect({ id, first, peers, reload }: { id: string; first: string; peers: NonNullable<Peers>; reload: () => Promise<void> }) {
+  const { busy, run } = useConnect(reload);
+  if (peers.connected?.some((p) => p.id === id)) return null;
+  if (peers.asked?.some((p) => p.id === id)) return <span className="cp-sent">Request sent</span>;
+  return (
+    <button type="button" className="fy-link" disabled={!!busy} onClick={() => void run(id, first, true)} data-member-connect>
+      <WIc n="plus" /> Connect with {first}
+    </button>
   );
 }
 
@@ -575,7 +601,8 @@ function Row({ r, same, known, muted, onOpen, reload }: { r: FractionalRec; same
  * waits on top until they answer it; one they sent waits under the list. Someone who said Not now reads the same as
  * someone who hasn't answered: nothing here tells the two apart.
  */
-function Connected({ peers, failed, q, openMember }: { peers: Peers; failed: boolean; q: string; openMember: (id: string) => void }) {
+function Connected({ peers, failed, q, openMember, reload }: { peers: Peers; failed: boolean; q: string; openMember: (id: string) => void; reload: () => Promise<void> }) {
+  const { busy, run } = useConnect(reload);
   if (!peers) return failed ? <Failed what="Your connections" error="Merlin couldn't be reached. Check your connection and try again." retry={() => window.location.reload()} /> : <CpWait line="Loading your connections" />;
   const all = peers.connected ?? [];
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -584,8 +611,8 @@ function Connected({ peers, failed, q, openMember }: { peers: Peers; failed: boo
     return words.every((w) => has.some((h) => h.startsWith(w)));
   };
   const list = all.filter(hit);
-  const person = (p: ConnectedPerson, name: string, sub: ReactNode, end: ReactNode, two = false) => (
-    <li key={p.id} data-connected={p.id} className={two ? "ask" : undefined}>
+  const person = (p: ConnectedPerson, name: string, sub: ReactNode, end: ReactNode) => (
+    <li key={p.id} data-connected={p.id}>
       <Av name={p.name} s={44} id={p.id} pic={p.pic} />
       <div className="cp-who">
         <button type="button" className="cp-open" onClick={() => openMember(p.id)} aria-haspopup="dialog">
@@ -598,6 +625,28 @@ function Connected({ peers, failed, q, openMember }: { peers: Peers; failed: boo
   );
   return (
     <div className="cp-conn">
+      {!!peers.asks?.length && (
+        <section className="cp-sec" aria-label="Needs your answer" data-conn="asks">
+          <span className="cp-tab gold">Needs your answer</span>
+          <ul className="cp-list conn">
+            {peers.asks.map((p, i) =>
+              person(
+                p,
+                `${p.first} wants to connect`,
+                p.title,
+                <div className="two">
+                  <button type="button" className={`m-btn ${i ? "m-btn-secondary" : "m-btn-primary"}`} disabled={busy === p.id} onClick={() => void run(p.id, p.first, true)}>
+                    Connect<span className="w-sr"> with {p.first}</span>
+                  </button>
+                  <button type="button" className="m-btn m-btn-ghost" disabled={busy === p.id} onClick={() => void run(p.id, p.first, false)}>
+                    Not now
+                  </button>
+                </div>,
+              ),
+            )}
+          </ul>
+        </section>
+      )}
       {all.length > 0 && (
         <section className="cp-sec" aria-label="Connected" data-conn="connected">
           <span className="cp-tab">Connected</span>
@@ -621,6 +670,12 @@ function Connected({ peers, failed, q, openMember }: { peers: Peers; failed: boo
           ) : (
             <p className="cp-mut">Nobody you&apos;re connected with matches &quot;{q.trim()}&quot;.</p>
           )}
+        </section>
+      )}
+      {!!peers.asked?.length && (
+        <section className="cp-sec" aria-label="Waiting" data-conn="waiting">
+          <span className="cp-tab">Waiting</span>
+          <ul className="cp-list conn">{peers.asked.map((p) => person(p, `Waiting for ${p.first}`, p.title, <span className="cp-sent">Request sent</span>))}</ul>
         </section>
       )}
     </div>

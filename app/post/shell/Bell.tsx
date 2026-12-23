@@ -15,6 +15,7 @@
  * A workflow's run waiting at its monthly limit (lib/workflows, Beta) shows "Say yes · N credits" and
  * "Not now" on its line: POST { action: { type: "workflow.approve", run, yes } }. Only a yes spends.
  */
+import { openPeersAt, referralsPage } from "../peersStore";
 import { keepCount, lastCount } from "../lastCounts";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { CloseInboxView } from "@/lib/close/types";
@@ -64,7 +65,7 @@ async function alertsInbox(ids?: string[] | "all"): Promise<InboxView | { error:
 const kept: { v: CloseInboxView | null; mine: InboxView | null; vIn: boolean; mineIn: boolean; n: number | null } = { v: null, mine: null, vIn: false, mineIn: false, n: null };
 
 /** Where an inbox line opens, from its in-app address: a company's record, or a page. */
-function goHref(href: string, ui: { openCompany: (id: string) => void; openPage: (p: never) => void } | null, go: { hiring: () => void; radar: () => void; messages: () => void; alerts: () => void }) {
+function goHref(href: string, ui: { openCompany: (id: string) => void; openPage: (p: never) => void; me?: { ui2?: boolean; ui3?: boolean } } | null, go: { hiring: () => void; radar: () => void; messages: () => void; alerts: () => void }) {
   const q = new URLSearchParams(href.startsWith("/?") ? href.slice(2) : "");
   const c = q.get("c");
   if (c && ui) return ui.openCompany(c);
@@ -73,6 +74,12 @@ function goHref(href: string, ui: { openCompany: (id: string) => void; openPage:
   if (p === "radar" || q.get("sig")) return go.radar();
   if (p === "messages") return go.messages();
   if (p === "alerts" || p === "workflows" || !p || !ui) return go.alerts();
+  if (p === "peers") {
+    // A request to connect opens the Connected list; a referral or a team opens Referrals.
+    const [team, lead] = [q.get("team"), q.get("lead")];
+    openPeersAt(q.get("conn") ? { view: "connected" } : team ? { team } : lead ? { lead } : null);
+    if (team || lead) return ui.openPage(referralsPage(ui.me) as never);
+  }
   ui.openPage(p as never);
 }
 

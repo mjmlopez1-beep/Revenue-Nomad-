@@ -696,6 +696,10 @@ export interface PeersView {
   unlisted?: string[];
   /** Fractionals on Merlin the member is connected with, newest first: the Connected view of Fractionals. */
   connected?: ConnectedRec[];
+  /** Members who asked to connect and wait for this member's answer, newest first. */
+  asks?: ConnectedPerson[];
+  /** Members this one asked who haven't said yes, newest first. A "Not now" is among them and nothing here tells it apart (lib/growCore.ts asksBy). */
+  asked?: ConnectedPerson[];
 }
 
 /**

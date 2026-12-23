@@ -1014,7 +1014,10 @@ export function CardPanel({
   waiting,
   reload,
   phone,
+  connect,
 }: {
+  /** Connect with a member, beside Team up (Community draws it: it knows who asked whom). */
+  connect?: React.ReactNode;
   r: FractionalRec;
   peer: PeerRec | undefined;
   know: { from: string; why: string } | undefined;
@@ -1124,6 +1127,7 @@ export function CardPanel({
               <button type="button" className="fy-link" onClick={() => setSheet("team")}>
                 <IconUsers size={13} /> Team up on a company
               </button>
+              {connect}
               {muted && (
                 <button type="button" className="fy-link fy-under" onClick={() => void peersAct({ type: "peer.mute", memberId: r.memberId!, on: false }).then((x) => toast(x.message, !x.ok))}>
                   Unmute {fnm}
