@@ -726,7 +726,7 @@ async function walk(br: any, w: number) {
       await p.getByPlaceholder(/^Search fractionals/).first().fill(name);
       await p.getByText(/^1 fractional /).first().waitFor();
       await p.waitForTimeout(2000);
-      await p.getByRole("button", { name: new RegExp(`^Connect|^Invite ${name.split(" ")[0]}`) }).first().click();
+      await p.getByRole("button", { name: new RegExp(`^Invite$|^Invite ${name.split(" ")[0]}`) }).first().click();
     };
     await directory("tok-jo", HOLD(24));
     await os.locator("[data-shares='1']").waitFor();
@@ -735,7 +735,7 @@ async function walk(br: any, w: number) {
     await shot("10-connect");
     await os.locator("[data-invite-email]").fill("holder.connect@typed.example.com");
     await os.locator("[data-invite-email]").press("Enter");
-    await p.getByText("Connection sent").first().waitFor();
+    await p.getByText("Invite sent").first().waitFor();
     check(T("sent, and the card says so"), mails.at(-1) === "holder.connect@typed.example.com", mails);
     // Free, at a company they haven't opened: the invite alone, said so, and no credit shown before or after.
     await directory("tok-new", HOLD(25));

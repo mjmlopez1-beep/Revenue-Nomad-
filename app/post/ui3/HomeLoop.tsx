@@ -29,6 +29,7 @@ import { openContract } from "../contracts/open";
 import { CoLogo, Av, ownClick } from "./parts";
 import { Bone } from "../bones";
 import { Ic } from "./icons";
+import { MemberConnect } from "../InviteOne";
 import { ConnectButton, openConversation } from "../Messages";
 import { act as podAct } from "../pods/api";
 import { askedOf } from "./dealState";
@@ -633,7 +634,7 @@ function Network({ net, n }: { net: DayNetwork; n: number }) {
               </span>
               <h3 className="dl-h3">{p.head}</h3>
               {p.sub ? <p className="dl-mut">{p.sub}</p> : null}
-              <ConnectButton member={{ id: p.id, first: p.first }} className="m-btn m-btn-primary" shared={p.shared.length ? { names: p.shared } : null} />
+              <MemberConnect m={p} className="m-btn m-btn-primary" />
             </li>
           ))}
         </ul>
@@ -655,11 +656,11 @@ function Network({ net, n }: { net: DayNetwork; n: number }) {
                     <Av name={j.name} s={38} />
                     <span>
                       <b>
-                        {j.name} {j.kind === "accepted" ? "accepted" : "wants to connect"}
+                        {j.name} {j.kind === "accepted" ? "accepted" : "wrote to you"}
                       </b>
                       <small>{j.sub}</small>
                     </span>
-                    <ConnectButton member={{ id: j.id, first: j.first }} label={j.kind === "accepted" ? "Say hello" : "Accept"} className="m-btn m-btn-secondary" opener={j.kind === "accepted" ? `Hi ${j.first}, good to see you on Merlin. What kind of clients are you looking for?` : `Hi ${j.first}, happy to connect. What kind of clients are you looking for?`} />
+                    <ConnectButton member={{ id: j.id, first: j.first }} className="m-btn m-btn-secondary" conversationId={j.chat ?? null} opener={`Hi ${j.first}, good to see you on Merlin. What kind of clients are you looking for?`} />
                   </li>
                 ))}
               </ul>

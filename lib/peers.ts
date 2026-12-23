@@ -2004,13 +2004,14 @@ export async function homeNetwork(token: string | null, o: { cos: { id: string; 
   const knownAt = new Map<string, string>();
   for (const p of people) if (known.has(p.id)) for (const st of p.seats) if (!knownAt.has(st.co)) knownAt.set(st.co, p.id);
   const cards = people
-    .filter((p) => !known.has(p.id) && !skip.has(normName(x.nameOf(p.id))))
+    // Whoever asked the member is a row below, not a suggestion; one they said "Not now" to is not offered again.
+    .filter((p) => !known.has(p.id) && !askOf(s.grow, p.id, me.id) && !skip.has(normName(x.nameOf(p.id))))
     .flatMap((p): { rank: number; fit: number; card: DayPerson }[] => {
       const name = x.nameOf(p.id);
       const first = firstOf(name);
       const fn = x.fnOfMember(p.id) ?? p.fn ?? null;
       const mine = p.seats;
-      const card = (rank: number, head: string, sub: string | null) => [{ rank, fit: (p.fits ? 2 : 0) + (complements(myFn, fn) ? 1 : 0), card: { id: p.pub, name, first, title: x.titleOf(p.id) || p.title || (fn ? `Fractional ${fn}` : "Fractional"), head, sub, shared: p.shared } }];
+      const card = (rank: number, head: string, sub: string | null) => [{ rank, fit: (p.fits ? 2 : 0) + (complements(myFn, fn) ? 1 : 0), card: { id: p.pub, name, first, title: x.titleOf(p.id) || p.title || (fn ? `Fractional ${fn}` : "Fractional"), head, sub, ...(askOf(s.grow, me.id, p.id) ? { asked: true as const } : {}) } }];
       const at = mine.filter((st) => want.has(st.co)).sort((a, b) => Number(b.now) - Number(a.now) || Number(want.get(b.co)) - Number(want.get(a.co)))[0];
       if (at) return card(at.now ? 0 : 1, at.now ? `${first} works with ${at.name} now.` : `${first} worked at ${at.name}.`, want.get(at.co) ? `${at.name} is one of your targets.` : "You have no warm path there yet.");
       const both = mine.find((st) => knownAt.has(st.co));
@@ -2034,7 +2035,7 @@ export async function homeNetwork(token: string | null, o: { cos: { id: string; 
   const requests = asksTo(s.grow, me.id).filter((q) => x.peerOk(q.by) && pairOk(seed, s, q.by, me.id)).map((q) => row("request", q.by, q.at));
   const asks = (s.conversations ?? [])
     .filter((c) => c.kind === "partners" && c.b === me.id && c.status === "open" && x.peerOk(c.a) && !wrote(c.a) && !!c.messages.length && fresh(x.lastAt(c)) && !joined.some((j) => j.id === T.pubId(c.a)) && !requests.some((j) => j.id === T.pubId(c.a)))
-    .map((c) => row("asks", c.a, x.lastAt(c)));
+    .map((c) => ({ ...row("asks", c.a, x.lastAt(c)), chat: c.id }));
   const newest = (a: { at: string }, b: { at: string }) => b.at.localeCompare(a.at);
   const joins = [...requests, ...joined.filter((j) => !requests.some((q) => q.id === j.id)).sort(newest), ...asks.sort(newest)].map(({ at: _at, ...j }): DayJoin => j); // eslint-disable-line @typescript-eslint/no-unused-vars
 

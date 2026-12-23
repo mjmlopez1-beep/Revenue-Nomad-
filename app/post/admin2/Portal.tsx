@@ -758,8 +758,8 @@ function Growth({ r, a, slots }: { r: PortalReport; a: Admin; slots: Slots }) {
         <Card title="Other ways in" data="ways-in">
           <Rows
             items={[
-              ["Invites to connect sent", n0(h.invites.sent)],
-              ["Joined through an invite to connect", n0(h.invites.joined)],
+              ["Seat holders invited", n0(h.invites.sent)],
+              ["Joined through that invite", n0(h.invites.joined)],
               ["Invite bonus paid", `${plural(h.invites.bonusMembers, "member", "members")}, ${plural(h.invites.bonusCredits, "credit", "credits")}`],
               ["Visits from Sent with Merlin", n0(h.sentLinks?.visits ?? 0)],
               ["Sign-ups from Sent with Merlin", n0(h.sentLinks?.joins ?? 0)],

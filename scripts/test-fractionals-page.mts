@@ -352,27 +352,27 @@ async function browser() {
       await pg.keyboard.press("Escape");
       await settle();
       check(`${tag}: Esc closes it and stays on the page`, (await pg.locator('[role="dialog"]').count()) === 0 && /p=fractionals|p=peers/.test(pg.url()));
-      // Connect is one tap (owner, Dec 18): it reads Connection sent at once, with no sheet; only with no address
+      // Invite is one tap (owner, Dec 18): it reads Invite sent at once, with no sheet; only with no address
       // anywhere does a sheet open, asking for one.
-      const connect = pg.locator("[data-fx-card] .cm-act-main button", { hasText: /^Connect$/ }).first();
+      const connect = pg.locator("[data-fx-card] .cm-act-main button", { hasText: /^Invite$/ }).first();
       if (await connect.count()) {
-        const id = await pg.evaluate(() => [...document.querySelectorAll("[data-fx-card]")].find((c) => /^Connect$/.test((c.querySelector(".cm-act-main button") as HTMLElement)?.innerText.trim() ?? ""))?.getAttribute("data-fx-card") ?? "");
-        await pg.locator(`[data-fx-card="${id}"] .cm-act-main button`, { hasText: /^Connect$/ }).click();
+        const id = await pg.evaluate(() => [...document.querySelectorAll("[data-fx-card]")].find((c) => /^Invite$/.test((c.querySelector(".cm-act-main button") as HTMLElement)?.innerText.trim() ?? ""))?.getAttribute("data-fx-card") ?? "");
+        await pg.locator(`[data-fx-card="${id}"] .cm-act-main button`, { hasText: /^Invite$/ }).click();
         const one = pg.locator(`[data-fx-card="${id}"] .cm-act-main`);
-        const sentNow = /Connection sent/.test(await one.innerText().catch(() => ""));
+        const sentNow = /Invite sent/.test(await one.innerText().catch(() => ""));
         await settle();
         await pg.waitForTimeout(800);
         const dialogs = await pg.locator('[role="dialog"]').count();
         const asks = dialogs >= 1 && (await pg.locator('[role="dialog"] input[type="email"]').count()) >= 1;
-        const sent = /Connection sent/.test(await one.innerText().catch(() => ""));
-        // A refusal (the server can't invite them from here): the button turns back to Connect and the reason is said.
-        const back = /^Connect$/.test((await one.innerText().catch(() => "")).trim());
+        const sent = /Invite sent/.test(await one.innerText().catch(() => ""));
+        // A refusal (the server can't invite them from here): the button turns back to Invite and the reason is said.
+        const back = /^Invite$/.test((await one.innerText().catch(() => "")).trim());
         const said = (await pg.locator('[role="status"], [role="alert"]').allInnerTexts()).some((x: string) => /can't|cannot|won't|didn't/i.test(x));
-        // The list said what the tap does (lib/grow.ts connectReach): send reads Connection sent at once with no sheet; ask
+        // The list said what the tap does (lib/grow.ts connectReach): send reads Invite sent at once with no sheet; ask
         // opens the ask for their email, and copy the sheet with why, both with nothing flashed as sent first.
         const reach = await pg.locator(`[data-fx-card="${id}"] [data-connect-reach]`).getAttribute("data-connect-reach").catch(() => null);
         check(
-          `${tag}: Connect does what its card says on one tap (reach ${reach}): send reads Connection sent with no sheet; with no address the ask opens and nothing flashes as sent`,
+          `${tag}: Invite does what its card says on one tap (reach ${reach}): send reads Invite sent with no sheet; with no address the ask opens and nothing flashes as sent`,
           reach === "send" ? sentNow && sent && dialogs === 0 : reach === "ask" ? asks && !sentNow : reach === "copy" ? dialogs >= 1 && !sentNow : false,
           { reach, sentNow, sent, dialogs, asks, back, said },
         );
@@ -413,7 +413,7 @@ async function browser() {
       const find = sheet.locator("[data-invite-find]");
       check(`${tag}: the invite opens on one field, Name or email`, (await sheet.getByLabel("Name or email").count()) === 1);
       // Someone not on Merlin, by name (a seat holder on the cards).
-      const notOn = await pg.evaluate(() => [...document.querySelectorAll("[data-fx-card]")].find((c) => /^Connect$/.test((c.querySelector(".cm-act-main") as HTMLElement)?.innerText.trim()))?.querySelector(".cm-card-h b")?.textContent ?? null);
+      const notOn = await pg.evaluate(() => [...document.querySelectorAll("[data-fx-card]")].find((c) => /^Invite$/.test((c.querySelector(".cm-act-main") as HTMLElement)?.innerText.trim()))?.querySelector(".cm-card-h b")?.textContent ?? null);
       if (notOn) {
         await find.fill(notOn.split(" ")[0]);
         await sheet.locator("[data-invite-found] li").first().waitFor({ timeout: 6000 }).catch(() => {});

@@ -6,13 +6,13 @@
  * takes the place of the old "Not on Merlin" label.
  *
  *   Tap        sends it (owner, Dec 18). With an email Merlin holds or one in the member's own contacts, Merlin sends the
- *              member's default note at once and never shows the address: the button reads "Connection sent" before
+ *              member's default note at once and never shows the address: the button reads "Invite sent" before
  *              the answer is back, and turns back with the reason if it fails. Where the list knows there is no address
  *              (`reach`, lib/grow.ts connectReach), the tap opens the sheet at once. Without one, the sheet asks the member
  *              for it, one field and Send invite, saying what happens to the address, with Message on LinkedIn second
  *              (InviteOne.tsx, the same everywhere a member invites). Writing their own note first is in
  *              the card's "..." menu (ConnectWrite).
- *   After      "Connection sent", one quiet line the size of the button; the date is its tooltip. "Send again" after 24 hours, 3 sends in all, never
+ *   After      "Invite sent", one quiet line the size of the button; the date is its tooltip. "Send again" after 24 hours, 3 sends in all, never
  *              after "Don't invite me again". The limit is said at the moment it applies.
  *   Joined     "Connected" on every card for that member.
  */
@@ -65,9 +65,9 @@ export function ConnectedPill({ className = "" }: { className?: string }) {
 }
 
 /**
- * One tap (owner, Dec 18: "if they hit Connect, they should just send that invite out. Say, connection sent. And that's
- * it."): the Connect tap is the member's tap. Merlin sends the default note at once and the button turns into
- * "Connection sent" before the answer is back. A failure turns it back and says why. Only when Merlin has no address
+ * One tap (owner, Dec 18: "if they hit Connect" (Invite since Dec 23), "they should just send that invite out. Say, connection sent. And that's
+ * it."): the Invite tap is the member's tap. Merlin sends the default note at once and the button turns into
+ * "Invite sent" before the answer is back. A failure turns it back and says why. Only when Merlin has no address
  * for them does the sheet open, to ask for one. Writing their own note first is in the card's "..." menu (ConnectWrite).
  */
 export function ConnectInvite({ p, me, className = "", onDone, stop }: { p: ConnectWho; me: string | null; className?: string; onDone?: () => void; stop?: boolean }) {
@@ -104,7 +104,7 @@ export function ConnectInvite({ p, me, className = "", onDone, stop }: { p: Conn
   const send = async (e: MouseEvent) => {
     if (stop) e.stopPropagation();
     if (going.current) return;
-    // No address Merlin can email: straight to the sheet that asks for one (or says why), never "Connection sent" first.
+    // No address Merlin can email: straight to the sheet that asks for one (or says why), never "Invite sent" first.
     if (p.reach === "ask" || p.reach === "copy") return setOpen({ err: null });
     going.current = true;
     const was = { at, n };
@@ -297,7 +297,7 @@ function ConnectSheet({
     going.current = false;
     if (r.member) return setMember(r.member);
     if (r.error) return setErr(r.error);
-    // The button behind the sheet says it: "Connection sent".
+    // The button behind the sheet says it: "Invite sent".
     onDone();
   };
   const own = async (how: "gmail" | "copy") => {
@@ -323,7 +323,7 @@ function ConnectSheet({
   };
   const subject = c?.subject ?? `${me ?? "A fractional"} would like to refer you business`;
   const mailto = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(withLink(text, link))}`;
-  const title = stage === "new" ? `Connect with ${first}` : limit ? CONNECT_WORDS.pending : `Send again to ${first}`;
+  const title = stage === "new" ? `Invite ${first}` : limit ? CONNECT_WORDS.pending : `Send again to ${first}`;
   if (member)
     return (
       <Sheet title={`Connect with ${member.first}`} onClose={onClose} dialog className="cn-sheet" restore={restore}>

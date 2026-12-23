@@ -124,7 +124,9 @@
 .ui3 .dl-net { gap: 18px; }
 .ui3 .dl-people { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; list-style: none; margin: 0; padding: 0; }
 .ui3 .dl-people > li { display: flex; flex-direction: column; gap: 10px; min-width: 0; max-width: 420px; padding: 16px; border-radius: 12px; background: var(--m-bg); }
-.ui3 .dl-people .m-btn { width: 100%; margin-top: auto; }
+.ui3 .dl-people .m-btn { width: 100%; }
+.ui3 .dl-people > li > .iv1-con { margin-top: auto; justify-items: stretch; }
+.ui3 .dl-people .iv1-done { display: grid; place-items: center; min-height: 44px; }
 .ui3 .dl-who { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .ui3 .dl-who > span:last-child, .ui3 .dl-joins li > span:not([class]) { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ui3 .dl-net :is(.dl-who, .dl-joins) b { font: 700 var(--m-fs-14)/1.3 var(--m-f-text); color: var(--m-ink); overflow-wrap: anywhere; }
@@ -240,7 +242,8 @@
   .ui3 .dl-logos { flex-wrap: nowrap; min-height: 0; padding: 6px 0; }
   .ui3 .dl-people > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 14px; }
   .ui3 .dl-people > li > :is(.dl-h3, .dl-mut) { grid-column: 1 / -1; }
-  .ui3 .dl-people > li > .m-btn { grid-column: 2; grid-row: 1; width: auto; margin: 0; padding: 0 16px; }
+  .ui3 .dl-people > li > .iv1-con { grid-column: 2; grid-row: 1; margin: 0; justify-items: end; max-width: 150px; }
+  .ui3 .dl-people .iv1-con .m-btn { width: auto; padding: 0 16px; }
   .ui3 .dl-people > li > .dl-h3 { margin-top: 6px; }
   .ui3 .dl-logos .dl-logo { min-width: 0; min-height: 0; }
 }

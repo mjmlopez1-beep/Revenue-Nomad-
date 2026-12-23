@@ -55,7 +55,7 @@ export function Reach({ e, name, member, emailTo, known = false, more = true }: 
         />
       ) : e.invite ? (
         <>
-          {/* Owner 2026-12-13: Connect takes the place of the "Not on Merlin yet" label. */}
+          {/* Owner 2026-12-13: Invite takes the place of the "Not on Merlin yet" label. */}
           <InviteConnect e={e} name={name} company={env.company} emailTo={emailTo} />
         </>
       ) : known && emailTo ? (
