@@ -1053,8 +1053,13 @@ export const HOUR_MS = 3_600_000;
 export const asOfOf = (nowMs: number) => Math.floor(nowMs / HOUR_MS) * HOUR_MS;
 /** The last moment of an hour: a record dated by then is in the hour's pass, one dated later (a clock ahead, a future date) is not. */
 const hourEnd = (nowMs: number) => asOfOf(nowMs) + HOUR_MS - 1;
-/** A moment asked for in an hour gone by (a check, a backfill): its own pass at that moment, bounded by it. */
-const pastHour = (nowMs: number) => asOfOf(nowMs) < asOfOf(Date.now());
+/**
+ * A moment asked for in an hour gone by (a check, a backfill): its own pass at that moment, bounded by it. Never a reader still
+ * at work as the hour turns: the pass it warmed is the one of its own moment's hour, and it reads that one after the turn too
+ * (before 2026-12-23 it looked for one nobody had warmed, and worked it out at once). No request lives as long as TURN_MS.
+ */
+const TURN_MS = 10 * 60_000;
+const pastHour = (nowMs: number) => asOfOf(nowMs) < asOfOf(Date.now() - TURN_MS);
 /**
  * `own`: the window's own pass, worked out at the caller's moment, never the minute's shared one. For a run that picks up
  * where its last run stopped (the watch, the radar's runs): a signal between the shared pass's moment and the caller's

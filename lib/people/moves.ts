@@ -130,13 +130,14 @@ interface Placed<X> {
   k: string;
   i: number;
 }
-export function publicPeople(x: PublicRows): PublicPeople {
-  const g = publicPeopleSteps(x);
+/** Steps run to the end, at once: the plain function each of them is. */
+function whole<T>(g: Generator<void, T>): T {
   for (;;) {
     const r = g.next();
     if (r.done) return r.value;
   }
 }
+export const publicPeople = (x: PublicRows): PublicPeople => whole(publicPeopleSteps(x));
 type PublicRows = { leaders: readonly LeaderNow[]; seen: readonly PeopleSeenRow[]; people: readonly PersonOnFile[] };
 /** publicPeople in steps: a stop every 128 rows, for the shared pass to give the thread back at (lib/radar/steps.ts). */
 export function* publicPeopleSteps(x: PublicRows): Generator<void, PublicPeople> {
@@ -229,7 +230,10 @@ function overlaps(seat: SeatSpan, from: number | null, to: number | null, nowMs:
  * The people the member worked with: everyone Merlin knows at one of their seat companies, each person once per
  * company (the source that knows most first). Pure.
  */
-export function workedWith(x: MovesInput): WorkedWith[] {
+export const workedWith = (x: MovesInput): WorkedWith[] => whole(workedWithSteps(x));
+/** workedWith in steps: a stop every 128 rows of the member's own files (30,000 rows at most, lib/paths/types.ts). */
+function* workedWithSteps(x: MovesInput): Generator<void, WorkedWith[]> {
+  let n = 0;
   const seats = new Map<string, SeatSpan[]>();
   for (const s of x.seats) seats.set(s.companyId, [...(seats.get(s.companyId) ?? []), s]);
   const out = new Map<string, WorkedWith>();
@@ -246,7 +250,7 @@ export function workedWith(x: MovesInput): WorkedWith[] {
     const vals = (seats.get(companyId) ?? []).map((s) => overlaps(s, from, to, x.nowMs));
     return vals.includes(true) ? true : vals.includes(false) && !vals.includes(null) ? false : null;
   };
-  const pub = x.shared ?? publicPeople(x);
+  const pub = x.shared ?? (yield* publicPeopleSteps(x));
   for (const { x: l, k } of under(pub.leadersAt, seats.keys())) {
     put({ key: k, name: flat(l.name), companyId: l.companyId, ...(l.title ? { title: flat(l.title) } : {}), src: "team-page", overlap: over(l.companyId, monthNo(l.since, false), null), hidden: !!l.california });
   }
@@ -257,17 +261,20 @@ export function workedWith(x: MovesInput): WorkedWith[] {
     put({ key: k, name: flat(p.name), companyId: p.companyId, ...(p.title ? { title: flat(p.title) } : {}), src: "people", overlap: null, hidden: californian(p) });
   }
   for (const r of x.connections) {
+    if ((++n & 127) === 0) yield;
     const companyId = r.c ? x.companyByName(r.c) : null;
     if (!companyId || !seats.has(companyId)) continue;
     const name = flat(`${r.f} ${r.l}`);
     put({ key: personKey(name), name, companyId, ...(r.p ? { title: flat(r.p) } : {}), src: "connections", overlap: null, hidden: false });
   }
   for (const r of x.csv) {
+    if ((++n & 127) === 0) yield;
     const companyId = r.c ? x.companyByName(r.c) : null;
     if (!companyId || !seats.has(companyId)) continue;
     put({ key: personKey(r.n), name: flat(r.n), companyId, ...(r.t ? { title: flat(r.t) } : {}), src: "csv", overlap: null, hidden: false });
   }
   for (const p of x.google) {
+    if ((++n & 127) === 0) yield;
     // At the seat company by their address now, or by the company on their saved contact.
     const at = seats.has(p.companyId) ? p.companyId : p.org ? x.companyByName(p.org) : null;
     if (!at || !seats.has(at) || !p.name) continue;
@@ -297,10 +304,18 @@ export interface PersonMove {
  * The people Merlin may name to the member beyond their own screens: in a file they uploaded, or listed at one of their
  * seat companies by its team page or on file there (never one a page marks as in California). By personKey. Pure.
  */
-export function namedBeyondGoogle(x: MovesInput): Set<string> {
-  const out = new Set(workedWith({ ...x, connections: [], csv: [], google: [] }).filter((w) => !w.hidden).map((w) => w.key));
-  for (const r of x.connections) out.add(personKey(`${r.f} ${r.l}`));
-  for (const r of x.csv) out.add(personKey(r.n));
+export const namedBeyondGoogle = (x: MovesInput): Set<string> => whole(namedBeyondGoogleSteps(x));
+function* namedBeyondGoogleSteps(x: MovesInput): Generator<void, Set<string>> {
+  let n = 0;
+  const out = new Set((yield* workedWithSteps({ ...x, connections: [], csv: [], google: [] })).filter((w) => !w.hidden).map((w) => w.key));
+  for (const r of x.connections) {
+    if ((++n & 127) === 0) yield;
+    out.add(personKey(`${r.f} ${r.l}`));
+  }
+  for (const r of x.csv) {
+    if ((++n & 127) === 0) yield;
+    out.add(personKey(r.n));
+  }
   out.delete("");
   return out;
 }
@@ -309,11 +324,14 @@ export function namedBeyondGoogle(x: MovesInput): Set<string> {
  * The moves of people the member worked with, in the last MOVE_DAYS: each person once (their latest move), never to
  * one of the member's own seat companies. Pure.
  */
-export function detectMoves(input: MovesInput): PersonMove[] {
-  const pub = input.shared ?? publicPeople(input);
+export const detectMoves = (input: MovesInput): PersonMove[] => whole(detectMovesSteps(input));
+/** detectMoves in steps, for the pass over every member (fromState.ts): one member's files at the limit are no hold of the thread. */
+export function* detectMovesSteps(input: MovesInput): Generator<void, PersonMove[]> {
+  let n = 0;
+  const pub = input.shared ?? (yield* publicPeopleSteps(input));
   const x = { ...input, shared: pub };
   const seatIds = new Set(x.seats.map((s) => s.companyId));
-  const known = workedWith(x);
+  const known = yield* workedWithSteps(x);
   const byKey = new Map<string, WorkedWith[]>();
   for (const w of known) byKey.set(w.key, [...(byKey.get(w.key) ?? []), w]);
   const fresh = (iso: string) => {
@@ -329,8 +347,13 @@ export function detectMoves(input: MovesInput): PersonMove[] {
 
   // (i) The member's own connections file, upload to upload: the old company is a seat company, the new one is on Merlin.
   const nameOfMoved = new Map<string, ConnectionRow>();
-  if (x.moved.some((m) => m.w && fresh(m.at))) for (const r of x.connections) if (r.u) nameOfMoved.set(x.movedKey(r.u), r);
+  if (x.moved.some((m) => m.w && fresh(m.at)))
+    for (const r of x.connections) {
+      if ((++n & 127) === 0) yield;
+      if (r.u) nameOfMoved.set(x.movedKey(r.u), r);
+    }
   for (const m of x.moved) {
+    if ((++n & 127) === 0) yield;
     if (!m.w || !fresh(m.at)) continue;
     const from = x.companyByName(m.w);
     const to = x.companyByName(m.c);
@@ -361,12 +384,13 @@ export function detectMoves(input: MovesInput): PersonMove[] {
   // Who may be named is read once, and only when someone moved: it goes through the whole of their connections file.
   let beyond: Set<string> | null = null;
   for (const p of x.google) {
+    if ((++n & 127) === 0) yield;
     if (!p.org || !p.name || !fresh(p.at)) continue;
     const from = x.companyByName(p.org);
     if (!from || !seatIds.has(from) || p.companyId === from) continue;
     const k = personKey(p.name);
     if (!k) continue;
-    beyond ??= namedBeyondGoogle(x);
+    beyond ??= yield* namedBeyondGoogleSteps(x);
     put({ key: k, name: flat(p.name), fromCompanyId: from, toCompanyId: p.companyId, ...(p.title ? { title: flat(p.title) } : {}), at: p.at, how: "contacts", ...(beyond.has(k) ? {} : { googleOnly: true as const }) });
   }
   return [...out.values()].sort((a, b) => b.at.localeCompare(a.at) || a.key.localeCompare(b.key));

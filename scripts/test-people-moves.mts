@@ -319,6 +319,33 @@ out("\n8b. The shared index: public rows only, the same answers, never written t
   check("  after her, a member at the same seat company sees nobody from her files", /Secret Mailson/.test(ritaSees) && !/Secret/.test(nateSees));
 }
 
+/* ---------- 8b. a member's files at the limit, in steps ---------- */
+
+out("\n8b. A member's files at the limit, in steps");
+{
+  const { detectMovesSteps, detectMoves: once } = await import("../lib/people/moves");
+  const { ROWS_MAX } = await import("../lib/paths/types");
+  const { letters } = await import("./dice.mjs");
+  const day = (d: number) => new Date(Date.parse("2026-12-20T00:00:00Z") - d * 86_400_000).toISOString();
+  const big = base({
+    nowMs: Date.parse("2026-12-20T00:00:00Z"),
+    seats: [{ companyId: "c_old", from: "2024-01", to: "2025-06" }],
+    shared: undefined,
+    connections: Array.from({ length: ROWS_MAX }, (_, i) => ({ f: "Hal", l: `Row${letters(i)}`, c: i % 3 ? "Elsewhere" : "Oldplace", p: "Controller", u: `https://www.linkedin.com/in/row-${i}` })),
+    moved: [{ k: "k:https://www.linkedin.com/in/row-9", c: "Newplace", p: "CFO", at: day(4), w: "Oldplace" }],
+    movedKey: (u) => `k:${u}`,
+    google: [{ companyId: "c_new", name: "Gia Mailmade", org: "Oldplace", at: day(2) }],
+    companyByName: (n) => (n === "Oldplace" ? "c_old" : n === "Newplace" ? "c_new" : null),
+  });
+  const g = detectMovesSteps(big);
+  let stops = 0;
+  let r = g.next();
+  for (; !r.done; r = g.next()) stops++;
+  // Their file is read three times: who they worked with, whose profile moved, who may be named.
+  check("one member's 30,000 rows are read with a stop every 128", stops >= (3 * ROWS_MAX) / 128 - 3, { stops });
+  check("the moves in steps are the moves at once: one from the file, one from Google alone", r.value.length === 2 && r.value.filter((m) => m.googleOnly).length === 1 && JSON.stringify(r.value) === JSON.stringify(once(big)), r.value);
+}
+
 /* ---------- 9. privacy ---------- */
 
 out("\n9. Privacy");

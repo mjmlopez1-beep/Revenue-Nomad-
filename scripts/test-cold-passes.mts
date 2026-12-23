@@ -242,5 +242,67 @@ const settled = async () => {
   check("two runs back to back: no record signal twice, none missed, the new departure in the second", !both.length && !missed.length && r2.some((x) => x.kind === "departure" && x.at === at), { both: both.length, missed: missed.length });
 }
 
+// 7. The hour turns between a reader's warm and its read (2026-12-23, a server's log at the hour): the same moment then
+// counted as an hour gone by, whose own pass nobody had warmed. The clock is moved here, never waited for.
+{
+  const real = Date.now;
+  const HOUR = Sg.HOUR_MS;
+  const turn = Sg.asOfOf(real()) + 2 * HOUR;
+  let clock = turn;
+  Date.now = () => clock;
+  const warmed = async () => {
+    const s7 = await T.loadState();
+    const m7 = T.memberByToken(seed, W.ACTIVE[0].token, s7)!;
+    const now = Date.now();
+    return { s7, m7, now, warm: () => R.warmCrystal(seed, s7, m7, now), read: () => JSON.stringify([...R.crystalCompanyIds(seed, s7, m7, now)]) };
+  };
+  const tryRead = (f: () => string) => {
+    const c0 = cold();
+    try {
+      return { ids: f(), cold: cold() - c0 };
+    } catch (e) {
+      return { ids: String((e as Error).message), cold: cold() - c0 };
+    }
+  };
+  let n = 0;
+  const commit = () => T.tableInternals.mutate((d) => void (d.values[`${W.companies[11 + n].id}.industry`] = { value: n++ % 2 ? "Fintech" : "SaaS", status: "live", at: new Date(real()).toISOString(), by: W.WRITER.id } as never));
+  try {
+    // The pass worked out for the state, then the turn.
+    clock = turn - 50;
+    await commit();
+    const a = await warmed();
+    await Sg.freshPasses(seed, a.s7, a.now);
+    await a.warm();
+    clock = turn + 50;
+    const got = tryRead(a.read);
+    clock = turn - 50;
+    check("warmed before the hour turns, read after: the pass that was warmed, none worked out at once", got.cold === 0 && got.ids.length > 2 && got.ids === a.read(), got);
+    // The warm answered from the state before's (as after most commits), then the turn.
+    await commit();
+    const b = await warmed();
+    const served = Sg.staleStats().served;
+    await b.warm();
+    const before = Sg.staleStats().served > served;
+    clock = turn + 50;
+    const got2 = tryRead(b.read);
+    check("warmed from the state before, read after the turn: no pass worked out at once", before && got2.cold === 0 && got2.ids.length > 2, { before, ...got2 });
+    // The moment taken before the turn, the warm begun after it.
+    clock = turn + HOUR - 50;
+    await commit();
+    const c = await warmed();
+    clock = turn + HOUR + 50;
+    await c.warm();
+    const got3 = tryRead(c.read);
+    check("a moment before the turn, warmed and read after it: no pass worked out at once", got3.cold === 0 && got3.ids.length > 2, got3);
+    // A moment truly gone by still has a pass of its own: nothing dated after it.
+    const past = clock - 3 * HOUR;
+    const sPast = await T.loadState();
+    const own = await Sg.detectSignalsSliced(seed, sPast, past - 2 * 86_400_000, past);
+    check("a moment hours ago: its own pass, bounded by it", own.length > 0 && own.every((x) => x.atMs <= past) && JSON.stringify(own) === JSON.stringify(Sg.detectCheck.own(seed, sPast, past - 2 * 86_400_000, past)), { n: own.length });
+  } finally {
+    Date.now = real;
+  }
+}
+
 console.log(`cold-passes: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
