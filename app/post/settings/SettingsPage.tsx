@@ -18,7 +18,8 @@
  * On a phone the page opens on its list, and a section has a way back to it.
  */
 import { CAP_WORDS } from "@/lib/cadence/core";
-import { NAMES_SWITCH, seenBy } from "@/lib/policy/words";
+import { dayWords } from "@/lib/policy/core";
+import { NAMES_SWITCH, STEPS_SWITCH, seenBy } from "@/lib/policy/words";
 import { InvestorsCard } from "../InvestorsCard";
 import { trialEnd } from "@/lib/trialEnd";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -1232,6 +1233,18 @@ function PrivSec({ say }: { say: (t: string, err?: boolean) => void }) {
   return (
     <div className="st-body">
       <div className="st-col">
+        {/* First: the email about it and the card on Home both open here. */}
+        {me.steps ? (
+          <SwitchRow
+            id="steps"
+            t={STEPS_SWITCH.label}
+            d={STEPS_SWITCH.what}
+            note={!me.steps.on ? STEPS_SWITCH.off : me.steps.now ? undefined : me.steps.from ? STEPS_SWITCH.from(dayWords(me.steps.from, true)) : STEPS_SWITCH.soon}
+            on={me.steps.on}
+            busy={busy === "steps"}
+            onFlip={() => void flip("steps", { type: "settings", steps: !me.steps!.on })}
+          />
+        ) : null}
         <SwitchRow
           t="Show me in the Fractionals directory"
           d="Members see your full name, title, seats and the clients you serve, free. Never your email."

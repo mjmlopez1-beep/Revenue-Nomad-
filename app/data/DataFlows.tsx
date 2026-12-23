@@ -449,6 +449,10 @@ export function DataFlows({ send = false, pods = false, rn = false }: { /** Appr
               <li>Payments: off unless turned on.</li>
             </ul>
             <p className="cl-p">An admin can also set each automatic job to off in Pilot metrics.</p>
+            <p className="cl-p">
+              The record of the steps you take in Merlin has its own switch too: Let Merlin record what I do, in Settings under Privacy. It stays on Merlin&apos;s own server and goes to no
+              outside service. <a href="/privacy#steps">What it holds, who sees it and when it starts</a>.
+            </p>
           </section>
 
           <p className="cl-help">

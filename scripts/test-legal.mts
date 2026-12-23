@@ -24,6 +24,8 @@ import { DISPUTE_COURTS, GOVERNING_LAW, PRO_LEAVES_OUT_SAY, SIGN_LINK_DAYS } fro
 import { LEGAL_EFFECTIVE, LEGAL_EFFECTIVE_WORDS, PRIVACY_BEFORE, PRIVACY_VERSION, TERMS_VERSION } from "../app/legal/LegalShell";
 import { SCOPE_SEND, WORDS as SEND_WORDS } from "../lib/send/types";
 import { POLICY, dayWords } from "../lib/policy/core";
+import { STEPS_START } from "../lib/policy/steps";
+import { STEPS_SWITCH } from "../lib/policy/words";
 
 const BASE = (process.env.BASE || "http://localhost:4600").replace(/\/+$/, "");
 const SUPPORT = process.env.SUPPORT_EMAIL || "";
@@ -70,15 +72,26 @@ async function main() {
   const pt = textOf(p.html);
   check("/privacy answers 200", p.status === 200, p.status);
   check("its title and heading", /<title>Privacy Policy · Merlin<\/title>/.test(p.html) && pt.includes("Privacy Policy"));
-  // /privacy is the version people join with now (1.8); 1.7 stays readable, and covers members who joined before it (owner, Dec 23, 2026).
+  // /privacy is the version people join with now (1.9); 1.8 stays readable too; 1.7 stays readable, and covers members who joined before it (owner, Dec 23, 2026).
   const n7 = await get(`/privacy?v=${PRIVACY_BEFORE}`);
   const ob = bodyOf(n7.html);
   const ot = textOf(n7.html);
   const nb = pb;
   const nt = pt;
-  check("the effective date and version", pb.includes(`dateTime="${POLICY.starts}"`) && pt.includes(`Effective ${dayWords(POLICY.starts, true)}`) && pt.includes("Version 1.8") && PRIVACY_VERSION === "1.8" && PRIVACY_BEFORE === "1.7" && LEGAL_EFFECTIVE === "2026-12-15" && LEGAL_EFFECTIVE_WORDS === "December 15, 2026");
+  check("the effective date and version", pb.includes(`dateTime="${POLICY.starts}"`) && pt.includes(`Effective ${dayWords(POLICY.starts, true)}`) && pt.includes("Version 1.9") && PRIVACY_VERSION === "1.9" && PRIVACY_BEFORE === "1.7" && LEGAL_EFFECTIVE === "2026-12-15" && LEGAL_EFFECTIVE_WORDS === "December 15, 2026");
   check("its day is never one still to come, and no page says a version is coming", POLICY.starts <= new Date().toISOString().slice(0, 10) && !/January 4|isn't in effect|new version (starts|is coming)|Starts /.test(pt + ot), POLICY.starts);
-  check("1.8 says whom it covers, that everyone from before is on 1.7, and links it", pt.includes(`This version covers people who agreed to it when they joined Merlin, from ${dayWords(POLICY.starts, true)}. If you joined before, version 1.7 covers you. Read version 1.7.`) && pt.includes("It doesn't cover anyone who joined before.") && pb.includes('href="/privacy?v=1.7"'), pt.slice(0, 500));
+  const n8 = await get("/privacy?v=1.8");
+  const ob8 = bodyOf(n8.html);
+  const ot8 = textOf(n8.html);
+  const WHEN = `from ${dayWords(STEPS_START, true)}, and never sooner than 14 days after Merlin emails you about it`;
+  check("1.9 says whom it covers, which version covers everyone from before, and links both", pt.includes(`This version covers people who agreed to it when they joined Merlin, from ${dayWords(POLICY.starts, true)}. If you joined before, version 1.8 or version 1.7 covers you, with The steps you take in Merlin ${WHEN}.`) && pt.includes("It doesn't cover anyone who joined before. For them only the steps part is new") && pb.includes('href="/privacy?v=1.7"') && pb.includes('href="/privacy?v=1.8"'), pt.slice(0, 500));
+  check("1.8 says whom it covers and links 1.7", n8.status === 200 && ot8.includes("Version 1.8") && ot8.includes("This version covers people who agreed to it when they joined Merlin, from December 23, 2026 until version 1.9. If you joined before, version 1.7 covers you."), ot8.slice(0, 500));
+  check("1.7 and 1.8 say what changes for them, when, that it can be turned off now, and that until then it is totals only", [ot, ot8].every((x) => x.includes(`Merlin will record the steps you take in it, ${WHEN}. You can turn that off now, in Settings under Privacy.`) && x.includes("Until your day comes, Merlin counts how it is used as totals only.")));
+  check(
+    "1.9 says what is recorded, what never is, who sees it, when it starts, how long it stays and how to turn it off",
+    ["the pages you open, the steps you take", "What it never records: anything you type, your contacts, your notes, your messages, what you search for, or which companies are in your pipeline.", "Revenue Nomad's admins, beside your name. Never another member, and never an analytics or ad company.", "as you join, if you joined with this version. If you joined before, " + WHEN, "180 days step by step, then weekly totals for up to 25 months.", STEPS_SWITCH.label, "From that moment nothing is recorded, and what was recorded is deleted.", "your credits and what earned or spent them, the facts you added", "when you last visited", "the record of the steps you took", "never what is in it"].every((x) => pt.includes(x)) &&
+      !/To count how Merlin is used, as totals only/.test(pt) && [ot, ot8].every((x) => /To count how Merlin is used, as totals only/.test(x)),
+  );
   check("1.7 says whom it covers, its own day, and never that 1.8 covers them", n7.status === 200 && ot.includes("Version 1.7") && ot.includes(`Effective ${LEGAL_EFFECTIVE_WORDS}`) && ot.includes("This version covers members who joined Merlin before version 1.8") && !/you agree(d)? to version 1\.8|1\.8 covers/i.test(ot), ot.slice(0, 500));
   {
     // Word for word as it was published: the page's lines, from Who we are to the end.
@@ -91,6 +104,11 @@ async function main() {
     const [now7, then7] = [end(fold(lines.slice(at).join(" "))), end(fold(was))];
     const k = [...then7].findIndex((c, i) => c !== now7[i]);
     check("1.7 is word for word as it was published", at > 0 && then7.length > 20_000 && now7 === then7, [now7.length, then7.length, now7.slice(k - 60, k + 120), then7.slice(k - 60, k + 120)]);
+    // 1.8, as people joining from December 23, 2026 agreed to it.
+    const plain = renderToStaticMarkup(createElement(PrivacyView, { support: null, next: true, rec: false })).replace(/<!-- -->/g, "").replace(/<[^>]+>/g, "\n").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").split("\n").map((x) => x.trim()).filter(Boolean);
+    const [now8, then8] = [end(fold(plain.slice(plain.lastIndexOf("Who we are")).join(" "))), end(fold(src("scripts/fixtures/privacy-1.8.txt")))];
+    const k8 = [...then8].findIndex((c, i) => c !== now8[i]);
+    check("1.8 is word for word as it was published", then8.length > 20_000 && now8 === then8, [now8.length, then8.length, now8.slice(k8 - 60, k8 + 120), then8.slice(k8 - 60, k8 + 120)]);
   }
   {
     // Sending from Gmail (RN_SEND): 1.7 as published says never, so what turning it on changes is said above it, and only while it can be turned on.

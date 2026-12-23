@@ -86,8 +86,9 @@ import { isBelowLead, isEntryLevel, keepsNonGtm } from "./seniority";
 import { POLICY } from "./policy/core";
 import { cadenceOn } from "./cadence/core";
 import { answerNames, namesFor } from "./policy/names";
+import { recordsNow, seeSteps, setSteps, stepsFor } from "./policy/steps";
 import { agreeAtJoin, covered, namesLive, namesOut, setNames } from "./policy/agree";
-import { NAMES_SWITCH } from "./policy/words";
+import { NAMES_SWITCH, STEPS_SWITCH } from "./policy/words";
 import { bestPosting, companyKey, companyNameFlag, isPlaceholderCompany, isTestRecordName, postingRank, sameRoleTitle, textKey, titleWithout, type CompanyNameFlag } from "./scan/clean";
 import { checkPostings, fetchPosting, type PostingFetch } from "./scan/posting";
 import { atsSources, discover, fetchFeed, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
@@ -9048,6 +9049,7 @@ async function fullView(
       started: startedOf(s, me.id, me.email),
       ...((d) => (d ? { day1: d } : {}))(day1Of(seed, s, me, nowMs)),
       ...podsMe(s, me.id),
+      steps: stepsFor(s, me.id, nowMs),
       milestone: milestoneOf(s, me.id, nowMs),
       sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, pickExempt(s, me.id, ownSeatAt)).earned),
       earned24h: earned,
@@ -13001,6 +13003,15 @@ export async function perform(
           if (typeof a.podNames === "boolean") {
             if (!setNames(s, me.id, a.podNames, Date.now())) throw new ActionError("Names can't show in pods yet.");
             return { message: a.podNames ? NAMES_SWITCH.on : NAMES_SWITCH.off };
+          }
+          // "Let Merlin record what I do". Off: from this write on nothing of theirs is kept, and what was is deleted.
+          if (typeof a.steps === "boolean") {
+            setSteps(s, me.id, a.steps, nowMs);
+            return { message: a.steps ? (recordsNow(s, me.id, nowMs) ? STEPS_SWITCH.turnedOn : "On.") : STEPS_SWITCH.turnedOff };
+          }
+          if (a.stepsSeen === true) {
+            seeSteps(s, me.id, nowMs);
+            return { message: "" };
           }
           if (typeof a.podPicks === "boolean") {
             const p = { ...(s.profiles[me.id] ?? {}) };

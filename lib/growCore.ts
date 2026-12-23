@@ -27,6 +27,7 @@
  */
 
 import type { Agreement } from "./policy/agree";
+import type { StepsStore } from "./policy/steps";
 import { mergePeople, rankCandidates, type Candidate, type SourcePerson } from "./growCandidates";
 import { LAYER_WORDS, type WarmLayer } from "./paths/types";
 import { isFresh, tieRank, type TieLabel } from "./paths/tieLabel";
@@ -178,6 +179,8 @@ export interface GrowState {
   nameOk?: Record<string, { ok: boolean; at: string; v: string; link: string }>;
   /** Member id -> their yes to names in pods (lib/policy/agree.ts): as they joined, with Privacy 1.8, or with the switch alone. When, and the Google connections it covers. */
   agreed?: Record<string, Agreement>;
+  /** "Let Merlin record what I do" (lib/policy/steps.ts): who turned it off, who was emailed about it and the day their email names, who closed the card. */
+  steps?: StepsStore;
 }
 /** The pairs that count. */
 export const pairsOf = (g: { pairs?: KnownPair[] } | null | undefined): KnownPair[] => (g?.pairs ?? []).filter((p) => p.files);
@@ -202,6 +205,7 @@ export function purgeGrow(g: GrowState | undefined, id: string): void {
   for (const x of g.invites) if (x.joined === id) delete x.joined;
   g.pairs = (g.pairs ?? []).filter((x) => x.a !== id && x.b !== id);
   for (const r of [g.cap, g.offer, g.swept, g.mapSeen, g.nameOk, g.agreed, g.monthly, g.sched, g.tz]) if (r) delete r[id];
+  for (const r of [g.steps?.off, g.steps?.told, g.steps?.seen]) if (r) delete r[id];
 }
 
 /* ---------- the cap ---------- */

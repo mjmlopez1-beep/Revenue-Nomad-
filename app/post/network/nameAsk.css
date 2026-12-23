@@ -26,3 +26,10 @@
   .na-acts { width: 100%; }
   .na-acts .na-b { flex: 1 0 auto; padding: 0 14px; }
 }
+/* A card with a close button (StepsCard.tsx). */
+.na-close { position: relative; padding-right: 72px; }
+.na-x { position: absolute; top: 8px; right: 8px; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 12px; background: none; color: #4e5c56; cursor: pointer; }
+.na-x:hover:not(:disabled) { background: #eef1e9; color: #0b1d18; }
+.na-x:focus-visible { outline: 3px solid #0b1d18; outline-offset: 2px; }
+a.na-b { text-decoration: none; }
+@media (max-width: 640px) { .na-close { padding-right: 18px; } }

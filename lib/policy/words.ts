@@ -3,7 +3,28 @@
  * before only when they turn them on. These are the words beside each button that does it, and in the places that turn it off. No Node imports: the pages, the server and the tests read them as they are.
  */
 /** Sign up, under the button. */
-export const JOIN_AGREE = { lead: "By joining, you agree to the", line: "Your pod sees names of people you know. Turn it off any time." } as const;
+export const JOIN_AGREE = { lead: "By joining, you agree to the", line: "Your pod sees names of people you know, and Merlin records the steps you take. Turn either off any time." } as const;
+/**
+ * "Let Merlin record what I do" (lib/policy/steps.ts): the switch in Settings and the one card on Home. `soon`: Merlin hasn't
+ * written to this member about it. `day` reads "January 18".
+ */
+export const STEPS_SWITCH = {
+  label: "Let Merlin record what I do",
+  what: "The pages you open and the steps you take. Never your contacts, notes, messages or searches.",
+  soon: "Nothing is recorded yet. Merlin emails you 14 days before it starts.",
+  from: (day: string) => `Starts ${day}.`,
+  off: "Nothing is recorded.",
+  turnedOn: "On. Merlin records the steps you take, never what you type.",
+  turnedOff: "Off. Merlin records nothing you do, and deleted what it had.",
+} as const;
+export const STEPS_CARD = {
+  tab: "Privacy",
+  head: (day: string | null) => (day ? "Merlin will record the steps you take." : "Merlin records the steps you take."),
+  line: (day: string | null) => `${day ? `From ${day}. ` : ""}Never your contacts, notes, messages or searches.`,
+  see: "See what changes",
+  off: "Turn off",
+  close: "Close",
+} as const;
 /** Beside each Connect Google, for a member whose pods see names. */
 export const GOOGLE_POD_LINE = "Your pod sees names from Google too. Turn it off any time.";
 /** The one switch, in Settings and on the pod. */

@@ -8,6 +8,8 @@
  */
 import { POD_SEES } from "@/lib/pods/core";
 import { POLICY, dayWords } from "@/lib/policy/core";
+import { STEPS_NOTICE_DAYS, STEPS_START } from "@/lib/policy/steps";
+import { STEPS_SWITCH } from "@/lib/policy/words";
 import { ContactLine, LegalShell, PRIVACY_BEFORE, PRIVACY_VERSION, type Part } from "../legal/LegalShell";
 import { NAME_HIDDEN, seatNameWho } from "@/lib/tableFields";
 
@@ -60,6 +62,10 @@ const RN_USE =
   "Nothing from your Revenue Nomad profile goes on your Merlin profile until you tap to add it. Then your past clients, function, one line and ideal client can go on it, and other members can see your past clients and one line. Once Revenue Nomad turns on Use my profile, one tap adds them, your results become drafts in your Evidence Bank, and your badge and score show on your card until you turn that off in Settings. Your hourly rate, your drafts and your profile link show only to you.";
 
 const STARTS = dayWords(POLICY.starts, true);
+const STARTS_18 = dayWords(POLICY.between.effective, true);
+const STEPS_DAY = dayWords(STEPS_START, true);
+/** When the steps part starts for someone who joined before 1.9, in every version. */
+const STEPS_WHEN = `from ${STEPS_DAY}, and never sooner than ${STEPS_NOTICE_DAYS} days after Merlin emails you about it`;
 /** What version 1.8 changed, in short, under "Changes to this policy". */
 const CHANGES = [
   `Pods. ${POD_SEES}`,
@@ -74,11 +80,30 @@ const CHANGES = [
  * `next`: version 1.8, which covers people who agree to it as they join (lib/policy/agree.ts covered). Otherwise 1.7, which
  * covers everyone who joined before: its words stay as they were published (scripts/fixtures/privacy-1.7.txt), with what a
  * member may since turn on said above them, apart.
+ * `rec`: version 1.9, which is 1.8 with "The steps you take in Merlin" (lib/policy/steps.ts). With `next` and without it, the
+ * page is 1.8 as people agreed to it (scripts/fixtures/privacy-1.8.txt).
  */
-export function PrivacyView({ support, send = false, next = true, rn = false }: { support: string | null; /** Approve and send is on (lib/send sendOn): the extra Google permission is listed. In 1.7 only among what a member may turn on. */ send?: boolean; next?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean }) {
+export function PrivacyView({ support, send = false, next = true, rec = next, rn = false }: { support: string | null; /** Approve and send is on (lib/send sendOn): the extra Google permission is listed. In 1.7 only among what a member may turn on. */ send?: boolean; next?: boolean; rec?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean }) {
   const sendOn = send;
   send = send && next;
+  const own = rec ? PRIVACY_VERSION : next ? POLICY.between.version : PRIVACY_BEFORE;
   const parts: Part[] = [
+    ...(rec
+      ? []
+      : [
+          {
+            id: "steps",
+            title: "What changes for you",
+            body: (
+              <>
+                <p className="cl-p">
+                  Merlin will record the steps you take in it, {STEPS_WHEN}. You can turn that off now, in Settings under Privacy. <a href="/privacy#steps">What it records, who sees it and how
+                  long it is kept</a> is in version {PRIVACY_VERSION}. Until your day comes, Merlin counts how it is used as totals only.
+                </p>
+              </>
+            ),
+          },
+        ]),
     ...(next
       ? []
       : [
@@ -257,11 +282,38 @@ export function PrivacyView({ support, send = false, next = true, rn = false }: 
           <h3 className="df-h3">When you use the site</h3>
           <p className="cl-p">
             Merlin sets a sign-in cookie for members, short-lived cookies while you connect Google or Slack, and on a signing page the reader cookie above. It saves a few preferences in your browser&apos;s own
-            storage. It uses your IP address, in memory only, to limit how often requests can be made. Merlin loads no outside scripts, fonts, analytics, trackers or ad tags.
+            storage. It uses your IP address, in memory only, to limit how often requests can be made. Merlin loads no outside scripts, fonts, analytics, trackers or ad tags.{rec ? " Merlin keeps its own record of how members use it, on its own server." : ""}
           </p>
         </>
       ),
     },
+    ...(rec
+      ? [
+          {
+            id: "steps",
+            title: "The steps you take in Merlin",
+            body: (
+              <>
+                <p className="cl-p">Merlin records how you use it, so Revenue Nomad can fix what gets in your way and offer you help.</p>
+                <ul className="df-bullets">
+                  <li>What it records: the pages you open, the steps you take, such as &quot;Saved a company&quot; or &quot;Added a company to the pipeline&quot;, when, whether you were on a phone or a computer, and any error you see.</li>
+                  <li>What it never records: anything you type, your contacts, your notes, your messages, what you search for, or which companies are in your pipeline.</li>
+                  <li>Who sees it: Revenue Nomad&apos;s admins, beside your name. Never another member, and never an analytics or ad company.</li>
+                  <li>When it starts: as you join, if you joined with this version. If you joined before, {STEPS_WHEN}. Until then Merlin counts how it is used as totals only.</li>
+                  <li>How long Merlin keeps it: 180 days step by step, then weekly totals for up to 25 months.</li>
+                  <li>
+                    How to turn it off: &quot;{STEPS_SWITCH.label}&quot;, in <a href="/?p=settings&sec=priv">Settings, under Privacy</a>. From that moment nothing is recorded, and what was recorded is deleted.
+                  </li>
+                </ul>
+                <p className="cl-p">
+                  What runs your account is not part of that switch. Revenue Nomad&apos;s admins see your name, email address and plan, your credits and what earned or spent them, the facts you added, when
+                  you first opened a company and how many you opened, whom you invited who joined, and when you last visited.
+                </p>
+              </>
+            ),
+          },
+        ]
+      : []),
     {
       id: "use",
       title: "How we use it",
@@ -273,7 +325,14 @@ export function PrivacyView({ support, send = false, next = true, rn = false }: 
           <li>To take payment for Pro and top-ups.</li>
           <li>To send proposals and documents for signature, remind the person who signs, tell the sender when it is opened and signed, and keep the signed record.</li>
           <li>To keep Merlin safe: limit abuse, review a reported message, and fix problems.</li>
-          <li>To count how Merlin is used, as totals only. Admins see counts for private features, never a member&apos;s network, pipeline or notes.</li>
+          {rec ? (
+            <li>
+              To see how members use Merlin, fix what gets in their way and offer help. See <a href="#steps">The steps you take in Merlin</a>. Admins never see who is in a member&apos;s network, which
+              companies are in their pipeline, or their notes.
+            </li>
+          ) : (
+            <li>To count how Merlin is used, as totals only. Admins see counts for private features, never a member&apos;s network, pipeline or notes.</li>
+          )}
         </ul>
       ),
     },
@@ -400,8 +459,7 @@ export function PrivacyView({ support, send = false, next = true, rn = false }: 
           <h3 className="df-h3">What Merlin never does with it</h3>
           <ul className="df-bullets">
             <li>
-              {next ? "Show other members who you know, except in your pods: names, titles and companies. Never an email address or phone number, and never anyone outside those pods." : "Show it to other members."} Admins see counts only, such as
-              how many members connected Google.
+              {next ? "Show other members who you know, except in your pods: names, titles and companies. Never an email address or phone number, and never anyone outside those pods." : "Show it to other members."} {rec ? "Admins see whether your Google connection worked and how many members connected Google, never what is in it." : "Admins see counts only, such as how many members connected Google."}
             </li>
             <li>Sell it.</li>
             <li>Use it for advertising.</li>
@@ -510,6 +568,7 @@ export function PrivacyView({ support, send = false, next = true, rn = false }: 
       body: (
         <ul className="df-bullets">
           <li>Your account and what you add: while your account is open.</li>
+          {rec ? <li>The steps you take in Merlin: 180 days step by step, then weekly totals for up to 25 months. Turning it off deletes both at once.</li> : null}
           <li>
             Google: until you disconnect. Disconnect and delete everything, on Your network, deletes all of it at once, what came from Google on Your pipeline included,
             and revokes Merlin&apos;s access at Google. If you remove Merlin&apos;s access in your Google Account, Merlin deletes it 30 days after it finds the access
@@ -534,7 +593,7 @@ export function PrivacyView({ support, send = false, next = true, rn = false }: 
             Closing your account: Close my account, on Your credits, closes it at once. You are signed out, you leave Peers and the Fractionals directory, and Merlin
             stops emailing you. For 30 days you, with the link Merlin emails you, or Revenue Nomad can bring it back. After 30 days Merlin deletes your personal data: your profile,
             your Google connection, your connections file and your network, your Granola key, your Clay access and what your Clay found, the messages you wrote, your proposals and documents with their earlier versions, signed
-            PDFs and what their readers did, your saved signature, your proposal notifications, your drafting log and your saved views. Facts
+            PDFs and what their readers did, your saved signature, your proposal notifications, your drafting log{rec ? ", your saved views and the record of the steps you took" : " and your saved views"}. Facts
             you added to companies stay, with your name taken off. Payment records Stripe and Revenue Nomad must keep for the law stay. You can also ask Revenue Nomad:{" "}
             <ContactLine support={support} subject="Close my Merlin account" />
           </li>
@@ -586,14 +645,15 @@ export function PrivacyView({ support, send = false, next = true, rn = false }: 
           {next ? (
             <>
               <p className="cl-p">
-                You agree to version {PRIVACY_VERSION} when you join, and the line beside the button says what it turns on. It doesn&apos;t cover anyone who joined before. For
-                them nothing changed, and <a href={`/privacy?v=${PRIVACY_BEFORE}`}>version {PRIVACY_BEFORE}</a> still says how Merlin handles their data. What version{" "}
-                {PRIVACY_VERSION} says that {PRIVACY_BEFORE} didn&apos;t:
+                You agree to version {own} when you join, and the line beside the button says what it turns on. It doesn&apos;t cover anyone who joined before. For
+                them {rec ? "only the steps part is new" : "nothing changed"}, and <a href={`/privacy?v=${PRIVACY_BEFORE}`}>version {PRIVACY_BEFORE}</a> still says how Merlin handles {rec ? "the rest of " : ""}their data. What version{" "}
+                {own} says that {PRIVACY_BEFORE} didn&apos;t:
               </p>
               <ul className="df-bullets">
                 {CHANGES.map((x) => (
                   <li key={x}>{x}</li>
                 ))}
+                {rec ? <li>The steps you take in Merlin, and who sees them. This is the one part version {POLICY.between.version} didn&apos;t have either.</li> : null}
               </ul>
             </>
           ) : null}
@@ -613,17 +673,23 @@ export function PrivacyView({ support, send = false, next = true, rn = false }: 
   return (
     <LegalShell
       title="Privacy Policy"
-      version={next ? PRIVACY_VERSION : PRIVACY_BEFORE}
-      effective={next ? { day: POLICY.starts, words: STARTS } : { day: POLICY.before.effective, words: dayWords(POLICY.before.effective, true) }}
+      version={own}
+      effective={rec ? { day: POLICY.starts, words: STARTS } : next ? { day: POLICY.between.effective, words: STARTS_18 } : { day: POLICY.before.effective, words: dayWords(POLICY.before.effective, true) }}
       note={
-        next ? (
+        rec ? (
           <>
-            This version covers people who agreed to it when they joined Merlin, from {STARTS}. If you joined before, version {PRIVACY_BEFORE} covers you.{" "}
+            This version covers people who agreed to it when they joined Merlin, from {STARTS}. If you joined before,{" "}
+            <a href={`/privacy?v=${POLICY.between.version}`}>version {POLICY.between.version}</a> or <a href={`/privacy?v=${PRIVACY_BEFORE}`}>version {PRIVACY_BEFORE}</a> covers you, with{" "}
+            <a href="#steps">The steps you take in Merlin</a> {STEPS_WHEN}.
+          </>
+        ) : next ? (
+          <>
+            This version covers people who agreed to it when they joined Merlin, from {STARTS_18} until version {PRIVACY_VERSION}. If you joined before, version {PRIVACY_BEFORE} covers you.{" "}
             <a href={`/privacy?v=${PRIVACY_BEFORE}`}>Read version {PRIVACY_BEFORE}</a>.
           </>
         ) : (
           <>
-            This version covers members who joined Merlin before version {PRIVACY_VERSION}, released on {STARTS}. <a href="/privacy">Read version {PRIVACY_VERSION}</a>, which people
+            This version covers members who joined Merlin before version {POLICY.between.version}, released on {STARTS_18}. <a href="/privacy">Read version {PRIVACY_VERSION}</a>, which people
             joining now agree to.
           </>
         )

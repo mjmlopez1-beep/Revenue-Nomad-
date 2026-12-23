@@ -121,6 +121,7 @@ const REGISTERED: [string, string, string][] = [
   ["PAGE_CAP", "lib/ownsites/types.ts", "Pages read on a site, the homepage included."],
   ["FULL_MAX", "lib/starter/types.ts", "The most one admin's full starter emails run may take (companies, fractionals, credits); admins only (checked in test-starter)."],
   ["MAX_ERRORS_IN_A_ROW", "lib/starter/run.ts", "Provider errors in a row that stop a starter emails run; server only."],
+  ["STEPS_SEND_MAX", "lib/stepsNotice.ts", "Emails about recording steps in one tap of Send; admins only, the button says how many go (checked in test-steps-notice)."],
   ["CLAIM_DAILY_MAX", "lib/claimMail.ts", "The most Claim your seat pilot emails in one UTC day; admins only, the card says \"How many (up to N today)\" (checked at its edge in test-claim-mail)."],
   ["SEARCH_LIMIT", "lib/starter/provider.ts", "Results asked for in one web search of a starter emails run (the search-first path); admins only, server only (checked in test-starter)."],
   ["CLAY_PER_DAY", "lib/clay/types.ts", "Clay lookups a member can run a day (checked in test-clay)."],

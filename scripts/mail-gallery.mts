@@ -90,6 +90,9 @@ export async function mailGallery(): Promise<GalleryMail[]> {
   add("payment-failed", "Payment didn't go through", "A paying member", "Once until one is paid", B.paymentFailedEmail({ first: "Sam", link: plan, tier: "pro" as never }), { fixed: true });
   add("ultra-ending", "Ultra stops on Pro", "A Pro member still on the Ultra trial", "3 days before, and the last day", B.closeEndingEmail({ first: "Sam", days: 3, endsOn: "December 25", link: plan }), { fixed: true });
 
+  const { stepsEmail } = await import("../lib/stepsNotice");
+  add("steps-notice", "Merlin records the steps you take", "Every member from before Privacy 1.9", "Once, when an admin taps Send", stepsEmail({ day: "2027-01-18", base: APP }), { fixed: true });
+
   /* ---- proposals and documents ---- */
   const sign = `${APP}/sign/TOKEN`;
   const title = "Fractional finance leader";

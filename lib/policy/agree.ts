@@ -15,7 +15,10 @@
 import { growOf, type GrowState } from "../growCore";
 import { networkOn, type MemberNetwork } from "../google/types";
 import { podReachOn, podsOf, podsOn, shareOf, type PodStore } from "../pods/core";
-import { POLICY } from "./core";
+import { POLICY, atLeast } from "./core";
+
+/** The version that says names show in pods. A yes to it holds under every later one. */
+const NAMES_SINCE = "1.8";
 
 export type AgreeHow = "join" | "switch";
 export interface Agreement {
@@ -38,9 +41,9 @@ export const namesLive = (): boolean => podReachOn();
 /** Their yes to names in pods, however they gave it, or null. */
 export const agreementOf = (s: Has, id: string): Agreement | null => {
   const a = s.grow?.agreed?.[id];
-  return a?.v === POLICY.version ? a : null;
+  return a && atLeast(a.v, NAMES_SINCE) ? a : null;
 };
-/** Privacy 1.8 is the policy this member agreed to, as they joined. Everything 1.8 newly allows asks this, member by member. */
+/** Privacy 1.8, or a later one, is the policy this member agreed to, as they joined. Everything 1.8 newly allows asks this, member by member. */
 export const covered = (s: Has, id: string): boolean => agreementOf(s, id)?.how === "join";
 /** Everything they connected at Google is covered by what they said yes to. Nothing connected: covered. */
 export const googleCovered = (s: Has, id: string): boolean => {

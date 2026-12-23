@@ -29,6 +29,7 @@ import { HowThis } from "../HowThis";
 import { CopyCsv, Freshness, HTable, RetentionSignalsCard, ServerErrors, Storage, toCsv } from "../AdminHealth";
 import { Funnel, pctOf } from "./Funnel";
 import { MonthlyInviteCard, ScheduledCard } from "./MonthlyInvite";
+import { StepsNoticeCard } from "./StepsNotice";
 import "./admin2.css";
 
 export type SectionKey = "story" | "growth" | "members" | "data" | "health" | "tools";
@@ -1238,6 +1239,7 @@ function Tools({ slots }: { slots: Slots }) {
       {slots["tools.tests"]}
       {slots["tools.close"]}
       {slots["tools.jobs"]}
+      <StepsNoticeCard Card={Card} Rows={Rows} />
       <Card title="Download a backup" line="Every record Merlin keeps, as one file." data="backup">
         <a className="ap-btn ghost" href="/api/table?export=1" download>
           Download backup

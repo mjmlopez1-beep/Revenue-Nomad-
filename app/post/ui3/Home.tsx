@@ -41,6 +41,7 @@ import { hasTarget, pathLeads } from "./homePlan";
 import type { CoInfo } from "../model";
 import { InviteJoins } from "../HomePeers";
 import { NameAsk } from "../network/NameAsk";
+import { StepsCard } from "../StepsCard";
 import { GrowTile } from "./GrowTile";
 import { Num } from "../../ui/Num";
 import { fullCount } from "@/lib/compactCount";
@@ -148,6 +149,7 @@ function EarlyHome() {
         <TrialSummaryCard plan={me.plan} />
         {hp.trialEnded ? <TrialEnded onSeePro={hp.onSeePro} onSeen={hp.onTrialSeen} /> : null}
         <JourneyPanel />
+        <StepsCard c={c} />
         <NameAsk at="home" c={c} />
       </div>
     </PageShell>
@@ -187,6 +189,8 @@ function LoopHome() {
         <div className="dl-under">
           {/* Fractionals the member invited from a Team up or Refer it sheet who joined: the team-up or referral waiting for them. */}
           <InviteJoins />
+          {/* Merlin will record the steps they take: said once, until they close it (StepsCard.tsx). */}
+          <StepsCard c={c} />
           {/* Google is connected: may the emails name people they know? Asked once (NameAsk.tsx). */}
           <NameAsk at="home" c={c} />
           {/* The trial's end is a limit at the moment it applies. */}

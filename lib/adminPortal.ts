@@ -25,7 +25,7 @@ import { openedMembers } from "./funnel";
 import { activityTimes } from "./health";
 import { billingLive, planOf } from "./plan";
 import type { PipelineEntry } from "./pipeline";
-import { namedStepsInForce } from "./adminPromise";
+import { namedStepsOk } from "./adminPromise";
 import { rnLinkOn } from "./rnlink/client";
 import { rnLinkCounts } from "./rnlink";
 import { graphAdminStats, investorGraphEnabled, type GraphAdminStats } from "./investors/graph";
@@ -640,7 +640,7 @@ export function memberDetail(seed: Pick<Seed, "members">, state: State, internal
   // A member's deals never show by name (lib/adminPromise.ts). An account made as a test, the team's own, or one that can't
   // receive mail is nobody's private pipeline. A mark by hand alone doesn't open one: it can be put on any member.
   const ownTest = reasons.some((r) => r !== "marked");
-  for (const e of ownTest || namedStepsInForce(nowMs) ? (state.pipeline?.[internalId]?.entries ?? []) : []) {
+  for (const e of ownTest || namedStepsOk(state, internalId, nowMs) ? (state.pipeline?.[internalId]?.entries ?? []) : []) {
     ev.push({ at: e.createdAt, what: "Added a company to the pipeline" });
     if (e.dates?.sent) ev.push({ at: e.dates.sent, what: "Sent outreach" });
     if (e.dates?.replied) ev.push({ at: e.dates.replied, what: "Got a reply" });
