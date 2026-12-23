@@ -15,10 +15,12 @@ import { holderNameIndex, likelyHolderIndex, nameMatchKey, peopleOfName, poolOf,
 import { likelyKeys, nameInAddress, readsLike, spelledName } from "../likelyName";
 import { mergeCompany, networkIds, networkOn, whenWords, type MemberNetwork, type NetPerson } from "../google/types";
 import { ActionError, fractionalInternals as F, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { seatNameFor } from "../seatName";
 import type { Contact } from "./find";
 import { personsOfContact } from "./find";
 import { ownDomains, placeContact, placeConnection } from "./place";
 import { SAME_MAX, type MemberPaths, type PathsState, type SameAsk, type SameSaid } from "./types";
+import { blockedWith } from "./links";
 import { directoryOf, worldOf } from "./world";
 
 type WithPaths = State & { paths?: PathsState; network?: Record<string, MemberNetwork> };
@@ -160,6 +162,7 @@ export function asksOf(seed: Seed, s: State, m: Member, contacts: readonly Conta
       for (const x of personsOfContact(w, c)) {
         if (c.email) matched.add(x);
       }
+  const blocked = blockedWith(s, m.id);
   const out: Ask[] = [];
   for (const [k, raw] of found) {
     // Each person of that name the records prove is their own question. Records nothing links are one question, and the yes
@@ -167,9 +170,11 @@ export function asksOf(seed: Seed, s: State, m: Member, contacts: readonly Conta
     for (const { seats: ids } of peopleOfName(seed, s, k)) {
     const people = new Set(ids.map((id) => w.seats.get(id)?.person ?? id));
     if ([...people].every((x) => matched.has(x)) || people.has(w.personOfMember.get(m.id) ?? "")) continue;
+    // Someone on either side of a block with the member: nothing is asked, and nothing says why.
+    if ([...people].some((x) => blocked.has(w.persons.get(x)?.member ?? ""))) continue;
     const seats = ids.filter((id) => {
       const e = g.engagements.get(id);
-      return !!e && known.has(e.companyId) && T.cellOf(s, m, e, "engagement", "operator", idx).s === "value" && !T.holderNameHidden(s, e);
+      return !!e && known.has(e.companyId) && !!seatNameFor(g, s, m, id, idx);
     });
     if (!seats.length || said.some((x) => x.n === k && ids.includes(x.seat))) continue;
     // One person in several of their sources is one choice: the same address, or one entry without any beside the only address.
@@ -186,7 +191,7 @@ export function asksOf(seed: Seed, s: State, m: Member, contacts: readonly Conta
       mails[0].keys.push(...bare[0].keys);
       opts.splice(opts.indexOf(bare[0]), 1);
     }
-    const name = T.live(g.engagements.get(seats[0])!, s, "operator");
+    const name = seatNameFor(g, s, m, seats[0], idx);
     if (name && opts.length) out.push({ seats, n: k, name, options: opts });
     }
   }

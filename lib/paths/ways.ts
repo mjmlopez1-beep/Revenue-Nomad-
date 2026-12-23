@@ -40,6 +40,7 @@ import { personKey } from "./match";
 import { noteSentTo } from "./wrote";
 import { PATH_RAW, leadersOfContact, personsOfContact, tieToPeer, type Contact, type WLeader, type WSeat, type World } from "./find";
 import { NearMemo } from "../nearMemo";
+import { seatNameFor } from "../seatName";
 import { dropPinned, factsOf, foundFor, pathsOn, shownName, useFoundBlind, who, type Found } from "./index";
 import { worldOf } from "./world";
 import { useLayersBlind, warmLayersOf, type WarmLayers } from "./layers";
@@ -186,30 +187,15 @@ const lc = (x: string) => x.charAt(0).toLowerCase() + x.slice(1);
 const lcStep = (x: string) => (/^(Ask|Send|Meet|Write|Their|Whoever|You)\b/.test(x) ? lc(x) : x);
 const companyLabel = (cx: Cx, id: string) => (cx.f.me.visible(id) ? (cx.g.companies.get(id)?.name ?? null) : null);
 
-/**
- * Names from public profiles show only at a company in the United States. California is judged by
- * the person (lib/california.ts): the importers never name a person whose own location is
- * California. Until the names already on file have been checked again against that rule
- * (add-seat-names.mjs, add-past-seats.mjs --names), a company based in California also keeps its
- * public names hidden here, as before, so nothing that was hidden starts to show.
- */
-function publicNameOk(cx: Cx, companyId: string): boolean {
-  const geo = T.geoOf(cx.g.companies.get(companyId), cx.s);
-  return geo.country === "United States" && geo.region !== "California";
-}
-
 /** A seat holder's name and role, only when the member can see them (and a public-profile name only where it may show). */
 function holderOf(cx: Cx, seatId: string | undefined | null): { name: string | null; role: string | null } {
   const e = seatId ? cx.g.engagements.get(seatId) : undefined;
   if (!e || !cx.f.me.visible(e.companyId)) return { name: null, role: null };
   const vis = (k: string) => T.cellOf(cx.s, cx.m, e, "engagement", k, cx.idx).s === "value";
-  const op = T.cellOf(cx.s, cx.m, e, "engagement", "operator", cx.idx);
-  if (op.s !== "value") return { name: null, role: null };
-  if (T.valueOf(e, cx.s, "operator")?.pub && !publicNameOk(cx, e.companyId)) return { name: null, role: null };
-  // A holder who hides their name on their seats is never named here.
-  if (T.holderNameHidden(cx.s, e)) return { name: null, role: vis("role") ? (T.live(e, cx.s, "role") ?? null) : null };
-  // The name as the seat shows it to this member: a member on Merlin the way they chose (lib/memberName.ts).
-  return { name: shownName(op.v) || null, role: vis("role") ? (T.live(e, cx.s, "role") ?? null) : null };
+  // The one rule for who a seat may name (lib/seatName.ts). A holder who hides their name still has a role.
+  const name = seatNameFor(cx.g, cx.s, cx.m, e.id, cx.idx);
+  if (!name && !T.holderNameHidden(cx.s, e, cx.m.id, cx.idx)) return { name: null, role: null };
+  return { name: name ? shownName(name) || null : null, role: vis("role") ? (T.live(e, cx.s, "role") ?? null) : null };
 }
 
 /** A person on file (a leader, who hired for a seat): their name and title only when the member can see them. */
