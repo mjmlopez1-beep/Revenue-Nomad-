@@ -80,5 +80,6 @@ export function picTitle(raw: string | null | undefined): string | null {
     kept.push(w);
   }
   while (kept.length < words.length && kept.length > 1 && /^(of|and|for|the|&|to|in|at)$/i.test(kept[kept.length - 1])) kept.pop();
-  return kept.join(" ") + (kept.length < words.length ? "…" : "");
+  // A word joiner on each side of a hyphen: "Co-Founder" never breaks in the middle.
+  return kept.join(" ").replace(/(\p{L})-(\p{L})/gu, "$1\u2060-\u2060$2") + (kept.length < words.length ? "…" : "");
 }

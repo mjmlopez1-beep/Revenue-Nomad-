@@ -170,7 +170,7 @@ function Row({ i, r, way, onAsk, onLocked, onSeat, onDetails }: { i: CoInfo; r: 
     </span>
   );
   return (
-    <li className="cop-row" data-co-person={r.key} data-co-kind={r.kind} data-row={r.x?.p?.id ?? s?.id}>
+    <li className="cop-row" data-co-person={r.key} data-co-kind={r.kind} data-catch={(!i.c.hidden && r.catchUp) || undefined} data-row={r.x?.p?.id ?? s?.id}>
       {who}
       {s && !i.c.hidden ? (
         <button type="button" className="cop-why cop-why-b" onClick={() => onSeat(s.id)} title="The seat in full" data-co-seat={s.id}>
