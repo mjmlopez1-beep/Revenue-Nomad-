@@ -190,7 +190,8 @@
 /* ----- the first note ----- */
 .ms2-first { display: grid; justify-items: start; gap: 20px; padding: 18px 0 40px; }
 .ms2 .ms2-first h1 { font: 800 var(--m-fs-40)/1.1 var(--m-f-display); letter-spacing: -.03em; }
-.ms2-first-g { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; width: 100%; }
+/* One, two or three people: the cards there are share the whole width, so two never leave a third column empty. */
+.ms2-first-g { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 16px; width: 100%; }
 .ms2-first-c { display: grid; grid-template-rows: subgrid; grid-row: span 4; row-gap: 14px; align-content: start; padding: 20px; border: 1px solid var(--m-line); border-radius: 16px; background: var(--m-panel); }
 .ms2 .ms2-first-c h2 { font: 700 var(--m-fs-20)/1.25 var(--m-f-display); letter-spacing: -.01em; text-wrap: balance; }
 .ms2-chain { display: flex; align-items: flex-start; border-radius: 12px; background: var(--m-bg); }
