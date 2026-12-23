@@ -5,6 +5,9 @@
  * POST { op: "start", mode: "pilot" }                   a pilot: 100 companies, 125 fractionals (75 at their firm's domain, 25 by profile link, 25 by search), 3,000 credits at most.
  * POST { op: "start", mode: "full", maxCredits, companies?, fractionals?, profiles?, searches? }   a full run with a chosen cap.
  * POST { op: "start", mode: "fractionals", maxCredits, target? }   fractionals only, until target emails are found (1,000 by default) or the cap.
+ * GET ?again=1                                          what a second pass for fractionals would do: people it can try, people it can't
+ *                                                       by reason, the credits and the budget left, the most it can spend. Spends nothing.
+ * POST { op: "start", mode: "again", trial?, maxCredits? }   the second pass (lib/starter/again.ts): 100 people with trial, else everyone.
  * POST ?op=import, a results file's JSON as the body (up to 5 MB)   import it: every row through the job's rules; counts back.
  * POST { op: "claim-preview", n }                       the "Claim your seat" pilot (lib/claimPilot.ts): the next n emails exactly as
  *                                                       they would go (subject and body, no address), and who is left out, by reason. Sends nothing.
@@ -44,6 +47,10 @@ async function status() {
 export const GET = guarded(async (req: NextRequest) => {
   const a = await admin(req);
   if (a.error) return a.error;
+  if (req.nextUrl.searchParams.get("again") === "1") {
+    const { againPreview } = await import("@/lib/starter/again");
+    return NextResponse.json({ preview: await againPreview() }, { headers: NO_STORE });
+  }
   return NextResponse.json(await status(), { headers: NO_STORE });
 });
 
@@ -64,7 +71,7 @@ export const POST = guarded(async (req: NextRequest) => {
     const result = await importResults(parsed.data);
     return NextResponse.json({ result, status: await status() }, { headers: NO_STORE });
   }
-  const body = (await bodyOf(req).catch(() => null)) as { op?: unknown; mode?: unknown; maxCredits?: unknown; companies?: unknown; fractionals?: unknown; profiles?: unknown; searches?: unknown; target?: unknown; n?: unknown; keys?: unknown } | null;
+  const body = (await bodyOf(req).catch(() => null)) as { op?: unknown; trial?: unknown; mode?: unknown; maxCredits?: unknown; companies?: unknown; fractionals?: unknown; profiles?: unknown; searches?: unknown; target?: unknown; n?: unknown; keys?: unknown } | null;
   // The "Claim your seat" pilot: a preview first (sends nothing), then the admin's tap sends exactly what it showed.
   if (body?.op === "claim-preview") {
     const { claimPreview } = await import("@/lib/claimPilot");
@@ -83,6 +90,8 @@ export const POST = guarded(async (req: NextRequest) => {
   const r = await startStarter(p);
   if (!r.ok) return fail(r.error);
   const n = (x: number) => x.toLocaleString("en-US");
+  if (p.mode === "again")
+    return NextResponse.json({ message: `Started: ${n(r.run.again?.limit ?? 0)} people, ${n(r.run.maxCredits)} credits at most. It runs on the server; the counts show here.`, status: await status() }, { headers: NO_STORE });
   if (p.mode === "fractionals")
     return NextResponse.json(
       { message: `Started: fractionals only, until ${n(p.target ?? 0)} emails are found or ${n(p.maxCredits)} credits are spent. It runs on the server; the counts show here.`, status: await status() },
