@@ -142,11 +142,12 @@ await tryRead("an unlock from Crystal Ball", async () => {
 // departures, arrivals, a company's leaders, a seat ended, a sign-in); a fact written after the hour's start shows with
 // the refresh, never an hour later.
 const settled = async () => {
+  const busy = () => Sg.refreshStats().running || Sg.refreshStats().waiting;
   for (let k = 0; k < 600; k++) {
     await new Promise((r) => setTimeout(r, 25));
-    if (!Sg.refreshStats().running) {
+    if (!busy()) {
       await new Promise((r) => setTimeout(r, 100));
-      if (!Sg.refreshStats().running) return;
+      if (!busy()) return;
     }
   }
 };
