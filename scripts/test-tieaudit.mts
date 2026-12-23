@@ -22,6 +22,8 @@ const solo=["c_solo_a","c_solo_b","c_solo_c"].map((id,i)=>mk(id,`Solo${"abc"[i]}
 C.push(co("c_side","Sidewise Works","1,001+"));E.push(seat("eside","c_side","RevOps","Wyn Sideman",{}));
 const priv=["hid","pub","blk","blkd","dirno"];for(const k of priv){for(const n of ["a","b"]){const id=`c_${k}_${n}`;C.push(co(id,`Priv${k}${n} Works`,"51–200"));if(k==="pub")C[C.length-1].fields.hq=n==="a"?"Los Angeles, CA":"London, United Kingdom";E.push(seat(`e_${k}_${n}`,id,"RevOps",k==="pub"?"Pubby Namesmade":`Priva ${k}holder`,n==="a"?on:{}));}}
 for(const n of ["a","b"])E.find(x=>x.id===`e_pub_${n}`).holderFrom="public profile";
+// An open Sales leader's role at three of them, so Home has a reason to name a way in there.
+for(const id of ["c_solo_a","c_blk_a","c_blkd_a"])E.push({id:`ro_${id}`,companyId:id,verified:true,fields:{source:"Demand scan",function:"Sales",type:"Fractional",role:"Fractional VP Sales",status:"Open role",start:iso(6).slice(0,7),posting:`https://jobs.example.com/${id}`}});
 mk("c_inv","Inviteco Works");mk("c_inv2","Inviteleft Works","11–50");mk("c_li","Linkonly Works","11–50");mk("c_dm","Deciders Works");mk("c_many","Manyways Works");
 const other=mk("c_bridge","Bridgeco Works","11–50");
 P[P.findIndex(p=>p.id==="pc_inv")].fields.linkedin="https://www.linkedin.com/in/inv-one";
@@ -41,6 +43,9 @@ const li=(f:string,l:string,c:string,p:string)=>({f,l,c,p,d:"2018-01-02",u:`${f}
 const many=["Ana","Ben","Cleo","Dov","Eve","Finn","Gus","Hal"].map(f=>li(f,"Manyton","Manyways Works","Account Manager"));
 st.paths={[ME]:{linkedin:{at:iso(5),skipped:0,rows:[li("Strange","Giantson","Giantmart Stores","Buyer"),li("Lin","Kedonly","Linkonly Works","Account Manager"),...many]},lix:{invites:[{u:"inv-one",n:"Bossy Invitecoton",out:true},{u:"inv-two",n:"Bossy Bridgecoton",out:true}]}}};
 st.profiles.mem_hid={function:"RevOps",onboarded:true,nameHidden:true};st.namesHidden=["mem_hid"];st.profiles.mem_dirno={function:"RevOps",fractionals:false};
+// Blake is on Free, with the same meetings: every company is locked.
+st.billing.members[OTHER]={trialStartedAt:iso(40),trialEndsAt:iso(26),notices:{trialEndedSeen:iso(1)}};
+st.network[OTHER]={google:{...st.network[ME].google,email:"blake@blakesales.example"},found:iso(39),cal:{...st.network[ME].cal}};
 st.blocks={...(st.blocks??{}),[ME]:["mem_blk"],mem_blkd:[ME]};
 st.pipeline={[ME]:{entries:[{id:"pl1",companyId:"c_gpast",stage:"sent",channel:"email",source:"move",to:{name:"Bossy Grouplypastton",role:"CEO",memberId:null,seatId:null},dates:{sent:iso(2)},via:{sent:"gmail"},due:d(-3),follow:0,lastOut:iso(2),seen:{},notes:[],log:[],createdAt:iso(2),updatedAt:iso(2)}],intros:[]}};
 writeFileSync(path.join(dir,"intel-seed.json"),JSON.stringify({builtAt:iso(300),members:[{id:ME,name:"Avery Pagesmade",email:"avery@averysales.example",title:"Fractional CRO",token:TOK.me},{id:OTHER,name:"Blake Pagesmade",email:"blake@blakesales.example",title:"Fractional CRO",token:TOK.other},{id:"mem_nola",name:"Nola Addressly",email:"nola@solo.example",title:"Fractional RevOps",token:"tok-mem-nola-0001"},...priv.filter(k=>k!=="pub").map(k=>({id:`mem_${k}`,name:`Priva ${k}holder`,email:`${k}@priv.example`,title:"Fractional RevOps",token:`tok-mem-${k}-000001`}))],companies:C,engagements:E,contacts:P}));
@@ -101,6 +106,48 @@ check("a holder who hides their name is named nowhere, though the member met the
 check("their seat reads as it does for everyone: A fractional (name hidden)", /A fractional \(name hidden\)/.test(hid));
 check("a name from public profiles in California or outside the United States is in no way in and no question", !/Pubby Namesmade/.test(JSON.stringify([a.c_pub_a.v, a.c_pub_b.v, a.c_pub_a.mcp, a.c_pub_b.mcp, a.c_pub_a.net, a.c_pub_b.net, k.asks])), names(a.c_pub_a));
 check("a member on either side of a block is in no way in, no question and not in my_network, and nothing says why", ["blk", "blkd"].every((x) => ["a", "b"].every((n) => { const y = a[`c_${x}_${n}`]; return !y.net && !y.r.some((r: any) => r.between > 0) && !y.mcp.waiting_for_the_member && !/block/i.test(JSON.stringify([y.v, y.mcp])); })) && !k.asks.some((x: any) => /blk/.test(x.name)), [a.c_blk_a.net, names(a.c_blk_a), names(a.c_blkd_a)]);
+{
+  const V: any = await import("../lib/mcp/view"), CI: any = await import("../app/post/ui3/coIntel");
+  const recs = (await V.memberView(me)).infos as any[];
+  const of = (id: string) => recs.find((r: any) => r.c.id === pub(id));
+  const ways = (id: string) => CI.seatWays(CI.seatsOf(of(id), "Sales"), true);
+  check("and no Connect, Say hello or card for them on the seat, though they never signed in", ["c_blk_a", "c_blkd_a"].every((id) => of(id) && of(id).c.engagements.every((e: any) => !e.invite && !e.askable) && ways(id).length === 0) && ways("c_solo_a").length === 1, ["c_blk_a", "c_blkd_a", "c_solo_a"].map((id) => [id, !!of(id), ways(id).length]));
+}
+/* Someone across a block who never signed in, on every other surface: Warm Paths, Home, the first win, the weekly email, the connector and the directory. */
+{
+  const Mv: any = await import("../lib/movesView"), Fw: any = await import("../lib/firstWinView"), Jobs: any = await import("../lib/mcp/jobs"), Fr: any = await import("../lib/fractionals"), Pe: any = await import("../lib/peers"), Dg: any = await import("../lib/digest");
+  const ids = ["c_blk_a", "c_blkd_a", "c_solo_a"], who = { c_blk_a: /blkholder/i, c_blkd_a: /blkdholder/i, c_solo_a: /Nola/ } as Record<string, RegExp>;
+  const day = (id: string) => ({ ready: true, day: iso(0).slice(0, 10), rows: [{ id: pub(id), kinds: ["role"], lines: ["Posted a fractional Sales role"], sigs: [{ k: "role", kind: "role", line: "Posted a fractional Sales role", at: iso(3).slice(0, 10) }] }] });
+  const s0: any = await T.loadState();
+  const kept = s0.pipeline[ME].entries.slice();
+  const got: Record<string, Record<string, string>> = {};
+  for (const id of ids) {
+    // The member's one target, so Home, the email and the connector have every reason to name a way in there.
+    s0.pipeline[ME].entries = [{ ...kept[0], id: "pt", companyId: id, stage: "reach", to: null, dates: {}, via: {}, due: null, lastOut: null, log: [] }];
+    const dir = JSON.stringify(((await Fr.fractionalsView(TOK.me)).records ?? []).filter((r: any) => r.invite || r.team).map((r: any) => r.name));
+    const mail = (await T.digestList(iso(0), "https://post.example.com")).filter((x: any) => x.memberId === ME).map((x: any) => Dg.renderDigest(x.data).text).join("\n");
+    const target = s0.pipeline[ME].entries;
+    // Home's moves are for companies not in the pipeline yet.
+    s0.pipeline[ME].entries = [];
+    const mv: any = await Mv.movesFor(TOK.me, { rv: day(id) });
+    s0.pipeline[ME].entries = target;
+    got[id] = {
+      warm: JSON.stringify(await W.warmView(TOK.me)), home: JSON.stringify([mv?.moves?.map((m: any) => m.way), mv?.wire]), first: JSON.stringify((await Fw.firstWinInput(me)).x), mail, directory: dir,
+      peers: JSON.stringify(await Pe.homeNetwork(TOK.me, { cos: [{ id: pub(id), target: true }] })), ways_in: JSON.stringify(await M.waysIn(ctx, { company_id: pub(id) })),
+      todays_moves: JSON.stringify(await Tools.todaysMoves(ctx)), draft_outreach: JSON.stringify(await Jobs.draftOutreach(ctx, { company: pub(id) })),
+    };
+  }
+  s0.pipeline[ME].entries = kept;
+  const named = (id: string) => Object.entries(got[id]).filter(([, t]) => who[id].test(t)).map(([k, t]) => [k, t.match(new RegExp(`.{0,120}(${who[id].source}).{0,80}`, "i"))?.[0]]);
+  check("someone across a block who never signed in is offered nowhere: Warm Paths, Home, the first win, the email, the directory, ways_in, today's moves or a drafted note", !named("c_blk_a").length && !named("c_blkd_a").length, [named("c_blk_a"), named("c_blkd_a")]);
+  check("while the same person without a block is", ["warm", "home", "ways_in"].every((k) => named("c_solo_a").some(([x]) => x === k)) && /Wyn Sideman/.test(got.c_blk_a.directory), named("c_solo_a").map(([k]) => k));
+}
+{
+  const free = seed.members.find((m: any) => m.id === OTHER)!, fctx: any = { member: free, origin: "https://post.example.com" };
+  const ids = ["c_solo_a", "c_gnow", "c_unow", "c_dirno_a"];
+  const all = JSON.stringify([await G.myNetworkForClaude(free), (await P2.knownView(TOK.other)).asks, await W.warmView(TOK.other), ...(await Promise.all(ids.map(async (id) => [await W.wayIn(TOK.other, pub(id)), await M.waysIn(fctx, { company_id: pub(id) }), await Tools.getCompany(fctx, { company: pub(id) })])))]);
+  check("on Free, a locked company is never named, nor who holds a seat there, though the member met them", !/Soloa Works|Grouplynow Works|Splitlynow Works|Privdirnoa Works|Nola|Addressly|Priva dirno|Mara S|Mara G/.test(all), all.match(/.{120}(Soloa Works|Grouplynow Works|Splitlynow Works|Privdirnoa Works|Nola|Addressly|Priva dirno|Mara S|Mara G).{60}/)?.[0]);
+}
 check("nothing says an address has a record on Merlin", ["c_solo_a", "c_dirno_a"].every((id) => !/has an account|address (is|matches)|record on Merlin|matched (by|to)/i.test(JSON.stringify([a[id].v, a[id].mcp, a[id].net]))), dirno.slice(0, 200));
 
 /* What a note says of their seat follows the record. */
@@ -147,6 +194,21 @@ check("someone they met there always comes first", ((l) => l.indexOf(true) < 0 |
 const sent = a.c_gpast.r[0];
 check("after a note went out the route is its follow-up, on the deal's day", sent.wrote && sent.steps[0].title === "Follow up with Bossy" && /You wrote to Bossy .*Your follow-up is /.test(sent.steps[0].detail) && a.c_gpast.head.button === "Follow up with Bossy", [sent.steps[0], a.c_gpast.head]);
 check("and never says they never met", !/never met|short note/i.test(JSON.stringify([sent.links, sent.why, sent.how, a.c_gpast.mcp.routes[0]])), [sent.links, sent.why, sent.how, a.c_gpast.mcp.routes[0]]);
+
+/* A catch-up or a hello is kept as a note written to them, never as an ask for an introduction, so its follow-up asks for none. */
+const kept = async (id: string, r: any) => {
+  await W.wayAct(TOK.me, pub(id), { do: "go", route: r.id });
+  await W.wayAct(TOK.me, pub(id), { do: "step", step: 1, answer: "sent" });
+  const log = (await T.loadState()).pipeline[ME];
+  const e = log.entries.find((x: any) => x.companyId === id);
+  return { asked: (log.intros ?? []).some((x: any) => x.companyId === id), channel: e?.channel, to: e?.to?.name };
+};
+const up = await kept("c_gsamenow", mine(a.c_gsamenow, "Sal Grouper")[0]), hey = await kept("c_li", lin), ask = await kept("c_giant", mine(a.c_giant, "Mara Grouper")[0]);
+check("a catch-up sent is no ask for an introduction", !up.asked && up.to === "Sal Grouper" && up.channel !== "intro", up);
+check("nor is a hello to someone never in touch", !hey.asked && hey.to === "Lin Kedonly" && hey.channel !== "intro", hey);
+check("someone who left, asked for an introduction, still is one", ask.asked && ask.channel === "intro", ask);
+a = await read();
+check("and the follow-up to the catch-up asks for no introduction", !/intro(duc|\b)/i.test(JSON.stringify([a.c_gsamenow.r[0].steps.map((x: any) => [x.title, x.detail, x.primary, x.note, x.nudge]), a.c_gsamenow.head.head, a.c_gsamenow.head.button])) && /Sal/.test(a.c_gsamenow.head.button), [a.c_gsamenow.head, a.c_gsamenow.r[0].steps]);
 
 console.log(failed ? `${failed} FAILED` : "all tieaudit checks passed");
 process.exit(failed ? 1 : 0);

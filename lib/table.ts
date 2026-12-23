@@ -4277,6 +4277,9 @@ function connectOk(s: State, g: Graph, idx: MemberIndex, me: Member, seats: EngN
     if (!op || op.status !== "live" || !nameMayShow(op as { location?: unknown })) return false;
     const holder = seatHolder(s, idx, e.id, op);
     if (holder?.id === me.id || (holder && signedIn(s, idx, holder.id))) return false;
+    // Never across a block, either way, whether they have signed in or not: no Connect, and nothing that says why.
+    const known = holder ?? foundMemberOf(s, e);
+    if (known && ((s.blocks?.[me.id] ?? []).includes(known.id) || (s.blocks?.[known.id] ?? []).includes(me.id))) return false;
     const geo = geoOf(g.companies.get(e.companyId), s);
     if (caCompany && inCalifornia(geo.region)) return false;
     if (geo.country && geo.country !== "United States") return false;

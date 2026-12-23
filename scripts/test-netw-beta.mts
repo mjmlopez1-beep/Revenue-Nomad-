@@ -55,18 +55,18 @@ const eq = (name: string, got: unknown, want: unknown) => check(name, JSON.strin
   eq(
     "Google and a LinkedIn file, with fellows: says so and asks for the contacts file",
     M.warmSourceLine({ google: true, linkedin: 120, csv: null }, { fit: 12, fellows: true }).line,
-    "12 companies that fit you have a warm path, from your Google contacts and calendar, your LinkedIn file and fellow fractionals on Merlin. Add a contacts file for more.",
+    "12 companies that fit you have a way in, from your Google contacts and calendar, your LinkedIn file and fellow fractionals on Merlin. Add a contacts file for more.",
   );
-  eq("nothing connected: what to connect", M.warmSourceLine({ google: false, linkedin: null, csv: null }, { fit: 0 }).line, "No warm paths yet. Connect Google, your LinkedIn file or a contacts file to find them.");
+  eq("nothing connected: what to connect", M.warmSourceLine({ google: false, linkedin: null, csv: null }, { fit: 0 }).line, "No ways in yet. Connect Google, your LinkedIn file or a contacts file to find them.");
   eq(
     "a contacts file at companies not opened yet: says so, and where the rest are",
     M.warmSourceLine({ google: false, linkedin: null, csv: 48 }, { fit: 0, locked: 24 }).line,
-    "People you know can get you into 24 companies you haven't opened yet, from your contacts file. Connect Google and add your LinkedIn file for more.",
+    "Your contacts and connections open a way into 24 companies you haven't opened yet, from your contacts file. Connect Google and add your LinkedIn file for more.",
   );
   eq(
     "fit and locked together, and My Network for the rest",
     M.warmSourceLine({ google: false, linkedin: 5, csv: null }, { fit: 2, locked: 1, knownCos: 24 }).line,
-    "2 companies that fit you have a warm path, and 1 more waits until you open it, from your LinkedIn file. Connect Google and add a contacts file for more. You know someone at 24 companies in all.",
+    "2 companies that fit you have a way in, and 1 more waits until you open it, from your LinkedIn file. Connect Google and add a contacts file for more. You have contacts or connections at 24 companies in all.",
   );
   eq("every source on: nothing more to ask", M.warmSourceLine({ google: true, linkedin: 3, csv: 4 }, { fit: 1 }).missing, []);
   for (const x of [M.warmSourceLine({ google: true, linkedin: 1, csv: null }, { fit: 2, fellows: true }).line, M.warmSourceLine({ google: false, linkedin: null, csv: null }, { fit: 0 }).line])
@@ -171,10 +171,10 @@ const eq = (name: string, got: unknown, want: unknown) => check(name, JSON.strin
   eq(
     "zero opportunities says what would change it",
     oppLine(0, "Marketing"),
-    "No opportunities yet: none of the people you know is at a company hiring in Marketing now or showing demand. One shows here when a company they work at posts a fractional role or starts to show demand.",
+    "No opportunities yet: none of your contacts and connections is at a company hiring in Marketing now or showing demand. One shows here when a company they work at posts a fractional role or starts to show demand.",
   );
-  eq("some opportunities", oppLine(2, null), "2 people you know are at a company hiring now or showing demand.");
-  check("the tabs are named exactly", /\["all", "People you know", knownCount\(k\.known\) \?\? people\.length\]/.test(src) && /\["cos", "Companies on Merlin", cos\.length\]/.test(src));
+  eq("some opportunities", oppLine(2, null), "2 contacts and connections are at a company hiring now or showing demand.");
+  check("the tabs are named exactly", /\["all", "Contacts and connections", knownCount\(k\.known\) \?\? people\.length\]/.test(src) && /\["cos", "Companies on Merlin", cos\.length\]/.test(src));
   check("the page opens on the first list with something in it", /const tab: Tab = tabSet \?\? \(oppN \? "opps" : people\.length \? "all" : "cos"\);/.test(src));
   check("company logos come from the app's one logo (CoLogo)", (src.match(/<CoLogo /g) ?? []).length >= 3);
 }
