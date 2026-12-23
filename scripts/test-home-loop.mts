@@ -272,8 +272,10 @@ async function inProcess() {
   check("the one asked wrote back: next after a reply, and read, never called a yes", ((k) => k > 0 && said.slice(0, k).every((f) => f.kind === "replied") && said[k].act === "chat" && said[k].ref === "cv9" && said[k].button === "Read the answer")(said.findIndex((f) => f.title === "Sam Whitlow answered your intro ask")) && !said.some((f) => /Nudge Sam/.test(f.button)), said.map((f) => f.title));
   check("answered back by the member: the row is done", !ans(false).some((f) => /Sam Whitlow (answered|has not)/.test(f.title)));
   const gone = new Date(Date.now() - 30 * 86_400_000).toISOString();
+  // Two companies, on three days' lines: one was sent on one day and has a new role on a later one, and is counted once.
   const aw = (await homeDay(TOK.AWAY, "UTC", Date.now(), gone))!;
-  check("back after 30 days: one line of what really changed, each a true count", D.awayWords(aw.away) === "While you were away: 2 replies, 1 meeting, 3 new companies." && aw.away!.companies === (await radarView(TOK.AWAY))!.days.filter((d) => d.day >= gone.slice(0, 10)).reduce((n, d) => n + d.companies, 0), aw.away);
+  check("back after 30 days: one line of what really changed, each a true count", D.awayWords(aw.away) === "While you were away: 2 replies, 1 meeting, 2 new companies." && aw.away!.companies === (await radarView(TOK.AWAY))!.days.filter((d) => d.day >= gone.slice(0, 10)).reduce((n, d) => n + (d.once ?? 0), 0), aw.away);
+  check("...and the days add up to more than that: the same company on two of them", (await radarView(TOK.AWAY))!.days.reduce((n, d) => n + d.companies, 0) === aw.away!.companies + 1);
   check("back after 13 days, or on a first visit, or with nothing changed: no line", (await homeDay(TOK.AWAY, "UTC", Date.now(), new Date(Date.now() - 13 * 86_400_000).toISOString()))!.away === null && aw !== null && (await day("AWAY")).away === null && D.awayWords({ days: 20, replies: 0, meetings: 0, companies: 0 }) === null);
 
   /* ---------- 4. Your Fractional Network ---------- */
@@ -709,7 +711,7 @@ async function inBrowser() {
       const { ctx, p } = await open("AWAY", 1280, { route: (c) => c.addInitScript(`try { if (!sessionStorage.getItem("b")) { sessionStorage.setItem("b", "1"); localStorage.setItem("tp_last_visit", ${JSON.stringify(new Date(Date.now() - 30 * 86_400_000).toISOString())}); } } catch {}`) });
       await ready(p);
       await p.waitForSelector("[data-day-away]", { timeout: 15_000 }).catch(() => {});
-      check("back after a month: the first line says what changed", (await p.locator("[data-day-away]").innerText().catch(() => "")) === "While you were away: 2 replies, 1 meeting, 3 new companies." && !(await p.locator(".h-since").count()));
+      check("back after a month: the first line says what changed", (await p.locator("[data-day-away]").innerText().catch(() => "")) === "While you were away: 2 replies, 1 meeting, 2 new companies." && !(await p.locator(".h-since").count()));
       await shot(p, "8-back-after-a-month-desktop");
       await ctx.close();
     }
