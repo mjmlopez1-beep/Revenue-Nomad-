@@ -1,5 +1,6 @@
 "use client";
 
+import { CreditButton } from "../CreditButton";
 import { dealOf, pastTarget } from "../ui3/dealState";
 import { NextStepSheet } from "../ui3/NextStep";
 import { useRecord } from "../ui3/recordStore";
@@ -682,9 +683,9 @@ export function PeoplePage() {
               Sort<span className="wb-tb-sub">: {colSort.words ?? PEOPLE_SORTS[sort]}</span>
             </span>
           </button>
-          <button type="button" className="ppl-earn" data-earn="1 credit" aria-label="Add a person, plus 1 credit" onClick={() => c.openAdd({ mode: "person" })}>
+          <CreditButton earn={1} aria-label="Add a person, plus 1 credit" onClick={() => c.openAdd({ mode: "person" })}>
             Add a person
-          </button>
+          </CreditButton>
           <span className="ppl-rows num" role="status">
             {aside ? `${n(listed.length)} set aside` : examples ? "4 example rows" : listLoading ? "Loading people" : `${n(shown.length)} of ${n(listed.length)} people`}
           </span>

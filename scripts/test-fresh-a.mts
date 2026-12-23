@@ -161,8 +161,8 @@ const fnFrom = (file: string, name: string, uses: Record<string, unknown> = {}) 
 /* ---------- 8. the smaller ones ---------- */
 {
   const spendGo = fnFrom("app/post/ui.tsx", "spendGo") as (what: string, fb: string) => string;
-  eq("the spend button for an email", spendGo("their email", "Open"), "See email");
-  eq("for a phone", spendGo("their phone number", "Open"), "See phone");
+  eq("the spend button for an email", spendGo("their email", "Open"), "Unlock email");
+  eq("for a phone", spendGo("their phone number", "Open"), "Unlock phone");
   eq("anything else keeps the page's word", spendGo("the seat's rate", "Open"), "Open");
   // A company's dialog says "Open", the one verb for a company (messaging audit 2026-12-06, item 5); the rest use spendGo.
   // Gate audit: a company's button says the row's words, "Open for 2 credits"; the rest use spendGo.

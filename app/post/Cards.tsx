@@ -11,7 +11,7 @@
  * The one exception is the radar's day (`signals`, Radar.tsx): each card says what happened there
  * and carries its own button, Unlock company for a locked company, Open for one the member knows.
  */
-import { Fragment, memo } from "react";
+import { memo } from "react";
 import type { EngagementRec, Me } from "@/lib/tableTypes";
 import { COMPANY_PRICE_SAY } from "@/lib/tableFields";
 import { AddPill, CompanyLogo, IconLock, IconStar, LockedName, LockedSite, fmtMonth, val } from "../ui/shared";
@@ -130,7 +130,7 @@ function firmo(c: Row["i"]["c"]): string[] {
 function FirmoLine({ c, note }: { c: Row["i"]["c"]; note?: string | null }) {
   const line = firmo(c);
   if (note) line.push(note);
-  return <div className="tp-pcard-line">{line.length ? line.map((x, k) => <Fragment key={x}>{k > 0 && " · "}<span>{x}</span></Fragment>) : <span className="tp-faint">No industry, size, revenue or HQ on file yet</span>}</div>;
+  return <div className="tp-pcard-line">{line.length ? <span className="fl">{line.map((x, k) => <span key={x} className="fl-i">{k > 0 && <span className="fl-d"> · </span>}{x}</span>)}</span> : <span className="tp-faint">No industry, size, revenue or HQ on file yet</span>}</div>;
 }
 
 /**

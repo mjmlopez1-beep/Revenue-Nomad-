@@ -98,7 +98,7 @@ function NoEmailLine({ first, personId, locked, clay, clayAt, also, look = "clas
       </span>
       <span className="ne-a">
         {locked && personId && ui ? (
-          <ContactUnlock id={personId} field="email" who={first} />
+          <ContactUnlock id={personId} field="email" who={first} named />
         ) : null}
         {!locked && find ? <FindOnLinkedIn find={find} first={first ?? null} btn={btn} onUsed={onUsed} /> : null}
         {canAdd ? <AddEmail personId={personId!} companyId={addAt!} first={first ?? null} btn={btn} /> : null}
@@ -112,7 +112,7 @@ function NoEmailLine({ first, personId, locked, clay, clayAt, also, look = "clas
 /**
  * The note sheet's no-email block: why, in one line, then the options as big buttons in a sensible order, never a dead end.
  *
- *   1. find the email   on Merlin and locked: "Unlock for 3 credits" (ContactUnlock); empty, and the email finder can look: "Find email · free"
+ *   1. find the email   on Merlin and locked: "Unlock email" (ContactUnlock); empty, and the email finder can look: "Find email · free"
  *   2. Enrich with Clay only when the member connected Clay (someone Merlin never sends to Clay: one line saying why, no button)
  *   3. Add their email  their record's email is empty and the member knows it (CONTACT_EARN, the record's own editor)
  *   4. Copy note        always
@@ -145,7 +145,7 @@ function NoEmailSheet({ first, personId, locked, clayAt, find, onUsed, why, find
       <span className="ne-a">
         {canSee ? (
           <span className="ne-wide" data-ne-opt="see">
-            <ContactUnlock id={personId!} field="email" who={first} />
+            <ContactUnlock id={personId!} field="email" who={first} named />
           </span>
         ) : null}
         {canFind ? (

@@ -29,7 +29,7 @@
  * be turned off from the account menu (WCAG 2.1.4), for speech input and for anyone who
  * types into the page by accident.
  */
-import { CONTACT_EARN, CONTACT_PRICE, LOW_CREDITS, priceOf } from "@/lib/priceWords";
+import { CONTACT_EARN, CONTACT_PRICE, LOW_CREDITS, isContactDetail, priceOf } from "@/lib/priceWords";
 import { POD_KEYS } from "./pods/live";
 import { chipCount, hiringScoped } from "@/lib/countRules";
 import { setTargetsMode } from "./ui3/targetsMode";
@@ -1203,7 +1203,17 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
    * An open role's posting at a locked company buys the company (buysCompany), so it is quoted as the company.
    */
   const costOf = (t: FactRef, from?: "crystal") => (t.field === "identity" || buysCompany(ownerOf.get(t.id), t) ? (from === "crystal" || freeCompanyNow(me) ? 0 : COMPANY_PRICE) : priceOf(t.field));
-  const whatOf = (t: FactRef) => spendWhat(buysCompany(ownerOf.get(t.id), t) ? { entity: "company", id: t.id, field: "identity" } : t);
+  const firstNameOf = useStable((id: string): string | null => {
+    const name = ownerOf.get(id)?.people.find((x) => x.p.id === id)?.p.cells.name;
+    return name?.s === "value" ? name.v.trim().split(/\s+/)[0] || null : null;
+  });
+  const whatOf = (t: FactRef) => {
+    const what = spendWhat(buysCompany(ownerOf.get(t.id), t) ? { entity: "company", id: t.id, field: "identity" } : t);
+    if (t.entity !== "contact" || !isContactDetail(t.field)) return what;
+    // "Dana's email", once their name shows.
+    const first = firstNameOf(t.id);
+    return first ? what.replace(/^their/, `${first}'s`) : what;
+  };
   /** Ask first when the spend calls for it (the session's first, or 2 credits or more): false when the member says Not now. */
   const confirmSpend = async (cost: number, what: string) => !needsSpendConfirm(cost) || me.credits < cost || (await askSpend({ cost, what, credits: me.credits }));
   /** After a spend: its toast says what it opened, with Undo for 10 seconds (the server's undoUnlock). */
@@ -1974,6 +1984,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       me: m,
       act,
       layout,
+      firstNameOf,
       // Read when a component renders. A change re-renders the cells it concerns (useCellFlags) and this shell, never the whole table.
       get busy() {
         return cellFlags.get().busy;

@@ -771,7 +771,7 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, compact = false
     act = (
       <>
         {s.prove ? <ProveIt id={fact.id} field={s.field} earns={s.prove === "credit"} /> : null}
-        {/* One button for a locked email or phone everywhere (owner, Dec 23, 2026): "Unlock for 3 credits". */}
+        {/* One button for a locked email or phone everywhere (owner, Dec 23, 2026): its "3 credits" pill, then "Unlock". */}
         <ContactUnlock id={fact.id} field={s.field} who={first} />
         {/* The other way to their email, with the member's own Clay connected (owner, Dec 18, 2026): on their Clay credits, private to them until they add it. */}
         {s.clay ? <ClayEnrich kind={s.clay.kind} id={s.clay.id} first={first} never={null} onSite={coEdit("website")} /> : null}

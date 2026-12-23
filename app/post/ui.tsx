@@ -34,6 +34,7 @@ import { companyLater, freeCompanyNow, marksConfirmed, proOpensUsed, unlockFreeW
 import { useOpenSay } from "./ui3/head";
 import type { AddWho } from "./ui3/addConfirmModel";
 import { spendMark } from "./ui3/personModel";
+import { CreditButton } from "./CreditButton";
 
 /** "company": a search found nothing, so the form opens on adding that company, its name or website filled in. */
 export type AddMode = "engagement" | "person" | "facts" | "company";
@@ -59,6 +60,8 @@ export interface Ui {
   me: Me;
   act: Act;
   layout: Layout;
+  /** A person's first name by their id, once the member can see it; null until then. */
+  firstNameOf?: (id: string) => string | null;
   /**
    * Per-cell flags, read at render time from the store below (cellFlags). They are not part of
    * the context's identity: a cell that shows one reads it with useCellFlags, so an unlock
@@ -528,13 +531,15 @@ function Lock({
   );
 }
 
-/** "Added by Merlin", "From a fellow fractional, Mar 2026": where a locked email or phone came from, small under its row's label. Null for anything else. */
-export const contactSource = (t: { entity: string; field: string }, cell: Cell | undefined): string | null => (cell?.s === "locked" && t.entity === "contact" && isContactDetail(t.field) ? lockSource(cell) || null : null);
+/** "Added by Merlin", "Added by a fractional": where a locked email or phone came from, small under its row's label, short enough for one line beside the button (its tooltip has the month). Null for anything else. */
+export const contactSource = (t: { entity: string; field: string }, cell: Cell | undefined): string | null =>
+  cell?.s === "locked" && t.entity === "contact" && isContactDetail(t.field) ? (!cell.from ? "Added by a fractional" : cell.from === "pattern" ? lockSource(cell) : "Added by Merlin") : null;
 
 /**
  * The one button for a locked email or phone, everywhere one is (owner, Dec 23, 2026): the list card, People, the company page, the
- * person bubble, the note and the tables. "Unlock for 3 credits", in the quiet button style; "3 credits" where a table cell is narrow
- * (contactUnlock.css, loaded by TradingPost). With too few credits it says what to get and opens the ways to get them. Merlin asks before it spends.
+ * person bubble, the note and the tables. The same component as People's "Add a person" (CreditButton): a "3 credits" pill, then
+ * "Unlock", or "Unlock email" where no label beside it says which. With too few credits it looks the same, and the tap says so and
+ * opens the ways to get more. Merlin asks before it spends.
  */
 export function ContactUnlock({
   id,
@@ -550,7 +555,7 @@ export function ContactUnlock({
   field: "email" | "phone";
   /** Their first name, for the button's spoken name. */
   who?: string | null;
-  /** Nothing beside it says "Email" or "Phone": the button does ("Unlock email for 3 credits"). */
+  /** Nothing beside it says "Email" or "Phone": the button does ("Unlock email"). */
   named?: boolean;
   /** The company, where the row does not say it. */
   at?: string;
@@ -575,16 +580,16 @@ export function ContactUnlock({
   const broke = credits < CONTACT_PRICE;
   const later = !broke && ui.me.unlocksLeft === 0;
   const price = plural(CONTACT_PRICE, "credit");
-  const get = getCreditsWords(CONTACT_PRICE);
-  const what = `${who ? `${who}'s` : "their"} ${field}${at ? ` at ${at}` : ""}`;
+  const first = who || ui.firstNameOf?.(id);
+  const what = first ? `${first}'s ${field}` : `this ${field}${at ? ` at ${at}` : ""}`;
   const source = cell?.s === "locked" ? lockSource(cell) : "";
-  const say = later ? "You've used today's opens. Opens again tomorrow" : broke ? `${get} to unlock ${what}` : `Unlock ${what} for ${price}`;
+  const say = later ? "You've used today's opens. Opens again tomorrow" : `Unlock ${what} for ${price}`;
   const word = field === "email" ? "Unlock email" : "Unlock phone";
   return (
     <span className="tp-cell cu" data-cell={k} ref={ref}>
-      <button
-        type="button"
-        className={`btn btn-sm cu-btn${later ? " later" : ""}`}
+      <CreditButton
+        cost={later ? null : CONTACT_PRICE}
+        className="cu-btn"
         data-contact-unlock={field}
         disabled={flags.busy}
         aria-busy={flags.busy}
@@ -598,8 +603,8 @@ export function ContactUnlock({
           setZero(true);
         }}
       >
-        <span aria-hidden>{flags.busy ? "Unlocking" : later ? "Opens tomorrow" : broke ? get : <><span className="cu-long">Unlock {named ? `${field} ` : ""}for </span>{price}</>}</span>
-      </button>
+        {flags.busy ? "Unlocking" : later ? "Opens tomorrow" : named ? word : "Unlock"}
+      </CreditButton>
       {zero && ref.current && <ZeroCredits anchor={ref.current} id={id} need={CONTACT_PRICE} onClose={() => setZero(false)} />}
     </span>
   );
@@ -1359,11 +1364,14 @@ export function holdSpend<T>(work: Promise<T>): Promise<T> {
 }
 
 /**
- * The spend button names what the question asks about (fresh-eyes trial-decider-email-3): "See email" for "their email",
- * "See phone" for a phone number, else the page's own word (Open or Unlock).
+ * The spend button names what the question asks about (fresh-eyes trial-decider-email-3): "Unlock email" for "their email",
+ * "Unlock phone" for a phone number, else the page's own word (Open or Unlock).
  */
 export const spendGo = (what: string, fallback: string) =>
-  /^(their|[\w'’.-]+'s) email$/i.test(what.trim()) ? "See email" : /^(their|[\w'’.-]+'s) phone( number)?$/i.test(what.trim()) ? "See phone" : fallback;
+  /^(their|[\w'’.-]+'s) email$/i.test(what.trim()) ? "Unlock email" : /^(their|[\w'’.-]+'s) phone( number)?$/i.test(what.trim()) ? "Unlock phone" : fallback;
+
+/** The question is about one person's email or phone ("Dana's email", "their phone number"). */
+const asksContact = (what: string) => /^Unlock (email|phone)$/.test(spendGo(what, ""));
 
 /** The question before a spend. Mount it once (the top bar does). */
 export function SpendHost() {
@@ -1442,6 +1450,16 @@ export function SpendHost() {
             {x.then ? ` ${x.then}` : null}
           </p>
         </>
+      ) : asksContact(x.what) ? (
+        <>
+          <p className="tp-spend-q" id={`tp-spend-${x.id}`}>
+            Unlock {x.what} for {plural(x.cost, "credit")}?
+          </p>
+          <p className="tp-spend-after">
+            You&apos;ll have <span className="num">{after}</span> left. You can undo for 10 seconds.
+            {x.then ? ` ${x.then}` : null}
+          </p>
+        </>
       ) : (
         <>
           <p className="tp-spend-q" id={`tp-spend-${x.id}`}>
@@ -1464,10 +1482,13 @@ export function SpendHost() {
             <>
               Open for <span className="num">{plural(x.cost, "credit")}</span>
             </>
+          ) : asksContact(x.what) ? (
+            // The question says the price.
+            (x.go ?? spendGo(x.what, say("Unlock")))
           ) : (
-            <>
+            <span>
               {x.go ?? spendGo(x.what, say("Unlock"))} · <span className="num">{plural(x.cost, "credit")}</span>
-            </>
+            </span>
           )}
         </button>
       </div>

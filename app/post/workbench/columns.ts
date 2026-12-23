@@ -269,12 +269,13 @@ const person = (field: string, label: string, width: string, extra: Partial<Colu
  */
 const own = (id: string, label: string, width: string, word: string, tip: string): ColumnDef => ({ id, type: "people", label, cost: "free", word, fill: () => "empty", width, tip });
 export const PEOPLE_COLUMNS: ColumnDef[] = [
-  { ...COMPANY_COLUMNS[0], type: "people" },
-  person("name", "Name and title", "minmax(240px, 1.5fr)", { def: true, cost: 1, needs: "Opens after the company", sort: "title", tip: `1 credit shows a name and title together. Email and phone open after that, ${CONTACT_SAY} each.` }),
-  person("relationship", "Relationship", "minmax(134px, 0.8fr)", { def: true, tip: "Their part in hiring the fractional. Free to see." }),
-  own("know", "How you know them", "minmax(160px, 1.1fr)", "matched", "From your own contacts, calendar, connections file and CSV. Only you see this."),
-  person("email", "Email", "minmax(150px, 1fr)", { def: true, cost: CONTACT_PRICE, needs: "Opens after the name", tip: `${CONTACT_SAY}, once you can see the name.` }),
-  person("phone", "Phone", "minmax(124px, 0.7fr)", { def: true, cost: CONTACT_PRICE, needs: "Opens after the name", tip: `${CONTACT_SAY}, once you can see the name.` }),
+  // Email and Phone hold their "3 credits  Unlock" button whole: the columns before them are narrower here, so both show beside the sidebar at 1440.
+  { ...COMPANY_COLUMNS[0], type: "people", width: "minmax(190px, 1.4fr)" },
+  person("name", "Name and title", "minmax(190px, 1.5fr)", { def: true, cost: 1, needs: "Opens after the company", sort: "title", tip: `1 credit shows a name and title together. Email and phone open after that, ${CONTACT_SAY} each.` }),
+  person("relationship", "Relationship", "minmax(124px, 0.8fr)", { def: true, tip: "Their part in hiring the fractional. Free to see." }),
+  own("know", "How you know them", "minmax(140px, 1.1fr)", "matched", "From your own contacts, calendar, connections file and CSV. Only you see this."),
+  person("email", "Email", "minmax(160px, 1fr)", { def: true, cost: CONTACT_PRICE, needs: "Opens after the name", tip: `${CONTACT_SAY}, once you can see the name.` }),
+  person("phone", "Phone", "minmax(160px, 0.9fr)", { def: true, cost: CONTACT_PRICE, needs: "Opens after the name", tip: `${CONTACT_SAY}, once you can see the name.` }),
   person("linkedin", "Public profile", "minmax(124px, 0.7fr)", { def: true, cost: 1, needs: "Opens after the name", tip: "A link to their public profile. Opens with the company." }),
   own("last", "Last touch", "minmax(100px, 0.6fr)", "in touch", "The last meeting, email or message Merlin can see. It never reads what was said."),
   own("pipe", "In pipeline", "minmax(124px, 0.7fr)", "in pipeline", "The stage of the deal with their company."),
