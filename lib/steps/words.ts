@@ -67,7 +67,7 @@ export function problemOf(r: Pick<StepRow, "name" | "place" | "data">): string |
   if (r.name === "slow") return `slow:${r.place}`;
   return null;
 }
-export type StepIcon = "home" | "eye" | "search" | "link" | "x" | "check" | "bolt" | "flag" | "coin" | "info" | "pencil" | "hide" | "moon" | "door";
+export type StepIcon = "home" | "eye" | "search" | "link" | "x" | "check" | "bolt" | "flag" | "coin" | "info" | "pencil" | "hide" | "dots" | "door";
 export interface Said {
   title: string;
   sub: string;
@@ -102,7 +102,7 @@ export function stepWords(r: StepRow): Said & { bad: boolean; good: boolean } {
   switch (r.name) {
     case "session_start": return out("Opened Merlin", "home", { sub: own(VIA_WORDS, d.via)?.replace(/^[a-z]/, (c) => c.toUpperCase()) ?? "" });
     case "page": return out(`Opened ${at || "a page"}`, "eye", { sub: d.empty ? "Nothing on it yet" : "" });
-    case "setup": return d.step === "done" ? out("Finished set-up", "check", { good: true }) : d.step === "later" ? out("Put set-up off", "moon") : out(`Set-up: ${own(SETUP_WORDS, d.step) ?? "a step"}`, "flag");
+    case "setup": return d.step === "done" ? out("Finished set-up", "check", { good: true }) : d.step === "later" ? out("Put set-up off", "dots") : out(`Set-up: ${own(SETUP_WORDS, d.step) ?? "a step"}`, "flag");
     case "connect": return d.result === "done" ? out(`Connected ${own(WHAT_WORDS, d.what)?.replace(/^A c/, "a c") ?? "an app"}`, "check", { sub: "Connections", good: true }) : out(`Started connecting ${own(WHAT_WORDS, d.what)?.replace(/^A c/, "a c") ?? "an app"}`, "link", { sub: "Connections" });
     case "did": return out(`${own(ACT_WORDS as Record<string, [string, string]>, d.action)?.[0] ?? "Did something"}${many}`, "check", { good: true });
     case "search": return out(d.found === "10plus" ? "Searched: 10 or more found" : "Searched: a few found", "search");
