@@ -16,9 +16,9 @@ import { CLOSE_ADDS, PLANS, PLAN_ROWS, plansShown, rowsShown } from "../lib/bill
 import { closeHiddenOn, soonList } from "../lib/soon";
 import { SENDER_DUTY } from "../lib/proposals/types";
 import { MAIN_SCOPES, SCOPE_GMAIL } from "../lib/google/config";
-import { GOOGLE_POLICY_URL, LIMITED_USE } from "../app/privacy/Privacy";
+import { GOOGLE_POLICY_URL, LIMITED_USE, ZONE_LINE } from "../app/privacy/Privacy";
 import { DISPUTE_COURTS, GOVERNING_LAW, PRO_LEAVES_OUT_SAY, SIGN_LINK_DAYS } from "../app/terms/Terms";
-import { LEGAL_EFFECTIVE, LEGAL_EFFECTIVE_WORDS, PRIVACY_VERSION, TERMS_VERSION } from "../app/legal/LegalShell";
+import { LEGAL_EFFECTIVE, LEGAL_EFFECTIVE_WORDS, PRIVACY_UPDATED, PRIVACY_UPDATED_WORDS, PRIVACY_VERSION, TERMS_VERSION } from "../app/legal/LegalShell";
 
 const BASE = (process.env.BASE || "http://localhost:4600").replace(/\/+$/, "");
 const SUPPORT = process.env.SUPPORT_EMAIL || "";
@@ -65,6 +65,13 @@ async function main() {
   check("/privacy answers 200", p.status === 200, p.status);
   check("its title and heading", /<title>Privacy Policy · Merlin<\/title>/.test(p.html) && pt.includes("Privacy Policy"));
   check("the effective date and version", pb.includes(`dateTime="${LEGAL_EFFECTIVE}"`) && pt.includes(`Effective ${LEGAL_EFFECTIVE_WORDS}`) && pt.includes(`Version ${PRIVACY_VERSION}`) && LEGAL_EFFECTIVE === "2026-12-15");
+  {
+    // The member's time zone: said while it is saved (lib/table.ts keepZone, called as Home and a company open), and gone when their account is.
+    const saves = /\(d\.zones \?\?= \{\}\)\[me\.id\] = tz/.test(src("lib/table.ts")) && /\bkeepZone\(token, tz\)/.test(src("app/api/table/route.ts"));
+    check("the time zone the browser reports is on the page while Merlin saves it, said once", saves && ZONE_LINE.includes("the last one your browser reported") && pt.split(ZONE_LINE).length === 2 && pt.match(/time zone/gi)?.length === 1, { saves, says: pt.match(/[^.]*time zone[^.]*/gi) });
+    check("a closed account's time zone is deleted", /\bdel\(s\.zones\);/.test(src("lib/table.ts")));
+    check("the day a line was added shows beside the date, never one still to come; the version and its day stay", pb.includes(`dateTime="${PRIVACY_UPDATED}"`) && pt.includes(`Updated ${PRIVACY_UPDATED_WORDS}`) && PRIVACY_UPDATED <= new Date().toISOString().slice(0, 10) && PRIVACY_VERSION === "1.7");
+  }
   check(
     "Google's Limited Use sentence, word for word",
     LIMITED_USE === "Merlin's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements." && pt.includes(LIMITED_USE),
