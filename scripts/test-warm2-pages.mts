@@ -478,7 +478,7 @@ try {
     await look(p, "audit-wrote", w);
     await p.getByRole("button", { name: "Follow up with Noor" }).click();
     await p.locator("[role=dialog]").waitFor();
-    check("...and its button opens the follow-up", /Noor/.test(await p.locator("[role=dialog]").innerText()), await p.locator("[role=dialog]").innerText());
+    check("...and its button opens the follow-up, which asks for no introduction", /Noor/.test(await p.locator("[role=dialog]").innerText()) && !/introduc|my ask/i.test(`${await p.locator("[role=dialog]").innerText()} ${(await p.locator("[role=dialog] textarea").evaluateAll((x) => x.map((e) => (e as HTMLTextAreaElement).value))).join(" ")}`), await p.locator("[role=dialog]").innerText());
     await sleep(600);
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `audit-follow-up-${w}.png`) });
     await p.keyboard.press("Escape");

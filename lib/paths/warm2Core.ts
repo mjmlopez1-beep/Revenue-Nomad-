@@ -407,7 +407,7 @@ export const personLead = (p: Pick<W2Person, "who" | "help" | "n">, hasGoogle: b
     case "new":
       return p.help?.kind ? "You serve the same kind of clients." : null;
     case "contact":
-      return p.who.email || !p.n ? p.who.proof : hasGoogle ? `Merlin has no email for ${p.who.first}, so you copy the note.` : p.who.proof;
+      return p.who.email || !p.n ? p.who.proof : hasGoogle && !p.who.wrote ? `Merlin has no email for ${p.who.first}, so you copy the note.` : p.who.proof;
     default:
       return p.who.proof;
   }

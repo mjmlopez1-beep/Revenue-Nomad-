@@ -163,8 +163,8 @@ export function netSummaryOf(people: { p: { src: string[] } }[], cos: number, go
 }
 /** What an opportunity is here, and with none, what would make one (owner beta 2026-12-04). */
 export function oppLine(n: number, fn: string | null): string {
-  if (n) return `${n.toLocaleString("en-US")} ${n === 1 ? "person you know is" : "people you know are"} at a company hiring${fn ? ` in ${fn}` : ""} now or showing demand.`;
-  return `No opportunities yet: none of the people you know is at a company hiring${fn ? ` in ${fn}` : ""} now or showing demand. One shows here when a company they work at posts a fractional role or starts to show demand.`;
+  if (n) return `${n.toLocaleString("en-US")} ${n === 1 ? "contact or connection is" : "contacts and connections are"} at a company hiring${fn ? ` in ${fn}` : ""} now or showing demand.`;
+  return `No opportunities yet: none of your contacts and connections is at a company hiring${fn ? ` in ${fn}` : ""} now or showing demand. One shows here when a company they work at posts a fractional role or starts to show demand.`;
 }
 
 /** What Warm Paths hands its first view: the way to every company that fits, and its own parts for this page. */
@@ -371,7 +371,7 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
     <PageShell template="list" className="u3-nw" onClick={() => pop && setPop(null)}>
       {importer}
       <div className="u3-wrap">
-        <Band title="Warm Paths" lede={lede ?? (noPaths ? "See which companies you can get into through people you know." : "Pick a company you can get into, then ask for the intro.")} />
+        <Band title="Warm Paths" lede={lede ?? (noPaths ? "See which companies you can get into through your contacts and connections." : "Pick a company you can get into, then ask for the intro.")} />
 
         <NetStrip
           paths={pathsNow.view?.warm?.paths ?? map.m?.counts.paths ?? 0}
@@ -406,7 +406,7 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
         {people.length > 0 && (
           <section className="nw-fold" id="nw-fold" data-nw-fold={folded ? "closed" : "open"}>
             <button type="button" className="m-btn m-btn-secondary nw-fold-t" aria-expanded={!folded} aria-controls="nw-fold-b" onClick={() => setFolded(!folded)} data-nw-fold-toggle>
-              People you know ({(knownCount(k.known) ?? people.length).toLocaleString("en-US")})
+              Contacts and connections ({(knownCount(k.known) ?? people.length).toLocaleString("en-US")})
               <Ic n="down" />
             </button>
             {!folded && (
@@ -420,7 +420,7 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
                     {(
                       [
                         ["opps", "Opportunities", oppN],
-                        ["all", "People you know", knownCount(k.known) ?? people.length],
+                        ["all", "Contacts and connections", knownCount(k.known) ?? people.length],
                         ["cos", "Companies on Merlin", cos.length],
                       ] as const
                     ).map(([key, l, n]) => (
@@ -612,7 +612,7 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
                         </button>
                         {tab === "opps" && (
                           <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => setTab("all")}>
-                            People you know ({(knownCount(k.known) ?? people.length).toLocaleString("en-US")})
+                            Contacts and connections ({(knownCount(k.known) ?? people.length).toLocaleString("en-US")})
                           </button>
                         )}
                       </div>
@@ -833,21 +833,21 @@ export function NetStrip({
         // Nothing yet: the three zeros on one line, never three lines of nothing (short cards).
         <p className="ws-l1">
           <span>
-            <b data-n="paths">0</b> warm paths, <b data-n="people">0</b> people you know, <b data-n="fractionals">0</b> {connectedWords(0)}
+            <b data-n="paths">0</b> ways in, <b data-n="people">0</b> contacts and connections, <b data-n="fractionals">0</b> {connectedWords(0)}
           </span>
         </p>
       ) : (
       <p className="ws-l1">
         <span>
-          <b data-n="paths" title={full(paths)}>{num(paths)}</b> {paths === 1 ? "warm path" : "warm paths"}
+          <b data-n="paths" title={full(paths)}>{num(paths)}</b> {paths === 1 ? "way in" : "ways in"}
         </span>
         {onPeople ? (
           <button type="button" className="ws-link" onClick={onPeople} data-strip-people>
-            <b data-n="people" title={full(people)}>{num(people)}</b> {people === 1 ? "person you know" : "people you know"}
+            <b data-n="people" title={full(people)}>{num(people)}</b> {people === 1 ? "contact or connection" : "contacts and connections"}
           </button>
         ) : (
           <span>
-            <b data-n="people" title={full(people)}>{num(people)}</b> {people === 1 ? "person you know" : "people you know"}
+            <b data-n="people" title={full(people)}>{num(people)}</b> {people === 1 ? "contact or connection" : "contacts and connections"}
           </span>
         )}
         <span>

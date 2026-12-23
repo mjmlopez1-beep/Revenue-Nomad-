@@ -63,7 +63,7 @@ export type Evidence =
   /** A fractional the member is connected with on Merlin, both sides linked (warm paths' layer 2, lib/paths/links.ts). */
   | { kind: "linked" }
   /** A connection in the member's own LinkedIn import, and nothing else: weak. */
-  | { kind: "linkedin"; since: string | null }
+  | { kind: "linkedin"; since: string | null; /** Mail or a meeting with someone of this name is on file, not proven to be them: nothing says "never in touch". */ maybe?: boolean }
   /** Messages on LinkedIn between the two, from the member's own export: how many, both ways or not, and the last day. Never the words. */
   | { kind: "limsg"; count: number; both: boolean; last: string | null }
   /** One recommended (rec) or endorsed the other on LinkedIn, from the member's own export. `theirs`: they vouched for the member. */
@@ -681,7 +681,7 @@ export function evidenceWords(e: Evidence, nowMs: number, at?: string | null): s
     case "linked":
       return "Connected on Merlin";
     case "linkedin":
-      return `Connected${y(e.since) ? ` since ${y(e.since)}` : " on LinkedIn"}, never in touch`;
+      return `Connected${y(e.since) ? ` since ${y(e.since)}` : " on LinkedIn"}${e.maybe ? "" : ", never in touch"}`;
     case "limsg":
       return `${e.count} LinkedIn ${e.count === 1 ? "message" : "messages"}${e.both ? " both ways" : ""}${e.last ? `, last ${monthDay(e.last, nowMs)}` : ""}`;
     case "vouch":

@@ -528,7 +528,7 @@ function Person({ id, nav }: { id: string; nav: Nav }) {
                       {s?.kind === "asked" ? (
                         <span className="w2-done" role="status">
                           <Ic n="check" />
-                          Asked
+                          {s.label}
                         </span>
                       ) : ask && s && x.way.route ? (
                         <button type="button" className={`m-btn ${k || same ? "m-btn-secondary" : "m-btn-primary"}`} onClick={() => nav.act(x.way, x.co)}>

@@ -154,6 +154,8 @@ export interface Contact {
   vouch?: string;
   /** A pending LinkedIn invitation, not a connection: weaker than one (out: the member sent it). */
   invited?: { out: boolean };
+  /** The member has mail or meetings with someone of this name that Merlin did not join to this entry: at an address elsewhere, or set aside. */
+  maybe?: true;
   /** Which of the member's Google sources they came from. */
   gsrc?: NetSource[];
   /** Where their email came from among the member's own sources (KnownPersonView.emailFrom). */

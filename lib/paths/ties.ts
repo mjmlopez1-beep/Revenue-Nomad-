@@ -31,6 +31,8 @@ export const catchUpRoute = (r: Pick<RouteView, "nodes" | "between">): boolean =
  * the note, so the button and the note always agree.
  */
 export const peerAct = (who: string, met: boolean | undefined): string => `${met ? "Catch up with" : "Say hello to"} ${who}`;
+/** The route's first note asks someone in between for an introduction or who to talk to. A catch-up or a hello asks for nothing: it is kept as written to them, never as an ask. */
+export const asksFirst = (r: Pick<RouteView, "nodes" | "links" | "between" | "src">): boolean => r.between > 0 && !catchUpRoute(r) && !helloRoute(r);
 /** After a note went out: the one button for the person it went to. */
 export const followAct = (who: string): string => `Follow up with ${who}`;
 /** The member has been in touch with the first person on the route. */
@@ -60,7 +62,7 @@ export function wayLine(r: R): string {
   const A = named(a) ? firstOf(a.label) : low(a.label);
   // A seat holder never been in touch with is not "known": a bare LinkedIn connection, a row in a file.
   const known = youKnowFirst(r) && (a.at !== "holds" || !!a.met);
-  const start = known ? `You know ${A}` : helloRoute(r) ? `You're connected with ${A} on LinkedIn` : A.charAt(0).toUpperCase() + A.slice(1);
+  const start = known ? `You know ${A}` : helloRoute(r) ? `You're connected with ${A}` : A.charAt(0).toUpperCase() + A.slice(1);
   if (r.between === 0) return youKnowFirst(r) ? `${start}.` : `${start} decides there.`;
   const b = r.nodes[2];
   const where = whereOf(a);

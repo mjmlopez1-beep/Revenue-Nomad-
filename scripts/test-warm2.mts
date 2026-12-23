@@ -327,11 +327,18 @@ async function main() {
   const seatAt = Object.fromEntries(auDana.cos.map((c) => [c.co.name, c.way.there]));
   check("someone met with seats at several companies: their own path at each, and a past one is held a seat there", seatAt["Halcyon Freight"] === "works there" && seatAt["Juniper Grid"] === "held a seat there" && seatAt["Cedarrow"] === "held a seat there", seatAt);
   for (const id of [X.CO.juniper, X.CO.cedarrow]) check("...and the company's page says the same, with nobody in between", (await company("au", id)).ways.some((w) => w.who.first === "Dana" && w.there === "held a seat there"), (await company("au", id)).ways.map((w) => w.there));
-  await sent("au", X.CO.fernhill, { to: { name: "Noor Salemade" } });
+  await Ways.wayAct(X.TOK("au"), pub(X.CO.fernhill), { do: "go", route: noor.route });
+  await Ways.wayAct(X.TOK("au"), pub(X.CO.fernhill), { do: "step", step: 1, answer: "sent", week: true });
+  const auLog = (await t.loadState()).pipeline?.mem_au;
+  check("a hello is kept as written to her, never as an ask for an introduction", auLog?.entries[0]?.to?.name === "Noor Salemade" && auLog.entries[0].stage === "sent" && !auLog.entries[0].introId && !auLog.intros.length, auLog);
   const wroteP = await person("au", noor.who.id);
   const wroteC = await company("au", X.CO.fernhill);
-  check("a note sent: their page and the company's say follow up, never a first note", !!wroteP.who.wrote && /^You wrote to Noor/.test(K.personHead(wroteP)) && K.wayStep(wroteC.ways[0], true)?.kind === "follow" && !/say hello/i.test(K.personHead(wroteP) + K.companyHead(wroteC)), [wroteP.who.wrote, K.personHead(wroteP), K.companyHead(wroteC)]);
-  check("...on the home page and the lists too", [...(await home("au")).cards, ...(await list("au", "keep")).cards].filter((c) => c.way?.who.first === "Noor").every((c) => K.wayStep(c.way!)?.kind === "follow"));
+  check("a note sent: their page and the company's say follow up, never a first note", !!wroteP.who.wrote && /^You wrote to Noor/.test(K.personHead(wroteP)) && K.wayStep(wroteC.ways[0], true)?.label === "Sent" && !/say hello/i.test(K.personHead(wroteP) + K.companyHead(wroteC)), [wroteP.who.wrote, K.personHead(wroteP), K.companyHead(wroteC)]);
+  check("...on the home page and the lists too", [...(await home("au")).cards, ...(await list("au", "keep")).cards].filter((c) => c.way?.who.first === "Noor").every((c) => K.wayStep(c.way!)?.label === "Sent"));
+  await T.mutate((s) => {
+    for (const p of Object.values((s as unknown as { routes: Record<string, Record<string, { log: { at: string }[] }>> }).routes.mem_au)) for (const l of p.log) l.at = X.ago(9);
+  });
+  check("...nine days on the company's page asks for the follow-up", K.wayStep((await company("au", X.CO.fernhill)).ways[0], true)?.kind === "follow", (await company("au", X.CO.fernhill)).ways[0]);
   check("a page's heading saved as a person is nowhere", !/Tool Catalog/.test((await auAll()) + joAll + names(await search("au", "Tool Catalog"))) && !(await search("jo", "Tool Catalog")).people.length);
 
   /* ---------- nothing of it reaches a pod or a message ---------- */
