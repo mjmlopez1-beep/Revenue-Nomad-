@@ -690,7 +690,7 @@ export async function w2Search(token: string | null, raw: unknown, nowMs = Date.
     for (const { c } of ranked) {
       if (people.length >= 5) break;
       const w = whoOf(cx, cx.people.idOf.get(c.key)!, c, memOf(cx, c));
-      if (w && !people.some((x) => x.id === w.id)) people.push({ id: w.id, name: w.name, first: w.first, status: w.quietly ? (w.title ?? w.proof ?? "") : REL_WORDS[w.rel], n: n.get(c.key) ?? 0 });
+      if (w && !people.some((x) => x.id === w.id)) people.push({ id: w.id, member: w.member, name: w.name, first: w.first, status: w.quietly ? (w.title ?? w.proof ?? "") : REL_WORDS[w.rel], n: n.get(c.key) ?? 0 });
     }
     // A fractional in the directory they have not met, once their own people are listed.
     if (people.length < 5) {
@@ -700,7 +700,7 @@ export async function w2Search(token: string | null, raw: unknown, nowMs = Date.
         if (!p.member || !p.shown || p.member === cx.m.id || !parts.every((t) => ` ${fold(p.shown!)}`.includes(` ${t}`))) continue;
         if (cx.people.ofMember.has(p.member)) continue;
         const w = whoOf(cx, `u${T.pubId(p.member)}`, null, p.member);
-        if (w && !had.has(w.id)) people.push({ id: w.id, name: w.name, first: w.first, status: REL_WORDS[w.rel], n: cx.cos.filter((x) => x.visible && x.ways.some((y) => y.member === p.member)).length });
+        if (w && !had.has(w.id)) people.push({ id: w.id, member: w.member, name: w.name, first: w.first, status: REL_WORDS[w.rel], n: cx.cos.filter((x) => x.visible && x.ways.some((y) => y.member === p.member)).length });
       }
     }
   }
@@ -741,7 +741,7 @@ export async function w2Map(token: string | null, nowMs = Date.now()): Promise<W
     for (const { p } of pl.own.slice(0, 3)) {
       if (!people.has(p.id)) {
         if (people.size >= W2_MAP_PEOPLE) continue;
-        people.set(p.id, { id: p.id, name: p.name, first: p.first, isNew: false });
+        people.set(p.id, { id: p.id, member: p.member, name: p.name, first: p.first, isNew: false });
       }
       via.push(p.id);
     }
@@ -754,7 +754,7 @@ export async function w2Map(token: string | null, nowMs = Date.now()): Promise<W
     if ([...people.values()].filter((p) => p.isNew).length >= 3) break;
     const at = named.filter((pl) => shown.has(T.pubId(pl.x.id)) && pl.fellows.some((f) => f.p.id === m.who.id));
     if (!at.length) continue;
-    people.set(m.who.id, { id: m.who.id, name: m.who.name, first: m.who.first, isNew: true });
+    people.set(m.who.id, { id: m.who.id, member: m.who.member, name: m.who.name, first: m.who.first, isNew: true });
     for (const pl of at) shown.get(T.pubId(pl.x.id))!.via.push(m.who.id);
   }
   return {

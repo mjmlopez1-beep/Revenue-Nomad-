@@ -211,7 +211,7 @@ export interface W2Company {
 }
 
 export interface W2Hit {
-  people: { id: string; name: string; first: string; status: string; n: number }[];
+  people: { id: string; member: string | null; name: string; first: string; status: string; n: number }[];
   companies: { co: W2Co; through: string | null }[];
   /** A website or name nothing on Merlin matches. */
   unknown: string | null;
@@ -219,7 +219,7 @@ export interface W2Hit {
 
 export interface W2Map {
   on: true;
-  people: { id: string; name: string; first: string; isNew: boolean }[];
+  people: { id: string; member: string | null; name: string; first: string; isNew: boolean }[];
   companies: (Pick<W2Co, "id" | "name" | "site" | "facts" | "zone"> & { via: string[] })[];
   counts: Record<W2Zone, number>;
   /** People and companies the map leaves out. */

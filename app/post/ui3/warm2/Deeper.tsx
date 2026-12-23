@@ -25,8 +25,8 @@ export function DeeperCard({ on }: { on: NonNullable<W2Home["deeper"]> }) {
       <h2 className="m-h3">Find people you forgot you know.</h2>
       <p className="m-sub">{`${apps.map((a) => NAME[a]).join(" or ")} checks your own email history.`}</p>
       <div className="w2-btns">
-        {apps.map((a, k) => (
-          <button key={a} type="button" className={`m-btn ${k ? "m-btn-secondary" : "m-btn-primary"}`} onClick={() => setApp(a)}>
+        {apps.map((a) => (
+          <button key={a} type="button" className={"m-btn m-btn-secondary"} onClick={() => setApp(a)}>
             <BrandLogo brand={a} size={18} named />
             {`Ask ${NAME[a]}`}
           </button>
@@ -86,7 +86,7 @@ export function FoundCard({ n }: { n: number }) {
       <h2 className="m-h3">{`${plural(n, "person", "people")} to check.`}</h2>
       <p className="m-sub">Nobody counts until you keep them.</p>
       <div className="w2-btns">
-        <button type="button" className="m-btn m-btn-primary" onClick={() => setOpen(true)}>
+        <button type="button" className="m-btn m-btn-secondary" onClick={() => setOpen(true)}>
           Check them
         </button>
       </div>

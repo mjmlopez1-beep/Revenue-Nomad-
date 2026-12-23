@@ -69,7 +69,7 @@ async function serve(k: number, env: Record<string, string>, change: (s: Record<
   const base: Record<string, string> = {};
   for (const [n, v] of Object.entries(process.env)) if (v !== undefined && !/^(RN_|DATABASE_URL|GOOGLE_|RESEND_|STRIPE_)/.test(n)) base[n] = v;
   const url = `http://localhost:${PORT0 + k}`;
-  const full = { ...base, ...X.ENV, RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "intel-seed.json"), RN_SCAN_TEST: "1", RN_GOOGLE_API_TEST: G, RN_STARTER_CREDITS: "25", RN_STRICT_PASSES: "log", RN_PUBLIC_URL: url, ...env };
+  const full = { ...base, ...X.ENV, RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "intel-seed.json"), RN_SCAN_TEST: "1", RN_GOOGLE_API_TEST: G, RN_STARTER_CREDITS: "25", RN_STRICT_PASSES: "log", RN_UI2: "on", RN_UI3: "on", RN_PUBLIC_URL: url, ...env };
   const p = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT0 + k)], { cwd: ROOT, env: full as unknown as NodeJS.ProcessEnv, stdio: ["ignore", "pipe", "pipe"] });
   servers.push(p);
   let log = "";

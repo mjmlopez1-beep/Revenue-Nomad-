@@ -802,7 +802,7 @@ export function AskSheet({ route, company, companyId, onClose, onSent }: { route
 /** The limit at the moment it applies (CLAUDE.md): "Pick up to 12." */
 export const pickWords = (n: number) => `Pick up to ${n}.`;
 
-export function LockedWays({ ids, n, lime = true }: { ids: string[]; n: number; /** Its open button is the page's one lime (else the secondary: the page has another main action). */ lime?: boolean }) {
+export function LockedWays({ ids, n, lime = true, brief }: { ids: string[]; n: number; /** The card around it already says why they are locked (warm2). */ brief?: boolean; /** Its open button is the page's one lime (else the secondary: the page has another main action). */ lime?: boolean }) {
   const c = useApp();
   const ui = useUi();
   const [busy, setBusy] = useState(false);
@@ -850,8 +850,8 @@ export function LockedWays({ ids, n, lime = true }: { ids: string[]; n: number; 
   };
   return (
     <>
-      <span className="m-sub">Someone you know is at {cos.length === 1 ? "this company" : "these companies"}. Open {cos.length === 1 ? "it" : "them"} to see who can introduce you.</span>
-      {!free && (
+      {!brief && <span className="m-sub">Someone you know is at {cos.length === 1 ? "this company" : "these companies"}. Open {cos.length === 1 ? "it" : "them"} to see who can introduce you.</span>}
+      {!free && !brief && (
         <span className="m-small" data-locked-why>
           {LOCKED_WAYS_WHY}
         </span>

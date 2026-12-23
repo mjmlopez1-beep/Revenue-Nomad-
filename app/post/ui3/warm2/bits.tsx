@@ -98,7 +98,7 @@ export function Search({ onPerson, onCo, onNobody }: { onPerson: (id: string) =>
     return () => document.removeEventListener("pointerdown", out);
   }, [open]);
   const rows: { key: string; head: string | null; pic: ReactNode; title: string; line: string; go: () => void }[] = [
-    ...(hit?.people ?? []).map((p, k) => ({ key: `p${p.id}`, head: k ? null : "People", pic: <Av name={p.name} s={36} />, title: p.name, line: [p.status, p.n ? plural(p.n, "company", "companies") : null].filter(Boolean).join(". "), go: () => onPerson(p.id) })),
+    ...(hit?.people ?? []).map((p, k) => ({ key: `p${p.id}`, head: k ? null : "People", pic: <Av name={p.name} s={36} id={p.member} />, title: p.name, line: [p.status, p.n ? plural(p.n, "company", "companies") : null].filter(Boolean).join(". "), go: () => onPerson(p.id) })),
     ...(hit?.companies ?? []).map((c, k) => ({ key: `c${c.co.id}`, head: k ? null : "Companies", pic: <Logo co={c.co} s={36} />, title: c.co.name ?? "Locked company", line: c.through ? `Through ${c.through}` : c.co.facts, go: () => onCo(c.co.id) })),
     ...(hit?.unknown ? [{ key: "none", head: null, pic: <Ic n="search" />, title: `Find a way into ${hit.unknown}`, line: "Merlin looks through everyone you know", go: () => onNobody(hit.unknown!) }] : []),
   ];
@@ -166,20 +166,24 @@ export interface FanNode {
 export function Fan({ mid, end }: { mid: FanNode[]; end: FanNode[] }) {
   const m = mid.slice(0, 3);
   const e = end.slice(0, 3);
-  const y = (k: number, n: number) => (n === 1 ? 46 : 18 + (k * 58) / (n - 1));
+  const rows = Math.max(m.length, e.length);
+  // The box grows with its rows (warm2.css), so a name never sits under the next picture.
+  const [top, last] = rows > 2 ? [12, 74] : [20, 66];
+  const mid0 = (top + last) / 2;
+  const y = (k: number, n: number) => (n === 1 ? mid0 : top + (k * (last - top)) / (n - 1));
   return (
-    <div className="m-panel w2-fan" aria-hidden="true">
+    <div className={`m-panel w2-fan r${rows}`} aria-hidden="true">
       <svg viewBox="0 0 100 100" preserveAspectRatio="none">
         {m.map((a, k) => (
           <g key={a.key} className={a.tone === "new" ? "new" : k ? "" : "warm"}>
-            <line x1="12" y1="46" x2="50" y2={y(k, m.length)} />
+            <line x1="12" y1={mid0} x2="50" y2={y(k, m.length)} />
             {e.map((b, j) => (
               <line key={b.key} x1="50" y1={y(k, m.length)} x2="86" y2={y(j, e.length)} />
             ))}
           </g>
         ))}
       </svg>
-      <span className="w2-node you" style={{ left: "12%", top: "46%" }}>
+      <span className="w2-node you" style={{ left: "12%", top: `${mid0}%` }}>
         <i>You</i>
       </span>
       {m.map((a, k) => (

@@ -16,11 +16,13 @@ import {
   REL_WORDS, W2_PAGE, companyHead, coSay, factOf, homeHead, knownLine, meetLine, nobodyHead, personHead, personLead, plural, statusOf, stepOf, waitingLine, waysHead, waysTitle,
   type Rel, type W2Card, type W2Co, type W2Company, type W2Help, type W2Home, type W2List, type W2Meet, type W2Person, type W2Row, type W2Way, type W2Who,
 } from "@/lib/paths/warm2Core";
+import { LOCKED_WAYS_WHY } from "@/lib/paths/types";
 import { BrandLogo } from "../../../ui/BrandLogo";
 import { useToast } from "../../../ui/shared";
 import { startGoogle } from "../../network/Network";
 import { WAY_EVENT, useWayIn } from "../../network/useWays";
 import { TeamSheet } from "../../PeerSheets";
+import { HowThis } from "../../HowThis";
 import { useApp } from "../../shell/pages";
 import { Failed } from "../../states";
 import { AskSheet, LockedWays } from "../Warm";
@@ -77,7 +79,21 @@ export function Warm2() {
   useEffect(() => {
     if (first.current) return void (first.current = false);
     window.scrollTo(0, 0);
-    box.current?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
+    const el = box.current;
+    if (!el) return;
+    const head = () => el.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
+    head();
+    // The heading shown while it loads goes when the answer comes, and the focus with it: put it on the real one, unless the member has moved on.
+    const seen = new MutationObserver(() => (document.activeElement === document.body || !document.activeElement) && head());
+    seen.observe(el, { childList: true, subtree: true });
+    const stop = () => seen.disconnect();
+    window.addEventListener("pointerdown", stop, { once: true });
+    window.addEventListener("keydown", stop, { once: true });
+    return () => {
+      stop();
+      window.removeEventListener("pointerdown", stop);
+      window.removeEventListener("keydown", stop);
+    };
   }, [at]);
   useUi3Head([{ label: "Explore" }], "Warm Paths");
 
@@ -98,7 +114,7 @@ export function Warm2() {
   return (
     <>
       {stack.length > 1 && (
-        <div className="u3 u3-backbar">
+        <div className="u3 u3-backbar w2-back">
           <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={back}>
             <Ic n="back" />
             Back
@@ -209,6 +225,7 @@ const sourceMissing = (h: W2Home) => h.has.reading || h.has.signedOut || (!h.has
 /* ---------- home ---------- */
 
 function Home({ nav }: { nav: Nav }) {
+  const { me } = useApp();
   const r = useW2<W2Home>("home");
   const [map, setMap] = useState(false);
   const [li, setLi] = useState(false);
@@ -272,7 +289,8 @@ function Home({ nav }: { nav: Nav }) {
         <section className="m-panel m-panel-b w2-src wp-locked" aria-label="Warm paths at locked companies" data-w2-locked={h.locked}>
           <p className="w2-tab gold">Locked for now</p>
           <h2 className="m-h3">{`${plural(h.locked, "more company has", "more companies have")} a way in.`}</h2>
-          <LockedWays ids={h.lockedIds} n={h.locked} lime={!cards.length && !srcFirst} />
+          <LockedWays ids={h.lockedIds} n={h.locked} lime={!cards.length && !srcFirst} brief />
+          {!me.proOpens && !me.openAll ? <HowThis>{LOCKED_WAYS_WHY}</HowThis> : null}
         </section>
       ) : null}
       {h.found ? <FoundCard n={h.found} /> : !srcFirst && sourceMissing(h) ? <Source h={h} onLinkedin={() => setLi(true)} /> : !srcFirst && h.deeper ? <DeeperCard on={h.deeper} /> : null}
@@ -611,7 +629,8 @@ function Company({ id, nav }: { id: string; nav: Nav }) {
   if (r.gone) return <PageHead title="Merlin can't show this company now." line="Go back and pick another one." />;
   if (!v) return r.failed ? <Failed what="This company" line={r.failed} retry={r.reload} /> : <Wait big line="Looking for every way in" shape="list" head="Warm Paths" />;
   const co = v.co;
-  const decides = v.decider ? `Decides: ${[v.decider.label, v.decider.sub].filter(Boolean).join(", ")}` : co.facts || null;
+  // Who decides is said only when Merlin may name them, and never twice when the member knows them.
+  const decides = v.decider?.named && !v.ways.some((w) => w.decides) ? `Decides: ${[v.decider.label, v.decider.sub].filter(Boolean).join(", ")}` : co.facts || null;
   const open = () => c.openCompany(co.id);
   if (v.locked)
     return (

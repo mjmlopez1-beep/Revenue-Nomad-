@@ -107,7 +107,7 @@ export function MapView({ onPerson, onCo, onAll }: { onPerson: (id: string) => v
         {people.map((p) => (
           <button key={p.id} type="button" className={`w2-node person ${p.isNew ? "new" : "warm"}${dim(p.id) ? " dim" : ""}`} style={pos(p.id)} onClick={() => onPerson(p.id)} aria-label={`${p.name}${p.isNew ? ", new to you" : ""}`} title={p.name}>
             <i>
-              <Av name={p.name} s={30} />
+              <Av name={p.name} s={30} id={p.member} />
             </i>
             <em>{p.first}</em>
           </button>
