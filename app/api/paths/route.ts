@@ -21,6 +21,10 @@
  * POST { op: "way", company, do: "step", step, answer }        what happened at a step (sent, intro, noreply, nudged, cant, booked)
  * POST { op: "way", company, do: "drop" }                      drop the plan (the deal stays)
  *                            Nothing is ever sent from here, and no credit is spent.
+ * GET ?w2=home|list|person|co|map|found   Warm paths that starts with who to go after now (RN_WARM2; lib/paths/warm2.ts)
+ * POST { op: "w2search", q }  people and companies as the member types (a POST, so a name is never in an address or a log)
+ * POST { op: "w2ask" }        the member is asking their own Claude or ChatGPT: what it saves next waits for them
+ * POST { op: "w2keep", keys } keep the ticked people it found; the rest are dropped
  * Every answer is { view } (or { company }, { known }) or { error }. { on: false } with RN_PATHS off. The
  * LinkedIn file and the contacts CSV need no Google (RN_GOOGLE): each source works on its own.
  */
@@ -36,6 +40,7 @@ import { FILE_MAX_BYTES } from "@/lib/paths/types";
 import { getInView, planLines, warmView, wayAct, wayIn, type WayOp } from "@/lib/paths/ways";
 import type { WarmView } from "@/lib/paths/types";
 import { suggestAdd, suggestSkip, suggestView } from "@/lib/paths/suggest";
+import { w2Ask, w2Company, w2Found, w2Home, w2Keep, w2List, w2Map, w2Person, w2Search } from "@/lib/paths/warm2";
 import { shareReadPacked, sharedResponse } from "@/lib/readShare";
 import { encodingOf } from "@/lib/compress";
 import { parseOwn } from "@/lib/ownKeys";
@@ -64,6 +69,19 @@ function readOf(token: string | null, sp: URLSearchParams): { what: string; work
   if (sp.get("suggest") !== null) return { what: "suggest", work: async () => answer(await suggestView(token), (suggest) => ({ suggest })) };
   if (sp.get("known") !== null) return { what: "known", work: async () => answer(await knownView(token), (known) => ({ known })) };
   if (sp.get("plans") !== null) return { what: "plans", work: async () => answer(await planLines(token), (v) => v) };
+  const w2 = sp.get("w2");
+  if (w2 !== null) {
+    const id = (sp.get("id") ?? "").slice(0, 90);
+    const k = (sp.get("k") ?? "").slice(0, 8);
+    const from = Number(sp.get("from") ?? 0) || 0;
+    const wrap = (v: unknown) => ({ w2: v });
+    if (w2 === "list") return { what: `w2=list:${k}:${from}`, work: async () => answer(await w2List(token, k, from), wrap) };
+    if (w2 === "person") return { what: `w2=person:${id}`, work: async () => answer(await w2Person(token, id), wrap) };
+    if (w2 === "co") return { what: `w2=co:${id}`, work: async () => answer(await w2Company(token, id), wrap) };
+    if (w2 === "map") return { what: "w2=map", work: async () => answer(await w2Map(token), wrap) };
+    if (w2 === "found") return { what: "w2=found", work: async () => answer(await w2Found(token), wrap) };
+    return { what: "w2=home", work: async () => answer(await w2Home(token), wrap) };
+  }
   const way = sp.get("way");
   if (way !== null) return { what: `way=${way.slice(0, 80)}`, work: async () => answer(await wayIn(token, way), (v) => ({ way: v })) };
   const layers = sp.get("layers");
@@ -103,7 +121,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (size > FILE_MAX_BYTES + 4096) return fail("That file is too large. Pick one under 8 MB.", 413);
   const raw = await req.text();
   if (raw.length > FILE_MAX_BYTES + 4096) return fail("That file is too large. Pick one under 8 MB.", 413);
-  type Body = { op?: unknown; csv?: unknown; company?: unknown; do?: unknown; route?: unknown; step?: unknown; answer?: unknown; key?: unknown; on?: unknown; keys?: unknown };
+  type Body = { op?: unknown; csv?: unknown; company?: unknown; do?: unknown; route?: unknown; step?: unknown; answer?: unknown; key?: unknown; on?: unknown; keys?: unknown; q?: unknown };
   let body: Body | null = null;
   try {
     body = parseOwn(raw) as Body;
@@ -138,6 +156,22 @@ export const POST = guarded(async (req: NextRequest) => {
         if (!op) return fail("That didn't go through. Refresh the page and try again.");
         const r = await wayAct(token, body.company, op);
         return NextResponse.json({ way: r.view, message: r.message }, { headers: noStore });
+      }
+      case "w2search": {
+        const m = (await memberForToken(token))?.id;
+        if (limited(`paths-search:${key}`, 90, 60_000)) return fail("That's a lot of searches at once. Wait a minute.", 429);
+        const slow = m ? memberRead(m, "people") : null;
+        if (slow) return fail(slow, 429);
+        return NextResponse.json({ w2: await w2Search(token, body.q) }, { headers: noStore });
+      }
+      case "w2ask": {
+        if (limited(`paths-ask:${key}`, 30, 60 * 60_000)) return fail("That's a lot at once. Give it a few minutes.", 429);
+        await w2Ask(token);
+        return NextResponse.json({ ok: true }, { headers: noStore });
+      }
+      case "w2keep": {
+        if (limited(`paths-keep:${key}`, 30, 60 * 60_000)) return fail("That's a lot at once. Give it a few minutes.", 429);
+        return NextResponse.json(await w2Keep(token, body.keys), { headers: noStore });
       }
       case "suggestAdd": {
         if (limited(`paths-suggest:${key}`, 30, 60 * 60_000)) return fail("That's a lot at once. Give it a few minutes.", 429);

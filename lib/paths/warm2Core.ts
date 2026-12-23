@@ -51,6 +51,10 @@ export interface W2Who {
   google: boolean;
   /** An ask still open with them, at any company. */
   asked: OpenAsk | null;
+  /** They are on Merlin and out of the member's reach (hidden, or a block): only what the member's own sources say, and nothing about Merlin. */
+  quietly?: true;
+  /** The conversation the two already have on Merlin (its id), or null. */
+  conversation?: string | null;
 }
 
 export interface W2Co {
@@ -151,7 +155,8 @@ export interface W2Home {
 
 export interface W2Waiting {
   kind: "ask" | "connect";
-  who: W2Who;
+  /** Null for a note to who decides at a company, someone the member doesn't know. */
+  who: W2Who | null;
   co: W2Co | null;
   at: string;
   /** Long enough without an answer that another way in is the better next step. */
@@ -372,7 +377,7 @@ export function dayWords(at: string, nowMs: number): string {
   const x = new Date(t);
   return d < 7 ? `on ${x.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" })}` : `on ${x.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}`;
 }
-export const waitingLine = (w: Pick<W2Waiting, "kind" | "who" | "at">, nowMs: number) => (w.kind === "ask" ? `You asked ${w.who.first} ${dayWords(w.at, nowMs)}` : `You asked to connect with ${w.who.first} ${dayWords(w.at, nowMs)}`);
+export const waitingLine = (w: Pick<W2Waiting, "kind" | "who" | "at">, nowMs: number) => (!w.who ? `You wrote to who decides ${dayWords(w.at, nowMs)}` : w.kind === "ask" ? `You asked ${w.who.first} ${dayWords(w.at, nowMs)}` : `You asked to connect with ${w.who.first} ${dayWords(w.at, nowMs)}`);
 
 /* ---------- the notes ---------- */
 
@@ -391,5 +396,5 @@ export const offerNote = (first: string, company: string) => `Hi ${first}, I kno
 
 /** What the member's Claude or ChatGPT is asked. Names, dates and how they know each other; never a message. */
 export const DEEPER_PROMPT =
-  "Using Merlin, find people I know at companies that fit me. Check my email and calendar. Save them with save_my_network and set review to true. Send Merlin only their name, title, company, how we know each other and when we last talked. Never the messages.";
+  "Using Merlin, find people I know at companies that fit me. Check my email and calendar. Save them with save_my_network. Send Merlin only their name, title, company, how we know each other and when we last talked. Never the messages.";
 export const DEEPER_HOW = (app: string) => `${app} reads your email with the access you gave it, not Merlin. Merlin gets names, dates and how you know each other, never a message. Only you see it.`;

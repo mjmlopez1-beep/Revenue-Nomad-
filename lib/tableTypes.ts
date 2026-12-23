@@ -392,6 +392,8 @@ export interface Me {
   /** Get started: a first note went out (a deal at Sent, an invite or a conversation), and Google or LinkedIn connections are in. */
   /** Pods are on (RN_PODS). `reach`: names pass between pod-mates (RN_POD_REACH); otherwise counts only. */
   pods?: { reach: boolean };
+  /** Warm paths starts with who to go after now (RN_WARM2, lib/paths/warm2.ts). */
+  warm2?: true;
   started?: {
     note: boolean;
     network: boolean;
