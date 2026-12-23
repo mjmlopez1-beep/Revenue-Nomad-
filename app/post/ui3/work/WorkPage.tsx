@@ -25,7 +25,7 @@ const PAGES: Partial<Record<Ui3WorkKey, React.ComponentType>> = {
 const Community = dynamic(() => import("./community/CommunityPage").then((m) => m.Ui3Community), { ssr: false, loading: waitOf("Fractionals") });
 
 export function WorkPage({ k }: { k: Ui3WorkKey }) {
-  if (k === "w:fractionals" || k === "w:messages") return <Community tab={k === "w:messages" ? "messages" : "fractionals"} />;
+  if (k === "w:fractionals" || k === "w:referrals" || k === "w:messages") return <Community tab={k === "w:messages" ? "messages" : k === "w:referrals" ? "referrals" : "fractionals"} />;
   const P = PAGES[k];
   return P ? <P /> : null;
 }

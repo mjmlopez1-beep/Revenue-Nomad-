@@ -12,6 +12,7 @@ import { compactCount, fullCount } from "@/lib/compactCount";
 import { ownClick } from "./parts";
 import { Ic } from "./icons";
 import { backOf, viewsFor } from "./navGroups";
+import { setActHost } from "./viewsAct";
 import type { U3Groups, U3Item } from "./Shell";
 
 export function ViewBar({ groups, current, onNav }: { groups: U3Groups; current: string | null; onNav: (n: NavItem2) => void }) {
@@ -74,9 +75,13 @@ export function ViewBar({ groups, current, onNav }: { groups: U3Groups; current:
             back ? (
               <nav aria-label="Back">{link(back, back.label, false, "back")}</nav>
             ) : (
+              <>
               <nav className="u3-views-l" aria-label="Views">
                 {views.map((v) => link(groups.all.get(v.key)!, v.label, v.key === current))}
               </nav>
+              {/* The page's own button, at the right of its tabs (viewsAct.tsx). */}
+              <span className="u3-views-act" ref={setActHost} />
+              </>
             ),
             host,
           )

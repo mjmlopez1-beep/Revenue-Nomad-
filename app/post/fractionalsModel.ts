@@ -373,7 +373,7 @@ export function fxChipCounts(records: FractionalRec[], view: FxView, f: FxFilter
 }
 
 /** The choices for the Function, Level, Region and Industry pickers, by count in this view. */
-export function fxPickers(records: FractionalRec[], view: FxView, x: FxCtx) {
+export function fxPickers(records: FractionalRec[], view: FxView, x: FxCtx, every = false) {
   const fn = new Map<string, number>();
   const level = new Map<string, number>();
   const region = new Map<string, number>();
@@ -387,7 +387,7 @@ export function fxPickers(records: FractionalRec[], view: FxView, x: FxCtx) {
     for (const v of new Set(industriesOf(r))) add(industry, v);
   }
   const sorted = (m: Map<string, number>) => [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  return { fn: sorted(fn), level: LEVELS.filter((l) => level.has(l)).map((l) => [l, level.get(l)!] as [string, number]), region: sorted(region).slice(0, 12), industry: sorted(industry).slice(0, 20) };
+  return { fn: sorted(fn), level: LEVELS.filter((l) => level.has(l)).map((l) => [l, level.get(l)!] as [string, number]), region: sorted(region).slice(0, every ? undefined : 12), industry: sorted(industry).slice(0, every ? undefined : 20) };
 }
 
 /** The fill row under the headers: how much of each column the rows in view hold (a hidden value is not filled). */

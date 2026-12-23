@@ -694,6 +694,48 @@ export interface PeersView {
    * never lists them as a row (fractionalsModel.ts withPeers).
    */
   unlisted?: string[];
+  /** Fractionals on Merlin the member is connected with, newest first: the Connected view of Fractionals. */
+  connected?: ConnectedRec[];
+}
+
+/**
+ * How a member came to be connected with someone (lib/paths/links.ts linksOf), said the way round it happened: a
+ * referral and a team-up are read from the referral or the team itself, an invite from who sent it.
+ */
+export type ConnectedWhy = "they-referred" | "you-referred" | "they-asked-team" | "you-asked-team" | "your-invite" | "their-invite" | "contacts" | "merlin";
+export function connectedLine(why: ConnectedWhy, first: string): string {
+  switch (why) {
+    case "they-referred":
+      return `${first} referred you a company`;
+    case "you-referred":
+      return `You referred ${first} a company`;
+    case "they-asked-team":
+      return `${first} asked you to team up`;
+    case "you-asked-team":
+      return `You asked ${first} to team up`;
+    case "your-invite":
+      return "Joined from your invite";
+    case "their-invite":
+      return "You joined from their invite";
+    case "contacts":
+      return "In each other's contacts";
+    default:
+      return "Connected on Merlin";
+  }
+}
+/** Someone on Merlin in the Connected view: named as other members see them. Never their contacts, email or phone. */
+export interface ConnectedPerson {
+  /** Their public member id. */
+  id: string;
+  name: string;
+  first: string;
+  title: string;
+  fn: string | null;
+  pic?: import("./avatar").Pic;
+}
+export interface ConnectedRec extends ConnectedPerson {
+  why: ConnectedWhy;
+  conversationId?: string;
 }
 
 /** GET ?peers=home: From your peers on Home. */

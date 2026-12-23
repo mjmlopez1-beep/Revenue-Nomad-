@@ -6,7 +6,7 @@
  * whole view, which takes its place here, so each part redraws at once. A pass or a team changes the
  * pipeline and Messages too: those are read again after it.
  */
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { post, type Action, errorText } from "../ui/shared";
 import type { InviteIntent, InviteTo, JoinInvite, PeerFindResult, PeerPicks, PeersHome, PeersView } from "@/lib/peersCore";
 import { loadPipeline } from "./pipelineStore";
@@ -60,6 +60,9 @@ export function usePeers(load = true): { view: PeersView | null; failed: string 
   return { view: v, failed: f };
 }
 
+/** The page a referral or a team opens on: Referrals in the new design, Fractionals in the look before. */
+export const referralsPage = (me: { ui2?: boolean; ui3?: boolean } | null | undefined): "referrals" | "peers" => (me?.ui3 && me.ui2 ? "referrals" : "peers");
+
 /** Run a peer action. The answer's view takes the place of the one here; the pipeline is read again after a lead or a team. */
 export async function peersAct(action: Action): Promise<{ ok: boolean; message: string }> {
   const r = await post<{ message?: string; peers?: PeersView }>({ action });
@@ -107,18 +110,20 @@ export function loadPeersHome(fresh = false): Promise<PeersHome | null> {
   return p;
 }
 
+/** Where the next Community page opens: a team's space, a referral, or the Connected view of Fractionals. */
+type PeersWant = { team?: string; lead?: string; view?: "connected" };
 /**
  * A team or a lead to open when the Peers page draws (an email's link, Home's card). Taken once.
  * The address the app opened with is read when this file loads (the table rewrites the address
  * before the Peers page's own code arrives): ?p=peers&team= or &lead= from an email's link.
  */
-let want: { team?: string; lead?: string } | null = (() => {
+let want: PeersWant | null = (() => {
   if (typeof window === "undefined") return null;
   const q = new URLSearchParams(window.location.search);
-  if (q.get("p") !== "peers") return null;
+  if (q.get("p") !== "peers" && q.get("p") !== "referrals") return null;
   return q.get("team") ? { team: q.get("team")! } : q.get("lead") ? { lead: q.get("lead")! } : null;
 })();
-export const openPeersAt = (w: { team?: string; lead?: string }) => {
+export const openPeersAt = (w: PeersWant) => {
   want = w;
 };
 export const takePeersWant = () => {
@@ -132,21 +137,26 @@ export const takePeersWant = () => {
  * from Home's small answer once, a moment after the app paints, then from the Peers view whenever
  * it is here.
  */
-export function usePeersNew(): number {
+export const usePeersNew = (): number => usePeersWaiting() ?? 0;
+/** Referrals waiting for the member's answer in the full view: referrals to take or leave, and team-ups to join or not. */
+export const peersWaiting = (v: Pick<PeersView, "inbox" | "teams">): number => v.inbox.filter((l) => l.status === "new").length + v.teams.filter((t) => !t.invited && t.status === "invited").length;
+let homeWaiting: number | null = null;
+/** The same count, or null until it is known: the menu's badge and the Referrals tab both read it (ui3/Shell.tsx), so they always agree. */
+export function usePeersWaiting(): number | null {
   const v = useSyncExternalStore(sub, () => view, () => null);
-  const [home, setHome] = useState<number>(0);
+  const home = useSyncExternalStore(sub, () => homeWaiting, () => null);
   useEffect(() => {
-    let live = true;
+    if (homeWaiting !== null) return;
     const t = setTimeout(() => {
-      void loadPeersHome().then((h) => live && h && setHome(h.leads.filter((l) => l.side === "to-you").length + h.teams.length));
+      void loadPeersHome().then((h) => {
+        if (!h) return;
+        homeWaiting = h.leads.filter((l) => l.side === "to-you").length + h.teams.length;
+        tell();
+      });
     }, 2500);
-    return () => {
-      live = false;
-      clearTimeout(t);
-    };
+    return () => clearTimeout(t);
   }, []);
-  if (v) return v.inbox.filter((l) => l.status === "new").length + v.teams.filter((t) => !t.invited && t.status === "invited").length;
-  return home;
+  return v ? peersWaiting(v) : home;
 }
 
 /** A search in the Team up or Refer it sheet (GET ?peers=find): members, and fractionals not on Merlin yet, at most FIND_MAX. */

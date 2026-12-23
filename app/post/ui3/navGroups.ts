@@ -11,10 +11,10 @@
 export const UI3_LABEL: Record<string, string> = {
   radar: "Crystal Ball", companies: "Companies", warm: "Warm Paths", pipeline: "Pipeline", community: "Community", alerts: "Workflows", people: "People", engagements: "Seats",
   pods: "Pods", hiring: "Role posted", rates: "Rate benchmarks", yourseats: "Your seats", billing: "Plan and billing", credits: "Credits and usage", plan: "Plan and credits",
-  agent: "Agent access", evidence: "Evidence Bank", messages: "Messages", fractionals: "Fractionals", settings: "Settings",
+  agent: "Agent access", evidence: "Evidence Bank", messages: "Messages", fractionals: "Fractionals", referrals: "Referrals", settings: "Settings",
 };
 /** Menu items with no page of their own in the new look's rail: the page each opens. */
-export const SYNTH_PAGE: Record<string, string> = { warm: "warm", yourseats: "seats", billing: "billing", community: "messages", plan: "billing" };
+export const SYNTH_PAGE: Record<string, string> = { warm: "warm", yourseats: "seats", billing: "billing", community: "messages", referrals: "referrals", plan: "billing" };
 /** Where each item sits. Proposals and Contracts are listed only once the member can use them (lib/soon.ts). */
 export const UI3_GROUP_KEYS = {
   main: ["today", "radar", "companies", "warm", "pipeline", "community"],
@@ -26,7 +26,7 @@ export const PARENT: Readonly<Record<string, string>> = {
   hiring: "radar",
   people: "companies", engagements: "companies",
   rates: "pipeline",
-  messages: "community", fractionals: "community", pods: "community",
+  messages: "community", fractionals: "community", referrals: "community", pods: "community",
   billing: "plan", credits: "plan",
   yourseats: "settings", evidence: "settings", alerts: "settings", agent: "settings",
 };
@@ -36,7 +36,7 @@ export const menuKeyOf = (key: string | null): string | null => (key ? PARENT[ke
 /** The views at the top of a place's pages, left to right. `label`: shorter than the page's name where the place says the rest. */
 export const VIEWS: Readonly<Record<string, readonly { key: string; label: string }[]>> = {
   companies: [{ key: "companies", label: "Companies" }, { key: "people", label: "People" }, { key: "engagements", label: "Seats" }],
-  community: [{ key: "messages", label: "Messages" }, { key: "fractionals", label: "Fractionals" }, { key: "pods", label: "Pods" }],
+  community: [{ key: "messages", label: "Messages" }, { key: "fractionals", label: "Fractionals" }, { key: "referrals", label: "Referrals" }, { key: "pods", label: "Pods" }],
   plan: [{ key: "billing", label: "Plan" }, { key: "credits", label: "Credits and usage" }],
 };
 /** The views a page shows: its place's, with only the ones the member has; none when there is just one. */
@@ -53,7 +53,7 @@ export const PHONE_TABS: readonly string[] = ["today", "radar", "companies", "pi
 /** More on a phone lists what the bar does not reach in two taps, by name (People and Seats are views in Companies, open roles a filter in Crystal Ball). */
 export const PHONE_MORE: readonly { title: string; keys: readonly string[] }[] = [
   { title: "Find", keys: ["warm", "rates"] },
-  { title: "Community", keys: ["messages", "fractionals", "pods"] },
+  { title: "Community", keys: ["messages", "fractionals", "referrals", "pods"] },
   { title: "Your work", keys: ["yourseats", "evidence", "alerts", "proposals", "contracts"] },
   { title: "Account", keys: ["billing", "credits", "settings", "agent", "metrics"] },
 ];

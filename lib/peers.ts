@@ -42,7 +42,8 @@ import { crystalCompanyIds, warmCrystal } from "./radar";
 import { contactsOf } from "./paths";
 import { personOfContact } from "./paths/find";
 import { worldOf } from "./paths/world";
-import { linksOf } from "./paths/links";
+import { linksOf, pairOk } from "./paths/links";
+import { picFor } from "./pictureCore";
 import { connectTie, type TieSignals } from "./connectCore";
 import { networkOn } from "./google/types";
 import { emailEnabled, escHtml, footerNote, mailAsk, mailChain, mailFace, mailFootLink, mailShell, oneLine, sendEmail } from "./email";
@@ -65,7 +66,7 @@ import {
   agoWords, circleFit, circleName, cleanText, complements, emptyPeers, firstOf, inviteNote, joinNote, joinedWords, leadLine, looksLikeTestAccount, monthOf, nameTokensScore, overlapOf, passMessage, promptFor, teamDraft, teamMessage, threadOfConv,
   type InviteIntent, type InviteTo, type InviteVia, type JoinInvite, type JoinRec, type PeerFind, type PeerFindResult, type PeerInvite,
   type Circle, type CircleOffer, type CircleRec, type ClientShape, type KnownFrom, type LeadPass, type LeadRec, type PassFrom, type PeerPick, type PeerPicks, type PeerRec,
-  type PeersHome, type PeersState, type PeersView, type TeamRec, type TeamUp,
+  type ConnectedPerson, type ConnectedRec, type ConnectedWhy, type PeersHome, type PeersState, type PeersView, type TeamRec, type TeamUp,
 } from "./peersCore";
 
 const DAY = 86_400_000;
@@ -447,6 +448,45 @@ function memberOfContact(seed: Seed, s: State, c: ReturnType<typeof contactsOf>[
   return (person ? F.personIndex(F.viewGraph(seed, s), s).groups[Number(person.slice(1))]?.member : null) ?? null;
 }
 
+/* ---------- who the member is connected with ---------- */
+
+/** A member as the Connected view names them: the way they chose to show to other members, their own title and picture. */
+function personOf(x: Ctx, id: string): ConnectedPerson {
+  const name = x.nameOf(id);
+  const pr = x.prof(id);
+  return { id: T.pubId(id), name, first: firstOf(name), title: x.titleOf(id), fn: x.fnOfMember(id), pic: picFor(pr.picture, id, pr.fractionals === true, T.pubId) };
+}
+/** Which way round a connection came about, read from the referral, the team or the invite that made it. */
+function whyOf(x: Ctx, id: string, link: { why: string; since: string }): ConnectedWhy {
+  const me = x.me.id;
+  if (link.why === "mutual") return "contacts";
+  if (link.why === "partner") {
+    const between = <V extends { by: string; at: string }>(xs: V[], to: (v: V) => string) => xs.find((v) => v.at === link.since && ((v.by === me && to(v) === id) || (v.by === id && to(v) === me)));
+    const q = between(x.p.passes, (v) => v.to);
+    if (q) return q.by === me ? "you-referred" : "they-referred";
+    const t = between(x.p.teams.filter((v) => v.status !== "declined"), (v) => v.with);
+    if (t) return t.by === me ? "you-asked-team" : "they-asked-team";
+  }
+  if (link.why === "invited") {
+    const mine = (x.s.grow?.invites ?? []).some((i) => i.by === me && i.joined === id) || (x.p.invites ?? []).some((i) => i.by === me && i.joined === id) || x.s.members.some((m) => m.id === id && m.referredBy === me);
+    return mine ? "your-invite" : "their-invite";
+  }
+  return "merlin";
+}
+/**
+ * The Connected view (owner, Dec 23, 2026): everyone linksOf ties the member to, newest first. Stricter than the paths
+ * engine, which keeps a referral's other side after they hide: nobody hidden, blocked, closed or a test account shows here.
+ */
+export function connectedOf(x: Ctx): ConnectedRec[] {
+  return [...linksOf(x.seed, x.s, x.me)]
+    .filter(([id]) => pairOk(x.seed, x.s, x.me.id, id))
+    .sort((a, b) => b[1].since.localeCompare(a[1].since) || a[0].localeCompare(b[0]))
+    .map(([id, link]) => {
+      const c = x.convWith.get(id);
+      return { ...personOf(x, id), why: whyOf(x, id, link), ...(c ? { conversationId: c.id } : {}) };
+    });
+}
+
 /* ---------- the views ---------- */
 
 function viewOf(seed: Seed, s: State, me: Member, nowMs: number): PeersView {
@@ -544,6 +584,7 @@ function viewOf(seed: Seed, s: State, me: Member, nowMs: number): PeersView {
     sources: { linkedin: !!(s as State & { paths?: Record<string, { linkedin?: unknown }> }).paths?.[me.id]?.linkedin, google: networkOn() && !!n?.google },
     muted: (x.p.mutes[me.id] ?? []).filter((id) => x.idx.byId.has(id)).map((id) => ({ id: T.pubId(id), name: x.nameOf(id) })),
     ...(unlisted.length ? { unlisted } : {}),
+    connected: connectedOf(x),
   };
 }
 

@@ -1,0 +1,628 @@
+"use client";
+
+/**
+ * Community, Fractionals (owner, Dec 23, 2026): up to three fractionals who can open a door for the member (doors.ts),
+ * then everyone, best fit first. One search, the choices with their counts, and every filter behind All filters.
+ *
+ *   All           the cards, then the list
+ *   Connected     who the member is connected with and why, who asked them, who they asked
+ *   the others    Same clients as you, In your contacts, Referred you a company
+ *
+ * A name opens their card (Message, Refer a company, Team up; Seats, Evidence, Connection).
+ */
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { FractionalRec } from "@/lib/tableTypes";
+import { KNOWN_WORDS, connectedLine, type ConnectedPerson, type PeerRec } from "@/lib/peersCore";
+import { INVITE_EARN_RULE } from "@/lib/tableFields";
+import { connectStage } from "@/lib/connectCore";
+import { useToast } from "../../../../ui/shared";
+import { useApp } from "../../../shell/pages";
+import { ConnectButton } from "../../../Messages";
+import { ConnectWrite } from "../../../ConnectInvite";
+import type { usePeers } from "../../../peersStore";
+import { sharedOf, type SeatAt, type useFractionals } from "../../../Fractionals";
+import { CardPanel, MutedList, RowAction, YourCard } from "../../../fractionals/FractionalsPage";
+import { FX_CHIPS, FX_VIEWS, doneFirstCard, doneWantMember, isFirstCard, peekWantMember, fxAny, fxChipCounts, fxDropPart, fxFind, fxFlip, fxMerge, fxNone, fxPickers, fxRows, fxSearch, fxStateWords, fxViewCounts, keyOf, leadTitle, type FxChip, type FxCtx, type FxFilters, type FxPart, type FxView } from "../../../fractionalsModel";
+import { plural } from "../../../hooks";
+import { usePipeline } from "../../../pipelineStore";
+import { useTargets } from "../../data";
+import { coName } from "../../model";
+import { ViewsAct } from "../../viewsAct";
+import { Av, Failed, Sheet } from "../parts";
+import { WIc } from "../icons";
+import { InviteSheetBody } from "./InviteSheet";
+import { doorLine, doorsHead, doorsOf, seatWords, shortTitle, type Door } from "./doors";
+import { Chain, CpWait, HowCredits, Side } from "./pieces";
+
+type Peers = ReturnType<typeof usePeers>["view"];
+type View = FxView | "connected";
+const STEP = 60;
+const nameOf = (r: FractionalRec) => r.name ?? "A fractional";
+const firstOf = (r: FractionalRec) => r.first ?? "them";
+const VIEW_WORDS: Record<FxView, string> = { all: "All", same: "Same clients as you", know: "In your contacts", passed: "Referred you a company" };
+/** The app's "Unlocked" chip reads as what it is here. */
+const CHIP_WORDS: Record<string, string> = { unlocked: "Opened by you" };
+const PICK_WORDS = { fn: "Function", level: "Level", industry: "Industry they serve", region: "Region they serve" } as const;
+type Pick = keyof typeof PICK_WORDS;
+const num = (n: number) => n.toLocaleString("en-US");
+
+/** The page's one headline: what the member is looking at, with its own count. */
+export function fractionalsHead(x: { view: View; doors: number; rows: number; scoped: boolean; connected: number | null }): string {
+  if (x.view === "connected") return x.connected ? `You're connected with ${plural(x.connected, "fractional")}.` : x.connected === 0 ? "You're not connected with a fractional yet." : "Your connections";
+  if (!x.scoped && x.doors) return doorsHead(x.doors);
+  if (!x.scoped || !x.rows) return "Meet other fractionals.";
+  const one = x.rows === 1;
+  const n = plural(x.rows, "fractional");
+  if (x.view === "same") return `${n} ${one ? "serves" : "serve"} the same clients as you.`;
+  if (x.view === "know") return `${n} ${one ? "is" : "are"} in your contacts.`;
+  if (x.view === "passed") return `${n} referred you a company.`;
+  return `${n} ${one ? "matches" : "match"} your search.`;
+}
+
+export function FractionalsView({ records, data, failed, load, peers, peersFailed, startConnected }: { records: FractionalRec[]; data: ReturnType<typeof useFractionals>["data"]; failed: ReturnType<typeof useFractionals>["failed"]; load: () => Promise<void>; peers: Peers; peersFailed: boolean; /** Counts up each time another page asks for the Connected list. */ startConnected: number }) {
+  const c = useApp();
+  const me = c.me;
+  const toast = useToast();
+  const hasIcp = !!me.icp && !!(me.icp.industries.length || me.icp.employees.length || me.icp.revenue.length || me.icp.countries.length);
+  const [view, setView] = useState<View>("all");
+  useEffect(() => void (startConnected && setView("connected")), [startConnected]);
+  const [f, setF] = useState<FxFilters>(fxNone());
+  const [text, setText] = useState("");
+  const [q, setQ] = useState("");
+  const [n, setN] = useState(STEP);
+  const [open, setOpen] = useState<string | null>(null);
+  const [you, setYou] = useState(false);
+  const [invite, setInvite] = useState(false);
+  const [filters, setFilters] = useState(false);
+  const box = useRef<HTMLInputElement>(null);
+  // Debounced: the list follows the box within a breath of the last key, never on every half-typed letter of a long list.
+  useEffect(() => {
+    const t = setTimeout(() => setQ(text), text.length < q.length ? 0 : 90);
+    return () => clearTimeout(t);
+  }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
+  // FUNC-10: a Messages thread's Profile asks for that member's card (fractionalsModel.ts openFractionalFor).
+  const [wantMember] = useState(() => peekWantMember());
+  const openMember = (memberId: string) => {
+    const r = records.find((x) => x.memberId === memberId);
+    if (r) setOpen(r.id);
+    else toast("Their card isn't listed in Fractionals.");
+  };
+  useEffect(() => {
+    if (!wantMember || !data || !peers) return;
+    doneWantMember();
+    openMember(wantMember);
+  }, [wantMember, data, peers, records]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const ctx: FxCtx = useMemo(() => {
+    const know = new Map<string, { from: string; why: string }>();
+    for (const k of peers?.know ?? []) if (k.known) know.set(k.memberId ?? k.id, { from: k.known.from.map((x) => KNOWN_WORDS[x]).join(", "), why: k.known.why });
+    const passed = new Set((peers?.inbox ?? []).map((l) => l.who.id));
+    return { myFn: data?.fn ?? me.function ?? null, hasIcp, know, passed };
+  }, [peers, data, me.function, hasIcp]);
+  const peerBy = useMemo(() => {
+    const m = new Map<string, PeerRec>();
+    for (const p of [...(peers?.serve ?? []), ...(peers?.know ?? [])]) m.set(p.memberId ?? p.id, p);
+    return m;
+  }, [peers]);
+  const muted = useMemo(() => new Set((peers?.muted ?? []).map((m) => m.id)), [peers]);
+  const seatIndex = useMemo(() => {
+    const m = new Map<string, SeatAt>();
+    for (const i of c.infos) for (const e of i.engs) m.set(e.id, { i, e });
+    return m;
+  }, [c.infos]);
+
+  /* ---------- who can open a door ---------- */
+  const targets = useTargets();
+  const pipe = usePipeline();
+  const doors = useMemo(() => {
+    const going = new Set<string>();
+    const hiring = new Set<string>();
+    for (const r of targets.rows) {
+      if (r.own) continue;
+      if (r.open || r.saved) going.add(r.i.c.id);
+      else if (r.hire && !r.hidden) hiring.add(r.i.c.id);
+    }
+    return doorsOf(records, { targets: going, hiring, muted });
+  }, [records, targets.rows, muted]);
+  /** Every read the cards rest on is in, so the page draws once and nothing jumps. */
+  const ready = !!data && (!!peers || peersFailed) && !targets.loading && (!!pipe.view || pipe.failed);
+
+  /* ---------- the list ---------- */
+  const vocab = useMemo(() => {
+    const ind = new Set<string>();
+    const fns = new Set<string>();
+    for (const r of records) {
+      for (const i of r.clients?.industries ?? []) ind.add(i);
+      for (const x of r.fns ?? []) fns.add(x);
+    }
+    return { ind: [...ind], fns: [...fns] };
+  }, [records]);
+  const s = useMemo(() => fxSearch(q, vocab.ind, vocab.fns), [q, vocab]);
+  const inConnected = view === "connected";
+  const viewNow: FxView = s.view ?? (inConnected ? "all" : (view as FxView));
+  const fNow = useMemo(() => fxMerge(f, s.f), [f, s.f]);
+  const textRecs = useMemo(() => fxFind(records, s.words), [records, s.words]);
+  const all = useMemo(() => fxRows(textRecs, viewNow, fNow, ctx), [textRecs, viewNow, fNow, ctx]);
+  // The choices' counts follow the search: "eric c" counts only the people it shows.
+  const counts = useMemo(() => fxViewCounts(textRecs, ctx), [textRecs, ctx]);
+  const chipN = useMemo(() => fxChipCounts(textRecs, viewNow, fNow, ctx), [textRecs, viewNow, fNow, ctx]);
+  const pickers = useMemo(() => (filters ? fxPickers(textRecs, viewNow, ctx, true) : null), [filters, textRecs, viewNow, ctx]);
+  useEffect(() => setN(STEP), [viewNow, fNow, s.words.join(" ")]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** The list is scoped (a view other than All, a filter or a search): the cards step aside. */
+  const scoped = viewNow !== "all" || fxAny(fNow) || s.words.length > 0;
+  const showDoors = !scoped && doors.length > 0;
+  // A card's person is not on the list under it too.
+  const rows = useMemo(() => (showDoors ? all.filter((r) => !doors.some((d) => d.r === r)) : all), [all, showDoors, doors]);
+  const shown = rows.slice(0, n);
+  const conns = peers?.connected ?? null;
+
+  /** Enter: what the box understood becomes the page's own view and filters; the rest of the words stay in the box. */
+  const keep = () => {
+    const now = fxSearch(text, vocab.ind, vocab.fns);
+    if (inConnected || !now.parts.length) return;
+    if (now.view) setView(now.view);
+    setF((x) => fxMerge(x, now.f));
+    const rest = now.words.join(" ");
+    setText(rest);
+    setQ(rest);
+  };
+  const retype = (t: string) => (setText(t), setQ(t));
+  const clearSearch = () => (retype(""), box.current?.focus());
+  const clearAll = () => (retype(""), setF(fxNone()), setView("all"));
+  const dropPart = (p: FxPart) => retype(fxDropPart(text, p));
+  const onChip = (k: FxChip) => {
+    if (inConnected) setView("all");
+    const fromBox = s.parts.find((p) => p.kind === "chip" && p.key === k);
+    if (fromBox) return dropPart(fromBox);
+    setF(fxFlip(f, k));
+  };
+  const onPick = (k: Pick, v: string) => {
+    if (inConnected) setView("all");
+    const fromBox = s.parts.find((p) => p.kind === k);
+    if (fromBox) dropPart(fromBox);
+    setF({ ...f, [k]: fNow[k] === v ? "" : v });
+  };
+  const onView = (k: View) => {
+    const fromBox = s.parts.find((p) => p.kind === "view");
+    if (fromBox) dropPart(fromBox);
+    // Connected is its own list: the filters are the directory's.
+    if (k === "connected") setF(fxNone());
+    setView(k);
+  };
+  const chipsOn = inConnected ? [] : f.chips.filter((k) => !s.f.chips.includes(k));
+  const picked = inConnected ? [] : (Object.keys(PICK_WORDS) as Pick[]).filter((k) => !!f[k] && !s.f[k]);
+  const parts = inConnected ? [] : s.parts;
+  const onN = chipsOn.length + picked.length;
+
+  const openRec = open ? records.find((r) => r.id === open) ?? null : null;
+  const at = openRec ? all.findIndex((r) => r.id === openRec.id) : -1;
+  // A scroll sentinel: the next rows load as the member reaches the end, with Show more kept for keyboards.
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = end.current;
+    if (!el || rows.length <= n || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && setN((x) => x + STEP), { rootMargin: "400px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [rows.length, n]);
+
+  const views: { k: View; label: string; n?: number }[] = [{ k: "all", label: VIEW_WORDS.all }, { k: "connected", label: "Connected", n: conns?.length }, ...FX_VIEWS.filter((v) => v.key !== "all").map((v) => ({ k: v.key as View, label: VIEW_WORDS[v.key], n: data ? counts[v.key] : undefined }))];
+  const viewOn: View = inConnected ? "connected" : viewNow;
+  const waiting = inConnected ? !peers && !peersFailed : !ready && !failed;
+  const head = waiting ? null : fractionalsHead({ view: viewOn, doors: doors.length, rows: all.length, scoped, connected: conns ? conns.length : null });
+  const noneYet = inConnected && conns?.length === 0;
+  const row = (r: FractionalRec) => <Row key={r.id} r={r} same={!!r.fits} known={ctx.know.has(keyOf(r))} muted={!!r.memberId && muted.has(r.memberId)} onOpen={() => setOpen(r.id)} reload={load} />;
+
+  return (
+    <>
+      <ViewsAct>
+        <button type="button" className="m-btn m-btn-secondary" onClick={() => setYou(true)} data-your-card>
+          Your card
+        </button>
+      </ViewsAct>
+      <div className="cp-hd">
+        <h1 className="cp-h1" tabIndex={-1} aria-busy={waiting || undefined}>
+          {head ?? (failed && !data ? "Meet other fractionals." : <span className="cp-bone cp-bone-h1"><span className="w-sr">Fractionals</span></span>)}
+        </h1>
+        <button type="button" className={`m-btn ${noneYet ? "m-btn-primary" : "m-btn-secondary"}`} onClick={() => setInvite(true)} title={INVITE_EARN_RULE}>
+          <WIc n="plus" /> Invite a fractional
+        </button>
+      </div>
+      <form
+        className="cp-find"
+        role="search"
+        onSubmit={(e) => {
+          e.preventDefault();
+          keep();
+        }}
+      >
+        <WIc n="search" />
+        <input
+          ref={box}
+          data-fx-search
+          type="search"
+          enterKeyHint="search"
+          value={text}
+          maxLength={160}
+          aria-label="Search fractionals by name, function, industry or client"
+          placeholder={inConnected ? "Name or function" : "Name, function, industry or client"}
+          autoComplete="off"
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === "Escape" && text && (e.stopPropagation(), clearSearch())}
+        />
+        {text && (
+          <button type="button" className="cp-find-x" aria-label="Clear search" onClick={clearSearch}>
+            <WIc n="x" />
+          </button>
+        )}
+      </form>
+      <div className="cp-chips" role="group" aria-label="Show">
+        {views.map((v) => (
+          <button key={v.k} type="button" data-fx-view={v.k} aria-pressed={viewOn === v.k} onClick={() => onView(v.k)}>
+            {v.label}
+            {v.n != null ? ` (${num(v.n)})` : ""}
+          </button>
+        ))}
+        <button type="button" aria-haspopup="dialog" data-fx-filters onClick={() => setFilters(true)}>
+          All filters{onN ? ` (${onN} on)` : ""}
+        </button>
+      </div>
+      {(parts.length > 0 || onN > 0) && (
+        <div className="cp-on" role="group" aria-label="Filters on">
+          {parts.length > 0 && (
+            <span className="cp-on-heard" data-fx-understood>
+              {parts.map((p) => (
+                <Off key={p.kind + p.key} label={p.label} go={() => dropPart(p)} />
+              ))}
+            </span>
+          )}
+          {chipsOn.map((k) => (
+            <Off key={k} label={CHIP_WORDS[k] ?? FX_CHIPS.find((x) => x.key === k)!.label} go={() => setF(fxFlip(f, k))} />
+          ))}
+          {picked.map((k) => (
+            <Off key={k} label={f[k]} go={() => setF({ ...f, [k]: "" })} />
+          ))}
+          <button type="button" className="m-btn m-btn-ghost" onClick={clearAll}>
+            Clear all
+          </button>
+        </div>
+      )}
+      <span className="w-sr" role="status" data-fx-state>
+        {inConnected ? "" : !data ? (failed ? "Fellow fractionals didn't load." : "Finding fractionals") : scoped ? `${plural(all.length, "fractional")} · ${fxStateWords(viewNow, fNow, s.words, CHIP_WORDS)}` : fxStateWords(viewNow, fNow, s.words, CHIP_WORDS)}
+      </span>
+
+      {inConnected ? (
+        <Connected peers={peers} failed={peersFailed} q={q} openMember={openMember} />
+      ) : !data && failed ? (
+        <Failed what="Fellow fractionals" error="Merlin couldn't be reached. Check your connection and try again." retry={() => void load()} />
+      ) : !ready || !data ? (
+        <CpWait line="Loading fellow fractionals" cards={scoped ? undefined : "doors"} />
+      ) : (
+        <>
+          {showDoors && (
+            <div className="cp-doors" data-doors data-n={doors.length}>
+              {doors.map((d, i) => (
+                <DoorCard key={d.r.id} d={d} first={i === 0} onOpen={() => setOpen(d.r.id)} reload={load} />
+              ))}
+            </div>
+          )}
+          {!all.length ? (
+            <NoOne
+              title={
+                s.words.length
+                  ? `No fractional matches "${s.words.join(" ")}".`
+                  : fxAny(fNow)
+                    ? "Nobody matches these filters."
+                    : viewNow === "know"
+                      ? "Nobody in your contacts is here yet."
+                      : viewNow === "passed"
+                        ? "No fractional has referred you a company yet."
+                        : viewNow === "same" && !hasIcp
+                          ? "Say who your clients are first."
+                          : "Nobody matches."
+              }
+            >
+              {s.words.length ? (
+                <>
+                  <button type="button" className="m-btn m-btn-primary" onClick={() => setInvite(true)}>
+                    Invite {s.words.join(" ").slice(0, 40)}
+                  </button>
+                  <button type="button" className="m-btn m-btn-secondary" onClick={clearSearch}>
+                    Clear search
+                  </button>
+                </>
+              ) : fxAny(fNow) ? (
+                <button type="button" className="m-btn m-btn-secondary" onClick={clearAll}>
+                  Clear filters
+                </button>
+              ) : viewNow === "same" && !hasIcp ? (
+                <button type="button" className="m-btn m-btn-primary" onClick={c.openProfile}>
+                  Set your ideal client
+                </button>
+              ) : (
+                <button type="button" className="m-btn m-btn-secondary" onClick={clearAll}>
+                  Show everyone
+                </button>
+              )}
+            </NoOne>
+          ) : rows.length > 0 ? (
+            <section className="cp-sec" aria-label={scoped ? "Fractionals" : "Everyone"}>
+              {!scoped && (
+                <>
+                  <span className="cp-tab">Everyone</span>
+                  <h2 className="cp-h2">{showDoors ? "More fractionals, best fit first." : "All fractionals, best fit first."}</h2>
+                </>
+              )}
+              <ul className="cp-list" data-fx-list>
+                {shown.map(row)}
+              </ul>
+            </section>
+          ) : null}
+          <div ref={end} aria-hidden />
+          {rows.length > n && (
+            <button type="button" className="m-btn m-btn-secondary cp-more" onClick={() => setN((x) => x + STEP)}>
+              Show {Math.min(STEP, rows.length - n)} more
+            </button>
+          )}
+        </>
+      )}
+      {!inConnected && peers && peers.muted.length > 0 && (
+        <div className="cp-muted w3-host" data-muted>
+          <MutedList list={peers.muted} />
+        </div>
+      )}
+      <div className="cp-foot">
+        <button type="button" className="m-btn m-btn-secondary cp-phone" onClick={() => setYou(true)}>
+          Your card
+        </button>
+        <HowCredits />
+      </div>
+
+      {you && (
+        <Side onClose={() => setYou(false)} label="Your card">
+          <YourCard me={me} mine={(data?.records ?? []).find((r) => r.you) ?? null} first={false} peers={peers} onClose={() => setYou(false)} onKnow={() => setYou(false)} phone={c.phone} />
+        </Side>
+      )}
+      {invite && (
+        <Sheet title="Invite a fractional" onClose={() => setInvite(false)} lg>
+          <InviteSheetBody />
+        </Sheet>
+      )}
+      {filters && pickers && (
+        <Sheet
+          title="All filters"
+          onClose={() => setFilters(false)}
+          lg
+          foot={
+            <>
+              <button type="button" className="m-btn m-btn-ghost" onClick={clearAll}>
+                Clear all
+              </button>
+              <button type="button" className="m-btn m-btn-primary" onClick={() => setFilters(false)}>
+                Show {plural(all.length, "fractional")}
+              </button>
+            </>
+          }
+        >
+          <FilterGroup title="Show only">
+            {FX_CHIPS.filter((x) => (x.key !== "same" && x.key !== "diff") || ctx.myFn).map((x) => {
+              const on = !inConnected && fNow.chips.includes(x.key);
+              return (
+                <button key={x.key} type="button" data-fx-chip={x.key} aria-pressed={on} disabled={!on && !chipN[x.key]} onClick={() => onChip(x.key)}>
+                  {CHIP_WORDS[x.key] ?? x.label} ({num(chipN[x.key])})
+                </button>
+              );
+            })}
+          </FilterGroup>
+          {(Object.keys(PICK_WORDS) as Pick[]).map((k) =>
+            pickers[k].length ? (
+              <FilterGroup key={k} title={PICK_WORDS[k]}>
+                {pickers[k].map(([v, m]) => (
+                  <button key={v} type="button" data-fx-pick={k} aria-pressed={fNow[k] === v} onClick={() => onPick(k, v)}>
+                    {v} ({num(m)})
+                  </button>
+                ))}
+              </FilterGroup>
+            ) : null,
+          )}
+        </Sheet>
+      )}
+      {openRec && (
+        <Side
+          onClose={() => (doneFirstCard(), setOpen(null))}
+          label={`Card of ${nameOf(openRec)}`}
+          foot={
+            isFirstCard(openRec.memberId) ? (
+              <button type="button" className="m-btn m-btn-primary cm3-on" data-first-on onClick={() => (doneFirstCard(), setOpen(null), c.openPage("today"))}>
+                Show me companies
+              </button>
+            ) : (
+              <OwnNote r={openRec} reload={load} />
+            )
+          }
+        >
+          <CardPanel
+            key={openRec.id}
+            r={openRec}
+            peer={peerBy.get(keyOf(openRec))}
+            know={ctx.know.get(keyOf(openRec))}
+            leadsWith={[...(peers?.inbox ?? []), ...(peers?.sent ?? [])].filter((l) => !!openRec.memberId && l.who.id === openRec.memberId)}
+            muted={!!openRec.memberId && muted.has(openRec.memberId)}
+            myFn={ctx.myFn}
+            pos={at >= 0 ? (scoped ? `${at + 1} of ${num(all.length)}` : `Number ${at + 1} in this list`) : "Not in this view"}
+            onMove={(d: number) => {
+              const next = all[at < 0 ? 0 : at + d];
+              if (next) setOpen(next.id);
+            }}
+            onClose={() => setOpen(null)}
+            seatIndex={seatIndex}
+            waiting={c.waiting}
+            reload={load}
+            phone={c.phone}
+          />
+        </Side>
+      )}
+    </>
+  );
+}
+
+const Off = ({ label, go }: { label: string; go: () => void }) => (
+  <button type="button" className="cp-off" aria-label={`Remove ${label}`} onClick={go}>
+    {label} <WIc n="x" />
+  </button>
+);
+const FilterGroup = ({ title, children }: { title: string; children: ReactNode }) => (
+  <div className="cp-fg" role="group" aria-label={title}>
+    <h3>{title}</h3>
+    <div className="cp-chips wrap">{children}</div>
+  </div>
+);
+const NoOne = ({ title, children }: { title: string; children?: ReactNode }) => (
+  <div className="cp-card" data-fx-empty>
+    <h2 className="cp-h3">{title}</h2>
+    {children && <div className="cp-acts">{children}</div>}
+  </div>
+);
+
+/** Writing your own note before Connect (Connect itself sends on one tap): under their card, for someone not on Merlin yet. */
+function OwnNote({ r, reload }: { r: FractionalRec; reload: () => Promise<void> }) {
+  const me = useApp().me;
+  const [write, setWrite] = useState(false);
+  if (r.memberId || !r.invite || !r.name || !["new", "again"].includes(connectStage(r.invite, Date.now()))) return null;
+  return (
+    <>
+      <button type="button" className="m-btn m-btn-secondary" onClick={() => setWrite(true)} data-own-note>
+        Write your own note
+      </button>
+      {write && <ConnectWrite p={{ who: `r:${r.id}`, name: r.name, fn: r.fn, path: r.invite.path, at: r.invite.at, n: r.invite.n, connected: r.invite.connected, reach: r.invite.reach }} me={me.name} onClose={() => setWrite(false)} onDone={() => void reload()} />}
+    </>
+  );
+}
+
+/** The one button: Message (on Merlin), Connect or See who (not on Merlin), else See card. Never a row with no button. */
+function PersonAction({ r, reload, onOpen, label, cls = "m-btn m-btn-secondary" }: { r: FractionalRec; reload: () => Promise<void>; onOpen: () => void; label?: string; cls?: string }) {
+  if (r.memberId) return <ConnectButton member={{ id: r.memberId, first: firstOf(r) }} conversationId={r.conversationId} label={label ?? <Message first={firstOf(r)} />} className={cls} shared={sharedOf(r)} />;
+  if ((r.locked && !r.onMerlin) || (r.invite && r.name)) return <RowAction r={r} reload={reload} wide />;
+  return (
+    <button type="button" className={cls} onClick={onOpen}>
+      See card
+    </button>
+  );
+}
+const Message = ({ first }: { first: string }) => (
+  <>
+    Message<span className="w-sr"> {first}</span>
+  </>
+);
+
+/** A fractional who can open a door: where, the way in, and the message. */
+function DoorCard({ d, first, onOpen, reload }: { d: Door; first: boolean; onOpen: () => void; reload: () => Promise<void> }) {
+  const c = useApp();
+  const i = c.byId.get(d.co) ?? null;
+  const locked = !i || (i.c.hidden && !i.c.shownName);
+  const f = firstOf(d.r);
+  return (
+    <section className={`cp-card cp-door${first ? " first" : ""}`} data-door={d.kind} data-door-who={d.r.id} data-door-co={d.co} data-door-now={d.now ? "1" : "0"}>
+      <span className={`cp-tab${d.kind === "hiring" ? " gold" : ""}`}>{d.kind === "target" ? "Your target" : "Hiring now"}</span>
+      <h2 className="cp-h3">
+        <button type="button" className="cp-open" onClick={onOpen} aria-haspopup="dialog">
+          {doorLine(f, locked ? null : coName(i), d.now)}
+        </button>
+      </h2>
+      <Chain who={{ name: nameOf(d.r), first: f, id: d.r.id, pic: d.r.pic }} title={shortTitle(leadTitle(d.r))} company={locked ? "Locked company" : coName(i)} i={i} id={d.co} />
+      <div className="cp-go">
+        <PersonAction r={d.r} reload={reload} onOpen={onOpen} label={`Message ${f}`} cls={`m-btn ${first ? "m-btn-primary" : "m-btn-secondary"}`} />
+      </div>
+    </section>
+  );
+}
+
+/** The seat a row names: one there now first, at a company the member can see. */
+function seatSaid(r: FractionalRec, byId: ReturnType<typeof useApp>["byId"]): string | null {
+  for (const now of [true, false])
+    for (const s of r.seats) {
+      if (s.now !== now || !s.co) continue;
+      const i = byId.get(s.co);
+      if (i && !i.c.hidden) return seatWords(i.c.name, now);
+    }
+  return null;
+}
+function Row({ r, same, known, muted, onOpen, reload }: { r: FractionalRec; same: boolean; known: boolean; muted: boolean; onOpen: () => void; reload: () => Promise<void> }) {
+  const c = useApp();
+  const said = seatSaid(r, c.byId);
+  const pill = muted ? { t: "Muted" } : same && r.onMerlin ? { t: "Same clients", on: true } : known ? { t: "In your contacts" } : !r.onMerlin && r.invite ? { t: "Not on Merlin yet" } : same ? { t: "Same clients", on: true } : null;
+  return (
+    <li data-fx-card={r.id}>
+      <Av name={r.locked ? "?" : nameOf(r)} s={44} id={r.id} pic={r.pic} hid={r.locked} />
+      <div className="cp-who">
+        <button type="button" className="cp-open" onClick={onOpen} aria-haspopup="dialog">
+          {nameOf(r)}
+        </button>
+        <span>{[leadTitle(r), said].filter(Boolean).join(" · ")}</span>
+      </div>
+      {pill ? <span className={`cp-pill${pill.on ? "" : " off"}`}>{pill.t}</span> : <span className="cp-nopill" />}
+      <div className="cp-go">
+        <PersonAction r={r} reload={reload} onOpen={onOpen} />
+      </div>
+    </li>
+  );
+}
+
+/* ---------------- Connected ---------------- */
+
+/**
+ * Who the member is connected with, each with the reason it came about (lib/peers.ts connectedOf). A request to connect
+ * waits on top until they answer it; one they sent waits under the list. Someone who said Not now reads the same as
+ * someone who hasn't answered: nothing here tells the two apart.
+ */
+function Connected({ peers, failed, q, openMember }: { peers: Peers; failed: boolean; q: string; openMember: (id: string) => void }) {
+  if (!peers) return failed ? <Failed what="Your connections" error="Merlin couldn't be reached. Check your connection and try again." retry={() => window.location.reload()} /> : <CpWait line="Loading your connections" />;
+  const all = peers.connected ?? [];
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const hit = (p: ConnectedPerson) => {
+    const has = `${p.name} ${p.title} ${p.fn ?? ""}`.toLowerCase().split(/[\s,.()/&-]+/);
+    return words.every((w) => has.some((h) => h.startsWith(w)));
+  };
+  const list = all.filter(hit);
+  const person = (p: ConnectedPerson, name: string, sub: ReactNode, end: ReactNode, two = false) => (
+    <li key={p.id} data-connected={p.id} className={two ? "ask" : undefined}>
+      <Av name={p.name} s={44} id={p.id} pic={p.pic} />
+      <div className="cp-who">
+        <button type="button" className="cp-open" onClick={() => openMember(p.id)} aria-haspopup="dialog">
+          {name}
+        </button>
+        <span>{sub}</span>
+      </div>
+      {end}
+    </li>
+  );
+  return (
+    <div className="cp-conn">
+      {all.length > 0 && (
+        <section className="cp-sec" aria-label="Connected" data-conn="connected">
+          <span className="cp-tab">Connected</span>
+          {list.length ? (
+            <ul className="cp-list conn">
+              {list.map((p) =>
+                person(
+                  p,
+                  p.name,
+                  <>
+                    {p.title}
+                    {p.title && <i className="cp-dot"> · </i>}
+                    <span className="cp-why">{connectedLine(p.why, p.first)}</span>
+                  </>,
+                  <div className="cp-go">
+                    <ConnectButton member={{ id: p.id, first: p.first }} conversationId={p.conversationId} label={<Message first={p.first} />} className="m-btn m-btn-secondary" />
+                  </div>,
+                ),
+              )}
+            </ul>
+          ) : (
+            <p className="cp-mut">Nobody you&apos;re connected with matches &quot;{q.trim()}&quot;.</p>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}

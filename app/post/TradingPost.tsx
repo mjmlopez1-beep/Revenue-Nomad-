@@ -298,6 +298,7 @@ const PAGE_TITLE: Record<Page, string> = {
   settings: "Settings",
   contracts: "Contracts",
   pods: "Pods",
+  referrals: "Referrals",
 };
 /**
  * The new look's names for pages that kept their old key (the browser tab, the breadcrumb, the wait):
@@ -3383,6 +3384,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       return tab === "all" || !t ? `All ${(recordType === "people" ? "people" : TYPE_TITLE[recordType]).toLowerCase()}` : t.label;
     }
     if (onScreen === "today") return "Home";
+    if (ui3 && onScreen === "referrals") return "Referrals";
     // Plan and billing (?p=billing) and Your seats are pages of their own: their own names, not the rail item that marks them.
     if (ui3 && (onScreen === "alerts" || onScreen === "notifications")) return pageTitle(onScreen, ui2, true);
     return navOn2 && onScreen !== "seats" && onScreen !== "billing" && (onScreen !== "network" || !network) ? navOn2.label : pageTitle(onScreen, ui2, ui3);
@@ -3395,7 +3397,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
           ...(onScreen === "table" && !onResults && navOn2 && navOn2.key !== "hiring" ? [{ label: navOn2.label, href: navOn2.href, go: () => navTo2(navOn2) }] : []),
           ...((onScreen === "seats" || (onScreen === "network" && !!network)) && navOn2 ? [{ label: navOn2.label, href: navOn2.href, go: () => navTo2(navOn2) }] : []),
         ];
-  const goPeers = () => openShellPage("peers");
+  // The bell's referrals and team-ups open Referrals, their own tab in the new design.
+  const goPeers = () => openShellPage(ui3 ? "referrals" : "peers");
   const bellEl = (
     <Bell
       member={me.id}
