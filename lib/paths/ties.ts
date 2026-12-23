@@ -60,7 +60,7 @@ export function wayLine(r: R): string {
   const A = named(a) ? firstOf(a.label) : low(a.label);
   // A seat holder never been in touch with is not "known": a bare LinkedIn connection, a row in a file.
   const known = youKnowFirst(r) && (a.at !== "holds" || !!a.met);
-  const start = known ? `You know ${A}` : helloRoute(r) ? `You're connected with ${A} on LinkedIn` : A.charAt(0).toUpperCase() + A.slice(1);
+  const start = known ? `You know ${A}` : helloRoute(r) ? `You're connected with ${A}` : A.charAt(0).toUpperCase() + A.slice(1);
   if (r.between === 0) return youKnowFirst(r) ? `${start}.` : `${start} decides there.`;
   const b = r.nodes[2];
   const where = whereOf(a);

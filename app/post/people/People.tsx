@@ -341,7 +341,7 @@ export function PeoplePage() {
       return (
         <button type="button" className="ppl-link" onClick={(e) => (e.stopPropagation(), openWay(r.i.c.id))}>
           <span>{w === 1 ? "1 way in" : `${n(w)} ways in`}</span>
-          <span className="tp-stack-sub">Through people you know</span>
+          <span className="tp-stack-sub">Through contacts and connections</span>
         </button>
       );
     return (

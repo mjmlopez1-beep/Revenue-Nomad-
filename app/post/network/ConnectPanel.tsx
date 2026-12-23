@@ -680,18 +680,18 @@ function Found({
           )}
         </div>
       )}
-      <strong className="cp-title">{k ? `Merlin found ${n(k)} ${k === 1 ? "person" : "people"} you know` : locked ? `Merlin found a warm way in at ${n(locked)} ${locked === 1 ? "company" : "companies"}` : "Nobody you know is on file yet"}</strong>
+      <strong className="cp-title">{k ? `Merlin found ${n(k)} ${k === 1 ? "contact or connection" : "contacts and connections"}` : locked ? `Merlin found a way in at ${n(locked)} ${locked === 1 ? "company" : "companies"}` : "Nobody you know is on file yet"}</strong>
       <span className="cp-lead">
         {/* One number per thing (features audit F26): people you know, and companies with a way in. Never a third count of matched rows. */}
         {info
           ? `It read ${n(info.rows + info.skipped)} ${info.rows + info.skipped === 1 ? "row" : "rows"} and kept only who they are${what === "linkedin" ? " and when you connected" : ""}.`
           : "Merlin keeps only who they are and when you last spoke."}{" "}
         {k && locked
-          ? `You have a warm way in at ${n(locked)} ${locked === 1 ? "company" : "companies"}. See ${locked === 1 ? "it" : "them"} on Warm Paths.`
+          ? `You have a way in at ${n(locked)} ${locked === 1 ? "company" : "companies"}. See ${locked === 1 ? "it" : "them"} on Warm Paths.`
           : k
-            ? "Each one is now a warm path."
+            ? "Each one is now a way in."
             : locked
-              ? `Open ${locked === 1 ? "it" : "them"} on Warm Paths to see who you know there.`
+              ? `Open ${locked === 1 ? "it" : "them"} on Warm Paths to see who is there.`
               : "As Merlin learns more companies and people, matches show in People I know."}
       </span>
       {what === "linkedin" && info?.namesOnly ? <NamesOnlyNote li={info} google={google} /> : null}
@@ -712,7 +712,7 @@ function Found({
       <div className="cp-row">
         {onSeeKnown && k > 0 && (
           <button type="button" className="btn btn-pine" onClick={onSeeKnown}>
-            See the people you know
+            See who they are
           </button>
         )}
         <button type="button" className="btn btn-ghost" onClick={onMore}>

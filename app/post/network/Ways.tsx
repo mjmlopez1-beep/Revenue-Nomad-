@@ -959,7 +959,7 @@ export function GetInBody({ view, infos, phone, openCompany }: { view: GetInView
       </div>
       {view.layers && view.layers.paths > 0 && (
         <p className="gi-warm" data-warm-paths={view.layers.paths}>
-          <b className="num">{view.layers.paths.toLocaleString("en-US")}</b> {view.layers.paths === 1 ? "warm path" : "warm paths"}
+          <b className="num">{view.layers.paths.toLocaleString("en-US")}</b> {view.layers.paths === 1 ? "way in" : "ways in"}
           {layerLine(view.layers) ? <span className="nw-muted"> · {layerLine(view.layers)}</span> : null}
         </p>
       )}

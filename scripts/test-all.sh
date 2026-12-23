@@ -476,6 +476,7 @@ run lix npx tsx scripts/test-linkedin-export.mts
 run paths3 npx tsx scripts/test-paths3.mts
 # Who really knows whom: evidence behind every way in, one path a person, "Is this your contact?", the catch-up with a fractional in their seat, and the answer's privacy.
 run ties npx tsx scripts/test-ties.mts
+run tieaudit npx tsx scripts/test-tieaudit.mts
 # Someone blocked, either way, is never a way in (scripts/test-blockfellow.mts): not as a fellow fractional, through a shared client, as the member's own contact, between a contact and a company, from a company's own record or in Home's moves, with no message offered on their seat; others unchanged, and back when lifted. In process, made-up data.
 run blockfellow npx tsx scripts/test-blockfellow.mts
 # No false precision (owner, 2026-11-25): no member-facing success percentage or predicted timeline on Your way in, Warm paths, Hiring now, Crystal Ball, the workflow step and the connector's ways_in; the score stays inside and members see Warm intro, Good path or Long shot. Pure, no seed.

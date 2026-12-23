@@ -390,7 +390,7 @@ async function main() {
   const exp = JSON.stringify(await t.exportState());
   check("the admin export leaves every member's LinkedIn out", !exp.includes("Lee Park") && !exp.includes("lee-park-fake") && !exp.includes('"paths"'));
   const gc = await tools.getCompany({ member: await member("mem_ana"), origin: ORIGIN }, { company: pub("c_acme") });
-  check("the connector says how many, never who", typeof gc.ways_in_through_people_you_know === "string" && /^You have \d+ ways in through people you know\. Open the company in Merlin/.test(gc.ways_in_through_people_you_know as string) && !NAMES.some((x) => JSON.stringify(gc).includes(x)), gc.ways_in_through_people_you_know);
+  check("the connector says how many, never who", typeof gc.ways_in_through_people_you_know === "string" && /^You have 1 way in through people you know\. You have 2 LinkedIn connections there\. Open the company in Merlin/.test(gc.ways_in_through_people_you_know as string) && !NAMES.some((x) => JSON.stringify(gc).includes(x)), gc.ways_in_through_people_you_know);
   const acc = await tools.myAccount({ member: await member("mem_ana"), origin: ORIGIN });
   check("my_account: a count only", typeof acc.smart_ways_in === "string" && !NAMES.some((x) => JSON.stringify(acc).includes(x)), acc.smart_ways_in);
   const gcBo = await tools.getCompany({ member: await member("mem_bo"), origin: ORIGIN }, { company: pub("c_acme") });

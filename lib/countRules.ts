@@ -173,8 +173,11 @@ export function seatsOf(infos: readonly CoInfo[]): SeatCount {
 /* ---------- the words, said one way ---------- */
 
 const n = (x: number) => x.toLocaleString("en-US");
-/** "1,221 people you know". */
-export const peopleWords = (k: number) => `${n(k)} ${k === 1 ? "person" : "people"} you know`;
+/**
+ * "1,221 contacts and connections": words true of everyone counted. A LinkedIn connection never in touch is one of them, so
+ * no line beside a total says "people you know" or "warm" (owner, Dec 23, 2026).
+ */
+export const peopleWords = (k: number) => `${n(k)} ${k === 1 ? "contact or connection" : "contacts and connections"}`;
 /** "1,221 people you know at companies on Merlin". */
 /**
  * People's "People I know" beside the one known count (QA audit DATA-1: 1,221 on Home, 1,209 on People, one label).
@@ -211,7 +214,7 @@ export function fileLine(kind: "linkedin" | "csv", rows: number, atMerlin: numbe
  * said "689 fit" beside Targets' "302 match all").
  */
 export const everyWayWords = (fitting: number) => `Every way in: ${n(fitting)} ${fitting === 1 ? "company" : "companies"} on your map, warm or not`;
-export const warmLine = (k: number) => `${n(k)} ${k === 1 ? "company" : "companies"} with a warm way in`;
+export const warmLine = (k: number) => `${n(k)} ${k === 1 ? "company" : "companies"} with a way in`;
 /**
  * The words for each fit concept, one set each, so two different numbers never carry the same words (data audit
  * 2026-12-12: "companies fit you" read 302, 2,341, 689 and 6,134):

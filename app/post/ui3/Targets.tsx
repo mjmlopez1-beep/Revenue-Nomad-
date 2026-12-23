@@ -76,7 +76,7 @@ const QFS: { k: QF; l: string; ic: IconName; f: (r: TRow) => boolean }[] = [
   { k: "fit", l: "Matches most of your ideal client", ic: "diamond", f: (r) => isGoodFit(r.fit) },
   { k: "hiring", l: "Hiring now", ic: "brief", f: (r) => r.hire },
   // A way in waiting at a locked company counts too (TRow.lockedWay): who it is shows once the company is open.
-  { k: "warm", l: "Warm ways in", ic: "route", f: (r) => isWarm(r.warm) || r.lockedWay },
+  { k: "warm", l: "Ways in", ic: "route", f: (r) => isWarm(r.warm) || r.lockedWay },
   { k: "new", l: "New this week", ic: "calnew", f: (r) => r.hire && !!r.role?.fresh },
   // Raises from SEC filings (CompanyRec.funding): a public-source fact, free.
   { k: "raised12", l: "Raised in 12 months", ic: "coin", f: (r) => raisedWithin(r.i.c.funding, 12, Date.now()) },
@@ -625,7 +625,7 @@ export function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, fla
           </PersonBtn>
           <button type="button" className="m-intro-t" onClick={() => (setWarmFocus(i.c.id), c.openPage("warm"))}>
             <b>{warm.direct ? <>Write to <em>{person.name.split(" ")[0]}</em> yourself</> : <>1 intro via <em>{person.name.split(" ")[0]}</em></>}</b>
-            <small>{person.sub ?? warm.wayType ?? warm.way ?? "A warm path"}</small>
+            <small>{person.sub ?? warm.wayType ?? warm.way ?? "A way in"}</small>
           </button>
         </span>
       ) : warm ? (
@@ -633,7 +633,7 @@ export function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, fla
           <Av name="" s={36} hid />
           <span>
             <b>{warm.via}</b>
-            <small>{warm.wayType ?? warm.way ?? "A warm path"}</small>
+            <small>{warm.wayType ?? warm.way ?? "A way in"}</small>
           </span>
         </button>
       ) : r.lockedWay ? (
@@ -642,8 +642,8 @@ export function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, fla
             <Ic n="route" />
           </span>
           <span>
-            <b>A warm path waits here</b>
-            <small>Someone you know. Open the company to see who</small>
+            <b>A way in waits here</b>
+            <small>A contact or connection. Open the company to see who</small>
           </span>
         </button>
       ) : r.ways?.n ? (
@@ -653,7 +653,7 @@ export function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, fla
           </span>
           <span>
             <b>{plural(r.ways.n, "way")} in</b>
-            <small>{r.ways.first ? "Through people you know" : "Through people they know"}</small>
+            <small>{r.ways.first ? "Through your contacts and connections" : "Through people they know"}</small>
           </span>
         </button>
       ) : decider && deciderRef ? (

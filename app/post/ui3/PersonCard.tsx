@@ -103,7 +103,7 @@ export function cardCo(i: CoInfo): CardCo {
 }
 
 /** The record and the member's own contact a ref points at. */
-export function useResolved(r: PersonRef): { i: CoInfo | null; p: PersonRec | null; k: KnownPersonView | null; e: CoInfo["people"][number]["e"] } {
+export function useResolved(r: PersonRef): { i: CoInfo | null; p: PersonRec | null; k: KnownPersonView | null; e: CoInfo["people"][number]["e"]; /** Not someone they know: "You invited them on LinkedIn". */ fact: string | null } {
   const c = useApp();
   const known = useKnown().known;
   return useMemo(() => {
@@ -123,7 +123,7 @@ export function useResolved(r: PersonRef): { i: CoInfo | null; p: PersonRec | nu
       const hk = nameKey(hit.p.cells.name?.s === "value" ? hit.p.cells.name.v : "");
       k = people.find((x) => x.record === hit!.p.id) ?? (hk ? people.find((x) => !x.away && nameKey(x.name) === hk && (!x.company || x.company === i!.c.id)) ?? null : null);
     }
-    return { i, p: hit?.p ?? null, k, e: hit?.e ?? null };
+    return { i, p: hit?.p ?? null, k, e: hit?.e ?? null, fact: !k && hit ? known?.invited?.find((x) => x.record === hit!.p.id)?.fact ?? null : null };
   }, [c.byId, known, r.companyId, r.recordId, r.knownKey, r.named, r.label]);
 }
 
@@ -339,10 +339,10 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
   const toast = useToast();
   const clay = useClay();
   const pipe = usePipeline(true).view;
-  const { i, p, k } = useResolved(r);
+  const { i, p, k, fact: liFact } = useResolved(r);
   const card = useMemo(
-    () => cardOf({ me: c.me, co: i ? cardCo(i) : null, p, known: k, label: r.label, named: r.named, sub: r.sub, how: r.how, clay: clay.status ? { on: !!clay.status.on } : null }),
-    [c.me, i, p, k, r.label, r.named, r.sub, r.how, clay.status],
+    () => cardOf({ me: c.me, co: i ? cardCo(i) : null, p, known: k, label: r.label, named: r.named, sub: r.sub, how: r.how?.length || !liFact ? r.how : [liFact], clay: clay.status ? { on: !!clay.status.on } : null }),
+    [c.me, i, p, k, r.label, r.named, r.sub, r.how, liFact, clay.status],
   );
   const band: RelBand | null = relOfWarmth(k?.warmth);
   const adding = useAddingTargets();
@@ -427,7 +427,7 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
 
       {card.how.length > 0 && (
         <div className="pc-sec">
-          <p className="m-eyebrow muted">{k ? "How you know them" : "Your warm path"}</p>
+          <p className="m-eyebrow muted">{k ? "How you know them" : liFact && !r.how?.length ? "On LinkedIn" : "Your warm path"}</p>
           {card.how.map((h) => (
             <p key={h} className="pc-how">
               <Ic n={k ? "network" : "route"} />

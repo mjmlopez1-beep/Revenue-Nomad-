@@ -356,7 +356,7 @@ function youEvidence(cx: Cx, c: Contact | null, directory: string | null, bridge
   if (c.liMsg) ev.push({ kind: "limsg", count: c.liMsg.sent + c.liMsg.received, both: c.liMsg.sent > 0 && c.liMsg.received > 0, last: c.liMsg.last });
   if (c.vouch) ev.push({ kind: "vouch", rec: /[rR]/.test(c.vouch), theirs: /[re]/.test(c.vouch) });
   if (c.invited) ev.push({ kind: "invited", out: c.invited.out });
-  else if (c.src.includes("linkedin")) ev.push({ kind: "linkedin", since: c.connected });
+  else if (c.src.includes("linkedin")) ev.push({ kind: "linkedin", since: c.connected, ...(c.maybe ? { maybe: true } : {}) });
   for (const pc of personsOfContact(cx.w, c)) together(pc);
   if (c.companyId && cx.myCompanies.has(c.companyId)) {
     const x = cx.myCompanies.get(c.companyId)!;
@@ -767,7 +767,7 @@ function clause(a: string, b: string, e: Evidence | null, at: string | null, now
     case "linked":
       return `${pair} are connected on Merlin`;
     case "linkedin":
-      return `${pair} are connected on LinkedIn, never in touch`;
+      return `${pair} are connected on LinkedIn${e.maybe ? "" : ", never in touch"}`;
     case "limsg":
       return `${pair} have traded ${e.count} ${e.count === 1 ? "message" : "messages"} on LinkedIn${e.last ? `, the last ${monthDay(e.last, nowMs)}` : ""}`;
     case "vouch":

@@ -398,7 +398,7 @@ function wayPart(x: OppIn): OppPart {
       return part("Some", `You know ${w.name}${title(w.title)}. Who decides is one step on.`);
     case "intro":
       if (w.now) return part("Some", `${w.name} works there now.`);
-      if (w.hello) return part("Some", `You're connected with ${w.name} on LinkedIn, never in touch.`);
+      if (w.hello) return part("Some", `You're connected with ${w.name} on LinkedIn.`);
       return part("Some", w.knows ? `${w.name} can introduce you${w.target ? ` to ${w.target}` : ""}.` : `${w.name} may know who to talk to there.`);
     case "holder":
       if (w.unrelated) return part("None", `${w.name ?? "A fractional"} held a ${w.fn ?? "different"} seat there, far from your function.`);

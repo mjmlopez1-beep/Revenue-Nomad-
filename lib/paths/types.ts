@@ -175,7 +175,7 @@ export const WARM_OPENS = {
 /** Why the ways in that wait at locked companies did not open them: the limit, said where it applies. */
 export const LOCKED_WAYS_WHY = "A company opens free when someone you know is on Merlin's record there. These don't have that yet, so they stay locked.";
 /** The count line for matches held back at locked companies, or null for none. */
-export const lockedKnowWords = (n: number) => (n > 0 ? `You know someone at ${n} locked ${n === 1 ? "company" : "companies"}. Open ${n === 1 ? "it" : "them"} to see who.` : null);
+export const lockedKnowWords = (n: number) => (n > 0 ? `You have a contact or connection at ${n} locked ${n === 1 ? "company" : "companies"}. Open ${n === 1 ? "it" : "them"} to see who.` : null);
 /** The same for ways in held back at locked companies. */
 /**
  * Warm paths' counts, all in one unit: companies in the ranked list the page holds (the best
@@ -204,7 +204,7 @@ export function warmCounts(rows: readonly (Pick<WarmRow, "zone" | "ball" | "list
 
 /** How many locked companies with a held way in Warm Paths names (WarmView.lockedAt). */
 export const LOCKED_AT_MAX = 25;
-export const lockedWaysWords = (n: number) => (n > 0 ? `You have a way in at ${n} locked ${n === 1 ? "company" : "companies"} through people you know. Open ${n === 1 ? "it" : "them"} to see who.` : null);
+export const lockedWaysWords = (n: number) => (n > 0 ? `You have a way in at ${n} locked ${n === 1 ? "company" : "companies"} through your contacts and connections. Open ${n === 1 ? "it" : "them"} to see who.` : null);
 
 /**
  * The kinds of way in, strongest first.
@@ -390,6 +390,8 @@ export interface KnownView {
    * listed apart from `people` (they don't work there), for the seat holder's card. The member's own, like `people`.
    */
   holders?: KnownPersonView[];
+  /** LinkedIn invitations nobody has answered: no tie, never in `people` or a count. Said as a plain fact on the person record it is. */
+  invited?: { record: string; fact: string }[];
   /** "Is this your contact?" (lib/paths/same.ts): fractionals whose name one of the member's own contacts has, waiting for a yes or no. */
   asks?: SameAsk[];
   /** What each source brought, as counts. */
@@ -416,7 +418,7 @@ export interface CompanyPathsView {
  *   3 Their line of sight   a fractional the member is connected with can reach someone there (they turned it on). Never who.
  */
 export type WarmLayer = 1 | 2 | 3;
-export const LAYER_WORDS: Record<WarmLayer, string> = { 1: "You know them", 2: "Connected on Merlin", 3: "Their line of sight" };
+export const LAYER_WORDS: Record<WarmLayer, string> = { 1: "Contacts and connections", 2: "Connected on Merlin", 3: "Their line of sight" };
 
 /**
  * Warm paths, the one number (the map, Home's tile, the weekly email, the bell, Ways in): companies with a warm way in,
@@ -458,9 +460,9 @@ export interface CompanyLayerView {
 
 /* ---------- words the app shares ---------- */
 
+/** "You have 2 LinkedIn connections there." The ones the member has not been in touch with. Null with none. */
+export const untouchedWords = (n: number): string | null => (n > 0 ? `You have ${n} LinkedIn ${n === 1 ? "connection" : "connections"} there.` : null);
 /** "2 ways in through people you know": Crystal Ball's chip. */
-/** "1 LinkedIn connection there has never been in touch with you." Null with none. */
-export const untouchedWords = (n: number): string | null => (n > 0 ? `You have ${n} LinkedIn ${n === 1 ? "connection" : "connections"} there you were never in touch with.` : null);
 export const waysWords = (n: number) => `${n} ${n === 1 ? "way" : "ways"} in through people you know`;
 
 /**

@@ -18,7 +18,7 @@ import { ownTitle } from "../memberName";
 import { NearMemo } from "../nearMemo";
 import { Room } from "../room";
 import { ActionError, carriedAcross, committedVersion, loadSeed, loadState, memberByToken, tableInternals as T, wonCompanyIds, type Member, type Seed, type State } from "../table";
-import { companiesOf, holderNameIndex, nameMatchKey, seatsWith, selfTest } from "../google";
+import { companiesOf, holderNameIndex, nameMatchKey, seatsWith, selfTest, poolOf } from "../google";
 import { ownSeatTest } from "../google/odds";
 import { googleConfigured } from "../google/config";
 import { networkOn, whenWords, type MemberNetwork, type NetSource, type Warmth } from "../google/types";
@@ -206,9 +206,9 @@ export async function setSame(token: string | null, seat: unknown, pick: unknown
   if (!w) throw new ActionError(SIGNED_OUT);
   const pub = typeof seat === "string" ? seat.slice(0, 80) : "";
   if (undo) {
-    const names = holderNameIndex(w.seed, w.s);
     const g = T.graph(w.seed, w.s);
-    const seatsOfName = (id: string) => names.get(nameMatchKey(g.engagements.has(id) ? T.live(g.engagements.get(id)!, w.s, "operator") : null) ?? "") ?? [];
+    // The seats that one answer covered, never another person's of the same name.
+    const seatsOfName = (id: string) => seatsWith(w.seed, w.s, nameMatchKey(g.engagements.has(id) ? T.live(g.engagements.get(id)!, w.s, "operator") : null) ?? "", id);
     await T.mutate((s) => unsaySame(s, w.m.id, pub, seatsOfName));
   } else {
     await namesReady(w.s, w.m.id);
@@ -493,7 +493,23 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now(), 
       linkedin: null, src: ["csv"], warmth: null, why: "In your contacts file", met: false, connected: null, member, ...(email ? { emailFrom: "csv" as const } : {}),
     });
   }
+  // Never "never in touch" with someone whose name is on the member's own mail or meetings: at another address, or set aside.
+  const heard = heardNames(n);
+  if (heard.size) for (const c of out.values()) if (!c.met && !c.meetings && !c.emails && c.nameKey && heard.has(c.nameKey)) c.maybe = true;
   return { contacts: [...out.values()], matched, csvMatched, byLink };
+}
+
+const heardOf = new WeakMap<object, Set<string>>();
+/** The names of everyone the member's own Google data has mail or a meeting with, wherever it placed them. Read once a record. */
+function heardNames(n: MemberNetwork | undefined): Set<string> {
+  if (!n || !networkOn()) return new Set();
+  let set = heardOf.get(n);
+  if (!set) {
+    set = new Set();
+    for (const p of poolOf(n).values()) if ((p.meetings ?? 0) > 0 || (p.emails ?? 0) > 0) { const k = personKey(p.name ?? ""); if (k) set.add(k); }
+    heardOf.set(n, set);
+  }
+  return set;
 }
 
 /** Which of the member's Google sources an address came from: their saved contacts first, then Gmail, then Calendar. */
@@ -1100,7 +1116,7 @@ export async function accountPathsLine(member: Member, nowMs = Date.now()): Prom
   const { warmOf } = await import("./ways");
   const wc = warmOf(seed, s, member, nowMs).warmCount;
   if (!wc || !wc.companies) return {};
-  const head = `${warmLine(wc.companies)} through people you know or a fellow fractional, the count Warm Paths shows.`;
+  const head = `${warmLine(wc.companies)} through your contacts, connections or a fellow fractional, the count Warm Paths shows.`;
   const open = wc.open ? `${wc.open.toLocaleString("en-US")} of them ${wc.open === 1 ? "is a company" : "are companies"} you can see: Warm Paths in Merlin lists them with who to ask.` : "";
   return { smart_ways_in: [head, open, lockedWaysWords(wc.locked)].filter(Boolean).join(" ") };
 }
@@ -1134,6 +1150,7 @@ export async function knownView(token: string | null, nowMs = Date.now()): Promi
   const hide = lockedMatchesHidden();
   const people: (KnownPersonView & { r: number })[] = [];
   const holders: KnownPersonView[] = [];
+  const invited: NonNullable<KnownView["invited"]> = [];
   const g = T.graph(seed, s);
   let messages = 0;
   const locked = new Set<string>();
@@ -1144,6 +1161,11 @@ export async function knownView(token: string | null, nowMs = Date.now()): Promi
     if (c.src.includes("messages")) messages++;
     // The member themself is never someone they know.
     if (c.member === m.id || (c.nameKey && c.nameKey === me.nameKey)) continue;
+    // An unanswered LinkedIn invitation is no tie (owner, Dec 23, 2026): a fact on the person's record, at companies they can see.
+    if (isInviteOnly(c)) {
+      for (const l of leadersOfContact(world, c)) if (me.visible(l.companyId)) invited.push({ record: T.pubId(l.id), fact: c.why });
+      continue;
+    }
     // Someone the member knows only as the fractional who held a seat there ("You know this person": their own Google
     // contact matched a seat holder they can see by name). Not someone who works there, so listed apart, by the seats'
     // public ids, at companies the member can see: a seat holder's card reads their email from here (the member's own).
@@ -1238,6 +1260,7 @@ export async function knownView(token: string | null, nowMs = Date.now()): Promi
     lockedPeople,
     count: knownTally(seed, s, m, nowMs),
     holders: holders.slice(0, KNOWN_MAX),
+    ...(invited.length ? { invited } : {}),
     ...(asks.length ? { asks } : {}),
     sources: { google: networkOn() && !!(s as WithPaths).network?.[m.id]?.google, linkedin: p?.linkedin ? p.linkedin.rows.length : null, csv: p?.csv ? p.csv.rows.length : null, messages },
   };
