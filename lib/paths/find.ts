@@ -234,20 +234,27 @@ interface Raw {
   via: Contact | { directory: WPerson; name: string };
 }
 
-/** The person on Merlin a contact is, matched precisely, or null. */
-export function personOfContact(w: World, c: Contact): string | null {
-  if (c.member) return w.personOfMember.get(c.member) ?? null;
-  // Their own contact matched to a seat holder they can see by name (lib/google seatMatchesOf): that seat's person.
+/**
+ * The person records on Merlin a contact is, matched precisely: the member they are, the seats they were matched to (the
+ * member's yes covers several records that nothing else links, lib/google peopleOfName), or the same name at the same
+ * company. Empty when none.
+ */
+export function personsOfContact(w: World, c: Contact): string[] {
+  const out = new Set<string>();
+  const m = c.member ? w.personOfMember.get(c.member) : undefined;
+  if (m) out.add(m);
   for (const id of c.seats ?? []) {
     const p = w.seats.get(id)?.person;
-    if (p) return p;
+    if (p) out.add(p);
   }
-  if (c.nameKey && c.companyId) {
-    const hit = w.personByNameCo.get(nameCo(c.nameKey, c.companyId)) ?? [];
-    if (new Set(hit).size === 1) return hit[0];
+  if (!c.member && c.nameKey && c.companyId) {
+    const hit = new Set(w.personByNameCo.get(nameCo(c.nameKey, c.companyId)) ?? []);
+    if (hit.size === 1) for (const p of hit) out.add(p);
   }
-  return null;
+  return [...out];
 }
+/** The first of them, or null. */
+export const personOfContact = (w: World, c: Contact): string | null => personsOfContact(w, c)[0] ?? null;
 
 /** The leader records on Merlin a contact is: the same LinkedIn profile anywhere, or the same name at the same company (one record only). */
 export function leadersOfContact(w: World, c: Contact): WLeader[] {
@@ -274,8 +281,7 @@ export function* knownSteps(w: World, me: Pick<Me, "nameKey" | "memberId">, cont
   for (const c of contacts) {
     if ((++step & STEP_EVERY) === 0) yield;
     if ((c.nameKey && c.nameKey === me.nameKey) || (c.member && c.member === me.memberId)) continue;
-    const p = personOfContact(w, c);
-    if (p) persons.add(p);
+    for (const p of personsOfContact(w, c)) persons.add(p);
     for (const l of leadersOfContact(w, c)) leaders.add(l.id);
   }
   return { persons, leaders };
@@ -326,17 +332,20 @@ export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<
     if (c.nameKey && c.nameKey === me.nameKey) continue;
     if (c.member && c.member === me.memberId) continue;
     const tie = linkedTie(c, me, me.nowMs);
-    const pc = personOfContact(w, c);
-    if (pc && pc === myPerson) continue;
-    if (me.blocked?.size && ((c.member && me.blocked.has(c.member)) || (pc && blockedPerson(pc)))) continue;
+    const pcs = personsOfContact(w, c);
+    if (myPerson && pcs.includes(myPerson)) continue;
+    if (me.blocked?.size && ((c.member && me.blocked.has(c.member)) || pcs.some(blockedPerson))) continue;
     const add = (target: string, degree: 1 | 2, base: number, rec: number, parts: Raw["parts"]) => {
       if (skipTarget(target)) return;
       raws.push({ target, degree, q: base * tie * rec, parts, via: c });
     };
 
+    const mySeats = pcs.flatMap((pc) => w.persons.get(pc)?.seats ?? []).map((id) => w.seats.get(id)!).filter(Boolean);
+    // In a seat there now: a peer at work with their own client, whatever else their entry says about that company (their title, their address there).
+    const seatNow = new Set(mySeats.filter((s) => s.active).map((s) => s.companyId));
     /* 1st degree: where they are now, the seats they held, the seats they hired for. */
     const leaders = leadersOfContact(w, c);
-    if (c.companyId) {
+    if (c.companyId && !seatNow.has(c.companyId)) {
       const dmHere = leaders.some((l) => l.companyId === c.companyId && l.rel === "Decision maker");
       // Decides there only where Merlin's own decider logic says so (lib/decidesTitle.ts, the company page's rule too): the
       // top of the company or the head of the member's function by title, or on file as a decision maker. Anyone else they
@@ -346,12 +355,12 @@ export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<
       else add(c.companyId, 1, BASE.works, 1, { kind: "works" });
     }
     for (const l of leaders) {
+      if (seatNow.has(l.companyId)) continue;
       if (l.seat && (l.rel === "Hiring for the seat" || l.rel === "Reported to")) {
         const s = w.seats.get(l.seat);
         add(l.companyId, 1, BASE.hired, recency(s?.active ? 0 : yearsAgo(s?.to ?? s?.from ?? null)), { kind: "hired", fn: s?.fn ?? null, rel: l.rel, year: s?.active ? null : yearOf(s?.from ?? null), ownSeat: l.seat, active: !!s?.active, ...(l.companyId !== c.companyId ? { elsewhere: true } : {}) });
       } else if (l.rel === "Decision maker" && l.companyId !== c.companyId) add(l.companyId, 1, BASE.leads * 0.9, 0.9, { kind: "leads", elsewhere: true });
     }
-    const mySeats = pc ? (w.persons.get(pc)?.seats ?? []).map((id) => w.seats.get(id)!).filter(Boolean) : [];
     for (const s of mySeats)
       add(s.companyId, 1, s.active ? BASE["seat-now"] : BASE["seat-past"], s.active ? 1 : recency(yearsAgo(s.to)), { kind: "seat", fn: s.fn, active: s.active, year: yearOf(s.from), ownSeat: s.id });
 
@@ -364,7 +373,7 @@ export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<
     };
     /** Each other seat X holds at a company other than the bridge: the path's other side. */
     const across = (x: WSeat, b: string, fn: (t: WSeat) => void) => {
-      if (x.person === pc || x.person === myPerson || known.persons.has(x.person) || blockedPerson(x.person)) return;
+      if (pcs.includes(x.person) || x.person === myPerson || known.persons.has(x.person) || blockedPerson(x.person)) return;
       for (const id of w.persons.get(x.person)?.seats ?? []) {
         const t = w.seats.get(id);
         if (t && t.companyId !== b && t.companyId !== c.companyId) fn(t);

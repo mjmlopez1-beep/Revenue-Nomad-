@@ -11,11 +11,11 @@
  * from), goes when those go, is in no answer to anyone else, in no log, and changes nothing on Merlin's shared record.
  */
 import { createHash } from "node:crypto";
-import { holderNameIndex, nameMatchKey, poolOf, selfTest } from "../google";
+import { holderNameIndex, nameMatchKey, peopleOfName, poolOf, selfTest } from "../google";
 import { networkOn, whenWords, type MemberNetwork } from "../google/types";
 import { ActionError, fractionalInternals as F, tableInternals as T, type Member, type Seed, type State } from "../table";
 import type { Contact } from "./find";
-import { personOfContact } from "./find";
+import { personsOfContact } from "./find";
 import { ownDomains, placeContact, placeConnection } from "./place";
 import { SAME_MAX, type MemberPaths, type PathsState, type SameAsk, type SameSaid } from "./types";
 import { directoryOf, worldOf } from "./world";
@@ -115,15 +115,20 @@ export function asksOf(seed: Seed, s: State, m: Member, contacts: readonly Conta
   const idx = T.memberIndex(seed, s);
   const known = F.knownCompanies(g, s, idx, m);
   const matched = new Set<string>();
-  for (const c of contacts) if (c.nameKey && found.has(c.nameKey)) for (const x of [personOfContact(w, c)]) if (x && c.email) matched.add(x);
+  // Entries the member already gave to one person of that name are not offered for another.
+  const taken = new Set(said.filter((x) => x.yes).flatMap((x) => x.keys));
+  for (const c of contacts)
+    if (c.nameKey && found.has(c.nameKey))
+      for (const x of personsOfContact(w, c)) {
+        if (c.email) matched.add(x);
+      }
   const out: Ask[] = [];
   for (const [k, raw] of found) {
-    const ids = names.get(k)!;
+    // Each person of that name the records prove is their own question. Records nothing links are one question, and the yes
+    // covers them all (lib/google peopleOfName).
+    for (const { seats: ids } of peopleOfName(seed, s, k)) {
     const people = new Set(ids.map((id) => w.seats.get(id)?.person ?? id));
-    // Two fractionals on Merlin with this name: which of them it would be is a guess, so nothing is asked.
-    if (people.size !== 1) continue;
-    const person = [...people][0];
-    if (matched.has(person) || person === w.personOfMember.get(m.id)) continue;
+    if ([...people].every((x) => matched.has(x)) || people.has(w.personOfMember.get(m.id) ?? "")) continue;
     const seats = ids.filter((id) => {
       const e = g.engagements.get(id);
       return !!e && known.has(e.companyId) && T.cellOf(s, m, e, "engagement", "operator", idx).s === "value" && !T.holderNameHidden(s, e);
@@ -131,7 +136,7 @@ export function asksOf(seed: Seed, s: State, m: Member, contacts: readonly Conta
     if (!seats.length || said.some((x) => x.n === k && ids.includes(x.seat))) continue;
     // One person in several of their sources is one choice: the same address, or one entry without any beside the only address.
     const opts: Option[] = [];
-    for (const o of [...raw].sort((a, b) => Number(!a.email) - Number(!b.email))) {
+    for (const o of raw.filter((x) => !x.keys.some((y) => taken.has(y))).sort((a, b) => Number(!a.email) - Number(!b.email))) {
       const same = o.email ? opts.find((x) => x.email === o.email) : null;
       if (same) same.keys.push(...o.keys);
       else opts.push({ ...o, keys: [...o.keys] });
@@ -143,7 +148,8 @@ export function asksOf(seed: Seed, s: State, m: Member, contacts: readonly Conta
       opts.splice(opts.indexOf(bare[0]), 1);
     }
     const name = T.live(g.engagements.get(seats[0])!, s, "operator");
-    if (name) out.push({ seats, n: k, name, options: opts });
+    if (name && opts.length) out.push({ seats, n: k, name, options: opts });
+    }
   }
   return out;
 }

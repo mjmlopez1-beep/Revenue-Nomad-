@@ -36,7 +36,7 @@ import { peerPicks } from "../peers";
 import { catchUpRoute, headlineRoute, metFirst, peerAct, youKnowFirst } from "./ties";
 import { seatTitle } from "../seatTitle";
 import { peerWords } from "./words";
-import { PATH_RAW, personOfContact, tieToPeer, type Contact, type WLeader, type WSeat, type World } from "./find";
+import { PATH_RAW, personsOfContact, tieToPeer, type Contact, type WLeader, type WSeat, type World } from "./find";
 import { NearMemo } from "../nearMemo";
 import { dropPinned, factsOf, foundFor, pathsOn, shownName, useFoundBlind, who, type Found } from "./index";
 import { worldOf } from "./world";
@@ -355,7 +355,7 @@ function youEvidence(cx: Cx, c: Contact | null, directory: string | null, bridge
   if (c.vouch) ev.push({ kind: "vouch", rec: /[rR]/.test(c.vouch), theirs: /[re]/.test(c.vouch) });
   if (c.invited) ev.push({ kind: "invited", out: c.invited.out });
   else if (c.src.includes("linkedin")) ev.push({ kind: "linkedin", since: c.connected });
-  together(personOfContact(cx.w, c));
+  for (const pc of personsOfContact(cx.w, c)) together(pc);
   if (c.companyId && cx.myCompanies.has(c.companyId)) {
     const x = cx.myCompanies.get(c.companyId)!;
     ev.push({ kind: "client", active: x.active, endYear: x.active ? null : yearOfIdx(x.to) });
@@ -506,8 +506,10 @@ function draftOf(cx: Cx, p: PathView, companyId: string): Draft | null {
   if (!raw) return null;
   const parts = raw.parts;
   const c = raw.contact;
-  // Never through a peer in the member's function to their own current client.
-  if (rivalAt(cx, c ? personOfContact(cx.w, c) : (raw.directory?.key ?? null), companyId)) return null;
+  // A peer in the member's own function at work there: someone the member knows is their own path, to catch up with and
+  // offer help, and it ends with them (owner, Dec 23, 2026). Never on to the client they serve, and never anyone else's way in.
+  const rival = (c ? personsOfContact(cx.w, c) : [raw.directory?.key ?? null]).some((k) => rivalAt(cx, k, companyId));
+  if (rival && !(c && parts.kind === "seat")) return null;
   const you: RouteNode = { role: "you", label: "You", sub: cx.f.me.words.as ? cx.f.me.words.as.charAt(0).toUpperCase() + cx.f.me.words.as.slice(1) : null, initials: "You" };
   const viaSrc: ("google" | "linkedin" | "csv" | "merlin")[] = c ? [...(c.src.includes("google") ? (["google"] as const) : []), ...(c.src.includes("linkedin") ? (["linkedin"] as const) : []), ...(c.src.includes("csv") ? (["csv"] as const) : []), ...(c.member || c.src.includes("messages") ? (["merlin"] as const) : [])] : ["merlin"];
   const y = youEvidence(cx, c, raw.directory?.key ?? null, parts.bridgeId);
@@ -573,13 +575,12 @@ function draftOf(cx: Cx, p: PathView, companyId: string): Draft | null {
     case "seat":
     case "client": {
       const x = parts.ownSeat ? cx.w.seats.get(parts.ownSeat) : undefined;
-      if (x && x.active && cx.fn && x.fn === cx.fn) return null;
       addVia(parts.kind === "client" ? `Peer on Merlin · ${x?.active ? "holds" : "held"} their ${fnSeat(parts.fn)} seat` : `${x?.active ? "Holds" : "Held"} their ${fnSeat(parts.fn)} seat`, x?.active ? "holds" : "held");
       if (x?.active && raw.contact && tieToPeer(raw.contact, cx.nowMs) !== "never") nodes[nodes.length - 1].met = true;
       // The seat by the one title the page's People list has for it (lib/seatTitle.ts).
       nodes[nodes.length - 1].seat = seatTitle(holderOf(cx, parts.ownSeat).role, parts.fn);
       // The seat's own decider, else who decides at the company (the same person Home and Warm Paths name).
-      const hop = lastHop(cx, companyId, parts.ownSeat, !!x?.active);
+      const hop = rival ? { d: null, ofSeat: false, knows: false, unlinked: true } : lastHop(cx, companyId, parts.ownSeat, !!x?.active);
       finish(hop, hop.d && hop.ofSeat ? reportedEv(x) : seatEv(x));
       break;
     }

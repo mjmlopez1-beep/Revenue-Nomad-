@@ -18,7 +18,7 @@ import { ownTitle } from "../memberName";
 import { NearMemo } from "../nearMemo";
 import { Room } from "../room";
 import { ActionError, carriedAcross, committedVersion, loadSeed, loadState, memberByToken, tableInternals as T, wonCompanyIds, type Member, type Seed, type State } from "../table";
-import { companiesOf, holderNameIndex, nameMatchKey, selfTest } from "../google";
+import { companiesOf, holderNameIndex, nameMatchKey, seatsWith, selfTest } from "../google";
 import { ownSeatTest } from "../google/odds";
 import { googleConfigured } from "../google/config";
 import { networkOn, whenWords, type MemberNetwork, type NetSource, type Warmth } from "../google/types";
@@ -325,9 +325,13 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now(), 
   const bySaid = new Map<string, string>();
   // "Yes, that's them" (lib/paths/same.ts), by the member's own contact. Theirs alone: nothing another member may see reads it.
   const saidOf = new Map<string, string>();
+  const saidSeats = new Map<string, string[]>();
   if (from.google !== false) {
     const names = holderNameIndex(seed, s);
-    for (const x of sameSaidOf(s, m.id)) if (x.yes && names.get(x.n)?.includes(x.seat)) for (const k of x.keys) saidOf.set(k, x.seat);
+    for (const x of sameSaidOf(s, m.id)) if (x.yes && names.get(x.n)?.includes(x.seat)) for (const k of x.keys) {
+      saidOf.set(k, x.seat);
+      saidSeats.set(x.seat, seatsWith(seed, s, x.n, x.seat));
+    }
   }
   const put = (c: Contact) => {
     const nk = c.nameKey && c.companyId ? `${c.nameKey}|${c.companyId}` : null;
@@ -449,7 +453,7 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now(), 
     put({
       key, name, first: firstWord(name), nameKey: personKey(name), title: r.p ?? null, companyId, email, slug: r.u ?? null,
       linkedin: r.u ? linkedinUrl(r.u) : null, src: ["linkedin"], warmth: tieWarmth(lw, vf, nowMs), why: tie ?? (r.d ? `LinkedIn connection since ${r.d.slice(0, 4)}` : "LinkedIn connection"), met: false,
-      ...(said ? { said, seats: [said] } : {}),
+      ...(said ? { said, seats: saidSeats.get(said) ?? [said] } : {}),
       connected: r.d ?? null, member, ...(email ? { emailFrom: "linkedin" as const } : {}),
       ...(lw ? { liMsg: { sent: lw.sent, received: lw.received, first: lw.first, last: lw.last } } : {}),
       ...(vf ? { vouch: vf } : {}),
@@ -484,7 +488,7 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now(), 
     const said = saidOf.get(key);
     if (!companyId && !member && !said) continue;
     put({
-      ...(said ? { said, seats: [said] } : {}),
+      ...(said ? { said, seats: saidSeats.get(said) ?? [said] } : {}),
       key, name, first: firstWord(name), nameKey: personKey(name), title: r.t ?? null, companyId, email, slug: null,
       linkedin: null, src: ["csv"], warmth: null, why: "In your contacts file", met: false, connected: null, member, ...(email ? { emailFrom: "csv" as const } : {}),
     });
