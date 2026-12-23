@@ -40,6 +40,7 @@ import { peerWords } from "./words";
 import { personKey } from "./match";
 import { noteSentTo } from "./wrote";
 import { PATH_RAW, leadersOfContact, peerSeat, personsOfContact, tieToPeer, type Contact, type WLeader, type WSeat, type World } from "./find";
+import { saidKnown } from "./tieLabel";
 import { NearMemo } from "../nearMemo";
 import { seatNameFor } from "../seatName";
 import { dropPinned, factsOf, foundFor, pathsOn, shownName, useFoundBlind, who, type Found } from "./index";
@@ -309,6 +310,9 @@ function targetNode(cx: Cx, companyId: string, d: Decider | null): { node: Route
 
 /* ---------- the evidence of each link ---------- */
 
+/** A member who has signed in: the only one said to be "on Merlin". */
+const onMerlin = (cx: Cx, member: string | null | undefined): boolean => !!member && T.signedIn(cx.s, cx.idx, member);
+
 /** You to the person you know: what you share. */
 function youEvidence(cx: Cx, c: Contact | null, directory: string | null, bridge: string | null | undefined): { ev: Evidence[]; at: string | null } {
   const ev: Evidence[] = [];
@@ -336,10 +340,13 @@ function youEvidence(cx: Cx, c: Contact | null, directory: string | null, bridge
     return { ev, at };
   }
   if ((c.meetings ?? 0) > 0 || (c.emails ?? 0) > 0) ev.push({ kind: "met", meetings: c.meetings ?? 0, emails: c.emails ?? 0, both: c.both, last: c.lastMet ?? null });
+  else if (saidKnown(c)) ev.push({ kind: "met", meetings: 0, emails: 0, last: null, said: true });
   // Saved in their Google contacts or their own contacts file, never met.
   else if (c.src.includes("google") || c.src.includes("csv")) ev.push({ kind: "contact" });
   if (c.msgCount) ev.push({ kind: "messages", count: c.msgCount, last: c.msgLast ?? null, both: !!c.msgBoth });
-  if (c.member) ev.push({ kind: "peer" });
+  // On Merlin only once they have signed in: an address that matches a member who never came is a contact and no more.
+  const own = ev[0]?.kind === "contact" ? ("contact" as const) : ev[0]?.kind === "met" && ev[0].said ? ("said" as const) : null;
+  if (onMerlin(cx, c.member)) ev.push({ kind: "peer", ...(own ? { own } : {}) });
   // Warm paths' layer 2: a fractional the member is connected with on Merlin, both sides linked.
   if (c.member && cx.f.me.linked?.has(c.member)) ev.push({ kind: "linked" });
   // From the member's own LinkedIn export: messages each way (never the words), a vouch, or an invitation still pending.
@@ -373,13 +380,13 @@ const seatEv = (x: WSeat | undefined): Evidence => ({ kind: "seat", active: !!x?
 const reportedEv = (x: WSeat | undefined): Evidence => ({ kind: "reported", active: !!x?.active, endYear: x && !x.active ? yearOfIdx(x.to) : null, ...keeps(x) });
 
 /** The kind of way in, as a card says it. */
-function kindWords(c: Contact | null, ev: Evidence[], nowMs: number, kind: PathView["kind"]): string {
+function kindWords(cx: Cx, c: Contact | null, ev: Evidence[], kind: PathView["kind"]): string {
   if (!c) return "A peer on Merlin";
-  const top = strongestOf(ev, nowMs);
+  const top = strongestOf(ev, cx.nowMs);
   if (top?.kind === "client") return "A former client";
   if (top?.kind === "together") return "Someone you worked with";
   if (c.member && ev.some((e) => e.kind === "linked")) return kind === "seat" ? "Connected on Merlin, held the seat" : "Connected on Merlin";
-  if (c.member) return kind === "seat" ? "A peer who held the seat" : "A peer on Merlin";
+  if (onMerlin(cx, c.member)) return kind === "seat" ? "A peer who held the seat" : "A peer on Merlin";
   if (top?.kind === "linkedin" || top?.kind === "limsg" || top?.kind === "vouch" || top?.kind === "invited") return "From your LinkedIn";
   return "Through someone you know";
 }
@@ -592,7 +599,7 @@ function draftOf(cx: Cx, p: PathView, companyId: string): Draft | null {
     case "seat":
     case "client": {
       const x = parts.ownSeat ? cx.w.seats.get(parts.ownSeat) : undefined;
-      addVia(parts.kind === "client" ? `Peer on Merlin · ${x?.active ? "holds" : "held"} their ${fnSeat(parts.fn)} seat` : `${x?.active ? "Holds" : "Held"} their ${fnSeat(parts.fn)} seat`, x?.active ? "holds" : "held");
+      addVia(parts.kind === "client" ? c && !onMerlin(cx, c.member) ? `${x?.active ? "Holds" : "Held"} their ${fnSeat(parts.fn)} seat` : `Peer on Merlin · ${x?.active ? "holds" : "held"} their ${fnSeat(parts.fn)} seat` : `${x?.active ? "Holds" : "Held"} their ${fnSeat(parts.fn)} seat`, x?.active ? "holds" : "held");
       if (x?.undated) nodes[nodes.length - 1].undated = true;
       if (peerSeat(x) && raw.contact && tieToPeer(raw.contact, cx.nowMs) !== "never") nodes[nodes.length - 1].met = true;
       // The seat by the one title the page's People list has for it (lib/seatTitle.ts).
@@ -659,7 +666,7 @@ function draftOf(cx: Cx, p: PathView, companyId: string): Draft | null {
               : "seat";
   const ownSeat = parts.ownSeat ? cx.w.seats.get(parts.ownSeat) : undefined;
   const there = parts.kind === "leads" || parts.kind === "hired" ? "decides there" : parts.kind === "works" ? "works there" : parts.kind === "seat" || parts.kind === "client" ? (ownSeat?.active ? "works there" : "held a seat there") : knowsWho(nodes, links);
-  return { kind: kindWords(c, y.ev, cx.nowMs, p.kind), nodes, links, tops, decides, firsts, targetFirst, keys, srcs, act, email: p.via.email, note: p.note, tie: p.score / 100, hired, src, member: memberId, contact: c?.key ?? null, there, unlinked, ...(keepsPlace ? { keepsPlace } : {}), ...(parts.ownSeat ? { seats: [parts.ownSeat] } : {}), ...(recs.length ? { leaders: recs.map((l) => l.id) } : {}) };
+  return { kind: kindWords(cx, c, y.ev, p.kind), nodes, links, tops, decides, firsts, targetFirst, keys, srcs, act, email: p.via.email, note: p.note, tie: p.score / 100, hired, src, member: memberId, contact: c?.key ?? null, there, unlinked, ...(keepsPlace ? { keepsPlace } : {}), ...(parts.ownSeat ? { seats: [parts.ownSeat] } : {}), ...(recs.length ? { leaders: recs.map((l) => l.id) } : {}) };
 }
 
 /** Write to who decides yourself: a note out of the blue. Only when someone who decides is on file. */
@@ -775,7 +782,7 @@ function clause(a: string, b: string, e: Evidence | null, at: string | null, now
     case "met":
       if (e.meetings) return `${pair} have met ${e.meetings === 1 ? "once" : `${e.meetings} times`}${e.last ? `, most recently ${monthDay(e.last, nowMs)}` : ""}`;
       if (e.emails) return `${pair} have traded ${e.emails} ${e.emails === 1 ? "email" : "emails"}`;
-      return `${b} is in your contacts`;
+      return e.said ? `you said you know ${b}` : `${b} is in your contacts`;
     case "messages":
       return `${pair} talk on Merlin (${e.count} ${e.count === 1 ? "message" : "messages"}${e.last ? `, the last ${monthDay(e.last, nowMs)}` : ""})`;
     case "client":
@@ -783,7 +790,7 @@ function clause(a: string, b: string, e: Evidence | null, at: string | null, now
     case "together":
       return e.active ? `${pair} work together${where}` : `${pair} worked together${where}${e.endYear ? ` until ${e.endYear}` : ""}`;
     case "peer":
-      return `${b} is a peer on Merlin`;
+      return e.own ? `${e.own === "said" ? `you said you know ${b}` : `${b} is in your contacts`}, and they are on Merlin` : `${b} is a peer on Merlin`;
     case "linked":
       return `${pair} are connected on Merlin`;
     case "linkedin":

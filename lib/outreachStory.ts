@@ -902,12 +902,16 @@ export interface PeerNote {
 
 /** Quiet: nothing between them for this many days. */
 export const QUIET_DAYS = 180;
-/** How well the member knows them, from dates and sources on file. Only what is on file: a bare LinkedIn connection has not met. */
-export function peerTieOf(k: { src: readonly string[]; last?: string | null; meetings?: number; emails?: number; messages?: number; liMsgLast?: string | null } | null | undefined, nowMs = Date.now()): PeerTie {
+/**
+ * How well the member knows them, from dates and sources on file. Only what is on file: a bare LinkedIn connection has not
+ * met, and neither has an entry in their address book with no meeting and no email (Google Contacts alone). Someone they
+ * said they know (saved from their own Claude or ChatGPT) has.
+ */
+export function peerTieOf(k: { src: readonly string[]; last?: string | null; meetings?: number; emails?: number; messages?: number; liMsgLast?: string | null; gsrc?: readonly string[] } | null | undefined, nowMs = Date.now()): PeerTie {
   if (!k) return "never";
   const last = [k.last, k.liMsgLast].filter((x): x is string => !!x).sort().pop() ?? null;
   if (last) return (nowMs - Date.parse(`${last.slice(0, 10)}T12:00:00Z`)) / 86_400_000 > QUIET_DAYS ? "quiet" : "well";
-  return (k.meetings ?? 0) > 0 || (k.emails ?? 0) > 0 || (k.messages ?? 0) > 0 || k.src.includes("google") || k.src.includes("messages") ? "well" : "never";
+  return (k.meetings ?? 0) > 0 || (k.emails ?? 0) > 0 || (k.messages ?? 0) > 0 || !!k.gsrc?.includes("claude") || k.src.includes("messages") ? "well" : "never";
 }
 
 export function peerNote(x: PeerNoteIn): PeerNote {

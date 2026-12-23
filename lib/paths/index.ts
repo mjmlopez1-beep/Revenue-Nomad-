@@ -689,6 +689,7 @@ function meOf(seed: Seed, s: State, m: Member, nowMs: number, google = true): Me
     nowMs,
     // Warm paths' layer 2 (lib/paths/layers.ts): a way in through a fractional the member is connected with ranks higher.
     linked: new Set(linksOf(seed, s, m).keys()),
+    signed: (id) => T.signedIn(s, idx, id),
     blocked: blockedWith(s, m.id),
   };
 }

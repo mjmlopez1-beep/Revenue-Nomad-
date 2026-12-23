@@ -651,7 +651,7 @@ export function wayIn(c: CompanyRec, row: RadarRow, know: KnowPerson | undefined
 
 /** How well the member knows someone in their network, for a peer's note and its button: one answer for both. */
 export const knowTie = (p: KnowPerson, nowMs = Date.now()): PeerTie =>
-  p.tie ?? peerTieOf({ src: p.src ?? (p.google ? ["google"] : []), last: p.last, meetings: p.meetings, emails: p.emails }, nowMs);
+  p.tie ?? peerTieOf({ src: p.src ?? (p.google ? ["google"] : []), last: p.last, meetings: p.meetings, emails: p.emails, gsrc: p.gsrc }, nowMs);
 
 /** An open role as a way in (exported for Hiring now, which drafts to the role the member picked). */
 export function roleWay(e: EngagementRec): Extract<Way, { kind: "role" }> {

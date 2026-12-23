@@ -200,6 +200,8 @@ export interface Me {
    * them ranks above the same way through a plain contact. Absent in the checks' hand-built worlds: nobody is.
    */
   linked?: ReadonlySet<string>;
+  /** Whether a member has signed in: the only one said to be "on Merlin". Absent in the checks' hand-built worlds: everyone has. */
+  signed?: (memberId: string) => boolean;
   /** Members on either side of a block with the member (blockedWith in links.ts): never a way in, nor on one. */
   blocked?: ReadonlySet<string>;
 }
@@ -531,7 +533,7 @@ export const PATH_RAW = new WeakMap<PathView, PathRaw>();
 
 /** How well the member knows a contact, for a note to a fellow fractional: from dates and sources on file alone. */
 export const tieToPeer = (c: Contact, nowMs: number): PeerTie =>
-  peerTieOf({ src: c.src, last: c.lastMet ?? c.msgLast ?? null, meetings: c.meetings, emails: c.emails, messages: c.msgCount, liMsgLast: c.liMsg?.last }, nowMs);
+  peerTieOf({ src: c.src, last: c.lastMet ?? c.msgLast ?? null, meetings: c.meetings, emails: c.emails, messages: c.msgCount, liMsgLast: c.liMsg?.last, gsrc: c.gsrc }, nowMs);
 
 function viewOf(r: Raw, target: string | null, me: Me, key: string): PathView {
   const c = "key" in r.via ? r.via : null;
@@ -540,7 +542,7 @@ function viewOf(r: Raw, target: string | null, me: Me, key: string): PathView {
   const first = c?.first ?? name.trim().split(/\s+/)[0];
   // Their title from the member's own file is their title at the company the file has them at: said only where that is the target.
   const title = r.parts.elsewhere ? null : c?.title ?? null;
-  const who: Who = { name, first, title, src: c?.src ?? ["messages"], met: c?.met ?? false, tie: c ? tieToPeer(c, me.nowMs) : "never", onMerlin: !!(c?.member || d) };
+  const who: Who = { name, first, title, src: c?.src ?? ["messages"], met: c?.met ?? false, tie: c ? tieToPeer(c, me.nowMs) : "never", onMerlin: !!d || (!!c?.member && (me.signed?.(c.member) ?? true)) };
   if (d) who.src = [];
   const parts: Parts = { ...r.parts, who, target };
   const score = scoreOf(r.degree, r.q);
