@@ -37,6 +37,7 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
 const tp = src("app/post/TradingPost.tsx");
 const cm = src("app/post/ui3/work/community/pieces.tsx") + src("app/post/ui3/work/community/FractionalsView.tsx");
 const ms = src("app/post/messages/Messages2.tsx");
+const msCards = src("app/post/messages/cards.tsx");
 const msCss = src("app/post/messages.css");
 const warm = src("app/post/ui3/Warm.tsx");
 const fr = src("app/post/Fractionals.tsx");
@@ -44,8 +45,8 @@ const fr = src("app/post/Fractionals.tsx");
 check("1. Esc with nothing open never leaves a page of the new design", /else if \(page !== "table" && page !== "today" && !ui3\) setPage\(baseRef\.current\);/.test(tp));
 check("1. Your card's panel closes on Esc itself", /function Side\([\s\S]{0,400}?useDialog\(onClose\)/.test(cm) && /e\.key === "Escape"/.test(src("app/ui/layer.tsx"))); // on the one overlay system since the QA of Dec 2026 (UX-1); in a browser: scripts/test-overlays.mts
 check("2. How credits work opens in place, nothing over the page", /export const HowCredits = \(\) => \(\s*<HowThis label="How credits work">/.test(cm) && /<HowCredits \/>/.test(cm));
-check("3. Messages with no conversation: no filters or search; New message only on a phone", /const bar = first \? \(\s*phone \? \(/.test(ms) && /\) : null\s*\) : \(\s*<div className="ms2-bar">/.test(ms));
-check("3. Messages in the new design: the band says what it is for, no second box", /const inUi3 = !!useUi3Header\(\);/.test(ms) && /const strip = inUi3 \? null : \(/.test(ms));
+check("3. Messages with no conversation: the first note takes the page, with no list, filters or search", /if \(first && m === "thread"\)\s*return \(\s*<div className="ms2">\s*\{firstNote\}/.test(ms) && /\{first \? firstNote : listCol\}/.test(ms) && /\{!first && listCol\}/.test(ms));
+check("3. Messages in the new design: no band and no box saying what the page is for", !/PageStrip/.test(ms) && !/<Band/.test(src("app/post/ui3/work/community/MessagesTab.tsx")));
 check("4. Warm Paths' empty state says who is missing and offers Connect your network, never Import contacts", /Your own contacts aren't here yet\./.test(warm) && /Merlin doesn't know who you know yet\./.test(warm) && (warm.match(/Connect your network\n/g) ?? []).length === 1 && !/Import contacts/.test(warm));
 const msg = inviteMessage("Sales", "https://merlin.example/?ref=abc");
 check("5. the invite promises the credits when they finish set-up, never for joining alone", /finish set-up, and we both get 10 extra credits/.test(msg) && !/Join with my link and we both get/.test(msg), msg);
@@ -53,7 +54,7 @@ check("5. the invite sheet says the credit rule once (InvitePanel's own line)", 
 for (const f of ["app/landing/skin/SkinLanding.tsx"])
   check(`5. ${path.basename(f)}: who invited them reads the link's own ?ref= first (Root saves it only after)`, /let ref: string \| null = new URLSearchParams\(window\.location\.search\)\.get\("ref"\);/.test(src(f)));
 check("6. the new design's card panel says Open company (openSay), today's look Unlock", /const say = useOpenSay\(\);/.test(fr) && /\{say\("Unlock company"\)\}/.test(fr));
-check("6. the referral's credits come from PASS_CREDIT and stay on one line", /\+\{PASS_CREDIT\} credits when they take it/.test(ms) && !/Earn 5 credits when they take it/.test(ms) && /\.ms2-earn \{[^}]*white-space: nowrap;/.test(msCss));
+check("6. the referral's credits come from PASS_CREDIT and stay on one line", /\+\{PASS_CREDIT\} credits/.test(msCards) && !/\+5 credits/.test(msCards) && /\.ms2-earn \{[^}]*white-space: nowrap;/.test(msCss));
 
 /* ---------- in Chromium ---------- */
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -113,14 +114,14 @@ async function browser() {
 
     await go("?p=messages");
     const m = await pg.evaluate(() => ({
-      list: !!document.querySelector(".ms2-list"),
+      cards: document.querySelectorAll(".ms2-first-c .m-btn").length, list: !!document.querySelector(".ms2-list"),
       filters: document.querySelectorAll(".ms2-filter").length,
-      search: document.querySelectorAll(".ms2-search").length,
+      search: document.querySelectorAll(".ms2-find").length,
       news: [...document.querySelectorAll(".ms2-new")].filter((e) => (e as HTMLElement).offsetParent).length,
       strip: /What this page is for/.test(document.querySelector("main")?.textContent ?? ""),
-      examples: /Nobody has written yet/.test(document.querySelector("main")?.textContent ?? ""),
+      examples: /Write your first note/.test(document.querySelector("main")?.textContent ?? ""),
     }));
-    check(`3. ${dev}: an empty inbox has no filters or search, says why it's empty, and one way to start`, m.list && m.examples && m.filters === 0 && m.search === 0 && m.news === (phone ? 1 : 0) && !m.strip, m);
+    check(`3. ${dev}: Messages with no conversation is people to write to: no list, no filters, no search`, m.examples && m.cards > 0 && !m.list && m.filters === 0 && m.search === 0 && !m.strip, m);
 
     await go("?p=warm");
     const w = await pg.locator("main").innerText();

@@ -1,5 +1,4 @@
 /* Community in the new design (RN_UI3): extras on work.css's .cm-* classes. */
-.ui3 .w3 .cm3-body { margin-top: 16px; }
 .ui3 .w3 .cm3-k.gold { color: var(--m-gold-ink); } .ui3 .w3 .cm3-k.am { color: var(--m-am-ink); } .ui3 .w3 .cm3-k.forest { color: var(--m-forest-ink); }
 .ui3 .w3 .m-seg button { height: 34px; padding: 0 16px; border-radius: 9px; font-size: var(--m-fs-14); font-weight: 600; color: var(--m-muted); }
 .ui3 .w3 .m-seg button[aria-pressed="true"] { background: var(--m-ink); color: #ffffff; box-shadow: none; }
@@ -10,8 +9,6 @@
 .ui3 .w3 .cm3-pgroup { margin: 8px 0 24px; }
 .ui3 .w3 .cm3-pgroup h2 { margin-bottom: 10px; }
 .ui3 .w3 .cm3-pco { display: block; font-size: var(--m-fs-16); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ui3 .w3 .cm3-msgs { margin-top: -6px; }
-.ui3 .w3.w3-cm-messages .cm3-body { margin-top: 10px; }
 
 .ui3 .w3 .pr3-empty[data-fx-empty] { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 

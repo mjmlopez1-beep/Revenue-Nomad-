@@ -133,9 +133,10 @@ try {
 
   console.log("\n2. What ends it");
   const set = (id: string, a: Record<string, unknown>) => t.perform(tok(id), { type: "settings", ...a } as any);
+  const said = async (id: string) => (await everywhere(HUB, id)).messages?.[0] ?? null;
   for (const id of ["mem_mut", "mem_got", "mem_tme"]) {
     await set(id, { nameHidden: true });
-    check(`${PEOPLE[id].split(" ")[0]} hides their name: short`, (await reads(HUB, id)) === "short");
+    check(`${PEOPLE[id].split(" ")[0]} hides their name: short, in Messages too`, (await reads(HUB, id)) === "short" && (await said(id)) === short(id), await said(id));
     await set(id, { nameHidden: false });
     await set(id, { fractionals: false });
     check(`${PEOPLE[id].split(" ")[0]} leaves the directory: short`, (await reads(HUB, id)) === "short");
@@ -146,7 +147,7 @@ try {
     const c = (await state()).conversations.find((x: any) => x.b === id).id;
     for (const [who, by] of [["the member blocks them", HUB], ["they block the member", id]] as const) {
       await M.performMessage(tok(by), { type: "message.block", conversationId: c, on: true } as any, base);
-      check(`${who}: short both ways`, (await both(id)) === "short/short", await both(id));
+      check(`${who}: short both ways, in Messages too`, (await both(id)) === "short/short" && (await said(id)) === short(id), [await both(id), await said(id)]);
       await M.performMessage(tok(by), { type: "message.block", conversationId: c, on: false } as any, base);
     }
     await A.closeAccount(tok(id), { origin: base });

@@ -278,6 +278,11 @@ async function browser() {
   s.grow ??= {};
   s.grow.pairs = [{ a: me, b: "mem_loop_dana", at: iso(20), files: true }];
   s.grow.connects = [{ by: "mem_loop_leah", to: me, at: iso(1) }];
+  // Dana (in each other's contacts) and Leah (a request that waits) wrote to the member and have not chosen how their names show.
+  for (const id of ["mem_loop_dana", "mem_loop_leah"]) delete s.profiles[id].fractionals;
+  const people = JSON.parse(readFileSync(path.join(served, "intel-seed.json"), "utf8")).members;
+  const whole = (id: string) => people.find((m: any) => m.id === id).name as string;
+  const NAMES = { dana: whole("mem_loop_dana"), leah: whole("mem_loop_leah").replace(/ (\S)\S*$/, " $1.") };
   writeFileSync(f, JSON.stringify(s));
   const BASE = `http://localhost:${PORT}`;
   const env = { PATH: process.env.PATH, HOME: process.env.HOME, NODE_ENV: "production", TZ: "UTC", ...H.worldEnv(served, BASE) } as any;
@@ -352,6 +357,28 @@ async function browser() {
         await p.locator('[data-conn="asks"]').getByRole("button", { name: "Not now" }).click();
         await p.locator('[data-conn="asks"]').waitFor({ state: "detached", timeout: 15_000 });
         check("Not now takes the request off the page", !/Leah/.test(await p.locator(".cmx-conn").innerText()));
+      }
+      if (w !== 320) {
+        for (const [k, name] of Object.entries(NAMES)) {
+          await go("?p=messages", ".ms2-rows");
+          const row = p.locator(".ms2-rows button", { hasText: name }).first();
+          await row.waitFor({ timeout: 15_000 }).catch(() => undefined);
+          const list = (await row.count()) > 0;
+          await p.locator("button.ms2-find").click();
+          await p.locator(".ms2-qs input").fill(name.split(" ")[0]);
+          const found = await p.locator('.ms2-qs [role="option"]', { hasText: name }).first().waitFor({ timeout: 10_000 }).then(() => true, () => false);
+          await p.keyboard.press("Escape");
+          await p.locator(".ms2-qs").waitFor({ state: "detached" });
+          await p.waitForTimeout(500);
+          await row.click();
+          const thread = await p.locator(".ms2-th .ms2-who", { hasText: name }).first().waitFor({ timeout: 10_000 }).then(() => true, () => false);
+          const about = p.getByRole("button", { name: `About ${name.split(" ")[0]}` });
+          if ((await p.locator(".ms2-dt").count()) === 0) await about.click();
+          const details = await p.locator(".ms2-dt .ms2-who", { hasText: name }).first().waitFor({ timeout: 10_000 }).then(() => true, () => false);
+          const last = whole(`mem_loop_${k}`).split(" ").pop()!;
+          const said = (await p.locator("body").innerText()).includes(last);
+          check(`${w}: Messages names ${name} the same in the list, find, the conversation and the details`, list && found && thread && details && said === (k === "dana"), { list, found, thread, details, said });
+        }
       }
       check(`${w}: no page errors`, !errs.length, errs);
       await ctx.close();

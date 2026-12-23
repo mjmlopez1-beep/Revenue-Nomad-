@@ -4,7 +4,7 @@
  * Community in the new design (owner, Dec 23, 2026): one row of tabs over the page (ui3/ViewBar.tsx): Messages,
  * Fractionals, Referrals, Pods. Each tab is one headline and what to do about it, in Home's type and cards.
  *
- *   Messages      MessagesTab.tsx
+ *   Messages      MessagesTab.tsx, a page of its own (../WorkPage.tsx)
  *   Fractionals   FractionalsView.tsx: who can open a door for the member, then everyone, and who they are connected with
  *   Referrals     ReferralsView.tsx: what is waiting for them, what they referred, and the ways to work together
  *
@@ -20,18 +20,13 @@ import { useFractionals } from "../../../Fractionals";
 import { directoryRecords, markSelf, seatsLine } from "../../../fractionalsModel";
 import { WorkMain } from "../parts";
 import { FractionalsView } from "./FractionalsView";
-import { MessagesTab } from "./MessagesTab";
 import { ReferralsView } from "./ReferralsView";
 import "../../../workbench/workbench.css";
 import "../../../fractionals/fractionals2.css";
 import "./community.css";
 import "./communityPages.css";
 
-export type CommunityTab = "fractionals" | "referrals" | "messages";
-
-export const Ui3Community = ({ tab }: { tab: CommunityTab }) => (tab === "messages" ? <MessagesTab /> : <CommunityPages tab={tab} />);
-
-function CommunityPages({ tab }: { tab: "fractionals" | "referrals" }) {
+export function Ui3Community({ tab }: { tab: "fractionals" | "referrals" }) {
   const c = useApp();
   const { view: peers, failed: peersFailed } = usePeers();
   const { data, failed, load } = useFractionals([c.me.icp, c.me.function, c.me.fractionals, c.me.nameHidden, c.me.headline, c.me.city, c.me.leads]);

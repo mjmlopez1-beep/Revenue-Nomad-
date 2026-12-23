@@ -262,6 +262,7 @@ const READS = (ids: string[]) => [
   "/api/table?alerts=1",
   "/api/table?known=1",
   "/api/table?messages=1",
+  "/api/table?thread=cv_1",
   "/api/table?unread=1",
   "/api/table?confirm=1",
   "/api/table?drafts=1",

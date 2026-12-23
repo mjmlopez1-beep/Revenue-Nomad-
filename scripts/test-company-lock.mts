@@ -1273,7 +1273,7 @@ async function main() {
     for (const [k, line] of readFileSync(f, "utf8").split("\n").entries())
       if (line.includes("<CompanyLogo ") && !/\bseed=|\bnoLogo\b/.test(line) && !line.includes("(!linkedin && website)") && !line.includes("typed: no id yet")) noSeed.push(`${path.relative(appDir, f)}:${k + 1}`);
   check("every company logo is asked for by the company's id", noSeed.length === 0, noSeed);
-  const tileFiles = ["post/network/WarmPaths.tsx", "post/network/Paths.tsx", "post/proposalsPage/ProposalsHome.tsx", "post/contracts/ContractsPage.tsx", "post/messages/Messages2.tsx"];
+  const tileFiles = ["post/network/WarmPaths.tsx", "post/network/Paths.tsx", "post/proposalsPage/ProposalsHome.tsx", "post/contracts/ContractsPage.tsx"];
   const noTile = tileFiles.filter((f) => !readFileSync(path.join(appDir, f), "utf8").includes("<TileLogo "));
   check("hand-made company letter tiles carry the company's logo over the letters", noTile.length === 0, noTile);
 

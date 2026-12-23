@@ -283,7 +283,7 @@ async function rules() {
   check("Follow up on Home names its deal, and Pipeline opens that drawer", DF.peekDealFocus(2000) === "pl_1" && DF.peekDealFocus(20_000) === null && /setDealFocus\(f\.entry\)/.test(src("app/post/ui3/HomeLoop.tsx")) && /peekDealFocus\(\)/.test(src("app/post/ui3/work/pipeline/PipelinePage.tsx")));
   const FX = await import("../app/post/fractionalsModel");
   FX.openFractionalFor("m_1", 1000);
-  check("FUNC-10: Profile in a message thread asks for that member's card, and the new look's Fractionals page opens it", FX.peekWantMember(2000) === "m_1" && /peekWantMember\(\)/.test(src("app/post/ui3/work/community/FractionalsView.tsx")) && /setOpen\(r\.id\)/.test(src("app/post/ui3/work/community/FractionalsView.tsx")) && /openFractionalFor\(wp\.id\)/.test(src("app/post/messages/Messages2.tsx")));
+  check("FUNC-10: Profile in a message thread asks for that member's card, and the new look's Fractionals page opens it", FX.peekWantMember(2000) === "m_1" && /peekWantMember\(\)/.test(src("app/post/ui3/work/community/FractionalsView.tsx")) && /setOpen\(r\.id\)/.test(src("app/post/ui3/work/community/FractionalsView.tsx")) && /openFractionalFor\(about\.who\.id!\)/.test(src("app/post/messages/Messages2.tsx")));
   FX.doneWantMember();
   check("a notification the member opened stops counting as new", /markSeen\(\[\{ id, head \}\]\)/.test(src("app/post/shell/Bell.tsx")) && /markSeen\(countLines\)/.test(src("app/post/shell/Bell.tsx")));
 }
