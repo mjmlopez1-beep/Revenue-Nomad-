@@ -53,6 +53,26 @@ function byName<R>(rows: readonly R[], nameOf: (r: R) => string): Map<string, nu
   return m;
 }
 
+/** The names of a member's files, read ahead a slice at a time: 15,000 of them never hold a request up. Before asksOf. */
+export async function namesReady(s: State, memberId: string): Promise<void> {
+  const p = (s as WithPaths).paths?.[memberId];
+  const read = async <R extends object>(rows: readonly R[] | undefined, nameOf: (r: R) => string) => {
+    if (!rows?.length || rowNames.has(rows)) return;
+    const m = new Map<string, number[]>();
+    for (let i = 0; i < rows.length; i++) {
+      if (i && i % 1000 === 0) await new Promise((r) => setImmediate(r));
+      const k = nameMatchKey(nameOf(rows[i]));
+      if (!k) continue;
+      const at = m.get(k);
+      if (at) at.push(i);
+      else m.set(k, [i]);
+    }
+    rowNames.set(rows, m);
+  };
+  await read(p?.linkedin?.rows, (r) => `${r.f} ${r.l}`);
+  await read(p?.csv?.rows, (r) => r.n);
+}
+
 /** What to ask the member, worked out from their own sources and the seats they can see by name. `contacts`: who Merlin already matched (contactsOf). */
 export function asksOf(seed: Seed, s: State, m: Member, contacts: readonly Contact[], nowMs = Date.now()): Ask[] {
   const n = networkOn() ? (s as WithPaths).network?.[m.id] : undefined;

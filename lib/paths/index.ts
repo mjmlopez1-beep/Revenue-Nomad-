@@ -40,7 +40,7 @@ import { findAllSteps, leadersOfContact, monthIdx, type Contact, type ContactTar
 import { firstWord, personKey } from "./match";
 import { contactEvidence, tieView } from "./tieLabel";
 import { linkMatch, ownDomains, pathsOn, placeConnection, placeContact, shownName } from "./place";
-import { askViews, asksOf, forgetSame, saySame, sameSaidOf, unsaySame } from "./same";
+import { askViews, asksOf, namesReady, forgetSame, saySame, sameSaidOf, unsaySame } from "./same";
 import { directoryOf, worldOf } from "./world";
 import { tieWarmth, tieWords, vouchKey } from "../linkedin/warmth";
 import { forgetSource } from "./plan";
@@ -211,6 +211,7 @@ export async function setSame(token: string | null, seat: unknown, pick: unknown
     const seatsOfName = (id: string) => names.get(nameMatchKey(g.engagements.has(id) ? T.live(g.engagements.get(id)!, w.s, "operator") : null) ?? "") ?? [];
     await T.mutate((s) => unsaySame(s, w.m.id, pub, seatsOfName));
   } else {
+    await namesReady(w.s, w.m.id);
     const asks = asksOf(w.seed, w.s, w.m, contactsOf(w.seed, w.s, w.m).contacts);
     const at = new Date().toISOString();
     await T.mutate((s) => void saySame(s, w.m, asks, pub, typeof pick === "string" ? pick.slice(0, 40) : null, at));
@@ -1079,6 +1080,7 @@ export async function knownView(token: string | null, nowMs = Date.now()): Promi
   const w = await who(token);
   if (!w) return null;
   const { seed, s, m } = w;
+  await namesReady(s, m.id);
   const { contacts } = contactsOf(seed, s, m, nowMs);
   const world = worldOf(seed, s, nowMs);
   const me = meOf(seed, s, m, nowMs);
