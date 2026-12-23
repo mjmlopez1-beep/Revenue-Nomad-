@@ -11,7 +11,8 @@
  * from), goes when those go, is in no answer to anyone else, in no log, and changes nothing on Merlin's shared record.
  */
 import { createHash } from "node:crypto";
-import { holderNameIndex, nameMatchKey, peopleOfName, poolOf, selfTest } from "../google";
+import { holderNameIndex, likelyHolderIndex, nameMatchKey, peopleOfName, poolOf, selfTest } from "../google";
+import { likelyKeys, nameInAddress } from "../likelyName";
 import { networkOn, whenWords, type MemberNetwork } from "../google/types";
 import { ActionError, fractionalInternals as F, tableInternals as T, type Member, type Seed, type State } from "../table";
 import type { Contact } from "./find";
@@ -27,6 +28,8 @@ interface Option {
   keys: string[];
   email: string | null;
   line: string;
+  /** The name reads differently ("Bob" and "Robert"), or there is none: asked only when nobody has the exact name. */
+  likely?: true;
 }
 interface Ask {
   /** The seats (internal ids) of the one person on Merlin with this name, at companies the member can see. */
@@ -84,21 +87,36 @@ export function asksOf(seed: Seed, s: State, m: Member, contacts: readonly Conta
   const own = ownDomains(m.email);
   const self = selfTest(m, n);
   const away = new Set([...(n?.notPeople ?? []).map((k) => `g:${k}`), ...(p?.away ?? [])]);
+  const likely = likelyHolderIndex(seed, s);
+  const likelyNames = (name: string | null | undefined): string[] => [...new Set(likelyKeys(name).flatMap((x) => [...(likely.get(x) ?? [])]))];
   const found = new Map<string, Option[]>();
   const add = (k: string, o: Option) => {
     if (!o.keys.some((x) => away.has(x))) found.set(k, [...(found.get(k) ?? []), o]);
   };
   if (n)
     for (const x of poolOf(n).values()) {
+      if (self(x)) continue;
       const k = nameMatchKey(x.name);
-      if (!k || !names.has(k) || self(x)) continue;
+      const ks = k && names.has(k) ? [k] : likelyNames(x.name ?? nameInAddress(x.email));
+      if (!ks.length) continue;
       const touch = x.last && ((x.meetings ?? 0) > 0 || (x.emails ?? 0) > 0) ? `${(x.meetings ?? 0) > 0 ? "You met" : "You emailed"}, last ${whenWords(x.last.slice(0, 10), nowMs)}` : "In your Google contacts";
-      add(k, { keys: [`g:${x.key}`], email: x.email?.toLowerCase() ?? null, line: touch });
+      for (const y of ks) add(y, { keys: [`g:${x.key}`], email: x.email?.toLowerCase() ?? null, line: k === y ? touch : `${x.name ?? "No name on this one"}. ${touch}`, ...(k === y ? {} : { likely: true }) });
     }
   const li = p?.linkedin?.rows ?? [];
   const csv = p?.csv?.rows ?? [];
   const liBy = byName(li, (r) => `${r.f} ${r.l}`);
   const csvBy = byName(csv, (r) => r.n);
+  // A likely name in the files: "Liz" where the seat says "Elizabeth". Only names the files hold once each are read.
+  for (const [by, file] of [[csvBy, "c"], [liBy, "l"]] as const) for (const [k, at] of by) {
+    if (names.has(k)) continue;
+    const i = at[0];
+    const name = file === "c" ? csv[i].n : `${li[i].f} ${li[i].l}`;
+    for (const y of likelyNames(name)) {
+      const c = file === "c" ? placeContact(w, dir, own, csv[i]) : placeConnection(w, dir, own, m.id, li[i]);
+      // Without an address a likely name in a connections file brings the member nothing: not worth a question.
+      if (c.email) add(y, { keys: [c.key], email: c.email, line: `${name}. ${file === "c" ? "In your contacts file" : "Your LinkedIn connection"}`, likely: true });
+    }
+  }
   for (const k of names.keys()) {
     for (const i of liBy.get(k) ?? []) {
       const c = placeConnection(w, dir, own, m.id, li[i]);
@@ -118,7 +136,7 @@ export function asksOf(seed: Seed, s: State, m: Member, contacts: readonly Conta
   // Entries the member already gave to one person of that name are not offered for another.
   const taken = new Set(said.filter((x) => x.yes).flatMap((x) => x.keys));
   for (const c of contacts)
-    if (c.nameKey && found.has(c.nameKey))
+    if (c.email && (c.seats?.length || (c.nameKey && (found.has(c.nameKey) || likelyNames(c.name).some((x) => found.has(x))))))
       for (const x of personsOfContact(w, c)) {
         if (c.email) matched.add(x);
       }
@@ -136,7 +154,8 @@ export function asksOf(seed: Seed, s: State, m: Member, contacts: readonly Conta
     if (!seats.length || said.some((x) => x.n === k && ids.includes(x.seat))) continue;
     // One person in several of their sources is one choice: the same address, or one entry without any beside the only address.
     const opts: Option[] = [];
-    for (const o of raw.filter((x) => !x.keys.some((y) => taken.has(y))).sort((a, b) => Number(!a.email) - Number(!b.email))) {
+    const exact = raw.some((x) => !x.likely);
+    for (const o of raw.filter((x) => !exact || !x.likely).filter((x) => !x.keys.some((y) => taken.has(y))).sort((a, b) => Number(!a.email) - Number(!b.email))) {
       const same = o.email ? opts.find((x) => x.email === o.email) : null;
       if (same) same.keys.push(...o.keys);
       else opts.push({ ...o, keys: [...o.keys] });

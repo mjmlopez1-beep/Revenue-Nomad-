@@ -477,6 +477,7 @@ run paths3 npx tsx scripts/test-paths3.mts
 # Who really knows whom: evidence behind every way in, one path a person, "Is this your contact?", the catch-up with a fractional in their seat, and the answer's privacy.
 run ties npx tsx scripts/test-ties.mts
 run tieaudit npx tsx scripts/test-tieaudit.mts
+run audit-ties npx tsx scripts/audit-ties.mts --small
 # Someone blocked, either way, is never a way in (scripts/test-blockfellow.mts): not as a fellow fractional, through a shared client, as the member's own contact, between a contact and a company, from a company's own record or in Home's moves, with no message offered on their seat; others unchanged, and back when lifted. In process, made-up data.
 run blockfellow npx tsx scripts/test-blockfellow.mts
 # The same with the new Warm paths on (RN_WARM2=1): each of its pages is, byte for byte, the one a member with no tie is given.

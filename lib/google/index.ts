@@ -38,6 +38,7 @@ import { seal, unseal } from "./crypto";
 import * as G from "./api";
 import { forgetGrant, sendGrantToken } from "../send";
 import { CLAUDE_FIELDS, relationships, calendarSource, cleanDate, contactsSource, gmailSource, looksLikeText, makeDirectory, matchDomain, matchOrg, nameMatchKey, type Directory } from "./compute";
+import { likelyKeys } from "../likelyName";
 export { nameMatchKey };
 
 const DAY = 86_400_000;
@@ -259,7 +260,7 @@ export async function syncMember(memberId: string, nowMs = Date.now()): Promise<
     if (!m || !n) return { ok: false, error: "gone" };
     const own = ownDomains(m, n);
     // Someone whose name a fractional on a seat has is kept even with no title and no company, to ask "Is this your contact?" (lib/paths/same.ts).
-    const dir: Directory = { ...directory(seed, s), holders: new Set(holderNameIndex(seed, s).keys()) };
+    const dir: Directory = { ...directory(seed, s), holders: likelyHolders(seed, s) };
     const from = nowMs - WINDOW_MONTHS * 30.44 * DAY;
     const out: { cal?: SourceData; con?: SourceData; gm?: SourceData; google?: { at?: string; error?: string }; gmail?: { at?: string; error?: string } } = {};
     let error: string | undefined;
@@ -529,6 +530,21 @@ export const FRACTIONAL_TITLE = /\b(fractional|interim|part[- ]time|advis[eo]r|a
 
 /** Seat holder names on file, by nameMatchKey, per state: internal seat ids. Names come only from the seats on file (US seats for names from public profiles, as the seat files give them). */
 const holderNames = new WeakMap<State, Map<string, string[]>>();
+const likelyOf = new WeakMap<State, Map<string, Set<string>>>();
+/** The same names as lib/likelyName.ts reads them, each to the seat names (nameMatchKey) it could be: only to ask, never to match. */
+export function likelyHolderIndex(seed: Seed, s: State): Map<string, Set<string>> {
+  let idx = likelyOf.get(s);
+  if (idx) return idx;
+  idx = new Map();
+  for (const e of graphOf(seed, s).engagements.values()) {
+    const v = T.valueOf(e, s, "operator");
+    const k = v && v.status === "live" ? nameMatchKey(v.value) : null;
+    if (k) for (const l of likelyKeys(v!.value)) (idx.get(l) ?? idx.set(l, new Set()).get(l)!).add(k);
+  }
+  likelyOf.set(s, idx);
+  return idx;
+}
+const likelyHolders = (seed: Seed, s: State): Set<string> => new Set(likelyHolderIndex(seed, s).keys());
 export function holderNameIndex(seed: Seed, s: State): Map<string, string[]> {
   let idx = holderNames.get(s);
   if (idx) return idx;
@@ -632,7 +648,12 @@ export function seatMatchesOf(seed: Seed, s: State, m: Member, n: MemberNetwork 
   const pool = poolOf(n);
   // An answer holds for every seat of the one person it was asked about, and for nobody else of that name who comes on file later.
   const said = new Map<string, boolean>();
-  for (const x of n.same ?? []) for (const id of seatsWith(seed, s, x.n, x.seat)) for (const k of x.keys) said.set(`${k}|${id}`, x.yes);
+  // The member can say yes to someone whose name reads differently on the seat ("Bob" and "Robert"): theirs by the answer.
+  const yesOf = new Map<string, string[]>();
+  for (const x of n.same ?? []) for (const id of seatsWith(seed, s, x.n, x.seat)) for (const k of x.keys) {
+    said.set(`${k}|${id}`, x.yes);
+    if (x.yes) yesOf.set(k, [...(yesOf.get(k) ?? []), id]);
+  }
   const out: SeatMatch[] = [];
   const seen = new Set<string>();
   for (const p of pool.values()) {
@@ -644,7 +665,7 @@ export function seatMatchesOf(seed: Seed, s: State, m: Member, n: MemberNetwork 
     // A name and a title place someone only when the records hold one person of that name: several unlinked ones are asked about once.
     const people = k && names.has(k) ? peopleOfName(seed, s, k) : [];
     const sure = people.length === 1 && people[0].one;
-    for (const id of people.flatMap((x) => x.seats)) {
+    for (const id of new Set([...people.flatMap((x) => x.seats), ...(yesOf.get(`g:${p.key}`) ?? [])])) {
       const yes = said.get(`g:${p.key}|${id}`);
       if (yes || (sure && p.title && yes === undefined)) cands.push({ id, via: yes ? "said" : "name" });
     }
@@ -792,6 +813,9 @@ function companiesOfNow(seed: Seed, s: State, n: MemberNetwork | undefined, nowM
       first: seatsHere.map((x) => x.p.first).filter(Boolean).sort()[0],
     };
     const seatOf = new Map<string, { id: string; fn: string | null; now: boolean }>();
+    // A calendar guest often comes as an address alone. Matched to a seat holder the member can see, they have the seat's name.
+    const nameOf = new Map<string, string>();
+    for (const x of seatsHere) if (!x.p.name) nameOf.set(x.p.key, T.live(g.engagements.get(x.seat)!, s, "operator") ?? "");
     for (const x of seatsHere) if (!seatOf.has(x.p.key) || (x.now && !seatOf.get(x.p.key)!.now)) seatOf.set(x.p.key, { id: T.pubId(x.seat), fn: x.fn, now: x.now });
     const all = [...c.people, ...seatsHere.map((x) => x.p).filter((p, k, a) => !c.people.some((q) => q.key === p.key) && a.findIndex((q) => q.key === p.key) === k)].filter((p) => !self(p));
     const mine = held.get(id);
@@ -804,7 +828,7 @@ function companiesOfNow(seed: Seed, s: State, n: MemberNetwork | undefined, nowM
       // A seat holder is the fractional there, not someone who decides: a "Fractional CMO" title is no decision maker's.
       .map(({ p }) => {
         const f = onFile && p.name ? onFile(p.name) : null;
-        return { ...personView(p, hiddenPeople, c.domain, nowMs), ...(seatOf.has(p.key) ? { seat: seatOf.get(p.key)!, dm: false } : {}), ...(f ? { onFile: f } : {}) };
+        return { ...personView(p, hiddenPeople, c.domain, nowMs), ...(nameOf.get(p.key) ? { name: nameOf.get(p.key)! } : {}), ...(seatOf.has(p.key) ? { seat: seatOf.get(p.key)!, dm: false } : {}), ...(f ? { onFile: f } : {}) };
       });
     const facts = { industry: T.live(node, s, "industry"), employees: T.live(node, s, "employees") };
     const said = n.notRel?.[id];
@@ -1534,7 +1558,7 @@ export function howHere(hows: readonly string[]): string {
  * my_network: the member's own network on Merlin, companies with warmth, and the seats they might
  * have held (the same list Your seats offers to confirm). Never the people's names or emails.
  */
-export async function myNetworkForClaude(member: Member, nowMs = Date.now()) {
+export async function myNetworkForClaude(member: Member, nowMs = Date.now(), most = 100) {
   if (!networkOn()) throw new NetworkProblem("Your network isn't on for Merlin yet.");
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const n = netOf(s, member.id);
@@ -1547,12 +1571,19 @@ export async function myNetworkForClaude(member: Member, nowMs = Date.now()) {
   const all = companiesOf(seed, s, n, nowMs, member);
   const list = by ? all.filter((c) => here(c.internal).length || c.client || c.set) : all;
   const seats = seatGuessesOf(seed, s, member, all, n, nowMs);
+  // The rest of who they know, from their contacts file, LinkedIn messages or Merlin: the same people the ways in have, at companies open to them.
+  const g = graphOf(seed, s);
+  const open = F.knownCompanies(g, s, T.memberIndex(seed, s), member);
+  const got = new Set(all.map((c) => c.internal));
+  const more = [...(by?.keys() ?? [])]
+    .filter((id) => !got.has(id) && open.has(id) && here(id).length > 0)
+    .map((id) => ({ company_id: T.pubId(id), company: T.live(g.companies.get(id), s, "name"), people: here(id).length, decision_makers: here(id).filter((x) => x.decides).length, how: howHere(here(id).map((x) => x.how)) }));
   const byPub = new Map(list.map((c) => [c.id, c]));
   const warm = warmPaths(list)
     .map((id) => byPub.get(id)!)
     .slice(0, 25);
   return {
-    companies_you_know_people_at: list.length,
+    companies_you_know_people_at: list.length + more.length,
     // The same list Your network opens on, in its order (never who the member knows there).
     warm_paths: warm.map((c) => ({
       company_id: c.id,
@@ -1565,7 +1596,7 @@ export async function myNetworkForClaude(member: Member, nowMs = Date.now()) {
     warm_paths_note:
       "Companies the member knows someone at that fit their profile or are likely to hire their function (Crystal Ball's likelihood, scored live). On Merlin, Your network lists each with the person to write to.",
     google: n?.google ? (n.google.status === "reconnect" ? "Needs reconnecting on Merlin" : "Connected") : "Not connected",
-    companies: list.slice(0, 100).map((c) => {
+    companies: list.slice(0, most).map((c) => {
       const know = by && !c.client && !c.set ? here(c.internal) : null;
       return ({
       company_id: c.id,
@@ -1585,6 +1616,7 @@ export async function myNetworkForClaude(member: Member, nowMs = Date.now()) {
       ...(c.client ? { client_now: true } : {}),
     });
     }),
+    ...(more.length ? { from_your_other_sources: more.slice(0, most) } : {}),
     // The same guesses Your seats shows as "We think you held these seats" (never who they met there).
     ...(seats.length
       ? {

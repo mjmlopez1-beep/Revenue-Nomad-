@@ -668,15 +668,18 @@ function draftOf(cx: Cx, p: PathView, companyId: string): Draft | null {
 /** Write to who decides yourself: a note out of the blue. Only when someone who decides is on file. */
 const coldLink = (cx: Cx) => linkOf(cx, { ev: [{ kind: "none" }], at: null });
 /** What is on file between the member and someone who decides they are not in touch with: an invitation nobody answered, or nothing. */
-const inviteTo = (cx: Cx, leaderId: string): Evidence => {
-  const x = cx.f.invites.find((c) => leadersOfContact(cx.w, c).some((l) => l.id === leaderId));
-  return x ? { kind: "invited", out: x.invited!.out } : { kind: "none" };
+const inviteTo = (cx: Cx, d: Decider): Evidence => {
+  const x = cx.f.invites.find((c) => leadersOfContact(cx.w, c).some((l) => l.id === d.id));
+  if (x) return { kind: "invited", out: x.invited!.out };
+  // Only where the member can read their name: a locked name is never hinted at.
+  const k = d.name ? personKey(d.name) : null;
+  return k && cx.f.heard.has(k) ? { kind: "none", maybe: true } : { kind: "none" };
 };
 function directDraft(cx: Cx, companyId: string): Draft | null {
   const d = deciderAt(cx, companyId);
   if (!d) return null;
   const t = targetNode(cx, companyId, d);
-  const bare = inviteTo(cx, d.id);
+  const bare = inviteTo(cx, d);
   const you: RouteNode = { role: "you", label: "You", sub: null, initials: "You" };
   return {
     kind: "Write to them yourself",
