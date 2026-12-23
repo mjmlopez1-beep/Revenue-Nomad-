@@ -8969,7 +8969,7 @@ async function fullView(
       invitesPaid: paidInvitees.size,
       invitePending: !!joinedMe?.referredBy && !s.referralPaid.includes(me.id),
       // The invite loop: who invited them (onboarding says so), and who joined from their invite. First names only.
-      ...inviteLoopFor(s, idx, me, nowMs),
+      ...inviteLoopFor(seed, s, g, idx, me, nowMs, tracks),
       ...claimedSeatsOf(seed, s, g, idx, tracks, me),
       added,
       unlocked,
@@ -15442,13 +15442,25 @@ export async function announceJoin(inviteeId: string): Promise<JoinNews | null> 
   return news;
 }
 
+/** Fractionals has a card for this member that opens by who they are: on Merlin, with a seat of theirs, or a research record that is them (lib/fractionals.ts recordsFor, foundOf). */
+function hasCard(seed: Seed, s: State, g: Graph, idx: MemberIndex, id: string): boolean {
+  return signedIn(s, idx, id) && (personIndex(g, s).groups.some((x) => x.member === id) || [...foundOf(seed, s, g).values()].includes(id));
+}
+
 /** Me.arrive (RN_LANDING): set-up's last screen, and where an email's new member goes from it. Never someone out of view, blocked either way, or gone. */
-function arriveFor(s: State, idx: MemberIndex, me: Member, nowMs: number): Pick<Me, "arrive"> {
+function arriveFor(seed: Seed, s: State, g: Graph, idx: MemberIndex, me: Member, nowMs: number, tracks: Tracks): Pick<Me, "arrive"> {
   if (!landingOn()) return {};
   const none = { arrive: {} };
   const self = s.members.find((m) => m.id === me.id);
   if (!self || nowMs - Date.parse(self.at) > 30 * DAY) return none;
-  const lead = (s.peers?.links ?? []).filter((l) => l.joined === me.id && l.passId).sort((a, b) => b.at.localeCompare(a.at))[0];
+  // A lead that ended is never the way on: they said no to it, its role was taken or closed, or its sender left or is blocked.
+  const stands = (l: { by: string; passId?: string }) => {
+    const q = s.peers?.passes.find((x) => x.id === l.passId);
+    if (!q || q.to !== me.id || q.status === "declined" || !g.companies.has(q.companyId)) return false;
+    if (s.closures?.[l.by] || (s.blocks?.[l.by] ?? []).includes(me.id) || (s.blocks?.[me.id] ?? []).includes(l.by)) return false;
+    return !q.roleId || roleFree(g.engagements.get(q.roleId), s, tracks);
+  };
+  const lead = (s.peers?.links ?? []).filter((l) => l.joined === me.id && l.passId && stands(l)).sort((a, b) => b.at.localeCompare(a.at))[0];
   const from = lead ? idx.byId.get(lead.by) : undefined;
   // They came by the lead's own page, and its part is off: set-up ends as it always did (RN_LANDING_LEAD).
   if (!leadLandingOn() && (s.peers?.links ?? []).some((l) => l.joined === me.id && l.tapped)) return {};
@@ -15458,6 +15470,8 @@ function arriveFor(s: State, idx: MemberIndex, me: Member, nowMs: number): Pick<
   const p = s.profiles[by.id] ?? {};
   if (p.nameHidden || p.fractionals === false || (p.fractionals === undefined && p.partnersOff)) return none;
   if ((s.blocks?.[by.id] ?? []).includes(me.id) || (s.blocks?.[me.id] ?? []).includes(by.id)) return none;
+  // No seat on file, or never signed in: no card of theirs to open, so no link.
+  if (!hasCard(seed, s, g, idx, by.id)) return none;
   return { arrive: { more: { href: `/?p=peers&who=${pubId(by.id)}&first=1`, label: `See ${firstName(by.name)}'s card` } } };
 }
 
@@ -15507,8 +15521,8 @@ function claimedSeatsOf(seed: Seed, s: State, g: Graph, idx: MemberIndex, tracks
  * waits (onboarding's first step says so). `joined`: fractionals who joined from their invite that
  * they haven't closed yet (the last 30 days). First names only.
  */
-function inviteLoopFor(s: State, idx: MemberIndex, me: Member, nowMs: number): Pick<Me, "invitedBy" | "joined" | "arrive"> {
-  const out: Pick<Me, "invitedBy" | "joined" | "arrive"> = arriveFor(s, idx, me, nowMs);
+function inviteLoopFor(seed: Seed, s: State, g: Graph, idx: MemberIndex, me: Member, nowMs: number, tracks: Tracks): Pick<Me, "invitedBy" | "joined" | "arrive"> {
+  const out: Pick<Me, "invitedBy" | "joined" | "arrive"> = arriveFor(seed, s, g, idx, me, nowMs, tracks);
   const self = s.members.find((m) => m.id === me.id);
   const inviter = self?.referredBy && !s.referralPaid.includes(me.id) ? idx.byId.get(self.referredBy) : undefined;
   if (inviter) out.invitedBy = { first: firstName(inviter.name), both: inviteesPaid(s, inviter.id, nowMs) < REFERRAL_LIMIT };

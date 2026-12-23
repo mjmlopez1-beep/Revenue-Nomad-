@@ -403,8 +403,8 @@ import { TOAST_MERGE_MS, mergeToastText } from "../post/nudges"; // [ux ws3]
  * A toast can carry one action ("Undo") and its own time on screen. The action closes the
  * toast when tapped. Without opts a toast is text only, as before.
  */
-export type ToastOpts = { action?: { label: string; onClick: () => void }; ms?: number; /** A small picture before the words (a first unlock): the caller draws it, so nothing is loaded for it here. */ art?: ReactNode; /** Never over an open sheet: hidden while one is up, back when it closes (globals.css .toast-behind). */ behind?: boolean; /** This toast alone: the ones still up go (the design switch says one thing at a time). */ only?: boolean };
-type Toast = { id: number; text: string; err?: boolean; action?: ToastOpts["action"]; art?: ReactNode; behind?: boolean };
+export type ToastOpts = { action?: { label: string; onClick: () => void }; ms?: number; /** A small picture before the words (a first unlock): the caller draws it, so nothing is loaded for it here. */ art?: ReactNode; /** Never over an open sheet: hidden while one is up, back when it closes (globals.css .toast-behind). */ behind?: boolean; /** This toast alone: the ones still up go (the design switch says one thing at a time). */ only?: boolean; /** At the top of the page, pushing it down, so it can never cover a button (the ask about another device). */ flow?: boolean };
+type Toast = { id: number; text: string; err?: boolean; action?: ToastOpts["action"]; art?: ReactNode; behind?: boolean; flow?: boolean };
 export type ToastFn = (text: string, err?: boolean, opts?: ToastOpts) => void;
 const ToastCtx = createContext<ToastFn>(() => {});
 export const useToast = () => useContext(ToastCtx);
@@ -463,7 +463,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       setSaid({ id, text });
       if (opts?.only) {
         lastPlain.current = null;
-        setToast({ id, text, err });
+        setToast({ id, text, err, action: opts.action, flow: opts.flow });
         setTimeout(() => drop(id), opts?.ms ?? toastMs(text, err));
         return;
       }
@@ -501,33 +501,39 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     window.addEventListener("resize", again);
     return () => (window.clearInterval(iv), window.removeEventListener("resize", again));
   }, [t]);
+  // A toast with an action has the same look as the Undo toast (globals.css .toast-act, .toast-btn).
+  const card = t ? (
+    <div key={t.id} className={`toast toast-act${t.err ? " toast-err" : ""}${t.behind ? " toast-behind" : ""}`}>
+      {t.art ? <span className="toast-art">{t.art}</span> : null}
+      <span className="toast-t">{t.text}</span>
+      {t.action && (
+        <button
+          type="button"
+          className="toast-btn"
+          onClick={() => {
+            drop(t.id);
+            t.action!.onClick();
+          }}
+        >
+          {t.action.label}
+        </button>
+      )}
+      <ToastClose onClick={() => drop(t.id)} />
+    </div>
+  ) : null;
   return (
     <ToastCtx.Provider value={push}>
+      {t?.flow ? (
+        <div className="toast-flow" data-toast-flow>
+          {card}
+        </div>
+      ) : null}
       {children}
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true" data-toast-live>
         {said ? <span key={said.id}>{said.text}</span> : null}
       </div>
       <div className="toasts" ref={stack}>
-        {t ? (
-          // A toast with an action has the same look as the Undo toast (globals.css .toast-act, .toast-btn).
-          <div key={t.id} className={`toast toast-act${t.err ? " toast-err" : ""}${t.behind ? " toast-behind" : ""}`}>
-            {t.art ? <span className="toast-art">{t.art}</span> : null}
-            <span className="toast-t">{t.text}</span>
-            {t.action && (
-              <button
-                type="button"
-                className="toast-btn"
-                onClick={() => {
-                  drop(t.id);
-                  t.action!.onClick();
-                }}
-              >
-                {t.action.label}
-              </button>
-            )}
-            <ToastClose onClick={() => drop(t.id)} />
-          </div>
-        ) : null}
+        {t?.flow ? null : card}
       </div>
     </ToastCtx.Provider>
   );

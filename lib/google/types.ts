@@ -110,6 +110,8 @@ export interface SourceData {
   real: number;
   /** People at no company on Merlin worth listing for the member alone (LOOSE_MAX at most). */
   loose?: LoosePerson[];
+  /** People with the name of a fractional on a seat whom nothing above keeps (a name and an address, most often one of Gmail's "Other contacts"): only to ask the member "Is this your contact?" (lib/paths/same.ts), listed nowhere. */
+  sameName?: NetPerson[];
 }
 
 export interface GoogleLink {
@@ -176,6 +178,8 @@ export interface MemberNetwork {
   isRel?: string[];
   /** People (their key, an email) the member said are not a relationship. */
   notPeople?: string[];
+  /** Contacts from Google the member said are, or are not, a fractional on a seat (lib/paths/same.ts). Goes with the Google data. */
+  same?: import("../paths/types").SameSaid[];
   /** What Merlin set aside at the last read (internal id -> kind), so Crystal Ball reads it without the table. */
   auto?: Record<string, SetKind>;
 }
@@ -210,6 +214,8 @@ export type NetworkState = Record<string, MemberNetwork>;
 export const PEOPLE_MAX = 8;
 /** People at no company on Merlin kept per source (the warmest). */
 export const LOOSE_MAX = 300;
+/** People kept per source only because a fractional on a seat has their name. */
+export const NAMED_MAX = 300;
 /** "Not a relationship" answers kept per member, companies and people each (the oldest go first). */
 export const NOT_REL_MAX = 1000;
 /** save_my_network: calls a member can make in any rolling 24 hours, and entries per call. */

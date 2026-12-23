@@ -85,6 +85,8 @@ export interface DayWay {
   route: string | null;
   /** The draft is written from the company's own record (no route): who decides, or who held a seat there. */
   record?: true;
+  /** They hold a seat there now: the member catches up with them and asks for no introduction (lib/paths/ties.ts). */
+  catchUp?: true;
   /** "find": the search that finds them, a link out. */
   href?: string;
 }
@@ -257,6 +259,8 @@ export function firstTarget(d: Pick<HomeDay, "targets" | "follow" | "pipeline" |
 }
 /** The one next step, under the way in: "Next, ask Priya for an intro." The way's own words when there is nothing to do yet. */
 export function nextWords(w: DayWay): string {
+  // A fractional in their seat now, or nothing on file that says they know who decides: the button's own words.
+  if (w.catchUp || (w.kind === "intro" && !/can introduce you\.$|, who knows /.test(w.head))) return `Next, ${w.button.charAt(0).toLowerCase()}${w.button.slice(1)}.`;
   const who = /^(?:Ask|Write to) (.+)$/.exec(w.button)?.[1];
   if (w.kind === "intro" && who) return `Next, ask ${who} for an intro.`;
   if (w.kind === "held" && who) return `Next, ask ${who} who decides.`;

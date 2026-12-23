@@ -338,7 +338,7 @@ export function LeadCard({ l, focus, openCompany }: { l: LeadRec; focus?: boolea
         {l.note && !mine && <p className="pe-lead-note">&ldquo;{l.note}&rdquo;</p>}
         <p className="pe-muted pe-lead-meta">
           {timeAgo(l.at)}
-          {!mine && l.status === "new" ? " · Opened free for you, a gift from a peer" : ""}
+          {!mine && l.status === "new" && l.name ? " · Opened free for you, a gift from a peer" : ""}
           {status ? ` · ${status}` : ""}
         </p>
         <div className="pe-row">

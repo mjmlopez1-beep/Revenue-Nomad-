@@ -74,6 +74,7 @@ import { closestCase, resultWords } from "../evidence/closest";
 import type { RadarRow } from "../radar/types";
 import { isFullTimeRole, roleKey } from "../matchRules";
 import { countsAsDemand, groupOf, kindLabel, networkGroupTitle } from "../oppKind";
+import { seatGoing } from "../seatNow";
 import { MORE_MOVES_LINE, buyerWhat, findBuyer, hiredWords, isBuyer, knowLine, moveWithoutPerson, type FindBuyer } from "../moves";
 import { draftNote, noteFacts } from "../moveNote";
 import { VOICE_FIELDS, VoiceProblem, cleanVoice, styleOf, voiceRows } from "../voice";
@@ -417,7 +418,9 @@ export function warmPaths(i: CoInfo, mv?: MemberView, base = publicBase() ?? "")
     const when = [shown(e.cells.start), shown(e.cells.end)].filter(Boolean).join(" to ");
     const withRole = seatBundled(e) && e.cells.role?.s === "locked";
     out.push({
-      who: `Fractional who held the ${shown(e.cells.function) ?? ""} seat${when ? ` (${when})` : ""}`.replace("the  seat", "a seat"),
+      who: `Fractional who ${seatGoing(e) ? "holds" : "held"} the ${shown(e.cells.function) ?? ""} seat${seatGoing(e) ? " now" : ""}${when ? ` (${when})` : ""}`.replace("the  seat", "a seat"),
+      // The one rule every page reads (lib/seatNow.ts): a fellow fractional at work there now, or one who left.
+      there_now: seatGoing(e),
       name: read(h, seatLocked(e, hidden, "operator")),
       ...(h.s === "value" && h.unverified ? { holder_verified: false } : {}),
       seat_id: e.id,
@@ -1844,7 +1847,7 @@ export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
               }
             : way.kind === "holder"
             ? {
-                kind: "the fractional who held a seat",
+                kind: way.now ? "the fractional who holds the seat now: a peer to catch up with, never asked for an introduction" : "the fractional who held a seat",
                 seat: [way.role ? seatTitle(way.role, way.fn) : null, way.fn].filter(Boolean).join(", ") || "A fractional seat",
                 name: way.name ?? (m.hidden ? "on file, opens after the company" : LOCKED),
                 ...(way.name ? { on_merlin: way.member } : {}),
@@ -1871,7 +1874,9 @@ export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
                 facts.kind === "know"
                   ? "A note to someone the member knows there"
                   : facts.kind === "knowHolder"
-                    ? "A note to someone the member knows who holds a seat there, asking who decides"
+                    ? (way.kind === "know" && way.person.seat?.now)
+                      ? "A catch-up with someone the member knows who holds a seat there now: how it is going and an offer of help, never a request for an introduction"
+                      : "A note to someone the member knows who held a seat there, asking what it was like and for an introduction"
                   : facts.kind === "buyer"
                     ? "A first note to the decision maker on file, from the pattern the company fits"
                   : facts.kind === "roleCold" && facts.to
@@ -1879,7 +1884,9 @@ export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
                   : facts.kind === "intro"
                     ? "Asking someone the member knows for an introduction"
                     : facts.kind === "holderMessage"
-                      ? "A first message to the fractional who held the seat (sent on Merlin, or by email)"
+                      ? way.kind === "holder" && way.now
+                        ? "A catch-up with the fractional who holds the seat now (sent on Merlin, or by email): never a request for an introduction"
+                        : "A first message to the fractional who held the seat (sent on Merlin, or by email)"
                       : facts.kind === "holderInvite"
                         ? "An invite to connect, with the seat's claim link"
                         : "A reply to the open role",

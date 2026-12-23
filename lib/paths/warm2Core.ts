@@ -325,6 +325,8 @@ export function homeHead(h: Pick<W2Home, "lead" | "now" | "rows" | "fits" | "has
 /** Closeness is known only from Google or messages on Merlin: without Google the list is never called warmest. */
 export const waysHead = (google: boolean) => (google ? "Your warmest ways in" : "Your ways in");
 
+/** "Noor works at Fernhill Data." What is known and no more: sharing an employer is not an introduction. */
+const atCo = (w: Pick<W2Way, "who" | "there">, co: W2Co) => `${w.who.first} ${/\bthere$/.test(w.there) ? `${w.there.replace(/ there$/, "")} at ${coSay(co)}` : `is your way into ${coSay(co)}`}.`;
 export const personHead = (p: Pick<W2Person, "who" | "n" | "peers" | "cos" | "moved">): string => {
   const f = p.who.first;
   if (p.moved) return `Say congrats to ${f} first.`;
@@ -344,7 +346,7 @@ export const personHead = (p: Pick<W2Person, "who" | "n" | "peers" | "cos" | "mo
     default: {
       const n = p.n - p.peers;
       const one = p.cos.find((x) => !x.way.peer);
-      return !p.n ? `${f} is one of your own.` : !n ? `Catch up with ${f} first.` : n === 1 && one ? `${f} could introduce you at ${coSay(one.co)}.` : `${f} could help with ${plural(n, "company", "companies")}.`;
+      return !p.n ? `${f} is one of your own.` : !n ? `Catch up with ${f} first.` : n === 1 && one ? atCo(one.way, one.co) : `${f} could help with ${plural(n, "company", "companies")}.`;
     }
   }
 };
@@ -367,7 +369,7 @@ export function companyHead(v: Pick<W2Company, "co" | "ways" | "meet" | "closene
   const w = v.ways[0];
   if (w?.decides) return `${w.who.first} decides at ${co}, and you know them.`;
   if (w?.peer) return `${w.who.first} works with ${co} now. Catch up first.`;
-  if (w) return v.closeness && v.ways.length > 1 ? `${w.who.first} is your warmest way into ${co}.` : `${w.who.first} could introduce you at ${co}.`;
+  if (w) return v.closeness && v.ways.length > 1 ? `${w.who.first} is your warmest way into ${co}.` : atCo(w, v.co);
   if (v.meet[0]) return `Meet ${v.meet[0].who.first}, your best way into ${co}.`;
   return `Nobody you know works at ${co} yet.`;
 }
@@ -411,7 +413,7 @@ export const peerNote = (first: string, company: string, me: string, onMerlin: b
 });
 export const congratsNote = (first: string, company: string, me: string) => ({ subject: `Congrats on ${company}`, body: `Hi ${first},\n\nCongrats on the new role at ${company}! How is it going so far?\n\nWould love to catch up when things settle.\n\n${me}` });
 export const catchupNote = (first: string, me: string) => ({ subject: "Catching up", body: `Hi ${first},\n\nIt's been a while, and you came to mind this week. How are things going?\n\nWould love to catch up when you have 15 minutes.\n\n${me}` });
-export const askNote = (first: string, company: string, me: string) => ({ subject: `An intro at ${company}`, body: `Hi ${first},\n\nI saw something new at ${company} and thought of you. Would you be open to introducing me to whoever decides there?\n\nThanks either way,\n${me}` });
+export const askNote = (first: string, company: string, me: string) => ({ subject: `A question about ${company}`, body: `Hi ${first},\n\nI saw something new at ${company} and thought of you. Who would be the right person to talk to there?\n\nThanks either way,\n${me}` });
 export const offerNote = (first: string, company: string) => `Hi ${first}, I know someone at ${company}. Want an introduction?`;
 
 /** What the member's Claude or ChatGPT is asked. Names, dates and how they know each other; never a message. */

@@ -11,7 +11,7 @@
 import { siteKey } from "../tableFields";
 import { companyKey, isPlaceholderCompany } from "../scan/clean";
 import {
-  AUTOMATED_LOCAL, LOOSE_MAX, PEOPLE_MAX, domainOf, isBulkDomain, isDecisionMaker, isFreeMail, warmthScore, workDomain,
+  AUTOMATED_LOCAL, LOOSE_MAX, NAMED_MAX, PEOPLE_MAX, domainOf, isBulkDomain, isDecisionMaker, isFreeMail, warmthScore, workDomain,
   type LoosePerson, type NetCompany, type NetPerson, type NetSource, type SourceData,
 } from "./types";
 import { personKind } from "./judge";
@@ -23,6 +23,20 @@ export interface Directory {
   bySite: Map<string, string>;
   /** companyKey(name) -> company id, or null when two companies share it. */
   byName: Map<string, string | null>;
+  /** The names of fractionals on seats (nameMatchKey): a contact with one of these names is kept for the member to say yes or no to. */
+  holders?: ReadonlySet<string>;
+}
+
+/** A name as matching reads it: accents and case folded, first and last word only ("Pat J. Lee" -> "pat lee"). Null for a one-word name. */
+export function nameMatchKey(name: string | null | undefined): string | null {
+  const w = String(name ?? "")
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter(Boolean);
+  if (w.length < 2 || w[0].length < 2 || w[w.length - 1].length < 2) return null;
+  return `${w[0]} ${w[w.length - 1]}`;
 }
 
 export function makeDirectory(companies: Iterable<{ id: string; website: string | null; name: string }>): Directory {
@@ -100,15 +114,21 @@ function looseOf(p: NetPerson, own: Set<string>): LoosePerson | null {
 }
 
 /** People grouped into companies: the warmest PEOPLE_MAX kept per company, the rest counted; people at no company on Merlin counted, and the ones looseOf keeps listed. */
-function finish(accs: Map<string, Acc>, companies: Map<string, NetCompany>, nowMs: number, at: string, real: number, own: Set<string> = new Set()): SourceData {
+function finish(accs: Map<string, Acc>, companies: Map<string, NetCompany>, nowMs: number, at: string, real: number, own: Set<string> = new Set(), dir?: Directory): SourceData {
   let unmatched = 0;
   const per = new Map<string, NetPerson[]>();
   const loose: LoosePerson[] = [];
+  const named: NetPerson[] = [];
+  const byName = (p: NetPerson) => {
+    const k = dir?.holders?.size ? nameMatchKey(p.name) : null;
+    if (k && p.email && dir!.holders!.has(k)) named.push(p);
+  };
   for (const a of accs.values()) {
     if (!a.company) {
       unmatched++;
       const l = looseOf(a.person, own);
       if (l) loose.push(l);
+      else byName(a.person);
       continue;
     }
     const l = per.get(a.company) ?? [];
@@ -123,12 +143,14 @@ function finish(accs: Map<string, Acc>, companies: Map<string, NetCompany>, nowM
     const people = (per.get(id) ?? []).sort((x, y) => warmthScore(y, nowMs) - warmthScore(x, nowMs) || (y.last ?? "").localeCompare(x.last ?? ""));
     if (!people.length) continue;
     c.people = people.slice(0, PEOPLE_MAX);
+    people.slice(PEOPLE_MAX).forEach(byName);
     if (people.length > PEOPLE_MAX) c.more = people.length - PEOPLE_MAX;
     if (c.months) c.months = [...new Set(c.months)].sort().slice(-30);
     out[id] = c;
   }
   loose.sort((x, y) => warmthScore(y, nowMs) - warmthScore(x, nowMs) || (y.last ?? "").localeCompare(x.last ?? ""));
-  return { at, companies: out, unmatched, real, ...(loose.length ? { loose: loose.slice(0, LOOSE_MAX) } : {}) };
+  loose.slice(LOOSE_MAX).forEach(byName);
+  return { at, companies: out, unmatched, real, ...(loose.length ? { loose: loose.slice(0, LOOSE_MAX) } : {}), ...(named.length ? { sameName: named.slice(0, NAMED_MAX) } : {}) };
 }
 
 /* ---------- Calendar ---------- */
@@ -213,7 +235,7 @@ export function calendarSource(events: CalEvent[], dir: Directory, own: Set<stri
   }
   let real = 0;
   for (const a of accs.values()) if ((a.person.meetings ?? 0) >= 2 && (workDomain(a.person.email, own) || a.company)) real++;
-  return finish(accs, companies, nowMs, new Date(nowMs).toISOString(), real, own);
+  return finish(accs, companies, nowMs, new Date(nowMs).toISOString(), real, own, dir);
 }
 
 /* ---------- Contacts ---------- */
@@ -276,7 +298,7 @@ export function contactsSource(saved: GContact[], other: GContact[], dir: Direct
     c.contacts = (c.contacts ?? 0) + 1;
     companies.set(a.company, c);
   }
-  return finish(accs, companies, nowMs, new Date(nowMs).toISOString(), 0, own);
+  return finish(accs, companies, nowMs, new Date(nowMs).toISOString(), 0, own, dir);
 }
 
 /* ---------- Gmail headers ---------- */
@@ -377,7 +399,7 @@ export function gmailSource(msgs: GmailMeta[], self: Set<string>, dir: Directory
   }
   let real = 0;
   for (const a of accs.values()) if (a.person.both) real++;
-  return finish(accs, companies, nowMs, new Date(nowMs).toISOString(), real, own);
+  return finish(accs, companies, nowMs, new Date(nowMs).toISOString(), real, own, dir);
 }
 
 /* ---------- what a member's Claude saves ---------- */

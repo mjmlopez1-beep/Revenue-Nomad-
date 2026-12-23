@@ -68,7 +68,7 @@ export function bareSeatRole(raw: string | null | undefined): string {
 }
 
 /** "Chief Marketing Officer" as "CMO" where Merlin knows the letters; "Vice President" as "VP". */
-function shorten(s: string): string {
+export function shorten(s: string): string {
   return s
     .replace(/\bchief\s+([a-z][a-z ]*?)\s+officer\b/gi, (m, what: string) => CHIEF[what.toLowerCase().trim()] ?? m)
     .replace(/\b(?:senior\s+vice|svp)\s+president\b/gi, "SVP")

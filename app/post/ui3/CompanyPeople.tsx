@@ -19,13 +19,13 @@ import type { Move } from "@/lib/moves";
 import { buyerCtx } from "@/lib/moves";
 import { clientKinds, myWords } from "@/lib/partners";
 import { draftNote, gmailLink, noteFacts, sawClause, type NoteFacts } from "@/lib/moveNote";
-import { companyStory } from "@/lib/outreachStory";
+import { companyStory, peerTieOf } from "@/lib/outreachStory";
 import { useApp } from "../shell/pages";
 import { useUi } from "../ui";
-import { useKnown } from "../network/usePaths";
+import { sameAct, useKnown } from "../network/usePaths";
 import { shown, type CoInfo } from "../model";
 import type { PersonRec } from "@/lib/tableTypes";
-import type { KnownPersonView } from "@/lib/paths/types";
+import type { KnownPersonView, KnownView, SameAsk } from "@/lib/paths/types";
 import { clayValueOf, useClay } from "../clayClient";
 import { ClayAdd, ClayButton, ClayValue, ENRICH_EMAIL, useClayFind } from "../clay/Clay";
 import { useToast } from "../../ui/shared";
@@ -78,12 +78,80 @@ export function ConnectContacts({ className = "m-btn m-btn-secondary m-btn-sm" }
  */
 export function useHolderKnown(i: CoInfo, s: Pick<SeatLine, "id" | "name">): KnownPersonView | null {
   const known = useKnown().known;
-  return useMemo(() => {
-    if (!known || !s.name || i.c.hidden) return null;
-    const all = [...(known.holders ?? []), ...known.people].filter((x) => !x.away);
-    const nk = nameKey(s.name);
-    return all.find((x) => x.seats?.includes(s.id)) ?? all.find((x) => !!nk && nameKey(x.name) === nk && (x.company === i.c.id || !!x.seats?.length)) ?? null;
-  }, [known, i, s.id, s.name]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => knownHolder(known, i, s), [known, i, s.id, s.name]);
+}
+function knownHolder(known: KnownView | null | undefined, i: CoInfo, s: Pick<SeatLine, "id" | "name">): KnownPersonView | null {
+  if (!known || !s.name || i.c.hidden) return null;
+  const all = [...(known.holders ?? []), ...known.people].filter((x) => !x.away);
+  const nk = nameKey(s.name);
+  return all.find((x) => x.seats?.includes(s.id)) ?? all.find((x) => !!nk && nameKey(x.name) === nk && (x.company === i.c.id || !!x.seats?.length)) ?? null;
+}
+
+/** The same for a note opened with no seat worked out yet. */
+export function useSeatKnown(i: CoInfo | null, s: Pick<SeatLine, "id" | "name"> | null): KnownPersonView | null {
+  const known = useKnown().known;
+  return useMemo(() => (i && s ? knownHolder(known, i, s) : null), [known, i, s]);
+}
+
+/** "Is this your contact?" (lib/paths/same.ts): the question waiting for this seat's fractional, or null. */
+function useSameAsk(i: CoInfo, s: Pick<SeatLine, "id" | "name">): SameAsk | null {
+  const known = useKnown().known;
+  if (!s.name || i.c.hidden) return null;
+  return known?.asks?.find((a) => a.seats.includes(s.id)) ?? null;
+}
+
+/**
+ * One of the member's own contacts has this fractional's exact name and nothing says more: asked once, in place of "No email
+ * yet". Two or more with the name: which one. Only the member sees it, and the answer stays theirs.
+ */
+export function SameCard({ ask, seat, who, onSaid }: { ask: SameAsk; seat: string; who: string; /** The answer is kept: read the page again. */ onSaid?: () => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const one = ask.options.length === 1 ? ask.options[0] : null;
+  const say = async (pick: string | null) => {
+    if (busy) return;
+    setBusy(true);
+    const r = await sameAct(seat, pick);
+    setBusy(false);
+    if (!r.error) onSaid?.();
+    toast(r.error ?? r.message ?? "Saved.", !!r.error, r.error ? undefined : { action: { label: "Undo", onClick: () => void sameAct(seat, null, true).then((u) => toast(u.error ?? u.message ?? "Taken back.", !!u.error)) } });
+  };
+  return (
+    <div className="pc-st pc-same" data-state="ask" data-same-ask={ask.options.length}>
+      <span className="pc-st-h">
+        <b>{one ? "Is this your contact?" : `Which one is ${who}?`}</b>
+      </span>
+      {one ? (
+        <>
+          <span className="pc-same-o">
+            <span className="pc-v">{one.email ?? ask.name}</span>
+            <small>{one.line}</small>
+          </span>
+          <span className="pc-st-a">
+            <button type="button" className="m-btn m-btn-primary m-btn-sm" disabled={busy} onClick={() => void say(one.token)} data-same="yes">
+              Yes, that&apos;s them
+            </button>
+            <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={busy} onClick={() => void say(null)} data-same="no">
+              No
+            </button>
+          </span>
+        </>
+      ) : (
+        <span className="pc-same-l">
+          {ask.options.map((o) => (
+            <button key={o.token} type="button" className="pc-same-b" disabled={busy} onClick={() => void say(o.token)} data-same="pick">
+              <span className="pc-v">{o.email ?? ask.name}</span>
+              <small>{o.line}</small>
+            </button>
+          ))}
+          <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={busy} onClick={() => void say(null)} data-same="no">
+            None of them
+          </button>
+        </span>
+      )}
+    </div>
+  );
 }
 
 /** Their record on Merlin by name, at the seat or the company: where Add it to Merlin and Add their email put it. */
@@ -121,11 +189,12 @@ export function HolderReach({ i, s, compact = false, gmail = null }: { i: CoInfo
         </span>
         {!compact && <small className="gk-n">{canAdd ? "Only you see this email. Merlin has it only if you add it." : "Only you see this email."}</small>}
         <span className="gk-a">
-          <a className="m-btn m-btn-secondary m-btn-sm" href={gmail ?? `mailto:${mine}`} {...(gmail ? { target: "_blank", rel: "noopener noreferrer" } : {})} data-use-it title={gmail ? "Opens Gmail with their email and your note. Nothing is sent until you send it." : "Opens your mail app with their email. Nothing is sent until you send it."}>
+          {/* In the seat now: "Catch up with Robin" under this opens the same note, with this address. One button for it. */}
+          {!s.active && <a className="m-btn m-btn-secondary m-btn-sm" href={gmail ?? `mailto:${mine}`} {...(gmail ? { target: "_blank", rel: "noopener noreferrer" } : {})} data-use-it title={gmail ? "Opens Gmail with their email and your note. Nothing is sent until you send it." : "Opens your mail app with their email. Nothing is sent until you send it."}>
             <Ic n="mail" />
             {/* Name the move (button audit #33): "Email Melissa", never a bare "Use it". */}
             Email {firstName || "them"}
-          </a>
+          </a>}
           {canAdd && fact && <AddToMerlin fact={fact} value={mine} earn={earn} first={firstName} field="email" />}
         </span>
       </div>
@@ -178,12 +247,13 @@ function HolderCard({ at, i, w, onRecord, onClose }: { at: HTMLElement; i: CoInf
   const name = s.name;
   const firstName = name ? first(name) : null;
   const known = useHolderKnown(i, s);
+  const ask = useSameAsk(i, s);
   const { mine } = useClay();
   const onFile = name && !i.c.hidden ? emailOnFile([...s.e.people, ...i.c.people], name) : null;
   // Their email on file, else the member's own (their Google contacts or files), else what the member's Clay found.
   const ownEmail = !onFile && name && !i.c.hidden ? (known?.email ?? clayValueOf(mine, "s", s.id, "email")) : null;
   const email = onFile ?? ownEmail;
-  const note = useMemo(() => (name && !i.c.hidden ? holderDraft(i, s, s.member ? "merlin" : "invite") : null), [i, s, name]);
+  const note = useMemo(() => (name && !i.c.hidden ? holderDraft(i, s, s.member || !s.invite ? "merlin" : "invite", known, ownEmail) : null), [i, s, name, known, ownEmail]);
   const facts = useMemo(() => (note ? noteFacts(note.m, note.row, c.me, typeof window === "undefined" ? "" : window.location.origin) : null), [note, c.me]);
   const text = useMemo(() => (facts ? draftNote(facts, c.me.voice ?? null) : null), [facts, c.me.voice]);
   const gmail = email && text ? gmailLink(email, text.subject, text.body) : null;
@@ -208,7 +278,9 @@ function HolderCard({ at, i, w, onRecord, onClose }: { at: HTMLElement; i: CoInf
             <small>{firstName ?? "They"} {s.active ? "is" : "was"} their fractional and is a member. Your message goes to their Merlin inbox when you send it.</small>
           </div>
         ) : null}
-        {ownEmail || (!email && name && !i.c.hidden && !s.member) ? (
+        {ask && !onFile && !known?.email ? (
+          <SameCard ask={ask} seat={s.id} who={firstName ?? "them"} />
+        ) : ownEmail || (!email && name && !i.c.hidden && !s.member) ? (
           <div className="pc-st" data-state={ownEmail ? "have" : "missing"} data-field="email">
             <span className="pc-st-h">
               <span className="pc-st-l">Email</span>
@@ -252,7 +324,7 @@ function HolderCard({ at, i, w, onRecord, onClose }: { at: HTMLElement; i: CoInf
         )}
         <span className="pc-st-a">
           <HolderAct i={i} w={w} onRecord={() => (onClose(), onRecord())} />
-          {gmail && !ownEmail && (
+          {gmail && !ownEmail && !s.active && (
             <a className="m-btn m-btn-secondary m-btn-sm" href={gmail} target="_blank" rel="noopener noreferrer" data-gmail>
               <Ic n="mail" />
               Open in Gmail
@@ -272,11 +344,17 @@ function HolderCard({ at, i, w, onRecord, onClose }: { at: HTMLElement; i: CoInf
 }
 
 /** A seat holder as a Move, for the note (Message on Merlin, Invite to connect): only a name the record shows. */
-function holderDraft(i: CoInfo, s: SeatLine, act: "merlin" | "invite"): { m: Move; row: RadarRow } {
+export function holderDraft(i: CoInfo, s: SeatLine, act: "merlin" | "invite", known: KnownPersonView | null = null, own: string | null = null): { m: Move; row: RadarRow } {
   const base = { id: i.c.id, name: i.c.name, hidden: false, facts: "", hiring: false, open: null, band: null, why: "", title: "", line: "" };
-  const email = s.name ? emailOnFile([...s.e.people, ...i.c.people], s.name) : null;
+  const file = s.name ? emailOnFile([...s.e.people, ...i.c.people], s.name) : null;
+  // Their address on file, else the member's own for them; and how well they know them, from their own contacts alone.
+  const mine = file ? null : known?.email ?? own;
+  const tie = peerTieOf(known);
+  const email = file ?? mine;
+  // Someone in the seat now: the catch-up note, on Merlin when they are a member, else from the member's own mail.
+  const invite = act === "invite" && !s.active;
   return {
-    m: { ...base, way: { kind: "holder", seatId: s.id, fn: s.fn, role: s.role, name: s.name, member: s.member, invite: s.invite, email }, do: act === "merlin" ? "holderMessage" : "holderInvite" },
+    m: { ...base, way: { kind: "holder", seatId: s.id, fn: s.fn, role: s.role, name: s.name, member: s.member, invite: s.invite, email, ...(s.active ? { now: true } : {}), tie, ...(mine ? { own: true as const } : {}) }, do: invite ? "holderInvite" : "holderMessage" },
     row: { id: i.c.id, kinds: [], lines: [] },
   };
 }
@@ -288,6 +366,9 @@ export function HolderAct({ i, w, onRecord, quiet = false }: { i: CoInfo; w: Pic
   const [draft, setDraft] = useState<{ m: Move; row: RadarRow } | null>(null);
   const s = w.s;
   const name = s.name;
+  const known = useHolderKnown(i, s);
+  // One lime button on the card: the question above, while it waits.
+  const asking = !!useSameAsk(i, s);
   // A locked company's seat holder opens with the company, by the head's one Unlock button: no button of its own (owner 2026-12-14).
   if (w.act === "company") return null;
   if (w.act === "see")
@@ -298,17 +379,28 @@ export function HolderAct({ i, w, onRecord, quiet = false }: { i: CoInfo; w: Pic
       </button>
     );
   if (!name) return null;
+  // In a seat there now: a peer to catch up with, whoever they are to the member (lib/paths/ties.ts). Never an ask for an introduction.
+  if (s.active)
+    return (
+      <>
+        <button type="button" className={`m-btn m-btn-sm ${quiet || asking ? "m-btn-secondary" : "m-btn-primary"}`} onClick={() => setDraft(holderDraft(i, s, "merlin", known))} title={`A note to ${first(name)} in your voice. Nothing goes out until you send it.`} data-catch-up>
+          Catch up with {first(name)}
+        </button>
+        {!quiet && s.invite && !s.member && <ConnectInvite p={{ who: `s:${s.id}`, name, fn: s.fn ?? null, path: s.invite.path, at: s.invite.at, n: s.invite.n, connected: s.invite.connected }} me={ui.me.name} />}
+        {draft && <DraftSheet draft={draft} to={{ name, role: s.what }} hideWarmth onClose={() => setDraft(null)} onAgent={() => (setDraft(null), c.openPage("agent"))} />}
+      </>
+    );
   // Not on Merlin: find them on LinkedIn, with the ask for an introduction drafted (fresh-eyes new-cmo-warm-intro-2).
-  if (w.act === "profile") return <IntroAsk ui3 name={name} what={s.what} company={i.c.hidden ? null : i.c.name} myFn={ui.me.function} myName={ui.me.name} />;
+  if (w.act === "profile") return <IntroAsk ui3 name={name} fn={s.fn} now={s.active} company={i.c.hidden ? null : i.c.name} me={ui.me} known={known} />;
   // Not on Merlin: Connect (app/post/ConnectInvite.tsx), found by the seat: "Connection sent" once sent, "Connected" once they join.
   if (s.invite && !s.member) return <ConnectInvite p={{ who: `s:${s.id}`, name, fn: s.fn ?? null, path: s.invite.path, at: s.invite.at, n: s.invite.n, connected: s.invite.connected }} me={ui.me.name} />;
   return (
     <>
-      <button type="button" className={`m-btn m-btn-sm ${w.act === "merlin" && !quiet ? "m-btn-primary" : "m-btn-secondary"}`} onClick={() => setDraft(holderDraft(i, s, w.act as "merlin" | "invite"))} title={w.act === "merlin" ? `${first(name)} is on Merlin. You see the note before it goes.` : `${first(name)} isn't on Merlin yet. The note carries their seat's claim link, and you send it yourself.`}>
+      <button type="button" className={`m-btn m-btn-sm ${w.act === "merlin" && !quiet ? "m-btn-primary" : "m-btn-secondary"}`} onClick={() => setDraft(holderDraft(i, s, w.act as "merlin" | "invite", known))} title={w.act === "merlin" ? `${first(name)} is on Merlin. You see the note before it goes.` : `${first(name)} isn't on Merlin yet. The note carries their seat's claim link, and you send it yourself.`}>
         <Ic n={w.act === "merlin" ? "chat" : "plus"} />
         {w.act === "merlin" ? (quiet ? `Message ${first(name)}` : "Message on Merlin") : s.invite?.at ? "Invite again" : "Invite to connect"}
       </button>
-      {draft && <DraftSheet draft={draft} to={{ name, role: s.role }} hideWarmth onClose={() => setDraft(null)} onAgent={() => (setDraft(null), c.openPage("agent"))} />}
+      {draft && <DraftSheet draft={draft} to={{ name, role: s.what }} hideWarmth onClose={() => setDraft(null)} onAgent={() => (setDraft(null), c.openPage("agent"))} />}
     </>
   );
 }

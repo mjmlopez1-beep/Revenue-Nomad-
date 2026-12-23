@@ -1,0 +1,86 @@
+/**
+ * What a way in may say about who knows whom (owner, Dec 23, 2026). One place, so the company page, Home, Warm Paths and the
+ * connector never say "knows" or "can introduce you" beyond what is on file.
+ *
+ *   A link says "knows" only with evidence (RouteLink.knows, set in lib/paths/ways.ts from lib/paths/evidence.ts).
+ *   A sentence names the next person on the route, never the one after.
+ *   A fractional who is in a seat there now is a peer to catch up with, never someone to ask for an introduction.
+ *
+ * Pure, relative type imports only: the app and the server read it.
+ */
+import { shorten } from "../seatTitle";
+import type { RouteNode, RouteView } from "./types";
+
+type R = Pick<RouteView, "nodes" | "links" | "between" | "src" | "type" | "way">;
+const firstOf = (n: string) => n.trim().split(/\s+/)[0] || n;
+const low = (v: string) => (/^(Their|The|A|An|Held|Whoever)\b/.test(v) ? v.charAt(0).toLowerCase() + v.slice(1) : v);
+const named = (n: RouteNode | undefined): boolean => !!n && !n.locked && !n.company;
+
+/** The member knows the first person themself (their own contacts, files or messages). */
+export const youKnowFirst = (r: R): boolean => r.src !== "direct" && r.src !== "fellow" && !r.links[0]?.none;
+
+/** The first person holds a seat there now: the member catches up with them, and never asks them for an introduction. */
+export const catchUpRoute = (r: Pick<RouteView, "nodes" | "between">): boolean => r.between === 1 && r.nodes[1]?.at === "holds";
+
+/** The first person can introduce the member to the next one: they know each other, on evidence. Never a holder in their seat, never a long shot through two people. */
+export const canIntroduce = (r: R): boolean => r.between > 0 && youKnowFirst(r) && !catchUpRoute(r) && !!r.links[1]?.knows && !(r.between > 1 && r.way === "Long shot");
+
+/** A route through two people that Merlin rates a long shot: listed, never a headline. */
+export const headlineRoute = (r: R): boolean => !(r.between > 1 && r.way === "Long shot");
+
+/** "works there", "is their Fractional CMO now", or null. */
+const whereOf = (n: RouteNode): string | null => {
+  if (n.at === "works") return "works there";
+  if (n.seat && n.seat !== "Fractional") return n.at === "holds" ? `is their ${n.seat} now` : `was their ${n.seat}`;
+  const seat = /^(?:.*· )?(?:Holds|Held) (their .+? seat)/i.exec(n.sub ?? "")?.[1] ?? "a seat there";
+  return n.at === "holds" ? `holds ${seat} now` : n.at === "held" ? `held ${seat}` : null;
+};
+
+/**
+ * The route's first link and the next, in one sentence: "You know Casey, who knows Robin." It says "knows" only when the link
+ * has the evidence, else what the first person is there: "You know Robin, who is their Fractional CMO now."
+ */
+export function wayLine(r: R): string {
+  const a = r.nodes[1];
+  if (!a) return "";
+  const A = named(a) ? firstOf(a.label) : low(a.label);
+  const start = youKnowFirst(r) ? `You know ${A}` : A.charAt(0).toUpperCase() + A.slice(1);
+  if (r.between === 0) return youKnowFirst(r) ? `${start}.` : `${start} decides there.`;
+  const b = r.nodes[2];
+  const where = whereOf(a);
+  // A seat of their own there is said by the seat: who they know there is a guess unless it is on file.
+  const knows = r.links[1]?.knows && b && !b.company ? `knows ${named(b) ? firstOf(b.label) : low(b.label)}` : null;
+  const tail = a.at === "holds" ? where : (knows ?? where);
+  if (!tail) return `${start}.`;
+  return youKnowFirst(r) ? `${start}, who ${tail}.` : `${start} ${tail}.`;
+}
+
+/** Letters a line of the route picture holds at 360 wide. */
+const PIC_LINE = 13;
+/**
+ * A title under a face in the route picture: one or two short lines of whole words at phone width. "Co-Founder and Chief
+ * Executive Officer" is "Co-Founder and CEO", "Holds their fractional Growth seat" is "Fractional Growth". The full title is
+ * on the person's card.
+ */
+export function picTitle(raw: string | null | undefined): string | null {
+  let t = String(raw ?? "").split("·")[0].replace(/\s+/g, " ").trim();
+  if (!t) return null;
+  const seat = /^(Holds|Held) their (?:fractional )?(.+?) seat$/i.exec(t);
+  if (seat) t = /^holds$/i.test(seat[1]) ? `Fractional ${seat[2]}` : `Past ${seat[2]}`;
+  t = shorten(t).split(/[,|;(]|\s[-–]\s/)[0].trim();
+  const words = t.split(" ");
+  const kept: string[] = [];
+  let line = 0;
+  let len = 0;
+  for (const w of words) {
+    if (len && len + 1 + w.length > PIC_LINE) {
+      if (line === 1) break;
+      line = 1;
+      len = w.length;
+    } else len += (len ? 1 : 0) + w.length;
+    kept.push(w);
+  }
+  while (kept.length < words.length && kept.length > 1 && /^(of|and|for|the|&|to|in|at)$/i.test(kept[kept.length - 1])) kept.pop();
+  // A word joiner on each side of a hyphen: "Co-Founder" never breaks in the middle.
+  return kept.join(" ").replace(/(\p{L})-(\p{L})/gu, "$1\u2060-\u2060$2") + (kept.length < words.length ? "…" : "");
+}

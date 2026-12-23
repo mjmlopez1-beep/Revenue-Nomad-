@@ -378,7 +378,7 @@ export function routeLines(t: RouteText, company: string): { who: string; whoSub
   const decider = t.decider.company ? `No decision maker listed at ${company} yet.` : `${t.decider.label}${dSub ? `, ${dSub},` : ""} decides at ${company}.${opens ? " Their name opens on the record." : ""}`;
   const howLine = howWords(t.how) ?? "";
   if (t.through)
-    return { who: `Go through ${t.through.label}.`, whoSub: t.through.sub, how: howLine, decider, act: t.through.locked ? "Ask for an intro" : `Ask ${first(t.through.label)}`, to: "through" };
+    return { who: t.catchUp ? `Catch up with ${t.through.label}.` : `Go through ${t.through.label}.`, whoSub: t.through.sub, how: howLine, decider, act: t.catchUp ? `Catch up with ${t.through.locked ? "them" : first(t.through.label)}` : t.through.locked ? "Ask for an intro" : `Ask ${first(t.through.label)}`, to: "through" };
   const named = !t.decider.locked && !t.decider.company;
   return { who: t.cold || !named ? `Write to ${named ? t.decider.label : "whoever decides"} directly.` : `Write to ${t.decider.label} yourself.`, whoSub: null, how: howLine, decider, act: named ? `Write to ${first(t.decider.label)}` : "Write a note", to: "decider" };
 }
@@ -420,7 +420,8 @@ export function writeToWords(n: { label: string; locked?: boolean; company?: boo
  * The ask on a way in, by who the first person is, in the one set of words (owner's experience audit, Dec 22, 2026): someone
  * in between is "Ask Dana"; whoever decides is "Write to Ana", known or not, never an intro to themself.
  */
-export function askOf(w: Pick<WarmRow, "direct" | "hiringNow" | "src">, first?: string | null): { k: "intro" | "discuss" | "reconnect" | "write"; l: string } {
+export function askOf(w: Pick<WarmRow, "direct" | "hiringNow" | "src"> & Partial<Pick<WarmRow, "route">>, first?: string | null): { k: "intro" | "discuss" | "reconnect" | "write"; l: string } {
+  if (w.route?.catchUp) return { k: "reconnect", l: `Catch up with ${first ?? "them"}` };
   if (!w.direct) return { k: "intro", l: first ? `Ask ${first}` : "Ask for an intro" };
   if (w.src === "direct") return { k: "write", l: first ? `Write to ${first}` : "Write to them" };
   return { k: w.hiringNow ? "discuss" : "reconnect", l: first ? `Write to ${first}` : "Write a note" };

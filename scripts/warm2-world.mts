@@ -34,6 +34,8 @@ const engagements = [
   role("e_br_r", CO.brightline, "Sales"), seat("e_br_t", CO.brightline, "Finance", "Theo Marsmade", ym(5), null),
   role("e_ma_r", CO.mapleton, "Sales"), seat("e_ma_t", CO.mapleton, "Finance", "Theo Marsmade", ym(20), ym(6)),
   role("e_lo_r", CO.locked, "Sales"),
+  // A large employer: working there too says nothing about knowing Theo.
+  seat("e_of_t", CO.off, "Finance", "Theo Marsmade", ym(9), null),
   // Someone the viewer blocked, someone who blocked the viewer, and someone who keeps out of the directory.
   role("e_sh_r", CO.shut, "Sales"), seat("e_sh_1", CO.shut, "Finance", "Rex Blockmade", ym(9), null), seat("e_sh_2", CO.shut, "Marketing", "Bea Shunmade", ym(9), null), seat("e_sh_3", CO.shut, "Operations", "Hana Hidemade", ym(9), null),
   // The viewer's own past seat, so shared ground is real.
@@ -115,7 +117,8 @@ export const state = {
   leaderArrivals: [{ companyId: CO.tidewell, fn: "Operations", at: ago(3) }],
   network: {
     mem_jo: { google: link(true), cal: cal("jo") },
-    mem_go: { google: link(true), cal: cal("go") },
+    // A contact with Theo's exact name and nothing else: Merlin asks, never guesses.
+    mem_go: { google: link(true), cal: cal("go"), con: { at: ago(0), companies: {}, unmatched: 1, real: 0, sameName: [{ key: "theo.m@home.example", email: "theo.m@home.example", name: "Theo Marsmade", src: ["contacts"] }] } },
     mem_out: { google: link(false), cal: cal("out") },
   },
   names: {},

@@ -21,8 +21,10 @@
  *   noPathSteps   no warm path: the three next steps (the leader, the company's own pages, a note).
  */
 import { seatTitle } from "@/lib/seatTitle";
+import { goingNow } from "@/lib/seatNow";
 import { wayInKind, type WayInKind } from "@/lib/wayIn";
 import type { Cell, CompanyRec, EngagementRec, PersonRec } from "@/lib/tableTypes";
+import type { CoInfo } from "../model";
 import type { KnownPersonView } from "@/lib/paths/types";
 import { FN_HEADS, decidesByTitle, deciderRank, largeCompany, smallCompany } from "@/lib/decidesTitle";
 import { withCommas } from "@/lib/withCommas";
@@ -235,7 +237,7 @@ export function seatsOf(i: CoLike, myFn: string | null): SeatLine[] {
     const endLocked = e.cells.end?.s === "locked";
     // Past only where it ended: an end month (shown or locked) or the record says Ended. A seat with no end and nothing
     // saying it ended is going, never "Past ... from Jun 2026" (owner release gate 2026-12-04).
-    const active = status === "Active" || endRaw === "Ongoing" || (!endRaw && !endLocked && status !== "Ended");
+    const active = goingNow(status, endRaw, endLocked);
     const end = endRaw && endRaw !== "Ongoing" ? endRaw : null;
     const opV = op?.s === "value" ? op.v.trim() : "";
     const you = !!e.yours || (op?.s === "value" && !!op.member?.you);
@@ -302,7 +304,7 @@ export function seatWayDates(s: Pick<SeatLine, "start" | "end" | "active" | "mem
 export type SeatAct = "merlin" | "invite" | "profile" | "see" | "company";
 export interface SeatWay {
   s: SeatLine;
-  /** "Ana was their Fractional CTO", "Their current Fractional CMO could open the door." */
+  /** "Ana was their Fractional CTO", "Their current Fractional CMO works there now." */
   line: string;
   act: SeatAct;
 }
@@ -321,11 +323,30 @@ export function companyWayKind(best: { between: number; src?: string } | null | 
  * member's own seat, never a current fractional in their own function, never a seat with nobody
  * on file, and never a name the record doesn't show.
  */
-export function seatWays(seats: SeatLine[]): SeatWay[] {
+/** The picture of whoever goes by this name at the company, from their seat there: every page draws the same one. */
+export function picOf(i: CoInfo, name: string | null | undefined): EngagementRec["holderPic"] | null {
+  if (!name) return null;
+  const k = nameKey(name);
+  for (const e of i.c.engagements) {
+    const op = e.cells.operator as { s: string; v?: string } | undefined;
+    if (e.holderPic && op?.s === "value" && op.v && nameKey(op.v) === k) return e.holderPic;
+  }
+  return null;
+}
+
+/** The seat a name holds there now, else the latest they held: a fractional's note is a peer's (lib/outreachStory.ts peerNote). */
+export function seatOfName(i: CoInfo, name: string | null | undefined, myFn: string | null = null): SeatLine | null {
+  if (!name || i.c.hidden) return null;
+  const k = nameKey(name);
+  const mine = seatsOf(i, myFn).filter((s) => !s.you && s.name && nameKey(s.name) === k);
+  return mine.find((s) => s.active) ?? mine[0] ?? null;
+}
+
+export function seatWays(seats: SeatLine[], /** The People list: a fractional there now in the member's own function is on it too, to catch up with. Never a way in. */ peers = false): SeatWay[] {
   const out: SeatWay[] = [];
   const seen = new Set<string>();
   for (const s of seats) {
-    if (s.you || s.rival || s.holder === "nobody" || s.holder === "hidden") continue;
+    if (s.you || (s.rival && !(peers && s.name)) || s.holder === "nobody" || s.holder === "hidden") continue;
     if (s.name) {
       const k = nameKey(s.name);
       if (seen.has(k)) continue;
@@ -335,8 +356,8 @@ export function seatWays(seats: SeatLine[]): SeatWay[] {
     const line = s.name
       ? `${firstWord(s.name)} ${s.active ? "is" : "was"} their ${s.what}`
       : s.active
-        ? `Their current ${s.what} could open the door.`
-        : `Their former ${s.what}${s.endYear ? ` (until ${s.endYear})` : ""} could open the door.`;
+        ? `Their current ${s.what} works there now.`
+        : `Their former ${s.what}${s.endYear ? ` (until ${s.endYear})` : ""} may know who decides.`;
     const act: SeatAct = s.name ? (s.member ? "merlin" : s.invite ? "invite" : "profile") : s.holder === "locked" ? "see" : "company";
     out.push({ s, line, act });
   }
@@ -364,7 +385,7 @@ export function pastFractionalRoutes<C extends CoLike>(cos: readonly C[], myFn: 
 export interface BeforeWay<C> {
   i: C;
   way: SeatWay;
-  /** The company is locked: the way in is described ("Their former fractional CTO could open the door"), and who it is opens with the company. */
+  /** The company is locked: the way in is described ("Their former fractional CTO may know who decides"), and who it is opens with the company. */
   locked: boolean;
 }
 

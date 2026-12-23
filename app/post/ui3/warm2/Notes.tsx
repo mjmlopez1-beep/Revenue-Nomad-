@@ -16,7 +16,10 @@ import { HowThis } from "../../HowThis";
 import { draftKey, useApprove } from "../../send/Send";
 import { useSend } from "../../send/sendStore";
 import { SENT_NOT_YET, SENT_YES, SubjectBox, sentHead, useSentAsk } from "../../SentAsk";
+import { useKnown } from "../../network/usePaths";
 import { useApp } from "../../shell/pages";
+import { SameCard } from "../CompanyPeople";
+import { nameKey } from "../coIntel";
 import { useLayer } from "../../ui";
 import { keepWay, markWay } from "../askRoute";
 import { Ic } from "../icons";
@@ -50,6 +53,21 @@ export function Sheet({ tab, title, onClose, children }: { tab: string; title: s
         </h2>
         {children}
       </div>
+    </div>
+  );
+}
+
+/**
+ * One of the member's own contacts has exactly this person's name, and Merlin has no email for them: "Is this your contact?",
+ * the question the company page asks (lib/paths/same.ts), in place of a note with nowhere to go.
+ */
+export function useSame(who: W2Who | null): ReactNode {
+  const known = useKnown().known;
+  const ask = !who || who.email ? null : known?.asks?.find((a) => nameKey(a.name) === nameKey(who.name));
+  if (!ask || !who) return null;
+  return (
+    <div data-w2-same>
+      <SameCard ask={ask} seat={ask.seats[0]} who={who.first} onSaid={staleW2} />
     </div>
   );
 }

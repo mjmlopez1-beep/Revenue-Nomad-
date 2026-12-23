@@ -29,6 +29,7 @@ import type { IntroPlanView } from "./intro";
 import type { OddsBand, PathBand, PathLevel, RouteType, WayBand, Zone } from "./rank";
 import type { ExportStore } from "../linkedin/types";
 import type { TieLabel } from "./tieLabel";
+import { canIntroduce, catchUpRoute } from "./ties";
 
 /* ---------- what is kept ---------- */
 
@@ -87,12 +88,34 @@ export interface MemberPaths {
   csv?: ContactsStore;
   /** People the member said are "Not a relationship": their own keys (KnownPersonView.key), at most AWAY_MAX. */
   away?: string[];
+  /** Contacts from these files the member said are, or are not, a fractional on a seat (lib/paths/same.ts), at most SAME_MAX. */
+  same?: SameSaid[];
   /** When the member uploaded a file (ISO), the last IMPORTS_DAILY: the daily limit. Not derived from any file. */
   imports?: string[];
   /** Suggested additions (lib/paths/suggest.ts, RN_SUGGEST): the member's "no" and "added" keys, one-way hashes, never a name. */
   suggest?: { skip: string[]; added: string[] };
   /** Their LinkedIn data export (lib/linkedin): only the derived parts of each use they ticked. */
   lix?: ExportStore;
+}
+
+/** The member's answer to "Is this your contact?" (lib/paths/same.ts): the seat, the name it was asked about, and which of their own contacts. Theirs alone. */
+export interface SameSaid {
+  /** Internal seat id. */
+  seat: string;
+  /** The name both had, as names are matched. */
+  n: string;
+  /** The member's own contact keys: "g:" from Google, "l:" LinkedIn, "c:" their contacts file. */
+  keys: string[];
+  yes: boolean;
+  at: string;
+}
+export const SAME_MAX = 500;
+/** One question for the page: a fractional on a seat, and the member's own contacts with the same name. */
+export interface SameAsk {
+  /** Public seat ids of theirs the member can see. */
+  seats: string[];
+  name: string;
+  options: { token: string; email: string | null; line: string }[];
 }
 
 /** State.paths: member id -> what they uploaded. Nobody else's answer ever reads another member's entry. */
@@ -331,6 +354,8 @@ export interface KnownPersonView {
   away: boolean;
   /** Seats (public ids) the member's own contact matched as their holder ("You know this person"), at companies they can see. */
   seats?: string[];
+  /** The member said this contact is the fractional on those seats ("Yes, that's them"). */
+  said?: true;
   /** Which of the member's Google sources they came from (Contacts, Gmail, Calendar), for the exact source line. */
   gsrc?: NetSource[];
   /** The day they connected on LinkedIn (YYYY-MM-DD), from the member's own connections file. */
@@ -365,6 +390,8 @@ export interface KnownView {
    * listed apart from `people` (they don't work there), for the seat holder's card. The member's own, like `people`.
    */
   holders?: KnownPersonView[];
+  /** "Is this your contact?" (lib/paths/same.ts): fractionals whose name one of the member's own contacts has, waiting for a yes or no. */
+  asks?: SameAsk[];
   /** What each source brought, as counts. */
   sources: { google: boolean; linkedin: number | null; csv: number | null; messages: number };
   /**
@@ -473,8 +500,12 @@ export interface RouteNode {
   initials: string;
   /** The name is behind a lock (the label says what they are instead). */
   locked?: boolean;
-  /** The last node is the company itself (nobody who decides is on file). */
+  /** The last node is the company itself (nobody who decides is on file, or nothing says the one before knows them). */
   company?: boolean;
+  /** What they are at the company itself: they work there, hold a fractional seat there now, or held one. */
+  at?: "works" | "holds" | "held";
+  /** The seat there by the title every page gives it ("Fractional CGO", lib/seatTitle.ts), when they hold or held one. */
+  seat?: string;
 }
 
 /** One link between two nodes: its strength (0 to 1), its word and what it rests on ("6 messages on Merlin"). */
@@ -493,6 +524,8 @@ export interface RouteLink {
   level?: PathLevel;
   strength: number;
   words: string;
+  /** The two know each other, on evidence (lib/paths/evidence.ts): without it no page says "knows" or "can introduce you" (lib/paths/ties.ts). */
+  knows?: true;
   /** Where Merlin knows it from, in a few words: "Your Google contacts and calendar", "Seats on Merlin". */
   from?: string;
 }
@@ -769,10 +802,14 @@ export interface RouteText {
   decider: { label: string; sub: string | null; locked: boolean; company: boolean };
   /** Nobody in between and the member has never met them: a note out of the blue. */
   cold: boolean;
+  /** The person to go through holds a seat there now: the member catches up with them, never asks for an introduction. */
+  catchUp?: true;
+  /** The evidence says that person can introduce the member to the next one (lib/paths/ties.ts canIntroduce). */
+  intro?: true;
 }
 
 /** A route's text (RouteText) from the route itself: the same words whether Warm Paths has the drawing or only the list. */
-export function routeTextOf(v: Pick<RouteView, "nodes" | "links" | "between" | "src">): RouteText | null {
+export function routeTextOf(v: Pick<RouteView, "nodes" | "links" | "between" | "src" | "type" | "way">): RouteText | null {
   const last = v.nodes[v.nodes.length - 1];
   const l0 = v.links[0];
   if (!last || !l0 || v.nodes.length < 2) return null;
@@ -782,6 +819,8 @@ export function routeTextOf(v: Pick<RouteView, "nodes" | "links" | "between" | "
     how: { words: l0.words, rel: l0.rel, from: l0.from ?? null },
     decider: { label: last.label, sub: last.sub, locked: !!last.locked, company: !!last.company },
     cold: v.between === 0 && (v.src === "direct" || !!l0.none),
+    ...(catchUpRoute(v) ? { catchUp: true as const } : {}),
+    ...(canIntroduce(v) ? { intro: true as const } : {}),
   };
 }
 

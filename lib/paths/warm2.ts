@@ -32,6 +32,7 @@ import { worldOf } from "./world";
 import { personOfContact, type Contact } from "./find";
 import type { RoutesState } from "./plan";
 import { routeTextOf } from "./types";
+import { catchUpRoute } from "./ties";
 import {
   QUIET_DAYS, W2_MAP_COS, W2_MAP_PEOPLE, W2_PAGE, W2_SIDE, aOf, askNote, orderWays, peerNote, plural,
   type OpenAsk, type Rel, type W2Card, type W2Co, type W2Company, type W2Found, type W2Has, type W2Help, type W2Hit, type W2Home, type W2List, type W2Map, type W2Meet, type W2Person, type W2Row, type W2Waiting, type W2Way, type W2Who, type W2Zone,
@@ -282,7 +283,7 @@ function whoOf(cx: Cx, id: string, c: Contact | null, member: string | null): W2
   };
 }
 /** A fellow fractional in a seat there now, by their own title or the seat itself (a member's own way in is always a seat). */
-const peerOf = (w: Pick<AllWay, "there" | "member" | "decides">, fractional: boolean) => w.there === "works there" && !w.decides && (fractional || !!w.member);
+const peerOf = (w: Pick<AllWay, "there" | "member" | "decides" | "peer">, fractional: boolean) => !w.decides && (w.peer || (w.there === "works there" && (fractional || !!w.member)));
 const memOf = (cx: Cx, c: Contact) => cx.people.memberOf.get(c.key) ?? c.member ?? null;
 /** The person a way in goes through, by its keys. */
 const wayWho = (cx: Cx, w: Pick<AllWay, "contact" | "member">): W2Who | null => {
@@ -357,7 +358,7 @@ function wayView(cx: Cx, co: W2Co, id: string, w: AllWay, p: W2Who, built: Map<s
   const peer = peerOf(w, p.fractional);
   const step = b?.view.steps.find((x) => x.note)?.note ?? null;
   const note = step ? { subject: step.subject, body: step.body } : (b?.note ?? (co.name ? askNote(p.first, co.name, sign) : null));
-  if (peer) return { route: w.id, who: p, there: w.there, decides: false, peer, asked: askedHere(cx, p, id), note: co.name ? peerNote(p.first, co.name, sign, !!p.member) : null };
+  if (peer) return { route: w.id, who: p, there: w.there, decides: false, peer, asked: askedHere(cx, p, id), note: w.peer && step ? note : co.name ? peerNote(p.first, co.name, sign, !!p.member) : null };
   return { route: w.id, who: p, there: w.there, decides: w.decides, peer, asked: askedHere(cx, p, id), note };
 }
 
@@ -646,7 +647,7 @@ export async function w2Company(token: string | null, pub: string, nowMs = Date.
   const base = { on: true as const, watching: v.following, known: knownTally(cx.seed, cx.s, cx.m, nowMs).known, closeness: closeness(has) };
   if (v.locked) return { ...base, co: coView(cx, id, kept, kept ? placeOf(cx, kept).zone : null), locked: true, decider: null, ways: [], more: 0, meet: [], direct: null };
   const built = routesOf(cx.seed, cx.s, cx.m, id, nowMs);
-  const x: AllCo = kept ?? { id, visible: true, openRole: v.openRole, row: null, ways: built.filter((b) => b.src !== "direct").map((b) => ({ id: b.view.id, contact: b.contact, member: b.member, src: b.src, raw: b.raw, decides: b.view.between === 0, there: b.there })) };
+  const x: AllCo = kept ?? { id, visible: true, openRole: v.openRole, row: null, ways: built.filter((b) => b.src !== "direct").map((b) => ({ id: b.view.id, contact: b.contact, member: b.member, src: b.src, raw: b.raw, decides: b.view.between === 0, there: b.there, peer: catchUpRoute(b.view) })) };
   const pl = placeOf(cx, x);
   const co = coView(cx, id, x, pl.zone);
   const at = new Map(built.map((b) => [b.view.id, b]));

@@ -876,6 +876,12 @@ html:has(.tp-app.ui3):has(.pc.u3) .tp-sheet-wrap { z-index: 80; }
 .ui3 .pc-st[data-state="have"] { border-color: var(--m-forest-3); background: var(--m-forest-wash); }
 .ui3 .pc-st[data-state="unlock"] { border-color: var(--m-gold-soft); background: var(--m-gold-wash); }
 .ui3 .pc-st[data-state="missing"] { border-style: dashed; }
+.ui3 .pc-st[data-state="ask"] { border-color: var(--m-gold-soft); background: var(--m-panel); gap: 8px; }
+.ui3 .pc-same-o { display: grid; gap: 2px; min-width: 0; }
+.ui3 .pc-same-l { display: grid; gap: 8px; justify-items: start; }
+.ui3 .pc-same-b { display: grid; gap: 2px; width: 100%; min-height: 48px; padding: 8px 12px; border: 1px solid var(--m-line-2); border-radius: 10px; background: var(--m-panel); color: var(--m-ink); font: inherit; text-align: left; cursor: pointer; }
+.ui3 .pc-same-b:hover { border-color: var(--m-forest-3); }
+.ui3 .pc-same .pc-v { font-size: var(--m-fs-14); font-weight: 600; overflow-wrap: anywhere; }
 .ui3 .pc-st-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .ui3 .pc-st-l { font-size: var(--m-fs-12); font-weight: 700; color: var(--m-muted); }
 .ui3 .pc-st-h b { font-size: var(--m-fs-14); font-weight: 650; color: var(--m-ink); }

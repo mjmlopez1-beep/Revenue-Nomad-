@@ -226,6 +226,23 @@ async function main() {
   const later = await G.saveFromClaude(mem, [entry("Max Aftermade", "no.example")] as never);
   check("after the Keep, a save is in at once again", !("waiting" in (later as object)), later);
 
+  /* ---------- who knows whom, and whose contact this is ---------- */
+  console.log("\nOnly proven ties, and Is this your contact?");
+  const bright = await company("jo", X.CO.brightline);
+  check("a large employer is not a tie: Marcus works where Theo has a seat, and is no way into Theo's other clients", !bright.ways.some((w) => w.who.first === "Marcus") && bright.co.zone === "find", bright.ways);
+  const everyCo = await Promise.all(Object.values(X.CO).map((id) => company("jo", id)));
+  const said = everyCo.flatMap((c) => c.ways ?? []);
+  check("each person the member knows is their own way in, once a company, and none is said to know another of them", said.length > 5 && said.every((w) => !said.some((o) => o.who.id !== w.who.id && w.there.includes(o.who.first))), said.map((w) => w.there));
+  check("who is in the seat now is caught up with, in the one engine's note, never asked for an introduction", said.filter((w) => w.peer).length >= 3 && said.filter((w) => w.peer).every((w) => /[Hh]ow is it going/.test(w.note?.body ?? "") && !/introduc|who (decides|leads)|right person/i.test(w.note!.body)), said.filter((w) => w.peer).map((w) => w.note?.body));
+  const asks = async () => ((await P.knownView(X.TOK("go"))) as { asks?: import("../lib/paths/types.ts").SameAsk[] }).asks ?? [];
+  const q = (await asks()).find((a) => a.name === "Theo Marsmade");
+  const theoOf = async () => (await search("go", "Theo Mars")).people[0];
+  const t0 = await person("go", (await theoOf()).id);
+  check("a contact with the same name only: asked about, and until then Theo is someone new with no email said", !!q && q.options.length === 1 && t0.who.rel === "new" && !t0.who.email, { q, who: t0.who });
+  await P.setSame(X.TOK("go"), q!.seats[0], q!.options[0].token, false);
+  const t1 = await person("go", (await theoOf()).id);
+  check("...yes: known, with the address, and the companies they open are the member's own ways in", t1.who.rel === "known" && t1.who.email === "theo.m@home.example" && !(await asks()).some((a) => a.name === "Theo Marsmade") && (await company("go", X.CO.brightline)).ways.some((w) => w.who.first === "Theo"), t1.who);
+
   /* ---------- nothing of it reaches a pod or a message ---------- */
   const { readFileSync, readdirSync, statSync } = await import("node:fs");
   const files = (d: string): string[] => readdirSync(d).flatMap((f) => ((p) => (statSync(p).isDirectory() ? files(p) : [p]))(path.join(d, f)));

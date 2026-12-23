@@ -242,7 +242,7 @@ export function NoteSheet({
   const first = to ? firstOf(to.name) : null;
   const way = m.way;
   const holder = way.kind === "holder" ? way : null;
-  const onMerlin = facts.kind === "holderMessage" && !!holder;
+  const onMerlin = facts.kind === "holderMessage" && !!holder?.member;
   const invite = facts.kind === "holderInvite" && holder ? holder : null;
   const linkKept = !invite || !facts.link || body.includes(facts.link);
   // Copied, or opened in their mail: nothing went out yet, so no stage changes. Merlin asks, and one tap says it went

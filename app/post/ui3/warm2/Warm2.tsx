@@ -36,7 +36,7 @@ import { CoCard, Face, Fan, Logo, Search, type Act, type FanNode } from "./bits"
 import { staleW2, useW2 } from "./data";
 import { DeeperCard, FoundCard } from "./Deeper";
 import { MapView } from "./Map2";
-import { NoteSheet, type Job } from "./Notes";
+import { NoteSheet, useSame, type Job } from "./Notes";
 import "../auditPages.css";
 import "./warm2.css";
 
@@ -466,6 +466,7 @@ function Person({ id, nav }: { id: string; nav: Nav }) {
   const home = useW2<W2Home>("home");
   const google = !!home.data?.has.google;
   const p = r.data;
+  const same = useSame(p?.who ?? null);
   if (r.gone) return <PageHead title="Merlin can't show this person now." line="Go back and pick someone else." />;
   if (!p) return r.failed ? <Failed what="This person" line={r.failed} retry={r.reload} /> : <Wait big line="Loading who they can help with" shape="list" head="Warm Paths" />;
   const w = p.who;
@@ -488,15 +489,16 @@ function Person({ id, nav }: { id: string; nav: Nav }) {
       <div className={end.length ? "w2-split" : undefined}>
         {end.length ? <Fan mid={[{ key: w.id, label: w.first, pic: <Face w={w} s={40} />, tone: w.rel === "new" ? "new" : "warm" }]} end={end} /> : null}
         <div className="w2-side">
+          {same}
           {main || invite || p.cos.length ? (
             <section className="m-panel m-panel-b w2-ppl" aria-label={`What ${w.first} could open`}>
               {main ? (
-                <button type="button" className="m-btn m-btn-primary w2-wide" data-w2-step={step?.kind} onClick={act}>
+                <button type="button" className={`m-btn ${same ? "m-btn-secondary" : "m-btn-primary"} w2-wide`} data-w2-step={step?.kind} onClick={act}>
                   {main}
                 </button>
               ) : null}
               {invite ? (
-                <button type="button" className={`m-btn ${main ? "m-btn-secondary" : "m-btn-primary"} w2-wide`} data-w2-invite onClick={() => nav.job({ kind: "invite", who: w })}>
+                <button type="button" className={`m-btn ${main || same ? "m-btn-secondary" : "m-btn-primary"} w2-wide`} data-w2-invite onClick={() => nav.job({ kind: "invite", who: w })}>
                   Invite to Merlin
                 </button>
               ) : null}
@@ -518,7 +520,7 @@ function Person({ id, nav }: { id: string; nav: Nav }) {
                           Asked
                         </span>
                       ) : ask && s && x.way.route ? (
-                        <button type="button" className={`m-btn ${k ? "m-btn-secondary" : "m-btn-primary"}`} onClick={() => nav.act(x.way, x.co)}>
+                        <button type="button" className={`m-btn ${k || same ? "m-btn-secondary" : "m-btn-primary"}`} onClick={() => nav.act(x.way, x.co)}>
                           {s.label}
                         </button>
                       ) : w.rel === "closed" ? (

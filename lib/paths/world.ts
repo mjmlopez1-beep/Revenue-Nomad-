@@ -12,6 +12,8 @@
 import { carriedAcross, committedVersion, fractionalInternals as F, tableInternals as T, type Seed, type State } from "../table";
 import { makeDirectory, type Directory } from "../google/compute";
 import { monthIdx, type WCompany, type WLeader, type WPerson, type WSeat, type World } from "./find";
+import { isSmall } from "./evidence";
+import { goingNow, statedNow } from "../seatNow";
 import { nameCo, personKey, slugOf } from "./match";
 import { operatorsOf } from "./operators";
 import { californian } from "../california";
@@ -56,7 +58,7 @@ export function worldOf(seed: Seed, s: State, nowMs = Date.now()): World {
   const shownName = new Map(ops.filter((o) => o.memberId && o.directory).map((o) => [o.memberId!, o.name]));
 
   const companies = new Map<string, WCompany>();
-  for (const c of g.companies.values()) companies.set(c.id, { id: c.id, name: c.name, kind: T.live(c, s, "industry") });
+  for (const c of g.companies.values()) companies.set(c.id, { id: c.id, name: c.name, kind: T.live(c, s, "industry"), small: isSmall(T.live(c, s, "employees")) });
 
   const seats = new Map<string, WSeat>();
   const seatsAt = new Map<string, WSeat[]>();
@@ -72,9 +74,11 @@ export function worldOf(seed: Seed, s: State, nowMs = Date.now()): World {
       const status = T.live(e, s, "status");
       const end = T.live(e, s, "end");
       const from = monthIdx(T.live(e, s, "start"));
-      const active = status === "Active" || (end ?? "").toLowerCase() === "ongoing";
-      const to = active ? month : (monthIdx(end) ?? from);
-      const seat: WSeat = { id, companyId: e.companyId, fn: T.fnOf(e, s), from, to, active, person: key };
+      const active = goingNow(status, end);
+      // "At the same time" is proven only where the record says the seat is going, never from a blank end.
+      const sure = statedNow(status, end);
+      const to = sure ? month : (monthIdx(end) ?? from);
+      const seat: WSeat = { id, companyId: e.companyId, fn: T.fnOf(e, s), from, to, active, sure, person: key };
       seats.set(id, seat);
       push(seatsAt, e.companyId, seat);
       person.seats.push(id);

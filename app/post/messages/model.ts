@@ -171,6 +171,8 @@ export function contextLine(c: ConversationRec, k: Kind, lead?: LeadRec | null):
       return c.started ? `You asked ${first} to team up on ${co}. This is your shared thread.` : `${first} asked you to team up on ${co}. This is your shared thread.`;
     case "lead":
       if (!lead) return `You and ${first} are fellow fractionals on Merlin.`;
+      // Null while the company is locked to the reader (it was locked to the sender too): nothing opened, so nothing says so.
+      if (!lead.name) return lead.side === "to-you" ? `${first} referred a company to you.` : `You referred ${lower(companyWords(c, lead))} to ${first}.`;
       return lead.side === "to-you" ? `${first} referred a company to you. ${companyWords(c, lead)} is open for you, free, and for nobody else.` : `You referred ${lower(companyWords(c, lead))} to ${first}. It opened free for them alone.`;
     default:
       return c.started ? `You wrote to ${first} about their ${seatAt(c)}.` : `${first} unlocked your ${seatAt(c)} and wants to talk.`;
