@@ -886,6 +886,11 @@ async function radarViewOf(seed: Seed, s: State, m: Member, nowMs: number, dayAs
   const current = byDayIn(widest);
   const count = (d: string) => new Set((current.get(d) ?? []).map((x) => x.c)).size;
   const latest = list.find((d) => count(d) > 0) ?? today;
+  // Each company at the newest of those days that lists it: "3 new companies" over several days never counts one twice.
+  const newestAt = new Map<string, string>();
+  for (const d of list) for (const x of current.get(d) ?? []) if (!newestAt.has(x.c)) newestAt.set(x.c, d);
+  const once = new Map<string, number>();
+  for (const d of newestAt.values()) once.set(d, (once.get(d) ?? 0) + 1);
   const day = inKeep ? asked! : ranged ? today : latest;
   // The page's ranges: each company once, at its latest day in the range, by the signals that happened in it.
   const cut = (n: number) => rangeRows(n === widest ? current : byDayIn(n), kept.slice(0, n));
@@ -961,7 +966,7 @@ async function radarViewOf(seed: Seed, s: State, m: Member, nowMs: number, dayAs
     day,
     today,
     ...(dayAsked != null && dayAsked !== "" && !inKeep ? { expired: true } : {}),
-    days: list.map((d) => ({ day: d, companies: count(d) })),
+    days: list.map((d) => ({ day: d, companies: count(d), once: once.get(d) ?? 0 })),
     ...(ranged ? { range, ranges, since } : {}),
     rows: rows.map(({ co: _co, ...r }) => r), // eslint-disable-line @typescript-eslint/no-unused-vars
     email: emailEnabled() && EMAIL_RE.test(m.email),

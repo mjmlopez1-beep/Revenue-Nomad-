@@ -20,7 +20,7 @@ import { took } from "./slow";
 import { movesFor, ledBy, warmFor, type MovesAnswer } from "./movesView";
 import { buildMove, moveFacts } from "./moves";
 import { radarView } from "./radar";
-import { sigAgeDays } from "./radar/types";
+import { companiesIn, sigAgeDays, type RadarDayCount } from "./radar/types";
 import { committedVersion, loadSeed, loadState, memberByToken } from "./table";
 import type { Me } from "./tableTypes";
 import { pipelineViewFor } from "./pipelineActions";
@@ -125,13 +125,13 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
 }
 
 /** What changed since the member's last visit, two weeks or more ago: replies, meetings and companies Crystal Ball brought. */
-export function awayOf(pipe: Pick<PipelineView, "entries">, days: readonly { day: string; companies: number }[], since: string | null, nowMs: number): DayAway | null {
+export function awayOf(pipe: Pick<PipelineView, "entries">, days: readonly RadarDayCount[], since: string | null, nowMs: number): DayAway | null {
   const at = Date.parse(since ?? "");
   if (!Number.isFinite(at) || nowMs - at < AWAY_DAYS * 86_400_000) return null;
   const iso = new Date(at).toISOString();
   const n = (k: "replied" | "meeting") => pipe.entries.filter((e) => (e.dates[k] ?? "") > iso).length;
   // The same count as "new in Crystal Ball" since a visit (lib/today.ts).
-  const companies = days.filter((d) => d.day >= iso.slice(0, 10)).reduce((k, d) => k + d.companies, 0);
+  const companies = companiesIn(days, (d) => d >= iso.slice(0, 10));
   return { days: Math.floor((nowMs - at) / 86_400_000), replies: n("replied"), meetings: n("meeting"), companies };
 }
 

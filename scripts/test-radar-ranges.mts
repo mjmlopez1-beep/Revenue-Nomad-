@@ -254,8 +254,14 @@ async function main() {
   check("the days new is counted from are the last 7, the same with or without ranges", JSON.stringify(home?.days) === JSON.stringify(week?.days) && home?.days.length === 7 && home.days[0].companies === 2 && home.days[1].companies === 2, home?.days);
   const td = (await todayView(RAE, iso(-2 * DAY) + "", Date.now()))!;
   check("?today=1's new count is the latest day's, not a range's", td.radar.newCount === 2 && td.radar.day === ago(0), td.radar);
-  check("its since count is the days after the last visit, as before", td.since?.radar === (home?.days ?? []).filter((d) => d.day >= iso(-2 * DAY).slice(0, 10)).reduce((n, d) => n + d.companies, 0), td.since);
-  check("the page's own since count (todayModel radarSince) is unchanged", radarSince(home!, `${ago(2)}T12:00:00.000Z`) === 4 && radarSince(home!, null) === 2);
+  // Changed (Dec 23, 2026): one of them is listed on both days, and "new companies" counts companies: it was counted twice.
+  const since = async (from: string) => {
+    const co = new Set<string>();
+    for (const d of home!.days) if (d.day >= from && d.companies) for (const id of ids(await radar.radarView(RAE, d.day))) co.add(id);
+    return co.size;
+  };
+  check("its since count is the companies of the days since the last visit, each once", td.since?.radar === (await since(ago(2))) && td.since?.radar === 3, td.since);
+  check("the page's own since count (todayModel radarSince) says the same", radarSince(home!, `${ago(2)}T12:00:00.000Z`) === (await since(ago(1))) && radarSince(home!, null) === 2);
 
   /* ---------- plans ---------- */
   // Owner, 2026-12-01: nothing in Crystal Ball is locked on the trial, Pro or Close. The trial opens up to 40 companies a
