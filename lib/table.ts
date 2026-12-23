@@ -6712,14 +6712,98 @@ export async function buildView(token: string | null, opts: { asMember?: boolean
   if (me && !opts.fresh) {
     await prepare(seed, s);
     const asMember = !!opts.asMember && isAdmin(me);
-    if (!isAdmin(me) && accessFor(s, me.id) === "open" && openPartsOn()) return timed("table.open:all", () => openView(seed, s, me, !!opts.sharedCodes));
-    if ((isAdmin(me) && !asMember) || accessFor(s, me.id) === "open") return timed("table.viewer:all", () => viewerView(seed, s, me, asMember));
-    return timed("table.member:all", () => memberView(seed, s, me, asMember));
+    if (!isAdmin(me) && accessFor(s, me.id) === "open" && openPartsOn()) return keptChecked(seed, s, me, asMember, timed("table.open:all", () => openView(seed, s, me, !!opts.sharedCodes)));
+    if ((isAdmin(me) && !asMember) || accessFor(s, me.id) === "open") return keptChecked(seed, s, me, asMember, timed("table.viewer:all", () => viewerView(seed, s, me, asMember)));
+    return keptChecked(seed, s, me, asMember, timed("table.member:all", () => memberView(seed, s, me, asMember)));
   }
   if (me) return timed("table.full:all", () => fullView(seed, s, me, !!opts.asMember && isAdmin(me)));
   if (statsCache && statsCache.seed === seed && Date.now() - statsCache.at < ANON_FRESH)
     return { demo: !!seed.demo, me: null, companies: [], stats: statsCache.stats, ledger: [], reported: [], email: emailEnabled(), contact: contactInfo(), version: viewVersion(statsCache.s) };
   return anonView(seed, s);
+}
+
+/* ---------- a kept table compared with one built now, now and then ---------- */
+
+/**
+ * A few companies of a table just answered from kept records, built again for the same member on the same state and
+ * compared: at most one table every RN_KEPT_CHECK_MS (10 minutes unless set, 0 is off), after the answer has gone, in the
+ * view queue. The log gets counts and the names of the fields that differ (from the code, never a value, a member or a
+ * company): "kept table check: 8 records, 1 differs at leads.teamAt". A kept record may be up to SHARED_KEEP_MS old, so a
+ * field that hangs on the clock can differ by rights (clockField); any other never can.
+ */
+const KEPT_CHECK_MS = () => {
+  const n = Number(process.env.RN_KEPT_CHECK_MS);
+  return process.env.RN_KEPT_CHECK_MS && Number.isFinite(n) && n >= 0 ? n : 10 * 60_000;
+};
+const KEPT_CHECK_ROWS = 8;
+/** Checks said in one line while nothing differs: about one an hour. */
+const KEPT_CHECK_SAY = 6;
+let keptCheckAt = performance.now();
+let keptCheckOn = false;
+const keptTally = { checks: 0, records: 0, differ: 0, wrong: 0, fields: new Set<string>() };
+/** For the checks: what the comparisons found since the start, and whether one is under way. */
+export const keptCheckStats = () => ({ ...keptTally, fields: [...keptTally.fields].sort(), running: keptCheckOn });
+/**
+ * The fields of a record that hang on the clock, or on a site's icon being found: a record kept a few minutes may rightly
+ * differ there. None decides what a member may see. Anything else is said as "NOT THE CLOCK". scripts/test-viewparts.mts
+ * moves the clock and holds the list to it.
+ */
+export const clockField = (at: string) => /^(friendly|leads)\.|^leads$|^iconDomain$|(^|\.)cells\.\w+\.(vat|pay|prove)$/.test(at);
+/** The names of the fields two records differ at: list places as "#", nothing that is not one of the code's own names. */
+export function differsAt(a: unknown, b: unknown, at = "", out: Set<string> = new Set()): Set<string> {
+  if (a === b || out.size >= 12) return out;
+  const both = !!a && !!b && typeof a === "object" && typeof b === "object" && Array.isArray(a) === Array.isArray(b);
+  if (!both || (Array.isArray(a) && a.length !== (b as unknown[]).length)) {
+    if (a !== undefined || b !== undefined) out.add(/^[\w.#]{1,80}$/.test(at) ? at : "a field");
+    return out;
+  }
+  const [x, y] = [a, b] as Record<string, unknown>[];
+  for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) differsAt(x[k], y[k], `${at ? `${at}.` : ""}${Array.isArray(a) ? "#" : k}`, out);
+  return out;
+}
+function keptChecked(seed: Seed, s: State, me: Member, asMember: boolean, answer: Promise<View>): Promise<View> {
+  const every = KEPT_CHECK_MS();
+  if (!every || keptCheckOn || performance.now() - keptCheckAt < every || !served(s)) return answer;
+  keptCheckOn = true;
+  keptCheckAt = performance.now();
+  void answer
+    .then((v) => inSlot(() => keptCheck(seed, s, me, asMember, v)))
+    .catch(() => {})
+    .finally(() => (keptCheckOn = false));
+  return answer;
+}
+async function keptCheck(seed: Seed, s: State, me: Member, asMember: boolean, v: View): Promise<void> {
+  if (!v.companies.length) return;
+  const g = viewGraph(seed, s);
+  const ix = companyIndex(g);
+  // Companies side by side in the table, from anywhere in it: a run of records as a page or a block of the answer holds them.
+  const from = Math.floor(Math.random() * v.companies.length);
+  const rows = v.companies.slice(from, from + KEPT_CHECK_ROWS);
+  const ids = new Set(rows.map((r) => ix.get(r.id)).filter((x): x is string => !!x));
+  const now = new Map((await timed("table.keptcheck:all", () => fullView(seed, s, me, asMember, ids, false))).companies.map((c) => [c.id, c]));
+  // The shared invite code reads as the member's own (View.codes).
+  const swap = v.codes ? [`?ref=${encodeURIComponent(v.codes.from)}`, `?ref=${encodeURIComponent(v.codes.to)}`] : null;
+  const plain = (r: CompanyRec | undefined) => {
+    const text = JSON.stringify(r ?? null);
+    return swap ? text.split(swap[0]).join(swap[1]) : text;
+  };
+  const at = new Set<string>();
+  let differ = 0;
+  for (const r of rows) {
+    const [a, b] = [plain(r), plain(now.get(r.id))];
+    if (a === b) continue;
+    differ++;
+    const found = differsAt(JSON.parse(a), JSON.parse(b));
+    for (const f of found.size ? found : ["order"]) at.add(f);
+  }
+  const wrong = [...at].some((f) => !clockField(f));
+  keptTally.checks++;
+  keptTally.records += rows.length;
+  keptTally.differ += differ;
+  if (wrong) keptTally.wrong++;
+  for (const f of at) if (keptTally.fields.size < 40) keptTally.fields.add(f);
+  if (differ) console.log(`kept table check: ${rows.length} records, ${differ} ${differ === 1 ? "differs" : "differ"} at ${[...at].sort().slice(0, 12).join(", ")}${wrong ? " NOT THE CLOCK" : ""}`);
+  else if (keptTally.checks % KEPT_CHECK_SAY === 0) console.log(`kept table check: ${keptTally.records} records in ${keptTally.checks} checks, ${keptTally.differ} differed`);
 }
 
 /**
