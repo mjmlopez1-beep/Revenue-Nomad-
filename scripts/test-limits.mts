@@ -343,6 +343,7 @@ const REGISTERED: [string, string, string][] = [
   ["SEEN_MAX", "lib/people/moves.ts", "Team page leavers kept in all (State.peopleSeen)."],
   ["MAX_CLIENTS", "lib/starter/again.ts", "Second pass for fractionals: past clients one person is looked for at. No member reaches it."],
   ["MAX_FAILS", "lib/starter/again.ts", "Second pass for fractionals: failed calls in a row before a data provider is left out of the run. No member reaches it."],
+  ["ROWS_MAX", "lib/steps/read.ts", "Steps read for one person's visits in the admin: past it, only the newest whole visits show. No member reaches it."],
   ["PERSON_MAX", "lib/starter/again.ts", "Credits one person can cost in the second pass for fractionals, at the listed prices: the admin card's ceiling. No member reaches it."],
 ];
 
