@@ -70,7 +70,7 @@ async function build(token: string, member: string, nowMs: number): Promise<Kept
   // When it started: a change of the member's own made while it was worked out leaves it stale.
   const startedAt = Date.now();
   // The pipeline is a list here: a read of it that fails fails the page's (it says so, with Try again), never "0 in your pipeline".
-  const [view, paths, warm, pipe] = await Promise.all([buildView(token), pathsView(token, nowMs).catch(() => null), warmView(token, nowMs).catch(() => null), pipelineViewFor(token, nowMs)]);
+  const [view, paths, warm, pipe] = await Promise.all([buildView(token, { metrics: false }), pathsView(token, nowMs).catch(() => null), warmView(token, nowMs).catch(() => null), pipelineViewFor(token, nowMs)]);
   if (!view.me) throw new Error("signed out");
   const me = view.me;
   const infos = deriveAll(view.companies);

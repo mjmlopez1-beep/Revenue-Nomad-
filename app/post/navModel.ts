@@ -75,7 +75,7 @@ export interface NavInput {
     /** ?p=<page> for each page. */
     page: (p: AppPageKey) => string;
   };
-  /** An admin, not seeing the table as a member (Me.admin with View.admin). */
+  /** An admin, not seeing the table as a member (Me.admin). */
   admin: boolean;
   /** Billing is live (Me.plan): Plan and billing is listed. */
   plan?: PlanView;

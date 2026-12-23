@@ -3,8 +3,8 @@
 /**
  * Pilot metrics, for admins: the admin portal (app/post/admin2/Portal.tsx, the owner's approved mockups of Dec 17, 2026,
  * cleaned up Dec 18) with the admin tools that keep their own state, each in its tab (toolSlots). Everything here comes
- * from View.admin (AdminStats), with every test account left out (lib/table.ts testAccountsOf). Without the admin block
- * (not an admin) the page renders nothing.
+ * from GET /api/admin/metrics (AdminStats), read when this page opens and again when the table changes, with every test
+ * account left out (lib/table.ts testAccountsOf). For anyone who is not an admin the page renders nothing.
  *
  * Two lists let an admin act: who added the most this week (with "Remove everything this
  * member added", behind a confirm), and the open roles members said they took.
@@ -871,18 +871,17 @@ function PublicNames({ n, refresh }: { n: NonNullable<AdminStats["names"]>; refr
  * the starter and Claim your seat emails (each Send only after the admin's tap), test members, close an account and the
  * jobs. Test accounts are left out of every count (lib/table.ts testAccountsOf, metricsState).
  */
-function toolSlots(view: View, refresh: () => Promise<void>, open: (memberId: string) => void, flags?: Record<string, { opened: boolean }>): Slots {
-  const a = view.admin!;
+function toolSlots(a: AdminStats | null, view: View, refresh: () => Promise<void>, open: (memberId: string) => void, flags?: Record<string, { opened: boolean }>): Slots {
   return {
     // [google network] counts only: no names, no emails (nothing with RN_GOOGLE off).
     "growth.network": <NetworkMetrics Card={Card} Rows={Rows} />,
     // Every member: status, plan, joined, last seen (lib/adminMembers.ts).
     "members.list": <MembersListCard onOpen={open} flags={flags} />,
-    "members.adds": a.recentAdds ? <RecentAdds rows={a.recentAdds} /> : null,
+    "members.adds": a?.recentAdds ? <RecentAdds rows={a.recentAdds} /> : null,
     // Data accuracy (GET /api/admin/accuracy): counts only.
     "data.accuracy": <DataAccuracy />,
     "data.requests":
-      a.roleClaims || a.seatClaims || a.names || a.pendingSeats ? (
+      a && (a.roleClaims || a.seatClaims || a.names || a.pendingSeats) ? (
         <>
           {a.pendingSeats && <PendingSeats rows={a.pendingSeats} refresh={refresh} />}
           {a.names && <PublicNames n={a.names} refresh={refresh} />}
@@ -890,7 +889,7 @@ function toolSlots(view: View, refresh: () => Promise<void>, open: (memberId: st
           {a.seatClaims && <RoleClaims rows={a.seatClaims.map((c) => ({ ...c, closed: false }))} seats />}
         </>
       ) : null,
-    "data.jobs": (
+    "data.jobs": a ? (
       <>
         <Scan a={a} lastOkAt={view.scan ? view.scan.lastOkAt ?? (a.boards ? null : undefined) : undefined} />
         {a.about && <AboutFill a={a} />}
@@ -898,7 +897,7 @@ function toolSlots(view: View, refresh: () => Promise<void>, open: (memberId: st
         {a.funding && <FundingFilings a={a} refresh={refresh} />}
         {a.investors && <InvestorPortfolios a={a} />}
       </>
-    ),
+    ) : null,
     // Starter emails: a pilot or a full run with a credit cap, counts only (lib/starter). Claim your seat is in it: nothing sends before Send.
     "tools.starter": <StarterEmails />,
     // Test members: try Merlin as a brand-new member, with a one-time sign-in link (lib/testMembers.ts).
@@ -910,21 +909,57 @@ function toolSlots(view: View, refresh: () => Promise<void>, open: (memberId: st
   };
 }
 
-/** The admin portal (app/post/admin2/Portal.tsx), with the admin tools in their tabs. Admins only (View.admin). */
+/** GET /api/admin/metrics: the last answer asked for wins, and one that failed leaves the numbers on the page. */
+function useMetrics(on: boolean, version: string | undefined) {
+  const [a, setA] = useState<AdminStats | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const turn = useRef(0);
+  const load = useCallback(async () => {
+    const n = ++turn.current;
+    const r = await fetch("/api/admin/metrics", { cache: "no-store", headers: { accept: "application/json" } }).catch(() => null);
+    const j = (await r?.json().catch(() => null)) as { admin?: AdminStats; error?: string } | null;
+    if (n !== turn.current) return;
+    if (r?.ok && j?.admin) {
+      setA(j.admin);
+      setError(null);
+    } else setError(j?.error ?? "The admin numbers didn't load. Refresh the page.");
+  }, []);
+  useEffect(() => {
+    if (on) void load();
+  }, [on, version, load]);
+  return { a, error, load };
+}
+
+/** The admin portal (app/post/admin2/Portal.tsx), with the admin tools in their tabs. Admins only (Me.admin). */
 export function Admin({ view, refresh }: { view: View; refresh: () => Promise<void> }) {
-  const slots = useCallback((open: (memberId: string) => void, flags?: Record<string, { opened: boolean }>) => toolSlots(view, refresh, open, flags), [view, refresh]);
+  const on = !!view.me?.admin;
+  const { a, error, load } = useMetrics(on, view.version);
+  // A tool that changed something, or a job's card while it runs, reads both again.
+  const both = useCallback(async () => void (await Promise.all([refresh(), load()])), [refresh, load]);
+  const slots = useCallback((open: (memberId: string) => void, flags?: Record<string, { opened: boolean }>) => toolSlots(a, view, both, open, flags), [a, view, both]);
   const at = useHash();
-  if (!view.admin) return null;
+  if (!on) return null;
+  // Which admin it is comes with the numbers (AdminStats.v3): neither is drawn before them. When they fail, the portal before says so, with its tools.
+  if (!a && !error)
+    return (
+      <div className="page-wide ap">
+        <div className="ap-pad">
+          <p className="ap-sub" role="status">
+            Loading the numbers
+          </p>
+        </div>
+      </div>
+    );
   // The new pages (RN_ADMIN3), with the portal before one tap away until every item has its home (#/old).
-  if (view.admin.v3 && at !== "old") return <Portal3 view={view} slots={slots} />;
+  if (a?.v3 && at !== "old") return <Portal3 view={view} stats={a} slots={slots} />;
   return (
     <>
-      {view.admin.v3 ? (
+      {a?.v3 ? (
         <button type="button" className="ap-btn ghost" onClick={() => goTo("controls")} data-a3-new>
           Back to the new admin
         </button>
       ) : null}
-      <AdminPortal view={view} slots={slots} />
+      <AdminPortal a={a} failed={a ? null : error} slots={slots} />
     </>
   );
 }

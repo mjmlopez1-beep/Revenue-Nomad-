@@ -40,7 +40,7 @@ export async function firstPage(
     const today = await todayView(token, opts.since ?? null);
     return today ? { today } : null;
   }
-  const view = await buildView(token, { asMember: opts.asMember });
+  const view = await buildView(token, { asMember: opts.asMember, metrics: false });
   if (!view.me) return null;
   opts.built?.(view);
   const from = Math.max(0, Math.floor(Number(opts.from) || 0));
