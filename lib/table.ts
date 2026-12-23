@@ -224,7 +224,7 @@ import { ui3Me, ui3Setting } from "./ui3";
 import { errorHealth } from "./errorRate";
 import { inCalifornia, nameMayShow } from "./california";
 import { CONFIRM_CLAWBACK_DAYS, CONFIRM_SYSTEM_SAY, CONTACT_SEEN_SAY, PROVE_LIMIT_SAY, PROVE_MISS_SAY, PROVE_TRIES, proveNorm, proveOk, type ProveField } from "./confirmWords";
-import { displayCompanyName, tidyCompanyName } from "./companyDisplayName";
+import { displayCompanyName, LINK_NOTE, tidyCompanyName, withoutLinkNote } from "./companyDisplayName";
 import { isTestConversation, madeUpMembers } from "./testRecords";
 import { cleanupLine, cleanupOff, cleanupTargets, noCounts, planCleanup, planEmpty, type CleanupMark, type CleanupPart } from "./testCleanupCore";
 import { outOfRoom } from "./keptDir";
@@ -2937,7 +2937,7 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
     // A name a member typed is shown as they typed it ("TEST - delete me" stays whole, never "TEST"): only a name read
     // off a website or a scan has a tagline to drop (CLAUDE.md: when a member tells us about their own work, we take it).
     const typed = c.by !== "scan" && c.by !== "review";
-    const node: CompanyNode = { id: c.id, seedFields: { name: c.name }, name: typed ? tidyCompanyName(c.name) : displayCompanyName(c.name) };
+    const node: CompanyNode = { id: c.id, seedFields: { name: c.name }, name: typed ? c.name.replace(LINK_NOTE, " ").replace(/\s+/g, " ").trim() || c.name : displayCompanyName(c.name) };
     if (c.by === "scan") researchFill(seed, s, node);
     g.companies.set(c.id, node);
   }
@@ -11562,7 +11562,7 @@ export async function perform(
           if (a.companyId && a.operatorMemberId === "me" && !pickedCo) throw new ActionError(gone("company"));
           const typedName = pickedCo ? pickedCo.name : a.company;
           if ([...stripInvisible(String(typedName ?? "")).trim()].length > COMPANY_NAME_MAX) throw new ActionError(`Keep the company's name to ${COMPANY_NAME_MAX} characters.`);
-          const name = tidy(pickedCo ? typedName : tidyCompanyName(tidy(typedName, COMPANY_NAME_MAX)), COMPANY_NAME_MAX);
+          const name = pickedCo ? tidy(typedName, COMPANY_NAME_MAX) : withoutLinkNote(tidy(typedName, COMPANY_NAME_MAX));
           if (name.length < 2) throw new ActionError("What's the company called?");
           if (!keyOfCompany(name)) throw new ActionError("That doesn't read as a company name. Type the name the company goes by.");
           if (name.toLowerCase() === HIDDEN_COMPANY.toLowerCase() || name.toLowerCase() === "hidden company") throw new ActionError("That's Merlin's placeholder for a company you haven't unlocked. Type the real name.");

@@ -9,10 +9,11 @@
  *                        more); the first letter capitalised when the name starts in lowercase and is not
  *                        a brand written that way (eBay, iCIMS, monday.com).
  *
- *   tidyCompanyName      a name pasted or read with a link's own words on it, on any name, a member's own too (live audit,
- *                        Dec 2026: "acme.com/ (opens in new tab)" was a company's name): the note for a screen reader
- *                        dropped, and a web address ("https://www.acme.com/") as the name in it ("Acme"). A name with
- *                        neither comes back as it was: "monday.com" and "TEST - delete me" stay whole.
+ *   tidyCompanyName      a name read off a page with a link's own words on it (live audit, Dec 2026: "acme.com/ (opens in
+ *                        new tab)" was a company's name): the note for a screen reader dropped, and a web address
+ *                        ("https://www.acme.com/") as the name in it ("Acme"). A name with neither comes back as it was:
+ *                        "monday.com" and "TEST - delete me" stay whole. Never on a name a member typed: only
+ *                        withoutLinkNote is, since an address they type is how their company is found (lib/table.ts add).
  *
  * Display only: what is stored is never rewritten here (lib/table.ts graph() shows the clean name and
  * keeps the stored one as it was). A name that doesn't fit the rules comes back as it was.
@@ -55,9 +56,12 @@ function capitalised(name: string): string {
 }
 
 /** What a link says for a screen reader, copied along with its text. */
-const LINK_NOTE = /\s*[([]?\s*\b(?:external link[,;:]?\s*)?(?:opens?|opening)\s+(?:in|an?)\s+(?:an?\s+)?(?:new|external|another)\s+(?:browser\s+)?(?:tab|window|site)\b\.?\s*[)\]]?/gi;
+export const LINK_NOTE = /\s*[([]?\s*\b(?:external link[,;:]?\s*)?(?:opens?|opening)\s+(?:in|an?)\s+(?:an?\s+)?(?:new|external|another)\s+(?:browser\s+)?(?:tab|window|site)\b\.?\s*[)\]]?/gi;
 /** A whole web address: a scheme, "www." or a path says it is one, never a brand that is its domain ("monday.com"). */
 const ADDRESS = /^(?:https?:\/\/(?:www\.)?|www\.)?((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,})(?:[/?#]\S*)?$/i;
+
+/** A name without the note a link carries for a screen reader, which nobody types: it came along with a paste. */
+export const withoutLinkNote = (name: string): string => name.replace(LINK_NOTE, " ").replace(/\s+/g, " ").trim() || name.trim();
 
 /** A name without a link's own words on it (see the header). */
 export function tidyCompanyName(raw: string | null | undefined): string {
