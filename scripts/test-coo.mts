@@ -72,6 +72,12 @@ const open = Object.fromEntries(ids.flatMap((id, i) => [[`${id}.identity`, ["m_s
 // Each member's own LinkedIn file has another COO at every company.
 const rows = NAMES.map((c, i) => ({ f: `${FIRST[i]}a`, l: "Overbeck", c, p: "Chief Operating Officer", d: "2024-02-02", u: `overbeck-${i}-fake` }));
 const li = { linkedin: { at: iso(1), rows } };
+// The same COO, met last week, in the member's Google calendar: my_network counts only people they have been in touch with.
+const day = (d: number) => iso(d).slice(0, 10);
+const net = {
+  google: { token: "sealed-made-up", email: "x@example.com", scopes: ["https://www.googleapis.com/auth/calendar.readonly"], connectedAt: iso(40), syncedAt: iso(0), status: "ok" },
+  cal: { at: iso(0), unmatched: 0, real: NAMES.length, companies: Object.fromEntries(NAMES.map((_, i) => [ids[i], { domain: `coo${i}.test`, meetings: 3, last: day(7), people: [{ key: `overbeck@coo${i}.test`, email: `overbeck@coo${i}.test`, name: `${FIRST[i]}a Overbeck`, title: "Chief Operating Officer", meetings: 3, both: true, first: day(90), last: day(7), src: ["calendar"] }] }])) },
+};
 writeFileSync(
   path.join(dir, "intel.json"),
   JSON.stringify({
@@ -79,9 +85,10 @@ writeFileSync(
     seen: { m_sal: iso(1), m_ora: iso(1) },
     profiles: { m_sal: { function: "Sales", title: "Fractional VP Sales", onboarded: true }, m_ora: { function: "Operations", title: "Fractional VP Operations", onboarded: true } },
     paths: { m_sal: li, m_ora: li },
+    network: { m_sal: net, m_ora: net },
   }),
 );
-Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "intel-seed.json"), RN_ID_SECRET: "coo-test", RN_LOGO_LOOKUP: "off", RN_DIGEST: "0", RN_PUBLIC_URL: "https://post.example.com" });
+Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "intel-seed.json"), RN_ID_SECRET: "coo-test", RN_LOGO_LOOKUP: "off", RN_DIGEST: "0", RN_GOOGLE: "1", RN_PUBLIC_URL: "https://post.example.com" });
 for (const k of ["RESEND_API_KEY", "RN_SCAN", "RN_BILLING", "RN_INTEL_SEED_KEY", "RN_EMAIL_API_URL"]) delete process.env[k];
 globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
 
@@ -92,7 +99,7 @@ const CI = await import("../app/post/ui3/coIntel");
 const W = await import("../lib/paths/ways");
 const Ix = await import("../lib/paths/index");
 const { waysIn } = await import("../lib/mcp/ways");
-const { getCompany } = await import("../lib/mcp/tools");
+const { getCompany, myNetwork } = await import("../lib/mcp/tools");
 const { firstWinInput } = await import("../lib/firstWinView");
 const O = { origin: "https://post.example.com" };
 const { hiringCompany } = await import("../lib/hiringNow");
@@ -133,6 +140,10 @@ for (const who of [{ id: "m_sal", tok: "tok-sal", fn: "Sales", title: "Fractiona
     const g = JSON.stringify(await getCompany({ member: m, ...O } as never, { company: pub(id) }));
     return new RegExp(`${FIRST[k]} Tarnlow[^{}]*"decision_maker":true`).test(g);
   });
+  const known = (await myNetwork({ member: m, ...O } as never)) as unknown as { companies?: { company_id: string; people: number; decision_makers: number }[]; structuredContent?: { companies: { company_id: string; people: number; decision_makers: number }[] } };
+  const listed = known.companies ?? known.structuredContent?.companies ?? [];
+  check("my_network lists all seven, with the one person met at each", listed.length === ids.length && listed.every((c) => c.people === 1), listed);
+  await surface("my_network: the count of who decides", (id) => listed.find((c) => c.company_id === pub(id))?.decision_makers === 1);
   const { x } = await firstWinInput(m, Date.now(), mv);
   await surface("the count of deciders they know in their network", (id) => x.decide.get(pub(id)));
   await surface("a note's greeting", (id) => deciderName(m, pub(id)));
