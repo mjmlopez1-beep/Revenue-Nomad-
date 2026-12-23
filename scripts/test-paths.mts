@@ -243,9 +243,9 @@ async function main() {
   console.log("\nBefore the import: Google and messages only");
   const v0 = await view();
   check("no LinkedIn yet", v0.on && v0.linkedin === null && v0.importsLeft === 3);
-  // A COO the member knows decides on a fractional hire, whatever the function (lib/decidesTitle.ts: the CEO, a founder, the
-  // COO, or who leads the function; live audit Dec 2026).
-  check("Rae (Google) is already a way into Northwind: the COO, who decides there", (await at("c_north")).some((p) => p.via.name === "Rae Kim" && p.kind === "leads"));
+  // A COO the member knows, for a Sales fractional, works there: a way in, never "who decides" by a title Merlin's own decider
+  // rule doesn't count (lib/decidesTitle.ts, owner release gate 2026-12-04).
+  check("Rae (Google) is already a way into Northwind: she works there, a way in", (await at("c_north")).some((p) => p.via.name === "Rae Kim" && p.kind === "works"));
   check("Kai, a member Ana messaged, holds Hollow Peak's seat: a 1st degree way in", (await at("c_hollow")).some((p) => p.via.name === "Kai Lane" && p.kind === "seat" && p.degree === 1 && p.via.src.includes("messages")), await at("c_hollow"));
 
   console.log("\nThe import");

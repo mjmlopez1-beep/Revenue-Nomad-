@@ -7,7 +7,10 @@
  *               are words and names in other languages stay
  *   stored      records an older reader left: false people move aside (never deleted, a count in the log), once, and leave
  *               the record, the paths, the approach, the connector and the leader status; people a member added stay
- *   deciding    the CEO, a founder, the COO or who leads the function; never a director of part of it, a fundraiser for a
+ *   safe        a person a member added, confirmed, unlocked or has in a pipeline is left alone; a second start changes
+ *               nothing; an admin can put one back, and no later read or start takes them off again
+ *   mail        the weekly email, the alerts and the Crystal Ball emails name none of them
+ *   deciding    the CEO, a founder or who leads the function (the COO, for RevOps and Operations); never a director of part of it, a fundraiser for a
  *               sales seat, or someone whose title names another company
  *   first       "their first <role>" only at a company of up to 50 people with nobody in the function
  *   boards      another company's postings never join one with a similar name; one joined before moves aside
@@ -19,6 +22,7 @@
  *   npx tsx scripts/test-not-people.mts
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PAGES } from "./not-people-pages";
@@ -41,11 +45,16 @@ const seed = {
     co("c_bigone", "Aardvark Systems", "aardvark.test", "1,001+"),
     co("c_bigtwo", "Badger Systems", "badger.test", "1,001+"),
     co("c_fit", "Zebra Systems", "zebra.test", "51–200"),
+    co("c_held", "Heldfast", "heldfast.test", "51–200"),
     co("c_link", "zephyrline.test/ (opens in new tab)", "zephyrline.test", "11–50"),
   ],
   engagements: ["c_bigone", "c_bigtwo", "c_fit"].map((c) => seat(`e_${c}`, c, "Marketing")),
   contacts: [],
 };
+// Merlin is loaded before its files are written: a leader's record id is made from their name.
+Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "intel-seed.json"), RN_ID_SECRET: "not-people-test" });
+const { tableInternals: I } = await import("../lib/table");
+const HELD = "https://heldfast.test/";
 const HOME = "https://acme-robotics.test/";
 const rec = (functions: object, extra = {}) => ({ status: "found", checkedAt: iso(5), readAt: iso(5), ok: true, v: 4, team: true, teamAt: iso(5), functions, ...extra });
 const live = (value: string) => ({ value, by: "m1", at: iso(1), status: "live" });
@@ -53,12 +62,15 @@ const state = {
   ledger: [],
   // The member is on Pro with every company open, so what is missing below is missing because nobody is shown it.
   billing: { members: { m1: { trialStartedAt: iso(60), trialEndsAt: iso(39), proUntil: iso(-20), interval: "month", paidSince: iso(39), subscriptionId: "sub_m1", tier: "pro" } }, events: [], payments: [], ended: [] },
-  unlocks: Object.fromEntries(seed.companies.map((c) => [`${c.id}.identity`, ["m1"]])),
+  unlocks: { ...Object.fromEntries(seed.companies.map((c) => [`${c.id}.identity`, ["m1"]])), [`${I.leaderPersonId("c_held", "Data Rooms")}.name`]: ["m1"] },
   seen: { m1: iso(1) },
   profiles: { m1: { function: "Sales", title: "Fractional VP Sales", onboarded: true, icp: { industries: [], employees: ["11–50", "51–200"], revenue: [], countries: [] } } },
   // A person the member added, whose name reads like a heading: theirs, so it stays.
-  contacts: [{ id: "p_added", engagementId: null, companyId: "c_bad", by: "m1", at: iso(1) }],
-  values: { "p_added.name": live("Market Map"), "p_added.title": live("Head of Sales"), "p_added.relationship": live("Decision maker") },
+  contacts: [{ id: "p_added", engagementId: null, companyId: "c_bad", by: "m1", at: iso(1) }, { id: "p_held", engagementId: null, companyId: "c_held", by: "m1", at: iso(1) }],
+  // What members did about people an older reader made up at Heldfast: one unlocked, one confirmed, one in a pipeline, one added by hand under the same name.
+  verifications: { [`${I.leaderPersonId("c_held", "Trust Center")}.name`]: [{ memberId: "m1", at: iso(2), verdict: "confirm" }] },
+  pipeline: { m1: { entries: [{ id: "d1", companyId: "c_held", stage: "reach", channel: "email", to: { label: "Cash Forecasting", name: "Cash Forecasting" }, dates: { reach: iso(2) }, via: {}, follow: 0, seen: {}, notes: [], log: [], source: "manual", createdAt: iso(2) }], intros: [] } },
+  values: { "p_held.name": live("Board Reporting"), "p_held.title": live("COO"), "p_added.name": live("Market Map"), "p_added.title": live("Head of Sales"), "p_added.relationship": live("Decision maker") },
   leaders: {
     c_bad: rec(
       { Sales: lead("Tool Catalog", "VP Sales", "VP", HOME), Operations: lead("Scenario Planner", "For: VP Strategy, Chief of Staff, COO", "C-level", HOME) },
@@ -67,6 +79,13 @@ const state = {
     c_mix: rec(
       { Sales: lead("Ned Okafor", "VP of Sales", "VP", "https://brindlecove.test/team"), Marketing: lead("Deal Desk", "Chief Marketing Officer", "C-level", "https://brindlecove.test/team") },
       { teamUrl: "https://brindlecove.test/team", top: lead("Dara Winslow", "CEO and co-founder, Zephyrline", "Top", "https://brindlecove.test/team") },
+    ),
+    c_held: rec(
+      {
+        Sales: lead("Data Rooms", "VP Sales", "VP", HELD), Marketing: lead("Trust Center", "CMO", "C-level", HELD), Finance: lead("Cash Forecasting", "CFO", "C-level", HELD),
+        Operations: lead("Board Reporting", "COO", "C-level", HELD), People: lead("Goal Setting", "Head of People", "Head", HELD),
+      },
+      { teamUrl: HELD },
     ),
     // Nobody but a heading there.
     c_fit: rec({ Sales: lead("Tool Catalog", "VP Sales", "VP", "https://zebra.test/") }, { teamUrl: "https://zebra.test/" }),
@@ -79,9 +98,14 @@ const state = {
 };
 writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(seed));
 writeFileSync(path.join(dir, "intel.json"), JSON.stringify(state));
-Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "intel-seed.json"), RN_STARTER_CREDITS: "25", RN_LOGO_LOOKUP: "off", RN_ID_SECRET: "not-people-test", RN_LEADERS: "1", RN_DIGEST: "0", RN_FREE_COMPANY: "off", RN_BILLING: "1", STRIPE_SECRET_KEY: "sk_test_np", STRIPE_WEBHOOK_SECRET: "whsec_test_np", STRIPE_PRICE_MONTH: "price_month_np", STRIPE_PRICE_YEAR: "price_year_np" });
-for (const k of ["RN_ABOUT", "RN_SCAN_TEST", "RESEND_API_KEY", "RN_REQUIRE_SEED", "RN_RADAR", "RN_INTEL_SEED_KEY", "RN_SCAN"]) delete process.env[k];
-globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
+Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "intel-seed.json"), RN_STARTER_CREDITS: "25", RN_LOGO_LOOKUP: "off", RN_ID_SECRET: "not-people-test", RN_LEADERS: "1", RN_DIGEST_ALL: "1", RN_RADAR: "1", RN_PEOPLE_MOVES: "1", RESEND_API_KEY: "test-key", RN_EMAIL_FROM: "Merlin <post@example.com>", RN_PUBLIC_URL: "https://post.example.com", RN_FREE_COMPANY: "off", RN_BILLING: "1", STRIPE_SECRET_KEY: "sk_test_np", STRIPE_WEBHOOK_SECRET: "whsec_test_np", STRIPE_PRICE_MONTH: "price_month_np", STRIPE_PRICE_YEAR: "price_year_np" });
+for (const k of ["RN_ABOUT", "RN_SCAN_TEST", "RN_REQUIRE_SEED", "RN_INTEL_SEED_KEY", "RN_SCAN"]) delete process.env[k];
+/** Every request Merlin makes is caught here: the emails are read below, nothing leaves the machine. */
+const sent: { url: string; body: string }[] = [];
+globalThis.fetch = (async (u: unknown, o?: { body?: unknown }) => {
+  sent.push({ url: String(u), body: String(o?.body ?? "") });
+  return new Response(JSON.stringify({ id: `m${sent.length}` }), { status: 200 });
+}) as typeof fetch;
 
 let passed = 0;
 let failed = 0;
@@ -134,9 +158,12 @@ check("a leader of another company is not this company's top leader", L.c_mix.as
 check("a good record is left as it was", L.c_ok.functions.Sales?.name === "Lena Brandt" && L.c_ok.top?.name === "Ivy Larkspur" && !L.c_ok.aside, L.c_ok);
 check("the news of a false leader goes aside with them, a real one's stays", (s.leaderArrivals ?? []).map((x) => x.companyId).join() === "c_ok" && L.c_bad.aside?.arrivals?.length === 1, s.leaderArrivals);
 const line = said.find((x) => x.startsWith("leaders: false people hidden"));
-check("the log has counts only", line === "leaders: false people hidden 6, team reads that were not a team page 2, at 3 companies, arrivals 1", line);
+check("the log has counts only", line === "leaders: false people hidden 7, team reads that were not a team page 3, at 4 companies, arrivals 1, left because a member has them 4", line);
 const once = JSON.stringify(L.c_bad);
 const n = noAside();
+const H = L.c_held;
+check("someone a member unlocked, confirmed, has in a pipeline or added by hand is left where they are", ["Sales:Data Rooms", "Marketing:Trust Center", "Finance:Cash Forecasting", "Operations:Board Reporting"].every((x) => H.functions[x.split(":")[0]]?.name === x.split(":")[1]), H);
+check("  one nobody has, beside them, is moved", !H.functions.People && H.aside?.functions?.People?.name === "Goal Setting", H.aside);
 check("a second pass changes nothing", !setAside(L.c_bad, "Acme Robotics", n) && !setAside(L.c_mix, "Brindlecove", n) && n.people === 0 && JSON.stringify(L.c_bad) === once, n);
 const fresh = { ...rec({ Sales: lead("Tool Catalog", "VP Sales", "VP", HOME) }), v: 0, by: 5 } as never;
 check("a record this reader made, marked to be read again, is not judged by the old rule", !setAside(fresh, "Acme Robotics", noAside()));
@@ -168,19 +195,91 @@ const st = leaderStatus({ fn: "Operations", c: bad as never, now: t0 });
 check("the leader status does not rest on the homepage: not checked yet, never 'none'", st.state === "unchecked", st);
 check("the member is told in Merlin's own words", !/\bwe\b/i.test(JSON.stringify(st)), st);
 
+console.log("\nA second start, and putting one back");
+await t.tableInternals.mutate((d) => void (d.flags.npSaved = true));
+await t.saved();
+/** Merlin started again on the same files, in a process of its own: what it logs of the clean-up, and the leaders it holds. */
+const again = () => {
+  const code = `import { loadState } from ${JSON.stringify(path.join(process.cwd(), "lib/table.ts"))}; const s = await loadState(); console.log("LEADERS " + JSON.stringify(s.leaders)); process.exit(0);`;
+  const file = path.join(process.cwd(), "scripts", `.np-again-${process.pid}.mts`);
+  writeFileSync(file, code);
+  try {
+    const out = execFileSync(process.execPath, ["--import", "tsx", file], { env: process.env, encoding: "utf8", maxBuffer: 1 << 26 });
+    return { said: out.split("\n").filter((x) => x.startsWith("leaders: ")), leaders: out.split("\n").find((x) => x.startsWith("LEADERS "))!.slice(8) };
+  } finally {
+    rmSync(file, { force: true });
+  }
+};
+s = await t.loadState();
+const two = again();
+check("Merlin started again on the cleaned file changes nothing and logs nothing", two.said.length === 0 && two.leaders === JSON.stringify(s.leaders), two.said);
+const admin = (a: object) => t.perform("tok-sal", a as never, "").then((r) => r.message, (e: Error) => `! ${e.message}`);
+process.env.RN_ADMIN_EMAILS = "";
+check("only an admin can put one back", /^! Only admins/.test(await admin({ type: "adminLeaderBack", companyId: pub("c_fit") })));
+process.env.RN_ADMIN_EMAILS = "sal@example.com";
+const who = await admin({ type: "adminLeaderBack", companyId: pub("c_fit") });
+check("an admin sees who is hidden at a company", who === "Hidden at Zebra Systems: Sales: Tool Catalog, VP Sales.", who);
+const backSaid = await admin({ type: "adminLeaderBack", companyId: pub("c_fit"), seat: "Sales" });
+s = await t.loadState();
+check("  and puts one back", backSaid === "Tool Catalog is back at Zebra Systems." && s.leaders!.c_fit.functions.Sales?.name === "Tool Catalog" && !s.leaders!.c_fit.aside?.functions?.Sales, backSaid);
+check("  once: a second tap says so", /^! Nobody is hidden/.test(await admin({ type: "adminLeaderBack", companyId: pub("c_fit"), seat: "Sales" })));
+await t.saved();
+const three = again();
+check("  they stay after another start", three.said.length === 0 && JSON.parse(three.leaders).c_fit.functions.Sales?.name === "Tool Catalog", three.said);
+await t.saveLeaders([{ companyId: "c_fit", status: "none", ok: true, functions: {}, pages: 2, team: true, teamUrl: "https://zebra.test/team", shown: ["zebra.test/", "zebra.test/team"], why: "no leaders found", url: "https://zebra.test/" } as never], null, iso(0));
+s = await t.loadState();
+check("  and after the site is read again without them", s.leaders!.c_fit.functions.Sales?.name === "Tool Catalog" && !(s.leaderDepartures ?? []).some((x) => x.companyId === "c_fit"), s.leaders!.c_fit);
+process.env.RN_ADMIN_EMAILS = "";
+await t.tableInternals.mutate((d) => void (delete d.leaders!.c_fit.functions.Sales));
+
 console.log("\nThe next read");
 await t.saveLeaders([{ companyId: "c_bad", status: "none", ok: true, functions: {}, pages: 1, team: false, why: "no leaders found", url: HOME } as never], null, iso(0));
 s = await t.loadState();
 check("what was set aside is kept through the next read, and stays out", s.leaders!.c_bad.aside?.functions?.Sales?.name === "Tool Catalog" && !Object.keys(s.leaders!.c_bad.functions).length, s.leaders!.c_bad);
 check("its going is no departure", !(s.leaderDepartures ?? []).some((x) => x.companyId === "c_bad"), s.leaderDepartures);
 
+/* ---------- mail ---------- */
+
+console.log("\nWhat goes out by email");
+await t.tableInternals.mutate((d) => {
+  // The member follows everything there is, so an alert that could name one would.
+  d.leaderArrivals = [...(d.leaderArrivals ?? []), ...["c_bad", "c_mix"].flatMap((c) => ["Sales", "Marketing", "Executive"].map((fn) => ({ companyId: c, fn, kind: "full-time", level: "VP", at: iso(0) }))), { companyId: "c_ok", fn: "Sales", kind: "full-time", level: "Head", at: iso(0) }] as never;
+  d.follows.m1 = ["c_bad", "c_mix", "c_ok"];
+  // Their own connections file has people of every one of those names, at another company before.
+  const row = (f: string, l: string) => ({ f, l, c: "Quillport", on: "2020-01-01" });
+  (d as { paths?: unknown }).paths = { m1: { linkedin: { at: iso(1), rows: [row("Tool", "Catalog"), row("Deal", "Desk"), row("Dara", "Winslow"), row("Lena", "Brandt")] } } };
+});
+sent.length = 0;
+const post = (n: number, company: string, website: string) => ({ key: `np${n}`, company, domain: website, title: "Fractional VP Sales", function: "Sales", type: "Fractional", url: `https://jobs.example.com/np${n}`, source: "boardx", postedAt: iso(0), seenAt: iso(0) });
+await t.applyScan({ roles: [post(1, "Acme Robotics", "acme-robotics.test"), post(2, "Brindlecove", "brindlecove.test")], sources: [{ source: "boardx", fetched: 2, matched: 2 }] } as never);
+const mailed = await t.sendDigests(undefined, "https://post.example.com");
+const R = await import("../lib/radar");
+const ball = await R.runRadar({ force: true, origin: "https://post.example.com" });
+await R.radarInstant().catch(() => 0);
+const E = await import("../lib/notify/events");
+await E.afterScan(new Date().toISOString());
+for (const n of [0, 1, 8]) await E.afterWatch(Date.now() + n * DAY, "https://post.example.com");
+const G = await import("../lib/grow");
+await G.growTick(Date.now(), "https://post.example.com").catch(() => undefined);
+await (await import("../lib/notify")).settled();
+const mail = sent.filter((x) => /resend|mail/i.test(x.url));
+const FALSE = /Tool Catalog|Scenario Planner|Related Content|Deal Desk|Dara Winslow|Goal Setting/;
+const subjects = mail.map((x) => (JSON.parse(x.body) as { subject?: string }).subject);
+check("the weekly email went out, on the new roles at these companies", mailed === 1 && mail.some((x) => /2 new Sales roles opened this week/.test(x.body)), subjects);
+check("so did Crystal Ball's, and the one on someone they know in a new job", ball.emails === 1 && subjects.some((x) => /Crystal Ball/.test(x ?? "")) && mail.some((x) => /Lena Brandt, someone you know, is a new Sales leader/.test(x.body)), subjects);
+check(`none of the ${mail.length} emails sent names one of them (${subjects.join(" | ")})`, mail.length > 0 && !mail.some((x) => FALSE.test(x.body)), mail.find((x) => FALSE.test(x.body))?.body.slice(0, 500));
+const KV = await import("../lib/notify/knownView");
+s = await t.loadState();
+const told = KV.newLeadersIn(s, t.tableInternals.graph(sd, s) as never, () => true).map((x) => x.nameKey);
+check("the alert \"someone you know has a new job\" has only real new leaders to tell of", told.some((x) => /lena/.test(x)) && !told.some((x) => /tool|deal|related|dara|scenario|goal/.test(x)), told);
+
 /* ---------- deciding ---------- */
 
 console.log("\nWho decides on a fractional hire");
 const may = (title: string, fn: string, c = "Acme Robotics") => D.mayDecide(title, fn, c);
-const yes: [string, string][] = [["CEO", "Sales"], ["Founder", "Sales"], ["Co-founder and CTO", "Sales"], ["COO", "Sales"], ["Chief Operating Officer", "Finance"], ["VP of Sales", "Sales"], ["Chief Revenue Officer", "Sales"], ["Head of Marketing", "Marketing"], ["CFO", "Finance"], ["VP Engineering", "Technology"], ["Owner", "People"]];
-check("the CEO, a founder, the COO and who leads the function", yes.every(([a, b]) => may(a, b)), yes.filter(([a, b]) => !may(a, b)));
-const no: [string, string][] = [["Director, Software Engineering", "Sales"], ["Director of Development", "Sales"], ["VP Engineering", "Sales"], ["CFO", "Sales"], ["Head of Sales Engineering", "Sales"], ["Product Owner", "Sales"], ["Chief of Staff to the CEO", "Sales"], ["Sales Associate", "Sales"]];
+const yes: [string, string][] = [["CEO", "Sales"], ["Founder", "Sales"], ["Co-founder and CTO", "Sales"], ["COO", "Operations"], ["Chief Operating Officer", "RevOps"], ["VP of Sales", "Sales"], ["Chief Revenue Officer", "Sales"], ["Head of Marketing", "Marketing"], ["CFO", "Finance"], ["VP Engineering", "Technology"], ["Owner", "People"]];
+check("the CEO, a founder and who leads the function, the COO for Operations and RevOps", yes.every(([a, b]) => may(a, b)), yes.filter(([a, b]) => !may(a, b)));
+const no: [string, string][] = [["Director, Software Engineering", "Sales"], ["Director of Development", "Sales"], ["VP Engineering", "Sales"], ["CFO", "Sales"], ["COO", "Sales"], ["Chief Operating Officer", "Finance"], ["Head of Sales Engineering", "Sales"], ["Product Owner", "Sales"], ["Chief of Staff to the CEO", "Sales"], ["Sales Associate", "Sales"]];
 check("not a director of engineering, a fundraiser, another function's head or a part of the function, for sales", !no.some(([a, b]) => may(a, b)), no.filter(([a, b]) => may(a, b)));
 const others: [string, string][] = [["CEO and co-founder, Zephyrline", "Acme Robotics"], ["CEO at Zephyrline", "Acme Robotics"], ["Founder of Zephyrline", "Acme Robotics"], ["VP Sales, Zephyrline Inc", "Acme Robotics"]];
 check("a title naming another company never decides at this one", others.every(([a, c]) => !!otherCompanyIn(a, c) && !may(a, "Sales", c)), others.map(([a, c]) => otherCompanyIn(a, c)));
@@ -232,6 +331,17 @@ check("a board that doesn't answer says nothing", (await A.checkGuess(lv, acme, 
 const guess = (slug: string, extra = {}) => ({ board: { ats: "workable", slug }, at: iso(3), via: "guess", ...extra });
 await t.tableInternals.mutate((d) => {
   d.scan.ats = { "acme-robotics.test": guess("acmewrong"), "oldfield.test": guess("oldfield"), "brindlecove.test": guess("down") } as never;
+  const track = (n: number, companyId: string, source: string) => {
+    const id = `e_np${n}`;
+    d.engagements.push({ id, companyId, by: "scan", at: iso(4) } as never);
+    for (const [f, v] of [["function", "Sales"], ["type", "Fractional"], ["role", "Fractional VP Sales"], ["status", "Open role"]]) d.values[`${id}.${f}`] = { value: v, by: "scan", at: iso(4), status: "live" } as never;
+    d.scan.roles[`track${n}`] = { engagementId: id, companyId, firstSeen: iso(4), lastSeen: iso(3), closedAt: null, url: `https://apply.workable.com/j/T${n}`, source } as never;
+  };
+  track(91, "c_bad", "careers:workable");
+  track(92, "c_bad", "boardx");
+  track(93, "c_ok", "careers:workable");
+  // Paid for on the wrong role, after it was last seen.
+  d.ledger.push({ memberId: "m1", delta: -1, reason: "unlock", ref: "e_np91.role", at: iso(1) } as never);
   d.careerRoles = { c_bad: { at: iso(3), roles: [{ title: "Sales Associate" }] }, c_ok: { at: iso(3), roles: [] } } as never;
 });
 const net = async (u: string) => (u.includes("acmewrong") ? { status: 200, text: JSON.stringify({ name: "Acme Bakery", jobs: [] }) } : u.includes("accounts/oldfield") ? { status: 200, text: JSON.stringify({ name: "Oldfield Repair", jobs: [] }) } : { status: 503, text: "" });
@@ -244,7 +354,13 @@ s = await t.loadState();
 check("a board joined before to the wrong company is let go, its roles kept aside", !s.scan.ats!["acme-robotics.test"].board && !s.careerRoles?.c_bad && s.scan.atsAside?.["acme-robotics.test"]?.roles?.roles.length === 1, { ats: s.scan.ats, aside: s.scan.atsAside });
 check("the company's own board stays, checked", (s.scan.ats!["oldfield.test"].board?.slug === "oldfield") && s.scan.ats!["oldfield.test"].rule === A.GUESS_RULE, s.scan.ats);
 check("one that didn't answer stays, to be checked next time", s.scan.ats!["brindlecove.test"].board?.slug === "down" && !s.scan.ats!["brindlecove.test"].rule, s.scan.ats);
-check("the log has counts only", said.includes("career feeds: 1 boards were another company's, hidden with 1 roles"), said);
+check("the log has counts only", said.includes("career feeds: 1 boards were another company's, hidden with 1 roles, 1 open roles closed, 1 unlocks paid back"), said);
+const open = (n: number) => !s.scan.roles[`track${n}`].closedAt && s.values[`e_np${n}.status`].value === "Open role";
+check("the open role it made closes in the same scan; one from another board, and another company's own, stay open", !open(91) && s.values["e_np91.status"].value === "Closed" && open(92) && open(93), [91, 92, 93].map((x) => [s.scan.roles[`track${x}`], s.values[`e_np${x}.status`]]));
+check("  what a member paid to see it comes back", s.ledger.some((x) => x.reason === "refund" && x.ref === "e_np91.role" && x.delta === 1));
+await t.applyScan({ roles: [], sources: [{ source: "careers:workable", fetched: 5, matched: 5 }] } as never);
+s = await t.loadState();
+check("  and the scan that follows leaves it closed", !open(91), s.scan.roles.track91);
 
 /* ---------- names ---------- */
 
@@ -261,9 +377,9 @@ const J = await import("../lib/mcp/jobs");
 const icp = { industries: [], employees: ["11–50", "51–200"], revenue: [], countries: [] };
 check("a fit first, then no size on file, then too big", [["51–200"], undefined, ["1,001+"]].map((e) => J.clientOrder(icp, { employees: e } as never)).join() === "0,1,2");
 check("a size the member asks for by name is not held against a company", J.clientOrder(icp, { employees: ["1,001+"] } as never, ["employees"]) === 0);
-const f = (await J.findClients(ctx, { limit: 3 })) as { clients: { company_id: string }[]; how_to_use: string };
+const f = (await J.findClients(ctx, { limit: 10 })) as { clients: { company_id: string }[]; how_to_use: string };
 const order = f.clients.map((c) => c.company_id);
-check("find_clients leads with the company of 51 to 200, the ones of 1,001+ after", order[0] === pub("c_fit") && order.length === 3, order.map((x) => ["c_fit", "c_bigone", "c_bigtwo"].find((y) => pub(y) === x)));
+check("find_clients leads with the company of 51 to 200, the ones of 1,001+ after", order.includes(pub("c_fit")) && ["c_bigone", "c_bigtwo"].every((x) => order.indexOf(pub(x)) > order.indexOf(pub("c_fit"))), order.map((x) => seed.companies.find((y) => pub(y.id) === x)?.id));
 check("  and says so", /ideal client first/.test(f.how_to_use));
 
 const src = readFileSync(path.join(process.cwd(), "lib/mcp/tools.ts"), "utf8") + readFileSync(path.join(process.cwd(), "lib/radar/match.ts"), "utf8") + readFileSync(path.join(process.cwd(), "lib/leaders/types.ts"), "utf8");

@@ -77,6 +77,11 @@ export interface LeaderFn {
    * page rarely gives one, and the company's state is not the person's.
    */
   california?: true;
+  /**
+   * The stored clean-up (lib/leaders/real.ts setAside) leaves them alone, and a later read that doesn't find them keeps
+   * them: a member has them (added, confirmed, unlocked or in a pipeline), or an admin put them back.
+   */
+  held?: true;
 }
 /** The company's top leader: its CEO, else its president, else a founder (`rank` 0, 1, 2). Kept only with a name. */
 export interface LeaderTop extends LeaderFn {
@@ -131,7 +136,7 @@ export interface LeadersRecord {
    * another company), and a "team page" that was a homepage: moved here as the state loads (lib/leaders/real.ts setAside).
    * Kept, never shown, never counted, and read by nothing but the next read's comparison.
    */
-  aside?: { functions?: Record<string, LeaderFn>; top?: LeaderTop; teamAt?: string; teamUrl?: string; arrivals?: { companyId: string; fn: string; kind: string; level: string; since?: string; at: string }[] };
+  aside?: { functions?: Record<string, LeaderFn>; top?: LeaderTop; teamAt?: string; teamUrl?: string; arrivals?: { companyId: string; fn: string; kind: string; level: string; since?: string; at: string }[]; seen?: import("../people/moves").PeopleSeenRow[] };
 }
 
 /** A team page Merlin reached and could not read people from. `why`: "too large" (cut short) or "no names" (none on the page as sent). */

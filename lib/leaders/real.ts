@@ -184,6 +184,7 @@ export const pressPage = (url: string, release = false): boolean => {
 export type FalseLeader = "name" | "title" | "page" | "other company";
 /** Why a stored leader is not a person who leads there, or null when they stand. */
 export function falseLeader(l: LeaderFn, company: string | null | undefined): FalseLeader | null {
+  if (l.held) return null;
   if (l.name && pageHeading(l.name)) return "name";
   if (l.title && !oneTitle(l.title)) return "title";
   if (l.title && namesOtherCompany(l.title, company)) return "other company";
@@ -201,6 +202,37 @@ export interface AsideCounts {
   teamReads: number;
 }
 export const noAside = (): AsideCounts => ({ companies: 0, people: 0, teamReads: 0 });
+
+/** The seat of the top leader (LeadersRecord.top) beside the functions' names, in falseLeaders and putBack. */
+export const TOP_SEAT = "top";
+/** Who setAside would move out of this record: none for a record this reader made. */
+export function falseLeaders(rec: LeadersRecord, company: string | null | undefined): { seat: string; l: LeaderFn }[] {
+  if ((rec.by ?? 1) >= REAL_PEOPLE_VERSION) return [];
+  const all: [string, LeaderFn][] = [...Object.entries(rec.functions ?? {}), ...(rec.top ? [[TOP_SEAT, rec.top] as [string, LeaderFn]] : [])];
+  return all.filter(([, l]) => falseLeader(l, company)).map(([seat, l]) => ({ seat, l }));
+}
+/**
+ * Put someone setAside moved wrongly back where they were, held so no later clean-up or read takes them off again. Null
+ * when nobody is aside in that seat, or someone else is in it now.
+ */
+export function putBack(rec: LeadersRecord, seat: string): LeaderFn | null {
+  const aside = rec.aside;
+  const l = seat === TOP_SEAT ? aside?.top : aside?.functions?.[seat];
+  if (!aside || !l || (seat === TOP_SEAT ? rec.top : rec.functions[seat])) return null;
+  l.held = true;
+  if (seat === TOP_SEAT) {
+    rec.top = aside.top;
+    delete aside.top;
+  } else {
+    rec.functions[seat] = l;
+    delete aside.functions![seat];
+    rec.status = "found";
+    delete rec.why;
+  }
+  delete rec.hash;
+  delete rec.hashAt;
+  return l;
+}
 
 /**
  * Move what an older reader got wrong out of a company's record and into its `aside`: each leader falseLeader names, and a
