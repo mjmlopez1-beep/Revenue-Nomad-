@@ -5924,14 +5924,14 @@ export async function companyMatches(token: string | null, text: unknown): Promi
   // 2026: the field offered to add it as new before the match came back).
   const site = /\.[a-z]{2,}(\/|$)/i.test(String(text ?? "").trim()) ? hostOf(text) : null;
   for (const c of g.companies.values()) {
-    if (!c.name || companyFirm(c.name)) continue;
+    if (!c.name) continue;
     if (site) {
-      if (hostOf(live(c, s, "website")) === site) hits.push({ c, rank: 0 });
+      if (hostOf(live(c, s, "website")) === site && !companyFirm(c.name)) hits.push({ c, rank: 0 });
       continue;
     }
     const whole = foldName(c.name);
     const rank = whole === q ? 0 : whole.startsWith(q) ? 1 : c.name.split(/[^\p{L}\p{N}]+/u).some((w) => foldName(w).startsWith(q)) ? 2 : -1;
-    if (rank >= 0) hits.push({ c, rank });
+    if (rank >= 0 && !companyFirm(c.name)) hits.push({ c, rank });
   }
   hits.sort((a, b) => a.rank - b.rank || a.c.name.length - b.c.name.length || a.c.name.localeCompare(b.c.name));
   const named = matchNamesShown(s, me.id);

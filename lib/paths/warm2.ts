@@ -23,11 +23,11 @@ import { networkOn } from "../google/types";
 import { movesToTell, newLeadersIn } from "../notify/knownView";
 import { ownTitle } from "../memberName";
 import { looksFractional } from "../growCore";
-import { handBack } from "../radar/steps";
+import { handBack, inTurn } from "../radar/steps";
 import { foundFor, knownTally, nowClause, ownEmailFor, ownSightings, who, type Found } from "./index";
 import { hiddenMember, isTest, linksOf } from "./links";
 import { contactEvidence, tieView } from "./tieLabel";
-import { companyInternalOf, routesOf, warm2On, warmAll, warmOf, wayInOf, type AllCo, type AllWay, type Built } from "./ways";
+import { companyInternalOf, routesOf, warm2On, warmAll, warmReady, wayInOf, type AllCo, type AllWay, type Built } from "./ways";
 import { worldOf } from "./world";
 import { personOfContact, type Contact } from "./find";
 import type { RoutesState } from "./plan";
@@ -176,8 +176,10 @@ async function cxOf(token: string | null, nowMs: number): Promise<Cx | null> {
   const w = await who(token);
   if (!w) return null;
   const { seed, s, m } = w;
+  // Many members at once: each in turn, the thread given back between them.
+  await inTurn();
   const next = breath();
-  const view = warmOf(seed, s, m, nowMs);
+  const view = await warmReady(seed, s, m, nowMs);
   await next();
   const f = foundFor(seed, s, m, nowMs);
   const people = await peopleOf({ seed, s, m, f, nowMs });
@@ -681,7 +683,9 @@ export async function w2Search(token: string | null, raw: unknown, nowMs = Date.
     const hit = cx.people.words.filter((x) => parts.every((p) => x.w.includes(` ${p}`)));
     const n = new Map<string, number>();
     for (const x of cx.cos) if (x.visible) for (const k of new Set(x.ways.map((w) => w.contact))) if (k) n.set(k, (n.get(k) ?? 0) + 1);
-    const ranked = hit.sort((a, b) => (n.get(b.c.key) ?? 0) - (n.get(a.c.key) ?? 0) || a.c.name.localeCompare(b.c.name));
+    // Whoever opens the most comes first; the rest in the order of their names, by plain letters (a big file matches thousands).
+    const ranked = hit.map((x) => ({ c: x.c, w: x.w, k: n.get(x.c.key) ?? 0 })).sort((a, b) => b.k - a.k || (a.w < b.w ? -1 : a.w > b.w ? 1 : 0));
+    await handBack();
     const { REL_WORDS } = await import("./warm2Core");
     for (const { c } of ranked) {
       if (people.length >= 5) break;
