@@ -28,6 +28,7 @@ import type { Pool, PoolClient } from "pg";
 import { sha, storable } from "./collections";
 import { feedOn } from "./env";
 import { unsettled } from "./origin";
+import { parseOwn } from "../ownKeys";
 
 type Env = Record<string, string | undefined>;
 type Obj = Record<string, unknown>;
@@ -218,7 +219,7 @@ async function rowsOf(c: { query: PoolClient["query"] }, key: string, ids?: stri
   return r.rows.map((x) => {
     let text = x.body;
     if (text === null) {
-      const d = JSON.parse(x.doc) as { $json?: unknown } | null;
+      const d = parseOwn(x.doc) as { $json?: unknown } | null;
       text = d && typeof d === "object" && typeof d.$json === "string" ? d.$json : x.doc;
     }
     // Compared with memory by what the text hashes to, never by a stored hash of another text of the same document.
@@ -260,7 +261,7 @@ async function bootNow(raw: WState): Promise<WState> {
     for (const j of js) {
       if (Number(j.seq) !== seq + 1) break;
       seq++;
-      s = applyPatch(s, JSON.parse(j.patch) as Patch);
+      s = applyPatch(s, parseOwn(j.patch) as Patch);
     }
     if (seq !== (mark.seq ?? 0)) {
       st.counts.replayed += seq - (mark.seq ?? 0);
@@ -280,7 +281,7 @@ async function bootNow(raw: WState): Promise<WState> {
       base.set(k, r.hash);
       const mine = mark?.dirty?.[k] !== undefined;
       if (mine && !(r.id in had)) continue;
-      Object.defineProperty(docs, r.id, { value: mine || hashOf(had[r.id]) === r.hash ? had[r.id] : JSON.parse(r.text), writable: true, enumerable: true, configurable: true });
+      Object.defineProperty(docs, r.id, { value: mine || hashOf(had[r.id]) === r.hash ? had[r.id] : parseOwn(r.text), writable: true, enumerable: true, configurable: true });
     }
     for (const id of Object.keys(had)) if (!(id in docs) && mark?.dirty?.[`${key}|${id}`] !== undefined) docs[id] = had[id];
     s = { ...s, [key]: docs };
@@ -338,7 +339,7 @@ async function settle(s: WState): Promise<{ state: WState; touched: Set<string> 
     const ours = new Set<string>();
     if (mark.run)
       for (const j of (await c.query<{ patch: string }>("SELECT patch FROM journal WHERE run = $1 AND seq > $2", [mark.run, mark.seq ?? 0])).rows)
-        for (const [key, part] of Object.entries(JSON.parse(j.patch) as Patch)) if (part[0] === "r") for (const id of [...part[1].map((x) => x[0]), ...part[2]]) ours.add(`${key}|${id}`);
+        for (const [key, part] of Object.entries(parseOwn(j.patch) as Patch)) if (part[0] === "r") for (const id of [...part[1].map((x) => x[0]), ...part[2]]) ours.add(`${key}|${id}`);
     for (const key of ownedKeys()) {
       const mem = inOrder(s[key] as Obj);
       const rows = await rowsOf(c, key);
@@ -392,7 +393,7 @@ async function settle(s: WState): Promise<{ state: WState; touched: Set<string> 
     if (!touched.has(n.key)) out[n.key] = { ...inOrder(out[n.key] as Obj) };
     touched.add(n.key);
     if (n.text === null) delete (out[n.key] as Obj)[n.id];
-    else (out[n.key] as Obj)[n.id] = JSON.parse(n.text);
+    else (out[n.key] as Obj)[n.id] = parseOwn(n.text);
   }
   return { state: out, touched };
 }
@@ -435,7 +436,7 @@ async function refresh(s: WState): Promise<{ state: WState; touched: Set<string>
         }
         if (r.rev === (st.revs.get(k) ?? null)) continue;
         if (r.rev) st.revs.set(k, r.rev);
-        if (hashOf(mem[id]) !== r.hash) set(key, id, JSON.parse(r.text));
+        if (hashOf(mem[id]) !== r.hash) set(key, id, parseOwn(r.text));
       }
     }
     return touched.size ? { state: out, touched, heard: true } : null;
@@ -564,7 +565,7 @@ async function readAgain(ran: WState, changed: { key: string; id: string }[]): P
       if (r?.rev) st.revs.set(k, r.rev);
       else st.revs.delete(k);
       if (!r) delete docs[id];
-      else if (hashOf(docs[id]) !== r.hash) docs[id] = JSON.parse(r.text);
+      else if (hashOf(docs[id]) !== r.hash) docs[id] = parseOwn(r.text);
     }
     base[key] = docs;
     keys.add(key);

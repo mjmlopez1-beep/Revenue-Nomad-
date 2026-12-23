@@ -76,6 +76,12 @@ and the next upload could replace the off-site copy.
 If `RN_DB_WRITES` is set, unset it before any restore of an older state: with it on, members' follows, profiles, pipelines
 and bells stay as Postgres has them, whatever the file says (`lib/db/README.md`, Writes). Set it again after.
 
+Unset it for a stronger reason too: on a release from before December 23, 2026, a start with it on, over a backup made while it
+was off, could delete from Postgres the follows, profiles, pipelines and bells the backup lacked, before the mirror had judged
+the backup. Nothing was kept aside for those. Later releases wait while `intel.origin.json` is on the volume or the mirror is
+refusing, and members' changes go to the file alone until then. Set it again only once `GET /api/admin/db-mirror` shows
+`caughtUp: true` with nothing refused and `intel.origin.json` is gone.
+
 Instead put the state you want at **`/data/intel.restore.json`** (plain JSON or gzipped, both
 work: keep that name either way) and restart. On start Merlin
 checks that it is a Merlin state, keeps the current file as `intel.json.replaced-<time>`, puts
