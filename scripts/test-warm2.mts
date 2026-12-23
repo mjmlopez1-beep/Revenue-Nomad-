@@ -318,7 +318,7 @@ async function main() {
   check("an unanswered invite is no way in: Ruth decides at Halcyon and is on none of its ways", auHal.ways.length === 1 && auHal.ways[0].who.first === "Dana" && !(await search("au", "Ruth")).people.length, auHal.ways.map((w) => w.who.name));
   const auTheo = (await search("au", "Theo Mars")).people[0];
   check("...nor an introducer: Theo is still someone new, and Brightline has no way in", (await person("au", auTheo.id)).who.rel === "new" && !(await company("au", X.CO.brightline)).ways.length, auTheo);
-  check("...and neither is counted", au.known === 2, au.known);
+  check("...and neither is counted", au.known === 5, au.known);
   const fern = await company("au", X.CO.fernhill);
   const noor = fern.ways[0];
   check("a connection never in touch: shown with the year, greeted first, asked for nothing", noor.who.proof === "Connected since 2023" && !noor.who.met && noor.hello === true && K.wayStep(noor, true)?.label === "Say hello" && !/introduc|right person|who (decides|leads)/i.test(noor.note?.body ?? "x introduc"), noor);
@@ -327,6 +327,18 @@ async function main() {
   const seatAt = Object.fromEntries(auDana.cos.map((c) => [c.co.name, c.way.there]));
   check("someone met with seats at several companies: their own path at each, and a past one is held a seat there", seatAt["Halcyon Freight"] === "works there" && seatAt["Juniper Grid"] === "held a seat there" && seatAt["Cedarrow"] === "held a seat there", seatAt);
   for (const id of [X.CO.juniper, X.CO.cedarrow]) check("...and the company's page says the same, with nobody in between", (await company("au", id)).ways.some((w) => w.who.first === "Dana" && w.there === "held a seat there"), (await company("au", id)).ways.map((w) => w.there));
+  // Owner, Dec 23, 2026: a COO decides at a company of up to 200 people; a seat with no dates is past, and its holder still a peer.
+  const salt = await company("au", X.CO.salt);
+  const off = await company("au", X.CO.off);
+  const at = (c: Co, f: string) => c.ways.find((w) => w.who.first === f);
+  check("the COO decides at a company of 51 to 200", at(salt, "Cory")?.decides === true && at(salt, "Cory")?.there === "decides there", salt.ways.map((w) => [w.who.first, w.there]));
+  check("...and not at one of 5,001 to 10,000", at(off, "Odell")?.decides === false && at(off, "Odell")?.there === "works there", off.ways.map((w) => [w.who.first, w.there]));
+  const vera = at(salt, "Vera");
+  check("a seat with no dates: held a seat there, never now", vera?.there === "held a seat there" && !/\bnow\b|works (there|with)/i.test(names([vera.there, vera.note, K.companyHead({ ...salt, ways: [vera] })])), vera);
+  check("...and Vera is a peer: caught up with, never asked for an introduction", vera?.peer === true && K.wayStep(vera)?.kind === "catchup" && !!vera.note && !/introduc|right person|who (decides|leads)/i.test(vera.note.body), vera);
+  const auMap = (await W.w2Map(X.TOK("au"))) as MapV;
+  const saltAt = auMap.companies.find((c) => c.id === pub(X.CO.salt));
+  check("...and on the map both have a tie of their own, a solid line", ["Cory", "Vera"].every((f) => saltAt?.via.includes(at(salt, f)!.who.id)) && !saltAt!.far.length, saltAt);
   await Ways.wayAct(X.TOK("au"), pub(X.CO.fernhill), { do: "go", route: noor.route });
   await Ways.wayAct(X.TOK("au"), pub(X.CO.fernhill), { do: "step", step: 1, answer: "sent", week: true });
   const auLog = (await t.loadState()).pipeline?.mem_au;

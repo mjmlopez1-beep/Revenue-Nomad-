@@ -37,7 +37,7 @@ import type { PipelineLog } from "../pipeline";
 import { routeTextOf } from "./types";
 import { catchUpRoute } from "./ties";
 import {
-  QUIET_DAYS, W2_MAP_COS, W2_MAP_PEOPLE, W2_PAGE, W2_SIDE, aOf, askNote, helloNote, knowsThere, orderWays, peerNote, plural,
+  QUIET_DAYS, W2_MAP_COS, W2_MAP_PEOPLE, W2_PAGE, W2_SIDE, aOf, askNote, catchupNote, helloNote, knowsThere, orderWays, peerNote, plural,
   type OpenAsk, type Rel, type W2Card, type W2Co, type W2Company, type W2Found, type W2Has, type W2Help, type W2Hit, type W2Home, type W2List, type W2Map, type W2Meet, type W2Person, type W2Row, type W2Waiting, type W2Way, type W2Who, type W2Zone,
 } from "./warm2Core";
 
@@ -322,7 +322,7 @@ function whoOf(cx: Cx, id: string, c: Contact | null, member: string | null): W2
     ...(on ? { conversation: cx.ties.get(member!)?.conv ?? null } : {}),
   };
 }
-/** A fellow fractional in a seat there now, by their own title or the seat itself (a member's own way in is always a seat). */
+/** A peer there: their seat says so (AllWay.peer, the shared rule), or their own title does where they work now. */
 const peerOf = (w: Pick<AllWay, "there" | "member" | "decides" | "peer">, fractional: boolean) => !w.decides && (w.peer || (w.there === "works there" && (fractional || !!w.member)));
 /** Someone the member is only connected with on LinkedIn, never in touch, who could only pass them on: greeted first (ties.ts helloRoute). */
 const helloTo = (w: Pick<AllWay, "decides">, c: Contact | null) => !w.decides && !!c && neverInTouch(c);
@@ -423,7 +423,7 @@ function wayView(cx: Cx, co: W2Co, id: string, w: AllWay, p: W2Who, built: Map<s
   const step = b?.view.steps.find((x) => x.note)?.note ?? null;
   const note = step ? { subject: step.subject, body: step.body } : (b?.note ?? (co.name ? askNote(p.first, co.name, sign) : null));
   const wrote = b?.view.wrote || p.wrote?.co === T.pubId(id) ? { wrote: true as const } : {};
-  if (peer) return { route: w.id, who: p, there: w.there, decides: false, peer, ...wrote, asked: sentHere(cx, p, id), note: w.peer && step ? note : co.name ? peerNote(p.first, co.name, sign, !!p.member) : null };
+  if (peer) return { route: w.id, who: p, there: w.there, decides: false, peer, ...wrote, asked: sentHere(cx, p, id), note: w.peer && step ? note : w.there !== "works there" ? (p.met ? catchupNote : helloNote)(p.first, sign) : co.name ? peerNote(p.first, co.name, sign, !!p.member) : null };
   const c = w.contact ? (cx.f.contacts.get(w.contact) ?? null) : null;
   const hello = p.rel === "contact" && helloTo(w, c);
   return { route: w.id, who: p, there: w.there, decides: w.decides, peer, ...wrote, ...(hello ? { hello: true as const } : {}), asked: hello ? sentHere(cx, p, id) : askedHere(cx, p, id), note: hello ? helloNote(p.first, sign) : note };

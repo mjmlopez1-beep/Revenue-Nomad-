@@ -418,7 +418,8 @@ export function companyHead(v: Pick<W2Company, "co" | "ways" | "meet" | "closene
   if (v.locked) return v.co.need ? factOf(v.co) : "This company fits you.";
   const w = v.ways[0];
   if (w?.decides) return `${w.who.first} decides at ${co}${w.who.met ? ", and you know them" : ""}.`;
-  if (w?.peer) return `${w.who.first} works with ${co} now. ${w.who.met ? "Catch up" : "Say hello"} first.`;
+  // A seat with no dates on file reads as past; its holder is still a peer (lib/seatNow.ts, ties.ts peerNode).
+  if (w?.peer) return `${w.who.first} ${w.there === "works there" ? `works with ${co} now` : `held a seat at ${co}`}. ${w.who.met ? "Catch up" : "Say hello"} first.`;
   if (w) return v.closeness && w.who.met && v.ways.length > 1 ? `${w.who.first} is your warmest way into ${co}.` : atCo(w, v.co);
   if (v.meet[0]) return `Meet ${v.meet[0].who.first}, your best way into ${co}.`;
   return `Nobody you know works at ${co} yet.`;

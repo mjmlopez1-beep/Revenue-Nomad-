@@ -446,6 +446,18 @@ try {
     check("Juniper: Dana's past seat is the member's own path, held a seat there", /held a seat there/i.test(await text()) && !/works there/i.test(await text()), await text());
     await look(p, "audit-held-a-seat", w);
     await home();
+    await find("saltmarsh");
+    await p.locator(".w2-hits button").last().click();
+    await ready(p, "co");
+    const veraRow = p.locator(".w2-ppl li", { hasText: "Vera" });
+    check("Saltmarsh: the COO decides at a small company, and Vera's seat with no dates is past and asked for nothing", /^Cory decides at Saltmarsh Labs/.test(await h1(p)) && /held a seat there/i.test(await veraRow.innerText()) && !/\bnow\b/i.test(await veraRow.innerText()) && /Catch up|Say hello/.test(await veraRow.locator(".m-btn").innerText()), await text());
+    await look(p, "audit-coo-and-undated", w);
+    await home();
+    await p.getByRole("button", { name: "Map", exact: true }).click();
+    await p.locator(".w2-map-d").waitFor();
+    await sleep(500);
+    await look(p, "audit-map", w);
+    await p.getByRole("button", { name: "List", exact: true }).click();
     if (w === 390) {
       await find("fernhill");
       await p.locator(".w2-hits button").last().click();

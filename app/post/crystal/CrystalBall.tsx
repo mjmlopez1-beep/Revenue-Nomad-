@@ -55,12 +55,8 @@ import { LeaderReport } from "../LeaderReport";
 import { PassButton } from "../PeerSheets";
 import { NoteSheet } from "../MoveNote";
 import { bestBuyer } from "@/lib/moves";
-<<<<<<< HEAD
 import { decidesFor, sizeOnFile } from "@/lib/decidesTitle";
-import { seatGoing } from "@/lib/seatNow";
-=======
 import { seatGoing, seatUndated } from "@/lib/seatNow";
->>>>>>> cffb18bc
 import { addTargets, useAddingTargets, usePipeline } from "../pipelineStore";
 import { ProRow, openPlans } from "../Billing";
 import { radarDelivery } from "../PartnersSwitch";

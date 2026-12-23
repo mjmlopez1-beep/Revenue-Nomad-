@@ -16,12 +16,12 @@ const seat = (id: string, companyId: string, fn: string, operator: string, start
 const role = (id: string, companyId: string, fn: string) => ({ id, companyId, fields: { source: "Demand scan", function: fn, role: `Fractional VP ${fn}`, status: "Open role", type: "Fractional" } });
 
 export const CO = {
-  halcyon: "c_ha", juniper: "c_ju", fernhill: "c_fe", northwind: "c_no", tidewell: "c_ti", brightline: "c_br", mapleton: "c_ma", cedarrow: "c_ce", locked: "c_lo", lumen: "c_lu", off: "c_of", shut: "c_sh", wren: "c_wr", pine: "c_pi",
+  halcyon: "c_ha", juniper: "c_ju", fernhill: "c_fe", northwind: "c_no", tidewell: "c_ti", brightline: "c_br", mapleton: "c_ma", cedarrow: "c_ce", locked: "c_lo", lumen: "c_lu", off: "c_of", shut: "c_sh", wren: "c_wr", pine: "c_pi", salt: "c_sa",
 } as const;
 const companies = [
   co(CO.halcyon, "Halcyon Freight"), co(CO.juniper, "Juniper Grid"), co(CO.fernhill, "Fernhill Data"), co(CO.northwind, "Northwind Clinics"), co(CO.tidewell, "Tidewell"), co(CO.brightline, "Brightline"),
   co(CO.mapleton, "Mapleton Regional Logistics Partners"), co(CO.cedarrow, "Cedarrow"), co(CO.locked, "Secretqa Vault"), co(CO.lumen, "Lumen Works"),
-  co(CO.wren, "Wrenfield Robotics"), co(CO.pine, "Pinecrest Foods"),
+  co(CO.wren, "Wrenfield Robotics"), co(CO.pine, "Pinecrest Foods"), co(CO.salt, "Saltmarsh Labs"),
   // Does not fit anyone here.
   { id: CO.off, fields: { name: "Offbeat Farm", website: "of.example", industry: "Agriculture", employees: "5,001–10,000", hq: "Oslo, Norway" } },
   co(CO.shut, "Shutterqa"),
@@ -39,6 +39,8 @@ const engagements = [
   role("e_br_r", CO.brightline, "Sales"), seat("e_br_t", CO.brightline, "Finance", "Theo Marsmade", ym(5), null),
   role("e_ma_r", CO.mapleton, "Sales"), seat("e_ma_t", CO.mapleton, "Finance", "Theo Marsmade", ym(20), ym(6)), seat("e_ma_v", CO.mapleton, "RevOps", "Ravi Penmade", ym(26), ym(12)),
   role("e_lo_r", CO.locked, "Sales"),
+  // A seat with no start, no end and no status: past in every word, and Vera is still a peer.
+  role("e_sa_r", CO.salt, "Sales"), { id: "e_sa_v", companyId: CO.salt, fields: { source: "Published engagement", function: "Finance", role: "Fractional CFO", operator: "Vera Undatemade", type: "Fractional" } },
   // A large employer: working there too says nothing about knowing Theo.
   seat("e_of_t", CO.off, "Finance", "Theo Marsmade", ym(9), null),
   // Someone the viewer blocked, someone who blocked the viewer, and someone who keeps out of the directory.
@@ -56,7 +58,7 @@ export const AUDIT = "au";
 export const TOK = (k: string) => `tok-${k}-w2-0001`;
 const others = [
   ["dana", "Dana Whitmade", "Fractional CFO"], ["priya", "Priya Ramade", "Fractional CS Lead"], ["theo", "Theo Marsmade", "Fractional CFO"], ["ravi", "Ravi Penmade", "Fractional RevOps"],
-  ["rex", "Rex Blockmade", "Fractional CFO"], ["bea", "Bea Shunmade", "Fractional CMO"], ["hana", "Hana Hidemade", "Fractional COO"], ["cleo", "Cleo Notmade", "Fractional CMO"], ["hal", "Hal Keepoutmade", "Fractional COO"],
+  ["rex", "Rex Blockmade", "Fractional CFO"], ["bea", "Bea Shunmade", "Fractional CMO"], ["hana", "Hana Hidemade", "Fractional COO"], ["cleo", "Cleo Notmade", "Fractional CMO"], ["hal", "Hal Keepoutmade", "Fractional COO"], ["vera", "Vera Undatemade", "Fractional CFO"],
 ] as const;
 export const seed = {
   builtAt: ago(30),
@@ -120,6 +122,7 @@ export const state = {
   blocks: { mem_jo: ["mem_rex"], mem_bea: ["mem_jo"] },
   conversations: [
     ...["jo", "li", "go", "csv", "out", "free"].map((k) => conv(`cv_${k}_dana`, `mem_${k}`, "mem_dana", [[`mem_${k}`, 12, "Hello"], ["mem_dana", 11, "Hello back"]])),
+    conv("cv_au_vera", "mem_au", "mem_vera", [["mem_au", 12, "Hello"], ["mem_vera", 11, "Hello back"]]),
     conv("cv_jo_ravi", "mem_jo", "mem_ravi", [["mem_jo", 2, "Hello"]]),
     conv("cv_jo_cleo", "mem_jo", "mem_cleo", [["mem_jo", 9, "Hello"]], { status: "closed", closedBy: "mem_cleo" }),
   ],
@@ -133,7 +136,7 @@ export const state = {
     // A contact with Theo's exact name and nothing else: Merlin asks, never guesses.
     mem_go: { google: link(true), cal: cal("go"), con: { at: ago(0), companies: {}, unmatched: 1, real: 0, sameName: [{ key: "theo.m@home.example", email: "theo.m@home.example", name: "Theo Marsmade", src: ["contacts"] }] } },
     mem_out: { google: link(false), cal: cal("out") },
-    mem_au: { google: link(true), cal: { at: ago(0), unmatched: 0, real: 1, companies: { [CO.halcyon]: { domain: "ha.example", meetings: 6, last: day(3), people: [person("dana@othermade.example", "Dana Whitmade", "Fractional CFO", 3, 6)] } } } },
+    mem_au: { google: link(true), cal: { at: ago(0), unmatched: 0, real: 1, companies: { [CO.halcyon]: { domain: "ha.example", meetings: 6, last: day(3), people: [person("dana@othermade.example", "Dana Whitmade", "Fractional CFO", 3, 6)] }, [CO.off]: { domain: "of.example", meetings: 2, last: day(30), people: [person("odell@of.example", "Odell Bigmade", "COO", 30, 2)] }, [CO.salt]: { domain: "sa.example", meetings: 3, last: day(9), people: [person("cory@sa.example", "Cory Opsmade", "COO", 9, 3)] } } } },
   },
   paths: {
     // Jordan and Bartholomew write to each other on LinkedIn: someone Jordan knows, with a long first name.
