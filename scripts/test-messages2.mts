@@ -220,20 +220,22 @@ console.log("\nThe page's source");
 const root = path.resolve(import.meta.dirname, "..");
 const src = (f: string) => readFileSync(path.join(root, f), "utf8");
 const page = src("app/post/messages/Messages2.tsx");
-const strings = page.match(/"[^"\n]*"|`[^`\n]*`|>[^<>{}\n]+</g) ?? [];
+const listSrc = src("app/post/messages/List.tsx");
+const thread = src("app/post/messages/Thread.tsx");
+const strings = [page, listSrc, thread, src("app/post/messages/Fresh.tsx"), src("app/post/messages/Details.tsx"), src("app/post/messages/cards.tsx")].join("\n").match(/"[^"\n]*"|`[^`\n]*`|>[^<>{}\n]+</g) ?? [];
 check("the UI never names Claude or Anthropic", !strings.some((x) => /Claude|Anthropic/.test(x)));
 check("the old look keeps its page and its empty state; the new look is drawn only with ui2", /<EmptyState spot="noMessages" title="No messages yet"/.test(src("app/post/Messages.tsx")) && /app\?\.ui2 \? <Messages2 \/> : <MessagesOld/.test(src("app/post/Messages.tsx")));
 check("unlock and send asks once before any credit (askSpend, then unlock asked: true)", /askSpend\(\{ cost, what: spendWhat\(needNow\)/.test(page) && /ui\.unlock\(needNow, \{ asked: true \}\)/.test(page));
 check("drafts live in this browser only, every storage call wrapped", /localStorage\.getItem/.test(src("app/post/messages/drafts.ts")) && (src("app/post/messages/drafts.ts").match(/try \{/g) ?? []).length >= 2 && !/fetch\(/.test(src("app/post/messages/drafts.ts")));
 check("reading a conversation tells the rail and the bell (tellUnread)", /message\.read/.test(page) && /tellUnread\(r\.unread\)/.test(page));
-check("M1: a conversation the filter leaves out is not drawn: no thread and no reply box, a neutral panel with Show all", /const outside = m === "thread" && !!cur && pickState\(cur\.id, shown\.map\(\(c\) => c\.id\)\) === "outside";/.test(page) && /const open = m === "thread" && !outside \? cur : null;/.test(page) && /outside && cur \? \(\s*<section className="ms2-center ms2-outside"/.test(page) && /<h2 id="ms2-outside-h">No conversation open<\/h2>/.test(page));
+check("M1: a conversation the filter leaves out is not drawn: no thread and no reply box, a neutral panel with Show all", /const outside = m === "thread" && !!cur && pickState\(cur\.id, shown\.map\(\(c\) => c\.id\)\) === "outside";/.test(page) && /const open = m === "thread" && !outside \? cur : null;/.test(page) && /outside && cur \? \(\s*<section className="ms2-th ms2-outside"/.test(page) && /<h2 id="ms2-outside-h">No conversation open<\/h2>/.test(page));
 check("M1: Show all puts focus back on the picked conversation", /const showAll = \(\) => \{[\s\S]{0,300}\.ms2-row\[aria-current='true'\]/.test(page));
-check("L1: the filtered empty list names the filter, says the conversations are still there, and the count is read out (aria-live)", /data-empty="filtered"[\s\S]{0,200}noneHead\(filterLabel, filter, q\)/.test(page) && /aria-live="polite" aria-atomic="true">\s*\{first \? "" : matchCountLine\(/.test(page));
+check("L1: the filtered empty list names the filter, says the conversations are still there, and the count is read out (aria-live)", /data-empty="filtered"[\s\S]{0,200}noneHead\(label, filter, ""\)/.test(listSrc) && /aria-live="polite" aria-atomic="true">\s*\{matchCountLine\(/.test(listSrc));
 check("no export or download anywhere on the page", !/download|export CSV|\.csv/i.test(page));
 // Instant send (owner, Dec 18, 2026): a reply shows the moment it is sent, and stays, with why, when it did not go (scripts/test-chat.mts runs it).
 const box = src("app/post/messages/Composer.tsx");
 check("instant: a reply goes to the outbox, which shows it at once, marked Sending, with its own id", /sendNote\(me\.id, c\.id, text\)/.test(page) && /change\(member, \(l\) => \[\.\.\.l, n\]\);\s*go\(member, n\);/.test(src("app/post/messages/outbox.ts")));
-check("instant: a note that did not go says so, with Try again and Delete", /Not sent\. \{n\.why\}/.test(page) && /retryNote\(member, n\.cid\)/.test(page) && /dropNote\(member, n\.cid\)/.test(page) && /instant/.test(box));
+check("instant: a note that did not go says so, with Try again and Delete", /Not sent\. \{n\.why\}/.test(thread) && /retryNote\(member, n\.cid\)/.test(thread) && /dropNote\(member, n\.cid\)/.test(thread) && /instant/.test(box));
 check("a wide screen: the reply box sits in one centered column (820px)", /calc\(\(100% - 820px\) \/ 2\)/.test(src("app/post/messages/messages2.css")));
 
 rmSync(dir, { recursive: true, force: true });

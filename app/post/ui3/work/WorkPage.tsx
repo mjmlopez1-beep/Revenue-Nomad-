@@ -23,9 +23,11 @@ const PAGES: Partial<Record<Ui3WorkKey, React.ComponentType>> = {
   "w:evidence": dynamic(() => import("./evidence/EvidencePage").then((m) => m.Ui3Evidence), { ssr: false, loading: waitOf("Evidence Bank") }),
 };
 const Community = dynamic(() => import("./community/CommunityPage").then((m) => m.Ui3Community), { ssr: false, loading: waitOf("Fractionals") });
+const Messages = dynamic(() => import("./community/MessagesTab").then((m) => m.MessagesTab), { ssr: false, loading: waitOf("Messages") });
 
 export function WorkPage({ k }: { k: Ui3WorkKey }) {
-  if (k === "w:fractionals" || k === "w:messages") return <Community tab={k === "w:messages" ? "messages" : "fractionals"} />;
+  if (k === "w:messages") return <Messages />;
+  if (k === "w:fractionals") return <Community tab="fractionals" />;
   const P = PAGES[k];
   return P ? <P /> : null;
 }

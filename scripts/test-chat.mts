@@ -153,6 +153,21 @@ check("Enter sends, Shift and Enter makes a line, and Enter that picks a word do
 check("on a phone the return key makes a line", /if \(touch && !e\.metaKey && !e\.ctrlKey\) return;/.test(C) && /enterKeyHint=\{touch \? "enter" : "send"\}/.test(C));
 check("Enter never spends: a send that opens something first only moves to its button", /if \(sendText && ok\) button\.current\?\.focus\(\);/.test(C));
 check("the box is emptied before the send, and nothing ever puts old words back", /clear\(\);\s*setErr\(null\);[\s\S]{0,120}void onSend\(words\);\s*return;/.test(C) && !/setDraft\([^)]*was/.test(C));
+console.log("\n4. Reading a conversation");
+const L = await import("../app/post/messages/lines");
+const at = (d: string) => new Date(`${d}Z`).toISOString();
+const say = (id: string, when: string, mine = false, who?: string) => ({ id, mine, text: id, at: at(when), ...(who ? { who } : {}) }) as import("../lib/tableTypes").MessageRec;
+const talk = [say("a", "2026-12-20T09:00"), say("b", "2026-12-20T09:03"), say("c", "2026-12-20T09:20"), say("d", "2026-12-21T10:00", true), say("e", "2026-12-21T10:01")];
+const drawn = L.linesOf(talk, { newAt: "e", now: new Date(at("2026-12-21T12:00")) });
+const kinds = drawn.map((l) => l.is).join();
+check("a day line for each day, and notes within five minutes of each other sit together", kinds === "day,group,group,day,group,new,group", kinds);
+check("the New line sits right above the first note not read yet", drawn.findIndex((l) => l.is === "new") === drawn.length - 2);
+check("the list says how many people wrote, in words", L.wroteLine(0) === "You are all caught up." && L.wroteLine(1) === "One person wrote to you." && L.wroteLine(3) === "Three people wrote to you.", L.wroteLine(3));
+const Th = readFileSync("app/post/messages/Thread.tsx", "utf8");
+check("a note coming in never moves a member who is reading further up: it says how many are new", /if \(atEnd\.current\) return toEnd\(\);\s*if \(came\.length\) setFresh/.test(Th));
+check("older notes come in above and what is on the screen stays where it is", /el\.scrollTop \+= now\.h - p\.h;/.test(Th));
+check("a conversation is read only while its page is in front", (Th.match(/document\.visibilityState === "visible"/g) ?? []).length >= 2);
+check("a key press in the box never draws the conversation again", /const Lines = memo\(/.test(Th) && !/useDraft/.test(Th));
 void CLEO;
 
 rmSync(dir, { recursive: true, force: true });

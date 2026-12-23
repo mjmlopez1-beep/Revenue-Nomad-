@@ -71,7 +71,7 @@ check("1. a count on its way reads Loading, never 0", LS.countText(null) === "Lo
   const fy = src("app/post/fractionals/FractionalsPage.tsx");
   check("1. Fractionals: Directory and Your teams say Loading until their answer, and Muted is there only once the answer has someone in it", /Directory · \$\{countText\(data \?/.test(fy) && /Your teams · \$\{countText\(peers \?/.test(fy) && /peers\?\.muted\.length \? \(\[\["muted", `Muted/.test(fy) && !/peers\?\.muted\.length \?\? 0/.test(fy));
   const ms = src("app/post/messages/Messages2.tsx");
-  check("1. Messages: Suggested and Referrals say Loading until their answer", /Suggested · \$\{countText\(peers && dir \? picks\.length : null\)\}/.test(ms) && /Referrals · \$\{countText\(peers \? leads\.length : null\)\}/.test(ms));
+  check("1. Messages: the first note shows gray shapes until both answers are in, never an empty list", /picks=\{dir && peers \? picks : null\}/.test(ms) && /picks === null/.test(src("app/post/messages/Fresh.tsx")));
   const wf = src("app/post/ui3/work/workflows/WorkflowsPage.tsx");
   check("1. Workflows: runs that fail to load say so with Try again, never a skeleton for ever", /if \(!rows && loadErr\) return <Failed what="The runs"/.test(wf));
   check("1. Contracts and Evidence Bank keep failed and loading apart", /<Failed what="Contracts"/.test(src("app/post/ui3/work/contracts/ContractsPage.tsx")) && /<Failed what="Your case studies"/.test(src("app/post/ui3/work/evidence/EvidencePage.tsx")));

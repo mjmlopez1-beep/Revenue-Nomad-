@@ -244,7 +244,7 @@ export function Composer({
         <button type="button" className="ms2-merlin m-btn m-btn-ghost" disabled={!!busy} aria-busy={drafting} onClick={() => draft(false)}>
           {drafting ? "Drafting" : "Draft it"}
         </button>
-        <button ref={button} type="submit" className="ms2-send m-btn m-btn-primary" aria-disabled={!ok} disabled={busy === "send"} aria-busy={busy === "send"}>
+        <button ref={button} type="submit" className={`ms2-send m-btn m-btn-primary${sendText ? " wide" : ""}`} aria-disabled={!ok} disabled={busy === "send"} aria-busy={busy === "send"}>
           {busy === "send" ? "Sending" : sendText ?? "Send"}
         </button>
       </div>
