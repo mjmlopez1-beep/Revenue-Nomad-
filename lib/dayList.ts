@@ -212,6 +212,10 @@ export function followOf(pipe: PipelineView, raw: ReadonlyMap<string, PipelineEn
   const askAt = (r: PipelineRec) => ((k) => (k && (r.stage === "sent" || r.stage === "reach") ? k : null))(askOf(pipe.intros.filter((i) => i.entry === r.id), r.company, r.id, x.answers));
   const seen = new Set<string>();
   for (const r of pipe.entries) {
+    // The day the member asked to be reminded has come (RN_PIPE2): a target or a client has no follow-up of its own, so the reminder is the row.
+    const back = r.remind && r.remind.day <= today ? r.remind : null;
+    if (back && ((r.stage === "reach" && r.intro?.status !== "asked") || r.stage === "won") && !x.off.has(`remind:${r.id}|${back.at}`))
+      out.push({ entry: r.id, co: coOf(r), key: `remind:${r.id}|${back.at}`, hide: "row", kind: "due", title: whoAt(r), why: back.text ?? "You asked to be reminded", tone: "quiet", late: 0, act: "deal", button: "Open the deal", rank: 3, at: back.day });
     if (!isOpen(r.stage) || (r.stage === "reach" && r.intro?.status !== "asked")) continue;
     const e = raw.get(r.id);
     const base = { entry: r.id, co: coOf(r), hide: "deal" as const, key: `deal:${r.id}` };
@@ -220,7 +224,11 @@ export function followOf(pipe: PipelineView, raw: ReadonlyMap<string, PipelineEn
     // Hidden here (Hide) it is still late on Pipeline, and still counts there: only this list leaves it out.
     const late = isLate(r, today) && !r.lateOff ? n.late : 0;
     // The deal's one next step, as every page says it (lib/dealNext.ts). A paper has its own rows here, so the deal's own step leaves it out.
-    const step = dealNext({ ...factsOf(r, { lastOut: e?.lastOut ?? null }), paper: null }).button ?? "Follow up";
+    const facts = { ...factsOf(r, { lastOut: e?.lastOut ?? null, today }), paper: null };
+    const next = dealNext(facts);
+    const step = next.button ?? "Follow up";
+    // A call ahead, or one to log, is on the deal itself: never a drafted note.
+    const act = next.key === "call" || next.key === "log" ? "deal" : "note";
     // Their signature is in and the member's is not: it waits on the member alone.
     if (paper?.kind === "countersign" && !x.off.has(`paper:${r.id}|${paper.kind}|${paper.at}`)) {
       out.push({ ...base, key: `paper:${r.id}|${paper.kind}|${paper.at}`, hide: "row", kind: "sign", title: `${r.name ?? "This company"} signed your ${r.paper!.kind}`, why: `Signed ${ago(agoDays(paper.at, today))}`, tone: "good", late, act: "paper", button: r.paper!.kind === "contract" ? "Sign the contract" : "Countersign it", ref: r.paper!.id, paper: r.paper!.kind, rank: 2, at: paper.at });
@@ -247,9 +255,9 @@ export function followOf(pipe: PipelineView, raw: ReadonlyMap<string, PipelineEn
     } else if (late && ask) {
       out.push({ ...base, kind: "intro", title: `${ask.who} has not answered your intro ask`, why: askLine(ask, agoDays(ask.askedAt, today)), tone: "late", late, hide: "later", act: ask.conversation ? "chat" : "note", button: `Nudge ${first(ask.who)}`, ...(ask.conversation ? { ref: ask.conversation } : {}), rank: 2, at: r.due! });
     } else if (late) {
-      out.push({ ...base, kind: "late", title: whoAt(r), why: lateWords(late), tone: "late", late, hide: "later", act: "note", button: step, rank: 2, at: r.due! });
+      out.push({ ...base, kind: "late", title: whoAt(r), why: back?.text ?? lateWords(late), tone: "late", late, hide: "later", act, button: step, rank: 2, at: r.due! });
     } else if (r.due === today && !r.lateOff) {
-      out.push({ ...base, kind: ask ? "intro" : "due", title: ask ? `${ask.who} has not answered your intro ask` : whoAt(r), why: ask ? askLine(ask, agoDays(ask.askedAt, today)) : "Due today", tone: "quiet", late: 0, hide: "later", act: ask?.conversation ? "chat" : "note", button: ask ? `Nudge ${first(ask.who)}` : step, ...(ask?.conversation ? { ref: ask.conversation } : {}), rank: 3, at: r.due });
+      out.push({ ...base, kind: ask ? "intro" : "due", title: ask ? `${ask.who} has not answered your intro ask` : whoAt(r), why: ask ? askLine(ask, agoDays(ask.askedAt, today)) : next.key === "call" ? `Your call is ${facts.call!.when}` : back?.text ?? "Due today", tone: "quiet", late: 0, hide: "later", act: ask?.conversation ? "chat" : act, button: ask ? `Nudge ${first(ask.who)}` : step, ...(ask?.conversation ? { ref: ask.conversation } : {}), rank: 3, at: r.due });
     } else if (paper && !(e && e.follow > 0 && Date.parse(e.lastOut) > Date.parse(paper.at) + 60_000)) {
       // A proposal or contract that was opened, signed or has sat: until it is hidden or followed up.
       const key = `paper:${r.id}|${paper.kind}|${paper.at}`;

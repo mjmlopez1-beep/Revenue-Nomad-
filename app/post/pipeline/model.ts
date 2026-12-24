@@ -76,7 +76,7 @@ export const memberToday = (nowMs: number = Date.now(), tz?: string) => localDay
  * day. `late`: how many days late the card says it is (0 when not). `way`: the company's own way in, when the page has it.
  */
 export function nextOf(r: PipelineRec, today: string, way: string | null = null): { title: string; due: string; hot: boolean; late: number } {
-  const step = dealNext(factsOf(r, { way }));
+  const step = dealNext(factsOf(r, { way, today }));
   const n = { title: step.title, ...whenOf(r, step.key, today) };
   const d = dueWords(r.due, today);
   return { ...n, late: n.hot && n.due === d.text ? d.late : 0 };
@@ -148,6 +148,8 @@ function whenOf(r: PipelineRec, key: NextKey, today: string): { due: string; hot
   const d = dueWords(r.due, today);
   if (key === "first") return { due: "Nothing sent yet", hot: false };
   if (key === "sign") return { due: "Due today", hot: true };
+  // The step already says the day of a call ahead.
+  if (key === "call") return { due: d.text === "Due today" ? d.text : "", hot: d.hot };
   if (key === "seat" || key === "client") return { due: r.won?.start ? `Starts ${monthShort(r.won.start)}` : "", hot: false };
   if (key === "closed") return { due: "", hot: false };
   // Out, or an intro asked for, with no day set: waiting on them.
