@@ -16,7 +16,7 @@
  */
 import { setTimeout as sleep } from "node:timers/promises";
 import { heavyLoad } from "./readShare";
-import { loadSeed, loadState, seatKeepCounts, tableInternals, warmTables, warmedRecords } from "./table";
+import { accessesOf, keepParts, loadSeed, loadState, seatKeepCounts, tableInternals, warmTables, warmedRecords } from "./table";
 import { pathsOn } from "./paths/place";
 import { directoryOf, worldOf } from "./paths/world";
 import { viewsServe } from "./views/web";
@@ -26,6 +26,8 @@ import { inWorker } from "./worker/role";
 const QUIET_MS = 15_000;
 /** How many of the members seen in the last day have their days ready before they ask. */
 const RECENT = 12;
+/** And how many have their Companies lists ready (RN_WARM_LISTS). */
+const RECENT_LISTS = () => ((n) => (process.env.RN_WARM_LISTS && Number.isFinite(n) && n >= 0 ? n : 40))(Number(process.env.RN_WARM_LISTS));
 const g = globalThis as { __merlinWarm?: { run: Promise<void> | null; done: boolean } };
 const warm = (g.__merlinWarm ??= { run: null, done: false });
 
@@ -38,6 +40,33 @@ async function quiet(max = QUIET_MS): Promise<void> {
     still = pagesNow() ? 0 : still + 1;
     await sleep(100, undefined, { ref: false });
   }
+}
+
+/** Lists nobody has come for by now are left to the member's own first ask. */
+const LISTS_FOR_MS = 10 * 60_000;
+/**
+ * Pieces of work one at a time, none started while a page is being drawn or within `still` ms of one: pages always go first
+ * (Dec 23, 2026: a page that came while a list was being made took about twice as long). Stops after `max` ms, how many
+ * pieces were done. A piece that fails is the page's to say.
+ */
+export async function behindPages(pieces: readonly (() => Promise<unknown>)[], busy: () => boolean, still = 300, max = LISTS_FOR_MS): Promise<number> {
+  const until = Date.now() + max;
+  let lastPage = Date.now();
+  let did = 0;
+  for (const work of pieces) {
+    for (;;) {
+      if (busy()) lastPage = Date.now();
+      else if (Date.now() - lastPage >= still) break;
+      if (Date.now() >= until) return did;
+      await sleep(50, undefined, { ref: false });
+    }
+    if (Date.now() >= until) return did;
+    await work().catch(() => null);
+    did++;
+    // What came while it ran is seen before the next one starts.
+    await sleep(1, undefined, { ref: false });
+  }
+  return did;
 }
 
 async function run(): Promise<void> {
@@ -66,7 +95,8 @@ async function run(): Promise<void> {
     }
     // Those here last come first: they are the ones most likely waiting.
     const day = new Date(Date.now() - 86_400_000).toISOString();
-    const last = Object.entries(s.seen ?? {}).filter(([, v]) => typeof v === "string" && v > day).sort((a, b) => (a[1] < b[1] ? 1 : -1)).slice(0, RECENT);
+    const lately = Object.entries(s.seen ?? {}).filter(([, v]) => typeof v === "string" && v > day).sort((a, b) => (a[1] < b[1] ? 1 : -1)).slice(0, Math.max(RECENT, RECENT_LISTS()));
+    const last = lately.slice(0, RECENT);
     for (const [id] of last) {
       // A page in line goes first, and works the same thing out for itself.
       if (pagesNow()) break;
@@ -74,10 +104,21 @@ async function run(): Promise<void> {
     }
     said.push(`days ${at()}`);
     await quiet();
-    await warmTables();
+    // For the plans of those here lately alone: each plan's records are a whole table's worth of memory.
+    const plans = lately.length ? new Set(await accessesOf(lately.map(([id]) => id))) : undefined;
+    await warmTables(plans);
     const { blocksOf, codecs } = await import("./viewGzip");
-    for (const recs of await warmedRecords()) for (const c of codecs()) await blocksOf(recs, c);
+    for (const recs of await warmedRecords(plans)) for (const c of codecs()) await blocksOf(recs, c);
     said.push(`tables ${at()}`);
+    // Companies' lists (lib/list/targets.ts) of those here last, behind any page.
+    const [{ targetsPage }, { targetsAsk }] = await Promise.all([import("./targetsPage"), import("@/app/post/ui3/targetsModel")]);
+    const now = await loadState();
+    const people = lately.slice(0, RECENT_LISTS()).map(([id]) => tableInternals.memberIndex(seed, now).byId.get(id)).filter((m) => !!m);
+    const [{ pathsView }, { warmView }] = await Promise.all([import("./paths"), import("./paths/ways")]);
+    // Each member's in three pieces, the parts first: a page that comes meanwhile waits for one of them at most.
+    const pieces = people.flatMap((m) => [() => pathsView(m.token, Date.now()), () => warmView(m.token, Date.now()), () => targetsPage(m.token, targetsAsk({ tab: "all" }))]);
+    const did = await behindPages(pieces, pagesNow);
+    said.push(`lists ${at()}${did < pieces.length ? ` (${Math.floor(did / 3)} of ${people.length})` : ""}`);
     file.startKeeping(() => !pagesNow());
   } catch (e) {
     said.push(`stopped by ${e instanceof Error ? e.name : "an error"}`);
@@ -94,10 +135,38 @@ async function run(): Promise<void> {
   }
 }
 
+/** How often keepWarm looks: well inside the minute between a part's refresh and its end (SHARED_REFRESH_MS, SHARED_KEEP_MS). */
+export const KEEP_TICK_MS = 20_000;
+/**
+ * What everyone's pages share, kept ready after the start while nobody is here (Dec 24, 2026: the first member back after a quiet
+ * spell waited for it all to be built from nothing): the shared tables, and Crystal Ball's passes at each turn of the hour. Behind
+ * any page. RN_KEEP_WARM=off: left to the next member who asks.
+ */
+async function keepWarm(): Promise<void> {
+  if (process.env.RN_KEEP_WARM === "off") return;
+  const radar = await import("./radar");
+  let hour = Math.floor(Date.now() / 3_600_000);
+  for (;;) {
+    await sleep(KEEP_TICK_MS, undefined, { ref: false });
+    try {
+      await quiet();
+      await keepParts();
+      const now = Math.floor(Date.now() / 3_600_000);
+      if (now === hour) continue;
+      await quiet();
+      await radar.warmDays(await loadSeed(), await loadState(), null, Date.now());
+      hour = now;
+    } catch {
+      /* looked at again next time */
+    }
+  }
+}
+
 /** Start working out what everyone's pages share, once. Never throws, and nothing waits for it. */
 export function startWarm(): void {
   if (warm.run || process.env.RN_WARM_TABLE === "off" || inWorker()) return;
   warm.run = run();
+  void warm.run.then(keepWarm).catch(() => undefined);
 }
 /** The jobs' own look at what is due waits for it, this long at most: a pass of theirs beside it kept Home waiting. */
 export async function afterWarm(max = 30_000): Promise<void> {

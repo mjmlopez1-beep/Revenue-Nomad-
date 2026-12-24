@@ -26,6 +26,14 @@ const AGAIN_MAX = 200;
 const TYPE_WAIT_MS = 250;
 /** A change on the page (an unlock, a follow, the whole table landing) asks for the rows again after this. */
 const AGAIN_WAIT_MS = 600;
+/**
+ * Ways in worked out before this visit (TargetsAnswer waysAge) are drawn at once and replaced on it: the page asks again behind
+ * the rows after each of these, until the ones it has were worked out since it asked first. The server works them out again at
+ * most once a minute a member (lib/targetsPage.ts WAYS_AGAIN_MS), which these outlast.
+ */
+export const WAYS_WAITS_MS = [3_000, 7_000, 15_000, 25_000, 30_000];
+/** Whether ways in of this age are from before a visit that has lasted `visitMs`. */
+export const waysFromBefore = (waysAge: number | undefined, visitMs: number): boolean => waysAge !== undefined && waysAge > visitMs;
 
 export type TargetsPage = TargetsAnswer["targets"] & { companies: CompanyRec[] };
 
@@ -96,7 +104,7 @@ const takeEarly = (a: TargetsAsk): Promise<TargetsPage | null> | null => {
   return e && e.key === askKey(a) ? e.p.then((j) => pageOf(j as TargetsAnswer | null)) : null;
 };
 
-type State = { key: string; rows: TargetsRowWire[]; cos: Map<string, CompanyRec>; counts: TargetsCounts | null; next: number | null; pathsOn: boolean; version: string };
+type State = { key: string; rows: TargetsRowWire[]; cos: Map<string, CompanyRec>; counts: TargetsCounts | null; next: number | null; pathsOn: boolean; version: string; /** Ways in from before the visit, and when this answer came. */ waysAge?: number; at?: number };
 const EMPTY: State = { key: "", rows: [], cos: new Map(), counts: null, next: null, pathsOn: false, version: "" };
 
 /**
@@ -139,7 +147,7 @@ export function useTargetsPages(ask: TargetsAsk, o: { me: Me; byId: ReadonlyMap<
       setBusy(false);
       if (!p || p.key !== askKey(a)) return setFailed(true);
       setFailed(false);
-      setS({ key: p.key, rows: p.rows, cos: new Map(p.companies.map((c) => [c.id, c])), counts: p.counts, next: p.next, pathsOn: p.pathsOn, version: p.version });
+      setS({ key: p.key, rows: p.rows, cos: new Map(p.companies.map((c) => [c.id, c])), counts: p.counts, next: p.next, pathsOn: p.pathsOn, version: p.version, waysAge: p.waysAge, at: Date.now() });
     });
   }, []);
 
@@ -177,6 +185,34 @@ export function useTargetsPages(ask: TargetsAsk, o: { me: Me; byId: ReadonlyMap<
     const t = setTimeout(() => load(loaded.current), AGAIN_WAIT_MS);
     return () => clearTimeout(t);
   }, [o.pipe, load]);
+
+  // Ways in from before this visit: asked again behind the rows, which stay as they are until the new ones are here.
+  const visit = useRef(Date.now());
+  const waysTry = useRef(0);
+  useEffect(() => {
+    if (s.key !== key || s.at === undefined || s.at < visit.current || !waysFromBefore(s.waysAge, s.at - visit.current) || waysTry.current >= WAYS_WAITS_MS.length) return;
+    let on = true;
+    const t = setTimeout(() => {
+      waysTry.current++;
+      const g = gen.current;
+      const n = Math.min(Math.max(loaded.current, TARGETS_PAGE), AGAIN_MAX);
+      void fetchTargets(askRef.current, 0, n).then((p) => {
+        // Another list, or a newer answer of this one, came meanwhile.
+        if (!on || g !== gen.current || keyRef.current !== key) return;
+        setS((cur) => {
+          if (cur.key !== key) return cur;
+          if (!p || p.key !== key) return { ...cur, at: Date.now() };
+          // Past AGAIN_MAX rows, the ones further down stay as they were read.
+          const have = new Set(p.rows.map((r) => r.id));
+          const rest = cur.rows.length > p.rows.length && p.next != null ? cur.rows.filter((r) => !have.has(r.id)) : [];
+          const cos = new Map(rest.length ? cur.cos : []);
+          for (const c of p.companies) cos.set(c.id, c);
+          return { key, rows: [...p.rows, ...rest], cos, counts: p.counts, next: rest.length ? cur.next : p.next, pathsOn: p.pathsOn, version: p.version, waysAge: p.waysAge, at: Date.now() };
+        });
+      });
+    }, WAYS_WAITS_MS[waysTry.current]);
+    return () => ((on = false), clearTimeout(t));
+  }, [key, s.key, s.at, s.waysAge]);
 
   /** The next 50 (Show more, or the end of the list scrolled into view). */
   const more = useCallback(() => {

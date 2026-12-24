@@ -207,6 +207,36 @@ async function main() {
   await act(TOK.cal, { type: "fill", entity: "company", id: pub("c_fable"), field: "ownership", value: "Bootstrapped" });
   await t.buildView(TOK.bob);
   check("and once the whole build is SHARED_KEEP_MS old, it is built whole", t.sharedViewStats().builds === k0 + 1, t.sharedViewStats());
+
+  // Kept from running out while nobody asks (keepParts, lib/warm.ts): the first member back never waits for a whole build.
+  {
+    const show = async (tok: string) => JSON.stringify((await t.buildView(tok)).companies);
+    await show(TOK.bob);
+    skew += t.SHARED_KEEP_MS + 1000;
+    const q0 = t.sharedViewStats().builds;
+    await show(TOK.bob);
+    check("nobody here for SHARED_KEEP_MS and nothing kept: the first one back builds the shared part whole", t.sharedViewStats().builds === q0 + 1, t.sharedViewStats().builds - q0);
+    // Other plans' parts ran out too, and are built here; the shared one, just built, is left alone. Then there is nothing to do.
+    const s1 = t.sharedViewStats().builds;
+    await t.keepParts();
+    check("a part just built is left alone", t.sharedViewStats().builds === s1, t.sharedViewStats().builds - s1);
+    check("and with every part just built, nothing is", (await t.keepParts()) === 0);
+    for (let i = 0; i < 3; i++) {
+      skew += t.SHARED_REFRESH_MS + 20_000;
+      await t.keepParts();
+    }
+    const q1 = t.sharedViewStats().builds;
+    const kept = await show(TOK.bob);
+    check("kept three times over a quiet spell: the first one back builds nothing whole", t.sharedViewStats().builds === q1 && q1 > q0 + 1, [q0, q1, t.sharedViewStats().builds]);
+    skew += 24 * 3_600_000;
+    await t.keepParts();
+    const q2 = t.sharedViewStats().builds;
+    await show(TOK.bob);
+    check("nor on a new UTC day", t.sharedViewStats().builds === q2 && q2 === q1 + 1, [q1, q2, t.sharedViewStats().builds]);
+    skew -= 24 * 3_600_000;
+    await t.rebuildParts();
+    check("and what they are given is what a whole build gives", kept === (await show(TOK.bob)));
+  }
   await parity("later on");
 
   // A seed member's first visit: who is on Merlin changed, so the seats they hold read as a member's: those are built

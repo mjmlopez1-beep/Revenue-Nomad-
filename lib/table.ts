@@ -1988,6 +1988,8 @@ export async function loadState(): Promise<State> {
     persisted = s;
     stateDown = null;
     if (cleanupDue) setImmediate(() => void import("./testCleanup").then((m) => m.runTestCleanup()).catch(() => console.error("Test records cleanup could not start.")));
+    // Served from stateCache from here: a promise kept for good would hold the start-up state for as long as the process runs.
+    stateLoading = null;
     return s;
   })().catch(stateFailed);
   return stateLoading;
@@ -3737,6 +3739,27 @@ export const quietParts = (): string[] => [...QUIET].sort();
 const quietWho = new Map<number, ReadonlySet<string> | null>();
 /** Quiet parts that no member's page reads whatever is in them: when jobs ran, what a sweep noted. Every other one is keyed by member. */
 const NOT_BY_MEMBER: ReadonlySet<string> = new Set(["rev", "alertWatch", "digest", "schedule", "signins", "signinWaits", "emailGrants", "jobRuns", "spend", "leadersRun", "leadersDaily", "ownSitesJob", "starterJob"]);
+/**
+ * A visit by somebody who has been here before (touch): when they were last seen, their networks and days here. Whether a member
+ * has ever signed in is all the graph, the indexes and any table read of `seen` and `ips` (signedIn, signedInSet), and nothing
+ * there reads `visitDays`, so all of them stand. A first visit changes that answer and is a change like any other.
+ * 2026-12-22: each member's first page in six hours had the whole table's passes worked out again, half a second each, and 25
+ * members back after a restart waited for all of them. scripts/test-viewparts.mts builds every table whole on both sides.
+ */
+const VISIT: ReadonlySet<string> = new Set(["seen", "ips", "visitDays"]);
+export const visitParts = (): string[] => [...VISIT].sort();
+function sameVisitors(a: State, b: State): boolean {
+  if (a.seen !== b.seen) {
+    for (const id in b.seen) if (!a.seen?.[id] !== !b.seen[id]) return false;
+    for (const id in a.seen) if (!a.seen[id] !== !b.seen?.[id]) return false;
+  }
+  if (a.ips !== b.ips) {
+    const was = a.ips ?? {};
+    const now = b.ips ?? {};
+    for (const id of new Set([...Object.keys(was), ...Object.keys(now)])) if (was[id] !== now[id] && !was[id]?.length !== !now[id]?.length && !(a.seen?.[id] && b.seen?.[id])) return false;
+  }
+  return true;
+}
 /** Quiet parts kept as one entry a member, under their id (State's types). Any other quiet part that changes counts as a change for everyone. */
 const BY_MEMBER_ID: ReadonlySet<string> = new Set(["follows", "visitDays", "zones", "firstOpen", "moves", "inbox", "alertLog"]);
 function noteQuiet(a: State, b: State, touched: ReadonlySet<string> | null, v: number): void {
@@ -3744,6 +3767,7 @@ function noteQuiet(a: State, b: State, touched: ReadonlySet<string> | null, v: n
   for (const k of touched ?? []) {
     if (!who) break;
     if (NOT_BY_MEMBER.has(k)) continue;
+    if (VISIT.has(k) && sameVisitors(a, b)) continue;
     const x = (a as unknown as Record<string, unknown>)[k] ?? {};
     const y = (b as unknown as Record<string, unknown>)[k] ?? {};
     if (!QUIET.has(k) || !BY_MEMBER_ID.has(k) || typeof x !== "object" || typeof y !== "object" || Array.isArray(x) || Array.isArray(y)) {
@@ -3773,7 +3797,7 @@ export function tableHolds(memberId: string, version: number): boolean {
 }
 function carryQuiet(seed: Seed, a: State, b: State, touched: ReadonlySet<string> | null): void {
   if (!touched || !touched.size) return;
-  for (const k of touched) if (!QUIET.has(k)) return;
+  for (const k of touched) if (!QUIET.has(k) && !(VISIT.has(k) && sameVisitors(a, b))) return;
   const hit = viewGraphs.get(b);
   if (!hit || hit.seed !== seed) return;
   const maps = [basicsKept, recordIndexes, memberIndexes, trustKept, tracksKept, exactSeats, marksKept, heldKept, scanCounts] as unknown as WeakMap<State, unknown>[];
@@ -3786,7 +3810,7 @@ function carryQuiet(seed: Seed, a: State, b: State, touched: ReadonlySet<string>
   if (p) byState!.set(b, p);
   if (benchPointsCache?.s === a && benchPointsCache.seed === seed) benchPointsCache = { ...benchPointsCache, s: b };
   if (benchCache?.s === a && benchCache.seed === seed) benchCache = { ...benchCache, s: b };
-  for (const st of [NOBODY_PARTS, OPEN_PARTS]) {
+  for (const st of [NOBODY_PARTS, OPEN_PARTS, ADMIN_PARTS]) {
     const cur = st.cur;
     if (!cur || cur.s !== a || !cur.ready || cur.seed !== seed) continue;
     // The same records and their order, of the new state: a part never keeps an older state alive.
@@ -4852,6 +4876,8 @@ function accessFor(s: State, memberId: string, nowMs = Date.now()): Access {
 }
 /** Pro or Close now, with billing live: everything opens but email and phone. */
 export const openPlan = (s: State, memberId: string, nowMs = Date.now()) => accessFor(s, memberId, nowMs) === "open";
+/** What each of these members' plans opens now (lib/warm.ts). */
+export const accessesOf = async (ids: readonly string[]): Promise<Access[]> => ((s) => ids.map((id) => accessFor(s, id)))(await loadState());
 /** The member opened this company in the trial (State.planOpens). It counts only while the trial lasts (accessFor "trial"). */
 const trialOpened = (s: State, memberId: string, companyId: string) => !!s.planOpens?.[memberId]?.[companyId];
 /** Companies the member opened in the trial on the UTC day of `nowMs`. */
@@ -7024,7 +7050,8 @@ function friendliness(g: Graph, s: State, tracks: Tracks, companyId: string, eng
  * the seed changes. Signed-out visitors who arrive while the counts are being rebuilt wait for
  * that one build.
  */
-let statsCache: { s: State; seed: Seed; stats: View["stats"]; at: number } | null = null;
+/** The version, not the state: the state it was counted on is let go with the next commit. */
+let statsCache: { version: string; seed: Seed; stats: View["stats"]; at: number } | null = null;
 /** How long the signed-out counts and the landing preview's companies are kept, whatever changes meanwhile. */
 const ANON_FRESH = 5 * 60 * 1000;
 let anonBuild: { s: State; seed: Seed; p: Promise<View> } | null = null;
@@ -7086,7 +7113,7 @@ export const contactInfo = (): NonNullable<View["contact"]> => ({ support: addre
  * metrics. It changes nothing for anyone who is not an admin. Actions still run as the admin.
  * Company About texts are left out (ABOUT_LATER): aboutCells reads them, a few companies at a time.
  */
-export async function buildView(token: string | null, opts: { asMember?: boolean; fresh?: boolean; /** The records shared by members on Pro keep the shared invite code, and View.codes says which one to read as the member's (GET ?compact=2). */ sharedCodes?: boolean; /** False: an admin's Pilot metrics are left out (adminMetrics answers them for the page that shows them). */ metrics?: boolean } = {}): Promise<View> {
+export async function buildView(token: string | null, opts: { asMember?: boolean; fresh?: boolean; /** The records shared by members on Pro keep the shared invite code, and View.codes says which one to read as the member's (GET ?compact=2). */ sharedCodes?: boolean; /** False: an admin's Pilot metrics are left out (adminMetrics answers them for the page that shows them). */ metrics?: boolean; /** Only the companies and Me are read (lib/targetsPage.ts): the rate benchmarks are left out. */ lists?: boolean } = {}): Promise<View> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   // A member's table from the shared part and their own companies (memberView). An admin's, and a member's whose plan opens
@@ -7097,14 +7124,98 @@ export async function buildView(token: string | null, opts: { asMember?: boolean
     const asMember = !!opts.asMember && isAdmin(me);
     const metrics = opts.metrics !== false;
     const st = partsFor(s, me, asMember, Date.now());
-    if (st) return timed(isAdmin(me) && !asMember ? "table.admin:all" : "table.open:all", () => openView(seed, s, me, !!opts.sharedCodes, st, asMember, metrics));
-    if ((isAdmin(me) && !asMember) || accessFor(s, me.id) === "open") return timed("table.viewer:all", () => viewerView(seed, s, me, asMember, metrics));
-    return timed("table.member:all", () => memberView(seed, s, me, asMember));
+    if (st) return keptChecked(seed, s, me, asMember, timed(isAdmin(me) && !asMember ? "table.admin:all" : "table.open:all", () => openView(seed, s, me, !!opts.sharedCodes, st, asMember, metrics, !opts.lists)));
+    if ((isAdmin(me) && !asMember) || accessFor(s, me.id) === "open") return keptChecked(seed, s, me, asMember, timed("table.viewer:all", () => viewerView(seed, s, me, asMember, metrics)));
+    return keptChecked(seed, s, me, asMember, timed("table.member:all", () => memberView(seed, s, me, asMember, !opts.lists)));
   }
   if (me) return timed("table.full:all", () => fullView(seed, s, me, !!opts.asMember && isAdmin(me)));
   if (statsCache && statsCache.seed === seed && Date.now() - statsCache.at < ANON_FRESH)
-    return { demo: !!seed.demo, me: null, companies: [], stats: statsCache.stats, ledger: [], reported: [], email: emailEnabled(), contact: contactInfo(), version: viewVersion(statsCache.s) };
+    return { demo: !!seed.demo, me: null, companies: [], stats: statsCache.stats, ledger: [], reported: [], email: emailEnabled(), contact: contactInfo(), version: statsCache.version };
   return anonView(seed, s);
+}
+
+/* ---------- a kept table compared with one built now, now and then ---------- */
+
+/**
+ * A few companies of a table just answered from kept records, built again for the same member on the same state and
+ * compared: at most one table every RN_KEPT_CHECK_MS (10 minutes unless set, 0 is off), after the answer has gone, in the
+ * view queue. The log gets counts and the names of the fields that differ (from the code, never a value, a member or a
+ * company): "kept table check: 8 records, 1 differs at leads.teamAt". A kept record may be up to SHARED_KEEP_MS old, so a
+ * field that hangs on the clock can differ by rights (clockField); any other never can.
+ */
+const KEPT_CHECK_MS = () => {
+  const n = Number(process.env.RN_KEPT_CHECK_MS);
+  return process.env.RN_KEPT_CHECK_MS && Number.isFinite(n) && n >= 0 ? n : 10 * 60_000;
+};
+const KEPT_CHECK_ROWS = 8;
+/** Checks said in one line while nothing differs: about one an hour. */
+const KEPT_CHECK_SAY = 6;
+let keptCheckAt = performance.now();
+let keptCheckOn = false;
+const keptTally = { checks: 0, records: 0, differ: 0, wrong: 0, fields: new Set<string>() };
+/** For the checks: what the comparisons found since the start, and whether one is under way. */
+export const keptCheckStats = () => ({ ...keptTally, fields: [...keptTally.fields].sort(), running: keptCheckOn });
+/**
+ * The fields of a record that hang on the clock, or on a site's icon being found: a record kept a few minutes may rightly
+ * differ there. None decides what a member may see. Anything else is said as "NOT THE CLOCK". scripts/test-viewparts.mts
+ * moves the clock and holds the list to it.
+ */
+export const clockField = (at: string) => /^(friendly|leads)\.|^leads$|^iconDomain$|(^|\.)cells\.\w+\.(vat|pay|prove)$/.test(at);
+/** The names of the fields two records differ at: list places as "#", nothing that is not one of the code's own names. */
+export function differsAt(a: unknown, b: unknown, at = "", out: Set<string> = new Set()): Set<string> {
+  if (a === b || out.size >= 12) return out;
+  const both = !!a && !!b && typeof a === "object" && typeof b === "object" && Array.isArray(a) === Array.isArray(b);
+  if (!both || (Array.isArray(a) && a.length !== (b as unknown[]).length)) {
+    if (a !== undefined || b !== undefined) out.add(/^[\w.#]{1,80}$/.test(at) ? at : "a field");
+    return out;
+  }
+  const [x, y] = [a, b] as Record<string, unknown>[];
+  for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) differsAt(x[k], y[k], `${at ? `${at}.` : ""}${Array.isArray(a) ? "#" : k}`, out);
+  return out;
+}
+function keptChecked(seed: Seed, s: State, me: Member, asMember: boolean, answer: Promise<View>): Promise<View> {
+  const every = KEPT_CHECK_MS();
+  if (!every || keptCheckOn || performance.now() - keptCheckAt < every || !served(s)) return answer;
+  keptCheckOn = true;
+  keptCheckAt = performance.now();
+  void answer
+    .then((v) => inSlot(() => keptCheck(seed, s, me, asMember, v)))
+    .catch(() => {})
+    .finally(() => (keptCheckOn = false));
+  return answer;
+}
+async function keptCheck(seed: Seed, s: State, me: Member, asMember: boolean, v: View): Promise<void> {
+  if (!v.companies.length) return;
+  const g = viewGraph(seed, s);
+  const ix = companyIndex(g);
+  // Companies side by side in the table, from anywhere in it: a run of records as a page or a block of the answer holds them.
+  const from = Math.floor(Math.random() * v.companies.length);
+  const rows = v.companies.slice(from, from + KEPT_CHECK_ROWS);
+  const ids = new Set(rows.map((r) => ix.get(r.id)).filter((x): x is string => !!x));
+  const now = new Map((await timed("table.keptcheck:all", () => fullView(seed, s, me, asMember, ids, false))).companies.map((c) => [c.id, c]));
+  // The shared invite code reads as the member's own (View.codes).
+  const swap = v.codes ? [`?ref=${encodeURIComponent(v.codes.from)}`, `?ref=${encodeURIComponent(v.codes.to)}`] : null;
+  const plain = (r: CompanyRec | undefined) => {
+    const text = JSON.stringify(r ?? null);
+    return swap ? text.split(swap[0]).join(swap[1]) : text;
+  };
+  const at = new Set<string>();
+  let differ = 0;
+  for (const r of rows) {
+    const [a, b] = [plain(r), plain(now.get(r.id))];
+    if (a === b) continue;
+    differ++;
+    const found = differsAt(parseOwn(a), parseOwn(b));
+    for (const f of found.size ? found : ["order"]) at.add(f);
+  }
+  const wrong = [...at].some((f) => !clockField(f));
+  keptTally.checks++;
+  keptTally.records += rows.length;
+  keptTally.differ += differ;
+  if (wrong) keptTally.wrong++;
+  for (const f of at) if (keptTally.fields.size < 40) keptTally.fields.add(f);
+  if (differ) console.log(`kept table check: ${rows.length} records, ${differ} ${differ === 1 ? "differs" : "differ"} at ${[...at].sort().slice(0, 12).join(", ")}${wrong ? " NOT THE CLOCK" : ""}`);
+  else if (keptTally.checks % KEPT_CHECK_SAY === 0) console.log(`kept table check: ${keptTally.records} records in ${keptTally.checks} checks, ${keptTally.differ} differed`);
 }
 
 /**
@@ -7671,10 +7782,11 @@ function refreshShared(nowMs: number, st: PartStore) {
  * test servers ask for before anything else), so the first members' tables after a restart don't wait for it (Dec 11
  * release review: 25 members arriving at once on a fresh server, the first tables waited for the shared part before
  * anything else). Once per process, in the view queue, written in slices like any table. RN_WARM_TABLE=off leaves it
- * to the first table asked for. Never throws. With billing live, the open part (openView) is built next.
+ * to the first table asked for. Never throws. With billing live, the open part (openView) is built next. `uses`: the plans of the
+ * members seen lately (lib/warm.ts), so nothing is built and held for a plan nobody here is on.
  */
 let tablesWarmed = false;
-export function warmTables(): Promise<void> {
+export function warmTables(uses?: ReadonlySet<Access>): Promise<void> {
   if (tablesWarmed || process.env.RN_WARM_TABLE === "off") return Promise.resolve();
   tablesWarmed = true;
   return inSlot(async () => {
@@ -7683,7 +7795,7 @@ export function warmTables(): Promise<void> {
     await sharedPart(seed, s);
   })
     .then(() =>
-      openPartsOn()
+      openPartsOn() && (!uses || uses.has("open"))
         ? inSlot(async () => {
             const [seed, s] = await Promise.all([loadSeed(), loadState()]);
             await sharedPart(seed, s, false, OPEN_PARTS);
@@ -7692,19 +7804,51 @@ export function warmTables(): Promise<void> {
     )
     .catch(() => {});
 }
+/**
+ * The parts already built, kept from running out while nobody asks (lib/warm.ts, every KEEP_TICK_MS). refreshShared runs only when a
+ * table is asked for, so after SHARED_KEEP_MS without one, or on a new UTC day, the next member in waited for a whole build: 3 to 6
+ * seconds in production, each time someone came back (Dec 24, 2026). A part whose state has moved on is brought up to it as well.
+ * What is served is as fresh as ever: this moves the building off the visitor, never the time a part may serve. How many it built.
+ */
+export async function keepParts(): Promise<number> {
+  let did = 0;
+  for (const st of [NOBODY_PARTS, OPEN_PARTS, ADMIN_PARTS]) {
+    // Nobody's plan needed it since the start: not built for its own sake.
+    if (!st.builds || st.refreshing || (st === OPEN_PARTS && !openPartsOn())) continue;
+    st.refreshing = true;
+    try {
+      await inSlot(async () => {
+        const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+        const nowMs = Date.now();
+        const newest = Math.max(st.cur?.at ?? 0, st.whole?.at ?? 0);
+        const old = nowMs - newest >= SHARED_REFRESH_MS || (st.whole ?? st.cur)?.day !== utcDay(nowMs);
+        if (!old && st.cur?.s === s) return;
+        if (old) await sharedPart(seed, s, true, st);
+        // The one just built is taken into use, on the state now.
+        await sharedPart(seed, await loadState(), false, st);
+        did++;
+      });
+    } catch {
+      /* the next table asked for builds it */
+    } finally {
+      st.refreshing = false;
+    }
+  }
+  return did;
+}
 /** For the checks: the shared parts built whole now, as the refresh every few minutes does. */
 export async function rebuildParts(): Promise<void> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   for (const st of [NOBODY_PARTS, OPEN_PARTS, ADMIN_PARTS]) if (st.cur) st.cur = await sharedPart(seed, s, true, st).then(() => st.whole);
 }
 /** The shared parts' records in a table's order, once warmTables has built them: what lib/warm.ts compresses before the first member asks. */
-export async function warmedRecords(): Promise<CompanyRec[][]> {
+export async function warmedRecords(uses?: ReadonlySet<Access>): Promise<CompanyRec[][]> {
   const out: CompanyRec[][] = [];
   for (const st of [NOBODY_PARTS, OPEN_PARTS]) {
     const part = await st.cur?.p.catch(() => null);
     if (!part) continue;
-    out.push(orderForMember(part, [...part.recs.values()]));
-    if (st !== NOBODY_PARTS || !billingLive()) continue;
+    if (!uses || uses.has(st === NOBODY_PARTS ? "credits" : "open")) out.push(orderForMember(part, [...part.recs.values()]));
+    if (st !== NOBODY_PARTS || !billingLive() || (uses && !uses.has("trial"))) continue;
     // The trial's: the same records with a locked company's name (memberView).
     const g = viewGraph(part.seed, part.s);
     const named: CompanyRec[] = [];
@@ -7768,7 +7912,8 @@ function sharedPart(seed: Seed, s: State, whole = false, st: PartStore = NOBODY_
       return { seed, s, at: prev.at, day, recs, stats: { ...v.stats, people, fractionalFriendly: friendly, openRoles: open, facts } };
     }
     st.builds++;
-    const v = await timed(`table.${st.label}:all`, () => (st === NOBODY_PARTS ? fullView(seed, s, who, false, null, false) : fullView(seed, s, who, false, null, false, false, null, "none")));
+    // ".behind": built again with nobody waiting for it (refreshShared, keepParts).
+    const v = await timed(`table.${st.label}${whole ? ".behind" : ""}:all`, () => (st === NOBODY_PARTS ? fullView(seed, s, who, false, null, false) : fullView(seed, s, who, false, null, false, false, null, "none")));
     const byPub = new Map(v.companies.map((c) => [c.id, c]));
     const recs = new Map<string, CompanyRec>();
     // The part in use before, whose records are kept where they read the same: what was made from each (its bytes, its
@@ -8065,14 +8210,14 @@ function orderForMember(part: SharedPart, rows: CompanyRec[]): CompanyRec[] {
   return sorted;
 }
 
-async function memberView(seed: Seed, s: State, me: Member, asMember = false): Promise<View> {
+async function memberView(seed: Seed, s: State, me: Member, asMember = false, bench = true): Promise<View> {
   sharedAskedAt = Date.now();
   const part = await sharedPart(seed, s);
   const g = viewGraph(seed, s);
   await pauseFor(s)?.();
   const marks = await marksOf(g, s);
   const own = timed("table.own", () => ownCompanies(g, s, memberIndex(seed, s), me, undefined, marks));
-  const v = await fullView(seed, s, me, asMember, own);
+  const v = await fullView(seed, s, me, asMember, own, bench);
   await pauseFor(s)?.();
   const mine = new Map(v.companies.map((c) => [c.id, c]));
   const companies: CompanyRec[] = [];
@@ -8365,16 +8510,16 @@ function withCode(rec: CompanyRec, from: string, to: string): CompanyRec {
  * history, benchmarks and scan summary, in the table's order. The same view fullView builds whole:
  * scripts/test-viewparts.mts compares the two.
  */
-async function openView(seed: Seed, s: State, me: Member, sharedCodes: boolean, st: PartStore, asMember: boolean, metrics: boolean): Promise<View> {
+async function openView(seed: Seed, s: State, me: Member, sharedCodes: boolean, st: PartStore, asMember: boolean, metrics: boolean, bench: boolean): Promise<View> {
   if (st === ADMIN_PARTS) adminAskedAt = Date.now();
   else openAskedAt = Date.now();
   const part = await sharedPart(seed, s, false, st);
   const g = viewGraph(seed, s);
   await pauseFor(s)?.();
   const [marks, held] = await Promise.all([marksOf(g, s), heldOf(seed, g, s)]);
-  await benchAhead(seed, g, s);
+  if (bench) await benchAhead(seed, g, s);
   const own = timed("table.own", () => partOwn(st, g, s, memberIndex(seed, s), me, marks, held));
-  const v = await fullView(seed, s, me, asMember, own, true, false, null, metrics ? "whole" : "plain");
+  const v = await fullView(seed, s, me, asMember, own, bench, false, null, metrics ? "whole" : "plain");
   await pauseFor(s)?.();
   const mine = new Map(v.companies.map((c) => [c.id, c]));
   const from = inviteCode(st.viewer.id);
@@ -9578,7 +9723,7 @@ async function fullView(
   const scanAll = scanSummary(g, s, tracks, nowMs, meRec?.function ?? null);
   stats.openedWeek = scanAll.opened7;
   // A build of a few companies counts only those: it never stands in for the signed-out counts.
-  if (!only) statsCache = { s, seed, stats, at: nowMs };
+  if (!only) statsCache = { version: viewVersion(s), seed, stats, at: nowMs };
   if (forPreview && !only) anonCompanies = { s, seed, list: forPreview, at: nowMs };
   const scan = me ? scanAll : null;
   took("view.scan", stretch);

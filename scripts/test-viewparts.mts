@@ -117,16 +117,30 @@ for (const k of ["RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_RADA
 globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
 const realNow = Date.now.bind(Date);
 let skew = 0;
-Date.now = () => realNow() + skew;
-// An admin's table says how full the disk is, measured afresh once a minute while this very check writes to it: held still here, so any
-// difference between two tables is one of the tables'.
+/** The clock held still at a moment (section 6b), or null. */
+let still: number | null = null;
+const now = () => still ?? realNow() + skew;
+// Every reading of the clock, `new Date()` too: moved together.
+const RealDate = globalThis.Date;
+globalThis.Date = class extends RealDate {
+  constructor(...a: unknown[]) {
+    if (a.length) super(...(a as [number]));
+    else super(now());
+  }
+  static now() {
+    return now();
+  }
+} as typeof Date;
+// An admin's table says how full the disk is and how many backups are on it, measured afresh once a minute while this very check writes
+// both: held still here, so any difference between two tables is one of the tables'. The count of backups was left moving until
+// 2026-12-23: a minute going by between an admin's two tables, with a backup written since the last, made them differ about one run in a hundred.
 {
   const { promises: disk } = await import("node:fs");
   const data = process.env.RN_DATA_DIR!;
   const lstat = disk.lstat.bind(disk);
   disk.lstat = (async (p: string, ...a: []) => {
     const st = await lstat(p, ...a);
-    if (String(p).startsWith(data) && st.isFile()) st.size = 0;
+    if (String(p).startsWith(data) && st.isFile()) st.isFile = () => false;
     return st;
   }) as typeof disk.lstat;
   disk.statfs = (async () => ({ blocks: 1000, bfree: 500, bavail: 500, bsize: 4096 })) as unknown as typeof disk.statfs;
@@ -421,6 +435,7 @@ check("a member joining under a seat holder's name: the seat stays as it was on 
   process.env.RN_VIEW_SLICE_MS = "0.0001";
   let raced = 0;
   let same = 0;
+  const other: string[] = [];
   for (let i = 0; i < 12; i++) {
     const who = toks[i % toks.length];
     const before = t.viewVersion();
@@ -431,10 +446,111 @@ check("a member joining under a seat holder's name: the seat stays as it was on 
     const [v] = await Promise.all([p, q]);
     if (v.version === before && t.viewVersion() !== before) raced++;
     if (v.version !== before || JSON.stringify(v) === want) same++;
+    else other.push(`${who} at ${i}: ${apart(v, JSON.parse(want))}`);
   }
-  check("a build that a change lands in the middle of answers for the state it began on, whole", same === 12 && raced >= 6, { same, raced });
+  check("a build that a change lands in the middle of answers for the state it began on, whole", same === 12 && raced >= 6, { same, raced, other });
   await parity("in slices");
   delete process.env.RN_VIEW_SLICE_MS;
+
+  /* ---------- 6b. the clock moved between a kept table and the one built whole ---------- */
+  {
+    const SEC = 1000;
+    const next = (ms: number) => Math.ceil(now() / ms) * ms;
+    /** Built from kept records, then the clock moved to `to`, then asked for again and built whole at that same moment. */
+    const across = async (from: number, to: number) => {
+      still = from;
+      await saveAbout([5], from);
+      for (const tok of toks) await t.buildView(tok);
+      const kept = new Map<string, unknown>();
+      const frozen: string[] = [];
+      for (const tok of toks) {
+        kept.set(tok, JSON.parse(JSON.stringify(await t.buildView(tok))));
+        for (const f of t.differsAt(kept.get(tok), JSON.parse(JSON.stringify(await t.buildView(tok, { fresh: true }))))) frozen.push(`${tok} ${f}`);
+      }
+      still = to;
+      const later: string[] = [];
+      const records = new Set<string>();
+      for (const tok of toks) {
+        const whole = JSON.parse(JSON.stringify(await t.buildView(tok, { fresh: true })));
+        for (const f of t.differsAt(JSON.parse(JSON.stringify(await t.buildView(tok))), whole)) (/^companies\.#\./.test(f) ? records.add(f.slice(12)) : later.push(`${tok} ${f}`));
+      }
+      return { frozen, later, records: [...records].sort() };
+    };
+    const cuts: [string, number][] = [["a minute", next(60 * SEC) + 60 * SEC], ["an hour", next(3600 * SEC)], ["midnight", next(DAY)]];
+    // A team page that could not be read, long enough ago that it stops counting a minute after each cut, so a kept record has something of the clock's in it.
+    const { KNOWN_DAYS } = await import("../lib/leaders/types.ts");
+    const seen = new Set<string>();
+    for (const [what, cut] of cuts) {
+      still = cut - 2 * SEC;
+      const teamAt = new Date(cut + SEC - KNOWN_DAYS * DAY).toISOString();
+      await mutate((s) => void (((s.leaders ??= {}) as Record<string, unknown>).c_p12 = { status: "none", checkedAt: teamAt, readAt: teamAt, ok: true, v: 99, functions: {}, why: "no leaders found", teamMiss: { at: teamAt, why: "cut short", url: "https://partsco12.example/team" } }));
+      const r = await across(cut - SEC, cut + 2 * SEC);
+      check(`with the clock held still just before ${what} turns, every viewer's kept table is the one built whole`, !r.frozen.length, r.frozen);
+      check(`and just after, all but a record's fields of the clock`, !r.later.length && r.records.every((f) => t.clockField(f)), r);
+      for (const f of r.records) seen.add(f);
+    }
+    check("a field of the clock was there to differ (a team page's age)", seen.size > 0, [...seen]);
+    // What the clock ends: the trial, a paid plan, and the day's opens. The same state, the shared parts still in use.
+    const at = next(3600 * SEC) + 600 * SEC;
+    still = at - 60 * SEC;
+    const bill = JSON.parse(JSON.stringify((await t.loadState() as unknown as { billing: unknown }).billing));
+    await mutate((s) => {
+      const m = (s.billing as { members: Record<string, Record<string, unknown>> }).members;
+      const end = new Date(at).toISOString();
+      m.m_tri = { ...m.m_tri, trialEndsAt: end };
+      m.m_pro2 = { ...m.m_pro2, proUntil: end };
+    });
+    const locked = async (tok: string, fresh = false) => (await t.buildView(tok, { fresh })).companies.filter((c) => c.hidden && !c.shownName).length;
+    const before = [await locked(TOK.tri), await locked(TOK.pro2)];
+    const r = await across(at - 30 * SEC, at + 30 * SEC);
+    const after = [await locked(TOK.tri), await locked(TOK.pro2)];
+    check("a trial and a paid plan that end by the clock alone: the next table is Free's, with companies locked, as built whole", !r.frozen.length && !r.later.length && r.records.every((f) => t.clockField(f)) && before.every((n) => n === 0) && after.every((n) => n > 0), { ...r, before, after });
+    await mutate((s) => void (s.billing = bill));
+    still = null;
+  }
+
+  /* ---------- 6c. a kept table compared with one built now, now and then (keptCheck) ---------- */
+  {
+    const lines: string[] = [];
+    const log = console.log;
+    const settled = async () => {
+      while (t.keptCheckStats().running) await new Promise((r) => setTimeout(r, 2));
+    };
+    const asked = async (n: number, tok?: string) => {
+      console.log = (...a: unknown[]) => void lines.push(a.join(" "));
+      try {
+        for (let i = 0; i < n; i++) {
+          const who = tok ?? toks[i % toks.length];
+          await t.buildView(who, { sharedCodes: i % 2 === 0, asMember: i % 3 === 0 });
+          await settled();
+          await new Promise((r) => setTimeout(r, 1));
+        }
+      } finally {
+        console.log = log;
+      }
+      return t.keptCheckStats();
+    };
+    const c0 = await asked(5);
+    check("no comparison before its time", c0.checks === 0 && !lines.length, c0);
+    process.env.RN_KEPT_CHECK_MS = "0.001";
+    const c1 = await asked(42);
+    check("every kind of member's kept records compared now and then: none differs, said as counts", c1.checks >= 40 && c1.records > 200 && c1.differ === 0 && lines.length >= 6 && lines.every((l) => /^kept table check: \d+ records in \d+ checks, 0 differed$/.test(l)), { ...c1, lines: lines.slice(0, 3) });
+    // Kept records spoilt on purpose: a locked company named, a fact another member's, and one field of the clock.
+    lines.length = 0;
+    const free = await t.buildView(TOK.fre);
+    const spoil = free.companies.filter((c) => c.hidden);
+    const was = spoil.map((c) => [c.name, c.hidden] as const);
+    for (const c of spoil) Object.assign(c, { name: "Secretly Named Works", hidden: false });
+    const c2 = await asked(12, TOK.fre);
+    spoil.forEach((c, i) => Object.assign(c, { name: was[i][0], hidden: was[i][1] }));
+    check("a kept record that names a locked company is found, and said as no matter of the clock", c2.wrong > 0 && c2.fields.includes("hidden") && c2.fields.includes("name") && lines.some((l) => / differs? at .*\bhidden\b.* NOT THE CLOCK$/.test(l) || / differ at .*hidden.* NOT THE CLOCK$/.test(l)), { ...c2, lines: lines.slice(0, 2) });
+    check("with a count and the fields' names alone: no company, member or value", lines.every((l) => /^kept table check: [\w ,.#]+$/.test(l) && !/Secretly|Partsco|parts@|c_p|m_/.test(l)), lines.slice(0, 3));
+    process.env.RN_KEPT_CHECK_MS = "0";
+    const c3 = await asked(5);
+    check("and off with RN_KEPT_CHECK_MS=0", c3.checks === c2.checks);
+    delete process.env.RN_KEPT_CHECK_MS;
+    await parity("after the comparisons");
+  }
 
   /* ---------- 7. the clock ---------- */
   for (const tok of toks) await t.buildView(tok);
@@ -509,22 +625,40 @@ check("a member joining under a seat holder's name: the seat stays as it was on 
       if (JSON.stringify({ ...got, version: null }) === JSON.stringify({ ...want, version: null })) read++;
     }
     // A whole rebuild of the shared parts (every few minutes) keeps each record that reads the same, and with it its bytes and blocks.
-    const one = Object.values(TOK)[0];
-    const v0 = await t.buildView(one, { sharedCodes: true });
-    await packedViewGzip(v0);
-    const m0 = blockStats().made;
-    const b0 = t.sharedViewStats().builds + t.openViewStats().builds;
-    await t.rebuildParts();
-    const v1 = await t.buildView(one, { sharedCodes: true });
-    const kept = v1.companies.filter((c) => new Set(v0.companies).has(c)).length;
-    await packedViewGzip(v1);
-    check("the shared parts built whole again: records that read the same are the ones kept, and few blocks are made again", t.sharedViewStats().builds + t.openViewStats().builds > b0 && kept > 0 && blockStats().made - m0 <= 3, { kept, of: v1.companies.length, made: blockStats().made - m0 });
+    // Asked as every kind of member, and measured against the same table asked for twice with no rebuild between: a member's own companies
+    // are built for each ask, and a block holding one is made again. How many blocks that is hangs on where the records' own hashes end
+    // them, and the records hold dates counted from now: 4 in one run of many (2026-12-23), where a fixed limit of 3 stood.
+    const ask = async (token: string) => {
+      const v = await t.buildView(token, { sharedCodes: true });
+      const was = blockStats().made;
+      await packedViewGzip(v);
+      return { recs: v.companies, made: blockStats().made - was };
+    };
+    const newIn = (a: unknown[], b: unknown[]) => ((had) => b.flatMap((c, i) => (had.has(c) ? [] : [i])).join())(new Set(a));
+    const wrong = [];
+    let asked = 0;
+    // One member at a time, start to end: the last few blocks that begin with a record are kept, so another member's asks in between can push one out.
+    for (const [who, token] of Object.entries(TOK)) {
+      const a = await ask(token);
+      const b = await ask(token);
+      if (!b.recs.length) continue;
+      const b0 = [t.sharedViewStats().builds, t.openViewStats().builds];
+      await t.rebuildParts();
+      const c = await ask(token);
+      const own = newIn(a.recs, b.recs);
+      const now = newIn(b.recs, c.recs);
+      const built = t.sharedViewStats().builds > b0[0] && t.openViewStats().builds > b0[1];
+      asked++;
+      if (!built || now !== own || own.split(",").length >= b.recs.length || c.made > b.made) wrong.push({ who, built, ownWas: own, own: now, madeWas: b.made, made: c.made });
+    }
+    check("the shared parts built whole again: every record but a member's own companies is the one kept, and no more blocks are made than with no rebuild", asked >= 6 && !wrong.length, { asked, wrong });
     const st = blockStats();
     {
       // The same with zstd frames, where this Node has it: several frames, read as one.
       const zl = (await import("node:zlib")) as unknown as { zstdDecompressSync?: (b: Uint8Array) => Buffer };
       const { codecFor } = await import("../lib/viewGzip.ts");
       if (zl.zstdDecompressSync) {
+        const v1 = await t.buildView(Object.values(TOK)[0], { sharedCodes: true });
         const z = (await packedViewGzip(v1, "zstd")).body;
         const g = gunzipSync((await packedViewGzip(v1)).body);
         // Node reads one frame at a time: each is read apart here (Chromium's reading of the whole is checked in the page suites).
@@ -615,6 +749,37 @@ check("a member joining under a seat holder's name: the seat stays as it was on 
     await mutate(f);
     check(`after ${name} a kept table holds, and it is the table built anew`, t.stateVersion() > v && t.tableHolds(A, v) && (await text()) === was);
     check(`and so are Home, Today and Crystal Ball`, page.length > 200 && (await pages()) === page);
+  }
+  {
+    // A visit by someone who has been here (lib/table.ts sameVisitors): every table, whole, is the one before, the visitor's own too.
+    const later = new Date(Date.now() + 5000).toISOString();
+    const visit = (who: string) => (s: S) => {
+      s.seen = { ...obj(s, "seen"), [who]: later };
+      s.ips = { ...obj(s, "ips"), [who]: ["aaaa000011112222"] };
+      s.visitDays = { ...obj(s, "visitDays"), [who]: { n: 12, last: later.slice(0, 10) } };
+    };
+    const members = [tokB, TOK.pro2, TOK.fre, TOK.hol];
+    const all = async () => JSON.stringify(await Promise.all(members.map(async (k) => ({ ...(await t.buildView(k, { fresh: true })), version: null }))));
+    const was = await all();
+    for (const [name, who] of [["somebody else's", B], ["the member's own", A]] as const) {
+      const v = t.stateVersion();
+      await mutate(visit(who));
+      check(`after ${name} visit again a kept table holds`, t.stateVersion() > v && t.tableHolds(A, v));
+      check(`and every member's table built whole is the one before it`, (await all()) === was);
+      await parity(`after ${name} visit again`, Object.values(TOK));
+    }
+    const v = t.stateVersion();
+    await mutate((s) => void (s.seen = { ...obj(s, "seen"), m_never: later }));
+    check("after somebody's first visit it does not", t.stateVersion() > v && !t.tableHolds(A, v));
+    const v2 = t.stateVersion();
+    await mutate((s) => void (s.ips = { ...obj(s, "ips"), m_never2: ["bbbb000011112222"] }));
+    check("nor after a first network with no visit on file", !t.tableHolds(A, v2));
+    const v3 = t.stateVersion();
+    await mutate((s) => void (s.seen = Object.fromEntries(Object.entries(obj(s, "seen")).filter(([k]) => k !== "m_never"))));
+    check("nor after a visit is taken off file", !t.tableHolds(A, v3));
+    const v4 = t.stateVersion();
+    await mutate((s) => (visit(B)(s), void (s.values = { ...obj(s, "values"), [`${co}.employees`]: { value: "51–200", by: B, at: later, status: "live" } })));
+    check("nor after a visit saved together with a fact", !t.tableHolds(A, v4));
   }
   const loud: [string, (s: S) => void][] = [
     ["the member's own follow", (s) => void (s.follows = { ...obj(s, "follows"), [A]: [co] })],
