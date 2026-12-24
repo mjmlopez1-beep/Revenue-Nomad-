@@ -587,7 +587,7 @@ try {
   Object.assign(process.env, X.ENV);
   const { seal } = await import("../lib/google/crypto.ts");
   const granted = await serve(2, { RN_WARM2: "1", RN_SEND: "1" }, (s) => {
-    s.outbox = { mem_go: { grant: { token: seal("made-up"), email: "go@viewmade.example", scopes: ["https://www.googleapis.com/auth/gmail.send"], connectedAt: X.ago(1), status: "ok" }, items: [], sent: [] } };
+    s.outbox = { mem_go: { grant: { token: seal("made-up"), email: "go@viewmade.example", scopes: ["https://www.googleapis.com/auth/gmail.send"], connectedAt: X.ago(1), status: "ok" }, yes: { at: X.ago(1) }, items: [], sent: [] } };
   });
   /* permission on file from before the yes was asked for (lib/send SendView.ask): this sheet, once */
   const yes = await open(granted, "go", 390, (x) =>

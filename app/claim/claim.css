@@ -87,6 +87,10 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+/* A link read as one piece: never split over two lines, where its tap area would cover the line above. */
+.cl-p a.cl-line {
+  white-space: nowrap;
+}
 .cl-p-flush {
   margin: 0;
 }

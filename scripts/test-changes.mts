@@ -156,8 +156,10 @@ try {
   }
 
   console.log("\n4. The words");
-  check("the card, as the owner said it", W.CHANGES_CARD.tab === "Privacy" && W.CHANGES_CARD.head === "Your privacy settings are updated." && W.CHANGES_CARD.see === "See settings" && W.CHANGES_CARD.later === "Not now" && C.SETTING_CHANGES[0].line === "New: choose if Merlin records the steps you take.");
-  const words = [...Object.values(W.STEPS_SWITCH), ...Object.values(W.CHANGES_CARD), ...C.SETTING_CHANGES.map((c) => c.line)].map((x) => (typeof x === "function" ? x("January 18") : x));
+  check("the card for more than one change", W.CHANGES_CARD.tab === "Privacy" && W.CHANGES_CARD.head === "Your privacy settings are updated." && W.CHANGES_CARD.see === "See settings" && W.CHANGES_CARD.later === "Not now" && C.SETTING_CHANGES[0].line === "New: choose if Merlin records the steps you take.");
+  check("the steps card: what starts, their own day, and that it can go off", W.STEPS_CARD.head === "Merlin will start recording the steps you take." && W.STEPS_CARD.line("January 8") === "Starts January 8. Turn it off any time." && W.STEPS_CARD.headNow === "Merlin records the steps you take.");
+  check("their day is the one on their own calendar", S.startWords("2027-01-08", false, "America/Los_Angeles") === "January 8" && S.startWords("2027-01-08", false, "Pacific/Honolulu") === "January 8" && S.startWords("2027-01-08", false, "Pacific/Auckland") === "January 9");
+  const words = [...Object.values(W.STEPS_SWITCH), ...Object.values(W.CHANGES_CARD), ...Object.values(W.STEPS_CARD), ...C.SETTING_CHANGES.map((c) => c.line)].map((x) => (typeof x === "function" ? x("January 18") : x));
   check("no em dash, no \"we\", no tool words, no email promised", !words.some((x) => /\u2014|\bwe\b|\bour\b|\bAI\b|email/i.test(x)));
   const files = (d: string): string[] => readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(`${d}/${f.name}`) : /\.tsx?$/.test(f.name) ? [`${d}/${f.name}`] : []));
   const left = [...files("lib"), ...files("app")].filter((f) => /stepsNotice|StepsNotice|steps-notice|STEPS_START|stepsEmail/.test(readFileSync(path.join(ROOT, f), "utf8")));

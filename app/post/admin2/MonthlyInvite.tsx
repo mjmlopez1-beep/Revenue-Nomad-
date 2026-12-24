@@ -98,7 +98,7 @@ export function MonthlyInviteCard({ Card, Rows, counts }: { Card: (p: { tag?: st
     setBusy(null);
   };
   return (
-    <Card tag={counts?.on ? "On" : "Off for members"} title="Fractionals to invite, monthly" line={counts?.on ? "It goes on the third Wednesday, to members who joined with Privacy 1.9." : "Send it to yourself first. Members who joined with Privacy 1.9 get it once RN_INVITE_MONTHLY is on."} data="monthly-invite">
+    <Card tag={counts?.on ? "On" : "Off for members"} title="Fractionals to invite, monthly" line={counts?.on ? "It goes on the third Wednesday, to members who agreed to it as they joined." : "Send it to yourself first. Members who agreed to it as they joined get it once RN_INVITE_MONTHLY is on."} data="monthly-invite">
       {counts ? (
         <Rows
           items={[

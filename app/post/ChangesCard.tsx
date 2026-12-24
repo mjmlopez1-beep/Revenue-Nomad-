@@ -1,13 +1,15 @@
 "use client";
 
 /**
- * "Your privacy settings are updated.": one small card on Home for every change a member hasn't closed yet
- * (lib/policy/changes.ts holds the list). See settings opens the newest one's switch; Not now and the X do the same thing.
+ * One small card on Home for every change to privacy settings a member hasn't closed yet (lib/policy/changes.ts holds the
+ * list): "Merlin will start recording the steps you take." and their own day while that is the only one, "Your privacy settings
+ * are updated." for more. See settings opens the newest one's switch; Not now and the X do the same thing.
  * Each closes it for good. The server is told once the card is really on their screen, because what a change does may wait
  * for that (lib/policy/steps.ts).
  */
 import { useEffect, useRef, useState } from "react";
-import { CHANGES_CARD } from "@/lib/policy/words";
+import { dayFor, startWords } from "@/lib/policy/steps";
+import { CHANGES_CARD, STEPS_CARD } from "@/lib/policy/words";
 import { IconX } from "../ui/shared";
 import { openSettings } from "./settings/at";
 import type { Ui } from "./ui";
@@ -49,6 +51,10 @@ export function ChangesCard({ c, hand }: { c: Pick<Ui, "me" | "act"> & { waiting
     return () => clearInterval(t);
   }, [key, waiting]);
   if (!list.length) return null;
+  // Only the steps are new: the card says that, and their own day (counted from now until the server has kept when they saw it).
+  const steps = list.length === 1 && list[0].id === "steps" ? c.me.steps : null;
+  const head = !steps ? CHANGES_CARD.head : steps.now ? STEPS_CARD.headNow : STEPS_CARD.head;
+  const lines = !steps ? list.map((x) => x.line) : [steps.now ? STEPS_CARD.lineNow : STEPS_CARD.line(startWords(steps.from ?? dayFor(Date.now())))];
   const close = () => {
     setGone([...gone, ...ids]);
     void c.act({ type: "settings", changesClosed: ids }, { quiet: true, silentError: true });
@@ -58,18 +64,18 @@ export function ChangesCard({ c, hand }: { c: Pick<Ui, "me" | "act"> & { waiting
       <div className="na-t" ref={words}>
         <span className="na-tab">{CHANGES_CARD.tab}</span>
         <h2 className="na-h" id="changes-h">
-          {CHANGES_CARD.head}
+          {head}
         </h2>
-        {list.map((x) => (
-          <p className="na-l" key={x.id}>
-            {x.line}
+        {lines.map((x) => (
+          <p className="na-l" key={x}>
+            {x}
           </p>
         ))}
       </div>
       <div className="na-acts">
         <button
           type="button"
-          className="na-b na-quiet"
+          className="m-btn m-btn-secondary"
           onClick={() => {
             close();
             openSettings(c.openPage, list[0].sec, null, list[0].row);

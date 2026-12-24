@@ -1009,7 +1009,9 @@ async function startServer(dataDir: string, seedFile: string) {
   serverLog = "";
   server = spawn(process.execPath, [path.join(ROOT, "node_modules", "next", "dist", "bin", "next"), "start", "-p", String(PORT)], {
     cwd: ROOT,
-    env: cleanEnv({ RN_DATA_DIR: dataDir, RN_INTEL_SEED: seedFile, RN_ID_SECRET: ID_SECRET, RN_CRON_SECRET: "qa-cron" }),
+    // Crystal Ball's daily run is off: it is due from 13:00 UTC and the first page load starts it, so on a slow server its own
+    // saves landed among the checks below that count the saves of one action.
+    env: cleanEnv({ RN_RADAR: "0", RN_DATA_DIR: dataDir, RN_INTEL_SEED: seedFile, RN_ID_SECRET: ID_SECRET, RN_CRON_SECRET: "qa-cron" }),
     stdio: ["ignore", "pipe", "pipe"],
   });
   server.stdout?.on("data", (b) => (serverLog += b));
