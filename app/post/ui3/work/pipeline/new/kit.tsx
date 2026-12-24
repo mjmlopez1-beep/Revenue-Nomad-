@@ -3,7 +3,7 @@
 /**
  * The new Pipeline's own parts (RN_PIPE2), drawn from the pictures the owner approved on Dec 24, 2026: the tabs, the color
  * label, a card and its buttons, the big answers of a question, a page with its way back, the panel a computer shows that page
- * in, and the sheet from the bottom. They stand on the app's own buttons, type sizes and colors (p2.css), phone first.
+ * in, and the sheet from the bottom. They stand on the app's own buttons, type sizes and colors (pipe2.css), phone first.
  *
  * Money's tab is drawn with them too, so nothing here knows a deal.
  */
@@ -11,7 +11,7 @@ import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } f
 import { openBackEntry } from "../../../../../ui/layer";
 import { useLayer } from "../../../../ui";
 import { WIc } from "../../icons";
-import "./p2.css";
+import "./pipe2.css";
 
 export type TabKey = "today" | "board" | "money";
 const TAB_WORDS: Record<TabKey, string> = { today: "Today", board: "Board", money: "Money" };
@@ -20,7 +20,7 @@ const TAB_WORDS: Record<TabKey, string> = { today: "Today", board: "Board", mone
 export function Tabs({ on, set, money, onAdd }: { on: TabKey; set: (k: TabKey) => void; money: boolean; onAdd: () => void }) {
   const tabs: TabKey[] = money ? ["today", "board", "money"] : ["today", "board"];
   return (
-    <div className="p2-tabs">
+    <div className="pn-tabs">
       <nav aria-label="Pipeline">
         {tabs.map((k) => (
           <button key={k} type="button" data-tab={k} aria-current={on === k ? "page" : undefined} onClick={() => set(k)}>
@@ -28,7 +28,7 @@ export function Tabs({ on, set, money, onAdd }: { on: TabKey; set: (k: TabKey) =
           </button>
         ))}
       </nav>
-      <button type="button" className="p2-add" aria-label="Add a deal" onClick={onAdd}>
+      <button type="button" className="pn-add" aria-label="Add a deal" onClick={onAdd}>
         + Add
       </button>
     </div>
@@ -37,7 +37,7 @@ export function Tabs({ on, set, money, onAdd }: { on: TabKey; set: (k: TabKey) =
 
 /** hot: late, or waiting on the member (dark gold). due: today or next (green). quiet: nothing is late (gray). */
 export type LabTone = "hot" | "due" | "quiet";
-export const Lab = ({ tone = "due", children }: { tone?: LabTone; children: ReactNode }) => <span className={`p2-lab is-${tone}`}>{children}</span>;
+export const Lab = ({ tone = "due", children }: { tone?: LabTone; children: ReactNode }) => <span className={`pn-lab is-${tone}`}>{children}</span>;
 
 export interface TapItem {
   t: string;
@@ -49,7 +49,7 @@ export interface TapItem {
 export function Taps({ items, busy, plain }: { items: TapItem[]; busy?: boolean; /** None of them is the one to tap: all soft. */ plain?: boolean }) {
   if (!items.length) return null;
   return (
-    <div className={`p2-taps${items.length > 2 ? " is-grid" : ""}`} data-n={items.length}>
+    <div className={`pn-taps${items.length > 2 ? " is-grid" : ""}`} data-n={items.length}>
       {items.map((x, i) => (
         <button key={x.t} type="button" className={`m-btn ${i === 0 && !plain ? "m-btn-primary" : "m-btn-secondary"}`} aria-label={x.label} disabled={busy} onClick={x.go}>
           {x.t}
@@ -62,9 +62,9 @@ export function Taps({ items, busy, plain }: { items: TapItem[]; busy?: boolean;
 /** One card: its logo and color label in one row, one headline that states the fact, at most one short line, then the buttons. */
 export function CardBox({ lab, tone, mark, side, title, line, onOpen, children, taps, busy, cls, id }: { lab?: ReactNode; tone?: LabTone; mark?: ReactNode; /** At the right of the label. */ side?: ReactNode; title?: ReactNode; line?: ReactNode; /** A tap on the headline opens it too. */ onOpen?: () => void; children?: ReactNode; taps?: TapItem[]; busy?: boolean; cls?: string; id?: string }) {
   return (
-    <section className={`p2-card${cls ? ` ${cls}` : ""}`} data-card={id} aria-busy={busy || undefined}>
+    <section className={`pn-card${cls ? ` ${cls}` : ""}`} data-card={id} aria-busy={busy || undefined}>
       {(mark || lab || side) && (
-        <div className="p2-card-h">
+        <div className="pn-card-h">
           {mark}
           {lab && <Lab tone={tone}>{lab}</Lab>}
           {side}
@@ -75,7 +75,7 @@ export function CardBox({ lab, tone, mark, side, title, line, onOpen, children, 
           {title}
         </h2>
       )}
-      {line && <p className="p2-line">{line}</p>}
+      {line && <p className="pn-line">{line}</p>}
       {children}
       {taps && <Taps items={taps} busy={busy} />}
     </section>
@@ -89,7 +89,7 @@ export interface Choice<K> {
 /** The answers to one question, as big buttons. One is on at a time; none is until it is tapped, unless `on` says so. */
 export function Choices<K extends string | number>({ items, on, set, cols = 2, label }: { items: Choice<K>[]; on: K | null; set: (k: K) => void; cols?: 2 | 3 | 4; /** What is asked, when no headline right above says it. */ label: string }) {
   return (
-    <div className="p2-choices" data-cols={cols} role="group" aria-label={label}>
+    <div className="pn-choices" data-cols={cols} role="group" aria-label={label}>
       {items.map((x) => (
         <button key={x.k} type="button" data-k={x.k} aria-pressed={on === x.k} onClick={() => set(x.k)}>
           {x.t}
@@ -102,7 +102,7 @@ export function Choices<K extends string | number>({ items, on, set, cols = 2, l
 /** Two or three words side by side in one box, one of them on: "A month | Once". */
 export function Seg<K extends string>({ items, on, set, label }: { items: Choice<K>[]; on: K; set: (k: K) => void; label: string }) {
   return (
-    <div className="p2-seg" role="group" aria-label={label}>
+    <div className="pn-seg" role="group" aria-label={label}>
       {items.map((x) => (
         <button key={x.k} type="button" data-k={x.k} aria-pressed={on === x.k} onClick={() => set(x.k)}>
           {x.t}
@@ -115,7 +115,7 @@ export function Seg<K extends string>({ items, on, set, label }: { items: Choice
 /** The full-width button at the end of a question. Lime unless `soft`. */
 export function Big({ soft, danger, busy, children, onClick, type = "button" }: { soft?: boolean; danger?: boolean; busy?: boolean; children: ReactNode; onClick?: (e: MouseEvent<HTMLButtonElement>) => void; type?: "button" | "submit" }) {
   return (
-    <button type={type} className={`m-btn p2-big ${soft || danger ? "m-btn-secondary" : "m-btn-primary"}${danger ? " is-danger" : ""}`} disabled={busy} aria-busy={busy || undefined} onClick={onClick}>
+    <button type={type} className={`m-btn pn-big ${soft || danger ? "m-btn-secondary" : "m-btn-primary"}${danger ? " is-danger" : ""}`} disabled={busy} aria-busy={busy || undefined} onClick={onClick}>
       {children}
     </button>
   );
@@ -123,7 +123,7 @@ export function Big({ soft, danger, busy, children, onClick, type = "button" }: 
 
 /** What is missing or went wrong, said where the member is looking and read out. */
 export const Say = ({ children }: { children?: ReactNode }) => (
-  <p className="p2-say" role="alert">
+  <p className="pn-say" role="alert">
     {children}
   </p>
 );
@@ -132,13 +132,13 @@ export const Say = ({ children }: { children?: ReactNode }) => (
 export function TickRow({ mark, name, line, on, onTap }: { mark?: ReactNode; name: string; line: string; on: boolean; onTap: () => void }) {
   return (
     <li>
-      <button type="button" className="p2-tick" role="checkbox" aria-checked={on} onClick={onTap}>
+      <button type="button" className="pn-tick" role="checkbox" aria-checked={on} onClick={onTap}>
         {mark}
-        <span className="p2-row-t">
+        <span className="pn-row-t">
           <b>{name}</b>
           <small>{line}</small>
         </span>
-        <span className="p2-box" aria-hidden="true">
+        <span className="pn-box" aria-hidden="true">
           {on && <WIc n="check" />}
         </span>
       </button>
@@ -157,14 +157,14 @@ export function Page({ back, onBack, title, children, head }: { back: string | n
     h?.focus({ preventScroll: true });
   }, []);
   return (
-    <div className="p2-page" ref={ref}>
+    <div className="pn-page" ref={ref}>
       {back !== null && (
-        <button type="button" className="p2-back" onClick={onBack}>
+        <button type="button" className="pn-back" onClick={onBack}>
           <span aria-hidden="true">‹</span> {back}
         </button>
       )}
       {head ?? (
-        <h1 className="p2-h1" data-page-h tabIndex={-1}>
+        <h1 className="pn-h1" data-page-h tabIndex={-1}>
           {title}
         </h1>
       )}
@@ -216,14 +216,17 @@ export function SidePage({ label, at, onStep, onClose, restore, children }: { la
   const ref = useRef<HTMLDivElement>(null);
   const step = useRef(onStep);
   step.current = onStep;
-  useEffect(() => ref.current?.scrollTo?.({ top: 0 }), [at]);
+  useEffect(() => {
+    // Never its answer: a new Chrome's scrollTo answers a promise, which an effect would run as its clean-up.
+    ref.current?.scrollTo?.({ top: 0 });
+  }, [at]);
   // Back is the BackKeeper's, as on a phone.
   useLayer(ref, { onEscape: () => step.current(), tab: "trap", back: false, first: (root) => root.querySelector<HTMLElement>("[data-page-h]") ?? root, restore });
   return (
     <>
       <div className="w-drawer-scrim" onClick={onClose} />
-      <div ref={ref} tabIndex={-1} className="w-drawer p2-side" role="dialog" aria-modal="true" aria-label={label}>
-        <button type="button" className="p2-x" aria-label="Close" onClick={onClose}>
+      <div ref={ref} tabIndex={-1} className="w-drawer pn-side" role="dialog" aria-modal="true" aria-label={label}>
+        <button type="button" className="pn-x" aria-label="Close" onClick={onClose}>
           <WIc n="x" />
         </button>
         {children}
@@ -252,13 +255,13 @@ export function Bottom({ lab, title, onClose, back = true, children }: { lab?: R
     (root?.querySelector<HTMLElement>("[data-autofocus]") ?? root?.querySelector<HTMLElement>("h1"))?.focus({ preventScroll: true });
   }, [title]);
   return (
-    <div className="m-scrim p2-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={ref} className="p2-bottom" role="dialog" aria-modal="true" aria-labelledby={id}>
-        <button type="button" className="p2-x" aria-label="Close" onClick={onClose}>
+    <div className="m-scrim pn-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={ref} className="pn-bottom" role="dialog" aria-modal="true" aria-labelledby={id}>
+        <button type="button" className="pn-x" aria-label="Close" onClick={onClose}>
           <WIc n="x" />
         </button>
         {lab && <Lab>{lab}</Lab>}
-        <h1 className="p2-h1" id={id} tabIndex={-1}>
+        <h1 className="pn-h1" id={id} tabIndex={-1}>
           {title}
         </h1>
         {children}
@@ -273,7 +276,7 @@ const TAPPED = "button, a[href], input, select, textarea";
  * was: never back to the top of the page.
  */
 export function focusNew(from: Element) {
-  const box = from.closest("section, .p2-bottom, .p2-page, .p2") ?? document.body;
+  const box = from.closest("section, .pn-bottom, .pn-page, .pn") ?? document.body;
   const had = [...box.querySelectorAll<HTMLElement>(TAPPED)];
   const near = had[had.indexOf(from as HTMLElement) - 1];
   setTimeout(() => {
