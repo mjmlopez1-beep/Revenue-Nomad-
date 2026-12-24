@@ -8,8 +8,8 @@
  *   3. ./judge.ts says what is the company's own, how sure that is, and what to ask.
  */
 import { registrable } from "../../about/fetch";
-import { cssColor, sheetOf, Styles } from "./css";
-import { judge, SURE_AT, type Facts, type FoundLogo, type Trouble } from "./judge";
+import { sheetOf, Styles } from "./css";
+import { judge, type Facts, type FoundLogo, type Trouble } from "./judge";
 import { find, parse, walk } from "./markup";
 import { openPage, readPage, type Lead, type PageRead } from "./page";
 import { drawAny, drawSvg, flatsOf, iconColors, screenPixels, shareOf, type Drawn, type Pixels } from "./picture";
@@ -37,6 +37,8 @@ export interface SiteRead {
   read: BrandRead;
   /** The paid look was used. */
   paid: boolean;
+  /** Why our own read of the page failed, when it did. */
+  trouble: Trouble | null;
 }
 
 /** The most pictures drawn to find one logo. */
@@ -104,8 +106,13 @@ const TROUBLE: Record<string, Trouble> = { "parked domain": "parked", "bot chall
 /** A page that is a wall or an error holds somebody else's logo. A cookie notice or an empty page is still the company's own. */
 const NOT_THEIRS = /parked|challenge|denied|login|not found|suspended|server default/;
 
-/** `always`: take the second look even when the first was sure (the member asked to read the site again). */
-export async function readSite(domain: string, io: BrandIo, at: string, always = false): Promise<SiteRead> {
+export interface ReadOpts {
+  /** Take the second look even when the first was sure (the member asked to read the site again). */
+  always?: boolean;
+  /** Told of our own read's verdict as soon as it is known, while the second look goes on. */
+  first?: (r: BrandRead) => void;
+}
+export async function readSite(domain: string, io: BrandIo, at: string, o: ReadOpts = {}): Promise<SiteRead> {
   const drawn = new Map<string, Promise<Picture | null>>();
   const picture = (l: Lead) => {
     const k = l.src ?? l.svg!.svg;
@@ -174,15 +181,16 @@ export async function readSite(domain: string, io: BrandIo, at: string, always =
   const sure = first.sure.logo && first.sure.color;
   // A site that is gone, parked or somebody else's now: a second look would only find the same.
   const hopeless = trouble === "off" || trouble === "not found" || trouble === "parked" || !!first.ask?.some((a) => a.what === "company" && a.choices.length);
-  if ((sure && !always) || hopeless || !io.second) return { read: first, paid: false };
+  if ((sure && !o.always) || hopeless || !io.second) return { read: first, paid: false, trouble };
+  o.first?.(first);
 
   const more = await io.second(domain).catch(() => null);
-  if (!more) return { read: first, paid: false };
+  if (!more) return { read: first, paid: false, trouble };
   let there: URL;
   try {
     there = new URL(more.url);
   } catch {
-    return { read: first, paid: true };
+    return { read: first, paid: true, trouble };
   }
   let seen: PageRead = pageOfBranding(more.branding, there.href, domain);
   if (more.html) {
@@ -193,9 +201,5 @@ export async function readSite(domain: string, io: BrandIo, at: string, always =
   const merged = wall ? page : page && opened === registrable(there.hostname) ? both(page, seen) : seen;
   const shot = more.shot && !wall ? await screenPixels(more.shot) : null;
   const f = await facts(merged, wall ? opened : registrable(there.hostname), wall ? trouble ?? "blocked" : null, shot);
-  return { read: judge(f, at), paid: true };
+  return { read: judge(f, at), paid: true, trouble };
 }
-/** Is this read good enough to stop at? */
-export const settled = (r: BrandRead): boolean => r.trust.logo >= SURE_AT && r.trust.color >= SURE_AT;
-/** A color from a style sheet value, for the callers that hold one. */
-export const hexFrom = (v: string): string | null => cssColor(v)?.hex ?? null;
