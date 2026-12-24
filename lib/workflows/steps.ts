@@ -82,7 +82,7 @@ export async function paidPlan(m: Member, companyPub: string | null, keys: WfSte
       else if ((b.p.cells.name as { s?: string }).s === "locked") items.push({ entity: "contact", id: b.p.id, field: "name" }), (nameTaken = true);
       else note = "Who decides there is open to you already.";
     } else if (k === "email") {
-      // Their email: the name and title open first (once), then the email, 1 credit on every plan.
+      // Their email: the name and title open first (once), then the email, DETAIL_PRICE on every plan.
       const b = buyer();
       const em = (b?.p.cells.email as { s?: string } | undefined)?.s;
       if (!b) note = "Nobody who decides is on file there yet.";

@@ -268,13 +268,13 @@ const mo0 = await credits("tok-mo");
 await table.perform("tok-mo", { type: "addPerson", companyId: co(sal, "Acme Test").id, engagementId: null, person: { name: "Sid Salesford", email: "sid@acme-us.test" } }, BASE);
 let mo = await view("tok-mo");
 eq("a member adding the same name merges into the website's record, no second person", ppl(mo, "Acme Test").length, 3);
-eq("  and earns for the email they added", (await credits("tok-mo")) - mo0, 1);
+eq("  and earns for the email they added", (await credits("tok-mo")) - mo0, 3);
 sal = await view("tok-sal");
 eq("the email is 1 credit after the name", byPid(sal, "Acme Test", sidId).cells.email.s, "locked");
 const c1 = await credits("tok-sal");
 await unlock("tok-sal", sidId, "email");
 sal = await view("tok-sal");
-eq("  1 credit, and it opens", [c1 - (await credits("tok-sal")), byPid(sal, "Acme Test", sidId).cells.email.s], [1, "value"]);
+eq("  3 credits, and it opens", [c1 - (await credits("tok-sal")), byPid(sal, "Acme Test", sidId).cells.email.s], [3, "value"]);
 
 await unlock("tok-sal", gale.id, "name");
 const galeSeen = byPid(await view("tok-sal"), "Press Test", gale.id);
@@ -320,7 +320,7 @@ const mo1 = await credits("tok-mo");
 await table.perform("tok-mo", { type: "fill", entity: "contact", id: cara.id, field: "email", value: "cara@mailco.test" }, BASE);
 mo = await view("tok-mo");
 const real = byPid(mo, "Mail Test", cara.id).cells.email;
-check("a member's real email takes the likely one's place, a fact like any other, and earns", real.s === "value" && real.v === "cara@mailco.test" && real.mine === true && !real.from && (await credits("tok-mo")) - mo1 === 1, real);
+check("a member's real email takes the likely one's place, a fact like any other, and earns", real.s === "value" && real.v === "cara@mailco.test" && real.mine === true && !real.from && (await credits("tok-mo")) - mo1 === 3, real);
 // Report: the existing flow.
 const rep = await refused(() => table.perform("tok-sal", { type: "report", entity: "contact", id: sidId, field: "email" }, BASE));
 check("a member can report a fact on a website leader's record like any other", rep === null, rep);

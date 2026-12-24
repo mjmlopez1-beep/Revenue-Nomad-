@@ -10,13 +10,13 @@
  * member first, whatever the switches say: a switch can only take a tool away.
  */
 
-import { COMPANY_SAY, EARN_CAP_SAY, FIND_SAY, creditsSay } from "../priceWords";
+import { COMPANY_SAY, CONTACT_EARN_SAY, CONTACT_SAY, EARN_CAP_SAY, FIND_SAY, creditsSay } from "../priceWords";
 import { TRIAL_OPENS_DAILY } from "../tableFields";
 import { agentPlans } from "@/lib/billing/rules";
 import { closeTierName } from "../billing/rules";
 
 export type AgentGroup = "read" | "add" | "spend" | "send";
-export type AgentCost = "free" | "earn" | "earn5" | "close" | "c1" | "c2";
+export type AgentCost = "free" | "earn" | "earnPerson" | "earn5" | "close" | "c1" | "c2" | "contact";
 /** Where a row of the log points, as a page key of the app (the page draws the address). */
 export type AgentLand = "proposals" | "contracts" | "seats" | "alerts" | "pipeline" | "warm" | "settings" | "evidence" | "fractionals" | "find" | "companies" | "hiring" | "rates" | "today" | "credits" | "messages";
 
@@ -89,7 +89,7 @@ export const AGENT_TOOLS: AgentTool[] = [
 
   T("add", "add_my_seat", "Add your seat", "A seat you held. It becomes a way in and a draft case study", "Added your seat", { cost: "earn", land: "seats" }),
   T("add", "add_company_fact", "Add a company fact", "A fact Merlin does not have yet", "Added a company fact", { cost: "earn", land: "companies" }),
-  T("add", "add_person", "Add a person", "Someone at a company, with their title", "Added a person", { cost: "earn", land: "companies" }),
+  T("add", "add_person", "Add a person", "Someone at a company, with their title", "Added a person", { cost: "earnPerson", land: "companies" }),
   T("add", "save_my_network", "Save your network", "Company, name, title, how many emails and when. Never email text", "Saved your network", { land: "warm", needs: "network" }),
   T("add", "set_up_my_merlin", "Draft your set-up", "Your function, best clients and ideal client, as a draft you check on Merlin", "Drafted your set-up", { land: "settings" }),
   T("add", "save_my_voice", "Save your writing voice", "Style conclusions only, after you agree to the summary", "Saved your writing voice", { asked: "Showed you a writing voice to agree", land: "settings" }),
@@ -104,7 +104,7 @@ export const AGENT_TOOLS: AgentTool[] = [
 
   T("spend", "unlock:company", "Open a company", "Its name, website and the posting of its open roles", "Opened a company", { cost: "c2", asked: "Asked the price of a company", land: "companies" }),
   T("spend", "unlock:person", "Open a person", "Their name and title, as one purchase", "Opened a person", { cost: "c1", asked: "Asked the price of a person", land: "companies" }),
-  T("spend", "unlock:contact", "Open a contact detail", "An email, a phone number or a profile link, one at a time", "Opened a contact detail", { cost: "c1", asked: "Asked the price of a contact detail", land: "companies" }),
+  T("spend", "unlock:contact", "Open a contact detail", "An email or a phone number, one at a time", "Opened a contact detail", { cost: "contact", asked: "Asked the price of a contact detail", land: "companies" }),
   T("spend", "unlock:fact", "Open a fact", "What a seat paid, when it ended, an open role's posting, or a fact a member added", "Opened a fact", { cost: "c1", asked: "Asked the price of a fact", land: "companies" }),
 
   T("send", "send_proposal_for_signature", "Send a proposal for signature", "Emails the signing link to the client you name", "Sent a proposal for signature", { cost: "close", asked: "Asked to send a proposal for signature", draft: true, land: "proposals" }),
@@ -163,13 +163,13 @@ export function offWords(key: string, page: string): string {
 }
 
 /** The cost as the page's pill says it. */
-export const COST_WORDS: Record<AgentCost, string> = { free: "Free", earn: "Earns 1 credit", earn5: "Earns 5 credits", get close() { return `${closeTierName()} plan`; }, c1: creditsSay(1), c2: COMPANY_SAY };
+export const COST_WORDS: Record<AgentCost, string> = { free: "Free", earn: "Earns 1 credit", earnPerson: `Earns 1 credit a fact, ${CONTACT_EARN_SAY} for an email or phone`, earn5: "Earns 5 credits", get close() { return `${closeTierName()} plan`; }, c1: creditsSay(1), c2: COMPANY_SAY, contact: CONTACT_SAY };
 /** The second line under the cost. */
 export function askWords(t: AgentTool): string {
   if (t.cost === "c2") return `Asks first. Free in the trial, ${TRIAL_OPENS_DAILY} a day; open already on ${agentPlans()}`;
   if (t.group === "spend") return "Asks first, every time";
   if (t.group === "send") return t.cost === "earn5" ? "Asks first. Up to 10 a day" : "Asks first, every time";
-  if (t.cost === "earn") return `${EARN_CAP_SAY[0].toUpperCase()}${EARN_CAP_SAY.slice(1)}`;
+  if (t.cost === "earn" || t.cost === "earnPerson") return `${EARN_CAP_SAY[0].toUpperCase()}${EARN_CAP_SAY.slice(1)}`;
   if (t.group === "add") return t.asked ? "Shows you first" : "Shows in the log";
   return "Changes nothing";
 }
@@ -214,7 +214,7 @@ export function rowWords(r: AgentLogRow, limit: number | null): { kind: string; 
   if (t?.group === "spend") return { kind: "Spent", tone: c ? "paid" : "free", t: t.did, s: c ? "You said yes" : "You said yes. It opened free on your plan", c: c ? `${c} credit${c === 1 ? "" : "s"} spent` : "Free on your plan" };
   if (t?.group === "send") return { kind: "Sent", tone: "free", t: t.did, s: "You said yes", c: "No cost" };
   if (t?.draft) return { kind: "Drafted", tone: "free", t: t.did, s: "Lands as a draft. Never sent without your yes", c: "No cost" };
-  if (t?.group === "add") return { kind: t.cost === "earn" ? "Added" : "Saved", tone: t.cost === "earn" ? "earn" : "grey", t: t.did, s: t.cost === "earn" ? "Earns what adding it yourself earns" : "Saved as you", c: "No cost" };
+  if (t?.group === "add") return { kind: t.cost.startsWith("earn") ? "Added" : "Saved", tone: t.cost.startsWith("earn") ? "earn" : "grey", t: t.did, s: t.cost.startsWith("earn") ? "Earns what adding it yourself earns" : "Saved as you", c: "No cost" };
   return { kind: "Read", tone: "grey", t: t?.did ?? name, s: "Reading costs nothing and changes nothing", c: "No cost" };
 }
 

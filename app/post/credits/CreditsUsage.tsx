@@ -35,7 +35,7 @@ import {
   REFERRAL_BONUS,
 } from "@/lib/tableFields";
 import { FEATURE_NAME } from "@/lib/radar/types";
-import { EARN_WINDOW, PRICE_SAY } from "@/lib/priceWords";
+import { EARN_WINDOW, PRICE_SAY, CONTACT_SAY, LOW_CREDITS } from "@/lib/priceWords";
 import { IconSearch, Num } from "../../ui/shared";
 import { atTime, plural } from "../hooks";
 import { ledgerLine, owedLine, unlockLimitLine } from "../ledger";
@@ -332,7 +332,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
     <section className="cnu-tiles" aria-label="Today">
       <div className="cnu-tile cnu-tile-bal">
         <span className="cnu-k">Credits to spend</span>
-        <strong className={`cnu-big${me.credits <= 3 ? " cnu-low" : ""}`}>
+        <strong className={`cnu-big${me.credits <= LOW_CREDITS ? " cnu-low" : ""}`}>
           <Num>{me.credits}</Num>
         </strong>
         <span className="cnu-s">
@@ -342,7 +342,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
               ? "Your starting credits. They never expire."
               : me.pending
                 ? `Plus ${me.pending} when a seat of yours is confirmed.`
-                : me.credits <= 3
+                : me.credits <= LOW_CREDITS
                   ? capped
                     ? `You can earn again ${atTime(me.earnResetsAt)}.`
                     : "Add a fact you know and you earn one."
@@ -626,7 +626,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
               <span className="cnu-kind-c">{factPrice.free ? (me.openAll ? "Free on your plan" : me.proOpens ? "Free to open on your trial" : "Free with the company") : factPrice.tag}</span>
             </span>
             <span className="cnu-kind-s">
-              A name and title, an ended seat&apos;s end date. Rates are on Pro. An email or phone is 1 credit, once the company is open.
+              A name and title, an ended seat&apos;s end date. Rates are on Pro. An email or phone is {CONTACT_SAY}, once the company is open.
             </span>
           </li>
           <li>
@@ -993,7 +993,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
             <li>
               If a fact you unlocked is removed after review, you get the credit
               back. If one you added is removed, its credit is taken back, and
-              the next fact you add clears anything you owe.
+              the next credits you earn clear what you owe.
             </li>
           </ul>
         )}

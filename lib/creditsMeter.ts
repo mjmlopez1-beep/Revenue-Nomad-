@@ -175,7 +175,7 @@ export interface BuyCtx {
 export function getMoreWords(b: BuyCtx): string {
   const top = `top up ${TOPUP_CREDITS} credits for $${PRICES.topup}`;
   const pro = `move to Pro for ${PRO_CREDITS} credits each month`;
-  if (!b.plan) return "To get more, add what you know on Merlin: each fact earns a credit.";
+  if (!b.plan) return "To get more, add what you know on Merlin: each fact earns credits.";
   if (b.plan === "pro") return b.topup ? `To keep going, ${top}.` : "To keep going, see your plan on Merlin.";
   return b.topup ? `To keep going, ${top}, or ${pro}.` : `To keep going, ${pro}.`;
 }

@@ -540,7 +540,7 @@ function applyFlip(v: AgentView, key: string, on: boolean): AgentView {
 /* ---------- What your agent can do ---------- */
 
 /** The tools as their headers sort them. Cost: what one use earns or spends, earning first. */
-const COST_RANK: Record<string, number> = { earn5: 5, earn: 4, free: 3, c1: 2, c2: 1, close: 0 };
+const COST_RANK: Record<string, number> = { earn5: 5, earnPerson: 4, earn: 4, free: 3, c1: 2, contact: 1, c2: 1, close: 0 };
 const TOOL_SORT: SortCol<AgentView["tools"][number]>[] = [
   { key: "name", label: "Tool", get: (t) => t.name },
   { key: "d", label: "What it does", get: (t) => t.d },
@@ -682,7 +682,7 @@ function ToolRow({ t, first, gOn, flip }: { t: AgentView["tools"][number]; first
               <LockIcon />
             </span>
           )}
-          <span className={`ag-pill ${t.cost === "earn" || t.cost === "earn5" ? "ag-pill-earn" : t.cost === "c1" || t.cost === "c2" ? "ag-pill-paid" : t.cost === "close" ? "ag-pill-grey" : "ag-pill-free"}`}>{COST_WORDS[t.cost]}</span>
+          <span className={`ag-pill ${t.cost === "earn" || t.cost === "earnPerson" || t.cost === "earn5" ? "ag-pill-earn" : t.cost === "c1" || t.cost === "c2" || t.cost === "contact" ? "ag-pill-paid" : t.cost === "close" ? "ag-pill-grey" : "ag-pill-free"}`}>{COST_WORDS[t.cost]}</span>
         </span>
         <span className="ag-meta">{askWords(t)}</span>
       </span>

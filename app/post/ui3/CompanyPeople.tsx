@@ -225,7 +225,7 @@ export function HolderReach({ i, s, compact = false, gmail = null }: { i: CoInfo
         <span className="gk-a">
           <ClayButton f={f} kind="s" id={s.id} field="email" who={firstName} never={clayNeverOf(cardCo(i))} label={ENRICH_EMAIL} />
           {canAdd && fact && (
-            <button type="button" className="m-give" data-add-email {...earnMark(earnAmt(earn), "Add their email")} onClick={(e) => ui.edit(e.currentTarget, fact)}>
+            <button type="button" className="m-give" data-add-email {...earnMark(earnAmt(earn, "email", ui.me), "Add their email")} onClick={(e) => ui.edit(e.currentTarget, fact)}>
               <Ic n="plus" />
               Add their email
             </button>

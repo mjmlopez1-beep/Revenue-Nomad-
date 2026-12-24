@@ -169,6 +169,8 @@ RN_MCP_TEST=1 serve mcp node scripts/test-mcp.mjs
 RN_MCP_TEST=1 RN_OPENAI_APPS_CHALLENGE=qa-openai-challenge-token serve mcp-directory npx tsx scripts/test-mcp-directory.mts
 # What members read about prices: the connector's words and unlock plans for the bundles (who held a seat with their role, contact details after the name, people after the company) on view data shaped as the server sends it, and the landing page's matrix and Questions.
 run prices npx tsx scripts/test-prices.mts
+# An email or phone costs 3 and earns 3 (Dec 23, 2026): the charge, the refusals, undo, the cap, and that no file types the number again.
+run contact-price npx tsx scripts/test-contact-price.mts
 # The messaging audit (2026-12-06): the trial cap never quotes a refused charge, one plan-aware price, one journey,
 # one Crystal Ball scale, empty states that agree, honest role dates, a footer the wordmark never covers.
 run msgfix npx tsx scripts/test-msgfix.mts

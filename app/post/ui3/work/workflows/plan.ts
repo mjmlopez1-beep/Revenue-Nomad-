@@ -7,7 +7,7 @@
  * what it would spend now on the member's plan, and "No credits" only where the step spends nothing.
  */
 import { STAGE_OF, TRIGGER_SAY, kindOf, triggerLine, type SimpleCfg } from "@/lib/workflows/simple";
-import type { StepPrices } from "@/lib/workflows/types";
+import { DETAIL_PRICE, type StepPrices } from "@/lib/workflows/types";
 import { gmailLink } from "@/lib/moveNote";
 
 export const creditWords = (n: number) => (n === 1 ? "1 credit" : `${n} credits`);
@@ -18,11 +18,11 @@ export const DEFAULT_CAP = 60;
 export function stepPrice(p: StepPrices | undefined, cfg: SimpleCfg, step: "research" | "dm" | "email"): number {
   // Find their email with My Clay spends the member's Clay credits, never Merlin's.
   if (step === "email" && cfg.emailFrom === "clay") return 0;
-  if (!p) return step === "email" ? 1 : 0;
+  if (!p) return step === "email" ? DETAIL_PRICE : 0;
   const company = cfg.scope.kind === "radar" && p.ballFree ? 0 : p.companyFull;
   if (step === "research") return company;
   if (step === "dm") return p.person + (cfg.research ? 0 : company);
-  return (p.detail ?? 1) + (cfg.dm ? 0 : p.person + (cfg.research ? 0 : company));
+  return (p.detail ?? DETAIL_PRICE) + (cfg.dm ? 0 : p.person + (cfg.research ? 0 : company));
 }
 /** The most a run of these stages can spend now: 0 means nothing in it costs credits on the plan. */
 export const simpleCeiling = (p: StepPrices | undefined, cfg: SimpleCfg, paid: boolean) =>

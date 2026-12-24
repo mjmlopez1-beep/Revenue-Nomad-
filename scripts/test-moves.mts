@@ -507,7 +507,7 @@ async function main() {
   embr = await recOf(TES, P.embr);
   bm = M.buildMove(embr, embrRow, undefined, tesMe);
   // Opened in the trial: everything there shows but email and phone, so the buyer is named at once, for 0 credits.
-  check("opened: the buyer is the way in, named with the company, 0 credits: Write to Rhea, who hired their fractional CMO", bm.way.kind === "buyer" && bm.do === "buyer" && bm.title === "Write to Rhea" && bm.line.startsWith("Rhea, CEO, hired their fractional CMO.") && /Their email is 1 credit on the record/.test(bm.line) && (await credits(TES)) === tesC0, [bm.title, bm.line]);
+  check("opened: the buyer is the way in, named with the company, 0 credits: Write to Rhea, who hired their fractional CMO", bm.way.kind === "buyer" && bm.do === "buyer" && bm.title === "Write to Rhea" && bm.line.startsWith("Rhea, CEO, hired their fractional CMO.") && /Their email is 3 credits on the record/.test(bm.line) && (await credits(TES)) === tesC0, [bm.title, bm.line]);
   check("a buyer on file means nothing to look up", bm.find === null && M.findBuyer(embr, tesMe) === null);
   const rhea = (bm.way as { personId: string }).personId;
   check("their name and title: nothing to buy in the trial", /Nothing here is locked/.test(String(await act(TES, { type: "unlock", entity: "contact", id: rhea, field: "name" }).catch((e: Error) => e.message))) && (await credits(TES)) === tesC0, [tesC0, await credits(TES)]);
@@ -528,7 +528,7 @@ async function main() {
   check("after a hire signal it says what follows the hire, not the hire twice", M.patternLine(bf.pattern, "RevOps", true)!.neutral === "When a SaaS company past $5M makes that hire, RevOps is usually what needs an owner next.");
   check("no rate (the revenue band is a free fact), no address, nothing she hasn't opened", !RATE.test(bd.body.replace("past $5M", "")) && M.revenueWord("$5M–$20M") === "past $5M" && M.revenueWord("Under $1M") === null && M.industryWord("SaaS") === "SaaS" && M.industryWord("Manufacturing") === "manufacturing" && !/@/.test(bd.body) && !found(bd.body, ["Bastian", "Philippa", "Marisol", "Ivo"]).length);
   await act(TES, { type: "unlock", entity: "contact", id: rhea, field: "email" });
-  check("their email: 1 credit", (await credits(TES)) === tesC0 - 1);
+  check("their email: 3 credits", (await credits(TES)) === tesC0 - 3);
   embr = await recOf(TES, P.embr);
   bm = M.buildMove(embr, embrRow, undefined, tesMe);
   bf = M.noteFacts(bm, embrRow, tesMe, BASE)!;

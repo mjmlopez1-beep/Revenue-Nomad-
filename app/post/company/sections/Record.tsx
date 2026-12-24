@@ -109,7 +109,7 @@ export function RecordActions({ i, focus, fromBall, add = true }: { i: CoInfo; f
 /** The day's unlock limit, while it binds before the balance (an account's first day): "25 unlocks left today". */
 export const capShows = (me: Parameters<typeof unlocksLeft>[0], i: CoInfo, plan: Plan) => {
   const left = unlocksLeft(me);
-  return !!unlocksLeftWords(me) && !!left && (!!i.c.hidden || (plan.items.length > 0 && plan.cost <= left));
+  return !!unlocksLeftWords(me) && !!left && (!!i.c.hidden || (plan.items.length > 0 && plan.units <= left));
 };
 export function CapLine({ i, plan, phone }: { i: CoInfo; plan: Plan; phone?: boolean }) {
   const ui = useUi();

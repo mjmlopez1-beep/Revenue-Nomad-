@@ -207,7 +207,7 @@ async function main() {
       const holder = alder.engagements[0]?.holder;
       check(`${k}: who held the seat and what it paid show with no credit`, alder.engagements[0]?.cells.rate?.s === "value" && (holder ? holder.locked !== true : true), alder.engagements[0]?.cells.rate);
       const dana = alder.people.find((p) => p.cells.title?.s === "value" && p.cells.title.v === "CEO");
-      check(`${k}: the decider's name shows, and their email and phone stay 1 credit each`, dana?.cells.name?.s === "value" && dana?.cells.email?.s === "locked" && dana?.cells.phone?.s === "locked", dana?.cells);
+      check(`${k}: the decider's name shows, and their email and phone stay 3 credits each`, dana?.cells.name?.s === "value" && dana?.cells.email?.s === "locked" && dana?.cells.phone?.s === "locked", dana?.cells);
     } else {
       check(`${k}: every company is locked: no name, no website`, !!alder.hidden && !!birch.hidden && alder.cells.website?.s !== "value", { a: alder.hidden, b: birch.hidden, w: alder.cells.website });
       check(`${k}: a locked company still shows its free facts (industry, size, region)`, alder.cells.industry?.s === "value" && alder.cells.employees?.s === "value");
@@ -258,7 +258,7 @@ async function main() {
     await t.perform(tokOf("pro"), { type: "unlock", entity: "contact", id: dana.id, field: "email" } as never, BASE);
     const p1 = (await view("pro")).credits;
     const danaAfter = (await company("pro", "Alderbrook Analytics")).people.find((p) => p.id === dana.id)!;
-    check("Pro: a person's email costs 1 credit and then shows", p0 - p1 === 1 && danaAfter.cells.email?.s === "value", { spent: p0 - p1, cell: danaAfter.cells.email });
+    check("Pro: a person's email costs 3 credits and then shows", p0 - p1 === 3 && danaAfter.cells.email?.s === "value", { spent: p0 - p1, cell: danaAfter.cells.email });
   }
 
   /* ---------- 3. the Workflows limits ---------- */

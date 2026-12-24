@@ -282,7 +282,7 @@ export function freeToday(me: Partial<Pick<Me, "plan" | "openAll" | "proOpens" |
 /**
  * What "Open all" costs this member, by the server's own rule (lib/table.ts, the unlock action): on the trial a company
  * it opens opens in full for 0 credits, up to the day's opens (Me.proOpens), with everything there but a person's email
- * and phone (1 credit each, as on Pro); with none left today it doesn't open at all ("blocked", TRIAL_OPENS_USED). Every
+ * and phone (CONTACT_PRICE each, as on Pro); with none left today it doesn't open at all ("blocked", TRIAL_OPENS_USED). Every
  * other plan: the plan's own count (Unlock.tsx planOf). `plan.company`: the request opens the company.
  */
 export function openAllCost(plan: { items: FactRef[]; cost: number; company: boolean }, me: Partial<Pick<Me, "proOpens">>): { cost: number; blocked: boolean } {

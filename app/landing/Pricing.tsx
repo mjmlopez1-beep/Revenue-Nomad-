@@ -7,6 +7,7 @@
  * workflows (only when the server has them on), Evidence Bank, Agent access and rate benchmarks,
  * each from the rules that gate it.
  */
+import { CONTACT_EARN } from "@/lib/priceWords";
 import { LANDING_ROWS, landingMoreRows, plansShown, rowsShown } from "@/lib/billing/compare";
 import { TRIAL_LABEL, proStory, yearSay } from "@/lib/billing/rules";
 import { OPENS_RULE } from "@/lib/tableFields";
@@ -40,7 +41,7 @@ export default function Pricing({ starter, onJoin, workflows = false }: { starte
               <p className="lp-price-sub num">
                 {p.key === "free" ? (
                   <>
-                    <span className="num">{starter}</span> credits to start, and 1 for each fact you add.
+                    <span className="num">{starter}</span> credits to start, and 1 for each fact you add, {CONTACT_EARN} for an email or phone.
                   </>
                 ) : (
                   <>or {yearSay(p.year)}. {p.line}</>
