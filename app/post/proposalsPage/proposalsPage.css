@@ -1325,6 +1325,9 @@
   align-items: baseline;
   font-size: var(--m-fs-14);
 }
+.pz-barrow > span:first-child {
+  overflow-wrap: anywhere;
+}
 .pz-barrow > span:nth-child(2) {
   color: var(--pz-muted);
 }
