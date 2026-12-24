@@ -1,0 +1,160 @@
+/**
+ * Whose SOW it is: the client's name, from the places a contract says it ("Client: Norwood Dental", 'Norwood Dental, LLC (the
+ * "Client")', "Prepared for Norwood Dental", "Agreed for Norwood Dental"). The member and their own firm are never the client.
+ * A name only used a lot is offered, never stated, and "[Client name]" is nobody. Pure.
+ */
+import { blockAt, isOpen, partAt, type FileText } from "./text";
+
+export interface Own {
+  /** The member's own name, and the names of their firm. */
+  people: string[];
+  firms: string[];
+}
+export interface FoundName {
+  name: string;
+  at: number;
+  end: number;
+}
+export interface Client {
+  /** Said outright, once and the same everywhere. */
+  sure: FoundName | null;
+  /** Names to offer when it is not, the likeliest first. */
+  maybe: FoundName[];
+}
+
+const CAP = "(?:[\\p{Lu}][\\p{L}\\d&'./+-]*|\\d+[\\p{Lu}][\\p{L}\\d]*|[a-z]{1,2}[\\p{Lu}][\\p{L}\\d]+)";
+const MID = "(?:of|the|and|for|de|la|du|von|van|&|at|\\+)";
+const LEGAL = "(?:inc(?:orporated)?|l\\.?l\\.?c|l\\.?l\\.?p|ltd|limited|corp(?:oration)?|co|company|plc|pllc|p\\.?c|gmbh|b\\.?v|pty|s\\.?a|ag|lp)";
+const NAME = `${CAP}(?:[ ]+(?:${MID}[ ]+)*${CAP}|[ ]*,[ ]*(?=${LEGAL}\\b)${LEGAL}\\.?){0,7}`;
+/** Left off a name in a sentence. "Dunmere Supply Co" keeps its "Co": that is what people call it. */
+const LEGAL_END = /[\s,]+(?:inc(?:orporated)?|l\.?l\.?c|l\.?l\.?p|ltd|limited|corp(?:oration)?|plc|pllc|p\.?c|gmbh|b\.?v|pty)\.?$/i;
+const TITLE = /\b(?:ceo|cfo|coo|cto|cro|cmo|cpo|cio|ciso|chro|chief|founder|president|partner|principal|owner|director|manager|administrator|officer|head of|vp|vice president|chair|treasurer|counsel|lead|mr|mrs|ms|dr)\b/i;
+const FIRM = /\b(?:inc|llc|llp|l\.l\.c|ltd|corp|co|company|group|partners|partnership|associates|holdings|health|labs?|systems|solutions|services|consulting|advisors|advisory|studio|schools?|district|academy|university|college|foundation|council|agency|clinic|hospital|bank|church|energy|dental|software|freight|data|bio|logistics|learning|administration|supply|capital|ventures|media|works|industries|technologies|tech|ai)\b/i;
+const PERSON = /^(?:(?:Mr|Ms|Mrs|Mx|Dr)\.?\s+)?[\p{Lu}][\p{L}'-]+(?:\s+[\p{Lu}]\.?)?(?:\s+[\p{Lu}][\p{L}'-]+){1,2}$/u;
+/** Words that stand where a name should and are not one: a template's own, a heading, a role. */
+const NOBODY = new Set(
+  "the a an our your my this that these those we i you it us me client customer company consultant contractor provider advisor vendor firm party parties name names organization business employer statement work sow agreement proposal services service scope fees fee term terms date effective project engagement fractional interim part-time full-time chief executive officer finance financial marketing sales revenue operations technology people product growth security cfo cmo cro coo cto chro ciso cpo monthly retainer hours signature signed title page version confidential attention from to tbd tba n/a na january february march april may june july august september october november december monday tuesday wednesday thursday friday saturday sunday what how when who why where yes no month week day year overview summary background investment pricing deliverables timeline next steps approach goals about included not is state laws law united states exhibit schedule section appendix attachment amendment order form master renewal invoice number address email phone website".split(" "),
+);
+/** Tools and big names a proposal mentions often. Never the client on frequency alone. */
+const TOOLS = new Set("hubspot salesforce stripe slack google meta facebook instagram linkedin quickbooks netsuite excel notion asana jira shopify klaviyo zoom microsoft amazon aws azure github zapier gong outreach apollo figma soc hipaa gdpr crm erp arr mrr kpi kpis okr okrs roi seo ads ceo cfo cmo cro coo cto ai api irs gst vat hr it usd us uk eu q1 q2 q3 q4 granola claude chatgpt merlin docusign".split(" "));
+
+const words = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}\s/-]/gu, " ").split(/\s+/).filter(Boolean);
+const nobody = (s: string) => words(s).every((w) => NOBODY.has(w) || w.length < 2 || ["of", "and", "for", "in", "at", "de"].includes(w));
+/** "Norwood Dental, LLC" as a person says it: "Norwood Dental". */
+export function saidName(raw: string): string {
+  let s = raw.replace(/\s+/g, " ").replace(/^[\s"'(,.:;-]+|[\s"'(,:;-]+$/g, "").replace(/^the\s+(?=\p{Lu})/iu, "").trim();
+  for (let i = 0; i < 2; i++) s = s.replace(LEGAL_END, "").trim() || s;
+  return s.replace(/[.,;:]+$/, "").trim();
+}
+const same = (a: string, b: string) => {
+  const x = saidName(a).toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  const y = saidName(b).toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  return !!x && !!y && (x === y || (Math.min(x.length, y.length) >= 4 && (x.startsWith(y) || y.startsWith(x))));
+};
+const mine = (name: string, own: Own) => [...own.people, ...own.firms].some((o) => o.trim().length > 1 && same(name, o));
+
+/** The company in what a label holds: "Marcus Bell, COO, Larkfield Energy" is Larkfield Energy. */
+function firmOf(raw: string): { name: string; from: number } | null {
+  const bits = [...raw.matchAll(/[^,|(]+(?:,\s*(?:inc|llc|l\.l\.c|ltd|limited|corp|co|company|plc|llp|pllc|gmbh)\b\.?)?/gi)].map((m) => ({ t: m[0], at: m.index }));
+  const ok = bits
+    .map((b) => {
+      const m = b.t.match(new RegExp(`(?<![\\p{L}\\d])${NAME}`, "u"));
+      return m ? { name: saidName(m[0]), whole: m[0], from: b.at + m.index! } : null;
+    })
+    .filter((b): b is { name: string; whole: string; from: number } => !!b && b.name.length > 1 && b.name.length <= 70 && !nobody(b.name) && !(TITLE.test(b.name) && !FIRM.test(b.whole)));
+  const firms = ok.filter((b) => FIRM.test(b.whole));
+  const best = firms[0] ?? ok.find((b) => !PERSON.test(b.name)) ?? (ok.length === 1 ? ok[0] : null);
+  return best && { name: best.name, from: best.from };
+}
+
+const CLIENT_LABEL = /^(?:\W|\d)*(?:(?:the )?(?:client|customer|company|organization)(?: name| company)?|(?:prepared|created|written|designed|presented|proposed|submitted|proposal|sow|statement of work|services|agreement) (?:for|to)|for|to|sold to|bill(?:ed)? to)\s*:?\s*$/i;
+const INLINE = new RegExp(
+  `\\b(?:(?:client|customer)(?: name| company)?\\s*:|(?:prepared|created|written|designed|presented|proposed|submitted)\\s+(?:for|to)\\s*:?|(?:proposal|statement of work|sow|agreement|retainer|services|plan)\\s+(?:for|to|with)\\s*:?|agreed (?:for|by)|accepted (?:for|by)|(?<=\\p{L}, )for|signed (?:for|on behalf of)|on behalf of|(?<=(?:^|\\n)\\s*)for\\s*:?)\\s+(?:the\\s+)?(?=${CAP})`,
+  "giu",
+);
+/** 'Norwood Dental, LLC, a Delaware company ("Client")', "(the 'Customer')", "(hereinafter Client)". */
+const DEFINED = new RegExp(`(${NAME})((?:,|\\s)[^()"\\n]{0,160}?)?\\s*\\(\\s*(?:hereinafter|hereafter|referred to as|collectively|the|\\W)*(client|customer|company|consultant|contractor|provider|service provider|advisor|adviser|vendor|supplier|freelancer|firm)\\b[^)]{0,40}\\)`, "giu");
+const BETWEEN = new RegExp(`\\b(?:between|by and between|among)\\s*:?\\s+(?:the\\s+)?(${NAME})[^\\n]{0,200}?\\s+and\\s+(?:the\\s+)?(${NAME})`, "gu");
+const THEIRS = /^(?:client|customer)$/i;
+const OURS = /^(?:consultant|contractor|provider|service provider|advisor|adviser|vendor|supplier|freelancer|firm)$/i;
+
+/** The client a file names. */
+export function clientIn(f: FileText, own: Own): Client {
+  const sure: FoundName[] = [];
+  const maybe: FoundName[] = [];
+  const ours = new Set<string>();
+  const put = (list: FoundName[], raw: string, at: number) => {
+    const got = firmOf(raw);
+    if (!got) return;
+    const from = at + got.from;
+    const n: FoundName = { name: got.name, at: from, end: from + got.name.length };
+    const b = blockAt(f, from);
+    if (!b || b.order || isOpen(f, n.at, n.end) || mine(n.name, own)) return;
+    if (![...ours].some((o) => same(o, n.name))) (PERSON.test(n.name) && !FIRM.test(raw) ? maybe : list).push(n);
+  };
+  const defined = [...f.text.matchAll(DEFINED)].filter((m) => !blockAt(f, m.index)?.order);
+  for (const m of defined) if (OURS.test(m[3])) ours.add(saidName(m[1]));
+  for (const m of defined) if (THEIRS.test(m[3]) || (/^company$/i.test(m[3]) && !defined.some((x) => THEIRS.test(x[3])))) put(sure, m[1], m.index);
+  f.blocks.forEach((b, k) => {
+    if (b.order) return;
+    const t = f.text.slice(b.at, b.end);
+    if (b.cells) {
+      const cells = b.cells.map((c) => f.text.slice(c.at, c.end));
+      cells.forEach((c, i) => {
+        if (!CLIENT_LABEL.test(c)) return;
+        // "Client | Norwood Dental", or the heads "Client | Consultant" over the two names.
+        const under = f.blocks[k + 1];
+        const heads = cells.length > 1 && cells.every((x) => words(x).length <= 3 && nobody(x));
+        if (heads && under?.cells?.[i]) put(sure, f.text.slice(under.cells[i].at, under.cells[i].end), under.cells[i].at);
+        else if (!heads && b.cells![i + 1]) put(sure, cells[i + 1], b.cells![i + 1].at);
+      });
+      return;
+    }
+    const next = f.blocks[k + 1];
+    if (t.length < 60 && next && !next.cells && (CLIENT_LABEL.test(t) || /\b(?:proposal|plan|agreement|statement of work|sow|prepared|services)\s+(?:for|to)\s*:?\s*$/i.test(t))) put(sure, f.text.slice(next.at, Math.min(next.end, next.at + 90)), next.at);
+  });
+  for (const m of f.text.matchAll(INLINE)) {
+    const from = m.index + m[0].length;
+    const b = blockAt(f, from);
+    if (!b || b.order || /\b(?:not|never)\s*$/i.test(f.text.slice(Math.max(b.at, m.index - 6), m.index))) continue;
+    const rest = f.text.slice(from, Math.min(b.end, from + 110)).split(/\s+(?=(?:Prepared|Submitted|Written|Created|Presented|Proposed|From|Date|Version|Valid|By|Re)\b\s*:?)|\s+\|\s+/)[0];
+    // "Dana Whitfield, for Coppervale Health": a signature line. Anywhere else the words are only a hint.
+    if (/^for\s/i.test(m[0]) && f.text[m.index - 1] === " " && !(partAt(f, from)?.part === "sign" || from > f.text.length * 0.7)) continue;
+    const strong = from < 2500 || /agreed|accepted|signed|behalf|client|customer|^for\s/i.test(m[0]);
+    put(strong ? sure : maybe, rest.match(new RegExp(`^${NAME}(?:,\\s*[^.;]{0,60})?`, "u"))?.[0] ?? "", from);
+  }
+  for (const m of f.text.matchAll(BETWEEN)) {
+    if (m.index > 6000 || blockAt(f, m.index)?.order) continue;
+    const [a, b] = [m[1], m[2]].map((x) => ({ raw: x, at: m.index + m[0].indexOf(x), me: mine(x, own) || [...ours].some((o) => same(o, x)) }));
+    if (a.me !== b.me) put(sure, a.me ? b.raw : a.raw, a.me ? b.at : a.at);
+    else if (!a.me) put(maybe, a.raw, a.at), put(maybe, b.raw, b.at);
+  }
+  // Alone on a line of the cover, and used all through: likely, but it could be the writer's own firm.
+  const mails = [...f.text.matchAll(/@([\w.-]+)/g)].map((m) => m[1].toLowerCase().replace(/[^a-z0-9]/g, ""));
+  for (const b of f.blocks.slice(0, 5)) {
+    const t = f.text.slice(b.at, b.end);
+    const x = t.match(new RegExp(`^(${NAME})(?:\\s+[xX×+]\\s+.{2,60})?$`, "u"));
+    const key = x && saidName(x[1]).toLowerCase().replace(/[^a-z0-9]/g, "");
+    const first = x && saidName(x[1]).split(" ")[0];
+    if (!x || !key || !first || mails.some((d) => d.includes(key.slice(0, 12)) || key.includes(d.replace(/(?:com|net|org|co|io|example)$/, "")))) continue;
+    if (first.length >= 4 && !nobody(first) && f.text.split(first).length > 3) put(maybe, x[1], b.at);
+  }
+  // A name used again and again: "a people plan for Coppervale", "Coppervale's team".
+  const count = new Map<string, { n: number; at: number }>();
+  for (const m of f.text.matchAll(new RegExp(`(?<=[\\p{Ll}\\d,]\\s)${CAP}(?:\\s${CAP}){0,3}(?=[^\\p{L}]|$)`, "gu"))) {
+    const name = saidName(m[0].replace(/'s$/i, ""));
+    const w = words(name);
+    if (!w.length || nobody(name) || /^I'/.test(name) || w.every((x) => TOOLS.has(x) || NOBODY.has(x)) || TITLE.test(name) || mine(name, own) || blockAt(f, m.index)?.order || isOpen(f, m.index, m.index + m[0].length)) continue;
+    const was = count.get(name);
+    count.set(name, { n: (was?.n ?? 0) + 1, at: was?.at ?? m.index });
+  }
+  const most = Math.max(0, ...[...count.values()].map((c) => c.n));
+  for (const [name, c] of [...count].sort((a, b) => b[1].n - a[1].n).slice(0, 4)) if (c.n >= 3 && c.n * 2 > most && !PERSON.test(name)) maybe.push({ name, at: c.at, end: c.at + name.length });
+  // One name, however it is written each time: the longest is the whole of it.
+  const groups: FoundName[][] = [];
+  for (const n of sure) (groups.find((g) => g.some((x) => same(x.name, n.name))) ?? (groups.push([]), groups[groups.length - 1])).push(n);
+  const best = groups.map((g) => ({ n: g.length, ...g.reduce((a, b) => (b.name.length > a.name.length ? b : a)) })).sort((a, b) => b.n - a.n);
+  const seen: FoundName[] = [];
+  for (const n of [...best, ...maybe]) if (!seen.some((x) => same(x.name, n.name))) seen.push({ name: n.name, at: n.at, end: n.end });
+  return { sure: best.length === 1 ? seen[0] : null, maybe: seen.slice(0, 3) };
+}
