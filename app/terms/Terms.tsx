@@ -13,7 +13,7 @@ import { CLOSE_PROPOSALS, EXTEND_DAYS, FREE_SAVED_VIEWS, PACK_PROPOSALS, PAUSE_M
 import { CLOSE_ADDS, PLAN_ROWS, PRO_LEAVES_OUT, plansShown, proLeavesOut, rowsShown, rowsSoon } from "@/lib/billing/compare";
 import { planShow } from "@/lib/soon";
 import { EARN_CAP, OPEN_LINE, REFERRAL_BONUS, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
-import { FREE_EMAILS_SAY, firstReplyOn } from "@/lib/firstReply";
+import { FREE_EMAILS_SAY, firstReplyOn } from "@/lib/firstReplyWords";
 import { SENDER_DUTY } from "@/lib/proposals/types";
 import { ContactLine, LegalShell, TERMS_EFFECTIVE, TERMS_EFFECTIVE_WORDS, TERMS_VERSION, type Part } from "../legal/LegalShell";
 import { EARN_WINDOW, COMPANY_SAY, CONTACT_CONFIRMED_SAY, CONTACT_EARN_SAY, CONTACT_SAY, OTHER_EARN_SAY } from "@/lib/priceWords";

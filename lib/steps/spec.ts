@@ -10,7 +10,7 @@
  * No Node imports: the page's recorder (app/post/recorder.ts), the server (lib/steps/store.ts) and the tests read it as it is.
  */
 
-import { PLAN_STEPS } from "../firstReply";
+import { PLAN_STEPS } from "../firstReplyWords";
 
 /** Where in Merlin: the app's own pages, "company" for an open company record, "setup" for set-up, "" where a step has none. */
 export const PLACES = [

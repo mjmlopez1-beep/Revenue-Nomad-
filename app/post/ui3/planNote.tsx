@@ -20,9 +20,9 @@ export const PlanNoteCtx = createContext<PlanNote | null>(null);
 export function PlanNoteTop() {
   const p = useContext(PlanNoteCtx);
   return p ? (
-    <div className="fr-note" data-plan-note>
-      <span className="fr-tab gold">{p.tab}</span>
-      <p className="fr-why">
+    <div className="rp-note" data-plan-note>
+      <span className="rp-tab gold">{p.tab}</span>
+      <p className="rp-why">
         <b>Why now</b> {p.why}
       </p>
     </div>
@@ -31,7 +31,7 @@ export function PlanNoteTop() {
 export function PlanNoteSkip() {
   const p = useContext(PlanNoteCtx);
   return p ? (
-    <button type="button" className="fr-link" data-plan-skip onClick={p.skip}>
+    <button type="button" className="rp-link" data-plan-skip onClick={p.skip}>
       Not this one
     </button>
   ) : null;

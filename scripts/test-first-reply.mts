@@ -290,7 +290,7 @@ async function browser() {
       if (!SHOTS) return;
       mkdirSync(SHOTS, { recursive: true });
       const was = p.viewportSize();
-      if (full && was.width >= 800) {
+      if (full) {
         const h = await p.evaluate(() => Math.max(...[...document.querySelectorAll<HTMLElement>("main, .m-main, body")].map((x) => x.scrollHeight + Math.max(0, x.getBoundingClientRect().top))));
         await p.setViewportSize({ width: was.width, height: Math.min(4000, Math.ceil(h) + 8) });
       }

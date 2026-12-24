@@ -19,6 +19,9 @@ import type { Move } from "./moves";
 import type { CompanyRec } from "./tableTypes";
 import { sigAgeDays, type RadarRow } from "./radar/types";
 import { localDay } from "./localDay";
+import { PLAN_STEPS, PLAN_TAB, type PlanStep } from "./firstReplyWords";
+
+export * from "./firstReplyWords";
 
 export const PLAN_NOTES = 3;
 /** A note with no reply is followed up after this many of the member's own days. */
@@ -30,13 +33,9 @@ export const LAST_DAYS = 3;
 export const WON_DAYS = 7;
 /** In the last days a reply this fresh still leads. */
 const FRESH_WON_DAYS = 1;
-/** Emails opened free for the plan's own picks, once a person and this many a member, ever (lib/table.ts "unlock"). */
-export const FREE_EMAILS = 3;
 export const PLAN_ROWS = 4;
 /** Companies looked at for the picks: the day's own and the next ranked ones. */
 export const PLAN_POOL = 12;
-
-export const firstReplyOn = (): boolean => process.env.RN_FIRST_REPLY === "1";
 
 /** The signals a pick may stand on (owner): hiring now, new funding, a leader gone. */
 const REAL_SIGNALS = new Set(["role", "funding", "departure"]);
@@ -317,7 +316,6 @@ const WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eig
 /** "Three", "14". */
 export const numWord = (n: number) => WORDS[n] ?? String(n);
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
-export const PLAN_TAB = "Your first reply";
 export const PLAN_HEAD = "Get your first client reply.";
 export const readyLine = (n: number) => `${numWord(n)} ${n === 1 ? "note is" : "notes are"} ready to send.`;
 const notes = (n: number) => `${n} ${n === 1 ? "note" : "notes"}`;
@@ -352,17 +350,8 @@ export const planTiles = (n: ReplyPlan["n"]): { n: number; label: string }[] =>
     { n: n.calls, label: n.calls === 1 ? "call" : "calls" },
   ].filter((x) => x.n > 0);
 
-/** The rule in one sentence: the Terms, and How credits work for a member it is for. */
-export const FREE_EMAILS_SAY = `In a trial, up to ${FREE_EMAILS} emails open free, for the people "${PLAN_TAB}" suggests on Home.`;
-/** The credit history's line for an email opened free, and the refusal when one no longer is. */
-export const FREE_EMAIL_LINE = "Free email for your first reply";
-export const FREE_EMAIL_GONE = "That email isn't free anymore, so nothing was spent. Reload to see its price.";
-
 /* ---------- the steps recorded ---------- */
 
-/** Fixed labels only (lib/steps/spec.ts "first_reply"): never who, never which company. */
-export const PLAN_STEPS = ["shown", "note", "sent", "follow", "reply", "call"] as const;
-export type PlanStep = (typeof PLAN_STEPS)[number];
 /** What the pipeline says the member has reached, so a tap anywhere in Merlin counts the same. */
 export function reachedSteps(entries: readonly Pick<PipelineRec, "dates" | "follow" | "stage" | "intro">[], from: string): PlanStep[] {
   const has = (k: "sent" | "replied" | "meeting") => entries.some((e) => (e.dates[k] ?? "") >= from);

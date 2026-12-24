@@ -9,7 +9,7 @@
  * a guess. Workflows (lib/workflows, Beta) write unlock lines that carry the workflow's name
  * (`wf`), or a reason that starts "Workflow": both read as the Workflows kind.
  */
-import { FREE_EMAILS_SAY } from "@/lib/firstReply";
+import { FREE_EMAILS_SAY } from "@/lib/firstReplyWords";
 import { CONFIRM_FIRST, CONFIRM_RULE } from "@/lib/confirmWords";
 import type { LedgerRow, Me } from "@/lib/tableTypes";
 import {

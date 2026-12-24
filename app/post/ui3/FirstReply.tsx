@@ -98,13 +98,13 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
   };
   const fRec = follow ? (pipe?.entries.find((e) => e.id === follow) ?? null) : null;
   const picks = (lime: boolean) => (
-    <ul className="fr-rows">
+    <ul className="rp-rows">
       {p.picks.map((x, k) => (
         <li key={x.co.id} data-plan-pick={x.co.id}>
           <CoLink id={x.co.id} className="dl-logo" label={x.co.name ? `Open ${x.co.name}` : "See this company"}>
             <DayLogo co={x.co} s={44} />
           </CoLink>
-          <span className="fr-t">
+          <span className="rp-t">
             <b>{x.head}</b>
             <small>{x.sub}</small>
           </span>
@@ -122,11 +122,11 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
     </ul>
   );
   const sentRows = (lime: boolean) => (
-    <ul className="fr-rows">
+    <ul className="rp-rows">
       {p.sent.slice(0, PLAN_ROWS).map((r, k) => (
         <li key={r.entry} data-plan-sent={r.act ?? "wait"}>
           <Av name={r.who} s={44} />
-          <span className="fr-t">
+          <span className="rp-t">
             <b>{r.who}</b>
             <small>{r.when}</small>
           </span>
@@ -135,7 +135,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
               {r.act === "follow" ? "Follow up" : r.act === "write" ? "See note" : "Read it"}
             </button>
           ) : (
-            <span className="fr-sent">
+            <span className="rp-sent">
               <Ic n="check" />
               Sent
             </span>
@@ -147,15 +147,15 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
   const more = p.sent.length > PLAN_ROWS || p.talks.length > PLAN_ROWS;
 
   return (
-    <section className="fr" aria-labelledby="fr-h" data-first-reply={p.state}>
-      <article className={`fr-card${p.state === "won" ? " won" : ""}`}>
-        <span className={`fr-tab${p.state === "won" ? " gold" : ""}`}>{p.state === "won" ? "First reply" : p.state === "ending" ? `Trial ends ${p.ends}` : PLAN_TAB}</span>
-        <h1 className="fr-h" id="fr-h" ref={heading} tabIndex={-1} data-day-head>
+    <section className="fr" aria-labelledby="rp-h" data-first-reply={p.state}>
+      <article className={`rp-card${p.state === "won" ? " won" : ""}`}>
+        <span className={`rp-tab${p.state === "won" ? " gold" : ""}`}>{p.state === "won" ? "First reply" : p.state === "ending" ? `Trial ends ${p.ends}` : PLAN_TAB}</span>
+        <h1 className="rp-h" id="rp-h" ref={heading} tabIndex={-1} data-day-head>
           {w.head}
         </h1>
-        {w.line ? <p className="fr-p">{w.line}</p> : null}
+        {w.line ? <p className="rp-p">{w.line}</p> : null}
         {p.state === "ending" ? null : (
-          <ol className="fr-steps" aria-label="Your steps">
+          <ol className="rp-steps" aria-label="Your steps">
             {planSteps(p).map((s, k) => (
               <li key={s.label} className={s.at} aria-current={s.at === "now" ? "step" : undefined}>
                 <i aria-hidden="true">{s.at === "done" ? <Ic n="check" /> : k + 1}</i>
@@ -169,7 +169,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
           <>
             {picks(true)}
             {p.swap ? (
-              <button type="button" className="fr-link" data-plan-swap-on aria-pressed={swap} onClick={() => setSwap((v) => !v)}>
+              <button type="button" className="rp-link" data-plan-swap-on aria-pressed={swap} onClick={() => setSwap((v) => !v)}>
                 {swap ? "Keep these" : "Swap a company"}
               </button>
             ) : null}
@@ -177,23 +177,23 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
         ) : p.state === "waiting" ? (
           sentRows(true)
         ) : p.state === "ask" ? (
-          <div className="fr-asks">
+          <div className="rp-asks">
             <button type="button" className="m-btn m-btn-primary" data-plan-yes disabled={busy} onClick={() => void move(p.ask!.intro ? { type: "pipeline.introMark", id: p.ask!.intro, status: "made" } : { type: "pipeline.move", id: p.ask!.entry, stage: "replied" }, !!p.ask!.intro)}>
               {p.ask!.intro ? `Yes, ${p.ask!.first} did` : `Yes, ${p.ask!.first} replied`}
             </button>
             <button type="button" className="m-btn m-btn-secondary" data-plan-notyet disabled={busy} onClick={() => void move({ type: "pipeline.hideRow", key: p.ask!.key }, false)}>
               Not yet
             </button>
-            <button type="button" className="fr-link" data-plan-no disabled={busy} onClick={() => void move(p.ask!.intro ? { type: "pipeline.introMark", id: p.ask!.intro, status: "declined" } : { type: "pipeline.close", id: p.ask!.entry, stage: "lost" })}>
+            <button type="button" className="rp-link" data-plan-no disabled={busy} onClick={() => void move(p.ask!.intro ? { type: "pipeline.introMark", id: p.ask!.intro, status: "declined" } : { type: "pipeline.close", id: p.ask!.entry, stage: "lost" })}>
               {p.ask!.first} said no
             </button>
           </div>
         ) : p.state === "won" ? (
-          <div className="fr-asks">
+          <div className="rp-asks">
             <button type="button" className="m-btn m-btn-primary" data-plan-ready onClick={() => c.openCompany(p.won!.co.id)}>
               Get ready for the call
             </button>
-            <button type="button" className="fr-link" data-plan-booked disabled={busy} onClick={() => void move({ type: "pipeline.move", id: p.won!.entry, stage: "meeting" })}>
+            <button type="button" className="rp-link" data-plan-booked disabled={busy} onClick={() => void move({ type: "pipeline.move", id: p.won!.entry, stage: "meeting" })}>
               Call booked already
             </button>
           </div>
@@ -201,38 +201,38 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
           <Ending p={p} />
         )}
         {more ? (
-          <button type="button" className="fr-link" onClick={() => c.openPage("pipeline")}>
+          <button type="button" className="rp-link" onClick={() => c.openPage("pipeline")}>
             See them all
           </button>
         ) : null}
       </article>
 
       {p.state === "start" && p.sent.length ? (
-        <article className="fr-card" data-plan-out>
-          <h2 className="fr-h2">Waiting for a reply</h2>
+        <article className="rp-card" data-plan-out>
+          <h2 className="rp-h2">Waiting for a reply</h2>
           {sentRows(false)}
         </article>
       ) : null}
       {p.state === "waiting" && p.picks[0] ? (
-        <article className="fr-card" data-plan-next>
-          <span className="fr-tab gold">Next note</span>
-          <h2 className="fr-h2">{p.picks[0].head}.</h2>
-          <p className="fr-p">{p.picks[0].sub}.</p>
-          <button type="button" className="m-btn m-btn-secondary fr-wide" data-plan-see disabled={busy} onClick={() => void see(p.picks[0], 0)}>
+        <article className="rp-card" data-plan-next>
+          <span className="rp-tab gold">Next note</span>
+          <h2 className="rp-h2">{p.picks[0].head}.</h2>
+          <p className="rp-p">{p.picks[0].sub}.</p>
+          <button type="button" className="m-btn m-btn-secondary rp-wide" data-plan-see disabled={busy} onClick={() => void see(p.picks[0], 0)}>
             See note
           </button>
         </article>
       ) : null}
       {p.state === "won" && p.picks.length ? (
-        <article className="fr-card" data-plan-more>
-          <h2 className="fr-h2">{numWord(p.picks.length)} more to write to today</h2>
+        <article className="rp-card" data-plan-more>
+          <h2 className="rp-h2">{numWord(p.picks.length)} more to write to today</h2>
           {picks(false)}
         </article>
       ) : null}
       {p.state === "ask" && p.connect ? (
-        <article className="fr-card fr-con" data-plan-connect>
+        <article className="rp-card rp-con" data-plan-connect>
           <BrandLogo brand="gmail" size={28} named />
-          <span className="fr-t">
+          <span className="rp-t">
             <b>Let Merlin spot replies</b>
             <small>Reads who wrote and when. Never the words.</small>
           </span>
@@ -269,11 +269,11 @@ function Ending({ p }: { p: ReplyPlan }) {
   const tiles = planTiles(p.n);
   return (
     <>
-      <ul className="fr-rows">
+      <ul className="rp-rows">
         {p.talks.slice(0, PLAN_ROWS).map((t) => (
           <li key={t.entry} data-plan-talk={t.entry}>
             <Av name={t.who} s={44} />
-            <span className="fr-t">
+            <span className="rp-t">
               <b>{t.who}</b>
               <small>{t.line}</small>
             </span>
@@ -281,7 +281,7 @@ function Ending({ p }: { p: ReplyPlan }) {
         ))}
       </ul>
       {tiles.length ? (
-        <ul className="fr-tiles" data-n={tiles.length}>
+        <ul className="rp-tiles" data-n={tiles.length}>
           {tiles.map((t) => (
             <li key={t.label}>
               <b>{t.n}</b>
@@ -291,11 +291,11 @@ function Ending({ p }: { p: ReplyPlan }) {
         </ul>
       ) : null}
       {plan ? (
-        <div className="fr-asks">
+        <div className="rp-asks">
           <button type="button" className="m-btn m-btn-primary" data-plan-keep={pay ?? undefined} onClick={() => openPlans("trial")}>
             Keep {keepName(plan)} · ${pay} a month
           </button>
-          <button type="button" className="fr-link" onClick={() => openPlans("trial")}>
+          <button type="button" className="rp-link" onClick={() => openPlans("trial")}>
             See what stays on Free
           </button>
         </div>

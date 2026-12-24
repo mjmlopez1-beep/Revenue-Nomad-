@@ -1,5 +1,5 @@
 /** Your first reply on the server (lib/firstReply.ts has the plan): who it is for, and the free emails it may open. Server side only. */
-import { FREE_EMAILS, firstReplyOn } from "./firstReply";
+import { FREE_EMAILS, firstReplyOn } from "./firstReplyWords";
 import { planOf } from "./plan";
 import type { State } from "./table";
 

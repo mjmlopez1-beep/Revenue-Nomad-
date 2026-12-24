@@ -35,7 +35,7 @@ import {
   REFERRAL_BONUS,
 } from "@/lib/tableFields";
 import { FEATURE_NAME } from "@/lib/radar/types";
-import { FREE_EMAILS_SAY } from "@/lib/firstReply";
+import { FREE_EMAILS_SAY } from "@/lib/firstReplyWords";
 import { EARN_WINDOW, PRICE_SAY, CONTACT_SAY, LOW_CREDITS } from "@/lib/priceWords";
 import { IconSearch, Num } from "../../ui/shared";
 import { atTime, plural } from "../hooks";

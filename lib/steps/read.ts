@@ -10,7 +10,7 @@
  *
  * Postgres does the counting; a slow or dead one makes these fail alone, and every other admin page stands.
  */
-import { PLAN_STEPS } from "../firstReply";
+import { PLAN_STEPS } from "../firstReplyWords";
 import { DEFAULT_TZ } from "../cadence/core";
 import { stepsKeptFrom } from "../policy/steps";
 import { namedStepsOk } from "../adminPromise";

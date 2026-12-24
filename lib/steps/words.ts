@@ -3,7 +3,7 @@
  * a fixed word of lib/steps/spec.ts: nothing a member typed, no contact and no company can be in it.
  * No Node imports: the pages, the server and the tests read it as it is.
  */
-import type { PlanStep } from "../firstReply";
+import type { PlanStep } from "../firstReplyWords";
 import type { ACTIONS, PLACES, Step } from "./spec";
 
 /** One recorded step, as a page reads it. */
