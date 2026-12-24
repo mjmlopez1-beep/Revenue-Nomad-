@@ -328,6 +328,8 @@ export interface AgentOffer {
   calls?: boolean;
   /** Approve, then send (RN_SEND): queue_note. */
   send?: boolean;
+  /** Clients from an SOW (RN_MONEY_SOW): add_my_clients. */
+  sow?: boolean;
   /** "Coming soon" for the member (lib/soon.ts): the tools that land there are left out of the list, as they refuse. */
   soon?: string[];
 }

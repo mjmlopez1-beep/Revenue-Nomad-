@@ -39,6 +39,8 @@ export interface BuildIn {
   /** The member's own day. */
   today: string;
   claims?: Claims;
+  /** The client as the member's own app named them. The member reads it over the check card, so it isn't asked again. */
+  client?: string;
 }
 export type Built = { ok: true; draft: Pick<SowDraft, "name" | "term" | "also" | "rel" | "rows" | "asks"> } | { ok: false; code: "invoice" | "none" };
 
@@ -159,9 +161,9 @@ export function build(x: BuildIn): Built {
   const { f, today } = x;
   const C = x.claims;
   const head = f.text.slice(0, 1500);
-  if (INVOICE.test(head) && !/\b(?:statement of work|agreement between|this agreement|scope of (?:work|services))\b/i.test(f.text) && (f.text.match(/\binvoice\b/gi)?.length ?? 0) > 1) return { ok: false, code: "invoice" };
+  if (!x.client && INVOICE.test(head) && !/\b(?:statement of work|agreement between|this agreement|scope of (?:work|services))\b/i.test(f.text) && (f.text.match(/\binvoice\b/gi)?.length ?? 0) > 1) return { ok: false, code: "invoice" };
   const pay = payIn(f, C);
-  if (!CONTRACT.test(f.text) && !pay.main && !pay.ask?.offers.length) return { ok: false, code: "none" };
+  if (!x.client && !CONTRACT.test(f.text) && !pay.main && !pay.ask?.offers.length) return { ok: false, code: "none" };
 
   const cites = new Map<string, Cite>();
   const seen = (k: string, c: { at: number; end: number } | null | undefined) => {
@@ -176,7 +178,8 @@ export function build(x: BuildIn): Built {
   let name: string | null = who.sure?.name ?? null;
   const known = [...(who.sure ? [who.sure] : []), ...who.maybe];
   const same = nearName;
-  if (C?.client === "not there") name = null;
+  if (x.client) name = x.client;
+  else if (C?.client === "not there") name = null;
   else if (C?.client) {
     const v = saidName(C.client.v);
     const own = [...x.own.people, ...x.own.firms].some((o) => same(o, v));

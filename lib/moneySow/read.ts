@@ -19,14 +19,15 @@ import { aiConfigured } from "../proposals/aiConfig";
 import { budgetOf, chargeIn } from "../proposals/aiUsage";
 import { Locked, NoText, NotRead, READ_MAX_BYTES, readLines } from "../proposals/reader";
 import { PDF_PAGES } from "../proposals/reader/pdfPages";
-import { isFreeMail } from "../starter/types";
-import { loadSeed, loadState, memberByToken, tableInternals as T, zoneOf, type Member, type State } from "../table";
+import { loadSeed, loadState, memberByToken, tableInternals as T, zoneOf } from "../table";
 import { build, type Built } from "./build";
 import { check } from "./check";
 import { freshDrafts, SOW_DRAFTS_MAX } from "./draft";
-import { siteIn, type Own } from "./names";
+import { siteIn } from "./names";
+import { ownNames } from "./own";
 import { readWithAnthropic, SOW_LETTERS_MAX, type SowReading } from "./reading";
-import { addDraftsIn, agreeIn, giveBackIn, keyOf, SOW_READS_MAX, sowState, takeRead } from "./store";
+import { SOW_READS_MAX, sowState } from "./reads";
+import { addDraftsIn, agreeIn, giveBackIn, keyOf, takeRead } from "./store";
 import { fileText, type FileText } from "./text";
 import { AGREE, APP_SAY, REFUSED, USED_UP, type Refusal } from "./words";
 
@@ -110,16 +111,6 @@ async function wordsOf(file: SowFile): Promise<FileText> {
   // A scan with a stamp on each page ("Envelope ID 1234") has a few words, and none of them are the SOW.
   if (f.text.length < Math.min(doc.pages, 10) * 120 && !/\d{3}/.test(f.text.replace(/\b[\dA-F-]{12,}\b/gi, ""))) throw new No("picture");
   return f;
-}
-
-/* ---------- whose it is ---------- */
-
-/** The member's own names, so the one who is paid is never taken for the client: theirs, their firm's, and their own site's. */
-export function ownNames(s: State, me: Pick<Member, "id" | "name" | "email">): Own {
-  const p = s.profiles[me.id] as { firm?: unknown; company?: unknown } | undefined;
-  const host = me.email.split("@")[1]?.toLowerCase() ?? "";
-  const firms = [p?.firm, p?.company, host && !isFreeMail(host) ? host.split(".").slice(-2, -1)[0] : "", ...(s.proposals ?? []).filter((x) => x.memberId === me.id).slice(-3).map((x) => x.fields["provider.company"])];
-  return { people: [me.name], firms: [...new Set(firms.map((x) => String(x ?? "").trim()).filter((x) => x.length > 2))] };
 }
 
 /* ---------- the whole of it ---------- */

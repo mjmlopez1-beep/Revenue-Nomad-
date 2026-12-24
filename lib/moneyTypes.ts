@@ -169,7 +169,7 @@ export interface MoneySource {
   later: Record<string, string>;
   real: Record<string, string>;
   drafts: SowDraft[];
-  /** Only with RN_MONEY_SOW=1. Made by lib/moneySow/store.ts sowState. */
+  /** Only with RN_MONEY_SOW=1. Made by lib/moneySow/reads.ts sowState. */
   sow?: SowState;
   /** The owner's switch, off: a deal that passed its month twice is out of Best case until "Still real". */
   leaveOut?: true;
