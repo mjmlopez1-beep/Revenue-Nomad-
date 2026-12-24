@@ -104,6 +104,35 @@ check("a nonprofit's Director of Development is no GTM leader", ["Director of De
 check("  Business Development still sells", ["Director of Business Development", "VP, Business Development"].every((t) => Car.roleFnOf(t) === "Sales" && TF.functionOf(t) === "Partnerships"));
 check("  Sales, Software and Product Development are not swept up", TF.functionOf("Director of Software Development") !== "Other" && TF.functionOf("Head of Sales Development") === "Sales");
 check("Head of Talent Acquisition is People, on every path", TF.functionOf("Head of Talent Acquisition") === "People" && Car.roleFnOf("Head of Talent Acquisition") === "People" && Car.roleFnOf("Head of Customer Acquisition") !== "People", Car.roleFnOf("Head of Talent Acquisition"));
+// Stress test, Dec 24, 2026: every title with "partner" in it read as a Partnerships leader, a GTM word made Sales of a tax or a legal seat, and a grade called "Advisory" read as advisory work.
+const fnIs = (want: string | null, titles: string[]) => titles.filter((t) => TF.functionOf(t) !== want).map((t) => `${t}: ${TF.functionOf(t)}`);
+const allFn = (name: string, want: string | null, titles: string[]) => check(name, fnIs(want, titles).length === 0, fnIs(want, titles));
+allFn("an owner's or a consultant's rank is no function", null, ["Managing Partner", "Partner", "Founding Partner", "General Partner", "Senior Partner", "Operating Partner", "Venture Partner", "Partner, Tax", "Client Partner", "Managing Partner & Head of Strategy"]);
+allFn("  a partner with a seat has that seat's", "Finance", ["Partner & CFO", "Finance Business Partner", "Director, Finance Business Partner"]);
+allFn("  another department's partner is that department's", "People", ["HR Business Partner", "People Partner", "Talent Partner"]);
+allFn("  work with partners is Partnerships", "Partnerships", ["Head of Partnerships", "Partner Manager", "Channel Partner Director", "VP Partners", "Head of Partner Success", "Director of Alliances", "Strategic Partner Lead", "Head of Channel", "Director of Business Development", "Chief Partnerships Officer"]);
+allFn("money work named after sales is Finance", "Finance", ["Revenue Accounting Director", "Director of Revenue Accounting", "Director of Sales Tax", "GTM Finance Lead", "Commercial Finance Director"]);
+allFn("  law work named after it is Legal", "Legal", ["Commercial Counsel", "Head of Commercial Legal", "Senior Product Counsel"]);
+allFn("  selling is still Sales", "Sales", ["Commercial Director", "Chief Commercial Officer", "VP Revenue", "Sales Support Manager", "Commercial Lines Sales Director", "VP Commercialization"]);
+allFn("a commercial building, a merger or a gym's training is no go-to-market function", null, ["Director of Commercial Real Estate", "VP Mergers & Acquisitions", "Director of Land Acquisition", "Director of Training", "Director of Telecommunications", "Executive Support Lead", "Vice President, Clinical Affairs", "Director of Social Services"]);
+allFn("  support of computers is Technology", "Technology", ["Director of IT Support", "Director of Software Development", "VP of Information Technology", "Head of IT"]);
+allFn("  a company's social accounts and press are Marketing", "Marketing", ["Director of Social & Creator", "Head of Social", "Director of Public Relations", "Omni-channel Marketing Director", "Director of Communications"]);
+allFn("  support of customers is Customer Success", "Customer Success", ["VP of Support", "Head of Customer Support", "Technical Support Director", "Head of Onboarding"]);
+const ExT = await load("../lib/leaders/extract");
+const leads = (t: string) => (ExT.classifyTitle(t) as { fn: string }[]).map((x) => x.fn).join("+");
+check("a team page's Partner & CFO leads Finance alone, and a Managing Partner no function", leads("Partner & CFO") === "Finance" && leads("Managing Partner & Head of Strategy") === "" && leads("Partner, Head of Tax") === "", ["Partner & CFO", "Managing Partner & Head of Strategy", "Partner, Head of Tax"].map((t) => [t, leads(t)]));
+const Sc = await load("../lib/crawler/score");
+const Co = await load("../lib/scan/collect");
+const work = (t: string, d = "", employment?: string) => Co.workOf({ title: t, description: d, employment })?.type ?? null;
+const grades = ["Advisory Solution Consultant (Senior Pre-Sales)", "Advisory Presales Consultant", "Advisor Partner Technical Architect", "Advisory Manager, Risk", "Advisory Associate", "Advisory Sales Executive", "Advisor Relations Manager", "Strategic Advisory Consultant"];
+check("a grade or a team called Advisory is no advisory seat", grades.every((t) => work(t) === null), grades.filter((t) => work(t) !== null));
+const advisers = ["Advisor", "Advisor, GTM", "GTM Advisor", "Growth Advisor", "Strategic Advisor to the CEO", "Advisory Board Member, GTM", "Advisory CFO", "Board Advisor"];
+check("  an advisor's seat is one", advisers.every((t) => work(t) === "Advisory"), advisers.filter((t) => work(t) !== "Advisory"));
+check("  not when the posting or its board says full-time", work("Advisor, Product Marketing", "Full-time, with 401k and paid time off.") === null && work("Advisor, Product Marketing", "", "Full-time") === null && work("Advisor, Product Marketing", "A few hours a month.", "Contract") === "Advisory");
+const fixed = ["Account Executive (12 Month Fixed-Term Contract)", "Marketing Manager - 6 month FTC", "Customer Success Manager, Fixed Term", "Sales Manager (Maternity Cover)"];
+check("an employee's fixed-term job is a job, whatever its body says", fixed.every((t) => work(t, "This is a 12 month contract.") === null), fixed.filter((t) => work(t, "This is a 12 month contract.") !== null));
+check("  a leader's is interim work, and a fractional or contract title stays what it says", work("Marketing Director (Maternity Cover, Fixed-Term Contract)") === "Interim" && work("Fractional CMO, fixed term") === "Fractional" && work("Head of Growth (Contract)") === "Project" && work("Contract Demand Gen Manager (6 months)") === "Project");
+check("  and the crawler's bar follows", Sc.scoreJob({ title: "Advisory Solution Consultant", description: "Own pipeline and revenue.", company: "X", url: "", source: "" }).isFractional === false);
 check("an instructor on contract is no leadership seat", RL.roleLevel("Instructor of Record / School Director") === "support" && RL.roleLevel("Head of Instructor Success") === "lead" && RL.roleLevel("School Director") === "lead", RL.roleLevel("Instructor of Record / School Director"));
 yesNo("junior hourly work", S.juniorPay && ((x: string) => S.juniorPay(...(x.split("|") as [string, string]))),
   ["Fractional Account Manager|$20–$40/hr", "Fractional Content Editor|$35/hr"], ["Fractional CFO|$45/hr", "Fractional Account Manager|$75/hr", "Fractional Account Manager|$20–$90/hr", "Fractional Account Manager|$4,000/mo", "Fractional Account Manager|", "Fractional Account Manager|€30/hr"]);

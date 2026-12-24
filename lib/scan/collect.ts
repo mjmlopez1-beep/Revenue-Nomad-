@@ -132,7 +132,11 @@ export function leadershipWork(raw: Pick<ScanRawJob, "title" | "employment" | "h
 export function workOf(raw: Pick<ScanRawJob, "title" | "description" | "fractionalBoard" | "hoursPerWeek" | "employment">): WorkSignal | { type: "Fractional"; where: "board" } | null {
   const title = plain(raw.title);
   const signal = workSignal(title, String(raw.description ?? ""));
-  if (signal?.where === "title") return signal;
+  if (signal?.where === "title") {
+    // An Advisor seat the board itself lists as a full-time job is a grade, not advisory work.
+    const field = plain(raw.employment ?? "");
+    return signal.type === "Advisory" && FIELD_FULL_TIME.test(field) && !FIELD_PART_TIME.test(field) && !FIELD_CONTRACT.test(field) ? null : signal;
+  }
   if (raw.fractionalBoard) return raw.hoursPerWeek != null && raw.hoursPerWeek >= 38 ? null : signal ?? { type: "Fractional", where: "board" };
   return signal ?? leadershipWork(raw);
 }
