@@ -960,6 +960,8 @@ run func env FUNC_PORT="$PORT" npx tsx scripts/test-func.mts
 run buttons env BUTTONS_PORT="$PORT" npx tsx scripts/test-buttons.mts
 # Phase 0, trust (scripts/test-honest-states.mts, owner audit 2026-12-15, items 0.4 to 0.6): a failed load never reads as an empty result (search, Home's best move, Google's Read again now, a Gmail send that retries, a save that hangs); Crystal Ball's open roles say when they were last checked; a company or seat nobody confirmed reads Unconfirmed and stays out of the counts; Find, the trial's last days and a Stripe refusal say what the plan really does. In process, on a made-up world.
 run honest-states npx tsx scripts/test-honest-states.mts
+# A busy server on the page's side (scripts/test-busy-page.mts, speed update 2, 2026-12-24), with a made-up clock and server: "come back in 2 seconds" is no failure and no answer, so a page waits that long and draws, never five minutes; Home and Companies ask again by themselves; rows past the first 200 stay when the list is read again; "Show more" says when it failed; the whole table waits the longer of the two; the words say Merlin is busy.
+run busy-page npx tsx scripts/test-busy-page.mts
 
 # The Postgres mirror, phase A (scripts/test-db-mirror.mts, lib/db/README.md): against a real Postgres (RN_TEST_DATABASE_URL; CI's
 # postgres service). Backfill, a change that matches, deletes, a burst of 200 writes that coalesce, Postgres down mid-run with

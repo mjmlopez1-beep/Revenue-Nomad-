@@ -24,6 +24,7 @@
 import "./StyleLoad";
 import { startTransition, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
+import { FULL_RETRY_MS, fullRetryMs } from "./ui/netGuard";
 import { ALREADY_OPEN, SIGNED_IN_LINK_USED, ToastProvider, alreadyOpen, calmRefusal, fetchFirst, fetchView, patchView, post, useToast, type Act, type ActPatch, type ActResult, type FirstResult, type View, type ViewResult } from "./ui/shared";
 import type { TradingPostProps } from "./post/TradingPost";
 import type { OnboardingProps } from "./onboard/types";
@@ -392,8 +393,6 @@ const PLACE_KEYS = ["c", "p", "v", "t", "s", "f", "q", "af", "sig", "tab", "sec"
 
 /** An admin removing everything a member added changes records all over the table: wait for the full view. */
 const FULL_REFRESH = new Set(["adminRemoveMember"]);
-/** After the first screen, a full view that failed is tried again after these waits, then the page says so (fullFailed). */
-const FULL_RETRY_MS = [2000, 5000, 15000];
 /** Other members' changes show within this long of an action (or of coming back to the tab). */
 const REFRESH_EVERY = 60_000;
 /**
@@ -627,22 +626,18 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
       // An error answer has no table in it. Keep what is on screen, and try again when the server says
       // (a 429 always: a few seconds, so fast navigation never ends on an error page).
       const wait = r.status === 429 ? Math.min(r.retryAfter ?? BUSY_RETRY_S, 30) : r.retryAfter;
-      if (wait && !retry.current) {
+      const owed = loaded.current && waitingView.current;
+      const k = owed ? fullTries.current++ : 0;
+      const ms = fullRetryMs(wait, owed ? k : null);
+      if (ms && !retry.current) {
         retry.current = setTimeout(() => {
           retry.current = null;
           void refreshRef.current();
-        }, Math.min(wait, 120) * 1000);
+        }, ms);
       }
-      // The first screen is up and the full view is owed: try again after 2, 5 and 15 seconds, then say so with Try again.
-      if (loaded.current && waitingView.current) {
-        const k = fullTries.current++;
-        if (k < FULL_RETRY_MS.length) {
-          if (!retry.current)
-            retry.current = setTimeout(() => {
-              retry.current = null;
-              void refreshRef.current();
-            }, FULL_RETRY_MS[k]);
-        } else setFullFailed(true);
+      // The first screen is up and the full view is owed: tried again after 2, 5 and 15 seconds, then it says so with Try again.
+      if (owed) {
+        if (k >= FULL_RETRY_MS.length) setFullFailed(true);
         return;
       }
       if (!loaded.current) {
