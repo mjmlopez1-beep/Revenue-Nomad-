@@ -200,6 +200,7 @@ export const MonthList = ({ months, label }: { months: PickMonth[]; label: strin
 function Axis({ months, cw, at, letters, years, big, first = true }: { months: ChartMonth[]; cw: number; at?: number | null; letters?: boolean; years?: boolean; big?: boolean; first?: boolean }) {
   const s = big ? 14 : 12;
   const H = years ? 36 : big ? 26 : 22;
+  if (!cw) return <svg className="mo-axis" height={H} aria-hidden="true" />;
   return (
     <svg className="mo-axis" width={cw * months.length} height={H} aria-hidden="true">
       {months.map((m, i) => {

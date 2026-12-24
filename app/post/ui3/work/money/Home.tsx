@@ -355,8 +355,18 @@ function Computer() {
                 See 12 months <span aria-hidden="true">›</span>
               </button>
             </div>
-            <Bars months={six} h={228} label="Next 6 months" onceWords={once} goalWords={goalShort(page.months, 6)} />
-            <Legend items={legend} />
+            <div className="mo-pic">
+              <div>
+                <Bars months={six} h={228} label="Next 6 months" onceWords={once} goalWords={goalShort(page.months, 6)} />
+                <Legend items={legend} />
+              </div>
+              <dl>
+                <dt className="c">Committed</dt>
+                <dd>{usd(six.reduce((n, m) => n + m.committed, 0))}</dd>
+                <dt>Best case</dt>
+                <dd>{usd(six.reduce((n, m) => n + m.best, 0))}</dd>
+              </dl>
+            </div>
           </Card>
         )}
         {beside.length > 0 && (

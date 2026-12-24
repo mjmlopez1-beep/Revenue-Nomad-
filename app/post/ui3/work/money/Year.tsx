@@ -33,7 +33,7 @@ function Quarters() {
   const q = page.quarters.filter((x) => x.whole);
   if (!q.length) return null;
   return (
-    <div className="mo-qt" style={{ gridTemplateColumns: `78px repeat(${q.length}, minmax(0, 1fr))` }} role="table" aria-label="By quarter">
+    <div className="mo-qt" style={{ gridTemplateColumns: `84px repeat(${q.length}, minmax(0, 1fr))` }} role="table" aria-label="By quarter">
       <div role="row">
         <span role="columnheader">
           <span className="w-sr">Quarter</span>
@@ -161,7 +161,7 @@ const Goal = () => {
   const { page, go } = useMo();
   return (
     <div className="mo-headrow">
-      <h2 className="mo-h3">{page.goal.words ? `Goal: ${page.goal.words}` : "Next 12 months"}</h2>
+      {page.goal.words ? <h2 className="mo-h3">Goal: {page.goal.words}</h2> : <span />}
       <button type="button" className="mo-link" onClick={() => go({ k: "goal" })}>
         {page.goal.words ? "Change" : "Set a goal"}
       </button>
@@ -272,10 +272,13 @@ function Schedule({ month }: { month?: string }) {
   const more = useMemo(() => (rest.length ? together(rest, months) : null), [rest.length, months, page.rows]); // eslint-disable-line react-hooks/exhaustive-deps
   const q = page.quarters.filter((x) => x.whole);
   const open = (r: RowView) => (r.kind === "deal" ? openDeal(r.id) : go({ k: "client", id: r.id }));
-  const Name = ({ r }: { r: RowView }) => (
-    <button type="button" className="name" data-row={r.id} onClick={() => open(r)}>
+  const Name = ({ r, once }: { r: RowView; once?: boolean }) => (
+    <button type="button" className="name" data-row={r.id} title={r.face.name} onClick={() => open(r)}>
       <Logo f={r.face} s={26} />
-      <span>{r.face.name}</span>
+      <span>
+        {once ? r.face.short : r.face.name}
+        {once && ", once"}
+      </span>
     </button>
   );
   const years = months[0].year === months[11].year ? String(months[0].year) : `${months[0].year} to ${months[11].year}`;
@@ -376,7 +379,7 @@ function Schedule({ month }: { month?: string }) {
       ) : (
         <Card className="mo-sch cells">
           <div className="mo-gchart">
-            <Legend items={legend} />
+            <Legend items={KINDS.filter((k) => legend.some((l) => l.tone === k.tone))} />
             <Bars months={months} h={128} label="Next 12 months" labels={false} sel={at} onPick={setAt} goalWords={goalShort(months)} onceWords={once} axis={false} />
             <span />
           </div>
@@ -419,7 +422,7 @@ function Schedule({ month }: { month?: string }) {
           )}
           {q.length > 0 &&
             (["committed", "best"] as const).map((k) => (
-              <div key={k} className="mo-gq" style={cellGrid(q, months)}>
+              <div key={k} className={`mo-gq${k === "committed" ? " first" : ""}`}>
                 <span>{k === "best" ? "Best case" : "Committed"}</span>
                 {q.map((x) => (
                   <span key={x.quarter} className="q" style={spanOf(x, months)}>
@@ -430,7 +433,7 @@ function Schedule({ month }: { month?: string }) {
               </div>
             ))}
           {singles.map((r, i) => (
-            <Cells key={r.id} r={r} head={<Name r={r} />} sum={`${usd(r.once)}`} cls={i ? undefined : "first"} once />
+            <Cells key={r.id} r={r} head={<Name r={r} once />} sum={usd(r.once)} cls={i ? undefined : "first"} once />
           ))}
           {singles.length > 0 && <p className="mo-foot">One-time projects are not in the totals.</p>}
         </Card>
@@ -440,10 +443,14 @@ function Schedule({ month }: { month?: string }) {
   );
 }
 const NONE: RowView[] = [];
+const KINDS = [
+  { tone: "p" as const, t: "Pipeline" },
+  { tone: "r" as const, t: "Renewals" },
+  { tone: "c" as const, t: "Committed" },
+];
 const monthsIn = (x: { from: string; to: string }, months: MonthView[]) => [months.findIndex((m) => m.month === x.from), months.findIndex((m) => m.month === x.to)];
 /** The quarters stand under their own months, also when the first month is not a quarter's first. */
 const quarterGrid = (q: { from: string; to: string }[], months: MonthView[]) => ({ gridTemplateColumns: `repeat(${q.length}, minmax(0, 1fr))`, marginLeft: `${(monthsIn(q[0], months)[0] / 12) * 100}%`, marginRight: `${((11 - monthsIn(q[q.length - 1], months)[1]) / 12) * 100}%` });
-const cellGrid = (_: unknown, __: unknown) => ({ gridTemplateColumns: "172px repeat(12, minmax(0, 1fr)) 78px" });
 const spanOf = (x: { from: string; to: string }, months: MonthView[]) => {
   const [a, b] = monthsIn(x, months);
   return { gridColumn: `${a + 2} / ${b + 3}` };
@@ -478,7 +485,7 @@ function Cells({ r, head, sum, cls, once }: { r: Pick<RowView, "kind" | "cells">
       {head}
       {r.cells.map((c, i) => {
         const all = c.committed + c.forecast;
-        const tone = once ? (c.once ? "o" : "e") : c.committed && c.committed >= c.forecast ? "c" : all ? (r.kind === "deal" ? "p" : "r") : "e";
+        const tone = once ? (c.once ? (r.kind === "deal" ? "p" : "c") : "e") : c.committed && c.committed >= c.forecast ? "c" : all ? (r.kind === "deal" ? "p" : "r") : "e";
         return (
           <span key={page.months[i].month} className={tone}>
             {once ? (c.once ? usdShort(c.once) : "") : all ? usdShort(all) : ""}
@@ -500,7 +507,7 @@ function PickedMonth({ i }: { i: number }) {
       </b>
       <span>{usd(m.committed)} committed</span>
       <span>{usd(m.best)} best case</span>
-      {m.once > 0 && <span>{usd(m.once)} once, not in the totals</span>}
+      {m.once > 0 && <span>{usd(m.once)} once</span>}
     </div>
   );
 }
