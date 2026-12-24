@@ -474,9 +474,9 @@ async function main() {
     const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
     // A mark is 32px wide on a field 540px high; a name's letters are at most 7.2px wide.
     const face = (m: { x: number; y: number }, w: number) => [(m.x / 100) * w - 16, N.FIELD_H * (1 - m.y / 100) - 16, (m.x / 100) * w + 16, N.FIELD_H * (1 - m.y / 100) + 16];
-    const nameBox = (m: { x: number; y: number; name: string }, side: string, w: number) => {
+    const nameBox = (m: { x: number; y: number; name: string }, { side, dx }: { side: string; dx: number }, w: number) => {
       const [x, y, l] = [(m.x / 100) * w, N.FIELD_H * (1 - m.y / 100), m.name.length * 7.2 + 8];
-      return side === "right" ? [x + 22, y - 9, x + 22 + l, y + 9] : side === "left" ? [x - 22 - l, y - 9, x - 22, y + 9] : side === "under" ? [x - l / 2, y + 20, x + l / 2, y + 38] : [x - l / 2, y - 38, x + l / 2, y - 20];
+      return side === "right" ? [x + 22, y - 9, x + 22 + l, y + 9] : side === "left" ? [x - 22 - l, y - 9, x - 22, y + 9] : side === "under" ? [x + dx - l / 2, y + 20, x + dx + l / 2, y + 38] : [x + dx - l / 2, y - 38, x + dx + l / 2, y - 20];
     };
     const over = (a: number[], b: number[]) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 0 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 0;
     const bad: string[] = [];
@@ -493,21 +493,25 @@ async function main() {
           shown += got.size;
           if (!got.has(picked)) bad.push(`${n} at ${w}: the picked one has no name`);
           if (got.size > N.NAMED) bad.push(`${n} at ${w}: ${got.size} names`);
-          for (const [id, side] of got) {
+          for (const [id, spot] of got) {
             const m = marks.find((x) => x.id === id)!;
-            const b = nameBox(m, side, w);
+            const b = nameBox(m, spot, w);
             const covers = marks.filter((x) => x.id !== id && over(b, face(x, w))).length;
+            if (b[0] < 0 || b[2] > w || b[1] < 0 || b[3] > N.FIELD_H) bad.push(`${n} at ${w}: ${m.name} ${spot.side} leaves the map`);
             if (id === picked) pickedClear += covers || w < 660 ? 0 : 1;
-            else if (covers || b[0] < 0 || b[2] > w) bad.push(`${n} at ${w}: ${m.name} ${side}`);
+            else if (covers) bad.push(`${n} at ${w}: ${m.name} ${spot.side}`);
           }
         }
-    check(`${maps} made-up maps, 1 to 24 companies on three widths: the picked company is always named, and no other name covers a company or leaves the map`, maps === 180 && bad.length === 0, bad.slice(0, 6));
+    check(`${maps} made-up maps, 1 to 24 companies on three widths: the picked company is always named, no other name covers a company, and none leaves the map`, maps === 180 && bad.length === 0, bad.slice(0, 6));
     // On a narrow window with the map full there may be no free side left: the picked name then takes the one covering the least.
     check(`on a computer the picked company's name covers nobody (${pickedClear} of 120 maps)`, pickedClear >= 118, pickedClear);
     check(`names still show (${(shown / maps).toFixed(1)} a map)`, shown / maps > 3, shown);
+    // The best company often stands at the right edge, with others just left of it: its name goes under, leaning in.
+    const edge = N.mapNames([{ id: "a", name: "Dunmere Freight", x: 93, y: 62.7 }, { id: "b", x: 81.1, y: 67.3 }, { id: "c", x: 77.3, y: 60.8 }, { id: "d", x: 71.3, y: 65.5 }], "a", 624).get("a")!;
+    check("a picked company at the map's right edge has its whole name on the map", edge.side === "under" && edge.dx < 0, edge);
     const page = read("app/post/network/WarmPaths.tsx");
     const css = read("app/post/network/warm.css");
-    check("the name on the map is the name alone: the way in is on the line below and in the list", /<span className=\{cx\("wp-mlab", named\.get\(r\.id\), on && "on"\)\} aria-hidden>\s*\{nameOf\(r\)\}\s*<\/span>/.test(page));
+    check("the name on the map is the name alone: the way in is on the line below and in the list", /<span className=\{cx\("wp-mlab", named\.get\(r\.id\)!\.side, on && "on"\)\} style=\{[^>]*\} aria-hidden>\s*\{nameOf\(r\)\}\s*<\/span>/.test(page));
     check("a long company name in the list gives way, never the way in beside it", /\.wp-est \{\s*flex: none;/.test(css));
     check("the plan line wraps on a phone", /@media \(max-width: 760px\) \{[\s\S]*\.wp-plan-bar \{\s*border-radius: 12px;\s*white-space: normal;/.test(css));
   }

@@ -615,7 +615,7 @@ function MapCard({
                   {r.hiringNow && <span className="wp-hot" aria-hidden />}
                   {named.has(r.id) && (
                     // The way in is said once, on the line below the map (and in the list): here, only the name.
-                    <span className={cx("wp-mlab", named.get(r.id), on && "on")} aria-hidden>
+                    <span className={cx("wp-mlab", named.get(r.id)!.side, on && "on")} style={{ "--dx": `${named.get(r.id)!.dx}px` } as CSSProperties} aria-hidden>
                       {nameOf(r)}
                     </span>
                   )}

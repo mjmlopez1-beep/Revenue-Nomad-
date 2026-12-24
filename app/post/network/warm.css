@@ -601,7 +601,8 @@
 .wp-mlab.under,
 .wp-mlab.over {
   left: 50%;
-  transform: translateX(-50%);
+  /* It leans away from the map's edge or a neighbor (mapNames.ts). */
+  transform: translateX(calc(-50% + var(--dx, 0px)));
 }
 .wp-mlab.under {
   top: 36px;
