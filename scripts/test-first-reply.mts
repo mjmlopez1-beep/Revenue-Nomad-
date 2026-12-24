@@ -813,6 +813,12 @@ async function server() {
     check("a phone is never free", !(await lines("TRIAL")).some((l: any) => l.why === "reply" && /phone/.test(l.ref)), phone.message);
     await act("TRIAL", email(two, { free: true }));
     check("two used, one left", (await plan("TRIAL"))!.free.left === 1, (await plan("TRIAL"))!.free);
+    // Paid in the trial: the free emails left are still theirs. Companies are set aside until one goes to someone Merlin has an email for.
+    let payer = (await plan("PAID"))!;
+    for (let k = 0; k < 4 && payer.picks.length && !payer.free.people.length; k++) (await act("PAID", { type: "move", id: payer.picks[0].co.id, op: "snooze" }), (payer = (await plan("PAID"))!));
+    const p0 = await credits("PAID");
+    const kept = await act("PAID", email(payer.free.people[0], { free: true }));
+    fault(17, "paid: the free emails left are still theirs, for 0 credits", payer.free.left === 3 && kept.ok && (await credits("PAID")) === p0 && (await plan("PAID"))!.free.left === 2, [payer.picks.map((x) => x.co.name), payer.free, kept.message, (await plan("PAID"))!.free]);
     // A swap brings another person in while one is left: two different people at once, one free email.
     await act("TRIAL", { type: "move", id: (await plan("TRIAL"))!.picks[0].co.id, op: "snooze" });
     const t3 = (await plan("TRIAL"))!;
