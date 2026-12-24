@@ -36,3 +36,5 @@
 .tp-pfact:has(.cu) .tp-pfact-l { flex: 1 1 0; min-width: 0; }
 .tp-pfact .cu { flex: none; }
 .tp-pfact .cu-src { white-space: nowrap; }
+/* The note's stacked buttons: this one is as wide as the others. */
+.ne-sheet .ne-wide > .cu, .ne-sheet .ne-wide .ppl-earn.cu-btn { width: 100%; justify-content: center; }
