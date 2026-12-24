@@ -24,6 +24,8 @@ const bare = (t: string) =>
     .replace(/^#+\s*/, "")
     .replace(/^\s*\/\/\s*/, "")
     .replace(NUMBERED, "")
+    // "01 The work": a number with its zero is a count, not a word.
+    .replace(/^\s*0\d\s+(?=\p{L})/u, "")
     .replace(/[:\s]+$/, "")
     .trim();
 /** Sizes a hair apart (a scan, a rounding) are one size. */
@@ -37,8 +39,8 @@ function evenSizes(lines: DocLine[]): DocLine[] {
   }
   return lines.map((l) => ({ ...l, size: to.get(l.size)! }));
 }
-/** The way a heading is marked, so like headings group together. */
-const styleOf = (l: DocLine) => `${l.level ? `L${l.level}` : l.size}|${l.bold ? "b" : ""}${l.italic ? "i" : ""}${isCaps(l.text) ? "C" : ""}${NUMBERED.test(l.text) ? "#" : ""}|${l.face ?? ""}`;
+/** The way a heading is marked, so like headings group together. A level the file gives itself is all there is to say. */
+const styleOf = (l: DocLine) => (l.level ? `L${l.level}|||` : `${l.size}|${l.bold ? "b" : ""}${l.italic ? "i" : ""}${isCaps(l.text) ? "C" : ""}${NUMBERED.test(l.text) ? "#" : ""}|${l.face ?? ""}|${l.ink ?? ""}`);
 
 interface Head {
   /** Index of its first line, and how many lines it runs. */
@@ -49,7 +51,10 @@ interface Head {
   size: number;
   page: number;
   level?: number;
+  /** How much it stands out: a level the file gives comes before any size, then size, color and weight. */
+  rank: number;
 }
+const rankOf = (l: DocLine) => (l.level ? 10_000 - l.level * 10 : l.size * 10 + (l.ink ? 3 : 0) + (l.bold ? 2 : 0));
 
 function bodySize(lines: DocLine[]): number {
   const by = new Map<number, number>();
@@ -68,15 +73,15 @@ function candidates(lines: DocLine[], base: number): Head[] {
     if (l.size >= base * 1.2 || l.level) while (n < 4 && i + n < lines.length && !lines[i + n].first && styleOf({ ...lines[i + n], text: l.text }) === styleOf(l) && !lines[i + n].item) n++;
     const text = lines.slice(i, i + n).map((q) => q.text).join(" ");
     const w = words(bare(text)).length;
-    if (!w || w > 14 || text.length > 120 || /[.,;]$/.test(text) || text.includes(" | ")) continue;
+    if (!w || w > 14 || text.length > 120 || /[,;]$/.test(text) || (/\.$/.test(text) && !l.level && !(l.size >= base * 1.25 && w <= 9)) || text.includes(" | ")) continue;
     if (!/\p{L}{2}/u.test(text)) continue;
-    const loud = !!l.level || l.size >= base * 1.12 || (l.bold && w <= 11) || (isCaps(text) && w <= 9) || (NUMBERED.test(text) && w <= 9 && (l.first || i === 0));
+    const loud = !!l.level || l.size >= base * 1.12 || (l.bold && w <= 11) || (isCaps(text) && w <= 9) || (!!l.ink && l.first && w <= 9 && l.size >= base * 0.98) || (NUMBERED.test(text) && w <= 9 && (l.first || i === 0));
     if (!loud) continue;
     const next = lines[i + n];
     // Words that run straight on into the line below, in the same look, are a sentence.
     if (!l.level && l.size < base * 1.12 && !l.first && !isCaps(text) && !NUMBERED.test(text)) continue;
     if (!l.level && next && !next.first && styleOf({ ...next, text: "x" }) === styleOf({ ...l, text: "x" }) && w > 8) continue;
-    out.push({ at: i, n, text, style: styleOf(l), size: l.size, page: l.page, level: l.level });
+    out.push({ at: i, n, text, style: styleOf(l), size: l.size, page: l.page, level: l.level, rank: rankOf(l) });
     i += n - 1;
   }
   return out;
@@ -111,11 +116,13 @@ function sectionStyle(heads: Head[], lines: DocLine[], pages: number): Set<strin
   if (!best) return out;
   out.add(best.key);
   // The same numbered headings, some bold and some not, or in another family, are one set.
-  const [head, flags, face] = best.key.split("|");
+  const [head, flags, face, ink] = best.key.split("|");
   for (const [key, g] of groups) {
-    const [h, f, q] = key.split("|");
+    const [h, f, q, tint] = key.split("|");
     if (h !== head) continue;
     if (flags.includes("#") && f.includes("#")) out.add(key);
+    // Each part in a color of its own.
+    else if (ink && tint && q === face && f === flags) out.add(key);
     // One more of the same look without its number ("Signatures" after "5. Term"), when it names a part.
     else if (q === face && f.replace(/[#C]/g, "") === flags.replace(/[#C]/g, "") && g.every((x) => partNamed(bare(x.text)))) out.add(key);
   }
@@ -157,15 +164,15 @@ function withoutContents(lines: DocLine[]): DocLine[] {
 const CONTINUED = /[\s,:;–—-]*\(?\b(?:continued|cont(?:'|’)?d|cont\.?)\)?\s*$/i;
 /** The clauses under a contract's own heading are inside it, though they look like the sections before it. */
 function inAgreement(opens: Head[], inside: Map<number, Head>): Head[] {
-  const big = (h: Head) => (h.level ? 99 - h.level : h.size);
+  const big = (h: Head) => h.rank;
   const out: Head[] = [];
   let top: Head | null = null;
   for (const h of opens) {
-    if (top && big(h) < big(top) * 0.99) {
+    if (top && big(h) < big(top) - 1) {
       inside.set(h.at, h);
       continue;
     }
-    top = /\b(?:agreement|contract|terms (?:and|&) conditions|general terms)\b/i.test(h.text) && !/statement of work|\bsow\b/i.test(h.text) && opens.some((q) => q.at > h.at && big(q) < big(h) * 0.99) ? h : null;
+    top = /\b(?:agreement|contract|terms (?:and|&) conditions|general terms)\b/i.test(h.text) && !/statement of work|\bsow\b/i.test(h.text) && opens.some((q) => q.at > h.at && big(q) < big(h) - 1) ? h : null;
     out.push(h);
   }
   return out;
@@ -174,6 +181,9 @@ function inAgreement(opens: Head[], inside: Map<number, Head>): Head[] {
 const DIVIDER = /^(?:appendix|exhibit|attachment|schedule|annex|section|part)\s+[a-z\d]{1,3}$/i;
 /** "Vera Tran" or "Renee Oduya, CPA": two to four capitalized words, perhaps letters after. */
 const NAME = /^(?:[A-Z][\p{L}'’.-]*\s+){1,3}[A-Z][\p{L}'’-]+(?:,\s*[A-Z][\w\s,.-]{1,40})?$/u;
+/** "Workstream 2" or "Phase 1": the word a numbered step goes by. */
+const STEP_WORD = /^(phase|workstream|work ?stream|month|week|step|sprint|stage|day|track|pillar|part|milestone)s?\s+(?:\d|one\b|two\b|three\b|four\b|five\b|six\b|[ivx]+\b|[a-d]\b)/i;
+const stepOf = (t: string) => t.match(STEP_WORD)?.[1].toLowerCase().replace(/\s/g, "") ?? "";
 const under = (a: Section, b: Section) => {
   a.body = [a.body, `## ${b.title}`, b.body].filter(Boolean).join("\n");
 };
@@ -181,8 +191,15 @@ const under = (a: Section, b: Section) => {
 function nest(ss: Section[]) {
   for (let i = 1; i < ss.length; i++) {
     const s = ss[i];
-    if (!s.title || partNamed(s.title)) continue;
     const prev = ss[i - 1];
+    // "Workstream 1" after "Phase 1" is a part of that phase, though both look alike.
+    const [step, was] = [stepOf(s.title), stepOf(prev.title)];
+    if (step && was && step !== was && !prev.body.includes(`## ${was} `)) {
+      under(prev, s);
+      ss.splice(i--, 1);
+      continue;
+    }
+    if (!s.title || partNamed(s.title)) continue;
     // People after "Your team" are the team; what follows a heading with nothing under it is what it heads.
     const person = NAME.test(s.title) && partNamed(prev.title) === "person";
     const headed = prev.title && partNamed(prev.title) && (prev.body.length < 30 || (prev as Section & { open?: boolean }).open);
@@ -199,6 +216,11 @@ function tidySections(ss: Section[]) {
   // "Appendix A" alone on its page belongs to what follows it, and so does a heading with nothing under it.
   for (let i = ss.length - 2; i >= 0; i--)
     if ((DIVIDER.test(ss[i].title) && ss[i].body.length < 160) || (i > 0 && ss[i].title && !ss[i].body.trim())) ss.splice(i, 1);
+  // "Statement of Work" over a line or two is the rest of the cover.
+  if (ss.length > 3 && !ss[0].title && /^(?:(?:statement|scope) of work|(?:service |consulting |business )?proposal|agreement|sow)$/i.test(ss[1].title) && words(ss[1].body).length < 90 && ss[1].page <= ss[0].page + 1) {
+    ss[0].body = [ss[0].body, `## ${ss[1].title}`, ss[1].body].filter(Boolean).join("\n");
+    ss.splice(1, 1);
+  }
   // The letter after the cover is a part of its own.
   const c = ss[0];
   if (!c || c.title) return;
@@ -216,19 +238,22 @@ function tidySections(ss: Section[]) {
 export const SECTIONS_MOST = 60;
 
 /** Words that say a part was never meant for the client. The first kind says so wherever it stands, the second only alone on its line. */
-const NEVER_SENT = /\b(?:(?:remove|delete|strip|cut|take out)\b[^.\n]{0,30}\bbefore (?:you )?(?:sending|sharing|send|share|it goes)|internal (?:only|use only|eyes only)|(?:do not|don(?:'|’)t|never) (?:send|share|show)\b[^.\n]{0,20}\bclients?|not for (?:the )?clients?(?: eyes)?|notes? to (?:self|myself))\b/i;
-const INTERNAL = /\b(?:internal(?: (?:notes?|use|draft|comments?|version|section|pages?|slides?))?|(?:private|draft|working|team) notes?)\b/i;
-const internalLine = (l: { text: string; item?: boolean }, alone = false) => NEVER_SENT.test(l.text) || ((alone || !l.item) && words(l.text).length <= (alone ? 9 : 5) && INTERNAL.test(l.text) && !/\binternal (?!notes?|use|draft|comments?|version|section|pages?|slides?)\p{L}/iu.test(l.text));
+const NEVER_SENT = /\b(?:(?:remove|delete|strip|cut|pull|take out|drop)\b[^.\n]{0,40}\bbefore (?:you |we |i |it |this )?(?:\p{L}+ ){0,2}(?:sending|sharing|sends?|shares?|goes|leaves)|(?:delete|remove|pull|cut|strip|take out) (?:this|the) (?:whole |entire )?(?:part|section|page|slide|block|box|bit)\b(?! of)|internal (?:only|use only|eyes only)|(?:do not|don(?:'|’)t|never) (?:send|share|show|forward)\b[^.\n]{0,24}\b(?:clients?|customers?|them)|not for (?:the )?(?:clients?|customers?)(?: eyes)?|for us only|(?:our|my|team) eyes only|notes? to (?:self|myself))\b/iu;
+const INTERNAL = /\b(?:internal(?: (?:notes?|use|draft|comments?|version|section|pages?|slides?|only|part))?|(?:private|draft|working|team) notes?|before (?:we|you|it|this) (?:sends?|shares?|goes?(?: out)?))\b/i;
+const internalLine = (l: { text: string; item?: boolean }, alone = false) => NEVER_SENT.test(l.text) || ((alone || !l.item) && words(l.text).length <= (alone ? 10 : 5) && INTERNAL.test(l.text) && !/\binternal (?!notes?|use|draft|comments?|version|section|pages?|slides?|only|part)\p{L}/iu.test(l.text));
 
 /**
  * Leaves out what the maker marked as their own ("Internal notes", "remove before sending"): the part
- * with that heading, or from the marked line to the next heading. Says which parts went.
+ * with that heading, whole, to the next heading as big or bigger, or from the marked line to the next
+ * heading. Says which parts went.
  */
 function withoutInternal(lines: DocLine[], opens: Head[], inside: Map<number, Head>): { lines: DocLine[]; gone: string[] } {
   const drop = new Set<number>();
   const gone: string[] = [];
   const opening = new Map(opens.map((h) => [h.at, h]));
+  const every = [...opens, ...inside.values()].sort((a, b) => a.at - b.at);
   const nextOpen = (i: number) => opens.find((h) => h.at > i)?.at ?? lines.length;
+  const nextAsBig = (h: Head) => every.find((q) => q.at > h.at && q.rank >= h.rank - 0.5)?.at ?? lines.length;
   const take = (from: number, to: number, name: string) => {
     if (drop.has(from)) return;
     for (let k = from; k < to; k++) drop.add(k);
@@ -236,31 +261,30 @@ function withoutInternal(lines: DocLine[], opens: Head[], inside: Map<number, He
   };
   for (let i = 0; i < lines.length; i++) {
     if (drop.has(i)) continue;
-    const h = opening.get(i);
+    const h = opening.get(i) ?? inside.get(i);
     if (h) {
-      if (internalLine({ text: h.text }, true)) take(i, nextOpen(i), h.text);
+      if (internalLine({ text: h.text }, true)) take(i, nextAsBig(h), h.text);
       i += h.n - 1;
       continue;
     }
     const l = lines[i];
     if (!internalLine(l)) continue;
-    const sub = inside.get(i);
     const end = nextOpen(i);
     const alone = words(l.text).length <= 12;
     // Just above a heading, or just under one, it speaks of that whole part.
-    if (alone && opening.has(i + 1)) take(i, nextOpen(i + 1), opening.get(i + 1)!.text);
-    else if (alone && opening.has(i - (opening.get(i - 1)?.n ?? 1))) {
-      const top = opening.get(i - (opening.get(i - 1)?.n ?? 1))!;
-      take(top.at, end, top.text);
-    } else if (alone || sub) {
-      // To the next heading inside the part, when it is itself one of them.
-      const next = [...inside.keys()].filter((k) => k > i && k < end && (!sub || inside.get(k)!.style === sub.style)).sort((a, b) => a - b)[0];
-      take(i, next ?? end, l.text);
+    const over = every.find((q) => q.at + q.n === i);
+    const below = every.find((q) => q.at === i + 1);
+    const ofPart = alone && (/\b(?:this|the next|the following)\b[^.]*\b(?:part|section|page|slide|block|box|bit)\b|\bbelow\b/i.test(l.text) || /^\W*(?:internal|private|for us|not for|notes? to|do not|don(?:'|’)t|never|remove|delete)\b/i.test(l.text));
+    if (ofPart && over && !(below && below.rank >= over.rank)) take(over.at, nextAsBig(over), over.text);
+    else if (ofPart && below) {
+      drop.add(i);
+      take(below.at, nextAsBig(below), below.text);
     } else {
+      // Only the note itself: the lines it runs on, no more.
       let to = i + 1;
-      while (to < end && !lines[to].first && !inside.has(to)) to++;
+      while (to < end && !lines[to].first && !inside.has(to) && !lines[to].item) to++;
       let from = i;
-      while (from > 0 && !lines[from].first && !opening.has(from - 1)) from--;
+      while (from > 0 && !lines[from].first && !opening.has(from - 1) && !inside.has(from - 1)) from--;
       take(from, to, "A note");
     }
   }
@@ -280,7 +304,7 @@ function runIns(lines: DocLine[], opens: Head[], heads: Head[]): { lines: DocLin
   lines.forEach((l, i) => {
     if (at.includes(i)) {
       const lead = l.lead!;
-      made.push({ at: out.length, n: 1, text: lead.replace(/[.:\s]+$/, ""), style: "lead", size: l.size, page: l.page });
+      made.push({ at: out.length, n: 1, text: lead.replace(/[.:\s]+$/, ""), style: "lead", size: l.size, page: l.page, rank: rankOf(l) });
       out.push({ ...l, text: lead, lead: undefined });
       const rest = l.text.slice(l.text.indexOf(lead) + lead.length).replace(/^[\s.:–—-]+/, "");
       if (rest) out.push({ ...l, text: rest, lead: undefined, first: true });
@@ -293,20 +317,92 @@ function runIns(lines: DocLine[], opens: Head[], heads: Head[]): { lines: DocLin
   return { lines: out, opens: made };
 }
 
+/** Small words above a slide's title, without its number: "THE PLAN / 04", "01 · Why now". */
+const labelText = (t: string) => calm(bare(t).replace(/^\s*\d{1,2}\s*[/·|–—-]\s*|\s*[/·|–—-]\s*\d{1,2}(?:\s*(?:\/|of)\s*\d{1,2})?\s*$/g, "").trim()).slice(0, 80);
+const says = (l: DocLine) => /\p{L}{2}/u.test(l.text) && !/^[$€£]?\s?[\d,.]+\s?(?:%|k|m|x)?$/i.test(l.text);
+
+/** A file made as slides: each one is a part, named by its biggest words. */
+function bySlide(lines: DocLine[], inside: Map<number, Head>, base: number): Section[] {
+  const out: Section[] = [];
+  let waiting = "";
+  for (let from = 0; from < lines.length; ) {
+    let to = from;
+    while (to < lines.length && lines[to].page === lines[from].page) to++;
+    const [a, z] = [from, to];
+    from = to;
+    const L = lines.slice(a, z);
+    if (!L.some((l) => l.text)) continue;
+    let t = L.findIndex((l) => l.level && l.text);
+    const sizes = L.filter((l) => l.text && says(l) && !l.item && words(l.text).length <= 14 && !l.text.includes(" | ")).map((l) => l.size);
+    const typical = Math.min(base, ...sizes) * (L.length > 6 ? 1 : 0.9);
+    const most = Math.max(0, ...sizes);
+    if (t < 0 && most >= typical * 1.2) t = L.findIndex((l) => l.size === most && says(l) && !l.item && words(l.text).length <= 14);
+    const first = !out.length;
+    if (t < 0 || first) {
+      const body = bodyOf(lines, inside, a, z);
+      const prev = out.at(-1);
+      if (first) out.push({ title: "", body, page: L[0].page });
+      else if (prev) prev.body = [prev.body, body].filter(Boolean).join("\n");
+      continue;
+    }
+    let n = 1;
+    const count = () => words(L.slice(t, t + n).map((l) => l.text).join(" ")).length;
+    while (t + n < L.length && L[t + n].text && !L[t + n].item && L[t + n].size >= L[t].size * 0.8 && L[t + n].bold === L[t].bold && says(L[t + n]) && count() + words(L[t + n].text).length <= 16) n++;
+    const title = calm(bare(L.slice(t, t + n).map((l) => l.text).join(" "))).slice(0, 120);
+    const small = L[0];
+    const label = t > 0 && small.text && words(small.text).length <= 8 && !/[.,;]$/.test(small.text) && small.size < L[t].size * 0.8 && says(small) ? labelText(small.text) : "";
+    const body = [bodyOf(lines, inside, a + (label ? 1 : 0), a + t), bodyOf(lines, inside, a + t + n, z)].filter(Boolean).join("\n");
+    const prev = out.at(-1)!;
+    const same = (x: string) => x.toLowerCase().replace(CONTINUED, "");
+    if (prev.title && same(prev.title) === same(title)) prev.body = [prev.body, body].filter(Boolean).join("\n");
+    // Big words with nothing under them: a slide that only opens the next ones, or one that says a single thing.
+    else if (!body && !label && words(title).length <= 5) waiting = title;
+    else if (!body && label) out.push({ title: label, body: title, page: L[t].page });
+    else out.push({ title: title.replace(CONTINUED, "") || title, body, page: L[t].page, ...(label || waiting ? { label: label || waiting } : {}) });
+    if (body) waiting = "";
+  }
+  return out;
+}
+
 /** The document's sections, in order. The first is the cover when there are words before the first heading. */
 export function sectionsOf(doc: Doc): { title: string; sections: Section[]; internal: string[] } {
   let lines = evenSizes(withoutContents(doc.lines));
   const base = bodySize(lines);
   const heads = candidates(lines, base);
+  const big = [...heads].filter((h) => h.page <= 1).sort((a, b) => b.rank - a.rank || a.at - b.at)[0];
+  const named = heads.find((h) => h.page <= 1 && COVERISH.test(h.text));
+  const title = doc.title || (named ? bare(named.text) : big ? bare(big.text) : "");
+  if (doc.slides) {
+    // A slide marked as the maker's own goes whole.
+    const all = new Map(heads.map((h) => [h.at, h]));
+    const { lines: clean, gone } = withoutInternal(lines, [], all);
+    const sections = bySlide(clean, new Map([...all].filter(([i]) => clean[i].text)), base);
+    if (sections.length >= 3) return { title, sections: sections.slice(0, SECTIONS_MOST), internal: gone };
+  }
   const styles = sectionStyle(heads, lines, doc.pages);
-  const top = Math.max(0, ...heads.filter((h) => styles.has(h.style)).map((h) => (h.level ? 99 - h.level : h.size)));
-  // Anything set larger than the section headings, after the first page, opens a section too.
+  const main = heads.filter((h) => styles.has(h.style));
+  const top = Math.max(0, ...main.map((h) => h.rank));
+  const size = Math.max(0, ...main.map((h) => (h.level ? 0 : h.size)));
+  // Anything set larger than the section headings opens a section too, and closes the one before it.
   const marked = heads.filter((h) => MARKED.test(h.text));
-  // A small label over big words ("// APPROACH") is the section, not the big words under it.
-  const big1 = top >= 80 || top > base * 1.12;
   /** The one big line on its page: "9 days to 9 minutes" heads a slide, "$13,500 a month" under "Investment" does not. */
   const onItsOwn = (h: Head) => words(bare(h.text)).length >= 4 && !heads.some((q) => q !== h && q.page === h.page && (styles.has(q.style) || q.size > h.size));
-  let opens = marked.length >= 3 ? marked : heads.filter((h) => styles.has(h.style) || (big1 && (h.level ? 99 - h.level : h.size) > top * 1.05 && h.page > 1 && words(bare(h.text)).length >= 2 && (!/\d/.test(h.text) || onItsOwn(h))));
+  const front = heads[0] && heads[0].at <= 3 && !main.includes(heads[0]) ? heads[0] : null;
+  const alike = (h: Head) => heads.filter((q) => q.style === h.style).length;
+  const tags = size > 0 && size <= base * 1.12 && (size < base * 0.98 || main.filter((h) => isCaps(h.text)).length > main.length * 0.6);
+  const higher = (h: Head) => {
+    if (h === front || h.rank <= top + 0.5) return false;
+    if (h.level) return h.at > (main[0]?.at ?? 0) || h.page > 1 || alike(h) > 1;
+    // A small label in capitals over big words ("// APPROACH") is the section, not the big words under it.
+    if (tags) return false;
+    // The same size in a color or a weight of its own, used again and again: a heading's look, whatever its words.
+    if (h.size <= size * 1.05) return alike(h) >= 3;
+    if (size <= base * 1.12 && alike(h) < 2) return false;
+    if (words(bare(h.text)).length < 2 && !partNamed(bare(h.text))) return false;
+    if (/\d/.test(bare(h.text)) && !onItsOwn(h)) return false;
+    return h.page > 1 || alike(h) > 1;
+  };
+  let opens = marked.length >= 3 ? marked : heads.filter((h) => styles.has(h.style) || higher(h));
   let inside = new Map(heads.filter((h) => !opens.includes(h)).map((h) => [h.at, h]));
   const run = runIns(lines, opens, heads);
   if (run) {
@@ -334,27 +430,32 @@ export function sectionsOf(doc: Doc): { title: string; sections: Section[]; inte
   }
   // On the first page of a longer file, a big name ("City of Dunmere") is the cover, not a section.
   const thin = () => opens[1].at - opens[0].at - opens[0].n < 2;
-  while (opens.length > 2 && opens[0].page === 1 && ((doc.pages >= 4 && opens[1].page > 1) || thin()) && !partNamed(bare(opens[0].text)) && marked.length < 3) {
+  while (opens.length > 2 && opens[0].page === 1 && ((doc.pages >= 4 && opens[1].page > 1) || thin()) && !partNamed(bare(opens[0].text)) && marked.length < 3 && !(opens[0].rank > opens[1].rank && alike(opens[0]) > 1)) {
     const h = opens.shift()!;
     const body = bodyOf(lines, inside, h.at + h.n, opens[0].at);
     const text = [bare(h.text), body].filter(Boolean).join("\n");
     if (sections.length) sections[0].body += `\n${text}`;
     else sections.push({ title: "", body: text, page: 1 });
   }
+  /** A bigger heading with nothing of its own ("02 The work") names what the parts under it are about. */
+  let over: { text: string; rank: number } | null = null;
   opens.forEach((h, i) => {
     const next = opens[i + 1];
     const to = next ? next.at - (labels.has(next.at) ? 1 : 0) : lines.length;
     const title = calm(bare(h.text)).slice(0, 120);
-    const label = labels.get(h.at);
     const body = bodyOf(lines, inside, h.at + h.n, to);
+    if (over && h.rank >= over.rank - 0.5) over = null;
+    if (!body.trim() && next && h.rank > next.rank + 0.5) {
+      over = { text: title, rank: h.rank };
+      return;
+    }
+    const label = labels.has(h.at) ? labelText(labels.get(h.at)!) : over?.text;
     const prev = sections.at(-1);
     // "Scope of Services Continued", or the same heading again at the top of the next page, is one section.
     const again = prev && prev.title && title.toLowerCase().replace(CONTINUED, "") === prev.title.toLowerCase().replace(CONTINUED, "");
     if (again) prev.body = [prev.body, body].filter(Boolean).join("\n");
-    else sections.push({ title: title.replace(CONTINUED, "") || title, body, page: h.page, ...(label ? { label: calm(bare(label)).slice(0, 80) } : {}) });
+    else sections.push({ title: title.replace(CONTINUED, "") || title, body, page: h.page, ...(label ? { label } : {}) });
   });
   tidySections(sections);
-  const big = [...heads].filter((h) => h.page <= 1).sort((a, b) => (b.level ? 99 - b.level : b.size) - (a.level ? 99 - a.level : a.size))[0];
-  const named = heads.find((h) => h.page <= 1 && COVERISH.test(h.text));
-  return { title: doc.title || (named ? bare(named.text) : big ? bare(big.text) : ""), sections: sections.slice(0, SECTIONS_MOST), internal: gone };
+  return { title, sections: sections.slice(0, SECTIONS_MOST), internal: gone };
 }

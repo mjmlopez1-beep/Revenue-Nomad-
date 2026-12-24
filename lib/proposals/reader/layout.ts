@@ -23,6 +23,7 @@ export interface Seg {
   bold: boolean;
   italic: boolean;
   face: string;
+  ink?: string;
   lead?: string;
   /** Begins a paragraph, though it follows on from the line above it. */
   start?: boolean;

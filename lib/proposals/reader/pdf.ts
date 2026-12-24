@@ -63,7 +63,7 @@ function segments(items: RawItem[], fonts: Record<string, string>): Seg[] {
       const wide = spacedOut(cur);
       for (const it of cur) {
         const gap = it.x - end;
-        const space = wide ? gap > wide : gap > it.size * 0.16 && !/\s$/.test(text) && !/^\s/.test(it.str);
+        const space = wide ? gap > wide : !/\s$/.test(text) && !/^\s/.test(it.str) && (it.after === " " ? gap > -it.size * 0.3 : gap > it.size * (it.after === "" ? 0.9 : 0.16));
         text += (text && space ? " " : "") + (wide ? it.str.replace(/\s+/g, "") : it.str);
         end = it.x + it.w;
         // "3.1 Scope. I will ...": a clause's number is not part of the words it opens with.
@@ -80,7 +80,7 @@ function segments(items: RawItem[], fonts: Record<string, string>): Seg[] {
       const t = tidy(text);
       const lead = tidy(bold);
       const bits = !wide && cur.length > 1 ? cur.map((it) => ({ text: it.str, x: it.x, r: it.x + it.w })) : undefined;
-      if (t) out.push({ text: t, x: cur[0].x, r: end, ...(bits ? { bits } : {}), y: cur[0].y, size: Math.max(...cur.filter((i) => i.str.trim().length > 1 || cur.length === 1).map((i) => i.size), big.size), bold: heavy > chars * 0.7 && !(lead && t.length > lead.length + 12), italic: f.italic, face: f.face, ...(lead && lead.length < t.length && lead.length <= 90 && /\p{L}{2}/u.test(lead) ? { lead } : {}) });
+      if (t) out.push({ text: t, x: cur[0].x, r: end, ...(bits ? { bits } : {}), y: cur[0].y, ...(big.ink ? { ink: big.ink } : {}), size: Math.max(...cur.filter((i) => i.str.trim().length > 1 || cur.length === 1).map((i) => i.size), big.size), bold: heavy > chars * 0.7 && !(lead && t.length > lead.length + 12), italic: f.italic, face: f.face, ...(lead && lead.length < t.length && lead.length <= 90 && /\p{L}{2}/u.test(lead) ? { lead } : {}) });
       cur = [];
     };
     for (const it of row) {
@@ -118,9 +118,21 @@ function runners(pages: { segs: Seg[]; h: number }[]): (p: number, s: Seg) => bo
     const h = pages[i].h;
     if (/^page\s*\d{1,3}\s*(?:of|\/)\s*\d{1,3}$/i.test(s.text)) return true;
     if (!edge(s, h)) return false;
+    // "THE PLAN · 04 / 09" at the foot of page 4: the words change, the count does not.
+    const n = s.text.match(/(?:^|[\s·|–—-])0?(\d{1,3})\s*(?:\/|of)\s*0?(\d{1,3})$/i);
+    if (n && Number(n[2]) >= pages.length - 2 && Number(n[2]) <= pages.length + 3 && Math.abs(Number(n[1]) - i - 1) <= 2 && words(s.text).length <= 10) return true;
     if (PAGE_NO.test(s.text)) return true;
     return (seen.get(key(s))?.size ?? 0) >= often;
   };
+}
+/** The line above ended early though the next word would have fit: its maker began a new line there (an address, a list of names). */
+function onPurpose(segs: Seg[], k: number): boolean {
+  const [was, s] = [segs[k - 1], segs[k]];
+  if (!was || was.size !== s.size || was.bold !== s.bold || Math.abs(was.x - s.x) > 3 || was.y <= s.y || s.size > 16) return false;
+  if (!/^[\p{Lu}\d“"(]/u.test(s.text) || /(?:[,;&–—-]|\b(?:the|a|an|of|and|or|to|for|in|on|at|by|with|from|our|your|my))$/i.test(was.text)) return false;
+  const right = Math.max(...segs.filter((q) => Math.abs(q.x - s.x) <= 3 && q.size === s.size).map((q) => q.r));
+  const next = ((s.r - s.x) * (words(s.text)[0].length + 1)) / Math.max(1, s.text.length);
+  return right - was.r > next + (right - s.x) * 0.1 + 2;
 }
 const nearWhite = (h: string) => [1, 3, 5].every((i) => parseInt(h.slice(i, i + 2), 16) >= 0xf4);
 /** Pieces of a page put in order. Past this it is a drawing or a map, not a page to read. */
@@ -128,7 +140,7 @@ const SEGS_MOST = 2_500;
 
 export async function readPdf(buf: Buffer): Promise<Doc> {
   const raw = await pdfPages(buf);
-  const pages: { segs: Seg[]; h: number }[] = [];
+  const pages: { segs: Seg[]; h: number; w: number }[] = [];
   const fills = new Map<string, number>();
   const faces = new Map<string, number>();
   let area = 0;
@@ -137,19 +149,22 @@ export async function readPdf(buf: Buffer): Promise<Doc> {
     for (const s of segs) if (s.face) faces.set(s.face, (faces.get(s.face) ?? 0) + s.text.length);
     for (const [hex, a] of p.fills) fills.set(hex, (fills.get(hex) ?? 0) + a);
     area += p.w * p.h;
-    pages.push({ segs, h: p.h });
+    pages.push({ segs, h: p.h, w: p.w });
     await new Promise((go) => setImmediate(go));
   }
   if (!pages.some((p) => p.segs.some((s) => /[\p{L}\d]{2}/u.test(s.text)))) throw new NoText("This PDF is a picture. Try the Word file.");
   const runs = runners(pages);
   const lines: DocLine[] = [];
   const edges = new Map<string, DocLine>();
+  const inks = new Map<string, number>();
+  for (const p of pages) for (const s of p.segs) if (s.ink) inks.set(s.ink, (inks.get(s.ink) ?? 0) + s.text.length);
+  const plainInk = [...inks].sort((a, b) => b[1] - a[1])[0]?.[0];
   const line = (s: Seg, page: number, first: boolean): DocLine | null => {
     const item = BULLET.test(s.text);
     const text = item ? s.text.replace(BULLET, "") : s.text;
     if (!text) return null;
     const lead = s.lead && item ? s.lead.replace(BULLET, "") : s.lead;
-    return { text, page, size: Math.round(s.size * 2) / 2, bold: s.bold, italic: s.italic, first, ...(item ? { item } : {}), ...(s.face ? { face: s.face } : {}), ...(lead && lead !== text ? { lead } : {}) };
+    return { text, page, size: Math.round(s.size * 2) / 2, bold: s.bold, italic: s.italic, first, ...(item ? { item } : {}), ...(s.face ? { face: s.face } : {}), ...(s.ink && s.ink !== plainInk ? { ink: s.ink } : {}), ...(lead && lead !== text ? { lead } : {}) };
   };
   for (const [i, p] of pages.entries()) {
     const kept: Seg[] = [];
@@ -164,16 +179,19 @@ export async function readPdf(buf: Buffer): Promise<Doc> {
     }
     for (const b of pageOrder(kept))
       b.segs.forEach((s, k) => {
-        const l = lines.length < LINES_MOST ? line(s, i + 1, k === 0 || !!s.start) : null;
+        const l = lines.length < LINES_MOST ? line(s, i + 1, k === 0 || !!s.start || onPurpose(b.segs, k)) : null;
         if (l) lines.push(l);
       });
     await new Promise((go) => setImmediate(go));
   }
+  const said = pages.map((p) => p.segs.reduce((n, s) => n + words(s.text).length, 0)).sort((a, b) => a - b);
+  const slides = pages.length >= 3 && pages.filter((p) => p.w > p.h * 1.15).length > pages.length * 0.7 && said[Math.floor(said.length / 2)] < 170;
   const total = [...faces.values()].reduce((a, b) => a + b, 0) || 1;
   return {
     lines,
     pages: pages.length,
     pagesKnown: true,
+    ...(slides ? { slides } : {}),
     edges: [...edges.values()].slice(0, 60),
     title: "",
     look: {

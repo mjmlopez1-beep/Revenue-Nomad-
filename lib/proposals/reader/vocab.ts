@@ -244,9 +244,11 @@ SLA SLAS SMB SME SMS SOC SOP SOPS SOW SOWS SOX SPF SQL SQLS SRO SSL SSN SSO SUI 
 WBE WBR WC WIP WMS XML YOY YTD ZIP
 `;
 
+/** Business words written with a capital inside. Any other ("PanelPal", "LedgerPro") is a product or a company. */
+const CAMEL = "revops devops finops salesops marops mops bizops peopleops fintech edtech martech healthtech proptech govtech insurtech adtech ecommerce saas paas iaas daas genai yoy mom qoq phd wifi okrs kpis smbs ios macos ipad iphone javascript typescript powerpoint youtube";
 const setOf = (s: string) => new Set(s.toLowerCase().split(/\s+/).filter(Boolean));
-let sets: { words: Set<string>; first: Set<string>; tools: Set<string>; shorts: Set<string> } | null = null;
-const at = () => (sets ??= { words: setOf(WORDS), first: setOf(FIRST), tools: setOf(TOOLS), shorts: setOf(SHORTS) });
+let sets: { words: Set<string>; first: Set<string>; tools: Set<string>; shorts: Set<string>; things: Set<string>; camel: Set<string> } | null = null;
+const at = () => (sets ??= { words: setOf(WORDS), first: setOf(FIRST), tools: setOf(TOOLS), shorts: setOf(SHORTS), things: setOf(THINGS), camel: setOf(CAMEL) });
 
 const ENDS: [string, string[]][] = [["iness", ["y"]], ["ments", [""]], ["ment", [""]], ["ness", [""]], ["less", [""]], ["able", ["", "e"]], ["iest", ["y"]], ["ies", ["y"]], ["ied", ["y"]], ["ier", ["y"]], ["ily", ["y"]], ["ing", ["", "e"]], ["ers", ["", "e"]], ["est", ["", "e"]], ["es", ["", "e"]], ["ed", ["", "e"]], ["er", ["", "e"]], ["ly", [""]], ["s", [""]]];
 const STARTS = ["un", "re", "non", "pre", "mis", "over", "under", "sub", "co", "dis", "multi", "out", "up"];
@@ -270,8 +272,8 @@ const plain = (raw: string) => raw.toLowerCase().replace(/[’‘ʼ]/g, "'").rep
 export function isWord(raw: string): boolean {
   const w = plain(raw);
   if (!w || LITTLE.has(w) || /^\d/.test(w)) return true;
-  const { words, first } = at();
-  if (words.has(w)) return true;
+  const { words, first, things } = at();
+  if (words.has(w) || things.has(w)) return true;
   if (first.has(w)) return false;
   if (w.includes("-")) return w.split("-").every((p) => !p || isWord(p));
   if (w.includes("'")) return isWord(w.split("'")[0]);
@@ -280,11 +282,23 @@ export function isWord(raw: string): boolean {
 }
 /** Shaped like an ordinary word though the list does not hold it ("reconciliations", "timeboxing"): used only where a sentence begins. */
 export const wordish = (raw: string): boolean => /(?:tions?|sions?|ments?|ness|ities|ity|ances?|ences?|ings?|ized?|izes|izing|ised?|ising|ify|ified|ifies|ously?|ful(?:ly)?|less|ships?|isms?|ists?|ically|able|ible|ively?|ology|ward|wide|proof)$/.test(plain(raw)) && plain(raw).length >= 7;
+/** Names what a client makes, sells or works in ("crew", "classrooms"). */
+export function isThing(raw: string): boolean {
+  const w = plain(raw);
+  const { things } = at();
+  return things.has(w) || (w.length > 4 && (things.has(w.replace(/ies$/, "y")) || things.has(w.replace(/s$/, "")) || things.has(w.replace(/es$/, ""))));
+}
+/** A capital in the middle: "PanelPal" is a name even when both halves are words. "RevOps" is not. */
+export const isCamel = (raw: string): boolean => /^\p{L}*\p{Ll}\p{Lu}\p{L}*$/u.test(raw.replace(/['’‘ʼ]s$/, "")) && !at().camel.has(plain(raw)) && !/^Mc\p{Lu}/u.test(raw);
 export const isFirstName = (raw: string): boolean => at().first.has(plain(raw));
 export const isTool = (raw: string): boolean => at().tools.has(plain(raw).replace(/\s+/g, ""));
 export const isShort = (raw: string): boolean => at().shorts.has(plain(raw).replace(/[^a-z\d]/g, ""));
 const DAYS = setOf("january february march april may june july august september october november december jan feb mar apr jun jul aug sep sept oct nov dec monday tuesday wednesday thursday friday saturday sunday mondays tuesdays wednesdays thursdays fridays saturdays sundays mon tue tues wed thu thur thurs fri sat sun christmas easter thanksgiving");
 export const isDay = (raw: string): boolean => DAYS.has(plain(raw).replace(/\.$/, ""));
+/** Trades, goods and places of work: what a client's business is about. A line full of these is about that client, not the member's way of working. */
+const THINGS = `
+airline aircraft airport animal apartment apparel appliance aquarium artwork auction auto bakery barn barrel basement bathroom battery bed bedroom beef beer bicycle bike billboard bird boat bottle brake bread breakfast brewery brick bride bus butcher butter cabinet cabin cafe cake camera camp candle candy canvas car caregiver cargo carpenter carpet carrier cart caterer cattle cement ceramic cereal chair charity cheese chef chemical child children chocolate choir church cigar cinema citizen classroom cleaner clinic clinical clothes clothing coffee compressor concrete condo congregation cookie copper corn cosmetic cottage courier cow crane crew crop cruise dairy dance daycare dealer dealership dental dentist denim dessert diner dinner dock doctor dog donor dormitory dress driver drone drug drugstore egg electrician elevator embroidery eyewear fabric factory farm farmer fashion fence fertilizer fiber film fireplace fish fishing fleet flight flooring florist flour flower forklift freight fruit fuel furnace furniture gallery garage garden gardener garment gas glass glove golf grain granite grape grass gravel grocer grocery guest guitar gym hair hammer handyman hardwood harvest hay helmet home homeowner honey horse hospital hospitality hotel household ice immigrant implant infant inn installer jacket jail janitor jewelry juice kindergarten kitchen lab laboratory lamp landfill landlord landscape landscaper laundry lawn lease leather librarian library lighting livestock lockout loom lumber lunch machinist marble mattress meal meat mechanic medical medicine merchandise metal milk mill mine miner mortgage motel motor museum musician nail nursery nurse oven pallet pantry parcel parish parking passenger pastry patient pediatric perfume pet pharmacist pharmacy photographer physician piano pilot pizza plaster playground plumber plumbing pond pool porch pottery poultry prayer preschool prescription preschooler produce quarry rancher ranch refrigerator refugee resort restaurant rider rig robot robotics roof roofer roofing rooftop rug saddle salon salad salt sandwich saw scent school seafood seamstress seed sensor sewer shampoo sheep shellfish shipper shoe shopper shower silk singer skincare skirt sleeve snack soap sofa soil solar soup spa spice stable steak steel stitch storefront stove student sugar supermarket supper surgeon surgery sweater swim syrup tailor tea teacher tenant tent textile theater therapist timber tire toddler tooth tourist towel toy tractor trailer truck trucker trucking tuition tutor uniform upholstery vaccine van vehicle vet veteran veterinarian veterinary vineyard vitamin voter waiter wallpaper warehouse watch wedding welder wheel wine winery wood woodwork yard yarn yoga zoo
+`;
 /** Peoples, tongues and places so large that naming one says nothing of a client. */
 const WIDE = setOf("american americans america english spanish french german european europe africa african asia asian canada canadian mexico mexican british britain uk us usa u.s u.k north south east west midwest northeast northwest southeast southwest atlantic pacific latin christian internet web fractional internal external federal state");
 export const isWide = (raw: string): boolean => WIDE.has(plain(raw));

@@ -23,7 +23,9 @@ const HEADS: [RegExp, Part, number][] = [
   [/\b(?:costs?|costing) you\b|\bis costing\b|\bcosts? of (?:waiting|doing nothing|inaction)\b/, "heard", 10],
   [/\b(understanding|current (?:state|situation|challenges?)|the (?:situation|problem|challenge|opportunity|context|issue|need)|pain points?|diagnosis|why now|your needs|(?:is|are) (?:actually )?asking for|where (?:things|it|the [a-z]+|your [a-z]+) (?:stands?|gets? stuck|breaks?|is|are)(?: today| now)?|where you(?:'re| are)(?: today| now)?)\b|^(?:right now|today|the now)$/, "heard", 8],
   [/\b(situation|background|challenges?|problems?|context|findings|needs assessment)\b/, "heard", 6],
+  [/^why (?:now|this|these|you|start|act|today|change)\b|^why (?:we|you) (?:should|need|must)\b|\bthe (?:reason|case) for\b|\bwhat (?:brought|brings) (?:us|you|me)\b|\bhow (?:things|it|the [a-z]+) (?:stands?|looks?|is going)\b|\bwhat (?:we|i) (?:found|see)\b|\bwhere (?:[a-z'&]+ ){1,4}(?:is|are|stands?) (?:today|now|right now)\b|\byour (?:[a-z]+ ){1,2}(?:today|now|right now|so far)\b|^today$/, "heard", 10],
   // What will be different.
+  [/\bhow (?:we|you|i)(?:'ll| will|'d| would)? (?:know|measure|tell|judge|keep score)\b/, "outcomes", 10],
   [/\bwhat (?!working)(?:[a-z']+ ){1,4}looks? like\b/, "outcomes", 9],
   [/\bwhere (?:we|you|i|things) (?:should|want to|will|could|can|need to) be\b|\bwhere we(?:'re| are) (?:going|headed|aiming)\b|\bwhat we(?:'re| are) (?:aiming|going) (?:for|after)\b|\bnumbers? to (?:move|hit|beat)\b/, "outcomes", 10],
   [/\b(goals?|objectives?|outcomes?|success (?:measures?|metrics?|criteria)|measures of success|targets?|kpis?|expected (?:impact|results?|benefits?)|what (?:will )?changes?|the path forward|return on investment|roi|business case)\b/, "outcomes", 8],
@@ -45,7 +47,11 @@ const HEADS: [RegExp, Part, number][] = [
   [/\b(what (?:i|we)(?:'ll|'d| will| would)? (?:need|ask|require|expect)|(?:need|needed|required|expect|ask) (?:from|of) (?:you|your|the client)|ask of you|client (?:responsibilities|obligations|inputs?|commitments?|duties)|responsibilities of (?:the )?(?:client|customer|company)|your (?:responsibilities|commitments?|obligations|homework))\b|^your (?:job|part|side|role)$/, "needs", 11],
   [/\b(needs|access|from you(?:r team)?)\b/, "needs", 4],
   [/\b(assumptions?|dependencies|constraints|risks?|what could (?:slow|go wrong|get in)|what (?:might|may) (?:slow|go wrong)|success factors)\b/, "risks", 9],
+  [/\bwhat (?:it|this)(?: work| plan)? (?:takes|needs|asks) (?:from|of) you\b/, "needs", 12],
+  [/\bwhat the (?:[a-z-]+ ){1,3}(?:will not|won't|does not|doesn't|is not|isn't|leaves)\b/, "out", 12],
+  [/\bwhat the (?:[a-z-]+ ){1,3}(?:does|do|takes on|will do|owns|covers|handles|brings|delivers|looks after)\b/, "scope", 10],
   // Who does it.
+  [/\bthe right (?:person|leader|fit|hire|candidate|match)\b|\bwho (?:we|i)(?:'d| would|'ll| will)? (?:look|search|find|bring|send|propose|recommend|suggest|put|have in mind)\b|\b(?:your|the|our|proposed|recommended) (?:candidates?|placement|match)\b|\bcandidate (?:profile|bio|summary)\b/, "person", 11],
   [/\b(about (?:me|the (?:author|consultant))|meet (?:the|your|me)|the team|our team|your (?:cfo|cmo|cro|coo|cto|ciso|chro|cpo|team|lead|leader|operator|fractional)|key (?:personnel|staff|people|contacts)|team members?|project team|proposed team|personnel|bios?|biograph\w+|resum[eé]s?|résumés?|qualifications? of|staffing)\b|^who\b|^(?:hi|hello)?[,.!]? ?i(?:'m| am) [a-z]+\.?$|^team$/, "person", 10],
   [/\b(about us|about (?:the|our) (?:firm|company)|firm (?:profile|overview|qualifications?|background)|company (?:profile|overview|background)|organi[sz]ational overview|our (?:firm|story|company|difference)|why (?:us|me|partner|choose|work with|hire)|the [a-z]+ difference|who we are)\b/, "about", 11],
   [/^about\b/, "about", 8],
@@ -54,6 +60,7 @@ const HEADS: [RegExp, Part, number][] = [
   [/\b(case stud(?:y|ies)|success stor(?:y|ies)|testimonials?|references?|proof|track record|(?:past|previous|recent|prior|selected|relevant|similar|other) (?:work|results?|clients?|projects?|performance|experience|engagements?)|results from|portfolio|clients? (?:say|said|stories)|what (?:our |my )?clients|proud of|(?:did|done|do|does) this (?:for|before)|worked before|(?:one|a|an) [a-z]+(?: [a-z]+)? like (?:yours|you)|has worked)\b/, "proof", 11],
   // Money, and the rules around it.
   [/\b(investment|pricing|prices?|professional fees|fees?|(?:monthly |ongoing )?retainer|what (?:it|this) (?:costs?|takes)|budget|rates?|the (?:number|numbers|money)|costs?|compensation|packages?|engagement options?|commercials)\b|^money$/, "price", 9],
+  [/\bwhat you(?:'ll| will|'d| would)? pay\b|\bhow you(?:'ll| will)? pay\b/, "price", 10],
   [/\b(payment|invoic\w+|billing)\b/, "terms", 5],
   [/\b(payment|invoic\w+|billing)\b/, "price", 4],
   [/\b(terms?|conditions|fine print|small print|boring (?:bits?|stuff|parts?)|housekeeping|ground rules|fair play|keep (?:it|this) fair|(?:the )?rules|legal(?:s| bits| stuff)?|cancell?ation|terminat\w+|confidential\w*|notice|renewal|duration|changes|ownership|intellectual property|insurance|warrant\w+|liability|indemni\w+|non[- ]?solicit\w*)\b/, "terms", 9],
@@ -81,6 +88,9 @@ function headScores(title: string): Scores {
   const t = heading(title);
   const out: Scores = {};
   if (t) for (const [re, p, n] of HEADS) if (n > (out[p] ?? 0) && re.test(t)) out[p] = n;
+  // "Why Larkfield Energy" is the case for the firm it names.
+  const why = title.match(/^\s*why\s+(?:choose |partner with |work with |hire )?(\p{Lu}[\p{L}&'’-]*)/iu);
+  if (why && /^\p{Lu}/u.test(why[1]) && !isWord(why[1]) && !/\b(?:now|today|needs?|should)\b/.test(t)) (out.about = 11), delete out.heard;
   // "Larkfield Responsibilities" and "Responsibilities of Larkfield" are the client's, "Consultant responsibilities" the member's.
   if (/\bresponsibilities\b/.test(t) && !out.needs) {
     if (/\b(?:consultant|contractor|provider|advisor|our|my|vendor|firm|fractional|leader|officer|c[a-z]o)\b/.test(t)) out.scope = 9;
@@ -148,7 +158,8 @@ export function partOf(title: string, body: string, place: PartPlace = {}): Part
   if (legal >= 6 && legal / n > 0.018 && n > 160 && !(named && named[1] >= 9 && /^(?:price|sign|terms)$/.test(named[0]) && n < 420)) return { part: "agreement", by: named?.[0] === "agreement" ? "named" : "read" };
   const s: Record<Part, number> = Object.fromEntries(PARTS.map((p) => [p, 0])) as Record<Part, number>;
   for (const [p, v] of Object.entries(head) as [Part, number][]) s[p] += v;
-  for (const [p, v] of Object.entries(label) as [Part, number][]) s[p] += v * 0.8;
+  // What stands above it only helps when its own words say little.
+  for (const [p, v] of Object.entries(label) as [Part, number][]) s[p] += v * (named && named[1] >= 7 ? 0.12 : 0.8);
   /** How thick a sign lies in the text: hits for each 100 words, held to a most. */
   const per = (re: RegExp, most: number, weight: number) => Math.min(most, (count(re, body) / Math.max(40, n)) * 100 * weight);
   const lines = Math.max(1, body.split("\n").length);
@@ -168,6 +179,8 @@ export function partOf(title: string, body: string, place: PartPlace = {}): Part
   s.next += per(GO, 5, 1.1);
   s.out += per(NOT, 3.5, 0.8);
   s.scope += Math.min(3.5, (count(DO, body) / lines) * 4);
+  // A client's name set small above what happened there ("Pinecrest Labs" over "9 days to 2").
+  if (place.label && !best(label) && words(place.label).length <= 5 && words(place.label).some((w) => /^\p{Lu}/u.test(w) && !isWord(w)) && (/\d|half|double|zero/i.test(title) || count(RESULT, body) || quotes)) s.proof += 7;
   // Where it stands: a proposal opens with the client and ends with what to do next.
   if (place.of && place.at !== undefined && place.of > 3) {
     const at = place.at / (place.of - 1);

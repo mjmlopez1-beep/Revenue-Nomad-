@@ -31,6 +31,10 @@ export interface RawItem {
   w: number;
   size: number;
   font: string;
+  /** What the maker typed between it and the piece before it, when that can be told: a space, or nothing. */
+  after?: " " | "";
+  /** The color it is set in ("#1f4e79"), when that can be told. */
+  ink?: string;
 }
 export interface RawPage {
   w: number;
@@ -72,6 +76,9 @@ async function pull(pdfjs: any, data: Uint8Array, pagesMost: number, piecesMost:
     let m = [1, 0, 0, 1, 0, 0];
     let color = "#000000";
     const keep: { m: number[]; color: string }[] = [];
+    // Every letter drawn, with the spaces the maker typed. pdf.js adds its own between capitals set wide apart.
+    let drawn = "";
+    const inks: [number, string][] = [];
     for (let k = 0; k < ops.fnArray.length; k++) {
       const fn = ops.fnArray[k];
       const a = ops.argsArray[k];
@@ -81,6 +88,11 @@ async function pull(pdfjs: any, data: Uint8Array, pagesMost: number, piecesMost:
         const was = keep.pop();
         m = was ? was.m : [1, 0, 0, 1, 0, 0];
         if (was) color = was.color;
+      } else if (fn === O.showText) {
+        if (drawn.length < 200000 && a && a[0]) {
+          if (!inks.length || inks[inks.length - 1][1] !== color) inks.push([drawn.length, color]);
+          for (const g of a[0]) if (g && typeof g.unicode === "string") drawn += g.unicode;
+        }
       } else if (fn === O.transform) m = by(m, a);
       else if (fn === O.setFillRGBColor) {
         if (typeof a[0] === "string" && /^#[0-9a-f]{6}$/i.test(a[0])) color = a[0].toLowerCase();
@@ -95,14 +107,44 @@ async function pull(pdfjs: any, data: Uint8Array, pagesMost: number, piecesMost:
     const got = (await page.getTextContent()).items;
     const items: any[] = [];
     const fonts: Record<string, string> = {};
+    const letters: number[] = [];
+    let solid = "";
+    for (let k = 0; k < drawn.length; k++)
+      if (drawn.charCodeAt(k) > 32 && drawn[k] !== "\u00a0") {
+        letters.push(k);
+        solid += drawn[k];
+      }
+    let seen = 0;
+    let end = -9;
+    let tint = 0;
     for (const q of got) {
       if (items.length >= piecesMost) break;
       if (typeof q.str !== "string" || !q.str.trim()) continue;
+      let str = q.str;
+      let after: string | undefined;
+      let ink: string | undefined;
+      const flat = str.replace(/\s+/g, "");
+      const from = flat.length < 400 ? solid.indexOf(flat, seen) : -1;
+      if (from >= 0 && from - seen < 3000) {
+        const a = letters[from];
+        const z = letters[from + flat.length - 1];
+        const bits = str.trim().split(/\s+/);
+        const wide = (bits.length >= 3 && bits.filter((b: string) => b.length <= 2).length >= bits.length * 0.7 && flat.length / bits.length < 2.2) || (bits.length === 2 && flat.length === 2);
+        while (tint + 1 < inks.length && inks[tint + 1][0] <= a) tint++;
+        ink = inks[tint] && inks[tint][1];
+        if (wide) str = drawn.slice(a, z + 1).replace(/\s+/g, " ");
+        if (from === seen && end >= 0) {
+          if (a - end > 1) after = " ";
+          else if (wide || flat.length < 3) after = "";
+        }
+        seen = from + flat.length;
+        end = z;
+      } else end = -9;
       // Where it lands on the page as a person sees it, turned pages included.
       const t = by(v.transform, q.transform);
       if (t[0] <= 0 || Math.abs(t[1]) > Math.abs(t[0]) * 0.02 || t[4] < -5 || t[4] > v.width + 5 || t[5] < -5 || t[5] > v.height + 5) continue;
       if (Math.abs(t[2]) > Math.abs(t[3]) * 0.5 + 0.01) continue;
-      items.push({ str: q.str.slice(0, 2000), x: t[4], y: v.height - t[5], w: q.width, size: Math.abs(q.height) || Math.hypot(t[2], t[3]), font: q.fontName });
+      items.push({ str: str.slice(0, 2000), x: t[4], y: v.height - t[5], w: q.width, size: Math.abs(q.height) || Math.hypot(t[2], t[3]), font: q.fontName, ...(after === undefined ? {} : { after }), ...(ink === undefined ? {} : { ink }) });
       if (!(q.fontName in fonts)) {
         let name = "";
         try {
