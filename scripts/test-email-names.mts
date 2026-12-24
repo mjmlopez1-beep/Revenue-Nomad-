@@ -232,7 +232,7 @@ async function main() {
     now = MON;
     const r = await t.perform(TOK.NEW, { type: "settings", names: false } as never);
     const no = (await S()).grow.nameOk[ID.NEW];
-    check("Not now is kept: the answer, when, the policy version, the connection", JSON.stringify(no) === JSON.stringify({ ok: false, at: new Date(MON).toISOString(), v: "1.8", link: LINK }), { r, no });
+    check("Not now is kept: the answer, when, the policy version, the connection", JSON.stringify(no) === JSON.stringify({ ok: false, at: new Date(MON).toISOString(), v: (await import("../lib/policy/core")).POLICY.version, link: LINK }), { r, no });
     check("and it isn't asked again; Settings has the switch, off", JSON.stringify((await meOf()).names) === '{"on":false}');
     now = MON + 40 * DAY;
     check("not weeks later either", (await meOf()).names.ask === undefined);
