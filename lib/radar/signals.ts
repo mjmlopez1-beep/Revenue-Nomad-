@@ -45,7 +45,7 @@
  * company's recent fractional leadership seats, and, for an ended seat, why it ended.
  */
 import { undatedSeat } from "../seatNow";
-import { carriedAcross, committedVersion, isCommittedState, loadState, sameRecords, tableInternals as T, touchedBetween, type Seed, type State } from "../table";
+import { carriedAcross, committedVersion, isCommittedState, loadState, sameRecords, stateUnder, tableInternals as T, touchedBetween, type Seed, type State } from "../table";
 import { isFullTimeRole } from "../matchRules";
 import { smallCompany } from "../decidesTitle";
 import { FRACTIONAL_TYPES } from "../tableFields";
@@ -241,6 +241,7 @@ export function useFactsBlind(blind: ReadonlySet<string>): void {
   factsBlind = blind;
 }
 export function companyFacts(g: G, s: State, companyId: string): CompanyFacts | null {
+  s = stateUnder(s);
   if (!isCommittedState(s)) return companyFactsNow(g, s, companyId);
   let byState = factsKept.get(g);
   if (!byState) factsKept.set(g, (byState = new WeakMap()));
@@ -353,6 +354,8 @@ export const PASS_OWN_PARTS = [...MEMBER_FILES, "headcount", "salesBuild", "team
 const ownPartsSame = (a: State, b: State) => PASS_OWN_PARTS.every((k) => (a as unknown as Record<string, unknown>)[k] === (b as unknown as Record<string, unknown>)[k]);
 /** The minute's passes kept for this served state (carried from the one before when its records read the same). */
 function passesOf(seed: Seed, s: State, nowMs: number): Map<string, unknown> {
+  // The passes are everyone's: worked out on a state one member's network was left out of, they would be wrong for the rest.
+  if (stateUnder(s) !== s) throw new Error("the shared passes are read from the state served (stateUnder)");
   const minute = Math.floor(nowMs / HOUR_MS);
   let m = passMemo.get(s);
   if (!m || m.seed !== seed) passMemo.set(s, (m = { seed, byMinute: new Map() }));
@@ -446,7 +449,7 @@ let waitedRuns = 0;
  */
 const tainted = new WeakSet<State>();
 /** False while a reader of `s` may have been given a pass from before: work out from it, but keep nothing for `s`. */
-export const passesFresh = (s: State): boolean => !tainted.has(s);
+export const passesFresh = (s: State): boolean => !tainted.has(stateUnder(s));
 /**
  * What a cache may keep beside an answer worked out on `s`: the same token later means the same passes. A state served
  * passes from before has a token of its own until its own passes are in; then FRESH, so what was kept meanwhile is
@@ -454,6 +457,7 @@ export const passesFresh = (s: State): boolean => !tainted.has(s);
  */
 const FRESH: object = {};
 function taint(s: State) {
+  s = stateUnder(s);
   if (tainted.has(s)) return;
   tainted.add(s);
   const v = committedVersion(s);
@@ -466,7 +470,7 @@ const taintedAt = new Set<number>();
 export const passesFromBefore = (version: number): boolean => taintedAt.has(version);
 useFromBefore(passesFromBefore);
 const taintTokens = new WeakMap<State, object>();
-export const passToken = (s: State): object => (tainted.has(s) ? (taintTokens.get(s) ?? FRESH) : FRESH);
+export const passToken = (s: State): object => ((s = stateUnder(s)), tainted.has(s) ? (taintTokens.get(s) ?? FRESH) : FRESH);
 /** For the checks: how many reads were answered from the passes of a state before (or of the hour before). */
 export const staleStats = () => ({ served: staleServed, waited: waitedRuns });
 /**
@@ -499,6 +503,7 @@ function staleFor(seed: Seed, s: State, nowMs: number, key: string): unknown {
  * are the transition counts. Read only, no side effect.
  */
 export function passesReady(seed: Seed, s: State, nowMs: number): boolean {
+  s = stateUnder(s);
   if (!isCommittedState(s)) return true;
   const asOf = asOfOf(nowMs);
   const hour = Math.floor(asOf / HOUR_MS);
@@ -522,6 +527,7 @@ export function passesReady(seed: Seed, s: State, nowMs: number): boolean {
  * from it); worked out at once only when none were ever worked out (the first read after a start).
  */
 export function observedTransitionsShown(seed: Seed, s: State): TransitionCounts {
+  s = stateUnder(s);
   if (!isCommittedState(s)) return observedTransitions(seed, s);
   const c = countsMemo.get(s) ?? countsBefore(seed, s);
   if (c) return c;
@@ -537,6 +543,7 @@ export function observedTransitionsShown(seed: Seed, s: State): TransitionCounts
 export const taintState = (s: State): void => taint(s);
 /** Untainted once every pass is kept for it (nothing from before any more). */
 export function untaintIfKept(seed: Seed, s: State, nowMs: number): void {
+  s = stateUnder(s);
   const by = passMemo.get(s)?.byMinute.get(Math.floor(asOfOf(nowMs) / HOUR_MS));
   if (by && [...STALE_KEYS].every((k) => by.has(k)) && countsMemo.has(s)) tainted.delete(s);
 }
@@ -718,6 +725,7 @@ function countsBefore(seed: Seed, s: State): TransitionCounts | undefined {
 }
 /** Merlin's observed transitions (A -> B by stage), for the Beta update. Kept per state. */
 export function observedTransitions(seed: Seed, s: State): TransitionCounts {
+  s = stateUnder(s);
   const c = countsMemo.get(s) ?? countsBefore(seed, s);
   if (c) return c;
   const out = countTransitions(seatPoints(seed, s));
@@ -727,6 +735,7 @@ export function observedTransitions(seed: Seed, s: State): TransitionCounts {
 }
 /** observedTransitions with its pass over every seat in steps (lib/radar/steps.ts). `fresh`: never the counts from before. */
 export async function observedTransitionsSliced(seed: Seed, s: State, fresh = false): Promise<TransitionCounts> {
+  s = stateUnder(s);
   const c = countsMemo.get(s) ?? (fresh ? countsSame(seed, s) : countsBefore(seed, s));
   if (c) return c;
   const points = await runSliced(seatPointsSteps(seed, s), "transitions");
@@ -757,6 +766,7 @@ refresh = async (seed, s, nowMs) => {
 /** The state's own passes of this hour, never ones from before: what is stored for others to read (lib/views, passFile.ts) is made from these. */
 export const freshPasses = (seed: Seed, s: State, nowMs: number): Promise<void> => refresh!(seed, s, nowMs);
 export async function warmPasses(seed: Seed, s: State, sinceMs: number, nowMs: number): Promise<void> {
+  s = stateUnder(s);
   if (!isCommittedState(s)) return;
   // Timed, waits included ("…:all"): the log says how long a warm took beside the longest stretch of each pass in it.
   await timed("warm.detect:all", () => detectSignalsSliced(seed, s, sinceMs, nowMs));
@@ -1032,6 +1042,7 @@ export function waveCtxFor(seed: Seed, s: State, nowMs: number) {
 }
 
 export function detectSignals(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[] = [], opts: DetectOpts = {}): RawSignal[] {
+  s = stateUnder(s);
   if (funding.length) return runSync(detectSteps(seed, s, sinceMs, nowMs, funding));
   const lo = wideFrom(nowMs);
   if (sinceMs < lo || opts.own || pastHour(nowMs)) return passKept(seed, s, nowMs, `detect:${sinceMs}`, () => runSync(detectSteps(seed, s, sinceMs, nowMs, funding)));
@@ -1055,7 +1066,7 @@ const DETECT_WIDE_DAYS = 100;
 export const HOUR_MS = 3_600_000;
 export const asOfOf = (nowMs: number) => Math.floor(nowMs / HOUR_MS) * HOUR_MS;
 /** The last moment of an hour: a record dated by then is in the hour's pass, one dated later (a clock ahead, a future date) is not. */
-const hourEnd = (nowMs: number) => asOfOf(nowMs) + HOUR_MS - 1;
+export const hourEnd = (nowMs: number) => asOfOf(nowMs) + HOUR_MS - 1;
 /**
  * A moment asked for in an hour gone by (a check, a backfill): its own pass at that moment, bounded by it. Never a reader still
  * at work as the hour turns: the pass it warmed is the one of its own moment's hour, and it reads that one after the turn too
@@ -1099,6 +1110,7 @@ function windowOf(_seed: Seed, s: State, _nowMs: number, entries: DetectEntry[],
 }
 /** detectSignals in steps (lib/radar/steps.ts): the same answer, kept the same way, giving the thread back as it goes. */
 export function detectSignalsSliced(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[] = [], opts: DetectOpts = {}): Promise<RawSignal[]> {
+  s = stateUnder(s);
   if (funding.length) return runSliced(detectSteps(seed, s, sinceMs, nowMs, funding), "detect");
   const lo = wideFrom(nowMs);
   if (sinceMs < lo || opts.own || pastHour(nowMs)) return passKeptSliced(seed, s, nowMs, `detect:${sinceMs}`, () => detectSteps(seed, s, sinceMs, nowMs, funding));
@@ -1466,6 +1478,7 @@ function* openRolesSteps(r: TableRead, s: State, nowMs: number): Generator<void,
  * in a function whose seat there was just filled (lib/radar dayRows, for rows kept before).
  */
 export function recentFills(seed: Seed, s: State, nowMs: number): Map<string, { fn: string; ym: string }[]> {
+  s = stateUnder(s);
   const asOf = asOfOf(nowMs);
   return passKept(seed, s, asOf, "fills", () => runSync(recentFillsSteps(seed, s, asOf)));
 }
@@ -1503,11 +1516,13 @@ function* recentFillsSteps(seed: Seed, s: State, nowMs: number): Generator<void,
  * gap): never "new this week" for being true today.
  */
 export function standingSignals(seed: Seed, s: State, nowMs: number): RawSignal[] {
+  s = stateUnder(s);
   const asOf = asOfOf(nowMs);
   return passKept(seed, s, asOf, "standing", () => runSync(standingSteps(seed, s, asOf)));
 }
 /** standingSignals in steps (lib/radar/steps.ts). As of the hour (asOfOf), as the shared events pass. */
 export function standingSignalsSliced(seed: Seed, s: State, nowMs: number): Promise<RawSignal[]> {
+  s = stateUnder(s);
   const asOf = asOfOf(nowMs);
   return passKeptSliced(seed, s, asOf, "standing", () => standingSteps(seed, s, asOf));
 }
@@ -1601,6 +1616,7 @@ export function recordHeadcount(d: State, seed: Seed, nowIso: string): number {
  * own day in the key and on the row; an unknown key keeps its row's date).
  */
 export function signalDates(seed: Seed, s: State, nowMs: number): (key: string) => { a?: string; o?: 1 } | null {
+  s = stateUnder(s);
   const asOf = asOfOf(nowMs);
   return passKept(seed, s, asOf, "dates", () => runSync(signalDatesSteps(seed, s, asOf)));
 }

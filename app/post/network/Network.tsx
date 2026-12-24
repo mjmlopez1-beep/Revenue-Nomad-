@@ -7,6 +7,7 @@
  * off. Everything here is the signed-in member's own: the server never sends anyone else's.
  */
 import { Loading } from "../states";
+import { GOOGLE_POD_LINE, beyond, contactsShown, onlyYou, seenBy } from "@/lib/policy/words";
 import { ServiceIcon } from "../../ui/ServiceIcon";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { IconChevron, initials, timeAgo, useToast } from "../../ui/shared";
@@ -22,6 +23,7 @@ import { Clients, Everyone, Introducers, TopNumbers, WarmPaths } from "./Paths";
 import { NO_FILTER, setWords, topNumbers, type EveryoneFilter } from "./model";
 import { HiddenPaths, LinkedInImport } from "./SmartPaths"; // [smart ways in]
 import "./network.css";
+import { NameAsk } from "./NameAsk";
 import { PageHead } from "../../ui/system";
 import { SendLaunch, SendPromise, draftKey, useSendOn } from "../send/Send";
 import { withCommas } from "@/lib/withCommas";
@@ -77,7 +79,7 @@ export function ReadsList({ gmail = false }: { gmail?: boolean }) {
         <Cross /> Keep meeting titles, notes or guest lists
       </p>
       <p>
-        <Cross /> Show your contacts to anyone else
+        <Cross /> Show {contactsShown()}
       </p>
       <p>
         <Cross /> Change, send or delete anything
@@ -86,7 +88,9 @@ export function ReadsList({ gmail = false }: { gmail?: boolean }) {
   );
 }
 
-function ConnectButton({ label = "Connect Google", href = START, onClick }: { label?: string; href?: string; onClick?: () => void }) {
+function ConnectButton({ label = "Connect Google", onClick }: { label?: string; onClick?: () => void }) {
+  const said = useGoogleSaid();
+  const href = startUrl("", said);
   return onClick ? (
     <button type="button" className="btn btn-pine nw-connect" onClick={onClick}>
       <span className="nw-g" aria-hidden>
@@ -107,11 +111,24 @@ function ConnectButton({ label = "Connect Google", href = START, onClick }: { la
 /** The one line under each Connect Google: how Merlin uses Google data (the Privacy Policy's Google part). */
 export function GooglePolicyLink() {
   return (
-    <a className="nw-policy" href="/privacy#google">
-      How Merlin uses your Google data
-    </a>
+    <>
+      <GooglePodLine />
+      <a className="nw-policy" href="/privacy#google">
+        How Merlin uses your Google data
+      </a>
+    </>
   );
 }
+/** The member's pods see names, so what they connect here shows there too: said beside the button, or nothing (lib/policy/agree.ts googleLine). */
+export function GooglePodLine() {
+  return useGoogleSaid() ? (
+    <span className="nw-pods" data-google-pods>
+      {GOOGLE_POD_LINE}
+    </span>
+  ) : null;
+}
+/** That line is on the page beside the button, so the connection it starts is covered by what the member agreed to. */
+export const useGoogleSaid = (): boolean => !!useNetwork().view?.podLine;
 
 function Notice({ n, onClose }: { n: GoogleNotice | null; onClose: () => void }) {
   if (!n) return null;
@@ -274,6 +291,8 @@ export function NetworkPage({
       ) : null}
       {/* "Google is connected" is the moment's own first line. */}
       <Notice n={inMoment && notice === "connected" ? null : notice} onClose={() => setNotice(null)} />
+      {/* Google is connected: may the emails name people they know? (NameAsk.tsx). Under the moment, which has the payoff. */}
+      {connected && !inMoment ? <NameAsk at="connect" c={ui} /> : null}
       {!view ? (
         failed ? (
           <p className="cr-note" role="status">
@@ -325,7 +344,7 @@ export function NetworkPage({
             lead={
               companies.length > 0 ? (
                 <>
-                  From your {g ? "calendar and contacts" : "Gmail, via your Claude"}: you know someone at {companies.length} {companies.length === 1 ? "company" : "companies"} on Merlin. Only you see this.
+                  From your {g ? "calendar and contacts" : "Gmail, via your Claude"}: you know someone at {companies.length} {companies.length === 1 ? "company" : "companies"} on Merlin. {onlyYou("this")}
                 </>
               ) : undefined
             }
@@ -378,7 +397,7 @@ export function NetworkPage({
             </h2>
             {companies[0]?.people[0] ? <Keeps c={companies[0]} p={companies[0].people[0]} /> : null}
             <p className="nw-body">
-              That&apos;s all of it: conclusions, never a meeting title, a note or the text of an email. Only you see your network. Other members never learn who you know,
+              That&apos;s all of it: conclusions, never a meeting title, a note or the text of an email. {onlyYou("your network")} {seenBy() === "Only you" ? "Other members never learn who you know," : "No other member learns who you know,"}
               and it never feeds anyone else&apos;s counts.
             </p>
             <p className="nw-body">
@@ -405,6 +424,7 @@ export function NetworkPage({
           </section>
         </>
       )}
+      {connected && inMoment ? <NameAsk at="connect" c={ui} /> : null}
     </div>
   );
 }
@@ -607,7 +627,7 @@ export function WayInPeople({ c, company }: { c: NetCompanyView; company: string
             {c.set.by === "merlin" ? "Undo: it is a relationship" : "Undo"}
           </button>
         </p>
-        <p className="nw-small">You met {people.map((p) => p.name).filter(Boolean).slice(0, 2).join(" and ") || "people"} here ({c.touch}). Only you see this.</p>
+        <p className="nw-small">You met {people.map((p) => p.name).filter(Boolean).slice(0, 2).join(" and ") || "people"} here ({c.touch}). {onlyYou("this")}</p>
       </div>
     );
   const p = draft !== null ? people[draft] : null;
@@ -676,7 +696,7 @@ export function WayInPeople({ c, company }: { c: NetCompanyView; company: string
           <SendPromise small off={<span className="nw-small">Merlin never sends for you. You review and send it yourself.</span>} />
         </div>
       )}
-      <p className="nw-small">{c.people.every((x) => x.seat) ? "From your own contacts. Only you see this." : "Named for you free: you already know someone here. Only you see this."}</p>
+      <p className="nw-small">{c.people.every((x) => x.seat) ? `From your own contacts. ${onlyYou("this")}` : `Named for you free: you already know someone here. ${onlyYou("this")}`}</p>
     </div>
   );
 }
@@ -705,7 +725,7 @@ export function GoogleSection({ onNetwork }: { onNetwork: () => void }) {
       <h2 className="in-h" id="in-google-h">
         Your network from Google
       </h2>
-      <p className="uc-lead">See who you already know at companies on Merlin, from your calendar and contacts. Read-only, no email, and never shown to other members.</p>
+      <p className="uc-lead">See who you already know at companies on Merlin, from your calendar and contacts. Read-only, no email, and never shown {beyond()}.</p>
       <section className="tp-card in-card nw-card" aria-labelledby="in-google-card">
         <div className="in-card-h">
           <span className="in-mark in-mark-sm" aria-hidden>
@@ -804,14 +824,19 @@ export function OnboardGoogle({ onConnect }: { onConnect: () => void }) {
       </span>
       <span className="nw-onboard-t">
         <strong>Connect Google to see who you already know</strong>
-        <span className="nw-muted">Your calendar and contacts, read-only. Merlin shows you which companies you have a way into. Only you see it. Optional: skip it for now.</span>
+        <span className="nw-muted">Your calendar and contacts, read-only. Merlin shows you which companies you have a way into. {onlyYou("it")} Optional: skip it for now.</span>
         <GooglePolicyLink />
       </span>
       <ConnectButton label="Connect Google" onClick={onConnect} />
     </div>
   );
 }
-export const startGoogle = (from = "") => window.location.assign(`${START}${from ? `?from=${from}` : ""}`);
+/** `said`: GooglePodLine is beside the button (useGoogleSaid). Without it nothing from the connection shows in a pod until they agree. */
+const startUrl = (from: string, said: boolean) => {
+  const q = [from && `from=${from}`, said && "pods=1"].filter(Boolean).join("&");
+  return `${START}${q ? `?${q}` : ""}`;
+};
+export const startGoogle = (from = "", said = false) => window.location.assign(startUrl(from, said));
 
 /* ---------- Pilot metrics (admins): counts only ---------- */
 

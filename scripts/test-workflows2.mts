@@ -10,6 +10,7 @@
  *
  *   npx tsx scripts/test-workflows2.mts      exits 1 on any failure
  */
+import { growJoined } from "./policyOn.mts";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -51,7 +52,7 @@ const seen = iso(t0 - 2 * DAY);
 const view = (id: string) => ({ id, name: "Every company", createdAt: seen, place: "v=all&t=companies", alert: { on: false, triggers: ["role"], every: "instant", email: false, slack: false, bell: false } });
 writeFileSync(
   path.join(dir, "intel.json"),
-  JSON.stringify({
+  JSON.stringify({ grow: growJoined(seed.members.map((m) => m.id)),
     ledger: [],
     values: {},
     // Everyone has opened Northwind. Cedar and Pine, Halcyon and Larkspur stay locked.

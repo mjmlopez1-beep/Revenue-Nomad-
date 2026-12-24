@@ -13,6 +13,7 @@
  * themselves. Everything here is the signed-in member's own: the server never sends anyone else's.
  */
 import { useMemo, useRef, useState } from "react";
+import { onlyYou } from "@/lib/policy/words";
 import type { CoInfo } from "../model";
 import { useCopy } from "../Credits";
 import { CompanyLogo, useToast } from "../../ui/shared";
@@ -146,13 +147,13 @@ export function LinkedInImport() {
           <p className="nw-body num">
             {n(li.rows)} connections · {n(li.matched)} at companies on Merlin · added {fmtDay(li.at)}
           </p>
-          <p className="nw-small">Only you see them. Merlin never contacts them and never shows them to another member.</p>
+          <p className="nw-small">{onlyYou()} Merlin never contacts them.</p>
         </>
       ) : (
         <>
           <p className="nw-body">
             Upload the connections file LinkedIn gives you. Merlin matches your connections with your Google contacts and the members you know, and finds the ways in that are too many
-            steps away to see. Your connections stay yours: only you see them.
+            steps away to see. {onlyYou("your connections")}
           </p>
           <ol className="sp-steps">
             {EXPORT_STEPS.map((s, k) => (
@@ -311,7 +312,7 @@ export function SmartWaysIn({ i }: { i: CoInfo }) {
           Show {c.paths.length - list.length} more
         </button>
       )}
-      <p className="nw-small">From your own LinkedIn connections, contacts and messages. Only you see this.</p>
+      <p className="nw-small">From your own LinkedIn connections, contacts and messages. {onlyYou("this")}</p>
     </section>
   );
 }

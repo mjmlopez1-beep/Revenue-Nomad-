@@ -7,6 +7,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
+import { connectStep, noteStepFor } from "@/lib/steps/store";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
 import { FROM_COOKIE, STATE_COOKIE, STATE_COOKIE_PATH, STATE_TTL_MS, startSlackApp } from "@/lib/notify/slackApp";
@@ -25,6 +26,7 @@ export const GET = guarded(async (req: NextRequest) => {
   if (limited(`slack-start:${token.slice(-16)}`, 10, 10 * 60_000)) return back("&slack=failed");
   const out = await startSlackApp(token, origin);
   if (!out.ok) return back(out.why === "signed_out" || out.why === "not_configured" ? "" : "&slack=failed");
+  noteStepFor(token, connectStep("slack", "started"));
   const res = NextResponse.redirect(out.url, { status: 302, headers: noStore });
   res.cookies.set(STATE_COOKIE, out.state, {
     httpOnly: true,

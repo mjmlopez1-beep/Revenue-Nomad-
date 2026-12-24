@@ -15,11 +15,13 @@
  *  6. Pods: Google's people only on a member's own yes to that pod with the switch on; counts, never who, while names are off;
  *     gone at once when switched off, left or disconnected; and nothing a pod shows feeds "You already know each other".
  *  7. "Someone you know changed jobs": from Google alone, the bell. In a file too, as before.
+ *     With their yes to "Can Merlin's emails name people you know?", a saved contact in their own email too. Never Slack.
  *  8. The same in workflows, of both kinds.
  */
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { joinedWith18 } from "./policyOn.mts";
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 let passed = 0;
@@ -288,6 +290,8 @@ async function main() {
   /* ---------- 6 ---------- */
   console.log("\n6. Pods");
   {
+    const day = now;
+    now = Date.parse("2027-01-12T15:00:00Z");
     const X: P = { name: "Xia Sightmade", email: "xia@sight-mail.co", title: "CRO", co: "c_sight" };
     const Y: P = { name: "Yan Dealmade", email: "yan@deal-mail.co", title: "CFO", co: "c_deal" };
     const POD = "pod_ownnames";
@@ -299,7 +303,10 @@ async function main() {
         p.members = [ADA, BEA].map((m) => ({ ...p.members[0], id: m.id, at: ago(5), share: true }));
         s.pods = { list: [p], share: {} };
         s.paths[BEA.id] = file(X);
+        // Both joined with 1.8, with what they have at Google now, unless the case says otherwise.
+        s.grow.agreed = { [ADA.id]: true, [BEA.id]: true };
         f(s);
+        for (const id of Object.keys(s.grow.agreed)) if (s.grow.agreed[id] === true) s.grow.agreed[id] = { v: "1.8", at: ago(1), how: "join", google: [s.network[id]?.google?.connectedAt, s.network[id]?.gmail?.connectedAt].filter(Boolean).map((link) => ({ link, at: ago(1) })) };
       });
     /** Everything a member reads of the pod. */
     const seen = async (tok = ADA.token) => {
@@ -312,16 +319,24 @@ async function main() {
     const base = await read(() => {});
     check("someone in Bea's file reaches Ada", base.includes("Xia Sightmade") && !base.includes("Yan"), base.slice(0, 600));
 
-    // 1. Only on their own yes to that pod, with the Google switch on.
+    // 1. Only once they agreed, with the Google switch on and that connection in what they agreed to.
     const goog = (k: "con" | "cal" | "gm" = "con") => (s: Any) => void (s.network[BEA.id] = google(k, X, Y, as(CAM)));
-    for (const k of ["con", "cal", "gm"] as const) check(`Bea said yes, Google on (${k}): her pod counts them`, (await read(goog(k))).includes(DEAL));
+    for (const k of ["con", "cal", "gm"] as const) check(`Bea agreed, Google on (${k}): her pod sees them`, (await read(goog(k))).includes(DEAL));
     check("names on: never an address", !/@|-mail\.co/.test(await read(goog())), (await seen()).match(/.{80}(@|-mail\.co).{20}/)?.[0]);
-    for (const [say, v] of [["no answer", null], ["no", false]] as const) {
-      const without = await read((s) => share(s, BEA.id, v));
-      check(`${say} from Bea: Ada reads the same with her Google and without`, (await read((s) => (goog()(s), share(s, BEA.id, v)))) === without && !without.includes(DEAL));
+    const noAgree = (s: Any, id: string) => void delete s.grow.agreed[id];
+    for (const [say, f] of [["not agreed, no answer to the pod", (s: Any) => (noAgree(s, BEA.id), share(s, BEA.id, null))], ["agreed, and said no to the pod", (s: Any) => share(s, BEA.id, false)]] as const) {
+      const without = await read(f);
+      check(`Bea: ${say}: Ada reads the same with her Google and without`, (await read((s) => (goog()(s), f(s)))) === without && !without.includes(DEAL) && !without.includes("Xia"));
     }
-    const adaNo = await read((s) => share(s, ADA.id, null));
-    check("Ada hasn't said yes: nothing of Bea's Google for Ada", (await read((s) => (goog()(s), share(s, ADA.id, null)))) === adaNo);
+    const counted = await read((s) => (goog()(s), noAgree(s, BEA.id)));
+    check("Bea said yes to a count and hasn't agreed: a count, never who", counted.includes(DEAL) && !/Yan|Xia|"CFO"|"CRO"/.test(counted));
+    check("Ada hasn't agreed: Bea's own agreement decides, so Ada reads who", (await read((s) => (goog()(s), noAgree(s, ADA.id), share(s, ADA.id, null)))).includes("Yan Dealmade"));
+    // Google connected without its line: nothing from it by name, not even that someone is known there. The file still shows.
+    for (const k of ["con", "cal", "gm"] as const) {
+      const bare = (s: Any) => void (s.grow.agreed[BEA.id] = { v: "1.8", at: ago(1), how: "join", google: [{ link: "2020-01-01T00:00:00.000Z", at: ago(1) }] });
+      const out = await read((s) => (goog(k)(s), bare(s)));
+      check(`Google connected without the line (${k}): nothing from it, and the file's people as before`, out === (await read(bare)) && !out.includes(DEAL) && out.includes("Xia Sightmade"));
+    }
     const two = (bea: boolean | null) => (s: Any) => {
       goog()(s);
       const q = structuredClone(s.pods.list[0]);
@@ -329,7 +344,7 @@ async function main() {
       s.pods.list.push(q);
       share(s, BEA.id, bea);
     };
-    check("a yes in one pod is no yes in another", !(await read(two(null))).includes(DEAL) && JSON.stringify(await Pods.podView(ADA.token, "pod_other")).includes(DEAL));
+    check("a no to one pod stays, and the other still sees who", !(await read(two(false))).includes(DEAL) && JSON.stringify(await Pods.podView(ADA.token, "pod_other")).includes(DEAL));
 
     // 2. Names off: a count at a company, and nothing about who or how.
     delete process.env.RN_POD_REACH;
@@ -401,6 +416,7 @@ async function main() {
       s.paths[BEA.id] = file(as(ADA));
     });
     check("each in the other's file: told", C.pairsOf(s5.grow).length === 1);
+    now = day;
   }
 
   /* ---------- 7 and 8 ---------- */
@@ -442,6 +458,59 @@ async function main() {
       s.alertPrefs[ADA.id].known.every = "daily";
     });
     check("nothing waits for the morning's email either", !JSON.stringify(w.s.alertWatch?.members ?? {}).includes("Dana"), w.s.alertWatch?.members);
+  }
+
+  console.log("\n   With their yes (lib/policy/names.ts)");
+  {
+    const said1 = (link = ago(20), ok = true) => ({ [ADA.id]: { ok, at: ago(1), v: "1.8", link } });
+    const agreed = (s: Any, kind: "con" | "cal" | "gm" = "con") => {
+      s.network[ADA.id] = { ...google("con", { name: "Someone Elsemade", email: "else@else-mail.co", co: "c_old" }), ...google(kind, DANA) };
+      joinedWith18(s, [ADA.id]);
+      s.grow.nameOk = said1(s.network[ADA.id].google.connectedAt);
+    };
+    now = Date.parse("2027-01-12T15:00:00Z");
+    const f = await moved((s) => void (s.paths[ADA.id] = file(DANA)));
+    const g = await moved((s) => agreed(s));
+    const mailOf = (r: typeof f) => untimed(r.mail.map((m) => [m.subject, m.text.replace(/https?:\S+/g, "")]));
+    check("a saved contact: the email they get for one in their file, word for word", g.mail.length === 1 && mailOf(g) === mailOf(f), [mailOf(g), mailOf(f)]);
+    check("never Slack or a webhook, yes or not", f.slack.length === 1 && !g.slack.length && !g.hook.length, said(g));
+    check("and no address of theirs", !/old-mail/.test(JSON.stringify(out)));
+    for (const k of ["cal", "gm"] as const) check(`only in a calendar or an email header (${k}): the bell, whatever they said`, !(await moved((s) => agreed(s, k))).mail.length);
+    check("one Google kept by itself (Other contacts), never saved: the bell", !(await moved((s) => {
+      agreed(s);
+      for (const c of Object.values(s.network[ADA.id].con.companies) as Any[]) for (const p of c.people) delete p.saved;
+      for (const p of s.network[ADA.id].con.loose) delete p.saved;
+    })).mail.length);
+    const nots: [string, (s: Any) => void][] = [
+      ["said Not now", (s) => void (s.grow.nameOk[ADA.id].ok = false)],
+      ["never asked", (s) => void delete s.grow.nameOk],
+      ["said yes on an earlier connection", (s) => void (s.grow.nameOk = said1("2025-01-01T00:00:00.000Z"))],
+      ["joined before Privacy 1.8, whatever is kept", (s) => void delete s.grow.agreed[ADA.id]],
+      ["joined before, with names on in their pods", (s) => void (s.grow.agreed[ADA.id].how = "switch")],
+      ["Google access taken away", (s) => void (s.network[ADA.id].google.status = "reconnect")],
+    ];
+    for (const [name, x] of nots) {
+      const r = await moved((s) => (agreed(s), x(s)));
+      check(`${name}: the bell only`, !r.mail.length && !r.slack.length && r.bell.length === 1, { mail: r.mail.length, bell: r.bell.length });
+    }
+    // Taken back between the look and the email: at the gate, and for a line that waits for the morning.
+    const { sendCapped } = G;
+    await world((s) => agreed(s));
+    let asks = 0;
+    const r1 = await sendCapped(ADA.id, "alert", { subject: "x", text: "x", html: "x" }, {}, now, () => ++asks < 2);
+    check("asked twice, the second time right before it goes; a no gives its place back", r1 === "changed" && asks === 2 && out.length === 0 && !(await S()).grow.cap[ADA.id]?.length, { r1, asks, cap: (await S()).grow.cap });
+    const wait = (yes: boolean) =>
+      moved((s) => {
+        agreed(s);
+        s.leaderArrivals = [];
+        s.grow.nameOk[ADA.id].ok = yes;
+        const q = (id: string, line: string, x: Any) => ({ id, at: ago(1), kind: "known", line, sub: "", href: "/?c=x", alert: "known", name: "Someone you know changed jobs", email: true, ...x });
+        s.alertWatch.members = { [ADA.id]: { keys: [], daily: [q("known:1", "Dana Movemade moved", { yes: true }), q("known:2", "Fay Filemade moved", {})] } };
+      });
+    const kept = await wait(true);
+    const back = await wait(false);
+    check("a line kept for the morning goes with the yes", kept.mail.length === 1 && kept.mail[0].text.includes("Dana") && kept.mail[0].text.includes("Fay"), kept.mail.map((m) => m.text.slice(0, 300)));
+    check("without it only what the file said goes", back.mail.length === 1 && !back.mail[0].html.includes("Dana") && back.mail[0].text.includes("Fay"), back.mail.map((m) => m.text.slice(0, 300)));
   }
 
   console.log("\n8. Workflows");

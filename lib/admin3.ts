@@ -3,23 +3,28 @@
  * GET /api/admin/people answers it, admins only. Counted from the saved state when asked; nothing is stored.
  *
  * The promise (lib/adminPromise.ts, the privacy page): totals only for what a member does in private. So
- *   - a person is named beside a pipeline step, a warm path, a note or a connected account only while namedStepsInForce says
- *     the privacy page tells members so (it doesn't yet);
- *   - until then those steps are counts of everyone, with nobody behind them, and a person's stage is New, Set up or Paying;
+ *   - a person is named beside a pipeline step, a warm path, a note or a connected account only while namedStepsOk holds for
+ *     them (they joined with Privacy 1.9, or their 14 days are over, and their switch is on);
+ *   - before that those steps are counts of everyone, with nobody behind them, and a person's stage is New, Set up or Paying;
+ *   - while some may be named and some not, a total never says what the rest did by taking the named ones away (total);
  *   - no such count is given for a group small enough, or nearly whole enough, to name someone (countFor).
  * What an admin could always see by name stays: joining, plan, last visit, first company opened, unlocks, facts, invites, credits.
  *
  * What Merlin doesn't record has no line here. Test and team accounts and closed ones are in no number (metricsState).
  */
-import { DONE_WORDS } from "@/app/post/admin3/words";
+import { DONE_WORDS, betaWords } from "@/app/post/admin3/words";
 import { avIndexOk, avatarIndex } from "./avatar";
 import { planLabel, type MemberPlan } from "./adminMembers";
-import { NOT_ADMIN_PORTAL, advanceTimes, portalFor, sendsOf, weekStart, type AttentionKind, type PortalReport } from "./adminPortal";
-import { namedStepsInForce } from "./adminPromise";
+import { NOT_ADMIN_PORTAL, advanceTimes, everyInvite, portalFor, sendsOf, weekStart, type AttentionKind, type PortalReport } from "./adminPortal";
+import { namedStepsOk } from "./adminPromise";
 import { isFounding } from "./billing/founding";
 import { openedMembers } from "./funnel";
 import { nyWall } from "./nyTime";
+import { appOf } from "./mcp/oauth";
 import type { PlanRecord } from "./plan";
+import { linksFor } from "./paths/links";
+import { lastVisitAt, type Span } from "./steps/clock";
+import { newestVisits } from "./steps/read";
 import { ActionError, countsAsAdded, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, metricsState, testAccountIds, tableInternals as T, type Member, type Seed, type State } from "./table";
 
 /** The new pages show only with this on. Off: the portal as it was. */
@@ -37,7 +42,7 @@ const SLICE = 50;
 /** New, Set up, Saved a first company, Habit, Paying (app/post/admin3/words.ts). */
 export type Stage = 0 | 1 | 2 | 3 | 4;
 
-/** What a person did, by key, in the journey's order. PRIVATE: named only while namedStepsInForce holds; before that, a total. */
+/** What a person did, by key, in the journey's order. PRIVATE: named only while namedStepsOk holds; before that, a total. */
 const KEYS = ["setup", "open", "save", "warm", "google", "linkedin", "invite", "fact", "credits", "email", "note", "reply", "meeting", "proposal", "won"] as const;
 export type DoneKey = (typeof KEYS)[number];
 export const PRIVATE: ReadonlySet<DoneKey> = new Set(["save", "warm", "google", "linkedin", "email", "note", "reply", "meeting", "proposal", "won"]);
@@ -75,7 +80,16 @@ export interface Person {
   /** How they signed up, as their account says it. */
   kind: SignKind;
 }
+/** An app or a file they can connect, from what Merlin has saved. `at`: when, where that is kept. */
+export interface AppOn { key: "google" | "linkedin" | "csv" | "slack" | "granola" | "clay" | "agent"; on: boolean; at: string | null; /** Was connected and has stopped working. */ broken?: true; /** Which of the two, when it is known. */ brands?: ("claude" | "chatgpt")[] }
+/** One invite they sent: what Admin's "Every invite" says of it, nothing more. */
+export interface InviteLine { at: string; to: string; how: string; status: string; /** The member they became, when that member is counted here. */ joined: string | null }
 export interface PersonPage extends Person {
+  /** Null until their steps may show by name. */
+  apps: AppOn[] | null;
+  /** Members they are connected with on Merlin: said yes to Connect, or joined from an invite. Never a contact, never a passed lead. `more`: those not named yet. Null until their steps may show. */
+  links: { named: { id: string; at: string }[]; more: number } | null;
+  invites: InviteLine[];
   email: string | null;
   /** Who invited them, when a counted member did. */
   by: { id: string; name: string } | null;
@@ -102,7 +116,7 @@ export interface Admin3 {
   people: Person[];
   /** Test and team accounts left out. */
   hidden: number;
-  /** By key: new, here, quiet, talk, wall, nothing, invited, paying, trial, free, paused, ready, st0..st4, src:<n>, by:<id>, sign:<kind>:<span>, paid:<kind>. */
+  /** By key: new, here, quiet, talk, wall, nothing, invited, paying, trial, free, paused, ready, st0..st4, moved, did:<step>, src:<n>, by:<id>, sign:<kind>:<span>, paid:<kind>. */
   counts: Record<string, Count>;
   week: { from: string; moved: { week: string; n: number }[]; newBefore: number; first: number; firstBefore: number };
   /** Everyone who did each thing, all time. */
@@ -119,6 +133,8 @@ export interface Admin3 {
   pods: number | null;
   /** Everyone's pipeline steps may show by name now: a list of part of them would read as all. */
   allOpen: boolean;
+  /** Some of them may. */
+  someOpen: boolean;
 }
 
 /** A private count for a group whose people can be looked up: null when it would say who. */
@@ -126,6 +142,27 @@ export const countFor = (n: number, of: number): number | null => (of >= GROUP_M
 
 const at = (iso: string | null | undefined) => (iso ? Date.parse(iso) : NaN);
 const first = (list: (string | undefined | null)[]): string | null => list.filter((x): x is string => !!x && Number.isFinite(at(x))).sort()[0] ?? null;
+
+/** What they connected, as Merlin has it saved now. Names, tokens and what is in each stay where they are. */
+export function appsOf(state: State, id: string, nowMs: number): AppOn[] {
+  const s = state as State & { paths?: Record<string, { linkedin?: { at?: string }; csv?: { at?: string } }>; granola?: Record<string, { connectedAt?: string; badAt?: string }>; clay?: Record<string, { connectedAt?: string; badAt?: string }> };
+  const row = (key: AppOn["key"], x: { at?: string; bad?: unknown } | null | undefined, more: Partial<AppOn> = {}): AppOn => ({ key, on: !!x && !x.bad, at: x?.at ?? null, ...(x?.bad ? { broken: true as const } : {}), ...more });
+  const g = [s.network?.[id]?.google, s.network?.[id]?.gmail].filter((x) => !!x);
+  const ok = g.filter((x) => x.status !== "reconnect");
+  const slack = s.integrations?.members?.[id]?.slack;
+  const [gr, cl, files] = [s.granola?.[id], s.clay?.[id], s.paths?.[id]];
+  const grants = (s.connector?.grants ?? []).filter((x) => x.memberId === id && Date.parse(x.refresh.exp) > nowMs);
+  const brands = [...new Set(grants.map((x) => appOf(x, s.connector!.clients.find((c) => c.id === x.clientId))).filter((x) => !!x))].sort().reverse();
+  return [
+    row("google", g.length ? { at: first((ok.length ? ok : g).map((x) => x.connectedAt)) ?? undefined, bad: !ok.length } : null),
+    row("linkedin", files?.linkedin),
+    row("csv", files?.csv),
+    row("slack", slack && { at: slack.addedAt, bad: slack.broken }),
+    row("granola", gr && { at: gr.connectedAt, bad: gr.badAt }),
+    row("clay", cl && { at: cl.connectedAt, bad: cl.badAt }),
+    row("agent", grants.length ? { at: first(grants.map((x) => x.createdAt)) ?? undefined } : null, brands.length ? { brands } : {}),
+  ];
+}
 
 type Did = Partial<Record<DoneKey, string | true>>;
 /** Everything a member did, with its first date when one is kept. For this file alone: what leaves it goes by isPriv. */
@@ -141,8 +178,10 @@ function didOf(s: State, id: string, email: string | null | undefined, byMember:
   put("open", byMember.opened.has(id), s.firstOpen?.[id]);
   put("save", deals.length, first(deals.map((e) => e.createdAt)));
   put("warm", st.explored);
-  put("google", st.google);
-  put("linkedin", st.linkedin);
+  const apps = appsOf(s, id, 0);
+  const since = (...keys: AppOn["key"][]) => first(apps.filter((x) => keys.includes(x.key)).map((x) => x.at));
+  put("google", st.google, since("google"));
+  put("linkedin", st.linkedin, since("linkedin", "csv"));
   put("invite", st.invite, first([...(s.grow?.invites ?? []), ...(s.peers?.invites ?? []), ...(s.seatInvites ?? [])].filter((x) => x.by === id).map((x) => x.at)));
   put("fact", byMember.fact.has(id), byMember.fact.get(id));
   put("credits", byMember.spent.has(id), byMember.spent.get(id));
@@ -172,8 +211,8 @@ interface Kept {
   page: (pub: string) => PersonPage | null;
 }
 
-/** The people and the counts. `pause` gives the thread back between slices of people. */
-export async function countPeople(seed: Pick<Seed, "members">, state: State, r: PortalReport, nowMs: number, pause?: (() => Promise<unknown> | unknown) | null): Promise<Kept> {
+/** The people and the counts. `newest`: each one's newest recorded visit (lib/steps/read.ts). `pause` gives the thread back between slices of people. */
+export async function countPeople(seed: Pick<Seed, "members">, state: State, r: PortalReport, nowMs: number, pause?: (() => Promise<unknown> | unknown) | null, newest: ReadonlyMap<string, Span> = new Map()): Promise<Kept> {
   const s = metricsState(state, seed.members);
   const tests = testAccountIds(seed.members, state);
   const recs = new Map(s.members.map((m) => [m.id, m]));
@@ -206,7 +245,7 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
     // The first member list counts once they have been here.
     if (!rec && !s.seen[id]) continue;
     if (++k % SLICE === 0) await pause?.();
-    const open = namedStepsInForce(nowMs);
+    const open = namedStepsOk(state, id, nowMs);
     const did = didOf(s, id, m.email, { fact, spent, opened });
     const moves = (s.pipeline?.[id]?.entries ?? []).flatMap(advanceTimes).filter((t) => t <= nowMs);
     const plan = planLabel(s.billing?.members[id], nowMs);
@@ -214,7 +253,7 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
     const paying = plan === "Pro" || plan === "Ultra";
     const stage: Stage = paying ? 4 : weeks.size >= 3 ? 3 : did.save ? 2 : did.setup ? 1 : 0;
     const joined = rec?.at ?? null;
-    const seen = s.seen[id] ?? null;
+    const seen = lastVisitAt(s.seen[id], newest.get(id));
     const pub = T.pubId(id);
     const pic = s.profiles[id]?.picture;
     const talk = why.get(pub);
@@ -234,7 +273,7 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
         open,
         line: lineOf(did, open),
         talk: talk ? { kind: talk.kind, why: talk.kind === "wall" ? "Ran out of credits" : /Quiet$/.test(talk.kind) && seen ? `${talk.kind === "proQuiet" ? "Paying, but no" : "No"} visit in ${Math.floor((nowMs - at(seen)) / DAY)} days` : talk.why } : isNew ? { kind: "new", why: "Joined in the last two days" } : null,
-        src: !rec ? "First member list" : rec.beta ? (rec.beta.src ? `Beta link: ${rec.beta.src}` : "Beta link") : inviter ? "Invite" : rec.sentFrom ? "Sent with Merlin" : "Signed up, source not known",
+        src: !rec ? "First member list" : rec.beta ? betaWords(rec.beta.src) : inviter ? "Invite" : rec.sentFrom ? "Sent with Merlin" : "Signed up, source not known",
         kind: signKindOf(s.billing?.members[id], rec?.beta),
       },
     });
@@ -245,8 +284,19 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
     const who = ids(f);
     return { n: who.length, who };
   };
-  /** A private count: its people only when every one of them, and everyone left out of it, may be named. */
-  const quietly = (f: (x: Row) => boolean): Count => ({ n: rows.filter(f).length, who: rows.length && rows.every((x) => x.open) ? ids(f) : null });
+  const allOpen = rows.every((x) => x.open);
+  const someOpen = rows.some((x) => x.open);
+  /**
+   * A private total. Nobody may be named: everyone. Some may: those not named are counted with them only as a group too large
+   * to point to one (countFor), else left out, since taking the named away from the total would say what the few others did.
+   */
+  const total = (of: Row[], f: (x: Row) => boolean): number => {
+    if (!someOpen) return of.filter(f).length;
+    const rest = of.filter((x) => !x.open);
+    return of.filter((x) => x.open && f(x)).length + (countFor(rest.filter(f).length, rest.length) ?? 0);
+  };
+  /** A private count, with the people behind it who may be named. */
+  const quietly = (f: (x: Row) => boolean): Count => ({ n: total(rows, f), who: someOpen ? ids((x) => x.open && f(x)) : null });
   const since = (iso: string | null, t: number) => nyWall(at(iso)) >= t && at(iso) <= nowMs;
   const counts: Record<string, Count> = {
     new: named((x) => since(x.joined, monday)),
@@ -267,16 +317,18 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
     st3: quietly((x) => x.habit),
     st4: named((x) => x.true >= 4),
   };
+  for (const key of KEYS) if (isPriv(key)) counts[`did:${key}`] = quietly((x) => !!x.did[key]);
+  counts.moved = quietly((x) => x.moves.some((t) => nyWall(t) >= monday));
   // Finished set-up counts whoever went further: that would name a pipeline step for someone who skipped set-up.
   if (counts.st1.n !== rows.filter((x) => x.did.setup || x.p.stage === 4).length) counts.st1 = { n: counts.st1.n, who: null };
 
   const sources: Admin3["sources"] = [];
   for (const label of [...new Set(rows.map((x) => x.p.src))]) {
     const of = rows.filter((x) => x.p.src === label);
-    const n = of.filter((x) => x.did.save).length;
+    const n = total(of, (x) => !!x.did.save);
     const key = `src:${sources.length}`;
     counts[key] = { n: of.length, who: of.map((x) => x.p.id) };
-    sources.push({ key, label, n: of.length, first: of.every((x) => x.open) ? n : countFor(n, of.length) });
+    sources.push({ key, label, n: of.length, first: of.every((x) => x.open) ? n : of.some((x) => x.open) && n ? n : countFor(n, of.length) });
   }
   sources.sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
   const wall = new Date(nyWall(nowMs));
@@ -296,12 +348,12 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
 
   const firstSave = (x: Row) => (typeof x.did.save === "string" ? at(x.did.save) : NaN);
   const before = (t: number) => nyWall(t) >= monday - WEEK && nyWall(t) <= nyWall(nowMs) - WEEK;
-  const moved = Array.from({ length: 6 }, (_, i) => monday - (5 - i) * WEEK).map((w) => ({ week: new Date(w).toISOString().slice(0, 10), n: rows.filter((x) => x.moves.some((t) => nyWall(t) >= w && nyWall(t) < w + WEEK)).length }));
+  const moved = Array.from({ length: 6 }, (_, i) => monday - (5 - i) * WEEK).map((w) => ({ week: new Date(w).toISOString().slice(0, 10), n: total(rows, (x) => x.moves.some((t) => nyWall(t) >= w && nyWall(t) < w + WEEK)) }));
   const old = rows.filter((x) => x.joined && nowMs - at(x.joined) >= 2 * WEEK);
   const stay = old.filter((x) => since(x.seen, monday));
-  const allOpen = stay.every((x) => x.open);
+  const stayOpen = stay.every((x) => x.open);
   const stayed = stay.length >= GROUP_MIN
-    ? { of: stay.length, did: KEYS.flatMap((key) => { const n = stay.filter((x) => x.did[key]).length; const say = isPriv(key) && !allOpen ? countFor(n, stay.length) : n; return say ? [{ key, n: say }] : []; }).sort((a, b) => b.n - a.n).slice(0, 6) }
+    ? { of: stay.length, did: KEYS.flatMap((key) => { const n = isPriv(key) ? total(stay, (x) => !!x.did[key]) : stay.filter((x) => x.did[key]).length; const say = isPriv(key) && !stayOpen ? countFor(n, stay.length) : n; return say ? [{ key, n: say }] : []; }).sort((a, b) => b.n - a.n).slice(0, 6) }
     : null;
   const cohorts: Admin3["cohorts"] = [];
   for (let w = monday - 5 * WEEK; w <= monday; w += WEEK) {
@@ -321,10 +373,10 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
       from: new Date(monday).toISOString().slice(0, 10),
       moved,
       newBefore: rows.filter((x) => before(at(x.joined))).length,
-      first: rows.filter((x) => nyWall(firstSave(x)) >= monday && firstSave(x) <= nowMs).length,
-      firstBefore: rows.filter((x) => before(firstSave(x))).length,
+      first: total(rows, (x) => nyWall(firstSave(x)) >= monday && firstSave(x) <= nowMs),
+      firstBefore: total(rows, (x) => before(firstSave(x))),
     },
-    did: Object.fromEntries(KEYS.map((key) => [key, rows.filter((x) => x.did[key]).length])) as Record<DoneKey, number>,
+    did: Object.fromEntries(KEYS.map((key) => [key, isPriv(key) ? total(rows, (x) => !!x.did[key]) : rows.filter((x) => x.did[key]).length])) as Record<DoneKey, number>,
     stayed,
     cohorts,
     sources,
@@ -332,7 +384,8 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
     inviters: r.network.inviters.map((v) => ({ id: v.memberId, name: v.name, sent: v.sent, joined: v.joined })),
     invites: { sent: r.network.invites.invited, joined: r.network.invites.accepted },
     pods: r.network.podsActive,
-    allOpen: rows.every((x) => x.open),
+    allOpen,
+    someOpen,
   };
   const counted = new Set(rows.map((x) => x.m.id));
   const byPub = new Map(rows.map((x) => [x.p.id, x]));
@@ -345,9 +398,15 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
     const c = credit.get(x.m.id) ?? { earned: 0, spent: 0 };
     const sent = sendsOf(s).filter((v) => v.by === x.m.id);
     const o = at(s.firstOpen?.[x.m.id]) - at(x.joined);
+    const links = x.open ? [...linksFor(seed as Seed, state, x.m, ["asked", "invited"])].map(([id, l]) => ({ row: byPub.get(T.pubId(id)), l })).filter((v) => !!v.row) : [];
+    // Who joined from whose invite was always Admin's to see. Any other connection is named only when both may be.
+    const named = links.filter((v) => v.row!.open || v.l.why === "invited").map((v) => ({ id: v.row!.p.id, at: v.l.since })).sort((a, b) => b.at.localeCompare(a.at));
     return {
       ...x.p,
       email: x.m.email ?? null,
+      apps: x.open ? appsOf(state, x.m.id, nowMs) : null,
+      links: x.open ? { named, more: links.length - named.length } : null,
+      invites: everyInvite(seed, state, tests, x.m.id).map((v) => ({ at: v.at, to: v.to, how: v.how, status: v.status, joined: v.joinedId && byPub.has(v.joinedId) ? v.joinedId : null })),
       by: inviter && !s.closures?.[inviter.id] && !tests.has(inviter.id) ? { id: T.pubId(inviter.id), name: s.profiles[inviter.id]?.displayName || inviter.name } : null,
       trialEnds: x.p.plan === "Trial" ? s.billing?.members[x.m.id]?.trialEndsAt ?? null : null,
       credits: { ...c, now: c.earned - c.spent },
@@ -379,7 +438,7 @@ async function forAdmin(token: string | null, nowMs: number): Promise<Kept> {
   const env = process.env.RN_ADMIN_EMAILS || "";
   const hit = isCommittedState(s) ? kept.get(s) : undefined;
   if (hit && hit.seed === seed && hit.env === env && nowMs >= hit.at && nowMs - hit.at < KEEP_MS) return hit.p;
-  const p = portalFor(token, nowMs).then((r) => countPeople(seed, s, r, nowMs, () => new Promise((f) => setImmediate(f))));
+  const p = Promise.all([portalFor(token, nowMs), newestVisits(nowMs)]).then(([r, v]) => countPeople(seed, s, r, nowMs, () => new Promise((f) => setImmediate(f)), v));
   if (isCommittedState(s)) {
     kept.set(s, { seed, env, at: nowMs, p });
     p.catch(() => kept.get(s)?.p === p && kept.delete(s));

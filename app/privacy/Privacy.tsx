@@ -6,7 +6,11 @@
  * kit (docs/google-verification.md) quotes it. What the owner or a lawyer still has to check is in
  * that kit, never on this page. Plain words, short sentences.
  */
-import { ContactLine, LegalShell, PRIVACY_UPDATED, PRIVACY_UPDATED_WORDS, PRIVACY_VERSION, type Part } from "../legal/LegalShell";
+import { POD_SEES } from "@/lib/pods/core";
+import { BACKUPS_GONE_DAYS, POLICY, dayWords } from "@/lib/policy/core";
+import { STEPS_NOTICE_DAYS } from "@/lib/policy/steps";
+import { IP_WORDS, IP_WORDS_17, STEPS_SWITCH } from "@/lib/policy/words";
+import { ContactLine, LegalShell, PRIVACY_BEFORE, PRIVACY_UPDATED, PRIVACY_UPDATED_WORDS, PRIVACY_VERSION, type Part } from "../legal/LegalShell";
 import { NAME_HIDDEN, seatNameWho } from "@/lib/tableFields";
 
 /** Google's required sentence. Checked word for word by scripts/test-legal.mts. */
@@ -19,12 +23,13 @@ export const GOOGLE_POLICY_URL = "https://developers.google.com/terms/api-servic
 /** What lib/table.ts keepZone saves (State.zones), and what for. Checked against it by scripts/test-legal.mts. */
 export const ZONE_LINE = "Your time zone: the last one your browser reported, kept so your days in Merlin and in its emails follow your own day";
 
-const PROCESSORS: { who: string; gets: string }[] = [
+const PROCESSORS: { who: string; gets: string; /** How it ends from version 1.8 on. */ next?: string }[] = [
   { who: "Railway (hosting)", gets: "Runs Merlin's server and stores its data." },
   { who: "Backup storage", gets: "Copies of Merlin's data and of the files members upload, such as signed proposals, kept in a storage bucket Revenue Nomad controls, so Merlin can be restored if its server's disk is lost." },
   {
     who: "Resend (email)",
     gets: "Each email Merlin sends: the address, the subject and the text. That covers sign-in links and codes, message notices, the weekly email, Crystal Ball emails, plan notices, proposal emails with the signed PDF attached, the reminders Merlin sends to the person who signs, and the alerts it sends the member who sent it.",
+    next: ", including names from the connections file you upload and, with your yes, from your Google contacts, in emails sent only to you.",
   },
   {
     who: "Stripe (payments)",
@@ -53,8 +58,92 @@ const PROCESSORS: { who: string; gets: string }[] = [
   },
 ];
 
-export function PrivacyView({ support, send = false }: { support: string | null; /** Approve and send is on (lib/send sendOn): the extra Google permission is listed. */ send?: boolean }) {
+/** What Merlin takes from a member's Revenue Nomad profile (lib/rnlink): the lookup by itself, then what their own tap adds. */
+const RN_LOOKUP =
+  "Your Revenue Nomad profile. During set-up, and when you visit later, Merlin looks for your Revenue Nomad profile with the email you sign in with. The lookup happens before you tap anything, and sends only that email address, to Revenue Nomad's own service. The address of a Google account you connect is never sent to Revenue Nomad. When there is a profile, Merlin keeps a copy of what it uses from the answer, even before you use it: your past clients with your role and dates there, your function, your one line, your industries, your hourly rate, your badge and score, and the link to your profile page. Once Revenue Nomad turns on Use my profile, the copy also holds your results at each client and your ideal client. When there is none, Merlin keeps that answer. It asks again when you visit, at most about once a week unless you ask sooner. When it finds your profile again, the new copy replaces the old one. Merlin does not take your name, location, photo, availability or reviews from the profile. If you add nothing from it, Merlin deletes the copy 30 days after the last lookup. If you do, the copy stays until you delete your account.";
+const RN_USE =
+  "Nothing from your Revenue Nomad profile goes on your Merlin profile until you tap to add it. Then your past clients, function, one line and ideal client can go on it, and other members can see your past clients and one line. Once Revenue Nomad turns on Use my profile, one tap adds them, your results become drafts in your Evidence Bank, and your badge and score show on your card until you turn that off in Settings. Your hourly rate, your drafts and your profile link show only to you.";
+
+const STARTS = dayWords(POLICY.starts, true);
+const STARTS_18 = dayWords(POLICY.between.effective, true);
+/** When the steps part starts for someone who joined before 1.9, in every version. */
+const STEPS_WHEN = `${STEPS_NOTICE_DAYS} days after Merlin first shows you the card about it`;
+/** What version 1.8 changed, in short, under "Changes to this policy". */
+const CHANGES = [
+  `Pods. ${POD_SEES}`,
+  "Emails. With your yes, Merlin's emails to you can name people in your Google contacts, such as fractionals you could invite or someone who changed jobs, and say where you know someone. Merlin asks once Google is connected. Until you say yes, its scheduled emails use nothing from your Google account, and its alert emails name nobody only that account knows. The emails go only to you and never include a contact's email address. You can change your answer in Settings at any time.",
+  "Your connections file. Merlin can also use it to show you fractionals you could invite, in the app and in its emails to you.",
+  "Your Revenue Nomad profile. Merlin looks it up with the email you sign in with, during set-up and when you visit later.",
+  "Resend, which delivers Merlin's emails, receives those emails, so it receives those names.",
+  "Scheduled emails reach you at the right hour where you are.",
+];
+
+/**
+ * `next`: version 1.8, which covers people who agree to it as they join (lib/policy/agree.ts covered). Otherwise 1.7, which
+ * covers everyone who joined before: its words stay as they were published (scripts/fixtures/privacy-1.7.txt), with what a
+ * member may since turn on said above them, apart.
+ * `rec`: version 1.9, which is 1.8 with "The steps you take in Merlin" (lib/policy/steps.ts). With `next` and without it, the
+ * page is 1.8 as people agreed to it (scripts/fixtures/privacy-1.8.txt).
+ */
+export function PrivacyView({ support, send = false, next = true, rec = next, rn = false }: { support: string | null; /** Approve and send is on (lib/send sendOn): the extra Google permission is listed. In 1.7 only among what a member may turn on. */ send?: boolean; next?: boolean; rec?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean }) {
+  const sendOn = send;
+  send = send && next;
+  const own = rec ? PRIVACY_VERSION : next ? POLICY.between.version : PRIVACY_BEFORE;
   const parts: Part[] = [
+    ...(rec
+      ? []
+      : [
+          {
+            id: "steps",
+            title: "What changes for you",
+            body: (
+              <>
+                <p className="cl-p">
+                  Merlin will record the steps you take in it, starting {STEPS_WHEN}. You can turn that off now, in Settings under Privacy. <a href="/privacy#steps">What it records, who sees it and how
+                  long it is kept</a> is in version {PRIVACY_VERSION}. Until your day comes, Merlin counts how it is used as totals only.
+                </p>
+              </>
+            ),
+          },
+        ]),
+    ...(next
+      ? []
+      : [
+          {
+            id: "turn-on",
+            title: "What you can turn on yourself",
+            body: (
+              <>
+                <p className="cl-p">Merlin has added these since this version. They are yours to turn on, and none is on until you do.</p>
+                <ul className="df-bullets">
+                  <li>
+                    Names in my pods, in Settings and in your pod. It is off unless you turn it on. Then it works like this. {POD_SEES} While it is off, a pod you said yes to sees how many people you know at each company, and where you know a fractional who worked there, never who.
+                  </li>
+                  {sendOn ? (
+                    <li>
+                      Approve and send, on a note. It is off until you tap it for the first time and say yes on Google&apos;s page. Merlin says what it turns on before Google asks.
+                      Version {PRIVACY_BEFORE} below says Merlin asks Google for read-only access and never sends anything in your Google account. With your yes, that changes in one way: Merlin
+                      may send email from your Gmail (gmail.send), and sends only a note you approved, to one person, with 30 seconds to undo, at most 50 a day. A follow-up you
+                      set for later never goes by itself unless you also let Merlin read your Gmail headers. Then Merlin checks the thread for a reply first: only the From line and the time of
+                      later messages. Without that, Merlin asks you on the day, and nothing goes until you approve it. Merlin still never changes or deletes anything in your Google
+                      account, and never reads the text of your email. The note&apos;s text is deleted once it is sent or undone. Merlin keeps who each note went to, when, the company it
+                      was about, its subject, Gmail&apos;s message id and thread id, and the note&apos;s Message-ID for 90 days. Stop sending from my Gmail, in Messages, or disconnecting Google takes your yes back, and
+                      nothing still waiting goes.
+                    </li>
+                  ) : null}
+                  {rn ? (
+                    <li>
+                      Find my profile, in Settings. Merlin looks for your Revenue Nomad profile only when you tap it, and sends only the email you sign in with, to Revenue
+                      Nomad&apos;s own service. It keeps a copy of what it uses from the answer, and shows it to you first. If you add nothing from it, or Merlin looked on an
+                      earlier visit, the copy is deleted 30 days after the last lookup. <a href="/privacy#collect">What it keeps</a> is listed in version {PRIVACY_VERSION}.
+                    </li>
+                  ) : null}
+                </ul>
+                <p className="cl-p">Everything below is version {PRIVACY_BEFORE} as it was published.</p>
+              </>
+            ),
+          },
+        ]),
     {
       id: "who",
       title: "Who we are",
@@ -78,9 +167,15 @@ export function PrivacyView({ support, send = false }: { support: string | null;
         <>
           <h3 className="df-h3">From you, when you are a member</h3>
           <ul className="df-bullets">
-            <li>Your account: your email address, your name, and the sign-in links and codes Merlin emails you.</li>
+            <li>Your account: your email address, your name, {next ? "the sign-in links and codes Merlin emails you, and the date you agreed to this policy and its version" : "and the sign-in links and codes Merlin emails you"}.</li>
             <li>Your profile: your title, your function, your goal, the clients you serve and the kind of client you look for, and your choices on emails and alerts.</li>
-            <li>{ZONE_LINE}.</li>
+            <li>{next ? `${ZONE_LINE}, and scheduled emails reach you at the right hour` : ZONE_LINE}.</li>
+            {next ? (
+              <>
+                <li>{RN_LOOKUP}</li>
+                <li>{RN_USE}</li>
+              </>
+            ) : null}
             <li>What you add to the exchange: facts about companies, seats, people and rates. These are your contributions. See &quot;What other members see&quot; below.</li>
             <li>Your messages to other members, and the reports you make about a message.</li>
             <li>Your pipeline: the companies you reached out to, its stages, your notes and follow-ups.</li>
@@ -147,7 +242,7 @@ export function PrivacyView({ support, send = false }: { support: string | null;
             You can upload a connections file you exported from your own account. Merlin keeps each connection&apos;s first and last name, company, position, the day you
             connected, their profile address, and their email when the file includes it. When a file has no company, position or email, Merlin places a
             connection only by their profile address, when it is the same as a person on file, never by their name. It is used only to show you your own ways into
-            companies. Only you see it, and you can delete it at any time.
+            companies{next ? ", and fractionals you could invite to Merlin, in the app and in Merlin's emails to you" : ""}. Only you see it{next ? ", apart from what your pods see" : ""}, and you can delete it at any time.
           </p>
           <h3 className="df-h3">From people who sign a proposal</h3>
           <p className="cl-p">
@@ -190,11 +285,44 @@ export function PrivacyView({ support, send = false }: { support: string | null;
           <h3 className="df-h3">When you use the site</h3>
           <p className="cl-p">
             Merlin sets a sign-in cookie for members, short-lived cookies while you connect Google or Slack, and on a signing page the reader cookie above. It saves a few preferences in your browser&apos;s own
-            storage. It uses your IP address, in memory only, to limit how often requests can be made. Merlin loads no outside scripts, fonts, analytics, trackers or ad tags.
+            storage. {next ? IP_WORDS : IP_WORDS_17} Merlin loads no outside scripts, fonts, analytics, trackers or ad tags.{rec ? " Merlin keeps its own record of how members use it, on its own server." : ""}
           </p>
+          {next ? null : (
+            <p className="cl-p" data-corrected>
+              Corrected {STARTS}: {IP_WORDS}
+            </p>
+          )}
         </>
       ),
     },
+    ...(rec
+      ? [
+          {
+            id: "steps",
+            title: "The steps you take in Merlin",
+            body: (
+              <>
+                <p className="cl-p">Merlin records how you use it, so Revenue Nomad can fix what gets in your way and offer you help.</p>
+                <ul className="df-bullets">
+                  <li>What it records: the pages you open, the steps you take, such as &quot;Saved a company&quot; or &quot;Added a company to the pipeline&quot;, when, about how long you spend in Merlin, whether you were on a phone or a computer, and any error you see.</li>
+                  <li>What it never records: anything you type, your contacts, your notes, your messages, what you search for, or which companies are in your pipeline.</li>
+                  <li>Who sees it: Revenue Nomad&apos;s admins, beside your name. Never another member, and never an analytics or ad company.</li>
+                  <li>Beside that, admins see which apps you connected, such as Google or Slack, and never what is in them. Admins also see which members you connected with on Merlin.</li>
+                  <li>When it starts: as you join, if you joined with this version. If you joined before this version, {STEPS_WHEN}. Until then Merlin counts how it is used as totals only.</li>
+                  <li>How long Merlin keeps it: 180 days step by step, then weekly totals for up to 25 months.</li>
+                  <li>
+                    How to turn it off: &quot;{STEPS_SWITCH.label}&quot;, in <a href="/?p=settings&sec=priv">Settings, under Privacy</a>. From that moment nothing is recorded, and what was recorded is deleted at once. Copies in Merlin&apos;s backups are gone within {BACKUPS_GONE_DAYS} days. Admins no longer see your apps or the members you connected with.
+                  </li>
+                </ul>
+                <p className="cl-p">
+                  What runs your account is not part of that switch. Revenue Nomad&apos;s admins see your name, email address and plan, your credits and what earned or spent them, the facts you added, when
+                  you first opened a company and how many you opened, whom you invited who joined, and when you last visited.
+                </p>
+              </>
+            ),
+          },
+        ]
+      : []),
     {
       id: "use",
       title: "How we use it",
@@ -206,7 +334,14 @@ export function PrivacyView({ support, send = false }: { support: string | null;
           <li>To take payment for Pro and top-ups.</li>
           <li>To send proposals and documents for signature, remind the person who signs, tell the sender when it is opened and signed, and keep the signed record.</li>
           <li>To keep Merlin safe: limit abuse, review a reported message, and fix problems.</li>
-          <li>To count how Merlin is used, as totals only. Admins see counts for private features, never a member&apos;s network, pipeline or notes.</li>
+          {rec ? (
+            <li>
+              To see how members use Merlin, fix what gets in their way and offer help. See <a href="#steps">The steps you take in Merlin</a>. Admins never see who is in the contacts a member
+              brings in, which companies are in their pipeline, or their notes.
+            </li>
+          ) : (
+            <li>To count how Merlin is used, as totals only. Admins see counts for private features, never a member&apos;s network, pipeline or notes.</li>
+          )}
         </ul>
       ),
     },
@@ -221,7 +356,14 @@ export function PrivacyView({ support, send = false }: { support: string | null;
             We never use any data to train AI models. Merlin&apos;s server calls no AI model and sends nothing to a model provider, except when Merlin drafts or changes
             a proposal for you: then that request&apos;s inputs go to Anthropic&apos;s API, and the transcript is not kept.
           </li>
-          <li>We never show your Google data, your connections file, your pipeline or your writing voice to another member.</li>
+          {next ? (
+            <li>
+              We never show another member who you know, your pipeline or your writing voice. The one exception is your pods: their
+              members see names of people you know, unless you turn that off. See &quot;What other members see&quot; below.
+            </li>
+          ) : (
+            <li>We never show your Google data, your connections file, your pipeline or your writing voice to another member.</li>
+          )}
           <li>We never read the text or subject of an email, or a meeting&apos;s title, description or location.</li>
         </ul>
       ),
@@ -272,14 +414,18 @@ export function PrivacyView({ support, send = false }: { support: string | null;
                 <li>Each note goes only after you tap Approve and send on it in Merlin, signed in, with 30 seconds to undo. An assistant connected to Merlin can put a note in front of you, never send it.</li>
                 <li>Merlin sends the note as you read it, from your Gmail, so it is in your Sent folder. It sends at most 50 a day for you, and only to an address you can see on Merlin, typed yourself, or have in your own contacts.</li>
                 <li>
-                  For a follow-up you schedule, Merlin checks the thread first: only the From line and the time of later messages, to hold it back if someone replied. Never a
-                  subject, a snippet or the text of any email.
+                  This permission can&apos;t read your email, so Merlin can&apos;t see a reply with it. A follow-up you set for later waits, and Merlin asks you on the day. Nothing goes
+                  until you approve it.
+                </li>
+                <li>
+                  If you also let Merlin read your Gmail headers, a follow-up can go by itself on its day. Merlin checks the thread first: only the From line and the time of later
+                  messages, to hold it back if someone replied. Never a subject, a snippet or the text of any email.
                 </li>
                 <li>
                   Merlin keeps who each note went to, when, the company it was about, its subject (so a follow-up can go in the same thread), Gmail&apos;s message id and
                   thread id, and the note&apos;s Message-ID, for 90 days, then deletes them. The note&apos;s text is deleted once it is sent or undone.
                 </li>
-                <li>Stop sending from my Gmail, in Messages, removes the permission here and at Google. Disconnecting Google removes it too.</li>
+                <li>Stop sending from my Gmail, in Messages, deletes Merlin&apos;s key for sending, and nothing goes without a new yes from you. Your Calendar and Contacts stay connected, so Google may still list the permission. Disconnecting Google removes it there too.</li>
               </ul>
             </>
           )}
@@ -287,8 +433,9 @@ export function PrivacyView({ support, send = false }: { support: string | null;
           <h3 className="df-h3">How Merlin uses it</h3>
           <p className="cl-p">
             Google data is used only to show you your own warm paths, meetings and pipeline: who you know at companies on Merlin, how recently you were in touch, meetings that
-            move your own pipeline, seats your calendar suggests you held (nothing is added unless you confirm it), and Crystal Ball ranked by the people you really know.
+            move your own pipeline, seats your calendar suggests you held (nothing is added unless you confirm it), and Crystal Ball ranked by the people you really know.{next ? " Merlin also tells you when someone you know has a new job. With your yes, Merlin's emails to you can name people in your own contacts, such as fractionals you could invite or someone who changed jobs, and say where you know someone. Merlin asks first, and until you say yes its scheduled emails use nothing from your Google account and its alert emails name nobody only that account knows." : ""}
           </p>
+          {next ? <p className="cl-p">{POD_SEES}</p> : null}
           <p className="cl-p">
             If you add Gmail, Merlin uses who each email was between and when for two things. Your pipeline: an email out to someone at a company moves that deal to Sent, a
             reply from them moves it to Replied, and a first email to a company in your Crystal Ball opens a pipeline card for it. Your network: the companies you email and how
@@ -320,11 +467,13 @@ export function PrivacyView({ support, send = false }: { support: string | null;
           </p>
           <h3 className="df-h3">What Merlin never does with it</h3>
           <ul className="df-bullets">
-            <li>Show it to other members. Admins see counts only, such as how many members connected Google.</li>
+            <li>
+              {next ? "Show other members who you know, except in your pods: names, titles and companies. Never an email address or phone number, and never anyone outside those pods." : "Show it to other members."} {rec ? "Admins see whether your Google connection worked and how many members connected Google, never what is in it." : "Admins see counts only, such as how many members connected Google."}
+            </li>
             <li>Sell it.</li>
             <li>Use it for advertising.</li>
             <li>Use it to train AI models, ours or anyone else&apos;s.</li>
-            <li>Add it to shared counts, other members&apos; results or Crystal Ball&apos;s shared model.</li>
+            <li>Add it to shared counts, other members&apos; results or Crystal Ball&apos;s shared model{next ? ", apart from what your pods see" : ""}.</li>
             <li>Email anyone in your contacts you didn&apos;t pick.</li>
             <li>
               Let people read it. Humans at Revenue Nomad don&apos;t read your Google data, except with your permission, for security (such as looking into abuse), or as the
@@ -333,10 +482,13 @@ export function PrivacyView({ support, send = false }: { support: string | null;
           </ul>
           <h3 className="df-h3">Transfers</h3>
           <p className="cl-p">
-            Merlin transfers Google data to no one, with two exceptions you control. The people you pick on Invite the fractionals you know get your invite by email
+            Merlin transfers Google data to no one, with {next ? "five" : "two"} exceptions you control. The people you pick on Invite the fractionals you know get your invite by email
             (see above). And if you add Merlin&apos;s connector to your own AI assistant and ask it about your
-            network, Merlin answers with the companies you know people at, how warm each is and when you were last in touch. It never sends your contacts&apos; names or email
+            network, {next ? "Merlin answers with the companies you know people at, how many people and how many of them decide, how warm each is, how often you met, when you were last in touch and when you next meet, and past clients your calendar suggests." : "Merlin answers with the companies you know people at, how warm each is and when you were last in touch."} It never sends your contacts&apos; names or email
             addresses that way. See <a href="#assistant">Your own AI assistant</a>.
+            {next
+              ? " And with your yes, Merlin's emails to you can name people in your own contacts, such as fractionals you could invite or someone who changed jobs, and say where you know someone. Those emails go only to you, through Resend, Merlin's email provider. They never include a contact's email address. You can take your yes back in Settings, and disconnecting Google ends it. And the people in your pods see the names, titles and companies of people in your Google data, and how well you know them, never an email address or phone number. Merlin says so when you join and beside Connect Google. A Google account you connected without that line stays out until you turn it on in What you share. You can turn names off at any time in Settings. And a number alone, such as how many ways in you have at a company, can be in the alerts and workflows you send to your own email or Slack."
+              : ""}
           </p>
           <h3 className="df-h3">Disconnecting</h3>
           <p className="cl-p">
@@ -361,6 +513,7 @@ export function PrivacyView({ support, send = false }: { support: string | null;
           <p className="cl-p">
             You can add Merlin to your own AI assistant, such as Claude or ChatGPT, with Merlin&apos;s connector. Your assistant then asks Merlin&apos;s tools as you, after you
             say yes, and gets only what those tools return to you: what you would see in the app, with the same locks and credits.
+            {next ? " That includes whether you added your Revenue Nomad profile, and your badge level if you did." : ""}
           </p>
           <p className="cl-p">
             What your assistant&apos;s provider does with those answers is set by your own account with that provider. Merlin itself calls no AI model, except the proposal drafting you can turn on. You can see and
@@ -383,7 +536,7 @@ export function PrivacyView({ support, send = false }: { support: string | null;
             {PROCESSORS.map((p) => (
               <li key={p.who}>
                 <h3 className="df-h3">{p.who}</h3>
-                <p>{p.gets}</p>
+                <p>{next && p.next ? p.gets.replace(/\.$/, "") + p.next : p.gets}</p>
               </li>
             ))}
           </ul>
@@ -412,6 +565,7 @@ export function PrivacyView({ support, send = false }: { support: string | null;
             In the Fractionals directory, your first name and last initial until you choose. Members you&apos;re connected with see your full name, unless you hide it, leave the
             directory or block them. You can show your full name, seats and clients to everyone, or leave the directory, in Your profile. You can also turn off Show me in Referral partners.
           </li>
+          {next ? <li>In a pod, who you know. {POD_SEES}</li> : null}
           <li>Your messages, to the member you write to. A message you report goes to the admins on its own. They never read the rest of the conversation.</li>
           <li>Messaging on Merlin never shows your email address or phone number to the other member.</li>
         </ul>
@@ -423,6 +577,7 @@ export function PrivacyView({ support, send = false }: { support: string | null;
       body: (
         <ul className="df-bullets">
           <li>Your account and what you add: while your account is open.</li>
+          {rec ? <li>The steps you take in Merlin: 180 days step by step, then weekly totals for up to 25 months. Turning it off deletes both at once.</li> : null}
           <li>
             Google: until you disconnect. Disconnect and delete everything, on Your network, deletes all of it at once, what came from Google on Your pipeline included,
             and revokes Merlin&apos;s access at Google. If you remove Merlin&apos;s access in your Google Account, Merlin deletes it 30 days after it finds the access
@@ -447,13 +602,13 @@ export function PrivacyView({ support, send = false }: { support: string | null;
             Closing your account: Close my account, on Your credits, closes it at once. You are signed out, you leave Peers and the Fractionals directory, and Merlin
             stops emailing you. For 30 days you, with the link Merlin emails you, or Revenue Nomad can bring it back. After 30 days Merlin deletes your personal data: your profile,
             your Google connection, your connections file and your network, your Granola key, your Clay access and what your Clay found, the messages you wrote, your proposals and documents with their earlier versions, signed
-            PDFs and what their readers did, your saved signature, your proposal notifications, your drafting log and your saved views. Facts
+            PDFs and what their readers did, your saved signature, your proposal notifications, your drafting log{rec ? ", your saved views and the record of the steps you took" : " and your saved views"}. Facts
             you added to companies stay, with your name taken off. Payment records Stripe and Revenue Nomad must keep for the law stay. You can also ask Revenue Nomad:{" "}
             <ContactLine support={support} subject="Close my Merlin account" />
           </li>
           <li>
             Backups: Merlin keeps daily copies on its own server for 14 days and off-site copies for 30 days, then deletes them. Data you deleted, including what came from
-            Google, is gone from every copy within 30 days.
+            Google, is gone from every copy within {BACKUPS_GONE_DAYS} days.
           </li>
         </ul>
       ),
@@ -477,7 +632,7 @@ export function PrivacyView({ support, send = false }: { support: string | null;
           <li>Google access tokens are encrypted at rest (AES-256-GCM), opened only on the server when Merlin talks to Google, and never logged or sent to a browser.</li>
           <li>Tokens for connected assistants are stored only as one-way hashes. Access tokens last an hour.</li>
           <li>Card details go to Stripe directly and never reach Merlin.</li>
-          <li>Private data, such as your network and pipeline, is checked by automated tests never to show in another member&apos;s view, the shared table or the export.</li>
+          <li>Private data, such as your network and pipeline, is checked by automated tests never to show in another member&apos;s view, the shared table or the export{next ? ", apart from what your pods see" : ""}.</li>
           <li>No method is perfect. If we learn of a breach that affects your data, we will tell you as the law requires.</li>
         </ul>
       ),
@@ -491,10 +646,27 @@ export function PrivacyView({ support, send = false }: { support: string | null;
       id: "changes",
       title: "Changes to this policy",
       body: (
-        <p className="cl-p">
-          When this policy changes, we update the effective date and version at the top. If a change matters to how your data is used, we tell members by email or in Merlin
-          before it takes effect. We will never use Google data in a new way without asking you first.
-        </p>
+        <>
+          <p className="cl-p">
+            When this policy changes, we update the effective date and version at the top. If a change matters to how your data is used, we tell members by email or in Merlin
+            before it takes effect. We will never use Google data in a new way without asking you first.
+          </p>
+          {next ? (
+            <>
+              <p className="cl-p">
+                You agree to version {own} when you join, and the line beside the button says what it turns on. It doesn&apos;t cover anyone who joined before. For
+                them {rec ? "only the steps part is new" : "nothing changed"}, and <a href={`/privacy?v=${PRIVACY_BEFORE}`}>version {PRIVACY_BEFORE}</a> still says how Merlin handles {rec ? "the rest of " : ""}their data. What version{" "}
+                {own} says that {PRIVACY_BEFORE} didn&apos;t:
+              </p>
+              <ul className="df-bullets">
+                {CHANGES.map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+                {rec ? <li>The steps you take in Merlin, and who sees them. This is the one part version {POLICY.between.version} didn&apos;t have either.</li> : null}
+              </ul>
+            </>
+          ) : null}
+        </>
       ),
     },
     {
@@ -510,12 +682,32 @@ export function PrivacyView({ support, send = false }: { support: string | null;
   return (
     <LegalShell
       title="Privacy Policy"
-      version={PRIVACY_VERSION}
-      updated={{ day: PRIVACY_UPDATED, words: PRIVACY_UPDATED_WORDS }}
+      version={own}
+      effective={rec ? { day: POLICY.starts, words: STARTS } : next ? { day: POLICY.between.effective, words: STARTS_18 } : { day: POLICY.before.effective, words: dayWords(POLICY.before.effective, true) }}
+      updated={next ? undefined : { day: PRIVACY_UPDATED, words: PRIVACY_UPDATED_WORDS }}
+      note={
+        rec ? (
+          <>
+            This version covers people who agreed to it when they joined Merlin, from {STARTS}. If you joined before,{" "}
+            <a href={`/privacy?v=${POLICY.between.version}`}>version {POLICY.between.version}</a> or <a href={`/privacy?v=${PRIVACY_BEFORE}`}>version {PRIVACY_BEFORE}</a> covers you, with{" "}
+            <a href="#steps">The steps you take in Merlin</a> starting {STEPS_WHEN}.
+          </>
+        ) : next ? (
+          <>
+            This version covers people who agreed to it when they joined Merlin, from {STARTS_18} until version {PRIVACY_VERSION}. If you joined before, version {PRIVACY_BEFORE} covers you.{" "}
+            <a href={`/privacy?v=${PRIVACY_BEFORE}`}>Read version {PRIVACY_BEFORE}</a>.
+          </>
+        ) : (
+          <>
+            This version covers members who joined Merlin before version {POLICY.between.version}, released on {STARTS_18}. <a href="/privacy">Read version {PRIVACY_VERSION}</a>, which people
+            joining now agree to.
+          </>
+        )
+      }
       intro={
         <p className="cl-p">
-          The short version: Merlin never sells personal data, never uses data to train AI models, and never shows your Google data, your network or your pipeline to anyone
-          else.
+          The short version: Merlin never sells personal data, never uses data to train AI models, and never shows{" "}
+          {next ? "who you know or your pipeline to anyone else, except that your pods see names of people you know, unless you turn that off." : "your Google data, your network or your pipeline to anyone else."}
         </p>
       }
       parts={parts}

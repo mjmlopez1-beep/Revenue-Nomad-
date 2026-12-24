@@ -1,5 +1,5 @@
 /**
- * GET /api/integrations/google/start[?gmail=1][&from=onboard]: "Connect Google" (lib/google).
+ * GET /api/integrations/google/start[?gmail=1][&from=onboard][&pods=1]: "Connect Google" (lib/google).
  *
  * For the signed-in member only: a one-time state (10 minutes) in memory and as an httpOnly cookie
  * on /api/integrations/google, then Google's consent page. Calendar and Contacts read-only, or, with
@@ -8,6 +8,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
+import { connectStep, noteStepFor } from "@/lib/steps/store";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
 import { startConnect } from "@/lib/google";
@@ -24,8 +25,9 @@ export const GET = guarded(async (req: NextRequest) => {
   if (!token) return NextResponse.redirect(`${origin}/`, { status: 303, headers: noStore });
   if (limited(`google-start:${token.slice(-16)}`, 10, 10 * 60_000)) return back("&google=failed");
   const kind = req.nextUrl.searchParams.get("gmail") === "1" ? "gmail" : "google";
-  const out = await startConnect(token, origin, kind, req.nextUrl.searchParams.get("from") ?? "");
+  const out = await startConnect(token, origin, kind, req.nextUrl.searchParams.get("from") ?? "", req.nextUrl.searchParams.get("pods") === "1");
   if (!out.ok) return out.why === "off" ? NextResponse.redirect(`${origin}/`, { status: 303, headers: noStore }) : back(out.why === "signed_out" || out.why === "not_configured" ? "" : "&google=failed");
+  noteStepFor(token, connectStep("google", "started"));
   const res = NextResponse.redirect(out.url, { status: 302, headers: noStore });
   res.cookies.set(STATE_COOKIE, out.state, { httpOnly: true, sameSite: "lax", secure: origin.startsWith("https://"), path: STATE_COOKIE_PATH, maxAge: 600 });
   return res;

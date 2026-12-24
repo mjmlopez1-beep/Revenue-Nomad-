@@ -19,6 +19,8 @@ export type SlackNotice = "connected" | "confirm" | "denied" | "failed";
 export interface SettingsAt {
   sec: SettingsSection | null;
   open: ConnKey | null;
+  /** A switch to go to in the section, by its id. */
+  at?: string;
 }
 
 /** Where an address lands: its section and the Connections row it opens (open=, or the source an old address came back from). */
@@ -51,7 +53,9 @@ let pending: SettingsAt | null = first.at;
 let slackNotice: SlackNotice | null = first.slack;
 const subs = new Set<() => void>();
 
-/** Where to open, once: the address the member arrived on, or the last openSettings. */
+/** Where to open: the address the member arrived on, or the last openSettings. Read while the page is first drawn, which can happen twice (its parts still loading), so it stays until takeSettingsAt. */
+export const settingsAt = (): SettingsAt | null => pending;
+/** The same, once: the page is on the screen. */
 export function takeSettingsAt(): SettingsAt | null {
   const p = pending;
   pending = null;
@@ -70,9 +74,9 @@ export function onSettingsAt(f: () => void): () => void {
   };
 }
 
-/** Open Settings at a section (and a Connections row). `open` is the shell's openPage. */
-export function openSettings(openPage: (p: "settings") => void, sec: SettingsSection, row?: ConnKey) {
-  pending = { sec, open: row ?? null };
+/** Open Settings at a section (and a Connections row, or a switch `at` its id). `open` is the shell's openPage. */
+export function openSettings(openPage: (p: "settings") => void, sec: SettingsSection, row?: ConnKey | null, at?: string) {
+  pending = { sec, open: row ?? null, ...(at ? { at } : {}) };
   subs.forEach((f) => f());
   openPage("settings");
 }

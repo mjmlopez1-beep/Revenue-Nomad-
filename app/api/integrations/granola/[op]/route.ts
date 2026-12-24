@@ -22,6 +22,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
+import { connectStep, noteStepFor } from "@/lib/steps/store";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
 import { GranolaProblem, backPath, backWith, connectGranola, disconnectGranola, finishSignIn, granolaCalls, granolaStatus, startSignIn, transcriptForPicker } from "@/lib/granola";
@@ -67,11 +68,13 @@ export const GET = guarded(async (req: NextRequest, ctx: Ctx) => {
       if (limited(`granola-start:${token.slice(-16)}`, 10, 10 * 60_000)) return go(backWith(backPath(q.get("back")), "failed"));
       const out = await startSignIn(token, q.get("back"));
       if (!out.ok) return out.why === "unavailable" ? go(backWith(out.back, "unavailable")) : go("/");
+      noteStepFor(token, connectStep("granola", "started"));
       const res = NextResponse.redirect(out.url, { status: 302, headers: { ...noStore, "referrer-policy": "no-referrer" } });
       res.cookies.set(OAUTH_COOKIE, out.cookie, { httpOnly: true, sameSite: "lax", secure, path: OAUTH_COOKIE_PATH, maxAge: 600 });
       return res;
     }
     const { outcome, back } = await finishSignIn(token, { state: q.get("state"), code: q.get("code"), error: q.get("error") }, req.cookies.get(OAUTH_COOKIE)?.value ?? null);
+    noteStepFor(token, connectStep("granola", outcome));
     const res = go(backWith(back, outcome));
     res.cookies.set(OAUTH_COOKIE, "", { httpOnly: true, sameSite: "lax", secure, path: OAUTH_COOKIE_PATH, maxAge: 0 });
     return res;

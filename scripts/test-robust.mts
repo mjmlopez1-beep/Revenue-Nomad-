@@ -754,6 +754,8 @@ console.log("\nThe API's routes");
     "api/admin/db-mirror",
     // The investor graph (lib/investors/graph.ts): an admin's cookie only; counts back, a firm CSV import with RN_INVESTOR_GRAPH=1, never a name logged.
     "api/admin/investors",
+    // The scheduled emails (lib/cadence, lib/inviteMonthly.ts), admins only: one of each to the admin's own address, and counts. It sends no member anything.
+    "api/admin/invite-monthly",
     // The Members list (lib/adminMembers.ts): an admin's cookie only, never as "See it as a member"; read only, nothing logged.
     "api/admin/members",
     // Pilot metrics (lib/table.ts adminMetrics): an admin's cookie only, never as "See it as a member"; read only, nothing logged.
@@ -861,6 +863,8 @@ console.log("\nThe API's routes");
     // My signal engine (lib/signals, RN_SIGNALS): the member's cookie, their own My signals and Act now list only; off (404) unless switched on.
     "api/signals",
     // api/table/jobs: Automatic jobs (lib/jobs.ts), the card and cadence changes (an admin's cookie), and the scheduler's own look (a key only this process holds).
+    // The steps members take (lib/steps, RN_EVENTS): the member's own cookie, names of steps only.
+    "api/steps",
     "api/table", "api/table/jobs", "api/table/live", "api/table/lookup", "api/table/names", "api/table/scan", "api/table/unsubscribe",
     // Workflows v2 (lib/workflows/v2.ts, RN_WORKFLOWS_V2): the member's cookie and Merlin's own origin; off (404) unless switched on.
     // ?hook=: an incoming webhook, that workflow's own secret is the only key.

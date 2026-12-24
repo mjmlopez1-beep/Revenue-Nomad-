@@ -1,7 +1,7 @@
 /**
- * What the privacy page promises about admins (lib/adminPromise.ts): usage "as totals only", and never a member's network,
- * pipeline or notes. While the page says so, nothing an admin sees beside a member's name may come from those.
- *  - the wording and the switch agree: named steps can't be on while the page says totals only;
+ * What the privacy page promises about admins (lib/adminPromise.ts): until a member is told (lib/policy/steps.ts), usage as totals only, and never a member's network,
+ * pipeline or notes. So nothing an admin sees beside a member's name may come from those before their day:
+ *  - named steps come with the wording, member by member, and go when they turn it off;
  *  - every named place (a member's page, who needs a look, the members list, the invite list, who brings people in) reads
  *    the same with and without every member's pipeline, network and notes, so nothing in it can come from them;
  *  - no named line uses a deal's words;
@@ -11,11 +11,10 @@
  *  - the download leaves with no trace of a member's deals, in a profile either.
  * In process, on a made-up seed. Every person here is made up.
  */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const dir = mkdtempSync(path.join(tmpdir(), "rn-admin-promise-"));
 const DAY = 86_400_000;
 const t0 = Date.now();
@@ -65,15 +64,14 @@ try {
   const T = await import("../lib/table");
   const P = await import("../lib/adminPortal");
   const L = await import("../lib/adminMembers");
-  const { namedStepsInForce } = await import("../lib/adminPromise");
+  const { namedStepsOk } = await import("../lib/adminPromise");
   type S = Awaited<ReturnType<typeof T.loadState>>;
   const seed = await T.loadSeed();
   const s = await T.loadState();
 
-  const totalsOnly = readFileSync(path.join(ROOT, "app/privacy/Privacy.tsx"), "utf8").replace(/\s+/g, " ").includes("as totals only");
-  check("while the privacy page says totals only, named steps are off, today and in ten years", !totalsOnly || (!namedStepsInForce(t0) && !namedStepsInForce(t0 + 3650 * DAY)));
+  check("a member nobody told: totals only, today and in ten years", real.every((id) => !namedStepsOk(s, id, t0) && !namedStepsOk(s, id, t0 + 3650 * DAY)));
 
-  if (!namedStepsInForce(t0)) {
+  {
     const bare = { ...s, pipeline: {}, network: {}, companyNotes: {}, profiles: Object.fromEntries(Object.entries(s.profiles).map(([id, p]) => [id, { onboarded: p.onboarded }])) } as unknown as S;
     const seen = (x: S) => {
       const r = P.portalReport(seed, x, t0);
@@ -94,6 +92,14 @@ try {
     const steps = (id: string) => P.memberDetail(seed, s, id, t0)!.timeline.filter((e) => DEAL.test(e.what) || e.what === "Won a client").length;
     check("made in Admin, no-mail and the team's own accounts keep their steps", ["mem_made", "mem_nomail", "mem_owner"].every((id) => steps(id) > 0), ["mem_made", "mem_nomail", "mem_owner"].map(steps));
     check("a mark by hand doesn't open a member's steps", steps("mem_marked") === 0, steps("mem_marked"));
+    // The wording comes into force member by member (lib/policy/steps.ts).
+    const told = (at: number, more: object = {}) => ({ ...s, grow: { ...s.grow!, changes: { mem_ana: { shown: { steps: new Date(at).toISOString() } } }, steps: more } }) as unknown as S;
+    const cardAt = Date.parse("2026-12-28T15:00:00Z");
+    const start = Date.parse("2027-01-12T12:00:00Z");
+    const named = (x: S, id: string, at: number) => P.memberDetail(seed, x, id, at)!.timeline.filter((e) => DEAL.test(e.what) || e.what === "Won a client").length;
+    check("shown the card, the day before: still totals only", named(told(cardAt), "mem_ana", start - 1) === 0);
+    check("their day: their own steps show, with no company named, and nobody else's do", named(told(cardAt), "mem_ana", start) > 0 && !JSON.stringify(P.memberDetail(seed, told(cardAt), "mem_ana", start)).includes("co_") && named(told(cardAt), "mem_pro", start) === 0);
+    check("they turned it off: totals only again", named(told(cardAt, { off: { mem_ana: ago(0) } }), "mem_ana", start) === 0);
     check("the totals still count deals", P.portalReport(seed, s, t0).windows.all.deals === 4, P.portalReport(seed, s, t0).windows.all);
   }
 

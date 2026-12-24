@@ -11,13 +11,17 @@ export type MateView = PodPageView["members"][number];
 export interface PodsListView {
   max: number;
   perMember: number;
-  /** Names pass between pod-mates (RN_POD_REACH). Off: counts only. */
+  /** Names may pass in pods now. Off: counts only. */
   reach: boolean;
   defaultName: string;
   pods: { id: string; name: string; isLeader: boolean; leader: string; size: number; members: { id: string; name: string; pic: Pic }[]; myShare: boolean | null; talkNew: number; lastAt: string }[];
   invites: { id: string; name: string; from: string; fromName: string; size: number }[];
 }
 export interface ShareViewData {
+  /** Names may pass in pods now: their switch shows. */
+  on: boolean;
+  /** Their one switch for names: they agreed, and left it on. */
+  names: boolean;
   reach: boolean;
   /** The member shares with at least one pod. Off: nothing leaves, and the preview is empty. */
   sharing: boolean;
@@ -25,7 +29,7 @@ export interface ShareViewData {
   google: boolean;
   file: boolean;
   counts: { google: number; file: number };
-  pods: { id: string; name: string; share: boolean | null }[];
+  pods: { id: string; name: string; share: boolean | null; names: boolean }[];
   hidden: { key: string; name: string; title: string; company: string }[];
   people: { key: string; name: string; title: string; company: string }[];
   preview: { key: string; name: string; title: string; company: string }[];

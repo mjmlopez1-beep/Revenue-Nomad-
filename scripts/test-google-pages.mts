@@ -817,7 +817,7 @@ async function main() {
   {
     const im = await import("../app/post/ui3/importModel");
     const ip = readFileSync("app/post/ui3/ImportPicker.tsx", "utf8");
-    check("P2.3 the picker: Google (its consent screen at once when it can connect), the LinkedIn file and a contacts file (their pickers in place)", im.IMPORT_SOURCES.map((x) => x.k).join() === "google,linkedin,csv" && /st\.googleOn && st\.googleReady && !st\.googleConnected\) return startGoogle\(\)/.test(ip) && /autoPick=\{pick !== "google"\}/.test(ip));
+    check("P2.3 the picker: Google (its consent screen at once when it can connect), the LinkedIn file and a contacts file (their pickers in place)", im.IMPORT_SOURCES.map((x) => x.k).join() === "google,linkedin,csv" && /st\.googleOn && st\.googleReady && !st\.googleConnected && !said\) return startGoogle\(\)/.test(ip) && /autoPick=\{pick !== "google"\}/.test(ip));
     check("P2.3 Google already connected says so, and opens its own row", im.importStatus("google", { googleOn: true, googleReady: true, googleConnected: true, li: null, csv: null }) === "Connected" && /openSettings\(c\.openPage, "conn", k\)/.test(ip));
   }
 }

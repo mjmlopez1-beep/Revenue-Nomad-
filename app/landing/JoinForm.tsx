@@ -10,6 +10,7 @@
  * this page says the same words either way, so nobody can test which emails are members.
  */
 import { useEffect, useId, useState } from "react";
+import { JoinAgree } from "../ui/JoinAgree";
 import { useKept } from "../ui/kept";
 import { post } from "../ui/shared";
 import { PERSON_NAME_RE } from "@/lib/tableFields";
@@ -51,11 +52,13 @@ export interface JoinFormProps {
   hint?: string;
   /** The email step's button. Unset: "Get <starter> credits". The new brand's page says "Find your way in" on every join button. */
   cta?: string;
+  /** Joining agrees to this version of the Privacy Policy (View.live.agree): the name step says so beside its button. */
+  agree?: string;
   /** On a phone, the button goes under the field, so the whole address shows (someone's invite or lead). */
   stack?: boolean;
 }
 
-export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place, hint, cta, stack }: JoinFormProps) {
+export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place, hint, cta, agree, stack }: JoinFormProps) {
   const [step, setStep] = useState<"email" | "name" | "sent">("email");
   // The no-account email links here with the address filled in (?join=<email>#join).
   const mail = useKept(() => {
@@ -111,7 +114,7 @@ export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place
     const sentFrom = sentNow();
     // Through /founding (lib/billing/founding.ts): the server makes it a founding account while the offer is on.
     const founding = foundingNow();
-    const r = await post<{ ok?: boolean; sent?: boolean; me?: Me }>({ join: { name: n, email, ref: readRef(), ...(beta ? { beta } : {}), ...(sentFrom ? { sent: sentFrom } : {}), ...(founding ? { founding: true } : {}) } });
+    const r = await post<{ ok?: boolean; sent?: boolean; me?: Me }>({ join: { name: n, email, ref: readRef(), ...(beta ? { beta } : {}), ...(sentFrom ? { sent: sentFrom } : {}), ...(founding ? { founding: true } : {}), ...(agree ? { agree } : {}) } });
     if (!r.error && beta) dropBeta();
     if (!r.error && founding) dropFounding();
     if (!r.error && sentFrom) dropSent();
@@ -235,6 +238,7 @@ export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place
             {busy ? (emailOn ? "Sending your link" : "Opening") : emailOn ? "Email me my link" : "Open Merlin"}
           </button>
         </div>
+        <JoinAgree on={agree} className="lp-join-help lp-join-agree" />
         {err}
         <p className="lp-join-help" id={`${id}-help`}>
           Use the name you work under. It shows on seats you held. Your email is never shown.

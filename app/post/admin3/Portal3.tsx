@@ -7,6 +7,7 @@
  *
  *   Today      people who moved a deal, this week's counts, three people to talk to, what works and what doesn't.
  *   People     everyone, by stage; one person: where they are, the steps they took, what to do next.
+ *   Product    what people find, try and use again, and where they get stuck (Steps3.tsx). Only once steps are on file.
  *   Journey    sign-up to paying, who came back, what the ones who stayed did, value reached.
  *   Growth     where people come from, invites, plans, who is close to paying, the Crystal Ball email.
  *   Data       is it fresh, what to clean, the jobs and how full it is (Data3.tsx).
@@ -17,39 +18,44 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Admin3, DoneKey, Person, PersonPage, SignKind, SignSpan } from "@/lib/admin3";
 import type { PortalReport } from "@/lib/adminPortal";
+import { FEATURES, problemWords, type Product } from "@/lib/steps/words";
 import type { AdminStats, View } from "@/lib/tableTypes";
 import { Avatar } from "../../ui/Avatar";
+import { MonthlyInviteCard, ScheduledCard } from "../admin2/MonthlyInvite";
 import { OLD_PARTS, OldCards, healthy, type MakeSlots, type SlotKey, type Slots } from "../admin2/Portal";
 import { Ic, type IconName } from "../ui3/icons";
 import { MarkIcon } from "../ui3/illustrations";
+import { AppsCard, InvitedCard, LinksCard, balanced, type Card } from "./Has3";
+import { PersonVisits, ProblemPage, ProductPage, StuckCard, TimeCard, UsesCard, VisitPage, stepsTaken, useVisits } from "./Steps3";
 import { day, nyWall, when } from "@/lib/nyTime";
 import { goTo, useHash } from "./place";
 import { Data, Reported } from "./Data3";
 import { DONE_WORDS, SIGN_WORDS, SPAN_WORDS, STAGES, nextFor } from "./words";
 import "./admin3.css";
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
-const firstOf = (name: string) => name.split(/\s+/)[0] || name;
+export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+export const firstOf = (name: string) => name.split(/\s+/)[0] || name;
 const people = (n: number) => (n === 1 ? "person" : "people");
 
 /* ---------- small parts ---------- */
 
-const Face = ({ p, s = 40 }: { p: Pick<Person, "id" | "pic">; s?: number }) => <Avatar name="" id={p.id} pic={{ n: p.pic }} s={s} label="" className="a3-av" />;
-function Faces({ list, max = 4, s = 32 }: { list: Person[]; max?: number; s?: number }) {
+export const Face = ({ p, s = 40 }: { p: Pick<Person, "id" | "pic">; s?: number }) => <Avatar name="" id={p.id} pic={{ n: p.pic }} s={s} label="" className="a3-av" />;
+export function Faces({ list, n = list.length, max = 4, s = 32 }: { list: Person[]; /** Everyone counted, named here or not: the faces and the number after them make it. */ n?: number; max?: number; s?: number }) {
   if (!list.length) return null;
+  const more = n - Math.min(list.length, max);
   return (
     <span className="a3-faces" aria-hidden="true">
       {list.slice(0, max).map((p) => (
         <Face key={p.id} p={p} s={s} />
       ))}
-      {list.length > max ? (
-        <span className="a3-av a3-more" style={{ "--s": `${s}px` } as React.CSSProperties}>{`+${list.length - max}`}</span>
+      {more > 0 ? (
+        <span className="a3-av a3-more" style={{ "--s": `${s}px` } as React.CSSProperties}>{`+${more}`}</span>
       ) : null}
     </span>
   );
 }
 export const Tab = ({ tone = "", children }: { tone?: "" | "gold" | "moss" | "rust"; children: ReactNode }) => <span className={`a3-tab${tone ? ` a3-${tone}` : ""}`}>{children}</span>;
-const Chev = () => <Ic n="right" className="a3-i a3-chev" />;
+export const Chev = () => <Ic n="right" className="a3-i a3-chev" />;
 export const Head = ({ title, line }: { title: string; line?: string }) => (
   <header className="a3-ph">
     <h1>{title}</h1>
@@ -58,7 +64,7 @@ export const Head = ({ title, line }: { title: string; line?: string }) => (
 );
 export const What = ({ children }: { children: ReactNode }) => (
   <details className="a3-what">
-    <summary>What counts</summary>
+    <summary>How this works</summary>
     <p>{children}</p>
   </details>
 );
@@ -76,7 +82,7 @@ function StageMark({ p }: { p: Person }) {
     </span>
   );
 }
-function PersonRow({ p, line, now, right }: { p: Person; line?: string; now: number; right?: ReactNode }) {
+export function PersonRow({ p, line, now, right }: { p: Person; line?: string; now: number; right?: ReactNode }) {
   return (
     <li>
       <a className="a3-row" href={`#/p/${p.id}`} data-a3-person={p.id}>
@@ -106,12 +112,12 @@ function NumRow({ k, icon, title, sub, a }: { k: string; icon: IconName; title: 
   const c = a.counts[k];
   return <Line href={c?.who?.length ? `#/n/${k}` : undefined} icon={icon} title={title} sub={sub} n={c?.n ?? 0} />;
 }
-export function Line({ href, icon, title, sub, n }: { href?: string; icon?: IconName; title: string; sub?: string; n?: ReactNode }) {
+export function Line({ href, icon, mark, title, sub, n }: { href?: string; icon?: IconName; /** In the icon's place: a tool's real logo. */ mark?: ReactNode; title: string; sub?: string; n?: ReactNode }) {
   const inner = (
     <>
-      {icon ? (
+      {icon || mark ? (
         <span className="a3-ib2">
-          <Ic n={icon} className="a3-i" />
+          {mark ?? <Ic n={icon!} className="a3-i" />}
         </span>
       ) : null}
       <span className="a3-g">
@@ -192,6 +198,8 @@ const SIGN_WHAT: Record<SignKind, string> = {
 };
 function numberOf(k: string, a: Admin3): { title: string; what: string } | null {
   if (NUMBERS[k]) return NUMBERS[k];
+  if (k === "moved") return { title: "Moved a deal this week", what: "Moved a deal on in their pipeline since Monday." };
+  if (k.startsWith("did:")) return { title: DONE_WORDS[k.slice(4) as DoneKey] ?? "A step", what: "Everyone who took this step, at any time." };
   if (k.startsWith("src:")) return { title: a.sources.find((x) => x.key === k)?.label ?? "Where they came from", what: "How each person first reached the sign-up page." };
   const [how, kind, span] = k.split(":") as [string, SignKind, SignSpan];
   if (how === "sign" && SIGN_WORDS[kind] && SPAN_WORDS[span]) return { title: `${SIGN_WORDS[kind]}${span === "all" ? "" : `, ${SPAN_WORDS[span].toLowerCase()}`}`, what: SIGN_WHAT[kind] };
@@ -240,6 +248,7 @@ function Today({ a, by, now, view, stats, up: answers }: C) {
   const moved = w.moved[w.moved.length - 1]?.n ?? 0;
   const top = Math.max(1, ...w.moved.map((x) => x.n));
   const talk = whoOf("talk", a, by);
+  const movers = whoOf("moved", a, by);
   const tile = (label: string, n: number, k: string | null, before: number | null) => {
     const who = k ? whoOf(k, a, by) : [];
     const d = before === null ? null : n - before;
@@ -275,6 +284,11 @@ function Today({ a, by, now, view, stats, up: answers }: C) {
         <div>
           <span className="a3-big a3-xl">{moved.toLocaleString("en-US")}</span>
           <h2>{moved === 1 ? "person moved a deal this week." : "people moved a deal this week."}</h2>
+          {movers.length ? (
+            <a className="a3-movers" href="#/n/moved" aria-label="Who moved a deal this week">
+              <Faces list={movers} n={moved} max={6} s={40} />
+            </a>
+          ) : null}
         </div>
         <div className="a3-bars" role="img" aria-label={`People who moved a deal, by week: ${w.moved.map((x) => x.n).join(", ")}`}>
           {w.moved.map((x, i) => (
@@ -421,13 +435,15 @@ function NumberPage({ k, a, by, now }: C & { k: string }) {
   const n = numberOf(k, a);
   const who = whoOf(k, a, by);
   if (!n) return <Head title="That number is gone." />;
+  const all = Math.max(a.counts[k]?.n ?? 0, who.length);
   return (
     <>
       <Head title={`${n.title}.`} />
       <div className="a3-card a3-pad0">
         <div className="a3-cnt">
-          <b className="a3-big">{who.length}</b>
-          <span>{people(who.length)}</span>
+          <b className="a3-big">{all}</b>
+          <span>{people(all)}</span>
+          {all > who.length ? <span className="a3-mut">{`${who.length} shown by name`}</span> : null}
         </div>
         {who.length ? (
           <ul className="a3-list a3-people">
@@ -439,21 +455,21 @@ function NumberPage({ k, a, by, now }: C & { k: string }) {
           <p className="a3-none">No one yet.</p>
         )}
       </div>
-      <What>{n.what}</What>
+      <What>{`${n.what}${all > who.length ? " The others stay a number until Merlin may show their steps by name." : ""}`}</What>
     </>
   );
 }
 
 /* ---------- one person ---------- */
 
-const asked = async <T,>(url: string): Promise<T> => {
+export const asked = async <T,>(url: string): Promise<T> => {
   const r = await fetch(url, { headers: { accept: "application/json" } }).catch(() => null);
   const j = (await r?.json().catch(() => null)) as (T & { error?: string }) | null;
   if (!r?.ok || !j) throw new Error(j?.error ?? "Admin didn't load. Check your connection and refresh the page.");
   return j;
 };
 const mins = (n: number): [string, string] => (n < 90 ? [`${n} min`, "to opening a first company"] : n < 2880 ? [`${Math.round(n / 60)} hours`, "to opening a first company"] : [`${Math.round(n / 1440)} days`, "to opening a first company"]);
-function PersonP({ id, now }: { id: string; now: number }) {
+function PersonP({ id, now, steps, by }: { id: string; now: number; steps: boolean; by: Map<string, Person> }) {
   const [p, setP] = useState<PersonPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -465,19 +481,38 @@ function PersonP({ id, now }: { id: string; now: number }) {
       live = false;
     };
   }, [id]);
+  // Asked only for someone whose steps may be seen: anyone else's page is what it was.
+  const visits = useVisits(steps && p?.open ? p.id : null);
   if (error) return <Head title="This page didn't open." line={error} />;
   if (!p) return <p className="a3-mut" role="status">Loading this person</p>;
   const f = firstOf(p.name);
   const t = p.talk ? TONE[p.talk.kind] : p.stage === 4 ? { tag: "Paying", tone: "moss" as const } : { tag: "On the way", tone: "moss" as const };
   const track = p.open ? [0, 1, 2, 3, 4] : [0, 1, 4];
-  const facts: [string, string][] = [...(p.firstOpen !== null ? [mins(p.firstOpen)] : []), [p.credits.now.toLocaleString("en-US"), `credits now, ${p.credits.spent.toLocaleString("en-US")} spent`], ...(p.facts ? [[p.facts.toLocaleString("en-US"), p.facts === 1 ? "fact added" : "facts added"] as [string, string]] : []), ...(p.invited ? [[String(p.invited.sent), `${p.invited.sent === 1 ? "invite" : "invites"} sent, ${p.invited.joined} joined`] as [string, string]] : []), ...(p.dealsMoved !== null ? [[String(p.dealsMoved), "steps in the pipeline"] as [string, string]] : [])];
-  const step = (k: DoneKey, at: string | null, yes: boolean) => (
+  const facts: [string, string][] = [...(p.firstOpen !== null ? [mins(p.firstOpen)] : []), [p.credits.now.toLocaleString("en-US"), `credits now, ${p.credits.spent.toLocaleString("en-US")} spent`], ...(p.facts ? [[p.facts.toLocaleString("en-US"), p.facts === 1 ? "fact added" : "facts added"] as [string, string]] : []), ...(p.dealsMoved !== null ? [[String(p.dealsMoved), "steps in the pipeline"] as [string, string]] : [])];
+  const taken = stepsTaken(p, visits.list);
+  const step = (k: DoneKey, at: string | null, yes: boolean, off = false) => (
     <li key={k} className={yes ? "a3-y" : ""}>
       <Ic n={yes ? "check" : "dots"} className="a3-i" />
       <span>{DONE_WORDS[k]}</span>
-      <span className="a3-mut">{at ? day(at) : ""}</span>
+      <span className="a3-mut">{[at ? day(at) : "", off ? "removed since" : ""].filter(Boolean).join(", ")}</span>
     </li>
   );
+  const card = (k: Card) => (k === "uses" ? <UsesCard key={k} visits={visits.list} now={now} /> : k === "apps" ? <AppsCard key={k} apps={p.apps} /> : k === "links" ? <LinksCard key={k} p={p} by={by} now={now} /> : <InvitedCard key={k} p={p} by={by} now={now} />);
+  // Someone whose steps may not show yet has little to say: their steps go under their credits, so both columns end together.
+  const stepsCard = (
+    <article className="a3-card">
+      <Tab tone="moss">Steps taken</Tab>
+      {taken.done.length ? <ul className="a3-done">{taken.done.map((d) => step(d.key, d.at, true, d.off))}</ul> : <p>{`${f} has only signed up so far.`}</p>}
+      {taken.todo.length ? (
+        <details className="a3-what">
+          <summary>{`${plural(taken.todo.length, "step")} not taken`}</summary>
+          <ul className="a3-done">{taken.todo.map((k) => step(k, null, false))}</ul>
+        </details>
+      ) : null}
+      {p.open ? null : <What>{`${f}'s apps, connections, time in Merlin, pipeline, network and notes stay out of this list until Merlin may record their steps.`}</What>}
+    </article>
+  );
+  const { left, right } = balanced(p, taken.done.length, facts.length, visits.list, now);
   return (
     <>
       <section className="a3-pcard" data-a3-page={p.id}>
@@ -519,7 +554,7 @@ function PersonP({ id, now }: { id: string; now: number }) {
           </div>
           <div>
             <dt>Last visit</dt>
-            <dd>{when(p.seen, now)}</dd>
+            <dd>{when(visits.list?.[0]?.from ?? p.seen, now)}</dd>
           </div>
         </dl>
         <ol className="a3-track" style={{ gridTemplateColumns: `repeat(${track.length}, 1fr)` }} aria-label={`Stage: ${STAGES[p.stage]}`}>
@@ -531,7 +566,7 @@ function PersonP({ id, now }: { id: string; now: number }) {
           ))}
         </ol>
       </section>
-      <section className="a3-c21">
+      <section className="a3-c21 a3-even">
         <div className="a3-stack">
           <article className="a3-card a3-story">
             <Tab tone={t.tone}>{t.tag}</Tab>
@@ -541,32 +576,33 @@ function PersonP({ id, now }: { id: string; now: number }) {
               <b>{nextFor(p.talk?.kind ?? null, p.stage, f)}</b>
             </div>
           </article>
-          <article className="a3-card">
-            <Tab tone="moss">Steps taken</Tab>
-            {p.done.length ? <ul className="a3-done">{p.done.map((d) => step(d.key, d.at, true))}</ul> : <p>{`${f} has only signed up so far.`}</p>}
-            {p.todo.length ? (
-              <details className="a3-what">
-                <summary>{`${plural(p.todo.length, "step")} not taken`}</summary>
-                <ul className="a3-done">{p.todo.map((k) => step(k, null, false))}</ul>
-              </details>
-            ) : null}
-            {p.open ? null : <What>{`${f}'s pipeline, network and notes stay out of this list until Merlin may record their steps.`}</What>}
-          </article>
+          {p.open ? stepsCard : null}
+          {left.map(card)}
         </div>
-        <article className="a3-card a3-facts">
-          {facts.map((x) => (
-            <div key={x[1]}>
-              <b className="a3-big">{x[0]}</b>
-              <span className="a3-mut">{x[1]}</span>
-            </div>
-          ))}
-        </article>
+        <div className="a3-stack">
+          <article className="a3-card a3-facts">
+            {facts.map((x) => (
+              <div key={x[1]}>
+                <b className="a3-big">{x[0]}</b>
+                <span className="a3-mut">{x[1]}</span>
+              </div>
+            ))}
+          </article>
+          {p.open ? null : stepsCard}
+          <TimeCard time={visits.time} />
+          <StuckCard id={p.id} visits={visits.list} now={now} />
+          {right.map(card)}
+        </div>
       </section>
+      <PersonVisits id={p.id} visits={visits.list} error={visits.error} now={now} />
     </>
   );
 }
 
 /* ---------- Journey ---------- */
+
+/** Some steps may be shown by name and some not: what the totals leave out. */
+const HELD = "Names show for people whose steps Merlin may show. When only a few others are left, they are left out of the total too.";
 
 function Journey({ a }: C) {
   const c = [0, 1, 2, 3, 4].map((i) => a.counts[`st${i}`]);
@@ -585,7 +621,10 @@ function Journey({ a }: C) {
             </li>
           ))}
         </ol>
-        <What>Saved a first company: put one in their pipeline. Habit: moved a deal in 3 of the last 4 weeks. Both are totals, with no names, until Merlin may record members&apos; steps.</What>
+        <What>
+          Saved a first company: put one in their pipeline. Habit: moved a deal in 3 of the last 4 weeks.
+          {a.allOpen && a.someOpen ? null : a.someOpen ? ` ${HELD}` : " Both are totals, with no names, until Merlin may record members' steps."}
+        </What>
       </article>
       {a.cohorts.length ? (
         <article className="a3-card" data-a3-cohorts>
@@ -640,7 +679,7 @@ function Journey({ a }: C) {
         <ol className="a3-fun a3-lad">
           {ladder.map((k) => (
             <li key={k}>
-              <Bar label={DONE_WORDS[k]} n={a.did[k]} of={a.people.length} />
+              <Bar label={DONE_WORDS[k]} n={a.did[k]} of={a.people.length} href={a.counts[`did:${k}`]?.who?.length ? `#/n/did:${k}` : undefined} />
             </li>
           ))}
         </ol>
@@ -836,6 +875,7 @@ export const CONTROLS: { group: string; items: Control[] }[] = [
     group: "Emails",
     items: [
       { key: "starter", icon: "mail", title: "Starter and claim your seat emails", draw: slot("tools.starter") },
+      { key: "scheduled", icon: "cal", title: "Scheduled emails", draw: ({ a }) => <OldCards><ScheduledCard Card={OLD_PARTS.Card} Rows={OLD_PARTS.Rows} counts={a.health?.scheduled ?? null} /><MonthlyInviteCard Card={OLD_PARTS.Card} Rows={OLD_PARTS.Rows} counts={a.health?.monthlyInvite ?? null} /></OldCards> },
       { key: "ball", icon: "orb", title: "Crystal Ball and weekly emails", draw: growth("radar", "digest") },
       { key: "slack", icon: "chat", title: "Alerts in Slack", draw: growth("slack") },
     ],
@@ -905,6 +945,7 @@ const TABS: { key: string; icon: IconName; label: string }[] = [
   { key: "today", icon: "sun", label: "Today" },
   { key: "people", icon: "person", label: "People" },
   { key: "journey", icon: "route", label: "Journey" },
+  { key: "product", icon: "layers", label: "Product" },
   { key: "growth", icon: "sprout", label: "Growth" },
   { key: "data", icon: "loop", label: "Data" },
 ];
@@ -919,8 +960,9 @@ const follow = (e: React.MouseEvent) => {
 
 export function Portal3({ view, stats, slots: makeSlots, refresh }: { view: View; stats: AdminStats; slots: MakeSlots; refresh: () => Promise<void> }) {
   const h = useHash() || "today";
-  const [page, arg = ""] = h.split("/").map(decodeURIComponent);
-  const [data, setData] = useState<{ all: Admin3; up: boolean } | null>(null);
+  const [page, arg = "", arg2 = ""] = h.split("/").map(decodeURIComponent);
+  const [data, setData] = useState<{ all: Admin3; up: boolean; steps: string | null } | null>(null);
+  const [product, setProduct] = useState<Product | null>(null);
   const [report, setReport] = useState<PortalReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [seg, setSeg] = useState("all");
@@ -942,8 +984,10 @@ export function Portal3({ view, stats, slots: makeSlots, refresh }: { view: View
   const shownTrail = trail.current.length > 4 ? [trail.current[0], ...trail.current.slice(-3)] : trail.current;
   const back = trail.current.length > 1 ? trail.current[trail.current.length - 2] : null;
 
-  const load = useCallback(() => asked<{ all: Admin3; up: boolean }>("/api/admin/people").then((j) => (setData(j), setError(null)), (e: Error) => setError(e.message)), []);
+  const load = useCallback(() => asked<{ all: Admin3; up: boolean; steps: string | null }>("/api/admin/people").then((j) => (setData(j), setError(null)), (e: Error) => setError(e.message)), []);
   useEffect(() => void load(), [load]);
+  // Product is a page only once steps are on file: before that there is nothing it could say.
+  const tabs = data?.steps ? TABS : TABS.filter((t) => t.key !== "product");
   // The old report, for the tools that read it: asked once Controls or Data is opened.
   const controls = page === "controls" || page === "c" || page === "account" || page === "data";
   useEffect(() => {
@@ -970,6 +1014,9 @@ export function Portal3({ view, stats, slots: makeSlots, refresh }: { view: View
     if (k === "n") return (data && numberOf(v, data.all)?.title) || "Number";
     if (k === "c") return controlOf(v)?.title ?? "Controls";
     if (k === "account") return "Account";
+    if (k === "v") return "Visit";
+    if (k === "x") return problemWords(v).title;
+    if (k === "f") return FEATURES.find((x) => x.key === v)?.title ?? "People";
     return k.charAt(0).toUpperCase() + k.slice(1);
   };
 
@@ -997,7 +1044,11 @@ export function Portal3({ view, stats, slots: makeSlots, refresh }: { view: View
     );
   else if (!c) body = error ? <Head title="Admin didn't open." line={error} /> : <p className="a3-mut" role="status">Loading the numbers</p>;
   else if (page === "people") body = <People {...c} seg={seg} setSeg={setSeg} q={q} setQ={setQ} focus={focus} />;
-  else if (page === "p") body = <PersonP id={arg} now={c.now} />;
+  else if (page === "p") body = <PersonP id={arg} now={c.now} steps={!!data?.steps} by={c.by} />;
+  else if (page === "v") body = <VisitPage pub={arg} visit={arg2} p={by.get(arg) ?? null} now={c.now} />;
+  else if (page === "product" && data?.steps) body = <ProductPage by={by} product={product} set={setProduct} now={c.now} />;
+  else if (page === "f" && data?.steps) body = <ProductPage by={by} product={product} set={setProduct} now={c.now} who={[arg, arg2]} />;
+  else if (page === "x" && data?.steps) body = <ProblemPage k={arg} by={by} now={c.now} changed={() => setProduct(null)} />;
   else if (page === "n") body = <NumberPage {...c} k={arg} />;
   else if (page === "journey") body = <Journey {...c} />;
   else if (page === "growth") body = <Growth {...c} />;
@@ -1017,7 +1068,7 @@ export function Portal3({ view, stats, slots: makeSlots, refresh }: { view: View
             <MarkIcon color="#f6f2e8" />
             <span className="a3-word">Merlin</span>
           </a>
-          <div>{TABS.map((t) => item(t, "a3-ni"))}</div>
+          <div>{tabs.map((t) => item(t, "a3-ni"))}</div>
           <div className="a3-nf">
             <a className="a3-ni" href="#/controls" aria-current={root === "controls" ? "page" : undefined} data-a3-tab="controls">
               <Ic n="sliders" className="a3-i" />
@@ -1072,7 +1123,7 @@ export function Portal3({ view, stats, slots: makeSlots, refresh }: { view: View
           <main className="a3-main">{body}</main>
         </div>
         <nav className="a3-tabs" aria-label="Admin pages">
-          {TABS.map((t) => item(t, ""))}
+          {tabs.map((t) => item(t, ""))}
         </nav>
       </div>
     </div>

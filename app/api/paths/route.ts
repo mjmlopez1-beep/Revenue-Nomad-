@@ -30,6 +30,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
+import { connectStep, noteStepFor } from "@/lib/steps/store";
 import { ActionError } from "@/lib/table";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
@@ -140,11 +141,13 @@ export const POST = guarded(async (req: NextRequest) => {
       case "import": {
         if (limited(`paths-import:${key}`, 6, 60 * 60_000)) return fail("That's a lot of uploads at once. Give it a few minutes.", 429);
         const r = await importConnections(token, body.csv);
+        noteStepFor(token, connectStep("linkedin", "connected"));
         return NextResponse.json({ view: r.answer, message: r.message }, { headers: noStore });
       }
       case "importCsv": {
         if (limited(`paths-import:${key}`, 6, 60 * 60_000)) return fail("That's a lot of uploads at once. Give it a few minutes.", 429);
         const r = await importContacts(token, body.csv);
+        noteStepFor(token, connectStep("contacts_file", "connected"));
         return NextResponse.json({ view: r.answer, message: r.message }, { headers: noStore });
       }
       case "deleteCsv":
@@ -152,6 +155,7 @@ export const POST = guarded(async (req: NextRequest) => {
       case "away": {
         if (limited(`paths-away:${key}`, 240, 60 * 60_000)) return fail("That's a lot at once. Give it a few minutes.", 429);
         const on = body.on !== false;
+        if (on) noteStepFor(token, { name: "set_aside", data: { from: "warm" } });
         return NextResponse.json({ known: await setAway(token, body.key, on), message: on ? "Set aside. Merlin remembers it on every read." : "Back in People I know." }, { headers: noStore });
       }
       case "same": {
@@ -168,6 +172,7 @@ export const POST = guarded(async (req: NextRequest) => {
           d === "go" ? { do: "go", route: String(body.route ?? "").slice(0, 40) } : d === "step" ? { do: "step", step: Number(body.step), answer: String(body.answer ?? "") as never, ...(body.week === true ? { week: true } : {}) } : d === "drop" ? { do: "drop" } : null;
         if (!op) return fail("That didn't go through. Refresh the page and try again.");
         const r = await wayAct(token, body.company, op);
+        if (op.do === "go") noteStepFor(token, { name: "did", data: { action: "make_plan", ok: true } });
         return NextResponse.json({ way: r.view, message: r.message }, { headers: noStore });
       }
       case "w2search": {
@@ -201,6 +206,7 @@ export const POST = guarded(async (req: NextRequest) => {
         return fail("That didn't go through. Refresh the page and try again.");
     }
   } catch (e) {
+    if (body?.op === "import" || body?.op === "importCsv") noteStepFor(token, connectStep(body.op === "import" ? "linkedin" : "contacts_file", "failed"));
     if (e instanceof ActionError) return fail(e.message, /signed out/i.test(e.message) ? 401 : 400);
     throw e;
   }

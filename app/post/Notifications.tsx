@@ -24,6 +24,7 @@ import { useUi } from "./ui";
 import { ProLock, ProTag } from "./Billing";
 import type { View } from "@/lib/tableTypes";
 import type { AlertKind, IntegrationsView } from "@/lib/notify/types";
+import { CAP_WORDS } from "@/lib/cadence/core";
 import { FEATURE_NAME, RADAR_EVERY_WHEN, RADAR_EVERY_WORDS, type RadarEmail } from "@/lib/radar/types";
 import "./pages.css";
 import "./integrations.css";
@@ -106,13 +107,15 @@ export function Notifications({ view, onIntegrations }: { view: View; onIntegrat
   const me = ui.me;
   const plan = me.plan;
   // What the member just picked, shown until the server's answer arrives (put back if it fails).
-  const [picked, setPicked] = useState<Partial<{ radarEmail: RadarEmail; radarSlack: boolean; digest: boolean; messageEmail: boolean; peerEmail: boolean }>>({});
+  const [picked, setPicked] = useState<Partial<{ radarEmail: RadarEmail; radarSlack: boolean; digest: boolean; messageEmail: boolean; peerEmail: boolean; inviteMonthly: boolean; podPicks: boolean }>>({});
   const radarEmail = picked.radarEmail ?? me.radarEmail ?? "daily";
   const radarSlack = picked.radarSlack ?? me.radarSlack !== false;
   const digest = picked.digest ?? me.digest;
   const messageEmail = picked.messageEmail ?? me.messageEmail !== false;
   const peerEmail = picked.peerEmail ?? me.peerEmail !== false;
-  useEffect(() => setPicked({}), [me.radarEmail, me.radarSlack, me.digest, me.messageEmail, me.peerEmail]);
+  const podPicks = picked.podPicks ?? me.podPicks !== false;
+  const inviteMonthly = picked.inviteMonthly ?? me.inviteMonthly !== false;
+  useEffect(() => setPicked({}), [me.radarEmail, me.radarSlack, me.digest, me.messageEmail, me.peerEmail, me.inviteMonthly, me.podPicks]);
   const save = async (k: keyof typeof picked, v: RadarEmail | boolean) => {
     setPicked((p) => ({ ...p, [k]: v }));
     const r = await ui.act({ type: "settings", [k]: v });
@@ -158,7 +161,7 @@ export function Notifications({ view, onIntegrations }: { view: View; onIntegrat
               <Row
                 id="nt-radar"
                 title={FEATURE_NAME}
-                desc={radarEmail === "off" ? `Off. ${FEATURE_NAME} in the app still lists what's new.` : `${RADAR_EVERY_WHEN[radarEmail]} Never on a day with nothing new.`}
+                desc={radarEmail === "off" ? `Off. ${FEATURE_NAME} in the app still lists what's new.` : `${RADAR_EVERY_WHEN[radarEmail]} ${me.cadence ? CAP_WORDS : "Never on a day with nothing new."}`}
                 note={radarEmail !== "daily" && radarEmail !== "off" && radarSlack && slackView?.slack ? "What already went to your Slack isn't emailed again." : undefined}
               >
                 <div className="tp-seg nt-seg" role="radiogroup" aria-labelledby="nt-radar-t" aria-describedby="nt-radar-d">
@@ -184,6 +187,16 @@ export function Notifications({ view, onIntegrations }: { view: View; onIntegrat
               <Row id="nt-peer" title="From your peers" desc="When a peer refers a company to you or asks you to team up. One email each, never with your email address in it.">
                 <Switch id="nt-peer" on={peerEmail} onChange={(on) => void save("peerEmail", on)} />
               </Row>
+              {me.inviteMonthly !== undefined && (
+                <Row id="nt-toinvite" title="Fractionals to invite, once a month" desc={peerEmail ? "Fractionals you know who aren't on Merlin yet. It can name people from your contacts." : "Off with your peer emails. Turn on From your peers first."}>
+                  {peerEmail ? <Switch id="nt-toinvite" on={inviteMonthly} onChange={(on) => void save("inviteMonthly", on)} /> : <span className="nt-row-d">Off</span>}
+                </Row>
+              )}
+              {me.podPicks !== undefined && (
+                <Row id="nt-podpicks" title="A pod that fits, once a month" desc={peerEmail ? "Two fractionals you know who would make a pod with you. It stops once you join a pod." : "Off with your peer emails. Turn on From your peers first."}>
+                  {peerEmail ? <Switch id="nt-podpicks" on={podPicks} onChange={(on) => void save("podPicks", on)} /> : <span className="nt-row-d">Off</span>}
+                </Row>
+              )}
             </ul>
           </section>
         ) : (

@@ -85,6 +85,14 @@ import { renderDigest } from "./digest";
 import { MAX_ROLES, collectOpenRoles, scanSources, type ScanSource } from "./scan/collect";
 import { removeScreenedOut } from "./scan/remove";
 import { isBelowLead, isEntryLevel, keepsNonGtm } from "./seniority";
+import { POLICY } from "./policy/core";
+import { cadenceOn } from "./cadence/core";
+import { answerNames, namesFor } from "./policy/names";
+import { changesFor, markChanges } from "./policy/changes";
+import { recordsNow, setSteps, stepsFor } from "./policy/steps";
+import { stepsOn } from "./steps/env";
+import { agreeAtJoin, covered, namesLive, namesOut, setNames } from "./policy/agree";
+import { NAMES_SWITCH, STEPS_SWITCH } from "./policy/words";
 import { bestPosting, companyKey, companyNameFlag, isPlaceholderCompany, isTestRecordName, postingRank, sameRoleTitle, textKey, titleWithout, type CompanyNameFlag } from "./scan/clean";
 import { checkPostings, fetchPosting, type PostingFetch } from "./scan/posting";
 import { GUESS_RULE, atsSources, discover, fetchFeed, recheckGuesses, type AtsBoard, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
@@ -205,7 +213,7 @@ import { ACTIVATE_INVITERS_PAID, groupSeats, type SeatLink } from "./fractionals
 import { looksLikeTestAccount, type PeersState } from "./peersCore";
 import { connectSends, dropAsks, purgeGrow, type GrowState } from "./growCore";
 import { inviteBonusRef, listInvites, podNudge, type PodNudge, type PodPerson } from "./day1";
-import { podReachOn as podReachOnMe, podsForget, podsOn, type PodStore } from "./pods/core";
+import { podsForget, podsOn, type PodStore } from "./pods/core";
 import { cleanSentSrc, type SentLinks, type SentSrc } from "./sentWith";
 
 import type { MyTemplate, SavedSignature, StoredProposal } from "./proposals/types";
@@ -231,12 +239,14 @@ import { displayCompanyName, LINK_NOTE, tidyCompanyName, withoutLinkNote } from 
 import { isTestConversation, madeUpMembers } from "./testRecords";
 import { cleanupLine, cleanupOff, cleanupTargets, noCounts, planCleanup, planEmpty, type CleanupMark, type CleanupPart } from "./testCleanupCore";
 import { outOfRoom } from "./keptDir";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { heavyLoad, useStateHolds, useStateVersion } from "./readShare";
 import { sameBytes } from "./viewBytes";
 import { deriveRec } from "./viewWire";
 import { keepsakesOn, ownShelf, seeKeepsakes, type KeepsakesState, type RepRec } from "./keepsakes/compute";
 import { parseOperatorId, repSyncOn } from "./keepsakes/reputation";
 import { rnLinkOn } from "./rnlink/client";
+import { signInOnly } from "./rnlink/signin";
 import { landingOn, leadLandingOn } from "./landing";
 setPipelineHook(proposalToPipeline);
 export type { Action, ActionResult, View } from "./tableTypes";
@@ -455,6 +465,12 @@ interface Profile {
   messageEmailOff?: boolean;
   /** Turned off the email when a peer passes them a lead or asks them to team up (lib/peers.ts). */
   peerEmailOff?: boolean;
+  /** Turned off "Fractionals to invite, once a month" (Settings, or the email's own link; lib/inviteMonthly.ts). */
+  inviteMonthlyOff?: boolean;
+  /** Turned off "A pod that fits, once a month" (lib/cadence). */
+  podPicksOff?: boolean;
+  /** Crystal Ball's email: the member picked how often it comes themselves, daily included (daily keeps no radarEmail). RN_EMAIL_CADENCE moves only those who never did. */
+  radarPicked?: true;
   /** Asked to hear about Pro. */
   proInterest?: boolean;
   /** When they last said they asked LinkedIn for their data download (Connections, "I asked for it"): ISO. Home reminds them while the file isn't in. */
@@ -781,7 +797,7 @@ export interface State extends MessagingState {
   digest: { lastSentAt: string | null; sent: number; members: Record<string, string> };
   /** One-time changes already applied. starterFloor: the starter balance the floor was last applied at. */
   /** testCleanup: the one-time removal of the audit's test records ran (lib/testCleanup.ts): when, and the counts. testCleanupPart: a run that has not finished. */
-  flags: { starterFloor?: number; closeTier?: boolean; reachStage?: boolean; planOpens?: boolean; testCleanup?: CleanupMark; testCleanupPart?: CleanupPart };
+  flags: { starterFloor?: number; closeTier?: boolean; reachStage?: boolean; rnSignIn?: boolean; planOpens?: boolean; testCleanup?: CleanupMark; testCleanupPart?: CleanupPart };
   /** The Claude connector: connected apps (token hashes only) and saved searches. See lib/mcp. */
   connector?: ConnectorState;
   /** Fractional firms kept because a member holds a seat there (lib/firmRemoval.ts), for an admin to review. */
@@ -1000,6 +1016,8 @@ export interface State extends MessagingState {
    * Unmarking deletes the entry. Account deletion deletes it too.
    */
   testMarks?: Record<string, { at: string; by: string }>;
+  /** Problems the owner marked fixed on the admin's Product page (lib/steps/read.ts): by the problem's fixed key, when. No member in it. */
+  stepFixes?: Record<string, string>;
   /** Documents to sign (lib/documents): each member's own uploads, their fields, signers and audit trails. The PDFs are files on the volume, never here. Private like proposals. */
   documents?: StoredDocument[];
   /** Each member's saved signature (lib/proposals/memberSig.ts), by member id: typed words, or a drawn one's fingerprint (the PNG is a file on the volume). Private like proposals. */
@@ -1452,7 +1470,7 @@ useStateHolds((member, version) => tableHolds(member, version));
  */
 export const isCommittedState = (s: State) => served(s);
 /** The commit a served state came from (0 for the state as loaded); null for a draft or anything else. */
-export const committedVersion = (s: State): number | null => (served(s) ? stateVersions.get(s) ?? 0 : null);
+export const committedVersion = (s: State): number | null => (served(s) && !asideOf.has(s) ? stateVersions.get(s) ?? 0 : null);
 /**
  * Work worked out on the served state of commit `from` still holds on served state `s`: every commit since touched only
  * parts in `blind` (parts that work never reads). The carry the graph has (carryGraph), for any per-state answer: Warm
@@ -1594,8 +1612,48 @@ function seedEngCompany(seed: Seed, eid: string): string | null {
  */
 const servedStates = new WeakSet<State>();
 const served = (s: State) => servedStates.has(s);
+/* ---------- a member's Merlin read with their network set aside (lib/cadence/own.ts) ---------- */
+/**
+ * A served state read as if the member had no Google account connected, for an email that may say nothing that rests on it.
+ * Only what is told here differs; every other part is the very object the served state holds, so what was worked out once for
+ * everyone and never reads those parts (its graph, its indexes, the shared passes of lib/radar/signals.ts) is taken from
+ * `under`. What is worked out for the member is worked out anew: it is kept for this state alone, and never carried to a
+ * later one (committedVersion is null). It is read only: a change made meanwhile is made on the state served.
+ */
+const asideOf = new WeakMap<State, State>();
+/** The state served that `s` stands beside, else `s` itself. */
+export const stateUnder = (s: State): State => asideOf.get(s) ?? s;
+export const isAside = (s: State): boolean => asideOf.has(s);
+const asideNow = new AsyncLocalStorage<{ s: State; on: boolean }>();
+/** The parts an aside may change: nothing kept for everyone reads one (scripts/test-email-names.mts). */
+export const ASIDE_PARTS = ["network", "radar", "moves", "grow", "pipeline", "routes"] as const;
+export type AsideParts = Partial<Record<(typeof ASIDE_PARTS)[number], unknown>> & Partial<Pick<State, "radar" | "moves" | "grow" | "pipeline">>;
+export async function asideState(seed: Seed, s: State, parts: AsideParts): Promise<State> {
+  s = stateUnder(s);
+  await prepare(seed, s);
+  const v = { ...s, ...parts } as State;
+  servedStates.add(v);
+  asideOf.set(v, s);
+  viewGraphs.set(v, { seed, g: viewGraph(seed, s) });
+  carryQuiet(seed, s, v, ASIDE_CARRY, false);
+  prepared.set(v, { seed, p: Promise.resolve() });
+  return v;
+}
+const ASIDE_CARRY: ReadonlySet<string> = new Set(["moves"]);
+/** Every read inside `f` is of `v` (loadState), until `f` is done. */
+export async function readingAside<T>(v: State, f: () => Promise<T>): Promise<T> {
+  if (!asideOf.has(v)) return f();
+  const at = { s: v, on: true };
+  try {
+    return await asideNow.run(at, f);
+  } finally {
+    // What `f` started and left running (a refresh in the background) reads the state served from here on.
+    at.on = false;
+  }
+}
 /** The state `s` takes the place of the one served now. */
 function serve(s: State): void {
+  if (asideOf.has(s)) throw new Error("A state set aside for one member's email is never served.");
   servedStates.add(s);
   stateCache = s;
 }
@@ -1819,6 +1877,11 @@ function stateFailed(e: unknown): never {
 }
 
 export async function loadState(): Promise<State> {
+  const aside = asideNow.getStore();
+  return aside?.on ? aside.s : loadServed();
+}
+/** The state served, whatever is being read aside: what a change is made on. */
+async function loadServed(): Promise<State> {
   if (stateCache) {
     if (!inWorker() || !workerStale()) return stateCache;
     // The worker's copy is older than the file: read it again (the web process wrote since).
@@ -1902,6 +1965,12 @@ export async function loadState(): Promise<State> {
       for (const log of Object.values(s.pipeline ?? {})) n += migrateLeadsToReach(log);
       if (n) console.log(`Moved ${n} referral${n === 1 ? "" : "s"} from a peer, not written to yet, to Target.`);
       s.flags.reachStage = true;
+    }
+    // Revenue Nomad is asked with the sign-in email alone (lib/rnlink/signin.ts): answers the Google address may have found go, once, unless linked.
+    if (!s.flags.rnSignIn) {
+      const n = signInOnly(s.rnlink);
+      if (n) console.log(`Dropped ${n} Revenue Nomad answer${n === 1 ? "" : "s"} no member had linked: asked again with the sign-in email.`);
+      s.flags.rnSignIn = true;
     }
     // Open data on paid plans: companies the trial, Pro or Close opened free under the old rules move to State.planOpens, once.
     {
@@ -2127,7 +2196,8 @@ function mutate<T>(fn: (s: State, seed: Seed) => T, opts: { durable?: boolean; g
   const by = opts.by ?? (now ? () => now : undefined);
   const p = new Promise<T>((resolve, reject) => {
     queue.push({ fn, by, resolve: resolve as (v: unknown) => void, reject, ...(opts.graph ? { graph: true } : {}), ...(opts.ownGraph ? { ownGraph: true } : {}) });
-    if (!flushing) void flush();
+    // The writer's loop goes on after this change: it never starts inside a member's aside.
+    if (!flushing) asideNow.exit(() => void flush());
   });
   // Durable: answered once the change is on the disk too (a payment's webhook: its sender stops asking once answered).
   return opts.durable ? p.then(async (v) => (await saved(), v)) : p;
@@ -2224,7 +2294,7 @@ function takeSpare(seed: Seed, s: State): Graph | null {
 const spareIds = new WeakMap<Graph, Map<string, string>>();
 async function prepareForChange(own: boolean): Promise<void> {
   try {
-    const [c, sd] = await Promise.all([loadState(), loadSeed()]);
+    const [c, sd] = await Promise.all([loadServed(), loadSeed()]);
     if (own && !(spare && spare.s === c && spare.seed === sd)) {
       const steps = graphSteps(sd, c);
       let r = steps.next();
@@ -2272,7 +2342,7 @@ async function flush(): Promise<void> {
       let committed: State;
       let seed: Seed;
       try {
-        [committed, seed] = await Promise.all([loadState(), loadSeed()]);
+        [committed, seed] = await Promise.all([loadServed(), loadSeed()]);
       } catch (e) {
         taken = null;
         for (const j of batch) j.reject(e);
@@ -3809,7 +3879,7 @@ export function tableHolds(memberId: string, version: number): boolean {
   }
   return true;
 }
-function carryQuiet(seed: Seed, a: State, b: State, touched: ReadonlySet<string> | null): void {
+function carryQuiet(seed: Seed, a: State, b: State, touched: ReadonlySet<string> | null, tables = true): void {
   if (!touched || !touched.size) return;
   for (const k of touched) if (!QUIET.has(k) && !(VISIT.has(k) && sameVisitors(a, b))) return;
   const hit = viewGraphs.get(b);
@@ -3822,6 +3892,7 @@ function carryQuiet(seed: Seed, a: State, b: State, touched: ReadonlySet<string>
   const byState = personIdxs.get(hit.g);
   const p = byState?.get(a);
   if (p) byState!.set(b, p);
+  if (!tables) return;
   if (benchPointsCache?.s === a && benchPointsCache.seed === seed) benchPointsCache = { ...benchPointsCache, s: b };
   if (benchCache?.s === a && benchCache.seed === seed) benchCache = { ...benchCache, s: b };
   for (const st of [NOBODY_PARTS, OPEN_PARTS, ADMIN_PARTS]) {
@@ -5945,6 +6016,10 @@ function metricsCopy(s: State, ids: Set<string>): State {
   };
 }
 
+/** Me.pods: whether names show in pods now, and whether this member shows theirs. */
+function podsMe(s: State, id: string): Pick<Me, "pods"> {
+  return podsOn() ? { pods: { reach: namesLive(), names: namesOut(s)(id) } } : {};
+}
 /**
  * An admin with nothing on file, on no plan (adminView's shared records). Its email is empty and it is in no list of
  * members, so no token, sign-in or address leads to it; isAdmin knows it as this object alone.
@@ -6010,6 +6085,8 @@ const JOIN_NAME_RE = /^\p{L}[\p{L}'’.-]*(?: \p{L}[\p{L}'’.-]*)+$/u;
  */
 export async function joinMember(
   nameRaw: unknown, emailRaw: unknown, ref?: unknown, ip = "local", operatorSecret?: string | null, betaRaw?: unknown, sentRaw?: unknown, foundingRaw?: unknown,
+  /** The policy version named beside the button they pressed (lib/policy/words.ts JOIN_AGREE), or nothing. */
+  agreeRaw?: unknown,
 ): Promise<Member & { existing?: boolean }> {
   const ipHash = createHash("sha256").update("rn-ip:" + ip).digest("hex").slice(0, 16);
   return mutate((s, seed) => {
@@ -6050,6 +6127,8 @@ export async function joinMember(
     };
     s.members.push(m);
     keepIp(s, m.id, ipHash);
+    // A new member only: an address that has an account was answered above, and its owner agrees for themselves.
+    agreeAtJoin(s, m.id, agreeRaw, Date.now());
     // Joined through /founding while the offer is on (RN_FOUNDING=1, lib/billing/founding.ts): a founding account, so its
     // trial is the founding one and Pro monthly gets the founding price. With the offer off it is a normal join.
     if (foundingRaw === true && foundingOn()) {
@@ -8872,11 +8951,13 @@ export async function moveState(
  */
 export async function pinFreeMove(token: string | null, pub: string, nowMs = Date.now()): Promise<void> {
   const day = new Date(nowMs).toISOString().slice(0, 10);
+  const aside = !!asideNow.getStore()?.on;
   await mutate((s, seed) => {
     const me = memberByToken(seed, token, s);
     if (!me || crystalOf(s, me.id, nowMs) !== "one") return;
     const log = ((s.moves ??= {})[me.id] ??= emptyMoveLog());
-    if (log.free?.day === day && log.free.id === pub) return;
+    // Worked out aside, for an email: today's free move Home already showed them stays.
+    if (log.free?.day === day && (log.free.id === pub || aside)) return;
     log.free = { day, id: pub };
   });
 }
@@ -9613,6 +9694,7 @@ async function fullView(
     const prof = s.profiles[me.id] ?? {};
     const { earned, resetsAt } = earning(s, me.id, nowMs);
     const joinedMe = joinedById.get(me.id);
+    const names = namesFor(s, me.id, seed.members.some((m) => m.id === me.id) || !!joinedMe?.proven);
     meRec = {
       id: me.id,
       name: me.name,
@@ -9632,7 +9714,10 @@ async function fullView(
       ...planCounts(s, g, idx, me.id, nowMs),
       started: startedOf(s, me.id, me.email),
       ...((d) => (d ? { day1: d } : {}))(day1Of(seed, s, me, nowMs)),
-      ...(podsOn() ? { pods: { reach: podReachOnMe() } } : {}), ...(process.env.RN_WARM2 === "1" ? { warm2: true as const } : {}),
+      ...podsMe(s, me.id),
+      steps: stepsFor(s, me.id, nowMs, stepsOn()),
+      ...((c) => (c.length ? { changes: c } : {}))(changesFor(s, me.id, nowMs)),
+      ...(process.env.RN_WARM2 === "1" ? { warm2: true as const } : {}),
       milestone: milestoneOf(s, me.id, nowMs),
       sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, pickExempt(s, me.id, ownSeatAt)).earned),
       earned24h: earned,
@@ -9659,6 +9744,12 @@ async function fullView(
       unread: unreadCount(s, me.id, conversationShown(seed, s, me.id)),
       messageEmail: !prof.messageEmailOff,
       peerEmail: !prof.peerEmailOff,
+      // Its switch shows once the email can come to them (lib/inviteMonthly.ts monthlyFor), and to an admin before that (they can send it to themselves).
+      ...(((process.env.RN_INVITE_MONTHLY === "1" || cadenceOn()) && covered(s, me.id)) || admin ? { inviteMonthly: !prof.inviteMonthlyOff } : {}),
+      ...(cadenceOn() || admin ? { podPicks: !prof.podPicksOff } : {}),
+      ...(cadenceOn() ? { cadence: true as const } : {}),
+      // "Can Merlin's emails name people you know?" (lib/policy/names.ts): only with Google connected and the emails on.
+      ...(names ? { names } : {}),
       partners: !prof.partnersOff,
       // Fractionals: "Show me in the Fractionals directory" (null: not chosen yet). Referral partners' old switch off reads as out.
       fractionals: prof.fractionals ?? (prof.partnersOff ? false : null),
@@ -9707,7 +9798,7 @@ async function fullView(
       sentWith: sentWithShown(s, me.id, nowMs),
       radar: ((x) => x.email !== "off" || x.slack)(radarPrefs(prof)),
       // Notifications: how often the Crystal Ball email comes, and whether it posts to Slack.
-      radarEmail: radarPrefs(prof).email,
+      radarEmail: radarPrefs(prof, cadenceOn()).email,
       radarSlack: radarPrefs(prof).slack,
       proInterest: !!prof.proInterest,
       ...(prof.linkedinRequestedAt ? { linkedinRequestedAt: prof.linkedinRequestedAt } : {}),
@@ -13801,6 +13892,39 @@ export async function perform(
             s.profiles[me.id] = p;
             return { message: a.peerEmail ? "Merlin emails you when a peer refers a company to you or asks you to team up." : "Peer emails are off. Referrals and team-ups still show on Home and in Peers." };
           }
+          if (typeof a.names === "boolean") {
+            const proven = seed.members.some((m) => m.id === me.id) || !!s.members.find((m) => m.id === me.id)?.proven;
+            if (!answerNames(s, me.id, a.names, proven, Date.now())) throw new ActionError("Connect Google first, then answer.");
+            return { message: a.names ? "Saved. Merlin's emails to you can name people you know." : "Saved. Merlin's scheduled emails leave your Google account out." };
+          }
+          if (typeof a.podNames === "boolean") {
+            if (!setNames(s, me.id, a.podNames, Date.now())) throw new ActionError("Names can't show in pods yet.");
+            return { message: a.podNames ? NAMES_SWITCH.on : NAMES_SWITCH.off };
+          }
+          // "Let Merlin record what I do". Off: from this write on nothing of theirs is kept, and what was is deleted.
+          if (typeof a.steps === "boolean") {
+            setSteps(s, me.id, a.steps, nowMs);
+            return { message: a.steps ? (recordsNow(s, me.id, nowMs) ? STEPS_SWITCH.turnedOn : "On.") : STEPS_SWITCH.turnedOff };
+          }
+          // The card about what is new: on their screen, or closed. An admin looking at Merlin as a member marks nothing.
+          if (a.changesShown || a.changesClosed) {
+            if (!(opts.asMember && isAdmin(me))) markChanges(s, me.id, a.changesClosed ?? a.changesShown, !!a.changesClosed, nowMs);
+            return { message: "" };
+          }
+          if (typeof a.podPicks === "boolean") {
+            const p = { ...(s.profiles[me.id] ?? {}) };
+            if (a.podPicks) delete p.podPicksOff;
+            else p.podPicksOff = true;
+            s.profiles[me.id] = p;
+            return { message: a.podPicks ? "On. It comes once a month until you join your first pod." : "Off. Merlin won't email you about pods that fit again." };
+          }
+          if (typeof a.inviteMonthly === "boolean") {
+            const p = { ...(s.profiles[me.id] ?? {}) };
+            if (a.inviteMonthly) delete p.inviteMonthlyOff;
+            else p.inviteMonthlyOff = true;
+            s.profiles[me.id] = p;
+            return { message: a.inviteMonthly ? "On. It comes once a month, when fractionals you know aren't on Merlin." : "Off. Merlin won't send Fractionals to invite again." };
+          }
           if (typeof a.messageEmail === "boolean") {
             const p = { ...(s.profiles[me.id] ?? {}) };
             if (a.messageEmail) delete p.messageEmailOff;
@@ -13815,12 +13939,15 @@ export async function perform(
             const p = { ...(s.profiles[me.id] ?? {}) };
             const was = radarPrefs(p);
             // The switch before Notifications turned both off: each part keeps what it was.
+            const both = !!p.radarOff;
             delete p.radarOff;
-            p.radarEmail = was.email;
+            // Slack alone changed: the email keeps what the member picked, or that they never did.
+            if (both) p.radarEmail = "off";
             if (!was.slack) p.radarSlackOff = true;
             if (choice) {
               if (choice === "off" && was.email !== "off") addSignal(s, me.id, "radar_off", "notifications", now);
               p.radarEmail = choice as RadarEmail;
+              p.radarPicked = true;
             }
             if (typeof a.radarSlack === "boolean") {
               if (a.radarSlack) delete p.radarSlackOff;
@@ -13834,7 +13961,7 @@ export async function perform(
               message:
                 choice === "off"
                   ? `The ${FEATURE_NAME} email is off. ${FEATURE_NAME} in the app still lists what's new.`
-                  : `The ${FEATURE_NAME} email comes ${choice === "daily" ? "on mornings when something moved" : choice === "twice" ? "twice a week, Monday and Thursday" : "once a week, on Mondays"}.`,
+                  : `The ${FEATURE_NAME} email comes ${choice === "daily" ? `on mornings when something moved${cadenceOn() ? ", up to 3 emails a week in all" : ""}` : choice === "twice" ? "twice a week, Monday and Thursday" : "once a week, on Mondays"}.`,
             };
           }
           if (typeof a.radar === "boolean") {
@@ -14142,6 +14269,8 @@ export async function perform(
           }
           // Day 1's snapshot, once: the Day 1 done card's "before", from the member's own counts (the warm count is the page's).
           if (a.what === "start") {
+            const shown = (a as { changesShown?: unknown }).changesShown;
+            if (shown && !(opts.asMember && isAdmin(me))) markChanges(s, me.id, shown, false, nowMs);
             if (j.start) return { message: "" };
             const w = Number((a as { warm?: unknown }).warm);
             const pipe = s.pipeline?.[me.id]?.entries ?? [];
@@ -14433,7 +14562,7 @@ export async function perform(
       ...(opts.workflow ? { spent: balBefore - balance(s, me.id) } : {}),
       me: {
         ...shownBalance(balance(s, me.id)), meter: meterFor(s, me.id, nowMs), earned24h: earned, earnResetsAt: resetsAt, held: heldFor(s, me.id), pending: pendingFor(s, me.id), ...((w) => (w.length ? { waitCos: w } : {}))(waitCosFor(s, me.id)), added, unlocked, holdersUnlocked, companiesUnlocked, contactsUnlocked,
-        unlocksLeft: unlockRoom(s, me.id, nowMs).left, freeCompany: freeCompanyLeft(s, me.id, nowMs), ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)), ...((f) => (f ? { freeMove: f } : {}))(freeMoveOf(s, me.id, nowMs)), ...planCounts(s, g, memberIndex(seed, s), me.id, nowMs), started: startedOf(s, me.id, me.email), ...((d) => (d ? { day1: d } : {}))(day1Of(seed, s, me, nowMs)), ...(podsOn() ? { pods: { reach: podReachOnMe() } } : {}), ...(process.env.RN_WARM2 === "1" ? { warm2: true as const } : {}), milestone: milestoneOf(s, me.id, nowMs), sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, exemptPick).earned),
+        unlocksLeft: unlockRoom(s, me.id, nowMs).left, freeCompany: freeCompanyLeft(s, me.id, nowMs), ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)), ...((f) => (f ? { freeMove: f } : {}))(freeMoveOf(s, me.id, nowMs)), ...planCounts(s, g, memberIndex(seed, s), me.id, nowMs), started: startedOf(s, me.id, me.email), ...((d) => (d ? { day1: d } : {}))(day1Of(seed, s, me, nowMs)), ...podsMe(s, me.id), ...(process.env.RN_WARM2 === "1" ? { warm2: true as const } : {}), milestone: milestoneOf(s, me.id, nowMs), sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, exemptPick).earned),
       },
     };
   }, { graph: true, ownGraph: GRAPH_WRITERS.has(String(a?.type)), by: () => doing }).catch((e) => {
@@ -14444,6 +14573,11 @@ export async function perform(
     }
     throw e;
   });
+  // "Let Merlin record what I do" off: what was recorded goes now (lib/steps/store.ts), not at the next look.
+  if (a?.type === "settings" && (a as { steps?: unknown }).steps === false) {
+    const me = await memberForToken(token);
+    if (me) await (await import("./steps/store")).wipeStepsSoon(me.id);
+  }
   if (out.refused) throw new ActionError(out.refused);
   // A claim through an invite opened a conversation: the inviter hears about it the way they hear about a message (lib/messages.ts).
   const carried = out as { connected?: string };
@@ -15199,7 +15333,7 @@ export const tableInternals = {
   // The next-client radar (lib/radar) reads hires and open roles the way the table does, and records its product signals.
   belowLead, offBarRole, isUnseen, addSignal,
   // How a Crystal Ball company opens for the member today (its email's buttons say the same).
-  crystalOf,
+  crystalOf, freeMoveOf,
   // Own sites (lib/ownsites): Undo takes every found email back, with refunds; members whose own choice keeps them out of view are never read.
   refundOwnEmails, privateMemberKeys,
   // Peers (lib/peers.ts): a passed lead's company opens for the peer free; the passer's credits go within the daily earning cap.
@@ -15266,7 +15400,11 @@ export async function claimPathFor(engagementPubId: string): Promise<string | nu
  * locked by an open role. `named`: a name from public profiles is on it (Remove my name applies).
  * Never a person's name.
  */
+/** The version signing up agrees to, for the line beside each sign-up button (app/ui/JoinAgree.tsx). Always said, so every new account records it. */
+export const joinAgree = (): { agree: string } => ({ agree: POLICY.version });
 export interface ClaimPage {
+  /** Joining here agrees to this version of the Privacy Policy, and the page says so beside the button. */
+  agree?: string;
   status: "invalid" | "open" | "held" | "yours" | "waiting" | "signin";
   /** `ended`: the seat's status is Ended, and `end` its end month or year when on file (the page reads "2023 to 2025", not "since 2023"). */
   seat: { role: string | null; fn: string | null; company: string | null; start: string | null; end?: string | null; ended?: boolean; named: boolean; found: ClaimFound } | null;
@@ -15302,7 +15440,7 @@ export async function claimPage(token: unknown, memberToken: string | null, ref?
   const g = viewGraph(seed, s);
   const id = seatForToken(token, seatIdsOf(g));
   const e = id ? g.engagements.get(id) : undefined;
-  const base = { me: me ? { first: firstName(me.name), ...(landingOn() ? { next: s.profiles[me.id]?.onboarded ? ("seat" as const) : ("setup" as const) } : {}) } : null, email: emailEnabled(), inviter: await inviterName(ref).catch(() => null) };
+  const base = { me: me ? { first: firstName(me.name), ...(landingOn() ? { next: s.profiles[me.id]?.onboarded ? ("seat" as const) : ("setup" as const) } : {}) } : null, email: emailEnabled(), inviter: await inviterName(ref).catch(() => null), ...joinAgree() };
   if (!e) return { ...base, status: "invalid", seat: null };
   const idx = memberIndex(seed, s);
   const tracks = tracksOf(seed, s);
@@ -17586,7 +17724,7 @@ let digestRunning = false;
  * hasn't had one in the last 6 days. Empty in a week with no new
  * open roles. Server-side only (it holds every member's email).
  */
-export async function digestList(nowIso: string | undefined, base: string): Promise<{ memberId: string; data: DigestData }[]> {
+export async function digestList(nowIso: string | undefined, base: string, only?: string): Promise<{ memberId: string; data: DigestData }[]> {
   const now = iso(nowIso, new Date().toISOString());
   const nowMs = Date.parse(now);
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
@@ -17700,6 +17838,7 @@ export async function digestList(nowIso: string | undefined, base: string): Prom
   const joined = new Set(s.members.map((m) => m.id));
   const out: { memberId: string; data: DigestData }[] = [];
   for (const m of idx.all) {
+    if (only && m.id !== only) continue;
     if (!m.email || !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(m.email)) continue;
     if (!everyone && !s.seen[m.id] && !s.profiles[m.id] && !joined.has(m.id)) continue;
     const prof = s.profiles[m.id] ?? {};
@@ -17741,6 +17880,7 @@ export async function digestList(nowIso: string | undefined, base: string): Prom
     // Real counts only (buildMap), and only a week with something new on the map (lib/growCore.ts mapWeekWords).
     let map: DigestData["map"];
     try {
+      await (await import("./radar")).warmCrystal(seed, s, m, nowMs);
       const mc = growMod.mapCountsOf(seed, s, m, nowMs);
       if (mc.newWeek > 0 || mc.newFr > 0) map = { fractionals: mc.fractionals, paths: mc.paths, known: mc.known, linked: mc.linked, sight: mc.sight, held: mc.held, newWeek: mc.newWeek, newFr: mc.newFr, url: linker("/?p=network") };
     } catch (e) {
@@ -17787,7 +17927,8 @@ export async function digestList(nowIso: string | undefined, base: string): Prom
  * Returns how many were sent.
  */
 export async function sendDigests(nowIso?: string, origin?: string): Promise<number> {
-  if (!digestOn() || digestRunning) return 0;
+  // RN_EMAIL_CADENCE: the weekly email goes Sundays instead, in each member's own time zone (lib/cadence/run.ts).
+  if (!digestOn() || cadenceOn() || digestRunning) return 0;
   const base = (publicBase() || origin || "").replace(/\/$/, "");
   if (!base) {
     console.error("weekly email not sent: set RN_PUBLIC_URL so it can link back");

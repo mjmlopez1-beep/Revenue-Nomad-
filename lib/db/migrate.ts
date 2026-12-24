@@ -11,6 +11,7 @@ import { feedSchema } from "./affects";
 import { readModelTables } from "../views/schema";
 import { schemaExact } from "./exact";
 import { anyClaims, schemaClaims } from "./claims";
+import { schemaSteps } from "../steps/env";
 
 export interface Migration {
   version: number;
@@ -29,6 +30,9 @@ export const MIGRATIONS: Migration[] = [
 ];
 /** The read models' own (lib/views), run only when they are on. Numbered from 1000, apart from the mirror's. */
 export const READ_MODEL_MIGRATIONS: Migration[] = [{ version: 1000, name: "read models", sql: readModelTables }];
+
+/** The steps members take (lib/steps), run only when they are on. */
+export const STEPS_MIGRATIONS: Migration[] = [{ version: 2000, name: "steps and their weekly totals", sql: schemaSteps }];
 
 export async function migrate(pool: Pool, list: Migration[] = MIGRATIONS): Promise<{ applied: number[] }> {
   const client = await pool.connect();

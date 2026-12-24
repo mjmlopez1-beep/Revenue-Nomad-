@@ -9,7 +9,7 @@
  *
  * Disconnecting an agent stays on /api/oauth/apps.
  */
-import { sendOn } from "@/lib/send";
+import { sendFor } from "@/lib/send";
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
 import { agentAccessOpen, loadState, memberForToken } from "@/lib/table";
@@ -29,7 +29,7 @@ const SIGNED_OUT = "You're signed out. Sign in again to see your agents.";
 
 async function viewFor(memberId: string, email?: string | null) {
   const [s, apps, open] = await Promise.all([loadState(), connectedApps(memberId), agentAccessOpen(memberId).catch(() => true)]);
-  return agentViewIn(s, memberId, apps, { network: networkOn(), paths: pathsOn(), granola: granolaOn(), calls: callTriggersOn(), send: sendOn(), soon: soonOf(email ?? (s.members.find((m) => m.id === memberId)?.email ?? null)) }, !open);
+  return agentViewIn(s, memberId, apps, { network: networkOn(), paths: pathsOn(), granola: granolaOn(), calls: callTriggersOn(), send: sendFor(s, memberId), soon: soonOf(email ?? (s.members.find((m) => m.id === memberId)?.email ?? null)) }, !open);
 }
 
 export const GET = guarded(async (req: NextRequest) => {

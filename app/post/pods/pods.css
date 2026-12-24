@@ -12,6 +12,7 @@
 .pd-sub { margin: 6px 0 0; color: var(--pd-muted); font-size: 16px; }
 .pd-lede { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 16px; color: var(--pd-ink2); }
 .pd-line { margin: 0; font-size: 16px; line-height: 1.45; color: var(--pd-ink2); }
+.pd-need-line { text-wrap: pretty; }
 .pd-muted { color: var(--pd-muted); font-size: 14px; }
 .pd-warn { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--pd-gold-wash); color: #7a540c; font-size: 14px; }
 .pd-empty { margin: 0; padding: 20px; border: 1px dashed var(--pd-line); border-radius: 14px; color: var(--pd-muted); font-size: 16px; text-align: center; }
@@ -250,6 +251,7 @@
 
 /* share */
 .pd-switchrow { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
+.pd-card.pd-switchrow { flex-flow: row nowrap; padding: 16px 22px; }
 .pd-switch { flex: none; width: 52px; height: 30px; border-radius: 999px; border: 0; background: #c9d0cc; position: relative; cursor: pointer; }
 .pd-switch span { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: left .15s; }
 .pd-switch.on { background: var(--pd-forest); }
@@ -341,8 +343,8 @@
 .pd-ov-card { padding: 24px; gap: 12px; }
 .pd-ov-card > .pd-acts { margin-top: auto; padding-top: 8px; }
 .pd-ov-card .pd-h2 { font-size: 20px; }
-.pd-ov-co { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.pd-ov-coname { flex: 1; min-width: 0; font-size: 16px; line-height: 22px; overflow-wrap: anywhere; } /* A company keeps its whole name: it wraps, never "Fintech company o..." */
+.pd-ov-co { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0; }
+.pd-ov-coname { flex: 1 1 min-content; min-width: 0; font-size: 16px; line-height: 22px; overflow-wrap: break-word; } /* A company keeps its whole name: it wraps, never "Fintech company o..." */
 .pd-ov-mates { display: inline-flex; flex: none; }
 .pd-ov-mates .av { box-shadow: 0 0 0 2px #fff; border-radius: 50%; }
 .pd-ov-mates .av + .av { margin-left: -8px; }
@@ -359,3 +361,4 @@
 .pd-setrow:hover { background: #f5f7f6; }
 .pd-setrow.warn b { color: #7a2a12; }
 .pd-rename { gap: 12px; }
+@media (max-width: 600px) { .pd-person > .pd-grow { flex: 1 1 100%; } }

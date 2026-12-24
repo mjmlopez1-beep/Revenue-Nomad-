@@ -14,6 +14,7 @@
  * when the server measured it. A small or empty network says so plainly.
  */
 import { useMemo } from "react";
+import { onlyYou } from "@/lib/policy/words";
 import { CompanyLogo, IconCheck, IconChevron, IconLock } from "../../ui/shared";
 import { Prop } from "../../ui/fractions/lazy";
 import { tookWords, type NetCompanyView, type NetworkView, type SyncStage } from "@/lib/google/types";
@@ -63,7 +64,7 @@ export function Mapping({ view }: { view: NetworkView }) {
         })}
       </ol>
       <p className="nf-fine">
-        <IconLock size={12} /> Read-only. Merlin never reads a meeting title, a note or an email, and only you see the result.
+        <IconLock size={12} /> Read-only. Merlin never reads a meeting title, a note or an email. {onlyYou("the result")}
       </p>
     </div>
   );
@@ -201,7 +202,7 @@ export function Found({
             ) : null}
             <span className="nf-sp" />
             <span className="nf-private">
-              <IconLock size={12} /> Only you see this. {n === 1 ? "This company is" : n === 2 ? "Both companies are" : `All ${withCommas(n)} companies are`} now named for you, free.
+              <IconLock size={12} /> {onlyYou("this")} {n === 1 ? "This company is" : n === 2 ? "Both companies are" : `All ${withCommas(n)} companies are`} now named for you, free.
             </span>
           </div>
         </>
@@ -234,7 +235,7 @@ export function Found({
             </button>
             <span className="nf-sp" />
             <span className="nf-private">
-              <IconLock size={12} /> Only you see this.
+              <IconLock size={12} /> {onlyYou("this")}
             </span>
           </div>
         </>

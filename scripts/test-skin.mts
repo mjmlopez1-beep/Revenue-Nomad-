@@ -721,7 +721,10 @@ main()
               check("browser desktop: the rings keep turning with no scroll (every ring moved in a second)", r0.every((a: number, i: number) => Math.abs(a - r1[i]) > 0.05), { r0, r1 });
               // The note types in line by line: mid-way, the first line is in and the last not yet.
               await at(3620);
-              const spans = await pg.evaluate(() => [...document.querySelectorAll(".card-note p span")].map((e) => +getComputedStyle(e).opacity));
+              // The story draws frame by frame to where the scroll is, so a slow machine gets there later: waited for, then read as it stands.
+              const lines = () => pg.evaluate(() => [...document.querySelectorAll(".card-note p span")].map((e) => +getComputedStyle(e).opacity));
+              let spans = await lines();
+              for (let i = 0; i < 100 && !(spans[0] > 0.5); i++) (await new Promise((r) => setTimeout(r, 100)), (spans = await lines()));
               check("browser desktop: the drafted note's lines come in one after another", spans[0] > 0.5 && spans[spans.length - 1] < 0.05, spans);
               await at(4560);
               const lis = await pg.evaluate(() => [...document.querySelectorAll(".card-wf li")].map((e) => +getComputedStyle(e).opacity));

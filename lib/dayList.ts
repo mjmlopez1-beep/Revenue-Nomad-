@@ -55,7 +55,10 @@ export async function homeDay(token: string | null, zone: string | null = null, 
   const m = memberByToken(seed, token, s);
   if (!m) return null;
   const tz = realZone(zone) ?? zoneOf(s, m.id);
-  const k = `${committedVersion(s)}|${token}|${tz}|${since ?? ""}`;
+  // A state set aside for one email, or a change not saved yet, has no version: its day is its own and never kept.
+  const ver = committedVersion(s);
+  if (ver === null) return build(token, tz, nowMs, since);
+  const k = `${ver}|${token}|${tz}|${since ?? ""}`;
   const hit = flights.get(k) ?? kept.get(k);
   if (hit && Math.abs(nowMs - hit.at) < KEEP_MS && localDay(nowMs, tz) === localDay(hit.at, tz) && dayOf(nowMs) === dayOf(hit.at)) return hit.v;
   const v = build(token, tz, nowMs, since);

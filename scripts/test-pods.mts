@@ -29,6 +29,7 @@
  *     plan names its company, what the pod adds, joins in one line.
  */
 import { createHmac } from "node:crypto";
+import { joinedWith18 } from "./policyOn.mts";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -184,6 +185,7 @@ async function main() {
   process.env.RN_PODS = "1";
   process.env.RN_POD_REACH = "1";
   await PA.importConnections(JO, CONNECTIONS);
+  check("RN_POD_REACH on: a member from before Privacy 1.8 has names off, and nothing asks", (await t.buildView(JO)).me?.pods?.names === false && !("agree" in (await t.buildView(JO)).me!));
   // Otto asked to be removed at Cedar (Remove my name).
   const leaderKey = (companyId: string, name: string) => createHmac("sha256", "test-id-secret-not-real").update(`leader:${companyId}:${nameKey(name)}`).digest("base64url").slice(0, 20);
   await T.mutate((s) => {
@@ -200,6 +202,7 @@ async function main() {
   const POD = started.pod!;
   check("the starter is asked too: nothing of theirs shows until they say yes", (await P.podView(JO, POD)).myShare === null);
   await P.podAct(JO, { op: "share", pod: POD, on: true });
+  await T.mutate((s) => joinedWith18(s, ["mem_jo", "mem_bo", "mem_pro", "mem_rita", "mem_nell"]));
   check("any member can start one, and leads it", !!POD && (await P.podsList(JO)).pods[0]?.isLeader === true);
   const ids = ["mem_bo", "mem_pro", "mem_rita", "mem_nell", "mem_sam"];
   for (const id of ids) await P.podAct(JO, { op: "invite", pod: POD, member: pub(id) });
@@ -272,9 +275,9 @@ async function main() {
   console.log("\n3. Sharing");
   const proPod = await P.podView(PRO, POD);
   const north = (v: typeof proPod) => v.targets.find((x) => x.id === pub(NORTH));
-  check("both said yes: Jordan's contact at Northwind is a path for Pat (1 step)", north(proPod)?.label === "1 step" && north(proPod)!.ties.some((x) => x.mate === pub("mem_jo") && x.level === "knows"), north(proPod));
+  check("Jordan agreed: Jordan's contact at Northwind is a path for Pat (1 step)", north(proPod)?.label === "1 step" && north(proPod)!.ties.some((x) => x.mate === pub("mem_jo") && x.level === "knows"), north(proPod));
   const samPod = await P.podView(SAM, POD);
-  check("Sam hasn't answered: Jordan's contacts don't reach Sam", !north(samPod)?.ties.some((x) => x.mate === pub("mem_jo")), north(samPod));
+  check("Sam hasn't agreed: Jordan's own agreement decides, so Jordan's contacts reach Sam", !!north(samPod)?.ties.some((x) => x.mate === pub("mem_jo")), north(samPod));
   const reachPro = await P.reachView(PRO, POD, "", "");
   const reachS = json(reachPro);
   check("Our reach names Dana for Pat, with Jordan as the one who knows her", reachS.includes("Dana Whitfield") && reachPro.companies.some((c) => c.people.some((x) => x.name === "Dana Whitfield" && x.ask?.first === "Jordan")));
@@ -302,6 +305,107 @@ async function main() {
   await P.podAct(JO, { op: "source", source: "file", on: true });
   check("switched back on: it shows again", json(await P.reachView(PRO, POD, "", "")).includes("Dana Whitfield"));
 
+  /* ---------- 3b. names on by their own agreement ---------- */
+  console.log("\n3b. Joined with 1.8 (agreed), from before (the rest), and what stays off");
+  {
+    type Say = "turned on" | "unasked" | "no" | "count" | "agreed" | "agreed and said yes before" | "agreed, no to this pod" | "agreed, names off, count";
+    const SAYS: Say[] = ["turned on", "unasked", "no", "count", "agreed", "agreed and said yes before", "agreed, no to this pod", "agreed, names off, count"];
+    const say = (id: string, v: Say) =>
+      T.mutate((s) => {
+        const p = s.pods!.list.find((x) => x.id === POD)!;
+        const m = p.members.find((x) => x.id === id)!;
+        m.share = v === "unasked" || v === "agreed" || v === "turned on" ? null : !/^no$|no to/.test(v);
+        const g = (s.grow ??= {} as never) as { agreed?: Record<string, unknown> };
+        g.agreed ??= {};
+        if (/^agreed/.test(v)) g.agreed[id] = { v: "1.8", at: ago(1), how: "join", google: [] };
+        else if (v === "turned on") g.agreed[id] = { v: "1.8", at: ago(1), how: "switch", google: [] };
+        else delete g.agreed[id];
+        const sh = { ...C.shareOf(s.pods, id) };
+        delete sh.names;
+        s.pods!.share[id] = /names off/.test(v) ? { ...sh, names: false } : sh;
+        p.version++;
+      });
+    const WHO = /Dana|Whitfield|Cora|Deciderqa|"CEO"|\bCEO\b|"CFO"|\bCFO\b|Name hidden|"(Strong|Warm|Established|Dormant|Connected)"/;
+    /** What Pat reads of Jordan's people: named, counted or nothing. */
+    const level = async () => {
+      const [pod, mate, reach, role] = [await P.podView(PRO, POD), await P.mateView(PRO, POD, pub("mem_jo")), await P.reachView(PRO, POD, "", ""), await P.reachView(PRO, POD, "", "cfo")];
+      const tie = !!pod.targets.find((x) => x.id === pub(NORTH))?.ties.some((x) => x.mate === pub("mem_jo") && x.level === "knows");
+      // Pat's own ways in are in Pat's own view: only lines about Jordan are read here.
+      const all = json({ lines: [...pod.targets, ...pod.opened].map((x) => x.line).filter((l) => /^Jordan/.test(l)), mate, reach, role });
+      const asked = await P.podAct(PRO, { op: "ask", pod: POD, mate: pub("mem_jo"), key: danaKey, company: pub(NORTH) }).then(() => "asked", (e: Error) => e.message);
+      await T.mutate((s) => {
+        const p = s.pods!.list.find((x) => x.id === POD)!;
+        s.conversations = (s.conversations ?? []).filter((c) => !p.asks.some((a) => a.conv === c.id));
+        p.asks = [];
+      });
+      const got = WHO.test(all) ? "names" : tie || mate.rows.some((r) => r.tie.kind === "person") || reach.companies.length ? "count" : "nothing";
+      return { got, asked, role: role.companies.length, bare: noContactDetails([pod, mate, reach]) };
+    };
+    for (const jo of SAYS)
+      for (const pro of SAYS) {
+        await say("mem_jo", jo);
+        await say("mem_pro", pro);
+        const shows = (v: Say) => v === "turned on" || v === "agreed" || v === "agreed and said yes before";
+        const counts = (v: Say) => v === "count" || v === "agreed, names off, count";
+        // Names rest on Jordan's own agreement alone. A count still takes a yes from both (showing names is more).
+        const want = shows(jo) ? "names" : counts(jo) && (counts(pro) || shows(pro)) ? "count" : "nothing";
+        const l = await level();
+        check(`Jordan: ${jo}. Pat: ${pro}. Pat reads ${want}`, l.got === want && l.bare && (want === "names" ? l.asked === "asked" && l.role > 0 : l.asked !== "asked" && l.role === 0), l);
+      }
+    // Three in one pod: one shares names with Pat, one a count. Nobody counted is named, or told apart.
+    await say("mem_jo", "count");
+    await say("mem_pro", "agreed");
+    await PA.importConnections(NELL, CONNECTIONS.split("\r\n").slice(0, 2).join("\r\n"));
+    await say("mem_nell", "agreed");
+    const mixed = await P.reachView(PRO, POD, "", "");
+    const mn = mixed.companies.find((c) => c.id === pub(NORTH));
+    check("one pod-mate by name, one as a count, both knowing Dana: only Nell is said to know her, and Jordan's stays a count", mixed.reach && mn?.people.length === 1 && mn.people[0].name === "Dana Whitfield" && mn.people[0].knowers.map((k) => k.first).join() === "Nell" && mn.count === 1 && !json(mixed).includes("Cora"), mn);
+    await T.mutate((s) => void delete (s as unknown as { paths: Record<string, unknown> }).paths.mem_nell);
+    // The questions, by their own taps.
+    await say("mem_jo", "count");
+    const v = await P.podView(JO, POD);
+    check("someone who said yes to a count keeps a count until they turn names on", v.reach && v.myShare === true && v.myNames === false && (await level()).got === "count");
+    const yes = await P.podAct(JO, { op: "names", on: true });
+    check("the one switch on: names show, and the date and version are kept", yes.message === "Your pods see names of people you know." && (await level()).got === "names" && ((await t.loadState()).grow as unknown as { agreed: Record<string, { v: string; how: string }> }).agreed.mem_jo.v === "1.8");
+    await P.podAct(PRO, { op: "ask", pod: POD, mate: pub("mem_jo"), key: danaKey, company: pub(NORTH) });
+    const line = async (tok: string) => (await M.listConversations(tok))!.conversations.find((c) => c.podAsk)?.podAsk?.line ?? "";
+    check("an intro ask says the title while names pass", /CEO/.test(await line(PRO)) && /CEO/.test(await line(JO)), [await line(PRO), await line(JO)]);
+    {
+      // Pat's plan ends and Northwind locks again for them: the ask they sent stops saying the title too.
+      const was = structuredClone((await t.loadState()).billing.members.mem_pro);
+      await T.mutate((s) => void Object.assign(s.billing.members.mem_pro, { proUntil: new Date(Date.now() - DAY).toISOString() }));
+      const shut = [await line(PRO), await line(JO)];
+      await T.mutate((s) => void (s.billing.members.mem_pro = was));
+      check("the company locked again for Pat: the ask says Someone to them, the title to Jordan", /: Someone at This company/.test(shut[0]) && /CEO/.test(shut[1]), shut);
+    }
+    await P.podAct(JO, { op: "hide", key: danaKey, on: true });
+    check("Dana hidden since: the ask says Someone to Pat, and Jordan still reads who", /: Someone at/.test(await line(PRO)) && /CEO/.test(await line(JO)));
+    await P.podAct(JO, { op: "hide", key: danaKey, on: false });
+    const off = await P.podAct(JO, { op: "names", on: false });
+    check("names switched off: a count at once, in the ask too", off.message === "Your pods see no names." && /: Someone at/.test(await line(PRO)) && (await level()).got === "count");
+    await P.podAct(JO, { op: "names", on: true });
+    await P.podAct(JO, { op: "share", pod: POD, on: false });
+    const none = (await level()).got;
+    await P.podAct(JO, { op: "names", on: false });
+    await P.podAct(JO, { op: "names", on: true });
+    check("a no to one pod stays a no, with names off and on again", none === "nothing" && (await level()).got === "nothing");
+    // Turned on and off by a member from before: exactly as they were, and the yes is gone whole.
+    await say("mem_jo", "count");
+    const held = () => t.loadState().then((s) => (s.grow as unknown as { agreed: Record<string, unknown> }).agreed.mem_jo);
+    const was = await level();
+    await t.perform(JO, { type: "settings", podNames: true } as never);
+    const on = [(await level()).got, !!(await held())];
+    await t.perform(JO, { type: "settings", podNames: false } as never);
+    check("from before, on in Settings and off again: names, then the same count as before", on[0] === "names" && on[1] === true && json(await level()) === json(was) && was.got === "count" && !(await held()), { on, was });
+    // RN_POD_REACH off: an agreement shows a count, and names can't be turned on.
+    for (const id of ["mem_jo", "mem_pro"]) await say(id, "agreed and said yes before");
+    delete process.env.RN_POD_REACH;
+    const early = await level();
+    check("names off for the server: an agreement shows a count, and the switch can't go on", early.got === "count" && early.asked !== "asked" && (await throwsWith(P.podAct(JO, { op: "names", on: true }), /yet/)), early);
+    process.env.RN_POD_REACH = "1";
+    for (const id of ["mem_jo", "mem_pro"]) await say(id, "agreed and said yes before");
+  }
+
   /* ---------- 4. Free stays Free ---------- */
   console.log("\n4. Free stays Free");
   const boPod = await P.podView(BO, POD);
@@ -309,6 +413,31 @@ async function main() {
   check("Bo on Free sees Jordan's path at Northwind, the company described, never named", !!boN && boN.locked && boN.name === "SaaS company of 51 to 200 people" && !json(boPod).includes("Northwind Clinics"), boN);
   const boReach = await P.reachView(BO, POD, "", "");
   check("in Our reach too, and a locked company never matches a search by its name", !json(boReach).includes("Northwind Clinics") && (await P.reachView(BO, POD, "northwind", "")).companies.length === 0);
+  {
+    // Every answer the server gives a pod-mate the company is locked for, read as it leaves (a name or a title gives the company away).
+    const GIVES = /Dana|Whitfield|Cora|Deciderqa|\bCEO\b|\bCFO\b|Name hidden|"label":"(Strong|Warm|Established|Dormant|Connected)"/;
+    const { NextRequest } = await import("next/server");
+    const R = await import("../app/api/pods/route.ts");
+    const wire = async (tok: string, q: string) => (await R.GET(new NextRequest(`http://localhost/api/pods${q}`, { headers: { cookie: `rn_table=${tok}` } }))).text();
+    const jo = pub("mem_jo");
+    const askable = JSON.parse(await wire(PRO, `?reach=${POD}`)).reach.companies.find((c: { id: string }) => c.id === pub(NORTH));
+    check("Pat, on Pro, reads Dana and the title there over the wire", askable.people.some((x: { name: string; title: string }) => x.name === "Dana Whitfield" && x.title === "CEO") && !askable.knows, askable);
+    const both = (await P.podView(JO, POD)).myNames && (await P.podView(BO, POD)).myNames;
+    const [pod, reach, mate, byRole, list] = [await wire(BO, `?pod=${POD}`), await wire(BO, `?reach=${POD}`), await wire(BO, `?mate=${jo}&pod=${POD}`), await wire(BO, `?reach=${POD}&role=ceo`), await wire(BO, "")];
+    const at = JSON.parse(reach).reach.companies.find((c: { id: string }) => c.id === pub(NORTH));
+    const rows = JSON.parse(mate).mate.rows.filter((r: { company: { id: string } }) => r.company.id === pub(NORTH));
+    const none = (x: string) => {
+      // Only what is said of companies locked for Bo: a company open to Bo names its people.
+      const j = JSON.parse(x);
+      const cos = [...(j.pod?.targets ?? []), ...(j.pod?.opened ?? []), ...(j.pod?.top ?? []), ...(j.pod?.plans ?? []), ...(j.reach?.companies ?? []), ...(j.mate?.rows ?? [])].filter((c) => c.locked ?? c.company?.locked);
+      return !GIVES.test(json(cos));
+    };
+    check("Bo and Jordan both agreed, and Northwind is locked for Bo: no name, title or tie in any pod answer", both && [pod, reach, mate, byRole, list].every(none), { both, at, rows });
+    check('Bo reads that Jordan knows someone there, and nobody to ask by', at?.people.length === 0 && at.knows.map((k: { first: string }) => k.first).join() === "Jordan" && !json(at).includes('"key"'), at);
+    check("Jordan's network says it once, with no key", rows.filter((r: { tie: { kind: string } }) => r.tie.kind === "person").length === 1 && rows.some((r: { tie: { title: string }; key: unknown }) => r.tie.title === "Someone" && r.key === null), rows);
+    check("a search by title finds no locked company", !JSON.parse(byRole).reach.companies.some((c: { locked: boolean }) => c.locked), byRole);
+    check("an intro can't be asked for with Pat's key until the company is open", await throwsWith(P.podAct(BO, { op: "ask", pod: POD, mate: jo, key: danaKey, company: pub(NORTH) }), /Open this company first/));
+  }
   const boView = await t.buildView(BO);
   check("a pod-mate's path opens nothing for Bo: Northwind stays locked in his table", boView.companies.find((c) => c.id === pub(NORTH))?.hidden === true);
   check("Pat on Pro sees it named", north(proPod)?.name === "Northwind Clinics");
@@ -347,7 +476,7 @@ async function main() {
   await P.podAct(JO, { op: "share", pod: POD, on: true });
   check("and come back when he says yes again", json(await P.reachView(PRO, POD, "", "")).includes("Dana Whitfield"));
   await P.podAct(PRO, { op: "share", pod: POD, on: false });
-  check("Pat says no: Pat sees nobody else's contacts either", (await P.reachView(PRO, POD, "", "")).companies.length === 0);
+  check("Pat says no: Jordan's own agreement still decides what Pat reads", json(await P.reachView(PRO, POD, "", "")).includes("Dana Whitfield"));
   await P.podAct(PRO, { op: "share", pod: POD, on: true });
 
   /* ---------- 8. inside a client, the board, plans, Talk, the intro ask ---------- */
@@ -587,8 +716,10 @@ async function main() {
   // 9. Sharing says what is true for the setting in force.
   const off = C.shareCopy(false);
   const on = C.shareCopy(true);
-  check("9. names off: no line says pod-mates see names, titles or who", [off.ask, off.line, off.sampleLead, off.sampleRest, off.yes, off.switchLabel, off.saidYes, off.reachNote].every((x) => !/\bnames?\b|\btitles?\b|see who you know|show them/i.test(x)) && /count/i.test(off.line) && /a name, title and company/.test(on.line), off);
-  check("9. the consent screens, Our reach and What you share read the words for the setting, never fixed ones", !/Pod-mates see a name/.test(pagesSrc()) && !/Let your pod see who you know/.test(pagesSrc()) && (pagesSrc().match(/shareCopy\(/g) ?? []).length >= 5 && !/Names show once names are on/.test(pagesSrc()));
+  check("9. the count's words: no line says pod-mates see names, titles or who", [off.ask, off.line, off.sampleLead!, off.sampleRest!, off.yes, off.switchLabel, off.saidYes, off.reachNote].every((x) => !/\bnames?\b|\btitles?\b|see who you know|show them/i.test(x)) && /count/i.test(off.line), off);
+  check("9. names on: joining says it in plain words beside its button", on.ask === "This pod will see names of people you know" && on.line === "Turn it off any time." && on.yes === "Join the pod" && on.no === "Join without sharing", on);
+  check("9. the count question names Google before the tap, in one line", off.line === "Pod-mates see a count at each company, Google contacts included. Never who." && (pagesSrc().match(/<h2 className="pd-h2">\{say\.ask\}<\/h2>\s*<p className="pd-line(?: pd-need-line)?">\{say\.line\}<\/p>/g) ?? []).length === 2);
+  check("9. the pages read the words for the setting, never fixed ones", !/Pod-mates see a name/.test(pagesSrc()) && !/Let your pod see who you know/.test(pagesSrc()) && !/both said yes/.test(pagesSrc()) && (pagesSrc().match(/shareCopy\(/g) ?? []).length >= 5);
   check("9. the join screen and the list know the setting", (await P.joinPreview(NELL, POD, (await P.podView(JO, POD)).link)).reach === true && (await P.podsList(NELL)).reach === true);
   const shOn = await P.shareView(JO);
   check("9. names on and sharing on: the preview is people from the sources left on", shOn.reach && shOn.sharing && shOn.preview.length > 0 && shOn.previewCounts.length === 0);
@@ -607,7 +738,7 @@ async function main() {
   process.env.RN_POD_REACH = "1";
   const shNoneOn = await P.shareView(JO);
   check("9. sharing off for every pod: the preview shows nobody, with names off and with names on", !shNone.sharing && shNone.preview.length + shNone.previewCounts.length === 0 && !shNoneOn.sharing && shNoneOn.preview.length + shNoneOn.previewCounts.length === 0 && C.PREVIEW_OFF === "Nothing. Your pod sharing is off.");
-  check("9. saying no is confirmed truthfully", (await P.podAct(JO, { op: "share", pod: POD, on: false })).message === "Your pod sees nobody you know.");
+  check("9. saying no is confirmed truthfully", (await P.podAct(JO, { op: "share", pod: POD, on: false })).message === "This pod sees nobody you know.");
   await P.podAct(JO, { op: "share", pod: POD, on: true });
   // 11. The map's plan names its company.
   check("11. the map plans the company the member picked, named on the card: nothing by position", !/Turn this into a plan/.test(mapSrc) && /Plan your way into/.test(mapSrc) && /Pick a company to plan/.test(mapSrc) && /disabled=\{!picked\}/.test(mapSrc) && /Opening the plan/.test(mapSrc) && /The plan didn't open\./.test(mapSrc) && !/company: top\.id/.test(mapSrc));

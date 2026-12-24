@@ -121,6 +121,10 @@ const REGISTERED: [string, string, string][] = [
   ["PAGE_CAP", "lib/ownsites/types.ts", "Pages read on a site, the homepage included."],
   ["FULL_MAX", "lib/starter/types.ts", "The most one admin's full starter emails run may take (companies, fractionals, credits); admins only (checked in test-starter)."],
   ["MAX_ERRORS_IN_A_ROW", "lib/starter/run.ts", "Provider errors in a row that stop a starter emails run; server only."],
+  ["STEPS_WAITING_MAX", "lib/steps/store.ts", "Steps waiting to be written; past it they are dropped and counted, so a silent Postgres never fills memory (checked in test-steps)."],
+  ["STEP_BATCH_MAX", "lib/steps/spec.ts", "Steps a page sends in one go; the page sends more in the next (app/post/recorder.ts)."],
+  ["STEPS_KEEP_DAYS", "lib/steps/store.ts", "Days a step is kept before it is a weekly total: the privacy page's 180 (checked in test-steps)."],
+  ["STEPS_WEEKS_MONTHS", "lib/steps/store.ts", "Months a weekly total is kept: the privacy page's 25 (checked in test-steps)."],
   ["CLAIM_DAILY_MAX", "lib/claimMail.ts", "The most Claim your seat pilot emails in one UTC day; admins only, the card says \"How many (up to N today)\" (checked at its edge in test-claim-mail)."],
   ["SEARCH_LIMIT", "lib/starter/provider.ts", "Results asked for in one web search of a starter emails run (the search-first path); admins only, server only (checked in test-starter)."],
   ["CLAY_PER_DAY", "lib/clay/types.ts", "Clay lookups a member can run a day (checked in test-clay)."],
@@ -342,6 +346,7 @@ const REGISTERED: [string, string, string][] = [
   ["SEEN_MAX", "lib/people/moves.ts", "Team page leavers kept in all (State.peopleSeen)."],
   ["MAX_CLIENTS", "lib/starter/again.ts", "Second pass for fractionals: past clients one person is looked for at. No member reaches it."],
   ["MAX_FAILS", "lib/starter/again.ts", "Second pass for fractionals: failed calls in a row before a data provider is left out of the run. No member reaches it."],
+  ["ROWS_MAX", "lib/steps/read.ts", "Steps read for one person's visits in the admin: past it, only the newest whole visits show. No member reaches it."],
   ["PERSON_MAX", "lib/starter/again.ts", "Credits one person can cost in the second pass for fractionals, at the listed prices: the admin card's ceiling. No member reaches it."],
 ];
 

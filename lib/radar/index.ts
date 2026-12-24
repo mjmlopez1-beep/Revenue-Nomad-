@@ -63,13 +63,14 @@
  * link in the email or Slack, through /api/radar/go), radar_off (the email turned off: Notifications,
  * Your profile's old switch, or the email's unsubscribe link).
  */
+import { cadenceOn } from "../cadence/core";
 import { Room, roughBytes } from "../room";
 import { timed } from "../slow";
 import { crystalFromView, shadowCrystal, viewsServe, viewsShadow } from "../views/web";
 import { crystalBucket } from "./bucket";
 import { inTurn } from "./steps";
 import { createHmac, timingSafeEqual } from "crypto";
-import { carriedAcross, committedVersion, isCommittedState, loadSeed, loadState, memberByToken, peopleCarry, servedBaseBlind, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { carriedAcross, committedVersion, isAside, isCommittedState, loadSeed, loadState, memberByToken, peopleCarry, servedBaseBlind, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { publicBase } from "../links";
 import { siteKey } from "../tableFields";
 import { emailEnabled } from "../email";
@@ -80,14 +81,14 @@ import { radarAlert } from "./format";
 import { passToken, passesReady, taintState, untaintIfKept } from "./signals";
 // Registers what reads the passes kept across a restart (signals.ts useRestore).
 import "./passFile";
-import { companyFacts, detectSignals, detectSignalsSliced, fundingCompanies, observedTransitions, observedTransitionsSliced, recentFills, recordHeadcount, signalDates, standingSignals, standingSignalsSliced, freshPasses, passesFresh, warmPasses, type RawSignal } from "./signals";
+import { memberMoveFindings, moveLineCleaner } from "../people/fromState";
+import { asOfOf, hourEnd, companyFacts, detectSignals, detectSignalsSliced, fundingCompanies, observedTransitions, observedTransitionsSliced, recentFills, recordHeadcount, signalDates, standingSignals, standingSignalsSliced, freshPasses, passesFresh, warmPasses, type RawSignal } from "./signals";
 import { deliverable, icpMisses, inIcp, matchWhy, pickDaily, profileOf, signalsFor, icpIsEmpty, type RadarProfile, type Scored } from "./match";
 import { OUT_MAX, isOut, type RadarOutRow } from "./out";
 import { isTuned } from "./tune";
 import { bandOf, noWindow } from "./predict";
 import { isCalendar } from "./signals";
 import { networkWarmth } from "../google/types"; // [google network]
-import { moveLineCleaner } from "../people/fromState";
 import { teamReadAt } from "../leaders/types";
 import { dayOf, rowsOf, viewLine, type CardContext, type MemberSignal } from "./present";
 import { EMAIL_FOLLOW_UPS, renderRadarEmail, type EmailFollowUp } from "./format";
@@ -463,7 +464,7 @@ function dayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean
     hit = { b, token, rows: timed("crystal", () => dayRowsOf(c, m, wanted, opts)) };
     memo.by.set(k, hit, dayRowsBytes(hit.rows));
     // Passes from before (a refresh is under way) are not what the worker made its answer from: nothing to compare.
-    if (viewsShadow() && passesFresh(c.s)) {
+    if (viewsShadow() && passesFresh(c.s) && !isAside(c.s)) {
       const v = variantOf(wanted, opts, c.nowMs);
       if (v) shadowCrystal(c.seed, c.s, m, v, hit.rows, c.nowMs);
     }
@@ -485,7 +486,8 @@ async function warmDayRows(c: Ctx, m: Member, wanted: string[], opts: { standing
   // The member's profile reads the state's members, fractionals and facts by record: worked out in steps first (kept).
   await T.prepare(c.seed, c.s);
   // Worked out already by the worker (lib/views): the finished rows, with nothing of the whole table read here.
-  const v = viewsServe() ? variantOf(wanted, opts, c.nowMs) : null;
+  // Read aside, never from the worker's finished rows: those were made with the member's network.
+  const v = viewsServe() && !isAside(c.s) ? variantOf(wanted, opts, c.nowMs) : null;
   if (v) {
     const got = await crystalFromView(c.seed, c.s, m, v, wanted, c.nowMs);
     if (got) {
@@ -557,6 +559,19 @@ function seatsByPub(g: ReturnType<typeof T.graph>) {
   if (!m) seatsByPubKept.set(g, (m = new Map([...g.engagements.values()].map((e) => [T.pubId(e.id), e]))));
   return m;
 }
+/**
+ * Read aside, the shared signals still hold the member's own people moves as their Google contacts tell them: only the ones
+ * their other sources tell stay, in those sources' words.
+ */
+function ownMoves(seed: Seed, s: State, memberId: string, raw: RawSignal[], nowMs: number): RawSignal[] {
+  if (!isAside(s)) return raw;
+  const told = new Map(memberMoveFindings(seed, s, memberId, asOfOf(nowMs), new Set(), hourEnd(nowMs)).map((f) => [f.key, f] as const));
+  return raw.flatMap((x) => {
+    if (x.kind !== "people-move" || x.onlyFor !== memberId) return [x];
+    const f = told.get(x.key);
+    return f ? [{ ...x, title: f.title, w: f.w, atMs: f.atMs, at: new Date(f.atMs).toISOString(), happened: f.happened }] : [];
+  });
+}
 function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean } = {}): DayRows {
   dayRowsBuilds++;
   const { seed, s, nowMs } = c;
@@ -573,7 +588,7 @@ function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boole
   const keptKeys = new Set(Object.values(kept).flatMap((rows) => rows.map((x) => x.k)));
   // Days nothing went out: the signals that happened that day (and never went out another day).
   const fromMs = Math.min(...wanted.map(dayStart));
-  const raw = detectSignals(seed, s, fromMs, nowMs);
+  const raw = ownMoves(seed, s, m.id, detectSignals(seed, s, fromMs, nowMs), nowMs);
   // [google network] the page ranks by who the member knows too (networkWarmth: nothing with RN_GOOGLE off).
   const scored = signalsFor(raw, p, { counts: observedTransitions(seed, s), nowMs, warmth: networkWarmth(s, m.id, nowMs) });
   const live = scored.filter((x) => !keptKeys.has(x.key));
@@ -712,6 +727,8 @@ export const notReadyStats = () => ({ reads: notReadyReads });
 export const forgetLastBalls = (): void => lastBall.clear();
 function readyOrLast(seed: Seed, s: State, m: Member, nowMs: number): { ids: Set<string>; rows: Map<string, RadarSentRow> } | null {
   if (!isCommittedState(s) || passesReady(seed, s, nowMs)) return null;
+  // Read aside (their network left out): their last answer had it in.
+  if (isAside(s)) return null;
   const memo = dayRowsMemo.get(s);
   const hit = memo?.seed === seed ? memo.by.get(`${m.id}\u0000${1}\u0000${keptDays(nowMs).join(",")}`) : undefined;
   if (hit && hit.b === crystalBucket(m.id, nowMs) && hit.token === passToken(s)) return null;
@@ -726,7 +743,8 @@ function readyOrLast(seed: Seed, s: State, m: Member, nowMs: number): { ids: Set
 }
 /** The size of what is kept from a member's days, by the days themselves (dayRows keeps one map): measured once, not on every read of them. */
 const ballBytes = new WeakMap<Map<string, RadarSentRow[]>, number>();
-function keepBall(m: Member, byDay: Map<string, RadarSentRow[]>, ids: Set<string>, rows: Map<string, RadarSentRow>) {
+function keepBall(s: State, m: Member, byDay: Map<string, RadarSentRow[]>, ids: Set<string>, rows: Map<string, RadarSentRow>) {
+  if (!isCommittedState(s) || isAside(s)) return;
   const ball = { ids, rows };
   let n = ballBytes.get(byDay);
   if (n === undefined) ballBytes.set(byDay, (n = roughBytes(ball)));
@@ -745,7 +763,7 @@ export function crystalCompanyIds(seed: Seed, s: State, m: Member, nowMs: number
   }
   const { byDay } = dayRows(ctxOf(seed, s, nowMs), m, keptDays(nowMs), { standing: true });
   const ids = new Set([...byDay.values()].flatMap((rows) => rows.map((x) => x.c)));
-  if (isCommittedState(s)) keepBall(m, byDay, ids, rowsByCompany(byDay));
+  keepBall(s, m, byDay, ids, rowsByCompany(byDay));
   return ids;
 }
 
@@ -772,7 +790,7 @@ export function crystalRowsOf(seed: Seed, s: State, m: Member, nowMs: number): M
   if (last) return last.rows;
   const { byDay } = dayRows(ctxOf(seed, s, nowMs), m, keptDays(nowMs), { standing: true });
   const out = rowsByCompany(byDay);
-  if (isCommittedState(s)) keepBall(m, byDay, new Set([...byDay.values()].flatMap((rows) => rows.map((x) => x.c))), out);
+  keepBall(s, m, byDay, new Set([...byDay.values()].flatMap((rows) => rows.map((x) => x.c))), out);
   return out;
 }
 
@@ -1141,18 +1159,37 @@ async function run(opts: { now?: string; force?: boolean; origin?: string; fundi
   const nowMs = Date.parse(nowIso);
   const today = nowIso.slice(0, 10);
   const none: RadarRun = { ran: false, signals: 0, members: 0, emails: 0, slack: 0 };
-  const prev = await T.mutate((d, seedD): { at: string | null } | null => {
+  const prev = await T.mutate((d, seedD): { at: string | null; day: string | null } | null => {
     const r = radarOf(d);
     if (!opts.force && r.lastRunDay === today) return null;
     const at = r.lastRunAt;
+    const day = r.lastRunDay;
     r.lastRunAt = nowIso;
     r.lastRunDay = today;
     r.stats.runs++;
     // Each company's employee band as it changed, once a day (a crossing of 25 or 50 people, read later).
     recordHeadcount(d, seedD, nowIso);
-    return { at };
+    return { at, day };
   });
   if (!prev) return none;
+  try {
+    return await runDay(opts, prev, nowIso, nowMs, today);
+  } catch (e) {
+    // The day's passes couldn't be worked out (a start still warming up): nobody was written to, so the day is given back
+    // and the next look runs it. A member's own failure never comes here (it is caught for that member).
+    await T.mutate((d) => {
+      const r = radarOf(d);
+      if (r.lastRunAt !== nowIso) return;
+      r.lastRunAt = prev.at;
+      r.lastRunDay = prev.day;
+      r.stats.runs = Math.max(0, r.stats.runs - 1);
+    });
+    throw e;
+  }
+}
+
+async function runDay(opts: { now?: string; force?: boolean; origin?: string; funding?: FundingSource }, prev: { at: string | null }, nowIso: string, nowMs: number, today: string): Promise<RadarRun> {
+  const none: RadarRun = { ran: false, signals: 0, members: 0, emails: 0, slack: 0 };
   const sinceMs = Math.max(Date.parse(prev.at ?? "") || nowMs - DAY, nowMs - RADAR_MAX_WINDOW_DAYS * DAY);
   const [seed, s0] = await Promise.all([loadSeed(), loadState()]);
   const base = (publicBase() || opts.origin || s0.integrations?.origin || "").replace(/\/+$/, "");
@@ -1190,18 +1227,22 @@ async function run(opts: { now?: string; force?: boolean; origin?: string; fundi
   const c = ctxOf(seed, s0, nowMs);
   const counts = observedTransitions(seed, s0);
   const mailOn = emailEnabled();
+  const apart = cadenceOn();
   for (const m of c.idx.all) {
     try {
       if (!signedIn(c, m.id)) continue;
       // Notifications: how often the email comes (daily, twice a week, weekly or off), and Crystal Ball in Slack on or off, apart.
-      const prefs = radarPrefs(s0.profiles[m.id]);
+      const prefs = radarPrefs(s0.profiles[m.id], apart);
       const mem = s0.radar?.members?.[m.id];
       const emailOn = mailOn && EMAIL_RE.test(m.email) && prefs.email !== "off";
       const every = prefs.email === "off" ? "daily" : prefs.email;
       // A twice-a-week or weekly email waits for its day; what moved meanwhile stays unsent, so the next one rolls it up.
-      const email = emailOn && radarEmailDue(every, mem?.lastMailAt, nowMs);
+      // RN_EMAIL_CADENCE: the email goes apart, in the member's own time zone (lib/cadence/run.ts), from Home's own picks. This run
+      // still keeps the day for their page as the daily email did, and Slack posts as before.
+      const email = !apart && emailOn && radarEmailDue(every, mem?.lastMailAt, nowMs);
       const slack = hasDest(s0, m.id) && prefs.slack;
-      if (!email && !slack) continue;
+      const page = apart && emailOn && !slack;
+      if (!email && !slack && !page) continue;
       // Follow-ups due in Your pipeline: the email's alone (never Slack). Those that came due since the last email
       // went out are a reason to send one even with no new company; one already listed doesn't send another.
       const ups = email ? emailFollowUps(c, m) : [];
@@ -1235,6 +1276,10 @@ async function run(opts: { now?: string; force?: boolean; origin?: string; fundi
       if (upsOnly) {
         if (rows.length) await T.mutate((d) => keepForView(d, m.id, rows, nowIso));
         if (!upsNew) continue;
+      }
+      if (page) {
+        await T.mutate((d) => markSent(d, m.id, out_, nowIso, "page", rows));
+        continue;
       }
       // Today's moves lead the morning (owner, Dec 16, 2026): one message, Today on top, then the rest of the list. The day
       // is kept first, so the moves are worked out from the very list this email carries (lib/movesView.ts).
@@ -1415,6 +1460,7 @@ export async function setRadarEmail(m: unknown, sig: unknown, choice: RadarEmail
     if (!was.slack) p.radarSlackOff = true;
     if (choice === "off" && was.email !== "off") T.addSignal(d, member.id, "radar_off", where, new Date().toISOString());
     p.radarEmail = choice;
+    p.radarPicked = true;
     d.profiles[member.id] = p;
   });
   return true;
@@ -1427,7 +1473,8 @@ export const unsubscribeRadar = (m: unknown, sig: unknown) => setRadarEmail(m, s
 export async function radarLinkMember(m: unknown, sig: unknown): Promise<{ email: RadarEmail } | null> {
   const member = await memberOfPub(m);
   if (!member || !sigOk(member.id, sig)) return null;
-  return { email: radarPrefs((await loadState()).profiles[member.id]).email };
+  const s = await loadState();
+  return { email: radarPrefs(s.profiles[member.id], cadenceOn()).email };
 }
 
 /** The email was opened (its pixel loaded): radar_opened, once a member a day. */

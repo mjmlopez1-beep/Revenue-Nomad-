@@ -12,7 +12,7 @@ import { useEffect, useState } from "react";
 import { growCheck } from "../growStore";
 import { ServiceIcon } from "../../ui/ServiceIcon";
 import { ConnectPanel, SOURCE_TEXT, type SourceKey } from "../network/ConnectPanel";
-import { startGoogle } from "../network/Network";
+import { startGoogle, useGoogleSaid } from "../network/Network";
 import { useNetwork } from "../network/useNetwork";
 import { usePaths } from "../network/usePaths";
 import { openSettings } from "../settings/at";
@@ -26,6 +26,7 @@ export function ImportPicker({ onClose, title = "Connect your network", lede, as
   const c = useApp();
   const ref = useDialog(onClose);
   const net = useNetwork();
+  const said = useGoogleSaid();
   const { view: paths } = usePaths();
   const [pick, setPickNow] = useState<SourceKey | null>(start ?? null);
   // The source on screen: the member can switch inside the panel, and the title follows it (tester report 2026-12-12: a CSV read "LinkedIn file").
@@ -43,7 +44,8 @@ export function ImportPicker({ onClose, title = "Connect your network", lede, as
   };
   const choose = (k: SourceKey) => {
     // Google, ready and not yet connected: straight to its own consent screen (it comes back to My Network's connections).
-    if (k === "google" && st.googleOn && st.googleReady && !st.googleConnected) return startGoogle();
+    // Where the member's pods see names, its step opens first: the line that says so is beside its button.
+    if (k === "google" && st.googleOn && st.googleReady && !st.googleConnected && !said) return startGoogle();
     setPick(k);
   };
   const toRow = (k: SourceKey) => (onClose(), openSettings(c.openPage, "conn", k));

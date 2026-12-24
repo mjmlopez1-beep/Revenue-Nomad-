@@ -1,0 +1,153 @@
+/**
+ * The card "Your privacy settings are updated." in a browser (app/post/ChangesCard.tsx, lib/policy/changes.ts), on its own
+ * server and a made-up seed, phone and desk:
+ *  - a member who opens Merlin and never reaches Home is not marked; the card below the screen is not marked until it is in view;
+ *  - the first time it is really on their screen is kept, and not by an admin looking at Merlin as a member;
+ *  - See settings opens the switch; Not now and the X close it; each for good, on a second device too;
+ *  - the switch says their own day.
+ *
+ *   npx next build && npx tsx scripts/test-changes-web.mts      PICS=<folder> keeps the pictures
+ */
+import { spawn, spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import * as W from "./homeLoopWorld.mts";
+import { dayWords } from "../lib/policy/core";
+import { dayFor } from "../lib/policy/steps";
+
+const { chromium } = createRequire(import.meta.url)(path.join(spawnSync("npm", ["root", "-g"], { encoding: "utf8" }).stdout.trim(), "playwright"));
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const PICS = process.env.PICS;
+const PORT = Number(process.env.CHANGES_PORT ?? 4623);
+const BASE = `http://localhost:${PORT}`;
+const dir = mkdtempSync(path.join(tmpdir(), "rn-changes-web-"));
+const FILE = path.join(dir, "intel.json");
+W.writeWorld(dir);
+let passed = 0;
+let failed = 0;
+const check = (name: string, ok: boolean, got?: unknown) => {
+  if (ok) passed++;
+  else failed++;
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok || got === undefined ? "" : `\n      got ${JSON.stringify(got)?.slice(0, 500)}`}`);
+};
+const env: Record<string, string | undefined> = { ...process.env, ...W.worldEnv(dir, BASE), RN_ADMIN_EMAILS: "loop-calm@example.com", RN_JOBS: "0" };
+for (const k of W.WORLD_UNSET) delete env[k];
+delete env.DATABASE_URL;
+const srv = spawn("node", ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { cwd: ROOT, env: env as NodeJS.ProcessEnv, stdio: "ignore" });
+const nap = (ms: number) => new Promise((r) => setTimeout(r, ms));
+type Kept = { shown?: Record<string, string>; closed?: Record<string, string> } | undefined;
+const kept = (id: string): Kept => JSON.parse(readFileSync(FILE, "utf8")).grow?.changes?.[id];
+const until = async (f: () => boolean, ms = 8000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await nap(150)) if (f()) return true;
+  return f();
+};
+const b = await chromium.launch();
+const errors: string[] = [];
+const open = async (tok: string, w: number, h: number, more: Record<string, string> = {}) => {
+  const c = await b.newContext({ viewport: { width: w, height: h }, ...(w < 500 ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}) });
+  await c.addCookies([{ name: "rn_table", value: tok, url: BASE }, ...Object.entries(more).map(([name, value]) => ({ name, value, url: BASE }))]);
+  const p = await c.newPage();
+  p.on("pageerror", (e: Error) => errors.push(e.message));
+  return p;
+};
+const CARD = "[data-changes-card]";
+try {
+  for (let i = 0; i < 160 && !(await fetch(`${BASE}/api/health`).then((r) => r.ok, () => false)); i++) await nap(500);
+  for (const [w, h, id, tok, other, otherTok] of [
+    [390, 844, W.ID.LONG, W.TOK.LONG, W.ID.CAL, W.TOK.CAL],
+    [1440, 900, W.ID.CAL, W.TOK.CAL, W.ID.LONG, W.TOK.LONG],
+  ] as const) {
+    console.log(`\n${w} wide`);
+    const first = w < 500;
+    const p = await open(tok, w, h);
+    if (first) {
+      await p.goto(`${BASE}/?p=pipeline`, { waitUntil: "load" });
+      await nap(3500);
+      check("opened Merlin, never reached Home: not marked", !kept(id) && (await p.locator(CARD).count()) === 0, kept(id));
+      const ad = await open(W.TOK.CALM, w, h, { rn_as_member: "1" });
+      await ad.goto(`${BASE}/`, { waitUntil: "load" });
+      await ad.locator(CARD).waitFor({ timeout: 60_000 });
+      await ad.locator(CARD).scrollIntoViewIfNeeded();
+      await nap(2500);
+      check("an admin looking as a member sees the card and marks nothing", !kept(W.ID.CALM), kept(W.ID.CALM));
+      await ad.locator(CARD).getByRole("button", { name: "Not now" }).click();
+      await nap(1200);
+      check("...nor by closing it", !kept(W.ID.CALM), kept(W.ID.CALM));
+      await ad.context().close();
+      // Below the screen: a window too short for it.
+      const low = await open(otherTok, 390, 200);
+      await low.goto(`${BASE}/`, { waitUntil: "load" });
+      await low.locator(CARD).waitFor({ timeout: 60_000 });
+      await low.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await nap(200);
+      const before = kept(other);
+      await low.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await nap(2500);
+      check("on the page but off the screen: not marked", !before && !kept(other), kept(other));
+      await low.context().close();
+    }
+    await p.goto(`${BASE}/`, { waitUntil: "load" });
+    const card = p.locator(CARD);
+    await card.waitFor({ timeout: 60_000 });
+    await card.evaluate((e: Element) => window.scrollTo(0, e.getBoundingClientRect().top + scrollY - innerHeight / 4));
+    check("on their screen: kept", await until(() => !!kept(id)?.shown?.steps), kept(id));
+    const shown = kept(id)?.shown?.steps ?? "";
+    const text = (await card.innerText()).split("\n").map((x: string) => x.trim()).filter(Boolean);
+    check("its words, whole", JSON.stringify(text) === JSON.stringify(["Privacy", "Your privacy settings are updated.", "New: choose if Merlin records the steps you take.", "See settings", "Not now"]), text);
+    const box = await card.evaluate((e: Element) => ({ over: document.documentElement.scrollWidth - innerWidth, small: [...e.querySelectorAll("button")].filter((x) => x.getBoundingClientRect().height < 44 || x.getBoundingClientRect().width < 44).length }));
+    check("nothing past the edge, every button 44 or more", box.over <= 0 && !box.small, box);
+    await nap(400);
+    if (PICS) await p.screenshot({ path: path.join(PICS, `card-${w}.png`) });
+    const two = await open(tok, w, h);
+    await two.goto(`${BASE}/`, { waitUntil: "load" });
+    await two.locator(CARD).waitFor({ timeout: 60_000 });
+    await two.locator(CARD).scrollIntoViewIfNeeded();
+    await nap(1500);
+    check("a second device shows it too and moves nothing", kept(id)?.shown?.steps === shown && !kept(id)?.closed);
+    if (first) await card.getByRole("button", { name: "See settings" }).click();
+    else await card.getByRole("button", { name: "Not now" }).click();
+    check(first ? "See settings closes it" : "Not now closes it", (await until(() => !!kept(id)?.closed?.steps)) && (await p.locator(CARD).count()) === 0, kept(id));
+    if (first) {
+      const sw = p.locator("#steps");
+      await sw.waitFor({ timeout: 30_000 });
+      await nap(900);
+      check("...and opens Settings at the switch", await sw.evaluate((e: Element) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && document.activeElement === e; }));
+    } else await p.goto(`${BASE}/?p=settings&sec=priv`, { waitUntil: "load" });
+    const day = `Starts ${dayWords(dayFor(Date.parse(shown)), true)}.`;
+    await p.locator("#steps").waitFor({ timeout: 30_000 });
+    await nap(700);
+    check("the switch is on and says their own day", (await p.locator("#steps").getAttribute("aria-checked")) === "true" && (await p.locator("body").innerText()).includes(day), day);
+    if (PICS) await p.screenshot({ path: path.join(PICS, `switch-${w}.png`) });
+    await two.reload({ waitUntil: "load" });
+    await nap(4000);
+    check("gone on the second device", (await two.locator(CARD).count()) === 0);
+    await two.context().close();
+    if (!first) {
+      await p.locator("#steps").click();
+      await p.waitForFunction(() => document.querySelector("#steps")?.getAttribute("aria-checked") === "false");
+      await nap(500);
+      if (PICS) await p.screenshot({ path: path.join(PICS, `switch-off-${w}.png`) });
+    }
+    await p.context().close();
+  }
+  const x = await open(W.TOK.CALM, 390, 844);
+  await x.goto(`${BASE}/`, { waitUntil: "load" });
+  await x.locator(CARD).waitFor({ timeout: 60_000 });
+  await x.locator(CARD).getByRole("button", { name: "Close" }).click();
+  check("the X closes it for good", (await until(() => !!kept(W.ID.CALM)?.closed?.steps)) && !!kept(W.ID.CALM)?.shown?.steps);
+  await x.reload({ waitUntil: "load" });
+  await nap(4000);
+  check("...after a reload too", (await x.locator(CARD).count()) === 0);
+  check("no page errors", !errors.length, [...new Set(errors)]);
+} catch (e) {
+  failed++;
+  console.log("FAIL  the suite stopped:", e);
+} finally {
+  await b.close();
+  srv.kill();
+  rmSync(dir, { recursive: true, force: true });
+}
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

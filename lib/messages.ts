@@ -28,7 +28,8 @@ import { addSignIn } from "./signin";
 import { NOTIFICATIONS_PATH, emailLinker } from "./emailIn";
 import type { Action, ActionResult, ConversationRec, MessageRec } from "./tableTypes";
 import { emptyPipeline, openEntry } from "./pipeline";
-import { podsOn } from "./pods/core";
+import { podAskTitle, podsOn } from "./pods/core";
+import { namesOut } from "./policy/agree";
 import { dropAsks } from "./growCore";
 
 const HOUR = 60 * 60 * 1000;
@@ -123,7 +124,7 @@ function recFor(seed: Seed, s: State, me: Member, c: StoredConversation): Conver
     ...(c.kind ? { kind: c.kind } : {}),
     ...(c.teamId ? { teamId: c.teamId } : {}),
     // An intro ask from a pod-mate (lib/pods): the person's title and the company as the viewer sees it, never a name.
-    ...(c.podAsk ? { podAsk: { line: `Intro ask from your pod: ${c.podAsk.title} at ${hidden ? "This company" : g.companies.get(c.about.companyId)?.name ?? "This company"}`, status: c.podAsk.status, mine: c.a === me.id } } : {}),
+    ...(c.podAsk ? { podAsk: { line: `Intro ask from your pod: ${hidden && c.a === me.id ? "Someone" : podAskTitle(s.pods, c, me.id, namesOut(s))} at ${hidden ? "This company" : g.companies.get(c.about.companyId)?.name ?? "This company"}`, status: c.podAsk.status, mine: c.a === me.id } } : {}),
     // Their picture: a headshot or logo only where their name shows to `me` (lib/pictureCore.ts photoShows).
     with: { ...(other ? { id: T.pubId(otherId), pic: picFor(s.profiles[otherId]?.picture, otherId, photoShows(s, otherId, me.id), T.pubId) } : {}), name, first: T.firstName(name), title: other ? ownTitle(s.profiles[otherId]) : "" },
     about: {
