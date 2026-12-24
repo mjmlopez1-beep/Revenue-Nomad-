@@ -7,7 +7,7 @@
  *
  * Money's tab is drawn with them too, so nothing here knows a deal.
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { openBackEntry } from "../../../../../ui/layer";
 import { useLayer } from "../../../../ui";
 import { WIc } from "../../icons";
@@ -113,7 +113,7 @@ export function Seg<K extends string>({ items, on, set, label }: { items: Choice
 }
 
 /** The full-width button at the end of a question. Lime unless `soft`. */
-export function Big({ soft, danger, busy, children, onClick, type = "button" }: { soft?: boolean; danger?: boolean; busy?: boolean; children: ReactNode; onClick?: () => void; type?: "button" | "submit" }) {
+export function Big({ soft, danger, busy, children, onClick, type = "button" }: { soft?: boolean; danger?: boolean; busy?: boolean; children: ReactNode; onClick?: (e: MouseEvent<HTMLButtonElement>) => void; type?: "button" | "submit" }) {
   return (
     <button type={type} className={`m-btn p2-big ${soft || danger ? "m-btn-secondary" : "m-btn-primary"}${danger ? " is-danger" : ""}`} disabled={busy} aria-busy={busy || undefined} onClick={onClick}>
       {children}
@@ -129,7 +129,7 @@ export const Say = ({ children }: { children?: ReactNode }) => (
 );
 
 /** A row to tick: a target to clear, or one the member wrote to. The whole row is the tap. */
-export function TickRow({ mark, name, line, on, onTap }: { mark: ReactNode; name: string; line: string; on: boolean; onTap: () => void }) {
+export function TickRow({ mark, name, line, on, onTap }: { mark?: ReactNode; name: string; line: string; on: boolean; onTap: () => void }) {
   return (
     <li>
       <button type="button" className="p2-tick" role="checkbox" aria-checked={on} onClick={onTap}>
@@ -173,32 +173,50 @@ export function Page({ back, onBack, title, children, head }: { back: string | n
   );
 }
 
+/** The headline of the page that is open, or of the tab under it. */
+export const headline = () => document.querySelector<HTMLElement>("[data-page-h]") ?? document.querySelector<HTMLElement>("[data-tab-h]");
+
+/** How often, and for how long, an overlay waits for the browser's history to settle (whenSettled). */
+const SETTLE_MS = 30;
+const SETTLE_MAX_MS = 1200;
 /**
- * Back (a phone's own gesture too) goes one step back inside Pipeline for as long as a page is open in it. One entry on the
- * browser's history serves the whole stack of pages: opening the next page over this one never fights with closing it
- * (app/ui/layer.tsx). `wait`: opened by a Back from a company's page, whose own steps on the history are still settling.
+ * Once a sheet or page that just closed has left the browser's history. Opening the next one sooner fights with it: the step
+ * back that closes the first would close the second (app/ui/layer.tsx openBackEntry). Returns what stops the wait.
  */
-export function BackKeeper({ onBack, wait = 0 }: { onBack: () => void; wait?: number }) {
+export function whenSettled(run: () => void): () => void {
+  const from = Date.now();
+  const look = () => {
+    const mark = (window.history.state as { tpSheet?: string } | null)?.tpSheet;
+    if (!mark || Date.now() - from > SETTLE_MAX_MS) run();
+    else t = setTimeout(look, SETTLE_MS);
+  };
+  let t = setTimeout(look, SETTLE_MS * 2);
+  return () => clearTimeout(t);
+}
+/**
+ * Back (a phone's own gesture too) goes one step back inside Pipeline for as long as a page or a sheet is open in it. One entry
+ * on the browser's history serves them all: opening the next one never fights with closing this one.
+ */
+export function BackKeeper({ onBack }: { onBack: () => void }) {
   const go = useRef(onBack);
   go.current = onBack;
   useEffect(() => {
     let off: (() => void) | null = null;
-    const t = setTimeout(() => (off = openBackEntry(() => go.current())), wait);
+    const stop = whenSettled(() => (off = openBackEntry(() => go.current())));
     return () => {
-      clearTimeout(t);
+      stop();
       off?.();
     };
-    // Once for the whole stack.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return null;
 }
 
-/** On a computer a page opens in this panel at the right, over the board. Escape goes one step back, a tap outside closes it all. */
-export function SidePage({ label, onStep, onClose, restore, children }: { label: string; onStep: () => void; onClose: () => void; restore?: () => HTMLElement | null; children: ReactNode }) {
+/** On a computer a page opens in this panel at the right, over the board. Escape goes one step back, a tap outside closes it all. `at`: which page is in it; the next one starts at its top. */
+export function SidePage({ label, at, onStep, onClose, restore, children }: { label: string; at: string; onStep: () => void; onClose: () => void; restore?: () => HTMLElement | null; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const step = useRef(onStep);
   step.current = onStep;
+  useEffect(() => ref.current?.scrollTo?.({ top: 0 }), [at]);
   // Back is the BackKeeper's, as on a phone.
   useLayer(ref, { onEscape: () => step.current(), tab: "trap", back: false, first: (root) => root.querySelector<HTMLElement>("[data-page-h]") ?? root, restore });
   return (
@@ -218,12 +236,13 @@ export function SidePage({ label, onStep, onClose, restore, children }: { label:
  * The sheet from the bottom of a phone (in the middle on a computer): one question over the page it is about. Keep one mounted
  * while its questions change, so closing one never closes the next.
  */
-export function Bottom({ lab, title, onClose, children }: { lab?: ReactNode; title: string; onClose: () => void; children: ReactNode }) {
+export function Bottom({ lab, title, onClose, back = true, children }: { lab?: ReactNode; title: string; onClose: () => void; /** false: the page's own BackKeeper answers Back for this sheet too. */ back?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const id = useId();
   const close = useRef(onClose);
   close.current = onClose;
-  useLayer(ref, { onEscape: () => close.current(), tab: "trap", first: (root) => root.querySelector<HTMLElement>("[data-autofocus]") ?? root.querySelector<HTMLElement>("h1") });
+  // Closed by its own answer, the button it came from may be gone: focus goes to the headline of what is under it.
+  useLayer(ref, { onEscape: () => close.current(), tab: "trap", back, first: (root) => root.querySelector<HTMLElement>("[data-autofocus]") ?? root.querySelector<HTMLElement>("h1"), restore: headline });
   // The next question in the same sheet: its headline takes focus as the first one's did, and it starts at its top.
   const first = useRef(true);
   useEffect(() => {
@@ -248,11 +267,26 @@ export function Bottom({ lab, title, onClose, children }: { lab?: ReactNode; tit
   );
 }
 
-/** "See 4 more": the first `n` rows, then every one of them. The rows that appear are read out by their count, and focus stays where it was. */
-export function useMore<T>(list: readonly T[], n: number, reset?: unknown): { shown: readonly T[]; left: number; more: () => void } {
+const TAPPED = "button, a[href], input, select, textarea";
+/**
+ * A button that shows the rest goes away with its own tap. Focus goes on to the first thing it brought, or stays by where it
+ * was: never back to the top of the page.
+ */
+export function focusNew(from: Element) {
+  const box = from.closest("section, .p2-bottom, .p2-page, .p2") ?? document.body;
+  const had = [...box.querySelectorAll<HTMLElement>(TAPPED)];
+  const near = had[had.indexOf(from as HTMLElement) - 1];
+  setTimeout(() => {
+    if (from.isConnected) return;
+    const old = new Set(had);
+    ([...box.querySelectorAll<HTMLElement>(TAPPED)].find((el) => !old.has(el)) ?? near)?.focus({ preventScroll: true });
+  }, 0);
+}
+/** "See 4 more": the first `n` rows, then every one of them. */
+export function useMore<T>(list: readonly T[], n: number, reset?: unknown): { shown: readonly T[]; left: number; more: (e: { currentTarget: Element }) => void } {
   const [all, setAll] = useState(false);
   useEffect(() => setAll(false), [reset]);
   // One more is a row, never a button that says "See 1 more".
   const cut = !all && list.length > n + 1;
-  return { shown: cut ? list.slice(0, n) : list, left: cut ? list.length - n : 0, more: () => setAll(true) };
+  return { shown: cut ? list.slice(0, n) : list, left: cut ? list.length - n : 0, more: (e) => (focusNew(e.currentTarget), setAll(true)) };
 }
