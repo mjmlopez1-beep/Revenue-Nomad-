@@ -116,7 +116,7 @@ writeFileSync(
     ledger: [],
     values,
     starterSeats,
-    // Bo opened Beta and the seat's holder before: the email he buys below is 1 credit, as anyone's.
+    // Bo opened Beta and the seat's holder before: the email he buys below is 3 credits, as anyone's.
     unlocks: { "c_beta.identity": ["m_bo"], "e_pia2.operator": ["m_bo"] },
     members: [
       ...people.map((p) => ({ id: p.id, name: p.name, email: p.email, title: "Fractional VP Sales", token: `tok-${p.id.slice(2)}-pe`, at: iso(-25), ...(p.proven ? { proven: true } : {}) })),
@@ -204,9 +204,10 @@ console.log("\nA member who bought the old email");
 let bo = await view("tok-bo-pe");
 const piaRec = recOf(bo, "p_starter_e_pia2");
 check("Pia's record on her other seat shows to Bo, the email locked", !!piaRec && piaRec.cells.email?.s === "locked", piaRec?.cells.email);
+const boBefore = await credits("tok-bo-pe");
 await table.perform("tok-bo-pe", { type: "unlock", entity: "contact", id: piaRec!.id, field: "email" }, BASE);
 bo = await view("tok-bo-pe");
-check("Bo paid 1 credit and sees the old email", (recOf(bo, "p_starter_e_pia2")?.cells.email as { v?: string }).v === OLD("j_pia"), recOf(bo, "p_starter_e_pia2")?.cells.email);
+check("Bo paid 3 credits and sees the old email", (await credits("tok-bo-pe")) === boBefore - 3 && (recOf(bo, "p_starter_e_pia2")?.cells.email as { v?: string }).v === OLD("j_pia"), recOf(bo, "p_starter_e_pia2")?.cells.email);
 const boCredits = await credits("tok-bo-pe");
 const boUnlocks = disk().ledger.filter((l: { memberId: string; reason: string }) => l.memberId === "m_bo" && l.reason === "unlock").length;
 

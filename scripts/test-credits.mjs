@@ -200,7 +200,7 @@ function pickLocked(view, n) {
     for (const p of people) {
       const unseen = p.cells.name?.s === "locked" || p.cells.title?.s === "locked";
       for (const [field, cell] of Object.entries(p.cells))
-        if (cell.s === "locked" && out.length < n && !(field === "title" && p.cells.name?.s === "locked") && !(unseen && DETAILS.includes(field))) out.push({ entity: "contact", id: p.id, field });
+        if (cell.s === "locked" && out.length < n && field !== "email" && field !== "phone" && !(field === "title" && p.cells.name?.s === "locked") && !(unseen && DETAILS.includes(field))) out.push({ entity: "contact", id: p.id, field });
     }
     if (out.length >= n) break;
   }

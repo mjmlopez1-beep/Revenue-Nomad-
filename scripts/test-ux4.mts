@@ -12,7 +12,7 @@
  *      Clay finds nothing), with no call to Clay for them.
  *   2. The person card's payload (app/post/ui3/personModel.ts cardOf) by the plan and the rules: a
  *      locked company is described, never named, and its people open with it; a name and title are
- *      one purchase; email and phone show, or cost 1 credit after the name; Pro's open names; Find
+ *      one purchase; email and phone show, or cost 3 credits after the name; Pro's open names; Find
  *      with Clay only for a name the member sees at a company they see, not on file, Clay on for them
  *      (who is never sent, California, outside the US or unplaced, the server answers on the tap); Message on Merlin
  *      for a fellow member, a drafted note otherwise; the member's own contacts are theirs. And on a
@@ -219,9 +219,9 @@ async function main() {
   check("Free, name open: the email is on Merlin, locked (\"On Merlin: unlock it\"); a missing phone never offers Clay (email only)", !free3.clay.phone && !free3.clay.email && PM.contactState(free3, "email", { clay: { on: true, connected: true }, site: true }).k === "unlock" && PM.contactHead(PM.contactState(free3, "phone", { clay: { on: true, connected: true }, site: true })) === "No phone yet");
   check("Free, name open: Draft a note, Add to pipeline, Open the company", free3.acts.message === "draft" && free3.acts.pipeline && free3.acts.openCo);
 
-  // Pro (openAll): the server sends the name, title and LinkedIn as values, email and phone still 1 credit each.
+  // Pro (openAll): the server sends the name, title and LinkedIn as values, email and phone still 3 credits each.
   const pro = PM.cardOf({ me, co: coOpen, p: rec({ name: v("Dee Decider"), title: v("CEO"), relationship: v("Decision maker"), email: L, phone: L, linkedin: { s: "value", v: "https://www.linkedin.com/in/example-dee", ver: 1, system: true } }), clay: clayOn });
-  check("Pro: the name, title and LinkedIn show; email and phone are 1 credit each", pro.named && pro.linkedin.k === "value" && pro.email.k === "locked" && pro.phone.k === "locked" && !pro.nameLock, pro);
+  check("Pro: the name, title and LinkedIn show; email and phone are 3 credits each", pro.named && pro.linkedin.k === "value" && pro.email.k === "locked" && pro.phone.k === "locked" && !pro.nameLock, pro);
   check("Pro: no Clay where the email and phone are on file (they open for a credit)", !pro.clay.email && !pro.clay.phone);
   check("a value from Merlin's own records is not offered to confirm", pro.linkedin.k === "value" && !(pro.linkedin as { confirm?: boolean }).confirm);
   const shared = PM.cardOf({ me, co: coOpen, p: rec({ name: v("Dee Decider"), title: v("CEO"), email: { s: "value", v: "dee@juniper.example", ver: 1, paid: true }, phone: { s: "value", v: "555-0100", ver: 1, mine: true } }) });

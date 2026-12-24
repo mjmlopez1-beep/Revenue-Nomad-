@@ -25,6 +25,8 @@ import { readFileSync } from "node:fs";
 
 const BASE = (process.env.BASE || "http://localhost:3000").replace(/\/$/, "");
 const STARTER = Number(process.env.STARTER ?? 25);
+/** What an email or phone costs and earns (lib/priceWords.ts). Its unlock sends the price its button showed. */
+const CONTACT = 3;
 const CRON_SECRET = process.env.CRON_SECRET ?? "qa-cron";
 const ONLY = new Set((process.env.ONLY || "").split(",").map((x) => x.trim()).filter(Boolean));
 const RUN = Date.now().toString(36);
@@ -1437,7 +1439,7 @@ section("person", async () => {
   check("unlocking the title says it opened the name and the title for 1 credit", b1.status === 200 && b1.json?.message === "Unlocked a person's name and title for 1 credit.", b1.json);
   check("and returns both cells", ["name", "title"].every((f) => b1.json?.cells?.some((c) => c.entity === "contact" && c.field === f && c.cell.s === "value")), b1.json?.cells?.map((c) => [c.field, c.cell.s]));
   check("the name and the title both show, paid, for 1 credit", bp2?.cells.title?.v === TITLE && bp2.cells.name?.v === "Pia Person" && bp2.cells.name.paid === true && bp2.cells.title.paid === true && bAfter.me.credits === STARTER - PRICE - 1, { cells: bp2 && { name: bp2.cells.name.s, title: bp2.cells.title.s }, credits: bAfter.me.credits });
-  check("the email stays locked (1 credit of its own)", bp2?.cells.email?.s === "locked");
+  check("the email stays locked (3 credits of its own)", bp2?.cells.email?.s === "locked");
   const b2 = await B.act({ type: "unlock", entity: "contact", id: bp.id, field: "name" });
   check("holding the title, the name is free: asking for it spends nothing", b2.status === 400 && b2.json?.error === "Nothing here is locked, so no credit was spent." && (await B.view()).me.credits === STARTER - PRICE - 1, b2.json);
 
@@ -1452,10 +1454,12 @@ section("person", async () => {
   const dv = await D.view();
   const dp = pOf(dv);
   const items = [{ entity: "contact", id: dp.id, field: "name" }, { entity: "contact", id: dp.id, field: "title" }, { entity: "contact", id: dp.id, field: "email" }];
-  const d1 = await D.act({ type: "unlockMany", items });
+  const dOld = await D.act({ type: "unlockMany", items });
+  check("asked for by a page that showed the old price, all three are refused with today's price and nothing is spent", dOld.status === 400 && dOld.json?.error === "An email or phone is 3 credits now. Nothing was spent. Tap again to unlock it." && (await D.view()).me.credits === STARTER - PRICE && pOf(await D.view())?.cells.name?.s === "locked", dOld.json);
+  const d1 = await D.act({ type: "unlockMany", items, contactPrice: CONTACT });
   const dp2 = pOf(await D.view());
-  check("unlocking the name, the title and the email together costs 2 credits", d1.status === 200 && (await D.view()).me.credits === STARTER - PRICE - 2 && dp2?.cells.name?.s === "value" && dp2.cells.title?.s === "value" && dp2.cells.email?.s === "value", { status: d1.status, msg: d1.json?.message, credits: (await D.view()).me.credits });
-  check("and says it opened 2 facts for 2 credits (a name and title count once)", d1.json?.message === "Unlocked 2 facts for 2 credits.", d1.json?.message);
+  check("unlocking the name, the title and the email together costs 4 credits (1 and 3)", d1.status === 200 && (await D.view()).me.credits === STARTER - PRICE - 1 - CONTACT && dp2?.cells.name?.s === "value" && dp2.cells.title?.s === "value" && dp2.cells.email?.s === "value", { status: d1.status, msg: d1.json?.message, credits: (await D.view()).me.credits });
+  check("and says it opened 2 facts for 4 credits (a name and title count once)", d1.json?.message === "Unlocked 2 facts for 4 credits.", d1.json?.message);
 
   // A title added later comes with a name already held.
   const add2 = await A.act({ type: "addPerson", companyId: companyNamed(await A.view(), coName).id, person: { name: "Lee Later" } });
@@ -1499,6 +1503,9 @@ section("person", async () => {
   const rmTitle = await adm.act({ type: "adminRemove", entity: "contact", id: bp.id, field: "title" });
   const end = { B: (await B.view()).me.credits, C: (await C.view()).me.credits, D: (await D.view()).me.credits };
   check("removing the title then refunds the one who paid for the title, and nobody twice", rmTitle.status === 200 && end.B === before.B + 1 && end.C === mid.C && end.D === mid.D, { before, mid, end });
+  const rmEmail = await adm.act({ type: "adminRemove", entity: "contact", id: bp.id, field: "email" });
+  const last = { B: (await B.view()).me.credits, C: (await C.view()).me.credits, D: (await D.view()).me.credits };
+  check("removing the email gives the one who paid 3 for it 3 back, and nobody else anything", rmEmail.status === 200 && last.D === end.D + CONTACT && last.B === end.B && last.C === end.C, { end, last });
 });
 
 /**
@@ -1595,8 +1602,8 @@ section("econ", async () => {
   const bHist = (await B.view()).ledger.filter((l) => l.reason === "unlock").map((l) => l.field);
   check("  the credit history says a person's name and title", bHist.includes("Person name and title") && bHist.includes("Person LinkedIn"), bHist);
   const c1 = await C.act({ type: "unlock", entity: "contact", id: lin, field: "name" });
-  const c2 = await C.act({ type: "unlock", entity: "contact", id: lin, field: "email" });
-  check("once the name and title show, the email is 1 credit", c1.status === 200 && c2.status === 200 && c2.json?.message === "Unlocked a person's email for 1 credit." && (await C.view()).me.credits === STARTER - PRICE - 2, [c1.json?.message, c2.json?.error ?? c2.json?.message]);
+  const c2 = await C.act({ type: "unlock", entity: "contact", id: lin, field: "email", contactPrice: CONTACT });
+  check("once the name and title show, the email is 3 credits", c1.status === 200 && c2.status === 200 && c2.json?.message === "Unlocked a person's email for 3 credits." && (await C.view()).me.credits === STARTER - PRICE - 1 - CONTACT, [c1.json?.message, c2.json?.error ?? c2.json?.message]);
   const b0 = (await B.view()).me.credits;
   const tries = [];
   for (const [field, value] of [["email", "quo.quiet@example.com"], ["phone", "+1 555 010 0199"], ["linkedin", `linkedin.com/in/quo-${RUN}`], ["title", "Chief Executive Officer"]])
@@ -1604,9 +1611,10 @@ section("econ", async () => {
   check("contact details and a title can't be added to a person whose name you can't see", tries.every((r) => r.status === 400 && r.json?.error === NAME_FIRST_ADD) && (await B.view()).me.credits === b0, tries.map((r) => r.json?.error ?? r.json?.message));
   const rel = await B.act({ type: "fill", entity: "contact", id: quo, field: "relationship", value: "Decision maker" });
   check("  a relationship can be (it says nothing about who they are)", rel.status === 200, rel.json);
+  const bq0 = (await B.view()).me.credits;
   const bq = await B.act({ type: "unlock", entity: "contact", id: quo, field: "name" });
   const bqe = await B.act({ type: "fill", entity: "contact", id: quo, field: "email", value: "quo.quiet@example.com" });
-  check("  once the name is unlocked, the email can be added and earns 1", bq.status === 200 && bqe.status === 200 && /You earned 1 credit/.test(bqe.json?.message ?? ""), [bq.json?.message, bqe.json?.error ?? bqe.json?.message]);
+  check("  once the name is unlocked, the email can be added and earns 3", bq.status === 200 && bqe.status === 200 && /You earned 3 credits\./.test(bqe.json?.message ?? "") && (await B.view()).me.credits === bq0 - 1 + CONTACT, [bq.json?.message, bqe.json?.error ?? bqe.json?.message]);
   // Two reports hide a name for everyone until an admin decides. Nobody can unlock it then, so it holds nothing back (the screen has no name lock to offer).
   for (const who of [B, C]) await who.act({ type: "report", entity: "contact", id: lin, field: "name" });
   const D = await member("Dee Detail");
@@ -1620,10 +1628,10 @@ section("econ", async () => {
     [d0.name?.s, d0.title?.s, dEarly.json?.error ?? dEarly.json?.message],
   );
   const dTitle = await D.act({ type: "unlock", entity: "contact", id: lin, field: "title" });
-  const dEmail = await D.act({ type: "unlock", entity: "contact", id: lin, field: "email" });
+  const dEmail = await D.act({ type: "unlock", entity: "contact", id: lin, field: "email", contactPrice: CONTACT });
   check(
-    "  once the title shows, the name under review holds nothing back: the email is 1 credit",
-    dTitle.status === 200 && dEmail.status === 200 && (await dPerson()).email?.v === "lin.linked@example.com" && (await D.view()).me.credits === STARTER - PRICE - 2,
+    "  once the title shows, the name under review holds nothing back: the email is 3 credits",
+    dTitle.status === 200 && dEmail.status === 200 && (await dPerson()).email?.v === "lin.linked@example.com" && (await D.view()).me.credits === STARTER - PRICE - 1 - CONTACT,
     [dTitle.json?.error ?? dTitle.json?.message, dEmail.json?.error ?? dEmail.json?.message],
   );
 

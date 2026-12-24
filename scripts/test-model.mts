@@ -219,7 +219,7 @@ check("a value showing without a paid flag is not an unlock", !recordsName.eng &
     const half: PersonRec = { ...locked(), cells: { ...locked().cells, name: val("Pia Person", { paid: true }), title: LOCKED } };
     check("a title locked alone is its own lock", personCoverOf(deriveAll([co("Half Co", [], [half])])[0], null, half, "title") === null && personNoun(half.cells, "title") === undefined);
     const named: PersonRec = { ...locked(), cells: { ...locked().cells, name: val("Pia Person", { paid: true }), title: val("CEO", { paid: true }) } };
-    check("once the name and title show, the email is its own 1 credit lock", personCoverOf(deriveAll([co("Named Co", [], [named])])[0], null, named, "email") === null && !personUnseen(named.cells));
+    check("once the name and title show, the email is its own 3 credit lock", personCoverOf(deriveAll([co("Named Co", [], [named])])[0], null, named, "email") === null && !personUnseen(named.cells));
     const hiddenPeople = { ...co("Locked People Co", [], [locked()]), hidden: true } as CompanyRec;
     const hp = hiddenPeople.people[0];
     const hpi = deriveAll([hiddenPeople])[0];

@@ -113,7 +113,10 @@ const TYPED: RegExp[] = [
   /["'`]identity["'`]\s*\?\s*COMPANY_PRICE\s*:\s*\d/,
   /\?\s*COMPANY_PRICE\s*:\s*1\b/,
   /\bCONTACT_(PRICE|EARN)\s*=\s*\d/,
+  /\b(emails?|phones?)\b( number)? for \d+\b(?! (minutes?|days?|months?|years?))/i,
 ];
+
+const isContact = (f: string) => f === "email" || f === "phone";
 
 async function main() {
   const T = await import("../lib/table");
@@ -140,7 +143,20 @@ async function main() {
   check("an email or phone costs 3 and earns 3; any other fact 1; a company 3", CONTACT_PRICE === 3 && CONTACT_EARN === 3 && PW.priceOf("email") === 3 && PW.priceOf("phone") === 3 && PW.priceOf("name") === 1 && PW.priceOf("identity") === F.COMPANY_PRICE && PW.earnsOf("phone") === 3 && PW.earnsOf("title") === 1);
   const typed = code().flatMap(({ f, t }) => t.split("\n").flatMap((l, n) => (TYPED.some((r) => r.test(l)) && !(f === path.join("lib", "priceWords.ts") && /^export const CONTACT_/.test(l)) ? [`${f}:${n + 1} ${l.trim().slice(0, 140)}`] : [])));
   check("no file types a contact's price or earning (use CONTACT_PRICE, CONTACT_SAY, CONTACT_EARN from lib/priceWords.ts)", typed.length === 0, typed);
-  check("the check itself catches a typed one", ["See the email · 1 credit", "An email costs 3 credits.", 'f === "identity" ? COMPANY_PRICE : 1', "Their email and phone cost 1 credit each", "1 credit to see the email"].every((l) => TYPED.some((r) => r.test(l))));
+  check("the check itself catches a typed one", ["See the email · 1 credit", "An email costs 3 credits.", 'f === "identity" ? COMPANY_PRICE : 1', "Their email and phone cost 1 credit each", "1 credit to see the email", "an email or phone for 1."].every((l) => TYPED.some((r) => r.test(l))));
+
+  // The screens that add a price up themselves: each says what the server charges.
+  const D = await import("../app/post/display");
+  const TL = await import("../app/post/workbench/tools");
+  const CL = await import("../app/post/workbench/columns");
+  const both = [{ entity: "company", id: "c", field: "identity" }, { entity: "contact", id: "p", field: "name" }, { entity: "contact", id: "p", field: "email" }, { entity: "contact", id: "p", field: "phone" }];
+  check("the trial's Open all says 6 for an email and a phone, the company free", D.openAllCost({ items: both as never, cost: 10, company: true }, { proOpens: { left: 5, of: 40 } }).cost === 2 * CONTACT_PRICE);
+  const free = { credits: 25, earned24h: 0, earnCap: 25, plan: { name: "free", tier: "free" } } as never;
+  check("Free's card on Home says an email or phone is 3", D.freeToday(free, "x")!.buys === "A company opens for 3 credits, an email or phone for 3.", D.freeToday(free, "x"));
+  const pills = (["companies", "people"] as const).flatMap((t) => TL.toolItems(t, { me: free, network: false, close: false, ...(t === "people" ? { sources: { google: false, googleOn: false, linkedin: null, csv: null } } : {}) } as never)).filter((x) => x.do.kind === "run" && isContact((x.do as { col: string }).col));
+  check("every email or phone tool says 3 credits a row", pills.length >= 3 && pills.every((x) => x.cost === "3 credits a row"), pills.map((x) => [x.id, x.cost]));
+  const cols = [...CL.COMPANY_COLUMNS, ...CL.PEOPLE_COLUMNS].filter((c) => isContact(c.id));
+  check("and every email or phone column, before its run", cols.length === 3 && cols.every((c) => c.cost === CONTACT_PRICE), cols.map((c) => [c.type, c.id, c.cost]));
 
   console.log("The charge");
   const a0 = await credits("ana");

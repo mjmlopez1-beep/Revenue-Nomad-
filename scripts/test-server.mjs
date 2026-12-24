@@ -322,6 +322,8 @@ const pickLocked = (view, n) => {
     if (x.entity === "engagement" && (x.field === "operator" || x.field === "role") && x.eng && x.eng.source !== "Seat scan" && x.eng.source !== "Demand scan") continue;
     // A person's LinkedIn, email and phone open after their name and title: left out until then.
     if (x.entity === "contact" && ["linkedin", "email", "phone"].includes(x.field) && ["name", "title"].some((f) => x.person?.cells[f]?.s === "locked")) continue;
+    // An email or phone costs 3.
+    if (x.entity === "contact" && ["email", "phone"].includes(x.field)) continue;
     if (x.entity === "contact" && ["name", "title"].includes(x.field)) {
       if (persons.has(x.id)) continue;
       persons.add(x.id);

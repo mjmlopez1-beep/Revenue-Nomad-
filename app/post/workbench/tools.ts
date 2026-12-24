@@ -167,7 +167,7 @@ export function toolItems(type: RecordType, ctx: ToolCtx): ToolItem[] {
           { id: "en-company", tab: "enrich" as const, label: "Company name and website", sub: "Opens the company and its job postings", cost: co.cost, tone: co.tone, do: { kind: "run" as const, col: "company" } },
           { id: "en-held", tab: "enrich" as const, label: "Who held the seat", sub: "Free once the company is open", cost: "Free", tone: "free" as const, do: { kind: "column" as const, col: "heldBy" } },
           { id: "en-dm", tab: "enrich" as const, label: "Decision maker", sub: "Name and title of who hires, in one unlock", cost: rowPriceShort(), tone: "paid" as const, do: { kind: "run" as const, col: "decider" } },
-          { id: "en-email", tab: "enrich" as const, label: "Work email", sub: "Needs the decision maker first", cost: rowPriceShort(), tone: "paid" as const, do: { kind: "run" as const, col: "email" } },
+          { id: "en-email", tab: "enrich" as const, label: "Work email", sub: "Needs the decision maker first", cost: rowPriceShort(CONTACT_PRICE), tone: "paid" as const, do: { kind: "run" as const, col: "email" } },
           { id: "en-rate", tab: "enrich" as const, label: "Rate paid", sub: "What the latest seat paid", cost: rowPriceShort(), tone: "paid" as const, do: { kind: "run" as const, col: "rate" } },
           // Evidence Bank "Coming soon" for the member (Me.soon, lib/soon.ts): not offered, so nothing leads into its page.
           ...(ctx.me.soon?.keys.includes("evidence") ? [] : [{

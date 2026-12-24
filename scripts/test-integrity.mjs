@@ -19,6 +19,8 @@
 
 const BASE = (process.env.BASE || "http://localhost:3000").replace(/\/$/, "");
 const STARTER = Number(process.env.STARTER ?? 25);
+/** What an email or phone costs and earns (lib/priceWords.ts). Its unlock sends the price its button showed. */
+const CONTACT = 3;
 const ONLY = new Set((process.env.ONLY || "").split(",").map((x) => x.trim()).filter(Boolean));
 /** A run tag in letters only: person names compare without digits. */
 const RUN = Date.now().toString(36).replace(/[0-9]/g, (d) => "abcdefghij"[Number(d)]);
@@ -306,10 +308,10 @@ section("people", async () => {
   const bPerson = personOf(bView, pid);
   check(
     "another member adding the same name adds to the person on file",
-    bp.status === 200 && bp.json?.id === pid && /^.+ was already on file at .+, so Merlin added what you know to that record\. It counts as a confirmation too\. You earned 1 credit\. 1 detail was already there, so Merlin left it as it was\.$/.test(bp.json?.message ?? ""),
+    bp.status === 200 && bp.json?.id === pid && /^.+ was already on file at .+, so Merlin added what you know to that record\. It counts as a confirmation too\. You earned 3 credits\. 1 detail was already there, so Merlin left it as it was\.$/.test(bp.json?.message ?? ""),
     bp.json,
   );
-  check("only the empty field earned, and there is still one person", bView.me.credits === STARTER + 1 - PRICE && peopleOf(companyNamed(bView, coName)).length === 1, { credits: bView.me.credits, people: peopleOf(companyNamed(bView, coName)).length });
+  check("only the empty field (their email, 3 credits) earned, and there is still one person", bView.me.credits === STARTER + CONTACT - PRICE && peopleOf(companyNamed(bView, coName)).length === 1, { credits: bView.me.credits, people: peopleOf(companyNamed(bView, coName)).length });
   check("their email shows to them, and the name and title stay locked", bPerson?.cells.email?.v === "morgan.ellery@example.com" && bPerson.cells.name?.s === "locked" && bPerson.cells.title?.s === "locked", bPerson?.cells);
   const aName = await othersChange(async () => personOf(await A.view(), pid)?.cells.name, (x) => x?.s === "value" && x.ver === 1);
   check("the name shows one confirmation", aName?.s === "value" && aName.ver === 1, aName);
@@ -323,13 +325,13 @@ section("people", async () => {
 
   // Through Add, with a seat: the person on file gets the phone.
   const dAdd = await D.act({ type: "add", company: coName, people: [{ name: N, phone: "+1 555 010 0000" }] });
-  check("Add with a person already on file says so and adds what's new", dAdd.status === 200 && new RegExp(`${N} was already on file there, so Merlin added what you know to that record\\.`).test(dAdd.json?.message ?? "") && (await D.credits()) === STARTER + 1, dAdd.json);
+  check("Add with a person already on file says so and adds what's new", dAdd.status === 200 && new RegExp(`${N} was already on file there, so Merlin added what you know to that record\\.`).test(dAdd.json?.message ?? "") && (await D.credits()) === STARTER + CONTACT, dAdd.json);
   check("still one person", peopleOf(companyNamed(await D.view(), coName)).length === 1);
 
   // Two people with one name in the same Add: the second is a repeat.
   const twice = await D.act({ type: "add", company: coName, people: [{ name: "Lee Twice" }, { name: "lee  twice" }] });
   check("the same name twice in one Add is refused", twice.status === 400 && twice.json?.error === "You already added lee twice here.", twice.json);
-  check("and the whole Add is left out", !peopleOf(companyNamed(await D.view(), coName)).some((p) => /twice/i.test(val(p.cells.name) ?? "")) && (await D.credits()) === STARTER + 1);
+  check("and the whole Add is left out", !peopleOf(companyNamed(await D.view(), coName)).some((p) => /twice/i.test(val(p.cells.name) ?? "")) && (await D.credits()) === STARTER + CONTACT);
 
   // The same name at another company is another person.
   const other = await A.act({ type: "add", company: `Qa People Two ${RUN}`, people: [{ name: N }] });
@@ -439,7 +441,7 @@ section("details", async () => {
     check("and nothing was earned", (await F.credits()) === f0);
     const un = await F.act({ type: "unlock", entity: "contact", id: target.id, field: "name" });
     const fill = await F.act({ type: "fill", entity: "contact", id: target.id, field: "email", value: "someone@example.com" });
-    check("once they unlock the name, they can add the email and earn for it", un.status === 200 && fill.status === 200 && (await F.credits()) === f0, [un.json?.message, fill.json?.message]);
+    check("once they unlock the name, they can add the email and earn 3 for it", un.status === 200 && fill.status === 200 && (await F.credits()) === f0 - 1 + CONTACT, [un.json?.message, fill.json?.message]);
   } else skip("a person from our records", "no locked person with an empty email (needs the private seed)");
 
   // A person the member added: theirs to fill in. With their name taken back, nobody can add details.
