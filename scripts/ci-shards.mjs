@@ -71,7 +71,8 @@ export function faults(suites, n, summaries) {
   return bad;
 }
 
-const times = () => JSON.parse(readFileSync(TIMES, "utf8"));
+/** The seconds each suite took on CI. */
+export const times = () => JSON.parse(readFileSync(TIMES, "utf8"));
 function main([what, a, b, ...more]) {
   if (what === "names") {
     const [i, n] = String(a).split("/").map(Number);
