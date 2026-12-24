@@ -171,10 +171,11 @@ jobs:
 
   # The one result of the suites: passes only when the types and every job of the suites passed (skipped or cancelled is a
   # failure) and their reports, put together, show each suite of scripts/test-all.sh run exactly once. Or when an earlier run
-  # of these very files did, which it asks GitHub again and names.
+  # of these very files did, which it asks GitHub again and names. The one time it does not run is when the whole run of an
+  # agent-* branch is stopped: the newer push that stopped it would wait until this job, too, had found a machine.
   test:
     needs: [proven, types, suites]
-    if: always()
+    if: ${{ !cancelled() || !startsWith(github.ref, 'refs/heads/agent-') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -203,7 +204,7 @@ jobs:
   test-prod-defaults:
     name: test (production defaults)
     needs: [proven, production]
-    if: always()
+    if: ${{ !cancelled() || !startsWith(github.ref, 'refs/heads/agent-') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

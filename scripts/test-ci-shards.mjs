@@ -106,7 +106,9 @@ check("a suite with no time yet is still dealt out", deal([...all, "made-up-suit
 const joins = [["test", "suites", ["proven", "types", "suites"], ""], ["test-prod-defaults", "production", ["proven", "production"], " flag-sensitive"]];
 for (const [id, of, needs, list] of joins) {
   const j = jobOf(id);
-  check(`${id}: runs whatever happened to the others`, j.includes(`\n    needs: [${needs.join(", ")}]\n    if: always()\n`), j);
+  const runs = new Function("cancelled", "startsWith", "github", `return ${j.match(/\n {4}if: \$\{\{ (.*) \}\}\n/)?.[1]}`);
+  const when = (ref, stopped) => runs(() => stopped, (a, b) => a.startsWith(b), { ref: `refs/heads/${ref}` });
+  check(`${id}: runs whatever happened to the others, but not to hold up the newer push that stopped an agent's own run`, j.includes(`\n    needs: [${needs.join(", ")}]\n    if: `) && when("agent-x", false) && when("ccr-x", false) && when("ccr-x", true) && !when("agent-x", true), j);
   check(`${id}: passes only on the success of each, and on their reports put together`, needs.slice(1).every((x) => j.includes(`[ "\${{ needs.${x}.result }}" = "success" ]`)) && /name: Every job passed\n\s+if: \$\{\{ always\(\) && !needs\.proven\.outputs\.run \}\}\n/.test(j) && new RegExp(`ci-shards\\.mjs verify "\\$${of === "suites" ? "CI_JOBS" : "PROD_JOBS"}" "\\$\\{\\{ runner\\.temp \\}\\}/results"${list}\\n`).test(j) && j.includes(`pattern: ${of === "suites" ? "suite" : of}-results-*`), j);
   check(`${id}: let off by an earlier run, it asks GitHub again and names it`, /name: An earlier run proved it\n\s+if: needs\.proven\.outputs\.run\n[^]*run: node scripts\/ci-proven\.mjs check "\$\{\{ needs\.proven\.outputs\.run \}\}"\n/.test(j), j);
 }
