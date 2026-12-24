@@ -533,9 +533,32 @@ async function main() {
   let salt = await at(ANA, "c_salt");
   check("a message on Merlin to the seat holder: Sent, on Merlin, from Merlin messages", salt?.stage === "sent" && salt.channel === "merlin" && salt.via.sent === "message" && salt.to.name === "Hana H." /* the way Hana chose to show (lib/memberName.ts) */, salt);
   check("the message text never goes into the pipeline", !JSON.stringify(salt).includes("how did the CRO seat"));
+  const asSent = structuredClone((await T.loadState()).pipeline!.mem_ana.entries.find((e) => e.id === salt!.id)!);
   await act(HAN, { type: "message.send", conversationId: ms.id, text: "Happy to talk, Ana." });
   salt = await at(ANA, "c_salt");
   check("her reply on Merlin: Replied, from Merlin messages", salt?.stage === "replied" && salt.via.replied === "message", salt);
+  {
+    // The deal moved by another look at the pipeline while a page waits (the message's own, lib/messages.ts): the page shows it moved.
+    const back = () =>
+      T.tableInternals.mutate((d) => {
+        const es = d.pipeline!.mem_ana.entries;
+        es[es.findIndex((x) => x.id === asSent.id)] = structuredClone(asSent);
+        // Without Gmail: with it, Companies' lists are brought up to date behind the page (pipelineStagesFor's `later`).
+        delete d.network!.mem_ana.gm;
+        return true;
+      });
+    const seen: string[] = [];
+    const gm = structuredClone((await T.loadState()).network!.mem_ana.gm);
+    for (const first of [true, false]) {
+      await back();
+      const other = first ? PA.detectNow("mem_ana") : null;
+      const [page, list] = await Promise.all([at(ANA, "c_salt"), PA.pipelineStagesFor("mem_ana"), other ?? PA.detectNow("mem_ana")]);
+      seen.push(page!.stage, list.entries.find((e) => e.company === pub("c_salt"))!.stage);
+    }
+    await T.tableInternals.mutate((d) => void (d.network!.mem_ana.gm = gm));
+    check("moved by another look while a page waits: the page and Companies' lists show it moved", seen.every((x) => x === "replied"), seen);
+    salt = await at(ANA, "c_salt");
+  }
   await act(ANA, { type: "unlock", entity: "company", id: pub("c_tall"), field: "identity" });
   // Who held the seat shows free once the company is open (PEERS_FREE): nothing to unlock.
   await act(ANA, { type: "invite", engagementId: pub("e_tall"), note: "Hi Pella, your seat is on Merlin." });
