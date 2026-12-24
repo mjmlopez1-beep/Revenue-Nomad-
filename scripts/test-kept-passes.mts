@@ -23,7 +23,9 @@ if (step) {
   const now = Date.now();
   const sha = (x: unknown) => createHash("sha256").update(JSON.stringify(x)).digest("hex");
   const out: Record<string, unknown> = {};
-  if (step === "past") Sg.useQuiet(() => new Promise(() => {}));
+  // What works this hour's out behind the pages waits here until `go` (for good, unless a step calls it).
+  let go = null as (() => void) | null;
+  if (["past", "job", "throws"].includes(step)) Sg.useQuiet(() => new Promise((ok) => (go = ok)));
   await R.warmDays(seed, s, null, now);
   out.found = F.restored;
   out.built = Sg.passStats().builds;
@@ -40,6 +42,10 @@ if (step) {
     ]);
   };
   out.answer = await read();
+  /** How much of it was made from the kept file's passes, where their titles say OLDCODE (below). */
+  const old = (x: unknown) => (JSON.stringify(x) ?? "").split("OLDCODE").length - 1;
+  const me = T.memberByToken(seed, process.env.KEPT_TOKEN!, s)!;
+  const mine = async () => (await R.warmCrystal(seed, s, me, now), old([...R.crystalRowsOf(seed, s, me, now).values()]));
   // Seats that ended with one of the two dates on file (the end, or the status Ended): the other is NaN in the pass.
   type Ended = { pick: string; endAt: number; statusAt: number };
   const ended = (Sg.passesKept(seed, await T.loadState(), Math.floor(now / 3_600_000))?.detect as unknown as Ended[] | undefined)?.filter((x) => x.pick === "end") ?? [];
@@ -54,11 +60,45 @@ if (step) {
   if (step === "past") {
     // This hour's are never worked out behind them here: past their time the old ones answer no more, and the pass is worked out.
     out.readyThen = Sg.passesReady(seed, s, now);
+    out.mineThen = await mine();
     out.builtThen = Sg.passStats().builds;
     await new Promise((r) => setTimeout(r, Number(process.env.RN_OLD_PASSES_MS) + 50));
     out.readyPast = Sg.passesReady(seed, s, now);
+    out.minePast = await mine();
     out.past = await read();
     out.builtPast = Sg.passStats().builds;
+  }
+  if (step === "job") {
+    // The jobs' look at once, while a page is still answered from the kept ones: the morning run is due, and nobody else works this hour's out.
+    Object.assign(process.env, { RESEND_API_KEY: "re_made_up", RN_EMAIL_FROM: "Merlin <post@example.com>", RN_EMAIL_API_URL: "https://mail.test/emails", RN_PUBLIC_URL: "https://post.example.com" });
+    const J = await import("../lib/jobs");
+    const sent: string[] = [];
+    globalThis.fetch = (async (_u: unknown, init?: { body?: unknown }) => (sent.push(String(init?.body ?? "")), new Response(JSON.stringify({ id: "m1" }), { status: 200 }))) as typeof fetch;
+    out.page = old(Sg.standingSignals(seed, s, now));
+    await J.runDueJobs("https://post.example.com", Date.now());
+    for (let i = 0; i < 3000 && R.radarRunning(); i++) await new Promise((r) => setTimeout(r, 100));
+    const days = Object.values((await T.loadState()).radar?.members ?? {});
+    out.sent = [sent.length, sent.filter((x) => x.includes("Open role: Fractional")).length, sent.filter((x) => old(x)).length];
+    out.days = [days.length, days.filter((x) => old(x)).length];
+    // A look that began before the turn of the hour asks for the hour before's: the kept ones stand there.
+    const hour = Math.floor(now / 3_600_000);
+    const before = () => old(Sg.passesKept(seed, s, hour - 1)?.standing);
+    out.hourBefore = [before(), (await Sg.freshPasses(seed, s, (hour - 1) * 3_600_000), before())];
+  }
+  if (step === "throws") {
+    // This release's code fails on a record, once it gets to it.
+    const said: string[] = [];
+    const err = console.error;
+    console.error = (...a: unknown[]) => void said.push(a.join(" "));
+    out.page = await mine();
+    for (let i = 0; i < 200 && !go; i++) await new Promise((r) => setTimeout(r, 20));
+    Object.defineProperty(s, "salesBuild", { configurable: true, get: () => { throw new TypeError("Dana Kestrel at Acme Robotics"); } });
+    go!();
+    for (let i = 0; i < 600 && Sg.refreshStats().running; i++) await new Promise((r) => setTimeout(r, 50));
+    out.said = said;
+    out.ready = Sg.passesReady(seed, s, now);
+    out.next = await mine().then(() => "answers", (e: Error) => e.name);
+    console.error = err;
   }
   if (step === "own") {
     // Seen changed, then still for a while, then written.
@@ -280,6 +320,29 @@ put();
   };
   write(text);
   check("the file rewritten as it was is read", start("start", open).found === "warm");
+  {
+    // The last release's titles were wrong, and this one puts them right. Members' pages may show the old ones for a moment; nothing else may.
+    const wrong = text.replace(/"Fractional (\w+)"/g, '"Fractional $1 OLDCODE"');
+    if (wrong === text) throw new Error("no open role in the file");
+    const release = { ...open, RN_CODE_RADAR: "radar-b", RN_PASS_STALE_MIN_MS: "0" };
+    write(wrong);
+    const undo = change((s) => {
+      s.schedule = Object.fromEntries(["scan", "leaders", "funding", "about", "websites", "ownsites", "investors"].map((k) => [k, { every: "off" }]).concat([["radar", { every: "daily", hourUtc: 0 }]]));
+    });
+    const j = start("job", release) as Out & { sent: number[]; days: number[]; hourBefore: number[]; page: number };
+    undo();
+    check("a page right after a release is answered from the last one's passes", j.found === "stand-in" && j.page > 0, j);
+    check("the morning run that starts at once is not: every email and every day it keeps is this release's own", j.sent[1] > 0 && j.sent[2] === 0 && j.days[0] > 0 && j.days[1] === 0, j);
+    check("nor is one who asks for the hour before's own", j.hourBefore[0] > 0 && j.hourBefore[1] === 0, j);
+    write(wrong);
+    const t = start("throws", release) as Out & { page: number };
+    check("this release's code fails on them: said at once, by the error's name alone", t.page > 0 && JSON.stringify(t.said) === JSON.stringify(["crystal ball: this hour's passes failed (TypeError)"]), t);
+    check("and the pages say so at once, not ten minutes later: nothing of the last release's answers any more", t.ready === false && t.next === "TypeError", t);
+    write(wrong);
+    const p = start("past", { ...release, RN_OLD_PASSES_MS: "8000" });
+    check("a member's own days made from them go when they do", (p.mineThen as number) > 0 && p.minePast === 0, p);
+    write(text);
+  }
   const { READERS } = await import("../lib/radar/passReaders");
   const now = Object.keys(READERS).find((k) => text.includes(`"format":"${k}"`))!;
   for (const v of ["2.2", "2.1", "1.1", "2.99", "constructor"]) {

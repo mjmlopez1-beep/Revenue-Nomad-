@@ -79,7 +79,7 @@ import { billingLive, gated, hasPro, upgradeUrl, type PlanRecord } from "../plan
 import { deliver, functionFor } from "../notify";
 import { logAlert, pushInbox } from "../inbox";
 import { radarAlert } from "./format";
-import { passToken, passesReady, taintState, untaintIfKept } from "./signals";
+import { passToken, passesReady, pastStandIn, taintState, untaintIfKept } from "./signals";
 // Registers what reads the passes kept across a restart (signals.ts useRestore).
 import "./passFile";
 import { memberMoveFindings, moveLineCleaner } from "../people/fromState";
@@ -1253,6 +1253,7 @@ async function runDay(opts: { now?: string; force?: boolean; origin?: string; fu
   // what was sent is left out per member below, so an event goes at most once.
   // The whole-table passes in steps (lib/radar/steps.ts), giving the thread back as they go; the same answers, kept the same way.
   await T.prepare(seed, s0);
+  await pastStandIn(seed, s0, nowMs);
   const all = await detectSignalsSliced(seed, s0, Math.min(sinceMs, nowMs - RADAR_CARRY_DAYS * DAY), nowMs, funding, { own: true });
   await standingSignalsSliced(seed, s0, nowMs);
   await observedTransitionsSliced(seed, s0);
