@@ -1376,7 +1376,7 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
   };
   const salesOf = (companyId: string): "open" | "left" | undefined => {
     const seats = (r.byCompanyOf(companyId) ?? []).filter((e) => T.fnOf(e, s) === "Sales");
-    if (seats.some((e) => T.isOpenRole(e, s, tracks) && !T.belowLead(T.live(e, s, "role")))) return "open";
+    if (seats.some((e) => T.liveRole(e, s, tracks) && !T.belowLead(T.live(e, s, "role")))) return "open";
     const year = nowMs - 365 * 86_400_000;
     if ((r.history.departures.get(companyId) ?? []).some((x) => x.fn === "Sales" && leaderDepartureOk(x) && Date.parse(x.at) >= year && Date.parse(x.at) <= byMs)) return "left";
     if (seats.some((e) => {

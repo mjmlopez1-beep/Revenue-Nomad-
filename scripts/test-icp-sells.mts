@@ -35,7 +35,8 @@ const COS = {
 } as const;
 const IDS = Object.keys(COS);
 const seed = {
-  builtAt: iso(t0 - 300 * DAY),
+  // Two months ago: a role with no day of its own is dated from here, and one listed for more than 180 days is not hiring now.
+  builtAt: iso(t0 - 60 * DAY),
   members: [
     { id: "mem_any", name: "Ada Anyfit", email: "ada@any.example", title: "Fractional VP Sales", token: "tok-icps-any" },
     { id: "mem_b2c", name: "Cal Consumer", email: "cal@b2c.example", title: "Fractional VP Sales", token: "tok-icps-b2c" },

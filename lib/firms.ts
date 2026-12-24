@@ -133,6 +133,8 @@ const ABOUT_RULES: [RegExp, string][] = [
   [/\binterim (executive|executives|management|leaders|leadership|cfo|cmo|cro|cto|cio|ciso|cpo)s?\b/, "provides interim executives"],
   [/\b(network|marketplace|platform|community) of (pre vetted |vetted |top |elite |independent |senior )*(freelance|fractional|independent|interim|on demand|part time)/, "talent network or marketplace"],
   [/\b(talent|freelance|freelancer|expert|consultant) (marketplace|network|platform)\b/, "talent network or marketplace"],
+  // "Marketing operators for hire", "senior marketers for hire": it hires its people out.
+  [/\b(marketers|(marketing|growth|sales|finance) (operators|leaders|executives)|executives|cmos?|cfos?) for hire\b/, "places fractional or freelance talent"],
   [/\bprovide (freelance|interim|fractional) (executives?|leaders?|cmos?|cfos?|marketers|talent)/, "places fractional or freelance talent"],
 ];
 

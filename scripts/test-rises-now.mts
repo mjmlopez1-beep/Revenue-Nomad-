@@ -17,7 +17,8 @@ const iso = (ms: number) => new Date(ms).toISOString();
 const RISES = ["c_size", "c_sales", "c_team", "c_dept"] as const;
 const co = (id: string, i: number) => ({ id, fields: { name: `Riseco ${id.slice(2)} ${i}`, website: `riseco${i}.example`, industry: "Software Development", employees: "11–50", hq: "Denver, CO" } });
 writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify({
-  builtAt: iso(t0 - 300 * DAY),
+  // The role below has no day of its own, so it is dated from here: inside the 180 days a posting counts as hiring now.
+  builtAt: iso(t0 - 60 * DAY),
   members: [
     { id: "m_sal", name: "Sal Seller", email: "sal@example.com", title: "Fractional VP Sales", token: "tok-rises-sal" },
     { id: "m_mkt", name: "Mia Marketer", email: "mia@example.com", title: "Fractional CMO", token: "tok-rises-mkt" },
