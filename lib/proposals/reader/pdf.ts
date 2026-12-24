@@ -126,9 +126,11 @@ function runners(pages: { segs: Seg[]; h: number }[]): (p: number, s: Seg) => bo
   };
 }
 /** The line above ended early though the next word would have fit: its maker began a new line there (an address, a list of names). */
-function onPurpose(segs: Seg[], k: number): boolean {
+function onPurpose(segs: Seg[], k: number, wide: number): boolean {
   const [was, s] = [segs[k - 1], segs[k]];
-  if (!was || was.size !== s.size || was.bold !== s.bold || Math.abs(was.x - s.x) > 3 || was.y <= s.y || s.size > 16) return false;
+  if (!was || was.size !== s.size || was.bold !== s.bold || Math.abs(was.x - s.x) > 3 || was.y <= s.y || s.size > (16 * Math.max(600, wide)) / 600) return false;
+  // A heading in color over a bold line in black: two lines, however close they stand.
+  if (was.ink !== s.ink && words(was.text).length <= 12 && /^[\p{Lu}\d]/u.test(s.text)) return true;
   if (!/^[\p{Lu}\d“"(]/u.test(s.text) || /(?:[,;&–—-]|\b(?:the|a|an|of|and|or|to|for|in|on|at|by|with|from|our|your|my))$/i.test(was.text)) return false;
   const right = Math.max(...segs.filter((q) => Math.abs(q.x - s.x) <= 3 && q.size === s.size).map((q) => q.r));
   const next = ((s.r - s.x) * (words(s.text)[0].length + 1)) / Math.max(1, s.text.length);
@@ -179,7 +181,7 @@ export async function readPdf(buf: Buffer): Promise<Doc> {
     }
     for (const b of pageOrder(kept))
       b.segs.forEach((s, k) => {
-        const l = lines.length < LINES_MOST ? line(s, i + 1, k === 0 || !!s.start || onPurpose(b.segs, k)) : null;
+        const l = lines.length < LINES_MOST ? line(s, i + 1, k === 0 || !!s.start || onPurpose(b.segs, k, p.w)) : null;
         if (l) lines.push(l);
       });
     await new Promise((go) => setImmediate(go));

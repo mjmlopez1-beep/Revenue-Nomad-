@@ -290,6 +290,9 @@ export function isThing(raw: string): boolean {
 }
 /** A capital in the middle: "PanelPal" is a name even when both halves are words. "RevOps" is not. */
 export const isCamel = (raw: string): boolean => /^\p{L}*\p{Ll}\p{Lu}\p{L}*$/u.test(raw.replace(/['’‘ʼ]s$/, "")) && !at().camel.has(plain(raw)) && !/^Mc\p{Lu}/u.test(raw);
+const STATES = new Set("AL AK AZ AR CA CO CT DE FL GA IA ID IL IN KS KY LA MA MD ME MI MN MO MS MT NC ND NE NH NJ NM NV NY OH OK OR PA RI SC SD TN TX UT VA VT WA WI WV WY DC".split(" "));
+/** A state's two letters. */
+export const isState = (raw: string): boolean => STATES.has(raw.replace(/[.,]$/, ""));
 export const isFirstName = (raw: string): boolean => at().first.has(plain(raw));
 export const isTool = (raw: string): boolean => at().tools.has(plain(raw).replace(/\s+/g, ""));
 export const isShort = (raw: string): boolean => at().shorts.has(plain(raw).replace(/[^a-z\d]/g, ""));

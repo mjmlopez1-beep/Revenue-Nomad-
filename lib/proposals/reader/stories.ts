@@ -63,8 +63,9 @@ export function storiesOf(parts: { title: string; part: Part; body: string; labe
       if (!t) return;
       const n = words(t).length;
       if (r.head || (n <= 9 && !/[.!?]$/.test(t) && isTitled(t))) {
-        if (FIGURE.test(t) || FIGURE.test(t.replace(/,.*$/, ""))) return;
-        name = t;
+        if (FIGURE.test(t) || (FIGURE.test(t.replace(/,.*$/, "")) && !/^\d+x\s/i.test(t))) return;
+        // "5x Alderbrook Labs, warehouse software": the figure set beside the name is not part of it.
+        name = t.replace(/^\d[\d.,]*\s?(?:x|%|\+)\s+(?=\p{Lu})/iu, "");
         fresh = true;
         cur = null;
         return;

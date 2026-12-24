@@ -69,8 +69,12 @@ function ownBlank(inner: string, clean: (s: string) => string): string | null {
 
 const ADVERB = "(?:(?:already|now|still|currently|also|never|only|just|often|usually|always|really|then|both|each|all)\\s+)*";
 const OF_THEIRS = "(?:(?:'|’)s?)?(?:\\s+(?:[\\p{L}-]+\\s+)?(?:team|staff|board|owners?|founders?|people|leaders?|customers?|clients?|buyers?|business|company|group|site|brand|product|market|numbers?|books?|offices?|plant|shop|stores?|clinics?|schools?|managers?|directors?|reps?|engineers?))?";
+/** Whoever stands behind the client. */
+const BEHIND = /\b(?:behind|owns?|owners? of|parent of|backers? of|investors? in|board of)\s+\[client\]/i;
+/** "Both labs": the client has two. Both parties, both sides and both copies are the paper's own. */
+const BOTH = /\bboth\s+(?:of\s+)?(?:the\s+|your\s+|their\s+)?(?!parties|sides|copies|cases|ways|ends|halves|options|times|phases|documents|agreements|reports|calls|days|weeks|months)[\p{Ll}-]+s\b/iu;
 /** Said of the client: "[client] sells", "[client]'s team has grown". Not what they are asked to do. */
-const TELLS = new RegExp(`\\[client\\]${OF_THEIRS}\\s+${ADVERB}(?:has|have|had|is|are|was|were|sells?|sold|makes?|made|runs|ran|grew|grown|grows|serves?|served|built|started|began|wants?|wanted|lost|loses?|hired|uses?|used|opened|employs?|operates?|spends?|spent|won|raised|moved|plans|hopes?|believes?|expects?|relies|relied|faces?|faced|knows?|feels?|sees?|saw|found|doubled|tripled|added|adds|came|comes|went|goes|lives?|sits?|looks?|does(?:n(?:'|’)t)?|did(?:n(?:'|’)t)?|cannot|can(?:'|’)t|closed|closes|earns?|earned|misses|missed|depends|needs? (?!to\\b)|keeps? (?:one|two|three|its own books|a))\\b`, "iu");
+const TELLS = new RegExp(`\\[client\\]${OF_THEIRS}\\s+${ADVERB}(?:has|have|had|is|are|was|were|sells?|sold|makes?|made|runs|ran|grew|grown|grows|serves?|served|built|started|began|wants?|wanted|lost|loses?|hired|uses?|used|opened|employs?|operates?|spends?|spent|won|raised|moved|plans|hopes?|believes?|expects?|relies|relied|faces?|faced|knows?|feels?|sees?|saw|found|doubled|tripled|added|adds|came|comes|went|goes|lives?|sits?|looks?|likes?|prefers?|insists?|asks?|asked|says?|said|told|does(?:n(?:'|’)t)?|did(?:n(?:'|’)t)?|cannot|can(?:'|’)t|closed|closes|earns?|earned|misses|missed|depends|needs? (?!to\\b)|keeps? (?:one|two|three|its own books|a))\\b`, "iu");
 const DUTY = new RegExp(`\\[client\\]${OF_THEIRS}\\s+(?:is|are|has|have)\\s+(?:not\\s+)?(?:responsible|the (?:sole )?owner|entitled|able to|free to|welcome|bound|required|expected|to\\b|the right|access|\\d+ (?:business |working )?days|until|no obligation|sole|liable|in charge)`, "iu");
 const PERSON_TELLS = /\[client contact\](?:(?:'|’)s?)?\s+(?:(?:already|now|still|currently|also|never|only|just)\s+)*(?:says?|said|told|asked|likes?|liked|began|started|blocked|wants?|wanted|hopes?|plans?|thinks?|thought|spends?|spent|does|did|answers|answered|needs? (?!to\b)|is|was|has|had|feels?|believes?|knows?|runs?|ran|built|took|takes|went|goes|came|could|would like|found|carries|carried|works|worked|sees?|saw|mentioned|described|promised|expects?)\b/i;
 const PERSON_DUTY = /\[client contact\]\s+(?:is|has)\s+(?:my|our|the|your)\b[^.]{0,40}\b(?:contact|sponsor|lead|owner|point|say|call|decision)|\[client contact\]\s+(?:has|is) (?:access|to\b|the final)/i;
@@ -214,14 +218,14 @@ export function weigh(line: string, a: Around, count: Tally, where: Where): { te
     const s = t;
     if (!own && !legal && QUOTE.test(s)) why = "quote";
     else if (TALK.test(s)) why = "talk";
-    else if (TELLS.test(s) && !DUTY.test(s)) why = "fact";
+    else if ((TELLS.test(s) && !DUTY.test(s)) || BEHIND.test(s)) why = "fact";
     else if (PERSON_TELLS.test(s) && !PERSON_DUTY.test(s)) why = "fact";
     else if (!own && a.part !== "agreement" && SHE.test(s)) why = "fact";
     else if (!own && NOW.test(s) && (THEM.test(s) || /\d/.test(s))) why = "fact";
     else if (!own && !legal) {
       const paid = [...before.matchAll(new RegExp(MONEY.source, "gi"))].map((m) => cents(m[0]));
       if (paid.some((v) => !a.fees.has(v))) why = "fact";
-      else if (PCT.test(s) || ODDS.test(s) || countsTheirs(s)) why = "fact";
+      else if (PCT.test(s) || ODDS.test(s) || countsTheirs(s) || BOTH.test(s)) why = "fact";
       else if (words(s).some((w) => a.trade.has(plainWord(w).replace(/(?:es|s)$/, "")))) why = "fact";
       else if ((s.match(BLANK) ?? []).length >= 4) why = "fact";
     } else if (a.part === "terms" && (ODDS.test(s) || countsTheirs(s))) why = "fact";

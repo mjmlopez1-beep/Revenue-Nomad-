@@ -211,6 +211,26 @@ function nest(ss: Section[]) {
   for (const s of ss) delete (s as Section & { open?: boolean }).open;
 }
 
+const SIGN_HEAD = /^(?:## )?(?:agreed(?: and accepted)?|accepted(?: and agreed)?|signed|acknowledged|signatures?|sign here|in witness whereof|for .{2,60} \| ?for .{2,60})\b/i;
+const SIGN_LINE = /(?:^|\| ?)(?:## |- )?(?:signature|signed(?: on)?|by|name|title|date|print(?:ed)? name)\s*:?\s*(?=_{2,}|\||$)|(?:^|\| ?)(?:signature|by|name|title|date)\s*:|_{8,}/i;
+/** The place to sign at the foot of another part is a part of its own. */
+function apartSign(ss: Section[]) {
+  for (let i = 0; i < ss.length; i++) {
+    const rows = ss[i].body.split("\n");
+    if (rows.length < 4 || partNamed(ss[i].title) === "sign") continue;
+    for (let k = Math.max(1, rows.length - 24); k < rows.length - 1; k++) {
+      if (!SIGN_HEAD.test(rows[k]) || words(rows[k]).length > 16) continue;
+      const rest = rows.slice(k + 1);
+      if (rest.filter((r) => SIGN_LINE.test(r)).length < 2 || words(rest.join(" ")).length > 160) continue;
+      const head = calm(rows[k].replace(/^## /, ""));
+      const said = /\|/.test(head) || words(head).length > 9;
+      ss.splice(i + 1, 0, { title: said ? "Signature" : head.replace(/[:\s]+$/, ""), body: rows.slice(said ? k : k + 1).join("\n"), page: ss[i].page });
+      ss[i].body = rows.slice(0, k).join("\n");
+      break;
+    }
+  }
+}
+
 function tidySections(ss: Section[]) {
   nest(ss);
   // "Appendix A" alone on its page belongs to what follows it, and so does a heading with nothing under it.
@@ -221,6 +241,7 @@ function tidySections(ss: Section[]) {
     ss[0].body = [ss[0].body, `## ${ss[1].title}`, ss[1].body].filter(Boolean).join("\n");
     ss.splice(1, 1);
   }
+  apartSign(ss);
   // The letter after the cover is a part of its own.
   const c = ss[0];
   if (!c || c.title) return;
@@ -320,6 +341,8 @@ function runIns(lines: DocLine[], opens: Head[], heads: Head[]): { lines: DocLin
 /** Small words above a slide's title, without its number: "THE PLAN / 04", "01 · Why now". */
 const labelText = (t: string) => calm(bare(t).replace(/^\s*\d{1,2}\s*[/·|–—-]\s*|\s*[/·|–—-]\s*\d{1,2}(?:\s*(?:\/|of)\s*\d{1,2})?\s*$/g, "").trim()).slice(0, 80);
 const says = (l: DocLine) => /\p{L}{2}/u.test(l.text) && !/^[$€£]?\s?[\d,.]+\s?(?:%|k|m|x)?$/i.test(l.text);
+/** "7 days", "3 hires": a figure set large on a slide, with what it counts. */
+const FIGURE = /^[$€£]?\s?\d[\d,.]*\s?(?:%|k|m|x|\+)?(?:\s+\p{L}+)?$/iu;
 
 /** A file made as slides: each one is a part, named by its biggest words. */
 function bySlide(lines: DocLine[], inside: Map<number, Head>, base: number): Section[] {
@@ -333,10 +356,12 @@ function bySlide(lines: DocLine[], inside: Map<number, Head>, base: number): Sec
     const L = lines.slice(a, z);
     if (!L.some((l) => l.text)) continue;
     let t = L.findIndex((l) => l.level && l.text);
-    const sizes = L.filter((l) => l.text && says(l) && !l.item && words(l.text).length <= 14 && !l.text.includes(" | ")).map((l) => l.size);
+    const big = L.filter((l) => l.text && says(l) && !l.item && words(l.text).length <= 14 && !l.text.includes(" | "));
+    const named = big.filter((l) => !FIGURE.test(l.text));
+    const sizes = (named.some((l) => l.size >= base * 1.2) ? named : big).map((l) => l.size);
     const typical = Math.min(base, ...sizes) * (L.length > 6 ? 1 : 0.9);
     const most = Math.max(0, ...sizes);
-    if (t < 0 && most >= typical * 1.2) t = L.findIndex((l) => l.size === most && says(l) && !l.item && words(l.text).length <= 14);
+    if (t < 0 && most >= typical * 1.2) t = L.findIndex((l) => l.size === most && says(l) && !l.item && words(l.text).length <= 14 && (!FIGURE.test(l.text) || !named.some((q) => q.size >= base * 1.2)));
     const first = !out.length;
     if (t < 0 || first) {
       const body = bodyOf(lines, inside, a, z);
@@ -347,11 +372,13 @@ function bySlide(lines: DocLine[], inside: Map<number, Head>, base: number): Sec
     }
     let n = 1;
     const count = () => words(L.slice(t, t + n).map((l) => l.text).join(" ")).length;
-    while (t + n < L.length && L[t + n].text && !L[t + n].item && L[t + n].size >= L[t].size * 0.8 && L[t + n].bold === L[t].bold && says(L[t + n]) && count() + words(L[t + n].text).length <= 16) n++;
-    const title = calm(bare(L.slice(t, t + n).map((l) => l.text).join(" "))).slice(0, 120);
+    while (t + n < L.length && L[t + n].text && !L[t + n].item && L[t + n].size >= L[t].size * 0.8 && L[t + n].bold === L[t].bold && says(L[t + n]) && !/[$€£]\s?\d/.test(L[t + n].text) && count() + words(L[t + n].text).length <= 16) n++;
+    let title = calm(bare(L.slice(t, t + n).map((l) => l.text).join(" "))).slice(0, 120);
     const small = L[0];
-    const label = t > 0 && small.text && words(small.text).length <= 8 && !/[.,;]$/.test(small.text) && small.size < L[t].size * 0.8 && says(small) ? labelText(small.text) : "";
-    const body = [bodyOf(lines, inside, a + (label ? 1 : 0), a + t), bodyOf(lines, inside, a + t + n, z)].filter(Boolean).join("\n");
+    let label = t > 0 && small.text && words(small.text).length <= 8 && !/[.,;]$/.test(small.text) && small.size < L[t].size * 0.8 && says(small) ? labelText(small.text) : "";
+    let body = [bodyOf(lines, inside, a + (label ? 1 : 0), a + t), bodyOf(lines, inside, a + t + n, z)].filter(Boolean).join("\n");
+    // "By the end of March" set small over "7 days": the words say what the slide is, the figure is on it.
+    if (label && partNamed(label) && !partNamed(title) && (FIGURE.test(title) || words(title).length <= 2)) [body, title, label] = [[bodyOf(lines, inside, a + 1, z)].join("\n"), label, ""];
     const prev = out.at(-1)!;
     const same = (x: string) => x.toLowerCase().replace(CONTINUED, "");
     if (prev.title && same(prev.title) === same(title)) prev.body = [prev.body, body].filter(Boolean).join("\n");

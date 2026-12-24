@@ -112,6 +112,13 @@ function clean(body: string, a: Around, count: Tally): Kept {
         stayed += n;
       }
     }
+    // "Why it matters." with nothing left behind it says nothing.
+    const last = gone.at(-1);
+    if (!head && !row && last?.at === lines.length && kept.length === 1 && words(kept[0]).length <= 4 && text.startsWith(kept[0].slice(0, 6))) {
+      stayed -= words(kept[0]).length;
+      const first = gone.find((g) => g.at === lines.length)!;
+      first.text = `${kept.pop()} ${first.text}`;
+    }
     const joined = kept.join(" ").replace(/\s{2,}/g, " ").trim();
     if (joined && /\p{L}|\d/u.test(joined)) lines.push({ text: `${mark}${joined}`, head, row });
     else if (head) lines.push({ text: "", head, row });

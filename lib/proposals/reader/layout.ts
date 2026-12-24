@@ -215,7 +215,7 @@ function gridBlock(rowsIn: { segs: Seg[]; col: number[] }[], cols: Col[], capped
   const [lo, hi] = [Math.min(...between), Math.max(...between)];
   const firstLook = lookOf(rowsIn[0]);
   const multi = rowsIn.filter((q) => q.segs.length > 1);
-  const headed = multi.length > 1 && rowsIn[0].segs.every((s) => words(s.text).length <= 5) && rowsIn[0].segs.every((s) => s.bold || isCaps(s.text)) && !rowsIn[1].segs.every((s) => s.bold) && like(rowsIn[0].segs[0].size, rowsIn[1].segs[0].size, 1.3);
+  const headed = multi.length > 1 && rowsIn[0].segs.every((s) => words(s.text).length <= (isCaps(s.text) ? 8 : 5)) && rowsIn[0].segs.every((s) => s.bold || isCaps(s.text)) && !rowsIn[1].segs.every((s) => s.bold) && like(rowsIn[0].segs[0].size, rowsIn[1].segs[0].size, 1.3);
   const secondLook = headed ? lookOf(rowsIn[1]) : firstLook;
   const lower = rowsIn.slice(1).flatMap((q) => q.segs).filter((s) => /^[\p{Ll}(&]/u.test(s.text)).length;
   const later = rowsIn.slice(1).flatMap((q) => q.segs).length || 1;
@@ -229,6 +229,19 @@ function gridBlock(rowsIn: { segs: Seg[]; col: number[] }[], cols: Col[], capped
     if (fresh) talls.push(cols.map(() => []));
     q.segs.forEach((s, n) => talls.at(-1)![q.col[n]].push(s));
   });
+  // List items set in from the label over them ("WEEK 3" over its dots) are cards, however evenly they line up.
+  const over = (n: number) => rowsIn[0].segs[rowsIn[0].col.indexOf(n)];
+  if (headed && rowsIn.slice(1).every((q) => q.segs.every((s, n) => over(q.col[n]) && s.x > over(q.col[n]).x + s.size * 0.8))) {
+    const right = Math.max(...all.map((s) => s.r));
+    return blockOf(
+      order.flatMap((k, n) => {
+        const edge = n + 1 < order.length ? over(order[n + 1]).x : right;
+        const lines = talls.flatMap((t) => t[k]);
+        // The next word would have fit on the line above: a new item.
+        return card(lines).map((s, i) => ({ ...s, start: s.start || (i > 1 && /^[\p{Lu}\d]/u.test(s.text) && lines[i - 1].r + ((s.r - s.x) * (words(s.text)[0].length + 1)) / Math.max(1, s.text.length) < edge - s.size) }));
+      }),
+    );
+  }
   const say = (c: Seg[]) => c.map((s) => s.text).join(" ");
   const body = headed ? talls.slice(1) : talls;
   const cells = body.flatMap((t) => order.slice(1).map((k) => t[k]).filter((c) => c.length).map(say));

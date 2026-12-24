@@ -64,6 +64,7 @@ const HEADS: [RegExp, Part, number][] = [
   [/\b(payment|invoic\w+|billing)\b/, "terms", 5],
   [/\b(payment|invoic\w+|billing)\b/, "price", 4],
   [/\b(terms?|conditions|fine print|small print|boring (?:bits?|stuff|parts?)|housekeeping|ground rules|fair play|keep (?:it|this) fair|(?:the )?rules|legal(?:s| bits| stuff)?|cancell?ation|terminat\w+|confidential\w*|notice|renewal|duration|changes|ownership|intellectual property|insurance|warrant\w+|liability|indemni\w+|non[- ]?solicit\w*)\b/, "terms", 9],
+  [/\b(?:services?|consulting|advisory|contractor|engagement|master|client|professional|consultancy) (?:services? )?(?:agreement|contract)$|\b(?:terms and conditions of|general terms)\b/, "agreement", 12],
   [/\b(agreement|contract|engagement letter|msa|articles? [ivx\d]+|definitions)\b/, "agreement", 7],
   // The end.
   [/\b(signatures?|sign[- ]?off|acceptance|accept(?:ed)? (?:and|by)|authori[sz]ation|agreed (?:and|to|for|by)|execution page|in witness|say yes|sign here)\b/, "sign", 9],
@@ -110,7 +111,7 @@ export function partNamed(title: string): Part | null {
 /** Lines to sign on: a rule to write over, or "Name:", "Date:" at the start of a line or a cell. */
 const SIGNS = /(?:^|\| ?)(?:## )?(?:signature|signed|by|name|title|date|print(?:ed)? name|accepted by|agreed(?: and accepted)?(?: by| for)?)\s*:?\s*(?=_{2,}|\||$)|(?:^|\| ?)(?:signature|by|name|title|date)\s*:\s*(?=\S)|_{8,}|\bin witness whereof\b/gim;
 const LEGAL = /\b(shall|hereby|herein|thereof|hereunder|pursuant|indemnif\w+|governing law|notwithstanding|severab\w+|whereas|covenants?|liab(?:le|ility)|warrant(?:s|y|ies)|assigns?|terminat\w+|breach|arbitration|jurisdiction|confidential information)\b/gi;
-export const MONEY = /(?:US)?[$€£]\s?\d[\d,]*(?:\.\d+)?\s?(?:k|m|mm|million|billion)?\b/gi;
+export const MONEY = /(?:US)?[$€£]\s?\d+(?:,\d{2,3})*(?:\.\d+)?\s?(?:k|m|mm|million|billion)?\b/gi;
 /** Money with what it buys: a month, an hour, the whole job. */
 const FEE = /[$€£]\s?\d[\d,.]*\s?k?(?:\s*(?:\||USD))?\s*(?:per|a|an|\/|each)?\s*\/?\s*(?:mo\b|month|hour|hr\b|week|day\b|quarter|year|project)|\b(?:monthly fee|monthly retainer|per month|per hour|hourly rate|day rate|fixed (?:fee|price)|retainer of|total (?:fee|price|investment|cost)|(?:fee|price|retainer|investment) (?:is|of)|in total)\b/gi;
 const SAID = /\b(?:when we (?:spoke|talked|met)|you (?:said|told|mentioned|asked|shared|described)|our (?:calls?|conversations?|meetings?|visit)|we (?:talked|spoke|met)\b|from our call|first call|based on (?:our|my|a review)|i (?:spent|saw|read)|this is what (?:i|we|they)|what they show)\b/gi;
@@ -148,7 +149,8 @@ export function partOf(title: string, body: string, place: PartPlace = {}): Part
   const n = Math.max(1, words(body).length);
   const legal = count(LEGAL, body);
   const head = headScores(title);
-  const label = place.label ? headScores(place.label) : {};
+  // "Part A: Statement of Work" says what paper it is, not what this part of it is for.
+  const label = place.label && !/\b(?:statement of work|scope of work|sow|proposal|agreement|contract)\b/i.test(place.label) ? headScores(place.label) : {};
   const named = best(head);
   if (/^(?:table of )?contents$/i.test(heading(title))) return { part: "other", by: "named" };
   const signs = count(SIGNS, body);
@@ -191,6 +193,8 @@ export function partOf(title: string, body: string, place: PartPlace = {}): Part
     if (place.at <= 1) s.cover += 1.5;
   }
   if (/^(?:## )?(?:dear|hi|hello)\b[^\n]{0,60},?$/im.test(body.slice(0, 400)) || /^(?:sincerely|warmly|best|regards|kind regards|yours|respectfully|cheers)\b[^\n]{0,20}$/im.test(body)) s.letter += n > 40 ? 9 : 0;
+  // "Background" over the years they have worked is their own, not the client's.
+  if (/^(?:my |our )?background$/.test(heading(title)) && count(BIO, body)) s.person += 7;
   s.other = 3.2;
   s.agreement -= 1;
   const [part, v] = (Object.entries(s) as [Part, number][]).sort((a, b) => b[1] - a[1])[0];
