@@ -82,7 +82,7 @@ Without the private seed the app runs on labeled demo data (`/?k=demo`). The wee
 
 Every push runs all the suites of `scripts/test-all.sh` there (`.github/workflows/ci.yml`), in 8 jobs at once:
 
-- 6 jobs share the suites. Each runs two side by side (`LANES=2 bash scripts/test-ci.sh`), dealt out by the seconds each suite took last time (`scripts/suite-seconds.json`). The last of them is the result `test`: after its own share it waits for the others and the types (`scripts/ci-join.mjs`), and puts all their reports together.
+- 6 jobs share the suites. Each runs two side by side (`LANES=2 bash scripts/test-ci.sh`), dealt out by the seconds each suite took last time (`scripts/suite-seconds.json`). A suite that measures speed waits until nothing runs beside it (`ALONE` in `scripts/ci-shards.mjs`). The last of the 6 is the result `test`: after its own share it waits for the others and the types (`scripts/ci-join.mjs`), and puts all their reports together.
 - 1 job, the result `test (production defaults)`, runs the suites that depend on the feature flags once more, with production's flags.
 - 1 job checks the types and makes the whole production build.
 
