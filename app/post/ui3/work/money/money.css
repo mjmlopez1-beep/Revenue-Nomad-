@@ -292,6 +292,7 @@
 .ui3 .mo .mo-table :is(th, td) { padding: 9px 12px 9px 0; border-top: 1px solid var(--mo-rule); text-align: left; vertical-align: middle; overflow-wrap: anywhere; }
 .ui3 .mo .mo-table thead th { border: 0; padding: 0 12px 7px 0; font-size: var(--m-fs-14); font-weight: 600; color: var(--mo-mute); }
 .ui3 .mo .mo-table tbody tr:hover { background: #faf9f5; }
+.ui3 .mo .mo-table td:last-child { padding-right: 0; }
 .ui3 .mo .mo-table td:last-child .mo-link { white-space: nowrap; }
 .ui3 .mo .mo-table tfoot td { padding: 0 0 10px; border: 0; }
 .ui3 .mo .mo-table tfoot .mo-b.full { margin-top: 8px; }

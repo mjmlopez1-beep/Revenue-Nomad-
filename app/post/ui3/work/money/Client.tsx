@@ -84,15 +84,17 @@ function Save({ op, same, children, onDone }: { op: MoneyOp | null; /** It is on
 
 /**
  * "When is Norwood Dental's last day?" The days that are ready to tap, then any day at all, one long past too. Under them, what
- * that day does to the year: Best case, and Committed beside it when one of the days changes that as well.
+ * that day does to the year: Best case, and Committed beside it when one of the days changes that as well. The one that is on
+ * when it opens is the day on file, else the day it is if they tell the member today (the last of `lastDays`).
  */
 function LeavingSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
   const { page } = useMo();
   const had = x.leaving?.day ?? null;
-  const [day, setDay] = useState<string>(had ?? x.lastDays[0]?.day ?? page.today);
+  const [day, setDay] = useState<string>(had ?? x.lastDays[x.lastDays.length - 1]?.day ?? page.today);
   const own = !x.lastDays.some((d) => d.day === day);
   const opOf = (d: string): MoneyOp => ({ op: "leaving", client: x.id, day: d });
-  const then = whatIf(opOf(day));
+  const year = whatIf(opOf(day));
+  const then = year && (year.sum.best !== page.sum.best || year.sum.committed !== page.sum.committed) ? year : null;
   const sure = [...x.lastDays.map((d) => d.day), day].some((d) => whatIf(opOf(d))?.sum.committed !== page.sum.committed);
   return (
     <Low title={ASK.lastDay(x.face.name)} onClose={onClose}>

@@ -342,7 +342,7 @@ function Table({ only, past }: { only?: ClientView[]; past?: boolean }) {
             </th>
             <td>{x.pay ? x.type : ""}</td>
             <td>{x.pays}</td>
-            <td>{past ? lastWords(x) : x.pay ? (x.committedTo?.words ?? "None") : ""}</td>
+            <td>{past ? x.lastDays[0]?.words : x.pay ? (x.committedTo?.words ?? "None") : ""}</td>
             <td>{past ? "" : x.pay ? (x.optOut?.words ?? "None") : ""}</td>
             <td>
               {past ? (
@@ -376,9 +376,6 @@ function Table({ only, past }: { only?: ClientView[]; past?: boolean }) {
     </table>
   );
 }
-/** "Last day Feb 13", "Ended Nov 30": the day alone, under its own column. */
-const lastWords = (x: ClientView) => x.line.replace(/^.*?(?=[A-Z][a-z]{2} \d)/, "");
-
 function Computer() {
   const { page, go, toBoard, press } = useMo();
   const live = useLive();
