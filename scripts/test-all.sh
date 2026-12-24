@@ -709,7 +709,13 @@ run stale-select env STALE_PORT="$PORT" npx tsx scripts/test-stale-select.mts
 # The owner audit's app shell (scripts/test-shell-audit.mts, 2026-12-03): sidebar clicks draw in place with no table download, nav and bell counts from one source that hold still, the loading frame in the app's own look, one name per page (Companies, Workflows at ?p=workflows), breadcrumbs that drop a parent whole, the sidebar the same on every page, Coming soon under one line. In process.
 run shell-audit npx tsx scripts/test-shell-audit.mts
 # The Merlin brand, the only look (lib/skin.ts, app/landing/skin, app/post/ui3/skin.css): no switch (nothing reads RN_SKIN, no Me.skin, no live.skin, no brand cookie and the old one taken off, <html> marked in app/layout.tsx), no old palette, Fraunces or Geist left; the landing page with both join forms, Sign in, the beta link's panel (the normal trial, no beta price), pricing by the rules (14-day trial, Pro only while Close is hidden, monthly first), the questions, Works with and the view's own counts; the brand's tokens and fonts, every rule scoped; no em dashes, AI words, LinkedIn or percentages. A made-up seed in process, then against a server.
-serve skin npx tsx scripts/test-skin.mts
+# The member whose link is pasted (SKIN_TOKEN) is past set-up, which has no sidebar.
+SKIN_STATE=""
+if [ -n "${SERVE_SEED:-}" ]; then
+  SKIN_STATE="$TMP/skin-state.json"
+  node -e 'const fs = require("fs"); const m = JSON.parse(fs.readFileSync(process.argv[1], "utf8")).members[50]; fs.writeFileSync(process.argv[2], JSON.stringify({ ledger: [], values: {}, unlocks: {}, seen: {}, profiles: m ? { [m.id]: { onboarded: true, fractionals: true, function: "Marketing" } } : {} }))' "$SERVE_SEED" "$SKIN_STATE"
+fi
+SERVE_STATE="$SKIN_STATE" RN_UI3=on serve skin npx tsx scripts/test-skin.mts
 # The owner audit of 2026-12-03, homepage and sign-up (scripts/test-audit-signup.mts): the hero fills the first screen with Works with at its foot and two columns to 900px, chapter 06 is Contracts and the story names no made-up price or count, the plans' differing rows with Coming soon on one line and the trial's 40 a day beside Pro's none, one join label, a solid header button, one title, the code above the link in the emails, Welcome back for a returning email, and the waiting screen signing itself in (the laptop follows the phone only on its Yes) through the route with a fake mail API. In process.
 run audit-signup npx tsx scripts/test-audit-signup.mts
 # What search and answer engines read on the homepage (scripts/test-search.mts, lib/searchData.ts).
