@@ -15,7 +15,7 @@
  * Pure: no I/O, relative imports only, safe in the browser.
  */
 import { callOf, dayNear, daysFrom, dealNext, factsOf, monthLong, onDay, stepCard, timeWords, type NextFacts, type NextKey } from "./dealNext";
-import { isMonth, monthOf, monthsApart, plusMonths, type MoneyDeal } from "./money";
+import { isMonth, monthOf, monthsApart, plusDays, plusMonths, sameDay, type MoneyDeal } from "./money";
 import { memberTimeZone } from "./localDay";
 import { CALL_WORDS, LOST_WORDS, MAIN_PERSON, OPEN_STAGES, STAGE_WORDS, isOpen, noteKey, shortDay, startNow, type DealFace, type PipelineRec, type Stage } from "./pipeline";
 
@@ -417,6 +417,8 @@ function sortRows(rows: BoardRow[], x: Ctx): BoardRow[] {
     .sort((a, b) => Number(b.v.hot) - Number(a.v.hot) || b.v.late - a.v.late || a.s.localeCompare(b.s) || (b.v.rec.monthly ?? 0) - (a.v.rec.monthly ?? 0) || (a.v.rec.name ?? "~").localeCompare(b.v.rec.name ?? "~") || a.v.rec.id.localeCompare(b.v.rec.id))
     .map((r) => r.v);
 }
+/** How many deals a stage shows before "See 4 more". */
+export const BOARD_SHOWS = 3;
 /** A stage's deals, late first. */
 export const boardOf = (entries: readonly PipelineRec[], stage: Stage, x: Ctx): BoardRow[] => sortRows(entries.filter((r) => r.stage === stage).map((rec) => ({ rec, ...boardLine(rec, x) })), x);
 /** "Find a deal": by company, person or seat, in every stage, closed ones last. A locked company is found by nothing: its name is not the member's yet. */
@@ -516,7 +518,8 @@ export function dealCard(r: PipelineRec, x: Ctx): DealCard {
       ...(line ? { line } : {}),
       taps: [
         { t: "Reopen", go: "reopen" },
-        { t: "Change", go: "lose" },
+        // Why it ended, or when to check back on one that is only on hold.
+        { t: "Change", go: r.stage === "lost" ? "lose" : "backday" },
       ],
       did: null,
     };
@@ -593,6 +596,47 @@ export function historyOf(r: PipelineRec): HistoryRow[] {
   // The same words twice in one minute (a note sent, and the deal moved by it) are one row.
   return out.filter((v, i) => i === 0 || v.text !== out[i - 1].text || v.at.slice(0, 16) !== out[i - 1].at.slice(0, 16));
 }
+
+/* ---------- the answers to "when?" ---------- */
+
+export interface DayChoice {
+  k: string;
+  t: string;
+  day: string;
+}
+/** Monday, while it is two days off or more. On a Sunday or a Monday that word reads as tomorrow or today, so it is a week from now. */
+function mondayOf(today: string): DayChoice {
+  const n = (8 - new Date(`${today}T00:00:00Z`).getUTCDay()) % 7;
+  return n >= 2 ? { k: "monday", t: "Monday", day: plusDays(today, n) } : { k: "week", t: "In a week", day: plusDays(today, 7) };
+}
+/** When to be reminded. The page adds "Pick a day". */
+export const remindDays = (today: string): DayChoice[] => [{ k: "tomorrow", t: "Tomorrow", day: plusDays(today, 1) }, mondayOf(today), { k: "weeks", t: "In 2 weeks", day: plusDays(today, 14) }];
+/** When a call is. */
+export const callDays = (today: string): DayChoice[] => [{ k: "today", t: "Today", day: today }, { k: "tomorrow", t: "Tomorrow", day: plusDays(today, 1) }, mondayOf(today)];
+/** When to check back on a closed deal: the same day that many months on (Jan 31 and 1 month is Feb 28). */
+export const backDays = (today: string, months: readonly number[] = [1, 3]): DayChoice[] => months.map((n) => ({ k: `m${n}`, t: n === 1 ? "1 month" : `${n} months`, day: sameDay(today, n) }));
+
+export interface MonthChoice {
+  k: string;
+  t: string;
+}
+/** How far ahead "Other" goes, and how far back for work that has already started. */
+const MONTHS_AHEAD = 24;
+const MONTHS_BACK = 12;
+/**
+ * The months a proposal's work can start, three as buttons and the rest behind "Other". Past the middle of a month the first is
+ * the next one. `signed`: the real start of work that is won, so this month is always first and the months before it are there.
+ */
+export function startMonths(today: string, signed = false): { near: MonthChoice[]; other: MonthChoice[] } {
+  const now = monthOf(today);
+  const say = (m: string): MonthChoice => ({ k: m, t: monthLong(m, today) });
+  const from = signed || Number(today.slice(8, 10)) <= 15 ? 0 : 1;
+  const near = [0, 1, 2].map((n) => plusMonths(now, from + n));
+  const all = Array.from({ length: MONTHS_AHEAD + 1 + (signed ? MONTHS_BACK : 0) }, (_, i) => plusMonths(now, i - (signed ? MONTHS_BACK : 0)));
+  return { near: near.map(say), other: all.filter((m) => !near.includes(m)).map((m) => ({ k: m, t: monthLong(m) })) };
+}
+/** What a proposal comes to in all: the price for its months, or the price paid once. Null while it is ongoing, or not known yet. */
+export const proposalTotal = (amount: number | null, once: boolean, months: number | null): number | null => (!amount ? null : once ? amount : months ? amount * months : null);
 
 /* ---------- money ---------- */
 
