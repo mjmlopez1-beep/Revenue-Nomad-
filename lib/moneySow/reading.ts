@@ -16,7 +16,7 @@ export const SOW_WAIT_MS = 60_000;
 /** The most letters of one file that are sent: about 60 full pages. Past it a file is refused, never cut. */
 export const SOW_LETTERS_MAX = 240_000;
 /** Room for its thinking and the answer. An answer is about 600 tokens. */
-const OUT_TOKENS = 8000;
+export const OUT_TOKENS = 8000;
 
 const str = { type: "string" } as const;
 const int = { type: ["integer", "null"] } as const;
