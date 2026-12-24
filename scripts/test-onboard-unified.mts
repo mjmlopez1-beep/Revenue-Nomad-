@@ -6,6 +6,7 @@
  *
  *   npx tsx scripts/test-onboard-unified.mts
  */
+import { dice } from "./dice.mjs";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -112,8 +113,7 @@ check("the picks come from Today's moves in the server's order, never one to ski
 /* ---------- the four numbers ---------- */
 console.log("\nThe four numbers nest");
 const ICP: Icp = { industries: ["SaaS"], employees: ["51–200"], revenue: [], countries: ["United States"] };
-let seed = 7;
-const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+const rnd = dice(7);
 const pick = <T,>(xs: readonly T[]) => xs[Math.floor(rnd() * xs.length)];
 const cos: FunnelCo[] = Array.from({ length: 600 }, (_, k) => ({
   id: `co_${k}`,

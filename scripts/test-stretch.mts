@@ -67,6 +67,35 @@ const cap = Number(/max-old-space-size=(\d+)/.exec(docker)?.[1] ?? 1024);
   ok(/^slow stretch detect \d+ms at (start\.\.)?gaps$/.test(line), "a long stretch is said by pass and step only", line || child.stderr?.slice(0, 300));
 }
 
+// 3b. Passes under way together (many members waiting at once): one slice each turn of the loop, never all of them in one.
+{
+  const St = await import("../lib/radar/steps");
+  const was = process.env.RN_SLICE_MS;
+  process.env.RN_SLICE_MS = "1";
+  let turn = 0;
+  let on = true;
+  const tick = () => (turn++, on && setImmediate(tick));
+  setImmediate(tick);
+  const inTurnOf = new Map<number, number>();
+  const work = function* (n: number): Generator<void, number> {
+    let sum = 0;
+    for (let k = 1; k <= 6; k++) {
+      // The first slice runs where the pass is asked for.
+      if (k > 1) inTurnOf.set(turn, (inTurnOf.get(turn) ?? 0) + 1);
+      for (const t = performance.now(); performance.now() - t < 2; );
+      sum += n * k;
+      yield;
+    }
+    return sum;
+  };
+  const got = await Promise.all(Array.from({ length: 25 }, (_, n) => St.runSliced(work(n), "detect")));
+  on = false;
+  if (was === undefined) delete process.env.RN_SLICE_MS;
+  else process.env.RN_SLICE_MS = was;
+  ok(Math.max(...inTurnOf.values()) === 1 && inTurnOf.size === 125, "25 passes at once take one slice a turn of the loop", JSON.stringify({ most: Math.max(...inTurnOf.values()), turns: inTurnOf.size }));
+  ok(got.every((x, n) => x === 21 * n), "and each gives its own answer", JSON.stringify(got));
+}
+
 // 4. The garbage collector's time is counted (the slow log's "gc.major" beside the work timed).
 {
   const Slow = await import("../lib/slow");

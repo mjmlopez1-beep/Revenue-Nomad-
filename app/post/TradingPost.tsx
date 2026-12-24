@@ -73,6 +73,7 @@ import { earnRoom, pickMove, useMoveDismissals } from "./NextMove";
 import { KeepsakeOverlay } from "./keepsakes/Overlay";
 import { AvatarMenu, CreditsPill, CreditsPopover, TopBar, TopHosts, useRadarNew } from "./TopBar";
 import { MessagesPage, useUnread } from "./Messages";
+import { useChatLive } from "./messages/live";
 import { Loading } from "./states";
 import { addressWait } from "./boneOf";
 import { RadarPage, radarRows, useRadarDay, useRadarListed } from "./Radar";
@@ -553,6 +554,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const [moveOff, dismissMove] = useMoveDismissals();
   /** Conversations with something unread (Messages), for the badges on the avatar and in the menu. */
   const unread = useUnread(view.me?.unread);
+  useChatLive(!!view.me && !!view.chatLive);
   /** Leads and team-up asks from peers waiting on the member (Peers badge). */
   const peersNew = usePeersNew();
 

@@ -74,6 +74,9 @@ export function writeWorld(dir: string, t0 = Date.now()): void {
     { f: "Lena", l: "Ortizmade", c: "Juniper Grid", p: "Chief Revenue Officer", d: "2022-06-11", u: "lena-pages-made-up" },
     { f: "Theo", l: "Ashbymade", c: "Nowhere Made Up", p: "Founder", d: "2020-02-02", u: "theo-pages-made-up" },
   ] };
+  // The member met Priya and Lena: a LinkedIn connection alone is never in touch, and no warm path (owner, Dec 23, 2026).
+  const met = (name: string, email: string, title?: string) => ({ domain: email.split("@")[1], meetings: 2, first: day(t0 - 90 * DAY), last: day(t0 - 60 * DAY), people: [{ key: email, email, name, ...(title ? { title } : {}), meetings: 2, months: 1, first: day(t0 - 90 * DAY), last: day(t0 - 60 * DAY), src: ["calendar"] }] });
+  const cal = { at: iso(t0 - DAY), companies: { [CO.north]: met("Priya Ramanmade", "priya@northwindlabs.example"), [CO.juniper]: met("Lena Ortizmade", "lena@junipergrid.example", "Chief Revenue Officer") }, unmatched: 0, real: 0 };
   writeFileSync(
     path.join(dir, "intel.json"),
     JSON.stringify({
@@ -84,6 +87,8 @@ export function writeWorld(dir: string, t0 = Date.now()): void {
       // Muted before the feature was removed (Dec 22, 2026): MEETING alone has one.
       peers: { passes: [], teams: [], invites: [], circles: [], mutes: { [ID.MEETING]: ["mem_pages_eli"] }, seen: {} },
       paths: Object.fromEntries(WHO.map((k) => [ID[k], { linkedin }])),
+      // Only on the paid plans: someone the member met there opens the company on Free (lib/paths/opens.ts), and FREE and TRIAL are here to see it locked.
+      network: Object.fromEntries(WHO.filter((k) => k !== "FREE" && k !== "TRIAL").map((k) => [ID[k], { found: iso(t0 - 5 * DAY), cal }])),
       billing: {
         members: {
           ...Object.fromEntries(WHO.filter((k) => k !== "FREE" && k !== "TRIAL").map((k) => [ID[k], pro])),

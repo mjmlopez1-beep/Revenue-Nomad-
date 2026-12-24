@@ -81,7 +81,7 @@ export function Graph({ routes, act, onPick, compact, youInitials, youSub }: { r
                   className={`gr-e p${pi}${l.none || l.rel === "Cold" ? " inf" : !l.rel ? " how" : ""}`}
                   d={curve(s, t)}
                   style={{ strokeWidth: l.rel ? SW[l.rel] ?? 2.4 : 2.4 }}
-                  onMouseEnter={(e) => show(e, l.rel ? `${l.rel} relationship` : l.none ? "Not connected yet" : "How you're connected", [l.words, l.from].filter(Boolean).join(" · "))}
+                  onMouseEnter={(e) => show(e, l.rel ? `${l.rel} relationship` : l.none ? "Never in touch" : "How you're connected", [l.words, l.from].filter(Boolean).join(" · "))}
                   onMouseLeave={() => setTip(null)}
                 >
                   <title>{`${l.rel ? `${l.rel} relationship. ` : ""}${l.words}${l.from ? `. From ${l.from}` : ""}`}</title>

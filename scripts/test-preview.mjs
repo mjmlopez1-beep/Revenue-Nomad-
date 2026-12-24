@@ -25,6 +25,7 @@
  * named, a test-server-only override of PREVIEW_OPEN_NAMED), and the checks expect that:
  * no company on an open-role row, titles scrubbed of the company, and no open-role company named.
  */
+import { diceInt } from "./dice.mjs";
 import { readFileSync } from "node:fs";
 
 const BASE = (process.env.BASE || "http://localhost:3000").replace(/\/$/, "");
@@ -391,14 +392,7 @@ async function main() {
     }
     combos += await ask(own);
     // A fixed sample of everything together (the same each run).
-    // mulberry32, seeded: the same sample on every run.
-    let s = 7;
-    const rnd = (n) => {
-      s = (s + 0x6d2b79f5) >>> 0;
-      let t = Math.imul(s ^ (s >>> 15), s | 1);
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-      return ((t ^ (t >>> 14)) >>> 0) % n;
-    };
+    const rnd = diceInt(7);
     const sample = [];
     for (let k = 0; k < 400; k++) {
       const fn = opts.functions[rnd(opts.functions.length)];

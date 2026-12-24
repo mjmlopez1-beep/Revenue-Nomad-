@@ -74,7 +74,7 @@ export function MessagesPage(p: { onBack: () => void; openCompany: (id: string) 
 
 function MessagesOld({ onBack, openCompany }: { onBack: () => void; openCompany: (id: string) => void }) {
   const phone = useLayout() === "phone";
-  const { list, failed, load, put } = useConversations();
+  const { list, failed, load, put } = useConversations(true);
   const [openId, setOpenId] = useState<string | null>(() => readM());
   const open = list?.find((c) => c.id === openId) ?? null;
   // On a wide screen the newest conversation is open from the start.
@@ -440,6 +440,7 @@ export function MessageButton({
   company,
   role,
   fn,
+  now,
   unlockFirst,
 }: {
   engagementId: string;
@@ -447,6 +448,8 @@ export function MessageButton({
   company: string;
   role: string | null;
   fn: string | null;
+  /** The record says the seat is theirs now (lib/seatNow.ts seatSaidNow). */
+  now: boolean;
   /** What has to open before the message can go (a company named for one search only): the sheet's button unlocks it, then sends. */
   unlockFirst?: FactRef | null;
 }) {
@@ -466,7 +469,7 @@ export function MessageButton({
           to={{ engagementId }}
           first={first}
           about={`About the ${role || fn ? `${role || fn} ` : ""}seat at ${company}.`}
-          opener={seatOpener({ first, role, fn, company, myTitle: ui.me.title, myFn: ui.me.function })}
+          opener={seatOpener({ first, role, fn, company, now, myTitle: ui.me.title, myFn: ui.me.function })}
           onClose={() => setOpen(false)}
           restore={() => btn.current}
           unlockFirst={unlockFirst ?? null}

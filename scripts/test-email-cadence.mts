@@ -178,6 +178,11 @@ async function main() {
       s.profiles[ID.LONG].digestOff = true;
     });
     const home = Object.fromEntries(await Promise.all((["NEW", "FREE", "TRIAL"] as Who[]).map(async (k) => [k, (await homeDay(TOK[k], "America/New_York", MON))!] as const)));
+    // NEW met someone at one of these companies, and hasn't said Merlin's emails may use their Google: their email is Home as it would be without it.
+    const net = structuredClone((await S()).network[ID.NEW]);
+    await mutate((s) => void delete s.network[ID.NEW]);
+    const bare = (await homeDay(TOK.NEW, "America/New_York", MON))!.picks.map((p: Any) => p.head);
+    await mutate((s) => void (s.network[ID.NEW] = net));
     const n = await run(MON);
     const [pro] = to("NEW");
     const [free] = to("FREE");
@@ -185,7 +190,7 @@ async function main() {
     check("off stays off", !to("CAL").length);
     check("nobody to target: no email", !to("CALM").length);
     const cards = (m: Mail) => [...m.text.matchAll(/^\d\. (.+)$/gm)].map((x) => x[1]);
-    check("Pro: Home's picks, the same words in the same order", JSON.stringify(cards(pro)) === JSON.stringify(home.NEW.picks.map((p: Any) => p.head)) && home.NEW.picks.length === 3, { mail: cards(pro), home: home.NEW.picks.map((p: Any) => p.head) });
+    check("Pro: Home's picks, the same words in the same order, ranked without the Google they gave no yes to", JSON.stringify(cards(pro)) === JSON.stringify(bare) && bare.length === 3 && !!net && JSON.stringify([...bare].sort()) === JSON.stringify(home.NEW.picks.map((p: Any) => p.head).sort()), { mail: cards(pro), bare, home: home.NEW.picks.map((p: Any) => p.head) });
     check("the subject and the headline: 3 companies to target this week", pro.subject === "3 companies to target this week" && pro.html.includes(">3 companies to target this week</h1>"), pro.subject);
     check("no made-up minutes, no moves", !/minute|\bmin\b|\bmoves?\b/i.test(pro.text + free.text));
     check("the way in under each, as the company's page says it", /can introduce you|decides there|You know|works there now|held a seat there/.test(pro.text), pro.text.slice(0, 700));

@@ -789,7 +789,7 @@ export function buyerNoteMove(c: CompanyRec, b: BuyerOnFile, me: MoveMe, row: Ra
  * their own source says so ("From your LinkedIn since 2023, not met"). Unknown counts as not met.
  */
 export const notMetYet = (k: { warmth?: Warmth | null; last?: string | null; why?: string | null }): boolean =>
-  /\bnot met\b|haven't met/i.test(k.why ?? "") || (!k.warmth && !k.last);
+  /\bnot met\b|never in touch|haven't met/i.test(k.why ?? "") || (!k.warmth && !k.last);
 
 /** What a note to one person needs, whichever page drafts it (the company page, Warm Paths, Companies, My Network). */
 export interface PersonNoteIn {

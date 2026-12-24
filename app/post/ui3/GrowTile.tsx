@@ -71,7 +71,7 @@ export function GrowTile({ preload, onHead, onlyNew = false }: { preload?: Tile;
       </h2>
       {k.targets.length > 0 && (
         // Up to 3 chips, then "+N" (it opens your map): the chips and N always add up to the headline's count.
-        <ul className="gt-cos" aria-label="Your targets with a warm path" data-map-targets={k.targets.length + (k.more ?? 0)}>
+        <ul className="gt-cos" aria-label="Your targets with a way in" data-map-targets={k.targets.length + (k.more ?? 0)}>
           {k.targets.map((co) => {
             if (!co.name)
               return (

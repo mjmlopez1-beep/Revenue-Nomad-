@@ -696,13 +696,13 @@ export function lockedAbout(industry: string | null | undefined, employees: stri
 export function layerLine(c: Partial<Pick<MapCounts, "known" | "linked" | "sight" | "held">> | null | undefined): string | null {
   const whole = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
   const known = whole(c?.known) + whole(c?.held);
-  const parts = [known ? `${num(known)} through someone you know` : "", whole(c?.linked) ? `${num(whole(c?.linked))} through a fractional on Merlin` : "", whole(c?.sight) ? `${num(whole(c?.sight))} in a fractional's line of sight` : ""].filter(Boolean);
+  const parts = [known ? `${num(known)} through your contacts and connections` : "", whole(c?.linked) ? `${num(whole(c?.linked))} through a fractional on Merlin` : "", whole(c?.sight) ? `${num(whole(c?.sight))} in a fractional's line of sight` : ""].filter(Boolean);
   return parts.length ? parts.join(", ") : null;
 }
 
 /** The words for each layer on a company, on the map and the company's Ways in. */
 export const LAYER_SAY: Record<WarmLayer, { head: string; short: string }> = {
-  1: { head: LAYER_WORDS[1], short: "You know someone there" },
+  1: { head: LAYER_WORDS[1], short: "A contact or connection there" },
   2: { head: LAYER_WORDS[2], short: "Through a fractional you're connected with" },
   3: { head: LAYER_WORDS[3], short: "A fractional you're connected with can reach someone there" },
 };
@@ -716,7 +716,7 @@ export function sightAsk(first: string, company: string | null, about: string): 
 /** My Network's strongest warm paths: the first STRONG_MAX of the map's list (buildMap's order), never empty slots. */
 export const strongest = <T>(cos: readonly T[]): T[] => cos.slice(0, STRONG_MAX);
 /** The button under them, to Warm Paths: the one warm-paths number (lib/paths/layers.ts). */
-export const seeAllWords = (paths: number) => (paths === 1 ? "See your warm path" : `See all ${num(paths)} warm paths`);
+export const seeAllWords = (paths: number) => (paths === 1 ? "See your way in" : `See all ${num(paths)} ways in`);
 /** The drawing's heading beside them: "Your top five, at a glance". */
 export const topWords = (k: number) => (k <= 1 ? "Your strongest path, at a glance" : `Your top ${["two", "three", "four", "five"][Math.min(k, 5) - 2]}, at a glance`);
 /** Layer 2, on a company: the note to the fractional the member is connected with there (Messages; sent only on their tap). */
@@ -748,10 +748,10 @@ export const tileWords = (c: Pick<MapCounts, "fractionals" | "paths" | "newWeek"
   why: `${COLD_STOP} Go in warm through fractionals you know.`,
   // The fractionals the member is connected with here (connectedWords). The ones they know who are not on Merlin yet are the invite list's (QA audit DATA-6).
   fr: connectedWords(c.fractionals),
-  paths: `${c.paths === 1 ? "warm path" : "warm paths"}`,
+  paths: `${c.paths === 1 ? "way in" : "ways in"}`,
   week: c.newWeek ? `+${num(c.newWeek)} this week` : null,
   layers: layerLine(c),
-  line: `Your map: ${num(c.fractionals)} ${connectedWords(c.fractionals)}, ${num(c.paths)} ${c.paths === 1 ? "warm path" : "warm paths"}${c.newWeek ? `, +${num(c.newWeek)} this week` : ""}`,
+  line: `Your map: ${num(c.fractionals)} ${connectedWords(c.fractionals)}, ${num(c.paths)} ${c.paths === 1 ? "way in" : "ways in"}${c.newWeek ? `, +${num(c.newWeek)} this week` : ""}`,
 });
 
 /**
@@ -827,7 +827,7 @@ export function mapCardWords(c: MapCardIn): { tab: string; head: string; line: s
   if (t) {
     // The on-Merlin count stays in the other headline; here the line names the faces as the people to invite.
     const line = fc ? `${num(known)} ${known === 1 ? "fractional" : "fractionals"} you know. ${inviteThese}` : `${knowHead} ${onLine}`;
-    return { tab: "Your map", head: `You know someone at ${num(t)} of your targets.`, line, invite };
+    return { tab: "Your map", head: `You have a way in at ${num(t)} of your targets.`, line, invite };
   }
   return { tab: "Your map", head: `${knowHead} ${onLine}`, line: fc ? `${inviteThese} Their clients become your warm paths.` : null, invite };
 }
@@ -854,11 +854,11 @@ export function mapWeekWords(c: (Pick<MapCounts, "fractionals" | "paths" | "newW
   const newFr = Math.min(whole(c?.newFr), fr);
   const newPaths = Math.min(whole(c?.newWeek), paths);
   if (!newFr && !newPaths) return null;
-  const fresh = [newFr ? `+${num(newFr)} ${newFr === 1 ? "fractional" : "fractionals"}` : "", newPaths ? `+${num(newPaths)} ${newPaths === 1 ? "warm path" : "warm paths"}` : ""].filter(Boolean).join(", ");
+  const fresh = [newFr ? `+${num(newFr)} ${newFr === 1 ? "fractional" : "fractionals"}` : "", newPaths ? `+${num(newPaths)} ${newPaths === 1 ? "way in" : "ways in"}` : ""].filter(Boolean).join(", ");
   const sum = whole(c?.known) + whole(c?.held) + whole(c?.linked) + whole(c?.sight);
   const layers = sum === paths ? layerLine(c) : null;
   return {
-    line: `Your map this week: ${num(fr)} ${connectedWords(fr)}, ${num(paths)} ${paths === 1 ? "warm path" : "warm paths"}${layers ? ` (${layers})` : ""}. New this week: ${fresh}.`,
+    line: `Your map this week: ${num(fr)} ${connectedWords(fr)}, ${num(paths)} ${paths === 1 ? "way in" : "ways in"}${layers ? ` (${layers})` : ""}. New this week: ${fresh}.`,
     cta: "See your map",
   };
 }
@@ -870,8 +870,8 @@ export function mapWeekWords(c: (Pick<MapCounts, "fractionals" | "paths" | "newW
 export function mapBellLine(name: string, n: number, onList: number, joined: boolean, stronger = 0): string {
   const lead = joined ? `${flat(name)} joined Merlin.` : `${flat(name)} added a seat.`;
   const fresh = n - Math.min(n, stronger);
-  const paths = fresh ? ` ${num(fresh)} new ${fresh === 1 ? "warm path" : "warm paths"} opened for you.` : "";
-  const up = stronger ? ` ${num(stronger)} of your warm paths ${stronger === 1 ? "is" : "are"} stronger now.` : "";
+  const paths = fresh ? ` ${num(fresh)} new ${fresh === 1 ? "way in" : "ways in"} opened for you.` : "";
+  const up = stronger ? ` ${num(stronger)} of your ways in ${stronger === 1 ? "is" : "are"} stronger now.` : "";
   const list = onList ? ` ${num(onList)} ${onList === 1 ? "is" : "are"} on your target list.` : "";
   return `${lead}${paths}${up}${list}`;
 }

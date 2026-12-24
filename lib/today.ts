@@ -8,7 +8,7 @@
  * TODAY_MAX, built in milliseconds outside the view queue. Server side only.
  */
 import { radarView } from "./radar";
-import { freshCount, homeCounts, homeRows } from "./radar/types";
+import { companiesIn, freshCount, homeCounts, homeRows } from "./radar/types";
 import { STARTER_CREDITS, contactInfo, todayCounts } from "./table";
 import { emailEnabled } from "./email";
 import { packCompany, type TodayView } from "./viewWire";
@@ -57,7 +57,7 @@ export async function todayView(token: string | null, sinceRaw?: string | null, 
     radar: { day: r.day, fn: r.function, rows, ...(day.todayMoves ? { today: day.todayMoves } : {}), newCount: r.rows.length, predicted: hc.predicted, hiring: hc.hiring, ...(total ? { total } : {}), ...(ranged ? { listed, fresh } : {}), on: r.on, ready: r.ready },
     moves: { ...mv.wire, list: [] },
     ...(sinceIso && counts
-      ? { since: { radar: r.days.filter((d) => d.day >= sinceIso.slice(0, 10)).reduce((n, d) => n + d.companies, 0), roles: counts.roles, follows: counts.follows, sinceIso } }
+      ? { since: { radar: companiesIn(r.days, (d) => d >= sinceIso.slice(0, 10)), roles: counts.roles, follows: counts.follows, sinceIso } }
       : {}),
     companies: [],
     starter: STARTER_CREDITS,

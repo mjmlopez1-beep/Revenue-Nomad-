@@ -10,7 +10,7 @@ import { POD_SEES } from "@/lib/pods/core";
 import { BACKUPS_GONE_DAYS, POLICY, dayWords } from "@/lib/policy/core";
 import { STEPS_NOTICE_DAYS } from "@/lib/policy/steps";
 import { IP_WORDS, IP_WORDS_17, STEPS_SWITCH } from "@/lib/policy/words";
-import { ContactLine, LegalShell, PRIVACY_BEFORE, PRIVACY_VERSION, type Part } from "../legal/LegalShell";
+import { ContactLine, LegalShell, PRIVACY_BEFORE, PRIVACY_UPDATED, PRIVACY_UPDATED_WORDS, PRIVACY_VERSION, type Part } from "../legal/LegalShell";
 import { NAME_HIDDEN, seatNameWho } from "@/lib/tableFields";
 
 /** Google's required sentence. Checked word for word by scripts/test-legal.mts. */
@@ -19,6 +19,9 @@ const LU_LINK = "Google API Services User Data Policy";
 const LU_AFTER = ", including the Limited Use requirements.";
 export const LIMITED_USE = LU_BEFORE + LU_LINK + LU_AFTER;
 export const GOOGLE_POLICY_URL = "https://developers.google.com/terms/api-services-user-data-policy";
+
+/** What lib/table.ts keepZone saves (State.zones), and what for. Checked against it by scripts/test-legal.mts. */
+export const ZONE_LINE = "Your time zone: the last one your browser reported, kept so your days in Merlin and in its emails follow your own day";
 
 const PROCESSORS: { who: string; gets: string; /** How it ends from version 1.8 on. */ next?: string }[] = [
   { who: "Railway (hosting)", gets: "Runs Merlin's server and stores its data." },
@@ -72,7 +75,7 @@ const CHANGES = [
   "Your connections file. Merlin can also use it to show you fractionals you could invite, in the app and in its emails to you.",
   "Your Revenue Nomad profile. Merlin looks it up with the email you sign in with, during set-up and when you visit later.",
   "Resend, which delivers Merlin's emails, receives those emails, so it receives those names.",
-  "Merlin keeps the time zone your browser is in, so emails reach you at the right hour.",
+  "Scheduled emails reach you at the right hour where you are.",
 ];
 
 /**
@@ -165,7 +168,8 @@ export function PrivacyView({ support, send = false, next = true, rec = next, rn
           <h3 className="df-h3">From you, when you are a member</h3>
           <ul className="df-bullets">
             <li>Your account: your email address, your name, {next ? "the sign-in links and codes Merlin emails you, and the date you agreed to this policy and its version" : "and the sign-in links and codes Merlin emails you"}.</li>
-            <li>Your profile: your title, your function, your goal, the clients you serve and the kind of client you look for, {next ? "your choices on emails and alerts, and the time zone your browser is in, so emails reach you at the right hour" : "and your choices on emails and alerts"}.</li>
+            <li>Your profile: your title, your function, your goal, the clients you serve and the kind of client you look for, and your choices on emails and alerts.</li>
+            <li>{next ? `${ZONE_LINE}, and scheduled emails reach you at the right hour` : ZONE_LINE}.</li>
             {next ? (
               <>
                 <li>{RN_LOOKUP}</li>
@@ -679,6 +683,7 @@ export function PrivacyView({ support, send = false, next = true, rec = next, rn
       title="Privacy Policy"
       version={own}
       effective={rec ? { day: POLICY.starts, words: STARTS } : next ? { day: POLICY.between.effective, words: STARTS_18 } : { day: POLICY.before.effective, words: dayWords(POLICY.before.effective, true) }}
+      updated={next ? undefined : { day: PRIVACY_UPDATED, words: PRIVACY_UPDATED_WORDS }}
       note={
         rec ? (
           <>

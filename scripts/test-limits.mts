@@ -261,6 +261,9 @@ const REGISTERED: [string, string, string][] = [
   ["CARD_MAX", "lib/evidenceWire.ts", "Evidence cards shown."],
   ["CLOSEST_MAX", "lib/evidenceWire.ts", "Cases compared for the closest."],
   ["MESSAGE_LIMITS", "lib/messages.ts", "New conversations and messages a day (refused in words, test-messages2)."],
+  ["THREAD_PAGE_MAX", "lib/messages.ts", "Messages of one conversation in one answer (GET ?thread, checked in test-chat). The page asks again for the ones before."],
+  ["LINES_EACH", "lib/chatLive.ts", "Tabs of one member that hear new messages at once (test-chat). The next tab keeps the slow check, so nothing is missed."],
+  ["LINES_ALL", "lib/chatLive.ts", "Lines open together, all members. Past it a tab keeps the slow check."],
   ["ASK_MAX", "lib/agentAsk.ts", "Characters in a question to Merlin."],
   ["MAX_FUNCTIONS", "lib/digest.ts", "Functions the weekly email names."],
   ["MAX_CHECKS", "lib/scan/posting.ts", "Postings checked a run."],
@@ -338,6 +341,9 @@ const REGISTERED: [string, string, string][] = [
   ["CO_INVESTORS_MAX", "lib/investors/graph.ts", "Co-investors kept from one portfolio card (test-invgraph)."],
   ["MENTIONS_PER_COMPANY_MAX", "lib/investors/graph.ts", "Backer mentions kept per company."],
   ["SEEN_MAX", "lib/people/moves.ts", "Team page leavers kept in all (State.peopleSeen)."],
+  ["MAX_CLIENTS", "lib/starter/again.ts", "Second pass for fractionals: past clients one person is looked for at. No member reaches it."],
+  ["MAX_FAILS", "lib/starter/again.ts", "Second pass for fractionals: failed calls in a row before a data provider is left out of the run. No member reaches it."],
+  ["PERSON_MAX", "lib/starter/again.ts", "Credits one person can cost in the second pass for fractionals, at the listed prices: the admin card's ceiling. No member reaches it."],
 ];
 
 /** The limit-named constants: *_MAX, *_CAP, *_LIMIT(S), *_DAILY, *_PER_DAY, *_PER_WINDOW, MAX_*, and LIMIT(S). */

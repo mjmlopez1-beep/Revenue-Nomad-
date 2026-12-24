@@ -167,7 +167,7 @@ async function rules() {
   console.log("\nFUNC-4: warm, known, cold");
   const R = await import("../lib/paths/rank");
   const I = await import("../lib/initials");
-  check("a LinkedIn connection never met is known, not warm; nothing at all is cold; mail or shared work is warm", R.levelOfEvidence({ kind: "linkedin", since: "2023-01-02" }) === "known" && R.levelOfEvidence({ kind: "contact" }) === "known" && R.levelOfEvidence({ kind: "none" }) === "cold" && R.levelOfEvidence(null) === "cold" && R.levelOfEvidence({ kind: "linked" }) === "warm");
+  check("a saved contact never met is known, not warm; a LinkedIn connection never in touch, or nothing at all, is cold; mail or shared work is warm", R.levelOfEvidence({ kind: "linkedin", since: "2023-01-02" }) === "cold" && R.levelOfEvidence({ kind: "contact" }) === "known" && R.levelOfEvidence({ kind: "none" }) === "cold" && R.levelOfEvidence(null) === "cold" && R.levelOfEvidence({ kind: "linked" }) === "warm");
   check('a path is only called "Warm intro" or "Direct connection" when its level is warm', R.routeLabel({ between: 0, level: "known" }) === "In your contacts, not met" && R.routeLabel({ between: 1, level: "known" }) === "Intro through a contact, not met" && R.routeLabel({ between: 0, level: "cold" }) === "Direct outreach" && R.routeLabel({ between: 1, level: "warm" }) === "Warm intro" && R.routeLabel({ between: 0, level: "warm" }) === "Direct connection");
   check("an older answer is read from the link's own words", R.routeLevel({ links: [{ words: "From your LinkedIn since 2023, not met" }] }) === "known" && R.routeLevel({ links: [{ words: "You have never met", none: true }] }) === "cold" && R.routeLevel({ links: [{ words: "6 meetings, last Nov 12" }] }) === "warm");
   check("the strongest level comes first", [..."kcw"].map((x) => ({ k: "known", c: "cold", w: "warm" })[x] as "known").sort(R.compareLevels).join() === "warm,known,cold");
@@ -283,7 +283,7 @@ async function rules() {
   check("Follow up on Home names its deal, and Pipeline opens that drawer", DF.peekDealFocus(2000) === "pl_1" && DF.peekDealFocus(20_000) === null && /setDealFocus\(f\.entry\)/.test(src("app/post/ui3/HomeLoop.tsx")) && /peekDealFocus\(\)/.test(src("app/post/ui3/work/pipeline/PipelinePage.tsx")));
   const FX = await import("../app/post/fractionalsModel");
   FX.openFractionalFor("m_1", 1000);
-  check("FUNC-10: Profile in a message thread asks for that member's card, and the new look's Fractionals page opens it", FX.peekWantMember(2000) === "m_1" && /peekWantMember\(\)/.test(src("app/post/ui3/work/community/CommunityPage.tsx")) && /setOpen\(r\.id\)/.test(src("app/post/ui3/work/community/CommunityPage.tsx")) && /openFractionalFor\(wp\.id\)/.test(src("app/post/messages/Messages2.tsx")));
+  check("FUNC-10: Profile in a message thread asks for that member's card, and the new look's Fractionals page opens it", FX.peekWantMember(2000) === "m_1" && /peekWantMember\(\)/.test(src("app/post/ui3/work/community/CommunityPage.tsx")) && /setOpen\(r\.id\)/.test(src("app/post/ui3/work/community/CommunityPage.tsx")) && /openFractionalFor\(about\.who\.id!\)/.test(src("app/post/messages/Messages2.tsx")));
   FX.doneWantMember();
   check("a notification the member opened stops counting as new", /markSeen\(\[\{ id, head \}\]\)/.test(src("app/post/shell/Bell.tsx")) && /markSeen\(countLines\)/.test(src("app/post/shell/Bell.tsx")));
 }

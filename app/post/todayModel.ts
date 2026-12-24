@@ -3,7 +3,7 @@
  * them with no browser: which answer to GET ?today=1 is the small one, the Crystal Ball's companies
  * since the last visit, the roles opened since, and "Since Tuesday".
  */
-import { heldWords } from "@/lib/radar/types";
+import { companiesIn, heldWords } from "@/lib/radar/types";
 import { trialEnd } from "@/lib/trialEnd";
 import type { Me, PlanView } from "@/lib/tableTypes";
 import type { RadarRow, RadarView } from "@/lib/radar/types";
@@ -75,7 +75,7 @@ export function isTodayAnswer(j: unknown): j is TodayAnswer {
 export function radarSince(v: Pick<RadarView, "days">, sinceIso: string | null): number {
   const after = dayOf(sinceIso);
   if (!after) return v.days.find((d) => d.companies > 0)?.companies ?? 0;
-  return v.days.filter((d) => d.day > after).reduce((n, d) => n + d.companies, 0);
+  return companiesIn(v.days, (d) => d > after);
 }
 
 /** Open roles in the member's function that opened since the last visit (never a fractional firm's). */

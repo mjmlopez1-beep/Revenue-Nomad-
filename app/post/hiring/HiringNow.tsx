@@ -399,7 +399,7 @@ function Drawer({
             </section>
           ) : (
             <>
-              <Section tab="Your ways in" head={d ? (d.ways.n ? `${warmWords(d.ways.n)} into ${into}` : `No warm path into ${into} yet`) : undefined} id="hn2-ways">
+              <Section tab="Your ways in" head={d ? (d.ways.n ? `${d.ways.n.toLocaleString("en-US")} ${d.ways.n === 1 ? "way" : "ways"} into ${into}` : `No way into ${into} yet`) : undefined} id="hn2-ways">
                 {!d ? (
                   <BoneRows />
                 ) : d.ways.rows.length ? (

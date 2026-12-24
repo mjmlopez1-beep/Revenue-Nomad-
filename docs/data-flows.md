@@ -33,6 +33,8 @@ The same content as the public page at `/data` (`app/data/DataFlows.tsx`), with 
 
 The browser only talks to Merlin: the app loads no outside scripts, fonts (they are bundled), analytics or icons. Company icons used to come from Google's and DuckDuckGo's favicon services in the member's browser, and from Clearbit's autocomplete on the server by company name. That is gone: the server reads each icon from the company's own website and serves it from `/api/logo/<company id>` (`lib/logo.ts`).
 
+The time zone the browser reports goes to Merlin as Home or a company opens (`lib/table.ts` `keepZone`). The last one is kept (`State.zones`), so the member's days in Merlin and in its emails follow their own day. Merlin shows it to nobody else, and it is deleted when the account is (Privacy 1.7, line added December 23, 2026).
+
 Every outside host the server calls, from `lib/` and `app/api/`:
 
 | Service | Hosts | What it receives | Why | When |
@@ -224,6 +226,7 @@ Not called: no AI model provider (except Anthropic's API for Merlin drafting or 
 | `RN_GOOGLE=1` | off unless set | The Google network: no page, no tool, no Google calls. | `lib/google/types.ts` `networkOn` |
 | `RN_CALL_TRIGGERS=1` | off unless set | "A call ends" workflows: no trigger in the builder, no recipes, nothing read from a call recorder, no `get_call_pack` tool. Needs `RN_WORKFLOWS=1` and a call recorder (`RN_GRANOLA=1` or `RN_FATHOM=1`). | `lib/calls/index.ts` `callTriggersOn` |
 | `RN_FATHOM=1` | off unless set | Fathom: no row in Settings, Connections, no calls to Fathom. | `lib/calls/fathom.ts` `fathomOn` |
+| `RN_CHAT_LIVE=1` | off unless set | New messages show by themselves (server-sent events on `/api/table/live`: a conversation's id and the kind of change, to its own members only, never a word of it). Off: the page checks every 15 seconds, and `/api/table/live` answers 404. | `lib/chatLive.ts` `chatLiveOn` |
 | `RN_WORKFLOWS=1` | off unless set | Workflows (Beta): the Workflows tab says Coming soon, nothing saves, runs or spends, and Messages shows no drafts. | `lib/workflows/run.ts` `workflowsOn` |
 | `RN_SUGGEST=on` | off unless set | Suggested additions from your connections: no list, no add (`lib/paths/suggest.ts`). | `lib/paths/suggest.ts` `suggestOn` |
 | `RN_PATHS=off` | on | The member's own LinkedIn file and contacts CSV, People I know, ways in and Your way in, all together. With it on they work with or without Google. | `lib/paths/index.ts` `pathsOn` |

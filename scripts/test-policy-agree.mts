@@ -171,7 +171,7 @@ async function main() {
       check(`${id === OLD ? "From before" : "Joined with 1.8"}: an earlier no to the pod stays a no with the switch on`, !/Olga|Nils/.test((await reads(other)).replace(id === OLD ? /Nils/g : /Olga/g, "")));
       await set();
       await t.perform(mine, { type: "settings", podNames: true } as never);
-      const key = (await P.shareView(mine)).people[0].key;
+      const key = (await P.shareView(mine)).people.find((p: Any) => p.name.startsWith(id === OLD ? "Olga" : "Nils"))!.key;
       await P.podAct(mine, { op: "hide", key, on: true } as never);
       await t.perform(mine, { type: "settings", podNames: false } as never);
       await t.perform(mine, { type: "settings", podNames: true } as never);

@@ -1220,7 +1220,7 @@ export type PodOp =
   | { op: "pitch"; pod: unknown; company: unknown; team: unknown }
   | { op: "rate"; pod: unknown; pitch: unknown; amount: unknown; unit?: unknown }
   | { op: "shareDeal"; pod: unknown; company: unknown }
-  | { op: "talk"; pod: unknown; text: unknown }
+  | { op: "talk"; pod: unknown; text: unknown; cid?: unknown }
   | { op: "unsend"; pod: unknown; id: unknown }
   | { op: "read"; pod: unknown }
   | { op: "newLink"; pod: unknown }
@@ -1691,12 +1691,14 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         if (!text) throw new ActionError("Write a message first.");
         // The same words from the same member within 10 seconds are one message (a double tap, a retry): stored once.
         const nowMs = Date.parse(now);
-        const twin = p.talk.messages.find((m) => m.by === me.id && !m.pitch && m.text === text && nowMs - Date.parse(m.at) < 10_000);
+        // A note with its own id (Messages) is told apart by that id instead, whenever it comes again.
+        const cid = typeof a.cid === "string" ? a.cid : undefined;
+        const twin = p.talk.messages.find((m) => m.by === me.id && !m.pitch && (cid ? m.cid === cid : m.text === text && nowMs - Date.parse(m.at) < 10_000));
         if (twin) {
           p.talk.readAt[me.id] = now;
           return { message: "", pod: p.id };
         }
-        p.talk.messages.push({ id: newId("pm"), by: me.id, at: now, text });
+        p.talk.messages.push({ id: newId("pm"), by: me.id, at: now, text, ...(cid ? { cid } : {}) });
         if (p.talk.messages.length > TALK_KEEP) p.talk.messages = p.talk.messages.slice(-TALK_KEEP);
         p.talk.readAt[me.id] = now;
         return { message: "", pod: p.id };
@@ -1761,7 +1763,7 @@ export function podThreads(seed: Seed, s: State, me: Member): ConversationRec[] 
       pod: { id: p.id, members: names },
       with: { name: p.name, first: p.name, title: `${p.members.length} in this pod` },
       about: { companyId: "", engagementId: "", company: "", seat: null, years: null },
-      messages: talk.map((m) => ({ id: m.id, mine: m.by === me.id, at: m.at, text: m.pitch || /^I started a pod proposal for /.test(m.text) ? talkText(ctx(), p, m) : m.text, who: m.by === me.id ? "You" : T.firstName(T.memberNameById(seed, s, m.by, me.id)), pic: picFor(s.profiles[m.by]?.picture, m.by, true, T.pubId) })),
+      messages: talk.map((m) => ({ id: m.id, mine: m.by === me.id, at: m.at, ...(m.cid && m.by === me.id ? { cid: m.cid } : {}), text: m.pitch || /^I started a pod proposal for /.test(m.text) ? talkText(ctx(), p, m) : m.text, who: m.by === me.id ? "You" : T.firstName(T.memberNameById(seed, s, m.by, me.id)), pic: picFor(s.profiles[m.by]?.picture, m.by, true, T.pubId) })),
       unread: talk.filter((m) => m.by !== me.id && m.at > read).length,
       status: "open",
       canSend: true,

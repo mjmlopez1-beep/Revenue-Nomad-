@@ -274,6 +274,8 @@ export interface PodTalkMessage {
   by: string;
   at: string;
   text: string;
+  /** The id Messages gave the note: a retry with the same id is the same note. */
+  cid?: string;
   /** A pitch's notice (PodPitch.id): its words are made for each reader, so a locked company is never named. */
   pitch?: string;
 }

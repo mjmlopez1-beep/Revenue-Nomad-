@@ -62,7 +62,7 @@ export function ChangesCard({ c }: { c: Pick<Ui, "me" | "act"> & { waiting?: boo
       <div className="na-acts">
         <button
           type="button"
-          className="na-b na-yes"
+          className="na-b na-quiet"
           onClick={() => {
             close();
             openSettings(c.openPage, list[0].sec, null, list[0].row);

@@ -18,7 +18,7 @@ import type { CoInfo } from "../model";
 import { useCopy } from "../Credits";
 import { CompanyLogo, useToast } from "../../ui/shared";
 import { CSV_PROBLEM_WORDS, parseConnections } from "@/lib/paths/csv";
-import { EXPORT_STEPS, FILE_MAX_BYTES, lockedWaysWords, waysWords, type PathView, type TargetView } from "@/lib/paths/types";
+import { EXPORT_STEPS, FILE_MAX_BYTES, lockedWaysWords, waysInWords, type PathView, type TargetView } from "@/lib/paths/types";
 import { WarmthChip } from "./parts";
 import { pathsAct, useCompanyPaths, usePathCount, usePaths, usePlan } from "./usePaths";
 import { IntroLine } from "./IntroWhy";
@@ -300,7 +300,7 @@ export function SmartWaysIn({ i }: { i: CoInfo }) {
   return (
     <section className="tp-dsec sp-way" aria-labelledby="sp-way-h">
       <h3 className="tp-dsec-h" id="sp-way-h">
-        Smart ways in <span className="nw-muted sp-way-n">{waysWords(count?.n ?? c.paths.length)}</span>
+        Smart ways in <span className="nw-muted sp-way-n">{waysInWords(count?.n ?? c.paths.length)}</span>
       </h3>
       <div className="sp-way-list">
         {list.map((p) => (
@@ -319,13 +319,13 @@ export function SmartWaysIn({ i }: { i: CoInfo }) {
 
 /* ---------- Crystal Ball ---------- */
 
-/** Crystal Ball's chip: "2 ways in through people you know". Nothing without any. */
+/** Crystal Ball's chip: "2 ways in". Nothing without any. */
 export function PathsChip({ companyId }: { companyId: string }) {
   const c = usePathCount(companyId);
   if (!c?.n) return null;
   return (
     <span className="sp-chip" data-paths={c.n} title="Open the company to see who and how">
-      {waysWords(c.n)}
+      {waysInWords(c.n)}
     </span>
   );
 }

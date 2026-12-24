@@ -34,6 +34,7 @@
  * --state), with RN_UI3=on and billing on; scripts/test-all.sh starts it. The members are the journey's:
  * Free, Pro, Close, the trial and one not set up yet. Optional: BAR_PLANS=free,pro to walk fewer plans, BAR_ONLY=<regex>
  * to walk only matching paths, BAR_SHOTS=<dir> to keep a screenshot of every page, BAR_JSON=<file> for every finding.
+ * BAR_WIDTH=1600 walks another screen width in place of 1440 (the side menu is wider from 1,600).
  * Every person and company on screen is made up.
  */
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
@@ -411,6 +412,14 @@ async function opened(br: any, seed: any, plans: [string, string | null][], add:
 
     // 14a. The plans dialog: inside the window, a solid surface, every plan's button in reach without scrolling the window.
     await go("/?p=billing&plans=1");
+    // Measured once it stands still: the same place and height in two looks 200 ms apart.
+    const box = () => pg.evaluate(`(() => { const d = [...document.querySelectorAll("[role=dialog]")].find((x) => x.getClientRects().length); if (!d) return ""; const r = d.getBoundingClientRect(); return [r.top, r.bottom, d.scrollHeight, getComputedStyle(d).opacity].join(); })()`) as Promise<string>;
+    for (let i = 0, was = ""; i < 20; i++) {
+      const is = await box();
+      if (is && is === was) break;
+      was = is;
+      await pg.waitForTimeout(200);
+    }
     const dlg: any = await pg.evaluate(`(() => {
       const d = [...document.querySelectorAll("[role=dialog]")].find((x) => x.getClientRects().length);
       if (!d) return null;
@@ -542,7 +551,7 @@ async function main() {
   const add = (k: string, w: string) => (all[k] = all[k] || []).push(w);
 
   const newCtx = async (c: Ctx) => {
-    const ctx = await br.newContext(c.phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true } : { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+    const ctx = await br.newContext(c.phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true } : { viewport: { width: Number(process.env.BAR_WIDTH) || 1440, height: 900 }, deviceScaleFactor: 1 });
     if (c.token) await ctx.addCookies([{ name: "rn_table", value: c.token, url: BASE }]);
     return ctx;
   };
