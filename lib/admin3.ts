@@ -18,7 +18,8 @@ import { planLabel, type MemberPlan } from "./adminMembers";
 import { NOT_ADMIN_PORTAL, advanceTimes, portalFor, sendsOf, weekStart, type AttentionKind, type PortalReport } from "./adminPortal";
 import { namedStepsOk } from "./adminPromise";
 import { openedMembers } from "./funnel";
-import { dayStart, lastVisitAt, mondayKey, type Span } from "./steps/clock";
+import { nyWall } from "./nyTime";
+import { lastVisitAt, type Span } from "./steps/clock";
 import { newestVisits } from "./steps/read";
 import { ActionError, countsAsAdded, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, metricsState, testAccountIds, tableInternals as T, type Member, type Seed, type State } from "./table";
 
@@ -182,9 +183,8 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
   await pause?.();
   await pause?.();
   const why = new Map(r.attention.map((x) => [x.memberId, x]));
-  const monday = weekStart(nowMs);
-  // Visits go by New York days, as every page says them (lib/steps/clock.ts).
-  const visitMonday = dayStart(mondayKey(nowMs));
+  // New York's weeks: every time is read by its clock first (lib/nyTime.ts).
+  const monday = weekStart(nyWall(nowMs));
   const members = new Map([...seed.members, ...s.members].map((m) => [m.id, m]));
   const rows: Row[] = [];
   let k = 0;
@@ -245,10 +245,10 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
   };
   /** A private count, with the people behind it who may be named. */
   const quietly = (f: (x: Row) => boolean): Count => ({ n: total(rows, f), who: someOpen ? ids((x) => x.open && f(x)) : null });
-  const since = (iso: string | null, t: number) => at(iso) >= t && at(iso) <= nowMs;
+  const since = (iso: string | null, t: number) => nyWall(at(iso)) >= t && at(iso) <= nowMs;
   const counts: Record<string, Count> = {
     new: named((x) => since(x.joined, monday)),
-    here: named((x) => since(x.seen, visitMonday)),
+    here: named((x) => since(x.seen, monday)),
     quiet: named((x) => !(nowMs - at(x.seen) < QUIET_AFTER_DAYS * DAY) && !(nowMs - at(x.joined) < QUIET_AFTER_DAYS * DAY)),
     talk: named((x) => !!x.p.talk),
     wall: named((x) => x.p.talk?.kind === "wall"),
@@ -266,7 +266,7 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
     st4: named((x) => x.true >= 4),
   };
   for (const key of KEYS) if (isPriv(key)) counts[`did:${key}`] = quietly((x) => !!x.did[key]);
-  counts.moved = quietly((x) => x.moves.some((t) => t >= monday));
+  counts.moved = quietly((x) => x.moves.some((t) => nyWall(t) >= monday));
   // Finished set-up counts whoever went further: that would name a pipeline step for someone who skipped set-up.
   if (counts.st1.n !== rows.filter((x) => x.did.setup || x.p.stage === 4).length) counts.st1 = { n: counts.st1.n, who: null };
 
@@ -282,19 +282,19 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
   for (const v of r.network.inviters) counts[`by:${v.memberId}`] = named((x) => { const by = recs.get(x.m.id)?.referredBy; return !!by && T.pubId(by) === v.memberId; });
 
   const firstSave = (x: Row) => (typeof x.did.save === "string" ? at(x.did.save) : NaN);
-  const before = (t: number) => t >= monday - WEEK && t <= nowMs - WEEK;
-  const moved = Array.from({ length: 6 }, (_, i) => monday - (5 - i) * WEEK).map((w) => ({ week: new Date(w).toISOString().slice(0, 10), n: total(rows, (x) => x.moves.some((t) => t >= w && t < w + WEEK)) }));
+  const before = (t: number) => nyWall(t) >= monday - WEEK && nyWall(t) <= nyWall(nowMs) - WEEK;
+  const moved = Array.from({ length: 6 }, (_, i) => monday - (5 - i) * WEEK).map((w) => ({ week: new Date(w).toISOString().slice(0, 10), n: total(rows, (x) => x.moves.some((t) => nyWall(t) >= w && nyWall(t) < w + WEEK)) }));
   const old = rows.filter((x) => x.joined && nowMs - at(x.joined) >= 2 * WEEK);
-  const stay = old.filter((x) => since(x.seen, visitMonday));
+  const stay = old.filter((x) => since(x.seen, monday));
   const stayOpen = stay.every((x) => x.open);
   const stayed = stay.length >= GROUP_MIN
     ? { of: stay.length, did: KEYS.flatMap((key) => { const n = isPriv(key) ? total(stay, (x) => !!x.did[key]) : stay.filter((x) => x.did[key]).length; const say = isPriv(key) && !stayOpen ? countFor(n, stay.length) : n; return say ? [{ key, n: say }] : []; }).sort((a, b) => b.n - a.n).slice(0, 6) }
     : null;
   const cohorts: Admin3["cohorts"] = [];
   for (let w = monday - 5 * WEEK; w <= monday; w += WEEK) {
-    const of = rows.filter((x) => at(x.joined) >= w && at(x.joined) < w + WEEK);
+    const of = rows.filter((x) => nyWall(at(x.joined)) >= w && nyWall(at(x.joined)) < w + WEEK);
     const here: number[] = [];
-    for (let v = w; v <= monday; v += WEEK) here.push(of.filter((x) => v === w || at(x.p.seen) >= v).length);
+    for (let v = w; v <= monday; v += WEEK) here.push(of.filter((x) => v === w || nyWall(at(x.p.seen)) >= v).length);
     if (of.length) cohorts.push({ week: new Date(w).toISOString().slice(0, 10), joined: of.length, here });
   }
   rows.sort((a, b) => (b.p.seen ?? "").localeCompare(a.p.seen ?? "") || a.p.name.localeCompare(b.p.name));
@@ -308,7 +308,7 @@ export async function countPeople(seed: Pick<Seed, "members">, state: State, r: 
       from: new Date(monday).toISOString().slice(0, 10),
       moved,
       newBefore: rows.filter((x) => before(at(x.joined))).length,
-      first: total(rows, (x) => firstSave(x) >= monday && firstSave(x) <= nowMs),
+      first: total(rows, (x) => nyWall(firstSave(x)) >= monday && firstSave(x) <= nowMs),
       firstBefore: total(rows, (x) => before(firstSave(x))),
     },
     did: Object.fromEntries(KEYS.map((key) => [key, isPriv(key) ? total(rows, (x) => !!x.did[key]) : rows.filter((x) => x.did[key]).length])) as Record<DoneKey, number>,

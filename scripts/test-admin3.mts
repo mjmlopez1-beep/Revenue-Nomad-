@@ -205,12 +205,27 @@ try {
   check("Today's faces and the number after them are as many as the headline says, named or not", inWeek === some.a.counts.moved.n && inWeek > some.a.counts.moved.who!.length && some.a.counts.moved.who!.length > 0 && faces(hero) === inWeek, [inWeek, some.a.counts.moved.who!.length, faces(hero)]);
   const [un, out] = [some.a.people.filter((x) => !x.open).length, inWeek - some.a.counts.moved.who!.length];
   check("...and what is left of the headline is some of a group of 5 or more, never one of them", un >= A.GROUP_MIN && out > 0 && out < un, [out, un]);
-  check("on a phone a tile's faces are everyone its number counts, or none", /\.a3-t3 \.a3-faces:has\(> :nth-child\(3\)\) \{ display: none; \}/.test(src("app/post/admin3/admin3.css")) && !/\.a3-t3 \.a3-faces \.a3-(more|av)[^{]*\{ display: none/.test(src("app/post/admin3/admin3.css")));
   check("a number without names is no link", !/href="#\/n\/st2"/.test(html.journey) && /href="#\/n\/st0"/.test(html.journey));
   const W = await import("../app/post/admin3/words");
   check("a beta link reads as a person would say it", W.betaWords("linkedin") === "LinkedIn beta link" && W.betaWords("podcast") === "Podcast beta link" && W.betaWords("founders-club") === "Founders-club beta link" && W.betaWords("") === "Beta link" && F.a.sources.some((x) => x.label === "Podcast beta link"));
   const words = src("app/post/admin3/Portal3.tsx") + src("app/post/admin3/words.ts");
   check("no em dash, and no Give credits (there is no tool for it)", !/\u2014/.test(words) && !/Give credits|Hollow dot/i.test(words));
+
+  /* New York's days */
+  const NY = await import("../lib/nyTime");
+  const wall = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const hours = Array.from({ length: 366 * 24 * 3 }, (_, i) => Date.UTC(2026, 0, 1) + i * 3_600_000 + 30 * 60_000);
+  check("New York's clock, every hour of three years", hours.every((t) => wall.format(t).replace(", ", "T") === new Date(NY.nyWall(t)).toISOString().slice(0, 16)));
+  const eve = Date.parse("2026-12-24T01:30:00Z");
+  check("8:30 in the evening in New York is still that day", NY.when("2026-12-24T00:30:00Z", eve) === "Today" && NY.when("2026-12-23T14:00:00Z", eve) === "Today" && NY.when("2026-12-23T02:00:00Z", eve) === "Yesterday" && NY.when("2026-12-22T02:00:00Z", eve) === "Dec 21" && NY.day("2026-12-21") === "Dec 21" && NY.when(null, eve) === "Not yet");
+  const sunday = structuredClone(full) as S;
+  const [late, start] = ["2026-12-21T03:00:00Z", "2026-12-21T06:00:00Z"];
+  sunday.members = [0, 1].map((i) => ({ ...sunday.members[0], id: `mem_p${i}`, name: `Week ${i}`, token: `tok-w${i}`, email: `w${i}@merlin-people.co`, referredBy: undefined, at: [late, start][i] })) as never;
+  Object.assign(sunday, { seen: { mem_p0: late, mem_p1: start }, pipeline: Object.fromEntries([late, start].map((iso, i) => [`mem_p${i}`, { entries: [{ ...entry(`w${i}`, 1), createdAt: iso, dates: { reach: iso, sent: iso } }], intros: [] }])) });
+  const Wk = await count(sunday, eve);
+  check("Sunday at 10 PM in New York is last week, in every number on Today and in the old portal's", Wk.a.counts.here.n === 1 && Wk.a.counts.new.n === 1 && Wk.a.week.moved.at(-1)!.n === 1 && Wk.a.week.moved.at(-2)!.n === 1 && Wk.a.week.first === 1 && Wk.a.cohorts.length === 2 && P.portalReport(seedNow, sunday, eve).weeks.at(-1)!.advancing === 1 && P.portalReport(seedNow, sunday, eve).weeks.at(-1)!.signups === 1, [Wk.a.counts.here, Wk.a.counts.new, Wk.a.week, Wk.a.cohorts]);
+  const css = src("app/post/admin3/admin3.css");
+  check("a tile's faces and the number after them are everyone, on a phone too", /<Faces list=\{who\} max=\{2\} \/>/.test(src("app/post/admin3/Portal3.tsx")) && !/\.a3-t3 \.a3-faces[^{]*\{ display: none/.test(css));
 
   /* 1,000 people */
   const big = world(1000) as unknown as S;

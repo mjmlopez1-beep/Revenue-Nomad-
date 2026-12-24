@@ -25,7 +25,7 @@ import { OLD_PARTS, OldCards, healthy, type MakeSlots, type SlotKey, type Slots 
 import { Ic, type IconName } from "../ui3/icons";
 import { MarkIcon } from "../ui3/illustrations";
 import { PersonVisits, ProblemPage, ProductPage, StuckCard, VisitPage, stepsTaken, useVisits } from "./Steps3";
-import { day, when } from "@/lib/steps/clock";
+import { day, nyWall, when } from "@/lib/nyTime";
 import { goTo, useHash } from "./place";
 import { DONE_WORDS, STAGES, nextFor } from "./words";
 import "./admin3.css";
@@ -245,7 +245,7 @@ function Today({ a, by, now, view, stats, up: answers }: C) {
         <span className="a3-lbl">{label}</span>
         <span className="a3-nf0">
           <b className="a3-big">{n.toLocaleString("en-US")}</b>
-          <Faces list={who} max={3} />
+          <Faces list={who} max={2} />
         </span>
         {d === null ? null : (
           <span className={`a3-up${d > 0 ? "" : " a3-no"}`}>
@@ -263,11 +263,11 @@ function Today({ a, by, now, view, stats, up: answers }: C) {
       <div className="a3-tile">{inner}</div>
     );
   };
-  const h = new Date(now).getHours();
+  const h = new Date(nyWall(now)).getUTCHours();
   const waits = waitingOn(stats);
   return (
     <>
-      <Head title={`Good ${h < 12 ? "morning" : h < 18 ? "afternoon" : "evening"}, ${firstOf(view.me?.name ?? "")}.`} line={new Date(now).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "America/New_York" })} />
+      <Head title={`Good ${h < 12 ? "morning" : h < 18 ? "afternoon" : "evening"}, ${firstOf(view.me?.name ?? "")}.`} line={new Date(nyWall(now)).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" })} />
       <section className="a3-hero" data-a3-hero>
         <div>
           <span className="a3-big a3-xl">{moved.toLocaleString("en-US")}</span>

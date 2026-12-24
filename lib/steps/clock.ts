@@ -9,6 +9,7 @@
  * No Node imports: the pages, the server and the tests read it as it is.
  */
 import { DEFAULT_TZ } from "../cadence/core";
+export { day, when } from "../nyTime";
 import { VISIT_QUIET_MS } from "./spec";
 import type { Visit } from "./words";
 
@@ -16,8 +17,6 @@ const DAY = 86_400_000;
 const at = (t: string | number) => new Date(t);
 const fmt = (o: Intl.DateTimeFormatOptions, tz = DEFAULT_TZ, loc = "en-US") => new Intl.DateTimeFormat(loc, { ...o, timeZone: tz });
 const KEY = fmt({ year: "numeric", month: "2-digit", day: "2-digit" }, DEFAULT_TZ, "en-CA");
-const MONTH_DAY = fmt({ month: "short", day: "numeric" });
-const DATE_ONLY = fmt({ month: "short", day: "numeric" }, "UTC");
 const WEEKDAY = fmt({ weekday: "short", month: "short", day: "numeric" });
 const CLOCK = fmt({ hour: "numeric", minute: "2-digit" });
 
@@ -25,11 +24,8 @@ const CLOCK = fmt({ hour: "numeric", minute: "2-digit" });
 export const dayKey = (t: string | number): string => KEY.format(at(t));
 /** The day `n` days before a day. */
 export const daysBefore = (key: string, n: number): string => at(Date.parse(key) - n * DAY).toISOString().slice(0, 10);
-/** A moment's day, "Dec 23". A bare date is that date. */
-export const day = (iso: string): string => (iso.length === 10 ? DATE_ONLY : MONTH_DAY).format(at(iso));
 export const clock = (iso: string): string => CLOCK.format(at(iso));
 const near = (iso: string, now: number) => { const k = dayKey(iso); const t = dayKey(now); return k >= t ? "Today" : k === daysBefore(t, 1) ? "Yesterday" : null; };
-export const when = (iso: string | null, now: number): string => (iso ? (near(iso, now) ?? day(iso)) : "Not yet");
 export const dayName = (iso: string, now: number): string => near(iso, now) ?? WEEKDAY.format(at(iso));
 
 /** When a day begins. */

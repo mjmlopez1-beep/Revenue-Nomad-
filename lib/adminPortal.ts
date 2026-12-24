@@ -21,6 +21,7 @@
  */
 import { pairsOf } from "./growCore";
 import { ActionError, countsAsAdded, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, metricsState, testAccountsOf, tableInternals as T, type Member, type Seed, type State, type TestReason } from "./table";
+import { nyWall } from "./nyTime";
 import { openedMembers } from "./funnel";
 import { activityTimes } from "./health";
 import { billingLive, planOf } from "./plan";
@@ -343,10 +344,12 @@ function* reportSteps(seed: Pick<Seed, "members">, state: State, nowMs: number, 
 
   yield;
   /* ---------- weeks ---------- */
-  const thisWeek = weekStart(nowMs);
+  // New York's weeks, as the new admin counts them (lib/nyTime.ts).
+  const weekOf = (t: number) => weekStart(nyWall(t));
+  const thisWeek = weekOf(nowMs);
   let firstWeek = thisWeek;
-  for (const id of site) firstWeek = Math.min(firstWeek, weekStart(at(joinedAt.get(id))));
-  if (Number.isFinite(firstEvent)) firstWeek = Math.min(firstWeek, weekStart(firstEvent));
+  for (const id of site) firstWeek = Math.min(firstWeek, weekOf(at(joinedAt.get(id))));
+  if (Number.isFinite(firstEvent)) firstWeek = Math.min(firstWeek, weekOf(firstEvent));
   firstWeek = Math.max(firstWeek, thisWeek - 103 * WEEK);
   const weeks: WeekRow[] = [];
   const idx = new Map<number, WeekRow>();
@@ -355,7 +358,7 @@ function* reportSteps(seed: Pick<Seed, "members">, state: State, nowMs: number, 
     weeks.push(row);
     idx.set(w, row);
   }
-  const rowAt = (t: number) => (Number.isFinite(t) && t <= nowMs ? idx.get(weekStart(t)) : undefined);
+  const rowAt = (t: number) => (Number.isFinite(t) && t <= nowMs ? idx.get(weekOf(t)) : undefined);
   for (const id of site) {
     const r = rowAt(at(joinedAt.get(id)));
     if (r) r.signups++;
