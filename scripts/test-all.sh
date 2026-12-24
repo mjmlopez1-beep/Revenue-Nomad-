@@ -1054,16 +1054,16 @@ run ci-shards node scripts/test-ci-shards.mjs
 run ci-skips node scripts/test-ci-skips.mjs
 
 # The comparison of two versions, on this branch only (scripts/zz-cmp.mjs). Never for a release.
-run cmp-back-3k env ROUNDS=2 node scripts/zz-cmp.mjs 00b23390f0cedcc111a66e3348f1cf40022aab1a 69ee42cd7930fc19cea206bb7d957a70b1acfa21 back 3000
-run cmp-cold-3k env ROUNDS=2 node scripts/zz-cmp.mjs 00b23390f0cedcc111a66e3348f1cf40022aab1a 69ee42cd7930fc19cea206bb7d957a70b1acfa21 cold 3000
-run cmp-restart-3k env ROUNDS=2 node scripts/zz-cmp.mjs 00b23390f0cedcc111a66e3348f1cf40022aab1a 69ee42cd7930fc19cea206bb7d957a70b1acfa21 restart 3000
-run cmp-trials-3k env ROUNDS=2 node scripts/zz-cmp.mjs 00b23390f0cedcc111a66e3348f1cf40022aab1a 69ee42cd7930fc19cea206bb7d957a70b1acfa21 trials 3000
-run cmp-edge-3k env ROUNDS=3 node scripts/zz-cmp.mjs 00b23390f0cedcc111a66e3348f1cf40022aab1a 69ee42cd7930fc19cea206bb7d957a70b1acfa21 edge 3000
-run cmp-restart-24k env ROUNDS=2 node scripts/zz-cmp.mjs 00b23390f0cedcc111a66e3348f1cf40022aab1a 69ee42cd7930fc19cea206bb7d957a70b1acfa21 restart 24000
-run cmp-trials-24k env ROUNDS=2 node scripts/zz-cmp.mjs 00b23390f0cedcc111a66e3348f1cf40022aab1a 69ee42cd7930fc19cea206bb7d957a70b1acfa21 trials 24000
-run cmp-back-24k env ROUNDS=2 node scripts/zz-cmp.mjs 00b23390f0cedcc111a66e3348f1cf40022aab1a 69ee42cd7930fc19cea206bb7d957a70b1acfa21 back 24000
-run cmp-cold-24k env ROUNDS=2 node scripts/zz-cmp.mjs 00b23390f0cedcc111a66e3348f1cf40022aab1a 69ee42cd7930fc19cea206bb7d957a70b1acfa21 cold 24000
-run cmp-moment node scripts/zz-moment.mjs 00b23390f0cedcc111a66e3348f1cf40022aab1a 69ee42cd7930fc19cea206bb7d957a70b1acfa21
+run cmp-back-3k env ROUNDS=2 node scripts/zz-cmp.mjs f1a27bcce2df110ffd07f8b547c9458372606075 69ee42cd7930fc19cea206bb7d957a70b1acfa21 back 3000
+run cmp-cold-3k env ROUNDS=2 node scripts/zz-cmp.mjs f1a27bcce2df110ffd07f8b547c9458372606075 69ee42cd7930fc19cea206bb7d957a70b1acfa21 cold 3000
+run cmp-restart-3k env ROUNDS=2 node scripts/zz-cmp.mjs f1a27bcce2df110ffd07f8b547c9458372606075 69ee42cd7930fc19cea206bb7d957a70b1acfa21 restart 3000
+run cmp-trials-3k env ROUNDS=2 node scripts/zz-cmp.mjs f1a27bcce2df110ffd07f8b547c9458372606075 69ee42cd7930fc19cea206bb7d957a70b1acfa21 trials 3000
+run cmp-edge-3k env ROUNDS=3 node scripts/zz-cmp.mjs f1a27bcce2df110ffd07f8b547c9458372606075 69ee42cd7930fc19cea206bb7d957a70b1acfa21 edge 3000
+run cmp-restart-24k env ROUNDS=2 node scripts/zz-cmp.mjs f1a27bcce2df110ffd07f8b547c9458372606075 69ee42cd7930fc19cea206bb7d957a70b1acfa21 restart 24000
+run cmp-trials-24k env ROUNDS=2 node scripts/zz-cmp.mjs f1a27bcce2df110ffd07f8b547c9458372606075 69ee42cd7930fc19cea206bb7d957a70b1acfa21 trials 24000
+run cmp-back-24k env ROUNDS=2 node scripts/zz-cmp.mjs f1a27bcce2df110ffd07f8b547c9458372606075 69ee42cd7930fc19cea206bb7d957a70b1acfa21 back 24000
+run cmp-cold-24k env ROUNDS=2 node scripts/zz-cmp.mjs f1a27bcce2df110ffd07f8b547c9458372606075 69ee42cd7930fc19cea206bb7d957a70b1acfa21 cold 24000
+run cmp-moment node scripts/zz-moment.mjs f1a27bcce2df110ffd07f8b547c9458372606075 69ee42cd7930fc19cea206bb7d957a70b1acfa21
 
 [ -n "${LIST_SUITES:-}" ] && exit 0
 echo
