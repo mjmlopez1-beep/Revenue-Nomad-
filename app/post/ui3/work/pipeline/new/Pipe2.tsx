@@ -15,6 +15,7 @@ import dynamic from "next/dynamic";
 import { closedOf, dayReader, movedCards, notStarted, todayCards, todayHead, type Ctx } from "@/lib/pipeToday";
 import { localDay } from "@/lib/localDay";
 import { OPEN_STAGES, STAGE_WORDS, isOpen, type PipelineRec, type PipelineView } from "@/lib/pipeline";
+import { justCameBack } from "../../../../../ui/layer";
 import { useToast } from "../../../../../ui/shared";
 import { useLayer, useUi } from "../../../../ui";
 import { openConversation } from "../../../../Messages";
@@ -54,10 +55,6 @@ interface Kept {
   each: boolean;
 }
 let kept: Kept | null = null;
-let cameBackAt = 0;
-/** A page draws this soon after the Back that opened it. */
-const BACK_MS = 1500;
-if (typeof window !== "undefined") window.addEventListener("popstate", () => (cameBackAt = Date.now()), true);
 
 /** The member's own day. It turns while the page is open, and is read again when they come back to it. */
 function useToday(): string {
@@ -99,7 +96,7 @@ export function Pipe2({ view }: { view: PipelineView }) {
   const deals = view.entries;
   const money = !!view.money && !!MoneyTab;
 
-  const [was] = useState(() => (Date.now() - cameBackAt < BACK_MS ? kept : null));
+  const [was] = useState(() => (justCameBack() ? kept : null));
   const [tab, setTabKey] = useState<TabKey>(was?.tab ?? "today");
   const [stage, setStage] = useState<BoardTab | null>(was?.stage ?? null);
   const [stack, setStack] = useState<Pg[]>(was?.stack ?? []);
@@ -123,8 +120,8 @@ export function Pipe2({ view }: { view: PipelineView }) {
   const day = useMemo(() => dayReader(), []);
   const x = useMemo<Ctx>(() => {
     const via = new Set((plans ?? []).filter((p) => !p.done).map((p) => p.company));
-    return { today, day, way: (co) => recs.get(co)?.wayIn.button ?? null, warm: (co) => via.has(co) || ["know", "intro"].includes(recs.get(co)?.wayIn.kind ?? "") };
-  }, [today, day, recs, plans]);
+    return { today, day, money, way: (co) => recs.get(co)?.wayIn.button ?? null, warm: (co) => via.has(co) || ["know", "intro"].includes(recs.get(co)?.wayIn.kind ?? "") };
+  }, [today, day, recs, plans, money]);
   const cards = useMemo(() => {
     const list = todayCards(deals, x);
     return each ? list.flatMap((k) => (k.step === "group" ? movedCards(deals, x) : [k])) : list;
@@ -314,7 +311,7 @@ export function Pipe2({ view }: { view: PipelineView }) {
     pass: (company) => void later(() => setOver({ k: "pass", company })),
     add: () => void later(() => setSide("add")),
     list: () => void later(() => setSide("list")),
-    head: (co) => recs.get(co)?.wayIn.head ?? null,
+    head: (co) => ((w) => (w && w.kind !== "find" ? w.head : null))(recs.get(co)?.wayIn),
   };
 
   /* ---------- the page ---------- */
@@ -398,8 +395,8 @@ export function Pipe2({ view }: { view: PipelineView }) {
                   {board === "closed" && !q.trim() ? (closed.n === 1 ? "1 closed deal." : `${closed.n.toLocaleString("en-US")} closed deals.`) : head}
                 </h1>
                 <FindBox q={q} set={setQ} />
-                <button type="button" className="m-btn m-btn-secondary pn-shut" aria-pressed={board === "closed" && !q.trim()} onClick={() => (setQ(""), setStage(board === "closed" && !q.trim() ? null : "closed"))}>
-                  Closed {closed.n}
+                <button type="button" className="m-btn m-btn-secondary pn-shut" onClick={() => (setQ(""), setStage(board === "closed" && !q.trim() ? null : "closed"))}>
+                  {board === "closed" && !q.trim() ? "Back to board" : `Closed ${closed.n}`}
                 </button>
                 {money && (
                   <button type="button" className="m-btn m-btn-secondary" onClick={() => setTab("money")}>

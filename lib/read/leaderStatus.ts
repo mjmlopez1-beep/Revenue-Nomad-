@@ -23,7 +23,8 @@
  */
 import type { CompanyRec, PersonRec } from "../tableTypes";
 import { smallCompany } from "../decidesTitle";
-import { KNOWN_DAYS, leadsReadAt, pageWords, roleLabel, sinceWords, type CompanyLeads, type LeadLine } from "../leaders/types";
+import { roleExpired } from "../roleLevel";
+import { KNOWN_DAYS, leadsReadAt, leadTitle, pageWords, sinceWords, type CompanyLeads, type LeadLine } from "../leaders/types";
 import { leaderTitle, roleFnOf, type CompanyCareers, type CareerRoleView } from "./careers";
 
 export type LeaderState = "has" | "hiring" | "none" | "unchecked";
@@ -117,14 +118,34 @@ export function tenureWords(since: string | null | undefined, now: number): stri
   return y === 1 ? "about a year" : `${y} years`;
 }
 
+const SALES_AND_MARKETING = /^(?:sales\s*(?:&|\+|\/|and)\s*marketing|marketing\s*(?:&|\+|\/|and)\s*sales)$/i;
+/** A part of a title that names a whole function on its own ("VP Marketing, Sales & Partnerships"): led too, at the title's level. */
+const BARE_FN = /^(?:sales|marketing|revenue|commercial|growth|product|customer success|partnerships|operations|finance|people|hr|technology|business development)$/i;
+/**
+ * The jobs one title names: "Chief Marketing & Revenue Officer" is a Chief Marketing Officer and a Chief Revenue Officer,
+ * "VP Sales and Marketing" leads both. Empty for a title that names one.
+ */
+export function titleParts(title: string): string[] {
+  const t = flat(title).replace(/\bchief\s+([a-z][a-z ]*?)\s*(?:&|\+|\/|\band\b)\s*([a-z][a-z ]*?)\s+officer\b/gi, "Chief $1 Officer & Chief $2 Officer");
+  const parts = t.split(/\s*(?:&|\+|\/|\||,|\band\b)\s*/i).filter(Boolean);
+  // "VP Marketing & Sales Operations" runs the operations of both, and leads neither.
+  if (/\s(?:operations|ops|enablement)$/i.test(parts[parts.length - 1] ?? "")) return [];
+  return parts.length > 1 ? parts.filter((p) => leaderTitle(p) || BARE_FN.test(p)) : [];
+}
+
 /** A person's title is a leader's in `fn` (and whether it is a fractional or interim one). */
 export function leaderIn(title: string | null | undefined, fn: string): { ok: boolean; fractional: boolean } {
   const t = flat(title);
-  if (!t || !leaderTitle(t)) return { ok: false, fractional: false };
-  const f = roleFnOf(t);
+  // "Sales & Marketing" as someone's whole title: they lead both, as a small company's team page puts it.
+  const both = SALES_AND_MARKETING.test(t);
+  if (!t || (!both && !leaderTitle(t))) return { ok: false, fractional: false };
   const want = leadFnOf(fn);
   // A Chief Revenue Officer, VP Revenue or Head of Revenue leads sales; for a RevOps member they lead revenue too.
-  const ok = f === want || (want === "RevOps" && f === "Sales" && /\b(?:cro|chief revenue|revenue)\b/i.test(t));
+  const fits = (part: string) => {
+    const f = /^(?:revenue|commercial)$/i.test(part) ? "Sales" : /^product$/i.test(part) ? "Product" : /^technology$/i.test(part) ? "Technology" : roleFnOf(part);
+    return f === want || (want === "RevOps" && f === "Sales" && /\b(?:cro|chief revenue|revenue)\b/i.test(part));
+  };
+  const ok = fits(t) || titleParts(t).some(fits);
   return { ok, fractional: /\b(?:fractional|interim|part[- ]time|advisor)\b/i.test(t) };
 }
 
@@ -164,7 +185,7 @@ function siteLead(leads: CompanyLeads | null | undefined, fn: string): LeadLine 
 /** Roles in the function (or the leader's function) from the career feed, newest first. */
 export function rolesInFn(careers: CompanyCareers | null | undefined, fn: string): CareerRoleView[] {
   const want = leadFnOf(fn);
-  return (careers?.roles ?? []).filter((r) => r.fn === fn || r.fn === want);
+  return (careers?.roles ?? []).filter((r) => !r.old && (r.fn === fn || r.fn === want));
 }
 
 /** What the people, the website, members and the postings say about who leads `fn`. */
@@ -196,7 +217,7 @@ export function leaderStatus(x: LeaderIn): LeaderStatus {
   const leadPosting = inFn.find((r) => r.lead && leaderIn(r.title, fn).ok && !leaderIn(r.title, fn).fractional) ?? inFn.find((r) => r.lead && leaderIn(r.title, fn).ok) ?? null;
   // A fractional or interim leader's seat posted on file (the weekly scan's open roles) is the leader's seat too.
   const fracSeat = (x.c.engagements ?? []).find((e) => {
-    if (e.closed || e.unseen || e.yours) return false;
+    if (e.yours || roleExpired(e, now)) return false;
     const open = e.opened ? !e.closed : e.source === "Demand scan" || cellV(e.cells.status as { s: string; v?: string } | undefined) === "Open role";
     const f = cellV(e.cells.function as { s: string; v?: string } | undefined);
     return open && (f === fn || f === lf) && leaderTitle(cellV(e.cells.role as { s: string; v?: string } | undefined) ?? "");
@@ -221,7 +242,7 @@ export function leaderStatus(x: LeaderIn): LeaderStatus {
       person = { name: fullP.p.name, title: fullP.p.title, since, source: fullP.p.website ? "website" : "people", personId: fullP.p.id };
       source = fullP.p.website ? `From the company's website${fullP.p.at ? `, read ${dayWords(fullP.p.at, now)}` : ""}` : "From people on file";
     } else if (sl && sl.kind === "full-time") {
-      const title = sl.how === "members" && sl.role && sl.role !== "Other" ? sl.role : roleLabel(lf, sl.level);
+      const title = sl.how === "members" && sl.role && sl.role !== "Other" ? sl.role : leadTitle({ ...sl, fn: lf });
       person = { name: null, title, since, source: sl.how === "members" ? "members" : "website" };
       source = sl.how === "members" ? (sl.confirmed ? "Confirmed by members" : "A member says so") : `From their team page, read ${dayWords(readAt, now)}`;
       if (!siteFresh || (sl.how === "members" && !sl.confirmed)) confidence = "Likely";
@@ -238,7 +259,7 @@ export function leaderStatus(x: LeaderIn): LeaderStatus {
 
   // A fractional or interim leader holds the seat (the website or a person on file): the seat is held, not open.
   if (fracP || (sl && (sl.kind === "fractional" || sl.kind === "interim"))) {
-    const title = fracP ? fracP.p.title : `${sl!.kind === "interim" ? "Interim" : "Fractional"} ${roleLabel(lf, sl!.level)}`;
+    const title = fracP ? fracP.p.title : `${sl!.kind === "interim" ? "Interim" : "Fractional"} ${leadTitle({ ...sl!, fn: lf })}`;
     const person: LeaderPerson = { name: fracP?.p.name ?? null, title, since: sl?.since ?? null, source: fracP ? (fracP.p.website ? "website" : "people") : "website", fractional: true, ...(fracP ? { personId: fracP.p.id } : {}) };
     return { ...base, state: "has", person, posting: leadPosting, confidence: siteFresh || fracP ? "Confirmed" : "Likely", head: `Has a ${word} leader`, line: person.name ? `${person.name}, ${title}` : title, source: fracP ? "From people on file" : `From their team page, read ${dayWords(readAt, now)}` };
   }

@@ -644,7 +644,7 @@ const VP = String.raw`\b(?:[se]?vp|vice[\s-]president)\b,?\s+(?:of\s+)?`;
  */
 const NON_GTM_RULES: [RegExp, string][] = [
   [new RegExp(String.raw`\bcfo\b|chief financial|\bcontroller\b|\bcomptroller\b|${VP}finance\b|\bhead of finance\b|\bfinance\b|\bfinancial\b|\bfp&a\b|\baccounting\b|\btreasur(?:er|y)\b`), "Finance"],
-  [new RegExp(String.raw`\bcto\b|chief technology|chief technical|\bcio\b|chief information|\bciso\b|chief (?:information )?security|${VP}engineering\b|\bhead of engineering\b|\bengineering\b`), "Technology"],
+  [new RegExp(String.raw`\bcto\b|chief technology|chief technical|\bcio\b|chief information|\bciso\b|chief (?:information )?security|${VP}engineering\b|\bhead of engineering\b|\bengineering\b|\bsoftware (?:development|engineer|developer|architect\w*)\b|\binformation technology\b|(?:${VP}|\b(?:head|director) of )technology\b|\b(?:vp|vp of|vice president of|head of|director of|director,) it\b|\bit (?:director|manager|operations|infrastructure|security|systems)\b`), "Technology"],
   [new RegExp(String.raw`\bcoo\b|chief operating|chief operations|\bhead of operations\b|${VP}operations\b|\boperations\b`), "Operations"],
   [/\bchro\b|chief people|chief human resources|\bhead of (?:people|hr|human resources|talent)\b|\bhuman resources\b|\bhr\b|\bpeople (?:operations|ops|director|lead|leader)\b/, "People"],
   [/\bgeneral counsel\b|\bclo\b|chief legal|\bhead of legal\b|\blegal\b|\bcounsel\b/, "Legal"],
@@ -657,11 +657,36 @@ const NON_GTM_RULES: [RegExp, string][] = [
  */
 export const NOT_GTM_DESPITE_WORDS: [RegExp, string][] = [
   [/\bfund ?raising\b|\bfund[- ]raiser\b|\binvestor relations\b|\bcapital rais(?:e|ing)\b|\bdonor relations\b|\bmajor gifts\b|\bbilling\b|\brevenue cycle\b|\baccounts receivable\b/, "Finance"],
+  // Money and law work on what sales brings in ("Revenue Accounting Director", "Director of Sales Tax", "GTM Finance Lead",
+  // "Commercial Counsel"): the GTM word only says whose.
+  [/\brevenue (?:account(?:ant|ing)|recognition|assurance|audit\w*)\b|\bsales (?:(?:&|and) use )?tax\b|\b(?:sales|gtm|go[- ]to[- ]market|commercial|revenue|marketing) (?:finance|fp&a|controller|accounting)\b/, "Finance"],
+  [/\b(?:counsel|attorney|lawyer|paralegal)\b|\b(?:commercial|sales|revenue|gtm|marketing|product) legal\b/, "Legal"],
+  // Raising money at a nonprofit ("Director of Development", "Development Officer"): never Sales. The same words lead real estate
+  // or software work elsewhere, so no function is claimed. "Business Development" and "Product Development" name theirs.
+  [/^\W*(?:(?:fractional|interim|part[- ]time|senior|associate|deputy|executive|global)\s+)*(?:(?:director|head|chief|vp|svp|evp|vice president|manager)(?:,| of)?\s+(?:of\s+)?development|development (?:director|officer|manager|lead))(?: officer)?(?=\s*(?:$|[&,(|/-]|and\b))/, "Other"],
+  [/\b(?:instructor|teacher|tutor|lecturer|professor)s?\b(?=\s*(?:$|[,(|/-]|of record))/, "Other"],
   [/\brecruit(?:er|ers|ing|ment)\b|\btalent sourc(?:er|ing)\b|\bsourcer\b/, "People"],
 ];
 
 /** Titles of marketing work (functionOf, and the scan when a board's label says Sales). */
 export const MARKETING_WORK = /\bseo\b|\bsem\b|search engine|\bppc\b|paid (?:search|social|media)|content (?:market\w*|strateg\w*|writ\w*|lead|manager|director|creator|specialist)|head of content|copywrit\w*|social media|growth market\w*|performance market\w*|email market\w*|lifecycle market\w*|digital market\w*/;
+
+/**
+ * Work with partner companies: "Head of Partnerships", "Partner Manager", "Channel Partner Director", "VP Partners". "Partner"
+ * alone is an owner's or a consultant's rank ("Managing Partner", "Partner, Tax", "Partner & CFO", "Client Partner"), never
+ * this work (stress test, Dec 24, 2026: every one of them read as a Partnerships leader).
+ */
+const PARTNER_WORK =
+  /\bpartnerships?\b|\bpartner (?:manage\w*|success|develop\w*|program\w*|eco\w*|sales|marketing|operations|ops|relation\w*|account|network|channel|engagement|experience|lead|leader|director|growth|acquisition|solutions?|strategy|business|integrations?|recruit\w*|activation|onboarding|support|specialist|coordinator|executive|engineer\w*|technical|technology|architect|revenue|gtm|community|services)\b|\b(?:channel|strategic|alliance|reseller|referral|affiliate|implementation|ecosystem|agency|integration|distribution) partners?\b|\b(?:head|vp|vice president|director|chief|manager|lead)(?: of|,)? (?:(?:global|strategic|technology|solutions?|key) )?partners\b|\balliances\b|\balliance (?:manag\w*|director|lead)\b|(?<!\b(?:omni|multi|cross|youtube|tv|social|digital)[ -])\bchannels?\b|business development|\bbiz ?dev\b|\bbd\b|\bbdr\b/;
+/** Looking after customers. Support of an office, a clinic, a school or the sales team is not, nor is onboarding staff. */
+const CUSTOMER_WORK =
+  /customer success|\bcs\b|account management|client success|customer experience|\bcx\b|(?<!\b(?:employee|staff|talent|people|vendor|supplier|provider) )\bonboarding\b|(?<!\b(?:administrative|admin|executive|office|clinical|family|student|peer|patient|child|housing|behavioral|nursing|medical|donor|volunteer|parent|ministry|school|classroom|academic|learning|sales|marketing|legal|finance|hr|people|operations|operational|program|project|production|research) )\bsupport\b|renewals/;
+/** A company's social accounts. Social work, services, impact and studies are other work. */
+const SOCIAL_WORK =
+  /\b(?:organic|paid|brand) social\b|\bsocial (?:content|strateg\w*|creative|creators?|community|lead|manager)\b|\binfluencers?\b|\b(?:head|director|vp|lead|manager)(?: of|,)? social\b(?! (?:work\w*|services?|impact|care|stud\w*|responsib\w*|policy|justice|enterprise|sciences?|security|emotional|innovation|welfare|housing|inclusion|equity|development|investment|value))/;
+/** Selling. A commercial building, loan or roof is a thing, not a sales team. */
+const SALES_WORK =
+  /sales|\bcro\b|revenue|account executive|\bae\b|\bsdr\b|\bcommercial(?:i[sz]ation)?\b(?! (?:real estate|property|properties|lending|banking|bank|loans?|leasing|construction|insurance|lines|roofing|hvac|plumbing|electric\w*|vehicles?|drivers?|aviation|aircraft|cleaning|interiors?|photograph\w*|production))|go-to-market|\bgtm\b/;
 
 /**
  * Best-guess function from a role title ("Fractional VP Sales" -> "Sales", "Fractional CFO" ->
@@ -676,23 +701,30 @@ export function functionOf(role: string | null | undefined): string | null {
       /\bgtm engineer|go[- ]to[- ]market engineer|\bai[- ]?(native|first|led|powered)\b.*\b(gtm|go[- ]to[- ]market|sales|marketing|revenue|growth)|\bai[\s-]+(gtm|go[- ]to[- ]market|sdrs?|bdrs?|sales|revenue|rev ?ops|marketing|growth|outbound|prospecting|automation|agents?|workflows?|enablement|operations|ops)\b|\b(gtm|go[- ]to[- ]market|sales|revenue|marketing|growth|outbound) ai\b/,
       "AI GTM",
     ],
-    // People seats whose title holds a GTM word ("HR Business Partner", "Talent Acquisition"): before the Partnerships and Growth rules catch them.
+    // Another department's own partner ("HR Business Partner", "Finance Business Partner"), and "Talent Acquisition": before the Partnerships and Growth rules catch them.
     [/\b(?:hr|human resources|people|talent)(?: business)? partner\b|\btalent acquisition\b/, "People"],
+    [/\b(?:finance|financial|fp&a|accounting)(?: business)? partner\b/, "Finance"],
+    [/\b(?:it|technology|engineering) business partner\b|\b(?:it|desktop|network|infrastructure|systems) support\b|\bhelp ?desk\b/, "Technology"],
     // Money-in and hiring seats that carry a GTM word ("Fundraising Lead", "Investor Relations", "Billing Account Manager", "Sales Recruiter"): never Sales.
     ...NOT_GTM_DESPITE_WORDS,
     [/rev ?ops|revenue operations|sales operations|sales ops|marketing operations|gtm operations|operations analyst/, "RevOps"],
-    [/enablement|training/, "Enablement"],
+    // Training a sales team or its customers. A "Director of Training" elsewhere (a gym, a hospital) enables no sales.
+    [/enablement|\b(?:sales|gtm|go[- ]to[- ]market|revenue|field|partner|channel|product|customer) training\b/, "Enablement"],
     [/product marketing|\bpmm\b/, "Product Marketing"],
     // Marketing work whose title names no "marketing" word, or one a broader rule would catch first (data audit 2026-12-12:
     // an SEO Specialist was filed as Sales). Search, content, copy, social and email work, and growth or performance marketing.
     [MARKETING_WORK, "Marketing"],
-    [/partner|alliances|channel|business development|\bbd\b|\bbdr\b/, "Partnerships"],
-    [/customer success|\bcs\b|account management|client success|customer experience|\bcx\b|onboarding|support|renewals/, "Customer Success"],
-    [/growth|demand gen|acquisition/, "Growth"],
-    [/marketing|\bcmo\b|brand|content|communications|\bpr\b/, "Marketing"],
-    [/sales|\bcro\b|revenue|account executive|\bae\b|\bsdr\b|commercial|go-to-market|\bgtm\b/, "Sales"],
+    [PARTNER_WORK, "Partnerships"],
+    [CUSTOMER_WORK, "Customer Success"],
+    // "Mergers & Acquisitions" and "Land Acquisition" buy companies and land, not customers.
+    [/growth|demand gen|(?<!\b(?:land|site|property|estate|data|content|program|corporate|asset) )\bacquisition\b/, "Growth"],
+    // "Chief Medical Officer (CMO)" is no marketing chief.
+    [/marketing|^(?!.*\b(?:medical|clinical|physician)\b).*\bcmo\b|\bbrand|\bcontent\b|\bcommunications?\b|public relations|\bpr\b/, "Marketing"],
+    [SOCIAL_WORK, "Marketing"],
+    [SALES_WORK, "Sales"],
     ...NON_GTM_RULES,
-    [/\bceo\b|chief executive|president|general manager|\bgm\b|founder|managing director|chief of staff/, "Executive"],
+    // A vice president runs a part of the company: their title names which, or says nothing.
+    [/\bceo\b|chief executive|(?<!\bvice[ -])\bpresident\b|general manager|\bgm\b|founder|managing director|chief of staff/, "Executive"],
   ];
   for (const [re, fn] of rules) if (re.test(r)) return fn;
   return null;

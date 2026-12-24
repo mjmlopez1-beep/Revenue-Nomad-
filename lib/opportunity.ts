@@ -27,7 +27,7 @@ import { KNOWN_DAYS, checkedWords, isFullTimeLead, leadsReadAt, websiteSourceWor
 import type { MemberProof } from "./outreachStory";
 import { closestCase, proofFitLine } from "./evidence/closest";
 import { leaderStatus, rolesInFn } from "./read/leaderStatus";
-import { isLeadOpening, roleClass, roleGeoOk } from "./roleLevel";
+import { isLeadOpening, roleClass, roleExpired, roleGeoOk } from "./roleLevel";
 import type { CompanyCareers } from "./read/careers";
 import { RECRUITER_ROLE, knowTie, openRoleSeat, type Move } from "./moves";
 import { peerAct } from "./paths/ties";
@@ -194,7 +194,7 @@ export function seatState(x: Pick<OppIn, "c" | "me" | "now">): SeatState {
   const engs = x.c.engagements ?? [];
   const inFn = (e: EngagementRec) => !fn || cellV(e.cells.function) === fn;
   // Need from an open role at a company hiring now: never a talent network's call (lib/oppKind.ts).
-  const roles = engs.filter((e) => openRoleSeat(e) && companyHiring(e.kind) && !e.unseen && !e.yours && !RECRUITER_ROLE.test(cellV(e.cells.role) ?? ""));
+  const roles = engs.filter((e) => openRoleSeat(e) && companyHiring(e.kind) && !roleExpired(e, x.now) && !e.yours && !RECRUITER_ROLE.test(cellV(e.cells.role) ?? ""));
   const countries = x.me.icp?.countries ?? null;
   // A leader's opening only (owner, Dec 21, 2026): an Account Executive posting is a supporting signal, never the need.
   const open = (fn ? roles.find((e) => inFn(e) && isLeadOpening(e, x.now, countries)) : roles[0]) ?? null;
