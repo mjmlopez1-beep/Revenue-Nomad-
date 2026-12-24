@@ -16,7 +16,7 @@
  */
 import { setTimeout as sleep } from "node:timers/promises";
 import { heavyLoad } from "./readShare";
-import { loadSeed, loadState, tableInternals, warmTables, warmedRecords } from "./table";
+import { loadSeed, loadState, seatKeepCounts, tableInternals, warmTables, warmedRecords } from "./table";
 import { pathsOn } from "./paths/place";
 import { directoryOf, worldOf } from "./paths/world";
 import { viewsServe } from "./views/web";
@@ -78,6 +78,9 @@ async function run(): Promise<void> {
     const { blocksOf, codecs } = await import("./viewGzip");
     for (const recs of await warmedRecords()) for (const c of codecs()) await blocksOf(recs, c);
     said.push(`tables ${at()}`);
+    // "Are these yours?" (lib/table.ts seatKeepCounts): what it changes for members who joined before it. Counts only.
+    const k = seatKeepCounts(await loadSeed(), await loadState());
+    console.log(`seat claims: ${k.keep} existing members keep their seats (${k.byEmail} by the email on file); ${k.asked} members' name-only seats (${k.askedSeats} seats) go back to being asked`);
     file.startKeeping(() => !pagesNow());
   } catch (e) {
     said.push(`stopped by ${e instanceof Error ? e.name : "an error"}`);

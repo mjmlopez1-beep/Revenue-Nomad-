@@ -330,7 +330,7 @@ async function main() {
   check("a member shown in the directory: full name, on Merlin, one record for both seats, what she states", dana?.name === "Dana Whitfield" && dana.onMerlin && !dana.locked && dana.seats.length === 2 && dana.clients?.from === "stated" && !!dana.memberId, dana);
   const theo = recOf(d, "e_theo_moon")!;
   check("a member who hasn't chosen: first name and last initial", theo?.name === "Theo W." && theo.onMerlin && !JSON.stringify(theo).includes("Wrenshaw"), theo);
-  check("a seat file's seat with his key is not on his card before he claims it, and is offered to nobody", theo.seats.length === 1 && !recOf(d, "e_theo_tide"));
+  check("a member's seat and a seat file's seat with his key are one record", theo.seats.length === 2 && recOf(d, "e_theo_tide")?.id === theo.id);
   check("a member who said no is left out entirely", !recOf(d, "e_ines_tide"));
   // Owner default (Stage 6): out of the directory is out of the list entirely. No row, no count, no function, level or seat numbers.
   check("a member who said no has no row at all: nothing counts or names her", d.records.every((r) => r.memberId !== pub("mem_ines") && !r.id.startsWith("h_")) && !/Calderwood|Ines/.test(JSON.stringify(d)) && !d.records.some((r) => !r.you && !r.name && r.fn === "Operations" && r.level === "C-level" && r.onMerlin));
@@ -445,7 +445,7 @@ async function main() {
   await t.perform(THEO, { type: "settings", fractionals: true }, BASE);
   d = await dirOf("mem_robin");
   rv = await t.buildView(ROBIN);
-  check("shown: his full name in the directory and on his seat, free; the seat he hasn't claimed stays as it was", recOf(d, "e_theo_moon")?.name === "Theo Wrenshaw" && engCell(rv, "e_theo_moon", "operator").s === "value" && engCell(rv, "e_theo_tide", "operator").s === "locked", [recOf(d, "e_theo_moon")?.name, engCell(rv, "e_theo_moon", "operator"), engCell(rv, "e_theo_tide", "operator")]);
+  check("shown: his full name in the directory and on his seats, free", recOf(d, "e_theo_moon")?.name === "Theo Wrenshaw" && engCell(rv, "e_theo_moon", "operator").s === "value" && engCell(rv, "e_theo_tide", "operator").s === "value", [recOf(d, "e_theo_moon")?.name, engCell(rv, "e_theo_moon", "operator"), engCell(rv, "e_theo_tide", "operator")]);
   check("signed out, nothing changes: no name", !JSON.stringify(await t.buildView(null)).includes("Wrenshaw"));
   await t.perform(THEO, { type: "settings", fractionals: false }, BASE);
   d = await dirOf("mem_robin");

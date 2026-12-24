@@ -184,9 +184,9 @@ async function main() {
   /* ---------- 2. one fractional, one profile ---------- */
   console.log("\nOne fractional, one profile");
   const samRec = d.records.filter((r) => r.seats.some((s) => ["e_sam_1", "e_sam_2", "e_sam_3"].map(pub).includes(s.id)));
-check("while Sam hasn't answered, the record under his name is on nobody's card and offered to nobody", samRec.length === 0 && !JSON.stringify(d).includes("Sam Riverton"), samRec);
+  check("the research record under Sam's own name is not a second profile in the directory", samRec.length === 1 && !!samRec[0].memberId && !JSON.stringify(d).includes("Sam Riverton"), samRec);
   const samCards = d.records.filter((r) => r.name?.startsWith("Sam"));
-check("Sam has no card yet: nothing is his before he claims", samCards.length === 0, samCards);
+  check("Sam (no seats of his own yet) shows as ONE card: his account, with the research seats, named the way he chose", samCards.length === 1 && samCards[0].name === "Sam R." && !!samCards[0].memberId && samCards[0].onMerlin && samCards[0].seats.length === 3, samCards);
   check("the research seats show Sam the way Sam chose, never the full name", engCell(view, "e_sam_1", "operator")?.v === "Sam R.", engCell(view, "e_sam_1", "operator"));
   check("two members with that name: nothing folds, the research record stays its own", !!recOf(d, "e_pat_1") && engCell(view, "e_pat_1", "operator")?.v === "Pat Morrow");
   const roryCards = d.records.filter((r) => r.seats.some((x) => ["e_rory_own", "e_rory_r1", "e_rory_r2"].map(pub).includes(x.id)));

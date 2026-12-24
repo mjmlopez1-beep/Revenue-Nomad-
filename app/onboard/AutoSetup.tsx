@@ -960,7 +960,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
           <fieldset className="as-q">
             <legend>{claimed ? "2. Your other fractional clients" : "2. Your best fractional clients"}</legend>
             {/* Seats on file under their name: claimed here, or added below. */}
-            <FoundSeats me={me} act={act} />
+            <FoundSeats me={me} act={act} onAdd={() => document.querySelector<HTMLInputElement>(".as-cos input")?.focus()} />
             {claimed ? <ClaimedSeats seats={claimed} /> : null}
             <p className="m-small as-q-help">{claimed ? <>Add up to {QUICK_CLIENTS} more, or leave these empty.</> : <>Add up to {QUICK_CLIENTS}. Start typing a name, or paste a website.</>}</p>
             <div className="as-cos">

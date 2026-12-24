@@ -20,7 +20,7 @@ export function seatCodeEmail(code: string) {
 
 /** Make the code and send it on its way. Throws only what the member can act on (too many codes today, nothing to check). */
 export async function sendSeatCodes(memberId: string, nowMs = Date.now()): Promise<void> {
-  if (!emailEnabled()) throw new ActionError("Merlin can't send a code now. Ask an admin instead.");
+  if (!emailEnabled()) throw new ActionError("Merlin can't send a code now. Ask for a check instead.");
   const seed = await loadSeed();
   const send = await T.mutate((s) => {
     const off = new Set([...(s.grow?.noMail ?? []), ...(s.claimPilot?.stopped ?? [])]);

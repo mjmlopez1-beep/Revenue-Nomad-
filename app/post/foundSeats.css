@@ -8,20 +8,6 @@
   border-radius: var(--r-card);
   background: var(--surface);
 }
-html .fs-box .fs-label {
-  display: inline-block;
-  padding: 4px 10px;
-  border-radius: 6px;
-  background: #d9ebe2;
-  font-size: 13px;
-  line-height: 16px;
-  font-weight: 600;
-  color: #14463a;
-}
-html .fs-box .fs-label.gold {
-  background: #fbe7b8;
-  color: #5c4200;
-}
 .fs-h {
   margin-top: 8px;
   font-size: var(--m-fs-20, 20px);
@@ -39,7 +25,6 @@ html .fs-box .fs-label.gold {
 .fs-list {
   display: grid;
   gap: 8px;
-  max-width: 640px;
   margin: 16px 0 0;
   padding: 0;
   list-style: none;
@@ -103,6 +88,7 @@ html .fs-box .fs-label.gold {
   font: inherit;
   font-size: var(--m-fs-14);
   font-weight: 600;
+  text-align: center;
   color: var(--pine);
   cursor: pointer;
 }
@@ -136,6 +122,10 @@ html .fs-box .fs-label.gold {
 /* On the Seats page's Your seats tab (the workbench), inset from its edges. */
 .fs-box.sp-found {
   margin: 16px 24px;
+}
+/* Room for the color tab under the bar above it (.m-tabbed sets its own top margin with !important). */
+.ui3 .fs-box.sp-found {
+  margin-top: 48px !important;
 }
 @media (max-width: 560px) {
   .fs-box,

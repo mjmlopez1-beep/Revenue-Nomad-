@@ -9,7 +9,7 @@
  *  - Me.seatAsk: only the name matches. No seat, company or count is shown: a code to the email on file, or an admin. Each
  *    answer reads the same whether or not an email is on file.
  *
- * On Your seats and in set-up (`onAdd` absent there: the form under it is where they add their own).
+ * On Your seats and in set-up (`onAdd` there goes to the company boxes under the card).
  */
 import { useId, useState } from "react";
 import type { FoundSeat, Me } from "@/lib/tableTypes";
@@ -23,6 +23,9 @@ const dates = (f: FoundSeat) => {
   const to = f.end ? fmtMonth(f.end) : "";
   return from && to ? (from === to ? from : `${from} to ${to}`) : from ? `From ${from}` : to ? `Until ${to}` : "";
 };
+const PRIMARY = "btn btn-pine m-btn m-btn-primary";
+const SECOND = "btn m-btn m-btn-secondary";
+const LINK = "fs-link";
 const seats = (n: number) => `${withCommas(n)} ${n === 1 ? "seat" : "seats"}`;
 
 type P = { me: Pick<Me, "foundSeats" | "seatAsk">; act: Act; className?: string; onAdd?: () => void };
@@ -57,9 +60,9 @@ function Claim({ list, act, cls, onAdd, onSaid }: P & { list: FoundSeat[]; cls: 
     if (k === "notMine") onAdd?.();
   };
   return (
-    <section className={`fs-box${cls}`} aria-labelledby={`${id}-h`} data-found-seats="list">
-      <span className="m-eyebrow forest fs-label">Seats on file</span>
-      <h2 className="fs-h" id={`${id}-h`}>
+    <section className={`m-panel m-tabbed fs-box${cls}`} aria-labelledby={`${id}-h`} data-found-seats="list">
+      <span className="m-eyebrow tab">Seats on file</span>
+      <h2 className="m-h3 fs-h" id={`${id}-h`}>
         {list.length === 1 ? "Is this yours?" : "Are these yours?"}
       </h2>
       <ul className="fs-list">
@@ -103,14 +106,14 @@ function Claim({ list, act, cls, onAdd, onSaid }: P & { list: FoundSeat[]; cls: 
         </p>
       )}
       <div className="fs-acts">
-        <button type="button" className="btn btn-pine" disabled={!!busy || !on} aria-busy={busy === "mine"} aria-describedby={on ? undefined : `${id}-why`} onClick={() => void answer("mine")}>
+        <button type="button" className={PRIMARY} disabled={!!busy || !on} aria-busy={busy === "mine"} aria-describedby={on ? undefined : `${id}-why`} onClick={() => void answer("mine")}>
           {busy === "mine" ? "Claiming" : on ? `Claim ${seats(on)}` : "Claim seats"}
         </button>
-        <button type="button" className="btn" disabled={!!busy} aria-busy={busy === "notMine"} onClick={() => void answer("notMine")}>
+        <button type="button" className={SECOND} disabled={!!busy} aria-busy={busy === "notMine"} onClick={() => void answer("notMine")}>
           {list.length === 1 ? "Not mine" : "None are mine"}
         </button>
         {onAdd ? (
-          <button type="button" className="fs-link" disabled={!!busy} onClick={onAdd}>
+          <button type="button" className={LINK} disabled={!!busy} onClick={onAdd}>
             Add another seat
           </button>
         ) : null}
@@ -144,7 +147,7 @@ function Ask({ ask, act, cls, onAdd, onSaid }: P & { ask: NonNullable<Me["seatAs
       onAdd?.();
     }
   };
-  const b = (k: "send" | "admin" | "no" | "code", label: string, kind = "btn") => (
+  const b = (k: "send" | "admin" | "no" | "code", label: string, kind = SECOND) => (
     <button type={k === "code" ? "submit" : "button"} className={kind} disabled={!!busy} aria-busy={busy === k} onClick={k === "code" ? undefined : () => void run(k)}>
       {label}
     </button>
@@ -154,22 +157,17 @@ function Ask({ ask, act, cls, onAdd, onSaid }: P & { ask: NonNullable<Me["seatAs
       {err}
     </p>
   ) : null;
-  const add = onAdd ? (
-    <button type="button" className="fs-link" disabled={!!busy} onClick={onAdd}>
-      Add a seat
-    </button>
-  ) : null;
   if (ask.step === "wait")
     return (
-      <section className={`fs-box${cls}`} aria-labelledby={`${id}-h`} data-found-seats="wait">
-        <span className="m-eyebrow gold fs-label">Being checked</span>
-        <h2 className="fs-h" id={`${id}-h`}>
-          An admin is checking your seats
+      <section className={`m-panel m-tabbed fs-box${cls}`} aria-labelledby={`${id}-h`} data-found-seats="wait">
+        <span className="m-eyebrow tab gold">Being checked</span>
+        <h2 className="m-h3 fs-h" id={`${id}-h`}>
+          Your seats are being checked
         </h2>
         <p className="fs-p">Add your other seats meanwhile.</p>
         {onAdd ? (
           <div className="fs-acts">
-            <button type="button" className="btn btn-pine" onClick={onAdd}>
+            <button type="button" className={PRIMARY} onClick={onAdd}>
               Add a seat
             </button>
           </div>
@@ -179,7 +177,7 @@ function Ask({ ask, act, cls, onAdd, onSaid }: P & { ask: NonNullable<Me["seatAs
   if (ask.step === "code")
     return (
       <form
-        className={`fs-box${cls}`}
+        className={`m-panel m-tabbed fs-box${cls}`}
         aria-labelledby={`${id}-h`}
         data-found-seats="code"
         noValidate
@@ -188,8 +186,8 @@ function Ask({ ask, act, cls, onAdd, onSaid }: P & { ask: NonNullable<Me["seatAs
           void run("code");
         }}
       >
-        <span className="m-eyebrow forest fs-label">Seats on file</span>
-        <h2 className="fs-h" id={`${id}-h`}>
+        <span className="m-eyebrow tab">Seats on file</span>
+        <h2 className="m-h3 fs-h" id={`${id}-h`}>
           Type your 6-digit code
         </h2>
         <p className="fs-p" role="status">
@@ -209,25 +207,24 @@ function Ask({ ask, act, cls, onAdd, onSaid }: P & { ask: NonNullable<Me["seatAs
         />
         {error}
         <div className="fs-acts">
-          {b("code", busy === "code" ? "Checking" : "Check code", "btn btn-pine")}
+          {b("code", busy === "code" ? "Checking" : "Check code", PRIMARY)}
           {b("send", "Send again")}
-          {b("admin", "Ask an admin", "fs-link")}
+          {b("admin", "I can't use that email", LINK)}
         </div>
       </form>
     );
   return (
-    <section className={`fs-box${cls}`} aria-labelledby={`${id}-h`} data-found-seats="name">
-      <span className="m-eyebrow forest fs-label">Seats on file</span>
-      <h2 className="fs-h" id={`${id}-h`}>
+    <section className={`m-panel m-tabbed fs-box${cls}`} aria-labelledby={`${id}-h`} data-found-seats="name">
+      <span className="m-eyebrow tab">Seats on file</span>
+      <h2 className="m-h3 fs-h" id={`${id}-h`}>
         Merlin may already have seats for you
       </h2>
-      <p className="fs-p">{ask.noMail ? "An admin can check that they are yours." : "Get a code at the email on file to see them."}</p>
+      <p className="fs-p">{ask.noMail ? "Merlin checks they are yours first." : "Get a code at the email on file to see them."}</p>
       {error}
       <div className="fs-acts">
-        {ask.noMail ? b("admin", "Ask an admin", "btn btn-pine") : b("send", busy === "send" ? "Sending" : "Send a code", "btn btn-pine")}
-        {ask.noMail ? null : b("admin", "Ask an admin")}
-        {b("no", "Not me", "fs-link")}
-        {add}
+        {ask.noMail ? b("admin", "Ask for a check", PRIMARY) : b("send", busy === "send" ? "Sending" : "Send a code", PRIMARY)}
+        {ask.noMail ? null : b("admin", "I can't use that email")}
+        {b("no", "Not me", LINK)}
       </div>
     </section>
   );

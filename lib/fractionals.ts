@@ -157,7 +157,9 @@ const initialsOf = initials;
  */
 export function memberSeatCompanies(seed: Seed, s: State, me: Member): { internal: string; name: string; now: boolean }[] {
   const g = F.viewGraph(seed, s);
-  const mine = baseOf(seed, s).find((b) => b.member?.id === me.id);
+  const base = baseOf(seed, s);
+  const kept = F.keptOf(seed, s, g);
+  const mine = base.find((b) => b.member?.id === me.id) ?? base.find((b) => !b.member && kept.get(b.gi) === me.id);
   if (!mine) return [];
   const out = new Map<string, { internal: string; name: string; now: boolean }>();
   for (const id of mine.seats) {
@@ -252,12 +254,18 @@ function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now(), member
   // they are a member's only once the member claims them (lib/table.ts foundSeatsOf). While someone shown to be that person
   // hasn't answered, the record is left out: nobody is offered to invite someone who is here (shieldsOf).
   const asked = F.shieldsOf(seed, s, g);
+  // One that stays on the card of a member who joined before the asking began (keptOf): their card when they have no other.
+  const kept = F.keptOf(seed, s, g);
+  const ownCard = new Set(base.filter((b) => b.member).map((b) => b.member!.id));
   const out: FractionalRecFull[] = [];
   const keep = keepsakesOn();
   // The Reputation Index seal shows only once the Revenue Nomad integration is on (RN_REPUTATION_SYNC).
   const seal = repSyncOn();
-  for (const b of base) {
-    if (!b.member && asked.has(b.gi)) continue;
+  for (const b0 of base) {
+    const km = !b0.member ? idx.byId.get(kept.get(b0.gi) ?? "") : undefined;
+    if (!b0.member && asked.has(b0.gi) && (!km || ownCard.has(km.id))) continue;
+    const b = km ? { ...b0, member: km, on: T.signedIn(s, idx, km.id), joinedAt: s.members.find((m) => m.id === km.id)?.at ?? null } : b0;
+    if (km) ownCard.add(km.id);
     const you = b.member?.id === me.id;
     if (membersOnly && !(b.member && b.on)) continue;
     // A test member (lib/testMembers.ts) is in nobody's directory but their own.

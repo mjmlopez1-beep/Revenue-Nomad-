@@ -604,7 +604,7 @@ function RecentAdds({ rows: given }: { rows: RecentAdd[] }) {
 
 type RoleClaim = NonNullable<AdminStats["roleClaims"]>[number] & Pick<NonNullable<AdminStats["seatClaims"]>[number], "how" | "undone">;
 /** How a member was shown to be the person on a seat they claimed. */
-const HOW: Record<string, string> = { email: "signed in with the email on file", link: "opened their emailed link", code: "typed the emailed code", admin: "an admin agreed" };
+const HOW: Record<string, string> = { email: "signed in with the email on file", link: "opened their emailed link", code: "typed the emailed code", admin: "an admin agreed", record: "already held one of their seats" };
 const claimState = (c: RoleClaim, seats: boolean) =>
   seats ? (c.undone ? "Undone" : c.standing ? `Name on the seat${c.how && HOW[c.how] ? `, ${HOW[c.how]}` : ""}` : "Released or removed") : !c.standing ? "Name since removed" : c.closed ? "Closed the role" : "Name kept, role still open";
 const claimKey = (c: RoleClaim) => `${c.engagementId}.${c.memberId}.${c.at}`;

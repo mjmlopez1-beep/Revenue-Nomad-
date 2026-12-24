@@ -272,6 +272,33 @@ async function main() {
   const free = await add("tok-j_fake", "Glenhollow Homes", "Noa Fennick");
   check("a seat of their own elsewhere is added as always", !/admin checks/i.test(free.message), free.message);
 
+  console.log("\nMembers from before the asking began");
+  {
+    const vic = async (id: string) => {
+      const [seed, st] = await Promise.all([t.loadSeed(), t.loadState()]);
+      return fr.fractionalRecords(seed, st, t.memberByToken(seed, "tok-view", st)!).filter((r) => r.memberId === pub(id));
+    };
+    const counts = async () => t.seatKeepCounts(await t.loadSeed(), await t.loadState());
+    const old = (id: string, also?: (s: never) => void) => T.mutate((s) => { for (const m of s.members) if (m.id === id) delete m.asks; also?.(s as never); });
+    await reset();
+    check("nobody but Uma is from before: her seat counts as kept, nobody goes back to being asked", JSON.stringify(await counts()) === JSON.stringify({ keep: 1, byEmail: 0, asked: 0, askedSeats: 0 }), await counts());
+    await old("j_noa");
+    const kept = await vic("j_noa");
+    check("signed in with the address on file: the four seats stay on their card, once", kept.length === 1 && kept[0].seats.length === 4 && kept[0].onMerlin, kept);
+    check("and they are still asked to say which are theirs", (await meOf("tok-j_noa")).foundSeats?.length === 4);
+    check("counted as kept by email", JSON.stringify(await counts()) === JSON.stringify({ keep: 2, byEmail: 1, asked: 0, askedSeats: 0 }), await counts());
+    await reset();
+    await old("j_fake");
+    check("only the name put them there: off the card, nothing listed, asked by name", !(await vic("j_fake")).length && !(await meOf("tok-j_fake")).foundSeats?.length && (await meOf("tok-j_fake")).seatAsk?.step === "name");
+    const c = await counts();
+    check("counted as going back to being asked, with their seats", c.asked === 1 && c.askedSeats === 4 && c.keep === 1, c);
+    await reset();
+    await t.perform("tok-j_noa", { type: "foundSeats", answer: "mine", skip: NOA.slice(1) }, "https://post.example.com");
+    await old("j_noa", (s: { notMine: object; ownEmails: object; seatAsk: object }) => { s.notMine = {}; s.ownEmails = {}; s.seatAsk = {}; });
+    const part = await vic("j_noa");
+    check("one who had claimed part of a record keeps the rest on their card, and is asked about it", part.length === 1 && part[0].seats.length === 4 && (await meOf("tok-j_noa")).foundSeats?.length === 3, [part, (await meOf("tok-j_noa")).foundSeats]);
+  }
+
   console.log("\nThe address is on one seat of the record only");
   for (const way of ["card", "link"] as const) {
     await reset();

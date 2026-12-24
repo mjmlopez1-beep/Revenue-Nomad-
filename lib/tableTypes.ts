@@ -1302,7 +1302,7 @@ export interface AdminStats {
    * Seats on file a member claimed as theirs, newest first (a claim of a named seat is kept for good, any other 30 days).
    * `standing`: their name is still on the seat (not released or removed). Public ids.
    */
-  seatClaims?: { memberId: string; name: string; company: string; engagementId: string; at: string; standing: boolean; /** How they were shown to be the person on the seat. */ how?: "email" | "link" | "code" | "admin" | "open"; undone?: true }[];
+  seatClaims?: { memberId: string; name: string; company: string; engagementId: string; at: string; standing: boolean; /** How they were shown to be the person on the seat. */ how?: "email" | "link" | "code" | "admin" | "record" | "open"; undone?: true }[];
   /**
    * Seat-holder names from public profiles. `shown`: unverified names show now (the switch is on and
    * the table has fewer than `limit` seats, past and current, not open roles). `on`: the admins'

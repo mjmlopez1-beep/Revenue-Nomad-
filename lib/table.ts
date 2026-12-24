@@ -3034,8 +3034,9 @@ function personIndex(g: Graph, s: State): PersonIdx {
     links.push({ id: e.id, member: m?.id ?? null, key: keys.get(e.id) ?? null });
   }
   // A seat nobody claimed is nobody's on Merlin: the person key never brings it into the record of a member who claimed another
-  // of that person's seats. The unclaimed ones stay together, as the record they were.
-  const heldKeys = new Set(links.flatMap((l) => (l.member && l.key ? [l.key] : [])));
+  // of that person's seats. The unclaimed ones stay together, as the record they were. Whoever joined before the asking began
+  // (State.members[].asks) keeps the record as they had it: the rest of it stays on their card while they are asked about it.
+  const heldKeys = new Set(links.flatMap((l) => (l.member && l.key && idx.asks.has(l.member) ? [l.key] : [])));
   for (const l of links) if (!l.member && l.key && heldKeys.has(l.key)) l.key = `${l.key}:open`;
   const { groups, groupOf } = groupSeats(links, (m, id) => (s.notMine[m] ?? []).includes(id));
   const out: PersonIdx = { groups: [], groupOf, byRid: new Map() };
@@ -3148,7 +3149,7 @@ function idxOfNode(s: State, node: Node | undefined): MemberIndex | null {
  *    count, and the same answers whether or not an address is on file.
  * Until they claim, every other view reads the record as it always did: someone not on Merlin.
  */
-export type SeatProofHow = "email" | "link" | "code" | "admin";
+export type SeatProofHow = "email" | "link" | "code" | "admin" | /** The rest of a record they held part of before the asking began. */ "record";
 /** What State.seatAsk keeps for a member who shares a name with seats on file. Never an address: only one-way hashes. */
 export interface SeatAskRow {
   /** Proven to be the person on these seats, and how. */
@@ -3185,6 +3186,11 @@ function openRecords(s: State, g: Graph, name: string): PersonGroup[] {
   }
   return (ix.get(nameKey(name)) ?? []).map((i) => p.groups[i]);
 }
+/** The member's own record, or none. */
+const ownRecord = (s: State, g: Graph, memberId: string): PersonGroup | undefined => {
+  const p = personIndex(g, s);
+  return p.groups[p.byRid.get(recordId(memberId, [])) ?? -1];
+};
 /** The seats on file under this member's own name that no member holds, and that they never said weren't theirs, by record. */
 function sameNameSeats(seed: Seed, s: State, g: Graph, memberId: string): EngNode[][] {
   const idx = memberIndex(seed, s);
@@ -3193,12 +3199,13 @@ function sameNameSeats(seed: Seed, s: State, g: Graph, memberId: string): EngNod
   if (!m || idx.test.has(memberId)) return [];
   const join = claimNameOf(seed, s, m);
   const no = new Set(s.notMine[memberId] ?? []);
-  return openRecords(s, g, join)
+  const own = ownRecord(s, g, memberId);
+  return [...(own ? [own] : []), ...openRecords(s, g, join)]
     .map((gr) =>
       gr.seats.flatMap((id) => {
         const e = g.engagements.get(id);
         const v = e ? valueOf(e, s, "operator") : null;
-        return e && v && v.status === "live" && !v.memberId && (v.pub ? e.source === SEAT_SCAN : isSystem(v.by)) && !no.has(id) && sameName(v.value, join) ? [e] : [];
+        return e && v && v.status === "live" && !v.memberId && (v.pub ? e.source === SEAT_SCAN : !gr.member && isSystem(v.by)) && !no.has(id) && sameName(v.value, join) ? [e] : [];
       }),
     )
     .filter((l) => l.length > 0);
@@ -3252,6 +3259,7 @@ function proofOf(seed: Seed, s: State, g: Graph, memberId: string, seats: EngNod
   if (!seats.length) return null;
   const kept = (s.seatAsk?.[memberId]?.proofs ?? []).find((p) => seats.some((e) => p.seats.includes(e.id)));
   if (kept) return kept.how;
+  if (personOf(s, seats[0])?.gr.member === memberId) return "record";
   return mailMatches(seed, s, g, memberId, seats) ? "email" : null;
 }
 /** The same for one seat: how, when it is on file under the member's own name and they are proven to be that person. */
@@ -3271,13 +3279,24 @@ function keepProof(s: State, memberId: string, seats: string[], how: SeatProofHo
  * with the address on file for that person (mailMatches), or the one member of that name who joined before the asking began (State.members[].asks). Anyone else
  * who joins under a name covers nothing, so nobody hides someone else's seats by taking their name.
  */
-const shields = new WeakMap<PersonIdx, { s: State; out: Map<number, string> }>();
-function shieldsOf(seed: Seed, s: State, g: Graph): Map<number, string> {
+const shields = new WeakMap<PersonIdx, { s: State; out: Map<number, string>; kept: Map<number, string>; nameOnly: Map<number, string> }>();
+const shieldsOf = (seed: Seed, s: State, g: Graph): Map<number, string> => shieldIdx(seed, s, g).out;
+/**
+ * The records that stay on an existing member's card while they are asked about them, by place in the index: they joined
+ * before the asking began, their name put the record on their card, and the address they signed in with is the one on file
+ * for that person. One that only a name put there is not kept: that is the gap the asking closes.
+ */
+const keptOf = (seed: Seed, s: State, g: Graph): Map<number, string> => shieldIdx(seed, s, g).kept;
+function shieldIdx(seed: Seed, s: State, g: Graph): { out: Map<number, string>; kept: Map<number, string>; nameOnly: Map<number, string> } {
   const p = personIndex(g, s);
   const hit = shields.get(p);
-  if (hit && hit.s === s) return hit.out;
+  if (hit && hit.s === s) return hit;
   const out = new Map<number, string>();
-  shields.set(p, { s, out });
+  const kept = new Map<number, string>();
+  /** On an existing member's card by the name alone: off it now, and asked about. */
+  const nameOnly = new Map<number, string>();
+  const made = { s, out, kept, nameOnly };
+  shields.set(p, made);
   const idx = memberIndex(seed, s);
   const byKey = new Map<string, string[]>();
   for (const m of idx.all) {
@@ -3292,10 +3311,33 @@ function shieldsOf(seed: Seed, s: State, g: Graph): Map<number, string> {
         const gi = p.groupOf.get(seats[0].id);
         // They said one of these isn't them: the record is someone else.
         if (gi === undefined || p.groups[gi].seats.some((x) => (s.notMine[id] ?? []).includes(x))) continue;
-        if ((old.length === 1 && old[0] === id && !out.has(gi)) || mailMatches(seed, s, g, id, seats)) out.set(gi, id);
+        if (p.groups[gi].member) continue;
+        const mail = mailMatches(seed, s, g, id, seats);
+        if ((old.length === 1 && old[0] === id && !out.has(gi)) || mail) out.set(gi, id);
+        if (!seats.some((e) => publicName(e, s))) continue;
+        if (mail && old.includes(id)) kept.set(gi, id);
+        else if (old.length === 1 && old[0] === id) nameOnly.set(gi, id);
       }
   }
-  return out;
+  return made;
+}
+/** Counts only, for the start-up log and scripts/seat-claim-count.mts: what the asking changes for members who joined before it. */
+export function seatKeepCounts(seed: Seed, s: State): { keep: number; byEmail: number; asked: number; askedSeats: number } {
+  const g = viewGraph(seed, s);
+  const idx = memberIndex(seed, s);
+  const p = personIndex(g, s);
+  const old = (id: string) => signedIn(s, idx, id) && !idx.asks.has(id) && !idx.test.has(id);
+  const { kept, nameOnly } = shieldIdx(seed, s, g);
+  const keep = new Set([...p.groups.flatMap((x) => (x.member ? [x.member] : [])), ...kept.values()].filter(old));
+  const asked = new Set<string>();
+  let askedSeats = 0;
+  for (const [gi, id] of nameOnly) {
+    const named = !old(id) ? 0 : p.groups[gi].seats.filter((x) => publicName(g.engagements.get(x), s)).length;
+    if (!named) continue;
+    asked.add(id);
+    askedSeats += named;
+  }
+  return { keep: keep.size, byEmail: new Set([...kept.values()].filter(old)).size, asked: asked.size, askedSeats };
 }
 function shieldOf(s: State, node: Node | undefined): Member | null {
   const at = personOf(s, node);
@@ -3363,7 +3405,7 @@ export function seatCodeAsk(seed: Seed, s: State, memberId: string, nowMs: numbe
   const inDay = (at: string) => nowMs - Date.parse(at) < DAY;
   const row = ((s.seatAsk ??= {})[memberId] ??= {});
   row.sends = (row.sends ?? []).filter(inDay);
-  if (row.sends.length >= SEAT_CODE_SENDS) throw new ActionError(`You asked for ${SEAT_CODE_SENDS} codes today. Try again tomorrow, or ask an admin.`);
+  if (row.sends.length >= SEAT_CODE_SENDS) throw new ActionError(`You asked for ${SEAT_CODE_SENDS} codes today. Try again tomorrow, or tap I can't use that email.`);
   row.sends.push(now);
   const mailed = new Map<string, number>();
   for (const r of Object.values(s.seatAsk)) for (const m of r.mailed ?? []) if (inDay(m.at)) mailed.set(m.to, (mailed.get(m.to) ?? 0) + 1);
@@ -8081,8 +8123,9 @@ async function buildHeld(seed: Seed, g: Graph, s: State, pause: (() => Promise<v
   };
   if (graphSeeds.has(g)) {
     const pi = personIndex(g, s);
-    pi.groups.forEach((gr) => {
-      const who = gr.member;
+    const kept = keptOf(seed, s, g);
+    pi.groups.forEach((gr, gi) => {
+      const who = gr.member ?? kept.get(gi);
       if (who) for (const id of gr.seats) add(who, g.engagements.get(id)?.companyId);
     });
   }
@@ -13090,14 +13133,14 @@ export async function perform(
               else names.claims.push({ memberId: me.id, engagementId: e.id, at: now, status: "pending", same: true, blind: true });
             }
             if (s.seatAsk?.[me.id]) delete s.seatAsk[me.id].code;
-            return { message: "Asked. An admin checks, and your seats show here once they agree." };
+            return { message: "Your seats are being checked. They show here once that is done." };
           }
           // Returned, never thrown: a wrong try is counted, so it has to be saved.
           const row = ((s.seatAsk ??= {})[me.id] ??= {});
           const typed = String((a as { code?: unknown }).code ?? "").replace(/\D/g, "");
           if (typed.length !== 6) throw new ActionError("Type the 6 numbers from the email.");
           row.wrong = (row.wrong ?? []).filter((at) => nowMs - Date.parse(at) < DAY);
-          if (row.wrong.length >= SEAT_CODE_WRONG_DAY) return { message: "That's a lot of tries today. Try again tomorrow, or ask an admin.", seatCode: "stop" };
+          if (row.wrong.length >= SEAT_CODE_WRONG_DAY) return { message: "That's a lot of tries today. Try again tomorrow, or tap I can't use that email.", seatCode: "stop" };
           const code = row.code;
           if (!code || Date.parse(code.exp) <= nowMs || code.tries >= SEAT_CODE_TRIES) return { message: "That code ran out. Send a new one.", seatCode: "new" };
           const hit = code.live.find((x) => {
@@ -14767,7 +14810,7 @@ export const tableInternals = {
 
 /** What Fractionals (lib/fractionals.ts) reads: the fractionals on file, and who bought or shows which. */
 // knownCompanies here is the companies the member sees (seenCompanies: what they know, and what their plan opens).
-export const fractionalInternals = { recordId, viewGraph, personIndex, boughtSeat, personShown, invitable, connectOk, connectPath, knownCompanies: seenCompanies, openByStatus, shieldsOf, stateNow: () => stateCache };
+export const fractionalInternals = { recordId, viewGraph, personIndex, boughtSeat, personShown, invitable, connectOk, connectPath, knownCompanies: seenCompanies, openByStatus, shieldsOf, keptOf, stateNow: () => stateCache };
 
 /* ---------- claim links (/claim/<token>) and Remove my name ---------- */
 
@@ -15955,9 +15998,9 @@ export async function announceJoin(inviteeId: string): Promise<JoinNews | null> 
   return news;
 }
 
-/** Fractionals has a card for this member that opens by who they are: on Merlin, with a seat of theirs (lib/fractionals.ts recordsFor). */
+/** Fractionals has a card for this member that opens by who they are: on Merlin, with a seat of theirs, or a record kept on their card (lib/fractionals.ts recordsFor, keptOf). */
 function hasCard(seed: Seed, s: State, g: Graph, idx: MemberIndex, id: string): boolean {
-  return signedIn(s, idx, id) && personIndex(g, s).groups.some((x) => x.member === id);
+  return signedIn(s, idx, id) && (personIndex(g, s).groups.some((x) => x.member === id) || [...keptOf(seed, s, g).values()].includes(id));
 }
 
 /** Me.arrive (RN_LANDING): set-up's last screen, and where an email's new member goes from it. Never someone out of view, blocked either way, or gone. */
