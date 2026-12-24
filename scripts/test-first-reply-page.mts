@@ -257,8 +257,8 @@ const taps: Record<string, () => Promise<void>> = {
     await undo(y.p);
     check("Undo: the question is back", (await until(y.p, (v) => v.state === "ask")).head === asked.head);
     await y.p.click("[data-plan-yes]");
-    const out = await until(y.p, (v) => v.state === "waiting");
-    fault(3, "Yes: the introduction asked for waits, with They replied", out.state === "waiting" && out.rows.length === 1 && out.rows[0].acts.join() === "They replied" && out.head.startsWith("1 note sent."), [out.head, out.rows]);
+    const out = await until(y.p, (v) => v.state === "start" && v.rows.length === 1);
+    fault(3, "Yes: the introduction asked for waits, with They replied", out.state === "start" && out.rows.length === 1 && out.rows[0].acts.join() === "They replied" && out.head.startsWith("1 note sent."), [out.head, out.rows]);
     await y.p.click("[data-plan-replied]");
     const intro = await until(y.p, (v) => v.state === "ask");
     fault(3, "They replied, on an introduction, first asks if it was made", /^Did \w+ introduce you\?$/.test(intro.head), intro.head);
@@ -322,7 +322,7 @@ const taps: Record<string, () => Promise<void>> = {
     await undo(x.p);
     fault(7, "Undo: Omar's question is back", (await until(x.p, (q) => q.head === "Does Omar want to talk?")).head === "Does Omar want to talk?");
     await x.p.click("[data-plan-yes]");
-    const won = await until(x.p, (q) => q.state === "won");
+    const won = await until(x.p, (q) => q.state === "won" && q.lime.length > 0);
     fault(1, "a yes is the one thing celebrated", won.state === "won" && won.head === "Omar replied. That's your first one." && won.lime.join() === "Reply to Omar", [won.state, won.head, won.lime]);
     await x.ctx.close();
     const y = await open("TALK", COMPUTER);
@@ -410,7 +410,7 @@ async function elsewhere() {
   await y.p.click("[data-plan-next] [data-plan-see]");
   await y.p.waitForSelector("[data-plan-note]", { timeout: 25_000 });
   const id = (await look(y.p)).picks[0]?.id ?? (await y.p.evaluate(() => fetch("/api/table?home=1").then((r) => r.json()).then((d) => (d.reply ?? d.day?.reply).picks[0].co.id)));
-  await y.p.goto(`${BASE}/company/${id}`, { waitUntil: "domcontentloaded" }).catch(() => {});
+  await y.p.goto(`${BASE}/?c=${id}`, { waitUntil: "domcontentloaded" });
   await y.p.waitForSelector("h1.cop-name", { timeout: 25_000 });
   await y.p.locator("button", { hasText: /^(See note|Write a note|Ask for an intro|Draft the note|See the note)$/ }).first().click({ timeout: 10_000 });
   await y.p.waitForSelector("#mn-body", { timeout: 20_000 });

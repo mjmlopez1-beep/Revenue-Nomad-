@@ -269,7 +269,7 @@
 .pc-free .pc-free-h {
   width: auto;
   padding-top: 24px;
-  font-size: 18px;
+  font-size: var(--m-fs-20);
   font-weight: 800;
 }
 
