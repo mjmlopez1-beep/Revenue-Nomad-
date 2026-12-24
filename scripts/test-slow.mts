@@ -54,6 +54,20 @@ const quiet = () => {
   check("slow work is said by its name and time", lines.length === 1 && /^slow section slow\.thing \d+ms$/.test(lines[0]), lines);
 
   listen();
+  let asked = 0;
+  const what = () => (asked++, S.nameNow() ?? "nobody");
+  S.named("job qa", () => {
+    S.timed("fast.job", () => 7, what);
+    S.timed("slow.job", () => {
+      const end = Date.now() + 45;
+      while (Date.now() < end);
+    }, what);
+  });
+  lines = quiet();
+  check("a slow piece says what it was for, asked only when slow", lines.length === 1 && /^slow section slow\.job \(job qa\) \d+ms$/.test(lines[0]) && asked === 1, { lines, asked });
+  check("  and the name ends with the job", S.nameNow() === undefined);
+
+  listen();
   const p = S.timed("slow.wait", async () => {
     await sleep(45);
     return "done";

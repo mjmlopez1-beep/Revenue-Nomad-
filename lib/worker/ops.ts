@@ -4,6 +4,7 @@
  * disk (lib/table.ts saved()), so the worker drops a call from its outbox only once nothing can lose it.
  */
 import type { OpAnswer } from "./remote";
+import { named } from "../slow";
 
 type Op = (...args: never[]) => Promise<unknown>;
 const OPS: Record<string, () => Promise<Op>> = {
@@ -35,7 +36,7 @@ export function applyOp(id: string, name: string, args: unknown[]): Promise<OpAn
     let r: unknown;
     try {
       const fn = await OPS[name]();
-      r = await (fn as (...a: unknown[]) => Promise<unknown>)(...args);
+      r = await named(`worker ${name}`, () => (fn as (...a: unknown[]) => Promise<unknown>)(...args));
     } catch (e) {
       // A refusal (the change itself threw) goes back to the worker as its error, as it would in one process.
       return { ok: false, error: e instanceof Error ? e.message.slice(0, 300) : String(e).slice(0, 300) };

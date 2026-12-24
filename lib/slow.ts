@@ -14,6 +14,7 @@
  * Only names and numbers are ever written: never a member, a company, an id or a query value. Path parts that look
  * like an id are written ":id". Lines are capped per minute, so a bad hour cannot flood the log.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { monitorEventLoopDelay, PerformanceObserver, constants as perfConstants, type IntervalHistogram } from "node:perf_hooks";
 
 const num = (v: string | undefined, d: number) => (v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : d);
@@ -25,7 +26,13 @@ const REQUEST_MS = () => num(process.env.RN_SLOW_REQUEST_MS, 3000);
 const WINDOW_MS = 15_000;
 const LINES_A_MINUTE = 40;
 
-type Tally = { ms: number; n: number; max: number };
+type Tally = { ms: number; n: number; max: number; what?: string };
+/** The job the code runs for (`named`), one for every copy of this module in the process. */
+const g = globalThis as { __merlinWork?: AsyncLocalStorage<string> };
+const work = (g.__merlinWork ??= new AsyncLocalStorage<string>());
+/** Run `fn` as part of `name` (a fixed name: "job investors"), so a slow save it makes says so. */
+export const named = <T>(name: string, fn: () => T): T => work.run(name, fn);
+export const nameNow = (): string | undefined => work.getStore();
 let windowSections = new Map<string, Tally>();
 const totals = new Map<string, Tally>();
 let lines = 0;
@@ -49,16 +56,22 @@ function say(line: string) {
   console.log(line);
 }
 
-function note(label: string, ms: number) {
+/** Work this long says what it was, when it can (`what`: fixed names only). */
+const WHAT_MS = 100;
+function note(label: string, ms: number, what?: () => string) {
+  const is = what && ms >= Math.min(WHAT_MS, SECTION_MS()) ? what() : "";
   for (const m of [windowSections, totals]) {
     const t = m.get(label) ?? { ms: 0, n: 0, max: 0 };
     t.ms += ms;
     t.n++;
-    if (ms > t.max) t.max = ms;
+    if (ms > t.max) {
+      t.max = ms;
+      t.what = is || undefined;
+    }
     m.set(label, t);
   }
   if (totals.size > 500) totals.clear();
-  if (ms >= SECTION_MS()) say(`slow section ${label} ${Math.round(ms)}ms`);
+  if (ms >= SECTION_MS()) say(`slow section ${label}${is ? ` (${is})` : ""} ${Math.round(ms)}ms`);
 }
 
 let hist: IntervalHistogram | null = null;
@@ -118,7 +131,7 @@ export function watchLoop(): void {
     const top = [...sections]
       .sort((a, b) => b[1].ms - a[1].ms)
       .slice(0, 8)
-      .map(([k, t]) => `${k} ${Math.round(t.ms)}ms x${t.n}${k.startsWith("gc.") || k.startsWith("stretch.") ? ` (max ${Math.round(t.max)}ms)` : ""}`)
+      .map(([k, t]) => `${k} ${Math.round(t.ms)}ms x${t.n}${k.startsWith("gc.") || k.startsWith("stretch.") ? ` (max ${Math.round(t.max)}ms)` : t.what ? ` (${t.what})` : ""}`)
       .join(", ");
     const mem = process.memoryUsage();
     say(`slow loop pause ${Math.round(pause)}ms; ${top || "nothing timed"}; rss ${Math.round(mem.rss / 1048576)}MB heap ${Math.round(mem.heapUsed / 1048576)}MB${[...sizes].map(([k, b]) => ` ${k} ${(b / 1048576).toFixed(1)}MB`).join("")}`);
@@ -129,27 +142,28 @@ export function watchLoop(): void {
 /**
  * Run `work` and count its time under `label` (a fixed name, never a value from a request). A promise is timed until
  * it settles, which includes its waits: name those "…:all" where it matters. The answer (or the throw) is work's own.
+ * `what` says which one a slow piece was (the job, the parts of the state): asked only when it was slow.
  */
-export function timed<T>(label: string, work: () => T): T {
+export function timed<T>(label: string, work: () => T, what?: () => string): T {
   watchLoop();
   const t0 = performance.now();
   let out: T;
   try {
     out = work();
   } catch (e) {
-    note(label, performance.now() - t0);
+    note(label, performance.now() - t0, what);
     throw e;
   }
   if (out && typeof (out as unknown as PromiseLike<unknown>).then === "function") {
     return (out as unknown as Promise<unknown>).then(
-      (v) => (note(label, performance.now() - t0), v),
+      (v) => (note(label, performance.now() - t0, what), v),
       (e) => {
-        note(label, performance.now() - t0);
+        note(label, performance.now() - t0, what);
         throw e;
       },
     ) as unknown as T;
   }
-  note(label, performance.now() - t0);
+  note(label, performance.now() - t0, what);
   return out;
 }
 

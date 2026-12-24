@@ -5,6 +5,7 @@
  */
 import { jobHere, type WorkerJob } from "./role";
 import { callWorker } from "./remote";
+import { named } from "../slow";
 
 export interface StartOpts {
   /** leaders: "next" (the next 200) or "all". */
@@ -44,7 +45,7 @@ export function startHere(job: WorkerJob, o: StartOpts = {}): void {
 /** Start the job where it runs. `error` when the worker should run it and can't be reached. */
 export async function startJob(job: WorkerJob, o: StartOpts = {}): Promise<{ ok: true; where: "web" | "worker" } | { ok: false; error: string }> {
   if (jobHere(job)) {
-    startHere(job, o);
+    named(`job ${job}`, () => startHere(job, o));
     return { ok: true, where: "web" };
   }
   const r = await callWorker("run", { job, opts: o });
