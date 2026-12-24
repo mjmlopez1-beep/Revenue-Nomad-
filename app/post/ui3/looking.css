@@ -2,7 +2,7 @@
 .u3p .lk-h1 { margin: 0; font: 800 var(--m-fs-28)/1.15 var(--m-f-display); letter-spacing: -0.02em; text-wrap: balance; }
 .u3p .lk-none { display: grid; gap: 16px; justify-items: start; }
 .u3p .lk-seg { display: grid; grid-template-columns: 1fr 1fr; margin: 0 0 12px; }
-.u3p .lk-seg button { min-height: 44px; height: auto; padding: 4px 8px; font-weight: 600; }
+.u3p .lk-seg button { min-height: 44px; height: auto; padding: 4px 8px; font-weight: 600; justify-content: center; text-align: center; }
 .u3p .lk-cols { margin-top: 16px; }
 .u3p .lk-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .u3p .lk-card { display: flex; align-items: flex-start; gap: 13px; width: 100%; padding: 15px; text-align: left; border: 1px solid var(--m-line); border-radius: 16px; background: var(--m-panel); }

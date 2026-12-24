@@ -85,6 +85,8 @@ check("a member sees each company at their own places this week: its days, the p
 check("back again counts from as far back as days are kept", C.ownVisitors([row("a.example", "me"), row("a.example", "me", { day: back(30) })], "me", none, NOW)[0].back);
 check("an alert is for a first visit, one that came back, or pricing, and once a day", C.deservesAlert(own[0], T0, null) === "pricing" && C.deservesAlert({ ...own[1], latest: T0 }, T0, back(1)) === "first" && C.deservesAlert(own[0], T0, T0) === null && C.deservesAlert(own[1], T0, null) === null);
 check("the words name the company and say only what happened", W.lookedWords("Fernhill Data", own[0]) === "Fernhill Data came back and read your pricing." && W.lookedWords("Larkspur", own[1]) === "Larkspur looked at you." && W.whereWords(own[0]) === "Your website, 3 days this week" && W.whereWords(own[1]) === "Your Revenue Nomad profile" && W.nthDay(own[0]) === "Third day this week." && W.trailOf(own[0], T0)[0].page === "Pricing page" && W.trailOf(own[0], T0)[0].day === "Today" && W.countWords(1, "you") === "1 company looked at you this week.");
+const way = (kind: "know" | "intro" | "write", label: string, role: "decides" | "via", head: string) => ({ wayIn: { kind, nodes: [{ label: "You", sub: null, role: "you" }, { label, sub: null, role }], head, button: "", route: null } }) as unknown as Parameters<typeof W.wayTag>[0];
+check("a card names who they know or who can introduce them, and nobody else", W.wayTag(way("know", "Omar Haddad", "decides", "You know the CEO directly.")) === "You know Omar" && W.wayTag(way("intro", "Lena Fischer", "via", "Lena Fischer can introduce you.")) === "Lena can introduce you" && W.wayTag(way("intro", "Lena Fischer", "via", "Lena Fischer works there now.")) === null && W.wayTag(way("write", "Omar Haddad", "decides", "Omar Haddad decides there.")) === null && W.wayTag(null) === null);
 check("a place works, waits for its line, or is off", C.placeStatus(true, NOW - DAY, NOW) === "working" && C.placeStatus(true, null, NOW) === "waiting" && C.placeStatus(true, NOW - 15 * DAY, NOW) === "waiting" && C.placeStatus(false, NOW, NOW) === "off");
 
 /* ---------- 2. the sources ---------- */
@@ -240,6 +242,10 @@ try {
   nets.set(A(5), net("AS64512 Line", "office.benfirm-made-up.co"));
   nets.set(A(6), net("AS64513 Line", "gw.larkspur.example"));
 
+  const early = await mine("tok-m_cat");
+  const offEarly = await mine("tok-m_cat", { op: "place", id: "profile", on: false });
+  check("a profile linked a moment ago shows on, and can be turned off at once", early.j.places[0].on === true && early.j.places[0].status === "waiting" && offEarly.status === 200 && offEarly.j.places[0].status === "off", [early, offEarly]);
+  await mine("tok-m_cat", { op: "place", id: "profile", on: true });
   await S.syncProfiles();
   const key = (await S.profilesKey())!;
   const site = (await S.siteByKey(key))!;

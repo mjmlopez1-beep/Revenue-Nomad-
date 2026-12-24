@@ -111,7 +111,7 @@ export async function visitorFacts(me: Member, nowMs = Date.now()): Promise<Visi
   };
   return {
     places: [
-      { id: "profile", kind: "profile", website: null, linked: !!slug, connected: !!page?.heard, on: !!page?.live, status: page ? placeStatus(page.live, page.heard?.getTime() ?? null, nowMs) : "waiting" },
+      { id: "profile", kind: "profile", website: null, linked: !!slug, connected: !!page?.heard, on: page ? page.live : !!slug, status: page ? placeStatus(page.live, page.heard?.getTime() ?? null, nowMs) : "waiting" },
       ...sites.map((x) => ({ id: x.key, kind: "website" as const, website: x.host, linked: true, connected: !!x.heard, on: x.live, status: placeStatus(x.live, x.heard?.getTime() ?? null, nowMs) })),
     ],
     mine: ownVisitors(placed(own, seed, s, nowMs), me.id, hidden, nowMs).map((r) => ({ ...r, company: seen(r.company) })),

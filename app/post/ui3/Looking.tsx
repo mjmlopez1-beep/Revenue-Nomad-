@@ -14,15 +14,14 @@ import { seatWord } from "@/lib/oppKind";
 import type { CompanyRecord } from "@/lib/company/record";
 import type { OwnRow } from "@/lib/visitors/core";
 import type { LookingRow, LookingView } from "@/lib/visitors/read";
-import { countWords, dayWord, lookedWords, readPricing, trailOf, whereWords } from "@/lib/visitors/words";
+import { countWords, dayWord, lookedWords, readPricing, trailOf, wayTag, whereWords } from "@/lib/visitors/words";
 import { slackLink, type IntegrationsView } from "@/lib/notify/types";
-import { firstOf } from "@/lib/partners";
 import { openPlans } from "../Billing";
 import { copyText } from "../hooks";
 import { fetchIntegrations } from "../integrationsView";
 import { shown, type CoInfo } from "../model";
 import { usePipeline } from "../pipelineStore";
-import { useApp } from "../shell/pages";
+import { lookOpenedDone, useApp } from "../shell/pages";
 import { useUi } from "../ui";
 import { PageShell } from "./frames";
 import { Ic } from "./icons";
@@ -48,15 +47,6 @@ async function ask(body?: object): Promise<{ view: LookingView | null; error: st
   }
 }
 
-/** Who the member can reach there, from the company's one record: the tag on its card. Null: nobody they know or can be introduced by. */
-export function wayTag(rec: CompanyRecord | null | undefined): string | null {
-  const w = rec?.wayIn;
-  if (!w) return null;
-  const end = w.nodes[w.nodes.length - 1];
-  if (w.kind === "know" && end?.role === "decides") return `You know ${firstOf(end.label)}`;
-  return w.kind === "intro" && / can introduce you\.$/.test(w.head) ? `${firstOf(w.nodes[1].label)} can introduce you` : null;
-}
-
 export function Looking({ head, open }: { head: ReactNode; /** From a Slack post: this company, with its note open. */ open: { id: string | null; write: boolean } | null }) {
   const c = useApp();
   const [view, setView] = useState<LookingView | null>(null);
@@ -69,6 +59,7 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
     void ask().then((r) => (r.view ? setView(r.view) : setFailed(true)));
   }, []);
   useEffect(load, [load]);
+  useEffect(() => void (view && lookOpenedDone()), [view]);
 
   const mine = view?.mine ?? [];
   const others = view?.others ?? [];
@@ -110,8 +101,7 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
     return (
       <PageShell template="list">
         <div className="u3-wrap" data-looking="setup">
-          {head}
-          {row ? <Back onClick={() => setSetup(false)} /> : null}
+          {row ? <Back onClick={() => setSetup(false)} /> : head}
           <SetUp view={view} set={setView} quiet={!row && view.places.some((p) => p.status === "working")} />
         </div>
       </PageShell>
@@ -261,7 +251,7 @@ function One({ r, rec, today, seat, go, set }: { r: LookingRow; rec: CompanyReco
               {who.label}
               {who.sub ? `, ${who.sub}` : ""}
             </b>
-            <small>{way.head}</small>
+            <small>{way.head === `${who.label} decides there.` ? "Decides there" : way.head}</small>
           </div>
         </div>
       ) : null}

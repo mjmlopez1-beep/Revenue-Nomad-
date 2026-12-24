@@ -1,4 +1,6 @@
 /** The words for a company that looked at a member, the same on the screen (app/post/ui3/Looking.tsx) and in Slack (tick.ts). Pure. */
+import { firstOf } from "../partners";
+import type { CompanyRecord } from "../company/record";
 import type { OwnRow, PageKind } from "./core";
 
 type Row = Pick<OwnRow, "days" | "dayCount" | "latest" | "back">;
@@ -35,3 +37,12 @@ const NTH = ["", "First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Sevent
 export const nthDay = (r: Row): string => !r.back ? "First visit." : `${NTH[r.dayCount] ?? `${r.dayCount} days`} day this week.`;
 /** "3 companies looked at you this week." */
 export const countWords = (n: number, at: string): string => `${n.toLocaleString("en-US")} ${n === 1 ? "company" : "companies"} looked at ${at} this week.`;
+
+/** Who the member can reach there, from the company's one record: the tag on its card. Null: nobody they know or can be introduced by. */
+export function wayTag(rec: Pick<CompanyRecord, "wayIn"> | null | undefined): string | null {
+  const w = rec?.wayIn;
+  if (!w) return null;
+  const end = w.nodes[w.nodes.length - 1];
+  if (w.kind === "know" && end?.role === "decides") return `You know ${firstOf(end.label)}`;
+  return w.kind === "intro" && / can introduce you\.$/.test(w.head) ? `${firstOf(w.nodes[1].label)} can introduce you` : null;
+}

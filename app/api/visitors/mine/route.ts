@@ -6,7 +6,7 @@ import { bodyOf } from "@/lib/ownKeys";
 import { memberForToken, type Member } from "@/lib/table";
 import { visitorsOn } from "@/lib/visitors/env";
 import { lookingView } from "@/lib/visitors/read";
-import { addWebsite, rightCompany, setPlace, wrongCompany } from "@/lib/visitors/store";
+import { addWebsite, rightCompany, setPlace, syncProfiles, wrongCompany } from "@/lib/visitors/store";
 import { SITES_MAX } from "@/lib/visitors/core";
 
 export const dynamic = "force-dynamic";
@@ -48,7 +48,11 @@ export const POST = guarded(async (req: NextRequest) => {
   const site = typeof b?.website === "string" ? b.website.trim().slice(0, 300) : "";
   try {
     if (b?.op === "place" && typeof b.id === "string" && typeof b.on === "boolean") {
-      if (!(await setPlace(me.id, b.id, b.on))) return err(AGAIN);
+      // A profile linked a moment ago is not on the list yet: the list is made, then it is set.
+      if (!(await setPlace(me.id, b.id, b.on))) {
+        if (b.id === "profile") await syncProfiles();
+        if (b.id !== "profile" || !(await setPlace(me.id, b.id, b.on))) return err(AGAIN);
+      }
     } else if (b?.op === "wrong" && site) {
       if (!(await wrongCompany(me.id, site))) return err(AGAIN);
     } else if (b?.op === "right" && site) {

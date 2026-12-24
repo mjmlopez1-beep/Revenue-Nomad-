@@ -25,7 +25,7 @@ import { crystalView, onCrystalView, setCrystalView, type CrystalView } from "./
 import dynamic from "next/dynamic";
 import { NO_SIGNALS_TODAY, RADAR_RANGES, freeCapWords, RANGE_RULE, STRENGTH_LEGEND, sigIsNew, type RadarRange, type RadarRow, type RadarSigView } from "@/lib/radar/types";
 import { TUNE_GROUPS, tuneGroupOf, type TuneGroup } from "@/lib/radar/tune";
-import { takeOpenedActNow, takeOpenedLook, useApp } from "../shell/pages";
+import { takeOpenedActNow, openedLook, useApp } from "../shell/pages";
 import { useCrystalClick } from "../CrystalOpen";
 import { kindLabel, sigLine, sigParts, sigShown, sigWhen, sourcesLine, strengthOf, todayOnly } from "../crystal/crystalModel";
 import { gapWords, leaderOfRec, whoLeadsAsk } from "@/lib/read/leaderStatus";
@@ -91,7 +91,7 @@ export function Ui3Crystal() {
   const cview0 = useSyncExternalStore(onCrystalView, crystalView, () => "signals" as const);
   const cview = cview0 === "looking" && !c.me.visitors ? "signals" : cview0;
   // The app opened from a Slack post about a company looking (?p=radar&look=…).
-  const [look] = useState(() => (c.me.visitors ? takeOpenedLook() : null));
+  const look = useMemo(() => (c.me.visitors ? openedLook() : null), [c.me.visitors]);
   useEffect(() => void (look && setCrystalView("looking")), [look]);
   const likeCrumbs = [{ label: "Crystal Ball", href: "#", go: () => setCrystalView("signals") }];
   useUi3Head(cview !== "signals" ? likeCrumbs : [], cview === "looking" ? "Who's looking" : cview === "lookalikes" ? "Lookalikes" : table ? "Crystal Ball · Table and tuning" : "Crystal Ball");
@@ -401,7 +401,7 @@ export function Ui3Crystal() {
 /** Crystal Ball's views: the companies showing signals, Lookalikes (companies like a client or any company picked) and, while it is on, Who's looking. */
 function ViewSwitch({ on, looking }: { on: CrystalView; looking: boolean }) {
   return (
-    <div className={looking ? "cb-tabs" : "m-seg cb-views"} role="group" aria-label="Crystal Ball view" data-crystal-views>
+    <div className={looking ? "cb-three" : "m-seg cb-views"} role="group" aria-label="Crystal Ball view" data-crystal-views>
       <button type="button" aria-pressed={on === "signals"} onClick={() => setCrystalView("signals")}>
         {looking ? null : <Ic n="trend" />}
         Signals
