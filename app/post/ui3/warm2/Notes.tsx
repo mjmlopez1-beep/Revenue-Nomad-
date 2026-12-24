@@ -13,6 +13,7 @@ import { BrandLogo } from "../../../ui/BrandLogo";
 import { copyText } from "../../hooks";
 import { sendInvite } from "../../growStore";
 import { HowThis } from "../../HowThis";
+import { noEmailWords } from "../../NoEmail";
 import { draftKey, useApprove } from "../../send/Send";
 import { useSend } from "../../send/sendStore";
 import { SENT_NOT_YET, SENT_YES, SubjectBox, sentHead, useSentAsk } from "../../SentAsk";
@@ -261,6 +262,7 @@ export function NoteSheet({ job, onClose, onOther }: { job: Job; onClose: () => 
   return (
     <Sheet key="note" tab={job.kind === "connect" ? "Connect on Merlin" : onMerlin ? "Message on Merlin" : mail ? "From your Gmail" : g ? "From your own email" : "Copy and send"} title={title} onClose={onClose}>
       {!onMerlin && who.email ? <p className="m-small">{`To ${who.name}, ${who.email}`}</p> : null}
+      {!onMerlin && !who.email ? <p className="m-small" data-w2-noemail>{noEmailWords(f)}</p> : null}
       {!onMerlin && who.email ? <SubjectBox className="wp-subj" value={subject} onChange={setSubject} label="Subject" /> : null}
       <textarea value={body} maxLength={2000} aria-label={onMerlin ? `Your message to ${f}` : `Your note to ${f}`} onChange={(e) => setBody(e.target.value)} />
       {job.kind === "invite" && link ? <p className="m-small w2-link">{link}</p> : null}
