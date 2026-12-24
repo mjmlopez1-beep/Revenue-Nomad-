@@ -2,29 +2,32 @@
 
 /**
  * "Your first reply" (lib/firstReply.ts has the plan and its words): the top of a trial member's Home until one real reply is in.
- * Everything on it comes from the day (lib/dayList.ts), and every tap is one Merlin already had: the drafted note, the follow-up,
- * the pipeline's own moves. It holds the page's one lime button; what is under it is quiet (homeLoop.css).
+ * Everything on it comes from the day (lib/dayList.ts), and every answer is saved on the deal as its card had it, with Undo
+ * (lib/pipeline.ts planTap). It holds the page's one lime button; what is under it is quiet (homeLoop.css).
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import type { DayCo } from "@/lib/dayTypes";
-import { PLAN_ROWS, PLAN_TAB, numWord, planHead, planSteps, planTiles, type PlanPick, type PlanSent, type ReplyPlan } from "@/lib/firstReply";
-import type { PipelineView } from "@/lib/pipeline";
+import { PLAN_ROWS, noteTab, numWord, planHead, planSaid, planSteps, planTab, planTiles, restOf, type PlanAsk, type PlanPick, type PlanSent, type ReplyPlan } from "@/lib/firstReply";
+import type { PipelineView, PlanDo } from "@/lib/pipeline";
+import { SNOOZE_DAYS } from "@/lib/moves";
 import { FOUNDING_PRICE } from "@/lib/billing/founding";
 import { useApp } from "../shell/pages";
 import { CoLink } from "../CoLink";
 import { useToast } from "../../ui/shared";
 import { useUi } from "../ui";
 import { BrandLogo } from "../../ui/BrandLogo";
-import { pipelineAct } from "../pipelineStore";
+import { asAsk, loadPipeline, markAsSent, markFollowed, pipelineAct, planTap } from "../pipelineStore";
 import { keepName, openPlans } from "../Billing";
 import { useMarkTrialShowing } from "../nudges";
 import { openConversation } from "../Messages";
 import { step } from "../recorder";
+import { markWay } from "./askRoute";
 import { setDealFocus } from "./dealFocus";
-import { loadDay, tapDay } from "./homeDayStore";
+import { dayNow, loadDay, tapDay } from "./homeDayStore";
+import { readAnew } from "./recordStore";
 import { NextStepSheet } from "./NextStep";
-import { PlanNoteCtx } from "./planNote";
+import { PlanNoteCtx, type UsedNote } from "./planNote";
 import { DayLogo } from "./HomeLoop";
 import { Av } from "./parts";
 import { Ic } from "./icons";
@@ -38,20 +41,52 @@ const tell = (s: "shown" | "note") => {
   told.add(s);
   step("first_reply", { step: s });
 };
+/** A company just opened has its people and its free email read before its note shows; past this long the note opens anyway. */
+const OPENED_WAIT_MS = 5000;
+/** What the yes, the later and the no of each question save. */
+const ANSWERS: Record<Exclude<PlanAsk["kind"], "sent">, [PlanDo, PlanDo, PlanDo]> = {
+  talk: ["talk", "notnow", "no"],
+  reply: ["replied", "wait", "no"],
+  intro: ["made", "wait", "declined"],
+};
+/** A row's own button. */
+function rowSay(r: PlanSent): { label: string; say: string } | null {
+  switch (r.act) {
+    case "reply":
+      return r.named ? { label: `Reply to ${r.first}`, say: `Reply to ${r.first}` } : { label: "Write back", say: `Write back to ${r.first}` };
+    case "write":
+      return { label: "See note", say: `See note, after ${r.first}'s introduction` };
+    case "read":
+      return { label: "Read it", say: `Read it: ${r.first}'s answer` };
+    case "follow":
+      return { label: "Follow up", say: `Follow up with ${r.first}` };
+    case "open":
+      return { label: "See deal", say: `See deal: ${r.co.name ?? "this company"}` };
+    default:
+      return null;
+  }
+}
 
 export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineView | null }) {
   const c = useApp();
   const ui = useUi();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  /** The company being opened for its note. */
+  const [opening, setOpening] = useState<string | null>(null);
   // The note open now, by company: it stays open while the day is read again under it.
-  const [note, setNote] = useState<{ co: DayCo; tab: string; why: string } | null>(null);
-  const [follow, setFollow] = useState<string | null>(null);
+  const [note, setNote] = useState<{ co: DayCo; tab: string; why: string; swap?: true } | null>(null);
+  const [follow, setFollow] = useState<{ entry: string; title: string; why: string } | null>(null);
   const [swap, setSwap] = useState(false);
+  // "They replied" on a row that waits on an introduction: its own question first.
+  const [asking, setAsking] = useState<string | null>(null);
   useEffect(() => tell("shown"), []);
   useMarkTrialShowing(p.state === "ending");
-  const w = planHead(p);
   const heading = useRef<HTMLHeadingElement>(null);
+  const intro = (asking && p.sent.find((r) => r.entry === asking)?.intro) || null;
+  const q = intro ?? p.ask;
+  const state = intro ? "ask" : p.state;
+  const w = intro ? { head: intro.head, line: intro.line } : planHead(p);
 
   const once = async (f: () => Promise<unknown>) => {
     if (busy) return;
@@ -62,15 +97,61 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
       toast(e instanceof Error && e.message ? e.message : "That didn't save. Try again.", true);
     } finally {
       setBusy(false);
+      setOpening(null);
     }
   };
-  const see = (x: PlanPick, k: number) =>
+  /** The day as it is after an answer, and its headline said again. */
+  const next = async (ok = true) => {
+    setAsking(null);
+    await loadDay();
+    if (ok) heading.current?.focus();
+  };
+  const again = () => void loadDay();
+
+  /* ----- answers ----- */
+  const tap = (r: { entry: string | null; seen: string; first: string; key?: string }, what: PlanDo) =>
+    once(async () => next(await planTap(toast, { id: r.entry!, do: what, seen: r.seen, ...(r.key ? { key: r.key } : {}) }, planSaid(what, r.first), again)));
+  /** A note opened from here is kept until they say whether it went out (lib/pipeline.ts noteOpened): Home can ask on any device. */
+  const opened = (companyId: string, n: UsedNote | { no: boolean; seen?: string }) => pipelineAct({ type: "pipeline.opened", companyId, ...n } as never, true);
+  const sentIt = (a: PlanAsk) =>
     once(async () => {
-      // A company locked in the trial opens with one of the day's free opens first. A refusal there says why itself.
-      if (x.open && (await ui.unlock({ entity: "company", id: x.co.id, field: "identity" }, { from: "crystal", quiet: true })) !== true) return;
+      const n = a.note!;
+      const ok = n.follow
+        ? await markFollowed(toast, n.follow, again, a.seen)
+        : n.route
+          ? await markWay(toast, a.co.id, { id: n.route, help: !!n.intro, to: n.to }, false, a.seen)
+          : await markAsSent(toast, { type: "pipeline.sent", companyId: a.co.id, from: "network", to: n.to, ...(n.channel ? { channel: n.channel } : {}), ...asAsk(n.intro), seen: a.seen }, again);
+      if (!ok) await loadPipeline(true);
+      await next(ok);
+    });
+  const notYet = (a: PlanAsk) =>
+    once(async () => {
+      const r = await opened(a.co.id, { no: true, seen: a.seen });
+      toast(r.ok ? `Saved. The ${a.note?.follow ? "follow-up" : "note"} to ${a.first} is still here.` : r.message, !r.ok, r.ok ? { action: { label: "Undo", onClick: () => void opened(a.co.id, { no: false }).then(again) } } : undefined);
+      if (!r.ok) await loadPipeline(true);
+      await next(r.ok);
+    });
+  const answer = (a: PlanAsk, k: 0 | 1 | 2) => void (a.kind !== "sent" ? tap(a, ANSWERS[a.kind][k]) : k ? notYet(a) : sentIt(a));
+  const replied = (r: PlanSent) => void (r.intro ? setAsking(r.entry) : tap(r, "replied"));
+  useEffect(() => {
+    if (asking) heading.current?.focus();
+  }, [asking]);
+
+  /* ----- the notes ----- */
+  const see = (x: PlanPick) =>
+    once(async () => {
+      if (x.open) {
+        setOpening(x.co.id);
+        // A company locked in the trial opens with one of the day's free opens first. A refusal there says why itself.
+        if ((await ui.unlock({ entity: "company", id: x.co.id, field: "identity" }, { from: "crystal", quiet: true })) !== true) return;
+        // Who is there, and whose email is free, come with it: both are read before the note is drawn.
+        await Promise.race([Promise.all([loadDay(), readAnew(x.co.id)]), new Promise((r) => setTimeout(r, OPENED_WAIT_MS))]);
+      }
+      const now = dayNow()?.reply ?? p;
+      const y = now.picks.find((v) => v.co.id === x.co.id) ?? x;
       tell("note");
       if (c.start.journey.next?.key === "draft") void c.act({ type: "journeyMark", what: "draft" }, { quiet: true, silentError: true });
-      setNote({ co: x.co, tab: p.state === "start" ? `Note ${p.n.notes + k + 1} of ${p.goal}` : "Next note", why: x.why });
+      setNote({ co: y.co, tab: noteTab(now), why: y.why, swap: true });
     });
   const skip = (co: DayCo) =>
     once(async () => {
@@ -78,25 +159,29 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
       setNote(null);
       await tapDay({ t: "notNow", id: co.id }, async () => {
         const r = await ui.act({ type: "move", id: co.id, op: "snooze" }, { quiet: true, silentError: true });
-        toast(r.ok ? "Swapped. Merlin can show it again in 7 days." : r.message || "That didn't save. Try again.", !r.ok, r.ok ? { action: { label: "Undo", onClick: () => void ui.act({ type: "move", id: co.id, op: "undo" }, { quiet: true, silentError: true }).then(() => loadDay()) } } : undefined);
+        const back = () => void ui.act({ type: "move", id: co.id, op: "undo" }, { quiet: true, silentError: true }).then(again);
+        toast(r.ok ? `${co.name ?? "This company"} is set aside for ${SNOOZE_DAYS} days.` : r.message || "That didn't save. Try again.", !r.ok, r.ok ? { action: { label: "Undo", onClick: back } } : undefined);
         return r.ok;
       });
     });
-  /** One of the pipeline's own moves, then the day again. */
-  const move = (a: Record<string, unknown>, say = true) =>
-    once(async () => {
-      const r = await pipelineAct(a as never);
-      if (say || !r.ok) toast(r.message, !r.ok);
-      if (r.ok) (await loadDay(), heading.current?.focus());
-    });
+  const goDeal = (entry: string) => (setDealFocus(entry), c.openPage("pipeline"));
+  /** The deal's drafted note, or its card on Pipeline while the deal itself is not read yet. */
+  const goFollow = (entry: string, title: string, why: string) => (pipe?.entries.some((e) => e.id === entry) ? setFollow({ entry, title, why }) : goDeal(entry));
   const rowGo = (r: PlanSent) => {
     if (r.act === "read") return openConversation(c.openPage, r.chat!);
-    if (r.act === "write") return setNote({ co: r.co, tab: "", why: "" });
-    if (pipe?.entries.some((e) => e.id === r.entry)) return setFollow(r.entry);
-    setDealFocus(r.entry);
-    c.openPage("pipeline");
+    if (r.act === "write") return setNote({ co: r.co, tab: "Next note", why: `${r.who} introduced you` });
+    if (r.act === "open") return goDeal(r.entry);
+    goFollow(r.entry, rowSay(r)!.say, r.when);
   };
-  const fRec = follow ? (pipe?.entries.find((e) => e.id === follow) ?? null) : null;
+  const fRec = follow ? (pipe?.entries.find((e) => e.id === follow.entry) ?? null) : null;
+  const fRow = follow ? (p.sent.find((r) => r.entry === follow.entry) ?? null) : null;
+
+  /* ----- the parts ----- */
+  const seeBtn = (x: PlanPick, lime: boolean, wide = false) => (
+    <button type="button" className={`m-btn ${lime ? "m-btn-primary" : "m-btn-secondary"}${wide ? " rp-wide" : ""}`} data-plan-see disabled={busy} aria-busy={opening === x.co.id} aria-label={opening === x.co.id ? undefined : `See note for ${x.co.name ?? "this company"}`} onClick={() => void see(x)}>
+      {opening === x.co.id ? "Opening" : "See note"}
+    </button>
+  );
   const picks = (lime: boolean) => (
     <ul className="rp-rows">
       {p.picks.map((x, k) => (
@@ -108,56 +193,91 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
             <b>{x.head}</b>
             <small>{x.sub}</small>
           </span>
-          {swap ? (
-            <button type="button" className="m-btn m-btn-secondary" data-plan-swap disabled={busy} aria-label={`Swap ${x.co.name ?? "this company"}`} onClick={() => void skip(x.co)}>
-              Swap
-            </button>
-          ) : (
-            <button type="button" className={`m-btn ${lime && !k ? "m-btn-primary" : "m-btn-secondary"}`} data-plan-see disabled={busy} aria-label={`See the note for ${x.co.name ?? "this company"}`} onClick={() => void see(x, k)}>
-              See note
-            </button>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
-  const sentRows = (lime: boolean) => (
-    <ul className="rp-rows">
-      {p.sent.slice(0, PLAN_ROWS).map((r, k) => (
-        <li key={r.entry} data-plan-sent={r.act ?? "wait"}>
-          <Av name={r.who} s={44} />
-          <span className="rp-t">
-            <b>{r.who}</b>
-            <small>{r.when}</small>
+          <span className="rp-do">
+            {swap ? (
+              <button type="button" className="m-btn m-btn-secondary" data-plan-swap disabled={busy} aria-label={`Swap ${x.co.name ?? "this company"}`} onClick={() => void skip(x.co)}>
+                Swap
+              </button>
+            ) : (
+              seeBtn(x, lime && !k)
+            )}
           </span>
-          {r.act ? (
-            <button type="button" className={`m-btn ${lime && !k ? "m-btn-primary" : "m-btn-secondary"}`} data-plan-go={r.act} onClick={() => rowGo(r)} aria-label={r.act === "follow" ? `Follow up with ${r.who}` : r.act === "write" ? `See the next note, after ${r.first}'s introduction` : `Read ${r.first}'s answer`}>
-              {r.act === "follow" ? "Follow up" : r.act === "write" ? "See note" : "Read it"}
-            </button>
-          ) : (
-            <span className="rp-sent">
-              <Ic n="check" />
-              Sent
-            </span>
-          )}
         </li>
       ))}
     </ul>
   );
-  const more = p.sent.length > PLAN_ROWS || p.talks.length > PLAN_ROWS;
+  const rows = (rs: PlanSent[], lime: boolean, attr: "data-plan-sent" | "data-plan-talk" = "data-plan-sent") => (
+    <>
+      <ul className="rp-rows">
+        {rs.slice(0, PLAN_ROWS).map((r, k) => {
+          const g = rowSay(r);
+          return (
+            <li key={r.entry} {...{ [attr]: r.act ?? "wait" }}>
+              {r.named ? <Av name={r.who} s={44} /> : <DayLogo co={r.co} s={44} />}
+              <span className="rp-t">
+                <b>{r.who}</b>
+                <small>{r.when}</small>
+              </span>
+              <span className={`rp-do${g && (r.waits || r.act === "reply") ? " under" : ""}`}>
+                {g ? (
+                  <button type="button" className={`m-btn ${lime && !k ? "m-btn-primary" : "m-btn-secondary"}`} data-plan-go={r.act} aria-label={g.say} onClick={() => rowGo(r)}>
+                    {g.label}
+                  </button>
+                ) : null}
+                {r.waits ? (
+                  <button type="button" className="m-btn m-btn-secondary" data-plan-replied disabled={busy} aria-label={`They replied: ${r.who}`} onClick={() => replied(r)}>
+                    They replied
+                  </button>
+                ) : null}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {rs.length > PLAN_ROWS ? (
+        <button type="button" className="rp-link" onClick={() => c.openPage("pipeline")}>
+          See all {rs.length}
+        </button>
+      ) : null}
+    </>
+  );
+  /** A question's answers: the yes is lime only on the card that leads. */
+  const answers = (a: PlanAsk, lime: boolean) => (
+    <div className="rp-asks" data-plan-ask={a.kind}>
+      <button type="button" className={`m-btn ${lime ? "m-btn-primary" : "m-btn-secondary"}`} data-plan-yes disabled={busy} onClick={() => answer(a, 0)}>
+        {a.yes}
+      </button>
+      <button type="button" className="m-btn m-btn-secondary" data-plan-notyet disabled={busy} onClick={() => answer(a, 1)}>
+        {a.later}
+      </button>
+      {a.no ? (
+        <button type="button" className="rp-link" data-plan-no disabled={busy} onClick={() => answer(a, 2)}>
+          {a.no}
+        </button>
+      ) : null}
+      {a.fix ? (
+        <button type="button" className="rp-link" data-plan-fix disabled={busy} onClick={() => void tap(a, "notReply")}>
+          That wasn&apos;t a reply
+        </button>
+      ) : null}
+    </div>
+  );
+  // What waits under the card that leads: the same rows and the next note, whatever it asks.
+  const under = restOf(p, intro?.entry);
+  const one = state === "waiting" || state === "ask" || state === "ending" ? p.picks[0] : undefined;
 
   return (
-    <section className="fr" aria-labelledby="rp-h" data-first-reply={p.state}>
-      <article className={`rp-card${p.state === "won" ? " won" : ""}`}>
-        <span className={`rp-tab${p.state === "won" ? " gold" : ""}`}>{p.state === "won" ? "First reply" : p.state === "ending" ? `Trial ends ${p.ends}` : PLAN_TAB}</span>
+    <section className="fr" aria-labelledby="rp-h" data-first-reply={state}>
+      <article className={`rp-card${state === "won" ? " won" : ""}`}>
+        <span className={`rp-tab${state === "won" ? " gold" : ""}`}>{state === "won" ? (p.won!.only ? "First reply" : "New reply") : state === "ending" ? `Trial ends ${p.ends}` : planTab(p)}</span>
         <h1 className="rp-h" id="rp-h" ref={heading} tabIndex={-1} data-day-head>
           {w.head}
         </h1>
         {w.line ? <p className="rp-p">{w.line}</p> : null}
-        {p.state === "ending" ? null : (
+        {state === "ending" ? null : (
           <ol className="rp-steps" aria-label="Your steps">
             {planSteps(p).map((s, k) => (
-              <li key={s.label} className={s.at} aria-current={s.at === "now" ? "step" : undefined}>
+              <li key={k} className={s.at} aria-current={s.at === "now" ? "step" : undefined}>
                 <i aria-hidden="true">{s.at === "done" ? <Ic n="check" /> : k + 1}</i>
                 <span>{s.label}</span>
                 {s.at === "done" ? <span className="sr-only">done</span> : null}
@@ -165,7 +285,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
             ))}
           </ol>
         )}
-        {p.state === "start" ? (
+        {state === "start" && p.picks.length ? (
           <>
             {picks(true)}
             {p.swap ? (
@@ -174,62 +294,62 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
               </button>
             ) : null}
           </>
-        ) : p.state === "waiting" ? (
-          sentRows(true)
-        ) : p.state === "ask" ? (
+        ) : null}
+        {state === "waiting" ? rows(p.sent, true) : null}
+        {state === "ask" ? answers(q!, true) : null}
+        {state === "won" ? (
           <div className="rp-asks">
-            <button type="button" className="m-btn m-btn-primary" data-plan-yes disabled={busy} onClick={() => void move(p.ask!.intro ? { type: "pipeline.introMark", id: p.ask!.intro, status: "made" } : { type: "pipeline.move", id: p.ask!.entry, stage: "replied" }, !!p.ask!.intro)}>
-              {p.ask!.intro ? `Yes, ${p.ask!.first} did` : `Yes, ${p.ask!.first} replied`}
-            </button>
-            <button type="button" className="m-btn m-btn-secondary" data-plan-notyet disabled={busy} onClick={() => void move({ type: "pipeline.hideRow", key: p.ask!.key }, false)}>
-              Not yet
-            </button>
-            <button type="button" className="rp-link" data-plan-no disabled={busy} onClick={() => void move(p.ask!.intro ? { type: "pipeline.introMark", id: p.ask!.intro, status: "declined" } : { type: "pipeline.close", id: p.ask!.entry, stage: "lost" })}>
-              {p.ask!.first} said no
-            </button>
-          </div>
-        ) : p.state === "won" ? (
-          <div className="rp-asks">
-            <button type="button" className="m-btn m-btn-primary" data-plan-ready title={p.won!.co.name ?? undefined} onClick={() => c.openCompany(p.won!.co.id)}>
-              <span className="rp-open">Open {p.won!.co.name ?? "this company"}</span>
-            </button>
-            <button type="button" className="rp-link" data-plan-booked disabled={busy} onClick={() => void move({ type: "pipeline.move", id: p.won!.entry, stage: "meeting" })}>
+            {/* Answered: what is left is the call. A follow-up on it is here too, since Follow up below leaves this deal out. */}
+            {p.won!.waits ? (
+              <button type="button" className="m-btn m-btn-primary" data-plan-reply onClick={() => goFollow(p.won!.entry, `${p.won!.named ? "Reply" : "Write back"} to ${p.won!.first}`, p.won!.co.name ?? "")}>
+                {p.won!.named ? `Reply to ${p.won!.first}` : "Write back"}
+              </button>
+            ) : null}
+            <button type="button" className={`m-btn ${p.won!.waits ? "m-btn-secondary" : "m-btn-primary"}`} data-plan-booked disabled={busy} onClick={() => void tap(p.won!, "booked")}>
               Call booked already
             </button>
+            {p.won!.waits ? null : (
+              <button type="button" className="m-btn m-btn-secondary" data-plan-again onClick={() => goFollow(p.won!.entry, `Follow up with ${p.won!.first}`, p.won!.co.name ?? "")}>
+                Follow up
+              </button>
+            )}
+            <button type="button" className="rp-link" data-plan-open title={p.won!.co.name ?? undefined} onClick={() => c.openCompany(p.won!.co.id)}>
+              <span className="rp-open">Open {p.won!.co.name ?? "this company"}</span>
+            </button>
           </div>
-        ) : (
-          <Ending p={p} />
-        )}
-        {more ? (
-          <button type="button" className="rp-link" onClick={() => c.openPage("pipeline")}>
-            See them all
-          </button>
         ) : null}
+        {state === "ending" ? <Ending p={p}>{p.talks.length ? rows(p.talks, false, "data-plan-talk") : null}</Ending> : null}
       </article>
 
-      {p.state === "start" && p.sent.length ? (
-        <article className="rp-card" data-plan-out>
-          <h2 className="rp-h2">Waiting for a reply</h2>
-          {sentRows(false)}
+      {p.also && !intro ? (
+        <article className="rp-card" data-plan-also>
+          <h2 className="rp-h2">{p.also.head}</h2>
+          {p.also.line ? <p className="rp-p">{p.also.line}</p> : null}
+          {answers(p.also, false)}
         </article>
       ) : null}
-      {p.state === "waiting" && p.picks[0] ? (
+      {under.length ? (
+        <article className="rp-card" data-plan-out>
+          <h2 className="rp-h2">{under.every((r) => r.waits) ? "Waiting for a reply" : "Your other notes"}</h2>
+          {rows(under, false)}
+        </article>
+      ) : null}
+      {one ? (
         <article className="rp-card" data-plan-next>
           <span className="rp-tab gold">Next note</span>
-          <h2 className="rp-h2">{p.picks[0].head}.</h2>
-          <p className="rp-p">{p.picks[0].sub}.</p>
-          <button type="button" className="m-btn m-btn-secondary rp-wide" data-plan-see disabled={busy} onClick={() => void see(p.picks[0], 0)}>
-            See note
-          </button>
+          <h2 className="rp-h2">{one.head}.</h2>
+          <p className="rp-p">{one.sub}.</p>
+          {/* Nobody to write to above: this note is the one main action. */}
+          {seeBtn(one, state === "waiting" && !p.sent[0]?.act, true)}
         </article>
       ) : null}
-      {p.state === "won" && p.picks.length ? (
+      {state === "won" && p.picks.length ? (
         <article className="rp-card" data-plan-more>
           <h2 className="rp-h2">{numWord(p.picks.length)} more to write to today</h2>
           {picks(false)}
         </article>
       ) : null}
-      {p.state === "ask" && p.connect ? (
+      {state === "ask" && p.connect && q!.kind !== "sent" ? (
         <article className="rp-card rp-con" data-plan-connect>
           <BrandLogo brand="gmail" size={28} named />
           <span className="rp-t">
@@ -243,43 +363,35 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
       ) : null}
 
       {note ? (
-        <PlanNoteCtx.Provider value={note.tab ? { tab: note.tab, why: note.why, skip: () => void skip(note.co) } : null}>
+        <PlanNoteCtx.Provider value={{ tab: note.tab, why: note.why, skip: note.swap ? () => void skip(note.co) : null, used: (n) => void opened(note.co.id, n), notYet: () => void opened(note.co.id, { no: true }) }}>
           <NextStepSheet key={note.co.id} id={note.co.id} rec={null} onClose={() => (setNote(null), void loadDay())} />
         </PlanNoteCtx.Provider>
       ) : null}
       {fRec ? (
-        <FollowUpSheet
-          f={pipe?.due.find((x) => x.id === fRec.id) ?? null}
-          rec={fRec}
-          me={c.me}
-          onClose={() => setFollow(null)}
-          onLater={() => (setFollow(null), void move({ type: "pipeline.snooze", id: fRec.id }))}
-          onReplied={fRec.ask ? () => (setFollow(null), void move({ type: "pipeline.move", id: fRec.id, stage: "replied" }, false)) : undefined}
-        />
+        <PlanNoteCtx.Provider value={{ title: follow!.title, tab: "", why: follow!.why, skip: null, used: (n) => void opened(fRec.company, n), notYet: () => void opened(fRec.company, { no: true }) }}>
+          <FollowUpSheet
+            f={pipe?.due.find((x) => x.id === fRec.id) ?? null}
+            rec={fRec}
+            me={c.me}
+            onClose={() => (setFollow(null), void loadDay())}
+            onLater={fRow?.act === "follow" ? () => (setFollow(null), void tap(fRow, "later")) : undefined}
+            onReplied={fRow?.waits ? () => (setFollow(null), replied(fRow)) : undefined}
+          />
+        </PlanNoteCtx.Provider>
       ) : null}
     </section>
   );
 }
 
-/** The trial's last days: their own conversations, their own counts, and what keeps them. */
-function Ending({ p }: { p: ReplyPlan }) {
+/** The trial's last days: their own conversations, their own counts, what closes, and what keeps it. */
+function Ending({ p, children }: { p: ReplyPlan; children: ReactNode }) {
   const c = useApp();
   const plan = c.me.plan;
   const pay = plan ? (plan.keep === "close" ? plan.prices.closeMonth : plan.founding ? FOUNDING_PRICE : plan.prices.month) : null;
   const tiles = planTiles(p.n);
   return (
     <>
-      <ul className="rp-rows">
-        {p.talks.slice(0, PLAN_ROWS).map((t) => (
-          <li key={t.entry} data-plan-talk={t.entry}>
-            <Av name={t.who} s={44} />
-            <span className="rp-t">
-              <b>{t.who}</b>
-              <small>{t.line}</small>
-            </span>
-          </li>
-        ))}
-      </ul>
+      {children}
       {tiles.length ? (
         <ul className="rp-tiles" data-n={tiles.length}>
           {tiles.map((t) => (
@@ -295,7 +407,7 @@ function Ending({ p }: { p: ReplyPlan }) {
           <button type="button" className="m-btn m-btn-primary" data-plan-keep={pay ?? undefined} onClick={() => openPlans("trial")}>
             Keep {keepName(plan)} · ${pay} a month
           </button>
-          <button type="button" className="rp-link" onClick={() => openPlans("trial")}>
+          <button type="button" className="rp-link" data-plan-free onClick={() => openPlans("trial", { free: true })}>
             See what stays on Free
           </button>
         </div>

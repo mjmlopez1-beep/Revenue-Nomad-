@@ -37,7 +37,11 @@ import { personDraftKey } from "@/lib/personDrafts";
 import { clearPersonDraft, flushPersonDraft, keepPersonDraft, usePersonDraft } from "../personDraftStore";
 import { useApp } from "../shell/pages";
 import { useLayer, useUi } from "../ui";
-import { PlanNoteSkip, PlanNoteTop } from "./planNote";
+import { PLAN_WAYS, PlanNoteSkip, PlanNoteTop, usePlanNote } from "./planNote";
+import { OtherWays } from "../send/Send";
+import { asksFirst } from "@/lib/paths/ties";
+import { askByName, meetWords } from "@/lib/firstReplyWords";
+import { asAsk } from "../pipelineStore";
 import { COMPANY_PRICE } from "@/lib/tableFields";
 import { freeCompanyNow, planStateWords } from "../display";
 import { useToast } from "../../ui/shared";
@@ -668,7 +672,9 @@ export function MapWait({ state, hasText, onRetry }: { state: "loading" | "slow"
 /** The drafted ask (the route's first step), editable, opened in the member's own mail or copied. Never sent from here. */
 export function AskSheet({ route, company, companyId, onClose, onSent }: { route: RouteView; company: string; companyId: string; onClose: () => void; /** The member says the note went out (asked in the sheet once it is copied or opened in their mail). */ onSent: () => void }) {
   const step = route.steps.find((s) => s.note) ?? route.steps[0];
-  const routeNote = step?.note ?? null;
+  // From Home's plan: the note first, one way to send it, and an ask that names who to meet, never the seat that may be empty.
+  const plan = usePlanNote();
+  const routeNote = step?.note ? (plan && route.between > 0 ? { ...step.note, body: askByName(step.note.body, meetWords(route.nodes, company), company) } : step.note) : null;
   // Their address: the route's own, else the member's own for them from any source (app/post/recipient.ts).
   const noteName = routeNote && !/^(their|whoever)\b/i.test(routeNote.to) ? routeNote.to : null;
   // Enrich with Clay for them where there is no address: their record, or the member's own contact (app/post/recipient.ts).
@@ -699,12 +705,46 @@ export function AskSheet({ route, company, companyId, onClose, onSent }: { route
   const toast = useToast();
   // On the one overlay system: focus goes in, Tab stays inside, Escape closes it, focus goes back.
   const sheetRef = useRef<HTMLDivElement>(null);
-  const sentAsk = useSentAsk(() => (onSent(), onClose()), onClose);
+  const sentAsk = useSentAsk(() => (onSent(), onClose()), onClose, plan);
   const close = sentAsk.close;
   useLayer(sheetRef, { onEscape: close, tab: "trap", first: (root) => root.querySelector<HTMLElement>("h2") });
   const gmail = note ? gmailLink(note.email, subject, body) : null;
   // Copied or opened in their mail: the sheet asks whether it went, each time.
-  const use = sentAsk.ask;
+  const use = (before = "") => (plan?.used({ to: routeTo(route), ...asAsk(asksFirst(route)), route: route.id }), sentAsk.ask(before));
+  const copy = () => void navigator.clipboard?.writeText(`${subject}\n\n${body}`).then(() => use("Note copied."), () => toast("That didn't copy. Select the note and copy it yourself.", true));
+  const noteBox = <textarea value={body} maxLength={2000} onChange={(e) => change(subject, e.target.value)} aria-label="Message" />;
+  const subjectBox = <SubjectBox className="wp-subj" value={subject} onChange={(v) => change(v, body)} label="Subject" />;
+  const inGmail = gmail ? (
+    <a className="m-btn m-btn-primary" href={gmail} target="_blank" rel="noreferrer" onClick={() => use()}>
+      <Ic n="send" />
+      Open in Gmail
+    </a>
+  ) : null;
+  const copyBtn = (
+    <button type="button" className={`m-btn ${gmail ? "m-btn-secondary" : "m-btn-primary"}`} onClick={copy}>
+      <Ic n="copy" />
+      Copy note
+    </button>
+  );
+  const otherMail = gmail ? (
+    <a className="m-btn m-btn-secondary" href={mailtoLink(note!.email, subject, body)} onClick={() => use()}>
+      Another mail app
+    </a>
+  ) : null;
+  const noMail = note && !gmail ? (
+    // Their address isn't on file for the member: say so; Copy note is the way to send it.
+    <div className="wp-ask-ne">
+      <NoEmail first={note.to.split(" ")[0]} look="ui3" clayAt={clayAt} />
+    </div>
+  ) : null;
+  const ownNote = ownWords && note ? (
+    <p className="m-small" data-note-kept style={{ marginTop: 8 }}>
+      Your version of this note is kept. It opens the same way wherever you write to {note.to.split(" ")[0]}.{" "}
+      <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => change(note.subject, note.body)}>
+        Use Merlin&apos;s draft again
+      </button>
+    </p>
+  ) : null;
   return (
     <div className="m-scrim" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div ref={sheetRef} className="m-sheet wp-ask" role="dialog" aria-modal="true" aria-labelledby="wp-ask-h">
@@ -719,56 +759,61 @@ export function AskSheet({ route, company, companyId, onClose, onSent }: { route
           </div>
         ) : (
         <>
-        <PlanNoteTop />
-        <p className="m-eyebrow cobalt">{route.chain}</p>
-        <h2 className="m-h2" id="wp-ask-h" tabIndex={-1} style={{ marginTop: 8 }}>
-          {step?.title ?? `A note about ${company}`}
-        </h2>
-        {note ? (
+        {plan ? (
+          <div className="rp-ask-top">
+            <h2 className="m-h2" id="wp-ask-h" tabIndex={-1}>
+              {step?.title ?? `A note about ${company}`}
+            </h2>
+            <button type="button" className="m-iconbtn sm plain" aria-label="Close" onClick={onClose}>
+              <Ic n="x" />
+            </button>
+          </div>
+        ) : (
+          <>
+            <p className="m-eyebrow cobalt">{route.chain}</p>
+            <h2 className="m-h2" id="wp-ask-h" tabIndex={-1} style={{ marginTop: 8 }}>
+              {step?.title ?? `A note about ${company}`}
+            </h2>
+          </>
+        )}
+        {note && plan ? (
+          <>
+            <PlanNoteTop />
+            {noteBox}
+            {ownNote}
+            <p className="m-small rp-to">
+              To {note.to}
+              {note.email ? ` · ${note.email}` : null}
+            </p>
+            {subjectBox}
+            <div className="m-acts wp-acts rp-ways">
+              {inGmail ?? copyBtn}
+              <OtherWays tuck label={PLAN_WAYS}>
+                {noMail}
+                {gmail ? copyBtn : null}
+                {otherMail}
+                <button type="button" className="m-btn m-btn-secondary" data-plan-marksent onClick={() => (onSent(), onClose())}>
+                  Mark as sent
+                </button>
+                <PlanNoteSkip />
+                <p className="m-small">Merlin drafts, you send. Nothing goes out until you press Send in your own mail.</p>
+              </OtherWays>
+            </div>
+          </>
+        ) : note ? (
           <>
             <p className="m-small" style={{ marginTop: 8 }}>
               To {note.to}
               {note.email ? ` · ${note.email}` : `. No email yet for ${note.to.split(" ")[0]}: copy the note and send it where you reach them.`} Drafted by Merlin from what you both have on file. Change anything.
             </p>
-            <SubjectBox className="wp-subj" value={subject} onChange={(v) => change(v, body)} label="Subject" />
-            <textarea value={body} maxLength={2000} onChange={(e) => change(subject, e.target.value)} aria-label="Message" />
-            {ownWords && (
-              <p className="m-small" data-note-kept style={{ marginTop: 8 }}>
-                Your version of this note is kept. It opens the same way wherever you write to {note.to.split(" ")[0]}.{" "}
-                <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => change(note.subject, note.body)}>
-                  Use Merlin&apos;s draft again
-                </button>
-              </p>
-            )}
-            {!gmail && (
-              // Their address isn't on file for the member: say so; Copy note is the way to send it.
-              <div className="wp-ask-ne">
-                <NoEmail first={note.to.split(" ")[0]} look="ui3" clayAt={clayAt} />
-              </div>
-            )}
+            {subjectBox}
+            {noteBox}
+            {ownNote}
+            {noMail}
             <div className="m-acts wp-acts">
-              {gmail ? (
-                <a className="m-btn m-btn-primary" href={gmail} target="_blank" rel="noreferrer" onClick={() => use()}>
-                  <Ic n="send" />
-                  Open in Gmail
-                </a>
-              ) : null}
-              <button
-                type="button"
-                className={`m-btn ${gmail ? "m-btn-secondary" : "m-btn-primary"}`}
-                onClick={() => {
-                  void navigator.clipboard?.writeText(`${subject}\n\n${body}`).then(() => use("Note copied."), () => toast("That didn't copy. Select the note and copy it yourself.", true));
-                }}
-              >
-                <Ic n="copy" />
-                Copy note
-              </button>
-              {gmail ? (
-                <a className="m-btn m-btn-secondary" href={mailtoLink(note.email, subject, body)} onClick={() => use()}>
-                  Another mail app
-                </a>
-              ) : null}
-              <PlanNoteSkip />
+              {inGmail}
+              {copyBtn}
+              {otherMail}
               <button type="button" className="m-btn m-btn-ghost" onClick={onClose}>
                 Close
               </button>

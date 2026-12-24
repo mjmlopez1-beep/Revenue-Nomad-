@@ -1257,8 +1257,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     // A member's first unlock is a moment: its toast carries the open lock (Fractions, quiet on a dark surface).
     const first = firstUnlock ? { art: <Spot name="unlocked" size={44} on="pine" ember /> } : undefined;
     // Credits spent: the toast always comes, with Undo. Day 1's card (quiet) says it in place: "1 credit used · 35 → 34".
-    if (opts?.quiet) {
-      /* the caller shows it */
+    if (opts?.quiet || free) {
+      /* the caller shows it: a free email takes its place on the note's To line, which a message would cover */
     } else if (r.undo) spent(firstUnlock ? `${r.message} It stays unlocked for you.` : r.message, r.undo);
     else if (t.field === "identity" || (/^Unlocked/.test(r.message) && !plain)) toast(r.message, false, first);
     else if (firstUnlock) toast("Unlocked, and it stays unlocked for you. Add a fact you know and you earn the credit back.", false, first);

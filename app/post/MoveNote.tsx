@@ -18,6 +18,8 @@
  * type), and "Approve and send" sends the note from the member's own Gmail after 30 seconds to
  * undo. Once it went, the server does what Mark as sent does (`sendAs.effect`), and the page's
  * own follow-on runs (`sendAs.onGmailSent`). Off: the sheet is exactly as before.
+ *
+ * Opened from Home's plan (ui3/planNote.tsx) it is the note first, one button to send it, and everything else behind Other ways.
  */
 import { CONTACT_SAY, FREE_SAY } from "@/lib/priceWords";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -33,7 +35,7 @@ import { IconExternal, useToast } from "../ui/shared";
 import { copyText } from "./hooks";
 import { Sheet, useUi } from "./ui";
 import { useFreeEmail } from "./ui3/homeDayStore";
-import { PlanNoteSkip, PlanNoteTop } from "./ui3/planNote";
+import { PLAN_WAYS, PlanNoteSkip, PlanNoteTop, usePlanNote } from "./ui3/planNote";
 import { startSeatMessage, openConversation } from "./Messages";
 import { VoiceLine } from "./Voice";
 import { IntroBlock } from "./network/IntroWhy";
@@ -143,6 +145,7 @@ export function NoteSheet({
 }) {
   const ui = useUi();
   const toast = useToast();
+  const plan = usePlanNote();
   const facts = useMemo(() => given ?? noteFacts(m, row, me, typeof window === "undefined" ? "" : window.location.origin), [given, m, row, me]);
   const voice = me.voice ?? null;
   const draft = useMemo(() => (facts ? draftNote(facts, voice) : null), [facts, voice]);
@@ -220,7 +223,7 @@ export function NoteSheet({
     t.style.height = "auto";
     t.style.height = `${t.scrollHeight + 2}px`;
   }, [body]);
-  const sentAsk = useSentAsk(() => onSent(undefined, !!facts && noteAsks(facts)), onClose);
+  const sentAsk = useSentAsk(() => onSent(undefined, !!facts && noteAsks(facts)), onClose, plan);
   if (!facts || !draft) return null;
   // Not enough to make this relevant yet: what is missing and the fixes, never a weak note (the member's own words, kept, still open).
   if (draft.gate && !kept.draft)
@@ -254,6 +257,9 @@ export function NoteSheet({
   // Copied, or opened in their mail: nothing went out yet, so no stage changes. Merlin asks, and one tap says it went
   // (owner audit, Dec 22, 2026). An invite to connect keeps the note as it reads now: it opens the conversation when they claim the seat.
   const record = (before = "") => {
+    // Home's plan keeps who it went to, as Mark as sent would record it, until they say whether it did.
+    const as = sendAs?.effect && sendAs.effect.type !== "pipeline.followed" ? sendAs.effect : null;
+    plan?.used({ to: as?.to ?? moveSent(m).to, ...asAsk(help || !!as?.intro) });
     // The page asks it itself (Home), else the question takes the sheet.
     if (onUsed) (before && toast(before), onUsed());
     else sentAsk.ask(before);
@@ -312,9 +318,11 @@ export function NoteSheet({
   const posting = m.do === "reply" && m.open?.posting && m.open.posting !== "locked" ? webLink(m.open.posting) : null;
   // Approve and send is the one main button: the other ways sit behind one link. Without it, or with no address yet, they stay in view.
   const tuck = sendable && !!gmail;
+  // From Home's plan, with nothing better to lead: Open in Gmail alone, and the rest behind Other ways.
+  const planMail = !!plan && !!gmail && !sendable && !onMerlin;
   // No address on file for them: say so, with the next steps (unlock it; or find them on LinkedIn with the note
   // copied, add their email for a credit, Enrich with Clay), never a bare Gmail. Nothing is sent from here.
-  const noEmail = (
+  const noEmail = (part?: "first" | "rest") => (
     <NoEmail
       look="sheet"
       first={first}
@@ -328,12 +336,87 @@ export function NoteSheet({
       why={way.kind === "know" ? noEmailWhy(first, way.person.src, googleOn) : null}
       findFree={ways.findFree}
       copy={() => void copy()}
+      part={part}
     />
   );
   const markSent = (
-    <button type="button" className={`btn ${tuck ? "mn-go" : "mn-done"}`} onClick={() => onSent(undefined, help)}>
+    <button type="button" className={`btn ${plan || tuck ? "mn-go" : "mn-done"}`} onClick={() => onSent(undefined, help)}>
       {sentLabel}
     </button>
+  );
+  const promise = (
+    <p className="mn-promise">
+      <svg className="mn-shield" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">
+        <path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z" />
+        <path d="m9 12 2 2 4-4" />
+      </svg>
+      <SendPromise
+        more
+        off={
+          <span>
+            <b>Merlin drafts, you send.</b> Merlin never sends for you.
+            <span className="mn-promise-more">
+              {" "}
+              {onMerlin
+                ? "Message on Merlin goes to their Merlin inbox when you press it. The mail buttons open a draft in your own mail."
+                : "This opens as a draft in your own mail, and nothing goes out until you press Send there. Merlin never reads your email."}
+            </span>
+          </span>
+        }
+      />
+    </p>
+  );
+  // Who it goes to and its subject: over the note, or under it from Home's plan, where the note comes first.
+  const address = (
+    <>
+      {sendable ? (
+        <ToInput
+          id="mn-to"
+          value={toAddr}
+          onChange={setToAddr}
+          name={to?.name ?? null}
+          from={
+            to?.email && toAddr.trim().toLowerCase() === to.email.toLowerCase()
+              ? to.from === "your own contacts" ? "from your own contacts" : "a contact you unlocked"
+              : !to?.email && own && toAddr.trim().toLowerCase() === own.email.toLowerCase()
+                ? RECIPIENT_WORDS[own.from]
+                : !to?.email && buyer?.email === "locked"
+                  ? `${first}'s email is on the record, ${freeEmail ? FREE_SAY : CONTACT_SAY}. Or type an address you have.`
+                  : null
+          }
+        />
+      ) : !onMerlin || to?.email || ownEmail ? (
+        <div className="mn-field">
+          <span className="mn-k">To</span>
+          {to?.email || ownEmail ? (
+            <>
+              <span className="mn-v">
+                {to?.name} <span className="mn-addr">{to?.email ?? ownEmail}</span>
+              </span>
+              <span className="mn-from">{to?.email ? (to.from === "your own contacts" ? "from your own contacts" : "a contact you unlocked") : own ? RECIPIENT_WORDS[own.from] : ""}</span>
+            </>
+          ) : (
+            <span className="mn-v mn-v-none">
+              {buyer?.email === "locked"
+                ? freeEmail
+                  ? `${freeEmailWords(first)} Or copy the note.`
+                  : `${lockedEmailWords(first)} Or copy the note.`
+                : to
+                  ? `No email yet for ${first}.`
+                  : facts.kind === "roleCold" || m.open
+                    ? `${hiringManager(m.open?.title ?? facts.role)}. Copy the note and send it where the posting says.`
+                    : "Nobody named here yet. Copy the note, or find who decides first."}
+            </span>
+          )}
+        </div>
+      ) : null}
+      <div className="mn-field">
+        <label className="mn-k" htmlFor="mn-subject">
+          Subject
+        </label>
+        <SubjectBox id="mn-subject" className="mn-subject" value={subject} onChange={(v) => change(v, body)} />
+      </div>
+    </>
   );
   const len = [...body].length;
   if (sentAsk.open)
@@ -352,7 +435,7 @@ export function NoteSheet({
         <div className="mn-foot">
           <SendAsk />
           <div className="mn-acts">
-            {posting && (
+            {posting && !plan && (
               <a className="btn btn-pine mn-go" href={posting} target="_blank" rel="noreferrer">
                 <IconExternal size={14} /> Open the posting
               </a>
@@ -363,13 +446,24 @@ export function NoteSheet({
               </button>
             )}
             {sendable && (
-              <button type="button" className={`btn${posting ? "" : " btn-pine"} mn-go sd-approve`} disabled={approve.busy} aria-busy={approve.busy} onClick={approveIt}>
+              <button type="button" className={`btn${posting && !plan ? "" : " btn-pine"} mn-go sd-approve`} disabled={approve.busy} aria-busy={approve.busy} onClick={approveIt}>
                 <SendIcon /> {approve.busy ? "Sending" : "Approve and send"}
               </button>
             )}
-            {!gmail && noEmail}
-            <OtherWays tuck={tuck}>
-            {gmail ? (
+            {!gmail && noEmail(plan ? "first" : undefined)}
+            {planMail ? (
+              <a className="btn btn-pine mn-go" href={gmail!} target="_blank" rel="noreferrer" onClick={() => record()}>
+                <BrandLogo brand="gmail" size={16} named /> Open in Gmail
+              </a>
+            ) : null}
+            <OtherWays tuck={!!plan || tuck} label={plan ? PLAN_WAYS : undefined}>
+            {plan && posting ? (
+              <a className="btn mn-go" href={posting} target="_blank" rel="noreferrer">
+                <IconExternal size={14} /> Open the posting
+              </a>
+            ) : null}
+            {plan && !gmail ? noEmail("rest") : null}
+            {gmail && !planMail ? (
               <a className={`btn${onMerlin || posting || sendable ? "" : " btn-pine"} mn-go`} href={gmail} target="_blank" rel="noreferrer" onClick={() => record()}>
                 <BrandLogo brand="gmail" size={16} named /> Open in Gmail
               </a>
@@ -384,38 +478,23 @@ export function NoteSheet({
                 Another mail app
               </a>
             )}
-            {tuck && markSent}
+            {(plan || tuck) && markSent}
+            {plan ? promise : null}
+            <PlanNoteSkip />
             </OtherWays>
           </div>
-          <div className="mn-last">
-          <p className="mn-promise">
-            <svg className="mn-shield" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">
-              <path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z" />
-              <path d="m9 12 2 2 4-4" />
-            </svg>
-            <SendPromise
-              more
-              off={
-                <span>
-                  <b>Merlin drafts, you send.</b> Merlin never sends for you.
-                  <span className="mn-promise-more">
-                    {" "}
-                    {onMerlin
-                      ? "Message on Merlin goes to their Merlin inbox when you press it. The mail buttons open a draft in your own mail."
-                      : "This opens as a draft in your own mail, and nothing goes out until you press Send there. Merlin never reads your email."}
-                  </span>
-                </span>
-              }
-            />
-          </p>
-            {!tuck && markSent}
-          </div>
-          <PlanNoteSkip />
+          {plan ? null : (
+            <div className="mn-last">
+              {promise}
+              {!tuck && markSent}
+            </div>
+          )}
         </div>
       }
     >
       <div className="mn">
         <PlanNoteTop />
+        {plan ? null : (
         <div className="mn-why">
           {to ? (
             <div className="mn-who">
@@ -449,59 +528,15 @@ export function NoteSheet({
             </div>
           )}
         </div>
+        )}
 
-        <div className="mn-fields">
-          {sendable ? (
-            <ToInput
-              id="mn-to"
-              value={toAddr}
-              onChange={setToAddr}
-              name={to?.name ?? null}
-              from={
-                to?.email && toAddr.trim().toLowerCase() === to.email.toLowerCase()
-                  ? to.from === "your own contacts" ? "from your own contacts" : "a contact you unlocked"
-                  : !to?.email && own && toAddr.trim().toLowerCase() === own.email.toLowerCase()
-                    ? RECIPIENT_WORDS[own.from]
-                    : !to?.email && buyer?.email === "locked"
-                      ? `${first}'s email is on the record, ${freeEmail ? FREE_SAY : CONTACT_SAY}. Or type an address you have.`
-                      : null
-              }
-            />
-          ) : !onMerlin || to?.email || ownEmail ? (
-            <div className="mn-field">
-              <span className="mn-k">To</span>
-              {to?.email || ownEmail ? (
-                <>
-                  <span className="mn-v">
-                    {to?.name} <span className="mn-addr">{to?.email ?? ownEmail}</span>
-                  </span>
-                  <span className="mn-from">{to?.email ? (to.from === "your own contacts" ? "from your own contacts" : "a contact you unlocked") : own ? RECIPIENT_WORDS[own.from] : ""}</span>
-                </>
-              ) : (
-                <span className="mn-v mn-v-none">
-                  {buyer?.email === "locked"
-                    ? freeEmail
-                      ? `${freeEmailWords(first)} Or copy the note.`
-                      : `${lockedEmailWords(first)} Or copy the note.`
-                    : to
-                      ? `No email yet for ${first}.`
-                      : facts.kind === "roleCold" || m.open
-                        ? `${hiringManager(m.open?.title ?? facts.role)}. Copy the note and send it where the posting says.`
-                        : "Nobody named here yet. Copy the note, or find who decides first."}
-                </span>
-              )}
-            </div>
-          ) : null}
-          <div className="mn-field">
-            <label className="mn-k" htmlFor="mn-subject">
-              Subject
-            </label>
-            <SubjectBox id="mn-subject" className="mn-subject" value={subject} onChange={(v) => change(v, body)} />
-          </div>
+        <div className={`mn-fields${plan ? " rp-first" : ""}`}>
+          {plan ? null : address}
           <label className="sr-only" htmlFor="mn-body">
             Your note
           </label>
           <textarea ref={box} id="mn-body" className="mn-body" value={body} rows={8} maxLength={MAX} onChange={(e) => change(subject, e.target.value)} />
+          {plan ? address : null}
         </div>
         {ownWords && (
           <p className="mn-kept" data-note-kept>
@@ -511,7 +546,7 @@ export function NoteSheet({
             </button>
           </p>
         )}
-        {(draft.improve ?? []).some((f) => f.key === "seat") && !ownWords && (
+        {(draft.improve ?? []).some((f) => f.key === "seat") && !ownWords && !plan && (
           <p className="mn-improve" data-note-improve>
             <span>Make this note more personal.</span>{" "}
             <button type="button" className="mn-kept-reset" data-fix="seat" onClick={() => ui.openAdd({ mine: true })}>
@@ -534,7 +569,7 @@ export function NoteSheet({
             {approve.err}
           </p>
         )}
-        <VoiceLine me={me} onClaude={onClaude} />
+        {plan ? null : <VoiceLine me={me} onClaude={onClaude} />}
       </div>
     </Sheet>
   );

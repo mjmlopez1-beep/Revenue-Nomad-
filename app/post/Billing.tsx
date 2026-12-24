@@ -65,7 +65,7 @@ import { PageHead } from "../ui/system";
 
 /** Where the plans were opened from: an upgrade moment. */
 export type PlansFrom = "trial" | "views" | "bench" | "credits" | "slack" | "claude" | "radar" | "crystal" | "proposals" | "billing" | "locked" | "followup";
-type Ask = { from: PlansFrom; caught?: number };
+type Ask = { from: PlansFrom; caught?: number; free?: boolean };
 
 let asked: Ask | null = null;
 const subs = new Set<() => void>();
@@ -73,8 +73,8 @@ const setAsk = (a: Ask | null) => {
   asked = a;
   subs.forEach((f) => f());
 };
-/** Open the plans sheet. `caught`: a second saved view's new roles in the last 30 days. */
-export function openPlans(from: PlansFrom, extra: { caught?: number } = {}) {
+/** Open the plans sheet. `caught`: a second saved view's new roles in the last 30 days. `free`: "See what stays on Free", so the comparison leads. */
+export function openPlans(from: PlansFrom, extra: { caught?: number; free?: boolean } = {}) {
   setAsk({ from, ...extra });
   sendSignal("pro_view", `plans_${from}`);
   step("plan", { stage: "plans_opened" });
@@ -586,12 +586,13 @@ function PricingSheet({ plan, a, onClose }: { plan: PlanView; a: Ask; onClose: (
   const canMove = onPro && plan.tier === "pro" && (!plan.proStartsAt || !!plan.closeFromTrial) && !closeHidden();
   const trial = plan.name === "trial";
   // "Your trial ends soon" only in the trial's last 3 days: on day 1 it would read as a countdown.
-  const title = plan.notLooking && a.from === "trial" ? (plan.ending ? "Your trial ends soon" : "Plans") : trial && (a.from === "billing" || a.from === "trial") ? keepCta(plan) : TITLE[a.from];
+  const title = a.free ? "What stays on Free" : plan.notLooking && a.from === "trial" ? (plan.ending ? "Your trial ends soon" : "Plans") : trial && (a.from === "billing" || a.from === "trial") ? keepCta(plan) : TITLE[a.from];
   return (
     <Sheet title={title} onClose={onClose} dialog className="bl-sheet">
       <div className="bl-sheet-in">
         {/* The Pro welcome: The keep (Fractions, quiet, on its white field), the trail ending at its door, violets on the hill. The scene's one home, and the only violet in the app. */}
         {onPro ? <Scene kind="castle" pro on="white" className="bl-welcome-art" /> : null}
+        {a.free ? <CompareTable current="free" open /> : (
         <p className="bl-lead">
           {onPro
             ? plan.proStartsAt
@@ -601,11 +602,12 @@ function PricingSheet({ plan, a, onClose }: { plan: PlanView; a: Ask; onClose: (
                 : `You're on Pro. Ultra adds proposals drafted from your call, sent and signed${plan.closeUntil ? `, and it's yours until ${day(plan.closeUntil)}` : ""}.`
             : leadFor(plan, a)}
         </p>
+        )}
         {!onPro && a.from === "credits" && <TopupLine plan={plan} emphasis />}
         {(!onPro || canMove || plan.subscribed) && <PlanCards plan={plan} from={a.from} onDone={onClose} />}
         {/* Open data on paid plans: the one line, on every plans sheet, small under the cards. */}
         <p className="pc-foot">{OPEN_LINE}</p>
-        <CompareTable current={plan.name === "pro" ? plan.tier : plan.name === "free" ? "free" : undefined} />
+        {a.free ? null : <CompareTable current={plan.name === "pro" ? plan.tier : plan.name === "free" ? "free" : undefined} />}
         {!onPro && a.from !== "credits" && <TopupLine plan={plan} />}
         <div className="bl-sheet-foot">
           <p className="tp-small muted">

@@ -294,7 +294,7 @@ export function nextStepOf(x: { name: string | null; status: CompanyStatus; way:
   if (ask?.state === "asked") return { key: "nudge", label: `Nudge ${firstName(ask.who)}`, due, late };
   if (x.status.key === "reach") return { key: x.way.catchUp ? "write" : x.way.kind === "intro" || x.way.kind === "held" ? "ask" : x.way.kind === "find" ? "find" : x.way.kind === "locked" ? "open" : "write", label: x.way.button, due: null, late: 0 };
   if (!isOpen(x.status.key)) return NONE;
-  if (deal && waitsOnMember(deal, x.lastOut)) return { key: "reply", label: deal.to.name ? `Reply to ${firstName(deal.to.name)}` : "Write back", due, late };
+  if (deal && waitsOnMember(deal, x.lastOut)) return { key: "reply", label: deal.to.name && !deal.other ? `Reply to ${firstName(deal.to.name)}` : "Write back", due, late };
   return { key: "follow", label: "Follow up", due, late };
 }
 

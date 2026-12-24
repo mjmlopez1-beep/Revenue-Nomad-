@@ -8,12 +8,33 @@ export const firstReplyOn = (): boolean => process.env.RN_FIRST_REPLY === "1";
 export const FREE_EMAILS = 3;
 
 export const PLAN_TAB = "Your first reply";
+/** Where a reply, a call or a client is on file from before. */
+export const PLAN_TAB_NEXT = "Your next reply";
 
 /** The rule in one sentence: the Terms, and How credits work for a member it is for. */
-export const FREE_EMAILS_SAY = `In a trial, up to ${FREE_EMAILS} emails open free, for the people "${PLAN_TAB}" suggests on Home.`;
+export const FREE_EMAILS_SAY = `In a trial, up to ${FREE_EMAILS} emails open free, for the people Home suggests you write to.`;
 /** The credit history's line for an email opened free, and the refusal when one no longer is. */
-export const FREE_EMAIL_LINE = "Free email for your first reply";
+export const FREE_EMAIL_LINE = "Free email in your trial";
 export const FREE_EMAIL_GONE = "That email isn't free anymore, so nothing was spent. Reload to see its price.";
+
+/* The note it opens asks to meet a person by name. "Whoever leads Sales" can be the very seat that is empty. */
+/** A person on a way in, as its route has them (lib/paths/types.ts RouteNode). */
+type OnWay = { label: string; sub?: string | null; locked?: boolean; company?: boolean; at?: string };
+/** Who on file decides there, in the introducer's words: "Tom, your CEO" to someone who works there too. Null with nobody named. */
+export function meetWords(nodes: readonly OnWay[], company: string): string | null {
+  const last = nodes[nodes.length - 1];
+  if (nodes.length < 3 || last.locked || last.company || /^(their|who|whoever|this|someone)\b/i.test(last.label)) return null;
+  const title = (last.sub ?? "").replace(/(\s*·\s*|^)decides\b.*$/i, "").trim();
+  if (!title) return `${last.label} at ${company}`;
+  return nodes[nodes.length - 2].at === "works" ? `${last.label.split(" ")[0]}, your ${title}` : `${last.label}, the ${title} at ${company}`;
+}
+export const meetAnyone = (company: string): string => `the right person at ${company}`;
+/** A route's own note (lib/paths/words.ts), asking to meet that person. */
+export function askByName(body: string, meet: string | null, company: string): string {
+  const to = `introducing me to ${meet ?? meetAnyone(company)}?`;
+  const t = body.replace(/pointing me to the person who leads [^?\n]+ there\?/, to).replace(/introducing us\?/, to);
+  return meet ? t.replace(/to meet the team at [^\n]+?(?=\. If it feels right)/, `to meet ${meet}`) : t;
+}
 
 /** Fixed labels only (lib/steps/spec.ts "first_reply"): never who, never which company. */
 export const PLAN_STEPS = ["shown", "note", "sent", "follow", "reply", "call"] as const;

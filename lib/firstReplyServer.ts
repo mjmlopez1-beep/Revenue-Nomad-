@@ -3,12 +3,17 @@ import { FREE_EMAILS, firstReplyOn } from "./firstReplyWords";
 import { planOf } from "./plan";
 import type { State } from "./table";
 
-/** The member's trial when the plan is for them: on it now, set-up done, and looking for a client. Null for everyone else, and while RN_FIRST_REPLY is off. */
-export function planTrial(s: Pick<State, "billing" | "profiles">, memberId: string, nowMs: number): { from: string; ends: string } | null {
+/**
+ * The member's trial when the plan is for them: its days aren't over, set-up done, and looking for a client. Null for everyone
+ * else, and while RN_FIRST_REPLY is off. Paying in the trial keeps the plan to the trial's own end (`paid`).
+ */
+export function planTrial(s: Pick<State, "billing" | "profiles">, memberId: string, nowMs: number): { from: string; ends: string; paid?: true } | null {
   if (!firstReplyOn()) return null;
   const rec = s.billing?.members?.[memberId];
   const p = s.profiles[memberId];
-  return planOf(rec, nowMs) === "trial" && rec?.trialStartedAt && rec.trialEndsAt && p?.onboarded && !p.setupLater && p.looking !== false ? { from: rec.trialStartedAt, ends: rec.trialEndsAt } : null;
+  if (!rec?.trialStartedAt || !rec.trialEndsAt || Date.parse(rec.trialEndsAt) <= nowMs || !p?.onboarded || p.setupLater || p.looking === false) return null;
+  const plan = planOf(rec, nowMs);
+  return plan === "free" ? null : { from: rec.trialStartedAt, ends: rec.trialEndsAt, ...(plan === "trial" ? {} : { paid: true as const }) };
 }
 
 /** The emails the plan opened free for them so far, ever: the ledger's own lines. */

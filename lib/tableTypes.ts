@@ -1766,8 +1766,8 @@ export type Action =
    *  - intro: the member asked the other member in a conversation for an intro at the seat's company.
    *    introMark: either side marks an intro made, declined or back to asked.
    */
-  | { type: "pipeline.sent"; companyId: string; channel?: Channel; to?: { name?: string | null; role?: string | null; google?: boolean }; from?: "network" | "record"; intro?: boolean; /** Sent from Warm paths (RN_WARM2): follow up in a week. */ week?: boolean; /** The member's "Mark as sent": answered "Moved to Sent." and kept for Undo (pipeline.unsent). */ mark?: boolean }
-  | { type: "pipeline.followed"; id: string }
+  | { type: "pipeline.sent"; companyId: string; channel?: Channel; to?: { name?: string | null; role?: string | null; google?: boolean }; from?: "network" | "record"; intro?: boolean; /** Sent from Warm paths (RN_WARM2): follow up in a week. */ week?: boolean; /** The member's "Mark as sent": answered "Moved to Sent." and kept for Undo (pipeline.unsent). */ mark?: boolean; /** "Yes, I sent it" on Home's plan: refused when the company's deal has moved on since (lib/pipeline.ts noteSeen). */ seen?: string }
+  | { type: "pipeline.followed"; id: string; seen?: string }
   | { type: "pipeline.snooze"; id: string }
   /** Home's Late card: hide these deals' late reminders until their next move changes (Hide this, Clear all), or `undo` that. */
   | { type: "pipeline.hideLate"; ids: string[]; undo?: boolean }

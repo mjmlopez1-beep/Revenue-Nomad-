@@ -18,12 +18,13 @@
 import { Room } from "./room";
 import { took } from "./slow";
 import { movesFor, ledBy, warmFor, type MovesAnswer } from "./movesView";
-import { buildMove, moveFacts } from "./moves";
+import { SNOOZE_DAYS, buildMove, moveFacts, type Move } from "./moves";
 import { radarView } from "./radar";
 import { companiesIn, sigAgeDays, type RadarDayCount } from "./radar/types";
-import { committedVersion, loadSeed, loadState, memberByToken, zoneOf } from "./table";
+import { committedVersion, loadSeed, loadState, memberByToken, memberOwnCompanyIds, tableInternals as T, zoneOf, type Member, type Seed, type State } from "./table";
 import type { CompanyRec, Me } from "./tableTypes";
-import { pipelineViewFor } from "./pipelineActions";
+import { openedFor, pipelineViewFor } from "./pipelineActions";
+import { companyInternalOf, wayInOf } from "./paths/ways";
 import { FOLLOW_UP_BUSINESS_DAYS, LINE, dayOf, isOpen, monthlyValue, shortDay, wonActive, type PipelineEntry, type PipelineRec, type PipelineView, type Stage } from "./pipeline";
 import { businessDaysSince, dealMoves } from "./dealMoves";
 import { askAnswers, companyRecords } from "./company/records";
@@ -36,9 +37,9 @@ import { movesIn as caseReads } from "./caseShare/store";
 import { moveHead, moveLine } from "./caseShare/types";
 import { soonFor } from "./soon";
 import { isLate, nextOf } from "../app/post/pipeline/model";
-import { FREE_EMAILS, PLAN_POOL, firstReply, reachedSteps, type PlanStep, firstReplyOn, planPicks, type ReplyPlan } from "./firstReply";
+import { FREE_EMAILS, LAST_DAYS, PLAN_POOL, firstReply, noteTo, reachedSteps, type PlanStep, firstReplyOn, planPicks, type ReplyPlan } from "./firstReply";
 import { freeEmails, planTrial } from "./firstReplyServer";
-import { AWAY_DAYS, TARGETS_SHOWN, addedWords, type DayAway, type DayCo, type DayDeal, type DayFollow, type DayPick, type DayPipeline, type DayTarget, type HomeDay } from "./dayTypes";
+import { AWAY_DAYS, TARGETS_SHOWN, addedWords, type DayAway, type DayCo, type DayDeal, type DayFollow, type DayPick, type DayPipeline, type DayTarget, type DayWay, type HomeDay } from "./dayTypes";
 
 /** Ways in are worked out for the targets shown and a few behind them, so the next one is ready when one is written to. */
 const WAYS_MAX = TARGETS_SHOWN + 3;
@@ -131,8 +132,8 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
   };
   lap("lists");
   if (plan) {
-    tellReached(m.id, reachedSteps(pipe.entries, plan.from), nowMs);
-    const reply = await replyOf(token, mv, { plan, pipe, raw, answers, off: new Set(Object.keys(log?.off ?? {})), today, tz, nowMs, freeUsed: freeEmails(s.ledger, m.id).length });
+    tellReached(m.id, reachedSteps(pipe, plan.from, log?.off), nowMs);
+    const reply = await replyOf(token, mv, { plan, pipe, raw, answers, today, tz, nowMs, seed, s, m });
     if (reply) day.reply = reply;
     lap("first reply");
   }
@@ -175,24 +176,49 @@ function lockedEmailOf(rec: CompanyRec | undefined, name: string | null): string
   const all = [...rec.people, ...rec.engagements.flatMap((e) => e.people)];
   return all.find((p) => p.cells.name?.s === "value" && named(p.cells.name.v) === named(name) && p.cells.email?.s === "locked")?.id ?? null;
 }
-async function replyOf(token: string, mv: MovesAnswer, x: { plan: { from: string; ends: string }; pipe: PipelineView; raw: ReadonlyMap<string, PipelineEntry>; answers: ReadonlyMap<string, AskAnswer>; off: ReadonlySet<string>; today: string; tz: string; nowMs: number; freeUsed: number }): Promise<ReplyPlan | null> {
+/** The one the note goes to can be reached from here: their email is the member's own or on file, or they are a member the note reaches on Merlin. */
+function hasMail(rec: CompanyRec, way: DayWay | null, move: Move, first: () => { note: { email: string | null } | null; act: { kind: string } | null } | undefined): boolean {
+  if (rec.hidden) return move.way.kind === "buyer" ? !!move.way.email : move.way.kind === "know" && !!move.way.person.email;
+  const to = noteTo(way);
+  if (to && [...rec.people, ...rec.engagements.flatMap((e) => e.people)].some((p) => p.cells.name?.s === "value" && named(p.cells.name.v) === named(to) && (p.cells.email?.s === "value" || p.cells.email?.s === "locked"))) return true;
+  const step = way?.route ? first() : undefined;
+  return !!step?.note?.email || step?.act?.kind === "message";
+}
+async function replyOf(token: string, mv: MovesAnswer, x: { plan: NonNullable<ReturnType<typeof planTrial>>; pipe: PipelineView; raw: ReadonlyMap<string, PipelineEntry>; answers: ReadonlyMap<string, AskAnswer>; today: string; tz: string; nowMs: number; seed: Seed; s: State; m: Member }): Promise<ReplyPlan | null> {
+  const { plan: trial, seed, s, m, nowMs, today, tz } = x;
   const pool = mv.pool ?? [];
   const recs = new Map(mv.recs.map((c) => [c.id, c] as const));
   const rows = new Map(pool.map((p) => [p.wire.id, p.wire.row] as const));
-  const ways = await companyRecords(token, pool.map((p) => p.wire.id), { tz: x.tz, nowMs: x.nowMs, pipe: x.pipe, rows });
+  const ways = await companyRecords(token, pool.map((p) => p.wire.id), { tz, nowMs, pipe: x.pipe, rows });
+  const opens = s.planOpens?.[m.id] ?? {};
   const picks = planPicks(
     pool.flatMap(({ wire, move }) => {
       const rec = recs.get(wire.id);
-      return rec ? [{ row: wire.row, rec, open: move.open, kind: move.way.kind, way: ways.get(wire.id)?.wayIn ?? null, warm: !!wire.warm, fn: mv.me.function ?? null, today: x.today }] : [];
+      if (!rec) return [];
+      const id = companyInternalOf(seed, s, wire.id);
+      const way = ways.get(wire.id)?.wayIn ?? null;
+      const mail = hasMail(rec, way, move, () => (id ? wayInOf(seed, s, m, id, nowMs).routes.find((r) => r.id === way!.route)?.steps[0] : undefined));
+      return [{ row: wire.row, rec, open: move.open, kind: move.way.kind, way, warm: !!wire.warm, mail, fresh: !!id && !!opens[id] && localDay(Date.parse(opens[id]), tz) === today, fn: mv.me.function ?? null, today }];
     }),
     mv.me.proOpens ? mv.me.proOpens.left : Infinity,
   );
-  const p = firstReply({ nowMs: x.nowMs, today: x.today, tz: x.tz, trial: x.plan, pipe: x.pipe, raw: x.raw, answers: x.answers, off: x.off, picks });
+  // Companies the trial opened that nothing else keeps open: they close again with it. Said in its last days alone.
+  const closing = () => {
+    const known = T.knownCompanies(T.graph(seed, s), s, T.memberIndex(seed, s), m);
+    return Object.keys(opens).filter((id) => T.graph(seed, s).companies.has(id) && !known.has(id)).length;
+  };
+  const p = firstReply({
+    nowMs, today, tz, trial, pipe: x.pipe, raw: x.raw, answers: x.answers, off: s.pipeline?.[m.id]?.off ?? {}, picks,
+    opened: openedFor(seed, s, m, nowMs),
+    client: memberOwnCompanyIds(seed, s, m.id).size > 0,
+    aside: Object.values(s.moves?.[m.id]?.snoozed ?? {}).some((until) => localDay(Date.parse(until) - SNOOZE_DAYS * 86_400_000, tz) === today),
+    closes: Date.parse(trial.ends) - nowMs < (LAST_DAYS + 1) * 86_400_000 ? closing() : 0,
+  });
   if (!p) return null;
   // Whose email opens free: the ones the plan shows now, and no others (lib/table.ts "unlock" asks for this very list).
-  const left = Math.max(0, FREE_EMAILS - x.freeUsed);
+  const left = Math.max(0, FREE_EMAILS - freeEmails(s.ledger, m.id).length);
   const people = left ? picks.filter((k) => p.picks.some((q) => q.co.id === k.co.id)).flatMap((k) => lockedEmailOf(recs.get(k.co.id), k.to) ?? []) : [];
-  return { ...p, picks: p.picks.map(({ co, head, sub, why, open }) => ({ co, head, sub, why, open })), free: { left, people } };
+  return { ...p, free: { left, people } };
 }
 
 /* ---------- 1. the picks ---------- */
@@ -272,7 +298,7 @@ export function followOf(pipe: PipelineView, raw: ReadonlyMap<string, PipelineEn
     const paper = papers.get(r.id);
     // Hidden here (Hide) it is still late on Pipeline, and still counts there: only this list leaves it out.
     const late = isLate(r, today) && !r.lateOff ? n.late : 0;
-    const who = r.to.name ? first(r.to.name) : null;
+    const who = r.to.name && !r.other ? first(r.to.name) : null;
     // Their signature is in and the member's is not: it waits on the member alone.
     if (paper?.kind === "countersign" && !x.off.has(`paper:${r.id}|${paper.kind}|${paper.at}`)) {
       out.push({ ...base, key: `paper:${r.id}|${paper.kind}|${paper.at}`, hide: "row", kind: "sign", title: `${r.name ?? "This company"} signed your ${r.paper!.kind}`, why: `Signed ${ago(agoDays(paper.at, today))}`, tone: "good", late, act: "paper", button: r.paper!.kind === "contract" ? "Sign the contract" : "Countersign it", ref: r.paper!.id, paper: r.paper!.kind, rank: 2, at: paper.at });
@@ -295,7 +321,7 @@ export function followOf(pipe: PipelineView, raw: ReadonlyMap<string, PipelineEn
       // Merlin can't see the member's calendar, and the deal's next step was the meeting: only they know.
       out.push({ ...base, kind: "meet", title: `Did you meet ${whoAt(r).replace(/^This company$/, "this company")}?`, why: `They replied ${ago(agoDays(replied!, today))}`, tone: "quiet", late: 0, act: "met", button: "Yes, we met", rank: 4, at: r.due! });
     } else if (waiting) {
-      out.push({ ...base, kind: "replied", title: `${whoAt(r)} replied`, why: late ? lateWords(late) : `Replied ${ago(agoDays(replied!, today))}`, tone: late ? "late" : "good", late, act: "note", button: who ? `Reply to ${who}` : "Write back", rank: 0, at: replied! });
+      out.push({ ...base, kind: "replied", title: r.other ? `Someone at ${r.name ?? "this company"} wrote back` : `${whoAt(r)} replied`, why: late ? lateWords(late) : `Replied ${ago(agoDays(replied!, today))}`, tone: late ? "late" : "good", late, act: "note", button: who ? `Reply to ${who}` : "Write back", rank: 0, at: replied! });
     } else if (late && ask) {
       out.push({ ...base, kind: "intro", title: `${ask.who} has not answered your intro ask`, why: askLine(ask, agoDays(ask.askedAt, today)), tone: "late", late, hide: "later", act: ask.conversation ? "chat" : "note", button: `Nudge ${first(ask.who)}`, ...(ask.conversation ? { ref: ask.conversation } : {}), rank: 2, at: r.due! });
     } else if (late) {

@@ -11,6 +11,8 @@
  * or one they type), and "Approve and send" now or "Tuesday 9am if no reply". A follow-up in the
  * thread of a note Merlin sent goes in that Gmail thread. Once it went, the server counts it as
  * Mark as sent does. Off: exactly as before.
+ *
+ * Opened from Home's plan (ui3/planNote.tsx) it is the note first, one button to send it, and everything else behind Other ways.
  */
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Me } from "@/lib/tableTypes";
@@ -33,6 +35,7 @@ import { buyerAt } from "@/lib/moves";
 import { companyStory } from "@/lib/outreachStory";
 import { useAppMaybe } from "./shell/pages";
 import { GatePanel } from "./MoveNote";
+import { PLAN_WAYS, PlanNoteTop, usePlanNote } from "./ui3/planNote";
 import { planKind } from "./display";
 import { openPlans } from "./Billing";
 import "./movenote.css";
@@ -43,10 +46,12 @@ export const FOLLOW_UP_PRO = "Pro drafts your follow-ups. Write yours below.";
 
 export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = true, onMaybe, onLater }: { /** Always a draft (lib/pipelineNote.ts nudge): never "Nothing new to add yet". */ nudge?: boolean; /** Copied or opened in their mail, not sent: the page asks "Did you send it?", and nothing is logged here. */ onMaybe?: () => void; /** "Not now", beside the draft. */ onLater?: () => void; /** Merlin can't see a reply on this deal (PipelineRec.ask): the member says it came, and the deal moves to Replied. */ onReplied?: () => void; f: FollowUpRec | null; rec: PipelineRec; me: Me; onClose: () => void; /** Home's next move on a deal: the note is about this proposal or contract. */ paper?: "proposal" | "contract" }) {
   const toast = useToast();
+  const plan = usePlanNote();
   const company = rec.name ?? "the company";
   // Waiting on an intro: the nudge goes to the person asked, whoever the deal is for.
   const ask = askedOf(rec);
-  const to0 = ask ? ask.by : rec.to.name;
+  // Someone else there wrote back: the thanks is not to the one first written to.
+  const to0 = ask ? ask.by : rec.other ? null : rec.to.name;
   const toFirst = to0 ? firstOf(to0) : null;
   const fn = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
   // What a follow-up may add: the company's own record and the member's proof (lib/outreachStory.ts followUpStory).
@@ -99,6 +104,8 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
   const gmail = gmailLink(toAddr, send.on ? subjectOut : subject, body);
   // Approve and send is the one main button: the other ways sit behind one link, as in the first note's sheet.
   const tuck = send.on && !!gmail;
+  // From Home's plan, with nothing better to lead: Open in Gmail alone, and the rest behind Other ways.
+  const planMail = !!plan && !!gmail && !send.on;
   const box = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const t = box.current;
@@ -108,8 +115,9 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
   }, [body]);
   // Copied, or opened in their mail: nothing is counted until the member says it went (owner audit, Dec 22, 2026).
   const sent = () => void markFollowed(toast, rec.id);
-  const sentAsk = useSentAsk(() => (sent(), onClose()), onClose);
+  const sentAsk = useSentAsk(() => (sent(), onClose()), onClose, plan);
   const used = (before = "") => {
+    plan?.used({ to: to0 ? { name: to0, ...(ask ? {} : { role: rec.to.role }) } : {}, follow: rec.id });
     if (onMaybe) (before && toast(before), onMaybe());
     else sentAsk.ask(before);
   };
@@ -118,9 +126,62 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
     else toast("That didn't copy. Select the note and copy it yourself.", true);
   };
   const markSent = (
-    <button type="button" className={`btn ${tuck ? "mn-go" : "mn-done"}`} onClick={() => (sent(), onClose())}>
+    <button type="button" className={`btn ${plan || tuck ? "mn-go" : "mn-done"}`} onClick={() => (sent(), onClose())}>
       Mark as sent
     </button>
+  );
+  const noEmail = (part?: "first" | "rest") => (
+    <NoEmail
+      look="sheet"
+      first={toFirst}
+      personId={ways.personId}
+      locked={ways.locked}
+      clayAt={ways.clayAt}
+      find={to0 ? { name: to0, company: rec.name, note: body, profile: null } : null}
+      addAt={ways.addAt}
+      findFree={ways.findFree}
+      onUsed={() => used()}
+      copy={plan ? () => void copy() : undefined}
+      part={part}
+    />
+  );
+  const promise = (
+    <p className="mn-promise">
+      <SendPromise
+        off={
+          <span>
+            <b>Merlin drafts, you send.</b> Merlin never sends for you.
+          </span>
+        }
+      />
+    </p>
+  );
+  // "Not now" and "They replied": beside Mark as sent, or behind Other ways from Home's plan.
+  const answers = (
+    <>
+      {onLater ? (
+        <button type="button" className={`btn ${plan ? "mn-go" : "mn-done"}`} data-follow-later onClick={onLater}>
+          Not now
+        </button>
+      ) : null}
+      {onReplied ? (
+        <button type="button" className={`btn ${plan ? "mn-go" : "mn-done"}`} data-they-replied onClick={onReplied}>
+          They replied
+        </button>
+      ) : null}
+    </>
+  );
+  // Who it goes to and its subject: over the note, or under it from Home's plan, where the note comes first.
+  const address = (
+    <>
+      <ToInput id="fu-to" value={toAddr} onChange={setTo} name={to0} from={send.on && thread && toAddr.trim().toLowerCase() === thread.to ? "Goes in the same Gmail thread as your last note" : null} />
+      <div className="mn-field">
+        <label className="mn-k" htmlFor="fu-subject">
+          Subject
+        </label>
+        <SubjectBox id="fu-subject" className="mn-subject" value={send.on ? subjectOut : subject} onChange={setSubject} />
+      </div>
+    </>
   );
   if (sentAsk.open)
     return (
@@ -131,7 +192,7 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
   if (draft.gate && !freePlan)
     return (
       <Sheet
-        title={ask ? `A nudge to ${toFirst}` : `A follow-up to ${toFirst ?? rec.to.label}`}
+        title={ask ? `A nudge to ${toFirst}` : `A follow-up to ${toFirst ?? (rec.other ? company : rec.to.label)}`}
         onClose={onClose}
         dialog
         className="mn-sheet"
@@ -150,7 +211,7 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
     );
   return (
     <Sheet
-      title={ask ? `A nudge to ${toFirst}` : `A follow-up to ${toFirst ?? rec.to.label}`}
+      title={plan?.title ?? (ask ? `A nudge to ${toFirst}` : `A follow-up to ${toFirst ?? (rec.other ? company : rec.to.label)}`)}
       onClose={onClose}
       dialog
       className="mn-sheet"
@@ -163,62 +224,47 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
                 <SendIcon /> {approve.busy ? "Sending" : "Approve and send"}
               </button>
             )}
-            {!gmail && (
-              <NoEmail
-                look="sheet"
-                first={toFirst}
-                personId={ways.personId}
-                locked={ways.locked}
-                clayAt={ways.clayAt}
-                find={to0 ? { name: to0, company: rec.name, note: body, profile: null } : null}
-                addAt={ways.addAt}
-                findFree={ways.findFree}
-                onUsed={() => used()}
-              />
-            )}
-            <OtherWays tuck={tuck}>
-            {gmail ? (
+            {!gmail && noEmail(plan ? "first" : undefined)}
+            {planMail ? (
+              <a className="btn btn-pine mn-go" href={gmail!} target="_blank" rel="noreferrer" onClick={() => used()}>
+                <BrandLogo brand="gmail" size={16} named /> Open in Gmail
+              </a>
+            ) : null}
+            <OtherWays tuck={!!plan || tuck} label={plan ? PLAN_WAYS : undefined}>
+            {plan && !gmail ? noEmail("rest") : null}
+            {gmail && !planMail ? (
               <a className={`btn${send.on ? "" : " btn-pine"} mn-go`} href={gmail} target="_blank" rel="noreferrer" onClick={() => used()}>
                 <BrandLogo brand="gmail" size={16} named /> Open in Gmail
               </a>
             ) : null}
-            <button type="button" className="btn mn-go" onClick={() => void copy()}>
-              Copy note
-            </button>
+            {plan && !gmail ? null : (
+              <button type="button" className="btn mn-go" onClick={() => void copy()}>
+                Copy note
+              </button>
+            )}
             {gmail && (
               <a className="mn-other" href={mailtoLink(toAddr, send.on ? subjectOut : subject, body)} onClick={() => used()}>
                 Another mail app
               </a>
             )}
-            {tuck && markSent}
+            {plan ? answers : null}
+            {(plan || tuck) && markSent}
+            {plan ? promise : null}
             </OtherWays>
           </div>
-          <div className="mn-last">
-            <p className="mn-promise">
-              <SendPromise
-                off={
-                  <span>
-                    <b>Merlin drafts, you send.</b> Merlin never sends for you.
-                  </span>
-                }
-              />
-            </p>
-            {onLater ? (
-              <button type="button" className="btn mn-done" data-follow-later onClick={onLater}>
-                Not now
-              </button>
-            ) : null}
-            {onReplied ? (
-              <button type="button" className="btn mn-done" data-they-replied onClick={onReplied}>
-                They replied
-              </button>
-            ) : null}
-            {!tuck && markSent}
-          </div>
+          {plan ? null : (
+            <div className="mn-last">
+              {promise}
+              {answers}
+              {!tuck && markSent}
+            </div>
+          )}
         </div>
       }
     >
       <div className="mn">
+        <PlanNoteTop />
+        {plan && !freePlan ? null : (
         <div className="mn-why">
           <p className="mn-now">
             <b>{company}.</b> {f ? f.line : rec.next ?? ""}
@@ -232,18 +278,14 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
             </p>
           ) : null}
         </div>
-        <div className="mn-fields">
-          <ToInput id="fu-to" value={toAddr} onChange={setTo} name={to0} from={send.on && thread && toAddr.trim().toLowerCase() === thread.to ? "Goes in the same Gmail thread as your last note" : null} />
-          <div className="mn-field">
-            <label className="mn-k" htmlFor="fu-subject">
-              Subject
-            </label>
-            <SubjectBox id="fu-subject" className="mn-subject" value={send.on ? subjectOut : subject} onChange={setSubject} />
-          </div>
+        )}
+        <div className={`mn-fields${plan ? " rp-first" : ""}`}>
+          {plan ? null : address}
           <label className="sr-only" htmlFor="fu-body">
             Your follow-up
           </label>
           <textarea ref={box} id="fu-body" className="mn-body" value={body} rows={6} maxLength={2000} onChange={(e) => setBody(e.target.value)} />
+          {plan ? address : null}
         </div>
         {send.on && <WhenPick value={when} onChange={setWhen} first={toFirst ?? "they"} can={wait} />}
         {approve.err && (

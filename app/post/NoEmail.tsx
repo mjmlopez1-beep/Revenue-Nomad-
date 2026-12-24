@@ -77,6 +77,8 @@ export interface NoEmailProps {
   findFree?: boolean;
   /** Copy the note: the sheet's own Copy, placed in the order above. */
   copy?: () => void;
+  /** Opened from Home's plan (ui3/planNote.tsx): "first" is why, and the strong button alone; "rest" is what waits behind Other ways. */
+  part?: "first" | "rest";
 }
 
 export function NoEmail(props: NoEmailProps) {
@@ -124,7 +126,7 @@ function NoEmailLine({ first, personId, locked, clay, clayAt, also, look = "clas
  * The button that opens this sheet reads the same answer (recipient.ts useEmailWays), so it says "Find Dana's email" only
  * when 1 or 2 is here.
  */
-function NoEmailSheet({ first, personId, locked, clayAt, find, onUsed, why, findFree, copy, addAt }: NoEmailProps) {
+function NoEmailSheet({ first, personId, locked, clayAt, find: theirs, onUsed, why, findFree, copy: copyNote, addAt, part }: NoEmailProps) {
   const ui = useUiMaybe();
   const { status } = useClay();
   const connected = !!status?.on && !!status.connected && !status.broken;
@@ -135,8 +137,14 @@ function NoEmailSheet({ first, personId, locked, clayAt, find, onUsed, why, find
   const [finding, setFinding] = useState(false);
   const who = first?.trim() || "them";
   const strongFirst = canSee || canFind || (!!clayFor && !clayFor.never);
+  // From Home's plan: the strong one alone, by the rule above (with nobody to look for, Copy note), then the others.
+  const lead = canSee ? "see" : canFind ? "find" : strongFirst ? "clay" : theirs ? "linkedin" : "copy";
+  const on = (opt: string) => !part || (part === "first") === (opt === lead);
+  const copy = on("copy") ? copyNote : undefined;
+  const find = on("linkedin") ? theirs : null;
   return (
     <div className="ne ne-sheet" data-noemail role="status">
+      {part === "rest" ? null : (
       <span className="ne-t" data-noemail-why>
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">
           <rect x="3" y="5" width="18" height="14" rx="2" />
@@ -144,13 +152,14 @@ function NoEmailSheet({ first, personId, locked, clayAt, find, onUsed, why, find
         </svg>
         <span>{locked ? heldEmailWords(first) : why || noEmailWords(first)}</span>
       </span>
+      )}
       <span className="ne-a">
-        {canSee ? (
+        {canSee && on("see") ? (
           <span className="ne-wide" data-ne-opt="see">
             <ContactUnlock id={personId!} field="email" who={first} named />
           </span>
         ) : null}
-        {canFind ? (
+        {canFind && on("find") ? (
           <button
             type="button"
             className="ne-btn ne-primary ne-wide"
@@ -167,24 +176,24 @@ function NoEmailSheet({ first, personId, locked, clayAt, find, onUsed, why, find
             {finding ? "Finding" : "Find email · free"}
           </button>
         ) : null}
-        {clayFor?.never ? (
+        {!clayFor || !on(clayFor.never ? "clay-never" : "clay") ? null : clayFor.never ? (
           // Merlin never sends them to Clay (California, outside the US, no HQ on file): said in one line, nothing offered.
           <span className="ne-sub ne-line ne-wide" data-ne-opt="clay-never" data-clay-never={clayFor.never}>
             {CLAY_NEVER_WORDS[clayFor.never]}
           </span>
-        ) : clayFor ? (
+        ) : (
           // The member's own Clay: the strong button when it is the first way to get the email (the why line says "No email yet").
           <span className={`ne-wide${canSee || canFind ? "" : " ne-clay-strong"}`} data-ne-opt="clay">
             <NoEmailClay sheet kind={clayFor.kind} id={clayFor.id} first={first ?? null} never={null} addAt={!!addAt && clayFor.kind === "p" && clayFor.id === personId ? addAt : null} />
           </span>
-        ) : null}
-        {canAdd ? (
+        )}
+        {canAdd && on("add") ? (
           <span className="ne-wide" data-ne-opt="add">
             <AddEmail personId={personId!} companyId={addAt!} first={first ?? null} btn="ne-btn ne-wide" />
           </span>
         ) : null}
         {copy ? (
-          <button type="button" className="ne-btn" data-ne-opt="copy" onClick={copy}>
+          <button type="button" className={`ne-btn${part === "first" ? " ne-primary" : ""}`} data-ne-opt="copy" onClick={copy}>
             Copy note
           </button>
         ) : null}

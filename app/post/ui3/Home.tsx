@@ -241,7 +241,8 @@ function LoopHome({ hand }: { hand: (ids: string[]) => boolean }) {
               <AfterTrialCard after={me.plan.afterTrial} />
               <FreeToday me={me} />
             </Fold>
-          ) : first ? null : (
+          ) : first || day?.reply ? null : (
+            // Your first reply is the guide while it is on the page: one at a time.
             <PathRow empty={!!day && emptyDay(day)} />
           )}
           {/* Day 3: the fractionals who joined from the member's invites, Build your pod (Day1.tsx PodCard). */}

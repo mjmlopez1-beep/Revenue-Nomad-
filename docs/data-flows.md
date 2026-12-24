@@ -151,6 +151,15 @@ Not called: no AI model provider (except Anthropic's API for Merlin drafting or 
 - It is never in an email, Slack, a webhook, a workflow, the connector or a pod: only its own page reads it. The waiting people are left out of the admin export with the rest of `State.network`, and go with Disconnect and delete everything and with a closed account.
 - `RN_WARM2` off: today's Warm paths, unchanged, and none of the answers above.
 
+### Your first reply (`RN_FIRST_REPLY`, off by default)
+
+- What it is: for a member in their trial who is set up and looking, the top of Home names up to three companies to write to today and follows what comes back (`lib/firstReply.ts`, `lib/firstReplyServer.ts`, `app/post/ui3/FirstReply.tsx`). It is worked out from the day's own companies, their signals, the member's ways in and their pipeline as each is shown to them, and nothing goes to an outside service. Merlin sends no note.
+- What it keeps: one list on the member's pipeline (`PipelineLog.opened`), the notes they opened in Gmail or copied from there, until they say whether each went out: the company, who it is to (as a deal keeps it), the channel, if it asks for an introduction or is a follow-up, and when. One a company, 14 days at most, never a word of the note. So "Did you send the note to Omar?" can be asked on any device.
+- With Gmail connected, Merlin also keeps which correspondent the latest email in from a company came from (`NetCompany.inBy`, beside the time it already kept), so a reply is never put down to someone else there. For anyone past the people Merlin keeps at a company it keeps only that it was someone else. It goes with Gmail's data, and it is never in a view, the connector or the export.
+- Emails opened free (three a member, ever) are lines in the credit history like any other (`LedgerEntry.why` "reply").
+- Who sees it: only the member. The steps recorder (part 3b) keeps fixed labels only: the plan was shown, a note was opened, a note, a follow-up, a reply or a call was marked. Never who, and never which company.
+- Deleting: with the pipeline when the account's personal data is deleted (`purgeMember`); a name that came from Google goes with Disconnect and delete everything (`lib/pipeline.ts` `forgetGoogle`).
+
 ### Your notes on a company
 
 - On a company's page (Notes and activity), a member can keep private notes on any company on file, open or locked, in their pipeline or not (`lib/companyNotes.ts`, `State.companyNotes[memberId][companyId]`): the text they typed (up to 2,000 characters a note, 100 notes a company), when they wrote it and when they last changed it. Added, changed and removed with the action `companyNote` (`lib/table.ts`), read with `GET /api/table?notes=<company id>`.
@@ -241,6 +250,7 @@ Not called: no AI model provider (except Anthropic's API for Merlin drafting or 
 | `RN_CHAT_LIVE=1` | off unless set | New messages show by themselves (server-sent events on `/api/table/live`: a conversation's id and the kind of change, to its own members only, never a word of it). Off: the page checks every 15 seconds, and `/api/table/live` answers 404. | `lib/chatLive.ts` `chatLiveOn` |
 | `RN_WORKFLOWS=1` | off unless set | Workflows (Beta): the Workflows tab says Coming soon, nothing saves, runs or spends, and Messages shows no drafts. | `lib/workflows/run.ts` `workflowsOn` |
 | `RN_WARM2=1` | off unless set | Warm paths that starts with who to go after now, Go deeper and Keep the right ones. Off, today's Warm paths. | `lib/paths/ways.ts` `warm2On` |
+| `RN_FIRST_REPLY=1` | off unless set | "Your first reply" at the top of a trial member's Home, its three free emails, the notes it remembers were opened, and who wrote an email in last. Off, Home is what it was. | `lib/firstReplyWords.ts` `firstReplyOn` |
 | `RN_SUGGEST=on` | off unless set | Suggested additions from your connections: no list, no add (`lib/paths/suggest.ts`). | `lib/paths/suggest.ts` `suggestOn` |
 | `RN_PATHS=off` | on | The member's own LinkedIn file and contacts CSV, People I know, ways in and Your way in, all together. With it on they work with or without Google. | `lib/paths/index.ts` `pathsOn` |
 | `RN_GOOGLE_GMAIL=1` | off unless set | Offering Gmail headers (and only to `RN_GOOGLE_GMAIL_TESTERS`). | `lib/google/config.ts` |

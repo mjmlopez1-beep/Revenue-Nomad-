@@ -247,7 +247,15 @@ export interface PipelineEntry {
    * The member's last "Mark as sent" (pipeline.sent with `mark`), for its Undo (pipeline.unsent): when, and the
    * deal as it was just before (JSON), or null when the tap created it. Kept for MARK_UNDO_MS, never shown.
    */
-  markUndo?: { at: string; prev: string | null; /** The intro ask the tap recorded: it goes with the undo. */ introId?: string };
+  markUndo?: {
+    at: string;
+    prev: string | null;
+    /** The intro ask the tap recorded: it goes with the undo. */
+    introId?: string;
+    /** An answer given on Home's "Your first reply" (planTap): the intro ask as it was (JSON), and the question it put away. */
+    intro?: string;
+    off?: string;
+  };
   /**
    * Home's Late card, "Hide this" (pipeline.hideLate): the next move the member hid, as lateSig had it. Hidden while
    * the deal's next move is still that one (same stage, same due day); a new move shows again.
@@ -290,6 +298,30 @@ export interface PipelineLog {
    * was opened, an intro ask, a case study read, lib/dayTypes.ts) -> when it was hidden (ISO). A new event has a new key.
    */
   off?: Record<string, string>;
+  /** "Your first reply" (lib/firstReply.ts): the notes the member opened in Gmail or copied there, until they say whether each went out. One a company. */
+  opened?: OpenedNote[];
+}
+/** A note opened from "Your first reply": who it is to and how it goes out, so Home can ask "Did you send it?" on any device. Never its words. */
+export interface OpenedNote {
+  at: string;
+  /** Internal company id. */
+  companyId: string;
+  to: PipelineTo;
+  channel?: Channel;
+  /** It asks for an introduction; `route`: the way in it asks along (lib/paths). */
+  intro?: boolean;
+  route?: string;
+  /** A follow-up on this deal, not a first note. */
+  follow?: string;
+  /** "Not yet": when. Not asked again until the note is opened again. */
+  no?: string;
+}
+/** An opened note is asked about for this long. */
+export const OPENED_KEEP_DAYS = 14;
+/** Keep the note just opened; an earlier one to the same company goes. Old ones are forgotten. */
+export function noteOpened(log: PipelineLog, o: Omit<OpenedNote, "at" | "no">, nowMs: number): void {
+  const kept = (log.opened ?? []).filter((x) => x.companyId !== o.companyId && nowMs - Date.parse(x.at) < OPENED_KEEP_DAYS * 86_400_000);
+  log.opened = [...kept, { at: new Date(nowMs).toISOString(), ...o }];
 }
 /** Hidden rows are forgotten after this long: the event behind each is long past by then. */
 export const ROW_OFF_KEEP_DAYS = 120;
@@ -743,6 +775,65 @@ export function correctEntry(e: PipelineEntry, sig: CompanySignals | undefined, 
 }
 const maxIso = (a: string | undefined, b: string) => (!a || b > a ? b : a);
 
+/**
+ * One answer on Home's "Your first reply" (lib/firstReply.ts):
+ *   replied  they replied           wait      not yet: the question goes until a newer note
+ *   talk     they want to talk      notnow, no   they don't: the deal closes and the plan moves on
+ *   made, declined   the introduction asked for
+ *   booked   the call is booked     notReply  what Merlin saw was no reply
+ *   later    the follow-up waits a few days more
+ */
+export const PLAN_DOS = ["replied", "wait", "talk", "notnow", "no", "made", "declined", "booked", "notReply", "later"] as const;
+export type PlanDo = (typeof PLAN_DOS)[number];
+/** Where a deal stood when its card was drawn. An answer to anything else is refused: the deal has moved on. */
+export const planSeen = (e: Pick<PipelineEntry, "stage">, i?: Pick<IntroRecord, "status"> | null): string => `${e.stage}|${i?.status ?? ""}`;
+/** The same for "Did you send the note?": every deal at the company, and the follow-ups that went out on it. */
+export const noteSeen = (es: readonly (Pick<PipelineEntry, "stage" | "follow"> & { intro?: Pick<IntroRecord, "status"> | null })[]): string => es.map((e) => `${planSeen(e, e.intro)}|${e.follow}`).sort().join(",");
+/**
+ * Give the answer, and keep the deal, its intro ask and the question as they were for Undo ("pipeline.unsent").
+ * `key`: the question's own (wait, talk). `seen`: planSeen when the card was drawn. False when the deal has moved on
+ * since, or the answer doesn't fit it: nothing changes.
+ */
+export function planTap(log: PipelineLog, e: PipelineEntry, o: { do: PlanDo; seen: string; key?: string; sig?: CompanySignals }, nowMs: number): boolean {
+  const intro = e.introId ? log.intros.find((i) => i.id === e.introId) : undefined;
+  if (planSeen(e, intro) !== o.seen) return false;
+  const asks = o.do === "wait" || o.do === "talk";
+  if (asks && !o.key) return false;
+  const undo: NonNullable<PipelineEntry["markUndo"]> = { at: iso(nowMs), prev: JSON.stringify({ ...e, markUndo: undefined }), ...(intro ? { intro: JSON.stringify(intro) } : {}), ...(asks ? { off: o.key } : {}) };
+  let done = true;
+  if (asks) hideRow(log, o.key!, false, nowMs);
+  else if (o.do === "replied" || o.do === "booked") done = moveEntry(e, o.do === "booked" ? "meeting" : "replied", nowMs);
+  else if (o.do === "notnow" || o.do === "no") closeEntry(e, o.do === "no" ? "lost" : "notnow", nowMs);
+  else if (o.do === "notReply") done = correctEntry(e, o.sig, nowMs);
+  else if (o.do === "later") {
+    if ((done = isOpen(e.stage))) snoozeFollowUp(e, SNOOZE_FOLLOW_UP_DAYS, nowMs);
+  } else if (!intro) done = false;
+  else {
+    markIntro(intro, o.do === "made" ? "made" : "declined", "asker", nowMs);
+    introAnswered(e, intro.status, nowMs);
+  }
+  if (done) e.markUndo = undo;
+  return done;
+}
+/** Take a tap back (MARK_UNDO_MS): the deal as it was, or out when the tap created it. Null when it is too late. */
+export function undoTap(log: PipelineLog, e: PipelineEntry, nowMs: number): PipelineEntry | "gone" | null {
+  const u = e.markUndo;
+  if (!u || nowMs - Date.parse(u.at) > MARK_UNDO_MS) return null;
+  if (u.introId) log.intros = log.intros.filter((i) => i.id !== u.introId);
+  if (u.off && log.off) delete log.off[u.off];
+  if (u.intro) {
+    const was = JSON.parse(u.intro) as IntroRecord;
+    log.intros = log.intros.map((i) => (i.id === was.id ? was : i));
+  }
+  const k = log.entries.indexOf(e);
+  if (u.prev === null) {
+    log.entries.splice(k, 1);
+    for (const i of log.intros) if (i.entryId === e.id) delete i.entryId;
+    return "gone";
+  }
+  return (log.entries[k] = JSON.parse(u.prev) as PipelineEntry);
+}
+
 /** Won terms, given after a win was detected (the Add it as your seat prompt). */
 export function setWonTerms(e: PipelineEntry, terms: Omit<WonTerms, "at">, nowMs: number) {
   e.won = { ...terms, at: iso(nowMs) };
@@ -925,7 +1016,11 @@ export type PipelineDealAction =
   /** Undo the member's "Mark as sent" (a few minutes): the deal goes back as it was, or out when the tap created it. */
   | { type: "pipeline.unsent"; id: string }
   /** Home's Follow up: hide a row that is not a deal's own next move, by its key (lib/dayTypes.ts), or bring it back. */
-  | { type: "pipeline.hideRow"; key: string; undo?: boolean };
+  | { type: "pipeline.hideRow"; key: string; undo?: boolean }
+  /** Home's "Your first reply": one answer about a deal, as its card was drawn (planTap). Taken back with "pipeline.unsent". */
+  | { type: "pipeline.plan"; id: string; do: PlanDo; seen: string; key?: string }
+  /** A note from "Your first reply" was opened in Gmail or copied (noteOpened); `no`: "Not yet", or its Undo. */
+  | { type: "pipeline.opened"; companyId: string; to?: PipelineTo; channel?: Channel; intro?: boolean; route?: string; follow?: string; no?: boolean; seen?: string };
 
 /** "$71,500 a month in play" for Home's funnel and the board's line, or null with no value typed on an open deal. */
 export function openValueWords(v: Pick<PipelineView, "openMonthly">): string | null {
@@ -1379,6 +1474,7 @@ export function forgetGoogle(log: PipelineLog, o: GoogleForget): { removed: numb
     if (JSON.stringify(e) !== before) cleared++;
     return true;
   });
+  if (log.opened) log.opened = log.opened.map((x) => (fromGoogle(x.to) && (x.to.name || x.to.role || x.to.google) ? (cleared++, { ...x, to: {} }) : x));
   for (const i of log.intros) {
     if (i.entryId && gone.has(i.entryId)) delete i.entryId;
     if (!i.introducer.memberId && fromGoogle(i.introducer) && (i.introducer.name || i.introducer.role || i.introducer.google)) {
@@ -1713,6 +1809,8 @@ export interface PipelineRec {
   ask?: boolean;
   /** The member hid this deal's late reminder on Home (lateHidden): it stays off the Late card until the next move changes. */
   lateOff?: true;
+  /** With RN_FIRST_REPLY on: the reply Merlin saw in Gmail came from someone else there, so no page puts it down to the one written to. */
+  other?: true;
   notes: PipelineNote[];
   log: PipelineNote[];
   won?: WonTerms & { monthly: number };
