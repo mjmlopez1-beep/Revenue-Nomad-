@@ -152,6 +152,7 @@ export function aboutLine(c: ConversationRec, k: Kind, lead?: LeadRec | null): s
   if (c.podAsk) return `${c.podAsk.line}.`;
   if (k === "team") return `Your team thread on ${lower(companyWords(c) || "a company")}.`;
   if (k === "lead" && lead) return lead.side === "to-you" ? `Referred to you by ${first}: ${lower(companyWords(c, lead))}.` : `Referred to ${first}: ${lower(companyWords(c, lead))}.`;
+  if (k === "invite" && !c.about.companyId) return "Fellow fractionals on Merlin.";
   if (k === "invite") return `Their seat at ${lower(companyWords(c) || "a company")}.`;
   return `${c.started ? "About their" : "About your"} ${seatAt(c)}.`;
 }
@@ -166,6 +167,8 @@ export function contextLine(c: ConversationRec, k: Kind, lead?: LeadRec | null):
     case "peer":
       return c.started ? `You found ${first} in the Fractionals directory.` : `${first} found you in the Fractionals directory and wrote to you.`;
     case "invite":
+      // Nothing shows yet that the seat is theirs: only that they came through the invite.
+      if (!c.about.companyId) return c.started ? `${first} joined Merlin through your invite. You are connected.` : `You joined Merlin through ${first}'s invite. You are connected.`;
       return c.started ? `${first} claimed their seat at ${co} through your invite. You are connected as referral partners.` : `You claimed your seat at ${co} through ${first}'s invite. You are connected as referral partners.`;
     case "team":
       return c.started ? `You asked ${first} to team up on ${co}. This is your shared thread.` : `${first} asked you to team up on ${co}. This is your shared thread.`;

@@ -17,9 +17,11 @@ export const dynamic = "force-dynamic";
  * Claim links and Remove my name (lib/table.ts claimPage and the functions after it). Every answer
  * that touches a person's name is the same whoever asks, and none names anyone.
  *
- * GET  ?t=TOKEN[&ref=CODE][&cm=KEY]     the claim page's seat, as claimPage says (status, free facts only). With the claim
+ * GET  ?t=TOKEN[&ref=CODE][&cm=KEY][&pk=MARK]     the claim page's seat, as claimPage says (status, free facts only). With the claim
  *                                       email's key, the fact it led with, counted now (claimPromise). `cm` on a POST only
  *                                       comes back in the link this sends, so the page it opens says the same.
+ * pk (GET and POST)                     the mark on a claim link Merlin emailed to the seat's own person. With it the seats
+ *                                       are theirs to claim; without it, a seat with a name on it waits for an admin.
  * POST { op: "claim", t, ref }          signed in: claim the seat (claimSeat, with the name rule). With the invite
  *                                       code from the link (ref), the claim connects them with whoever sent it
  *                                       (Invite to connect). A seat that is theirs already just connects.
@@ -98,7 +100,7 @@ export const GET = guarded(async (req: NextRequest) => {
   const ip = clientIp(req);
   if (limited(`claimget:${ip}`, 120, 60_000)) return err(SLOW, 429);
   const t = req.nextUrl.searchParams.get("t");
-  const page = await claimPage(t, req.cookies.get(COOKIE)?.value ?? null, req.nextUrl.searchParams.get("ref"));
+  const page = await claimPage(t, req.cookies.get(COOKIE)?.value ?? null, req.nextUrl.searchParams.get("ref"), req.nextUrl.searchParams.get("pk"));
   const promise = await claimPromise(t, req.nextUrl.searchParams.get("cm"), page.seat?.company ?? null).catch(() => null);
   return NextResponse.json(promise ? { ...page, promise } : page, { headers: { "cache-control": "no-store" } });
 });
@@ -148,6 +150,9 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!isClaimToken(t)) return err(BAD_LINK);
   const ref = refOf(body.ref);
   const cm = typeof body.cm === "string" && /^[A-Za-z0-9_-]{16}$/.test(body.cm) ? `&cm=${body.cm}` : "";
+  // The mark on a link Merlin emailed to the seat's own person (lib/table.ts claimMailKey): it goes back with the link this sends.
+  const pk = typeof body.pk === "string" && /^[A-Za-z0-9_-]{24}$/.test(body.pk) ? body.pk : null;
+  const back = `${cm}${pk ? `&pk=${pk}` : ""}`;
 
   if (op === "notme" || op === "remove") {
     if (limited(`nameoff:${ip}`, 20, 60 * 60_000)) return err(SLOW, 429);
@@ -169,7 +174,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (op === "claim") {
     if (limited(`claim:${ip}`, 30, 60 * 60_000)) return err(SLOW, 429);
     try {
-      const out = await claimByToken(token, t, origin(req), ref);
+      const out = await claimByToken(token, t, origin(req), ref, pk);
       return NextResponse.json({ ok: true, claimed: !out.waiting, waiting: out.waiting, message: out.message }, { headers: { "cache-control": "no-store" } });
     } catch (e) {
       if (e instanceof ActionError) return err(e.message);
@@ -192,7 +197,7 @@ export const POST = guarded(async (req: NextRequest) => {
     const skip = Array.isArray(body.skip) ? body.skip.filter((x): x is string => typeof x === "string" && /^e_[A-Za-z0-9_-]{6,20}$/.test(x)).slice(0, 200) : [];
     const show = body.show !== false;
     const activate = async (memberToken: string) => {
-      const out = await activateByToken(memberToken, t, { origin: origin(req), ref, skip, show });
+      const out = await activateByToken(memberToken, t, { origin: origin(req), ref, skip, show, pk });
       return { ok: true, activated: true, message: out.message, record: out.id ?? null, conversationId: out.conversationId };
     };
     if (token && (await memberForToken(token))) {
@@ -211,11 +216,11 @@ export const POST = guarded(async (req: NextRequest) => {
     const email = String(body.email ?? "").trim().toLowerCase().slice(0, 120);
     if (emailEnabled() && limited(`email:${email}`, 3, 20 * 60_000)) return err("Merlin has sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again in 20 minutes.", 429);
     const typed = tidy(body.name, 80);
-    const name = typed || (await seatNameForJoin(t)) || "";
+    const name = typed || (await seatNameForJoin(t, pk)) || "";
     try {
       const m = await joinMember(name, email, ref, ip);
       if (emailEnabled()) {
-        const more = `${skip.length ? `&skip=${encodeURIComponent(skip.join(","))}` : ""}${show ? "" : "&show=0"}${cm}`;
+        const more = `${skip.length ? `&skip=${encodeURIComponent(skip.join(","))}` : ""}${show ? "" : "&show=0"}${back}`;
         await sendBack(req, m, m.existing ? "signin" : "join", t, ref, more);
         return NextResponse.json({ ok: true, sent: true }, { headers: { "cache-control": "no-store" } });
       }
@@ -244,7 +249,7 @@ export const POST = guarded(async (req: NextRequest) => {
     const email = String(body.email ?? "").trim().toLowerCase().slice(0, 120);
     if (limited(`email:${email}`, 3, 20 * 60_000)) return err("Merlin has sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again in 20 minutes.", 429);
     const m = await memberByEmail(email);
-    if (m?.email) await sendBack(req, m, "signin", t, ref, cm);
+    if (m?.email) await sendBack(req, m, "signin", t, ref, back);
     return NextResponse.json({ ok: true, sent: true, message: "If that email is on Merlin, a link is on its way. Open it and the seat is yours." }, { headers: { "cache-control": "no-store" } });
   }
 
@@ -257,7 +262,7 @@ export const POST = guarded(async (req: NextRequest) => {
       // ?ref= came with the link: the invite counts the way an invite link's does.
       const m = await joinMember(tidy(body.name, 80), email, ref, ip);
       if (emailEnabled()) {
-        await sendBack(req, m, m.existing ? "signin" : "join", t, ref, cm);
+        await sendBack(req, m, m.existing ? "signin" : "join", t, ref, back);
         return NextResponse.json({ ok: true, sent: true }, { headers: { "cache-control": "no-store" } });
       }
       // In at once: the seat is claimed now, or the claim waits for an admin (the name on it isn't theirs). A claim that can't go through still leaves them signed in, with the reason.
@@ -265,7 +270,7 @@ export const POST = guarded(async (req: NextRequest) => {
       let claimed = false;
       let waiting = false;
       try {
-        const out = await claimByToken(m.token, t, origin(req), ref);
+        const out = await claimByToken(m.token, t, origin(req), ref, pk);
         message = out.message;
         waiting = out.waiting;
         claimed = !out.waiting;

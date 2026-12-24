@@ -25,7 +25,7 @@
 import { timingSafeEqual } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
-import { isAdmin, memberForToken } from "@/lib/table";
+import { AS_MEMBER_SAY, isAdmin, memberForToken } from "@/lib/table";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
 import { fastTick, jobsPanel, schedulerTick, setCadence } from "@/lib/jobs";
@@ -85,6 +85,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (origin && origin !== publicOrigin(req) && origin !== req.nextUrl.origin) return fail("That request didn't come from a Merlin page. Reload the page and try again.", 403);
   const a = await admin(req);
   if (a.error) return a.error;
+  if (req.cookies.get("rn_as_member")?.value === "1") return fail(AS_MEMBER_SAY, 403);
   if (limited(`jobs:${a.me.id}`, 30, 60_000)) return fail("That's a lot of changes in a minute. Give it a moment.", 429);
   const body = (await bodyOf(req).catch(() => null)) as { op?: unknown; job?: unknown; every?: unknown; hourUtc?: unknown; dry?: unknown; companyId?: unknown; backfill?: unknown } | null;
   if (body?.op === "cadence") {

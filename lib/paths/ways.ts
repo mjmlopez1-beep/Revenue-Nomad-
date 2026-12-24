@@ -1623,7 +1623,7 @@ export const warm2On = () => process.env.RN_WARM2 === "1" && pathsOn();
  */
 export const WAY_BLIND: ReadonlySet<string> = new Set([
   "ledger", "held", "signals", "ips", "lockedViews", "firstOpen", "visitDays", "zones", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "digest",
-  "schedule", "reportLog", "referralPaid", "fixLog", "signins", "signinWaits", "emailGrants", "tokens", "aiUsage", "aiDrafts", "messageAi", "evidenceAi",
+  "schedule", "reportLog", "referralPaid", "fixLog", "signins", "signinWaits", "seatAsk", "emailGrants", "tokens", "aiUsage", "aiDrafts", "messageAi", "evidenceAi",
   "auditAi", "outbox", "companyNotes", "personDrafts", "websites", "moves", "found", "findMisses", "integrations", "inviteJoins", "setupDrafts",
   "granola", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "leadersRun", "leadersDaily", "ownSitesJob",
   "starterJob", "claimPilot", "sentLinks", "myTemplates", "memberSignatures", "n", "at", "firstAt", "hist", "rises", "jobRuns", "spend",

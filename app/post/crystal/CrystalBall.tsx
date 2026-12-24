@@ -29,7 +29,7 @@ import { untilTrialEnds } from "@/lib/trialEnd";
 import { STRENGTH_WORD } from "@/lib/radar/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FUNCTIONS, RN_EMPLOYEES, RN_INDUSTRIES, COMPANY_PRICE_SAY } from "@/lib/tableFields";
-import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
+import { CAPPED_SHORT, cappedCount, CONTACT_PRICE } from "@/lib/priceWords";
 import { proOpensUsed } from "../display";
 import type { Icp, UnlockQuote } from "@/lib/tableTypes";
 import { FEATURE_NAME, YOUR_FEATURE, freeCapWords, rangeLabel, yourFeature, type RadarRange, type RadarRow, type RadarSigView, type RadarView } from "@/lib/radar/types";
@@ -277,7 +277,7 @@ export function CrystalBallPage() {
     if (!quote) return;
     setBusy(true);
     const items = lockedPicked.map((r) => ({ entity: "company" as const, id: r.i.c.id, field: "identity" }));
-    const r = await ui.act({ type: "unlockMany", items, from: "crystal" });
+    const r = await ui.act({ type: "unlockMany", contactPrice: CONTACT_PRICE, items, from: "crystal" });
     setBusy(false);
     setQuote(null);
     if (r.ok) {

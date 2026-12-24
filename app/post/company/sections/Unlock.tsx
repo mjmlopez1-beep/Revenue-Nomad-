@@ -6,7 +6,7 @@
  */
 import { useRef, useState } from "react";
 import { COMPANY_PRICE, PAID_DETAILS, TRIAL_OPENS_USED, fieldDef } from "@/lib/tableFields";
-import { CAPPED_SHORT } from "@/lib/priceWords";
+import { CAPPED_SHORT, CONTACT_PRICE, OTHER_PRICE } from "@/lib/priceWords";
 import { COMPANY_FILL, OPEN_ROLE_BUNDLE, cellKey, seatBundled, type CoInfo, type FactRef } from "../../model";
 import { Sheet, ZeroCredits, GET_COMPANY_CREDITS, needsSpendConfirm, useUi, usePine } from "../../ui";
 import { sendSignal } from "../../ProOffer";
@@ -46,6 +46,8 @@ export interface Plan {
   facts: number;
   /** Credits it costs: each hidden company and each open role (its role, posting and rate) is one purchase. */
   cost: number;
+  /** What it counts for toward the day's unlocks: as its credits, but an email or phone counts as one (lib/table.ts unlockRoom). */
+  units: number;
   /** It buys the company (the free company of the day can pay for that part). */
   company: boolean;
   what: string;
@@ -62,6 +64,7 @@ export function planOf(i: CoInfo, freePlan = false): Plan {
   const items: FactRef[] = (found ? [{ entity: "company" as const, id: i.c.id, field: "identity" }, ...i.locked] : i.locked).filter((t) => !buys || !contactDetail(t));
   const engs = new Map(i.engs.map((e) => [e.id, e]));
   let cost = 0;
+  let contacts = 0;
   let company = false;
   const pairs = new Set<string>();
   const counts = new Map<string, number>();
@@ -89,14 +92,15 @@ export function planOf(i: CoInfo, freePlan = false): Plan {
       if (!OPEN_ROLE_BUNDLE.some((f) => f !== t.field && e.cells[f]?.s === "value")) cost++;
       continue;
     }
-    cost++;
+    if (contactDetail(t)) contacts++;
+    cost += contactDetail(t) ? CONTACT_PRICE : OTHER_PRICE;
   }
   const parts = [...counts].map(([k, n]) => {
     const [one, many] = NOUN[k] ?? [k.split(".")[1], `${k.split(".")[1]}s`];
     return n === 1 ? `${/^[aeiou]/i.test(one) ? "an" : "a"} ${one}` : `${n} ${many}`;
   });
   const what = parts.length ? `${listOf(parts)}.` : "";
-  return { items, facts: items.length, cost, company, what: what.charAt(0).toUpperCase() + what.slice(1) };
+  return { items, facts: items.length, cost, units: cost - contacts * (CONTACT_PRICE - 1), company, what: what.charAt(0).toUpperCase() + what.slice(1) };
 }
 
 /**
@@ -131,14 +135,14 @@ export function UnlockAll({ plan, bar }: { plan: Plan; bar?: boolean }) {
   // The free company of the day pays for the company: those credits aren't needed, though it still counts toward the day's unlocks.
   const cost = onTrial ? trial.cost : plan.cost - (plan.company && freeCompanyNow(ui.me) ? COMPANY_PRICE : 0);
   // The trial's opens are outside the day's unlock limit; only its paid details count there.
-  if (cost > ui.me.credits || (onTrial ? cost : plan.cost) > left)
+  if (cost > ui.me.credits || (onTrial ? plan.units - (plan.cost - cost) : plan.units) > left)
     return (
       <span className="tp-unlockall tp-unlock-short tp-small muted">
         {left === 0 && ui.me.credits > 0
           ? "Unlocks again tomorrow"
           : ui.me.credits <= 0
             ? "Earn a credit to unlock"
-            : left < ui.me.credits
+            : cost <= ui.me.credits
               ? `Unlock all takes ${plural(cost, "credit")}. You can unlock ${left} more today.`
               : `Unlock all takes ${plural(cost, "credit")}. You have ${ui.me.credits}.`}
       </span>

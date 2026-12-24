@@ -3,4 +3,4 @@
  * (app/landing/skin/SkinLanding.tsx, which puts it back when a member signs out of the app's "Home · Merlin").
  * No "use client": the server's layout reads it as a plain string.
  */
-export const PUBLIC_TITLE = "Merlin · The data exchange for fractional operators";
+export const PUBLIC_TITLE = "Merlin by Revenue Nomad: See which companies hire fractionals";

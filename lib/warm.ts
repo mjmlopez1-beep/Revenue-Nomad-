@@ -16,7 +16,7 @@
  */
 import { setTimeout as sleep } from "node:timers/promises";
 import { heavyLoad } from "./readShare";
-import { accessesOf, keepParts, loadSeed, loadState, tableInternals, warmTables, warmedRecords } from "./table";
+import { accessesOf, keepParts, loadSeed, loadState, seatKeepCounts, tableInternals, warmTables, warmedRecords } from "./table";
 import { pathsOn } from "./paths/place";
 import { directoryOfSteps, worldSteps } from "./paths/world";
 import { runSliced } from "./radar/steps";
@@ -127,14 +127,11 @@ async function run(): Promise<void> {
   }
   warm.done = true;
   console.log(`warm: ${said.join(", ")}`);
-  // Counts only, once nothing waits for the start any more (lib/seatCount.ts): it changes nothing.
+  // "Are these yours?" (lib/table.ts seatKeepCounts): what it changes for members who joined before it. Counts only, once nothing waits for the start any more.
   try {
     await quiet();
-    const { seatCountLine, seatKeepCounts } = await import("./seatCount");
-    const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-    const t = performance.now();
-    const k = seatKeepCounts(seed, s);
-    console.log(seatCountLine(k, performance.now() - t));
+    const k = seatKeepCounts(await loadSeed(), await loadState());
+    console.log(`seat claims: ${k.keep} existing members keep their seats (${k.byEmail} by the email on file); ${k.asked} members' name-only seats (${k.askedSeats} seats) go back to being asked`);
   } catch (e) {
     console.log(`seat claims: not counted (${e instanceof Error ? e.name : "an error"})`);
   }

@@ -158,15 +158,14 @@ function* makeBase(seed: Seed, s: State, g: G, p: P): Steps<Base[]> {
 const initialsOf = initials;
 
 /**
- * The companies `me` holds a seat at, as their own card lists them (their record, or the research
- * record that is theirs, lib/table.ts foundOf), the current ones first: whose logo they may use as
+ * The companies `me` holds a seat at, as their own card lists them, the current ones first: whose logo they may use as
  * their picture (lib/picture.ts). Internal ids, for the server alone.
  */
 export function memberSeatCompanies(seed: Seed, s: State, me: Member): { internal: string; name: string; now: boolean }[] {
   const g = F.viewGraph(seed, s);
-  const found = F.foundOf(seed, s, g);
   const base = baseOf(seed, s);
-  const mine = base.find((b) => b.member?.id === me.id) ?? base.find((b) => !b.member && found.get(b.gi) === me.id);
+  const kept = F.keptOf(seed, s, g);
+  const mine = base.find((b) => b.member?.id === me.id) ?? base.find((b) => !b.member && kept.get(b.gi) === me.id);
   if (!mine) return [];
   const out = new Map<string, { internal: string; name: string; now: boolean }>();
   for (const id of mine.seats) {
@@ -240,8 +239,9 @@ function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now(), member
   // Connect (lib/connectCore.ts): the people who asked not to be invited again, and who the member is connected with.
   const noInvite = new Set(s.grow?.noInvite ?? []);
   const links = linksOf(seed, s, me);
-  // Someone who joined through the member's link under the name on their seats is connected, whatever address they used.
-  const joinedNames = new Set(s.members.filter((m) => m.referredBy === me.id && links.has(m.id)).map((m) => normName(m.name)).filter(Boolean));
+  // Someone who joined through the member's link under the name on their seats is connected, whatever address they used. Only
+  // members from before the asking began: since then a name says nothing about whose seats they are until they claim them.
+  const joinedNames = new Set(s.members.filter((m) => m.referredBy === me.id && !m.asks && links.has(m.id)).map((m) => normName(m.name)).filter(Boolean));
   const blocks = (a: string, b: string) => (s.blocks?.[a] ?? []).includes(b);
   const lastWith = new Map<string, { id: string; at: string }>();
   for (const c of s.conversations ?? []) {
@@ -256,23 +256,22 @@ function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now(), member
   const mine = base.find((b) => b.member?.id === me.id);
   const mySeatCos = new Set((mine?.seats ?? []).map((id) => g.engagements.get(id)?.companyId).filter((x): x is string => !!x));
   const myPipe = new Set((s.pipeline?.[me.id]?.entries ?? []).map((e) => e.companyId));
-  // One fractional, one profile: a research record that is a member on Merlin (lib/table.ts foundOf) is
-  // their card, never a second one. A member with a card of their own keeps it and the research record
-  // is left out; a member with none is shown by the research record's seats, as their own card, named
-  // the way they chose. Either way they are asked "Are these yours?" (Me.foundSeats).
-  const found = F.foundOf(seed, s, g);
+  // Seats on file under a name nobody claimed are that person's record, not on Merlin, whoever joined under the same name:
+  // they are a member's only once the member claims them (lib/table.ts foundSeatsOf). While someone shown to be that person
+  // hasn't answered, the record is left out: nobody is offered to invite someone who is here (shieldsOf).
+  const asked = F.shieldsOf(seed, s, g);
+  // One that stays on the card of a member who joined before the asking began (keptOf): their card when they have no other.
+  const kept = F.keptOf(seed, s, g);
   const ownCard = new Set(base.filter((b) => b.member).map((b) => b.member!.id));
   const out: FractionalRecFull[] = [];
   const keep = keepsakesOn();
   // The Reputation Index seal shows only once the Revenue Nomad integration is on (RN_REPUTATION_SYNC).
   const seal = repSyncOn();
   for (const b0 of base) {
-    const fm = !b0.member ? found.get(b0.gi) : undefined;
-    if (fm && ownCard.has(fm)) continue;
-    const fmm = fm ? idx.byId.get(fm) : undefined;
-    if (fm && !fmm) continue;
-    const b = fmm ? { ...b0, member: fmm, on: T.signedIn(s, idx, fmm.id), joinedAt: s.members.find((m) => m.id === fmm.id)?.at ?? null } : b0;
-    if (fmm) ownCard.add(fmm.id);
+    const km = !b0.member ? idx.byId.get(kept.get(b0.gi) ?? "") : undefined;
+    if (!b0.member && asked.has(b0.gi) && (!km || ownCard.has(km.id))) continue;
+    const b = km ? { ...b0, member: km, on: T.signedIn(s, idx, km.id), joinedAt: s.members.find((m) => m.id === km.id)?.at ?? null } : b0;
+    if (km) ownCard.add(km.id);
     const you = b.member?.id === me.id;
     if (membersOnly && !(b.member && b.on)) continue;
     // A test member (lib/testMembers.ts) is in nobody's directory but their own.
@@ -294,7 +293,7 @@ function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now(), member
     // A member on Merlin is named the way they chose (lib/memberName.ts: full only when they show in the directory,
     // else first name and last initial), whoever looks and whatever seat of theirs the viewer sees. Their own card, in full.
     const asMember = !!b.member && b.on;
-    const name = !(full || short) ? null : asMember ? T.memberNameFor(s, b.member!, me.id) : you ? b.name : full ? b.name : shortName(b.name);
+    const name = !(full || short) ? null : asMember ? T.memberNameFor(seed, s, b.member!, me.id) : you ? b.name : full ? b.name : shortName(b.name);
     const stated = b.member && (optedIn || you || short) ? clientsFromIcp(prof?.icp) : null;
     const clients = stated ?? (b.cos.some((c) => c.industry || c.employees || c.revenue || c.country) ? b.fromSeats : null);
     // The title: a member's own (they said it), else their newest seat's role once the viewer sees it.

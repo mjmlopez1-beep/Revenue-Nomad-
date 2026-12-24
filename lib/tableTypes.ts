@@ -389,7 +389,7 @@ export interface Me {
    * id. Null when there is none (always sent, so an action's Me clears it).
    */
   milestone?: { kind: "sent" | "replied" | "won"; company: string; at: string } | null;
-  /** Pro and Close, billing live: everything opens with no credit and no daily cap, except a person's email and phone (1 credit each). */
+  /** Pro and Close, billing live: everything opens with no credit and no daily cap, except a person's email and phone (CONTACT_PRICE each). */
   openAll?: true;
   /** Get started: a first note went out (a deal at Sent, an invite or a conversation), and Google or LinkedIn connections are in. */
   /** Pods are on (RN_PODS). `reach`: names pass between pod-mates (RN_POD_REACH); otherwise counts only. */
@@ -560,11 +560,16 @@ export interface Me {
   /** Display name changes left in the rolling NAME_CHANGE_DAYS (Settings, Profile and card). */
   nameChangesLeft?: number;
   /**
-   * "Are these yours?": seats Revenue Nomad found under the member's own name (a research record
-   * that is them, lib/table.ts foundOf). The directory shows only the member's card meanwhile.
-   * The foundSeats action answers. Empty when there are none.
+   * "Are these yours?": the seats on file under the member's own name, once they are proven to be that person
+   * (lib/table.ts foundSeatsOf). Nothing is theirs until they claim. The foundSeats action answers. Empty when there are none.
    */
   foundSeats?: FoundSeat[];
+  /**
+   * Merlin may have seats under their name, and the name is all that matches: "name" offers a code, "code" waits for it
+   * (sent or not, it reads the same), "wait" is with an admin. Never a company or a count. `noMail`: email is off, so
+   * only an admin can check. Null when there is nothing to ask. The seatAsk action answers.
+   */
+  seatAsk?: { step: "name" | "code" | "wait"; noMail?: true } | null;
   /** Investors you work with (lib/investors): the member's own list, never anyone else's. Always sent (empty: none). */
   investors?: import("./investors/types").InvestorView[];
   /** Their own shelf of keepsakes, only what they earned, and the ones the first-earn overlay still shows (lib/keepsakes, RN_KEEPSAKES). Absent while keepsakes are off. */
@@ -998,7 +1003,7 @@ export interface ConversationRec {
   /**
    * partners: started from Referral partners, about no seat (`about` has empty ids). invite: opened
    * by itself when a seat holder claimed their seat through the other member's invite (Invite to
-   * connect); `started` is the inviter. Left out on a conversation about a seat a member unlocked.
+   * connect); `started` is the inviter, and `about` is empty until the seat is proven to be theirs. Left out on a conversation about a seat a member unlocked.
    */
   kind?: "partners" | "invite" | "team" | "pod";
   /** A team's shared thread (kind team): the team's id, for its space on Peers. */
@@ -1296,10 +1301,10 @@ export interface AdminStats {
    */
   roleClaims?: { memberId: string; name: string; company: string; engagementId: string; at: string; closed: boolean; standing: boolean }[];
   /**
-   * Seats from the seat scan a member claimed as theirs in the last 30 days, newest first.
+   * Seats on file a member claimed as theirs, newest first (a claim of a named seat is kept for good, any other 30 days).
    * `standing`: their name is still on the seat (not released or removed). Public ids.
    */
-  seatClaims?: { memberId: string; name: string; company: string; engagementId: string; at: string; standing: boolean }[];
+  seatClaims?: { memberId: string; name: string; company: string; engagementId: string; at: string; standing: boolean; /** How they were shown to be the person on the seat. */ how?: "email" | "link" | "code" | "admin" | "record" | "open"; undone?: true }[];
   /**
    * Seat-holder names from public profiles. `shown`: unverified names show now (the switch is on and
    * the table has fewer than `limit` seats, past and current, not open roles). `on`: the admins'
@@ -1316,7 +1321,7 @@ export interface AdminStats {
     unverified: number;
     claimed: number;
     removed: number;
-    claims: { memberId: string; member: string; engagementId: string; company: string; seat: string | null; onFile: string; at: string }[];
+    claims: { memberId: string; member: string; engagementId: string; company: string; seat: string | null; onFile: string; /** The name on file is theirs too, and nothing showed they are that person. */ same?: true; at: string }[];
     /** Remove my name requests from the public page that no email could confirm, oldest first: an admin takes the name off or leaves it. */
     forget?: { id: string; name: string; company: string; email: string | null; at: string }[];
   };
@@ -1468,8 +1473,9 @@ export type Action =
    * `from: "crystal"` (a company's own unlock, field identity, from Crystal Ball or the Today card):
    * the server checks the company is in the member's Crystal Ball. Trial and Pro open it for 0
    * credits; Free opens one a UTC day in full (Me.crystal). Refused for a company not in it.
+   * `contactPrice`: what the page says an email or phone costs. One is never charged more than the page showed (lib/contactPriceSeen.ts).
    */
-  | { type: "unlock"; entity: Entity; id: string; field: string; from?: "crystal" }
+  | { type: "unlock"; entity: Entity; id: string; field: string; from?: "crystal"; contactPrice?: number }
   /**
    * The email finder, a member's private tool: show this member the email Merlin found for a person (Cell.find), free.
    * Only they ever see it (State.finds): never another member, the exchange or the connector for anyone else.
@@ -1484,7 +1490,7 @@ export type Action =
   /** A company record was opened (any company): the usage funnel's first open, written once a member (State.firstOpen). */
   | { type: "companyOpened"; companyId: string }
   /**
-   * Unlock several facts in one go (e.g. a whole engagement). Costs 1 credit each. A hidden
+   * Unlock several facts in one go (e.g. a whole engagement). Costs what each costs (lib/priceWords.ts priceOf). A hidden
    * company is one purchase with the role, posting and rate of each open role there: asking for
    * the company (`identity`), or such a role, posting or rate, buys all of them for 1 credit. At a
    * company the member can see, an open role's role, posting and rate are one purchase too.
@@ -1495,7 +1501,7 @@ export type Action =
    * `{ quote: UnlockQuote }`, worked out by the same unlock run as a dry run (lib/unlockQuote.ts),
    * in batches of UNLOCK_BATCH, naming any limit that stops part of the run.
    */
-  | { type: "unlockMany"; items: { entity: Entity; id: string; field: string }[]; from?: "crystal"; quote?: boolean }
+  | { type: "unlockMany"; items: { entity: Entity; id: string; field: string }[]; from?: "crystal"; quote?: boolean; contactPrice?: number }
   /**
    * Take back an unlock just made (`at`: the ActionResult.undo the unlock answered with). Within
    * UNLOCK_UNDO_MS only, and only while nothing came after it (another credit spent or earned, a
@@ -1585,6 +1591,9 @@ export type Action =
    * aren't, said "This isn't me" on), `notMine` says "This isn't me" on every one.
    */
   | { type: "foundSeats"; answer: "mine" | "notMine"; skip?: string[] }
+  /** Me.seatAsk: `send` a code to the address on file (app/api/table/route.ts), check the `code`, ask an `admin`, or `no`, not them. */
+  | { type: "seatAsk"; op: "send" | "admin" | "no" }
+  | { type: "seatAsk"; op: "code"; code: string }
   /**
    * Saved views, in the same store as the connector's alerts. save: `place` and `criteria` from
    * the table, `name` (else one made from the criteria), `email` (on unless false). A view the
@@ -1857,7 +1866,7 @@ export type Action =
    * paid to see it gets the credit back). Ids are public ids.
    */
   | { type: "names"; op: "show"; on: boolean }
-  | { type: "names"; op: "approve" | "decline"; engagementId: string; memberId: string }
+  | { type: "names"; op: "approve" | "decline" | "undo"; engagementId: string; memberId: string }
   | { type: "names"; op: "verify" | "remove"; engagementId: string }
   /** Admins: a Remove my name request with no confirming email (AdminStats.names.forget): take the name off, or leave it. */
   | { type: "names"; op: "forgetRemove" | "forgetDismiss"; id: string }
@@ -1897,6 +1906,8 @@ export interface UnlockQuote {
 
 export type ActionResult = {
   message: string;
+  /** seatAsk's code: right, wrong, needs a new one, or no more tries today. */
+  seatCode?: "ok" | "wrong" | "new" | "stop";
   /** personDraft: the draft as it is now kept (null once cleared). */
   personDraft?: { subject: string; body: string; at: string } | null;
   /** companyNote: the member's notes on that company, as they now stand, newest first. */
@@ -2118,7 +2129,7 @@ export const GOALS = [
   { key: "intro", label: "A fractional who held the seat and can tell me about it" },
 ] as const;
 
-/** One seat of Me.foundSeats: what the seat says, and its company only when the member can see it (else its free facts). */
+/** One seat of Me.foundSeats: what the seat says, and its company. */
 export interface FoundSeat {
   id: string;
   role: string | null;
@@ -2127,6 +2138,8 @@ export interface FoundSeat {
   end: string | null;
   now: boolean;
   company: string | null;
+  /** The company's public id, for its logo. */
+  companyId?: string;
   facts: string;
 }
 

@@ -29,6 +29,7 @@ const PAGE_WORDS: Record<string, string[]> = {
   contracts: ["contracts", "contract", "signatures"],
   evidence: ["evidence bank", "case studies"],
   fractionals: ["fractionals", "peers", "community"],
+  referrals: ["referrals", "referred"],
   messages: ["messages", "inbox"],
   alerts: ["workflows", "alerts", "notifications"],
   agent: ["agent access"],

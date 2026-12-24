@@ -30,6 +30,8 @@ export interface StoredConversation {
   a: string;
   b: string;
   about: { companyId: string; engagementId: string };
+  /** kind invite: the seat `b` came through the link of, not proven to be theirs yet. `about` is empty until it is (lib/table.ts inviteProven), so nothing says they hold it. */
+  forSeat?: { companyId: string; engagementId: string };
   kind?: "partners" | "invite" | "team" | "pod";
   /** kind pod: an intro ask from a pod-mate (lib/pods). The person's title only, never their name, email or phone. */
   podAsk?: { pod: string; ask: string; title: string; status: "open" | "made" | "no" };
@@ -130,7 +132,7 @@ export function unreadIn(c: StoredConversation, memberId: string): number {
   const read = c.readAt[side] ?? "";
   let n = 0;
   for (const m of c.messages) if (m.by !== memberId && m.at > read) n++;
-  // An invite's conversation is news for the inviter too (the partner claimed their seat), until they open it.
+  // An invite's conversation is news for the inviter too (the partner is in), until they open it.
   if (c.kind === "invite" && side === "a" && !read && !n) n = 1;
   return n;
 }

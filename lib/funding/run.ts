@@ -253,7 +253,7 @@ const emptyCounts = (nowIso: string): FundingRunCounts => ({ at: nowIso, days: [
  */
 export function runFunding(opts: { fetch?: SecFetch; now?: string; dryRun?: boolean; lookback?: number } = {}): Promise<FundingRun> {
   // Recorded for Data operations (lib/worker/runs.ts), but never a dry run (it keeps nothing).
-  const go = () => (opts.dryRun ? run(opts) : recordedRun("funding", () => run(opts), (r) => ({ done: r.counts?.read ?? 0, failed: r.counts?.failed ?? 0, ...(r.counts?.error ? { stopped: r.counts.error } : {}) })));
+  const go = () => (opts.dryRun ? run(opts) : recordedRun("funding", () => run(opts), (r) => ({ done: r.counts?.read ?? 0, failed: r.counts?.failed ?? 0, read: r.counts?.read ?? 0, got: r.counts?.matched ?? 0, ...(r.counts?.error ? { stopped: r.counts.error } : {}) })));
   return exclusive("daily", go) ?? Promise.resolve({ ran: false, counts: null, events: [] });
 }
 

@@ -30,6 +30,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { STARTER_BY, starterPersonId } from "../lib/starter/types";
 
 const dir = mkdtempSync(path.join(tmpdir(), "rn-fractionals-"));
 const HOUR = 60 * 60 * 1000;
@@ -153,7 +154,9 @@ writeFileSync(
   path.join(dir, "intel.json"),
   JSON.stringify({
     ledger,
-    values: {},
+    // The address on file for the people who claim here (the seat's own person, as the starter set gives it): signing in with it is
+    // what proves a seat is theirs. scripts/test-seat-claim.mts has every other case.
+    values: Object.fromEntries([["e_sam_bright", "sam.brennick@example.net"], ["e_cara_1", "cara.many@example.net"], ["e_nia_1", "nia.not@example.net"], ["e_lee_one", "lee.single@example.net"]].map(([e, value]) => [`${starterPersonId(e)}.email`, { value, by: STARTER_BY, at: ago(20 * DAY), status: "live" }])),
     unlocks,
     seen: Object.fromEntries(signedInIds.map((id) => [id, ago(HOUR)])),
     profiles: {
@@ -219,6 +222,9 @@ async function main() {
   const core = await import("../lib/fractionalsCore");
   const t = await import("../lib/table");
   const fr = await import("../lib/fractionals");
+  const signin = await import("../lib/signin");
+  /** They open the link Merlin emailed them to join: their address is proven (State.members[].proven). */
+  const opensLink = async (id: string) => void (await signin.redeemLink((await signin.createSignIn(id, "join")).token));
   const tools = await import("../lib/mcp/tools");
   const { claimToken } = await import("../lib/claimToken");
   const fm = await import("../app/post/fractionalsModel");
@@ -306,7 +312,7 @@ async function main() {
     check("P2.6 a member's record and a locked record are never folded", cards.filter((r) => r.memberId).length === d.records.filter((r) => r.memberId).length && cards.filter((r) => r.locked).length === d.records.filter((r) => r.locked).length);
     const six = Array.from({ length: 6 }, (_, k) => ({ ...recOf(d, "e_pat_a")!, id: `f_six${k}`, seats: [{ id: `e_six${k}`, co: "c", now: k === 0 }], now: k === 0 ? 1 : 0, past: k === 0 ? 0 : 1 }));
     const one = FM.onePerPerson(six);
-    const cp = readFileSync(path.join(process.cwd(), "app/post/ui3/work/community/CommunityPage.tsx"), "utf8");
+    const cp = ["CommunityPage", "FractionalsView"].map((f) => readFileSync(path.join(process.cwd(), `app/post/ui3/work/community/${f}.tsx`), "utf8")).join("\n");
     check("P2.6 six seats under one name: one card, \"6 seats on file\"", one.length === 1 && one[0].seats.length === 6 && FM.seatsLine(one[0]) === "6 seats on file · 1 now" && /seatsLine\(/.test(cp) && /directoryRecords\(data\?\.records \?\? \[\]/.test(cp), FM.seatsLine(one[0]));
     // The counts come from the seats on the card, never a sum of each record's own counts (production audit 2026-12-07: every card read "3 seats on file, 3 now").
     check("P2.6 the folded card counts its own seats: 1 now, 5 past", one[0].now === 1 && one[0].past === 5, [one[0].now, one[0].past]);
@@ -465,6 +471,7 @@ async function main() {
   check("who's waiting: the member whose link it is, and how many more", page.person!.inviter?.name === "Robin K." /* named the way Robin chose (lib/memberName.ts) */ && page.person!.others === 1 && /fractional CMO/.test(page.person!.inviter?.note ?? "") && !/claim\//.test(page.person!.inviter?.note ?? ""), page.person!.inviter);
   check("never the fractional's name, and no person key", !JSON.stringify(page).includes("Brennick") && keysIn(JSON.stringify(page)).length === 0);
   const samJoin = await t.joinMember("Sam Brennick", "sam.brennick@example.net", robinCode, "10.9.9.9");
+  await opensLink(samJoin.id);
   const robin0 = await balance("mem_robin");
   const mo0 = await balance("mem_mo");
   const act = await t.activateByToken(samJoin.token, samTok, { origin: BASE, ref: robinCode, skip: [], show: true });
@@ -485,6 +492,7 @@ async function main() {
   // Cara: seven members invited her. The bonus goes to at most ACTIVATE_INVITERS_PAID of them.
   const caraTok = claimToken("e_cara_1");
   const caraJoin = await t.joinMember("Cara Manyinvites", "cara.many@example.net", t.inviteCode("mem_inv1"), "10.8.8.8");
+  await opensLink(caraJoin.id);
   const invBefore = await Promise.all([1, 2, 3, 4, 5, 6, 7].map((n) => balance(`mem_inv${n}`)));
   await t.activateByToken(caraJoin.token, caraTok, { origin: BASE, ref: t.inviteCode("mem_inv1"), skip: [], show: true });
   await t.perform(caraJoin.token, { type: "profile", function: "Marketing", setupLater: false }, BASE);
@@ -504,6 +512,7 @@ async function main() {
   const nmBad = await t.nameOffSeat(niaTok, pub("e_sam_pollen"));
   check("Not mine only reaches a seat of the link's fractional", !nmBad.done);
   const niaJoin = await t.joinMember("Nia Notmine", "nia.not@example.net", null, "10.7.7.7");
+  await opensLink(niaJoin.id);
   await t.activateByToken(niaJoin.token, niaTok, { origin: BASE, skip: [pub("e_nia_2")], show: false });
   const niaView = await t.buildView(niaJoin.token);
   const niaSeat = (id: string) => niaView.companies.flatMap((c) => c.engagements).find((e) => e.id === pub(id));
@@ -529,6 +538,7 @@ async function main() {
   const leePage = await t.claimPage(claimToken("e_lee_one"), null, null);
   check("a one-seat link reads as before: no activation page", leePage.status === "open" && !leePage.person && leePage.seat?.named === true);
   const leeJoin = await t.joinMember("Lee Single", "lee.single@example.net", null, "10.6.6.6");
+  await opensLink(leeJoin.id);
   const leeClaim = await t.claimByToken(leeJoin.token, claimToken("e_lee_one"), BASE);
   check("and claims as before", /It's yours/.test(leeClaim.message) && !leeClaim.waiting, leeClaim);
 

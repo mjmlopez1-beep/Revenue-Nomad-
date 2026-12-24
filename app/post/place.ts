@@ -35,7 +35,7 @@ export type PlacePage = (typeof PLACE_PAGES)[number];
  * pages, as before. Contracts (?p=contracts, contracts/ContractsPage.tsx) is its own page; the old
  * address of Proposals' Contracts screen (?p=proposals&ct=1) opens it too.
  */
-export const UI2_PAGES = ["find", "warm", "evidence", "alerts", "agent", "settings", "contracts", "pods"] as const;
+export const UI2_PAGES = ["find", "warm", "evidence", "alerts", "agent", "settings", "contracts", "pods", "referrals"] as const;
 export type Ui2Page = (typeof UI2_PAGES)[number];
 /**
  * Under the new look an old address opens the page that is its new home (BUILD_PLAN part 2):
@@ -174,8 +174,12 @@ export function parsePlace(me: Me, search: string, off: Set<string>, from?: stri
   // an old link names there (?p=proposals&dc=<id>, the alerts' and emails' links): Contracts opens it (contracts/ContractsPage.tsx).
   // Google's return from connecting (?p=network&google=connected) and the short addresses (?p=voice) are Settings in the new look (settingsSecOf).
   const asked = ui2 && raw === "proposals" && (q.get("ct") === "1" || !!q.get("dc")) ? "contracts" : ui2 && ((raw === "network" && q.has("google")) || ownKey(SETTINGS_PAGE_OF, raw)) ? "settings" : raw;
+  // Referrals is its own tab in Community (owner, Dec 23, 2026). An email's link to a referral or a team (?p=peers&lead=, &team=) opens it there.
+  const referral = !!opts?.ui3 && raw === "peers" && (!!q.get("lead") || !!q.get("team"));
   const p0: PlacePage | Ui2Page | null = sig
     ? "radar"
+    : referral
+      ? "referrals"
     : raw === "claude"
       ? ui2 ? "agent" : "integrations"
       : !raw && q.get("upgrade") === "radar"

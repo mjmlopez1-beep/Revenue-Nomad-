@@ -7,7 +7,7 @@
  *   What Merlin holds   the record's own cells, drawn by the table's own cells (Tables.tsx RowFact,
  *                       NameAndTitle), so every lock is the same single purchase at the same price
  *                       with the same question first: the name and title are one unlock, then the
- *                       email, phone and public profile 1 credit each. Their relationship is free.
+ *                       email and phone CONTACT_PRICE each. Their relationship is free.
  *   How you know them   the member's own (lib/paths knownView: Google, their LinkedIn file, their
  *                       contacts CSV, messages on Merlin): how warm, why, the last touch as a date,
  *                       where it came from, and "Not a relationship". Only the member sees it.
@@ -32,7 +32,7 @@ import { earnMark } from "./ui3/personModel";
 import type { EarnLabel } from "./ui3/addConfirmModel";
 import { ClayFill } from "./clay/Clay";
 import { NameAndTitle, RowFact } from "./Tables";
-import { Anchored, useUi } from "./ui";
+import { Anchored, contactSource, useUi } from "./ui";
 import { awayAct, useKnown } from "./network/usePaths";
 import { warmWord } from "./network/ConnectPanel";
 import { leadTitle, levelLine } from "./fractionalsModel";
@@ -144,10 +144,13 @@ export interface PersonBubbleProps {
   here?: boolean;
 }
 
-function Line({ k, children, sub }: { k: string; children: ReactNode; sub?: string | null }) {
+function Line({ k, children, sub, src }: { k: string; children: ReactNode; sub?: string | null; /** Small, under the label: where a locked email or phone came from. */ src?: string | null }) {
   return (
     <div className="pb-line">
-      <span className="pb-k">{k}</span>
+      <span className="pb-k">
+        {k}
+        {src && <small className="cu-src">{src}</small>}
+      </span>
       <span className="pb-v">
         <span className="pb-v-t">{children}</span>
         {sub && <span className="pb-sub">{sub}</span>}
@@ -263,8 +266,8 @@ export function PersonBubble({ anchor, i, p, e = null, known, onClose, stage, on
                   <NameAndTitle i={i} e={e} p={p} />
                 </Line>
               )}
-              <Line k="Email">{clayCell("email")}</Line>
-              <Line k="Phone">{clayCell("phone")}</Line>
+              <Line k="Email" src={contactSource(t("email"), p.cells.email)}>{clayCell("email")}</Line>
+              <Line k="Phone" src={contactSource(t("phone"), p.cells.phone)}>{clayCell("phone")}</Line>
               <Line k="Public profile">
                 {cell("linkedin", (v) => (
                   <a className="pb-link" href={v} target="_blank" rel="noopener noreferrer">

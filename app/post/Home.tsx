@@ -115,7 +115,7 @@ export function ShowMeAsk() {
         Show you in the Fractionals directory?
       </h2>
       <p className="hm-frask-p">
-        Members see your name, your seats and the clients you serve, free, and can message you. Never your email. Until you choose, you show as {ui.me.name.trim().split(/\s+/)[0]}{" "}
+        Members see your name, your seats and the clients you serve, free, and can message you. Never your email. Until you choose, members you&apos;re connected with see your full name, and others see {ui.me.name.trim().split(/\s+/)[0]}{" "}
         {(ui.me.name.trim().split(/\s+/).pop() ?? "").charAt(0).toUpperCase()}. Keeping out of the directory leaves your name on your seats, so to keep it off them, hide it. You can change either any time in Your profile.
       </p>
       <div className="hm-frask-acts">

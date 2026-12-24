@@ -1,5 +1,6 @@
 "use client";
 
+import { CreditButton } from "../CreditButton";
 import { dealOf, pastTarget } from "../ui3/dealState";
 import { NextStepSheet } from "../ui3/NextStep";
 import { useRecord } from "../ui3/recordStore";
@@ -44,7 +45,7 @@ import { SidePanel, useUi } from "../ui";
 import { useAddThem } from "../ui3/AddConfirm";
 import { planKind } from "../display";
 import { planPrice } from "../price";
-import { CAPPED_SHORT, COMPANY_SAY, cappedCount } from "@/lib/priceWords";
+import { CAPPED_SHORT, COMPANY_SAY, cappedCount, CONTACT_SAY } from "@/lib/priceWords";
 import { asAsk, markAsSent, pipelineAct, usePipeline } from "../pipelineStore";
 import { firstOf, ownOf } from "../firstVisit";
 import { PersonBubble, dayWords, shownPerson, srcLine, useKnownByRecord } from "../PersonBubble";
@@ -682,9 +683,9 @@ export function PeoplePage() {
               Sort<span className="wb-tb-sub">: {colSort.words ?? PEOPLE_SORTS[sort]}</span>
             </span>
           </button>
-          <button type="button" className="ppl-earn" data-earn="1 credit" aria-label="Add a person, plus 1 credit" onClick={() => c.openAdd({ mode: "person" })}>
+          <CreditButton earn={1} aria-label="Add a person, plus 1 credit" onClick={() => c.openAdd({ mode: "person" })}>
             Add a person
-          </button>
+          </CreditButton>
           <span className="ppl-rows num" role="status">
             {aside ? `${n(listed.length)} set aside` : examples ? "4 example rows" : listLoading ? "Loading people" : `${n(shown.length)} of ${n(listed.length)} people`}
           </span>
@@ -771,7 +772,7 @@ export function PeoplePage() {
           <button type="button" className="wb-askchip" onClick={() => (setSide("tools"), setRun("name"))}>
             Find the decision maker
           </button>
-          {/* An email on file is one Merlin already holds (1 credit to open). It never promises a find: the count is real. */}
+          {/* An email on file is one Merlin already holds (CONTACT_PRICE to open). It never promises a find: the count is real. */}
           <button
             type="button"
             className="wb-askchip"
@@ -781,7 +782,7 @@ export function PeoplePage() {
               say("Merlin has no email on file for anyone in this view, so nothing here costs a credit. On a person, Find email looks for one: it is free, only you see it, and it may come back empty.");
             }}
           >
-            {listLoading ? <>Emails on file · <Count n={null} /></> : emailsHere > 0 ? `Emails on file · ${n(emailsHere)} · 1 credit each` : "No emails on file in this view"}
+            {listLoading ? <>Emails on file · <Count n={null} /></> : emailsHere > 0 ? `Emails on file · ${n(emailsHere)} · ${CONTACT_SAY} each` : "No emails on file in this view"}
           </button>
         </div>
 

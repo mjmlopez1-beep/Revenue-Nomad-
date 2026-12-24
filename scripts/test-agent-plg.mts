@@ -185,10 +185,12 @@ async function main() {
     const d1 = await j.call("draft_outreach", { person_id: dana?.id ?? "" });
     // The outreach engine (lib/outreachStory.ts): Pat has no case or seat that fits Cedar and Pine yet, so the note comes from a
     // plainer rung of the ladder (owner, Dec 15, 2026: never refuse), to Dana, with no Gmail link while the email is locked.
-    check("no proof on file: still a draft, to Dana, no Gmail link while the email is locked", !d1.isError && /^Hi Dana,/.test(String((d1.out.draft as { body?: string })?.body)) && !("not_enough" in d1.out) && /Dana/.test(JSON.stringify(d1.out.to)) && !("open_in_gmail" in d1.out) && /locked: unlock with entity person, field email \(1 credit\)/.test(String(d1.out.email)), d1.text.slice(0, 600));
+    check("no proof on file: still a draft, to Dana, no Gmail link while the email is locked", !d1.isError && /^Hi Dana,/.test(String((d1.out.draft as { body?: string })?.body)) && !("not_enough" in d1.out) && /Dana/.test(JSON.stringify(d1.out.to)) && !("open_in_gmail" in d1.out) && /locked: unlock with entity person, field email \(3 credits\)/.test(String(d1.out.email)), d1.text.slice(0, 600));
     check("  the draft has no dash and never claims to send", !DASH.test(d1.text) && /Merlin never sends it/.test(String(d1.out.how_to_use)));
+    // The price is quoted before it is spent: a yes with no quote is answered with one.
+    await j.call("unlock", { entity: "person", id: dana?.id ?? "", field: "email" });
     const u = await j.call("unlock", { entity: "person", id: dana?.id ?? "", field: "email", confirm: true });
-    check("the member opens the email (1 credit)", !u.isError, u.text.slice(0, 300));
+    check("the member opens the email (3 credits)", !u.isError && u.out.confirmed === true, u.text.slice(0, 300));
     const d2 = await j.call("draft_outreach", { person_id: dana?.id ?? "" });
     const link = String(d2.out.open_in_gmail ?? "");
     check("with the email visible: a Gmail compose link to that address", /^https:\/\/mail\.google\.com\/mail\/\?/.test(link) && link.includes(encodeURIComponent("dana@cedarandpine.example")), d2.text.slice(0, 500));

@@ -83,8 +83,8 @@ console.log("The search box's rules");
     const none = FM.onePerPerson([rec({ id: "n1", name: "Odile Farrowby", invite: inv }), rec({ id: "n2", name: "Odile Farrowby", invite: { path: "/?ref=y" } })]);
     check("both with an invite: the first record's id and its own invite, never another's", none.length === 1 && none[0].id === "n1" && none[0].invite === inv);
   }
-  const page = src("app/post/ui3/work/community/CommunityPage.tsx");
-  check("cards and Directory both read the found set, and the views' counts follow it", /const textRecs = useMemo\(\(\) => fxFind\(records, s\.words\)/.test(page) && /fxViewCounts\(textRecs, ctx\)/.test(page) && /fxChipCounts\(textRecs/.test(page));
+  const page = src("app/post/ui3/work/community/FractionalsView.tsx");
+  check("the cards and the list read one found set, and the views' counts follow it", /const textRecs = useMemo\(\(\) => fxFind\(records, s\.words\)/.test(page) && /fxViewCounts\(textRecs, ctx\)/.test(page) && /fxChipCounts\(textRecs/.test(page));
   const m = FM.fxMerge(FM.fxFlip(FM.fxNone(), "on"), { ...FM.fxNone(), chips: ["off"], fn: "Sales" });
   check("the box's filters lie over the chips, an opposite chip turned off", m.chips.join() === "off" && m.fn === "Sales", m);
 }
@@ -115,13 +115,14 @@ console.log("\nYou are never a card of your own");
 
 console.log("\nThe page's source");
 {
-  const cm = src("app/post/ui3/work/community/CommunityPage.tsx");
-  check("Find fractionals carries no count of everyone on file", /\{ k: "fractionals", label: "Find fractionals" \}/.test(cm) && !/records\.filter\(\(r\) => !r\.you\)\.length/.test(cm));
+  const cm = src("app/post/ui3/work/community/FractionalsView.tsx");
+  const css = src("app/post/ui3/work/community/communityPages.css");
+  check("All carries no count of everyone on file", /\{ k: "all", label: VIEW_WORDS\.all \}/.test(cm) && /scoped \? `Show \$\{plural\(all\.length, "fractional"\)\}` : "Show everyone"/.test(cm) && !/records\.filter\(\(r\) => !r\.you\)\.length/.test(cm));
   check("one search box, no Ask button, no second box", /data-fx-search/.test(cm) && !/>\s*Ask\s*</.test(cm) && !/className="cm-ask"/.test(cm));
   check("the list's label never says Every fractional on file", !/Every fractional on file/.test(cm));
-  check("the subtitle is one short line, no em dash", /"Meet, message and refer fellow fractionals\. Free on every plan\."/.test(cm) && !/—/.test(cm));
+  check("one headline and no subtitle, no em dash", (cm.match(/<h1/g) ?? []).length === 1 && !/m-sub|w3-sub/.test(cm) && !/—/.test(cm)); // owner, Dec 23, 2026: the headline says it
   check("the invite sheet reads and sends through one place (inviteApi)", /export const inviteApi = \{\s*find: findToInvite,\s*note: loadGrowNote,\s*send: sendInvite,/.test(src("app/post/ui3/work/community/InviteSheet.tsx")));
-  check("the cards line up: subgrid, five parts", /\.cm-card \{ display: grid; grid-template-rows: subgrid; grid-row: span 5;/.test(src("app/post/ui3/work/community/community.css")));
+  check("the cards line up: subgrid", /\.cmx-doors > \.cmx-card \{ display: grid; grid-row: span 4; grid-template-rows: subgrid;/.test(css));
 }
 
 console.log("\nThe invite's button");
@@ -191,6 +192,7 @@ async function browser() {
       const phone = dev === "390";
       const tag = `${plan} ${dev}`;
       const ctx = await br.newContext({ viewport: vp, ...(phone ? { isMobile: true, hasTouch: true } : {}) });
+      await ctx.addInitScript("window.__name = (f) => f;");
       await ctx.addCookies([{ name: "rn_table", value: who.token, url: BASE }]);
       const pg = await ctx.newPage();
       const errs: string[] = [];
@@ -200,10 +202,11 @@ async function browser() {
       pg.on("response", (r: any) => r.status() >= 500 && fivexx.push(`${r.status()} ${r.url()}`));
       await pg.goto(`${BASE}/?p=fractionals`, { waitUntil: "networkidle" });
       await pg.locator("[data-fx-search]").waitFor({ timeout: 15_000 });
-      await pg.locator("[data-fx-card], [data-fx-empty]").first().waitFor({ timeout: 15_000 });
+      await pg.locator("[data-fx-card], [data-door], [data-fx-empty]").first().waitFor({ timeout: 15_000 });
       const search = pg.locator("[data-fx-search]");
-      const cards = pg.locator("[data-fx-card]");
-      const names = async () => (await pg.locator("[data-fx-card] .cm-card-h b").allInnerTexts()).map((x: string) => x.trim());
+      // The cards at the top and the list under them, one row a person (owner, Dec 23, 2026).
+      const cards = pg.locator("[data-door], [data-fx-card]");
+      const names = async () => (await pg.locator("[data-fx-card] .cmx-open").allInnerTexts()).map((x: string) => x.trim());
       const stateN = async () => {
         const t = await pg.locator("[data-fx-state]").innerText();
         const m = t.match(/^([\d,]+) fractionals?\b/);
@@ -212,29 +215,31 @@ async function browser() {
       const settle = () => pg.waitForTimeout(250);
 
       // The tab and the list's label: never everyone on file.
-      const tabTxt = await pg.getByRole("tab", { name: /Find fractionals/ }).innerText();
-      check(`${tag}: Find fractionals carries no number`, !/\d/.test(tabTxt), tabTxt);
-      check(`${tag}: the label says what the list is, not "Every fractional on file"`, (await pg.locator("[data-fx-state]").innerText()) === "All fractionals, best fit first");
+      const tabTxt = `${await pg.locator('.u3-views [data-view="fractionals"]').innerText()} ${await pg.locator('[data-fx-view="all"]').innerText()}`;
+      check(`${tag}: the Fractionals tab and All carry no number`, !/\d/.test(tabTxt), tabTxt);
+      check(`${tag}: the label says what the list is, not "Every fractional on file"`, (await pg.locator("[data-fx-state]").innerText()).trim() === "All fractionals, best fit first");
       const all = await names();
       check(`${tag}: you are not a card in your own list`, all.length > 0 && !all.includes(who.name), { me: who.name, n: all.length });
 
       // Titles.
-      const titles = await pg.locator("[data-fx-card] .cm-card-h small").allInnerTexts();
-      check(`${tag}: every title says Fractional once, at the front`, titles.every((t: string) => !/\(fractional\)/i.test(t) && (t.match(/fractional/gi) ?? []).length <= 1), titles.slice(0, 5));
+      const titles = await pg.locator("[data-fx-card] .cmx-who > span").allInnerTexts();
+      check(`${tag}: every title says Fractional once, at the front`, titles.map((t: string) => t.split(" · ")[0]).every((t: string) => !/\(fractional\)/i.test(t) && (t.match(/fractional/gi) ?? []).length <= 1), titles.slice(0, 5));
 
-      // Layout: one main button and the menu on every card; buttons on one line across the first row.
+      // Layout: one button a row, on one line down the list (computer) or full width under the name (phone).
       const lay = await pg.evaluate(() => {
         const cs = [...document.querySelectorAll<HTMLElement>("[data-fx-card]")];
-        const one = cs.every((c) => c.querySelectorAll(".cm-act-main").length === 1 && c.querySelectorAll(".cm-act .m-more").length === 1 && !!c.querySelector(".cm-act-main button, .cm-act-main a, .cm-act-main .cn-sent, .cm-act-main span"));
-        const top = cs[0]?.getBoundingClientRect().top ?? 0;
-        const row = cs.filter((c) => Math.abs(c.getBoundingClientRect().top - top) < 2);
-        const ys = row.map((c) => Math.round(c.querySelector(".cm-card-f")!.getBoundingClientRect().top));
-        const hs = row.map((c) => Math.round(c.getBoundingClientRect().height));
-        const pads = cs.map((c) => getComputedStyle(c).padding);
-        return { one, ys, hs, pads: new Set(pads).size, row: row.length, sideways: document.documentElement.scrollWidth > window.innerWidth + 1 };
+        const btn = (c: HTMLElement) => c.querySelector<HTMLElement>(".cmx-go button, .cmx-go a, .cmx-go .cn-sent, .cmx-go span");
+        const one = cs.every((c) => c.querySelectorAll(".cmx-go").length === 1 && !!btn(c));
+        const doors = [...document.querySelectorAll<HTMLElement>("[data-door]")];
+        const ys = window.innerWidth > 760 ? doors.map((c) => Math.round(c.querySelector(".cmx-go")!.getBoundingClientRect().top)) : [];
+        const hs = window.innerWidth > 760 ? doors.map((c) => Math.round(c.getBoundingClientRect().height)) : [];
+        const rights = cs.map((c) => Math.round(c.querySelector(".cmx-go")!.getBoundingClientRect().right));
+        const pads = cs.map((c) => getComputedStyle(c).paddingInline);
+        return { one, ys, hs, rights: new Set(rights).size, pads: new Set(pads).size, doors: doors.length, primary: document.querySelectorAll("main .m-btn-primary").length, sideways: document.documentElement.scrollWidth > window.innerWidth + 1 };
       });
-      check(`${tag}: every card has one main button and the "..." menu`, lay.one, lay);
-      check(`${tag}: a row of cards: same height, buttons on one line, same padding`, new Set(lay.ys).size <= 1 && new Set(lay.hs).size <= 1 && lay.pads === 1 && (phone ? lay.row === 1 : lay.row >= 2), lay);
+      check(`${tag}: every row has one button`, lay.one, lay);
+      check(`${tag}: the buttons line up, on the cards and down the list, same padding`, new Set(lay.ys).size <= 1 && new Set(lay.hs).size <= 1 && lay.rights <= 1 && lay.pads === 1 && lay.doors <= 3, lay);
+      check(`${tag}: one lime button at most`, lay.primary <= 1, lay.primary);
       check(`${tag}: no sideways scroll`, !lay.sideways);
 
       // Type a name: the cards narrow on every key.
@@ -257,6 +262,7 @@ async function browser() {
       await search.fill("zzqxlionel");
       await pg.waitForTimeout(300);
       const empty = pg.locator("[data-fx-empty]");
+      await empty.waitFor({ timeout: 10_000 }).catch(() => undefined);
       check(`${tag}: a word that matches nobody: one line and Clear search`, (await empty.count()) === 1 && /No fractional matches "zzqxlionel"\./.test(await empty.innerText()) && (await empty.getByRole("button", { name: "Clear search" }).count()) === 1);
       await empty.getByRole("button", { name: "Clear search" }).click();
       await settle();
@@ -265,26 +271,29 @@ async function browser() {
       // A sentence: understood as chips, Enter keeps them.
       await search.fill("fractional CFOs in the US who are open to leads");
       await pg.waitForTimeout(300);
-      const heard = await pg.locator("[data-fx-understood] .cm-heard-chip").allInnerTexts();
+      const heard = await pg.locator("[data-fx-understood] .cmx-off").allInnerTexts();
       check(`${tag}: a sentence is understood as chips you can remove`, ["Open to leads", "US", "Finance"].every((x) => heard.some((h: string) => h.includes(x))), heard);
       const live = await stateN();
       await search.press("Enter");
       await settle();
-      const kept = await pg.locator(".cm3-chips [aria-pressed=true]").allInnerTexts();
+      const kept = await pg.locator(".cmx-on .cmx-off").allInnerTexts();
       check(`${tag}: Enter keeps them as the page's own filters, the box left with nothing it understood`, (await search.inputValue()) === "" && kept.some((k: string) => /Open to leads/.test(k)) && kept.some((k: string) => /^US/.test(k)) && kept.some((k: string) => /Finance/.test(k)), { kept, v: await search.inputValue() });
       check(`${tag}: the same cards before and after Enter`, (await stateN()) === live, [live, await stateN()]);
-      await pg.locator(".cm3-chips").getByRole("button", { name: "Clear", exact: true }).click();
+      await pg.locator(".cmx-on").getByRole("button", { name: "Clear all", exact: true }).click();
       await settle();
       await search.fill("who do I know in marketing");
       await pg.waitForTimeout(300);
-      check(`${tag}: who do I know in marketing: You know is the view`, (await pg.locator('.cm3-views [aria-pressed="true"]').innerText()).startsWith("In your contacts"));
-      await pg.locator("[data-fx-understood] .cm-heard-chip", { hasText: "In your contacts" }).click();
+      check(`${tag}: who do I know in marketing: You know is the view`, (await pg.locator('[data-fx-view][aria-pressed="true"]').innerText()).startsWith("In your contacts"));
+      await pg.locator("[data-fx-understood] .cmx-off", { hasText: "In your contacts" }).click();
       await settle();
       check(`${tag}: removing an understood chip takes its words out of the box`, !/know/i.test(await search.inputValue()) && /marketing/i.test(await search.inputValue()), await search.inputValue());
       await search.fill("");
       await settle();
 
       // Every chip alone, then in pairs: the count it said is the cards shown.
+      // Every filter is in All filters, which stays open while the list follows.
+      await pg.locator("[data-fx-filters]").click();
+      await settle();
       const chipKeys = await pg.locator("[data-fx-chip]").evaluateAll((els: Element[]) => els.map((e) => e.getAttribute("data-fx-chip")!));
       const chipNum = async (k: string) => {
         const t = await pg.locator(`[data-fx-chip="${k}"]`).innerText();
@@ -293,18 +302,23 @@ async function browser() {
       };
       const shownN = async () => {
         // Every card, past Show more.
-        for (let i = 0; i < 10 && (await pg.locator(".cm3-more").count()); i++) await pg.locator(".cm3-more").click();
+        for (let i = 0; i < 10 && (await pg.locator(".cmx-more").count()); i++) await pg.locator(".cmx-more").evaluate((e: HTMLElement) => e.click());
         return (await cards.count()) || 0;
       };
       const bad: unknown[] = [];
       for (const k of chipKeys) {
+        if (!(await pg.locator(`[data-fx-chip="${k}"]:enabled`).count())) {
+          // A filter nobody matches says (0) and can't be tapped.
+          if ((await chipNum(k)) !== 0) bad.push({ k, off: await chipNum(k) });
+          continue;
+        }
         await pg.locator(`[data-fx-chip="${k}"]`).click();
         await settle();
         const said = await chipNum(k);
         const n = await shownN();
         if (said !== n || (await stateN()) !== n) bad.push({ k, said, n, state: await stateN() });
         for (const k2 of chipKeys) {
-          if (k2 === k || !(await pg.locator(`[data-fx-chip="${k2}"]`).count())) continue;
+          if (k2 === k || !(await pg.locator(`[data-fx-chip="${k2}"]:enabled`).count())) continue;
           const want = await chipNum(k2);
           await pg.locator(`[data-fx-chip="${k2}"]`).click();
           await settle();
@@ -321,37 +335,23 @@ async function browser() {
         await settle();
       }
       check(`${tag}: ${chipKeys.length} chips alone and in pairs: each count is the cards shown`, chipKeys.length >= 3 && bad.length === 0, { chipKeys, bad: bad.slice(0, 6) });
+      await pg.keyboard.press("Escape");
+      await settle();
 
       // Views.
-      for (const v of ["In your contacts", "Referred you a company", "Serve the same clients as you", "All"]) {
-        await pg.locator(".cm3-views .m-fchip", { hasText: v }).first().click();
+      for (const v of ["In your contacts", "Referred you a company", "Same clients as you", "All"]) {
+        await pg.locator("[data-fx-view]", { hasText: v }).first().click();
         await settle();
-        const m = (await pg.locator(".cm3-views .m-fchip", { hasText: v }).first().innerText()).match(/\((\d+)\)$/);
+        const m = (await pg.locator("[data-fx-view]", { hasText: v }).first().innerText()).match(/\((\d+)\)$/);
         const n = (await cards.count()) || 0;
         const ok = v === "All" ? n > 0 : m ? Number(m[1]) === n && (n > 0 || (await pg.locator("[data-fx-empty]").count()) === 1) : false;
         check(`${tag}: the ${v} view shows what its count says${n === 0 && v !== "All" ? " (an empty view says why)" : ""}`, ok, { v, m: m?.[1], n });
       }
 
-      // Cards and Directory agree, with the search kept.
-      await search.fill(first);
-      await pg.waitForTimeout(300);
-      const nc = await cards.count();
-      await pg.getByRole("button", { name: "Directory", exact: true }).click();
+      // A name opens their card.
+      await pg.locator("[data-fx-card] .cmx-open").first().click();
       await settle();
-      const nd = await pg.locator("[data-fx-dir] .m-tr").count();
-      check(`${tag}: Directory shows the same people as Cards, the search kept`, nd === nc && (await search.inputValue()) === first, { nc, nd });
-      await pg.getByRole("button", { name: "Cards", exact: true }).click();
-      await search.fill("");
-      await settle();
-
-      // The "..." menu, a card, Connect, Message.
-      await cards.first().locator(".m-more").click();
-      await settle();
-      const items = await pg.locator('[role="menu"] [role^="menuitem"]').allInnerTexts();
-      check(`${tag}: the "..." menu opens with Open their card`, items.some((x: string) => /Open their card/.test(x)), items);
-      await pg.locator('[role="menu"] [role^="menuitem"]', { hasText: "Open their card" }).click();
-      await settle();
-      check(`${tag}: Open their card opens the card`, (await pg.locator('[role="dialog"][aria-label^="Card of"]').count()) === 1);
+      check(`${tag}: a name opens their card`, (await pg.locator('[role="dialog"][aria-label^="Card of"]').count()) === 1);
       await pg.keyboard.press("Escape");
       await settle();
       check(`${tag}: Esc closes it and stays on the page`, (await pg.locator('[role="dialog"]').count()) === 0 && /p=fractionals|p=peers/.test(pg.url()));
@@ -379,11 +379,11 @@ async function browser() {
       }
       // Invite is one tap (owner, Dec 18): it reads Invite sent at once, with no sheet; only with no address
       // anywhere does a sheet open, asking for one.
-      const connect = pg.locator("[data-fx-card] .cm-act-main button", { hasText: /^Invite$/ }).first();
+      const connect = pg.locator("[data-fx-card] .cmx-go button", { hasText: /^Invite$/ }).first();
       if (await connect.count()) {
-        const id = await pg.evaluate(() => [...document.querySelectorAll("[data-fx-card]")].find((c) => /^Invite$/.test((c.querySelector(".cm-act-main button") as HTMLElement)?.innerText.trim() ?? ""))?.getAttribute("data-fx-card") ?? "");
-        await pg.locator(`[data-fx-card="${id}"] .cm-act-main button`, { hasText: /^Invite$/ }).click();
-        const one = pg.locator(`[data-fx-card="${id}"] .cm-act-main`);
+        const id = await pg.evaluate(() => [...document.querySelectorAll("[data-fx-card]")].find((c) => /^Invite$/.test((c.querySelector(".cmx-go button") as HTMLElement)?.innerText.trim() ?? ""))?.getAttribute("data-fx-card") ?? "");
+        await pg.locator(`[data-fx-card="${id}"] .cmx-go button`, { hasText: /^Invite$/ }).click();
+        const one = pg.locator(`[data-fx-card="${id}"] .cmx-go`);
         const sentNow = /Invite sent/.test(await one.innerText().catch(() => ""));
         await settle();
         await pg.waitForTimeout(800);
@@ -404,7 +404,7 @@ async function browser() {
         if (dialogs) await pg.keyboard.press("Escape");
         await settle();
       }
-      const msg = pg.locator("[data-fx-card] .cm-act-main button", { hasText: /^Message$/ }).first();
+      const msg = pg.locator("[data-fx-card] .cmx-go button", { hasText: /^Message$/ }).first();
       if (await msg.count()) {
         await msg.click();
         await settle();
@@ -415,21 +415,21 @@ async function browser() {
       }
 
       // Your card, How credits work, Referrals.
-      await pg.getByRole("button", { name: /^Your card$/ }).first().click();
+      await pg.getByRole("button", { name: /^Your card$/ }).locator("visible=true").first().click();
       await settle();
       check(`${tag}: Your card opens`, (await pg.locator('[role="dialog"][aria-label="Your card"]').count()) === 1);
       await pg.keyboard.press("Escape");
       await settle();
       await pg.getByRole("button", { name: /^How credits work$/ }).first().click();
       await settle();
-      check(`${tag}: How credits work opens`, (await pg.locator(".cm3-how-p").count()) === 1);
-      await pg.keyboard.press("Escape");
+      check(`${tag}: How credits work opens`, (await pg.locator(".how-this [data-how]:visible").count()) === 1);
+      await pg.getByRole("button", { name: /^How credits work$/ }).first().click();
       await settle();
-      await pg.getByRole("tab", { name: /Referrals/ }).click();
-      await settle();
-      check(`${tag}: Referrals opens with its three cards`, (await pg.locator(".cm-refs .cm-ref").count()) === 3);
-      await pg.getByRole("tab", { name: /Find fractionals/ }).click();
-      await settle();
+      await pg.locator('.u3-views [data-view="referrals"]').click();
+      await pg.locator("[data-way]").first().waitFor({ timeout: 15_000 });
+      check(`${tag}: Referrals opens on its own page, with partners, the circle and the teams`, (await pg.locator("[data-way]").count()) === 3 && /p=referrals/.test(pg.url()), pg.url());
+      await pg.locator('.u3-views [data-view="fractionals"]').click();
+      await pg.locator("[data-fx-card], [data-door]").first().waitFor({ timeout: 15_000 });
 
       // Invite a fractional.
       await pg.getByRole("button", { name: /Invite a fractional/ }).first().click();
@@ -438,7 +438,7 @@ async function browser() {
       const find = sheet.locator("[data-invite-find]");
       check(`${tag}: the invite opens on one field, Name or email`, (await sheet.getByLabel("Name or email").count()) === 1);
       // Someone not on Merlin, by name (a seat holder on the cards).
-      const notOn = await pg.evaluate(() => [...document.querySelectorAll("[data-fx-card]")].find((c) => /^Invite$/.test((c.querySelector(".cm-act-main") as HTMLElement)?.innerText.trim()))?.querySelector(".cm-card-h b")?.textContent ?? null);
+      const notOn = await pg.evaluate(() => [...document.querySelectorAll("[data-fx-card]")].find((c) => /^Invite$/.test((c.querySelector(".cmx-go") as HTMLElement)?.innerText.trim()))?.querySelector(".cmx-open")?.textContent ?? null);
       if (notOn) {
         await find.fill(notOn.split(" ")[0]);
         await sheet.locator("[data-invite-found] li").first().waitFor({ timeout: 6000 }).catch(() => {});
@@ -552,6 +552,7 @@ async function browser() {
   {
     const who = seed.members[61];
     const ctx = await br.newContext({ viewport: { width: 1440, height: 1000 } });
+      await ctx.addInitScript("window.__name = (f) => f;");
     await ctx.addCookies([{ name: "rn_table", value: who.token, url: BASE }]);
     const pg = await ctx.newPage();
     let many = false;
@@ -574,7 +575,7 @@ async function browser() {
     await pg.locator("main").getByText(/Finding fractionals|Loading fellow fractionals/).first().waitFor({ timeout: 15_000 }).catch(() => {});
     const early = await pg.locator("main").innerText();
     letGo();
-    check("slow network: while the list loads it says so, never 0 or Nobody matches", /Finding fractionals|Loading fellow fractionals/.test(early) && !/Nobody matches|No fractional matches|\(0\)/.test(early.split("Find fractionals")[1] ?? ""), early.slice(0, 400));
+    check("slow network: while the list loads it says so, never 0 or Nobody matches", /Finding fractionals|Loading fellow fractionals/.test(early) && !/Nobody matches|No fractional matches|\(0\)/.test(early), early.slice(0, 400));
     await pg.locator("[data-fx-card]").first().waitFor({ timeout: 15_000 });
     check("slow network: then the cards come", (await pg.locator("[data-fx-card]").count()) > 0);
     many = true;
@@ -592,7 +593,7 @@ async function browser() {
     check("250 cards: no total of everyone on file anywhere", !/\b25\d\b/.test(page), (page.match(/.{20}\b25\d\b.{20}/) ?? [])[0]);
     await pg.locator("[data-fx-search]").fill("upbc");
     await pg.waitForTimeout(400);
-    const hits = await pg.locator("[data-fx-card] .cm-card-h b").allInnerTexts();
+    const hits = await pg.locator("[data-fx-card] .cmx-open").allInnerTexts();
     check("250 cards: a name narrows them at once", hits.length > 0 && hits.length <= 11 && hits.every((h: string) => /Upbc/.test(h)), hits);
     await ctx.close();
   }

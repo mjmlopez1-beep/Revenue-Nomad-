@@ -61,7 +61,18 @@ const meterInto = (rec: JobRunRecord, m: RunMeter) => {
 export interface RunSum {
   done: number;
   failed: number;
+  read?: number;
+  got?: number;
   stopped?: string;
+}
+
+/**
+ * Record a run that has ended, in one save: for the jobs that have no record as they go (the scan, Crystal Ball, the
+ * portfolio reader). Never throws.
+ */
+export async function noteJobRun(job: string, startedAt: string, sum: RunSum): Promise<void> {
+  const rec: JobRunRecord = { id: `${job}-${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`, job, where: role(), startedAt, endedAt: new Date().toISOString(), pages: 0, paidCalls: 0, paidCredits: 0, paidUsd: 0, ...sum };
+  await saveJobRun(rec).catch((e) => console.error(`${job}: the run's record was not saved`, e instanceof Error ? e.message : "error"));
 }
 
 /**

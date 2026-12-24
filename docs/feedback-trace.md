@@ -61,7 +61,7 @@ Format: one row per guard. Column 4 is the test file and column 5 is the exact c
 | Dec 4 | Outside the US and no HQ: switched off with the reason | fb2-enrich | `scripts/test-find-email.mts` | `outside the US and no HQ on file: the same, each with its reason` |
 | Dec 4 | An email in the member's own Google contacts shows on the person | fb2-enrich | `scripts/test-find-email.mts` | `Ann's own contacts: John Doe at Acme with his email, from Google, matched to his record` |
 | Dec 4 | A Google-known email is never in another member's view | fb2-enrich | `scripts/test-find-email.mts` | `never in Ben's view of the table` |
-| Dec 4 | Add it to Merlin earns 1 credit, only on that tap | fb2-enrich | `scripts/test-find-email.mts` | `Ann taps Add it to Merlin: it is added, and earns her 1 credit` |
+| Dec 4 | Add it to Merlin earns credits (3 since Dec 23), only on that tap | fb2-enrich | `scripts/test-find-email.mts` | `Ann taps Add it to Merlin: it is added, and earns her 3 credits` |
 | Dec 4 | A fellow fractional known from Google is matched by the seat they held | fb2-enrich | `scripts/test-find-email.mts` | `John Fraser: listed apart as a seat holder Ann knows, with the seat's public id and his email` |
 | Dec 4 | A seat holder at a California company is never sent to Clay | fb2-enrich | `scripts/test-find-email.mts` | `a seat holder at a California company: never sent to Clay (the server refuses it too)` |
 | Dec 4 | Connections: one big card per source, with one switch | fb2-conn | `scripts/test-conn-cards.mts` | `each card: its name, what it gives you in one line, its status, and one switch` |

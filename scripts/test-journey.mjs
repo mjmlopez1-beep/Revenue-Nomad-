@@ -114,7 +114,7 @@ mkdirSync(OUT, { recursive: true });
 
 if (!SEED_FILE || !existsSync(SEED_FILE)) {
   console.log("SKIP: no made-up seed (SEED_FILE). scripts/test-all.sh makes one; this never runs on the real seed.");
-  console.log("journeys skipped");
+  console.log("SKIP journeys");
   process.exit(0);
 }
 const SEED = JSON.parse(readFileSync(SEED_FILE, "utf8"));
@@ -142,7 +142,7 @@ const note = (name, detail) => results.push({ journey: current, name, note: true
 /** A check this run could not make, and why: listed as unverified, neither passed nor failed. */
 const unverified = (name, why) => {
   results.push({ journey: current, name, unverified: true, note: true, detail: why });
-  console.log(`skip ${current} ${name} -- ${why}`);
+  console.log(`SKIP ${current} ${name} -- ${why}`);
 };
 
 /* =====================================================================================
@@ -887,8 +887,8 @@ async function journeyE() {
   lst = await wfList(who);
   const on = (lst?.workflows ?? []).find((w) => w.id === wf.id);
   check("Make live turns it on", on?.on === true, on);
-  // The monthly limit, made reachable: the same template with Find their email on (1 credit on every plan, Close included)
-  // and a limit of 1 credit, live before the event, so the first of two events spends the 1 and the second meets the limit.
+  // The monthly limit, made reachable: the same template with Find their email on (3 credits on every plan, Close included)
+  // and a limit of 3 credits, live before the event, so the first of two events spends the 3 and the second meets the limit.
   const saved0 = JSON.parse(posts.find((x) => /"op":"save"/.test(x)) ?? "null");
   let capWf = null;
   if (saved0?.version?.nodes) {
@@ -902,8 +902,8 @@ async function journeyE() {
       v.edges = v.edges.filter((e) => !(e.from === "s_dm" && e.to === "s_way"));
       v.edges.push({ id: "e_s_dm_main_s_email", from: "s_dm", out: "main", to: "s_email" }, { id: "e_s_email_main_s_way", from: "s_email", out: "main", to: "s_way" });
     }
-    const sv = await W2(who, { ...saved0, name: "Monthly limit check", cap: 1, version: v });
-    note("the limit check: the template with Find their email, a limit of 1", sv.json?.error ?? sv.json?.id);
+    const sv = await W2(who, { ...saved0, name: "Monthly limit check", cap: 3, version: v });
+    note("the limit check: the template with Find their email, a limit of 3", sv.json?.error ?? sv.json?.id);
     if (sv.status === 200) {
       const lv = await W2(who, { op: "live", id: sv.json.id });
       const onv = await W2(who, { op: "on", id: sv.json.id, on: true });
@@ -982,7 +982,7 @@ async function journeyE() {
   // The limit on a plan where a run spends: the same template saved for the Free member with a limit of 1.
   const graph = JSON.parse(posts.find((x) => /"op":"save"/.test(x)) ?? "null");
   if (capWf) {
-    // The limit check's runs: the first spends Find their email's 1 credit, the next meets the limit of 1 and waits for a yes.
+    // The limit check's runs: the first spends Find their email's 3 credits, the next meets the limit of 3 and waits for a yes.
     const capRuns = await until(async () => {
       const rs = (await wfRuns(who, capWf)).filter((r) => !r.test);
       return rs.length >= 2 ? rs : null;
@@ -990,8 +990,8 @@ async function journeyE() {
     const rs = capRuns ?? (await wfRuns(who, capWf)).filter((r) => !r.test);
     note("the limit check's runs", rs.map((r) => ({ status: r.status, waiting: r.waiting, spent: r.spent, quote: r.quote })));
     const spent = rs.reduce((n, r) => n + (r.spent ?? 0), 0);
-    check("the limit check: a run spends Find their email's 1 credit, quoted before", rs.some((r) => r.spent === 1) && rs.every((r) => (r.spent ?? 0) <= (r.quote ?? Infinity)), rs.map((r) => [r.spent, r.quote]));
-    check("cap reached makes a run wait for a yes, and the month never spends past the limit", rs.some((r) => r.status === "waiting" && r.waiting === "cap") && spent <= 1, rs.map((r) => [r.status, r.waiting, r.spent]));
+    check("the limit check: a run spends Find their email's 3 credits, quoted before", rs.some((r) => r.spent === 3) && rs.every((r) => (r.spent ?? 0) <= (r.quote ?? Infinity)), rs.map((r) => [r.spent, r.quote]));
+    check("cap reached makes a run wait for a yes, and the month never spends past the limit", rs.some((r) => r.status === "waiting" && r.waiting === "cap") && spent <= 3, rs.map((r) => [r.status, r.waiting, r.spent]));
     await W2(who, { op: "on", id: capWf, on: false });
   } else if (prices?.company > 0) check("cap reached makes a run wait for a yes", false, "not reached on this plan");
   else if (graph) {

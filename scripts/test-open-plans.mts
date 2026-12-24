@@ -9,7 +9,7 @@
  *   1. Pro and Close see everything with 0 credits: company names, websites and LinkedIn, who held
  *      each seat and the role, rates, end months, postings, people's names, titles and LinkedIn
  *      profiles. Unlock a company says nothing is locked. Me.openAll, no trial count.
- *   2. Email and phone: 1 credit each on Pro, only where one is on file (nothing to
+ *   2. Email and phone: 3 credits each on Pro, only where one is on file (nothing to
  *      buy where none was added), after the name (which shows free).
  *   3. The email finder is private: an email Merlin found shows to nobody (never sold), "findEmail"
  *      opens it for the member who runs it, free, and nobody else sees it, a Pro member included.
@@ -49,7 +49,7 @@ const seat = (id: string, companyId: string, fields: Record<string, string>) => 
 const engagements = [
   ...Array.from({ length: N }, (_, k) => seat(`e_o${pad(k)}`, `c_o${pad(k)}`, { operator: `Hollis Holder${pad(k)}`, role: "Fractional VP Sales", function: "Sales", start: "2023-02", status: "Ended", end: "2024-05", rate: "$9k/mo", sourced: "Referral" })),
   seat("e_priv", "c_priv", { operator: "Ines Private", role: "Fractional COO", function: "Operations", start: "2022-02", status: "Ended", end: "2022-12" }),
-  // A research seat (public profiles) under Ines's own join name: one fractional, one profile (lib/table.ts foundOf), so her choice holds there too.
+  // A research seat (public profiles) under Ines's own join name: one fractional, one person (lib/table.ts shieldsOf), so her choice holds there too.
   { ...seat("e_privr", "c_privr", { source: "Seat scan", operator: "Ines Private", role: "Fractional COO", function: "Operations", start: "2020-01", status: "Ended", end: "2021-06" }), holderFrom: "public profile", holderKey: "p_0123456789abcdef" },
 ];
 const contacts = [
@@ -239,8 +239,8 @@ async function main() {
   const acctPro = (await tools.myAccount({ member: (await t.memberForToken(PRO))!, origin: BASE })) as { free_company_today?: string; how_credits_work?: string };
   check("my_account on Pro says everything is open, in the one line", (acctPro.how_credits_work ?? "").startsWith(F.OPEN_LINE) && /every company is open/.test(acctPro.free_company_today ?? ""), acctPro);
 
-  /* ---------- 2. Email and phone: 1 credit each, peer-added only ---------- */
-  console.log("\n2. Email and phone: 1 credit each on Pro, where one is on file");
+  /* ---------- 2. Email and phone: 3 credits each, peer-added only ---------- */
+  console.log("\n2. Email and phone: 3 credits each on Pro, where one is on file");
   let pro = await view(PRO);
   const dana = company(pro, O(0)).people[0];
   check("Pro: the email and phone a peer added are locked", dana.cells.email?.s === "locked" && dana.cells.phone?.s === "locked", dana.cells);
@@ -250,9 +250,9 @@ async function main() {
   const p0 = pro.me!.credits;
   const em = await unlock(PRO, "contact", dana.id, "email");
   pro = await view(PRO);
-  check("the email costs 1 credit (the name before it was free)", (await credits(PRO)) === p0 - 1 && company(pro, O(0)).people[0].cells.email?.s === "value", em.message);
+  check("the email costs 3 credits (the name before it was free)", (await credits(PRO)) === p0 - 3 && company(pro, O(0)).people[0].cells.email?.s === "value", em.message);
   await unlock(PRO, "contact", dana.id, "phone");
-  check("the phone costs 1 more", (await credits(PRO)) === p0 - 2);
+  check("the phone costs 3 more", (await credits(PRO)) === p0 - 6);
   check("nothing to unlock on a person with no email on file", /Nothing here is locked/.test((await refused(unlock(PRO, "contact", other.id, "email"))) ?? ""));
 
   /* ---------- 3. The email finder is private ---------- */
@@ -295,8 +295,8 @@ async function main() {
   const opened = company(tri, O(0));
   const oc = cellsOf(opened);
   check("one open opens the company with everything on it, 0 credits", !opened.hidden && opened.name === "Openco 00 Works" && ["seat.operator", "seat.role", "seat.rate", "seat.end", "person.name", "person.title", "person.linkedin"].every((k) => oc[k] === "value") && tri.me!.credits === tc0, { oc, msg: first.message });
-  check("but email and phone stay 1 credit each", oc["person.email"] === "locked" && oc["person.phone"] === "locked");
-  check("its words say what opened and how many are left", /^Opened Openco 00 Works\. Free in your trial\. Emails and phone numbers are 1 credit each, where one is on file\./.test(first.message) && first.message.includes("39 of today's 40"), first.message);
+  check("but email and phone stay 3 credits each", oc["person.email"] === "locked" && oc["person.phone"] === "locked");
+  check("its words say what opened and how many are left", /^Opened Openco 00 Works\. Free in your trial\. Emails and phone numbers are 3 credits each, where one is on file\./.test(first.message) && first.message.includes("39 of today's 40"), first.message);
   check("the credit history reads it as opened free in the trial", tri.ledger.some((l) => /Opened free in your/.test(l.reason)), tri.ledger.map((l) => l.reason));
   // Open all: 39 left. Asking for 44 more is refused whole with how many still open; the bulk quote offers the 39 that fit.
   const items = Array.from({ length: 44 }, (_, k) => ({ entity: "company" as const, id: O(k + 1), field: "identity" }));

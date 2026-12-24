@@ -174,7 +174,7 @@ console.log("\n4. The box: roles, keys, debounce");
 
 /* ---------- with a server ---------- */
 const BASE = process.env.BASE;
-if (!BASE) console.log("\n(BASE not set: the live checks 5 to 8 are skipped)");
+if (!BASE) console.log("\nSKIP the live checks 5 to 8: BASE is not set");
 else {
   const tok = (i: number) => `tok-ci-qa${String(i).padStart(2, "0")}-${(i * 7919 + 104729).toString(36)}0000`;
   const get = async (i: number, p: string) => {

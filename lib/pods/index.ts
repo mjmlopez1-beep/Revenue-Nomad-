@@ -390,7 +390,7 @@ function mateViews(x: Ctx, p: StoredPod): MateView[] {
   for (const pm of p.members) {
     const m = x.idx.byId.get(pm.id);
     if (!m) continue;
-    const name = T.memberNameFor(x.s, m, x.me.id);
+    const name = T.memberNameFor(x.seed, x.s, m, x.me.id);
     out.push({
       id: T.pubId(m.id),
       name,
@@ -1120,7 +1120,7 @@ export async function memberSearch(token: string | null, id: unknown, q: unknown
   for (const m of x.idx.all) {
     if (out.length >= 8) break;
     if (m.id === x.me.id || !memberShows(x.s, x.idx, m.id) || blockedBy(x.s, m.id, x.me.id)) continue;
-    const name = T.memberNameFor(x.s, m, x.me.id);
+    const name = T.memberNameFor(x.seed, x.s, m, x.me.id);
     if (!norm(name).includes(t)) continue;
     out.push({ id: T.pubId(m.id), name, title: ownTitle(x.s.profiles[m.id]), fn: fnOfMember(x.s, m), pic: picFor(x.s.profiles[m.id]?.picture, m.id, photoShows(x.s, m.id, x.me.id), T.pubId), state: isMember(p, m.id) ? "in" : p.invites.some((i) => i.to === m.id) ? "invited" : "free" });
   }

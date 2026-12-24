@@ -11,7 +11,7 @@
  *
  * RN_EMAIL_FOOTER   optional line for the footer, such as the sender's postal address
  */
-import { COMPANY_SAY } from "./priceWords";
+import { COMPANY_SAY, LOW_CREDITS } from "./priceWords";
 import { roleDateWords } from "./roleDates";
 import { webLink } from "./links";
 import type { DigestData, DigestHireRow, DigestHires, DigestRole } from "./scanTypes";
@@ -188,7 +188,7 @@ export function renderDigest(d: DigestData): { subject: string; text: string; ht
       ? seatsLine
         ? ["You have ", "0 credits", "."]
         : ["You have 0 credits. ", "Add a fact you know", " and you earn one."]
-      : credits <= 3
+      : credits <= LOW_CREDITS
         ? seatsLine
           ? ["You have ", plural(credits, "credit"), " left."]
           : [`You have ${plural(credits, "credit")} left. `, "Add a fact you know", " and you earn another."]

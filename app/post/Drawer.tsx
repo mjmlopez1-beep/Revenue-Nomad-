@@ -22,6 +22,7 @@
  * Its sections live in company/sections/ (Record.tsx and the files beside it): the company page
  * (company/CompanyPage.tsx, the new look on wider screens) draws the same ones under its tabs.
  */
+import { LOW_CREDITS } from "@/lib/priceWords";
 import { planKind } from "./display";
 import { crystalHere } from "./todayModel";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
@@ -354,7 +355,7 @@ export function Drawer({
           <div className={`tp-rsheet-bar${capShown ? " has-cap" : ""}`}>
             {capLine}
             {/* The balance stays on screen while the sheet covers the top bar. */}
-            <span className={`tp-rsheet-bal${ui.me.credits <= 3 ? " low" : ""}`} aria-label={plural(ui.me.credits, "credit")}>
+            <span className={`tp-rsheet-bal${ui.me.credits <= LOW_CREDITS ? " low" : ""}`} aria-label={plural(ui.me.credits, "credit")}>
               <b className="num">{ui.me.credits}</b>
               <span>{ui.me.credits === 1 ? "credit" : "credits"}</span>
             </span>

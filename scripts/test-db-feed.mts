@@ -76,7 +76,7 @@ if (!ADMIN_URL) {
     console.log("FAIL RN_TEST_DATABASE_URL is not set: CI runs this suite against its postgres service (.github/workflows/ci.yml)");
     process.exit(1);
   }
-  console.log("skipped: set RN_TEST_DATABASE_URL to a Postgres role that may create databases");
+  console.log("SKIP: set RN_TEST_DATABASE_URL to a Postgres role that may create databases");
   process.exit(0);
 }
 const admin = new pg.Client({ connectionString: ADMIN_URL });

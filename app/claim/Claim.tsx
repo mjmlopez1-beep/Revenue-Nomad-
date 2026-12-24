@@ -58,7 +58,7 @@ function after(message: string, lead: string): string {
 }
 
 /** A waiting claim (RN_LANDING): what is checked, and what happens then. */
-const CHECKED = "An admin checks that the name matches. Then the seat is yours, on Your seats.";
+const CHECKED = "An admin checks that the seat is yours. Then it shows on Your seats.";
 /**
  * After the claim (owner, Dec 22, 2026, RN_LANDING): a new member goes straight on to set-up, the same one everyone gets,
  * with the seat in it already (Me.claimed). True when the page is on its way there.
@@ -71,9 +71,9 @@ function toSetup(fresh: ClaimPage | null, claimed = fresh?.status === "yours" ||
 
 /** What the page says once a claim went through: the seat is theirs, or an admin checks it first. */
 function settled(r: ClaimAnswer, fresh: ClaimPage | null): Done {
-  if (r.waiting || fresh?.status === "waiting") return { title: "Your claim is being checked", text: fresh?.me?.next ? CHECKED : after(r.message ?? "", "Thanks.") };
-  // Through an invite: the conversation with whoever sent the link is open (lib/table.ts connectedNote).
+  // Through an invite: the conversation with whoever sent the link is open (lib/table.ts connectedNote), the seat proven or not.
   const messages = /conversation is open in Messages/.test(r.message ?? "");
+  if (r.waiting || fresh?.status === "waiting") return { title: "Your claim is being checked", text: fresh?.me?.next ? CHECKED : after(r.message ?? "", "Thanks."), messages };
   const text = after(after(r.message ?? "", "It's yours."), "This seat is yours already.") || "It's on Your seats, where you can fill in what's missing. Each answer earns a credit.";
   const p = fresh?.status === "yours" && !messages ? fresh.promise : undefined;
   return { title: "It's yours", text, seats: fresh?.status === "yours" && !messages, messages, ...(p ? { go: { href: p.go, label: p.button } } : {}) };
@@ -125,6 +125,7 @@ function seatDates(x: NonNullable<ClaimPage["person"]>["seats"][number]): string
 
 function Activate({
   token,
+  mark,
   info,
   refCode,
   mailKey,
@@ -133,6 +134,7 @@ function Activate({
   onDone,
 }: {
   token: string;
+  mark: string | null;
   info: ClaimPage;
   refCode: string | null;
   mailKey: string | null;
@@ -165,7 +167,7 @@ function Activate({
     mail.set(em);
     setBusy("activate");
     setError(null);
-    const r = await names<ActivateAnswer>({ op: "activate", t: token, ref: refCode ?? undefined, skip: [...skip], show, ...(signedIn ? {} : { email: em }), ...(needName ? { name: name.read().trim() } : {}) });
+    const r = await names<ActivateAnswer>({ op: "activate", t: token, pk: mark ?? undefined, ref: refCode ?? undefined, skip: [...skip], show, ...(signedIn ? {} : { email: em }), ...(needName ? { name: name.read().trim() } : {}) });
     setBusy(null);
     if (r.needName) {
       setNeedName(true);
@@ -179,7 +181,7 @@ function Activate({
   const notMine = async (seat: string) => {
     setBusy(`nm-${seat}`);
     setError(null);
-    const r = await names<{ message?: string }>({ op: "notmine-seat", t: token, seat });
+    const r = await names<{ message?: string }>({ op: "notmine-seat", t: token, pk: mark ?? undefined, seat });
     setBusy(null);
     if (r.error) return setError(r.error);
     await onInfo();
@@ -331,7 +333,7 @@ function How({ found }: { found: "public" | "member" | undefined }) {
   );
 }
 
-export function ClaimView({ token, initial, refCode, mailKey = null, invite = null, support, starter }: { token: string; initial: ClaimPage | null; refCode: string | null; /** The claim email's key (?cm=), while its fact shows. */ mailKey?: string | null; invite?: InviteFace | null; support: string | null; starter: number }) {
+export function ClaimView({ token, mark = null, initial, refCode, mailKey = null, invite = null, support, starter }: { token: string; /** The mark on a link Merlin emailed to the seat's person (?pk=). */ mark?: string | null; initial: ClaimPage | null; refCode: string | null; /** The claim email's key (?cm=), while its fact shows. */ mailKey?: string | null; invite?: InviteFace | null; support: string | null; starter: number }) {
   // Claim it, tapped before this page's code was up: it opens now.
   useEarlyTap();
   const [info, setInfo] = useState<ClaimPage | null>(initial);
@@ -347,7 +349,7 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
   const code = useKept();
   const id = useId();
   const head = useRef<HTMLHeadingElement>(null);
-  const q = `t=${encodeURIComponent(token)}${refCode ? `&ref=${encodeURIComponent(refCode)}` : ""}${mailKey ? `&cm=${encodeURIComponent(mailKey)}` : ""}`;
+  const q = `t=${encodeURIComponent(token)}${refCode ? `&ref=${encodeURIComponent(refCode)}` : ""}${mailKey ? `&cm=${encodeURIComponent(mailKey)}` : ""}${mark ? `&pk=${mark}` : ""}`;
 
   const fetchInfo = async (): Promise<ClaimPage | null> => {
     try {
@@ -361,7 +363,7 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
   const claim = async () => {
     setBusy("claim");
     setError(null);
-    const r = await names<ClaimAnswer>({ op: "claim", t: token, ref: refCode ?? undefined });
+    const r = await names<ClaimAnswer>({ op: "claim", t: token, pk: mark ?? undefined, ref: refCode ?? undefined });
     setBusy(null);
     if (r.error) return setError(r.error);
     const fresh = await fetchInfo();
@@ -374,7 +376,7 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
   useEffect(() => {
     if (initial?.status !== "yours" || !refCode || new URL(window.location.href).searchParams.get("k")) return;
     void (async () => {
-      const r = await names<ClaimAnswer>({ op: "claim", t: token, ref: refCode });
+      const r = await names<ClaimAnswer>({ op: "claim", t: token, pk: mark ?? undefined, ref: refCode });
       if (!r.error && /conversation is open in Messages/.test(r.message ?? "")) setDone(settled(r, initial));
     })();
     // Once, on arrival.
@@ -390,7 +392,7 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
   useEffect(() => {
     const cm = new URL(window.location.href).searchParams.get("cm");
     if (!cm || !/^[A-Za-z0-9_-]{16}$/.test(cm)) return;
-    void fetch("/api/claim-mail/seen", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ t: token, cm }) }).catch(() => null);
+    void fetch("/api/claim-mail/seen", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ t: token, pk: mark ?? undefined, cm }) }).catch(() => null);
   }, [token]);
 
   // An invite code that came with the link counts on the homepage too (app/Root.tsx keeps it the same way).
@@ -427,7 +429,7 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
       if (go && fresh?.status === "open" && fresh.person) {
         setBusy("signin");
         const skip = (ticks.searchParams.get("skip") ?? "").split(",").filter(Boolean);
-        const r = await names<ActivateAnswer>({ op: "activate", t: token, ref: refCode ?? undefined, skip, show: ticks.searchParams.get("show") !== "0" });
+        const r = await names<ActivateAnswer>({ op: "activate", t: token, pk: mark ?? undefined, ref: refCode ?? undefined, skip, show: ticks.searchParams.get("show") !== "0" });
         setBusy(null);
         if (r.error) return setError(r.error);
         if (r.activated) return leave(r, await fetchInfo());
@@ -450,7 +452,7 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
     mail.set(em);
     setBusy("join");
     setError(null);
-    const r = await names<ClaimAnswer & { sent?: boolean }>({ op: "join", t: token, email: em, name: nm, ref: refCode ?? undefined, cm: mailKey ?? undefined });
+    const r = await names<ClaimAnswer & { sent?: boolean }>({ op: "join", t: token, pk: mark ?? undefined, email: em, name: nm, ref: refCode ?? undefined, cm: mailKey ?? undefined });
     setBusy(null);
     if (r.error) {
       setError(r.error);
@@ -493,7 +495,7 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
     mail.set(em);
     setBusy("email");
     setError(null);
-    const r = await names({ op: "email", t: token, email: em, ref: refCode ?? undefined, cm: mailKey ?? undefined });
+    const r = await names({ op: "email", t: token, pk: mark ?? undefined, email: em, ref: refCode ?? undefined, cm: mailKey ?? undefined });
     setBusy(null);
     if (r.error) return setError(r.error);
     setMode("sent");
@@ -569,6 +571,7 @@ export function ClaimView({ token, initial, refCode, mailKey = null, invite = nu
     body = (
       <Activate
         token={token}
+        mark={mark}
         info={info}
         refCode={refCode}
         mailKey={mailKey}

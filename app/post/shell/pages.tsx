@@ -742,6 +742,8 @@ export const PAGES: Partial<Record<ShellPage | "home2" | "companies2" | "company
   peers: { title: "Fractionals", component: PeersP, mainClass: peersMain, ownHeader: true, ownStrip: true },
   fractionals: { title: "Fractionals", component: PeersP, mainClass: peersMain, ownHeader: true, ownStrip: true },
   partners: { title: "Fractionals", component: PeersP, mainClass: peersMain, ownHeader: true, ownStrip: true },
+  // Community's Referrals tab (the new design draws it: ui3/work/pages.ts); the look before keeps referrals on Fractionals.
+  referrals: { title: "Referrals", component: PeersP, mainClass: peersMain, ownHeader: true, ownStrip: true },
   seats: { title: "Your seats", component: SeatsP, mainClass: (c) => (c.ui2 && !c.phone ? "wb-host sp-host" : "ys-main"), ownStrip: true },
   // The new look draws the board full width (pipeline/Board.tsx) with its own first-visit strip.
   pipeline: { title: "Your pipeline", component: PipelineP, ownStrip: true, mainClass: (c) => (c.ui2 ? "wb-host pl2-host" : "") },

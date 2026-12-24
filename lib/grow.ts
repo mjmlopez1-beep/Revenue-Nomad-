@@ -649,9 +649,19 @@ interface Outgoing {
   stop: string;
 }
 
+/**
+ * The link an invite's email carries. When it goes to a claim page, `p` marks that Merlin emailed it to that address
+ * (lib/table.ts claimMailKey), so the seats' own person is asked "Are these yours?" at once. The inviter never sees it:
+ * they are given the invite's id, never this link.
+ */
+function inviteLink(seed: Seed, s: State, inv: Pick<MailInvite, "id" | "path" | "email">, base: string): string {
+  const seat = inv.email && inv.path?.startsWith("/claim/") ? T.seatOfClaimPath(seed, s, inv.path) : null;
+  return `${base}/i/${inv.id}${seat ? `?p=${T.claimMailKey(seat, inv.email!)}` : ""}`;
+}
+
 /** The invite's email for one MailInvite, with its link (/i/<id>) and its "Don't email me again". */
 function inviteMailOf(seed: Seed, s: State, me: Member, inv: MailInvite, base: string, fav: ReturnType<typeof favorFor>) {
-  const link = `${base}/i/${inv.id}`;
+  const link = inviteLink(seed, s, inv, base);
   const stopUrl = `${base}/api/grow/stop?i=${encodeURIComponent(inv.id)}`;
   return { mail: inviteEmail({ ...fav, link, stopUrl }), stop: stopUrl };
 }
@@ -791,7 +801,7 @@ export async function performGrow(token: string | null, raw: { type: string } & 
       if (key) {
         // An email the member typed is their own: kept for their Connect to this person only, never in the exchange.
         if (t.typed) ((g.own ??= {})[me.id] ??= {})[key] = t.typed;
-        const link = `${base}/i/${inv.id}`;
+        const link = inviteLink(seed, s, inv, base);
         const stop = `${base}/api/grow/stop?i=${encodeURIComponent(inv.id)}`;
         const mail = connectEmail({ inviter: me.name, note: note || connectDraftFor(s, me, first, t.fn, t.tie), reason, link, stopUrl: stop });
         return { message: `Sent. Merlin emailed ${first} your note.`, send: { inv: inv.id, to: inv.email!, mail, stop }, id: inv.id, ...(inv.typed ? { fix: true as const } : {}) };
@@ -999,7 +1009,7 @@ async function fixMail(token: string | null, id: string, raw: unknown, origin: s
       return { inv: next.id, to: email, mail, stop };
     }
     const stop = `${base}/api/grow/stop?i=${encodeURIComponent(next.id)}`;
-    return { inv: next.id, to: email, stop, mail: connectEmail({ inviter: me.name, note: next.note || connectDraftFor(s, me, first, hit?.fn ?? null, hit?.tie), reason, link: `${base}/i/${next.id}`, stopUrl: stop }) };
+    return { inv: next.id, to: email, stop, mail: connectEmail({ inviter: me.name, note: next.note || connectDraftFor(s, me, first, hit?.fn ?? null, hit?.tie), reason, link: inviteLink(seed, s, next, base), stopUrl: stop }) };
   });
   const ok = await deliver(send);
   // Their saved address is put right even when this email didn't leave: the member said the old one is wrong.
@@ -1098,7 +1108,7 @@ export async function sendToAddress(email: string, at: string, mail: { subject: 
 
 /** /i/<id>: where an open invite leads (marked opened), or why it doesn't. An invite Merlin emailed carries that address on (join=), so the join form opens with it filled in. */
 
-export async function openInvite(id: string, nowMs = Date.now()): Promise<{ to: string } | { closed: string | null } | null> {
+export async function openInvite(id: string, nowMs = Date.now(), p?: unknown): Promise<{ to: string } | { closed: string | null } | null> {
   const s0 = await loadState();
   const inv0 = s0.grow?.invites.find((x) => x.id === String(id ?? ""));
   if (!inv0) return null;
@@ -1113,7 +1123,8 @@ export async function openInvite(id: string, nowMs = Date.now()): Promise<{ to: 
     });
   // "Wrong email?": whoever got it can still join Merlin, as themselves and from nobody.
   if (inv0.wrong) return { to: "/" };
-  const to = withJoinEmail(inv0.path || "/", inv0.email);
+  const at = withJoinEmail(inv0.path || "/", inv0.email);
+  const to = at.startsWith("/claim/") && typeof p === "string" && /^[A-Za-z0-9_-]{24}$/.test(p) ? `${at}${at.includes("?") ? "&" : "?"}pk=${p}` : at;
   return { to: landingOn() ? withInviteId(to, inv0.id) : to };
 }
 
@@ -1390,6 +1401,8 @@ function mapFor(seed: Seed, s: State, me: Member, nowMs: number): MapView {
   const nudges: MapNudge[] = [...nudgeTargets(seed, s, me, nowMs)].map(([cid, t]) => ({ id: cid, first: t.name.split(" ")[0], co: T.pubId(t.co) }));
   const own = new Set([...T.memberOwnCompanyIds(seed, s, me.id)].map((x) => T.pubId(x)));
   const map = buildMap(frs, cos, own, L.counts.held, nowMs, nudges);
+  // The number the network strip shows opens Fractionals' Connected list (lib/peers.ts connectedOf): the same people, so nobody hidden or blocked is counted.
+  map.counts.fractionals = [...L.links.keys()].filter((id) => pairOk(seed, s, me.id, id)).length;
   const inviteRoom = Math.max(0, ONE_DAILY - madeToday((s.grow?.invites ?? []).filter((x) => !x.self), me.id, "one", nowMs));
   return { ...map, me: { name: me.name, initials: initialsOf(me.name) }, inviteRoom, sightShare: !!s.profiles[me.id]?.sightShare, ...(L.partial ? { partial: true } : {}) };
 }
@@ -1625,7 +1638,7 @@ export async function growTick(nowMs = Date.now(), origin?: string): Promise<{ j
         const inviter = T.memberIndex(due.seed, due.s).byId.get(r.inviter);
         if (!inviter || !r.inv.email) continue;
         const left = Math.ceil((expOf(r.inv.at) - nowMs) / DAY);
-        const mail = remindEmail({ inviter: inviter.name, daysLeft: left, link: `${base}/i/${r.inv.id}`, stopUrl: `${base}/api/grow/stop?i=${encodeURIComponent(r.inv.id)}` });
+        const mail = remindEmail({ inviter: inviter.name, daysLeft: left, link: inviteLink(due.seed, due.s, r.inv, base), stopUrl: `${base}/api/grow/stop?i=${encodeURIComponent(r.inv.id)}` });
         if (await sendEmail(r.inv.email, mail.subject, mail.text, mail.html, { fromName: mail.fromName, unsubscribeUrl: `${base}/api/grow/stop?i=${encodeURIComponent(r.inv.id)}` }).catch(() => false)) out.reminded++;
       }
       for (const x of due.sends) {

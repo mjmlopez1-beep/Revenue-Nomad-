@@ -26,6 +26,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import Module, { createRequire, register } from "node:module";
 import os from "node:os";
 import path from "node:path";
+import { findPlaywright } from "./perf-pages.mts";
 
 const ROOT = path.join(import.meta.dirname, "..");
 (Module as unknown as { _extensions: Record<string, (m: { exports: unknown }) => void> })._extensions[".css"] = (m) => {
@@ -106,7 +107,7 @@ console.log("\n4. Home's Free card");
   const w = D.freeToday({ credits: 16, earned24h: 2, earnCap: 25, plan: { name: "free", hadTrial: true } as never, crystal: "one" }, "Crystal Ball");
   // Changed (owner, 2026-12-16): Free's free open is Today's first move.
   check("three tiles: 1 free move today, 16 credits, 23 to earn today", !!w && w.tiles.map((t) => `${t.n} ${t.label}`).join("|") === "1 free move today|16 credits|23 to earn today", w);
-  check("each label two or three words, one line of what credits buy, one Pro button", !!w && w.tiles.every((t) => t.label.split(" ").length <= 4) && w.buys === "A company opens for 3 credits, an email or phone for 1." && w.button === "Open every company with Pro");
+  check("each label two or three words, one line of what credits buy, one Pro button", !!w && w.tiles.every((t) => t.label.split(" ").length <= 4) && w.buys === "A company opens for 3 credits, an email or phone for 3." && w.button === "Open every company with Pro");
   const hm = read("app/post/ui3/HomeMoves.tsx");
   const card = hm.slice(hm.indexOf("export function FreeToday"), hm.indexOf("/* ---------- a first's moment"));
   check("the card draws the tiles and one primary button, no paragraph list", /className="hfd-tiles"/.test(card) && (card.match(/m-btn-primary/g) ?? []).length === 1 && !/w\.open\.map/.test(card));
@@ -122,14 +123,10 @@ console.log("\n5. The top bar's Add at a narrow width");
 
 /* ---------- 6 to 9. in Chromium ---------- */
 console.log("\n6-9. On a phone, in Chromium (made-up data)");
-let pw: typeof import("playwright") | null = null;
-try {
-  pw = createRequire(path.join(ROOT, "package.json"))("playwright");
-} catch {
-  console.log("  (skipped: Playwright is not installed)");
-}
+const pw = findPlaywright();
+if (!pw) console.log("SKIP the pages: Playwright is not installed (npm i -g playwright)");
 const BUILT = existsSync(path.join(ROOT, ".next", "BUILD_ID"));
-if (!BUILT) console.log("  (skipped: no build; run npm run build first)");
+if (!BUILT) console.log("SKIP the pages: no build (npm run build)");
 const { compactCount } = await import("../lib/compactCount.ts");
 if (pw && BUILT) {
   const PORT = Number(process.env.D9_PORT || process.env.PORT || 7481);
@@ -273,7 +270,7 @@ if (pw && BUILT) {
     check("8. the Free card: three tiles from the member's numbers", tileText.length === 3 && /^\d+ (free move today|free moves left today)$/.test(tileText[0]) && /^\d+ credits?$/.test(tileText[1]) && /^\d+ (to earn today|left to earn today)$/.test(tileText[2]), tileText);
     const boxes = await tiles.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ top: Math.round(r.top), h: Math.round(r.height), w: Math.round(r.width) })));
     check("8. the three tiles sit on one row at 390, none taller than its neighbours by a line", boxes.length === 3 && new Set(boxes.map((b) => b.top)).size === 1 && boxes.every((b) => b.w >= 90), boxes);
-    check("8. one line of what credits buy, and one Pro button", /A company opens for 3 credits, an email or phone for 1\./.test((await pg.locator(".h-freeday").innerText())) && (await pg.locator(".h-freeday .m-btn-primary").count()) === 1);
+    check("8. one line of what credits buy, and one Pro button", /A company opens for 3 credits, an email or phone for 3\./.test((await pg.locator(".h-freeday").innerText())) && (await pg.locator(".h-freeday .m-btn-primary").count()) === 1);
     await pg.locator(".h-freeday").scrollIntoViewIfNeeded();
     await shot("5-home-free-card", ".h-freeday");
     // Changed (the daily loop, owner Dec 21, 2026): no glance on Home; the people they know past 999 are counted on My Network.

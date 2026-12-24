@@ -271,7 +271,8 @@ async function connectAlert(conversationId: string): Promise<void> {
   const to = idx.byId.get(c.a);
   const partner = idx.byId.get(c.b);
   if (!to || !partner) return;
-  const company = companyFor(T.graph(seed, s), s, idx, T.tracksOf(seed, s), to, c.about.companyId);
+  // About no seat: it isn't proven to be theirs yet, so the alert only says they joined.
+  const company = c.about.companyId ? companyFor(T.graph(seed, s), s, idx, T.tracksOf(seed, s), to, c.about.companyId) : "";
   void deliver(to.id, { kind: "message", at: c.createdAt, conversationId: c.id, from: T.firstName(partner.name), company, holder: false, snippet: "", about: "invite" });
 }
 

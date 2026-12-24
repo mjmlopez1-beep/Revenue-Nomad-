@@ -332,7 +332,7 @@ async function inBrowser() {
       const { execSync } = await import("node:child_process");
       pw = createRequire(import.meta.url)(path.join(execSync("npm root -g", { encoding: "utf8" }).trim(), "playwright"));
     } catch {}
-  if (!PORT || !pw || !existsSync(path.join(ROOT, ".next", "BUILD_ID"))) return console.log("  (the pages: skipped, needs CONNECTED_PORT, Playwright and npm run build)");
+  if (!PORT || !pw || !existsSync(path.join(ROOT, ".next", "BUILD_ID"))) return console.log("SKIP the pages: they need CONNECTED_PORT, Playwright and npm run build");
   const BASE = `http://localhost:${PORT}`;
   const env = { ...process.env, ...worldEnv(served, BASE) } as NodeJS.ProcessEnv;
   for (const k of WORLD_UNSET) delete env[k];
@@ -521,7 +521,7 @@ async function inBrowser() {
       const body = await pg.locator("#fu-body").inputValue();
       await footer("the follow-up");
       check("a deal 18 days late opens a short, polite draft", body.length > 60 && !/Nothing new/.test(await pg.locator(".mn-sheet").innerText()), body);
-      check("...with the email on file at its normal price, never No email alone", await sees(".mn-sheet", "1 credit"), await said(".mn-sheet .ne"));
+      check("...with the email on file at its normal price, never No email alone", (await sees(".mn-sheet", "Unlock email")) && (await pg.locator(".mn-sheet [data-cost]").first().getAttribute("data-cost")) === "3 credits", await said(".mn-sheet .ne"));
 
       // Rule 12: Back closes the last thing opened, one at a time, on the same page.
       await pg.goBack();

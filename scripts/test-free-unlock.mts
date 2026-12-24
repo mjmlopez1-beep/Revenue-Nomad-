@@ -11,10 +11,10 @@
  *    titles and LinkedIn; no fact is sold on its own on Free (asking spends nothing, or buys the company)
  *  - a person's email and phone are never part of the unlock: refused while the company is locked, in words
  *    ("Unlock this company first to get emails and phones."), on the server, the connector's unlock and the app's
- *    price; 1 credit each once the company is open
+ *    price; 3 credits each once the company is open
  *  - no rates on Free: a seat rate and a posted rate read "Rates are on Pro" (locked, nothing to buy), the
  *    benchmarks are refused with that line (view, connector, workflow step), the member's own rate still shows
- *  - Pro and the trial unchanged: everything open, rates and benchmarks shown, only email and phone 1 credit each
+ *  - Pro and the trial unchanged: everything open, rates and benchmarks shown, only email and phone 3 credits each
  */
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import Module, { register } from "node:module";
@@ -147,7 +147,7 @@ async function main() {
 
   /* ---------- the prices ---------- */
   console.log("The prices");
-  check("a company is 3 credits, an email or phone 1, and no fact has a price of its own", F.COMPANY_PRICE === 3 && PW.COMPANY_SAY === "3 credits" && PW.CONTACT_PRICE === 1 && !("FACT_PRICE" in PW));
+  check("a company is 3 credits, an email or phone 3, and no fact has a price of its own", F.COMPANY_PRICE === 3 && PW.COMPANY_SAY === "3 credits" && PW.CONTACT_PRICE === 3 && !("FACT_PRICE" in PW));
   check("the words: everything but rates, emails and phones; emails and phones once the company is open", /everything on it but rates, emails and phones/.test(PW.CREDIT_RULES.freeCompany) && /once the company is open/.test(PW.CREDIT_RULES.contact) && PW.PRICE_SAY.contactFirst === "Unlock this company first to get emails and phones.");
 
   /* ---------- Free: before the unlock ---------- */
@@ -187,11 +187,11 @@ async function main() {
   check("asking for a rate on Free is refused with the line, nothing spent", !rateAsk.ok && rateAsk.error === F.RATES_PRO_SAY && (await credits(fran)) === c0 - 3, rateAsk);
   const email = await act(fran, { type: "unlock", entity: "contact", id: pub("p_alder_ceo"), field: "email" });
   const a2 = coOf(await view(fran), "c_alder");
-  check("once the company is open, the email is 1 credit", email.ok && email.r.me?.credits === c0 - 4 && pplOf(a2, "p_alder_ceo")?.cells.email?.s === "value", email.ok ? email.r.message : email);
+  check("once the company is open, the email is 3 credits", email.ok && email.r.me?.credits === c0 - 6 && pplOf(a2, "p_alder_ceo")?.cells.email?.s === "value", email.ok ? email.r.message : email);
   const phone = await act(fran, { type: "unlock", entity: "contact", id: pub("p_alder_ceo"), field: "phone" });
-  check("and the phone 1 credit", phone.ok && phone.r.me?.credits === c0 - 5, phone.ok ? phone.r.message : phone);
+  check("and the phone 3 credits", phone.ok && phone.r.me?.credits === c0 - 9, phone.ok ? phone.r.message : phone);
   const r2 = await rows("m_fran");
-  check("the ledger: -3 on the company, -1 on the email, -1 on the phone, nothing else", r2.map((l) => `${l.ref}:${l.delta}`).sort().join() === ["c_alder.identity:-3", "p_alder_ceo.email:-1", "p_alder_ceo.phone:-1"].sort().join(), r2);
+  check("the ledger: -3 on the company, -3 on the email, -3 on the phone, nothing else", r2.map((l) => `${l.ref}:${l.delta}`).sort().join() === ["c_alder.identity:-3", "p_alder_ceo.email:-3", "p_alder_ceo.phone:-3"].sort().join(), r2);
 
   /* ---------- Free: a posting buys the company ---------- */
   console.log("\nFree, a posting at a locked company");
@@ -201,7 +201,7 @@ async function main() {
   check("asking for a posting at a locked company buys the company, 3 credits, everything on it", post.ok && post.r.me?.credits === c1 - 3 && !b1.hidden && engOf(b1, "e_birch_past").cells.operator?.s === "value" && engOf(b1, "e_birch_open").cells.posting?.s === "value", post.ok ? post.r.message : post);
   check("the unlock's words leave out the posted rate on Free", post.ok && !/posted rate/.test(post.r.message), post.ok ? post.r.message : post);
   const both = await act(fran, { type: "unlockMany", items: [{ entity: "company", id: pub("c_cedar"), field: "identity" }, { entity: "contact", id: pub("p_cedar_ceo"), field: "email" }] } as never);
-  check("the company and an email in one request: the company first, then the email (4 credits)", both.ok && both.r.me?.credits === c1 - 3 - 4 && pplOf(coOf(await view(fran), "c_cedar"), "p_cedar_ceo")?.cells.email?.s === "value", both.ok ? both.r.message : both);
+  check("the company and an email in one request: the company first, then the email (6 credits)", both.ok && both.r.me?.credits === c1 - 3 - 6 && pplOf(coOf(await view(fran), "c_cedar"), "p_cedar_ceo")?.cells.email?.s === "value", both.ok ? both.r.message : both);
 
   /* ---------- Free: rates ---------- */
   console.log("\nFree, rates");
@@ -241,14 +241,14 @@ async function main() {
     check(`${who}: rate benchmarks shown, never 'Rates are on Pro'`, !(await view(token)).benchmarks?.proOnly);
     check(`${who}: no credit spent to open it`, (await view(token)).me!.credits === k0);
     const em = await act(token, { type: "unlock", entity: "contact", id: pub("p_alder_ceo"), field: "email" });
-    check(`${who}: an email is 1 credit`, em.ok && em.r.me?.credits === k0 - 1, em.ok ? em.r.message : em);
+    check(`${who}: an email is 3 credits`, em.ok && em.r.me?.credits === k0 - 3, em.ok ? em.r.message : em);
   }
 
   /* ---------- the app's words and prices ---------- */
   console.log("\nThe app");
   const free = { plan: { name: "free" } } as never;
   check("price: a company 3 credits, a fact opens with it, a rate on Pro", planPrice(free, "company").credits === 3 && planPrice(free, "fact").credits === 0 && planPrice(free, "rate").tag === F.RATES_PRO);
-  check("price: an email at a locked company says unlock the company first", planPrice(free, "contact", { companyOpen: false }).tag === "Unlock the company first" && planPrice(free, "contact").credits === 1);
+  check("price: an email at a locked company says unlock the company first", planPrice(free, "contact", { companyOpen: false }).tag === "Unlock the company first" && planPrice(free, "contact").credits === 3);
   const hiddenCo = { c: { id: "c1", hidden: true }, engs: [], people: [], locked: [{ entity: "company", id: "c1", field: "identity" }, { entity: "contact", id: "p1", field: "email" }, { entity: "contact", id: "p1", field: "phone" }, { entity: "contact", id: "p1", field: "name" }] } as never;
   const plan = U.planOf(hiddenCo, true);
   check("Unlock all at a locked company is the company alone, 3 credits, never its emails or phones", plan.cost === 3 && !plan.items.some((t: { field: string }) => t.field === "email" || t.field === "phone"), plan);

@@ -1,0 +1,40 @@
+/*
+ * The one button for a locked email or phone (ContactUnlock, ui.tsx). Its look is the credit button's (CreditButton: app/globals.css, "earn
+ * buttons"); here is only its size in each place. Loaded with post.css, so every place a contact can be locked has it.
+ */
+.cu { max-width: 100%; }
+.ppl-earn.cu-btn { min-height: 36px; padding: 0 12px 0 8px; gap: 6px; font-size: var(--m-fs-14); white-space: nowrap; }
+/* Where it came from ("Added by Merlin"): small, under the row's label, never in the button. */
+.cu-src { display: block; margin-top: 1px; font-size: var(--m-fs-12); font-weight: 400; line-height: 16px; color: var(--muted); }
+/* Phones and touch: a full 44px target. */
+@media (max-width: 767px), (pointer: coarse) {
+  .ppl-earn.cu-btn { min-height: 44px; padding: 0 14px 0 10px; gap: 8px; }
+}
+/* A record row on a phone: the button ends where the Name row's value does. */
+.tp-touchrows .tp-frow-v:has(> .cu, > * > .cu) { justify-self: end; }
+/* The person bubble keeps the label over its value on a phone; a locked email or phone sits beside it. */
+@media (max-width: 600px) {
+  .pb-line:has(.cu) { grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
+}
+/*
+ * The card's size and revenue line wraps to two lines on a phone, never cut mid-word, and breaks between facts ("$20M–$50M
+ * revenue" stays whole). Each fact carries the dot before it in a fixed slot, and the line is pulled left by that slot, so
+ * the dot of a fact that starts a line falls outside the box: no line starts or ends with one.
+ */
+.tp-phone .tp-pcard .tp-pcard-line { white-space: normal; }
+.tp-phone .tp-pcard .fl {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-left: -14px;
+}
+.tp-phone .tp-pcard .fl-i { position: relative; display: inline-block; max-width: 100%; padding-left: 14px; box-sizing: border-box; vertical-align: top; }
+.tp-phone .tp-pcard .fl-d { position: absolute; left: 0; width: 14px; text-align: center; }
+/* A card's Email and Phone rows: the source stays on one line under its label, the button beside it. */
+.tp-pfact:has(.cu) { padding: 6px 0; }
+.tp-pfact:has(.cu) .tp-pfact-l { flex: 1 1 0; min-width: 0; }
+.tp-pfact .cu { flex: none; }
+.tp-pfact .cu-src { white-space: nowrap; }
+/* The note's stacked buttons: this one is as wide as the others. */
+.ne-sheet .ne-wide > .cu, .ne-sheet .ne-wide .ppl-earn.cu-btn { width: 100%; justify-content: center; }

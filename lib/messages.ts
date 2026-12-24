@@ -48,13 +48,13 @@ const newId = (p: string) => `${p}${randomBytes(8).toString("hex")}`;
  * so the seat's company is in their pipeline at Sent (a later one is a follow-up there). The other
  * side's reply in this conversation moves it to Replied when Merlin next reads the pipeline.
  */
-function pipelineSent(s: State, meId: string, c: StoredConversation, holder: Member, role: string | null, nowMs: number) {
+function pipelineSent(seed: Seed, s: State, meId: string, c: StoredConversation, holder: Member, role: string | null, nowMs: number) {
   if (!c.about.companyId || c.a !== meId) return;
   openEntry(((s.pipeline ??= {})[meId] ??= emptyPipeline()), {
     id: newId("pl"),
     companyId: c.about.companyId,
     channel: "merlin",
-    to: { memberId: holder.id, name: T.memberNameFor(s, holder, meId), ...(role ? { role } : {}), ...(c.about.engagementId ? { seatId: c.about.engagementId } : {}) },
+    to: { memberId: holder.id, name: T.memberNameFor(seed, s, holder, null), ...(role ? { role } : {}), ...(c.about.engagementId ? { seatId: c.about.engagementId } : {}) },
     source: "message",
     via: "message",
     nowMs,
@@ -90,8 +90,8 @@ function recFor(seed: Seed, s: State, me: Member, c: StoredConversation): Conver
   const tracks = T.tracksOf(seed, s);
   const otherId = c.a === me.id ? c.b : c.a;
   const other = idx.byId.get(otherId);
-  // Named the way they chose to show to other members (lib/memberName.ts), never in full unless they said so.
-  const name = other ? T.memberNameFor(s, other, me.id) : "A former member";
+  // In full when they chose it or the two are connected, else first name and last initial (lib/memberName.ts).
+  const name = other ? T.memberNameFor(seed, s, other, me.id) : "A former member";
   const e = g.engagements.get(c.about.engagementId);
   // Connect on Referral partners is about no seat: no company, no seat.
   const hidden = !!c.about.companyId && T.identityHidden(g, s, idx, tracks, me, c.about.companyId);
@@ -249,12 +249,15 @@ export function messageEmail(o: { from: string; company: string; holder: boolean
 /**
  * To the inviter, when a fractional they invited to connect claimed their seat through the link:
  * "Ana claimed her seat on Merlin through your invite". Their note is the conversation's first
- * message, so the email says that and links to it. Never an email address.
+ * message, so the email says that and links to it. Never an email address. With no company, the seat
+ * isn't proven to be theirs yet: "Ana joined Merlin through your invite".
  */
 export function connectEmail(o: { partner: string; company: string; link: string; settingsUrl?: string }) {
   const first = oneLine(o.partner).slice(0, 40) || "A fractional";
-  const company = oneLine(o.company).slice(0, 80) || "their company";
-  const subject = `${first} claimed their seat at ${company} through your invite`;
+  const company = oneLine(o.company).slice(0, 80);
+  // No company: they came through the invite, and the seat isn't proven to be theirs yet.
+  const did = company ? `${first} claimed their seat at ${company}` : `${first} joined Merlin`;
+  const subject = `${did} through your invite`;
   const lead = "You're connected now. Say hello.";
   const why = "You get at most one of these an hour for each conversation. Turn them off in Notifications on Merlin.";
   const from = "Merlin, from Revenue Nomad.";
@@ -262,7 +265,7 @@ export function connectEmail(o: { partner: string; company: string; link: string
   const link = oneLine(o.link);
   const settings = oneLine(o.settingsUrl);
   const text = [
-    `${first} claimed their seat at ${company} through your invite.`,
+    `${subject}.`,
     "",
     lead,
     "",
@@ -275,7 +278,7 @@ export function connectEmail(o: { partner: string; company: string; link: string
     from,
     ...(note ? [note] : []),
   ].join("\n");
-  const body = mailAsk({ top: mailFace({ name: first }), head: `${first} claimed their seat at ${company}`, line: lead, href: link, button: "Open the conversation" });
+  const body = mailAsk({ top: mailFace({ name: first }), head: did, line: lead, href: link, button: "Open the conversation" });
   const html = mailShell({ title: subject, preheader: lead.slice(0, 120), body, link, art: "letter", footer: [escHtml(why), settingsLink(settings), escHtml(from), note ? escHtml(note) : ""] });
   return { subject, text, html };
 }
@@ -306,8 +309,8 @@ export async function afterConnect(conversationId: string, origin?: string): Pro
     const last = Date.parse(c.notifiedAt?.a ?? "");
     if (!inviter?.email || !partner || s.profiles[inviter.id]?.messageEmailOff || (Number.isFinite(last) && nowMs - last < MESSAGE_LIMITS.emailEvery)) return null;
     const g = T.graph(seed, s);
-    const hidden = T.identityHidden(g, s, idx, T.tracksOf(seed, s), inviter, c.about.companyId);
-    const company = hidden ? "a company that is hiring" : g.companies.get(c.about.companyId)?.name ?? "";
+    const hidden = !!c.about.companyId && T.identityHidden(g, s, idx, T.tracksOf(seed, s), inviter, c.about.companyId);
+    const company = !c.about.companyId ? "" : hidden ? "a company that is hiring" : g.companies.get(c.about.companyId)?.name || "their company";
     c.notifiedAt = { ...(c.notifiedAt ?? {}), a: new Date(nowMs).toISOString() };
     // The button signs them in once (7 days) and opens this conversation, as a message email's does.
     const { token: once } = addSignIn(s, inviter.id, "message", nowMs);
@@ -403,7 +406,7 @@ export async function performMessage(token: string | null, a: MessageAction, ori
           text,
           link: `${base}/?k=${encodeURIComponent(once)}&p=messages&m=${encodeURIComponent(c.id)}`,
           settingsUrl: emailLinker(seed, s, otherId, base, nowMs)(NOTIFICATIONS_PATH),
-          ...(c.kind === "partners" ? { about: "" } : c.kind === "team" ? { about: `teaming up on ${company}` } : {}),
+          ...(!c.about.companyId ? { about: "" } : c.kind === "team" ? { about: `teaming up on ${company}` } : {}),
         });
         notify = { to: other.email, ...mail };
       }
@@ -435,14 +438,14 @@ export async function performMessage(token: string | null, a: MessageAction, ori
           const seatRole = T.live(e, s, "role");
           if (existing) {
             const r0 = write(existing, a.text);
-            pipelineSent(s, me.id, existing, holder, seatRole ? String(seatRole) : null, nowMs);
+            pipelineSent(seed, s, me.id, existing, holder, seatRole ? String(seatRole) : null, nowMs);
             return r0;
           }
           roomForOne();
           const c: StoredConversation = { id: newId("cv"), a: me.id, b: holder.id, about: { companyId: e.companyId, engagementId: e.id }, messages: [], readAt: {}, status: "open", createdAt: now };
           convs.push(c);
           const r = write(c, a.text);
-          pipelineSent(s, me.id, c, holder, seatRole ? String(seatRole) : null, nowMs);
+          pipelineSent(seed, s, me.id, c, holder, seatRole ? String(seatRole) : null, nowMs);
           // A conversation opened: in a Close trial's last days it runs a week longer, once (lib/billing).
           T.valueMoment(s, me.id, nowMs);
           return { ...r, message: `Sent. ${name} will see it in Messages.` };

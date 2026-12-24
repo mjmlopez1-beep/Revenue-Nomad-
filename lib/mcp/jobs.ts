@@ -25,6 +25,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { FUNCTIONS, RN_EMPLOYEES, RN_INDUSTRIES, RN_REVENUE, COMPANY_PRICE_SAY } from "../tableFields";
+import { CONTACT_SAY } from "../priceWords";
 import { clayPersonPlace, connectorState, loadSeed, loadState, memberOwnPubIds, voiceOf } from "../table";
 import { companyHiring } from "../oppKind";
 import { crystalFits, fitParts, icpIsBlank, ICP_KEYS } from "../idealClient";
@@ -372,8 +373,8 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
     emailWords =
       e?.s === "locked"
         ? nameCell?.s === "value"
-          ? "Their email is on file but locked: unlock with entity person, field email (1 credit). Ask the member first, then draft again for the Gmail link."
-          : "Their name and email are locked: unlock their name and title first, then their email (1 credit). Ask the member first."
+          ? `Their email is on file but locked: unlock with entity person, field email (${CONTACT_SAY}). Ask the member first, then draft again for the Gmail link.`
+          : `Their name and email are locked: unlock their name and title first, then their email (${CONTACT_SAY}). Ask the member first.`
         : "No email on file for them. The member can find it with Clay in the Merlin app (Find their email), or add it if they know it.";
   } else {
     const [seed, s] = await Promise.all([loadSeed(), loadState()]);

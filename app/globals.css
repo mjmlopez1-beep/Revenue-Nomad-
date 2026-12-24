@@ -1714,11 +1714,17 @@ html[data-skin="merlin"] .btn.btn-ghost:hover {
      clear of it, so no target is drawn over another (rel17: the table's Add sells to sat over the Industry fact). */
   row-gap: 24px;
 }
+/* A button that spends (CreditButton cost, "Unlock" on an email or phone; owner, Dec 23, 2026): the same pill with no plus, "3 credits". */
+.ppl-earn[data-cost]::before {
+  content: attr(data-cost);
+  content: attr(data-cost) / "";
+}
 /* The coin: a small flat lime token reading +1 credit (or +3 credits) in evergreen, the same on every earn button and sheet. */
 :is(.m-give, .hn-earn, .ppl-earn, .pb-earn, .btn)[data-earn]::before {
   content: "+" attr(data-earn);
   content: "+" attr(data-earn) / "";
 }
+.ppl-earn[data-cost]::before,
 :is(.m-give, .hn-earn, .ppl-earn, .pb-earn, .btn)[data-earn]::before,
 .ac-plus,
 .tp-plus1 {
@@ -1763,7 +1769,8 @@ html[data-skin="merlin"] .btn.btn-ghost:hover {
   color: var(--muted);
 }
 /* ---------- spend marks: a price that spends credits (owner audit 2026-12-07) ----------
- * Earning reads "+1 credit" on the lime coin above. Spending reads "1 credit", never with a plus, in ember ink on a
+ * Earning reads "+1 credit" on the lime coin above; an email or phone's Unlock reads "3 credits" on that pill, never with a plus
+ * (CreditButton). Any other spending reads "1 credit", never with a plus, in ember ink on a
  * hairline outline with no fill (personModel.spendMark sets data-spend from the amount). Only the label changes: the
  * same font size and line, so no row or button moves. */
 :root {

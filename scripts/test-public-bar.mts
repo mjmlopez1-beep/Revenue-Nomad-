@@ -243,7 +243,7 @@ async function browserChecks() {
 async function main() {
   await sourceChecks();
   if (BASE) await browserChecks();
-  else console.log("\n(BASE not set: the browser checks were skipped)");
+  else console.log("\nSKIP the browser checks: BASE is not set");
   console.log(`\n${passes} passed, ${failures} failed`);
   if (failures) process.exit(1);
 }

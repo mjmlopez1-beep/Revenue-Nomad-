@@ -39,6 +39,11 @@ for v in $(env | sed -n 's/^\(RN_INTEL_SEED[A-Z0-9_]*\)=.*/\1/p') RN_REQUIRE_SEE
   unset "$v"
 done
 
+# As on GitHub: a suite that leaves something out fails (scripts/ci-skips.mjs). Playwright is in npm's global folder there.
+export CI="${CI:-1}"
+NODE_PATH="${NODE_PATH:+$NODE_PATH:}$(npm root -g)"
+export NODE_PATH
+
 OUT="${CI_OUT:-$(mktemp -d)}"
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"

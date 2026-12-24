@@ -383,7 +383,7 @@ function clientsOf(infos: CoInfo[], me: Me, a: AuditInput, fn: string | null, li
     const base = { company: c && !c.hidden ? c.name : r.company || (info ? companyLabel(info) : "A company on Merlin"), companyId: c?.id ?? r.companyId ?? null, website: c ? null : r.website ?? null, role: r.title, fn: rfn, start: r.start ?? null, end: r.end ?? null, current, facts: info ? factsLine(info) : "", pre: !r.title || readsAsClientWork(r.title) || !(a.roles ?? []).some((x) => readsAsClientWork(x.title)) };
     if (at) {
       const named = !!at.cells.operator && at.cells.operator.s !== "empty";
-      out.push({ ...base, key: `c:${at.id}`, kind: "claim", seatId: at.id, mayWait: named, note: named ? "Merlin has a seat on file here under another name. Yours waits for a check." : "Merlin has a seat on file here. It becomes yours." });
+      out.push({ ...base, key: `c:${at.id}`, kind: "claim", seatId: at.id, mayWait: named, note: named ? "An admin checks this seat first." : "Merlin has a seat on file here. It becomes yours." });
     } else {
       // Another member holds an active seat there in the same function: the member's seat waits for them to confirm it (the server's add says so too).
       const nfn = namedFn(rfn);

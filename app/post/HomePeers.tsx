@@ -15,7 +15,7 @@ import { useContext, useEffect, useState } from "react";
 import type { JoinRec, PeersHome } from "@/lib/peersCore";
 import { IconChevron, IconX, timeAgo, useToast } from "../ui/shared";
 import { UiCtx } from "./ui";
-import { loadPeersHome, openPeersAt, peersAct } from "./peersStore";
+import { loadPeersHome, openPeersAt, peersAct, referralsPage } from "./peersStore";
 import { Avatar } from "./PeerSheets";
 import "./peers.css";
 
@@ -27,7 +27,7 @@ function JoinItems({ joins, onGone }: { joins: JoinRec[]; onGone: (id: string) =
     onGone(j.id);
     void peersAct({ type: "peer.inviteSeen", id: j.id });
     openPeersAt(j.teamId ? { team: j.teamId } : j.passId ? { lead: j.passId } : {});
-    ui.openPage("peers");
+    ui.openPage(j.teamId || j.passId ? referralsPage(ui.me) : "peers");
   };
   const close = (j: JoinRec) => {
     onGone(j.id);
@@ -101,7 +101,7 @@ export function FromYourPeers({ openCompany }: { openCompany: (id: string) => vo
   if (!d || !any || !ui) return null;
   const go = (w?: { team?: string; lead?: string }) => {
     if (w) openPeersAt(w);
-    ui.openPage("peers");
+    ui.openPage(referralsPage(ui.me));
   };
   const take = async (id: string, yes: boolean, why?: string) => {
     setBusy(id);

@@ -41,7 +41,7 @@ const ok = (name: string, cond: unknown, detail = "") => {
 
 const pw = findPlaywright();
 if (!pw) {
-  console.log("skip: Playwright isn't installed here, so the loading checks did not run.");
+  console.log("SKIP: Playwright isn't installed here, so the loading checks did not run.");
   process.exit(0);
 }
 

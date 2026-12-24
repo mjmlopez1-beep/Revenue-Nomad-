@@ -15,7 +15,7 @@
  *   - Contracts, step 3 on a phone: the pages are drawn, the placed fields are on screen, small, and never on top of
  *     each other.
  *   - A toast closes with its X, and goes when the member moves to another page.
- *   - "Your circle" is said once on the Fractionals page's Referrals.
+ *   - Referrals has one row for the circle, and the circle opens in it without saying "Your circle" again.
  *   - Settings draws while the whole table is still on its way.
  *   - The next round (qa12c): step 2 skipped then Finish on step 3 opens Home; Settings' picked ideal-client chips are
  *     readable; a toast's words leave the page once it has gone; sign-in is one step at a time and says "code", and
@@ -42,7 +42,7 @@ const ok = (name: string, cond: unknown, detail = "") => {
 
 const pw = findPlaywright();
 if (!pw) {
-  console.log("skip: Playwright isn't installed here, so the onboarding to Home checks did not run.");
+  console.log("SKIP: Playwright isn't installed here, so the onboarding to Home checks did not run.");
   process.exit(0);
 }
 
@@ -346,8 +346,17 @@ try {
     await page.goto(srv.base + "/?p=peers", { waitUntil: "networkidle" });
     await page.getByText(/^Referrals/).first().click({ timeout: 15_000 }).catch(() => null);
     await page.waitForTimeout(1500);
-    const n = await page.evaluate(() => [...document.querySelectorAll("h1, h2, h3")].filter((e) => e.textContent?.trim() === "Your circle").length);
-    ok('fractionals: "Your circle" is said once', n === 1, `${n} headings`);
+    // Referrals names the circle on its row; opened there, the circle's own part must not say it again.
+    const row = page.locator('[data-way="circle"]');
+    await row.locator("button[aria-expanded]").first().click({ timeout: 15_000 }).catch(() => null);
+    await row.locator(".pe-circle").waitFor({ timeout: 10_000 }).catch(() => null);
+    const n = await page.evaluate(() => ({
+      rows: document.querySelectorAll('[data-way="circle"]').length,
+      open: document.querySelectorAll('[data-way="circle"] .pe-circle').length,
+      all: document.querySelectorAll(".pe-circle").length,
+      heads: [...document.querySelectorAll("h1, h2, h3")].filter((e) => e.textContent?.trim() === "Your circle").length,
+    }));
+    ok('fractionals: the circle opens in its row, and "Your circle" is not said twice', n.rows === 1 && n.open === 1 && n.all === 1 && n.heads === 0, n);
     await ctx.close();
   }
 

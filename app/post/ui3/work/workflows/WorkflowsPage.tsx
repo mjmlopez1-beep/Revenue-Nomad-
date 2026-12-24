@@ -23,6 +23,7 @@
  *   Runs, Templates, Your workflows   waiting runs answered (yes, no), failed runs retried; templates
  *                      as four-stage cards; every workflow with its switch, runs and spend.
  */
+import { CONTACT_SAY } from "@/lib/priceWords";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useToast } from "../../../../ui/shared";
 import { pageDef, useApp } from "../../../shell/pages";
@@ -950,7 +951,7 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
   );
 
   const planWords = list.opens?.access === "trial" ? "in your trial" : list.plan.tier === "close" ? "on Ultra" : list.plan.paid ? "on Pro" : "on your plan";
-  // The monthly limit shows only where a step can spend: on Pro and Close today that is Find their email (1 credit).
+  // The monthly limit shows only where a step can spend: on Pro and Close today that is Find their email (CONTACT_PRICE).
   const spending = (
     <section className="m-panel wfs-card wf3-spend" aria-label="Workflow spending">
       <div className="w-kicker">Workflow spending</div>
@@ -996,7 +997,7 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
           </button>
         </>
       ) : (
-        <p className="w-help">{list.plan.paid && (!cfg || kindOf(cfg.trigger) === "company") && !(cfg?.email && cfg.emailFrom === "clay") ? "Nothing runs up credits unless you switch on Find their email (1 credit each). Your monthly limit then keeps it in check." : `Nothing this workflow does costs credits ${planWords}, so there is no limit to watch.`}</p>
+        <p className="w-help">{list.plan.paid && (!cfg || kindOf(cfg.trigger) === "company") && !(cfg?.email && cfg.emailFrom === "clay") ? `Nothing runs up credits unless you switch on Find their email (${CONTACT_SAY} each). Your monthly limit then keeps it in check.` : `Nothing this workflow does costs credits ${planWords}, so there is no limit to watch.`}</p>
       )}
     </section>
   );
@@ -1296,8 +1297,8 @@ function Simple({ cfg, prices, paid, busy, save, open, setOpen, lists, holds, to
                     <span className="cy-radio" aria-hidden />
                     <span className="cy-so-t">
                       <b>Merlin credits</b>
-                      <small>1 credit for their email, where one is on file. Counts toward your monthly limit.</small>
-                      <span className="wf-pill cr">1 credit</span>
+                      <small>{CONTACT_SAY} for their email, where one is on file. Counts toward your monthly limit.</small>
+                      <span className="wf-pill cr">{CONTACT_SAY}</span>
                     </span>
                   </button>
                   <button type="button" role="radio" aria-checked={cfg.emailFrom === "clay"} className="cy-srcopt" disabled={busy} onClick={() => save({ ...cfg, emailFrom: "clay" })}>
@@ -1312,7 +1313,7 @@ function Simple({ cfg, prices, paid, busy, save, open, setOpen, lists, holds, to
                 <p className="w-help">What your Clay finds is private to you until you add it. It fills this draft.</p>
               </>
             ) : (
-              <p className="w-help">Opens the email of who decides, where a fellow fractional or Merlin's starter set added it: 1 credit on every plan. Off until you turn it on. Your monthly limit stops it, and asks you first.</p>
+              <p className="w-help">Opens the email of who decides, where a fellow fractional or Merlin's starter set added it: {CONTACT_SAY} on every plan. Off until you turn it on. Your monthly limit stops it, and asks you first.</p>
             ),
           })}
           {row("way", cfg.way, "Find my best warm path", (v) => save({ ...cfg, way: v }), { cost: 0, detail: <p className="w-help">Your ways in there, strongest first, from people you know. Free.</p> })}

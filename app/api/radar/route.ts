@@ -9,7 +9,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
-import { isAdmin, memberForToken } from "@/lib/table";
+import { AS_MEMBER_SAY, isAdmin, memberForToken } from "@/lib/table";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
 import { runRadar } from "@/lib/radar";
@@ -27,6 +27,7 @@ export const POST = guarded(async (req: NextRequest) => {
   const me = await memberForToken(req.cookies.get(COOKIE)?.value ?? null);
   if (!me) return fail("You're signed out. Sign in again.", 401);
   if (!isAdmin(me)) return fail(`Only admins can send ${FEATURE_NAME}.`, 403);
+  if (req.cookies.get("rn_as_member")?.value === "1") return fail(AS_MEMBER_SAY, 403);
   const body = (await bodyOf(req).catch(() => null)) as { op?: unknown } | null;
   if (body?.op !== "send") return fail("That didn't go through. Refresh the page and try again.");
   if (limited(`radar-send:${me.id}`, 5, 10 * 60_000)) return fail("That's a lot of sends in a few minutes. Give it a moment.", 429);

@@ -459,8 +459,8 @@ async function main() {
     // On the server: Ivy's map from the pairs above (Ann, Cy, Dee) and Quinn, who joined from her invite.
     const v = await G.growMap("tok-mem_ivy");
     const names = v!.frs.map((f) => f.name);
-    // Members see each other by first name and initial (lib/memberName.ts).
-    check("the fractionals Ivy knows: in both contacts and joined from her invite", ["Ann M.", "Cy N.", "Dee L.", "Quinn R."].every((n) => names.includes(n)) && !names.some((n) => n.startsWith("Bo")), names);
+    // Changed (owner, Dec 23, 2026: "Yes full names"): members who are connected see each other's full names (lib/paths/links.ts seesFullName).
+    check("the fractionals Ivy knows: in both contacts and joined from her invite", ["Ann Mutual", "Cy Noreason", "Dee Leaver", "Quinn Ray"].every((n) => names.includes(n)) && !names.some((n) => n.startsWith("Bo")), names);
     // Owner decision 2026-12-10 (lib/paths/opens.ts): Ivy and Dee have each other in their contacts, so the company Dee held a
     // seat at, which Ivy never paid for, is open to Ivy at no credit. Before the decision it was described and never named.
     const lock = v!.cos.find((c) => c.name === "Secretive Analytics");

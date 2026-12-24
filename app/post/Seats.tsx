@@ -1082,8 +1082,10 @@ export function Seats({
   );
 
   const empty = list.length === 0 && gone.size === 0;
+  // Seats on file under their name are being asked about above: the page never says there are none.
+  const blank = empty && !me.foundSeats?.length && !me.seatAsk;
   // The search, at the top of the page (the whole page while nothing is under their name yet).
-  const find = infos && <FindSeatsHere infos={infos} autoFocus={search} empty={empty} />;
+  const find = infos && <FindSeatsHere infos={infos} autoFocus={search} empty={blank} />;
   return (
     <div className="page-narrow ys-page">
       {/* With seats: the Nomad on its seat. With none, the empty state's own picture is the page's one. From the zero-credits wall, the way out leads back to the record they were unlocking. */}
@@ -1098,8 +1100,8 @@ export function Seats({
           </button>
         </div>
       )}
-      {/* "Are these yours?": seats found under their own name, one card for them until they answer (lib/table.ts foundOf). */}
-      <FoundSeats me={me} act={ui.act} />
+      {/* "Are these yours?": seats on file under their own name, theirs only once they claim them (lib/table.ts foundSeatsOf). */}
+      <FoundSeats me={me} act={ui.act} onAdd={addSeat} />
       {/* [google network] Seats the member's calendar suggests they held: Confirm or Not a seat (nothing with RN_GOOGLE off, or before they connect). */}
       <SeatGuesses infos={infos ?? []} seats={seats} onShown={setGuessing} />
       {/* The roles in the member's own LinkedIn export (lib/linkedin): Confirm is the existing Add, Not a seat sets one aside. */}
@@ -1108,8 +1110,8 @@ export function Seats({
         One place in the page for the search, empty or not, so a seat claimed from an empty page keeps
         its client card (the page fills in under it instead of starting the search over).
       */}
-      <div className={empty ? "empty-state card ys-empty" : "ys-find-top"}>
-        {empty && (
+      <div className={blank ? "empty-state card ys-empty" : "ys-find-top"}>
+        {blank && (
           <>
             {!guessing && <Spot name="noSeats" size={128} ember />}
             <h2 className="t-section">{waiting.length ? "No seat is confirmed as yours yet" : "Merlin doesn't have a seat under your name yet"}</h2>
@@ -1120,7 +1122,7 @@ export function Seats({
         )}
         {find}
         <ServedWith />
-        {empty && (
+        {blank && (
           <button type="button" className="tp-flink ys-empty-add" onClick={addSeat}>
             <IconPlus size={13} /> Add a seat with all its details
           </button>

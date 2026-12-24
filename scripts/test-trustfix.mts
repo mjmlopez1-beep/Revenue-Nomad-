@@ -143,7 +143,7 @@ const PPL = await import("../app/post/people/peopleModel.ts");
   const ppl = src("app/post/people/People.tsx");
   const lead = ppl.indexOf("How you know them · <Count");
   check("4. How you know them leads the asks, before Find the decision maker and the emails", lead > 0 && lead < ppl.indexOf(">\n            Find the decision maker") && lead < ppl.indexOf("Emails on file · ${n(emailsHere)}"));
-  check("4. no Find an email chip: Emails on file with its real count and price, or none on file said plainly", !/>\s*Find an email\s*</.test(ppl) && /`Emails on file · \$\{n\(emailsHere\)\} · 1 credit each`/.test(ppl) && /"No emails on file in this view"/.test(ppl) && /it may come back empty/.test(ppl));
+  check("4. no Find an email chip: Emails on file with its real count and price, or none on file said plainly", !/>\s*Find an email\s*</.test(ppl) && /`Emails on file · \$\{n\(emailsHere\)\} · \$\{CONTACT_SAY\} each`/.test(ppl) && /"No emails on file in this view"/.test(ppl) && /it may come back empty/.test(ppl));
   check("4. the run says it opens what is on file, it doesn't search", /this opens what is on file, it doesn't search for one/.test(src("app/post/workbench/RunConfig.tsx")));
   check("4. a find says, before it starts, that it is free and may come back empty", /Free\. It looks for one and may come back empty\. Only you see what it finds\./.test(src("app/post/company/sections/People.tsx")));
 }
@@ -158,7 +158,7 @@ const TL = await import("../app/post/workbench/tools.ts");
   check("5. opening a company in the trial: free, and the day's allowance it uses", D.companyPriceWords(trial).cost === "Free in your trial · 39 left today" && D.unlockFreeWords(trial) === "Open company · free in your trial · 39 left today" && D.companyPriceWords({ credits: 24 }).cost === "3 credits a row · 24 left");
   const ctx = { me: { credits: 24, proOpens: undefined, plan: null }, network: false, close: true };
   const items = TL.toolItems("companies", ctx as never);
-  check("5. the Tools list never says \"1 / row\": each paid pill says its price on one line, the balance once above", !JSON.stringify(items).includes("/ row") && items.find((x) => x.id === "en-email")?.cost === "1 credit a row" && items.find((x) => x.id === "en-company")?.cost === "3 credits a row" && !items.some((x) => / · /.test(x.cost)) && JSON.stringify(D.toolsBalanceWords(ctx.me)) === JSON.stringify(["24 credits left"]) && JSON.stringify(D.toolsBalanceWords(trial)) === JSON.stringify(["39 free companies left today", "12 credits left"]));
+  check("5. the Tools list never says \"1 / row\": each paid pill says its price on one line, the balance once above", !JSON.stringify(items).includes("/ row") && items.find((x) => x.id === "en-email")?.cost === "3 credits a row" && items.find((x) => x.id === "en-company")?.cost === "3 credits a row" && !items.some((x) => / · /.test(x.cost)) && JSON.stringify(D.toolsBalanceWords(ctx.me)) === JSON.stringify(["24 credits left"]) && JSON.stringify(D.toolsBalanceWords(trial)) === JSON.stringify(["39 free companies left today", "12 credits left"]));
   const tb = src("app/post/TopBar.tsx");
   check("5. the pill draws the balance alone: no companies left today, no unlocks line beside it", /<span className="num tp-credits-n">\{Math\.max\(0, me\.credits\)\}<\/span>/.test(tb) && !/left today · <span className="num">/.test(tb) && !/tp-credits-cap"/.test(tb) && /data-label=\{creditsLabel\(me\.credits\)\}/.test(tb));
   const sh = src("app/post/ui3/shell.css");

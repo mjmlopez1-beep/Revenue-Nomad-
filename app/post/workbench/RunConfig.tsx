@@ -7,6 +7,7 @@
  * are skipped, never charged ("never charged for a row that comes back empty"), and rows that need
  * something opened first are counted and said, never bought on the way.
  */
+import { CONTACT_SAY } from "@/lib/priceWords";
 import { useEffect, useState } from "react";
 import type { UnlockQuote } from "@/lib/tableTypes";
 import { useToast } from "../../ui/shared";
@@ -46,8 +47,8 @@ const DESC: Record<string, { title: string; desc: string; wait: string }> = {
 const PEOPLE_DESC: Record<string, { title: string; desc: string; wait: string }> = {
   company: { title: "Open these companies", desc: "Opens each company: its name, website and who held the seat. Its people can then be opened.", wait: "" },
   name: { title: "Decision maker", desc: "Opens the name and title of each locked person in this view. One unlock shows both. A locked company has to be open first.", wait: "need the company opened first" },
-  email: { title: "Emails on file", desc: "Opens the email Merlin already has on file for each person whose name you can see. 1 credit each. Where none is on file, nothing is spent: this opens what is on file, it doesn't search for one.", wait: "need the company or the name opened first" },
-  phone: { title: "Phone number", desc: "Opens the phone for each person whose name you can see. Where none is on file nothing is spent.", wait: "need the company or the name opened first" },
+  email: { title: "Emails on file", desc: `Opens the email Merlin already has on file for each person whose name you can see. ${CONTACT_SAY} each. Where none is on file, nothing is spent: this opens what is on file, it doesn't search for one.`, wait: "need the company or the name opened first" },
+  phone: { title: "Phone number", desc: `Opens the phone for each person whose name you can see. ${CONTACT_SAY} each. Where none is on file nothing is spent.`, wait: "need the company or the name opened first" },
   linkedin: { title: "Public profile", desc: "Opens the link to the public profile of each person whose name you can see. Where none is on file nothing is spent.", wait: "need the company or the name opened first" },
 };
 /** A seat row's own facts (the Seats page): each row is one seat, not a company's latest. */

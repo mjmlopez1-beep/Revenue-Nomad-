@@ -29,7 +29,7 @@ import { MOVES_MAX, buildMove, buyerWhat, holderOnFile, knowLine, moveSent, post
 import { webLink } from "@/lib/links";
 import { CompanyLogo, IconBriefcase, IconChevron, IconExternal, IconLock, IconPencil, LockedName, initials, useToast } from "../ui/shared";
 import type { CoInfo } from "./model";
-import { SecondaryCtx, useUi } from "./ui";
+import { ContactUnlock, SecondaryCtx, useUi } from "./ui";
 import { LeadAction } from "./Today";
 import { useCrystalClick } from "./CrystalOpen";
 import { CRYSTAL_USED_UNLOCK, roleTermsLine, TOMORROW_LINE } from "./todayModel";
@@ -570,9 +570,7 @@ function WayIn({ m, companyId }: { m: Move; companyId: string }) {
           <span>{upperFirst(what)}</span>
         </p>
         {way.email === "locked" && (
-          <button type="button" className="mv-link mv-add" disabled={ui.busy.has(`${way.personId}.email`)} onClick={() => void ui.unlock({ entity: "contact", id: way.personId, field: "email" })}>
-            See their email · 1 credit
-          </button>
+          <ContactUnlock id={way.personId} field="email" named />
         )}
       </>
     );

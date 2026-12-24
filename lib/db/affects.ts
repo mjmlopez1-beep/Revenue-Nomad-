@@ -31,7 +31,7 @@ export const NAMED_ROWS = 2000;
 const BY_MEMBER = new Set([
   "profiles", "follows", "pipeline", "moves", "ips", "notMine", "firstOpen", "visitDays", "zones", "seen", "planOpens", "finds",
   "found", "findMisses", "voice", "setupDrafts", "betaWaitlist", "testMarks", "memberSignatures", "myTemplates",
-  "aiDrafts", "aiUsage", "evidenceAi", "auditAi", "blocks", "tokens", "messageAi", "inbox",
+  "aiDrafts", "aiUsage", "evidenceAi", "auditAi", "blocks", "tokens", "messageAi", "inbox", "seatAsk",
 ]);
 /** Collections whose row is a list of member ids. */
 const MEMBER_LISTS = new Set(["unlocks", "verifications"]);

@@ -48,6 +48,8 @@ function contextLine(c: ConversationRec): string {
   const d = seatDetail(c);
   const at = `${c.about.company && c.about.company !== HIDDEN_COMPANY ? c.about.company : "a company that's hiring"}${d ? ` (${d})` : ""}`;
   // Opened by itself when the seat holder claimed their seat through the invite (Invite to connect).
+  // Nothing shows yet that the seat is theirs: only that they came through the invite.
+  if (c.kind === "invite" && !c.about.companyId) return c.started ? `${c.with.first} joined Merlin through your invite. You're connected.` : `You joined Merlin through ${c.with.first}'s invite. You're connected.`;
   if (c.kind === "invite")
     return c.started
       ? `${c.with.first} claimed their seat at ${at} through your invite. You're connected as referral partners.`
@@ -114,7 +116,7 @@ function MessagesOld({ onBack, openCompany }: { onBack: () => void; openCompany:
                 <span className="ms-row-when num">{when(c.updatedAt)}</span>
               </span>
               <span className="ms-row-about">
-                {c.kind === "partners" ? (
+                {c.kind === "partners" || !c.about.companyId ? (
                   "Peers"
                 ) : c.kind === "team" ? (
                   <>Team: {c.about.company === HIDDEN_COMPANY ? <LockedName seed={c.about.companyId} /> : c.about.company}</>
@@ -293,7 +295,7 @@ function Thread({
           </h2>
           {c.with.title && <p className="ms-head-sub">{c.with.title}</p>}
           {/* The company is the seat being talked about, not where this person works. A conversation from Referral partners is about no seat. */}
-          {c.kind === "partners" ? (
+          {c.kind === "partners" || !c.about.companyId ? (
             <p className="ms-head-sub">Peers on Merlin</p>
           ) : c.kind === "team" ? (
             <p className="ms-head-sub">
