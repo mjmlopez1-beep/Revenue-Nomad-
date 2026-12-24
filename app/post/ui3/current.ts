@@ -12,6 +12,8 @@ export function ui3Current(page: string, recordType: string, tab: string, record
   // Your seats is its own item under Work (the new look's rail marks Seats for it); Plan and billing its own in the gear.
   if (page === "seats") return "yourseats";
   if (page === "billing") return "billing";
+  // Referrals is a tab of its own in Community (the look before keeps it on Fractionals).
+  if (page === "referrals") return "referrals";
   return nav2Current;
 }
 

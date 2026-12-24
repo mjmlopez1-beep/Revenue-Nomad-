@@ -405,7 +405,7 @@ async function main() {
   {
     const root = process.cwd();
     const said = (f: string) => readFileSync(path.join(root, f), "utf8").replace(/^\s*(\*|\/\/|\/\*).*$/gm, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
-    const files = ["app/post/company/referOffer.ts", "app/l/[key]/page.tsx", "app/post/PeerSheets.tsx", "app/post/company/sections/Record.tsx", "app/post/ui3/ActNow.tsx", "app/post/seatsPage/ServedWith.tsx", "app/post/ui3/work/community/CommunityPage.tsx"];
+    const files = ["app/post/company/referOffer.ts", "app/l/[key]/page.tsx", "app/post/PeerSheets.tsx", "app/post/company/sections/Record.tsx", "app/post/ui3/ActNow.tsx", "app/post/seatsPage/ServedWith.tsx", "app/post/ui3/work/community/ReferralsView.tsx"];
     const all = files.map(said).join("\n");
     check("no em dashes", !/—/.test(all), files.filter((f) => /—/.test(said(f))));
     const strings = [...all.matchAll(/"([^"\n]{3,})"|`([^`\n]{3,})`|>\s*([A-Z][^<>{}\n]{3,})\s*</g)].map((m) => m[1] ?? m[2] ?? m[3]!).filter((x) => /\s/.test(x) && /^[A-Z]/.test(x));
@@ -417,7 +417,7 @@ async function main() {
     const rec = said("app/post/company/sections/Record.tsx");
     check("the offer is in the company page's More menu, with its reason under it (owner, Dec 22, 2026: no card of its own)", ((m) => /label: "Refer it to a fractional", sub: offer\?\.kind === "outside" \? offer\.head/.test(m) && /label: "Bring in a partner", sub: offer\?\.kind === "partner" \? offer\.head/.test(m) && /referOfferFor\(/.test(m))(readFileSync(path.join(process.cwd(), "app/post/ui3/Company.tsx"), "utf8")) && !/ReferOfferCard/.test(rec));
     check("no \"Pass\" wording on the F4 screens", !/\bPass (it|a lead|to a|this)\b|Leads you passed/.test(all));
-    check("Leads you referred, with Turn off and Send a new link", /Leads you referred/.test(said("app/post/ui3/work/community/CommunityPage.tsx")) && /Turn off/.test(said("app/post/ui3/work/community/CommunityPage.tsx")) && /Send a new link/.test(said("app/post/ui3/work/community/CommunityPage.tsx")));
+    check("You referred, with Turn off and Send new link", /You referred/.test(said("app/post/ui3/work/community/ReferralsView.tsx")) && /Turn off/.test(said("app/post/ui3/work/community/ReferralsView.tsx")) && /Send new link/.test(said("app/post/ui3/work/community/ReferralsView.tsx")));
     check("Act now's Not a fit folds to Know someone it fits? with Refer it", /Off your list\. Know someone it fits\?/.test(said("app/post/ui3/ActNow.tsx")) && /data-refer-fold/.test(said("app/post/ui3/ActNow.tsx")));
     check("the private page is noindex, and its Accept posts (never a GET that changes state)", /robots:\s*\{\s*index:\s*false/.test(readFileSync(path.join(root, "app/l/[key]/page.tsx"), "utf8")) && /method="post"/i.test(readFileSync(path.join(root, "app/l/[key]/page.tsx"), "utf8")) && /export async function POST/.test(readFileSync(path.join(root, "app/l/[key]/accept/route.ts"), "utf8")));
     check("the join settles referred leads at sign-in", /settleLeadLinks\(memberId\)/.test(readFileSync(path.join(root, "app/api/table/route.ts"), "utf8")));

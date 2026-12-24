@@ -502,7 +502,7 @@ try {
   check("phones: Targets' quick filters and the credits tabs wrap; the breadcrumb keeps the page's name", /\.m-fchips\.tg-qf \{ flex-wrap: wrap;/.test(FX) && /\.ui3 \.m-crumb b \{ flex: 0 1 auto; min-width: min\(9em, 100%\); \}/.test(FX) && /\.cnu-tabs \{\s*flex-wrap: wrap;\s*overflow: visible;/.test(read("app/post/credits/credits.css")));
   // Owner audit 2026-12-03: the credit rules on Fractionals sit behind one How credits work link, so the invite
   // button carries the full rule as its title and How credits work says it, never a chip beside the button.
-  check("the invite button on Fractionals keeps the full rule on hover and in How credits work (never a bare +10)", /onClick=\{\(\) => setInvite\(true\)\} title=\{INVITE_EARN_RULE\}>/.test(read("app/post/ui3/work/community/CommunityPage.tsx")) && /<li>Invite a fractional\. \{INVITE_EARN_RULE\}<\/li>/.test(read("app/post/ui3/work/community/CommunityPage.tsx")) && !/\+\{REFERRAL_BONUS\} credits/.test(read("app/post/ui3/work/community/CommunityPage.tsx")));
+  check("the invite button on Fractionals keeps the full rule on hover and in How credits work (never a bare +10)", /onClick=\{\(\) => setInvite\(true\)\} title=\{INVITE_EARN_RULE\}>/.test(read("app/post/ui3/work/community/FractionalsView.tsx")) && /<li>Invite a fractional\. \{INVITE_EARN_RULE\}<\/li>/.test(read("app/post/ui3/work/community/pieces.tsx")) && !/\+\{REFERRAL_BONUS\} credits/.test(read("app/post/ui3/work/community/FractionalsView.tsx")));
 }
 
 console.log(`\n${passes} passed, ${failures} failed`);

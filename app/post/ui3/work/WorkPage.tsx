@@ -27,7 +27,7 @@ const Messages = dynamic(() => import("./community/MessagesTab").then((m) => m.M
 
 export function WorkPage({ k }: { k: Ui3WorkKey }) {
   if (k === "w:messages") return <Messages />;
-  if (k === "w:fractionals") return <Community tab="fractionals" />;
+  if (k === "w:fractionals" || k === "w:referrals") return <Community tab={k === "w:referrals" ? "referrals" : "fractionals"} />;
   const P = PAGES[k];
   return P ? <P /> : null;
 }

@@ -510,6 +510,10 @@ run blockfellow npx tsx scripts/test-blockfellow.mts
 run blockfellow-warm2 env RN_WARM2=1 npx tsx scripts/test-blockfellow.mts
 # Connect between two members (lib/connectAsk.ts, scripts/test-connectreq.mts): a request and a yes, nothing opens before it; "Not now" is the same as still waiting everywhere the asker can look, asking again, the limits, hiding, blocks and closing included; no email, Slack or message; the export and deletion.
 run connectreq npx tsx scripts/test-connectreq.mts
+# Community as one row of tabs (owner, Dec 23, 2026; scripts/test-commpages.mts): who can open a door and in which order, Connected and its reasons, "Not now" the same as no answer yet end to end, the badge the tabs' numbers added up, old addresses, every action kept; then the pages in Chromium at 1440, 390 and 320 on a made-up world.
+run commpages env COMMPAGES_PORT="$PORT" npx tsx scripts/test-commpages.mts
+# Whose full name a member sees (owner, Dec 23, 2026; scripts/test-fullnames.mts): members who are connected, where both took part, from both sides for every reason; never for a referral nobody took or a team-up nobody answered; ended by hiding, leaving the directory, a block or a closed account; "Not now" the same as no answer yet; one name on every page. In process.
+run fullnames npx tsx scripts/test-fullnames.mts
 # No false precision (owner, 2026-11-25): no member-facing success percentage or predicted timeline on Your way in, Warm paths, Hiring now, Crystal Ball, the workflow step and the connector's ways_in; the score stays inside and members see Warm intro, Good path or Long shot. Pure, no seed.
 run noodds npx tsx scripts/test-noodds.mts
 # Warm paths (lib/paths/ways.ts warmOf, rank.ts, app/post/network/WarmPaths.tsx): the lines placed from the data, all four quadrants, fellow fractionals as routes, the locked-match rule, the file without Google, ways_in with RN_PATHS, the page's words, no export. A made-up seed, in process.
@@ -769,14 +773,13 @@ SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on \
   serve search-stress npx tsx scripts/test-search-stress.mts
 
 # The community screens against the quality bar (scripts/test-community-bar.mts, audit 2026-12-04), in Chromium at 1440 and 390 on the
-# journey's made-up seed and state: Esc with nothing open stays on the page and closes Your card and How credits work, How credits work
-# shown whole, an empty inbox with no row of zero filters and its purpose said once, Warm Paths saying who is missing with Connect your
+# journey's made-up seed and state: Esc with nothing open stays on the page and closes Your card, How credits work opens in place
+# and shows whole, an empty inbox with no row of zero filters and its purpose said once, Warm Paths saying who is missing with Connect your
 # contacts, the invite's honest credit line, and the person invited seeing who invited them on the first visit.
 SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on serve community-bar env COMMUNITY_TOKEN=tok-ci-qa60-cffh0000 npx tsx scripts/test-community-bar.mts
-# Community > Fractionals under stress (scripts/test-fractionals-page.mts, owner 2026-12-16): one search box that narrows the cards as
+# Community > Fractionals under stress (scripts/test-fractionals-page.mts, owner 2026-12-16): one search box that narrows the list as
 # you type and understands a sentence (removable chips, Enter keeps them), no total of everyone on file, never your own card, "Fractional"
-# once in a title, cards lined up with one button and the "..." menu, every chip alone and in pairs matching its count, Cards and
-# Directory, the menu, Connect, Message, Your card, How credits work, Referrals, Invite a fractional (name or email, Already on Merlin,
+# once in a title, one button a row, every filter in All filters alone and in pairs matching its count, a person's card, Connect, Message, Your card, How credits work, Referrals, Invite a fractional (name or email, Already on Merlin,
 # their email asked for, a preview, nothing before Send), a slow directory and 250 cards, for Free, Pro and the trial at 1440 and 390.
 SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on serve fractionals-page env SEED_FILE="$JSEED" npx tsx scripts/test-fractionals-page.mts
 # Fresh-eyes flow fixes (scripts/test-fresh-b.mts): Draft a note opens the note or says why with the one fix, Warm Paths before an import, the intro ask to a past fractional, the invite sheet's email field, the header HQ and the Full record's ⋯, the journey's first step on Home, the strip's hide button, Join free. In process, then in a browser at 1440 and on an iPhone 13.

@@ -149,7 +149,7 @@ const WE = /\b(we|We|our|Our|us)\b/;
 const VIEWS = [
   "app/post/fractionals/FractionalsPage.tsx",
   "app/post/Fractionals.tsx",
-  "app/post/ui3/work/community/CommunityPage.tsx",
+  "app/post/ui3/work/community/FractionalsView.tsx",
   "app/post/Invite.tsx",
   "app/post/company/sections/Seats.tsx",
   "app/post/ui3/CompanyPeople.tsx",
@@ -216,7 +216,7 @@ async function main() {
   // The company page's seat holders draw it through InviteConnect (app/post/Invite.tsx), which is Connect.
   const missing = VIEWS.filter((f) => !/<ConnectInvite\b|<InviteConnect\b/.test(read(f)) && !/RowAction/.test(read(f)));
   check("every look draws Connect: Fractionals (both looks, ui3), seat holders (both looks), Your network, peer search, a warm path", missing.length === 0, missing);
-  check("ui3's directory uses the same row action as the new look", /RowAction/.test(read("app/post/ui3/work/community/CommunityPage.tsx")) && /<ConnectInvite\b/.test(read("app/post/fractionals/FractionalsPage.tsx")));
+  check("ui3's directory uses the same row action as the new look", /RowAction/.test(read("app/post/ui3/work/community/FractionalsView.tsx")) && /<ConnectInvite\b/.test(read("app/post/fractionals/FractionalsPage.tsx")));
   const ui = read("app/post/ConnectInvite.tsx");
   check("the button reads Invite, then Invite sent (the date its tooltip), then Connected", /CONNECT_WORDS\.button/.test(ui) && /CONNECT_WORDS\.pending/.test(ui) && /`Sent \$\{fmtStamp\(at\)\}\.`/.test(ui) && /title=\{said \|\| undefined\}/.test(ui) && /ConnectedPill/.test(ui) && C.CONNECT_WORDS.button === "Invite" && C.CONNECT_WORDS.pending === "Invite sent" && C.CONNECT_WORDS.connected === "Connected");
   // Owner, Dec 18: "if they hit Connect, they should just send that invite out. Say, connection sent. And that's it."
@@ -226,7 +226,7 @@ async function main() {
     check("the button turns to Invite sent before the answer is back, and turns back on a failure", /setAt\(new Date\(\)\.toISOString\(\)\);\s*setN\(\(x\) => x \+ 1\);\s*setJust\(true\);\s*const r = await sendInvite/.test(top) && /if \(r\.error\) \{\s*setAt\(was\.at\);\s*setN\(was\.n\);/.test(top));
     check("only with no address does the sheet open, to ask for one; any other refusal is said", /if \(r\.member\) return setMember\(r\.member\), toast\(r\.error\);[\s\S]{0,200}if \(connectAsks\(r\.error\)\) setAsked\(true\), setOpen\(\{ err: null \}\)/.test(top) && /else toast\(r\.error, true\)/.test(top));
     check("the server's no-address refusal is the words the card listens for", C.connectAsks(C.connectAskWords("Lee")) && !C.connectAsks("You can send again tomorrow.") && /connectAskWords\(first\)/.test(read("lib/grow.ts")));
-    check("writing your own note first is in the card's ... menu, out of the tap's way", /export function ConnectWrite\(/.test(ui) && /label: "Write your own note"/.test(read("app/post/ui3/work/community/CommunityPage.tsx")) && /<ConnectWrite\b/.test(read("app/post/ui3/work/community/CommunityPage.tsx")));
+    check("writing your own note first is under their card, out of the tap's way", /export function ConnectWrite\(/.test(ui) && />\s*Write your own note\s*</.test(read("app/post/ui3/work/community/FractionalsView.tsx")) && /<ConnectWrite\b/.test(read("app/post/ui3/work/community/FractionalsView.tsx")));
     const css = read("app/post/connectInvite.css");
     check("sent is one quiet line the Connect button's height, centered, never a grey slab or a second line", /\.cn-pill \{[^}]*min-height: 44px[^}]*background: transparent[^}]*white-space: nowrap/.test(css) && !/cn-pending/.test(css + ui) && !/<small>Sent/.test(ui));
   }
@@ -286,7 +286,7 @@ async function main() {
     const ui = read("app/post/ConnectInvite.tsx");
     const top = ui.slice(ui.indexOf("export function ConnectInvite("), ui.indexOf("export function ConnectWrite("));
     check("reach ask or copy: the tap opens the sheet before anything flips to Invite sent", /if \(p\.reach === "ask" \|\| p\.reach === "copy"\) return setOpen\(\{ err: null \}\);\s*going\.current = true;\s*const was = \{ at, n \};\s*setAt\(new Date/.test(top));
-    const pages = ["app/post/fractionals/FractionalsPage.tsx", "app/post/Fractionals.tsx", "app/post/ui3/work/community/CommunityPage.tsx"].filter((f) => !/reach: r\.invite\.reach/.test(read(f)));
+    const pages = ["app/post/fractionals/FractionalsPage.tsx", "app/post/Fractionals.tsx", "app/post/ui3/work/community/FractionalsView.tsx"].filter((f) => !/reach: r\.invite\.reach/.test(read(f)));
     check("every Fractionals look passes the card's reach to Connect", pages.length === 0, pages);
   }
 
@@ -517,8 +517,7 @@ async function main() {
           says(`function A() { const send = () => sendInvite({ who }); return <button onClick={() => void send()}>{busy ? "Sending" : "Connect"}</button>; }`) === "an email",
       );
       check("and leaves a request, a tool and other words alone", says(`const A = () => <button onClick={() => void connectMember(id)}>Connect</button>;`) === "fine" && says(`const A = () => <button onClick={() => openGoogle()}>Connect</button>;`) === "fine" && says(`const A = () => <button onClick={() => openConversation(ui, id)}>Message</button>;`) === "");
-      // The Fractionals page's one "Say hello" changes with its new pages (agent-commpages).
-      const other = files.filter((f) => f !== "app/post/fractionals/FractionalsPage.tsx" && /<ConnectButton member=[^\n]*label="(?:Say hello|Accept|Connect|Invite)"/.test(read(f)));
+      const other = files.filter((f) => /<ConnectButton member=[^\n]*label="(?:Say hello|Accept|Connect|Invite)"/.test(read(f)));
       check("a chat's button reads Message", other.length === 0 && /label = "Message",/.test(read("app/post/Messages.tsx")), other);
       check("an invite's button reads Invite, then Invite sent", C.CONNECT_WORDS.button === "Invite" && C.CONNECT_WORDS.pending === "Invite sent");
     }
@@ -551,8 +550,8 @@ async function main() {
     const m = await import("../app/post/fractionalsModel.ts");
     check("the filter reads Not on Merlin", m.FX_CHIPS.find((c) => c.key === "off")?.label === "Not on Merlin");
     const fp = read("app/post/fractionals/FractionalsPage.tsx");
-    const cp = read("app/post/ui3/work/community/CommunityPage.tsx");
-    check("its count shows only when filtered (no whole-dataset totals)", /chipScoped \? <>/.test(fp) && /const chipScoped = viewNow !== "all" \|\| fxAny\(f\)/.test(fp) && /fxScoped \? ` \(\$\{chipN/.test(cp));
+    const cp = read("app/post/ui3/work/community/FractionalsView.tsx");
+    check("its count shows only when asked for (no whole-dataset totals): on the old look when filtered, on the new one inside All filters", /chipScoped \? <>/.test(fp) && /const chipScoped = viewNow !== "all" \|\| fxAny\(f\)/.test(fp) && /const pickers = useMemo\(\(\) => \(filters \? fxPickers/.test(cp) && /scoped \? `\$\{plural\(all\.length, "fractional"\)\}/.test(cp));
     check("Gmail is read for addresses only, never a message body", !/messages\.get|format=full|payload\.body/.test(read("lib/grow.ts") + read("lib/peers.ts")));
   }
 

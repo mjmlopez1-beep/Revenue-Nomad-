@@ -113,7 +113,7 @@ import { HuntError, cleanIcp, savedViewAction, savedViewsOut } from "./hunt";
 import { pillPlace } from "../app/onboard/place";
 import { nameKey, sameName } from "./personName";
 import { chatLiveOn, noteChats } from "./chatLive";
-import { NAME_CHANGES_MAX, ownTitle, NAME_CHANGES_USED, displayNameProblem, nameAsSeenBy, nameForOthers, recentNameChanges, seeLine, tidyDisplayName, type NameChange } from "./memberName";
+import { NAME_CHANGES_MAX, ownTitle, NAME_CHANGES_USED, displayNameProblem, nameAsSeenBy, nameForOthers, nameShowOf, recentNameChanges, seeLine, tidyDisplayName, type NameChange } from "./memberName";
 import { neverAName } from "./nameWords";
 import { claimToken, seatForToken } from "./claimToken";
 import { cleanNote, connectText, notePitch } from "./partners";
@@ -176,6 +176,7 @@ import { isDue, settingOf, type ScheduleState } from "./schedule";
 // [google network] companies a member knows someone at are named for them free (lib/google/types.ts).
 import { networkKnown, networkOn, type NetworkState } from "./google/types";
 import { warmOpensOf } from "./paths/opens";
+import { seesFullName } from "./paths/links";
 import type { WarmOpenWhy } from "./paths/types";
 import type { ClaimPilotState } from "./claimMail";
 // Your three moves today, and the voice its notes are written in: each member's own (lib/moves.ts, lib/voice.ts).
@@ -3180,14 +3181,22 @@ export function holderNameHidden(s: State, node: Node | undefined, viewer?: stri
 }
 /* ---------- a member's name, as others see it ---------- */
 
-/** A member's name as `viewerId` sees it (lib/memberName.ts): their own in full, anyone else's by the member's own choice. */
-function memberNameFor(s: State, m: Pick<Member, "id" | "name">, viewerId: string | null | undefined): string {
-  return nameAsSeenBy(m.name, m.id, viewerId, s.profiles[m.id]);
+/**
+ * A member's name as `viewerId` reads it (lib/memberName.ts): their own in full, a member's they are connected with in
+ * full (lib/paths/links.ts seesFullName), anyone else's by that member's own choice. The one helper for every page,
+ * message, bell line, email and the connector. Null for `viewerId` when a member is not the one reading.
+ */
+function memberNameFor(seed: Seed, s: State, m: Pick<Member, "id" | "name">, viewerId: string | null | undefined): string {
+  const p = s.profiles[m.id];
+  const connected = !!viewerId && nameShowOf(p) === "short" && seesFullName(seed, s, viewerId, m.id);
+  return nameAsSeenBy(m.name, m.id, viewerId, p, connected);
 }
+/** Who held a seat, on the seat's row: the seat rule, the member's own choice alone, the same for every reader but them. */
+const seatHolderName = (s: State, m: Pick<Member, "id" | "name">, viewerId: string | null | undefined) => nameAsSeenBy(m.name, m.id, viewerId, s.profiles[m.id]);
 /** The same by id, or `gone` for someone no longer on Merlin. */
 function memberNameById(seed: Seed, s: State, id: string | null | undefined, viewerId: string | null | undefined, gone = "A former member"): string {
   const m = id ? memberIndex(seed, s).byId.get(id) : undefined;
-  return m ? memberNameFor(s, m, viewerId) : gone;
+  return m ? memberNameFor(seed, s, m, viewerId) : gone;
 }
 /** The member index for the state a seat's node was built in (cellOf without one). */
 function idxOfNode(s: State, node: Node | undefined): MemberIndex | null {
@@ -5362,7 +5371,7 @@ export async function searchMembers(token: string | null, q: string): Promise<{ 
     hits.push({ m, score: (exact ? 0 : 1) * 10 + (parts[0].startsWith(words[0]) ? 0 : 1) });
   }
   hits.sort((a, b) => a.score - b.score || a.m.name.localeCompare(b.m.name));
-  return hits.slice(0, 8).map(({ m }) => ({ id: pubId(m.id), name: memberNameFor(s, m, me.id), title: m.title ?? "", you: m.id === me.id }));
+  return hits.slice(0, 8).map(({ m }) => ({ id: pubId(m.id), name: memberNameFor(seed, s, m, me.id), title: m.title ?? "", you: m.id === me.id }));
 }
 
 /**
@@ -5497,10 +5506,10 @@ function cellOf(s: State, me: Member | null, node: Node | undefined, entity: Ent
       // in every view and the connector; a research seat that is a member (foundOf) shows as them.
       const ix = idx ?? idxOfNode(s, node);
       const m = ix ? seatHolder(s, ix, node!.id, v) : null;
-      if (m && ix && (m.id === me?.id || signedIn(s, ix, m.id))) out.v = memberNameFor(s, m, me?.id);
+      if (m && ix && (m.id === me?.id || signedIn(s, ix, m.id))) out.v = seatHolderName(s, m, me?.id);
       else if (!m && v.pub) {
         const f = foundMemberOf(s, node);
-        if (f && f.id !== me?.id) out.v = s.namesHidden?.includes(f.id) ? NAME_HIDDEN : memberNameFor(s, f, me?.id);
+        if (f && f.id !== me?.id) out.v = s.namesHidden?.includes(f.id) ? NAME_HIDDEN : seatHolderName(s, f, me?.id);
       }
     }
     if (key === "operator" && idx) {
@@ -9182,7 +9191,7 @@ async function fullView(
       // Let fractionals I'm connected with see where I can help (warm paths' layer 3): off until they turn it on.
       sightShare: !!prof.sightShare,
       // How other members see their name, and how many name changes are left (lib/memberName.ts).
-      shownAs: memberNameFor(s, me, null),
+      shownAs: nameForOthers(me.name, prof),
       nameChangesLeft: Math.max(0, NAME_CHANGES_MAX - recentNameChanges(prof.nameLog, nowMs)),
       // "Are these yours?": a research record under their own name (foundOf). Always sent, empty once
       // answered, so an action's Me (merged over the page's) clears it.
@@ -12915,7 +12924,7 @@ export async function perform(
           memberIndexCache = null;
           personIdxs.delete(g);
           const left = NAME_CHANGES_MAX - recentNameChanges(p.nameLog, nowMs);
-          return { message: `Saved. ${seeLine(nameForOthers(name, p))}${left === 0 ? " That was your last change for 30 days." : ` You can change it ${left === 1 ? "once more" : `${left} more times`} in 30 days.`}` };
+          return { message: `Saved. ${seeLine(nameForOthers(name, p), p)}${left === 0 ? " That was your last change for 30 days." : ` You can change it ${left === 1 ? "once more" : `${left} more times`} in 30 days.`}` };
         }
         case "notMine": {
           personIdxs.delete(g); // who holds the seat is about to change: read the fractionals again after it
@@ -14690,7 +14699,7 @@ function personPage(seed: Seed, s: State, g: Graph, e: EngNode, locked: boolean,
       inviter: who
         ? {
             // The inviter's name the way they chose to show (lib/memberName.ts).
-            name: memberNameFor(s, who, null),
+            name: memberNameFor(seed, s, who, null),
             title: ownTitle(prof),
             since: s.members.find((m) => m.id === who.id)?.at ?? null,
             // Their note as they wrote it, without the claim link in it.

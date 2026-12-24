@@ -350,7 +350,7 @@ async function rules() {
   const h1 = await homeAsks("tok-mem_lia");
   check("they see it on Home", h1.length === 1 && h1[0].id === pub("mem_hub") && h1[0].name === "Owen H.", h1);
   const b1 = await bell("mem_lia", "connect-ask:");
-  check("and in the bell", b1.length === 1 && b1[0].line === "Owen H. wants to connect" && b1[0].href === "/", b1);
+  check("and in the bell", b1.length === 1 && b1[0].line === "Owen H. wants to connect" && b1[0].href === "/?p=peers&conn=1", b1);
   check("nothing opens before their yes, either way", !(await linkOf("mem_hub", "mem_lia")) && !(await linkOf("mem_lia", "mem_hub")) && !bothWays(await st(), "mem_hub", "mem_lia"));
   await ask("mem_lia");
   check("a second tap keeps one request and one bell line", (await st()).grow.connects.length === 1 && (await bell("mem_lia", "connect-ask:")).length === 1);
@@ -651,16 +651,17 @@ async function walk(br: any, w: number) {
     await rq.getByText("Connected", { exact: true }).waitFor();
     check(T("one tap: Connected, the headline says so, and still zero emails"), mails.length === sentBefore && /You and Owen are connected\./.test(await h.locator("[data-day-network]").innerText()) && !/wants? to connect/.test(await h.locator("[data-day-network]").innerText()));
     await home("4e-home-connected");
-    // The bell leads to Home, where the row is. Not now takes it away.
+    // The bell leads to Community's Connected, where the request waits first. Not now takes it away.
     await hc.addCookies([{ name: "rn_table", value: "tok-mem_abe", url: BASE }]);
     await p.request.post(`${BASE}/api/table`, { data: { action: { type: "grow.connect", member: asked.members.find((m: any) => m.first === "Abe").id } }, headers: { origin: BASE } });
     await h.goto(`${BASE}/?p=people`, { waitUntil: "domcontentloaded", timeout: 90_000 });
     await h.getByRole("button", { name: /notification/i }).first().click();
     await h.getByText("Owen H. wants to connect").first().click();
-    await rq.waitFor();
-    check(T("the bell line opens Home, with the row to answer"), (await rq.count()) === 1 && (await h.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)));
-    await rq.getByRole("button", { name: "Not now, Owen" }).click();
-    await rq.waitFor({ state: "detached" });
+    const ans = h.locator('[data-conn="asks"] li');
+    await ans.waitFor();
+    check(T("the bell line opens Connected, with the request to answer"), (await ans.count()) === 1 && /Owen wants to connect/.test(await ans.innerText()) && (await h.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)));
+    await ans.getByRole("button", { name: /^Not now/ }).click();
+    await ans.waitFor({ state: "detached" });
     check(T("Not now: the row goes, and no email"), mails.length === sentBefore);
     // A member still in set-up: the row is on their Home too.
     await hc.addCookies([{ name: "rn_table", value: "tok-mem_lia", url: BASE }]);
@@ -749,10 +750,10 @@ async function walk(br: any, w: number) {
     const directory = async (token: string, name: string) => {
       await ctx.addCookies([{ name: "rn_table", value: token, url: BASE }]);
       await p.goto(`${BASE}/?p=fractionals`, { waitUntil: "domcontentloaded", timeout: 90_000 });
-      await p.getByPlaceholder(/^Search fractionals/).first().fill(name);
-      await p.getByText(/^1 fractional /).first().waitFor();
+      await p.getByPlaceholder("Name, function, industry or client").fill(name);
+      await p.waitForFunction(() => document.querySelectorAll("[data-fx-card]").length === 1);
       await p.waitForTimeout(2000);
-      await p.getByRole("button", { name: new RegExp(`^Invite$|^Invite ${name.split(" ")[0]}`) }).first().click();
+      await p.locator("[data-fx-card]").getByRole("button", { name: /^Invite/ }).click();
     };
     await directory("tok-jo", HOLD(24));
     await os.locator("[data-shares='1']").waitFor();

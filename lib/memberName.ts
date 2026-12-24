@@ -12,6 +12,11 @@
  *    ("Jordan A."). That is the default until they choose.
  * The member themself always sees their full name.
  *
+ * And who is looking (owner, Dec 23, 2026: "Yes full names"): a member they are connected with, where both took part,
+ * sees the full name of someone who has not chosen. Never of someone who hides their name or is out of the directory.
+ * Who counts as connected here: lib/paths/links.ts seesFullName. The one helper that knows the viewer: lib/table.ts
+ * memberNameFor (memberNameById by id). A seat's row keeps the member's own choice alone, whoever looks (cellOf).
+ *
  * Also here: the rules for a display name a member types in Settings (displayNameProblem), and how
  * often they may change it (NAME_CHANGES_MAX in NAME_CHANGE_DAYS: an anti-impersonation guard, every
  * change is logged on the profile).
@@ -45,19 +50,30 @@ export function nameForOthers(full: string, p: NamePrefs | null | undefined): st
   return nameShowOf(p) === "full" ? n : shortName(n);
 }
 
-/** A member's name as `viewerId` sees it: their own in full, anyone else's by their choice. */
-export function nameAsSeenBy(full: string, memberId: string, viewerId: string | null | undefined, p: NamePrefs | null | undefined): string {
-  return viewerId && viewerId === memberId ? String(full ?? "").trim() : nameForOthers(full, p);
+/** They keep their name back from everyone, a member they are connected with too: they hide it, or are out of the directory. */
+export const keepsNameBack = (p: NamePrefs | null | undefined): boolean => !!p?.nameHidden || p?.fractionals === false || !!p?.partnersOff;
+
+/** A member's name as `viewerId` sees it: their own in full, a member's they are connected with (`connected`) in full unless that member keeps it back, anyone else's by their choice. */
+export function nameAsSeenBy(full: string, memberId: string, viewerId: string | null | undefined, p: NamePrefs | null | undefined, connected = false): string {
+  if (viewerId && viewerId === memberId) return String(full ?? "").trim();
+  return connected && !keepsNameBack(p) ? String(full ?? "").replace(/\s+/g, " ").trim() : nameForOthers(full, p);
 }
 
-/** "Other members see Jordan A." with one full stop, whether the name ends with one or not. */
-export const seeLine = (shown: string) => `Other members see ${shown}${shown.endsWith(".") ? "" : "."}`;
+/** "Other members see Jordan A." with one full stop, whether the name ends with one or not. Not chosen yet: what connected members see first. */
+export const seeLine = (shown: string, p?: NamePrefs | null) => {
+  const connected = p !== undefined && nameShowOf(p) === "short" && !keepsNameBack(p);
+  return `${connected ? `${CONNECTED_SEE} Others` : "Other members"} see ${shown}${shown.endsWith(".") ? "" : "."}`;
+};
+export const CONNECTED_SEE = "Members you're connected with see your full name.";
+/** Not chosen yet, said where the member picks. */
+export const NOT_CHOSEN_SEE = `${CONNECTED_SEE} Others see your first name and last initial.`;
 
 /** The words for each choice, said where the member picks (Settings, Privacy). */
-export function nameShowWords(show: NameShow): string {
+export function nameShowWords(p: NamePrefs | null | undefined): string {
+  const show = nameShowOf(p);
   if (show === "full") return "Other members see your full name.";
   if (show === "hidden") return `Your seats read "${NAME_HIDDEN}". Anywhere else, other members see your first name and last initial.`;
-  return "Other members see your first name and last initial.";
+  return keepsNameBack(p) ? "Other members see your first name and last initial." : NOT_CHOSEN_SEE;
 }
 
 /* ---------- the display name a member types ---------- */

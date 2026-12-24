@@ -27,6 +27,8 @@
 "billing": 3,
 "blind-confirm": 1,
 "blockfellow": 2,
+"commpages": 60,
+  "fullnames": 12,
 "connectreq": 6,
 "burst": 56,
 "buttons": 99,

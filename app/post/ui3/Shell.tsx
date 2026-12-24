@@ -25,6 +25,7 @@ import { Art, MarkIcon } from "./illustrations";
 import { Ic, type IconName } from "./icons";
 import { warmPathsTotal } from "@/lib/paths/types";
 import { useTargets, useWarmShared } from "./data";
+import { usePeersWaiting } from "../peersStore";
 import { usePipeline } from "../pipelineStore";
 import { Avatar } from "../../ui/Avatar";
 import { compactCount, fullCount } from "@/lib/compactCount";
@@ -149,6 +150,12 @@ export function useUi3Groups(nav2: NavItem2[], current: string | null, hrefOf: (
   // A badge is known once the table is in, or as soon as its own read gave a number.
   const radarBadge = shownCount(settled || radarLive != null, radarLive, lastCount(member, "radarBadge"));
   const msgBadge = shownCount(settled || msgLive != null, msgLive, lastCount(member, "msgBadge"));
+  // Referrals and team-ups waiting for the member (peersStore.ts), on the Referrals tab and in Community's own number.
+  const refLive = usePeersWaiting();
+  const refBadge = shownCount(refLive != null, refLive, lastCount(member, "refBadge"));
+  useEffect(() => {
+    if (refLive != null) keepCount(member, "refBadge", refLive);
+  }, [member, refLive]);
   useEffect(() => {
     if (settled || radarLive != null) keepCount(member, "radarBadge", radarLive);
     if (settled || msgLive != null) keepCount(member, "msgBadge", msgLive);
@@ -162,9 +169,10 @@ export function useUi3Groups(nav2: NavItem2[], current: string | null, hrefOf: (
       companies: { count: counts.companies },
       warm: { count: counts.warm },
       pipeline: { count: by.get("pipeline")?.count ?? null },
-      // A new message shows on Community, and on Messages inside it.
-      community: { badge: msgBadge },
+      // New messages and referrals waiting show on Community as one number, and each on its own tab inside it.
+      community: { badge: (msgBadge ?? 0) + (refBadge ?? 0) || null },
       messages: { badge: msgBadge },
+      referrals: { badge: refBadge },
     };
     const on = menuKeyOf(current);
     const mk = (key: string): U3Item | null => {
@@ -179,7 +187,7 @@ export function useUi3Groups(nav2: NavItem2[], current: string | null, hrefOf: (
     const group = (keys: readonly string[]) => splitSoon(keys.map(mk).filter((x): x is U3Item => !!x)).live;
     const all = new Map(group([...new Set([...Object.keys(LABEL), ...nav2.map((n) => n.key)])]).map((x) => [x.key, x]));
     return { main: group(UI3_GROUP_KEYS.main), work: group(UI3_GROUP_KEYS.work), more: group(UI3_GROUP_KEYS.more), all };
-  }, [nav2, current, hrefOf, billing, counts.companies, counts.warm, radarBadge, msgBadge]);
+  }, [nav2, current, hrefOf, billing, counts.companies, counts.warm, radarBadge, msgBadge, refBadge]);
 }
 
 function NavLink({ it, onNav, cls }: { it: U3Item; onNav: (n: NavItem2) => void; cls: string }) {
