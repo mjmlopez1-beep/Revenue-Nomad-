@@ -101,20 +101,47 @@ async function walk(br: any, BASE: string, w: number) {
   };
   const go = async (p: any, sel = "[data-tab-h]") => {
     await p.goto(`${BASE}/?p=pipeline`, { waitUntil: "domcontentloaded", timeout: 60_000 });
-    await p.waitForSelector(`.p2 ${sel}`, { timeout: 40_000, state: "attached" });
+    await p.waitForSelector(`.pn ${sel}`, { timeout: 40_000, state: "attached" });
   };
   const line = (s: string) => s.replace(/\s+/g, " ").trim();
-  const words = async (p: any, sel: string): Promise<string[]> => (await p.evaluate((s: string) => [...document.querySelectorAll<HTMLElement>(s)].filter((e) => e.getClientRects().length).map((e) => e.innerText), sel)).map(line);
+  /** The words of each visible one, without the two letters of a company's tile. */
+  const words = async (p: any, sel: string): Promise<string[]> =>
+    (
+      await p.evaluate(
+        (s: string) =>
+          [...document.querySelectorAll<HTMLElement>(s)]
+            .filter((e) => e.getClientRects().length)
+            .map((e) => {
+              const tile = e.querySelector<HTMLElement>(".m-logo")?.innerText.trim();
+              const t = e.innerText.trim();
+              return tile && t.startsWith(tile) ? t.slice(tile.length) : t;
+            }),
+        sel,
+      )
+    ).map(line);
+  /** They read exactly this, soon. */
+  const reads = async (p: any, sel: string, want: string[], ms = 10_000): Promise<boolean> => {
+    for (const end = Date.now() + ms; ; await p.waitForTimeout(120)) {
+      if (same(await words(p, sel), want)) return true;
+      if (Date.now() > end) return false;
+    }
+  };
   const one = async (p: any, sel: string) => (await words(p, sel))[0] ?? "";
   const until = (p: any, f: (a: any) => unknown, a?: unknown, ms = 10_000): Promise<boolean> => p.waitForFunction(f, a, { timeout: ms }).then(() => true, () => false);
   /** A visible element with exactly these words (null: none). */
   const has = (p: any, sel: string, text: string, ms = 10_000) => until(p, ([s, t]: string[]) => [...document.querySelectorAll<HTMLElement>(s)].some((e) => e.getClientRects().length && e.innerText.replace(/\s+/g, " ").trim() === t), [sel, text], ms);
   const gone = (p: any, sel: string, ms = 10_000) => until(p, (s: string) => ![...document.querySelectorAll<HTMLElement>(s)].some((e) => e.getClientRects().length), sel, ms);
-  const tap = (p: any, text: string, inside = ".p2") => p.locator(`${inside} button:visible`, { hasText: new RegExp(`^\\s*${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`) }).first().click();
-  const head = (p: any) => one(p, "[data-page-h], .p2-bottom h1, [data-tab-h]");
+  const tap = (p: any, text: string, inside = ".pn") => p.locator(`${inside} button:visible`, { hasText: new RegExp(`^\\s*${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`) }).first().click();
+  const head = (p: any) => one(p, "[data-page-h], .pn-bottom h1, [data-tab-h]");
   const h1 = (p: any, t: string) => has(p, "[data-page-h]", t);
-  const sheetIs = (p: any, t: string) => has(p, ".p2-bottom h1", t);
+  const sheetIs = (p: any, t: string) => has(p, ".pn-bottom h1", t);
   const toast = async (p: any): Promise<string> => ((await p.waitForSelector(".toast .toast-t", { timeout: 10_000 }).catch(() => null)) ? one(p, ".toast .toast-t") : "");
+  /** The words of the toast that answers what was just done (an older one can still be up), or the last one seen. */
+  const says = async (p: any, re: RegExp): Promise<string> => {
+    await until(p, ([src]: string[]) => [...document.querySelectorAll<HTMLElement>(".toast .toast-t")].some((e) => new RegExp(src).test(e.innerText)), [re.source], 10_000);
+    const all: string[] = await p.locator(".toast .toast-t").allInnerTexts();
+    return all.find((t) => re.test(t)) ?? all.join(" | ");
+  };
   /** Undo what was just done, and wait for the server's word. */
   const undo = async (p: any) => {
     const was = await one(p, ".toast .toast-t");
@@ -142,15 +169,15 @@ async function walk(br: any, BASE: string, w: number) {
   };
   const cards = (p: any) =>
     p.evaluate(() =>
-      [...document.querySelectorAll<HTMLElement>("section.p2-card[data-card]")]
+      [...document.querySelectorAll<HTMLElement>("section.pn-card[data-card]")]
         .filter((e) => e.getClientRects().length)
         .map((e) => ({
           key: e.dataset.card,
-          lab: e.querySelector<HTMLElement>(".p2-lab")?.innerText.trim() ?? "",
+          lab: e.querySelector<HTMLElement>(".pn-lab")?.innerText.trim() ?? "",
           t: e.querySelector<HTMLElement>("h2")?.innerText.replace(/\s+/g, " ").trim() ?? "",
-          line: e.querySelector<HTMLElement>(".p2-line")?.innerText.trim() ?? "",
-          taps: [...e.querySelectorAll<HTMLElement>(".p2-taps button")].map((b) => b.innerText.trim()),
-          did: e.querySelector<HTMLElement>(".p2-did")?.innerText.trim() ?? "",
+          line: e.querySelector<HTMLElement>(".pn-line")?.innerText.trim() ?? "",
+          taps: [...e.querySelectorAll<HTMLElement>(".pn-taps button")].map((b) => b.innerText.trim()),
+          did: e.querySelector<HTMLElement>(".pn-did")?.innerText.trim() ?? "",
         })),
     ) as Promise<{ key: string; lab: string; t: string; line: string; taps: string[]; did: string }[]>;
 
@@ -160,15 +187,17 @@ async function walk(br: any, BASE: string, w: number) {
    * headline or line that opens with a bare "It" or "This".
    */
   const tidy = async (p: any, where: string) => {
+    // A panel or a sheet that is still sliding in is measured once it is there.
+    await p.evaluate(() => Promise.race([Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))), new Promise((r) => setTimeout(r, 1500))]));
     const bad = (await p.evaluate((phone: boolean) => {
       const out: string[] = [];
-      const up = [...document.querySelectorAll<HTMLElement>(".p2-bottom, .p2-side")].pop() ?? document.querySelector<HTMLElement>(".p2")!;
+      const up = [...document.querySelectorAll<HTMLElement>(".pn-bottom, .pn-side")].pop() ?? document.querySelector<HTMLElement>(".pn")!;
       const seen = (e: Element) => e.getClientRects().length > 0;
       const wide = document.documentElement.scrollWidth - innerWidth;
       if (wide > 1) out.push(`the page is ${wide}px too wide`);
       for (const e of [...up.querySelectorAll<HTMLElement>("*")].filter(seen)) {
         const r = e.getBoundingClientRect();
-        if (r.width > 1 && (r.right > innerWidth + 1 || r.left < -1) && !e.closest(".p2-boardwrap") && !e.closest(".w-sr")) {
+        if (r.width > 1 && (r.right > innerWidth + 1 || r.left < -1) && !e.closest(".pn-boardwrap") && !e.closest(".w-sr")) {
           out.push(`${e.tagName}.${String(e.className).slice(0, 30)} runs off the page`);
           break;
         }
@@ -177,8 +206,7 @@ async function walk(br: any, BASE: string, w: number) {
         const name = (b.getAttribute("aria-label") ?? b.innerText ?? "").trim() || (b as HTMLInputElement).labels?.[0]?.innerText || "";
         if (!name) out.push(`a ${b.tagName} with no name (${b.className})`);
         const r = b.getBoundingClientRect();
-        // The one inside a sentence ("Settings") is a word of it.
-        if (phone && !b.closest(".p2-sees") && !b.closest("nav[aria-label='Main']") && (r.width < 43.5 || r.height < 43.5)) out.push(`"${name.slice(0, 40)}" is ${Math.round(r.width)}x${Math.round(r.height)}`);
+        if (phone && !b.closest("nav[aria-label='Main']") && (r.width < 43.5 || r.height < 43.5)) out.push(`"${name.slice(0, 40)}" is ${Math.round(r.width)}x${Math.round(r.height)}`);
         if (b.tagName === "BUTTON" && b.scrollWidth > b.clientWidth + 1) out.push(`"${name.slice(0, 40)}" is cut at its side`);
       }
       const sizes = new Set<number>();
@@ -186,15 +214,15 @@ async function walk(br: any, BASE: string, w: number) {
         if (!e.closest(".m-logo") && !e.closest(".w-sr") && !e.closest("select")) sizes.add(Math.round(parseFloat(getComputedStyle(e).fontSize) * 10) / 10);
       const odd = [...sizes].filter((s) => ![12, 14, 16, 20, 28, 40].includes(s));
       if (odd.length) out.push(`type sizes ${odd.join(", ")}`);
-      const said = [...up.querySelectorAll<HTMLElement>("h1, h2, .p2-line, .p2-foot, .p2-hint, .p2-empty, .p2-none")].filter((e) => seen(e) && !e.closest(".w-sr")).map((e) => e.innerText.replace(/\s+/g, " ").trim()).filter(Boolean);
+      const said = [...up.querySelectorAll<HTMLElement>("h1, h2, .pn-line, .pn-foot, .pn-hint, .pn-empty, .pn-none")].filter((e) => seen(e) && !e.closest(".w-sr")).map((e) => e.innerText.replace(/\s+/g, " ").trim()).filter(Boolean);
       const twice = said.filter((s, i) => s.length > 12 && said.indexOf(s) !== i);
       if (twice.length) out.push(`said twice: ${twice[0]}`);
       for (const s of said) if (/^(It|This)\b(?! (company|deal|person)\b)/.test(s)) out.push(`opens with a bare word: ${s}`);
-      for (const c of [...up.querySelectorAll<HTMLElement>(".p2-card")].filter(seen)) {
-        const lines = [...c.querySelectorAll<HTMLElement>(":scope > .p2-line")].map((e) => e.innerText.trim());
+      for (const c of [...up.querySelectorAll<HTMLElement>(".pn-card")].filter(seen)) {
+        const lines = [...c.querySelectorAll<HTMLElement>(":scope > .pn-line")].map((e) => e.innerText.trim());
         if (lines.length > 1) out.push(`a card with ${lines.length} lines`);
         for (const l of lines) if (l.split(/\s+/).length > 12) out.push(`${l.split(/\s+/).length} words: ${l}`);
-        for (const b of c.querySelectorAll<HTMLElement>(".p2-taps button")) if (b.innerText.trim().split(/\s+/).length > 5) out.push(`a long button: ${b.innerText}`);
+        for (const b of c.querySelectorAll<HTMLElement>(".pn-taps button")) if (b.innerText.trim().split(/\s+/).length > 5) out.push(`a long button: ${b.innerText}`);
       }
       // The made-up company "Millbrook AI" is a name; the member's own history and notes are theirs.
       const all = up.innerText.replace(/Millbrook AI/g, "Millbrook");
@@ -210,19 +238,19 @@ async function walk(br: any, BASE: string, w: number) {
   /** A tile on the board, wherever it is in its stage. */
   const board = async (p: any, stage: string) => {
     if (ph) {
-      if (!(await p.locator(".p2-pills:visible").count())) await p.locator('.p2-tabs button[data-tab="board"]').click();
-      await p.locator(`.p2-pills button[data-pill="${stage}"]`).click();
+      if (!(await p.locator(".pn-pills:visible").count())) await p.locator('.pn-tabs button[data-tab="board"]').click();
+      await p.locator(`.pn-pills button[data-pill="${stage}"]`).click();
     }
   };
   const openDeal = async (p: any, stage: string, id: string) => {
     await board(p, stage);
-    await p.locator(`.p2-deal[data-deal="${id}"]:visible`).first().click();
-    await p.waitForSelector(".p2-dh [data-page-h]");
+    await p.locator(`.pn-deal[data-deal="${id}"]:visible`).first().click();
+    await p.waitForSelector(".pn-dh [data-page-h]");
   };
-  const today = (p: any) => (ph ? p.locator('.p2-tabs button[data-tab="today"]').click() : Promise.resolve());
-  const quick = (p: any, t: string) => p.locator(".p2-quick button", { hasText: t }).click();
-  const pick = (p: any, k: string | number, inside = "") => p.locator(`${inside} .p2-choices button[data-k="${k}"]:visible`).first().click();
-  const chosen = async (p: any) => (await words(p, '.p2-choices button[aria-pressed="true"]')).join(", ");
+  const today = (p: any) => (ph ? p.locator('.pn-tabs button[data-tab="today"]').click() : Promise.resolve());
+  const quick = (p: any, t: string) => p.locator(".pn-quick button", { hasText: t }).click();
+  const pick = (p: any, k: string | number, inside = "") => p.locator(`${inside} .pn-choices button[data-k="${k}"]:visible`).first().click();
+  const chosen = async (p: any) => (await words(p, '.pn-choices button[aria-pressed="true"]')).join(", ");
 
   try {
     let up = false;
@@ -235,8 +263,8 @@ async function walk(br: any, BASE: string, w: number) {
     if (on(1, "Today")) {
       const p = await open("VERA");
       await go(p);
-      await p.waitForSelector("section.p2-card[data-card]");
-      if (ph) check(T("the tabs are Today and Board, with Today on, and + Add; Money waits for its own switch"), same(await words(p, ".p2-tabs button"), ["Today", "Board", "+ Add"]) && (await one(p, '.p2-tabs [aria-current="page"]')) === "Today", await words(p, ".p2-tabs button"));
+      await p.waitForSelector("section.pn-card[data-card]");
+      if (ph) check(T("the tabs are Today and Board, with Today on, and + Add; Money waits for its own switch"), same(await words(p, ".pn-tabs button"), ["Today", "Board", "+ Add"]) && (await one(p, '.pn-tabs [aria-current="page"]')) === "Today", await words(p, ".pn-tabs button"));
       check(T("the headline counts what is due"), (await head(p)) === "3 things to do today.", await head(p));
       const was = await cards(p);
       check(
@@ -249,49 +277,49 @@ async function walk(br: any, BASE: string, w: number) {
         was,
       );
       check(T('every card has "Already did it"'), was.every((c) => c.did === "Already did it"));
-      check(T("three are all there are: no count and no See all"), !(await words(p, ".p2-after")).length);
+      check(T("three are all there are: no count and no See all"), !(await words(p, ".pn-after")).length);
       await tidy(p, "Today");
       if (!ph) {
-        const y = await p.evaluate(() => [...document.querySelectorAll(".p2-todo .p2-taps")].map((e) => Math.round(e.getBoundingClientRect().bottom)));
+        const y = await p.evaluate(() => [...document.querySelectorAll(".pn-todo .pn-taps")].map((e) => Math.round(e.getBoundingClientRect().bottom)));
         check(T("the three cards stand side by side, their buttons on one line"), y.length === 3 && new Set(y).size === 1, y);
       }
       await shot(p, ph ? "1-today" : "5-computer");
 
       // A reminder.
-      await p.locator('[data-card^="reply:"] .p2-taps button', { hasText: "Pick a day" }).click();
+      await p.locator('[data-card^="reply:"] .pn-taps button', { hasText: "Pick a day" }).click();
       check(T("Pick a day asks when, on its own page"), await h1(p, "When should Merlin remind you?"));
       check(T("...with focus on the question"), await focused(p, "[data-page-h]"));
-      check(T("...and four answers, tomorrow chosen"), same(await words(p, ".p2-choices button"), ["Tomorrow", second.t, "In 2 weeks", "Pick a day"]) && (await chosen(p)) === "Tomorrow", await words(p, ".p2-choices button"));
+      check(T("...and four answers, tomorrow chosen"), same(await words(p, ".pn-choices button"), ["Tomorrow", second.t, "In 2 weeks", "Pick a day"]) && (await chosen(p)) === "Tomorrow", await words(p, ".pn-choices button"));
       await tidy(p, "Remind");
       await pick(p, second.t === "Monday" ? "monday" : "week");
-      const say = second.t === "Monday" ? "Remind me Monday" : `Remind me ${md(7)}`;
-      check(T(`the button names the day: ${say}`), await has(p, ".p2-big", say), await words(p, ".p2-big"));
-      await p.locator(".p2-in").fill("Send Tom the case study");
+      const say = second.t === "Monday" ? "Remind me Monday" : `Remind me on ${md(7)}`;
+      check(T(`the button names the day: ${say}`), await has(p, ".pn-big", say), await words(p, ".pn-big"));
+      await p.locator(".pn-in").fill("Send Tom the case study");
       await tap(p, say);
       check(T("saved: back on Today, one thing fewer"), await has(p, "[data-tab-h]", "2 things to do today."), await head(p));
-      check(T("...said in a line with Undo"), /^Merlin reminds you/.test(await toast(p)), await toast(p));
+      check(T("...said in a line with Undo"), /^Merlin reminds you/.test(await says(p, /^Merlin reminds you/)), await toast(p));
       let r = await dealOf("VERA", "pv_r1");
       check(T("...and kept: the day, and the member's words"), r.remind?.day === dayOf(T0 + second.n * DAY) && r.remind.text === "Send Tom the case study", r.remind);
       await undo(p);
       check(T("Undo brings the card back"), await has(p, "[data-tab-h]", "3 things to do today."));
 
       // The phone's own calendar.
-      await p.locator('[data-card^="reply:"] .p2-taps button', { hasText: "Pick a day" }).click();
+      await p.locator('[data-card^="reply:"] .pn-taps button', { hasText: "Pick a day" }).click();
       await h1(p, "When should Merlin remind you?");
       await pick(p, "pick");
       await tap(p, "Remind me");
-      check(T("no day picked: said right there, and nothing is saved"), await has(p, ".p2-say", "Pick the day first."));
-      await p.locator('.p2-in[type="date"]').fill(dayOf(T0 + 20 * DAY));
-      check(T("a day of their own reads on the button"), await has(p, ".p2-big", `Remind me ${md(20)}`), await words(p, ".p2-big"));
+      check(T("no day picked: said right there, and nothing is saved"), await has(p, ".pn-say", "Pick the day first."));
+      await p.locator('.pn-in[type="date"]').fill(dayOf(T0 + 20 * DAY));
+      check(T("a day of their own reads on the button"), await has(p, ".pn-big", `Remind me on ${md(20)}`), await words(p, ".pn-big"));
       if (ph) await tap(p, "‹ Pipeline");
       else await p.keyboard.press("Escape");
       check(T("leaving the page saves nothing"), (await gone(p, "[data-page-h]")) && !(await dealOf("VERA", "pv_r1")).remind);
 
       // Already did it.
       await hush(p);
-      await p.locator('[data-card^="check:"] .p2-did').click();
+      await p.locator('[data-card^="check:"] .pn-did').click();
       check(T('"Already did it" on a check-in: done, one fewer'), await has(p, "[data-tab-h]", "2 things to do today."), await head(p));
-      const didSay = await toast(p);
+      const didSay = await says(p, /^Done\. /);
       check(T("...and Merlin says when it is next"), /^Done\. Merlin reminds you /.test(didSay), didSay);
       check(T("...focus is on the headline, not lost"), await focused(p, "[data-tab-h]"));
       await undo(p);
@@ -305,17 +333,17 @@ async function walk(br: any, BASE: string, w: number) {
 
       // Three to start with.
       await tap(p, "Pick 3");
-      check(T("Pick 3 lists the targets with three ticked"), (await h1(p, "Which 3 do you write to first?")) && (await p.locator('.p2-tick[aria-checked="true"]').count()) === 3, await words(p, ".p2-tick"));
-      check(T("...every one of the seven is there"), (await p.locator(".p2-tick").count()) === 7);
+      check(T("Pick 3 lists the targets with three ticked"), (await h1(p, "Which 3 do you write to first?")) && (await p.locator('.pn-tick[aria-checked="true"]').count()) === 3, await words(p, ".pn-tick"));
+      check(T("...every one of the seven is there"), (await p.locator(".pn-tick").count()) === 7);
       await tidy(p, "Pick 3");
       await shot(p, "p-pick-3");
-      await p.locator('.p2-tick[aria-checked="false"]').first().click();
-      check(T("a fourth: the limit is said, never a button that does nothing"), await has(p, ".p2-say", "Pick up to 3. Tap one off first."));
-      await p.locator('.p2-tick[aria-checked="true"]').first().click();
-      await p.locator('.p2-tick[aria-checked="false"]').nth(1).click();
-      check(T("...one off, another on"), (await p.locator('.p2-tick[aria-checked="true"]').count()) === 3 && (await gone(p, ".p2-say:not(:empty)")));
+      await p.locator('.pn-tick[aria-checked="false"]').first().click();
+      check(T("a fourth: the limit is said, never a button that does nothing"), await has(p, ".pn-say", "Pick up to 3. Tap one off first."));
+      await p.locator('.pn-tick[aria-checked="true"]').first().click();
+      await p.locator('.pn-tick[aria-checked="false"]').nth(1).click();
+      check(T("...one off, another on"), (await p.locator('.pn-tick[aria-checked="true"]').count()) === 3 && (await gone(p, ".pn-say:not(:empty)")));
       await tap(p, "Start with these 3");
-      check(T("then their first notes, one after the other"), (await h1(p, "Write these 3 first notes.")) && (await p.locator(".p2-row .m-btn").count()) === 3, await words(p, ".p2-row"));
+      check(T("then their first notes, one after the other"), (await h1(p, "Write these 3 first notes.")) && (await p.locator(".pn-row .m-btn").count()) === 3, await words(p, ".pn-row"));
       await tidy(p, "First notes");
       await shot(p, "p-first-notes");
       await tap(p, "Do the rest later");
@@ -324,13 +352,13 @@ async function walk(br: any, BASE: string, w: number) {
       // Clearing old ones.
       await hush(p);
       await tap(p, "Clear old ones");
-      check(T("Clear old ones shows what it would clear, ticked"), (await sheetIs(p, "Clear these old targets?")) && same(await words(p, ".p2-tick"), ["Dunmere Freight No note, 14 days"]), await words(p, ".p2-tick"));
+      check(T("Clear old ones shows what it would clear, ticked"), (await sheetIs(p, "Clear these old targets?")) && same(await words(p, ".pn-tick .pn-row-t"), ["Dunmere Freight No note, 14 days"]), await words(p, ".pn-tick .pn-row-t"));
       await tidy(p, "Clear old ones");
       await tap(p, "Clear 1 target");
-      check(T("...then says where it went"), (await toast(p)) === "Cleared 1 target. Find it in Closed.", await toast(p));
+      check(T("...then says where it went"), (await says(p, /^Cleared/)) === "Cleared 1 target. Find it in Closed.", await toast(p));
       check(T("...and the card counts the rest"), await has(p, "[data-card] h2", "6 targets have no note yet. Start with 3."), (await cards(p)).map((c) => c.t));
       r = await dealOf("VERA", "pv_t1");
-      check(T("...on hold for a month, not for good"), r.stage === "notnow" && r.lostWhy === "cleared" && !r.never && !!r.backOn, r);
+      check(T("...on hold, not for good"), r.stage === "notnow" && r.lostWhy === "cleared" && !r.never, r);
       await undo(p);
       check(T("Undo: seven again"), await has(p, "[data-card] h2", "7 targets have no note yet. Start with 3."));
       await p.context().close();
@@ -340,79 +368,79 @@ async function walk(br: any, BASE: string, w: number) {
       const p = await open("VERA");
       await go(p);
       if (ph) {
-        await p.locator('.p2-tabs button[data-tab="board"]').click();
-        check(T("five pills, a count above each name"), same(await words(p, ".p2-pills button"), ["7 Target", "1 Sent", "1 Replied", "1 Meeting", "1 Proposal"]), await words(p, ".p2-pills button"));
-        const fit = await p.evaluate(() => [...document.querySelectorAll<HTMLElement>(".p2-pills button")].map((b) => ({ r: Math.round(b.getBoundingClientRect().right), over: b.scrollWidth - b.clientWidth, h: Math.round(b.getBoundingClientRect().height) })));
+        await p.locator('.pn-tabs button[data-tab="board"]').click();
+        check(T("five pills, a count above each name"), same(await words(p, ".pn-pills button"), ["7 Target", "1 Sent", "1 Replied", "1 Meeting", "1 Proposal"]), await words(p, ".pn-pills button"));
+        const fit = await p.evaluate(() => [...document.querySelectorAll<HTMLElement>(".pn-pills button")].map((b) => ({ r: Math.round(b.getBoundingClientRect().right), over: b.scrollWidth - b.clientWidth, h: Math.round(b.getBoundingClientRect().height) })));
         check(T("...that fit the width, one height"), fit.every((f: any) => f.r <= 390 - 12 && f.over <= 0) && new Set(fit.map((f: any) => f.h)).size === 1, fit);
-        check(T("...the first stage with a deal is on"), (await one(p, '.p2-pills button[aria-pressed="true"]')) === "7 Target");
-        check(T("Closed has its count"), (await one(p, ".p2-shut")) === "Closed 15", await one(p, ".p2-shut"));
+        check(T("...the first stage with a deal is on"), (await one(p, '.pn-pills button[aria-pressed="true"]')) === "7 Target");
+        check(T("Closed has its count"), (await one(p, ".pn-shut")) === "Closed 15", await one(p, ".pn-shut"));
       } else {
-        const cols = await p.evaluate(() => [...document.querySelectorAll<HTMLElement>("section.p2-col")].map((c) => [c.querySelector<HTMLElement>("h2")!.innerText, c.querySelector<HTMLElement>("header span")!.innerText]));
+        const cols = await p.evaluate(() => [...document.querySelectorAll<HTMLElement>("section.pn-col")].map((c) => [c.querySelector<HTMLElement>("h2")!.innerText, c.querySelector<HTMLElement>("header span")!.innerText]));
         check(T("five columns with their counts"), same(cols, [["Target", "7"], ["Sent", "1"], ["Replied", "1"], ["Meeting", "1"], ["Proposal", "1"]]), cols);
-        check(T("the top row: Find a deal, Closed, + Add a deal"), same(await words(p, ".p2-top button"), ["Closed 15", "+ Add a deal"]) && (await p.locator('.p2-top input[placeholder="Find a deal"]').count()) === 1, await words(p, ".p2-top button"));
+        check(T("the top row: Find a deal, Closed, + Add a deal"), same(await words(p, ".pn-top button"), ["Closed 15", "+ Add a deal"]) && (await p.locator('.pn-top input[placeholder="Find a deal"]').count()) === 1, await words(p, ".pn-top button"));
       }
       const where = ph ? '[data-stage="reach"]' : '[data-col="reach"]';
-      check(T("late first, then the next ones, each with its one line"), same(await words(p, `${where} .p2-deal`), ["Dunmere Freight No note, 14 days", "Birchwell Software No note, 5 days", "Alderbrook Labs Added yesterday"]), await words(p, `${where} .p2-deal`));
-      check(T("...and only the late one is gold"), (await p.locator(`${where} .p2-deal.is-hot`).count()) === 1);
+      check(T("late first, then the next ones, each with its one line"), same(await words(p, `${where} .pn-deal`), ["Dunmere Freight No note, 14 days", "Birchwell Software No note, 5 days", "Alderbrook Labs Added yesterday"]), await words(p, `${where} .pn-deal`));
+      check(T("...and only the late one is gold"), (await p.locator(`${where} .pn-deal.is-hot`).count()) === 1);
       await tidy(p, "The board");
       if (ph) await shot(p, "8-phone-board");
       await p.locator(`${where} button:visible`, { hasText: "See 4 more" }).click();
-      check(T("See 4 more shows them all, and focus is on the first of them"), (await until(p, (s: string) => document.querySelectorAll(`${s} .p2-deal`).length === 7, where)) && (await until(p, (s: string) => document.activeElement === document.querySelectorAll(`${s} .p2-deal`)[3], where, 3000)));
+      check(T("See 4 more shows them all, and focus is on the first of them"), (await until(p, (s: string) => document.querySelectorAll(`${s} .pn-deal`).length === 7, where)) && (await until(p, (s: string) => document.activeElement === document.querySelectorAll(`${s} .pn-deal`)[3], where, 3000)));
       if (ph) {
         await board(p, "meeting");
-        check(T("a deal reads its next day and its price"), same(await words(p, '[data-stage="meeting"] .p2-deal'), [`Kestrel Bio ${wd(4).slice(0, 3)}, 2 PM $9,000`]), await words(p, ".p2-deal"));
+        check(T("a deal reads its next day and its price"), same(await words(p, '[data-stage="meeting"] .pn-deal'), [`Kestrel Bio ${wd(4).slice(0, 3)}, 2 PM $9,000`]), await words(p, ".pn-deal"));
       } else
         check(
           T("each deal reads its next day and its price"),
-          same(await words(p, ".p2-col:not([data-col=reach]) .p2-deal"), [`Harborline Data Follow up ${wd(4).slice(0, 3)} $7,000`, "Juniper Field Waiting 9 days $8,000", `Kestrel Bio ${wd(4).slice(0, 3)}, 2 PM $9,000`, "Larkfield Energy 3 days late $12,000"]),
-          await words(p, ".p2-col:not([data-col=reach]) .p2-deal"),
+          same(await words(p, ".pn-col:not([data-col=reach]) .pn-deal"), [`Harborline Data Follow up ${wd(4).slice(0, 3)} $7,000`, "Juniper Field Waiting 9 days $8,000", `Kestrel Bio ${wd(4).slice(0, 3)}, 2 PM $9,000`, "Larkfield Energy 3 days late $12,000"]),
+          await words(p, ".pn-col:not([data-col=reach]) .pn-deal"),
         );
 
       // Find a deal: every stage, by company or person.
-      const box = p.locator(".p2-find input");
+      const box = p.locator(".pn-find input");
       for (const [q, want] of [
         ["larkfield", ["Larkfield Energy Proposal. 3 days late $12,000"]],
         ["marcus", ["Larkfield Energy Proposal. 3 days late $12,000"]],
         ["millb", [`Millbrook AI Bad timing, back ${mon(3).slice(0, 3)} 24`]],
       ] as [string, string[]][]) {
         await box.fill(q);
-        check(T(`Find a deal, "${q}": ${want[0].split(" ")[0]}`), await until(p, ([n, t]: [number, string]) => ((v) => v.length === n && v[0].innerText.replace(/\s+/g, " ").trim() === t)([...document.querySelectorAll<HTMLElement>(".p2-found .p2-deal")]), [want.length, want[0]]), await words(p, ".p2-found .p2-deal"));
+        check(T(`Find a deal, "${q}": ${want[0].split(" ")[0]}`), await reads(p, ".pn-found .pn-deal", want), await words(p, ".pn-found .pn-deal"));
       }
       await tidy(p, "Find a deal");
       await box.fill("zzz");
-      check(T("nothing found says so, with the way to add it"), (await one(p, ".p2-empty p")) === "No deal matches “zzz”." && (await words(p, ".p2-empty button")).includes("+ Add a deal"), await words(p, ".p2-empty"));
-      await p.locator(".p2-clear").click();
-      check(T("cleared: the board is back"), (await gone(p, ".p2-found, .p2-empty p")) && (await p.locator(ph ? ".p2-pills" : ".p2-board").isVisible()));
+      check(T("nothing found says so, with the way to add it"), (await one(p, ".pn-empty p")) === "No deal matches “zzz”." && (await words(p, ".pn-empty button")).includes("+ Add a deal"), await words(p, ".pn-empty"));
+      await p.locator(".pn-clear").click();
+      check(T("cleared: the board is back"), (await gone(p, ".pn-found, .pn-empty p")) && (await p.locator(ph ? ".pn-pills" : ".pn-board").isVisible()));
 
       // Closed.
-      await p.locator(".p2-shut").click();
-      check(T("Closed: why each one ended and when Merlin asks again"), same(await words(p, "[data-closed] .p2-row-t"), [`Millbrook AI Bad timing, back ${mon(3).slice(0, 3)} 24`, "Tallowby Systems Hired full time", `Merrowfield Group Not now, back ${mon(1).slice(0, 3)} 25`]), await words(p, "[data-closed] .p2-row-t"));
-      check(T("...no stage is chosen while it is on"), ph ? (await p.locator('.p2-pills [aria-pressed="true"]').count()) === 0 && (await p.locator('.p2-shut[aria-pressed="true"]').count()) === 1 : (await head(p)) === "15 closed deals.", await head(p));
+      await p.locator(".pn-shut").click();
+      check(T("Closed: why each one ended and when Merlin asks again"), same(await words(p, "[data-closed] .pn-row-t"), [`Millbrook AI Bad timing, back ${mon(3).slice(0, 3)} 24`, "Tallowby Systems Hired full time", `Merrowfield Group Not now, back ${mon(1).slice(0, 3)} 25`]), await words(p, "[data-closed] .pn-row-t"));
+      check(T("...no stage is chosen while it is on"), ph ? (await p.locator('.pn-pills [aria-pressed="true"]').count()) === 0 && (await p.locator('.pn-shut[aria-pressed="true"]').count()) === 1 : (await head(p)) === "15 closed deals.", await head(p));
       check(T("...and where the quiet ones are"), (await words(p, "[data-closed] h2")).includes("12 deals went quiet."), await words(p, "[data-closed] h2"));
       await tidy(p, "Closed");
       await shot(p, "p-closed");
       await tap(p, "See all 12");
       check(T("See all 12 opens them, each with Reopen"), await until(p, () => [...document.querySelectorAll<HTMLElement>("[data-closed] .m-btn")].filter((b) => b.innerText.trim() === "Reopen").length === 15));
-      await p.locator('.p2-row:has([data-deal="pv_l3"]) .m-btn').click();
-      check(T("Reopen says where it went"), /Reopened|Moved|again/.test(await toast(p)), await toast(p));
-      check(T("...and it left Closed"), await until(p, () => /Closed 14/.test(document.querySelector<HTMLElement>(".p2-shut")?.innerText ?? "")));
+      await p.locator('.pn-row:has([data-deal="pv_l3"]) .m-btn').click();
+      check(T("Reopen says where it went"), /^Back to /.test(await says(p, /^Back to /)), await toast(p));
+      check(T("...and it left Closed"), await until(p, () => /Closed 14/.test(document.querySelector<HTMLElement>(".pn-shut")?.innerText ?? "")));
       const re = await dealOf("VERA", "pv_l3");
       check(T("...to where it stood"), ["replied", "sent"].includes(re.stage) && !re.backOn, re.stage);
       await undo(p);
-      check(T("...Undo closes it again"), await until(p, () => /Closed 15/.test(document.querySelector<HTMLElement>(".p2-shut")?.innerText ?? "")));
+      check(T("...Undo closes it again"), await until(p, () => /Closed 15/.test(document.querySelector<HTMLElement>(".pn-shut")?.innerText ?? "")));
 
       if (!ph) {
-        await p.locator(".p2-shut").click();
+        await p.locator(".pn-shut").click();
         // A card dragged to a column moves its deal there; to Proposal, with its three questions.
         await hush(p);
-        await p.locator('.p2-deal[data-deal="pv_s1"]').dragTo(p.locator('section.p2-col[data-col="replied"]'));
+        await p.locator('.pn-deal[data-deal="pv_s1"]').dragTo(p.locator('section.pn-col[data-col="replied"]'));
         check(T("a card dragged to Replied is there"), await until(p, () => !!document.querySelector('[data-col="replied"] [data-deal="pv_s1"]')));
         await undo(p);
         check(T("...Undo takes it back"), await until(p, () => !!document.querySelector('[data-col="sent"] [data-deal="pv_s1"]')));
-        await p.locator('.p2-deal[data-deal="pv_s1"]').dragTo(p.locator('section.p2-col[data-col="proposal"]'));
+        await p.locator('.pn-deal[data-deal="pv_s1"]').dragTo(p.locator('section.pn-col[data-col="proposal"]'));
         check(T("dragged to Proposal: what was proposed is asked first"), await sheetIs(p, "What did you propose to Harborline Data?"));
         await p.keyboard.press("Escape");
-        check(T("...and closed, the deal stays where it was"), (await gone(p, ".p2-bottom")) && (await dealOf("VERA", "pv_s1")).stage === "sent");
+        check(T("...and closed, the deal stays where it was"), (await gone(p, ".pn-bottom")) && (await dealOf("VERA", "pv_s1")).stage === "sent");
         for (const wide of [1024, 820]) {
           await p.setViewportSize({ width: wide, height: 800 });
           await p.waitForTimeout(400);
@@ -426,25 +454,25 @@ async function walk(br: any, BASE: string, w: number) {
       const p = await open("VERA");
       await go(p);
       await openDeal(p, "meeting", "pv_m1");
-      check(T("the deal's name, seat and price"), (await one(p, "[data-page-h]")) === "Kestrel Bio" && (await one(p, ".p2-seat")) === "Fractional CRO" && (await one(p, "[data-price]")) === "$9,000", await words(p, ".p2-dh"));
+      check(T("the deal's name, seat and price"), (await one(p, "[data-page-h]")) === "Kestrel Bio" && (await one(p, ".pn-seat")) === "Fractional CRO" && (await one(p, "[data-price]")) === "$9,000", await words(p, ".pn-dh"));
       check(T("focus is on the name"), await focused(p, "[data-page-h]"));
-      check(T("where it stands, and since when"), same(await words(p, ".p2-stage-t"), ["Meeting 4 days here"]) && (await p.locator(".p2-bar .is-done").count()) === 3 && (await p.locator(".p2-bar .is-now").count()) === 1, await words(p, ".p2-stage-t"));
+      check(T("where it stands, and since when"), same(await words(p, ".pn-stage-t"), ["Meeting 4 days here"]) && (await p.locator(".pn-bar .is-done").count()) === 3 && (await p.locator(".pn-bar .is-now").count()) === 1, await words(p, ".pn-stage-t"));
       const next = (await cards(p)).find((c) => c.key === "next")!;
       check(T("the next step, with its day and time"), same([next.lab, next.t, next.taps], ["Next step", `Call with Priya, ${wd(4)} at 2 PM.`, ["Open Kestrel Bio", "Change"]]), next);
-      check(T("four quick buttons"), same(await words(p, ".p2-quick button"), ["Email", "Log call", "Remind", "More"]), await words(p, ".p2-quick button"));
-      check(T("the people"), same(await words(p, '[aria-label="People"] .p2-sec'), ["Priya Raman COO, decides + Add a person"]), await words(p, '[aria-label="People"] .p2-sec'));
-      check(T("what happened, newest first"), same(await words(p, '[aria-label="History"] .p2-sec'), [`Moved to Meeting ${md(-4)}`, `Priya wrote back ${md(-6)}`, `You sent a note ${md(-10)}`]), await words(p, '[aria-label="History"] .p2-sec'));
-      if (ph) check(T("the way back is named"), (await one(p, ".p2-back")) === "‹ Pipeline");
+      check(T("four quick buttons"), same(await words(p, ".pn-quick button"), ["Email", "Log call", "Remind", "More"]), await words(p, ".pn-quick button"));
+      check(T("the people"), same(await words(p, '[aria-label="People"] .pn-sec'), ["Priya Raman COO, decides + Add a person"]), await words(p, '[aria-label="People"] .pn-sec'));
+      check(T("what happened, newest first"), same(await words(p, '[aria-label="History"] .pn-sec'), [`Moved to Meeting ${md(-4)}`, `Priya wrote back ${md(-6)}`, `You sent a note ${md(-10)}`]), await words(p, '[aria-label="History"] .pn-sec'));
+      if (ph) check(T("the way back is named"), (await one(p, ".pn-back")) === "‹ Pipeline");
       await tidy(p, "One deal");
       await shot(p, "2-one-deal", ph);
 
       // The call.
       await tap(p, "Change", '[data-card="next"]');
-      check(T("Change asks when the call is, with what is known"), (await h1(p, "When is the call with Priya?")) && (await p.locator('.p2-in[type="time"]').inputValue()) === "14:00", await head(p));
-      check(T("...back goes to the deal"), (await one(p, ".p2-back")) === "‹ Kestrel Bio", await one(p, ".p2-back"));
+      check(T("Change asks when the call is, with what is known"), (await h1(p, "When is the call with Priya?")) && (await p.locator('.pn-in[type="time"]').inputValue()) === "14:00", await head(p));
+      check(T("...back goes to the deal"), (await one(p, ".pn-back")) === "‹ Kestrel Bio", await one(p, ".pn-back"));
       await tidy(p, "Set the call");
       await pick(p, "tomorrow");
-      await p.locator('.p2-in[type="time"]').fill("10:30");
+      await p.locator('.pn-in[type="time"]').fill("10:30");
       await tap(p, "Set the call");
       check(T("...and the card says the new day"), await has(p, '[data-card="next"] h2', "Call with Priya, tomorrow at 10:30 AM."), await one(p, '[data-card="next"] h2'));
       await undo(p);
@@ -454,71 +482,71 @@ async function walk(br: any, BASE: string, w: number) {
       await tap(p, "+ Add a person");
       check(T("Add a person asks who else is there"), await h1(p, "Who else is at Kestrel Bio?"));
       await tap(p, "Add them");
-      check(T("...no name yet: said, not refused in silence"), await has(p, ".p2-say", "Type their name."));
-      await p.locator(".p2-lb .p2-in").first().fill("Tom Ashby");
-      await p.locator(".p2-lb .p2-in").nth(1).fill("CEO");
-      await p.locator(".p2-tick").click();
+      check(T("...no name yet: said, not refused in silence"), await has(p, ".pn-say", "Type their name."));
+      await p.locator(".pn-lb .pn-in").first().fill("Tom Ashby");
+      await p.locator(".pn-lb .pn-in").nth(1).fill("CEO");
+      await p.locator(".pn-tick").click();
       await tidy(p, "Add a person");
       await tap(p, "Add Tom");
-      check(T("...and Tom is on the deal"), await until(p, () => /Tom Ashby\s+CEO, decides/.test(document.querySelector<HTMLElement>('[aria-label="People"]')?.innerText ?? "")), await words(p, '[aria-label="People"] .p2-sec'));
-      await p.locator('.p2-face[aria-label="Change Tom Ashby"]').click();
+      check(T("...and Tom is on the deal"), await until(p, () => /Tom Ashby\s+CEO, decides/.test(document.querySelector<HTMLElement>('[aria-label="People"]')?.innerText ?? "")), await words(p, '[aria-label="People"] .pn-sec'));
+      await p.locator('.pn-face[aria-label="Change Tom Ashby"]').click();
       await h1(p, "Change Tom Ashby.");
       await tap(p, "Take off this deal");
-      check(T("...taken off again"), (await gone(p, '.p2-face[aria-label="Change Tom Ashby"]')) && !(await dealOf("VERA", "pv_m1")).people?.length);
+      check(T("...taken off again"), (await gone(p, '.pn-face[aria-label="Change Tom Ashby"]')) && !(await dealOf("VERA", "pv_m1")).people?.length);
 
       // Notes.
       await tap(p, "+ Add a note");
       check(T("Add a note opens a box with the caret in it"), (await sheetIs(p, "Add a note.")) && (await focused(p, "textarea")));
       await tap(p, "Save note");
-      check(T("...an empty one says what is missing"), await has(p, ".p2-say", "Write a note first."));
-      await p.locator(".p2-bottom textarea").fill("Wants to start in February. Tom signs.");
+      check(T("...an empty one says what is missing"), await has(p, ".pn-say", "Write a note first."));
+      await p.locator(".pn-bottom textarea").fill("Wants to start in February. Tom signs.");
       await tap(p, "Save note");
-      check(T("...and the note tops the history"), await until(p, () => document.querySelector<HTMLElement>(".p2-note")?.innerText === "Wants to start in February. Tom signs."));
-      await p.locator("button.p2-sec:has(.p2-note)").click();
-      check(T("a tap on it changes it"), (await sheetIs(p, "Change your note.")) && (await p.locator(".p2-bottom textarea").inputValue()).startsWith("Wants to start"));
+      check(T("...and the note tops the history"), await until(p, () => document.querySelector<HTMLElement>(".pn-note")?.innerText === "Wants to start in February. Tom signs."));
+      await p.locator("button.pn-sec:has(.pn-note)").click();
+      check(T("a tap on it changes it"), (await sheetIs(p, "Change your note.")) && (await p.locator(".pn-bottom textarea").inputValue()).startsWith("Wants to start"));
       await tidy(p, "Change a note");
       await shot(p, "p-edit-note");
-      await p.locator(".p2-bottom textarea").fill("Wants to start in March. Tom signs.");
+      await p.locator(".pn-bottom textarea").fill("Wants to start in March. Tom signs.");
       await tap(p, "Save note");
-      check(T("...saved"), await until(p, () => document.querySelector<HTMLElement>(".p2-note")?.innerText === "Wants to start in March. Tom signs."));
-      await p.locator("button.p2-sec:has(.p2-note)").click();
+      check(T("...saved"), await until(p, () => document.querySelector<HTMLElement>(".pn-note")?.innerText === "Wants to start in March. Tom signs."));
+      await p.locator("button.pn-sec:has(.pn-note)").click();
       await sheetIs(p, "Change your note.");
       await tap(p, "Delete note");
-      check(T("...or deleted"), await gone(p, ".p2-note"));
+      check(T("...or deleted"), await gone(p, ".pn-note"));
       await undo(p);
-      check(T("...and back with Undo"), await until(p, () => document.querySelector<HTMLElement>(".p2-note")?.innerText === "Wants to start in March. Tom signs."));
+      check(T("...and back with Undo"), await until(p, () => document.querySelector<HTMLElement>(".pn-note")?.innerText === "Wants to start in March. Tom signs."));
 
       // Its price and its seat.
       await p.locator("[data-price]").click();
-      check(T("the price button asks for the price"), (await sheetIs(p, "What do you ask Kestrel Bio for?")) && (await p.locator(".p2-money input").inputValue()) === "9,000");
+      check(T("the price button asks for the price"), (await sheetIs(p, "What do you ask Kestrel Bio for?")) && (await p.locator(".pn-money input").inputValue()) === "9,000");
       await tidy(p, "The price");
-      await p.locator(".p2-money input").fill("a lot");
+      await p.locator(".pn-money input").fill("a lot");
       await tap(p, "Save price");
-      check(T("...words for a price are answered in words"), (await one(p, ".p2-bottom .p2-say")).length > 10, await one(p, ".p2-bottom .p2-say"));
-      await p.locator(".p2-money input").fill("$9.5k");
+      check(T("...words for a price are answered in words"), await has(p, ".pn-bottom .pn-say", "Type what it is worth a month in dollars, like 9000."), await one(p, ".pn-bottom .pn-say"));
+      await p.locator(".pn-money input").fill("$9.5k");
       await tap(p, "Save price");
       check(T("...any way of writing it is taken"), await has(p, "[data-price]", "$9,500"), await one(p, "[data-price]"));
       await undo(p);
       await has(p, "[data-price]", "$9,000");
-      await p.locator(".p2-seat").click();
-      check(T("the seat: every one to pick, or their own"), (await sheetIs(p, "Which seat are you pitching?")) && (await p.locator(".p2-bottom .p2-choices button").count()) >= 3 && (await p.locator('.p2-bottom .p2-in[aria-label="Another seat"]').count()) === 1);
+      await p.locator(".pn-seat").click();
+      check(T("the seat: every one to pick, or their own"), (await sheetIs(p, "Which seat are you pitching?")) && (await p.locator(".pn-bottom .pn-choices button").count()) >= 3 && (await p.locator('.pn-bottom .pn-in[aria-label="Another seat"]').count()) === 1);
       await tidy(p, "The seat");
-      await p.locator(".p2-bottom .p2-in").fill("Fractional sales lead");
+      await p.locator(".pn-bottom .pn-in").fill("Fractional sales lead");
       await tap(p, "Save seat");
-      check(T("...saved"), await has(p, ".p2-seat", "Fractional sales lead"));
+      check(T("...saved"), await has(p, ".pn-seat", "Fractional sales lead"));
 
       // How a call went.
       await hush(p);
       await quick(p, "Log call");
-      check(T("Log call asks how it went, six answers"), (await h1(p, "How did the call with Priya go?")) && same(await words(p, ".p2-choices button"), ["They said yes", "Wants a proposal", "Call again", "Needs time", "Not a fit", "No call"]), await words(p, ".p2-choices button"));
+      check(T("Log call asks how it went, six answers"), (await h1(p, "How did the call with Priya go?")) && same(await words(p, ".pn-choices button"), ["They said yes", "Wants a proposal", "Call again", "Needs time", "Not a fit", "No call"]), await words(p, ".pn-choices button"));
       await tap(p, "Save call");
-      check(T("...none picked: said"), await has(p, ".p2-say", "Pick how the call went."));
+      check(T("...none picked: said"), await has(p, ".pn-say", "Pick how the call went."));
       await pick(p, "proposal");
-      await p.locator(".p2-in").fill("Wants to start in February. Tom signs.");
+      await p.locator(".pn-in").fill("Wants to start in February. Tom signs.");
       await tidy(p, "Log a call");
       await shot(p, "7-log-call");
       await tap(p, "Save call");
-      check(T("saved: back on the deal, the call in its history"), (await gone(p, ".p2-choices")) && (await until(p, () => /Call with Priya: wants a proposal/.test(document.querySelector<HTMLElement>('[aria-label="History"]')?.innerText ?? ""))), await words(p, '[aria-label="History"] .p2-sec'));
+      check(T("saved: back on the deal, the call in its history"), (await gone(p, ".pn-choices")) && (await until(p, () => /Call with Priya: wants a proposal/.test(document.querySelector<HTMLElement>('[aria-label="History"]')?.innerText ?? ""))), await words(p, '[aria-label="History"] .pn-sec'));
       await quick(p, "Log call");
       await h1(p, "How did the call with Priya go?");
       await pick(p, "again");
@@ -535,59 +563,59 @@ async function walk(br: any, BASE: string, w: number) {
       await tap(p, "Not yet");
       check(T("...not yet, and no start month: asked now"), await sheetIs(p, "What did you propose to Kestrel Bio?"));
       await tap(p, "Skip for now");
-      await gone(p, ".p2-bottom");
+      await gone(p, ".pn-bottom");
       const yes = await dealOf("VERA", "pv_m1");
       check(T("...a yes is a proposal, not a win"), yes.stage === "proposal" && !!yes.saidYes, [yes.stage, yes.saidYes]);
-      check(T("...and the card asks for the signature first"), same((await cards(p)).find((c) => c.key === "next")?.taps.slice(0, 2), ["They signed", "Follow up"]), await cards(p));
+      check(T("...and the call they set still comes next"), await has(p, '[data-card="next"] h2', `Call with Priya, ${wd(4)} at 2 PM.`), await one(p, '[data-card="next"] h2'));
 
       // More, and a reminder taken off.
       await quick(p, "Remind");
       await h1(p, "When should Merlin remind you?");
-      await p.locator(".p2-in").fill("Send Priya the case study");
+      await p.locator(".pn-in").fill("Send Priya the case study");
       await shot(p, "6-remind");
       await tap(p, "Remind me tomorrow");
       check(T("a reminder shows on the next step"), await until(p, () => /Reminder tomorrow: Send Priya the case study/.test(document.querySelector<HTMLElement>('[data-card="next"]')?.innerText ?? "")), await one(p, '[data-card="next"]'));
       await quick(p, "Remind");
-      check(T("...and is there to change or take off"), (await h1(p, "When should Merlin remind you?")) && (await p.locator(".p2-in").inputValue()) === "Send Priya the case study");
+      check(T("...and is there to change or take off"), (await h1(p, "When should Merlin remind you?")) && (await p.locator(".pn-in").inputValue()) === "Send Priya the case study");
       await tap(p, "Take off the reminder");
       check(T("...taken off"), (await h1(p, "Kestrel Bio")) && !(await dealOf("VERA", "pv_m1")).remind);
       await quick(p, "More");
-      const all = (await sheetIs(p, "What do you want to do with Kestrel Bio?")) ? await words(p, ".p2-acts button") : [];
+      const all = (await sheetIs(p, "What do you want to do with Kestrel Bio?")) ? await words(p, ".pn-acts button") : [];
       check(T("More has the rest"), ["They signed", "Set a call", "Move the deal", "Put on hold", "Deal is lost", "See who can introduce you", "Refer to a fractional", "Open Kestrel Bio", "Remove the deal"].every((t) => all.includes(t) || (t === "Set a call" && all.includes("Change the call"))), all);
       await tidy(p, "More");
       await shot(p, "p-more");
 
       // Lost, with a day to check back.
-      await tap(p, "Deal is lost", ".p2-acts");
-      check(T("Deal is lost asks why and when to check back"), (await h1(p, "Why did Kestrel Bio end?")) && same(await words(p, ".p2-choices button"), ["Price", "Bad timing", "Hired full time", "Chose someone else", "Went silent", "Not a fit", "1 month", "3 months", "Never"]), await words(p, ".p2-choices button"));
+      await tap(p, "Deal is lost", ".pn-acts");
+      check(T("Deal is lost asks why and when to check back"), (await h1(p, "Why did Kestrel Bio end?")) && same(await words(p, ".pn-choices button"), ["Price", "Bad timing", "Hired full time", "Chose someone else", "Went silent", "Not a fit", "1 month", "3 months", "Never"]), await words(p, ".pn-choices button"));
       check(T("...3 months unless they say so"), (await chosen(p)) === "3 months", await chosen(p));
       await pick(p, "never");
-      check(T("...Never says what it means"), await has(p, ".p2-hint", "Merlin won't suggest Kestrel Bio again."), await words(p, ".p2-hint"));
+      check(T("...Never says what it means"), await has(p, ".pn-hint", "Merlin won't suggest Kestrel Bio again."), await words(p, ".pn-hint"));
       await pick(p, "timing");
       await pick(p, "m3");
       await tidy(p, "Lost");
       await shot(p, "3-lost");
       await tap(p, "Close deal");
-      const shutSay = await toast(p);
+      const shutSay = await says(p, /^Deal closed/);
       check(T("Close deal goes back to the list and says when Merlin asks"), (await gone(p, "[data-page-h]")) && /^Deal closed\. Merlin reminds you to check back /.test(shutSay), shutSay);
       const lost = await dealOf("VERA", "pv_m1");
       check(T("...kept: why, and the day three months on"), lost.stage === "lost" && lost.lostWhy === "timing" && monthsOn(lost.backOn, 3), [lost.stage, lost.lostWhy, lost.backOn]);
       await undo(p);
-      check(T("...Undo opens it where it stood"), (await until(p, () => /Closed 15/.test(document.querySelector<HTMLElement>(".p2-shut")?.innerText ?? "") || !document.querySelector(".p2-shut"))) && (await dealOf("VERA", "pv_m1")).stage === "proposal");
+      check(T("...Undo opens it where it stood"), (await until(p, () => /Closed 15/.test(document.querySelector<HTMLElement>(".pn-shut")?.innerText ?? "") || !document.querySelector(".pn-shut"))) && (await dealOf("VERA", "pv_m1")).stage === "proposal");
 
       // Removed, once they say so twice.
       await hush(p);
       await openDeal(p, "sent", "pv_s1");
       await quick(p, "More");
-      await tap(p, "Remove the deal", ".p2-acts");
+      await tap(p, "Remove the deal", ".pn-acts");
       check(T("Remove asks first"), await sheetIs(p, "Remove the deal with Harborline Data?"));
       await tidy(p, "Remove");
       await tap(p, "Keep the deal");
-      check(T("...Keep the deal keeps it"), (await gone(p, ".p2-bottom")) && !!(await dealOf("VERA", "pv_s1")));
+      check(T("...Keep the deal keeps it"), (await gone(p, ".pn-bottom")) && !!(await dealOf("VERA", "pv_s1")));
       await quick(p, "More");
-      await tap(p, "Remove the deal", ".p2-acts");
+      await tap(p, "Remove the deal", ".pn-acts");
       await sheetIs(p, "Remove the deal with Harborline Data?");
-      await tap(p, "Remove the deal", ".p2-bottom");
+      await tap(p, "Remove the deal", ".pn-bottom");
       check(T("...Remove takes it out"), (await gone(p, "[data-page-h]")) && !(await dealOf("VERA", "pv_s1")));
       await p.context().close();
     }
@@ -597,57 +625,69 @@ async function walk(br: any, BASE: string, w: number) {
       await go(p);
       const id = "pv_r1";
       await openDeal(p, "replied", id);
-      await p.locator(".p2-stage").click();
-      check(T("a tap on the stage asks where the deal stands"), (await sheetIs(p, "Where does Juniper Field stand?")) && same(await words(p, ".p2-bottom button:not(.p2-x)"), ["Target", "Sent", "Replied", "Meeting", "Proposal", "They signed", "Put on hold", "Deal is lost"]), await words(p, ".p2-bottom button"));
+      await p.locator(".pn-stage").click();
+      check(T("a tap on the stage asks where the deal stands"), (await sheetIs(p, "Where does Juniper Field stand?")) && same(await words(p, ".pn-bottom button:not(.pn-x)"), ["Target", "Sent", "Replied", "Meeting", "Proposal", "They signed", "Put on hold", "Deal is lost"]), await words(p, ".pn-bottom button"));
       await tidy(p, "The stages");
-      await pick(p, "proposal", ".p2-bottom");
-      check(T("Proposal asks three things in one sheet"), (await sheetIs(p, "What did you propose to Juniper Field?")) && same(await words(p, ".p2-bottom h2"), ["When does work start?", "For how long?"]), await words(p, ".p2-bottom h2"));
-      check(T("...the price it has, the next months, the lengths"), (await p.locator(".p2-money input").inputValue()) === "8,000" && same(await words(p, ".p2-bottom .p2-choices button"), [...NEAR.map(mon), "Other", "3 months", "6 months", "12 months", "Ongoing"]), await words(p, ".p2-bottom .p2-choices button"));
+      await pick(p, "proposal", ".pn-bottom");
+      check(T("Proposal asks three things in one sheet"), (await sheetIs(p, "What did you propose to Juniper Field?")) && same(await words(p, ".pn-bottom h2"), ["When does work start?", "For how long?"]), await words(p, ".pn-bottom h2"));
+      check(T("...the price it has, the next months, the lengths"), (await p.locator(".pn-money input").inputValue()) === "8,000" && same(await words(p, ".pn-bottom .pn-choices button"), [...NEAR.map(mon), "Other", "3 months", "6 months", "12 months", "Ongoing"]), await words(p, ".pn-bottom .pn-choices button"));
       await tap(p, "Save proposal");
-      check(T("...a month is missing: said"), await has(p, ".p2-say", "Pick the month work starts."));
-      await p.locator(".p2-money input").fill("9000");
-      await pick(p, monthAt(T0, NEAR[1]), ".p2-bottom");
-      await pick(p, 6, ".p2-bottom");
-      check(T("...what it comes to, as they pick"), await until(p, () => /\$54,000/.test(document.querySelector<HTMLElement>(".p2-sum")?.innerText ?? "")), await one(p, ".p2-sum"));
+      check(T("...a month is missing: said"), await has(p, ".pn-say", "Pick the month work starts."));
+      await p.locator(".pn-money input").fill("9000");
+      await pick(p, monthAt(T0, NEAR[1]), ".pn-bottom");
+      await pick(p, 6, ".pn-bottom");
+      check(T("...what it comes to, as they pick"), await until(p, () => /\$54,000/.test(document.querySelector<HTMLElement>(".pn-sum")?.innerText ?? "")), await one(p, ".pn-sum"));
       await tidy(p, "What was proposed");
       await shot(p, "p-proposal");
       await tap(p, "Save proposal");
-      check(T("saved: at Proposal, with its terms"), (await gone(p, ".p2-bottom")) && (await until(p, ([m]: string[]) => (document.querySelector<HTMLElement>("[data-terms]")?.innerText ?? "").replace(/\s+/g, " ").startsWith(`$9,000 a month From ${m}, for 6 months`), [mon(NEAR[1])])), await one(p, "[data-terms]"));
+      check(T("saved: at Proposal, with its terms"), (await gone(p, ".pn-bottom")) && (await until(p, ([m]: string[]) => (document.querySelector<HTMLElement>("[data-terms]")?.innerText ?? "").replace(/\s+/g, " ").startsWith(`$9,000 a month From ${m}, for 6 months`), [mon(NEAR[1])])), await one(p, "[data-terms]"));
       const r = await dealOf("VERA", id);
       check(T("...as typed"), same([r.stage, r.value, r.start, r.months], ["proposal", 9000, monthAt(T0, NEAR[1]), 6]), [r.stage, r.value, r.start, r.months]);
       await undo(p);
-      check(T("Undo: Replied again, with the old price"), (await has(p, ".p2-stage-t b", "Replied")) && (await has(p, "[data-price]", "$8,000")));
+      check(T("Undo: Replied again, with the old price"), (await has(p, ".pn-stage-t b", "Replied")) && (await has(p, "[data-price]", "$8,000")));
 
       // Skipped: it moves, and the page says what is missing.
       await p.locator("[data-price]").click();
       await sheetIs(p, "What do you ask Juniper Field for?");
       await tap(p, "Take off the price");
       await has(p, "[data-price]", "Add a price");
-      await p.locator(".p2-stage").click();
+      await p.locator(".pn-stage").click();
       await sheetIs(p, "Where does Juniper Field stand?");
-      await pick(p, "proposal", ".p2-bottom");
+      await pick(p, "proposal", ".pn-bottom");
       await sheetIs(p, "What did you propose to Juniper Field?");
       await tap(p, "Skip for now");
-      check(T("Skip for now moves it all the same"), (await has(p, ".p2-stage-t b", "Proposal")) && (await dealOf("VERA", id)).stage === "proposal");
+      check(T("Skip for now moves it all the same"), (await has(p, ".pn-stage-t b", "Proposal")) && (await dealOf("VERA", id)).stage === "proposal");
       if (ph) await tap(p, "‹ Pipeline");
       else await p.keyboard.press("Escape");
       await gone(p, "[data-page-h]");
       await today(p);
-      check(T("...and Today says one has no price, with the way to add it"), (await has(p, ".p2-after span", "1 proposal has no price yet.")) && (await words(p, ".p2-after button")).includes("Add a price"), await words(p, ".p2-after"));
+      check(T("...and Today says one has no price, with the way to add it"), (await has(p, ".pn-after span", "1 proposal has no price yet.")) && (await words(p, ".pn-after button")).includes("Add a price"), await words(p, ".pn-after"));
       await tidy(p, "Today with a price missing");
       await hush(p);
-      await tap(p, "Add a price", ".p2-after");
+      await tap(p, "Add a price", ".pn-after");
       check(T("...which asks the same three things"), await sheetIs(p, "What did you propose to Juniper Field?"));
-      await p.locator(".p2-money input").fill("15,000");
-      await p.locator('.p2-seg button[data-k="once"]').click();
-      check(T("paid once: no length to pick"), same(await words(p, ".p2-bottom h2"), ["When does work start?"]));
-      await pick(p, "other", ".p2-bottom");
-      check(T("Other has every month ahead"), (await p.locator(".p2-bottom select option").count()) > 20);
-      await p.locator(".p2-bottom select").selectOption(monthAt(T0, 7));
+      await p.locator(".pn-money input").fill("15,000");
+      await p.locator('.pn-seg button[data-k="once"]').click();
+      check(T("paid once: no length to pick"), same(await words(p, ".pn-bottom h2"), ["When does work start?"]));
+      await pick(p, "other", ".pn-bottom");
+      check(T("Other has every month ahead"), (await p.locator(".pn-bottom select option").count()) > 20);
+      await p.locator(".pn-bottom select").selectOption(monthAt(T0, 7));
       await tap(p, "Save proposal");
-      check(T("...and nothing is missing any more"), (await gone(p, ".p2-bottom")) && (await gone(p, ".p2-after")));
+      check(T("...and nothing is missing any more"), (await gone(p, ".pn-bottom")) && (await gone(p, ".pn-after")));
       const o = await dealOf("VERA", id);
-      check(T("...kept as a price paid once"), same([o.once, o.value, o.start, o.months], [15000, null, monthAt(T0, 7), undefined]) || same([o.once, o.value ?? null, o.start, o.months ?? null], [15000, null, monthAt(T0, 7), null]), [o.once, o.value, o.start, o.months]);
+      check(T("...kept as a price paid once"), same([o.once, o.value ?? null, o.start, o.months ?? null], [15000, null, monthAt(T0, 7), null]), [o.once, o.value, o.start, o.months]);
+
+      // A yes with no call ahead: the signature comes next.
+      await openDeal(p, "proposal", id);
+      await quick(p, "Log call");
+      await h1(p, "How did the call with Tom go?");
+      await pick(p, "yes");
+      await tap(p, "Save call");
+      await sheetIs(p, "Did Juniper Field sign?");
+      await tap(p, "Not yet");
+      const asksSign = await until(p, () => ((e) => /^They signed\s+Follow up/.test(e))([...document.querySelectorAll<HTMLElement>('[data-card="next"] .pn-taps button')].map((b) => b.innerText.trim()).join(" ")));
+      check(T("a yes, not signed: They signed comes first, then Follow up"), asksSign, (await cards(p)).find((c) => c.key === "next"));
+      await tidy(p, "Said yes");
       await p.context().close();
     }
 
@@ -662,7 +702,7 @@ async function walk(br: any, BASE: string, w: number) {
       await tap(p, "Change month");
       check(T("Change month asks for the new one"), await sheetIs(p, "When does work start at Larkfield Energy now?"));
       await tidy(p, "Change month");
-      await pick(p, monthAt(T0, NEAR[2]), ".p2-bottom");
+      await pick(p, monthAt(T0, NEAR[2]), ".pn-bottom");
       await tap(p, "Save month");
       check(T("...and the card is gone"), (await gone(p, '[data-card^="moved:"]')) && (await dealOf("PASSED", "pp_p1")).start === monthAt(T0, NEAR[2]));
       await undo(p);
@@ -674,7 +714,7 @@ async function walk(br: any, BASE: string, w: number) {
       await gone(p, "[data-page-h]");
       await hush(p);
       await tap(p, "They signed", '[data-card^="moved:"]');
-      check(T("They signed asks the real start month, this one first"), (await sheetIs(p, "When does work start at Larkfield Energy?")) && (await words(p, ".p2-bottom .p2-choices button"))[0] === mon(0), await words(p, ".p2-bottom .p2-choices button"));
+      check(T("They signed asks the real start month, this one first"), (await sheetIs(p, "When does work start at Larkfield Energy?")) && (await words(p, ".pn-bottom .pn-choices button"))[0] === mon(0), await words(p, ".pn-bottom .pn-choices button"));
       await tidy(p, "They signed");
       await shot(p, "p-they-signed");
       await tap(p, "Mark as won");
@@ -690,9 +730,9 @@ async function walk(br: any, BASE: string, w: number) {
       await go(q);
       await q.waitForSelector('[data-card^="group:"]');
       const g = (await cards(q)).find((k) => k.key.startsWith("group:"))!;
-      check(T("22 things: three shown, with how many there are"), (await head(q)) === "22 things to do today." && (await words(q, ".p2-after span")).includes("3 of 22") && (await cards(q)).length === 3, await words(q, ".p2-after"));
+      check(T("22 things: three shown, with how many there are"), (await head(q)) === "22 things to do today." && (await words(q, ".pn-after span")).includes("3 of 22") && (await cards(q)).length === 3, await words(q, ".pn-after"));
       check(T("four months that passed together are one card"), same([g.lab, g.t, g.line, g.taps], [`Not signed in ${mon(-1)}`, `4 deals moved to ${mon(0)}.`, "Together they are $36,000 a month.", ["Go one by one", `Keep in ${mon(0)}`]]), g);
-      check(T("...with each one's name and price"), same(await words(q, ".p2-group button"), ["Larkfield Energy $12,000", "Harrow Foods $10,000", "Thistlewick Foods $8,000", "Wexcombe Logistics $6,000"]), await words(q, ".p2-group button"));
+      check(T("...with each one's name and price"), same(await words(q, ".pn-group button"), ["Larkfield Energy $12,000", "Harrow Foods $10,000", "Thistlewick Foods $8,000", "Wexcombe Logistics $6,000"]), await words(q, ".pn-group button"));
       await tidy(q, "Four together");
       await shot(q, "p-four-moved", true);
       await tap(q, `Keep in ${mon(0)}`);
@@ -701,17 +741,17 @@ async function walk(br: any, BASE: string, w: number) {
       check(T("...Undo"), await until(q, () => !!document.querySelector('[data-card^="group:"]')));
       await tap(q, "Go one by one");
       check(T("Go one by one gives each its own card"), await until(q, () => document.querySelectorAll('[data-card^="moved:"]').length === 4));
-      check(T("...and Today shows them all"), (await gone(q, ".p2-after button.p2-link:not(:only-of-type)", 500)) || (await cards(q)).length === 25, (await cards(q)).length);
+      check(T("...and Today shows them all"), (await gone(q, ".pn-after button.pn-link:not(:only-of-type)", 500)) || (await cards(q)).length === 25, (await cards(q)).length);
       // Three old targets, as drawn.
       await tap(q, "Clear old ones");
-      check(T("three old targets, all ticked"), (await sheetIs(q, "Clear these old targets?")) && same(await words(q, ".p2-tick"), ["Birchwell Software No note, 26 days", "Norwood Dental No note, 19 days", "Coppervale Health No note, 15 days"]) && (await words(q, ".p2-big")).includes("Clear 3 targets"), await words(q, ".p2-bottom"));
+      check(T("three old targets, all ticked"), (await sheetIs(q, "Clear these old targets?")) && same(await words(q, ".pn-tick .pn-row-t"), ["Birchwell Software No note, 26 days", "Norwood Dental No note, 19 days", "Coppervale Health No note, 15 days"]) && (await words(q, ".pn-big")).includes("Clear 3 targets"), await words(q, ".pn-bottom"));
       await shot(q, "p-clear-old");
-      for (const k of [0, 1, 2]) await q.locator(".p2-tick").nth(k).click();
-      check(T("...none ticked keeps them all"), await has(q, ".p2-big", "Keep them all"));
+      for (const k of [0, 1, 2]) await q.locator(".pn-tick").nth(k).click();
+      check(T("...none ticked keeps them all"), await has(q, ".pn-big", "Keep them all"));
       await q.keyboard.press("Escape");
-      await gone(q, ".p2-bottom");
+      await gone(q, ".pn-bottom");
       // Intros.
-      if (ph) await q.locator('.p2-tabs button[data-tab="board"]').click();
+      if (ph) await q.locator('.pn-tabs button[data-tab="board"]').click();
       await q.locator("[data-intros]").click();
       check(T("the intros have their own page"), (await h1(q, "You have 2 intros.")) && (await cards(q)).some((k) => k.t === "You asked Sam Whitlow for an intro at Juniper Field." && same(k.taps, ["They made it", "They said no"])), await cards(q));
       await tidy(q, "Intros");
@@ -731,47 +771,47 @@ async function walk(br: any, BASE: string, w: number) {
       }
       const y = await p.evaluate(() => scrollY);
       const ids = ph ? "pv_t7" : "pv_p1";
-      await p.locator(`.p2-deal[data-deal="${ids}"]`).click();
-      await p.waitForSelector(".p2-dh [data-page-h]");
-      check(T("a deal opens at its top"), ph ? (await p.evaluate(() => scrollY)) === 0 : await p.locator(".p2-side").isVisible());
+      await p.locator(`.pn-deal[data-deal="${ids}"]`).click();
+      await p.waitForSelector(".pn-dh [data-page-h]");
+      check(T("a deal opens at its top"), ph ? (await p.evaluate(() => scrollY)) === 0 : await p.locator(".pn-side").isVisible());
       await p.waitForTimeout(400);
       await p.goBack();
       check(T("Back goes to the list"), (await gone(p, "[data-page-h]")) && p.url() === url, p.url());
       check(T("...where it was, with focus on the deal"), Math.abs((await p.evaluate(() => scrollY)) - y) < 3 && (await focused(p, `[data-deal="${ids}"]`)), [await p.evaluate(() => scrollY), y, await p.evaluate(() => (document.activeElement as HTMLElement)?.dataset?.deal)]);
 
-      await p.locator(`.p2-deal[data-deal="${ids}"]`).click();
-      await p.waitForSelector(".p2-dh [data-page-h]");
+      await p.locator(`.pn-deal[data-deal="${ids}"]`).click();
+      await p.waitForSelector(".pn-dh [data-page-h]");
       await p.waitForTimeout(400);
       await quick(p, "Remind");
       await h1(p, "When should Merlin remind you?");
       await p.goBack();
-      check(T("Back from a question is the deal"), await until(p, () => !!document.querySelector(".p2-dh")), await head(p));
+      check(T("Back from a question is the deal"), await until(p, () => !!document.querySelector(".pn-dh")), await head(p));
       await p.waitForTimeout(400);
       await quick(p, "More");
-      await p.waitForSelector(".p2-bottom");
+      await p.waitForSelector(".pn-bottom");
       await p.goBack();
-      check(T("Back from a sheet closes the sheet alone"), (await gone(p, ".p2-bottom")) && (await p.locator(".p2-dh").isVisible()));
+      check(T("Back from a sheet closes the sheet alone"), (await gone(p, ".pn-bottom")) && (await p.locator(".pn-dh").isVisible()));
       await p.waitForTimeout(400);
       // Their company's own page, and back.
       const co = await one(p, "[data-page-h]");
-      await p.locator(".p2-dh .p2-mark").click();
-      check(T("the logo opens the company's own page"), await until(p, (n: string) => !document.querySelector(".p2") && document.body.innerText.includes(n), co, 15_000));
+      await p.locator(".pn-dh .pn-mark").click();
+      check(T("the logo opens the company's own page"), await until(p, (n: string) => !document.querySelector(".pn") && document.body.innerText.includes(n), co, 15_000));
       await p.waitForTimeout(500);
       await p.goBack();
-      check(T("...and Back is the same deal"), await has(p, ".p2 [data-page-h]", co, 15_000), await head(p));
+      check(T("...and Back is the same deal"), await has(p, ".pn [data-page-h]", co, 15_000), await head(p));
       await p.waitForTimeout(500);
       if (ph) await tap(p, "‹ Pipeline");
       else await p.keyboard.press("Escape");
       check(T("...then the list"), await gone(p, "[data-page-h]"));
       if (!ph) {
-        await p.locator('.p2-deal[data-deal="pv_m1"]').click();
-        await p.waitForSelector(".p2-dh");
+        await p.locator('.pn-deal[data-deal="pv_m1"]').click();
+        await p.waitForSelector(".pn-dh");
         await tap(p, "Change", '[data-card="next"]');
         await h1(p, "When is the call with Priya?");
         await p.keyboard.press("Escape");
         check(T("Escape goes one step back in the panel"), await h1(p, "Kestrel Bio"));
         await p.mouse.click(200, 500);
-        check(T("a tap outside closes it all, and focus is on the deal it came from"), (await gone(p, ".p2-side")) && (await focused(p, '[data-deal="pv_m1"]')));
+        check(T("a tap outside closes it all, and focus is on the deal it came from"), (await gone(p, ".pn-side")) && (await focused(p, '[data-deal="pv_m1"]')));
         await p.waitForTimeout(300);
         check(T("...with nothing left behind on Back"), p.url() === url);
       }
@@ -781,9 +821,9 @@ async function walk(br: any, BASE: string, w: number) {
     if (on(7, "A busy morning, a long list, none, a locked one")) {
       const p = await open("DAY");
       await go(p);
-      await p.waitForSelector("section.p2-card[data-card]");
-      if (await p.locator(".p2-after button", { hasText: "See all" }).count()) await tap(p, "See all");
-      await until(p, () => document.querySelectorAll("section.p2-card[data-card]").length === 5);
+      await p.waitForSelector("section.pn-card[data-card]");
+      if (await p.locator(".pn-after button", { hasText: "See all" }).count()) await tap(p, "See all");
+      await until(p, () => document.querySelectorAll("section.pn-card[data-card]").length === 5);
       const c = await cards(p);
       check(
         T("the call, the reminder, the check-back, the follow-up and the target, in that order"),
@@ -798,53 +838,53 @@ async function walk(br: any, BASE: string, w: number) {
       );
       await tidy(p, "A busy morning");
       await shot(p, "p-busy-morning", true);
-      await p.locator('[data-card^="ask:"] .p2-taps button', { hasText: "They replied" }).click();
+      await p.locator('[data-card^="ask:"] .pn-taps button', { hasText: "They replied" }).click();
       check(T("They replied moves it to Replied"), (await until(p, () => !document.querySelector('[data-card^="ask:"]'))) && (await dealOf("DAY", "pd_s1")).stage === "replied");
       await p.context().close();
 
       const m = await open("MANY");
       const t = Date.now();
       await go(m);
-      await m.waitForSelector("section.p2-card[data-card]");
+      await m.waitForSelector("section.pn-card[data-card]");
       const ms = Date.now() - t;
       check(T("500 deals: the page is there in under 12 seconds on a slow machine"), ms < 12_000, ms);
       const n = Number((await head(m)).split(" ")[0].replace(/,/g, ""));
-      check(T("...three cards of many"), n > 100 && (await cards(m)).length === 3 && (await words(m, ".p2-after span"))[0] === `3 of ${n}`, [await head(m), await words(m, ".p2-after span")]);
-      if (ph) await m.locator('.p2-tabs button[data-tab="board"]').click();
+      check(T("...three cards of many"), n > 100 && (await cards(m)).length === 3 && (await words(m, ".pn-after span"))[0] === `3 of ${n}`, [await head(m), await words(m, ".pn-after span")]);
+      if (ph) await m.locator('.pn-tabs button[data-tab="board"]').click();
       const stage = ph ? "[data-stage]" : '[data-col="reach"]';
-      await m.waitForSelector(`${stage} .p2-deal`);
+      await m.waitForSelector(`${stage} .pn-deal`);
       await tidy(m, "500 deals");
       const more = m.locator(`${stage} button`, { hasText: /^See \d+ more$/ }).first();
       const left = Number((await more.innerText()).match(/\d+/)![0]);
       await more.click();
-      check(T(`See ${left} more draws them all`), await until(m, ([s, k]: [string, number]) => document.querySelectorAll(`${s} .p2-deal`).length === k, [stage, left + 3], 10_000));
+      check(T(`See ${left} more draws them all`), await until(m, ([s, k]: [string, number]) => document.querySelectorAll(`${s} .pn-deal`).length === k, [stage, left + 3], 10_000));
       await m.context().close();
 
       const e = await open("NEW");
       await go(e);
-      check(T("no deals: the first one, two ways to add it"), (await head(e)) === "Add your first deal." && same(await words(e, ".p2-firstcard button"), ["Add a deal", "Pick from a list"]), await words(e, ".p2-firstcard"));
+      check(T("no deals: the first one, two ways to add it"), (await head(e)) === "Add your first deal." && same(await words(e, ".pn-firstcard button"), ["Add a deal", "Pick from a list"]), await words(e, ".pn-firstcard"));
       await tidy(e, "No deals yet");
       await shot(e, "p-no-deals");
-      await tap(e, "Add a deal", ".p2-firstcard");
+      await tap(e, "Add a deal", ".pn-firstcard");
       await e.waitForSelector('[role="dialog"] input');
       await e.locator('[role="dialog"] input').first().click();
       await e.keyboard.type("Alderb", { delay: 40 });
       await e.getByText("Alderbrook Labs").first().click();
       await e.locator('[role="dialog"] button', { hasText: "Add the deal" }).click();
-      check(T("...and the deal's own page opens"), await has(e, ".p2-dh [data-page-h]", "Alderbrook Labs", 15_000), await head(e));
+      check(T("...and the deal's own page opens"), await has(e, ".pn-dh [data-page-h]", "Alderbrook Labs", 15_000), await head(e));
       await tidy(e, "A new deal");
       await e.context().close();
 
       const f = await open("FREE");
       await go(f);
-      await f.waitForSelector("section.p2-card[data-card]");
-      const said = `${(await cards(f)).map((k) => `${k.t} ${k.line}`).join(" ")} ${await f.evaluate(() => document.querySelector<HTMLElement>(".p2")!.innerText)}`;
+      await f.waitForSelector("section.pn-card[data-card]");
+      const said = `${(await cards(f)).map((k) => `${k.t} ${k.line}`).join(" ")} ${await f.evaluate(() => document.querySelector<HTMLElement>(".pn")!.innerText)}`;
       check(T("a locked company is never named"), /this company/i.test(said) && !/Alderbrook|Harborline|Kestrel/.test(said), said);
       await tidy(f, "Locked companies");
-      if (ph) await f.locator('.p2-tabs button[data-tab="board"]').click();
+      if (ph) await f.locator('.pn-tabs button[data-tab="board"]').click();
       await board(f, "sent");
-      await f.locator('.p2-deal[data-deal="pf_s1"]').click();
-      check(T("...nor on its deal's page"), (await has(f, ".p2-dh [data-page-h]", "Locked company")) && !/Harborline/.test(await f.evaluate(() => document.body.innerText)));
+      await f.locator('.pn-deal[data-deal="pf_s1"]').click();
+      check(T("...nor on its deal's page"), (await has(f, ".pn-dh [data-page-h]", "Locked company")) && !/Harborline/.test(await f.evaluate(() => document.body.innerText)));
       await tidy(f, "A locked deal");
       await shot(f, "p-locked-deal");
       await f.context().close();
@@ -852,16 +892,16 @@ async function walk(br: any, BASE: string, w: number) {
       // Two tabs: what one closed, the other can't act on; it says so and shows what is there now.
       const a = await open("DAY");
       await go(a);
-      await a.waitForSelector('[data-card^="remind:"], [data-card^="start"], section.p2-card');
+      await a.waitForSelector('[data-card^="remind:"], [data-card^="start"], section.pn-card');
       await api("DAY", { type: "pipeline.lose", id: "pd_m1", stage: "lost", why: "price", backOn: dayOf(T0 + 90 * DAY), today: dayOf(T0) });
-      const callCard = a.locator('[data-card^="call:"] .p2-did');
+      const callCard = a.locator('[data-card^="call:"] .pn-did');
       await callCard.click();
       await a.waitForTimeout(300);
-      if (await a.locator(".p2-choices").count()) {
+      if (await a.locator(".pn-choices").count()) {
         await pick(a, "again");
         await tap(a, "Save call");
       }
-      check(T("a deal closed in another tab: said, and the page catches up"), await until(a, () => !document.querySelector('[data-card^="call:"]') || /closed|gone|already|again/i.test(document.querySelector<HTMLElement>(".p2-say, .toast-t")?.innerText ?? ""), undefined, 10_000), [await words(a, ".p2-say, .toast-t"), await head(a)]);
+      check(T("a deal closed in another tab: said, and the page catches up"), await until(a, () => !document.querySelector('[data-card^="call:"]') || /closed|gone|already|again/i.test(document.querySelector<HTMLElement>(".pn-say, .toast-t")?.innerText ?? ""), undefined, 10_000), [await words(a, ".pn-say, .toast-t"), await head(a)]);
       await a.context().close();
 
       // A clock whose day is not the server's: "tomorrow" is the member's own.
@@ -872,12 +912,12 @@ async function walk(br: any, BASE: string, w: number) {
       await go(z);
       await openDeal(z, "proposal", "pl_u1").catch(async () => {
         await z.locator("button:visible", { hasText: /^See \d+ more$/ }).last().click();
-        await z.locator('.p2-deal[data-deal="pl_u1"]').click();
+        await z.locator('.pn-deal[data-deal="pl_u1"]').click();
       });
       await quick(z, "Remind");
       await h1(z, "When should Merlin remind you?");
       await tap(z, "Remind me tomorrow");
-      await gone(z, ".p2-choices");
+      await gone(z, ".pn-choices");
       const tomorrow = (await dealOf("LATE", "pl_u1")).remind?.day;
       check(T(`"Tomorrow" is the member's own day (${tz})`), tomorrow === local(Date.now() + DAY) && local(Date.now()) !== dayOf(Date.now()), [tomorrow, local(Date.now() + DAY), dayOf(Date.now())]);
       await z.context().close();

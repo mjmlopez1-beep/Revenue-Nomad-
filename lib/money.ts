@@ -17,25 +17,39 @@
 
 /* ---------- days and months ---------- */
 
-const DAY = 86_400_000;
 const ms = (day: string) => Date.parse(`${day}T00:00:00Z`);
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
+const LONG = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const daysIn = (y: number, m: number) => (m === 2 && y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0) ? 29 : LONG[m - 1]);
+const written = (y: number, m: number, d?: number) => `${String(y).padStart(4, "0")}-${m < 10 ? "0" : ""}${m}${d === undefined ? "" : `-${d < 10 ? "0" : ""}${d}`}`;
 /** A real calendar day, written YYYY-MM-DD. */
 export const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(ms(v)) && iso(ms(v)) === v;
 export const isMonth = (v: unknown): v is string => typeof v === "string" && /^\d{4}-(?:0[1-9]|1[0-2])$/.test(v);
-export const plusDays = (day: string, n: number) => iso(ms(day) + n * DAY);
+/** Counted on the calendar itself, with no Date made: one page asks this thousands of times. */
+export function plusDays(day: string, n: number): string {
+  let [y, m, d] = [Number(day.slice(0, 4)), Number(day.slice(5, 7)), Number(day.slice(8, 10)) + n];
+  while (d < 1) {
+    if (--m < 1) (m = 12), y--;
+    d += daysIn(y, m);
+  }
+  while (d > daysIn(y, m)) {
+    d -= daysIn(y, m);
+    if (++m > 12) (m = 1), y++;
+  }
+  return written(y, m, d);
+}
 export const monthOf = (day: string) => day.slice(0, 7);
 export const plusMonths = (month: string, n: number) => {
   const k = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1 + n;
-  return `${String(Math.floor(k / 12)).padStart(4, "0")}-${String((k % 12) + 1).padStart(2, "0")}`;
+  return written(Math.floor(k / 12), (k % 12) + 1);
 };
 /** Months from one to the other: 0 in the same month, negative when `to` is earlier. */
 export const monthsApart = (from: string, to: string) => (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(to.slice(5, 7)) - Number(from.slice(5, 7));
 /** The same day `n` months on. The 31st is the last day of a shorter month, and the 31st again after it: always counted from `day` itself. */
 export function sameDay(day: string, n: number): string {
-  const m = plusMonths(monthOf(day), n);
-  const last = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).getUTCDate();
-  return `${m}-${String(Math.min(Number(day.slice(8, 10)), last)).padStart(2, "0")}`;
+  const k = Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7)) - 1 + n;
+  const [y, m] = [Math.floor(k / 12), (k % 12) + 1];
+  return written(y, m, Math.min(Number(day.slice(8, 10)), daysIn(y, m)));
 }
 
 /* ---------- what is on file ---------- */
@@ -156,7 +170,8 @@ export function cyclesOf(t: MoneyTerm, from: string, to: string): Cycle[] {
   const notice = whole(t.notice, 0);
   const out: Cycle[] = [];
   const add = (start: string, optOut: string | null) => {
-    const months = Array.from({ length: step }, (_, k) => plusMonths(monthOf(start), k));
+    const first = monthOf(start);
+    const months = step === 1 ? [first] : Array.from({ length: step }, (_, k) => plusMonths(first, k));
     if (months[step - 1] < from || months[0] > to) return;
     out.push({ start, months, ...payAt(t, start), optOut });
   };

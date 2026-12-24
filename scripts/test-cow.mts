@@ -267,6 +267,18 @@ const hasDraft = (v: unknown, seen: Set<unknown>): boolean => {
   await T.saved();
   const disk = JSON.parse(readFileSync(path.join(dir, "data", "intel.json"), "utf8"));
   check("and the file has the change", disk.setupDrafts?.cow === 1 && disk.values["c_x.hq"].value === "Austin, TX");
+  // A tap in Money (RN_MONEY) copies the member's own record: not a fact, not the ledger, not another member's Money.
+  await T.tableInternals.mutate((s) => void (s.money = { mem_cw1: { clients: [] }, mem_cw2: { clients: [{ id: "mc_other", name: "Kestrel Bio", terms: [], from: "typed", at: "2026-12-01T00:00:00.000Z" }] } }));
+  const had = await T.loadState();
+  process.env.RN_PIPE2 = process.env.RN_MONEY = "1";
+  const { moneyFor, moneyTap } = await import("../lib/moneyStore");
+  const said = await moneyTap("tok-cow-1-x0000", { op: "addClient", name: "Norwood Dental", term: { amount: "$4,000" } });
+  const has = await T.loadState();
+  check("a tap in Money copies the member's own record and nothing else", !!said?.ok && has !== had && has.money!.mem_cw1.clients.length === 1 && had.money!.mem_cw1.clients.length === 0 && has.money!.mem_cw2 === had.money!.mem_cw2 && has.values === had.values && has.ledger === had.ledger, said);
+  await moneyFor("tok-cow-1-x0000");
+  check("...reading it copies nothing at all", (await T.loadState()) === has);
+  await T.saved();
+  check("...and the file has it", JSON.parse(readFileSync(path.join(dir, "data", "intel.json"), "utf8")).money.mem_cw1.clients[0].name === "Norwood Dental");
   // As the process ends: the app may still be writing beside the state (its spare copy), and a folder being written to can't be removed.
   process.once("exit", () => {
     try {

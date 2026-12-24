@@ -710,6 +710,7 @@ export const NO = {
   then: "Pick what happens after that day.",
   want: "Pick what you want next.",
   steps: "Pick a month for each new price.",
+  shareLong: `Type it in ${MONEY_LIMITS.share} letters or fewer.`,
   stepsMany: `Merlin keeps up to ${MONEY_LIMITS.steps} price changes for one agreement.`,
   stepsKind: "Only a retainer has price changes. Save the new price from its month.",
   terms: `Merlin keeps up to ${MONEY_LIMITS.terms} agreements for one client.`,
