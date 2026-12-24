@@ -72,15 +72,20 @@ function candidates(lines: DocLine[], base: number): Head[] {
     let n = 1;
     if (l.size >= base * 1.2 || l.level) while (n < 4 && i + n < lines.length && !lines[i + n].first && styleOf({ ...lines[i + n], text: l.text }) === styleOf(l) && !lines[i + n].item) n++;
     const text = lines.slice(i, i + n).map((q) => q.text).join(" ");
-    const w = words(bare(text)).length;
-    if (!w || w > 14 || text.length > 120 || /[,;]$/.test(text) || (/\.$/.test(text) && !l.level && !(l.size >= base * 1.25 && w <= 9)) || text.includes(" | ")) continue;
+    const w = words(bare(text)).filter((x) => /[\p{L}\d]/u.test(x)).length;
+    // A line of its own, all in bold, with no stop at its end is a heading even when it is long.
+    const apart = !!l.bold && l.first && (lines[i + n]?.first ?? true) && !/[.,;:]$/.test(text) && w <= 18;
+    if (!w || (w > 14 && !apart) || text.length > 120 || /[,;]$/.test(text) || (/\.$/.test(text) && !l.level && !(l.size >= base * 1.25 && w <= 9)) || text.includes(" | ")) continue;
     if (!/\p{L}{2}/u.test(text)) continue;
-    const loud = !!l.level || l.size >= base * 1.12 || (l.bold && w <= 11) || (isCaps(text) && w <= 9) || (!!l.ink && l.first && w <= 9 && l.size >= base * 0.98) || (NUMBERED.test(text) && w <= 9 && (l.first || i === 0));
+    const loud = !!l.level || l.size >= base * 1.12 || (l.bold && (w <= 11 || apart)) || (isCaps(text) && w <= 9) || (!!l.ink && l.first && w <= 9 && l.size >= base * 0.98) || (NUMBERED.test(text) && w <= 9 && (l.first || i === 0));
     if (!loud) continue;
     const next = lines[i + n];
     // Words that run straight on into the line below, in the same look, are a sentence.
     if (!l.level && l.size < base * 1.12 && !l.first && !isCaps(text) && !NUMBERED.test(text)) continue;
-    if (!l.level && next && !next.first && styleOf({ ...next, text: "x" }) === styleOf({ ...l, text: "x" }) && w > 8) continue;
+    const plain = !l.level && l.size < base * 1.12 && !l.bold && !isCaps(text) && !NUMBERED.test(text);
+    if (!l.level && next && !next.first && styleOf({ ...next, text: "x" }) === styleOf({ ...l, text: "x" }) && (w > 8 || plain)) continue;
+    // Two sentences on one line are words to read, whatever their color.
+    if (plain && /\p{Ll}[.!?]\s+\p{Lu}/u.test(text)) continue;
     out.push({ at: i, n, text, style: styleOf(l), size: l.size, page: l.page, level: l.level, rank: rankOf(l) });
     i += n - 1;
   }
@@ -144,6 +149,8 @@ function bodyOf(lines: DocLine[], heads: Map<number, Head>, from: number, to: nu
     const l = lines[i];
     if (!l.text) continue;
     if (l.item) out.push(`- ${l.text}`);
+    // "Workstream 7" or a bold line under a bullet is the next thing, not the rest of the bullet.
+    else if (out.length && out.at(-1)!.startsWith("- ") && (STEP_WORD.test(l.text) || (l.bold && i > from && !lines[i - 1].bold))) out.push(l.text);
     else if (out.length && !l.first && !out.at(-1)!.startsWith("## ") && !l.text.includes(" | ") && !out.at(-1)!.includes(" | ")) out[out.length - 1] = join(out.at(-1)!, l.text);
     else out.push(l.text);
   }

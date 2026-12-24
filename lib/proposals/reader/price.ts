@@ -96,12 +96,16 @@ function amounts(line: string, above: string, weight: number): Amount[] {
     if (/\b(?:my pick|recommended|most popular|best (?:fit|value)|i(?:'|’)d (?:pick|start)|we recommend)\b/i.test(`${above} ${line}`)) w += 2.5;
     const mo = line.slice(from).match(new RegExp(`\\b(?:for|over|x|×)\\s+(?:the\\s+)?(?:first\\s+)?(${N})\\s+months?\\b`, "i"));
     const hr = line.slice(from).match(/^[^.]{0,40}?\bfor (?:up to |about |around )?(\d{1,3}) hours\b/i) ?? after.match(/^\s*(?:for |at )?(?:about |around |up to )?(\d{1,3}) hours\b/i);
-    out.push({ v, how, w, extra: EXTRA.test(sentence) && !/\bno extra|nothing extra|no (?:additional|added)\b/i.test(sentence), line, at: from, ...(mo ? { months: count(mo[1]) } : {}), ...(hr ? { hours: parseInt(hr[1], 10) } : {}) });
+    // "Stage 2, from month 5 (optional)" is the next price of the same work, not an extra.
+    const more = EXTRA.exec(sentence)?.[0] ?? "";
+    out.push({ v, how, w, extra: !!more && !(/^optional$/i.test(more) && THEN.test(sentence)) && !/\bno extra|nothing extra|no (?:additional|added)\b/i.test(sentence), line, at: from, ...(mo ? { months: count(mo[1]) } : {}), ...(hr ? { hours: parseInt(hr[1], 10) } : {}) });
   }
   return out;
 }
 
 const TERM: [RegExp, number][] = [
+  // "Stage 1, Months 1-4".
+  [new RegExp(`\\b(?:months?|mos?\\.?) (?:1|one)\\s*(?:-|–|—|to|through)\\s*(${N})()\\b`, "i"), 7],
   // A row or a label: "First term | 5 months", "Term: six months".
   [new RegExp(`\\b(?:first (?:term|stretch|block|stage|run)|initial (?:term|period)|term|length|duration|engagement|minimum)\\b\\s*(?:\\||:|of|is|runs?(?: for)?|lasts?)?\\s*(?:is |for |of |at least )?(?:an? (?:initial |minimum )?)?(${N})[\\s-]*(?:\\(\\d+\\)\\s*)?(month|week|day|quarter|year)s?\\b`, "i"), 9],
   [new RegExp(`\\b(${N})[\\s-]*(?:\\(\\d+\\)\\s*)?(month|week|day|quarter|year)s?\\b[- ]*(?:first |initial |minimum )?(?:term|minimum|engagement|agreement|commitment|contract|block|retainer|to start)\\b`, "i"), 8],
@@ -124,7 +128,7 @@ function termOf(rows: { text: string; part: Part; above: string }[]): number | u
       const around = r.text.slice(Math.max(0, m.index! - 24), m.index! + m[0].length + 24);
       if (/\b(?:past|last|previous|ago|within|in under|notice|warranty|after(?:wards)?|every|each|old|grew|since|earlier|later)\b/i.test(around) && w < 8) continue;
       if (/\b(?:plan|roadmap|forecast|budget|calendar|contract with|report|view|runway|warranty)\b/i.test(r.text.slice(m.index! + m[0].length, m.index! + m[0].length + 16)) && w < 8) continue;
-      const unit = m[2].toLowerCase();
+      const unit = (m[2] || "month").toLowerCase();
       const k = count(m[1]);
       const n = unit === "month" ? k : unit === "quarter" ? k * 3 : unit === "year" ? k * 12 : unit === "week" ? Math.round(k / 4.345) : Math.round(k / 30.4);
       if (!(n >= 1 && n <= 36)) continue;

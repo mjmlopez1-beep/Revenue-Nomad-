@@ -100,6 +100,19 @@ function segments(items: RawItem[], fonts: Record<string, string>): Seg[] {
   return out;
 }
 
+/** Lines with a dot, a tick or a square drawn beside them are items of a list. A shape bigger than a dot has to come twice, in line. */
+function marked(segs: Seg[], dots: [number, number, number][]) {
+  if (!dots.length) return;
+  const by = new Map<number, number>();
+  for (const [x] of dots) by.set(Math.round(x), (by.get(Math.round(x)) ?? 0) + 1);
+  const twice = (x: number) => [-1, 0, 1].reduce((n, k) => n + (by.get(Math.round(x) + k) ?? 0), 0) >= 2;
+  for (const s of segs) {
+    if (BULLET.test(s.text)) continue;
+    const d = dots.find(([x, y, big]) => x < s.x - big * 0.4 && x > s.x - Math.max(s.size * 2.4, big * 1.8) && y > s.y - s.size * 0.12 && y < s.y + s.size * 0.95 && big <= s.size * 1.5 && (big <= s.size * 0.6 || twice(x)));
+    if (d && !segs.some((q) => q !== s && q.x < s.x && q.r > d[0] + d[2] / 2 && Math.abs(q.y - s.y) < s.size * 0.5)) s.dot = true;
+  }
+}
+
 /** Letters whose codes the file scrambled ("H " " & & H & #"): nothing a person could read. */
 const scrambled = (t: string) => {
   const all = t.replace(/[\s|_.…-]/g, "");
@@ -148,6 +161,7 @@ export async function readPdf(buf: Buffer): Promise<Doc> {
   let area = 0;
   for (const p of raw) {
     const segs = segments(p.items, p.fonts).slice(0, SEGS_MOST);
+    marked(segs, p.dots);
     for (const s of segs) if (s.face) faces.set(s.face, (faces.get(s.face) ?? 0) + s.text.length);
     for (const [hex, a] of p.fills) fills.set(hex, (fills.get(hex) ?? 0) + a);
     area += p.w * p.h;
@@ -160,13 +174,21 @@ export async function readPdf(buf: Buffer): Promise<Doc> {
   const edges = new Map<string, DocLine>();
   const inks = new Map<string, number>();
   for (const p of pages) for (const s of p.segs) if (s.ink) inks.set(s.ink, (inks.get(s.ink) ?? 0) + s.text.length);
-  const plainInk = [...inks].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const most = (by: Map<string, number>) => [...by].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const plainInk = most(inks);
+  // On a dark slide every word is white: that is its plain color, not a heading's.
+  const pageInk = pages.map((p) => {
+    const by = new Map<string, number>();
+    for (const s of p.segs) if (s.ink) by.set(s.ink, (by.get(s.ink) ?? 0) + s.text.length);
+    return most(by);
+  });
   const line = (s: Seg, page: number, first: boolean): DocLine | null => {
-    const item = BULLET.test(s.text);
-    const text = item ? s.text.replace(BULLET, "") : s.text;
+    const typed = BULLET.test(s.text);
+    const item = typed || (!!s.dot && !s.text.includes(" | "));
+    const text = typed ? s.text.replace(BULLET, "") : s.text;
     if (!text) return null;
     const lead = s.lead && item ? s.lead.replace(BULLET, "") : s.lead;
-    return { text, page, size: Math.round(s.size * 2) / 2, bold: s.bold, italic: s.italic, first, ...(item ? { item } : {}), ...(s.face ? { face: s.face } : {}), ...(s.ink && s.ink !== plainInk ? { ink: s.ink } : {}), ...(lead && lead !== text ? { lead } : {}) };
+    return { text, page, size: Math.round(s.size * 2) / 2, bold: s.bold, italic: s.italic, first, ...(item ? { item } : {}), ...(s.face ? { face: s.face } : {}), ...(s.ink && s.ink !== plainInk && s.ink !== pageInk[page - 1] ? { ink: s.ink } : {}), ...(lead && lead !== text ? { lead } : {}) };
   };
   for (const [i, p] of pages.entries()) {
     const kept: Seg[] = [];
@@ -181,7 +203,7 @@ export async function readPdf(buf: Buffer): Promise<Doc> {
     }
     for (const b of pageOrder(kept))
       b.segs.forEach((s, k) => {
-        const l = lines.length < LINES_MOST ? line(s, i + 1, k === 0 || !!s.start || onPurpose(b.segs, k, p.w)) : null;
+        const l = lines.length < LINES_MOST ? line(s, i + 1, k === 0 || !!s.start || !!s.dot || onPurpose(b.segs, k, p.w)) : null;
         if (l) lines.push(l);
       });
     await new Promise((go) => setImmediate(go));

@@ -291,6 +291,9 @@ export function isThing(raw: string): boolean {
 /** A capital in the middle: "PanelPal" is a name even when both halves are words. "RevOps" is not. */
 export const isCamel = (raw: string): boolean => /^\p{L}*\p{Ll}\p{Lu}\p{L}*$/u.test(raw.replace(/['’‘ʼ]s$/, "")) && !at().camel.has(plain(raw)) && !/^Mc\p{Lu}/u.test(raw);
 const STATES = new Set("AL AK AZ AR CA CO CT DE FL GA IA ID IL IN KS KY LA MA MD ME MI MN MO MS MT NC ND NE NH NJ NM NV NY OH OK OR PA RI SC SD TN TX UT VA VT WA WI WV WY DC".split(" "));
+/** A state's whole name, where a contract says whose law it is under. */
+const STATE_NAMES = /^(?:Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming|District of Columbia|Puerto Rico|England(?: and Wales)?|Ontario|British Columbia|Quebec|Alberta|Ireland|Scotland|Wales)$/i;
+export const isStateName = (raw: string): boolean => STATE_NAMES.test(raw.trim());
 /** A state's two letters. */
 export const isState = (raw: string): boolean => STATES.has(raw.replace(/[.,]$/, ""));
 export const isFirstName = (raw: string): boolean => at().first.has(plain(raw));

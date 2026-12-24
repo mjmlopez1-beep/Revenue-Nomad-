@@ -44,6 +44,8 @@ export interface RawPage {
   fonts: Record<string, string>;
   /** The area each fill color covers. */
   fills: [string, number][];
+  /** Small filled shapes, by their middle and size: the dots of a list drawn, not typed. */
+  dots: [number, number, number][];
 }
 type Sent = { page: RawPage } | { done: true } | { error: "locked" | "broken" | "code"; why?: string };
 
@@ -73,6 +75,7 @@ async function pull(pdfjs: any, data: Uint8Array, pagesMost: number, piecesMost:
     // The shapes drawn, for the colors: also what loads the fonts' names.
     const ops = await page.getOperatorList();
     const fills = new Map<string, number>();
+    const dots: [number, number, number][] = [];
     let m = [1, 0, 0, 1, 0, 0];
     let color = "#000000";
     const keep: { m: number[]; color: string }[] = [];
@@ -101,7 +104,12 @@ async function pull(pdfjs: any, data: Uint8Array, pagesMost: number, piecesMost:
         if (!box || box.length < 4) continue;
         const w = Math.abs((box[2] - box[0]) * m[0]) + Math.abs((box[3] - box[1]) * m[2]);
         const h = Math.abs((box[2] - box[0]) * m[1]) + Math.abs((box[3] - box[1]) * m[3]);
-        if (Number.isFinite(w * h)) fills.set(color, (fills.get(color) ?? 0) + Math.min(w * h, area));
+        if (!Number.isFinite(w * h)) continue;
+        fills.set(color, (fills.get(color) ?? 0) + Math.min(w * h, area));
+        if (w >= 1.2 && h >= 1.2 && w < 34 && h < 34 && Math.abs(w - h) < Math.max(w, h) * 0.35 && dots.length < 3000) {
+          const c = by(v.transform, by(m, [1, 0, 0, 1, (box[0] + box[2]) / 2, (box[1] + box[3]) / 2]));
+          dots.push([c[4], v.height - c[5], Math.max(w, h)]);
+        }
       }
     }
     const got = (await page.getTextContent()).items;
@@ -129,7 +137,7 @@ async function pull(pdfjs: any, data: Uint8Array, pagesMost: number, piecesMost:
         const a = letters[from];
         const z = letters[from + flat.length - 1];
         const bits = str.trim().split(/\s+/);
-        const wide = (bits.length >= 3 && bits.filter((b: string) => b.length <= 2).length >= bits.length * 0.7 && flat.length / bits.length < 2.2) || (bits.length === 2 && flat.length === 2);
+        const wide = (bits.length >= 3 && bits.filter((b: string) => b.length <= 2).length >= bits.length * 0.7 && flat.length / bits.length < 2.2) || (bits.length === 2 && (flat.length === 2 || (flat.length === 3 && /^[A-Z] [A-Z]?[A-Z.:]$/.test(str.trim()))));
         while (tint + 1 < inks.length && inks[tint + 1][0] <= a) tint++;
         ink = inks[tint] && inks[tint][1];
         if (wide) str = drawn.slice(a, z + 1).replace(/\s+/g, " ");
@@ -156,7 +164,7 @@ async function pull(pdfjs: any, data: Uint8Array, pagesMost: number, piecesMost:
       }
     }
     page.cleanup();
-    await send({ page: { w: v.width, h: v.height, items, fonts, fills: [...fills] } });
+    await send({ page: { w: v.width, h: v.height, items, fonts, fills: [...fills], dots } });
   }
   await task.destroy();
   await send({ done: true });

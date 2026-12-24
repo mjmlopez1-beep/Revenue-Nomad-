@@ -9,8 +9,8 @@
  */
 import { words, type DocLook } from "./doc";
 import { tally, tradeIn, blanked, weigh, type Around, type Gone, type Tally } from "./facts";
-import { partOf, type Part } from "./kinds";
-import { namesIn, isTitled, type ClientNames, type Hit, type OwnNames } from "./names";
+import { MONEY, partOf, type Part } from "./kinds";
+import { namesIn, isTitled, type ClientNames, type OwnNames } from "./names";
 import { priceOf, type PriceRead } from "./price";
 import type { Section } from "./sections";
 import { storiesOf, type Story } from "./stories";
@@ -26,7 +26,7 @@ export interface TemplatePart {
   title: string;
   part: Part;
   from: From;
-  /** Theirs, with blanks where the client was. Empty for a part written new each time. */
+  /** Theirs, with blanks where the client was. Empty for a part written new each time, but for the price part's own rules on paying. */
   body: string;
   /** How long theirs was, so the new one is no longer. */
   length: number;
@@ -34,6 +34,7 @@ export interface TemplatePart {
   gone: Gone[];
 }
 export interface Taken {
+  /** Each once, however many ways the file writes it. */
   companies: string[];
   people: string[];
   contacts: number;
@@ -54,7 +55,7 @@ export interface TemplateRead {
   look: DocLook;
   /** Anything of the old client still in the member's words after the blanks. Always empty when saved. */
   left: string[];
-  /** Companies named in the words that stay (a past employer, a past client): each can be taken out with one tap. */
+  /** People and companies named in the words that stay (a teammate, a past employer): each can be taken out with one tap. */
   still: string[];
   /** Merlin is sure whose proposal this was. */
   sure: boolean;
@@ -123,16 +124,33 @@ function clean(body: string, a: Around, count: Tally): Kept {
     if (joined && /\p{L}|\d/u.test(joined)) lines.push({ text: `${mark}${joined}`, head, row });
     else if (head) lines.push({ text: "", head, row });
   }
-  // A heading whose lines all came out goes with them, and so does a table's top row with no rows under it.
+  // Headings that stand together ("Week 1", "Read the bills") go or stay with what is under them.
   const out: string[] = [];
   const moved = new Map<number, number>();
-  lines.forEach((l, i) => {
-    moved.set(i, out.length);
-    const next = lines.slice(i + 1).find((x) => x.text || x.head);
-    if (!l.text || (l.head && (!next || next.head))) return;
-    out.push(l.text);
-  });
+  for (let i = 0; i < lines.length; ) {
+    let h = i;
+    while (h < lines.length && lines[h].head) h++;
+    let z = h;
+    while (z < lines.length && !lines[z].head) z++;
+    for (let k = i; k <= z; k++) moved.set(k, out.length);
+    const under = lines.slice(h, z).filter((l) => l.text);
+    const over = lines.slice(i, h).filter((l) => l.text);
+    // "Priya runs it" came off: what stood under it says nothing on its own, and would read as part of the heading before.
+    const lost = h > i && !over.length;
+    if (lost) {
+      const said = under.map((l) => l.text.replace(/^- /, "")).join(" ");
+      if (said) gone.push({ at: i, text: said, names: [], why: "fact" }), (stayed -= under.reduce((n, l) => n + words(l.text).length, 0));
+    } else if (under.length && !(under.length === 1 && under[0].row && lines.slice(h, z).length > 1)) {
+      for (const l of over) out.push(l.text);
+      for (let k = h; k < z; k++) {
+        moved.set(k, out.length);
+        if (lines[k].text) out.push(lines[k].text);
+      }
+    }
+    i = Math.max(z, i + 1);
+  }
   moved.set(lines.length, out.length);
+  gone.sort((a, b) => a.at - b.at);
   return { body: out.join("\n"), gone: gone.map((g) => ({ ...g, at: moved.get(g.at) ?? out.length })), stayed, could };
 }
 /** "Phase 1 - Learn the queue (July 2026)": the month was the old client's. */
@@ -142,17 +160,27 @@ const dateless = (s: string) =>
     .replace(/\s*[,|·–—-]?\s*\[date\]\s*$/g, "")
     .replace(/^\[date\]\s*(?:[:|·–—-]\s*)?/g, "")
     .trim();
-/** A heading that names someone: what is left of it when the name goes, or nothing. */
+/**
+ * A heading that names someone: what is left of it when the name goes, or nothing. The name only comes
+ * off an end ("Handover to Priya", "Birchwell: the first month"). "Priya runs it" says nothing without them.
+ */
 function headless(s: string): string {
-  const t = s.replace(/\s*(?:for|at|to|with|from|by|of|and|&|x|,|:|\||–|—|-)?\s*\[name\](?:['’]s)?/gi, " ").replace(/\s{2,}/g, " ").trim();
+  const t = s
+    .replace(/\s*(?:\b(?:for|at|to|with|from|by|of|and|x)\b|&|,|:|\||–|—|-)\s*(?:the\s+)?\[name\]$/i, "")
+    .replace(/^\[name\]\s*(?::|\||–|—|-)\s*/i, "")
+    .trim();
   return /\[(?:name|amount)\]|\d/.test(t) || words(t).length < 2 || words(t).length < words(s).length * 0.5 ? "" : dateless(t);
 }
 
 /** A part's title without the old client: "What I need from Quarrystone" is "What I need from you". */
-function titleOf(s: { title: string; label?: string }, part: Part, a: Around, count: Tally): string {
+function titleOf(s: { title: string; label?: string }, part: Part, a: Around, count: Tally, small: boolean): { title: string; theirs: boolean } {
+  let theirs = false;
   const put = (raw: string): string => {
     const r = weigh(raw, { ...a, trade: a.trade }, count, { titled: true, history: part === "about" || part === "person", legal: false });
     if (!r) return "";
+    // "Birchwell has reports to spare": a heading that says something of the client.
+    if ("gone" in r && r.gone.why === "fact") return (theirs ||= raw === s.title), "";
+    if ("gone" in r && r.gone.why !== "name") return dateless(r.gone.text);
     let t = "gone" in r ? headless(r.gone.text) : dateless(r.text);
     t = t
       .replace(/\s+from (?:the )?\[client(?: contact)?\]$/i, " from you")
@@ -162,12 +190,61 @@ function titleOf(s: { title: string; label?: string }, part: Part, a: Around, co
       .trim();
     return /\[(?:amount|date|name|contact|number)\]/.test(t) || !/\p{L}{2}/u.test(t) ? "" : t;
   };
-  return put(s.title) || (s.label ? put(s.label) : "") || CALLED[part];
+  // "someone to pick one and stay with it." starts in the middle: it is not a title, unless the whole file writes them small.
+  const middle = /^\p{Ll}+(?!\p{Lu})/u.test(s.title) && !small;
+  const title = middle ? "" : put(s.title);
+  const out = title || (s.label ? put(s.label) : "") || CALLED[part];
+  return { title: small ? out.replace(/^\p{Ll}/u, (c) => c.toUpperCase()) : out, theirs };
 }
 
 /** Put forward for that one client: someone to meet, not whoever wrote it. */
 const FOR_THEM = /\bwould (?:like|love) to meet\b|\b(?:available|open|free|could start|can start) (?:from|in|on|as of)\b|\bwe (?:would|(?:'|’)d) (?:look|search) for\b|\bthe (?:person|leader|candidate) (?:we|you)\b|\bsomeone who\b|\bcandidates?\b|\bnotice period\b/i;
 const FOR_THEM_TITLE = /\bthe right (?:person|leader|fit|hire|candidate|match)\b|\bwho (?:we|i)(?:'d|’d| would|'ll|’ll| will)? (?:look|search|find|bring|send|propose|recommend|suggest|put|have in mind)\b|\b(?:your new|proposed|recommended) (?:candidates?|placement|match|\p{L}+ (?:lead|leader))\b|\bcandidates?\b/iu;
+
+/** How they like to be paid, whatever the price: "Bills unpaid after 21 days grow by 4%." */
+const PAY_RULE = /\b(?:invoic\w*|bills?|billed|billing|unpaid|overdue|past due|late (?:fee|payment|charge)s?|net[- ]?\d+|due (?:on|within|upon|in|by|at)|payable|paid (?:in advance|up ?front|by|on|within|monthly)|in advance|up ?front|deposit|refund\w*|interest|expenses?|travel|out[- ]of[- ]pocket|reimburs\w*|sales tax|taxes|work (?:stops|pauses)|pauses?|suspend\w*|cancel\w*|notice|auto-?renew\w*|renews?|card|bank transfer|ach|wire)\b/i;
+/** The price itself is new each time; the rules on paying are the member's own and come back under it. */
+function payRules(body: string, a: Around, count: Tally): string {
+  const out: string[] = [];
+  for (const raw of body.split("\n")) {
+    if (raw.startsWith("## ") || raw.includes(" | ")) continue;
+    const mark = raw.match(/^- /)?.[0] ?? "";
+    for (const s of sentences(raw.slice(mark.length))) {
+      if (!PAY_RULE.test(s) || words(s).length < 4 || words(s).length > 60) continue;
+      const r = weigh(s, a, count, { titled: false, history: false, legal: true });
+      if (r && "text" in r && !/\[(?:amount|date|name|contact|number)\]/.test(r.text) && !new RegExp(MONEY.source, "i").test(r.text)) out.push(r.text.trim());
+    }
+  }
+  return [...new Set(out)].slice(0, 12).join("\n");
+}
+
+const ROLE_OPENS = /\b(fractional|interim|outsourced|virtual)\s+/gi;
+const ROLE_STOPS = /^(?:services?|proposal|agreement|contract|plan|sow|statement|scope|engagement|retainer|leadership|support|program|partnership|work|role|for|at|with|to|from|by|in|on|as|is|will|that|who|and|or|the|a|an|your|our|my|we|i)$/i;
+const ROLE_LAST = /^(?:v?c\p{L}{1,3}o|leader|lead|director|manager|controller|officer|president|partner|advis[eo]r|counsel|recruiter|bookkeeper|accountant|consultant|coach|designer|engineer|analyst|treasurer|strategist|producer)$/iu;
+const SHORT_ROLE = /^(?:v?c\p{L}{1,3}o|s?vp|hr|it|qa|pr|ux|gm|revops)$/iu;
+/** The seat they fill ("Starting June - Fractional Payroll Lead" gives "Fractional Payroll Lead"), from the headings first. */
+function roleIn(lines: string[], names: ClientNames): string | null {
+  for (const l of lines) for (const m of l.matchAll(ROLE_OPENS)) {
+    const rest = l.slice(m.index! + m[0].length).match(/^[\p{L}&]+(?:[ -][\p{L}&]+){0,7}/u)?.[0].split(/\s+/) ?? [];
+    const w: string[] = [];
+    for (let i = 0; i < rest.length && w.length < 6; i++) {
+      const x = rest[i];
+      if (/^(?:of|&)$/i.test(x) || (/^and$/i.test(x) && w.some((y) => /^of$/i.test(y)))) {
+        if (!w.length || !rest[i + 1] || ROLE_STOPS.test(rest[i + 1])) break;
+        w.push(x.toLowerCase());
+        continue;
+      }
+      if (ROLE_STOPS.test(x) || (w.length && /^\p{Ll}/u.test(x) && /^\p{Lu}/u.test(rest[0]) && !/^\p{Lu}+$/u.test(l)) || names.strange(`the ${x}`, { titled: false, history: false, legal: false }).length || names.companies.some((c) => c.toLowerCase().split(/\s+/)[0] === x.toLowerCase())) break;
+      w.push(x);
+      if (ROLE_LAST.test(x) && !/^of$/i.test(rest[i + 1] ?? "")) break;
+    }
+    while (w.length && /^(?:of|&|and)$/.test(w.at(-1)!)) w.pop();
+    if (!w.length || !(ROLE_LAST.test(w.at(-1)!) || w.some((y) => /^of$/.test(y)) || /^\p{Lu}/u.test(w.at(-1)!))) continue;
+    const nice = (x: string) => (/^(?:of|&|and)$/.test(x) ? x : SHORT_ROLE.test(x) && !/revops/i.test(x) ? x.toUpperCase() : /revops/i.test(x) ? "RevOps" : /^\p{Lu}+$/u.test(x) || /^\p{Ll}/u.test(x) ? x[0].toUpperCase() + x.slice(1).toLowerCase() : x);
+    return [m[1], ...w].map(nice).join(" ");
+  }
+  return null;
+}
 
 /** What the member sells with this proposal. */
 function sellsOf(price: PriceRead | null, title: string, text: string): Sells {
@@ -183,11 +260,15 @@ function sellsOf(price: PriceRead | null, title: string, text: string): Sells {
 }
 
 /** Every company or person still named in the words that stay, when the member is not one of them. */
-function namesStaying(parts: TemplatePart[], names: ClientNames): Hit[] {
-  const out: Hit[] = [];
-  const strict: ClientNames = names;
-  for (const p of parts) for (const l of [p.title, ...p.body.split("\n")]) out.push(...strict.strange(l.replace(/^(?:## |- )/, ""), { titled: l.startsWith("## ") || l === p.title, history: false, legal: p.part === "agreement" || p.part === "terms" }));
-  return out;
+function namesStaying(parts: TemplatePart[], names: ClientNames): string[] {
+  const out = new Set<string>();
+  for (const p of parts) for (const l of [p.title, ...p.body.split("\n")]) {
+    const line = l.replace(/^(?:## |- )/, "");
+    // A clause's heading in capitals names no one.
+    if (/^[^\p{Ll}]*$/u.test(line)) continue;
+    for (const h of names.said(line, { titled: l.startsWith("## ") || l === p.title, history: false, legal: p.part === "agreement" || p.part === "terms" })) out.add(h.text.replace(/['’‘ʼ]s$/, ""));
+  }
+  return [...out].filter((x, i, all) => !all.some((y, k) => k !== i && y.length > x.length && y.split(/\s+/).includes(x)));
 }
 
 /**
@@ -210,19 +291,28 @@ export function templateOf(doc: { title: string; sections: Section[]; look: DocL
     const about = mine.some((m) => text.toLowerCase().includes(m)) || /\bI(?:'|’)?(?:m|ve|ll)?\b/.test(s.body);
     return FOR_THEM_TITLE.test(s.title) || (FOR_THEM.test(s.body) && !/\bI(?:'|’)m\b/.test(s.body)) || (own.people.length > 0 && !about && names.strange(s.title, { titled: true, history: false, legal: false }).length > 0);
   });
+  const titled = known.filter((s) => s.title);
+  const small = titled.length >= 4 && titled.filter((s) => /^\p{Ll}/u.test(s.title)).length >= titled.length * 0.5;
+  const work = known.findIndex((s) => s.part === "plan" || s.part === "scope");
   const parts: TemplatePart[] = known.map((s, i) => {
     const a: Around = { names, part: s.part, trade, fees };
     const n = words(s.body).length;
-    let from: From = forThem[i] ? "new" : FROM[s.part];
+    const named = titleOf(s, s.part, a, count, small);
+    let from: From = forThem[i] || (named.theirs && FROM[s.part] === "yours") ? "new" : FROM[s.part];
     let kept: Kept | null = null;
     if (from === "yours") {
       kept = clean(s.body, a, count);
       const share = kept.could ? kept.stayed / kept.could : 0;
-      const strict = s.part === "other" ? 0.75 : s.part === "agreement" || s.part === "terms" || s.part === "about" ? 0 : s.part === "person" ? 0.3 : 0.5;
+      // A list stands on its lines: what is left of it is still a list.
+      const listed = s.body.split("\n").filter((l) => /^- |^## | \| /.test(l)).length >= 3;
+      const strict = s.part === "other" ? 0.75 : s.part === "agreement" || s.part === "terms" || s.part === "about" ? 0 : s.part === "person" ? 0.3 : listed ? 0.34 : 0.5;
+      // What stands before the work is about why: with one line of the client in it, all of it is.
+      const why = s.part === "other" && work >= 0 && i < work && (kept.gone.length > 0 || /\[client/.test(kept.body));
       // Mostly about the old client, or nobody can say whose it is: written new each time.
-      if (share < strict || !kept.body.trim() || (kept.stayed < 5 && kept.gone.length) || (s.part === "other" && (!names.sure || n < 12))) (from = "new"), (kept = null);
+      if (share < strict || why || !kept.body.trim() || (kept.stayed < 5 && kept.gone.length) || (s.part === "other" && (!names.sure || n < 12))) (from = "new"), (kept = null);
     }
-    return { title: titleOf(s, s.part, a, count), part: s.part, from, body: (kept?.body ?? "").slice(0, PART_MOST), length: n, gone: (kept?.gone ?? []).slice(0, 60) };
+    const body = kept?.body ?? (s.part === "price" ? payRules(s.body, a, count) : "");
+    return { title: named.title, part: s.part, from, body: body.slice(0, PART_MOST), length: n, gone: (kept?.gone ?? []).slice(0, 60) };
   });
   // The client's own amounts and dates in the parts not kept are gone with them: count those too.
   known.forEach((s, i) => parts[i].from !== "yours" && blanked(s.body, { names, part: s.part }, count));
@@ -232,23 +322,23 @@ export function templateOf(doc: { title: string; sections: Section[]; look: DocL
   const still = (l: string) => old.filter((x) => (/\s/.test(x) ? l.toLowerCase().includes(x.toLowerCase()) : new RegExp(`(?<![\\p{L}\\d])${x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\d])`, "u").test(l))).concat(names.contacts.filter((c) => l.includes(c)));
   for (const p of parts) {
     if (still(p.title).length) p.title = CALLED[p.part];
-    if (p.from !== "yours") continue;
+    if (!p.body) continue;
     p.body = p.body.split("\n").filter((l) => !still(l).length).join("\n");
   }
-  const kept = parts.filter((p) => p.from === "yours").map((p) => `${p.title}\n${p.body}`).join("\n");
+  const kept = parts.filter((p) => p.body).map((p) => `${p.title}\n${p.body}`).join("\n");
   const left = [...new Set([...parts.map((p) => p.title), ...kept.split("\n")].flatMap(still))];
-  const role = `${doc.title}\n${doc.sections.map((s) => s.title).join("\n")}\n${known[0]?.body ?? ""}`.match(/\b((?:fractional|interim|outsourced|virtual)\s+(?:v?C[A-Z]{1,3}O|(?:chief\s+\w+(?:\s+\w+)?\s+officer)|(?:head|vp|director)\s+of\s+\w+|(?:\w+\s+)?(?:director|controller|leader)))\b/i)?.[1];
   const text = known.map((s) => s.body).join("\n");
+  const role = roleIn([doc.title, ...known.flatMap((s) => [s.title, s.label ?? ""]), ...(known[0]?.body ?? "").split("\n"), ...(doc.edges ?? []), (doc.file ?? "").replace(/\.\w+$/, "").replace(/[-_]+/g, " "), ...text.split("\n").slice(0, 200)].filter(Boolean), names);
   return {
-    name: role ? role.replace(/^\w/, (c) => c.toUpperCase()) : "My proposal",
+    name: role ?? "My proposal",
     sells: sellsOf(price, `${doc.title} ${doc.file ?? ""} ${known.map((s) => s.title).join(" ")}`, text),
     parts,
     stories: storiesOf(known.map((s, i) => ({ ...s, forThem: forThem[i] }))),
-    taken: { companies: names.companies, people: [...names.contact, ...names.people], contacts: count.contacts.size, prices: count.prices.size, dates: count.dates.size, notes: count.notes + (doc.internal?.length ?? 0) },
+    taken: { companies: names.firms, people: names.persons, contacts: count.contacts.size, prices: count.prices.size, dates: count.dates.size, notes: count.notes + (doc.internal?.length ?? 0) },
     price,
     look: doc.look,
     left,
-    still: [...new Set(namesStaying(parts.filter((p) => p.from === "yours"), names).map((h) => h.text.replace(/['’‘ʼ]s$/, "")))].slice(0, 20),
+    still: namesStaying(parts.filter((p) => p.body), names).slice(0, 20),
     sure: names.sure,
     client: names.client,
     ask: names.sure || client === "" ? [] : names.maybe,

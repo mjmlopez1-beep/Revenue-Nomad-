@@ -8,7 +8,7 @@
 import { words } from "./doc";
 import type { Part } from "./kinds";
 import type { Section } from "./sections";
-import { isCamel, isDay, isFirstName, isPlace, isShort, isState, isTool, isWide, isWord, wordish } from "./vocab";
+import { isCamel, isDay, isFirstName, isPlace, isShort, isState, isStateName, isTool, isWide, isWord, wordish } from "./vocab";
 
 export interface OwnNames {
   /** The member and their firm, as Merlin knows them: never taken for the client. */
@@ -49,6 +49,11 @@ export interface ClientNames {
   people: string[];
   /** Emails, phones, sites and addresses that are not the member's own. */
   contacts: string[];
+  /** The member's own, as the file writes them: these stay. */
+  ownContacts: string[];
+  /** Each of the client's people and companies once, by the fullest name the file gives. */
+  persons: string[];
+  firms: string[];
   /** Whoever wrote it, with their team, as the file names them. */
   own: OwnNames;
   /** The names said most, for "Who was this for?", when none is surely the client. */
@@ -56,6 +61,8 @@ export interface ClientNames {
   sure: boolean;
   /** The names in a line that are not the member's: they are taken out. */
   strange: (line: string, at: Where) => Hit[];
+  /** Every name in a line but the member's own as Merlin knows it: what is still said once the rest is out. */
+  said: (line: string, at: Where) => Hit[];
 }
 
 /* ---------- words in a line ---------- */
@@ -141,7 +148,7 @@ interface Who {
   told: boolean;
   soft: boolean;
   /** Its own words settle it: "Birchwell Inc.", or "Dr. Vera Tran". */
-  sort?: "firm" | "person";
+  sort?: "firm" | "person" | "place";
 }
 
 /** A line set like a heading: most of its longer words have a capital. */
@@ -160,7 +167,12 @@ const BY = /\b(?:prepared|submitted|presented|written|created|proposed|designed|
 const MY_SIDE = /^(?:consultant|contractor|provider|service provider|advisor|adviser|vendor|supplier|agency|firm|freelancer|operator|fractional \p{L}+)$/iu;
 const THEIR_SIDE = /^(?:client|customer|company|city|town|village|school|district|county|organization|employer|buyer|board)$/i;
 
-/** The name a piece of text opens with ("Larkfield Energy, 12 Mill Road" gives "Larkfield Energy"). */
+/** What a letter stands after when it is a mark, not a first name: "Exhibit A". */
+const MARKED = /^(?:exhibit|appendix|schedule|attachment|annex|section|part|option|phase|plan|class|step|track|group|team|level|tier|stage|item|series|grade|type|vitamin)$/i;
+/** Words that open the next thing said, never a last name: "Renee" then "Every fuel bill". */
+const AFTER = /^(?:every|each|one|two|three|four|five|six|seven|eight|nine|ten|once|twice|week|weeks|month|months|day|days|phase|step|new|next|first|second|third|last|then|also|more|most|less|some|many|few|other|another|same|such|both|own|our|your|their|his|her|its)$/i;
+/** How a place's name begins: "San Diego", "Puerto Rico", "Fort Wayne". */
+const PLACE_OPENS = /^(?:san|santa|santo|st|saint|fort|ft|new|los|las|el|puerto|port|mount|mt|lake|costa|sri|sierra|buenos|rio|hong|abu|cape|baton|north|south|east|west)\.?$/i;
 const STOP = /^(?:prepared|presented|submitted|created|written|date|dated|by|from|version|valid|attention|attn|re|contact|email|phone|tel|fax|proposal|sow|rfp|effective|signature|signed|continued)$/i;
 const ROLE_WORD = /^(?:v?C[A-Z]{1,3}O|VP|SVP|EVP|HR|IT|fractional|interim|outsourced|virtual)$/i;
 const SITE_WORD = /\.(?:com|org|net|io|co|ai|gov|edu|us|biz|info|app|dev|example)$/i;
@@ -187,6 +199,8 @@ function leadName(raw: string): string {
 }
 /** A word that names no one: a role, a paper, a number, a short form. */
 const says0 = (x: Tok) => generic(x.t) || LEGAL.test(x.t) || /^\d/.test(x.t) || LITTLE.test(x.t) || isShort(x.t) || isState(x.t) || isDay(x.t) || ROLE_WORD.test(x.t);
+/** "Marcus's CFO": a role or a paper, which says nothing of whose it is. */
+export const plainRole = (t: string): boolean => generic(t) || ROLE_WORD.test(t) || LITTLE.test(t) || isTool(t);
 /** What a title is about once the paper, the role, the date and the member are taken away ("Tran Advisory SOW - Larkfield Fractional COO (March 2026)"). */
 function residue(raw: string, own: string[]): string[] {
   let s = ` ${raw.replace(/\.(?:pdf|docx?|pptx?|md|txt)$/i, "").replace(/_/g, " ").replace(/\b(?:no|nr|number|num|rev|ver|v)\b\.?\s*#?\d+(?:\.\d+)*|#\s?\d+/gi, " | ")} `;
@@ -237,13 +251,14 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
     if (!b) return "word";
     if (named.has(l)) return "name";
     if (/^\p{N}/u.test(b)) return /^\d+\p{Lu}\p{Ll}{2,}/u.test(b) && !isWord(b.replace(/^\d+/, "")) ? "name" : "word";
-    if (/^\p{L}$/u.test(b) || /^(?:II|III|IV|VI|VII|VIII|IX|XI|XII)$/.test(b)) return "word";
+    // "D2", "V1", "Q3", "W-9": a draft's mark, a quarter, a form.
+    if (/^\p{L}$/u.test(b) || /^(?:II|III|IV|VI|VII|VIII|IX|XI|XII)$/.test(b) || /^\p{L}{1,2}-?\d{1,4}$/u.test(b)) return "word";
     if ((isShort(b) && b === b.toUpperCase()) || isState(b)) return "short";
     if (isDay(b)) return "day";
     if (isWide(b)) return "wide";
     if (isTool(b)) return "tool";
     if (isCamel(b)) return "name";
-    if (isWord(b)) return isFirstName(b) ? "both" : "word";
+    if (isWord(b) || GENERIC.has(l)) return isFirstName(b) ? "both" : "word";
     if (/^\p{Lu}+s$/u.test(b) && isShort(b.slice(0, -1))) return "short";
     if (isFirstName(b)) return "first";
     if (explained.has(l)) return "word";
@@ -276,7 +291,7 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
       let b = i;
       while (a > 0 && near(a - 1)) {
         const p = T[a - 1];
-        if (HONOR.test(p.t) || lone(p)) a--;
+        if (HONOR.test(p.t) || (lone(p) && !(a > 1 && near(a - 2) && MARKED.test(T[a - 2].t)) && !generic(T[a].t))) a--;
         else if (p.t === "of" && a > 1 && near(a - 2) && PUBLIC_OF.test(T[a - 2].t) && T[a - 2].cap) a -= 2;
         else if (p.cap && !p.opens && !titled && !generic(p.t) && ["word", "both", "wide", "place"].includes(kind(p.t)) && !LITTLE.test(p.t)) a--;
         else if (/^\d+$/.test(p.t) && p.opens) a--;
@@ -289,7 +304,7 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
         if (/^,? ?$/.test(g) && LEGAL.test(n.t) && (n.cap || g.includes(","))) b++;
         else if (/^ & $/.test(g) && n.cap && !generic(n.t)) b++;
         else if (next && (nameAt(n, titled) || FIRMISH.has(low(n.t)) || kind(n.t) === "place")) b++;
-        else if (next && !generic(n.t) && ["word", "both"].includes(kind(n.t)) && (!titled || (isFirstName(T[b].t) && b === i && !T[b + 2]?.cap))) b++;
+        else if (next && !generic(n.t) && !AFTER.test(n.t) && ["word", "both"].includes(kind(n.t)) && (!titled || (isFirstName(T[b].t) && b === i && !T[b + 2]?.cap))) b++;
         else if (next && lone(n) && T[b + 2] && nameAt(T[b + 2], titled)) b++;
         else break;
       }
@@ -299,8 +314,18 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
     }
     return out;
   }
+  /** Plain words that end like a company's name: "6 Corner Agency", "Bright Table Studio". */
+  function firmish(T: Tok[]): boolean {
+    const w = T.filter((x) => !LEGAL.test(x.t));
+    return w.length >= 2 && w.at(-1)!.cap && FIRMISH.has(low(w.at(-1)!.t)) && w.slice(0, -1).some((x) => x.cap && !generic(x.t) && !FIRMISH.has(low(x.t)) && !LITTLE.test(x.t) && !isWide(x.t) && !isDay(x.t));
+  }
+  /** A city or a country: it goes out of the words, and is no one's name. */
+  function placeLike(T: Tok[], text: string): boolean {
+    if (T.some((x, i) => LEGAL.test(x.t) || (i > 0 && FIRMISH.has(low(x.t))))) return false;
+    return isPlace(text) || isStateName(text) || (T.length >= 2 && T.length <= 3 && PLACE_OPENS.test(T[0].t) && !(T.length === 2 && isFirstName(T[1].t) && isFirstName(T[0].t)));
+  }
   function personLike(part: Tok[]): boolean {
-    if (!part.length) return false;
+    if (!part.length || (part.length >= 2 && PLACE_OPENS.test(part[0].t) && !isFirstName(part[0].t))) return false;
     if (part.some((x, i) => LEGAL.test(x.t) || (i > 0 && FIRMISH.has(low(x.t))) || isCamel(bare(x.t)) || /^\d/.test(x.t))) return part.length > 1 && HONOR.test(part[0].t);
     if (HONOR.test(part[0].t) || isFirstName(part[0].t)) return part.length <= 4;
     return /^\p{Lu}\.?$/u.test(part[0].t) && part.length === 2;
@@ -334,6 +359,7 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
     w.forms.set(clean, (w.forms.get(clean) ?? 0) + 1);
     const T0 = toks(clean);
     if (T0.some((x, i) => LEGAL.test(x.t) || (i > 0 && FIRMISH.has(low(x.t))) || isCamel(bare(x.t)) || /^\d/.test(x.t)) || /\s&\s/.test(clean)) w.sort = "firm";
+    else if (!w.sort && placeLike(T0, clean)) w.sort = "place";
     else if (!w.sort && ((T0.length >= 2 && T0.length <= 4 && isFirstName(T0[0].t)) || (T0.length >= 2 && HONOR.test(T0[0].t)))) w.sort = "person";
     w.client += add.client ?? 0;
     w.mine += add.mine ?? 0;
@@ -380,7 +406,7 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
       const x = leadName(piece);
       if (!x || siteLike(x) || (side === "client" && isMine(x))) return;
       // The rest of an address: a street, a town and its state.
-      if (i > 0 && (/^\s*\d+\s+\p{L}/u.test(piece) || /\b[A-Z]{2}(?:\s+\d{5}(?:-\d{4})?)?\s*$/.test(piece) || /\b(?:registered|a|an)\b/.test(piece.trim().split(/\s+/)[0] ?? ""))) return;
+      if (i > 0 && (new RegExp(STREET.source, "u").test(piece) || /\b[A-Z]{2}(?:\s+\d{5}(?:-\d{4})?)?\s*$/.test(piece) || /\b(?:registered|a|an)\b/.test(piece.trim().split(/\s+/)[0] ?? ""))) return;
       const T = toks(x);
       // Every word an ordinary one ("Professional Services"): a name only when the file uses it as one.
       if (!T.some((q) => strong(kind(q.t)) || kind(q.t) === "place") && !(T.some((q) => !says0(q) && !small.has(low(q.t)) && !isWide(q.t)) && (weight >= 6 || (flatAll().match(new RegExp(`(?<=[\\p{L},] )${esc(x)}(?![\\p{L}\\d])`, "gu")) ?? []).length > 0))) return;
@@ -460,7 +486,7 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
       const T = toks(x);
       const known = T.some((q) => strong(kind(q.t)) || kind(q.t) === "place" || isCamel(q.t));
       const said = (texts.match(new RegExp(`(?<=[\\p{L},] )${esc(x)}(?![\\p{L}\\d])`, "gu")) ?? []).length;
-      if (isMine(x) || siteLike(x) || !T.some((q) => q.cap) || (!known && said < (T.length === 1 ? 2 : 1))) continue;
+      if (isMine(x) || siteLike(x) || !T.some((q) => q.cap) || (!known && !firmish(T) && said < (T.length === 1 ? 2 : 1))) continue;
       teach(x);
       put(x, { client: weight, told: weight >= 4, ...(personLike(T) ? { person: 2 } : { firm: 3 }) });
     }
@@ -501,6 +527,10 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
     for (const h of hs) {
       const w = book.get(keyOf(h.text));
       if (!w || w.told || !h.person) continue;
+      // Anyone the plan, the scope or "What you told us" speaks of is the client's, whatever this part says of them.
+      const full = h.toks.filter((x) => !HONOR.test(x.t)).length >= 2;
+      const met = [...w.zones.keys()].filter((p) => !["person", "about", "proof", "agreement", "sign", "terms"].includes(p));
+      if (met.length && !(full && !met.some((p) => p === "heard" || p === "letter" || p === "outcomes"))) continue;
       const after = r.text.slice(h.to, h.to + 80);
       if ((r.titled && hs.length === 1 && h.from < 12) || /\b(?:our|my)\s+(?:\p{L}+\s+){0,3}$/iu.test(r.text.slice(0, h.from)) || (h.from < 3 && /^[,|–— -]+\s*(?:\p{L}+\s+){0,3}(?:CPA|CEO|CFO|COO|controller|partner|founder|consultant|director|analyst|designer|associate|bookkeeper|manager|lead)\b/iu.test(after))) w.mine += 3;
     }
@@ -538,22 +568,27 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
       let b = i;
       while (T[b + 1]?.cap && /^ $/.test(text.slice(T[b].to, T[b + 1].from)) && !/['’‘ʼ]s$/.test(T[b].t)) b++;
       const run = T.slice(i, b + 1);
-      if (run.some((x) => !generic(x.t) && !small.has(low(x.t)) && !LITTLE.test(x.t) && !isWide(x.t))) out.push(text.slice(T[i].from, T[b].to).replace(/['’‘ʼ]s$/, ""));
+      const firm = firmish(run);
+      // "6 Corner Agency": the number is part of the name.
+      const from = firm && i > 0 && /^\d{1,4}$/.test(T[i - 1].t) && text.slice(T[i - 1].to, T[i].from) === " " ? T[i - 1].from : T[i].from;
+      if (firm || run.some((x) => !generic(x.t) && !small.has(low(x.t)) && !LITTLE.test(x.t) && !isWide(x.t))) out.push(text.slice(from, T[b].to).replace(/['’‘ʼ]s$/, ""));
       i = b;
     }
     return out;
   }
   const softs = new Map<string, number>();
   for (const r of rows) if (!r.titled && CLIENT_ZONES.has(r.part)) for (const s of softIn(r.text)) softs.set(s, (softs.get(s) ?? 0) + 1);
-  for (const [s, n] of softs) if (n >= 2 && !isMine(s) && !(isFirstName(s) && !/\s/.test(s) && n < 3)) {
-    const human = isFirstName(toks(s)[0].t);
-    put(s, { client: Math.min(4, n * 0.7), firm: human ? 0 : 0.5, person: human ? 1 : 0 });
+  for (const [s, n] of softs) {
+    const firm = firmish(toks(s));
+    if ((n < 2 && !firm) || isMine(s) || (isFirstName(s) && !/\s/.test(s) && n < 3)) continue;
+    const human = !firm && isFirstName(toks(s)[0].t);
+    put(s, { client: Math.min(4, n * 0.7) + (firm ? 0.6 : 0), firm: human ? 0 : firm ? 2 : 0.5, person: human ? 1 : 0 }, "cover");
   }
 
   /* ----- the answer ----- */
   const isPerson = (w: Who) => (w.sort ? w.sort === "person" : w.person > w.firm);
   const theirs = [...book.values()].filter((w) => w.client >= w.mine);
-  const firms = theirs.filter((w) => !isPerson(w)).sort((a, b) => b.client - a.client);
+  const firms = theirs.filter((w) => !isPerson(w) && (w.sort !== "place" || w.told)).sort((a, b) => b.client - a.client);
   const count = (w: Who) => [...w.zones.values()].reduce((a, b) => a + b, 0);
   let top: Who | null = firms[0] ?? null;
   const second = firms[1]?.client ?? 0;
@@ -571,8 +606,8 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
   // Two names for one client ("Prepared for" says one, the title the other): both go.
   const kin = new Set<Who>(clientWho ? [clientWho, ...firms.filter((w) => w !== top && w.told && w.client >= 7 && w.client >= clientWho.client * 0.6 && !w.soft)] : []);
 
-  const companies = new Set<string>();
-  for (const w of kin) {
+  /** Every way the file writes a company: whole, without its legal ending, by its first word, by its initials. */
+  function waysOf(w: Who, companies: Set<string>) {
     for (const f of w.forms.keys()) {
       companies.add(f);
       const core = f.replace(/,?\s+(?:inc|llc|llp|ltd|corp|co|company|limited|corporation|p\.c)\.?$/i, "").replace(/^the\s+/i, "");
@@ -587,13 +622,16 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
         if (short.length < 3 || /^(?:the|of|\d+)$/i.test(short) || isMine(short)) continue;
         const head = T.slice(0, k);
         const alone = (texts.match(new RegExp(`(?<=[\\p{L},] )${esc(short)}(?![\\p{L}\\d]| \\p{Lu})`, "gu")) ?? []).length;
-        if (head.some((x) => strong(kind(x.t))) || (head.some((x) => !generic(x.t) && !small.has(low(x.t))) && alone > 0)) companies.add(short);
+        if (head.some((x) => strong(kind(x.t))) || (head.some((x) => !generic(x.t) && (!small.has(low(x.t)) || /^\p{Lu}{3,}$/u.test(x.t))) && alone > 0)) companies.add(short);
       }
       for (const x of T) if (strong(kind(x.t)) && !ownWords.has(low(x.t)) && !isFirstName(x.t) && !FIRMISH.has(low(x.t))) companies.add(bare(x.t));
     }
     const ini = initials(w);
     if (ini.length >= 3 && !isShort(ini) && new RegExp(`(?<![\\p{L}\\d])${ini}(?![\\p{L}\\d])`, "u").test(`${all}\n${(doc.file ?? "").replace(/[-_]/g, " ")}`)) companies.add(ini);
+    return companies;
   }
+  const companies = new Set<string>();
+  for (const w of kin) waysOf(w, companies);
   const firmWords = new Set([...kin].flatMap((w) => [...w.forms.keys()].flatMap((f) => toks(f).filter((x) => strong(kind(x.t))).map((x) => low(x.t)))));
   const zonesOf = (w: Who) => [...w.zones.keys()];
   const clientPeople = theirs
@@ -626,12 +664,30 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
   const past = new Set([...book.values()].filter((w) => !w.told && w.zones.size && zonesOf(w).every((p) => p === "person" || p === "about" || p === "proof")).flatMap(wordsOf));
   const softNames = new Set([...softs.keys()].filter((s) => !isMine(s)).map((s) => s.toLowerCase()));
 
+  /** In a contract: the state whose law it is under, and a clause's heading in capitals ("NON COMPETE"). */
+  const lawful = (line: string, h: Hit, inner: string[]) => {
+    const wider = line.slice(0, h.from).match(/\b(?:north|south|new|west|rhode|district of|puerto|british)\s+$/i)?.[0] ?? "";
+    const after = line.slice(h.to).match(/^\s+(?:island|dakota|carolina|virginia|hampshire|jersey|mexico|york|columbia|rico)\b/i)?.[0] ?? "";
+    if (isStateName(h.text) || isStateName(`${wider}${h.text}`) || isStateName(`${h.text}${after}`)) return true;
+    return /^[\p{Lu}\s&/-]{4,}$/u.test(h.text) && !inner.some((x) => mid.has(x) || firmWords.has(x) || named.has(x)) && /^\s*(?:\d+(?:\.\d+)*[.)]?\s*)?[\p{Lu}\s,&/;-]*$/u.test(line.slice(0, h.from));
+  };
+  const saidIn = (line: string, where: Where): Hit[] =>
+    hits(line, where.titled).filter((h) => {
+      const inner = h.toks.filter((x) => strong(kind(x.t))).map((x) => low(x.t));
+      return !inner.every((x) => ownWords.has(x)) && !isMine(h.text) && !(where.legal && lawful(line, h, inner)) && !placeLike(h.toks, h.text) && !h.toks.every(says0);
+    });
+  /** Not sure whose proposal it was: each company it may have been for comes out until the member says. */
+  let doubt: RegExp | null = null;
   const strange = (line: string, where: Where): Hit[] => {
     const out: Hit[] = [];
+    if (doubt) for (const m of line.matchAll(doubt)) out.push({ from: m.index!, to: m.index! + m[0].length, text: m[0] });
+    const first = out.length;
     for (const h of hits(line, where.titled)) {
       const inner = h.toks.filter((x) => strong(kind(x.t))).map((x) => low(x.t));
       if (inner.every((x) => mineWords.has(x) && !firmWords.has(x))) continue;
+      if (where.legal && lawful(line, h, inner)) continue;
       if (where.history && sure && inner.every((x) => (past.has(x) || mineWords.has(x)) && !firmWords.has(x))) continue;
+      if (first && out.slice(0, first).some((o) => h.from < o.to && h.to > o.from)) continue;
       out.push({ from: h.from, to: h.to, text: h.text });
     }
     const T = toks(line);
@@ -666,6 +722,12 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
     const at = rows.filter((r) => r.text.includes(c));
     return at.length > 0 && at.every((r) => mineNames.some((o) => o.length > 2 && timesIn(r.text, o)) && ![...companies].some((o) => timesIn(r.text, o)));
   };
+  const ownContacts = [
+    ...(all.match(PHONE) ?? []).filter((p) => phoneMine(p) || beside(p)),
+    ...(all.match(STREET) ?? []).filter(beside),
+    ...(all.match(CITYLINE) ?? []).filter(beside),
+    ...[...all.matchAll(EMAIL)].map((m) => m[0]).filter((e) => ownSites.has(e.split("@")[1].toLowerCase())),
+  ];
   const contacts = [
     ...[...all.matchAll(EMAIL)].map((m) => m[0]).filter((e) => !ownSites.has(e.split("@")[1].toLowerCase())),
     ...[...all.replace(EMAIL, " ").matchAll(SITE)].map((m) => m[0]).filter((s) => !ownSites.has(host(s)) && !isTool(host(s).split(".")[0]) && !isTool(host(s))),
@@ -675,20 +737,32 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
   ];
   const likely = (w: Who) => {
     const f = best(w);
-    return !isMine(f) && !siteLike(f) && !toks(f).every(says0) && !(w.soft && !w.told) && !new RegExp(STREET.source, "u").test(f) && f.length <= 60;
+    // Only from where a proposal speaks of the client: never a tool in the plan, or where someone put forward worked before.
+    const met = w.told || zonesOf(w).some((p) => p === "cover" || p === "letter" || p === "heard") || (zonesOf(w).some((p) => CLIENT_ZONES.has(p)) && !toks(f).some((x) => isCamel(bare(x.t))));
+    return met && !isMine(f) && !siteLike(f) && !toks(f).every(says0) && !(w.soft && !w.told && !firmish(toks(f))) && !new RegExp(STREET.source, "u").test(f) && f.length <= 60;
   };
+  const front = (w: Who) => (w.told ? 2 : 0) + (w.zones.has("cover") ? 1 : 0);
   // Companies first; a person only when no company is likely, for a client who is one person.
-  const maybeFirms = firms.filter((w) => w.client > 0.6 && likely(w));
-  const maybe = sure ? [] : [...maybeFirms, ...(maybeFirms.length ? [] : clientPeople.filter((w) => w.client > 2 && likely(w)))].map(best).slice(0, 4);
+  const maybeFirms = firms.filter((w) => w.client > 0.6 && likely(w)).sort((a, b) => front(b) - front(a) || b.client - a.client);
+  const maybeWho = sure ? [] : [...maybeFirms, ...(maybeFirms.length ? [] : clientPeople.filter((w) => w.client > 2 && likely(w)))].slice(0, 4);
+  const maybe = maybeWho.map(best);
+  if (maybeWho.length && (client === undefined || client === null)) {
+    const ways = long(maybeWho.flatMap((w) => [...waysOf(w, new Set())])).filter((x) => !isMine(x));
+    if (ways.length) doubt = new RegExp(`(?<![\\p{L}\\d])(?:${ways.map(esc).join("|")})(?![\\p{L}\\d])`, "gu");
+  }
   return {
     client: clientWho ? best(clientWho) : null,
     companies: long(companies).slice(0, 40),
     contact: contactWho ? long(formsOf(contactWho)) : [],
     people: long(clientPeople.filter((w) => w !== contactWho).flatMap(formsOf)).slice(0, 60),
     contacts: long(contacts).slice(0, 60),
+    ownContacts: long(ownContacts).slice(0, 20),
+    persons: [...new Set([...(contactWho ? [contactWho] : []), ...clientPeople.filter((w) => w !== contactWho)].map((w) => [...w.forms.keys()].map((f) => f.replace(/^(?:dr|mr|ms|mrs|mx|prof|rev|hon)\.?\s+/i, "")).sort((a, b) => toks(b).length - toks(a).length || b.length - a.length)[0]))].slice(0, 40),
+    firms: [...kin].map(best),
     own: { people: long([...own.people, ...mine.filter(isPerson).flatMap(formsOf)]), firms: long([...own.firms, ...mine.filter((w) => !isPerson(w)).flatMap((w) => [...w.forms.keys()])]) },
     maybe,
     sure,
     strange,
+    said: saidIn,
   };
 }

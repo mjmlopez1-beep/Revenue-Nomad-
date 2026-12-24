@@ -15,6 +15,7 @@ const MONTH = "(?:january|february|march|april|may|june|july|august|september|oc
 /** What a heading's words are worth, for the part they point to. The most telling words are worth the most. */
 const HEADS: [RegExp, Part, number][] = [
   // The front.
+  [/\bwhat(?:'s| is| was| lies)? behind\b|\bbehind (?:this|the) (?:plan|proposal|work|project)\b|\bthe (?:reasons?|case|story|thinking) (?:for|behind)\b/, "heard", 14],
   [/\b(cover letter|letter of (?:transmittal|introduction|interest)|transmittal)\b|^(?:dear|hi|hello) [a-z]+,?$/, "letter", 10],
   [/\b(executive summary|the short version|in (?:short|brief)|summary of (?:the )?proposal)\b|^(?:proposal|introduction|overview|summary|welcome)$/, "cover", 8],
   [/\b(proposal|introduction|overview|summary|at a glance|welcome)\b/, "cover", 4],
@@ -113,7 +114,7 @@ const SIGNS = /(?:^|\| ?)(?:## )?(?:signature|signed|by|name|title|date|print(?:
 const LEGAL = /\b(shall|hereby|herein|thereof|hereunder|pursuant|indemnif\w+|governing law|notwithstanding|severab\w+|whereas|covenants?|liab(?:le|ility)|warrant(?:s|y|ies)|assigns?|terminat\w+|breach|arbitration|jurisdiction|confidential information)\b/gi;
 export const MONEY = /(?:US)?[$€£]\s?\d+(?:,\d{2,3})*(?:\.\d+)?\s?(?:k|m|mm|million|billion)?\b/gi;
 /** Money with what it buys: a month, an hour, the whole job. */
-const FEE = /[$€£]\s?\d[\d,.]*\s?k?(?:\s*(?:\||USD))?\s*(?:per|a|an|\/|each)?\s*\/?\s*(?:mo\b|month|hour|hr\b|week|day\b|quarter|year|project)|\b(?:monthly fee|monthly retainer|per month|per hour|hourly rate|day rate|fixed (?:fee|price)|retainer of|total (?:fee|price|investment|cost)|(?:fee|price|retainer|investment) (?:is|of)|in total)\b/gi;
+const FEE = /[$€£]\s?\d[\d,.]*\s?k?(?:\s*(?:\||USD))?\s*(?:per|a|an|\/|each)?\s*\/?\s*(?:mo\b|month|hour|hr\b|week|day\b|quarter|year|project)|\bhours for [$€£]\s?\d|\b(?:monthly fee|monthly retainer|per month|per hour|hourly rate|day rate|fixed (?:fee|price)|retainer of|total (?:fee|price|investment|cost)|(?:fee|price|retainer|investment) (?:is|of)|in total)\b/gi;
 const SAID = /\b(?:when we (?:spoke|talked|met)|you (?:said|told|mentioned|asked|shared|described)|our (?:calls?|conversations?|meetings?|visit)|we (?:talked|spoke|met)\b|from our call|first call|based on (?:our|my|a review)|i (?:spent|saw|read)|this is what (?:i|we|they)|what they show)\b/gi;
 const TROUBLE = /\b(?:late|stuck|lost|losing|slipped|flat|dropped|nobody|no one|behind|missed|quiet|costs? you|wait(?:s|ing|ed)?|slow(?:er)?|never|not enough|too (?:few|many|much|long)|without|doesn(?:'|’)t|don(?:'|’)t|isn(?:'|’)t|can(?:'|’)t|haven(?:'|’)t|has no|have no|left|leave|leaving|problem|trouble|struggl\w+|expired|open findings?)\b/gi;
 const TARGET = /\b(?:up from|down from|from [$€£]?\d[\d.,%kKmM]*[^.\n]{0,20} to [$€£]?\d|(?:under|above|below|over|within|at least|less than|more than) [$€£]?\d|by the (?:end|middle|start) of|by (?:january|february|march|april|may|june|july|august|september|october|november|december|q[1-4]|next)|in hand|will have|every \w+ (?:visible|on time))\b/gi;
