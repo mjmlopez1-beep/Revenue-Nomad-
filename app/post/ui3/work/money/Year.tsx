@@ -5,7 +5,7 @@
  * year). A computer has room for the schedule: every client's twelve months in rows under the chart, and the totals under them.
  * Time runs left to right on all of them, and every row adds up to the number at its end.
  */
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type CSSProperties } from "react";
 import type { MonthView, RowView } from "@/lib/moneyTypes";
 import { usd, usdShort } from "./chart";
 import { Bars, Legend, Sky, Squares, Strip } from "./Months";
@@ -16,6 +16,8 @@ import { B, Back, Card, Lab, Logo, Pair } from "./parts";
 const z = (cents: number) => (cents ? usdShort(cents) : "$0");
 const dash = (cents: number) => (cents ? usdShort(cents) : "–");
 const long = (cents: number) => (cents ? usd(cents) : "–");
+/** Six figures a month: every cell in fewer signs and a smaller size, so twelve of them never touch. */
+const dense = (months: MonthView[]) => months.some((m) => usdShort(m.best).length > 6 || (m.over !== null && usdShort(Math.abs(m.over)).length > 5));
 
 /** The month to open on: where the goal is first missed, else next month. */
 function useMonth(asked?: string): [number, (i: number) => void] {
@@ -143,7 +145,7 @@ function ByClient() {
                 <small>{at ? at.name : "12 months"}</small>
               </span>
             </button>
-            {!only && (page.sky ? <Strip row={r} months={page.months} marks={r.marks} line={`${r.face.name}: ${r.words}`} axis /> : <Squares row={r} months={page.months} line={`${r.face.name}: ${r.words}`} />)}
+            {!only && (page.sky ? <Strip row={r} months={page.months} marks={r.marks} line={`${r.face.name}: ${r.words}`} axis once="o" /> : <Squares row={r} months={page.months} line={`${r.face.name}: ${r.words}`} />)}
           </section>
         );
       })}
@@ -267,7 +269,7 @@ function Schedule({ month }: { month?: string }) {
   const deals = paid.filter((r) => r.kind === "deal");
   const room = Math.max(4, ROWS - Math.min(deals.length, 4));
   const cut = !all && clients.length > room + 1;
-  const shown = [...(cut ? clients.slice(0, room - 1) : clients), ...deals];
+  const shown = cut ? clients.slice(0, room - 1) : clients;
   const rest = cut ? clients.slice(room - 1) : [];
   const more = useMemo(() => (rest.length ? together(rest, months) : null), [rest.length, months, page.rows]); // eslint-disable-line react-hooks/exhaustive-deps
   const q = page.quarters.filter((x) => x.whole);
@@ -281,7 +283,17 @@ function Schedule({ month }: { month?: string }) {
       </span>
     </button>
   );
-  const years = months[0].year === months[11].year ? String(months[0].year) : `${months[0].year} to ${months[11].year}`;
+  const strip = (r: RowView) => (
+    <div key={r.id} className="mo-sg rule client">
+      <Name r={r} />
+      <Strip row={r} months={months} marks={r.marks} line={`${r.face.name}: ${r.words}`} />
+      <span>{usd(r.sum)}</span>
+    </div>
+  );
+  const years = months[0].year === months[11].year ? String(months[0].year) : "12 months";
+  const tight = dense(months);
+  const wideEnd = usd(page.sum.best).length > 8;
+  const amount = months.some((m) => m.best >= 10_000_000) ? dash : long;
   return (
     <>
       <Back to={backTo} onClick={back} />
@@ -300,7 +312,7 @@ function Schedule({ month }: { month?: string }) {
         )}
       </div>
       {page.sky ? (
-        <Card className="mo-sch">
+        <Card className="mo-sch sky" style={wideEnd ? ({ "--end": "100px" } as CSSProperties) : undefined}>
           <div className="mo-sg top">
             <div className="mo-side-sums">
               <small className="c">Committed</small>
@@ -317,20 +329,13 @@ function Schedule({ month }: { month?: string }) {
               <div className="mo-m12">
                 {months.map((m) => (
                   <span key={m.month} className={m[k] ? undefined : "z"}>
-                    {long(m[k])}
+                    {amount(m[k])}
                   </span>
                 ))}
               </div>
               <b>{usd(page.sum[k])}</b>
             </div>
           ))}
-          {goal && (
-            <div className="mo-sg sum">
-              <span className="soft">Against your goal</span>
-              <Against />
-              <span />
-            </div>
-          )}
           {q.length > 0 && (
             <div className="mo-sg qs">
               <span className="soft">By quarter</span>
@@ -346,13 +351,7 @@ function Schedule({ month }: { month?: string }) {
               <span />
             </div>
           )}
-          {shown.map((r) => (
-            <div key={r.id} className="mo-sg rule client">
-              <Name r={r} />
-              <Strip row={r} months={months} marks={r.marks} line={`${r.face.name}: ${r.words}`} />
-              <span>{usd(r.sum)}</span>
-            </div>
-          ))}
+          {shown.map(strip)}
           {more && (
             <div className="mo-sg rule client rest">
               <div>
@@ -365,6 +364,7 @@ function Schedule({ month }: { month?: string }) {
               <span>{usd(more.sum)}</span>
             </div>
           )}
+          {deals.map(strip)}
           {singles.map((r) => (
             <div key={r.id} className="mo-sg rule client">
               <Name r={r} />
@@ -377,7 +377,7 @@ function Schedule({ month }: { month?: string }) {
           ))}
         </Card>
       ) : (
-        <Card className="mo-sch cells">
+        <Card className={`mo-sch cells${tight ? " dense" : ""}`} style={wideEnd ? ({ "--end": "92px" } as CSSProperties) : undefined}>
           <div className="mo-gchart">
             <Legend items={KINDS.filter((k) => legend.some((l) => l.tone === k.tone))} />
             <Bars months={months} h={128} label="Next 12 months" labels={false} sel={at} onPick={setAt} goalWords={goalShort(months)} onceWords={once} axis={false} />
@@ -409,6 +409,9 @@ function Schedule({ month }: { month?: string }) {
               }
             />
           )}
+          {deals.map((r) => (
+            <Cells key={r.id} r={r} head={<Name r={r} />} sum={usd(r.sum)} />
+          ))}
           <Line name="Committed" cls="tot green" of={(m) => z(m.committed)} sum={usd(page.sum.committed)} />
           <Line name="+ Renewals" cls="ln" of={(m) => dash(m.renewals)} sum={usd(page.sum.renewals)} />
           <Line name="+ Pipeline" cls="ln" of={(m) => dash(m.pipeline)} sum={usd(page.sum.pipeline)} />
@@ -416,7 +419,7 @@ function Schedule({ month }: { month?: string }) {
           {goal && (
             <div className="mo-gr">
               <span>Best case vs goal</span>
-              <Against flat />
+              <Against />
               <span />
             </div>
           )}
@@ -469,14 +472,13 @@ function Line({ name, cls, of, sum }: { name: string; cls: string; of: (m: Month
   );
 }
 /** Each month's best case against the goal: "+$4.5k", "−$7.5k". */
-function Against({ flat }: { flat?: boolean }) {
+function Against() {
   const { page } = useMo();
-  const cells = page.months.map((m) => (
+  return page.months.map((m) => (
     <span key={m.month} className={m.over === null ? "z" : m.over < 0 ? "short" : "past"}>
       {m.over === null ? "–" : m.over === 0 ? "$0" : `${m.over < 0 ? "−" : "+"}${usdShort(Math.abs(m.over))}`}
     </span>
   ));
-  return flat ? <>{cells}</> : <div className="mo-m12">{cells}</div>;
 }
 function Cells({ r, head, sum, cls, once }: { r: Pick<RowView, "kind" | "cells">; head: React.ReactNode; sum: string; cls?: string; once?: boolean }) {
   const { page } = useMo();

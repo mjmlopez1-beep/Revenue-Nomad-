@@ -15,7 +15,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import type { MonthView } from "@/lib/moneyTypes";
-import { BAR, barsOf, skyOf, stripOf, usd, type Block, type ChartMonth, type ChartRow, type Measure, type Tone, type Txt } from "./chart";
+import { BAR, barsHead, barsOf, skyOf, stripOf, usd, type Block, type ChartMonth, type ChartRow, type Measure, type Tone, type Txt } from "./chart";
 
 const useIsoLayout = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -199,7 +199,7 @@ export const MonthList = ({ months, label }: { months: PickMonth[]; label: strin
 /** The months under a chart. `letters`: one letter each. The year stands under January and under the first month. */
 function Axis({ months, cw, at, letters, years, big, first = true }: { months: ChartMonth[]; cw: number; at?: number | null; letters?: boolean; years?: boolean; big?: boolean; first?: boolean }) {
   const s = big ? 14 : 12;
-  const H = years ? 36 : big ? 26 : 22;
+  const H = years ? s + 26 : big ? 26 : 22;
   if (!cw) return <svg className="mo-axis" height={H} aria-hidden="true" />;
   return (
     <svg className="mo-axis" width={cw * months.length} height={H} aria-hidden="true">
@@ -293,7 +293,6 @@ export function Sky({
         <svg width={w} height={full + 1} style={{ height: full + 1 }} aria-hidden="true">
           {d && (
             <>
-              {pick.at !== null && <Mark i={pick.at} cw={d.cw} h={full} />}
               {d.gaps.map((g) => (
                 <rect key={g.x0} className="mo-f-gap" x={g.x0} width={g.x1 - g.x0 + 0.3} y={H - g.y1} height={g.y1 - g.y0} />
               ))}
@@ -303,7 +302,8 @@ export function Sky({
               {d.risers.map((r, i) => (
                 <rect key={i} className={`mo-f-${r.tone}`} x={r.x0} width={r.x1 - r.x0} y={H - r.y1} height={r.y1 - r.y0} />
               ))}
-              {pick.at !== null && <rect className="mo-mark-on" x={pick.at * d.cw} y={44} width={d.cw} height={h} />}
+              {/* One band over the whole month, colors and all. */}
+              {pick.at !== null && <rect className="mo-mark-on" x={pick.at * d.cw} y={0} width={d.cw} height={full} rx={6} />}
               <rect className="mo-f-line" x={0} y={full} width={w} height={1} />
               <Goals goals={d.goals} H={H} />
               {d.now && (
@@ -357,6 +357,7 @@ export function Bars({
   axis = true,
   goalWords,
   onceWords,
+  legend,
 }: {
   months: PickMonth[];
   h: number;
@@ -368,9 +369,11 @@ export function Bars({
   labels?: boolean;
   /** False: the months stand in the page's own row under the chart (the computer's schedule). */
   axis?: boolean;
-  /** "Goal $20k", at the right end of the dashed line. */
+  /** "Goal $20k", on the dashed line where there is room for it. */
   goalWords?: string;
   onceWords?: (i: number) => string | undefined;
+  /** The colors in words, right under the chart. The goal's line joins them when its name found no room on the chart. */
+  legend?: { tone: Tone; t: ReactNode }[];
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const w = useWidth(ref);
@@ -378,13 +381,14 @@ export function Bars({
   const pick = usePick(months, label, sel, onPick);
   const font = typeof document !== "undefined" && document.fonts?.status === "loaded";
   // eslint-disable-next-line react-hooks/exhaustive-deps -- as in Sky
-  const d = useMemo(() => (w ? barsOf(months, { w, h, measure, bar, labels }) : null), [months, w, h, measure, bar, labels, font]);
-  const full = h + (labels ? 26 : 6);
-  const last = d?.goals[d.goals.length - 1];
+  const d = useMemo(() => (w ? barsOf(months, { w, h, measure, bar, labels, goalWords }) : null), [months, w, h, measure, bar, labels, goalWords, font]);
+  const full = h + barsHead(months, { h, labels, goalWords });
+  // Without its own row of months the page draws the ground's line, and the bars stand right on it.
+  const tall = axis ? full + 1 : full;
   return (
     <div className="mo-chart" ref={ref}>
       <div className="mo-plot" {...pick.box}>
-        <svg width={w} height={full + 1} style={{ height: full + 1 }} aria-hidden="true">
+        <svg width={w} height={tall} style={{ height: tall }} aria-hidden="true">
           {d && (
             <>
               {pick.at !== null && <Mark i={pick.at} cw={d.cw} h={full} />}
@@ -397,13 +401,10 @@ export function Bars({
               ))}
               {axis && <rect className="mo-f-line" x={0} y={full} width={w} height={1} />}
               <Goals goals={d.goals} H={full} />
-              {last && goalWords && (
-                <g>
-                  <rect className="mo-f-card" x={w - measure(goalWords, 12, 700) - 10} y={full - last.y - 21} width={measure(goalWords, 12, 700) + 10} height={17} rx={5} />
-                  <text className="mo-t12 mo-w700 mo-i-ink" x={w - 4} y={full - last.y - 8} textAnchor="end">
-                    {goalWords}
-                  </text>
-                </g>
+              {d.goal && (
+                <text className="mo-t12 mo-w700 mo-i-ink" x={d.goal.x} y={full - d.goal.y - 7}>
+                  {d.goal.t}
+                </text>
               )}
               {d.texts.map((t) => (
                 <text key={t.t + t.mid} className="mo-t14 mo-w700 mo-i-ink" x={t.mid} y={full - t.y} textAnchor="middle">
@@ -416,6 +417,7 @@ export function Bars({
         {axis && <Axis months={months} cw={w / months.length} at={pick.at} letters={letters} big={!letters && months.length <= 6} first={false} />}
         {pick.at !== null && !onPick && <Tip m={months[pick.at]} x={(pick.at + 0.5) * (w / months.length)} w={w} once={onceWords?.(pick.at)} />}
       </div>
+      {legend && <Legend items={d && goalWords && d.goals.length && !d.goal ? [...legend, { tone: "g", t: goalWords }] : legend} />}
       <MonthList months={months} label={label} />
     </div>
   );
@@ -424,13 +426,13 @@ export function Bars({
 /* ---------- one client's year ---------- */
 
 /** One bar, with the days that matter under it. `line`: what a screen reader hears in its place. */
-export function Strip({ row, months, marks, h = 32, size = 14, line, axis }: { row: Pick<ChartRow, "kind" | "cells">; months: ChartMonth[]; marks?: { day: string; text: string }[]; h?: number; size?: 12 | 14; line: string; axis?: boolean }) {
+export function Strip({ row, months, marks, h = 32, size = 14, line, axis, once }: { row: Pick<ChartRow, "kind" | "cells">; months: ChartMonth[]; marks?: { day: string; text: string }[]; h?: number; size?: 12 | 14; line: string; axis?: boolean; once?: Tone }) {
   const ref = useRef<HTMLDivElement>(null);
   const w = useWidth(ref);
   const measure = useMeasure();
   const font = typeof document !== "undefined" && document.fonts?.status === "loaded";
   // eslint-disable-next-line react-hooks/exhaustive-deps -- as in Sky
-  const d = useMemo(() => (w ? stripOf(row, months, { w, size, measure, marks }) : null), [row, months, w, size, measure, marks, font]);
+  const d = useMemo(() => (w ? stripOf(row, months, { w, size, measure, marks, once }) : null), [row, months, w, size, measure, marks, once, font]);
   const under = marks?.length ? 20 : 0;
   const notch = Math.max(4, (h - size) / 2 - 5);
   return (
@@ -481,7 +483,7 @@ export function Squares({ row, months, line, letters = true, faint }: { row: Pic
 }
 
 /** The colors in words. */
-export const Legend = ({ items, tint }: { items: { tone: Tone; t: ReactNode }[]; tint?: boolean }) => (
+export const Legend = ({ items, tint }: { items: { tone: Tone | "g"; t: ReactNode }[]; tint?: boolean }) => (
   <ul className={`mo-legend${tint ? " tint" : ""}`}>
     {items.map((x) => (
       <li key={x.tone} className={x.tone}>

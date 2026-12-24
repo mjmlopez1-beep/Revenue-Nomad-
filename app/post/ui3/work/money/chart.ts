@@ -202,13 +202,15 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
       const tall = Math.max(3, Y(p.hi[i] - p.lo[i]) - lift);
       const free = (a: number) => a < 0 || a >= N || best[a] < p.hi[i] - 50;
       const x0 = i * cw + (i === 0 || joins(i - 1, i) ? 0 : 1);
-      const x1 = (j + 1) * cw - (j === N - 1 || joins(j, j + 1) ? 0 : 1);
+      // Where the shape goes on, the two halves overlap a little: edges that only meet show a hairline between them.
+      const x1 = (j + 1) * cw - (j === N - 1 ? 0 : joins(j, j + 1) ? -0.6 : 1);
       const y0 = Y(p.lo[i]) + lift;
       blocks.push({ tone: p.tone, x0, x1, y0, y1: y0 + tall, rl: free(i - 1) && !joins(i - 1, i) ? 4 : 0, rr: free(j + 1) && !joins(j, j + 1) ? 4 : 0 });
       // The riser between two levels of one shape, so its top reads as one line.
       if (p.tone !== "c" && joins(j, j + 1)) {
         const [a, b] = [Y(p.hi[j]), Y(p.hi[j + 1])].sort((m, n) => m - n);
-        if (b - a > 2) risers.push({ tone: p.tone, x0: x1 - 1, x1: x1 + 1, y0: a, y1: b });
+        const at = (j + 1) * cw;
+        if (b - a > 2) risers.push({ tone: p.tone, x0: at - 1, x1: at + 1, y0: a, y1: b });
       }
       i = j + 1;
     }
@@ -424,14 +426,23 @@ export interface BarsShape {
   goals: { x0: number; x1: number; y: number }[];
   /** The number over the first bar, and over the first of the tallest. */
   texts: (Txt & { mid: number })[];
+  /** Where "Goal $20k" stands on its line. Null: no clean room for it, so the legend says it. */
+  goal: { x: number; y: number; t: string } | null;
+}
+const tallest = (months: ChartMonth[]) => Math.max(...months.map((m) => Math.max(m.best, m.goal ?? 0)), 1);
+/** The room over the plot, known before its width is: for the numbers, or for the goal's name when its line runs near the top. */
+export function barsHead(months: ChartMonth[], o: { h: number; labels?: boolean; goalWords?: string }): number {
+  if (o.labels !== false) return 26;
+  const last = [...months].reverse().find((m) => m.goal !== null)?.goal;
+  return o.goalWords && last ? Math.max(6, Math.ceil((last * o.h) / tallest(months) + 22 - o.h)) : 6;
 }
 /** One stacked bar a month: Committed on the ground, then Renewals, then Pipeline. `bar`: the widest a bar may be. */
-export function barsOf(months: ChartMonth[], o: { w: number; h: number; measure: Measure; bar?: number; labels?: boolean }): BarsShape {
+export function barsOf(months: ChartMonth[], o: { w: number; h: number; measure: Measure; bar?: number; labels?: boolean; goalWords?: string }): BarsShape {
   const N = months.length;
   const cw = o.w / N;
   const bw = Math.min(o.bar ?? BAR, cw - Math.min(12, cw * 0.25));
-  const head = o.labels === false ? 6 : 26;
-  const top = Math.max(...months.map((m) => Math.max(m.best, m.goal ?? 0)), 1);
+  const head = barsHead(months, o);
+  const top = tallest(months);
   const Y = (cents: number) => (cents * o.h) / top;
   const bars = months.map((m, i): Bar => {
     const x0 = i * cw + (cw - bw) / 2;
@@ -461,17 +472,32 @@ export function barsOf(months: ChartMonth[], o: { w: number; h: number; measure:
   const texts: BarsShape["texts"] = [];
   if (o.labels !== false) {
     const peak = months.reduce((n, m, i) => (m.best > months[n].best ? i : n), 0);
-    // Only the first and the tallest, and one of them when they would touch.
-    for (const i of [...new Set([0, peak])].filter((q) => months[q].best > 0)) {
+    // Only the tallest and the first, and the tallest alone when they would touch.
+    for (const i of [...new Set([peak, 0])].filter((q) => months[q].best > 0)) {
       const t = usdShort(months[i].best);
       const w = o.measure(t, 14, 700);
       const mid = Math.min(Math.max((i + 0.5) * cw, w / 2), o.w - w / 2);
-      const y = Y(months[i].best) + 6;
-      if (texts.some((q) => Math.abs(q.mid - mid) < (w + o.measure(q.t, 14, 700)) / 2 + 4 && Math.abs(q.y - y) < 20)) continue;
+      let y = Y(months[i].best) + 6;
+      // Never struck through by the goal's line: over it when it would be.
+      for (const g of goals) if (g.x1 > mid - w / 2 && g.x0 < mid + w / 2 && g.y > y - 4 && g.y < y + 14) y = g.y + 6;
+      if (texts.some((q) => Math.abs(q.mid - mid) < (w + o.measure(q.t, 14, 700)) / 2 + 4 && Math.abs(q.y - y) < 18)) continue;
       texts.push({ x: mid - w / 2, mid, y, t, size: 14, weight: 700, ink: "ink" });
     }
   }
-  return { w: o.w, h: o.h + head, cw, bars, goals, texts };
+  // The goal's name stands on its line at the right end, else at the left one, wherever no bar and no number is in its way.
+  let goal: BarsShape["goal"] = null;
+  if (o.goalWords && goals.length) {
+    const w = o.measure(o.goalWords, 12, 700) + TIGHT * o.goalWords.length;
+    for (const [x, y] of [[o.w - w, goals[goals.length - 1].y], [0, goals[0].y]] as const) {
+      const free = (q: { x0: number; x1: number; y0: number; y1: number }) => q.x1 <= x - 3 || q.x0 >= x + w + 3 || q.y1 <= y + 2 || q.y0 >= y + 20;
+      const one = goals.every((g) => g.x1 <= x || g.x0 >= x + w || g.y === y);
+      if (one && bars.every((b) => free({ x0: b.x0, x1: b.x1, y0: 0, y1: Y(b.best) })) && texts.every((t) => free({ x0: t.x, x1: t.x + o.measure(t.t, 14, 700), y0: t.y - 3, y1: t.y + 12 }))) {
+        goal = { x, y, t: o.goalWords };
+        break;
+      }
+    }
+  }
+  return { w: o.w, h: o.h + head, cw, bars, goals, texts, goal };
 }
 
 /* ---------- one client's year ---------- */
@@ -492,7 +518,8 @@ export interface StripShape {
   marks: { x: number; text: string; side: "after" | "before"; tw: number }[];
 }
 /** One bar: a piece for as long as the amount, and how sure it is, stays the same. `marks` are days that matter ("Opt out by Mar 1"). */
-export function stripOf(row: Pick<ChartRow, "kind" | "cells">, months: { month: string }[], o: { w: number; size?: number; measure: Measure; marks?: { day: string; text: string }[] }): StripShape {
+/** `once`: the color of a one-time project's own piece (gray, unless the page draws what is signed in green). */
+export function stripOf(row: Pick<ChartRow, "kind" | "cells">, months: { month: string }[], o: { w: number; size?: number; measure: Measure; marks?: { day: string; text: string }[]; once?: Tone }): StripShape {
   const size = o.size ?? 14;
   const N = months.length;
   const cw = o.w / N;
@@ -500,7 +527,8 @@ export function stripOf(row: Pick<ChartRow, "kind" | "cells">, months: { month: 
   const pieces: StripPiece[] = [];
   const paid = (i: number) => i >= 0 && i < N && !!(row.cells[i].committed || row.cells[i].forecast);
   const forecast: Tone = row.kind === "deal" ? "p" : "r";
-  for (const [tone, key] of [["c", "committed"], [forecast, "forecast"], ["o", "once"]] as const) {
+  for (const [kind, key] of [["c", "committed"], [forecast, "forecast"], ["o", "once"]] as const) {
+    const tone = kind === "o" ? (o.once ?? "o") : kind;
     const v = row.cells.map((c) => c[key]);
     for (let i = 0; i < N; ) {
       if (!v[i]) {
@@ -512,7 +540,7 @@ export function stripOf(row: Pick<ChartRow, "kind" | "cells">, months: { month: 
       const x0 = i * cw + (i ? 1 : 0);
       const x1 = (j + 1) * cw - (j < N - 1 ? 1 : 0);
       const a = usd(v[i]);
-      const say = { c: [`${a} a month`, a], r: [`${a} a month if they stay`, `${a} if they stay`, "If they stay", a], p: [`${a} a month if they sign`, `${a} if they sign`, a], o: [`${a} once`, a] }[tone];
+      const say = { c: [`${a} a month`, a], r: [`${a} a month if they stay`, `${a} if they stay`, "If they stay", a], p: [`${a} a month if they sign`, `${a} if they sign`, a], o: [`${a} once`, a] }[kind];
       pieces.push({ tone, x0, x1, t: say.find((s) => wide(s, size, 700) + 16 <= x1 - x0) ?? "", first: !paid(i - 1), last: !paid(j + 1) });
       i = j + 1;
     }

@@ -41,8 +41,8 @@ export const Back = ({ to, onClick }: { to: string; onClick: () => void }) => (
   </button>
 );
 
-export const Card = ({ children, className, label }: { children: ReactNode; className?: string; label?: string }) => (
-  <section className={`mo-card${className ? ` ${className}` : ""}`} aria-label={label}>
+export const Card = ({ children, className, label, style }: { children: ReactNode; className?: string; label?: string; style?: CSSProperties }) => (
+  <section className={`mo-card${className ? ` ${className}` : ""}`} aria-label={label} style={style}>
     {children}
   </section>
 );

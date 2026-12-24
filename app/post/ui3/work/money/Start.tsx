@@ -35,7 +35,7 @@ export function Ways({ first }: { first?: boolean }) {
   // One way in is no choice: the list itself.
   if (!sow && !app) return <Add first={first} />;
   return (
-    <div className="mo-narrow">
+    <div>
       {first ? tabs : <Back to={backTo} onClick={back} />}
       <h1 className="mo-h1" tabIndex={-1}>
         {first ? page.start.title : "Add a client."}
@@ -104,7 +104,7 @@ export function Add({ first }: { first?: boolean }) {
                     <b>{s.face.name}</b>
                     {s.line && <small>{s.line}</small>}
                   </span>
-                  <span className="v add">Add pay</span>
+                  <span className="v need">Add pay</span>
                 </button>
               </li>
             ))}
@@ -161,7 +161,7 @@ export function Pay({ ids, n }: { ids: string[]; n: number }) {
         next();
       }}
       foot={
-        <div className="mo-links row">
+        <div className="mo-links row center">
           {!last && (
             <button type="button" className="mo-link" onClick={next}>
               Skip for now
@@ -288,7 +288,7 @@ export function Ask() {
       {state?.found ? (
         <section className="mo-card mo-move" role="status">
           <Lab>From {name}</Lab>
-          <h2 className="mo-h2">{state.found}</h2>
+          <h2 className="mo-h2">{state.found.replace(/ Check (?:them|the terms)\.$/, "")}</h2>
           <div className="mo-acts">
             <B go onClick={() => void loadMoney(true).then(() => swap({ k: "sow" }))}>
               Check them

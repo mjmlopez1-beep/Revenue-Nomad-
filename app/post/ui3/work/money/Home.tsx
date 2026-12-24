@@ -8,8 +8,9 @@
  */
 import { useState, type ReactNode } from "react";
 import type { ClientView, MonthView, MoveView } from "@/lib/moneyTypes";
+import { GOAL } from "@/lib/moneyWords";
 import { usd } from "./chart";
-import { Bars, Legend, Sky } from "./Months";
+import { Bars, Sky } from "./Months";
 import { useMo } from "./nav";
 import { B, Card, Lab, Logo } from "./parts";
 
@@ -106,7 +107,7 @@ function ClientRow({ x }: { x: ClientView }) {
             <small>{x.per}</small>
           </span>
         ) : (
-          <span className="v add">Add pay</span>
+          <span className="v need">Add pay</span>
         )}
       </button>
     </li>
@@ -135,6 +136,53 @@ function Clients() {
       )}
     </Card>
   );
+}
+
+/** Only proposals so far: the clients who pay today are what is missing. */
+function FirstClient() {
+  const { page, go, wide } = useMo();
+  return (
+    <section className="mo-card mo-move" data-first>
+      <Lab>Your clients</Lab>
+      <h2 className="mo-h2">Add the clients who pay you today.</h2>
+      {page.start.already && <p className="mo-line">{page.start.already}</p>}
+      <div className="mo-acts">
+        <B go={!wide} onClick={() => go({ k: "start" })}>
+          Add a client
+        </B>
+      </div>
+    </section>
+  );
+}
+/** No goal yet, and room on the page for the question itself. */
+function GoalCard() {
+  const { go } = useMo();
+  return (
+    <section className="mo-card mo-move" data-goal-ask>
+      <Lab>Your goal</Lab>
+      <h2 className="mo-h2">{GOAL.ask}</h2>
+      <div className="mo-acts">
+        <B go onClick={() => go({ k: "goal" })}>
+          Set a goal
+        </B>
+      </div>
+    </section>
+  );
+}
+/** The same in one line, where the cards are spoken for. */
+function GoalLine() {
+  const { go } = useMo();
+  return (
+    <Quiet act="Set a goal" onClick={() => go({ k: "goal" })}>
+      No monthly goal yet
+    </Quiet>
+  );
+}
+/** The months the first chart shows: six, or all twelve when nothing is paid in the first six. None: no monthly pay is ahead, and an empty chart says nothing. */
+function useFirst(): MonthView[] {
+  const { page } = useMo();
+  const six = page.months.slice(0, 6);
+  return six.some((m) => m.best > 0) ? six : page.months.some((m) => m.best > 0) ? page.months : [];
 }
 
 /** The two totals of the twelve months, Committed with its color. */
@@ -208,13 +256,18 @@ function SkyCard({ h }: { h: number }) {
 
 function Phone() {
   const { page, tabs, go } = useMo();
-  const six = page.months.slice(0, 6);
-  const legend = useLegend(six);
+  const first = useFirst();
+  const legend = useLegend(first);
   const once = useOnce();
+  const ask = first.length > 0 && !page.sky && page.goal.cents === null;
+  const none = !page.clients.length;
+  const card = ask && !none && page.moves.length < 2;
   return (
     <>
       {tabs}
-      {page.sky ? (
+      {!first.length ? (
+        <Head />
+      ) : page.sky ? (
         <>
           <Head />
           <SkyCard h={160} />
@@ -228,8 +281,7 @@ function Phone() {
           </h1>
           {page.head.line && <p className="mo-line">{page.head.line}</p>}
           <Card className="chart">
-            <Bars months={six} h={138} label="Next 6 months" onceWords={once} goalWords={goalShort(page.months, 6)} />
-            <Legend items={legend} />
+            <Bars months={first} h={138} label={`Next ${first.length} months`} letters={first.length > 6} onceWords={once} goalWords={goalShort(first)} legend={legend} />
             <B full onClick={() => go({ k: "year" })}>
               See 12 months
             </B>
@@ -239,13 +291,16 @@ function Phone() {
       {page.moves.map((m) => (
         <MoveCard key={m.id} m={m} />
       ))}
+      {card && <GoalCard />}
       {page.more && (
         <Quiet act="See them" onClick={() => go({ k: "moves" })}>
           {page.more.words}
         </Quiet>
       )}
+      {none && <FirstClient />}
       <Asks />
-      <Clients />
+      {ask && !card && <GoalLine />}
+      {!none && <Clients />}
     </>
   );
 }
@@ -263,10 +318,10 @@ function Table() {
   const { page, go, press } = useMo();
   const { shown, left, more } = useAll(page.clients, 10);
   return (
-    <Card className="table">
+    <Card className={`table${left ? " cut" : ""}`}>
       <table className="mo-table">
         <colgroup>
-          {[24, 12, 17, 17, 15, 15].map((w, i) => (
+          {[24, 11, 17, 17, 14, 17].map((w, i) => (
             <col key={i} style={{ width: `${w}%` }} />
           ))}
         </colgroup>
@@ -283,15 +338,21 @@ function Table() {
           {shown.map((x) => (
             <tr key={x.id} className={x.over ? "over" : undefined} data-client={x.id}>
               <th scope="row">
-                <button type="button" className="who" onClick={() => go(x.pay ? { k: "client", id: x.id } : { k: "pay", ids: [x.id], n: 0 })}>
+                <button type="button" className="who" title={x.face.name} onClick={() => go(x.pay ? { k: "client", id: x.id } : { k: "pay", ids: [x.id], n: 0 })}>
                   <Logo f={x.face} s={26} />
                   <span>{x.face.name}</span>
                 </button>
               </th>
               <td>{x.pay ? x.type : ""}</td>
               <td>{x.pays}</td>
-              <td>{x.pay ? (x.committedTo?.words ?? "None") : ""}</td>
-              <td>{x.pay ? (x.optOut?.words ?? "None") : ""}</td>
+              {x.over ? (
+                <td colSpan={2}>{x.line}</td>
+              ) : (
+                <>
+                  <td>{x.pay ? (x.committedTo?.words ?? "None") : ""}</td>
+                  <td>{x.pay ? (x.optOut?.words ?? "None") : ""}</td>
+                </>
+              )}
               <td>
                 {!x.pay ? (
                   <button type="button" className="mo-link" onClick={() => go({ k: "pay", ids: [x.id], n: 0 })}>
@@ -318,10 +379,20 @@ function Table() {
 
 function Computer() {
   const { page, go, toBoard, press } = useMo();
-  const six = page.months.slice(0, 6);
-  const legend = useLegend(six);
+  const first = useFirst();
+  const legend = useLegend(first);
   const once = useOnce();
+  const live = first.length > 0;
+  const none = !page.clients.length;
+  const ask = live && !page.sky && page.goal.cents === null;
   const beside = page.moves.slice(0, 2);
+  // Two cards stand beside the chart: the moves, then what is still missing.
+  const cards = [
+    ...beside.map((m) => <MoveCard key={m.id} m={m} />),
+    ...(none ? [<FirstClient key="first" />] : []),
+    ...(ask ? [<GoalCard key="goal" />] : []),
+  ].slice(0, live ? 2 : 3);
+  const said = cards.some((c) => c.key === "goal");
   // The table says each client's own next move, so only what isn't in it is said again.
   const rest = page.moves.slice(2).filter((m) => !m.client || !page.clients.slice(0, 10).some((x) => x.id === m.client && x.next));
   return (
@@ -335,47 +406,42 @@ function Computer() {
           + Add a client
         </B>
       </div>
-      <div className="mo-tiles">
-        {page.tiles.map((t) => (
-          <Card key={t.id}>
-            <small>{t.label}</small>
-            <b className="mo-n">{t.value}</b>
-            {t.line && <small>{t.line}</small>}
-          </Card>
-        ))}
-      </div>
-      <div className={`mo-two${beside.length ? "" : " one"}`}>
-        {page.sky ? (
+      {live && (
+        <div className="mo-tiles">
+          {page.tiles.map((t) => (
+            <Card key={t.id}>
+              <small>{t.label}</small>
+              <b className="mo-n">{t.value}</b>
+              {t.line && <small>{t.line}</small>}
+            </Card>
+          ))}
+        </div>
+      )}
+      <div className={live ? `mo-two${cards.length ? "" : " one"}` : "mo-many"}>
+        {!live ? null : page.sky ? (
           <SkyCard h={150} />
         ) : (
           <Card className="chart">
             <div className="mo-headrow">
-              <h2 className="mo-h2">Your next 6 months</h2>
+              <h2 className="mo-h2">Your next {first.length} months</h2>
               <button type="button" className="mo-link" onClick={() => go({ k: "year" })}>
                 See 12 months <span aria-hidden="true">›</span>
               </button>
             </div>
             <div className="mo-pic">
               <div>
-                <Bars months={six} h={228} label="Next 6 months" onceWords={once} goalWords={goalShort(page.months, 6)} />
-                <Legend items={legend} />
+                <Bars months={first} h={228} label={`Next ${first.length} months`} onceWords={once} goalWords={goalShort(first)} legend={legend} />
               </div>
               <dl>
                 <dt className="c">Committed</dt>
-                <dd>{usd(six.reduce((n, m) => n + m.committed, 0))}</dd>
+                <dd>{usd(first.reduce((n, m) => n + m.committed, 0))}</dd>
                 <dt>Best case</dt>
-                <dd>{usd(six.reduce((n, m) => n + m.best, 0))}</dd>
+                <dd>{usd(first.reduce((n, m) => n + m.best, 0))}</dd>
               </dl>
             </div>
           </Card>
         )}
-        {beside.length > 0 && (
-          <div className="mo-stk">
-            {beside.map((m) => (
-              <MoveCard key={m.id} m={m} />
-            ))}
-          </div>
-        )}
+        {!live ? cards : cards.length > 0 && <div className={`mo-stk${cards.length === 1 ? " one" : ""}`}>{cards}</div>}
       </div>
       {rest.map((m) => (
         <Quiet key={m.id} act={m.buttons[0].label} onClick={() => press(m, m.buttons[0])}>
@@ -388,7 +454,8 @@ function Computer() {
         </Quiet>
       )}
       <Asks />
-      <Table />
+      {ask && !said && <GoalLine />}
+      {!none && <Table />}
     </>
   );
 }

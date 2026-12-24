@@ -5,11 +5,13 @@
  * Nothing on any of them is sent to anyone: the renewal is a note the member changes and sends themselves.
  */
 import { useMemo, useState } from "react";
+import { plusDays } from "@/lib/money";
 import { renewalPlan } from "@/lib/moneyPlan";
 import type { MoneyOp, PlanChoice, RenewalPlan, TermInput } from "@/lib/moneyTypes";
 import { ASK, BUTTON, CLIENT, FORM, FORM_MORE, GOAL, MOVE, PICK, SAY, dayFull, monthWord } from "@/lib/moneyWords";
 import { copyText } from "../../../hooks";
 import { useToast } from "../../../../ui/shared";
+import { Beside } from "./Beside";
 import { usd } from "./chart";
 import { Who } from "./Client";
 import { Squares } from "./Months";
@@ -27,7 +29,7 @@ type PlanOp = Extract<MoneyOp, { op: "renewalPlan" }>;
  * tap and follow the boxes as they are typed in. Only the note is asked of the server: it writes it in the member's voice.
  */
 export function Renewal({ id, months, retainer }: { id: string; months?: number; retainer?: boolean }) {
-  const { page, back, backTo, go } = useMo();
+  const { page, wide, back, backTo, go } = useMo();
   const toast = useToast();
   const x = page.clients.find((c) => c.id === id);
   const [tapped, setTapped] = useState<PlanChoice | null>(null);
@@ -112,7 +114,14 @@ export function Renewal({ id, months, retainer }: { id: string; months?: number;
       {o.amount && <span>{o.amount}</span>}
     </>
   );
+  // What it does to the year, on a computer: the renewal, or the retainer after a project, tried and not saved.
+  const ends = x.terms.find((t) => !t.past)?.value;
+  const tried = (): MoneyOp =>
+    ends?.kind === "project"
+      ? { op: "addTerm", client: id, set: { kind: plan.ask === ASK.projectPrice ? "project" : "retainer", amount, ...(ends.until ? { start: plusDays(ends.until, 1) } : {}), months: plan.months } }
+      : { op: "renewed", client: id, months: plan.months, ...(on === "same" || ends?.kind !== "retainer" ? {} : { amount: (picked.cents! * (ends.every ?? 1)) / 100 }) };
   return (
+    <Beside then={ready && wide ? whatIf(tried()) : null}>
     <div className="mo-narrow">
       <Back to={backTo} onClick={back} />
       <Who x={x} />
@@ -143,13 +152,14 @@ export function Renewal({ id, months, retainer }: { id: string; months?: number;
         {busy ? "Writing the note" : one ? (plan.ask === ASK.projectPrice ? "Draft offer" : BUTTON.retainer) : retainer ? BUTTON.retainer : BUTTON.renewal}
       </B>
     </div>
+    </Beside>
   );
 }
 
 /* ---------- the goal ---------- */
 
 export function Goal() {
-  const { page, back, backTo, act, home } = useMo();
+  const { page, wide, back, backTo, act, home } = useMo();
   const g = page.goal;
   const now = page.today.slice(0, 7);
   const first = g.steps[0];
@@ -161,14 +171,15 @@ export function Goal() {
   const togo = n === null ? null : n * 100 - g.committed;
   const starts = g.starts.slice(0, 2);
   const own = !starts.some((s) => s.month === from);
+  const op: MoneyOp = { op: "setGoal", amount, from, steps: steps.filter((s) => s.from && s.amount.trim()).map((s) => ({ from: s.from!, amount: s.amount })) };
   const save = () => {
-    const op: MoneyOp = { op: "setGoal", amount, from, steps: steps.filter((s) => s.from && s.amount.trim()).map((s) => ({ from: s.from!, amount: s.amount })) };
     const no = refusal(op);
     if (no) return setSay(no);
     home();
     void act(op);
   };
   return (
+    <Beside then={wide && n ? whatIf(op) : null}>
     <div className="mo-narrow">
       <Back to={backTo} onClick={back} />
       <h1 className="mo-h1" tabIndex={-1}>
@@ -193,7 +204,7 @@ export function Goal() {
           </button>
         </div>
       ))}
-      <Card>
+      <Card className="slim">
         <button type="button" className="mo-link" onClick={() => setSteps([...steps, { from: null, amount: "" }])}>
           {GOAL.raise}
         </button>
@@ -219,6 +230,7 @@ export function Goal() {
       )}
       <p className="mo-foot">{GOAL.private}</p>
     </div>
+    </Beside>
   );
 }
 
@@ -286,6 +298,7 @@ export function Won({ deal: id }: { deal: string }) {
     void act(op);
   };
   return (
+    <Beside then={then}>
     <div className="mo-narrow">
       <Back to={face.name} onClick={back} />
       <h1 className="mo-h1" tabIndex={-1}>
@@ -312,6 +325,7 @@ export function Won({ deal: id }: { deal: string }) {
         </B>
       )}
     </div>
+    </Beside>
   );
 }
 

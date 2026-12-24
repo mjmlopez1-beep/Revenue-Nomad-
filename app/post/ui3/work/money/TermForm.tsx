@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { plusDays, sameDay } from "@/lib/money";
 import type { AfterTerm, Face, MoneyOp, PayKind, TermInput, WantNext } from "@/lib/moneyTypes";
 import { ASK, PICK } from "@/lib/moneyWords";
+import { Beside } from "./Beside";
 import { usd } from "./chart";
 import { Back, B, Card, Choices, DayBox, DayChoice, Dollars, Lab, MonthBox, Num, Pair, asDollars, dayShort, dollars, isDay, monthWords, useTop } from "./parts";
 import { refusal, whatIf } from "./store";
@@ -205,6 +206,7 @@ export function TermForm({
   };
 
   return (
+    <Beside then={then}>
     <div className="mo-narrow" ref={box}>
       <Back to={backTo} onClick={back} />
       {over && <p className="mo-over">{over}</p>}
@@ -256,18 +258,16 @@ export function TermForm({
               {err("steps")}
             </p>
           )}
-          <p className="mo-more">
+          <div className="mo-links row small">
             <button type="button" className="mo-link" onClick={() => set({ steps: [...d.steps, { from: null, amount: "" }] })}>
               {d.steps.length ? "+ Add another change" : ASK.steps}
             </button>
-          </p>
-          {!moreEvery && (
-            <p style={{ marginTop: 4 }}>
+            {!moreEvery && (
               <button type="button" className="mo-link" onClick={() => setMoreEvery(true)}>
                 + Paid quarterly or yearly
               </button>
-            </p>
-          )}
+            )}
+          </div>
         </>
       )}
       {d.kind === "hourly" && (
@@ -370,5 +370,6 @@ export function TermForm({
       </B>
       {foot}
     </div>
+    </Beside>
   );
 }

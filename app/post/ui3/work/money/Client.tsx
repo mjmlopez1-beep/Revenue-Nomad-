@@ -37,16 +37,16 @@ const Ic = ({ n }: { n: keyof typeof ICONS }) => (
   </svg>
 );
 
-/** "The best case now" and after the change, worked out before anything is saved. */
-function After({ op, label, before }: { op: MoneyOp | null; label: string; before?: ReactNode }) {
+/** The number a change moves, now and after, worked out before anything is saved: Best case, or what is committed. */
+function After({ op, label, before, of = "best" }: { op: MoneyOp | null; label: string; before?: ReactNode; of?: "best" | "committed" }) {
   const { page } = useMo();
   const then = op ? whatIf(op) : null;
-  if (!then) return null;
+  if (!then && !before) return null;
   return (
     <Card className="tight">
       {before}
-      <Pair label={ASK.bestNow} value={usd(page.sum.best)} />
-      <Pair label={label} value={usd(then.sum.best)} good={then.sum.best > page.sum.best} />
+      {then && <Pair label={of === "best" ? ASK.bestNow : "Committed now"} value={usd(page.sum[of])} />}
+      {then && <Pair label={label} value={usd(then.sum[of])} good={then.sum[of] > page.sum[of]} />}
     </Card>
   );
 }
@@ -121,20 +121,17 @@ function RenewedSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
   const long = on === "other" ? Number(other) || null : months;
   const op: MoneyOp | null = on === "other" && !long ? null : { op: "renewed", client: x.id, months: on === "none" ? null : long, ...(dollars(amount) !== null && dollars(amount) !== live?.value.amount ? { amount } : {}) };
   return (
-    <Low title={ASK.renewed(x.face.name)} onClose={onClose}>
+    <Low title={ASK.renewed(x.face.short)} onClose={onClose}>
       <Choices
         label="Renewed for"
-        cols={2}
+        cols={5}
         items={[...PICK.renews.map((r) => ({ k: String(r.v), label: r.t as string })), { k: "none", label: PICK.monthToMonth }, { k: "other", label: PICK.other }]}
         on={on}
         set={(k) => (setOn(k), setMonths(Number(k) || null))}
       />
       {on === "other" && <Num label="Months" value={other} onChange={setOther} placeholder="Months" after="months" />}
       <Dollars q={live?.value.kind === "hourly" ? "An hour now costs" : "They pay a month"} value={amount} onChange={setAmount} />
-      <Card className="tight">
-        <Pair label="Starts" value={x.renewsFrom.words} />
-      </Card>
-      <After op={op} label="With the renewal" />
+      <After op={op} of="committed" label="With the renewal" before={<Pair label="Starts" value={x.renewsFrom.words} />} />
       <Save op={op} onDone={onClose}>
         Save renewal
       </Save>
@@ -165,9 +162,9 @@ function PauseSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
   const now = page.today.slice(0, 7);
   const [from, setFrom] = useState(nextMonths(now, 2)[1]);
   const [to, setTo] = useState<string | null>(null);
-  const [known, setKnown] = useState<"yes" | "no" | undefined>();
+  const [known, setKnown] = useState<"yes" | "no">("no");
   const last = known === "yes" ? (to && to >= from ? to : from) : null;
-  const op: MoneyOp | null = known ? { op: "pause", client: x.id, from, to: last } : null;
+  const op: MoneyOp = { op: "pause", client: x.id, from, to: last };
   return (
     <Low title={ASK.pause(x.face.name)} onClose={onClose}>
       <MonthBox q="First month off" from={now} near={page.today} value={from} onChange={setFrom} />
@@ -272,7 +269,7 @@ function ClientQuarters({ sums }: { sums: number[] }) {
 }
 
 export function ClientPage({ id }: { id: string }) {
-  const { page, back, backTo, press } = useMo();
+  const { page, wide, back, backTo, press } = useMo();
   const [changed, setChanged] = useState(false);
   const x = page.clients.find((c) => c.id === id);
   const row = page.rows.find((r) => r.id === id);
@@ -282,24 +279,20 @@ export function ClientPage({ id }: { id: string }) {
     return { ...m, committed: c.committed, renewals: c.forecast, pipeline: 0, best: c.committed + c.forecast, once: c.once, onceMaybe: 0, goal: null, over: null };
   });
   const paid = months.some((m) => m.best > 0);
-  return (
-    <div className="mo-narrow">
-      <Back to={backTo} onClick={back} />
-      <Who x={x} />
-      <h1 className="mo-h1" tabIndex={-1}>
-        {x.title}
-      </h1>
-      {row && (page.sky || !paid) ? (
-        <Card className="chart">
-          <Strip row={row} months={page.months} marks={row.marks} h={46} line={row.words} axis />
-        </Card>
-      ) : row ? (
-        <Card className="chart">
-          <Bars months={months} h={118} label={`${x.face.name}, next 12 months`} letters labels={false} />
-          <ClientQuarters sums={months.map((m) => m.best)} />
-          <Legend items={[...(months.some((m) => m.committed) ? [{ tone: "c" as const, t: "Committed" }] : []), ...(months.some((m) => m.renewals) ? [{ tone: "r" as const, t: "Forecast: client stays" }] : [])]} />
-        </Card>
-      ) : null}
+  const year =
+    row && (page.sky || !paid) ? (
+      <Card className="chart">
+        <Strip row={row} months={page.months} marks={row.marks} h={46} line={row.words} axis once={page.sky ? "o" : "c"} />
+      </Card>
+    ) : row ? (
+      <Card className="chart">
+        <Bars months={months} h={wide ? 190 : 118} label={`${x.face.name}, next 12 months`} letters={!wide} labels={false} />
+        <ClientQuarters sums={months.map((m) => m.best)} />
+        <Legend items={[...(months.some((m) => m.committed) ? [{ tone: "c" as const, t: "Committed" }] : []), ...(months.some((m) => m.renewals) ? [{ tone: "r" as const, t: "Forecast: client stays" }] : [])]} />
+      </Card>
+    ) : null;
+  const facts = (
+    <>
       {x.facts.length > 0 && (
         <Card>
           {x.facts.map((f) => (
@@ -315,6 +308,26 @@ export function ClientPage({ id }: { id: string }) {
       <B full className="big" onClick={() => setChanged(true)}>
         Something changed
       </B>
+    </>
+  );
+  return (
+    <div>
+      <Back to={backTo} onClick={back} />
+      <Who x={x} />
+      <h1 className="mo-h1" tabIndex={-1}>
+        {x.title}
+      </h1>
+      {wide && year ? (
+        <div className="mo-two page">
+          {year}
+          <div>{facts}</div>
+        </div>
+      ) : (
+        <div className="mo-narrow">
+          {year}
+          {facts}
+        </div>
+      )}
       {changed && <Changed x={x} onClose={() => setChanged(false)} />}
     </div>
   );
