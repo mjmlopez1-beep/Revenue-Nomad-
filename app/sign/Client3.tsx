@@ -33,6 +33,7 @@ import { Rich, inline, itemsOf } from "../post/proposals3/rich";
 import { signerNameOk, signerNameProblem, tidySignerName } from "@/lib/signerName";
 import "./client3.css";
 import "./page3.css";
+import { LookFonts, Lockup, lookClass, lookVars } from "./Look";
 import { SentWithLine } from "./SentWith";
 
 const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
@@ -194,7 +195,7 @@ export function BlockBody({ c, b, pick, onPick, locked, title, prepared, openUnt
 }
 
 /** The client's colours as the page's variables. */
-export const brandVars = (c: Client3) => ({ "--c-cover": c.brand.cover, "--c-on-cover": c.brand.onCover, "--c-accent": c.brand.accent, "--c-on-accent": c.brand.onAccent, "--c-ink": c.brand.ink, "--c-paper": c.brand.paper }) as React.CSSProperties;
+export const brandVars = (c: Client3) => ({ "--c-cover": c.brand.cover, "--c-on-cover": c.brand.onCover, "--c-accent": c.brand.accent, "--c-on-accent": c.brand.onAccent, "--c-ink": c.brand.ink, "--c-paper": c.brand.paper, ...lookVars(c.brand.page) }) as React.CSSProperties;
 /**
  * The page: every block with its look and layout. `quote` and `accept` are what stands in the pricing
  * and the accept blocks; with no `quote` the pricing block is the client's read-only quote.
@@ -202,7 +203,7 @@ export const brandVars = (c: Client3) => ({ "--c-cover": c.brand.cover, "--c-on-
 export function Page3(p: Omit<Body3, "b">) {
   const { c } = p;
   return (
-    <div className="pe-canvas" style={brandVars(c)}>
+    <div className={`pe-canvas${lookClass(c.brand.page)}`} style={brandVars(c)}>
       {c.blocks.map((b) => {
         if (b.kind === "proof" && !c.proof.length) return null;
         const look = blockLook(b);
@@ -239,12 +240,13 @@ export function BuyerPage({ c, title, prepared, openUntil, pick, onPick, open, o
   const go = (id: string | undefined) => (id && root.current?.querySelector(`#b-${CSS.escape(id)}`)?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }), setToc((t) => (t === true && narrow() ? null : t)));
   const bar = barWords(m, pick);
   return (
-    <div ref={root} className={`c3-shell${toc === true ? " c3-toc-yes" : toc === false ? " c3-toc-no" : ""}${className ? ` ${className}` : ""}`} style={{ ...brandVars(c), background: c.brand.paper }}>
+    <div ref={root} className={`c3-shell${toc === true ? " c3-toc-yes" : toc === false ? " c3-toc-no" : ""}${className ? ` ${className}` : ""}${lookClass(c.brand.page)}`} style={{ ...brandVars(c), background: c.brand.paper }}>
+      {c.brand.page ? <LookFonts fonts={c.brand.page.fonts} /> : null}
       <header className="c3-top">
         <button type="button" className="c3-icon c3-menu" aria-label="Contents" aria-controls="c3-toc" onClick={() => setToc((t) => (t === null ? narrow() : !t))}>
           <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden><path d="M3 5.5h14M3 10h14M3 14.5h14" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
         </button>
-        <b className="c3-top-title">{title}</b>
+        {c.brand.page ? <Lockup page={c.brand.page} /> : <b className="c3-top-title">{title}</b>}
         {open ? (
           <div className="c3-top-r">
             <span><b>{bar.big}</b><small>{bar.small}</small></span>
@@ -468,7 +470,7 @@ function ClientPage({ token, first }: { token: string; first: SignerView }) {
   return (
     <BuyerPage c={c} title={v.doc.title} prepared={v.doc.preparedAt} openUntil={v.expiresAt} pick={pick} onPick={onPick} open={open} onAccept={start} accept={acceptNode} foot={!step} sentWith={v.sentWith ?? true} notice={open ? <ActivityNotice sender={c.author.name} /> : v.status === "signed" && v.sealed ? <ActivityNotice sender={c.author.name} signed /> : null}>
       {step === "code" || step === "decline" ? (
-        <div className="c3-sheet" role="dialog" aria-modal="true" aria-labelledby="c3-sheet-h" style={{ "--c-accent": c.brand.accent, "--c-on-accent": c.brand.onAccent, "--c-ink": c.brand.ink } as React.CSSProperties}>
+        <div className={`c3-sheet${lookClass(c.brand.page)}`} role="dialog" aria-modal="true" aria-labelledby="c3-sheet-h" style={{ "--c-accent": c.brand.accent, "--c-on-accent": c.brand.onAccent, "--c-ink": c.brand.ink, ...lookVars(c.brand.page) } as React.CSSProperties}>
           <div className="c3-sheet-in">
             <button type="button" className="c3-x" aria-label="Close" onClick={() => setStep(step === "code" ? "form" : null)}>×</button>
             {step === "code" ? (

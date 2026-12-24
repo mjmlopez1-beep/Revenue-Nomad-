@@ -133,6 +133,9 @@ export function theme(b: { deep: string; accent: string; mark?: string; radius: 
   };
 }
 
+/** A theme as custom properties for a style sheet: theme.cover is var(--k-cover). */
+export const themeVars = (t: BrandTheme, prefix = "--k-"): Record<string, string | number> => Object.fromEntries(Object.entries(t).map(([k, v]) => [`${prefix}${k}`, v]));
+
 /** The clean look a page has until a company's own is known. */
 export const PLAIN_LOOK: BrandLook = { deep: "#1b2733", accent: "#c6d5e2", letters: "modern", corners: "soft", head: "jakarta", body: "jakarta", radius: 10 };
 

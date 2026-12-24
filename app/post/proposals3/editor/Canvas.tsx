@@ -16,6 +16,7 @@ import type { View3, Patch3 } from "@/lib/proposals/p3/server";
 import type { MoneyPick } from "@/lib/proposals/p3/money";
 import { layoutOf, type BlockLayout, type BlockStyle, type P3Block, type SavedBlock } from "@/lib/proposals/p3/types";
 import { BlockBody, blockLook } from "../../../sign/Client3";
+import { LookFonts, Lockup, lookClass, lookVars } from "../../../sign/Look";
 import { QuoteBlock } from "../quote/QuoteBlock";
 import { AcceptBlock } from "../accept/AcceptBlock";
 import { usd } from "../api";
@@ -190,7 +191,7 @@ export function Canvas({ v, pick, setPick, edit, sel, setSel, patch, saved, onAs
     img.src = URL.createObjectURL(f);
   };
   const scrollTo = (kind: string) => (setPlus(null), document.querySelector(`[data-kind="${kind}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
-  const vars = { "--c-cover": br.cover, "--c-on-cover": br.onCover, "--c-accent": br.accent, "--c-on-accent": br.onAccent, "--c-ink": br.ink, "--c-paper": br.paper } as React.CSSProperties;
+  const vars = { "--c-cover": br.cover, "--c-on-cover": br.onCover, "--c-accent": br.accent, "--c-on-accent": br.onAccent, "--c-ink": br.ink, "--c-paper": br.paper, ...lookVars(br.page) } as React.CSSProperties;
 
   const toolbar = (b: P3Block, i: number) => {
     const fixed = b.kind === "investment" || b.kind === "accept";
@@ -329,10 +330,11 @@ export function Canvas({ v, pick, setPick, edit, sel, setSel, patch, saved, onAs
   };
 
   return (
-    <div className={`pe-canvas${edit ? " edit" : ""}`} style={vars}>
+    <div className={`pe-canvas${edit ? " edit" : ""}${lookClass(br.page)}`} style={vars}>
+      {br.page ? <LookFonts fonts={br.page.fonts} /> : null}
       <div className="pe-buyerbar">
         <span className="pe-bb-menu" aria-hidden><Ic n="menu" s={20} /></span>
-        <span className="pe-bb-title">{v.proposal.title}</span>
+        {br.page ? <Lockup page={br.page} /> : <span className="pe-bb-title">{v.proposal.title}</span>}
         {/* The total is the server's (View3.value), worked out by the money code. Nothing is added up here. */}
         <span className="pe-bb-total">{v.value.amount === null ? "Fee to confirm" : usd(v.value.amount)}</span>
         <button type="button" className="pe-bb-accept" onClick={() => document.querySelector('[data-kind="accept"]')?.scrollIntoView({ behavior: "smooth", block: "center" })}>Accept</button>

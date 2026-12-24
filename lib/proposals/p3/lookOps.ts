@@ -9,8 +9,8 @@
  */
 import { typedHex } from "../brand/color";
 import { brandOf, readingNow, storedBrand } from "../brand/site";
-import { CORNERS, CORNERS_SAY, LETTERS, LETTERS_SAY, type BrandPicks, type Corners, type Letters, type Whose } from "../brand/types";
-import { LOGO_TOO_BIG, uploadedLogo } from "../brand/upload";
+import { CORNERS, CORNERS_SAY, LETTERS, LETTERS_SAY, LOGO_TOO_BIG, type BrandPicks, type Corners, type Letters, type Whose } from "../brand/types";
+import { uploadedLogo } from "../brand/upload";
 import { ProposalProblem } from "../store";
 import { p3BrandOn } from "./flag";
 import { brandFor, pageOf, siteTyped, wearers } from "./look";
@@ -20,7 +20,7 @@ import { P3_OFF, p3Internals as I, type View3 } from "./server";
 const WAIT_MS = 5_000;
 
 export const SAY = {
-  site: { client: "Type the client's website, like larkfield.com.", yours: "Type your firm's website, like trancro.com." },
+  site: { client: "Type the client's website, like their-site.com.", yours: "Type your firm's website, like your-firm.com." },
   color: "Type a color as 6 letters and numbers, like #1f2a44.",
   logo: "That logo isn't there anymore. Pick another, or upload one.",
   letters: "Pick Modern, Classic or Bold letters.",

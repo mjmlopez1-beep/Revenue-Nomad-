@@ -17,6 +17,7 @@ import { Ic } from "../icons";
 import { AcceptButton, BuyerPage } from "../../../sign/Client3";
 import { Canvas, PRESETS, type Tile } from "./Canvas";
 import { FeeSummary, SignerForm, SiteForm } from "./Fees";
+import { Look3, LookSoon } from "./Look";
 import { Panel, type LibFilter } from "../library/Library";
 import { SharePanel } from "../share/Share";
 import { ActivityPanel } from "./Activity";
@@ -162,6 +163,7 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
   );
   return (
     <div className="pe-full">
+      <LookSoon v={v} setV={setV} />
       <header className="pe-top">
         <button type="button" className="pe-icon" aria-label="Back to Proposals" onClick={onBack}><Ic n="back" s={20} /></button>
         <label className="pe-name"><input aria-label="Page title" key={v.proposal.title} defaultValue={v.proposal.title} disabled={locked} onBlur={(e) => e.target.value.trim() && e.target.value !== v.proposal.title && void patch({ title: e.target.value })} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} /><Ic n="pencil" s={14} /></label>
@@ -220,12 +222,12 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
           <div className="pe-details-in">
             <section className="p3-card m-tabbed"><p className="m-eyebrow tab">Pricing, as the client reads it</p><FeeSummary money={x.money} />{locked ? null : <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={editPricing}>Edit pricing on the page</button>}<p className="p3-note">Added up by Merlin from your numbers.</p></section>
             <section className="p3-card m-tabbed p3-signer"><p className="m-eyebrow tab">Who signs, and when it starts</p><SignerForm v={v} locked={locked} onSave={(p) => void patch(p, "Saved.")} /></section>
-            <section className="p3-card m-tabbed p3-brand">
+            {v.brand ? <section className="p3-card m-tabbed"><p className="m-eyebrow tab">Look</p><Look3 v={v} take={take} /></section> : <section className="p3-card m-tabbed p3-brand">
               <p className="m-eyebrow tab">Their look</p>
               <div className="p3-swatches">{[v.preview.brand.cover, v.preview.brand.accent, v.preview.brand.ink, v.preview.brand.paper].map((c, i) => <i key={i} style={{ background: c }} title={c} />)}</div>
               <p className="p3-note">{x.brand?.source === "site" ? `Read from ${x.brand.domain} (${x.brand.from.join(", ")}), contrast-checked.` : "Merlin's neutral look. Add their website to use their colours and logo."}</p>
               {locked ? null : <SiteForm site={x.site ?? ""} onSave={(s) => (setBusy("Reading their site"), void patch({ site: s }))} />}
-            </section>
+            </section>}
           </div>
         </aside>
       ) : null}

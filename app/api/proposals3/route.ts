@@ -7,7 +7,7 @@ import { ProposalProblem } from "@/lib/proposals/store";
 import { p3For } from "@/lib/proposals/p3/flag";
 import { P3_OFF, activity3, amend3, archive3, ask3, blank3, deals3, delete3, dropSaved3, duplicate3, edit3, get3, insertSaved3, library3, list3, mark3, patch3, peek3, publish3, readFile3, saveBlock3, saveTemplate3 } from "@/lib/proposals/p3/server";
 import { brand3, logo3 } from "@/lib/proposals/p3/lookOps";
-import { LOGO_FILE_MAX, LOGO_TOO_BIG } from "@/lib/proposals/brand/upload";
+import { LOGO_FILE_MAX, LOGO_TOO_BIG } from "@/lib/proposals/brand/types";
 import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";

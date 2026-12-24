@@ -29,6 +29,9 @@ export type Corners = (typeof CORNERS)[number];
 export const CORNERS_SAY: Record<Corners, string> = { square: "Square", soft: "Soft", round: "Round" };
 /** Whose look the page wears: the client's, or the member's own firm's. */
 export type Whose = "client" | "yours";
+/** The largest logo file a member can upload, in bytes, and what is said to a larger one. */
+export const LOGO_FILE_MAX = 2 * 1024 * 1024;
+export const LOGO_TOO_BIG = "That logo is over 2 MB. Save a smaller copy and try again.";
 
 /* ---------- what a website gave ---------- */
 
@@ -165,7 +168,7 @@ export interface BrandChange {
 /* ---------- what the page is given ---------- */
 
 /**
- * Every value the page's style sheet reads, as custom properties: theme.cover is var(--cover).
+ * Every value the page's style sheet reads, as custom properties (themeVars in ./look.ts): theme.cover is var(--k-cover).
  * Each "on" color reads on its ground at 4.5 to 1 or better, whatever was picked (scripts/test-brand2.mts).
  */
 export interface BrandTheme {
@@ -250,6 +253,8 @@ export interface BrandView {
   why?: string;
   /** The website being read right now. What it gives shows by itself: ask for the proposal again in a few seconds. */
   reading?: string;
+  /** The other brand's website is being read: its tile is worth asking for again. */
+  soon?: true;
 }
 
 /**

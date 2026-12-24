@@ -35,7 +35,7 @@ import { domainOf } from "./brand";
 import { blocking, checkBlocks, norm, readyCheck, type ReadyItem } from "./check";
 import { acceptIn, client3, legacyBlocks, legacyPricing, state3, type Step3 } from "./client";
 import { p3For } from "./flag";
-import { clientLook, lookNow, wear, wearing, type LookNow } from "./look";
+import { clientLook, lookNow, lookReady, wear, wearing, type LookNow } from "./look";
 import { cleanMoney, daysAWeek as daysSaid, figuresIn, moneyFromCall, numbersIn, scheduleLines, totals, type Money, type MoneyRow } from "./money";
 import { editByRules } from "./rules";
 import { deskLineOf, deskViewOf, type DeskView } from "../../close/desk";
@@ -169,7 +169,7 @@ function valueOf(x: P3): Value3 {
 function viewOf(seed: Awaited<ReturnType<typeof loadSeed>>, s: State, me: ReturnType<typeof PI.memberOf>, p: P, origin: string | undefined, nowMs: number, look: LookNow | null): View3 {
   const { state, steps } = state3(p, nowMs);
   const b = bank(seed, s, me.id, p.companyId, "");
-  const ready = readyCheck(p.p3, p.signer, { ready: b.all.length });
+  const ready = [...readyCheck(p.p3, p.signer, { ready: b.all.length }), ...(state === "draft" ? lookReady(look) : [])];
   const send = [...p.sends].reverse().find((x) => x.version === p.version) ?? null;
   const from = { name: me.name, title: PI.titleOf(s, me), email: me.email };
   return {

@@ -108,6 +108,8 @@ export interface LookNow {
   brand: Brand;
   view: BrandView;
 }
+/** A question about the look, for the ready check: optional, so it never holds a share back (the page is safe without it). */
+export const lookReady = (n: LookNow | null): { id: string; label: string; soft: true; at: "look" }[] => (n && !n.view.reading ? n.view.ask.slice(0, 1).map((q) => ({ id: "look", label: q.say, soft: true, at: "look" })) : []);
 /** Questions the member has not settled yet. */
 const asks = (r: BrandRead, picks: BrandPicks): BrandAsk[] => (r.ask ?? []).filter((q) => (q.what === "logo" ? picks.logo === undefined : q.what === "color" ? picks.main === undefined : true));
 
@@ -162,6 +164,7 @@ export async function lookNow(s: State, me: Me, p: P, nowMs: number, o: NowOpts 
       ask: asks(read, picks),
       ...(read.why ? { why: read.why } : {}),
       ...(site && readingNow(site) ? { reading: site } : {}),
+      ...(by.w.site && by.w.site !== site && readingNow(by.w.site) ? { soon: true } : {}),
     },
   };
 }
